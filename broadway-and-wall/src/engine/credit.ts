@@ -30,10 +30,10 @@ import { purseOf } from "./vehicles";
  * 2026-11-27, F14: $7.84M of mortgages on $10.88M of assets and a $0.71M
  * limit). It now measures what it cites. Mortgages, mezz, construction loans,
  * the facility and the line together stay within this share of gross asset
- * value, and the line is what is left under it. Rivals already size their
- * lines against total debt (rivals.ts lineRoom). The over-advance path in
- * tickLoc is what makes it a decision rather than a gift: when values fall the
- * room shrinks and the bank calls the excess.
+ * value, and the line is what is left under it. Rivals size their lines
+ * against the same ceiling on the same base (rivals.ts lineRoom). The
+ * over-advance path in tickLoc is what makes it a decision rather than a
+ * gift: when values fall the room shrinks and the bank calls the excess.
  */
 export const LOC_LTV = 0.60;      // TOTAL debt (every mortgage, mezz, construction loan, the facility and the line) ≤ 60% of gross asset value: the total-leverage covenant public REITs' credit facilities "overwhelmingly" carry (Goodwin, "Senior Credit Facilities for REIT Borrowers", 2025) [S]
 export const LOC_SPREAD = 4.0;    // prime + 400bps

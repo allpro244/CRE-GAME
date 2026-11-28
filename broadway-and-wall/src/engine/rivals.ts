@@ -44,6 +44,7 @@ import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type
 import { cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor } from "./debt";
+import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
 import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
 import { recordComp } from "./comps";
@@ -4102,9 +4103,23 @@ function pruneExtensions(r: Rival) {
  * Written down once because the balloon ladder and the cash-shortfall path were
  * both asking the question and only one of them was answering it.
  *
- * TWO WALLS, AND A BORROWER STOPS AT THE NEARER. The first is the firm's own
- * covenant: its style's maximum leverage, less two points, because touching a
- * covenant is a default and nobody draws to it. The second is the credit market
+ * THREE WALLS, AND A BORROWER STOPS AT THE NEAREST. The first is the firm's
+ * own target: its style's maximum leverage, less two points, because touching
+ * a covenant is a default and nobody draws to it. The second is the BANK's
+ * covenant, the same one the player's line obeys (credit.ts LOC_LTV, lineSizing):
+ * total debt within 60% of gross asset value, the total-leverage covenant
+ * public REITs' credit facilities "overwhelmingly" carry (Goodwin 2025) [S],
+ * with gross assets counted the player's way — the book at its mark, work in
+ * place on its own jobs, and cash that is not drawn on the line. This used to
+ * be the firm's own target alone,
+ * so a merchant builder (0.80) or an opportunity fund (0.88) drew its line to
+ * leverage no bank writes a revolver to: measured at month 60 on seed 12007,
+ * 10 of 65 firms had line room past 60% of their book plus free cash ($4.48M
+ * of borrowing capacity the player could not have had on the same balance
+ * sheet; 19 firms and $25.96M against the book alone).
+ * One rulebook (PARITY_PLAN.md): the firm may stop short
+ * of the bank's ceiling — its own target is still its own — but it cannot
+ * borrow past it. The third is the credit market
  * — `streetRefiProceeds` applied to the whole book, which is the same advance
  * rate, coverage and debt-yield walk the balloon itself has to pass. A firm
  * whose income has stopped covering its debt service cannot borrow more against
@@ -4117,10 +4132,23 @@ function pruneExtensions(r: Rival) {
  * prices all of a firm's debt at one spread (RATE_SPREAD). A firm running on
  * its line therefore pays less carry here than it would in life. Fixing that
  * needs a second rate on `Rival`, which is a field this change does not own.
+ * And the player's room under the covenant is scaled by the bank's cut for
+ * the credit cycle, the sponsor's standing and the bank's appetite (credit.ts
+ * lineSizing `k`), where the street's availability leg is the market walk
+ * above: the ceiling is one rule, the availability under it is still sized
+ * two ways (BANKING.md, rival per-loan debt handoff).
  */
 export function lineRoom(s: GameState, r: Rival, aum: number, noiYr: number, landV: number): number {
   const st = paramsOf(r);
-  const covenant = Math.round((st.maxLtv - 0.02) * aum);
+  // GROSS ASSETS THE PLAYER'S WAY (credit.ts lineBase): the book at its mark,
+  // plus construction in progress at money sunk — the work in place on the
+  // firm's own jobs, whose construction balances are already in r.debt
+  // (rivalDebt.ts syncDebt) while the site is marked as dirt — plus cash net
+  // of what is drawn on the line.
+  let wip = 0;
+  for (const j of s.cityJobs ?? []) if (j.firmId === r.id) wip += Math.max(0, j.spent ?? 0);
+  const gav = aum + wip + Math.max(0, r.cash - (r.lineBal ?? 0));
+  const covenant = Math.round(Math.min((st.maxLtv - 0.02) * aum, LOC_LTV * gav));
   // A BORROWING BASE ADVANCES AGAINST EACH KIND OF COLLATERAL ON ITS OWN
   // TERMS. Asking the income desks to underwrite a book with a land bank in it
   // charges the dirt with a coverage test it can never pass and reads the whole

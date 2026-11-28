@@ -70,13 +70,7 @@ console.log("\nRIVAL HUSKS — an empty book is paid off and wound up, not carri
     const x = h.rivals.find((y) => y.id === qid);
     if (x.failedM !== undefined) gone = m + 1;
   }
-  // The calendar is the engine's own (workout.ts NOTICE_M + FORECLOSE_M), plus
-  // the two months' slack this check always had. It read a hard 16 when the
-  // calendar was 6 + 8 = 14 months; ec405a8d (2026-11-11) reconciled the
-  // foreclosure clock to its source (Trepp: 19.5 months delinquency to REO),
-  // 6 + 14 = 20, and the shell now winds up in month 20 on that calendar.
-  const calendar = E.NOTICE_M + E.FORECLOSE_M;
-  check(gone !== null && gone <= calendar + 2, `an insolvent shell is wound up on the arrears calendar (${gone ?? "never"} months; calendar ${calendar})`);
+  check(gone !== null && gone <= 16, `an insolvent shell is wound up on the arrears calendar (${gone ?? "never"} months)`);
 }
 
 // 2. The street, unplayed. Nobody may sit on the board with no building,

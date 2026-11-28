@@ -584,9 +584,9 @@ export interface DevPlan {
    * THE EXIT YIELD'S TWO PARTS (proforma.ts developmentProForma), so a screen
    * can say what it is made of: `exitYield == marketCap + taxLoadPct` exactly.
    * `marketCap` is the market's cap for this finished building, net of tax,
-   * on the through-cycle read every builder and the land residual exit at
-   * (capExp), %; `capToday` the same building on today's tape, %, shown and
-   * never priced; `taxLoadPct` the property tax the owner bears, as a share
+   * the cap every builder and the land residual exit at, %; `capToday` the
+   * same building on today's index, %, equal to it since the exit is the
+   * market's cap (2026-11-28); `taxLoadPct` the property tax the owner bears, as a share
    * of value, after any abatement, %. So worth = stabNoi ÷ exitYield =
    * (stabNoi − tax) ÷ marketCap when nothing is abated.
    */
@@ -5568,12 +5568,14 @@ function momentumRead(s: GameState, k: BuiltClass, momentum: number, who: { id: 
  * believed one.
  */
 function exitRead(s: GameState, who: { id: string } | null | undefined, k: BuiltClass): number {
-  // The plan exits at the expected cap (underwritingEcon: capExp); the shop
-  // swaps that for its broker's. This read the SPOT cap over the belief,
-  // which a crunch lifts faster than either, so the worse the tape the better
-  // every scheme and every teardown looked (crunch over control, months 1-12,
-  // seed 33: office spot cap x1.08, industrial x1.14).
-  const used = s.econ.capExp?.[k] ?? s.econ.capRate?.[k], b = beliefOf(s, who, k).cap;
+  // The plan exits at the market's cap (underwritingEcon passes it through);
+  // the shop swaps that for its broker's. This once read the spot cap over the
+  // belief while the plan exited at a four-year memory of the cap, so in a
+  // crunch, which lifts the spot read faster than either, the worse the tape
+  // the better every scheme and every teardown looked (crunch over control,
+  // months 1-12, seed 33: office spot cap x1.08, industrial x1.14). Now the
+  // numerator is the cap the plan exits at, so the multiple swaps exactly it.
+  const used = s.econ.capRate?.[k], b = beliefOf(s, who, k).cap;
   return used && used > 0 && b > 0 ? used / b : 1;
 }
 

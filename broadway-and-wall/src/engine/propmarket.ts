@@ -1506,7 +1506,6 @@ export function openingCapSurvey(s: GameState, parcels: ParcelTable): void {
     for (const p of pts) gridAdd(ix, yrOf(s.month), zCap({ x: p.x, kind: "s", w: 0.5 }), Math.log(p.c), 0.5);
   }
   // (The opening land texture level: openingLandSurvey, run right after.)
-  e.capExp = { ...e.capRate };
   const reads = (e.capRead ??= {});
   for (const k of K) reads[k] = { n: 0, win: 0, med: e.capRate[k], p25: e.capRate[k], p75: e.capRate[k], ageM: 0, noBid: 0, trades: 0 };
 }

@@ -2773,11 +2773,10 @@ export interface Econ {
   /** The price level `rentExp` was last stated at (market.ts: the belief is formed on real rent). */
   rentExpCpi?: number;
   /**
-   * THE EXIT CAP A DEVELOPER UNDERWRITES — a slow memory of the spot cap rate,
-   * on about a four-year clock because that is the horizon a land buyer is
-   * pricing. The land residual reads this rather than the spot yield, so a peak
-   * rent is not capitalised at a peak-compressed cap inside what is already a
-   * difference of two large numbers.
+   * @deprecated Read by nothing and no longer written (2026-11-28): the exit
+   * cap a developer underwrites is the market's cap, `capRate` (market.ts,
+   * "THE EXIT CAP A DEVELOPER UNDERWRITES IS THE MARKET'S CAP"). It was a
+   * four-year memory of the cap; old saves keep the field, and it is ignored.
    */
   capExp?: Record<BuiltClass, number>;
   /** The market's construction advance on a standard scheme this month, the memory of it sponsors are used to, and the month it was read (dev.ts equityStretch). */

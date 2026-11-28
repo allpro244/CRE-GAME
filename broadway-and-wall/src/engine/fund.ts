@@ -87,11 +87,28 @@ export const FUND_LP_REVIEW_M = 12;
 export function fundDeployment(f: PlayerFund, month: number): { deployed: number; behindM: number; nextReviewM: number } {
   const fl = f.flows ?? {};
   const deployed = Math.max(0, -(fl.purchase ?? 0) - (fl.build ?? 0) + (f.deedInvested ?? 0));
-  const elapsed = month - f.raisedM;
-  const period = Math.max(1, f.investEndM - f.raisedM);
-  const behindM = elapsed - period * deployed / Math.max(1, f.size);
-  const nextReviewM = f.raisedM + FUND_LP_REVIEW_M * (Math.floor(Math.max(0, elapsed) / FUND_LP_REVIEW_M) + 1);
-  return { deployed, behindM, nextReviewM };
+  return { deployed, ...deploymentPace(f.raisedM, f.investEndM, f.size, deployed, month) };
+}
+
+/**
+ * THE PACE ARITHMETIC, for any closed-end vehicle — the player's fund and a
+ * competitor's (one rulebook, PARITY_PLAN.md §3: the same LPs on the same
+ * LPA). `behindM`: months behind an even pace through the period
+ * [raisedM, investEndM) at `deployed` of `size`; `nextReviewM`: the next
+ * annual review after `month`. Pure.
+ */
+export function deploymentPace(raisedM: number, investEndM: number, size: number, deployed: number, month: number): { behindM: number; nextReviewM: number } {
+  const elapsed = month - raisedM;
+  const period = Math.max(1, investEndM - raisedM);
+  const behindM = elapsed - period * deployed / Math.max(1, size);
+  const nextReviewM = raisedM + FUND_LP_REVIEW_M * (Math.floor(Math.max(0, elapsed) / FUND_LP_REVIEW_M) + 1);
+  return { behindM, nextReviewM };
+}
+
+/** Would the LPs end a period running at this pace at a review in `month`? A full review cycle behind (lpWouldEndPeriod), inside the period. Pure. */
+export function lpWouldEndPace(raisedM: number, investEndM: number, size: number, deployed: number, month: number): boolean {
+  if (month >= investEndM) return false;
+  return deploymentPace(raisedM, investEndM, size, deployed, month).behindM >= FUND_LP_REVIEW_M;
 }
 
 /**
@@ -104,8 +121,73 @@ export function fundDeployment(f: PlayerFund, month: number): { deployed: number
  * `flows` cannot say what it deployed), and not already voted.
  */
 export function lpWouldEndPeriod(f: PlayerFund, month: number): boolean {
-  if (!f.flows || f.deployUnmeasured || f.settled || f.lpEndedM !== undefined || month >= f.investEndM) return false;
-  return fundDeployment(f, month).behindM >= FUND_LP_REVIEW_M;
+  if (!f.flows || f.deployUnmeasured || f.settled || f.lpEndedM !== undefined) return false;
+  return lpWouldEndPace(f.raisedM, f.investEndM, f.size, fundDeployment(f, month).deployed, month);
+}
+
+/**
+ * THE FUND'S BORROWING CAP — all fund-level borrowing, guarantees and
+ * indebtedness, as a share of total commitments [S: ILPA Model LPA (Whole of
+ * Fund) term sheet, July 2020, "Borrowing and Guarantees": "the aggregate
+ * liability of the Fund with respect to all borrowing, guarantees and
+ * indebtedness shall not exceed the lesser of (A) [15]% of the total
+ * Commitments and (B) the aggregate amount of Remaining Commitments";
+ * Mayer Brown, Fund Finance Market Review (Jan 2020): many strategies run
+ * 25-35%, so 15% is the LP-friendly end]. A GP's protective advance is a loan
+ * to the partnership — fund indebtedness — so it sits under this cap.
+ *
+ * Leg (A) only, stated: ILPA's leg (B), remaining commitments, secures a
+ * bridge to drawdowns of under six months. The protective advance is repaid
+ * from operations and sales ahead of distributions, not from drawdowns, and
+ * the vehicle calls every uncalled dollar before it advances (types.ts
+ * vehiclePay), so leg (B) would be zero by construction and abolish the
+ * advance the owner chose (F19: cash, then a call, then the GP's advance).
+ * Property mortgages sit at the deed and are outside the cap, as asset-level
+ * non-recourse debt is in real estate LPAs.
+ *
+ * It was uncapped (2026-11-28): seed 12007's bot fund ran the sponsor's
+ * account as its credit line to $2.54M of advances on a $2.5M fund — 101% of
+ * commitments — paying its deeds' balloon gaps, and the sponsor's cash fell
+ * from $2.46M to $28K. A fund is funded or it defaults (owner, F19): past the
+ * cap the vehicle defaults at the month's close (tickFund).
+ */
+export const FUND_BORROW_CAP = 0.15;
+
+/** The most the vehicle may owe its GP, interest included — FUND_BORROW_CAP of commitments. Pure: the desk, the docket and the engine read one answer. */
+export function fundAdvanceCap(f: Pick<PlayerFund, "size">): number {
+  return Math.round(FUND_BORROW_CAP * f.size);
+}
+
+/** What the GP may still advance before the vehicle reaches its cap. */
+export function fundAdvanceRoom(f: Pick<PlayerFund, "size" | "gpAdvance">): number {
+  return Math.max(0, fundAdvanceCap(f) - (f.gpAdvance ?? 0));
+}
+
+/**
+ * A DISCRETIONARY ACTION CANNOT TAKE THE VEHICLE PAST ITS CAP. The LPA forbids
+ * the GP to lend the fund more than FUND_BORROW_CAP, so a refinance with a
+ * paydown, a payoff, a renovation or a groundbreak on a fund deed that would
+ * need a GP advance beyond it is refused. Obligatory bills — debt service, a
+ * balloon, a cure, a deposit handed back — are not refused; they take the
+ * vehicle to default at the next close. Null when `after` is within the cap or
+ * the advance did not rise.
+ */
+export function advanceCapRefusal(before: GameState, after: GameState): string | null {
+  const f = after.fund;
+  if (!f || f.settled) return null;
+  const was = before.fund && !before.fund.settled ? (before.fund.gpAdvance ?? 0) : 0;
+  const now = f.gpAdvance ?? 0;
+  const cap = fundAdvanceCap(f);
+  if (!(now > cap) || !(now > was)) return null;
+  return `The fund cannot pay this: its GP advance would reach ${money(now)} against the ${money(cap)} its LPA allows `
+    + `(${Math.round(FUND_BORROW_CAP * 100)}% of commitments). Sell a fund building or call capital first.`;
+}
+
+/** An action's result, refused when it would take the vehicle past its cap (advanceCapRefusal). */
+export function withinAdvanceCap<R extends { s: GameState; err?: string }>(before: GameState, r: R): R {
+  if (r.err || r.s === before) return r;
+  const why = advanceCapRefusal(before, r.s);
+  return why ? { ...r, s: before, err: why } : r;
 }
 
 export interface PlayerFund {
@@ -177,6 +259,14 @@ export interface PlayerFund {
    * runs its course.
    */
   lpEndedM?: number;
+  /**
+   * The month the vehicle DEFAULTED: its GP advance passed the LPA's borrowing
+   * cap (FUND_BORROW_CAP) with no cash and nothing left to call. The LPs
+   * removed the GP and wound the fund up; it settles failed (settleFund).
+   * Unset on every fund that did not default (and on old saves: one already
+   * past the cap defaults at its first close, announced).
+   */
+  defaultM?: number;
   /**
    * Equity the vehicle put into its buildings through the deed ledger rather
    * than its own purchase and build flows: a job's construction draws after
@@ -699,6 +789,55 @@ export function tickFund(s: GameState): void {
       s.cash += r;
     }
   }
+  // A FUND IS FUNDED OR IT DEFAULTS (owner, F19). What the vehicle owes its GP
+  // — interest included, because unpaid interest is indebtedness too — past
+  // the LPA's borrowing cap (FUND_BORROW_CAP), after its spare cash has repaid
+  // what it can: the vehicle has no cash, nothing left to call, and its GP may
+  // not lend it more. It has defaulted. The LPs remove the GP as manager and
+  // wind the fund up now — no new deals, no fee to a removed manager (ILPA's
+  // model LPA ends the fee at the appointment of a liquidator other than the
+  // GP), and the wind-down (sim.ts windDownFund, this same month) takes every
+  // deed in kind to the LPs' liquidating trust: the advance is repaid from the
+  // trust as far as its NAV reaches and the rest is written off. No grace
+  // constant: the test runs at the monthly close, the engine's cadence for
+  // every insolvency test, so the advance overshoots by at most one month of
+  // obligatory bills. A breach is cured first from whatever the vehicle still
+  // has — its cash below the working reserve, then any commitment still
+  // uncalled (an LPA's drawdown may repay fund indebtedness) — so a vehicle
+  // defaults only when it truly cannot pay its GP down to the cap.
+  {
+    const over = Math.ceil((f.gpAdvance ?? 0) - fundAdvanceCap(f));
+    if (over > 0) {
+      const short = over - Math.max(0, f.cash);
+      if (short > 0 && f.uncalled > 0) {
+        const call = Math.min(short, f.uncalled);
+        f.uncalled -= call;
+        f.called += call;
+        moveFundCash(f, call, "call");
+        logBooks(s, "lpCalled", call);
+      }
+      const r = Math.min(over, Math.max(0, Math.floor(f.cash)));
+      if (r > 0) {
+        repayAdvance(s, f, r);
+        moveFundCash(f, -r, "advRepay");
+        s.cash += r;
+      }
+    }
+  }
+  if ((f.gpAdvance ?? 0) > fundAdvanceCap(f)) {
+    const owed = Math.round(f.gpAdvance ?? 0), cap = fundAdvanceCap(f);
+    f.defaultM = s.month;
+    f.investEndM = Math.min(f.investEndM, s.month - 1);
+    f.extendedTo = s.month;
+    s.fundPay = false;
+    s.news.unshift({
+      q: s.month, kind: "warn",
+      text: `Your fund has defaulted: it owes you ${money(owed)} in GP advances against the ${money(cap)} `
+        + `(${Math.round(FUND_BORROW_CAP * 100)}% of commitments) its LPA allows, with no cash and nothing left to call. `
+        + `Its LPs have removed you as manager and are winding it up.`,
+    });
+    return;
+  }
   // THE MANAGEMENT FEE, a month of it: on commitments through the investment
   // period, then on the capital still invested. Paid from the vehicle's cash,
   // called from the LPs when the cash is short; the sponsor's income. Within
@@ -811,14 +950,22 @@ export function settleFund(s: GameState): void {
     if (f.distributed >= lpCalled) net.cap += Math.round(ffShare * (f.distributed - lpCalled));
     else net.cap = Math.max(0, net.cap - Math.round(0.7 * ffShare * lpCalled));
   }
-  if (dpi < 1.0) {
+  // A FUND THAT DEFAULTED FAILED, whatever its DPI reads: a vehicle its GP
+  // could not fund within its LPA lost its manager, and an in-kind trust's
+  // paper NAV is not capital returned. The next raise reads it off the record
+  // as it reads every realised vehicle (reputation.ts: the fund's multiple,
+  // plus this one credit event), and fundRaiseQuote no longer cites it as the
+  // sponsor's last fund. It does not bar a raise by itself (TODO.md).
+  const defaulted = f.defaultM !== undefined;
+  if (dpi < 1.0 || defaulted) {
     f.failed = true;
     s.fundFailedM = s.month;
-    markSponsor(s, "forced", "fund wind-down", Math.max(0, f.called - f.distributed));
+    markSponsor(s, "forced", defaulted ? "fund default" : "fund wind-down", Math.max(0, f.called - f.distributed));
     s.news.unshift({
       q: s.month, kind: "warn",
       text: `The fund returned ${money(f.distributed)} against ${money(f.called)} called `
-        + `(${(dpi * 100).toFixed(0)}¢ on the dollar). Recorded on your investor track record.`,
+        + `(${(dpi * 100).toFixed(0)}¢ on the dollar)${defaulted ? ` after defaulting on its LPA's borrowing cap in ${monthLabel(f.defaultM!)}` : ""}. `
+        + `Recorded on your investor track record.`,
     });
   } else {
     s.news.unshift({

@@ -35,7 +35,7 @@ import { tickHolders, holderOf } from "./owners";
 import { holderBidder } from "./ownership";
 import { reoAsk } from "./lenders";
 import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
-import { tickFund, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod } from "./fund";
+import { tickFund, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundAdvanceRoom } from "./fund";
 import { inBuyBox } from "./buybox";
 import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDepreciation } from "./books";
 import { tickDemand, isCivicLand } from "./demand";
@@ -1567,32 +1567,12 @@ function tickMonth(
         // its completion guarantee (syndicate.ts closeSyndication).
         const d = Object.values(s.developments).filter((x) => s.holdings[x.bbl])
           .sort((a, b) => (b.equitySpent + b.drawn) - (a.equitySpent + a.drawn))[0];
-        const h = s.holdings[d.bbl];
-        const rec = resolveRec(parcels, s, d.bbl)!;
-        const sunk = Math.max(0, Math.round(d.equitySpent + d.drawn));
-        const gross = Math.round(landValue(rec, s.econ) + sunk * 0.55);
-        const net = Math.round(gross * 0.95);
-        const lien = Math.round(d.loanBalance + (h.loan?.balance ?? 0));
-        const surplus = Math.max(0, net - lien), shortfall = Math.max(0, lien - net);
-        s.cash += surplus;
-        if (surplus > 0) logBooks(s, "sold", surplus, d.bbl);
-        if (shortfall > 0) chargeLenderLoss(s, d.lender ?? "the construction lender", shortfall, { borrower: "You", id: "player", bbl: d.bbl, cls: "construction", how: "forced sale" });
-        (s.cityJobs ??= []).push({ bbl: d.bbl, use: d.use, sf: d.sf, floors: d.floors ?? 1, startM: d.startM, deliverM: d.deliverM, cost: Math.round(d.costTotal), spent: sunk, orphaned: true });
-        stallSupplyProject(s, d.bbl);
-        {
-          const ex: Exit = { bbl: d.bbl, address: rec.address, boughtM: h.boughtM, soldM: s.month, price: gross, basis: h.costBasis, gain: gross - h.costBasis, forced: true };
-          closeDeedLedger(s, ex);
-          s.exits.push(ex);
-        }
-        moveDeposit(s, h, -depositsOn(h));
-        delete s.developments[d.bbl];
-        delete s.holdings[d.bbl];
-        if (s.workouts?.[d.bbl]) delete s.workouts[d.bbl];
-        markSponsor(s, "seized", rec.address, shortfall);
+        const { address, sunk, gross, surplus, shortfall } = receiverTakesJob(s, parcels, d);
+        markSponsor(s, "seized", address, shortfall);
         coverCashShortfall(s, parcels);
         s.news.unshift({
           q: s.month, kind: "warn",
-          text: `Receiver took your project at ${rec.address}: site and frame ${Math.round(100 * sunk / Math.max(1, d.costTotal))}% built, valued at ${money(gross)}. `
+          text: `Receiver took your project at ${address}: site and frame ${Math.round(100 * sunk / Math.max(1, d.costTotal))}% built, valued at ${money(gross)}. `
             + (surplus > 0 ? `Surplus after the construction lender: ${money(surplus)}. ` : `Did not cover the construction loan. `)
             + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,
         });
@@ -2019,6 +1999,28 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
           lastM: d.nextReviewM - 1,
         });
       }
+    }
+  }
+  // THE FUND OWES YOU, AND THE LPA CAPS IT (fund.ts FUND_BORROW_CAP). On the
+  // docket while there is an advance; it stops the clock once the room left
+  // under the cap is less than one month of the fund deeds' debt service —
+  // the bill that would carry it over, a computed horizon rather than a tuned
+  // threshold. Past the cap the fund defaults at the month's close.
+  {
+    const f = s.fund;
+    const adv = f && !f.settled ? (f.gpAdvance ?? 0) : 0;
+    if (f && adv > 0) {
+      const cap = fundAdvanceCap(f), room = fundAdvanceRoom(f);
+      let pmt = 0;
+      for (const h of Object.values(s.holdings)) if (h.fundOwned) pmt += (h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0);
+      out.push({
+        soft: room >= pmt,
+        key: `fund-advance:${f.raisedM}`,
+        label: `Your fund owes you ${money(adv)} in GP advances of the ${money(cap)} its LPA allows — `
+          + (room >= pmt
+            ? `${money(room)} of room left; past it the fund defaults and its LPs take the buildings`
+            : `less than a month of its debt service (${money(pmt)}) left; sell a fund building or the fund defaults`),
+      });
     }
   }
   // A BANK HAS PUT A BUILDING OUT. The month a desk lists what it took back,
@@ -2585,6 +2587,43 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
  * a bid list — still stops the run the month it first appears.
  */
 /**
+ * THE RECEIVER TAKES A JOB IN THE GROUND. The site and the frame go for what
+ * a stranger will give for them — the land and about half of what was sunk,
+ * as a rival's stalled frame goes to the tape (rivals.ts orphanToTape) — less
+ * 5% of sale costs; the construction lender is paid from that, or charges the
+ * shortfall off; the job is orphaned to the tape for someone else to finish,
+ * and the deed leaves the book with its deposits. A surplus reaches the
+ * owner's side through the deed ledger: on a fund deed that settles into the
+ * vehicle (types.ts settleVehicleDeedFlow → vehicleCollect, which repays any
+ * GP advance first). The mutation only; the caller says why it happened (the
+ * sponsor's insolvency, or a defaulted fund's wind-down) and marks the record.
+ */
+function receiverTakesJob(s: GameState, parcels: ParcelTable, d: GameState["developments"][string]): { address: string; sunk: number; gross: number; surplus: number; shortfall: number } {
+  const h = s.holdings[d.bbl];
+  const rec = resolveRec(parcels, s, d.bbl)!;
+  const sunk = Math.max(0, Math.round(d.equitySpent + d.drawn));
+  const gross = Math.round(landValue(rec, s.econ) + sunk * 0.55);
+  const net = Math.round(gross * 0.95);
+  const lien = Math.round(d.loanBalance + (h.loan?.balance ?? 0));
+  const surplus = Math.max(0, net - lien), shortfall = Math.max(0, lien - net);
+  s.cash += surplus;
+  if (surplus > 0) logBooks(s, "sold", surplus, d.bbl);
+  if (shortfall > 0) chargeLenderLoss(s, d.lender ?? "the construction lender", shortfall, { borrower: "You", id: "player", bbl: d.bbl, cls: "construction", how: "forced sale" });
+  (s.cityJobs ??= []).push({ bbl: d.bbl, use: d.use, sf: d.sf, floors: d.floors ?? 1, startM: d.startM, deliverM: d.deliverM, cost: Math.round(d.costTotal), spent: sunk, orphaned: true });
+  stallSupplyProject(s, d.bbl);
+  {
+    const ex: Exit = { bbl: d.bbl, address: rec.address, boughtM: h.boughtM, soldM: s.month, price: gross, basis: h.costBasis, gain: gross - h.costBasis, forced: true };
+    closeDeedLedger(s, ex);
+    s.exits.push(ex);
+  }
+  moveDeposit(s, h, -depositsOn(h));
+  delete s.developments[d.bbl];
+  delete s.holdings[d.bbl];
+  if (s.workouts?.[d.bbl]) delete s.workouts[d.bbl];
+  return { address: rec.address, sunk, gross, surplus, shortfall };
+}
+
+/**
  * THE END OF THE EXTENSION. Whatever the vehicle still owns is bought in by
  * the sponsor at NAV — the building's mark less its debt, the same equity
  * portfolioMark counts — which is what a GP-led continuation is: the LPs are
@@ -2603,11 +2642,27 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
 export function windDownFund(s: GameState, parcels: ParcelTable) {
   const f = s.fund;
   if (!f || f.settled || f.extendedTo === undefined || s.month < f.extendedTo) return;
-  const deeds = Object.values(s.holdings).filter((h) => h.fundOwned);
+  // A DEFAULTED FUND (fund.ts tickFund: its GP advance passed the LPA's cap)
+  // is wound up by its LPs, not continued by the GP they removed.
+  const defaulted = f.defaultM !== undefined;
   // NOBODY LIQUIDATES A HALF-BUILT BUILDING. A NAV for a job in the ground is
   // its land mark plus money sunk, not a price anyone pays, and a deed in kind
   // would leave the job behind with no owner. The LPs wait for delivery —
   // what any LPA's extension clause is for — and the wind-down runs then.
+  // A defaulted fund cannot wait: every month of construction equity it owes
+  // would be one more GP advance past the cap. Its jobs go to the receiver,
+  // the path a job takes from an insolvent sponsor; a surplus over the
+  // construction loan settles into the vehicle (and repays the advance first).
+  let receivered = 0, receiverSurplus = 0;
+  if (defaulted) {
+    for (const d of Object.values(s.developments ?? {})) {
+      if (!s.holdings[d.bbl]?.fundOwned) continue;
+      const r = receiverTakesJob(s, parcels, d);
+      receivered++;
+      receiverSurplus += r.surplus;
+    }
+  }
+  const deeds = Object.values(s.holdings).filter((h) => h.fundOwned);
   if (deeds.some((h) => s.developments?.[h.bbl])) return;
   let boughtIn = 0, inKind = 0, paidTotal = 0, trustNav = 0;
   for (const h of deeds) {
@@ -2619,7 +2674,9 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
     // would take on the whole negative equity the waterfall had been passing
     // mostly to the LPs — the same one-month jump this function exists to
     // stop, downward. It goes in kind to the LPs' trust with its mortgage.
-    const paid = price > 0 ? fundCashNeed(s, parcels, price, { allowLoc: true }) : 0;
+    // A removed GP runs no continuation: a defaulted fund's deeds all go in
+    // kind, and the sponsor's cash and line are not drawn for them.
+    const paid = !defaulted && price > 0 ? fundCashNeed(s, parcels, price, { allowLoc: true }) : 0;
     if (price > 0 && paid >= price) {
       moveFundCash(f, paid, "buyIn");
       // The tenants' deposits come across with the deed: the vehicle held
@@ -2664,9 +2721,22 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
   // simply vanished (measured: $3.37M advance + $0.57M co-invest, NW $2.87M →
   // −$1.16M in one month, and the LPs "returned 1.05x" on the GP's money).
   if (f.cash > 0) applyDistribute(s, f.cash);
-  const toGp = inKind ? distributeInKind(s, trustNav) : null;
+  // A defaulted fund settles its GP's claim on the trust even when the trust
+  // is empty: an advance no NAV covers is written off here, not left owing.
+  const toGp = inKind || defaulted ? distributeInKind(s, trustNav) : null;
   if (inKind) f.inKind = (f.inKind ?? 0) + inKind;
-  if (boughtIn + inKind > 0) {
+  if (defaulted) {
+    s.news.unshift({
+      q: s.month, kind: "warn",
+      text: `Your defaulted fund is wound up by its LPs. `
+        + (receivered ? `${receivered} job${receivered === 1 ? "" : "s"} in the ground went to the receiver${receiverSurplus > 0 ? ` (${money(receiverSurplus)} over the construction loans, to the vehicle)` : ""}. ` : "")
+        + (inKind ? `${inKind} building${inKind === 1 ? "" : "s"} went in kind to the LPs' liquidating trust with their mortgages. ` : "")
+        + (toGp && toGp.total > 0
+          ? `Your trust share: ${money(toGp.advance)} of GP advances (senior), ${money(toGp.coinvest)} co-invest; paid as a note over ${TRUST_NOTE_M} months. `
+          : "")
+        + (toGp && toGp.writtenOff > 0 ? `${money(toGp.writtenOff)} of GP advances written off.` : ""),
+    });
+  } else if (boughtIn + inKind > 0) {
     s.news.unshift({
       q: s.month, kind: inKind ? "warn" : "deal",
       text: `Fund extension expired. ${boughtIn ? `You bought ${boughtIn} building${boughtIn === 1 ? "" : "s"} at NAV for ${money(paidTotal)}, through the waterfall.` : ""}`

@@ -72,6 +72,8 @@ export const SALE_BROKERAGE = 0.015;  // the sell-side fee
 // sets the rate in force (citygov.ts transferTaxRate)
 export { TRANSFER_TAX } from "./citygov";
 import { transferTaxRate } from "./citygov";
+// Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
+import { withinAdvanceCap } from "./fund";
 // [S~] IRC §1031(a)(3): replacement identified within 45 days and received
 // within 180 days of the sale — 180 days is 5.9 months, rounded to six.
 export const EXCHANGE_WINDOW_M = 6;  // 1031: redeploy within six months or the tax comes due
@@ -306,7 +308,11 @@ export function applyExchangeReplacement(next: GameState, deeds: { h: Holding; p
   });
 }
 
-export function executePurchase(
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `executePurchaseUncapped`.
+export function executePurchase(...a: Parameters<typeof executePurchaseUncapped>): ReturnType<typeof executePurchaseUncapped> {
+  return withinAdvanceCap(a[0], executePurchaseUncapped(...a));
+}
+function executePurchaseUncapped(
   s: GameState, parcels: ParcelTable, bbl: string, price: number, product: BuyProduct, offMarket: boolean, lev = 1,
   // ONE DEED OF AN ENTITY DEAL (takeprivate.ts). The deed, the roll, the loan
   // and the ledger are exactly an ordinary closing's; what is not is the
@@ -4633,7 +4639,11 @@ export function setBrokerAll(s: GameState, parcels: ParcelTable, on: boolean): {
   return { s: next, msg: on ? `${n} listing exclusive${n === 1 ? "" : "s"}. Brokers source; you sign.` : `${n} exclusive${n === 1 ? "" : "s"} ended.` };
 }
 
-export function startRenovation(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string } {
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startRenovationUncapped`.
+export function startRenovation(...a: Parameters<typeof startRenovationUncapped>): ReturnType<typeof startRenovationUncapped> {
+  return withinAdvanceCap(a[0], startRenovationUncapped(...a));
+}
+function startRenovationUncapped(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string } {
   const h = s.holdings[bbl];
   if (!h) return { s, err: "You don't own that parcel." };
   const rec = resolveRec(parcels, s, bbl);

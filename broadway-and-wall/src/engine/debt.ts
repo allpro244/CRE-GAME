@@ -26,6 +26,8 @@ import { CONSTRUCTION_LENDER } from "./types";
 export { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn };
 import { releaseCost, FACILITY_MIN_ASSETS } from "./facility";
 import { consentFor, purseOf, partnerShare } from "./vehicles";
+// Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
+import { withinAdvanceCap } from "./fund";
 
 export type PrepayKind = "open" | "stepdown" | "yieldmaint";
 
@@ -1308,7 +1310,11 @@ export function payOffDue(loan: Loan, month: number, econ: Pick<Econ, "indexRate
  * button: balance plus any prepayment penalty, lien released, fee free and
  * clear for a ground lease or a clean sale.
  */
-export function payOffLoan(
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `payOffLoanUncapped`.
+export function payOffLoan(...a: Parameters<typeof payOffLoanUncapped>): ReturnType<typeof payOffLoanUncapped> {
+  return withinAdvanceCap(a[0], payOffLoanUncapped(...a));
+}
+function payOffLoanUncapped(
   s: GameState, parcels: ParcelTable, bbl: string,
 ): { s: GameState; err?: string; msg?: string } {
   const next = cloneState(s);
@@ -1387,7 +1393,11 @@ export function payOffLoan(
  * and the equity cure performs when it sweeps. Cash only: drawing the revolver
  * to prepay a mortgage swaps one lender for a dearer one.
  */
-export function paydownLoan(
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `paydownLoanUncapped`.
+export function paydownLoan(...a: Parameters<typeof paydownLoanUncapped>): ReturnType<typeof paydownLoanUncapped> {
+  return withinAdvanceCap(a[0], paydownLoanUncapped(...a));
+}
+function paydownLoanUncapped(
   s: GameState, parcels: ParcelTable, bbl: string, amount: number,
 ): { s: GameState; err?: string; msg?: string } {
   const h0 = s.holdings[bbl];
@@ -2562,7 +2572,11 @@ export function mezzQuote(s: GameState, parcels: ParcelTable, bbl: string): Mezz
   };
 }
 
-export function placeMezz(
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `placeMezzUncapped`.
+export function placeMezz(...a: Parameters<typeof placeMezzUncapped>): ReturnType<typeof placeMezzUncapped> {
+  return withinAdvanceCap(a[0], placeMezzUncapped(...a));
+}
+function placeMezzUncapped(
   s: GameState, parcels: ParcelTable, bbl: string,
 ): { s: GameState; err?: string; msg?: string } {
   { const why = consentFor(s, s.holdings[bbl], "debt"); if (why) return { s, err: why }; }
@@ -3168,7 +3182,11 @@ export function refiQuotes(s: GameState, parcels: ParcelTable, bbl: string): { q
 
 // Player-initiated refinance at current rates and value. `lev` scales the new
 // loan down from the lender's maximum — the dial on the refinance screen.
-export function refinance(s: GameState, parcels: ParcelTable, bbl: string, productId: string, lev = 1): { s: GameState; err?: string } {
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `refinanceUncapped`.
+export function refinance(...a: Parameters<typeof refinanceUncapped>): ReturnType<typeof refinanceUncapped> {
+  return withinAdvanceCap(a[0], refinanceUncapped(...a));
+}
+function refinanceUncapped(s: GameState, parcels: ParcelTable, bbl: string, productId: string, lev = 1): { s: GameState; err?: string } {
   const next: GameState = cloneState(s);
   const h = next.holdings[bbl];
   const rec = resolveRec(parcels, next, bbl);

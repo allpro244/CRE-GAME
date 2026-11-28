@@ -39,7 +39,7 @@ import type { GameState, Rival, RivalStyle, TakePrivateRecord } from "./types";
 import { cloneState, monthLabel } from "./types";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
-import { assetGrade, livingRivals, marketAppetite, markRival, paramsOf, tie, transferDeed } from "./rivals";
+import { assetGrade, livingRivals, marketAppetite, markRival, paramsOf, tie, transferDeed, noteDeployed } from "./rivals";
 import { observe } from "./competitorReads";
 import { sheetOf } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
@@ -674,6 +674,8 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0);
     syncDebt(s, raider);
     raider.cash += q.cash - q.ask - fees;
+    // The equity the raider put into the target's buildings: the price and fees, less the cash it took over.
+    noteDeployed(raider, q.ask + fees - q.cash);
     t.distributed = (t.distributed ?? 0) + q.ask;
     t.bbls = []; t.debt = 0; t.cash = 0; t.uncalled = 0; t.aum = 0; t.stressMs = 0;
     t.heldSince = {};

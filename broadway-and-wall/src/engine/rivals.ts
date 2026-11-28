@@ -51,7 +51,7 @@ import { programmeSf, queueSupplyProject, rescheduleSupplyProject, stallSupplyPr
 import { recordPropertyEvent, noteTenantMove } from "./history";
 import { sizeAreaScale } from "./cityscale";
 import { money } from "./money";
-import { FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE } from "./fund";
+import { FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
@@ -1065,7 +1065,12 @@ export function claimJob(
   const dayOneEquity = dayOneOf(best);
   const bestLtc = ltcOf(best);
   drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * sponsorShareOf(s, best)) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
-  best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
+  {
+    // The firm's own day-one cheque: the partners' share (jvFund) is theirs.
+    const cash0 = best.cash;
+    best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
+    noteDeployed(best, cash0 - best.cash);
+  }
   best.basis = Math.round((best.basis ?? 0) + land);
   transferDeed(s, bbl, best, land);
   const job = (s.cityJobs ?? []).find((j) => j.bbl === bbl);
@@ -1247,8 +1252,10 @@ export function fundJobs(s: GameState) {
         });
         continue;
       }
+      const cash0 = r.cash;
       if (partnersIn > 0) jvFund(s, r, j.bbl, spend + carry);
       r.cash -= spend + carry;
+      noteDeployed(r, cash0 - r.cash);
       j.equityLeft = Math.max(0, (j.equityLeft ?? 0) - spend);
       j.spent = (j.spent ?? 0) + spend;
 
@@ -1310,8 +1317,10 @@ export function fundJobs(s: GameState) {
         });
         continue;
       }
+      const cash0 = r.cash;
       if (partnersIn > 0) jvFund(s, r, j.bbl, cashNeed);
       r.cash -= cashNeed;
+      noteDeployed(r, cash0 - r.cash);
       j.equityLeft = Math.max(0, (j.equityLeft ?? 0) - fromEquity);
       j.debt = (j.debt ?? 0) + fromDebt;
       syncDebt(s, r);
@@ -3144,6 +3153,9 @@ function maybeSuccessorFunds(s: GameState) {
     r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
     r.fundSize = equity;
     r.fundM = s.month;
+    // A new fund, a new ledger and a new investment period for its LPs to review.
+    r.fundDeployed = 0;
+    delete r.fundEndM;
     r.funds = (r.funds ?? 1) + 1;
     milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
     s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
@@ -3336,7 +3348,7 @@ function maybeNewFirm(s: GameState) {
   s.rivals.push({
     id, name, style,
     cash: equity - uncalled, debt: 0, bbls: [], targetLtv: +ltv.toFixed(2), bornM: s.month,
-    uncalled, fundSize: equity,
+    uncalled, fundSize: equity, fundDeployed: 0,
     spawnedFrom,
   });
   {
@@ -3664,6 +3676,7 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
   }
   if (!taker) return;
   taker.cash -= price;
+  noteDeployed(taker, price);
   taker.basis = Math.round((taker.basis ?? 0) + price);
   transferDeed(s, j.bbl, taker, price);
   const was = (s.rivals ?? []).find((x) => x.id === j.firmId);
@@ -5196,7 +5209,33 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // had never held a deed, and 105 of the 106 had "distributed". Only
     // vehicles raised on this street carry `uncalled`; the opening roster are
     // established operators whose current fund is already mid-life.
-    const investing = r.uncalled !== undefined && s.month - (r.fundM ?? r.bornM ?? 0) < FUND_INVEST_M;
+    // THE LPs' ANNUAL REVIEW, ON THE PLAYER'S RULEBOOK (fund.ts
+    // FUND_LP_REVIEW_M; PARITY_PLAN.md §3: a fund's terms are one rulebook).
+    // A competitor's fund raises from the same investor pools as the
+    // player's (investors.ts drawRivalRaise), on the same LPA, and its LPs
+    // hold the same no-fault right to end an investment period that is not
+    // putting the money to work: once a year, a full review cycle behind an
+    // even pace on the fund's own ledger (fundDeployed) and the period ends.
+    // From then the fund calls no commitments for new deals (dealCallable),
+    // distributes its surplus (below) and is no longer pressed to deploy
+    // (deployRamp). A fund that owns nothing and builds nothing has its
+    // commitments released, and the husk wind-up below returns the rest.
+    // A fund with buildings keeps its uncalled for what it owns (rescues,
+    // calls for its jobs), as the player's does. A fund closed before the
+    // ledger existed (fundDeployed unset) cannot say what it deployed and is
+    // not reviewed, as an old save's player fund is not.
+    if (r.uncalled !== undefined && r.fundEndM === undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0) {
+      const f0 = r.fundM ?? r.bornM ?? 0;
+      const age = s.month - f0;
+      if (age > 0 && age % FUND_LP_REVIEW_M === 0 && lpWouldEndPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, s.month)) {
+        r.fundEndM = s.month;
+        const empty = !r.bbls.length && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+        if (empty) r.uncalled = 0;
+        milestone(s, r, `Its LPs ended the investment period: ${money(r.fundDeployed)} of a ${money(r.fundSize!)} fund invested in ${age} months`
+          + (empty ? "; commitments released" : ""));
+      }
+    }
+    const investing = rivalPeriodOpen(s, r);
     if (r.distRecent) r.distRecent = Math.round(r.distRecent * Math.exp(-1 / 24));
     // A TENTH OF THE SURPLUS A MONTH, about 70% of it a year (2026-10-14).
     // This paid 35% a month — 99% of everything above the reserve inside a
@@ -5836,35 +5875,68 @@ export function firmMaxPrice(s: GameState, r: Rival, rec: ParcelRecord): number 
   return view ? maxPrice(s.econ, view, bidderOf(s, r, rec), beliefSignals(s, r)).max : 0;
 }
 /**
- * DRY POWDER BURNS A HOLE — on the fund's own terms (2026-11-06). A fund
- * that raised money and has not found a building is paid to deploy it: the
- * sponsor's fee and its promote are earned on capital invested, and what is
- * uncalled when the investment period closes (FUND_INVEST_M) is gone. So
- * the committee bends as the deadline nears: `deployRamp` is the share of
- * the investment period spent with an empty book, 0 at the close and 1 at
- * the deadline, and nothing after it (there is no more money to deploy).
- *
- * This replaced 1 + min(2, (age - 6) / 24), which reached its cap at month
- * 54 and sat there for as long as the fund lived — at its bound in 71.5% of
- * calls (rail audit #9). Returns 0 for a firm with a book, or one that was
- * never a raised fund.
+ * THE FUND PUT `amt` OF ITS OWN EQUITY TO WORK (Rival.fundDeployed). Written
+ * at each place a raised vehicle's money goes into a building: a purchase's
+ * equity and closing, a portfolio or a package, a company taken private (net
+ * of the cash it came with), a frame, an auction lot, a note bought into its
+ * deed, a job's day-one equity and its later draws. A firm from the opening roster (no `uncalled`)
+ * keeps no ledger. Mutates `r`.
  */
-export function deployRamp(s: GameState, r: Rival): number {
-  if (r.bbls.length || r.uncalled === undefined) return 0;
-  if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return 0;
-  const age = s.month - (r.fundM ?? r.bornM ?? 0);
-  return age >= 0 && age < FUND_INVEST_M ? age / FUND_INVEST_M : 0;
+export function noteDeployed(r: Rival, amt: number): void {
+  if (r.uncalled === undefined || !(amt > 0)) return;
+  r.fundDeployed = Math.round((r.fundDeployed ?? 0) + amt);
 }
 /**
- * How much less a fund with an empty book asks of a deal, in points: the
+ * IS THE FUND'S INVESTMENT PERIOD STILL OPEN? A vehicle raised on this street
+ * (`uncalled` set), inside FUND_INVEST_M of its latest close, and not voted
+ * off by its LPs (fundEndM, the review in tickRivals). One predicate for the
+ * three things the period governs: what it may call for a deal
+ * (dealCallable), that it recycles rather than distributes (tickRivals), and
+ * the pressure to deploy (deployRamp). The opening roster's funds are
+ * mid-life and fully invested: never open.
+ */
+export function rivalPeriodOpen(s: GameState, r: Rival): boolean {
+  return r.uncalled !== undefined && r.fundEndM === undefined && s.month - (r.fundM ?? r.bornM ?? 0) < FUND_INVEST_M;
+}
+/**
+ * DRY POWDER BURNS A HOLE — on the fund's own terms (2026-11-06). A fund
+ * that has not put its money to work is paid to deploy it: the sponsor's fee
+ * and its promote are earned on capital invested. The deadline it faces is
+ * its LPs' next review (fund.ts FUND_LP_REVIEW_M, the review in tickRivals):
+ * a full cycle behind an even pace there, and the period ends — no more
+ * calls for deals. So the committee bends as that review nears: `deployRamp`
+ * is the share of the current review cycle elapsed, 0 just after a review
+ * and 1 at the next, for a fund that would lose that review at today's pace
+ * (fundDeployed), and 0 for one that would not — whether or not its book is
+ * empty, since the LPs read the pace, not the deed count. Nothing once the
+ * period is closed (rivalPeriodOpen).
+ *
+ * This was the share of the five-year period spent with an empty book. With
+ * the LPs' review in force no empty-book fund outlives its first review, so
+ * that clock could never pass 0.2 and RING_RAMP (portfolio.ts) — "past half
+ * the time to its deadline" — would never be reached. Before that it
+ * replaced 1 + min(2, (age - 6) / 24), which sat at its cap in 71.5% of
+ * calls (rail audit #9). Returns 0 for a firm that was never a raised fund,
+ * or whose fund closed before the ledger existed.
+ */
+export function deployRamp(s: GameState, r: Rival): number {
+  if (!rivalPeriodOpen(s, r) || r.fundDeployed === undefined || !((r.fundSize ?? 0) > 0)) return 0;
+  const f0 = r.fundM ?? r.bornM ?? 0;
+  const { nextReviewM } = deploymentPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, s.month);
+  if (!lpWouldEndPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, nextReviewM)) return 0;
+  return Math.max(0, 1 - (nextReviewM - s.month) / FUND_LP_REVIEW_M);
+}
+/**
+ * How much less a fund behind its pace asks of a deal, in points: the
  * management fee it earns on each dollar it invests (FUND_MGMT_FEE, 1.25%
  * a year, on invested capital once the period closes) — the most a sponsor
- * can give up and still be paid to deploy — scaled by the deadline.
+ * can give up and still be paid to deploy — scaled by the deadline (its LPs'
+ * next review, deployRamp).
  */
 export function deployDiscountPp(s: GameState, r: Rival): number {
   return 100 * FUND_MGMT_FEE * deployRamp(s, r);
 }
-/** How much harder a fund with an empty book hunts: up to three times its ordinary calls at the deadline. Shape, stated. */
+/** How much harder a fund behind its pace hunts: up to three times its ordinary calls at its LPs' next review (deployRamp). Shape, stated. */
 export function deployPressure(s: GameState, r: Rival): number {
   return 1 + 2 * deployRamp(s, r);
 }
@@ -5893,7 +5965,7 @@ export function styleHunt(r: Rival): { appetite: number; procyclical: number; co
  */
 export function dealCallable(s: GameState, r: Rival): number {
   if (r.uncalled === undefined || !(r.uncalled > 0)) return 0;
-  return s.month - (r.fundM ?? r.bornM ?? 0) < FUND_INVEST_M ? r.uncalled : 0;
+  return rivalPeriodOpen(s, r) ? r.uncalled : 0;
 }
 
 function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number) {
@@ -6213,6 +6285,7 @@ export function rivalBuys(
   if (fin.call > 0) callCapital(best, fin.call);
   if (fin.draw > 0) drawLine(s, best, fin.draw);
   best.cash -= fin.equity + closing;
+  noteDeployed(best, fin.equity + closing);
   // THE ACQUISITION MORTGAGE, written by the desk that will take it
   // (rivalDebt.originateRow) — sized above on the deal's own income.
   if (fin.debt > 0) {

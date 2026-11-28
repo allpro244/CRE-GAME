@@ -29,7 +29,7 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES } from "./investors";
+import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -3115,28 +3115,66 @@ function streetQuartileEquity(s: GameState): number | undefined {
  * with the firm against the street over five years, the same term a spinout's
  * first close carries — no larger than what the pools have left. A raise too
  * small to be a fund is not a raise (the founders' quarter-of-a-close rule).
+ *
+ * A FIRM RAISES FROM THE MONEY IT IS (2026-11-28, playtest wave 2). The band
+ * ladder is how a sponsor sells a fund to outside LPs on its record. It is the
+ * wrong test for a life company's general account, a pension plan, an
+ * open-end core fund's institutions, a listed REIT's follow-on or a family's
+ * own money: those firms ARE the "Large pensions, insurers..." / "Endowments
+ * and smaller pensions" / "Family offices" money (OWN_POOLS). Gated by the
+ * band, every core, family and REIT firm of seed 12007 was rated Unknown or
+ * Emerging — Unknown opens nothing, Emerging only the savers' local pool, $2
+ * in years 0-1 — so none raised a dollar after spending its opening cash in
+ * months 0-4, the pensions' and endowments' $53M a year went unraised through
+ * month 24, and by month 8 every one of them sat at its cash reserve: the
+ * tape's rooms held no cheap-capital bid, and developers and vultures won them
+ * at 9.9-12.3% caps against a 7.3-9.5% market (the playtest's F21: six bids on
+ * a let building 29% under its appraisal at 13-14% caps). The same firms given
+ * cash bid 6.7-7.9%. Their own pools open whatever the band, shared PRO RATA
+ * to the equity of the firms that are that money (institutional allocations
+ * follow AUM) — not in roster order, which would hand the first five core
+ * firms on the list the year's institutional money each January; what is left
+ * after them comes from the band's pools as before. A GP sponsor (pe, opp,
+ * vulture, merchant, developer, slumlord, foreign, owner-user) keeps the
+ * ladder, and so does the player, whose own circle is friends and family.
  */
 function maybeSuccessorFunds(s: GameState) {
   const { product, pitch } = firmEntryPitch(s);
   if (!(product > 0 && pitch > 0)) return;
   const street = streetFiveYearReturn(s);
+  const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined);
+  // each own pool's claimants: the equity of every firm that is that money
+  const claimEq: Partial<Record<OwnPool, number>> = {};
   for (const r of livingRivals(s)) {
-    if (r.builderProf || r.wave || r.stressMs || r.failedM !== undefined) continue;
+    if (!raising(r)) continue;
+    const eq = eqOf(r);
+    if (!(eq > 0)) continue;
+    for (const id of OWN_POOLS[r.style] ?? []) claimEq[id] = (claimEq[id] ?? 0) + eq;
+  }
+  const pool = investorPool(s);
+  for (const r of livingRivals(s)) {
+    if (!raising(r)) continue;
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
     const dry = Math.max(0, freeCash(s, r)) + Math.max(0, r.uncalled ?? 0);
     if (dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
+    const own = OWN_POOLS[r.style] ?? [];
     const band = rivalBand(s, r);
-    const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band)).map((t) => t.id);
-    if (!ids.length) continue;
-    const poolAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
+    const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
+    if (!ids.length && !own.length) continue;
+    // its share of its own pools this year, and what of them is left
+    const ownShare = own.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0) * eq / Math.max(1, claimEq[id] ?? eq), 0);
+    const ownAvail = Math.min(ownShare, own.reduce((a, id) => a + poolLeft(s, id), 0));
+    const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;
     const rec = fiveYearReturn(s, r);
     const w = rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
     const want = prior * w;
-    const equity = Math.round(Math.min(want, poolAvail));
+    const equity = Math.round(Math.min(want, ownAvail + bandAvail));
     if (!(equity > 0) || equity < 0.25 * prior) continue;
-    drawRivalRaise(s, equity, ids);
+    const fromOwn = Math.round(Math.min(equity, ownAvail));
+    if (fromOwn > 0) drawRivalRaise(s, fromOwn, own);
+    if (equity - fromOwn > 0) drawRivalRaise(s, equity - fromOwn, ids);
     // Commitments, not cash: the reserve is held back for follow-ons, the
     // middle of the 30-50% practice the founders' first close draws from.
     const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
@@ -3145,10 +3183,29 @@ function maybeSuccessorFunds(s: GameState) {
     r.fundSize = equity;
     r.fundM = s.month;
     r.funds = (r.funds ?? 1) + 1;
-    milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
-    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
+    // in the words of the money it is
+    const what = r.style === "reit" ? `completed a share offering of ${money(equity)}`
+      : r.style === "core" ? `took in ${money(equity)} of new commitments`
+      : r.style === "family" ? `drew ${money(equity)} more from the family`
+      : `closed its Fund ${r.funds} at ${money(equity)}`;
+    milestone(s, r, r.style === "reit" || r.style === "core" || r.style === "family" ? `Raised ${money(equity)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})` : `Closed Fund ${r.funds} at ${money(equity)}`);
+    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
   }
 }
+/** The investor types whose own capital a firm of this kind manages (maybeSuccessorFunds). */
+type OwnPool = Exclude<InvestorSource, "ff">;
+/**
+ * WHOSE MONEY A FIRM IS: the investor types whose own capital this kind of
+ * firm manages, open to it whatever its band. A sponsor sells a fund to
+ * outside LPs on its record (the band ladder); a life company, a pension plan
+ * or an open-end core fund is that institutional money, a listed REIT sells
+ * its shares mostly to institutions, a family office invests the family's.
+ * [D: investors.ts INVESTOR_TYPES labels; the roster's own descriptions,
+ * rivals.ts FIRMS; S~: the NCREIF ODCE funds' investors are pension plans,
+ * insurers and endowments; Nareit: listed REIT shares are mostly held by
+ * institutions]
+ */
+const OWN_POOLS: Partial<Record<RivalStyle, OwnPool[]>> = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
 const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */

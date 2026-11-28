@@ -116,7 +116,13 @@ function buyCommercial(seed, cash = 80_000_000) {
   check(!r.s.workouts?.[bbl], "workout file clears on a successful refinance");
 }
 
-// --- 5. Facility-pledged deed cannot take a new mortgage ------------------
+// --- 5. Facility-pledged deed refinances out of the pool ------------------
+// A PLEDGED DEED IS REFINANCED OUT OF THE POOL AT THE CLOSING (PR #235,
+// 1550caab, 2026-10-12; debt.ts refiFacilityRelease): the new lender's
+// proceeds pay the facility its release price at the same table, the way a
+// release works in a real crossed pool. This section asserted the rule that
+// PR retired ("no desk while pledged"); test/refi-pledged.mjs covers the new
+// rule in depth, and this keeps the quote-matches-close property on it.
 {
   const { g, bbl } = buyCommercial(124);
   g.facility = {
@@ -124,11 +130,24 @@ function buyCommercial(seed, cash = 80_000_000) {
     balance: 1_000_000, ratePct: 7, spread: 3, maturityM: g.month + 60,
     bbls: [bbl], originatedM: g.month, minDSCR: 1.2, maxLTV: 0.65,
   };
+  const rel = E.refiFacilityRelease(g, parcels, bbl);
   const { quotes } = E.refiQuotes(g, parcels, bbl);
-  check(quotes.every((q) => !q.available), "no desk available while pledged");
-  const r = E.refinance(g, parcels, bbl, "cordage", 1);
-  check(!!r.err && /facility|pledged|release/i.test(r.err),
-    `pledged refinance refused (${r.err})`);
+  const open = quotes.filter((q) => q.available && q.maxProceeds > (rel?.price ?? Infinity));
+  check(!!rel && open.length > 0, `a desk quotes more than the release price (${open.length} desks over $${Math.round((rel?.price ?? 0) / 1e3)}K)`);
+  const desk = open.find((q) => q.id === "cordage") ?? open[0];
+  if (desk) {
+    const cash0 = g.cash;
+    const r = E.refinance(g, parcels, bbl, desk.id, 1);
+    check(!r.err, `pledged deed refinances out of the pool (${r.err ?? "ok"})`);
+    if (!r.err) {
+      const principal = r.s.holdings[bbl].loan.balance;
+      check(1 <= E.FACILITY_MIN_ASSETS && !r.s.facility, "a one-deed pool under its minimum is repaid in full at the closing");
+      const fee = E.refiCost(g, g.holdings[bbl], E.productById(desk.id), principal).fee;
+      const moved = r.s.cash - cash0;
+      check(Math.abs(moved - (principal - rel.price - fee)) < 2,
+        `cash moved = principal - release - fees ($${Math.round(moved)} vs $${Math.round(principal - rel.price - fee)})`);
+    }
+  }
 }
 
 // --- 6. Floating refi charges the cap premium -----------------------------

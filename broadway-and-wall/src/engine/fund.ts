@@ -940,8 +940,10 @@ export function settleFund(s: GameState): void {
   }
   // A FUND THAT DEFAULTED FAILED, whatever its DPI reads: a vehicle its GP
   // could not fund within its LPA lost its manager, and an in-kind trust's
-  // paper NAV is not capital returned. It blocks the next raise
-  // (fundRaiseQuote reads `failed`) and goes on the record once.
+  // paper NAV is not capital returned. The next raise reads it off the record
+  // as it reads every realised vehicle (reputation.ts: the fund's multiple,
+  // plus this one credit event), and fundRaiseQuote no longer cites it as the
+  // sponsor's last fund. It does not bar a raise by itself (TODO.md).
   const defaulted = f.defaultM !== undefined;
   if (dpi < 1.0 || defaulted) {
     f.failed = true;

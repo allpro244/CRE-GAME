@@ -41,7 +41,10 @@ export function FundDesk() {
       <div className="page-section-head">The fund</div>
       {game.fundFailedM !== undefined && (
         <div className="hint" style={{ color: "var(--neg, #a33)" }}>
-          The last vehicle did not return its capital ({monthLabel(game.fundFailedM)}). It is on your record with every
+          {f?.defaultM !== undefined
+            ? <>The last vehicle defaulted ({monthLabel(f.defaultM)}): what it owed you passed the {Math.round(FUND_BORROW_CAP * 100)}% of commitments its LPA allows, and its LPs removed you and wound it up in kind. </>
+            : <>The last vehicle did not return its capital ({monthLabel(game.fundFailedM)}). </>}
+          It is on your record with every
           investor — the band you are read as says who will take the meeting now.
         </div>
       )}

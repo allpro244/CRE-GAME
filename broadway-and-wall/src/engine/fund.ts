@@ -87,11 +87,28 @@ export const FUND_LP_REVIEW_M = 12;
 export function fundDeployment(f: PlayerFund, month: number): { deployed: number; behindM: number; nextReviewM: number } {
   const fl = f.flows ?? {};
   const deployed = Math.max(0, -(fl.purchase ?? 0) - (fl.build ?? 0) + (f.deedInvested ?? 0));
-  const elapsed = month - f.raisedM;
-  const period = Math.max(1, f.investEndM - f.raisedM);
-  const behindM = elapsed - period * deployed / Math.max(1, f.size);
-  const nextReviewM = f.raisedM + FUND_LP_REVIEW_M * (Math.floor(Math.max(0, elapsed) / FUND_LP_REVIEW_M) + 1);
-  return { deployed, behindM, nextReviewM };
+  return { deployed, ...deploymentPace(f.raisedM, f.investEndM, f.size, deployed, month) };
+}
+
+/**
+ * THE PACE ARITHMETIC, for any closed-end vehicle — the player's fund and a
+ * competitor's (one rulebook, PARITY_PLAN.md §3: the same LPs on the same
+ * LPA). `behindM`: months behind an even pace through the period
+ * [raisedM, investEndM) at `deployed` of `size`; `nextReviewM`: the next
+ * annual review after `month`. Pure.
+ */
+export function deploymentPace(raisedM: number, investEndM: number, size: number, deployed: number, month: number): { behindM: number; nextReviewM: number } {
+  const elapsed = month - raisedM;
+  const period = Math.max(1, investEndM - raisedM);
+  const behindM = elapsed - period * deployed / Math.max(1, size);
+  const nextReviewM = raisedM + FUND_LP_REVIEW_M * (Math.floor(Math.max(0, elapsed) / FUND_LP_REVIEW_M) + 1);
+  return { behindM, nextReviewM };
+}
+
+/** Would the LPs end a period running at this pace at a review in `month`? A full review cycle behind (lpWouldEndPeriod), inside the period. Pure. */
+export function lpWouldEndPace(raisedM: number, investEndM: number, size: number, deployed: number, month: number): boolean {
+  if (month >= investEndM) return false;
+  return deploymentPace(raisedM, investEndM, size, deployed, month).behindM >= FUND_LP_REVIEW_M;
 }
 
 /**
@@ -104,8 +121,8 @@ export function fundDeployment(f: PlayerFund, month: number): { deployed: number
  * `flows` cannot say what it deployed), and not already voted.
  */
 export function lpWouldEndPeriod(f: PlayerFund, month: number): boolean {
-  if (!f.flows || f.settled || f.lpEndedM !== undefined || month >= f.investEndM) return false;
-  return fundDeployment(f, month).behindM >= FUND_LP_REVIEW_M;
+  if (!f.flows || f.settled || f.lpEndedM !== undefined) return false;
+  return lpWouldEndPace(f.raisedM, f.investEndM, f.size, fundDeployment(f, month).deployed, month);
 }
 
 /**

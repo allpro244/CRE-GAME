@@ -1065,7 +1065,12 @@ export function claimJob(
   const dayOneEquity = dayOneOf(best);
   const bestLtc = ltcOf(best);
   drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * sponsorShareOf(s, best)) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
-  best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
+  {
+    // The firm's own day-one cheque: the partners' share (jvFund) is theirs.
+    const cash0 = best.cash;
+    best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
+    noteDeployed(best, cash0 - best.cash);
+  }
   best.basis = Math.round((best.basis ?? 0) + land);
   transferDeed(s, bbl, best, land);
   const job = (s.cityJobs ?? []).find((j) => j.bbl === bbl);
@@ -1247,8 +1252,10 @@ export function fundJobs(s: GameState) {
         });
         continue;
       }
+      const cash0 = r.cash;
       if (partnersIn > 0) jvFund(s, r, j.bbl, spend + carry);
       r.cash -= spend + carry;
+      noteDeployed(r, cash0 - r.cash);
       j.equityLeft = Math.max(0, (j.equityLeft ?? 0) - spend);
       j.spent = (j.spent ?? 0) + spend;
 
@@ -1310,8 +1317,10 @@ export function fundJobs(s: GameState) {
         });
         continue;
       }
+      const cash0 = r.cash;
       if (partnersIn > 0) jvFund(s, r, j.bbl, cashNeed);
       r.cash -= cashNeed;
+      noteDeployed(r, cash0 - r.cash);
       j.equityLeft = Math.max(0, (j.equityLeft ?? 0) - fromEquity);
       j.debt = (j.debt ?? 0) + fromDebt;
       syncDebt(s, r);
@@ -3144,6 +3153,9 @@ function maybeSuccessorFunds(s: GameState) {
     r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
     r.fundSize = equity;
     r.fundM = s.month;
+    // A new fund, a new ledger and a new investment period for its LPs to review.
+    r.fundDeployed = 0;
+    delete r.fundEndM;
     r.funds = (r.funds ?? 1) + 1;
     milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
     s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
@@ -3336,7 +3348,7 @@ function maybeNewFirm(s: GameState) {
   s.rivals.push({
     id, name, style,
     cash: equity - uncalled, debt: 0, bbls: [], targetLtv: +ltv.toFixed(2), bornM: s.month,
-    uncalled, fundSize: equity,
+    uncalled, fundSize: equity, fundDeployed: 0,
     spawnedFrom,
   });
   {
@@ -3664,6 +3676,7 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
   }
   if (!taker) return;
   taker.cash -= price;
+  noteDeployed(taker, price);
   taker.basis = Math.round((taker.basis ?? 0) + price);
   transferDeed(s, j.bbl, taker, price);
   const was = (s.rivals ?? []).find((x) => x.id === j.firmId);
@@ -5849,6 +5862,17 @@ export function firmMaxPrice(s: GameState, r: Rival, rec: ParcelRecord): number 
  * calls (rail audit #9). Returns 0 for a firm with a book, or one that was
  * never a raised fund.
  */
+/**
+ * THE FUND PUT `amt` OF ITS OWN EQUITY TO WORK (Rival.fundDeployed). Written
+ * at each place a raised vehicle's money goes into a building: a purchase's
+ * equity and closing, a portfolio, a frame, an auction lot, a job's day-one
+ * equity and its later draws. A firm from the opening roster (no `uncalled`)
+ * keeps no ledger. Mutates `r`.
+ */
+export function noteDeployed(r: Rival, amt: number): void {
+  if (r.uncalled === undefined || !(amt > 0)) return;
+  r.fundDeployed = Math.round((r.fundDeployed ?? 0) + amt);
+}
 export function deployRamp(s: GameState, r: Rival): number {
   if (r.bbls.length || r.uncalled === undefined) return 0;
   if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return 0;
@@ -6213,6 +6237,7 @@ export function rivalBuys(
   if (fin.call > 0) callCapital(best, fin.call);
   if (fin.draw > 0) drawLine(s, best, fin.draw);
   best.cash -= fin.equity + closing;
+  noteDeployed(best, fin.equity + closing);
   // THE ACQUISITION MORTGAGE, written by the desk that will take it
   // (rivalDebt.originateRow) — sized above on the deal's own income.
   if (fin.debt > 0) {

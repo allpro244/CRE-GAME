@@ -37,7 +37,7 @@ import { FACILITY_MIN_ASSETS } from "./facility";
 import { sponsorStanding } from "./sponsor";
 import { money } from "./money";
 import { purseOf, partnerShare } from "./vehicles";
-import { livingRivals, deployRamp } from "./rivals";
+import { livingRivals, deployRamp, noteDeployed } from "./rivals";
 import { hash01 } from "./competitorTraits";
 import { packageCanClose, packageFinance } from "./portfoliosale";
 import { financePackage } from "./rivalDebt";
@@ -768,6 +768,7 @@ export function acceptPortfolioBid(
   {
     const closing = Math.round(bid.price * BUY_CLOSING);
     winner.cash -= fin.equity + closing;
+    noteDeployed(winner, fin.equity + closing);
     financePackage(next, winner, fin.debt, marks);
     winner.basis = Math.round((winner.basis ?? 0) + fin.equity + closing);
     winner.aum = Math.round((winner.aum ?? 0) + bid.price);

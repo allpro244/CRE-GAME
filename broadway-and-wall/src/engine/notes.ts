@@ -49,7 +49,7 @@ import { logBooks, moveDeposit, monthLabel, nextJulyAfter, cloneState, autoLease
 import { rng, rrange } from "./market";
 import { assetValue, collateralAsIs, holdingValue, ownedHoldingValue, resolveRec } from "./value";
 import { lenderByName, lenderPressure, chargeLenderLoss } from "./lenders";
-import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom } from "./rivals";
+import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom, noteDeployed } from "./rivals";
 import { dealView, maxPrice, bidderOf, forcedSalePrice, bidRound } from "./propmarket";
 import { beliefSignals } from "./beliefs";
 import { addToLine, dropDeed, syncDebt } from "./rivalDebt";
@@ -632,6 +632,7 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
         forgetDeed(from, rn.bbl);
         dropDeed(s, from, rn.bbl);
         top.r.cash -= price;
+        noteDeployed(top.r, price);
         top.r.bbls.push(rn.bbl);
         (top.r.heldSince ??= {})[rn.bbl] = s.month;
         top.r.basis = Math.round((top.r.basis ?? 0) + price);

@@ -3440,6 +3440,19 @@ export interface Rival {
   fundSize?: number;
   /** Month the latest successor fund closed; its investment period runs from here (else bornM). */
   fundM?: number;
+  /**
+   * THE FUND'S DEPLOYMENT LEDGER: the firm's own equity written into
+   * buildings since its latest fund closed — purchase equity and closing,
+   * a job's day-one equity and its later equity draws, a frame or an auction
+   * lot bought — net of any deal partner's share. Reset to 0 at each fund
+   * close; never reduced by a sale (`basis` is not a ledger: it falls on
+   * every sale, rivals.ts). What the LPs read at their review
+   * (fund.ts deploymentPace), as they read the player's fund. Only vehicles
+   * raised on this street (`uncalled` set) keep it.
+   */
+  fundDeployed?: number;
+  /** The month the LPs voted the latest fund's investment period off (FUND_LP_REVIEW_M); unset while it runs its course. */
+  fundEndM?: number;
   /** How many funds the firm has raised on this street (1 when unset). */
   funds?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */

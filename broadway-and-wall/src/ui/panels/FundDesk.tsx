@@ -1,6 +1,6 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
-import { fundRaiseQuote, fundCanBuy, FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod } from "@/engine/fund";
+import { fundRaiseQuote, fundCanBuy, FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap } from "@/engine/fund";
 import { locRate } from "@/engine/credit";
 import { ownedHoldingValue, resolveRec } from "@/engine/value";
 import { usd } from "@/ui/format";
@@ -133,8 +133,8 @@ export function FundDesk() {
               : `recycled until ${monthLabel(f.investEndM)}, then quarterly`} />
             {(f.gpAdvance ?? 0) > 0 && (
               <Row k="Your advances to the vehicle"
-                v={`${usd(f.gpAdvance ?? 0)} at ${locRate(game).toFixed(2)}% (your line rate) · ${usd(f.advInterest ?? 0)} of it interest unpaid · repaid before any distribution`} bad
-                title="The vehicle had no cash and nothing left to call, so you paid its bills. It owes you back, with interest at your own cost of money, ahead of any distribution." />
+                v={`${usd(f.gpAdvance ?? 0)} of ${usd(fundAdvanceCap(f))} the LPA allows (${Math.round(FUND_BORROW_CAP * 100)}% of commitments) at ${locRate(game).toFixed(2)}% (your line rate) · ${usd(f.advInterest ?? 0)} of it interest unpaid · past it the fund defaults and its LPs take the buildings`} bad
+                title="The vehicle had no cash and nothing left to call, so you paid its bills. It owes you back, with interest at your own cost of money, ahead of any distribution. The fund's agreement caps what it may owe you, interest included: past the cap the fund has defaulted, its LPs remove you as manager and wind it up, and its buildings go to their liquidating trust." />
             )}
           </div>
           <div className="btn-row">

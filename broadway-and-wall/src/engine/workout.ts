@@ -375,6 +375,9 @@ function applyCurePayment(
       h.loan.cleanQs = 0;
       h.loan.breachMs = 0;
       h.loan.arrearsMs = 0;
+      // The cure is sized to put coverage back onside (equityCureNeed), so the
+      // quarter's failed coverage test is off the record (debt.ts tickLoan).
+      delete h.loan.dscrFail;
     }
   } else if (w.junior && h.mezz) {
     h.mezz.arrearsMs = 0;          // the junior's coupons caught up; the senior was never late

@@ -27,7 +27,7 @@ import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
 import { splitMonthCf } from "./jv";
 import { tickTalks, reconcileContracts } from "./acquire";
-import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom, BALLOON_NOTICE_M } from "./debt";
+import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom, BALLOON_NOTICE_M, COVENANT_TRAIL_M } from "./debt";
 import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
@@ -976,6 +976,11 @@ function tickMonth(
     // is correctly zero on a leased fee (opex sits with the lessee); cash still
     // arrives as ground rent and every CF / DSCR figure has to see it.
     const noiQ = ownedMonthlyNoi(s, parcels, h);
+    // The covenant's trailing twelve months (Holding.noi12): this month's NOI
+    // goes on before the loan is tested, so a quarter-end test reads the
+    // quarter that just closed.
+    (h.noi12 ??= []).push(Math.round(noiQ));
+    if (h.noi12.length > COVENANT_TRAIL_M) h.noi12.shift();
     // `swept.principal` is the part of debtCash that was a cash-sweep
     // prepayment: the same dollars leave the deed (cf below is unchanged, so a
     // JV split and a vehicle's settlement move exactly what they did), but

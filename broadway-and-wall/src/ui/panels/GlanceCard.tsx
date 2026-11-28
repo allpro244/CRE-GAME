@@ -109,7 +109,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               title={`${listing && !h ? "Ask" : "Appraisal"} ÷ ${sf(rec.bldgArea)} gross`} />}
             {h
               ? (d !== null
-                ? <Fig k="DSCR" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`Covenant ${(h.loan?.minDSCR ?? 0).toFixed(2)}× · cash flow ${usd(noiYr - dsYr)} / yr`} />
+                ? <Fig k="DSCR (last 12 months)" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`The last 12 months' NOI over a year of debt service · covenant ${(h.loan?.minDSCR ?? 0).toFixed(2)}×, tested each quarter end · cash flow ${usd(noiYr - dsYr)} / yr`} />
                 : <Fig k="Cash flow / yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI / yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>

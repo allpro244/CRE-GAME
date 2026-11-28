@@ -5,9 +5,13 @@
 // Each desk prices off its own books and its rivals, every borrower shops,
 // every loan has a named borrower, and the credit window is what the desks
 // want to lend. Each check below can fail:
-//   - quotes differ by desk, and one desk's quote moves with its own funding;
-//   - a desk that is losing its share of new lending sharpens its price, and
-//     one winning too much widens;
+//   - quotes differ by desk, and one desk's quote moves with its own funding:
+//     the market's money for the loan's term and its own hot money, not the
+//     deposit franchise (funds-transfer pricing, 5440e6fe);
+//   - a desk that is losing its share of new lending gives back its margin
+//     over its own cost (never below it: badb235d), and one winning
+//     everything with its capital full widens, while the same desk with idle
+//     capital keeps pitching (bc008300);
 //   - a borrower takes the best quote: a firm's mortgage and a private owner's
 //     refinanced balloon both land at the cheapest desk that will write them;
 //   - a charge-off traces to a named borrower and building;
@@ -48,22 +52,30 @@ for (let m = 0; m < 8; m++) g = tick(g);
 // ---- quotes differ by desk and move with each desk's own funding ----------
 {
   const banks = g.lenders.filter((l) => l.kind === "bank" && l.failedM === undefined && l.dep?.rate !== undefined && l.book > 0);
-  const live = banks.map((l) => E.liveSpread(g.econ.deskPx[l.name], 1.7, "income"));
+  const live = banks.map((l) => E.liveSpread(g.econ.deskPx[l.name], "income"));
   const distinct = new Set(live.map((x) => x.toFixed(3))).size;
-  check(distinct > 1, `the same sheet prices differently at each bank: ${banks.map((l, i) => `${l.name.split(" ")[0]} ${live[i].toFixed(2)}`).join(" · ")}`);
+  check(distinct > 1, `the same loan prices differently at each bank: ${banks.map((l, i) => `${l.name.split(" ")[0]} ${live[i].toFixed(2)}`).join(" · ")}`);
   const l = banks.sort((a, b) => b.book - a.book)[0];
-  const p = E.PRODUCTS.find((x) => x.lender === l.name && !x.floating && x.uwDscr > 0);
+  const p = E.PRODUCTS.find((x) => x.lender === l.name && !x.floating && x.minDSCR > 0);
   const s2 = clone(g);
   const l2 = s2.lenders.find((x) => x.name === l.name);
+  // FUNDS-TRANSFER PRICING (5440e6fe): a loan is charged the market's money for
+  // its term; the deposit franchise is the branches' earnings. A point more on
+  // deposits that still cost under the market's money does not reach the quote...
   const before = E.quote(s2, p, 10e6, 750e3, "office", true, undefined, "good").ratePct;
-  // the bank pays a point more for its deposits: its money costs more
+  const fund0 = E.deskPricing(s2, l2).fund;
   l2.dep.rate += 1;
   s2.econ.deskPx[l.name] = E.deskPricing(s2, l2);
+  const mid = E.quote(s2, p, 10e6, 750e3, "office", true, undefined, "good").ratePct;
+  check(s2.econ.deskPx[l.name].fund === fund0 && mid === before,
+    `${l.name} paying a point more for deposits still under the market's money quotes ${before.toFixed(2)}% -> ${mid.toFixed(2)}% (the franchise is the branches')`);
+  // ...but its own hot money repricing a point does (the panic surcharge, lenders.ts deskPricing)
+  l2.panicBps = (l2.panicBps ?? 0) + 1;
+  s2.econ.deskPx[l.name] = E.deskPricing(s2, l2);
   const after = E.quote(s2, p, 10e6, 750e3, "office", true, undefined, "good").ratePct;
-  const exp = l2.dep.total / l2.book;
-  check(after > before + 0.5 * exp - 0.01,
-    `${l.name} paying a point more for deposits quotes ${before.toFixed(2)}% → ${after.toFixed(2)}% (deposits are ${(exp * 100).toFixed(0)}% of its book)`);
-  const other = E.PRODUCTS.find((x) => x.lender !== l.name && x.lender !== undefined && !x.floating && x.uwDscr > 0 && x.lender !== "Meridian Street Capital");
+  check(after > before + 0.5,
+    `${l.name} paying a point more for its borrowed money quotes ${before.toFixed(2)}% -> ${after.toFixed(2)}%`);
+  const other = E.PRODUCTS.find((x) => x.lender !== l.name && x.lender !== undefined && !x.floating && x.minDSCR > 0 && x.lender !== "Meridian Street Capital");
   const o1 = E.quote(g, other, 10e6, 750e3, "office", true, undefined, "good").ratePct;
   const o2 = E.quote(s2, other, 10e6, 750e3, "office", true, undefined, "good").ratePct;
   check(Math.abs(o1 - o2) < 1e-9, `...and ${other.lender}'s quote does not move (${o1.toFixed(2)}%)`);
@@ -77,6 +89,13 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const winner = live.find((l) => l !== loser && (l.usual0 ?? 0) > 0.03);
   // twelve months in which the winner wrote every new loan in town
   s2.loanTape = Array.from({ length: 12 }, (_, i) => ({ m: s2.month - 12 + i, by: { [winner.name]: 5_000_000 } }));
+  // The loser comes in with a margin over its own cost to give back (the
+  // pitch is a margin over economic cost since badb235d, never below it); the
+  // winner comes in with its capital at its target, so writing everything is
+  // filling its balance sheet (bc008300: a desk with idle capital keeps pitching).
+  loser.chase = 0.5; s2.econ.deskPx[loser.name] = E.deskPricing(s2, loser);
+  winner.chase = 0; winner.capital = Math.round(Math.max(0, winner.book) * E.targetCapital(winner.name));
+  const seeded = clone(s2);
   const c0 = { lose: loser.chase ?? 0, win: winner.chase ?? 0 };
   for (let i = 0; i < 12; i++) E.priceDesks(s2);
   // where each pitches against the other desks: its price over its sheet less theirs
@@ -85,17 +104,29 @@ for (let m = 0; m < 8; m++) g = tick(g);
     const o = live.filter((x) => x !== l);
     return pitch(s2.econ.deskPx[l.name]) - o.reduce((a, x) => a + pitch(s2.econ.deskPx[x.name]), 0) / o.length;
   };
-  check(loser.chase < c0.lose - 0.05 && vsRivals(loser) < 0,
-    `${loser.name}, behind its share, sharpens under its rivals: ${c0.lose.toFixed(2)} → ${loser.chase.toFixed(2)} pts (${vsRivals(loser).toFixed(2)} vs the others)`);
-  check(vsRivals(winner) > 0 && vsRivals(winner) > vsRivals(loser) + 0.2,
-    `${winner.name}, writing everything, prices over its rivals: ${vsRivals(winner) >= 0 ? "+" : ""}${vsRivals(winner).toFixed(2)} pts`);
-  const sheet = 1.7;
-  check(E.liveSpread(s2.econ.deskPx[loser.name], sheet, "income") < E.liveSpread(g.econ.deskPx[loser.name], sheet, "income"),
-    `...and its quote comes down (${E.liveSpread(g.econ.deskPx[loser.name], sheet, "income").toFixed(2)} → ${E.liveSpread(s2.econ.deskPx[loser.name], sheet, "income").toFixed(2)} over the index)`);
-  // the floor: no desk prices below its funding, its losses and its running cost
+  check(loser.chase < c0.lose - 0.05 && loser.chase >= 0,
+    `${loser.name}, behind its share, gives back its margin down to its own cost: ${c0.lose.toFixed(2)} -> ${loser.chase.toFixed(2)} pts (${vsRivals(loser).toFixed(2)} vs the others)`);
+  check(winner.chase > c0.win + 0.1,
+    `${winner.name}, writing everything with its capital full, prices over its cost: ${c0.win.toFixed(2)} -> ${winner.chase.toFixed(2)} pts (${vsRivals(winner) >= 0 ? "+" : ""}${vsRivals(winner).toFixed(2)} vs the others)`);
+  {
+    // the control: the same tape, but the winner has three times the capital
+    // its book needs. Capital earning nothing is what a lender competes to put
+    // out, so it keeps pitching instead of widening (bc008300).
+    const idle = clone(seeded);
+    const w2 = idle.lenders.find((x) => x.name === winner.name);
+    w2.capital = Math.round(3 * Math.max(0, w2.book) * E.targetCapital(w2.name));
+    for (let i = 0; i < 12; i++) E.priceDesks(idle);
+    check((w2.chase ?? 0) < 0.05,
+      `...the same desk with idle capital keeps pitching: ${c0.win.toFixed(2)} -> ${(w2.chase ?? 0).toFixed(2)} pts`);
+  }
+  check(E.liveSpread(s2.econ.deskPx[loser.name], "income") < E.liveSpread(seeded.econ.deskPx[loser.name], "income"),
+    `...and its quote comes down (${E.liveSpread(seeded.econ.deskPx[loser.name], "income").toFixed(2)} -> ${E.liveSpread(s2.econ.deskPx[loser.name], "income").toFixed(2)} over the index)`);
+  // the floor: no desk prices below its funding, its losses and its running
+  // cost. liveSpread clamps at costFloor, so the margin itself is checked too:
+  // it can fall to zero, never below (lenders.ts priceDesks)
   for (let i = 0; i < 60; i++) E.priceDesks(s2);
   const px = s2.econ.deskPx[loser.name];
-  check(E.liveSpread(px, 0.2, "income") >= E.costFloor(px, "income") - 1e-9, `the floor holds: ${E.liveSpread(px, 0.2, "income").toFixed(2)} ≥ cost ${E.costFloor(px, "income").toFixed(2)}`);
+  check(loser.chase >= 0 && E.liveSpread(px, "income") >= E.costFloor(px, "income") - 1e-9, `the floor holds: ${E.liveSpread(px, "income").toFixed(2)} ≥ cost ${E.costFloor(px, "income").toFixed(2)}`);
 }
 
 // ---- borrowers take the best quote --------------------------------------
@@ -183,8 +214,8 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const cause = ev.length ? E.whyGet(hurt, ev[0].c?.[0]) : undefined;
   check(ev.length > 0 && cause?.k === "bank.appetite",
     `the cause ledger says which desk shut it: ${ev[0]?.t ?? "no event"} <- ${cause?.t ?? "?"}`);
-  const sp = (s) => E.liveSpread(s.econ.deskPx["Alden Savings & Trust"], 1.7, "income");
-  check(sp(hurt) > sp(calm), `...and the desks price it: Alden's 1.70 sheet at ${sp(hurt).toFixed(2)} vs ${sp(calm).toFixed(2)}`);
+  const sp = (s) => E.liveSpread(s.econ.deskPx["Alden Savings & Trust"], "income");
+  check(sp(hurt) > sp(calm), `...and the desks price it: Alden's income spread at ${sp(hurt).toFixed(2)} vs ${sp(calm).toFixed(2)}`);
 }
 
 console.log(bad ? `\n  ${bad} FAILED\n` : "\n  all passed\n");

@@ -114,36 +114,58 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
     }
   }
 
-  // The unsolicited approach names a slice wholly on one book. Roll the month's
-  // approach die on copies until one lands; a mixed slice is the fault.
-  // Test-only surgery: half of each class goes on the fund's book, so a
-  // class-only grouping (the old code) would name a mix.
-  // An approach needs three well-let deeds of one class on one book, which
-  // depends on what the opening tape offered; walk setup seeds from 9102 until
-  // the probe book can attract one (the town decides, not the assertion).
-  let seen = 0, mixedSeen = 0;
-  for (let seed = 9102; seed < 9112 && seen === 0; seed++) {
-  const { g: ga, own: book } = setup(seed, 0, 16);
-  {
+  // The unsolicited approach names a slice wholly on one book; a mixed slice is
+  // the fault. Test-only surgery: each class is split between the fund's book
+  // and the sponsor's, so a class-only grouping (the old code) would name a mix.
+  //
+  // WHO RINGS IS NOT A DIE (269feca7): only a living raised fund with an empty
+  // book, under deadline pressure (deployRamp >= RING_RAMP, portfolio.ts),
+  // calls an owner unprompted. This probe used to perturb the rng over 4000
+  // clones hoping an approach die would land; there is no such die, and the
+  // setup's rivals at month 0 are all the opening roster (no raised fund), so
+  // it read 0 approaches on every seed. Instead, give one living empty-book
+  // rival a raised fund's state at the youngest age at which deployRamp says it
+  // is pressed — read off the engine's own function, so the probe follows
+  // whatever deployRamp means — and a funded purse (the same funding surgery
+  // section 1 uses), then run the month's portfolio tick once.
+  // Pass A puts floor(n/2) of each class on the fund (the sponsor's slice is
+  // the larger); pass B ceil(n/2) (the fund's slice is, where a class is odd).
+  let seen = 0, mixedSeen = 0, fundSeen = 0, ringerOk = true;
+  for (const seed of [9102, 9103]) {
+    const { g: g0, own: book } = setup(seed, 0, 16);
     const byClass = {};
-    for (const b of book) (byClass[E.resolveRec(parcels, ga, b).class] ??= []).push(b);
-    for (const arr of Object.values(byClass)) arr.slice(0, Math.floor(arr.length / 2)).forEach((b) => { ga.holdings[b].fundOwned = true; });
+    for (const b of book) (byClass[E.resolveRec(parcels, g0, b).class] ??= []).push(b);
     console.log(`      probe book by class (seed ${seed}):`, Object.entries(byClass).map(([k, v]) => `${k} ${v.length}`).join(", "));
-  }
-  for (let i = 0; i < 4000 && seen < 12; i++) {
-    const t = structuredClone(ga);
-    if (typeof t.rng === "number") t.rng = (t.rng + i * 7919) >>> 0;
-    if (t.streams) for (const k of Object.keys(t.streams)) if (typeof t.streams[k] === "number") t.streams[k] += i * 7919;
-    E.tickPortfolio(t, parcels);
-    if (t.portfolioSale?.unsolicited) {
-      seen++;
-      if (E.mixesVehicles ? E.mixesVehicles(t, t.portfolioSale.bbls)
-        : (() => { const f = t.portfolioSale.bbls.filter((b) => t.holdings[b]?.fundOwned).length; return f > 0 && f < t.portfolioSale.bbls.length; })()) mixedSeen++;
+    for (const [pass, cut] of [["A", Math.floor], ["B", Math.ceil]]) {
+      const t = structuredClone(g0);
+      for (const arr of Object.values(byClass)) arr.slice(0, cut(arr.length / 2)).forEach((b) => { t.holdings[b].fundOwned = true; });
+      const r = E.livingRivals(t).find((x) => !x.bbls.length && !(t.cityJobs ?? []).some((j) => j.firmId === x.id && !j.orphaned));
+      if (!r) { ringerOk = false; console.log(`      seed ${seed} pass ${pass}: no living empty-book rival`); continue; }
+      r.uncalled = r.uncalled ?? 5e6;
+      r.fundDeployed = 0;
+      delete r.fundEndM;
+      delete r.rangPlayerM;
+      r.cash += 1e9;
+      for (let age = 0; age < E.FUND_INVEST_M; age++) {
+        r.fundM = t.month - age;
+        if (E.deployRamp(t, r) >= E.RING_RAMP) break;
+      }
+      if (!(E.deployRamp(t, r) >= E.RING_RAMP)) { ringerOk = false; continue; }
+      E.tickPortfolio(t, parcels);
+      const ps = t.portfolioSale;
+      if (ps?.unsolicited) {
+        seen++;
+        if (E.mixesVehicles(t, ps.bbls)) mixedSeen++;
+        if (ps.bbls.every((b) => E.onFundBook(t, b))) fundSeen++;
+      }
+      console.log(`      seed ${seed} pass ${pass}: ringer ${r.id} (ramp ${E.deployRamp(t, r).toFixed(2)}) · `
+        + (ps?.unsolicited ? `approach on ${ps.bbls.length}: ${ps.bbls.map((b) => (E.onFundBook(t, b) ? "F" : "S")).join("")}` : "no approach"));
     }
   }
-  }
+  ok("setup: a living empty-book rival can be made a pressed fund on every probe", ringerOk);
   ok("unsolicited approaches arrive in the probe", seen > 0, `${seen} approaches`);
   ok("no unsolicited approach names a mix of fund and sponsor deeds", mixedSeen === 0, `${mixedSeen} of ${seen} mixed`);
+  ok("an unsolicited approach can name the fund's own book", fundSeen > 0, `${fundSeen} of ${seen} on the fund's book`);
 }
 
 // ---- 2. THE VEHICLE PAYS ITS OWN BUILDINGS' COSTS --------------------------

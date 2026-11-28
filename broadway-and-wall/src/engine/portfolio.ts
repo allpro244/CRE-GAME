@@ -59,7 +59,7 @@ const RUN_M = 9;
 /** A desk underwrites a book only when its indicative is at least this share of the ask ([K], 2026-11-11: a quarter over is the walk-away). */
 const REACH = 0.8;
 /** An empty-book fund rings an owner unprompted once this far into its investment period (deployRamp, rivals.ts) — past half, with nothing bought ([K]). */
-const RING_RAMP = 0.5;
+export const RING_RAMP = 0.5;
 
 /**
  * WHO WRITES PORTFOLIO CHEQUES IN THIS TOWN: the firms on the Players list

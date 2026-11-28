@@ -58,7 +58,7 @@ function occOf(rec: { bldgArea: number; floors: number }, h: Holding): number {
 const RUN_M = 9;
 /** A desk underwrites a book only when its indicative is at least this share of the ask ([K], 2026-11-11: a quarter over is the walk-away). */
 const REACH = 0.8;
-/** An empty-book fund rings an owner unprompted once this far into its investment period (deployRamp, rivals.ts) — past half, with nothing bought ([K]). */
+/** A fund behind its pace rings an owner unprompted once this far through the cycle to its LPs' next review, which it would lose at today's pace (deployRamp, rivals.ts) — past half the time to its deadline ([K]). */
 export const RING_RAMP = 0.5;
 
 /**
@@ -886,10 +886,11 @@ export function tickPortfolio(s: GameState, parcels: ParcelTable) {
   // never for the whole thing, never for the bad ones, and always for the
   // assets you would least like to part with, because those are the ones worth
   // buying.
-  // WHO RINGS. No die: a raised fund that has bought nothing and is past half
-  // its investment period (deployRamp) is the buyer that pays a premium to
-  // skip a contest, because the alternative is handing commitments back. It
-  // rings once. Funds with books do not cold-call for portfolios.
+  // WHO RINGS. No die: a raised fund behind its pace, past half the time to
+  // the LPs' review it would lose (deployRamp), is the buyer that pays a
+  // premium to skip a contest, because the alternative is its LPs ending the
+  // investment period and its commitments going unused. It rings once. A
+  // fund on pace does not cold-call for portfolios.
   const ringers = !s.portfolioSale && Object.keys(s.holdings).length >= 5
     ? livingRivals(s).filter((r) => r.rangPlayerM === undefined && deployRamp(s, r) >= RING_RAMP)
     : [];

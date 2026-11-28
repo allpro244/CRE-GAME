@@ -118,9 +118,10 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
   // the fault. Test-only surgery: each class is split between the fund's book
   // and the sponsor's, so a class-only grouping (the old code) would name a mix.
   //
-  // WHO RINGS IS NOT A DIE (269feca7): only a living raised fund with an empty
-  // book, under deadline pressure (deployRamp >= RING_RAMP, portfolio.ts),
-  // calls an owner unprompted. This probe used to perturb the rng over 4000
+  // WHO RINGS IS NOT A DIE (269feca7): only a living raised fund under
+  // deadline pressure (deployRamp >= RING_RAMP, portfolio.ts: behind its pace
+  // and past half the time to the LPs' review it would lose) calls an owner
+  // unprompted. This probe used to perturb the rng over 4000
   // clones hoping an approach die would land; there is no such die, and the
   // setup's rivals at month 0 are all the opening roster (no raised fund), so
   // it read 0 approaches on every seed. Instead, give one living empty-book
@@ -142,6 +143,7 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
       const r = E.livingRivals(t).find((x) => !x.bbls.length && !(t.cityJobs ?? []).some((j) => j.firmId === x.id && !j.orphaned));
       if (!r) { ringerOk = false; console.log(`      seed ${seed} pass ${pass}: no living empty-book rival`); continue; }
       r.uncalled = r.uncalled ?? 5e6;
+      r.fundSize = r.fundSize ?? 10e6;
       r.fundDeployed = 0;
       delete r.fundEndM;
       delete r.rangPlayerM;

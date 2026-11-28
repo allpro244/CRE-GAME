@@ -314,7 +314,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
   const st = paramsOf(r);
   const shut = Math.max(0, 1 - (s.econ.creditIdx ?? 1));
   // DRY POWDER BURNS A HOLE (deployDiscountPp): a fund paid to deploy takes up
-  // to its management fee less as its investment period runs out. A CONTRARIAN takes less when the window has
+  // to its management fee less as the LPs' review it would lose nears. A CONTRARIAN takes less when the window has
   // shut — buying what nobody else can finance is its whole strategy.
   const eqPrem = (EQUITY_PREMIUM[r.style] ?? 8) - deployDiscountPp(s, r) - Math.max(0, st.contra) * shut * 2;
   const local = r.sheet && r.home === rec.district ? 1 - 0.8 * r.sheet.homeTurf / 100 : 1;

@@ -2023,10 +2023,16 @@ export function equityCureNeed(rec: ParcelRecord, s: GameState, h: Holding): num
   return Math.max(0, Math.ceil(loan.balance - target));
 }
 
-// One quarter of debt life for a holding. Returns the cash the loan takes
-// this quarter (debt service, plus any sweep of surplus cash flow).
+// One month of debt life for a holding. Returns the cash the loan takes this
+// month (debt service, plus any sweep of surplus cash flow). `paid.principal`
+// reports how much of that cash was PRINCIPAL beyond the schedule — the swept
+// surplus — so the caller books it as principal repaid (logPrincipal), not as
+// debt service: the cash leaves the deed the same way, but the Books page's
+// debt service is interest, scheduled amortisation and fees, and a prepayment
+// is none of those.
 export function tickLoan(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord | null, h: Holding, assetCF: number,
+  paid: { principal: number } = { principal: 0 },
 ): number {
   const loan = h.loan;
   if (!rec) return 0;
@@ -2250,10 +2256,13 @@ export function tickLoan(
   }
   // sweep: surplus asset cash flow pays down principal instead of reaching you
   if (loan.sweep) {
-    const surplus = Math.max(0, assetCF - loan.monthlyPmt);
+    // The trap takes the surplus, never more than the note: a sweep that
+    // outran the balance booked principal that no longer existed.
+    const surplus = Math.min(Math.max(0, assetCF - loan.monthlyPmt), loan.balance);
     if (surplus > 0) {
       loan.balance = Math.max(0, loan.balance - surplus);
       cashOut += surplus;
+      paid.principal += surplus;   // a prepayment, booked as principal by the caller
     }
   }
   // ARREARS. The building does not cover its own debt service and the firm

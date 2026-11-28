@@ -7,7 +7,7 @@ import { distressTally } from "./history";
 import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing, Rival } from "./types";
-import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay } from "./types";
+import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay } from "./types";
 import { initEcon, initStreams, rng, newsChance, rrange, tickEcon, stockFromParcels, cycleDown } from "./market";
 import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
 import { recordComp, tickLandComps } from "./comps";
@@ -976,12 +976,18 @@ function tickMonth(
     // is correctly zero on a leased fee (opex sits with the lessee); cash still
     // arrives as ground rent and every CF / DSCR figure has to see it.
     const noiQ = ownedMonthlyNoi(s, parcels, h);
-    const debtCash = tickLoan(s, parcels, rec, h, noiQ); // may refi, sweep, or force a sale
+    // `swept.principal` is the part of debtCash that was a cash-sweep
+    // prepayment: the same dollars leave the deed (cf below is unchanged, so a
+    // JV split and a vehicle's settlement move exactly what they did), but
+    // they are principal repaid, not debt service (types.ts logPrincipal).
+    const swept = { principal: 0 };
+    const debtCash = tickLoan(s, parcels, rec, h, noiQ, swept); // may refi, sweep, or force a sale
     logBooks(s, "noi", noiQ, h.bbl);
     // The income statement's revenue line, off the same operating statement
     // the quarterly report below reads (a leased fee's revenue is its coupon).
     stampPnlDeed(s, h, noiQ, h.groundLeased ? null : (operatingStatement(rec, s.econ, h, s.month).egi ?? 0));
-    logBooks(s, "debtSvc", debtCash, h.bbl);
+    logBooks(s, "debtSvc", debtCash - swept.principal, h.bbl);
+    logPrincipal(s, -swept.principal, h.bbl);
     if (!s.holdings[h.bbl]) continue; // forced sale removed it
     let cf = noiQ - debtCash;
     h.cfHistory.push(Math.round(cf));
@@ -1047,8 +1053,10 @@ function tickMonth(
   // It runs here rather than inside the loop above because it is not a fact
   // about any one building: one payment, one covenant test struck on the whole
   // pool, one cure. It takes its own cash — the same way `tickLoan` does — and
-  // reports what it took so the ledger can carry it on the same line as every
-  // other piece of debt service, because that is what it is.
+  // reports what it took as debt service (the scheduled payment and renewal
+  // fees) so the ledger carries it on the same line as every other loan's.
+  // Its principal beyond the schedule — a cure, the sweep, a payoff — it books
+  // itself as principal repaid (logPrincipal).
   {
     const facCash = tickFacility(s, parcels);
     if (facCash !== 0) logBooks(s, "debtSvc", facCash);

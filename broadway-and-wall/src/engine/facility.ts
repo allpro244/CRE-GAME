@@ -924,7 +924,8 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
     const pay = Math.min(f.balance, fundCashNeed(s, parcels, need, { allowLoc: false }));
     if (pay > 0) {
       f.balance -= pay;
-      out += pay;
+      // PRINCIPAL, NOT DEBT SERVICE: an equity cure is a prepayment.
+      logPrincipal(s, -pay);
       if (pay >= need) {
         breached = false;
         delete f.breachedSince;
@@ -1003,7 +1004,7 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
     if (skim > 0) {
       s.cash -= skim;
       f.balance = Math.max(0, f.balance - skim);
-      out += skim;
+      logPrincipal(s, -skim);   // the trapped cash retires principal; it is not a payment
     }
   }
 
@@ -1087,7 +1088,7 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
     // the one job it should be doing at a maturity.
     if (fundableNow(s, parcels) >= f.balance) {
       const paid = fundCashNeed(s, parcels, f.balance);
-      out += paid;
+      logPrincipal(s, -paid);   // the pool retired out of liquidity: principal repaid
       const cleared = f.balance;
       f.balance = 0;
       delete s.facility;
@@ -1200,9 +1201,11 @@ function accelerate(s: GameState, parcels: ParcelTable): number {
   // Recourse means the shortfall is yours, not the lender's problem.
   const short = Math.max(0, f.balance - Math.max(0, gross - costs));
   delete s.facility;
+  // The deficiency is the balance the sale did not cover — principal the
+  // guarantor repays, not a payment on a loan that no longer exists.
   if (short > 0 && f.recourse) {
     s.cash -= short;
-    logBooks(s, "debtSvc", short);
+    logPrincipal(s, -short);
   }
   return 0;
 }

@@ -69,6 +69,19 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const mid = E.quote(s2, p, 10e6, 750e3, "office", true, undefined, "good").ratePct;
   check(s2.econ.deskPx[l.name].fund === fund0 && mid === before,
     `${l.name} paying a point more for deposits still under the market's money quotes ${before.toFixed(2)}% -> ${mid.toFixed(2)}% (the franchise is the branches')`);
+  {
+    // ...while a bank paying ABOVE the market for its deposits does price
+    // that in: the charge is the dearer of the market's money and its own
+    // marginal mix (lenders.ts deskPricing). Ten points over is above any
+    // wholesale rate the model can quote, so the mix must win.
+    const s3 = clone(g);
+    const l3 = s3.lenders.find((x) => x.name === l.name);
+    l3.dep.rate += 10;
+    s3.econ.deskPx[l.name] = E.deskPricing(s3, l3);
+    const dear = E.quote(s3, p, 10e6, 750e3, "office", true, undefined, "good").ratePct;
+    check(s3.econ.deskPx[l.name].fund > fund0 && dear > before,
+      `...but deposits bought above the market's money do reach it: ${before.toFixed(2)}% -> ${dear.toFixed(2)}% (fund ${fund0.toFixed(2)} -> ${s3.econ.deskPx[l.name].fund.toFixed(2)})`);
+  }
   // ...but its own hot money repricing a point does (the panic surcharge, lenders.ts deskPricing)
   l2.panicBps = (l2.panicBps ?? 0) + 1;
   s2.econ.deskPx[l.name] = E.deskPricing(s2, l2);

@@ -14,7 +14,7 @@ import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice } from "./rivals";
-import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
+import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
 import { PREMARKET_M, beliefSignals } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
@@ -653,9 +653,12 @@ export function executePurchase(
  * listings refused an offer at the ask because a firm bid 1.07-1.19x it,
  * and 1.1x and 1.25x the same month got "the seller has your offer". Your
  * offer arrives outside the month's sealed round, which is why the seller
- * calls a final for it; the firms' own round has none (a runner-up firm
- * cannot top on the tape), which is the one asymmetry left, deferred
- * because a firm-side final would reprice every tape trade.
+ * calls a final for it. The firms' own round has one too since 2026-11-28
+ * (tickListingAbsorption: the top three play each other, propmarket.ts
+ * finalRound), so the asymmetry that was left — a runner-up firm could never
+ * top on the tape — is closed: one law for your sale, your final and theirs.
+ * (Your final here is judged against every firm's walk-away, an open room;
+ * the seller's own final goes back to its top three. Both are finalRound.)
  */
 export function buyListing(
   s: GameState, parcels: ParcelTable, bbl: string, product: BuyProduct, lev = 1, bid?: number,
@@ -3017,15 +3020,17 @@ export function bestAndFinal(s: GameState, parcels: ParcelTable, bbl: string): {
   if ((sale.round ?? 0) > 0) return { s, err: "You already called for best and final once." };
   const next = clone(s);
   const ns = next.holdings[bbl].sale!;
-  const live = (ns.bids ?? []).filter((b) => !b.dropped).slice(0, 3);
   const rec = resolveRec(parcels, next, bbl);
   let walked = 0, lifted = 0;
   // WHO WALKS IS EACH BIDDER'S OWN NUMBER (2026-11-10). This was a coin —
   // rng < 0.30·(1 − credibility) + 0.18·cycleDown. Now each firm re-runs its
-  // underwriting on today's market (walkAwayToday): one already at its
-  // walk-away was at its best the first time and walks, and so does one that
-  // could no longer close at its own bid; the rest sharpen, never past the
-  // walk-away. A bid with no walk-away on record (an older save) stands.
+  // underwriting on today's market (walkAwayToday): one that could no longer
+  // close at its own bid walks; one already at its walk-away was at its best
+  // the first time and STANDS on that number (2026-11-28: it used to walk,
+  // which no bidder whose numbers still close does, and which on the town's
+  // tape would have dropped the leader of a third of the contested rooms —
+  // propmarket.ts finalRound); the rest sharpen, never past the walk-away.
+  // A bid with no walk-away on record (an older save) stands where it is.
   //
   // HOW FAR A FINALIST SHARPENS IS WHAT THE COMPETITION FORCES (owner,
   // 2026-11-27: no draw on HOW MUCH). It was a draw, 0.5-3.5% x its
@@ -3040,22 +3045,24 @@ export function bestAndFinal(s: GameState, parcels: ParcelTable, bbl: string): {
   // to beat and stands. (Each finalist putting in its full walk-away, with
   // or without a rival, handed a seller with one bid the buyer's whole
   // surplus — up to the 10% Vickrey shade — on a bluff.) The old draw is
-  // kept so the stream does not re-roll.
-  const stays: { b: Bid; walk: number }[] = [];
-  for (const b of live) {
+  // kept, once per finalist that stays, so the stream does not re-roll.
+  //
+  // ONE LAW (2026-11-28): the round is propmarket.ts finalRound, the same
+  // function the town's tape and a player's lost final on a listing run.
+  // The seller goes back to its top three; a bid outside them is cover at
+  // its price and is not lifted.
+  const entries = (ns.bids ?? []).filter((b) => !b.dropped).map((b) => {
     const today = walkAwayToday(next, parcels, bbl, b.firmId, b.price);
-    const walk = today ? (today.canClose ? today.walk : 0) : b.max;
-    if (walk !== undefined && walk <= b.price) { b.dropped = true; walked++; continue; }
-    if (walk !== undefined) b.max = walk;
+    const known = today ? (today.canClose ? today.walk : 0) : b.max;
+    return { b, price: b.price, walk: known ?? b.price, known: known !== undefined, dropped: false as boolean, finalist: false as boolean };
+  });
+  for (const e of finalRound(entries, 3)) {
+    if (!e.finalist) continue;
+    if (e.dropped) { e.b.dropped = true; walked++; continue; }
     void rrange(next, 0.005, 0.035);
-    if (walk !== undefined) stays.push({ b, walk });
-  }
-  const standing = (ns.bids ?? []).filter((b) => !b.dropped);
-  for (const { b, walk } of stays) {
-    const cover = Math.max(0, ...standing.filter((o) => o !== b).map((o) => stays.find((x) => x.b === o)?.walk ?? o.price));
-    const before = b.price;
-    b.price = Math.round(Math.max(b.price, Math.min(walk, cover)));
-    if (b.price > before) lifted++;
+    if (e.price > e.b.price) lifted++;
+    e.b.price = e.price;
+    if (e.known) e.b.max = e.walk;
   }
   ns.round = 1;
   ns.bids = rankBids(ns.bids ?? []);
@@ -4457,18 +4464,40 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       // building and pays what the competition forced — its sealed bid, your
       // final or the next firm's walk-away, whichever is highest, never past
       // its own walk-away (bestAndFinal's law).
+      //
+      // EVERY MARKETED SALE GETS THE SAME FINAL (2026-11-28, one rulebook).
+      // The seller on the town's tape calls best and final too: its top
+      // three bidders play each other (propmarket.ts finalRound), so a
+      // runner-up firm can top the leader, and the leader pays what the room
+      // forced — the cover: a rival finalist's walk-away or a standing bid —
+      // never past its own walk-away and never under its sealed bid. It costs
+      // a seller nothing (a bidder at its walk-away stands), and a lone
+      // bidder stands at its bid. Until now only the player's sale and a
+      // player's lost final had one; the tape closed at the leader's sealed,
+      // shaded bid. Measured statically before the change (saved states, the
+      // sealed round vs the same round with this final): seed 12007 month 8,
+      // 14 contested rooms, the price rose in 4 (p50 +0.86%); month 20, 45
+      // contested, 17 rose (p50 +0.52%, p90 +1.05%); seed 4242 month 12, 11
+      // contested, 2 rose; no single-bid room and no winner changed. Small,
+      // because a sealed bid is already its number shaded for the room
+      // (shadedBid) and many leaders bid what they can fund. With your lost
+      // final in the room it is an open one: every firm is a finalist and
+      // your final is a walk-away at its own number (the bar buyListing held
+      // you to). If your final still tops the room, nothing closes this month.
       const fin = li.final?.m === s.month - 1 ? li.final : undefined;
       const reserve = Math.max(listingReserve(li), talk ? talk.yourPrice + 1 : 0, fin ? fin.lost ?? fin.first : 0);
-      const closeAt = (bids: ReturnType<typeof bidRound>["bids"]) => {
-        if (fin?.lost !== undefined && bids.length) {
-          const walks = bids.map((b) => ({ b, w: walkOf(b) })).sort((x, y) => y.w - x.w);
-          if (walks[0].w >= fin.lost) return { top: walks[0].b, at: Math.min(walks[0].w, Math.max(bids[0].bid, fin.lost, walks[1]?.w ?? 0)) };
-        }
-        return { top: bids[0], at: bids[0]?.bid ?? 0 };
+      type RoomBid = ReturnType<typeof bidRound>["bids"][number];
+      const withFinal = <R extends { bids: RoomBid[] }>(rd: R): R => {
+        if (!rd.bids.length) return rd;
+        const xs: { b?: RoomBid; price: number; walk: number; player?: boolean; dropped?: boolean; finalist?: boolean }[] =
+          rd.bids.map((b) => ({ b, price: b.bid, walk: walkOf(b) }));
+        if (fin?.lost !== undefined) xs.push({ price: fin.lost, walk: fin.lost, player: true });
+        const fr = finalRound(xs, fin?.lost !== undefined ? xs.length : 3);
+        return { ...rd, bids: fr.filter((e) => !e.dropped && !e.player && e.b).map((e) => ({ ...e.b!, bid: e.price })) };
       };
       if (building) {
-        round = bidRound(s, parcels, rec, li);
-        const { top, at } = closeAt(round.bids);
+        round = withFinal(bidRound(s, parcels, rec, li));
+        const top = round.bids[0], at = top?.bid ?? 0;
         if (!top || at < reserve) {
           // A building still being shown to its broker's own clients
           // (beliefs.ts PREMARKET_M) has not been to market: a thin first
@@ -4487,8 +4516,8 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
         // DIRT IS BID TOO (FORMULA_LEDGER #24): builders on their own residuals,
         // land bankers on the option (propmarket.ts landBidRound). A lot used to
         // close at its ask whenever a builder's residual covered it.
-        const lr = landBidRound(s, parcels, rec, li);
-        const { top, at } = closeAt(lr.bids);
+        const lr = withFinal(landBidRound(s, parcels, rec, li));
+        const top = lr.bids[0], at = top?.bid ?? 0;
         if (!top || at < reserve) {
           noteLandRoundFailed(s, rec, li, lr);
           survivors.push(top && !talk && !fin

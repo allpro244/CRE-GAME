@@ -464,6 +464,49 @@ export interface Bid { r: Rival; max: number; bid: number; uw: Underwriting; aff
 export const walkOf = (b: Bid): number => Math.round(Math.min(b.max, b.afford ?? b.max) / 1000) * 1000;
 
 /**
+ * BEST AND FINAL: ONE LAW FOR EVERY MARKETED SALE (2026-11-28, playtest
+ * wave 2). The seller tells the top bidders there is a number to beat and
+ * takes one more from each. The finalists then play each other: each goes as
+ * far as it must to stay ahead and no further, never past its own walk-away
+ * (the lower of its number and what it can fund). So the finalist with the
+ * best walk-away ends at the most any other bidder in the room would pay — a
+ * rival finalist's walk-away, a standing bid's price (the cover) — and never
+ * under its own sealed bid; a lone bidder has nobody to beat and stands.
+ *
+ * A FINALIST AT ITS WALK-AWAY STANDS. A bidder whose own numbers still close
+ * at its bid does not withdraw a standing bid in a final: it says "that was
+ * our best" and stays in. Only one that can no longer close at its own number
+ * (walk < price, e.g. its money went elsewhere since) withdraws. Dropping a
+ * bidder at walk === price (the old rule in bestAndFinal) would, on the town's
+ * tape, drop the leader of 5 of 14 contested rooms at seed 12007 month 8 —
+ * firms that bid exactly what they can fund — and LOWER the price a final
+ * exists to raise.
+ *
+ * The player's own sale (actions.ts bestAndFinal), a player's lost final on a
+ * listing and the town's own tape (tickListingAbsorption) all run this. Pure:
+ * no draw, no state. `finalists` is how many the seller goes back to: the top
+ * three (bestAndFinal's own slice), or the whole room when it is an open one.
+ * `player` marks the player's entry: at an equal price and walk-away the firm
+ * leads, as when the seller refused the player for it.
+ */
+export function finalRound<T extends { price: number; walk: number; dropped?: boolean; player?: boolean; finalist?: boolean }>(xs: T[], finalists = 3): T[] {
+  const rank = (a: T, b: T) => (a.dropped ? 1 : 0) - (b.dropped ? 1 : 0) || b.price - a.price || b.walk - a.walk || (a.player ? 1 : 0) - (b.player ? 1 : 0);
+  const live = xs.filter((x) => !x.dropped).sort(rank);
+  const fin = live.slice(0, Math.max(0, finalists));
+  for (const f of fin) { f.finalist = true; if (f.walk < f.price) f.dropped = true; }
+  const standing = live.filter((x) => !x.dropped);
+  // every finalist's lift reads the room as it stood before anyone moved
+  const before = new Map(standing.map((x) => [x, { price: x.price, walk: x.walk }]));
+  for (const f of fin) {
+    if (f.dropped) continue;
+    let cover = 0;
+    for (const o of standing) if (o !== f) cover = Math.max(cover, o.finalist ? before.get(o)!.walk : before.get(o)!.price);
+    f.price = Math.round(Math.max(f.price, Math.min(f.walk, cover)));
+  }
+  return [...xs].sort(rank);
+}
+
+/**
  * WHAT A FIRM IS CHASING THIS MONTH (2026-11-20). A firm closes so many deals
  * a year (competitorTraits.ts dealsPerYear) and the rounds held it to that
  * only AFTER it had bought: until then it bid on every listing on the tape at

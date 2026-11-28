@@ -587,7 +587,7 @@ function test8() {
           // nothing it will be because nothing ever left, and if nothing ever
           // left it will be because renewalIntent is sitting on its ceiling.
           // Sampled once a quarter so the tally is not dominated by one tenant.
-          if (m % 3 === 0) for (const t of hh.tenants) intents.push(E.renewalIntent(g, rec, hh, t).p);
+          if (m % 3 === 0) for (const t of hh.tenants) intents.push(E.renewalIntent(g, rec, hh, t, parcels).p);
           // WHERE THE SPACE WENT. A tenant whose endM moved OUT renewed; one
           // that vanished at its endM left the building.
           for (const [key, t] of prev) {

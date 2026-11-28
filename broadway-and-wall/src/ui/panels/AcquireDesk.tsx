@@ -166,7 +166,7 @@ export function DisclosedRoll({ bbl }: { bbl: string }) {
   // the ask, so the going-in cap under the contract and the one in the
   // statement beside it disagreed on the same screen.
   const agreedPx = game.talks?.[bbl]?.agreed ? game.talks[bbl].agreedPrice : undefined;
-  const px = agreedPx ?? li?.ask ?? game.approaches[bbl]?.ask ?? marketAppraisal(game, rec, bbl, gradeOf(game, rec));
+  const px = agreedPx ?? li?.ask ?? game.approaches[bbl]?.ask ?? marketAppraisal(game, rec, bbl, gradeOf(game, rec), parcels);
   const h = asIfOwned(game, bbl, px, d, rec);
   // what the assessor's roll says today, before the sale resets it to the price
   const standingAssessed = assetValue(rec, game.econ, d.cond ?? gradeOf(game, rec), d.condIdx);
@@ -478,7 +478,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               // compared two bases (F20). The verdict reads the price against
               // the appraisal, the slider's own rule, so the two cannot disagree.
               const mktCap = capRateFor(orec, game.econ, holding.condition, holding.condIdx);
-              const br = valueBridge(game, orec, holding);
+              const br = valueBridge(game, orec, holding, parcels);
               const verdict = priceVerdict(sale.offer!.price, apMid(bbl, value));
               const occ = physicalOcc(orec as never, holding);
               const u = unitStatus(orec, holding, game.month);
@@ -632,7 +632,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   // (owner, 2026-11-27), and the market's cap for THIS building on the NOI it
   // is struck on — the class index beside an in-place yield compared two
   // bases and called a 9.76% ask "at market" in a 7.54% market (F20).
-  const saleBridge = saleBuilt ? valueBridge(game, saleRec!, saleH!) : null;
+  const saleBridge = saleBuilt ? valueBridge(game, saleRec!, saleH!, parcels) : null;
   const saleMktCap = saleBuilt ? capRateFor(saleRec!, game.econ, saleH!.condition, saleH!.condIdx) : null;
   const saleVerdict = priceVerdict(price, mid);
   return (
@@ -961,7 +961,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           <Row k={ip?.disclosed ? "In-place NOI / yr, after taxes" : "NOI / yr (mkt est.)"} v={usd(noi)} />
           <Row k={<><Gloss term="going-in cap">Going-in cap</Gloss></>} v={`${goingInPct.toFixed(2)}%`} strong />
           {rec && rec.class !== "land" && (() => {
-            const br = marketValueBridge(game, rec, bbl, gradeOf(game, rec));
+            const br = marketValueBridge(game, rec, bbl, gradeOf(game, rec), parcels);
             return br ? <ValueBridgeFold br={br} summary={<>Appraisal {usd(br.band.lo)} – {usd(br.band.hi)}</>} /> : null;
           })()}
           {/* Stabilised beside it and never instead of it. If this line is far
@@ -978,8 +978,8 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
             const grade = gradeOf(game, rec);
             const h = ip?.h;
             const mktCap = capRateFor(rec, game.econ, h?.condition ?? grade, h?.condIdx);
-            const br = marketValueBridge(game, rec, bbl, grade);
-            const v = priceVerdict(offerPriceRounded, apMid(bbl, marketAppraisal(game, rec, bbl, grade)));
+            const br = marketValueBridge(game, rec, bbl, grade, parcels);
+            const v = priceVerdict(offerPriceRounded, apMid(bbl, marketAppraisal(game, rec, bbl, grade, parcels)));
             return (
               <Row k="Market cap rate" v={`${mktCap.toFixed(2)}% ${rec.class}${br ? ` on ${usd(br.info.stabNoi)} stabilised NOI` : ""} · ${v === "below market" ? "below market price" : v === "above market" ? "above market price" : "at market"}`}
                 title="This building's cap rate (the class cap for its location, condition and spec) on its stabilised NOI. The verdict is your offer against the appraisal." />

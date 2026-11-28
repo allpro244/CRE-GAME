@@ -465,7 +465,7 @@ function ParcelPanelInner({
   // no sale, no lender and no mark ever paid, so it disagreed with the page
   // header above it by the premium on every corner, waterfront and high street
   // lot, and the sale desk below priced your listing against it.
-  const value = marketAppraisal(game, rec, selectedBBL, cond);
+  const value = marketAppraisal(game, rec, selectedBBL, cond, parcels);
   // The property page's header carries the appraisal, NOI, occupancy, size,
   // FAR, demand and WALT for every building (UI clean-up, 2026-11), owned or not.
   const dupe = embedded;
@@ -479,7 +479,7 @@ function ParcelPanelInner({
   // which floors each lease sits on, for the rent roll (StackingList does the same)
   if (holding && commercial) assignTenantFloors(rec, holding.tenants);
   const d = holding ? dscr(rec, game, holding) : null;
-  const l = holding ? ltv(rec, game, holding) : null;
+  const l = holding ? ltv(rec, game, holding, parcels) : null;
   const taxAppeal = holding ? taxAppealQuote(game, parcels, selectedBBL) : null;
   // No tab means the docked card on the map. It used to run every section of
   // the file stacked — 6,000px and four dozen buttons for one owned building,
@@ -1768,7 +1768,7 @@ function PaydownRow({ bbl }: { bbl: string }) {
   if (!h?.loan || !rec) return null;
   const loan = h.loan;
   const bal = Math.round(loan.balance);
-  const cure = Math.min(bal - 1, Math.round(equityCureNeed(rec, game, h)));
+  const cure = Math.min(bal - 1, Math.round(equityCureNeed(rec, game, h, parcels)));
   const amt = Math.round(Number(txt.replace(/[^0-9.]/g, "")) || 0);
   const valid = amt > 0 && amt < bal;
   const pen = valid ? prepayPenalty({ ...loan, balance: amt }, game.month, game.econ) : 0;

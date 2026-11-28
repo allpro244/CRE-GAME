@@ -98,7 +98,7 @@ export function leaseholdQuote(s: GameState, parcels: ParcelTable, bbl: string):
   const costs = Math.round(price * (transferTaxRate(s) + LEASEHOLD_DEAL_COST));
   const stack = stackPayoff(h, s.month, s.econ);
   const payoff = stack.balance + stack.penalty;
-  const valueBefore = ownedHoldingValueFromRec(s, rec, h);
+  const valueBefore = ownedHoldingValueFromRec(s, rec, h, parcels);
   // The land's share of what you paid is the basis that leaves with it.
   const landBasis = Math.round(h.costBasis * Math.min(0.9, Math.max(0, price / Math.max(1, valueBefore))));
   const gain = price - costs - landBasis;
@@ -108,7 +108,7 @@ export function leaseholdQuote(s: GameState, parcels: ParcelTable, bbl: string):
     holder: "", rentYr, stepPct: LEASEHOLD_STEP, startM: s.month, endM: s.month + LEASEHOLD_TERM_M, lastStepM: s.month, price,
     resetEveryM: GROUND_FMV_RESET_M, lastResetM: s.month,
   } } as Holding;
-  const valueAfter = ownedHoldingValueFromRec(s, rec, after);
+  const valueAfter = ownedHoldingValueFromRec(s, rec, after, parcels);
   if (toOwner < 0) {
     return { ok: false, why: `The land sells for less than the mortgage, its break fee and the tax — $${Math.round(-toOwner).toLocaleString()} short. A fee buyer will not take it subject to your lender.`, price, rentYr, yieldPct, costs, payoff, tax, toOwner, valueBefore, valueAfter };
   }

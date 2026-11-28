@@ -75,7 +75,7 @@ export function PropertyPage() {
   // lender came back at $3.92M. `marketAppraisal` is the disclosed roll when
   // there is one, the owned mark when it is yours, the leased fee when it is
   // ground-leased — the same number every desk and every lender prices.
-  const value = marketAppraisal(game, rec, bbl, cond);
+  const value = marketAppraisal(game, rec, bbl, cond, parcels);
   // A ground-leased fee can resolve as a standing tower (the lessee's). That
   // is not a building YOU operate — Rent roll / Operations stay off, and the
   // headline NOI is the ground coupon, not a vacant shell.
@@ -135,7 +135,7 @@ export function PropertyPage() {
           the same numbers, smaller, each with its tooltip. */}
       <div className="stat-strip">
         <Big label="Appraisal" value={band(bbl, value)}
-          title={built ? bridgeTitle(marketValueBridge(game, rec, bbl, cond)) : undefined}
+          title={built ? bridgeTitle(marketValueBridge(game, rec, bbl, cond, parcels)) : undefined}
           why={built ? <WhyButton id={capWhy(game, dominantUse(rec))} lead={valueLead(game, dominantUse(rec), value, noi)} /> : undefined} />
         <Big
           label={leasedFee ? "Ground rent / yr" : "NOI / yr"}

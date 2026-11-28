@@ -1164,7 +1164,7 @@ function accelerate(s: GameState, parcels: ParcelTable): number {
     const px = sale.px;
     gross += px;
     taken.push(rec.address);
-    if (sale.bid) recordComp(s, rec, px, "a receiver", firmShort(s), true, h.condition);
+    if (sale.bid) recordComp(s, parcels, rec, px, "a receiver", firmShort(s), true, h.condition);
     // THE SAME CLOSING AS ANY CREDITORS' SALE (sim.ts insolvency). The pool's
     // deeds used to vanish without one: the tenants' deposits stayed in your
     // account, the sale never reached your exits or the deed ledger, and a

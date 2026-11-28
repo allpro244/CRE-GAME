@@ -111,7 +111,7 @@ export function BrokerCalls() {
         const rec = resolveRec(parcels, game, bbl);
         if (!rec || !a.ask) return null;
         const cond = initialCondition(rec);
-        const v = marketAppraisal(game, rec, bbl, cond);
+        const v = marketAppraisal(game, rec, bbl, cond, parcels);
         // A broker with a file has the file — the roll came over when the call
         // did (Approach.roll). So this is in-place income off the actual
         // leases, not the class model's opinion of a building like this one.

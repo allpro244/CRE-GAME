@@ -336,7 +336,7 @@ function playerTakes(s: GameState, parcels: ParcelTable, lot: AuctionLot, paid: 
   delete s.approaches[lot.bbl];
   s.lastTradeM = s.lastTradeM ?? {};
   s.lastTradeM[lot.bbl] = s.month;
-  recordComp(s, rec, paid, firmShort(s), lot.holder, true, "worn");
+  recordComp(s, parcels, rec, paid, firmShort(s), lot.holder, true, "worn");
 }
 
 function resolveAuction(s: GameState, parcels: ParcelTable) {
@@ -463,7 +463,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         s.listings = s.listings.filter((l) => l.bbl !== n.bbl);
         s.lastTradeM = s.lastTradeM ?? {};
         s.lastTradeM[n.bbl] = s.month;
-        recordComp(s, rec, paid, buyer, n.obligor, true, "worn");
+        recordComp(s, parcels, rec, paid, buyer, n.obligor, true, "worn");
         s.notes = s.notes!.filter((x) => x.id !== n.id);
         sold++;
         said(lot.bbl, lot.address, "paidoff", bid, paid, buyer,
@@ -549,7 +549,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       // it put the loan on the comps sheet, above what the building was worth,
       // for every appraisal and bid that reads the tape. The lender's resale
       // is the trade the tape sees.
-      if (!toREO) recordComp(s, rec, gross, roomBuyer!, firmShort(s), true, h.condition);
+      if (!toREO) recordComp(s, parcels, rec, gross, roomBuyer!, firmShort(s), true, h.condition);
       if (s.groundLeases?.[lot.bbl]) transferGroundLeaseOffBook(s, lot.bbl);
       moveDeposit(s, h, -depositsOn(h));
       s.lastTradeM = s.lastTradeM ?? {};
@@ -621,7 +621,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       s.listings = s.listings.filter((l) => l.bbl !== lot.bbl);
       s.lastTradeM = s.lastTradeM ?? {};
       s.lastTradeM[lot.bbl] = s.month;
-      recordComp(s, rec, paid, buyer, lot.borrower ?? lot.holder, true, "worn");
+      recordComp(s, parcels, rec, paid, buyer, lot.borrower ?? lot.holder, true, "worn");
       sold++;
       s.news.unshift({
         q: s.month, kind: "event",

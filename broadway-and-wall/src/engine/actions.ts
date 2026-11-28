@@ -152,7 +152,7 @@ export function buyQuote(s: GameState, parcels: ParcelTable, bbl: string, price:
   // THE LENDER'S APPRAISER READS THE ROLL — see marketAppraisal. The class
   // model's opinion of a building like this one is not an appraisal of this
   // one, and the desk sizing the loan is the desk that will hold the roll.
-  const appraised = marketAppraisal(s, rec, bbl, grade);
+  const appraised = marketAppraisal(s, rec, bbl, grade, parcels);
   const uwBasis = appraised > 0 ? Math.min(price, appraised) : price;
   const overpay = Math.max(0, price - uwBasis);
   // A LENDER UNDERWRITES THE INCOME THE BUILDING ACTUALLY EARNS.
@@ -473,7 +473,7 @@ export function executePurchase(
     // quoted $100,570 and closed at $99,724).
     holding.loan = originate(
       next, prod, uwBasis, inPlace(rec, next, bbl, uwBasis).noi, lev,
-      grade, rec.class, stab, { nw: netWorth(s, parcels) }, rec.buildSpec, marketAppraisal(next, rec, bbl, grade),
+      grade, rec.class, stab, { nw: netWorth(s, parcels) }, rec.buildSpec, marketAppraisal(next, rec, bbl, grade, parcels),
     );
     // NO LOAN, NO CLOSING. The cheque above was the EQUITY on a quoted
     // principal; if the desk will not write that principal, closing anyway
@@ -612,7 +612,7 @@ export function executePurchase(
     takeoverDevelopment(next, parcels, bbl, halfBuilt);
   }
   if (!entity) {
-    recordComp(next, rec, price, firmShort(s), ownerOf(s, bbl)?.name ?? (offMarket ? "a private owner" : "a listed seller"),
+    recordComp(next, parcels, rec, price, firmShort(s), ownerOf(s, bbl)?.name ?? (offMarket ? "a private owner" : "a listed seller"),
       s.listings.find((l) => l.bbl === bbl)?.distress, holding.condition, offMarket);
   }
   return { s: next };
@@ -3536,7 +3536,7 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
     if (!took) return { s, err: `${buyer.name} could not close.` };
   }
   // The comp: `rivalBuys` files its own when a firm takes the deed.
-  if (!took) recordComp(next, rec, offer.price, offer.from ?? "a buyer", firmShort(next), undefined, h.condition);
+  if (!took) recordComp(next, parcels, rec, offer.price, offer.from ?? "a buyer", firmShort(next), undefined, h.condition);
   // A SALE OUT OF DEFAULT CLOSES THE FILE. It is the best outcome available in
   // a workout — the lender is repaid at closing and nobody takes a loss — and
   // the file has to die with the deed, not linger and foreclose on a building
@@ -4475,7 +4475,7 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
           // look is not evidence of what the street pays, and the seller
           // does not cut its ask on it.
           if (li.listedM !== undefined && s.month - li.listedM < PREMARKET_M) { survivors.push(li); continue; }
-          noteRoundFailed(s, rec, li, round);
+          noteRoundFailed(s, parcels, rec, li, round);
           survivors.push(top && !talk && !fin
             ? { ...li, ask: Math.round(Math.max(listingReserve(li), li.ask * 0.95, top.bid * 1.04) / 1000) * 1000 }
             : li);
@@ -4501,7 +4501,7 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       }
       // Somebody takes it, and somebody has a name. Losing the same corner to
       // the same firm twice in a year is information; "another buyer" was not.
-      const askCap = round?.view ? impliedCap(s, rec, li.bbl, li.ask, round.view.cond, round.view.condIdx) : null;
+      const askCap = round?.view ? impliedCap(s, rec, li.bbl, li.ask, round.view.cond, round.view.condIdx, parcels) : null;
       let buyer = rivalBuys(s, parcels, rec, px, winner);
       // The winner could not fund the close after all: the next bid that clears takes it.
       if (!buyer && round) {

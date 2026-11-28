@@ -29,7 +29,7 @@ export function hoverBasics(g: GameState, parcels: Record<string, ParcelRecord>,
   const rec = resolveRec(parcels, g, bbl) ?? rec0;
   const own = g.holdings?.[bbl];
   const cond = own?.condition ?? initialCondition(rec);
-  const appraised = marketAppraisal(g, rec, bbl, cond);
+  const appraised = marketAppraisal(g, rec, bbl, cond, parcels);
   const building = rec.class !== "land" && rec.bldgArea > 0 && !g.developments?.[bbl];
   let occ: number | null = null;
   if (building) {

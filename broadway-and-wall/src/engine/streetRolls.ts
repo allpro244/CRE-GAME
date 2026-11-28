@@ -347,7 +347,6 @@ function firmHc(t: Tenant): number {
 /** Buildings join and leave the street. */
 export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string[]) {
   const e = s.econ;
-  lastParcels = parcels;
   const opening = !e.streetRolls;
   e.streetRolls ??= {};
   for (const bbl of bbls) {
@@ -421,7 +420,6 @@ function minSfOf(b: Bld, k: Comm): number {
  */
 export function tickStreetRolls(s: GameState, parcels: ParcelTable) {
   const e = s.econ;
-  lastParcels = parcels;
   if (!e.streetRolls) return;
   privately(s, `streetfirms|${s.month}`, () => tickFirms(s, parcels, growing));
 }
@@ -907,9 +905,16 @@ export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant,
  * opened (a building without one posts the comps), and the location context is
  * built for this read alone. Read by `renewalIntent`, which a valuation calls.
  */
-export function stayOdds(s: GameState, parcels: ParcelTable | null | undefined, firm: Tenant, use: BuiltClass, sf: number, rec: ParcelRecord, score: number, mktHere: number, postEff: number, termM: number): StayOdds {
-  const P = parcels ?? lastParcels;
-  if (!P || !COMM.includes(use as Comm) || !(mktHere > 0) || !s.econ.streetRolls) return { p: 1 };
+export function stayOdds(s: GameState, parcels: ParcelTable, firm: Tenant, use: BuiltClass, sf: number, rec: ParcelRecord, score: number, mktHere: number, postEff: number, termM: number): StayOdds {
+  // THE STREET IS HANDED IN, NEVER REMEMBERED (2026-11-28). A read handed no
+  // table used to fall back to the table this module last ticked, so the same
+  // deed in the same state renewed on the street in the instance that ran the
+  // month (the sim worker) and on no street at all (p = 1) in a fresh one (the
+  // page's thread, a reloaded save): seed 12007, m1, one retail lease, a
+  // rollover reserve of $18,921 against $1,168 and a mark $17,753 apart
+  // (test/memo-purity.mjs). One state, one answer: every caller passes it.
+  const P = parcels;
+  if (!COMM.includes(use as Comm) || !(mktHere > 0) || !s.econ.streetRolls) return { p: 1 };
   const k = use as Comm;
   let hit = STAY_VIEW.get(s);
   if (!hit || hit.m !== s.month) { hit = { m: s.month, v: marketView(s, P, false), memo: new Map() }; STAY_VIEW.set(s, hit); }
@@ -974,8 +979,6 @@ export function stayOdds(s: GameState, parcels: ParcelTable | null | undefined, 
 const STAY_VIEW = new WeakMap<GameState, { m: number; v: ReturnType<typeof marketView>; memo: Map<string, StayOdds> }>();
 /** The odds a firm stays, and the street building it would most likely go to (its bbl and address). */
 export interface StayOdds { p: number; alt?: string; altAt?: string }
-/** The parcel table the street was last run on, for reads that are handed none (a valuation's renewal read). */
-let lastParcels: ParcelTable | null = null;
 
 function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
 

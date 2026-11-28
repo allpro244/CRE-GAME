@@ -5312,7 +5312,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const ask = Math.max(1, conveyedValue(s, rec, forcedBbl, false, assetGrade(r, rec)));
         const best = bidRound(s, parcels, rec, { bbl: forcedBbl, ask }).bids[0]?.bid ?? 0;
         const cond = assetGrade(r, rec);
-        const cBid = best > 0 ? impliedCap(s, rec, forcedBbl, best, cond) : null;
+        const cBid = best > 0 ? impliedCap(s, rec, forcedBbl, best, cond, undefined, parcels) : null;
         const cHere = capRateFor(rec, s.econ, cond);
         if (read && read.p75 > read.med && (cBid === null || cBid - cHere > read.p75 - read.med)) forcedBbl = null;
       }
@@ -6236,7 +6236,7 @@ export function rivalBuys(
   best.aum = Math.round((best.aum ?? 0) + price);
   transferDeed(s, rec.bbl, best, 0);   // the seller was already paid above
   const wasDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
-  recordComp(s, rec, price, best.name, seller?.name ?? sellerName ?? "a private owner",
+  recordComp(s, parcels, rec, price, best.name, seller?.name ?? sellerName ?? "a private owner",
     wasDistress, seller ? assetGrade(seller, rec) : undefined, offMarket);
   {
     const what = rec.class === "land" || !rec.bldgArea ? "a site" : CLASS_NOUN[rec.class] ?? rec.class;

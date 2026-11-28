@@ -1524,12 +1524,12 @@ function tickMonth(
           const took = able ? rivalBuys(s, parcels, rec, gross, able, firmShort(s)) : null;
           if (took) fireBuyer = took.name;
           else {
-            recordComp(s, rec, gross, "your creditors", firmShort(s), true, pick.condition);
+            recordComp(s, parcels, rec, gross, "your creditors", firmShort(s), true, pick.condition);
             s.listings = s.listings.filter((l) => l.bbl !== pick.bbl);
             s.listings.push({ bbl: pick.bbl, ask: gross, listedM: s.month, expiresM: s.month + 12, distress: true });
           }
         } else {
-          recordComp(s, rec, gross, "the deal's investors", firmShort(s), true, pick.condition);
+          recordComp(s, parcels, rec, gross, "the deal's investors", firmShort(s), true, pick.condition);
         }
         markSponsor(s, shortfall > 0 && pick.loan?.recourse ? "deficiency" : "seized", rec.address, shortfall);
         s.lois = s.lois.filter((l) => l.bbl !== pick.bbl);

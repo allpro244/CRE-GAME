@@ -526,7 +526,7 @@ function sellLot(s: GameState, parcels: ParcelTable, parent: string, builder: st
   closeDeedLedger(s, ex);
   (s.exits ??= []).push(ex);
   if (s.exits.length > 200) s.exits.shift();
-  recordComp(s, rec, price, builder, firmShort(s));
+  recordComp(s, parcels, rec, price, builder, firmShort(s));
   (s.lastTradeM ??= {})[bbl] = s.month;
   delete s.holdings[bbl];
   return price;

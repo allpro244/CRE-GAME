@@ -4028,9 +4028,9 @@ export interface Disclosure {
  * so. A building with no disclosure (nobody has listed it, nobody has rung)
  * still gets the class model, because there is nothing else to read.
  */
-export function marketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade?: Condition): number {
+export function marketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): number {
   const own = s.holdings?.[bbl];
-  if (own) return ownedHoldingValueFromRec(s, rec, own);
+  if (own) return ownedHoldingValueFromRec(s, rec, own, parcels);
   const d = rec.class !== "land" && rec.bldgArea > 0 ? disclosureFor(s, bbl) : null;
   const cond = d?.cond ?? grade ?? initialCondition(rec);
   const idx = d?.condIdx ?? initialCondIdx(rec, s.month, grade);
@@ -5300,7 +5300,7 @@ export function ownedHoldingValue(
 ): number {
   const rec = resolveRec(parcels, s, h.bbl);
   if (!rec) return 0;
-  return ownedHoldingValueFromRec(s, rec, h);
+  return ownedHoldingValueFromRec(s, rec, h, parcels);
 }
 
 /**
@@ -5366,9 +5366,9 @@ export function isVacantLandLoanCollateral(
 
 /** Same canonical deed value when the caller already resolved the parcel. */
 export function ownedHoldingValueFromRec(
-  s: GameState, rec: ParcelRecord, h: Holding,
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
 ): number {
-  return ownedValueParts(s, rec, h).value;
+  return ownedValueParts(s, rec, h, parcels).value;
 }
 
 /**
@@ -5379,8 +5379,12 @@ export function ownedHoldingValueFromRec(
  */
 export interface OwnedValueParts { value: number; parts: HoldingValueParts | null; leavingAdj: number; rollAdj: number }
 export function ownedValueParts(
-  s: GameState, rec: ParcelRecord, h: Holding,
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
 ): OwnedValueParts {
+  // The mark reads the street (the rollover reserve's renewal odds), so it is
+  // handed the parcel table; a caller that forgot it fails here instead of
+  // being given a street-blind number (a JS harness on the old arity).
+  if (!parcels) throw new Error("ownedValueParts: the parcel table is required (a valuation reads the street)");
   const only = (value: number): OwnedValueParts => ({ value, parts: null, leavingAdj: 0, rollAdj: 0 });
   const gl = s.groundLeases?.[h.bbl];
   if (h.groundLeased && gl) {
@@ -5446,7 +5450,7 @@ export function ownedValueParts(
   // (Measured without the cap: a one-tenant shop worth $110 a foot carried a
   // third of its value in reserve and sold at 148% of its own listing mark
   // three months later when the tenant renewed.)
-  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, h), v * 0.25) : 0;
+  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, h, parcels), v * 0.25) : 0;
   // A leasehold owns no dirt, so there is no land floor under its mark.
   const out = h.groundRentOut
     ? (roll > 0 ? Math.max(0, v - roll) : v)
@@ -5471,8 +5475,8 @@ export function ownedValueParts(
 // playing. A hoisted `var` is undefined until registered, and this line never
 // resets it.
 // eslint-disable-next-line no-var
-var rolloverReader: ((s: GameState, rec: ParcelRecord, h: Holding) => number) | undefined;
-export function registerRolloverReader(fn: (s: GameState, rec: ParcelRecord, h: Holding) => number): void {
+var rolloverReader: ((s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>) => number) | undefined;
+export function registerRolloverReader(fn: (s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>) => number): void {
   rolloverReader = fn;
 }
 
@@ -5590,8 +5594,8 @@ function buildBridge(
 }
 
 /** The bridge for a deed you own, to its mark (ownedHoldingValue). Null for dirt, a leased fee, a job in the ground or a plat. */
-export function valueBridge(s: GameState, rec: ParcelRecord, h: Holding): ValueBridge | null {
-  const o = ownedValueParts(s, rec, h);
+export function valueBridge(s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>): ValueBridge | null {
+  const o = ownedValueParts(s, rec, h, parcels);
   if (!o.parts) return null;
   return buildBridge(rec, s.econ, h, s.month, h.bbl, o.parts, o.leavingAdj, o.rollAdj, o.value);
 }
@@ -5602,9 +5606,9 @@ export function valueBridge(s: GameState, rec: ParcelRecord, h: Holding): ValueB
  * vessel marketAppraisal marks. Null where the appraisal is the class model
  * (nothing disclosed, so no roll to bridge) or not a building.
  */
-export function marketValueBridge(s: GameState, rec: ParcelRecord, bbl: string, grade?: Condition): ValueBridge | null {
+export function marketValueBridge(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): ValueBridge | null {
   const own = s.holdings?.[bbl];
-  if (own) return valueBridge(s, rec, own);
+  if (own) return valueBridge(s, rec, own, parcels);
   if (rec.class === "land" || !(rec.bldgArea > 0)) return null;
   const d = disclosureFor(s, bbl);
   if (!d) return null;

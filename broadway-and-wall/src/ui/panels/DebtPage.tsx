@@ -281,7 +281,7 @@ export function DebtPage() {
               const l = h.loan!;
               const p = productById(l.product);
               const d = rec ? loanDscr(rec, game, h) : null;
-              const lv = rec ? loanLtv(rec, game, h) : null;
+              const lv = rec ? loanLtv(rec, game, h, parcels) : null;
               const left = l.maturityM - game.month;
               const near = left <= 24;
               const due = payOffDue(l, game.month, game.econ);

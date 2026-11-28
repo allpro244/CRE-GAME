@@ -843,14 +843,14 @@ function features(s: GameState, rec: ParcelRecord, cond: Condition, condIdx?: nu
  * income is (cap + tau) x mv / price - tau. Null where the appraisal is the
  * dirt rather than the income (a teardown is not a cap-rate print).
  */
-export function impliedCap(s: GameState, rec: ParcelRecord, bbl: string, price: number, cond: Condition, condIdx?: number): number | null {
+export function impliedCap(s: GameState, rec: ParcelRecord, bbl: string, price: number, cond: Condition, condIdx: number | undefined, parcels: ParcelTable): number | null {
   if (!(price > 0) || rec.class === "land" || !(rec.bldgArea > 0)) return null;
   const e = s.econ;
   // the condition the appraisal reads (marketAppraisal) when the deal did not say
   condIdx ??= s.holdings?.[bbl]?.condIdx ?? initialCondIdx(rec, s.month, cond);
   const income = incomeValueAsIs(rec, e, cond, condIdx);
   if (!(income > landValue(rec, e) * 1.02)) return null;
-  const mv = marketAppraisal(s, rec, bbl, cond);
+  const mv = marketAppraisal(s, rec, bbl, cond, parcels);
   if (!(mv > 0)) return null;
   const tau = taxRate(e) * taxBorneShare(rec);
   const cap = capRateFor(rec, e, cond, condIdx) / 100;
@@ -875,13 +875,13 @@ function pushPrint(s: GameState, p: CapPrint) {
  * them. Writes the trade to the cause ledger.
  */
 export function printTrade(
-  s: GameState, rec: ParcelRecord, price: number, buyer: string, seller: string,
+  s: GameState, parcels: ParcelTable, rec: ParcelRecord, price: number, buyer: string, seller: string,
   cond: Condition, distress?: boolean, offMarket?: boolean,
 ): void {
   if (rec.class === "land" || !(rec.bldgArea > 0)) return;
   const li = s.listings?.find((l) => l.bbl === rec.bbl);
   const condIdx = li?.condIdx ?? s.holdings?.[rec.bbl]?.condIdx;
-  const c = impliedCap(s, rec, rec.bbl, price, cond, condIdx);
+  const c = impliedCap(s, rec, rec.bbl, price, cond, condIdx, parcels);
   if (c === null) return;
   const k = rec.class as BuiltClass;
   const id = why(s, {
@@ -916,7 +916,7 @@ export function noteRoundClosed(s: GameState, bbl: string, round: { bids: Bid[];
 }
 
 /** A round that did not close: the best bid is evidence, at half weight; no bid at all is counted. */
-export function noteRoundFailed(s: GameState, rec: ParcelRecord, li: Listing, round: { bids: Bid[]; n: number; view: DealView | null }): void {
+export function noteRoundFailed(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Listing, round: { bids: Bid[]; n: number; view: DealView | null }): void {
   const k = rec.class as BuiltClass;
   if (!K.includes(k)) return;
   const v = round.view;
@@ -927,8 +927,8 @@ export function noteRoundFailed(s: GameState, rec: ParcelRecord, li: Listing, ro
     if (rd) rd.noBid++;
     return;
   }
-  const cb = impliedCap(s, rec, li.bbl, top.bid, v.cond, v.condIdx);
-  const ca = impliedCap(s, rec, li.bbl, li.ask, v.cond, v.condIdx);
+  const cb = impliedCap(s, rec, li.bbl, top.bid, v.cond, v.condIdx, parcels);
+  const ca = impliedCap(s, rec, li.bbl, li.ask, v.cond, v.condIdx, parcels);
   if (cb === null || ca === null) return;
   // THE BID IS A FLOOR AND THE ASK A CEILING. A round that did not close says
   // the price lies between them, so the evidence is their midpoint — the bid
@@ -1469,7 +1469,7 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
       .filter((m) => m > 0).sort((a, b) => b - a);
     const px = maxes[1] ?? maxes[0];
     if (!px) continue;
-    const c = impliedCap(s, rec, rec.bbl, px, cond, view.condIdx);
+    const c = impliedCap(s, rec, rec.bbl, px, cond, view.condIdx, parcels);
     if (c !== null) out.push({ c, x: features(s, rec, cond, view.condIdx), bbl: rec.bbl });
   }
   return out;

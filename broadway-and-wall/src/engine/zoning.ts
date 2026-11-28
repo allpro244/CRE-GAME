@@ -164,7 +164,7 @@ export function varianceUse(s: GameState, parcels: ParcelTable, bbl: string, tar
   const residualNowPsf = landRead(rec, s.econ).builder;
   const residualAtPsf = landReadAsIf(recAt, s.econ).builder;
   const standingPsf = dirt ? 0
-    : marketAppraisal(s, rec, bbl, s.holdings[bbl]?.condition ?? initialCondition(rec)) / Math.max(1, rec.lotArea);
+    : marketAppraisal(s, rec, bbl, s.holdings[bbl]?.condition ?? initialCondition(rec), parcels) / Math.max(1, rec.lotArea);
   return {
     builtFar: rec.lotArea > 0 ? rec.bldgArea / rec.lotArea : 0,
     usableNow: usable(rec), usableAt: usable(recAt),

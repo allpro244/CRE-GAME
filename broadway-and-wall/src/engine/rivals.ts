@@ -5877,8 +5877,9 @@ export function firmMaxPrice(s: GameState, r: Rival, rec: ParcelRecord): number 
 /**
  * THE FUND PUT `amt` OF ITS OWN EQUITY TO WORK (Rival.fundDeployed). Written
  * at each place a raised vehicle's money goes into a building: a purchase's
- * equity and closing, a portfolio, a frame, an auction lot, a job's day-one
- * equity and its later draws. A firm from the opening roster (no `uncalled`)
+ * equity and closing, a portfolio or a package, a company taken private (net
+ * of the cash it came with), a frame, an auction lot, a note bought into its
+ * deed, a job's day-one equity and its later draws. A firm from the opening roster (no `uncalled`)
  * keeps no ledger. Mutates `r`.
  */
 export function noteDeployed(r: Rival, amt: number): void {

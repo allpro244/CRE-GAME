@@ -1005,7 +1005,9 @@ export function payoffQuote(
 ): { px: number; bal: number; why: string; open: boolean } | null {
   const h = s.holdings[bbl];
   const w = s.workouts?.[bbl];
-  if (!h?.loan || !w) return null;
+  // A junior's file is the mezz holder's: the senior bank has nothing to
+  // discount, and this prices the senior.
+  if (!h?.loan || !w || w.junior) return null;
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return null;
   const lender = loanLender(h.loan);
@@ -1120,7 +1122,9 @@ function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
   const used = new Set<string>();
   for (const w of Object.values(s.workouts)) {
     const h = s.holdings[w.bbl];
-    if (!h?.loan || h.loan.holder || w.stage === "forbearance") continue;
+    // A MEZZ FILE IS NOT THE SENIOR'S PAPER TO SELL: the first mortgage on a
+    // junior default is performing, and the bank has no defaulted loan to sell.
+    if (w.junior || !h?.loan || h.loan.holder || w.stage === "forbearance") continue;
     const bank = productById(h.loan.product).lender;
     const p = lenderPressure(lenderByName(s, bank));
     if (p < 0.35 && s.month - w.startM < 3) continue;

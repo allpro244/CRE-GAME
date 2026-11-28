@@ -216,7 +216,10 @@ export function workoutMood(s: GameState, lenderName: string, bbl?: string): {
   // whole reason forbearance exists. A fund that bought the paper at a discount
   // underwrote to OWNING the building, and every month it waits is a month off
   // its return. There is no conversation to have.
-  const loanHere = bbl ? s.holdings[bbl]?.loan : undefined;
+  // A junior's file is about the mezz: the paper on the table is the junior note.
+  const wHere = bbl ? s.workouts?.[bbl] : undefined;
+  const hHere = bbl ? s.holdings[bbl] : undefined;
+  const loanHere = wHere?.junior && hHere?.mezz ? hHere.mezz : hHere?.loan;
   // A fund that bought it — or a competitor that did (it wants the building).
   const bought = ((s.lenders ?? []).some((x) => x.name === lenderName && x.kind === "fund")
     || (s.rivals ?? []).some((r) => r.name === lenderName))
@@ -243,7 +246,13 @@ export function workoutMood(s: GameState, lenderName: string, bbl?: string): {
   // The same test every borrower faces: does the building carry its coupon?
   const h = bbl ? s.holdings[bbl] : undefined;
   const lastHist = h?.hist?.[h.hist.length - 1];
-  const perf = h?.loan && lastHist ? { noi: lastHist[3], interest: h.loan.balance * h.loan.ratePct / 100 } : undefined;
+  // A MEZZ LENDER IS PAID AFTER THE SENIOR. Its coupon is covered only by the
+  // income left once the senior's interest is paid, so on a junior file the
+  // test is the whole stack's interest — the mezz sits behind the first lien
+  // in the waterfall, not beside it.
+  const stackInterest = (h?.loan ? h.loan.balance * h.loan.ratePct / 100 : 0)
+    + (wHere?.junior && h?.mezz ? h.mezz.balance * h.mezz.ratePct / 100 : 0);
+  const perf = (h?.loan || (wHere?.junior && h?.mezz)) && lastHist ? { noi: lastHist[3], interest: stackInterest } : undefined;
   const willExtend = deskWillExtend(s, lenderName, rel, perf);
   const terms = extTerms(l);
   const shortCoupon = !!perf && !(perf.noi >= perf.interest);
@@ -305,7 +314,8 @@ export function openWorkout(
 export function serviceWorkout(s: GameState, bbl: string, on: boolean, parcels?: ParcelTable): { s: GameState; err?: string; msg?: string } {
   const w = s.workouts?.[bbl];
   const h = s.holdings[bbl];
-  if (!w || !h?.loan) return { s, err: "There is nothing in default there." };
+  const L = w ? fileLoan(h, w) : null;
+  if (!w || !L) return { s, err: "There is nothing in default there." };
   if (on && w.stage === "foreclosure") {
     return { s, err: "Foreclosure filed. Options: pay arrears in full, deed in lieu, or auction." };
   }
@@ -317,7 +327,7 @@ export function serviceWorkout(s: GameState, bbl: string, on: boolean, parcels?:
   next.news.unshift({
     q: next.month, kind: on ? "deal" : "warn",
     text: on
-      ? `Paying ${where} from portfolio cash — ${money(Math.round(h.loan.monthlyPmt * 1.15))}/month `
+      ? `Paying ${where} from portfolio cash — ${money(Math.round(L.monthlyPmt * 1.15))}/month `
         + `at the default rate. Foreclosure clock paused.`
       : `Stopped paying ${where}. ${w.lender}'s foreclosure clock resumes.`,
   });
@@ -332,19 +342,28 @@ function applyCurePayment(
   s: GameState, w: Workout, paid: number, recAddress: string,
 ): void {
   const h = s.holdings[w.bbl]!;
+  // THE NOTE THE FILE IS ABOUT (fileLoan). A mezz balloon cure retires the
+  // MEZZ. This branch used to read h.loan whatever the file said, so a junior
+  // balloon file retired the senior: the firm paid a mezz-sized cheque, the
+  // first mortgage vanished from the books and the matured mezz stayed on the
+  // deed unserviced (probe wo/mezzballoon.mjs, seed 12007: $733K of senior
+  // erased for a $17K cheque).
+  const L = fileLoan(h, w);
   // PRINCIPAL IS NOT AN EXPENSE (logPrincipal). A covenant cure is all
   // principal — it comes off the balance below. A balloon cure retires the
   // note: its balance is principal, and what the cure asks above it (the
   // default interest the meter ran, the fee) is the cost. Arrears and a
   // junior's coupons are payments, and stay debt service.
-  if (w.cause === "covenant" && h.loan) logPrincipal(s, -paid, w.bbl);
-  else if (w.cause === "balloon" && h.loan) {
-    const principal = Math.min(paid, Math.max(0, h.loan.balance));
+  if (w.cause === "covenant" && h.loan && !w.junior) logPrincipal(s, -paid, w.bbl);
+  else if (w.cause === "balloon" && L) {
+    const principal = Math.min(paid, Math.max(0, L.balance));
     logPrincipal(s, -principal, w.bbl);
     if (paid - principal > 0) logBooks(s, "debtSvc", paid - principal, w.bbl);
   } else logBooks(s, "debtSvc", paid, w.bbl);
+  const mezzRetired = w.cause === "balloon" && !!w.junior;
   if (w.cause === "balloon") {
-    h.loan = null;
+    if (w.junior) h.mezz = null;
+    else h.loan = null;
   } else if (w.cause === "covenant" && h.loan) {
     // An equity cure is a principal paydown — burning cash without touching
     // the balance was how "cured" files reopened the next month.
@@ -370,16 +389,31 @@ function applyCurePayment(
   s.news.unshift({
     q: s.month, kind: "deal",
     text: `Cured the default at ${recAddress} — ${money(paid)} to ${w.lender}. `
-      + `Loan current.`,
+      + (mezzRetired ? `Mezz retired; the senior loan is untouched.` : `Loan current.`),
   });
+}
+
+/**
+ * WHAT IT COSTS TO RETIRE A MATURED NOTE ON FILE — senior or junior, one
+ * answer. Once filed, default interest has been running against the
+ * collateral, so reinstatement is principal plus what the meter added
+ * (w.accrued) plus the one point the desk has always asked to close a file
+ * (the 1.01 the senior's branch carried before the junior had a balloon path:
+ * reused, not a new constant).
+ */
+export function balloonCure(L: { balance: number }, w: { accrued?: number }): number {
+  return Math.round(L.balance * 1.01 + (w.accrued ?? 0));
 }
 
 /** Refresh the cure dollars on an open file so the desk asks for today's gap. */
 function refreshCureAmount(s: GameState, parcels: ParcelTable, w: Workout): void {
   const h = s.holdings[w.bbl];
   const rec = resolveRec(parcels, s, w.bbl);
-  // The junior's arrears are the junior's coupons, not the senior's payment.
+  // The junior's arrears are the junior's coupons, not the senior's payment —
+  // and the junior's balloon is the junior's balance, on the same terms as a
+  // senior balloon (balloonCure).
   if (w.junior && h?.mezz && rec) {
+    if (w.cause === "balloon") { w.cure = balloonCure(h.mezz, w); return; }
     const coupon = h.mezz.monthlyPmt || Math.ceil((h.mezz.balance * h.mezz.ratePct) / 100 / 12);
     w.cure = Math.round(coupon * Math.max(3, h.mezz.arrearsMs ?? 3) + (w.accrued ?? 0));
     return;
@@ -391,7 +425,7 @@ function refreshCureAmount(s: GameState, parcels: ParcelTable, w: Workout): void
     // Once filed, default interest has been running against the collateral —
     // reinstatement is principal plus what the meter added, not last quarter's
     // notice number.
-    w.cure = Math.round(h.loan.balance * 1.01 + (w.accrued ?? 0));
+    w.cure = balloonCure(h.loan, w);
   } else if (w.cause === "arrears") {
     const months = Math.max(3, h.loan.arrearsMs ?? 3);
     w.cure = Math.round(h.loan.monthlyPmt * months + (w.accrued ?? 0));
@@ -434,7 +468,7 @@ export function canDefendWorkout(
 export function cureWorkout(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string; msg?: string } {
   const w = s.workouts?.[bbl];
   const h = s.holdings[bbl];
-  if (!w || !h?.loan) return { s, err: "There is nothing in default there." };
+  if (!w || !fileLoan(h, w)) return { s, err: "There is nothing in default there." };
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return { s, err: "Unknown parcel." };
   const next = clone(s);
@@ -463,7 +497,7 @@ export function cureWorkout(s: GameState, parcels: ParcelTable, bbl: string): { 
 function autoCureIfFunded(s: GameState, parcels: ParcelTable, w: Workout): boolean {
   const h = s.holdings[w.bbl];
   const rec = resolveRec(parcels, s, w.bbl);
-  if (!h?.loan || !rec) return false;
+  if (!fileLoan(h, w) || !rec) return false;
   refreshCureAmount(s, parcels, w);
   const allowLoc = cureAllowsLoc(w.cause);
   if (fundableNow(s, parcels, { allowLoc }) < w.cure) return false;
@@ -493,7 +527,7 @@ function autoCureIfFunded(s: GameState, parcels: ParcelTable, w: Workout): boole
  * desk will still write it, otherwise it stays on the docket.
  */
 function holdoverSpentOnFiling(s: GameState, parcels: ParcelTable, w: Workout, address: string): boolean {
-  const l = s.holdings[w.bbl]?.loan;
+  const l = fileLoan(s.holdings[w.bbl], w);
   if (!l || w.cause !== "balloon" || s.month - l.maturityM < 12) return false;
   if ((l.extensions ?? 0) < 1 && workoutMood(s, w.lender, w.bbl).willExtend) holdoverDecision(s, parcels, w, address);
   return true;
@@ -514,8 +548,9 @@ export function reinstateFundedForeclosures(s: GameState, parcels: ParcelTable):
     if (autoCureIfFunded(s, parcels, w)) continue;
     const h = s.holdings[w.bbl];
     const rec = resolveRec(parcels, s, w.bbl);
-    if (!h?.loan || !rec) continue;
-    if (!couponFundable(s, parcels, h)) continue;
+    const L = fileLoan(h, w);
+    if (!L || !rec) continue;
+    if (!couponFundable(s, parcels, { loan: L })) continue;
     // A matured note past its holdover year is not saved by its coupon.
     if (holdoverSpentOnFiling(s, parcels, w, rec.address)) continue;
     // Coupon clears — pull off the steps back to notice. They can demand a
@@ -523,7 +558,7 @@ export function reinstateFundedForeclosures(s: GameState, parcels: ParcelTable):
     w.stage = "notice";
     delete w.saleM;
     w.decideM = s.month + NOTICE_M;
-    h.loan.arrearsMs = 0;
+    L.arrearsMs = 0;
     s.news.unshift({
       q: s.month, kind: "info",
       text: `${w.lender} pulled ${rec.address} from the foreclosure auction; debt service is fundable `
@@ -538,9 +573,12 @@ export function requestForbearance(
 ): { s: GameState; err?: string; msg?: string } {
   const w = s.workouts?.[bbl];
   const h = s.holdings[bbl];
-  if (!w || !h?.loan) return { s, err: "There is nothing in default there." };
+  // The note in default is extended: the mezz on a junior file (the same fee,
+  // bump and term instrument, from the junior's desk).
+  const L = w ? fileLoan(h, w) : null;
+  if (!w || !L) return { s, err: "There is nothing in default there." };
   if (w.stage === "foreclosure") return { s, err: "Foreclosure filed; no extension possible." };
-  if (w.asks >= 1 || (h.loan.extensions ?? 0) >= 1) return { s, err: "Already extended once; no second extension." };
+  if (w.asks >= 1 || (L.extensions ?? 0) >= 1) return { s, err: "Already extended once; no second extension." };
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return { s, err: "Unknown parcel." };
   const mood = workoutMood(s, w.lender, bbl);
@@ -552,7 +590,7 @@ export function requestForbearance(
     next.news.unshift({ q: next.month, kind: "warn", text: `${w.lender} refused to extend at ${rec.address}. ${mood.why}` });
     return { s: next, msg: "Lender said no to an extension." };
   }
-  const bal = h.loan.balance;
+  const bal = L.balance;
   const fee = Math.round(bal * mood.feePct);
   const paydown = Math.round(bal * mood.paydownPct);
   const due = fee + paydown;
@@ -578,24 +616,24 @@ export function requestForbearance(
   const feePaid = Math.min(fee, paidX);
   if (feePaid > 0) logBooks(next, "debtSvc", feePaid, bbl);
   logPrincipal(next, -(paidX - feePaid), bbl);
-  const nh = next.holdings[bbl]!;
-  nh.loan!.balance = Math.max(0, nh.loan!.balance - paydown);
-  nh.loan!.ratePct = +(nh.loan!.ratePct + mood.bumpPct).toFixed(2);
-  nh.loan!.maturityM = next.month + extensionMonths(next);
-  nh.loan!.sweep = true;                    // extended paper is swept paper
-  nh.loan!.extensions = (nh.loan!.extensions ?? 0) + 1;
+  const nL = fileLoan(next.holdings[bbl], nw)!;
+  nL.balance = Math.max(0, nL.balance - paydown);
+  nL.ratePct = +(nL.ratePct + mood.bumpPct).toFixed(2);
+  nL.maturityM = next.month + extensionMonths(next);
+  nL.sweep = true;                    // extended paper is swept paper
+  nL.extensions = (nL.extensions ?? 0) + 1;
   // The coupon moved; the cheque has to cover it (the invariants test exactly that).
-  recastPayment(nh.loan!, next.month);
+  recastPayment(nL, next.month);
   nw.stage = "forbearance";
-  nw.decideM = nh.loan!.maturityM;
+  nw.decideM = nL.maturityM;
   // Re-papered paper is current paper: the default-rate keep-alive ends with
   // the extension, or it charges 15% over a coupon nobody is in default on
   // and rolls the file's date back to next month.
   nw.servicing = false;
   next.news.unshift({
     q: next.month, kind: "info",
-    text: `${w.lender} extended at ${rec.address} to ${monthLabel(nh.loan!.maturityM)}: ${money(fee)} of fees, `
-      + `${money(paydown)} paid down, rate to ${nh.loan!.ratePct.toFixed(2)}%, cash flow swept.`,
+    text: `${w.lender} extended ${w.junior ? "the mezz " : ""}at ${rec.address} to ${monthLabel(nL.maturityM)}: ${money(fee)} of fees, `
+      + `${money(paydown)} paid down, rate to ${nL.ratePct.toFixed(2)}%, cash flow swept.`,
   });
   return { s: next, msg: "Extended." };
 }
@@ -622,8 +660,12 @@ export function deedInLieu(
   const seniorBal = h.loan?.balance ?? 0;
   const seniorLoss = Math.min(loss, Math.max(0, seniorBal - value * 0.88));
   const mezzLoss = loss - seniorLoss;
+  // The senior's loss is the senior holder's, whoever opened the file: on a
+  // junior file w.lender is the mezz holder, which is not the bank that wrote
+  // the first mortgage.
+  const seniorHolder = h.loan ? (h.loan.holder ?? productById(h.loan.product).lender) : w.lender;
   if (seniorLoss > 0 && h.loan) {
-    chargeLenderLoss(next, w.lender, seniorLoss, { borrower: "You", id: "player", bbl: w.bbl, cls: "income", how: "deed in lieu" });
+    chargeLenderLoss(next, seniorHolder, seniorLoss, { borrower: "You", id: "player", bbl: w.bbl, cls: "income", how: "deed in lieu" });
   }
   if (mezzLoss > 0) {
     chargeLenderLoss(next, h.mezz?.holder ?? "Cordage Debt Partners", mezzLoss, { borrower: "You", id: "player", bbl: w.bbl, cls: "junior", how: "deed in lieu" });
@@ -681,12 +723,12 @@ export function deedInLieu(
  * the forbearance desk already applies to the borrower.
  */
 function holdoverDecision(s: GameState, parcels: ParcelTable, w: Workout, address: string): void {
-  const h = s.holdings[w.bbl];
-  if (!h?.loan) return;
+  // Whichever note is in default: the mezz on a junior file.
+  const l = fileLoan(s.holdings[w.bbl], w);
+  if (!l) return;
   const mood = workoutMood(s, w.lender, w.bbl);
-  const already = (h.loan.extensions ?? 0) >= 1;
+  const already = (l.extensions ?? 0) >= 1;
   if (mood.willExtend && !already) {
-    const l = h.loan;
     const fee = Math.round(l.balance * mood.feePct);
     const paid = fundCashNeed(s, parcels, fee);
     logBooks(s, "debtSvc", paid, w.bbl);
@@ -781,7 +823,7 @@ export function tickWorkouts(s: GameState, parcels: ParcelTable) {
     // still books the note coupon while the file is in notice — that premium
     // is the price of asking the desk to wait. See Workout.servicing.
     const due = Math.round(L.monthlyPmt * 1.15);
-    if (w.servicing && w.stage !== "foreclosure" && h.loan) {
+    if (w.servicing && w.stage !== "foreclosure") {
       if (fundableNow(s, parcels) >= due) {
         const paid = fundCashNeed(s, parcels, due);
         logBooks(s, "debtSvc", paid, w.bbl);

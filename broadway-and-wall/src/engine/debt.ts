@@ -7,7 +7,7 @@ import { resolveRec, concentration, industryConcentration, netWorth, buildTier }
 import { commercialShare } from "./mix";
 import type { Condition, Econ, GameState, Holding, Loan } from "./types";
 import { logBooks, logPrincipal, monthLabel, cloneState } from "./types";
-import { openWorkout } from "./workout";
+import { openWorkout, balloonCure } from "./workout";
 import { lenderAppetite, PRIOR_EL, deskPxOf } from "./lenders";
 import {
   ownedHoldingNoiYrFromRec, ownedHoldingValue, ownedContractNoiYr,
@@ -2029,7 +2029,13 @@ export function tickLoan(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord | null, h: Holding, assetCF: number,
 ): number {
   const loan = h.loan;
-  if (!loan || !rec) return 0;
+  if (!rec) return 0;
+  // A MEZZ THAT OUTLIVES ITS SENIOR IS STILL A NOTE. This returned before the
+  // junior was looked at whenever the first mortgage was gone (paid off, cured,
+  // retired at its own balloon), so a mezz with no senior in front of it paid
+  // no coupon and never reached its maturity: free money for as long as the
+  // deed was held. The junior is serviced on its own when it stands alone.
+  if (!loan) return h.mezz && h.mezz.balance > 0 ? serviceMezz(s, parcels, rec, h) : 0;
   const q = s.month;
   reappraise(s, rec, h);
 
@@ -2044,8 +2050,12 @@ export function tickLoan(
   // with cash or an open line does not sit on both while the auction calendar
   // runs. Auto-cure lives in tickWorkouts; here we only accrue when the file
   // is still open after that desk has had its chance.
+  // Only the SENIOR's filing accelerates the senior. A mezz holder's filing is
+  // the junior's remedy: the intercreditor agreement keeps the two notes apart,
+  // and the first mortgage stays current while the junior's meter runs
+  // (serviceMezz).
   const wFcl = s.workouts?.[h.bbl];
-  if (wFcl?.stage === "foreclosure") {
+  if (wFcl?.stage === "foreclosure" && !wFcl.junior) {
     wFcl.accrued = Math.round((wFcl.accrued ?? 0) + (loan.balance * (loan.ratePct + 2)) / 100 / 12);
     return 0;
   }
@@ -2452,6 +2462,15 @@ function serviceMezz(
     if (m && m.balance <= 0) h.mezz = null;
     return 0;
   }
+  // AN ACCELERATED MEZZ IS NOT SERVICED. Once the junior holder has filed, the
+  // coupon stops and default interest runs against the collateral — the same
+  // meter the senior runs in tickLoan (rate + 2 points), on the junior's own
+  // file.
+  const wj = s.workouts?.[h.bbl];
+  if (wj?.junior && wj.stage === "foreclosure") {
+    wj.accrued = Math.round((wj.accrued ?? 0) + (m.balance * (m.ratePct + 2)) / 100 / 12);
+    return 0;
+  }
   if (m.floating) {
     m.ratePct = +(s.econ.indexRate + m.spread).toFixed(2);
   }
@@ -2490,11 +2509,17 @@ function serviceMezz(
           + `${m.holder ?? "Cordage Debt Partners"}.`,
       });
     } else {
-      openWorkout(s, h.bbl, "balloon", m.balance);
+      // THE JUNIOR'S FILE (junior=true). Opened without the flag, the file
+      // named the SENIOR's bank, priced the senior's balance as the cure, put
+      // the performing first mortgage up for sale as a defaulted loan, and a
+      // cure then retired the senior and left the matured mezz on the deed
+      // (probe wo/mezzballoon.mjs, seed 12007).
+      openWorkout(s, h.bbl, "balloon", balloonCure(m, {}), true);
+      const holder = m.holder ?? "Cordage Debt Partners";
       s.news.unshift({
         q: s.month, kind: "warn",
         text: `Mezz balloon due at ${rec.address}; cannot repay `
-          + `${money(m.balance)}. Cordage put the mezz in workout.`,
+          + `${money(m.balance)}. ${holder} put the mezz in workout; the senior loan is not a party to it.`,
       });
     }
   }

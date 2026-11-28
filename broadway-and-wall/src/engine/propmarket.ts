@@ -718,15 +718,25 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
  * handing back the keys.
  */
 export function forcedSalePrice(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number): number {
-  if (!(mark > 0)) return 0;
+  return forcedSaleBid(s, parcels, rec, bbl, mark).px;
+}
+
+/** The forced sale's best bid (forcedSalePrice) and the firm that made it — the buyer a foreclosure conveys to. */
+export function forcedSaleBid(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number): { px: number; r?: Rival } {
+  if (!(mark > 0)) return { px: 0 };
   if (rec.class === "land" || !(rec.bldgArea > 0)) {
     const seller = ownerOf(s, bbl);
-    let best = 0;
-    for (const r of livingRivals(s)) if (r !== seller && !r.stressMs) best = Math.max(best, firmMaxPrice(s, r, rec));
-    return Math.min(mark, best);
+    let best = 0, who: Rival | undefined;
+    for (const r of livingRivals(s)) {
+      if (r === seller || r.stressMs) continue;
+      const v = firmMaxPrice(s, r, rec);
+      if (v > best) { best = v; who = r; }
+    }
+    return { px: Math.min(mark, best), r: who };
   }
   const round = bidRound(s, parcels, rec, { bbl, ask: mark, distress: true });
-  return Math.min(mark, round.bids[0]?.bid ?? 0);
+  const top = round.bids[0];
+  return { px: Math.min(mark, top?.bid ?? 0), r: top?.r };
 }
 
 /**
@@ -759,15 +769,34 @@ export function forcedSaleAsk(s: GameState, parcels: ParcelTable, rec: ParcelRec
  * 8 for the cycle, floored at 62), which priced a fire sale without asking
  * whether anyone in town had the money.
  *
- * When nobody bids, the foreclosing lender takes the deed by credit bid, and
- * the borrower is credited its fair value: a deficiency is the debt less the
- * greater of the sale price and the property's fair market value (NY RPAPL
- * 1371(2); most states have a fair-value rule). So an empty room clears at
- * the mark — and it is no comp, because nothing traded at arm's length.
+ * THE FORECLOSING CREDITOR BIDS ITS CLAIM (2026-11-28, playtest wave 2). At
+ * a foreclosure sale the creditor may bid what it is owed without putting up
+ * cash — a credit bid — and it takes the deed whenever nobody bids more. It
+ * bids at most its claim (a bid over the debt is cash out of its own pocket)
+ * and no more than the property is worth (the fair-value rule credits the
+ * borrower that much against any deficiency in any case: a deficiency is the
+ * debt less the GREATER of the sale price and fair market value [S: NY RPAPL
+ * §1371(2); most states have a fair-value rule]). So the sale goes to a third
+ * party only for a bid over min(mark, claim), and the borrower's surplus
+ * exists only above the claim. With nobody over it the creditor takes title
+ * at its credit bid: there is no surplus, and no comp, because nothing traded
+ * at arm's length.
+ *
+ * This read the rule backwards: an empty room cleared at the full mark, paid
+ * to the borrower, while a room with one low bid cleared at the bid — an empty
+ * courthouse beat a bidder (seed 12007 month 8: 29 of 60 buildings cleared at
+ * 100% of the mark, the 31 with a bid at 58-65%), and a low third-party bid
+ * under the creditor's claim was taken although the creditor would have
+ * outbid it. The rivals' foreclosure already paid surplus only over a third
+ * party's bid (rivals.ts); now every foreclosure runs this one function.
+ * `claim` is what the foreclosing creditors are owed, grossed up for the sale's
+ * costs where the caller nets them (sim.ts, facility.ts). No new constant.
  */
-export function foreclosureSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number): { px: number; bid: boolean } {
-  const best = forcedSalePrice(s, parcels, rec, bbl, mark);
-  return best > 0 ? { px: Math.round(best), bid: true } : { px: Math.round(Math.max(0, mark)), bid: false };
+export function foreclosureSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number, claim: number): { px: number; bid: boolean; winner?: Rival } {
+  const best = forcedSaleBid(s, parcels, rec, bbl, mark);
+  const credit = Math.min(Math.max(0, mark), Math.max(0, claim));
+  if (best.px > credit) return { px: Math.round(best.px), bid: true, winner: best.r };
+  return { px: Math.round(credit), bid: false };
 }
 
 // ---------------------------------------------------------------- the seller

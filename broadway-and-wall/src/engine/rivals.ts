@@ -33,7 +33,7 @@ import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES } fr
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Rival, RivalStyle } from "./types";
+import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Listing, Rival, RivalStyle } from "./types";
 import { firmOverheadAnnual, monthLabel, START_YEAR } from "./types";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
@@ -55,7 +55,7 @@ import { FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE } from "./fund";
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
-import { dealView, maxPrice, bidderOf, sellerTerms, bidRound, forcedSalePrice, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING } from "./propmarket";
+import { dealView, maxPrice, bidderOf, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING } from "./propmarket";
 import { why } from "./why";
 import { beliefOf, beliefSignals } from "./beliefs";
 import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE } from "./tax";
@@ -4606,10 +4606,12 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   const deedV = conveyedValue(s, worst.rec, worst.bbl, true, assetGrade(r, worst.rec));
   const ask = reoAsk(s, deedV, owed, desk);
   const loanBasis = Math.min(deedV, Math.max(0, owed));
-  // The courthouse price, and the borrower's surplus over the debt.
+  // The courthouse price, and the borrower's surplus over the debt: only a
+  // third party's bid over the desk's credit bid leaves one (propmarket.ts
+  // foreclosureSale — the same function the player's foreclosures run).
   if (surplus) {
-    const sale = forcedSalePrice(s, parcels, worst.rec, worst.bbl, deedV);
-    surplus = Math.max(0, Math.round(sale - Math.max(0, owed)));
+    const sale = foreclosureSale(s, parcels, worst.rec, worst.bbl, deedV, Math.max(0, owed));
+    surplus = sale.bid ? Math.max(0, Math.round(sale.px - Math.max(0, owed))) : 0;
     r.cash += surplus;
   }
   s.listings.push({
@@ -5965,6 +5967,48 @@ export function contractedEquity(s: GameState, r: Rival, exceptBbl?: string): nu
     held += Math.round(o.price * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(o.price * BUY_CLOSING);
   }
   return held;
+}
+
+/**
+ * WHO TAKES A FORECLOSED DEED (2026-11-28). After a foreclosure sale
+ * (propmarket.ts foreclosureSale) the deed goes where the sale sent it:
+ *  - a third party's winning bid: that firm buys it (rivalBuys), or, should
+ *    it fail to close after all, the firm keenest on distress among those who
+ *    can pay the price; the print is a distress sale (the listing it closes
+ *    out of says so). If none can, the creditors hold it and list it at that
+ *    price, as they always did;
+ *  - a credit bid: the creditor holds title. A mortgagee holds it as REO
+ *    (receiverFor, booked at its credit bid, so lenders.ts settleReoSale trues
+ *    the charge-off up when it sells); judgment creditors with no mortgage
+ *    list it too. No comp: nothing traded at arm's length.
+ * Returns the buying firm's name, or null when the creditors hold the deed.
+ * The player's deed must already be off the player's book (ownerOf).
+ */
+export function conveyForeclosed(
+  s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: { px: number; bid: boolean; winner?: Rival },
+  who: { seller: string; creditors: string; cond?: Condition; mark: number; reo?: { lender: string; loanBasis: number; reoLoss: number } },
+): string | null {
+  const { seller: sellerName, mark, reo } = who;
+  s.listings = s.listings.filter((l) => l.bbl !== rec.bbl);
+  const listing = (ask: number, extra: Partial<Listing> = {}): Listing => ({ bbl: rec.bbl, ask, listedM: s.month, expiresM: s.month + 12, distress: true, ...extra });
+  if (sale.bid) {
+    const li = listing(sale.px);
+    s.listings.push(li);
+    const keen = (r: Rival) => (r.sheet ? r.sheet.distress : 50) * Math.max(0, r.cash);
+    let took = sale.winner ? rivalBuys(s, parcels, rec, sale.px, sale.winner, sellerName) : null;
+    if (!took) {
+      const able = rivalsWhoCanClose(s, parcels, rec, sale.px).sort((a, b) => keen(b) - keen(a))[0];
+      took = able ? rivalBuys(s, parcels, rec, sale.px, able, sellerName) : null;
+    }
+    if (took) { s.listings = s.listings.filter((l) => l !== li); return took.name; }
+    recordComp(s, rec, sale.px, who.creditors, sellerName, true, who.cond);
+    return null;
+  }
+  s.listings.push(listing(reoAsk(s, mark, reo?.loanBasis ?? 0, reo?.lender ?? ""), reo ? {
+    receiverFor: reo.lender, reason: "receiver", loanBasis: Math.round(reo.loanBasis), mark: Math.round(mark),
+    reoBook: Math.round(sale.px), reoLoss: Math.max(0, Math.round(reo.reoLoss)),
+  } : {}));
+  return null;
 }
 
 /** Every firm on the street that could close on this building at this price. */

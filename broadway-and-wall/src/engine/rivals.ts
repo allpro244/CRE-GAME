@@ -5157,7 +5157,9 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // a construction facility secured on the site. A firm that cannot cover
     // the call keeps the remainder and goes onto the ordinary arrears
     // calendar below, which winds it up and charges the lender its loss.
-    settleEmptyBook(s, r);
+    // That calendar counts this month itself (calledShort / cash < 0), so the
+    // call here does not start the clock as well (settleEmptyBook).
+    settleEmptyBook(s, r, false);
     // Leverage as it stands after the maturities, which is what everything
     // below has to read — a firm that just paid down a balloon or handed a
     // building back is not the firm `markRival` marked at the top of the tick.
@@ -6392,14 +6394,24 @@ export function sellToOutsider(s: GameState, bbl: string, price: number): boolea
  * which catches the deed-in-lieu, receiver and every other path a last
  * building leaves by. See test/rival-husks.mjs for the before and after.
  */
-function settleEmptyBook(s: GameState, r: Rival) {
+function settleEmptyBook(s: GameState, r: Rival, startClock = true) {
   if (r.bbls.length || !(r.debt > 0 || r.cash < 0)) return;
   if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return;
   if (r.cash > 0) r.cash -= payDown(s, r, r.cash);
-  // A CALL THE ACCOUNT COULD NOT CLEAR IS A MISSED PAYMENT, THIS MONTH. The
-  // arrears check in tickRivals may already have run for the month (it reads
-  // a firm with sale proceeds in the bank as current), so the clock starts
-  // here, where the payment was demanded and not made — not a month later.
+  // A CALL THE ACCOUNT COULD NOT CLEAR IS A MISSED PAYMENT, THIS MONTH. After
+  // a sale (firmSells) the arrears check in tickRivals may already have run
+  // for the month (it reads a firm with sale proceeds in the bank as
+  // current), so the clock starts here, where the payment was demanded and
+  // not made — not a month later.
+  //
+  // NOT FROM INSIDE THE FIRM'S OWN TICK (2026-11-28). There the arrears check
+  // runs later in the same pass and counts this month itself (calledShort /
+  // cash < 0), so starting the clock here as well counted the first month
+  // twice: stressMs read 2 after one missed month, and an empty shell was
+  // wound up a month before every other defaulter (in month 20, against the
+  // 21st that `stressMs > NOTICE_M + FORECLOSE_M` gives a firm that defaults
+  // with buildings on its book; test/rival-husks.mjs). The tick passes
+  // startClock = false.
   //
   // ...AND SO IS AN OVERDRAWN ACCOUNT (2026-10-09). A last sale can clear the
   // loan and still leave the firm short — the payoff and the costs of the
@@ -6407,7 +6419,7 @@ function settleEmptyBook(s: GameState, r: Rival) {
   // somebody this month just as a called balance is. Measured: Fairlead
   // Capital, seed 22, month 108, sold its last deed and sat at -$430K cash,
   // no debt, arrears clock at zero (test/rival-husks.mjs).
-  if (r.debt > 0 || r.cash < 0) r.stressMs = Math.max(1, r.stressMs ?? 0);
+  if (startClock && (r.debt > 0 || r.cash < 0)) r.stressMs = Math.max(1, r.stressMs ?? 0);
 }
 
 /**

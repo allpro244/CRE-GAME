@@ -6,6 +6,11 @@
 // arrears calendar and is wound up. A solvent empty firm then gets two years
 // to redeploy before the vehicle is wound up.
 //
+// The arrears calendar is the one in workout.ts, the player's own: NOTICE_M to
+// cure and FORECLOSE_M once the desks have filed, 6 + 14 = 20 months since
+// ec405a8d (Trepp: CMBS delinquency to REO 19.5 months). The checks read it
+// off the engine rather than a literal, which went stale when it moved.
+//
 // Measured before (seed 22, no player): at year 38, 13 of 25 "live" firms held
 // no building and still owed $1k-$501k, the retirement clock (`emptyMs`) was 0
 // on every one of them because it needs a clear balance, and they sat with
@@ -70,7 +75,11 @@ console.log("\nRIVAL HUSKS — an empty book is paid off and wound up, not carri
     const x = h.rivals.find((y) => y.id === qid);
     if (x.failedM !== undefined) gone = m + 1;
   }
-  check(gone !== null && gone <= 16, `an insolvent shell is wound up on the arrears calendar (${gone ?? "never"} months)`);
+  // The firm fails once it is more than NOTICE_M + FORECLOSE_M months behind
+  // (rivals.ts), so the last month counted is the calendar plus one.
+  const cal = E.NOTICE_M + E.FORECLOSE_M;
+  check(gone !== null && gone >= E.NOTICE_M && gone <= cal + 1,
+    `an insolvent shell is wound up on the arrears calendar (${gone ?? "never"} months; calendar ${cal})`);
 }
 
 // 2. The street, unplayed. Nobody may sit on the board with no building,
@@ -103,16 +112,18 @@ console.log("\nRIVAL HUSKS — an empty book is paid off and wound up, not carri
       } else delete owedRun[r.id];
       if (E.rivalEquity(E.markRival(g, parcels, r), r) < 0 && !(r.stressMs > 0)) negEmpty++;
       // Two years to redeploy, plus the arrears calendar for one that cannot
-      // pay, plus a year for a new fund that has not yet called its capital.
+      // pay (NOTICE_M + FORECLOSE_M, workout.ts), plus a year for a new fund
+      // that has not yet called its capital.
       //
       // A vehicle raised on the street that has never held a deed is a blind
       // pool inside its investment period: it keeps its called capital for
       // FUND_INVEST_M months (the player's LPA, fund.ts) and only then starts
       // returning it, which is when the two-year clock starts.
       const blindPool = r.uncalled !== undefined && !(r.basis > 0);
+      const arrears = E.NOTICE_M + E.FORECLOSE_M;
       const window = blindPool
-        ? Math.max(24 + 14 + 12, (r.bornM ?? 0) + E.FUND_INVEST_M + 24 + 14 - emptySince[r.id])
-        : 24 + 14 + 12;
+        ? Math.max(24 + arrears + 12, (r.bornM ?? 0) + E.FUND_INVEST_M + 24 + arrears - emptySince[r.id])
+        : 24 + arrears + 12;
       if (g.month - emptySince[r.id] > window) stuck++;
     }
     if (g.month % 12 === 11) meds.push(E.streetStanding(g, parcels).medianRival);

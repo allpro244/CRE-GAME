@@ -121,9 +121,19 @@ export function purseOf(s: GameState, h: Holding | undefined | null): "sponsor" 
 
 /**
  * Who gets what when `toOwners` reaches the equity at an exit. A fund deed's
- * proceeds go to the vehicle whole; a JV partner takes its share of a
- * positive amount (a shortfall stays with the sponsor, as `ownersShareOfProceeds`
- * does today).
+ * proceeds go to the vehicle whole; a JV partner takes its share of the
+ * owners' amount WHICHEVER ITS SIGN. A surplus is distributed pro rata; a
+ * shortfall at the closing table — the sale nets less than the payoffs — is a
+ * required capital contribution, called pro rata to the members' interests,
+ * because the company owes the lender and a sale is the managing member's
+ * call, not a consent action (consentFor). It is the rule the deed's monthly
+ * cash already follows: `splitMonthCf` (jv.ts) calls the partner's share of a
+ * negative month [M: a JV operating agreement calls required capital pro rata
+ * to percentage interests; the engine's own monthly rule]. A shortfall used to
+ * stay wholly with the sponsor — one quantity, the partner's share of the
+ * deed's cash, with two answers (jv.mjs, 2026-11-28: a $972K sale netting
+ * −$203K to the owners charged the partner $0K). The partner's leg never
+ * enters the sponsor's account either way: only `toSponsor` moves its cash.
  */
 export function routeProceeds(s: GameState, h: Holding | undefined | null, toOwners: number): { toSponsor: number; toVehicle: number; toPartner: number } {
   const v = vehicleOf(s, h);
@@ -132,7 +142,7 @@ export function routeProceeds(s: GameState, h: Holding | undefined | null, toOwn
   // The investors are paid at the month's settlement, through the waterfall,
   // from the sponsor's account — the proceeds land there whole (syndicate.ts).
   if (v.kind === "syn") return { toSponsor: toOwners, toVehicle: 0, toPartner: 0 };
-  const toPartner = toOwners > 0 ? Math.round(toOwners * v.share) : 0;
+  const toPartner = Math.round(toOwners * v.share);
   return { toSponsor: toOwners - toPartner, toVehicle: 0, toPartner };
 }
 

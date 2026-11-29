@@ -3488,6 +3488,8 @@ export interface Rival {
   fundEndM?: number;
   /** How many funds the firm has raised on this street (1 when unset). */
   funds?: number;
+  /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
+  ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
   wave?: boolean;
   homeBy?: number;
@@ -4133,7 +4135,9 @@ export interface GameState {
    * THE YEAR'S INVESTOR MONEY in this city (investors.ts): what each investor
    * type will put to work here this year, and what has been raised from it.
    */
-  investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number };
+  investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number;
+    /** The town's built stock at its appraisal, struck once a pool year (rivals.ts poolStock): what the year's institutional allocation is spread over. */
+    stock?: number };
   /** Wound-up funds, as their LPs remember them (fund.ts settleFund; reputation.ts reads them). */
   fundHistory?: { raisedM: number; closedM: number; size: number; called: number; distributed: number; gpCommit: number }[];
   /** Recap buyouts: the deed, the month, and the appraisal the investors were paid on (recap.ts; reputation.ts reads a quick flip). */

@@ -3149,56 +3149,90 @@ function streetQuartileEquity(s: GameState): number | undefined {
  * tape's rooms held no cheap-capital bid, and developers and vultures won them
  * at 9.9-12.3% caps against a 7.3-9.5% market (the playtest's F21: six bids on
  * a let building 29% under its appraisal at 13-14% caps). The same firms given
- * cash bid 6.7-7.9%. Their own pools open whatever the band, shared PRO RATA
- * to the equity of the firms that are that money (institutional allocations
- * follow AUM) — not in roster order, which would hand the first five core
- * firms on the list the year's institutional money each January; what is left
+ * cash bid 6.7-7.9%. Their own pools open whatever the band; what is left
  * after them comes from the band's pools as before. A GP sponsor (pe, opp,
  * vulture, merchant, developer, slumlord, foreign, owner-user) keeps the
  * ladder, and so does the player, whose own circle is friends and family.
+ *
+ * THEIR OWN MONEY IS THE ALLOCATION TO THE STOCK THEY MANAGE, NOT A FUND
+ * (2026-11-29, F21 capital). The own pools were shared pro rata to the equity
+ * of the claimant firms alone, and drawn as a successor fund the size of the
+ * firm. So the handful of named core, REIT and family firms, holding 5-11% of
+ * the town's built stock, took the whole city's pension, endowment and family
+ * allocation every year — in month 1, because the opening's 6-16% dry powder
+ * is under the 25% trigger: seed 12007, month 1, pension $26.0M of $26.0M
+ * drawn, core equity +$12M (+19%) in one month. Every such raise opened a
+ * closed-end investment period (fundM, uncalled), and a fund in its period
+ * recycles rather than distributes (tickRivals), so firms that raised every
+ * year never paid out income again. Measured (seed 12007, the player idle): core
+ * books $81M -> $121M at month 6, $224M at month 24, $948M at month 120; family
+ * $46M -> $821M; core cash $13M -> $194M; by month 58 the cheap-capital firms
+ * sat on $15-80M of cash and commitments each, out of the player's room on
+ * deal count. A pension fund grows its real-estate book by the allocation
+ * to it, at a few per cent a year, not by doubling it.
+ *
+ * So: a manager's share of the year's allocation follows the AUM it manages
+ * over the market the allocation is spread over — its built book over the
+ * town's built stock, both at the appraisal a deed conveys (poolStock). That
+ * reads, at seed 12007's opening, (26.0 + 20.8) / 2,538 = 1.8% of AUM a year
+ * for a core fund or REIT, about 3% of its equity — the range the
+ * institutions show [S~: NCREIF ODCE net contributions, 2010-2022, a few per
+ * cent of NAV a year, negative in 2023; Nareit, US REIT secondary equity
+ * offerings ~$25-45B a year against a $1.0-1.4T equity market cap, ~3%]. It
+ * is paid in, not committed: an open-end fund's contribution, a REIT's
+ * follow-on and a family's money go into the account and open no closed-end
+ * investment period, so the firm keeps distributing as an open-end fund, a
+ * REIT and a family do [S: a REIT must distribute 90% of its taxable income,
+ * IRC §857(a); ODCE funds distribute their income return quarterly]. Drawn at
+ * most once a pool year (ownYr), and only while the firm is short of powder
+ * (the same 25% trigger). What a firm's band opens beyond its own money is a
+ * sponsor's fund, on the ladder, as for everyone.
  */
-function maybeSuccessorFunds(s: GameState) {
+function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
   const { product, pitch } = firmEntryPitch(s);
   if (!(product > 0 && pitch > 0)) return;
   const street = streetFiveYearReturn(s);
   const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined);
-  // each own pool's claimants: the equity of every firm that is that money
-  const claimEq: Partial<Record<OwnPool, number>> = {};
-  for (const r of livingRivals(s)) {
-    if (!raising(r)) continue;
-    const eq = eqOf(r);
-    if (!(eq > 0)) continue;
-    for (const id of OWN_POOLS[r.style] ?? []) claimEq[id] = (claimEq[id] ?? 0) + eq;
-  }
   const pool = investorPool(s);
   for (const r of livingRivals(s)) {
     if (!raising(r)) continue;
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
-    const dry = Math.max(0, freeCash(s, r)) + Math.max(0, r.uncalled ?? 0);
-    if (dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
+    let dry = Math.max(0, freeCash(s, r)) + Math.max(0, r.uncalled ?? 0);
+    const need = () => dry < SUCCESSOR_DRY_SHARE * (eqOf(r) + Math.max(0, r.uncalled ?? 0));
+    if (!need()) continue;
     const own = OWN_POOLS[r.style] ?? [];
+    // ITS OWN MONEY: this year's allocation, in proportion to the stock it manages
+    if (own.length && r.ownYr !== pool.yr) {
+      const stock = poolStock(s, parcels, pool);
+      const built = Math.max(0, (r.aum ?? 0) - (r.markLand ?? 0));
+      const share = stock > 0 ? own.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0), 0) * built / stock : 0;
+      const take = Math.round(Math.min(share, own.reduce((a, id) => a + poolLeft(s, id), 0)));
+      if (take > 0) {
+        drawRivalRaise(s, take, own);
+        r.cash += take;
+        r.ownYr = pool.yr;
+        dry += take;
+        const what = r.style === "reit" ? `completed a share offering of ${money(take)}`
+          : r.style === "core" ? `took in ${money(take)} of new commitments`
+          : `drew ${money(take)} more from the family`;
+        milestone(s, r, `Raised ${money(take)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})`);
+        s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
+      }
+      if (!need()) continue;
+    }
+    // A SPONSOR'S FUND: what its band opens beyond its own money, on the ladder
     const band = rivalBand(s, r);
     const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
-    if (!ids.length && !own.length) continue;
-    // its share of its own pools this year, and what of them is left
-    // An allocation is a year's budget: a firm that already raised this pool
-    // year has had (at least) that much of its share — its last raise, which
-    // may have included band money, is counted against it whole.
-    const yearShare = own.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0) * eq / Math.max(1, claimEq[id] ?? eq), 0);
-    const raisedThisYear = r.fundM !== undefined && Math.floor(r.fundM / 12) === pool.yr ? Math.max(0, r.fundSize ?? 0) : 0;
-    const ownShare = Math.max(0, yearShare - raisedThisYear);
-    const ownAvail = Math.min(ownShare, own.reduce((a, id) => a + poolLeft(s, id), 0));
+    if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;
     const rec = fiveYearReturn(s, r);
     const w = rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
     const want = prior * w;
-    const equity = Math.round(Math.min(want, ownAvail + bandAvail));
+    const equity = Math.round(Math.min(want, bandAvail));
     if (!(equity > 0) || equity < 0.25 * prior) continue;
-    const fromOwn = Math.round(Math.min(equity, ownAvail));
-    if (fromOwn > 0) drawRivalRaise(s, fromOwn, own);
-    if (equity - fromOwn > 0) drawRivalRaise(s, equity - fromOwn, ids);
+    drawRivalRaise(s, equity, ids);
     // Commitments, not cash: the reserve is held back for follow-ons, the
     // middle of the 30-50% practice the founders' first close draws from.
     const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
@@ -3218,6 +3252,25 @@ function maybeSuccessorFunds(s: GameState) {
     milestone(s, r, r.style === "reit" || r.style === "core" || r.style === "family" ? `Raised ${money(equity)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})` : `Closed Fund ${r.funds} at ${money(equity)}`);
     s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
   }
+}
+/**
+ * THE TOWN'S BUILT STOCK AT ITS APPRAISAL: every income deed in the city at
+ * the value the deed conveys (leasing.ts conveyedValue — the appraisal a
+ * firm's own book carries, bookAppraisal), struck once a pool year, as the
+ * books are appraised once a year (appraiseBooks). The market a year's
+ * institutional allocation is spread over (maybeSuccessorFunds). Mutates the
+ * year's pool (caches the figure on it).
+ */
+function poolStock(s: GameState, parcels: ParcelTable, pool: NonNullable<GameState["investorPool"]>): number {
+  if (pool.stock !== undefined) return pool.stock;
+  let v = 0;
+  for (const bbl in parcels) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+    v += Math.max(0, conveyedValue(s, rec, bbl));
+  }
+  pool.stock = Math.round(v);
+  return pool.stock;
 }
 /** The investor types whose own capital a firm of this kind manages (maybeSuccessorFunds). */
 type OwnPool = Exclude<InvestorSource, "ff">;
@@ -5017,7 +5070,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
   const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
   tickRivalSpinouts(s);
   maybeNewFirm(s);
-  maybeSuccessorFunds(s);
+  maybeSuccessorFunds(s, parcels);
   maybeLandFund(s, parcels);
   tickForeignMoney(s);
   appraiseBooks(s, parcels);

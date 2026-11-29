@@ -497,12 +497,13 @@ export function fundableNow(
 export function fundAndBook(
   s: GameState, parcels: ParcelTable, amount: number,
   cat: keyof Omit<BooksYear, "yr">,
-  opts?: { allowLoc?: boolean; bbl?: string },
+  opts?: { allowLoc?: boolean; bbl?: string; settlesAccrual?: boolean },
 ): number {
   const paid = fundCashNeed(s, parcels, amount, opts);
   // `bbl` names the deed the cheque is for, so it lands on that deed's equity
-  // ledger as well as the firm's books — see GameState.deedCf.
-  if (paid > 0) logBooks(s, cat, paid, opts?.bbl);
+  // ledger as well as the firm's books — see GameState.deedCf. A cheque whose
+  // cost was accrued onto a deed at its exit names none (types.ts accrueToDeed).
+  if (paid > 0) logBooks(s, cat, paid, opts?.bbl, false, opts?.settlesAccrual);
   return paid;
 }
 

@@ -21,7 +21,7 @@ import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./econo
 import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { useRentableSf, overallScore, N_BANDS, isRevaluation } from "./value";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats } from "./streetRolls";
-import { settleLeasingPayables, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -1532,6 +1532,7 @@ function tickMonth(
         }
         {
           const ex: Exit = { bbl: pick.bbl, address: rec.address, boughtM: pick.boughtM, soldM: s.month, price: gross, basis: pick.costBasis, gain: gross - pick.costBasis, forced: true };
+          settleDeedPayablesAtExit(s, parcels, pick.bbl, pick);
           closeDeedLedger(s, ex);
           s.exits.push(ex);
         }
@@ -2652,6 +2653,7 @@ function receiverTakesJob(s: GameState, parcels: ParcelTable, d: GameState["deve
   stallSupplyProject(s, d.bbl);
   {
     const ex: Exit = { bbl: d.bbl, address: rec.address, boughtM: h.boughtM, soldM: s.month, price: gross, basis: h.costBasis, gain: gross - h.costBasis, forced: true };
+    settleDeedPayablesAtExit(s, parcels, d.bbl, h);
     closeDeedLedger(s, ex);
     s.exits.push(ex);
   }
@@ -2743,6 +2745,7 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
     inKind++;
     s.exits.push({ bbl: h.bbl, address: rec?.address ?? h.bbl, boughtM: h.boughtM, soldM: s.month, price: Math.round(value), basis: h.costBasis, gain: Math.round(value - h.costBasis), forced: true });
     poolDeedLedger(s, h.bbl);
+    settleDeedPayablesAtExit(s, parcels, h.bbl, h);
     closeDeedLedger(s, s.exits[s.exits.length - 1]);
     if (s.groundLeases?.[h.bbl]) transferGroundLeaseOffBook(s, h.bbl);
     moveDeposit(s, h, -depositsOn(h));   // the deposits go with the deed, out of the vehicle that held them

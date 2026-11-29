@@ -37,7 +37,7 @@ import { lenderPressure, lenderByName, chargeLenderLoss, lenderConstitution } fr
 import { markSponsor } from "./sponsor";
 import { recordComp } from "./comps";
 import { firmShort } from "./firm";
-import { genRentRoll, depositsOn } from "./leasing";
+import { genRentRoll, depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { bumpLenderRel, loanLender } from "./debt";
 import { saleTaxQuote, transferGroundLeaseOffBook } from "./actions";
 import { takeDeed, FILE_COST } from "./notes";
@@ -544,6 +544,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           bbl: lot.bbl, address: lot.address, boughtM: h.boughtM, soldM: s.month,
           price: gross, basis: h.costBasis, gain: gross - h.costBasis, forced: true,
         };
+        settleDeedPayablesAtExit(s, parcels, lot.bbl, h);   // the firm still owes its brokers
         closeDeedLedger(s, ex);
         s.exits.push(ex);
       }

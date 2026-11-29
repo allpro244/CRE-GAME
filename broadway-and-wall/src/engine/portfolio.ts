@@ -30,7 +30,7 @@ import { firmShort } from "./firm";
 import { rrange } from "./market";
 import { sweepLocIdleCash } from "./credit";
 import { ownedHoldingValue, ownedHoldingNoiYr, resolveRec, holdingNOIYr, asIfOwned, rentableSf, useRentableSf, inPlace } from "./value";
-import { depositsOn } from "./leasing";
+import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { recordComp } from "./comps";
 import { EXCHANGE_WINDOW_M, transferGroundLeaseOffBook, saleProceedsToSeller } from "./actions";
 import { FACILITY_MIN_ASSETS } from "./facility";
@@ -704,6 +704,7 @@ export function acceptPortfolioBid(
         bbl, address: rec.address, boughtM: h.boughtM, soldM: next.month,
         price, basis: h.costBasis, gain: leg.gain,
       };
+      settleDeedPayablesAtExit(next, parcels, bbl, h);   // the brokers, out of this leg's proceeds
       closeDeedLedger(next, ex);
       next.exits.push(ex);
     }

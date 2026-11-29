@@ -4096,8 +4096,11 @@ export interface GameState {
    * the commission can be paid that day; what could not is owed to the broker
    * and settled in full the first month the account or the line can cover it
    * (leasing.ts settleLeasingPayables). A liability until then.
+   * `accrued`: the building has left the book and the commission was accrued
+   * onto its deed at the exit (leasing.ts settleDeedPayablesAtExit) — the firm
+   * still owes the broker, and the cheque settles that accrual.
    */
-  leasingPayables?: { bbl: string; amount: number; m: number }[];
+  leasingPayables?: { bbl: string; amount: number; m: number; accrued?: boolean }[];
   /** Tenants asking mid-lease — see TenantAsk. Optional so old saves load. */
   asks?: TenantAsk[];
   nextAskId?: number;
@@ -5025,6 +5028,8 @@ export function logBooks(
   s: GameState, key: keyof Omit<BooksYear, "yr">, amt: number, bbl?: string,
   /** The caller already moved this dollar through `s.fund.cash` — do not settle it again. */
   vehicleDirect = false,
+  /** The cheque settles a cost already accrued onto a closed deed (`accrueToDeed`): it names no deed, by design. */
+  settlesAccrual = false,
 ) {
   if (bbl) {
     tagDeed(s, key, amt, bbl);
@@ -5049,7 +5054,10 @@ export function logBooks(
       syn.pending += sgn * amt;
       syn.tagged += sgn * amt;
     }
-  } else if (deedCfProbe.on && DEED_SIGN[key] && amt) probeUntagged(s, key, amt);
+  } else if (deedCfProbe.on && DEED_SIGN[key] && amt) {
+    if (settlesAccrual) { const a = (probeOf(s).accruedPaid ??= {}); a[key] = (a[key] ?? 0) + amt; }
+    else probeUntagged(s, key, amt);
+  }
   if (!s.books) s.books = [];
   const yr = Math.floor(s.month / 12);
   let e = s.books[s.books.length - 1];
@@ -5335,6 +5343,9 @@ export interface DeedProbe {
   untagged: Record<string, number>;
   closed: number;
   dropped: number;
+  /** Costs put on a deed's ledger at its exit with no cash yet (`accrueToDeed`), and the cheques that later settled them. */
+  accrued?: Record<string, number>;
+  accruedPaid?: Record<string, number>;
 }
 
 function probeOf(s: GameState): DeedProbe {
@@ -5378,6 +5389,19 @@ function tagDeed(s: GameState, key: keyof Omit<BooksYear, "yr">, amt: number, bb
   // Cents, so a century-long ledger stays small in the save.
   if (n >= 2 && cf[n - 2] === s.month) cf[n - 1] = Math.round((cf[n - 1] + sign * amt) * 100) / 100;
   else cf.push(s.month, Math.round(sign * amt * 100) / 100);
+}
+
+/**
+ * A COST THE DEED LEAVES BEHIND, put on its ledger at its exit with no cash
+ * yet: a leasing commission still owed when a foreclosure took the building
+ * (leasing.ts settleDeedPayablesAtExit). The firm pays it later, through the
+ * books (`logBooks(..., settlesAccrual)`), and that cheque names no deed — its
+ * cost is already here, dated the exit, so the exit's equity carries it.
+ */
+export function accrueToDeed(s: GameState, key: keyof Omit<BooksYear, "yr">, amt: number, bbl: string): void {
+  if (!(amt > 0)) return;
+  tagDeed(s, key, amt, bbl);
+  if (deedCfProbe.on) { const a = (probeOf(s).accrued ??= {}); a[key] = (a[key] ?? 0) + amt; }
 }
 
 /**

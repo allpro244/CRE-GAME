@@ -1607,11 +1607,23 @@ function wantsIsland(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Eco
  * rent), and no more than the landlord's income screen lets it sign for.
  * Undefined before the opening's books, when nobody has chosen yet.
  */
-function budgetOf(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ): number | undefined {
+function budgetOf(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ, move = MOVE_LOG): number | undefined {
   if (r.locMu === undefined) return undefined;
   const inc = verifiedPay(a, i);
   if (!(inc > 0)) return 0;
-  return Math.min(Math.max(1, r.mainRent) * Math.exp(islandPull(r, a, i, e) - MOVE_LOG), (SCREEN * inc) / 12);
+  return Math.min(Math.max(1, r.mainRent) * Math.exp(islandPull(r, a, i, e) - move), (SCREEN * inc) / 12);
+}
+/**
+ * An island household moving for family or other reasons signs another
+ * island flat (RESID_MOVE): it leaves its own (already counted out of its
+ * block) and takes this one, at its rent, on a new year's lease. Turnover
+ * without a household less.
+ */
+function moveWithin(r: HouseholdRegister, b: Block, i: number, m: number): boolean {
+  const a = r.a!;
+  a.blk[i] = b.idx; a.rent[i] = b.let; a.leaseEnd[i] = m + 12;
+  r.flow.movedIn += a.wt[i];
+  return true;
 }
 /** This month's guest cards, by block index: each lead's budget over the block's market rent for a flat (log), and the flats it listed (writeRolls hands them to the rolls). Not saved: it lives one month. */
 let DOORS: Map<number, { x: number[]; u: number; h: number[]; a: number }> | null = null;
@@ -3789,6 +3801,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     if (r.locMu !== undefined && wantsIsland(r, a, i, e, letAvg, -MOVE_LOG)) want.push(i);
   }
   const inBlock = new Map<number, number[]>();
+  // island households moving for family or other reasons, looking for their next island flat this month
+  const residMovers: number[] = [];
   for (let i = 0; i < n1; i++) {
     if (a.ten[i] !== TEN_RENT || gone[i]) continue;
     const w = a.wt[i];
@@ -3839,7 +3853,20 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       if (R.u() < RESID_MOVE) {
         noteOut(r, i, "other", () => ({ n: {}, t: "A household moved for family or other reasons" }));
         r.flow.leaseMoves! += w;
-        toMainland(R, r, i, pool, gone, true);
+        // ...AND LOOKS FOR ITS NEXT FLAT ON THE ISLAND FIRST (2026-11-29).
+        // Such a mover still wants an island flat (RESID_MOVE: most of these
+        // are moves from one island flat to another), but it was sent across
+        // the water at once — to a household like it there, or, with no home
+        // free there, doubled up — and came back only when it next looked,
+        // a year on. Measured, seed 12007: ~55 island households a month
+        // went from their flat to doubled up in the first two years (the
+        // doubled-up 0 -> 1,400 by month 24), the island's flats went 3.8%
+        // -> 14.2% empty in eleven months, and their let rents fell 25%.
+        // It leaves its flat (made ready, so not on offer this month) and
+        // tours the island's listings with this month's movers (below); it
+        // crosses the water only if nothing there is for it.
+        r.flow.movedOut += w;
+        residMovers.push(i);
         continue;
       }
       a.rent[i] = renew;
@@ -3931,9 +3958,15 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       const n = Math.floor(((m + ph + 1) * W) / 12) - Math.floor(((m + ph) * W) / 12);
       if (n > 0) seekers.push({ c, n });
     }
+    // ...and the island's own households moving for family or other reasons
+    // (RESID_MOVE, above), each once, with the month's movers
+    for (const c of residMovers) seekers.push({ c, n: 1 });
     for (let j = seekers.length - 1; j > 0; j--) { const q = Math.floor(R.u() * (j + 1)); const t = seekers[j]; seekers[j] = seekers[q]; seekers[q] = t; }
     for (const { c, n } of seekers) {
-      const budget = budgetOf(r, a, c, e);
+      // an island household moving anyway pays the move wherever it goes, so
+      // the island is not weighed against the mainland less the move
+      const within = a.ten[c] === TEN_RENT;
+      const budget = budgetOf(r, a, c, e, within ? 0 : MOVE_LOG);
       // each whole household the agent stands for looks once
       for (let h = n; h > 0 && !(c < gone.length && gone[c]); h--) {
         // the shortlist, toured whole: a renter compares before it signs
@@ -3978,12 +4011,15 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         // ...and it signs for the best value on the list it can pay for
         let pick: (typeof rooms)[number] | undefined;
         for (const x of seen) if (x.room > 0 && (budget === undefined || x.b.let <= budget) && (!pick || val(x) < val(pick))) pick = x;
-        if (!pick || !letTo(R, r, pick.b, e, m, [c], gone)) break;
+        if (!pick || !(within ? moveWithin(r, pick.b, c, m) : letTo(R, r, pick.b, e, m, [c], gone))) break;
         recordDeal(e, "multifamily", m, pick.b.rel ?? 1, pick.b.unitSf * r.wIsland);
         pick.room--;
       }
     }
   }
+  // a mover that found nothing on the island crosses the water (a household
+  // like it there, a home if one is free, else doubled up), as all of them did
+  for (const i of residMovers) if (a.ten[i] === TEN_RENT && a.leaseEnd[i] <= m) { r.flow.movedOut -= a.wt[i]; toMainland(R, r, i, pool, gone, true); }
   settleDoors();
   r.unmet = unmet;
   for (const b of B.list) {

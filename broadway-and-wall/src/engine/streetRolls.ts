@@ -63,7 +63,7 @@ import { why, whyTenantBooks } from "./why";
 import { tenantFin } from "./tenantBooks";
 import {
   type LandlordAsk, type Option, SHORTLIST, TASTE, KEEN_POW, goingRent, askOf, postedEff, compsFace, compsPackage, reviewAsk, noteLetting, reservation, locCtx, posOf, hourCost,
-  placeCost, worthOf, footFactor, moveCostPsfYr, bargain, bidCeiling, contestPrice, noteContest, freeMonthsFor, gumbel, recordLease, movedLine, fmtPct, creditOfSize, readOut, tenantHeads, searchMonths,
+  placeCost, worthOf, footFactor, moveCostPsfYr, bargain, bidCeiling, contestPrice, noteContest, leaseShape, gumbel, recordLease, movedLine, fmtPct, creditOfSize, readOut, tenantHeads, searchMonths,
 } from "./tenantMarket";
 
 export interface StreetRoll {
@@ -794,7 +794,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
         // book has not opened yet keeps its post.
         const res = p.book && p.book.a > 0 ? reservation(p.book, k, p.post, termM, false, false, monthsToLet(k)) : p.post;
         if (joint + p.post - res < 0) continue;   // no lease at a loss, the street's test (below)
-        out.push({ bbl: p.bbl, take, mkt: p.mkt, ff: footFactor(k, k === "retail" ? footRel(p.bbl) : undefined), ask: p.post, post: p.post, res, worth, move, joint, dLink: pc.dLink, dWork: pc.dWork, player: true });
+        out.push({ bbl: p.bbl, take, mkt: p.mkt, ff: footFactor(k, k === "retail" ? footRel(p.bbl) : undefined), ask: p.post, post: p.post, res, worth, move, joint, u, dLink: pc.dLink, dWork: pc.dWork, player: true });
         continue;
       }
       const b = c.b!, roll = c.roll!;
@@ -1062,8 +1062,9 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     // post + joint), nor below what the landlord will take
     const eff0 = contest ? contest.eff : bargain(pick, second);
     const eff = Math.max(pick.res, Math.min(eff0, pick.post + pick.joint));
-    const face = Math.max(pick.ask, eff);
-    const freeM = freeMonthsFor(face, eff, termM);
+    // the face is the ask (or the deal's rent over it), the gap free months
+    // up to the most a lease carries, and past that a lower face (`leaseShape`)
+    const { face, freeM } = leaseShape(Math.max(pick.ask, eff), eff, 0, termM, k);
     const carry: Partial<Tenant> = {
       fid: firm.fid, quality: firm.quality, staff: firm.staff, empRef: firm.empRef, fin: firm.fin,
       ...(firm.ind !== undefined ? { ind: firm.ind } : {}), ...(firm.empInd !== undefined ? { empInd: firm.empInd } : {}),
@@ -1895,8 +1896,8 @@ function renewInPlace(s: GameState, b: Bld, roll: StreetRoll, t: Tenant, need: n
   const m = s.month;
   const mkt = b.mkt[k] ?? useRentPsfYr(b.rec, s.econ, b.cond, k, b.condIdx);
   // with no bargain to hand, the landlord's renewal offer: its ask, its package off it
-  const face = deal?.face ?? (L ? L.a : mkt);
-  const eff = deal?.eff ?? face * (1 - (L?.c ?? 0));
+  const face0 = deal?.face ?? (L ? L.a : mkt);
+  const eff = deal?.eff ?? face0 * (1 - (L?.c ?? 0));
   // The renewal term is chosen as a new lease's is: within the covenant's
   // band, shorter for a firm whose trade is growing fast (see THE TERM IS
   // CHOSEN TOO).
@@ -1909,7 +1910,7 @@ function renewInPlace(s: GameState, b: Bld, roll: StreetRoll, t: Tenant, need: n
     t.credit = Math.min(sized, finGrade(tenantFin(s.econ, t))) as Credit;
   }
   const termM = Math.round(chosenTermM(s.econ, t.credit, t.sector));
-  const freeM = freeMonthsFor(face, eff, termM);
+  const { face, freeM } = leaseShape(face0, eff, 0, termM, k);
   t.rentPsf = +face.toFixed(2);
   t.endM = m + termM;
   t.freeUntilM = freeM > 0 ? m + freeM : undefined;

@@ -50,7 +50,7 @@ import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locO
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery } from "./value";
 import { overallScore, scoreRentMult, N_BANDS, askPctOfStance } from "./value";
-import { recordLease, compsPackage, creditOfSize, freeMonthsFor } from "./tenantMarket";
+import { recordLease, compsPackage, creditOfSize, leaseShape } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
 import { drawLoc, locAvailable, spendable, fundableNow, fundAndBook, operatingReserve, drawLineInPlace, parkedOnLine } from "./credit";
@@ -2020,7 +2020,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // THE SPACE NEXT DOOR IS NEW TO THEM: somebody else's old suite (or a
       // shell), so it needs the fit-out a new tenant's would over the same
       // coterminous term (fitOutPsf).
-      const xTerms = letterTerms(xPost.face, xEff, fitOutPsf(s, rec, h, use, xTerm, shellShare(rec, h, use, q)), xTerm);
+      const xTerms = letterTerms(xPost.face, xEff, fitOutPsf(s, rec, h, use, xTerm, shellShare(rec, h, use, q)), xTerm, use);
       s.lois.push({
         id: s.nextLoiId++, arrivedM: q, bbl: h.bbl, kind: "expansion", use,
         name: t.name, sector: t.sector, credit: t.credit, sf: wantSf,
@@ -2116,7 +2116,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // (streetRolls.ts, termOf); this was a draw of three to seven years
       const renewTermM = Math.round(chosenTermM(s.econ, t.credit, t.sector));
       const renewTerms = letterTerms(rPost.face, renewEff,
-        fitOutPsf(s, rec, h, tUse, renewTermM) * renewalRefreshShare((q - (t.fitM ?? t.startM)) / 12), renewTermM);
+        fitOutPsf(s, rec, h, tUse, renewTermM) * renewalRefreshShare((q - (t.fitM ?? t.startM)) / 12), renewTermM, tUse);
       // Renewals are cheap to do: no downtime, a fraction of the TI, no free
       // rent worth the name. That gap is why renewal economics beat a new
       // lease at a higher face rent almost every time.
@@ -2371,7 +2371,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // effective; the post is the face; the fit-out this suite needs and
         // the free months are the gap, as on the street.
         const offerEff = postEff * bid;
-        const terms = letterTerms(postFace, offerEff, fitOutPsf(s, rec, h, use, termM, shell, tt.ti) * (specLive ? 0.12 : 1), termM);
+        const terms = letterTerms(postFace, offerEff, fitOutPsf(s, rec, h, use, termM, shell, tt.ti) * (specLive ? 0.12 : 1), termM, use);
         s.lois.push({
           id: s.nextLoiId++,
           arrivedM: s.month,
@@ -2628,7 +2628,7 @@ export function letterPost(s: GameState, rec: ParcelRecord, h: Holding, use: Bui
  */
 export function streetPackage(
   s: GameState, rec: ParcelRecord, h: Holding, loi: LOI,
-): { tiMid: number; tiTop: number; freeMid: number; freeTop: number } {
+): { tiMid: number; tiTop: number; freeMid: number; freeTop: number; faceMid: number } {
   const use = (loi.use ?? leasableUses(rec)[0] ?? "office") as BuiltClass;
   const [lo, hi] = tiBandPsfYr(s, rec, h, use);
   const years = Math.max(1, loi.termM / 12);
@@ -2642,10 +2642,14 @@ export function streetPackage(
   const { face, pkg } = letterPost(s, rec, h, use, loi.kind);
   const eff = face * (1 - pkg);
   const tiMid = ((lo + hi) / 2) * years * gen, tiTop = hi * years * gen, tiLow = lo * years * gen;
+  const mid = letterTerms(face, eff, tiMid, loi.termM, use);
   return {
     tiMid, tiTop,
-    freeMid: letterTerms(face, eff, tiMid, loi.termM).freeM,
-    freeTop: letterTerms(face, eff, tiLow, loi.termM).freeM,
+    freeMid: mid.freeM,
+    freeTop: letterTerms(face, eff, tiLow, loi.termM, use).freeM,
+    // the middle deal's face as a share of the post: under 1 where its
+    // package is past the most free rent a lease carries (`leaseShape`)
+    faceMid: face > 0 ? mid.rentPsf / face : 1,
   };
 }
 
@@ -2657,7 +2661,7 @@ export function streetPackage(
 export function marketDealShare(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI): number {
   const pkg = streetPackage(s, rec, h, loi);
   const years = Math.max(1, loi.termM / 12);
-  const ref = loiMandateScore({ ...loi, rentPsf: 1, tiPsf: 0, freeM: pkg.freeMid, bumpPct: DEFAULT_BUMP_PCT }, 1)
+  const ref = loiMandateScore({ ...loi, rentPsf: pkg.faceMid, tiPsf: 0, freeM: pkg.freeMid, bumpPct: DEFAULT_BUMP_PCT }, 1)
     - (LANDLORD_TI_COST * pkg.tiMid) / years / Math.max(1, loiMarket(s, rec, h, loi));
   // a guard, not a lever: a market so soft the standard deal nets under a
   // quarter of face is not a reference, it is a market with no price
@@ -3532,7 +3536,7 @@ export function netEffectivePsf(
   const free = Math.max(0, freeM ?? loi.freeM ?? 0);
   // Free months are a share of the term, never more than all of it (a
   // definition). The 45% cap that stood here was an asserted rail: a letter
-  // written by the street's own rule (letterTerms, freeMonthsFor) can carry
+  // written by the street's own rule (letterTerms, leaseShape) can carry
   // more than that, and the cap then scored it richer than it is.
   const paid = 1 - Math.min(1, free / Math.max(1, loi.termM));
   const openTi = loi.openTiPsf ?? loi.tiPsf ?? 0;
@@ -3563,15 +3567,17 @@ export function fitOutPsf(s: GameState, rec: ParcelRecord, h: Holding, use: stri
  * effective, is the package. The package pays for the fit-out the suite needs
  * first — the allowance is that fit-out, and where the tenant pays more than
  * the post leaves room for, the face carries it — and free months carry the
- * rest (`freeMonthsFor`, as on the street). So the allowance and the free rent
+ * rest up to the most free rent a lease carries, the face the remainder
+ * (`leaseShape`, as on the street). So the allowance and the free rent
  * on a letter are one quantity, the tenant's effective rent, read the way the
  * street reads it. They were two dice.
  */
-export function letterTerms(postFace: number, eff: number, fitPsf: number, termM: number): { rentPsf: number; tiPsf: number; freeM: number } {
+export function letterTerms(postFace: number, eff: number, fitPsf: number, termM: number, use: string): { rentPsf: number; tiPsf: number; freeM: number } {
   const yrs = Math.max(1, termM / 12);
   const tiPsf = Math.round(Math.max(0, fitPsf));
-  const face = Math.max(postFace, eff + tiPsf / yrs);
-  const freeM = freeMonthsFor(face, eff + tiPsf / yrs, termM);
+  // ...and past the most free rent a lease carries (FREE_MAX_YR), the rest
+  // of the package comes off the face (`leaseShape`, the street's rule too)
+  const { face, freeM } = leaseShape(Math.max(postFace, eff + tiPsf / yrs), eff, tiPsf / yrs, termM, use);
   return { rentPsf: +face.toFixed(2), tiPsf, freeM };
 }
 

@@ -5960,6 +5960,22 @@ export function dealCallable(s: GameState, r: Rival): number {
   return s.month - (r.fundM ?? r.bornM ?? 0) < FUND_INVEST_M ? r.uncalled : 0;
 }
 
+/**
+ * THE CAPITAL CALL THAT COVERS A SHORTFALL. A partnership calls in amounts of
+ * at least $100K (callCapital: nobody convenes a partnership for pocket money),
+ * so a gap smaller than that is met by calling the minimum, and the excess sits
+ * in the firm's account. Refusing to call at all (the old `c0 >= 100_000 ? c0
+ * : 0`) left a fund with $912K uncalled unable to close a $36K gap: its bid
+ * stood on the list (affordable counts the whole uncalled), and it withdrew at
+ * signing (seed 4242, test/visible-buyers). Zero when nothing is short or the
+ * fund can no longer call the minimum.
+ */
+export function callForShort(s: GameState, r: Rival, short: number): number {
+  if (!(short > 0)) return 0;
+  const c = Math.min(dealCallable(s, r), Math.max(short, 100_000));
+  return c >= 100_000 ? c : 0;
+}
+
 function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number) {
   const closing = Math.round(price * BUY_CLOSING);
   const equity = price - debt;
@@ -5975,8 +5991,7 @@ function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: num
   const need = equity + reserve + closing;
   // the LPs' money first (a capital call, at least a partnership's minimum), then the corporate line
   const short = Math.max(0, need - r.cash);
-  const c0 = Math.min(dealCallable(s, r), short);
-  const call = c0 >= 100_000 ? c0 : 0;
+  const call = callForShort(s, r, short);
   return { debt, equity, reserve, need, call, draw: Math.max(0, Math.min(room, need - r.cash - call)), aum };
 }
 
@@ -6024,9 +6039,20 @@ export function contractedEquity(s: GameState, r: Rival, exceptBbl?: string): nu
     // offer sit on the player's desk while its cash went elsewhere, so the
     // player accepted and the firm withdrew at signing (test/sale-instructions,
     // once signing re-checked the bidder's funds).
-    if (!o || o.firmId !== r.id || h.bbl === exceptBbl) continue;
+    //
+    // SO IS A LIVE BID ON YOUR MARKETED SALE (2026-11-29). A bid on the list
+    // on your desk comes with the same proof of funds, and the bidder holds the
+    // allocation until you answer or the list goes stale. Without it a firm bid
+    // on your building and spent the same cash on the tape that month: seed
+    // 4242 (test/visible-buyers), once the REITs could raise (OWN_POOLS), the
+    // one bidder on a $489K block of flats bid $497K, bought four apartment
+    // buildings on the tape the same month, and withdrew when you took its bid.
+    if (h.bbl === exceptBbl) continue;
+    let price = o && o.firmId === r.id ? o.price : 0;
+    for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === r.id) price = Math.max(price, b.price);
+    if (!(price > 0)) continue;
     // The firm's own leverage on the price, and the 2% closing.
-    held += Math.round(o.price * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(o.price * BUY_CLOSING);
+    held += Math.round(price * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(price * BUY_CLOSING);
   }
   return held;
 }

@@ -977,6 +977,24 @@ export function stayOdds(s: GameState, parcels: ParcelTable, firm: Tenant, use: 
 }
 /** The street as a valuation's renewal read sees it, built apart from the month's own views (`stayOdds`). */
 const STAY_VIEW = new WeakMap<GameState, { m: number; v: ReturnType<typeof marketView>; memo: Map<string, StayOdds> }>();
+/**
+ * THE MONTH'S VIEWS DIE WITH THE MONTH (2026-11-28). STAY_VIEW and DESK_VIEW
+ * are keyed on the state object, and the tick mutates that one object in
+ * place for the whole month (sim.ts tickMonth). A view first built by a
+ * read partway through the tick (a loan test, the net-worth history) is a
+ * view of the half-finished month, and it stayed on the returned state: every
+ * read after the month in the instance that ran it reused it, while a fresh
+ * instance (the page's thread, a reloaded save) built it from the month as it
+ * ended — seed 12007, m4, one deed marked $4,929,162 against $4,929,140
+ * (test/memo-purity.mjs). They are dropped as the month closes (sim.ts
+ * tickMonth). This cannot change a tick: the next one starts a new month on a
+ * clone (a new key) or on the same copy, where a view keyed to the old month
+ * is rebuilt anyway.
+ */
+export function forgetStreetViews(s: GameState): void {
+  STAY_VIEW.delete(s);
+  DESK_VIEW.delete(s);
+}
 /** The odds a firm stays, and the street building it would most likely go to (its bbl and address). */
 export interface StayOdds { p: number; alt?: string; altAt?: string }
 

@@ -593,12 +593,21 @@ export interface LocCtx {
 }
 
 const CTX = new WeakMap<GameState, LocCtx>();
+/** Drop the month's location context as the month ends (sim.ts tickMonth; see locCtx). */
+export function forgetLocCtx(s: GameState): void {
+  CTX.delete(s);
+}
 
 /**
  * The month's location context, built once a month per state. `memo` false
  * builds it without leaving it behind — for a read that must change nothing
  * (a valuation), since which moment of the month the context is first built
- * at is otherwise part of what the month does.
+ * at is otherwise part of what the month does. It does NOT refuse a context
+ * already left: a `memo` false read inside the tick reuses the one the
+ * month's own builders (tickFirms, the leasing desk's view) wrote earlier in
+ * that month. That context is of the half-finished month, so it is dropped
+ * as the month closes (sim.ts tickMonth, forgetLocCtx), and a read after the
+ * month builds it from the month as it ended, as a fresh instance does.
  */
 export function locCtx(s: GameState, recOf: (bbl: string) => ParcelRecord | null | undefined, memo = true): LocCtx {
   const hit = CTX.get(s);

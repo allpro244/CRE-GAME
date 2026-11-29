@@ -20,7 +20,8 @@ import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
 import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { useRentableSf, overallScore, N_BANDS, isRevaluation } from "./value";
-import { syncStreetRolls, tickStreetRolls, tickStreetFlats } from "./streetRolls";
+import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
+import { forgetLocCtx } from "./tenantMarket";
 import { settleLeasingPayables, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
@@ -41,9 +42,9 @@ import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDeprecia
 import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, rivalBuys, rivalsWhoCanClose, landFundBid, streetSaleCost } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, rivalBuys, rivalsWhoCanClose, landFundBid, streetSaleCost, forgetRivalViews } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
-import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, valueTo } from "./propmarket";
+import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, valueTo, forgetPursuits } from "./propmarket";
 import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
 import { tickStreetLoans, retireFoldedLoans } from "./streetLoans";
 import { generateFirmName, tickFirm, firmShort } from "./firm";
@@ -1739,6 +1740,13 @@ function tickMonth(
   // that race load-bearing. Close it here so the month that ends is the
   // month the gate reads.
   reconcileSupplyQueue(s, parcels);
+  // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
+  retireFoldedLoans(s);
+  // THE MONTH CLOSES THE SAME WAY HOWEVER MANY MONTHS ARE RUN. Both used to
+  // sit in advanceMonth only, so a Year or Skip click (advanceUntilAttention,
+  // which ticks one copy in place month after month) closed its months
+  // without them and played a different month than twelve Month clicks.
+  forgetMonthViews(s);
 }
 
 export function advanceMonth(
@@ -1747,9 +1755,30 @@ export function advanceMonth(
   if (prev.gameOver) return prev;
   const s: GameState = cloneState(prev);
   tickMonth(s, parcels, bbls, adjacency);
-  // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
-  retireFoldedLoans(s);
   return s;
+}
+
+/**
+ * A READ AFTER THE MONTH SEES THE MONTH AS IT ENDED (2026-11-28). The street,
+ * location, pursuit and firm-book views are memos keyed on the state object,
+ * and the tick (like the opening) mutates that one object in place, so a view
+ * first built partway through is a view of the half-finished month. Left on
+ * the returned state, it answered every later read in the instance that ran
+ * the month and in no other: a fresh instance (the page's thread, a reloaded
+ * save) built it from the finished state, and the two marked the same deed
+ * differently (seed 12007: after the parcel table was threaded, 32 of 196
+ * reads still differed after a tick; test/memo-purity.mjs). Dropped as the
+ * month closes (tickMonth's last line), the next read rebuilds them from the
+ * finished state. Within the month nothing changes, and the next tick starts
+ * on a clone (advanceMonth), a new key with no entries, or, in a run of
+ * months on one copy (advanceUntilAttention), on a month the views are
+ * already keyed against.
+ */
+function forgetMonthViews(s: GameState): void {
+  forgetStreetViews(s);
+  forgetLocCtx(s);
+  forgetPursuits(s);
+  forgetRivalViews(s);
 }
 
 // ---- milestones: the century needs chapter markers -------------------------
@@ -2932,6 +2961,8 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
     if (trimmed) { loanBookTouched(); syncDebt(next, r); }
   }
   refreshListings(next, parcels, bbls, true);
+  // the opening is built in place like a month, and read like one after it
+  forgetMonthViews(next);
   return next;
 }
 

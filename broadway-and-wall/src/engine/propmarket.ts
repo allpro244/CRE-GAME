@@ -485,6 +485,16 @@ export const walkOf = (b: Bid): number => Math.round(Math.min(b.max, b.afford ??
  */
 interface Chase { k: number; list: { bbl: string; gain: number }[] }
 const PURSUIT = new WeakMap<GameState, { m: number; by: Map<string, Chase> }>();
+/**
+ * Drop the month's lists as the month ends (sim.ts tickMonth). They are
+ * keyed on the state the tick mutates in place, so lists drawn partway
+ * through the month would otherwise answer every bid read after it in the
+ * instance that ran the month, and only there: a fresh instance (the page's
+ * thread, a reloaded save) draws them from the month as it ended.
+ */
+export function forgetPursuits(s: GameState): void {
+  PURSUIT.delete(s);
+}
 const chaseOrder = (x: { bbl: string; gain: number }, y: { bbl: string; gain: number }) => y.gain - x.gain || (x.bbl < y.bbl ? -1 : 1);
 function pursuits(s: GameState, parcels: ParcelTable, opening = false): Map<string, Chase> {
   const hit = PURSUIT.get(s);

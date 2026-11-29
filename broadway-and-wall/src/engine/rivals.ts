@@ -2272,11 +2272,31 @@ function driftYear(s: GameState, r: Rival) {
   }
 }
 
-/** Districts where you hold two or more buildings and your net worth rose last year. */
-const hotCache = new WeakMap<GameState, Set<string>>();
+/**
+ * Districts where you hold two or more buildings and your net worth rose last
+ * year. Read once a month: the key carries the month, as the month's other
+ * views do, because a Year click ticks one state object month after month
+ * (sim.ts advanceUntilAttention) and a key of the object alone kept the first
+ * month's districts for the whole run.
+ */
+const hotCache = new WeakMap<GameState, { m: number; out: Set<string> }>();
+/**
+ * Drop the firms' per-state reads as the month ends (sim.ts tickMonth).
+ * Both are built by the first bid of the month and the tick goes on changing
+ * what they read: your holdings (a forced sale, a foreclosure) under
+ * `hotCache`, and a firm's deeds under `bookIndex`, whose count guard misses
+ * a month that bought one and sold one.
+ * Left on the returned state they answer the bid reads after the month (fitOf
+ * inside bidRound: an offer for your deed, an owner's call) in the instance
+ * that ran the month only; a fresh instance reads the month as it ended.
+ */
+export function forgetRivalViews(s: GameState): void {
+  hotCache.delete(s);
+  for (const r of s.rivals ?? []) bookIndex.delete(r);
+}
 function playerHotDistricts(s: GameState, parcels: ParcelTable): Set<string> {
   const hit = hotCache.get(s);
-  if (hit) return hit;
+  if (hit && hit.m === s.month) return hit.out;
   const out = new Set<string>();
   const marks = (s.yearMarks ?? []).filter((m) => m.y >= -1);
   const rising = marks.length >= 2 && marks[marks.length - 1].nw > marks[marks.length - 2].nw;
@@ -2288,7 +2308,7 @@ function playerHotDistricts(s: GameState, parcels: ParcelTable): Set<string> {
     }
     for (const [d, k] of n) if (k >= 2) out.add(d);
   }
-  hotCache.set(s, out);
+  hotCache.set(s, { m: s.month, out });
   return out;
 }
 

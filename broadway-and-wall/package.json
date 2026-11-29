@@ -159,6 +159,7 @@
     "mdga:delivered": "node test/mkengine.mjs && node tools/mdga/plan-vs-delivered.mjs",
     "baseline:check": "node tools/baseline.mjs --check",
     "scoreboard": "node tools/scoreboard.mjs",
+    "scoreboard:test": "node test/scoreboard.mjs",
     "vactape": "node test/vac-tape.mjs",
     "tape": "node test/tape.mjs",
     "liquidity": "node test/liquidity.mjs",

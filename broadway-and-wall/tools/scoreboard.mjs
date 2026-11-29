@@ -447,39 +447,45 @@ function load(dir) {
   return readdirSync(dir).filter((f) => /^world-\d+-[a-z_]+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")));
 }
 
-const args = process.argv.slice(2);
-if (args[0] === "--report") {
-  print(load(args[1]));
-  process.exit(0);
+export { board, BANDS };
+
+async function main() {
+  const args = process.argv.slice(2);
+  if (args[0] === "--report") {
+    print(load(args[1]));
+    process.exit(0);
+  }
+
+  assertFreshBundle();
+  const SEEDS = (process.env.SEEDS ?? "12007,550991").split(",").map(Number);
+  const MONTHS = Number(process.env.MONTHS ?? 240);
+  const SHORT = Number(process.env.SHORT ?? 120);
+  const JOBS = Math.max(1, Number(process.env.JOBS ?? Math.min(3, availableParallelism() - 1)));
+  const OUT = process.env.OUT ?? join(tmpdir(), `scoreboard-${process.pid}`);
+  mkdirSync(OUT, { recursive: true });
+
+  // longest first, so the short worlds fill in behind them
+  const jobs = SEEDS.flatMap((seed) => [
+    { seed, strat: "hold", months: MONTHS, flags: ["--town", "--probe"] },
+    { seed, strat: "hold_lev", months: MONTHS, flags: [] },
+    { seed, strat: "valueadd", months: Math.min(SHORT, MONTHS), flags: [] },
+  ]).sort((a, b) => b.months - a.months);
+  const totalMonths = jobs.reduce((s, j) => s + j.months, 0);
+  console.error(`scoreboard: seeds ${SEEDS.join(",")} · ${jobs.length} worlds · ${totalMonths} game months · ${JOBS} at a time · ~${Math.round(totalMonths * 2.2 / 60 / JOBS)} min · saving to ${OUT}`);
+
+  let failed = 0;
+  async function runJob(j) {
+    const file = join(OUT, `world-${j.seed}-${j.strat}.json`);
+    if (process.env.REUSE && existsSync(file)) return;   // REUSE=1: keep worlds already saved in OUT
+    await new Promise((resolve) => {
+      const p = spawn(process.execPath, [join(HERE, "scoreboard-world.mjs"), String(j.seed), j.strat, String(j.months), file, ...j.flags], { stdio: ["ignore", "inherit", "inherit"] });
+      p.on("exit", (code) => { if (code !== 0) { failed++; console.error(`  ${j.strat} seed ${j.seed} exited ${code}`); } resolve(); });
+    });
+  }
+  const queue = [...jobs];
+  await Promise.all(Array.from({ length: Math.min(JOBS, jobs.length) }, async () => { while (queue.length) await runJob(queue.shift()); }));
+  print(load(OUT));
+  process.exit(failed ? 1 : 0);
 }
 
-assertFreshBundle();
-const SEEDS = (process.env.SEEDS ?? "12007,550991").split(",").map(Number);
-const MONTHS = Number(process.env.MONTHS ?? 240);
-const SHORT = Number(process.env.SHORT ?? 120);
-const JOBS = Math.max(1, Number(process.env.JOBS ?? Math.min(3, availableParallelism() - 1)));
-const OUT = process.env.OUT ?? join(tmpdir(), `scoreboard-${process.pid}`);
-mkdirSync(OUT, { recursive: true });
-
-// longest first, so the short worlds fill in behind them
-const jobs = SEEDS.flatMap((seed) => [
-  { seed, strat: "hold", months: MONTHS, flags: ["--town", "--probe"] },
-  { seed, strat: "hold_lev", months: MONTHS, flags: [] },
-  { seed, strat: "valueadd", months: Math.min(SHORT, MONTHS), flags: [] },
-]).sort((a, b) => b.months - a.months);
-const totalMonths = jobs.reduce((s, j) => s + j.months, 0);
-console.error(`scoreboard: seeds ${SEEDS.join(",")} · ${jobs.length} worlds · ${totalMonths} game months · ${JOBS} at a time · ~${Math.round(totalMonths * 2.2 / 60 / JOBS)} min · saving to ${OUT}`);
-
-let failed = 0;
-async function runJob(j) {
-  const file = join(OUT, `world-${j.seed}-${j.strat}.json`);
-  if (process.env.REUSE && existsSync(file)) return;
-  await new Promise((resolve) => {
-    const p = spawn(process.execPath, [join(HERE, "scoreboard-world.mjs"), String(j.seed), j.strat, String(j.months), file, ...j.flags], { stdio: ["ignore", "inherit", "inherit"] });
-    p.on("exit", (code) => { if (code !== 0) { failed++; console.error(`  ${j.strat} seed ${j.seed} exited ${code}`); } resolve(); });
-  });
-}
-const queue = [...jobs];
-await Promise.all(Array.from({ length: Math.min(JOBS, jobs.length) }, async () => { while (queue.length) await runJob(queue.shift()); }));
-print(load(OUT));
-process.exit(failed ? 1 : 0);
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

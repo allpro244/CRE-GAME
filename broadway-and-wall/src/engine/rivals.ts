@@ -2460,6 +2460,40 @@ export function boughtLastYear(r: Rival, month: number): number {
 }
 
 /**
+ * HOW MANY MORE DEALS THE FIRM CAN TAKE ON NOW (2026-11-29, F21 capital).
+ * Its year's count (competitorTraits.ts dealsPerYear) was the only test, on
+ * a rolling twelve months, and a deal closed the month it was won — so a
+ * team that digests six deals a year could close five in a quarter and then
+ * sit out the rest of the year. Measured (seed 12007, the player idle,
+ * months 1-36): 15 of 28 core, REIT, family and foreign firms took more than
+ * a quarter of their year's count inside some three months — Barrowgate
+ * (six a year) five in months 1-3 and its sixth in month 4, then nothing to
+ * month 13; Kingsbridge (seven) five in months 7-9; Mercer & Vane (seven)
+ * five in months 2-4 — and by month 12 five of eight core firms were out of
+ * every room on their count, the player's sales included.
+ *
+ * A deal is a quarter of an acquisition team's time: a purchase contract
+ * runs a due-diligence period of 30-60 days and closes about 30 days after,
+ * 60-120 days from an accepted letter of intent to the deed [S~: standard
+ * commercial PSA terms; DEAL_WORK_M]. So a firm that digests N deals a year
+ * works on about N/4 at a time — never fewer than one — and takes no more in
+ * any three months than that; its year's count still holds. Infinity for a
+ * firm the rounds hold to no count (no sheet).
+ */
+export function dealRoom(r: Rival, month: number): number {
+  if (!r.sheet) return Infinity;
+  const n = dealsPerYear(r.sheet);
+  let yr = 0, recent = 0;
+  for (const m of Object.values(r.heldSince ?? {})) {
+    if (month - m < 12) yr++;
+    if (month - m < DEAL_WORK_M) recent++;
+  }
+  return Math.max(0, Math.min(n - yr, Math.ceil(n * DEAL_WORK_M / 12) - recent));
+}
+/** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
+export const DEAL_WORK_M = 3;
+
+/**
  * A FIRM DRAWN FROM A PROFILE. Hash-only (no RNG stream), so adding a
  * profile cannot re-roll anything else. The firm keeps the legacy style its
  * profile runs on — syndication, merchant exits, the league table's style word.
@@ -6341,7 +6375,7 @@ export function rivalBuys(
     const st = paramsOf(r);
     if (st.classes && !st.classes.includes(rec.class)) return false;
     // CAPACITY: a small shop digests two deals a year, a platform eight.
-    if (r.sheet && boughtLastYear(r, s.month) >= dealsPerYear(r.sheet)) return false;
+    if (dealRoom(r, s.month) <= 0) return false;
     // ...AND NOT BELOW ITS TICKET. A lot is sized by the job it carries: the
     // dirt is the land share of value the rest of the engine uses (tax.ts
     // LAND_SHARE_TYPICAL, Case 2007: land 31% of US real estate value), read

@@ -2396,9 +2396,9 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // average draw against the street's best of SHORTLIST, so the firm
         // forgot why it chose the building, and five letters in twelve opened
         // at 0.45-0.53 of the post (seed 12007, a half-emptied roll) where a
-        // street firm never signs under its landlord's reservation. Both are
-        // read against the post the firm saw on its tour, so a post that has
-        // moved since scales them (`bid`). A tour from an old save carries no
+        // street firm never signs under its landlord's reservation. A post
+        // that has moved since the tour moves the terms, not what the suite is
+        // worth to the firm (`tourOpen`). A tour from an old save carries no
         // option and reads the street afresh (offerForPlayer).
         const tour = partyTour[k];
         const { bid, res, tasteU } = tour?.opt
@@ -3632,20 +3632,34 @@ export function letterTerms(postFace: number, eff: number, fitPsf: number, termM
 /**
  * WHAT A TOURING FIRM OPENS AT, from why it came (Econ.playerTours: the option
  * its broker ranked first, this suite, and its runner-up): the street's deal
- * between the two (`dealEff`) as a share of the post it saw (`bid`), and the
- * most it pays here (`firmWalkAway`), read against the post the letter carries
- * now (`postEff`). The firm's taste for the suite rides along onto its lease.
+ * between the two (`dealEff`) as a share of the post the letter carries now
+ * (`bid`), and the most it pays here (`firmWalkAway`). The firm's taste for
+ * the suite rides along onto its lease.
+ *
+ * WHAT THE SUITE IS WORTH TO THE FIRM IS ITS OWN; THE TERMS ARE TODAY'S
+ * (2026-11-29). The option's post + joint is the firm's worth of the suite
+ * (its surplus at a rent r is post + joint - r), set by its trade, its
+ * people and its taste, not by what the landlord asks; the walk-away
+ * (`firmWalkAway`) is that worth less what the runner-up leaves it, so it
+ * does not move with the player's post. Where the post has moved since the
+ * tour (the book reviewed, a spec suite's premium), the option is re-read at
+ * today's post with the worth held and the landlord's reservation moved with
+ * the post (`reservation` is the post times the expected wait's discount),
+ * and the deal struck on that. It scaled the firm's offer AND its walk-away
+ * by the moved post, so a landlord raising its post 5% raised the most the
+ * firm would pay by 5%. A firm worse off here than with no space at what the
+ * book now takes walks (the street's participation test, `shop`). With the
+ * post unmoved this is the street's deal on the tour's own numbers exactly.
  */
 export function tourOpen(
   opt: { joint: number; post: number; res: number; u?: number },
   alt: { joint: number; post: number; res: number } | undefined,
   postEff: number,
 ): { bid: number; res: number; tasteU: number | undefined } {
-  return {
-    bid: Math.min(1, dealEff(opt, alt) / opt.post),
-    res: firmWalkAway(opt, alt) * postEff / opt.post,
-    tasteU: opt.u,
-  };
+  const now = postEff === opt.post ? opt : { post: postEff, res: opt.res * (postEff / opt.post), joint: opt.post + opt.joint - postEff };
+  const res = firmWalkAway(now, alt);
+  if (now.joint + now.post - now.res < 0) return { bid: 0, res, tasteU: opt.u };
+  return { bid: Math.min(1, dealEff(now, alt) / postEff), res, tasteU: opt.u };
 }
 
 export function stampReservation(loi: LOI, offerEff: number, res: number | undefined): void {

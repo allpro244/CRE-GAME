@@ -115,3 +115,6 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 - Classic is the only interface; the Classic build desk spans the page
 - Design preview quality; build desk Form / Look / loan options
 - Packaging fix: rebuild `playable/` before every package, and PRs go to `--base main`
+
+## Desk parity after the investor-class fix (2026-11-29)
+- [ ] test/desk-parity.mjs "the town would start ... (town read >= 0.95)" fails 5/6 on seed 12007 after f8743743: Ashcombe Estate Co. (foreign, now allowed industrial) started an industrial scheme at a town read of 0.94. townBuilderRead under-reads this builder type by a few points; find which term (its equity cost or hurdle) differs from the path that actually started the job, and make them one.

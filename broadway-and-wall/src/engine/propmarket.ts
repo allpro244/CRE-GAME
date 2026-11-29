@@ -1336,10 +1336,14 @@ export function tickCapRead(s: GameState): void {
  * roughly 0.3-0.5. The equity targets (EQUITY_PREMIUM) are for the class's
  * ordinary building, so only a submarket's volatility over the class's mean
  * is charged — and a calmer one is credited. A calibrated fact, not a spread.
+ * The ratio is quoted on ANNUAL returns, so the volatility it prices is the
+ * swing of a year's income, measured as one (tickLocBeliefs).
  */
 const RISK_PRICE = 0.4;
 /** A ten-year memory, as `growthExp`: what a submarket has done over a cycle, not a season. */
 const LOC_MEMORY_M = 120;
+/** A year of months: the horizon the volatility RISK_PRICE prices is measured over. [M] */
+const LOC_YEAR_M = 12;
 
 /**
  * WHAT BUYERS SEE OF EACH SUBMARKET, monthly. The street's stock is kept in
@@ -1350,6 +1354,33 @@ const LOC_MEMORY_M = 120;
  * much it has swung. Nobody tells it that the edge of town is risky; it has
  * watched the edge of town empty first in every glut (bands.ts: absorption
  * leaves from the bottom of the scale).
+ *
+ * WHAT IS MEASURED IS A YEAR'S CHANGE (2026-11-29). This read each band's
+ * month-on-month change in log income against the class and called its
+ * variance x 12 the annual volatility, which is the annual figure only for a
+ * random walk. A band's income is not one: its occupancy flickers as single
+ * tenants move and comes back, so most of a month's change undoes itself
+ * within the year. Measured on seed 12007 (144 months), the variance of the
+ * annual change over 12 x the monthly one — the variance ratio of Lo &
+ * MacKinlay (1988, RFS 1) — ran 0.32-0.65 in the office and industrial bands
+ * that hold most of the stock: the volatility RISK_PRICE prices was read
+ * 1.2-1.8x too high. Each band's change against the class is now the change
+ * over twelve months, taken every month (the overlapping annual change), and
+ * its square is the annual variance with no scaling at all.
+ *
+ * ...AS A SYMMETRIC GROWTH RATE, NOT A LOG (2026-11-29). A band with stock
+ * and none of it let has no log income; it was logged at the 1e-6 guard, a
+ * fall of 13.8, and on the first month — with no scale yet to weigh it
+ * against — that entered whole: one thin industrial band (2% of the stock)
+ * remembered a swing of 3,322 points a year at month 3 and still 286 at
+ * month 144, charging its buildings 18.7 points of yield and moving every
+ * other band's centre with it (seed 12007). The change is now Davis,
+ * Haltiwanger & Schuh's growth rate (Job Creation and Destruction, 1996):
+ * (x1 - x0) / ((x1 + x0) / 2), the log change to second order, bounded at
+ * +/-2 where a band empties or fills from nothing — a fact about the band,
+ * with no guard constant in it. And no change enters without a scale to
+ * weigh it against: before a band has one, the class's own spread of
+ * annual changes that month is the scale.
  */
 export function tickLocBeliefs(e: Econ): void {
   if (!e.bands) return;
@@ -1359,55 +1390,70 @@ export function tickLocBeliefs(e: Econ): void {
     const bk = e.bands[k];
     if (!bk) continue;
     let incC = 0, stC = 0;
-    // an empty band has no income to log: null, not NaN, so the record reads the same after a save (JSON keeps null, turns NaN into it)
-    const inc: (number | null)[] = bk.stock.map((st, b) => {
-      if (!(st > 0)) return null;
-      incC += bk.rent[b] * bk.occ[b]; stC += st;
-      return Math.log(Math.max(1e-6, bk.rent[b] * bk.occ[b] / st));
-    });
+    for (let b = 0; b < bk.stock.length; b++) if (bk.stock[b] > 0) { incC += bk.rent[b] * bk.occ[b]; stC += bk.stock[b]; }
     if (!(stC > 0) || !(incC > 0)) continue;
-    const lc = Math.log(incC / stC);
-    const prev = seen[k];
-    if (!prev) { seen[k] = { li: inc, lc, g: inc.map(() => 0), v: inc.map(() => 0), n: 0 }; continue; }
-    // A MONTH THAT IS ONE BUILDING, NOT THE SUBMARKET, IS WEIGHED AS AN OUTLIER.
+    const per = incC / stC;
+    // each band's income a foot against the class's; a band too thin to be a
+    // market (under half a per cent of the stock) says nothing: null, which a
+    // save keeps as null
+    const rel: (number | null)[] = bk.stock.map((st, b) => st >= 0.005 * stC ? Math.max(0, bk.rent[b] * bk.occ[b] / st) / per : null);
+    let prev = seen[k];
+    // a record kept the old way (monthly log changes, no year of history) is
+    // a different measurement: start the year's record afresh
+    if (!prev || !Array.isArray(prev.r)) prev = seen[k] = { r: [], g: rel.map(() => 0), v: rel.map(() => 0), n: 0, na: 0 };
+    prev.n++;
+    prev.r.push(rel);
+    if (prev.r.length <= LOC_YEAR_M) continue;
+    const then = prev.r.shift()!;
+    const d: (number | null)[] = rel.map((x1, b) => {
+      const x0 = then[b];
+      if (typeof x1 !== "number" || typeof x0 !== "number") return null;
+      const mid = (x1 + x0) / 2;
+      return mid > 0 ? (x1 - x0) / mid : 0;
+    });
+    // A YEAR THAT IS ONE BUILDING, NOT THE SUBMARKET, IS WEIGHED AS AN OUTLIER.
     // A band of one or two sheds goes from let to empty and back as a single
-    // tenant moves, and in logs an empty band is a fall of thirteen (the 1e-6
-    // guard above): measured on seed 11 at year 13 (#572's engine), two
-    // industrial bands holding 7% of the stock had remembered swings of 640
-    // and 890 points a year, the class's centre stood at 43 against the 19-25
-    // of the bands holding the rest, and those were credited 6 points of
-    // yield — a required yield under 1%, and an industrial cap read of 1.3%.
-    // A buyer reading a submarket's record weighs a month against how far
-    // that submarket usually moves, as the appraisers weigh a comp (apprSee):
-    // Huber's psi at k = 1.345 on the band's own scale (or the class's,
-    // where the band's own is calmer or not yet known), the robust recursive
-    // estimate of Masreliez & Martin (1977), with the variance divided by
-    // E[psi(Z)^2] = 0.7102 so a normal record reads at its true size.
-    const fill = 1 - Math.pow(1 - a, Math.max(1, prev.n));
-    let vPool = 0, wPool = 0;
-    for (let b = 0; b < inc.length; b++) if (bk.stock[b] > 0 && prev.v[b] > 0) { vPool += prev.v[b] * bk.stock[b]; wPool += bk.stock[b]; }
-    vPool = wPool > 0 ? vPool / wPool : 0;
-    for (let b = 0; b < inc.length; b++) {
-      // a band too thin to measure, or one that only just came into being, says nothing this month
-      const ib = inc[b], pb = prev.li[b];
-      if (typeof ib !== "number" || typeof pb !== "number" || !Number.isFinite(ib) || !Number.isFinite(pb) || bk.stock[b] < 0.005 * stC) continue;
-      const d0 = (ib - pb) - (lc - prev.lc);
-      const sc = Math.sqrt(Math.max(prev.v[b], vPool) / fill);
-      const d = sc > 0 ? clamp(d0, -HUBER_K * sc, HUBER_K * sc) : d0;
-      prev.g[b] += a * (d - prev.g[b]);
-      prev.v[b] += a * ((sc > 0 ? d * d / HUBER_PSI2 : d * d) - prev.v[b]);
+    // tenant moves. A buyer reading a submarket's record weighs a year against
+    // how far that submarket usually moves, as the appraisers weigh a comp
+    // (apprSee): Huber's psi at k = 1.345 on the band's own scale (or the
+    // class's, where the band's own is calmer or not yet known), the robust
+    // recursive estimate of Masreliez & Martin (1977), with the variance
+    // divided by E[psi(Z)^2] = 0.7102 so a normal record reads at its true
+    // size. Measured on seed 11 at year 13 (#572's engine), two industrial
+    // bands holding 7% of the stock had remembered swings of 640 and 890
+    // points a year before this weighing.
+    const fill = 1 - Math.pow(1 - a, Math.max(1, prev.na));
+    let vPool = 0, wPool = 0, vX = 0, wX = 0;
+    for (let b = 0; b < rel.length; b++) {
+      if (!(bk.stock[b] > 0)) continue;
+      if (prev.v[b] > 0) { vPool += prev.v[b] * bk.stock[b]; wPool += bk.stock[b]; }
+      const db = d[b];
+      if (typeof db === "number") { vX += (db - prev.g[b] / fill) ** 2 * bk.stock[b]; wX += bk.stock[b]; }
     }
-    prev.li = inc; prev.lc = lc; prev.n++;
+    // the scale: the band's own record, the class's pooled record, or — before
+    // either exists — the class's spread of annual changes this year
+    vPool = wPool > 0 ? vPool / wPool / fill : wX > 0 ? vX / wX : 0;
+    for (let b = 0; b < rel.length; b++) {
+      const db = d[b];
+      if (typeof db !== "number") continue;
+      const eb = db - (prev.na > 0 ? prev.g[b] / fill : 0);
+      const sc = Math.sqrt(Math.max(prev.v[b] / fill, vPool));
+      const ec = sc > 0 ? clamp(eb, -HUBER_K * sc, HUBER_K * sc) : eb;
+      prev.g[b] += a * ((prev.na > 0 ? prev.g[b] / fill : 0) + ec - prev.g[b]);
+      prev.v[b] += a * ((sc > 0 ? ec * ec / HUBER_PSI2 : ec * ec) - prev.v[b]);
+    }
+    prev.na++;
   }
 }
 
 /** The premium and relative growth a buyer reads for this building's band, from what it has seen. */
 function locBelief(e: Econ, rec: ParcelRecord, k: BuiltClass, condIdx: number): { prem: number; g: number } {
   const seen = e.locSeen?.[k], bk = e.bands?.[k];
-  if (!seen || !bk || seen.n < 12) return { prem: 0, g: 0 };
+  // a year of annual changes before any is believed (two years of watching)
+  if (!seen || !bk || !Array.isArray(seen.r) || seen.na < LOC_YEAR_M) return { prem: 0, g: 0 };
   // an exponential memory started from nothing reads too calm until it has filled: correct for it
-  const fill = 1 - Math.pow(1 - 1 / LOC_MEMORY_M, seen.n);
-  const sig = seen.v.map((v) => Math.sqrt(Math.max(0, v / fill) * 12) * 100);   // annual, points
+  const fill = 1 - Math.pow(1 - 1 / LOC_MEMORY_M, seen.na);
+  const sig = seen.v.map((v) => Math.sqrt(Math.max(0, v / fill)) * 100);   // annual, points
   let w = 0;
   for (let b = 0; b < sig.length; b++) if (bk.stock[b] > 0) w += bk.stock[b];
   if (!(w > 0)) return { prem: 0, g: 0 };
@@ -1439,7 +1485,8 @@ function locBelief(e: Econ, rec: ParcelRecord, k: BuiltClass, condIdx: number): 
   const b = Math.max(0, Math.min(N_BANDS - 1, Math.floor(score / 10)));
   if (!(bk.stock[b] > 0)) return { prem: 0, g: 0 };
   const cred = credOf(b);
-  return { prem: cred * RISK_PRICE * (sig[b] - ms), g: cred * ((seen.g[b] - mg) / fill) * 12 };
+  // the growth is a year's change already (tickLocBeliefs)
+  return { prem: cred * RISK_PRICE * (sig[b] - ms), g: cred * (seen.g[b] - mg) / fill };
 }
 
 function tickCapReadInner(s: GameState): void {

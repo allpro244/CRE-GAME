@@ -1204,7 +1204,7 @@ function ParcelPanelInner({
                 bad
               />
             )}
-            {d !== null && <Row k="DSCR" v={d.toFixed(2) + " (min " + holding.loan.minDSCR.toFixed(2) + ")"} bad={d < holding.loan.minDSCR} />}
+            {d !== null && <Row k="DSCR (last 12 months)" v={d.toFixed(2) + " (min " + holding.loan.minDSCR.toFixed(2) + ", tested each quarter end)"} bad={d < holding.loan.minDSCR} />}
             {l !== null && (ltvTested(holding.loan)
               ? <Row k="LTV" v={(l * 100).toFixed(0) + "% (covenant " + (holding.loan.maxLTV * 100).toFixed(0) + "%)"} bad={l > holding.loan.maxLTV} />
               : <Row k="LTV" v={(l * 100).toFixed(0) + "% (no LTV test)"} />)}

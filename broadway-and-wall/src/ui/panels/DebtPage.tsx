@@ -269,7 +269,7 @@ export function DebtPage() {
           <thead>
             <tr>
               <th>Building</th><th>Lender</th><th className="num">Balance</th><th className="num">Rate</th>
-              <th className="num has-gloss" title="Coverage today / the loan's covenant minimum. Tested quarterly; below the minimum the loan is swept.">DSCR / min</th>
+              <th className="num has-gloss" title="The last 12 months' NOI over a year of payments / the loan's covenant minimum. Tested at each quarter end; below the minimum the loan is swept until two quarters pass.">DSCR (last 12 months) / min</th>
               <th className="num has-gloss" title="Loan-to-value today / the loan's covenant maximum.">LTV / max</th>
               <th>Matures</th><th className="num has-gloss" title="Months to the balloon.">Left</th>
               <th className="has-gloss" title="Covenant breach: cash flow trapped to principal until cured.">Sweep</th>

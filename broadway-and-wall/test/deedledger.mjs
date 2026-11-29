@@ -77,13 +77,15 @@ const ALLOWED = {
     releaseFromFacility: "the crossed facility's release price, principal repaid",
     refinanceFacility: "a smaller facility refinance, principal repaid",
     repayFacility: "the crossed facility, principal repaid",
+    // Principal beyond the schedule is principal, not debt service (fix2/workout C).
+    tickFacility: "the crossed facility's equity cure, sweep or matured payoff, principal repaid",
+    accelerate: "the crossed facility's recourse deficiency, principal repaid",
   },
   debtSvc: {
     tickLoc: "revolver interest and penalties",
     tickMonth: "the crossed facility's monthly payment (tickFacility's cash)",
     openFacility: "the crossed facility", releaseFromFacility: "the crossed facility",
     refinanceFacility: "the crossed facility", repayFacility: "the crossed facility",
-    accelerate: "the crossed facility's recourse shortfall",
   },
   // A JV partner's calls and distributions ARE deed cash (tagged in jv.ts);
   // the fund vehicle's LP capital is the vehicle's, across every deed in it.

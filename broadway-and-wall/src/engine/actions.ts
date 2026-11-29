@@ -10,11 +10,11 @@ import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk } from "./acquir
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice } from "./rivals";
-import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
+import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
 import { PREMARKET_M, beliefSignals } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
@@ -72,6 +72,8 @@ export const SALE_BROKERAGE = 0.015;  // the sell-side fee
 // sets the rate in force (citygov.ts transferTaxRate)
 export { TRANSFER_TAX } from "./citygov";
 import { transferTaxRate } from "./citygov";
+// Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
+import { withinAdvanceCap } from "./fund";
 // [S~] IRC §1031(a)(3): replacement identified within 45 days and received
 // within 180 days of the sale — 180 days is 5.9 months, rounded to six.
 export const EXCHANGE_WINDOW_M = 6;  // 1031: redeploy within six months or the tax comes due
@@ -306,7 +308,11 @@ export function applyExchangeReplacement(next: GameState, deeds: { h: Holding; p
   });
 }
 
-export function executePurchase(
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `executePurchaseUncapped`.
+export function executePurchase(...a: Parameters<typeof executePurchaseUncapped>): ReturnType<typeof executePurchaseUncapped> {
+  return withinAdvanceCap(a[0], executePurchaseUncapped(...a));
+}
+function executePurchaseUncapped(
   s: GameState, parcels: ParcelTable, bbl: string, price: number, product: BuyProduct, offMarket: boolean, lev = 1,
   // ONE DEED OF AN ENTITY DEAL (takeprivate.ts). The deed, the roll, the loan
   // and the ledger are exactly an ordinary closing's; what is not is the
@@ -653,9 +659,12 @@ export function executePurchase(
  * listings refused an offer at the ask because a firm bid 1.07-1.19x it,
  * and 1.1x and 1.25x the same month got "the seller has your offer". Your
  * offer arrives outside the month's sealed round, which is why the seller
- * calls a final for it; the firms' own round has none (a runner-up firm
- * cannot top on the tape), which is the one asymmetry left, deferred
- * because a firm-side final would reprice every tape trade.
+ * calls a final for it. The firms' own round has one too since 2026-11-28
+ * (tickListingAbsorption: the top three play each other, propmarket.ts
+ * finalRound), so the asymmetry that was left — a runner-up firm could never
+ * top on the tape — is closed: one law for your sale, your final and theirs.
+ * (Your final here is judged against every firm's walk-away, an open room;
+ * the seller's own final goes back to its top three. Both are finalRound.)
  */
 export function buyListing(
   s: GameState, parcels: ParcelTable, bbl: string, product: BuyProduct, lev = 1, bid?: number,
@@ -2063,6 +2072,34 @@ export function ownerFloor(a: { ask?: number; reserve?: number }): number {
   return a.reserve ?? (a.ask ?? 0) / (1 + OWNER_ROOM);
 }
 
+/**
+ * A VACANT LOT IS NO GOING CONCERN, AND ITS OWNER HAS ONE NUMBER (2026-11-28).
+ *
+ * A private owner of empty dirt (no firm on the deed, not the city's) has a
+ * reservation already: `ownerAskPsf` — the land price, read through the
+ * owners' slowly learned belief and the owner's own persistent misread
+ * (value.ts OWNER_ERR_SIGMA). The listing stamps it as the floor (sim.ts
+ * "NO OWNER LISTS UNDER ITS OWN RESERVATION") and every builder in town
+ * underwrites the lot at it (dev.ts planDevelopment's land basis). The
+ * player's call and a firm's call built a second number for the same owner:
+ * a fresh misread drawn per call, a 1.06-1.56x premium for disturbing a going
+ * concern there is none of, the holder's kind premium and the dream, floored
+ * at 0.8 of value. One owner, two reservations (CLAUDE.md fake #3; PARITY_PLAN:
+ * one rulebook). A "ripe" exemption (MDGA phase 3) took the going-concern
+ * markup off dirt a builder could pay for, but "ripe" was the option trigger
+ * (landRead winner "builder", V >= V*), which 0-1 private lots meet at any
+ * date while the town's builders build at value/cost 1.05-1.15 (dev.ts
+ * spreadFloor). Measured, seed 12007, months 1-40, on the 56 lots the town's
+ * builders decided to build: the approach floor ran p50 2.56x (p25 1.93,
+ * p75 3.53) what those builders paid, the desk read hurdle 0.80 there (3 of
+ * 39 >= 1) against 0.99 at the builders' price (23 of 56); in year 3, 23
+ * private lots cleared the desk's hurdle at the owner's reservation and 0 at
+ * the player's approach floor. Firm-held and civic land keep the old path.
+ */
+function vacantPrivateLot(s: GameState, rec: ParcelRecord): boolean {
+  return rec.class === "land" && !(rec.bldgArea > 0) && !ownerOf(s, rec.bbl) && !isCivicLand(s, rec.bbl);
+}
+
 export function ownerAnswersCall(
   s: GameState, rec: ParcelRecord, held: { kind: string } | null, ch: RngChannel,
 ): { refused: true } | { refused: false; reserve: number; quotes: boolean; value: number } {
@@ -2076,15 +2113,20 @@ export function ownerAnswersCall(
   const value = assetValue(rec, s.econ, initialCondition(rec));
   const ageM = valuationAgeM(s, null, false, ch);
   const view = ownersView(s, rec, value, ageM, ch);
+  // Empty dirt: the owner's one reservation (see vacantPrivateLot). The draws
+  // the building path makes are still made, so the stream does not re-roll.
+  const vacant = vacantPrivateLot(s, rec);
   const styleAsk = held ? (HOLDER_ASK[held.kind] ?? 0) : 0;
-  const ripeLand = rec.class === "land" && landRead(rec, s.econ).winner === "builder";
+  const ripeLand = !vacant && rec.class === "land" && landRead(rec, s.econ).winner === "builder";
   const markup = (ripeLand ? 1.0 + 0.15 * Math.pow(rng(s, ch), 2) : 1.06 + 0.5 * Math.pow(rng(s, ch), 2)) + styleAsk;
   const unadvised = 1 - 1 / (1 + ageM / 24);
   // Names a number only when its valuation is fresh enough to defend (QUOTE_HALF_M).
   void rng(s, ch); // the old coin's draw, kept so the firms' stream does not re-roll
   const quotes = ageM < QUOTE_HALF_M;
   const dream = 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(s, ch), 3);
-  const reserve = Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
+  const reserve = vacant
+    ? Math.round(ownerAskPsf(rec, s.econ) * rec.lotArea / 1000) * 1000
+    : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
   return { refused: false, reserve, quotes, value };
 }
 
@@ -2255,25 +2297,36 @@ export function approachOwner(
     ? (owner.style === "family" ? 0.20 : owner.style === "core" ? 0.06 : owner.style === "opportunistic" ? 0.10 : 0.04)
     : held ? (HOLDER_ASK[held.kind] ?? 0)
     : 0;
-  // RIPE DIRT IS ASKED FOR NEAR WHAT A BUILDER CAN PAY (MDGA phase 3). A
-  // vacant lot earns nothing and pays its taxes; when a builder can pay the
-  // residual for it, the owner knows what the dirt is worth — the appraisal
-  // IS the residual (readLand) — and the call is the sale they were waiting
-  // for. The building owner's 1.06-1.56x premium for disturbing a going
-  // concern does not apply: the base runs 1.00-1.15x on the same draw.
-  const ripeLand = rec.class === "land" && landRead(rec, next.econ).winner === "builder";
+  // A PRIVATE OWNER OF EMPTY DIRT HAS ONE NUMBER: `ownerAskPsf`, the
+  // reservation the listing stamps and every builder in town pays (see
+  // vacantPrivateLot for the reason and the measurement). There is no going
+  // concern to disturb, so no going-concern premium, no fresh misread on top
+  // of the persistent one, no holder premium and no dream. Their draws are
+  // still made, so the player's stream does not re-roll. What stays is the
+  // player's own doing: the assemblage holdout below, and the owner's file
+  // (`quotes`, `unadvised`), which decides whether it names a price and how
+  // much room it opens with. A ripe-dirt exemption (MDGA phase 3) used to
+  // carry this, but "ripe" was the option trigger, which almost no lot meets;
+  // it is kept for firm-held and civic dirt, which keep the old path.
+  const vacant = vacantPrivateLot(next, rec);
+  const ripeLand = !vacant && rec.class === "land" && landRead(rec, next.econ).winner === "builder";
+  // The LAST deed is the expensive one. A linear premium is a toll; a holdout
+  // is a wall, and the difference is entirely in the tail. Cubed, this is
+  // negligible while you are buying the first neighbours on a block and
+  // ruinous on the one that completes the site — which is the only thing
+  // stopping assemblage from being free money now that it pays.
+  // (summed term by term below, in the order it always was, so a building's
+  // number is unchanged to the last bit)
+  const holdout = 0.22 * pressure + 0.55 * Math.pow(pressure, 3);
   const markup =
-    // The LAST deed is the expensive one. A linear premium is a toll; a holdout
-    // is a wall, and the difference is entirely in the tail. Cubed, this is
-    // negligible while you are buying the first neighbours on a block and
-    // ruinous on the one that completes the site — which is the only thing
-    // stopping assemblage from being free money now that it pays.
     (ripeLand ? 1.0 + 0.15 * Math.pow(rng(next), 2) : 1.06 + 0.5 * Math.pow(rng(next), 2)) + 0.22 * pressure + 0.55 * Math.pow(pressure, 3) + styleAsk
     - (stressed ? rrange(next, 0.16, 0.30) : 0);
   const unadvised = 1 - 1 / (1 + ageM / 24);
   const quotes = ageM < QUOTE_HALF_M;    // its own file, not a coin: see QUOTE_HALF_M
   const dream = 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(next), 3);
-  const number = Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
+  const number = vacant
+    ? Math.round(ownerAskPsf(rec, next.econ) * rec.lotArea * (1 + holdout) / 1000) * 1000
+    : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
 
   if (!quotes) {
     // MAKE ME AN OFFER. They will trade and they will not anchor, so the number
@@ -3017,15 +3070,17 @@ export function bestAndFinal(s: GameState, parcels: ParcelTable, bbl: string): {
   if ((sale.round ?? 0) > 0) return { s, err: "You already called for best and final once." };
   const next = clone(s);
   const ns = next.holdings[bbl].sale!;
-  const live = (ns.bids ?? []).filter((b) => !b.dropped).slice(0, 3);
   const rec = resolveRec(parcels, next, bbl);
   let walked = 0, lifted = 0;
   // WHO WALKS IS EACH BIDDER'S OWN NUMBER (2026-11-10). This was a coin —
   // rng < 0.30·(1 − credibility) + 0.18·cycleDown. Now each firm re-runs its
-  // underwriting on today's market (walkAwayToday): one already at its
-  // walk-away was at its best the first time and walks, and so does one that
-  // could no longer close at its own bid; the rest sharpen, never past the
-  // walk-away. A bid with no walk-away on record (an older save) stands.
+  // underwriting on today's market (walkAwayToday): one that could no longer
+  // close at its own bid walks; one already at its walk-away was at its best
+  // the first time and STANDS on that number (2026-11-28: it used to walk,
+  // which no bidder whose numbers still close does, and which on the town's
+  // tape would have dropped the leader of a third of the contested rooms —
+  // propmarket.ts finalRound); the rest sharpen, never past the walk-away.
+  // A bid with no walk-away on record (an older save) stands where it is.
   //
   // HOW FAR A FINALIST SHARPENS IS WHAT THE COMPETITION FORCES (owner,
   // 2026-11-27: no draw on HOW MUCH). It was a draw, 0.5-3.5% x its
@@ -3040,22 +3095,24 @@ export function bestAndFinal(s: GameState, parcels: ParcelTable, bbl: string): {
   // to beat and stands. (Each finalist putting in its full walk-away, with
   // or without a rival, handed a seller with one bid the buyer's whole
   // surplus — up to the 10% Vickrey shade — on a bluff.) The old draw is
-  // kept so the stream does not re-roll.
-  const stays: { b: Bid; walk: number }[] = [];
-  for (const b of live) {
+  // kept, once per finalist that stays, so the stream does not re-roll.
+  //
+  // ONE LAW (2026-11-28): the round is propmarket.ts finalRound, the same
+  // function the town's tape and a player's lost final on a listing run.
+  // The seller goes back to its top three; a bid outside them is cover at
+  // its price and is not lifted.
+  const entries = (ns.bids ?? []).filter((b) => !b.dropped).map((b) => {
     const today = walkAwayToday(next, parcels, bbl, b.firmId, b.price);
-    const walk = today ? (today.canClose ? today.walk : 0) : b.max;
-    if (walk !== undefined && walk <= b.price) { b.dropped = true; walked++; continue; }
-    if (walk !== undefined) b.max = walk;
+    const known = today ? (today.canClose ? today.walk : 0) : b.max;
+    return { b, price: b.price, walk: known ?? b.price, known: known !== undefined, dropped: false as boolean, finalist: false as boolean };
+  });
+  for (const e of finalRound(entries, 3)) {
+    if (!e.finalist) continue;
+    if (e.dropped) { e.b.dropped = true; walked++; continue; }
     void rrange(next, 0.005, 0.035);
-    if (walk !== undefined) stays.push({ b, walk });
-  }
-  const standing = (ns.bids ?? []).filter((b) => !b.dropped);
-  for (const { b, walk } of stays) {
-    const cover = Math.max(0, ...standing.filter((o) => o !== b).map((o) => stays.find((x) => x.b === o)?.walk ?? o.price));
-    const before = b.price;
-    b.price = Math.round(Math.max(b.price, Math.min(walk, cover)));
-    if (b.price > before) lifted++;
+    if (e.price > e.b.price) lifted++;
+    e.b.price = e.price;
+    if (e.known) e.b.max = e.walk;
   }
   ns.round = 1;
   ns.bids = rankBids(ns.bids ?? []);
@@ -4457,18 +4514,40 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       // building and pays what the competition forced — its sealed bid, your
       // final or the next firm's walk-away, whichever is highest, never past
       // its own walk-away (bestAndFinal's law).
+      //
+      // EVERY MARKETED SALE GETS THE SAME FINAL (2026-11-28, one rulebook).
+      // The seller on the town's tape calls best and final too: its top
+      // three bidders play each other (propmarket.ts finalRound), so a
+      // runner-up firm can top the leader, and the leader pays what the room
+      // forced — the cover: a rival finalist's walk-away or a standing bid —
+      // never past its own walk-away and never under its sealed bid. It costs
+      // a seller nothing (a bidder at its walk-away stands), and a lone
+      // bidder stands at its bid. Until now only the player's sale and a
+      // player's lost final had one; the tape closed at the leader's sealed,
+      // shaded bid. Measured statically before the change (saved states, the
+      // sealed round vs the same round with this final): seed 12007 month 8,
+      // 14 contested rooms, the price rose in 4 (p50 +0.86%); month 20, 45
+      // contested, 17 rose (p50 +0.52%, p90 +1.05%); seed 4242 month 12, 11
+      // contested, 2 rose; no single-bid room and no winner changed. Small,
+      // because a sealed bid is already its number shaded for the room
+      // (shadedBid) and many leaders bid what they can fund. With your lost
+      // final in the room it is an open one: every firm is a finalist and
+      // your final is a walk-away at its own number (the bar buyListing held
+      // you to). If your final still tops the room, nothing closes this month.
       const fin = li.final?.m === s.month - 1 ? li.final : undefined;
       const reserve = Math.max(listingReserve(li), talk ? talk.yourPrice + 1 : 0, fin ? fin.lost ?? fin.first : 0);
-      const closeAt = (bids: ReturnType<typeof bidRound>["bids"]) => {
-        if (fin?.lost !== undefined && bids.length) {
-          const walks = bids.map((b) => ({ b, w: walkOf(b) })).sort((x, y) => y.w - x.w);
-          if (walks[0].w >= fin.lost) return { top: walks[0].b, at: Math.min(walks[0].w, Math.max(bids[0].bid, fin.lost, walks[1]?.w ?? 0)) };
-        }
-        return { top: bids[0], at: bids[0]?.bid ?? 0 };
+      type RoomBid = ReturnType<typeof bidRound>["bids"][number];
+      const withFinal = <R extends { bids: RoomBid[] }>(rd: R): R => {
+        if (!rd.bids.length) return rd;
+        const xs: { b?: RoomBid; price: number; walk: number; player?: boolean; dropped?: boolean; finalist?: boolean }[] =
+          rd.bids.map((b) => ({ b, price: b.bid, walk: walkOf(b) }));
+        if (fin?.lost !== undefined) xs.push({ price: fin.lost, walk: fin.lost, player: true });
+        const fr = finalRound(xs, fin?.lost !== undefined ? xs.length : 3);
+        return { ...rd, bids: fr.filter((e) => !e.dropped && !e.player && e.b).map((e) => ({ ...e.b!, bid: e.price })) };
       };
       if (building) {
-        round = bidRound(s, parcels, rec, li);
-        const { top, at } = closeAt(round.bids);
+        round = withFinal(bidRound(s, parcels, rec, li));
+        const top = round.bids[0], at = top?.bid ?? 0;
         if (!top || at < reserve) {
           // A building still being shown to its broker's own clients
           // (beliefs.ts PREMARKET_M) has not been to market: a thin first
@@ -4487,8 +4566,8 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
         // DIRT IS BID TOO (FORMULA_LEDGER #24): builders on their own residuals,
         // land bankers on the option (propmarket.ts landBidRound). A lot used to
         // close at its ask whenever a builder's residual covered it.
-        const lr = landBidRound(s, parcels, rec, li);
-        const { top, at } = closeAt(lr.bids);
+        const lr = withFinal(landBidRound(s, parcels, rec, li));
+        const top = lr.bids[0], at = top?.bid ?? 0;
         if (!top || at < reserve) {
           noteLandRoundFailed(s, rec, li, lr);
           survivors.push(top && !talk && !fin
@@ -4633,7 +4712,11 @@ export function setBrokerAll(s: GameState, parcels: ParcelTable, on: boolean): {
   return { s: next, msg: on ? `${n} listing exclusive${n === 1 ? "" : "s"}. Brokers source; you sign.` : `${n} exclusive${n === 1 ? "" : "s"} ended.` };
 }
 
-export function startRenovation(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string } {
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startRenovationUncapped`.
+export function startRenovation(...a: Parameters<typeof startRenovationUncapped>): ReturnType<typeof startRenovationUncapped> {
+  return withinAdvanceCap(a[0], startRenovationUncapped(...a));
+}
+function startRenovationUncapped(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string } {
   const h = s.holdings[bbl];
   if (!h) return { s, err: "You don't own that parcel." };
   const rec = resolveRec(parcels, s, bbl);

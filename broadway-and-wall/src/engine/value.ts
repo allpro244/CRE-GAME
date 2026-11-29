@@ -957,7 +957,7 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
       //
       // Stabilised NOI and the tax-loaded exit yield are the street's own
       // (`noiYr`, `capRateFor` + `taxBorneShare`), read at the underwritten
-      // market (`rentExp`, `capExp` — see underwritingEcon). What is left is
+      // market (`rentExp`, and the market's cap — see underwritingEcon). What is left is
       // the algebra of the hurdle, run backwards:
       //
       //   the desk clears exactly when  NOI / basis = exitYield × (1 + margin)
@@ -1072,8 +1072,8 @@ const PRODUCT_LOT_MIN_SF = 0.5 * 43_560 * 0.8;
  * served at the rate the town actually takes up space of that class — net
  * absorption plus the stock it loses to demolition, both measured off the
  * last five years of the tape. The wait is discounted at the class's
- * through-cycle yield (`capExp`), the same yield the residual's own exit is
- * struck at: the residual grows with the asset, so it discounts like one.
+ * market cap (`capRate`), the same yield the residual's own exit is struck
+ * at: the residual grows with the asset, so it discounts like one.
  *
  * The best site in town waits for nothing and keeps its whole residual. The
  * four-hundredth office site in a 50k sf/yr office market is worth nothing AS
@@ -1185,7 +1185,7 @@ export function refreshLandQueue(s: GameState, parcels: Record<string, ParcelRec
     const wear = ((now.occupied?.[use] ?? e.occupied?.[use] ?? 0) / ECONOMIC_LIFE_YR) * L / 12;
     return (Math.max(0, netAbs) + Math.max(0, lost, wear)) * 12 / L;
   };
-  const rOf = (use: BuiltClass): number => (e.capExp?.[use] ?? e.capRate[use]) / 100;
+  const rOf = (use: BuiltClass): number => e.capRate[use] / 100;
   // the yearly measurement's glide (landQueuePrev / landQueueW) has nothing to glide between now
   e.landQueuePrev = undefined; e.landQueueW = undefined;
   const bare = { ...e, landQueue: undefined, landQueuePrev: undefined } as Econ;
@@ -1656,7 +1656,7 @@ function syncLandMemos(econ: Econ): void {
 let LAND_MKT: unknown[] | null = null;
 const LAND_DICTS = [
   "locIdxMeanBy", "cityVac", "structTight", "sublet", "stock", "pipeline", "classDrvTrend", "landQueue",
-  "rentIdx", "effRentIdx", "rentExp", "capRate", "capExp",
+  "rentIdx", "effRentIdx", "rentExp", "capRate",
   // the lease-up clock (proforma.ts leaseUpMonths: gross lettings and the
   // between-tenants floor read the occupied stock, its measured turnover, net
   // take-up, the looking pool and the dark floors)
@@ -1711,7 +1711,7 @@ function landMarketMatches(econ: Econ): boolean {
  * WHAT EVERY LOT'S RESIDUAL SHARES WHILE THE MARKET STANDS STILL. Valid only
  * while `landMarketMatches` holds and for this one econ object — landPsfNow
  * drops it the moment either changes. `underwritingEcon` reads only fields in
- * that list (rentIdx, effRentIdx, rentExp, capRate, capExp) and prototypes the
+ * that list (rentIdx, effRentIdx, rentExp, capRate) and prototypes the
  * econ it was handed, so it is the same object's worth of numbers each time.
  * The volume desk's quote reads the market (creditIdx, phase, indexRate,
  * constructionAppetite, cityVac, structTight — all in the list) and the
@@ -3850,12 +3850,12 @@ export function interimUsePsfYr(rec: ParcelRecord, econ: Econ): number {
  * as `classValuePsf`), plus the liability policy (`idleLandCarryRate`). The
  * cap is the office market's: the car park is priced off the same commuters'
  * demand as the offices (interimUsePsfYr), so it carries the same risk.
- * Through-cycle (`capExp`) where the town has one, like every residual.
+ * The market's cap, like every residual (2026-11-28: the exit is the market cap).
  */
 export function interimValuePsf(rec: ParcelRecord, econ: Econ): number {
   const c = interimUsePsfYr(rec, econ);
   if (!(c > 0)) return 0;
-  const cap = Math.max(0.5, econ.capExp?.office ?? econ.capRate?.office ?? CAP_BASE.office) / 100;
+  const cap = Math.max(0.5, econ.capRate?.office ?? CAP_BASE.office) / 100;
   return c / (cap + idleLandCarryRate(econ));
 }
 
@@ -4540,19 +4540,27 @@ export function incomeValueAsIs(rec: ParcelRecord, econ: Econ, condition: Condit
   // A STREET BUILDING'S OWN LEASES (streetRolls.ts). Where the building
   // carries a real roll, the adjustment is the appraiser's own: each lease's
   // contract rent against today's market for this building, over the months
-  // it actually has left — not the city's average lease at half a term.
-  // Benchmarked at the centre of where a new lease signs (95% of asking), so
-  // a roll signed at today's market adds nothing.
+  // it actually has left — not the city's average lease at half a term —
+  // less the free rent it has still to give (`remainingAbatement`'s rule). So
+  // a lease signed at today's market adds nothing: its face over the market's
+  // effective rent, over the term, is the free rent it gives back. Benchmarked
+  // at the market itself, as a disclosed roll is (holdingValueParts). It was
+  // benchmarked at 95% of a market rent that is already effective
+  // (useRentPsfYr: the read-out's effective index), a second discount, while
+  // the free months still to run were not deducted at all: deep packages
+  // (street office face ~25% over effective) put the class model 13-21% over
+  // its own stabilised leg (seed 12007, leas/sv.mjs).
   const street = econ.streetRolls?.[rec.bbl];
   if (street && econ.m !== undefined) {
     const mkt: Partial<Record<BuiltClass, number>> = {};
     for (const t of street.t) {
       const use = (t.use ?? "office") as BuiltClass;
-      const m = (mkt[use] ??= useRentPsfYr(rec, econ, condition, use, condIdx) * 0.95);
+      const m = (mkt[use] ??= useRentPsfYr(rec, econ, condition, use, condIdx));
       const yrs = Math.max(0, (t.endM - econ.m) / 12);
       if (!(yrs > 0) || !(m > 0)) continue;
       const annuity = (1 - Math.pow(1 + capY, -yrs)) / capY;
       leaseAdj += t.sf * (t.rentPsf - m) * annuity;
+      if (t.freeUntilM !== undefined && t.freeUntilM > econ.m) leaseAdj -= t.rentPsf * t.sf * ((t.freeUntilM - econ.m) / 12);
     }
   } else if (econ.inPlaceReal) {
     const cpiNow = Math.max(0.35, econ.cpi ?? 1);

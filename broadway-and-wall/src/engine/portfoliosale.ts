@@ -26,7 +26,7 @@ import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
 import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost } from "./rivals";
+import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed } from "./rivals";
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
 import { streetRefiProceeds } from "./debt";
@@ -596,12 +596,14 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
               + `${money(debtOff)} of debt retired from proceeds, ${money(toYou)} net cash.`,
           });
           winner.cash -= winEq;
+          noteDeployed(winner, winEq);
           financePackage(s, winner, winDebt, marks);
           winner.aum = Math.round((winner.aum ?? 0) + p.ask);
           s.portfolios = s.portfolios.filter((x) => x.id !== p.id);
           continue;
         }
         winner.cash -= winEq;
+        noteDeployed(winner, winEq);
         financePackage(s, winner, winDebt, marks);
         winner.aum = Math.round((winner.aum ?? 0) + p.ask);
         // The seller was paid deed by deed above, net of the loans on them.

@@ -159,8 +159,8 @@ export function PropertyPage() {
         )}
         {h && h.loan && (() => {
           const d = dscr(rec, game, h);
-          return <Big label="DSCR" value={d === null ? "—" : `${d.toFixed(2)}×`} bad={d !== null && d < (h.loan.minDSCR ?? 1.2)}
-            title={`NOI / debt service${h.loan.minDSCR ? ` · covenant ${h.loan.minDSCR.toFixed(2)}×` : ""}`} />;
+          return <Big label="DSCR (last 12 months)" value={d === null ? "—" : `${d.toFixed(2)}×`} bad={d !== null && d < (h.loan.minDSCR ?? 1.2)}
+            title={`The last 12 months' NOI / a year of debt service — what the covenant tests at each quarter end${h.loan.minDSCR ? ` · covenant ${h.loan.minDSCR.toFixed(2)}×` : ""}`} />;
         })()}
         {h && !h.loan && !h.mezz && (() => {
           const syn = syndicateView(game, parcels, bbl);

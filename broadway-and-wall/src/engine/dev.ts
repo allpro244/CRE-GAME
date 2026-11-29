@@ -108,6 +108,8 @@ import { consentFor, purseOf } from "./vehicles";
 import { formSyndication, maxOutside, settleSyndications, syndicateBar, chargeDevFee } from "./syndicate";
 import { heldByRaises, PITCH_MULT } from "./investors";
 import { lpNetIrr } from "./waterfall";
+// Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
+import { withinAdvanceCap } from "./fund";
 
 /**
  * THE PLATE THE CITY DRAWS — the site coverage an autonomous start (the
@@ -584,9 +586,9 @@ export interface DevPlan {
    * THE EXIT YIELD'S TWO PARTS (proforma.ts developmentProForma), so a screen
    * can say what it is made of: `exitYield == marketCap + taxLoadPct` exactly.
    * `marketCap` is the market's cap for this finished building, net of tax,
-   * on the through-cycle read every builder and the land residual exit at
-   * (capExp), %; `capToday` the same building on today's tape, %, shown and
-   * never priced; `taxLoadPct` the property tax the owner bears, as a share
+   * the cap every builder and the land residual exit at, %; `capToday` the
+   * same building on today's index, %, equal to it since the exit is the
+   * market's cap (2026-11-28); `taxLoadPct` the property tax the owner bears, as a share
    * of value, after any abatement, %. So worth = stabNoi ÷ exitYield =
    * (stabNoi − tax) ÷ marketCap when nothing is abated.
    */
@@ -1201,7 +1203,11 @@ export function planReuseAt(
   };
 }
 
-export function startAdaptiveReuse(
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startAdaptiveReuseUncapped`.
+export function startAdaptiveReuse(...a: Parameters<typeof startAdaptiveReuseUncapped>): ReturnType<typeof startAdaptiveReuseUncapped> {
+  return withinAdvanceCap(a[0], startAdaptiveReuseUncapped(...a));
+}
+function startAdaptiveReuseUncapped(
   s: GameState, parcels: ParcelTable, bbl: string,
   target: "multifamily" | "mixed" = "multifamily", customMix?: UseMix,
 ): { s: GameState; err?: string; msg?: string } {
@@ -2098,7 +2104,11 @@ export function groundbreakPurse(s: GameState, parcels: ParcelTable, bbl: string
   return { total: Math.max(0, f.cash) + Math.max(0, f.uncalled), fund: true, closed };
 }
 
-export function startDevelopment(
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startDevelopmentUncapped`.
+export function startDevelopment(...a: Parameters<typeof startDevelopmentUncapped>): ReturnType<typeof startDevelopmentUncapped> {
+  return withinAdvanceCap(a[0], startDevelopmentUncapped(...a));
+}
+function startDevelopmentUncapped(
   s: GameState, parcels: ParcelTable, bbl: string, use: DevUse,
   floors: number, coverage = 0.6,
   contract: Contract = "gmp", ltcWanted?: number,
@@ -2471,7 +2481,11 @@ export function demolitionCost(rec: { bldgArea: number }, s: GameState): number 
   return wreckCost(rec.bldgArea, s.econ.costIdx);
 }
 
-export function demolish(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string } {
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `demolishUncapped`.
+export function demolish(...a: Parameters<typeof demolishUncapped>): ReturnType<typeof demolishUncapped> {
+  return withinAdvanceCap(a[0], demolishUncapped(...a));
+}
+function demolishUncapped(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string } {
   const h = s.holdings[bbl];
   const rec = resolveRec(parcels, s, bbl);
   if (!h || !rec) return { s, err: "You don't own that." };
@@ -3407,7 +3421,11 @@ export function catchUpCapex(rec: { bldgArea: number; yearBuilt: number; buildSp
   return Number.isFinite(perPt) ? rec.bldgArea * perPt * short * costIdx : 0;
 }
 
-export function startProgram(s: GameState, parcels: ParcelTable, bbl: string, programId: string): { s: GameState; err?: string } {
+// Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startProgramUncapped`.
+export function startProgram(...a: Parameters<typeof startProgramUncapped>): ReturnType<typeof startProgramUncapped> {
+  return withinAdvanceCap(a[0], startProgramUncapped(...a));
+}
+function startProgramUncapped(s: GameState, parcels: ParcelTable, bbl: string, programId: string): { s: GameState; err?: string } {
   const h = s.holdings[bbl];
   const rec = resolveRec(parcels, s, bbl);
   const p = PROGRAMS.find((x) => x.id === programId);
@@ -5568,12 +5586,14 @@ function momentumRead(s: GameState, k: BuiltClass, momentum: number, who: { id: 
  * believed one.
  */
 function exitRead(s: GameState, who: { id: string } | null | undefined, k: BuiltClass): number {
-  // The plan exits at the expected cap (underwritingEcon: capExp); the shop
-  // swaps that for its broker's. This read the SPOT cap over the belief,
-  // which a crunch lifts faster than either, so the worse the tape the better
-  // every scheme and every teardown looked (crunch over control, months 1-12,
-  // seed 33: office spot cap x1.08, industrial x1.14).
-  const used = s.econ.capExp?.[k] ?? s.econ.capRate?.[k], b = beliefOf(s, who, k).cap;
+  // The plan exits at the market's cap (underwritingEcon passes it through);
+  // the shop swaps that for its broker's. This once read the spot cap over the
+  // belief while the plan exited at a four-year memory of the cap, so in a
+  // crunch, which lifts the spot read faster than either, the worse the tape
+  // the better every scheme and every teardown looked (crunch over control,
+  // months 1-12, seed 33: office spot cap x1.08, industrial x1.14). Now the
+  // numerator is the cap the plan exits at, so the multiple swaps exactly it.
+  const used = s.econ.capRate?.[k], b = beliefOf(s, who, k).cap;
   return used && used > 0 && b > 0 ? used / b : 1;
 }
 

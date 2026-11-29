@@ -88,10 +88,15 @@ export function splitMonthCf(s: GameState, h: Holding, cf: number): number {
   return cf - part;
 }
 
-/** Proceeds reaching the owners at an exit, less the partner's share. */
+/**
+ * Proceeds reaching the owners at an exit, less the partner's share — of a
+ * surplus or of a shortfall, as `splitMonthCf` splits a month and
+ * `routeProceeds` (vehicles.ts) an exit: the partner funds its share of a
+ * shortfall at the closing table as it funds a negative month.
+ */
 export function ownersShareOfProceeds(h: Holding, toOwners: number): number {
   const share = jvShare(h);
-  return share > 0 && toOwners > 0 ? toOwners - Math.round(toOwners * share) : toOwners;
+  return share > 0 ? toOwners - Math.round(toOwners * share) : toOwners;
 }
 
 function equityOf(s: GameState, parcels: ParcelTable, h: Holding): number {

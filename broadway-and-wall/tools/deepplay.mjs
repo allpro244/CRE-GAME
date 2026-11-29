@@ -412,15 +412,30 @@ for (const SEED of SEEDS) {
       if (lot) { const r = E.offerGroundLease(g, parcels, lot.bbl, 75, "fixed"); if (r.err) refused("offerGroundLease", r.err); else { g = r.s; T.gl++; glOffered = true; } }
     }
     if (!reuseTried && m > 72 && m % 12 === 9) {
+      // THE BOT READS THE DESK'S HURDLE, as a player would. The engine no
+      // longer refuses a conversion under the merchant's margin (the
+      // player-only 17% gate went for parity, e4356e38: the firm judges the
+      // deal, not the action), so the bot does what its ground-up path does
+      // (`p.hurdleRatio >= 1` above): it plans every eligible holding, starts
+      // the best scheme that pencils, and waits a year when none does.
+      let best = null;
       for (const h of Object.values(g.holdings)) {
         const el = E.adaptiveReuseEligibility(g, parcels, h.bbl);
-        if (el.ok) {
-          const p = E.planAdaptiveReuse(g, parcels, h.bbl, "multifamily");
-          if (p && p.yieldOnCost !== undefined) met(SEED, "reuseYoc", p.yieldOnCost);
-          const r = E.startAdaptiveReuse(g, parcels, h.bbl, "multifamily");
-          if (r.err) refused("startAdaptiveReuse", r.err); else { g = r.s; T.reuse++; }
-          reuseTried = true; break;
-        } else refused("adaptiveReuse:eligibility", el.why ?? "?");
+        if (!el.ok) { refused("adaptiveReuse:eligibility", el.why ?? "?"); continue; }
+        const p = E.planAdaptiveReuse(g, parcels, h.bbl, "multifamily");
+        if (p && p.yieldOnCost !== undefined) met(SEED, "reuseYoc", p.yieldOnCost);
+        if (!p) continue;
+        if (!(p.hurdleRatio >= 1)) { refused("bot:reuseBelowHurdle", "hurdle " + p.hurdleRatio.toFixed(2)); continue; }
+        if (!best || p.hurdleRatio > best.p.hurdleRatio) best = { h, p };
+      }
+      if (best) {
+        const r = E.startAdaptiveReuse(g, parcels, best.h.bbl, "multifamily");
+        if (r.err) refused("startAdaptiveReuse", r.err);
+        else {
+          g = r.s; T.reuse++; reuseTried = true;
+          met(SEED, "reuseHurdleAtStart", best.p.hurdleRatio);
+          console.log(`  [seed ${SEED} m${month}] conversion started on ${best.h.bbl}: hurdle ${best.p.hurdleRatio.toFixed(2)}, yield on cost ${f2(best.p.yieldOnCost)}%`);
+        }
       }
     }
     if (!varTried && m > 40 && m % 12 === 2) {

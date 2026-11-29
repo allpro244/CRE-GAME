@@ -50,12 +50,20 @@ check(px.toSeller === seniorOnlyToSeller - mezzBal - stack.mezzPenalty
   `toSeller nets full stack (${px.toSeller}; senior-only would be ${seniorOnlyToSeller})`);
 check(px.toSeller < seniorOnlyToSeller - mezzBal + 1, `mezz reduced seller proceeds`);
 
-// Close a sale and confirm the deed clears
+// Close a sale and confirm the deed clears. The buyer is a living firm that
+// can fund the close: since 0dc04e5c (#511, 2026-10-28, "Only real players")
+// acceptSaleOffer refuses an anonymous "Test Buyer" with no firm behind it —
+// the same repair test/loc-auto-paydown.mjs made.
+const saleRec = E.resolveRec(parcels, g, bbl);
+const firm = E.livingRivals(g).find((r) => !r.stressMs && E.rivalCanClose(g, parcels, { ...r, cash: r.cash + 1e8 }, saleRec, price));
+check(!!firm, `a street firm that can close (${firm?.name ?? "none"})`);
+if (firm) firm.cash += 1e8;
 g.holdings[bbl].sale = {
   listedM: g.month,
   ask: price,
   offer: {
-    name: "Test Buyer",
+    from: firm?.name ?? "Test Buyer",
+    firmId: firm?.id,
     price,
     expiresM: g.month + 3,
   },

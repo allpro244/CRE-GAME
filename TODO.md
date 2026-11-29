@@ -26,6 +26,24 @@ Done on the branch: the roll's gap is held lease by lease (flats over the roll's
 - [ ] The bridge was checked by a server render of `ValueBridgeFold`, not by clicking through the live Sell panel in a browser.
 - [ ] Paired baseline, before vs after the branch (seeds 12007 and 4242, 120 months, `tools/baseline-paired.mjs`). Bank charge-offs rose 0.27% -> 0.37% of the book (both seeds). Office vacancy fell 7.1% -> 6.4% and flats vacancy 6.5% -> 6.0% (both seeds). Industrial occGap fell 0.32 -> 0.11. Higher marks on let buildings size bigger LTV-bound loans, which is one candidate for the charge-offs. Measure on more seeds before calling it settled.
 
+## Fund follow-ups (2026-11-28, branch `fix2/funds2`: playtest F19 / F10 parity)
+Done on the branch: the GP advance is capped at 15% of commitments and past it the vehicle defaults in kind (fund.ts FUND_BORROW_CAP); rival funds keep a deployment ledger and face the LPs' annual review; JV partners fund their share of a short exit; stale fund tests fixed.
+- [ ] Rival "funds" are the firm itself, and draw a corporate line sized by credit.ts lineSizing (60% total debt / GAV), not capped at 15% of commitments. Seed 11, 180 months: 36 of 171 rival fund reviews had line / fund size above 15% (up to 44%). Splitting a rival's firm and fund books is PARITY_PLAN's Firm record step.
+- [ ] No fund-level leverage limit (portfolio LTV) for the player's fund: the seed 12007 bot fund bought 13 deeds on ~$12.9M of debt with $2.5M of equity. A real LPA term; not modelled.
+- [ ] Default is whole-vehicle. Handing back only the bleeding deed needs an unpaid-instalment ledger first (the arrears clock still pays each instalment via monthCF).
+- [ ] The unsolicited approach price is still a die, `q.indicative * rrange(s, 1.0, 1.09)` (portfolio.ts ringer block), against the owner's F7 rule.
+- [ ] Foreign capital waves and land funds carry `uncalled` but no `fundSize`, so the rival LP review leaves them out.
+- [ ] The rival LP review's paired street baseline was measured on two seeds only (11, 22; 240 months): comps 2428 -> 2542 and 2423 -> 2127, rival buys 3294 -> 3369 and 3097 -> 2782, successor closes 71 -> 86 and 90 -> 76. Every measure moves in opposite directions on the two seeds, which two seeds cannot tell from chaotic divergence. Re-run on 6+ seeds before calling the street unmoved.
+- [ ] An empty rival fund voted off by its LPs has its commitments released and is wound up by the husk rule 24 months after its distributions start; the player's empty fund settles on the spot. Same vote, different wind-up clocks.
+- [ ] A defaulted or failed fund does not block the next raise by itself: `fundRaiseQuote` reads the record (reputation.ts: the fund's multiple and a -30 credit event), not `failed`. Decide whether the record alone is enough.
+- [ ] No test in the suite hits the sponsor-insolvency job branch (sim.ts "A JOB IN THE GROUND IS STILL AN ASSET"). The receiverTakesJob extraction was proven on a forced probe instead (a real job, six months underwater, no line): the same state hash before and after (b8959dc1a1732b9a, seed 9101). A standing test of that branch is worth adding.
+
+## Land follow-ups (2026-11-28, branch `fix2/land-r4`: playtest F9 remainder)
+Done on the branch: a private owner of a vacant lot names one reservation (`ownerAskPsf`) to the player, to a firm's call and to the town's builders (actions.ts vacantPrivateLot).
+- [ ] A town builder's look (dev.ts developerLook) meets no owner refusal; the player's and a firm's call are refused about 22% of the time on land. Making it symmetric needs a hashed refusal in developerLook (no new draws). Parity step P1/P5.
+- [ ] HOLDER_ASK (a private holder's kind premium) no longer applies to vacant dirt. If dirt owners of a kind should ask more, it belongs in `ownerAskPsf`, so the listing reserve, the builders and every caller see it. Owner's call.
+- [ ] The town's builders start at desk hurdle 0.9-1.0: their own spreadFloor (value/cost 1.05-1.15, dev.ts) plus outlook and momentum. spreadFloor tops out at 1.15 for levered merchants, the bottom of the 1.15-1.30 range its own comment cites. Economy-realism item, not land pricing.
+
 ## Economy findings to fix (2026-11-12, measured on 4 seeds x 50 years)
 - [ ] **NEXT PROJECT: the region's housing market and migration.** Seed 31337, 30 years: mainland homes +8% (9,719 -> 10,488) while renters + doubled-up go 9,300 -> 18,700; wages keep up (x2.63 vs rent x2.80). (1) households.ts tickMainland's supply is anchored to the opening (pencil = q/q0); flats caps drift 5.8% -> 8% so q/q0 sits at 0.76-0.95 and almost nothing is built, though value covers construction + a 30% land share 1.0-1.2x on absolute numbers. (2) In-migration and household formation do not respond to housing availability/cost, so new households arrive and double up (22% doubled by year 30; US ~7-8%). Flats end 15-19% vacant at year 50.
 - [x] (#765) Building values: office value swings 8-11%/yr (was 14-18%); industrial vacancy 2-10% at y50 (was up to 26%); asking rents take half of each cut; City > Industries explainer.
@@ -97,3 +115,11 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 - Classic is the only interface; the Classic build desk spans the page
 - Design preview quality; build desk Form / Look / loan options
 - Packaging fix: rebuild `playable/` before every package, and PRs go to `--base main`
+
+## Desk parity after the investor-class fix (2026-11-29)
+- [ ] test/desk-parity.mjs "the town would start ... (town read >= 0.95)" fails 5/6 on seed 12007 after f8743743: Ashcombe Estate Co. (foreign, now allowed industrial) started an industrial scheme at a town read of 0.94. townBuilderRead under-reads this builder type by a few points; find which term (its equity cost or hurdle) differs from the path that actually started the job, and make them one.
+
+## Leasing follow-ups (2026-11-29, merged 0d4e0524)
+- [ ] C3 (design the wave-2 leasing design): the mainland opening ask (ask0) should be built from struck rents, not an asserted level. Not implemented.
+- [ ] The flats market rent the city's builders book (dev.ts merchantBook rent0) jumped 3-6% month to month on seed 12007 (desk-parity prints month-before vs month-of NOI); measure again after A2/A1/B and find the mechanism if it persists.
+- [ ] Leasing A2/A1/B merged without an independent adversarial review; verified by tests only.

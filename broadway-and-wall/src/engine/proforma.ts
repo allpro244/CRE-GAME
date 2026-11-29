@@ -34,10 +34,10 @@
 //                rent; the desk used `noiYr(..., stabilised)` — the stack the
 //                street marks the finished building with. The desk was right:
 //                one valuation identity.
-//   exit         the residual capitalised at the through-cycle cap with a
+//   exit         the residual capitalised at a through-cycle cap with a
 //                (1 − recovery) tax load; the desk at the spot cap with
-//                `taxBorneShare`. Same tax load now; see UNDERWRITING below
-//                for which cap.
+//                `taxBorneShare`. Same tax load now, and the same cap: the
+//                market's (2026-11-28; see UNDERWRITING below).
 //   lease-up     the desk carried the operating-deficit reserve and the
 //                residual did not; the residual's carry grew with scheme size
 //                and the desk's did not. Both are real costs: both sides pay
@@ -526,8 +526,8 @@ export function maxRetailShare(floors: number): number {
  * each valued the way the pro forma values
  * anything — the market's effective rent at this address (`locationRentMult`:
  * retail is the most location-sensitive rent there is, so footfall is in it),
- * let at its stabilised occupancy, capitalised at the class's through-cycle
- * yield (`capExp`), less the income the space gives up while it lets (its own
+ * let at its stabilised occupancy, capitalised at the class's market cap
+ * (`capRate`), less the income the space gives up while it lets (its own
  * lease-up clock, `leaseUpMonthsOf`, a sliver of its market) — and then what
  * the foot leaves after the margin and the cost of building it: the retail
  * residual against the flats', or against nothing for a lobby. This replaced a
@@ -570,7 +570,7 @@ function groundFloorValuePsf(rec: ParcelRecord, econ: Econ, u: BuiltClass): numb
   const rent = (econ.effRentIdx?.[u] ?? econ.rentIdx?.[u] ?? 0) * locationRentMult(rec, econ, u);
   const fwd = forwardVacancy(econ, u);
   const noi = rent * (1 - stabilisedVacancy(econ, u, fwd));
-  const cap = Math.max(0.5, econ.capExp?.[u] ?? econ.capRate?.[u] ?? 7) / 100;
+  const cap = Math.max(0.5, econ.capRate?.[u] ?? 7) / 100;
   const tau = econ.stock?.[u] ? leaseUpMonthsOf(econ, u, 0, 0, fwd) : 0;
   return noi > 0 ? Math.max(0, noi * (1 / cap - tau / 12)) : 0;
 }
@@ -764,25 +764,30 @@ export function deskQuote(
  * — so at a peak the desk passed deals the tape priced as dear, and in a slump
  * the reverse, and the two disagreed by exactly the cycle.
  *
- * `rentExp` (a 21-month adaptive belief) and `capExp` (a slow memory of the
- * cap) are that expectation. They enter as ratios on the effective-rent and
- * cap indices, so every per-parcel adjustment — location, plate, condition,
- * spec, corner — survives untouched and the NOI stack is exactly `noiYr`'s.
- * The bounds are guards on a ratio of two indices that track each other; they
- * are not meant to bind. COUNTED, NOT ASSUMED (2026-11-22): every class every
- * month, six runs (seed 12007 over ten years on main, seeds 550991 and 12007 on
- * each of the two pro forma changes, and 550991 over twenty-five years on main), 3,600
- * class-months — the rent belief never left 0.83-1.16 and the cap belief
- * 0.79-1.40, against bounds of 0.55-1.75 and 0.6-1.7: zero binds. Guards,
- * kept. `rentMult` is the holder's peak scenario (value.ts).
+ * `rentExp` (a 21-month adaptive belief) is that expectation. It enters as a
+ * ratio on the effective-rent index, so every per-parcel adjustment —
+ * location, plate, condition, spec, corner — survives untouched and the NOI
+ * stack is exactly `noiYr`'s. The bound is a guard on a ratio of two indices
+ * that track each other; it is not meant to bind. COUNTED, NOT ASSUMED
+ * (2026-11-22): every class every month, six runs (seed 12007 over ten years on
+ * main, seeds 550991 and 12007 on each of the two pro forma changes, and 550991
+ * over twenty-five years on main), 3,600 class-months — the rent belief never
+ * left 0.83-1.16 against bounds of 0.55-1.75: zero binds. Guard, kept.
+ * `rentMult` is the holder's peak scenario (value.ts).
+ *
+ * THE CAP IS THE MARKET'S (2026-11-28). A second belief, `capExp`, a
+ * four-year memory of the cap, entered here as a ratio on the cap index. It
+ * is retired (market.ts, "THE EXIT CAP A DEVELOPER UNDERWRITES IS THE
+ * MARKET'S CAP", for the measurement): the cap index is already the deal
+ * index read through a filter, and the owner's F9 rule is that the exit is
+ * the market cap plus the tax load. So the overlay passes the cap through.
  */
 export function underwritingEcon(econ: Econ, rentMult = 1): Econ {
-  // An overlay, not a copy: the three indices are replaced and every other
-  // field reads through to the live econ. Spreading the whole econ object
-  // here was 60% of the land market's run time.
+  // An overlay, not a copy: the two rent indices are replaced and every other
+  // field — the cap index among them — reads through to the live econ.
+  // Spreading the whole econ object here was 60% of the land market's run time.
   const rentIdx = { ...econ.rentIdx };
   const effRentIdx = econ.effRentIdx ? { ...econ.effRentIdx } : undefined;
-  const capRate = { ...econ.capRate };
   for (const u of BUILT_CLASSES) {
     const belief = econ.rentExp?.[u] && econ.rentIdx?.[u]
       ? clampP(econ.rentExp[u] / econ.rentIdx[u], 0.55, 1.75) : 1;
@@ -811,14 +816,10 @@ export function underwritingEcon(econ: Econ, rentMult = 1): Econ {
     const k = belief * rentMult;
     if (rentIdx[u] !== undefined) rentIdx[u] = rentIdx[u] * k;
     if (effRentIdx && effRentIdx[u] !== undefined) effRentIdx[u] = effRentIdx[u] * k;
-    const capBelief = econ.capExp?.[u] && econ.capRate?.[u]
-      ? clampP(econ.capExp[u] / econ.capRate[u], 0.6, 1.7) : 1;
-    if (capRate[u] !== undefined) capRate[u] = capRate[u] * capBelief;
   }
   const uw = Object.create(econ) as Econ;
   uw.rentIdx = rentIdx;
   uw.effRentIdx = effRentIdx;
-  uw.capRate = capRate;
   return uw;
 }
 
@@ -826,11 +827,12 @@ export function underwritingEcon(econ: Econ, rentMult = 1): Econ {
  * `underwritingEcon` behind a one-entry memo, for the desk's pro formas (the
  * land residual keeps its own). The overlay prototypes the econ it was built
  * on, so it is reused only for that same object, and only while every field
- * the overlay copies or reads — the three indices it rewrites, whole and in
- * key order, and each class's rent and cap expectations — is identical to what it was built from.
+ * the overlay copies or reads — the two indices it rewrites, whole and in
+ * key order, and each class's rent expectation — is identical to what it was
+ * built from. (The cap index is not copied: the overlay reads it through.)
  */
-const UW_COPIED = ["rentIdx", "effRentIdx", "capRate"] as const;
-const UW_READ = ["rentExp", "capExp"] as const;
+const UW_COPIED = ["rentIdx", "effRentIdx"] as const;
+const UW_READ = ["rentExp"] as const;
 let UW_MEMO: { econ: Econ; rentMult: number; snap: unknown[]; uw: Econ } | null = null;
 function underwritingSnap(econ: Econ): unknown[] {
   const e = econ as unknown as Record<string, Record<string, unknown> | undefined>;
@@ -1003,9 +1005,9 @@ export interface ProForma {
   /** Bare exit cap, % — and the tax-loaded yield the mark and the hurdle use. */
   exitCap: number;
   /**
-   * The same building's cap on TODAY's index, %, beside `exitCap`, which reads
-   * the market's through-cycle expectation (`underwritingEcon`: capExp). Shown,
-   * never priced: every builder and the land residual exit at `exitCap`.
+   * The same building's cap on TODAY's index, %. Equal to `exitCap` since the
+   * exit is the market's cap (2026-11-28: `underwritingEcon` passes the cap
+   * index through); kept on the plan so a screen can show which cap it is.
    */
   capToday: number;
   exitYieldPct: number;
@@ -1369,10 +1371,10 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // The tax is the bill's own rate (taxRate: COMMERCIAL_EFFECTIVE [S] times
   // the council's levy) times the share the owner bears (taxBorneShare: flats
   // all of it, offices less their recoveries, triple-net shops and sheds
-  // none). The cap is this building's on the market's through-cycle read
-  // (`uw`: capExp) — the exit every builder in town and the land residual
-  // underwrite; `capToday` is the same building on today's tape, for the desk
-  // to show beside it.
+  // none). The cap is this building's on the market's cap index — the exit
+  // every builder in town and the land residual underwrite (`uw` passes the
+  // cap through); `capToday`, the same building on the live econ, is the same
+  // number, kept for the desk to show.
   const exitCap = capRateFor(asBuilt, uw, "good");
   const capToday = capRateFor(asBuilt, econ, "good");
   const taxLoad = taxRate(uw) * taxBorneShare(asBuilt);

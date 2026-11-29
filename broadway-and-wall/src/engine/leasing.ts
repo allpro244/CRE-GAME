@@ -50,7 +50,7 @@ import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locO
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery } from "./value";
 import { overallScore, scoreRentMult, N_BANDS, askPctOfStance } from "./value";
-import { recordLease, compsPackage, creditOfSize, freeMonthsFor } from "./tenantMarket";
+import { recordLease, compsPackage, creditOfSize, leaseShape, dealEff, firmWalkAway } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
 import { drawLoc, locAvailable, spendable, fundableNow, fundAndBook, operatingReserve, drawLineInPlace, parkedOnLine } from "./credit";
@@ -2016,11 +2016,13 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       const xPostEff = xPost.face * (1 - xPost.pkg);
       const xOffer = offerForPlayer(s, parcels, t, use, wantSf, rec, overallScore(rec, s.econ, use, h.condIdx),
         useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), xPostEff, xTerm, true);
+      // a firm whose most for the feet is nothing does not ask for them
+      if (!(xOffer.bid > 0)) continue;
       const xEff = xPostEff * xOffer.bid;
       // THE SPACE NEXT DOOR IS NEW TO THEM: somebody else's old suite (or a
       // shell), so it needs the fit-out a new tenant's would over the same
       // coterminous term (fitOutPsf).
-      const xTerms = letterTerms(xPost.face, xEff, fitOutPsf(s, rec, h, use, xTerm, shellShare(rec, h, use, q)), xTerm);
+      const xTerms = letterTerms(xPost.face, xEff, fitOutPsf(s, rec, h, use, xTerm, shellShare(rec, h, use, q)), xTerm, use);
       s.lois.push({
         id: s.nextLoiId++, arrivedM: q, bbl: h.bbl, kind: "expansion", use,
         name: t.name, sector: t.sector, credit: t.credit, sf: wantSf,
@@ -2109,6 +2111,11 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // credit discount (0.97/1.00/1.02), a trade multiplier on rails
       // (0.78-1.18) that counted again what the firm's books already put in
       // its bid, and a floor at 60% of the market.
+      // A firm whose most to stay is nothing writes no renewal letter: the
+      // roll runs off at expiry and it leaves (offerForPlayer bid 0; the
+      // 0.4-of-the-post floor that stood there never reached this rent,
+      // which reads `res`, so such a letter carried a rent at or under zero).
+      if (!(stay.bid > 0)) continue;
       const stayRes = stay.res ?? rPostEff;
       const renewEff = stayRes >= rPostEff ? rPostEff + (stayRes - rPostEff) / 2 : stayRes;
       void market;
@@ -2116,7 +2123,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // (streetRolls.ts, termOf); this was a draw of three to seven years
       const renewTermM = Math.round(chosenTermM(s.econ, t.credit, t.sector));
       const renewTerms = letterTerms(rPost.face, renewEff,
-        fitOutPsf(s, rec, h, tUse, renewTermM) * renewalRefreshShare((q - (t.fitM ?? t.startM)) / 12), renewTermM);
+        fitOutPsf(s, rec, h, tUse, renewTermM) * renewalRefreshShare((q - (t.fitM ?? t.startM)) / 12), renewTermM, tUse);
       // Renewals are cheap to do: no downtime, a fraction of the TI, no free
       // rent worth the name. That gap is why renewal economics beat a new
       // lease at a higher face rent almost every time.
@@ -2322,10 +2329,12 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         const bCond = h.condIdx ?? initialCondIdx(rec, s.month);
         const bScore = overallScore(rec, s.econ, use, bCond);
         const party: Tenant[] = [first.firm];
+        // ...each with its own tour: why its broker put this suite first
+        const partyTour = [pk];
         for (const o of picks) {
           if (party.length >= 3 || o === pk || o.use !== use || o.done) continue;
           const more = seekerFirm(s, o.fid, o.want);
-          if (more) { party.push(more.firm); o.done = true; }
+          if (more) { party.push(more.firm); partyTour.push(o); o.done = true; }
         }
         const nTour = party.length;
         h.tourLog = [...(h.tourLog ?? []).filter((x) => x > s.month - 24), ...party.map(() => s.month)];
@@ -2365,13 +2374,32 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         const postFace = currentAskPsfYr(rec, s.econ, h, use) * (specLive ? 1.05 : 1);
         const firmNow: Tenant = seeker;
         const postEff = postFace * (1 - currentPackage(s.econ, h, use));
-        const { bid, res } = offerForPlayer(s, parcels, firmNow, use, sf, rec, bScore,
-          useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), postEff, termM);
+        // IT OPENS WHERE THE STREET WOULD HAVE SIGNED IT (2026-11-29). The
+        // tour carries why the firm came: the option its broker ranked first
+        // (this suite) and its runner-up. The letter opens at the street's
+        // deal between them (tenantMarket.ts dealEff: the bargain, never
+        // under what this book will take nor over the firm's most) and the
+        // firm holds the most it pays here (`firmWalkAway`) as its reservation.
+        // It re-shopped the street with a fresh taste for this suite: one
+        // average draw against the street's best of SHORTLIST, so the firm
+        // forgot why it chose the building, and five letters in twelve opened
+        // at 0.45-0.53 of the post (seed 12007, a half-emptied roll) where a
+        // street firm never signs under its landlord's reservation. Both are
+        // read against the post the firm saw on its tour, so a post that has
+        // moved since scales them (`bid`). A tour from an old save carries no
+        // option and reads the street afresh (offerForPlayer).
+        const tour = partyTour[k];
+        const { bid, res, tasteU } = tour?.opt
+          ? tourOpen(tour.opt, tour.alt, postEff)
+          : { ...offerForPlayer(s, parcels, firmNow, use, sf, rec, bScore,
+            useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), postEff, termM), tasteU: undefined };
+        // a firm whose most here is nothing writes no letter: it walks
+        if (!(bid > 0)) { releaseSeeker(s, seeker.fid); continue; }
         // ONE NET-EFFECTIVE RULE (letterTerms): the tenant pays `offerEff`,
         // effective; the post is the face; the fit-out this suite needs and
         // the free months are the gap, as on the street.
         const offerEff = postEff * bid;
-        const terms = letterTerms(postFace, offerEff, fitOutPsf(s, rec, h, use, termM, shell, tt.ti) * (specLive ? 0.12 : 1), termM);
+        const terms = letterTerms(postFace, offerEff, fitOutPsf(s, rec, h, use, termM, shell, tt.ti) * (specLive ? 0.12 : 1), termM, use);
         s.lois.push({
           id: s.nextLoiId++,
           arrivedM: s.month,
@@ -2382,6 +2410,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
           quality: Math.round(tQ),
           name: seeker.name,
           ...(seeker.fid !== undefined ? { fid: seeker.fid } : {}),
+          ...(tasteU !== undefined ? { tasteU } : {}),
           sector,
           credit,
           sf,
@@ -2628,7 +2657,7 @@ export function letterPost(s: GameState, rec: ParcelRecord, h: Holding, use: Bui
  */
 export function streetPackage(
   s: GameState, rec: ParcelRecord, h: Holding, loi: LOI,
-): { tiMid: number; tiTop: number; freeMid: number; freeTop: number } {
+): { tiMid: number; tiTop: number; freeMid: number; freeTop: number; faceMid: number } {
   const use = (loi.use ?? leasableUses(rec)[0] ?? "office") as BuiltClass;
   const [lo, hi] = tiBandPsfYr(s, rec, h, use);
   const years = Math.max(1, loi.termM / 12);
@@ -2642,10 +2671,14 @@ export function streetPackage(
   const { face, pkg } = letterPost(s, rec, h, use, loi.kind);
   const eff = face * (1 - pkg);
   const tiMid = ((lo + hi) / 2) * years * gen, tiTop = hi * years * gen, tiLow = lo * years * gen;
+  const mid = letterTerms(face, eff, tiMid, loi.termM, use);
   return {
     tiMid, tiTop,
-    freeMid: letterTerms(face, eff, tiMid, loi.termM).freeM,
-    freeTop: letterTerms(face, eff, tiLow, loi.termM).freeM,
+    freeMid: mid.freeM,
+    freeTop: letterTerms(face, eff, tiLow, loi.termM, use).freeM,
+    // the middle deal's face as a share of the post: under 1 where its
+    // package is past the most free rent a lease carries (`leaseShape`)
+    faceMid: face > 0 ? mid.rentPsf / face : 1,
   };
 }
 
@@ -2657,7 +2690,7 @@ export function streetPackage(
 export function marketDealShare(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI): number {
   const pkg = streetPackage(s, rec, h, loi);
   const years = Math.max(1, loi.termM / 12);
-  const ref = loiMandateScore({ ...loi, rentPsf: 1, tiPsf: 0, freeM: pkg.freeMid, bumpPct: DEFAULT_BUMP_PCT }, 1)
+  const ref = loiMandateScore({ ...loi, rentPsf: pkg.faceMid, tiPsf: 0, freeM: pkg.freeMid, bumpPct: DEFAULT_BUMP_PCT }, 1)
     - (LANDLORD_TI_COST * pkg.tiMid) / years / Math.max(1, loiMarket(s, rec, h, loi));
   // a guard, not a lever: a market so soft the standard deal nets under a
   // quarter of face is not a reference, it is a market with no price
@@ -3532,7 +3565,7 @@ export function netEffectivePsf(
   const free = Math.max(0, freeM ?? loi.freeM ?? 0);
   // Free months are a share of the term, never more than all of it (a
   // definition). The 45% cap that stood here was an asserted rail: a letter
-  // written by the street's own rule (letterTerms, freeMonthsFor) can carry
+  // written by the street's own rule (letterTerms, leaseShape) can carry
   // more than that, and the cap then scored it richer than it is.
   const paid = 1 - Math.min(1, free / Math.max(1, loi.termM));
   const openTi = loi.openTiPsf ?? loi.tiPsf ?? 0;
@@ -3563,15 +3596,17 @@ export function fitOutPsf(s: GameState, rec: ParcelRecord, h: Holding, use: stri
  * effective, is the package. The package pays for the fit-out the suite needs
  * first — the allowance is that fit-out, and where the tenant pays more than
  * the post leaves room for, the face carries it — and free months carry the
- * rest (`freeMonthsFor`, as on the street). So the allowance and the free rent
+ * rest up to the most free rent a lease carries, the face the remainder
+ * (`leaseShape`, as on the street). So the allowance and the free rent
  * on a letter are one quantity, the tenant's effective rent, read the way the
  * street reads it. They were two dice.
  */
-export function letterTerms(postFace: number, eff: number, fitPsf: number, termM: number): { rentPsf: number; tiPsf: number; freeM: number } {
+export function letterTerms(postFace: number, eff: number, fitPsf: number, termM: number, use: string): { rentPsf: number; tiPsf: number; freeM: number } {
   const yrs = Math.max(1, termM / 12);
   const tiPsf = Math.round(Math.max(0, fitPsf));
-  const face = Math.max(postFace, eff + tiPsf / yrs);
-  const freeM = freeMonthsFor(face, eff + tiPsf / yrs, termM);
+  // ...and past the most free rent a lease carries (FREE_MAX_YR), the rest
+  // of the package comes off the face (`leaseShape`, the street's rule too)
+  const { face, freeM } = leaseShape(Math.max(postFace, eff + tiPsf / yrs), eff, tiPsf / yrs, termM, use);
   return { rentPsf: +face.toFixed(2), tiPsf, freeM };
 }
 
@@ -3582,6 +3617,25 @@ export function letterTerms(postFace: number, eff: number, fitPsf: number, termM
  * rent it offered. A firm that offered less than the post offered its most
  * (`res` is its offer), so it keeps nothing back.
  */
+/**
+ * WHAT A TOURING FIRM OPENS AT, from why it came (Econ.playerTours: the option
+ * its broker ranked first, this suite, and its runner-up): the street's deal
+ * between the two (`dealEff`) as a share of the post it saw (`bid`), and the
+ * most it pays here (`firmWalkAway`), read against the post the letter carries
+ * now (`postEff`). The firm's taste for the suite rides along onto its lease.
+ */
+export function tourOpen(
+  opt: { joint: number; post: number; res: number; u?: number },
+  alt: { joint: number; post: number; res: number } | undefined,
+  postEff: number,
+): { bid: number; res: number; tasteU: number | undefined } {
+  return {
+    bid: Math.min(1, dealEff(opt, alt) / opt.post),
+    res: firmWalkAway(opt, alt) * postEff / opt.post,
+    tasteU: opt.u,
+  };
+}
+
 export function stampReservation(loi: LOI, offerEff: number, res: number | undefined): void {
   const open = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
   loi.resNE = +(open + Math.max(0, (res ?? offerEff) - offerEff)).toFixed(4);
@@ -5101,6 +5155,8 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       startM: s.month, endM: s.month + l.termM,
       freeUntilM: l.freeM ? s.month + l.freeM : undefined,
       deposit,
+      // ...on the taste that chose this suite (its renewal reads it, as the street's does)
+      ...(l.tasteU !== undefined ? { tasteU: l.tasteU } : {}),
     };
     const stack = stackForUse(rec, use);
     if (stack) placeOnStack(rec, h.tenants, signed, stack);

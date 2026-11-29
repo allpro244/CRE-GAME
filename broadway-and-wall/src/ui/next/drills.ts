@@ -17,7 +17,7 @@ import { capReadLine } from "@/engine/propmarket";
 import { buildBalanceSheet } from "@/engine/books";
 import { firmOverheadMonthly, portfolioMonthlyCF } from "@/engine/sim";
 import { occupancyRead, portfolioOccupancy } from "@/engine/leasing";
-import { dscr as dscrOf } from "@/engine/debt";
+import { dscr as dscrOf, covenantNoiYr } from "@/engine/debt";
 import { standingOf } from "@/ui/derive";
 import { buildModel } from "@/ui/vitals/Waterfall";
 import { useStore } from "@/state/store";
@@ -328,15 +328,15 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     const d = dscrOf(r.rec, g, r.h);
     const ds = r.h.loan.monthlyPmt * 12;
     return {
-      title: "DSCR",
+      title: "DSCR (last 12 months)",
       total: d === null ? "—" : `${d.toFixed(2)}×`,
       rows: [
-        row("NOI", ownedHoldingNoiYr(g, p, r.h)),
+        row("NOI, last 12 months", covenantNoiYr(g, r.rec, r.h)),
         row("Debt service", -ds),
         { label: "Covenant", value: `${r.h.loan.minDSCR.toFixed(2)}×`, strong: true },
         { label: "Coupon", value: pct(r.h.loan.ratePct) },
       ],
-      formula: "NOI ÷ debt service",
+      formula: "last 12 months' NOI ÷ a year of debt service, tested each quarter end",
       link: { label: "Money tab", go: () => st().openProperty(a.bbl!, "money") },
     };
   },

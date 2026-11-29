@@ -167,10 +167,21 @@ console.log("Best and final on your own sale — each finalist goes as far as th
     two.bids[0].name === "A" && two.bids[0].price === 950_000 && two.bids[1].name === "B" && two.bids[1].price === 950_000);
   const four = run([B("A", 900_000, 1_000_000), B("D", 890_000, 890_000), B("B", 880_000, 950_000), B("C", 850_000, 870_000)]);
   const by = Object.fromEntries(four.bids.map((b) => [b.name, b]));
-  ok("a finalist already at its walk-away walks; the rest go to what the room forces",
-    by.D.dropped && by.A.price === 950_000 && by.B.price === 950_000 && four.bids[0].name === "A" && !by.C.dropped);
+  // A finalist at its walk-away STANDS on its number (2026-11-28): a bidder
+  // whose numbers still close at its bid says "that was our best" and stays
+  // in; only one that can no longer close at it withdraws. (ec472132 had it
+  // walk, which no real bidder does, and which on the town's tape — now on
+  // the same law, propmarket.ts finalRound — would drop the leader in 5 of
+  // 14 contested rooms at seed 12007 month 8 and lower the price.)
+  ok("a finalist already at its walk-away stands at it; the rest go to what the room forces",
+    !by.D.dropped && by.D.price === 890_000 && by.A.price === 950_000 && by.B.price === 950_000 && four.bids[0].name === "A" && !by.C.dropped);
   ok("a non-finalist's standing bid stays as it was", by.C.price === 850_000);
   const shut = run([B("A", 900_000, 1_000_000), B("B", 880_000, 880_000)]);
-  ok("the runner-up walks: the leader has nobody left to beat and stands", shut.bids[0].name === "A" && shut.bids[0].price === 900_000);
+  ok("the runner-up stands at its walk-away; the leader has nobody above it and stands", shut.bids[0].name === "A" && shut.bids[0].price === 900_000
+    && !shut.bids[1].dropped && shut.bids[1].price === 880_000);
+  // one that can no longer close at its own bid (walk-away under it) withdraws
+  const gone = run([B("A", 900_000, 1_000_000), B("B", 880_000, 870_000)]);
+  ok("a finalist whose walk-away is under its bid withdraws; the leader stands", gone.bids[0].name === "A" && gone.bids[0].price === 900_000
+    && gone.bids.find((b) => b.name === "B").dropped);
 }
 console.log("best-and-final: OK");

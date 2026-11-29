@@ -348,6 +348,8 @@ export interface LOI {
    * the opener (it offered its most).
    */
   resNE?: number;
+  /** The firm's taste for this suite, from the tour that brought it (streetRolls.ts Option.u): carried onto the lease it signs (Tenant.tasteU). */
+  tasteU?: number;
   openTiPsf?: number;
   openFreeM?: number;
   openBumpPct?: number;
@@ -504,7 +506,13 @@ export interface Loan {
   minDSCR: number;       // covenants, tested quarterly
   maxLTV: number;
   sweep: boolean;        // breach: cash flow trapped to principal until cured
-  cleanQs: number;
+  cleanQs: number;       // consecutive passing quarter-end tests while swept (two lift the sweep)
+  /**
+   * THE LAST QUARTER-END COVERAGE TEST FAILED, AND THE RESULT STANDS until the
+   * next one (debt.ts tickLoan, covenantTestMonth). Absent means passed or not
+   * yet tested — an old save starts clean and is tested at its next quarter end.
+   */
+  dscrFail?: boolean;
   /**
    * MONTHS IN BREACH, CONSECUTIVELY.
    *
@@ -888,6 +896,14 @@ export interface Holding {
   program?: { id: string; untilM: number };  // capital program underway
   programsDone?: Record<string, number>;     // id -> completed quarter
   cfHistory: number[];
+  /**
+   * THE LAST TWELVE MONTHS OF THIS DEED'S NOI, AS BOOKED, newest last — the
+   * trailing-twelve-month figure a coverage covenant is tested on (debt.ts
+   * covenantNoiYr). Pushed in sim.ts from the same dollars `logBooks("noi")`
+   * books. Optional: an old save has none and its first test reads today's
+   * run-rate, as it did before; under a year of history is annualised.
+   */
+  noi12?: number[];
   /**
    * THE ASSET'S OWN TRACK RECORD — occupancy, in-place rent and NOI, stamped
    * every quarter for as long as you hold it.
@@ -1581,8 +1597,12 @@ export interface VarianceApplication {
   filedM: number;
   decideM: number;
   cost: number;
+  /** FAR asked for over the envelope the site had at filing. */
   grant: number;
-  odds: number;
+  /** The envelope asked for; the board's findings are read at it (zoning.ts varianceFindings). Absent on applications filed before 2026-11-28. */
+  targetFar?: number;
+  /** Old saves: the odds of the coin the board used to toss. Not read. */
+  odds?: number;
 }
 
 /**
@@ -2450,7 +2470,21 @@ export interface Econ {
    */
   seekers?: import("./streetRolls").Seeker[];
   /** Firms whose broker's best option this month is one of the player's buildings: the party the player's desk tours (streetRolls.ts shop → leasing.ts). */
-  playerTours?: { fid: number; bbl: string; use: BuiltClass; want: number; m: number; done?: boolean }[];
+  playerTours?: {
+    fid: number; bbl: string; use: BuiltClass; want: number; m: number; done?: boolean;
+    /**
+     * WHY IT CHOSE THE BUILDING: the option its broker's shortlist ranked
+     * first (the player's suite, `joint` the firm's surplus there at the
+     * post, `post` the player's posted effective rent, `res` the player's
+     * book's reservation, `u` the firm's taste for the suite) and its
+     * runner-up (`alt`, the next option on its list). The letter opens where
+     * the street's bargain between the two lands (tenantMarket.ts bargain).
+     * Absent on a tour from an old save: the letter then reads the street
+     * afresh (offerForPlayer).
+     */
+    opt?: { joint: number; post: number; res: number; u?: number };
+    alt?: { joint: number; post: number; res: number };
+  }[];
   /** The region's share of the relocating shed tenants, accrued: one leaves the map each time a whole one has built up (streetRolls.ts). */
   shedOffAcc?: number;
   nextFid?: number;
@@ -2773,11 +2807,10 @@ export interface Econ {
   /** The price level `rentExp` was last stated at (market.ts: the belief is formed on real rent). */
   rentExpCpi?: number;
   /**
-   * THE EXIT CAP A DEVELOPER UNDERWRITES — a slow memory of the spot cap rate,
-   * on about a four-year clock because that is the horizon a land buyer is
-   * pricing. The land residual reads this rather than the spot yield, so a peak
-   * rent is not capitalised at a peak-compressed cap inside what is already a
-   * difference of two large numbers.
+   * @deprecated Read by nothing and no longer written (2026-11-28): the exit
+   * cap a developer underwrites is the market's cap, `capRate` (market.ts,
+   * "THE EXIT CAP A DEVELOPER UNDERWRITES IS THE MARKET'S CAP"). It was a
+   * four-year memory of the cap; old saves keep the field, and it is ignored.
    */
   capExp?: Record<BuiltClass, number>;
   /** The market's construction advance on a standard scheme this month, the memory of it sponsors are used to, and the month it was read (dev.ts equityStretch). */
@@ -3440,6 +3473,19 @@ export interface Rival {
   fundSize?: number;
   /** Month the latest successor fund closed; its investment period runs from here (else bornM). */
   fundM?: number;
+  /**
+   * THE FUND'S DEPLOYMENT LEDGER: the firm's own equity written into
+   * buildings since its latest fund closed — purchase equity and closing,
+   * a job's day-one equity and its later equity draws, a frame or an auction
+   * lot bought — net of any deal partner's share. Reset to 0 at each fund
+   * close; never reduced by a sale (`basis` is not a ledger: it falls on
+   * every sale, rivals.ts). What the LPs read at their review
+   * (fund.ts deploymentPace), as they read the player's fund. Only vehicles
+   * raised on this street (`uncalled` set) keep it.
+   */
+  fundDeployed?: number;
+  /** The month the LPs voted the latest fund's investment period off (FUND_LP_REVIEW_M); unset while it runs its course. */
+  fundEndM?: number;
   /** How many funds the firm has raised on this street (1 when unset). */
   funds?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
@@ -4430,7 +4476,7 @@ export interface GameState {
    * on the land panel for years afterwards, the way a refusal actually sits
    * over a property while everybody waits for the board to change its mind.
    */
-  varianceLog?: Record<string, { m: number; granted: boolean; far: number; cost: number }>;
+  varianceLog?: Record<string, { m: number; granted: boolean; far: number; cost: number; asked?: number; why?: import("./zoning").VarianceWhy }>;
   /** Pending hearings keyed by property; separate sites may run concurrently. */
   varianceApps?: Record<string, VarianceApplication>;
   // ---- LAND DEVELOPMENT (landdev.ts; the region map, Phase 2) ----

@@ -297,7 +297,7 @@ export function hash01(key: string): number {
 
 export type ProfileId =
   | "trophy" | "ego" | "merchant" | "industrialEdge" | "rentalBuilder" | "placemaker" | "assembler"
-  | "bts" | "converter" | "core" | "officeReit" | "retailReit" | "residentialReit" | "dynasty"
+  | "bts" | "converter" | "core" | "officeReit" | "retailReit" | "residentialReit" | "industrialReit" | "dynasty"
   | "foreignTrophy" | "ownerUser" | "highStreet" | "netLease" | "neighbourhood" | "expander"
   | "vulture" | "loanToOwn" | "flipper" | "valueAdd" | "contrarian" | "landBanker" | "raider"
   | "slumlord" | "preservationist" | "spinout";
@@ -362,8 +362,13 @@ export const PROFILES: readonly Profile[] = [
     { office: 85, residential: 70, renovation: 95, distress: 62, cycle: 30, quality: 40, prime: 60 },
     [], ["landmark"]),
   // --- long-term holders that still buy
+  // Industrial is the largest property type in the core funds' own index,
+  // ahead of apartments, office and retail [S: NCREIF Fund Index ODCE
+  // property-type weights, 2023: industrial ~34%, apartments ~29%, office
+  // ~18%, retail ~10%]. It sat at 40, under office and flats, so a pension
+  // fund passed on every let warehouse (F21, 2026-11-29).
   P("core", "Pension / Core", "core",
-    { office: 75, residential: 75, retail: 40, industrial: 40, land: 5, quality: 78, leverage: 30, hold: 85, discipline: 82, cycle: 50, upkeep: 75 },
+    { office: 75, residential: 75, retail: 40, industrial: 80, land: 5, quality: 78, leverage: 30, hold: 85, discipline: 82, cycle: 50, upkeep: 75 },
     [["neverAbove50", 0.8]], ["loyalBank"]),
   P("officeReit", "Office REIT", "reit",
     { ...ONLY("office"), capacity: 82, hold: 75, quality: 70, prime: 70, leverage: 45 }, [["onlyOffice", 0.9]], []),
@@ -371,6 +376,12 @@ export const PROFILES: readonly Profile[] = [
     { ...ONLY("retail"), capacity: 82, hold: 75, quality: 60, prime: 75, leverage: 45 }, [["onlyRetail", 0.9]], []),
   P("residentialReit", "Residential REIT", "reit",
     { ...ONLY("residential"), capacity: 82, hold: 75, quality: 60, leverage: 45 }, [["onlyResidential", 0.9]], []),
+  // Listed REITs specialise by sector, and industrial (logistics) is one of
+  // the largest listed sectors [S: Nareit sector classification and REIT
+  // market capitalisation by sector]. The roster had office, retail and
+  // residential REITs and no industrial one.
+  P("industrialReit", "Industrial REIT", "reit",
+    { ...ONLY("industrial"), capacity: 82, hold: 75, quality: 60, leverage: 40 }, [["onlyIndustrial", 0.9]], []),
   P("dynasty", "Old Family Dynasty", "family",
     { hold: 98, leverage: 15, quality: 70, homeTurf: 75, secrecy: 88, capacity: 20, discipline: 80, upkeep: 70, panic: 85 },
     [["neverSells", 0.7]], ["landmark", "patientSeller", "champion"]),

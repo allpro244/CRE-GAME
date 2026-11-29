@@ -41,7 +41,7 @@ import { genRentRoll, depositsOn } from "./leasing";
 import { bumpLenderRel } from "./debt";
 import { saleTaxQuote, transferGroundLeaseOffBook } from "./actions";
 import { takeDeed, FILE_COST } from "./notes";
-import { clearRivalClaims, forgetDeed, noteLost, markAsset } from "./rivals";
+import { clearRivalClaims, forgetDeed, noteLost, markAsset, noteDeployed } from "./rivals";
 import { dropDeed, originateRow, syncDebt } from "./rivalDebt";
 import { reinstateFundedForeclosures } from "./workout";
 import { spendable, fundAndBook } from "./credit";
@@ -297,6 +297,7 @@ function thirdPartyTakes(s: GameState, _parcels: ParcelTable, rec: ParcelRecord,
   {
     const equity = Math.min(r.cash, Math.round(px * 0.35));
     r.cash -= equity;
+    noteDeployed(r, equity);
     r.bbls.push(rec.bbl);
     // Bought on the steps with a desk's money behind it, on the deed.
     originateRow(s, r, rec.bbl, px - equity, Math.max(px, collateralAsIs(rec, s.econ, 0.6)), 0, { klass: rec.class, condition: "worn" });

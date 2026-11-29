@@ -5,6 +5,8 @@ import { INDUSTRY_LABEL, SECTORS } from "@/engine/market";
 import { resolveRec } from "@/engine/value";
 import { monthLabel } from "@/engine/types";
 import type { GameState } from "@/engine/types";
+import type { ParcelTable } from "@/data/types";
+import { varianceFindings, findingsLine } from "@/engine/zoning";
 import { Row } from "@/ui/panels/shared";
 
 /**
@@ -17,14 +19,12 @@ import { Row } from "@/ui/panels/shared";
  * room.
  */
 
-/** The board's own odds, in the words a lawyer would use. The filed
- *  percentage sits in the tooltip — the band is the honest read of a one-shot
- *  hearing, not a number with a decimal on it. */
-export const oddsWord = (o: number) => o >= 0.7 ? "they usually say yes to this"
-  : o >= 0.55 ? "better than even"
-  : o >= 0.45 ? "a coin toss"
-  : o >= 0.25 ? "an uphill hearing"
-  : "a long shot";
+/** Counsel's read of a pending hearing: the board's findings on today's record (zoning.ts varianceFindings — the board decides on findings, not odds). */
+export const counselRead = (game: GameState, parcels: ParcelTable, a: { bbl: string; grant: number; targetFar?: number }) => {
+  const rec = resolveRec(parcels, game, a.bbl);
+  const f = rec ? varianceFindings(game, parcels, a.bbl, a.targetFar ?? Math.max(rec.farMaxComm, rec.farMaxRes, 2) + a.grant) : null;
+  return f ? findingsLine(f) : "no site to grant on";
+};
 
 /** Every variance application the firm has in front of the board. */
 export function pendingHearings(game: GameState) {
@@ -74,12 +74,12 @@ export function Districts() {
               <button
                 key={a.bbl}
                 className="neighbor"
-                title={`Filed ${monthLabel(a.filedM)} at ${Math.round(a.odds * 100)}% odds — put the camera on the site`}
+                title={`Filed ${monthLabel(a.filedM)} — put the camera on the site`}
                 onClick={() => useStore.getState().focus(a.bbl, true)}
               >
                 <span className="neighbor-addr">{resolveRec(parcels, game, a.bbl)?.address ?? a.bbl}</span>
                 <span className="neighbor-meta mono">
-                  +{a.grant.toFixed(1)} FAR asked · board sits {monthLabel(a.decideM)} · {oddsWord(a.odds)}
+                  +{a.grant.toFixed(1)} FAR asked · board sits {monthLabel(a.decideM)} · counsel reads {counselRead(game, parcels, a)}
                 </span>
               </button>
             ))}

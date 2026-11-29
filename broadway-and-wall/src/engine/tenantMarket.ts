@@ -812,7 +812,7 @@ export function moveCostPsfYr(e: Econ, k: Comm, termM: number, firm?: Tenant): n
  * nowhere else to go pays what is posted. Never under the chosen landlord's
  * own reservation, never over its post.
  */
-export function bargain(best: Option, second: Option | undefined): number {
+export function bargain(best: DealSide, second: DealSide | undefined): number {
   if (!second) return best.post;
   // THE FIRM'S CEILING HERE: the rent r at which it is as well off as at the
   // runner-up at that landlord's reservation. Its surplus here at r is
@@ -825,8 +825,34 @@ export function bargain(best: Option, second: Option | undefined): number {
   // sign right, priced the player's tenants against a discount no street
   // landlord ever gave (a sitting tenant's renewal letter at a median 0.61x
   // the player's market in a 20-year playthrough; 0 renewals).
-  const rMax = best.post + (best.joint - second.joint) - (second.post - second.res);
+  const rMax = firmWalkAway(best, second);
   return Math.max(best.res, Math.min(best.post, (best.res + rMax) / 2));
+}
+
+/** What `bargain` and `dealEff` read off an option: the landlord's post and reservation, effective, and the firm's surplus there at the post. */
+export type DealSide = Pick<Option, "post" | "joint" | "res">;
+
+/**
+ * THE MOST A FIRM PAYS FOR THE SPACE IT CHOSE, effective $/sf a year: the rent
+ * at which it is as well off as at its runner-up gone to that landlord's
+ * reservation (`bargain`'s ceiling), or, with no runner-up, as with no space
+ * this month (its surplus at zero: post + joint). A firm writing a letter on
+ * the player's suite holds this as its reservation (leasing.ts resNE).
+ */
+export function firmWalkAway(best: DealSide, second: DealSide | undefined): number {
+  return second ? best.post + (best.joint - second.joint) - (second.post - second.res) : best.post + best.joint;
+}
+
+/**
+ * WHERE A FIRM SIGNS WITH THE LANDLORD IT CHOSE, effective $/sf a year: the
+ * bargain between its first choice and its runner-up, never above the most it
+ * would pay there (post + joint, its surplus at zero), nor below what that
+ * landlord will take (`res`). The street signs here (streetRolls.ts, an
+ * uncontested suite) and a letter on the player's suite opens here
+ * (leasing.ts, a tour carries the firm's option and its runner-up).
+ */
+export function dealEff(best: DealSide, second: DealSide | undefined): number {
+  return Math.max(best.res, Math.min(bargain(best, second), best.post + best.joint));
 }
 
 /**
@@ -874,10 +900,67 @@ export function noteContest(L: LandlordAsk, cleared: number, holdFace = false): 
   if (!holdFace) L.a = +cleared.toFixed(2);
 }
 
-/** Free months that take a face rent to an effective one over a term. */
-export function freeMonthsFor(face: number, eff: number, termM: number): number {
-  if (!(face > 0) || eff >= face) return 0;
-  return Math.max(0, Math.min(termM - 1, Math.round(termM * (1 - eff / face))));
+/**
+ * THE MOST FREE RENT A LEASE CARRIES, months per year of term. Free rent is
+ * the part of a package a landlord gives as months without rent; past a
+ * point it stops giving months and takes the face down instead (a tenant's
+ * lender, the landlord's lender and the next buyer all read the face, and a
+ * lease that pays nothing for a third of its term is not one a landlord
+ * writes). The glut convention is about a month per lease year, rising to a
+ * month and a half at the worst:
+ *   office      1.6 [S~: test/concessions.mjs A1 glut band 1.0-1.6 (CBRE /
+ *               Cushman / JLL 2005-19 averages); NGKF "State of US Office
+ *               Leasing Concessions" 0.43 months/yr in 2008 rising to 0.75
+ *               in 2016 on 5yr+ class A; CBRE new-office free rent averaged
+ *               9.6 months in 2023, the record, about 1.0-1.3 a year on its
+ *               7-10-year terms; PKG_MAX's own source, 15-20 months on a
+ *               ten-year lease in a glut]
+ *   industrial  1.0 [S~: Avison Young Chicago industrial, free rent ~6.9% of
+ *               term near the pre-COVID peak (~0.83 months/yr); Atlanta
+ *               brokers 1-3 months on 5-7-year deals in a tenant's market
+ *               (Bisnow 2025)]
+ *   retail      1.0 [S~: no retail-specific survey found; the industrial
+ *               figure is reused by reference — a small-bay shop lease and a
+ *               shed lease are both landlord-shell net deals]
+ * Slack enters through the deal, not here: how deep the package is comes
+ * from the landlord's months dark (`reviewAsk`) and the bargain between its
+ * reservation and its post. This is only the split of that package between
+ * months and face. A ceiling indexed to the concession dial was rejected: the
+ * dial is read off comps whose face this rule sets, which is circular.
+ */
+export const FREE_MAX_YR: Record<Comm, number> = { office: 1.6, industrial: 1.0, retail: 1.0 };
+
+/** The most free months a lease of `termM` months carries (FREE_MAX_YR, whole months); Infinity for a use with no ceiling (flats are not leased this way). */
+export function freeCeilM(termM: number, k: string): number {
+  const perYr = FREE_MAX_YR[k as Comm];
+  return perYr === undefined ? Infinity : Math.floor((termM / 12) * perYr + 1e-9);
+}
+
+/**
+ * A LEASE'S SHAPE: the face and the free months that take a face rent to the
+ * effective rent the deal struck, over its term. The landlord writes its face
+ * (`face0`, its post, or the deal's own rent where that is above it) and the
+ * gap to what the tenant pays effective (`eff`, plus the fit-out it is given,
+ * `tiPerYr` $/sf a year) is the package. The package goes on as free months
+ * up to the ceiling (FREE_MAX_YR); past it, the free months stop at the
+ * ceiling and the face comes down until the lease nets the same effective
+ * rent: face × (1 - free/term) = eff + tiPerYr. So the money over the term
+ * is the deal's, only its timing moves. A package inside the ceiling is the
+ * old rule exactly (free months the rounded share of the term). One rule for
+ * the street's signings, its renewals, and the player's letters (letterTerms).
+ * It was all free months, bounded only by the term: a 45-month office letter
+ * at half the post carried 29 months free, and street office leases a median
+ * 3.0 months a year (25% of term), twice the glut band.
+ */
+export function leaseShape(face0: number, eff: number, tiPerYr: number, termM: number, k: string): { face: number; freeM: number } {
+  const need = eff + Math.max(0, tiPerYr);
+  if (!(face0 > 0) || need >= face0 || !(termM > 0)) return { face: face0, freeM: 0 };
+  const share = 1 - need / face0;
+  const freeM = Math.max(0, Math.min(termM - 1, Math.round(termM * share)));
+  const ceilM = freeCeilM(termM, k);
+  if (freeM <= ceilM) return { face: face0, freeM };
+  // the ceiling binds: free rent at the ceiling, the rest off the face
+  return { face: need / (1 - ceilM / termM), freeM: ceilM };
 }
 
 // ---------------------------------------------------------------- the read-out

@@ -196,8 +196,15 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // rebalancing put deeds on the tape. holdM: 0 used to mean "never sells",
   // and the century tape implied an 84-year average hold.
   family:        { appetite: 0.30, procyclical: 0.5, maxLtv: 0.50, cashOut: 0.00, classes: null, patience: 1.02, holdM: 300, contra: 0.25, distressBias: 1.1 },
-  // institutional money: steady, disciplined, buys stabilised income
-  core:          { appetite: 0.75, procyclical: 1.0, maxLtv: 0.65, cashOut: 0.20, classes: ["office", "multifamily"], patience: 1.06, holdM: 168, contra: 0, distressBias: 0.7 },
+  // institutional money: steady, disciplined, buys stabilised income — in
+  // every major class. Industrial is the largest single property type in the
+  // core funds' own index, with apartments, office and retail behind it
+  // [S: NCREIF Fund Index ODCE property-type weights, 2023: industrial ~34%,
+  // apartments ~29%, office ~18%, retail ~10%]. Office and flats only left
+  // every let industrial building and shop to developers at their 10-14%
+  // yields (F21, 2026-11-29: no core, REIT or foreign firm could enter the
+  // room, so the best bid on a fully let building was ~60% of its appraisal).
+  core:          { appetite: 0.75, procyclical: 1.0, maxLtv: 0.65, cashOut: 0.20, classes: ["office", "multifamily", "industrial", "retail"], patience: 1.06, holdM: 168, contra: 0, distressBias: 0.7 },
   // the ones who win the last three years of every cycle and lose the next one
   opportunistic: { appetite: 1.25, procyclical: 1.9, maxLtv: 0.88, cashOut: 0.85, classes: null, patience: 1.16, holdM: 72, contra: 0, distressBias: 1.4 },
   // buys dirt and puts buildings on it; the city's growth is partly theirs
@@ -218,7 +225,8 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // LISTED REIT. Has to keep paying the dividend, which means it is never
   // out of the market and never truly patient — it must keep the yield up and
   // it cannot cut distributions without being punished for it.
-  reit:          { appetite: 0.95, procyclical: 1.1, maxLtv: 0.58, cashOut: 0.45, classes: ["office", "retail", "multifamily"], patience: 1.05, holdM: 240, contra: 0, distressBias: 0.8 },
+  // [S: Nareit sector classification: industrial, retail, residential and office REITs; industrial is among the largest listed sectors]
+  reit:          { appetite: 0.95, procyclical: 1.1, maxLtv: 0.58, cashOut: 0.45, classes: ["office", "retail", "multifamily", "industrial"], patience: 1.05, holdM: 240, contra: 0, distressBias: 0.8 },
   // VULTURE. Dormant in a boom and ravenous in a bust — the only firm on this
   // street whose appetite RISES as credit closes, which is what makes a
   // receiver's book contested even in the worst year.
@@ -231,7 +239,8 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // purchase does to a submarket's available stock.
   owneruser:     { appetite: 0.35, procyclical: 0.7, maxLtv: 0.55, cashOut: 0.00, classes: ["office", "industrial"], patience: 1.20, holdM: 0, contra: 0.2, distressBias: 0.5 },
   // Offshore capital repatriates on a long clock — not never.
-  foreign:       { appetite: 0.50, procyclical: 1.3, maxLtv: 0.35, cashOut: 0.05, classes: ["office", "multifamily"], patience: 1.28, holdM: 216, contra: 0, distressBias: 0.4 },
+  // [S: AFIRE International Investor Survey: industrial and multifamily the most-favoured US types for cross-border capital]
+  foreign:       { appetite: 0.50, procyclical: 1.3, maxLtv: 0.35, cashOut: 0.05, classes: ["office", "multifamily", "industrial"], patience: 1.28, holdM: 216, contra: 0, distressBias: 0.4 },
   // THE MILKER. Buys the worst stock at the worst prices and spends nothing on
   // it, which works for years and then does not. When the milking stops they
   // dump — a twelve-year hold, not a forever husk.

@@ -3163,7 +3163,12 @@ function maybeSuccessorFunds(s: GameState) {
     const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
     if (!ids.length && !own.length) continue;
     // its share of its own pools this year, and what of them is left
-    const ownShare = own.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0) * eq / Math.max(1, claimEq[id] ?? eq), 0);
+    // An allocation is a year's budget: a firm that already raised this pool
+    // year has had (at least) that much of its share — its last raise, which
+    // may have included band money, is counted against it whole.
+    const yearShare = own.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0) * eq / Math.max(1, claimEq[id] ?? eq), 0);
+    const raisedThisYear = r.fundM !== undefined && Math.floor(r.fundM / 12) === pool.yr ? Math.max(0, r.fundSize ?? 0) : 0;
+    const ownShare = Math.max(0, yearShare - raisedThisYear);
     const ownAvail = Math.min(ownShare, own.reduce((a, id) => a + poolLeft(s, id), 0));
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;

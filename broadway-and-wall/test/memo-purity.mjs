@@ -33,7 +33,9 @@
 // does) and asserts that both instances read exactly (===) the same: every
 // deed's ownedHoldingValue, netWorth, every built deed's value bridge, the
 // first ten listings' conveyedValue, and the land price of every lot on the
-// tape or in a firm's book (up to 300).
+// tape or in a firm's book (up to 300). At the end, both instances close one
+// more month from the same state, and the two states must be byte-identical
+// (a save reloaded into a fresh instance continues as the game would have).
 //
 // STANDING FACT: no playtest in this repo is based on Manhattan. Every
 // harness run and number here is a GENERATED city.
@@ -123,6 +125,19 @@ async function run(SEED) {
   }
   for (const line of first) console.log(`      ${line}`);
   ok(diffs === 0, `seed ${SEED}: the advancing instance and a fresh one read the same value: ${checks - diffs} of ${checks} equal`);
+  // A SAVE CONTINUES AS THE GAME WOULD HAVE: a fresh instance handed the state
+  // (as Continue does) closes the next month to the same state, byte for byte,
+  // as the instance that played the months. A module-level memo that carries
+  // history into the tick (streetRolls' industry book was one) shows up here.
+  if (!g.gameOver) {
+    const F = await import(engineUrl + `?cont${k++}`);
+    const gc = v8.deserialize(v8.serialize(g));
+    const ja = JSON.stringify(A.advanceMonth(g, parcels, bbls, adjacency));
+    const jf = JSON.stringify(F.advanceMonth(gc, structuredClone(parcels), bbls, adjacency));
+    let at = 0;
+    while (at < ja.length && ja[at] === jf[at]) at++;
+    ok(ja === jf, `seed ${SEED}: a reloaded save closes month ${g.month + 1} to the same state as the instance that played it (${ja.length} bytes${ja === jf ? "" : `; first difference at byte ${at}: …${ja.slice(Math.max(0, at - 60), at + 40)}`})`);
+  }
   // NOT VACUOUS: the street's renewal read ran inside the mark, there were
   // enough reads to mean something, lots were priced, and a caller that hands
   // the valuation no street is refused instead of being given the

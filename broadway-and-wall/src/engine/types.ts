@@ -1251,9 +1251,12 @@ export interface Listing {
    * `m` (actions.ts buyListing): one more number that month, which must beat
    * `first`, the offer it called on. `lost`: the player's final, which a
    * firm's walk-away beat — the least that firm pays at the month's round
-   * (actions.ts tickListingAbsorption).
+   * (actions.ts tickListingAbsorption). `firmId` / `px`: that firm, and the
+   * price the competition forced on it (its sealed bid, your final or the
+   * next firm's walk-away, whichever is highest, never past its own
+   * walk-away) — the number it signed at, which binds it to the round.
    */
-  final?: { m: number; first: number; lost?: number };
+  final?: { m: number; first: number; lost?: number; firmId?: string; px?: number };
   /**
    * THE RENT ROLL, DISCLOSED BEFORE YOU BID — which is what due diligence IS.
    *

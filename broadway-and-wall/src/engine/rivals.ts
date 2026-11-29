@@ -6272,6 +6272,14 @@ export function contractedEquity(s: GameState, r: Rival, exceptBbl?: string): nu
     // The firm's own leverage on the price, and the 2% closing.
     held += Math.round(price * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(price * BUY_CLOSING);
   }
+  // SO IS THE NUMBER THAT BEAT YOUR BEST AND FINAL on a listing (actions.ts
+  // buyListing, 2026-11-29): the firm signed at it, and it closes at the
+  // month's round, so the equity is held until then.
+  for (const li of s.listings ?? []) {
+    const f = li.final;
+    if (!f || f.firmId !== r.id || f.px === undefined || f.lost === undefined || li.bbl === exceptBbl || f.m < s.month - 1) continue;
+    held += Math.round(f.px * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(f.px * BUY_CLOSING);
+  }
   return held;
 }
 

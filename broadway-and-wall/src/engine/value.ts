@@ -1588,13 +1588,13 @@ type LandMemoEntry = {
   nowAt?: ResidualGate;
 };
 /**
- * WHAT THE MEMO KEY DOES NOT COVER AND A RESIDUAL STILL READS. The price and
- * read memos above are keyed on the market and lot fields listed there; a
- * residual also reads the street's quality bands (the building score of the
- * scheme, `overallScore`), which are re-stamped mid-month, and the blend of
- * last year's land queue into this year's (`queueFactor`). A residual is only
- * handed from one reader to the other while those are the ones it was run on,
- * so sharing it can never give a number a fresh run would not.
+ * WHAT THE MARKET KEY DOES NOT COVER AND A RESIDUAL STILL READS: the street's
+ * quality bands (the building score of the scheme, `overallScore`), which are
+ * re-stamped mid-month, and the blend of last year's land queue into this
+ * year's (`queueFactor`). The whole memo is now cleared when any of them moves
+ * (`syncLandMemos`, LAND_GATE), so a price, a read or a residual is only ever
+ * served on the bands it was run on; the per-entry stamp below is kept as the
+ * residual's own guard and agrees with it.
  */
 type ResidualGate = { tierCtx: unknown; bandStamp: unknown; queuePrev: unknown; queueW: unknown };
 function residualGate(econ: Econ): ResidualGate {
@@ -1623,9 +1623,33 @@ function lotKey(rec: ParcelRecord): LandMemoEntry {
     cornice: rec.cornice, maturity: rec.maturity,
   };
 }
-/** Clear the land memo when any market field a read depends on has moved. */
+/**
+ * Clear the land memo when any market field a read depends on has moved —
+ * the street's quality bands and last year's queue included.
+ *
+ * THE BANDS ARE PART OF THE KEY (2026-11-29). The memo used to be keyed on
+ * the market and lot fields alone, with the bands guarding only the residual
+ * handed between the price and the read (`ResidualGate`). But the price and
+ * the read are themselves residuals, and the month re-stamps the bands
+ * (sim.ts stampBands, in month 1 and every January) after the firms have
+ * marked their books: every lot priced before the stamp kept its pre-stamp
+ * price for the rest of the month, and after it, in the instance that ran
+ * the month, while a lot first priced after the stamp — or any lot in a
+ * fresh instance (the page's thread, a reloaded save) — was priced on the
+ * new bands. Two prices for one lot in one state: seed 550991, month 1, 150
+ * of the 898 remembered prices were stale (1001860001 remembered at
+ * $33.70/sf, $34.29 read fresh; restoring the pre-stamp `tierCtx` alone
+ * gives back $33.70), and through the property tax inside a renewal read
+ * they moved a deed's mark (test/memo-purity.mjs). The gate's fields are
+ * replaced whole by whoever writes them, so identity is the right test, and
+ * a re-stamp costs one more clear in the month it happens.
+ */
+let LAND_GATE: ResidualGate | null = null;
 function syncLandMemos(econ: Econ): void {
-  if (!landMarketMatches(econ)) { LAND_MEMO.clear(); LAND_CTX = null; }
+  const sameMarket = landMarketMatches(econ);
+  if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {
+    LAND_MEMO.clear(); LAND_CTX = null; LAND_GATE = residualGate(econ);
+  }
   if (LAND_CTX?.econ !== econ) LAND_CTX = { econ, uw: new Map(), quotes: [] };
 }
 /** The market fields landRead reads, flattened, as of the entries in LAND_MEMO. */

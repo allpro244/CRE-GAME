@@ -348,6 +348,8 @@ export interface LOI {
    * the opener (it offered its most).
    */
   resNE?: number;
+  /** The firm's taste for this suite, from the tour that brought it (streetRolls.ts Option.u): carried onto the lease it signs (Tenant.tasteU). */
+  tasteU?: number;
   openTiPsf?: number;
   openFreeM?: number;
   openBumpPct?: number;
@@ -2468,7 +2470,21 @@ export interface Econ {
    */
   seekers?: import("./streetRolls").Seeker[];
   /** Firms whose broker's best option this month is one of the player's buildings: the party the player's desk tours (streetRolls.ts shop → leasing.ts). */
-  playerTours?: { fid: number; bbl: string; use: BuiltClass; want: number; m: number; done?: boolean }[];
+  playerTours?: {
+    fid: number; bbl: string; use: BuiltClass; want: number; m: number; done?: boolean;
+    /**
+     * WHY IT CHOSE THE BUILDING: the option its broker's shortlist ranked
+     * first (the player's suite, `joint` the firm's surplus there at the
+     * post, `post` the player's posted effective rent, `res` the player's
+     * book's reservation, `u` the firm's taste for the suite) and its
+     * runner-up (`alt`, the next option on its list). The letter opens where
+     * the street's bargain between the two lands (tenantMarket.ts bargain).
+     * Absent on a tour from an old save: the letter then reads the street
+     * afresh (offerForPlayer).
+     */
+    opt?: { joint: number; post: number; res: number; u?: number };
+    alt?: { joint: number; post: number; res: number };
+  }[];
   /** The region's share of the relocating shed tenants, accrued: one leaves the map each time a whole one has built up (streetRolls.ts). */
   shedOffAcc?: number;
   nextFid?: number;

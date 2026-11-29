@@ -4516,19 +4516,27 @@ export function incomeValueAsIs(rec: ParcelRecord, econ: Econ, condition: Condit
   // A STREET BUILDING'S OWN LEASES (streetRolls.ts). Where the building
   // carries a real roll, the adjustment is the appraiser's own: each lease's
   // contract rent against today's market for this building, over the months
-  // it actually has left — not the city's average lease at half a term.
-  // Benchmarked at the centre of where a new lease signs (95% of asking), so
-  // a roll signed at today's market adds nothing.
+  // it actually has left — not the city's average lease at half a term —
+  // less the free rent it has still to give (`remainingAbatement`'s rule). So
+  // a lease signed at today's market adds nothing: its face over the market's
+  // effective rent, over the term, is the free rent it gives back. Benchmarked
+  // at the market itself, as a disclosed roll is (holdingValueParts). It was
+  // benchmarked at 95% of a market rent that is already effective
+  // (useRentPsfYr: the read-out's effective index), a second discount, while
+  // the free months still to run were not deducted at all: deep packages
+  // (street office face ~25% over effective) put the class model 13-21% over
+  // its own stabilised leg (seed 12007, leas/sv.mjs).
   const street = econ.streetRolls?.[rec.bbl];
   if (street && econ.m !== undefined) {
     const mkt: Partial<Record<BuiltClass, number>> = {};
     for (const t of street.t) {
       const use = (t.use ?? "office") as BuiltClass;
-      const m = (mkt[use] ??= useRentPsfYr(rec, econ, condition, use, condIdx) * 0.95);
+      const m = (mkt[use] ??= useRentPsfYr(rec, econ, condition, use, condIdx));
       const yrs = Math.max(0, (t.endM - econ.m) / 12);
       if (!(yrs > 0) || !(m > 0)) continue;
       const annuity = (1 - Math.pow(1 + capY, -yrs)) / capY;
       leaseAdj += t.sf * (t.rentPsf - m) * annuity;
+      if (t.freeUntilM !== undefined && t.freeUntilM > econ.m) leaseAdj -= t.rentPsf * t.sf * ((t.freeUntilM - econ.m) / 12);
     }
   } else if (econ.inPlaceReal) {
     const cpiNow = Math.max(0.35, econ.cpi ?? 1);

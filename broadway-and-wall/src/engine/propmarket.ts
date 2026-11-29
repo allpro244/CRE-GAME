@@ -195,6 +195,7 @@ function streetLoan(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: n
 
 export function dealView(
   s: GameState, rec: ParcelRecord, bbl: string, pRef: number, cond?: Condition, condIdx?: number, steps = false,
+  stabilised = false,
 ): DealView | null {
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(pRef > 0)) return null;
   const e = s.econ;
@@ -216,8 +217,14 @@ export function dealView(
   const k = rec.class as BuiltClass;
   const tau = taxRate(e) * taxBorneShare(rec);
   const inP = steps ? { noi: noiAfterTaxYr(rec, e, condGrade(q), pRef) } : inPlace(rec, s, bbl, pRef);
-  const noiPre = inP.noi + tau * pRef;
   const stabPre = noiYr(rec, e, c, true, q);
+  // THE REFERENCE BUILDING, STABILISED (`stabilised`, the broker's survey,
+  // 2026-11-29): its in-place income IS its stabilised income — no roll, no
+  // empty space to let, no deferred maintenance — and its loan is sized on
+  // that income. An investor survey's going-in rate is quoted on a
+  // stabilised, at-market asset (PwC / RERC / CBRE survey definitions) [S].
+  const noiAT = stabilised ? stabPre - tau * pRef : inP.noi;
+  const noiPre = noiAT + tau * pRef;
   let leaseCap = 0;
   for (const u of uses(rec)) {
     const p = RENEW_P[u];
@@ -241,7 +248,7 @@ export function dealView(
   // ...and the plan holds a line, it does not restore one: a building that
   // has slipped below standard carries its deferred maintenance into the bid
   // (catchUpCapex — the programmes' own prices, the cheque the player writes).
-  const catchUp = catchUpCapex(rec, q, e.costIdx ?? 1, e.m ?? s.month);
+  const catchUp = stabilised ? 0 : catchUpCapex(rec, q, e.costIdx ?? 1, e.m ?? s.month);
   // THE LOAN, from the desks, for this building. Sized twice to learn its
   // shape: on the advance it grows with the price, on coverage or debt yield
   // it does not.
@@ -253,12 +260,12 @@ export function dealView(
   // refinanced onto permanent paper later. `steps` sizes the bid on the bridge
   // sheet only.
   let desks = steps ? BRIDGE_DESKS : BANK_DESKS;
-  let q1 = streetLoan(s, rec, c, q, pRef, inP.noi, desks);
-  if (!(q1.principal > 0)) { desks = BRIDGE_DESKS; q1 = streetLoan(s, rec, c, q, pRef, inP.noi, desks); }
+  let q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks);
+  if (!(q1.principal > 0)) { desks = BRIDGE_DESKS; q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks); }
   let debtA = 0, debtCap = 0;
   if (q1.principal > 0) {
     debtA = q1.principal / pRef;
-    const q2 = streetLoan(s, rec, c, q, pRef * 1.5, inP.noi - tau * pRef * 0.5, desks);
+    const q2 = streetLoan(s, rec, c, q, pRef * 1.5, noiAT - tau * pRef * 0.5, desks);
     debtCap = q2.principal >= q1.principal * 1.45 ? Infinity : Math.max(q1.principal, q2.principal);
   }
   // THE COUPON AT EACH SIZE (2026-11-18): a firm whose own covenant holds it
@@ -275,13 +282,13 @@ export function dealView(
   const loc = locBelief(e, rec, k, q);
   // HOW LONG THE ROLL HOLDS ITS GAP: the leases' own terms and the flats'
   // own turn (value.ts rollTerms), the reading the appraiser takes.
-  const roll = !steps && "h" in inP && inP.h && !inP.h.groundLeased ? rollTerms(rec, e, inP.h, s.month) : undefined;
+  const roll = !steps && !stabilised && "h" in inP && inP.h && !inP.h.groundLeased ? rollTerms(rec, e, inP.h, s.month) : undefined;
   // THE EMPTY SPACE, AND HOW LONG THIS MARKET TAKES TO LET IT (see valueTo):
   // a shortfall once the flats' rent differential is set aside, as the
   // appraiser reads it (value.ts termAndReversionParts).
   const gF = roll?.flatGap ?? 0;
   let vacGap: number | undefined, toLetY: number | undefined;
-  if (!steps && "h" in inP && inP.h && noiPre - gF < stabPre) {
+  if (!steps && !stabilised && "h" in inP && inP.h && noiPre - gF < stabPre) {
     const gap = Math.max(0, stabilisedOccupancy(rec, e) - inP.occ);
     if (gap > 0) {
       vacGap = Math.min(stabPre - noiPre + gF, leaseUpGapNoiYr(rec, e, inP.h, gap * rentableSf(rec)));
@@ -929,6 +936,20 @@ export function impliedCap(s: GameState, rec: ParcelRecord, bbl: string, price: 
   return c > 0.5 && c < 40 ? +c.toFixed(3) : null;
 }
 
+/**
+ * THE CAP RATE A PRICE IMPLIES ON A STABILISED BUILDING (the broker's survey):
+ * its stabilised income before the owner's tax over the price, less that tax,
+ * with impliedCap's guards (the income must be worth more than the dirt; a
+ * print outside 0.5-40% is no print).
+ */
+export function surveyCap(s: GameState, rec: ParcelRecord, view: DealView, price: number): number | null {
+  if (!(price > 0) || rec.class === "land" || !(rec.bldgArea > 0)) return null;
+  const e = s.econ;
+  if (!(incomeValueAsIs(rec, e, view.cond, view.condIdx) > landValue(rec, e) * 1.02)) return null;
+  const c = (view.stabPre / price - view.tau) * 100;
+  return c > 0.5 && c < 40 ? +c.toFixed(3) : null;
+}
+
 function pushPrint(s: GameState, p: CapPrint) {
   const t = (s.capTape ??= []);
   t.push(p);
@@ -1520,7 +1541,22 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
     const rec = recs[i];
     const cond = initialCondition(rec);
     const mark = assetValue(rec, e, cond);
-    const view = dealView(s, rec, rec.bbl, mark, cond);
+    // BOTH SIDES READ THE SAME, STABILISED BUILDING (2026-11-29). The bidders
+    // priced the undisclosed building on the class model's in-place income,
+    // while the print divided their price by the appraisal (impliedCap ->
+    // marketAppraisal = assetValue), which carried the street roll's
+    // above-market adjustment (leaseAdj): every street lease's FACE against
+    // an effective market rent discounted again by 0.95, with deep packages
+    // (office face/effective ~25%). So the appraisal ran 13-21% over its own
+    // stabilised leg on office, shops and sheds, the prints about a point
+    // over what the bidders required, and the index followed: seed 12007 m1
+    // medians office 9.59 / retail 8.07 / sheds 8.37 against the bids'
+    // 8.31 / 7.51 / 7.65, and every disclosed-roll appraisal sat ~9% under
+    // the street's second-best bid (leas/sb.mjs). Now the bidders price the
+    // reference building stabilised (dealView `stabilised`) and the print is
+    // their price read through that same income: (cap + tau) = stabPre / px,
+    // impliedCap's own algebra with mv = stabPre / (cap + tau).
+    const view = dealView(s, rec, rec.bbl, mark, cond, undefined, false, true);
     if (!view) continue;
     // WHAT THE FIRMS WOULD PAY (2026-11-16). This was capped at what each
     // could fund this month (`affordable`, the street's own bid limit),
@@ -1540,7 +1576,7 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
       .filter((m) => m > 0).sort((a, b) => b - a);
     const px = maxes[1] ?? maxes[0];
     if (!px) continue;
-    const c = impliedCap(s, rec, rec.bbl, px, cond, view.condIdx);
+    const c = surveyCap(s, rec, view, px);
     if (c !== null) out.push({ c, x: features(s, rec, cond, view.condIdx), bbl: rec.bbl });
   }
   return out;

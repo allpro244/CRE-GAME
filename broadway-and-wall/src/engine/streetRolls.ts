@@ -63,7 +63,7 @@ import { why, whyTenantBooks } from "./why";
 import { tenantFin } from "./tenantBooks";
 import {
   type LandlordAsk, type Option, SHORTLIST, TASTE, KEEN_POW, goingRent, askOf, postedEff, compsFace, compsPackage, reviewAsk, noteLetting, reservation, locCtx, posOf, hourCost,
-  placeCost, worthOf, footFactor, moveCostPsfYr, bargain, bidCeiling, contestPrice, noteContest, freeMonthsFor, gumbel, recordLease, movedLine, fmtPct, creditOfSize, readOut, tenantHeads, searchMonths,
+  placeCost, worthOf, footFactor, moveCostPsfYr, bargain, dealEff, bidCeiling, contestPrice, noteContest, leaseShape, gumbel, recordLease, movedLine, fmtPct, creditOfSize, readOut, tenantHeads, searchMonths,
 } from "./tenantMarket";
 
 export interface StreetRoll {
@@ -777,7 +777,8 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
         const pc = placeCost(firm.fid !== undefined ? ctx.pts.get(firm.fid) : undefined, p.pos, hourCost(firm));
         const worth = worthOf(firm, k, p.mkt, p.sc, take, pc.cost, k === "retail" ? footRel(p.bbl) : undefined, rentCapacity(s.econ, firm, k));
         const move = moving ? moveCostPsfYr(e, k, termM, firm) : 0;
-        const joint = worth + expOf(k, typLoad(k), termM) - p.post - expOf(k, p.load, termM) - move + TASTE[k] * goingRent(k, p.mkt, going(k)) * gumbel(rng(s, "leasing"));
+        const u = gumbel(rng(s, "leasing"));
+        const joint = worth + expOf(k, typLoad(k), termM) - p.post - expOf(k, p.load, termM) - move + TASTE[k] * goingRent(k, p.mkt, going(k)) * u;
         // THE SAME PARTICIPATION TEST AS THE STREET'S (below, 2026-11-21). A
         // firm keeps a suite on its list when it is better off there at the
         // LANDLORD'S RESERVATION — the least the book will take, its post less
@@ -794,7 +795,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
         // book has not opened yet keeps its post.
         const res = p.book && p.book.a > 0 ? reservation(p.book, k, p.post, termM, false, false, monthsToLet(k)) : p.post;
         if (joint + p.post - res < 0) continue;   // no lease at a loss, the street's test (below)
-        out.push({ bbl: p.bbl, take, mkt: p.mkt, ff: footFactor(k, k === "retail" ? footRel(p.bbl) : undefined), ask: p.post, post: p.post, res, worth, move, joint, dLink: pc.dLink, dWork: pc.dWork, player: true });
+        out.push({ bbl: p.bbl, take, mkt: p.mkt, ff: footFactor(k, k === "retail" ? footRel(p.bbl) : undefined), ask: p.post, post: p.post, res, worth, move, joint, u, dLink: pc.dLink, dWork: pc.dWork, player: true });
         continue;
       }
       const b = c.b!, roll = c.roll!;
@@ -865,7 +866,13 @@ export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant,
   if (!c) return { bid: 1 };
   const pc = placeCost(firm.fid !== undefined ? V.ctx.pts.get(firm.fid) : undefined, posOf(rec), hourCost(firm));
   const worth = worthOf(firm, k, mktHere, score, sf, pc.cost, k === "retail" ? V.footRel(rec.bbl) : undefined, rentCapacity(s.econ, firm, k));
-  const taste = TASTE[k] * goingRent(k, mktHere, V.going(k)) * gumbel(rng(s, "leasing"));
+  // A SITTING TENANT WEIGHS ITS OWN SUITE WITH THE TASTE IT SIGNED ON
+  // (Tenant.tasteU), as a street tenant does at its renewal (`value`, THE
+  // MATCH PERSISTS); one from before the match was kept takes its first read
+  // as its taste from here. A firm touring new space draws its taste for it.
+  const u = sitting && firm.tasteU !== undefined ? firm.tasteU : gumbel(rng(s, "leasing"));
+  if (sitting && firm.tasteU === undefined) firm.tasteU = +u.toFixed(4);
+  const taste = TASTE[k] * goingRent(k, mktHere, V.going(k)) * u;
   // a sitting tenant renewing does not move; every street option costs it the move
   const hh = s.holdings[rec.bbl];
   const loadHere = expenseLoadPsf(rec, s.econ, hh?.condition ?? "standard", k, hh?.assessed);
@@ -885,7 +892,12 @@ export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant,
   const L = hh?.ask?.[k];
   const resL = reservation({ a: L?.a ?? postEff, c: L?.c ?? 0, t: L?.t ?? searchMonths(k), m: L?.m ?? s.month } as LandlordAsk, k, postEff, termM, sitting, false, V.monthsToLet(k));
   const open = rMax >= resL ? Math.max(resL, Math.min(postEff, (resL + rMax) / 2)) : rMax;
-  return { bid: Math.max(0.4, Math.min(1, open / postEff)), alt: c.bbl, res: rMax };
+  // A firm whose most is nothing writes no letter (bid 0: the caller reads it
+  // as the tenant walking). There was a floor at 0.4 of the post here, a rail
+  // that wrote letters at 0.45-0.53 of the post for firms the street would
+  // never have signed (a street firm signs at or over its landlord's
+  // reservation, `bargain`).
+  return { bid: open > 0 ? Math.min(1, open / postEff) : 0, alt: c.bbl, res: rMax };
 }
 
 /**
@@ -1060,10 +1072,10 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     // on the face when that is above the ask: no free months then
     // ...and never above the most the firm would pay (its surplus at zero,
     // post + joint), nor below what the landlord will take
-    const eff0 = contest ? contest.eff : bargain(pick, second);
-    const eff = Math.max(pick.res, Math.min(eff0, pick.post + pick.joint));
-    const face = Math.max(pick.ask, eff);
-    const freeM = freeMonthsFor(face, eff, termM);
+    const eff = contest ? Math.max(pick.res, Math.min(contest.eff, pick.post + pick.joint)) : dealEff(pick, second);
+    // the face is the ask (or the deal's rent over it), the gap free months
+    // up to the most a lease carries, and past that a lower face (`leaseShape`)
+    const { face, freeM } = leaseShape(Math.max(pick.ask, eff), eff, 0, termM, k);
     const carry: Partial<Tenant> = {
       fid: firm.fid, quality: firm.quality, staff: firm.staff, empRef: firm.empRef, fin: firm.fin,
       ...(firm.ind !== undefined ? { ind: firm.ind } : {}), ...(firm.empInd !== undefined ? { empInd: firm.empInd } : {}),
@@ -1645,7 +1657,18 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   e.playerTours = (e.playerTours ?? []).filter((x) => x.m >= m - 1);
   const toPlayer = (sk: Seeker, opts: Option[]): Option[] => {
     if (opts[0]?.player) {
-      e.playerTours!.push({ fid: sk.fid, bbl: opts[0].bbl, use: sk.use, want: opts[0].take, m });
+      // ...carrying why it chose it: the option it ranked first and its
+      // runner-up, so the letter opens at the street's bargain between them
+      // (leasing.ts). It threw them away, and the letter re-shopped the street
+      // with a fresh taste for the suite — one average draw against the
+      // street's best of SHORTLIST, so the firm forgot why it came and five
+      // letters in twelve opened at 0.45-0.53 of the post (seed 12007).
+      const o = opts[0], a = opts[1];
+      e.playerTours!.push({
+        fid: sk.fid, bbl: o.bbl, use: sk.use, want: o.take, m,
+        opt: { joint: o.joint, post: o.post, res: o.res, ...(o.u !== undefined ? { u: o.u } : {}) },
+        ...(a ? { alt: { joint: a.joint, post: a.post, res: a.res } } : {}),
+      });
       sk.tourM = m;
       return [];
     }
@@ -1895,8 +1918,8 @@ function renewInPlace(s: GameState, b: Bld, roll: StreetRoll, t: Tenant, need: n
   const m = s.month;
   const mkt = b.mkt[k] ?? useRentPsfYr(b.rec, s.econ, b.cond, k, b.condIdx);
   // with no bargain to hand, the landlord's renewal offer: its ask, its package off it
-  const face = deal?.face ?? (L ? L.a : mkt);
-  const eff = deal?.eff ?? face * (1 - (L?.c ?? 0));
+  const face0 = deal?.face ?? (L ? L.a : mkt);
+  const eff = deal?.eff ?? face0 * (1 - (L?.c ?? 0));
   // The renewal term is chosen as a new lease's is: within the covenant's
   // band, shorter for a firm whose trade is growing fast (see THE TERM IS
   // CHOSEN TOO).
@@ -1909,7 +1932,7 @@ function renewInPlace(s: GameState, b: Bld, roll: StreetRoll, t: Tenant, need: n
     t.credit = Math.min(sized, finGrade(tenantFin(s.econ, t))) as Credit;
   }
   const termM = Math.round(chosenTermM(s.econ, t.credit, t.sector));
-  const freeM = freeMonthsFor(face, eff, termM);
+  const { face, freeM } = leaseShape(face0, eff, 0, termM, k);
   t.rentPsf = +face.toFixed(2);
   t.endM = m + termM;
   t.freeUntilM = freeM > 0 ? m + freeM : undefined;

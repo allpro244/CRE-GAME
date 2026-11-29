@@ -2111,13 +2111,25 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // credit discount (0.97/1.00/1.02), a trade multiplier on rails
       // (0.78-1.18) that counted again what the firm's books already put in
       // its bid, and a floor at 60% of the market.
+      // ...AT THE STREET'S RENEWAL DEAL (2026-11-29): the split is between
+      // what this book will take from a sitting tenant (`reservation`, the
+      // make-ready included) and that most, never over the post — the rule a
+      // street tenant renews on (streetRolls.ts renewInPlace at `bargain`),
+      // which offerForPlayer already computes (`bid`). The letter split the
+      // gap between the post and the most instead, so a firm that would pay
+      // over the post opened OVER it, and one the street tempted (its most
+      // under the post) opened at its most, keeping nothing back: seed 12007,
+      // the inherited book, 60 months, a sitting office tenant's letter at
+      // $36.81 effective where the street's deal for the same firm was $30.13
+      // (+22%). New letters already open at the street's deal (tourOpen);
+      // what the firm keeps back over the opener stays its reservation (resNE).
       // A firm whose most to stay is nothing writes no renewal letter: the
       // roll runs off at expiry and it leaves (offerForPlayer bid 0; the
       // 0.4-of-the-post floor that stood there never reached this rent,
       // which reads `res`, so such a letter carried a rent at or under zero).
       if (!(stay.bid > 0)) continue;
       const stayRes = stay.res ?? rPostEff;
-      const renewEff = stayRes >= rPostEff ? rPostEff + (stayRes - rPostEff) / 2 : stayRes;
+      const renewEff = rPostEff * stay.bid;
       void market;
       // the term the firm chooses (chosenTermM), as the street's renewals do
       // (streetRolls.ts, termOf); this was a draw of three to seven years

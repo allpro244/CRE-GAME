@@ -105,8 +105,11 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
   if (!/dealEff\(pick, second\)/.test(st)) errs.push("the street's signing does not call dealEff");
   if (/Math\.max\(0\.4/.test(ofp)) errs.push("offerForPlayer still floors the bid at 0.4");
   if (!/opt: \{ joint: o\.joint, post: o\.post, res: o\.res/.test(st)) errs.push("toPlayer does not carry the option");
+  // a sitting tenant's renewal letter opens at the street's renewal deal
+  // (offerForPlayer's bargain, `bid`), not a split of the post and its most
+  if (!/const renewEff = rPostEff \* stay\.bid;/.test(lea)) errs.push("the renewal letter does not open at the street's renewal deal (stay.bid)");
   if (errs.length) fail(`(v) ${errs.join("; ")}`);
-  else ok(`(v) the desk opens toured letters with tourOpen, the street signs with dealEff, toPlayer carries the option, no 0.4 floor`);
+  else ok(`(v) the desk opens toured letters with tourOpen and renewals at the street's renewal deal, the street signs with dealEff, toPlayer carries the option, no 0.4 floor`);
 }
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nall passed\n");

@@ -1633,6 +1633,9 @@ let LAND_MKT: unknown[] | null = null;
 const LAND_DICTS = [
   "locIdxMeanBy", "cityVac", "structTight", "sublet", "stock", "pipeline", "classDrvTrend", "landQueue",
   "rentIdx", "effRentIdx", "rentExp", "capRate",
+  // the building's cap: the grid fitted to the prints, and the price of each
+  // band's location risk (capRateFor; both fresh objects each month)
+  "capFit", "locRisk",
   // the lease-up clock (proforma.ts leaseUpMonths: gross lettings and the
   // between-tenants floor read the occupied stock, its measured turnover, net
   // take-up, the looking pool and the dark floors)
@@ -3862,15 +3865,127 @@ export function abatedShare(h: { taxAbate?: { pct: number; untilM: number } }, e
   return a && (econ?.m ?? 0) < a.untilM ? a.pct : 0;
 }
 
+// ---------------------------------------------------------------- what the market charges for a location's risk
+
+/**
+ * THE PRICE OF A SUBMARKET'S RISK. A buyer asks more of income that has swung
+ * more, and the market's price for a point of property income volatility is
+ * about four tenths of a point of return: NCREIF unlevered excess returns
+ * over their de-smoothed volatility, 1978-2019, run a Sharpe ratio of
+ * roughly 0.3-0.5. The equity targets (EQUITY_PREMIUM) are for the class's
+ * ordinary building, so only a submarket's volatility over the class's mean
+ * is charged — and a calmer one is credited. A calibrated fact, not a spread.
+ * The ratio is quoted on ANNUAL returns, so the volatility it prices is the
+ * swing of a year's income, measured as one (propmarket.ts tickLocBeliefs).
+ */
+export const RISK_PRICE = 0.4;
+/** A ten-year memory, as `growthExp`: what a submarket has done over a cycle, not a season. */
+export const LOC_MEMORY_M = 120;
+/** A year of months: the horizon the volatility RISK_PRICE prices is measured over. [M] */
+export const LOC_YEAR_M = 12;
+
+/**
+ * THIS MONTH'S PRICE OF EACH BAND'S RISK, from what buyers have seen of it
+ * (econ.locSeen, propmarket.ts tickLocBeliefs): per quality band, the
+ * premium in points of yield and the income growth against the class (a
+ * share a year). Built once a month, when the record moves, and kept on
+ * econ.locRisk — a fresh object each month, so a memo keyed on it (the land
+ * read) sees the market move. Null until a year of annual changes is seen.
+ */
+export function locRiskTable(e: Econ, k: BuiltClass): { prem: number[]; g: number[] } | null {
+  const seen = e.locSeen?.[k], bk = e.bands?.[k];
+  // a year of annual changes before any is believed (two years of watching)
+  if (!seen || !bk || !Array.isArray(seen.r) || seen.na < LOC_YEAR_M) return null;
+  // an exponential memory started from nothing reads too calm until it has filled: correct for it
+  const fill = 1 - Math.pow(1 - 1 / LOC_MEMORY_M, seen.na);
+  const sig = seen.v.map((v) => Math.sqrt(Math.max(0, v / fill)) * 100);   // annual, points
+  let w = 0;
+  for (let b = 0; b < sig.length; b++) if (bk.stock[b] > 0) w += bk.stock[b];
+  if (!(w > 0)) return null;
+  // HOW MUCH TO BELIEVE A THIN SUBMARKET. A band holding a few buildings
+  // swings with every tenant who moves, and a buyer credits its record in
+  // proportion to how much of the market it is (Buhlmann credibility: a band
+  // with a tenth of the class's stock is believed halfway; a shape parameter).
+  const credOf = (j: number) => (bk.stock[j] / w) / (bk.stock[j] / w + 0.1);
+  // ...AND MEASURES EACH BAND AGAINST THE CLASS AS IT BELIEVES IT, not as the
+  // raw records say. The equity targets are for the class's ordinary
+  // building, so a premium must average to nothing over the class's stock.
+  // Centring on the raw stock-weighted record and only then shrinking each
+  // band toward it broke that: the thin bands' noise (one empty shed in a
+  // band of two reads as a 300-point swing) sat in the centre but not in
+  // their own, shrunk, premium — measured on seed 22 at year 10, the
+  // industrial stock as a whole was credited 3.2 points of yield (the band
+  // holding half of it 7.9 points, against a required yield of 7.9), and
+  // its buildings priced at 1%. The centre that makes the credited premiums
+  // average to zero is the credibility-weighted one, sum(w Z x) / sum(w Z)
+  // (Buhlmann & Straub 1970, the collective estimate); the same for growth.
+  let ws = 0, ms = 0, mg = 0;
+  for (let j = 0; j < sig.length; j++) {
+    if (!(bk.stock[j] > 0)) continue;
+    const wz = bk.stock[j] * credOf(j);
+    ws += wz; ms += wz * sig[j]; mg += wz * seen.g[j];
+  }
+  ms /= ws; mg /= ws;
+  // the growth is a year's change already (tickLocBeliefs)
+  return {
+    prem: sig.map((s, j) => bk.stock[j] > 0 ? credOf(j) * RISK_PRICE * (s - ms) : 0),
+    g: seen.g.map((x, j) => bk.stock[j] > 0 ? credOf(j) * (x - mg) / fill : 0),
+  };
+}
+
+/**
+ * WHAT THE MARKET CHARGES FOR THIS BUILDING'S LOCATION RISK — ONE ANSWER
+ * (2026-11-29). The premium in points of yield its band's income swing
+ * earns (locRiskTable), and the band's income growth against the class.
+ * Every buyer adds the premium to its required yield (propmarket.ts
+ * dealView / valueTo), and the appraiser adds the same premium to the
+ * building's cap (capRateFor) — so the dev desk's exit yield, the land
+ * residual and every lender's appraisal read it too.
+ *
+ * It had two answers. The buyers charged this premium; the appraiser read
+ * location off a log-linear slope in the address's demand fitted to the
+ * prints (capFit), which cannot carry a premium that is not a line in the
+ * address — industrial's runs -1.9 points at band 5 and +3.0 at band 7 on
+ * seed 12007, while the grid gave the top addresses a cap 2.8% (log) lower.
+ * So the bids on a let building scattered around its appraisal by the
+ * premium: corr(best eligible bid / appraisal, premium) = -0.90 office,
+ * -0.95 industrial (tools/value-parity.mjs, months 12-60), and the value-add
+ * bot's let sheds in bands 7-8 drew 0.44-0.64 of their appraisal.
+ *
+ * The appraiser's practice is the sales-comparison grid: a market cap from
+ * comparable sales, each adjusted for how the subject differs, location
+ * first (Appraisal Institute, The Appraisal of Real Estate, 14th ed., chs.
+ * 18 and 23, market extraction). The comps are buyers' prices, so each
+ * already carries the premium of the place it traded: the appraiser takes
+ * each comp's own premium out before it enters the grid (propmarket.ts
+ * capSee, `lp`) and adds the subject's — the paired-sales adjustment for
+ * location, at the price the market charges for it. The grid's slopes are
+ * then what location, condition and spec are worth beyond that risk.
+ */
+export function locRiskPremium(e: Econ, rec: ParcelRecord, k: BuiltClass, condIdx?: number): { prem: number; g: number } {
+  const t = e.locRisk?.[k];
+  if (!t || rec.class === "land" || !(rec.bldgArea > 0)) return { prem: 0, g: 0 };
+  const b = Math.max(0, Math.min(N_BANDS - 1, Math.floor(overallScore(rec, e, k, condIdx) / 10)));
+  return { prem: t.prem[b] ?? 0, g: t.g[b] ?? 0 };
+}
+
 /**
  * THE APPRAISER'S CAP RATE FOR THIS BUILDING: comps plus income.
  *
  * The class's cap rate is what its closed deals say (propmarket.ts
- * tickCapRead: the appraisers' index of the prints, restated to a reference
- * building through a time-dummy hedonic grid), and this building's is that read moved by the adjustment grid
+ * tickCapRead: the appraisers' index of the prints, each net of its own
+ * location risk premium, restated to a reference building through a
+ * time-dummy hedonic grid), and this building's is that read moved by the adjustment grid
  * the same prints were fitted to — location, condition and spec, each worth
- * whatever the buyers who closed actually paid for it (econ.capFit). Before
- * any print exists the grid is flat and the read is the opening survey's.
+ * whatever the buyers who closed actually paid for it (econ.capFit) — plus
+ * the premium the market charges for this building's location risk
+ * (locRiskPremium, the one every buyer adds to its yield). Before any print
+ * exists the grid is flat and the read is the opening survey's; before two
+ * years of the bands' record the premium is nothing.
+ *
+ * The class read is the ordinary building's: the premiums average to
+ * nothing over the class's stock (locRiskTable), so the reference cap is the
+ * cap of a building at the class's average risk.
  *
  * Nothing here is a spread asserted by a formula: the location, quality,
  * spec, reserve and product spreads and the floor over the ten-year
@@ -3885,13 +4000,14 @@ export function capRateFor(rec: ParcelRecord, econ: Econ, condition: Condition, 
   const base = rec.class === "land" ? 6 : blend(rec, econ.capRate) || 6;
   const cls = (rec.class === "land" ? "office" : rec.class) as BuiltClass;
   const b = econ.capFit?.[cls];
-  if (!b) return clamp(base, 2, 20);
-  const loc = Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100));
   const q = condIdx ?? COND_CENTRE[condition] ?? 0.65;
+  const risk = locRiskPremium(econ, rec, cls, q).prem;
+  if (!b) return clamp(base + risk, 2, 20);
+  const loc = Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100));
   const spec = rec.buildSpec ?? 0.5;
   // the reference building (propmarket.ts CAP_REF_X): mid location, standard, market spec
   const adj = b[0] * (loc - 0.5) + b[1] * (q - 0.6) + b[2] * (spec - 0.5);
-  return clamp(base * Math.exp(adj), 2, 20);
+  return clamp(base * Math.exp(adj) + risk, 2, 20);
 }
 
 
@@ -5651,6 +5767,8 @@ export interface HoldingValueParts {
   noi: number;
   /** the class's cap index (econ.capRate, blended by use), and this building's own (capRateFor) — shares */
   capIdx: number; cap: number;
+  /** the location risk premium inside `cap` (locRiskPremium), a share: what the market charges for this band's income swing */
+  locPrem: number;
   /** the all-in yield the stabilised income is capitalised at (cap + the owner's tax), share */
   yAll: number;
   /** the building at a stabilised roll: stabilised NOI / yAll */
@@ -5673,7 +5791,7 @@ export interface HoldingValueParts {
 
 function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: number): HoldingValueParts {
   const dirt = (value: number): HoldingValueParts => ({
-    value, building: false, noi: 0, capIdx: 0, cap: 0, yAll: 0, stab: 0, gapF: 0, gapC: 0, vacN: 0, Df: 0, Dc: 0, Dm: 0,
+    value, building: false, noi: 0, capIdx: 0, cap: 0, locPrem: 0, yAll: 0, stab: 0, gapF: 0, gapC: 0, vacN: 0, Df: 0, Dc: 0, Dm: 0,
     blended: value, firstUp: value, marked: value, abate: 0, floor: value, tAbPv: 0, groundPv: 0,
   });
   // Ground-leased fee: callers with the lease record should use leasedFeeValue.
@@ -5803,7 +5921,9 @@ function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: nu
     : 0;
   return {
     value: h.groundRentOut ? Math.max(0, freehold - groundPv) : freehold,
-    building: true, noi: contractNoi, capIdx: (blend(rec, econ.capRate) || 6) / 100, cap, yAll, stab: stabilized,
+    building: true, noi: contractNoi, capIdx: (blend(rec, econ.capRate) || 6) / 100, cap,
+    locPrem: locRiskPremium(econ, rec, rec.class as BuiltClass, h.condIdx ?? COND_CENTRE[h.condition] ?? 0.65).prem / 100,
+    yAll, stab: stabilized,
     gapF: tr.gapF, gapC: tr.gapC, vacN: tr.vacN, Df: tr.Df, Dc: tr.Dc, Dm: tr.Dm,
     blended, firstUp, marked, abate, floor, tAbPv: tAb?.pv ?? 0, groundPv,
   };

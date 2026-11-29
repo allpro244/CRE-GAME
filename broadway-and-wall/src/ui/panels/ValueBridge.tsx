@@ -26,8 +26,9 @@ export function bridgeLine(key: BridgeKey, br: Bridge): { label: string; tip: st
       tip: "Stabilised NOI at the occupancy this corner runs at, over this building's cap plus the owner's tax.",
     };
     case "buildingCap": return {
-      label: `This building's cap ${pct(p.cap)} (location, condition, spec)`,
-      tip: "The class cap adjusted for this building's location, condition and spec, on the same fit to closed trades.",
+      label: `This building's cap ${pct(p.cap)} (location, condition, spec`
+        + (Math.abs(p.locPrem ?? 0) >= 0.0005 ? `; location risk ${p.locPrem > 0 ? "+" : "−"}${pct(Math.abs(p.locPrem))})` : ")"),
+      tip: "The class cap adjusted for this building's location, condition and spec, on the same fit to closed trades, plus the premium buyers charge for how far income has swung in this part of the market against the class (credited where it has swung less). Every buyer adds the same premium to its yield.",
     };
     case "flatsRoll": {
       const f = i.flatsVsMkt ?? 0;

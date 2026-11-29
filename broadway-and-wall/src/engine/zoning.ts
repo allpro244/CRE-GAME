@@ -231,7 +231,9 @@ function findingsOf(
   // (d) NOT SELF-CREATED: relief already won here and not built.
   const priorUnused = (s.variance?.[bbl] ?? 0) > 0 && use.builtFar < current * envelopeRealisation(rec);
   const grant = +Math.max(0, grantTo - env).toFixed(2);
-  const why: VarianceWhy = !need ? "need" : priorUnused ? "prior" : !character ? "neighbourhood" : grant > 0 ? "granted" : "nil";
+  // A scheme that needs no more than the envelope has is refused for that,
+  // not for the block's character (the read would name a density nobody asked for).
+  const why: VarianceWhy = !need ? "need" : priorUnused ? "prior" : !(grant > 0) ? "nil" : !character ? "neighbourhood" : "granted";
   const granted = why === "granted";
   return { need, grantTo, grant: granted ? grant : 0, blockFar: +blockFar.toFixed(2), character, priorUnused, granted, why };
 }

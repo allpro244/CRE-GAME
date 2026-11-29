@@ -803,7 +803,7 @@ export function moveCostPsfYr(e: Econ, k: Comm, termM: number, firm?: Tenant): n
  * nowhere else to go pays what is posted. Never under the chosen landlord's
  * own reservation, never over its post.
  */
-export function bargain(best: Option, second: Option | undefined): number {
+export function bargain(best: DealSide, second: DealSide | undefined): number {
   if (!second) return best.post;
   // THE FIRM'S CEILING HERE: the rent r at which it is as well off as at the
   // runner-up at that landlord's reservation. Its surplus here at r is
@@ -816,8 +816,34 @@ export function bargain(best: Option, second: Option | undefined): number {
   // sign right, priced the player's tenants against a discount no street
   // landlord ever gave (a sitting tenant's renewal letter at a median 0.61x
   // the player's market in a 20-year playthrough; 0 renewals).
-  const rMax = best.post + (best.joint - second.joint) - (second.post - second.res);
+  const rMax = walkAway(best, second);
   return Math.max(best.res, Math.min(best.post, (best.res + rMax) / 2));
+}
+
+/** What `bargain` and `dealEff` read off an option: the landlord's post and reservation, effective, and the firm's surplus there at the post. */
+export type DealSide = Pick<Option, "post" | "joint" | "res">;
+
+/**
+ * THE MOST A FIRM PAYS FOR THE SPACE IT CHOSE, effective $/sf a year: the rent
+ * at which it is as well off as at its runner-up gone to that landlord's
+ * reservation (`bargain`'s ceiling), or, with no runner-up, as with no space
+ * this month (its surplus at zero: post + joint). A firm writing a letter on
+ * the player's suite holds this as its reservation (leasing.ts resNE).
+ */
+export function walkAway(best: DealSide, second: DealSide | undefined): number {
+  return second ? best.post + (best.joint - second.joint) - (second.post - second.res) : best.post + best.joint;
+}
+
+/**
+ * WHERE A FIRM SIGNS WITH THE LANDLORD IT CHOSE, effective $/sf a year: the
+ * bargain between its first choice and its runner-up, never above the most it
+ * would pay there (post + joint, its surplus at zero), nor below what that
+ * landlord will take (`res`). The street signs here (streetRolls.ts, an
+ * uncontested suite) and a letter on the player's suite opens here
+ * (leasing.ts, a tour carries the firm's option and its runner-up).
+ */
+export function dealEff(best: DealSide, second: DealSide | undefined): number {
+  return Math.max(best.res, Math.min(bargain(best, second), best.post + best.joint));
 }
 
 /**

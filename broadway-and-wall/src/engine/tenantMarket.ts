@@ -816,7 +816,7 @@ export function bargain(best: DealSide, second: DealSide | undefined): number {
   // sign right, priced the player's tenants against a discount no street
   // landlord ever gave (a sitting tenant's renewal letter at a median 0.61x
   // the player's market in a 20-year playthrough; 0 renewals).
-  const rMax = walkAway(best, second);
+  const rMax = firmWalkAway(best, second);
   return Math.max(best.res, Math.min(best.post, (best.res + rMax) / 2));
 }
 
@@ -830,7 +830,7 @@ export type DealSide = Pick<Option, "post" | "joint" | "res">;
  * this month (its surplus at zero: post + joint). A firm writing a letter on
  * the player's suite holds this as its reservation (leasing.ts resNE).
  */
-export function walkAway(best: DealSide, second: DealSide | undefined): number {
+export function firmWalkAway(best: DealSide, second: DealSide | undefined): number {
   return second ? best.post + (best.joint - second.joint) - (second.post - second.res) : best.post + best.joint;
 }
 

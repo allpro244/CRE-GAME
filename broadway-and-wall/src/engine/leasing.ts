@@ -50,7 +50,7 @@ import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locO
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery } from "./value";
 import { overallScore, scoreRentMult, N_BANDS, askPctOfStance } from "./value";
-import { recordLease, compsPackage, creditOfSize, leaseShape, dealEff, walkAway } from "./tenantMarket";
+import { recordLease, compsPackage, creditOfSize, leaseShape, dealEff, firmWalkAway } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
 import { drawLoc, locAvailable, spendable, fundableNow, fundAndBook, operatingReserve, drawLineInPlace, parkedOnLine } from "./credit";
@@ -2379,7 +2379,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // (this suite) and its runner-up. The letter opens at the street's
         // deal between them (tenantMarket.ts dealEff: the bargain, never
         // under what this book will take nor over the firm's most) and the
-        // firm holds the most it pays here (`walkAway`) as its reservation.
+        // firm holds the most it pays here (`firmWalkAway`) as its reservation.
         // It re-shopped the street with a fresh taste for this suite: one
         // average draw against the street's best of SHORTLIST, so the firm
         // forgot why it chose the building, and five letters in twelve opened
@@ -3621,7 +3621,7 @@ export function letterTerms(postFace: number, eff: number, fitPsf: number, termM
  * WHAT A TOURING FIRM OPENS AT, from why it came (Econ.playerTours: the option
  * its broker ranked first, this suite, and its runner-up): the street's deal
  * between the two (`dealEff`) as a share of the post it saw (`bid`), and the
- * most it pays here (`walkAway`), read against the post the letter carries
+ * most it pays here (`firmWalkAway`), read against the post the letter carries
  * now (`postEff`). The firm's taste for the suite rides along onto its lease.
  */
 export function tourOpen(
@@ -3631,7 +3631,7 @@ export function tourOpen(
 ): { bid: number; res: number; tasteU: number | undefined } {
   return {
     bid: Math.min(1, dealEff(opt, alt) / opt.post),
-    res: walkAway(opt, alt) * postEff / opt.post,
+    res: firmWalkAway(opt, alt) * postEff / opt.post,
     tasteU: opt.u,
   };
 }

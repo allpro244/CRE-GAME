@@ -7,7 +7,7 @@
 // runner-up, and the letter opens where the street would have signed the same
 // firm (tenantMarket.ts dealEff: the bargain between the two, never under the
 // landlord's reservation nor over the firm's most), holding the most it pays
-// here (walkAway) as its reservation. It used to re-shop the street with a
+// here (firmWalkAway) as its reservation. It used to re-shop the street with a
 // fresh taste for the suite (offerForPlayer): one average draw against the
 // street's best of SHORTLIST, so five letters in twelve opened at 0.45-0.53
 // of the post behind a 0.4 floor (seed 12007, a half-emptied roll).

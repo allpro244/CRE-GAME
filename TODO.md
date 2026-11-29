@@ -118,3 +118,8 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 
 ## Desk parity after the investor-class fix (2026-11-29)
 - [ ] test/desk-parity.mjs "the town would start ... (town read >= 0.95)" fails 5/6 on seed 12007 after f8743743: Ashcombe Estate Co. (foreign, now allowed industrial) started an industrial scheme at a town read of 0.94. townBuilderRead under-reads this builder type by a few points; find which term (its equity cost or hurdle) differs from the path that actually started the job, and make them one.
+
+## Leasing follow-ups (2026-11-29, merged 0d4e0524)
+- [ ] C3 (design the wave-2 leasing design): the mainland opening ask (ask0) should be built from struck rents, not an asserted level. Not implemented.
+- [ ] The flats market rent the city's builders book (dev.ts merchantBook rent0) jumped 3-6% month to month on seed 12007 (desk-parity prints month-before vs month-of NOI); measure again after A2/A1/B and find the mechanism if it persists.
+- [ ] Leasing A2/A1/B merged without an independent adversarial review; verified by tests only.

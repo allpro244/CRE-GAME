@@ -1435,7 +1435,12 @@ export function paydownLoan(
   const recNow = resolveRec(parcels, next, bbl);
   let cured = false;
   if (recNow && (loan.dscrFail || (loan.breachMs ?? 0) > 0)) {
-    const d2 = loan.minDSCR > 0 ? dscr(recNow, next, h) : null;
+    // Coverage is in breach only on the record of a failed quarter-end test
+    // (dscrFail). An LTV-only breach is cured by an LTV cheque, the same rule
+    // tickLoan's automatic cure applies (equityCureNeed `coverage: false`, its
+    // re-test reads coverage only when dFail): reading today's T-12 here left a
+    // hand-written LTV cure trapped where the automatic one was released.
+    const d2 = loan.minDSCR > 0 && loan.dscrFail ? dscr(recNow, next, h) : null;
     const l2 = ltvTested(loan) ? ltv(recNow, next, h) : null;
     if ((d2 === null || d2 >= loan.minDSCR) && (l2 === null || l2 <= loan.maxLTV)) {
       loan.sweep = false;

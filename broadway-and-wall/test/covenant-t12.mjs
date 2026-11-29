@@ -148,5 +148,29 @@ console.log("\n(v) — the trap lifts after two passing quarters, not two months
   check(lift !== null && lift - m0 >= 4 && isQ(lift) && tests === 2, `on the second passing quarter-end test: ${lift - m0} months after the trap stood, ${tests} tests (never two months)`);
 }
 
+console.log("\n(vi) — a hand-written cure follows the same rule as the automatic one\n");
+{
+  // An LTV-only breach (no failed quarter-end coverage test on the record):
+  // a paydown that puts LTV back onside lifts the trap, whatever today's T-12
+  // reads — tickLoan's automatic cure does exactly that (equityCureNeed
+  // `coverage: false`). With a failed coverage test standing, an LTV cheque
+  // alone does not.
+  const run = (dscrFail) => {
+    const s = structuredClone(g);
+    const h = s.holdings[B], L = h.loan, R = E.resolveRec(parcels, s, B);
+    L.minDSCR = 9;                      // today's T-12 is far under it
+    L.maxLTV = Math.max(0.05, (E.ltv(R, s, h) ?? 0) - 0.05);   // LTV in breach
+    L.sweep = true; L.breachMs = 2; L.cleanQs = 0;
+    if (dscrFail) L.dscrFail = true; else delete L.dscrFail;
+    L.prepay = "open"; L.prepayUntilM = s.month - 1;
+    const r = E.paydownLoan(s, parcels, B, Math.ceil(L.balance * 0.25));
+    const h1 = r.s.holdings[B];
+    return { err: r.err, sweep: h1.loan.sweep, ltvOk: (E.ltv(R, r.s, h1) ?? 1) <= L.maxLTV };
+  };
+  const a = run(false), b = run(true);
+  check(!a.err && a.ltvOk && !a.sweep, `LTV-only breach: a paydown that cures LTV lifts the sweep (${a.err ?? `sweep ${a.sweep}`})`);
+  check(!b.err && b.ltvOk && b.sweep, `coverage breach on the record: an LTV cheque alone leaves the trap (${b.err ?? `sweep ${b.sweep}`})`);
+}
+
 console.log(bad ? `\n${bad} check(s) failed.` : "\nAll checks pass.");
 process.exit(bad ? 1 : 0);

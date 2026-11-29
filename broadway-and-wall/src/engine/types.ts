@@ -1595,8 +1595,12 @@ export interface VarianceApplication {
   filedM: number;
   decideM: number;
   cost: number;
+  /** FAR asked for over the envelope the site had at filing. */
   grant: number;
-  odds: number;
+  /** The envelope asked for; the board's findings are read at it (zoning.ts varianceFindings). Absent on applications filed before 2026-11-28. */
+  targetFar?: number;
+  /** Old saves: the odds of the coin the board used to toss. Not read. */
+  odds?: number;
 }
 
 /**
@@ -4457,7 +4461,7 @@ export interface GameState {
    * on the land panel for years afterwards, the way a refusal actually sits
    * over a property while everybody waits for the board to change its mind.
    */
-  varianceLog?: Record<string, { m: number; granted: boolean; far: number; cost: number }>;
+  varianceLog?: Record<string, { m: number; granted: boolean; far: number; cost: number; asked?: number; why?: import("./zoning").VarianceWhy }>;
   /** Pending hearings keyed by property; separate sites may run concurrently. */
   varianceApps?: Record<string, VarianceApplication>;
   // ---- LAND DEVELOPMENT (landdev.ts; the region map, Phase 2) ----

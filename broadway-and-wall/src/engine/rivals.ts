@@ -29,11 +29,11 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES } from "./investors";
+import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Rival, RivalStyle } from "./types";
+import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Listing, Rival, RivalStyle } from "./types";
 import { firmOverheadAnnual, monthLabel, START_YEAR } from "./types";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
@@ -56,7 +56,7 @@ import { FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
-import { dealView, maxPrice, bidderOf, sellerTerms, bidRound, forcedSalePrice, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING } from "./propmarket";
+import { dealView, maxPrice, bidderOf, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING } from "./propmarket";
 import { why } from "./why";
 import { beliefOf, beliefSignals } from "./beliefs";
 import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE } from "./tax";
@@ -3125,28 +3125,71 @@ function streetQuartileEquity(s: GameState): number | undefined {
  * with the firm against the street over five years, the same term a spinout's
  * first close carries — no larger than what the pools have left. A raise too
  * small to be a fund is not a raise (the founders' quarter-of-a-close rule).
+ *
+ * A FIRM RAISES FROM THE MONEY IT IS (2026-11-28, playtest wave 2). The band
+ * ladder is how a sponsor sells a fund to outside LPs on its record. It is the
+ * wrong test for a life company's general account, a pension plan, an
+ * open-end core fund's institutions, a listed REIT's follow-on or a family's
+ * own money: those firms ARE the "Large pensions, insurers..." / "Endowments
+ * and smaller pensions" / "Family offices" money (OWN_POOLS). Gated by the
+ * band, every core, family and REIT firm of seed 12007 was rated Unknown or
+ * Emerging — Unknown opens nothing, Emerging only the savers' local pool, $2
+ * in years 0-1 — so none raised a dollar after spending its opening cash in
+ * months 0-4, the pensions' and endowments' $53M a year went unraised through
+ * month 24, and by month 8 every one of them sat at its cash reserve: the
+ * tape's rooms held no cheap-capital bid, and developers and vultures won them
+ * at 9.9-12.3% caps against a 7.3-9.5% market (the playtest's F21: six bids on
+ * a let building 29% under its appraisal at 13-14% caps). The same firms given
+ * cash bid 6.7-7.9%. Their own pools open whatever the band, shared PRO RATA
+ * to the equity of the firms that are that money (institutional allocations
+ * follow AUM) — not in roster order, which would hand the first five core
+ * firms on the list the year's institutional money each January; what is left
+ * after them comes from the band's pools as before. A GP sponsor (pe, opp,
+ * vulture, merchant, developer, slumlord, foreign, owner-user) keeps the
+ * ladder, and so does the player, whose own circle is friends and family.
  */
 function maybeSuccessorFunds(s: GameState) {
   const { product, pitch } = firmEntryPitch(s);
   if (!(product > 0 && pitch > 0)) return;
   const street = streetFiveYearReturn(s);
+  const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined);
+  // each own pool's claimants: the equity of every firm that is that money
+  const claimEq: Partial<Record<OwnPool, number>> = {};
   for (const r of livingRivals(s)) {
-    if (r.builderProf || r.wave || r.stressMs || r.failedM !== undefined) continue;
+    if (!raising(r)) continue;
+    const eq = eqOf(r);
+    if (!(eq > 0)) continue;
+    for (const id of OWN_POOLS[r.style] ?? []) claimEq[id] = (claimEq[id] ?? 0) + eq;
+  }
+  const pool = investorPool(s);
+  for (const r of livingRivals(s)) {
+    if (!raising(r)) continue;
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
     const dry = Math.max(0, freeCash(s, r)) + Math.max(0, r.uncalled ?? 0);
     if (dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
+    const own = OWN_POOLS[r.style] ?? [];
     const band = rivalBand(s, r);
-    const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band)).map((t) => t.id);
-    if (!ids.length) continue;
-    const poolAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
+    const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
+    if (!ids.length && !own.length) continue;
+    // its share of its own pools this year, and what of them is left
+    // An allocation is a year's budget: a firm that already raised this pool
+    // year has had (at least) that much of its share — its last raise, which
+    // may have included band money, is counted against it whole.
+    const yearShare = own.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0) * eq / Math.max(1, claimEq[id] ?? eq), 0);
+    const raisedThisYear = r.fundM !== undefined && Math.floor(r.fundM / 12) === pool.yr ? Math.max(0, r.fundSize ?? 0) : 0;
+    const ownShare = Math.max(0, yearShare - raisedThisYear);
+    const ownAvail = Math.min(ownShare, own.reduce((a, id) => a + poolLeft(s, id), 0));
+    const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;
     const rec = fiveYearReturn(s, r);
     const w = rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
     const want = prior * w;
-    const equity = Math.round(Math.min(want, poolAvail));
+    const equity = Math.round(Math.min(want, ownAvail + bandAvail));
     if (!(equity > 0) || equity < 0.25 * prior) continue;
-    drawRivalRaise(s, equity, ids);
+    const fromOwn = Math.round(Math.min(equity, ownAvail));
+    if (fromOwn > 0) drawRivalRaise(s, fromOwn, own);
+    if (equity - fromOwn > 0) drawRivalRaise(s, equity - fromOwn, ids);
     // Commitments, not cash: the reserve is held back for follow-ons, the
     // middle of the 30-50% practice the founders' first close draws from.
     const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
@@ -3158,10 +3201,29 @@ function maybeSuccessorFunds(s: GameState) {
     r.fundDeployed = 0;
     delete r.fundEndM;
     r.funds = (r.funds ?? 1) + 1;
-    milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
-    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
+    // in the words of the money it is
+    const what = r.style === "reit" ? `completed a share offering of ${money(equity)}`
+      : r.style === "core" ? `took in ${money(equity)} of new commitments`
+      : r.style === "family" ? `drew ${money(equity)} more from the family`
+      : `closed its Fund ${r.funds} at ${money(equity)}`;
+    milestone(s, r, r.style === "reit" || r.style === "core" || r.style === "family" ? `Raised ${money(equity)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})` : `Closed Fund ${r.funds} at ${money(equity)}`);
+    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
   }
 }
+/** The investor types whose own capital a firm of this kind manages (maybeSuccessorFunds). */
+type OwnPool = Exclude<InvestorSource, "ff">;
+/**
+ * WHOSE MONEY A FIRM IS: the investor types whose own capital this kind of
+ * firm manages, open to it whatever its band. A sponsor sells a fund to
+ * outside LPs on its record (the band ladder); a life company, a pension plan
+ * or an open-end core fund is that institutional money, a listed REIT sells
+ * its shares mostly to institutions, a family office invests the family's.
+ * [D: investors.ts INVESTOR_TYPES labels; the roster's own descriptions,
+ * rivals.ts FIRMS; S~: the NCREIF ODCE funds' investors are pension plans,
+ * insurers and endowments; Nareit: listed REIT shares are mostly held by
+ * institutions]
+ */
+const OWN_POOLS: Partial<Record<RivalStyle, OwnPool[]>> = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
 const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */
@@ -4647,10 +4709,12 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   const deedV = conveyedValue(s, worst.rec, worst.bbl, true, assetGrade(r, worst.rec));
   const ask = reoAsk(s, deedV, owed, desk);
   const loanBasis = Math.min(deedV, Math.max(0, owed));
-  // The courthouse price, and the borrower's surplus over the debt.
+  // The courthouse price, and the borrower's surplus over the debt: only a
+  // third party's bid over the desk's credit bid leaves one (propmarket.ts
+  // foreclosureSale — the same function the player's foreclosures run).
   if (surplus) {
-    const sale = forcedSalePrice(s, parcels, worst.rec, worst.bbl, deedV);
-    surplus = Math.max(0, Math.round(sale - Math.max(0, owed)));
+    const sale = foreclosureSale(s, parcels, worst.rec, worst.bbl, deedV, Math.max(0, owed));
+    surplus = sale.bid ? Math.max(0, Math.round(sale.px - Math.max(0, owed))) : 0;
     r.cash += surplus;
   }
   s.listings.push({
@@ -5998,6 +6062,22 @@ export function dealCallable(s: GameState, r: Rival): number {
   return rivalPeriodOpen(s, r) ? r.uncalled : 0;
 }
 
+/**
+ * THE CAPITAL CALL THAT COVERS A SHORTFALL. A partnership calls in amounts of
+ * at least $100K (callCapital: nobody convenes a partnership for pocket money),
+ * so a gap smaller than that is met by calling the minimum, and the excess sits
+ * in the firm's account. Refusing to call at all (the old `c0 >= 100_000 ? c0
+ * : 0`) left a fund with $912K uncalled unable to close a $36K gap: its bid
+ * stood on the list (affordable counts the whole uncalled), and it withdrew at
+ * signing (seed 4242, test/visible-buyers). Zero when nothing is short or the
+ * fund can no longer call the minimum.
+ */
+export function callForShort(s: GameState, r: Rival, short: number): number {
+  if (!(short > 0)) return 0;
+  const c = Math.min(dealCallable(s, r), Math.max(short, 100_000));
+  return c >= 100_000 ? c : 0;
+}
+
 function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number) {
   const closing = Math.round(price * BUY_CLOSING);
   const equity = price - debt;
@@ -6013,8 +6093,7 @@ function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: num
   const need = equity + reserve + closing;
   // the LPs' money first (a capital call, at least a partnership's minimum), then the corporate line
   const short = Math.max(0, need - r.cash);
-  const c0 = Math.min(dealCallable(s, r), short);
-  const call = c0 >= 100_000 ? c0 : 0;
+  const call = callForShort(s, r, short);
   return { debt, equity, reserve, need, call, draw: Math.max(0, Math.min(room, need - r.cash - call)), aum };
 }
 
@@ -6062,11 +6141,66 @@ export function contractedEquity(s: GameState, r: Rival, exceptBbl?: string): nu
     // offer sit on the player's desk while its cash went elsewhere, so the
     // player accepted and the firm withdrew at signing (test/sale-instructions,
     // once signing re-checked the bidder's funds).
-    if (!o || o.firmId !== r.id || h.bbl === exceptBbl) continue;
+    //
+    // SO IS A LIVE BID ON YOUR MARKETED SALE (2026-11-29). A bid on the list
+    // on your desk comes with the same proof of funds, and the bidder holds the
+    // allocation until you answer or the list goes stale. Without it a firm bid
+    // on your building and spent the same cash on the tape that month: seed
+    // 4242 (test/visible-buyers), once the REITs could raise (OWN_POOLS), the
+    // one bidder on a $489K block of flats bid $497K, bought four apartment
+    // buildings on the tape the same month, and withdrew when you took its bid.
+    if (h.bbl === exceptBbl) continue;
+    let price = o && o.firmId === r.id ? o.price : 0;
+    for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === r.id) price = Math.max(price, b.price);
+    if (!(price > 0)) continue;
     // The firm's own leverage on the price, and the 2% closing.
-    held += Math.round(o.price * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(o.price * BUY_CLOSING);
+    held += Math.round(price * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(price * BUY_CLOSING);
   }
   return held;
+}
+
+/**
+ * WHO TAKES A FORECLOSED DEED (2026-11-28). After a foreclosure sale
+ * (propmarket.ts foreclosureSale) the deed goes where the sale sent it:
+ *  - a third party's winning bid: that firm buys it (rivalBuys), or, should
+ *    it fail to close after all, the firm keenest on distress among those who
+ *    can pay the price; the print is a distress sale (the listing it closes
+ *    out of says so). If none can, the creditors hold it and list it at that
+ *    price, as they always did;
+ *  - a credit bid: the creditor holds title. A mortgagee holds it as REO
+ *    (receiverFor, booked at its credit bid, so lenders.ts settleReoSale trues
+ *    the charge-off up when it sells; `share` is the part of that bid that was
+ *    its own debt, when other creditors' claims rode on it); judgment creditors with no mortgage
+ *    list it too. No comp: nothing traded at arm's length.
+ * Returns the buying firm's name, or null when the creditors hold the deed.
+ * The player's deed must already be off the player's book (ownerOf).
+ */
+export function conveyForeclosed(
+  s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: { px: number; bid: boolean; winner?: Rival },
+  who: { seller: string; creditors: string; cond?: Condition; mark: number; reo?: { lender: string; loanBasis: number; reoLoss: number; share?: number } },
+): string | null {
+  const { seller: sellerName, mark, reo } = who;
+  s.listings = s.listings.filter((l) => l.bbl !== rec.bbl);
+  const listing = (ask: number, extra: Partial<Listing> = {}): Listing => ({ bbl: rec.bbl, ask, listedM: s.month, expiresM: s.month + 12, distress: true, ...extra });
+  if (sale.bid) {
+    const li = listing(sale.px);
+    s.listings.push(li);
+    const keen = (r: Rival) => (r.sheet ? r.sheet.distress : 50) * Math.max(0, r.cash);
+    let took = sale.winner ? rivalBuys(s, parcels, rec, sale.px, sale.winner, sellerName) : null;
+    if (!took) {
+      const able = rivalsWhoCanClose(s, parcels, rec, sale.px).sort((a, b) => keen(b) - keen(a))[0];
+      took = able ? rivalBuys(s, parcels, rec, sale.px, able, sellerName) : null;
+    }
+    if (took) { s.listings = s.listings.filter((l) => l !== li); return took.name; }
+    recordComp(s, rec, sale.px, who.creditors, sellerName, true, who.cond);
+    return null;
+  }
+  s.listings.push(listing(reoAsk(s, mark, reo?.loanBasis ?? 0, reo?.lender ?? ""), reo ? {
+    receiverFor: reo.lender, reason: "receiver", loanBasis: Math.round(reo.loanBasis), mark: Math.round(mark),
+    reoBook: Math.round(sale.px), reoLoss: Math.max(0, Math.round(reo.reoLoss)),
+    ...(reo.share !== undefined && reo.share < 1 ? { reoShare: Math.max(0, reo.share) } : {}),
+  } : {}));
+  return null;
 }
 
 /** Every firm on the street that could close on this building at this price. */

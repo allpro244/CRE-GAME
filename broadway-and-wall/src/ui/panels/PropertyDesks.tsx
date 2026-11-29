@@ -19,7 +19,7 @@ import {
   mergeCost, siteDeeds, siteLotArea, contiguousOwnedRoots, hasOwnedSiteNeighbor, assemblyPayoff,
 } from "@/engine/actions";
 import type { GroundReview } from "@/engine/types";
-import { varianceQuote, varianceUse } from "@/engine/zoning";
+import { varianceQuote, varianceUse, varianceFindings, findingsLine } from "@/engine/zoning";
 import { bareLandRec, leasedFeeValue } from "@/engine/value";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
@@ -824,6 +824,10 @@ function LandDeskLive({ bbl }: { bbl: string }) {
     : null;
   const app = game.varianceApps?.[bbl]
     ?? (game.varianceApp?.bbl === bbl ? game.varianceApp : null);
+  // THE BOARD DECIDES ON FINDINGS (zoning.ts varianceFindings): counsel's read
+  // of a pending application on today's record, at the envelope it asked for.
+  const appRead = app ? varianceFindings(game, parcels, bbl, app.targetFar ?? currentFar + app.grant) : null;
+  const vf = vq?.findings ?? null;
 
   // THE PLANNING BOARD. Available on anything you own, built or not — the
   // envelope is worth asking about whether or not there is already something
@@ -838,7 +842,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
       {app && (
         <div className="grid">
           <Row k="Pending application" v={`${app.grant.toFixed(1)} FAR · decision ${monthLabel(app.decideM)}`} strong />
-          <Row k="Odds as filed" v={`${(app.odds * 100).toFixed(0)}%`} />
+          {appRead && <Row k="Counsel reads" v={findingsLine(appRead)} bad={!appRead.granted} />}
         </div>
       )}
       {(() => {
@@ -849,7 +853,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
           <div className="grid">
             <Row
               k={v.granted ? "◆ Variance GRANTED" : "◇ Variance REFUSED"}
-              v={`${v.far.toFixed(1)} FAR asked · ${monthLabel(v.m)}${yrs >= 1 ? ` · ${yrs.toFixed(0)} yr${yrs >= 2 ? "s" : ""} ago` : ""}`}
+              v={`${v.granted ? `+${v.far.toFixed(1)} FAR${v.asked !== undefined && v.asked > v.far ? ` of ${v.asked.toFixed(1)} asked` : ""}` : `${(v.asked ?? v.far).toFixed(1)} FAR asked`} · ${monthLabel(v.m)}${yrs >= 1 ? ` · ${yrs.toFixed(0)} yr${yrs >= 2 ? "s" : ""} ago` : ""}${!v.granted && v.why ? ` · ${v.why === "need" ? "no hardship" : v.why === "neighbourhood" ? "out of character" : v.why === "prior" ? "earlier relief unbuilt" : "no relief needed"}` : ""}`}
               strong
               bad={!v.granted}
             />
@@ -871,22 +875,24 @@ function LandDeskLive({ bbl }: { bbl: string }) {
             onChange={setFarMultiple}
             format={() => `${vq.targetFar.toFixed(1)} FAR · ${farMultiple.toFixed(2)}× current · ${sf(Math.round(rec.lotArea * vq.targetFar))} GFA`}
             marks={[{ at: 1.34, label: "ordinary" }, { at: 2, label: "2×" }, { at: 3, label: "3×" }]}
-            hint={`Up to ${vq.maxFar.toFixed(1)} FAR here (${(vq.maxFar / vq.currentFar).toFixed(0)}× current). Larger asks: higher cost, longer, lower odds.`}
+            hint={`Up to ${vq.maxFar.toFixed(1)} FAR here (${(vq.maxFar / vq.currentFar).toFixed(0)}× current). Larger asks cost more and take longer; the board grants only what the best scheme needs.`}
           />
           {unused && <div className="hint">{unused}</div>}
           <div className="grid">
             <Row k="District envelope" v={`${Math.max(rec.farMaxComm, rec.farMaxRes).toFixed(1)} FAR${game.zoneAdj?.[rec.district] ? ` · rezoned to ${((game.zoneAdj[rec.district]) * 100).toFixed(0)}%` : ""}`} />
-            {(game.variance?.[bbl] ?? 0) > 0 && <Row k="Prior variance" v={`+${game.variance![bbl].toFixed(1)} FAR · lowers odds`} />}
+            {(game.variance?.[bbl] ?? 0) > 0 && <Row k="Prior variance" v={`+${game.variance![bbl].toFixed(1)} FAR${vf?.priorUnused ? " · unbuilt: the board will not add to it" : ""}`} bad={!!vf?.priorUnused} />}
             <Row k="Requested FAR" v={`${vq.targetFar.toFixed(1)} FAR total · +${vq.grant.toFixed(1)}`} strong />
             <Row k="Fees" v={usd(vq.cost)} />
-            <Row k="Decision" v={`${vq.months} mo · ${(vq.odds * 100).toFixed(0)}% odds`} bad={vq.odds < 0.3} />
+            <Row k="Hearing" v={`${vq.months} mo`} />
+            {vf && <Row k="Board's findings" v={`need ${vf.need ? "yes" : "no"} · neighbourhood ${vf.character ? "yes" : "no"} (densest on block ${vf.blockFar.toFixed(1)} FAR) · minimum relief to ${vf.grantTo.toFixed(1)} FAR${vf.priorUnused ? " · prior relief unused" : ""}`} />}
+            {vf && <Row k="Counsel reads" v={findingsLine(vf)} strong bad={!vf.granted} />}
             {vu?.adds && <Row k="Builder's residual" v={`$${vu.residualNowPsf.toFixed(0)} → $${vu.residualAtPsf.toFixed(0)}/sf of lot`} strong />}
           </div>
           {unused
             ? <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => applyVariance(bbl, vq.targetFar)}>File anyway · {usd(vq.cost)}</button>
             : <button className="btn" style={{ marginTop: 8 }} onClick={() => applyVariance(bbl, vq.targetFar)}>File for {vq.targetFar.toFixed(1)} FAR · {usd(vq.cost)}</button>}
           <div className="hint">
-            Fees non-refundable. Each prior grant lowers odds.
+            Fees non-refundable. The board decides on its findings at the hearing, on the record as it then stands: hardship (the envelope you have is what holds the site back), the block's character (it already carries that density), no relief already won and left unbuilt, and only the relief the best scheme needs.
           </div>
         </>
       )}

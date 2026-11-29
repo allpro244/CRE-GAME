@@ -54,7 +54,7 @@ import { productOf } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
-  livingRivals, paramsOf, fitOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, lineRoom, dealCallable,
+  livingRivals, paramsOf, fitOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, lineRoom, dealCallable, callForShort,
   minTicket, boughtLastYear, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, firmMargin, capForSpread, landBanker,
 } from "./rivals";
 import { dealsPerYear, misreadShare, VALUATION_SD } from "./competitorTraits";
@@ -451,7 +451,7 @@ export function affordable(s: GameState, r: Rival, v: DealView, b: Bidder): numb
   const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
   const room = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
   // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
-  const avail = r.cash - contractedEquity(s, r) + dealCallable(s, r) + room - reserve;
+  const avail = r.cash - contractedEquity(s, r, v.bbl) + dealCallable(s, r) + room - reserve;
   if (!(avail > 0)) return 0;
   const a = Math.min(v.debtA, b.ltvCap);
   const p1 = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
@@ -462,6 +462,49 @@ export function affordable(s: GameState, r: Rival, v: DealView, b: Bidder): numb
 export interface Bid { r: Rival; max: number; bid: number; uw: Underwriting; afford?: number }
 /** A bidder's walk-away: the lower of its own number and what it can fund — as far as it goes in a best and final (actions.ts buyListing, tickListingAbsorption). */
 export const walkOf = (b: Bid): number => Math.round(Math.min(b.max, b.afford ?? b.max) / 1000) * 1000;
+
+/**
+ * BEST AND FINAL: ONE LAW FOR EVERY MARKETED SALE (2026-11-28, playtest
+ * wave 2). The seller tells the top bidders there is a number to beat and
+ * takes one more from each. The finalists then play each other: each goes as
+ * far as it must to stay ahead and no further, never past its own walk-away
+ * (the lower of its number and what it can fund). So the finalist with the
+ * best walk-away ends at the most any other bidder in the room would pay — a
+ * rival finalist's walk-away, a standing bid's price (the cover) — and never
+ * under its own sealed bid; a lone bidder has nobody to beat and stands.
+ *
+ * A FINALIST AT ITS WALK-AWAY STANDS. A bidder whose own numbers still close
+ * at its bid does not withdraw a standing bid in a final: it says "that was
+ * our best" and stays in. Only one that can no longer close at its own number
+ * (walk < price, e.g. its money went elsewhere since) withdraws. Dropping a
+ * bidder at walk === price (the old rule in bestAndFinal) would, on the town's
+ * tape, drop the leader of 5 of 14 contested rooms at seed 12007 month 8 —
+ * firms that bid exactly what they can fund — and LOWER the price a final
+ * exists to raise.
+ *
+ * The player's own sale (actions.ts bestAndFinal), a player's lost final on a
+ * listing and the town's own tape (tickListingAbsorption) all run this. Pure:
+ * no draw, no state. `finalists` is how many the seller goes back to: the top
+ * three (bestAndFinal's own slice), or the whole room when it is an open one.
+ * `player` marks the player's entry: at an equal price and walk-away the firm
+ * leads, as when the seller refused the player for it.
+ */
+export function finalRound<T extends { price: number; walk: number; dropped?: boolean; player?: boolean; finalist?: boolean }>(xs: T[], finalists = 3): T[] {
+  const rank = (a: T, b: T) => (a.dropped ? 1 : 0) - (b.dropped ? 1 : 0) || b.price - a.price || b.walk - a.walk || (a.player ? 1 : 0) - (b.player ? 1 : 0);
+  const live = xs.filter((x) => !x.dropped).sort(rank);
+  const fin = live.slice(0, Math.max(0, finalists));
+  for (const f of fin) { f.finalist = true; if (f.walk < f.price) f.dropped = true; }
+  const standing = live.filter((x) => !x.dropped);
+  // every finalist's lift reads the room as it stood before anyone moved
+  const before = new Map(standing.map((x) => [x, { price: x.price, walk: x.walk }]));
+  for (const f of fin) {
+    if (f.dropped) continue;
+    let cover = 0;
+    for (const o of standing) if (o !== f) cover = Math.max(cover, o.finalist ? before.get(o)!.walk : before.get(o)!.price);
+    f.price = Math.round(Math.max(f.price, Math.min(f.walk, cover)));
+  }
+  return [...xs].sort(rank);
+}
 
 /**
  * WHAT A FIRM IS CHASING THIS MONTH (2026-11-20). A firm closes so many deals
@@ -655,9 +698,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // draws, and by month 24 nineteen of forty firms had shelved their plans
     // to pay debt down — selling, not buying.
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-    const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, r)));
-    const called = Math.min(dealCallable(s, r), short);
-    const draw = short - (called >= 100_000 ? called : 0);
+    const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, r, rec.bbl)));
+    const draw = Math.max(0, short - callForShort(s, r, short));
     if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > paramsOf(r).maxLtv - cushion) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
     bids.push({ r, max, bid, uw, afford });
@@ -675,15 +717,25 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
  * handing back the keys.
  */
 export function forcedSalePrice(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number): number {
-  if (!(mark > 0)) return 0;
+  return forcedSaleBid(s, parcels, rec, bbl, mark).px;
+}
+
+/** The forced sale's best bid (forcedSalePrice) and the firm that made it — the buyer a foreclosure conveys to. */
+export function forcedSaleBid(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number): { px: number; r?: Rival } {
+  if (!(mark > 0)) return { px: 0 };
   if (rec.class === "land" || !(rec.bldgArea > 0)) {
     const seller = ownerOf(s, bbl);
-    let best = 0;
-    for (const r of livingRivals(s)) if (r !== seller && !r.stressMs) best = Math.max(best, firmMaxPrice(s, r, rec));
-    return Math.min(mark, best);
+    let best = 0, who: Rival | undefined;
+    for (const r of livingRivals(s)) {
+      if (r === seller || r.stressMs) continue;
+      const v = firmMaxPrice(s, r, rec);
+      if (v > best) { best = v; who = r; }
+    }
+    return { px: Math.min(mark, best), r: who };
   }
   const round = bidRound(s, parcels, rec, { bbl, ask: mark, distress: true });
-  return Math.min(mark, round.bids[0]?.bid ?? 0);
+  const top = round.bids[0];
+  return { px: Math.min(mark, top?.bid ?? 0), r: top?.r };
 }
 
 /**
@@ -716,15 +768,34 @@ export function forcedSaleAsk(s: GameState, parcels: ParcelTable, rec: ParcelRec
  * 8 for the cycle, floored at 62), which priced a fire sale without asking
  * whether anyone in town had the money.
  *
- * When nobody bids, the foreclosing lender takes the deed by credit bid, and
- * the borrower is credited its fair value: a deficiency is the debt less the
- * greater of the sale price and the property's fair market value (NY RPAPL
- * 1371(2); most states have a fair-value rule). So an empty room clears at
- * the mark — and it is no comp, because nothing traded at arm's length.
+ * THE FORECLOSING CREDITOR BIDS ITS CLAIM (2026-11-28, playtest wave 2). At
+ * a foreclosure sale the creditor may bid what it is owed without putting up
+ * cash — a credit bid — and it takes the deed whenever nobody bids more. It
+ * bids at most its claim (a bid over the debt is cash out of its own pocket)
+ * and no more than the property is worth (the fair-value rule credits the
+ * borrower that much against any deficiency in any case: a deficiency is the
+ * debt less the GREATER of the sale price and fair market value [S: NY RPAPL
+ * §1371(2); most states have a fair-value rule]). So the sale goes to a third
+ * party only for a bid over min(mark, claim), and the borrower's surplus
+ * exists only above the claim. With nobody over it the creditor takes title
+ * at its credit bid: there is no surplus, and no comp, because nothing traded
+ * at arm's length.
+ *
+ * This read the rule backwards: an empty room cleared at the full mark, paid
+ * to the borrower, while a room with one low bid cleared at the bid — an empty
+ * courthouse beat a bidder (seed 12007 month 8: 29 of 60 buildings cleared at
+ * 100% of the mark, the 31 with a bid at 58-65%), and a low third-party bid
+ * under the creditor's claim was taken although the creditor would have
+ * outbid it. The rivals' foreclosure already paid surplus only over a third
+ * party's bid (rivals.ts); now every foreclosure runs this one function.
+ * `claim` is what the foreclosing creditors are owed, grossed up for the sale's
+ * costs where the caller nets them (sim.ts, facility.ts). No new constant.
  */
-export function foreclosureSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number): { px: number; bid: boolean } {
-  const best = forcedSalePrice(s, parcels, rec, bbl, mark);
-  return best > 0 ? { px: Math.round(best), bid: true } : { px: Math.round(Math.max(0, mark)), bid: false };
+export function foreclosureSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number, claim: number): { px: number; bid: boolean; winner?: Rival } {
+  const best = forcedSaleBid(s, parcels, rec, bbl, mark);
+  const credit = Math.min(Math.max(0, mark), Math.max(0, claim));
+  if (best.px > credit) return { px: Math.round(best.px), bid: true, winner: best.r };
+  return { px: Math.round(credit), bid: false };
 }
 
 // ---------------------------------------------------------------- the seller
@@ -1866,7 +1937,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     if (chase && !listed && r.sheet && !wouldChase(chase.get(r.id), max - li.ask)) continue;
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
     const room$ = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
-    const avail = r.cash - contractedEquity(s, r) + room$ - reserve;
+    const avail = r.cash - contractedEquity(s, r, rec.bbl) + room$ - reserve;
     if (!(avail > 0)) continue;
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;

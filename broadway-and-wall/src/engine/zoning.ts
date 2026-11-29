@@ -20,7 +20,8 @@
 //                lands you did very well without doing anything. The district
 //                walk that used to live in this file is gone.
 //   VARIANCE   — YOU act, on one site. Lawyers, hearings, months of waiting
-//                and a real chance of refusal. This is the natural partner to
+//                and a board that refuses unless the findings are made (need,
+//                character, minimum relief — decideVariance, no dice). This is the natural partner to
 //                assembling a site: you put the lots together, then you go
 //                and ask for the envelope that makes them worth putting
 //                together.
@@ -32,7 +33,6 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, VarianceApplication } from "./types";
 import { monthLabel, cloneState} from "./types";
 import { hash01 } from "./competitorTraits";
-import { rng } from "./market";
 import { resolveRec, landValue, demandLinear, landRead, landReadAsIf, envelopeRealisation, marketAppraisal, initialCondition } from "./value";
 import { recordPropertyEvent } from "./history";
 import { spendable, fundAndBook } from "./credit";
@@ -77,15 +77,15 @@ function pendingVariances(s: GameState): Record<string, VarianceApplication> {
   return s.varianceApp ? { [s.varianceApp.bbl]: s.varianceApp } : {};
 }
 
-/** What it costs to try, and what the odds actually are. */
-export function varianceQuote(
-  s: GameState, parcels: ParcelTable, bbl: string, targetFar?: number,
-) {
+/** What an application costs, how long it takes, and what it asks for (no findings: see varianceQuote). */
+function quoteCore(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: number) {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec || !rec.lotArea) return null;
   if (s.landmarks?.[bbl] !== undefined) return null;
   const land = landValue(rec, s.econ);
-  const current = Math.max(rec.farMaxComm, rec.farMaxRes, 2);
+  // the envelope the site has; the application's bounds start from at least 2 FAR
+  const env = Math.max(rec.farMaxComm, rec.farMaxRes);
+  const current = Math.max(env, 2);
   // ONE APPLICATION ASKS FOR A TENTH MORE AT LEAST AND THREE TIMES THE
   // CURRENT ENVELOPE AT MOST. Returned with the quote so the panel's slider
   // reads these bounds instead of restating them.
@@ -107,30 +107,57 @@ export function varianceQuote(
   // before.
   const scale = Math.sqrt(askShare / 0.34);
   // Prior relief is allowed — the board can bend again — but each FAR already
-  // won makes the next hearing harder and more expensive. There is no absolute
+  // won makes the next hearing longer and more expensive. There is no absolute
   // city ceiling on the envelope since 2026-10-12 (value.ts resolveRec, NO
   // CEILING ON THE ENVELOPE): one application may ask up to three times the
-  // current envelope (maxTarget; current already includes past variances), and
-  // this decay is what stops a patient refile loop — without it one once
-  // walked a parcel past forty.
+  // current envelope (maxTarget; current already includes past variances).
+  // What stops a patient refile loop now is the board's own findings
+  // (varianceFindings): relief only to the scheme that needs it, only to the
+  // density the block already carries, and none while earlier relief sits
+  // unbuilt.
   const already = s.variance?.[bbl] ?? 0;
   const priorCost = already > 0 ? 1.35 + 0.12 * already : 1;
-  const priorOdds = already > 0 ? Math.exp(-0.55 * already) : 1;
   const cost = Math.round(baseCost * scale * priorCost);
   const months = Math.round(9 + 6 * scale + (already > 0 ? 3 : 0));
-  const grant = +(target - current).toFixed(2);
-  // A site the neighbourhood already accepts as dense is an easier hearing
-  // than one on a quiet street.
-  const dense = clamp(demandLinear(rec.demandScore) / 130, 0.1, 0.75);
-  const ordinaryOdds = clamp(0.30 + dense, 0.08, 0.82);
-  // Asking beyond the old one-third request is possible, not free. Opposition
-  // compounds with the magnitude of relief; a 2× envelope has roughly half
-  // the ordinary odds and a 3× ask is a genuine long shot.
-  const odds = clamp(
-    ordinaryOdds * Math.exp(-1.1 * Math.max(0, askShare - 0.34)) * priorOdds,
-    0.02, 0.82,
-  );
-  return { cost, months, grant, targetFar: +target.toFixed(2), currentFar: current, odds, minFar: minTarget, maxFar: maxTarget };
+  // WHAT IS ASKED IS THE STEP FROM THE ENVELOPE THE SITE HAS to the target —
+  // the additive grant resolveRec applies once won (s.variance). It was
+  // measured from `current`, floored at 2, so on a lot under 2 FAR a grant
+  // fell short of its own target by the difference (no lot of the opening
+  // towns is under 2 FAR; a downzoned one can be).
+  const grant = +(target - env).toFixed(2);
+  return { rec, cost, months, grant, envFar: env, targetFar: +target.toFixed(2), currentFar: current, minFar: minTarget, maxFar: maxTarget };
+}
+
+/** The builder's read of a site at its envelope and at the envelope asked for (varianceUse), with the scheme the asked envelope buys. */
+function useCore(s: GameState, bbl: string, q: NonNullable<ReturnType<typeof quoteCore>>) {
+  const rec = q.rec;
+  // the same additive grant resolveRec applies once it is won (s.variance)
+  const recAt = { ...rec, farMaxComm: +(rec.farMaxComm + q.grant).toFixed(2), farMaxRes: +(rec.farMaxRes + q.grant).toFixed(2) };
+  const usable = (r: typeof rec) => envelopeRealisation(r) * Math.max(r.farMaxComm, r.farMaxRes);
+  const dirt = rec.class === "land" || !rec.bldgArea;
+  const residualNowPsf = landRead(rec, s.econ).builder;
+  const readAt = landReadAsIf(recAt, s.econ);
+  const residualAtPsf = readAt.builder;
+  const standingPsf = dirt ? 0
+    : marketAppraisal(s, rec, bbl, s.holdings[bbl]?.condition ?? initialCondition(rec)) / Math.max(1, rec.lotArea);
+  return {
+    builtFar: rec.lotArea > 0 ? rec.bldgArea / rec.lotArea : 0,
+    usableNow: usable(rec), usableAt: usable(recAt),
+    residualNowPsf, residualAtPsf, standingPsf, dirt,
+    adds: residualAtPsf > Math.max(residualNowPsf, standingPsf),
+    schemeAt: readAt.scheme,
+  };
+}
+
+/** What it costs to try, how long the board takes, and what counsel reads the board's findings to be today (varianceFindings). */
+export function varianceQuote(
+  s: GameState, parcels: ParcelTable, bbl: string, targetFar?: number,
+) {
+  const q = quoteCore(s, parcels, bbl, targetFar);
+  if (!q) return null;
+  const { rec: _rec, ...out } = q;
+  void _rec;
+  return { ...out, findings: findingsOf(s, parcels, bbl, q, useCore(s, bbl, q)) };
 }
 
 /**
@@ -154,23 +181,105 @@ export function varianceQuote(
  * envelope, so it is not a read of what the extra FAR would let someone build.
  */
 export function varianceUse(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: number) {
-  const q = varianceQuote(s, parcels, bbl, targetFar);
-  const rec = resolveRec(parcels, s, bbl);
-  if (!q || !rec) return null;
-  // the same additive grant resolveRec applies once it is won (s.variance)
-  const recAt = { ...rec, farMaxComm: +(rec.farMaxComm + q.grant).toFixed(2), farMaxRes: +(rec.farMaxRes + q.grant).toFixed(2) };
-  const usable = (r: typeof rec) => envelopeRealisation(r) * Math.max(r.farMaxComm, r.farMaxRes);
-  const dirt = rec.class === "land" || !rec.bldgArea;
-  const residualNowPsf = landRead(rec, s.econ).builder;
-  const residualAtPsf = landReadAsIf(recAt, s.econ).builder;
-  const standingPsf = dirt ? 0
-    : marketAppraisal(s, rec, bbl, s.holdings[bbl]?.condition ?? initialCondition(rec)) / Math.max(1, rec.lotArea);
-  return {
-    builtFar: rec.lotArea > 0 ? rec.bldgArea / rec.lotArea : 0,
-    usableNow: usable(rec), usableAt: usable(recAt),
-    residualNowPsf, residualAtPsf, standingPsf, dirt,
-    adds: residualAtPsf > Math.max(residualNowPsf, standingPsf),
-  };
+  const q = quoteCore(s, parcels, bbl, targetFar);
+  if (!q) return null;
+  const { schemeAt: _scheme, ...u } = useCore(s, bbl, q);
+  void _scheme;
+  return u;
+}
+
+/** Why the board decided as it did (varianceFindings). */
+export type VarianceWhy = "granted" | "need" | "neighbourhood" | "prior" | "nil";
+
+/** Each block's lots, once per parcel table (the board reads the block a site sits on). */
+const blockIndex = new WeakMap<ParcelTable, Map<string, string[]>>();
+function blockLots(parcels: ParcelTable, block: string): string[] {
+  let ix = blockIndex.get(parcels);
+  if (!ix) {
+    ix = new Map();
+    for (const p of Object.values(parcels)) {
+      const xs = ix.get(p.block);
+      if (xs) xs.push(p.bbl); else ix.set(p.block, [p.bbl]);
+    }
+    blockIndex.set(parcels, ix);
+  }
+  return ix.get(block) ?? [];
+}
+
+function findingsOf(
+  s: GameState, parcels: ParcelTable, bbl: string,
+  q: NonNullable<ReturnType<typeof quoteCore>>, use: ReturnType<typeof useCore>,
+) {
+  const rec = q.rec;
+  const current = q.currentFar, env = q.envFar;
+  // (a)/(b) NEED: no reasonable return at the envelope the site has — the
+  // builder would pay more for it at the envelope asked for (varianceUse).
+  const need = use.adds;
+  // (e) MINIMUM RELIEF: the board grants what the best scheme at the asked
+  // envelope builds (its floor area over the lot), not the ask.
+  const grantTo = +Math.min(q.targetFar, Math.max(env, use.schemeAt?.usable ?? env)).toFixed(2);
+  // (c) CHARACTER: the block already carries that density — the densest
+  // building on it, by floor area over lot area. A block with no other
+  // building does not.
+  let blockFar = 0;
+  for (const b of blockLots(parcels, rec.block)) {
+    if (b === bbl) continue;
+    const r = resolveRec(parcels, s, b);
+    if (r && r.bldgArea > 0 && r.lotArea > 0) blockFar = Math.max(blockFar, r.bldgArea / r.lotArea);
+  }
+  const character = grantTo <= blockFar;
+  // (d) NOT SELF-CREATED: relief already won here and not built.
+  const priorUnused = (s.variance?.[bbl] ?? 0) > 0 && use.builtFar < current * envelopeRealisation(rec);
+  const grant = +Math.max(0, grantTo - env).toFixed(2);
+  // A scheme that needs no more than the envelope has is refused for that,
+  // not for the block's character (the read would name a density nobody asked for).
+  const why: VarianceWhy = !need ? "need" : priorUnused ? "prior" : !(grant > 0) ? "nil" : !character ? "neighbourhood" : "granted";
+  const granted = why === "granted";
+  return { need, grantTo, grant: granted ? grant : 0, blockFar: +blockFar.toFixed(2), character, priorUnused, granted, why };
+}
+
+/**
+ * THE BOARD DECIDES ON FINDINGS (2026-11-28, playtest wave 2). The verdict
+ * was a coin, `rng(s) < odds`, with odds a shape — 0.30 plus the street's
+ * demand, times exp(-1.1) per unit of ask over a third, times exp(-0.55) per
+ * FAR already won — drawn on the economy's own random stream, so a planning
+ * hearing moved the macro path. The same application on the same record went
+ * true/false/true/true/false/false under six stream states (seed 12007).
+ * A board of standards and appeals is quasi-judicial: it grants a variance
+ * when the applicant proves the statutory findings, and denies it otherwise
+ * [S: NYC Zoning Resolution §72-21, findings (a)-(e); NY Town Law §267-b and
+ * Village Law §7-712-b(3), the area-variance balancing test]. Everything those
+ * findings ask is already in the model, so the board computes them:
+ *  - need (a, b): without relief no reasonable return — at the envelope asked
+ *    for a builder would pay more for the site than it is worth now
+ *    (varianceUse);
+ *  - character (c): the relief would not alter the neighbourhood — the block
+ *    already carries the density (its densest other building, FAR);
+ *  - not self-created (d): no relief already won here and left unbuilt;
+ *  - minimum relief (e): the board grants what the best scheme at the asked
+ *    envelope builds, which may be less than the ask.
+ * Politics is not modelled here, and on purpose: the political channel is the
+ * plan commission's district rezoning (towngrowth.ts tickPlanning), not the
+ * quasi-judicial board. No residual draw remains — nothing the board weighs is
+ * something the model must leave to chance. Counsel's read at filing is the
+ * same computation on today's record; the hearing recomputes it on the record
+ * as heard.
+ */
+export function varianceFindings(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: number) {
+  const q = quoteCore(s, parcels, bbl, targetFar);
+  if (!q) return null;
+  return findingsOf(s, parcels, bbl, q, useCore(s, bbl, q));
+}
+
+/** Counsel's read in a line (the desk, the news). */
+export function findingsLine(f: { why: VarianceWhy; grant: number; grantTo: number; blockFar: number }): string {
+  switch (f.why) {
+    case "granted": return `granted +${f.grant.toFixed(1)} FAR (to ${f.grantTo.toFixed(1)}: what the best scheme builds)`;
+    case "need": return "refused: no hardship — the site earns as much at the envelope it has";
+    case "neighbourhood": return `refused: out of character — ${f.grantTo.toFixed(1)} FAR against ${f.blockFar > 0 ? `the block's densest ${f.blockFar.toFixed(1)}` : "a block with no other building"}`;
+    case "prior": return "refused: relief already won here stands unbuilt";
+    case "nil": return "refused: the best scheme needs no more than the envelope has";
+  }
 }
 
 export function fileVariance(
@@ -201,9 +310,9 @@ export function fileVariance(
   }
   // Land-use counsel, the expediter and the hearing calendar are pre-development
   // spend on dirt you already own, and every sponsor funds that out of the
-  // corporate line while the entitlement runs. The odds, the months and the
-  // fee are unchanged — this only stops the filing deadline being missed for
-  // want of cash on hand, and the draw accrues at index+400 the whole wait.
+  // corporate line while the entitlement runs. The months and the fee are
+  // unchanged — this only stops the filing deadline being missed for want of
+  // cash on hand, and the draw accrues at index+400 the whole wait.
   const room = spendable(s, parcels);
   if (room.total < q.cost) {
     return {
@@ -217,14 +326,14 @@ export function fileVariance(
   fundAndBook(next, parcels, q.cost, "dev", { bbl });
   next.varianceApps = {
     ...pendingVariances(next),
-    [bbl]: { bbl, filedM: next.month, decideM: next.month + q.months, cost: q.cost, grant: q.grant, odds: q.odds },
+    [bbl]: { bbl, filedM: next.month, decideM: next.month + q.months, cost: q.cost, grant: q.grant, targetFar: q.targetFar },
   };
   delete next.varianceApp;
   const rec = resolveRec(parcels, next, bbl);
   next.news.unshift({
     q: next.month, kind: "info",
     text: `Application filed at ${rec?.address ?? bbl}: ${q.grant.toFixed(1)} FAR over the district maximum. `
-      + `The board sits ${monthLabel(next.month + q.months)} and they say yes about ${(q.odds * 100).toFixed(0)}% of the time.`,
+      + `The board sits ${monthLabel(next.month + q.months)}; on today's record counsel reads it ${findingsLine(q.findings)}.`,
   });
   return { s: next, msg: "Filed." };
 }
@@ -242,35 +351,41 @@ function decideVariance(s: GameState, parcels: ParcelTable) {
     const rec = resolveRec(parcels, s, app.bbl);
     delete s.varianceApps[app.bbl];
     if (!s.holdings[app.bbl]) continue;      // sold it while they deliberated
-    const granted = rng(s) < app.odds;
+    // THE FINDINGS ON THE RECORD AS HEARD. An application filed before the
+    // board decided on findings carries no target; it asked for its grant
+    // over the envelope the site has.
+    const target = app.targetFar ?? (rec ? Math.max(rec.farMaxComm, rec.farMaxRes, 2) + app.grant : undefined);
+    const f = varianceFindings(s, parcels, app.bbl, target);
+    const granted = !!f?.granted;
+    const far = granted ? f!.grant : 0;
   // THE DECISION IS A FACT ABOUT THE SITE. Recorded on the parcel, not just
   // announced once and scrolled away — a refusal sits over a property for
   // years and everybody in the neighbourhood knows about it.
     if (!s.varianceLog) s.varianceLog = {};
-    s.varianceLog[app.bbl] = { m: s.month, granted, far: app.grant, cost: app.cost };
+    s.varianceLog[app.bbl] = { m: s.month, granted, far: granted ? far : app.grant, cost: app.cost, asked: app.grant, why: f?.why ?? "need" };
     recordPropertyEvent(s, app.bbl, {
       kind: "planning",
       amount: app.cost,
       outcome: granted
-        ? `Variance granted: +${app.grant.toFixed(1)} FAR`
-        : `Variance refused: +${app.grant.toFixed(1)} FAR requested`,
+        ? `Variance granted: +${far.toFixed(1)} FAR${far < app.grant ? ` of +${app.grant.toFixed(1)} asked` : ""}`
+        : `Variance refused: +${app.grant.toFixed(1)} FAR requested (${f ? findingsLine(f).replace(/^refused: /, "") : "no site to grant on"})`,
     });
     if (granted) {
       if (!s.variance) s.variance = {};
-      s.variance[app.bbl] = +((s.variance[app.bbl] ?? 0) + app.grant).toFixed(2);
+      s.variance[app.bbl] = +((s.variance[app.bbl] ?? 0) + far).toFixed(2);
       // (No land multiplier. This multiplied the lot's land by 1.22, capped at
       // x4, on top of the bigger envelope — which `resolveBase` already hands
       // the residual and the comps desk prices per foot of: the same grant
       // counted twice. The residual on the larger envelope is the value.)
       s.news.unshift({
         q: s.month, kind: "deal",
-        text: `The board approved the variance at ${rec?.address ?? app.bbl}. `
-          + `+${app.grant.toFixed(1)} FAR; land value reprices.`,
+        text: `The board approved the variance at ${rec?.address ?? app.bbl}: `
+          + `+${far.toFixed(1)} FAR${far < app.grant ? ` of the +${app.grant.toFixed(1)} asked — the relief the best scheme needs` : ""}; land value reprices.`,
       });
     } else {
       s.news.unshift({
         q: s.month, kind: "warn",
-        text: `The board refused the variance at ${rec?.address ?? app.bbl}. Fees lost; envelope unchanged.`,
+        text: `The board refused the variance at ${rec?.address ?? app.bbl}${f ? ` — ${findingsLine(f).replace(/^refused: /, "")}` : ""}. Fees lost; envelope unchanged.`,
       });
     }
   }

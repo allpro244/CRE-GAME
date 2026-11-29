@@ -2461,6 +2461,25 @@ function tickMainland(r: HouseholdRegister, e: Econ, m: number): void {
     aB[tr] = Math.min(tr === 0 ? r.mainRent : aB[tr - 1], Math.max(floorT, pT[tr] >= 0 ? pT[tr] : last));
   }
   mk.askB = aB[Math.floor(OLDER_TIERS / 2)];
+  // THE OPENING'S RENTS ARE THE ONES THE LADDER STRUCK (2026-11-29). Each
+  // stock's running-cost floor is MAIN_OPEX of its potential rent, and the
+  // opening rent it was recorded at (`ask0`, `aB0`) was the register's seed:
+  // for the standard home, the ISLAND's median flat rent (r.mainRent before
+  // this strike, seed 12007 $2,081), which the mainland never let at — its
+  // first strike was $1,346 — and the Markets page showed it as the
+  // mainland's opening rent. One quantity, one answer: where a household set
+  // the strike (above the floor) it is the stock's opening rent. Where the
+  // strike fell to the floor, the floor priced it, not a household, so it
+  // says nothing of the stock's potential rent and the seeded rent stays
+  // (seed 12007: the two older tiers strike on their floors from the first
+  // month — the last rungs reach the lowest bidders; see TODO, the region's
+  // housing market). No floor binds the standard home in normal play, so
+  // this moves the anchor and the read-out, not the rents.
+  if (opening) {
+    if (r.mainRent > floorA) mk.ask0 = r.mainRent;
+    for (let tr = 0; tr < OLDER_TIERS; tr++) if (aB[tr] > MAIN_OPEX * aB0[tr] * (cost / mk.cost0)) aB0[tr] = aB[tr];
+    mk.askB0 = aB0[Math.floor(OLDER_TIERS / 2)];
+  }
   if (opening) for (let i = 0; i < r.n; i++) if (a.ten[i] === TEN_MAINLAND) a.rent[i] = mainRentFor(r, a, i);
   mk.occ = occ; mk.signed = 0; mk.cards = [];
   (mk.ask12 ??= []).push(r.mainRent);

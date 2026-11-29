@@ -124,11 +124,15 @@ console.log("— (v) the old leak: a junior balloon file's cure prices and retir
   const sen = h.loan.balance, mez = h.mezz.balance;
   h.mezz.maturityM = g5.month;
   E.openWorkout(g5, b5, "balloon", mez, true);
-  g5.cash = 400_000;
+  // The purse is sized off the stack, as (iii) sizes it: these were $400K and
+  // $2M against a $606K mezz, and the stack is whatever building the seed
+  // lists first — f8743743 re-rolled the roster's draws and the same setup now
+  // places a $3.05M mezz, so $2M no longer covered the cure it was meant to.
+  g5.cash = Math.max(0, Math.round(mez * 0.66) - E.locAvailable(g5, parcels));
   const r = E.cureWorkout(g5, parcels, b5);
   check(/Cure costs/.test(r.err ?? ""), `short of the cure, it refuses (${r.err ?? r.msg})`);
   check(r.s.holdings[b5].loan?.balance === sen, "senior intact after the refusal");
-  g5.cash = 2_000_000;
+  g5.cash = Math.round(mez * 1.2);
   const cash0 = g5.cash, loc0 = g5.loc?.balance ?? 0;
   const r2 = E.cureWorkout(g5, parcels, b5);
   const h2 = r2.s.holdings[b5];

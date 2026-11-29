@@ -3149,10 +3149,10 @@ function streetQuartileEquity(s: GameState): number | undefined {
  * tape's rooms held no cheap-capital bid, and developers and vultures won them
  * at 9.9-12.3% caps against a 7.3-9.5% market (the playtest's F21: six bids on
  * a let building 29% under its appraisal at 13-14% caps). The same firms given
- * cash bid 6.7-7.9%. Their own pools open whatever the band; what is left
- * after them comes from the band's pools as before. A GP sponsor (pe, opp,
- * vulture, merchant, developer, slumlord, foreign, owner-user) keeps the
- * ladder, and so does the player, whose own circle is friends and family.
+ * cash bid 6.7-7.9%. Their own pools open whatever the band. A GP sponsor
+ * (pe, opp, vulture, merchant, developer, slumlord, foreign, owner-user)
+ * keeps the ladder, and so does the player, whose own circle is friends and
+ * family.
  *
  * THEIR OWN MONEY IS THE ALLOCATION TO THE STOCK THEY MANAGE, NOT A FUND
  * (2026-11-29, F21 capital). The own pools were shared pro rata to the equity
@@ -3185,8 +3185,24 @@ function streetQuartileEquity(s: GameState): number | undefined {
  * REIT and a family do [S: a REIT must distribute 90% of its taxable income,
  * IRC §857(a); ODCE funds distribute their income return quarterly]. Drawn at
  * most once a pool year (ownYr), and only while the firm is short of powder
- * (the same 25% trigger). What a firm's band opens beyond its own money is a
- * sponsor's fund, on the ladder, as for everyone.
+ * (the same 25% trigger).
+ *
+ * ...AND SO IS WHATEVER ELSE ITS NAME OPENS. What its band opened beyond its
+ * own pools was raised as a sponsor's closed-end fund, sized at the firm's
+ * whole equity (prior = fundSize ?? eq) and re-raised as soon as it was 75%
+ * invested, each one reopening an investment period. With the own pools
+ * fixed (above) that ladder was the whole of the street's remaining pump
+ * (seed 12007, the player idle): Wentworth Trust, a family house, closed
+ * $11.1M funds from the savers' pool at months 1, 12 and 22; Harbor Point, a
+ * core fund, $10.7M at months 1 and 24; core equity still went $64M -> $603M
+ * in ten years (25% a year) with $158M of cash and $123M uncalled at month
+ * 120, family $36M -> $256M. A family office does not sell vintages to the
+ * town's savers, and the outside money an open-end fund or a REIT takes —
+ * a feeder, a non-traded share class — is perpetual equity, not a fund with
+ * an investment period [S~: NAREIT on non-traded REITs; ODCE fund terms]. So
+ * a firm that IS money draws every pool open to it the same way, its share
+ * of each by the stock it manages, paid in; the closed-end fund on the
+ * ladder is a GP sponsor's and the player's.
  */
 function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
   const { product, pitch } = firmEntryPitch(s);
@@ -3198,32 +3214,36 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     if (!raising(r)) continue;
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
-    let dry = Math.max(0, freeCash(s, r)) + Math.max(0, r.uncalled ?? 0);
-    const need = () => dry < SUCCESSOR_DRY_SHARE * (eqOf(r) + Math.max(0, r.uncalled ?? 0));
-    if (!need()) continue;
+    const dry = Math.max(0, freeCash(s, r)) + Math.max(0, r.uncalled ?? 0);
+    if (dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
     const own = OWN_POOLS[r.style] ?? [];
-    // ITS OWN MONEY: this year's allocation, in proportion to the stock it manages
-    if (own.length && r.ownYr !== pool.yr) {
-      const stock = poolStock(s, parcels, pool);
-      const built = Math.max(0, (r.aum ?? 0) - (r.markLand ?? 0));
-      const share = stock > 0 ? own.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0), 0) * built / stock : 0;
-      const take = Math.round(Math.min(share, own.reduce((a, id) => a + poolLeft(s, id), 0)));
-      if (take > 0) {
-        drawRivalRaise(s, take, own);
-        r.cash += take;
-        r.ownYr = pool.yr;
-        dry += take;
-        const what = r.style === "reit" ? `completed a share offering of ${money(take)}`
-          : r.style === "core" ? `took in ${money(take)} of new commitments`
-          : `drew ${money(take)} more from the family`;
-        milestone(s, r, `Raised ${money(take)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})`);
-        s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
-      }
-      if (!need()) continue;
-    }
-    // A SPONSOR'S FUND: what its band opens beyond its own money, on the ladder
     const band = rivalBand(s, r);
     const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
+    // A FIRM THAT IS THE MONEY takes this year's allocation from every pool
+    // open to it — its own whatever its band, and what its band opens — in
+    // proportion to the stock it manages, paid in (see above).
+    if (own.length) {
+      if (r.ownYr === pool.yr) continue;
+      const stock = poolStock(s, parcels, pool);
+      const built = Math.max(0, (r.aum ?? 0) - (r.markLand ?? 0));
+      let take = 0;
+      for (const id of [...own, ...ids]) {
+        const amt = Math.round(stock > 0 ? Math.min(Math.max(0, pool.cap[id] ?? 0) * built / stock, poolLeft(s, id)) : 0);
+        if (!(amt > 0)) continue;
+        drawRivalRaise(s, amt, [id]);
+        take += amt;
+      }
+      r.ownYr = pool.yr;
+      if (!(take > 0)) continue;
+      r.cash += take;
+      const what = r.style === "reit" ? `completed a share offering of ${money(take)}`
+        : r.style === "core" ? `took in ${money(take)} of new commitments`
+        : `drew ${money(take)} more from the family`;
+      milestone(s, r, `Raised ${money(take)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})`);
+      s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
+      continue;
+    }
+    // A SPONSOR'S FUND, on the ladder
     if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;

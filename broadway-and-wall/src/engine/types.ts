@@ -504,7 +504,13 @@ export interface Loan {
   minDSCR: number;       // covenants, tested quarterly
   maxLTV: number;
   sweep: boolean;        // breach: cash flow trapped to principal until cured
-  cleanQs: number;
+  cleanQs: number;       // consecutive passing quarter-end tests while swept (two lift the sweep)
+  /**
+   * THE LAST QUARTER-END COVERAGE TEST FAILED, AND THE RESULT STANDS until the
+   * next one (debt.ts tickLoan, covenantTestMonth). Absent means passed or not
+   * yet tested — an old save starts clean and is tested at its next quarter end.
+   */
+  dscrFail?: boolean;
   /**
    * MONTHS IN BREACH, CONSECUTIVELY.
    *
@@ -888,6 +894,14 @@ export interface Holding {
   program?: { id: string; untilM: number };  // capital program underway
   programsDone?: Record<string, number>;     // id -> completed quarter
   cfHistory: number[];
+  /**
+   * THE LAST TWELVE MONTHS OF THIS DEED'S NOI, AS BOOKED, newest last — the
+   * trailing-twelve-month figure a coverage covenant is tested on (debt.ts
+   * covenantNoiYr). Pushed in sim.ts from the same dollars `logBooks("noi")`
+   * books. Optional: an old save has none and its first test reads today's
+   * run-rate, as it did before; under a year of history is annualised.
+   */
+  noi12?: number[];
   /**
    * THE ASSET'S OWN TRACK RECORD — occupancy, in-place rent and NOI, stamped
    * every quarter for as long as you hold it.

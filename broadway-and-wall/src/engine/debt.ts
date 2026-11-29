@@ -7,7 +7,7 @@ import { resolveRec, concentration, industryConcentration, netWorth, buildTier }
 import { commercialShare } from "./mix";
 import type { Condition, Econ, GameState, Holding, Loan } from "./types";
 import { logBooks, logPrincipal, monthLabel, cloneState } from "./types";
-import { openWorkout } from "./workout";
+import { openWorkout, balloonCure } from "./workout";
 import { lenderAppetite, PRIOR_EL, deskPxOf } from "./lenders";
 import {
   ownedHoldingNoiYrFromRec, ownedHoldingValue, ownedContractNoiYr,
@@ -1435,11 +1435,37 @@ function paydownLoanUncapped(
   recastPayment(loan, next.month);
   const lender = loan.holder ?? loanLender(loan);
   const addr = resolveRec(parcels, next, bbl)?.address ?? bbl;
+  // A PAYDOWN THAT PUTS THE COVENANTS BACK ONSIDE IS A CURE. Coverage is struck
+  // at quarter ends and a trap otherwise lifts after two passing quarters
+  // (tickLoan), but an agreement's cash trap also ends when the sponsor makes
+  // a cure payment sized to the shortfall (UBS 2017-C1, cited at
+  // COVENANT_TRAIL_M) — the cheque the automatic cure writes, and the one the
+  // owner can write here by hand. Without this a hand-written cure left the
+  // trap standing for up to nine months.
+  const recNow = resolveRec(parcels, next, bbl);
+  let cured = false;
+  if (recNow && (loan.dscrFail || (loan.breachMs ?? 0) > 0)) {
+    // Coverage is in breach only on the record of a failed quarter-end test
+    // (dscrFail). An LTV-only breach is cured by an LTV cheque, the same rule
+    // tickLoan's automatic cure applies (equityCureNeed `coverage: false`, its
+    // re-test reads coverage only when dFail): reading today's T-12 here left a
+    // hand-written LTV cure trapped where the automatic one was released.
+    const d2 = loan.minDSCR > 0 && loan.dscrFail ? dscr(recNow, next, h) : null;
+    const l2 = ltvTested(loan) ? ltv(recNow, next, h) : null;
+    if ((d2 === null || d2 >= loan.minDSCR) && (l2 === null || l2 <= loan.maxLTV)) {
+      loan.sweep = false;
+      loan.cleanQs = 0;
+      loan.breachMs = 0;
+      delete loan.dscrFail;
+      cured = true;
+    }
+  }
   next.news.unshift({
     q: next.month, kind: "deal",
     text: `Paid $${amt.toLocaleString()} off the ${lender} note on ${addr}`
       + (penalty > 0 ? `, plus $${penalty.toLocaleString()} to prepay early` : "")
-      + `. $${Math.round(loan.balance).toLocaleString()} left; the payment is now $${loan.monthlyPmt.toLocaleString()} a month.`,
+      + `. $${Math.round(loan.balance).toLocaleString()} left; the payment is now $${loan.monthlyPmt.toLocaleString()} a month.`
+      + (cured ? " The covenants are back onside: the cash sweep is lifted." : ""),
   });
   return {
     s: next,
@@ -1949,11 +1975,48 @@ export function originate(
   return loanOut;
 }
 
+/**
+ * THE COVERAGE COVENANT TESTS A YEAR, AT EACH QUARTER END.
+ *
+ * It was tested every month on this month's rent roll annualised, so one lease
+ * rolling over made a cure, the next month's stub another, and the one after a
+ * third — a playtest replay (seed 12007, a Harbor loan) paid four covenant
+ * cures in four consecutive months, each with its own news line, two of them
+ * $6-8K top-ups. That is not how the paper reads. A commercial loan agreement
+ * tests debt service coverage on the property's trailing-twelve-month NOI and
+ * tests it quarterly; the cash trap it springs is lifted after two consecutive
+ * passing quarters (the sources on the two constants below). One lumpy month
+ * is a twelfth of the test, and the trap sits for a quarter at a time.
+ *
+ * The history is the deed's own booked NOI (Holding.noi12, pushed in sim.ts
+ * from the same dollars `logBooks("noi")` books): one quantity, one answer.
+ * With under a year of it (a fresh purchase, an old save) the months there are
+ * are annualised, the convention an agreement uses for a loan younger than its
+ * test period; with none, today's run-rate stands in, which is what the test
+ * read before.
+ */
+export const COVENANT_TRAIL_M = 12;      // [S] trailing-twelve-month DSCR: UBS Commercial Mortgage Securitization Corp. 424B2, CCUBS 2017-C1 (Yorkshire & Lexington Towers: cash management trigger on "the debt service coverage ratio ... based on the trailing twelve-month period"); Barclays Commercial Mortgage Securities 424B2 (2026), Embassy Suites San Luis Obispo ("the trailing 12-month period DSCR falling below 1.20x")
+export const COVENANT_TEST_EVERY_M = 3;  // [S] tested at each calendar quarter end; the trap is lifted once T-12 DSCR passes "for two consecutive quarters" (UBS 2017-C1, ibid.; Barclays 2026: "for one calendar quarter")
+/** Mar, Jun, Sep, Dec (month 0 is January). */
+export function covenantTestMonth(m: number): boolean {
+  return m % COVENANT_TEST_EVERY_M === COVENANT_TEST_EVERY_M - 1;
+}
+
+/** The NOI the coverage covenant reads: the deed's trailing twelve months as booked. */
+export function covenantNoiYr(s: GameState, rec: ParcelRecord, h: Holding): number {
+  const hist = h.noi12;
+  if (!hist || !hist.length) return ownedHoldingNoiYrFromRec(s, rec, h);
+  const last = hist.slice(-COVENANT_TRAIL_M);
+  const sum = last.reduce((a, b) => a + b, 0);
+  // Under a year of history: the months there are, annualised (12 a year).
+  return last.length >= COVENANT_TRAIL_M ? sum : (sum * 12) / last.length;
+}
+
 export function dscr(rec: ParcelRecord, s: GameState, h: Holding): number | null {
   if (!h.loan) return null;
   const ds = h.loan.monthlyPmt * 12;
   if (ds <= 0) return null;
-  return ownedHoldingNoiYrFromRec(s, rec, h) / ds;
+  return covenantNoiYr(s, rec, h) / ds;
 }
 
 /**
@@ -2000,11 +2063,14 @@ export function ltv(rec: ParcelRecord, s: GameState, h: Holding): number | null 
  * file never asks for a flat "12% of balance" when the real gap is smaller
  * (or larger).
  */
-export function equityCureNeed(rec: ParcelRecord, s: GameState, h: Holding): number {
+export function equityCureNeed(rec: ParcelRecord, s: GameState, h: Holding, opts?: { coverage?: boolean }): number {
   const loan = h.loan;
   if (!loan) return 0;
   // No coverage covenant, no coverage cure (see the covenant test in tickLoan).
-  const d = loan.minDSCR > 0 ? dscr(rec, s, h) : null;
+  // `coverage: false` — the coverage test is not in breach on the record (it is
+  // struck at quarter ends, tickLoan), so a cheque this month cures only the
+  // loan-to-value leg.
+  const d = loan.minDSCR > 0 && opts?.coverage !== false ? dscr(rec, s, h) : null;
   // No LTV covenant during the term, no LTV cure (LoanProduct.ltvMaintenance).
   const l = ltvTested(loan) ? ltv(rec, s, h) : null;
   // THE CURE IS SIZED AGAINST THE VALUE THE TEST READS — the lender's
@@ -2033,13 +2099,25 @@ export function equityCureNeed(rec: ParcelRecord, s: GameState, h: Holding): num
   return Math.max(0, Math.ceil(loan.balance - target));
 }
 
-// One quarter of debt life for a holding. Returns the cash the loan takes
-// this quarter (debt service, plus any sweep of surplus cash flow).
+// One month of debt life for a holding. Returns the cash the loan takes this
+// month (debt service, plus any sweep of surplus cash flow). `paid.principal`
+// reports how much of that cash was PRINCIPAL beyond the schedule — the swept
+// surplus — so the caller books it as principal repaid (logPrincipal), not as
+// debt service: the cash leaves the deed the same way, but the Books page's
+// debt service is interest, scheduled amortisation and fees, and a prepayment
+// is none of those.
 export function tickLoan(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord | null, h: Holding, assetCF: number,
+  paid: { principal: number } = { principal: 0 },
 ): number {
   const loan = h.loan;
-  if (!loan || !rec) return 0;
+  if (!rec) return 0;
+  // A MEZZ THAT OUTLIVES ITS SENIOR IS STILL A NOTE. This returned before the
+  // junior was looked at whenever the first mortgage was gone (paid off, cured,
+  // retired at its own balloon), so a mezz with no senior in front of it paid
+  // no coupon and never reached its maturity: free money for as long as the
+  // deed was held. The junior is serviced on its own when it stands alone.
+  if (!loan) return h.mezz && h.mezz.balance > 0 ? serviceMezz(s, parcels, rec, h) : 0;
   const q = s.month;
   reappraise(s, rec, h);
 
@@ -2054,8 +2132,12 @@ export function tickLoan(
   // with cash or an open line does not sit on both while the auction calendar
   // runs. Auto-cure lives in tickWorkouts; here we only accrue when the file
   // is still open after that desk has had its chance.
+  // Only the SENIOR's filing accelerates the senior. A mezz holder's filing is
+  // the junior's remedy: the intercreditor agreement keeps the two notes apart,
+  // and the first mortgage stays current while the junior's meter runs
+  // (serviceMezz).
   const wFcl = s.workouts?.[h.bbl];
-  if (wFcl?.stage === "foreclosure") {
+  if (wFcl?.stage === "foreclosure" && !wFcl.junior) {
     wFcl.accrued = Math.round((wFcl.accrued ?? 0) + (loan.balance * (loan.ratePct + 2)) / 100 / 12);
     return 0;
   }
@@ -2105,7 +2187,17 @@ export function tickLoan(
   // police the term on coverage (LoanProduct.ltvMaintenance); bank and bridge
   // paper re-appraise and test it.
   const l = ltvTested(loan) ? ltv(rec, s, h) : null;
-  let breached = !holiday && ((d !== null && d < loan.minDSCR) || (l !== null && l > loan.maxLTV));
+  // COVERAGE IS STRUCK AT THE QUARTER END, ON THE TRAILING TWELVE MONTHS
+  // (dscr, covenantTestMonth), and the result stands until the next test: a
+  // breach found in March traps cash through May, and a pass in March is not
+  // undone by April's rent roll. The LTV leg still reads the lender's annual
+  // appraisal every month, as before.
+  const dTest = loan.minDSCR > 0 && covenantTestMonth(q);
+  if (holiday || !(loan.minDSCR > 0)) delete loan.dscrFail;
+  else if (dTest) loan.dscrFail = d !== null && d < loan.minDSCR;
+  const dFail = !!loan.dscrFail;
+  const lFail = !holiday && l !== null && l > loan.maxLTV;
+  let breached = dFail || lFail;
 
   /**
    * THE EQUITY CURE — a sponsor with the money does not lose a building.
@@ -2155,10 +2247,17 @@ export function tickLoan(
   // from the firm in one month on a $1.52M Pelican note and stayed in breach.
   // The breach, the sweep and the two-year clock run exactly as before; the
   // owner can still pay down by hand.
+  //
+  // ONE CURE A QUARTER FOR COVERAGE. The cheque for a coverage breach is
+  // written in the month the test finds it; a partial one leaves the trap on
+  // until the next quarter's test, not a top-up every month in between. An LTV
+  // breach is still cured the month the appraisal shows it.
+  // (The no-income rule above reads the same trailing twelve months: with no
+  // income over a year, no cheque passes the next quarter's test either.)
   const uncurable = d !== null && d < loan.minDSCR && d <= 0;
   let announced = false;
-  if (breached && !uncurable && !s.noAutoCure && fundableNow(s, parcels, { allowLoc: false }) > 0) {
-    const need = equityCureNeed(rec, s, h);
+  if (((dTest && dFail) || lFail) && !uncurable && !s.noAutoCure && fundableNow(s, parcels, { allowLoc: false }) > 0) {
+    const need = equityCureNeed(rec, s, h, { coverage: dFail });
     // Cash only — sponsor cheque, not a line draw. Taken immediately so two
     // breached buildings in the same month cannot both spend the same dollar.
     const pay = fundCashNeed(s, parcels, need, { allowLoc: false });
@@ -2171,7 +2270,7 @@ export function tickLoan(
       // Re-test against the loan as it now stands. A cure that covered the
       // whole gap ends the breach this month; a partial one does not, and the
       // sweep and the clock go on exactly as they did.
-      const d2 = loan.minDSCR > 0 ? dscr(rec, s, h) : null;
+      const d2 = dFail ? dscr(rec, s, h) : null;
       const l2 = ltvTested(loan) ? ltv(rec, s, h) : null;
       const still = (d2 !== null && d2 < loan.minDSCR) || (l2 !== null && l2 > loan.maxLTV);
       // EVERY CURE IS ANNOUNCED WITH ITS AMOUNT (owner, 2026-11-27). The line
@@ -2181,8 +2280,8 @@ export function tickLoan(
       // on the news but the cash balance (playtest F1).
       const amt = pay >= 1e6 ? money(pay) : `$${Math.round(pay / 1000)}K`;
       const legs: string[] = [], tests: string[] = [];
-      if (d !== null && d < loan.minDSCR) { legs.push(`DSCR ${d.toFixed(2)}`); tests.push(`${loan.minDSCR.toFixed(2)}x`); }
-      if (l !== null && l > loan.maxLTV) { legs.push(`LTV ${Math.round(100 * l)}%`); tests.push(`${Math.round(100 * loan.maxLTV)}%`); }
+      if (dFail && d !== null) { legs.push(`DSCR (last 12 months) ${d.toFixed(2)}`); tests.push(`${loan.minDSCR.toFixed(2)}x`); }
+      if (lFail && l !== null) { legs.push(`LTV ${Math.round(100 * l)}%`); tests.push(`${Math.round(100 * loan.maxLTV)}%`); }
       const leg = legs.join(" and "), test = tests.join(" and ");
       if (!still) {
         s.news.unshift({
@@ -2194,6 +2293,7 @@ export function tickLoan(
         loan.sweep = false;
         loan.breachMs = 0;
         loan.cleanQs = 0;
+        loan.dscrFail = false;   // the cheque put coverage back onside: the breach is off the record
         breached = false;
       } else {
         s.news.unshift({
@@ -2210,7 +2310,7 @@ export function tickLoan(
     if (!loan.sweep && !announced) {
       s.news.unshift({
         q, kind: "warn",
-        text: `Covenant breach at ${rec.address} (${d !== null && d < loan.minDSCR ? `DSCR ${d.toFixed(2)}` : `LTV ${(100 * (l ?? 0)).toFixed(0)}%`}) — cash flow trapped.`,
+        text: `Covenant breach at ${rec.address} (${dFail && d !== null ? `DSCR (last 12 months) ${d.toFixed(2)}` : `LTV ${(100 * (l ?? 0)).toFixed(0)}%`}) — cash flow trapped.`,
       });
     }
     if (!loan.sweep) bumpLenderRel(s, loanLender(loan), -3);  // a tripped covenant sours the coffee
@@ -2239,21 +2339,28 @@ export function tickLoan(
           + `restructure, or hand back the deed. No filing while payments are current.`,
       });
     }
-  } else if (loan.sweep) {
+  } else if (loan.sweep && covenantTestMonth(q)) {
+    // TWO CLEAN QUARTERS, NOT TWO CLEAN MONTHS. This counted every month, so
+    // "two clean quarters lifts the sweep" lifted it after two months. The
+    // count runs on the quarter-end tests the agreement strikes (UBS 2017-C1:
+    // two consecutive quarters).
     loan.cleanQs++;
     bumpLenderRel(s, loanLender(loan), 0.1);
     if (loan.cleanQs >= 2) {
       loan.sweep = false;
       loan.breachMs = 0;
-      s.news.unshift({ q, kind: "info", text: `Covenants cured at ${rec.address}; cash sweep lifted.` });
+      s.news.unshift({ q, kind: "info", text: `Covenants cured at ${rec.address}; cash sweep lifted after two passing quarters.` });
     }
   }
   // sweep: surplus asset cash flow pays down principal instead of reaching you
   if (loan.sweep) {
-    const surplus = Math.max(0, assetCF - loan.monthlyPmt);
+    // The trap takes the surplus, never more than the note: a sweep that
+    // outran the balance booked principal that no longer existed.
+    const surplus = Math.min(Math.max(0, assetCF - loan.monthlyPmt), loan.balance);
     if (surplus > 0) {
       loan.balance = Math.max(0, loan.balance - surplus);
       cashOut += surplus;
+      paid.principal += surplus;   // a prepayment, booked as principal by the caller
     }
   }
   // ARREARS. The building does not cover its own debt service and the firm
@@ -2462,6 +2569,15 @@ function serviceMezz(
     if (m && m.balance <= 0) h.mezz = null;
     return 0;
   }
+  // AN ACCELERATED MEZZ IS NOT SERVICED. Once the junior holder has filed, the
+  // coupon stops and default interest runs against the collateral — the same
+  // meter the senior runs in tickLoan (rate + 2 points), on the junior's own
+  // file.
+  const wj = s.workouts?.[h.bbl];
+  if (wj?.junior && wj.stage === "foreclosure") {
+    wj.accrued = Math.round((wj.accrued ?? 0) + (m.balance * (m.ratePct + 2)) / 100 / 12);
+    return 0;
+  }
   if (m.floating) {
     m.ratePct = +(s.econ.indexRate + m.spread).toFixed(2);
   }
@@ -2500,11 +2616,17 @@ function serviceMezz(
           + `${m.holder ?? "Cordage Debt Partners"}.`,
       });
     } else {
-      openWorkout(s, h.bbl, "balloon", m.balance);
+      // THE JUNIOR'S FILE (junior=true). Opened without the flag, the file
+      // named the SENIOR's bank, priced the senior's balance as the cure, put
+      // the performing first mortgage up for sale as a defaulted loan, and a
+      // cure then retired the senior and left the matured mezz on the deed
+      // (probe wo/mezzballoon.mjs, seed 12007).
+      openWorkout(s, h.bbl, "balloon", balloonCure(m, {}), true);
+      const holder = m.holder ?? "Cordage Debt Partners";
       s.news.unshift({
         q: s.month, kind: "warn",
         text: `Mezz balloon due at ${rec.address}; cannot repay `
-          + `${money(m.balance)}. Cordage put the mezz in workout.`,
+          + `${money(m.balance)}. ${holder} put the mezz in workout; the senior loan is not a party to it.`,
       });
     }
   }

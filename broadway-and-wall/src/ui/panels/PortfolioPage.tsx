@@ -504,7 +504,7 @@ export function PortfolioPage() {
             <H k="noi" label="NOI / yr" num />
             <H k="v" label="Value" num title="Appraisal · gain vs cost on hover" />
             <H k="debt" label="Debt" num title="Liens incl. mezz and facility share · equity and debt service on hover" />
-            <H k="dscr" label="DSCR" num title="Debt service coverage · NOI ÷ mortgage payments" />
+            <H k="dscr" label="DSCR (last 12 months)" num title="Debt service coverage · the last 12 months' NOI ÷ a year of mortgage payments, what the covenant tests each quarter end" />
             <H k="cf" label="CF / mo" num />
             <H k="walt" label="WALT" num title="Weighted average lease term remaining, years" />
             <th></th>

@@ -1,0 +1,140 @@
+// A mezz balloon in default is the JUNIOR's file, and curing it retires the
+// junior — never the senior.
+//
+// The leak this guards (found by the wave-1 debt review, 2026-11-28): the mezz
+// balloon opened its workout file without `junior`, so the file named the
+// senior's bank, priced the senior's balance as the cure, put the performing
+// first mortgage up for sale as a defaulted loan, and the cure then retired
+// the SENIOR and left the matured mezz on the deed. A mezz with no senior in
+// front of it was then never serviced again (tickLoan returned before the
+// junior whenever the senior was gone): its coupons and balloon were free
+// money. Passing `junior` alone was worse — the cure cheque was three coupons
+// and the senior was erased for it.
+//
+//   pnpm engine && node test/mezz-cure.mjs
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const E = await import(join(HERE, ".engine.mjs"));
+const { loadCity } = await import(join(HERE, "city.mjs"));
+const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+
+let fails = 0;
+const check = (ok, msg) => {
+  if (!ok) { fails++; console.log("  FAIL", msg); }
+  else console.log("  OK  ", msg);
+};
+const K = (x) => `$${Math.round(x / 1e3)}K`;
+const adv = (g) => E.advanceMonth(g, parcels, bbls, adjacency);
+const books = (g) => g.booksMonthly?.at(-1) ?? {};
+
+// mezz-sale.mjs's stack: seed 12007, $25M, a cash purchase, a 50% Harbor
+// senior (IO, covenant holiday so no equity cure muddies the books), Cordage mezz.
+function setup() {
+  let g = E.firstListings(E.newGame(12007, parcels, 25_000_000), parcels, bbls);
+  const li = g.listings[0];
+  const bought = E.buyListing(g, parcels, li.bbl, "cash");
+  if (bought.err) throw new Error(bought.err);
+  g = bought.s;
+  const bbl = li.bbl, h = g.holdings[bbl];
+  const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
+  const senior = Math.round((asIs * 0.5) / 25_000) * 25_000;
+  h.loan = {
+    product: "harbor", principal: senior, balance: senior, ratePct: 6, spread: 2,
+    ioUntilM: g.month + 36, amortYears: 30, maturityM: g.month + 60,
+    monthlyPmt: Math.round((senior * 6) / 100 / 12), minDSCR: 1.2, maxLTV: 0.8,
+    sweep: false, cleanQs: 0, originM: g.month - 12, origValue: asIs,
+    prepay: "open", prepayUntilM: g.month - 1, holidayUntilM: g.month + 99,
+  };
+  const placed = E.placeMezz(g, parcels, bbl);
+  if (placed.err) throw new Error(placed.err);
+  return { g: placed.s, bbl };
+}
+
+console.log("— (i) a mezz balloon the firm cannot repay opens the JUNIOR's file —");
+let { g, bbl } = setup();
+const h0 = g.holdings[bbl];
+const seniorBal = h0.loan.balance, seniorPmt = h0.loan.monthlyPmt;
+const mezzBal = h0.mezz.balance, holder = h0.mezz.holder ?? "Cordage Debt Partners";
+h0.mezz.maturityM = g.month + 1;
+g.cash = Math.max(50_000, mezzBal * 0.4 - E.locAvailable(g, parcels));
+g = adv(g);
+{
+  const w = g.workouts?.[bbl], h = g.holdings[bbl];
+  check(!!w && w.junior === true && w.cause === "balloon",
+    `file open, junior, balloon (${w ? `${w.cause}/${w.stage} junior=${!!w.junior}` : "none"})`);
+  check(w?.lender === holder, `the file is the mezz holder's (${w?.lender})`);
+  check(Math.abs((w?.cure ?? 0) - Math.round(mezzBal * 1.01)) <= 1,
+    `cure is the mezz balloon: ${K(w?.cure ?? 0)} vs ${K(mezzBal * 1.01)}`);
+  check(h.loan && h.loan.balance === seniorBal && !h.loan.holder,
+    `senior untouched and not sold (${h.loan ? `${K(h.loan.balance)} holder ${h.loan.holder ?? "bank"}` : "gone"})`);
+}
+
+console.log("— (ii) while the junior's file is open both notes are serviced —");
+g = adv(g);
+{
+  const h = g.holdings[bbl], b = books(g);
+  const coupon = h.mezz?.monthlyPmt ?? 0;
+  check(coupon > 0 && (b.debtSvc ?? 0) >= seniorPmt + coupon - 1,
+    `debt service carries the senior ${K(seniorPmt)} and the mezz coupon ${K(coupon)} (books ${K(b.debtSvc ?? 0)})`);
+  check(!g.news.some((n) => /sold your defaulted loan/.test(n.text)), "nobody sold the performing senior");
+}
+
+console.log("— (iii) money arrives: the cure retires the mezz, the senior stays —");
+{
+  const coupon = g.holdings[bbl].mezz.monthlyPmt;
+  g.cash += 1.2 * mezzBal;
+  g = adv(g);
+  const h = g.holdings[bbl], b = books(g);
+  check(!g.workouts?.[bbl], "file closed");
+  check(!h.mezz, `mezz retired (${h.mezz ? K(h.mezz.balance) : "none"})`);
+  check(h.loan && h.loan.balance === seniorBal, `senior still ${K(seniorBal)} (${h.loan ? K(h.loan.balance) : "gone"})`);
+  check(Math.abs((b.borrowed ?? 0) + mezzBal) <= 1, `books borrowed ${K(b.borrowed ?? 0)} == -mezz ${K(mezzBal)}`);
+  check((b.debtSvc ?? 0) <= seniorPmt + coupon + 0.01 * mezzBal + 2,
+    `debt service is payments plus the point, not principal (${K(b.debtSvc ?? 0)} <= ${K(seniorPmt + coupon + 0.01 * mezzBal)})`);
+  check(g.news.some((n) => n.q === g.month && /Mezz retired/.test(n.text)), "news says the mezz was retired");
+}
+
+console.log("— (iv) a mezz that outlives its senior is still serviced, and still matures —");
+{
+  let { g: g4, bbl: b4 } = setup();
+  const h = g4.holdings[b4];
+  h.loan = null;                       // the senior is gone (paid off), the junior is live
+  const m0 = h.mezz.balance;
+  g4.cash = 2_000_000;
+  g4 = adv(g4);
+  const hm = g4.holdings[b4].mezz, b = books(g4);
+  check(hm && hm.balance === m0, `mezz balance unchanged ${K(m0)} (${hm ? K(hm.balance) : "gone"})`);
+  check(hm && (b.debtSvc ?? 0) >= hm.monthlyPmt - 1, `the coupon was paid (${K(b.debtSvc ?? 0)} >= ${K(hm?.monthlyPmt ?? 0)})`);
+  hm.maturityM = g4.month + 1;
+  g4 = adv(g4);
+  const b2 = books(g4);
+  check(!g4.holdings[b4].mezz, "at maturity, with the cash, the mezz is retired");
+  check(Math.abs((b2.borrowed ?? 0) + m0) <= 1, `books borrowed ${K(b2.borrowed ?? 0)} == -mezz ${K(m0)}`);
+}
+
+console.log("— (v) the old leak: a junior balloon file's cure prices and retires the junior —");
+{
+  let { g: g5, bbl: b5 } = setup();
+  const h = g5.holdings[b5];
+  const sen = h.loan.balance, mez = h.mezz.balance;
+  h.mezz.maturityM = g5.month;
+  E.openWorkout(g5, b5, "balloon", mez, true);
+  g5.cash = 400_000;
+  const r = E.cureWorkout(g5, parcels, b5);
+  check(/Cure costs/.test(r.err ?? ""), `short of the cure, it refuses (${r.err ?? r.msg})`);
+  check(r.s.holdings[b5].loan?.balance === sen, "senior intact after the refusal");
+  g5.cash = 2_000_000;
+  const cash0 = g5.cash, loc0 = g5.loc?.balance ?? 0;
+  const r2 = E.cureWorkout(g5, parcels, b5);
+  const h2 = r2.s.holdings[b5];
+  const paid = cash0 - r2.s.cash + ((r2.s.loc?.balance ?? 0) - loc0);
+  check(!r2.err, `cured (${r2.err ?? r2.msg})`);
+  check(h2.loan?.balance === sen, `senior intact ${K(sen)} (${h2.loan ? K(h2.loan.balance) : "gone"})`);
+  check(!h2.mezz, "mezz retired");
+  check(Math.abs(paid - Math.round(mez * 1.01)) <= 1, `paid ${K(paid)} == the cure ${K(mez * 1.01)}`);
+}
+
+console.log(fails ? `\n${fails} FAIL` : "\nmezz cure: all OK");
+process.exit(fails ? 1 : 0);

@@ -264,10 +264,14 @@ export async function runWorld({ seed, strat, months, town = false, probe = fals
     if (!town || n <= 0) return;
     for (const c of (g.comps ?? []).slice(-n)) {
       if (!(c.sf > 0) || !(c.price > 0) || !(c.mv > 0)) continue;
-      T.comps.push([c.m, c.cls, c.price, c.mv, c.distress ? 1 : 0, c.offMarket ? 1 : 0]);
+      // the seventh field: the going-in cap on the price, off the roll that traded (comps.ts), at or under zero
+      T.comps.push([c.m, c.cls, c.price, c.mv, c.distress ? 1 : 0, c.offMarket ? 1 : 0, c.capRate <= 0 ? 1 : 0]);
       yearAcc.traded++; yearAcc.tradedValue += c.price;
       const r = c.price / c.mv;
-      if ((r < 0.5 || r > 2) && T.odd.length < 40) T.odd.push({ m: c.m, bbl: c.bbl, cls: c.cls, price: c.price, mv: c.mv, buyer: c.buyer, seller: c.seller, distress: !!c.distress, offMarket: !!c.offMarket, forced: !!c.forced });
+      if ((r < 0.5 || r > 2) && T.odd.length < 40) {
+        const rec = E.resolveRec(parcels, g, c.bbl);
+        T.odd.push({ m: c.m, bbl: c.bbl, cls: c.cls, price: c.price, mv: c.mv, cap: c.capRate, land: rec ? Math.round(E.landValue(rec, g.econ)) : null, buyer: c.buyer, seller: c.seller, distress: !!c.distress, offMarket: !!c.offMarket, forced: !!c.forced });
+      }
     }
   }
   function openYear() {

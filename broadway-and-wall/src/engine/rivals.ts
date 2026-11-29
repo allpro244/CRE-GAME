@@ -160,7 +160,7 @@ const FIRMS: { name: string; style: RivalStyle; equity: number; ltv: number; pro
   { name: "Garrison Mutual Life", style: "core", equity: 9_000_000, ltv: 0.35, profile: "core" },
   { name: "Harbour Employees' Pension Fund", style: "core", equity: 7_500_000, ltv: 0.27, profile: "core" },
   { name: "Beacon Net Lease", style: "core", equity: 5_600_000, ltv: 0.50, profile: "netLease" },
-  { name: "Counting House Trust", style: "reit", equity: 4_800_000, ltv: 0.50, profile: "officeReit" },
+  { name: "Counting House Trust", style: "reit", equity: 4_800_000, ltv: 0.50, profile: "industrialReit" },
   { name: "Quayside Apartment Co.", style: "reit", equity: 4_600_000, ltv: 0.52, profile: "residentialReit" },
   { name: "Hartwell Assurance Co.", style: "owneruser", equity: 3_800_000, ltv: 0.30, profile: "ownerUser" },
   { name: "Mulberry Street Associates", style: "family", equity: 3_000_000, ltv: 0.45, profile: "neighbourhood" },

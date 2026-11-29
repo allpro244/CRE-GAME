@@ -69,15 +69,20 @@ for (const seed of SEEDS) {
       // The scheme is the desk's own dials. (`coverage` is new with the
       // reconciliation; before it the residual built at usable/floors.)
       const cov = sc.coverage ?? sc.usable / sc.floors;
-      // AT THE AVERAGE BID. Every job carries its own construction draw
-      // (dev.ts projectCostMult: the contractor's book that season, re-drawn
-      // every term), and the land market cannot see a builder's quote before
-      // it is struck — it prices the average. Measured: with the draw in, the
-      // desk's non-land cost ran 0.78-1.29x the tape's on the same scheme
-      // while value matched to the dollar, so the identity is asked at the
-      // average bid (costMult 1), which is what the tape prices.
+      // AT THE SITE'S OWN COST. Every job carries its site's construction
+      // draw (dev.ts projectCostMult = siteCostMult(bbl, use, month, seed)).
+      // This file used to pin the desk to the average bid (costMult 1),
+      // because the tape then priced the town's median cost. Since #822
+      // (d89972c9, value.ts "THE SITE'S OWN COST IS IN ITS PRICE") the tape
+      // prices each lot at the same site draw (value.ts recCostMult), so the
+      // identity is asked at that cost: the desk's default. Measured at the
+      // average bid after #822 (seeds 550991,12007, month 0): 102 lots, hurdle
+      // p05 0.736 / p50 0.882 / p95 1.085, 12 within ±3%, because the lots
+      // with a positive residual are mostly the cheap-to-build draws (site
+      // cost is lognormal, sigma 0.15), so pricing them at the average read
+      // them low. At the site's cost: 1.000 on every lot. Tolerance unchanged.
       const plan = E.planDevelopment(g, parcels, bbl, sc.use, sc.floors, cov, "gmp",
-        undefined, { costMult: 1, ...(sc.product ? { product: sc.product } : {}) }, undefined, 0.5, sc.psf * rec.lotArea);
+        undefined, { ...(sc.product ? { product: sc.product } : {}) }, undefined, 0.5, sc.psf * rec.lotArea);
       const h = plan ? plan.hurdleRatio : NaN;
       hs.push(h);
       uses[sc.product ?? sc.use] = (uses[sc.product ?? sc.use] ?? 0) + 1;

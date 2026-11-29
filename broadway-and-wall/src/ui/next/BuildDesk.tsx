@@ -519,7 +519,7 @@ function Details({ d }: { d: DeskScheme }) {
   const ab = p.taxAbate && p.taxAbate.pct > 0 ? p.taxAbate : null;
   const levy = game.econ.taxMult ?? 1;
   const officeShare = Math.round((1 - RECOVERY_RATE.office) * 100);
-  const worthWhy = `Cap: the market's for this building — ${pct2(p.capToday)} on today's tape, ${pct2(p.marketCap)} read through the cycle, `
+  const worthWhy = `Cap: the market's for this building, ${pct2(p.marketCap)}, `
     + `as every builder in town underwrites its exit. Tax: the town's ${pct2(COMMERCIAL_EFFECTIVE * 100)} effective rate × this year's levy (${levy.toFixed(2)}) `
     + `× the share the owner pays (flats all of it, offices ${officeShare}%, triple-net shops and sheds none)`
     + (ab ? `, less the abatement (${Math.round(ab.pct * 100)}% off for ${ab.years} years, priced into the yield)` : "")

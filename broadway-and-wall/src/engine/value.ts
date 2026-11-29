@@ -957,7 +957,7 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
       //
       // Stabilised NOI and the tax-loaded exit yield are the street's own
       // (`noiYr`, `capRateFor` + `taxBorneShare`), read at the underwritten
-      // market (`rentExp`, `capExp` — see underwritingEcon). What is left is
+      // market (`rentExp`, and the market's cap — see underwritingEcon). What is left is
       // the algebra of the hurdle, run backwards:
       //
       //   the desk clears exactly when  NOI / basis = exitYield × (1 + margin)
@@ -1072,8 +1072,8 @@ const PRODUCT_LOT_MIN_SF = 0.5 * 43_560 * 0.8;
  * served at the rate the town actually takes up space of that class — net
  * absorption plus the stock it loses to demolition, both measured off the
  * last five years of the tape. The wait is discounted at the class's
- * through-cycle yield (`capExp`), the same yield the residual's own exit is
- * struck at: the residual grows with the asset, so it discounts like one.
+ * market cap (`capRate`), the same yield the residual's own exit is struck
+ * at: the residual grows with the asset, so it discounts like one.
  *
  * The best site in town waits for nothing and keeps its whole residual. The
  * four-hundredth office site in a 50k sf/yr office market is worth nothing AS
@@ -1185,7 +1185,7 @@ export function refreshLandQueue(s: GameState, parcels: Record<string, ParcelRec
     const wear = ((now.occupied?.[use] ?? e.occupied?.[use] ?? 0) / ECONOMIC_LIFE_YR) * L / 12;
     return (Math.max(0, netAbs) + Math.max(0, lost, wear)) * 12 / L;
   };
-  const rOf = (use: BuiltClass): number => (e.capExp?.[use] ?? e.capRate[use]) / 100;
+  const rOf = (use: BuiltClass): number => e.capRate[use] / 100;
   // the yearly measurement's glide (landQueuePrev / landQueueW) has nothing to glide between now
   e.landQueuePrev = undefined; e.landQueueW = undefined;
   const bare = { ...e, landQueue: undefined, landQueuePrev: undefined } as Econ;
@@ -1632,7 +1632,7 @@ function syncLandMemos(econ: Econ): void {
 let LAND_MKT: unknown[] | null = null;
 const LAND_DICTS = [
   "locIdxMeanBy", "cityVac", "structTight", "sublet", "stock", "pipeline", "classDrvTrend", "landQueue",
-  "rentIdx", "effRentIdx", "rentExp", "capRate", "capExp",
+  "rentIdx", "effRentIdx", "rentExp", "capRate",
   // the lease-up clock (proforma.ts leaseUpMonths: gross lettings and the
   // between-tenants floor read the occupied stock, its measured turnover, net
   // take-up, the looking pool and the dark floors)
@@ -1687,7 +1687,7 @@ function landMarketMatches(econ: Econ): boolean {
  * WHAT EVERY LOT'S RESIDUAL SHARES WHILE THE MARKET STANDS STILL. Valid only
  * while `landMarketMatches` holds and for this one econ object — landPsfNow
  * drops it the moment either changes. `underwritingEcon` reads only fields in
- * that list (rentIdx, effRentIdx, rentExp, capRate, capExp) and prototypes the
+ * that list (rentIdx, effRentIdx, rentExp, capRate) and prototypes the
  * econ it was handed, so it is the same object's worth of numbers each time.
  * The volume desk's quote reads the market (creditIdx, phase, indexRate,
  * constructionAppetite, cityVac, structTight — all in the list) and the
@@ -3826,12 +3826,12 @@ export function interimUsePsfYr(rec: ParcelRecord, econ: Econ): number {
  * as `classValuePsf`), plus the liability policy (`idleLandCarryRate`). The
  * cap is the office market's: the car park is priced off the same commuters'
  * demand as the offices (interimUsePsfYr), so it carries the same risk.
- * Through-cycle (`capExp`) where the town has one, like every residual.
+ * The market's cap, like every residual (2026-11-28: the exit is the market cap).
  */
 export function interimValuePsf(rec: ParcelRecord, econ: Econ): number {
   const c = interimUsePsfYr(rec, econ);
   if (!(c > 0)) return 0;
-  const cap = Math.max(0.5, econ.capExp?.office ?? econ.capRate?.office ?? CAP_BASE.office) / 100;
+  const cap = Math.max(0.5, econ.capRate?.office ?? CAP_BASE.office) / 100;
   return c / (cap + idleLandCarryRate(econ));
 }
 

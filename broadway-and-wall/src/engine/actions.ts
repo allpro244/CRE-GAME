@@ -10,7 +10,7 @@ import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk } from "./acquir
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice } from "./rivals";
@@ -2072,6 +2072,34 @@ export function ownerFloor(a: { ask?: number; reserve?: number }): number {
   return a.reserve ?? (a.ask ?? 0) / (1 + OWNER_ROOM);
 }
 
+/**
+ * A VACANT LOT IS NO GOING CONCERN, AND ITS OWNER HAS ONE NUMBER (2026-11-28).
+ *
+ * A private owner of empty dirt (no firm on the deed, not the city's) has a
+ * reservation already: `ownerAskPsf` — the land price, read through the
+ * owners' slowly learned belief and the owner's own persistent misread
+ * (value.ts OWNER_ERR_SIGMA). The listing stamps it as the floor (sim.ts
+ * "NO OWNER LISTS UNDER ITS OWN RESERVATION") and every builder in town
+ * underwrites the lot at it (dev.ts planDevelopment's land basis). The
+ * player's call and a firm's call built a second number for the same owner:
+ * a fresh misread drawn per call, a 1.06-1.56x premium for disturbing a going
+ * concern there is none of, the holder's kind premium and the dream, floored
+ * at 0.8 of value. One owner, two reservations (CLAUDE.md fake #3; PARITY_PLAN:
+ * one rulebook). A "ripe" exemption (MDGA phase 3) took the going-concern
+ * markup off dirt a builder could pay for, but "ripe" was the option trigger
+ * (landRead winner "builder", V >= V*), which 0-1 private lots meet at any
+ * date while the town's builders build at value/cost 1.05-1.15 (dev.ts
+ * spreadFloor). Measured, seed 12007, months 1-40, on the 56 lots the town's
+ * builders decided to build: the approach floor ran p50 2.56x (p25 1.93,
+ * p75 3.53) what those builders paid, the desk read hurdle 0.80 there (3 of
+ * 39 >= 1) against 0.99 at the builders' price (23 of 56); in year 3, 23
+ * private lots cleared the desk's hurdle at the owner's reservation and 0 at
+ * the player's approach floor. Firm-held and civic land keep the old path.
+ */
+function vacantPrivateLot(s: GameState, rec: ParcelRecord): boolean {
+  return rec.class === "land" && !(rec.bldgArea > 0) && !ownerOf(s, rec.bbl) && !isCivicLand(s, rec.bbl);
+}
+
 export function ownerAnswersCall(
   s: GameState, rec: ParcelRecord, held: { kind: string } | null, ch: RngChannel,
 ): { refused: true } | { refused: false; reserve: number; quotes: boolean; value: number } {
@@ -2085,15 +2113,20 @@ export function ownerAnswersCall(
   const value = assetValue(rec, s.econ, initialCondition(rec));
   const ageM = valuationAgeM(s, null, false, ch);
   const view = ownersView(s, rec, value, ageM, ch);
+  // Empty dirt: the owner's one reservation (see vacantPrivateLot). The draws
+  // the building path makes are still made, so the stream does not re-roll.
+  const vacant = vacantPrivateLot(s, rec);
   const styleAsk = held ? (HOLDER_ASK[held.kind] ?? 0) : 0;
-  const ripeLand = rec.class === "land" && landRead(rec, s.econ).winner === "builder";
+  const ripeLand = !vacant && rec.class === "land" && landRead(rec, s.econ).winner === "builder";
   const markup = (ripeLand ? 1.0 + 0.15 * Math.pow(rng(s, ch), 2) : 1.06 + 0.5 * Math.pow(rng(s, ch), 2)) + styleAsk;
   const unadvised = 1 - 1 / (1 + ageM / 24);
   // Names a number only when its valuation is fresh enough to defend (QUOTE_HALF_M).
   void rng(s, ch); // the old coin's draw, kept so the firms' stream does not re-roll
   const quotes = ageM < QUOTE_HALF_M;
   const dream = 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(s, ch), 3);
-  const reserve = Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
+  const reserve = vacant
+    ? Math.round(ownerAskPsf(rec, s.econ) * rec.lotArea / 1000) * 1000
+    : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
   return { refused: false, reserve, quotes, value };
 }
 
@@ -2264,25 +2297,36 @@ export function approachOwner(
     ? (owner.style === "family" ? 0.20 : owner.style === "core" ? 0.06 : owner.style === "opportunistic" ? 0.10 : 0.04)
     : held ? (HOLDER_ASK[held.kind] ?? 0)
     : 0;
-  // RIPE DIRT IS ASKED FOR NEAR WHAT A BUILDER CAN PAY (MDGA phase 3). A
-  // vacant lot earns nothing and pays its taxes; when a builder can pay the
-  // residual for it, the owner knows what the dirt is worth — the appraisal
-  // IS the residual (readLand) — and the call is the sale they were waiting
-  // for. The building owner's 1.06-1.56x premium for disturbing a going
-  // concern does not apply: the base runs 1.00-1.15x on the same draw.
-  const ripeLand = rec.class === "land" && landRead(rec, next.econ).winner === "builder";
+  // A PRIVATE OWNER OF EMPTY DIRT HAS ONE NUMBER: `ownerAskPsf`, the
+  // reservation the listing stamps and every builder in town pays (see
+  // vacantPrivateLot for the reason and the measurement). There is no going
+  // concern to disturb, so no going-concern premium, no fresh misread on top
+  // of the persistent one, no holder premium and no dream. Their draws are
+  // still made, so the player's stream does not re-roll. What stays is the
+  // player's own doing: the assemblage holdout below, and the owner's file
+  // (`quotes`, `unadvised`), which decides whether it names a price and how
+  // much room it opens with. A ripe-dirt exemption (MDGA phase 3) used to
+  // carry this, but "ripe" was the option trigger, which almost no lot meets;
+  // it is kept for firm-held and civic dirt, which keep the old path.
+  const vacant = vacantPrivateLot(next, rec);
+  const ripeLand = !vacant && rec.class === "land" && landRead(rec, next.econ).winner === "builder";
+  // The LAST deed is the expensive one. A linear premium is a toll; a holdout
+  // is a wall, and the difference is entirely in the tail. Cubed, this is
+  // negligible while you are buying the first neighbours on a block and
+  // ruinous on the one that completes the site — which is the only thing
+  // stopping assemblage from being free money now that it pays.
+  // (summed term by term below, in the order it always was, so a building's
+  // number is unchanged to the last bit)
+  const holdout = 0.22 * pressure + 0.55 * Math.pow(pressure, 3);
   const markup =
-    // The LAST deed is the expensive one. A linear premium is a toll; a holdout
-    // is a wall, and the difference is entirely in the tail. Cubed, this is
-    // negligible while you are buying the first neighbours on a block and
-    // ruinous on the one that completes the site — which is the only thing
-    // stopping assemblage from being free money now that it pays.
     (ripeLand ? 1.0 + 0.15 * Math.pow(rng(next), 2) : 1.06 + 0.5 * Math.pow(rng(next), 2)) + 0.22 * pressure + 0.55 * Math.pow(pressure, 3) + styleAsk
     - (stressed ? rrange(next, 0.16, 0.30) : 0);
   const unadvised = 1 - 1 / (1 + ageM / 24);
   const quotes = ageM < QUOTE_HALF_M;    // its own file, not a coin: see QUOTE_HALF_M
   const dream = 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(next), 3);
-  const number = Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
+  const number = vacant
+    ? Math.round(ownerAskPsf(rec, next.econ) * rec.lotArea * (1 + holdout) / 1000) * 1000
+    : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
 
   if (!quotes) {
     // MAKE ME AN OFFER. They will trade and they will not anchor, so the number

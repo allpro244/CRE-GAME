@@ -1,7 +1,8 @@
 // THE BUILD DESK AND THE TOWN'S BUILDERS UNDERWRITE ONE WAY (F9, 2026-11-28).
 //
 //   1. The exit yield is the market's cap plus the property tax, and says so:
-//      exitYield == marketCap + taxLoadPct; the tax load is the tax bill's own
+//      exitYield == marketCap + taxLoadPct, and marketCap is today's market
+//      cap for the building in every month sampled; the tax load is the tax bill's own
 //      rate (COMMERCIAL_EFFECTIVE x the council's levy x the owner's share);
 //      worth == NOI before tax / exit yield == NOI after tax / cap.
 //   2. Asking the town (townBuilderRead) writes nothing: a desk render must
@@ -83,9 +84,15 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
   check(sumErr < 1e-9, `exit yield = market cap + tax load on every plan (worst ${sumErr.toExponential(1)})`);
   check(pure >= 20 && taxErr < 1e-9, `the tax load is ${(E.COMMERCIAL_EFFECTIVE * 100).toFixed(3)}% x levy x the owner's share on ${pure} single-use plans (worst ${taxErr.toExponential(1)})`);
   check(worthErr < 1e-6, `worth = NOI before tax / exit yield = NOI after tax / cap (worst ${worthErr.toExponential(1)})`);
-  // At the opening the through-cycle read has not moved off today's tape.
-  const capExpAtTape = USES.every((u) => Math.abs((g.econ.capExp?.[u] ?? g.econ.capRate[u]) - g.econ.capRate[u]) < 1e-9);
-  if (capExpAtTape) check(capEq === plans.length, `month 0: the through-cycle cap is today's cap on every plan (${capEq}/${plans.length})`);
+  // THE EXIT CAP IS THE MARKET'S CAP (owner, F9: "the desk's exit yield is the
+  // market cap plus a sourced, explained tax load"). This asserted it only at
+  // month 0, where a four-year memory of the cap (capExp) had not yet moved off
+  // the tape; that memory is retired (land PR3), so it holds in every month
+  // sampled: here and on every city start in section 3. `capToday` is
+  // capRateFor on the live econ (the class's Markets cap with the cap grid's
+  // adjustment for this building), so equality means the desk prices the
+  // building exactly where the Markets screen's deals put it.
+  check(capEq === plans.length, `month 0: the desk's cap is today's market cap for the building on every plan (${capEq}/${plans.length})`);
   console.log(`  (${capIdx}/${plans.length} plans sit exactly on the Markets cap${capIdx < plans.length ? "; the rest carry the cap grid's adjustment for a new building at the lot" : ""})`);
 
   // -------------------------------------------------------------------------
@@ -154,10 +161,12 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
   const townOk = rows.filter((r) => r.t.h >= 0.95).length;
   const under = rows.filter((r) => r.p.hurdleRatio < 1).length;
   const atLeastStreet = rows.filter((r) => r.t.h >= r.st - 1e-12).length;
+  const capNow = rows.filter((r) => Math.abs(r.p.marketCap - r.p.capToday) < 1e-9 && Math.abs(r.pNow.marketCap - r.pNow.capToday) < 1e-9).length;
   check(n >= 5, `${n} city starts on vacant land to compare`);
   check(yldOk === n, `the desk's exit yield is the builder's within 0.35 points on ${yldOk}/${n}`);
   check(noiOk === n, `the desk's NOI is the builder's within 5% on ${noiOk}/${n}`);
   check(atLeastStreet === n, `the town read is never below the street's own start test (${atLeastStreet}/${n})`);
+  check(capNow === n, `in every month sampled the desk's cap is today's market cap for the building (${capNow}/${n} starts, both months)`);
   check(townOk >= Math.ceil(0.85 * n), `the town would start ${townOk}/${n} of the plans it did start (town read >= 0.95)`);
   // An observation, not a requirement: how many of the town's own starts the
   // merchant's 17% would have called short. Pinning it would fail the day the

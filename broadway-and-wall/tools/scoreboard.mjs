@@ -274,8 +274,10 @@ function board(runs) {
       const u = W(seed, "hold"), l = W(seed, "hold_lev");
       if (!u?.town || !l) return null;
       const T = u.town;
-      // a downturn month: the nation in recession, or the city's jobs below a year earlier
-      const down = T.rec.map((x, i) => x === 1 || (i >= 12 && T.jobs[i] < T.jobs[i - 12]));
+      // a downturn month: the nation in recession, or the city's jobs down half a
+      // per cent or more on a year earlier (proof.mjs's job-loss year; BLS CES
+      // metros: payrolls fall in ~1-3 years a decade) [S/K]
+      const down = T.rec.map((x, i) => x === 1 || (i >= 12 && T.jobs[i] < 0.995 * T.jobs[i - 12]));
       const downN = down.filter(Boolean).length;
       // a loss is "in a downturn" if a downturn month fell in the 24 months up to it (defaults trail the turn)
       const inDown = (m) => down.slice(Math.max(0, m - 24), m).some(Boolean);
@@ -291,7 +293,7 @@ function board(runs) {
     const tested = per.some((p) => p.downN >= 6);
     add({
       title: "Leverage bites: the levered hold loses buildings in downturns, the unlevered one does not",
-      measures: "deeds that left involuntarily (exits marked forced: foreclosure, seizure, deed in lieu) in hold vs hold_lev, same seed; a downturn month = national recession or city jobs under a year earlier; a loss counts as a downturn loss if one fell in the 24 months before it",
+      measures: "deeds that left involuntarily (exits marked forced: foreclosure, seizure, deed in lieu) in hold vs hold_lev, same seed; a downturn month = national recession or city jobs down 0.5%+ on a year earlier; a loss counts as a downturn loss if one fell in the 24 months before it",
       value: per.map((p) => `seed ${p.seed}: levered lost ${p.lLost} (${p.lossIn} after a downturn; insolvent ${p.lDeaths}x), unlevered lost ${p.uLost}; ${p.downN}/${p.months} downturn months`).join(" | "),
       band: "unlevered 0; levered > 0 when there is a downturn, and mostly after one",
       src: "the mechanism itself: leverage is the risk that the refinancing cliff and the covenant test bite in a bad market (CLAUDE.md, what makes CRE hard) [K]",

@@ -21,6 +21,8 @@
 //                  charges off the shortfall
 //   recourse       cash moves by the deposits and the shortfall, once; the
 //                  lender charges off nothing
+//   with a mezz    the junior writes off its whole claim before the senior
+//                  loses a dollar (the July sale's waterfall, auction.ts)
 import { assertFreshBundle } from "./fresh.mjs";
 assertFreshBundle();
 import { dirname, join } from "node:path";
@@ -58,9 +60,13 @@ function setUp(seed) {
   return { g, bbl: li.l.bbl };
 }
 
-function run(g0, bbl, { recourse, seize }) {
+function run(g0, bbl, { recourse, seize, mezz = 0 }) {
   let g = clone(g0);
   g.holdings[bbl].loan.recourse = recourse;
+  // A mezz behind the senior: Cordage's note, on the senior's own terms.
+  if (mezz > 0) g.holdings[bbl].mezz = { ...g.holdings[bbl].loan, holder: "Cordage Debt Partners", balance: mezz, principal: mezz, recourse: false, monthlyPmt: Math.round(mezz * 0.01) };
+  const mezzOff0 = E.lenderByName(g, "Cordage Debt Partners")?.chargeOffsTotal ?? 0;
+  const claim = mezz > 0 ? E.stackPayoff(g.holdings[bbl], g.month + 1, g.econ) : null;
   g.insolventMs = seize ? 11 : 0; g.underwaterMs = seize ? 11 : 0;
   const lender = g.holdings[bbl].loan.holder ?? E.productById(g.holdings[bbl].loan.product).lender;
   const deposits = E.depositsOn(g.holdings[bbl]);
@@ -68,7 +74,8 @@ function run(g0, bbl, { recourse, seize }) {
   g = E.advanceMonth(g, parcels, bbls, adjacency);
   const ex = (g.exits ?? []).find((x) => x.bbl === bbl && x.forced);
   const news = g.news.find((n) => /creditors took/.test(n.text))?.text ?? "";
-  return { g, ex, news, deposits, cash: g.cash, chargedOff: (E.lenderByName(g, lender)?.chargeOffsTotal ?? 0) - off0, lender };
+  return { g, ex, news, deposits, cash: g.cash, chargedOff: (E.lenderByName(g, lender)?.chargeOffsTotal ?? 0) - off0, lender,
+    mezzOff: (E.lenderByName(g, "Cordage Debt Partners")?.chargeOffsTotal ?? 0) - mezzOff0, claim };
 }
 
 console.log("\nSEIZURE SHORTFALL — the lender's loss on non-recourse paper, yours once on paper you signed for\n");
@@ -102,6 +109,19 @@ for (const seed of (process.env.SEEDS ?? "4242,11").split(",").map(Number)) {
   check(rec.chargedOff === 0, `recourse: the lender charges off nothing (${K(rec.chargedOff)})`);
   check(Math.abs(dRec + rec.deposits + shortfall) <= TOL,
     `recourse: the borrower pays the shortfall once (${K(dRec)}; deposits ${K(-rec.deposits)} + shortfall ${K(-shortfall)} = ${K(-rec.deposits - shortfall)})`);
+  // THE JUNIOR TAKES THE FIRST LOSS. A mezz behind the same senior: the hole
+  // is the mezz's up to its whole claim (balance and break cost) and the
+  // senior's only after that. The forced sale charged the senior first, so a
+  // mezz smaller than the net walked away whole while the bank ate its share.
+  const mzRun = run(g, bbl, { recourse: false, seize: true, mezz: 300_000 });
+  if (mzRun.ex) {
+    const mzClaim = mzRun.claim.mezzBal + mzRun.claim.mezzPenalty;
+    const hole = mzRun.chargedOff + mzRun.mezzOff;
+    check(hole > mzClaim && Math.abs(mzRun.mezzOff - mzClaim) <= TOL,
+      `with a mezz behind it: Cordage writes off its whole claim (${K(mzRun.mezzOff)} of ${K(mzClaim)}) before the senior loses a dollar`);
+    check(Math.abs(mzRun.chargedOff - (hole - mzClaim)) <= TOL,
+      `...and ${mzRun.lender} only the rest of the ${K(hole)} hole (${K(mzRun.chargedOff)})`);
+  } else check(false, "the seizure with a mezz behind sold the building");
   for (const [name, r] of [["non-recourse", non], ["recourse", rec]]) {
     const inv = E.checkInvariants(r.g, parcels);
     check(inv.length === 0, `${name}: invariants hold${inv.length ? ` — ${inv.slice(0, 2).join("; ")}` : ""}`);

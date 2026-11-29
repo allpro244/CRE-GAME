@@ -6036,14 +6036,15 @@ export function contractedEquity(s: GameState, r: Rival, exceptBbl?: string): nu
  *    price, as they always did;
  *  - a credit bid: the creditor holds title. A mortgagee holds it as REO
  *    (receiverFor, booked at its credit bid, so lenders.ts settleReoSale trues
- *    the charge-off up when it sells); judgment creditors with no mortgage
+ *    the charge-off up when it sells; `share` is the part of that bid that was
+ *    its own debt, when other creditors' claims rode on it); judgment creditors with no mortgage
  *    list it too. No comp: nothing traded at arm's length.
  * Returns the buying firm's name, or null when the creditors hold the deed.
  * The player's deed must already be off the player's book (ownerOf).
  */
 export function conveyForeclosed(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: { px: number; bid: boolean; winner?: Rival },
-  who: { seller: string; creditors: string; cond?: Condition; mark: number; reo?: { lender: string; loanBasis: number; reoLoss: number } },
+  who: { seller: string; creditors: string; cond?: Condition; mark: number; reo?: { lender: string; loanBasis: number; reoLoss: number; share?: number } },
 ): string | null {
   const { seller: sellerName, mark, reo } = who;
   s.listings = s.listings.filter((l) => l.bbl !== rec.bbl);
@@ -6064,6 +6065,7 @@ export function conveyForeclosed(
   s.listings.push(listing(reoAsk(s, mark, reo?.loanBasis ?? 0, reo?.lender ?? ""), reo ? {
     receiverFor: reo.lender, reason: "receiver", loanBasis: Math.round(reo.loanBasis), mark: Math.round(mark),
     reoBook: Math.round(sale.px), reoLoss: Math.max(0, Math.round(reo.reoLoss)),
+    ...(reo.share !== undefined && reo.share < 1 ? { reoShare: Math.max(0, reo.share) } : {}),
   } : {}));
   return null;
 }

@@ -1534,11 +1534,21 @@ function tickMonth(
         // can pay the price). A credit bid: the creditors hold the deed — the
         // mortgagee as its REO, booked at its bid — and list it; no comp, as
         // nothing traded at arm's length (rivals.ts conveyForeclosed).
+        //
+        // THE MORTGAGEE'S SHARE OF THE CREDIT BID. The creditors' bid is the
+        // whole claim — the mortgage, and behind it the facility's release and
+        // the judgments behind the hole in the account — but the mortgagee lent
+        // only its own part. Its REO is booked at the bid and it carries the
+        // share of it that was its own debt (reoShare, lenders.ts
+        // settleReoSale), so a resale under the bid is not charged to the bank
+        // for dollars the judgment creditors were owed.
         let fireBuyer: string | null = null;
         if (sale) {
+          const ownClaim = pick.loan ? stack.seniorBal + stack.seniorPenalty : lien + breakFee;
+          const share = net > 0 ? Math.min(1, Math.max(0, ownClaim) / net) : 1;
           fireBuyer = conveyForeclosed(s, parcels, rec, sale, {
             seller: firmShort(s), creditors: "your creditors", cond: pick.condition, mark: pickV,
-            reo: lien > 0 && mortgagee ? { lender: mortgagee, loanBasis: Math.min(Math.round(pickV), lien), reoLoss: seniorCharged } : undefined,
+            reo: lien > 0 && mortgagee ? { lender: mortgagee, loanBasis: Math.min(Math.round(pickV), lien), reoLoss: seniorCharged, share } : undefined,
           });
         } else {
           recordComp(s, rec, gross, "the deal's investors", firmShort(s), true, pick.condition);

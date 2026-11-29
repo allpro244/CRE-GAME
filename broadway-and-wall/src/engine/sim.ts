@@ -512,8 +512,21 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       // AN OWNER WHO HAS RUN OUT OF ROAD prices to move: at what its broker
       // hears the street values it at today (propmarket.ts forcedSaleAsk), or
       // the appraisal when nobody would.
+      //
+      // ...AND NOT UNDER THE TAPE'S DISTRESS FLOOR IN ITS FIRST MONTH
+      // (2026-11-29). Every other forced seller on the tape is held to
+      // ASK_FLOOR the month it lists — listHolderExit and the balloon and
+      // break-up listings (streetLoans.ts, portfoliosale.ts) all reach the
+      // floor loop above before the month's sales — but this listing is
+      // written after that loop, so for one month it stood at the lone bid
+      // and sold there, printing a comp the refresh would have lifted to 70
+      // cents a month later (invariants seed 4000, m22: a lot appraised at
+      // $90K listed at $41K, a land banker's bid, 55% under). An owner one
+      // payment behind is not compelled to take 45 cents; if nobody pays 70,
+      // the lender's notice and foreclosure calendar (streetLoans.ts) clears
+      // the deed at the room's bid, which is where a fire-sale price belongs.
       const heard = forcedSaleAsk(s, parcels, rec, bbl, value);
-      ask = Math.round((heard > 0 ? heard : value) / 1000) * 1000;
+      ask = Math.round(Math.max(heard > 0 ? heard : value, value * ASK_FLOOR) / 1000) * 1000;
     }
     const listing: Listing = {
       bbl, ask, listedM: s.month,

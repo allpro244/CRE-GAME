@@ -3914,7 +3914,8 @@ export const LOC_YEAR_M = 12;
  * premium in points of yield and the income growth against the class (a
  * share a year). Built once a month, when the record moves, and kept on
  * econ.locRisk — a fresh object each month, so a memo keyed on it (the land
- * read) sees the market move. Null until a year of annual changes is seen.
+ * read) sees the market move. Null until a band has a year's change to
+ * show; then each band's record is believed as far as it is long (credShrink).
  */
 /**
  * HOW FULL AN EXPONENTIAL MEMORY STARTED FROM NOTHING IS after `n` entries:
@@ -3931,10 +3932,67 @@ export function locBandCounts(seen: { v: number[]; na: number }): number[] {
   return seen.v.map((v) => v > 0 ? seen.na : 0);
 }
 
+/**
+ * HOW MANY MONTHS OF NEWS A BAND'S RECORD HOLDS, after `n` monthly entries
+ * in an exponential memory: the memory's effective sample size,
+ * (sum w)^2 / sum w^2 (Kish 1965) — n while it is young, 2M - 1 once it is
+ * full. Each entry is a year's change taken every month, so neighbours
+ * share eleven months of it: what that is worth in independent years
+ * depends on what is read off it (locRiskTable).
+ */
+export function locMonths(n: number): number {
+  if (!(n > 0)) return 0;
+  const a = 1 / LOC_MEMORY_M, q = 1 - a;
+  return (1 - Math.pow(q, n)) ** 2 * (1 - q * q) / (a * a * (1 - Math.pow(q, 2 * n)));
+}
+
+/**
+ * HOW FAR TO BELIEVE EACH BAND'S OWN RECORD OVER THE CLASS'S, by how long
+ * it is (2026-11-30): Buhlmann-Straub credibility, Z = n / (n + K), in its
+ * empirical-Bayes form Z = VHM / (VHM + s2) for a band whose figure has
+ * sampling variance s2 (EPV / n). VHM, how much the bands really differ, is
+ * read off the bands themselves: the spread they show less the part their
+ * own sampling noise explains (the nonparametric estimate; Buhlmann &
+ * Straub 1970; Klugman, Panjer & Willmot, Loss Models, ch. 19; Efron &
+ * Morris 1973). Each band's figure is moved that far from the class's mean
+ * toward its own. Where the bands spread no more than their noise
+ * explains, nothing is believed (Z = 0). `w` are the weights the class mean
+ * is taken on.
+ */
+function credShrink(x: number[], s2: number[], w: number[], on: (j: number) => boolean): number[] {
+  let W = 0, mx = 0;
+  for (let j = 0; j < x.length; j++) if (on(j)) { W += w[j]; mx += w[j] * x[j]; }
+  if (!(W > 0)) return x.slice();
+  mx /= W;
+  let disp = 0, noise = 0;
+  for (let j = 0; j < x.length; j++) if (on(j)) { disp += w[j] * (x[j] - mx) ** 2; noise += w[j] * s2[j]; }
+  const vhm = (disp - noise) / W;
+  return x.map((v, j) => {
+    if (!on(j)) return v;
+    const z = vhm > 0 && Number.isFinite(s2[j]) ? vhm / (vhm + s2[j]) : 0;
+    return z * v + (1 - z) * mx;
+  });
+}
+
+/**
+ * THE TRIGAMMA FUNCTION, psi'(x), x > 0: the variance of log(chi2_nu / nu)
+ * is psi'(nu / 2) — exactly, for a sample variance of nu independent normal
+ * draws; about 2 / nu once nu is large, and far more for a short record.
+ * Recurrence up to 6, then the asymptotic series (Abramowitz & Stegun 6.4.12).
+ */
+function trigamma(x: number): number {
+  if (!(x > 0)) return Infinity;
+  let acc = 0;
+  while (x < 6) { acc += 1 / (x * x); x += 1; }
+  const i = 1 / x, i2 = i * i;
+  return acc + i + i2 / 2 + i * i2 * (1 / 6 - i2 * (1 / 30 - i2 * (1 / 42 - i2 / 30)));
+}
+
 export function locRiskTable(e: Econ, k: BuiltClass): { prem: number[]; g: number[] } | null {
   const seen = e.locSeen?.[k], bk = e.bands?.[k];
-  // a year of annual changes before any is believed (two years of watching)
-  if (!seen || !bk || !Array.isArray(seen.r) || seen.na < LOC_YEAR_M) return null;
+  // nothing is believed before a band has a year's change to show; after
+  // that, as far as its record is long (credShrink)
+  if (!seen || !bk || !Array.isArray(seen.r) || !(seen.na > 0)) return null;
   const nb = seen.nb ?? locBandCounts(seen);
   // NO RECORD, NO PREMIUM (2026-11-30). A band too thin to be a market
   // (tickLocBeliefs: under half a per cent of the class's stock) enters no
@@ -3946,16 +4004,44 @@ export function locRiskTable(e: Econ, k: BuiltClass): { prem: number[]; g: numbe
   const has = (j: number) => bk.stock[j] > 0 && nb[j] > 0;
   // an exponential memory started from nothing reads too calm until it has
   // filled: correct for it, each band for its own run (locFill)
-  const sig = seen.v.map((v, j) => Math.sqrt(Math.max(0, v / locFill(nb[j]))) * 100);   // annual, points
-  const gr = seen.g.map((x, j) => x / locFill(nb[j]));
+  const v0 = seen.v.map((v, j) => Math.max(0, v / locFill(nb[j])));   // a year's variance, as a share^2
+  const g0 = seen.g.map((x, j) => x / locFill(nb[j]));
   let w = 0;
-  for (let b = 0; b < sig.length; b++) if (bk.stock[b] > 0) w += bk.stock[b];
+  for (let b = 0; b < v0.length; b++) if (bk.stock[b] > 0) w += bk.stock[b];
   if (!(w > 0)) return null;
   // HOW MUCH TO BELIEVE A THIN SUBMARKET. A band holding a few buildings
   // swings with every tenant who moves, and a buyer credits its record in
   // proportion to how much of the market it is (Buhlmann credibility: a band
   // with a tenth of the class's stock is believed halfway; a shape parameter).
   const credOf = (j: number) => (bk.stock[j] / w) / (bk.stock[j] / w + 0.1);
+  // THE RECORD IS PHASED IN AS IT LENGTHENS (2026-11-30). The table switched
+  // on whole once a class had twelve annual changes (month 24 of a new game,
+  // and 24 months after loading an older save), and every appraisal, lender
+  // mark and firm mark moved that month: on seed 12007 the flats' top band
+  // went from 0 to +1.26 points of yield in one month, against month-on-month
+  // moves of 0.17 or less after. A buyer believes a submarket's record as far
+  // as it is long against how much the submarkets really differ (credShrink).
+  // A year's swing is a variance: one year's squared change about its mean
+  // has variance 2 sigma^4 [S: the normal's fourth moment, 3 sigma^4]; a
+  // year's mean change has variance sigma^2.
+  // The swing is shrunk as a log variance, whose sampling variance does not
+  // depend on its size: psi'(nu / 2) for nu independent years (trigamma).
+  // Overlapping annual changes taken monthly over T months estimate a year's
+  // variance as well as nu = T x 3h / (2h^2 + 1) independent years, h = 12
+  // (Bartlett 1946: the squared autocorrelations of h-overlapping sums,
+  // sum (1 - |l|/h)^2), and their mean as well as T / h years, so a band's
+  // mean growth has sampling variance (the class's year variance) x h / T.
+  const h = LOC_YEAR_M;
+  const mo = nb.map(locMonths);
+  const wc = bk.stock.map((st, j) => st * credOf(j));
+  const pos = (j: number) => has(j) && v0[j] > 0;
+  const lv = v0.map((v) => Math.log(Math.max(v, Number.MIN_VALUE)));
+  const lv1 = credShrink(lv, mo.map((t) => trigamma(t * 3 * h / (2 * h * h + 1) / 2)), wc, pos);
+  let vw = 0, vbar = 0;
+  for (let j = 0; j < v0.length; j++) if (has(j)) { vw += wc[j]; vbar += wc[j] * v0[j]; }
+  vbar = vw > 0 ? vbar / vw : 0;
+  const gr = credShrink(g0, mo.map((t) => t > 0 ? vbar * h / t : Infinity), wc, has);
+  const sig = lv1.map((x, j) => v0[j] > 0 ? Math.sqrt(Math.exp(x)) * 100 : 0);   // annual, points
   // ...AND MEASURES EACH BAND AGAINST THE CLASS AS IT BELIEVES IT, not as the
   // raw records say. The equity targets are for the class's ordinary
   // building, so a premium must average to nothing over the class's stock.
@@ -3976,10 +4062,14 @@ export function locRiskTable(e: Econ, k: BuiltClass): { prem: number[]; g: numbe
   }
   if (!(ws > 0)) return null;
   ms /= ws; mg /= ws;
+  // where no band is believed to differ, nothing is charged (not the
+  // rounding left by averaging equal numbers)
+  const one = (xs: number[]) => { const r = xs.filter((_, j) => has(j)); return r.every((x) => x === r[0]); };
+  const flatS = one(sig), flatG = one(gr);
   // the growth is a year's change already (tickLocBeliefs)
   return {
-    prem: sig.map((s, j) => has(j) ? credOf(j) * RISK_PRICE * (s - ms) : 0),
-    g: gr.map((x, j) => has(j) ? credOf(j) * (x - mg) : 0),
+    prem: sig.map((s, j) => has(j) && !flatS ? credOf(j) * RISK_PRICE * (s - ms) : 0),
+    g: gr.map((x, j) => has(j) && !flatG ? credOf(j) * (x - mg) : 0),
   };
 }
 
@@ -4030,8 +4120,9 @@ export function locRiskPremium(e: Econ, rec: ParcelRecord, k: BuiltClass, condId
  * whatever the buyers who closed actually paid for it (econ.capFit) — plus
  * the premium the market charges for this building's location risk
  * (locRiskPremium, the one every buyer adds to its yield). Before any print
- * exists the grid is flat and the read is the opening survey's; before two
- * years of the bands' record the premium is nothing.
+ * exists the grid is flat and the read is the opening survey's; the premium
+ * is nothing before the bands have a year's record, and grows in as far as
+ * their records are long and really differ (locRiskTable).
  *
  * The class read is the ordinary building's: the premiums average to
  * nothing over the class's stock (locRiskTable), so the reference cap is the

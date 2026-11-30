@@ -15,9 +15,15 @@
 //   - the prints carry the premium they were struck with, so the grid is
 //     fitted net of it;
 //   - the band record is finite and its first year is not a guard constant
-//     (no band's annual swing reads in the hundreds of points).
+//     (no band's annual swing reads in the hundreds of points);
+//   - the premium is phased in as the record lengthens (value.ts credShrink),
+//     not switched on whole: at month 24 it is smaller than at year ten.
 //
-//   pnpm engine && node test/loc-parity.mjs     (~1-2 min: 36 months, seed 12007)
+// Read at year ten (LOC_MEMORY_M): the premium is believed only as far as the
+// bands' records are long, and on this seed little of it is credible before
+// year four (2026-11-30).
+//
+//   pnpm engine && node test/loc-parity.mjs     (~4-5 min: 120 months, seed 12007)
 import { assertFreshBundle } from "./fresh.mjs";
 assertFreshBundle();
 import { dirname, join } from "node:path";
@@ -34,13 +40,25 @@ const K = ["office", "retail", "multifamily", "industrial"];
 console.log("\nLOCATION RISK — one premium, read by every buyer and the appraiser\n");
 let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 check(!g.econ.locRisk || K.every((k) => !g.econ.locRisk[k]), "the opening reads no premium: nothing has been watched yet");
-const MONTHS = 36;
+const MONTHS = 120;
+// the stock-weighted mean size of the premium, all classes
+const meanSize = (e) => {
+  let w = 0, a = 0;
+  for (const k of K) {
+    const t = e.locRisk?.[k], bk = e.bands?.[k];
+    if (!bk) continue;
+    bk.stock.forEach((st, b) => { if (st > 0) { w += st; a += st * Math.abs(t?.prem[b] ?? 0); } });
+  }
+  return w > 0 ? a / w : 0;
+};
+let at24 = NaN;
 for (let m = 0; m < MONTHS; m++) {
   g = E.advanceMonth(g, parcels, bbls, adjacency);
   if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
+  if (g.month === 24) at24 = meanSize(g.econ);
 }
 const e = g.econ;
-check(K.every((k) => e.locRisk?.[k]), `by month ${g.month} every class has a table (two years of the bands' record)`);
+check(K.every((k) => e.locRisk?.[k]), `by month ${g.month} every class has a table (a year's change in each band's record)`);
 check(K.every((k) => (e.locRisk?.[k]?.prem ?? []).every(Number.isFinite) && (e.locRisk?.[k]?.g ?? []).every(Number.isFinite)), "every band's premium and growth is finite");
 
 // the record's annual swings: none in the hundreds of points (the 1e-6 guard
@@ -92,10 +110,15 @@ check(n > 100 && nonzero > n / 4, `${n} buildings read, ${nonzero} with a premiu
 check(offBuyer === 0, `the buyers' premium is locRiskPremium on every one (${offBuyer} off)`);
 check(offAppr === 0, `the appraiser's cap carries exactly that premium over the grid's (${offAppr} off)`);
 
-// the prints carry the premium they were struck with
-const recent = (g.capTape ?? []).filter((p) => p.m > 26);
+// phased in, not switched on whole
+const atEnd = meanSize(e);
+check(at24 < atEnd, `the premium grows in with the record: mean size ${at24.toFixed(3)} pt at month 24, ${atEnd.toFixed(3)} pt at month ${g.month}`);
+
+// the prints carry the premium they were struck with (the last two years)
+const since = MONTHS - 24;
+const recent = (g.capTape ?? []).filter((p) => p.m > since);
 const withLp = recent.filter((p) => p.lp !== undefined && p.lp !== 0);
-check(recent.length > 20 && withLp.length > recent.length / 4, `${withLp.length} of ${recent.length} prints since month 27 carry their premium`);
+check(recent.length > 20 && withLp.length > recent.length / 4, `${withLp.length} of ${recent.length} prints since month ${since + 1} carry their premium`);
 
 console.log(bad ? `\nloc-parity: ${bad} FAILED\n` : "\nloc-parity: OK\n");
 process.exit(bad ? 1 : 0);

@@ -72,15 +72,18 @@ for (const bbl of bbls) {
   if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || !K.includes(rec.class)) continue;
   const cond = E.initialCondition(rec);
   const q = E.initialCondIdx(rec, g.month, cond);
-  const f = E.locRiskPremium(e, rec, rec.class, q).prem;
   const mark = E.assetValue(rec, e, cond, q);
   if (!(mark > 0)) continue;
   const view = E.dealView(g, rec, bbl, mark, cond, q);
   if (!view) continue;
+  // A listed building is read as it stands (dealView takes the listing's
+  // condition over the one passed in, as the appraiser's marketAppraisal
+  // does), so every term below is read at the condition the buyer saw.
+  const f = E.locRiskPremium(e, rec, rec.class, view.condIdx).prem;
   n++;
   if (f !== 0) nonzero++;
   if (Math.abs(view.locPrem - f) > 1e-12) offBuyer++;
-  const withP = E.capRateFor(rec, e, cond, q), without = E.capRateFor(rec, bare, cond, q);
+  const withP = E.capRateFor(rec, e, view.cond, view.condIdx), without = E.capRateFor(rec, bare, view.cond, view.condIdx);
   // the cap's 2-20% guard can bind on a broken input only; away from it the difference is the premium exactly
   if (withP > 2 && withP < 20 && without > 2 && without < 20 && Math.abs(withP - without - f) > 1e-9) offAppr++;
   if (n >= 400) break;

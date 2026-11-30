@@ -53,6 +53,8 @@ import { mleg, moneyProbe } from "./types";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
 import { gradeOf } from "./rivals";
 import { holderOf } from "./owners";
+import { ownerFirm } from "./firms";
+import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
 import { holderNoteTerms, holderCfads, holderRefiAdvance, HOLDER_AMORT_M } from "./ownership";
 import { deskQuotes } from "./rivalDebt";
@@ -151,14 +153,74 @@ function writeLoan(
   return loan;
 }
 
-/** The loan comes off the record: paid out of a sale, or short of it — the shortfall is the desk's loss. */
+/** The seller's broker and closing costs on a private sale: 3%, the same the desks net on an REO sale (lenders.ts SELL_COSTS) [S~]. */
+const OWNER_SELL_COSTS = 0.03;
+
+/**
+ * THE CLOSING, ON THE SELLER'S SIDE (2026-11-30). A private owner that sells
+ * is paid the price into its own account (s.holderCash); its broker and
+ * closing costs come out of it, then its mortgage is paid off to the desk at
+ * the table, and what is left is the owner's. A sale short of the note is a
+ * short sale: the desk takes what the sale nets and charges off the rest.
+ *
+ * Before this the buyer paid a counterparty off the books ("x:owner": $511M
+ * on seed 11 over ten years, test/money-audit.mjs), the owner's account was
+ * never credited, and its mortgage was deleted at the deed's appraisal with
+ * nobody paying it.
+ */
+function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, bbl: string, price: number, buyer: string): void {
+  const cash = (s.holderCash ??= {});
+  const k = `holder:${sellerId}`;
+  const px = Math.max(0, Math.round(price));
+  const costs = Math.round(px * OWNER_SELL_COSTS);
+  let payoff = 0;
+  if (x) {
+    payoff = Math.min(x.balance, px - costs);
+    if (payoff < x.balance) {
+      chargeLenderLoss(s, x.lender, Math.round((x.balance - payoff) * (x.share ?? 1)), {
+        borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "short sale",
+      });
+      mleg(s, k, "debt", -(x.balance - payoff), "shortSale", `bank:${x.lender}`);
+    }
+    delete s.streetLoans![x.bbl];
+  }
+  cash[sellerId] = Math.round((cash[sellerId] ?? 0) + px - costs - payoff);
+  mleg(s, k, "cash", px, "sale", buyer);
+  mleg(s, k, "cash", -costs, "saleCosts", "x:costs");
+  if (x) mleg(s, k, "cash", -payoff, "repay", `bank:${x.lender}`);
+  delete s.streetDeedHolder?.[bbl];
+}
+
+/**
+ * A PRIVATE OWNER SELLS A DEED AT THE CLOSING (rivals.ts rivalBuys, the
+ * player's purchase, a land developer's farm): the owner the register last
+ * read on it is paid, and its note is paid off out of the price. Returns the
+ * seller's account key for the buyer's leg — "x:owner" only for a deed that
+ * reached the register since its last read and so has no holder on the
+ * record yet (counted by test/money-audit.mjs).
+ */
+export function ownerSells(s: GameState, bbl: string, price: number, buyer: string): string {
+  const id = s.streetDeedHolder?.[bbl];
+  if (s.registerBuys?.[bbl]) delete s.registerBuys[bbl];
+  if (id === undefined) return "x:owner";
+  ownerCloses(s, id, s.streetLoans?.[bbl], bbl, price, buyer);
+  return `holder:${id}`;
+}
+
+/** A deed sold to the private market: the register's new holder pays this price at the next read. */
+export function noteRegisterBuy(s: GameState, bbl: string, price: number, from: string): void {
+  (s.registerBuys ??= {})[bbl] = { px: Math.max(0, Math.round(price)), from };
+}
+
+/** A note on a deed with no holder on the record to settle it (a backstop): retired at the deed's value, and the debt leg says so. */
 function retire(s: GameState, x: StreetLoan, price: number) {
-  const net = price * 0.97;   // the seller's closing costs come out first
+  const net = price * (1 - OWNER_SELL_COSTS);
   if (net < x.balance) {
     chargeLenderLoss(s, x.lender, Math.round((x.balance - Math.max(0, net)) * (x.share ?? 1)), {
       borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "short sale",
     });
   }
+  mleg(s, `holder:${x.holderId}`, "debt", -x.balance, "retiredUnpaid", `bank:${x.lender}`);
   delete s.streetLoans![x.bbl];
 }
 
@@ -170,7 +232,10 @@ function foreclose(s: GameState, x: StreetLoan, addr: string) {
     borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "foreclosure", why: x.whyId,
   });
   const lossWhy = s.lenders?.find((l) => l.name === x.lender)?.lossWhy;
+  // the deed and the note go to the desk together: the owner owes nothing more and holds nothing
+  mleg(s, `holder:${x.holderId}`, "debt", -x.balance, "foreclosure", `bank:${x.lender}`);
   delete s.streetLoans![x.bbl];
+  delete s.streetDeedHolder?.[x.bbl];
   // The building has a new owner: whoever buys it from the desk. The register
   // draws them afresh from today (owners.ts deedSalt), and the desk puts it
   // on the tape first — the player can bid at the desk's price.
@@ -201,10 +266,16 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   const vals = (s.streetDeedValue ??= {});
   const books = new Map<string, { h: Holder; deeds: Deed[] }>();
   const here = new Set<string>();
-  const fresh: { d: Deed; ltv: number; into: number }[] = [];
+  // a change of hands to the register: what the new holder pays, and to whom
+  const fresh: { d: Deed; ltv: number; into: number; px?: number; from?: string }[] = [];
+  // A deed a desk took back and is selling (a receiver listing) is the desk's
+  // until it sells: no private owner holds it, earns on it or is paid for it.
+  const receiver = new Set(s.listings.filter((l) => l.receiverFor).map((l) => l.bbl));
+  const buys = (s.registerBuys ??= {});
   for (const bbl of Object.keys(parcels)) {
     // a lot folded into a site is not a deed of its own: its land is the parent's
     if (s.merged?.[bbl]) continue;
+    if (receiver.has(bbl)) continue;
     const h = holderOf(s, parcels, bbl);
     if (!h) continue;
     const rec = resolveRec(parcels, s, bbl);
@@ -229,9 +300,20 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     } else if (seen[bbl] !== h.id) {
       // A change of hands, or a deed the register has not carried before
       // (a delivery, a building the player or a firm sold to the market).
-      if (x) retire(s, x, v);
+      // THE NEW HOLDER PAYS: the price the deed sold to the market at, when a
+      // sale put it here (noteRegisterBuy), else — one private owner to
+      // another, off the tape — its appraisal. The old holder, if the
+      // register had one, is paid that price and pays off its note.
+      const old = seen[bbl];
+      const px = buys[bbl]?.px ?? Math.round(v);
+      // (a firm, the player or a desk that sold to the market booked its side
+      // against the market; the price is the same number on both sides)
+      const from = old !== undefined ? `holder:${old}` : "x:market";
+      if (old !== undefined) ownerCloses(s, old, x, bbl, px, `holder:${h.id}`);
+      else if (x) retire(s, x, v);
+      delete buys[bbl];
       const t = holderNoteTerms(s, h, bbl, dirt, `m${s.month}`);
-      if (t && v > 0) fresh.push({ d, ...t });
+      fresh.push({ d, ...(t && v > 0 ? t : { ltv: 0, into: 0 }), px, from });
     } else if (x) {
       x.value = Math.round(v);
       x.noiYr = Math.round(noi);
@@ -239,9 +321,22 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     seen[bbl] = h.id;
   }
   // A deed that left the register (bought by you or a firm, taken by the city)
-  // paid its mortgage off at the closing.
+  // paid its mortgage off at the closing. The closings that know their price
+  // settle there (ownerSells); a deed that left by any other road (a lot sold
+  // into a site, land the city took) is settled here at its last appraisal,
+  // from a buyer the record names only by kind (x:assembly, x:city, ...) —
+  // test/money-audit.mjs counts each.
+  for (const bbl of Object.keys(seen)) {
+    if (here.has(bbl)) continue;
+    // who took it, as far as the record says: folded into a builder's site,
+    // taken by the city, the player's or a firm's by a road with no closing
+    const by = s.merged?.[bbl] ? "x:assembly" : isCivicLand(s, bbl) ? "x:city"
+      : s.holdings[bbl] ? "x:unrecorded:player" : ownerFirm(s, bbl) !== null ? "x:unrecorded:firm" : "x:unrecorded";
+    if (!receiver.has(bbl)) ownerCloses(s, seen[bbl], L[bbl], bbl, vals[bbl] ?? L[bbl]?.value ?? 0, by);
+    delete seen[bbl];
+  }
   for (const bbl of Object.keys(L)) if (!here.has(bbl)) retire(s, L[bbl], L[bbl].value);
-  for (const bbl of Object.keys(seen)) if (!here.has(bbl)) delete seen[bbl];
+  for (const bbl of Object.keys(buys)) if (!here.has(bbl)) delete buys[bbl];
   for (const bbl of Object.keys(vals)) if (!here.has(bbl)) delete vals[bbl];
 
   if (seeding && fresh.length) {
@@ -282,10 +377,23 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     for (const f of fresh) {
       const amt = f.d.v * f.ltv;
       // only desks with the room to carry it; with none, the buyer pays cash
-      const loan = writeLoan(s, f.d, amt, 0, (q) => deskHasRoom(s, q.lender, f.d.h.id, amt, extra), true);
-      if (loan && loan.balance > 0) { L[f.d.bbl] = loan; extra.set(loan.lender, (extra.get(loan.lender) ?? 0) + loan.balance); }
+      const loan = amt > 0 ? writeLoan(s, f.d, amt, 0, (q) => deskHasRoom(s, q.lender, f.d.h.id, amt, extra), true) : null;
+      const debt = loan && loan.balance > 0 ? loan.balance : 0;
+      if (loan && debt > 0) { L[f.d.bbl] = loan; extra.set(loan.lender, (extra.get(loan.lender) ?? 0) + loan.balance); }
+      // THE NEW OWNER'S MORTGAGE FUNDS ITS PURCHASE (2026-11-30): the desk
+      // advances the note to the seller at the closing and the owner's own
+      // equity — its partners', its family's, from outside the city's books —
+      // pays the rest. The working account is not raided for it. Before this
+      // the note was written with no proceeds going anywhere.
+      if (f.px !== undefined) {
+        const k = `holder:${f.d.h.id}`;
+        if (loan && debt > 0) mleg(s, k, "cash", debt, "draw", `bank:${loan.lender}`);
+        mleg(s, k, "cash", f.px - debt, "equity", "x:proprietors");
+        mleg(s, k, "cash", -f.px, "purchase", f.from ?? "x:market");
+      }
     }
   }
+  if (seeding) for (const x of Object.values(L)) mleg(s, `holder:${x.holderId}`, "debt", x.balance, "opening", `bank:${x.lender}`);
 
   // What each holder's buildings pay before debt service, a year.
   const cf = (s.holderCfads = {} as Record<string, { cfads: number; cap: number }>);
@@ -293,9 +401,18 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   for (const [id, b] of books) {
     const r = holderCfads(s, b.h, b.deeds);
     cf[id] = { cfads: r.cfads, cap: r.cashCap };
-    if (cash[id] === undefined) { cash[id] = Math.round(r.cashCap); mleg(s, `holder:${id}`, "cash", cash[id], "opening", "x:opening"); }
+    // A HOLDER'S WORKING ACCOUNT is its owners' money: the opening book's
+    // on the first read, and a holder new to the register brings its reserve
+    // from its owners (its partners, its family, its institution — outside
+    // the city's books, "x:proprietors"), as it brought the purchase equity.
+    if (cash[id] === undefined) {
+      cash[id] = Math.round(r.cashCap);
+      mleg(s, `holder:${id}`, "cash", cash[id], seeding ? "opening" : "equity", seeding ? "x:opening" : "x:proprietors");
+    }
   }
-  for (const id of Object.keys(cash)) if (!cf[id]) { mleg(s, `holder:${id}`, "cash", -(cash[id] ?? 0), "goneOffBook", "x:owner"); delete cash[id]; }
+  // An owner that holds nothing in town any more takes its money home: the
+  // sale proceeds and the reserve go back to its owners.
+  for (const id of Object.keys(cash)) if (!cf[id]) { mleg(s, `holder:${id}`, "cash", -(cash[id] ?? 0), "exit", "x:proprietors"); delete cash[id]; }
 }
 
 /** Each holder pays its debt service out of what its buildings earned, or does not. */
@@ -348,7 +465,9 @@ function payMonth(s: GameState, parcels: ParcelTable) {
           });
         }
         x.arrearsMs += 1;
-        x.balance = Math.round(x.balance + d.interest);   // unpaid interest is still owed
+        const owed = Math.round(x.balance + d.interest);   // unpaid interest is still owed
+        mleg(s, `holder:${x.holderId}`, "debt", owed - x.balance, "interestAccrued", `bank:${x.lender}`);
+        x.balance = owed;
       } else {
         x.arrearsMs = 0;
         x.balance = Math.max(0, Math.round(x.balance - d.amort));
@@ -367,8 +486,13 @@ function payMonth(s: GameState, parcels: ParcelTable) {
         const kept = Math.min(c, Math.max(flow?.cap ?? 0, 0));
         mleg(s, k, "cash", -paidI, "interest", "bank:*");
         mleg(s, k, "cash", -paidA, "amort", "bank:*");
-        mleg(s, k, "cash", -(c - kept), "ownerDraw", "x:owner");
-        if (kept < 0) mleg(s, k, "cash", -kept, "floorAtZero", "x:none");
+        // THE DISTRIBUTION: what a private owner keeps over its working
+        // reserve (ownership.ts CASH_MONTHS) is paid out to its owners —
+        // the family, the partners, the institution's own book — as income.
+        mleg(s, k, "cash", -(c - kept), "ownerDraw", "x:proprietors");
+        // and a book whose buildings lose more than the account holds is
+        // carried out of the owners' own pockets, not by nobody
+        if (kept < 0) mleg(s, k, "cash", -kept, "ownerFunds", "x:proprietors");
         mleg(s, k, "cash", flow ? flow.cfads / 12 : 0, "noi", "x:tenants");   // the statement's own line, not a residual
       }
     }
@@ -497,7 +621,16 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
 /** Pay off the private owners' notes on lots folded into a site this month (see tickStreetLoans). */
 export function retireFoldedLoans(s: GameState): void {
   if (!s.streetLoans || !s.merged) return;
-  for (const bbl of Object.keys(s.streetLoans)) if (s.merged[bbl]) retire(s, s.streetLoans[bbl], s.streetLoans[bbl].value);
+  for (const bbl of Object.keys(s.streetLoans)) {
+    if (!s.merged[bbl]) continue;
+    const x = s.streetLoans[bbl];
+    // its owner is paid at the deed's last mark and pays its note off out of
+    // it; the builder's land cost (dev.ts assembledLandBasis) is not booked
+    // as a payment to anybody, so the buyer is one the record does not name
+    const id = s.streetDeedHolder?.[bbl];
+    if (id !== undefined) ownerCloses(s, id, x, bbl, s.streetDeedValue?.[bbl] ?? x.value, "x:assembly");
+    else retire(s, x, x.value);
+  }
 }
 
 export function tickStreetLoans(s: GameState, parcels: ParcelTable) {

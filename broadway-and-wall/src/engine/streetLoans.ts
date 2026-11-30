@@ -357,7 +357,6 @@ function payMonth(s: GameState, parcels: ParcelTable) {
       x.status = x.arrearsMs >= 1 ? "default" : (x.extensions ?? 0) > 0 || (x.klass !== "land" && own < 1) ? "watch" : "current";
     }
     {
-      const c0 = cash[id] ?? 0;
       cash[id] = Math.round(Math.max(0, Math.min(c, Math.max(flow?.cap ?? 0, 0))));
       if (moneyProbe.on) {
         // its buildings' cash flow in, the service it paid out, what it kept
@@ -370,7 +369,7 @@ function payMonth(s: GameState, parcels: ParcelTable) {
         mleg(s, k, "cash", -paidA, "amort", "bank:*");
         mleg(s, k, "cash", -(c - kept), "ownerDraw", "x:owner");
         if (kept < 0) mleg(s, k, "cash", -kept, "floorAtZero", "x:none");
-        mleg(s, k, "cash", cash[id] - c0 + paidI + paidA + (c - kept) - (kept < 0 ? -kept : 0), "noi", "x:tenants");
+        mleg(s, k, "cash", flow ? flow.cfads / 12 : 0, "noi", "x:tenants");   // the statement's own line, not a residual
       }
     }
   }

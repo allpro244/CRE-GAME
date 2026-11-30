@@ -1346,11 +1346,13 @@ export function tickLenders(s: GameState) {
       const bk = `bank:${l.name}`;
       // what the month's statement moved capital by, line by line (the losses
       // already left capital when chargeLenderLoss booked them: net carries
-      // them again, and adding them back nets them out)
+      // them again, and adding them back nets them out). Each leg is the
+      // statement's own line, not a residual, so a write the statement does
+      // not explain still shows up in the audit.
       mleg(s, bk, "capital", -funding, "funding", "x:funding");
       mleg(s, bk, "capital", -opex, "opex", "x:opex");
       mleg(s, bk, "capital", -(pre - net), "tax", "x:tax");
-      mleg(s, bk, "capital", cap1 - l.capital + funding + opex + (pre - net), "interest", "x:borrowers");
+      mleg(s, bk, "capital", interest, "interest", "x:borrowers");
       l.capital = cap1;
     }
 

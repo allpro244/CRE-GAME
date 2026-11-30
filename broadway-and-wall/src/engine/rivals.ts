@@ -5381,7 +5381,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         mleg(s, rk(r), "cash", -interest, "interest", "bank:*");
         mleg(s, rk(r), "cash", -amort, "amort", "bank:*");
         mleg(s, rk(r), "cash", onDeposit, "depositInterest", "x:treasury");
-        mleg(s, rk(r), "cash", moved + interest + amort - onDeposit, "noi", "x:tenants");
+        mleg(s, rk(r), "cash", noiYr / 12, "noi", "x:tenants");   // the statement's own line, not a residual
       }
     }
     amortizeRows(s, r, AMORT_SHARE[r.style]);

@@ -439,7 +439,8 @@ function board(runs) {
         row[st + "End"] = !e ? NaN : Number.isFinite(dead) ? -1 : cagr(r.start, e.nwExInj, e.m / 12);
         row[st + "DeadM"] = dead;
         row[st + "Deaths"] = r?.deaths.length ?? 0;
-        row[st + "Low"] = r ? Math.min(...r.nw.filter((x) => x.m < dead).map((x) => x.nwExInj)) : NaN;
+        const before = r ? r.nw.filter((x) => x.m < dead).map((x) => x.nwExInj) : [];
+        row[st + "Low"] = before.length ? Math.min(...before) : NaN;   // NaN: dead before its first year-end
       }
       const h = W(seed, "hold"), c = h && at({ nw: h.cash }, H);
       row.cash = c ? cagr(h.start, c.nw, H / 12) : NaN;
@@ -459,7 +460,7 @@ function board(runs) {
       verdict: !per.length || !Number.isFinite(mx) ? "NO DATA" : mx <= BANDS.maxCagr[1] && sp <= BANDS.spread[1] ? "PASS" : "WATCH",
       detail: per.map((p) => {
         const end = (st) => `${st} ${pc(p[st + "End"])}${Number.isFinite(p[st + "DeadM"]) ? ` (bust at month ${p[st + "DeadM"]})` : ""}`;
-        return `seed ${p.seed}: over the whole run ${end("hold")} · ${end("hold_lev")} (insolvent ${p.hold_levDeaths}x, lowest year-end net worth before any insolvency $${Math.round(p.hold_levLow).toLocaleString("en-US")}) · ${end("valueadd")} (insolvent ${p.valueaddDeaths}x)`;
+        return `seed ${p.seed}: over the whole run ${end("hold")} · ${end("hold_lev")} (insolvent ${p.hold_levDeaths}x, lowest year-end net worth before any insolvency ${Number.isFinite(p.hold_levLow) ? `$${Math.round(p.hold_levLow).toLocaleString("en-US")}` : "—"}) · ${end("valueadd")} (insolvent ${p.valueaddDeaths}x)`;
       }),
     });
   }

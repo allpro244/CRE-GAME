@@ -453,7 +453,15 @@ export function firmHurdle(s: GameState, r: Rival, plan: { yieldOnCost: number; 
   // the desks write less (dev.ts equityStretch); a firm that builds on its own
   // money does not.
   const stretch = buildsWithoutBank(r.style) ? 1 : stretchIn ?? equityStretch(s);
-  return hurdleAt(plan, firmMargin(r, s.month, plan.exitCap) * stretch) * (withOutlook ? outlookMult(s, r, use, plan.months) : 1);
+  // A plan's exitCap is a percent (the tax-loaded exit yield, dev.ts
+  // planDevelopment); firmMargin reads a holder's spread against a decimal
+  // cap, as every other caller passes it (capForSpread; land bid at
+  // exitYieldPct / 100). Passed as a percent, a 100-200bp spread over a 7.5
+  // "cap" read as a 0.1-0.3% margin, and every family, core, REIT and
+  // offshore builder in town broke ground at no margin at all (seed 12007,
+  // month 120: 228 of 334 vacant lots "built" by the street on today's rent
+  // where the trade margin passed 4).
+  return hurdleAt(plan, firmMargin(r, s.month, plan.exitCap / 100) * stretch) * (withOutlook ? outlookMult(s, r, use, plan.months) : 1);
 }
 /** Whether this firm would break ground on the plan — financed its own way. */
 export function firmWouldBuild(s: GameState, r: Rival, plan: { yieldOnCost: number; exitCap: number; months: number }, use: DevUse, financeable: boolean): boolean {

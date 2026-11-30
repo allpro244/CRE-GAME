@@ -4559,11 +4559,10 @@ export function assetValue(rec: ParcelRecord, econ: Econ, condition: Condition, 
  * vs "as stabilized"). Stabilised here is this building at its tier's
  * vacancy today — its location kept, its own roll and calendar taken out
  * (useOccupancy, stabilised): no-normal-vacancy step 7, 2026-11-08; it was
- * the market's "natural" vacancy, a yardstick no market publishes. The lease-up runs as long as the market's own measured
- * gross absorption (`landQueue.absYr`, five trailing years) takes to soak up
- * the excess vacant feet, and the loss shrinks linearly as it does. A market
- * absorbing nothing never leases up, and the value is today's income
- * capitalised, exactly as before; a fast market is through it in a year.
+ * the market's "natural" vacancy, a yardstick no market publishes. The
+ * lease-up runs on the market's own clock for space of this building's
+ * quality (`leaseUpLossPv`: proforma.ts leaseUpMonthsOf, the clock the held
+ * mark and every bidder read).
  *
  * The other side is the same rule: occupancy above the market's is held
  * by leases, not by the market, and it is worth its excess for the half-term
@@ -4571,7 +4570,7 @@ export function assetValue(rec: ParcelRecord, econ: Econ, condition: Condition, 
  */
 function stabilisedIncome(rec: ParcelRecord, econ: Econ, condition: Condition, capY: number, condIdx?: number): number {
   const noiNow = noiYr(rec, econ, condition, false, condIdx);
-  if (!econ.cityVac || !econ.landQueue) return noiNow / capY;
+  if (!econ.cityVac) return noiNow / capY;
   // THE BUILDING AT ITS TIER'S OCCUPANCY (REAL_ECONOMY_PLAN 2.1,
   // 2026-11-05; the market's own, not a "natural" one, since 2026-11-08). This
   // swapped the city's vacancy for a normal rate — but a
@@ -4594,29 +4593,36 @@ function stabilisedIncome(rec: ParcelRecord, econ: Econ, condition: Condition, c
   // absorption). It was the CITY's excess over the city's absorption, so a
   // half-empty building in a market at its normal rate had no lease-up to
   // deduct, and one full building in a glut was charged the glut's.
-  const short = Math.max(0, useOccupancy(rec, econ, use, true) - useOccupancy(rec, econ, use, false));
-  const lossPv = leaseUpLossPv(econ, use, gap, short, capY);
-  return lossPv === null ? noiNow / capY : noiNat / capY - lossPv;
+  return noiNat / capY - leaseUpLossPv(rec, econ, use, gap, condIdx);
 }
 
 /**
- * THE RENT LOST LEASING BACK UP, in today's money: a loss that starts at
- * `gap` a year and falls linearly to zero over T years, where T is the
- * building's shortfall from its tier's occupancy (`short`, a share of its feet)
- * over the share of the class's stock the market absorbs a year
- * (`landQueue.absYr`, five trailing years of gross absorption):
- * gap * (1/r - (1 - e^{-rT}) / (r^2 T)). T -> infinity is gap / r (today's
- * income capitalised); T -> 0 is nothing. Null when the market measures no
- * absorption to lease up at.
+ * THE RENT LOST LEASING BACK UP: `gap` a year of rent (the building's NOI at
+ * its tier's occupancy less its NOI today) for as long as this market takes
+ * to let space of this building's quality — proforma.ts leaseUpMonthsOf on
+ * the building's tier vacancy (scoreVacOf), the months the empty feet's
+ * decay at the market's gross lettings takes, which is also the months of
+ * full rent the lease-up loses (the integral of the decay). It is the same
+ * clock and the same charge the owner's mark (`leaseUpMark`: gapNoi x
+ * toLetM / 12) and every bidder (propmarket.ts valueTo: vacGap x toLetY)
+ * read, so the index, the appraiser and the buyer give one answer.
+ *
+ * (2026-11-30) It was the building's shortfall over the market's NET take-up
+ * (`landQueue.absYr`, net absorption plus the stock wearing out, a share of
+ * the stock a year) with the loss falling linearly. Net take-up is new
+ * demand, a few per cent of the stock a year; the tenants an empty building
+ * actually wins come out of the gross lettings, most of which are tenants
+ * moving between buildings (grossLettingsMo: turnover plus net take-up).
+ * An empty building's lease-up read 15-45 years, the loss swallowed its whole
+ * stabilised value and the index fell to the dirt less the wreck — seed
+ * 12007 month 1, an empty 6,593 sf shed (stabilised NOI $25,374 at a 7.3%
+ * cap) indexed at $34,646 and sold for $280,000; 10% of the year-1-5 tape
+ * printed under half or over twice its index.
  */
-function leaseUpLossPv(econ: Econ, use: BuiltClass, gap: number, short: number, capY: number): number | null {
-  const h = econ.history ?? [];
-  const stock = h.length ? (h[h.length - 1].stock?.[use] ?? 0) : 0;
-  const absYr = econ.landQueue?.[use]?.absYr ?? 0;
-  if (!(absYr > 0) || !(stock > 0)) return null;
-  const rc = Math.log(1 + capY);
-  const T = short / (absYr / stock);
-  return T > 0 ? gap * (1 / rc - (1 - Math.exp(-rc * T)) / (rc * rc * T)) : 0;
+function leaseUpLossPv(rec: ParcelRecord, econ: Econ, use: BuiltClass, gap: number, condIdx?: number): number {
+  if (!(gap > 0)) return 0;
+  const toLetM = leaseUpMonthsOf(econ, use, 0, 0, scoreVacOf(econ, use, overallScore(rec, econ, use, condIdx)), false);
+  return gap * toLetM / 12;
 }
 
 /**
@@ -5996,7 +6002,7 @@ export function renovationCost(rec: ParcelRecord, econ: Econ): number {
  * year before he stopped paying, and he stopped fixing the roof a year before
  * that. So: the worn building's income at its tier's occupancy today,
  * capitalised, less the rent lost while it leases from `occ` back up at the
- * pace the market absorbs space (leaseUpLossPv, the same rule every as-is
+ * market's own clock for letting space (leaseUpLossPv, the same rule every as-is
  * value in the engine uses — The Appraisal of Real Estate, ch. 22). A
  * building fuller than its tier is worth its stabilised value: the excess is
  * held by leases a distressed roll does not carry far. Never below what the
@@ -6014,18 +6020,15 @@ export function collateralAsIs(rec: ParcelRecord, econ: Econ, occ: number): numb
   const capY = capRateFor(rec, econ, cond) / 100 + taxRate(econ) * taxBorneShare(rec);
   const noiNat = noiYr(rec, econ, cond, true);
   const o = Math.max(0, Math.min(1, occ));
-  let gap = 0, shortSf = 0, sfAll = 0;
+  let gap = 0;
   for (const use of uses(rec)) {
     const sf = useRentableSf(rec, use);
     const nat = useOccupancy(rec, econ, use, true);
     const short = Math.max(0, nat - o);
     gap += sf * short * useRentPsfYr(rec, econ, cond, use);
-    shortSf += sf * short; sfAll += sf;
   }
   const use = (rec.class as BuiltClass);
-  const lossPv = gap > 0 ? leaseUpLossPv(econ, use, gap, sfAll > 0 ? shortSf / sfAll : 0, capY) : 0;
-  // A market that absorbs nothing never leases up: the roll's income, capitalised.
-  const income = lossPv === null ? Math.max(0, noiNat - gap) / capY : noiNat / capY - lossPv;
+  const income = noiNat / capY - leaseUpLossPv(rec, econ, use, gap);
   return Math.max(Math.max(0, income), landAppraisalFloor(rec, econ, 0));
 }
 

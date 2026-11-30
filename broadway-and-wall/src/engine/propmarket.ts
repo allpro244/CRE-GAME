@@ -851,7 +851,7 @@ export function forcedSaleAsk(s: GameState, parcels: ParcelTable, rec: ParcelRec
 
 /**
  * A FORECLOSURE SALE: the receiver or the creditors put the deed to the room,
- * and it goes for the room's best bid (forcedSalePrice) — the named firms who
+ * and it goes for the courthouse room's bid (below) — the named firms who
  * can close, against a seller who must sell today. This replaced a formula
  * (sponsor.ts distressPrice: 90 cents, less up to 22 for a credit crunch and
  * 8 for the cycle, floored at 62), which priced a fire sale without asking
@@ -881,10 +881,41 @@ export function forcedSaleAsk(s: GameState, parcels: ParcelTable, rec: ParcelRec
  * costs where the caller nets them (sim.ts, facility.ts). No new constant.
  */
 export function foreclosureSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number, claim: number): { px: number; bid: boolean; winner?: Rival } {
-  const best = forcedSaleBid(s, parcels, rec, bbl, mark);
   const credit = Math.min(Math.max(0, mark), Math.max(0, claim));
-  if (best.px > credit) return { px: Math.round(best.px), bid: true, winner: best.r };
+  if (rec.class === "land" || !(rec.bldgArea > 0)) {
+    const best = forcedSaleBid(s, parcels, rec, bbl, mark);
+    if (best.px > credit) return { px: Math.round(best.px), bid: true, winner: best.r };
+    return { px: Math.round(credit), bid: false };
+  }
+  // ON THE COURTHOUSE STEPS (2026-11-30): the room the player's own
+  // foreclosure is sold in (auction.ts) — open outcry, as-is, cash at the
+  // hammer, the distress specialists who work the steps (bidRound `open`:
+  // dealView's steps underwriting) — with the credit bid as the floor a firm
+  // short of its number must fund. An English auction: the top firm takes it
+  // at the runner-up's limit or the credit bid, whichever is higher, and only
+  // if it bids over the credit bid. The street's foreclosures went to the
+  // sealed room of an ordinary marketed sale instead (forcedSaleBid), its
+  // whole street and their full underwriting, the best sealed bid capped at
+  // the mark: seed 12007's town over 240 months printed its 13 foreclosure
+  // sales at a median 1.06 of the index while its ordinary sales printed at
+  // 1.01 — a sale on the steps above a marketed one.
+  const cb = courthouseBid(s, parcels, rec, bbl, mark, credit);
+  if (cb.r && cb.top > credit) return { px: Math.max(cb.px, Math.round(credit)), bid: true, winner: cb.r };
   return { px: Math.round(credit), bid: false };
+}
+
+/**
+ * THE COURTHOUSE ROOM'S PRICE (foreclosureSale; auction.ts runs the same room
+ * for the player's lots): an open-outcry round over a building as the steps
+ * see it, where each firm stays in up to its limit (`top` is the best one's)
+ * and the winner pays the runner-up's limit or the `floor` (the credit bid),
+ * whichever is higher (`px`). Nobody in the room: zeros.
+ */
+export function courthouseBid(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, mark: number, floor: number): { px: number; top: number; r?: Rival } {
+  const round = bidRound(s, parcels, rec, { bbl, ask: mark, distress: true, open: true, floor });
+  const top = round.bids[0];
+  if (!top) return { px: 0, top: 0 };
+  return { px: Math.round(Math.max(round.bids[1]?.bid ?? 0, Math.min(floor, top.bid))), top: top.bid, r: top.r };
 }
 
 // ---------------------------------------------------------------- the seller

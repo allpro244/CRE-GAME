@@ -2499,16 +2499,41 @@ export function boughtLastYear(r: Rival, month: number): number {
  * works on about N/4 at a time — never fewer than one — and takes no more in
  * any three months than that; its year's count still holds. Infinity for a
  * firm the rounds hold to no count (no sheet).
+ *
+ * A DEAL SIGNED AND NOT YET CLOSED IS IN THE TEAM'S HANDS (2026-11-30). A
+ * contract on one of your buildings closes two months after you take the bid
+ * (actions.ts acceptBid), and a number that beat your best and final closes
+ * at the month's round: the team is working both, so each takes a place as a
+ * deal it has closed would, until it closes. Without it a firm that signed
+ * with you could go on buying on the tape to its full count in the meantime
+ * and close with you over it, once the rooms let a firm bid on everything it
+ * would buy (propmarket.ts pursuits). The same contracts contractedEquity
+ * holds the money for, other than `exceptBbl` (the deed being asked about,
+ * whose own contract is the deal in question).
  */
-export function dealRoom(r: Rival, month: number): number {
+export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
   if (!r.sheet) return Infinity;
   const n = dealsPerYear(r.sheet);
   let yr = 0, recent = 0;
   for (const m of Object.values(r.heldSince ?? {})) {
-    if (month - m < 12) yr++;
-    if (month - m < DEAL_WORK_M) recent++;
+    if (s.month - m < 12) yr++;
+    if (s.month - m < DEAL_WORK_M) recent++;
   }
-  return Math.max(0, Math.min(n - yr, Math.ceil(n * DEAL_WORK_M / 12) - recent));
+  const signed = contractsSigned(s, r, exceptBbl);
+  return Math.max(0, Math.min(n - yr - signed, Math.ceil(n * DEAL_WORK_M / 12) - recent - signed));
+}
+/** The firm's signed, unclosed contracts (dealRoom): a number that beat your best and final, and your building under contract to it. */
+function contractsSigned(s: GameState, r: Rival, exceptBbl?: string): number {
+  let k = 0;
+  for (const li of s.listings ?? []) {
+    const f = li.final;
+    if (f && f.firmId === r.id && f.px !== undefined && f.lost !== undefined && f.m >= s.month - 1 && li.bbl !== exceptBbl) k++;
+  }
+  for (const h of Object.values(s.holdings ?? {})) {
+    const o = h.sale?.offer;
+    if (o?.contract && o.firmId === r.id && h.bbl !== exceptBbl) k++;
+  }
+  return k;
 }
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
 export const DEAL_WORK_M = 3;
@@ -6253,6 +6278,8 @@ export function rivalCanClose(
   if (r.failedM !== undefined || r.stressMs) return false;
   if (ownerOf(s, rec.bbl) === r) return false;
   if (r.sheet && fitOf(s, parcels, r, rec, distress) <= 0) return false;
+  // a free place in its acquisition team, as rivalBuys asks at the closing
+  if (dealRoom(s, r, rec.bbl) <= 0) return false;
   const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
   const fin = closingFinance(s, parcels, r, price, acquisitionLoan(s, rec, price)(r, ci));
   return r.cash - contractedEquity(s, r, rec.bbl) + fin.call + fin.draw >= fin.need;
@@ -6403,7 +6430,7 @@ export function rivalBuys(
     const st = paramsOf(r);
     if (st.classes && !st.classes.includes(rec.class)) return false;
     // CAPACITY: a small shop digests two deals a year, a platform eight.
-    if (dealRoom(r, s.month) <= 0) return false;
+    if (dealRoom(s, r, rec.bbl) <= 0) return false;
     // ...AND NOT BELOW ITS TICKET. A lot is sized by the job it carries: the
     // dirt is the land share of value the rest of the engine uses (tax.ts
     // LAND_SHARE_TYPICAL, Case 2007: land 31% of US real estate value), read

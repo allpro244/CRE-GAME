@@ -192,7 +192,8 @@ function board(runs) {
     add({
       title: "Sale room: best bid / the mark, marketed let buildings",
       measures: "each broker campaign's first bid list: its best live bid over the building's appraisal (ownedHoldingValue) the month the bids land; hold-world copies every 4 yrs + valueadd's own campaigns",
-      value: `median ${x2(v)} (p10 ${x2(q(ratios, 0.1))} – p90 ${x2(q(ratios, 0.9))}); ${bid.length} lists, ${calls.length - bid.length} campaigns drew no bid; median ${median(bid.map((c) => c.n))} bidders`,
+      value: `median ${x2(v)} (p10 ${x2(q(ratios, 0.1))} – p90 ${x2(q(ratios, 0.9))}); ${bid.length} lists, ${calls.length - bid.length} campaigns drew no bid; median ${median(bid.map((c) => c.n))} bidders`
+        + ` [${[...new Set(calls.map((c) => c.src))].map((s) => { const b = bid.filter((c) => c.src === s); return `${s}: median ${x2(median(b.map((c) => c.best / c.appr)))} on ${b.length} of ${calls.filter((c) => c.src === s).length}`; }).join("; ")}]`,
       band: `${lo}–${hi}`, src,
       verdict: bid.length < 3 ? "NO DATA" : inBand(v, lo, hi) ? "PASS" : "WATCH",
       detail: bid.slice(0, 12).map((c) => `seed ${c.seed} m${c.m} ${c.src} ${c.cls} ${(c.occ * 100).toFixed(0)}% let: best ${x2(c.best / c.appr)} of the mark (${c.n} bids)`),

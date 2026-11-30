@@ -455,11 +455,11 @@ export function maxPrice(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<t
  * working reserve use up the account and the corporate line — the same tests
  * closingFinance puts it through at the table.
  */
-export function affordable(s: GameState, r: Rival, v: DealView, b: Bidder): number {
+export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: DealView, b: Bidder): number {
   const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
   const room = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
   // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
-  const avail = r.cash - contractedEquity(s, r, v.bbl) + dealCallable(s, r) + room - reserve;
+  const avail = r.cash - contractedEquity(s, parcels, r, v.bbl) + dealCallable(s, r) + room - reserve;
   if (!(avail > 0)) return 0;
   const a = Math.min(v.debtA, b.ltvCap);
   const p1 = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
@@ -745,7 +745,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     const b = bidderOf(s, r, rec);
     const { max, uw } = maxPrice(s.econ, view, b, beliefSignals(s, r));
     if (!(max > 0)) continue;
-    const afford = affordable(s, r, view, b);
+    const afford = affordable(s, parcels, r, view, b);
     // A FIRM BIDS ITS OWN NUMBER, OR WHAT IT CAN FUND AT A PRICE THE SELLER
     // TAKES — NEVER ITS BANK BALANCE (owner, 2026-11-27, playtest F7). The bid
     // was min(its shaded number, what it can fund), so a firm whose purse was
@@ -787,7 +787,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // draws, and by month 24 nineteen of forty firms had shelved their plans
     // to pay debt down — selling, not buying.
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-    const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, r, rec.bbl)));
+    const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, parcels, r, rec.bbl)));
     const draw = Math.max(0, short - callForShort(s, r, short));
     if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > paramsOf(r).maxLtv - cushion) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
@@ -1795,7 +1795,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
     const debt = bid * (debtShare / max);
     const reserve = Math.max(1_000_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
     const room = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
-    if (bid * (1 + BUY_CLOSING) - debt > r.cash - contractedEquity(s, r) + dealCallable(s, r) + room - reserve) continue;
+    if (bid * (1 + BUY_CLOSING) - debt > r.cash - contractedEquity(s, parcels, r) + dealCallable(s, r) + room - reserve) continue;
     out.push({ r, max, bid });
   }
   return out.sort((a, b) => b.bid - a.bid);
@@ -2066,7 +2066,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     if (!(max > 0)) continue;
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
     const room$ = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
-    const avail = r.cash - contractedEquity(s, r, rec.bbl) + room$ - reserve;
+    const avail = r.cash - contractedEquity(s, parcels, r, rec.bbl) + room$ - reserve;
     if (!(avail > 0)) continue;
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;

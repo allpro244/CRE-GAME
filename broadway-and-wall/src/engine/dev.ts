@@ -1514,7 +1514,7 @@ export function refreshDevelopmentFeasibility(
           // any builder in town takes of it, each on its own margin and money
           // (`streetHurdle`), at today's rent: outlooks pick the moment, not
           // the quantity.
-          const hi = streetHurdle(s, ui.plan, use, ui.financeable, false);
+          const hi = streetHurdle(s, parcels, ui.plan, use, ui.financeable, false);
           if (hi > h) { h = hi; u = ui; }
         }
         // Only clearing pencils. Pushing appetite-zero failures from densify
@@ -1554,7 +1554,7 @@ export function refreshDevelopmentFeasibility(
         if (rec.lotArea * plate * fl < rec.bldgArea * 1.08) continue;
         const u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, opp);
         if (u?.clears && u.appetite > best) best = u.appetite;
-        if (u && (u.financeable || ownMoney)) bestH = Math.max(bestH, streetHurdle(s, u.plan, use, u.financeable, false));
+        if (u && (u.financeable || ownMoney)) bestH = Math.max(bestH, streetHurdle(s, parcels, u.plan, use, u.financeable, false));
       }
       if (best > 0) scores[use].push(best);
       // A BUILT-OUT CITY'S SUPPLY PRICE IS ITS REBUILD COST (2026-10-13).
@@ -4558,7 +4558,7 @@ function tickTeardowns(s: GameState, parcels: ParcelTable, bbls: string[], adjac
     mergedTouched();
   }
   if (s.builderFirms) {
-    const f = livingBuilderFirms(s).reduce<Rival | undefined>((a, r) => (!a || freeCash(s, r) > freeCash(s, a) ? r : a), undefined);
+    const f = livingBuilderFirms(s).reduce<Rival | undefined>((a, r) => (!a || freeCash(s, parcels, r) > freeCash(s, parcels, a) ? r : a), undefined);
     (s.cityJobs ??= []).push({ bbl, use: nextUse, sf: nsf, floors: nfl, startM: s.month, deliverM: s.month + months, mix: tprog, spec: plan.spec });
     teardownFirm = (f ? claimJob(s, parcels, bbl, nextUse as DevUse, nsf, nfl, s.month + months, false, plan, f) : null)
       ?? claimJob(s, parcels, bbl, nextUse as DevUse, nsf, nfl, s.month + months, false, plan);
@@ -5279,7 +5279,7 @@ function developerLook(
   const habits = firm?.builderProf ?? who?.prof;
   const dev: DeveloperProfile = habits ? { ...habits, outlook: habits.outlook * Math.exp(0.03 * (2 * rng(s, "dev") - 1)) } : drawDeveloper(s);
   // A firm's purse is its free cash: what it holds less what its live jobs still need.
-  const purse = firm ? Math.max(0, freeCash(s, firm)) : who ? Math.max(0, who.capital - who.committed) : nobody ? 0 : Infinity;
+  const purse = firm ? Math.max(0, freeCash(s, parcels, firm)) : who ? Math.max(0, who.capital - who.committed) : nobody ? 0 : Infinity;
   let best: { bbl: string; rec: (typeof parcels)[string]; use: DevUse; floors: number; plate: number; h: number; coInvest: number; kids: string[]; sf: number; fin: boolean; basis: number; ltc: number } | null = null;
   // The best scheme it would build but cannot put its own cheque into, on terms a desk would lend on.
   let unfunded: { bbl: string; h: number; basis: number; ltc: number } | null = null;
@@ -5781,7 +5781,7 @@ export function townBuilderRead(
   const stretch = equityStretchPeek(s);
   const financeable = plan.ltcMax > 0 && plan.commitment > 0;
   const vc = hurdleAt(plan, DEV_MARGIN) * (1 + DEV_MARGIN);
-  let best = streetRead(s, plan, use, financeable, true, stretch);
+  let best = streetRead(s, parcels, plan, use, financeable, true, stretch);
   const rec = resolveRec(parcels, s, bbl);
   // A town developer walks vacant lots of a building's size, off the plats (developerLook).
   if (!rec || rec.class !== "land" || rec.lotArea < 1500 || rec.homeLot) return { ...best, vc };
@@ -5790,7 +5790,7 @@ export function townBuilderRead(
   const ownSf = plan.sf * (plan.mix?.[lead] ?? 1);
   // Its rent and exit read through its own beliefs when it is a firm (`firm`), the trade's survey when it is an old register's shop.
   const shops: { prof: DeveloperProfile; name: string; firm: Rival | null; purse: number }[] = s.builderFirms
-    ? livingBuilderFirms(s).map((r) => ({ prof: r.builderProf!, name: r.name, firm: r, purse: Math.max(0, freeCash(s, r)) }))
+    ? livingBuilderFirms(s).map((r) => ({ prof: r.builderProf!, name: r.name, firm: r, purse: Math.max(0, freeCash(s, parcels, r)) }))
     : livingBuilders(s).map((b) => ({ prof: b.prof, name: b.name, firm: null, purse: Math.max(0, b.capital - b.committed) }));
   for (const { prof, name, firm, purse } of shops) {
     if (!financeable && !ownMoney && prof.ltc > CASH_BUILDER_LTC) continue;
@@ -5852,7 +5852,7 @@ function breakCityGround(
   // A plan the desk will not lend on can still be built by a firm with its
   // own money; claimJob decides who, and the start unwinds if nobody does.
   if (!underwriting) return false;
-  if (!merchantOk && (opts?.backdate || streetHurdle(s, underwriting.plan, use, underwriting.financeable) < 1)) return false;
+  if (!merchantOk && (opts?.backdate || streetHurdle(s, parcels, underwriting.plan, use, underwriting.financeable) < 1)) return false;
   const plan = underwriting.plan;
   sf = plan.sf;
   floors = plan.floors;

@@ -2869,7 +2869,7 @@ function walkAwayToday(
   if (!view) return null;
   const b = bidderOf(s, r, rec);
   const max = maxPrice(s.econ, view, b, beliefSignals(s, r)).max;
-  const afford = affordable(s, r, view, b);
+  const afford = affordable(s, parcels, r, view, b);
   return { walk: Math.round(Math.max(0, Math.min(max, afford)) / 1000) * 1000, canClose, purse: afford < max };
 }
 

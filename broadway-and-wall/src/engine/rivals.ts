@@ -2531,15 +2531,30 @@ export function boughtLastYear(r: Rival, month: number): number {
  */
 export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
   if (!r.sheet) return Infinity;
-  const n = dealsPerYear(r.sheet);
-  const at = exceptBbl === undefined ? s.month : closesAt(s, exceptBbl);
+  return Math.max(0, roomAt(s, r, exceptBbl === undefined ? s.month : closesAt(s, exceptBbl), exceptBbl));
+}
+/** dealRoom's count in month `at`, unclamped. */
+function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string): number {
+  const n = dealsPerYear(r.sheet!);
   let yr = 0, recent = 0;
   for (const m of Object.values(r.heldSince ?? {})) {
     if (at - m < 12) yr++;
     if (at - m < DEAL_WORK_M) recent++;
   }
   const inHand = dealsInHand(s, r, exceptBbl).length;
-  return Math.max(0, Math.min(n - yr - inHand, Math.ceil(n * DEAL_WORK_M / 12) - recent - inHand));
+  return Math.min(n - yr - inHand, Math.ceil(n * DEAL_WORK_M / 12) - recent - inHand);
+}
+/**
+ * The places that free up in the firm's team between now and the month a
+ * deal on `bbl` would close (closesAt): deals it has held that roll out of
+ * its year or its quarter by then. The month's tape assignment (propmarket.ts
+ * pursuits) counts its room at the month's start; a deed that closes later
+ * has that room and these places too.
+ */
+export function roomFreedByClose(s: GameState, r: Rival, bbl: string): number {
+  if (!r.sheet) return 0;
+  const at = closesAt(s, bbl);
+  return at > s.month ? Math.max(0, roomAt(s, r, at, bbl) - roomAt(s, r, s.month, bbl)) : 0;
 }
 /**
  * THE DEALS A FIRM HAS IN HAND, other than the one on `exceptBbl`: its

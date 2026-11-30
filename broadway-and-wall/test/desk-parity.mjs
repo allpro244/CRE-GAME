@@ -147,12 +147,20 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
     for (const cp of plans ?? []) {
       const key = cp.bbl + ":" + cp.decidedM;
       if (decision.has(key)) continue;
-      const dp = E.planDevelopment({ ...s, cash: 5e8 }, sParcels, cp.bbl, cp.use, cp.floors, cp.plate, "gmp", undefined, undefined, undefined, cp.spec ?? 0.5);
+      // AN ASSEMBLED SCHEME WAS DECIDED ON THE ASSEMBLED SITE (developerLook:
+      // the lot and its neighbours merged, the land at the lots' asks plus the
+      // assembly premium and filing). Read on the lot alone it is a different
+      // plan: seed 12007, a 2-storey flats scheme decided at month 9 on a
+      // 16,148 sf site read 0.93 on its 4,240 sf lot and 1.27 on the site the
+      // builder bought. So it is read on that site, in a copy of the month.
+      const sa = cp.assemble?.length ? structuredClone(s) : s;
+      const landOv = cp.assemble?.length ? E.assembledLandBasis(sa, sParcels, cp.bbl, cp.assemble) : undefined;
+      const dp = E.planDevelopment({ ...sa, cash: 5e8 }, sParcels, cp.bbl, cp.use, cp.floors, cp.plate, "gmp", undefined, undefined, undefined, cp.spec ?? 0.5, landOv);
       if (!dp) { decision.set(key, null); continue; }
-      const snap = JSON.stringify(s);
-      const t = E.townBuilderRead(s, sParcels, cp.bbl, dp, cp.use);
-      if (JSON.stringify(s) !== snap) impure++;
-      const st = E.streetHurdle(s, dp, cp.use, dp.ltcMax > 0 && dp.commitment > 0, true);
+      const snap = JSON.stringify(sa);
+      const t = E.townBuilderRead(sa, sParcels, cp.bbl, dp, cp.use);
+      if (JSON.stringify(sa) !== snap) impure++;
+      const st = E.streetHurdle(sa, dp, cp.use, dp.ltcMax > 0 && dp.commitment > 0, true);
       decision.set(key, { m, t, st });
     }
   };

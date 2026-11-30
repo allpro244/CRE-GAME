@@ -31,7 +31,7 @@ function loanRows(g: GameState, p: ParcelTable): LoanRow[] {
       key: `${r.kind}:${r.bbl ?? i}`,
       addr: r.bbl ? p[r.bbl]?.address ?? r.bbl : r.kind === "line" ? "Credit line" : "Pooled facility",
       dscr: r.kind === "mortgage" && h && rec ? dscr(rec, g, h) : null,
-      ltv: r.kind === "mortgage" && h && rec ? ltv(rec, g, h) : null,
+      ltv: r.kind === "mortgage" && h && rec ? ltv(rec, g, h, p) : null,
       covenant: ln?.minDSCR ?? fac?.minDSCR ?? null,
       floating: !!(ln?.floating ?? fac?.floating),
       monthsLeft: r.maturesM !== undefined ? r.maturesM - g.month : null,

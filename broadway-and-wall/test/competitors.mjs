@@ -152,21 +152,39 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   }
 }
 {
-  // BUILD-TO-SUIT: a tenant of yours whose lease runs out around delivery signs elsewhere.
-  let g = E.newGame(12007, parcels);
+  // BUILD-TO-SUIT: a tenant of yours whose lease runs out around delivery
+  // signs elsewhere — if its own renewal read says it would rather go than
+  // stay (rivals.ts poachForBuildToSuit). It was a hashed 50% coin until
+  // cf4755fb, and this fixture's tenant — content, in a building with room,
+  // nothing wrong — signed on the coin; on its own read it renews (0.96). The
+  // tenant who signs a build-to-suit is the one that has outgrown a full
+  // building, here a worn and badly run one: three of the reasons the read
+  // weighs. The content tenant is the control: it is not poached.
   const bbl = Object.keys(parcels).find((b) => parcels[b].class === "office" && parcels[b].bldgArea > 20_000);
-  const r = g.rivals[0];
-  E.seatProfile(g, r, E.PROFILE_OF.bts);
-  g.holdings[bbl] = { bbl, boughtM: 0, costBasis: 1, assessed: 1, loan: null, condition: "standard", tenants: [
-    { name: "Ledger & Quill LLP", sf: 12_000, rentPsf: 40, startM: -60, endM: 30, credit: 1, use: "office", sector: "law" },
-  ], cfHistory: [], occ: 0.6 };
-  let signed = false;
-  for (let m = 0; m < 40 && !signed; m++) {
-    g.month = m;
-    E.poachForBuildToSuit(g, parcels, r, parcels[bbl], "office", 60_000, 28);
-    signed = !!g.holdings[bbl].tenants[0].leavingFor;
-  }
-  ok("a build-to-suit shop signs your tenant for its new building", signed, g.holdings[bbl].tenants[0].leavingFor ?? "");
+  const leg = E.useRentableSf(parcels[bbl], "office");
+  const ledger = { name: "Ledger & Quill LLP", sf: 12_000, rentPsf: 40, startM: -60, endM: 30, credit: 1, use: "office", sector: "law" };
+  const poach = (outgrown) => {
+    const g = E.newGame(12007, parcels);
+    const r = g.rivals[0];
+    E.seatProfile(g, r, E.PROFILE_OF.bts);
+    g.holdings[bbl] = outgrown
+      ? { bbl, boughtM: 0, costBasis: 1, assessed: 1, loan: null, condition: "worn", condIdx: 0.3, svcIdx: 0.3, cfHistory: [], tenants: [
+        { ...ledger, staff: 1.5 },
+        { name: "Harrow Mutual", sf: Math.round(leg - ledger.sf), rentPsf: 22, startM: -12, endM: 120, credit: 1, use: "office", sector: "finance" },
+      ] }
+      : { bbl, boughtM: 0, costBasis: 1, assessed: 1, loan: null, condition: "standard", tenants: [{ ...ledger }], cfHistory: [], occ: 0.6 };
+    let signed = false;
+    for (let m = 0; m < 40 && !signed; m++) {
+      g.month = m;
+      E.poachForBuildToSuit(g, parcels, r, parcels[bbl], "office", 60_000, 28);
+      signed = !!g.holdings[bbl].tenants[0].leavingFor;
+    }
+    const t = g.holdings[bbl].tenants[0];
+    return { signed, note: t.leavingFor ?? "", p: E.renewalIntent(g, parcels[bbl], g.holdings[bbl], t, parcels).p };
+  };
+  const go = poach(true), stay = poach(false);
+  ok("a build-to-suit shop signs your tenant for its new building", go.signed, go.signed ? `${go.note} (renewal read ${go.p.toFixed(2)})` : `renewal read ${go.p.toFixed(2)}`);
+  ok("...and not a tenant content to renew", !stay.signed, `renewal read ${stay.p.toFixed(2)}`);
 }
 {
   // YOUR LOAN, BOUGHT BY A COMPETITOR THAT WANTS THE BUILDING.
@@ -183,11 +201,31 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   E.seatProfile(g, hunter, E.PROFILE_OF.loanToOwn);
   hunter.sheet.distress = 95; hunter.sheet.reach = 80;
   hunter.cash = 50_000_000; hunter.aum = 400_000_000; hunter.debt = 0; hunter.stressMs = 0;
+  // THE BANK SELLS WHEN IT NEEDS THE CAPITAL (notes.ts
+  // sellYourDefaultToACompetitor). Since 09f7397b it takes the best hunter's
+  // offer only when that beats its own recovery — the building or the
+  // balance, fourteen months out — marked down by how badly it needs the
+  // money; it used to take the first number on a hashed coin. This loan is
+  // 64% of the building at a healthy bank (pressure 0.18): the bank recovers
+  // par at the auction, the fund offered 74-82 cents, and it never sold. The
+  // banks that sold their defaulted loans to loan-to-own funds in 2009-12
+  // were the ones well under their capital targets; this one is at 30% of its
+  // target, where the pressure curve reads 1. The healthy bank is the control.
+  {
+    const c = structuredClone(g);
+    E.openWorkout(c, mine, "arrears", 250_000);
+    c.workouts[mine].startM = c.month - 4;
+    for (let m = 0; m < 24; m++) { c.month++; E.maybeSellYourLoan(c, parcels); }
+    const p = E.lenderPressure(E.lenderByName(c, E.productById(c.holdings[mine].loan.product).lender));
+    ok("...a healthy bank keeps a defaulted loan its building covers", !c.holdings[mine].loan.holderFirmId, `pressure ${p.toFixed(2)}`);
+  }
+  const bankL = E.lenderByName(g, E.productById(g.holdings[mine].loan.product).lender);
+  bankL.capital = Math.round(bankL.book * E.targetCapital(bankL.name) * 0.3);
   E.openWorkout(g, mine, "arrears", 250_000);
   g.workouts[mine].startM = g.month - 4;                 // three months in, no cure
   for (let m = 0; m < 80 && !g.holdings[mine].loan.holderFirmId; m++) { g.month++; E.maybeSellYourLoan(g, parcels); }
   const held = g.holdings[mine].loan.holderFirmId === hunter.id;
-  ok("a loan-to-own competitor buys your defaulted loan", held, held ? `${hunter.name} holds it` : "never sold");
+  ok("a loan-to-own competitor buys your defaulted loan", held, held ? `${hunter.name} holds it (bank pressure ${E.lenderPressure(bankL).toFixed(2)})` : "never sold");
   if (held) {
     const x = g.firmHeldLoans.find((y) => y.bbl === mine);
     ok("it paid less than the balance, and the workout now names it", x.paid < x.bal && g.workouts[mine].lender === hunter.name,

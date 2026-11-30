@@ -15,7 +15,7 @@ for (let m = 1; m <= YEARS * 12; m++) {
     const rec = E.resolveRec(city.parcels, s, li.bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
     const b = E.sellerBasis ? E.sellerBasis(s, li.bbl) : undefined;
-    const A = E.marketAppraisal(s, rec, li.bbl);
+    const A = E.marketAppraisal(s, rec, li.bbl, undefined, city.parcels);
     acc.n++;
     if (b !== undefined && b > A) { acc.anch++; acc.mark.push(0.15 * (b - A) / A); }
     const then = h.length >= 13 ? h[h.length - 13]?.cap?.[rec.class] : undefined, now = e.capRate?.[rec.class];

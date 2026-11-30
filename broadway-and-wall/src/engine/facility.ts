@@ -62,7 +62,7 @@ import type { ParcelTable } from "@/data/types";
 import type { ParcelRecord } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Holding } from "./types";
 import { logBooks, logPrincipal, monthLabel, cloneState, poolDeedLedger, moveDeposit, closeDeedLedger } from "./types";
-import { depositsOn } from "./leasing";
+import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { transferGroundLeaseOffBook } from "./actions";
 import { ownedHoldingNoiYr, ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "./value";
 import { PRODUCTS, productById, bumpLenderRel, windowOpen, quote, statedLtv, stackPayoff } from "./debt";
@@ -1184,6 +1184,7 @@ function accelerate(s: GameState, parcels: ParcelTable): number {
     // leased fee or an open letter outlived the building it was on.
     {
       const ex: Exit = { bbl, address: rec.address, boughtM: h.boughtM, soldM: q, price: px, basis: h.costBasis, gain: px - h.costBasis, forced: true };
+      settleDeedPayablesAtExit(s, parcels, bbl, h);
       closeDeedLedger(s, ex);
       s.exits.push(ex);
     }

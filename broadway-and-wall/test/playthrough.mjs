@@ -111,7 +111,7 @@ function walkHoldings(g) {
     deskNumbers(g, h.bbl);
     if (h.loan) {
       const d = E.dscr(E.resolveRec(parcels, g, h.bbl), g, h);
-      const l = E.ltv(E.resolveRec(parcels, g, h.bbl), g, h);
+      const l = E.ltv(E.resolveRec(parcels, g, h.bbl), g, h, parcels);
       if (d != null && !Number.isFinite(d)) throw new Error(`dscr ${d}`);
       if (l != null && !Number.isFinite(l)) throw new Error(`ltv ${l}`);
     }

@@ -19,7 +19,7 @@ const f = (x, d = 2) => Number.isFinite(x) ? x.toFixed(d) : "—";
 console.log(`seed ${SEED} year ${AT}: ${Object.keys(s.holdings).length} held`);
 for (const [bbl, h] of Object.entries(s.holdings)) {
   const rec = E.resolveRec(P, s, bbl); if (!rec || rec.class === "land") continue;
-  const A = E.ownedHoldingValueFromRec(s, rec, h);
+  const A = E.ownedHoldingValueFromRec(s, rec, h, P);
   const v = E.dealView(s, rec, bbl, A, h.condition, h.condIdx); if (!v) continue;
   const Vs = rivals.map((r) => E.valueTo(e, v, E.bidderOf(s, r, rec)).V);
   const contract = E.holdingNOIYr(rec, e, h, Number.POSITIVE_INFINITY);

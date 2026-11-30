@@ -36,7 +36,7 @@ import { capitalRatio, chargeLenderLoss, lenderByName, targetCapital } from "./l
 import type { Lender } from "./lenders";
 import { markSponsor } from "./sponsor";
 import { recordComp } from "./comps";
-import { depositsOn } from "./leasing";
+import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { fundCashNeed, fundableNow } from "./credit";
 import { recordPropertyEvent } from "./history";
 import { transferGroundLeaseOffBook } from "./actions";
@@ -423,7 +423,7 @@ function refreshCureAmount(s: GameState, parcels: ParcelTable, w: Workout): void
   }
   if (!h?.loan || !rec) return;
   if (w.cause === "covenant") {
-    w.cure = Math.max(equityCureNeed(rec, s, h), Math.round(h.loan.balance * 0.03));
+    w.cure = Math.max(equityCureNeed(rec, s, h, parcels), Math.round(h.loan.balance * 0.03));
   } else if (w.cause === "balloon") {
     // Once filed, default interest has been running against the collateral —
     // reinstatement is principal plus what the meter added, not last quarter's
@@ -681,6 +681,7 @@ export function deedInLieu(
       bbl, address: rec.address, boughtM: h.boughtM, soldM: next.month,
       price: Math.round(bal), basis: h.costBasis, gain: Math.round(bal - h.costBasis), forced: true,
     };
+    settleDeedPayablesAtExit(next, parcels, bbl, h);   // the firm still owes its brokers
     closeDeedLedger(next, ex);
     next.exits.push(ex);
   }
@@ -690,7 +691,7 @@ export function deedInLieu(
     amount: Math.round(bal),
     outcome: "Deed in lieu; debt settled and control transferred to lender",
   });
-  recordComp(next, rec, Math.round(bal), w.lender, firmShort(next), true, h.condition);
+  recordComp(next, parcels, rec, Math.round(bal), w.lender, firmShort(next), true, h.condition);
   if (next.groundLeases?.[bbl]) transferGroundLeaseOffBook(next, bbl);
   moveDeposit(next, next.holdings[bbl], -depositsOn(next.holdings[bbl]!));
   next.lastTradeM = next.lastTradeM ?? {};

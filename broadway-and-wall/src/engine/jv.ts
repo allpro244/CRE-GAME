@@ -102,7 +102,7 @@ export function ownersShareOfProceeds(h: Holding, toOwners: number): number {
 function equityOf(s: GameState, parcels: ParcelTable, h: Holding): number {
   const rec = resolveRec(parcels, s, h.bbl);
   if (!rec) return 0;
-  return ownedHoldingValueFromRec(s, rec, h) - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0);
+  return ownedHoldingValueFromRec(s, rec, h, parcels) - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0);
 }
 
 export interface StakeQuote { ok: boolean; why?: string; share: number; equity: number; price: number; costs: number; tax: number; toOwner: number; }

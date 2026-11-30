@@ -129,7 +129,7 @@ function quoteCore(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: 
 }
 
 /** The builder's read of a site at its envelope and at the envelope asked for (varianceUse), with the scheme the asked envelope buys. */
-function useCore(s: GameState, bbl: string, q: NonNullable<ReturnType<typeof quoteCore>>) {
+function useCore(s: GameState, parcels: ParcelTable, bbl: string, q: NonNullable<ReturnType<typeof quoteCore>>) {
   const rec = q.rec;
   // the same additive grant resolveRec applies once it is won (s.variance)
   const recAt = { ...rec, farMaxComm: +(rec.farMaxComm + q.grant).toFixed(2), farMaxRes: +(rec.farMaxRes + q.grant).toFixed(2) };
@@ -139,7 +139,7 @@ function useCore(s: GameState, bbl: string, q: NonNullable<ReturnType<typeof quo
   const readAt = landReadAsIf(recAt, s.econ);
   const residualAtPsf = readAt.builder;
   const standingPsf = dirt ? 0
-    : marketAppraisal(s, rec, bbl, s.holdings[bbl]?.condition ?? initialCondition(rec)) / Math.max(1, rec.lotArea);
+    : marketAppraisal(s, rec, bbl, s.holdings[bbl]?.condition ?? initialCondition(rec), parcels) / Math.max(1, rec.lotArea);
   return {
     builtFar: rec.lotArea > 0 ? rec.bldgArea / rec.lotArea : 0,
     usableNow: usable(rec), usableAt: usable(recAt),
@@ -157,7 +157,7 @@ export function varianceQuote(
   if (!q) return null;
   const { rec: _rec, ...out } = q;
   void _rec;
-  return { ...out, findings: findingsOf(s, parcels, bbl, q, useCore(s, bbl, q)) };
+  return { ...out, findings: findingsOf(s, parcels, bbl, q, useCore(s, parcels, bbl, q)) };
 }
 
 /**
@@ -183,7 +183,7 @@ export function varianceQuote(
 export function varianceUse(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: number) {
   const q = quoteCore(s, parcels, bbl, targetFar);
   if (!q) return null;
-  const { schemeAt: _scheme, ...u } = useCore(s, bbl, q);
+  const { schemeAt: _scheme, ...u } = useCore(s, parcels, bbl, q);
   void _scheme;
   return u;
 }
@@ -268,7 +268,7 @@ function findingsOf(
 export function varianceFindings(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: number) {
   const q = quoteCore(s, parcels, bbl, targetFar);
   if (!q) return null;
-  return findingsOf(s, parcels, bbl, q, useCore(s, bbl, q));
+  return findingsOf(s, parcels, bbl, q, useCore(s, parcels, bbl, q));
 }
 
 /** Counsel's read in a line (the desk, the news). */

@@ -1588,13 +1588,13 @@ type LandMemoEntry = {
   nowAt?: ResidualGate;
 };
 /**
- * WHAT THE MEMO KEY DOES NOT COVER AND A RESIDUAL STILL READS. The price and
- * read memos above are keyed on the market and lot fields listed there; a
- * residual also reads the street's quality bands (the building score of the
- * scheme, `overallScore`), which are re-stamped mid-month, and the blend of
- * last year's land queue into this year's (`queueFactor`). A residual is only
- * handed from one reader to the other while those are the ones it was run on,
- * so sharing it can never give a number a fresh run would not.
+ * WHAT THE MARKET KEY DOES NOT COVER AND A RESIDUAL STILL READS: the street's
+ * quality bands (the building score of the scheme, `overallScore`), which are
+ * re-stamped mid-month, and the blend of last year's land queue into this
+ * year's (`queueFactor`). The whole memo is now cleared when any of them moves
+ * (`syncLandMemos`, LAND_GATE), so a price, a read or a residual is only ever
+ * served on the bands it was run on; the per-entry stamp below is kept as the
+ * residual's own guard and agrees with it.
  */
 type ResidualGate = { tierCtx: unknown; bandStamp: unknown; queuePrev: unknown; queueW: unknown };
 function residualGate(econ: Econ): ResidualGate {
@@ -1623,9 +1623,33 @@ function lotKey(rec: ParcelRecord): LandMemoEntry {
     cornice: rec.cornice, maturity: rec.maturity,
   };
 }
-/** Clear the land memo when any market field a read depends on has moved. */
+/**
+ * Clear the land memo when any market field a read depends on has moved —
+ * the street's quality bands and last year's queue included.
+ *
+ * THE BANDS ARE PART OF THE KEY (2026-11-29). The memo used to be keyed on
+ * the market and lot fields alone, with the bands guarding only the residual
+ * handed between the price and the read (`ResidualGate`). But the price and
+ * the read are themselves residuals, and the month re-stamps the bands
+ * (sim.ts stampBands, in month 1 and every January) after the firms have
+ * marked their books: every lot priced before the stamp kept its pre-stamp
+ * price for the rest of the month, and after it, in the instance that ran
+ * the month, while a lot first priced after the stamp — or any lot in a
+ * fresh instance (the page's thread, a reloaded save) — was priced on the
+ * new bands. Two prices for one lot in one state: seed 550991, month 1, 150
+ * of the 898 remembered prices were stale (1001860001 remembered at
+ * $33.70/sf, $34.29 read fresh; restoring the pre-stamp `tierCtx` alone
+ * gives back $33.70), and through the property tax inside a renewal read
+ * they moved a deed's mark (test/memo-purity.mjs). The gate's fields are
+ * replaced whole by whoever writes them, so identity is the right test, and
+ * a re-stamp costs one more clear in the month it happens.
+ */
+let LAND_GATE: ResidualGate | null = null;
 function syncLandMemos(econ: Econ): void {
-  if (!landMarketMatches(econ)) { LAND_MEMO.clear(); LAND_CTX = null; }
+  const sameMarket = landMarketMatches(econ);
+  if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {
+    LAND_MEMO.clear(); LAND_CTX = null; LAND_GATE = residualGate(econ);
+  }
   if (LAND_CTX?.econ !== econ) LAND_CTX = { econ, uw: new Map(), quotes: [] };
 }
 /** The market fields landRead reads, flattened, as of the entries in LAND_MEMO. */
@@ -4028,9 +4052,9 @@ export interface Disclosure {
  * so. A building with no disclosure (nobody has listed it, nobody has rung)
  * still gets the class model, because there is nothing else to read.
  */
-export function marketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade?: Condition): number {
+export function marketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): number {
   const own = s.holdings?.[bbl];
-  if (own) return ownedHoldingValueFromRec(s, rec, own);
+  if (own) return ownedHoldingValueFromRec(s, rec, own, parcels);
   const d = rec.class !== "land" && rec.bldgArea > 0 ? disclosureFor(s, bbl) : null;
   const cond = d?.cond ?? grade ?? initialCondition(rec);
   const idx = d?.condIdx ?? initialCondIdx(rec, s.month, grade);
@@ -5308,7 +5332,7 @@ export function ownedHoldingValue(
 ): number {
   const rec = resolveRec(parcels, s, h.bbl);
   if (!rec) return 0;
-  return ownedHoldingValueFromRec(s, rec, h);
+  return ownedHoldingValueFromRec(s, rec, h, parcels);
 }
 
 /**
@@ -5374,9 +5398,9 @@ export function isVacantLandLoanCollateral(
 
 /** Same canonical deed value when the caller already resolved the parcel. */
 export function ownedHoldingValueFromRec(
-  s: GameState, rec: ParcelRecord, h: Holding,
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
 ): number {
-  return ownedValueParts(s, rec, h).value;
+  return ownedValueParts(s, rec, h, parcels).value;
 }
 
 /**
@@ -5387,8 +5411,12 @@ export function ownedHoldingValueFromRec(
  */
 export interface OwnedValueParts { value: number; parts: HoldingValueParts | null; leavingAdj: number; rollAdj: number }
 export function ownedValueParts(
-  s: GameState, rec: ParcelRecord, h: Holding,
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
 ): OwnedValueParts {
+  // The mark reads the street (the rollover reserve's renewal odds), so it is
+  // handed the parcel table; a caller that forgot it fails here instead of
+  // being given a street-blind number (a JS harness on the old arity).
+  if (!parcels) throw new Error("ownedValueParts: the parcel table is required (a valuation reads the street)");
   const only = (value: number): OwnedValueParts => ({ value, parts: null, leavingAdj: 0, rollAdj: 0 });
   const gl = s.groundLeases?.[h.bbl];
   if (h.groundLeased && gl) {
@@ -5454,7 +5482,7 @@ export function ownedValueParts(
   // (Measured without the cap: a one-tenant shop worth $110 a foot carried a
   // third of its value in reserve and sold at 148% of its own listing mark
   // three months later when the tenant renewed.)
-  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, h), v * 0.25) : 0;
+  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, h, parcels), v * 0.25) : 0;
   // A leasehold owns no dirt, so there is no land floor under its mark.
   const out = h.groundRentOut
     ? (roll > 0 ? Math.max(0, v - roll) : v)
@@ -5479,8 +5507,8 @@ export function ownedValueParts(
 // playing. A hoisted `var` is undefined until registered, and this line never
 // resets it.
 // eslint-disable-next-line no-var
-var rolloverReader: ((s: GameState, rec: ParcelRecord, h: Holding) => number) | undefined;
-export function registerRolloverReader(fn: (s: GameState, rec: ParcelRecord, h: Holding) => number): void {
+var rolloverReader: ((s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>) => number) | undefined;
+export function registerRolloverReader(fn: (s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>) => number): void {
   rolloverReader = fn;
 }
 
@@ -5598,8 +5626,8 @@ function buildBridge(
 }
 
 /** The bridge for a deed you own, to its mark (ownedHoldingValue). Null for dirt, a leased fee, a job in the ground or a plat. */
-export function valueBridge(s: GameState, rec: ParcelRecord, h: Holding): ValueBridge | null {
-  const o = ownedValueParts(s, rec, h);
+export function valueBridge(s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>): ValueBridge | null {
+  const o = ownedValueParts(s, rec, h, parcels);
   if (!o.parts) return null;
   return buildBridge(rec, s.econ, h, s.month, h.bbl, o.parts, o.leavingAdj, o.rollAdj, o.value);
 }
@@ -5610,9 +5638,9 @@ export function valueBridge(s: GameState, rec: ParcelRecord, h: Holding): ValueB
  * vessel marketAppraisal marks. Null where the appraisal is the class model
  * (nothing disclosed, so no roll to bridge) or not a building.
  */
-export function marketValueBridge(s: GameState, rec: ParcelRecord, bbl: string, grade?: Condition): ValueBridge | null {
+export function marketValueBridge(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): ValueBridge | null {
   const own = s.holdings?.[bbl];
-  if (own) return valueBridge(s, rec, own);
+  if (own) return valueBridge(s, rec, own, parcels);
   if (rec.class === "land" || !(rec.bldgArea > 0)) return null;
   const d = disclosureFor(s, bbl);
   if (!d) return null;

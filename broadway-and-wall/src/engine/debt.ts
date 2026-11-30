@@ -1451,7 +1451,7 @@ function paydownLoanUncapped(
     // re-test reads coverage only when dFail): reading today's T-12 here left a
     // hand-written LTV cure trapped where the automatic one was released.
     const d2 = loan.minDSCR > 0 && loan.dscrFail ? dscr(recNow, next, h) : null;
-    const l2 = ltvTested(loan) ? ltv(recNow, next, h) : null;
+    const l2 = ltvTested(loan) ? ltv(recNow, next, h, parcels) : null;
     if ((d2 === null || d2 >= loan.minDSCR) && (l2 === null || l2 <= loan.maxLTV)) {
       loan.sweep = false;
       loan.cleanQs = 0;
@@ -2030,10 +2030,10 @@ export function dscr(rec: ParcelRecord, s: GameState, h: Holding): number | null
  * trips every LTV covenant at once.
  */
 const APPRAISAL_ALPHA = 0.4;   // [S~] Geltner 1993, annual appraisal smoothing parameter
-export function lenderValue(s: GameState, rec: ParcelRecord, h: Holding): number {
-  return h.apprV ?? ownedHoldingValueFromRec(s, rec, h);
+export function lenderValue(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number {
+  return h.apprV ?? ownedHoldingValueFromRec(s, rec, h, parcels);
 }
-function reappraise(s: GameState, rec: ParcelRecord, h: Holding): void {
+function reappraise(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): void {
   // A LENDER ORDERS AN APPRAISAL AT EVERY CLOSING. The appraisal was only ever
   // re-struck on its own annual clock, never at a refinance, a renewal or a
   // delivery, so a new loan's covenant could read a year-old appraisal of a
@@ -2041,19 +2041,19 @@ function reappraise(s: GameState, rec: ParcelRecord, h: Holding): void {
   // replaced it. The note's own closing value is its first appraisal (the mark
   // when the paper recorded none), and the annual clock runs from the closing.
   if (h.loan && (h.apprM === undefined || h.apprM < h.loan.originM)) {
-    h.apprV = Math.round(h.loan.origValue ?? ownedHoldingValueFromRec(s, rec, h));
+    h.apprV = Math.round(h.loan.origValue ?? ownedHoldingValueFromRec(s, rec, h, parcels));
     h.apprM = h.loan.originM;
     return;
   }
   if (h.apprM !== undefined && s.month - h.apprM < 12) return;
-  const mark = ownedHoldingValueFromRec(s, rec, h);
+  const mark = ownedHoldingValueFromRec(s, rec, h, parcels);
   h.apprV = Math.round(h.apprV === undefined ? mark : APPRAISAL_ALPHA * mark + (1 - APPRAISAL_ALPHA) * h.apprV);
   h.apprM = s.month;
 }
 
-export function ltv(rec: ParcelRecord, s: GameState, h: Holding): number | null {
+export function ltv(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): number | null {
   if (!h.loan) return null;
-  const v = lenderValue(s, rec, h);
+  const v = lenderValue(s, rec, h, parcels);
   return v > 0 ? h.loan.balance / v : null;
 }
 
@@ -2063,7 +2063,7 @@ export function ltv(rec: ParcelRecord, s: GameState, h: Holding): number | null 
  * file never asks for a flat "12% of balance" when the real gap is smaller
  * (or larger).
  */
-export function equityCureNeed(rec: ParcelRecord, s: GameState, h: Holding, opts?: { coverage?: boolean }): number {
+export function equityCureNeed(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable, opts?: { coverage?: boolean }): number {
   const loan = h.loan;
   if (!loan) return 0;
   // No coverage covenant, no coverage cure (see the covenant test in tickLoan).
@@ -2072,13 +2072,13 @@ export function equityCureNeed(rec: ParcelRecord, s: GameState, h: Holding, opts
   // loan-to-value leg.
   const d = loan.minDSCR > 0 && opts?.coverage !== false ? dscr(rec, s, h) : null;
   // No LTV covenant during the term, no LTV cure (LoanProduct.ltvMaintenance).
-  const l = ltvTested(loan) ? ltv(rec, s, h) : null;
+  const l = ltvTested(loan) ? ltv(rec, s, h, parcels) : null;
   // THE CURE IS SIZED AGAINST THE VALUE THE TEST READS — the lender's
   // appraisal (lenderValue), not this month's mark. One quantity, one answer:
   // sized on the mark while the covenant read the appraisal, a $121K cure on a
   // Harbor loan left LTV at 0.844 against 0.82 and the sweep running (debt/
   // ltv.mjs, 2026-11-27); in a rising market the same split overpaid.
-  const value = lenderValue(s, rec, h);
+  const value = lenderValue(s, rec, h, parcels);
   let target = loan.balance;
   if (d !== null && d < loan.minDSCR && d > 0) {
     target = Math.min(target, loan.balance * (d / loan.minDSCR));
@@ -2119,7 +2119,7 @@ export function tickLoan(
   // deed was held. The junior is serviced on its own when it stands alone.
   if (!loan) return h.mezz && h.mezz.balance > 0 ? serviceMezz(s, parcels, rec, h) : 0;
   const q = s.month;
-  reappraise(s, rec, h);
+  reappraise(s, rec, h, parcels);
 
   // AN ACCELERATED LOAN IS NOT SERVICED. Once the lender has filed, the whole
   // balance is due and nobody sends the monthly cheque any more — the meter
@@ -2186,7 +2186,7 @@ export function tickLoan(
   // conduit and agency paper test loan-to-value at the closing table and
   // police the term on coverage (LoanProduct.ltvMaintenance); bank and bridge
   // paper re-appraise and test it.
-  const l = ltvTested(loan) ? ltv(rec, s, h) : null;
+  const l = ltvTested(loan) ? ltv(rec, s, h, parcels) : null;
   // COVERAGE IS STRUCK AT THE QUARTER END, ON THE TRAILING TWELVE MONTHS
   // (dscr, covenantTestMonth), and the result stands until the next test: a
   // breach found in March traps cash through May, and a pass in March is not
@@ -2257,7 +2257,7 @@ export function tickLoan(
   const uncurable = d !== null && d < loan.minDSCR && d <= 0;
   let announced = false;
   if (((dTest && dFail) || lFail) && !uncurable && !s.noAutoCure && fundableNow(s, parcels, { allowLoc: false }) > 0) {
-    const need = equityCureNeed(rec, s, h, { coverage: dFail });
+    const need = equityCureNeed(rec, s, h, parcels, { coverage: dFail });
     // Cash only — sponsor cheque, not a line draw. Taken immediately so two
     // breached buildings in the same month cannot both spend the same dollar.
     const pay = fundCashNeed(s, parcels, need, { allowLoc: false });
@@ -2271,7 +2271,7 @@ export function tickLoan(
       // whole gap ends the breach this month; a partial one does not, and the
       // sweep and the clock go on exactly as they did.
       const d2 = dFail ? dscr(rec, s, h) : null;
-      const l2 = ltvTested(loan) ? ltv(rec, s, h) : null;
+      const l2 = ltvTested(loan) ? ltv(rec, s, h, parcels) : null;
       const still = (d2 !== null && d2 < loan.minDSCR) || (l2 !== null && l2 > loan.maxLTV);
       // EVERY CURE IS ANNOUNCED WITH ITS AMOUNT (owner, 2026-11-27). The line
       // used to be written only when the loan was already swept, so a breach
@@ -2329,7 +2329,7 @@ export function tickLoan(
       // Ask for the real equity-cure dollars, not a flat 12% of balance — a
       // file that demanded more cash than the covenant gap is how solvent
       // books were walked to foreclosure over a technical default.
-      const cure = Math.max(equityCureNeed(rec, s, h), Math.round(loan.balance * 0.03));
+      const cure = Math.max(equityCureNeed(rec, s, h, parcels), Math.round(loan.balance * 0.03));
       openWorkout(s, h.bbl, "covenant", cure);
       s.news.unshift({
         q, kind: "warn",
@@ -2666,7 +2666,7 @@ export function mezzQuote(s: GameState, parcels: ParcelTable, bbl: string): Mezz
   if (!productOpen(s, product) || !windowOpen(s, product)) {
     return { ...empty, why: "Cordage will not look at mezz for you right now." };
   }
-  const value = ownedHoldingValueFromRec(s, rec, h);
+  const value = ownedHoldingValueFromRec(s, rec, h, parcels);
   // the stack tops out where the slice behind this senior loses what the fund budgets (deskAdvance)
   const room = Math.max(0, value * statedLtv(s, product, rec.class, h.condition, false, value > 0 ? h.loan.balance / value : 0).ltv - h.loan.balance);
   const principal = Math.floor(room / 25_000) * 25_000;
@@ -2735,7 +2735,7 @@ function placeMezzUncapped(
     sweep: false,
     cleanQs: 0,
     originM: next.month,
-    origValue: Math.round(ownedHoldingValueFromRec(next, rec, h)),
+    origValue: Math.round(ownedHoldingValueFromRec(next, rec, h, parcels)),
   };
   bumpLenderRel(next, "Cordage Debt Partners", 2);
   next.news.unshift({

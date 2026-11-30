@@ -451,7 +451,7 @@ export function takeDeed(s: GameState, parcels: ParcelTable, n: Note, how: "fore
   s.lastTradeM = s.lastTradeM ?? {};
   s.lastTradeM[n.bbl] = s.month;
   const mark = Math.round(holdingValue(rec, s.econ, h, s.month));
-  recordComp(s, rec, mark, firmShort(s), n.obligor, true, "worn");
+  recordComp(s, parcels, rec, mark, firmShort(s), n.obligor, true, "worn");
   const leased = h.tenants.reduce((a, t) => a + t.sf, 0);
   s.news.unshift({
     q: s.month, kind: "deal",
@@ -640,7 +640,7 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
         from.cash += Math.max(0, price - rn.face);           // the surplus is the old owner's
         s.lastTradeM = s.lastTradeM ?? {};
         s.lastTradeM[rn.bbl] = s.month;
-        recordComp(s, rec, price, top.r.name, from.name, true, "worn");
+        recordComp(s, parcels, rec, price, top.r.name, from.name, true, "worn");
         s.news.unshift({
           q: s.month, kind: "event",
           text: `${top.r.name} took ${rec.address} on the steps at ${money(price)}, over the ${money(rn.face)} ${to.name} was owed `

@@ -7,7 +7,7 @@ import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoConcessions, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
-import { logBooks, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL } from "./types";
+import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
 
@@ -1242,7 +1242,7 @@ export interface RenewalRead { p: number; why: string[] }
  * (55-75% of expiring space by class, the lease-expiry studies), where the
  * old base was 0.94 and the spread was all downside.
  */
-export function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Tenant, parcels?: ParcelTable): RenewalRead {
+export function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Tenant, parcels: ParcelTable): RenewalRead {
   const svc = h.svcIdx ?? SVC_START;
   const cond = h.condIdx ?? 0.6;
   const use = t.use ?? (rec.class as BuiltClass);
@@ -4901,9 +4901,49 @@ export function settleLeasingPayables(s: GameState, parcels: ParcelTable) {
   const keep: NonNullable<GameState["leasingPayables"]> = [];
   for (const p of s.leasingPayables) {
     if (keep.length || fundableNow(s, parcels) < p.amount) { keep.push(p); continue; }
+    // A commission owed on a building that has left the book was accrued onto
+    // that deed at its exit (settleDeedPayablesAtExit): the cheque settles the
+    // accrual and is not booked to a deed whose ledger has closed.
+    if (p.accrued) { fundAndBook(s, parcels, p.amount, "leasing", { settlesAccrual: true }); continue; }
     fundAndBook(s, parcels, p.amount, "leasing", { bbl: p.bbl });
     const h = s.holdings[p.bbl];
     if (h) partnerFunds(s, h, p.amount);
+  }
+  if (keep.length) s.leasingPayables = keep; else delete s.leasingPayables;
+}
+
+/**
+ * A BUILDING'S BROKERS ARE SETTLED WHEN THE BUILDING LEAVES THE BOOK
+ * (2026-11-29). An unpaid leasing commission on a building being sold is the
+ * seller's obligation, paid at the closing out of the proceeds. This waited for
+ * `settleLeasingPayables`, which paid it a month or more after the deed had
+ * gone and booked it to a deed whose ledger had closed: the exit's multiple and
+ * IRR missed a cost of the building, and the dollars landed on no exit at all
+ * (test/deedledger.mjs: "tagged to deeds after they left the book").
+ *
+ * Every exit calls this before the deed's ledger closes. If the account or the
+ * line covers the commission — at a sale the proceeds are already in — it is
+ * paid now, on the deed, with a JV partner funding its share as it would have
+ * the month before. If not (a foreclosure hands the firm nothing), the firm
+ * still owes its broker: an unsecured claim, paid the first month the cash or
+ * the line can cover it, as any commission is. Its cost is accrued onto the
+ * deed at the exit, so the exit carries it, and the cheque, when it goes,
+ * settles that accrual (`accrued`) instead of reopening a closed deed.
+ * `h` is the deed's holding where the caller has already taken it off the book.
+ */
+export function settleDeedPayablesAtExit(s: GameState, parcels: ParcelTable, bbl: string, h?: Holding) {
+  if (!s.leasingPayables?.some((p) => p.bbl === bbl && !p.accrued)) return;
+  const keep: NonNullable<GameState["leasingPayables"]> = [];
+  for (const p of s.leasingPayables) {
+    if (p.bbl !== bbl || p.accrued) { keep.push(p); continue; }
+    if (fundableNow(s, parcels) >= p.amount) {
+      fundAndBook(s, parcels, p.amount, "leasing", { bbl });
+      const held = h ?? s.holdings[bbl];
+      if (held) partnerFunds(s, held, p.amount);
+      continue;
+    }
+    accrueToDeed(s, "leasing", p.amount, bbl);
+    keep.push({ ...p, accrued: true });
   }
   if (keep.length) s.leasingPayables = keep; else delete s.leasingPayables;
 }
@@ -5655,7 +5695,7 @@ export function setLeasingHold(s: GameState, bbl: string, on: boolean): GameStat
  * expiry instead of falling off it. Flats are let unit by unit off the roll and
  * carry no such cliff; a tenant already in default is already in the mark.
  */
-export function rolloverReserve(s: GameState, rec: ParcelRecord, h: Holding): number {
+export function rolloverReserve(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number {
   if (h.groundLeased || !h.tenants.length) return 0;
   let reserve = 0;
   for (const t of h.tenants) {
@@ -5666,7 +5706,7 @@ export function rolloverReserve(s: GameState, rec: ParcelRecord, h: Holding): nu
     if (left <= 0 || left > 12) continue;
     const use = (t.use ?? rec.class) as BuiltClass;
     if (use === "multifamily") continue;
-    const p = clamp(renewalIntent(s, rec, h, t).p, 0, 1);
+    const p = clamp(renewalIntent(s, rec, h, t, parcels).p, 0, 1);
     if (p >= 0.999) continue;
     const [lo, hi] = tiBandPsfYr(s, rec, h, use);
     const termYrs = 5;

@@ -159,13 +159,13 @@ console.log("\n(vi) — a hand-written cure follows the same rule as the automat
     const s = structuredClone(g);
     const h = s.holdings[B], L = h.loan, R = E.resolveRec(parcels, s, B);
     L.minDSCR = 9;                      // today's T-12 is far under it
-    L.maxLTV = Math.max(0.05, (E.ltv(R, s, h) ?? 0) - 0.05);   // LTV in breach
+    L.maxLTV = Math.max(0.05, (E.ltv(R, s, h, parcels) ?? 0) - 0.05);   // LTV in breach
     L.sweep = true; L.breachMs = 2; L.cleanQs = 0;
     if (dscrFail) L.dscrFail = true; else delete L.dscrFail;
     L.prepay = "open"; L.prepayUntilM = s.month - 1;
     const r = E.paydownLoan(s, parcels, B, Math.ceil(L.balance * 0.25));
     const h1 = r.s.holdings[B];
-    return { err: r.err, sweep: h1.loan.sweep, ltvOk: (E.ltv(R, r.s, h1) ?? 1) <= L.maxLTV };
+    return { err: r.err, sweep: h1.loan.sweep, ltvOk: (E.ltv(R, r.s, h1, parcels) ?? 1) <= L.maxLTV };
   };
   const a = run(false), b = run(true);
   check(!a.err && a.ltvOk && !a.sweep, `LTV-only breach: a paydown that cures LTV lifts the sweep (${a.err ?? `sweep ${a.sweep}`})`);

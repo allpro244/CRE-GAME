@@ -119,6 +119,59 @@ const ALLOWED = {
 E.deedCfProbe.on = true;
 let failed = false;
 const fail = (msg) => { failed = true; console.log(`FAIL  ${msg}`); };
+
+// A BROKER STILL OWED WHEN THE BUILDING GOES (leasing.ts
+// settleDeedPayablesAtExit). The bot rarely leaves a commission unpaid at an
+// exit, so the case is forced: one building with $50K owed to its leasing
+// broker goes to the July sale (a) with a surplus for the firm — paid at the
+// closing, on the deed — and (b) with nothing for the firm and no cash or line
+// — accrued onto the deed at its exit, then paid when cash arrives, settling
+// the accrual. Before the fix both cheques were booked to a deed whose ledger
+// had closed: $50K "tagged to deeds after they left the book" each time.
+{
+  const forced = (seniorFrac) => {
+    const parcels = JSON.parse(JSON.stringify(P0));
+    let g = E.firstListings(E.newGame(12007, parcels, 25_000_000), parcels, bbls);
+    const li = g.listings[0];
+    g = E.buyListing(g, parcels, li.bbl, "cash").s;
+    const bbl = li.bbl, h = g.holdings[bbl];
+    const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
+    const bal = Math.round(asIs * seniorFrac);
+    h.loan = {
+      product: "harbor", principal: bal, balance: bal, ratePct: 6, spread: 2, ioUntilM: g.month + 36, amortYears: 30,
+      maturityM: g.month + 60, monthlyPmt: Math.round((bal * 6) / 100 / 12), minDSCR: 1.2, maxLTV: 0.8, sweep: false,
+      cleanQs: 0, originM: g.month - 12, origValue: asIs, prepay: "open", prepayUntilM: g.month - 1, holidayUntilM: g.month + 99,
+    };
+    (g.leasingPayables ??= []).push({ bbl, amount: 50_000, m: g.month });
+    E.openWorkout(g, bbl, "arrears", h.loan.monthlyPmt * 3, false);
+    Object.assign(g.workouts[bbl], { stage: "foreclosure", saleM: g.month, accrued: 0 });
+    // no cash and the line fully drawn: nothing pulls the lot off the docket
+    g.cash = 0;
+    const room = E.locAvailable(g, parcels);
+    g.loc = { drawnTotal: 0, interestPaid: 0, ...(g.loc ?? {}), balance: (g.loc?.balance ?? 0) + room };
+    g.auction = { m: g.month, deposit: 0, lots: [{ id: `A${g.month}-${bbl}`, bbl, address: "the forced case", kind: "yours", debt: bal, holder: g.workouts[bbl].lender, borrower: "You", upset: bal, est: asIs }] };
+    const p0 = structuredClone(g._deedProbe ?? { tot: {} });
+    const lease0 = g.books.at(-1).leasing;
+    E.tickAuction(g, parcels);
+    const exited = !g.holdings[bbl] && g.exits.at(-1)?.bbl === bbl;
+    const atExit = { booked: g.books.at(-1).leasing - lease0, tagged: (g._deedProbe.tot.leasing ?? 0) - (p0.tot.leasing ?? 0), owed: structuredClone(g.leasingPayables ?? []) };
+    g.cash = 5_000_000;             // the next month the firm has money
+    E.settleLeasingPayables(g, parcels);
+    const stray = g.deedCf?.[bbl] ? g.deedCf[bbl].cf.filter((_, i) => i % 2).reduce((a, v) => a + v, 0) : 0;
+    return { exited, atExit, stray, after: g.books.at(-1).leasing - lease0, owedAfter: (g.leasingPayables ?? []).length, probe: g._deedProbe };
+  };
+  const a = forced(0.3);
+  const okA = a.exited && a.atExit.booked === 50_000 && a.atExit.tagged === 50_000 && !a.atExit.owed.length && a.stray === 0 && a.after === 50_000;
+  console.log(`${okA ? "OK  " : "FAIL"}  a sale with proceeds pays its broker at the closing, on the deed: booked ${M(a.atExit.booked)} tagged ${M(a.atExit.tagged)} at the exit, ${a.atExit.owed.length} owed, ${M(-a.stray)} on the gone deed after`);
+  if (!okA) failed = true;
+  const b = forced(0.8);
+  const accrued = b.atExit.owed.find((p) => p.accrued);
+  const okB = b.exited && b.atExit.booked === 0 && b.atExit.tagged === 50_000 && accrued?.amount === 50_000
+    && b.after === 50_000 && b.owedAfter === 0 && b.stray === 0 && b.probe.accruedPaid?.leasing === 50_000
+    && !Object.keys(b.probe.untagged ?? {}).some((k) => k.startsWith("leasing"));
+  console.log(`${okB ? "OK  " : "FAIL"}  a foreclosure with nothing for the firm accrues the commission onto the deed at its exit (${M(b.atExit.tagged)}), the firm still owes it (${M(accrued?.amount ?? 0)}), and the cheque a month later settles the accrual (${M(b.probe.accruedPaid?.leasing ?? 0)}), ${M(-b.stray)} on the gone deed`);
+  if (!okB) failed = true;
+}
 let exitsAll = 0, exitsEq = 0, exitsIrr = 0, revived = 0, mezzN = 0, facN = 0, pooledExits = 0, jvN = 0, lhN = 0, paydownN = 0;
 const pledgedAt = new Map();
 const coverage = {};
@@ -299,13 +352,30 @@ for (const seed of SEEDS) {
   for (const y of g.books ?? []) for (const k of Object.keys(SIGN)) books[k] = (books[k] ?? 0) + (y[k] ?? 0);
   console.log(`\nseed ${seed} · month ${g.month} · ${Object.keys(g.holdings).length} held · ${g.exits.length} exits`);
   console.log(`  category        books        tagged     untagged`);
+  // A COST ACCRUED ONTO A DEED AT ITS EXIT (types.ts accrueToDeed: a leasing
+  // commission still owed when a foreclosure took the building) is tagged the
+  // day the deed leaves and booked the day the firm pays it, through a cheque
+  // that names no deed. Until it is paid, tagged runs ahead of the books by
+  // exactly what is still owed on those payables — no more.
+  const owedAccrued = {};
+  for (const k of PURE) owedAccrued[k] = (probe.accrued?.[k] ?? 0) - (probe.accruedPaid?.[k] ?? 0);
+  const stillOwed = (g.leasingPayables ?? []).filter((p) => p.accrued).reduce((a, p) => a + p.amount, 0);
+  if (Math.abs(owedAccrued.leasing - stillOwed) > 1) {
+    fail(`seed ${seed}: ${M(owedAccrued.leasing)} of leasing accrued at exits is unsettled, but ${M(stillOwed)} is owed on exited deeds`);
+  }
+  for (const k of PURE) for (const src of [probe.accrued, probe.accruedPaid]) if (k !== "leasing" && Math.abs(src?.[k] ?? 0) > 0) {
+    fail(`seed ${seed}: ${k} was accrued at an exit — only a broker's commission is`);
+  }
   for (const k of [...PURE, ...MIXED]) {
     const b = books[k] ?? 0, t = probe.tot[k] ?? 0;
     console.log(`  ${k.padEnd(10)}${M(b).padStart(13)}${M(t).padStart(13)}${M(b - t).padStart(13)}`);
-    if (PURE.includes(k) && Math.abs(b - t) > 1) {
-      fail(`seed ${seed}: ${k} books ${b.toFixed(2)} but only ${t.toFixed(2)} was tagged to a deed — a property cheque is missing its bbl`);
+    if (PURE.includes(k) && Math.abs(b - (t - owedAccrued[k])) > 1) {
+      fail(`seed ${seed}: ${k} books ${b.toFixed(2)} but only ${(t - owedAccrued[k]).toFixed(2)} was tagged to a deed — a property cheque is missing its bbl`);
     }
     coverage[k] = (coverage[k] ?? 0) + Math.abs(t);
+  }
+  if (probe.accrued?.leasing) {
+    console.log(`  leasing accrued at exits ${M(probe.accrued.leasing)} (commissions owed when a foreclosure took the building); settled since ${M(probe.accruedPaid?.leasing ?? 0)}, still owed ${M(stillOwed)}`);
   }
   for (const [kw, amt] of Object.entries(probe.untagged)) {
     const [k, who] = kw.split(" ");

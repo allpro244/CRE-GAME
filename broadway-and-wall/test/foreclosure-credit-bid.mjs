@@ -57,9 +57,12 @@ console.log("\nTHE LENDER CREDIT-BIDS — an empty room clears at the claim, not
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || g.holdings[b]) continue;
     const mark = E.marketAppraisal(g, rec, b, E.initialCondition(rec), parcels);
     if (!(mark > 200_000)) continue;
-    const top = E.forcedSaleBid(g, parcels, rec, b, mark);
-    if (!empty && !(top.px > 0)) empty = { b, rec, mark };
-    if (!bid && top.px > 0 && top.px < mark * 0.98 && top.r) bid = { b, rec, mark, px: top.px, r: top.r };
+    // THE COURTHOUSE ROOM (2026-11-30): a foreclosure is sold on the steps,
+    // open outcry, the room auction.ts runs for the player's lots
+    // (propmarket.ts courthouseBid); `top` is the best firm's limit.
+    const top = E.courthouseBid(g, parcels, rec, b, mark, 0);
+    if (!empty && !(top.top > 0)) empty = { b, rec, mark };
+    if (!bid && top.top > 0 && top.top < mark * 0.98 && top.r) bid = { b, rec, mark, px: top.top, r: top.r };
   }
   check(!!empty && !!bid, `found an empty room (${empty?.rec.address}, mark ${K(empty?.mark ?? 0)}) and a room with a bid (${bid?.rec.address}, ${K(bid?.px ?? 0)} on a ${K(bid?.mark ?? 0)} mark)`);
   const r0 = rngOf(g);
@@ -78,9 +81,14 @@ console.log("\nTHE LENDER CREDIT-BIDS — an empty room clears at the claim, not
     let prev = Infinity;
     for (const [what, claim] of cases) {
       const x = E.foreclosureSale(g, parcels, rec, b, mark, claim);
-      const want = Math.round(Math.max(px, Math.min(mark, claim)));
-      check(x.px === want && x.bid === (px > Math.min(mark, claim)),
-        `bid room, claim ${what} (${K(claim)}): clears at ${K(x.px)} = max(bid, min(mark, claim)), ${x.bid ? `the third party's (${x.winner?.name})` : "a credit bid"}`);
+      // the room's bid with the credit bid as its floor: an English auction
+      // clears at the runner-up's limit or the credit bid, whichever is higher
+      const credit = Math.min(mark, claim);
+      const room = E.courthouseBid(g, parcels, rec, b, mark, credit);
+      const beats = room.top > credit;
+      const want = Math.round(Math.max(beats ? room.px : 0, credit));
+      check(x.px === want && x.bid === beats && (!beats || x.px <= room.top),
+        `bid room, claim ${what} (${K(claim)}): clears at ${K(x.px)} = max(bid, min(mark, claim)), ${x.bid ? `the third party's (${x.winner?.name}, limit ${K(room.top)})` : "a credit bid"}`);
       const s = surplus(x, claim);
       check(s >= 0 && (x.bid || s === 0) && s <= prev, `...the borrower's surplus is ${K(s)}${x.bid ? " (over the claim)" : " (nobody beat the claim)"}`);
       prev = s;

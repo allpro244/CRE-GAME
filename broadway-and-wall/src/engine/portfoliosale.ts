@@ -563,7 +563,17 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           return { bbl: b, v, noi: rec ? inPlace(rec, s, b, v).noi : 0, klass: rec?.class, condition: rec ? gradeOf(s, rec) : undefined };
         });
         const markV = marks.reduce((a, x) => a + x.v, 0) || 1;
-        const shareOf = (b: string) => Math.round(p.ask * ((marks.find((x) => x.bbl === b)?.v ?? 1) / markV));
+        // each deed's share of the one price, by its mark; the last takes the
+        // rounding, so the shares sum to the price the winner pays (money-audit)
+        const shares = new Map<string, number>();
+        {
+          let left = p.ask;
+          p.bbls.forEach((b, i) => {
+            const sh = i === p.bbls.length - 1 ? left : Math.round(p.ask * ((marks.find((x) => x.bbl === b)?.v ?? 1) / markV));
+            shares.set(b, sh); left -= sh;
+          });
+        }
+        const shareOf = (b: string) => shares.get(b) ?? 0;
         for (const b of p.bbls) {
           // Player deeds already left via acceptSaleOffer; rival-to-rival still
           // needs the register move below.

@@ -17,7 +17,9 @@
 //   (ii)  it never opens under the landlord's reservation nor over the post
 //   (iii) the firm's reservation is the walk-away (runner-up at its
 //         reservation, or no space at all), and resNE carries it
-//   (iv)  a post that moved since the tour scales offer and reservation alike
+//   (iv)  a post that moved since the tour moves the terms, not the firm's
+//         worth: the walk-away holds, the offer is the street's deal at the
+//         moved post, and a firm worse off there at the book's reservation walks
 //   (v)   the desk and the street call these rules; the 0.4 floor is gone
 import { assertFreshBundle } from "./fresh.mjs";
 if (!process.env.ENGINE) assertFreshBundle();
@@ -78,12 +80,34 @@ else ok(`(ii) none under the landlord's reservation, none over the post`);
 if (offRes || offStamp) fail(`(iii) reservation off the walk-away on ${offRes}, resNE off on ${offStamp}`);
 else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carries it`);
 
-// (iv) the post moved 10% between the tour and the letter
+// (iv) the post moved between the tour and the letter. What the suite is
+// worth to the firm (post + joint at the tour) is its own; the landlord's
+// terms move (its reservation with its post). So the walk-away does not move,
+// the offer is the street's deal on the option re-read at today's post, and a
+// post moved past what the firm would pay at the book's reservation sends it
+// away. (Stale against 2026-11-29 fix3/leasing: this asserted the offer and
+// the walk-away both scale with the post, which let a landlord raise the most
+// a firm would pay by raising its own post.)
 {
   const opt = { post: 30, res: 27, joint: 2.5 }, alt = { post: 28, res: 25, joint: 1 };
-  const a = E.tourOpen(opt, alt, 30), b = E.tourOpen(opt, alt, 33);
-  if (!near(a.bid, b.bid) || !near(b.res / 33, a.res / 30)) fail(`(iv) a moved post: bid ${a.bid} vs ${b.bid}, res ${a.res} vs ${b.res}`);
-  else ok(`(iv) a post that moved scales offer and reservation alike (bid ${a.bid.toFixed(3)}, res ${a.res.toFixed(2)} -> ${b.res.toFixed(2)})`);
+  const walk = E.firmWalkAway(opt, alt), worth = opt.post + opt.joint;
+  const errs = [];
+  let walked = 0, dealt = 0;
+  for (const P of [24, 27, 30, 31.5, 33, 36, 40]) {
+    const t = E.tourOpen(opt, alt, P);
+    if (!near(t.res, walk)) errs.push(`post ${P}: walk-away ${t.res} != ${walk}`);
+    const now = { post: P, res: opt.res * P / opt.post, joint: worth - P };
+    if (now.joint + now.post - now.res < 0) { walked++; if (t.bid !== 0) errs.push(`post ${P}: a firm worse off at the book's reservation offered ${t.bid}`); continue; }
+    dealt++;
+    const offer = t.bid * P;
+    if (!near(offer, Math.min(P, E.dealEff(now, alt)))) errs.push(`post ${P}: offer ${offer} != the street's deal ${E.dealEff(now, alt)}`);
+    if (offer < now.res - 1e-9 || offer > P + 1e-9) errs.push(`post ${P}: offer ${offer} outside [${now.res}, ${P}]`);
+  }
+  const same = E.tourOpen(opt, alt, 30);
+  if (!near(same.bid * 30, E.dealEff(opt, alt))) errs.push("an unmoved post does not open at the tour's own deal");
+  if (!walked || !dealt) errs.push(`the cases do not cover both outcomes (walked ${walked}, dealt ${dealt})`);
+  if (errs.length) fail(`(iv) ${errs.join("; ")}`);
+  else ok(`(iv) a moved post moves the terms, not the firm's worth: walk-away ${walk.toFixed(2)} at every post, ${dealt} posts at the street's deal, ${walked} past the firm's worth walk`);
 }
 
 // the case that started it: the firm the old re-shop sent in at half the post.
@@ -105,8 +129,11 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
   if (!/dealEff\(pick, second\)/.test(st)) errs.push("the street's signing does not call dealEff");
   if (/Math\.max\(0\.4/.test(ofp)) errs.push("offerForPlayer still floors the bid at 0.4");
   if (!/opt: \{ joint: o\.joint, post: o\.post, res: o\.res/.test(st)) errs.push("toPlayer does not carry the option");
+  // a sitting tenant's renewal letter opens at the street's renewal deal
+  // (offerForPlayer's bargain, `bid`), not a split of the post and its most
+  if (!/const renewEff = rPostEff \* stay\.bid;/.test(lea)) errs.push("the renewal letter does not open at the street's renewal deal (stay.bid)");
   if (errs.length) fail(`(v) ${errs.join("; ")}`);
-  else ok(`(v) the desk opens toured letters with tourOpen, the street signs with dealEff, toPlayer carries the option, no 0.4 floor`);
+  else ok(`(v) the desk opens toured letters with tourOpen and renewals at the street's renewal deal, the street signs with dealEff, toPlayer carries the option, no 0.4 floor`);
 }
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nall passed\n");

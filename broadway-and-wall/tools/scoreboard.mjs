@@ -327,11 +327,12 @@ function board(runs) {
       // metros: payrolls fall in ~1-3 years a decade) [S/K]
       const down = T.rec.map((x, i) => x === 1 || (i >= 12 && T.jobs[i] < 0.995 * T.jobs[i - 12]));
       const downN = down.filter(Boolean).length;
+      const recN = T.rec.filter((x) => x === 1).length, jobN = T.jobs.filter((x, i) => i >= 12 && x < 0.995 * T.jobs[i - 12]).length;
       // a loss is "in a downturn" if a downturn month fell in the 24 months up to it (defaults trail the turn)
       const inDown = (m) => down.slice(Math.max(0, m - 24), m).some(Boolean);
       const lossIn = l.lost.filter((x) => inDown(x.m)).length;
       return {
-        seed, downN, months: T.rec.length, uLost: u.lost.length, uDeaths: u.deaths.length, lLost: l.lost.length, lossIn, lDeaths: l.deaths.length, lMonths: l.lost.map((x) => x.m), lDeathM: l.deaths.map((d) => d.m),
+        seed, downN, recN, jobN, months: T.rec.length, uLost: u.lost.length, uDeaths: u.deaths.length, lLost: l.lost.length, lossIn, lDeaths: l.deaths.length, lMonths: l.lost.map((x) => x.m), lDeathM: l.deaths.map((d) => d.m),
         uDD: drawdown(u.nw), lDD: drawdown(l.nw), lDebt: Math.max(0, ...l.nw.map((x) => x.debt ?? 0)),
       };
     }).filter(Boolean);
@@ -359,7 +360,7 @@ function board(runs) {
       band: "with a downturn: levered fall deeper than unlevered; unlevered loses no deed; levered losses, if any, mostly after a downturn",
       src: "the mechanism itself: equity under debt moves by the value's move / (1 - LTV); the refinancing cliff and the covenant test bite in a bad market (CLAUDE.md, what makes CRE hard) [K]; foreclosures cluster in the deep downturns (FDIC QBP noncurrent CRE 1991, 2009-11) [S]",
       verdict: !per.length ? "NO DATA" : problems.length ? "WATCH" : tested ? "PASS" : "NO DATA",
-      detail: [...problems, ...per.map((p) => `seed ${p.seed}: levered losses at months ${p.lMonths.join(", ") || "none"}${p.lDeathM.length ? `; insolvent at ${p.lDeathM.join(", ")}` : ""}; levered debt peaked at $${Math.round(p.lDebt).toLocaleString("en-US")}`)],
+      detail: [...problems, ...per.map((p) => `seed ${p.seed}: levered losses at months ${p.lMonths.join(", ") || "none"}${p.lDeathM.length ? `; insolvent at ${p.lDeathM.join(", ")}` : ""}; levered debt peaked at $${Math.round(p.lDebt).toLocaleString("en-US")}; downturn months: ${p.recN} national recession, ${p.jobN} with city jobs down 0.5%+ on a year earlier`)],
     });
   }
 

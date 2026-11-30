@@ -7,7 +7,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
-import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, type ScoreParts } from "@/engine/value";
+import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf, type ScoreParts } from "@/engine/value";
 import { buyBoxSet, inBuyBox, landPencils, type BuyBox } from "@/engine/buybox";
 import { spendable } from "@/engine/credit";
 import { streetBookStats } from "@/engine/portfoliosale";
@@ -291,11 +291,21 @@ function scoreTitle(sp: ScoreParts): string {
 }
 
 /** A listing's disclosed roll in two numbers: the average contract rent, $/sf a year by feet let, and the weighted average lease term left, years (leasing.ts `walt`). Null where there is no roll of named leases to read (dirt, flats, an undisclosed building). */
-function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: number): { rent: number; walt: number } | null {
+// THE FLATS COUNT TOO (owner, 2026-11-30): an apartment building has no
+// lease-by-lease roll, only its occupancy and the rent the flats are paying
+// (value.ts flatsRollPsf, the figure the operating statement bills), so its
+// leased feet enter the average at that rent beside any commercial leases.
+// WALT is the commercial roll's alone; the flats sign annual leases.
+function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: number, rec?: ParcelRecord | null, econ?: import("@/engine/types").Econ): { rent: number; walt: number | null } | null {
   const t = ip?.disclosed ? ip.h?.tenants ?? [] : [];
-  const let_ = t.reduce((a, x) => a + x.sf, 0);
-  if (!ip?.h || !(let_ > 0)) return null;
-  return { rent: t.reduce((a, x) => a + x.rentPsf * x.sf, 0) / let_, walt: walt(ip.h, month) };
+  const comSf = t.reduce((a, x) => a + x.sf, 0);
+  let sf = comSf, rent = t.reduce((a, x) => a + x.rentPsf * x.sf, 0);
+  if (ip?.disclosed && ip.h && rec && econ) {
+    const resSf = useRentableSf(rec, "multifamily") * (ip.h.occ ?? 0);
+    if (resSf > 0) { sf += resSf; rent += resSf * flatsRollPsf(rec, econ, ip.h); }
+  }
+  if (!ip?.h || !(sf > 0)) return null;
+  return { rent: rent / sf, walt: comSf > 0 ? walt(ip.h, month) : null };
 }
 
 export function MarketPage() {
@@ -736,8 +746,8 @@ export function MarketPage() {
                   noi: built && rec ? inPlace(rec, game, li.bbl, li.ask).noi : -1,
                   cap: built ? cap * 100 : -1,
                   occ: built && rec ? (inPlace(rec, game, li.bbl, li.ask).occ ?? 0) : -1,
-                  rent: (built && rec ? rollRead(inPlace(rec, game, li.bbl, li.ask), game.month)?.rent : undefined) ?? -1,
-                  walt: (built && rec ? rollRead(inPlace(rec, game, li.bbl, li.ask), game.month)?.walt : undefined) ?? -1,
+                  rent: (built && rec ? rollRead(inPlace(rec, game, li.bbl, li.ask), game.month, rec, game.econ)?.rent : undefined) ?? -1,
+                  walt: (built && rec ? rollRead(inPlace(rec, game, li.bbl, li.ask), game.month, rec, game.econ)?.walt : undefined) ?? -1,
                   dmd: rec ? demandNow(game, rec) : -1,
                   // a lot has no building to blend in: no score, sorts last
                   score: built && rec ? listingScore(game, rec, li).score : -1,
@@ -910,10 +920,10 @@ export function MarketPage() {
                         The SCORE follows it: the land's demand on its own is
                         worth reading separately (owner, 2026-11-18). */}
                     {(() => {
-                      const rr = rollRead(ip, game.month);
+                      const rr = rollRead(ip, game.month, rec, game.econ);
                       return (<>
-                        <td className="num" title={rr ? "Average contract rent of the leases in place, $/sf a year" : "No named leases on the roll"}>{rr ? "$" + rr.rent.toFixed(2) : "—"}</td>
-                        <td className="num" title={rr ? "Weighted average lease term remaining, years" : "No named leases on the roll"}>{rr ? rr.walt.toFixed(1) + " y" : "—"}</td>
+                        <td className="num" title={rr ? "Average contract rent of the leases in place (flats at the rent they pay), $/sf a year" : "No leases on the roll"}>{rr ? "$" + rr.rent.toFixed(2) : "—"}</td>
+                        <td className="num" title={rr?.walt != null ? "Weighted average lease term remaining, years" : rr ? "Apartment leases run a year at a time" : "No leases on the roll"}>{rr?.walt != null ? rr.walt.toFixed(1) + " y" : "—"}</td>
                       </>);
                     })()}
                     <td className="num" title="Block demand score, 0-100">

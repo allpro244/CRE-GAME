@@ -100,11 +100,19 @@ console.log("\nA DEED THAT COMES WITH A COMPANY IS NOT THE TEAM'S DEAL\n");
 // A merger, a take-private or a family's split moves the deeds with the firm
 // (transferDeed, deal false): one corporate transaction, not a building's
 // diligence and closing.
+// Two years on, so a carried clock and a fresh stamp differ.
+g.month += 24;
 delete r.deals; r.heldSince = {};
 const before2 = E.dealRoom(g, r);
 const donor = E.livingRivals(g).find((x) => x !== r && x.bbls.length >= slots + 1);
 if (!donor) throw new Error("FAIL  no firm with a book to absorb on seed 12007");
+const clocks = Object.fromEntries(donor.bbls.map((b) => [b, donor.heldSince?.[b] ?? donor.bornM]));
 for (const b of [...donor.bbls]) E.transferDeed(g, b, r, 0, false);
+// ...and it keeps its hold clock: the entity moved, not the building (a
+// tacked holding period, rivals.ts transferDeed).
+const kept = Object.entries(clocks).filter(([b, m]) => r.heldSince?.[b] === m).length;
+check(kept === Object.keys(clocks).length && Object.values(clocks).some((m) => m !== g.month),
+  `the absorbed deeds keep their hold clocks (${kept} of ${Object.keys(clocks).length}; since ${[...new Set(Object.values(clocks))].join(", ")}, now ${g.month})`);
 check(E.dealRoom(g, r) === before2 && (r.deals ?? []).length === 0, `${donor.name}'s ${donor.bbls.length === 0 ? "whole " : ""}book absorbed: room ${before2} -> ${E.dealRoom(g, r)}`);
 
 console.log(bad ? `\n${bad} FAILED` : "\ndeal-room: OK");

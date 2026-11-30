@@ -1,7 +1,8 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
-import { fundRaiseQuote, fundCanBuy, FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap } from "@/engine/fund";
+import { fundRaiseQuote, fundCanBuy, successorBar, FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap } from "@/engine/fund";
 import { locRate } from "@/engine/credit";
+import { RAISE_M } from "@/engine/rivals";
 import { ownedHoldingValue, resolveRec } from "@/engine/value";
 import { usd } from "@/ui/format";
 import { Big, Row } from "@/ui/panels/shared";
@@ -18,7 +19,15 @@ export function FundDesk() {
   const f = game.fund;
   const live = f && !f.settled;
   const fundDeeds = Object.values(game.holdings).filter((h) => h.fundOwned).length;
-  if (!live && !q.ok && !(game.fundHistory ?? []).length) {
+  const road = game.fundRaise;
+  // THE ROAD (fund.ts raiseFund): a raise in flight, where it stands and when it closes.
+  const roadRow = road ? (
+    <div className="grid">
+      <Row k="On the road" v={`a ${usd(road.target)} target · launched ${monthLabel(road.m)} · closes ${monthLabel(road.m + RAISE_M)}${live && f ? " once the current fund is wound up" : ""}`}
+        title={`A fund spends ${RAISE_M} months on the road, as every competitor's does, and closes at what the investors your record opens have to commit then, up to the target. If the street stops backing real estate funds before then, the raise is shelved.`} />
+    </div>
+  ) : null;
+  if (!live && !road && !q.ok && !(game.fundHistory ?? []).length) {
     // Not raisable yet — say what it takes in one line rather than vanish, so
     // the Capital menu's "Fund" door lands on something and the Manager goal
     // has a visible first rung.
@@ -168,17 +177,29 @@ export function FundDesk() {
               {game.fundPay ? "Buying from the vehicle" : "Buy from the vehicle"}
             </button>
           </div>
+          {roadRow}
+          {!road && (
+            <div className="hint">{successorBar(f, game.month) ?? q.reason}</div>
+          )}
+          {q.ok && (
+            <div className="btn-row">
+              <button className="btn btn-buy" onClick={() => raiseFund()}>
+                Raise a successor fund · {usd(q.size)} target
+              </button>
+            </div>
+          )}
 
         </>
       ) : (
         <>
-          <div className="hint">{q.reason}</div>
+          {roadRow}
+          {!road && <div className="hint">{q.reason}</div>}
           {/* A greyed "Cannot raise" said nothing the line above did not;
               the button appears when there is a raise to press. */}
           {q.ok && (
             <div className="btn-row">
               <button className="btn btn-buy" onClick={() => raiseFund()}>
-                Raise ${(q.size / 1e6).toFixed(0)}M
+                Go on the road · ${(q.size / 1e6).toFixed(0)}M target
               </button>
             </div>
           )}

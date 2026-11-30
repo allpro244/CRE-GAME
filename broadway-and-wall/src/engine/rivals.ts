@@ -910,8 +910,11 @@ export function canCarryAnother(s: GameState, r: Rival): boolean {
  * Strip it from whoever has it, pay them if there is a price, then record it.
  */
 export function transferDeed(s: GameState, bbl: string, to: Rival, price: number, deal = true) {
+  // THE HOLD CLOCK GOES WITH A COMPANY (`deal` false, no price): see below.
+  let since: number | undefined;
   for (const r of s.rivals ?? []) {
     if (r === to || !r.bbls.includes(bbl)) continue;
+    if (!deal && price <= 0) since ??= r.heldSince?.[bbl] ?? r.bornM;
     // A deed that moves at a price is a sale like any other (firmSells: the
     // gain taxed, the loan paid, the costs and the partners settled).
     if (price > 0) { firmSells(s, r, bbl, price, rk(to)); continue; }
@@ -936,7 +939,21 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
   // WHEN THE DEED ARRIVED. A hold period is the difference between a family
   // office and a private-equity fund, and it cannot be modelled without
   // knowing how long each building has actually been owned.
-  (to.heldSince ??= {})[bbl] = s.month;
+  //
+  // ...AND A DEED THAT COMES WITH A COMPANY WAS NOT BOUGHT TODAY (2026-11-30).
+  // A merger, a take-private or an heirs' split moves the entity, not the
+  // building: no deed is recorded, the property keeps its inside basis (the
+  // absorbed firm's basis is carried over, corporate.ts absorb) and with it
+  // its holding period — a tacked holding period for property received in a
+  // carryover-basis transfer [S: 26 U.S.C. §1223(2)]. Stamping today made
+  // every such deed read as a fresh acquisition: a raider's desk read busy
+  // (takeprivate.ts, a deed in the last twelve months), a thesis read as
+  // having bought (strategy.ts boughtSince), a fund-life or hold-period sale
+  // clock restarted, a retiring family read as still buying
+  // (tickRivalRetirements). The deal log already left these out (`deal`);
+  // the clock now agrees. A deed the old owner never dated carries the date
+  // its hold clock read (the firm's founding, as every reader falls back).
+  (to.heldSince ??= {})[bbl] = since ?? s.month;
   // A deal for its team only if the deed came from somebody else: its own
   // building opening (jobDelivered) is not one.
   if (arrived && deal) noteDeal(to, bbl, s.month);
@@ -3085,7 +3102,7 @@ function spareFirmName(used: Set<string>, lead?: string): string | null {
 // the average closed-end real estate fund took 14.2 months to reach a final
 // close in 2010, rising to 19.5 months in 2014 and 19.8 in 2015 to date; the
 // top ten managers since 2013, 14.7 months. Fourteen sits at the fast end.
-const RAISE_M = 14;
+export const RAISE_M = 14;
 
 // WHAT A FULL-STRENGTH LEVERAGE STORY LOOKS LIKE IN THIS TOWN.
 //
@@ -3634,7 +3651,7 @@ type OwnPool = Exclude<InvestorSource, "ff">;
  */
 const OWN_POOLS: Partial<Record<RivalStyle, OwnPool[]>> = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
-const SUCCESSOR_DRY_SHARE = 0.25;
+export const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */
 const SUCCESSOR_RESERVE = 0.40;
 

@@ -2518,7 +2518,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = raiseFund(game);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Fund raised — $${((r.s.fund?.size ?? 0) / 1e6).toFixed(0)}M vintage.`);
+    toast(`Fund on the road — a $${((r.s.fundRaise?.target ?? 0) / 1e6).toFixed(0)}M target.`);
     void persist(r.s);
   },
 

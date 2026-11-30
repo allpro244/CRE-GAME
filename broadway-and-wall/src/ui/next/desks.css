@@ -73,3 +73,12 @@
 .bd-steps .bd-terms, .bd-steps .bd-warn { padding-left: 78px; }
 .bd-steps .bd-terms.bd-inline { padding-left: 0; align-self: center; }
 .bd-chip:disabled { text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, 0.25); }
+
+.bd-proforma { margin-top: 10px; font-size: 12.5px; }
+.pf-head { font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; opacity: .75; margin-bottom: 4px; }
+.pf-table { width: 100%; border-collapse: collapse; }
+.pf-table td { padding: 2px 4px; border-bottom: 1px solid rgba(127,127,127,.15); vertical-align: top; }
+.pf-table td:last-child { text-align: right; white-space: nowrap; }
+.pf-table .pf-sub { opacity: .65; font-size: 11px; }
+.pf-table tr.pf-total td { font-weight: 600; border-top: 1px solid rgba(127,127,127,.45); }
+.pf-returns { margin-top: 8px; }

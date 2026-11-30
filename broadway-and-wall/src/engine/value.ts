@@ -4191,7 +4191,24 @@ export function noiYr(
   // falls out for free: because operating cost is per square foot and rent is
   // not, an expensive corner runs a LOWER expense ratio than a cheap one,
   // which is how the business actually works and which no flat ratio can say.
-  let rent = 0, recovered = 0, opex = 0;
+  return noiLines(rec, econ, condition, stabilised, condIdx, occOf).noi;
+}
+
+/**
+ * THE INCOME STACK, LINE BY LINE — the exact arithmetic `noiYr` returns, with
+ * its parts kept, so a pro forma on screen adds up to the engine's NOI (one
+ * quantity, one answer). `gpr` is rent at 100% occupancy; `vacancy` what the
+ * occupancy read takes off it; `recovered` the operating cost let space bills
+ * back; `egi` = rent collected + recoveries; `opex` the operating cost of the
+ * whole building; `mgmt` the management fee on EGI. Property tax is not in
+ * here: it is subtracted once, where the caller says so (noiAfterTaxYr; a
+ * development pro forma's taxYr1). Built buildings only.
+ */
+export function noiLines(
+  rec: ParcelRecord, econ: Econ, condition: Condition, stabilised = false, condIdx?: number,
+  occOf?: (use: BuiltClass) => number,
+): { rentable: number; gpr: number; vacancy: number; recovered: number; egi: number; opex: number; mgmt: number; noi: number } {
+  let rent = 0, recovered = 0, opex = 0, gpr = 0, rentable = 0;
   for (const use of uses(rec)) {
     // Income and opex on RENTABLE feet. Industry $/sf is BOMA rentable;
     // quoting it on gross (core, stairs, risers in) was the largest fake
@@ -4200,14 +4217,18 @@ export function noiYr(
     if (sf <= 0) continue;
     const occ = occOf ? occOf(use) : useOccupancy(rec, econ, use, stabilised);
     const op = sf * opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
-    rent += sf * useRentPsfYr(rec, econ, condition, use, condIdx) * occ;
+    const full = sf * useRentPsfYr(rec, econ, condition, use, condIdx);
+    rent += full * occ;
+    gpr += full;
+    rentable += sf;
     opex += op;
     // ...and what a typical roll of that class bills back. Recovery is
     // pro-rata on LET space, so an empty building eats its own expenses.
     recovered += op * occ * RECOVERY_RATE[use];
   }
   const egi = rent + recovered;
-  return egi - opex - egi * MGMT_FEE;
+  const mgmt = egi * MGMT_FEE;
+  return { rentable, gpr, vacancy: gpr - rent, recovered, egi, opex, mgmt, noi: egi - opex - mgmt };
 }
 
 /**

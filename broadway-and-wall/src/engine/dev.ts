@@ -584,6 +584,8 @@ export interface DevPlan {
   hurdleRatio: number;
   /** Stabilised NOI, $/yr — the numerator of yield on cost. */
   stabNoi: number;
+  /** The stabilised income stack line by line (proforma noiLines), for the desk's pro forma; absent on a conversion. */
+  noiLines?: { rentable: number; gpr: number; vacancy: number; recovered: number; egi: number; opex: number; mgmt: number; noi: number };
   /** The tax-loaded exit yield the mark uses (the hurdle's own), %. Value on completion = stabNoi ÷ this. */
   exitYield: number;
   /**
@@ -1052,7 +1054,7 @@ export function planDevelopment(
     use, mix, floors: pf.floors, coverage: pf.coverage, contract, sf: pf.gsf,
     far: +(pf.gsf / rec.lotArea).toFixed(1), farMax,
     hardCost, softCost, contingency, demo, leaseUp, leaseUpForgone, costTotal, landBasis, landCarry, basisTotal,
-    stabNoi, exitYield: exitYieldPct, taxYr1: pf.taxYr1, taxAbate: pf.abate,
+    stabNoi, noiLines: pf.noiLines, exitYield: exitYieldPct, taxYr1: pf.taxYr1, taxAbate: pf.abate,
     marketCap: exitCap, capToday: pf.capToday, taxLoadPct: exitYieldPct - exitCap,
     ltc, ltcMax, ltcSizedBy: pf.ltcSizedBy, commitment, interestReserve, ratePct,
     lender: pf.lender, points: pf.points, pointsCost,
@@ -1199,7 +1201,7 @@ export function planReuseAt(
     commitment, interestReserve, pointsCost,
     equity, equityAtClose: Math.round(equity * 0.55),
     landCarry, basisTotal, yieldOnCost, yieldOnCostExLand, requiredYield, hurdleRatio,
-    stabNoi: stabilizedNoi,
+    stabNoi: stabilizedNoi, noiLines: undefined,
     months: reuseMonths,
     lenderNote: hurdleRatio < 1
       ? `Conversion yield is ${yieldOnCost.toFixed(2)}% against ${requiredYield.toFixed(2)}% required.`

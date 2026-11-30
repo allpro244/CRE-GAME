@@ -65,7 +65,7 @@ import { packageOf } from "./space";
 import { AGENT_FEE } from "./leasing";
 import {
   HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
-  rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, capRateFor,
+  rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, capRateFor,
   taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, locationRentMult, DEV_MARGIN, idleLandCarryRate,
 } from "./value";
 
@@ -1002,6 +1002,8 @@ export interface ProForma {
   /** Everything in the basis except the dirt: build, reserves, points. */
   nonLandBasis: number;
   stabNoi: number;
+  /** The market share's income stack, line by line (value.ts noiLines): adds up to the market part of `stabNoi`; a build-to-suit share is the difference. */
+  noiLines: ReturnType<typeof noiLines>;
   /** Bare exit cap, % — and the tax-loaded yield the mark and the hurdle use. */
   exitCap: number;
   /**
@@ -1304,6 +1306,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // office stock lets into the glut it creates — is its feet in the space on
   // offer: the lease-up clock and the stabilised occupancy above.)
   const marketStabNoi = noiYr(asBuilt, uw, "good", true, undefined, stabOccOf);
+  const stabLines = noiLines(asBuilt, uw, "good", true, undefined, stabOccOf);
   let stabNoi = marketStabNoi;
   if (btsShare > 0 && bts) {
     const opex = overMix(mix, (u) => opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u));
@@ -1635,7 +1638,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
     ltc, ltcMax, ltcSizedBy, ratePct, lender: cq.lender, points: cq.points, commitment, interestReserve, pointsCost,
     leaseUpForgone,
     nonLandBasis: costTotal + interestReserve + pointsCost,
-    stabNoi, exitCap, capToday, exitYieldPct, taxYr1, abate,
+    stabNoi, noiLines: stabLines, exitCap, capToday, exitYieldPct, taxYr1, abate,
     landCarryRate: landCarryFactor(months, econ),
     bts, btsShare,
     ...(prod && site ? { product: { key: prod.key, site, anchors, ...(draw !== undefined ? { draw } : {}) } } : {}),

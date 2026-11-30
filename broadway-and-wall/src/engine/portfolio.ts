@@ -37,7 +37,7 @@ import { FACILITY_MIN_ASSETS } from "./facility";
 import { sponsorStanding } from "./sponsor";
 import { money } from "./money";
 import { purseOf, partnerShare } from "./vehicles";
-import { livingRivals, deployRamp, noteDeployed, packageRoom, notePackage } from "./rivals";
+import { livingRivals, deployRamp, noteDeployed, packageRoom, notePackage, noteDeal } from "./rivals";
 import { hash01 } from "./competitorTraits";
 import { packageCanClose, packageFinance } from "./portfoliosale";
 import { financePackage } from "./rivalDebt";
@@ -779,6 +779,7 @@ export function acceptPortfolioBid(
     for (const b of live) {
       if (!winner.bbls.includes(b)) winner.bbls.push(b);
       (winner.heldSince ??= {})[b] = next.month;
+      noteDeal(winner, b, next.month);
     }
     notePackage(winner, live, next.month);
     logFirm(next, winner, "buy", `Bought ${live.length} buildings from ${firmShort(next)} as one portfolio`, live[0], bid.price);

@@ -49,7 +49,7 @@ import { logBooks, logPrincipal, moveDeposit, monthLabel, nextJulyAfter, cloneSt
 import { rng, rrange } from "./market";
 import { assetValue, collateralAsIs, holdingValue, ownedHoldingValue, resolveRec } from "./value";
 import { lenderByName, lenderPressure, chargeLenderLoss } from "./lenders";
-import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom, noteDeployed } from "./rivals";
+import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom, noteDeployed, noteDeal } from "./rivals";
 import { dealView, maxPrice, bidderOf, forcedSalePrice, bidRound } from "./propmarket";
 import { beliefSignals } from "./beliefs";
 import { addToLine, dropDeed, syncDebt } from "./rivalDebt";
@@ -635,6 +635,7 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
         noteDeployed(top.r, price);
         top.r.bbls.push(rn.bbl);
         (top.r.heldSince ??= {})[rn.bbl] = s.month;
+        noteDeal(top.r, rn.bbl, s.month);
         top.r.basis = Math.round((top.r.basis ?? 0) + price);
         to.cash += rn.face;                                  // the note is repaid in full
         from.cash += Math.max(0, price - rn.face);           // the surplus is the old owner's
@@ -657,6 +658,7 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
     // Taking title through the paper is still taking title today — see the
     // same line in auction.ts for what an undated deed does to the hold clock.
     (to.heldSince ??= {})[rn.bbl] = s.month;
+    noteDeal(to, rn.bbl, s.month);
     to.basis = Math.round((to.basis ?? 0) + rn.face * 0.7);
     s.lastTradeM = s.lastTradeM ?? {};
     s.lastTradeM[rn.bbl] = s.month;

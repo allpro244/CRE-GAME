@@ -887,12 +887,15 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
     // record (rivalDebt.settleSale) — the debt it secured stays owed, on the line.
     settleSale(s, r, bbl, 0);
   }
-  if (!to.bbls.includes(bbl)) to.bbls.push(bbl);
+  const arrived = !to.bbls.includes(bbl);
+  if (arrived) to.bbls.push(bbl);
   // WHEN THE DEED ARRIVED. A hold period is the difference between a family
   // office and a private-equity fund, and it cannot be modelled without
   // knowing how long each building has actually been owned.
   (to.heldSince ??= {})[bbl] = s.month;
-  if (to.pkgWorkTo) delete to.pkgWorkTo[bbl];
+  // A deal for its team only if the deed came from somebody else: its own
+  // building opening (jobDelivered) is not one.
+  if (arrived) noteDeal(to, bbl, s.month);
 }
 
 /**
@@ -1033,6 +1036,11 @@ export function claimJob(
     if (!canCarryAnother(s, r)) return false;
     // A firm with a sheet also runs no more jobs than its Capacity allows.
     if (r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
+    // ...AND BUYS THE SITE WITH A FREE PLACE IN ITS TEAM, as it buys a lot on
+    // the tape (propmarket.ts landBidRound): seed 12007, months 1-120, the
+    // player idle, O'Hare & Daughters (two deals a year) took a third site
+    // in twelve months this way at month 84.
+    if (!r.bbls.includes(bbl) && dealRoom(s, r, bbl) <= 0) return false;
     // A JOB HAS TO FIT THE FIRM. Nobody with twelve million of equity starts a
     // sixty-million-dollar tower, and a shop that does it anyway is not a
     // developer, it is a casualty.
@@ -2528,10 +2536,9 @@ export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
 function teamLoad(s: GameState, r: Rival, exceptBbl?: string): { n: number; slots: number; yr: number; recent: number } {
   const n = dealsPerYear(r.sheet!);
   let yr = 0, recent = 0;
-  for (const [b, m] of Object.entries(r.heldSince ?? {})) {
-    if (s.month - m < 12) yr++;
-    const to = r.pkgWorkTo?.[b];
-    if (to !== undefined ? s.month < to : s.month - m < DEAL_WORK_M) recent++;
+  for (const d of dealLog(r)) {
+    if (s.month - d.m < 12) yr++;
+    if (s.month < d.to) recent++;
   }
   const signed = contractsSigned(s, r, exceptBbl);
   return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + signed, recent: recent + signed };
@@ -2577,7 +2584,29 @@ export function packageRoom(s: GameState, r: Rival, k: number): boolean {
 export function notePackage(r: Rival, bbls: string[], month: number): void {
   if (!r.sheet || !bbls.length) return;
   const to = month + DEAL_WORK_M * Math.ceil(bbls.length / Math.ceil(dealsPerYear(r.sheet) * DEAL_WORK_M / 12));
-  for (const b of bbls) (r.pkgWorkTo ??= {})[b] = to;
+  for (const d of (r.deals ??= dealLog(r))) if (d.m === month && bbls.includes(d.bbl)) d.to = to;
+}
+
+/**
+ * WHAT THE TEAM DID, NOT WHAT THE FIRM STILL HOLDS (2026-11-30). teamLoad
+ * read the deeds in `heldSince`, which a sale forgets (forgetDeed), so a
+ * firm that bought and sold within the year had its place back: seed 12007,
+ * the player idle, Harbour Employees' Pension (four a year, one at a time)
+ * bought off-market at month 29, the deed was gone by month 31, and it
+ * bought on the tape at 31 and again at 34 and 37 — four deals in nine
+ * months and five in twelve. Every deed a firm takes is logged here, at
+ * the one line each path stamps its arrival, and kept for a year.
+ * Mutates the firm.
+ */
+export function noteDeal(r: Rival, bbl: string, month: number): void {
+  const log = dealLog(r).filter((d) => month - d.m < 12 || month < d.to);
+  log.push({ m: month, to: month + DEAL_WORK_M, bbl });
+  r.deals = log;
+}
+/** The firm's deal log; a firm from a save before it existed starts from the deeds it holds (heldSince), each a single deal. */
+function dealLog(r: Rival): NonNullable<Rival["deals"]> {
+  if (r.deals) return r.deals;
+  return Object.entries(r.heldSince ?? {}).map(([bbl, m]) => ({ m, to: m + DEAL_WORK_M, bbl }));
 }
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
 export const DEAL_WORK_M = 3;
@@ -4382,7 +4411,6 @@ export function forgetDeed(r: Rival, bbl: string) {
   // settle them first — see takeJv.
   if (r.jvs) delete r.jvs[bbl];
   if (r.heldSince) delete r.heldSince[bbl];
-  if (r.pkgWorkTo) delete r.pkgWorkTo[bbl];
   if (r.extendedTo) delete r.extendedTo[bbl];
   if (r.deliveredM) delete r.deliveredM[bbl];
 }

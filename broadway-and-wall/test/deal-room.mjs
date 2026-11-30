@@ -12,6 +12,8 @@
 //    start) with every building's diligence (room in the year's count for
 //    all its deeds), and the team then works its buildings `slots` at a time
 //    (notePackage), starting nothing else meanwhile.
+// And the count is what the team DID (Rival.deals, noteDeal), not what the
+// firm still holds: a sale forgot the deed and gave the place back.
 // Read at month 0 on a constructed load; no draw.
 //
 //   pnpm engine && node test/deal-room.mjs
@@ -33,7 +35,7 @@ const r = E.livingRivals(g).find((x) => x.sheet && E.dealsPerYear(x.sheet) >= 5 
 if (!r) throw new Error("FAIL  no firm of five deals a year or more on seed 12007");
 const N = E.dealsPerYear(r.sheet), slots = Math.ceil(N / 4);
 r.cash = 1e9;                       // the test is the team, not the purse
-r.heldSince = {}; delete r.pkgWorkTo;
+r.deals = [];
 console.log(`\nTHE TEAM — ${r.name} (${r.style}): ${N} deals a year, ${slots} at once\n`);
 check(E.dealRoom(g, r) === slots, `an idle team has its quarter's room (${E.dealRoom(g, r)})`);
 
@@ -52,7 +54,7 @@ check(E.dealRoom(g, r) === slots - 2, `your building under contract to it takes 
 delete g.holdings.__contract;
 
 console.log("\nA FULL TEAM CLOSES NOTHING MORE, ON ANY PATH\n");
-for (let i = 0; i < slots - 1; i++) r.heldSince[`__deed${i}`] = g.month;
+for (let i = 0; i < slots - 1; i++) E.noteDeal(r, `__deed${i}`, g.month);
 check(E.dealRoom(g, r, B.li.bbl) === 0, `a quarter's deals in hand, with the signed contract (room ${E.dealRoom(g, r, B.li.bbl)})`);
 check(!E.rivalCanClose(g, parcels, r, B.rec, B.li.ask), "rivalCanClose: no free place in its team, no close");
 const before = JSON.stringify(r.bbls);
@@ -61,20 +63,28 @@ check(E.dealRoom(g, r, A.li.bbl) === 1 && E.rivalCanClose(g, parcels, r, A.rec, 
 delete A.li.final;
 
 console.log("\nA PORTFOLIO: ONE TRANSACTION, EVERY BUILDING'S DILIGENCE\n");
-r.heldSince = {}; delete r.pkgWorkTo;
+r.deals = [];
 check(E.packageRoom(g, r, N) && !E.packageRoom(g, r, N + 1), `room in the year's count for every deed: ${N} yes, ${N + 1} no`);
-for (let i = 0; i < slots; i++) r.heldSince[`__deed${i}`] = g.month;
+for (let i = 0; i < slots; i++) E.noteDeal(r, `__deed${i}`, g.month);
 check(!E.packageRoom(g, r, 2), "no free slot to start it, no package");
-r.heldSince = {};
+r.deals = [];
 const k = slots * 2 + 1;
 const book = Array.from({ length: k }, (_, i) => `__pkg${i}`);
-for (const b of book) r.heldSince[b] = g.month;
+for (const b of book) E.noteDeal(r, b, g.month);
 E.notePackage(r, book, g.month);
 const done = g.month + 3 * Math.ceil(k / slots);
-check(Object.values(r.pkgWorkTo).every((m) => m === done), `${k} buildings, ${slots} at a time over three months each: in hand to month ${done}`);
+check(r.deals.every((d) => d.to === done), `${k} buildings, ${slots} at a time over three months each: in hand to month ${done}`);
 const at = (m) => E.dealRoom({ ...g, month: m }, r);
 check(at(g.month + 3) === 0 && at(done - 1) === 0, `the team starts nothing else meanwhile (room ${at(g.month + 3)} at +3, ${at(done - 1)} at month ${done - 1})`);
 check(at(done) === Math.min(N - k, slots), `then the year's count is what is left (room ${at(done)} = min(${N} - ${k}, ${slots}))`);
+
+console.log("\nA DEAL DONE STAYS DONE: SELLING THE DEED DOES NOT GIVE THE PLACE BACK\n");
+r.deals = []; r.heldSince = {};
+E.noteDeal(r, "__flip", g.month); r.heldSince.__flip = g.month;
+const held = E.dealRoom(g, r);
+delete r.heldSince.__flip;                     // sold (forgetDeed): the hold clock goes, the work does not
+check(E.dealRoom(g, r) === held && held === slots - 1, `bought and sold in the month: room ${held} before the sale, ${E.dealRoom(g, r)} after`);
+check(E.dealRoom({ ...g, month: g.month + 3 }, r) === slots && E.dealRoom({ ...g, month: g.month + 11 }, r) === Math.min(N - 1, slots), "the quarter frees it after three months; the year's count keeps it for twelve");
 
 console.log(bad ? `\n${bad} FAILED` : "\ndeal-room: OK");
 process.exit(bad ? 1 : 0);

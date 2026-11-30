@@ -26,7 +26,7 @@ import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
 import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage } from "./rivals";
+import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal } from "./rivals";
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
 import { streetRefiProceeds } from "./debt";
@@ -573,6 +573,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
             if (rec) {
               if (!winner.bbls.includes(b)) winner.bbls.push(b);
               (winner.heldSince ??= {})[b] = s.month;
+              noteDeal(winner, b, s.month);
               s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
             }
             continue;
@@ -589,6 +590,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           }
           if (!winner.bbls.includes(b)) winner.bbls.push(b);
           (winner.heldSince ??= {})[b] = s.month;
+          noteDeal(winner, b, s.month);
           s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
         }
         // one transaction, every building's diligence: the team works the book off (rivals.ts packageRoom)

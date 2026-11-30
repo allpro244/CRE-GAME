@@ -737,7 +737,7 @@ function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: S
     const ripe = read.builder > 0 && read.winner === "builder";
     if (!ripe) {
       const reservation = Math.max(landValue(rec, s.econ), ownerAskPsf(rec, s.econ) * rec.lotArea);
-      if (!(reservation > 0) || landFundBid(s, rec) < reservation * (1 + BUY_CLOSING)) continue;
+      if (!(reservation > 0) || landFundBid(s, parcels, rec) < reservation * (1 + BUY_CLOSING)) continue;
     }
     // A buyer clears its number at the review: it lists (the 25% coin is gone).
     put(v.bbl, rec, false);

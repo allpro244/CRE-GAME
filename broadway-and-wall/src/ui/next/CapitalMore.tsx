@@ -295,7 +295,7 @@ function FundBox() {
         <div className="nx-dim" style={{ padding: "4px 0" }}>{q.reason}</div>
         <div className="nx-box-foot">
           <button type="button" className="nx-btn nx-sm nx-primary" disabled={!q.ok} onClick={() => st.raiseFund()}>
-            {q.ok ? `Raise ${usd(q.size)}` : "Raise fund"}
+            {q.ok ? `Go on the road · ${usd(q.size)}` : game.fundRaise ? "On the road" : "Raise fund"}
           </button>
         </div>
       </Box>

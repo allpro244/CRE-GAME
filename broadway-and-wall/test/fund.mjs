@@ -15,6 +15,9 @@ const ok = (name, cond, detail = "") => {
 };
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
+// The sponsor's booked cash flow to date — conserve's identity (CLAUDE.md), summed over the years.
+const IN = ["noi", "sold", "interest", "borrowed"], OUT = ["debtSvc", "leasing", "capex", "dev", "taxes", "bought", "ga"];
+const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) => b + (y[k] ?? 0), 0) - OUT.reduce((b, k) => b + (y[k] ?? 0), 0), 0);
 
 // Second cash account: LP call raises fund.cash, not s.cash; promote moves to GP.
 {
@@ -107,24 +110,63 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
   const q = E.fundRaiseQuote(g);
   ok("eligible to raise", q.ok, q.reason);
   ok("sized by the network and the open investor pools", Math.abs(q.size - offered / (1 - E.FUND_GP_COINVEST)) <= 100_000, `${q.size} vs ${offered}`);
-  const cash0 = g.cash;
   const r = E.raiseFund(g);
-  ok("raise closes", !r.err, r.err);
+  ok("raise goes on the road", !r.err && r.s.fundRaise?.target === q.size && r.s.fundRaise.m === g.month, r.err);
   g = r.s;
+  // ON THE ROAD NOTHING IS COMMITTED (one rulebook with rivals.ts
+  // maybeSuccessorFunds): no vehicle, no pool drawn, no second raise.
+  ok("nothing seated or drawn while on the road", !g.fund && Math.abs(["local", "family", "endowment"].reduce((a, id) => a + E.poolLeft(g, id), 0) - open0) < 1);
+  ok("one raise at a time", !E.fundRaiseQuote(g).ok && !!E.raiseFund(g).err);
+  ok("fund counsel booked as G&A at launch", (g.books?.reduce((a, y) => a + (y.ga ?? 0), 0) ?? 0) >= E.raiseLegalCost(g, q.size));
+  // Through the road, the band held where the test set it.
+  const pin = (x) => { x.reputation = { band: "Institutional", score: 45, rank: 2, of: 30, m: x.month }; x.sponsor ??= { events: [] }; };
+  const target = g.fundRaise.target;
+  while (g.month < g.fundRaise.m + E.RAISE_M - 1) { pin(g); g = E.advanceQuarter(g, parcels, bbls); }
+  ok("still on the road the month before its close", !!g.fundRaise && !g.fund, `month ${g.month}`);
+  pin(g);
+  const openPre = ["local", "family", "endowment"].reduce((a, id) => a + E.poolLeft(g, id), 0);
+  const offeredPre = E.openSources(g, "Institutional", E.ffAvailable(g)).reduce((a, x) => a + x.left, 0);
+  const cash0 = g.cash, flow0 = bookFlow(g);
+  g = E.advanceQuarter(g, parcels, bbls);
+  ok("the raise closes RAISE_M months on", !g.fundRaise && !!g.fund && g.fund.raisedM === g.month && g.month === r.s.fundRaise.m + E.RAISE_M, `month ${g.month}`);
+  ok("sized by the network and the open investor pools at the close, up to its target",
+    g.fund.size <= target && g.fund.size <= offeredPre / (1 - E.FUND_GP_COINVEST) + 100_000, `${g.fund.size} vs target ${target}, open ${offeredPre}`);
   ok("fund seated", !!g.fund && g.fund.cash > 0);
-  ok("GP co-invest left GP cash", g.cash < cash0);
+  // The co-invest is the one unbooked move out of GP cash that month (a
+  // transfer into the vehicle); every other movement of an idle sponsor's
+  // cash is on its books.
+  const booked = bookFlow(g) - flow0;
+  ok("GP co-invest left GP cash", g.fund.gpCommit > 0 && Math.abs((g.cash - cash0) - (booked - g.fund.gpCommit)) < 2, `Δcash ${g.cash - cash0}, booked ${booked}, co-invest ${g.fund.gpCommit}`);
   ok("uncalled positive", g.fund.uncalled > 0);
   ok("lpCalled on books", (g.books?.reduce((a, y) => a + (y.lpCalled ?? 0), 0) ?? 0) > 0);
   ok("fundPay default on after raise", g.fundPay === true);
   const open1 = ["local", "family", "endowment"].reduce((a, id) => a + E.poolLeft(g, id), 0);
-  ok("the raise drew the LPs' money out of the pool", open1 <= open0 - (g.fund.size - g.fund.gpCommit - (g.fund.ffCommit ?? 0)) + 100, `${open0} → ${open1}`);
+  ok("the raise drew the LPs' money out of the pool", open1 <= openPre - (g.fund.size - g.fund.gpCommit - (g.fund.ffCommit ?? 0)) + 100, `${openPre} → ${open1}`);
   ok("the friends-and-family commitment ties up the network", (g.fund.ffCommit ?? 0) > 0 && E.ffAvailable(g) < E.ffNetwork(g).cap, `ff ${g.fund.ffCommit}`);
-  ok("fund counsel booked as G&A", (g.books?.reduce((a, y) => a + (y.ga ?? 0), 0) ?? 0) >= E.raiseLegalCost(g, g.fund.size));
   // A month of the management fee: on commitments through the investment period.
   const c0 = g.cash, f0 = g.fund.cash;
   E.tickFund(g);
   const fee = Math.round(g.fund.size * E.FUND_MGMT_FEE / 12);
   ok("the management fee moves from the vehicle to the sponsor", g.cash - c0 === fee && Math.abs((f0 - g.fund.cash) - fee) <= 1, `${g.cash - c0} vs ${fee}`);
+}
+
+// THE SUCCESSOR CLAUSE — the player's live fund holds the next one by the
+// same LPA clause a competitor's does (rivals.ts maybeSuccessorFunds): 75%
+// invested or the investment period over, not "wound up".
+{
+  const live = (over = {}) => ({
+    raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0, called: 0, distributed: 0, promotePaid: 0, prefAccrued: 0,
+    investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 300_000, deedInvested: 0, flows: { call: 0 }, ...over,
+  });
+  const need = (1 - E.SUCCESSOR_DRY_SHARE) * 10_000_000;
+  ok("a live fund under 75% invested holds its successor", !!E.successorBar(live({ flows: { purchase: -(need - 1) } }), 24));
+  let g = E.newGame(4247, parcels);
+  g.fund = live({ flows: { purchase: -(need - 1) } });
+  g.month = 24;
+  ok("...and the quote says why", !E.fundRaiseQuote(g).ok && /75% invested/.test(E.fundRaiseQuote(g).reason), E.fundRaiseQuote(g).reason);
+  ok("75% invested frees it, the fund still live", E.successorBar(live({ flows: { purchase: -need } }), 24) === null);
+  ok("the investment period over frees it", E.successorBar(live(), 61) === null);
+  ok("a fund whose deployment is not on record waits for its period", !!E.successorBar(live({ deployUnmeasured: true, flows: { purchase: -need } }), 24));
 }
 
 // A fund that returned its capital is good evidence on the record.

@@ -89,7 +89,7 @@ const ALLOWED = {
   },
   // A JV partner's calls and distributions ARE deed cash (tagged in jv.ts);
   // the fund vehicle's LP capital is the vehicle's, across every deed in it.
-  lpCalled: { raiseFund: "the fund vehicle's first close", callFundCapital: "a fund capital call" },
+  lpCalled: { closeFundRaise: "the fund vehicle's first close", callFundCapital: "a fund capital call" },
   lpDistributed: { applyDistribute: "a fund distribution" },
 };
 

@@ -4729,6 +4729,13 @@ export interface GameState {
   spectator?: boolean;
   /** How many funds this firm has raised — Fund I, II, III. */
   fundsRaised?: number;
+  /**
+   * THE PLAYER'S FUND ON THE ROAD (fund.ts raiseFund, tickFundRaise): the
+   * month it launched and the size it went out for. It closes RAISE_M months
+   * on, sized by what the open sources hold then, or fails — the same road a
+   * competitor's successor fund travels (Rival.fundRaise).
+   */
+  fundRaise?: { m: number; target: number };
   nextPrivateBorrowId?: number;
   /**
    * PAPER YOU PASSED ON.

@@ -3082,7 +3082,7 @@ function spareFirmName(used: Set<string>, lead?: string): string | null {
 // the average closed-end real estate fund took 14.2 months to reach a final
 // close in 2010, rising to 19.5 months in 2014 and 19.8 in 2015 to date; the
 // top ten managers since 2013, 14.7 months. Fourteen sits at the fast end.
-const RAISE_M = 14;
+export const RAISE_M = 14;
 
 // WHAT A FULL-STRENGTH LEVERAGE STORY LOOKS LIKE IN THIS TOWN.
 //
@@ -3631,7 +3631,7 @@ type OwnPool = Exclude<InvestorSource, "ff">;
  */
 const OWN_POOLS: Partial<Record<RivalStyle, OwnPool[]>> = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
-const SUCCESSOR_DRY_SHARE = 0.25;
+export const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */
 const SUCCESSOR_RESERVE = 0.40;
 

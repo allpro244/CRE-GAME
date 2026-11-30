@@ -8,7 +8,7 @@
 // that had deployed nothing reads zero and keeps its review (F10). The old
 // overdraft migration must not start a ledger on a fund saved before one.
 //
-// Run: node test/fund-save-migration.mjs   (a few seconds)
+// Run: node test/fund-save-migration.mjs   (about half a minute: the raise's road)
 import { assertFreshBundle } from "./fresh.mjs";
 assertFreshBundle();
 import { dirname, join } from "node:path";
@@ -22,7 +22,9 @@ g.econ.phase = "expansion"; g.econ.creditIdx = 1;
 g.reputation = { band: "Institutional", score: 45, rank: 2, of: 30, m: 0 };
 g.sponsor = { events: [] };
 const r = E.raiseFund(g); if (r.err) throw new Error(r.err);
-g = r.s;
+// A raise spends RAISE_M months on the road before it closes (fund.ts tickFundRaise).
+const { throughRoad } = await import(join(HERE, "fund-road.mjs"));
+g = throughRoad(E, r.s, parcels, bbls, (x) => { x.reputation = { band: "Institutional", score: 45, rank: 2, of: 30, m: x.month }; x.sponsor ??= { events: [] }; });
 let bad = 0; const ok = (c, m) => { console.log((c ? "OK   " : "FAIL ") + m); if (!c) bad++; };
 ok(g.fund.deedInvested === 0, `a new raise starts deedInvested at 0 (${g.fund.deedInvested})`);
 const mig = (edit) => { const c = structuredClone(g); edit(c.fund, c); return E.migrateSaveState(c); };

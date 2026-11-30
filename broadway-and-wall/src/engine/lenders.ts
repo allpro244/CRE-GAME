@@ -17,7 +17,7 @@
 // Which is the whole point: a credit crunch you can read a quarter early is a
 // decision. One that arrives as a number going down is weather.
 import type { GameState } from "./types";
-import { logBooks, BUILT_CLASSES, billYield, sweepApy } from "./types";
+import { logBooks, BUILT_CLASSES, billYield, sweepApy, mleg } from "./types";
 import { PRODUCTS, underwritingStandards, windowOpen, BANK_CRE_SHARE } from "./debt";
 import { rng, rrange, RENT_BASE, OPENING_VAC, CAP_BASE, shortIndexOf, windowOfAppetite } from "./market";
 import type { DeskPx, LossClass } from "./pricing";
@@ -1185,7 +1185,11 @@ export function tickLenders(s: GameState) {
         // acquirer recapitalises it above its target.
         if (l.dep) l.dep.total = Math.round(l.dep.total * 0.55);  // the franchise's deposits, smaller
         l.book = desks[l.name]?.named ?? 0;
-        l.capital = Math.round(Math.max(l.book, 20_000_000 * (e.priceLevel ?? 1)) * k.capitalRatio * 1.15);   // a resolved bank opens overcapitalised
+        {
+          const recap = Math.round(Math.max(l.book, 20_000_000 * (e.priceLevel ?? 1)) * k.capitalRatio * 1.15);   // a resolved bank opens overcapitalised
+          mleg(s, `bank:${l.name}`, "capital", recap - l.capital, "recap", "x:newOwners");
+          l.capital = recap;
+        }
         l.delinquent = (desks[l.name]?.defaulted ?? 0) / Math.max(1, l.book);
         l.appetite = 0.75;
         l.chargeOffsYr = 0; l.netIncomeYr = 0;
@@ -1219,7 +1223,11 @@ export function tickLenders(s: GameState) {
       const before = l.book;
       const after = named.named;
       const floor = 20_000_000 * (e.priceLevel ?? 1) * k.capitalRatio;
-      if (before > 0) l.capital = Math.round(Math.max(floor, l.capital * after / before));
+      if (before > 0) {
+        const resized = Math.round(Math.max(floor, l.capital * after / before));
+        mleg(s, `bank:${l.name}`, "capital", resized - l.capital, "openingResize", "x:opening");
+        l.capital = resized;
+      }
       // ...and the deposits that funded the old book shrink with it: loans
       // make deposits, and a bank does not sit on a book's worth of money it
       // has no loans for.
@@ -1333,7 +1341,18 @@ export function tickLenders(s: GameState) {
     }
     l.netIncomeYr += net;
     // the losses already left capital when they were booked
-    l.capital = Math.round(l.capital + net + losses);
+    {
+      const cap1 = Math.round(l.capital + net + losses);
+      const bk = `bank:${l.name}`;
+      // what the month's statement moved capital by, line by line (the losses
+      // already left capital when chargeLenderLoss booked them: net carries
+      // them again, and adding them back nets them out)
+      mleg(s, bk, "capital", -funding, "funding", "x:funding");
+      mleg(s, bk, "capital", -opex, "opex", "x:opex");
+      mleg(s, bk, "capital", -(pre - net), "tax", "x:tax");
+      mleg(s, bk, "capital", cap1 - l.capital + funding + opex + (pre - net), "interest", "x:borrowers");
+      l.capital = cap1;
+    }
 
     // --- CAPITAL IS MANAGED, NOT HOARDED -------------------------------------
     // Measured before this existed: retained earnings compounded untouched for
@@ -1355,7 +1374,9 @@ export function tickLenders(s: GameState) {
     // conduit unable to quote fell from 54% of months to 10%, nearly all of
     // them the national window itself shut (9%).
     if (l.kind === "conduit" && conduitOpen && l.capital < l.book * target) {
-      l.capital = Math.round(l.capital + (l.book * target - Math.max(l.capital, 0)) / 12 + Math.max(0, -l.capital) / 12);
+      const cap1 = Math.round(l.capital + (l.book * target - Math.max(l.capital, 0)) / 12 + Math.max(0, -l.capital) / 12);
+      mleg(s, `bank:${l.name}`, "capital", cap1 - l.capital, "recap", "x:bondMarket");
+      l.capital = cap1;
     }
     // (A desk with almost nothing on its book keeps the capital it opened
     // with — the $20M floor initLenders sizes a desk at — rather than paying
@@ -1364,6 +1385,7 @@ export function tickLenders(s: GameState) {
     if (l.capital > buffer) {
       const div = Math.round((l.capital - buffer) * 0.08);
       l.capital -= div;
+      mleg(s, `bank:${l.name}`, "capital", -div, "dividend", "x:owners");
       l.divYr = (l.divYr ?? 0) + div;
     }
     const cr = capitalRatio(l);
@@ -1720,7 +1742,11 @@ export function chargeLenderLoss(
   // limit reads). Charged in full to the slice, one $3.3M default failed the
   // money-centre bank's $2.5M local desk in its first recession. The loss
   // still counts in full in the desk's experience (lossM, below).
-  l.capital = Math.round(l.capital - (l.kind === "bank" ? borne * BANK_CRE_SHARE : borne));
+  {
+    const cap1 = Math.round(l.capital - (l.kind === "bank" ? borne * BANK_CRE_SHARE : borne));
+    mleg(s, `bank:${l.name}`, "capital", cap1 - l.capital, "chargeOff", who?.id ? (who.id === "player" ? "player" : who.id.startsWith("h:") ? `holder:${who.id.slice(2)}` : `rival:${who.id}`) : "x:unattributed");
+    l.capital = cap1;
+  }
   l.chargeOffsYr += loss;
   l.chargeOffsTotal += loss;
   // THE PLAYER'S share of the book comes down only for a loss on the
@@ -1764,7 +1790,11 @@ export function settleReoSale(s: GameState, li: { bbl: string; receiverFor?: str
   const share = li.reoShare ?? 1;
   const gap = (li.reoBook - price * (1 - SELL_COSTS)) * share;
   if (gap > 0) chargeLenderLoss(s, li.receiverFor, Math.round(gap), { borrower: `its own REO at ${li.bbl}`, bbl: li.bbl, how: "REO sale under the book" });
-  else if (gap < 0) l.capital = Math.round(l.capital + Math.min(-gap, (li.reoLoss ?? 0) * share));
+  else if (gap < 0) {
+    const cap1 = Math.round(l.capital + Math.min(-gap, (li.reoLoss ?? 0) * share));
+    mleg(s, `bank:${l.name}`, "capital", cap1 - l.capital, "reoRecovery", "x:market");
+    l.capital = cap1;
+  }
 }
 
 // ---- WHAT A DESK CHARGES (2026-10-28) --------------------------------------

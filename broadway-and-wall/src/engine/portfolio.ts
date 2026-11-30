@@ -25,7 +25,7 @@
 // months after everybody has worked that out.
 import type { ParcelTable } from "@/data/types";
 import type { Exit, GameState, Holding, Rival } from "./types";
-import { logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, cloneState, closeDeedLedger } from "./types";
+import { logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, cloneState, closeDeedLedger, mleg, rk } from "./types";
 import { firmShort } from "./firm";
 import { rrange } from "./market";
 import { sweepLocIdleCash } from "./credit";
@@ -745,6 +745,7 @@ export function acceptPortfolioBid(
   }
   while (next.exits.length > 200) next.exits.shift();
   next.cash += cashToYou;
+  mleg(next, "player", "cash", bid.price, "sale", rk(winner));   // test/money-audit.mjs netting only
   // `sold` and the fees were booked leg by leg above, and the pool payoff
   // against `sold` with them.
   if (exchange && taxTotal > 0) {
@@ -769,6 +770,9 @@ export function acceptPortfolioBid(
   {
     const closing = Math.round(bid.price * BUY_CLOSING);
     winner.cash -= fin.equity + closing;
+    mleg(next, rk(winner), "cash", -bid.price, "purchase", "player");
+    mleg(next, rk(winner), "cash", fin.equity === bid.price - fin.debt ? fin.debt : bid.price - fin.equity, "draw", "bank:*");
+    mleg(next, rk(winner), "cash", -closing, "closing", "x:costs");
     noteDeployed(winner, fin.equity + closing);
     financePackage(next, winner, fin.debt, marks);
     winner.basis = Math.round((winner.basis ?? 0) + fin.equity + closing);

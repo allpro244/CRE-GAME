@@ -5215,6 +5215,15 @@ export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | 
 export function moveFundCash(f: import("./fund").PlayerFund, amt: number, kind: FundFlowKind) {
   if (!amt) return;
   f.cash += amt;
+  if (moneyProbe.on) {
+    // test/money-audit.mjs: the vehicle's own account (the sponsor's side of
+    // a transfer is conserve's, which reconciles cash and fund cash together)
+    mleg(f, "fund", "cash", amt, kind, kind === "call" || kind === "dist" || kind === "buyIn" ? "x:lp"
+      : kind === "purchase" || kind === "sale" || kind === "build" ? "x:market"
+      : kind === "deposit" ? "x:tenants" : "x:sponsor");
+    // every call draws the LPs' commitment down by what it brings in
+    if (kind === "call") mleg(f, "fund", "uncalled", -amt, "call", "x:lp");
+  }
   const fl = (f.flows ??= {});
   fl[kind] = (fl[kind] ?? 0) + amt;
   if (kind === "purchase" || kind === "sale" || kind === "build") f.deedSettled = (f.deedSettled ?? 0) + amt;
@@ -5379,6 +5388,77 @@ function probeUntagged(s: GameState, key: string, amt: number) {
   u[k] = (u[k] ?? 0) + amt;
 }
 
+/**
+ * TEST HOOK — THE CITY'S MONEY, LEG BY LEG (test/money-audit.mjs). Off in the
+ * game: every call below is one branch on `on` and returns. `conserve`
+ * reconciles the player's cash against `logBooks`; nothing did the same for
+ * anybody else's money — the firms' cash, their partners' undrawn
+ * commitments, the banks' capital, the builders' and the private owners'
+ * cash, the fund vehicle. A write to one of those balances calls `mleg` with
+ * what it was for and who was on the other side, and the audit asserts each
+ * month that every balance moved by exactly the legs booked against it, and
+ * that every payment between two agents the audit tracks left one and reached
+ * the other in the same amount.
+ *
+ *   a    the account's owner: "rival:<id>", "bank:<name>", "holder:<id>",
+ *        "landdev:<name>", "homebuilder:<name>", "builder:<id>", "gc:<id>",
+ *        "city", "fund", "player"
+ *   f    which balance: "cash", "uncalled", "line", "capital", "debt"
+ *   d    signed: what the balance moved by
+ *   cat  what the money was for (purchase, sale, noi, debtSvc, draw, repay…)
+ *   cp   who was on the other side: another owner key, or "x:<who>" for
+ *        money that enters or leaves the city (tenants, outside partners,
+ *        brokers, the tax man, the bond market)
+ *
+ * Legs remember the state they were booked on, so a clone an action threw
+ * away throws its legs away with it (the audit keeps only the legs of the
+ * state it is holding). Nothing here touches the RNG or any number the game
+ * reads.
+ */
+export interface MoneyLeg { s: object; a: string; f: string; d: number; cat: string; cp: string; seq: number }
+export const moneyProbe: {
+  on: boolean;
+  seq: number;
+  legs: MoneyLeg[];
+  /** Called by advanceMonth on the month's fresh clone, before the tick runs. */
+  onMonth?: (s: GameState) => void;
+} = { on: false, seq: 0, legs: [] };
+/** Book one leg (no-op unless the audit is running). */
+export function mleg(s: object, a: string, f: string, d: number, cat: string, cp: string): void {
+  if (!moneyProbe.on || !d) return;
+  moneyProbe.legs.push({ s, a, f, d, cat, cp, seq: moneyProbe.seq++ });
+}
+/** A rival's account key. */
+export const rk = (r: { id: string }): string => `rival:${r.id}`;
+/**
+ * WHICH COPIES' LEGS COUNT. An action works on a clone and either hands it
+ * back (it becomes the state) or throws it away (a quote, a trial); a few
+ * paths copy a finished clone back over the state (`Object.assign(s, work)`).
+ * The audit keeps the legs of the state it ends up holding and of every copy
+ * that state descends from or absorbed, so it records each clone's parent
+ * here and each absorption with `madopt`. WeakMap: nothing is kept alive.
+ */
+const PROBE_PARENTS = new WeakMap<object, object[]>();
+function mlineage(child: object, parent: object): void {
+  const a = PROBE_PARENTS.get(child);
+  if (a) a.push(parent); else PROBE_PARENTS.set(child, [parent]);
+}
+/** `into` has just absorbed `from` (Object.assign): `from`'s legs are `into`'s. No-op unless the audit is running. */
+export function madopt(into: object, from: object): void {
+  if (moneyProbe.on && into !== from) mlineage(into, from);
+}
+/** Forget where `s` came from (the audit's month starts here; the chain behind it would keep every old state alive). */
+export function mcut(s: object): void { PROBE_PARENTS.delete(s); }
+/** The copies whose legs belong to `s`: itself and everything it descends from or absorbed (test/money-audit.mjs). */
+export function mancestry(s: object): Set<object> {
+  const seen = new Set<object>([s]);
+  const stack = [s];
+  while (stack.length) {
+    for (const p of PROBE_PARENTS.get(stack.pop()!) ?? []) if (!seen.has(p)) { seen.add(p); stack.push(p); }
+  }
+  return seen;
+}
+
 const ledgerSum = (l: DeedLedger) => {
   let v = 0;
   for (let i = 1; i < l.cf.length; i += 2) v += l.cf[i];
@@ -5540,6 +5620,10 @@ export function sweepDeedLedgers(s: GameState): void {
  * one quantity, one implementation.
  */
 export function cloneState<T>(s: T): T {
+  if (moneyProbe.on) { const c = cloneStateRaw(s); mlineage(c as object, s as object); return c; }
+  return cloneStateRaw(s);
+}
+function cloneStateRaw<T>(s: T): T {
   if (typeof structuredClone === "function") {
     // The state is plain data — objects, arrays, primitives — and a plain
     // recursive copy of it is about twice as fast as structuredClone, which

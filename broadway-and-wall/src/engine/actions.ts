@@ -5,7 +5,7 @@ import { settleReoSale, chargeLenderLoss } from "./lenders";
 import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, RivalStyle, SaleInstructions } from "./types";
-import { logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter } from "./types";
+import { logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
 import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
@@ -423,7 +423,7 @@ function executePurchaseUncapped(
   {
     const seller = ownerOf(next, bbl);
     // The seller's side of the closing is every buyer's (rivals.ts firmSells).
-    if (seller) firmSells(next, seller, bbl, price);
+    if (seller) { firmSells(next, seller, bbl, price, "player"); mleg(next, "player", "cash", -price, "purchase", rk(seller)); }
   }
   clearRivalClaims(next, bbl);
   // A DEAL IS A RELATIONSHIP. You closed with a name, they got paid, and both
@@ -3506,6 +3506,9 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
     if (toSeller >= 0) moveFundCash(next.fund, toSeller, "sale");
     else vehiclePay(next, -toSeller, "sale");
   } else next.cash += toSeller;
+  // test/money-audit.mjs: the price the buyer pays is the price you are paid
+  // (the player's own cash is conserve's; this leg is only for the netting)
+  mleg(next, "player", "cash", offer.price, "sale", offer.firmId ? `rival:${offer.firmId}` : "x:buyer");
   // THE FEE COMES OUT OF THE PROCEEDS ONCE, NOT TWICE.
   //
   // The kicker and the break fee are already deducted from `toSeller` — they
@@ -3606,7 +3609,7 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
   let took: ReturnType<typeof rivalBuys> = null;
   if (buyer) {
     const named = (next.rivals ?? []).find((r) => r.id === buyer.id);
-    took = named ? rivalBuys(next, parcels, rec, offer.price, named, firmShort(next)) : null;
+    took = named ? rivalBuys(next, parcels, rec, offer.price, named, firmShort(next), undefined, "player") : null;
     // rivalCanClose passed on this same state; a refusal here is a bug.
     if (!took) return { s, err: `${buyer.name} could not close.` };
   }
@@ -3691,6 +3694,7 @@ export function setSaleInstructions(
 function adoptState(s: GameState, n: GameState) {
   for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in n)) delete (s as Partial<GameState>)[k];
   Object.assign(s, n);
+  madopt(s, n);
 }
 
 /**

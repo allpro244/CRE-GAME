@@ -7,7 +7,7 @@ import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoConcessions, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
-import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL } from "./types";
+import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
 
@@ -2890,6 +2890,7 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     // tenant marked strained. Same hand-over applyReliefRule uses.
     for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in r.s)) delete (s as Partial<GameState>)[k];
     Object.assign(s, r.s);
+    madopt(s, r.s);
   }
 }
 
@@ -3322,6 +3323,7 @@ export function applyReliefRule(s: GameState, parcels: ParcelTable): void {
     if (r.err) continue;
     for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in r.s)) delete (s as Partial<GameState>)[k];
     Object.assign(s, r.s);
+    madopt(s, r.s);
     s.news.unshift({
       q: s.month, kind: "info",
       text: `Relief rule ${grant ? "granted" : "declined"} ${a.name}'s request`
@@ -5331,6 +5333,7 @@ export function respondLOI(
       // signed lease (signLoi mutated the orphan, occ% was read off it) while
       // the real rent roll stayed empty and new letters kept arriving.
       Object.assign(next, d.s);
+      madopt(next, d.s);
       drawn = short;
     }
     const holding = next.holdings[l.bbl];

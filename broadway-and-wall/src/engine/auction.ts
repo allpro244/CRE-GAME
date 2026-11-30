@@ -28,7 +28,7 @@
 // here ever asks for a second click.
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { AuctionLot, AuctionResultRow, Exit, GameState, Holding, Rival } from "./types";
-import { logBooks, moveDeposit, monthLabel, nextJulyAfter, cloneState, closeDeedLedger, autoLeaseOnClose } from "./types";
+import { logBooks, moveDeposit, monthLabel, nextJulyAfter, cloneState, closeDeedLedger, autoLeaseOnClose, mleg, rk } from "./types";
 import { rng, rrange } from "./market";
 import { bidRound } from "./propmarket";
 import { openReoPortfolio } from "./portfoliosale";
@@ -112,6 +112,7 @@ export function tickBankForeclosures(s: GameState, parcels: ParcelTable) {
     const equity = collateralAsIs(rec, s.econ, Math.max(0.15, Math.min(0.95, r.occ ?? 0.6))) - f.debt;
     if (canFund && ((r.stressMs ?? 0) === 0 || equity > cure)) {
       r.cash -= cure;
+      mleg(s, rk(r), "cash", -cure, "cure", `bank:${s.cityLoans?.[f.bbl]?.lender ?? "?"}`);
       s.bankFcls.splice(i, 1);
       // Reinstating IS paying the arrears: the row is current again, or the
       // desk would file on the same missed months next tick.
@@ -166,6 +167,7 @@ export function tickBankForeclosures(s: GameState, parcels: ParcelTable) {
       const capAfter = l.book > 0 ? (l.capital - loss) / Math.max(1, l.book - row.balance) : 1;
       const lastMod = (row as { modM?: number }).modM;
       if (noi >= ioCoupon && (lastMod === undefined || s.month - lastMod >= 24)) {
+        mleg(s, rk(r), "debt", Math.round(row.balance + ioCoupon / 12 * (row.arrearsMs ?? 0)) - row.balance, "interestCapitalised", `bank:${row.lender}`);
         row.balance = Math.round(row.balance + ioCoupon / 12 * (row.arrearsMs ?? 0));
         row.arrearsMs = 0;
         row.maturityM = Math.max(row.maturityM, s.month) + 12;
@@ -297,10 +299,12 @@ function thirdPartyTakes(s: GameState, _parcels: ParcelTable, rec: ParcelRecord,
   {
     const equity = Math.min(r.cash, Math.round(px * 0.35));
     r.cash -= equity;
+    mleg(s, rk(r), "cash", -px, "purchase", "x:auction");
     noteDeployed(r, equity);
     r.bbls.push(rec.bbl);
     // Bought on the steps with a desk's money behind it, on the deed.
-    originateRow(s, r, rec.bbl, px - equity, Math.max(px, collateralAsIs(rec, s.econ, 0.6)), 0, { klass: rec.class, condition: "worn" });
+    const row = originateRow(s, r, rec.bbl, px - equity, Math.max(px, collateralAsIs(rec, s.econ, 0.6)), 0, { klass: rec.class, condition: "worn" });
+    mleg(s, rk(r), "cash", px - equity, "draw", `bank:${row?.lender ?? "NONE"}`);
     // WHEN THE DEED ARRIVED, and it arrived today. Without it the hold clock
     // falls back to `r.bornM` and reads a building bought at the courthouse
     // this morning as having been owned since the firm opened — older than
@@ -458,8 +462,9 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           r.bbls = r.bbls.filter((b) => b !== n.bbl);
           noteLost(s, r, n.bbl);
           forgetDeed(r, n.bbl);
-          dropDeed(s, r, n.bbl);       // the debt went with the deed
+          dropDeed(s, r, n.bbl, "foreclosed");       // the debt went with the deed
           r.cash += surplus;           // the law hands the wiped borrower the rest
+          mleg(s, rk(r), "cash", surplus, "foreclosureSurplus", "x:auction");
         }
         s.listings = s.listings.filter((l) => l.bbl !== n.bbl);
         s.lastTradeM = s.lastTradeM ?? {};
@@ -480,6 +485,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         if (over > 0 && r) {
           s.cash -= over; logBooks(s, "bought", over);
           r.cash += over;
+          mleg(s, rk(r), "cash", over, "foreclosureSurplus", "player");
         }
         said(lot.bbl, lot.address, "won", bid, Math.max(yours, lot.debt), undefined,
           `The room stopped under your debt, so the credit bid took it. You did not buy a building at a discount; you bought a job.`);
@@ -613,8 +619,9 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         r.bbls = r.bbls.filter((b) => b !== lot.bbl);
         noteLost(s, r, lot.bbl);
         forgetDeed(r, lot.bbl);
-        dropDeed(s, r, lot.bbl);
+        dropDeed(s, r, lot.bbl, "foreclosed");
         r.cash += Math.max(0, paid - lot.debt);
+        mleg(s, rk(r), "cash", Math.max(0, paid - lot.debt), "foreclosureSurplus", "x:auction");
       }
       if (lot.kind === "bank") s.bankFcls = (s.bankFcls ?? []).filter((f) => f.bbl !== lot.bbl);
       playerTakes(s, parcels, lot, paid, occ);
@@ -638,8 +645,9 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         r.bbls = r.bbls.filter((b) => b !== lot.bbl);
         noteLost(s, r, lot.bbl);
         forgetDeed(r, lot.bbl);
-        dropDeed(s, r, lot.bbl);
+        dropDeed(s, r, lot.bbl, "foreclosed");
         r.cash += Math.max(0, paid - lot.debt);
+        mleg(s, rk(r), "cash", Math.max(0, paid - lot.debt), "foreclosureSurplus", "x:auction");
       }
       if (lot.kind === "bank") s.bankFcls = (s.bankFcls ?? []).filter((f) => f.bbl !== lot.bbl);
       s.listings = s.listings.filter((l) => l.bbl !== lot.bbl);
@@ -660,7 +668,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           r.bbls = r.bbls.filter((b) => b !== lot.bbl);
           noteLost(s, r, lot.bbl);
           forgetDeed(r, lot.bbl);
-          dropDeed(s, r, lot.bbl);
+          dropDeed(s, r, lot.bbl, "foreclosed");
           s.bankFcls = s.bankFcls!.filter((x) => x.bbl !== lot.bbl);
           const lst = Math.round(lot.est * rrange(s, 0.78, 0.9) / 1000) * 1000;
           // the borrower may have listed it in the month between docket and

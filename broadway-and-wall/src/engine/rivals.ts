@@ -34,7 +34,7 @@ import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Listing, Rival, RivalStyle } from "./types";
-import { firmOverheadAnnual, monthLabel, START_YEAR } from "./types";
+import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe } from "./types";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
 import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
@@ -634,6 +634,7 @@ export function tickRivalAssembly(s: GameState, parcels: ParcelTable, adjacency:
       // when the site holds its value, within the filing's own cost.
       if (landValue(site, s.econ) < apart * 0.98) { s.merged = before; continue; }
       r.cash -= cost;
+      mleg(s, rk(r), "cash", -cost, "assembly", "x:costs");
       r.bbls = r.bbls.filter((b) => !children.includes(b));
       for (const c of children) {
         forgetDeed(r, c);
@@ -764,6 +765,7 @@ function jvFund(s: GameState, r: Rival, bbl: string, cheque: number, inKind = 0,
   jv.lp += lp;
   jv.gp += cheque - lp;
   r.cash += lp;
+  mleg(s, rk(r), "cash", lp, "jvPartners", "x:lp");
   return lp;
 }
 /**
@@ -876,7 +878,7 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
     if (r === to || !r.bbls.includes(bbl)) continue;
     // A deed that moves at a price is a sale like any other (firmSells: the
     // gain taxed, the loan paid, the costs and the partners settled).
-    if (price > 0) { firmSells(s, r, bbl, price); continue; }
+    if (price > 0) { firmSells(s, r, bbl, price, rk(to)); continue; }
     r.bbls = r.bbls.filter((b) => b !== bbl);
     takeJv(r, bbl);
     // The paper goes with the deed. Leaving a stale extension record behind
@@ -1079,6 +1081,7 @@ export function claimJob(
     // The firm's own day-one cheque: the partners' share (jvFund) is theirs.
     const cash0 = best.cash;
     best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
+    mleg(s, rk(best), "cash", -dayOneEquity, "build", "x:build");
     noteDeployed(best, cash0 - best.cash);
   }
   best.basis = Math.round((best.basis ?? 0) + land);
@@ -1265,6 +1268,8 @@ export function fundJobs(s: GameState) {
       const cash0 = r.cash;
       if (partnersIn > 0) jvFund(s, r, j.bbl, spend + carry);
       r.cash -= spend + carry;
+      mleg(s, rk(r), "cash", -spend, "build", "x:build");
+      mleg(s, rk(r), "cash", -carry, "interest", "x:receiver");
       noteDeployed(r, cash0 - r.cash);
       j.equityLeft = Math.max(0, (j.equityLeft ?? 0) - spend);
       j.spent = (j.spent ?? 0) + spend;
@@ -1330,9 +1335,11 @@ export function fundJobs(s: GameState) {
       const cash0 = r.cash;
       if (partnersIn > 0) jvFund(s, r, j.bbl, cashNeed);
       r.cash -= cashNeed;
+      mleg(s, rk(r), "cash", -cashNeed, "build", "x:build");
       noteDeployed(r, cash0 - r.cash);
       j.equityLeft = Math.max(0, (j.equityLeft ?? 0) - fromEquity);
       j.debt = (j.debt ?? 0) + fromDebt;
+      mleg(s, rk(r), "debt", fromDebt, "constructionDraw", `bank:${j.lender ?? "?"}`);
       syncDebt(s, r);
       j.spent = (j.spent ?? 0) + spend;
     }
@@ -1346,14 +1353,17 @@ export function fundJobs(s: GameState) {
         // Capitalise the coupon into the facility and slip — same survival
         // path anonymous jobs get when the city pool is thin for a month.
         j.debt = (j.debt ?? 0) + cap;
+        mleg(s, rk(r), "debt", cap, "interestCapitalised", `bank:${j.lender ?? "?"}`);
         syncDebt(s, r);
         j.deliverM = (j.deliverM ?? s.month) + 1;
         if (j.bbl) rescheduleSupplyProject(s, j.bbl, j.deliverM);
         continue;
       }
       j.debt = (j.debt ?? 0) + capitalised;
+      mleg(s, rk(r), "debt", capitalised, "interestCapitalised", `bank:${j.lender ?? "?"}`);
       syncDebt(s, r);
       r.cash -= cashInterest;
+      mleg(s, rk(r), "cash", -cashInterest, "interest", `bank:${j.lender ?? "?"}`);
     }
   }
 }
@@ -2453,11 +2463,15 @@ export function tickRivalRetirements(s: GameState, _parcels: ParcelTable) {
       forgetDeed(r, b);
     }
     const n = r.bbls.length;
+    mleg(s, rk(r), "cash", -r.debt, "repay", "bank:*");
     r.cash -= r.debt;
     r.distributed = (r.distributed ?? 0) + Math.max(0, r.cash);
     for (const x of rowsOf(s, r)) delete s.cityLoans![x.bbl];
     loanBookTouched();
+    mleg(s, rk(r), "line", -(r.lineBal ?? 0), "repay", `bank:${r.lineBank ?? "?"}`);
     r.lineBal = 0;
+    mleg(s, rk(r), "cash", -r.cash, "windUp", "x:lp");
+    mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp");
     r.debt = 0; r.cash = 0; r.bbls = []; r.uncalled = 0; r.aum = 0;
     r.heldSince = {};
     r.failedM = s.month;
@@ -2658,18 +2672,35 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   const lag = (r.mktOcc ?? 0) - (r.occ ?? 0);
   if (lag > 0.03 && !r.stressMs && aum > 0) {
     const leaseSpend = Math.round((0.0018 * aum * care.lease * Math.min(1.2, lag / 0.08)) / 12);
-    if (leaseSpend > 0 && r.cash > leaseSpend * 4) r.cash -= leaseSpend;
+    if (leaseSpend > 0 && r.cash > leaseSpend * 4) { r.cash -= leaseSpend; mleg(s, rk(r), "cash", -leaseSpend, "leasing", "x:brokers"); }
   }
   // a capital plan is roughly 30bps of gross assets a year, and it is the
   // first line cut when a firm is short
   const want = Math.round((0.003 * aum * care.capex) / 12);
   if (want > 0 && r.cash > want * 6 && !r.stressMs) {
     r.cash -= want;
+    mleg(s, rk(r), "cash", -want, "capex", "x:contractors");
     r.capexYr = (r.capexYr ?? 0) + want;
     r.condIdx += 0.0026 * care.capex;
   }
   r.condIdx = Math.max(0.3, Math.min(0.97, r.condIdx));
   if (s.month % 12 === 0) r.capexYr = 0;
+}
+
+/**
+ * WHO IS PAID FOR A DEED (test/money-audit.mjs's counterparty key; read only
+ * while the probe is on): the firm that owns it, the player, a receiver
+ * selling a desk's repossession, or a private owner off the audit's books.
+ */
+function sellerKey(s: GameState, bbl: string, seller: Rival | null): string {
+  if (seller) return rk(seller);
+  if (s.holdings[bbl]) return "player";
+  if (s.listings.some((l) => l.bbl === bbl && l.receiverFor)) return "x:receiver";
+  return "x:owner";
+}
+function deedOwnerKey(s: GameState, bbl: string): string {
+  const r = (s.rivals ?? []).find((x) => x.bbls.includes(bbl));
+  return sellerKey(s, bbl, r ?? null);
 }
 
 /** Firms still standing. */
@@ -3290,6 +3321,7 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
       r.ownYr = pool.yr;
       if (!(take > 0)) continue;
       r.cash += take;
+      mleg(s, rk(r), "cash", take, "raise", "x:lp");
       const what = r.style === "reit" ? `completed a share offering of ${money(take)}`
         : r.style === "core" ? `took in ${money(take)} of new commitments`
         : `drew ${money(take)} more from the family`;
@@ -3311,6 +3343,8 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     // middle of the 30-50% practice the founders' first close draws from.
     const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
     r.cash += equity - uncalled;
+    mleg(s, rk(r), "cash", equity - uncalled, "raise", "x:lp");
+    mleg(s, rk(r), "uncalled", Math.max(0, r.uncalled ?? 0) + uncalled - (r.uncalled ?? 0), "commit", "x:lp");
     r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
     r.fundSize = equity;
     r.fundM = s.month;
@@ -3552,6 +3586,8 @@ function maybeNewFirm(s: GameState) {
   });
   {
     const born = s.rivals[s.rivals.length - 1];
+    mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
+    mleg(s, rk(born), "uncalled", born.uncalled ?? 0, "commit", "x:lp");
     milestone(s, born, `Founded${parentFirm ? ` by partners out of ${parentFirm.name}` : ""}, with ${money(equity)} raised`);
     seatProfile(s, born, profile, parentFirm?.sheet);
     if (founder) born.style = style;
@@ -3633,6 +3669,8 @@ function tickForeignMoney(s: GameState) {
   const id = `r${s.rivals.length}`;
   s.rivals.push({ id, name, style: "foreign", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled, wave: true });
   const born = s.rivals[s.rivals.length - 1];
+  mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
+  mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
   const pool = profilesForStyle("foreign");
   seatProfile(s, born, pool[Math.floor(hash01(`${s.seed}:foreignprofile:${s.month}`) * pool.length)] ?? PROFILE_OF.foreignTrophy);
   born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
@@ -3722,6 +3760,8 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   const id = `r${s.rivals.length}`;
   s.rivals.push({ id, name, style: "pe", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled });
   const born = s.rivals[s.rivals.length - 1];
+  mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
+  mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
   seatProfile(s, born, PROFILE_OF.landBanker);
   born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
   milestone(s, born, `Founded as a land fund, with ${money(equity)} raised`);
@@ -3874,12 +3914,15 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
     if (bid >= top) { taker = r; top = bid; }
   }
   if (!taker) return;
+  if (moneyProbe.on) mleg(s, rk(taker), "cash", -price, "purchase", deedOwnerKey(s, j.bbl));
   taker.cash -= price;
   noteDeployed(taker, price);
   taker.basis = Math.round((taker.basis ?? 0) + price);
   transferDeed(s, j.bbl, taker, price);
   const was = (s.rivals ?? []).find((x) => x.id === j.firmId);
   j.orphaned = false;
+  if (was) mleg(s, rk(was), "debt", -(j.debt ?? 0), "assumed", rk(taker));
+  mleg(s, rk(taker), "debt", j.debt ?? 0, "assumed", was ? rk(was) : "x:orphan");
   j.firmId = taker.id;
   // The construction loan is the job's and stays with it, with its desk: the
   // taker inherits the bill, the walked-away sponsor is relieved of it.
@@ -4130,6 +4173,7 @@ export function breakGround(
   // dirt (or the building it is replacing) is its in-kind contribution.
   jvFund(s, r, bbl, dayOne, plan.landBasis, plan);
   r.cash -= dayOne;
+  mleg(s, rk(r), "cash", -dayOne, "build", "x:build");
   s.cityJobs.push({
     bbl, use, sf, floors, startM: s.month, deliverM, mix: prog,
     firmId: r.id, cost, spent: dayOne,
@@ -4514,16 +4558,17 @@ const RECALL: Record<RivalStyle, number> = {
  * against `recallable` above, and this function only moves money once the
  * decision has been taken.
  */
-function callCapital(r: Rival, want: number): number {
+function callCapital(s: GameState, r: Rival, want: number): number {
   if (want <= 0) return 0;
   const got = Math.min(Math.round(want), recallable(r));
   if (got < 100_000) return 0;   // nobody convenes a partnership for pocket money
   r.cash += got;
+  mleg(s, rk(r), "cash", got, "call", "x:lp");
   // UNCALLED COMMITMENTS GO FIRST — calling capital the LPs signed for is a
   // capital call; clawing back money already distributed is a lawyer's letter,
   // and no GP sends the letter while the commitment line is open.
   const fromUncalled = Math.min(got, r.uncalled ?? 0);
-  if (fromUncalled > 0) r.uncalled = Math.round((r.uncalled ?? 0) - fromUncalled);
+  if (fromUncalled > 0) { mleg(s, rk(r), "uncalled", Math.round((r.uncalled ?? 0) - fromUncalled) - (r.uncalled ?? 0), "call", "x:lp"); r.uncalled = Math.round((r.uncalled ?? 0) - fromUncalled); }
   const rest = got - fromUncalled;
   // The clawback goes back where it came from. `distributed` becomes cash NET
   // returned to the partners, which is what it should always have meant, and
@@ -4826,7 +4871,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   noteLost(s, r, worst.bbl);
   const loanWhy = s.cityLoans?.[worst.bbl]?.whyId;   // the default behind it, for the cause ledger
   const held = s.cityLoans?.[worst.bbl]?.share ?? 1;  // a syndicated row: the desk's own share of the loss
-  const owed = dropDeed(s, r, worst.bbl);
+  const owed = dropDeed(s, r, worst.bbl, "handedBack");
   logFirm(s, r, "event", `Handed ${worst.rec.address} back to ${desk}`, worst.bbl, owed);
   milestone(s, r, surplus ? `Lost ${worst.rec.address} to foreclosure (${desk})` : `Handed ${worst.rec.address} back to ${desk}`);
 
@@ -4852,6 +4897,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
     const sale = foreclosureSale(s, parcels, worst.rec, worst.bbl, deedV, Math.max(0, owed));
     surplus = sale.bid ? Math.max(0, Math.round(sale.px - Math.max(0, owed))) : 0;
     r.cash += surplus;
+    mleg(s, rk(r), "cash", surplus, "foreclosureSurplus", "x:market");
   }
   s.listings.push({
     bbl: worst.bbl, ask, listedM: s.month,
@@ -4940,8 +4986,8 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
       const fee = renewRow(s, r, bbl, v, noi, { condition: assetGrade(r, rec) });
       // The table's costs come out of the account; on a dry account they are
       // added to the note, which is what a desk does when the borrower has no cash.
-      if (r.cash >= fee) r.cash -= fee;
-      else { const row = rowOn(s, r, bbl); if (row) row.balance += fee; syncDebt(s, r); }
+      if (r.cash >= fee) { r.cash -= fee; mleg(s, rk(r), "cash", -fee, "loanFee", `bank:${rowOn(s, r, bbl)?.lender ?? "?"}`); }
+      else { const row = rowOn(s, r, bbl); if (row) { row.balance += fee; mleg(s, rk(r), "debt", fee, "feeCapitalised", `bank:${row.lender}`); } syncDebt(s, r); }
       clearExtended(r, bbl);
     };
     // Renewed at today's terms, and nobody hears about it. If this was
@@ -4969,14 +5015,19 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
         const take = Math.min(head, bookRoom);
         if (take > 250_000 && deskWithRoom(s, r.id, take)) {
           const row = originateRow(s, r, bbl, take, v, noi, { klass: rec.class, condition: assetGrade(r, rec) });
-          if (row) r.cash += take - streetLoanCost(row, take, row.balance);
+          if (row) {
+            const cost = streetLoanCost(row, take, row.balance);
+            r.cash += take - cost;
+            mleg(s, rk(r), "cash", take, "draw", `bank:${row.lender}`);
+            mleg(s, rk(r), "cash", -cost, "loanFee", `bank:${row.lender}`);
+          }
         }
       }
       continue;
     }
 
     // 1. WRITE THE CHEQUE. A balloon is paid before a reserve is kept.
-    if (r.cash >= gap) { r.cash -= gap; x.balance -= gap; syncDebt(s, r); renew(); continue; }
+    if (r.cash >= gap) { r.cash -= gap; mleg(s, rk(r), "cash", -gap, "repay", `bank:${x.lender}`); x.balance -= gap; syncDebt(s, r); renew(); continue; }
 
     // 2. DRAW THE LINE. A corporate facility against the whole book is not the
     //    same money as a mortgage against one building: the desk that would not
@@ -5021,6 +5072,7 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
       // borrowers. It is capitalised, which is what a desk does when the
       // borrower plainly has no cash, and it is why an extended loan comes back
       // bigger than it went in.
+      mleg(s, rk(r), "debt", Math.round(x.balance + due * extensionFeePct(s, desk)) - x.balance, "feeCapitalised", `bank:${x.lender}`);
       x.balance = Math.round(x.balance + due * extensionFeePct(s, desk));
       const until = s.month + extensionMonths(s);
       x.maturityM = until;
@@ -5053,9 +5105,10 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     //    once; see callCapital for what drawing it into a hole it cannot fill
     //    was costing.
     if (recallable(r) >= short) {
-      const got = callCapital(r, short);
+      const got = callCapital(s, r, short);
       if (got > 0 && r.cash >= gap) {
         r.cash -= gap;
+        mleg(s, rk(r), "cash", -gap, "repay", `bank:${x.lender}`);
         x.balance -= gap;
         syncDebt(s, r);
         renew();
@@ -5271,7 +5324,16 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // an era the street rides too. This paid the bill rate on the whole
     // balance, operating account and all: a better deal than the player got.
     const onDeposit = r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0;
-    r.cash += Math.round(noiYr / 12 - interest - amort + onDeposit);
+    {
+      const moved = Math.round(noiYr / 12 - interest - amort + onDeposit);
+      r.cash += moved;
+      if (moneyProbe.on) {
+        mleg(s, rk(r), "cash", -interest, "interest", "bank:*");
+        mleg(s, rk(r), "cash", -amort, "amort", "bank:*");
+        mleg(s, rk(r), "cash", onDeposit, "depositInterest", "x:treasury");
+        mleg(s, rk(r), "cash", moved + interest + amort - onDeposit, "noi", "x:tenants");
+      }
+    }
     amortizeRows(s, r, AMORT_SHARE[r.style]);
 
     // THE SAME OVERHEAD THE PLAYER CARRIES. Asset management, accounting,
@@ -5316,6 +5378,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       continue;
     }
     r.cash -= gaMo;
+    mleg(s, rk(r), "cash", -gaMo, "ga", "x:overhead");
 
     // AND THE SAME TAX. Once a year, on income after interest and
     // depreciation, at the rate the player pays. Depreciation is estimated off
@@ -5354,6 +5417,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       if (taxable > 0) {
         const tax = Math.round(taxable * INCOME_TAX_RATE);
         r.cash -= tax;
+        mleg(s, rk(r), "cash", -tax, "tax", "x:tax");
         r.taxPaid = (r.taxPaid ?? 0) + tax;
       }
     }
@@ -5460,7 +5524,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       if (age > 0 && age % FUND_LP_REVIEW_M === 0 && lpWouldEndPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, s.month)) {
         r.fundEndM = s.month;
         const empty = !r.bbls.length && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
-        if (empty) r.uncalled = 0;
+        if (empty) { mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp"); r.uncalled = 0; }
         milestone(s, r, `Its LPs ended the investment period: ${money(r.fundDeployed)} of a ${money(r.fundSize!)} fund invested in ${age} months`
           + (empty ? "; commitments released" : ""));
       }
@@ -5476,6 +5540,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     if (r.cash > reserve && !r.stressMs && !building && !swept && !investing) {
       const out = Math.round((r.cash - reserve) * 0.10);
       r.cash -= out;
+      mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
       r.distributed = (r.distributed ?? 0) + out;
       r.distRecent = (r.distRecent ?? 0) + out;
     }
@@ -5893,6 +5958,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       //    nowhere — and it is used up.
       if (r.quirks?.includes("backer") && r.backerUsedM === undefined) {
         r.backerUsedM = s.month;
+        mleg(s, rk(r), "uncalled", Math.round(Math.max(aum * 0.08, -r.cash * 2)), "commit", "x:backer");
         r.uncalled = (r.uncalled ?? 0) + Math.round(Math.max(aum * 0.08, -r.cash * 2));
         s.news.unshift({
           q: s.month, kind: "event",
@@ -5908,7 +5974,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       //    of nothing and spent the only rescue the vehicle had. So the test is
       //    the shortfall itself — cover the missed payment or do not convene.
       const need = -r.cash + Math.round(aum * 0.004);
-      const got = recallable(r) >= -r.cash ? callCapital(r, need) : 0;
+      const got = recallable(r) >= -r.cash ? callCapital(s, r, need) : 0;
       if (got > 0 && r.cash >= 0 && newsChance(s, "call:" + r.id, 0.2)) {
         s.news.unshift({
           q: s.month, kind: "event",
@@ -6362,6 +6428,8 @@ export function rivalBuys(
   prefer?: Rival, sellerName?: string,
   /** Struck on a call to an owner who had not listed — the deed history says so. */
   offMarket?: boolean,
+  /** Who is paid, when the seller's deed has already left its book (test/money-audit.mjs's counterparty; nothing else reads it). */
+  payee?: string,
 ): Rival | null {
   // A listing may already belong to somebody — a firm selling out of a
   // position, or a receiver clearing a failed one. Whoever holds the deed is
@@ -6578,21 +6646,26 @@ export function rivalBuys(
     observe(s, won, sheetOf(won), [classTrait(rec.class === "land" || !rec.bldgArea ? "land" : rec.class), loc, "scale"], 0.05);
     if (isDistress) observe(s, won, sheetOf(won), ["distress"], 0.08);
   }
+  const payeeKey = moneyProbe.on ? payee ?? sellerKey(s, rec.bbl, seller) : "";
   if (seller) {
     // The tax is struck while the building is still one of theirs — see
     // basisShare. Taking the deed off first made the remaining book one
     // building smaller and the estimated basis in the building that just sold
     // correspondingly larger, so the street was under-taxed on every disposal
     // by exactly the amount that made the decision and the settlement disagree.
-    firmSells(s, seller, rec.bbl, price);
+    firmSells(s, seller, rec.bbl, price, rk(best));
   }
   const fin = drawFor(best);
   // The corporate line funds any equity the operating account cannot cover —
   // same instrument they already draw at a balloon. Closing costs sit in
   // `closing` above.
-  if (fin.call > 0) callCapital(best, fin.call);
+  if (fin.call > 0) callCapital(s, best, fin.call);
   if (fin.draw > 0) drawLine(s, best, fin.draw);
   best.cash -= fin.equity + closing;
+  if (moneyProbe.on) {
+    mleg(s, rk(best), "cash", -price, "purchase", payeeKey);
+    mleg(s, rk(best), "cash", -closing, "closing", "x:costs");
+  }
   noteDeployed(best, fin.equity + closing);
   // THE ACQUISITION MORTGAGE, written by the desk that will take it
   // (rivalDebt.originateRow) — sized above on the deal's own income.
@@ -6601,8 +6674,9 @@ export function rivalBuys(
       klass: rec.class, condition: initialCondition(rec),
       stab: stabViewFor(rec, s.econ, initialCondition(rec), price),
     });
+    mleg(s, rk(best), "cash", fin.debt, "draw", `bank:${row?.lender ?? "NONE"}`);
     // ...and pays for it at the table, as the player does (points, a cap).
-    if (row) best.cash -= streetLoanCost(row, fin.debt);
+    if (row) { const cost = streetLoanCost(row, fin.debt); best.cash -= cost; mleg(s, rk(best), "cash", -cost, "loanFee", `bank:${row.lender}`); }
   }
   // ITS BASIS IN THE BUILDING IS WHAT IT PAID FOR IT, borrowed money and
   // all (cost basis, IRC s.1012; a mortgage is part of cost — Crane v.
@@ -6662,16 +6736,25 @@ export function rivalBuys(
  * at a price through transferDeed paid no gains tax. Returns the seller's cash
  * from the sale.
  */
-export function firmSells(s: GameState, seller: Rival, bbl: string, price: number): number {
+export function firmSells(s: GameState, seller: Rival, bbl: string, price: number, buyer = "x:market"): number {
   const tax = gainsTax(seller, price);
   seller.bbls = seller.bbls.filter((b) => b !== bbl);
   const jv = takeJv(seller, bbl);
   forgetDeed(seller, bbl);
+  const desk = moneyProbe.on ? s.cityLoans?.[bbl]?.lender ?? seller.lineBank : undefined;
   const relief = settleSale(s, seller, bbl, price);
   const costs = streetSaleCost(price, s);
   const net = price - relief - tax - costs;
   const partnersOut = jvLpTake(jv, net, s.month);
   seller.cash += net - partnersOut;
+  if (moneyProbe.on) {
+    const k = rk(seller);
+    mleg(s, k, "cash", price, "sale", buyer);
+    mleg(s, k, "cash", -relief, "repay", `bank:${desk ?? "?"}`);
+    mleg(s, k, "cash", -tax, "tax", "x:tax");
+    mleg(s, k, "cash", -costs, "saleCosts", "x:costs");
+    mleg(s, k, "cash", -partnersOut, "jvPartners", "x:lp");
+  }
   noteRealised(s, seller, jv, price, partnersOut);
   settleEmptyBook(s, seller);
   return net - partnersOut;
@@ -6680,7 +6763,7 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
 export function sellToOutsider(s: GameState, bbl: string, price: number): boolean {
   const seller = (s.rivals ?? []).find((r) => r.bbls.includes(bbl));
   if (!seller) return false;
-  firmSells(s, seller, bbl, price);
+  firmSells(s, seller, bbl, price, "x:outside");
   logFirm(s, seller, "sell", `Sold a building to money from out of town`, bbl, price);
   return true;
 }
@@ -6703,7 +6786,7 @@ export function sellToOutsider(s: GameState, bbl: string, price: number): boolea
 function settleEmptyBook(s: GameState, r: Rival, startClock = true) {
   if (r.bbls.length || !(r.debt > 0 || r.cash < 0)) return;
   if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return;
-  if (r.cash > 0) r.cash -= payDown(s, r, r.cash);
+  if (r.cash > 0) { const paid = payDown(s, r, r.cash); r.cash -= paid; mleg(s, rk(r), "cash", -paid, "repay", "bank:*"); }
   // A CALL THE ACCOUNT COULD NOT CLEAR IS A MISSED PAYMENT, THIS MONTH. After
   // a sale (firmSells) the arrears check in tickRivals may already have run
   // for the month (it reads a firm with sale proceeds in the bank as

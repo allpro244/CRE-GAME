@@ -12,7 +12,7 @@
 // Design contract: PRIVATE_CREDIT.md. Not a bank charter. Not multiplayer.
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Loan, Note, PrivateBorrowQuote, PrivateCreditAsk, Rival } from "./types";
-import { cloneState, logBooks, logPrincipal, monthLabel } from "./types";
+import { cloneState, logBooks, logPrincipal, monthLabel, mleg, rk } from "./types";
 import { dollarLevel, rng, rrange } from "./market";
 import { assetValue, collateralAsIs, netWorth, resolveRec } from "./value";
 import { assetGrade } from "./rivals";
@@ -339,6 +339,7 @@ export function fundPrivateAsk(
   logBooks(next, "interest", pointsCost);
 
   rival.cash += netToBorrower;
+  mleg(next, rk(rival), "cash", netToBorrower, "privateLoan", "player");
   if ((rival.stressMs ?? 0) > 0) rival.stressMs = Math.max(0, (rival.stressMs ?? 0) - 2);
 
   if (!next.cityLoans) next.cityLoans = {};
@@ -650,6 +651,7 @@ export function acceptPrivateBorrowQuote(
 
   // Lender wires face; keeps points; borrower nets face − points before payoff maths.
   rival.cash -= netToYou;
+  mleg(next, rk(rival), "cash", -netToYou, "privateLend", "player");
   next.cash += netDraw - fee;
   coverCashShortfall(next, parcels);
   if (fee > 0) logBooks(next, "debtSvc", fee, quote.bbl);

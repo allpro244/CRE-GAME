@@ -52,7 +52,7 @@
 // Its own RNG stream ("citygov"): the mayor's name and the candidates' draw.
 // No other stream moves when City Hall does.
 import type { Econ, GameState } from "./types";
-import { BUILT_CLASSES, START_YEAR, raiseAlert } from "./types";
+import { BUILT_CLASSES, START_YEAR, raiseAlert, mleg } from "./types";
 import { rng, pushNewsPublic, islandResidents, SF_PER_HOME, PEOPLE_PER_HOME, openingVac } from "./market";
 import { TAX_RATE, classValuePsf, isRevaluation } from "./value";
 import { why as whyEv, whyAt, whyMark, whyNation } from "./why";
@@ -496,6 +496,7 @@ function borrow(s: GameState, g: CityGov, kind: CityBond["kind"], face: number) 
     for (let j = 0; j < n; j++) g.bonds.push({ face: face / n, coupon: c, matM: firstJuly + 12 * j, kind });
   }
   g.cash += face;
+  mleg(s, "city", "cash", face, "bondIssue", "x:bondholders");
   g.mo.borrowed += face;
 }
 
@@ -581,6 +582,7 @@ export function openCityGov(s: GameState): CityGov {
   const L2 = computeLines(s, g, 0, 0);
   const op = opSpend(L2) * 12;
   g.cash = op * RESERVE_MONTHS / 12;
+  mleg(s, "city", "cash", g.cash, "opening", "x:opening");
   // THE PAYROLL TAX IS THE BALANCING ITEM, SOLVED, NOT CHOSEN: the town opens
   // with a balanced budget (every US city but Washington has to) at the
   // statutory property tax, and the payroll tax is whatever closes it. Where
@@ -677,6 +679,8 @@ export function tickCityGov(s: GameState) {
 
   g.mo.rev = L.rev; g.mo.spend = L.spend;
   g.cash += revTotal(L) - spendTotal(L);
+  mleg(s, "city", "cash", revTotal(L), "revenue", "x:taxpayers");
+  mleg(s, "city", "cash", -spendTotal(L), "spending", "x:residents");
 
   // MATURITIES. Paid from cash; what cash cannot cover is rolled — if the
   // market will take the paper. If it will not, that is the crisis.
@@ -685,6 +689,7 @@ export function tickCityGov(s: GameState) {
     const face = due.reduce((a, b) => a + b.face, 0);
     g.bonds = g.bonds.filter((b) => b.matM > m);
     g.cash -= face;
+    mleg(s, "city", "cash", -face, "bondRepay", "x:bondholders");
     g.mo.principal += face;
     g.mo.notesRepaid += due.reduce((a, b) => a + (b.kind === "note" ? b.face : 0), 0);
     if (g.cash < 0) {

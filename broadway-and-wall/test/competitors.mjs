@@ -194,7 +194,12 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     const rec = E.resolveRec(parcels, g, L.bbl);
     if (!rec || rec.class === "land" || !rec.bldgArea || L.ask > 8_000_000) continue;
     const r = E.executePurchase(g, parcels, L.bbl, L.ask, "savings", false, 1);
-    if (!r.err && r.s.holdings[L.bbl]?.loan) { g = r.s; mine = L.bbl; break; }
+    // A LOAN THE BUILDING COVERS BUT A FUND WOULD BUY UNDER PAR: the premise
+    // below is a loan of ~64% of the building. Taken as the first levered buy,
+    // the opening's first flats building since the index's lease-up fix
+    // (2026-11-30) borrows only 52% on its DSCR, a loan a fund pays par for —
+    // so the fixture asks for the premise instead of the first in the list.
+    if (!r.err && r.s.holdings[L.bbl]?.loan?.balance >= 0.6 * L.ask) { g = r.s; mine = L.bbl; break; }
   }
   ok("bought a levered building to default on", !!mine);
   const hunter = g.rivals.find((r) => r.failedM === undefined);

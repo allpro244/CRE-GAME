@@ -13,7 +13,7 @@ import { hash01 } from "./competitorTraits";
 import { creditOfSize } from "./tenantMarket";
 import { BUILT_CLASSES, cloneState, raiseAlert } from "./types";
 import { abatementAtStart } from "./citygov";
-import { logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR } from "./types";
+import { logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, moneyProbe } from "./types";
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
 import { rng, rrange, openingVac, forwardVacancy, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, REF_PIPE_SHARE, residenceVac, housableStock, payrollGrowth12 } from "./market";
 import { firmShort } from "./firm";
@@ -382,6 +382,7 @@ function newBuilderFirm(s: GameState, founded?: Builder): Rival {
     career: [{ m: s.month, text: `Founded by ${b.founder}, a local ${style === "developer" ? "developer building on its own money" : "merchant builder"}, with ${money(b.capital)}` }],
   };
   s.rivals.push(r);
+  mleg(s, rk(r), "cash", r.cash, "founding", "x:founders");
   return r;
 }
 function tickBuilderFirms(s: GameState, looksF: number) {
@@ -458,8 +459,10 @@ function tickBuilders(s: GameState, looksF: number) {
   const target = builderTarget(looksF);
   // The opening roster is the town's existing trade; after that a shop sets
   // up for work nobody here can carry (`foundersFor`).
+  const had = moneyProbe.on ? new Set(s.builders.map((b) => b.id)) : null;
   if (!live.length && !s.builders.length) { for (let i = 0; i < target; i++) s.builders.push(newBuilder(s)!); s.builderOpenings = []; }
   else s.builders.push(...foundersFor(s));
+  if (had) for (const b of s.builders) if (!had.has(b.id)) mleg(s, `builder:${b.id}`, "capital", b.capital, "founding", "x:founders");
   const owed: Record<string, number> = {};
   for (const j of s.cityJobs ?? []) if (j.builderId && !j.firmId) owed[j.builderId] = (owed[j.builderId] ?? 0) + (j.coInvest ?? 0);
   for (const b of livingBuilders(s)) {
@@ -493,6 +496,7 @@ function settleBuilder(s: GameState, b: Builder, j: { coInvest?: number; sf: num
   // Its slice of the result, plus the promote on a winner; it can lose no
   // more than the cheque it wrote.
   const result = gain >= 0 ? share * gain + 0.2 * (1 - share) * gain : Math.max(-(j.coInvest ?? share * equity), share * gain);
+  mleg(s, `builder:${b.id}`, "capital", Math.round(b.capital + result) - b.capital, "schemeResult", "x:build");
   b.capital = Math.round(b.capital + result);
   b.profit = Math.round(b.profit + result);
   const ratio = worth / Math.max(1, m.basis);

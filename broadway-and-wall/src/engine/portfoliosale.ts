@@ -32,7 +32,7 @@ import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
 import { streetRefiProceeds } from "./debt";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
-import { cloneState } from "./types";
+import { cloneState, madopt, mleg, rk } from "./types";
 import { hash01 } from "./competitorTraits";
 import { sweepLocIdleCash, fundableNow } from "./credit";
 
@@ -550,6 +550,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           }
           if (!ok || conveyed !== owned.length) continue;
           Object.assign(s, work);
+          madopt(s, work);
           toYou = Math.max(0, Math.round(s.cash - cash0));
           sweepLocIdleCash(s, { announce: true });
         }
@@ -582,9 +583,16 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
             prev.bbls = prev.bbls.filter((x) => x !== b); forgetDeed(prev, b);
             if (prev.failedM === undefined) {
               const share = shareOf(b);
-              prev.cash += share - settleSale(s, prev, b, share) - streetSaleCost(share, s);
+              const relief = settleSale(s, prev, b, share), cost = streetSaleCost(share, s);
+              prev.cash += share - relief - cost;
+              mleg(s, rk(prev), "cash", share, "sale", rk(winner));
+              mleg(s, rk(prev), "cash", -relief, "repay", "bank:*");
+              mleg(s, rk(prev), "cash", -cost, "saleCosts", "x:costs");
+              mleg(s, rk(winner), "cash", -share, "purchase", rk(prev));
+            } else {
+              mleg(s, rk(winner), "cash", -shareOf(b), "purchase", "x:receiver");
             }
-          }
+          } else mleg(s, rk(winner), "cash", -shareOf(b), "purchase", "x:receiver");
           if (!winner.bbls.includes(b)) winner.bbls.push(b);
           (winner.heldSince ??= {})[b] = s.month;
           s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
@@ -596,6 +604,8 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
               + `${money(debtOff)} of debt retired from proceeds, ${money(toYou)} net cash.`,
           });
           winner.cash -= winEq;
+          mleg(s, rk(winner), "cash", -p.ask, "purchase", "player");
+          mleg(s, rk(winner), "cash", winDebt, "draw", "bank:*");
           noteDeployed(winner, winEq);
           financePackage(s, winner, winDebt, marks);
           winner.aum = Math.round((winner.aum ?? 0) + p.ask);
@@ -603,6 +613,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           continue;
         }
         winner.cash -= winEq;
+        mleg(s, rk(winner), "cash", winDebt, "draw", "bank:*");
         noteDeployed(winner, winEq);
         financePackage(s, winner, winDebt, marks);
         winner.aum = Math.round((winner.aum ?? 0) + p.ask);

@@ -236,6 +236,13 @@ adversarial:
   years and fails on a single unexplained dollar. Run it after ANY change that
   moves money — it is the cheapest test in the repo and the only one that can
   see a payment nobody booked.
+- `pnpm money-audit` does the same for everybody else — the firms' cash,
+  commitments, lines and loans, the banks' capital, the private owners, the
+  builders, the contractors, City Hall, the fund vehicle — and nets every
+  payment between two of them. A write to one of those balances calls `mleg`
+  (types.ts) with what it was for and who was on the other side; one with no
+  leg fails the audit naming its file and line. Add the leg when you add the
+  write.
 - `pnpm quality`, `pnpm rates`, `pnpm devyield`, `pnpm playdev` measure single
   channels end to end.
 

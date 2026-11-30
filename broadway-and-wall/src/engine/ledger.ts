@@ -32,6 +32,7 @@
 // capital to carry a bigger one (rivalDebt.deskRoom).
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
+import { mleg, rk } from "./types";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { addToLine, jobDebtOf, loanBookTouched, payDown, syncDebt, termDebtOf } from "./rivalDebt";
 
@@ -63,7 +64,7 @@ export function tickLedger(s: GameState, parcels: ParcelTable) {
   for (const bbl of Object.keys(led)) {
     const x = led[bbl];
     const o = owner[bbl];
-    if (!o || o.id !== x.obligorId) { delete led[bbl]; loanBookTouched(); continue; }
+    if (!o || o.id !== x.obligorId) { mleg(s, `rival:${x.obligorId}`, "debt", -x.balance, "backstopDeleted", `bank:${x.lender}`); delete led[bbl]; loanBookTouched(); continue; }
     const held = paperHeldBy(s, bbl);
     if (held) x.heldBy = held; else delete x.heldBy;
   }
@@ -75,8 +76,8 @@ export function tickLedger(s: GameState, parcels: ParcelTable) {
     const drift = Math.round(before - (term + (r.lineBal ?? 0) + jobs));
     if (Math.abs(drift) > 1) {
       debtDrift.n++; debtDrift.abs += Math.abs(drift);
-      if (drift > 0) addToLine(s, r, drift);
-      else payDown(s, r, -drift);
+      if (drift > 0) { addToLine(s, r, drift); mleg(s, rk(r), "debt", drift, "driftBackstop", `bank:${r.lineBank ?? "?"}`); }
+      else mleg(s, rk(r), "debt", -payDown(s, r, -drift), "driftBackstop", "bank:*");
       syncDebt(s, r);
     } else {
       // Nothing moved since the two sums above: this is syncDebt without the rescan.

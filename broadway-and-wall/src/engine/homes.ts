@@ -26,7 +26,7 @@
 // market for good (demand.ts isCivicLand), as the town's neighbourhoods do.
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { GameState, HomeUnit, HomesState, HomeBuilder, PlatPL, LotContract, LotOffer, LotListing, Exit } from "./types";
-import { cloneState, monthLabel, closeDeedLedger, logBooks, logPrincipal, START_YEAR } from "./types";
+import { cloneState, monthLabel, closeDeedLedger, logBooks, logPrincipal, START_YEAR, mleg } from "./types";
 import { ownerOf } from "./rivals";
 import { rng, HPI_CHASE_M } from "./market";
 import { resolveRec, assetValue, initialCondition, farmUsePsf } from "./value";
@@ -98,6 +98,25 @@ function builderName(s: GameState, k: number): string {
   return `${a} ${b}`;
 }
 
+/**
+ * A NAME NO BUILDER ON THE REGISTER HOLDS. An entrant is a new firm with its
+ * own books; the search through the word lists used to stop after forty tries
+ * and assign the last name tried whether or not it was free, and once a long
+ * region run had used the lists up that wrote the newcomer over a live
+ * builder: its cash, its desk balance and its record replaced by a fresh $3M
+ * firm, its houses carried on under the new one. test/money-audit.mjs, region
+ * map, seed 22: "Red Barn Communities" overwritten in 12 months between
+ * months 87 and 117, $72.4M of cash and $22.7M of construction debt gone from
+ * the record with nothing paid. Past the lists the newcomer is numbered.
+ */
+function freshBuilderName(s: GameState, h: HomesState, also?: Set<string>): string {
+  const taken = (n: string) => !!h.builders[n] || !!also?.has(n);
+  let k = 0, name = builderName(s, k);
+  while (taken(name) && k < 40) name = builderName(s, ++k);
+  for (let i = 2; taken(name); i++) name = `${builderName(s, k)} ${i}`;
+  return name;
+}
+
 function homesOf(s: GameState): HomesState {
   s.homes ??= { units: {}, builders: {} };
   return s.homes;
@@ -112,6 +131,8 @@ const plOf = (h: HomesState, parent: string): PlatPL =>
  */
 function newBuilder(s: GameState, name: string): HomeBuilder {
   const capital = Math.round(3_000_000 * Math.exp(0.9 * (hash01(`${s.seed}:hbcap:${name}`) * 2 - 1)) * (s.econ.priceLevel ?? 1) * (s.econ.cpi ?? 1));
+  // every caller puts the new builder straight on the register
+  mleg(s, `homebuilder:${name}`, "cash", capital, "founding", "x:founders");
   return { name, sinceM: s.month, capital, cash: capital, debt: 0, lender: pickConstructionDesk(s, `hb:${name}`), interestPaid: 0,
     lots: 0, lotSpend: 0, started: 0, closed: 0, revenue: 0, cost: 0 };
 }
@@ -133,10 +154,12 @@ function canFund(s: GameState, b: HomeBuilder, lotCost: number, houseBudget: num
   return b.failedM === undefined && b.cash >= own;
 }
 /** Pay `amount`, the desk advancing `adv` of it while open; returns what it borrowed. */
-function builderPays(s: GameState, b: HomeBuilder, amount: number, adv: number): number {
+function builderPays(s: GameState, b: HomeBuilder, amount: number, adv: number, cat: string, cp: string): number {
   const loan = deskOpen(s, b) ? Math.round(amount * adv) : 0;
   b.debt += loan;
   b.cash -= amount - loan;
+  mleg(s, `homebuilder:${b.name}`, "cash", -amount, cat, cp);
+  mleg(s, `homebuilder:${b.name}`, "cash", loan, "draw", `bank:${b.lender ?? "?"}`);
   return loan;
 }
 
@@ -460,7 +483,7 @@ function signOffer(s: GameState, parcels: ParcelTable, parent: string): string {
     for (const bbl of free.slice(0, lots)) {
       const p = sellLot(s, parcels, parent, o.builder, o.psf, bbl);
       gross += p;
-      (h.held ??= {})[bbl] = { by: o.builder, cost: p, loan: builderPays(s, b, p, LOT_ADVANCE) };
+      (h.held ??= {})[bbl] = { by: o.builder, cost: p, loan: builderPays(s, b, p, LOT_ADVANCE, "lotPurchase", "player") };
     }
     b.lots += lots; b.lotSpend += gross;
     refreshHomeMarket(s, parcels);
@@ -572,6 +595,9 @@ function failBuilder(s: GameState, parcels: ParcelTable, b: HomeBuilder): void {
   const loss = Math.max(0, Math.round(b.debt - recovered));
   if (b.lender && loss > 0) chargeLenderLoss(s, b.lender, loss, { borrower: b.name, id: "hb:" + b.name, cls: "construction", how: "homebuilder failed" });
   const owed = b.debt;
+  mleg(s, `homebuilder:${b.name}`, "cash", -Math.max(0, b.cash), "repay", `bank:${b.lender ?? "?"}`);
+  mleg(s, `homebuilder:${b.name}`, "cash", Math.max(0, -b.cash), "overdraftWrittenOff", "x:creditors");
+  mleg(s, `homebuilder:${b.name}`, "debt", -b.debt, "failed", `bank:${b.lender ?? "?"}`);
   b.debt = 0; b.cash = 0; b.stressMs = 0;
   // the contracts it had with you die with it
   for (const [p, c] of Object.entries(h.contracts ?? {})) if (c.builder === b.name) {
@@ -582,20 +608,19 @@ function failBuilder(s: GameState, parcels: ParcelTable, b: HomeBuilder): void {
   // ANOTHER BUILDER BUYS THE BOOK from the desk, on its own money and loan
   let nb: HomeBuilder | undefined;
   if (worthOf.size && price > 0) {
-    let k = 0, name = builderName(s, k);
-    while (h.builders[name] && k < 40) name = builderName(s, ++k);
+    const name = freshBuilderName(s, h);
     nb = h.builders[name] = newBuilder(s, name);
     for (const u of units) {
       const paid = Math.round(worthOf.get(u.bbl) ?? 0);
       u.by = name;
-      u.loan = builderPays(s, nb, paid, LOT_ADVANCE);
+      u.loan = builderPays(s, nb, paid, LOT_ADVANCE, "purchase", `bank:${b.lender ?? "?"}`);
       // its cost: what it paid for the frame and lot, plus the draws still to come
       u.lotCost = paid - u.spent;
       nb.lots++; nb.lotSpend += paid; nb.started++;
     }
     for (const [bbl, x] of held) {
       const paid = Math.round(worthOf.get(bbl) ?? 0);
-      x.by = name; x.cost = paid; x.loan = builderPays(s, nb, paid, LOT_ADVANCE);
+      x.by = name; x.cost = paid; x.loan = builderPays(s, nb, paid, LOT_ADVANCE, "purchase", `bank:${b.lender ?? "?"}`);
       nb.lots++; nb.lotSpend += paid;
     }
   }
@@ -629,13 +654,14 @@ export function tickHomes(s: GameState, parcels: ParcelTable): void {
     if (b.failedM !== undefined || !(b.debt > 0)) continue;
     const i = Math.round(b.debt * builderRate(s, b) / 12);
     b.cash -= i; b.interestPaid += i;
+    mleg(s, `homebuilder:${b.name}`, "cash", -i, "interest", `bank:${b.lender ?? "?"}`);
   }
   // 1. THE FRAMES GO UP, the desk advancing its share of each draw, and the finished ones stand
   for (const u of Object.values(h.units)) {
     if (u.spent < u.budget) {
       const b = h.builders[u.by];
       const draw = Math.min(u.budget - u.spent, Math.ceil(u.budget / BUILD_M));
-      if (b && b.failedM === undefined) u.loan = (u.loan ?? 0) + builderPays(s, b, draw, HOUSE_ADVANCE);
+      if (b && b.failedM === undefined) u.loan = (u.loan ?? 0) + builderPays(s, b, draw, HOUSE_ADVANCE, "build", "x:build");
       u.spent += draw;
     }
     if (u.by !== "family" && u.builtM === undefined && u.spent >= u.budget && s.month >= u.doneM) finishUnit(s, parcels, u);
@@ -676,6 +702,9 @@ export function tickHomes(s: GameState, parcels: ParcelTable): void {
     const net = Math.round((u.price ?? 0) * (1 - NAHB.commission - NAHB.marketing));
     const release = Math.min(b.debt, u.loan ?? 0);
     b.debt -= release; b.cash += net - release; u.loan = 0;
+    mleg(s, `homebuilder:${b.name}`, "cash", u.price ?? 0, "homeSale", u.tenure === "sfr" ? "x:investors" : "x:households");
+    mleg(s, `homebuilder:${b.name}`, "cash", net - (u.price ?? 0), "saleCosts", "x:costs");
+    mleg(s, `homebuilder:${b.name}`, "cash", -release, "repay", `bank:${b.lender ?? "?"}`);
     b.closed++; b.revenue += u.price ?? 0; b.cost += u.spent + u.lotCost;
   }
   // 5. A BUILDER THAT CANNOT PAY ITS WAY FAILS: three months short, and its
@@ -731,8 +760,7 @@ export function tickHomes(s: GameState, parcels: ParcelTable): void {
       const existing = [...here].sort()[0];
       if (existing && !canEnter) name = existing;
       else {
-        let k = 0; name = builderName(s, k);
-        while ((h.builders[name] || here.has(name)) && k < 40) name = builderName(s, ++k);
+        name = freshBuilderName(s, h, here);
         h.builders[name] = newBuilder(s, name);
       }
       if (!want) here.add(name);
@@ -783,13 +811,14 @@ export function tickHomes(s: GameState, parcels: ParcelTable): void {
           lotCost = sellLot(s, parcels, parent, by, cNow.psf, bbl);
           cNow.left--; cNow.taken++;
           if (!(lotCost > 0)) bbl = undefined;
-          else loan = builderPays(s, b, lotCost, LOT_ADVANCE);
+          else loan = builderPays(s, b, lotCost, LOT_ADVANCE, "lotPurchase", "player");
         } else if (f2.market.length) {
           bbl = f2.market.shift()!;
           lotCost = Math.round(q.residualPsf * (parcels[bbl]?.lotArea ?? 0) * pm.disc);
           // the land developer who platted it is paid, and its desk released (growth.ts)
-          landDevSold(s, parent, lotCost);
-          loan = builderPays(s, b, lotCost, LOT_ADVANCE);
+          const devBy = s.growth?.platBy?.[parent];
+          landDevSold(s, parent, lotCost, `homebuilder:${b.name}`);
+          loan = builderPays(s, b, lotCost, LOT_ADVANCE, "lotPurchase", devBy && s.growth?.devs[devBy]?.failedM === undefined ? `landdev:${devBy}` : "x:market");
         }
         if (!bbl) break;
         const qq = homeQuote(e, parcels[bbl].lotArea, hm.psf * pm.loc, platFar(s, parent));

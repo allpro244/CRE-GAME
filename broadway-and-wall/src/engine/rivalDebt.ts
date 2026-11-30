@@ -32,6 +32,7 @@
 //
 // Nothing here draws on the RNG stream.
 import type { CityLoan, GameState, Rival } from "./types";
+import { mleg, rk } from "./types";
 import { productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView } from "./debt";
 import { capPremiumOn } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
@@ -422,6 +423,8 @@ export function originateRow(
   if (!s.cityLoans) s.cityLoans = {};
   const old = s.cityLoans[bbl];
   const prior = old && old.obligorId === r.id ? old.balance : 0;
+  // a loan on the deed against somebody else is written over: it leaves that borrower's books here
+  if (old && old.obligorId !== r.id) mleg(s, `rival:${old.obligorId}`, "debt", -old.balance, "replacedOnDeed", rk(r));
   const total = prior + amount;
   const d = pickDesk(s, r.id, total, Math.max(value, total), noiYr, o);
   const originM = o.backdate ? s.month - Math.round(hash01(bbl + ":" + r.id) * Math.max(1, d.termM - 6)) : s.month;
@@ -524,8 +527,10 @@ export function drawLine(s: GameState, r: Rival, draw: number) {
   if (!(draw > 0)) return;
   if (!r.lineBank || (r.lineBal ?? 0) <= 0) r.lineBank = lineBankOf(s, r)?.name ?? r.lineBank;
   r.lineBal = (r.lineBal ?? 0) + draw;
+  mleg(s, rk(r), "line", draw, "draw", `bank:${r.lineBank ?? "?"}`);
   r.revolver = (r.revolver ?? 0) + draw;
   r.cash += draw;
+  mleg(s, rk(r), "cash", draw, "draw", `bank:${r.lineBank ?? "?"}`);
   syncDebt(s, r);
 }
 /**
@@ -538,6 +543,7 @@ export function addToLine(s: GameState, r: Rival, amt: number) {
   if (!(amt > 0)) return;
   if (!r.lineBank || (r.lineBal ?? 0) <= 0) r.lineBank = lineBankOf(s, r)?.name ?? r.lineBank;
   r.lineBal = (r.lineBal ?? 0) + amt;
+  mleg(s, rk(r), "line", amt, "lineAdd", `bank:${r.lineBank ?? "?"}`);
   syncDebt(s, r);
 }
 
@@ -553,6 +559,7 @@ export function payDown(s: GameState, r: Rival, amt: number): number {
   if (!(left > 0)) return 0;
   const fromLine = Math.min(left, r.lineBal ?? 0);
   r.lineBal = (r.lineBal ?? 0) - fromLine;
+  mleg(s, rk(r), "line", -fromLine, "repay", `bank:${r.lineBank ?? "?"}`);
   left -= fromLine;
   if (left > 0) {
     const rows = rowsOf(s, r).sort((a, b) => b.ratePct - a.ratePct);
@@ -569,7 +576,7 @@ export function payDown(s: GameState, r: Rival, amt: number): number {
 }
 
 /** The deed leaves with its loan (a foreclosure, the keys, a deed through the paper). Returns what the row was. */
-export function dropDeed(s: GameState, r: Rival | undefined, bbl: string): number {
+export function dropDeed(s: GameState, r: Rival | undefined, bbl: string, why?: string): number {
   const x = s.cityLoans?.[bbl];
   if (!r) return 0;
   // RE-SUM EVEN WHEN THERE IS NOTHING TO DROP. A path that moved the deed
@@ -578,6 +585,9 @@ export function dropDeed(s: GameState, r: Rival | undefined, bbl: string): numbe
   // owing a loan that no longer existed — $5.4M on one seed until the ledger
   // noticed, measured by test/rival-loans.mjs.
   if (!x || x.obligorId !== r.id) { syncDebt(s, r); return 0; }
+  // test/money-audit.mjs: the debt leaves with the deed and no cash (a
+  // foreclosure, the keys); a payoff names no reason — its cash leg carried it
+  if (why) mleg(s, rk(r), "debt", -x.balance, why, x.heldBy ? (x.heldBy === "player" ? "player" : `rival:${x.heldBy}`) : `bank:${x.lender}`);
   delete s.cityLoans![bbl];
   loanBookTouched();
   syncDebt(s, r);
@@ -616,10 +626,14 @@ export function settleSale(s: GameState, r: Rival, bbl: string, price: number): 
     // bank's exposure. A land loan is recourse and stays owed, on the line.
     if (row.balance > price) {
       if (row.klass === "land") addToLine(s, r, row.balance - price);
-      else chargeLenderLoss(s, row.lender, Math.round((row.balance - price) * (row.share ?? 1)), { borrower: r.name, id: r.id, bbl, cls: "income", how: "short sale" });
+      else {
+        chargeLenderLoss(s, row.lender, Math.round((row.balance - price) * (row.share ?? 1)), { borrower: r.name, id: r.id, bbl, cls: "income", how: "short sale" });
+        mleg(s, rk(r), "debt", -(row.balance - price), "shortSaleLoss", `bank:${row.lender}`);
+      }
     }
   }
   const fromLine = relief - Math.min(price, row?.balance ?? 0);
+  mleg(s, rk(r), "line", Math.max(0, (r.lineBal ?? 0) - fromLine) - (r.lineBal ?? 0), "repay", `bank:${r.lineBank ?? "?"}`);
   r.lineBal = Math.max(0, (r.lineBal ?? 0) - fromLine);
   syncDebt(s, r);
   return relief;
@@ -643,9 +657,14 @@ export function financePackage(
 
 /** One firm takes another's book: every mortgage, the line and the jobs move with the deeds. */
 export function assumeBook(s: GameState, from: Rival, to: Rival) {
-  for (const x of rowsOf(s, from)) x.obligorId = to.id;
+  for (const x of rowsOf(s, from)) {
+    mleg(s, rk(from), "debt", -x.balance, "assumed", rk(to));
+    mleg(s, rk(to), "debt", x.balance, "assumed", rk(from));
+    x.obligorId = to.id;
+  }
+  if ((from.lineBal ?? 0) > 0) mleg(s, rk(from), "debt", -from.lineBal!, "assumed", rk(to));
   loanBookTouched();
-  if ((from.lineBal ?? 0) > 0) { addToLine(s, to, from.lineBal!); from.lineBal = 0; }
+  if ((from.lineBal ?? 0) > 0) { addToLine(s, to, from.lineBal!); mleg(s, rk(to), "debt", from.lineBal!, "assumed", rk(from)); mleg(s, rk(from), "line", -from.lineBal!, "assumed", rk(to)); from.lineBal = 0; }
   syncDebt(s, from);
   syncDebt(s, to);
 }

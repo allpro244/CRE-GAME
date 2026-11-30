@@ -19,7 +19,7 @@
 //   each other; a family that never loved the business sells.
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
-import { START_YEAR } from "./types";
+import { START_YEAR, mleg, rk } from "./types";
 import { hash01 } from "./competitorTraits";
 import { logFirm, milestone } from "./firmLog";
 import { livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
@@ -35,10 +35,20 @@ function absorb(s: GameState, from: Rival, into: Rival) {
   for (const rn of s.rivalNotes ?? []) if (rn.firmId === from.id) { rn.firmId = into.id; rn.firm = into.name; }
   if (s.portfolios) s.portfolios = s.portfolios.filter((p) => !p.bbls.some((b) => from.bbls.includes(b)));
   assumeBook(s, from, into);
-  for (const j of s.cityJobs ?? []) if (j.firmId === from.id && !j.orphaned) j.firmId = into.id;
+  for (const j of s.cityJobs ?? []) if (j.firmId === from.id && !j.orphaned) {
+    mleg(s, rk(from), "debt", -(j.debt ?? 0), "assumed", rk(into));
+    mleg(s, rk(into), "debt", j.debt ?? 0, "assumed", rk(from));
+    j.firmId = into.id;
+  }
   for (const bbl of [...from.bbls]) transferDeed(s, bbl, into, 0);
   into.cash += from.cash;
-  if (from.uncalled !== undefined) into.uncalled = (into.uncalled ?? 0) + from.uncalled;
+  mleg(s, rk(into), "cash", from.cash, "absorbed", rk(from));
+  mleg(s, rk(from), "cash", -from.cash, "absorbed", rk(into));
+  if (from.uncalled !== undefined) {
+    into.uncalled = (into.uncalled ?? 0) + from.uncalled;
+    mleg(s, rk(into), "uncalled", from.uncalled, "absorbed", rk(from));
+    mleg(s, rk(from), "uncalled", -from.uncalled, "absorbed", rk(into));
+  }
   into.basis = (into.basis ?? 0) + (from.basis ?? 0);
   syncDebt(s, into);
   from.bbls = []; from.debt = 0; from.cash = 0; from.uncalled = 0; from.aum = 0; from.stressMs = 0;
@@ -181,10 +191,16 @@ function successions(s: GameState, parcels: ParcelTable) {
       };
       s.rivals.push(twin);
       r.cash -= cash;
+      mleg(s, rk(r), "cash", -cash, "split", rk(twin));
+      mleg(s, rk(twin), "cash", cash, "split", rk(r));
       r.feud = id;
       for (const b of half) {
         const row = rowOn(s, r, b);
-        if (row) { row.obligorId = id; loanBookTouched(); }    // the mortgage goes with its building
+        if (row) {    // the mortgage goes with its building
+          mleg(s, rk(r), "debt", -row.balance, "split", rk(twin));
+          mleg(s, rk(twin), "debt", row.balance, "split", rk(r));
+          row.obligorId = id; loanBookTouched();
+        }
         transferDeed(s, b, twin, 0);
       }
       twin.basis = Math.round((r.basis ?? 0) * half.length / Math.max(1, half.length + r.bbls.length));

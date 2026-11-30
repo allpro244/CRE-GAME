@@ -49,6 +49,7 @@
 // or a quote, so adding a loan cannot re-roll anybody's century.
 import type { ParcelTable } from "@/data/types";
 import type { GameState, StreetLoan } from "./types";
+import { mleg, moneyProbe } from "./types";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
 import { gradeOf } from "./rivals";
 import { holderOf } from "./owners";
@@ -292,9 +293,9 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   for (const [id, b] of books) {
     const r = holderCfads(s, b.h, b.deeds);
     cf[id] = { cfads: r.cfads, cap: r.cashCap };
-    if (cash[id] === undefined) cash[id] = Math.round(r.cashCap);
+    if (cash[id] === undefined) { cash[id] = Math.round(r.cashCap); mleg(s, `holder:${id}`, "cash", cash[id], "opening", "x:opening"); }
   }
-  for (const id of Object.keys(cash)) if (!cf[id]) delete cash[id];
+  for (const id of Object.keys(cash)) if (!cf[id]) { mleg(s, `holder:${id}`, "cash", -(cash[id] ?? 0), "goneOffBook", "x:owner"); delete cash[id]; }
 }
 
 /** Each holder pays its debt service out of what its buildings earned, or does not. */
@@ -355,7 +356,22 @@ function payMonth(s: GameState, parcels: ParcelTable) {
       const own = x.noiYr / 12 / Math.max(1, d.interest + d.amort);
       x.status = x.arrearsMs >= 1 ? "default" : (x.extensions ?? 0) > 0 || (x.klass !== "land" && own < 1) ? "watch" : "current";
     }
-    cash[id] = Math.round(Math.max(0, Math.min(c, Math.max(flow?.cap ?? 0, 0))));
+    {
+      cash[id] = Math.round(Math.max(0, Math.min(c, Math.max(flow?.cap ?? 0, 0))));
+      if (moneyProbe.on) {
+        // its buildings' cash flow in, the service it paid out, what it kept
+        // over its cap taken out by the owner, and any floor at zero
+        const k = `holder:${id}`;
+        let paidI = 0, paidA = 0;
+        for (const d of svc) if (!missed.has(d.x)) { paidI += d.interest; paidA += d.amort; }
+        const kept = Math.min(c, Math.max(flow?.cap ?? 0, 0));
+        mleg(s, k, "cash", -paidI, "interest", "bank:*");
+        mleg(s, k, "cash", -paidA, "amort", "bank:*");
+        mleg(s, k, "cash", -(c - kept), "ownerDraw", "x:owner");
+        if (kept < 0) mleg(s, k, "cash", -kept, "floorAtZero", "x:none");
+        mleg(s, k, "cash", flow ? flow.cfads / 12 : 0, "noi", "x:tenants");   // the statement's own line, not a residual
+      }
+    }
   }
   // The calendar: balloons, then the court.
   for (const x of Object.values(L)) {
@@ -394,6 +410,7 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
         const co = all.find((q) => q.principal >= want * 0.98
           && deskHasRoom(s, q.lender, x.holderId, want, none, q.lender === x.lender ? x.balance : 0));
         if (co) {
+          mleg(s, `holder:${x.holderId}`, "cash", Math.round((cash[x.holderId] ?? 0) + (want - x.balance)) - (cash[x.holderId] ?? 0), "draw", `bank:${co.lender}`);
           cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) + (want - x.balance));
           x.balance = want;
         }
@@ -412,7 +429,7 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
     const gap = most ? x.balance - most.principal : Infinity;
     const take = full ?? (most && (cash[x.holderId] ?? 0) >= gap ? most : undefined);
     if (take) {
-      if (!full) { cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) - gap); x.balance = Math.round(x.balance - gap); }
+      if (!full) { mleg(s, `holder:${x.holderId}`, "cash", Math.round((cash[x.holderId] ?? 0) - gap) - (cash[x.holderId] ?? 0), "repay", `bank:${x.lender}`); cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) - gap); x.balance = Math.round(x.balance - gap); }
       const p = productById(take.product);
       x.lender = take.lender; x.product = take.product; x.ratePct = take.ratePct;
       x.originM = s.month; x.maturityM = s.month + take.termM; x.extensions = 0;

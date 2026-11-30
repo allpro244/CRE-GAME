@@ -36,7 +36,7 @@
 import { NEVER_INSULTING_SHARE } from "./acquire";
 import type { ParcelTable } from "../data/types";
 import type { GameState, Rival, RivalStyle, TakePrivateRecord } from "./types";
-import { cloneState, monthLabel } from "./types";
+import { cloneState, monthLabel, mleg, rk } from "./types";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
 import { assetGrade, livingRivals, marketAppetite, markRival, paramsOf, tie, transferDeed, noteDeployed } from "./rivals";
@@ -453,11 +453,15 @@ function runClose(
   const r = (cur.rivals ?? []).find((x) => x.id === q.firmId)!;
   r.bbls = [];
   // Every mortgage and the line repaid at the closing.
-  for (const x of Object.values(cur.cityLoans ?? {})) if (x.obligorId === r.id) delete cur.cityLoans![x.bbl];
+  for (const x of Object.values(cur.cityLoans ?? {})) if (x.obligorId === r.id) { mleg(cur, rk(r), "debt", -x.balance, "takePrivateClose", `bank:${x.lender}`); delete cur.cityLoans![x.bbl]; }
+  mleg(cur, rk(r), "debt", -(r.lineBal ?? 0), "takePrivateClose", `bank:${r.lineBank ?? "?"}`);
   loanBookTouched();
+  mleg(cur, rk(r), "line", -(r.lineBal ?? 0), "repay", `bank:${r.lineBank ?? "?"}`);
   r.lineBal = 0;
   r.debt = 0;
+  mleg(cur, rk(r), "cash", -r.cash, "windUp", "x:lp");
   r.cash = 0;
+  mleg(cur, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp");
   r.uncalled = 0;
   r.aum = 0;
   r.stressMs = 0;
@@ -670,10 +674,19 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     // THE PAPER IS ASSUMED (the 1% in `fees` is the lenders' consent): every
     // mortgage, the line and the cranes move to the raider with the deeds.
     assumeBook(s, t, raider);
-    for (const j of s.cityJobs ?? []) if (j.firmId === t.id && !j.orphaned) j.firmId = raider.id;
+    for (const j of s.cityJobs ?? []) if (j.firmId === t.id && !j.orphaned) {
+      mleg(s, rk(t), "debt", -(j.debt ?? 0), "assumed", rk(raider));
+      mleg(s, rk(raider), "debt", j.debt ?? 0, "assumed", rk(t));
+      j.firmId = raider.id;
+    }
     for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0);
     syncDebt(s, raider);
     raider.cash += q.cash - q.ask - fees;
+    mleg(s, rk(raider), "cash", q.cash, "takeover", rk(t));
+    mleg(s, rk(raider), "cash", -q.ask, "takeoverPrice", "x:lp");
+    mleg(s, rk(raider), "cash", -fees, "closing", "x:costs");
+    mleg(s, rk(t), "cash", -t.cash, "takeover", rk(raider));
+    mleg(s, rk(t), "uncalled", -(t.uncalled ?? 0), "release", "x:lp");
     // The equity the raider put into the target's buildings: the price and fees, less the cash it took over.
     noteDeployed(raider, q.ask + fees - q.cash);
     t.distributed = (t.distributed ?? 0) + q.ask;

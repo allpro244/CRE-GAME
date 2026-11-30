@@ -12,7 +12,7 @@
  *   investment period 5y / life 10y — common closed-end shape
  */
 import type { GameState } from "./types";
-import { cloneState, logBooks, monthLabel, moveFundCash, pnlAdd, repayAdvance } from "./types";
+import { cloneState, logBooks, monthLabel, moveFundCash, pnlAdd, repayAdvance, mleg } from "./types";
 // Circular (credit -> value -> fund); called only at runtime, after both modules load.
 import { locRate } from "./credit";
 import { markSponsor } from "./sponsor";
@@ -934,6 +934,7 @@ export function settleFund(s: GameState): void {
   f.settled = true;
   // Commitments not called by the end of its life are released back to the
   // LPs; a wound-up vehicle has nothing left to call.
+  mleg(f, "fund", "uncalled", -f.uncalled, "release", "x:lp");
   f.uncalled = 0;
   s.fundPay = false;
   // DPI on contributed capital. Below 1.0x means LPs lost principal — failed.

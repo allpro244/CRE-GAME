@@ -1129,11 +1129,22 @@ export function claimJob(
   const dayOneEquity = dayOneOf(best);
   const bestLtc = ltcOf(best);
   drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * sponsorShareOf(s, best)) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
+  // THE SITE IS BOUGHT AT THE CLOSING (2026-11-30). A site a private owner
+  // holds (the deed register) is paid for on the day the firm takes it: the
+  // land is the job's first draw, not a slice of every month's work, and the
+  // owner is paid it (streetLoans.ts ownerSells: its note paid off out of the
+  // price). Before this the land went out with the job's spending to the
+  // builders ("x:build") and the register settled the owner at its appraisal
+  // from nobody ("x:unrecorded:firm", $17.9M a seed over ten years,
+  // test/money-audit.mjs): one sale, two halves that never met.
+  const fromOwner = !s.holdings[bbl] && !ownerOf(s, bbl) && s.streetDeedHolder?.[bbl] !== undefined;
+  const site = fromOwner ? Math.max(0, Math.round(land)) : 0;
+  const siteFromCheque = Math.min(site, dayOneEquity);
   {
     // The firm's own day-one cheque: the partners' share (jvFund) is theirs.
     const cash0 = best.cash;
     best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
-    mleg(s, rk(best), "cash", -dayOneEquity, "build", "x:build");
+    mleg(s, rk(best), "cash", -(dayOneEquity - siteFromCheque), "build", "x:build");
     noteDeployed(best, cash0 - best.cash);
   }
   best.basis = Math.round((best.basis ?? 0) + land);
@@ -1174,6 +1185,35 @@ export function claimJob(
       job.ratePct = plan.ratePct;
       job.lender = plan.lender;
     }
+  }
+  if (fromOwner) {
+    // THE REST OF THE SITE, past the day-one cheque, is paid at the closing
+    // the way every later draw is paid (fundJobs): the sponsor's equity first,
+    // its partners' share alongside, then the construction desk's advance,
+    // and anything neither covers out of the sponsor's own account. What is
+    // paid now is not paid again on the schedule (job.spent).
+    const rest = job ? site - siteFromCheque : 0;
+    let fromEquity = 0, lent = 0, own = 0;
+    if (rest > 0 && job) {
+      const g = best.jvs?.[bbl] ? (best.jvs[bbl].g ?? SPONSOR_COINVEST) : 1;
+      fromEquity = Math.min(rest, Math.max(0, job.equityLeft ?? 0), Math.max(0, best.cash) / Math.max(g, 1e-9));
+      const room = Math.max(0, Math.max(job.debt ?? 0, job.commitment ?? 0) - (job.debt ?? 0));
+      lent = job.lender ? Math.min(rest - fromEquity, room) : 0;
+      own = rest - fromEquity - lent;
+      const cash0 = best.cash;
+      best.cash -= fromEquity + own - (best.jvs?.[bbl] && fromEquity > 0 ? jvFund(s, best, bbl, fromEquity) : 0);
+      noteDeployed(best, cash0 - best.cash);
+      job.equityLeft = Math.max(0, (job.equityLeft ?? 0) - fromEquity - own);
+      if (lent > 0) {
+        job.debt = (job.debt ?? 0) + lent;
+        mleg(s, rk(best), "debt", lent, "constructionDraw", `bank:${job.lender}`);
+        syncDebt(s, best);
+      }
+      job.spent = (job.spent ?? 0) + rest;
+    }
+    const paid = siteFromCheque + fromEquity + own;
+    const to = ownerSells(s, bbl, paid + lent, rk(best), lent > 0 ? { cp: `bank:${job!.lender}`, amt: lent } : undefined);
+    mleg(s, rk(best), "cash", -paid, "purchase", to);
   }
   poachForBuildToSuit(s, parcels, best, rec, use === "mixed" ? "retail" : use, sf, deliverM);
   if (only) return best;

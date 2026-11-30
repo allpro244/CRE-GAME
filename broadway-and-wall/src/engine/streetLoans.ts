@@ -168,7 +168,7 @@ const OWNER_SELL_COSTS = 0.03;
  * never credited, and its mortgage was deleted at the deed's appraisal with
  * nobody paying it.
  */
-function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, bbl: string, price: number, buyer: string): void {
+function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number }): void {
   const cash = (s.holderCash ??= {});
   const k = `holder:${sellerId}`;
   const px = Math.max(0, Math.round(price));
@@ -185,7 +185,11 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
     delete s.streetLoans![x.bbl];
   }
   cash[sellerId] = Math.round((cash[sellerId] ?? 0) + px - costs - payoff);
-  mleg(s, k, "cash", px, "sale", buyer);
+  // the part of the price the buyer's lender advanced straight to the closing
+  // (a construction desk's land advance) is paid by that desk
+  const viaDesk = lent ? Math.max(0, Math.min(px, Math.round(lent.amt))) : 0;
+  mleg(s, k, "cash", px - viaDesk, "sale", buyer);
+  if (lent) mleg(s, k, "cash", viaDesk, "sale", lent.cp);
   mleg(s, k, "cash", -costs, "saleCosts", "x:costs");
   if (x) mleg(s, k, "cash", -payoff, "repay", `bank:${x.lender}`);
   delete s.streetDeedHolder?.[bbl];
@@ -199,11 +203,11 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
  * reached the register since its last read and so has no holder on the
  * record yet (counted by test/money-audit.mjs).
  */
-export function ownerSells(s: GameState, bbl: string, price: number, buyer: string): string {
+export function ownerSells(s: GameState, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number }): string {
   const id = s.streetDeedHolder?.[bbl];
   if (s.registerBuys?.[bbl]) delete s.registerBuys[bbl];
   if (id === undefined) return "x:owner";
-  ownerCloses(s, id, s.streetLoans?.[bbl], bbl, price, buyer);
+  ownerCloses(s, id, s.streetLoans?.[bbl], bbl, price, buyer, lent);
   return `holder:${id}`;
 }
 
@@ -489,6 +493,19 @@ function payMonth(s: GameState, parcels: ParcelTable) {
         // THE DISTRIBUTION: what a private owner keeps over its working
         // reserve (ownership.ts CASH_MONTHS) is paid out to its owners —
         // the family, the partners, the institution's own book — as income.
+        //
+        // OUT OF THE CITY, NOT INTO ITS HOUSEHOLDS (decided 2026-11-30). The
+        // households' ledger (economy.ts) already has a landlord sector that
+        // takes every rent the tenant firms and the households pay
+        // ("firm>land:rent", "hh>land:rent"); this account's income comes in
+        // from the rent rolls the register reads ("noi x:tenants"), a second
+        // book of the same rents. Paying its draws into the households would
+        // count those rents twice inside the city and break that ledger's
+        // identity (its balances sum to zero). So the draw leaves by the same
+        // door the income came in: to the proprietors, outside the city's
+        // books, as the purchase equity and a new holder's reserve came from
+        // them ("equity x:proprietors"). Joining the two books is open work
+        // (test/money-audit.mjs prints both).
         mleg(s, k, "cash", -(c - kept), "ownerDraw", "x:proprietors");
         // and a book whose buildings lose more than the account holds is
         // carried out of the owners' own pockets, not by nobody

@@ -2204,6 +2204,33 @@ export const styleParams = (style: RivalStyle): Params => BASE[style];
  * reads every parameter through it; a firm without one reads its style row,
  * unchanged. Every decision site in this file goes through here.
  */
+/**
+ * THE CUSHION A DISCIPLINED FIRM KEEPS UNDER ITS LEVERAGE LIMIT (Discipline
+ * 100 -> ten points), for the year the marks fall: no deal takes the firm
+ * past maxLtv less this (propmarket.ts bidRound, rivalBuys).
+ */
+export function disciplineCushion(r: Rival): number {
+  return r.sheet ? 0.10 * r.sheet.discipline / 100 : 0;
+}
+/**
+ * THE LEVERAGE A FIRM PUTS ON A DEAL (2026-11-30): its target, but never over
+ * the ceiling its own discipline keeps (maxLtv less disciplineCushion). The
+ * deal's loan was sized at min(target, maxLtv) while the same firm's
+ * covenant test refused any deal that left it over maxLtv less the cushion,
+ * two answers to how levered the firm runs. Twelve of 76 firms at month 12
+ * of seed 12007 have a target over that ceiling (Harbor Point Partners, a
+ * core fund, 0.52 against 0.49; Calloway & Reed, a family house, 0.32
+ * against 0.314): a firm with a light book can never pass the test on a deal
+ * levered at its target, so it valued the player's let buildings at or over
+ * appraisal, could fund them, and never bid (seed 12007, the player's let
+ * buildings marketed at month 6: at month 12, 27 core/REIT/family firm-
+ * building pairs failed only this test; 14 after, each a firm whose own
+ * book is already over its ceiling, which this does not change).
+ */
+export function dealLtvCap(r: Rival): number {
+  const st = paramsOf(r);
+  return Math.max(0, Math.min(r.targetLtv ?? st.maxLtv, st.maxLtv - disciplineCushion(r)));
+}
 export function paramsOf(r: Rival): Params {
   return paramsFrom(r.sheet, r.rules, BASE[r.style]);
 }
@@ -6466,11 +6493,11 @@ function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Ri
   // the street's firms share a handful of caps; each is sized once.
   const byCap = new Map<number, number>();
   return (r, ci) => {
-    const st = paramsOf(r);
     // In a shut credit market the loan is smaller, so the cheque is bigger —
     // which is exactly why a downturn is when a disciplined buyer with cash
     // gets to name their price.
-    const cap = Math.min(r.targetLtv, st.maxLtv) * (ci < 0.8 ? 0.82 : 1);
+    // (the leverage the firm puts on a deal: dealLtvCap)
+    const cap = dealLtvCap(r) * (ci < 0.8 ? 0.82 : 1);
     let p = byCap.get(cap);
     if (p === undefined) { p = streetRefiProceeds(s, price, noi, cap, stab).principal; byCap.set(cap, p); }
     return Math.min(price, p);
@@ -6867,9 +6894,8 @@ export function rivalBuys(
     const aumAfter = aum + price;
     const debtAfter = r.debt + debt + draw;
     // A DISCIPLINED FIRM DOES NOT BUY TO ITS COVENANT: it keeps a cushion under
-    // its own limit (Discipline 100 → ten points) for the year the marks fall.
-    const cushion = r.sheet ? 0.10 * r.sheet.discipline / 100 : 0;
-    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv - cushion) return false;
+    // its own limit (disciplineCushion) for the year the marks fall.
+    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv - disciplineCushion(r)) return false;
     // NO DESK, NO DEAL (2026-10-13). Every lender caps what it holds against
     // one name (`singleNameCap`: a bank's house limit inside the legal
     // lending limit, 12 CFR 32). pickDesk wrote the loan regardless when every

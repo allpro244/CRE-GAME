@@ -55,7 +55,7 @@ import { productOf } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
-  livingRivals, paramsOf, fitOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, lineRoom, dealCallable, callForShort,
+  livingRivals, paramsOf, fitOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
   minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, firmMargin, capForSpread, landBanker,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
@@ -331,7 +331,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lean: firmOutlook(r),
     misShare: r.sheet ? misreadShare(r.sheet, `${r.id}:${rec.bbl}:${s.month}`) * local : 0,
     lease: st.care?.lease ?? 1,
-    ltvCap: Math.max(0, Math.min(r.targetLtv ?? st.maxLtv, st.maxLtv)),
+    ltvCap: dealLtvCap(r),
     eqPrem,
     fileSpread: spreadAdj(r),
     builds: st.build > 0,
@@ -784,7 +784,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // its paper, does not get a term sheet and does not bid (rivalBuys).
     const debt = Math.min(view.debtA, b.ltvCap) * bid;
     const aumAfter = (r.aum ?? 0) + bid;
-    const cushion = r.sheet ? 0.10 * r.sheet.discipline / 100 : 0;
+    const cushion = disciplineCushion(r);
     // WHAT IT DRAWS ON ITS LINE TO CLOSE IS DEBT TOO (2026-11-20). The equity
     // the account and a capital call do not cover comes off the corporate line
     // (`affordable`), and the closing counts that draw against the firm's own

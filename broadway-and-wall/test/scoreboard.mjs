@@ -49,7 +49,9 @@ const each = (runs, strat, f) => { for (const r of runs) if (r.strat === strat) 
 // [line, the fault it exists to catch, the world with that fault]
 const FAULTS = [
   [1, "sale room: bids at 60% of the mark", (w) => each(w, "hold", (r) => r.calls.forEach((c) => { c.best = 0.6 * c.appr; })) && each(w, "valueadd", (r) => r.calls.forEach((c) => { c.best = 0.6 * c.appr; }))],
+  [1, "sale room: bids centred on the mark, scattered ±35%", (w) => each(w, "hold", (r) => { r.calls = [0.65, 1, 1.35].map((x) => ({ ...r.calls[0], best: x * r.calls[0].appr })); }) && each(w, "valueadd", (r) => { r.calls = [0.66, 1.01, 1.34].map((x) => ({ ...r.calls[0], best: x * r.calls[0].appr })); })],
   [2, "tape: a fifth of prints at three times value", (w) => each(w, "hold", (r) => r.town.comps.push(...range(60, (i) => [i, "industrial", 3_000_000, 1_000_000, 0, 0, 1])))],
+  [2, "tape: ordinary prints centred on value, scattered ±30%", (w) => each(w, "hold", (r) => r.town.comps.forEach((c, i) => { if (!c[4]) c[2] = c[3] * (i % 2 ? 1.3 : 0.7); }))],
   [3, "development: the desk clears a tenth of what the town builds", (w) => each(w, "hold", (r) => r.town.years.forEach((y) => { y.desk = 1; }))],
   [4, "vacancy: office never moves", (w) => each(w, "hold", (r) => { r.town.vac.office = range(M, () => 0.12); })],
   [4, "vacancy: office drifts one way, 8% to 18%, and never turns", (w) => each(w, "hold", (r) => { r.town.vac.office = range(M, (i) => 0.08 + 0.10 * i / (M - 1)); })],

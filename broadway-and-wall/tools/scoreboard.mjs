@@ -65,6 +65,8 @@ const pp = (x, d = 1) => Number.isFinite(x) ? `${x.toFixed(d)}pp` : "—";
 const x2 = (x) => Number.isFinite(x) ? x.toFixed(2) : "—";
 const cagr = (a, b, years) => (a > 0 && years > 0) ? Math.pow(Math.max(1, b) / a, 1 / years) - 1 : NaN;
 const inBand = (x, lo, hi) => Number.isFinite(x) && x >= lo && x <= hi;
+/** The typical distance from the mark: the median of |ratio - 1|. */
+const gapOf = (ratios) => median(ratios.map((r) => Math.abs(r - 1)));
 /**
  * Legs of a series read as a zigzag: a leg is confirmed when the series moves
  * `swing` or more from its last extreme, and the next one when it reverses by
@@ -108,6 +110,12 @@ const BANDS = {
   // The band is that average gap either side of the mark [D].
   saleRoom: [0.88, 1.12, "Cannon & Cole 2011 (NCREIF sales 1984-2010): appraisals ~12% from the sale price on average [S]; ±12% around the mark [D]"],
   tape: [0.88, 1.12, "Cannon & Cole 2011: ordinary sales clear within ~12% of an appraisal on average [S/D]"],
+  // The 12% is an average ABSOLUTE gap, not a bias: a room whose bids are
+  // centred on the mark but scattered ±35% has a median on the mark and is
+  // still three times the record's gap. So the typical (median) absolute gap
+  // must sit inside it too; a right-skewed gap's median is at or under its
+  // mean, so a market as accurate as NCREIF's reads at or under 12% [D].
+  gap: [0, 0.12, "Cannon & Cole 2011: the ~12% is the mean absolute appraisal-to-sale gap [S]; the median absolute gap of a skewed spread sits at or under it [D]"],
   // A print at half or twice the value is four or more of those average gaps
   // out: a tape where more than one print in fifty does that is reading
   // something other than a price [D from the 12% gap; the 2% is [K]].
@@ -187,24 +195,26 @@ function board(runs) {
     const calls = runs.flatMap((r) => r.calls.map((c) => ({ ...c, seed: r.seed })));
     const bid = calls.filter((c) => c.n > 0 && c.appr > 0);
     const ratios = bid.map((c) => c.best / c.appr);
-    const v = median(ratios);
+    const v = median(ratios), gap = gapOf(ratios);
     const [lo, hi, src] = BANDS.saleRoom;
     add({
       title: "Sale room: best bid / the mark, marketed let buildings",
       measures: "each broker campaign's first bid list: its best live bid over the building's appraisal (ownedHoldingValue) the month the bids land; hold-world copies every 4 yrs + valueadd's own campaigns",
-      value: `median ${x2(v)} (p10 ${x2(q(ratios, 0.1))} – p90 ${x2(q(ratios, 0.9))}); ${bid.length} lists, ${calls.length - bid.length} campaigns drew no bid; median ${median(bid.map((c) => c.n))} bidders`
+      value: `median ${x2(v)} (p10 ${x2(q(ratios, 0.1))} – p90 ${x2(q(ratios, 0.9))}), typical gap from the mark ${pc(gap)}; ${bid.length} lists, ${calls.length - bid.length} campaigns drew no bid; median ${median(bid.map((c) => c.n))} bidders`
         + ` [${[...new Set(calls.map((c) => c.src))].map((s) => { const b = bid.filter((c) => c.src === s); return `${s}: median ${x2(median(b.map((c) => c.best / c.appr)))} on ${b.length} of ${calls.filter((c) => c.src === s).length}`; }).join("; ")}]`,
-      band: `${lo}–${hi}`, src,
-      verdict: bid.length < 3 ? "NO DATA" : inBand(v, lo, hi) ? "PASS" : "WATCH",
+      band: `median ${lo}–${hi}; typical gap ≤ ${pc(BANDS.gap[1], 0)}`, src: `${src}; ${BANDS.gap[2]}`,
+      verdict: bid.length < 3 ? "NO DATA" : inBand(v, lo, hi) && inBand(gap, ...BANDS.gap) ? "PASS" : "WATCH",
       detail: bid.slice(0, 12).map((c) => `seed ${c.seed} m${c.m} ${c.src} ${c.cls} ${(c.occ * 100).toFixed(0)}% let: best ${x2(c.best / c.appr)} of the mark (${c.n} bids)`),
     });
   }
 
   // 2 ---- the tape
-  const prints = townRuns.map((r) => ({ seed: r.seed, ord: r.town.comps.filter((c) => !c[4] && !c[5]).map((c) => c[2] / c[3]), dist: r.town.comps.filter((c) => c[4]).map((c) => c[2] / c[3]), all: r.town.comps.map((c) => c[2] / c[3]), odd: r.town.odd }));
+  // the opening five years apart: proof.mjs discards them as settling, but the player plays them
+  const wildShare = (rows) => rows.length ? rows.filter((c) => c[2] / c[3] < 0.5 || c[2] / c[3] > 2).length / rows.length : NaN;
+  const prints = townRuns.map((r) => ({ seed: r.seed, rows: r.town.comps, ord: r.town.comps.filter((c) => !c[4] && !c[5]).map((c) => c[2] / c[3]), dist: r.town.comps.filter((c) => c[4]).map((c) => c[2] / c[3]), all: r.town.comps.map((c) => c[2] / c[3]), odd: r.town.odd }));
   {
     const ord = prints.flatMap((p) => p.ord), all = prints.flatMap((p) => p.all);
-    const v = median(ord);
+    const v = median(ord), gap = gapOf(ord);
     const wild = all.length ? all.filter((x) => x < 0.5 || x > 2).length / all.length : NaN;
     // how many of the wild prints are buildings earning nothing on their own roll (going-in cap <= 0)
     const wildRows = townRuns.flatMap((r) => r.town.comps.filter((c) => c[2] / c[3] < 0.5 || c[2] / c[3] > 2));
@@ -213,11 +223,11 @@ function board(runs) {
     add({
       title: "The tape: what the town's buildings sell for / their value",
       measures: "every building that traded in the hold world (street, firms, player): price over the value the index gave it that day (comps.ts `mv`, assetValue); ordinary = marketed, neither distressed nor off-market",
-      value: `ordinary median ${x2(v)} (p10 ${x2(q(ord, 0.1))} – p90 ${x2(q(ord, 0.9))}, ${ord.length} prints); ${pc(wild)} of all ${all.length} prints under half or over twice the value (${pc(wildNoIncome, 0)} of those earn nothing on their own roll)`,
-      band: `${lo}–${hi}; wild prints ≤ ${pc(BANDS.wildPrints[1], 0)}`, src: `${src}; ${BANDS.wildPrints[2]}`,
-      verdict: ord.length < 10 ? "NO DATA" : inBand(v, lo, hi) && inBand(wild, ...BANDS.wildPrints) ? "PASS" : "WATCH",
+      value: `ordinary median ${x2(v)} (p10 ${x2(q(ord, 0.1))} – p90 ${x2(q(ord, 0.9))}, ${ord.length} prints), typical gap ${pc(gap)}; ${pc(wild)} of all ${all.length} prints under half or over twice the value (${pc(wildNoIncome, 0)} of those earn nothing on their own roll)`,
+      band: `ordinary median ${lo}–${hi}; typical gap ≤ ${pc(BANDS.gap[1], 0)}; wild prints ≤ ${pc(BANDS.wildPrints[1], 0)}`, src: `${src}; ${BANDS.gap[2]}; ${BANDS.wildPrints[2]}`,
+      verdict: ord.length < 10 ? "NO DATA" : inBand(v, lo, hi) && inBand(gap, ...BANDS.gap) && inBand(wild, ...BANDS.wildPrints) ? "PASS" : "WATCH",
       detail: [
-        ...prints.map((p) => `seed ${p.seed}: ordinary median ${x2(median(p.ord))} over ${p.ord.length}; wild ${pc(p.all.filter((x) => x < 0.5 || x > 2).length / Math.max(1, p.all.length))} of ${p.all.length}`),
+        ...prints.map((p) => `seed ${p.seed}: ordinary median ${x2(median(p.ord))} over ${p.ord.length}, typical gap ${pc(gapOf(p.ord))}; wild ${pc(wildShare(p.rows))} of ${p.rows.length} (years 1-5 ${pc(wildShare(p.rows.filter((c) => c[0] <= 60)))}, after ${pc(wildShare(p.rows.filter((c) => c[0] > 60)))})`),
         ...prints.flatMap((p) => p.odd.slice(0, 4).map((o) => `seed ${p.seed} m${o.m} ${o.cls} ${o.bbl}: $${o.price.toLocaleString("en-US")} against value $${o.mv.toLocaleString("en-US")} (${x2(o.price / o.mv)}x; land alone $${(o.land ?? 0).toLocaleString("en-US")}; going-in cap ${o.cap}%) ${o.seller} -> ${o.buyer}${o.distress ? " distress" : ""}${o.offMarket ? " off-market" : ""}`)),
       ],
     });

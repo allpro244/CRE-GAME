@@ -1632,8 +1632,21 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     // closures (a twelve-month running mean of the feet lost, `exitAvg`) form
     // again where a start pays (`entry`), and the gap term does what is left —
     // the town growing into, or out of, what its firms hold.
+    // ...A MEAN OF THE YEAR, NOT OF ONE MONTH (2026-11-30). The mean opened
+    // on the game's first month alone (`ex = lost`), and a month's count
+    // entered it at 1/12 every month after: so the first month's closures
+    // weighed twelve times any other's, and were formed again about twelve
+    // times over. One firm is lumpy: measured, seed 12007, one 39k ft office
+    // firm left town at its lease end in month 1 (46k ft of need, against
+    // 0-5k a month after and ~2k a month in the opening's twelve years); the
+    // mean opened at 49k and took two years to decay, new office firms formed
+    // into 0.23M ft of seekers on flat office jobs, office vacancy went 8.9%
+    // to 0.4% in a year and its effective rent +36%. The mean now runs
+    // through the opening's history too (the twelve years `growOpeningStreet`
+    // ticks), so the game opens on the town's own trailing year of closures
+    // and every month counts once. [D: the running mean's own weights.]
     const ex = (e.exitAvg ??= {});
-    if (!opening) ex[k] = ex[k] === undefined ? lost[k] : ex[k]! + (lost[k] - ex[k]!) / 12;
+    ex[k] = ex[k] === undefined ? lost[k] : ex[k]! + (lost[k] - ex[k]!) / 12;
     let form = (k === "industrial" && !opening ? shedMovers : 0)
       // (before the books' first target is read — the game's first two
       // months — the closures are still replaced)

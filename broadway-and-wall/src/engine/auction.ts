@@ -539,6 +539,9 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         ...(seniorHole > 0 && !h.loan?.recourse ? [`${seniorHolder} ${money(seniorHole)}`] : []),
         ...(mezzHole > 0 && !h.mezz?.recourse ? [`${mezzHolder} ${money(mezzHole)}${seniorHole > 0 ? " (first loss)" : ""}`] : []),
       ].join(", ");
+      // A signed note whose guarantee was not called — the whole hole sat in the
+      // other note — is not "non-recourse" paper; say what happened.
+      const notCalled = h.loan?.recourse || h.mezz?.recourse ? "Your guarantee was not called (the hole sat in the note you did not sign for)" : "Non-recourse";
       {
         const ex: Exit = {
           bbl: lot.bbl, address: lot.address, boughtM: h.boughtM, soldM: s.month,
@@ -581,7 +584,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       said(lot.bbl, lot.address, "lostyours", 0, gross, toREO ? lot.holder : roomBuyer!,
         shortfall > 0
           ? (recourse ? `You signed for this one — the ${money(youPay)} deficiency came out of your account.${lenderLoss ? ` ${lenderLoss} written off.` : ""}`
-                      : `Non-recourse, so the lenders ate the ${money(shortfall)}: ${lenderLoss}.`)
+                      : `${notCalled}, so the lenders ate the ${money(shortfall)}: ${lenderLoss}.`)
           : `It cleared the debt and ${money(surplus)} came back to you.`);
       markSponsor(s, recourse ? "deficiency" : "seized", lot.address, recourse ? youPay : shortfall);
       bumpLenderRel(s, lot.holder, -20);
@@ -592,7 +595,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           + (shortfall > 0
             ? recourse
               ? `Recourse: ${money(youPay)} of the ${money(shortfall)} shortfall charged to you.${lenderLoss ? ` Written off: ${lenderLoss}.` : ""}`
-              : `Non-recourse: the ${money(shortfall)} shortfall is written off — ${lenderLoss}.`
+              : `${notCalled}: the ${money(shortfall)} shortfall is written off — ${lenderLoss}.`
             : `Debt cleared; surplus to you ${money(surplus)}.`),
       });
       continue;

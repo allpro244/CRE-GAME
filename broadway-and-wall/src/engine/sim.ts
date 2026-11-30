@@ -1591,7 +1591,7 @@ function tickMonth(
               : `The creditors took ${rec.address} — sold ${fireBuyer ? `to ${fireBuyer} ` : "on credit and listed for the street "}at ${money(gross)}, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark. `)
             + (lien > 0 || release > 0
               ? shortfall > 0
-                ? `Did not cover the ${money(lien)} mortgage${youPay > 0 ? `; recourse shortfall ${money(youPay)} of ${money(shortfall)} charged to you` : `; non-recourse, the lenders wrote off ${money(shortfall)}`}. `
+                ? `Did not cover the ${money(lien)} mortgage${youPay > 0 ? `; recourse shortfall ${money(youPay)} of ${money(shortfall)} charged to you` : `; ${pick.loan?.recourse || pick.mezz?.recourse ? "your guarantee was not called (the hole sat in the note you did not sign for)" : "non-recourse"}, the lenders wrote off ${money(shortfall)}`}. `
                 : `Liens of $${(((lien + release) / 1e6)).toFixed(2)}M repaid; surplus to you ${money(Math.max(0, toBorrower))}. `
               : `Net to you ${money(Math.max(0, toBorrower))} after sale costs${owed > 0 ? ` and ${money(owed)} tax on the gain` : ``}. `)
             + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,

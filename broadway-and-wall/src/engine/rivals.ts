@@ -1593,6 +1593,9 @@ export function jobDelivered(s: GameState, parcels: ParcelTable, bbl: string, fi
  * does not pay.
  */
 function frameBid(s: GameState, r: Rival, j: NonNullable<GameState["cityJobs"]>[number], rec: ParcelRecord): number {
+  // Finishing a frame is building it: a firm bids only for one it would put up
+  // itself (buildsUse), at the margin it builds that use at.
+  if (!buildsUse(r, j.use as DevUse)) return 0;
   const floors = Math.max(1, j.floors || 1);
   const pf = developmentProForma(rec, s.econ, {
     use: j.use as DevUse, floors, coverage: Math.min(1, j.sf / Math.max(1, rec.lotArea * floors)),

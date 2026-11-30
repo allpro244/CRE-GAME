@@ -56,7 +56,7 @@ import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./de
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
   livingRivals, paramsOf, fitOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, firmMargin, capForSpread, landBanker,
+  minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, firmMargin, capForSpread, landBanker, buildsUse,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
 export { VALUATION_SD };
@@ -1861,10 +1861,19 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
 export function landMaxPrice(s: GameState, r: Rival, rec: ParcelRecord): number {
   if (!(rec.lotArea > 0)) return 0;
   const p = paramsOf(r);
-  const builds = p.build > 0;
-  if (!builds && !landBanker(r)) return 0;
   const lr = landRead(rec, s.econ);
   const sc = lr.scheme;
+  // A BUILDER BIDS ITS MARGIN ONLY ON A SCHEME IT WOULD BUILD (rivals.ts
+  // buildsUse, 2026-11-30). The start test (streetRead, firmWouldBuild) stopped
+  // an owner-user reading a flats scheme at its own-premises margin, but its
+  // land number still did: seed 12007, months 12-60, the top land bid on
+  // 10-33 vacant lots a year (12-25% of the lots bid) was an owner-user's
+  // residual at a 0-5% margin on a flats or shop scheme it will not start —
+  // the price the land survey prints and the land round clears at. A firm
+  // that does not build the lot's best use is not this lot's builder: it bids
+  // the option if it banks land, and nothing otherwise, as any non-builder.
+  const builds = p.build > 0 && (!sc || buildsUse(r, sc.use));
+  if (!builds && !landBanker(r)) return 0;
   let own = 0;
   if (sc && sc.psf > 0) {
     const gsf = sc.usable * rec.lotArea;

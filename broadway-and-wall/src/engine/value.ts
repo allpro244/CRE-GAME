@@ -3916,13 +3916,38 @@ export const LOC_YEAR_M = 12;
  * econ.locRisk — a fresh object each month, so a memo keyed on it (the land
  * read) sees the market move. Null until a year of annual changes is seen.
  */
+/**
+ * HOW FULL AN EXPONENTIAL MEMORY STARTED FROM NOTHING IS after `n` entries:
+ * the weight its LOC_MEMORY_M-month average has put on what it has seen. It
+ * reads too calm (and too flat) until it has filled; dividing by this undoes
+ * that. Each band's memory has run for the changes it has entered (`nb`).
+ */
+export function locFill(n: number): number {
+  return 1 - Math.pow(1 - 1 / LOC_MEMORY_M, Math.max(1, n));
+}
+
+/** Each band's count of annual changes, for a record kept before `nb`: the class's count where the band has a variance, else none. */
+export function locBandCounts(seen: { v: number[]; na: number }): number[] {
+  return seen.v.map((v) => v > 0 ? seen.na : 0);
+}
+
 export function locRiskTable(e: Econ, k: BuiltClass): { prem: number[]; g: number[] } | null {
   const seen = e.locSeen?.[k], bk = e.bands?.[k];
   // a year of annual changes before any is believed (two years of watching)
   if (!seen || !bk || !Array.isArray(seen.r) || seen.na < LOC_YEAR_M) return null;
-  // an exponential memory started from nothing reads too calm until it has filled: correct for it
-  const fill = 1 - Math.pow(1 - 1 / LOC_MEMORY_M, seen.na);
-  const sig = seen.v.map((v) => Math.sqrt(Math.max(0, v / fill)) * 100);   // annual, points
+  const nb = seen.nb ?? locBandCounts(seen);
+  // NO RECORD, NO PREMIUM (2026-11-30). A band too thin to be a market
+  // (tickLocBeliefs: under half a per cent of the class's stock) enters no
+  // annual change, so its variance stayed at nothing — and was read as a
+  // perfectly calm submarket and credited about cred x RISK_PRICE x the
+  // class's centre (flats band 2 -0.02 points at month 97, up to -0.15 on
+  // seed 12007). A buyer who has never seen a submarket's record charges
+  // nothing for it either way: no premium, no growth, and out of the centre.
+  const has = (j: number) => bk.stock[j] > 0 && nb[j] > 0;
+  // an exponential memory started from nothing reads too calm until it has
+  // filled: correct for it, each band for its own run (locFill)
+  const sig = seen.v.map((v, j) => Math.sqrt(Math.max(0, v / locFill(nb[j]))) * 100);   // annual, points
+  const gr = seen.g.map((x, j) => x / locFill(nb[j]));
   let w = 0;
   for (let b = 0; b < sig.length; b++) if (bk.stock[b] > 0) w += bk.stock[b];
   if (!(w > 0)) return null;
@@ -3945,15 +3970,16 @@ export function locRiskTable(e: Econ, k: BuiltClass): { prem: number[]; g: numbe
   // (Buhlmann & Straub 1970, the collective estimate); the same for growth.
   let ws = 0, ms = 0, mg = 0;
   for (let j = 0; j < sig.length; j++) {
-    if (!(bk.stock[j] > 0)) continue;
+    if (!has(j)) continue;
     const wz = bk.stock[j] * credOf(j);
-    ws += wz; ms += wz * sig[j]; mg += wz * seen.g[j];
+    ws += wz; ms += wz * sig[j]; mg += wz * gr[j];
   }
+  if (!(ws > 0)) return null;
   ms /= ws; mg /= ws;
   // the growth is a year's change already (tickLocBeliefs)
   return {
-    prem: sig.map((s, j) => bk.stock[j] > 0 ? credOf(j) * RISK_PRICE * (s - ms) : 0),
-    g: seen.g.map((x, j) => bk.stock[j] > 0 ? credOf(j) * (x - mg) / fill : 0),
+    prem: sig.map((s, j) => has(j) ? credOf(j) * RISK_PRICE * (s - ms) : 0),
+    g: gr.map((x, j) => has(j) ? credOf(j) * (x - mg) : 0),
   };
 }
 

@@ -2544,10 +2544,13 @@ export interface Econ {
    * a ten-year memory of how its income has moved against the class's over a
    * year: the mean annual change (`g`, a symmetric growth rate) and its
    * robust variance about that mean (`v`). `n` months watched, `na` annual
-   * changes seen. (A save from before 2026-11-29 carries the monthly record
-   * `li`/`lc` instead; it is started afresh.)
+   * changes seen, `nb` per band the annual changes that band has entered (a
+   * band too thin to be a market enters none: no record). (A save from
+   * before 2026-11-29 carries the monthly record `li`/`lc` instead; it is
+   * started afresh. One from before `nb` reads it as `na` where the band
+   * has a variance, else none.)
    */
-  locSeen?: Partial<Record<BuiltClass, { r: (number | null)[][]; g: number[]; v: number[]; n: number; na: number }>>;
+  locSeen?: Partial<Record<BuiltClass, { r: (number | null)[][]; g: number[]; v: number[]; n: number; na: number; nb?: number[] }>>;
   /**
    * THIS MONTH'S PRICE OF EACH BAND'S LOCATION RISK (value.ts locRiskTable,
    * built from `locSeen` each month): per class and band, the premium in

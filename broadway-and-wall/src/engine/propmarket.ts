@@ -46,7 +46,7 @@ import {
   marketAppraisal, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf,
   useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, DEV_MARGIN, residualScheme, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr,
   leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf,
-  locRiskPremium, locRiskTable, LOC_MEMORY_M, LOC_YEAR_M,
+  locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M,
 } from "./value";
 import { leaseUpMonthsOf } from "./proforma";
 import { uses } from "./mix";
@@ -1486,7 +1486,8 @@ export function tickLocBeliefs(e: Econ): void {
     let prev = seen[k];
     // a record kept the old way (monthly log changes, no year of history) is
     // a different measurement: start the year's record afresh
-    if (!prev || !Array.isArray(prev.r)) prev = seen[k] = { r: [], g: rel.map(() => 0), v: rel.map(() => 0), n: 0, na: 0 };
+    if (!prev || !Array.isArray(prev.r)) prev = seen[k] = { r: [], g: rel.map(() => 0), v: rel.map(() => 0), n: 0, na: 0, nb: rel.map(() => 0) };
+    const nb = (prev.nb ??= locBandCounts(prev));
     prev.n++;
     prev.r.push(rel);
     if (prev.r.length <= LOC_YEAR_M) continue;
@@ -1508,25 +1509,30 @@ export function tickLocBeliefs(e: Econ): void {
     // size. Measured on seed 11 at year 13 (#572's engine), two industrial
     // bands holding 7% of the stock had remembered swings of 640 and 890
     // points a year before this weighing.
-    const fill = 1 - Math.pow(1 - a, Math.max(1, prev.na));
+    // each band's memory has run for the changes IT has entered, not the
+    // class's: a band that grew into a market later is corrected for its own
+    // shorter fill (locFill)
     let vPool = 0, wPool = 0, vX = 0, wX = 0;
     for (let b = 0; b < rel.length; b++) {
       if (!(bk.stock[b] > 0)) continue;
-      if (prev.v[b] > 0) { vPool += prev.v[b] * bk.stock[b]; wPool += bk.stock[b]; }
+      const fb = locFill(nb[b]);
+      if (prev.v[b] > 0) { vPool += prev.v[b] / fb * bk.stock[b]; wPool += bk.stock[b]; }
       const db = d[b];
-      if (typeof db === "number") { vX += (db - prev.g[b] / fill) ** 2 * bk.stock[b]; wX += bk.stock[b]; }
+      if (typeof db === "number") { vX += (db - prev.g[b] / fb) ** 2 * bk.stock[b]; wX += bk.stock[b]; }
     }
     // the scale: the band's own record, the class's pooled record, or — before
     // either exists — the class's spread of annual changes this year
-    vPool = wPool > 0 ? vPool / wPool / fill : wX > 0 ? vX / wX : 0;
+    vPool = wPool > 0 ? vPool / wPool : wX > 0 ? vX / wX : 0;
     for (let b = 0; b < rel.length; b++) {
       const db = d[b];
       if (typeof db !== "number") continue;
-      const eb = db - (prev.na > 0 ? prev.g[b] / fill : 0);
-      const sc = Math.sqrt(Math.max(prev.v[b] / fill, vPool));
+      const fb = locFill(nb[b]);
+      const eb = db - (nb[b] > 0 ? prev.g[b] / fb : 0);
+      const sc = Math.sqrt(Math.max(prev.v[b] / fb, vPool));
       const ec = sc > 0 ? clamp(eb, -HUBER_K * sc, HUBER_K * sc) : eb;
-      prev.g[b] += a * ((prev.na > 0 ? prev.g[b] / fill : 0) + ec - prev.g[b]);
+      prev.g[b] += a * ((nb[b] > 0 ? prev.g[b] / fb : 0) + ec - prev.g[b]);
       prev.v[b] += a * ((sc > 0 ? ec * ec / HUBER_PSI2 : ec * ec) - prev.v[b]);
+      nb[b]++;
     }
     prev.na++;
   }

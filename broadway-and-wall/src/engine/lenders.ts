@@ -1789,6 +1789,24 @@ export function chargeLenderLoss(
 }
 
 /**
+ * A RECOVERY ON A LOSS ALREADY CHARGED (2026-11-30): money a failed
+ * borrower's estate pays a desk after the desk charged the loan off. It comes
+ * back into capital the way the loss went out of it (a bank's CRE slice is
+ * BANK_CRE_SHARE of the whole bank, as in chargeLenderLoss), and the desk's
+ * loss experience is net of it: net charge-offs are what the FDIC reports and
+ * what a desk prices against. Returns what the desk took.
+ */
+export function creditLenderRecovery(s: GameState, lender: string, amt: number, from: string, cls: LossClass = "income"): number {
+  const l = lenderByName(s, lender);
+  if (!l || !(amt > 0)) return 0;
+  const cap1 = Math.round(l.capital + (l.kind === "bank" ? amt * BANK_CRE_SHARE : amt));
+  mleg(s, `bank:${l.name}`, "capital", cap1 - l.capital, "recovery", from);
+  l.capital = cap1;
+  if (l.lossM?.[cls] !== undefined) l.lossM[cls] = Math.max(0, l.lossM[cls]! - amt);
+  return Math.round(amt);
+}
+
+/**
  * THE REO SALE TRUES UP THE CHARGE-OFF (2026-11-07). A desk that takes a
  * building books it at its ask and charges off the rest of the loan; what the
  * building then fetches, less the closing costs of selling it, is what the

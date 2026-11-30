@@ -60,6 +60,20 @@ losses     = what chargeLenderLoss booked this month, each against a named borro
   mortgages against its principal legs and nets every price paid to an
   owner against what the owner received.
 
+- **A failed firm's estate pays its creditors first (2026-11-30).** When a
+  firm fails, `rivals.ts chargeSponsorFailure` charges its desks what an
+  estate sold at forced-sale prices would leave short, and that charge-off
+  now writes the loans down (the mortgage row, the line, a construction
+  balance): the record keeps only what the estate is expected to pay. The
+  desks' charged losses stay on the firm (`Rival.estate`), and `settleEstate`
+  (each month, and at every receiver closing) pays out of the estate's
+  account the line, then those desks pro rata up to what each charged
+  (`lenders.ts creditLenderRecovery`, into capital at the scale the loss
+  left it), then, with the book sold and every creditor whole, the partners.
+  A receiver sale short of a written-down loan is a new loss, not the old one
+  charged again. `test/money-audit.mjs` (ESTATES) fails on a charge-off left
+  on the record at par or on a dead firm holding its creditors' money.
+
 ### Why a bank has no cash account (decided 2026-11-30)
 
 The money audit (fix3/moneyaudit) asked whether the desks need a cash or

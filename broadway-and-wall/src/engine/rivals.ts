@@ -43,7 +43,7 @@ import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
 import { cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
-import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, lenderByName, lenderPressure, reoAsk } from "./lenders";
+import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
@@ -1508,20 +1508,21 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
     if (!rec) continue;
     sale.set(bbl, forcedSalePrice(s, parcels, rec, bbl, assetValue(rec, s.econ, assetGrade(r, rec))));
   }
-  type Claim = { lender: string; amt: number; recourse: boolean; bbl?: string; share: number; paid: number };
+  // (each claim keeps the record it is: the loan the charge-off writes down)
+  type Claim = { lender: string; amt: number; recourse: boolean; bbl?: string; share: number; paid: number; on?: { debt?: number } | { balance: number } | "line" };
   const claims: Claim[] = [];
   for (const j of s.cityJobs ?? []) {
     if (j.firmId !== r.id || !((j.debt ?? 0) > 0)) continue;
-    claims.push({ lender: j.lender ?? CONSTRUCTION_LENDER, amt: j.debt!, recourse: true, bbl: j.bbl, share: 1, paid: 0 });
+    claims.push({ lender: j.lender ?? CONSTRUCTION_LENDER, amt: j.debt!, recourse: true, bbl: j.bbl, share: 1, paid: 0, on: j });
   }
   // The line is its bank's loss, like any other loan, and it is unsecured.
-  if ((r.lineBal ?? 0) > 0 && r.lineBank) claims.push({ lender: r.lineBank, amt: r.lineBal!, recourse: true, share: 1, paid: 0 });
+  if ((r.lineBal ?? 0) > 0 && r.lineBank) claims.push({ lender: r.lineBank, amt: r.lineBal!, recourse: true, share: 1, paid: 0, on: "line" });
   // THE TERM DEBT LANDS ON WHOEVER HOLDS IT. The mortgage record (ledger.ts)
   // names a desk on every one of this firm's financed deeds. A syndicated
   // row's out-of-town participants take their share (no desk here).
   for (const x of Object.values(s.cityLoans ?? {})) {
     if (x.obligorId !== r.id || !(x.balance > 0) || x.heldBy) continue;
-    claims.push({ lender: x.lender, amt: x.balance, recourse: x.klass === "land", bbl: x.bbl, share: x.share ?? 1, paid: 0 });
+    claims.push({ lender: x.lender, amt: x.balance, recourse: x.klass === "land", bbl: x.bbl, share: x.share ?? 1, paid: 0, on: x });
   }
   // Debt the record does not tie to a deed or a desk (a line with no bank
   // named): unsecured, and spread over the live desks by book share, because
@@ -1556,11 +1557,42 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
   const loss = Math.round(Object.values(lossBy).reduce((a, x) => a + x, 0));
   if (loss <= 0) return none;
 
+  // THE CHARGE-OFF WRITES THE LOAN DOWN (2026-11-30). What a desk charges off
+  // leaves its book: the record keeps only what the estate is expected to
+  // pay on it, and what the receiver's sales bring above that comes back to
+  // the desks that took the losses (settleEstate). The loans used to stay on
+  // the record at par after the charge, so a receiver sale that cleared a
+  // mortgage repaid in full a loss already taken, and one that fell short
+  // charged its shortfall a second time (rivalDebt.settleSale).
+  for (const c of claims) {
+    const short = Math.round(Math.max(0, c.amt - c.paid));
+    if (!(short > 0) || !c.on) continue;
+    if (c.on === "line") {
+      const cut = Math.min(short, r.lineBal ?? 0);
+      r.lineBal = (r.lineBal ?? 0) - cut;
+      mleg(s, rk(r), "line", -cut, "chargedOff", `bank:${c.lender}`);
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+    } else if ("balance" in c.on) {
+      const x = c.on, cut = Math.min(short, x.balance);
+      x.balance -= cut;
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+      if (!(x.balance > 0)) { delete s.cityLoans![c.bbl!]; loanBookTouched(); }
+      else loanBookTouched();
+    } else {
+      const j = c.on, cut = Math.min(short, j.debt ?? 0);
+      j.debt = (j.debt ?? 0) - cut;
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+    }
+  }
+  syncDebt(s, r);
+
   let worst = { name: "", amt: 0 };
+  const estate = (r.estate ??= {});
   for (const [name, amt] of Object.entries(lossBy)) {
     const share = Math.round(amt);
     if (share <= 0) continue;
     chargeLenderLoss(s, name, share, { borrower: r.name, id: r.id, cls: "income", how: "firm failed" });
+    estate[name] = (estate[name] ?? 0) + share;
     if (share > worst.amt) worst = { name, amt: share };
   }
   // Only when it is big enough to be a story. A desk taking a hole worth more
@@ -1577,6 +1609,52 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
   // one that leads the workout and puts the relationship out as one ticket —
   // see the receiver's package in tickRivals.
   return { desk: worst.name, owed: Math.max(0, r.debt) };
+}
+
+/**
+ * THE ESTATE PAYS OUT IN ORDER (2026-11-30). A failed firm's receiver sells
+ * its buildings (the receiver listings, the courthouse steps, a stalled
+ * frame's rescue) and every sale's proceeds land in the firm's account after
+ * the loan on the deed is paid (firmSells). That account is the estate's, and
+ * it pays, every month it holds money:
+ *   1. the recourse debt still on the record — the line, at what the
+ *      charge-off left of it (and a land loan's shortfall, which settleSale
+ *      moves onto the line);
+ *   2. the creditors who took losses when the firm failed, pro rata to what
+ *      each charged off, up to that (r.estate): a recovery to its capital;
+ *   3. once the book is sold, nothing is left to build and every creditor
+ *      is whole, its partners.
+ * Before this the money stayed on a firm that no longer existed ("money on
+ * the dead", test/money-audit.mjs) while the desks kept the losses charged
+ * against the same collateral.
+ */
+function settleEstate(s: GameState, r: Rival): void {
+  if (!(r.cash > 0)) return;
+  if ((r.lineBal ?? 0) > 0) {
+    const fromLine = Math.min(r.cash, r.lineBal!);
+    r.lineBal = r.lineBal! - fromLine;
+    r.cash -= fromLine;
+    mleg(s, rk(r), "line", -fromLine, "repay", `bank:${r.lineBank ?? "?"}`);
+    mleg(s, rk(r), "cash", -fromLine, "repay", `bank:${r.lineBank ?? "?"}`);
+    syncDebt(s, r);
+  }
+  const owed = Object.entries(r.estate ?? {}).filter(([, v]) => v > 0);
+  const total = owed.reduce((a, [, v]) => a + v, 0);
+  if (total > 0 && r.cash > 0) {
+    const pay = Math.min(r.cash, total);
+    for (const [name, v] of owed) {
+      const amt = Math.round(pay * v / total);
+      if (!(amt > 0)) continue;
+      // a desk in town books it; the syndicated shares are paid out of town
+      if (!creditLenderRecovery(s, name, amt, rk(r))) mleg(s, rk(r), "cash", -amt, "estate", "x:participants");
+      else mleg(s, rk(r), "cash", -amt, "estate", `bank:${name}`);
+      r.estate![name] = v - amt;
+      r.cash -= amt;
+    }
+  }
+  const creditorsWhole = !Object.values(r.estate ?? {}).some((v) => v > 0.5);
+  const building = (s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+  if (r.cash > 0 && creditorsWhole && !r.bbls.length && !building && !(r.debt > 0)) returnCapital(s, r);
 }
 
 /**
@@ -5516,6 +5594,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
             + `are bidding at foreclosure auctions, small and all cash.`,
         });
       }
+      settleEstate(s, r);
       if (!r.bbls.length) continue;
       // WHAT THE RECEIVER IS CARRYING IT AT. The desks took the whole book
       // against what was still owed, so the basis in any one building is its
@@ -7080,6 +7159,8 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
   }
   noteRealised(s, seller, jv, price, partnersOut);
   settleEmptyBook(s, seller);
+  // a receiver's sale: the estate pays its creditors out of it at the closing
+  if (seller.failedM !== undefined) settleEstate(s, seller);
   return net - partnersOut;
 }
 

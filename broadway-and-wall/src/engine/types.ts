@@ -3659,6 +3659,13 @@ export interface Rival {
    *  and solvent wind-ups. */
   endReason?: "failed" | "absorbed" | "takenPrivate" | "retired" | "woundUp";
   /**
+   * THE ESTATE'S CREDITORS WHO TOOK LOSSES (rivals.ts chargeSponsorFailure,
+   * settleEstate): what each desk charged off when the firm failed and has
+   * not yet recovered, by desk name ("(participants out of town)" for the
+   * syndicated shares). The receiver's proceeds pay these before partners.
+   */
+  estate?: Record<string, number>;
+  /**
    * The month the player bought the whole firm (takeprivate.ts). Set together
    * with `failedM`, because from the street's point of view the firm has
    * stopped existing — but it did not fail, and the table says so.

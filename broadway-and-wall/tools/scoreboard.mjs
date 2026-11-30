@@ -34,10 +34,14 @@
 // the `hold` world: its player is one small buyer among ~80 firms, and its
 // trades are part of the tape a player would see.
 //
-// COST. About 2 s a game month on one core, so a seed is ~1,300 months
-// (~45 min serial). JOBS (default: cores - 1, at most 3) runs worlds side by
-// side; on a shared machine run JOBS=1. Every world is saved to OUT (default a
-// temp dir) as it finishes, so a long run can be re-read with --report.
+// COST. About 2-3 s a game month on one core. A seed is ~630 game months
+// (hold 240 plus five sale-room copies of up to 6 months, hold_lev 240,
+// valueadd 120). Measured 2026-11-30, two seeds, JOBS=1 on a 4-core box shared
+// with two other simulations: 56 min of world time (hold 9-14 min, hold_lev
+// 12-13, valueadd 3-5). JOBS (default: cores - 1, at most 3) runs worlds side
+// by side; on a shared machine run JOBS=1. Every world is saved to OUT
+// (default a temp dir) as it finishes, so a long run can be re-read with
+// --report, and REUSE=1 skips worlds already saved there.
 //
 // A REPORT: it exits 0 whatever the bands say (1 only if a world crashed).
 import { assertFreshBundle } from "../test/fresh.mjs";
@@ -375,7 +379,7 @@ function board(runs) {
     const okMean = per.every((p) => p.mean > 0 && inBand(p.mean, ...BANDS.chargeOffs));
     add({
       title: "Bank charge-offs, % of book a year",
-      measures: "every desk's charge-offs in the year (lenders' chargeOffsTotal, month by month) over the loan book at year end (anon + named book), hold world",
+      measures: "every desk's charge-offs in the year (lenders' chargeOffsTotal, month by month) over the loan book at year end (namedBook: every loan on the record, lenders.ts; the retired anonBook adds only on old saves), hold world",
       value: `mean ${pc(m, 2)}/yr (seeds ${per.map((p) => pc(p.mean, 2)).join(", ")}); worst year ${pc(mx, 2)}`,
       band: `mean above 0 and ≤ ${pc(BANDS.chargeOffs[1], 0)}; worst year ≤ ${pc(BANDS.chargeOffPeak[1], 0)}`,
       src: `${BANDS.chargeOffs[2]}; ${BANDS.chargeOffPeak[2]}; a book that never loses a dollar in 20 years is the other smoke [K]`,

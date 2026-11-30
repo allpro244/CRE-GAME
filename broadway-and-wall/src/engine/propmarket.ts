@@ -649,11 +649,16 @@ function settleRooms(by: Map<string, Chase>, rooms: PursuitRoom[]): void {
     if (!moved) return;
   }
 }
-/** Would the firm keep this deed if it won it: room to spare, or it makes more than the worst deal the firm is winning. */
-function wouldKeep(c: Chase | undefined, gain: number): boolean {
+/**
+ * Would the firm keep this deed if it won it: room to spare, or it makes more
+ * than the worst deal the firm is winning. `k`: its room in the month this
+ * deed would close (rivals.ts dealRoom, read at closesAt) — the deals it is
+ * winning on this month's tape are in the team's hands by then.
+ */
+function wouldKeep(c: Chase | undefined, gain: number, k: number): boolean {
   if (!c) return true;
-  if (c.k <= 0) return false;
-  return c.keep.length < c.k || gain > c.keep[c.keep.length - 1].gain;
+  if (k <= 0) return false;
+  return c.keep.length < k || gain > c.keep[c.keep.length - 1].gain;
 }
 /**
  * A listing written after the month's rooms were drawn (an owner's review
@@ -771,7 +776,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     bid = Math.round(bid / 1000) * 1000;
     if (!(bid > 0)) continue;
     // a deed not on the tape: only if the firm would keep it among the deals it is winning (`pursuits`)
-    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid)) continue;
+    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid, dealRoom(s, r, rec.bbl))) continue;
     // A firm already at its covenant, or with no desk that will take more of
     // its paper, does not get a term sheet and does not bid (rivalBuys).
     const debt = Math.min(view.debtA, b.ltvCap) * bid;
@@ -2071,7 +2076,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;
     if (!(bid > 0)) continue;
-    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid)) continue;
+    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid, dealRoom(s, r, rec.bbl))) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
   bids.sort((x, y) => y.bid - x.bid);

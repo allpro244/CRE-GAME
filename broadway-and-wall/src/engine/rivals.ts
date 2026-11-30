@@ -2510,14 +2510,25 @@ export function boughtLastYear(r: Rival, month: number): number {
  * would buy (propmarket.ts pursuits). The same contracts contractedEquity
  * holds the money for, other than `exceptBbl` (the deed being asked about,
  * whose own contract is the deal in question).
+ *
+ * THE ROOM IS READ AT THE CLOSING (2026-11-30). A team's place is taken when
+ * the deed comes in, so the question for a deal on `exceptBbl` is whether
+ * the team has a place in the month it would close (closesAt): on the tape,
+ * this month's round; on your marketed sale, two months after you take the
+ * bid. It was read this month for both, so a core firm that had used its
+ * quarter would not bid on your sale although the deal closed after a deal
+ * of its quarter had rolled out of it — and once you signed, the same firm
+ * was asked again at the closing on the closing's own month. One rule for
+ * the bid, the signature and the closing.
  */
 export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
   if (!r.sheet) return Infinity;
   const n = dealsPerYear(r.sheet);
+  const at = exceptBbl === undefined ? s.month : closesAt(s, exceptBbl);
   let yr = 0, recent = 0;
   for (const m of Object.values(r.heldSince ?? {})) {
-    if (s.month - m < 12) yr++;
-    if (s.month - m < DEAL_WORK_M) recent++;
+    if (at - m < 12) yr++;
+    if (at - m < DEAL_WORK_M) recent++;
   }
   const signed = contractsSigned(s, r, exceptBbl);
   return Math.max(0, Math.min(n - yr - signed, Math.ceil(n * DEAL_WORK_M / 12) - recent - signed));
@@ -2537,6 +2548,20 @@ function contractsSigned(s: GameState, r: Rival, exceptBbl?: string): number {
 }
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
 export const DEAL_WORK_M = 3;
+/** Months from your taking a bid on a marketed sale to the closing (actions.ts acceptBid): the contract's due diligence and closing, inside DEAL_WORK_M [S~: standard commercial PSA terms]. */
+export const CONTRACT_CLOSE_M = 2;
+/**
+ * THE MONTH A DEAL ON THIS DEED WOULD CLOSE: a signed contract on the date it
+ * names; a bid on a marketed campaign of yours (a call for offers, or its bid
+ * list) CONTRACT_CLOSE_M after you take it; anything else — the tape's round,
+ * an offer you accept, an approach — this month.
+ */
+export function closesAt(s: GameState, bbl: string): number {
+  const sale = s.holdings?.[bbl]?.sale;
+  if (!sale) return s.month;
+  if (sale.offer) return sale.offer.contract ? sale.offer.expiresM : s.month;
+  return sale.bids !== undefined || sale.callM !== undefined ? s.month + CONTRACT_CLOSE_M : s.month;
+}
 
 /**
  * A FIRM DRAWN FROM A PROFILE. Hash-only (no RNG stream), so adding a

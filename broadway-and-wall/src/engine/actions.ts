@@ -13,7 +13,7 @@ import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown
 import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
-import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice } from "./rivals";
+import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, CONTRACT_CLOSE_M } from "./rivals";
 import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
 import { PREMARKET_M, beliefSignals } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
@@ -3206,13 +3206,14 @@ export function acceptBid(
     });
     return { s: next, msg: "They retraded you." };
   }
-  ns.offer = { price: b.price, expiresM: next.month + 2, from: b.name, firmId: b.firmId, contract: true };
+  const closeM = next.month + CONTRACT_CLOSE_M;
+  ns.offer = { price: b.price, expiresM: closeM, from: b.name, firmId: b.firmId, contract: true };
   delete ns.bids;
   next.news.unshift({
     q: next.month, kind: "deal",
-    text: `Under contract · ${rec?.address ?? bbl} · ${b.name} · ${money(b.price)}. Closes ${monthLabel(next.month + 2)}; close early or start a 1031 if you want.`,
+    text: `Under contract · ${rec?.address ?? bbl} · ${b.name} · ${money(b.price)}. Closes ${monthLabel(closeM)}; close early or start a 1031 if you want.`,
   });
-  return { s: next, msg: `Under contract with ${b.name} at ${money(b.price)} — it closes ${monthLabel(next.month + 2)} on its own.` };
+  return { s: next, msg: `Under contract with ${b.name} at ${money(b.price)} — it closes ${monthLabel(closeM)} on its own.` };
 }
 
 /**

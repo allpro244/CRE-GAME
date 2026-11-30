@@ -128,7 +128,12 @@ const v0 = E.platHomesView(g, parcels, tract);
   const owed = Object.values(g.holdings).reduce((t, h) => t + (h.loan?.balance ?? 0), 0);
   const want = honest + other - spent - owed, got = nw1 - nw0;
   console.log(`  net worth ${M(nw0)} -> ${M(nw1)} (${M(got)}); cash spent ${M(spent)} (net of interest earned), lots honestly ${M(honest)}, other land ${M(other)} -> expected ${M(want)}`);
-  if (Math.abs(got - want) > 0.05 * Math.max(honest, spent)) fail(`net worth moved ${M(got)}, the lots and the cash say ${M(want)}`);
+  // The tolerance is 5% of the larger MAGNITUDE moved. `spent` is net of the
+  // interest the balance earned, and on a $25M opening balance held through a
+  // rezoning and a plat (seed 2: months 1-34) the interest outran the land
+  // and the streets: spent read -$0.23M, so 0.05 x max(0, -0.23M) was a
+  // negative tolerance and the check failed with got and want both $0.27M.
+  if (Math.abs(got - want) > 0.05 * Math.max(honest, Math.abs(spent))) fail(`net worth moved ${M(got)}, the lots and the cash say ${M(want)}`);
 }
 const q = v0.quote;
 console.log(`  the house: ${q.sf.toLocaleString()} sf at ${K(q.price)}; vertical ${K(q.vertical)}, overhead ${K(q.overhead)}, selling ${K(q.selling)}, carry ${K(q.carry)}, margin ${K(q.margin)} -> lot ${K(q.residual)} (${(q.residual / q.price * 100).toFixed(1)}% of price; NAHB 13.7%)`);

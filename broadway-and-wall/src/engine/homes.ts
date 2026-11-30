@@ -800,7 +800,7 @@ export function tickHomes(s: GameState, parcels: ParcelTable): void {
           lotCost = Math.round(q.residualPsf * (parcels[bbl]?.lotArea ?? 0) * pm.disc);
           // the land developer who platted it is paid, and its desk released (growth.ts)
           const devBy = s.growth?.platBy?.[parent];
-          landDevSold(s, parent, lotCost, devBy ? `landdev:${devBy}` : "x:market");
+          landDevSold(s, parent, lotCost, `homebuilder:${b.name}`);
           loan = builderPays(s, b, lotCost, LOT_ADVANCE, "lotPurchase", devBy && s.growth?.devs[devBy]?.failedM === undefined ? `landdev:${devBy}` : "x:market");
         }
         if (!bbl) break;

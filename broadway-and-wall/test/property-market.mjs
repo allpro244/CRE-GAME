@@ -84,7 +84,13 @@ function crunch() {
 {
   const named = new Set((g.rivals ?? []).map((r) => r.name));
   let closedRounds = 0, namedBuyers = 0, trades = 0;
+  // the tape as the last month's read saw it: the read is taken at the top of
+  // the month (tickEcon), and the month's later prints trim the oldest ones
+  // once the tape is full (propmarket.ts pushPrint, TAPE_MAX) — so the tape at
+  // the end of the month no longer holds every print the read weighed
+  let readTape = [];
   for (let m = 0; m < 60; m++) {
+    readTape = [...(g.capTape ?? [])];
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
     for (const r of g.rivals ?? []) named.add(r.name);
@@ -107,7 +113,7 @@ function crunch() {
     if (b.slice(0, 3).some((v, i) => v !== g.econ.capFit[k][i])) off++;
     // read at the top of the month (tickEcon), before this month's deals printed
     const z = (p) => [p.x[0] - 0.5, p.x[1] - 0.6, p.x[2] - 0.5, p.kind === "b" ? 1 : 0, p.kind === "t" && p.w >= 1 ? 1 : 0, p.kind === "t" && p.w < 1 ? 1 : 0, p.f ? 1 : 0];   // propmarket.ts zCap: the survey is the reference
-    const pts = g.capTape.filter((p) => p.k === k && p.m > g.month - rd.win && p.m < g.month)
+    const pts = readTape.filter((p) => p.k === k && p.m > g.month - rd.win && p.m < g.month)
       // each print net of the location risk premium it carried (value.ts locRiskPremium; propmarket.ts netCap)
       .map((p) => ({ v: (p.c - (p.lp ?? 0) > 0.5 ? p.c - (p.lp ?? 0) : NaN) * Math.exp(-z(p).reduce((a, v, i) => a + v * b[i], 0)), w: p.w }))
       .filter((p) => Number.isFinite(p.v))

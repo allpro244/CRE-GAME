@@ -5686,7 +5686,20 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // still sell. Without this a credit crunch moved deal volume +5% (it
     // collapsed 70-80% in 2008-09), because forced sellers were most of the
     // tape and none of them could wait.
-    if (forcedBbl && !calledHome && (recycle || r.style !== "merchant")) {
+    //
+    // A MERCHANT WITH NOTHING TO REPAY CAN WAIT TOO (2026-11-30). What
+    // compels a merchant builder is its construction loan; one whose cash
+    // covers the loan on the building (or that has none) is selling because
+    // that is its business, not because a lender is at the door, and it
+    // markets the building or holds it and collects the rent — it does not
+    // take a purse. Its mandate's hold limit is a fund's deadline, so it
+    // waits as a fund at term does (FUND_EXTENSION_M), no longer. Sold as if compelled, with a reserve that only cleared
+    // its loan, seed 12007's tape printed a merchant's new 5,600 sf block of
+    // flats (no debt, $819K cash) at $12,000 against an index of $963K, and
+    // another's new 21,200 sf block at $1.37M against $4.01M (months 24-25).
+    const payoff = forcedBbl ? rowOn(s, r, forcedBbl)?.balance ?? 0 : 0;
+    const merchantFree = r.style === "merchant" && r.cash >= payoff;
+    if (forcedBbl && !calledHome && (recycle || r.style !== "merchant" || merchantFree)) {
       const rec = resolveRec(parcels, s, forcedBbl);
       const due = (r.mandateDueM ??= {});
       const firstDue = due[forcedBbl] ??= s.month;

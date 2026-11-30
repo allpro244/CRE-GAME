@@ -98,6 +98,25 @@ function builderName(s: GameState, k: number): string {
   return `${a} ${b}`;
 }
 
+/**
+ * A NAME NO BUILDER ON THE REGISTER HOLDS. An entrant is a new firm with its
+ * own books; the search through the word lists used to stop after forty tries
+ * and assign the last name tried whether or not it was free, and once a long
+ * region run had used the lists up that wrote the newcomer over a live
+ * builder: its cash, its desk balance and its record replaced by a fresh $3M
+ * firm, its houses carried on under the new one. test/money-audit.mjs, region
+ * map, seed 22: "Red Barn Communities" overwritten in 12 months between
+ * months 87 and 117, $72.4M of cash and $22.7M of construction debt gone from
+ * the record with nothing paid. Past the lists the newcomer is numbered.
+ */
+function freshBuilderName(s: GameState, h: HomesState, also?: Set<string>): string {
+  const taken = (n: string) => !!h.builders[n] || !!also?.has(n);
+  let k = 0, name = builderName(s, k);
+  while (taken(name) && k < 40) name = builderName(s, ++k);
+  for (let i = 2; taken(name); i++) name = `${builderName(s, k)} ${i}`;
+  return name;
+}
+
 function homesOf(s: GameState): HomesState {
   s.homes ??= { units: {}, builders: {} };
   return s.homes;
@@ -589,8 +608,7 @@ function failBuilder(s: GameState, parcels: ParcelTable, b: HomeBuilder): void {
   // ANOTHER BUILDER BUYS THE BOOK from the desk, on its own money and loan
   let nb: HomeBuilder | undefined;
   if (worthOf.size && price > 0) {
-    let k = 0, name = builderName(s, k);
-    while (h.builders[name] && k < 40) name = builderName(s, ++k);
+    const name = freshBuilderName(s, h);
     nb = h.builders[name] = newBuilder(s, name);
     for (const u of units) {
       const paid = Math.round(worthOf.get(u.bbl) ?? 0);
@@ -742,8 +760,7 @@ export function tickHomes(s: GameState, parcels: ParcelTable): void {
       const existing = [...here].sort()[0];
       if (existing && !canEnter) name = existing;
       else {
-        let k = 0; name = builderName(s, k);
-        while ((h.builders[name] || here.has(name)) && k < 40) name = builderName(s, ++k);
+        name = freshBuilderName(s, h, here);
         h.builders[name] = newBuilder(s, name);
       }
       if (!want) here.add(name);

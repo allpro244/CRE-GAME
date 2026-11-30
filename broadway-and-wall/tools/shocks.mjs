@@ -70,7 +70,8 @@ function record(E, g, city, shocks, sample, capRead) {
   // the sum of their values today. A deed torn down reads zero, as it should.
   //
   // THE INCOME CHANNEL, `inc.<class>`: the same sample, the same appraiser,
-  // with the class cap read (`econ.capRate`, `econ.capFit`) held at the
+  // with the class cap read (`econ.capRate`, `econ.capFit`, and the price of
+  // each band's location risk, `econ.locRisk`) held at the
   // snapshot's in both twins. The cap read is an index of the month's closed
   // prints (propmarket.ts tickCapRead), and this town closes 0-3 a class a
   // month: measured in run 1, one print moved the control's office cap
@@ -83,7 +84,7 @@ function record(E, g, city, shocks, sample, capRead) {
   // rents, occupancy, the tax rate, opex, the rolls, the land under it — is
   // the twin's own.
   if (sample) {
-    const ex = capRead ? { ...e, capRate: capRead.capRate, capFit: capRead.capFit } : e;
+    const ex = capRead ? { ...e, capRate: capRead.capRate, capFit: capRead.capFit, locRisk: capRead.locRisk } : e;
     for (const [out, econ] of [[row.val, e], [row.inc, ex]]) for (const k of CLASSES) {
       let v = 0;
       for (const b of sample[k] ?? []) {
@@ -167,7 +168,8 @@ async function childRun() {
     ctx.ctrl = JSON.parse(readFileSync(cp, "utf8")).rows;
   }
   // the capital market's read at the snapshot, held for the `inc` channel
-  const capRead = { capRate: structuredClone(g.econ.capRate), capFit: structuredClone(g.econ.capFit), lots: bbls.filter((_, j) => j % LOT_PANEL_EVERY === 0) };
+  // (the price of each band's location risk is part of that read: value.ts capRateFor adds it)
+  const capRead = { capRate: structuredClone(g.econ.capRate), capFit: structuredClone(g.econ.capFit), locRisk: structuredClone(g.econ.locRisk), lots: bbls.filter((_, j) => j % LOT_PANEL_EVERY === 0) };
   const rows = [record(E, g, city, shocks, snap.sample, capRead)];
   let resurrect = 0;
   const t0 = Date.now();

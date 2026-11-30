@@ -2520,6 +2520,14 @@ export function boughtLastYear(r: Rival, month: number): number {
  * of its quarter had rolled out of it — and once you signed, the same firm
  * was asked again at the closing on the closing's own month. One rule for
  * the bid, the signature and the closing.
+ *
+ * A LIVE BID OR OFFER ON YOUR DESK HOLDS ITS PLACE TOO (2026-11-30), as it
+ * holds its cheque (contractedEquity): one set of deals in hand, dealsInHand,
+ * for the money and the team. Counting only signed contracts, a firm bid on
+ * your building with its last place, filled that place on the tape the next
+ * month, and stood on a bid it could not close: seed 4242, 13 let buildings
+ * marketed at month 6 and each live bid checked monthly for a year, 210 of
+ * 558 bid-months came from a firm with no place left for the deal.
  */
 export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
   if (!r.sheet) return Infinity;
@@ -2530,21 +2538,32 @@ export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
     if (at - m < 12) yr++;
     if (at - m < DEAL_WORK_M) recent++;
   }
-  const signed = contractsSigned(s, r, exceptBbl);
-  return Math.max(0, Math.min(n - yr - signed, Math.ceil(n * DEAL_WORK_M / 12) - recent - signed));
+  const inHand = dealsInHand(s, r, exceptBbl).length;
+  return Math.max(0, Math.min(n - yr - inHand, Math.ceil(n * DEAL_WORK_M / 12) - recent - inHand));
 }
-/** The firm's signed, unclosed contracts (dealRoom): a number that beat your best and final, and your building under contract to it. */
-function contractsSigned(s: GameState, r: Rival, exceptBbl?: string): number {
-  let k = 0;
+/**
+ * THE DEALS A FIRM HAS IN HAND, other than the one on `exceptBbl`: its
+ * standing offer, live bid or signed contract on each of your buildings (at
+ * the highest of its numbers there), and each number of its that beat your
+ * best and final on a listing, which closes at the month's round. Each holds
+ * the cheque its closing will write (contractedEquity) and a place in the
+ * firm's team (dealRoom) until it closes or lapses.
+ */
+function dealsInHand(s: GameState, r: Rival, exceptBbl?: string): { bbl: string; price: number }[] {
+  const out: { bbl: string; price: number }[] = [];
+  for (const h of Object.values(s.holdings ?? {})) {
+    if (h.bbl === exceptBbl) continue;
+    const o = h.sale?.offer;
+    let price = o && o.firmId === r.id ? o.price : 0;
+    for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === r.id) price = Math.max(price, b.price);
+    if (price > 0) out.push({ bbl: h.bbl, price });
+  }
   for (const li of s.listings ?? []) {
     const f = li.final;
-    if (f && f.firmId === r.id && f.px !== undefined && f.lost !== undefined && f.m >= s.month - 1 && li.bbl !== exceptBbl) k++;
+    if (!f || f.firmId !== r.id || f.px === undefined || f.lost === undefined || li.bbl === exceptBbl || f.m < s.month - 1) continue;
+    out.push({ bbl: li.bbl, price: f.px });
   }
-  for (const h of Object.values(s.holdings ?? {})) {
-    const o = h.sale?.offer;
-    if (o?.contract && o.firmId === r.id && h.bbl !== exceptBbl) k++;
-  }
-  return k;
+  return out;
 }
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
 export const DEAL_WORK_M = 3;
@@ -6358,8 +6377,7 @@ export function rivalCanClose(
  */
 export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, exceptBbl?: string): number {
   let held = 0;
-  for (const h of Object.values(s.holdings ?? {})) {
-    const o = h.sale?.offer;
+  for (const d of dealsInHand(s, r, exceptBbl)) {
     // A STANDING OFFER IS MONEY SPOKEN FOR, not only a signed contract. A buyer
     // that has put a number to the player earmarks the equity for it — it shows
     // proof of funds with the offer — and does not spend the same cheque on
@@ -6375,10 +6393,11 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
     // 4242 (test/visible-buyers), once the REITs could raise (OWN_POOLS), the
     // one bidder on a $489K block of flats bid $497K, bought four apartment
     // buildings on the tape the same month, and withdrew when you took its bid.
-    if (h.bbl === exceptBbl) continue;
-    let price = o && o.firmId === r.id ? o.price : 0;
-    for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === r.id) price = Math.max(price, b.price);
-    if (!(price > 0)) continue;
+    //
+    // SO IS THE NUMBER THAT BEAT YOUR BEST AND FINAL on a listing (actions.ts
+    // buyListing, 2026-11-29): the firm signed at it, and it closes at the
+    // month's round, so the equity is held until then.
+    //
     // WHAT THE CLOSING WILL TAKE (2026-11-30): the cheque on the loan the
     // desks would write this firm at the closing (contractCheque, the
     // closing's own sizing), not the price at the firm's target leverage. The
@@ -6388,15 +6407,7 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
     // 12007, 18 let buildings marketed at month 6 and each live bid checked
     // monthly for a year: 180 of 761 bid-months came from a firm that could
     // no longer fund the closing it had bid for.
-    held += contractCheque(s, parcels, r, h.bbl, price);
-  }
-  // SO IS THE NUMBER THAT BEAT YOUR BEST AND FINAL on a listing (actions.ts
-  // buyListing, 2026-11-29): the firm signed at it, and it closes at the
-  // month's round, so the equity is held until then.
-  for (const li of s.listings ?? []) {
-    const f = li.final;
-    if (!f || f.firmId !== r.id || f.px === undefined || f.lost === undefined || li.bbl === exceptBbl || f.m < s.month - 1) continue;
-    held += contractCheque(s, parcels, r, li.bbl, f.px);
+    held += contractCheque(s, parcels, r, d.bbl, d.price);
   }
   return held;
 }

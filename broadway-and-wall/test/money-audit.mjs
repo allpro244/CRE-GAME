@@ -194,6 +194,7 @@ const coverage = new Map();         // class|field -> legs seen
 const interestBooked = new Map(), interestPaid = new Map();   // year -> $
 const depositsVsCash = [];          // {seed, yr, deposits, cash}
 const dormant = [];                 // {seed, what, n, cash}: money left on agents that no longer exist
+const noncash = new Map();          // "class cat" -> {n, d}: debt that moved with no cash
 
 const addFlow = (cls, yr, key, d) => {
   let y = flowsByClass.get(cls); if (!y) flowsByClass.set(cls, (y = new Map()));
@@ -237,6 +238,7 @@ for (const seed of SEEDS) {
       legSum.set(id, (legSum.get(id) ?? 0) + l.d);
       coverage.set(`${classOf(l.a)}|${l.f}`, (coverage.get(`${classOf(l.a)}|${l.f}`) ?? 0) + 1);
       // sources and uses: every leg, by class, year, direction, category and the other side's class
+      if (l.f === "debt") { const k = `${classOf(l.a)} ${l.cat}`; const e = noncash.get(k) ?? { n: 0, d: 0 }; e.n++; e.d += l.d; noncash.set(k, e); }
       if (l.f === "cash" || l.f === "capital") addFlow(classOf(l.a), yr, `${l.d >= 0 ? "in " : "out"} ${l.cat} ${l.cp.startsWith("x:") ? l.cp : classOf(l.cp)}`, l.d);
     }
     const ids = new Set([...before.keys(), ...after.keys(), ...legSum.keys()]);
@@ -400,6 +402,8 @@ for (const sd of SEEDS) {
   console.log(`    ${" ".repeat(11)} agents' cash ${rows.map((x) => (x.cash / 1e6).toFixed(0).padStart(7)).join("")}`);
 }
 
+console.log(`  debt that moved with no cash, over the run (count, $M; + owed more, - owed less):`);
+for (const [k, e] of [...noncash.entries()].sort((a, b) => Math.abs(b[1].d) - Math.abs(a[1].d))) console.log(`    ${k.padEnd(34)} ${String(e.n).padStart(6)}  ${(e.d / 1e6).toFixed(3).padStart(10)}`);
 console.log(`  money left on agents that no longer exist, at the end:`);
 for (const d of dormant) if (d.n) console.log(`    seed ${String(d.seed).padEnd(6)} ${d.what.padEnd(28)} ${String(d.n).padStart(4)} agents  ${M(d.cash)}`);
 

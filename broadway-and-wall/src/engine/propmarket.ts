@@ -539,9 +539,12 @@ export function finalRound<T extends { price: number; walk: number; dropped?: bo
  * town's 40 developers and merchant builders have no sheet). A real acquirer
  * bids on many more deals than it closes: a marketed sale draws several
  * first-round bids, an average of 6.5 per property over 67 marketed hotel,
- * office and retail sales [S: "Double Round Auctions", AEA annual meeting
- * paper, 2015], and one of them closes. So a buyer's bids run several to
- * each deal it closes.
+ * office and retail sales [S~: Kallberg, Liu & Nowak, "An Empirical Analysis
+ * of Double Round Auctions", Real Estate Economics 49(2), 2021, pp. 531-555,
+ * first given as an AEA meeting paper; the 67-property sample is in the
+ * published abstract, the 6.5 bids per property is not and is unchecked
+ * against the paper], and one of them closes. So a buyer's bids run several
+ * to each deal it closes.
  *
  * WHO CLOSES WHAT, with no firm winning more than it can close. Each month
  * the tape's listings go to their rooms as the street would bid them, every

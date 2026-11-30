@@ -811,6 +811,8 @@ export function tickHolders(
       debt: 0, bbls: [...book], targetLtv: heirStyle === "family" ? 0.30 : 0.62,
       bornM: s.month, basis: Math.round(bookVal),
       heldSince: Object.fromEntries(book.map((b) => [b, s.month])),
+      // inherited, not bought: its team has done no deal yet (rivals.ts teamLoad)
+      deals: [],
     };
     if (!s.rivals) s.rivals = [];
     s.rivals.push(firm);

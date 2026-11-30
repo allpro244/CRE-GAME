@@ -1,0 +1,111 @@
+// THE ACQUISITION TEAM'S ROOM (rivals.ts dealRoom, packageRoom; 2026-11-30).
+//
+// A firm digests N deals a year (competitorTraits.ts dealsPerYear) and works
+// a quarter of them at once (dealRoom, DEAL_WORK_M). Two holes let a firm
+// past that:
+//  - a SIGNED CONTRACT (a number that beat your best and final, li.final; your
+//    building under contract to it, sale.offer.contract) held no place in
+//    the team until its deed was stamped, and the closing paths (rivalBuys'
+//    named buyer, rivalCanClose) did not ask, so a firm could fill the slot
+//    on the tape in between and close one deal over its quarter;
+//  - a PORTFOLIO was held to nothing. It is one transaction (one free slot to
+//    start) with every building's diligence (room in the year's count for
+//    all its deeds), and the team then works its buildings `slots` at a time
+//    (notePackage), starting nothing else meanwhile.
+// And the count is what the team DID (Rival.deals, noteDeal), not what the
+// firm still holds: a sale forgot the deed and gave the place back.
+// Read at month 0 on a constructed load; no draw.
+//
+//   pnpm engine && node test/deal-room.mjs
+import { assertFreshBundle } from "./fresh.mjs";
+assertFreshBundle();
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+const HERE = dirname(fileURLToPath(import.meta.url));
+const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
+
+let bad = 0;
+const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
+
+const C = loadCity(0, E.normalizeParcels);
+const parcels = JSON.parse(JSON.stringify(C.parcels));
+const g = E.firstListings(E.newGame(12007, parcels), parcels, C.bbls);
+const r = E.livingRivals(g).find((x) => x.sheet && E.dealsPerYear(x.sheet) >= 5 && !x.stressMs);
+if (!r) throw new Error("FAIL  no firm of five deals a year or more on seed 12007");
+const N = E.dealsPerYear(r.sheet), slots = Math.ceil(N / 4);
+r.cash = 1e9;                       // the test is the team, not the purse
+r.deals = [];
+console.log(`\nTHE TEAM — ${r.name} (${r.style}): ${N} deals a year, ${slots} at once\n`);
+check(E.dealRoom(g, r) === slots, `an idle team has its quarter's room (${E.dealRoom(g, r)})`);
+
+// A listing the firm could close on today, chosen before its team is loaded.
+const pick = g.listings.map((li) => ({ li, rec: E.resolveRec(parcels, g, li.bbl) }))
+  .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0 && E.rivalCanClose(g, parcels, r, x.rec, x.li.ask));
+if (pick.length < 2) throw new Error(`FAIL  need two listings ${r.name} can close on at month 0 (found ${pick.length})`);
+const [A, B] = pick;
+
+console.log("\nA SIGNED CONTRACT HOLDS ITS PLACE FROM THE SIGNATURE\n");
+A.li.final = { m: g.month, first: A.li.ask, lost: A.li.ask, firmId: r.id, px: A.li.ask };
+check(E.dealRoom(g, r) === slots - 1, `a number that beat your best and final takes a place (room ${slots} -> ${E.dealRoom(g, r)})`);
+check(E.dealRoom(g, r, A.li.bbl) === slots, "...but not against its own closing");
+g.holdings.__contract = { bbl: "__contract", sale: { ask: 1, listedM: 0, offer: { price: 1, expiresM: 2, firmId: r.id, contract: true } } };
+check(E.dealRoom(g, r) === slots - 2, `your building under contract to it takes one too (room ${E.dealRoom(g, r)})`);
+delete g.holdings.__contract;
+
+console.log("\nA FULL TEAM CLOSES NOTHING MORE, ON ANY PATH\n");
+for (let i = 0; i < slots - 1; i++) E.noteDeal(r, `__deed${i}`, g.month);
+check(E.dealRoom(g, r, B.li.bbl) === 0, `a quarter's deals in hand, with the signed contract (room ${E.dealRoom(g, r, B.li.bbl)})`);
+check(!E.rivalCanClose(g, parcels, r, B.rec, B.li.ask), "rivalCanClose: no free place in its team, no close");
+const before = JSON.stringify(r.bbls);
+check(E.rivalBuys(g, parcels, B.rec, B.li.ask, r) === null && JSON.stringify(r.bbls) === before, "rivalBuys with the firm named (a bid taken, a call, a signed final) refuses it too");
+check(E.dealRoom(g, r, A.li.bbl) === 1 && E.rivalCanClose(g, parcels, r, A.rec, A.li.ask), "the signed deal itself still closes: its place was held for it");
+delete A.li.final;
+
+console.log("\nA PORTFOLIO: ONE TRANSACTION, EVERY BUILDING'S DILIGENCE\n");
+r.deals = [];
+check(E.packageRoom(g, r, N) && !E.packageRoom(g, r, N + 1), `room in the year's count for every deed: ${N} yes, ${N + 1} no`);
+for (let i = 0; i < slots; i++) E.noteDeal(r, `__deed${i}`, g.month);
+check(!E.packageRoom(g, r, 2), "no free slot to start it, no package");
+r.deals = [];
+const k = slots * 2 + 1;
+const book = Array.from({ length: k }, (_, i) => `__pkg${i}`);
+for (const b of book) E.noteDeal(r, b, g.month);
+E.notePackage(r, book, g.month);
+const done = g.month + 3 * Math.ceil(k / slots);
+check(r.deals.every((d) => d.to === done), `${k} buildings, ${slots} at a time over three months each: in hand to month ${done}`);
+const at = (m) => E.dealRoom({ ...g, month: m }, r);
+check(at(g.month + 3) === 0 && at(done - 1) === 0, `the team starts nothing else meanwhile (room ${at(g.month + 3)} at +3, ${at(done - 1)} at month ${done - 1})`);
+check(at(done) === Math.min(N - k, slots), `then the year's count is what is left (room ${at(done)} = min(${N} - ${k}, ${slots}))`);
+
+console.log("\nA DEAL DONE STAYS DONE: SELLING THE DEED DOES NOT GIVE THE PLACE BACK\n");
+r.deals = []; r.heldSince = {};
+E.noteDeal(r, "__flip", g.month); r.heldSince.__flip = g.month;
+const held = E.dealRoom(g, r);
+delete r.heldSince.__flip;                     // sold (forgetDeed): the hold clock goes, the work does not
+check(E.dealRoom(g, r) === held && held === slots - 1, `bought and sold in the month: room ${held} before the sale, ${E.dealRoom(g, r)} after`);
+check(E.dealRoom({ ...g, month: g.month + 3 }, r) === slots && E.dealRoom({ ...g, month: g.month + 11 }, r) === Math.min(N - 1, slots), "the quarter frees it after three months; the year's count keeps it for twelve");
+
+console.log("\nA FIRM'S FIRST DEAL IS ONE DEAL\n");
+// Every path stamps heldSince before it logs the deal; a firm with no log yet
+// starts its log from heldSince (an older save), and the deed it just took
+// must not go in twice.
+delete r.deals; r.heldSince = {};
+const idle = E.dealRoom(g, r);
+r.heldSince.__first = g.month;
+E.noteDeal(r, "__first", g.month);
+check(r.deals.length === 1 && E.dealRoom(g, r) === idle - 1, `one deed, one place (log ${r.deals.length}, room ${idle} -> ${E.dealRoom(g, r)})`);
+
+console.log("\nA DEED THAT COMES WITH A COMPANY IS NOT THE TEAM'S DEAL\n");
+// A merger, a take-private or a family's split moves the deeds with the firm
+// (transferDeed, deal false): one corporate transaction, not a building's
+// diligence and closing.
+delete r.deals; r.heldSince = {};
+const before2 = E.dealRoom(g, r);
+const donor = E.livingRivals(g).find((x) => x !== r && x.bbls.length >= slots + 1);
+if (!donor) throw new Error("FAIL  no firm with a book to absorb on seed 12007");
+for (const b of [...donor.bbls]) E.transferDeed(g, b, r, 0, false);
+check(E.dealRoom(g, r) === before2 && (r.deals ?? []).length === 0, `${donor.name}'s ${donor.bbls.length === 0 ? "whole " : ""}book absorbed: room ${before2} -> ${E.dealRoom(g, r)}`);
+
+console.log(bad ? `\n${bad} FAILED` : "\ndeal-room: OK");
+process.exit(bad ? 1 : 0);

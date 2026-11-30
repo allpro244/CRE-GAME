@@ -873,7 +873,7 @@ export function canCarryAnother(s: GameState, r: Rival): boolean {
  * taken, a rescued frame added to the taker while the dead sponsor kept it.
  * Strip it from whoever has it, pay them if there is a price, then record it.
  */
-export function transferDeed(s: GameState, bbl: string, to: Rival, price: number) {
+export function transferDeed(s: GameState, bbl: string, to: Rival, price: number, deal = true) {
   for (const r of s.rivals ?? []) {
     if (r === to || !r.bbls.includes(bbl)) continue;
     // A deed that moves at a price is a sale like any other (firmSells: the
@@ -889,11 +889,21 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
     // record (rivalDebt.settleSale) — the debt it secured stays owed, on the line.
     settleSale(s, r, bbl, 0);
   }
-  if (!to.bbls.includes(bbl)) to.bbls.push(bbl);
+  const arrived = !to.bbls.includes(bbl);
+  if (arrived) to.bbls.push(bbl);
+  // A deed that comes with a company (a merger, a take-private, a family's
+  // split: `deal` false) is not its acquisition team's deal: one corporate
+  // transaction, not a building's diligence and closing. Start the log
+  // before the hold clock is stamped, or the fallback (dealLog) reads the
+  // deed back in from heldSince.
+  if (!deal) to.deals ??= dealLog(to);
   // WHEN THE DEED ARRIVED. A hold period is the difference between a family
   // office and a private-equity fund, and it cannot be modelled without
   // knowing how long each building has actually been owned.
   (to.heldSince ??= {})[bbl] = s.month;
+  // A deal for its team only if the deed came from somebody else: its own
+  // building opening (jobDelivered) is not one.
+  if (arrived && deal) noteDeal(to, bbl, s.month);
 }
 
 /**
@@ -1034,6 +1044,11 @@ export function claimJob(
     if (!canCarryAnother(s, r)) return false;
     // A firm with a sheet also runs no more jobs than its Capacity allows.
     if (r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
+    // ...AND BUYS THE SITE WITH A FREE PLACE IN ITS TEAM, as it buys a lot on
+    // the tape (propmarket.ts landBidRound): seed 12007, months 1-120, the
+    // player idle, O'Hare & Daughters (two deals a year) took a third site
+    // in twelve months this way at month 84.
+    if (!r.bbls.includes(bbl) && dealRoom(s, r, bbl) <= 0) return false;
     // A JOB HAS TO FIT THE FIRM. Nobody with twelve million of equity starts a
     // sixty-million-dollar tower, and a shop that does it anyway is not a
     // developer, it is a casualty.
@@ -2527,16 +2542,39 @@ export function boughtLastYear(r: Rival, month: number): number {
  */
 export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
   if (!r.sheet) return Infinity;
-  const n = dealsPerYear(r.sheet);
+  const t = teamLoad(s, r, exceptBbl);
+  return Math.max(0, Math.min(t.n - t.yr, t.slots - t.recent));
+}
+
+/**
+ * WHAT THE ACQUISITION TEAM HAS ON (dealRoom, packageRoom): its year's count
+ * `n`, the deals it works at once (`slots`, a quarter of a year's), the deeds
+ * it took in the last twelve months (`yr`) and the deeds still in its hands
+ * now (`recent`): a single deal for DEAL_WORK_M from its deed, a package's
+ * deeds until its work is done (notePackage).
+ *
+ * ...AND EVERY CONTRACT IT HAS SIGNED AND NOT YET CLOSED (2026-11-30). A
+ * signed deal is the team's from the signature: the diligence and the
+ * closing are the work. Counted only once the deed was stamped, a contract
+ * left its slot free until the round, so a firm that signed at its number
+ * on a listing (actions.ts buyListing, li.final) or under contract on your
+ * building (acceptBid, sale.offer.contract) could fill the slot on the tape
+ * in between and close one deal over its quarter — and the closing paths
+ * (rivalBuys' named buyer, rivalCanClose) did not ask. The same contracts
+ * contractedEquity holds the money for, other than `exceptBbl` (the deed
+ * being asked about).
+ */
+function teamLoad(s: GameState, r: Rival, exceptBbl?: string): { n: number; slots: number; yr: number; recent: number } {
+  const n = dealsPerYear(r.sheet!);
   let yr = 0, recent = 0;
-  for (const m of Object.values(r.heldSince ?? {})) {
-    if (s.month - m < 12) yr++;
-    if (s.month - m < DEAL_WORK_M) recent++;
+  for (const d of dealLog(r)) {
+    if (s.month - d.m < 12) yr++;
+    if (s.month < d.to) recent++;
   }
   const signed = contractsSigned(s, r, exceptBbl);
-  return Math.max(0, Math.min(n - yr - signed, Math.ceil(n * DEAL_WORK_M / 12) - recent - signed));
+  return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + signed, recent: recent + signed };
 }
-/** The firm's signed, unclosed contracts (dealRoom): a number that beat your best and final, and your building under contract to it. */
+/** The firm's signed, unclosed contracts (teamLoad): a number that beat your best and final, and your building under contract to it. */
 function contractsSigned(s: GameState, r: Rival, exceptBbl?: string): number {
   let k = 0;
   for (const li of s.listings ?? []) {
@@ -2548,6 +2586,62 @@ function contractsSigned(s: GameState, r: Rival, exceptBbl?: string): number {
     if (o?.contract && o.firmId === r.id && h.bbl !== exceptBbl) k++;
   }
   return k;
+}
+
+/**
+ * CAN THE TEAM TAKE ON A PACKAGE OF `k` DEEDS NOW (2026-11-30). A portfolio
+ * is one transaction — one letter, one contract, one committee — but its
+ * diligence is every building's: title, survey, environmental, condition and
+ * the leases, repeated for each asset [S~: AZ Big Media, "A due diligence
+ * checklist for commercial real estate portfolio acquisitions"; Akin Gump,
+ * portfolio-sale issues on top of a single-asset sale's], and each deed is a
+ * closing. So it needs one free slot to start, and room in the year's count
+ * for all k deeds; the team then works the k buildings at its own pace,
+ * `slots` at a time (notePackage), and starts nothing else meanwhile — the
+ * longer underwriting a portfolio takes, paid in the team's time. Portfolio
+ * buyers were held to nothing: measured (seed 12007, months 1-120, the
+ * player idle) Ferro Construction, a seven-a-year merchant builder, took 4,
+ * 8, 5, 7 and 8 deeds in packages at months 49, 75, 85, 87 and 107 — twelve
+ * in one quarter — and Harbour Employees' Pension, four a year, eight in
+ * month 96.
+ */
+export function packageRoom(s: GameState, r: Rival, k: number): boolean {
+  if (!r.sheet) return true;
+  const t = teamLoad(s, r);
+  return t.n - t.yr >= k && t.slots - t.recent >= 1;
+}
+
+/** A package's deeds stay in the team's hands until it has worked them all, `slots` at a time over DEAL_WORK_M each (packageRoom). Mutates the firm. */
+export function notePackage(r: Rival, bbls: string[], month: number): void {
+  if (!r.sheet || !bbls.length) return;
+  const to = month + DEAL_WORK_M * Math.ceil(bbls.length / Math.ceil(dealsPerYear(r.sheet) * DEAL_WORK_M / 12));
+  for (const d of (r.deals ??= dealLog(r))) if (d.m === month && bbls.includes(d.bbl)) d.to = to;
+}
+
+/**
+ * WHAT THE TEAM DID, NOT WHAT THE FIRM STILL HOLDS (2026-11-30). teamLoad
+ * read the deeds in `heldSince`, which a sale forgets (forgetDeed), so a
+ * firm that bought and sold within the year had its place back: seed 12007,
+ * the player idle, Harbour Employees' Pension (four a year, one at a time)
+ * bought off-market at month 29, the deed was gone by month 31, and it
+ * bought on the tape at 31 and again at 34 and 37 — four deals in nine
+ * months and five in twelve. Every deed a firm takes is logged here, at
+ * the one line each path stamps its arrival, and kept for a year.
+ * Mutates the firm.
+ */
+export function noteDeal(r: Rival, bbl: string, month: number): void {
+  // ...once. Every path stamps heldSince before it calls here, so a firm's
+  // first deal, read off heldSince (dealLog, no log yet), was already in the
+  // log it started from and went in twice: a two-a-year firm's first deed
+  // took its whole year.
+  const log = dealLog(r).filter((d) => (month - d.m < 12 || month < d.to) && !(d.bbl === bbl && d.m === month));
+  log.push({ m: month, to: month + DEAL_WORK_M, bbl });
+  r.deals = log;
+}
+/** The firm's deal log; a firm from a save before it existed starts from the deeds it holds (heldSince), each a single deal. */
+function dealLog(r: Rival): NonNullable<Rival["deals"]> {
+  if (r.deals) return r.deals;
+  return Object.entries(r.heldSince ?? {}).map(([bbl, m]) => ({ m, to: m + DEAL_WORK_M, bbl }));
 }
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
 export const DEAL_WORK_M = 3;
@@ -3341,11 +3435,26 @@ function streetQuartileEquity(s: GameState): number | undefined {
  */
 function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
   const { product, pitch } = firmEntryPitch(s);
-  if (!(product > 0 && pitch > 0)) return;
+  if (!(product > 0 && pitch > 0)) {
+    // A RAISE IN FLIGHT DIES WITH THE WINDOW, as a first close's does
+    // (maybeNewFirm): the LPs who were leaning in when buildings out-earned
+    // the money do not close once they stop doing so.
+    for (const r of livingRivals(s)) {
+      if (!r.fundRaise) continue;
+      delete r.fundRaise;
+      s.news.unshift({ q: s.month, kind: "event", text: `${r.name} has shelved its fund raise: the street is not backing real estate funds right now.` });
+    }
+    return;
+  }
   const street = streetFiveYearReturn(s);
   const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined);
   const pool = investorPool(s);
   for (const r of livingRivals(s)) {
+    // A SPONSOR'S FUND ON THE ROAD closes when its time is up (below).
+    if (r.fundRaise) {
+      if (s.month - r.fundRaise.m >= RAISE_M) closeSponsorFund(s, r, raising(r));
+      continue;
+    }
     if (!raising(r)) continue;
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
@@ -3379,37 +3488,78 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
       s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
       continue;
     }
-    // A SPONSOR'S FUND, on the ladder
+    // A SPONSOR'S FUND, on the ladder. It goes on the road (2026-11-30); it
+    // does not close the month the trigger trips.
+    //
+    // NOT UNTIL THE LAST ONE IS LARGELY SPENT. The trigger above reads the
+    // whole firm; the LPA's successor-fund clause reads the fund: no new fund
+    // until the current one has invested or reserved 70-80% of its
+    // commitments or its investment period has ended [S: ILPA Principles 3.0
+    // (2019); Proskauer, "Successor Funds" (2021)] — the same 25% the trigger
+    // uses, read off the fund's own ledger (fundDeployed), and the same
+    // period the player's vehicle runs (fund.ts FUND_INVEST_M, ended early by
+    // its LPs' review, rivalPeriodOpen). A firm with no ledger — the opening
+    // roster, mid-life and fully invested — has only the firm's own test.
+    if (r.uncalled !== undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0
+      && rivalPeriodOpen(s, r) && r.fundDeployed < (1 - SUCCESSOR_DRY_SHARE) * r.fundSize!) continue;
     if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;
     const rec = fiveYearReturn(s, r);
     const w = rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
-    const want = prior * w;
-    const equity = Math.round(Math.min(want, bandAvail));
-    if (!(equity > 0) || equity < 0.25 * prior) continue;
-    drawRivalRaise(s, equity, ids);
-    // Commitments, not cash: the reserve is held back for follow-ons, the
-    // middle of the 30-50% practice the founders' first close draws from.
-    const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
-    r.cash += equity - uncalled;
-    mleg(s, rk(r), "cash", equity - uncalled, "raise", "x:lp");
-    mleg(s, rk(r), "uncalled", Math.max(0, r.uncalled ?? 0) + uncalled - (r.uncalled ?? 0), "commit", "x:lp");
-    r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
-    r.fundSize = equity;
-    r.fundM = s.month;
-    // A new fund, a new ledger and a new investment period for its LPs to review.
-    r.fundDeployed = 0;
-    delete r.fundEndM;
-    r.funds = (r.funds ?? 1) + 1;
-    // in the words of the money it is
-    const what = r.style === "reit" ? `completed a share offering of ${money(equity)}`
-      : r.style === "core" ? `took in ${money(equity)} of new commitments`
-      : r.style === "family" ? `drew ${money(equity)} more from the family`
-      : `closed its Fund ${r.funds} at ${money(equity)}`;
-    milestone(s, r, r.style === "reit" || r.style === "core" || r.style === "family" ? `Raised ${money(equity)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})` : `Closed Fund ${r.funds} at ${money(equity)}`);
-    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
+    const want = Math.round(prior * w);
+    // The LPs it would pitch have to be there to pitch (a raise too small to
+    // be a fund is not a raise: the founders' quarter-of-a-close rule).
+    if (!(want > 0) || Math.min(want, bandAvail) < 0.25 * prior) continue;
+    // ON THE ROAD FOR AS LONG AS A FUND TAKES TO RAISE: RAISE_M, the time a
+    // first close takes (maybeNewFirm) [S~: Preqin, closed-end real estate
+    // funds 14.2-19.8 months to a final close, 2010-2015]. Measured before
+    // (seed 12007, months 1-120, the player idle): a sponsor whose dry powder
+    // fell under the trigger closed a fund that same month, so the raise was
+    // as fast as the deals that spent it — Chandler & Roe closed funds at
+    // months 52 and 63, Stonecutter at 24 and 36, Ferro at 49 and 62; 21
+    // sponsor closes, $195M. After: 12, $151M, the closest pair 16 months
+    // apart (a $2.5M fund 75% invested in its first deal, which the clause
+    // allows).
+    r.fundRaise = { m: s.month, target: want };
+    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} is on the road raising its Fund ${(r.funds ?? 1) + 1}, a ${money(want)} target.` });
   }
+}
+
+/**
+ * A SPONSOR'S FUND COMES OFF THE ROAD (maybeSuccessorFunds): RAISE_M months
+ * after launch it closes at what the pools its band opens hold now, up to the
+ * target — nothing is drawn from them before the close, as with a
+ * deal-by-deal raise (raise.ts) — or it fails: the sponsor is in trouble
+ * (`ok` false: its LPs do not close into a stressed firm), or the money left
+ * is under a quarter of the last fund (the founders' rule).
+ */
+function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
+  const target = r.fundRaise!.target;
+  delete r.fundRaise;
+  const ids = INVESTOR_TYPES.filter((t) => bandIdx(rivalBand(s, r)) >= bandIdx(t.band)).map((t) => t.id);
+  const prior = r.fundSize ?? Math.max(0, eqOf(r));
+  const equity = ok ? Math.round(Math.min(target, ids.reduce((a, id) => a + poolLeft(s, id), 0))) : 0;
+  if (!(equity > 0) || equity < 0.25 * prior) {
+    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} came off the road without a fund: ${ok ? "its investors had committed elsewhere" : "its investors would not close into a firm in trouble"}.` });
+    return;
+  }
+  drawRivalRaise(s, equity, ids);
+  // Commitments, not cash: the reserve is held back for follow-ons, the
+  // middle of the 30-50% practice the founders' first close draws from.
+  const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
+  r.cash += equity - uncalled;
+  mleg(s, rk(r), "cash", equity - uncalled, "raise", "x:lp");
+  mleg(s, rk(r), "uncalled", uncalled, "commit", "x:lp");
+  r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
+  r.fundSize = equity;
+  r.fundM = s.month;
+  // A new fund, a new ledger and a new investment period for its LPs to review.
+  r.fundDeployed = 0;
+  delete r.fundEndM;
+  r.funds = (r.funds ?? 1) + 1;
+  milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
+  s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
 }
 /**
  * THE TOWN'S BUILT STOCK AT ITS APPRAISAL: every income deed in the city at
@@ -3960,6 +4110,9 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
   let taker: Rival | undefined, top = price;
   for (const r of livingRivals(s)) {
     if (r.id === j.firmId || paramsOf(r).build < 0.3 || !(r.cash > price + toFinish * 0.4 + 2_000_000 * (s.econ.cpi ?? 1))) continue;
+    // A frame is a deed like any other: the taker needs a free place in its
+    // acquisition team (dealRoom), as every other closing path asks.
+    if (dealRoom(s, r, j.bbl) <= 0) continue;
     const bid = frameBid(s, r, j, recJ);
     if (bid >= top) { taker = r; top = bid; }
   }
@@ -6092,7 +6245,15 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       r.emptyMs = 0;
     } else if (r.failedM === undefined && r.bbls.length === 0 && (r.debt ?? 0) <= 0 && (r.cash ?? 0) >= 0 && !(r.stressMs)) {
       const everDeployed = (r.basis ?? 0) > 0 || (r.distributed ?? 0) > 0 || (r.aum ?? 0) > 0;
-      const dryPowderGone = (r.uncalled ?? 0) <= 0 && (s.month - (r.fundM ?? r.bornM ?? 0)) > 36;
+      // Dry powder is what it may still call for a deal (dealCallable): none
+      // left, or its investment period over. An empty firm has no building
+      // to call follow-ons for, so commitments it can no longer call for a
+      // purchase are not powder. Reading only the uncalled balance, a blind
+      // pool that never bought kept its clock at 0 for ever on a crumb of
+      // commitments: seed 22, months 113-192, Ravensworth Development (a REIT
+      // born at month 85) with $255 uncalled, and on the capital2 merge
+      // Moresby & Co. (born 71) with $11,544 from month 100 to the end.
+      const dryPowderGone = dealCallable(s, r) <= 0 && (s.month - (r.fundM ?? r.bornM ?? 0)) > 36;
       if (everDeployed || dryPowderGone) {
         r.emptyMs = (r.emptyMs ?? 0) + 1;
         if (r.emptyMs > 24) {
@@ -6517,6 +6678,15 @@ export function rivalBuys(
     // A hard rule is not waived because the firm was asked: an ONLY-office
     // shop does not close on a warehouse whoever rang it.
     if (prefer.sheet && fitOf(s, parcels, prefer, rec, !!s.listings.find((l) => l.bbl === rec.bbl)?.distress) <= 0) return null;
+    // ...nor its acquisition team's capacity (dealRoom): a firm that bid, was
+    // rung or signed still needs a free place in its team to close. This
+    // path skipped it, and the firms an owner's call reached (offmarket.ts)
+    // closed past it: seed 12007, months 1-60, the player idle, 7 of 45
+    // off-market deeds took a firm over its quarter's count and 7 over its
+    // year's — Harbor Point (seven a year, two at once) its third deal in
+    // three months at month 3, Beacon Net Lease (two a year) its third in
+    // twelve at month 7.
+    if (dealRoom(s, prefer, rec.bbl) <= 0) return null;
     const fin0 = drawFor(prefer);
     if (prefer.cash + fin0.call + fin0.draw < fin0.need) return null;
   }

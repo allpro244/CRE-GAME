@@ -37,7 +37,7 @@ import { FACILITY_MIN_ASSETS } from "./facility";
 import { sponsorStanding } from "./sponsor";
 import { money } from "./money";
 import { purseOf, partnerShare } from "./vehicles";
-import { livingRivals, deployRamp, noteDeployed } from "./rivals";
+import { livingRivals, deployRamp, noteDeployed, packageRoom, notePackage, noteDeal } from "./rivals";
 import { hash01 } from "./competitorTraits";
 import { packageCanClose, packageFinance } from "./portfoliosale";
 import { financePackage } from "./rivalDebt";
@@ -634,6 +634,9 @@ export function acceptPortfolioBid(
     ? (s.rivals ?? []).find((r) => r.id === bid.firmId)
     : livingRivals(s).find((r) => r.name === bid.name);
   if (!firm0 || firm0.failedM !== undefined) return { s, err: `${bid.name} is not on the street any more — there is nobody to close with.` };
+  if (!packageRoom(s, firm0, ps.bbls.filter((b) => s.holdings[b]).length)) {
+    return { s, err: `${bid.name}'s acquisitions team has taken on other deals since it bid and cannot work the book now.` };
+  }
   if (!packageCanClose(s, parcels, firm0, ps.bbls.filter((b) => s.holdings[b]), bid.price)) {
     return { s, err: `${bid.name} cannot fund ${money(bid.price)} for the book any more.` };
   }
@@ -780,7 +783,9 @@ export function acceptPortfolioBid(
     for (const b of live) {
       if (!winner.bbls.includes(b)) winner.bbls.push(b);
       (winner.heldSince ??= {})[b] = next.month;
+      noteDeal(winner, b, next.month);
     }
+    notePackage(winner, live, next.month);
     logFirm(next, winner, "buy", `Bought ${live.length} buildings from ${firmShort(next)} as one portfolio`, live[0], bid.price);
   }
   delete next.portfolioSale;

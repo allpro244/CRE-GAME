@@ -679,7 +679,7 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
       mleg(s, rk(raider), "debt", j.debt ?? 0, "assumed", rk(t));
       j.firmId = raider.id;
     }
-    for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0);
+    for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0, false);
     syncDebt(s, raider);
     raider.cash += q.cash - q.ask - fees;
     mleg(s, rk(raider), "cash", q.cash, "takeover", rk(t));

@@ -41,7 +41,7 @@ import { genRentRoll, depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { bumpLenderRel, loanLender } from "./debt";
 import { saleTaxQuote, transferGroundLeaseOffBook } from "./actions";
 import { takeDeed, FILE_COST } from "./notes";
-import { clearRivalClaims, forgetDeed, noteLost, markAsset, noteDeployed } from "./rivals";
+import { clearRivalClaims, forgetDeed, noteLost, markAsset, noteDeployed, noteDeal } from "./rivals";
 import { dropDeed, originateRow, syncDebt } from "./rivalDebt";
 import { reinstateFundedForeclosures } from "./workout";
 import { spendable, fundAndBook } from "./credit";
@@ -311,6 +311,7 @@ function thirdPartyTakes(s: GameState, _parcels: ParcelTable, rec: ParcelRecord,
     // anything the firm legitimately holds, so it always won the "oldest
     // holding" contest and went straight back on the tape.
     (r.heldSince ??= {})[rec.bbl] = s.month;
+    noteDeal(r, rec.bbl, s.month);
     r.basis = Math.round((r.basis ?? 0) + px);
     return r.name;
   }
@@ -565,6 +566,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         if (toREO) {
           holderFirm.bbls.push(lot.bbl);
           (holderFirm.heldSince ??= {})[lot.bbl] = s.month;
+          noteDeal(holderFirm, lot.bbl, s.month);
           holderFirm.basis = Math.round((holderFirm.basis ?? 0) + (held?.paid ?? gross));
           if (held) held.payoff = 0;
         } else if (held) {

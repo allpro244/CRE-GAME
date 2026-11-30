@@ -3502,6 +3502,20 @@ export interface Rival {
   fundEndM?: number;
   /** How many funds the firm has raised on this street (1 when unset). */
   funds?: number;
+  /**
+   * A SPONSOR'S SUCCESSOR FUND ON THE ROAD (rivals.ts maybeSuccessorFunds):
+   * the month it launched and the size it went out for. It closes RAISE_M
+   * months after launch, sized by what the pools hold then, or fails; one
+   * raise at a time.
+   */
+  fundRaise?: { m: number; target: number };
+  /**
+   * THE DEALS ITS ACQUISITION TEAM TOOK ON in the last twelve months (rivals.ts
+   * noteDeal, teamLoad): the month of each deed and the month the team is done
+   * with it — DEAL_WORK_M for a single deal, longer for a package's deeds
+   * (notePackage). A deed sold since still counts: the work was done.
+   */
+  deals?: { m: number; to: number; bbl: string }[];
   /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
   ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */

@@ -56,7 +56,7 @@ import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./de
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
   livingRivals, paramsOf, fitOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, firmMargin, capForSpread, landBanker,
+  minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, firmMargin, capForSpread, landBanker,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
 export { VALUATION_SD };
@@ -1776,7 +1776,9 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
     && s.month - (r.bornM ?? 0) >= PACKAGE_TRACK_M
     && !bbls.some((b) => ownerOf(s, b) === r)
     && recs.every((rec) => !paramsOf(r).classes || paramsOf(r).classes!.includes(rec.class))
-    && (!r.sheet || recs.every((rec) => fitOf(s, parcels, r, rec, distress) > 0)));
+    && (!r.sheet || recs.every((rec) => fitOf(s, parcels, r, rec, distress) > 0))
+    // ONE TRANSACTION, EVERY BUILDING'S DILIGENCE: a team with room for the book (rivals.ts packageRoom)
+    && packageRoom(s, r, recs.length));
   const n = firms.length;
   const out: PackageBid[] = [];
   for (const r of firms) {

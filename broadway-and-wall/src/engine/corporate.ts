@@ -40,7 +40,7 @@ function absorb(s: GameState, from: Rival, into: Rival) {
     mleg(s, rk(into), "debt", j.debt ?? 0, "assumed", rk(from));
     j.firmId = into.id;
   }
-  for (const bbl of [...from.bbls]) transferDeed(s, bbl, into, 0);
+  for (const bbl of [...from.bbls]) transferDeed(s, bbl, into, 0, false);
   into.cash += from.cash;
   mleg(s, rk(into), "cash", from.cash, "absorbed", rk(from));
   mleg(s, rk(from), "cash", -from.cash, "absorbed", rk(into));
@@ -201,7 +201,7 @@ function successions(s: GameState, parcels: ParcelTable) {
           mleg(s, rk(twin), "debt", row.balance, "split", rk(r));
           row.obligorId = id; loanBookTouched();
         }
-        transferDeed(s, b, twin, 0);
+        transferDeed(s, b, twin, 0, false);
       }
       twin.basis = Math.round((r.basis ?? 0) * half.length / Math.max(1, half.length + r.bbls.length));
       r.basis = Math.max(0, (r.basis ?? 0) - twin.basis);

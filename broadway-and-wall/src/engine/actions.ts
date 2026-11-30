@@ -13,7 +13,7 @@ import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown
 import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
-import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice } from "./rivals";
+import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom } from "./rivals";
 import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
 import { PREMARKET_M, beliefSignals } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
@@ -3473,6 +3473,9 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
   const buyer = offer.pkg ? undefined : streetBuyerOf(s, offer);
   if (!offer.pkg) {
     if (!buyer) return { s, err: `${offer.from ?? "That buyer"} is not on the street any more — there is nobody to close with.` };
+    if (dealRoom(s, buyer, bbl) <= 0) {
+      return { s, err: `${buyer.name}'s acquisitions team has taken on as many deals as it can work right now; it cannot close yours.` };
+    }
     if (!rivalCanClose(s, parcels, buyer, rec, offer.price)) {
       return { s, err: `${buyer.name} cannot fund the close at ${money(offer.price)} any more.` };
     }

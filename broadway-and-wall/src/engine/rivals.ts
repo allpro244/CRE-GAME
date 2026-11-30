@@ -453,7 +453,41 @@ export function firmHurdle(s: GameState, r: Rival, plan: { yieldOnCost: number; 
   // the desks write less (dev.ts equityStretch); a firm that builds on its own
   // money does not.
   const stretch = buildsWithoutBank(r.style) ? 1 : stretchIn ?? equityStretch(s);
-  return hurdleAt(plan, firmMargin(r, s.month, plan.exitCap) * stretch) * (withOutlook ? outlookMult(s, r, use, plan.months) : 1);
+  // A plan's exitCap is a percent (the tax-loaded exit yield, dev.ts
+  // planDevelopment); firmMargin reads a holder's spread against a decimal
+  // cap, as every other caller passes it (capForSpread; land bid at
+  // exitYieldPct / 100). Passed as a percent, a 100-200bp spread over a 7.5
+  // "cap" read as a 0.1-0.3% margin, and every family, core, REIT and
+  // offshore builder in town broke ground at no margin at all (seed 12007,
+  // month 120: 228 of 334 vacant lots "built" by the street on today's rent
+  // where the trade margin passed 4).
+  return hurdleAt(plan, firmMargin(r, s.month, plan.exitCap / 100) * stretch) * (withOutlook ? outlookMult(s, r, use, plan.months) : 1);
+}
+/**
+ * A FIRM THAT BUILDS TO HOLD BUILDS WHAT IT WOULD HOLD (2026-11-30). A thin
+ * margin is a holder's reason to build: an owner-user puts up its own
+ * premises at 0-5% (MARGIN_BAND) because it occupies them, a core fund or
+ * REIT at a spread over the cap because it keeps the income. Neither is a
+ * reason to put up a building of a kind it would never buy: an owner-user's
+ * mandate is office and industrial (BASE), and streetRead let it read every
+ * vacant lot's flats scheme at its own-premises margin -- seed 12007, month
+ * 120, one owner-user at 1.6% was the best builder in town on 159 of 347
+ * vacant lots on today's rent; at month 12, 42 of 398, of which 32 were not
+ * office or industrial. A firm
+ * whose mandate buys land (a merchant builder, a developer) or names no
+ * classes builds any use; one whose mandate lists only standing classes
+ * builds those. Mixed use leads with its flats, as the lean reads it.
+ */
+export function buildsUse(r: Rival, use: DevUse): boolean {
+  const k = use === "mixed" ? "multifamily" : use;
+  // An owner-user's premises are the classes a company occupies (its style
+  // row: office and industrial), whatever its trait sheet lets it BUY -- a
+  // sheet's class list is a buying mandate and usually carries land, which
+  // is how it gets a site for its own building, not a licence to put up flats.
+  if (r.style === "owneruser") return !!BASE.owneruser.classes?.includes(k);
+  const cl = paramsOf(r).classes;
+  if (!cl || cl.includes("land")) return true;
+  return cl.includes(k);
 }
 /** Whether this firm would break ground on the plan — financed its own way. */
 export function firmWouldBuild(s: GameState, r: Rival, plan: { yieldOnCost: number; exitCap: number; months: number }, use: DevUse, financeable: boolean): boolean {
@@ -461,6 +495,7 @@ export function firmWouldBuild(s: GameState, r: Rival, plan: { yieldOnCost: numb
   // whose sheet says it builds is a builder.
   if (!(buildAppetite(r) > 0)) return false;
   if (!financeable && !buildsWithoutBank(r.style)) return false;
+  if (!buildsUse(r, use)) return false;
   return firmHurdle(s, r, plan, use) >= 1;
 }
 //
@@ -519,6 +554,7 @@ export function streetRead(
   for (const r of livingRivals(s)) {
     if (!(buildAppetite(r) > 0)) continue;
     if (!financeable && !buildsWithoutBank(r.style)) continue;
+    if (!buildsUse(r, use)) continue;
     // ONLY BUILDERS WHO CAN TAKE A JOB THIS MONTH (2026-10-10). This read
     // every living firm's margin, including firms at their live-job limit,
     // in arrears or out of cash. A site cleared on their numbers, nobody

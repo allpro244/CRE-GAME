@@ -5247,7 +5247,7 @@ function teardownKids(
  * stated shape parameter, not a fitted one. The filing is the same survey,
  * title and counsel the player pays (actions.ts mergeCost).
  */
-function assembledLandBasis(s: GameState, parcels: ParcelTable, bbl: string, kids: string[]): number {
+export function assembledLandBasis(s: GameState, parcels: ParcelTable, bbl: string, kids: string[]): number {
   const ask = (b: string) => { const r = resolveRec(parcels, s, b)!; return ownerAskPsf(r, s.econ) * r.lotArea; };
   const kidsAsk = kids.reduce((a, k) => a + ask(k), 0);
   const total = ask(bbl) + (1 + ASSEMBLY_PREMIUM) * kidsAsk + (45_000 + 30_000 * (kids.length + 1)) * s.econ.costIdx;

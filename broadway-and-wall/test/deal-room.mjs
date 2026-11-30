@@ -86,5 +86,15 @@ delete r.heldSince.__flip;                     // sold (forgetDeed): the hold cl
 check(E.dealRoom(g, r) === held && held === slots - 1, `bought and sold in the month: room ${held} before the sale, ${E.dealRoom(g, r)} after`);
 check(E.dealRoom({ ...g, month: g.month + 3 }, r) === slots && E.dealRoom({ ...g, month: g.month + 11 }, r) === Math.min(N - 1, slots), "the quarter frees it after three months; the year's count keeps it for twelve");
 
+console.log("\nA FIRM'S FIRST DEAL IS ONE DEAL\n");
+// Every path stamps heldSince before it logs the deal; a firm with no log yet
+// starts its log from heldSince (an older save), and the deed it just took
+// must not go in twice.
+delete r.deals; r.heldSince = {};
+const idle = E.dealRoom(g, r);
+r.heldSince.__first = g.month;
+E.noteDeal(r, "__first", g.month);
+check(r.deals.length === 1 && E.dealRoom(g, r) === idle - 1, `one deed, one place (log ${r.deals.length}, room ${idle} -> ${E.dealRoom(g, r)})`);
+
 console.log(bad ? `\n${bad} FAILED` : "\ndeal-room: OK");
 process.exit(bad ? 1 : 0);

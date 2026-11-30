@@ -2610,7 +2610,11 @@ export function notePackage(r: Rival, bbls: string[], month: number): void {
  * Mutates the firm.
  */
 export function noteDeal(r: Rival, bbl: string, month: number): void {
-  const log = dealLog(r).filter((d) => month - d.m < 12 || month < d.to);
+  // ...once. Every path stamps heldSince before it calls here, so a firm's
+  // first deal, read off heldSince (dealLog, no log yet), was already in the
+  // log it started from and went in twice: a two-a-year firm's first deed
+  // took its whole year.
+  const log = dealLog(r).filter((d) => (month - d.m < 12 || month < d.to) && !(d.bbl === bbl && d.m === month));
   log.push({ m: month, to: month + DEAL_WORK_M, bbl });
   r.deals = log;
 }

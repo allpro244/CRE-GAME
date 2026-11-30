@@ -45,7 +45,7 @@ function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: strin
     return { text: `${soon.length} lease${soon.length === 1 ? " ends" : "s end"} by ${monthLabel(soon[soon.length - 1].endM)} · ${sf(feet)}`, tab: "leasing" };
   }
   const r = rec.class !== "land" && rec.bldgArea > 0 ? occRead(rec, h) : null;
-  if (r && r.lettableOcc < 0.6) return { text: `${occLabel(r)} occupied`, tab: "leasing" };
+  if (r && r.lettableOcc < 0.6) return { text: `${occLabel(r)} let`, tab: "leasing" };   // the lettable read is "let"; "occupied" is the physical (appraisal) basis
   return null;
 }
 
@@ -109,7 +109,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               title={`${listing && !h ? "Ask" : "Appraisal"} ÷ ${sf(rec.bldgArea)} gross`} />}
             {h
               ? (d !== null
-                ? <Fig k="DSCR" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`Covenant ${(h.loan?.minDSCR ?? 0).toFixed(2)}× · cash flow ${usd(noiYr - dsYr)} / yr`} />
+                ? <Fig k="DSCR (last 12 months)" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`The last 12 months' NOI over a year of debt service · covenant ${(h.loan?.minDSCR ?? 0).toFixed(2)}×, tested each quarter end · cash flow ${usd(noiYr - dsYr)} / yr`} />
                 : <Fig k="Cash flow / yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI / yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>

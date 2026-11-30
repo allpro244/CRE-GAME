@@ -7,6 +7,12 @@
 // keeps it, so a failing desk stops lending but never seizes a deposit. And a
 // claim on a receiver already carried by an OLD save still pays out, books as
 // a balance-sheet inflow and closes the cash identity.
+//
+// The failure itself is dated by law since 2ce24f99: a bank is closed once
+// its capital is gone after the month's income is booked, or 90 days after it
+// goes critically undercapitalised (12 U.S.C. 1831o(h)(3); lenders.ts). So the
+// loop below moves the calendar a month per tick; a regulator's 90 days never
+// pass on a frozen clock.
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,8 +33,14 @@ const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) fa
   const bank = E.bankOf(s);
   const yr = () => s.books?.find((b) => b.yr === Math.floor(s.month / 12)) ?? { ga: 0, bought: 0 };
   const nw0 = E.netWorth(s, parcels), cash0 = s.cash, b0 = { ...yr() };
-  for (let i = 0; i < 400 && bank.failedM === undefined; i++) { bank.capital = -1; E.tickLenders(s); }
-  ok(bank.failedM !== undefined, `${bank.name} failed`);
+  const m0 = s.month;
+  for (let i = 0; i < 400 && bank.failedM === undefined; i++) {
+    bank.capital = -1;
+    E.tickLenders(s);
+    if (bank.failedM === undefined) s.month++;
+  }
+  ok(bank.failedM !== undefined && bank.failedM - m0 <= 3,
+    `${bank.name} failed (${bank.failedM === undefined ? "never" : bank.failedM - m0} months after going critical: the 90-day rule, 12 U.S.C. 1831o(h)(3))`);
   ok(s.cash === cash0, "the firm's cash is untouched");
   ok(!(s.receivership ?? []).length, "no claim on a receiver");
   const b1 = yr();

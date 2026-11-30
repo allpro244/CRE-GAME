@@ -28,7 +28,7 @@
 // here ever asks for a second click.
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { AuctionLot, AuctionResultRow, Exit, GameState, Holding, Rival } from "./types";
-import { logBooks, moveDeposit, monthLabel, nextJulyAfter, cloneState, closeDeedLedger, autoLeaseOnClose } from "./types";
+import { logBooks, moveDeposit, monthLabel, nextJulyAfter, cloneState, closeDeedLedger, autoLeaseOnClose, mleg, rk } from "./types";
 import { rng, rrange } from "./market";
 import { bidRound } from "./propmarket";
 import { openReoPortfolio } from "./portfoliosale";
@@ -37,11 +37,11 @@ import { lenderPressure, lenderByName, chargeLenderLoss, lenderConstitution } fr
 import { markSponsor } from "./sponsor";
 import { recordComp } from "./comps";
 import { firmShort } from "./firm";
-import { genRentRoll, depositsOn } from "./leasing";
-import { bumpLenderRel } from "./debt";
+import { genRentRoll, depositsOn, settleDeedPayablesAtExit } from "./leasing";
+import { bumpLenderRel, loanLender } from "./debt";
 import { saleTaxQuote, transferGroundLeaseOffBook } from "./actions";
 import { takeDeed, FILE_COST } from "./notes";
-import { clearRivalClaims, forgetDeed, noteLost, markAsset } from "./rivals";
+import { clearRivalClaims, forgetDeed, noteLost, markAsset, noteDeployed, noteDeal } from "./rivals";
 import { dropDeed, originateRow, syncDebt } from "./rivalDebt";
 import { reinstateFundedForeclosures } from "./workout";
 import { spendable, fundAndBook } from "./credit";
@@ -112,6 +112,7 @@ export function tickBankForeclosures(s: GameState, parcels: ParcelTable) {
     const equity = collateralAsIs(rec, s.econ, Math.max(0.15, Math.min(0.95, r.occ ?? 0.6))) - f.debt;
     if (canFund && ((r.stressMs ?? 0) === 0 || equity > cure)) {
       r.cash -= cure;
+      mleg(s, rk(r), "cash", -cure, "cure", `bank:${s.cityLoans?.[f.bbl]?.lender ?? "?"}`);
       s.bankFcls.splice(i, 1);
       // Reinstating IS paying the arrears: the row is current again, or the
       // desk would file on the same missed months next tick.
@@ -166,6 +167,7 @@ export function tickBankForeclosures(s: GameState, parcels: ParcelTable) {
       const capAfter = l.book > 0 ? (l.capital - loss) / Math.max(1, l.book - row.balance) : 1;
       const lastMod = (row as { modM?: number }).modM;
       if (noi >= ioCoupon && (lastMod === undefined || s.month - lastMod >= 24)) {
+        mleg(s, rk(r), "debt", Math.round(row.balance + ioCoupon / 12 * (row.arrearsMs ?? 0)) - row.balance, "interestCapitalised", `bank:${row.lender}`);
         row.balance = Math.round(row.balance + ioCoupon / 12 * (row.arrearsMs ?? 0));
         row.arrearsMs = 0;
         row.maturityM = Math.max(row.maturityM, s.month) + 12;
@@ -297,15 +299,19 @@ function thirdPartyTakes(s: GameState, _parcels: ParcelTable, rec: ParcelRecord,
   {
     const equity = Math.min(r.cash, Math.round(px * 0.35));
     r.cash -= equity;
+    mleg(s, rk(r), "cash", -px, "purchase", "x:auction");
+    noteDeployed(r, equity);
     r.bbls.push(rec.bbl);
     // Bought on the steps with a desk's money behind it, on the deed.
-    originateRow(s, r, rec.bbl, px - equity, Math.max(px, collateralAsIs(rec, s.econ, 0.6)), 0, { klass: rec.class, condition: "worn" });
+    const row = originateRow(s, r, rec.bbl, px - equity, Math.max(px, collateralAsIs(rec, s.econ, 0.6)), 0, { klass: rec.class, condition: "worn" });
+    mleg(s, rk(r), "cash", px - equity, "draw", `bank:${row?.lender ?? "NONE"}`);
     // WHEN THE DEED ARRIVED, and it arrived today. Without it the hold clock
     // falls back to `r.bornM` and reads a building bought at the courthouse
     // this morning as having been owned since the firm opened — older than
     // anything the firm legitimately holds, so it always won the "oldest
     // holding" contest and went straight back on the tape.
     (r.heldSince ??= {})[rec.bbl] = s.month;
+    noteDeal(r, rec.bbl, s.month);
     r.basis = Math.round((r.basis ?? 0) + px);
     return r.name;
   }
@@ -336,7 +342,7 @@ function playerTakes(s: GameState, parcels: ParcelTable, lot: AuctionLot, paid: 
   delete s.approaches[lot.bbl];
   s.lastTradeM = s.lastTradeM ?? {};
   s.lastTradeM[lot.bbl] = s.month;
-  recordComp(s, rec, paid, firmShort(s), lot.holder, true, "worn");
+  recordComp(s, parcels, rec, paid, firmShort(s), lot.holder, true, "worn");
 }
 
 function resolveAuction(s: GameState, parcels: ParcelTable) {
@@ -397,11 +403,6 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
     // (propmarket bidRound, open outcry: each stays in up to what it can pay).
     // This replaced a room of 0-5 phantom heads drawn off the cycle, each at
     // distressPrice x 84-102%, and a x1.03-1.14 "fever" when four showed up.
-    const round = bidRound(s, parcels, rec, { bbl: lot.bbl, ask: lot.est, distress: true, open: true });
-    const roomFirm = round.bids[0]?.r;
-    const topV = round.bids[0]?.bid ?? 0;
-    const secondV = round.bids[1]?.bid ?? 0;
-    let heads = round.bids.length;
     // an impaired holder does not protect its whole debt — cash beats REO
     const holderL = lot.kind === "yours" || lot.kind === "bank" ? lenderByName(s, lot.holder) : undefined;
     const protect = lot.kind === "note" ? lot.debt
@@ -411,6 +412,14 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
     // or the floor (the credit bid) is met, whichever is higher — and it will
     // go on against you up to its own limit, so you take it only at `topV`.
     const floor = lot.kind === "note" ? Math.round(lot.debt * 1.01) : protect;
+    // The credit bid is the seller's floor on the steps: a firm that cannot
+    // fund its own number stays in only if it can fund the credit bid
+    // (propmarket.ts bidRound, owner 2026-11-27) — never at its bank balance.
+    const round = bidRound(s, parcels, rec, { bbl: lot.bbl, ask: lot.est, distress: true, open: true, floor });
+    const roomFirm = round.bids[0]?.r;
+    const topV = round.bids[0]?.bid ?? 0;
+    const secondV = round.bids[1]?.bid ?? 0;
+    let heads = round.bids.length;
     let room = topV >= floor ? Math.max(secondV, floor) : topV;
     if (!roomFirm) { room = 0; heads = 0; }
     // your bid only counts if you can actually close the balance — and on
@@ -454,13 +463,14 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           r.bbls = r.bbls.filter((b) => b !== n.bbl);
           noteLost(s, r, n.bbl);
           forgetDeed(r, n.bbl);
-          dropDeed(s, r, n.bbl);       // the debt went with the deed
+          dropDeed(s, r, n.bbl, "foreclosed");       // the debt went with the deed
           r.cash += surplus;           // the law hands the wiped borrower the rest
+          mleg(s, rk(r), "cash", surplus, "foreclosureSurplus", "x:auction");
         }
         s.listings = s.listings.filter((l) => l.bbl !== n.bbl);
         s.lastTradeM = s.lastTradeM ?? {};
         s.lastTradeM[n.bbl] = s.month;
-        recordComp(s, rec, paid, buyer, n.obligor, true, "worn");
+        recordComp(s, parcels, rec, paid, buyer, n.obligor, true, "worn");
         s.notes = s.notes!.filter((x) => x.id !== n.id);
         sold++;
         said(lot.bbl, lot.address, "paidoff", bid, paid, buyer,
@@ -476,6 +486,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         if (over > 0 && r) {
           s.cash -= over; logBooks(s, "bought", over);
           r.cash += over;
+          mleg(s, rk(r), "cash", over, "foreclosureSurplus", "player");
         }
         said(lot.bbl, lot.address, "won", bid, Math.max(yours, lot.debt), undefined,
           `The room stopped under your debt, so the credit bid took it. You did not buy a building at a discount; you bought a job.`);
@@ -491,7 +502,13 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       const seniorBal = h.loan?.balance ?? 0;
       const mezzBal = h.mezz?.balance ?? 0;
       const bal = Math.round(seniorBal + mezzBal + (w?.accrued ?? 0));
-      const recourse = h.loan?.recourse ?? false;
+      // EACH NOTE'S CLAIM ON THE PROCEEDS. The default interest on the file
+      // (w.accrued) is the meter of whichever note was accelerated: the
+      // senior's on its own file (debt.ts tickLoan), the junior's on a junior
+      // file (serviceMezz), where the first mortgage stays current. A mezz with
+      // no senior in front of it claims the lot.
+      const seniorClaim = h.loan ? Math.round(seniorBal + (w?.junior ? 0 : (w?.accrued ?? 0))) : 0;
+      const mezzClaim = bal - seniorClaim;
       // the lender credit-bids `protect`; the room may or may not clear it
       const gross = room > protect ? room : Math.round(protect);
       const toREO = room <= protect;
@@ -506,22 +523,38 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       const rp = routeProceeds(s, h, Math.max(0, net - bal));
       const surplus = rp.toSponsor + rp.toVehicle;
       if (surplus > 0) { s.cash += surplus; logBooks(s, "sold", surplus, lot.bbl); }
-      if (shortfall > 0) {
-        if (recourse) { s.cash -= shortfall; logBooks(s, "debtSvc", shortfall, lot.bbl); }
-        else {
-          const seniorHole = Math.min(shortfall, seniorBal + (w?.accrued ?? 0));
-          const mezzHole = shortfall - seniorHole;
-          if (seniorHole > 0) chargeLenderLoss(s, lot.holder, seniorHole, { borrower: "You", id: "player", bbl: lot.bbl, cls: "income", how: "auction" });
-          if (mezzHole > 0) {
-            chargeLenderLoss(s, h.mezz?.holder ?? "Cordage Debt Partners", mezzHole, { borrower: "You", id: "player", bbl: lot.bbl, cls: "junior", how: "auction" });
-          }
-        }
-      }
+      // THE JUNIOR TAKES THE FIRST LOSS, WHOEVER RAN THE FILE. The net pays the
+      // senior's claim first and the junior's after it (the intercreditor
+      // agreement's waterfall), so a shortfall is the junior's up to its whole
+      // claim and only the rest is the senior's. This charged the senior's
+      // claim first, and charged it to the lender on the file: on a senior file
+      // the bank ate a hole the mezz behind it was there to absorb, and on a
+      // junior file the mezz lender was booked the senior's hole as its own.
+      // Each hole goes to its own note's holder — or, where that note carries
+      // a guarantee, to the firm: a guarantee follows the note it was given on.
+      const mezzHole = Math.min(shortfall, Math.max(0, mezzClaim));
+      const seniorHole = shortfall - mezzHole;
+      const seniorHolder = h.loan ? loanLender(h.loan) : lot.holder;
+      const mezzHolder = h.mezz?.holder ?? "Cordage Debt Partners";
+      const youPay = (seniorHole > 0 && h.loan?.recourse ? seniorHole : 0) + (mezzHole > 0 && h.mezz?.recourse ? mezzHole : 0);
+      const recourse = youPay > 0;
+      if (youPay > 0) { s.cash -= youPay; logBooks(s, "debtSvc", youPay, lot.bbl); }
+      if (seniorHole > 0 && !h.loan?.recourse) chargeLenderLoss(s, seniorHolder, seniorHole, { borrower: "You", id: "player", bbl: lot.bbl, cls: "income", how: "auction" });
+      if (mezzHole > 0 && !h.mezz?.recourse) chargeLenderLoss(s, mezzHolder, mezzHole, { borrower: "You", id: "player", bbl: lot.bbl, cls: "junior", how: "auction" });
+      // Who ate what, for the result card and the tape.
+      const lenderLoss = [
+        ...(seniorHole > 0 && !h.loan?.recourse ? [`${seniorHolder} ${money(seniorHole)}`] : []),
+        ...(mezzHole > 0 && !h.mezz?.recourse ? [`${mezzHolder} ${money(mezzHole)}${seniorHole > 0 ? " (first loss)" : ""}`] : []),
+      ].join(", ");
+      // A signed note whose guarantee was not called — the whole hole sat in the
+      // other note — is not "non-recourse" paper; say what happened.
+      const notCalled = h.loan?.recourse || h.mezz?.recourse ? "Your guarantee was not called (the hole sat in the note you did not sign for)" : "Non-recourse";
       {
         const ex: Exit = {
           bbl: lot.bbl, address: lot.address, boughtM: h.boughtM, soldM: s.month,
           price: gross, basis: h.costBasis, gain: gross - h.costBasis, forced: true,
         };
+        settleDeedPayablesAtExit(s, parcels, lot.bbl, h);   // the firm still owes its brokers
         closeDeedLedger(s, ex);
         s.exits.push(ex);
       }
@@ -533,10 +566,12 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         if (toREO) {
           holderFirm.bbls.push(lot.bbl);
           (holderFirm.heldSince ??= {})[lot.bbl] = s.month;
+          noteDeal(holderFirm, lot.bbl, s.month);
           holderFirm.basis = Math.round((holderFirm.basis ?? 0) + (held?.paid ?? gross));
           if (held) held.payoff = 0;
         } else if (held) {
-          held.payoff = Math.min(bal, net + (recourse ? shortfall : 0));
+          // the senior's own recovery: its claim off the net, and its guarantee
+          held.payoff = Math.min(seniorClaim, net) + (h.loan?.recourse ? seniorHole : 0);
         }
       }
       // Outbid: the firm in the room takes the deed onto its own book.
@@ -546,7 +581,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       // it put the loan on the comps sheet, above what the building was worth,
       // for every appraisal and bid that reads the tape. The lender's resale
       // is the trade the tape sees.
-      if (!toREO) recordComp(s, rec, gross, roomBuyer!, firmShort(s), true, h.condition);
+      if (!toREO) recordComp(s, parcels, rec, gross, roomBuyer!, firmShort(s), true, h.condition);
       if (s.groundLeases?.[lot.bbl]) transferGroundLeaseOffBook(s, lot.bbl);
       moveDeposit(s, h, -depositsOn(h));
       s.lastTradeM = s.lastTradeM ?? {};
@@ -556,10 +591,10 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       s.lois = s.lois.filter((l) => l.bbl !== lot.bbl);
       said(lot.bbl, lot.address, "lostyours", 0, gross, toREO ? lot.holder : roomBuyer!,
         shortfall > 0
-          ? (recourse ? `You signed for this one — the ${money(shortfall)} shortfall came out of your account.`
-                      : `Non-recourse, so ${lot.holder} ate the ${money(shortfall)}.`)
+          ? (recourse ? `You signed for this one — the ${money(youPay)} deficiency came out of your account.${lenderLoss ? ` ${lenderLoss} written off.` : ""}`
+                      : `${notCalled}, so the lenders ate the ${money(shortfall)}: ${lenderLoss}.`)
           : `It cleared the debt and ${money(surplus)} came back to you.`);
-      markSponsor(s, shortfall > 0 && recourse ? "deficiency" : "seized", lot.address, shortfall);
+      markSponsor(s, recourse ? "deficiency" : "seized", lot.address, recourse ? youPay : shortfall);
       bumpLenderRel(s, lot.holder, -20);
       sold++;
       s.news.unshift({
@@ -567,8 +602,8 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         text: `${lot.address} crossed the block at ${money(gross)}${toREO ? ` — no bid met ${lot.holder}'s credit bid, so it is their REO now` : ` to ${roomBuyer}`}. `
           + (shortfall > 0
             ? recourse
-              ? `Recourse: ${money(shortfall)} shortfall charged to you.`
-              : `Non-recourse: ${lot.holder} absorbs the ${money(shortfall)} shortfall.`
+              ? `Recourse: ${money(youPay)} of the ${money(shortfall)} shortfall charged to you.${lenderLoss ? ` Written off: ${lenderLoss}.` : ""}`
+              : `${notCalled}: the ${money(shortfall)} shortfall is written off — ${lenderLoss}.`
             : `Debt cleared; surplus to you ${money(surplus)}.`),
       });
       continue;
@@ -586,8 +621,9 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         r.bbls = r.bbls.filter((b) => b !== lot.bbl);
         noteLost(s, r, lot.bbl);
         forgetDeed(r, lot.bbl);
-        dropDeed(s, r, lot.bbl);
+        dropDeed(s, r, lot.bbl, "foreclosed");
         r.cash += Math.max(0, paid - lot.debt);
+        mleg(s, rk(r), "cash", Math.max(0, paid - lot.debt), "foreclosureSurplus", "x:auction");
       }
       if (lot.kind === "bank") s.bankFcls = (s.bankFcls ?? []).filter((f) => f.bbl !== lot.bbl);
       playerTakes(s, parcels, lot, paid, occ);
@@ -611,14 +647,15 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         r.bbls = r.bbls.filter((b) => b !== lot.bbl);
         noteLost(s, r, lot.bbl);
         forgetDeed(r, lot.bbl);
-        dropDeed(s, r, lot.bbl);
+        dropDeed(s, r, lot.bbl, "foreclosed");
         r.cash += Math.max(0, paid - lot.debt);
+        mleg(s, rk(r), "cash", Math.max(0, paid - lot.debt), "foreclosureSurplus", "x:auction");
       }
       if (lot.kind === "bank") s.bankFcls = (s.bankFcls ?? []).filter((f) => f.bbl !== lot.bbl);
       s.listings = s.listings.filter((l) => l.bbl !== lot.bbl);
       s.lastTradeM = s.lastTradeM ?? {};
       s.lastTradeM[lot.bbl] = s.month;
-      recordComp(s, rec, paid, buyer, lot.borrower ?? lot.holder, true, "worn");
+      recordComp(s, parcels, rec, paid, buyer, lot.borrower ?? lot.holder, true, "worn");
       sold++;
       s.news.unshift({
         q: s.month, kind: "event",
@@ -633,7 +670,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           r.bbls = r.bbls.filter((b) => b !== lot.bbl);
           noteLost(s, r, lot.bbl);
           forgetDeed(r, lot.bbl);
-          dropDeed(s, r, lot.bbl);
+          dropDeed(s, r, lot.bbl, "foreclosed");
           s.bankFcls = s.bankFcls!.filter((x) => x.bbl !== lot.bbl);
           const lst = Math.round(lot.est * rrange(s, 0.78, 0.9) / 1000) * 1000;
           // the borrower may have listed it in the month between docket and

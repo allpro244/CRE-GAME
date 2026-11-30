@@ -1568,8 +1568,6 @@ export function initEcon(s: GameState, parcels?: ParcelTable): Econ {
   econ.crewIdx = 1;
   econ.rentExp = { ...econ.rentIdx };
   econ.rentExpCpi = 1;   // stated at the opening price level
-  // The exit cap opens equal to the going-in cap and drifts from there.
-  econ.capExp = { ...econ.capRate };
   // THE CITY HAS PEOPLE IN IT ON DAY ONE. These were seeded lazily inside the
   // monthly tick, so between newGame and the first advanceQuarter the economy
   // reported a population of `undefined` — which the stress harness caught as
@@ -5163,13 +5161,27 @@ export function tickEcon(s: GameState) {
     }
   }
   tickCapRead(s);
-  for (const k of BUILT_CLASSES) {
-    // THE EXIT CAP A DEVELOPER UNDERWRITES, which is not this month's. Land is
-    // bought against a sale three or four years out, so the yield that prices
-    // it is a through-cycle memory of the read (see `residualLandPsf`).
-    if (!e.capExp) e.capExp = { ...e.capRate };
-    e.capExp[k] += 0.021 * (e.capRate[k] - e.capExp[k]);
-  }
+  // THE EXIT CAP A DEVELOPER UNDERWRITES IS THE MARKET'S CAP (2026-11-28,
+  // playtest F9: "the desk's exit yield is the market cap plus a sourced,
+  // explained tax load"). A four-year memory of the read (`capExp`, closing
+  // 0.021 of the gap a month, about 1/48, unsourced) used to stand in for it.
+  // Its reason (aa519633) was a cap that was then an equation with
+  // peak-compression terms, so a residual on spot rent over a spot cap counted
+  // the cycle twice. That equation is gone: the cap is the deal index read
+  // through a state-space filter whose noise comes from the record
+  // (propmarket.ts tickCapRead), and the memory smoothed a series that has
+  // nothing left to smooth. Measured, seed 12007, 144 months: the lag-1
+  // autocorrelation of the monthly cap change is office 0.14, retail 0.10,
+  // flats -0.00, industrial 0.03 (no measurement noise, so the optimal
+  // adaptive weight is 1: Muth 1960); AR(1) on levels 0.966-0.979, about 1
+  // after the small-sample bias (Kendall, (1+3phi)/T ~ 0.028), so there is no
+  // measured reversion to forecast with; and the trailing mean forecast the
+  // cap 36 months out no better than today's read (RMSE, spot vs memory:
+  // office 0.92 / 0.61, retail 0.61 / 0.79, flats 0.73 / 0.79, industrial
+  // 0.66 / 0.61). It held the desk's exit 0.35-0.54 points off the Markets
+  // cap on average, up to 1.5. Under a price with no forecastable reversion
+  // today's cap is the unbiased forecast of the cap at the sale, and buyers'
+  // reads already carry their ten-year growth memory (growthExp above).
 
   // THE LAND TEXTURE LEVEL IS WHAT LOTS SELL FOR (FORMULA_LEDGER #24). It
   // was set here: rent over construction cost to the 1.15, the cycle, a

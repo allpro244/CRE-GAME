@@ -43,7 +43,7 @@ import { assetValue, initialCondition, resolveRec } from "./value";
 import { isCivicLand } from "./demand";
 import { holderOf } from "./owners";
 import { ownerAnswersCall } from "./actions";
-import { livingRivals, rivalBuys, firmMaxPrice, styleHunt, fitOf, deployPressure } from "./rivals";
+import { livingRivals, rivalBuys, firmMaxPrice, styleHunt, fitOf, deployPressure, dealRoom } from "./rivals";
 import { money } from "./money";
 import { tableVersion } from "./tableVersion";
 import { hash01 } from "./competitorTraits";
@@ -130,7 +130,9 @@ export function tickOffMarketCalls(s: GameState, parcels: ParcelTable): void {
       const fit = (max / Math.max(1, assetValue(rec, s.econ, initialCondition(rec)))) * want;
       if (!best || fit > best.fit) best = { rec, max, fit, held };
     }
-    if (best) callOwner(s, parcels, r, best.rec, best.held, best.max);
+    // A desk whose team has no room for another deal (dealRoom) does not ring
+    // an owner it could not close with; the doors it looked at stay open.
+    if (best && dealRoom(s, r, best.rec.bbl) > 0) callOwner(s, parcels, r, best.rec, best.held, best.max);
   }
 }
 

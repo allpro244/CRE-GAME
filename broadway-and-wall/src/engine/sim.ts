@@ -6,8 +6,8 @@
 import { distressTally } from "./history";
 import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { BuiltClass, Exit, GameState, Listing, Rival } from "./types";
-import { DEFAULT_START_CASH, CENTURY_MONTHS, sweepApy, cloneState, logBooks, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash } from "./types";
+import type { BuiltClass, Exit, GameState, Listing } from "./types";
+import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe } from "./types";
 import { initEcon, initStreams, rng, newsChance, rrange, tickEcon, stockFromParcels, cycleDown } from "./market";
 import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
 import { recordComp, tickLandComps } from "./comps";
@@ -20,14 +20,15 @@ import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
 import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { useRentableSf, overallScore, N_BANDS, isRevaluation } from "./value";
-import { syncStreetRolls, tickStreetRolls, tickStreetFlats } from "./streetRolls";
-import { settleLeasingPayables, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
-import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook } from "./actions";
+import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
+import { forgetLocCtx } from "./tenantMarket";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
+import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
 import { splitMonthCf } from "./jv";
 import { tickTalks, reconcileContracts } from "./acquire";
-import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom } from "./debt";
+import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom, BALLOON_NOTICE_M, COVENANT_TRAIL_M } from "./debt";
 import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
@@ -35,16 +36,16 @@ import { tickHolders, holderOf } from "./owners";
 import { holderBidder } from "./ownership";
 import { reoAsk } from "./lenders";
 import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
-import { tickFund, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve } from "./fund";
+import { tickFund, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundAdvanceRoom } from "./fund";
 import { inBuyBox } from "./buybox";
 import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDepreciation } from "./books";
 import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, rivalBuys, rivalsWhoCanClose, landFundBid, streetSaleCost } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, streetSaleCost, forgetRivalViews } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
-import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, valueTo } from "./propmarket";
-import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashSplit, depositApy } from "./lenders";
+import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, valueTo, forgetPursuits } from "./propmarket";
+import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
 import { tickStreetLoans, retireFoldedLoans } from "./streetLoans";
 import { generateFirmName, tickFirm, firmShort } from "./firm";
 import { reconcileDemand } from "./demand";
@@ -511,8 +512,21 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       // AN OWNER WHO HAS RUN OUT OF ROAD prices to move: at what its broker
       // hears the street values it at today (propmarket.ts forcedSaleAsk), or
       // the appraisal when nobody would.
+      //
+      // ...AND NOT UNDER THE TAPE'S DISTRESS FLOOR IN ITS FIRST MONTH
+      // (2026-11-29). Every other forced seller on the tape is held to
+      // ASK_FLOOR the month it lists — listHolderExit and the balloon and
+      // break-up listings (streetLoans.ts, portfoliosale.ts) all reach the
+      // floor loop above before the month's sales — but this listing is
+      // written after that loop, so for one month it stood at the lone bid
+      // and sold there, printing a comp the refresh would have lifted to 70
+      // cents a month later (invariants seed 4000, m22: a lot appraised at
+      // $90K listed at $41K, a land banker's bid, 55% under). An owner one
+      // payment behind is not compelled to take 45 cents; if nobody pays 70,
+      // the lender's notice and foreclosure calendar (streetLoans.ts) clears
+      // the deed at the room's bid, which is where a fire-sale price belongs.
       const heard = forcedSaleAsk(s, parcels, rec, bbl, value);
-      ask = Math.round((heard > 0 ? heard : value) / 1000) * 1000;
+      ask = Math.round(Math.max(heard > 0 ? heard : value, value * ASK_FLOOR) / 1000) * 1000;
     }
     const listing: Listing = {
       bbl, ask, listedM: s.month,
@@ -908,7 +922,7 @@ function tickMonth(
   tickLeasing(s, parcels);
   applyReliefRule(s, parcels);
   tickGroundLeases(s, parcels);
-  tickLeaseholds(s);
+  tickLeaseholds(s, parcels);
   tickBuildToSuit(s, parcels);
   tickSales(s, parcels, adjacency);
   // The dirt reprices off what the dirt has been fetching — after the month's
@@ -922,14 +936,24 @@ function tickMonth(
   tickTakePrivateApproach(s, parcels); // and a board that wants out rings the buyers who could close
   tickTalks(s, parcels);             // a negotiation left open goes stale
 
-  // the 1031 clock: redeploy in time or the deferred tax comes due
+  // The 1031 clock: at the close of the window, whatever gain the replacement
+  // bought did not cover is boot, and its share of the deferred tax is due —
+  // all of it when nothing was bought (actions.ts applyExchangeReplacement).
   if (s.exchange && s.month > s.exchange.deadlineM) {
-    s.cash -= s.exchange.deferredTax;
-    s.taxesPaid = (s.taxesPaid ?? 0) + s.exchange.deferredTax;
-    logBooks(s, "taxes", s.exchange.deferredTax);
+    const ex = s.exchange;
+    const recognised = Math.max(0, ex.rolledGain - (ex.rolled ?? 0));
+    const tax = exchangeTaxAtRisk(ex);
+    if (tax > 0) {
+      s.cash -= tax;
+      s.taxesPaid = (s.taxesPaid ?? 0) + tax;
+      logBooks(s, "taxes", tax);
+    }
     s.news.unshift({
       q: s.month, kind: "warn",
-      text: `1031 window expired · ${money(s.exchange.deferredTax)} deferred capital-gains tax now due.`,
+      text: (ex.replaced ?? 0) > 0
+        ? `1031 window closed · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
+          + `${money(recognised)} of gain recognised as boot · ${money(tax)} tax due.`
+        : `1031 window expired · ${money(tax)} deferred capital-gains tax now due.`,
     });
     s.exchange = null;
   }
@@ -966,12 +990,23 @@ function tickMonth(
     // is correctly zero on a leased fee (opex sits with the lessee); cash still
     // arrives as ground rent and every CF / DSCR figure has to see it.
     const noiQ = ownedMonthlyNoi(s, parcels, h);
-    const debtCash = tickLoan(s, parcels, rec, h, noiQ); // may refi, sweep, or force a sale
+    // The covenant's trailing twelve months (Holding.noi12): this month's NOI
+    // goes on before the loan is tested, so a quarter-end test reads the
+    // quarter that just closed.
+    (h.noi12 ??= []).push(Math.round(noiQ));
+    if (h.noi12.length > COVENANT_TRAIL_M) h.noi12.shift();
+    // `swept.principal` is the part of debtCash that was a cash-sweep
+    // prepayment: the same dollars leave the deed (cf below is unchanged, so a
+    // JV split and a vehicle's settlement move exactly what they did), but
+    // they are principal repaid, not debt service (types.ts logPrincipal).
+    const swept = { principal: 0 };
+    const debtCash = tickLoan(s, parcels, rec, h, noiQ, swept); // may refi, sweep, or force a sale
     logBooks(s, "noi", noiQ, h.bbl);
     // The income statement's revenue line, off the same operating statement
     // the quarterly report below reads (a leased fee's revenue is its coupon).
     stampPnlDeed(s, h, noiQ, h.groundLeased ? null : (operatingStatement(rec, s.econ, h, s.month).egi ?? 0));
-    logBooks(s, "debtSvc", debtCash, h.bbl);
+    logBooks(s, "debtSvc", debtCash - swept.principal, h.bbl);
+    logPrincipal(s, -swept.principal, h.bbl);
     if (!s.holdings[h.bbl]) continue; // forced sale removed it
     let cf = noiQ - debtCash;
     h.cfHistory.push(Math.round(cf));
@@ -1037,8 +1072,10 @@ function tickMonth(
   // It runs here rather than inside the loop above because it is not a fact
   // about any one building: one payment, one covenant test struck on the whole
   // pool, one cure. It takes its own cash — the same way `tickLoan` does — and
-  // reports what it took so the ledger can carry it on the same line as every
-  // other piece of debt service, because that is what it is.
+  // reports what it took as debt service (the scheduled payment and renewal
+  // fees) so the ledger carries it on the same line as every other loan's.
+  // Its principal beyond the schedule — a cure, the sweep, a payoff — it books
+  // itself as principal repaid (logPrincipal).
   {
     const facCash = tickFacility(s, parcels);
     if (facCash !== 0) logBooks(s, "debtSvc", facCash);
@@ -1132,7 +1169,9 @@ function tickMonth(
   // interest is not property income — and it joins January's taxable base
   // below, because money-fund interest is ordinary income in life too.
   // THE OPERATING ACCOUNT EARNS THE DEPOSIT RATE, the swept balance the bill
-  // rate (cashSplit in lenders.ts) — and only the first is the bank's risk.
+  // rate less the money fund's fee (cashInterestMonthly in lenders.ts, the one
+  // rule every competitor's idle cash also earns by) — and only the first is
+  // the bank's risk.
   // AN OVERDRAWN BALANCE IS BORROWED MONEY (2026-10-14). Negative cash paid
   // nothing, so a firm could run underwater for months on what was in effect
   // a free unsecured loan from its creditors. Whoever is carrying that hole
@@ -1143,8 +1182,7 @@ function tickMonth(
     if (od > 0) { s.cash -= od; logBooks(s, "debtSvc", od); }
   }
   if (s.cash > 0) {
-    const split = cashSplit(s);
-    const interest = Math.round((split.inBills * sweepApy(s.econ) + split.atBank * depositApy(s.econ, split.bank)) / 12);
+    const interest = Math.round(cashInterestMonthly(s, s.cash));
     if (interest > 0) {
       s.cash += interest; logBooks(s, "interest", interest);
       s.depositInterestYr = (s.depositInterestYr ?? 0) + interest;
@@ -1411,8 +1449,29 @@ function tickMonth(
         // waterfall pays them their share first. The sponsor's creditors get
         // what the sponsor's interest was worth.
         const gpOut = !!s.syndications?.[pick.bbl];
-        // Otherwise the creditors sell it to the room (foreclosureSale).
-        const gross = gpOut ? Math.round(pickV * 0.97) : foreclosureSale(s, parcels, rec, pick.bbl, pickV).px;
+        // Senior + mezz — same stack as a voluntary sale. Leaving mezz off
+        // the waterfall paid the sponsor Cordage's junior in cash.
+        const stack = stackPayoff(pick, s.month, s.econ);
+        const lien = stack.balance;
+        const breakFee = stack.penalty;
+        // Facility collateral used to walk off at seizure with only the
+        // mortgage waterfall — facility loans clear the deed mortgage, so lien
+        // was $0 and tickFacility then silently dropped the BBL. Same money
+        // pump a voluntary sale pays releaseCost to stop.
+        const release = releaseCost(s, parcels, pick.bbl);
+        // Otherwise the creditors sell it to the room (foreclosureSale), and
+        // they CREDIT-BID WHAT THEY ARE OWED (2026-11-28): the mortgage, its
+        // break cost, the facility's release price and the judgments behind
+        // the hole in the account, grossed up for the sale's costs (the net is
+        // linear in the price, so one quote gives the share exactly). A third
+        // party takes the deed only by bidding more; otherwise the creditors
+        // take it for their claim (or for its value, if that is less) and the
+        // borrower sees no surplus. It used to be paid the full mark in cash
+        // whenever the room was empty — more than a room with a bid paid.
+        const netShare = saleTaxQuote(pick, 1_000_000, s).net / 1_000_000;
+        const claim = Math.ceil((lien + breakFee + release + Math.max(0, -s.cash)) / Math.max(1e-6, netShare));
+        const sale = gpOut ? null : foreclosureSale(s, parcels, rec, pick.bbl, pickV, claim);
+        const gross = sale ? sale.px : Math.round(pickV * 0.97);
         // A SEIZURE IS STILL A SALE, AND A SALE HAS A WATERFALL.
         //
         // The whole gross used to land in the account. Measured on a
@@ -1431,16 +1490,6 @@ function tickMonth(
         // does not cover does not evaporate either: it is the lender's loss on
         // non-recourse paper and yours on paper you signed for.
         const { net, tax } = saleTaxQuote(pick, gross, s);
-        // Senior + mezz — same stack as a voluntary sale. Leaving mezz off
-        // the waterfall paid the sponsor Cordage's junior in cash.
-        const stack = stackPayoff(pick, s.month, s.econ);
-        const lien = stack.balance;
-        const breakFee = stack.penalty;
-        // Facility collateral used to walk off at seizure with only the
-        // mortgage waterfall — facility loans clear the deed mortgage, so lien
-        // was $0 and tickFacility then silently dropped the BBL. Same money
-        // pump a voluntary sale pays releaseCost to stop.
-        const release = releaseCost(s, parcels, pick.bbl);
         // A JV partner takes its share of any surplus that reaches the owners.
         const shortfall = Math.max(0, lien + breakFee - net);
         // THE MORTGAGE'S SHORTFALL IS SETTLED ONCE, BELOW, BY WHOEVER OWES IT
@@ -1471,18 +1520,30 @@ function tickMonth(
           s.taxesPaid = (s.taxesPaid ?? 0) + owed;
           logBooks(s, "taxes", owed);
         }
+        // who holds the mortgage — and the deed, if it takes it by credit bid
+        const mortgagee = pick.loan ? (pick.loan.holder ?? productById(pick.loan.product).lender)
+          : pick.mezz ? (pick.mezz.holder ?? "Cordage Debt Partners") : undefined;
+        let seniorCharged = 0, youPay = 0;
         if (shortfall > 0 && (pick.loan || pick.mezz)) {
-          if (pick.loan?.recourse) { s.cash -= shortfall; logBooks(s, "debtSvc", shortfall, pick.bbl); }
-          else {
-            // Senior eats first; Cordage takes what's left of the hole.
-            const seniorHole = Math.min(shortfall, stack.seniorBal + stack.seniorPenalty);
-            const mezzHole = shortfall - seniorHole;
-            if (seniorHole > 0 && pick.loan) {
-              chargeLenderLoss(s, pick.loan.holder ?? productById(pick.loan.product).lender, seniorHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "income", how: "forced sale" });
-            }
-            if (mezzHole > 0) {
-              chargeLenderLoss(s, pick.mezz?.holder ?? "Cordage Debt Partners", mezzHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "junior", how: "forced sale" });
-            }
+          // THE JUNIOR TAKES THE FIRST LOSS (auction.ts, the July sale, the
+          // same waterfall). The net pays the senior's claim — its balance and
+          // break cost — first and the junior's after it, so the hole is the
+          // mezz's up to its whole claim and only the rest is the senior's.
+          // This charged the senior first ("senior eats first; Cordage takes
+          // what's left"), so the bank wrote off a loss its mezz was there to
+          // absorb. A guarantee follows the note it was given on: a recourse
+          // senior makes the firm pay the senior's deficiency, not the mezz's.
+          const seniorClaim = pick.loan ? stack.seniorBal + stack.seniorPenalty : 0;
+          const mezzHole = Math.min(shortfall, Math.max(0, lien + breakFee - seniorClaim));
+          const seniorHole = shortfall - mezzHole;
+          youPay = (seniorHole > 0 && pick.loan?.recourse ? seniorHole : 0) + (mezzHole > 0 && pick.mezz?.recourse ? mezzHole : 0);
+          if (youPay > 0) { s.cash -= youPay; logBooks(s, "debtSvc", youPay, pick.bbl); }
+          if (seniorHole > 0 && pick.loan && !pick.loan.recourse) {
+            chargeLenderLoss(s, pick.loan.holder ?? productById(pick.loan.product).lender, seniorHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "income", how: "forced sale" });
+            seniorCharged = seniorHole;
+          }
+          if (mezzHole > 0 && !pick.mezz?.recourse) {
+            chargeLenderLoss(s, pick.mezz?.holder ?? "Cordage Debt Partners", mezzHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "junior", how: "forced sale" });
           }
         }
         if (release > 0 && s.facility) {
@@ -1492,6 +1553,7 @@ function tickMonth(
         }
         {
           const ex: Exit = { bbl: pick.bbl, address: rec.address, boughtM: pick.boughtM, soldM: s.month, price: gross, basis: pick.costBasis, gain: gross - pick.costBasis, forced: true };
+          settleDeedPayablesAtExit(s, parcels, pick.bbl, pick);
           closeDeedLedger(s, ex);
           s.exits.push(ex);
         }
@@ -1502,25 +1564,31 @@ function tickMonth(
         delete s.holdings[pick.bbl];
         if (s.workouts?.[pick.bbl]) delete s.workouts[pick.bbl];
         // THE FIRE-SALE BUYER IS A FIRM ON THE STREET. "A distressed buyer"
-        // paid for the deed and took it into no book at all. The creditors'
-        // sale goes to the firm keenest on distress among those that can pay
-        // the price (cash or line); if none can, the creditors hold the deed
-        // and put it on the tape as a distress listing for the street to buy.
+        // paid for the deed and took it into no book at all. A third party's
+        // winning bid: that firm takes it (or the keenest firm on distress that
+        // can pay the price). A credit bid: the creditors hold the deed — the
+        // mortgagee as its REO, booked at its bid — and list it; no comp, as
+        // nothing traded at arm's length (rivals.ts conveyForeclosed).
+        //
+        // THE MORTGAGEE'S SHARE OF THE CREDIT BID. The creditors' bid is the
+        // whole claim — the mortgage, and behind it the facility's release and
+        // the judgments behind the hole in the account — but the mortgagee lent
+        // only its own part. Its REO is booked at the bid and it carries the
+        // share of it that was its own debt (reoShare, lenders.ts
+        // settleReoSale), so a resale under the bid is not charged to the bank
+        // for dollars the judgment creditors were owed.
         let fireBuyer: string | null = null;
-        if (!gpOut) {
-          const keen = (r: Rival) => (r.sheet ? r.sheet.distress : 50) * Math.max(0, r.cash);
-          const able = rivalsWhoCanClose(s, parcels, rec, gross).sort((a, b) => keen(b) - keen(a))[0];
-          const took = able ? rivalBuys(s, parcels, rec, gross, able, firmShort(s)) : null;
-          if (took) fireBuyer = took.name;
-          else {
-            recordComp(s, rec, gross, "your creditors", firmShort(s), true, pick.condition);
-            s.listings = s.listings.filter((l) => l.bbl !== pick.bbl);
-            s.listings.push({ bbl: pick.bbl, ask: gross, listedM: s.month, expiresM: s.month + 12, distress: true });
-          }
+        if (sale) {
+          const ownClaim = pick.loan ? stack.seniorBal + stack.seniorPenalty : lien + breakFee;
+          const share = net > 0 ? Math.min(1, Math.max(0, ownClaim) / net) : 1;
+          fireBuyer = conveyForeclosed(s, parcels, rec, sale, {
+            seller: firmShort(s), creditors: "your creditors", cond: pick.condition, mark: pickV,
+            reo: lien > 0 && mortgagee ? { lender: mortgagee, loanBasis: Math.min(Math.round(pickV), lien), reoLoss: seniorCharged, share } : undefined,
+          });
         } else {
-          recordComp(s, rec, gross, "the deal's investors", firmShort(s), true, pick.condition);
+          recordComp(s, parcels, rec, gross, "the deal's investors", firmShort(s), true, pick.condition);
         }
-        markSponsor(s, shortfall > 0 && pick.loan?.recourse ? "deficiency" : "seized", rec.address, shortfall);
+        markSponsor(s, youPay > 0 ? "deficiency" : "seized", rec.address, youPay > 0 ? youPay : shortfall);
         s.lois = s.lois.filter((l) => l.bbl !== pick.bbl);
         // A seizure can leave cash still short while the revolver still has
         // room (the sale waterfall took the deed; the line was never asked).
@@ -1530,10 +1598,14 @@ function tickMonth(
           q: s.month, kind: "warn",
           text: (gpOut
             ? `Your creditors took your interest in ${rec.address}. Investors replaced you as manager and took the building at ${money(gross)} (appraisal less transfer costs; their share first). `
-            : `The creditors took ${rec.address} — sold ${fireBuyer ? `to ${fireBuyer} ` : "on credit and listed for the street "}at ${money(gross)}, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark. `)
+            : sale && !sale.bid
+              ? `The creditors took ${rec.address} by credit bid at ${money(gross)}${lien > 0 && mortgagee ? ` (${mortgagee} holds it)` : ""} — `
+                + (claim < pickV ? `what they were owed, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark` : `its value; they were owed ${money(claim)}`)
+                + `; nobody in the room bid more. `
+              : `The creditors took ${rec.address} — sold ${fireBuyer ? `to ${fireBuyer} ` : "on credit and listed for the street "}at ${money(gross)}, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark. `)
             + (lien > 0 || release > 0
               ? shortfall > 0
-                ? `Did not cover the ${money(lien)} mortgage${pick.loan?.recourse ? `; recourse shortfall ${money(shortfall)}` : `; loan was non-recourse`}. `
+                ? `Did not cover the ${money(lien)} mortgage${youPay > 0 ? `; recourse shortfall ${money(youPay)} of ${money(shortfall)} charged to you` : `; ${pick.loan?.recourse || pick.mezz?.recourse ? "your guarantee was not called (the hole sat in the note you did not sign for)" : "non-recourse"}, the lenders wrote off ${money(shortfall)}`}. `
                 : `Liens of $${(((lien + release) / 1e6)).toFixed(2)}M repaid; surplus to you ${money(Math.max(0, toBorrower))}. `
               : `Net to you ${money(Math.max(0, toBorrower))} after sale costs${owed > 0 ? ` and ${money(owed)} tax on the gain` : ``}. `)
             + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,
@@ -1556,32 +1628,12 @@ function tickMonth(
         // its completion guarantee (syndicate.ts closeSyndication).
         const d = Object.values(s.developments).filter((x) => s.holdings[x.bbl])
           .sort((a, b) => (b.equitySpent + b.drawn) - (a.equitySpent + a.drawn))[0];
-        const h = s.holdings[d.bbl];
-        const rec = resolveRec(parcels, s, d.bbl)!;
-        const sunk = Math.max(0, Math.round(d.equitySpent + d.drawn));
-        const gross = Math.round(landValue(rec, s.econ) + sunk * 0.55);
-        const net = Math.round(gross * 0.95);
-        const lien = Math.round(d.loanBalance + (h.loan?.balance ?? 0));
-        const surplus = Math.max(0, net - lien), shortfall = Math.max(0, lien - net);
-        s.cash += surplus;
-        if (surplus > 0) logBooks(s, "sold", surplus, d.bbl);
-        if (shortfall > 0) chargeLenderLoss(s, d.lender ?? "the construction lender", shortfall, { borrower: "You", id: "player", bbl: d.bbl, cls: "construction", how: "forced sale" });
-        (s.cityJobs ??= []).push({ bbl: d.bbl, use: d.use, sf: d.sf, floors: d.floors ?? 1, startM: d.startM, deliverM: d.deliverM, cost: Math.round(d.costTotal), spent: sunk, orphaned: true });
-        stallSupplyProject(s, d.bbl);
-        {
-          const ex: Exit = { bbl: d.bbl, address: rec.address, boughtM: h.boughtM, soldM: s.month, price: gross, basis: h.costBasis, gain: gross - h.costBasis, forced: true };
-          closeDeedLedger(s, ex);
-          s.exits.push(ex);
-        }
-        moveDeposit(s, h, -depositsOn(h));
-        delete s.developments[d.bbl];
-        delete s.holdings[d.bbl];
-        if (s.workouts?.[d.bbl]) delete s.workouts[d.bbl];
-        markSponsor(s, "seized", rec.address, shortfall);
+        const { address, sunk, gross, surplus, shortfall } = receiverTakesJob(s, parcels, d);
+        markSponsor(s, "seized", address, shortfall);
         coverCashShortfall(s, parcels);
         s.news.unshift({
           q: s.month, kind: "warn",
-          text: `Receiver took your project at ${rec.address}: site and frame ${Math.round(100 * sunk / Math.max(1, d.costTotal))}% built, valued at ${money(gross)}. `
+          text: `Receiver took your project at ${address}: site and frame ${Math.round(100 * sunk / Math.max(1, d.costTotal))}% built, valued at ${money(gross)}. `
             + (surplus > 0 ? `Surplus after the construction lender: ${money(surplus)}. ` : `Did not cover the construction loan. `)
             + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,
         });
@@ -1728,6 +1780,13 @@ function tickMonth(
   // that race load-bearing. Close it here so the month that ends is the
   // month the gate reads.
   reconcileSupplyQueue(s, parcels);
+  // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
+  retireFoldedLoans(s);
+  // THE MONTH CLOSES THE SAME WAY HOWEVER MANY MONTHS ARE RUN. Both used to
+  // sit in advanceMonth only, so a Year or Skip click (advanceUntilAttention,
+  // which ticks one copy in place month after month) closed its months
+  // without them and played a different month than twelve Month clicks.
+  forgetMonthViews(s);
 }
 
 export function advanceMonth(
@@ -1735,10 +1794,32 @@ export function advanceMonth(
 ): GameState {
   if (prev.gameOver) return prev;
   const s: GameState = cloneState(prev);
+  if (moneyProbe.on) moneyProbe.onMonth?.(s);   // test/money-audit.mjs only
   tickMonth(s, parcels, bbls, adjacency);
-  // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
-  retireFoldedLoans(s);
   return s;
+}
+
+/**
+ * A READ AFTER THE MONTH SEES THE MONTH AS IT ENDED (2026-11-28). The street,
+ * location, pursuit and firm-book views are memos keyed on the state object,
+ * and the tick (like the opening) mutates that one object in place, so a view
+ * first built partway through is a view of the half-finished month. Left on
+ * the returned state, it answered every later read in the instance that ran
+ * the month and in no other: a fresh instance (the page's thread, a reloaded
+ * save) built it from the finished state, and the two marked the same deed
+ * differently (seed 12007: after the parcel table was threaded, 32 of 196
+ * reads still differed after a tick; test/memo-purity.mjs). Dropped as the
+ * month closes (tickMonth's last line), the next read rebuilds them from the
+ * finished state. Within the month nothing changes, and the next tick starts
+ * on a clone (advanceMonth), a new key with no entries, or, in a run of
+ * months on one copy (advanceUntilAttention), on a month the views are
+ * already keyed against.
+ */
+function forgetMonthViews(s: GameState): void {
+  forgetStreetViews(s);
+  forgetLocCtx(s);
+  forgetPursuits(s);
+  forgetRivalViews(s);
 }
 
 // ---- milestones: the century needs chapter markers -------------------------
@@ -1990,6 +2071,48 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
       }
     }
   }
+  // THE LPs WILL VOTE AT THEIR NEXT REVIEW (fund.ts FUND_LP_REVIEW_M). If the
+  // fund would still be a full review cycle behind an even pace when the LPs
+  // meet, buying nothing more, they end its investment period. On the docket
+  // from three months out; it stops the clock in the last month a deal can
+  // still change the vote.
+  {
+    const f = s.fund;
+    if (f && !f.settled) {
+      const d = fundDeployment(f, s.month);
+      const left = d.nextReviewM - s.month;
+      if (left > 0 && left <= 3 && lpWouldEndPeriod(f, d.nextReviewM)) {
+        out.push({
+          key: `fund-review:${f.raisedM}:${d.nextReviewM}`,
+          label: `Your LPs review the fund in ${monthLabel(d.nextReviewM)}: ${money(d.deployed)} of ${money(f.size)} invested, `
+            + `${Math.round(fundDeployment(f, d.nextReviewM).behindM)} months behind an even pace by then — they will end its investment period unless it buys`,
+          lastM: d.nextReviewM - 1,
+        });
+      }
+    }
+  }
+  // THE FUND OWES YOU, AND THE LPA CAPS IT (fund.ts FUND_BORROW_CAP). On the
+  // docket while there is an advance; it stops the clock once the room left
+  // under the cap is less than one month of the fund deeds' debt service —
+  // the bill that would carry it over, a computed horizon rather than a tuned
+  // threshold. Past the cap the fund defaults at the month's close.
+  {
+    const f = s.fund;
+    const adv = f && !f.settled ? (f.gpAdvance ?? 0) : 0;
+    if (f && adv > 0) {
+      const cap = fundAdvanceCap(f), room = fundAdvanceRoom(f);
+      let pmt = 0;
+      for (const h of Object.values(s.holdings)) if (h.fundOwned) pmt += (h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0);
+      out.push({
+        soft: room >= pmt,
+        key: `fund-advance:${f.raisedM}`,
+        label: `Your fund owes you ${money(adv)} in GP advances of the ${money(cap)} its LPA allows — `
+          + (room >= pmt
+            ? `${money(room)} of room left; past it the fund defaults and its LPs take the buildings`
+            : `less than a month of its debt service (${money(pmt)}) left; sell a fund building or the fund defaults`),
+      });
+    }
+  }
   // A BANK HAS PUT A BUILDING OUT. The month a desk lists what it took back,
   // the docket says so — on the docket, never a stop (an opportunity), so a
   // player with every card off still sees it in Next due and on Marketplace.
@@ -2151,7 +2274,7 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
     // nothing costs a cheque or a workout. The forecast is in the key, so a
     // loan that stops clearing between notice and maturity stops the clock
     // the month it flips.
-    if (h.loan && h.loan.maturityM - s.month <= 12 && h.loan.maturityM > s.month) {
+    if (h.loan && h.loan.maturityM - s.month <= BALLOON_NOTICE_M && h.loan.maturityM > s.month) {
       const mo = h.loan.maturityM - s.month;
       const rec = parcels ? resolveRec(parcels, s, h.bbl) : null;
       const roll = rec && parcels && !s.workouts?.[h.bbl]
@@ -2554,6 +2677,44 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
  * a bid list — still stops the run the month it first appears.
  */
 /**
+ * THE RECEIVER TAKES A JOB IN THE GROUND. The site and the frame go for what
+ * a stranger will give for them — the land and about half of what was sunk,
+ * as a rival's stalled frame goes to the tape (rivals.ts orphanToTape) — less
+ * 5% of sale costs; the construction lender is paid from that, or charges the
+ * shortfall off; the job is orphaned to the tape for someone else to finish,
+ * and the deed leaves the book with its deposits. A surplus reaches the
+ * owner's side through the deed ledger: on a fund deed that settles into the
+ * vehicle (types.ts settleVehicleDeedFlow → vehicleCollect, which repays any
+ * GP advance first). The mutation only; the caller says why it happened (the
+ * sponsor's insolvency, or a defaulted fund's wind-down) and marks the record.
+ */
+function receiverTakesJob(s: GameState, parcels: ParcelTable, d: GameState["developments"][string]): { address: string; sunk: number; gross: number; surplus: number; shortfall: number } {
+  const h = s.holdings[d.bbl];
+  const rec = resolveRec(parcels, s, d.bbl)!;
+  const sunk = Math.max(0, Math.round(d.equitySpent + d.drawn));
+  const gross = Math.round(landValue(rec, s.econ) + sunk * 0.55);
+  const net = Math.round(gross * 0.95);
+  const lien = Math.round(d.loanBalance + (h.loan?.balance ?? 0));
+  const surplus = Math.max(0, net - lien), shortfall = Math.max(0, lien - net);
+  s.cash += surplus;
+  if (surplus > 0) logBooks(s, "sold", surplus, d.bbl);
+  if (shortfall > 0) chargeLenderLoss(s, d.lender ?? "the construction lender", shortfall, { borrower: "You", id: "player", bbl: d.bbl, cls: "construction", how: "forced sale" });
+  (s.cityJobs ??= []).push({ bbl: d.bbl, use: d.use, sf: d.sf, floors: d.floors ?? 1, startM: d.startM, deliverM: d.deliverM, cost: Math.round(d.costTotal), spent: sunk, orphaned: true });
+  stallSupplyProject(s, d.bbl);
+  {
+    const ex: Exit = { bbl: d.bbl, address: rec.address, boughtM: h.boughtM, soldM: s.month, price: gross, basis: h.costBasis, gain: gross - h.costBasis, forced: true };
+    settleDeedPayablesAtExit(s, parcels, d.bbl, h);
+    closeDeedLedger(s, ex);
+    s.exits.push(ex);
+  }
+  moveDeposit(s, h, -depositsOn(h));
+  delete s.developments[d.bbl];
+  delete s.holdings[d.bbl];
+  if (s.workouts?.[d.bbl]) delete s.workouts[d.bbl];
+  return { address: rec.address, sunk, gross, surplus, shortfall };
+}
+
+/**
  * THE END OF THE EXTENSION. Whatever the vehicle still owns is bought in by
  * the sponsor at NAV — the building's mark less its debt, the same equity
  * portfolioMark counts — which is what a GP-led continuation is: the LPs are
@@ -2572,11 +2733,27 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
 export function windDownFund(s: GameState, parcels: ParcelTable) {
   const f = s.fund;
   if (!f || f.settled || f.extendedTo === undefined || s.month < f.extendedTo) return;
-  const deeds = Object.values(s.holdings).filter((h) => h.fundOwned);
+  // A DEFAULTED FUND (fund.ts tickFund: its GP advance passed the LPA's cap)
+  // is wound up by its LPs, not continued by the GP they removed.
+  const defaulted = f.defaultM !== undefined;
   // NOBODY LIQUIDATES A HALF-BUILT BUILDING. A NAV for a job in the ground is
   // its land mark plus money sunk, not a price anyone pays, and a deed in kind
   // would leave the job behind with no owner. The LPs wait for delivery —
   // what any LPA's extension clause is for — and the wind-down runs then.
+  // A defaulted fund cannot wait: every month of construction equity it owes
+  // would be one more GP advance past the cap. Its jobs go to the receiver,
+  // the path a job takes from an insolvent sponsor; a surplus over the
+  // construction loan settles into the vehicle (and repays the advance first).
+  let receivered = 0, receiverSurplus = 0;
+  if (defaulted) {
+    for (const d of Object.values(s.developments ?? {})) {
+      if (!s.holdings[d.bbl]?.fundOwned) continue;
+      const r = receiverTakesJob(s, parcels, d);
+      receivered++;
+      receiverSurplus += r.surplus;
+    }
+  }
+  const deeds = Object.values(s.holdings).filter((h) => h.fundOwned);
   if (deeds.some((h) => s.developments?.[h.bbl])) return;
   let boughtIn = 0, inKind = 0, paidTotal = 0, trustNav = 0;
   for (const h of deeds) {
@@ -2588,14 +2765,18 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
     // would take on the whole negative equity the waterfall had been passing
     // mostly to the LPs — the same one-month jump this function exists to
     // stop, downward. It goes in kind to the LPs' trust with its mortgage.
-    const paid = price > 0 ? fundCashNeed(s, parcels, price, { allowLoc: true }) : 0;
+    // A removed GP runs no continuation: a defaulted fund's deeds all go in
+    // kind, and the sponsor's cash and line are not drawn for them.
+    const paid = !defaulted && price > 0 ? fundCashNeed(s, parcels, price, { allowLoc: true }) : 0;
     if (price > 0 && paid >= price) {
       moveFundCash(f, paid, "buyIn");
       // The tenants' deposits come across with the deed: the vehicle held
-      // them, the sponsor owes them from here on.
+      // them, the sponsor owes them from here on. What the vehicle cannot hand
+      // over from its cash it owes the sponsor (vehiclePay: a call, then a GP
+      // advance repaid ahead of the waterfall below) — never an overdraft.
       const dep = depositsOn(h);
-      moveFundCash(f, -dep, "deposit");
       s.cash += dep;
+      vehiclePay(s, dep, "deposit");
       paidTotal += paid;
       delete h.fundOwned;
       // The vehicle's cash and the sponsor's now share one deed: its equity
@@ -2614,6 +2795,7 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
     inKind++;
     s.exits.push({ bbl: h.bbl, address: rec?.address ?? h.bbl, boughtM: h.boughtM, soldM: s.month, price: Math.round(value), basis: h.costBasis, gain: Math.round(value - h.costBasis), forced: true });
     poolDeedLedger(s, h.bbl);
+    settleDeedPayablesAtExit(s, parcels, h.bbl, h);
     closeDeedLedger(s, s.exits[s.exits.length - 1]);
     if (s.groundLeases?.[h.bbl]) transferGroundLeaseOffBook(s, h.bbl);
     moveDeposit(s, h, -depositsOn(h));   // the deposits go with the deed, out of the vehicle that held them
@@ -2631,9 +2813,22 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
   // simply vanished (measured: $3.37M advance + $0.57M co-invest, NW $2.87M →
   // −$1.16M in one month, and the LPs "returned 1.05x" on the GP's money).
   if (f.cash > 0) applyDistribute(s, f.cash);
-  const toGp = inKind ? distributeInKind(s, trustNav) : null;
+  // A defaulted fund settles its GP's claim on the trust even when the trust
+  // is empty: an advance no NAV covers is written off here, not left owing.
+  const toGp = inKind || defaulted ? distributeInKind(s, trustNav) : null;
   if (inKind) f.inKind = (f.inKind ?? 0) + inKind;
-  if (boughtIn + inKind > 0) {
+  if (defaulted) {
+    s.news.unshift({
+      q: s.month, kind: "warn",
+      text: `Your defaulted fund is wound up by its LPs. `
+        + (receivered ? `${receivered} job${receivered === 1 ? "" : "s"} in the ground went to the receiver${receiverSurplus > 0 ? ` (${money(receiverSurplus)} over the construction loans, to the vehicle)` : ""}. ` : "")
+        + (inKind ? `${inKind} building${inKind === 1 ? "" : "s"} went in kind to the LPs' liquidating trust with their mortgages. ` : "")
+        + (toGp && toGp.total > 0
+          ? `Your trust share: ${money(toGp.advance)} of GP advances (senior), ${money(toGp.coinvest)} co-invest; paid as a note over ${TRUST_NOTE_M} months. `
+          : "")
+        + (toGp && toGp.writtenOff > 0 ? `${money(toGp.writtenOff)} of GP advances written off.` : ""),
+    });
+  } else if (boughtIn + inKind > 0) {
     s.news.unshift({
       q: s.month, kind: inKind ? "warn" : "deal",
       text: `Fund extension expired. ${boughtIn ? `You bought ${boughtIn} building${boughtIn === 1 ? "" : "s"} at NAV for ${money(paidTotal)}, through the waterfall.` : ""}`
@@ -2821,16 +3016,10 @@ export function firmOverheadMonthly(s: GameState, parcels: ParcelTable): number 
   // Last month's GAV (stamped at the portfolioMark in the tick). Month-one /
   // old saves with no stamp fall back to a single mark.
   const gav = s.prevGav ?? portfolioMark(s, parcels).gav;
-  // ~30bps of gross asset value a year at scale, over a small fixed base.
-  //
-  // THE WHOLE OFFICE IS IN THIS NUMBER: asset and property management, leasing
-  // coordination, accounting, legal, insurance, the rent on the office. There
-  // is no payroll to hire into, so nothing comes out of it — buildings are
-  // professionally run at the market standard and this is what that costs.
-  // Competitors are charged the same rate in their own tick (rivals.ts), so the
-  // league table measures both sides one way.
-  const annual = 60_000 * s.econ.costIdx + 0.0028 * gav;
-  return Math.round(annual / 12);
+  // ~28bps of gross asset value a year at scale, over a small fixed base —
+  // the one formula (types.ts firmOverheadAnnual) competitors are charged in
+  // their own tick (rivals.ts), so the league table measures both sides one way.
+  return Math.round(firmOverheadAnnual(s.econ.costIdx, gav) / 12);
 }
 
 export function portfolioMonthlyCF(s: GameState, parcels: ParcelTable): number {
@@ -2905,6 +3094,8 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
     if (trimmed) { loanBookTouched(); syncDebt(next, r); }
   }
   refreshListings(next, parcels, bbls, true);
+  // the opening is built in place like a month, and read like one after it
+  forgetMonthViews(next);
   return next;
 }
 

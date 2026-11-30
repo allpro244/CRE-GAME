@@ -71,7 +71,7 @@ function dbFull(game: GameState, parcels: ParcelTable, bbl: string): DbFull {
   // drift to; everyone else's on the street's grade, as before.
   const cond = h?.condition ?? gradeOf(game, rec);
   // the same appraiser the desk and the lender read: the disclosed roll where there is one
-  const val = marketAppraisal(game, rec, bbl, cond);
+  const val = marketAppraisal(game, rec, bbl, cond, parcels);
   // In-place rent where a roll exists — your own commercial leases,
   // weighted by the square feet each one covers — and the market's
   // estimate for the rest of town, which is the same model the engine

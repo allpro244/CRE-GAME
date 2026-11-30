@@ -504,7 +504,7 @@ export function PortfolioPage() {
             <H k="noi" label="NOI / yr" num />
             <H k="v" label="Value" num title="Appraisal · gain vs cost on hover" />
             <H k="debt" label="Debt" num title="Liens incl. mezz and facility share · equity and debt service on hover" />
-            <H k="dscr" label="DSCR" num title="Debt service coverage · NOI ÷ mortgage payments" />
+            <H k="dscr" label="DSCR (last 12 months)" num title="Debt service coverage · the last 12 months' NOI ÷ a year of mortgage payments, what the covenant tests each quarter end" />
             <H k="cf" label="CF / mo" num />
             <H k="walt" label="WALT" num title="Weighted average lease term remaining, years" />
             <th></th>
@@ -995,7 +995,7 @@ export function PortfolioBidActions({
           title={book.toFund
             ? "Fund gain · not eligible for your 1031"
             : exchangeLive ? "A 1031 is already open"
-            : "Defer the gain · redeploy within 6 months or tax is due"}>
+            : "Defer the gain · redeploy the sale price within 6 months; any shortfall is taxed"}>
           Close into a 1031{book.tax > 0 ? ` · defer ${usd(book.tax)}` : ""}
         </button>
         {!bid.countered && (

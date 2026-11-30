@@ -113,7 +113,7 @@ const v0 = E.platHomesView(g, parcels, tract);
   const far = E.farMaxFor(r);
   if (far > 0.61) fail(`R-2 lot carries FAR ${far}`);
   // one number: land, appraisal, holding value, the book
-  const lv = E.landValue(r, g.econ), ap = E.marketAppraisal(g, r, mine[0]), hv = E.ownedHoldingValueFromRec(g, r, g.holdings[mine[0]]);
+  const lv = E.landValue(r, g.econ), ap = E.marketAppraisal(g, r, mine[0], undefined, parcels), hv = E.ownedHoldingValueFromRec(g, r, g.holdings[mine[0]], parcels);
   console.log(`  lot 1: land ${K(lv)} · appraisal ${K(ap)} · holding ${K(hv)} · bid ${K((lr.homes ?? 0) * r.lotArea)}`);
   for (const [k, x] of [["appraisal", ap], ["holding value", hv]]) if (Math.abs(x - lv) > 0.01 * Math.max(1, lv)) fail(`${k} ${K(x)} against land value ${K(lv)}`);
   // islands keep their zoning-free Houston rule
@@ -124,7 +124,7 @@ const v0 = E.platHomesView(g, parcels, tract);
   const honest = mine.reduce((t, b) => { const r = E.resolveRec(parcels, g, b); return t + Math.max((E.landRead(r, g.econ).homes ?? 0), E.landRead(r, g.econ).texture) * r.lotArea; }, 0);
   const nw1 = E.netWorth(g, parcels), spent = cash0 - g.cash;
   // anything else still on the book (a farm the board refused), at its own mark
-  const other = Object.values(g.holdings).filter((h) => !mine.includes(h.bbl)).reduce((t, h) => t + E.ownedHoldingValueFromRec(g, E.resolveRec(parcels, g, h.bbl), h), 0);
+  const other = Object.values(g.holdings).filter((h) => !mine.includes(h.bbl)).reduce((t, h) => t + E.ownedHoldingValueFromRec(g, E.resolveRec(parcels, g, h.bbl), h, parcels), 0);
   const owed = Object.values(g.holdings).reduce((t, h) => t + (h.loan?.balance ?? 0), 0);
   const want = honest + other - spent - owed, got = nw1 - nw0;
   console.log(`  net worth ${M(nw0)} -> ${M(nw1)} (${M(got)}); cash spent ${M(spent)} (net of interest earned), lots honestly ${M(honest)}, other land ${M(other)} -> expected ${M(want)}`);

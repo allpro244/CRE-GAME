@@ -32,7 +32,7 @@ export function listingRows(g: GameState, p: ParcelTable): ListingRow[] {
       if (!rec) continue;
       const land = rec.class === "land" || !rec.bldgArea;
       const ip = inPlace(rec, g, l.bbl, l.ask);
-      const value = marketAppraisal(g, rec, l.bbl, initialCondition(rec));
+      const value = marketAppraisal(g, rec, l.bbl, initialCondition(rec), p);
       const tag = rec.tract ? "farm" : l.reason === "receiver" ? "bank" : l.distress ? "distress" : l.earlyUntilM !== undefined && g.month < l.earlyUntilM ? "first look" : g.watch?.includes(l.bbl) ? "watched" : "";
       out.push({
         bbl: l.bbl, addr: rec.address || l.bbl, cls: rec.class, sf: rec.bldgArea, lot: rec.lotArea, ask: l.ask,

@@ -45,11 +45,11 @@
 // selling ends it. Nothing here can turn into a monthly rhythm of clicks.
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Holding, Note, Rival } from "./types";
-import { logBooks, moveDeposit, monthLabel, nextJulyAfter, cloneState, autoLeaseOnClose } from "./types";
+import { logBooks, logPrincipal, moveDeposit, monthLabel, nextJulyAfter, cloneState, autoLeaseOnClose, mleg, rk } from "./types";
 import { rng, rrange } from "./market";
 import { assetValue, collateralAsIs, holdingValue, ownedHoldingValue, resolveRec } from "./value";
 import { lenderByName, lenderPressure, chargeLenderLoss } from "./lenders";
-import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom } from "./rivals";
+import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom, noteDeployed, noteDeal } from "./rivals";
 import { dealView, maxPrice, bidderOf, forcedSalePrice, bidRound } from "./propmarket";
 import { beliefSignals } from "./beliefs";
 import { addToLine, dropDeed, syncDebt } from "./rivalDebt";
@@ -60,7 +60,7 @@ import { markSponsor } from "./sponsor";
 import { firmShort } from "./firm";
 import { productById, loanLender, bumpLenderRel } from "./debt";
 import { clearPrivateOrigination, creditBookRoom, releasePrivateStreetRecord } from "./privateCredit";
-import { spendable, fundAndBook } from "./credit";
+import { spendable, fundAndBook, fundCashNeed } from "./credit";
 import { money } from "./money";
 
 const clone = (s: GameState): GameState => cloneState(s);
@@ -299,6 +299,11 @@ function serviceNotes(s: GameState, parcels: ParcelTable) {
       const own = Math.min(Math.max(0, r.cash), amt - lent);
       r.cash -= own;
       addToLine(s, r, amt - own);
+      // the line (the refinancing with it) pays the rest straight to the note's holder
+      mleg(s, rk(r), "cash", amt - own, "draw", `bank:${r.lineBank ?? "?"}`);
+      { const prin = Math.min(amt, s.cityLoans?.[n.bbl]?.balance ?? amt);
+        mleg(s, rk(r), "cash", -prin, "notePayoff", "player");
+        mleg(s, rk(r), "cash", prin - amt, "notePremium", "player"); }
     };
 
     // --- the coupon, silently ------------------------------------------------
@@ -358,6 +363,8 @@ function serviceNotes(s: GameState, parcels: ParcelTable) {
         const own = Math.min(Math.max(0, r!.cash), reinstate);
         r!.cash -= own;
         addToLine(s, r!, reinstate - own);
+        mleg(s, rk(r!), "cash", reinstate - own, "draw", `bank:${r!.lineBank ?? "?"}`);
+        mleg(s, rk(r!), "cash", -reinstate, "noteArrears", "player");
         s.cash += reinstate; n.collected += reinstate; logBooks(s, "interest", reinstate);
         n.perf = "performing";
         n.arrears = 0;
@@ -442,7 +449,7 @@ export function takeDeed(s: GameState, parcels: ParcelTable, n: Note, how: "fore
     r.bbls = r.bbls.filter((b) => b !== n.bbl);
     noteLost(s, r, n.bbl);
     forgetDeed(r, n.bbl);
-    dropDeed(s, r, n.bbl);   // the debt went with the deed
+    dropDeed(s, r, n.bbl, "foreclosed");   // the debt went with the deed
   }
   clearRivalClaims(s, n.bbl);
   s.listings = s.listings.filter((l) => l.bbl !== n.bbl);
@@ -451,7 +458,7 @@ export function takeDeed(s: GameState, parcels: ParcelTable, n: Note, how: "fore
   s.lastTradeM = s.lastTradeM ?? {};
   s.lastTradeM[n.bbl] = s.month;
   const mark = Math.round(holdingValue(rec, s.econ, h, s.month));
-  recordComp(s, rec, mark, firmShort(s), n.obligor, true, "worn");
+  recordComp(s, parcels, rec, mark, firmShort(s), n.obligor, true, "worn");
   const leased = h.tenants.reduce((a, t) => a + t.sf, 0);
   s.news.unshift({
     q: s.month, kind: "deal",
@@ -520,6 +527,8 @@ function loanToOwnBids(s: GameState, parcels: ParcelTable) {
     const equity = Math.min(Math.max(0, buyer.cash), Math.round(px * 0.35));
     buyer.cash -= equity;
     addToLine(s, buyer, px - equity);     // the paper is bought on the line
+    mleg(s, rk(buyer), "cash", px - equity, "draw", `bank:${buyer.lineBank ?? "?"}`);
+    mleg(s, rk(buyer), "cash", -px, "notePurchase", `bank:${o.lender}`);
     holdPaper(s, o.bbl, buyer.id);
     (s.rivalNotes ??= []).push({
       bbl: o.bbl, firmId: buyer.id, firm: buyer.name, face: o.face,
@@ -562,6 +571,7 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
       const bb = brec ? bestPaperBuyer(s, brec, o, px, bondBuyers) : undefined;
       if (!bb) continue;
       bb.cash -= px;
+      mleg(s, rk(bb), "cash", -px, "notePurchase", `bank:${o.lender}`);
       holdPaper(s, o.bbl, bb.id);
       s.news.unshift({
         q: s.month, kind: "event",
@@ -586,6 +596,8 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
     buyer.cash -= equity;
     holdPaper(s, o.bbl, buyer.id);       // the record follows the paper
     addToLine(s, buyer, px - equity);
+    mleg(s, rk(buyer), "cash", px - equity, "draw", `bank:${buyer.lineBank ?? "?"}`);
+    mleg(s, rk(buyer), "cash", -px, "notePurchase", `bank:${o.lender}`);
     if (!s.rivalNotes) s.rivalNotes = [];
     s.rivalNotes.push({
       bbl: o.bbl, firmId: buyer.id, firm: buyer.name, face: o.face,
@@ -621,7 +633,8 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
     // the deed, repays the note in full and hands the surplus to the old
     // owner. Only when nobody pays the debt does the note buyer own it.
     {
-      const round = bidRound(s, parcels, rec, { bbl: rn.bbl, ask: rn.face, distress: true, open: true });
+      // the note buyer's credit bid (the face) is the floor a firm short of its own number must fund (bidRound)
+      const round = bidRound(s, parcels, rec, { bbl: rn.bbl, ask: rn.face, distress: true, open: true, floor: rn.face });
       const room = round.bids.filter((b) => b.r.id !== to.id && b.r.id !== from.id && b.r.failedM === undefined);
       const top = room[0];
       if (top && top.bid > rn.face) {
@@ -629,16 +642,22 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
         from.bbls = from.bbls.filter((b) => b !== rn.bbl);
         noteLost(s, from, rn.bbl);
         forgetDeed(from, rn.bbl);
-        dropDeed(s, from, rn.bbl);
+        dropDeed(s, from, rn.bbl, "foreclosed");
         top.r.cash -= price;
+        mleg(s, rk(top.r), "cash", -rn.face, "foreclosurePurchase", rk(to));
+        mleg(s, rk(top.r), "cash", -(price - rn.face), "foreclosurePurchase", rk(from));
+        noteDeployed(top.r, price);
         top.r.bbls.push(rn.bbl);
         (top.r.heldSince ??= {})[rn.bbl] = s.month;
+        noteDeal(top.r, rn.bbl, s.month);
         top.r.basis = Math.round((top.r.basis ?? 0) + price);
         to.cash += rn.face;                                  // the note is repaid in full
+        mleg(s, rk(to), "cash", rn.face, "heldLoanRepaid", rk(top.r));   // `to` is the lender: its asset, not its debt
         from.cash += Math.max(0, price - rn.face);           // the surplus is the old owner's
+        mleg(s, rk(from), "cash", Math.max(0, price - rn.face), "foreclosureSurplus", rk(top.r));
         s.lastTradeM = s.lastTradeM ?? {};
         s.lastTradeM[rn.bbl] = s.month;
-        recordComp(s, rec, price, top.r.name, from.name, true, "worn");
+        recordComp(s, parcels, rec, price, top.r.name, from.name, true, "worn");
         s.news.unshift({
           q: s.month, kind: "event",
           text: `${top.r.name} took ${rec.address} on the steps at ${money(price)}, over the ${money(rn.face)} ${to.name} was owed `
@@ -650,11 +669,12 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
     from.bbls = from.bbls.filter((b) => b !== rn.bbl);
     noteLost(s, from, rn.bbl);
     forgetDeed(from, rn.bbl);
-    dropDeed(s, from, rn.bbl);
+    dropDeed(s, from, rn.bbl, "foreclosed");
     to.bbls.push(rn.bbl);
     // Taking title through the paper is still taking title today — see the
     // same line in auction.ts for what an undated deed does to the hold clock.
     (to.heldSince ??= {})[rn.bbl] = s.month;
+    noteDeal(to, rn.bbl, s.month);
     to.basis = Math.round((to.basis ?? 0) + rn.face * 0.7);
     s.lastTradeM = s.lastTradeM ?? {};
     s.lastTradeM[rn.bbl] = s.month;
@@ -899,6 +919,7 @@ export function modifyNote(s: GameState, _parcels: ParcelTable, id: string): { s
     return { s: next, msg: "They could not fund it." };
   }
   r!.cash -= paydown;
+  mleg(next, rk(r!), "cash", -paydown, "notePaydown", "player");
   next.cash += paydown; logBooks(next, "sold", paydown);
   nn.face = Math.max(0, nn.face - paydown);
   const row = next.cityLoans?.[nn.bbl];
@@ -972,6 +993,7 @@ export function sellNote(s: GameState, parcels: ParcelTable, id: string): { s: G
   const next = clone(s);
   const b = next.rivals!.find((x) => x.name === buyer)!;
   b.cash -= px;
+  mleg(next, rk(b), "cash", -px, "notePurchase", "player");
   next.cash += px; logBooks(next, "sold", px);
   // Selling transfers the claim — do not forgive the obligor's debt.
   // Street record follows the paper so the deed does not look clear.
@@ -1004,7 +1026,9 @@ export function payoffQuote(
 ): { px: number; bal: number; why: string; open: boolean } | null {
   const h = s.holdings[bbl];
   const w = s.workouts?.[bbl];
-  if (!h?.loan || !w) return null;
+  // A junior's file is the mezz holder's: the senior bank has nothing to
+  // discount, and this prices the senior.
+  if (!h?.loan || !w || w.junior) return null;
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return null;
   const lender = loanLender(h.loan);
@@ -1069,7 +1093,10 @@ export function discountedPayoff(s: GameState, parcels: ParcelTable, bbl: string
   const next = clone(s);
   const lender = loanLender(h.loan);
   const discount = q.bal - q.px;
-  fundAndBook(next, parcels, q.px, "debtSvc", { bbl });
+  // PRINCIPAL RETIRED, NOT DEBT SERVICE: the cheque buys the loan out below
+  // par, so every dollar of it is principal repaid (logPrincipal, `borrowed`),
+  // as on payOff. The discount is the lender's loss and no cash moves for it.
+  logPrincipal(next, -fundCashNeed(next, parcels, q.px), bbl);
   const held = (next.firmHeldLoans ?? []).find((x) => x.bbl === bbl);
   if (held) held.payoff = q.px;
   next.holdings[bbl]!.loan = null;
@@ -1119,7 +1146,9 @@ function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
   const used = new Set<string>();
   for (const w of Object.values(s.workouts)) {
     const h = s.holdings[w.bbl];
-    if (!h?.loan || h.loan.holder || w.stage === "forbearance") continue;
+    // A MEZZ FILE IS NOT THE SENIOR'S PAPER TO SELL: the first mortgage on a
+    // junior default is performing, and the bank has no defaulted loan to sell.
+    if (w.junior || !h?.loan || h.loan.holder || w.stage === "forbearance") continue;
     const bank = productById(h.loan.product).lender;
     const p = lenderPressure(lenderByName(s, bank));
     if (p < 0.35 && s.month - w.startM < 3) continue;
@@ -1160,6 +1189,8 @@ function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
     const equity = Math.round(px * 0.34);
     buyer.cash -= equity;
     addToLine(s, buyer, px - equity);
+    mleg(s, rk(buyer), "cash", px - equity, "draw", `bank:${buyer.lineBank ?? "?"}`);
+    mleg(s, rk(buyer), "cash", -px, "notePurchase", `bank:${bank}`);
     chargeLenderLoss(s, bank, bal - px, { borrower: "You", id: "player", bbl: w.bbl, cls: "income", how: "note sold at a discount" });
     h.loan.holder = buyer.name;
     h.loan.holderFirmId = buyer.id;
@@ -1197,7 +1228,7 @@ export function tickFirmHeldLoans(s: GameState) {
     if (loan && loan.holderFirmId === x.firmId) {
       // still theirs: the coupon reaches them only when it was actually paid
       // (the whole payment: the principal it amortises is theirs as much as the coupon)
-      if (firm && !(loan.arrearsMs ?? 0)) firm.cash += Math.round(loan.monthlyPmt ?? 0);
+      if (firm && !(loan.arrearsMs ?? 0)) { firm.cash += Math.round(loan.monthlyPmt ?? 0); mleg(s, rk(firm), "cash", Math.round(loan.monthlyPmt ?? 0), "heldLoanPayment", "player"); }
       x.bal = Math.round(loan.balance);
       continue;
     }
@@ -1205,6 +1236,7 @@ export function tickFirmHeldLoans(s: GameState) {
     if (!firm) continue;
     if (firm.bbls.includes(x.bbl)) continue;           // they took the building
     firm.cash += x.payoff ?? x.bal;                    // repaid: par, or the agreed number
+    mleg(s, rk(firm), "cash", x.payoff ?? x.bal, "heldLoanRepaid", "player");   // the firm is the lender here: its asset, not its debt
   }
 }
 

@@ -47,12 +47,17 @@ for (const seed of SEEDS) {
           // The use's own coverage limit — the one the desk and the residual share.
           const cov = Math.min(far, fl * E.MAX_COVERAGE[use]) / fl;
           if (!(cov > 0)) continue;
-          // At the average bid — the land market prices the average contractor,
-          // not this season's draw on this lot (see residual-recon.mjs).
-          const p = E.planDevelopment(g, parcels, bbl, use, fl, cov, "gmp", undefined, { costMult: 1 }, undefined, 0.5, 0);
+          // At the site's own cost — since #822 (d89972c9) the land market
+          // prices each lot at its site's construction draw, the same one the
+          // desk books by default (see residual-recon.mjs, "AT THE SITE'S OWN
+          // COST"). It used to pin { costMult: 1 } (the town's median bid).
+          const p = E.planDevelopment(g, parcels, bbl, use, fl, cov, "gmp", undefined, {}, undefined, 0.5, 0);
           if (!p || !(p.requiredYield > 0) || p.floors !== fl) continue;
           const nonLand = p.basisTotal - p.landBasis - p.landCarry;
-          const psf = (p.stabNoi / (p.requiredYield / 100) - nonLand) / (1 + E.landCarryFactor(p.months, g.econ)) / rec.lotArea;
+          // The residual's own formula (value.ts nowTotal): the income the
+          // lease-up gives up is a cost of the scheme the dirt is priced on
+          // (c5c390b5, #830, proforma.ts leaseUpForgone).
+          const psf = (p.stabNoi / (p.requiredYield / 100) - nonLand - (p.leaseUpForgone ?? 0)) / (1 + E.landCarryFactor(p.months, g.econ)) / rec.lotArea;
           if (psf > desk) { desk = psf; deskWhat = `${use} ${fl}fl @${(cov * 100).toFixed(0)}%`; }
         }
       }

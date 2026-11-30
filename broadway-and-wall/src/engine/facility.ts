@@ -48,8 +48,9 @@
  * merely replaces the mortgages paid off at the table is a wash. Principal
  * that lands in the operating account (a cash-out draw) is booked to
  * `borrowed`, the same inflow bucket a cash-out refinance uses — so
- * conserve's identity can see it. Voluntary paydowns (release, repay) go to
- * `debtSvc`. Monthly amortisation already did.
+ * conserve's identity can see it. Voluntary paydowns (release, repay, a
+ * smaller refinance) are the same bucket, negative: principal repaid is not an
+ * expense (types.ts logPrincipal). Monthly amortisation stays in `debtSvc`.
  *
  * SO THE DECISION IS A REAL ONE. More proceeds, a lower coupon, one maturity
  * and one payment — against illiquidity, a single point of failure and your
@@ -60,17 +61,18 @@
 import type { ParcelTable } from "@/data/types";
 import type { ParcelRecord } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Holding } from "./types";
-import { logBooks, monthLabel, cloneState, poolDeedLedger, moveDeposit, closeDeedLedger } from "./types";
-import { depositsOn } from "./leasing";
+import { logBooks, logPrincipal, monthLabel, cloneState, poolDeedLedger, moveDeposit, closeDeedLedger } from "./types";
+import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { transferGroundLeaseOffBook } from "./actions";
 import { ownedHoldingNoiYr, ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "./value";
 import { PRODUCTS, productById, bumpLenderRel, windowOpen, quote, statedLtv, stackPayoff } from "./debt";
 import { shortIndexOf } from "./market";
 import { sponsorStanding, markSponsor } from "./sponsor";
 import { foreclosureSale } from "./propmarket";
-import { recordComp } from "./comps";
+import { conveyForeclosed } from "./rivals";
+import { chargeLenderLoss } from "./lenders";
 import { firmShort } from "./firm";
-import { fundCashNeed, fundableNow, spendable, fundAndBook } from "./credit";
+import { fundCashNeed, fundableNow, spendable } from "./credit";
 import { money } from "./money";
 import { monthlyPayment, scheduledPayment } from "./amortize";
 import { consentFor } from "./vehicles";
@@ -447,9 +449,8 @@ export function openFacility(
   // draw and belongs in `borrowed`, the same bucket a cash-out refinance uses.
   // conserve's identity used to be blind to both.
   logBooks(next, "debtSvc", fees + qt.penalties);
-  const cashOut = draw - qt.payoff;
-  if (cashOut > 0) logBooks(next, "borrowed", cashOut);
-  else if (cashOut < 0) logBooks(next, "debtSvc", -cashOut);
+  // Signed: a cash-out is +, a facility smaller than the loans it repays is −.
+  logPrincipal(next, draw - qt.payoff);
   next.news.unshift({
     q: next.month, kind: "deal",
     text: `Facility ${replacing ? "refinanced" : "closed"} · ${qt.lender} · $${(draw / 1e6).toFixed(1)}M across ${pool.length} buildings at `
@@ -513,7 +514,10 @@ export function releaseFromFacility(s: GameState, parcels: ParcelTable, bbl: str
   }
   const next: GameState = cloneState(s);
   const nf = next.facility!;
-  const paid = fundAndBook(next, parcels, price, "debtSvc");
+  // Every dollar of the release price comes off the facility's balance:
+  // principal repaid, not a cost of the debt (logPrincipal).
+  const paid = fundCashNeed(next, parcels, price);
+  logPrincipal(next, -paid);
   nf.balance = Math.max(0, nf.balance - paid);
   nf.bbls = nf.bbls.filter((b) => b !== bbl);
   const rec = resolveRec(parcels, next, bbl);
@@ -641,7 +645,10 @@ export function refinanceFacility(
   const terms = facilityDrawTerms(draw, qt.ratePct, qt.ioM, qt.amortYears, qt.quality.noi, qt.quality.value);
   const next: GameState = cloneState(s);
   const r = takeFacilityRoll(next, parcels, qt, draw);
-  logBooks(next, "debtSvc", r.spent);
+  // Fees are the cost; a smaller new base than the old balance is principal repaid.
+  const feePaid = Math.min(fees, r.spent);
+  if (feePaid > 0) logBooks(next, "debtSvc", feePaid);
+  logPrincipal(next, -(r.spent - feePaid));
   next.news.unshift({
     q: next.month, kind: "deal",
     text: `Facility refinanced · ${qt.lender} · $${(draw / 1e6).toFixed(1)}M across ${pool.length} buildings at `
@@ -738,7 +745,7 @@ export function repayFacility(
     pay = want;
     next.cash -= pay;
   }
-  logBooks(next, "debtSvc", pay);
+  logPrincipal(next, -pay);   // principal repaid, not debt service
   next.facility!.balance -= pay;
   if (next.facility!.balance <= 0) {
     const wasAccel = next.facility!.accelM !== undefined;
@@ -918,7 +925,8 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
     const pay = Math.min(f.balance, fundCashNeed(s, parcels, need, { allowLoc: false }));
     if (pay > 0) {
       f.balance -= pay;
-      out += pay;
+      // PRINCIPAL, NOT DEBT SERVICE: an equity cure is a prepayment.
+      logPrincipal(s, -pay);
       if (pay >= need) {
         breached = false;
         delete f.breachedSince;
@@ -997,7 +1005,7 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
     if (skim > 0) {
       s.cash -= skim;
       f.balance = Math.max(0, f.balance - skim);
-      out += skim;
+      logPrincipal(s, -skim);   // the trapped cash retires principal; it is not a payment
     }
   }
 
@@ -1081,7 +1089,7 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
     // the one job it should be doing at a maturity.
     if (fundableNow(s, parcels) >= f.balance) {
       const paid = fundCashNeed(s, parcels, f.balance);
-      out += paid;
+      logPrincipal(s, -paid);   // the pool retired out of liquidity: principal repaid
       const cleared = f.balance;
       f.balance = 0;
       delete s.facility;
@@ -1132,12 +1140,17 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
 
 /**
  * THE RECEIVER. When a crossed facility is accelerated the lender does not take
- * one building — the whole pool is security for the whole balance, so the whole
- * pool is sold. What comes back is the distressed price, because a forced sale
- * of a dozen buildings into the same market at the same time is the definition
- * of a distressed price, and any surplus over the balance belongs to the
- * borrower. That surplus is usually nothing, which is the point: the cost of a
- * crossed pool is that one failure takes everything, not one building.
+ * one building — the whole pool is security for the whole balance, so the
+ * receiver sells from the pool until the balance and its own costs are paid.
+ * What comes back is the distressed price: each deed goes to the room as a
+ * foreclosure sale (propmarket.ts foreclosureSale), and where nobody bids over
+ * what the lender is still owed, the lender takes the deed by credit bid for
+ * that (or for its value, if less). Once the lien is satisfied the rest of the
+ * pool is released to the borrower — a satisfied lien is discharged, and a
+ * receiver does not sell what the debt no longer reaches (marshalling). It
+ * used to sell every deed and pay the borrower each empty room's full mark.
+ * The cost of a crossed pool is still that one failure can take everything:
+ * a pool worth less than its balance goes entire.
  */
 function accelerate(s: GameState, parcels: ParcelTable): number {
   const f = s.facility!;
@@ -1148,23 +1161,30 @@ function accelerate(s: GameState, parcels: ParcelTable): number {
     f.balance = Math.round(f.balance + (f.balance * (f.ratePct + 2)) / 100 / 12);   // default rate
     return 0;
   }
+  // The receiver's costs come out of the collateral before the lender is paid,
+  // which is why a borrower almost never sees a surplus. The lender's claim on
+  // the pool is the balance grossed up for them.
+  const RECEIVER_COST = 0.06;
+  const need = Math.ceil(f.balance / (1 - RECEIVER_COST));
   let gross = 0;
-  const taken: string[] = [];
+  const taken: string[] = [], released: string[] = [], reo: { bbl: string; px: number }[] = [];
   for (const bbl of [...f.bbls]) {
     const h = s.holdings[bbl];
     const rec = resolveRec(parcels, s, bbl);
     if (!h || !rec) continue;
-    const sale = foreclosureSale(s, parcels, rec, bbl, ownedHoldingValue(s, parcels, h));
+    if (gross >= need) { released.push(rec.address); continue; }
+    const mark = ownedHoldingValue(s, parcels, h);
+    const sale = foreclosureSale(s, parcels, rec, bbl, mark, need - gross);
     const px = sale.px;
     gross += px;
     taken.push(rec.address);
-    if (sale.bid) recordComp(s, rec, px, "a receiver", firmShort(s), true, h.condition);
     // THE SAME CLOSING AS ANY CREDITORS' SALE (sim.ts insolvency). The pool's
     // deeds used to vanish without one: the tenants' deposits stayed in your
     // account, the sale never reached your exits or the deed ledger, and a
     // leased fee or an open letter outlived the building it was on.
     {
       const ex: Exit = { bbl, address: rec.address, boughtM: h.boughtM, soldM: q, price: px, basis: h.costBasis, gain: px - h.costBasis, forced: true };
+      settleDeedPayablesAtExit(s, parcels, bbl, h);
       closeDeedLedger(s, ex);
       s.exits.push(ex);
     }
@@ -1175,28 +1195,46 @@ function accelerate(s: GameState, parcels: ParcelTable): number {
     delete s.holdings[bbl];
     if (s.workouts?.[bbl]) delete s.workouts[bbl];
     markSponsor(s, "seized", rec.address);
+    // a bid: the bidder takes it; a credit bid: the lender holds it as REO
+    conveyForeclosed(s, parcels, rec, sale, {
+      seller: firmShort(s), creditors: "a receiver", cond: h.condition, mark,
+      reo: { lender: f.lender, loanBasis: Math.min(mark, px), reoLoss: 0 },
+    });
+    if (!sale.bid) reo.push({ bbl, px });
   }
-  // The receiver's costs come out of the collateral before the lender is paid,
-  // which is why a borrower almost never sees a surplus.
-  const costs = Math.round(gross * 0.06);
+  const costs = Math.round(gross * RECEIVER_COST);
   const surplus = Math.max(0, gross - costs - f.balance);
   if (surplus > 0) {
     s.cash += surplus;
     logBooks(s, "sold", surplus);
   }
+  // What the pool does not cover: yours on recourse paper, the lender's loss
+  // on paper without it. The non-recourse shortfall used to be booked nowhere.
+  const short = Math.max(0, f.balance - Math.max(0, gross - costs));
   s.news.unshift({
     q, kind: "warn",
-    text: `Receiver sale · facility pool · ${taken.length} buildings for $${(gross / 1e6).toFixed(1)}M vs `
+    text: `Receiver sale · facility pool · ${taken.length} building${taken.length === 1 ? "" : "s"} for $${(gross / 1e6).toFixed(1)}M vs `
       + `$${(f.balance / 1e6).toFixed(1)}M balance`
+      + (reo.length ? ` (${reo.length} taken by ${f.lender}'s credit bid)` : "")
       + (surplus > 0 ? `; surplus to you ${money(surplus)}.` : `; no surplus.`)
-      + (f.recourse ? " Recourse: any deficiency is yours." : ""),
+      + (released.length ? ` Lien satisfied: ${released.length} building${released.length === 1 ? "" : "s"} released to you.` : "")
+      + (short > 0 ? (f.recourse ? ` Recourse: the ${money(short)} deficiency is yours.` : ` Non-recourse: the ${money(short)} shortfall is ${f.lender}'s loss.`) : ""),
   });
-  // Recourse means the shortfall is yours, not the lender's problem.
-  const short = Math.max(0, f.balance - Math.max(0, gross - costs));
   delete s.facility;
+  // The deficiency is the balance the sale did not cover — principal the
+  // guarantor repays, not a payment on a loan that no longer exists.
   if (short > 0 && f.recourse) {
     s.cash -= short;
-    logBooks(s, "debtSvc", short);
+    logPrincipal(s, -short);
+  } else if (short > 0) {
+    chargeLenderLoss(s, f.lender, short, { borrower: "You", id: "player", how: "receiver sale" });
+    // the loss it charged is what an REO sale above the book can recover
+    // (lenders.ts settleReoSale), shared over the deeds it took by its bid
+    const book = reo.reduce((a, x) => a + x.px, 0);
+    for (const x of reo) {
+      const li = s.listings.find((l) => l.bbl === x.bbl && l.receiverFor === f.lender);
+      if (li && book > 0) li.reoLoss = Math.round(short * x.px / book);
+    }
   }
   return 0;
 }

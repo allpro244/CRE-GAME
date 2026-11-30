@@ -56,7 +56,7 @@
 import { ownerFirm } from "./firms";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Rival, SellerKind } from "./types";
-import { START_YEAR } from "./types";
+import { START_YEAR, mleg, rk } from "./types";
 import { resolveRec, holdingValue } from "./value";
 import { ownerOf, seatProfile, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
 import { PROFILE_OF } from "./competitorTraits";
@@ -811,9 +811,12 @@ export function tickHolders(
       debt: 0, bbls: [...book], targetLtv: heirStyle === "family" ? 0.30 : 0.62,
       bornM: s.month, basis: Math.round(bookVal),
       heldSince: Object.fromEntries(book.map((b) => [b, s.month])),
+      // inherited, not bought: its team has done no deal yet (rivals.ts teamLoad)
+      deals: [],
     };
     if (!s.rivals) s.rivals = [];
     s.rivals.push(firm);
+    mleg(s, rk(firm), "cash", firm.cash, "founding", "x:heirs");
     // An estate kept is a dynasty; a partnership bought out is a value-add shop.
     seatProfile(s, firm, PROFILE_OF[h.kind === "estate" ? "dynasty" : "valueAdd"]);
     firm.style = heirStyle;

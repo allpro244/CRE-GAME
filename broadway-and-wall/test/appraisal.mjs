@@ -99,7 +99,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
     const picks = g.listings.map((li) => ({ li, rec: E.resolveRec(parcels, g, li.bbl) })).filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0 && !x.li.halfBuilt && !x.li.distress && x.li.roll).slice(0, 6);
     for (const { li, rec } of picks) {
       const grade = E.gradeOf(g, rec);
-      const appraisal = E.marketAppraisal(g, rec, li.bbl, grade);
+      const appraisal = E.marketAppraisal(g, rec, li.bbl, grade, parcels);
       const conveyed = E.conveyedValue(g, rec, li.bbl, false);
       const lender = E.buyQuote(g, parcels, li.bbl, li.ask, "harbor", 1).appraised;
       const r = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
@@ -107,7 +107,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
       const h = r.s.holdings[li.bbl];
       const mark = E.holdingValue(rec, r.s.econ, h, r.s.month);
       // the closing resets the assessment to the price; that tax delta, capitalised, is the whole allowed gap
-      const capUsed = (E.capRateFor(rec, r.s.econ, h.condition, h.condIdx) + E.rollQualitySpread(rec, h, r.s.month, r.s.econ)) / 100;
+      const capUsed = E.capRateFor(rec, r.s.econ, h.condition, h.condIdx) / 100;   // the building's own cap (the roll spread was retired 2026-11-28)
       // ...in either direction: a building bought under its standing assessment
       // has its tax bill CUT by the closing, and that saving capitalises into
       // the mark just as an increase comes out of it (1659 Old Federal St,
@@ -136,7 +136,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
     for (let q = 0; q <= 40; q++) {
       if (q % 4 === 0) for (const li of g.listings) {
         const rec = E.resolveRec(parcels, g, li.bbl); if (!rec || rec.class === "land" || !rec.bldgArea || li.halfBuilt) continue;
-        rows.push({ phase: g.econ.phase, distress: !!li.distress, r: li.ask / E.marketAppraisal(g, rec, li.bbl, E.gradeOf(g, rec)) });
+        rows.push({ phase: g.econ.phase, distress: !!li.distress, r: li.ask / E.marketAppraisal(g, rec, li.bbl, E.gradeOf(g, rec), parcels) });
       }
       if (q === 40) break;
       g = E.advanceQuarter(g, parcels, bbls, adjacency);

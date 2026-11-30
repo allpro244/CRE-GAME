@@ -5,7 +5,7 @@
 //   DevelopDesk   ground-up + adaptive reuse (Programme · Design · Financing)
 import { AskNudge } from "./AskNudge";
 import { consentFor } from "@/engine/vehicles";
-import { marketAppraisal } from "@/engine/value";
+import { marketAppraisal, GROUND_FMV_RESET_M } from "@/engine/value";
 import { memo, useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -22,7 +22,7 @@ import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unit
 import { StackingList } from "@/ui/panels/StackingList";
 import { assignTenantFloors, stacksOf } from "@/engine/plates";
 import { supportableOcc } from "@/engine/absorption";
-import { dscr, ltv, payOffDue, rateCapCost, capStrikeFor, prepayPenalty, equityCureNeed } from "@/engine/debt";
+import { dscr, ltv, payOffDue, rateCapCost, capStrikeFor, prepayPenalty, equityCureNeed, ltvTested } from "@/engine/debt";
 import { fundableNow } from "@/engine/credit";
 import { demandNow } from "@/engine/demand";
 import { leaseholdQuote, landBuybackCost, LEASEHOLD_STEP } from "@/engine/leasehold";
@@ -465,7 +465,7 @@ function ParcelPanelInner({
   // no sale, no lender and no mark ever paid, so it disagreed with the page
   // header above it by the premium on every corner, waterfront and high street
   // lot, and the sale desk below priced your listing against it.
-  const value = marketAppraisal(game, rec, selectedBBL, cond);
+  const value = marketAppraisal(game, rec, selectedBBL, cond, parcels);
   // The property page's header carries the appraisal, NOI, occupancy, size,
   // FAR, demand and WALT for every building (UI clean-up, 2026-11), owned or not.
   const dupe = embedded;
@@ -479,7 +479,7 @@ function ParcelPanelInner({
   // which floors each lease sits on, for the rent roll (StackingList does the same)
   if (holding && commercial) assignTenantFloors(rec, holding.tenants);
   const d = holding ? dscr(rec, game, holding) : null;
-  const l = holding ? ltv(rec, game, holding) : null;
+  const l = holding ? ltv(rec, game, holding, parcels) : null;
   const taxAppeal = holding ? taxAppealQuote(game, parcels, selectedBBL) : null;
   // No tab means the docked card on the map. It used to run every section of
   // the file stacked — 6,000px and four dozen buttons for one owned building,
@@ -1204,8 +1204,10 @@ function ParcelPanelInner({
                 bad
               />
             )}
-            {d !== null && <Row k="DSCR" v={d.toFixed(2) + " (min " + holding.loan.minDSCR.toFixed(2) + ")"} bad={d < holding.loan.minDSCR} />}
-            {l !== null && <Row k="LTV" v={(l * 100).toFixed(0) + "% (max " + (holding.loan.maxLTV * 100).toFixed(0) + "%)"} bad={l > holding.loan.maxLTV} />}
+            {d !== null && <Row k="DSCR (last 12 months)" v={d.toFixed(2) + " (min " + holding.loan.minDSCR.toFixed(2) + ", tested each quarter end)"} bad={d < holding.loan.minDSCR} />}
+            {l !== null && (ltvTested(holding.loan)
+              ? <Row k="LTV" v={(l * 100).toFixed(0) + "% (covenant " + (holding.loan.maxLTV * 100).toFixed(0) + "%)"} bad={l > holding.loan.maxLTV} />
+              : <Row k="LTV" v={(l * 100).toFixed(0) + "% (no LTV test)"} />)}
             {holding.loan.cap && <Row k="Rate cap" v={`base rate ≤ ${holding.loan.cap.strike.toFixed(2)}% until ${monthLabel(holding.loan.cap.expiresM)}`} />}
           </div>
           <div className="btn-row">
@@ -1766,7 +1768,7 @@ function PaydownRow({ bbl }: { bbl: string }) {
   if (!h?.loan || !rec) return null;
   const loan = h.loan;
   const bal = Math.round(loan.balance);
-  const cure = Math.min(bal - 1, Math.round(equityCureNeed(rec, game, h)));
+  const cure = Math.min(bal - 1, Math.round(equityCureNeed(rec, game, h, parcels)));
   const amt = Math.round(Number(txt.replace(/[^0-9.]/g, "")) || 0);
   const valid = amt > 0 && amt < bal;
   const pen = valid ? prepayPenalty({ ...loan, balance: amt }, game.month, game.econ) : 0;
@@ -1811,15 +1813,19 @@ function LeaseholdSection({ bbl }: { bbl: string }) {
   if (!h) return null;
   const g = h.groundRentOut;
   if (g) {
-    const cost = landBuybackCost(game, h);
+    const cost = landBuybackCost(game, parcels, h);
+    const resetM = (g.lastResetM ?? g.startM) + (g.resetEveryM ?? GROUND_FMV_RESET_M);
     return (
       <div className="deal">
         <div className="deal-head">Leasehold · fee owner {g.holder}</div>
         <div className="grid">
           <Row k="Ground rent" v={`${usd(g.rentYr)}/yr · +${(g.stepPct * 100).toFixed(0)}% each ${monthLabel(g.lastStepM + 12).split(" ")[0]}`} />
+          <Row k="Next market reset" v={`${monthLabel(resetM)} · never down`}
+            title="The rent goes to the land's value as if vacant times the ground rate, unless it is already higher." />
           <Row k="Term" v={`to ${monthLabel(g.endM)}`} />
           <Row k="Land sold for" v={usd(g.price)} />
-          <Row k="Buyback cost" v={usd(cost)} title="Ground rent / current yield + transfer and legal." />
+          <Row k="Buyback cost" v={usd(cost)}
+            title="What the fee is worth to its owner: the rent to the next market reset, then the land at that reset, discounted at the ground yield plus expected growth; plus transfer tax and legal." />
         </div>
         <div className="btn-row">
           <button className="btn" disabled={fundableNow(game, parcels) < cost} onClick={() => useStore.getState().buyLandBack(bbl)}>
@@ -1835,12 +1841,13 @@ function LeaseholdSection({ bbl }: { bbl: string }) {
     <div className="deal">
       <div className="deal-head">Land sale-leaseback</div>
       <div className="hint">
-        99-yr ground lease back to you. Ground rent reduces NOI and escalates annually. No maturity or covenants.
+        99-yr ground lease back to you. Ground rent reduces NOI, steps {(LEASEHOLD_STEP * 100).toFixed(0)}% a year and resets to market
+        (land value × the ground rate) every {GROUND_FMV_RESET_M / 12} years, never down. No maturity or covenants. You give up the land's appreciation.
       </div>
       {q.price > 0 && (
         <div className="grid">
           <Row k="Land price" v={usd(q.price)} />
-          <Row k="Ground rent" v={`${usd(q.rentYr)}/yr · ${q.yieldPct.toFixed(2)}% · +${(LEASEHOLD_STEP * 100).toFixed(0)}%/yr`} />
+          <Row k="Ground rent" v={`${usd(q.rentYr)}/yr · ${q.yieldPct.toFixed(2)}% of land · +${(LEASEHOLD_STEP * 100).toFixed(0)}%/yr · market reset every ${GROUND_FMV_RESET_M / 12} yrs`} />
           <Row k="Costs" v={usd(-q.costs)} />
           {q.payoff > 0 && <Row k="Mortgage retired" v={usd(-q.payoff)} />}
           {q.tax > 0 && <Row k="Tax on gain" v={usd(-q.tax)} />}

@@ -12,6 +12,7 @@ import {
   bumpOf, DEFAULT_BUMP_PCT, loiSigningCost, loiSigningCash, depositAtSigning, netEffectivePsf,
   termBandM, termPushBands,
 } from "@/engine/leasing";
+import { freeCeilM } from "@/engine/tenantMarket";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
@@ -401,7 +402,21 @@ export function LoiTermsGrid({
         {!isFinal && Math.abs(theirNe - nowNe) > 0.01 && (
           <Row k="Opening NE" v={`$${theirNe.toFixed(2)}/sf`} />
         )}
-        <Row k="Face rent vs market" v={`${pctSigned(loi.rentPsf / market - 1)}`} bad={loi.rentPsf < market * 0.9} />
+        {/* A deep package past the most free rent a lease carries comes off
+            the face (engine tenantMarket.ts leaseShape): a face under the
+            market with free rent at that ceiling is the package, not a
+            lowball — the net effective line above is what it is worth. */}
+        {(() => {
+          const ceil = freeCeilM(loi.termM, loi.use ?? "office");
+          const faceCut = loi.freeM > 0 && loi.freeM >= ceil && loi.rentPsf < market;
+          return (
+            <Row
+              k="Face rent vs market"
+              v={`${pctSigned(loi.rentPsf / market - 1)}${faceCut ? ` · face cut: free rent is at the ${ceil}-month most for a ${Math.round(loi.termM / 12 * 10) / 10}-year lease, so the rest of the package comes off the face` : ""}`}
+              bad={!faceCut && loi.rentPsf < market * 0.9}
+            />
+          );
+        })()}
         <Row k={<Gloss term="TI">TI allowance</Gloss>} v={loi.tiPsf > 0 ? `$${loi.tiPsf}/sf · ${usd(loi.tiPsf * loi.sf)}` : "none"} />
         <Row k="Free rent" v={loi.freeM > 0 ? `${loi.freeM} months` : "none"} />
         {h?.broker && (

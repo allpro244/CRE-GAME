@@ -15,7 +15,7 @@
 //   • A read on the other firms. A shop that has bought nine buildings in
 //     eighteen months is levering into the top and you can watch them do it;
 //     one that has printed four sales in a row is getting out.
-import type { ParcelRecord } from "@/data/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Condition, GameState, Sector } from "./types";
 import type { Disclosure } from "./value";
 import { initialCondition, noiAfterTaxYr, holdingNOIYr, asIfOwned, disclosureFor, landPsfNow, resolveRec, assetValue, envelopeRealisation, LAND_CREDIBILITY } from "./value";
@@ -77,7 +77,7 @@ const MAX_COMPS = 240;
  * because a comps sheet with only some of the trades in it is worse than none.
  */
 export function recordComp(
-  s: GameState, rec: ParcelRecord, price: number,
+  s: GameState, parcels: ParcelTable, rec: ParcelRecord, price: number,
   buyer: string, seller: string, distress?: boolean, condition?: Condition,
   offMarket?: boolean,
 ) {
@@ -141,7 +141,7 @@ export function recordComp(
   // capped at MAX_COMPS (a fake ceiling on street activity — CLAUDE.md).
   // ...AND IT IS THE MARKET'S CAP RATE: every building that closes is a
   // print on the cap tape the class read is taken from (propmarket.ts).
-  if (built) printTrade(s, rec, price, buyer, seller, cond, distress, offMarket);
+  if (built) printTrade(s, parcels, rec, price, buyer, seller, cond, distress, offMarket);
   // ...AND EVERY LAND PRINT IS ON THE LAND INDEX'S TAPE, weighted by the same
   // rule the comps desk reads it by (landEvidenceWeight): one tape, one answer.
   else {

@@ -63,8 +63,23 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
   const h = E.productById("harbor");
   const app = E.advanceFactor(shut, "First Harbor Bank");
   ok(near(app, Math.min(1.02, 0.55 + 0.45 * E.lenderAppetite(shut, "First Harbor Bank"))), `advanceFactor is the desk's appetite alone (${app.toFixed(3)}); the window moves the sheet`);
-  const q = E.quote(shut, h, 4_000_000, 300_000, "office", false, undefined, "standard");
-  ok(near(q.byLtv / 4_000_000, 0.58 * app, 0.01), `shut window: the hometown bank's advance leg is 58% × appetite = ${pc(q.byLtv / 4e6)} of value, not 58% × 0.86 × appetite`);
+  // THE WINDOW IS ONE CUT: the leg is the desk's solved sheet (which already
+  // reads the window and the desk's appetite — debt.ts quote, `adv = 1`) times
+  // the borrower's standing and the desk's book, and nothing is taken again
+  // for the window. This asserted a fixed "58% x appetite" band, which
+  // f6eb44e8 (2026-11-11, "Every desk solves its own advance ... bands
+  // deleted") retired: there is no 58% left to multiply. And it priced a $4M
+  // building, on which First Harbor's single-name limit binds ($1.77M of room
+  // on seed 550991, concentrationRoom), so the leg measured the bank's
+  // exposure cap rather than the window. A $1.5M building at the same 7.5%
+  // yield sits under that limit and measures what the check is about.
+  const price2 = 1_500_000, noi2 = 112_500;
+  const q = E.quote(shut, h, price2, noi2, "office", false, undefined, "standard");
+  const sheetShut = E.statedLtv(shut, h, "office", "standard", false, 0, { yieldPct: 100 * noi2 / price2 }, 1).ltv;
+  const concShut = E.concentrationRoom(shut, h, "office");
+  const oneCut = sheetShut * (1 - E.sponsorStanding(shut).advanceCut) * concShut.mult;
+  ok(q.byLtv < concShut.capRoom && near(q.byLtv / price2, oneCut, 0.005),
+    `shut window: the hometown bank's advance leg is its solved sheet ${pc(sheetShut)} x standing x book = ${pc(oneCut)}; quoted ${pc(q.byLtv / price2)} — the window is one cut, nothing taken again for it`);
   const mid = structuredClone(g); mid.econ.creditIdx = 0.9; mid.bankApp = 0.9;
   const qm = E.quote(mid, h, 4_000_000, 300_000, "office", false, undefined, "standard");
   // coverage 1.40x shut vs 1.25x mid, on the same coupon basis

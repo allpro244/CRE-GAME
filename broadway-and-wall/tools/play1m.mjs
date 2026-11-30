@@ -171,7 +171,7 @@ function shop() {
     }
     const ip = E.inPlace(rec, g, l.bbl, l.ask);
     const y = ip?.noi > 0 ? ip.noi / l.ask : -1;
-    const appr = E.marketAppraisal(g, rec, l.bbl, E.initialCondition(rec));
+    const appr = E.marketAppraisal(g, rec, l.bbl, E.initialCondition(rec), parcels);
     const discount = appr / l.ask - 1;
     // opportunistic: positive leverage, or a real discount to appraisal
     const spread = y * 100 - e.indexRate;

@@ -276,7 +276,7 @@ export function inheritPortfolio(s: GameState, parcels: ParcelTable): string[] {
     s.holdings[bbl] = h;
     genRentRoll(s, rec, h, false);
     // The appraiser reads the roll the family actually has.
-    const value = Math.round(marketAppraisal(s, rec, bbl, grade));
+    const value = Math.round(marketAppraisal(s, rec, bbl, grade, parcels));
     if (!(value > 0)) { delete s.holdings[bbl]; continue; }
     h.costBasis = value;
     h.assessed = value;

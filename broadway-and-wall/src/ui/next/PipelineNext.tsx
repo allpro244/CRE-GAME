@@ -50,7 +50,7 @@ export function buyRows(g: GameState, p: ParcelTable): BuyRow[] {
     const out: BuyRow[] = [];
     const value = (bbl: string) => {
       const rec = resolveRec(p, g, bbl);
-      return rec ? marketAppraisal(g, rec, bbl, initialCondition(rec)) : null;
+      return rec ? marketAppraisal(g, rec, bbl, initialCondition(rec), p) : null;
     };
     for (const t of Object.values(g.talks ?? {})) {
       out.push({

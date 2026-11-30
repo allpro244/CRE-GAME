@@ -185,7 +185,7 @@ function Overview({ game, parcels, bbl, h }: { game: GameState; parcels: ParcelT
   const rec = resolveRec(parcels, game, bbl)!;
   const built = rec.class !== "land" && rec.bldgArea > 0 && !h?.groundLeased;
   const cond = h?.condition ?? initialCondition(rec);
-  const value = marketAppraisal(game, rec, bbl, cond);
+  const value = marketAppraisal(game, rec, bbl, cond, parcels);
   const listing = game.listings.find((l) => l.bbl === bbl);
   const ask = listing?.ask ?? null;
   const ip = inPlace(rec, game, bbl, ask ?? value);
@@ -264,7 +264,7 @@ function Overview({ game, parcels, bbl, h }: { game: GameState; parcels: ParcelT
               ["Balance", <Figure key="b" value={h.loan.balance} fmt="usd" drill="debt" />],
               ["Coupon", <Figure key="c" value={h.loan.ratePct} fmt="pctv" drill="rate" args={args} />],
               ["Matures", <span key="m" className="nx-fig">{monthLabel(h.loan.maturityM)}</span>],
-              ["LTV", <Figure key="ltv" value={ltvOf(rec, game, h)} fmt="pct" drill="value" args={args} />],
+              ["LTV", <Figure key="ltv" value={ltvOf(rec, game, h, parcels)} fmt="pct" drill="value" args={args} />],
               ["Min DSCR", <Figure key="md" value={h.loan.minDSCR} fmt="x" drill="dscr" args={args} />],
             ]} />
           </div>
@@ -352,7 +352,7 @@ function FileFooter({ game, parcels, bbl, h, tab, setTab }: {
   const [amt, setAmt] = useState<number | null>(null);
   const [refiOpen, setRefiOpen] = useState(false);
   if (!rec) return null;
-  const value = marketAppraisal(game, rec, bbl, h?.condition ?? initialCondition(rec));
+  const value = marketAppraisal(game, rec, bbl, h?.condition ?? initialCondition(rec), parcels);
   const amount = (initial: number) => (
     <input className="nx-amt mono" type="number" step={10000} value={n(initial)}
       onChange={(e) => setAmt(Number(e.target.value))} aria-label="Amount" />

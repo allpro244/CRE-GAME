@@ -1,0 +1,176 @@
+// THE COVERAGE COVENANT READS THE LAST TWELVE MONTHS, AT EACH QUARTER END.
+//
+//   pnpm engine && node test/covenant-t12.mjs        (~1 min)
+//
+// A playtest replay (seed 12007, a Harbor loan on 1000790004, auto-lease) paid
+// four covenant cures in four consecutive months — $115K, $247K, $8K, $6K —
+// each with its own news line, because coverage was tested every month on that
+// month's rent roll annualised: one lease roll was a cure, and every stub after
+// it another. Loan agreements test debt service coverage on trailing-twelve-
+// month NOI, quarterly, and lift the cash trap after two consecutive passing
+// quarters (UBS CCUBS 2017-C1 and Barclays 2026 424B2s, cited in debt.ts at
+// COVENANT_TRAIL_M). This holds that shape:
+//
+//   (i)   dscr() is the sum of the deed's last twelve booked months of NOI
+//         over a year of payments;
+//   (ii)  one empty month inside a full year does not breach a quarter-end
+//         test the year passes, though a monthly spot test would have;
+//   (iii) no coverage cure or coverage breach is announced off a quarter end,
+//         and there is at most one coverage cure a quarter;
+//   (iv)  a coverage cure lands T-12 coverage on the covenant and is booked as
+//         principal repaid;
+//   (v)   a swept loan whose year recovers is released after two passing
+//         quarter-end tests — about six months, never two.
+import { assertFreshBundle } from "./fresh.mjs";
+assertFreshBundle();
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
+const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+
+let bad = 0;
+const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
+const K = (x) => `$${Math.round(x / 1e3)}K`;
+const parcels = JSON.parse(JSON.stringify(P0));
+const adv = (g) => E.advanceMonth(g, parcels, bbls, adjacency);
+const B = "1000790004";
+const isQ = (m) => E.covenantTestMonth(m);
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+check(E.COVENANT_TRAIL_M === 12 && [2, 5, 8, 11].every(isQ) && ![0, 1, 3, 4].some(isQ),
+  "the test is the trailing twelve months, struck in Mar / Jun / Sep / Dec");
+
+// p4's purchase: a Harbor loan on the building whose lease roll made four cures.
+let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
+g = adv(g);
+const bought = E.buyListing(g, parcels, B, "harbor", 1);
+check(!bought.err && !!bought.s.holdings[B]?.loan, `bought ${B} on Harbor paper (${bought.err ?? "ok"})`);
+if (bought.err) process.exit(1);
+g = E.setAutoLease(bought.s, parcels, B, true);
+
+console.log("\n(iii)/(iv) — the replay: coverage cures only at quarter ends, and they land on the covenant\n");
+const covMonths = [];
+const cures = [];
+let snapAtFullYear = null;
+for (let i = 0; i < 27; i++) {
+  const prev = g.holdings[B]?.loan;
+  const curedBefore = prev?.curedPaid ?? 0;
+  g = adv(g);
+  const h = g.holdings[B], L = h?.loan;
+  if (!L) break;
+  const R = E.resolveRec(parcels, g, B);
+  const covNews = g.news.filter((n) => n.q === g.month && /Covenant (cure|breach)/.test(n.text) && /DSCR/.test(n.text));
+  for (const n of covNews) covMonths.push(g.month);
+  const paid = (L.curedPaid ?? 0) - curedBefore;
+  if (paid > 0 && covNews.some((n) => /Covenant cure/.test(n.text))) {
+    const bm = g.booksMonthly.at(-1);
+    cures.push({ m: g.month, paid, d: E.dscr(R, g, h), min: L.minDSCR, borrowed: bm.borrowed, swept: L.sweep });
+    console.log(`  m${g.month}: coverage cure ${K(paid)}; T-12 DSCR after ${E.dscr(R, g, h)?.toFixed(3)} vs ${L.minDSCR.toFixed(2)}; books borrowed ${K(bm.borrowed)}`);
+  }
+  if (!snapAtFullYear && (h.noi12?.length ?? 0) >= 12) snapAtFullYear = structuredClone(g);
+}
+check(covMonths.every(isQ), `coverage cure / breach news only at quarter ends (months ${covMonths.join(", ") || "none"})`);
+const perQ = {};
+for (const c of cures) perQ[Math.floor(c.m / 3)] = (perQ[Math.floor(c.m / 3)] ?? 0) + 1;
+check(Object.values(perQ).every((n) => n <= 1), `at most one coverage cure a quarter (${cures.length} in 27 months; the monthly test paid four in m13-m16)`);
+for (const c of cures) {
+  check(c.d !== null && c.d >= c.min - 0.01, `m${c.m}: after the cure T-12 coverage ${c.d?.toFixed(3)} is on the ${c.min.toFixed(2)}x covenant`);
+  check(c.swept || Math.abs(c.borrowed + c.paid) <= 1, `m${c.m}: the cure is principal repaid (borrowed ${K(c.borrowed)} = -${K(c.paid)})`);
+}
+
+console.log("\n(i) — dscr() is the last twelve booked months over a year of payments\n");
+{
+  const s = snapAtFullYear;
+  check(!!s, "a year of history accrued");
+  if (s) {
+    const h = s.holdings[B], R = E.resolveRec(parcels, s, B);
+    const want = sum(h.noi12.slice(-12)) / (12 * h.loan.monthlyPmt);
+    const got = E.dscr(R, s, h);
+    check(h.noi12.length === 12 && Math.abs(got - want) < 1e-9, `T-12 DSCR ${got.toFixed(4)} = ${K(sum(h.noi12))} / (12 x ${K(h.loan.monthlyPmt)}) = ${want.toFixed(4)}`);
+  }
+}
+
+/** A state one month before a quarter end, holiday over, LTV out of the way. */
+function beforeQuarterEnd(s0) {
+  let s = structuredClone(s0);
+  while (!isQ(s.month + 1)) s = adv(s);
+  const L = s.holdings[B].loan;
+  L.holidayUntilM = s.month;
+  L.maxLTV = 0.99;
+  return s;
+}
+
+console.log("\n(ii) — one empty month inside a passing year does not breach\n");
+{
+  const s = beforeQuarterEnd(g);
+  const h = s.holdings[B], L = h.loan, R = E.resolveRec(parcels, s, B);
+  L.sweep = false; L.cleanQs = 0; L.breachMs = 0; delete L.dscrFail;
+  const spotMo = E.ownedHoldingNoiYr(s, parcels, h) / 12;
+  const x = Math.max(spotMo, 1000) * 1.4;
+  h.noi12 = [x, x, x, x, x, 0, x, x, x, x, x, x];   // one month of nothing in the middle
+  const spot = spotMo * 12 / (12 * L.monthlyPmt);
+  L.minDSCR = +(Math.max(spot, 0.2) * 1.1).toFixed(3);   // a covenant this month's rent roll alone would fail
+  const bal0 = L.balance;
+  const s1 = adv(s);
+  const h1 = s1.holdings[B], L1 = h1.loan;
+  const d1 = E.dscr(R, s1, h1);
+  check(isQ(s1.month), `month ${s1.month} is a quarter end`);
+  check(d1 >= L.minDSCR, `T-12 coverage ${d1.toFixed(2)} passes the ${L.minDSCR.toFixed(2)}x test with an empty month in the year (spot ${spot.toFixed(2)})`);
+  check(!L1.sweep && !L1.dscrFail && !(L1.breachMs > 0), "no breach, no sweep");
+  check(!s1.news.some((n) => n.q === s1.month && /Covenant/.test(n.text)), "nothing on the news about a covenant");
+  check(bal0 - L1.balance < L.monthlyPmt, `no cure paid (${K(bal0)} → ${K(L1.balance)})`);
+}
+
+console.log("\n(v) — the trap lifts after two passing quarters, not two months\n");
+{
+  const s = beforeQuarterEnd(g);
+  s.noAutoCure = true;
+  const h = s.holdings[B], L = h.loan;
+  const spotMo = E.ownedHoldingNoiYr(s, parcels, h) / 12;
+  L.minDSCR = 1.2;
+  // in breach on the record and swept; the year now covers its debt twice over
+  L.sweep = true; L.dscrFail = true; L.cleanQs = 0; L.breachMs = 4;
+  h.noi12 = Array(12).fill(Math.max(spotMo, L.monthlyPmt * 2.5));
+  let cur = s, lift = null, tests = 0;
+  const m0 = s.month;
+  for (let i = 0; i < 9 && lift === null; i++) {
+    cur = adv(cur);
+    const Lc = cur.holdings[B].loan;
+    // keep the year passing whatever the roll does this month
+    cur.holdings[B].noi12 = Array(12).fill(Math.max(spotMo, Lc.monthlyPmt * 2.5));
+    if (isQ(cur.month)) tests++;
+    if (!Lc.sweep) lift = cur.month;
+  }
+  check(lift !== null, `the sweep lifted (month ${lift})`);
+  check(lift !== null && lift - m0 >= 4 && isQ(lift) && tests === 2, `on the second passing quarter-end test: ${lift - m0} months after the trap stood, ${tests} tests (never two months)`);
+}
+
+console.log("\n(vi) — a hand-written cure follows the same rule as the automatic one\n");
+{
+  // An LTV-only breach (no failed quarter-end coverage test on the record):
+  // a paydown that puts LTV back onside lifts the trap, whatever today's T-12
+  // reads — tickLoan's automatic cure does exactly that (equityCureNeed
+  // `coverage: false`). With a failed coverage test standing, an LTV cheque
+  // alone does not.
+  const run = (dscrFail) => {
+    const s = structuredClone(g);
+    const h = s.holdings[B], L = h.loan, R = E.resolveRec(parcels, s, B);
+    L.minDSCR = 9;                      // today's T-12 is far under it
+    L.maxLTV = Math.max(0.05, (E.ltv(R, s, h, parcels) ?? 0) - 0.05);   // LTV in breach
+    L.sweep = true; L.breachMs = 2; L.cleanQs = 0;
+    if (dscrFail) L.dscrFail = true; else delete L.dscrFail;
+    L.prepay = "open"; L.prepayUntilM = s.month - 1;
+    const r = E.paydownLoan(s, parcels, B, Math.ceil(L.balance * 0.25));
+    const h1 = r.s.holdings[B];
+    return { err: r.err, sweep: h1.loan.sweep, ltvOk: (E.ltv(R, r.s, h1, parcels) ?? 1) <= L.maxLTV };
+  };
+  const a = run(false), b = run(true);
+  check(!a.err && a.ltvOk && !a.sweep, `LTV-only breach: a paydown that cures LTV lifts the sweep (${a.err ?? `sweep ${a.sweep}`})`);
+  check(!b.err && b.ltvOk && b.sweep, `coverage breach on the record: an LTV cheque alone leaves the trap (${b.err ?? `sweep ${b.sweep}`})`);
+}
+
+console.log(bad ? `\n${bad} check(s) failed.` : "\nAll checks pass.");
+process.exit(bad ? 1 : 0);

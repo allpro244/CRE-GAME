@@ -240,11 +240,12 @@ export interface Tenant {
    */
   leavingFor?: string;
   /**
-   * THE MONTH YOU TURNED THEM DOWN. A tenant who asked for relief and did not
-   * get it does not forget it: they run leaner, they fail more (see pFail),
-   * and when the lease finally rolls they remember who held the paper over
-   * them. Clears from relevance after two years — businesses recover, and so
-   * do relationships.
+   * THE MONTH YOU TURNED THEM DOWN (relief or a surrender declined). Shown on
+   * the rent roll as "strained" for two years. It moves nothing by itself:
+   * what a decline does is keep the rent on the firm's books (tenantBooks.ts
+   * tickTenantFin), which is what raises its odds of failing against a grant.
+   * (A 0.72 renewal "memory" that never entered the renewal odds was retired
+   * 2026-11-30: leasing.ts renewalIntent says why.)
    */
   strainedM?: number;
   /**
@@ -348,6 +349,8 @@ export interface LOI {
    * the opener (it offered its most).
    */
   resNE?: number;
+  /** The firm's taste for this suite, from the tour that brought it (streetRolls.ts Option.u): carried onto the lease it signs (Tenant.tasteU). */
+  tasteU?: number;
   openTiPsf?: number;
   openFreeM?: number;
   openBumpPct?: number;
@@ -504,7 +507,13 @@ export interface Loan {
   minDSCR: number;       // covenants, tested quarterly
   maxLTV: number;
   sweep: boolean;        // breach: cash flow trapped to principal until cured
-  cleanQs: number;
+  cleanQs: number;       // consecutive passing quarter-end tests while swept (two lift the sweep)
+  /**
+   * THE LAST QUARTER-END COVERAGE TEST FAILED, AND THE RESULT STANDS until the
+   * next one (debt.ts tickLoan, covenantTestMonth). Absent means passed or not
+   * yet tested — an old save starts clean and is tested at its next quarter end.
+   */
+  dscrFail?: boolean;
   /**
    * MONTHS IN BREACH, CONSECUTIVELY.
    *
@@ -515,6 +524,8 @@ export interface Loan {
    * previously had no way to reach.
    */
   breachMs?: number;
+  /** Principal the automatic equity cure has paid into this note from cash, lifetime (debt.ts tickLoan) — the Debt page names it. */
+  curedPaid?: number;
   /**
    * MONTHS THE PAYMENT DID NOT ACTUALLY GET MADE.
    *
@@ -667,14 +678,19 @@ export interface Holding {
   // Somebody else's building stands on this dirt. It earns ground rent instead
   // of costing carry, and it is not yours to build on until the term is up.
   groundLeased?: boolean;
-  /**
-   * YOU SOLD THE LAND AND KEPT THE BUILDING. A ground rent the owner pays out,
-   * senior to everything, stepping every year; see leasehold.ts. `rentYr` is
-   * the rent in force; `price` is what the fee sold for; `holder` the buyer.
-   */
   /** A minority partner in this one deed — see jv.ts. `share` of the equity is theirs. */
   jv?: { partner: string; share: number; sinceM: number; price: number };
-  groundRentOut?: { holder: string; rentYr: number; stepPct: number; startM: number; endM: number; lastStepM: number; price: number };
+  /**
+   * YOU SOLD THE LAND AND KEPT THE BUILDING. A ground rent the owner pays out,
+   * senior to everything, stepping every year and reset to market every
+   * `resetEveryM` months, never down; see leasehold.ts. `rentYr` is the rent
+   * in force; `price` is what the fee sold for; `holder` the buyer. A lease
+   * written before resets existed reads GROUND_FMV_RESET_M from `startM`.
+   */
+  groundRentOut?: {
+    holder: string; rentYr: number; stepPct: number; startM: number; endM: number; lastStepM: number; price: number;
+    resetEveryM?: number; lastResetM?: number;
+  };
   // The lot is on OFFER for a ground lease — a listing, not a deal. Ground
   // lessees are scarce, so a counterparty arrives stochastically through
   // tickGroundLeases, at odds set by the corner's live demand and the same
@@ -881,6 +897,14 @@ export interface Holding {
   program?: { id: string; untilM: number };  // capital program underway
   programsDone?: Record<string, number>;     // id -> completed quarter
   cfHistory: number[];
+  /**
+   * THE LAST TWELVE MONTHS OF THIS DEED'S NOI, AS BOOKED, newest last — the
+   * trailing-twelve-month figure a coverage covenant is tested on (debt.ts
+   * covenantNoiYr). Pushed in sim.ts from the same dollars `logBooks("noi")`
+   * books. Optional: an old save has none and its first test reads today's
+   * run-rate, as it did before; under a year of history is annualised.
+   */
+  noi12?: number[];
   /**
    * THE ASSET'S OWN TRACK RECORD — occupancy, in-place rent and NOI, stamped
    * every quarter for as long as you hold it.
@@ -1224,6 +1248,17 @@ export interface Listing {
   /** The month the player last put a number to this seller (actions.ts buyListing): one offer a month, as the round. */
   offeredM?: number;
   /**
+   * The seller called best and final on the player's outbid offer in month
+   * `m` (actions.ts buyListing): one more number that month, which must beat
+   * `first`, the offer it called on. `lost`: the player's final, which a
+   * firm's walk-away beat — the least that firm pays at the month's round
+   * (actions.ts tickListingAbsorption). `firmId` / `px`: that firm, and the
+   * price the competition forced on it (its sealed bid, your final or the
+   * next firm's walk-away, whichever is highest, never past its own
+   * walk-away) — the number it signed at, which binds it to the round.
+   */
+  final?: { m: number; first: number; lost?: number; firmId?: string; px?: number };
+  /**
    * THE RENT ROLL, DISCLOSED BEFORE YOU BID — which is what due diligence IS.
    *
    * This building's actual leases used to be conjured at the CLOSING. The tape
@@ -1566,8 +1601,12 @@ export interface VarianceApplication {
   filedM: number;
   decideM: number;
   cost: number;
+  /** FAR asked for over the envelope the site had at filing. */
   grant: number;
-  odds: number;
+  /** The envelope asked for; the board's findings are read at it (zoning.ts varianceFindings). Absent on applications filed before 2026-11-28. */
+  targetFar?: number;
+  /** Old saves: the odds of the coin the board used to toss. Not read. */
+  odds?: number;
 }
 
 /**
@@ -2435,7 +2474,21 @@ export interface Econ {
    */
   seekers?: import("./streetRolls").Seeker[];
   /** Firms whose broker's best option this month is one of the player's buildings: the party the player's desk tours (streetRolls.ts shop → leasing.ts). */
-  playerTours?: { fid: number; bbl: string; use: BuiltClass; want: number; m: number; done?: boolean }[];
+  playerTours?: {
+    fid: number; bbl: string; use: BuiltClass; want: number; m: number; done?: boolean;
+    /**
+     * WHY IT CHOSE THE BUILDING: the option its broker's shortlist ranked
+     * first (the player's suite, `joint` the firm's surplus there at the
+     * post, `post` the player's posted effective rent, `res` the player's
+     * book's reservation, `u` the firm's taste for the suite) and its
+     * runner-up (`alt`, the next option on its list). The letter opens where
+     * the street's bargain between the two lands (tenantMarket.ts bargain).
+     * Absent on a tour from an old save: the letter then reads the street
+     * afresh (offerForPlayer).
+     */
+    opt?: { joint: number; post: number; res: number; u?: number };
+    alt?: { joint: number; post: number; res: number };
+  }[];
   /** The region's share of the relocating shed tenants, accrued: one leaves the map each time a whole one has built up (streetRolls.ts). */
   shedOffAcc?: number;
   nextFid?: number;
@@ -2486,12 +2539,25 @@ export interface Econ {
   /**
    * WHAT BUYERS HAVE SEEN OF EACH SUBMARKET (propmarket.ts tickLocBeliefs):
    * per class and quality band (`bands` — address and building blended), the
-   * band's income (rent swing x occupancy) last month in logs (`li`), and a
-   * ten-year memory of how its income has moved against the class's: the
-   * mean monthly change (`g`) and its mean square (`v`). `lc` is the class's
-   * own log income last month; `n` months watched.
+   * last twelve months of each band's income a foot against the class's
+   * (`r`, oldest first; null where the band was too thin to be a market), and
+   * a ten-year memory of how its income has moved against the class's over a
+   * year: the mean annual change (`g`, a symmetric growth rate) and its
+   * robust variance about that mean (`v`). `n` months watched, `na` annual
+   * changes seen, `nb` per band the annual changes that band has entered (a
+   * band too thin to be a market enters none: no record). (A save from
+   * before 2026-11-29 carries the monthly record `li`/`lc` instead; it is
+   * started afresh. One from before `nb` reads it as `na` where the band
+   * has a variance, else none.)
    */
-  locSeen?: Partial<Record<BuiltClass, { li: (number | null)[]; lc: number; g: number[]; v: number[]; n: number }>>;
+  locSeen?: Partial<Record<BuiltClass, { r: (number | null)[][]; g: number[]; v: number[]; n: number; na: number; nb?: number[] }>>;
+  /**
+   * THIS MONTH'S PRICE OF EACH BAND'S LOCATION RISK (value.ts locRiskTable,
+   * built from `locSeen` each month): per class and band, the premium in
+   * points of yield and the income growth against the class, a share a
+   * year. Every buyer and the appraiser read it (value.ts locRiskPremium).
+   */
+  locRisk?: Partial<Record<BuiltClass, { prem: number[]; g: number[] }>>;
   /** Every street block of flats and the flats let in it (streetRolls.ts). */
   flatRolls?: Record<string, import("./streetRolls").FlatRoll>;
   /** The street's flats by quality band, measured off the blocks each month (streetRolls.ts; bands.ts reads it). */
@@ -2758,11 +2824,10 @@ export interface Econ {
   /** The price level `rentExp` was last stated at (market.ts: the belief is formed on real rent). */
   rentExpCpi?: number;
   /**
-   * THE EXIT CAP A DEVELOPER UNDERWRITES — a slow memory of the spot cap rate,
-   * on about a four-year clock because that is the horizon a land buyer is
-   * pricing. The land residual reads this rather than the spot yield, so a peak
-   * rent is not capitalised at a peak-compressed cap inside what is already a
-   * difference of two large numbers.
+   * @deprecated Read by nothing and no longer written (2026-11-28): the exit
+   * cap a developer underwrites is the market's cap, `capRate` (market.ts,
+   * "THE EXIT CAP A DEVELOPER UNDERWRITES IS THE MARKET'S CAP"). It was a
+   * four-year memory of the cap; old saves keep the field, and it is ignored.
    */
   capExp?: Record<BuiltClass, number>;
   /** The market's construction advance on a standard scheme this month, the memory of it sponsors are used to, and the month it was read (dev.ts equityStretch). */
@@ -3138,7 +3203,7 @@ export interface Econ {
 export interface BooksYear {
   yr: number;       // 0-based game year
   noi: number;      // property NOI collected (pre-debt)
-  debtSvc: number;  // debt service + refi fees + cap premiums + voluntary principal paydowns
+  debtSvc: number;  // interest, scheduled amortisation, fees, prepayment penalties, cap premiums — never a prepayment of principal (that is `borrowed`, signed)
   leasing: number;  // TI and leasing commissions, including the 6% an exclusive takes
   capex: number;    // programs, renovations, make-ready turns
   dev: number;      // development equity, construction interest, overruns
@@ -3148,11 +3213,15 @@ export interface BooksYear {
   ga: number;       // firm overhead — asset management, accounting, legal
   interest: number; // what the bank paid you on idle cash — never property income
   /**
-   * Net new mortgage / facility principal drawn into cash (cash-out refinance,
-   * facility proceeds above the mortgages they repay). The conservation
-   * identity used to be blind to these — they raised cash with no books entry.
-   * Monthly amortisation still travels through `debtSvc`; this bucket is only
-   * the balance-sheet draws that land in the operating account.
+   * NET principal through cash, SIGNED: + new mortgage / facility principal
+   * drawn into the account (cash-out refinance, facility proceeds above the
+   * mortgages they repay, construction and reserve draws), − principal repaid
+   * from it ahead of schedule (covenant cures, paydowns, payoffs, refinance
+   * paydowns, facility releases). A balance-sheet move, not income or expense:
+   * the Books page showed a $746K covenant cure as "Debt service" on a $1.52M
+   * loan before prepayments came here (playtest 2026-11-27, F1). Scheduled
+   * amortisation inside the monthly payment stays in `debtSvc`, the P&I
+   * presentation. Write it through `logPrincipal`.
    */
   borrowed?: number;
   /**
@@ -3198,7 +3267,7 @@ export interface PnlYear {
   leasing: number;
   capex: number;
   ga: number;
-  /** Interest earned on idle cash. */
+  /** Interest earned on idle cash, and the interest the fund pays on the sponsor's advances to it (types.ts repayAdvance). */
   intInc: number;
   /** Interest accrued on mortgages, mezzanine, the facility and the line. */
   intExp: number;
@@ -3421,8 +3490,37 @@ export interface Rival {
   fundSize?: number;
   /** Month the latest successor fund closed; its investment period runs from here (else bornM). */
   fundM?: number;
+  /**
+   * THE FUND'S DEPLOYMENT LEDGER: the firm's own equity written into
+   * buildings since its latest fund closed — purchase equity and closing,
+   * a job's day-one equity and its later equity draws, a frame or an auction
+   * lot bought — net of any deal partner's share. Reset to 0 at each fund
+   * close; never reduced by a sale (`basis` is not a ledger: it falls on
+   * every sale, rivals.ts). What the LPs read at their review
+   * (fund.ts deploymentPace), as they read the player's fund. Only vehicles
+   * raised on this street (`uncalled` set) keep it.
+   */
+  fundDeployed?: number;
+  /** The month the LPs voted the latest fund's investment period off (FUND_LP_REVIEW_M); unset while it runs its course. */
+  fundEndM?: number;
   /** How many funds the firm has raised on this street (1 when unset). */
   funds?: number;
+  /**
+   * A SPONSOR'S SUCCESSOR FUND ON THE ROAD (rivals.ts maybeSuccessorFunds):
+   * the month it launched and the size it went out for. It closes RAISE_M
+   * months after launch, sized by what the pools hold then, or fails; one
+   * raise at a time.
+   */
+  fundRaise?: { m: number; target: number };
+  /**
+   * THE DEALS ITS ACQUISITION TEAM TOOK ON in the last twelve months (rivals.ts
+   * noteDeal, teamLoad): the month of each deed and the month the team is done
+   * with it — DEAL_WORK_M for a single deal, longer for a package's deeds
+   * (notePackage). A deed sold since still counts: the work was done.
+   */
+  deals?: { m: number; to: number; bbl: string }[];
+  /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
+  ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
   wave?: boolean;
   homeBy?: number;
@@ -4031,8 +4129,11 @@ export interface GameState {
    * the commission can be paid that day; what could not is owed to the broker
    * and settled in full the first month the account or the line can cover it
    * (leasing.ts settleLeasingPayables). A liability until then.
+   * `accrued`: the building has left the book and the commission was accrued
+   * onto its deed at the exit (leasing.ts settleDeedPayablesAtExit) — the firm
+   * still owes the broker, and the cheque settles that accrual.
    */
-  leasingPayables?: { bbl: string; amount: number; m: number }[];
+  leasingPayables?: { bbl: string; amount: number; m: number; accrued?: boolean }[];
   /** Tenants asking mid-lease — see TenantAsk. Optional so old saves load. */
   asks?: TenantAsk[];
   nextAskId?: number;
@@ -4062,13 +4163,15 @@ export interface GameState {
    * put into its deals in total. Sized at first use; see syndicate.ts.
    */
   ffNetwork?: { cap: number };
-  /** The sponsor's fee income from its syndicates this tax year (sim.ts taxes it, then resets it). */
+  /** The sponsor's ordinary income from its vehicles this tax year — syndicate and fund fees, and the interest the fund pays on GP advances (sim.ts taxes it, then resets it). */
   feeIncomeYr?: number;
   /**
    * THE YEAR'S INVESTOR MONEY in this city (investors.ts): what each investor
    * type will put to work here this year, and what has been raised from it.
    */
-  investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number };
+  investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number;
+    /** The town's built stock at its appraisal, struck once a pool year (rivals.ts poolStock): what the year's institutional allocation is spread over. */
+    stock?: number };
   /** Wound-up funds, as their LPs remember them (fund.ts settleFund; reputation.ts reads them). */
   fundHistory?: { raisedM: number; closedM: number; size: number; called: number; distributed: number; gpCommit: number }[];
   /** Recap buyouts: the deed, the month, and the appraisal the investors were paid on (recap.ts; reputation.ts reads a quick flip). */
@@ -4411,7 +4514,7 @@ export interface GameState {
    * on the land panel for years afterwards, the way a refusal actually sits
    * over a property while everybody waits for the board to change its mind.
    */
-  varianceLog?: Record<string, { m: number; granted: boolean; far: number; cost: number }>;
+  varianceLog?: Record<string, { m: number; granted: boolean; far: number; cost: number; asked?: number; why?: import("./zoning").VarianceWhy }>;
   /** Pending hearings keyed by property; separate sites may run concurrently. */
   varianceApps?: Record<string, VarianceApplication>;
   // ---- LAND DEVELOPMENT (landdev.ts; the region map, Phase 2) ----
@@ -4660,8 +4763,11 @@ export interface GameState {
   lenderRel: Record<string, number>;         // lender name -> relationship 0-100; a trusted name is worth basis points
   totalLots: number;
   builtAtStart: number;
-  // a 1031 exchange in flight: sale gain rolled, tax deferred until the clock runs out
-  exchange: { deferredTax: number; rolledGain: number; minPrice: number; deadlineM: number } | null;
+  // a 1031 exchange in flight: sale gain rolled, tax deferred until the clock runs out.
+  // `minPrice` is the owner's relinquished price (its share, on a JV deed);
+  // `replaced` the replacement bought so far and `rolled` the gain deferred
+  // into it (actions.ts applyExchangeReplacement). Missing on older saves: 0.
+  exchange: { deferredTax: number; rolledGain: number; minPrice: number; deadlineM: number; replaced?: number; rolled?: number } | null;
   taxesPaid: number;
   /**
    * THE LOSS THAT SHELTERS NEXT YEAR. Depreciation exists to make a paper loss
@@ -4843,8 +4949,13 @@ export interface GameState {
      * it, not one per month — see sim.ts.
      */
     payingNotes?: boolean;
-    /** Net worth at the bank's last annual review, and when (credit.ts locLimit). */
-    reviewNw?: number; reviewM?: number;
+    /**
+     * Each deed's value at the bank's last annual review, and when (credit.ts
+     * locLimit): the line's covenant tests total debt against these, not this
+     * month's marks. `reviewNw` is the retired net-worth review, kept so old
+     * saves load; nothing reads it.
+     */
+    reviewVals?: Record<string, number>; reviewNw?: number; reviewM?: number;
   };
   books: BooksYear[];                        // the ledger, one entry per year
   /** Monthly flow buckets for the income statement's month view. Optional for old saves. */
@@ -4934,10 +5045,26 @@ export interface GameState {
 // Write a cash flow into the current year's ledger bucket — and the month's.
 // Name the deed (`bbl`) when the cheque belongs to one building, and the same
 // dollars also land on that deed's equity ledger (see GameState.deedCf).
+/**
+ * PRINCIPAL IS NOT AN EXPENSE. Signed: + new principal drawn into cash, −
+ * principal repaid from cash ahead of schedule (cures, paydowns, payoffs,
+ * refinance paydowns, releases). Scheduled amortisation inside the monthly
+ * payment stays in `debtSvc`, the P&I presentation. It books to `borrowed`, so
+ * the conserve identity, the deed ledger (DEED_SIGN.borrowed = +1 is the same
+ * owner-side flow as debtSvc's −1 on a repayment), the fund purse and a
+ * syndicate's netting all see exactly the dollars they saw when a prepayment
+ * was booked as debt service.
+ */
+export function logPrincipal(s: GameState, delta: number, bbl?: string, vehicleDirect = false) {
+  if (delta && Number.isFinite(delta)) logBooks(s, "borrowed", delta, bbl, vehicleDirect);
+}
+
 export function logBooks(
   s: GameState, key: keyof Omit<BooksYear, "yr">, amt: number, bbl?: string,
   /** The caller already moved this dollar through `s.fund.cash` — do not settle it again. */
   vehicleDirect = false,
+  /** The cheque settles a cost already accrued onto a closed deed (`accrueToDeed`): it names no deed, by design. */
+  settlesAccrual = false,
 ) {
   if (bbl) {
     tagDeed(s, key, amt, bbl);
@@ -4962,7 +5089,10 @@ export function logBooks(
       syn.pending += sgn * amt;
       syn.tagged += sgn * amt;
     }
-  } else if (deedCfProbe.on && DEED_SIGN[key] && amt) probeUntagged(s, key, amt);
+  } else if (deedCfProbe.on && DEED_SIGN[key] && amt) {
+    if (settlesAccrual) { const a = (probeOf(s).accruedPaid ??= {}); a[key] = (a[key] ?? 0) + amt; }
+    else probeUntagged(s, key, amt);
+  }
   if (!s.books) s.books = [];
   const yr = Math.floor(s.month / 12);
   let e = s.books[s.books.length - 1];
@@ -5067,7 +5197,13 @@ function settleVehicleDeedFlow(s: GameState, key: keyof Omit<BooksYear, "yr">, a
   if (!s.holdings[bbl]?.fundOwned) return;
   const signed = sign * amt; // + into the owner's account, − out of it
   if (signed > 0) vehicleCollect(s, signed);
-  else vehicleReimburse(s, -signed);
+  else {
+    vehicleReimburse(s, -signed);
+    // Equity into the building — a construction draw, or consideration the
+    // sponsor's account paid — is the vehicle's money at work (fund.ts
+    // fundDeployment), however it was funded.
+    if (key === "dev" || key === "bought") f.deedInvested = (f.deedInvested ?? 0) - signed;
+  }
 }
 
 /**
@@ -5082,17 +5218,22 @@ function settleVehicleDeedFlow(s: GameState, key: keyof Omit<BooksYear, "yr">, a
  */
 export function moveDeposit(s: GameState, h: Holding | undefined, amt: number) {
   if (!amt) return;
-  if (h?.fundOwned && s.fund && !s.fund.settled) moveFundCash(s.fund, amt, "deposit");
-  else s.cash += amt;
+  // A deposit handed back from a vehicle with no cash is a bill like any
+  // other: called, or advanced by the sponsor (vehiclePay) — never an overdraft.
+  if (h?.fundOwned && s.fund && !s.fund.settled) {
+    if (amt > 0) moveFundCash(s.fund, amt, "deposit");
+    else vehiclePay(s, -amt, "deposit");
+  } else s.cash += amt;
 }
 
 /**
  * Why a dollar moved through the fund vehicle's `cash`. One kind per real
  * movement: capital called, distributed, a GP advance repaid, a deed's own
  * flow settled, a purchase, sale or construction closing the caller moved directly, a tenant
- * deposit, the sponsor's buy-in at the wind-down.
+ * deposit, the sponsor's buy-in at the wind-down, a GP advance paid into the
+ * purse (only an old save's overdraft, converted on load — save.ts).
  */
-export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee";
+export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance";
 
 /**
  * THE ONE WRITE TO A VEHICLE'S CASH. Moves `amt` (signed) and records it on
@@ -5102,6 +5243,15 @@ export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | 
 export function moveFundCash(f: import("./fund").PlayerFund, amt: number, kind: FundFlowKind) {
   if (!amt) return;
   f.cash += amt;
+  if (moneyProbe.on) {
+    // test/money-audit.mjs: the vehicle's own account (the sponsor's side of
+    // a transfer is conserve's, which reconciles cash and fund cash together)
+    mleg(f, "fund", "cash", amt, kind, kind === "call" || kind === "dist" || kind === "buyIn" ? "x:lp"
+      : kind === "purchase" || kind === "sale" || kind === "build" ? "x:market"
+      : kind === "deposit" ? "x:tenants" : "x:sponsor");
+    // every call draws the LPs' commitment down by what it brings in
+    if (kind === "call") mleg(f, "fund", "uncalled", -amt, "call", "x:lp");
+  }
   const fl = (f.flows ??= {});
   fl[kind] = (fl[kind] ?? 0) + amt;
   if (kind === "purchase" || kind === "sale" || kind === "build") f.deedSettled = (f.deedSettled ?? 0) + amt;
@@ -5120,7 +5270,7 @@ export function vehicleCollect(s: GameState, amt: number) {
   const f = s.fund;
   if (!f || f.settled || !(amt > 0)) return;
   const repay = Math.min(amt, Math.max(0, f.gpAdvance ?? 0));
-  if (repay > 0) f.gpAdvance = (f.gpAdvance ?? 0) - repay; // the sponsor keeps it: its loan back
+  repayAdvance(s, f, repay); // the sponsor keeps it: its loan back, interest first
   const rest = amt - repay;
   s.cash -= rest;
   moveFundCash(f, rest, "deed");
@@ -5155,6 +5305,70 @@ export function vehicleReimburse(s: GameState, amt: number): number {
 }
 
 /**
+ * THE VEHICLE PAYS A BILL THAT LEAVES THE FIRM — a tenant's deposit handed
+ * back, a builder's closing cheque. From its cash; short, from a call on
+ * uncalled commitments (LPAs allow calls for existing investments' expenses);
+ * still short, the sponsor writes the cheque as a GP protective advance
+ * (`fund.gpAdvance`: interest at the sponsor's line rate, repaid before any
+ * distribution — fund.ts). The same order `vehicleReimburse` settles a cost
+ * the sponsor's account already paid, for a cost nobody has paid yet. So
+ * `fund.cash` never goes below zero. It used to, for years, on deposits handed
+ * back from a vehicle that held no cash (−$46K on seed 12007's levered fund:
+ * an interest-free overdraft nothing funded). The sponsor's own shortfall
+ * then meets its line at the month's close and, past that, the insolvency
+ * clock — the failure path every firm in town walks. Mutates `s`. Returns
+ * the advance created. The caller books the bill (for a deposit, the
+ * liability falls with it); a call books its own `lpCalled`.
+ */
+export function vehiclePay(s: GameState, amt: number, kind: FundFlowKind): number {
+  const f = s.fund;
+  if (!f || f.settled || !(amt > 0)) return 0;
+  const short = amt - Math.max(0, f.cash);
+  if (short > 0 && f.uncalled > 0) {
+    const call = Math.min(short, f.uncalled);
+    f.uncalled -= call;
+    f.called += call;
+    moveFundCash(f, call, "call");
+    logBooks(s, "lpCalled", call); // LP equity in for the vehicle's own bill — not income
+  }
+  const pay = Math.min(amt, Math.max(0, f.cash));
+  moveFundCash(f, -pay, kind);
+  const adv = amt - pay;
+  if (adv > 0) {
+    s.cash -= adv; // the sponsor writes the rest of the cheque
+    f.gpAdvance = (f.gpAdvance ?? 0) + adv;
+    // A closing the vehicle settles directly is settled in full: `pay` from the
+    // purse (moveFundCash counted it), `adv` by the sponsor on its behalf.
+    if (kind === "purchase" || kind === "sale" || kind === "build") f.deedSettled = (f.deedSettled ?? 0) - adv;
+  }
+  return adv;
+}
+
+/**
+ * THE VEHICLE PAYS ITS GP BACK, interest before principal (the order every
+ * loan is repaid in). `amt` has already reached the sponsor's account (or its
+ * note on the liquidating trust); this writes the advance down and recognises
+ * the interest as the sponsor's income: the LPs' share of it, since the
+ * co-invest bears its own share of the vehicle's cost — the same treatment as
+ * the management fee (fund.ts tickFund). Recognised when paid, so an advance
+ * written off never booked income nobody collected. Inside the firm, so
+ * nothing on the cash books. The co-invest share is `gpCapitalShare`
+ * (fund.ts), inlined because fund.ts imports this module. Mutates `s`, `f`.
+ */
+export function repayAdvance(s: GameState, f: import("./fund").PlayerFund, amt: number): void {
+  if (!(amt > 0)) return;
+  f.gpAdvance = (f.gpAdvance ?? 0) - amt;
+  const ip = Math.min(amt, Math.max(0, f.advInterest ?? 0));
+  if (ip > 0) {
+    f.advInterest = (f.advInterest ?? 0) - ip;
+    const gpShare = f.called > 0 ? Math.min(1, f.gpCommit / f.called) : 0;
+    const lp = ip * (1 - gpShare);
+    pnlAdd(s, "intInc", lp);
+    s.feeIncomeYr = (s.feeIncomeYr ?? 0) + lp;
+  }
+}
+
+/**
  * TEST HOOK. Off in the game. When `on`, every booking also writes to a probe
  * object carried ON THE STATE (`_deedProbe`), so a clone an action threw away
  * throws its probe away with it and the totals always describe the state the
@@ -5173,6 +5387,9 @@ export interface DeedProbe {
   untagged: Record<string, number>;
   closed: number;
   dropped: number;
+  /** Costs put on a deed's ledger at its exit with no cash yet (`accrueToDeed`), and the cheques that later settled them. */
+  accrued?: Record<string, number>;
+  accruedPaid?: Record<string, number>;
 }
 
 function probeOf(s: GameState): DeedProbe {
@@ -5188,13 +5405,86 @@ function probeUntagged(s: GameState, key: string, amt: number) {
     // "at Module.refinance (" / "at Object.foo (" / "at tickLoc (" -> the bare name
     const m = /at ([\w$.]+) /.exec(f);
     const name = (m?.[1] ?? "?").split(".").pop()!;
-    if (name === "logBooks" || name === "probeUntagged" || name === "fundAndBook") continue;
+    // logPrincipal is booking plumbing too (a signed `borrowed` wrapper):
+    // the call site is whoever called it.
+    if (name === "logBooks" || name === "logPrincipal" || name === "probeUntagged" || name === "fundAndBook") continue;
     who = name;
     break;
   }
   const u = probeOf(s).untagged;
   const k = `${key} ${who}`;
   u[k] = (u[k] ?? 0) + amt;
+}
+
+/**
+ * TEST HOOK — THE CITY'S MONEY, LEG BY LEG (test/money-audit.mjs). Off in the
+ * game: every call below is one branch on `on` and returns. `conserve`
+ * reconciles the player's cash against `logBooks`; nothing did the same for
+ * anybody else's money — the firms' cash, their partners' undrawn
+ * commitments, the banks' capital, the builders' and the private owners'
+ * cash, the fund vehicle. A write to one of those balances calls `mleg` with
+ * what it was for and who was on the other side, and the audit asserts each
+ * month that every balance moved by exactly the legs booked against it, and
+ * that every payment between two agents the audit tracks left one and reached
+ * the other in the same amount.
+ *
+ *   a    the account's owner: "rival:<id>", "bank:<name>", "holder:<id>",
+ *        "landdev:<name>", "homebuilder:<name>", "builder:<id>", "gc:<id>",
+ *        "city", "fund", "player"
+ *   f    which balance: "cash", "uncalled", "line", "capital", "debt"
+ *   d    signed: what the balance moved by
+ *   cat  what the money was for (purchase, sale, noi, debtSvc, draw, repay…)
+ *   cp   who was on the other side: another owner key, or "x:<who>" for
+ *        money that enters or leaves the city (tenants, outside partners,
+ *        brokers, the tax man, the bond market)
+ *
+ * Legs remember the state they were booked on, so a clone an action threw
+ * away throws its legs away with it (the audit keeps only the legs of the
+ * state it is holding). Nothing here touches the RNG or any number the game
+ * reads.
+ */
+export interface MoneyLeg { s: object; a: string; f: string; d: number; cat: string; cp: string; seq: number }
+export const moneyProbe: {
+  on: boolean;
+  seq: number;
+  legs: MoneyLeg[];
+  /** Called by advanceMonth on the month's fresh clone, before the tick runs. */
+  onMonth?: (s: GameState) => void;
+} = { on: false, seq: 0, legs: [] };
+/** Book one leg (no-op unless the audit is running). */
+export function mleg(s: object, a: string, f: string, d: number, cat: string, cp: string): void {
+  if (!moneyProbe.on || !d) return;
+  moneyProbe.legs.push({ s, a, f, d, cat, cp, seq: moneyProbe.seq++ });
+}
+/** A rival's account key. */
+export const rk = (r: { id: string }): string => `rival:${r.id}`;
+/**
+ * WHICH COPIES' LEGS COUNT. An action works on a clone and either hands it
+ * back (it becomes the state) or throws it away (a quote, a trial); a few
+ * paths copy a finished clone back over the state (`Object.assign(s, work)`).
+ * The audit keeps the legs of the state it ends up holding and of every copy
+ * that state descends from or absorbed, so it records each clone's parent
+ * here and each absorption with `madopt`. WeakMap: nothing is kept alive.
+ */
+const PROBE_PARENTS = new WeakMap<object, object[]>();
+function mlineage(child: object, parent: object): void {
+  const a = PROBE_PARENTS.get(child);
+  if (a) a.push(parent); else PROBE_PARENTS.set(child, [parent]);
+}
+/** `into` has just absorbed `from` (Object.assign): `from`'s legs are `into`'s. No-op unless the audit is running. */
+export function madopt(into: object, from: object): void {
+  if (moneyProbe.on && into !== from) mlineage(into, from);
+}
+/** Forget where `s` came from (the audit's month starts here; the chain behind it would keep every old state alive). */
+export function mcut(s: object): void { PROBE_PARENTS.delete(s); }
+/** The copies whose legs belong to `s`: itself and everything it descends from or absorbed (test/money-audit.mjs). */
+export function mancestry(s: object): Set<object> {
+  const seen = new Set<object>([s]);
+  const stack = [s];
+  while (stack.length) {
+    for (const p of PROBE_PARENTS.get(stack.pop()!) ?? []) if (!seen.has(p)) { seen.add(p); stack.push(p); }
+  }
+  return seen;
 }
 
 const ledgerSum = (l: DeedLedger) => {
@@ -5214,6 +5504,19 @@ function tagDeed(s: GameState, key: keyof Omit<BooksYear, "yr">, amt: number, bb
   // Cents, so a century-long ledger stays small in the save.
   if (n >= 2 && cf[n - 2] === s.month) cf[n - 1] = Math.round((cf[n - 1] + sign * amt) * 100) / 100;
   else cf.push(s.month, Math.round(sign * amt * 100) / 100);
+}
+
+/**
+ * A COST THE DEED LEAVES BEHIND, put on its ledger at its exit with no cash
+ * yet: a leasing commission still owed when a foreclosure took the building
+ * (leasing.ts settleDeedPayablesAtExit). The firm pays it later, through the
+ * books (`logBooks(..., settlesAccrual)`), and that cheque names no deed — its
+ * cost is already here, dated the exit, so the exit's equity carries it.
+ */
+export function accrueToDeed(s: GameState, key: keyof Omit<BooksYear, "yr">, amt: number, bbl: string): void {
+  if (!(amt > 0)) return;
+  tagDeed(s, key, amt, bbl);
+  if (deedCfProbe.on) { const a = (probeOf(s).accrued ??= {}); a[key] = (a[key] ?? 0) + amt; }
 }
 
 /**
@@ -5345,6 +5648,10 @@ export function sweepDeedLedgers(s: GameState): void {
  * one quantity, one implementation.
  */
 export function cloneState<T>(s: T): T {
+  if (moneyProbe.on) { const c = cloneStateRaw(s); mlineage(c as object, s as object); return c; }
+  return cloneStateRaw(s);
+}
+function cloneStateRaw<T>(s: T): T {
   if (typeof structuredClone === "function") {
     // The state is plain data — objects, arrays, primitives — and a plain
     // recursive copy of it is about twice as fast as structuredClone, which
@@ -5541,23 +5848,73 @@ export const START_YEAR = 2000;
  * runs double digits while deposits paid one per cent; in its ZIRP eras one
  * per cent was a gift. Neither is a market.
  *
- * The spread under the policy rate is a measured fact about the business:
- * institutional sweep / government MMF yields run ~25–50bp under the fed funds
- * rate (expense ratios plus the sweep bank's cut). 40bp, floored at zero —
+ * The spread under the policy rate is two measured facts, kept apart because
+ * they are two different things: what a Treasury bill yields under fed funds
+ * (BILL_FUNDS_GAP_PCT — the same number a bank's own liquid assets earn in
+ * lenders.ts bankFunding), and what the money fund holding the bills charges
+ * for doing it (MMF_EXPENSE_PCT). Bills less the fee, floored at zero —
  * nobody pays you to hold your cash outside a deflation regime this engine
- * does not model at the deposit desk.
+ * does not model at the deposit desk. This used to be one uncited 40bp that
+ * mixed the two, while bankFunding priced the same bills at policy less 10bp:
+ * one quantity, two answers.
+ *
+ * WHAT IT IS NOT KEYED TO: the engine's short index (regime.ts shortIndexFor).
+ * That is a bank-credit benchmark — SOFR/LIBOR plus a credit term that blows
+ * out when the banks are frightened — and bills do the opposite in a panic:
+ * they trade UNDER fed funds as money runs to them (TB3SMFFM averaged -0.39pp
+ * over Sep-Dec 2008). A money fund keyed to the short index would pay more the
+ * more frightened the banks were. The gap is a constant here, a sourced
+ * average; the flight-to-quality widening is a mechanism not yet modelled.
  *
  * If T-bills at 8% then read "too strong", that is 1981 being 1981 — and the
  * honest counterweights already exist: the CPI eating the real value, the
- * deals not done, and (with this change) the taxman — deposit interest is
- * ordinary income and joins January's taxable base in sim.ts, which a flat
- * shelter-free 1% never did.
+ * deals not done, the office (firm overhead runs whether or not the firm owns
+ * a building, sim.ts), and the taxman — deposit interest is ordinary income
+ * and joins January's taxable base in sim.ts, which a flat shelter-free 1%
+ * never did. A cash-only firm at a 2.5M start nets about 1.3% a year after
+ * both (seed 12007, 2026-11-27 playtest F6): that is the cost of carrying an
+ * idle balance sheet, not a missing product.
  */
-export const SWEEP_SPREAD_PCT = 0.40;
+/** 3-month Treasury bill less effective fed funds: FRED TB3SMFFM monthly mean -0.11pp over 2000-2026 (median -0.14pp over 1954-2026; the 1954-2026 mean, -0.38pp, carries the Volcker-era gaps), computed 2026-11-27 [S]. */
+export const BILL_FUNDS_GAP_PCT = 0.10;
+/** Money-market fund expense ratio: 0.22%, the asset-weighted average for 2023 (ICI Research Perspective vol. 30 no. 2, "Trends in the Expenses and Fees of Funds, 2023", March 2024; 10th-90th percentile 0.12-0.70%) [S]. */
+export const MMF_EXPENSE_PCT = 0.22;
+/** What a 3-month Treasury bill yields, % a year, given the policy rate (floored at zero: no negative bill yields in this engine). */
+export function billYield(policyPct: number): number {
+  return Math.max(0, policyPct - BILL_FUNDS_GAP_PCT);
+}
+/** What swept cash earns, as a fraction a year: the bill yield less the money fund's fee. */
 export function sweepApy(econ: { nat?: { policy?: number } } | undefined): number {
   const pol = econ?.nat?.policy;
   if (!Number.isFinite(pol)) return 0.01; // no national block yet (turn 0 / old save mid-load)
-  return Math.max(0, ((pol as number) - SWEEP_SPREAD_PCT) / 100);
+  // Floored at zero: near the zero bound funds waive their fees rather than
+  // pay a negative yield (97% of money funds were waiving at year-end 2021,
+  // ICI Research Perspective 30-2) — the waiver is the floor.
+  return Math.max(0, (billYield(pol as number) - MMF_EXPENSE_PCT) / 100);
+}
+
+/**
+ * THE OFFICE, BY THE YEAR: a fixed base plus ~28bps of gross asset value. One
+ * formula for every firm — the player's tick charges it as G&A (sim.ts
+ * firmOverheadMonthly, which the top bar also subtracts) and every
+ * competitor's tick charges it out of the account (rivals.ts). It used to be
+ * the same two literals typed in both places.
+ *
+ * Charged against what a firm is RESPONSIBLE for, not how many doors it has:
+ * a firm running fifty million needs one analyst, a firm running five billion
+ * needs a department, and the second is cheaper per dollar. A per-asset charge
+ * looked reasonable and was not — it billed a small operator more overhead
+ * than their building earned in NOI.
+ *
+ * THE WHOLE OFFICE IS IN THIS NUMBER: asset and property management, leasing
+ * coordination, accounting, legal, insurance, the rent on the office. There
+ * is no payroll to hire into, so nothing comes out of it — buildings are
+ * professionally run at the market standard and this is what that costs.
+ * And the fixed base is charged whether or not the firm owns anything: an
+ * office with no buildings in it is a cost, not a strategy.
+ */
+export function firmOverheadAnnual(costIdx: number, gav: number): number {
+  return 60_000 * costIdx + 0.0028 * gav;
 }
 
 /**
@@ -6049,6 +6406,8 @@ export interface CapPrint {
   why?: number;
   /** the seller was under compulsion: a fund at the end of its life, a merchant builder's exit, a non-core trim, an estate, a receiver, a book over its covenant (Listing.reason) */
   f?: 1;
+  /** the location risk premium the market charged this building when it printed, points (value.ts locRiskPremium): the appraiser takes it out before the print enters the grid; absent on prints from before 2026-11-29 (read as none) */
+  lp?: number;
 }
 
 /**

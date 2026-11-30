@@ -37,7 +37,7 @@
 // commerce, its planning and its roads annually.
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { GameState } from "./types";
-import { monthLabel } from "./types";
+import { monthLabel, mleg } from "./types";
 import { tractYield } from "./platdesign";
 import { rng } from "./market";
 import { ownerOf } from "./rivals";
@@ -343,6 +343,7 @@ function pickDev(s: GameState, g: GrowthState, ownNeed: number): string | null {
   const d = newDev(s, n);
   if (d.cash! < ownNeed) return names.length ? names[0] : null;
   g.devs[n] = d;
+  mleg(s, `landdev:${n}`, "cash", d.cash!, "founding", "x:founders");
   return n;
 }
 /**
@@ -373,19 +374,22 @@ function devFunds(s: GameState, d: LandDev, except?: string): number {
   return (d.cash ?? 0) - promised;
 }
 /** Pay `amount` on project `key`, the desk advancing `adv` of it while it is open. */
-function devPays(s: GameState, d: LandDev, key: string, amount: number, adv: number) {
+function devPays(s: GameState, d: LandDev, key: string, amount: number, adv: number, cat: string, cp: string) {
   const loan = deskOpenFor(s, d) ? Math.round(amount * adv) : 0;
   d.cash = (d.cash ?? 0) - (amount - loan);
+  mleg(s, `landdev:${d.name}`, "cash", -amount, cat, cp);
+  mleg(s, `landdev:${d.name}`, "cash", loan, "draw", `bank:${d.lender ?? "?"}`);
   d.debt = (d.debt ?? 0) + loan;
   const l = ((d.loans ??= {})[key] ??= { bal: 0, perLot: 0 });
   l.bal += loan;
 }
 /** Retire project `key`'s loan out of `cash` (a sale), as far as it goes. */
-function devRepay(d: LandDev, key: string, max = Infinity) {
+function devRepay(s: GameState, d: LandDev, key: string, max = Infinity) {
   const l = d.loans?.[key];
   if (!l) return;
   const pay = Math.max(0, Math.min(l.bal, max));
   l.bal -= pay; d.debt = Math.max(0, (d.debt ?? 0) - pay); d.cash = (d.cash ?? 0) - pay;
+  mleg(s, `landdev:${d.name}`, "cash", -pay, "repay", `bank:${d.lender ?? "?"}`);
   if (l.bal <= 0.5) delete d.loans![key];
 }
 
@@ -393,15 +397,16 @@ function devRepay(d: LandDev, key: string, max = Infinity) {
  * A LOT ON A DEVELOPER'S PLAT CLOSED TO A HOMEBUILDER (homes.ts): the price
  * to the developer, the desk's release out of it.
  */
-export function landDevSold(s: GameState, parent: string, price: number): void {
+export function landDevSold(s: GameState, parent: string, price: number, buyer = "x:market"): void {
   const g = s.growth;
   const by = g?.platBy?.[parent];
   const d = by ? g!.devs[by] : undefined;
   if (!d || d.failedM !== undefined || !(price > 0)) return;
   booksOf(s, d);
   d.cash! += price; d.revenue = (d.revenue ?? 0) + price; d.lotsSold = (d.lotsSold ?? 0) + 1;
+  mleg(s, `landdev:${d.name}`, "cash", price, "lotSale", buyer);
   const l = d.loans?.[parent];
-  if (l) devRepay(d, parent, Math.min(price, l.perLot));
+  if (l) devRepay(s, d, parent, Math.min(price, l.perLot));
 }
 
 /**
@@ -418,6 +423,7 @@ function tickDevBooks(s: GameState, parcels: ParcelTable) {
     if ((d.debt ?? 0) > 0) {
       const i = Math.round(d.debt! * devRate(s, d) / 12);
       d.cash! -= i; d.interestPaid = (d.interestPaid ?? 0) + i;
+      mleg(s, `landdev:${d.name}`, "cash", -i, "interest", `bank:${d.lender ?? "?"}`);
     }
     d.stressMs = d.cash! < 0 ? (d.stressMs ?? 0) + 1 : 0;
     if (d.stressMs >= DEV_STRESS_M) failDev(s, parcels, d);
@@ -456,6 +462,10 @@ function failDev(s: GameState, parcels: ParcelTable, d: LandDev) {
   const debt = d.debt ?? 0;
   const loss = Math.max(0, Math.round(debt - worth - Math.max(0, d.cash ?? 0)));
   if (d.lender && loss > 0) chargeLenderLoss(s, d.lender, loss, { borrower: d.name, id: "ld:" + d.name, cls: "land", how: "land developer failed" });
+  // what was left in the account went to the desk against the debt; an overdraft dies with the firm
+  mleg(s, `landdev:${d.name}`, "cash", -Math.max(0, d.cash ?? 0), "repay", `bank:${d.lender ?? "?"}`);
+  mleg(s, `landdev:${d.name}`, "cash", Math.max(0, -(d.cash ?? 0)), "overdraftWrittenOff", "x:creditors");
+  mleg(s, `landdev:${d.name}`, "debt", -(d.debt ?? 0), "failed", `bank:${d.lender ?? "?"}`);
   d.debt = 0; d.cash = 0; d.loans = {}; d.stressMs = 0;
   s.news.unshift({ q: s.month, kind: "warn", text: `${d.name}, land developer, has failed: ${money(debt)} owed${d.lender ? ` to ${d.lender}` : ""} against ${tracts} tracts and ${lots} unsold lots${loss > 0 ? `; lender loss ${money(loss)}` : ""}. Its land returns to the market.` });
 }
@@ -533,8 +543,10 @@ function buyTract(s: GameState, parcels: ParcelTable, g: GrowthState, bbl: strin
   const by = pickDev(s, g, price * (1 - LAND_ADVANCE) + closing + entitle + streetsOwn);
   if (!by) return false;
   const d = g.devs[by];
-  devPays(s, d, bbl, price, LAND_ADVANCE);
+  devPays(s, d, bbl, price, LAND_ADVANCE, "purchase", "x:owner");
   d.cash! -= closing + entitle;
+  mleg(s, `landdev:${d.name}`, "cash", -closing, "closing", "x:costs");
+  mleg(s, `landdev:${d.name}`, "cash", -entitle, "entitlement", "x:costs");
   d.tracts++; d.spent += price + closing + entitle;
   g.held[bbl] = by;
   g.yr.bought++;
@@ -580,7 +592,8 @@ function tickProjects(s: GameState, parcels: ParcelTable) {
           d.refused++;
           booksOf(s, d);
           d.cash! += Math.round(farmUsePsf(rec, s.econ) * rec.lotArea * (1 - LAND_CLOSING));
-          devRepay(d, pr.bbl);
+          mleg(s, `landdev:${d.name}`, "cash", Math.round(farmUsePsf(rec, s.econ) * rec.lotArea * (1 - LAND_CLOSING)), "sale", "x:market");
+          devRepay(s, d, pr.bbl);
         }
         s.news.unshift({ q: s.month, kind: "info", bbl: pr.bbl, text: `The board refused ${pr.by}'s subdivision at ${rec.address}. It goes back on the market a farm.` });
         continue;
@@ -605,7 +618,7 @@ function tickProjects(s: GameState, parcels: ParcelTable) {
       const canBuild = !d || devFunds(s, d, pr.bbl) >= horizontal * (deskOpenFor(s, d) ? 1 - DEV_ADVANCE : 1);
       if (canBuild && lots * Math.pow(1 + LOT_SELLOUT_RATE, -tI / 12) > horizontal) {
         if (d) {
-          devPays(s, d, pr.bbl, horizontal, DEV_ADVANCE);
+          devPays(s, d, pr.bbl, horizontal, DEV_ADVANCE, "build", "x:build");
           const l = d.loans?.[pr.bbl];
           if (l) { l.perLot = Math.round(RELEASE * l.bal / Math.max(1, g2.n)); d.loans![pr.bbl] = l; }
           (g.platBy ??= {})[pr.bbl] = pr.by;

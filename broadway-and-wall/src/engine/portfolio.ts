@@ -25,19 +25,19 @@
 // months after everybody has worked that out.
 import type { ParcelTable } from "@/data/types";
 import type { Exit, GameState, Holding, Rival } from "./types";
-import { logBooks, moveDeposit, moveFundCash, monthLabel, raiseAlert, cloneState, closeDeedLedger } from "./types";
+import { logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, cloneState, closeDeedLedger, mleg, rk } from "./types";
 import { firmShort } from "./firm";
 import { rrange } from "./market";
 import { sweepLocIdleCash } from "./credit";
 import { ownedHoldingValue, ownedHoldingNoiYr, resolveRec, holdingNOIYr, asIfOwned, rentableSf, useRentableSf, inPlace } from "./value";
-import { depositsOn } from "./leasing";
+import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { recordComp } from "./comps";
 import { EXCHANGE_WINDOW_M, transferGroundLeaseOffBook, saleProceedsToSeller } from "./actions";
 import { FACILITY_MIN_ASSETS } from "./facility";
 import { sponsorStanding } from "./sponsor";
 import { money } from "./money";
 import { purseOf, partnerShare } from "./vehicles";
-import { livingRivals, deployRamp } from "./rivals";
+import { livingRivals, deployRamp, noteDeployed, packageRoom, notePackage, noteDeal } from "./rivals";
 import { hash01 } from "./competitorTraits";
 import { packageCanClose, packageFinance } from "./portfoliosale";
 import { financePackage } from "./rivalDebt";
@@ -58,8 +58,8 @@ function occOf(rec: { bldgArea: number; floors: number }, h: Holding): number {
 const RUN_M = 9;
 /** A desk underwrites a book only when its indicative is at least this share of the ask ([K], 2026-11-11: a quarter over is the walk-away). */
 const REACH = 0.8;
-/** An empty-book fund rings an owner unprompted once this far into its investment period (deployRamp, rivals.ts) — past half, with nothing bought ([K]). */
-const RING_RAMP = 0.5;
+/** A fund behind its pace rings an owner unprompted once this far through the cycle to its LPs' next review, which it would lose at today's pace (deployRamp, rivals.ts) — past half the time to its deadline ([K]). */
+export const RING_RAMP = 0.5;
 
 /**
  * WHO WRITES PORTFOLIO CHEQUES IN THIS TOWN: the firms on the Players list
@@ -634,6 +634,9 @@ export function acceptPortfolioBid(
     ? (s.rivals ?? []).find((r) => r.id === bid.firmId)
     : livingRivals(s).find((r) => r.name === bid.name);
   if (!firm0 || firm0.failedM !== undefined) return { s, err: `${bid.name} is not on the street any more — there is nobody to close with.` };
+  if (!packageRoom(s, firm0, ps.bbls.filter((b) => s.holdings[b]).length)) {
+    return { s, err: `${bid.name}'s acquisitions team has taken on other deals since it bid and cannot work the book now.` };
+  }
   if (!packageCanClose(s, parcels, firm0, ps.bbls.filter((b) => s.holdings[b]), bid.price)) {
     return { s, err: `${bid.name} cannot fund ${money(bid.price)} for the book any more.` };
   }
@@ -670,6 +673,16 @@ export function acceptPortfolioBid(
   // them out of sold — conserve saw money appear — and skipped release + child
   // deposits entirely.
   let cashToYou = 0, taxTotal = 0, gainTotal = 0, toFund = 0;
+  // The vehicle's proceeds land before its deeds' deposits leave — at a
+  // closing the deposits are credited against the price at the table — so the
+  // vehicle never calls or borrows to hand over money the sale itself pays.
+  // A book that nets below its payoffs is a cheque the vehicle writes: its
+  // cash, a call, then a GP advance (vehiclePay), never an overdraft.
+  if (intoFund && next.fund) {
+    const net = book.legs.reduce((a, l) => a + l.toSeller, 0);
+    if (net >= 0) moveFundCash(next.fund, net, "sale");
+    else vehiclePay(next, -net, "sale");
+  }
   book.legs.forEach((leg) => {
     const bbl = leg.bbl;
     const h = next.holdings[bbl];
@@ -694,10 +707,11 @@ export function acceptPortfolioBid(
         bbl, address: rec.address, boughtM: h.boughtM, soldM: next.month,
         price, basis: h.costBasis, gain: leg.gain,
       };
+      settleDeedPayablesAtExit(next, parcels, bbl, h);   // the brokers, out of this leg's proceeds
       closeDeedLedger(next, ex);
       next.exits.push(ex);
     }
-    recordComp(next, rec, price, bid.name, firmShort(next), undefined, h.condition);
+    recordComp(next, parcels, rec, price, bid.name, firmShort(next), undefined, h.condition);
     if (next.groundLeases?.[bbl]) transferGroundLeaseOffBook(next, bbl);
     // The deposits go with the deed, out of the purse the sale lands in.
     moveDeposit(next, h, -depositsOn(h));
@@ -734,13 +748,15 @@ export function acceptPortfolioBid(
   }
   while (next.exits.length > 200) next.exits.shift();
   next.cash += cashToYou;
-  if (intoFund && next.fund) moveFundCash(next.fund, toFund, "sale");
+  mleg(next, "player", "cash", bid.price, "sale", rk(winner));   // test/money-audit.mjs netting only
   // `sold` and the fees were booked leg by leg above, and the pool payoff
   // against `sold` with them.
   if (exchange && taxTotal > 0) {
+    // The whole price is the owner's: a deed with a JV partner cannot ride in
+    // a book (listPortfolio refuses it), so nothing here is a partner's share.
     next.exchange = {
       deferredTax: taxTotal, rolledGain: gainTotal, minPrice: bid.price,
-      deadlineM: next.month + EXCHANGE_WINDOW_M,
+      deadlineM: next.month + EXCHANGE_WINDOW_M, replaced: 0, rolled: 0,
     };
   } else if (taxTotal > 0) {
     // The sponsor's own tax: on the fund's deeds, its co-invest share of the
@@ -757,13 +773,19 @@ export function acceptPortfolioBid(
   {
     const closing = Math.round(bid.price * BUY_CLOSING);
     winner.cash -= fin.equity + closing;
+    mleg(next, rk(winner), "cash", -bid.price, "purchase", "player");
+    mleg(next, rk(winner), "cash", fin.equity === bid.price - fin.debt ? fin.debt : bid.price - fin.equity, "draw", "bank:*");
+    mleg(next, rk(winner), "cash", -closing, "closing", "x:costs");
+    noteDeployed(winner, fin.equity + closing);
     financePackage(next, winner, fin.debt, marks);
     winner.basis = Math.round((winner.basis ?? 0) + fin.equity + closing);
     winner.aum = Math.round((winner.aum ?? 0) + bid.price);
     for (const b of live) {
       if (!winner.bbls.includes(b)) winner.bbls.push(b);
       (winner.heldSince ??= {})[b] = next.month;
+      noteDeal(winner, b, next.month);
     }
+    notePackage(winner, live, next.month);
     logFirm(next, winner, "buy", `Bought ${live.length} buildings from ${firmShort(next)} as one portfolio`, live[0], bid.price);
   }
   delete next.portfolioSale;
@@ -775,7 +797,7 @@ export function acceptPortfolioBid(
           + (cashToYou < 0 ? `${money(-cashToYou)} of your own went to the facility. ` : "")
         : `${money(cashToYou)} to you after payoffs. `)
       + (exchange
-        ? `1031 open: redeploy ${money(bid.price * 0.8)} by ${monthLabel(next.month + EXCHANGE_WINDOW_M)} or ${money(taxTotal)} tax is due.`
+        ? `1031 open: redeploy ${money(bid.price)} by ${monthLabel(next.month + EXCHANGE_WINDOW_M)} to defer all of it; any shortfall is taxed (up to ${money(taxTotal)}).`
         : taxTotal > 0 ? `${money(taxTotal)} of tax withheld.` : "No gain, no tax."),
   });
   sweepLocIdleCash(next, { announce: true });
@@ -874,10 +896,11 @@ export function tickPortfolio(s: GameState, parcels: ParcelTable) {
   // never for the whole thing, never for the bad ones, and always for the
   // assets you would least like to part with, because those are the ones worth
   // buying.
-  // WHO RINGS. No die: a raised fund that has bought nothing and is past half
-  // its investment period (deployRamp) is the buyer that pays a premium to
-  // skip a contest, because the alternative is handing commitments back. It
-  // rings once. Funds with books do not cold-call for portfolios.
+  // WHO RINGS. No die: a raised fund behind its pace, past half the time to
+  // the LPs' review it would lose (deployRamp), is the buyer that pays a
+  // premium to skip a contest, because the alternative is its LPs ending the
+  // investment period and its commitments going unused. It rings once. A
+  // fund on pace does not cold-call for portfolios.
   const ringers = !s.portfolioSale && Object.keys(s.holdings).length >= 5
     ? livingRivals(s).filter((r) => r.rangPlayerM === undefined && deployRamp(s, r) >= RING_RAMP)
     : [];

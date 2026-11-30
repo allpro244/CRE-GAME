@@ -18,7 +18,7 @@ for (let m = 1; m <= Math.max(...YEARS) * 12; m++) {
     if (li.roll === undefined && li.occ === undefined) continue;
     const rec = E.resolveRec(city.parcels, s, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || s.holdings[bbl]) continue;
-    const A = E.marketAppraisal(s, rec, bbl);
+    const A = E.marketAppraisal(s, rec, bbl, undefined, city.parcels);
     if (!(A > 0)) continue;
     const v = E.dealView(s, rec, bbl, A);
     if (!v) continue;

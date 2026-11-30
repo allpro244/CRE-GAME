@@ -9,6 +9,7 @@
     "gate": "pnpm --dir broadway-and-wall gate",
     "playtest": "node broadway-and-wall/tools/playtest.mjs",
     "readiness": "pnpm --dir broadway-and-wall readiness",
+    "scoreboard": "pnpm --dir broadway-and-wall scoreboard",
     "engine": "pnpm --dir broadway-and-wall engine"
   },
   "pnpm": {

@@ -22,17 +22,17 @@
 // by which bad debt eventually finds a clearing price instead of sitting on the
 // tape at a number nobody will pay.
 import { NEVER_INSULTING_SHARE } from "./acquire";
-import type { GameState, PortfolioListing, Rival } from "./types";
+import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
 import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost } from "./rivals";
+import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal } from "./rivals";
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
 import { streetRefiProceeds } from "./debt";
 import { financePackage, settleSale } from "./rivalDebt";
-import { acceptSaleOffer, executePurchase } from "./actions";
-import { cloneState } from "./types";
+import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
+import { cloneState, madopt, mleg, rk } from "./types";
 import { hash01 } from "./competitorTraits";
 import { sweepLocIdleCash, fundableNow } from "./credit";
 
@@ -314,9 +314,12 @@ export function buyPortfolio(
   // seller while the listing vanished — a partial close pretending to be one.
   let cur = s;
   const taken: string[] = [];
+  const conveyed: { b: string; price: number }[] = [];
   for (const { b, v } of vals) {
     const share = Math.max(1000, Math.round(struck * (v / tot)));
-    const r = executePurchase(cur, parcels, b, share, "cash", true, 1);
+    // Not deed by deed against a live 1031: the package is applied as one
+    // replacement below, once every deed has conveyed.
+    const r = executePurchase(cur, parcels, b, share, "cash", true, 1, { noExchange: true });
     if (r.err) {
       return {
         s,
@@ -325,22 +328,19 @@ export function buyPortfolio(
     }
     cur = r.s;
     taken.push(b);
+    conveyed.push({ b, price: share });
   }
   if (!taken.length) return { s, err: "Nothing in that package could be conveyed." };
-  // A PACKAGE IS ONE REPLACEMENT PROPERTY FOR A 1031 when the whole price
-  // clears the bar the hint quotes (80% of what was sold); the rolled gain is
-  // spread across the deeds by their share of the price.
-  if (cur.exchange && struck >= cur.exchange.minPrice * 0.8) {
-    const ex = cur.exchange;
-    for (const { b, v } of vals) {
-      const h = cur.holdings[b];
-      if (h) h.costBasis -= Math.round(ex.rolledGain * (v / tot));
-    }
-    cur.news.unshift({
-      q: cur.month, kind: "deal",
-      text: `1031 completed: ${money(ex.rolledGain)} of gain rolled into the ${taken.length}-building package — ${money(ex.deferredTax)} of tax deferred.`,
-    });
-    cur.exchange = null;
+  // A PACKAGE IS REPLACEMENT PROPERTY FOR A 1031, at the prices its deeds
+  // conveyed at: the gain those prices cover rolls into the deeds' basis by
+  // their share, and a shortfall against what was sold is boot
+  // (applyExchangeReplacement). A deed the fund bought is the vehicle's, not
+  // the sponsor's replacement property.
+  if (cur.exchange) {
+    const deeds = conveyed
+      .map(({ b, price }) => ({ h: cur.holdings[b], price }))
+      .filter((d): d is { h: Holding; price: number } => !!d.h && !d.h.fundOwned);
+    if (deeds.length) applyExchangeReplacement(cur, deeds, `the ${taken.length}-building package`);
   }
   cur.portfolios = (cur.portfolios ?? []).filter((x) => x.id !== id);
   cur.news.unshift({
@@ -452,6 +452,8 @@ export function packageCanClose(
 ): boolean {
   if (r.failedM !== undefined || r.stressMs) return false;
   if (bbls.some((b) => ownerOf(s, b) === r)) return false;
+  // ...and its acquisition team can take the book on (rivals.ts packageRoom).
+  if (!packageRoom(s, r, bbls.length)) return false;
   const recs = bbls.map((b) => resolveRec(parcels, s, b)).filter(Boolean) as ParcelRecord[];
   if (!(packageFit(s, parcels, r, recs, distress) > 0)) return false;
   const { debt, equity } = packageFinance(s, parcels, r, bbls, price);
@@ -550,6 +552,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           }
           if (!ok || conveyed !== owned.length) continue;
           Object.assign(s, work);
+          madopt(s, work);
           toYou = Math.max(0, Math.round(s.cash - cash0));
           sweepLocIdleCash(s, { announce: true });
         }
@@ -571,6 +574,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
             if (rec) {
               if (!winner.bbls.includes(b)) winner.bbls.push(b);
               (winner.heldSince ??= {})[b] = s.month;
+              noteDeal(winner, b, s.month);
               s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
             }
             continue;
@@ -582,13 +586,23 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
             prev.bbls = prev.bbls.filter((x) => x !== b); forgetDeed(prev, b);
             if (prev.failedM === undefined) {
               const share = shareOf(b);
-              prev.cash += share - settleSale(s, prev, b, share) - streetSaleCost(share, s);
+              const relief = settleSale(s, prev, b, share), cost = streetSaleCost(share, s);
+              prev.cash += share - relief - cost;
+              mleg(s, rk(prev), "cash", share, "sale", rk(winner));
+              mleg(s, rk(prev), "cash", -relief, "repay", "bank:*");
+              mleg(s, rk(prev), "cash", -cost, "saleCosts", "x:costs");
+              mleg(s, rk(winner), "cash", -share, "purchase", rk(prev));
+            } else {
+              mleg(s, rk(winner), "cash", -shareOf(b), "purchase", "x:receiver");
             }
-          }
+          } else mleg(s, rk(winner), "cash", -shareOf(b), "purchase", "x:receiver");
           if (!winner.bbls.includes(b)) winner.bbls.push(b);
           (winner.heldSince ??= {})[b] = s.month;
+          noteDeal(winner, b, s.month);
           s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
         }
+        // one transaction, every building's diligence: the team works the book off (rivals.ts packageRoom)
+        notePackage(winner, p.bbls.filter((b) => winner.bbls.includes(b)), s.month);
         if (p.player) {
           s.news.unshift({
             q: s.month, kind: "deal",
@@ -596,12 +610,17 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
               + `${money(debtOff)} of debt retired from proceeds, ${money(toYou)} net cash.`,
           });
           winner.cash -= winEq;
+          mleg(s, rk(winner), "cash", -p.ask, "purchase", "player");
+          mleg(s, rk(winner), "cash", winDebt, "draw", "bank:*");
+          noteDeployed(winner, winEq);
           financePackage(s, winner, winDebt, marks);
           winner.aum = Math.round((winner.aum ?? 0) + p.ask);
           s.portfolios = s.portfolios.filter((x) => x.id !== p.id);
           continue;
         }
         winner.cash -= winEq;
+        mleg(s, rk(winner), "cash", winDebt, "draw", "bank:*");
+        noteDeployed(winner, winEq);
         financePackage(s, winner, winDebt, marks);
         winner.aum = Math.round((winner.aum ?? 0) + p.ask);
         // The seller was paid deed by deed above, net of the loans on them.

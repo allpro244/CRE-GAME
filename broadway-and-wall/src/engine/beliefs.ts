@@ -27,8 +27,8 @@
 //
 //   ITS OWN BUILDINGS. Its rent rolls are current and exact for its own
 //   floors, and it weights its own vacancy by how much of the class it owns
-//   (the same credibility shape as the submarket read, propmarket.ts
-//   locBelief).
+//   (the same credibility shape as the submarket read, value.ts
+//   locRiskTable).
 //
 // FROM WHAT IT SEES TO WHAT IT EXPECTS. Survey expectations of returns load
 // on the recent past — most heavily on the last year — and not on what
@@ -65,7 +65,7 @@ const MEMORY_HALF_Q = 4;
 const ALPHA = 1 - Math.pow(0.5, 1 / MEMORY_HALF_Q);
 /** Ten years of quarterly reads: the memory a firm measures today's level against. */
 const SEEN_Q = 40;
-/** Own share of the class at which its own floors weigh half [K, propmarket.ts locBelief's 0.1]. */
+/** Own share of the class at which its own floors weigh half [K, value.ts locRiskTable's 0.1]. */
 const OWN_CRED = 0.1;
 /**
  * The rent growth an underwriter carries, a share a year. Investor surveys

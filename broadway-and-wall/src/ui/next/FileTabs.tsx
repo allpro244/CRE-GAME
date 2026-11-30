@@ -220,11 +220,11 @@ export function RefiTable({ game, parcels, bbl, max = 8 }: { game: GameState; pa
 
 export function MoneyTab({ game, parcels, bbl, h }: { game: GameState; parcels: ParcelTable; bbl: string; h: Holding }) {
   const rec = resolveRec(parcels, game, bbl)!;
-  const value = marketAppraisal(game, rec, bbl, h.condition ?? initialCondition(rec));
+  const value = marketAppraisal(game, rec, bbl, h.condition ?? initialCondition(rec), parcels);
   const noi = ownedHoldingNoiYr(game, parcels, h);
   const ds = ((h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0)) * 12;
   const d = h.loan ? dscr(rec, game, h) : null;
-  const l = h.loan ? ltv(rec, game, h) : null;
+  const l = h.loan ? ltv(rec, game, h, parcels) : null;
   const os = h.groundLeased ? null : operatingStatement(rec, game.econ, h, game.month);
   const args = { bbl };
   const loans = [h.loan ? { k: "Senior", ln: h.loan } : null, h.mezz ? { k: "Mezz", ln: h.mezz } : null].filter(Boolean) as { k: string; ln: NonNullable<Holding["loan"]> }[];
@@ -238,7 +238,7 @@ export function MoneyTab({ game, parcels, bbl, h }: { game: GameState; parcels: 
         <Stat label="NOI"><Figure value={noi} fmt="usd" drill="noi" args={args} /></Stat>
         <Stat label="Debt svc"><Figure value={ds} fmt="usd" drill="dscr" args={args} /></Stat>
         <Stat label="CF / yr"><Figure value={noi - ds} fmt="usd" drill="noi" args={args} tone={noi - ds < 0 ? "neg" : undefined} /></Stat>
-        <Stat label="DSCR"><Figure value={d} fmt="x" drill="dscr" args={args} tone={d !== null && h.loan && d < h.loan.minDSCR ? "neg" : undefined} /></Stat>
+        <Stat label="DSCR (last 12 months)"><Figure value={d} fmt="x" drill="dscr" args={args} tone={d !== null && h.loan && d < h.loan.minDSCR ? "neg" : undefined} /></Stat>
         <Stat label="LTV"><Figure value={l} fmt="pct" drill="value" args={args} /></Stat>
       </StatStrip>
       {os && rec.class !== "land" && rec.bldgArea > 0 && !(h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM)

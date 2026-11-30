@@ -41,24 +41,32 @@ const harbor = E.productById("harbor"), hf = E.productById("harborFloat"), arm =
 const price = 4_000_000, noi = 300_000;
 const qFix = E.quote(g, harbor, price, noi, "office", false, undefined, "standard");
 const qFlt = E.quote(g, hf, price, noi, "office", false, undefined, "standard");
-// SAME DESK ADJUSTMENTS. Since the banks rewrite the desk no longer scales
-// every sheet spread by a tightness factor; it ADDS its own live price
-// (pricing.ts liveSpread: funding, loss experience, rationing pull, chase) to
-// each sheet, floored at its cost of funding against that loan's benchmark.
-// So, where no floor binds, the floater sits over the short index by exactly
-// the fixed loan's margin over the loan index plus the sheet gap. Read a
-// month in, once the desks have priced (the opening month has no deskPx), so
-// the adjustments are live and non-zero.
+// SAME DESK, ONE PRICE LAW. The desk prices every loan off its own costs
+// (pricing.ts liveSpread: funding, this loan's expected loss, running cost,
+// capital, rationing pull, chase), floored at its cost. There is no spread
+// sheet any more (badb235d, 2026-11-11, "Banks price every loan off their own
+// costs: no spread sheet"), so the gap between the floater's margin over the
+// short index and the fixed loan's margin over the loan index is exactly the
+// gap between the two products' live spreads, each priced at the advance the
+// quote actually writes (the quote re-prices at its written advance, debt.ts
+// quote). This compared `hf.spread - harbor.spread`, which has been NaN since
+// products stopped carrying a spread, and passed costFloor a benchmark name
+// where it now takes an expected loss. Read a month in, once the desks have
+// priced (the opening month has no deskPx), so the adjustments are live.
 {
   const g1 = E.advanceMonth(structuredClone(g), parcels, bbls, adjacency);
   const e1 = g1.econ, px = e1.deskPx?.[harbor.lender];
   const f1 = E.quote(g1, harbor, price, noi, "office", false, undefined, "standard");
   const v1 = E.quote(g1, hf, price, noi, "office", false, undefined, "standard");
   const cls = E.lossClassOf(harbor);
-  const floored = !px || E.costFloor(px, cls, "short") >= hf.spread || E.costFloor(px, cls, "long") >= harbor.spread;
+  const at = (q) => Math.min(q.statedLtv, q.principal / price);
+  const sF = E.productSpread(g1, harbor, { ltv: at(f1), klass: "office" });
+  const sV = E.productSpread(g1, hf, { ltv: at(v1), klass: "office" });
+  const floored = !px || E.costFloor(px, cls) >= Math.min(sF, sV);
   const adj = px ? px.dFund + (px.dEl[cls] ?? 0) + px.pull + px.chase : 0;
-  ok(!floored && Math.abs(adj) > 0.01 && Math.abs((v1.ratePct - E.shortIndexOf(e1)) - (f1.ratePct - e1.indexRate) - (hf.spread - harbor.spread)) < 0.02,
-    `floater ${v1.ratePct}% over the short index, fixed ${f1.ratePct}% over the loan index — same desk adjustment (${adj.toFixed(2)}), sheet gap ${(hf.spread - harbor.spread).toFixed(2)}`);
+  const gap = (v1.ratePct - E.shortIndexOf(e1)) - (f1.ratePct - e1.indexRate);
+  ok(!floored && Math.abs(adj) > 0.01 && Number.isFinite(sV - sF) && Math.abs(gap - (sV - sF)) < 0.02,
+    `floater ${v1.ratePct}% over the short index, fixed ${f1.ratePct}% over the loan index — margin gap ${gap.toFixed(3)} = live-spread gap ${(sV - sF).toFixed(3)} (desk adjustment ${adj.toFixed(2)})`);
 }
 // a building where coverage binds both: the floater is sized at the cap strike
 const tightNoi = 220_000;

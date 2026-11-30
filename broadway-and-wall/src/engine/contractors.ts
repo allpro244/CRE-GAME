@@ -50,7 +50,7 @@
 //
 // [S] a fact with a source, [D] derived, [K] a shape parameter (CLAUDE.md).
 import type { BuiltClass, Econ, GameState } from "./types";
-import { BUILT_CLASSES } from "./types";
+import { BUILT_CLASSES, mleg } from "./types";
 import { HARD_COST_PSF, SOFT_COST, CONTINGENCY } from "./value";
 import { pushNewsPublic } from "./market";
 import { why, whyNation, whyOnce } from "./why";
@@ -230,7 +230,7 @@ export function tickContractors(s: GameState): number {
   // ---- the contractors' books: capital struck the first month the workforce is known
   if (!B.funded) {
     if (e.crewWorkforce === undefined) return B.idx;
-    for (const f of live) f.cash = CAPITAL_YEARS * 12 * f.share * cap * unit;
+    for (const f of live) { const c0 = f.cash; f.cash = CAPITAL_YEARS * 12 * f.share * cap * unit; mleg(s, `gc:${f.id}`, "cash", f.cash - c0, "opening", "x:opening"); }
     B.funded = true;
   }
   const work = new Map<number, number>();
@@ -254,6 +254,7 @@ export function tickContractors(s: GameState): number {
     // through a lull (MAINT_NET). New build is where a contractor can lose.
     const profitCrewMonths = (work.get(f.id) ?? 0) + MAINT_NET * f.share * (e.crewSteady ?? 0);
     f.cash += profitCrewMonths * unit;
+    mleg(s, `gc:${f.id}`, "cash", profitCrewMonths * unit, "margin", "x:build");
     // Crews follow the work: a contractor winning more than its share hires.
     const want = tot > 0 ? (booked.get(f.id) ?? 0) / tot : f.share;
     f.share += (want - f.share) / SHARE_TAU_M;
@@ -279,6 +280,7 @@ export function tickContractors(s: GameState): number {
     for (const f of alive) f.share *= 1 - ENTRANT_SHARE;
     nf.cash = CAPITAL_YEARS * 12 * nf.share * cap * unit;
     B.firms.push(nf);
+    mleg(s, `gc:${nf.id}`, "cash", nf.cash, "founding", "x:founders");
     B.lastEntryM = s.month;
     pushNewsPublic(s, "info", `${name} has opened as a general contractor in town, hiring crews away from a booked-up trade.`,
       why(s, { k: "contractor.entered", a: "firm", name, n: { util }, t: `${name} entered · the trades ${Math.round(util * 100)}% booked` }));

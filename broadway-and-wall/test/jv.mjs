@@ -96,7 +96,7 @@ check(w2.capital === 10_000_000 && w2.promote === Math.round(1_600_000 * 0.2), `
 check(Math.abs(w2.toGpCoinvest - (w2.pref + w2.capital + w2.split) * 0.03) < 2, `the 3% co-invest takes its share of every tier below the promote (${K(w2.toGpCoinvest)})`);
 check(E.gpInterestInFund({ ...f, settled: false, prefAccrued: 0 }, 10_000_000) === 300_000, "at cost, the sponsor's interest in the fund is exactly the co-invest");
 
-// the raise does not move net worth; buying with LP money does not add it
+// the raise moves net worth only by fund counsel; buying with LP money does not add it
 {
   let s = E.firstListings(E.newGame(7919, parcels, 40_000_000), parcels, bbls);
   s = { ...s, sponsor: { ...(s.sponsor ?? {}) } };
@@ -105,7 +105,11 @@ check(E.gpInterestInFund({ ...f, settled: false, prefAccrued: 0 }, 10_000_000) =
     const n0 = E.netWorth(s, parcels);
     const rr = E.raiseFund(s);
     const n1 = E.netWorth(rr.s, parcels);
-    check(Math.abs(n1 - n0) < 5_000, `raising the fund leaves net worth where it was (${K(n0)} → ${K(n1)})`);
+    // Fund counsel (the LPA, the offering memorandum) is a real G&A cost the
+    // sponsor pays at the raise (fund.ts raiseFund → payRaiseLegal, since
+    // 58d37029). The commitments and the co-invest move nothing; counsel does.
+    const legal = E.raiseLegalCost(s, quote.size);
+    check(Math.abs((n1 - n0) + legal) < 5_000, `raising the fund moves net worth by fund counsel only (${K(n0)} → ${K(n1)}, counsel ${K(legal)})`);
   } else {
     // Not eligible to raise on a fresh firm — stand the vehicle up the way
     // raiseFund does: the co-invest moves from GP cash, the LPs' call arrives.

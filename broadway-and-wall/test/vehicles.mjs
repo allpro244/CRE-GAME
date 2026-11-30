@@ -29,6 +29,11 @@ const SEEDS = (process.env.SEEDS ?? "9201,9202,9203").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 150);
 const M = (n) => `$${(n / 1e6).toFixed(3)}M`;
 const KINDS = ["call", "dist", "deed", "purchase", "sale", "deposit", "buyIn"];
+// Seeds each kind must move on. The buy-in is the one path a single seed's
+// luck can carry (a deed underwater at the wind-down goes in kind instead), so
+// it must show on two seeds where two are run, not hinge on one.
+const NEED = { buyIn: 2 };
+const need = (k) => Math.min(NEED[k] ?? 1, SEEDS.length);
 
 let fails = 0;
 const coverage = Object.fromEntries(KINDS.map((k) => [k, 0]));
@@ -102,8 +107,19 @@ for (const seed of SEEDS) {
     // SELL a fund deed after the investment period: proceeds belong to the vehicle.
     if (g.month > g.fund.investEndM && g.month % 6 === 0) {
       // ...all but one: the last is left for the wind-down to buy in at NAV.
+      // Count only deeds NOT on the market: counting listed ones let two
+      // listings overlap and both sell, so the "last" deed was sold too and the
+      // buy-in never ran (2026-11-28: once the LPs' review, 73ac0b20, ended the
+      // fixture's period at m24 rather than m36, all six deeds sold on every
+      // seed and `buyIn` read 0/3). One deed is never listed. The levered
+      // deeds go to market first, so the one kept is unlevered where the
+      // vehicle has one: a deed underwater at the wind-down is never bought
+      // in (it goes in kind), and on seed 9202 the deed left was a levered one
+      // under its loan, so the buy-in never ran there.
       const left = fundDeeds.filter((x) => g.holdings[x]?.fundOwned);
-      const b = left.length > 1 ? left.find((x) => !g.holdings[x].sale) : null;
+      const unlisted = left.filter((x) => !g.holdings[x].sale)
+        .sort((a, c) => (g.holdings[c].loan ? 1 : 0) - (g.holdings[a].loan ? 1 : 0));
+      const b = unlisted.length > 1 ? unlisted[0] : null;
       if (b) {
         const v = E.ownedHoldingValue(g, parcels, g.holdings[b]);
         const r = E.listForSale(g, parcels, b, Math.round(v * 0.97), "marketed");
@@ -184,7 +200,9 @@ console.log(`\nvehicle violations: ${nViol}`);
 for (const [k, n] of Object.entries(violations).sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(4)}  ${k}`);
 if (nViol) fails++;
 const dead = KINDS.filter((k) => coverage[k] === 0);
+const thin = KINDS.filter((k) => coverage[k] > 0 && coverage[k] < need(k));
 console.log(`coverage: ${KINDS.map((k) => `${k} ${coverage[k]}/${SEEDS.length}`).join(" · ")}`);
 if (dead.length) { console.log(`DEAD flows (the run never moved them): ${dead.join(", ")}`); fails++; }
+if (thin.length) { console.log(`THIN coverage (fewer seeds than required): ${thin.map((k) => `${k} ${coverage[k]} < ${need(k)}`).join(", ")}`); fails++; }
 console.log(fails ? `\nFAIL` : `\nPASS — every vehicle dollar in the right purse, ${SEEDS.length} seeds`);
 process.exit(fails ? 1 : 0);

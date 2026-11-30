@@ -75,7 +75,7 @@ function bandOf(odds: (px: number) => number, ref: number): { lo: number; hi: nu
 export function dealView(game: GameState, parcels: ParcelTable, adjacency: Adjacency | null, bbl: string): DealView | null {
   const rec = resolveRec(parcels, game, bbl);
   if (!rec) return null;
-  const appraisal = marketAppraisal(game, rec, bbl, initialCondition(rec));
+  const appraisal = marketAppraisal(game, rec, bbl, initialCondition(rec), parcels);
   const listing = game.listings.find((l) => l.bbl === bbl);
   const t: Talks | undefined = game.talks?.[bbl];
   const ap = game.approaches[bbl];

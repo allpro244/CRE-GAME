@@ -13,7 +13,7 @@ const TERMS: Record<string, { def: string; primerHint?: string }> = {
     def: "Capitalisation rate — one year's NOI divided by price. A low cap means an expensive building.",
   },
   DSCR: {
-    def: "Debt service coverage ratio — NOI ÷ annual debt service. Lenders usually want ≥1.25×.",
+    def: "Debt service coverage ratio — NOI ÷ annual debt service. Lenders usually want ≥1.25×. A loan's coverage covenant reads the last 12 months' NOI and is tested at each quarter end.",
   },
   LTV: {
     def: "Loan-to-value — loan balance ÷ appraisal. Coverage often binds before leverage does.",

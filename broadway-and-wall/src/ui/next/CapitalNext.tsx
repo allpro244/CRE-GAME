@@ -12,7 +12,7 @@ import { monthLabel, START_YEAR } from "@/engine/types";
 import { dscr, ltv, payOffDue } from "@/engine/debt";
 import { locLimit, locRate } from "@/engine/credit";
 import { resolveRec } from "@/engine/value";
-import { derive, nwOf } from "@/ui/derive";
+import { derive } from "@/ui/derive";
 import { usd } from "@/ui/format";
 import { DataTable, Stat, StatStrip, type Col } from "./DataTable";
 import { Figure } from "./Figure";
@@ -31,7 +31,7 @@ function loanRows(g: GameState, p: ParcelTable): LoanRow[] {
       key: `${r.kind}:${r.bbl ?? i}`,
       addr: r.bbl ? p[r.bbl]?.address ?? r.bbl : r.kind === "line" ? "Credit line" : "Pooled facility",
       dscr: r.kind === "mortgage" && h && rec ? dscr(rec, g, h) : null,
-      ltv: r.kind === "mortgage" && h && rec ? ltv(rec, g, h) : null,
+      ltv: r.kind === "mortgage" && h && rec ? ltv(rec, g, h, p) : null,
       covenant: ln?.minDSCR ?? fac?.minDSCR ?? null,
       floating: !!(ln?.floating ?? fac?.floating),
       monthsLeft: r.maturesM !== undefined ? r.maturesM - g.month : null,
@@ -77,7 +77,7 @@ export function CapitalOverview() {
   const parcels = useStore((s) => s.parcels)!;
   const rows = useMemo(() => loanRows(game, parcels), [game, parcels]);
   const book = debtBook(game);
-  const lim = useMemo(() => locLimit(game, parcels, nwOf(game, parcels)), [game, parcels]);
+  const lim = useMemo(() => locLimit(game, parcels), [game, parcels]);
   const bal = rows.reduce((a, r) => a + r.balance, 0);
   const wRate = bal > 0 ? rows.reduce((a, r) => a + r.balance * r.rate, 0) / bal : null;
   const dated = rows.filter((r) => r.monthsLeft !== null);

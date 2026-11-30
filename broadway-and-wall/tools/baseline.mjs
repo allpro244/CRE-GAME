@@ -312,10 +312,23 @@ function rails(g, acc) {
     const px = g.econ.deskPx?.[l.name];
     if (!px) continue;
     acc.__desk = (acc.__desk ?? 0) + 1;
-    const sheet = E.PRODUCTS.find((p) => p.lender === l.name && E.lossClassOf(p) === "income")?.spread;
-    if (sheet !== undefined && E.liveSpread(px, sheet, "income") <= E.costFloor(px, "income") + 1e-9) acc["rail.bank.floor"] = (acc["rail.bank.floor"] ?? 0) + 1;
+    const p = E.PRODUCTS.find((x) => x.lender === l.name && E.lossClassOf(x) === "income");
+    if (p && incomeSpread(px, p) <= E.costFloor(px, "income") + 1e-9) acc["rail.bank.floor"] = (acc["rail.bank.floor"] ?? 0) + 1;
   }
   acc.__n = (acc.__n ?? 0) + 1;
+}
+
+/**
+ * A desk's live spread on income paper. liveSpread(px, cls, ease, el) since
+ * badb235d (no spread sheet); calling it with the old (px, sheet, cls) shape
+ * put the sheet in `cls` and "income" in `ease`, so every spread read NaN —
+ * bank.seniorSpread sat at null in BASELINE.json and rail.bank.floor (which
+ * also needed the deleted `p.spread`) could never count. An ENGINE= paired
+ * run against an engine from before badb235d still has the sheet and the
+ * old shape, so it is called that way there.
+ */
+function incomeSpread(px, p) {
+  return p.spread !== undefined ? E.liveSpread(px, p.spread, "income") : E.liveSpread(px, "income");
 }
 
 /**
@@ -331,7 +344,7 @@ function banks(g) {
   for (const l of live) {
     const p = E.PRODUCTS.find((x) => x.lender === l.name && E.lossClassOf(x) === "income" && !x.floating);
     if (!p) continue;
-    w += Math.max(1, l.book); sp += Math.max(1, l.book) * E.liveSpread(g.econ.deskPx[l.name], p.spread, "income");
+    w += Math.max(1, l.book); sp += Math.max(1, l.book) * incomeSpread(g.econ.deskPx[l.name], p);
   }
   const book = (g.lenders ?? []).reduce((a, l) => a + Math.max(0, l.book), 0);
   const co = (g.lenders ?? []).reduce((a, l) => a + (l.incPrevYr?.chargeOffs ?? 0), 0);

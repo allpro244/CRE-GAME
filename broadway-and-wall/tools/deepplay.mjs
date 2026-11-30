@@ -232,7 +232,7 @@ for (const SEED of SEEDS) {
         }
         const ip = E.inPlace(rec, g, l.bbl, l.ask);
         const y = ip?.noi > 0 ? ip.noi / l.ask : -1;
-        const appr = E.marketAppraisal(g, rec, l.bbl, E.initialCondition(rec));
+        const appr = E.marketAppraisal(g, rec, l.bbl, E.initialCondition(rec), parcels);
         if (y > (e.indexRate + 0.8) / 100 && l.ask < g.cash * 2.6 && l.ask > 300_000 && (!best || (!best.land && y > best.y))) best = { l, rec, land: false, y, appr, noi: ip.noi, occ: ip.occ };
       }
       if (best) {
@@ -258,7 +258,7 @@ for (const SEED of SEEDS) {
         if (r.err) { refused("closeDeal:cash", r.err); const w = E.walkAway(g, parcels, t.bbl); g = w.s; }
         else {
           g = r.s; T.bought++;
-          const appr = E.marketAppraisal(g, rec, t.bbl, E.initialCondition(rec));
+          const appr = E.marketAppraisal(g, rec, t.bbl, E.initialCondition(rec), parcels);
           buyLog.push({ m: month, cls: rec.class, price: px, ask: t.theirPrice, appr, product: pick?.p ?? "cash", ltv: pick ? pick.q.principal / px : 0, rate: pick?.q.ratePct, allIn: pick?.q.allInPct, bind: pick?.q.bind, statedLtv: pick?.q.statedLtv, rounds: t.round });
           if (pick && pick.q.principal / px > 0.9) note("REALISM", "ltv-over-90", "a desk advanced over 90% of price", { m: month, p: pick.p, ltv: pick.q.principal / px });
         }
@@ -397,13 +397,13 @@ for (const SEED of SEEDS) {
       const cand = mine.flatMap((b) => adjacency?.[b] ?? []).filter((b) => !g.holdings[b] && parcels[b] && parcels[b].class !== "land" && parcels[b].bldgArea > 0 && !g.approaches?.[b])[0];
       if (cand) {
         const r = E.approachOwner(g, parcels, adjacency, cand);
-        if (r.err) refused("approachOwner", r.err); else { g = r.s; T.offmkt++; met(SEED, "approachRefused", r.refused ? 1 : 0); if (r.ask) { const appr = E.marketAppraisal(g, parcels[cand], cand, E.initialCondition(parcels[cand])); met(SEED, "offmktAskToAppr", r.ask / Math.max(1, appr)); } }
+        if (r.err) refused("approachOwner", r.err); else { g = r.s; T.offmkt++; met(SEED, "approachRefused", r.refused ? 1 : 0); if (r.ask) { const appr = E.marketAppraisal(g, parcels[cand], cand, E.initialCondition(parcels[cand]), parcels); met(SEED, "offmktAskToAppr", r.ask / Math.max(1, appr)); } }
       }
     }
     for (const [b, a] of Object.entries(g.approaches ?? {})) {
       if (a.refused || a.ask === undefined || g.holdings[b]) continue;
       const rec = E.resolveRec(parcels, g, b); if (!rec) continue;
-      const appr = E.marketAppraisal(g, rec, b, E.initialCondition(rec));
+      const appr = E.marketAppraisal(g, rec, b, E.initialCondition(rec), parcels);
       if (a.ask <= appr * 1.03 && a.ask < g.cash * 2.5) { const r = E.buyOffMarket(g, parcels, b, "harbor", 1); if (r.err) { refused("buyOffMarket", r.err); } else { g = r.s; T.bought++; } }
       else if (!a.countered) { const r = E.counterOffMarket(g, parcels, adjacency, b, Math.round(appr * 0.97)); if (r.err) refused("counterOffMarket", r.err); else g = r.s; }
     }
@@ -412,15 +412,30 @@ for (const SEED of SEEDS) {
       if (lot) { const r = E.offerGroundLease(g, parcels, lot.bbl, 75, "fixed"); if (r.err) refused("offerGroundLease", r.err); else { g = r.s; T.gl++; glOffered = true; } }
     }
     if (!reuseTried && m > 72 && m % 12 === 9) {
+      // THE BOT READS THE DESK'S HURDLE, as a player would. The engine no
+      // longer refuses a conversion under the merchant's margin (the
+      // player-only 17% gate went for parity, e4356e38: the firm judges the
+      // deal, not the action), so the bot does what its ground-up path does
+      // (`p.hurdleRatio >= 1` above): it plans every eligible holding, starts
+      // the best scheme that pencils, and waits a year when none does.
+      let best = null;
       for (const h of Object.values(g.holdings)) {
         const el = E.adaptiveReuseEligibility(g, parcels, h.bbl);
-        if (el.ok) {
-          const p = E.planAdaptiveReuse(g, parcels, h.bbl, "multifamily");
-          if (p && p.yieldOnCost !== undefined) met(SEED, "reuseYoc", p.yieldOnCost);
-          const r = E.startAdaptiveReuse(g, parcels, h.bbl, "multifamily");
-          if (r.err) refused("startAdaptiveReuse", r.err); else { g = r.s; T.reuse++; }
-          reuseTried = true; break;
-        } else refused("adaptiveReuse:eligibility", el.why ?? "?");
+        if (!el.ok) { refused("adaptiveReuse:eligibility", el.why ?? "?"); continue; }
+        const p = E.planAdaptiveReuse(g, parcels, h.bbl, "multifamily");
+        if (p && p.yieldOnCost !== undefined) met(SEED, "reuseYoc", p.yieldOnCost);
+        if (!p) continue;
+        if (!(p.hurdleRatio >= 1)) { refused("bot:reuseBelowHurdle", "hurdle " + p.hurdleRatio.toFixed(2)); continue; }
+        if (!best || p.hurdleRatio > best.p.hurdleRatio) best = { h, p };
+      }
+      if (best) {
+        const r = E.startAdaptiveReuse(g, parcels, best.h.bbl, "multifamily");
+        if (r.err) refused("startAdaptiveReuse", r.err);
+        else {
+          g = r.s; T.reuse++; reuseTried = true;
+          met(SEED, "reuseHurdleAtStart", best.p.hurdleRatio);
+          console.log(`  [seed ${SEED} m${month}] conversion started on ${best.h.bbl}: hurdle ${best.p.hurdleRatio.toFixed(2)}, yield on cost ${f2(best.p.yieldOnCost)}%`);
+        }
       }
     }
     if (!varTried && m > 40 && m % 12 === 2) {

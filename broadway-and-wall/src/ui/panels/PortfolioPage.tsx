@@ -8,7 +8,7 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import type { BuiltClass, GameState } from "@/engine/types";
 import { deedMark, deedDebtService } from "@/ui/deedMarks";
-import { managedRentPsfYr, resolveRec, isLeasedFee } from "@/engine/value";
+import { managedRentPsfYr, resolveRec, isLeasedFee, flatsRollPsf, useRentableSf } from "@/engine/value";
 import { portfolioPropertyMonthlyCF } from "@/engine/sim";
 import { unitStatus, avgUnitSf, portfolioOccupancy, walt } from "@/engine/leasing";
 import { payoffQuote } from "@/engine/notes";
@@ -121,9 +121,15 @@ export function PortfolioPage() {
     // column is "average contract rent across the rent roll". No tenant,
     // no contract, no rent. Occupied flats have no named roll and still
     // collect, so they keep the achieved figure.
-    const rentPsf = fee || !rec || rec.class === "land" || (leasedSf <= 0 && occ <= 0)
+    // THE FLATS COUNT AT THE RENT THEY PAY (owner, 2026-11-30): their leased
+    // feet enter the average at flatsRollPsf, the figure the operating
+    // statement bills, beside any commercial leases on the same building.
+    const resLeasedSf = fee || !rec || rec.class === "land" ? 0 : useRentableSf(rec, "multifamily") * (h.occ ?? 0);
+    const resRollYr = resLeasedSf > 0 ? resLeasedSf * flatsRollPsf(rec!, game.econ, h) : 0;
+    const allLeasedSf = leasedSf + resLeasedSf;
+    const rentPsf = fee || !rec || rec.class === "land" || (allLeasedSf <= 0 && occ <= 0)
       ? 0
-      : (leasedSf > 0 ? rollYr / leasedSf : managedRentPsfYr(rec, game.econ, h));
+      : (allLeasedSf > 0 ? (rollYr + resRollYr) / allLeasedSf : managedRentPsfYr(rec, game.econ, h));
     const u = !fee && rec && rec.bldgArea ? unitStatus(rec, h, game.month) : null;
     return {
       h, rec, v, noi, cf, occ, or,
@@ -132,6 +138,7 @@ export function PortfolioPage() {
       area: fee ? 0 : (rec?.bldgArea ?? 0),
       spaces: u ? u.leased : -1,
       rentPsf,
+      rentYr: rollYr + resRollYr, leasedAll: allLeasedSf,
       cost: h.costBasis,
       // WHAT YOU PAID, PER FOOT. Every other price in this business is quoted
       // per square foot — rent, NOI, value, replacement cost — and the one
@@ -302,6 +309,17 @@ export function PortfolioPage() {
             <>
               <Big label={`${holdings.length} building${holdings.length === 1 ? "" : "s"}`} value={area > 0 ? sf(area) : "—"}
                 title={`${built.length} building${built.length === 1 ? "" : "s"}${rows.length > built.length ? ` and ${rows.length - built.length} lot${rows.length - built.length === 1 ? "" : "s"}` : ""}${area > 0 ? ` · basis $${(basis / area).toFixed(0)}/sf incl. closing · value $${(val / area).toFixed(0)}/sf` : ""}`} />
+              {/* PER FOOT, ON THE STRIP (owner, 2026-11-30): what the book is
+                  worth a foot against what it cost, and the rent it collects a
+                  foot, leased-feet weighted, flats at the rent they pay. */}
+              <Big label="Value $/sf" value={area > 0 ? `$${(val / area).toFixed(0)}` : "—"}
+                title={area > 0 ? `Appraised value ÷ building feet, buildings only · basis $${(basis / area).toFixed(0)}/sf incl. closing` : "No buildings"} />
+              {(() => {
+                const lsf = built.reduce((a, r) => a + r.leasedAll, 0);
+                const ryr = built.reduce((a, r) => a + r.rentYr, 0);
+                return <Big label="Avg rent $/sf/yr" value={lsf > 0 ? `$${(ryr / lsf).toFixed(2)}` : "—"}
+                  title={lsf > 0 ? `Contract rent in place ÷ ${sf(Math.round(lsf))} leased, all buildings (flats at the rent they pay)` : "Nothing leased"} />;
+              })()}
             </>
           );
         })()}

@@ -515,28 +515,61 @@ export function finalRound<T extends { price: number; walk: number; dropped?: bo
 }
 
 /**
- * WHAT A FIRM IS CHASING THIS MONTH (2026-11-20). A firm closes so many deals
- * a year (competitorTraits.ts dealsPerYear) and the rounds held it to that
- * only AFTER it had bought: until then it bid on every listing on the tape at
- * once, as if it could close them all. Measured at the opening of seed 31337:
- * six firms that can each close 2-7 deals a year bid over the ask on 30 or 31
- * of the 31 lots for sale, the best bid a median 1.9 times the ask (4242:
- * 1.6), and a buyer offering twice the ask was refused on every lot; six
- * months on, with their years spent, the same lots drew half the ask.
+ * WHAT A FIRM BIDS ON, AND WHAT IT CLOSES (2026-11-30). A firm bids on every
+ * marketed deal it would buy and can fund. Its team's room (rivals.ts
+ * dealRoom) limits the deals it CLOSES, not the ones it bids on.
  *
- * A firm with room for k more deals (rivals.ts dealRoom: what is left of its
- * year's count, taken no faster than its team works them) works its k best:
- * the listings on the tape where its own number most exceeds the ask (the money it would
- * make on the day), buildings and lots together. It bids on those and on no
- * others that month; next month it looks again. A deed that is not on the
- * tape — an owner asking what the street would pay before listing, a sale of
- * the player's own — gets a firm's bid only if it would go on that firm's
- * list: it has a place free, or the deed beats the worst it is chasing. Firms
- * the rounds hold to no count (no sheet) are not in the map and bid as
- * before; the courthouse steps keep their own room.
+ * Until now the cap sat on the bids (#834). A firm with room for k more deals
+ * bid on its k best listings, ranked by the money it would make on the day
+ * (its number less the ask), and on nothing else; a deed off the tape got its
+ * bid only if it beat the worst of those k. For most firms k is one to three
+ * (a quarter of its year's count), so the room a broker canvassed held only
+ * the firms with nothing better to chase. Measured (seed 12007): on the
+ * value-add bot's marketed sales of let industrial buildings over ten years,
+ * of the core, REIT and family firms that valued the building at 0.95 of its
+ * appraisal or more, 22 were kept out by this gate, the most of any gate
+ * after the mandate (27: a flats REIT does not buy a warehouse), and the live
+ * best bid sat at a median 0.62 of the appraisal, from builders who value
+ * industrial at about that. Offering a book of 24 let buildings at months 6,
+ * 12, 24 and 36 (58 rooms), 28 rooms drew no bid at all and the median best
+ * bid was 0.57 of the appraisal, while the best eligible core, REIT or family
+ * firm valued the building at a median 1.01. On the town's tape a room held a
+ * median of 0 to 2 bids at seven of eight months sampled over ten years
+ * (nearly all of them from builders, most of whom no count holds: 33 of the
+ * town's 40 developers and merchant builders have no sheet). A real acquirer
+ * bids on many more deals than it closes: a marketed sale draws several
+ * first-round bids, an average of 6.5 per property over 67 marketed hotel,
+ * office and retail sales [S: "Double Round Auctions", AEA annual meeting
+ * paper, 2015], and one of them closes. So a buyer's bids run several to
+ * each deal it closes.
+ *
+ * WHO CLOSES WHAT, with no firm winning more than it can close. Each month
+ * the tape's listings go to their rooms as the street would bid them, every
+ * firm in (raw rounds). Each listing goes to the firm that would take it at
+ * its round: the leader of its best and final (finalRound), at or over the
+ * seller's reserve. A firm with room for k that leads more than k keeps the k
+ * where it makes the most (its own number less its bid) and withdraws from
+ * the others. Those go to their next bidder, who may then lead more than its
+ * own k, and so on until no firm leads more than it can close. This is the
+ * deferred-acceptance procedure (Gale & Shapley 1962, "College Admissions
+ * and the Stability of Marriage"), with the listings proposing to the
+ * bidders, and it ends in one assignment whatever order the tape is read in.
+ * A firm withdrawn from a listing does not bid on it that month. On every
+ * other listing it would buy it bids, and its bid is competition (the cover a
+ * finalist must beat) whether or not it leads. As the month runs, a firm that
+ * has filled its room with the deals it closed is out of every later room
+ * (bidRound's dealRoom test), and at signing a firm with no room left cannot
+ * close (rivals.ts rivalCanClose).
+ *
+ * A deed not on the tape (an owner asking what the street would pay before
+ * listing, a sale of the player's own) gets a firm's bid by the same rule:
+ * unless the firm already leads k listings that each make it more than this
+ * deed would. Firms the rounds hold to no count (no sheet) are not in the map
+ * and bid as before; the courthouse steps keep their own room.
  */
-interface Chase { k: number; list: { bbl: string; gain: number }[] }
-const PURSUIT = new WeakMap<GameState, { m: number; by: Map<string, Chase> }>();
+interface Chase { k: number; keep: { bbl: string; gain: number }[]; out: Set<string> }
+interface PursuitRoom { bbl: string; reserve: number; bids: Bid[] }
+const PURSUIT = new WeakMap<GameState, { m: number; by: Map<string, Chase>; rooms: PursuitRoom[] }>();
 /**
  * Drop the month's lists as the month ends (sim.ts tickMonth). They are
  * keyed on the state the tick mutates in place, so lists drawn partway
@@ -552,54 +585,81 @@ function pursuits(s: GameState, parcels: ParcelTable, opening = false): Map<stri
   const hit = PURSUIT.get(s);
   if (hit && hit.m === s.month) return hit.by;
   const by = new Map<string, Chase>();
+  const rooms: PursuitRoom[] = [];
   // set first: the rounds below ask for it again
-  PURSUIT.set(s, { m: s.month, by });
+  PURSUIT.set(s, { m: s.month, by, rooms });
   const firms = livingRivals(s).filter((r) => r.sheet && !r.stressMs && r.failedM === undefined && r.homeBy === undefined);
-  for (const r of firms) by.set(r.id, { k: dealRoom(s, r), list: [] });
+  for (const r of firms) by.set(r.id, { k: dealRoom(s, r), keep: [], out: new Set() });
   for (const li of s.listings ?? []) {
-    if (li.halfBuilt || s.holdings?.[li.bbl]) continue;
-    const rec = resolveRec(parcels, s, li.bbl);
-    if (!rec) continue;
-    const building = rec.class !== "land" && rec.bldgArea > 0;
-    for (const { r, max } of building ? buildingRoom(s, parcels, rec, li, opening) : landRoom(s, parcels, rec, li)) {
-      const c = by.get(r.id);
-      if (c && c.k > 0 && max > 0) c.list.push({ bbl: li.bbl, gain: max - li.ask });
-    }
+    const rm = rawRoom(s, parcels, li, opening);
+    if (rm) rooms.push(rm);
   }
-  for (const c of by.values()) { c.list.sort(chaseOrder); c.list.length = Math.min(c.list.length, c.k); }
+  settleRooms(by, rooms);
   return by;
 }
-/** Would this deed go on the firm's list at this gain: a place free, or better than the worst it is chasing. */
-function wouldChase(c: Chase | undefined, gain: number): boolean {
-  if (!c) return true;
-  if (c.k <= 0) return false;
-  return c.list.length < c.k || gain > c.list[c.list.length - 1].gain;
+/** A listing's room with every firm in (a raw round): who would bid, and what. */
+function rawRoom(s: GameState, parcels: ParcelTable, li: Listing, opening = false, rec0?: ParcelRecord): PursuitRoom | null {
+  if (li.halfBuilt || s.holdings?.[li.bbl]) return null;
+  const rec = rec0 ?? resolveRec(parcels, s, li.bbl);
+  if (!rec) return null;
+  const building = rec.class !== "land" && rec.bldgArea > 0;
+  const bids = building ? bidRound(s, parcels, rec, { ...li, raw: true, opening }).bids : landBidRound(s, parcels, rec, li, true).bids;
+  return bids.length ? { bbl: li.bbl, reserve: listingReserve(li), bids } : null;
+}
+/** The firm that would take a listing at its round: the leader of its best and final among the firms still in, at or over the reserve. */
+function leaderOf(rm: PursuitRoom, by: Map<string, Chase>): Bid | undefined {
+  const xs = rm.bids.filter((b) => !by.get(b.r.id)?.out.has(rm.bbl)).map((b) => ({ b, price: b.bid, walk: walkOf(b), dropped: false }));
+  if (!xs.length) return undefined;
+  const top = finalRound(xs, 3).find((x) => !x.dropped);
+  return top && top.price >= rm.reserve ? top.b : undefined;
 }
 /**
- * A listing written after the month's lists were drawn (an owner's review
- * listing its building): each firm that would chase it takes it onto its
- * list, in place of the worst it was chasing.
+ * Deferred acceptance: each listing goes to its leader; a firm leading more
+ * than its room keeps the best and withdraws from the rest, which go to their
+ * next bidder, until no firm leads more than its room. A withdrawal is never
+ * undone, so it ends.
+ */
+function settleRooms(by: Map<string, Chase>, rooms: PursuitRoom[]): void {
+  for (;;) {
+    const wins = new Map<string, { bbl: string; gain: number }[]>();
+    for (const rm of rooms) {
+      const lead = leaderOf(rm, by);
+      if (!lead || !by.has(lead.r.id)) continue;
+      const w = wins.get(lead.r.id) ?? [];
+      w.push({ bbl: rm.bbl, gain: lead.max - lead.bid });
+      wins.set(lead.r.id, w);
+    }
+    let moved = false;
+    for (const [id, c] of by) {
+      const w = (wins.get(id) ?? []).sort(chaseOrder);
+      const k = Math.max(0, c.k);
+      c.keep = w.slice(0, k);
+      for (const x of w.slice(k)) { c.out.add(x.bbl); moved = true; }
+    }
+    if (!moved) return;
+  }
+}
+/** Would the firm keep this deed if it won it: room to spare, or it makes more than the worst deal the firm is winning. */
+function wouldKeep(c: Chase | undefined, gain: number): boolean {
+  if (!c) return true;
+  if (c.k <= 0) return false;
+  return c.keep.length < c.k || gain > c.keep[c.keep.length - 1].gain;
+}
+/**
+ * A listing written after the month's rooms were drawn (an owner's review
+ * listing its building) joins them, and the month's assignment runs on with
+ * it: its leader keeps it if it beats the worst deal it is winning, and drops
+ * that one instead.
  */
 export function noteListed(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Listing, opening = false): void {
   const hit = PURSUIT.get(s);
-  if (!hit || hit.m !== s.month) return;
-  const building = rec.class !== "land" && rec.bldgArea > 0;
-  for (const { r, max } of building ? buildingRoom(s, parcels, rec, li, opening) : landRoom(s, parcels, rec, li)) {
-    const c = hit.by.get(r.id);
-    if (!c || !(max > 0) || c.list.some((x) => x.bbl === li.bbl) || !wouldChase(c, max - li.ask)) continue;
-    c.list.push({ bbl: li.bbl, gain: max - li.ask });
-    c.list.sort(chaseOrder);
-    c.list.length = Math.min(c.list.length, c.k);
-  }
+  if (!hit || hit.m !== s.month || hit.rooms.some((x) => x.bbl === li.bbl)) return;
+  const rm = rawRoom(s, parcels, li, opening, rec);
+  if (!rm) return;
+  hit.rooms.push(rm);
+  settleRooms(hit.by, hit.rooms);
 }
-/** Every firm that would bid on a listing with nothing else to chase, and its own number: what the pursuit lists are ranked on. */
-function buildingRoom(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Listing, opening = false): { r: Rival; max: number }[] {
-  return bidRound(s, parcels, rec, { ...li, raw: true, opening }).bids.map((b) => ({ r: b.r, max: b.max }));
-}
-function landRoom(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Listing): { r: Rival; max: number }[] {
-  return landBidRound(s, parcels, rec, li, true).bids.map((b) => ({ r: b.r, max: b.max }));
-}
-/** True when `li` is a listing on this month's tape (the deeds a firm's pursuit list is drawn from). */
+/** True when `li` is a listing on this month's tape (the deeds the month's rooms are drawn from). */
 function onTape(s: GameState, bbl: string): boolean {
   return !!s.listings?.some((l) => l.bbl === bbl);
 }
@@ -644,12 +704,12 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   const troubled = !!li.distress && (view.cond === "worn" || view.cond === "obsolete" || view.noiPre < 0.9 * view.stabPre);
   const distress = troubled;
   const room: Rival[] = [];
-  // each firm with a count to keep bids on what it is chasing this month (`pursuits`)
+  // a firm with a count to keep does not bid where it withdrew to close better deals (`pursuits`)
   const chase = !li.raw && !li.open ? pursuits(s, parcels, !!li.opening) : null;
   const listed = !!chase && onTape(s, li.bbl);
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
-    if (listed && r.sheet && !chase!.get(r.id)?.list.some((x) => x.bbl === li.bbl)) continue;
+    if (listed && r.sheet && chase!.get(r.id)?.out.has(li.bbl)) continue;
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     const st = paramsOf(r);
@@ -675,8 +735,6 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     const b = bidderOf(s, r, rec);
     const { max, uw } = maxPrice(s.econ, view, b, beliefSignals(s, r));
     if (!(max > 0)) continue;
-    // a deed not on the tape: only if it would go on this firm's list (`pursuits`)
-    if (chase && !listed && r.sheet && !wouldChase(chase.get(r.id), max - li.ask)) continue;
     const afford = affordable(s, r, view, b);
     // A FIRM BIDS ITS OWN NUMBER, OR WHAT IT CAN FUND AT A PRICE THE SELLER
     // TAKES — NEVER ITS BANK BALANCE (owner, 2026-11-27, playtest F7). The bid
@@ -702,6 +760,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     let bid = afford >= want ? want : afford >= floor ? afford : 0;
     bid = Math.round(bid / 1000) * 1000;
     if (!(bid > 0)) continue;
+    // a deed not on the tape: only if the firm would keep it among the deals it is winning (`pursuits`)
+    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid)) continue;
     // A firm already at its covenant, or with no desk that will take more of
     // its paper, does not get a term sheet and does not bid (rivalBuys).
     const debt = Math.min(view.debtA, b.ltvCap) * bid;
@@ -1977,7 +2037,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   const listed = !!chase && onTape(s, li.bbl);
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
-    if (listed && r.sheet && !chase!.get(r.id)?.list.some((x) => x.bbl === li.bbl)) continue;
+    if (listed && r.sheet && chase!.get(r.id)?.out.has(li.bbl)) continue;
     const p = paramsOf(r);
     if (!(p.build > 0) && !landBanker(r)) continue;
     if (p.classes && !p.classes.includes("land") && !(p.build > 0)) continue;
@@ -1994,7 +2054,6 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   for (const r of room) {
     const max = landMaxPrice(s, r, rec);
     if (!(max > 0)) continue;
-    if (chase && !listed && r.sheet && !wouldChase(chase.get(r.id), max - li.ask)) continue;
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
     const room$ = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
     const avail = r.cash - contractedEquity(s, r, rec.bbl) + room$ - reserve;
@@ -2002,6 +2061,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;
     if (!(bid > 0)) continue;
+    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid)) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
   bids.sort((x, y) => y.bid - x.bid);

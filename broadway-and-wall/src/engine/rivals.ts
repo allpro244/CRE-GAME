@@ -4024,6 +4024,9 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
   let taker: Rival | undefined, top = price;
   for (const r of livingRivals(s)) {
     if (r.id === j.firmId || paramsOf(r).build < 0.3 || !(r.cash > price + toFinish * 0.4 + 2_000_000 * (s.econ.cpi ?? 1))) continue;
+    // A frame is a deed like any other: the taker needs a free place in its
+    // acquisition team (dealRoom), as every other closing path asks.
+    if (dealRoom(s, r, j.bbl) <= 0) continue;
     const bid = frameBid(s, r, j, recJ);
     if (bid >= top) { taker = r; top = bid; }
   }

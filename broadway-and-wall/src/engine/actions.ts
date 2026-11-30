@@ -721,7 +721,24 @@ export function buyListing(
   // A FINAL THAT LOST binds the firm that beat it: at the month's round it
   // pays at least your number (tickListingAbsorption), as a firm that beat a
   // number in an open room does.
-  if (li && finalCall && price >= floor && outbid) li.final = { ...finalCall, lost: price };
+  if (li && finalCall && price >= floor && outbid) {
+    // ...AND THE FIRM SIGNS AT IT (2026-11-29). The firm and its number are
+    // written down: its equity is spoken for until the round (rivals.ts
+    // contractedEquity), and at the round it closes at that number if it
+    // still can (tickListingAbsorption), rather than re-underwriting the
+    // building on the next month's books. Without it "binds" was only a floor
+    // on whoever won the next sealed round: seed 12007, month 1, all five
+    // listings where a firm beat the player's final, the winner's number at
+    // month 2 had fallen 2-11% (the month's marks; four of them had spent the
+    // cash elsewhere in between) and none of them bought.
+    const bids = round?.bids ?? [];
+    const top = bids.reduce<(typeof bids)[number] | undefined>((a, b) => (!a || walkOf(b) > walkOf(a) ? b : a), undefined);
+    if (top) {
+      const next2 = Math.max(0, ...bids.filter((b) => b !== top).map(walkOf));
+      const px = Math.round(Math.min(walkOf(top), Math.max(top.bid, price, next2)) / 1000) * 1000;
+      li.final = { ...finalCall, lost: price, firmId: top.r.id, px };
+    } else li.final = { ...finalCall, lost: price };
+  }
   // OUTBID AT THE SELLER'S FLOOR: the seller calls best and final (see above).
   // It does not say by how much; one more number this month.
   if (li && !finalCall && price >= floor && outbid) {
@@ -4546,10 +4563,21 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
         const fr = finalRound(xs, fin?.lost !== undefined ? xs.length : 3);
         return { ...rd, bids: fr.filter((e) => !e.dropped && !e.player && e.b).map((e) => ({ ...e.b!, bid: e.price })) };
       };
+      // the firm that beat your final signed at its number (buyListing)
+      const signed = fin?.lost !== undefined && fin.firmId && fin.px !== undefined
+        ? livingRivals(s).find((r) => r.id === fin.firmId && rivalCanClose(s, parcels, r, rec, fin.px!)) : undefined;
+      // The contract is this round's. If it does not close here (the firm can
+      // no longer fund it), nothing of the firm's stays spoken for after it
+      // (rivals.ts contractedEquity reads li.final): seed 12007, month 1, a
+      // firm that signed at $2.377M fell $33K short at the round on a month's
+      // carry, the listing stayed on the tape, and $1.33M of its equity sat
+      // held against it through the next month.
+      if (fin?.firmId !== undefined) li.final = { m: fin.m, first: fin.first, lost: fin.lost };
       if (building) {
         round = withFinal(bidRound(s, parcels, rec, li));
         const top = round.bids[0], at = top?.bid ?? 0;
-        if (!top || at < reserve) {
+        if (signed) { px = fin!.px!; winner = signed; }
+        else if (!top || at < reserve) {
           // A building still being shown to its broker's own clients
           // (beliefs.ts PREMARKET_M) has not been to market: a thin first
           // look is not evidence of what the street pays, and the seller
@@ -4561,23 +4589,22 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
             : li);
           continue;
         }
-        px = at;
-        winner = top.r;
+        if (!signed) { px = at; winner = top!.r; }
       } else if (!li.halfBuilt) {
         // DIRT IS BID TOO (FORMULA_LEDGER #24): builders on their own residuals,
         // land bankers on the option (propmarket.ts landBidRound). A lot used to
         // close at its ask whenever a builder's residual covered it.
         const lr = withFinal(landBidRound(s, parcels, rec, li));
         const top = lr.bids[0], at = top?.bid ?? 0;
-        if (!top || at < reserve) {
+        if (signed) { px = fin!.px!; winner = signed; }
+        else if (!top || at < reserve) {
           noteLandRoundFailed(s, rec, li, lr);
           survivors.push(top && !talk && !fin
             ? { ...li, ask: Math.round(Math.max(listingReserve(li), li.ask * 0.95, top.bid * 1.04) / 1000) * 1000 }
             : li);
           continue;
         }
-        px = at;
-        winner = top.r;
+        if (!signed) { px = at; winner = top!.r; }
       }
       // Somebody takes it, and somebody has a name. Losing the same corner to
       // the same firm twice in a year is information; "another buyer" was not.

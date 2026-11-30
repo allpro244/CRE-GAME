@@ -1251,9 +1251,12 @@ export interface Listing {
    * `m` (actions.ts buyListing): one more number that month, which must beat
    * `first`, the offer it called on. `lost`: the player's final, which a
    * firm's walk-away beat — the least that firm pays at the month's round
-   * (actions.ts tickListingAbsorption).
+   * (actions.ts tickListingAbsorption). `firmId` / `px`: that firm, and the
+   * price the competition forced on it (its sealed bid, your final or the
+   * next firm's walk-away, whichever is highest, never past its own
+   * walk-away) — the number it signed at, which binds it to the round.
    */
-  final?: { m: number; first: number; lost?: number };
+  final?: { m: number; first: number; lost?: number; firmId?: string; px?: number };
   /**
    * THE RENT ROLL, DISCLOSED BEFORE YOU BID — which is what due diligence IS.
    *
@@ -3488,6 +3491,8 @@ export interface Rival {
   fundEndM?: number;
   /** How many funds the firm has raised on this street (1 when unset). */
   funds?: number;
+  /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
+  ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
   wave?: boolean;
   homeBy?: number;
@@ -4136,7 +4141,9 @@ export interface GameState {
    * THE YEAR'S INVESTOR MONEY in this city (investors.ts): what each investor
    * type will put to work here this year, and what has been raised from it.
    */
-  investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number };
+  investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number;
+    /** The town's built stock at its appraisal, struck once a pool year (rivals.ts poolStock): what the year's institutional allocation is spread over. */
+    stock?: number };
   /** Wound-up funds, as their LPs remember them (fund.ts settleFund; reputation.ts reads them). */
   fundHistory?: { raisedM: number; closedM: number; size: number; called: number; distributed: number; gpCommit: number }[];
   /** Recap buyouts: the deed, the month, and the appraisal the investors were paid on (recap.ts; reputation.ts reads a quick flip). */

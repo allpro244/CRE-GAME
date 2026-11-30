@@ -9,8 +9,10 @@
 // every year to month 36), and by month 8 every cheap-capital firm sat at its
 // cash reserve — the tape's rooms went to developers and vultures at 10-12%
 // caps against a 7-9% market (the playtest's F21). Now each such firm draws
-// its own pools (rivals.ts OWN_POOLS) whatever its band, pro rata to the
-// equity of the firms that are that money.
+// its own pools (rivals.ts OWN_POOLS) whatever its band. Since 2026-11-29
+// (F21 capital) its share is the allocation to the stock it manages — its
+// built book over the town's built stock (rivals.ts poolStock), paid in, once
+// a pool year — not pro rata to the equity of the claimant firms alone.
 //
 //   pnpm engine && node test/own-pools.mjs
 import { assertFreshBundle } from "./fresh.mjs";
@@ -69,6 +71,9 @@ const inv = E.checkInvariants(g, parcels);
 // the estate is the developers' (seed 12007 month 11: 1000140001 asks $0.53M
 // on a $0.90M deed). Deal capacity, not this change's money, is that fault;
 // it is left for its own workstream. Every other invariant must hold.
+// (2026-11-29: with the allocation sized to the stock and deals paced by
+// rivals.ts dealRoom, it no longer fires on this seed; the NOTE stays so a
+// return is seen.)
 const listing = inv.filter((x) => x.code === "listing"), rest = inv.filter((x) => x.code !== "listing");
 for (const x of listing) console.log(`  NOTE  open, reported: ${x.code} ${x.where}: ${x.detail}`);
 check(rest.length === 0, `invariants hold${rest.length ? ` — ${rest.slice(0, 3).map((x) => JSON.stringify(x)).join("; ")}` : ""}`);

@@ -2480,6 +2480,40 @@ export function boughtLastYear(r: Rival, month: number): number {
 }
 
 /**
+ * HOW MANY MORE DEALS THE FIRM CAN TAKE ON NOW (2026-11-29, F21 capital).
+ * Its year's count (competitorTraits.ts dealsPerYear) was the only test, on
+ * a rolling twelve months, and a deal closed the month it was won — so a
+ * team that digests six deals a year could close five in a quarter and then
+ * sit out the rest of the year. Measured (seed 12007, the player idle,
+ * months 1-36): 15 of 28 core, REIT, family and foreign firms took more than
+ * a quarter of their year's count inside some three months — Barrowgate
+ * (six a year) five in months 1-3 and its sixth in month 4, then nothing to
+ * month 13; Kingsbridge (seven) five in months 7-9; Mercer & Vane (seven)
+ * five in months 2-4 — and by month 12 five of eight core firms were out of
+ * every room on their count, the player's sales included.
+ *
+ * A deal is a quarter of an acquisition team's time: a purchase contract
+ * runs a due-diligence period of 30-60 days and closes about 30 days after,
+ * 60-120 days from an accepted letter of intent to the deed [S~: standard
+ * commercial PSA terms; DEAL_WORK_M]. So a firm that digests N deals a year
+ * works on about N/4 at a time — never fewer than one — and takes no more in
+ * any three months than that; its year's count still holds. Infinity for a
+ * firm the rounds hold to no count (no sheet).
+ */
+export function dealRoom(r: Rival, month: number): number {
+  if (!r.sheet) return Infinity;
+  const n = dealsPerYear(r.sheet);
+  let yr = 0, recent = 0;
+  for (const m of Object.values(r.heldSince ?? {})) {
+    if (month - m < 12) yr++;
+    if (month - m < DEAL_WORK_M) recent++;
+  }
+  return Math.max(0, Math.min(n - yr, Math.ceil(n * DEAL_WORK_M / 12) - recent));
+}
+/** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
+export const DEAL_WORK_M = 3;
+
+/**
  * A FIRM DRAWN FROM A PROFILE. Hash-only (no RNG stream), so adding a
  * profile cannot re-roll anything else. The firm keeps the legacy style its
  * profile runs on — syndication, merchant exits, the league table's style word.
@@ -3169,27 +3203,66 @@ function streetQuartileEquity(s: GameState): number | undefined {
  * tape's rooms held no cheap-capital bid, and developers and vultures won them
  * at 9.9-12.3% caps against a 7.3-9.5% market (the playtest's F21: six bids on
  * a let building 29% under its appraisal at 13-14% caps). The same firms given
- * cash bid 6.7-7.9%. Their own pools open whatever the band, shared PRO RATA
- * to the equity of the firms that are that money (institutional allocations
- * follow AUM) — not in roster order, which would hand the first five core
- * firms on the list the year's institutional money each January; what is left
- * after them comes from the band's pools as before. A GP sponsor (pe, opp,
- * vulture, merchant, developer, slumlord, foreign, owner-user) keeps the
- * ladder, and so does the player, whose own circle is friends and family.
+ * cash bid 6.7-7.9%. Their own pools open whatever the band. A GP sponsor
+ * (pe, opp, vulture, merchant, developer, slumlord, foreign, owner-user)
+ * keeps the ladder, and so does the player, whose own circle is friends and
+ * family.
+ *
+ * THEIR OWN MONEY IS THE ALLOCATION TO THE STOCK THEY MANAGE, NOT A FUND
+ * (2026-11-29, F21 capital). The own pools were shared pro rata to the equity
+ * of the claimant firms alone, and drawn as a successor fund the size of the
+ * firm. So the handful of named core, REIT and family firms, holding 5-11% of
+ * the town's built stock, took the whole city's pension, endowment and family
+ * allocation every year — in month 1, because the opening's 6-16% dry powder
+ * is under the 25% trigger: seed 12007, month 1, pension $26.0M of $26.0M
+ * drawn, core equity +$12M (+19%) in one month. Every such raise opened a
+ * closed-end investment period (fundM, uncalled), and a fund in its period
+ * recycles rather than distributes (tickRivals), so firms that raised every
+ * year never paid out income again. Measured (seed 12007, the player idle): core
+ * books $81M -> $121M at month 6, $224M at month 24, $948M at month 120; family
+ * $46M -> $821M; core cash $13M -> $194M; by month 58 the cheap-capital firms
+ * sat on $15-80M of cash and commitments each, out of the player's room on
+ * deal count. A pension fund grows its real-estate book by the allocation
+ * to it, at a few per cent a year, not by doubling it.
+ *
+ * So: a manager's share of the year's allocation follows the AUM it manages
+ * over the market the allocation is spread over — its built book over the
+ * town's built stock, both at the appraisal a deed conveys (poolStock). That
+ * reads, at seed 12007's opening, (26.0 + 20.8) / 2,538 = 1.8% of AUM a year
+ * for a core fund or REIT, about 3% of its equity — the range the
+ * institutions show [S~: NCREIF ODCE net contributions, 2010-2022, a few per
+ * cent of NAV a year, negative in 2023; Nareit, US REIT secondary equity
+ * offerings ~$25-45B a year against a $1.0-1.4T equity market cap, ~3%]. It
+ * is paid in, not committed: an open-end fund's contribution, a REIT's
+ * follow-on and a family's money go into the account and open no closed-end
+ * investment period, so the firm keeps distributing as an open-end fund, a
+ * REIT and a family do [S: a REIT must distribute 90% of its taxable income,
+ * IRC §857(a); ODCE funds distribute their income return quarterly]. Drawn at
+ * most once a pool year (ownYr), and only while the firm is short of powder
+ * (the same 25% trigger).
+ *
+ * ...AND SO IS WHATEVER ELSE ITS NAME OPENS. What its band opened beyond its
+ * own pools was raised as a sponsor's closed-end fund, sized at the firm's
+ * whole equity (prior = fundSize ?? eq) and re-raised as soon as it was 75%
+ * invested, each one reopening an investment period. With the own pools
+ * fixed (above) that ladder was the whole of the street's remaining pump
+ * (seed 12007, the player idle): Wentworth Trust, a family house, closed
+ * $11.1M funds from the savers' pool at months 1, 12 and 22; Harbor Point, a
+ * core fund, $10.7M at months 1 and 24; core equity still went $64M -> $603M
+ * in ten years (25% a year) with $158M of cash and $123M uncalled at month
+ * 120, family $36M -> $256M. A family office does not sell vintages to the
+ * town's savers, and the outside money an open-end fund or a REIT takes —
+ * a feeder, a non-traded share class — is perpetual equity, not a fund with
+ * an investment period [S~: NAREIT on non-traded REITs; ODCE fund terms]. So
+ * a firm that IS money draws every pool open to it the same way, its share
+ * of each by the stock it manages, paid in; the closed-end fund on the
+ * ladder is a GP sponsor's and the player's.
  */
-function maybeSuccessorFunds(s: GameState) {
+function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
   const { product, pitch } = firmEntryPitch(s);
   if (!(product > 0 && pitch > 0)) return;
   const street = streetFiveYearReturn(s);
   const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined);
-  // each own pool's claimants: the equity of every firm that is that money
-  const claimEq: Partial<Record<OwnPool, number>> = {};
-  for (const r of livingRivals(s)) {
-    if (!raising(r)) continue;
-    const eq = eqOf(r);
-    if (!(eq > 0)) continue;
-    for (const id of OWN_POOLS[r.style] ?? []) claimEq[id] = (claimEq[id] ?? 0) + eq;
-  }
   const pool = investorPool(s);
   for (const r of livingRivals(s)) {
     if (!raising(r)) continue;
@@ -3200,25 +3273,40 @@ function maybeSuccessorFunds(s: GameState) {
     const own = OWN_POOLS[r.style] ?? [];
     const band = rivalBand(s, r);
     const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
-    if (!ids.length && !own.length) continue;
-    // its share of its own pools this year, and what of them is left
-    // An allocation is a year's budget: a firm that already raised this pool
-    // year has had (at least) that much of its share — its last raise, which
-    // may have included band money, is counted against it whole.
-    const yearShare = own.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0) * eq / Math.max(1, claimEq[id] ?? eq), 0);
-    const raisedThisYear = r.fundM !== undefined && Math.floor(r.fundM / 12) === pool.yr ? Math.max(0, r.fundSize ?? 0) : 0;
-    const ownShare = Math.max(0, yearShare - raisedThisYear);
-    const ownAvail = Math.min(ownShare, own.reduce((a, id) => a + poolLeft(s, id), 0));
+    // A FIRM THAT IS THE MONEY takes this year's allocation from every pool
+    // open to it — its own whatever its band, and what its band opens — in
+    // proportion to the stock it manages, paid in (see above).
+    if (own.length) {
+      if (r.ownYr === pool.yr) continue;
+      const stock = poolStock(s, parcels, pool);
+      const built = Math.max(0, (r.aum ?? 0) - (r.markLand ?? 0));
+      let take = 0;
+      for (const id of [...own, ...ids]) {
+        const amt = Math.round(stock > 0 ? Math.min(Math.max(0, pool.cap[id] ?? 0) * built / stock, poolLeft(s, id)) : 0);
+        if (!(amt > 0)) continue;
+        drawRivalRaise(s, amt, [id]);
+        take += amt;
+      }
+      r.ownYr = pool.yr;
+      if (!(take > 0)) continue;
+      r.cash += take;
+      const what = r.style === "reit" ? `completed a share offering of ${money(take)}`
+        : r.style === "core" ? `took in ${money(take)} of new commitments`
+        : `drew ${money(take)} more from the family`;
+      milestone(s, r, `Raised ${money(take)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})`);
+      s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
+      continue;
+    }
+    // A SPONSOR'S FUND, on the ladder
+    if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;
     const rec = fiveYearReturn(s, r);
     const w = rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
     const want = prior * w;
-    const equity = Math.round(Math.min(want, ownAvail + bandAvail));
+    const equity = Math.round(Math.min(want, bandAvail));
     if (!(equity > 0) || equity < 0.25 * prior) continue;
-    const fromOwn = Math.round(Math.min(equity, ownAvail));
-    if (fromOwn > 0) drawRivalRaise(s, fromOwn, own);
-    if (equity - fromOwn > 0) drawRivalRaise(s, equity - fromOwn, ids);
+    drawRivalRaise(s, equity, ids);
     // Commitments, not cash: the reserve is held back for follow-ons, the
     // middle of the 30-50% practice the founders' first close draws from.
     const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
@@ -3238,6 +3326,25 @@ function maybeSuccessorFunds(s: GameState) {
     milestone(s, r, r.style === "reit" || r.style === "core" || r.style === "family" ? `Raised ${money(equity)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})` : `Closed Fund ${r.funds} at ${money(equity)}`);
     s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
   }
+}
+/**
+ * THE TOWN'S BUILT STOCK AT ITS APPRAISAL: every income deed in the city at
+ * the value the deed conveys (leasing.ts conveyedValue — the appraisal a
+ * firm's own book carries, bookAppraisal), struck once a pool year, as the
+ * books are appraised once a year (appraiseBooks). The market a year's
+ * institutional allocation is spread over (maybeSuccessorFunds). Mutates the
+ * year's pool (caches the figure on it).
+ */
+function poolStock(s: GameState, parcels: ParcelTable, pool: NonNullable<GameState["investorPool"]>): number {
+  if (pool.stock !== undefined) return pool.stock;
+  let v = 0;
+  for (const bbl in parcels) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+    v += Math.max(0, conveyedValue(s, rec, bbl));
+  }
+  pool.stock = Math.round(v);
+  return pool.stock;
 }
 /** The investor types whose own capital a firm of this kind manages (maybeSuccessorFunds). */
 type OwnPool = Exclude<InvestorSource, "ff">;
@@ -5037,7 +5144,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
   const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
   tickRivalSpinouts(s);
   maybeNewFirm(s);
-  maybeSuccessorFunds(s);
+  maybeSuccessorFunds(s, parcels);
   maybeLandFund(s, parcels);
   tickForeignMoney(s);
   appraiseBooks(s, parcels);
@@ -6185,6 +6292,14 @@ export function contractedEquity(s: GameState, r: Rival, exceptBbl?: string): nu
     // The firm's own leverage on the price, and the 2% closing.
     held += Math.round(price * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(price * BUY_CLOSING);
   }
+  // SO IS THE NUMBER THAT BEAT YOUR BEST AND FINAL on a listing (actions.ts
+  // buyListing, 2026-11-29): the firm signed at it, and it closes at the
+  // month's round, so the equity is held until then.
+  for (const li of s.listings ?? []) {
+    const f = li.final;
+    if (!f || f.firmId !== r.id || f.px === undefined || f.lost === undefined || li.bbl === exceptBbl || f.m < s.month - 1) continue;
+    held += Math.round(f.px * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(f.px * BUY_CLOSING);
+  }
   return held;
 }
 
@@ -6288,7 +6403,7 @@ export function rivalBuys(
     const st = paramsOf(r);
     if (st.classes && !st.classes.includes(rec.class)) return false;
     // CAPACITY: a small shop digests two deals a year, a platform eight.
-    if (r.sheet && boughtLastYear(r, s.month) >= dealsPerYear(r.sheet)) return false;
+    if (dealRoom(r, s.month) <= 0) return false;
     // ...AND NOT BELOW ITS TICKET. A lot is sized by the job it carries: the
     // dirt is the land share of value the rest of the engine uses (tax.ts
     // LAND_SHARE_TYPICAL, Case 2007: land 31% of US real estate value), read

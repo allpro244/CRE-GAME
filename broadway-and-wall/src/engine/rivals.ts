@@ -2703,6 +2703,31 @@ function deedOwnerKey(s: GameState, bbl: string): string {
   return sellerKey(s, bbl, r ?? null);
 }
 
+/**
+ * A FIRM THAT WINDS UP HANDS BACK WHAT IT HAS (2026-11-30). Both wind-up
+ * paths told the tape "the partners closed the office" / "remaining capital
+ * returned to partners" and then left the account and the commitment line on
+ * a firm that no longer exists: money no one could ever spend again, and an
+ * LP commitment still open against a vehicle that had closed. test/money-audit
+ * .mjs found $3.5M of cash and $5.1M of commitments stranded on the three
+ * firms that wound up in seeds 11 and 22's first ten years (the conserve
+ * bot playing). A closed partnership distributes its
+ * remaining cash to its partners and its undrawn commitments lapse (a fund's
+ * LPA: commitments terminate at dissolution). An overdraft is not cash to hand
+ * back and stays as it was.
+ */
+function returnCapital(s: GameState, r: Rival): void {
+  if (r.cash > 0) {
+    mleg(s, rk(r), "cash", -r.cash, "windUp", "x:lp");
+    r.distributed = (r.distributed ?? 0) + r.cash;
+    r.cash = 0;
+  }
+  if ((r.uncalled ?? 0) > 0) {
+    mleg(s, rk(r), "uncalled", -r.uncalled!, "release", "x:lp");
+    r.uncalled = 0;
+  }
+}
+
 /** Firms still standing. */
 export function livingRivals(s: GameState): Rival[] {
   return (s.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -5368,6 +5393,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // partners to call and takes the ordinary path.
     if (!r.bbls.length && (r.debt ?? 0) <= 0 && !(r.stressMs) && !((r.uncalled ?? 0) > 0) && r.cash < gaMo
       && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) {
+      returnCapital(s, r);
       r.failedM = s.month;
       r.endReason = "woundUp";
       milestone(s, r, "Closed its office: nothing on the book, no scheme under way, and not enough in the account to keep paying for it");
@@ -6045,6 +6071,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       if (everDeployed || dryPowderGone) {
         r.emptyMs = (r.emptyMs ?? 0) + 1;
         if (r.emptyMs > 24) {
+          returnCapital(s, r);
           r.failedM = s.month;
           r.endReason = "woundUp";
           s.news.unshift({

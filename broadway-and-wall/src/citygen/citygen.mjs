@@ -790,10 +790,11 @@ export function generateCity(cfg) {
   // takes the remainder whenever that leaves at least 4 m (Park Avenue's
   // planted median is 6). Seams never qualify — a seam is a street.
   const CARRIAGE_W = 9, MEDIAN_MIN = 4;
-  const DIAG_MED = DIAG_AX.map((D) => {
-    const med = 2 * D.halfV - 2 * CARRIAGE_W;
-    return med >= MEDIAN_MIN ? med : 0;
-  });
+  // NO PLANTED MEDIAN (owner, 2026-11-30): the mall read on the map as a long
+  // green strip across the whole town, so every reservation is now one paved
+  // roadway; the allee falls back to the paired rows down its edges.
+  const DIAG_MED = DIAG_AX.map(() => 0);
+  void CARRIAGE_W; void MEDIAN_MIN;
 
   // --- the district partition ----------------------------------------------
   // Walk the BSP tree; every leaf carries the half-planes of the path that

@@ -672,7 +672,10 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
     dropDeed(s, from, rn.bbl, "foreclosed");
     to.bbls.push(rn.bbl);
     // Taking title through the paper is still taking title today — see the
-    // same line in auction.ts for what an undated deed does to the hold clock.
+    // same line in auction.ts for what an undated deed does to the hold clock,
+    // and auction.ts (toREO) for why an REO through a firm's own paper is a
+    // deal for its team and a new holding period, where a deed that comes
+    // with a company is neither (rivals.ts transferDeed).
     (to.heldSince ??= {})[rn.bbl] = s.month;
     noteDeal(to, rn.bbl, s.month);
     to.basis = Math.round((to.basis ?? 0) + rn.face * 0.7);

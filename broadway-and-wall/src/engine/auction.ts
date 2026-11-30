@@ -564,6 +564,18 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       if (holderFirm) {
         const held = (s.firmHeldLoans ?? []).find((x) => x.bbl === lot.bbl && x.firmId === holderFirm.id);
         if (toREO) {
+          // REO THROUGH ITS OWN PAPER IS AN ACQUISITION, and is counted as
+          // one (2026-11-30, reviewed against transferDeed's entity rule).
+          // Unlike a merger, title moves: a foreclosure deed is a new
+          // conveyance at a new basis (the credit bid), and property taken in
+          // foreclosure starts a new holding period [S: 26 U.S.C. §1223 —
+          // no tacking for a purchase or a foreclosure acquisition; IRS Pub.
+          // 544 (2023), "Foreclosures and repossessions"]. And it is the
+          // team's work: buying the note never took a place in its deal log
+          // (notes.ts, the note purchases do not call noteDeal), so the deed
+          // is the one point this building enters the log — leaving it out
+          // would let a firm take buildings through paper with no team at
+          // all. The hold clock restarts and the deal counts.
           holderFirm.bbls.push(lot.bbl);
           (holderFirm.heldSince ??= {})[lot.bbl] = s.month;
           noteDeal(holderFirm, lot.bbl, s.month);

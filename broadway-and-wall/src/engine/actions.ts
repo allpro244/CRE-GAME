@@ -4565,6 +4565,13 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       // the firm that beat your final signed at its number (buyListing)
       const signed = fin?.lost !== undefined && fin.firmId && fin.px !== undefined
         ? livingRivals(s).find((r) => r.id === fin.firmId && rivalCanClose(s, parcels, r, rec, fin.px!)) : undefined;
+      // The contract is this round's. If it does not close here (the firm can
+      // no longer fund it), nothing of the firm's stays spoken for after it
+      // (rivals.ts contractedEquity reads li.final): seed 12007, month 1, a
+      // firm that signed at $2.377M fell $33K short at the round on a month's
+      // carry, the listing stayed on the tape, and $1.33M of its equity sat
+      // held against it through the next month.
+      if (fin?.firmId !== undefined) li.final = { m: fin.m, first: fin.first, lost: fin.lost };
       if (building) {
         round = withFinal(bidRound(s, parcels, rec, li));
         const top = round.bids[0], at = top?.bid ?? 0;

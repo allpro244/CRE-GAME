@@ -597,9 +597,16 @@ function pursuits(s: GameState, parcels: ParcelTable, opening = false): Map<stri
   settleRooms(by, rooms);
   return by;
 }
-/** A listing's room with every firm in (a raw round): who would bid, and what. */
+/**
+ * A listing's room with every firm in (a raw round): who would bid, and what.
+ * None for a listing a firm has signed (a number that beat your best and
+ * final): it closes to that firm at the round, and the firm's team already
+ * holds its place for it (rivals.ts dealRoom).
+ */
 function rawRoom(s: GameState, parcels: ParcelTable, li: Listing, opening = false, rec0?: ParcelRecord): PursuitRoom | null {
   if (li.halfBuilt || s.holdings?.[li.bbl]) return null;
+  const f = li.final;
+  if (f && f.firmId !== undefined && f.px !== undefined && f.lost !== undefined && f.m >= s.month - 1) return null;
   const rec = rec0 ?? resolveRec(parcels, s, li.bbl);
   if (!rec) return null;
   const building = rec.class !== "land" && rec.bldgArea > 0;

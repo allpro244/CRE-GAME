@@ -1349,6 +1349,21 @@ export function tickLenders(s: GameState) {
       // them again, and adding them back nets them out). Each leg is the
       // statement's own line, not a residual, so a write the statement does
       // not explain still shows up in the audit.
+      //
+      // FUNDING IS A FLOW ACROSS THE CITY LINE, AND THE DESK HAS NO CASH
+      // ACCOUNT (decided 2026-11-30, BANKING.md "Why a bank has no cash
+      // account"). Every question the game asks of a desk reads its capital
+      // (room, name limits, failure) or the price of its money (bankFunding:
+      // deposits at the posted rate, the rest wholesale, a run repricing it);
+      // the liquidity it holds is in that price (LIQ_TARGET, earning the bill
+      // rate), so a reserve balance would be a number nothing reads. Its
+      // depositors and wholesale lenders are a national market, not the
+      // city's agents: deposits ran $88-190M against $148-393M of tracked
+      // agents' cash (test/money-audit.mjs, default map, seeds 11 and 22),
+      // most of it in bills through money funds paid by "x:treasury". And a
+      // loan's principal moves the book, not capital, which is what this
+      // ledger reconciles. So the coupon the desk pays its funders leaves
+      // the city here, by name.
       mleg(s, bk, "capital", -funding, "funding", "x:funding");
       mleg(s, bk, "capital", -opex, "opex", "x:opex");
       mleg(s, bk, "capital", -(pre - net), "tax", "x:tax");

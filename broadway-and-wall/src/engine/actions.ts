@@ -16,7 +16,7 @@ import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice } from "./rivals";
 import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
 import { PREMARKET_M, beliefSignals } from "./beliefs";
-import { genRentRoll, isCommercial, depositsOn, stampApproach } from "./leasing";
+import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
 import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderSheet } from "./owners";
 import { payOffDue, payOffLoan, loanLender, statedLtv, requiredDscr } from "./debt";
@@ -3539,6 +3539,7 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
   next.exits = next.exits ?? [];
   {
     const ex: Exit = { bbl, address: rec.address, boughtM: h.boughtM, soldM: next.month, price: offer.price, basis: h.costBasis, gain };
+    settleDeedPayablesAtExit(next, parcels, bbl, h);   // the brokers, at the closing, out of the proceeds
     closeDeedLedger(next, ex);
     next.exits.push(ex);
   }

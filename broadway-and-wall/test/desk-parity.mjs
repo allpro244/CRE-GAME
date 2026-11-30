@@ -9,8 +9,10 @@
 //      never move the sim.
 //   3. On the city's own starts, the desk's pro forma on the same lot, the
 //      month before, matches the builder's book, and townBuilderRead says a
-//      builder in town would start it (and how many of them the desk's 17%
-//      verdict calls "does not pencil" is printed, not asserted).
+//      builder in town would start it — read in the month the builder decided
+//      (a town developer's scheme is committed months before it breaks
+//      ground) — and how many of them the desk's 17% verdict calls "does not
+//      pencil" is printed, not asserted.
 //
 // Run: node test/desk-parity.mjs   (SEED, MONTHS to override; about 40-90 s)
 import { assertFreshBundle } from "./fresh.mjs";
@@ -128,11 +130,39 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
   const seen = new Set((g.cityJobs ?? []).map((j) => j.bbl + ":" + j.startM));
   const rows = [];
   let impure = 0;
+  // A TOWN DEVELOPER DECIDES, THEN STARTS MONTHS LATER (dev.ts developerLook
+  // "COMMITTED NOW, STARTED LATER": 15 months for an office scheme, 9 for
+  // flats and shops, 6 for a shed). At the break the scheme is re-priced and
+  // goes ahead unless it has fallen under the shelve line (breakCommittedPlans,
+  // SHELVE_AT: the land deposit and the drawings are sunk) — it does not sit
+  // its commitment test again. `townBuilderRead` is that commitment test, so a
+  // committed scheme is read in the month it was decided: on that month's
+  // market (the post-tick state, the lot still vacant), the month the builder
+  // decided on, as the desk is compared with the builder's book on the
+  // builder's own month (384ca709). Seed 1717 measured: the one start read
+  // under 0.95 at its break (0.9455) read 1.39 in the month it was decided.
+  const decision = new Map();   // bbl:decidedM -> the town's read in that month
+  // `plans`: the town's committed schemes after month m's tick; `s`: that month's state.
+  const readDecisions = (plans, s, sParcels, m) => {
+    for (const cp of plans ?? []) {
+      const key = cp.bbl + ":" + cp.decidedM;
+      if (decision.has(key)) continue;
+      const dp = E.planDevelopment({ ...s, cash: 5e8 }, sParcels, cp.bbl, cp.use, cp.floors, cp.plate, "gmp", undefined, undefined, undefined, cp.spec ?? 0.5);
+      if (!dp) { decision.set(key, null); continue; }
+      const snap = JSON.stringify(s);
+      const t = E.townBuilderRead(s, sParcels, cp.bbl, dp, cp.use);
+      if (JSON.stringify(s) !== snap) impure++;
+      const st = E.streetHurdle(s, dp, cp.use, dp.ltcMax > 0 && dp.commitment > 0, true);
+      decision.set(key, { m, t, st });
+    }
+  };
+  readDecisions(g.cityPlans, g, parcels, 0);
   for (let m = 1; m <= MONTHS && rows.length < ENOUGH; m++) {
     const prev = structuredClone(g);
     const prevParcels = structuredClone(parcels);
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
+    readDecisions(g.cityPlans, g, parcels, m);
     for (const j of g.cityJobs ?? []) {
       const key = j.bbl + ":" + j.startM;
       if (seen.has(key)) continue;
@@ -148,11 +178,19 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
       // per cent away when rents move.
       const pNow = E.planDevelopment({ ...g, cash: 5e8 }, prevParcels, j.bbl, j.use, j.floors, E.cityCoverage(j.use), "gmp", undefined, undefined, undefined, j.spec ?? 0.5) ?? p;
       const snap = JSON.stringify(prev);
-      const t = E.townBuilderRead(prev, prevParcels, j.bbl, p, j.use);
+      const tBreak = E.townBuilderRead(prev, prevParcels, j.bbl, p, j.use);
       if (JSON.stringify(prev) !== snap) impure++;
-      const st = E.streetHurdle(prev, p, j.use, p.ltcMax > 0 && p.commitment > 0, true);
+      const stBreak = E.streetHurdle(prev, p, j.use, p.ltcMax > 0 && p.commitment > 0, true);
+      // A scheme that was pending at the start of this month and broke ground
+      // in it is a committed one (breakCommittedPlans): its test was taken the
+      // month it was decided.
+      const cp = (prev.cityPlans ?? []).find((x) => x.bbl === j.bbl && x.breakM <= g.month);
+      const d = cp ? decision.get(cp.bbl + ":" + cp.decidedM) : undefined;
+      const t = d ? d.t : tBreak, st = d ? d.st : stBreak;
       rows.push({ m, j, p, pNow, t, st });
-      console.log(`  m${m} ${j.bbl} ${j.use}/${j.floors}fl: book ${(j.merchant.yld * 100).toFixed(2)}% noi ${Math.round(j.merchant.noi)} | desk ${pNow.exitYield.toFixed(2)}% noi ${Math.round(pNow.stabNoi)} (last month ${Math.round(p.stabNoi)}) hurdle ${p.hurdleRatio.toFixed(2)} | street ${st.toFixed(2)} town ${t.h.toFixed(2)} ${t.who ?? "(merchants)"}`);
+      console.log(`  m${m} ${j.bbl} ${j.use}/${j.floors}fl: book ${(j.merchant.yld * 100).toFixed(2)}% noi ${Math.round(j.merchant.noi)} | desk ${pNow.exitYield.toFixed(2)}% noi ${Math.round(pNow.stabNoi)} (last month ${Math.round(p.stabNoi)}) hurdle ${p.hurdleRatio.toFixed(2)} | `
+        + (d ? `decided m${d.m}: street ${st.toFixed(2)} town ${t.h.toFixed(2)} ${t.who ?? "(merchants)"} (at the break: town ${tBreak.h.toFixed(2)})`
+          : `street ${st.toFixed(2)} town ${t.h.toFixed(2)} ${t.who ?? "(merchants)"}`));
     }
   }
   const n = rows.length;
@@ -167,7 +205,7 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
   check(noiOk === n, `the desk's NOI is the builder's within 5% on ${noiOk}/${n}`);
   check(atLeastStreet === n, `the town read is never below the street's own start test (${atLeastStreet}/${n})`);
   check(capNow === n, `in every month sampled the desk's cap is today's market cap for the building (${capNow}/${n} starts, both months)`);
-  check(townOk >= Math.ceil(0.85 * n), `the town would start ${townOk}/${n} of the plans it did start (town read >= 0.95)`);
+  check(townOk >= Math.ceil(0.85 * n), `the town would start ${townOk}/${n} of the plans it did start, read in the month each was decided (town read >= 0.95)`);
   // An observation, not a requirement: how many of the town's own starts the
   // merchant's 17% would have called short. Pinning it would fail the day the
   // town's builders happen to start only schemes that clear 17%.

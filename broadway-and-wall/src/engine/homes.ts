@@ -41,6 +41,7 @@ import { recordComp } from "./comps";
 import { firmShort } from "./firm";
 import { money } from "./money";
 import { tableVersion } from "./tableVersion";
+import { settleDeedPayablesAtExit } from "./leasing";
 import {
   homeQuote, fundamentalHomePsf, commuteMult, salesPace, selloutDiscount, homeSfFor, lotPremiumMult, LOT_SELLOUT_RATE,
   REF_HOME, BUILD_M, NAHB, type HomeMarket, type PlatMarket, type HomeQuote,
@@ -523,6 +524,7 @@ function sellLot(s: GameState, parcels: ParcelTable, parent: string, builder: st
   const pl = plOf(homesOf(s), parent);
   pl.lotsSold++; pl.lotRevenue += price; pl.lotProceeds += q.net; pl.lotBasis += h.costBasis;
   const ex: Exit = { bbl, address: rec.address, boughtM: h.boughtM, soldM: s.month, price, basis: h.costBasis, gain: q.gain };
+  settleDeedPayablesAtExit(s, parcels, bbl, h);
   closeDeedLedger(s, ex);
   (s.exits ??= []).push(ex);
   if (s.exits.length > 200) s.exits.shift();

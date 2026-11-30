@@ -11,6 +11,9 @@
 // money. Passing `junior` alone was worse — the cure cheque was three coupons
 // and the senior was erased for it.
 //
+// (vi) is the same stack on the courthouse steps: the junior takes the first
+// loss, and each note's hole is booked to that note's holder (auction.ts).
+//
 //   pnpm engine && node test/mezz-cure.mjs
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -121,11 +124,15 @@ console.log("— (v) the old leak: a junior balloon file's cure prices and retir
   const sen = h.loan.balance, mez = h.mezz.balance;
   h.mezz.maturityM = g5.month;
   E.openWorkout(g5, b5, "balloon", mez, true);
-  g5.cash = 400_000;
+  // The purse is sized off the stack, as (iii) sizes it: these were $400K and
+  // $2M against a $606K mezz, and the stack is whatever building the seed
+  // lists first — f8743743 re-rolled the roster's draws and the same setup now
+  // places a $3.05M mezz, so $2M no longer covered the cure it was meant to.
+  g5.cash = Math.max(0, Math.round(mez * 0.66) - E.locAvailable(g5, parcels));
   const r = E.cureWorkout(g5, parcels, b5);
   check(/Cure costs/.test(r.err ?? ""), `short of the cure, it refuses (${r.err ?? r.msg})`);
   check(r.s.holdings[b5].loan?.balance === sen, "senior intact after the refusal");
-  g5.cash = 2_000_000;
+  g5.cash = Math.round(mez * 1.2);
   const cash0 = g5.cash, loc0 = g5.loc?.balance ?? 0;
   const r2 = E.cureWorkout(g5, parcels, b5);
   const h2 = r2.s.holdings[b5];
@@ -134,6 +141,67 @@ console.log("— (v) the old leak: a junior balloon file's cure prices and retir
   check(h2.loan?.balance === sen, `senior intact ${K(sen)} (${h2.loan ? K(h2.loan.balance) : "gone"})`);
   check(!h2.mezz, "mezz retired");
   check(Math.abs(paid - Math.round(mez * 1.01)) <= 1, `paid ${K(paid)} == the cure ${K(mez * 1.01)}`);
+}
+
+// (vi) THE STEPS: THE JUNIOR TAKES THE FIRST LOSS, EACH HOLE TO ITS OWN HOLDER.
+// The auction charged the senior's claim first, and to the lender on the file:
+// a senior file's bank ate the hole the mezz behind it was there for, and a
+// junior file's mezz lender was booked the senior's hole as its own (with its
+// own default interest counted as the senior's). The net pays the senior's
+// claim first; the shortfall is the junior's up to its whole claim (balance
+// and, on its own file, its default interest), the senior's after that.
+console.log("— (vi) on the steps the junior takes the first loss, each hole to its own holder —");
+{
+  // To the July sale: the file in foreclosure, the firm with no cash and no line.
+  const toSteps = (junior, o = {}) => {
+    const { g: s, bbl: b } = setup();
+    const h = s.holdings[b];
+    const asIs = Math.round(E.ownedHoldingValue(s, parcels, h));
+    if (o.seniorFrac) { h.loan.balance = h.loan.principal = Math.round(asIs * o.seniorFrac); h.loan.monthlyPmt = Math.round(h.loan.balance * 0.005); }
+    if (o.mezzBal !== undefined) h.mezz.balance = h.mezz.principal = o.mezzBal;
+    if (o.recourse) h.loan.recourse = true;
+    E.openWorkout(s, b, "arrears", 1, junior);
+    const w = s.workouts[b];
+    w.stage = "foreclosure"; w.saleM = s.month; w.accrued = o.accrued ?? 0;
+    s.cash = 0;
+    const owed = Math.round(h.loan.balance + h.mezz.balance + w.accrued);
+    s.auction = { m: s.month, deposit: 0, lots: [{ id: `A${s.month}-${b}`, bbl: b, address: "the test building", kind: "yours", debt: owed, holder: w.lender, borrower: "You", upset: owed, est: asIs }] };
+    const sName = E.loanLender(h.loan), mName = h.mezz.holder ?? "Cordage Debt Partners";
+    const co = (n) => E.lenderByName(s, n)?.chargeOffsTotal ?? NaN;
+    const before = { sen: co(sName), mez: co(mName), cash: s.cash, dep: E.depositsOn(h) };
+    const claim = { sen: h.loan.balance + (junior ? 0 : w.accrued), mez: h.mezz.balance + (junior ? w.accrued : 0) };
+    E.tickAuction(s, parcels);
+    const ex = s.exits.at(-1);
+    return {
+      gone: !s.holdings[b] && !!ex && ex.bbl === b, sName, mName, claim, lender: w.lender,
+      sen: co(sName) - before.sen, mez: co(mName) - before.mez,
+      // the cash the firm paid on the deficiency (tenant deposits leave with the deed)
+      youPaid: before.cash - s.cash - before.dep,
+    };
+  };
+
+  const a = toSteps(false);
+  const shortA = a.sen + a.mez;
+  check(a.gone && a.lender === a.sName && shortA > 0,
+    `senior file to the steps: sold, ${K(shortA)} short (file ${a.lender})`);
+  check(shortA <= a.claim.mez && a.mez === shortA && a.sen === 0,
+    `a hole inside the mezz's ${K(a.claim.mez)} claim is all the mezz's: ${a.mName} ${K(a.mez)}, ${a.sName} ${K(a.sen)} (was all ${a.sName}'s)`);
+
+  const b2 = toSteps(true, { seniorFrac: 0.8, mezzBal: 20_000, accrued: 5_000 });
+  const shortB = b2.sen + b2.mez;
+  check(b2.gone && b2.lender === b2.mName && shortB > b2.claim.mez,
+    `junior file whose hole (${K(shortB)}) beats the junior's whole claim (${K(b2.claim.mez)}): file ${b2.lender}`);
+  check(Math.abs(b2.mez - b2.claim.mez) <= 1,
+    `the junior loses its whole claim, balance and its own default interest: ${K(b2.mez)} == ${K(b2.claim.mez)} (was the whole ${K(shortB)})`);
+  check(b2.sen > 0 && Math.abs(b2.sen - (shortB - b2.claim.mez)) <= 1,
+    `the rest is the senior's, booked to ${b2.sName}: ${K(b2.sen)} (was ${K(0)})`);
+  check(Math.abs(b2.youPaid) <= 1, `non-recourse: the firm paid nothing (${K(b2.youPaid)})`);
+
+  const c = toSteps(true, { seniorFrac: 0.8, mezzBal: 20_000, accrued: 5_000, recourse: true });
+  check(c.gone && Math.abs(c.mez - c.claim.mez) <= 1 && c.sen === 0,
+    `a guarantee on the senior: ${c.mName} still writes off its ${K(c.claim.mez)}, ${c.sName} nothing (${K(c.sen)})`);
+  check(c.youPaid > 0 && Math.abs(c.youPaid - (shortB - c.claim.mez)) <= 1,
+    `the firm pays the senior's deficiency only: ${K(c.youPaid)} == ${K(shortB - c.claim.mez)} (was the whole ${K(shortB)})`);
 }
 
 console.log(fails ? `\n${fails} FAIL` : "\nmezz cure: all OK");

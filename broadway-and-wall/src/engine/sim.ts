@@ -22,7 +22,7 @@ import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { useRentableSf, overallScore, N_BANDS, isRevaluation } from "./value";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
-import { settleLeasingPayables, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -1523,20 +1523,27 @@ function tickMonth(
         // who holds the mortgage — and the deed, if it takes it by credit bid
         const mortgagee = pick.loan ? (pick.loan.holder ?? productById(pick.loan.product).lender)
           : pick.mezz ? (pick.mezz.holder ?? "Cordage Debt Partners") : undefined;
-        let seniorCharged = 0;
+        let seniorCharged = 0, youPay = 0;
         if (shortfall > 0 && (pick.loan || pick.mezz)) {
-          if (pick.loan?.recourse) { s.cash -= shortfall; logBooks(s, "debtSvc", shortfall, pick.bbl); }
-          else {
-            // Senior eats first; Cordage takes what's left of the hole.
-            const seniorHole = Math.min(shortfall, stack.seniorBal + stack.seniorPenalty);
-            const mezzHole = shortfall - seniorHole;
-            if (seniorHole > 0 && pick.loan) {
-              chargeLenderLoss(s, pick.loan.holder ?? productById(pick.loan.product).lender, seniorHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "income", how: "forced sale" });
-              seniorCharged = seniorHole;
-            }
-            if (mezzHole > 0) {
-              chargeLenderLoss(s, pick.mezz?.holder ?? "Cordage Debt Partners", mezzHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "junior", how: "forced sale" });
-            }
+          // THE JUNIOR TAKES THE FIRST LOSS (auction.ts, the July sale, the
+          // same waterfall). The net pays the senior's claim — its balance and
+          // break cost — first and the junior's after it, so the hole is the
+          // mezz's up to its whole claim and only the rest is the senior's.
+          // This charged the senior first ("senior eats first; Cordage takes
+          // what's left"), so the bank wrote off a loss its mezz was there to
+          // absorb. A guarantee follows the note it was given on: a recourse
+          // senior makes the firm pay the senior's deficiency, not the mezz's.
+          const seniorClaim = pick.loan ? stack.seniorBal + stack.seniorPenalty : 0;
+          const mezzHole = Math.min(shortfall, Math.max(0, lien + breakFee - seniorClaim));
+          const seniorHole = shortfall - mezzHole;
+          youPay = (seniorHole > 0 && pick.loan?.recourse ? seniorHole : 0) + (mezzHole > 0 && pick.mezz?.recourse ? mezzHole : 0);
+          if (youPay > 0) { s.cash -= youPay; logBooks(s, "debtSvc", youPay, pick.bbl); }
+          if (seniorHole > 0 && pick.loan && !pick.loan.recourse) {
+            chargeLenderLoss(s, pick.loan.holder ?? productById(pick.loan.product).lender, seniorHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "income", how: "forced sale" });
+            seniorCharged = seniorHole;
+          }
+          if (mezzHole > 0 && !pick.mezz?.recourse) {
+            chargeLenderLoss(s, pick.mezz?.holder ?? "Cordage Debt Partners", mezzHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "junior", how: "forced sale" });
           }
         }
         if (release > 0 && s.facility) {
@@ -1546,6 +1553,7 @@ function tickMonth(
         }
         {
           const ex: Exit = { bbl: pick.bbl, address: rec.address, boughtM: pick.boughtM, soldM: s.month, price: gross, basis: pick.costBasis, gain: gross - pick.costBasis, forced: true };
+          settleDeedPayablesAtExit(s, parcels, pick.bbl, pick);
           closeDeedLedger(s, ex);
           s.exits.push(ex);
         }
@@ -1580,7 +1588,7 @@ function tickMonth(
         } else {
           recordComp(s, parcels, rec, gross, "the deal's investors", firmShort(s), true, pick.condition);
         }
-        markSponsor(s, shortfall > 0 && pick.loan?.recourse ? "deficiency" : "seized", rec.address, shortfall);
+        markSponsor(s, youPay > 0 ? "deficiency" : "seized", rec.address, youPay > 0 ? youPay : shortfall);
         s.lois = s.lois.filter((l) => l.bbl !== pick.bbl);
         // A seizure can leave cash still short while the revolver still has
         // room (the sale waterfall took the deed; the line was never asked).
@@ -1597,7 +1605,7 @@ function tickMonth(
               : `The creditors took ${rec.address} — sold ${fireBuyer ? `to ${fireBuyer} ` : "on credit and listed for the street "}at ${money(gross)}, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark. `)
             + (lien > 0 || release > 0
               ? shortfall > 0
-                ? `Did not cover the ${money(lien)} mortgage${pick.loan?.recourse ? `; recourse shortfall ${money(shortfall)}` : `; loan was non-recourse`}. `
+                ? `Did not cover the ${money(lien)} mortgage${youPay > 0 ? `; recourse shortfall ${money(youPay)} of ${money(shortfall)} charged to you` : `; ${pick.loan?.recourse || pick.mezz?.recourse ? "your guarantee was not called (the hole sat in the note you did not sign for)" : "non-recourse"}, the lenders wrote off ${money(shortfall)}`}. `
                 : `Liens of $${(((lien + release) / 1e6)).toFixed(2)}M repaid; surplus to you ${money(Math.max(0, toBorrower))}. `
               : `Net to you ${money(Math.max(0, toBorrower))} after sale costs${owed > 0 ? ` and ${money(owed)} tax on the gain` : ``}. `)
             + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,
@@ -2694,6 +2702,7 @@ function receiverTakesJob(s: GameState, parcels: ParcelTable, d: GameState["deve
   stallSupplyProject(s, d.bbl);
   {
     const ex: Exit = { bbl: d.bbl, address: rec.address, boughtM: h.boughtM, soldM: s.month, price: gross, basis: h.costBasis, gain: gross - h.costBasis, forced: true };
+    settleDeedPayablesAtExit(s, parcels, d.bbl, h);
     closeDeedLedger(s, ex);
     s.exits.push(ex);
   }
@@ -2785,6 +2794,7 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
     inKind++;
     s.exits.push({ bbl: h.bbl, address: rec?.address ?? h.bbl, boughtM: h.boughtM, soldM: s.month, price: Math.round(value), basis: h.costBasis, gain: Math.round(value - h.costBasis), forced: true });
     poolDeedLedger(s, h.bbl);
+    settleDeedPayablesAtExit(s, parcels, h.bbl, h);
     closeDeedLedger(s, s.exits[s.exits.length - 1]);
     if (s.groundLeases?.[h.bbl]) transferGroundLeaseOffBook(s, h.bbl);
     moveDeposit(s, h, -depositsOn(h));   // the deposits go with the deed, out of the vehicle that held them

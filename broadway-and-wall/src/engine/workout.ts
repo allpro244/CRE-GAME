@@ -36,7 +36,7 @@ import { capitalRatio, chargeLenderLoss, lenderByName, targetCapital } from "./l
 import type { Lender } from "./lenders";
 import { markSponsor } from "./sponsor";
 import { recordComp } from "./comps";
-import { depositsOn } from "./leasing";
+import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { fundCashNeed, fundableNow } from "./credit";
 import { recordPropertyEvent } from "./history";
 import { transferGroundLeaseOffBook } from "./actions";
@@ -681,6 +681,7 @@ export function deedInLieu(
       bbl, address: rec.address, boughtM: h.boughtM, soldM: next.month,
       price: Math.round(bal), basis: h.costBasis, gain: Math.round(bal - h.costBasis), forced: true,
     };
+    settleDeedPayablesAtExit(next, parcels, bbl, h);   // the firm still owes its brokers
     closeDeedLedger(next, ex);
     next.exits.push(ex);
   }

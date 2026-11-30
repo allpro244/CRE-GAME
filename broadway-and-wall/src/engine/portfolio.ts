@@ -707,7 +707,7 @@ export function acceptPortfolioBid(
       closeDeedLedger(next, ex);
       next.exits.push(ex);
     }
-    recordComp(next, rec, price, bid.name, firmShort(next), undefined, h.condition);
+    recordComp(next, parcels, rec, price, bid.name, firmShort(next), undefined, h.condition);
     if (next.groundLeases?.[bbl]) transferGroundLeaseOffBook(next, bbl);
     // The deposits go with the deed, out of the purse the sale lands in.
     moveDeposit(next, h, -depositsOn(h));

@@ -37,7 +37,7 @@ export function developableSites(game: GameState, parcels: ParcelTable): Develop
     // own card said "A rebuild does not pencil here today".
     const dirt = rec.class === "land" || !rec.bldgArea;
     const standingPsf = dirt ? 0
-      : marketAppraisal(game, rec, bbl, h.condition ?? initialCondition(rec)) / Math.max(1, rec.lotArea);
+      : marketAppraisal(game, rec, bbl, h.condition ?? initialCondition(rec), parcels) / Math.max(1, rec.lotArea);
     out.push({
       bbl,
       address: rec.address,

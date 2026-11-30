@@ -55,7 +55,7 @@ console.log("\nTHE LENDER CREDIT-BIDS — an empty room clears at the claim, not
     if (empty && bid) break;
     const rec = E.resolveRec(parcels, g, b);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || g.holdings[b]) continue;
-    const mark = E.marketAppraisal(g, rec, b, E.initialCondition(rec));
+    const mark = E.marketAppraisal(g, rec, b, E.initialCondition(rec), parcels);
     if (!(mark > 200_000)) continue;
     const top = E.forcedSaleBid(g, parcels, rec, b, mark);
     if (!empty && !(top.px > 0)) empty = { b, rec, mark };

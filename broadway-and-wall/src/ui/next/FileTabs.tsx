@@ -220,11 +220,11 @@ export function RefiTable({ game, parcels, bbl, max = 8 }: { game: GameState; pa
 
 export function MoneyTab({ game, parcels, bbl, h }: { game: GameState; parcels: ParcelTable; bbl: string; h: Holding }) {
   const rec = resolveRec(parcels, game, bbl)!;
-  const value = marketAppraisal(game, rec, bbl, h.condition ?? initialCondition(rec));
+  const value = marketAppraisal(game, rec, bbl, h.condition ?? initialCondition(rec), parcels);
   const noi = ownedHoldingNoiYr(game, parcels, h);
   const ds = ((h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0)) * 12;
   const d = h.loan ? dscr(rec, game, h) : null;
-  const l = h.loan ? ltv(rec, game, h) : null;
+  const l = h.loan ? ltv(rec, game, h, parcels) : null;
   const os = h.groundLeased ? null : operatingStatement(rec, game.econ, h, game.month);
   const args = { bbl };
   const loans = [h.loan ? { k: "Senior", ln: h.loan } : null, h.mezz ? { k: "Mezz", ln: h.mezz } : null].filter(Boolean) as { k: string; ln: NonNullable<Holding["loan"]> }[];

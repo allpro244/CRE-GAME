@@ -333,7 +333,7 @@ function reservationOf(
 ): { reservation: number; ask: number } {
   const rec = resolveRec(parcels, s, bbl);
   const li = s.listings.find((l) => l.bbl === bbl);
-  const ask = li?.ask ?? (rec ? marketAppraisal(s, rec, bbl, gradeOf(s, rec)) : 0);
+  const ask = li?.ask ?? (rec ? marketAppraisal(s, rec, bbl, gradeOf(s, rec), parcels) : 0);
   if (!li || !rec) return { reservation: ask, ask };
   const soured = s.approaches[bbl]?.soured ?? 0;
   const building = rec.class !== "land" && rec.bldgArea > 0;

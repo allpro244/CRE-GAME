@@ -223,8 +223,23 @@ function lvlNow(s: GameState, k: Comm): number {
   return Math.max(0.2, l / Math.max(1e-6, l0));
 }
 
-/** Each firm's industry as the city's books hold it, this month (set by tickStreetRolls). */
-let indNow: Map<number, number> | undefined;
+/**
+ * Each firm's industry as the city's books hold it, this month: set by the
+ * month's firm roll (tickFirms) for the state it ticks, read by ensureFirm on
+ * that state until the month closes (forgetStreetViews). It was a bare module
+ * variable holding whichever table this module instance last ticked, so a
+ * firm with no industry yet took last month's book in the instance that ran
+ * the months, read before the roll or after the month, and its trade's in a
+ * fresh one (the page's thread, a reloaded save), and a new game in the same
+ * page took the previous game's. Keyed on the state and the month, every
+ * instance gives one answer: the book when this month's roll has read it,
+ * the trade's otherwise.
+ */
+const IND_VIEW = new WeakMap<GameState, { m: number; ind: Map<number, number> }>();
+function indNow(s: GameState): Map<number, number> | undefined {
+  const hit = IND_VIEW.get(s);
+  return hit && hit.m === s.month ? hit.ind : undefined;
+}
 
 /** A firm with no industry yet takes its trade's, drawn by the US weights on a hash of its id (economy.ts `assign` honours it). */
 function indOfTrade(s: GameState, t: Tenant): number {
@@ -245,7 +260,7 @@ function ensureFirm(s: GameState, t: Tenant) {
   const e = s.econ;
   if (t.fid === undefined) t.fid = (e.nextFid = (e.nextFid ?? 1) + 1);
   // its industry first: its heads are its feet over its industry's feet a worker
-  if (t.ind === undefined && t.use !== "multifamily") t.ind = indNow?.get(t.fid) ?? indOfTrade(s, t);
+  if (t.ind === undefined && t.use !== "multifamily") t.ind = indNow(s)?.get(t.fid) ?? indOfTrade(s, t);
   t.staffSign ??= t.staff ?? 1;
   t.hcRef ??= t.sf / lvlNow(s, useOf(t));
 }
@@ -347,7 +362,6 @@ function firmHc(t: Tenant): number {
 /** Buildings join and leave the street. */
 export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string[]) {
   const e = s.econ;
-  lastParcels = parcels;
   const opening = !e.streetRolls;
   e.streetRolls ??= {};
   for (const bbl of bbls) {
@@ -421,7 +435,6 @@ function minSfOf(b: Bld, k: Comm): number {
  */
 export function tickStreetRolls(s: GameState, parcels: ParcelTable) {
   const e = s.econ;
-  lastParcels = parcels;
   if (!e.streetRolls) return;
   privately(s, `streetfirms|${s.month}`, () => tickFirms(s, parcels, growing));
 }
@@ -919,9 +932,16 @@ export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant,
  * opened (a building without one posts the comps), and the location context is
  * built for this read alone. Read by `renewalIntent`, which a valuation calls.
  */
-export function stayOdds(s: GameState, parcels: ParcelTable | null | undefined, firm: Tenant, use: BuiltClass, sf: number, rec: ParcelRecord, score: number, mktHere: number, postEff: number, termM: number): StayOdds {
-  const P = parcels ?? lastParcels;
-  if (!P || !COMM.includes(use as Comm) || !(mktHere > 0) || !s.econ.streetRolls) return { p: 1 };
+export function stayOdds(s: GameState, parcels: ParcelTable, firm: Tenant, use: BuiltClass, sf: number, rec: ParcelRecord, score: number, mktHere: number, postEff: number, termM: number): StayOdds {
+  // THE STREET IS HANDED IN, NEVER REMEMBERED (2026-11-28). A read handed no
+  // table used to fall back to the table this module last ticked, so the same
+  // deed in the same state renewed on the street in the instance that ran the
+  // month (the sim worker) and on no street at all (p = 1) in a fresh one (the
+  // page's thread, a reloaded save): seed 12007, m1, one retail lease, a
+  // rollover reserve of $18,921 against $1,168 and a mark $17,753 apart
+  // (test/memo-purity.mjs). One state, one answer: every caller passes it.
+  const P = parcels;
+  if (!COMM.includes(use as Comm) || !(mktHere > 0) || !s.econ.streetRolls) return { p: 1 };
   const k = use as Comm;
   let hit = STAY_VIEW.get(s);
   if (!hit || hit.m !== s.month) { hit = { m: s.month, v: marketView(s, P, false), memo: new Map() }; STAY_VIEW.set(s, hit); }
@@ -984,10 +1004,27 @@ export function stayOdds(s: GameState, parcels: ParcelTable | null | undefined, 
 }
 /** The street as a valuation's renewal read sees it, built apart from the month's own views (`stayOdds`). */
 const STAY_VIEW = new WeakMap<GameState, { m: number; v: ReturnType<typeof marketView>; memo: Map<string, StayOdds> }>();
+/**
+ * THE MONTH'S VIEWS DIE WITH THE MONTH (2026-11-28). STAY_VIEW and DESK_VIEW
+ * are keyed on the state object, and the tick mutates that one object in
+ * place for the whole month (sim.ts tickMonth). A view first built by a
+ * read partway through the tick (a loan test, the net-worth history) is a
+ * view of the half-finished month, and it stayed on the returned state: every
+ * read after the month in the instance that ran it reused it, while a fresh
+ * instance (the page's thread, a reloaded save) built it from the month as it
+ * ended — seed 12007, m4, one deed marked $4,929,162 against $4,929,140
+ * (test/memo-purity.mjs). They are dropped as the month closes (sim.ts
+ * tickMonth). This cannot change a tick: the next one starts a new month on a
+ * clone (a new key) or on the same copy, where a view keyed to the old month
+ * is rebuilt anyway.
+ */
+export function forgetStreetViews(s: GameState): void {
+  STAY_VIEW.delete(s);
+  DESK_VIEW.delete(s);
+  IND_VIEW.delete(s);
+}
 /** The odds a firm stays, and the street building it would most likely go to (its bbl and address). */
 export interface StayOdds { p: number; alt?: string; altAt?: string }
-/** The parcel table the street was last run on, for reads that are handed none (a valuation's renewal read). */
-let lastParcels: ParcelTable | null = null;
 
 function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
 
@@ -1039,7 +1076,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   // Headcount that closed or left town this month, by class — what new firms replace.
   const lost: Record<string, number> = { office: 0, retail: 0, industrial: 0 };
   const eco = e.eco, indOf = industryMap(s);
-  indNow = indOf;
+  IND_VIEW.set(s, { m: s.month, ind: indOf });
   const dzAcc: Record<string, [number, number]> = {};
 
   /** What the firm would renew for in its own building (`premises`). */

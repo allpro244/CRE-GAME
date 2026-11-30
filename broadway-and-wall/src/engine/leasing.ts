@@ -1242,7 +1242,7 @@ export interface RenewalRead { p: number; why: string[] }
  * (55-75% of expiring space by class, the lease-expiry studies), where the
  * old base was 0.94 and the spread was all downside.
  */
-export function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Tenant, parcels?: ParcelTable): RenewalRead {
+export function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Tenant, parcels: ParcelTable): RenewalRead {
   const svc = h.svcIdx ?? SVC_START;
   const cond = h.condIdx ?? 0.6;
   const use = t.use ?? (rec.class as BuiltClass);
@@ -5655,7 +5655,7 @@ export function setLeasingHold(s: GameState, bbl: string, on: boolean): GameStat
  * expiry instead of falling off it. Flats are let unit by unit off the roll and
  * carry no such cliff; a tenant already in default is already in the mark.
  */
-export function rolloverReserve(s: GameState, rec: ParcelRecord, h: Holding): number {
+export function rolloverReserve(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number {
   if (h.groundLeased || !h.tenants.length) return 0;
   let reserve = 0;
   for (const t of h.tenants) {
@@ -5666,7 +5666,7 @@ export function rolloverReserve(s: GameState, rec: ParcelRecord, h: Holding): nu
     if (left <= 0 || left > 12) continue;
     const use = (t.use ?? rec.class) as BuiltClass;
     if (use === "multifamily") continue;
-    const p = clamp(renewalIntent(s, rec, h, t).p, 0, 1);
+    const p = clamp(renewalIntent(s, rec, h, t, parcels).p, 0, 1);
     if (p >= 0.999) continue;
     const [lo, hi] = tiBandPsfYr(s, rec, h, use);
     const termYrs = 5;

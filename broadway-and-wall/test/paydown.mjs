@@ -87,7 +87,7 @@ check(!rs.err && Math.abs(stepPen - amt * 0.03) < 2, `a step-down note charges 3
 const brk = structuredClone(g);
 const rec = E.resolveRec(parcels, brk, bbl);
 brk.holdings[bbl].loan.minDSCR = (E.dscr(rec, brk, brk.holdings[bbl]) ?? 1) * 1.25;
-const need = E.equityCureNeed(rec, brk, brk.holdings[bbl]);
+const need = E.equityCureNeed(rec, brk, brk.holdings[bbl], parcels);
 const rc = E.paydownLoan(brk, parcels, bbl, need);
 const d2 = rc.err ? 0 : E.dscr(rec, rc.s, rc.s.holdings[bbl]);
 check(need > 0 && !rc.err && d2 >= rc.s.holdings[bbl].loan.minDSCR - 0.01, `paying the cure number (${K(need)}) puts DSCR back over the test (${d2?.toFixed(2)} ≥ ${rc.s.holdings[bbl]?.loan.minDSCR.toFixed(2)})`);

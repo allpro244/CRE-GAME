@@ -48,7 +48,7 @@ function report(s) {
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
     if (E.heldOccupancy(rec, s.econ, h) < 0.9) continue;
     const appr = E.ownedHoldingValue(s, parcels, h);
-    const br = E.valueBridge(s, rec, h);
+    const br = E.valueBridge(s, rec, h, parcels);
     const view = E.dealView(s, rec, bbl, appr, h.condition, h.condIdx);
     if (!view || !(appr > 0)) continue;
     const X = view.stabPre - view.leaseCap;

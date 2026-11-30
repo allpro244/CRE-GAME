@@ -2291,11 +2291,31 @@ function driftYear(s: GameState, r: Rival) {
   }
 }
 
-/** Districts where you hold two or more buildings and your net worth rose last year. */
-const hotCache = new WeakMap<GameState, Set<string>>();
+/**
+ * Districts where you hold two or more buildings and your net worth rose last
+ * year. Read once a month: the key carries the month, as the month's other
+ * views do, because a Year click ticks one state object month after month
+ * (sim.ts advanceUntilAttention) and a key of the object alone kept the first
+ * month's districts for the whole run.
+ */
+const hotCache = new WeakMap<GameState, { m: number; out: Set<string> }>();
+/**
+ * Drop the firms' per-state reads as the month ends (sim.ts tickMonth).
+ * Both are built by the first bid of the month and the tick goes on changing
+ * what they read: your holdings (a forced sale, a foreclosure) under
+ * `hotCache`, and a firm's deeds under `bookIndex`, whose count guard misses
+ * a month that bought one and sold one.
+ * Left on the returned state they answer the bid reads after the month (fitOf
+ * inside bidRound: an offer for your deed, an owner's call) in the instance
+ * that ran the month only; a fresh instance reads the month as it ended.
+ */
+export function forgetRivalViews(s: GameState): void {
+  hotCache.delete(s);
+  for (const r of s.rivals ?? []) bookIndex.delete(r);
+}
 function playerHotDistricts(s: GameState, parcels: ParcelTable): Set<string> {
   const hit = hotCache.get(s);
-  if (hit) return hit;
+  if (hit && hit.m === s.month) return hit.out;
   const out = new Set<string>();
   const marks = (s.yearMarks ?? []).filter((m) => m.y >= -1);
   const rising = marks.length >= 2 && marks[marks.length - 1].nw > marks[marks.length - 2].nw;
@@ -2307,7 +2327,7 @@ function playerHotDistricts(s: GameState, parcels: ParcelTable): Set<string> {
     }
     for (const [d, k] of n) if (k >= 2) out.add(d);
   }
-  hotCache.set(s, out);
+  hotCache.set(s, { m: s.month, out });
   return out;
 }
 
@@ -5454,7 +5474,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const ask = Math.max(1, conveyedValue(s, rec, forcedBbl, false, assetGrade(r, rec)));
         const best = bidRound(s, parcels, rec, { bbl: forcedBbl, ask }).bids[0]?.bid ?? 0;
         const cond = assetGrade(r, rec);
-        const cBid = best > 0 ? impliedCap(s, rec, forcedBbl, best, cond) : null;
+        const cBid = best > 0 ? impliedCap(s, rec, forcedBbl, best, cond, undefined, parcels) : null;
         const cHere = capRateFor(rec, s.econ, cond);
         if (read && read.p75 > read.med && (cBid === null || cBid - cHere > read.p75 - read.med)) forcedBbl = null;
       }
@@ -6201,7 +6221,7 @@ export function conveyForeclosed(
       took = able ? rivalBuys(s, parcels, rec, sale.px, able, sellerName) : null;
     }
     if (took) { s.listings = s.listings.filter((l) => l !== li); return took.name; }
-    recordComp(s, rec, sale.px, who.creditors, sellerName, true, who.cond);
+    recordComp(s, parcels, rec, sale.px, who.creditors, sellerName, true, who.cond);
     return null;
   }
   s.listings.push(listing(reoAsk(s, mark, reo?.loanBasis ?? 0, reo?.lender ?? ""), reo ? {
@@ -6482,7 +6502,7 @@ export function rivalBuys(
   best.aum = Math.round((best.aum ?? 0) + price);
   transferDeed(s, rec.bbl, best, 0);   // the seller was already paid above
   const wasDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
-  recordComp(s, rec, price, best.name, seller?.name ?? sellerName ?? "a private owner",
+  recordComp(s, parcels, rec, price, best.name, seller?.name ?? sellerName ?? "a private owner",
     wasDistress, seller ? assetGrade(seller, rec) : undefined, offMarket);
   {
     const what = rec.class === "land" || !rec.bldgArea ? "a site" : CLASS_NOUN[rec.class] ?? rec.class;

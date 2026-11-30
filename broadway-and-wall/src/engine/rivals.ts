@@ -6153,7 +6153,15 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       r.emptyMs = 0;
     } else if (r.failedM === undefined && r.bbls.length === 0 && (r.debt ?? 0) <= 0 && (r.cash ?? 0) >= 0 && !(r.stressMs)) {
       const everDeployed = (r.basis ?? 0) > 0 || (r.distributed ?? 0) > 0 || (r.aum ?? 0) > 0;
-      const dryPowderGone = (r.uncalled ?? 0) <= 0 && (s.month - (r.fundM ?? r.bornM ?? 0)) > 36;
+      // Dry powder is what it may still call for a deal (dealCallable): none
+      // left, or its investment period over. An empty firm has no building
+      // to call follow-ons for, so commitments it can no longer call for a
+      // purchase are not powder. Reading only the uncalled balance, a blind
+      // pool that never bought kept its clock at 0 for ever on a crumb of
+      // commitments: seed 22, months 113-192, Ravensworth Development (a REIT
+      // born at month 85) with $255 uncalled, and on the capital2 merge
+      // Moresby & Co. (born 71) with $11,544 from month 100 to the end.
+      const dryPowderGone = dealCallable(s, r) <= 0 && (s.month - (r.fundM ?? r.bornM ?? 0)) > 36;
       if (everDeployed || dryPowderGone) {
         r.emptyMs = (r.emptyMs ?? 0) + 1;
         if (r.emptyMs > 24) {

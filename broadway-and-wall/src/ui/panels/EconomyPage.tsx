@@ -6,6 +6,7 @@ import type { Econ } from "@/engine/types";
 import { useStore } from "@/state/store";
 import { monthLabel, START_YEAR } from "@/engine/types";
 import { LEASE_BASIS, netEquivalentRent, classExpensePsf, grossRent } from "@/engine/value";
+import { classBuildCostPsfRentable } from "@/engine/dev";
 import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
 import { capitalRatio, targetCapital } from "@/engine/lenders";
 import { openingVac, RENT_BASE, SECTOR_LABEL, CITY_STOCK, residenceVac, housableStock, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
@@ -897,6 +898,29 @@ export function EconomyPage() {
                   <span className="cl-fig-v mono">{e.capRate[k].toFixed(2)}%</span>
                   <Spark pts={at((h) => h.cap?.[k])} w={56} h={14} />
                 </div>
+                {/* WHAT BUILDING COSTS, AND WHETHER IT PAYS (owner, 2026-11-30):
+                    the city's own build cost per rentable foot, ex land
+                    (dev.ts classBuildCostPsfRentable, the cost the town's
+                    value-to-replacement brake reads), and the landlord's net
+                    at today's occupancy over it: yield on cost. Above the cap
+                    beside it, a new building is worth more than it costs. */}
+                {(() => {
+                  const cost = classBuildCostPsfRentable(e, k as any);
+                  const eff = e.effRentIdx?.[k] ?? e.rentIdx[k];
+                  const net = netEquivalentRent(e, k, eff);
+                  const yoc = cost > 0 ? net * (1 - v) / cost : 0;
+                  const cap = e.capRate[k] / 100;
+                  return (<>
+                    <div className="cl-fig" title="Cost to build a new low-rise building of this class today, per rentable square foot: hard cost, soft cost and contingency. Excludes land.">
+                      <span className="cl-fig-k">Build cost $/sf</span>
+                      <span className="cl-fig-v mono">${cost.toFixed(0)}</span>
+                    </div>
+                    <div className="cl-fig" title={`Yield on cost: landlord's net $${net.toFixed(2)} × ${((1 - v) * 100).toFixed(1)}% occupied ÷ build cost $${cost.toFixed(2)}. Excludes land and the management fee, so a real site pencils lower. Above the ${e.capRate[k].toFixed(2)}% cap, building creates value; below it, buying beats building.`}>
+                      <span className="cl-fig-k">Yield on cost</span>
+                      <span className={"cl-fig-v mono" + (yoc < cap ? " neg" : "")}>{(yoc * 100).toFixed(2)}%</span>
+                    </div>
+                  </>);
+                })()}
                 <div className="cl-fig">
                   <span className="cl-fig-k">Pipeline</span>
                   <span className={"cl-fig-v mono" + (pipe > 0.05 ? " neg" : "")}>{(pipe * 100).toFixed(1)}%</span>

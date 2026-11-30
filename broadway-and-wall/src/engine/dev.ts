@@ -774,6 +774,22 @@ export function replacementCost(rec: { class: string; mix?: UseMix; floors: numb
 }
 
 /**
+ * WHAT IT COSTS TO BUILD A FOOT OF THIS CLASS TODAY, ex land: hard cost on the
+ * construction index, soft cost and contingency, for the low-rise reference
+ * shell (three floors, so a low-rise apartment is wood frame). Per GROSS foot.
+ * One copy: cityValueToReplacement weighs value against exactly this, and the
+ * market cards show it.
+ */
+export function classBuildCostPsf(e: GameState["econ"], k: BuiltClass): number {
+  return HARD_COST_PSF[k] * constructionTypeMult(k, 3) * e.costIdx * (1 + SOFT_COST) * (1 + CONTINGENCY);
+}
+
+/** The same cost per RENTABLE foot (the reference shell's BOMA core loss), the foot rents are quoted on. */
+export function classBuildCostPsfRentable(e: GameState["econ"], k: BuiltClass): number {
+  return classBuildCostPsf(e, k) * 45_000 / rentableFromSpec(45_000, 3);
+}
+
+/**
  * WHAT THE WHOLE CITY'S FINISHED PRODUCT TRADES AT, against what it would cost
  * to build it. Above 1.0 the town builds; below it, the town stops.
  *
@@ -814,7 +830,7 @@ export function cityValueToReplacement(s: GameState): number {
     // distribution nobody has measured. It biases the ratio UP for a tall town
     // and that is worth knowing rather than papering over.
     // ...and a low-rise apartment is wood frame (constructionTypeMult)
-    const costPsf = HARD_COST_PSF[k] * constructionTypeMult(k, 3) * e.costIdx * (1 + SOFT_COST) * (1 + CONTINGENCY);
+    const costPsf = classBuildCostPsf(e, k);
     // weight by the class's share of citywide stock, so the blend reflects
     // what this town is actually made of
     const w = Math.max(1, (e.stock?.[k] ?? 1));

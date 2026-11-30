@@ -27,7 +27,10 @@
 //
 // Probe rules kept (CLAUDE.md): the bundle must be fresh; the world is
 // resurrected on gameOver (a world left dead freezes, and every later month
-// copies the month it died in) and the injection is netted out of net worth.
+// copies the month it died in) and the injection — the stake and the negative
+// cash it replaces — is netted out of net worth. The scoreboard reads a
+// strategy's return and drawdown only up to its first death: what the
+// injected stake earns afterwards is not the strategy's.
 import { assertFreshBundle } from "../test/fresh.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -297,8 +300,13 @@ export async function runWorld({ seed, strat, months, town = false, probe = fals
     const pending = pendingCalls(g);
     g = adv(g, parcels);
     if (g.gameOver) {
-      out.deaths.push({ m: g.month, why: String(g.gameOver.reason ?? g.gameOver.cause ?? JSON.stringify(g.gameOver)).slice(0, 160) });
-      g = { ...g, gameOver: null, cash: INJECTION }; injected += INJECTION;
+      // The world dies with cash below zero (sim.ts: the insolvency clock), and
+      // the resurrection SETS cash to the stake: the money that appears is the
+      // stake plus the hole it fills, so that whole amount is netted out.
+      // Netting only the stake left a dead firm's unpaid bills as net worth.
+      out.deaths.push({ m: g.month, cash: Math.round(g.cash), why: String(g.gameOver.reason ?? g.gameOver.cause ?? JSON.stringify(g.gameOver)).slice(0, 160) });
+      injected += INJECTION - g.cash;
+      g = { ...g, gameOver: null, cash: INJECTION };
     }
     readCalls(g, parcels, pending, strat, out.calls);
     const ex = g.exits ?? [];

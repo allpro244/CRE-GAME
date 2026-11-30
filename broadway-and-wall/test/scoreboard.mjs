@@ -58,6 +58,9 @@ const FAULTS = [
   [5, "rent: office jumps 30% in a year", (w) => each(w, "hold", (r) => { r.town.rent.office = r.town.rent.office.map((x, i) => (i >= 60 ? x * 1.3 : x)); })],
   [6, "leverage: the unlevered hold loses a deed", (w) => each(w, "hold", (r) => { r.lost = [{ m: 50, bbl: "y", levered: false }]; })],
   [6, "leverage: the levered hold falls no further than the unlevered", (w) => each(w, "hold_lev", (r) => { r.nw = nwPath(2.5e6, 0.10, M, DIP_U, 5e6); })],
+  // a town in downturn two years in five (78% of months within 24 months of one):
+  // three of four losses after a downturn is "most", and still no likelier than chance
+  [6, "leverage: losses no likelier after a downturn than any month is", (w) => each(each(w, "hold", (r) => { r.town.rec = range(M, (i) => (i % 60 < 24 ? 1 : 0)); }), "hold_lev", (r) => { r.lost = [30, 50, 90, 150].map((m) => ({ m, bbl: "x", levered: true })); })],
   [7, "banks: charge-offs 5% of book every year", (w) => each(w, "hold", (r) => r.town.years.forEach((y) => { y.chargeOffs = 5e6; }))],
   [8, "cap rate: half a point over the 10-year", (w) => each(w, "hold", (r) => CLASSES.forEach((k) => { r.town.cap[k] = r.town.tenY.map((t) => t + 0.5); }))],
   [9, "returns: value-add compounds 30% a year", (w) => each(w, "valueadd", (r) => { r.nw = nwPath(2.5e6, 0.30, 120); })],
@@ -95,6 +98,20 @@ for (const [line, name, f] of FAULTS) {
   const v3 = verdicts(w3);
   console.log(`   the levered bot never borrowed: line 6 reads ${v3[5]}${v3[5] === "NO DATA" ? "" : "  <- expected NO DATA (the bot not acting, not a pass)"}`);
   if (v3[5] !== "NO DATA") bad++;
+}
+// a bust is a bust: a strategy that went insolvent is read up to its death, not
+// on what the resurrection stake earned afterwards
+{
+  const w = each(healthy(), "valueadd", (r) => { r.deaths = [{ m: 30, why: "insolvent" }]; r.nw = nwPath(2.5e6, 0.30, 120); });
+  const rows = board(w), v = rows.map((r) => r.verdict);
+  const ok = v[8] === "PASS" && /valueadd -100\.0%/.test(rows[8].value);
+  console.log(`   value-add bust at month 30, its resurrection stake then compounding 30%: line 9 reads ${v[8]} (${rows[8].value.match(/valueadd [^ ]+/g)?.join(", ")})${ok ? "" : "  <- expected PASS with valueadd at -100% (the stake's gains are not the strategy's)"}`);
+  if (!ok) bad++;
+  const w2 = each(healthy(), "hold_lev", (r) => { r.deaths = [{ m: 126, why: "insolvent" }]; });
+  const r2 = board(w2)[5];
+  const ok2 = r2.verdict === "PASS" && /levered 100\.0% \(bust\)/.test(r2.value);
+  console.log(`   levered hold bust at month 126: line 6 reads its fall as ${r2.value.match(/levered [0-9.]+% \(bust\)/)?.[0] ?? "?"} ${r2.verdict}${ok2 ? "" : "  <- expected a 100% fall (the stake lost) and PASS"}`);
+  if (!ok2) bad++;
 }
 console.log(bad ? `\n${bad} check(s) failed` : "\nevery scoreboard line reads PASS on healthy worlds, WATCH on its own fault, NO DATA without evidence");
 process.exit(bad ? 1 : 0);

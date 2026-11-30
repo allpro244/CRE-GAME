@@ -90,15 +90,24 @@ function legs(series, swing) {
   }
   return n;
 }
-/** Worst fall from a running peak, as a share of the peak, on the year-end net worths (ex any resurrection stake). */
-function drawdown(nw) {
+/** The month a world first went insolvent (gameOver), or Infinity. */
+const firstDeath = (r) => (r?.deaths?.length ? Math.min(...r.deaths.map((d) => d.m)) : Infinity);
+/**
+ * Worst fall from a running peak, as a share of the peak, on the year-end net
+ * worths, read only up to the world's first death. Insolvency is the whole
+ * stake lost (creditors took the firm), so a death is a fall of 100% or more;
+ * what the resurrection stake does afterwards is not this strategy's record.
+ */
+function drawdown(r) {
+  const dead = firstDeath(r);
   let peak = -Infinity, worst = 0;
-  for (const x of nw) {
+  for (const x of r.nw) {
+    if (x.m >= dead) break;
     const v = x.nwExInj;
     if (v > peak) peak = v;
     if (peak > 0) worst = Math.max(worst, (peak - v) / peak);
   }
-  return worst;
+  return Number.isFinite(dead) ? Math.max(worst, 1) : worst;
 }
 
 // ---------------------------------------------------------------- the bands
@@ -335,9 +344,13 @@ function board(runs) {
       // a loss is "in a downturn" if a downturn month fell in the 24 months up to it (defaults trail the turn)
       const inDown = (m) => down.slice(Math.max(0, m - 24), m).some(Boolean);
       const lossIn = l.lost.filter((x) => inDown(x.m)).length;
+      // the share of all months that sit in such a window: what "after a
+      // downturn" reads by chance. Losses that cluster in downturns (FDIC QBP
+      // noncurrent CRE, 1991 and 2009-11) land there more often than that.
+      const base = T.rec.length ? T.rec.reduce((a, _, i) => a + (inDown(i + 1) ? 1 : 0), 0) / T.rec.length : NaN;
       return {
-        seed, downN, recN, jobN, months: T.rec.length, uLost: u.lost.length, uDeaths: u.deaths.length, lLost: l.lost.length, lossIn, lDeaths: l.deaths.length, lMonths: l.lost.map((x) => x.m), lDeathM: l.deaths.map((d) => d.m),
-        uDD: drawdown(u.nw), lDD: drawdown(l.nw), lDebt: Math.max(0, ...l.nw.map((x) => x.debt ?? 0)),
+        seed, downN, recN, jobN, base, months: T.rec.length, uLost: u.lost.length, uDeaths: u.deaths.length, lLost: l.lost.length, lossIn, lDeaths: l.deaths.length, lMonths: l.lost.map((x) => x.m), lDeathM: l.deaths.map((d) => d.m),
+        uDD: drawdown(u), lDD: drawdown(l), lDebt: Math.max(0, ...l.nw.map((x) => x.debt ?? 0)),
       };
     }).filter(Boolean);
     // What leverage does in a downturn is arithmetic before it is anything else:
@@ -352,16 +365,20 @@ function board(runs) {
     const problems = [];
     for (const p of per) {
       if (p.uLost || p.uDeaths) problems.push(`seed ${p.seed}: the unlevered hold lost ${p.uLost} deeds`);
-      if (p.lLost && p.lossIn < p.lLost / 2) problems.push(`seed ${p.seed}: ${p.lLost - p.lossIn} of ${p.lLost} levered losses came with no downturn in the 24 months before`);
+      // Not "most losses came after a downturn": in a town where 86-90% of months
+      // sit within two years of one (seeds 12007 and 550991, 2026-11-30), that
+      // could hardly be false. The losses must land there more often than the
+      // months do, or the downturn is not what took the buildings.
+      if (p.lLost && !(p.lossIn / p.lLost > p.base)) problems.push(`seed ${p.seed}: ${p.lossIn} of ${p.lLost} levered losses (${pc(p.lossIn / p.lLost, 0)}) came within 24 months of a downturn, no more often than the months do (${pc(p.base, 0)}): the downturn does not explain them`);
       if (p.downN >= 6 && p.lDebt > 0 && !(p.lDD > p.uDD)) problems.push(`seed ${p.seed}: ${p.downN} downturn months and the levered hold's worst fall (${pc(p.lDD)}) was no deeper than the unlevered one's (${pc(p.uDD)})`);
     }
     // untested: no downturn in the window, or the levered bot never borrowed (the bot not acting is not a pass)
     const tested = per.some((p) => p.downN >= 6 && p.lDebt > 0);
     add({
       title: "Leverage bites: in a downturn the levered hold falls further and loses buildings, the unlevered one does not",
-      measures: "hold vs hold_lev, same seed (same nation, same downturns): the worst fall in year-end net worth from its running peak, and deeds that left involuntarily (exits marked forced: foreclosure, seizure, deed in lieu); a downturn month = national recession or city jobs down 0.5%+ on a year earlier; a loss counts as a downturn loss if one fell in the 24 months before it",
-      value: per.map((p) => `seed ${p.seed}: worst fall levered ${pc(p.lDD)} vs unlevered ${pc(p.uDD)}; levered lost ${p.lLost} deeds (${p.lossIn} after a downturn; insolvent ${p.lDeaths}x), unlevered lost ${p.uLost}; ${p.downN}/${p.months} downturn months`).join(" | "),
-      band: "with a downturn: levered fall deeper than unlevered; unlevered loses no deed; levered losses, if any, mostly after a downturn",
+      measures: "hold vs hold_lev, same seed (same nation, same downturns): the worst fall in year-end net worth from its running peak up to any insolvency (insolvency = the stake lost, 100%+), and deeds that left involuntarily (exits marked forced: foreclosure, seizure, deed in lieu); a downturn month = national recession or city jobs down 0.5%+ on a year earlier; a loss counts as a downturn loss if one fell in the 24 months before it, set against the share of all months that do",
+      value: per.map((p) => `seed ${p.seed}: worst fall levered ${pc(p.lDD)}${p.lDeaths ? " (bust)" : ""} vs unlevered ${pc(p.uDD)}; levered lost ${p.lLost} deeds (${p.lossIn} after a downturn, against ${pc(p.base, 0)} of months; insolvent ${p.lDeaths}x), unlevered lost ${p.uLost}; ${p.downN}/${p.months} downturn months`).join(" | "),
+      band: "with a downturn: levered fall deeper than unlevered; unlevered loses no deed; levered losses, if any, after a downturn more often than the months are",
       src: "the mechanism itself: equity under debt moves by the value's move / (1 - LTV); the refinancing cliff and the covenant test bite in a bad market (CLAUDE.md, what makes CRE hard) [K]; foreclosures cluster in the deep downturns (FDIC QBP noncurrent CRE 1991, 2009-11) [S]",
       verdict: !per.length ? "NO DATA" : problems.length ? "WATCH" : tested ? "PASS" : "NO DATA",
       detail: [...problems, ...per.map((p) => `seed ${p.seed}: levered losses at months ${p.lMonths.join(", ") || "none"}${p.lDeathM.length ? `; insolvent at ${p.lDeathM.join(", ")}` : ""}; levered debt peaked at $${Math.round(p.lDebt).toLocaleString("en-US")}; downturn months: ${p.recN} national recession, ${p.jobN} with city jobs down 0.5%+ on a year earlier`)],
@@ -413,11 +430,16 @@ function board(runs) {
       for (const st of ["hold", "hold_lev", "valueadd"]) {
         const r = W(seed, st);
         const p = at(r, H);
-        row[st] = p ? cagr(r.start, p.nwExInj, H / 12) : NaN;
+        // A strategy that went insolvent lost its stake: -100%, not whatever the
+        // resurrection stake earned afterwards (seed 12007's levered hold died
+        // at month 49 and read 11.7% a year to month 120 on the stake's gains).
+        const dead = firstDeath(r);
+        row[st] = !p ? NaN : dead <= H ? -1 : cagr(r.start, p.nwExInj, H / 12);
         const e = r?.nw.at(-1);
-        row[st + "End"] = e ? cagr(r.start, e.nwExInj, e.m / 12) : NaN;
+        row[st + "End"] = !e ? NaN : Number.isFinite(dead) ? -1 : cagr(r.start, e.nwExInj, e.m / 12);
+        row[st + "DeadM"] = dead;
         row[st + "Deaths"] = r?.deaths.length ?? 0;
-        row[st + "Low"] = r ? Math.min(...r.nw.map((x) => x.nwExInj)) : NaN;
+        row[st + "Low"] = r ? Math.min(...r.nw.filter((x) => x.m < dead).map((x) => x.nwExInj)) : NaN;
       }
       const h = W(seed, "hold"), c = h && at({ nw: h.cash }, H);
       row.cash = c ? cagr(h.start, c.nw, H / 12) : NaN;
@@ -430,12 +452,15 @@ function board(runs) {
     const sp = Math.max(...per.map((p) => p.spread).filter(Number.isFinite));
     add({
       title: `Strategy returns: ${H / 12}-year CAGR by plain strategy (no money pump, no dominant strategy)`,
-      measures: `net worth ex any resurrection stake at month ${H} over the opening stake, per strategy; cash = the same stake in the engine's idle-cash yield (cashInterestMonthly, before tax); spread = best property strategy less the unlevered hold`,
+      measures: `net worth at month ${H} over the opening stake, per strategy; a strategy that went insolvent by then reads -100% (bust: the stake is lost; what the resurrection stake earns after is not its record); cash = the same stake in the engine's idle-cash yield (cashInterestMonthly, before tax); spread = best property strategy less the unlevered hold`,
       value: per.map((p) => `seed ${p.seed}: hold ${pc(p.hold)} · hold_lev ${pc(p.hold_lev)} · valueadd ${pc(p.valueadd)} · cash ${pc(p.cash)}`).join(" | ") + ` — max ${pc(mx)}, widest spread ${pp(100 * sp)}`,
       band: `max ≤ ${pc(BANDS.maxCagr[1], 0)}; spread ≤ ${pp(100 * BANDS.spread[1], 0)}`,
       src: `${BANDS.maxCagr[2]}; ${BANDS.spread[2]}`,
       verdict: !per.length || !Number.isFinite(mx) ? "NO DATA" : mx <= BANDS.maxCagr[1] && sp <= BANDS.spread[1] ? "PASS" : "WATCH",
-      detail: per.map((p) => `seed ${p.seed}: over the whole run hold ${pc(p.holdEnd)} · hold_lev ${pc(p.hold_levEnd)} (insolvent ${p.hold_levDeaths}x, lowest year-end net worth $${Math.round(p.hold_levLow).toLocaleString("en-US")}) · valueadd ${pc(p.valueaddEnd)} (insolvent ${p.valueaddDeaths}x)`),
+      detail: per.map((p) => {
+        const end = (st) => `${st} ${pc(p[st + "End"])}${Number.isFinite(p[st + "DeadM"]) ? ` (bust at month ${p[st + "DeadM"]})` : ""}`;
+        return `seed ${p.seed}: over the whole run ${end("hold")} · ${end("hold_lev")} (insolvent ${p.hold_levDeaths}x, lowest year-end net worth before any insolvency $${Math.round(p.hold_levLow).toLocaleString("en-US")}) · ${end("valueadd")} (insolvent ${p.valueaddDeaths}x)`;
+      }),
     });
   }
 

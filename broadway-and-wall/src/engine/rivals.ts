@@ -6834,8 +6834,19 @@ export function rivalBuys(
     // three months at month 3, Beacon Net Lease (two a year) its third in
     // twelve at month 7.
     if (dealRoom(s, prefer, rec.bbl) <= 0) return null;
-    const fin0 = drawFor(prefer);
-    if (prefer.cash + fin0.call + fin0.draw < fin0.need) return null;
+    // ...nor the cheques its other deals hold (contractedEquity), as the
+    // firms on the tape below and rivalCanClose are held to (one test of the
+    // firm's purse). The named buyer's test read the whole account: seed
+    // 12007, Kingsbridge Realty had signed at $378K for 37 South Hartwell St
+    // ($212K of its money held for it) and an owner's call the next month
+    // (offmarket.ts callOwner) passed it on a $1.031M building with $188K of
+    // cash and a $671K line draw, the held cheque read as free. Held, the
+    // same deal needs an $882K draw. The closing's draw itself is still sized
+    // on the account (closingFinance): the room this test keeps is what the
+    // held deal draws when it closes.
+    const held = contractedEquity(s, parcels, prefer, rec.bbl);
+    const fin0 = drawFor(prefer, held);
+    if (prefer.cash - held + fin0.call + fin0.draw < fin0.need) return null;
   }
   const candidates = prefer ? [prefer] : livingRivals(s).filter((r) => {
     if (r === seller || r.homeBy !== undefined) return false;

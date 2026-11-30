@@ -4613,6 +4613,12 @@ export interface GameState {
   holderCfads?: Record<string, { cfads: number; cap: number }>;
   /** Who held each private deed at the last read, so a change of hands is seen. */
   streetDeedHolder?: Record<string, string>;
+  /**
+   * A deed sold to the private market since the last read: the price and who
+   * was paid it (streetLoans.ts noteRegisterBuy). The register's new holder
+   * pays that price at the read, out of its new mortgage and its own equity.
+   */
+  registerBuys?: Record<string, { px: number; from: string }>;
   /** Each private deed's appraisal at the last annual read (streetLoans.ts). */
   streetDeedValue?: Record<string, number>;
   /**

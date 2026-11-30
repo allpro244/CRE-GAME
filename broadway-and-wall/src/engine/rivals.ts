@@ -35,6 +35,7 @@ import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Listing, Rival, RivalStyle } from "./types";
 import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe } from "./types";
+import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
 import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
@@ -2713,9 +2714,9 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
 }
 
 /**
- * WHO IS PAID FOR A DEED (test/money-audit.mjs's counterparty key; read only
- * while the probe is on): the firm that owns it, the player, a receiver
- * selling a desk's repossession, or a private owner off the audit's books.
+ * WHO IS PAID FOR A DEED: the firm that owns it, the player, a receiver
+ * selling a desk's repossession, or ("x:owner") a private owner, whom the
+ * caller settles with streetLoans.ts ownerSells.
  */
 function sellerKey(s: GameState, bbl: string, seller: Rival | null): string {
   if (seller) return rk(seller);
@@ -3964,7 +3965,11 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
     if (bid >= top) { taker = r; top = bid; }
   }
   if (!taker) return;
-  if (moneyProbe.on) mleg(s, rk(taker), "cash", -price, "purchase", deedOwnerKey(s, j.bbl));
+  {
+    let payTo = deedOwnerKey(s, j.bbl);
+    if (payTo === "x:owner") payTo = ownerSells(s, j.bbl, price, rk(taker));
+    mleg(s, rk(taker), "cash", -price, "purchase", payTo);
+  }
   taker.cash -= price;
   noteDeployed(taker, price);
   taker.basis = Math.round((taker.basis ?? 0) + price);
@@ -6700,7 +6705,10 @@ export function rivalBuys(
     observe(s, won, sheetOf(won), [classTrait(rec.class === "land" || !rec.bldgArea ? "land" : rec.class), loc, "scale"], 0.05);
     if (isDistress) observe(s, won, sheetOf(won), ["distress"], 0.08);
   }
-  const payeeKey = moneyProbe.on ? payee ?? sellerKey(s, rec.bbl, seller) : "";
+  // A PRIVATE OWNER IS PAID AT THE CLOSING (streetLoans.ts ownerSells): the
+  // price reaches its account and its note is paid off out of it.
+  let payeeKey = payee ?? sellerKey(s, rec.bbl, seller);
+  if (payeeKey === "x:owner") payeeKey = ownerSells(s, rec.bbl, price, rk(best));
   if (seller) {
     // The tax is struck while the building is still one of theirs — see
     // basisShare. Taking the deed off first made the remaining book one
@@ -6801,6 +6809,8 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
   const net = price - relief - tax - costs;
   const partnersOut = jvLpTake(jv, net, s.month);
   seller.cash += net - partnersOut;
+  // sold to the private market: the register's new holder pays this price
+  if (buyer.startsWith("x:")) noteRegisterBuy(s, bbl, price, rk(seller));
   if (moneyProbe.on) {
     const k = rk(seller);
     mleg(s, k, "cash", price, "sale", buyer);

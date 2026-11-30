@@ -14,6 +14,7 @@ import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice } from "./rivals";
+import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
 import { PREMARKET_M, beliefSignals } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
@@ -424,6 +425,13 @@ function executePurchaseUncapped(
     const seller = ownerOf(next, bbl);
     // The seller's side of the closing is every buyer's (rivals.ts firmSells).
     if (seller) { firmSells(next, seller, bbl, price, "player"); mleg(next, "player", "cash", -price, "purchase", rk(seller)); }
+    // ...and a private owner is paid into its own account, its note paid off
+    // out of the price (streetLoans.ts ownerSells). A desk's receiver sale is
+    // the desk's (lenders.ts settleReoSale).
+    else if (!next.listings.some((l) => l.bbl === bbl && l.receiverFor)) {
+      const to = ownerSells(next, bbl, price, "player");
+      mleg(next, "player", "cash", -price, "purchase", to);
+    }
   }
   clearRivalClaims(next, bbl);
   // A DEAL IS A RELATIONSHIP. You closed with a name, they got paid, and both
@@ -3615,6 +3623,9 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
   }
   // The comp: `rivalBuys` files its own when a firm takes the deed.
   if (!took) recordComp(next, parcels, rec, offer.price, offer.from ?? "a buyer", firmShort(next), undefined, h.condition);
+  // ...and an anonymous buyer is the register's new holder, who pays this
+  // price at the next read (streetLoans.ts noteRegisterBuy)
+  if (!took) noteRegisterBuy(next, bbl, offer.price, "player");
   // A SALE OUT OF DEFAULT CLOSES THE FILE. It is the best outcome available in
   // a workout — the lender is repaid at closing and nobody takes a loss — and
   // the file has to die with the deed, not linger and foreclose on a building

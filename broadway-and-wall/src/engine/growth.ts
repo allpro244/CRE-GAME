@@ -38,6 +38,7 @@
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { GameState } from "./types";
 import { monthLabel, mleg } from "./types";
+import { ownerSells } from "./streetLoans";
 import { tractYield } from "./platdesign";
 import { rng } from "./market";
 import { ownerOf } from "./rivals";
@@ -543,7 +544,8 @@ function buyTract(s: GameState, parcels: ParcelTable, g: GrowthState, bbl: strin
   const by = pickDev(s, g, price * (1 - LAND_ADVANCE) + closing + entitle + streetsOwn);
   if (!by) return false;
   const d = g.devs[by];
-  devPays(s, d, bbl, price, LAND_ADVANCE, "purchase", "x:owner");
+  // the farm's owner is paid at the closing (streetLoans.ts ownerSells)
+  devPays(s, d, bbl, price, LAND_ADVANCE, "purchase", ownerSells(s, bbl, price, `landdev:${d.name}`));
   d.cash! -= closing + entitle;
   mleg(s, `landdev:${d.name}`, "cash", -closing, "closing", "x:costs");
   mleg(s, `landdev:${d.name}`, "cash", -entitle, "entitlement", "x:costs");

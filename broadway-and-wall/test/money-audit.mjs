@@ -95,6 +95,8 @@ function debts(s) {
   for (const j of s.cityJobs ?? []) if (j.firmId) add(`rival:${j.firmId}|debt`, j.debt ?? 0);
   for (const [n, d] of Object.entries(s.growth?.devs ?? {})) add(`landdev:${n}|debt`, d.debt ?? 0);
   for (const [n, b] of Object.entries(s.homes?.builders ?? {})) add(`homebuilder:${n}|debt`, b.debt ?? 0);
+  // the private owners' mortgages (streetLoans.ts), each owed in full by its holder
+  for (const x of Object.values(s.streetLoans ?? {})) { const k = `holder:${x.holderId}|debt`; add(k, x.balance); rows.set(k, (rows.get(k) ?? 0) + 1); }
   return { m, rows };
 }
 // Cash legs that are loan principal: they move what the borrower owes by the same amount.
@@ -195,6 +197,12 @@ const interestBooked = new Map(), interestPaid = new Map();   // year -> $
 const depositsVsCash = [];          // {seed, yr, deposits, cash}
 const dormant = [];                 // {seed, what, n, cash}: money left on agents that no longer exist
 const noncash = new Map();          // "class cat" -> {n, d}: debt that moved with no cash
+// THE PRIVATE OWNERS' CLOSINGS (streetLoans.ts ownerSells / ownerCloses):
+// "holder <cat> <other side>" -> $ over the run, and the flows the closure
+// forbids — a buyer paying an owner off the books, money from nobody.
+const owners = new Map();
+const forbidden = [];               // {seed, m, a, cat, cp, d}
+const FORBID = new Set(["x:none"]);
 
 const addFlow = (cls, yr, key, d) => {
   let y = flowsByClass.get(cls); if (!y) flowsByClass.set(cls, (y = new Map()));
@@ -240,6 +248,8 @@ for (const seed of SEEDS) {
       // sources and uses: every leg, by class, year, direction, category and the other side's class
       if (l.f === "debt") { const k = `${classOf(l.a)} ${l.cat}`; const e = noncash.get(k) ?? { n: 0, d: 0 }; e.n++; e.d += l.d; noncash.set(k, e); }
       if (l.f === "cash" || l.f === "capital") addFlow(classOf(l.a), yr, `${l.d >= 0 ? "in " : "out"} ${l.cat} ${l.cp.startsWith("x:") ? l.cp : classOf(l.cp)}`, l.d);
+      if (classOf(l.a) === "holder" || l.cp === "x:owner") { const k = `${classOf(l.a)} ${l.f} ${l.cat} ${l.cp.startsWith("x:") ? l.cp : classOf(l.cp)}`; owners.set(k, (owners.get(k) ?? 0) + l.d); }
+      if (FORBID.has(l.cp) || (classOf(l.a) === "holder" && l.cp === "x:owner")) forbidden.push({ seed, m, a: l.a, cat: l.cat, cp: l.cp, d: l.d });
     }
     const ids = new Set([...before.keys(), ...after.keys(), ...legSum.keys()]);
     const tracked = new Set([...before.keys(), ...after.keys()]);
@@ -293,7 +303,7 @@ for (const seed of SEEDS) {
         if (l.cp === "bank:NONE") loanBreaks.push({ seed, m, id: l.a, off: l.d, why: `a ${l.cat} leg with no desk behind it (${l.cat} from nobody)`, cats: "" });
       }
       for (const id of new Set([...debt0.m.keys(), ...debt1.m.keys(), ...implied.keys()])) {
-        if (!/^(rival|landdev|homebuilder):/.test(id)) continue;
+        if (!/^(rival|landdev|homebuilder|holder):/.test(id)) continue;
         const d = (debt1.m.get(id) ?? 0) - (debt0.m.get(id) ?? 0);
         const e = implied.get(id) ?? { v: 0, cats: new Map() };
         const tol = TOL + 0.5 * Math.max(debt0.rows.get(id) ?? 0, debt1.rows.get(id) ?? 0);   // amortisation rounds each row to the dollar
@@ -404,6 +414,8 @@ for (const sd of SEEDS) {
 
 console.log(`  debt that moved with no cash, over the run (count, $M; + owed more, - owed less):`);
 for (const [k, e] of [...noncash.entries()].sort((a, b) => Math.abs(b[1].d) - Math.abs(a[1].d))) console.log(`    ${k.padEnd(34)} ${String(e.n).padStart(6)}  ${(e.d / 1e6).toFixed(3).padStart(10)}`);
+console.log(`  the private owners' money, over the run ($M; who was on the other side):`);
+for (const [k, v] of [...owners.entries()].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))) if (Math.abs(v) >= 1e3) console.log(`    ${k.padEnd(44)} ${(v / 1e6 / SEEDS.length).toFixed(2).padStart(10)} /seed`);
 console.log(`  money left on agents that no longer exist, at the end:`);
 for (const d of dormant) if (d.n) console.log(`    seed ${String(d.seed).padEnd(6)} ${d.what.padEnd(28)} ${String(d.n).padStart(4)} agents  ${M(d.cash)}`);
 
@@ -442,6 +454,9 @@ const REQUIRED = ["rival|cash", "rival|uncalled", "rival|line", "rival|debt", "b
 const dead = REQUIRED.filter((k) => !(coverage.get(k) > 0));
 if (dead.length) console.log(`\nFAIL  no legs at all for ${dead.join(", ")} — this run did not exercise them, so it proved nothing about them.`);
 
-const fails = unexplained.length + netBreaks.length + loanBreaks.length + dead.length;
+// THE OWNERS' CLOSURE: no private owner's money moves against nobody.
+console.log(`\nOWNERS — legs whose other side is nobody (x:none) or an owner off the books: ${forbidden.length}`);
+for (const f of forbidden.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${f.seed} m${f.m}  ${f.a}  ${f.cat} ${f.cp}  ${K(f.d)}`);
+const fails = unexplained.length + netBreaks.length + loanBreaks.length + dead.length + forbidden.length;
 console.log(`\n${fails === 0 ? `${monthsAudited} months: every balance moved by exactly the legs booked against it, and every payment between agents netted.` : `FAIL  ${unexplained.length} unexplained balance-month(s), ${netBreaks.length} payment(s) that do not net, ${loanBreaks.length} loan(s) off the record.`}`);
 process.exit(fails === 0 ? 0 : 1);

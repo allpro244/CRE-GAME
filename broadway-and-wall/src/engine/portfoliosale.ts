@@ -26,7 +26,7 @@ import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
 import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed } from "./rivals";
+import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage } from "./rivals";
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
 import { streetRefiProceeds } from "./debt";
@@ -452,6 +452,8 @@ export function packageCanClose(
 ): boolean {
   if (r.failedM !== undefined || r.stressMs) return false;
   if (bbls.some((b) => ownerOf(s, b) === r)) return false;
+  // ...and its acquisition team can take the book on (rivals.ts packageRoom).
+  if (!packageRoom(r, s.month, bbls.length)) return false;
   const recs = bbls.map((b) => resolveRec(parcels, s, b)).filter(Boolean) as ParcelRecord[];
   if (!(packageFit(s, parcels, r, recs, distress) > 0)) return false;
   const { debt, equity } = packageFinance(s, parcels, r, bbls, price);
@@ -589,6 +591,8 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           (winner.heldSince ??= {})[b] = s.month;
           s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
         }
+        // one transaction, every building's diligence: the team works the book off (rivals.ts packageRoom)
+        notePackage(winner, p.bbls.filter((b) => winner.bbls.includes(b)), s.month);
         if (p.player) {
           s.news.unshift({
             q: s.month, kind: "deal",

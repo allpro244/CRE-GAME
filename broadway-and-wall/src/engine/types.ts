@@ -3498,6 +3498,8 @@ export interface Rival {
    * raise at a time.
    */
   fundRaise?: { m: number; target: number };
+  /** Deeds bought in a package, and the month the acquisition team has worked them all (rivals.ts notePackage, packageRoom); until then each holds a place in the team's hands. */
+  pkgWorkTo?: Record<string, number>;
   /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
   ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */

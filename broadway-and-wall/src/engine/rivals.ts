@@ -892,6 +892,7 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
   // office and a private-equity fund, and it cannot be modelled without
   // knowing how long each building has actually been owned.
   (to.heldSince ??= {})[bbl] = s.month;
+  if (to.pkgWorkTo) delete to.pkgWorkTo[bbl];
 }
 
 /**
@@ -2502,13 +2503,56 @@ export function boughtLastYear(r: Rival, month: number): number {
  */
 export function dealRoom(r: Rival, month: number): number {
   if (!r.sheet) return Infinity;
-  const n = dealsPerYear(r.sheet);
+  const t = teamLoad(r, month);
+  return Math.max(0, Math.min(t.n - t.yr, t.slots - t.recent));
+}
+
+/**
+ * WHAT THE ACQUISITION TEAM HAS ON (dealRoom, packageRoom): its year's count
+ * `n`, the deals it works at once (`slots`, a quarter of a year's), the deeds
+ * it took in the last twelve months (`yr`) and the deeds still in its hands
+ * now (`recent`): a single deal for DEAL_WORK_M from its deed, a package's
+ * deeds until its work is done (notePackage).
+ */
+function teamLoad(r: Rival, month: number): { n: number; slots: number; yr: number; recent: number } {
+  const n = dealsPerYear(r.sheet!);
   let yr = 0, recent = 0;
-  for (const m of Object.values(r.heldSince ?? {})) {
+  for (const [b, m] of Object.entries(r.heldSince ?? {})) {
     if (month - m < 12) yr++;
-    if (month - m < DEAL_WORK_M) recent++;
+    const to = r.pkgWorkTo?.[b];
+    if (to !== undefined ? month < to : month - m < DEAL_WORK_M) recent++;
   }
-  return Math.max(0, Math.min(n - yr, Math.ceil(n * DEAL_WORK_M / 12) - recent));
+  return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr, recent };
+}
+
+/**
+ * CAN THE TEAM TAKE ON A PACKAGE OF `k` DEEDS NOW (2026-11-30). A portfolio
+ * is one transaction — one letter, one contract, one committee — but its
+ * diligence is every building's: title, survey, environmental, condition and
+ * the leases, repeated for each asset [S~: AZ Big Media, "A due diligence
+ * checklist for commercial real estate portfolio acquisitions"; Akin Gump,
+ * portfolio-sale issues on top of a single-asset sale's], and each deed is a
+ * closing. So it needs one free slot to start, and room in the year's count
+ * for all k deeds; the team then works the k buildings at its own pace,
+ * `slots` at a time (notePackage), and starts nothing else meanwhile — the
+ * longer underwriting a portfolio takes, paid in the team's time. Portfolio
+ * buyers were held to nothing: measured (seed 12007, months 1-120, the
+ * player idle) Ferro Construction, a seven-a-year merchant builder, took 4,
+ * 8, 5, 7 and 8 deeds in packages at months 49, 75, 85, 87 and 107 — twelve
+ * in one quarter — and Harbour Employees' Pension, four a year, eight in
+ * month 96.
+ */
+export function packageRoom(r: Rival, month: number, k: number): boolean {
+  if (!r.sheet) return true;
+  const t = teamLoad(r, month);
+  return t.n - t.yr >= k && t.slots - t.recent >= 1;
+}
+
+/** A package's deeds stay in the team's hands until it has worked them all, `slots` at a time over DEAL_WORK_M each (packageRoom). Mutates the firm. */
+export function notePackage(r: Rival, bbls: string[], month: number): void {
+  if (!r.sheet || !bbls.length) return;
+  const to = month + DEAL_WORK_M * Math.ceil(bbls.length / teamLoad(r, month).slots);
+  for (const b of bbls) (r.pkgWorkTo ??= {})[b] = to;
 }
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
 export const DEAL_WORK_M = 3;
@@ -4313,6 +4357,7 @@ export function forgetDeed(r: Rival, bbl: string) {
   // settle them first — see takeJv.
   if (r.jvs) delete r.jvs[bbl];
   if (r.heldSince) delete r.heldSince[bbl];
+  if (r.pkgWorkTo) delete r.pkgWorkTo[bbl];
   if (r.extendedTo) delete r.extendedTo[bbl];
   if (r.deliveredM) delete r.deliveredM[bbl];
 }

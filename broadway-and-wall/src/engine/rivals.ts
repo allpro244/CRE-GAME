@@ -3260,11 +3260,26 @@ function streetQuartileEquity(s: GameState): number | undefined {
  */
 function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
   const { product, pitch } = firmEntryPitch(s);
-  if (!(product > 0 && pitch > 0)) return;
+  if (!(product > 0 && pitch > 0)) {
+    // A RAISE IN FLIGHT DIES WITH THE WINDOW, as a first close's does
+    // (maybeNewFirm): the LPs who were leaning in when buildings out-earned
+    // the money do not close once they stop doing so.
+    for (const r of livingRivals(s)) {
+      if (!r.fundRaise) continue;
+      delete r.fundRaise;
+      s.news.unshift({ q: s.month, kind: "event", text: `${r.name} has shelved its fund raise: the street is not backing real estate funds right now.` });
+    }
+    return;
+  }
   const street = streetFiveYearReturn(s);
   const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined);
   const pool = investorPool(s);
   for (const r of livingRivals(s)) {
+    // A SPONSOR'S FUND ON THE ROAD closes when its time is up (below).
+    if (r.fundRaise) {
+      if (s.month - r.fundRaise.m >= RAISE_M) closeSponsorFund(s, r, raising(r));
+      continue;
+    }
     if (!raising(r)) continue;
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
@@ -3297,35 +3312,76 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
       s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
       continue;
     }
-    // A SPONSOR'S FUND, on the ladder
+    // A SPONSOR'S FUND, on the ladder. It goes on the road (2026-11-30); it
+    // does not close the month the trigger trips.
+    //
+    // NOT UNTIL THE LAST ONE IS LARGELY SPENT. The trigger above reads the
+    // whole firm; the LPA's successor-fund clause reads the fund: no new fund
+    // until the current one has invested or reserved 70-80% of its
+    // commitments or its investment period has ended [S: ILPA Principles 3.0
+    // (2019); Proskauer, "Successor Funds" (2021)] — the same 25% the trigger
+    // uses, read off the fund's own ledger (fundDeployed), and the same
+    // period the player's vehicle runs (fund.ts FUND_INVEST_M, ended early by
+    // its LPs' review, rivalPeriodOpen). A firm with no ledger — the opening
+    // roster, mid-life and fully invested — has only the firm's own test.
+    if (r.uncalled !== undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0
+      && rivalPeriodOpen(s, r) && r.fundDeployed < (1 - SUCCESSOR_DRY_SHARE) * r.fundSize!) continue;
     if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;
     const rec = fiveYearReturn(s, r);
     const w = rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
-    const want = prior * w;
-    const equity = Math.round(Math.min(want, bandAvail));
-    if (!(equity > 0) || equity < 0.25 * prior) continue;
-    drawRivalRaise(s, equity, ids);
-    // Commitments, not cash: the reserve is held back for follow-ons, the
-    // middle of the 30-50% practice the founders' first close draws from.
-    const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
-    r.cash += equity - uncalled;
-    r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
-    r.fundSize = equity;
-    r.fundM = s.month;
-    // A new fund, a new ledger and a new investment period for its LPs to review.
-    r.fundDeployed = 0;
-    delete r.fundEndM;
-    r.funds = (r.funds ?? 1) + 1;
-    // in the words of the money it is
-    const what = r.style === "reit" ? `completed a share offering of ${money(equity)}`
-      : r.style === "core" ? `took in ${money(equity)} of new commitments`
-      : r.style === "family" ? `drew ${money(equity)} more from the family`
-      : `closed its Fund ${r.funds} at ${money(equity)}`;
-    milestone(s, r, r.style === "reit" || r.style === "core" || r.style === "family" ? `Raised ${money(equity)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})` : `Closed Fund ${r.funds} at ${money(equity)}`);
-    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
+    const want = Math.round(prior * w);
+    // The LPs it would pitch have to be there to pitch (a raise too small to
+    // be a fund is not a raise: the founders' quarter-of-a-close rule).
+    if (!(want > 0) || Math.min(want, bandAvail) < 0.25 * prior) continue;
+    // ON THE ROAD FOR AS LONG AS A FUND TAKES TO RAISE: RAISE_M, the time a
+    // first close takes (maybeNewFirm) [S~: Preqin, closed-end real estate
+    // funds 14.2-19.8 months to a final close, 2010-2015]. Measured before
+    // (seed 12007, months 1-120, the player idle): a sponsor whose dry powder
+    // fell under the trigger closed a fund that same month, so the raise was
+    // as fast as the deals that spent it — Chandler & Roe closed funds at
+    // months 52 and 63, Stonecutter at 24 and 36, Ferro at 49 and 62; 21
+    // sponsor closes, $195M. After: 12, $151M, the closest pair 16 months
+    // apart (a $2.5M fund 75% invested in its first deal, which the clause
+    // allows).
+    r.fundRaise = { m: s.month, target: want };
+    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} is on the road raising its Fund ${(r.funds ?? 1) + 1}, a ${money(want)} target.` });
   }
+}
+
+/**
+ * A SPONSOR'S FUND COMES OFF THE ROAD (maybeSuccessorFunds): RAISE_M months
+ * after launch it closes at what the pools its band opens hold now, up to the
+ * target — nothing is drawn from them before the close, as with a
+ * deal-by-deal raise (raise.ts) — or it fails: the sponsor is in trouble
+ * (`ok` false: its LPs do not close into a stressed firm), or the money left
+ * is under a quarter of the last fund (the founders' rule).
+ */
+function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
+  const target = r.fundRaise!.target;
+  delete r.fundRaise;
+  const ids = INVESTOR_TYPES.filter((t) => bandIdx(rivalBand(s, r)) >= bandIdx(t.band)).map((t) => t.id);
+  const prior = r.fundSize ?? Math.max(0, eqOf(r));
+  const equity = ok ? Math.round(Math.min(target, ids.reduce((a, id) => a + poolLeft(s, id), 0))) : 0;
+  if (!(equity > 0) || equity < 0.25 * prior) {
+    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} came off the road without a fund: ${ok ? "its investors had committed elsewhere" : "its investors would not close into a firm in trouble"}.` });
+    return;
+  }
+  drawRivalRaise(s, equity, ids);
+  // Commitments, not cash: the reserve is held back for follow-ons, the
+  // middle of the 30-50% practice the founders' first close draws from.
+  const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
+  r.cash += equity - uncalled;
+  r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
+  r.fundSize = equity;
+  r.fundM = s.month;
+  // A new fund, a new ledger and a new investment period for its LPs to review.
+  r.fundDeployed = 0;
+  delete r.fundEndM;
+  r.funds = (r.funds ?? 1) + 1;
+  milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
+  s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
 }
 /**
  * THE TOWN'S BUILT STOCK AT ITS APPRAISAL: every income deed in the city at

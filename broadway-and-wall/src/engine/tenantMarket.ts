@@ -225,26 +225,17 @@ const RAISE = 0.06;
 const STRESS_MOVE = 1.5, STRESS_RES = 0.96;
 
 /**
- * SHOPS AND SHEDS: PRICING BY PATIENCE (the rule office used before the
- * month-dark trade). Space sitting past the landlord's patience sweetens the
- * package, then cuts the face; space letting fast takes it back.
- *   PKG_STEP     a point a month for each patience past, up to three — so
- *                space a year dark reaches the deepest package within the
- *                year, the pace gateway free rent moved in 2020-21 [K].
- *   CUT_DEEP     the steepest a face falls in a month, once the package is at
- *                its deepest and the space has sat three patiences past:
- *                -18.6% a year, the Houston 1983-87 office rate [S]; a third
- *                of it for each patience past, before.
+ * A LANDLORD'S OWN CLOCK (shops and sheds). Pricing by patience retired
+ * 2026-11-30 (every class reviews its ask on the market's clock, `reviewAsk`);
+ * the clock a landlord learns from its own lettings is still kept.
  *   LET_MEMORY   lettings over which a landlord learns how long a vacancy
- *                takes: about twenty — patience is slow to change [K].
- *   MONTHS_ON_MARKET  the patience before its own lettings teach it: the
+ *                takes: about twenty, patience is slow to change [K].
+ *   MONTHS_ON_MARKET  the clock before its own lettings teach it: the
  *                months available space spends on the market in an ordinary
  *                US market, ten months for shops and six for sheds (CoStar and
  *                CBRE months-on-market series, 2010s) [S~]; office's entry (a
  *                year) opens a book and is otherwise unread.
  */
-const PKG_STEP = 0.01;
-const CUT_DEEP = 0.0155;
 const LET_MEMORY = 20;
 const MONTHS_ON_MARKET: Record<Comm, number> = { office: 12, retail: 10, industrial: 6 };
 export function searchMonths(k: Comm): number {
@@ -404,7 +395,13 @@ export function postedEff(L: LandlordAsk, _e: Econ, _k: Comm, _mkt: number, _sit
  * so the trade's ε are scaled by.
  */
 export function reviewAsk(L: LandlordAsk, e: Econ, k: Comm, mkt: number, opts: { m: number; monthsToLet: number; darkM?: number; stressed: boolean; infl12: number; holdFace?: boolean; going?: number }): void {
-  if (k !== "office") return reviewAskByPatience(L, e, k, mkt, opts);
+  // ONE RULE FOR EVERY CLASS (2026-11-30). Shops and sheds reviewed their
+  // asks against their own learned patience (L.t, the running mean of their
+  // own months to let), so in a glut a landlord learned that sitting dark was
+  // normal and stopped cutting: measured, seed 12007, industrial vacancy went
+  // 5.5% -> 20% over 40 months with the asking rent flat. They now take the
+  // office rule: the market's months to let against the best months to let
+  // for their tenants' price sensitivity (askElasticity: KEEN_POW, TASTE).
   if (L.m >= opts.m) return;
   const months = Math.max(1, Math.min(12, opts.m - L.m));
   L.m = opts.m;
@@ -497,7 +494,10 @@ export function noteLetting(L: LandlordAsk, k: Comm, tom: number, share: number,
   // trade no longer prices full buildings (`reviewAsk`), so this is the only
   // evidence a full office has that it asks too little — the same raise
   // shops and sheds take.
-  if (k === "office") {
+  // (every class, 2026-11-30: a raise against the landlord's own learned
+  // patience read an ordinary letting in a glut as "fast" and put rents up
+  // while vacancy rose; a raise is for space that lets the month it is shown)
+  {
     if (tom === 0 && share >= 1 && !holdFace) {
       if (L.c > 0) L.c = Math.max(0, L.c - PKG_TAKE);
       else L.a = +(L.a * Math.exp(RAISE)).toFixed(2);
@@ -523,48 +523,11 @@ export function noteLetting(L: LandlordAsk, k: Comm, tom: number, share: number,
  * would leave a suite it is sitting in), spread over the term — and less
  * again when it needs the cash.
  */
-export function reservation(L: LandlordAsk, k: Comm, post: number, termM: number, sitting: boolean, stressed: boolean, monthsToLet: number): number {
-  const wait = (k === "office" ? monthsToLet : L.t) + (sitting ? MAKE_READY_M[k] : 0);
+export function reservation(_L: LandlordAsk, k: Comm, post: number, termM: number, sitting: boolean, stressed: boolean, monthsToLet: number): number {
+  const wait = monthsToLet + (sitting ? MAKE_READY_M[k] : 0);
   return post * Math.max(0.4, 1 - wait / Math.max(12, termM)) * (stressed ? STRESS_RES : 1);
 }
 
-/**
- * ONE MONTH OF A SHOP OR SHED LANDLORD'S BOOK: costs passed through, face and
- * package pulled toward the comps, and — space sitting past its patience —
- * the package sweetened, then the face cut (both faster when its loan is in
- * trouble). Space to let within its patience follows the comps up, not down
- * (the comps are the cheap end of what was on offer); a full building passes
- * its costs through and does not chase the comps.
- */
-function reviewAskByPatience(L: LandlordAsk, e: Econ, k: Comm, mkt: number, opts: { m: number; darkM?: number; stressed: boolean; infl12: number; holdFace?: boolean }): void {
-  if (L.m >= opts.m) return;
-  const months = Math.max(1, Math.min(12, opts.m - L.m));
-  L.m = opts.m;
-  const comps = compsFace(e, mkt, k), pull = Math.min(1, months / COMPS_M);
-  if (!(L.a > 0) || !Number.isFinite(L.a)) L.a = comps > 0 ? comps : 1;
-  if (!(L.t > 0)) L.t = searchMonths(k);
-  const toComps = comps > 0 ? (Math.log(comps) - Math.log(L.a)) * pull : 0;
-  let d = 0;
-  if (opts.darkM !== undefined && opts.darkM <= L.t) {
-    // (no pull up to the comps on space that has only not yet failed to let: see `reviewAsk`)
-    d += (opts.infl12 / 12) * months;
-  } else if (opts.darkM !== undefined) {
-    d += Math.min(0, toComps);
-    const push = Math.min(3, (opts.darkM - L.t) / Math.max(1, L.t)) * (opts.stressed ? STRESS_MOVE : 1) * months;
-    // the face takes its share of the cut (FACE_SHARE), the package the rest
-    if (L.c < PKG_MAX) {
-      const cut = PKG_STEP * push;
-      L.c = Math.min(PKG_MAX, L.c + (opts.holdFace ? 1 : 1 - FACE_SHARE) * cut);
-      if (!opts.holdFace) d -= FACE_SHARE * cut;
-    }
-    else if (!opts.holdFace) d -= CUT_DEEP * push / 3;
-  } else {
-    d += (opts.infl12 / 12) * months;
-    L.c *= 1 - pull;
-  }
-  L.c = Math.max(0, Math.min(PKG_MAX, L.c));
-  L.a = +(L.a * Math.exp(Math.max(-0.2, Math.min(0.2, d)))).toFixed(2);
-}
 // ---------------------------------------------------------------- where firms are
 
 /** A point in metres (local projection of a parcel's centroid). */

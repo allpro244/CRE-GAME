@@ -2501,9 +2501,9 @@ export function boughtLastYear(r: Rival, month: number): number {
  * any three months than that; its year's count still holds. Infinity for a
  * firm the rounds hold to no count (no sheet).
  */
-export function dealRoom(r: Rival, month: number): number {
+export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
   if (!r.sheet) return Infinity;
-  const t = teamLoad(r, month);
+  const t = teamLoad(s, r, exceptBbl);
   return Math.max(0, Math.min(t.n - t.yr, t.slots - t.recent));
 }
 
@@ -2513,16 +2513,41 @@ export function dealRoom(r: Rival, month: number): number {
  * it took in the last twelve months (`yr`) and the deeds still in its hands
  * now (`recent`): a single deal for DEAL_WORK_M from its deed, a package's
  * deeds until its work is done (notePackage).
+ *
+ * ...AND EVERY CONTRACT IT HAS SIGNED AND NOT YET CLOSED (2026-11-30). A
+ * signed deal is the team's from the signature: the diligence and the
+ * closing are the work. Counted only once the deed was stamped, a contract
+ * left its slot free until the round, so a firm that signed at its number
+ * on a listing (actions.ts buyListing, li.final) or under contract on your
+ * building (acceptBid, sale.offer.contract) could fill the slot on the tape
+ * in between and close one deal over its quarter — and the closing paths
+ * (rivalBuys' named buyer, rivalCanClose) did not ask. The same contracts
+ * contractedEquity holds the money for, other than `exceptBbl` (the deed
+ * being asked about).
  */
-function teamLoad(r: Rival, month: number): { n: number; slots: number; yr: number; recent: number } {
+function teamLoad(s: GameState, r: Rival, exceptBbl?: string): { n: number; slots: number; yr: number; recent: number } {
   const n = dealsPerYear(r.sheet!);
   let yr = 0, recent = 0;
   for (const [b, m] of Object.entries(r.heldSince ?? {})) {
-    if (month - m < 12) yr++;
+    if (s.month - m < 12) yr++;
     const to = r.pkgWorkTo?.[b];
-    if (to !== undefined ? month < to : month - m < DEAL_WORK_M) recent++;
+    if (to !== undefined ? s.month < to : s.month - m < DEAL_WORK_M) recent++;
   }
-  return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr, recent };
+  const signed = contractsSigned(s, r, exceptBbl);
+  return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + signed, recent: recent + signed };
+}
+/** The firm's signed, unclosed contracts (teamLoad): a number that beat your best and final, and your building under contract to it. */
+function contractsSigned(s: GameState, r: Rival, exceptBbl?: string): number {
+  let k = 0;
+  for (const li of s.listings ?? []) {
+    const f = li.final;
+    if (f && f.firmId === r.id && f.px !== undefined && f.lost !== undefined && f.m >= s.month - 1 && li.bbl !== exceptBbl) k++;
+  }
+  for (const h of Object.values(s.holdings ?? {})) {
+    const o = h.sale?.offer;
+    if (o?.contract && o.firmId === r.id && h.bbl !== exceptBbl) k++;
+  }
+  return k;
 }
 
 /**
@@ -2542,16 +2567,16 @@ function teamLoad(r: Rival, month: number): { n: number; slots: number; yr: numb
  * in one quarter — and Harbour Employees' Pension, four a year, eight in
  * month 96.
  */
-export function packageRoom(r: Rival, month: number, k: number): boolean {
+export function packageRoom(s: GameState, r: Rival, k: number): boolean {
   if (!r.sheet) return true;
-  const t = teamLoad(r, month);
+  const t = teamLoad(s, r);
   return t.n - t.yr >= k && t.slots - t.recent >= 1;
 }
 
 /** A package's deeds stay in the team's hands until it has worked them all, `slots` at a time over DEAL_WORK_M each (packageRoom). Mutates the firm. */
 export function notePackage(r: Rival, bbls: string[], month: number): void {
   if (!r.sheet || !bbls.length) return;
-  const to = month + DEAL_WORK_M * Math.ceil(bbls.length / teamLoad(r, month).slots);
+  const to = month + DEAL_WORK_M * Math.ceil(bbls.length / Math.ceil(dealsPerYear(r.sheet) * DEAL_WORK_M / 12));
   for (const b of bbls) (r.pkgWorkTo ??= {})[b] = to;
 }
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
@@ -6354,6 +6379,8 @@ export function rivalCanClose(
   if (r.failedM !== undefined || r.stressMs) return false;
   if (ownerOf(s, rec.bbl) === r) return false;
   if (r.sheet && fitOf(s, parcels, r, rec, distress) <= 0) return false;
+  // a free place in its acquisition team, as rivalBuys asks at the closing
+  if (dealRoom(s, r, rec.bbl) <= 0) return false;
   const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
   const fin = closingFinance(s, parcels, r, price, acquisitionLoan(s, rec, price)(r, ci));
   return r.cash - contractedEquity(s, r, rec.bbl) + fin.call + fin.draw >= fin.need;
@@ -6496,6 +6523,15 @@ export function rivalBuys(
     // A hard rule is not waived because the firm was asked: an ONLY-office
     // shop does not close on a warehouse whoever rang it.
     if (prefer.sheet && fitOf(s, parcels, prefer, rec, !!s.listings.find((l) => l.bbl === rec.bbl)?.distress) <= 0) return null;
+    // ...nor its acquisition team's capacity (dealRoom): a firm that bid, was
+    // rung or signed still needs a free place in its team to close. This
+    // path skipped it, and the firms an owner's call reached (offmarket.ts)
+    // closed past it: seed 12007, months 1-60, the player idle, 7 of 45
+    // off-market deeds took a firm over its quarter's count and 7 over its
+    // year's — Harbor Point (seven a year, two at once) its third deal in
+    // three months at month 3, Beacon Net Lease (two a year) its third in
+    // twelve at month 7.
+    if (dealRoom(s, prefer, rec.bbl) <= 0) return null;
     const fin0 = drawFor(prefer);
     if (prefer.cash + fin0.call + fin0.draw < fin0.need) return null;
   }
@@ -6504,7 +6540,7 @@ export function rivalBuys(
     const st = paramsOf(r);
     if (st.classes && !st.classes.includes(rec.class)) return false;
     // CAPACITY: a small shop digests two deals a year, a platform eight.
-    if (dealRoom(r, s.month) <= 0) return false;
+    if (dealRoom(s, r, rec.bbl) <= 0) return false;
     // ...AND NOT BELOW ITS TICKET. A lot is sized by the job it carries: the
     // dirt is the land share of value the rest of the engine uses (tax.ts
     // LAND_SHARE_TYPICAL, Case 2007: land 31% of US real estate value), read

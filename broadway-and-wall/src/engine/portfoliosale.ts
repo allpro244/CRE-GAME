@@ -453,7 +453,7 @@ export function packageCanClose(
   if (r.failedM !== undefined || r.stressMs) return false;
   if (bbls.some((b) => ownerOf(s, b) === r)) return false;
   // ...and its acquisition team can take the book on (rivals.ts packageRoom).
-  if (!packageRoom(r, s.month, bbls.length)) return false;
+  if (!packageRoom(s, r, bbls.length)) return false;
   const recs = bbls.map((b) => resolveRec(parcels, s, b)).filter(Boolean) as ParcelRecord[];
   if (!(packageFit(s, parcels, r, recs, distress) > 0)) return false;
   const { debt, equity } = packageFinance(s, parcels, r, bbls, price);

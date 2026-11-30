@@ -634,7 +634,7 @@ export function acceptPortfolioBid(
     ? (s.rivals ?? []).find((r) => r.id === bid.firmId)
     : livingRivals(s).find((r) => r.name === bid.name);
   if (!firm0 || firm0.failedM !== undefined) return { s, err: `${bid.name} is not on the street any more — there is nobody to close with.` };
-  if (!packageRoom(firm0, s.month, ps.bbls.filter((b) => s.holdings[b]).length)) {
+  if (!packageRoom(s, firm0, ps.bbls.filter((b) => s.holdings[b]).length)) {
     return { s, err: `${bid.name}'s acquisitions team has taken on other deals since it bid and cannot work the book now.` };
   }
   if (!packageCanClose(s, parcels, firm0, ps.bbls.filter((b) => s.holdings[b]), bid.price)) {

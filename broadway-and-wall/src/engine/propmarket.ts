@@ -554,7 +554,7 @@ function pursuits(s: GameState, parcels: ParcelTable, opening = false): Map<stri
   // set first: the rounds below ask for it again
   PURSUIT.set(s, { m: s.month, by });
   const firms = livingRivals(s).filter((r) => r.sheet && !r.stressMs && r.failedM === undefined && r.homeBy === undefined);
-  for (const r of firms) by.set(r.id, { k: dealRoom(r, s.month), list: [] });
+  for (const r of firms) by.set(r.id, { k: dealRoom(s, r), list: [] });
   for (const li of s.listings ?? []) {
     if (li.halfBuilt || s.holdings?.[li.bbl]) continue;
     const rec = resolveRec(parcels, s, li.bbl);
@@ -653,7 +653,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (!hearsOfListing(s, r, li)) continue;
     const st = paramsOf(r);
     if (st.classes && !st.classes.includes(rec.class)) continue;
-    if (dealRoom(r, s.month) <= 0) continue;
+    if (dealRoom(s, r, rec.bbl) <= 0) continue;
     if (li.ask < minTicket(r)) continue;
     if (distress && r.sheet && r.sheet.distress < 25) continue;
     // WHO GOES TO THE COURTHOUSE (2026-11-06). An open-outcry foreclosure
@@ -1694,7 +1694,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
     && recs.every((rec) => !paramsOf(r).classes || paramsOf(r).classes!.includes(rec.class))
     && (!r.sheet || recs.every((rec) => fitOf(s, parcels, r, rec, distress) > 0))
     // ONE TRANSACTION, EVERY BUILDING'S DILIGENCE: a team with room for the book (rivals.ts packageRoom)
-    && packageRoom(r, s.month, recs.length));
+    && packageRoom(s, r, recs.length));
   const n = firms.length;
   const out: PackageBid[] = [];
   for (const r of firms) {
@@ -1969,7 +1969,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     const p = paramsOf(r);
     if (!(p.build > 0) && !landBanker(r)) continue;
     if (p.classes && !p.classes.includes("land") && !(p.build > 0)) continue;
-    if (dealRoom(r, s.month) <= 0) continue;
+    if (dealRoom(s, r, rec.bbl) <= 0) continue;
     if (r.sheet && fitOf(s, parcels, r, rec, !!li.distress) <= 0) continue;
     room.push(r);
   }

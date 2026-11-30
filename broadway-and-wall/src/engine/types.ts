@@ -240,11 +240,12 @@ export interface Tenant {
    */
   leavingFor?: string;
   /**
-   * THE MONTH YOU TURNED THEM DOWN. A tenant who asked for relief and did not
-   * get it does not forget it: they run leaner, they fail more (see pFail),
-   * and when the lease finally rolls they remember who held the paper over
-   * them. Clears from relevance after two years — businesses recover, and so
-   * do relationships.
+   * THE MONTH YOU TURNED THEM DOWN (relief or a surrender declined). Shown on
+   * the rent roll as "strained" for two years. It moves nothing by itself:
+   * what a decline does is keep the rent on the firm's books (tenantBooks.ts
+   * tickTenantFin), which is what raises its odds of failing against a grant.
+   * (A 0.72 renewal "memory" that never entered the renewal odds was retired
+   * 2026-11-30: leasing.ts renewalIntent says why.)
    */
   strainedM?: number;
   /**

@@ -1235,8 +1235,7 @@ export interface RenewalRead { p: number; why: string[] }
  * the desk's screen, and a read that rolls a die moves the world it reads.
  * What is left here is what the street's comparison does not see: how you run
  * the building and the state of its plant, their trade, whether the space still
- * fits, their covenant and tenure, the corner's capacity and a declined relief
- * letter.
+ * fits, their covenant and tenure.
  *
  * The comparison's neutral is the street's own renewal rate at market rent
  * (55-75% of expiring space by class, the lease-expiry studies), where the
@@ -1260,30 +1259,27 @@ export function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Te
     : need < t.sf * 0.78 ? 0.88 : 1;
   const fCred = t.credit === 2 ? 1.06 : t.credit === 0 ? 0.94 : 1;
   const fTen = 1 + 0.05 * Math.min(2, (s.month - t.startM) / 120);
-  // AND A BUILDING CANNOT HOLD MORE THAN ITS CORNER SUPPORTS.
-  //
-  // supportableOcc caps who will MOVE IN; on its own that is only half an
-  // equilibrium, and the acceptance run proved it — gated on arrivals alone
-  // the worst corner in town still ground its way to 92% over twelve years,
-  // one expansion and one renewal at a time, because nothing ever pushed back.
-  // An equilibrium needs both sides: a building sitting above what its address
-  // supports is holding tenants it did not really win, and it loses them at
-  // the roll. That is what the number means — the occupancy where the people
-  // arriving and the people leaving finally balance.
-  const legSf = useRentableSf(rec, use);
-  const occNow = legSf > 0
-    ? h.tenants.reduce((a, x) => a + ((x.use ?? rec.class) === use ? x.sf : 0), 0) / legSf
-    : 0;
-  const stretched = occNow - supportableOcc(s.econ, rec, use);
-  const fFull = stretched > 0 ? clampL(1 - 1.7 * stretched, 0.55, 1) : 1;
-  // THE RENEWAL REMEMBERS THE RELIEF LETTER. A tenant who asked for help and
-  // was refused — or ignored — spends the rest of the term knowing exactly
-  // who holds the paper over them, and when it finally rolls they take the
-  // meeting across town first. Two years of memory, like the strain itself.
-  const fStrain = t.strainedM !== undefined && s.month - t.strainedM < 24 ? 0.72 : 1;
+  // TWO REASONS THAT NEVER COUNTED ARE GONE (2026-11-30). This read listed
+  // "rent was a stretch for them" (the building fuller than supportableOcc,
+  // fFull) and "their rent relief request was declined" (fStrain, 0.72 for two
+  // years) among a leaver's reasons, but neither was ever multiplied into `p`
+  // (absent from the product since the repo's first commit, 667695dd), so the
+  // desk and the news named reasons that changed nothing. Neither was made to
+  // count, because neither belongs in the one rulebook:
+  //  - fFull was the exit half of an equilibrium whose entry half was a gate
+  //    on arrivals at supportableOcc; that law is deleted (2026-11-11,
+  //    absorption.ts: a tour is a firm that chose the building from the
+  //    street's own shortlist). Counted now it would shed tenants from the
+  //    player's building at a corner where the street's building beside it
+  //    sheds none, and charge the address twice (`stayOdds` already weighs the
+  //    address in the firm's worth, overallScore), on 1.7 / 0.55 that no
+  //    source sets.
+  //  - fStrain was a fixed 0.72 of goodwill that no street landlord can incur
+  //    (no street tenant writes for relief): the same squeezed firm at full
+  //    rent would renew at 72% the odds in the player's building only. What a
+  //    decline does is simulated already: the rent stays on the firm's books
+  //    (tenantBooks.ts tickTenantFin -> tenantSqueeze, finGrade, insolvency).
   const why: { s: string; w: number }[] = [];
-  if (fFull < 0.97) why.push({ s: "rent was a stretch for them", w: 1 - fFull });
-  if (fStrain < 1) why.push({ s: "their rent relief request was declined", w: 1 - fStrain });
   if (fSvc < 0.95) why.push({ s: "unhappy with building operations", w: 1 - fSvc });
   if (fSvc > 1.10) why.push({ s: "satisfied with building operations", w: fSvc - 1 });
   if (fCond < 0.98) why.push({ s: `the plant is ${h.condition}`, w: 1 - fCond });
@@ -3214,8 +3210,9 @@ export function buildSpecSuites(
  * ANSWER A TENANT'S RELIEF LETTER. Grant: the lease reprices to their number
  * and the term extends — a blend-and-extend signed from their side of the
  * table, with a lawyer's bill and no brokerage, because nobody toured
- * anything. Decline: the paper stands, the tenant runs strained (see pFail),
- * and the renewal will remember. Both outcomes are said out loud.
+ * anything. Decline: the paper stands and the rent stays on the tenant's
+ * books (tenantBooks.ts), which is its risk of failing. Both outcomes are said
+ * out loud.
  */
 export function answerAsk(
   s: GameState, parcels: ParcelTable, id: number, action: "grant" | "decline",

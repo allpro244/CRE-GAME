@@ -5498,8 +5498,18 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // and the lower half of the street shrank 2-6% a year in real terms
     // while the incumbents compounded. Operating partnerships and REITs pay
     // out most, not all, of their free cash and keep the rest to grow.
-    if (r.cash > reserve && !r.stressMs && !building && !swept && !investing) {
-      const out = Math.round((r.cash - reserve) * 0.10);
+    // MONEY PUT UP FOR A DEAL IS NOT SURPLUS (2026-11-30). The cheques its
+    // live bids and signed contracts hold (contractedEquity) stay in the
+    // account until they close or lapse, as the equity for its live jobs does
+    // (`building`). Paying them out left the bids standing on money that was
+    // gone: seed 12007, a developer with no book and $4.6M bid on eight of the
+    // player's buildings at once, cheques of $3.3M held between them, then
+    // paid out a tenth of everything over its reserve each month — $250-340K
+    // a month — and from the third month every one of the eight was a bid it
+    // could not close.
+    const surplus = r.cash - reserve - contractedEquity(s, parcels, r);
+    if (surplus > 0 && !r.stressMs && !building && !swept && !investing) {
+      const out = Math.round(surplus * 0.10);
       r.cash -= out;
       r.distributed = (r.distributed ?? 0) + out;
       r.distRecent = (r.distRecent ?? 0) + out;

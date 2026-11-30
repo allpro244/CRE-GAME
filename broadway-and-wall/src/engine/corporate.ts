@@ -36,7 +36,7 @@ function absorb(s: GameState, from: Rival, into: Rival) {
   if (s.portfolios) s.portfolios = s.portfolios.filter((p) => !p.bbls.some((b) => from.bbls.includes(b)));
   assumeBook(s, from, into);
   for (const j of s.cityJobs ?? []) if (j.firmId === from.id && !j.orphaned) j.firmId = into.id;
-  for (const bbl of [...from.bbls]) transferDeed(s, bbl, into, 0);
+  for (const bbl of [...from.bbls]) transferDeed(s, bbl, into, 0, false);
   into.cash += from.cash;
   if (from.uncalled !== undefined) into.uncalled = (into.uncalled ?? 0) + from.uncalled;
   into.basis = (into.basis ?? 0) + (from.basis ?? 0);
@@ -185,7 +185,7 @@ function successions(s: GameState, parcels: ParcelTable) {
       for (const b of half) {
         const row = rowOn(s, r, b);
         if (row) { row.obligorId = id; loanBookTouched(); }    // the mortgage goes with its building
-        transferDeed(s, b, twin, 0);
+        transferDeed(s, b, twin, 0, false);
       }
       twin.basis = Math.round((r.basis ?? 0) * half.length / Math.max(1, half.length + r.bbls.length));
       r.basis = Math.max(0, (r.basis ?? 0) - twin.basis);

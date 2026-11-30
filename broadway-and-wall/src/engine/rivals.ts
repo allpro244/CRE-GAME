@@ -871,7 +871,7 @@ export function canCarryAnother(s: GameState, r: Rival): boolean {
  * taken, a rescued frame added to the taker while the dead sponsor kept it.
  * Strip it from whoever has it, pay them if there is a price, then record it.
  */
-export function transferDeed(s: GameState, bbl: string, to: Rival, price: number) {
+export function transferDeed(s: GameState, bbl: string, to: Rival, price: number, deal = true) {
   for (const r of s.rivals ?? []) {
     if (r === to || !r.bbls.includes(bbl)) continue;
     // A deed that moves at a price is a sale like any other (firmSells: the
@@ -889,13 +889,19 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
   }
   const arrived = !to.bbls.includes(bbl);
   if (arrived) to.bbls.push(bbl);
+  // A deed that comes with a company (a merger, a take-private, a family's
+  // split: `deal` false) is not its acquisition team's deal: one corporate
+  // transaction, not a building's diligence and closing. Start the log
+  // before the hold clock is stamped, or the fallback (dealLog) reads the
+  // deed back in from heldSince.
+  if (!deal) to.deals ??= dealLog(to);
   // WHEN THE DEED ARRIVED. A hold period is the difference between a family
   // office and a private-equity fund, and it cannot be modelled without
   // knowing how long each building has actually been owned.
   (to.heldSince ??= {})[bbl] = s.month;
   // A deal for its team only if the deed came from somebody else: its own
   // building opening (jobDelivered) is not one.
-  if (arrived) noteDeal(to, bbl, s.month);
+  if (arrived && deal) noteDeal(to, bbl, s.month);
 }
 
 /**

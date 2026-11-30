@@ -96,5 +96,16 @@ r.heldSince.__first = g.month;
 E.noteDeal(r, "__first", g.month);
 check(r.deals.length === 1 && E.dealRoom(g, r) === idle - 1, `one deed, one place (log ${r.deals.length}, room ${idle} -> ${E.dealRoom(g, r)})`);
 
+console.log("\nA DEED THAT COMES WITH A COMPANY IS NOT THE TEAM'S DEAL\n");
+// A merger, a take-private or a family's split moves the deeds with the firm
+// (transferDeed, deal false): one corporate transaction, not a building's
+// diligence and closing.
+delete r.deals; r.heldSince = {};
+const before2 = E.dealRoom(g, r);
+const donor = E.livingRivals(g).find((x) => x !== r && x.bbls.length >= slots + 1);
+if (!donor) throw new Error("FAIL  no firm with a book to absorb on seed 12007");
+for (const b of [...donor.bbls]) E.transferDeed(g, b, r, 0, false);
+check(E.dealRoom(g, r) === before2 && (r.deals ?? []).length === 0, `${donor.name}'s ${donor.bbls.length === 0 ? "whole " : ""}book absorbed: room ${before2} -> ${E.dealRoom(g, r)}`);
+
 console.log(bad ? `\n${bad} FAILED` : "\ndeal-room: OK");
 process.exit(bad ? 1 : 0);

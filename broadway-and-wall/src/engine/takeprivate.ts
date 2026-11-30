@@ -671,7 +671,7 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     // mortgage, the line and the cranes move to the raider with the deeds.
     assumeBook(s, t, raider);
     for (const j of s.cityJobs ?? []) if (j.firmId === t.id && !j.orphaned) j.firmId = raider.id;
-    for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0);
+    for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0, false);
     syncDebt(s, raider);
     raider.cash += q.cash - q.ask - fees;
     // The equity the raider put into the target's buildings: the price and fees, less the cash it took over.

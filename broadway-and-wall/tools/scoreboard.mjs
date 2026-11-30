@@ -65,6 +65,35 @@ const pp = (x, d = 1) => Number.isFinite(x) ? `${x.toFixed(d)}pp` : "—";
 const x2 = (x) => Number.isFinite(x) ? x.toFixed(2) : "—";
 const cagr = (a, b, years) => (a > 0 && years > 0) ? Math.pow(Math.max(1, b) / a, 1 / years) - 1 : NaN;
 const inBand = (x, lo, hi) => Number.isFinite(x) && x >= lo && x <= hi;
+/**
+ * Legs of a series read as a zigzag: a leg is confirmed when the series moves
+ * `swing` or more from its last extreme, and the next one when it reverses by
+ * `swing` from the new extreme. Read on the 12-month trailing mean so a
+ * month's noise is not a turn. A one-way drift is one leg; a cycle is two+.
+ */
+function legs(series, swing) {
+  const m = [];
+  for (let i = 11; i < series.length; i++) m.push(mean(series.slice(i - 11, i + 1)));
+  let n = 0, dir = 0, hi = m[0], lo = m[0];
+  for (const x of m) {
+    if (!Number.isFinite(x)) continue;
+    if (dir >= 0 && x > hi) hi = x;
+    if (dir <= 0 && x < lo) lo = x;
+    if (dir <= 0 && x >= lo + swing) { dir = 1; n++; hi = x; }
+    else if (dir >= 0 && x <= hi - swing) { dir = -1; n++; lo = x; }
+  }
+  return n;
+}
+/** Worst fall from a running peak, as a share of the peak, on the year-end net worths (ex any resurrection stake). */
+function drawdown(nw) {
+  let peak = -Infinity, worst = 0;
+  for (const x of nw) {
+    const v = x.nwExInj;
+    if (v > peak) peak = v;
+    if (peak > 0) worst = Math.max(worst, (peak - v) / peak);
+  }
+  return worst;
+}
 
 // ---------------------------------------------------------------- the bands
 // Each band: [lo, hi] and the source, tagged [S] sourced / [D] derived from a
@@ -95,6 +124,13 @@ const BANDS = {
   // (Census HVS) about 6% to 11%, retail centres (REIS) about 7% to 11% [S]:
   // every class swung 4pp or more. Under 2.5pp in twenty years does not cycle [D].
   vacRange: [0.025, 0.25, "US 2000-2020 (CBRE office/industrial, Census HVS, REIS retail): every class swung 4pp+ in 20 years [S]; under 2.5pp does not cycle [D]; over 25pp is beyond any US metro on record [K]"],
+  // A range is not a cycle: a vacancy that drifts one way for twenty years has
+  // a range and no turn. In 2000-2020 every class above both rose and fell by
+  // a point or more on its annual average (office 8->17->12->17->12, industrial
+  // 7->11.5->9->14->4.5, HVS rental 8->10.6->6.8, REIS retail 7->11->9.8) [S],
+  // so a cycle is at least two legs — a rise and a fall — of 1pp or more on the
+  // 12-month mean [D].
+  vacSwing: { swing: 0.01, legs: 2, src: "US 2000-2020: every class both rose and fell 1pp+ on its annual average (CBRE office/industrial, Census HVS, REIS retail) [S]; a cycle = 2+ legs of 1pp on the 12-month mean [D]" },
   vacLevel: {
     office: [0.05, 0.20, "CBRE/REIS US office 1980-2024: 8-19%; metros 5-25% [S] (proof.mjs)"],
     retail: [0.04, 0.13, "REIS/CoStar US retail 1990-2024: 4-13% [S] (proof.mjs)"],
@@ -223,17 +259,18 @@ function board(runs) {
         const lo = Math.min(...s), hi = Math.max(...s), md = median(s);
         const atLow = s.filter((x) => x <= lo + 0.0025).length / s.length;
         const [blo, bhi] = BANDS.vacLevel[k];
-        if (!inBand(hi - lo, BANDS.vacRange[0], BANDS.vacRange[1]) || !inBand(md, blo, bhi)) ok = false;
-        parts.push(`${k} ${pc(lo)}–${pc(hi)} (range ${pp(100 * (hi - lo))}, median ${pc(md)}, ${pc(atLow, 0)} of months within 0.25pp of its low)`);
+        const n = legs(s, BANDS.vacSwing.swing);
+        if (!inBand(hi - lo, BANDS.vacRange[0], BANDS.vacRange[1]) || !inBand(md, blo, bhi) || n < BANDS.vacSwing.legs) ok = false;
+        parts.push(`${k} ${pc(lo)}–${pc(hi)} (range ${pp(100 * (hi - lo))}, median ${pc(md)}, ${n} legs of 1pp+, ${pc(atLow, 0)} of months within 0.25pp of its low)`);
       }
       detail.push(`seed ${r.seed}: ${parts.join(" · ")}`);
     }
     add({
       title: "Vacancy by class: does it cycle, and at what level",
-      measures: "the city's vacancy (econ.cityVac) every month of the hold world: lowest to highest over the run, and the median",
-      value: townRuns.map((r) => `seed ${r.seed}: ${CLASSES.map((k) => `${k[0].toUpperCase()} ${pp(100 * (Math.max(...r.town.vac[k]) - Math.min(...r.town.vac[k])))} @${pc(median(r.town.vac[k]), 0)}`).join(" ")}`).join(" | "),
-      band: `range ${pp(100 * BANDS.vacRange[0])}–${pp(100 * BANDS.vacRange[1], 0)}; median O ${CLASSES.map((k) => `${pc(BANDS.vacLevel[k][0], 0)}-${pc(BANDS.vacLevel[k][1], 0)}`).join(" / ")} (O/R/I/M)`,
-      src: `${BANDS.vacRange[2]}; levels: ${CLASSES.map((k) => BANDS.vacLevel[k][2]).join("; ")}`,
+      measures: "the city's vacancy (econ.cityVac) every month of the hold world: lowest to highest over the run, the median, and the legs (rises and falls of 1pp+) of its 12-month mean",
+      value: townRuns.map((r) => `seed ${r.seed}: ${CLASSES.map((k) => `${k[0].toUpperCase()} ${pp(100 * (Math.max(...r.town.vac[k]) - Math.min(...r.town.vac[k])))} @${pc(median(r.town.vac[k]), 0)} ${legs(r.town.vac[k], BANDS.vacSwing.swing)}L`).join(" ")}`).join(" | "),
+      band: `range ${pp(100 * BANDS.vacRange[0])}–${pp(100 * BANDS.vacRange[1], 0)}; ${BANDS.vacSwing.legs}+ legs (L) of ${pp(100 * BANDS.vacSwing.swing, 0)}; median ${CLASSES.map((k) => `${pc(BANDS.vacLevel[k][0], 0)}-${pc(BANDS.vacLevel[k][1], 0)}`).join(" / ")} (O/R/I/M)`,
+      src: `${BANDS.vacRange[2]}; ${BANDS.vacSwing.src}; levels: ${CLASSES.map((k) => BANDS.vacLevel[k][2]).join("; ")}`,
       verdict: !townRuns.length ? "NO DATA" : ok ? "PASS" : "WATCH",
       detail,
     });
@@ -282,23 +319,36 @@ function board(runs) {
       // a loss is "in a downturn" if a downturn month fell in the 24 months up to it (defaults trail the turn)
       const inDown = (m) => down.slice(Math.max(0, m - 24), m).some(Boolean);
       const lossIn = l.lost.filter((x) => inDown(x.m)).length;
-      return { seed, downN, months: T.rec.length, uLost: u.lost.length, uDeaths: u.deaths.length, lLost: l.lost.length, lossIn, lDeaths: l.deaths.length, lMonths: l.lost.map((x) => x.m), lDeathM: l.deaths.map((d) => d.m) };
+      return {
+        seed, downN, months: T.rec.length, uLost: u.lost.length, uDeaths: u.deaths.length, lLost: l.lost.length, lossIn, lDeaths: l.deaths.length, lMonths: l.lost.map((x) => x.m), lDeathM: l.deaths.map((d) => d.m),
+        uDD: drawdown(u.nw), lDD: drawdown(l.nw), lDebt: Math.max(0, ...l.nw.map((x) => x.debt ?? 0)),
+      };
     }).filter(Boolean);
+    // What leverage does in a downturn is arithmetic before it is anything else:
+    // equity under a loan moves by the value's move over (1 - LTV), so a levered
+    // owner's net worth must fall further than an unlevered owner's of the same
+    // picks in the same market [mechanism]. Losing the deed is the extreme form,
+    // and it is reported, not required: a mild downturn that meets no balloon
+    // takes no buildings in life either (2001: few CRE foreclosures; 1990-91 and
+    // 2009-11: many — FDIC QBP noncurrent CRE) [S]. A downturn in which the
+    // levered owner falls no further is a crunch where no price fell, or a loan
+    // that carried no risk: the smoke this line is for.
     const problems = [];
     for (const p of per) {
       if (p.uLost || p.uDeaths) problems.push(`seed ${p.seed}: the unlevered hold lost ${p.uLost} deeds`);
       if (p.lLost && p.lossIn < p.lLost / 2) problems.push(`seed ${p.seed}: ${p.lLost - p.lossIn} of ${p.lLost} levered losses came with no downturn in the 24 months before`);
-      if (p.downN >= 6 && p.lLost === 0) problems.push(`seed ${p.seed}: ${p.downN} downturn months and the levered hold lost nothing`);
+      if (p.downN >= 6 && p.lDebt > 0 && !(p.lDD > p.uDD)) problems.push(`seed ${p.seed}: ${p.downN} downturn months and the levered hold's worst fall (${pc(p.lDD)}) was no deeper than the unlevered one's (${pc(p.uDD)})`);
     }
-    const tested = per.some((p) => p.downN >= 6);
+    // untested: no downturn in the window, or the levered bot never borrowed (the bot not acting is not a pass)
+    const tested = per.some((p) => p.downN >= 6 && p.lDebt > 0);
     add({
-      title: "Leverage bites: the levered hold loses buildings in downturns, the unlevered one does not",
-      measures: "deeds that left involuntarily (exits marked forced: foreclosure, seizure, deed in lieu) in hold vs hold_lev, same seed; a downturn month = national recession or city jobs down 0.5%+ on a year earlier; a loss counts as a downturn loss if one fell in the 24 months before it",
-      value: per.map((p) => `seed ${p.seed}: levered lost ${p.lLost} (${p.lossIn} after a downturn; insolvent ${p.lDeaths}x), unlevered lost ${p.uLost}; ${p.downN}/${p.months} downturn months`).join(" | "),
-      band: "unlevered 0; levered > 0 when there is a downturn, and mostly after one",
-      src: "the mechanism itself: leverage is the risk that the refinancing cliff and the covenant test bite in a bad market (CLAUDE.md, what makes CRE hard) [K]",
+      title: "Leverage bites: in a downturn the levered hold falls further and loses buildings, the unlevered one does not",
+      measures: "hold vs hold_lev, same seed (same nation, same downturns): the worst fall in year-end net worth from its running peak, and deeds that left involuntarily (exits marked forced: foreclosure, seizure, deed in lieu); a downturn month = national recession or city jobs down 0.5%+ on a year earlier; a loss counts as a downturn loss if one fell in the 24 months before it",
+      value: per.map((p) => `seed ${p.seed}: worst fall levered ${pc(p.lDD)} vs unlevered ${pc(p.uDD)}; levered lost ${p.lLost} deeds (${p.lossIn} after a downturn; insolvent ${p.lDeaths}x), unlevered lost ${p.uLost}; ${p.downN}/${p.months} downturn months`).join(" | "),
+      band: "with a downturn: levered fall deeper than unlevered; unlevered loses no deed; levered losses, if any, mostly after a downturn",
+      src: "the mechanism itself: equity under debt moves by the value's move / (1 - LTV); the refinancing cliff and the covenant test bite in a bad market (CLAUDE.md, what makes CRE hard) [K]; foreclosures cluster in the deep downturns (FDIC QBP noncurrent CRE 1991, 2009-11) [S]",
       verdict: !per.length ? "NO DATA" : problems.length ? "WATCH" : tested ? "PASS" : "NO DATA",
-      detail: [...problems, ...per.map((p) => `seed ${p.seed}: levered losses at months ${p.lMonths.join(", ") || "none"}${p.lDeathM.length ? `; insolvent at ${p.lDeathM.join(", ")}` : ""}`)],
+      detail: [...problems, ...per.map((p) => `seed ${p.seed}: levered losses at months ${p.lMonths.join(", ") || "none"}${p.lDeathM.length ? `; insolvent at ${p.lDeathM.join(", ")}` : ""}; levered debt peaked at $${Math.round(p.lDebt).toLocaleString("en-US")}`)],
     });
   }
 

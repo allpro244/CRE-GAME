@@ -559,6 +559,13 @@ function closeFundRaise(s: GameState): void {
     promote: FUND_PROMOTE,
     gpCommit,
   };
+  // The vehicle's opening balances, legged (money-audit): the LPs' first call
+  // and the sponsor's co-invest into its cash, the rest of the LPs'
+  // commitments into uncalled. The close now runs inside the month (sim.ts),
+  // where the audit reads it, not between months as a button press did.
+  mleg(s.fund, "fund", "cash", lpCalled0, "call", "x:lp");
+  mleg(s.fund, "fund", "cash", gpCalled0, "call", "x:sponsor");
+  mleg(s.fund, "fund", "uncalled", lpCommit - lpCalled0, "commit", "x:lp");
   s.fundsRaised = (s.fundsRaised ?? (wasSettled ? 1 : 0)) + 1;
   // The LPs' commitments come from the sources the band opens, in its order:
   // the network first, then each type's pool. A big sponsor's reach beyond the

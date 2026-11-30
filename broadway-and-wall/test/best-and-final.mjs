@@ -87,10 +87,20 @@ for (const b of [-1e6, 0, NaN, Infinity, -Infinity]) {
 // ---- F13: best and final -----------------------------------------------------
 console.log("F13 — the seller calls best and final");
 let found = 0, tapeChecked = false;
-for (const li of g.listings) {
-  if (!isBuilding(li.bbl) || li.halfBuilt) continue;
-  const rec = E.resolveRec(parcels, g, li.bbl);
-  const first = E.buyListing(g, parcels, li.bbl, "cash", 1);
+// A month's tape can hold few listings a firm outbids you on at the ask: a
+// firm leading more deals than its team has room for keeps its best and
+// withdraws from the rest (propmarket.ts pursuits), so month 1 of seed 12007
+// has one. Read the next months' tapes until three are found and a lost final
+// has been followed to its round.
+let G = g;
+for (let k = 0; k < 6 && (found < 3 || !tapeChecked); k++) {
+if (k) G = { ...E.advanceQuarter(G, parcels, C.bbls, C.adjacency), cash: G.cash };
+const rngG = rngOf(G);
+for (const li of G.listings) {
+  const recG = E.resolveRec(parcels, G, li.bbl);
+  if (!recG || recG.class === "land" || !(recG.bldgArea > 0) || li.halfBuilt) continue;
+  const rec = recG;
+  const first = E.buyListing(G, parcels, li.bbl, "cash", 1);
   if (!first.refused) continue;
   const at = `${parcels[li.bbl].address} (ask ${money(li.ask)})`;
   ok(`${at}: an offer at the ask outbid by a firm calls best and final`,
@@ -139,8 +149,9 @@ for (const li of g.listings) {
   const fresh = E.buyListing(s2, parcels, li.bbl, "cash", 1, li.ask);
   ok(`${at}: next month a normal offer is read (last month's final does not bind)`,
     !fresh.err && /best and final/i.test(fresh.msg ?? "") && fresh.s.listings.find((l) => l.bbl === li.bbl)?.final?.m === s2.month);
-  ok(`${at}: no draw in any of it`, [first, same, lose, third, win, fresh].every((x) => rngOf(x.s) === rng0));
-  if (++found >= 3) break;
+  ok(`${at}: no draw in any of it`, [first, same, lose, third, win, fresh].every((x) => rngOf(x.s) === rngG));
+  if (++found >= 3 && tapeChecked) break;
+}
 }
 ok(`found listings outbid at the ask to test (${found})`, found >= 1);
 ok("a lost final was followed to the month's round at least once", tapeChecked);

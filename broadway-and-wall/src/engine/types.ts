@@ -240,11 +240,12 @@ export interface Tenant {
    */
   leavingFor?: string;
   /**
-   * THE MONTH YOU TURNED THEM DOWN. A tenant who asked for relief and did not
-   * get it does not forget it: they run leaner, they fail more (see pFail),
-   * and when the lease finally rolls they remember who held the paper over
-   * them. Clears from relevance after two years — businesses recover, and so
-   * do relationships.
+   * THE MONTH YOU TURNED THEM DOWN (relief or a surrender declined). Shown on
+   * the rent roll as "strained" for two years. It moves nothing by itself:
+   * what a decline does is keep the rent on the firm's books (tenantBooks.ts
+   * tickTenantFin), which is what raises its odds of failing against a grant.
+   * (A 0.72 renewal "memory" that never entered the renewal odds was retired
+   * 2026-11-30: leasing.ts renewalIntent says why.)
    */
   strainedM?: number;
   /**
@@ -2538,12 +2539,22 @@ export interface Econ {
   /**
    * WHAT BUYERS HAVE SEEN OF EACH SUBMARKET (propmarket.ts tickLocBeliefs):
    * per class and quality band (`bands` — address and building blended), the
-   * band's income (rent swing x occupancy) last month in logs (`li`), and a
-   * ten-year memory of how its income has moved against the class's: the
-   * mean monthly change (`g`) and its mean square (`v`). `lc` is the class's
-   * own log income last month; `n` months watched.
+   * last twelve months of each band's income a foot against the class's
+   * (`r`, oldest first; null where the band was too thin to be a market), and
+   * a ten-year memory of how its income has moved against the class's over a
+   * year: the mean annual change (`g`, a symmetric growth rate) and its
+   * robust variance about that mean (`v`). `n` months watched, `na` annual
+   * changes seen. (A save from before 2026-11-29 carries the monthly record
+   * `li`/`lc` instead; it is started afresh.)
    */
-  locSeen?: Partial<Record<BuiltClass, { li: (number | null)[]; lc: number; g: number[]; v: number[]; n: number }>>;
+  locSeen?: Partial<Record<BuiltClass, { r: (number | null)[][]; g: number[]; v: number[]; n: number; na: number }>>;
+  /**
+   * THIS MONTH'S PRICE OF EACH BAND'S LOCATION RISK (value.ts locRiskTable,
+   * built from `locSeen` each month): per class and band, the premium in
+   * points of yield and the income growth against the class, a share a
+   * year. Every buyer and the appraiser read it (value.ts locRiskPremium).
+   */
+  locRisk?: Partial<Record<BuiltClass, { prem: number[]; g: number[] }>>;
   /** Every street block of flats and the flats let in it (streetRolls.ts). */
   flatRolls?: Record<string, import("./streetRolls").FlatRoll>;
   /** The street's flats by quality band, measured off the blocks each month (streetRolls.ts; bands.ts reads it). */
@@ -6308,6 +6319,8 @@ export interface CapPrint {
   why?: number;
   /** the seller was under compulsion: a fund at the end of its life, a merchant builder's exit, a non-core trim, an estate, a receiver, a book over its covenant (Listing.reason) */
   f?: 1;
+  /** the location risk premium the market charged this building when it printed, points (value.ts locRiskPremium): the appraiser takes it out before the print enters the grid; absent on prints from before 2026-11-29 (read as none) */
+  lp?: number;
 }
 
 /**

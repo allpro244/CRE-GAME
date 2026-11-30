@@ -2508,6 +2508,17 @@ export function boughtLastYear(r: Rival, month: number): number {
  * works on about N/4 at a time — never fewer than one — and takes no more in
  * any three months than that; its year's count still holds. Infinity for a
  * firm the rounds hold to no count (no sheet).
+ *
+ * A DEAL SIGNED AND NOT YET CLOSED IS IN THE TEAM'S HANDS (2026-11-30). A
+ * contract on one of your buildings closes two months after you take the bid
+ * (actions.ts acceptBid), and a number that beat your best and final closes
+ * at the month's round: the team is working both, so each takes a place as a
+ * deal it has closed would, until it closes. Without it a firm that signed
+ * with you could go on buying on the tape to its full count in the meantime
+ * and close with you over it, once the rooms let a firm bid on everything it
+ * would buy (propmarket.ts pursuits). The same contracts contractedEquity
+ * holds the money for, other than `exceptBbl` (the deed being asked about,
+ * whose own contract is the deal in question).
  */
 export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
   if (!r.sheet) return Infinity;

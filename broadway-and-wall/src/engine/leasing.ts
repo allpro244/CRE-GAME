@@ -1235,8 +1235,7 @@ export interface RenewalRead { p: number; why: string[] }
  * the desk's screen, and a read that rolls a die moves the world it reads.
  * What is left here is what the street's comparison does not see: how you run
  * the building and the state of its plant, their trade, whether the space still
- * fits, their covenant and tenure, the corner's capacity and a declined relief
- * letter.
+ * fits, their covenant and tenure.
  *
  * The comparison's neutral is the street's own renewal rate at market rent
  * (55-75% of expiring space by class, the lease-expiry studies), where the
@@ -1260,30 +1259,27 @@ export function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Te
     : need < t.sf * 0.78 ? 0.88 : 1;
   const fCred = t.credit === 2 ? 1.06 : t.credit === 0 ? 0.94 : 1;
   const fTen = 1 + 0.05 * Math.min(2, (s.month - t.startM) / 120);
-  // AND A BUILDING CANNOT HOLD MORE THAN ITS CORNER SUPPORTS.
-  //
-  // supportableOcc caps who will MOVE IN; on its own that is only half an
-  // equilibrium, and the acceptance run proved it — gated on arrivals alone
-  // the worst corner in town still ground its way to 92% over twelve years,
-  // one expansion and one renewal at a time, because nothing ever pushed back.
-  // An equilibrium needs both sides: a building sitting above what its address
-  // supports is holding tenants it did not really win, and it loses them at
-  // the roll. That is what the number means — the occupancy where the people
-  // arriving and the people leaving finally balance.
-  const legSf = useRentableSf(rec, use);
-  const occNow = legSf > 0
-    ? h.tenants.reduce((a, x) => a + ((x.use ?? rec.class) === use ? x.sf : 0), 0) / legSf
-    : 0;
-  const stretched = occNow - supportableOcc(s.econ, rec, use);
-  const fFull = stretched > 0 ? clampL(1 - 1.7 * stretched, 0.55, 1) : 1;
-  // THE RENEWAL REMEMBERS THE RELIEF LETTER. A tenant who asked for help and
-  // was refused — or ignored — spends the rest of the term knowing exactly
-  // who holds the paper over them, and when it finally rolls they take the
-  // meeting across town first. Two years of memory, like the strain itself.
-  const fStrain = t.strainedM !== undefined && s.month - t.strainedM < 24 ? 0.72 : 1;
+  // TWO REASONS THAT NEVER COUNTED ARE GONE (2026-11-30). This read listed
+  // "rent was a stretch for them" (the building fuller than supportableOcc,
+  // fFull) and "their rent relief request was declined" (fStrain, 0.72 for two
+  // years) among a leaver's reasons, but neither was ever multiplied into `p`
+  // (absent from the product since the repo's first commit, 667695dd), so the
+  // desk and the news named reasons that changed nothing. Neither was made to
+  // count, because neither belongs in the one rulebook:
+  //  - fFull was the exit half of an equilibrium whose entry half was a gate
+  //    on arrivals at supportableOcc; that law is deleted (2026-11-11,
+  //    absorption.ts: a tour is a firm that chose the building from the
+  //    street's own shortlist). Counted now it would shed tenants from the
+  //    player's building at a corner where the street's building beside it
+  //    sheds none, and charge the address twice (`stayOdds` already weighs the
+  //    address in the firm's worth, overallScore), on 1.7 / 0.55 that no
+  //    source sets.
+  //  - fStrain was a fixed 0.72 of goodwill that no street landlord can incur
+  //    (no street tenant writes for relief): the same squeezed firm at full
+  //    rent would renew at 72% the odds in the player's building only. What a
+  //    decline does is simulated already: the rent stays on the firm's books
+  //    (tenantBooks.ts tickTenantFin -> tenantSqueeze, finGrade, insolvency).
   const why: { s: string; w: number }[] = [];
-  if (fFull < 0.97) why.push({ s: "rent was a stretch for them", w: 1 - fFull });
-  if (fStrain < 1) why.push({ s: "their rent relief request was declined", w: 1 - fStrain });
   if (fSvc < 0.95) why.push({ s: "unhappy with building operations", w: 1 - fSvc });
   if (fSvc > 1.10) why.push({ s: "satisfied with building operations", w: fSvc - 1 });
   if (fCond < 0.98) why.push({ s: `the plant is ${h.condition}`, w: 1 - fCond });
@@ -2111,13 +2107,25 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // credit discount (0.97/1.00/1.02), a trade multiplier on rails
       // (0.78-1.18) that counted again what the firm's books already put in
       // its bid, and a floor at 60% of the market.
+      // ...AT THE STREET'S RENEWAL DEAL (2026-11-29): the split is between
+      // what this book will take from a sitting tenant (`reservation`, the
+      // make-ready included) and that most, never over the post — the rule a
+      // street tenant renews on (streetRolls.ts renewInPlace at `bargain`),
+      // which offerForPlayer already computes (`bid`). The letter split the
+      // gap between the post and the most instead, so a firm that would pay
+      // over the post opened OVER it, and one the street tempted (its most
+      // under the post) opened at its most, keeping nothing back: seed 12007,
+      // the inherited book, 60 months, a sitting office tenant's letter at
+      // $36.81 effective where the street's deal for the same firm was $30.13
+      // (+22%). New letters already open at the street's deal (tourOpen);
+      // what the firm keeps back over the opener stays its reservation (resNE).
       // A firm whose most to stay is nothing writes no renewal letter: the
       // roll runs off at expiry and it leaves (offerForPlayer bid 0; the
       // 0.4-of-the-post floor that stood there never reached this rent,
       // which reads `res`, so such a letter carried a rent at or under zero).
       if (!(stay.bid > 0)) continue;
       const stayRes = stay.res ?? rPostEff;
-      const renewEff = stayRes >= rPostEff ? rPostEff + (stayRes - rPostEff) / 2 : stayRes;
+      const renewEff = rPostEff * stay.bid;
       void market;
       // the term the firm chooses (chosenTermM), as the street's renewals do
       // (streetRolls.ts, termOf); this was a draw of three to seven years
@@ -2384,9 +2392,9 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // average draw against the street's best of SHORTLIST, so the firm
         // forgot why it chose the building, and five letters in twelve opened
         // at 0.45-0.53 of the post (seed 12007, a half-emptied roll) where a
-        // street firm never signs under its landlord's reservation. Both are
-        // read against the post the firm saw on its tour, so a post that has
-        // moved since scales them (`bid`). A tour from an old save carries no
+        // street firm never signs under its landlord's reservation. A post
+        // that has moved since the tour moves the terms, not what the suite is
+        // worth to the firm (`tourOpen`). A tour from an old save carries no
         // option and reads the street afresh (offerForPlayer).
         const tour = partyTour[k];
         const { bid, res, tasteU } = tour?.opt
@@ -3202,8 +3210,9 @@ export function buildSpecSuites(
  * ANSWER A TENANT'S RELIEF LETTER. Grant: the lease reprices to their number
  * and the term extends — a blend-and-extend signed from their side of the
  * table, with a lawyer's bill and no brokerage, because nobody toured
- * anything. Decline: the paper stands, the tenant runs strained (see pFail),
- * and the renewal will remember. Both outcomes are said out loud.
+ * anything. Decline: the paper stands and the rent stays on the tenant's
+ * books (tenantBooks.ts), which is its risk of failing. Both outcomes are said
+ * out loud.
  */
 export function answerAsk(
   s: GameState, parcels: ParcelTable, id: number, action: "grant" | "decline",
@@ -3620,20 +3629,34 @@ export function letterTerms(postFace: number, eff: number, fitPsf: number, termM
 /**
  * WHAT A TOURING FIRM OPENS AT, from why it came (Econ.playerTours: the option
  * its broker ranked first, this suite, and its runner-up): the street's deal
- * between the two (`dealEff`) as a share of the post it saw (`bid`), and the
- * most it pays here (`firmWalkAway`), read against the post the letter carries
- * now (`postEff`). The firm's taste for the suite rides along onto its lease.
+ * between the two (`dealEff`) as a share of the post the letter carries now
+ * (`bid`), and the most it pays here (`firmWalkAway`). The firm's taste for
+ * the suite rides along onto its lease.
+ *
+ * WHAT THE SUITE IS WORTH TO THE FIRM IS ITS OWN; THE TERMS ARE TODAY'S
+ * (2026-11-29). The option's post + joint is the firm's worth of the suite
+ * (its surplus at a rent r is post + joint - r), set by its trade, its
+ * people and its taste, not by what the landlord asks; the walk-away
+ * (`firmWalkAway`) is that worth less what the runner-up leaves it, so it
+ * does not move with the player's post. Where the post has moved since the
+ * tour (the book reviewed, a spec suite's premium), the option is re-read at
+ * today's post with the worth held and the landlord's reservation moved with
+ * the post (`reservation` is the post times the expected wait's discount),
+ * and the deal struck on that. It scaled the firm's offer AND its walk-away
+ * by the moved post, so a landlord raising its post 5% raised the most the
+ * firm would pay by 5%. A firm worse off here than with no space at what the
+ * book now takes walks (the street's participation test, `shop`). With the
+ * post unmoved this is the street's deal on the tour's own numbers exactly.
  */
 export function tourOpen(
   opt: { joint: number; post: number; res: number; u?: number },
   alt: { joint: number; post: number; res: number } | undefined,
   postEff: number,
 ): { bid: number; res: number; tasteU: number | undefined } {
-  return {
-    bid: Math.min(1, dealEff(opt, alt) / opt.post),
-    res: firmWalkAway(opt, alt) * postEff / opt.post,
-    tasteU: opt.u,
-  };
+  const now = postEff === opt.post ? opt : { post: postEff, res: opt.res * (postEff / opt.post), joint: opt.post + opt.joint - postEff };
+  const res = firmWalkAway(now, alt);
+  if (now.joint + now.post - now.res < 0) return { bid: 0, res, tasteU: opt.u };
+  return { bid: Math.min(1, dealEff(now, alt) / postEff), res, tasteU: opt.u };
 }
 
 export function stampReservation(loi: LOI, offerEff: number, res: number | undefined): void {

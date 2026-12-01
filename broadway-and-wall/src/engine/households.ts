@@ -2089,12 +2089,21 @@ function tickTenure(R: Rand, r: HouseholdRegister, e: Econ, gone: Uint8Array, H:
     const t = a.ten[i];
     if (t === TEN_OWN) {
       const u = R.u(), mv = OWN_MOVE_YR[ageBand(a.age[i])] / 12, sellM = SELL_SHARE * mv, rebuyM = mv - sellM;
-      if (u < sellM) {
+      // NOBODY SELLS UP TO DOUBLE UP (2026-12-01). An owner selling to rent
+      // sold whether or not a rental was free, and doubled up displaced: it
+      // then bid the region's rents at its own pay, from the top of the
+      // ladder. Measured, seed 12007, 24 months: 1,236 owners went to doubled
+      // up (361 by foreclosure), ready-to-rent households rose 174 -> 1,946,
+      // and the mainland rent rose 47% with incomes up 7% — the flats'
+      // budgets with it (one-year moves of 24-44%). A household that means
+      // to rent lines the rental up before it lists the house; with none
+      // free it keeps the house and the move waits.
+      if (u < sellM && mainHasRoom(r, a, i)) {
         a.sav[i] += Math.max(0, a.hval[i] - a.mort[i]) * 0.94;   // less the agent's 6%
         a.mort[i] = 0; a.mortPmt[i] = 0; a.hval[i] = 0;
         rentOrDouble(r, a, i);
         sold += a.wt[i];
-      } else if (u < sellM + rebuyM) {
+      } else if (u >= sellM && u < sellM + rebuyM) {
         const inc = lendPay(a, i) || payOf(a, i);
         if (inc > 0) { (r.buyers ??= []).push({ m, inc, w: a.wt[i] }); rebought += a.wt[i]; }
       }

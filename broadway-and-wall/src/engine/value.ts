@@ -4406,6 +4406,39 @@ export function noiLines(
 }
 
 /**
+ * A DEVELOPMENT'S THREE STABILISED NOIs IN ONE PASS (perf, 2026-12-01): the
+ * pro forma reads the as-built building at the underwritten rents (`uw`), at
+ * today's rents (the construction lender's), and at today's rents on the
+ * lender's occupancy floor. Each is exactly `noiYr(rec, e, "good", true,
+ * undefined, occ)` — same sums, same order, to the cent — but the uses, their
+ * feet, their operating cost (which no rent index enters) and the occupancy
+ * are read once, not three times. `lines` is `noiLines` at `uw`, when asked.
+ * Built records only.
+ */
+export function devNoiTriple(
+  rec: ParcelRecord, uw: Econ, econ: Econ,
+  occOf: (use: BuiltClass) => number, lenderOcc: (use: BuiltClass) => number,
+): { uw: number; bank: number; spec: number; lines: ReturnType<typeof noiLines> } {
+  let rentU = 0, recU = 0, rentB = 0, recB = 0, rentS = 0, recS = 0, opex = 0, gpr = 0, rentable = 0;
+  for (const use of uses(rec)) {
+    const sf = useRentableSf(rec, use); if (sf <= 0) continue;
+    const occ = occOf(use), occL = lenderOcc(use);
+    const op = sf * opexPsf(use, uw, false) * locOpexMult(rec, uw, use);
+    const fullU = sf * useRentPsfYr(rec, uw, "good", use, undefined);
+    const fullB = sf * useRentPsfYr(rec, econ, "good", use, undefined);
+    rentU += fullU * occ; rentB += fullB * occ; rentS += fullB * occL;
+    gpr += fullU; rentable += sf; opex += op;
+    recU += op * occ * RECOVERY_RATE[use]; recB += op * occ * RECOVERY_RATE[use]; recS += op * occL * RECOVERY_RATE[use];
+  }
+  const egiU = rentU + recU, egiB = rentB + recB, egiS = rentS + recS;
+  const mgmt = egiU * MGMT_FEE;
+  return {
+    uw: egiU - opex - egiU * MGMT_FEE, bank: egiB - opex - egiB * MGMT_FEE, spec: egiS - opex - egiS * MGMT_FEE,
+    lines: { rentable, gpr, vacancy: gpr - rentU, recovered: recU, egi: egiU, opex, mgmt, noi: egiU - opex - mgmt },
+  };
+}
+
+/**
  * NET OPERATING INCOME, the way the industry defines it: after real estate
  * taxes. `noiYr` above deliberately stops short of them, because valuation
  * capitalises pre-tax income at a tax-loaded cap rate — algebraically the same

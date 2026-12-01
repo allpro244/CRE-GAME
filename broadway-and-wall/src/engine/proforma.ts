@@ -65,7 +65,7 @@ import { packageOf } from "./space";
 import { AGENT_FEE } from "./leasing";
 import {
   HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
-  rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, capRateFor,
+  rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor,
   taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, locationRentMult, DEV_MARGIN, idleLandCarryRate,
 } from "./value";
 
@@ -1340,8 +1340,11 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // (What this building does to its own market — a fifth of the town's
   // office stock lets into the glut it creates — is its feet in the space on
   // offer: the lease-up clock and the stabilised occupancy above.)
-  const marketStabNoi = noiYr(asBuilt, uw, "good", true, undefined, stabOccOf);
-  const stabLines = (o.lean ? undefined : noiLines(asBuilt, uw, "good", true, undefined, stabOccOf)) as ReturnType<typeof noiLines>;
+  // the underwritten, the lender's and the lender's floored NOI, one pass (value.ts devNoiTriple)
+  const lenderOcc = (u: BuiltClass) => u === "multifamily" ? Math.min(stabOccOf(u), 1 - LENDER_MIN_UW_VACANCY) : stabOccOf(u);
+  const noi3 = asBuilt.class !== "land" && asBuilt.bldgArea ? devNoiTriple(asBuilt, uw, econ, stabOccOf, lenderOcc) : null;
+  const marketStabNoi = noi3 ? noi3.uw : noiYr(asBuilt, uw, "good", true, undefined, stabOccOf);
+  const stabLines = (o.lean ? undefined : noi3 ? noi3.lines : noiLines(asBuilt, uw, "good", true, undefined, stabOccOf)) as ReturnType<typeof noiLines>;
   let stabNoi = marketStabNoi;
   if (btsShare > 0 && bts) {
     const opex = overMix(mix, (u) => opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u));
@@ -1420,7 +1423,9 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // trade at once built — one quantity, one answer.
   const prodSpread = productCapSpread(asBuilt.product);
   const exitCap = capRateFor(asBuilt, uw, "good") + prodSpread;
-  const capToday = capRateFor(asBuilt, econ, "good") + prodSpread;
+  // (`uw` overrides only the rent indices and capRateFor reads none of them, so
+  // the live econ's cap is this one; read once)
+  const capToday = exitCap;
   const taxLoad = taxRate(uw) * taxBorneShare(asBuilt);
   const fullYieldPct = exitCap + taxLoad * 100;
   // AN ABATEMENT IS WORTH WHAT IT FORGIVES (citygov.ts: 421-a / ICAP). The
@@ -1473,14 +1478,13 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // value on current market rent; a forecast is the sponsor's equity risk).
   // A contracted lease (the build-to-suit overlay, stabNoi over the market's)
   // is income the bank does lend on.
-  const lenderOcc = (u: BuiltClass) => u === "multifamily" ? Math.min(stabOccOf(u), 1 - LENDER_MIN_UW_VACANCY) : stabOccOf(u);
-  const bankMarketNoi = noiYr(asBuilt, econ, "good", true, undefined, stabOccOf);
+  const bankMarketNoi = noi3 ? noi3.bank : noiYr(asBuilt, econ, "good", true, undefined, stabOccOf);
   // The lender's floor binds only on flats (`lenderOcc`). Where the building
   // has none, or its flats already underwrite below the floor, `lenderOcc` IS
   // `stabOccOf` and the second NOI stack is the first one again — pure
   // performance; changes no number.
   const lenderFloorBinds = mix.multifamily !== undefined && !(stabOccOf("multifamily") <= 1 - LENDER_MIN_UW_VACANCY);
-  const bankSpecNoi = lenderFloorBinds ? noiYr(asBuilt, econ, "good", true, undefined, lenderOcc) : bankMarketNoi;
+  const bankSpecNoi = lenderFloorBinds ? (noi3 ? noi3.spec : noiYr(asBuilt, econ, "good", true, undefined, lenderOcc)) : bankMarketNoi;
   const loanNoi = (stabNoi - marketStabNoi) + bankMarketNoi - (bankMarketNoi - bankSpecNoi) * (1 - contracted);
   if (preReserve > 0 && exitYieldPct > 0) {
     const ltvCap = 0.75 * (loanNoi / (exitYieldPct / 100)) / preReserve;

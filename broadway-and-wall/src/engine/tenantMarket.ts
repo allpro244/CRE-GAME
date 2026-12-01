@@ -120,6 +120,39 @@ const HOURS_YR = 2000;
 const LINKS_EXPECTED = 3;
 
 /**
+ * OFFICE TASTE, RE-DERIVED ON THE BASIS THE LANDLORD READS (2026-12-01).
+ * The figure below (fact (a) in TASTE's note) put ε at 4.5 from "months of
+ * supply" — space on the market over trailing NET absorption, ~22 months at
+ * 11% vacancy. But the clock the landlord trades against (`reviewAsk`,
+ * proforma.ts leaseUpMonthsOf) is the space on offer over GROSS lettings:
+ * how long a suite at the going rent sits before a tenant signs. Net
+ * absorption is gross lettings less move-outs, a fraction of them, so the two
+ * clocks differ several-fold, and pricing a gross clock against a net-basis
+ * optimum (Mbest = 84/(ε-1) = 24 months) had every office landlord with space
+ * to let raising its post while its suite let in 10-18 months, at 6-8%
+ * vacancy (seed 12007: dark books +10-19% a year, the asking index +10-14%
+ * while vacancy stood under 7%). The gross-basis fact is the months a listing
+ * spends on the market before it leases: about a year for office in an
+ * ordinary US market (CoStar / CBRE months-on-market, 2010s, the figure
+ * MONTHS_ON_MARKET carries) [S~]. A landlord on the trade lets at Mbest, so
+ * Mbest = 12 and ε = 1 + 84/12 = 8, TASTE = (6/7)/8 ≈ 0.107 [D].
+ *   CHECKED AGAINST WHEATON-TORTO: the trade's step ln(Mbest/M)/ε with M
+ * proportional to vacancy answers d(growth)/d(vacancy) = -1/(ε·v*) at the
+ * vacancy v* where M = Mbest; at the town's gross lettings (~7% of the stock a
+ * year, seed 12007) v* ≈ 7% and the response is about -1.8 points of growth a
+ * point of vacancy, inside the record's -2 to -3 (Wheaton & Torto 1988)
+ * within its spread; at ε 4.5 the same arithmetic gave a natural vacancy of
+ * 14%, the level office settled at.
+ *   Renewals answer the same scale (below); test/tenantmarket.mjs measures them.
+ *   Measured, seeds 11 / 12007 / 4242, ten years (rentvac probe): mean office
+ * availability 11.7 / 11.2 / 10.8% -> 9.0 / 9.9 / 9.6%; the standard
+ * deviation of yearly asking-rent growth 11.9 / 10.1 / 7.7 -> 8.4 / 8.1 / 9.1
+ * points, the largest year 32 / 25 / 14% -> 16 / 15 / 25%; over twenty years
+ * (seed 12007) office rent still tracks CPI and wages.
+ */
+const OFFICE_TASTE = (SHORTLIST / (SHORTLIST + 1)) / (1 + 84 / 12);
+
+/**
  * THE REASONS A FIRM MOVES THAT ARE NOT IN ITS BOOKS — a merger, a new partner
  * who hates the commute, a landlord it has fallen out with — as a taste for
  * each building, Gumbel-distributed with this scale against the building's
@@ -138,7 +171,7 @@ const LINKS_EXPECTED = 3;
  *   rent adjustment, real office rent growth falling 2-3% a year for each
  *   point of vacancy (Wheaton & Torto 1988; Hendershott 1996) [S], which with
  *   the landlord's step ln(Mbest/M)/ε and M rising with vacancy gives ε ≈ 4-5 (REAL_ECONOMY_PLAN, "Office rents and vacancy", step 9a take 2).
- *   So office TASTE = (6/7)/4.5 ≈ 0.19. It was 0.10, fitted to renewals
+ *   So office TASTE was (6/7)/4.5 ≈ 0.19 — superseded, see OFFICE_TASTE above. It was 0.10, fitted to renewals
  *   alone, which with the broker's price cube (KEEN_POW 3) gave ε ≈ 11.6 —
  *   measured 6-10 in an ask test — 2.5 times the record.
  *
@@ -155,7 +188,7 @@ const LINKS_EXPECTED = 3;
  * months-of-supply fact is read for them here) [K: shape parameter, fitted to
  * the facts stated above, not to a vacancy].
  */
-export const TASTE: Record<Comm, number> = { office: 0.19, retail: 0.08, industrial: 0.07 };
+export const TASTE: Record<Comm, number> = { office: OFFICE_TASTE, retail: 0.08, industrial: 0.07 };
 
 /**
  * THE LANDLORD'S PRICING RULE: WHAT A MONTH DARK COSTS, AND THE PACKAGE FIRST.

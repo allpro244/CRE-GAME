@@ -4374,6 +4374,8 @@ export interface GameState {
    * plausibly have owned it and moved on.
    */
   lastTradeM?: Record<string, number>;
+  /** The town's built floor area when the street's firm ceiling was first read (rivals.ts firmCeiling). */
+  firmStock0?: number;
   /**
    * Deeds the player sold to an anonymous buyer, keyed to the month they
    * changed hands. `holderOf` salts its draw with it so the register names a

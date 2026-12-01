@@ -22,7 +22,7 @@ import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { hash01 } from "./competitorTraits";
 import { logFirm, milestone } from "./firmLog";
-import { livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
+import { firmSeats, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
 import { assumeBook, loanBookTouched, rowOn, syncDebt } from "./rivalDebt";
 
 const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
@@ -175,7 +175,7 @@ function successions(s: GameState, parcels: ParcelTable) {
     if (s.month - since < generation) continue;
     r.genM = s.month;
     const sh = r.sheet;
-    if (sh.grudge >= 70 && r.bbls.length >= 4) {
+    if (sh.grudge >= 70 && r.bbls.length >= 4 && firmSeats(s) > 0) {
       // THE SPLIT. Half the book, its loans and a share of the cash go to the
       // other branch, which carries the same sheet and the old argument.
       const id = `r${s.rivals.length}`;

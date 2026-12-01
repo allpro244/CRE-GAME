@@ -3760,6 +3760,11 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       } else { a.ten[i] = TEN_DOUBLED; a.rent[i] = 0; a.blk[i] = -1; }
     } else if (ten === TEN_OWN && a.arrears[i] >= FORECLOSE_M && a.owed[i] >= FORECLOSE_OWED * Math.max(1, housing)) {
       r.flow.foreclosures += w;
+      // ...and the lender sells the house it took back (REO: ATTOM puts most
+      // bank-owned homes back on the market within months) [S~]. It vanished
+      // with the household's tenure: measured, seed 12007, 200-450 owner
+      // households a year by year three, their houses housing nobody.
+      r.resale = (r.resale ?? 0) + w;
       a.owed[i] = 0; a.arrears[i] = 0; a.ten[i] = TEN_DOUBLED; a.mort[i] = 0; a.mortPmt[i] = 0; a.hval[i] = 0;
     } else if (readyToRent(r, a, i)) {
       // a doubled-up household with work and a deposit takes its own flat
@@ -4147,7 +4152,19 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     void firstPlacing;
     for (let i = nOld; i < r.n; i++) firstMonth(r, i, e);
     const out = new Uint8Array(r.n);
-    for (const i of leaving) out[i] = 1;
+    // A HOUSEHOLD THAT LEAVES TOWN SELLS THE HOUSE IT OWNED (2026-12-01).
+    // It left the register and its house with it: nobody bought it, as an
+    // estate's or a seller's is (`tickTenure`, RESALE_MONTHS). Measured, seed
+    // 12007, years 1-3: 600-780 owner households a year left town against
+    // 370-710 first-time and repeat buys, and owners fell 24,000 -> 17,500 in
+    // ten years while every household the town formed or drew in rented a
+    // fixed stock of flats (the region's rent +72%). An owner moving away
+    // lists the house — sold to a household here, or let by a landlord when
+    // none buys (single-family rentals: a third of the US rental stock, ACS).
+    for (const i of leaving) {
+      out[i] = 1;
+      if (r.a!.ten[i] === TEN_OWN) r.resale = (r.resale ?? 0) + r.a!.wt[i];
+    }
     compact(r, out);
   }
   // A WAVE OF NEWCOMERS (blackswans.ts `bsMigPull`, a share of the people a

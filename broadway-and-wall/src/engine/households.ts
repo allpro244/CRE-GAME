@@ -965,6 +965,8 @@ export interface HouseholdRegister {
   ownMu?: number; locMu?: number; islandWant?: number;
   /** Homes for sale in the region, households' worth: the ones owners left (sold up, died out), not yet bought (`tickTenure`). */
   resale?: number;
+  /** 1 once the register has lived its pre-game months (sim.ts HOUSEHOLD_PREHISTORY_M). */
+  settled?: number;
   /** the households across the water that wanted an island flat last month and found none empty (the street's waiting list) */
   unmet?: number;
   leaseMoveRate?: number; moveOutYr?: number;

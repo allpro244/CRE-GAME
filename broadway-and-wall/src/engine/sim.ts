@@ -123,6 +123,8 @@ export const APPROACH_LIFE_M = 12;
  * the record you just closed. That is the honest consequence of an early lapse
  * and not a leak: it is what a natural lapse does too.
  */
+/** Months the household register lives before the game opens: the opening transient took 18-24 months to settle (seeds 12007, 4242), so three years [D]. */
+const HOUSEHOLD_PREHISTORY_M = 36;
 export function hangUpOnCall(s: GameState, bbl: string): GameState {
   const a = s.approaches[bbl];
   if (!a || !a.inbound || a.refused || !a.ask) return s;
@@ -832,6 +834,38 @@ function tickMonth(
   // space are theirs (ONE_ECONOMY_PLAN.md step 2).
   tickFirms(s);
   tickHouseholdRegister(s, parcels);
+  // THE TOWN'S HOUSEHOLDS HAVE LIVED BEFORE THE GAME (2026-12-01), as its
+  // street's firms have (streetRolls.ts growOpeningStreet), on the opening
+  // economy held still. The register was drawn as a snapshot and opened
+  // unsettled: nobody doubled up (a settled town carries ~2,500), buyers at
+  // the opening's pace (54-78 a month in year one, 11-41 by year three), the
+  // jobless evicted from month 4, so the island's renters left faster than
+  // they came for a year and a half and its flats fell 17-25% before holding
+  // steady (seeds 12007, 4242). The first month the register is placed with
+  // the town's firms, it and the flats it lets live HOUSEHOLD_PREHISTORY_M
+  // months on the opening's clock against the firms' opening demand: the
+  // firms' books, their pay and the prices are not ticked, so nothing but the
+  // households' own flows moves. (Ticking the books too posted 36 months of
+  // pay rises before the open, +17% income, and the region's rents with it.)
+  if (s.households && s.households.locMu !== undefined && !s.households.settled) {
+    s.households.settled = 1;
+    const m0 = s.month, em0 = s.econ.m;
+    // ...and the region's building held still too: no homes started in the
+    // pre-game months (starting them on its rents delivered a glut into the
+    // game's second year and the region's rent fell 79%)
+    const mk = s.households.mk, pipe0 = mk ? mk.pipe.map((x) => ({ ...x })) : undefined;
+    try {
+      for (let k = 0; k < HOUSEHOLD_PREHISTORY_M; k++) {
+        s.month = m0 - HOUSEHOLD_PREHISTORY_M + k;
+        s.econ.m = s.month;
+        tickStreetFlats(s, parcels);
+        tickHouseholdRegister(s, parcels);
+        if (s.households.mk && pipe0) s.households.mk.pipe = pipe0.map((x) => ({ ...x }));
+      }
+    } finally {
+      s.month = m0; s.econ.m = em0;
+    }
+  }
   tickEconomy(s);
   // ...and what the engine reads of them next month (ONE_ECONOMY_PLAN.md step 2).
   economyToEngine(s);

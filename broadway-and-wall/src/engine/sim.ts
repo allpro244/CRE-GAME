@@ -7,7 +7,7 @@ import { distressTally } from "./history";
 import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
-import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe } from "./types";
+import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn } from "./types";
 import { initEcon, initStreams, rng, newsChance, rrange, tickEcon, stockFromParcels, cycleDown } from "./market";
 import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
 import { recordComp, tickLandComps } from "./comps";
@@ -1284,6 +1284,15 @@ function tickMonth(
       // A partnership passes its income through: on a JV deed the owner is
       // taxed on their share (depreciation already runs on their basis alone).
       if (inFund) { fundTaxable += noi - interest - depr; continue; }
+      // A DEED THE FUND CO-OWNS passes its income through both ways: the
+      // vehicle's share to the fund's partners (the sponsor's co-invest share
+      // of it below), the rest straight to the sponsor.
+      const co = coShareOn(s, h);
+      if (co > 0) {
+        fundTaxable += (noi - interest - depr) * co;
+        taxable += (noi - interest - depr) * (1 - co);
+        continue;
+      }
       // A syndicated deed's basis is the whole deal's, so its depreciation
       // passes through at the sponsor's share like the income does.
       if (s.syndications?.[h.bbl]) { taxable += (noi - interest - depr) * taxShare(s, h); continue; }
@@ -1516,7 +1525,7 @@ function tickMonth(
         // is the reason handing back the keys beats being levied.
         // A vehicle deed's gain passes through: the sponsor pays its
         // co-invest share, the vehicle pays nothing (sponsorsSaleTax).
-        const owed = purseOf(s, pick) === "fund" ? Math.round(tax * taxShare(s, pick)) : tax;
+        const owed = purseOf(s, pick) === "fund" || coShareOn(s, pick) > 0 ? Math.round(tax * taxShare(s, pick)) : tax;
         if (owed > 0) {
           s.cash -= owed;
           s.taxesPaid = (s.taxesPaid ?? 0) + owed;
@@ -2104,7 +2113,7 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
     if (f && adv > 0) {
       const cap = fundAdvanceCap(f), room = fundAdvanceRoom(f);
       let pmt = 0;
-      for (const h of Object.values(s.holdings)) if (h.fundOwned) pmt += (h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0);
+      for (const h of Object.values(s.holdings)) { const sh = h.fundOwned ? 1 : coShareOn(s, h); if (sh > 0) pmt += sh * ((h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0)); }
       out.push({
         soft: room >= pmt,
         key: `fund-advance:${f.raisedM}`,
@@ -2757,7 +2766,42 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
   }
   const deeds = Object.values(s.holdings).filter((h) => h.fundOwned);
   if (deeds.some((h) => s.developments?.[h.bbl])) return;
+  // Deeds the fund CO-OWNS wait for delivery the same way, unless the LPs
+  // removed the GP: then the fund's share of a job goes in kind (below).
+  const coDeeds = Object.values(s.holdings).filter((h) => coShareOn(s, h) > 0);
+  if (!defaulted && coDeeds.some((h) => s.developments?.[h.bbl])) return;
   let boughtIn = 0, inKind = 0, paidTotal = 0, trustNav = 0;
+  // THE FUND'S SHARE OF A CO-OWNED DEED settles as a fund deed does, applied
+  // to the share: the sponsor buys it in at the appraisal (its share of the
+  // equity at the mark, through the waterfall below), and when it cannot pay
+  // — or the share is underwater, or the GP was removed — the share goes in
+  // kind to the LPs' liquidating trust, which holds it as a passive partner in
+  // the building (a JV interest: pro rata on the cash, consent on the big
+  // decisions, bought out at its share of equity — jv.ts). The deed itself
+  // never leaves the sponsor, who owns the rest of it.
+  for (const h of coDeeds) {
+    const share = coShareOn(s, h);
+    const value = ownedHoldingValue(s, parcels, h);
+    const eq = value - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0);
+    const price = Math.max(0, Math.round(eq * share));
+    const paid = !defaulted && price > 0 ? fundCashNeed(s, parcels, price, { allowLoc: true }) : 0;
+    delete h.fundShare;
+    poolDeedLedger(s, h.bbl);
+    if (price > 0 && paid >= price) {
+      moveFundCash(f, paid, "buyIn");
+      paidTotal += paid;
+      boughtIn++;
+      continue;
+    }
+    s.cash += paid;
+    trustNav += price;
+    inKind++;
+    // The trust's interest is a JV partner's: the sponsor's basis and the
+    // depreciation it took are its own share's from here (jv.ts sellStake).
+    h.costBasis = Math.round(h.costBasis * (1 - share));
+    if (h.deprTaken) h.deprTaken = Math.round(h.deprTaken * (1 - share));
+    h.jv = { partner: "Your fund's liquidating trust", share, sinceM: s.month, price };
+  }
   for (const h of deeds) {
     const rec = resolveRec(parcels, s, h.bbl);
     const value = ownedHoldingValue(s, parcels, h);

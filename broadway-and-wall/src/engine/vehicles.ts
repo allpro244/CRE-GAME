@@ -44,7 +44,10 @@ export const JV_CONSENT = "Your partner has consent on that — buy them out fir
 export type VehicleRef =
   | { kind: "fund" }
   | { kind: "syn"; deal: Syndication }
-  | { kind: "jv"; share: number; partner: string };
+  | { kind: "jv"; share: number; partner: string }
+  // The fund co-owns the deed with the sponsor, pari passu: `fundShare` of the
+  // equity is the vehicle's, the rest the sponsor's (coinvest, 2026-12).
+  | { kind: "co"; fundShare: number };
 
 /** The refusal a syndicate's investors give on a change to the deal they bought. */
 export const SYN_CONSENT = "Your investors bought this business plan — that needs their consent, and they will not give it.";
@@ -55,6 +58,9 @@ export function vehicleOf(s: GameState, h: Holding | undefined | null): VehicleR
   // A fund deed is the fund's while the fund lives. It cannot also carry a JV
   // partner (stakeQuote refuses a fund deed), so the order here is not a choice.
   if (h.fundOwned && s.fund && !s.fund.settled) return { kind: "fund" };
+  // A co-owned deed is never also a fund deed, a JV or a syndication
+  // (executePurchase sets it alone; stakeQuote and syndicateBar refuse it).
+  if (h.fundShare !== undefined && h.fundShare > 0 && h.fundShare < 1 && s.fund && !s.fund.settled) return { kind: "co", fundShare: h.fundShare };
   // A syndicated deed takes no JV partner and no fund (syndicateBar), so this
   // order is not a choice either.
   const deal = s.syndications?.[h.bbl];
@@ -72,7 +78,18 @@ export function sponsorShare(s: GameState, h: Holding | undefined | null): numbe
   const v = vehicleOf(s, h);
   if (!v) return 1;
   if (v.kind === "syn") return 1 - lpCapShare(v.deal);
+  if (v.kind === "co") return 1 - v.fundShare;
   return v.kind === "fund" ? 0 : 1 - v.share;
+}
+
+/**
+ * The share of this deed's equity the live fund owns: 1 on a fund deed, its
+ * co-invest share on a co-owned one, 0 otherwise. What the vehicle's NAV
+ * carries of the deed, and what its deed-ledger settlement moves.
+ */
+export function fundShareOf(s: GameState, h: Holding | undefined | null): number {
+  const v = vehicleOf(s, h);
+  return v?.kind === "fund" ? 1 : v?.kind === "co" ? v.fundShare : 0;
 }
 
 /**
@@ -119,13 +136,23 @@ export function consentFor(s: GameState, h: Holding | undefined | null, action: 
   // the investors' call (§4.1, consent rights), and so is rolling their share
   // of the gain into the sponsor's own exchange.
   if (v.kind === "syn") return action === "debt" ? null : SYN_CONSENT;
+  // A deed the fund co-owns takes the fund's consent for what a fund deed
+  // does: the vehicle is a partner in it with the LPA's protections. A fund
+  // deed never reaches the sponsor's facility (it is not the sponsor's
+  // purse); a co-owned one runs through the sponsor's account, so the same
+  // rule is said here: the LPs' share is not the GP's collateral.
+  if (v.kind === "co" && action === "pledge") return "The fund owns part of it — its LPs' share is not collateral for your facility.";
   if (action === "stake") return "It is a fund deed — the fund's LPs are its partners.";
   if (action === "groundLease") return "The fund's documents do not allow selling the land out from under a vehicle deed.";
   if (action === "exchange") return "A fund deed's gain belongs to the vehicle — it cannot roll into your own 1031.";
   return null;
 }
 
-/** Which cash account takes this deed's money. */
+/**
+ * Which cash account takes this deed's money. A co-owned deed's cheques run
+ * through the sponsor's account, the managing owner's, and the fund's share
+ * settles through the deed ledger (types.ts settleVehicleDeedFlow).
+ */
 export function purseOf(s: GameState, h: Holding | undefined | null): "sponsor" | "fund" {
   return vehicleOf(s, h)?.kind === "fund" ? "fund" : "sponsor";
 }
@@ -153,6 +180,13 @@ export function routeProceeds(s: GameState, h: Holding | undefined | null, toOwn
   // The investors are paid at the month's settlement, through the waterfall,
   // from the sponsor's account — the proceeds land there whole (syndicate.ts).
   if (v.kind === "syn") return { toSponsor: toOwners, toVehicle: 0, toPartner: 0 };
+  // A co-owned deed splits by share, a shortfall included (pari passu).
+  // The whole amount lands in the sponsor's account at the table and the
+  // vehicle's share settles through the deed ledger as the sale is booked.
+  if (v.kind === "co") {
+    const toVehicle = Math.round(toOwners * v.fundShare);
+    return { toSponsor: toOwners - toVehicle, toVehicle, toPartner: 0 };
+  }
   const toPartner = Math.round(toOwners * v.share);
   return { toSponsor: toOwners - toPartner, toVehicle: 0, toPartner };
 }
@@ -167,5 +201,8 @@ export function taxShare(s: GameState, h: Holding | undefined | null): number {
   const v = vehicleOf(s, h);
   if (!v) return 1;
   if (v.kind === "syn") return 1 - lpCapShare(v.deal);
+  // A co-owned deed: the sponsor's own share directly, plus its co-invest
+  // share of the fund's part — the fund deed's rule on the fund's slice.
+  if (v.kind === "co") return (1 - v.fundShare) + v.fundShare * gpCapitalShare(s.fund ?? undefined);
   return v.kind === "fund" ? gpCapitalShare(s.fund ?? undefined) : 1 - v.share;
 }

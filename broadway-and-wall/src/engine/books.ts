@@ -7,7 +7,7 @@
  */
 import type { ParcelTable } from "@/data/types";
 import type { BalanceSnapshot, BooksMonth, BooksYear, GameState, Holding, PnlYear } from "./types";
-import { logBooks, deedCfProbe, moneyProbe, mancestry, mcut, deedIrr, fundDepositsHeld, pnlAdd, pnlYear, START_YEAR, moveDeposit, vehiclePay } from "./types";
+import { logBooks, deedCfProbe, moneyProbe, mancestry, mcut, deedIrr, fundDepositsHeld, pnlAdd, pnlYear, START_YEAR, moveDeposit, vehiclePay, coShareOn } from "./types";
 import { depositsHeld } from "./leasing";
 import { locLimit, locRate } from "./credit";
 import { purseOf, partnerShare, taxShare } from "./vehicles";
@@ -77,6 +77,11 @@ export function buildBalanceSheet(s: GameState, parcels: ParcelTable): BalanceSh
     const debt = h.loan?.balance ?? 0;
     const junior = h.mezz?.balance ?? 0;
     if (purseOf(s, h) === "fund") { fundNav += v - debt - junior; fundDeeds++; continue; }
+    // A deed the fund co-owns sits on the firm's sheet whole (the sponsor
+    // runs it and owes its debt), the vehicle's share of the equity on the
+    // partners line and again in the fund's NAV — portfolioMark's arithmetic.
+    const co = coShareOn(s, h);
+    if (co > 0) { fundNav += (v - debt - junior) * co; fundDeeds++; }
     mezz += junior;
     // A syndicate's investors hold what the waterfall would pay them —
     // portfolioMark's arithmetic, so the two agree.
@@ -84,7 +89,7 @@ export function buildBalanceSheet(s: GameState, parcels: ParcelTable): BalanceSh
     if (deal) {
       const eqAll = v - debt - junior + cipEquity(s, h.bbl);
       partners += eqAll - sponsorPosition(deal, eqAll, s.month, true);
-    } else partners += (v - debt - junior) * partnerShare(s, h);
+    } else partners += (v - debt - junior) * (co > 0 ? co : partnerShare(s, h));
     propGross += v;
     mortgages += debt;
     // A leased fee resolves as the lessee's tower — it is still coupon paper,
@@ -108,6 +113,8 @@ export function buildBalanceSheet(s: GameState, parcels: ParcelTable): BalanceSh
     const sunk = Math.max(0, (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0));
     // A job the fund is building sits in the vehicle's NAV — portfolioMark's arithmetic.
     if (liveFund && purseOf(s, s.holdings[d.bbl]) === "fund") { fundNav += Math.max(0, sunk - (d.loanBalance ?? 0)); continue; }
+    // A job on a co-owned deed: the vehicle's share of the equity sunk is its.
+    { const co = coShareOn(s, s.holdings[d.bbl]); if (co > 0) { fundNav += co * Math.max(0, sunk - (d.loanBalance ?? 0)); partners += co * Math.max(0, sunk - Math.min(d.loanBalance ?? 0, sunk)); } }
     cip += sunk;
     // Carried the way net worth carries a job: equity in it floors at zero.
     cipDebt += Math.min(d.loanBalance ?? 0, sunk);
@@ -215,6 +222,9 @@ export function booksMonthAsYear(b: BooksMonth): BooksYear {
  */
 function outsideShare(s: GameState, h: Holding): number {
   if (s.syndications?.[h.bbl]) return 1 - taxShare(s, h);
+  // A deed the fund co-owns: the vehicle's share is outside the firm's own.
+  const co = coShareOn(s, h);
+  if (co > 0) return co;
   return partnerShare(s, h);
 }
 

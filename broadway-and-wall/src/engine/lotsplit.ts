@@ -198,6 +198,7 @@ function landHolding(parentH: Holding, rec: ParcelRecord, basis: number): Holdin
     bbl: rec.bbl, boughtM: parentH.boughtM, costBasis: basis, assessed: 0, loan: null,
     condition: initialCondition(rec), tenants: [], cfHistory: [],
     ...(parentH.fundOwned ? { fundOwned: true } : {}),
+    ...(parentH.fundShare ? { fundShare: parentH.fundShare } : {}),
   };
 }
 

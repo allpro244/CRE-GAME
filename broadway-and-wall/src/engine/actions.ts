@@ -5,7 +5,7 @@ import { settleReoSale, chargeLenderLoss } from "./lenders";
 import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, RivalStyle, SaleInstructions } from "./types";
-import { logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
+import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
 import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
@@ -27,7 +27,7 @@ import { recordComp } from "./comps";
 import { cancelSupplyProject, queueSupplyProject } from "./supply";
 import { recordPropertyEvent } from "./history";
 import { money } from "./money";
-import { consentFor, purseOf, partnerShare, routeProceeds, taxShare, exchangeMinPrice } from "./vehicles";
+import { consentFor, purseOf, partnerShare, routeProceeds, taxShare, exchangeMinPrice, vehicleOf } from "./vehicles";
 import { investorsTakeOfExit } from "./waterfall";
 import { heldByRaises } from "./investors";
 
@@ -73,7 +73,7 @@ export const SALE_BROKERAGE = 0.015;  // the sell-side fee
 export { TRANSFER_TAX } from "./citygov";
 import { transferTaxRate } from "./citygov";
 // Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
-import { withinAdvanceCap } from "./fund";
+import { withinAdvanceCap, fundSplitOf, splitCheques, recordAllocation } from "./fund";
 // [S~] IRC §1031(a)(3): replacement identified within 45 days and received
 // within 180 days of the sale — 180 days is 5.9 months, rounded to six.
 export const EXCHANGE_WINDOW_M = 6;  // 1031: redeploy within six months or the tax comes due
@@ -343,10 +343,14 @@ function executePurchaseUncapped(
     return { s, err: "Crane on site: another owner is building. Not for sale until it completes or goes to a receiver." };
   }
   const bq = buyQuote(s, parcels, bbl, price, product, lev);
-  // Vehicle path: fundPay + live investment period draws `fund.cash`.
-  // Otherwise GP cash — the balance-sheet default.
-  const fromFund = !entity && !!(s.fundPay && s.fund && !s.fund.settled
-    && s.month <= s.fund.investEndM);
+  // THE SPLIT (coinvest, 2026-12): the fund's share of the equity, set on the
+  // buy screen, offered only while the vehicle is live and investing
+  // (fundSplitOf). 100% is a fund deed — `fund.cash`, then a call; 0% the
+  // balance sheet — GP cash and line; anything between a deed the two co-own
+  // pari passu, each writing its own cheque from its own purse.
+  const split = entity ? 0 : fundSplitOf(s);
+  const fromFund = split >= 1;
+  const coShare = split > 0 && split < 1 ? split : 0;
   // CLOSING EQUITY COMES OFF THE BALANCE SHEET, NOT OFF THE CURRENT ACCOUNT.
   // This is the refusal the owner walked into: agree a price, come to the
   // table, get told you are short, go to the Debt page, draw, come back. A
@@ -381,12 +385,19 @@ function executePurchaseUncapped(
         + `Close all cash or try another lender.`,
     };
   }
-  const purse = fromFund ? (s.fund?.cash ?? 0) + (s.fund?.uncalled ?? 0) : fundableNow(s, parcels);
-  if (purse < bq.equity) {
+  // Each source is refused only when it cannot fund its own part.
+  const sq = splitCheques(s, bq.equity, split, fromFund ? 0 : fundableNow(s, parcels));
+  if (sq.fundShort) {
+    return { s, err: coShare
+      ? `The fund's ${Math.round(coShare * 100)}% of this deal is ${money(sq.fundPart)} — more than its cash and uncalled commitments.`
+      : `This deal needs ${money(bq.equity)} from the vehicle — you're short.` };
+  }
+  if (sq.sponsorShort) {
+    const purse = fundableNow(s, parcels);
     return {
       s,
-      err: fromFund
-        ? `This deal needs ${money(bq.equity)} from the vehicle — you're short.`
+      err: coShare
+        ? `Your ${Math.round((1 - coShare) * 100)}% of this deal is ${money(sq.sponsorPart)} and you can raise ${money(purse)} of cash and line.`
         : `This deal needs ${money(bq.equity)} ${product === "cash" ? "all-cash" : "of equity"} `
           + `and you can raise ${money(purse)} of cash and line.`,
     };
@@ -396,24 +407,38 @@ function executePurchaseUncapped(
   // single number: the cheque books to `bought` NET of the financing points
   // and GROSS of deposits that never moved in cash (see below). Drawing and
   // booking are still paired — they are just paired across three lines.
-  if (fromFund && next.fund) {
-    const call = Math.max(0, Math.min(next.fund.uncalled, bq.equity - next.fund.cash));
+  if (sq.fundPart > 0 && next.fund) {
+    const call = Math.max(0, Math.min(next.fund.uncalled, sq.fundPart - next.fund.cash));
     if (call > 0) {
       next.fund.uncalled -= call;
       next.fund.called += call;
       moveFundCash(next.fund, call, "call");
       logBooks(next, "lpCalled", call); // LP equity in for this deal — not income
     }
-    moveFundCash(next.fund, -bq.equity, "purchase");
-  } else fundCashNeed(next, parcels, bq.equity);
+    moveFundCash(next.fund, -sq.fundPart, "purchase");
+  }
+  if (!fromFund) fundCashNeed(next, parcels, sq.sponsorPart);
   // Points are a financing cost, not purchase consideration — same split
   // refinance and the facility use (debtSvc vs borrowed/bought). Deposits
   // netted out of the cheque are a liability transfer, not a cheaper building.
   const pointsFee = bq.pointsFee ?? 0;
-  logBooks(next, "bought", bq.equity + (bq.deposits ?? 0) - pointsFee, bbl, fromFund);
-  // the fee found its way to a named shop, and the shop will remember
-  if (!entity) creditBrokerFee(next, bbl);
-  if (pointsFee > 0) logBooks(next, "debtSvc", pointsFee, bbl, fromFund);
+  if (coShare) {
+    // Two cheques, booked to the deed apiece: the vehicle's share of the
+    // points is its own financing cost. The tenants' deposits come across to
+    // the sponsor's account (the managing owner holds them, moveDeposit), so
+    // the consideration they settle is the sponsor's leg.
+    const fundPts = Math.round(pointsFee * coShare);
+    logBooks(next, "bought", sq.fundPart - fundPts, bbl, true);
+    logBooks(next, "bought", sq.sponsorPart + (bq.deposits ?? 0) - (pointsFee - fundPts), bbl, false);
+    if (!entity) creditBrokerFee(next, bbl);
+    if (fundPts > 0) logBooks(next, "debtSvc", fundPts, bbl, true);
+    if (pointsFee - fundPts > 0) logBooks(next, "debtSvc", pointsFee - fundPts, bbl, false);
+  } else {
+    logBooks(next, "bought", bq.equity + (bq.deposits ?? 0) - pointsFee, bbl, fromFund);
+    // the fee found its way to a named shop, and the shop will remember
+    if (!entity) creditBrokerFee(next, bbl);
+    if (pointsFee > 0) logBooks(next, "debtSvc", pointsFee, bbl, fromFund);
+  }
   // The vehicle took the tenants' deposits on as a liability rather than in
   // cash: `bought` above is gross of them, so they are consideration the
   // vehicle settled without a cheque (the right-purse identity, invariants.ts).
@@ -453,6 +478,8 @@ function executePurchaseUncapped(
     cfHistory: [],
     // Vehicle deed — NOI and sale proceeds stay in fund.cash.
     ...(fromFund ? { fundOwned: true } : {}),
+    // ...or a deed the fund co-owns at its share (vehicles.ts kind "co").
+    ...(coShare ? { fundShare: coShare } : {}),
     // A landmark stays a landmark when the deed moves.
     ...(s.landmarks?.[bbl] !== undefined ? { landmarked: true } : {}),
   };
@@ -502,8 +529,10 @@ function executePurchaseUncapped(
   // fund deed: the vehicle's purchase cannot complete the sponsor's own
   // exchange (its basis is the LPs' too). A package applies its deeds as one
   // replacement, after all of them have conveyed (portfoliosale.ts).
+  // A co-owned deed is replacement property at the sponsor's own share of the
+  // price (§1031 runs taxpayer by taxpayer — vehicles.ts exchangeMinPrice).
   if (!entity && !fromFund && !opts?.noExchange && next.exchange) {
-    applyExchangeReplacement(next, [{ h: holding, price }], rec.address);
+    applyExchangeReplacement(next, [{ h: holding, price: coShare ? Math.round(price * (1 - coShare)) : price }], rec.address);
   }
   // A DISTRESSED DEED ARRIVES DISTRESSED. The seller's urgency was priced in
   // the ask; what the buyer takes over is the reason for it — empty floors and
@@ -617,6 +646,9 @@ function executePurchaseUncapped(
     }
     takeoverDevelopment(next, parcels, bbl, halfBuilt);
   }
+  // THE LPs SEE THE ALLOCATION (fund.ts recordAllocation): a consequence,
+  // never a refusal. The entitlement is read before the closing moved money.
+  if (!entity) recordAllocation(next, bbl, rec.address, bq.equity, split, sq.entitled);
   if (!entity) {
     recordComp(next, parcels, rec, price, firmShort(s), ownerOf(s, bbl)?.name ?? (offMarket ? "a private owner" : "a listed seller"),
       s.listings.find((l) => l.bbl === bbl)?.distress, holding.condition, offMarket);
@@ -3370,7 +3402,10 @@ export function saleGains(s: GameState, h: Holding, price: number): { owner: num
 export function sponsorsSaleTax(s: GameState, h: Holding, price: number): number {
   const ps = partnerShare(s, h);
   const tax = ps > 0 ? saleTaxQuote(h, Math.round(price * (1 - ps)), s).tax : saleTaxQuote(h, price, s).tax;
-  if (purseOf(s, h) === "fund" || s.syndications?.[h.bbl]) return Math.round(tax * taxShare(s, h));
+  // A fund deed, a deed the fund co-owns or a syndicate passes the gain
+  // through: the sponsor pays tax on its own share (vehicles.ts taxShare).
+  const vk = vehicleOf(s, h)?.kind;
+  if (vk === "fund" || vk === "co" || s.syndications?.[h.bbl]) return Math.round(tax * taxShare(s, h));
   return tax;
 }
 
@@ -3444,9 +3479,13 @@ export function saleProceedsToSeller(
 export function sellerCashAtClose(s: GameState, parcels: ParcelTable, h: Holding, price: number, intoExchange = false): number {
   const p = saleProceedsToSeller(s, parcels, h, price);
   const onFund = !!(h.fundOwned && s.fund && !s.fund.settled);
+  // A co-owned deed's proceeds land whole and the vehicle's share settles out
+  // of the account as the sale is booked: the sponsor keeps its own share.
+  const co = coShareOn(s, h);
+  const mine = co > 0 ? p.toSeller - Math.round(p.toSeller * co) : p.toSeller;
   // The tax is withheld at the close unless THIS sale rolls into a 1031
   // (acceptSaleOffer) — not "unless an exchange happens to be running".
-  return (onFund ? 0 : p.toSeller) - p.investors - (intoExchange ? 0 : p.tax);
+  return (onFund ? 0 : mine) - p.investors - (intoExchange ? 0 : p.tax);
 }
 
 /** The street firm behind an offer: by id, or by name on an older save. */

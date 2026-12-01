@@ -63,12 +63,12 @@ for (const seed of SEEDS) {
         if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || L.ask < 300_000 || L.ask > 9_000_000) continue;
         const toFund = g.month <= g.fund.investEndM && fundDeeds.length < 6;
         if (!toFund && own.length >= 2) break;
-        g.fundPay = toFund;
+        g.fundSplit = toFund ? 1 : 0;
         // Half the vehicle's deeds levered, so debt service, refis and balloons run through it.
         const lev = toFund && fundDeeds.length % 2 === 1;
         let r = E.executePurchase(g, parcels, L.bbl, L.ask, lev ? "harbor" : "cash", false, lev ? 0.6 : 1);
         if (r.err && lev) r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
-        g.fundPay = false;
+        g.fundSplit = 0;
         if (r.err || !r.s.holdings[L.bbl]) continue;
         g = r.s;
         (toFund ? fundDeeds : own).push(L.bbl);

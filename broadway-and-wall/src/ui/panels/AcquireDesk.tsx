@@ -579,7 +579,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           label="Reprice"
           value={ask ? Number(ask) : sale.ask}
           min={Math.round(apMid(bbl, value) * 0.65)}
-          max={Math.round(apMid(bbl, value) * 1.45)}
+          max={Math.round(Math.max(apMid(bbl, value) * 1.45, sale.ask * 1.1))}
           step={Math.max(1000, Math.round(apMid(bbl, value) / 400))}
           onChange={(v) => setAsk(String(v))}
           format={(v) => `${usd(v)} · ${((v / apMid(bbl, value) - 1) * 100).toFixed(0)}% vs appraisal`}
@@ -637,6 +637,18 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   const saleBridge = saleBuilt ? valueBridge(game, saleRec!, saleH!, parcels) : null;
   const saleMktCap = saleBuilt ? capRateFor(saleRec!, game.econ, saleH!.condition, saleH!.condIdx) : null;
   const saleVerdict = priceVerdict(price, mid);
+  // THE SLIDER REACHES WHAT THE INCOME IS WORTH (owner, 2026-12-01: "the most
+  // I can ask is a 9 cap ... when the market is a 6 cap"). It ran 0.7-1.4x the
+  // appraisal, and the appraisal is struck each January and deliberately under
+  // market: a let building in a prime spot could not be offered at its own
+  // market cap. The top is now the higher of 1.4x the appraisal and 1.3x the
+  // building's NOI at this building's market cap.
+  const incomeVal = saleBuilt && saleMktCap && saleMktCap > 0
+    ? contractNoiYr(saleRec!, game.econ,
+        asIfOwned(game, bbl, mid, { roll: saleH!.tenants, occ: saleH!.occ, cond: saleH!.condition, condIdx: saleH!.condIdx, resRentPsf: saleH!.resRentPsf }, saleRec!),
+        game.month) / (saleMktCap / 100)
+    : 0;
+  const sliderMax = Math.round(Math.max(mid * 1.4, incomeVal * 1.3));
   return (
     <div className="deal">
       <div className="deal-head">Sell</div>
@@ -645,7 +657,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
         label="Your ask"
         value={price}
         min={Math.round(mid * 0.7)}
-        max={Math.round(mid * 1.4)}
+        max={sliderMax}
         step={Math.max(1000, Math.round(mid / 400))}
         onChange={(v) => setAsk(String(v))}
         format={(v) => `${usd(v)} · ${((v / mid - 1) * 100).toFixed(0)}% vs appraisal`}
@@ -653,6 +665,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           { at: Math.round(mid * 0.92), label: "quick" },
           { at: Math.round(mid), label: "fair" },
           { at: Math.round(mid * 1.15), label: "reach" },
+          ...(incomeVal > mid * 1.2 ? [{ at: Math.round(incomeVal), label: "market cap" }] : []),
         ]}
         hint={price < mid * 0.95 ? "Below market: fast sale."
           : price > mid * 1.12 ? "Above market: slow sale."

@@ -3613,7 +3613,7 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
   let took: ReturnType<typeof rivalBuys> = null;
   if (buyer) {
     const named = (next.rivals ?? []).find((r) => r.id === buyer.id);
-    took = named ? rivalBuys(next, parcels, rec, offer.price, named, firmShort(next), undefined, "player") : null;
+    took = named ? rivalBuys(next, parcels, rec, offer.price, named, firmShort(next), undefined, "player", true) : null;
     // rivalCanClose passed on this same state; a refusal here is a bug.
     if (!took) return { s, err: `${buyer.name} could not close.` };
   }

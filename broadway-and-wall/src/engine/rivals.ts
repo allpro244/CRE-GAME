@@ -6839,6 +6839,8 @@ export function rivalBuys(
   offMarket?: boolean,
   /** Who is paid, when the seller's deed has already left its book (test/money-audit.mjs's counterparty; nothing else reads it). */
   payee?: string,
+  /** Closing a contract this firm signed (the player's sale, actions.ts acceptSaleOffer): its team place was taken at signing. */
+  signed = false,
 ): Rival | null {
   // A listing may already belong to somebody — a firm selling out of a
   // position, or a receiver clearing a failed one. Whoever holds the deed is
@@ -6880,7 +6882,14 @@ export function rivalBuys(
     // year's — Harbor Point (seven a year, two at once) its third deal in
     // three months at month 3, Beacon Net Lease (two a year) its third in
     // twelve at month 7.
-    if (dealRoom(s, prefer, rec.bbl) <= 0) return null;
+    // ...EXCEPT THE DEAL IT HAS SIGNED (2026-12-01). A signed contract holds
+    // its place in the team from the day it is signed (teamLoad counts it in
+    // hand), and its room was tested then, at its closing month
+    // (rivalCanClose). Closing it is not a new deal: re-testing at an early
+    // close read today's room with the firm's other live bids in it and
+    // refused a contract it had already made room for (visible-buyers, seed
+    // 4242: Barrowgate Realty signed, then "could not close").
+    if (!signed && dealRoom(s, prefer, rec.bbl) <= 0) return null;
     // ...nor the cheques its other deals hold (contractedEquity), as the
     // firms on the tape below and rivalCanClose are held to (one test of the
     // firm's purse). The named buyer's test read the whole account: seed

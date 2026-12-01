@@ -51,7 +51,7 @@ import {
 import { leaseUpMonthsOf } from "./proforma";
 import { uses } from "./mix";
 import { catchUpCapex } from "./dev";
-import { productOf } from "./products";
+import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
@@ -279,7 +279,7 @@ export function dealView(
     for (const l of [0.2, 0.35, 0.5, 0.65]) if (l < debtA - 0.01) rdCurve.push([l, Math.min(q1.ratePct, streetRateAt(s, deskP, l))]);
     rdCurve.push([debtA, q1.ratePct]);
   }
-  const prod = rec.product ? (productOf(rec.product)?.capSpread ?? 0) : 0;
+  const prod = productCapSpread(rec.product);
   const loc = locRiskPremium(e, rec, k, q);
   // HOW LONG THE ROLL HOLDS ITS GAP: the leases' own terms and the flats'
   // own turn (value.ts rollTerms), the reading the appraiser takes.

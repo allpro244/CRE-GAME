@@ -334,6 +334,14 @@ export const PRODUCT_KEYS = Object.keys(PRODUCT_TYPES) as ProductKey[];
 export const productOf = (k: string | undefined | null): ProductType | undefined =>
   k ? PRODUCT_TYPES[k as ProductKey] : undefined;
 
+/**
+ * A product's cap spread over its class's cap, points (`capSpread`: CBRE /
+ * Boulder Group surveys). ONE READING for every cap that prices the product:
+ * the buyer's yield on a standing building (propmarket.ts dealView) and a
+ * scheme's exit cap (proforma.ts developmentProForma) read it here.
+ */
+export const productCapSpread = (k: string | undefined | null): number => productOf(k)?.capSpread ?? 0;
+
 /** The products a use can be built as. */
 export function productsForUse(use: string): ProductType[] {
   return PRODUCT_KEYS.map((k) => PRODUCT_TYPES[k]).filter((p) => p.use === use);

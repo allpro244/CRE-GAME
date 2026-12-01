@@ -1993,9 +1993,15 @@ export function entrantBankerView(): BankerView {
   return { id: "entrant", lean: 0, eqPrem: EQUITY_PREMIUM.pe, ltvCap: 0.15, fileSpread: 0 };
 }
 
-/** Five-point Gauss-Hermite nodes and weights for a standard normal (Abramowitz & Stegun Table 25.10, rescaled to N(0,1)) [M]. */
-const GH_Z = [0, -1.355626, 1.355626, -2.856970, 2.856970];
-const GH_W = [0.533333, 0.222076, 0.222076, 0.011257, 0.011257];
+/**
+ * Three-point Gauss-Hermite nodes and weights for a standard normal (0, ±sqrt 3;
+ * 2/3, 1/6, 1/6 — Abramowitz & Stegun Table 25.10, rescaled to N(0,1)) [M]:
+ * exact to the fifth moment. Five points (exact to the ninth) cost 36
+ * residuals a lot for each fund; the two outer nodes carry 2% of the weight
+ * between them (perf, 2026-12-01: 22 residuals a lot).
+ */
+const GH_Z = [0, -1.7320508, 1.7320508];
+const GH_W = [2 / 3, 1 / 6, 1 / 6];
 /**
  * WHAT A CLASS'S REAL RENT DOES IN A YEAR, sd of the twelve-month log change,
  * off the town's own record once it has three years of it. Before that, the

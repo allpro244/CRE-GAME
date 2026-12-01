@@ -10,12 +10,12 @@ import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk, approachLive } 
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { noiYr, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
-import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
+import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
 import { PREMARKET_M, beliefSignals } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
@@ -4677,6 +4677,14 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       // final in the room it is an open one: every firm is a finalist and
       // your final is a walk-away at its own number (the bar buyListing held
       // you to). If your final still tops the room, nothing closes this month.
+      // AN UNDERWATER SELLER'S FLOOR IS ITS LENDER'S, re-read each month
+      // (propmarket.ts shortSaleFloor): as the market or the building moves,
+      // so does what the lender takes instead of foreclosing.
+      if (building && li.reserve !== undefined && li.reserve > 0) {
+        const firm = ownerOf(s, li.bbl);
+        const floor = firm ? shortSaleFloor(s, firm, rec, li.bbl, marketAppraisal(s, rec, li.bbl, gradeOf(s, rec), parcels), noiYr(rec, s.econ, gradeOf(s, rec))) : undefined;
+        if (floor !== undefined && floor < li.reserve) li.reserve = Math.round(floor / 1000) * 1000;
+      }
       const fin = li.final?.m === s.month - 1 ? li.final : undefined;
       const reserve = Math.max(listingReserve(li), talk ? talk.yourPrice + 1 : 0, fin ? fin.lost ?? fin.first : 0);
       type RoomBid = ReturnType<typeof bidRound>["bids"][number];

@@ -197,8 +197,11 @@ export function sellerOf(s: GameState, parcels: ParcelTable, bbl: string): { kin
     return { kind: "lender", name: `the receiver for ${rival.name}` };
   }
   if (rival) {
+    // a short sale is the lender's deal to make (propmarket.ts shortSaleFloor)
+    const li0 = s.listings.find((l) => l.bbl === bbl), loan = s.cityLoans?.[bbl];
+    const shortSale = !!(li0 && loan && loan.obligorId === rival.id && li0.reserve !== undefined && li0.reserve < loan.balance);
     return {
-      kind: rival.stressMs && rival.stressMs > 4 ? "lender" : rival.style === "family" ? "local" : rival.style === "developer" ? "developer" : "institution",
+      kind: (rival.stressMs && rival.stressMs > 4) || shortSale ? "lender" : rival.style === "family" ? "local" : rival.style === "developer" ? "developer" : "institution",
       name: rival.name,
     };
   }

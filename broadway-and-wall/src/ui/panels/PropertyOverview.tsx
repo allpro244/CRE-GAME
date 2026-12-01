@@ -57,7 +57,7 @@ const COND_WORD: Record<Condition, string> = { obsolete: "Obsolete", worn: "Worn
 /** Everything the memo reads, computed once per render. Null for anything that is not a standing building you could let. */
 export interface MemoRead {
   rec: ParcelRecord; bbl: string; h: Holding | undefined;
-  cond: Condition; condIdx: number;
+  cond: Condition; condIdx: number | undefined;
   value: number; ask: number | null; price: number;
   listing: GameState["listings"][number] | undefined;
   /** the roll: yours, the seller's disclosure, or null (the market model) */
@@ -79,7 +79,8 @@ export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   const price = ask ?? value;
   const ip = inPlace(rec, game, bbl, value);
   const roll = ip.h;
-  const condIdx = roll?.condIdx ?? h?.condIdx ?? initialCondIdx(rec, game.month, cond);
+  // the roll's own condition index (yours, or the one the deed conveys); none for the market model, which reads the class's default
+  const condIdx = roll?.condIdx;
   const rentable = rentableSf(rec);
   const marketRent = marketRentPsfYr(rec, game.econ, roll?.condition ?? cond, roll?.condIdx);
   const legs = usesOf(rec);
@@ -106,7 +107,7 @@ export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecor
     roll, disclosed: !!roll, estimate: !roll,
     noi: ip.noi, occ, rentable,
     inPlaceRent, marketOnLet, marketRent, waltYrs,
-    flatsOnly: legs.length === 1 && legs[0] === "multifamily",
+    flatsOnly: useRentableSf(rec, "multifamily") > 0,
     demand: demandNow(game, rec),
   };
 }
@@ -165,7 +166,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
         value={m.inPlaceRent !== null ? `${psf(m.inPlaceRent)}` : `${psf(m.marketRent)}`}
         bad={mtm !== null && mtm < -0.1}
         sub={m.inPlaceRent !== null && m.marketOnLet
-          ? <>market {psf(m.marketOnLet)} · {mtm! >= 0 ? "over" : "under"} by {pctSigned(Math.abs(mtm!), 0).replace("+", "")}</>
+          ? <>market {psf(m.marketOnLet)} · {Math.abs(mtm!) < 0.005 ? "at market" : `${mtm! > 0 ? "over" : "under"} by ${pctSigned(Math.abs(mtm!), 0).replace("+", "")}`}</>
           : "market rent · no roll disclosed"}
         title={m.inPlaceRent !== null
           ? `Average in-place rent ${psf(m.inPlaceRent)}/sf/yr on let feet (leases and occupied flats) against ${psf(m.marketOnLet ?? 0)} the market pays for the same feet: ${pctSigned(mtm ?? 0)} mark-to-market.`
@@ -176,7 +177,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
         bad={m.waltYrs !== null && m.waltYrs < 3}
         sub={m.waltYrs !== null
           ? `${m.roll!.tenants.length} lease${m.roll!.tenants.length === 1 ? "" : "s"} · ${pc0(rollShare(m.roll!, game.month, 24))} roll in 2 yrs`
-          : m.flatsOnly ? "flats let on annual leases" : m.roll ? "no commercial leases" : "no roll disclosed"}
+          : m.flatsOnly && m.roll ? "flats let on annual leases" : m.roll ? "no commercial leases" : "no roll disclosed"}
         title="Weighted average lease term remaining, by leased sf (commercial leases; flats re-let yearly)." />
       <KeyFig label="Demand" value={`${Math.round(m.demand)}`}
         sub={<>{Math.abs(drift) >= 0.5 ? <span className={drift > 0 ? "pos" : "neg"}>{drift > 0 ? "▲ +" : "▼ −"}{Math.abs(drift).toFixed(0)} since {START_YEAR}</span> : `steady since ${START_YEAR}`} · score {sp.score}</>}
@@ -375,6 +376,14 @@ function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
         <KV rows={[
           roll.tenants.length > 0 && ["Commercial leases", `${roll.tenants.length} · ${sf(leased)}`],
           ["Spaces let", `${us.leased} of ${us.total}`, { bad: us.leased < us.total * 0.6 }],
+          ...us.byUse.filter((u) => u.use !== "multifamily").map((u) => {
+            // OFFICES AND SHOPS LET BY THE FOOT: feet let of feet rentable, and who holds them
+            const ts = roll.tenants.filter((t) => (t.use ?? dominantUse(rec)) === u.use);
+            const let_ = ts.reduce((a, t) => a + t.sf, 0);
+            const all = Math.round(useRentableSf(rec, u.use));
+            const w = USE_WORD[u.use];
+            return [`${w[0].toUpperCase()}${w.slice(1)} let`, `${sf(Math.round(let_))} of ${sf(all)} · ${ts.length} tenant${ts.length === 1 ? "" : "s"}`, { bad: let_ < all * 0.6 }] as [string, string, { bad: boolean }];
+          }),
           ["Occupancy", occLabel(r), { title: occTitle(r), strong: true }],
           m.waltYrs !== null && ["WALT", `${m.waltYrs.toFixed(1)} yrs`, { bad: m.waltYrs < 3 }],
           abate > 0 && ["Free rent owed", usd(-abate), { bad: true, title: "Concessions granted and not yet burned off; a buyer credits this off the price." }],
@@ -537,7 +546,7 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
 function ValuationSection({ game, m }: { game: GameState; m: MemoRead }) {
   const { rec, h, bbl } = m;
   const costNew = replacementCost(rec as never, game.econ) + landValue(rec, game.econ);
-  const atMarket = assetValue(rec, game.econ, m.cond, m.condIdx);
+  const atMarket = assetValue(rec, game.econ, m.cond, m.condIdx ?? initialCondIdx(rec, game.month, m.cond));
   const vcn = costNew > 0 ? atMarket / costNew : null;
   const lastSale = propertyTimeline(game, bbl).find((e) => e.kind === "trade" && (e.amount ?? 0) > 0);
   const cap = m.value > 0 ? m.noi / m.value : 0;
@@ -547,7 +556,7 @@ function ValuationSection({ game, m }: { game: GameState; m: MemoRead }) {
         ["Appraisal", usd(m.value), { strong: true, title: `Opinion range ${band(bbl, m.value)}` }],
         ["Value / sf", `${psf0(m.value / Math.max(1, m.rentable))} rentable · ${psf0(m.value / Math.max(1, rec.bldgArea))} gross`],
         ["Cap rate on value", pc1(cap), { title: "In-place NOI ÷ appraisal." }],
-        m.ask !== null && ["Asking price", `${usd(m.ask)} · ${pc1(m.noi / m.ask)} cap · ${m.ask >= m.value ? "+" : "−"}${pc0(Math.abs(m.ask / m.value - 1))} vs value`, { strong: true }],
+        m.ask !== null && ["Asking price", `${usd(m.ask)} · ${pc1(m.noi / m.ask)} cap · ${Math.abs(m.ask / m.value - 1) < 0.005 ? "at value" : `${pctSigned(m.ask / m.value - 1, 0)} vs value`}`, { strong: true }],
         m.listing && ["Listed", monthLabel(m.listing.listedM)],
         ["Replacement cost", `${usd(costNew)} · ${psf0(costNew / Math.max(1, rec.bldgArea))}/sf gross`, { title: "Land plus the cost to build this building new today." }],
         vcn !== null && ["Value / cost new", `${vcn.toFixed(2)}×`, {

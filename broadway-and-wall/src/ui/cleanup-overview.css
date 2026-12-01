@@ -55,3 +55,5 @@
   .app .memo .tbl td, .app .memo .tbl th { padding-right: 6px; }
   .app .memo .tbl th:first-child, .app .memo .tbl td:first-child { padding-left: 8px; }
 }
+/* the statement and the key/value lists fill their column even where narrow pages make tables scroll blocks */
+.app .memo table.tbl.memo-kv, .app .memo table.tbl.memo-stmt { display: table; }

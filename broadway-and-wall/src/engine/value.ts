@@ -3335,12 +3335,17 @@ export function managedRentPsfYr(rec: ParcelRecord, econ: Econ, h: Holding, use?
   // explicit lobby×1.04×facade×1.08 = 1.12×, both together 1.35× — the same
   // cheque twice. The condition channel stays; the arrival factor in
   // absorption.ts is velocity, not a third price. See QUALITY_BALANCE_PLAN.md §2.
-  return m * askPremium(h);
+  return m * askPremium(h, use);
+}
+
+/** The owner's ask on one use: its own where set (a mixed-use building priced by use), else the building's. */
+export function stanceOf(h: Pick<Holding, "stance" | "stanceBy">, use?: BuiltClass): number {
+  return (use !== undefined ? h.stanceBy?.[use] : undefined) ?? h.stance ?? 0;
 }
 
 /** The owner's asking posture and the landmark premium, on top of the market (managedRentPsfYr, absorption.ts currentAskPsfYr). */
-export function askPremium(h: Pick<Holding, "stance" | "landmarked">): number {
-  return (1 + ASK_STEP * (h.stance ?? 0)) * (h.landmarked ? 1.07 : 1);
+export function askPremium(h: Pick<Holding, "stance" | "stanceBy" | "landmarked">, use?: BuiltClass): number {
+  return (1 + ASK_STEP * stanceOf(h, use)) * (h.landmarked ? 1.07 : 1);
 }
 /**
  * One unit of `Holding.stance` on the ask: 8%. The stance was Fill / Market /

@@ -51,7 +51,7 @@ import { platLocation, homeTargetPsf, platQuoteNow } from "./homes";
 import { pickConstructionDesk } from "./dev";
 import { lenderByName, chargeLenderLoss } from "./lenders";
 import { constructionRatePct } from "./proforma";
-import { voidContract } from "./acquire";
+import { voidContract, approachLive } from "./acquire";
 import { money } from "./money";
 import {
   homeQuote, salesPace, selloutDiscount, LOT_SELLOUT_RATE, HH_SIZE,
@@ -290,7 +290,7 @@ function tradableTract(s: GameState, parcels: ParcelTable, bbl: string): boolean
   const rec = parcels[bbl];
   if (!rec?.tract || s.platted?.[bbl] || s.plats?.[bbl]) return false;
   if (s.holdings[bbl] || s.growth?.held[bbl] || s.entitlementApps?.[bbl]) return false;
-  if (s.talks?.[bbl]?.agreed || s.approaches?.[bbl] || s.civicLand?.[bbl]) return false;
+  if (s.talks?.[bbl]?.agreed || approachLive(s.approaches?.[bbl], s.month) || s.civicLand?.[bbl]) return false;
   if (ownerOf(s, bbl)) return false;
   return true;
 }

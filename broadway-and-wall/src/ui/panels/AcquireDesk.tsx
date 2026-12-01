@@ -1,3 +1,4 @@
+import { approachLive, CLOSE_WINDOW_M } from "@/engine/acquire";
 import { FirmLink } from "@/ui/FirmLink";
 // Buy, sell, list, ground lease, disclosed roll, vacant possession.
 // Extracted from ParcelDesk so the property shell stays readable.
@@ -773,7 +774,8 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
   const probes = live.probes ?? 0;
   // buyOffMarket kills a blind conversation at q+6 with "that has gone cold";
   // approachOwner reopens the phone at q+6 as well, so the two meet exactly.
-  const cold = game.month > live.q + 6;
+  // the number holds for the contract's window from when it was named (engine/acquire.ts approachLive)
+  const cold = !approachLive(live, game.month);
   if (cold) {
     return (
       <>
@@ -801,7 +803,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
       <div className="grid">
         <Row k="Asking price" v="Not disclosed" strong />
         <Row k="Appraisal" v={band(bbl, value)} />
-        <Row k="Open until" v={monthLabel(live.q + 6)} />
+        <Row k="Open until" v={monthLabel((live.askM ?? live.q) + CLOSE_WINDOW_M - 1)} />
         {probes > 0 && (
           <Row
             k="Bids made"

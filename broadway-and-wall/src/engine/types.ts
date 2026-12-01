@@ -773,6 +773,8 @@ export interface Holding {
   /** A tax abatement the building was delivered under (citygov.ts: 421-a / ICAP): the share forgiven, until when. */
   taxAbate?: { pct: number; untilM: number };
   stance?: number; // the ask against the market, in units of 8% (value.ts ASK_STEP): +1 the old Push, −1 the old Fill, any number between or beyond
+  /** A mixed-use building's ask by use, same unit, over the building's `stance` where set (owner, 2026-12-01: "you should be able to set different rents for each asset class"). */
+  stanceBy?: Partial<Record<BuiltClass, number>>;
   /**
    * AUTO-LEASE: every letter at this building — new tenants, renewals,
    * expansions, and tenants' relief or give-back requests — is answered for
@@ -1729,7 +1731,9 @@ export interface Approach {
    * before it existed, and on those the old six-month rule still applies.
    */
   coldUntilM?: number;
-  ask?: number;        // if willing: their number, good for 4 quarters
+  ask?: number;        // if willing: their number, good for CLOSE_WINDOW_M from `askM` (acquire.ts approachLive)
+  /** The month the number on the table was named or agreed (an accepted counter, a cut ask). Absent: `q`. */
+  askM?: number;
   countered?: boolean; // you get one counter per approach
   /**
    * They would not name a price, you bid, and the bid drew the number out of

@@ -696,6 +696,22 @@ export function acceptCounter(s: GameState, parcels: ParcelTable, bbl: string): 
 
 /** How long a contract holds while you go and find the money. */
 export const CLOSE_WINDOW_M = 3;
+
+/**
+ * AN AGREED NUMBER OFF MARKET HOLDS AS LONG AS A CONTRACT DOES (owner,
+ * 2026-12-01: "if you don't execute that deal within 3 months it should go
+ * away, currently it's like you tie it up for 2 years"). The owner's number
+ * stood six months from the first call, and the conversation itself never
+ * ended: any approach, however old, kept the land off the developers' list
+ * (growth.ts) and the building out of the inbound pitches. A number named or
+ * agreed is good for the contract's own window (CLOSE_WINDOW_M) from the month
+ * it was named; after that the building is anybody's again. A refusal keeps
+ * its own memory (coldUntilM), which only stops you calling again.
+ */
+export function approachLive(a: { q: number; refused: boolean; ask?: number; askM?: number; reserve?: number } | undefined, month: number): boolean {
+  if (!a || a.refused) return false;
+  return month < (a.askM ?? a.q) + CLOSE_WINDOW_M;
+}
 /** Conversations a firm this size can genuinely hold at once. */
 export const MAX_TALKS = 4;
 /**

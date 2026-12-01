@@ -2,6 +2,7 @@
 // counters, TI/LC signing costs, renewals where the incumbent weighs the
 // market against moving costs, and rollover risk that clusters.
 // Multifamily skips all of this and runs aggregate occupancy.
+import { stanceOf } from "./value";
 import { TRADE_TO_INDUSTRY, INDUSTRY_INDEX, type Floor } from "./industries";
 import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
@@ -2596,8 +2597,9 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
  */
 const AUTO_WHO = "Auto-lease";
 type AutoPolicy = { floor: number; target: number; tiCapPsfYr?: number; conc: AutoConcessions };
-function autoPolicy(s: GameState, h: Holding): AutoPolicy {
-  const st = h.stance ?? 0;
+function autoPolicy(s: GameState, h: Holding, use?: BuiltClass): AutoPolicy {
+  // the letter's own use on a building priced by use (value.ts stanceOf)
+  const st = stanceOf(h, use);
   // Fill's target is 0: it counters only to bring the package inside the
   // limit, and never asks for more rent while it does.
   // ANY ASK (2026-11-13): the stance is now any number, so the three rows
@@ -2841,7 +2843,7 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
       });
       continue;
     }
-    const pol = autoPolicy(s, h);
+    const pol = autoPolicy(s, h, mine.use);
     const lim = autoLimits(s, rec, h, pol, mine);
     const rentFloor = s.autoRentFloor ? autoMarketRentPsf(s, rec, h, mine) : 0;
     const miss = () => autoMiss(pol, lim, mine, autoScore(s, rec, h, mine), rentFloor);
@@ -2890,7 +2892,7 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     const h = s.holdings[a.bbl];
     const rec = resolveRec(parcels, s, a.bbl);
     if (!h || !rec) continue;
-    const st = h.stance ?? 0;
+    const st = stanceOf(h, leasableUses(rec)[0]);
     const ask = currentAskPsfYr(rec, s.econ, h, leasableUses(rec)[0]);
     // the floor holds a sitting tenant's rent at the market too: relief that
     // would cut them under it is declined

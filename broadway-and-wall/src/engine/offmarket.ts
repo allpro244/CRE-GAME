@@ -35,6 +35,7 @@
  * The owner's draws come from the "owners" stream and the firm's from
  * "rivals"; the player's own approaches keep the "sales" stream they had.
  */
+import { approachLive } from "./acquire";
 import { ownerFirm } from "./firms";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Rival, RivalStyle } from "./types";
@@ -168,7 +169,7 @@ function callOwner(
   const buyer = rivalBuys(s, parcels, rec, price, r, held.name, true);
   if (!buyer) { walk(); return; }
   (s.lastTradeM ??= {})[bbl] = s.month;
-  if (playerTalk && !playerTalk.refused && s.month - playerTalk.q <= 6) {
+  if (playerTalk && approachLive(playerTalk, s.month)) {
     // Somebody else was on the phone too.
     delete s.approaches[bbl];
     (s.beaten ??= []).push({

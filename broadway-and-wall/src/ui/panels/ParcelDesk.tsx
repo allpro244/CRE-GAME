@@ -1,3 +1,6 @@
+import { stanceOf } from "@/engine/value";
+import { readMemo } from "@/ui/panels/PropertyOverview";
+import { CLOSE_WINDOW_M } from "@/engine/acquire";
 // Property panel shell — glance card + tab router for one selected deed.
 // Deal desks live in sibling modules so this file stays the wiring, not the warehouse:
 //   AcquireDesk   buy / sell / list / ground lease / disclosed roll / vacant possession
@@ -525,6 +528,20 @@ function ParcelPanelInner({
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+            {/* AVERAGE $/SF, TOP RIGHT (owner, 2026-12-01): the building's average
+                rent a foot (in place where the roll is known, else the market's) and
+                its value a rentable foot — the property page's own figures (readMemo). */}
+            {isBuilt && (() => {
+              const m = readMemo(game, parcels, rec, selectedBBL);
+              const rent = m.inPlaceRent ?? m.marketRent;
+              return (
+                <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", marginRight: 4 }}
+                  title={`Average rent ${m.inPlaceRent !== null ? "in place" : "(market estimate)"} $${rent.toFixed(2)}/sf/yr · value $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()}/sf of rentable area`}>
+                  <div><b>${rent.toFixed(2)}</b>/sf avg rent</div>
+                  <div className="dim">${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()}/sf value</div>
+                </div>
+              );
+            })()}
             <button className="btn-mini" title="Open full property page" onClick={() => useStore.getState().setPage("property")}>full view</button>
             <button className="panel-close" onClick={() => select(null)} aria-label="Close">×</button>
           </div>
@@ -1395,7 +1412,7 @@ function ParcelPanelInner({
               <div className="grid">
                 <Row k="Owner's ask" v={usd(appr.ask)} strong />
                 <Row k="vs. appraisal" v={pctSigned(appr.ask / apMid(selectedBBL, value) - 1)} />
-                <Row k="Good until" v={monthLabel(appr.q + 6)} />
+                <Row k="Good until" v={monthLabel((appr.askM ?? appr.q) + CLOSE_WINDOW_M - 1)} />
               </div>
               {/* Off-market has always been two acts: they name a number, you
                   counter it once, and only then is there a price to fund. The
@@ -1558,6 +1575,15 @@ function ParcelPanelInner({
               {holding.autoLease ? "Auto-answer ✓" : "Auto-answer"}
             </button>
           </div>
+          {/* A MIXED-USE BUILDING ASKS BY USE (owner, 2026-12-01): the shops and
+              the offices upstairs are different markets. The row above sets every
+              use at once; each row here sets one (engine/value.ts stanceOf). */}
+          {usesOf(rec).length > 1 && usesOf(rec).map((u) => (
+            <div className="ops-choice" key={`ask-${u}`}>
+              <span className="ops-choice-k">{CLASS_LABEL[u] ?? u}</span>
+              <AskNudge label={`Asking rents · ${CLASS_LABEL[u] ?? u}`} stance={stanceOf(holding, u)} set={(v) => useStore.getState().stance(selectedBBL, v, u)} />
+            </div>
+          ))}
           {holding.autoLease && (
             <>
               <LegacyTiCapRow bbl={selectedBBL} />

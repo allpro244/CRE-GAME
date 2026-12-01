@@ -77,7 +77,7 @@ export function currentAskPsfYr(
   // (streetRolls.ts). The flats, and a building whose book has not opened yet
   // (its first month), keep the market rent with the stale-space markdown.
   const L = use && use !== "multifamily" ? h.ask?.[use] : undefined;
-  if (L && L.a > 0) return L.a * askPremium(h);
+  if (L && L.a > 0) return L.a * askPremium(h, use);
   return managedRentPsfYr(rec, econ, h, use) * staleDiscount(h.darkMs);
 }
 

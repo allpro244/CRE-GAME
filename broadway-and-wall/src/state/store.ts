@@ -413,7 +413,7 @@ interface AppState {
   walkAway: (bbl: string) => void;
   raze: (bbl: string) => void;
   program: (bbl: string, id: string) => void;
-  stance: (bbl: string, v: number) => void;
+  stance: (bbl: string, v: number, use?: BuiltClass) => void;
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1 | 2 }) => void;
   opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1 | 2; stance?: number }) => void;
   brokerAll: (on: boolean) => void;
@@ -1783,10 +1783,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  stance: (bbl, v) => {
+  stance: (bbl, v, use) => {
     const { game } = get();
     if (!game) return;
-    const next = setStance(game, bbl, v);
+    const next = setStance(game, bbl, v, use);
     set({ game: next });
     void persist(next);
   },

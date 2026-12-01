@@ -1,3 +1,4 @@
+import { approachLive } from "@/engine/acquire";
 /**
  * THE NEGOTIATION, READ ONCE (owner, 2026-10-22: "the bidding approach on a
  * property could use a more interactive, feel-good UI"). Every buy path — a
@@ -114,7 +115,7 @@ export function dealView(game: GameState, parcels: ParcelTable, adjacency: Adjac
     return { ...base, stage: "named", ask: ap.ask, theirs: ap.ask, odds, band: odds ? bandOf(odds, ap.ask) : null, countered: !!ap.countered,
       yours: ap.lastBid ?? null, defaultPx: ap.countered ? ap.ask : Math.round((ap.ask * 0.94) / 1000) * 1000 };
   }
-  if (game.month > ap.q + 6) return { ...base, stage: "approach" };
+  if (!approachLive(ap, game.month)) return { ...base, stage: "approach" };
   return { ...base, stage: "blind", yours: ap.lastBid ?? null, defaultPx: ap.lastBid ? Math.round((ap.lastBid * 1.05) / 1000) * 1000 : base.defaultPx };
 }
 

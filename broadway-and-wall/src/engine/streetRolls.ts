@@ -869,7 +869,24 @@ function deskView(s: GameState, parcels: ParcelTable) {
  * was weighed against. This replaced a coin flip: three letters in ten offered
  * 68-86% of the ask and the rest 90-110%, whoever the tenant was.
  */
-export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant, use: BuiltClass, sf: number, rec: ParcelRecord, score: number, mktHere: number, postEff: number, termM: number, sitting = false): { bid: number; alt?: string; res?: number } {
+/**
+ * HOW MUCH OF THE GAP A FIRM HOLDS BACK IN ITS FIRST LETTER (see
+ * offerForPlayer): its time in hand P — a sitting tenant's months to its lease
+ * end, a firm looking an ordinary search (searchMonths) less the months it has
+ * looked — against a search's months M, as P / (P + M). One rule for every
+ * letter: a tour's (leasing.ts, tourOpen), a renewal's and an expansion's.
+ */
+export function holdBack(s: GameState, firm: Tenant, k: Comm, sitting: boolean): { patience: number; share: number } {
+  const M = searchMonths(k);
+  const seeker = firm.fid !== undefined ? s.econ.seekers?.find((x) => x.fid === firm.fid) : undefined;
+  const patience = sitting
+    ? Math.max(0, (firm.endM ?? s.month) - s.month)
+    : Math.max(0, M - (s.month - (seeker?.since ?? s.month)));
+  // (a class with no months-on-market figure — flats — holds nothing back)
+  return { patience, share: M > 0 ? patience / (patience + M) : 0 };
+}
+
+export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant, use: BuiltClass, sf: number, rec: ParcelRecord, score: number, mktHere: number, postEff: number, termM: number, sitting = false): { bid: number; alt?: string; res?: number; patienceM?: number } {
   if (!COMM.includes(use as Comm) || !(postEff > 0) || !(mktHere > 0)) return { bid: 1 };
   const k = use as Comm;
   const V = deskView(s, parcels);
@@ -904,13 +921,30 @@ export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant,
   // most is under what the landlord would go to offers its most.
   const L = hh?.ask?.[k];
   const resL = reservation({ a: L?.a ?? postEff, c: L?.c ?? 0, t: L?.t ?? searchMonths(k), m: L?.m ?? s.month } as LandlordAsk, k, postEff, termM, sitting, false, V.monthsToLet(k));
-  const open = rMax >= resL ? Math.max(resL, Math.min(postEff, (resL + rMax) / 2)) : rMax;
+  const settle = rMax >= resL ? Math.max(resL, Math.min(postEff, (resL + rMax) / 2)) : rMax;
+  // ...AND A FIRM WITH TIME OPENS UNDER IT (2026-12-01). The letter opened at
+  // the settle point itself, so it left nothing to negotiate: half of new
+  // letters and every renewal had no room over their offer (seed 12007), and
+  // a counter of any size was refused (owner: "tenants reject a lot of your
+  // counters"; "some tenants are obviously willing to negotiate more than
+  // others"). In alternating offers the party that can wait longer keeps more
+  // of the surplus (Rubinstein 1982): a firm whose lease ends next month
+  // writes the number it will sign at, one that has a search's worth of
+  // months in hand opens toward what the landlord would go to and lets the
+  // landlord come up. Its time in hand (`patience`): a sitting tenant's months
+  // to its lease end; a firm looking, an ordinary search (searchMonths, the
+  // class's months on market) less the months it has looked. It holds back
+  // that share of a search's months of the gap between the settle point and
+  // the landlord's reservation, P / (P + M) [D: its own clock against the
+  // class's; no constant]. Its most (`res`) does not move.
+  const { patience, share } = holdBack(s, firm, k, sitting);
+  const open = rMax >= resL ? settle - (settle - resL) * share : rMax;
   // A firm whose most is nothing writes no letter (bid 0: the caller reads it
   // as the tenant walking). There was a floor at 0.4 of the post here, a rail
   // that wrote letters at 0.45-0.53 of the post for firms the street would
   // never have signed (a street firm signs at or over its landlord's
   // reservation, `bargain`).
-  return { bid: open > 0 ? Math.min(1, open / postEff) : 0, alt: c.bbl, res: rMax };
+  return { bid: open > 0 ? Math.min(1, open / postEff) : 0, alt: c.bbl, res: rMax, patienceM: patience };
 }
 
 /**
@@ -1717,7 +1751,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       e.playerTours!.push({
         fid: sk.fid, bbl: o.bbl, use: sk.use, want: o.take, m,
         opt: { joint: o.joint, post: o.post, res: o.res, ...(o.u !== undefined ? { u: o.u } : {}) },
-        ...(a ? { alt: { joint: a.joint, post: a.post, res: a.res } } : {}),
+        ...(a ? { alt: { joint: a.joint, post: a.post, res: a.res, bbl: a.bbl } } : {}),
       });
       sk.tourM = m;
       return [];

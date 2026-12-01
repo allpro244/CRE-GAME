@@ -6,7 +6,7 @@ import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, RivalStyle, SaleInstructions } from "./types";
 import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
-import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk } from "./acquire";
+import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk, approachLive } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
@@ -2473,7 +2473,7 @@ export function submitBlindBid(
   if (!a || a.refused || a.ask !== undefined || a.reserve === undefined) {
     return { s, err: "No open offer request on that building." };
   }
-  if (s.month > a.q + 6) return { s, err: "That offer request has expired." };
+  if (!approachLive(a, s.month)) return { s, err: "That offer request has expired." };
   return bidBlind(s, parcels, bbl, bid);
 }
 
@@ -2530,6 +2530,7 @@ function bidBlind(
     // THEY NAME IT. Their opening over the floor is what showing your hand
     // costs — they are answering a bid, not a survey.
     na.ask = Math.round(reserve * (1 + OWNER_ROOM) / 1000) * 1000;
+    na.askM = next.month;
     // A NUMBER IS A NUMBER, AND YOU MAY ANSWER IT (counterOffMarket, against
     // the floor kept on the record).
     na.named = true;
@@ -2574,7 +2575,7 @@ export function buyOffMarket(
     return submitBlindBid(s, parcels, bbl, bid ?? 0);
   }
   if (!a.ask) return { s, err: "No asking price. Approach the owner first." };
-  if (s.month > a.q + 6) return { s, err: "That price has expired." };
+  if (!approachLive(a, s.month)) return { s, err: "That price has expired." };
   if (bid !== undefined && (!Number.isFinite(bid) || bid <= 0)) return { s, err: "Name a real number." };
   const price = Math.round(bid ?? a.ask);
   if (price >= a.ask) return executePurchase(s, parcels, bbl, a.ask, product, true, lev);
@@ -2650,7 +2651,7 @@ export function counterOffMarket(
   }
   if (!a || a.refused || !a.ask || !rec) return { s, err: "No asking price to counter." };
   if (a.countered) return { s, err: "You already countered. The current price is final." };
-  if (s.month > a.q + 6) return { s, err: "That price has expired." };
+  if (!approachLive(a, s.month)) return { s, err: "That price has expired." };
   if (offerPx !== undefined && (!Number.isFinite(offerPx) || offerPx <= 0)) return { s, err: "Name a real number." };
   const next = clone(s);
   const na = next.approaches[bbl];
@@ -2676,6 +2677,7 @@ export function counterOffMarket(
   void adjacency;
   if (px >= floor) {
     na.ask = Math.round(px / 1000) * 1000;
+    na.askM = next.month;
     next.news.unshift({ q: next.month, kind: "deal", text: `${rec.address}: owner accepted your ${money(na.ask)} counter.` });
     return { s: next, msg: "Owner accepted." };
   }
@@ -2684,6 +2686,7 @@ export function counterOffMarket(
     const softened = Math.round(Math.min(a.ask - 1000, Math.max(px + 1000, mid)) / 1000) * 1000;
     if (softened < a.ask && softened > px) {
       na.ask = softened;
+      na.askM = next.month;
       next.news.unshift({
         q: next.month, kind: "info",
         text: `${rec.address}: owner cut ask to ${money(softened)} from ${money(a.ask)}. Final; no further counters.`,
@@ -4030,7 +4033,7 @@ export function tickBrokerCalls(s: GameState, parcels: ParcelTable, bbls: string
     if (best) break;
     for (let i = 0; i < 90; i++) {
       const bbl = pool[Math.floor(rng(s, "sales") * pool.length)];
-      if (s.holdings[bbl] || s.approaches[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
+      if (s.holdings[bbl] || approachLive(s.approaches[bbl], s.month) || s.listings.some((l) => l.bbl === bbl)) continue;
       const rec = resolveRec(parcels, s, bbl);
       if (!rec || rec.class === "land" || !rec.bldgArea) continue;
       const pitchHeld = holderOf(s, parcels, bbl);

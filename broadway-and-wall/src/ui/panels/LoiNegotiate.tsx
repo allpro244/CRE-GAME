@@ -99,7 +99,10 @@ export function LoiCounterDraft({
   /** Open the dials somewhere other than the default — "Counter to my terms". */
   initial?: { rentPsf?: number; tiPsf?: number; freeM?: number; bumpPct?: number; termM?: number };
 }) {
-  const [cRent, setCRent] = useState(+(initial?.rentPsf ?? loi.rentPsf * 1.05).toFixed(2));
+  // THE DIALS OPEN ON WHAT THE TENANT OFFERED (owner, 2026-12-01: "the sliders
+  // should start on what the tenant offered"). Rent opened 5% over their number,
+  // a counter the card made for you; every dial now starts on their paper.
+  const [cRent, setCRent] = useState(+(initial?.rentPsf ?? loi.rentPsf).toFixed(2));
   const [cTi, setCTi] = useState(initial?.tiPsf ?? loi.tiPsf);
   const [cFree, setCFree] = useState(initial?.freeM ?? loi.freeM);
   const [cBump, setCBump] = useState(initial?.bumpPct ?? bumpOf(loi));

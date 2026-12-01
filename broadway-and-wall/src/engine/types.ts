@@ -349,6 +349,19 @@ export interface LOI {
    * the opener (it offered its most).
    */
   resNE?: number;
+  /**
+   * THE TENANT'S CLOCK (2026-12-01): its months in hand when it wrote
+   * (streetRolls.ts holdBack — a sitting tenant's months to its lease end, a
+   * firm looking a search's months less those it has looked), and the
+   * building it would take instead (its runner-up, absent when it had none).
+   * A counter is answered at once by a firm with no time or nowhere else to
+   * look; otherwise it tours first (respondLOI).
+   */
+  patienceM?: number;
+  altBbl?: string;
+  /** A counter it is weighing: your terms, and the month it answers them (tickLeasing). */
+  pending?: { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number };
+  awaitM?: number;
   /** The firm's taste for this suite, from the tour that brought it (streetRolls.ts Option.u): carried onto the lease it signs (Tenant.tasteU). */
   tasteU?: number;
   openTiPsf?: number;
@@ -760,6 +773,8 @@ export interface Holding {
   /** A tax abatement the building was delivered under (citygov.ts: 421-a / ICAP): the share forgiven, until when. */
   taxAbate?: { pct: number; untilM: number };
   stance?: number; // the ask against the market, in units of 8% (value.ts ASK_STEP): +1 the old Push, −1 the old Fill, any number between or beyond
+  /** A mixed-use building's ask by use, same unit, over the building's `stance` where set (owner, 2026-12-01: "you should be able to set different rents for each asset class"). */
+  stanceBy?: Partial<Record<BuiltClass, number>>;
   /**
    * AUTO-LEASE: every letter at this building — new tenants, renewals,
    * expansions, and tenants' relief or give-back requests — is answered for
@@ -1716,7 +1731,9 @@ export interface Approach {
    * before it existed, and on those the old six-month rule still applies.
    */
   coldUntilM?: number;
-  ask?: number;        // if willing: their number, good for 4 quarters
+  ask?: number;        // if willing: their number, good for CLOSE_WINDOW_M from `askM` (acquire.ts approachLive)
+  /** The month the number on the table was named or agreed (an accepted counter, a cut ask). Absent: `q`. */
+  askM?: number;
   countered?: boolean; // you get one counter per approach
   /**
    * They would not name a price, you bid, and the bid drew the number out of
@@ -2498,7 +2515,7 @@ export interface Econ {
      * afresh (offerForPlayer).
      */
     opt?: { joint: number; post: number; res: number; u?: number };
-    alt?: { joint: number; post: number; res: number };
+    alt?: { joint: number; post: number; res: number; bbl?: string };
   }[];
   /** The region's share of the relocating shed tenants, accrued: one leaves the map each time a whole one has built up (streetRolls.ts). */
   shedOffAcc?: number;

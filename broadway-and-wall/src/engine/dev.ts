@@ -3553,12 +3553,15 @@ export function tickPrograms(s: GameState, parcels: ParcelTable) {
   }
 }
 
-export function setStance(s: GameState, bbl: string, stance: number): GameState {
+export function setStance(s: GameState, bbl: string, stance: number, use?: BuiltClass): GameState {
   const next = clone(s);
   const h = next.holdings[bbl];
   // Lessee sets the ask on their building — stamping yours on a leased fee is a no-op.
   if (!h || h.groundLeased) return next;
-  h.stance = askStanceOfPct(askPctOfStance(stance));
+  const st = askStanceOfPct(askPctOfStance(stance));
+  // one use of a mixed-use building (value.ts stanceOf), else the whole building
+  if (use !== undefined) (h.stanceBy ??= {})[use] = st;
+  else { h.stance = st; delete h.stanceBy; }
   return next;
 }
 

@@ -1913,7 +1913,10 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
   const views = recs.map((rec) => rec.class === "land" || !(rec.bldgArea > 0)
     ? null : dealView(s, rec, rec.bbl, Math.max(1, assetValue(rec, s.econ, initialCondition(rec)))));
   const firms = livingRivals(s).filter((r) => r.id !== sellerId && !r.stressMs && r.failedM === undefined
-    && s.month - (r.bornM ?? 0) >= PACKAGE_TRACK_M
+    // the opening roster (born month 0) is the town's established trade, with
+    // years of record before the game began: only a firm founded since waits
+    // out its three years (it was every firm, so no book had a buyer until year four)
+    && ((r.bornM ?? 0) <= 0 || s.month - r.bornM! >= PACKAGE_TRACK_M)
     && !bbls.some((b) => ownerOf(s, b) === r)
     && recs.every((rec) => !paramsOf(r).classes || paramsOf(r).classes!.includes(rec.class))
     && (!r.sheet || recs.every((rec) => fitOf(s, parcels, r, rec, distress) > 0))

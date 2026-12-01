@@ -1604,7 +1604,7 @@ function residualGateHolds(g: ResidualGate, econ: Econ): boolean {
   return g.tierCtx === econ.tierCtx && g.bandStamp === econ.bandStamp
     && g.queuePrev === econ.landQueuePrev && Object.is(g.queueW, econ.landQueueW);
 }
-const LAND_MEMO = new Map<string, LandMemoEntry>();
+let LAND_MEMO = new Map<string, LandMemoEntry>();
 /** The entry for this lot under the current market, made fresh if its lot fields have moved. */
 function landMemoFor(rec: ParcelRecord, econ: Econ): LandMemoEntry {
   syncLandMemos(econ);
@@ -1645,6 +1645,27 @@ function lotKey(rec: ParcelRecord): LandMemoEntry {
  * a re-stamp costs one more clear in the month it happens.
  */
 let LAND_GATE: ResidualGate | null = null;
+/**
+ * THE LAND MEMO, SET ASIDE WHILE THE MARKET IS PUT BACK IN TIME (perf, 2026-12-01).
+ *
+ * The opening's backdated starts (dev.ts pastSpaceMarket) move the live econ's
+ * vacancy and rents to what they were `lag` months ago, underwrite one scheme,
+ * and put them back. Every such round trip failed `landMarketMatches` twice,
+ * and the memo was cleared twice: measured on the reference town, seed 12007,
+ * 18,118 of the start's 20,763 residuals were the same lots re-priced on the
+ * same two markets. A memo is a function of the market it was filled on, and
+ * the market comes back to exactly the numbers it left: so the present memo
+ * is set aside whole while the past one is in force, and handed back with the
+ * market. Each state keeps its own market snapshot, so a state handed back on
+ * a market that has moved is cleared on its next read exactly as before.
+ */
+export type LandMemoState = { memo: Map<string, LandMemoEntry>; mkt: unknown[] | null; ctx: LandCtx | null; gate: ResidualGate | null };
+/** Install `next` (a fresh, empty memo when null) and return the one it replaces. */
+export function swapLandMemo(next: LandMemoState | null): LandMemoState {
+  const prev: LandMemoState = { memo: LAND_MEMO, mkt: LAND_MKT, ctx: LAND_CTX, gate: LAND_GATE };
+  LAND_MEMO = next?.memo ?? new Map(); LAND_MKT = next?.mkt ?? null; LAND_CTX = next?.ctx ?? null; LAND_GATE = next?.gate ?? null;
+  return prev;
+}
 function syncLandMemos(econ: Econ): void {
   const sameMarket = landMarketMatches(econ);
   if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {

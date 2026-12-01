@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState } from "./value";
 import type { ParcelTable } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, RivalStyle, UseMix } from "./types";
@@ -6121,8 +6121,19 @@ function pastSpaceMarket(e: Econ, lag: number): (() => void) | null {
     e.rentIdx[k] = rent[k] * rr;
     if (e.effRentIdx && eff) e.effRentIdx[k] = eff[k] * rr;
   }
-  return () => { Object.assign(e.cityVac, vac); Object.assign(e.rentIdx, rent); if (eff && e.effRentIdx) Object.assign(e.effRentIdx, eff); };
+  // The land memo goes with the market: the present one is set aside and the
+  // past one (kept from the last trip to this month) put in force, and back
+  // again on the undo (value.ts swapLandMemo). Each carries its own market
+  // snapshot, so neither is ever served on numbers it was not filled on.
+  const present = swapLandMemo(PAST_LAND_MEMOS?.get(then) ?? null);
+  return () => {
+    Object.assign(e.cityVac, vac); Object.assign(e.rentIdx, rent); if (eff && e.effRentIdx) Object.assign(e.effRentIdx, eff);
+    const past = swapLandMemo(present);
+    PAST_LAND_MEMOS?.set(then, past);
+  };
 }
+/** The land memos of the past markets the opening's backdated looks visit, by month; live only inside seedOpeningPipeline. */
+let PAST_LAND_MEMOS: Map<number, LandMemoState> | null = null;
 
 export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: string[]): void {
   if (s.month !== 0 || (s.cityJobs?.length ?? 0) > 0 || s.openingPipelineSeeded) return;
@@ -6139,9 +6150,12 @@ export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: st
   // on it and the frames already standing had nobody's name on them.
   if (s.builderFirms) tickBuilderFirms(s, openingTrade(e));
   let started = 0;
-  for (let i = 0; i < want * 4 && started < want; i++) {
-    if (developerLook(s, parcels, bbls, null, { backdate: rng(s, "dev"), quiet: true })) started++;
-  }
+  PAST_LAND_MEMOS = new Map();
+  try {
+    for (let i = 0; i < want * 4 && started < want; i++) {
+      if (developerLook(s, parcels, bbls, null, { backdate: rng(s, "dev"), quiet: true })) started++;
+    }
+  } finally { PAST_LAND_MEMOS = null; }
   // The Research page reads `econ.pipeline`, which the queue only refreshes
   // once a month so that construction cannot depend on iteration order
   // inside a tick. Before the first tick there is no order to depend on, and

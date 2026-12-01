@@ -1,3 +1,4 @@
+import { jobTrouble } from "@/engine/jobTrouble";
 import { stanceOf } from "@/engine/value";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { CLOSE_WINDOW_M } from "@/engine/acquire";
@@ -970,11 +971,13 @@ function ParcelPanelInner({
         const firm = game.rivals?.find((r) => r.id === j.firmId);
         const bld = !firm && j.builderId ? (game.builders ?? []).find((b) => b.id === j.builderId) : undefined;
         const pct = Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100));
+        const trouble = jobTrouble(game, j);
         return (
           <div className="deal">
             <div className="deal-head">
-              {j.orphaned ? "Stalled construction" : firm ? `${firm.name} is building here` : bld ? `${bld.name} is building here` : "Under construction"}
+              {trouble ? `Construction in trouble · ${trouble.label}` : j.orphaned ? "Stalled construction" : firm ? `${firm.name} is building here` : bld ? `${bld.name} is building here` : "Under construction"}
             </div>
+            {trouble && <div className="hint bad" role="status">{trouble.why}</div>}
             <div className="grid">
               <Row k="Programme" v={`${sf(j.sf)} of ${j.use} · ${j.floors} floors`} strong />
               <Row k="Progress" v={`${pct.toFixed(0)}%`} />

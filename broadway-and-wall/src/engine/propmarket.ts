@@ -837,8 +837,31 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // lower bid keeps every test above (the covenant, the desk's room, the
   // pursuits margin), so the set of bidders does not change. Open outcry
   // does not shade. [D: the same derivation, its n read correctly.]
+  // ...AND EACH SHADES BY WHERE ITS OWN NUMBER SITS IN THE ROOM (2026-12-01).
+  // The equilibrium first-price bid with values spread evenly on [vL, vH] is
+  // b(v) = v - (v - vL) / n (Vickrey 1961; Krishna ch. 2): a bidder high in
+  // the spread shades most, and the winner — the highest number in the room —
+  // keeps about (vH - vL) / n of it. SHADE / n is that shade for a bidder in
+  // the middle of the spread, so it gave the winner about half its surplus
+  // back: measured, seed 12007 months 12-18, 219 rooms of 7 bidders (median),
+  // the top bidder's walk-away sat a median 1.5% over its bid, and a seller's
+  // counter of 1-2% was past every buyer (owner: "nobody will accept any sort
+  // of counter, not even 1% higher"). The low end of the spread is the lower
+  // of the room's lowest number and the dispersion's own (VALUATION_SD
+  // either side of the room's mean, uniform: mean x (1 - SHADE)).
+  // [D: the same derivation, each bidder's v read where it sits.]
   const nb = bids.length;
-  if (!li.open && nb > 0 && nb < n) {
+  if (!li.open && nb > 1) {
+    let lo = Infinity, sum = 0;
+    for (const b of bids) { lo = Math.min(lo, b.max); sum += b.max; }
+    const vL = Math.min(lo, (sum / nb) * (1 - SHADE));
+    for (const b of bids) {
+      const want = b.max - Math.max(0, b.max - vL) / nb;
+      const aff = b.afford ?? want;
+      const bid = Math.round((aff >= want ? want : Math.min(b.bid, aff)) / 1000) * 1000;
+      if (bid > 0 && bid < b.bid) b.bid = bid;
+    }
+  } else if (!li.open && nb > 0 && nb < n) {
     for (const b of bids) {
       const want = shadedBid(b.max, nb);
       const aff = b.afford ?? want;
@@ -1913,7 +1936,10 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
   const views = recs.map((rec) => rec.class === "land" || !(rec.bldgArea > 0)
     ? null : dealView(s, rec, rec.bbl, Math.max(1, assetValue(rec, s.econ, initialCondition(rec)))));
   const firms = livingRivals(s).filter((r) => r.id !== sellerId && !r.stressMs && r.failedM === undefined
-    && s.month - (r.bornM ?? 0) >= PACKAGE_TRACK_M
+    // the opening roster (born month 0) is the town's established trade, with
+    // years of record before the game began: only a firm founded since waits
+    // out its three years (it was every firm, so no book had a buyer until year four)
+    && ((r.bornM ?? 0) <= 0 || s.month - r.bornM! >= PACKAGE_TRACK_M)
     && !bbls.some((b) => ownerOf(s, b) === r)
     && recs.every((rec) => !paramsOf(r).classes || paramsOf(r).classes!.includes(rec.class))
     && (!r.sheet || recs.every((rec) => fitOf(s, parcels, r, rec, distress) > 0))

@@ -326,7 +326,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
             <button className="btn btn-buy" onClick={() => setAcceptConfirm({ bidIndex: liveBids[0].i })}>
               Take {liveBids[0].b.name} · {usd(liveBids[0].b.price)}
             </button>
-            <button className="btn" onClick={() => go(bbl)} title="Best-and-final, counters, all bids">
+            <button className="btn" onClick={() => useStore.getState().openProperty(bbl, "deal")} title="Best-and-final, counters, all bids">
               All bids…
             </button>
           </div>

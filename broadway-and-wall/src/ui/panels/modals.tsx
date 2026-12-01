@@ -751,7 +751,7 @@ function DecisionBody({
 }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
-  const { respondLoi, acceptOffer, declineOffer, counterSale, takeBid, setPage, focus } = useStore.getState();
+  const { respondLoi, acceptOffer, declineOffer, counterSale, takeBid } = useStore.getState();
   // Lease counter draft — sliders live in LoiCounterDraft so the modal and
   // the Deals page cannot drift apart.
   const [modalCounter, setModalCounter] = useState(false);
@@ -863,8 +863,8 @@ function DecisionBody({
             </button>
             <button className="btn" onClick={() => {
               setDeferred((d) => new Set(d).add(-3));
-              focus(bidBbl, true);
-              setPage("property");
+              // straight to the building's Sell tab, where the bids are (owner, 2026-12-01)
+              useStore.getState().openProperty(bidBbl, "deal");
             }}>
               All bids…
             </button>

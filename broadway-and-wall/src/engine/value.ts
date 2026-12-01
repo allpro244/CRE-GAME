@@ -4191,7 +4191,20 @@ export function noiYr(
   // falls out for free: because operating cost is per square foot and rent is
   // not, an expensive corner runs a LOWER expense ratio than a cheap one,
   // which is how the business actually works and which no flat ratio can say.
-  return noiLines(rec, econ, condition, stabilised, condIdx, occOf).noi;
+  // (inline, not through noiLines: noiYr runs millions of times a game and an
+  // object a call was a tenth of the run in garbage collection; same sums,
+  // same order, so the two agree to the cent)
+  let rent = 0, recovered = 0, opex = 0;
+  for (const use of uses(rec)) {
+    const sf = useRentableSf(rec, use); if (sf <= 0) continue;
+    const occ = occOf ? occOf(use) : useOccupancy(rec, econ, use, stabilised);
+    const op = sf * opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
+    rent += sf * useRentPsfYr(rec, econ, condition, use, condIdx) * occ;
+    opex += op;
+    recovered += op * occ * RECOVERY_RATE[use];
+  }
+  const egi = rent + recovered;
+  return egi - opex - egi * MGMT_FEE;
 }
 
 /**

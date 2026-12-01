@@ -164,6 +164,8 @@ interface AppState {
    */
   auctionOpen: boolean;
   fps: number;
+  /** How long the last month took, start to on-screen, ms (the performance panel). */
+  lastMonthMs: number;
   loadError: string | null;
   /** boot → menu → generating → playing. See Phase. */
   phase: Phase;
@@ -1046,6 +1048,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   photoFrame: false,
   toast: null,
   fps: 0,
+  lastMonthMs: 0,
   loadError: null,
   phase: "boot",
   resume: null,
@@ -1215,10 +1218,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // months still turning over.
     if (monthInFlight) { monthAgain = opts ?? {}; return monthInFlight; }
     monthInFlight = (async () => {
+      const t0 = performance.now();
       try {
         await advanceOne(opts);
       } finally {
         monthInFlight = null;
+        set({ lastMonthMs: Math.round(performance.now() - t0) });
       }
       const again = monthAgain;
       monthAgain = null;

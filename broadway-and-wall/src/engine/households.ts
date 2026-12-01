@@ -1697,6 +1697,27 @@ function buyCheck(a: HouseholdArrays, i: number, H: HomeMkt, rentMo: number): nu
   if (a.sav[i] < (DOWN_FIRST + CLOSING) * H.starter) return null;
   return Math.log(H.ucMo / Math.max(1, rentMo));
 }
+/**
+ * THE RENT A FIRST HOME IS WEIGHED AGAINST (2026-12-01). The starter home is
+ * across the water, so an island renter that buys gives up the island — its
+ * taste for it and the commute it saves (`islandPull`, the most over the
+ * mainland's rent it would pay to live there). It buys when owning beats the
+ * better of its two ways of renting: its island flat less what the island is
+ * worth to it, R·e^-pull, or a flat across the water at the rent it would
+ * sign there (`mainRentFor`). Weighed against its island rent alone, an
+ * island renter found the starter a quarter cheaper than a renter across the
+ * water did: measured, seed 12007, island renters bought at ~16% a year (50 a
+ * month of 3,700) against ~3% across the water, the largest of the island's
+ * move-outs, and island rents fell 32% in twenty months until buying stopped
+ * paying. Before the island's tastes are sorted (`locMu`) the margin stands
+ * in: the mainland's rent.
+ */
+function buyRent(r: HouseholdRegister, a: HouseholdArrays, i: number, rentMo: number): number {
+  if (a.ten[i] !== TEN_RENT || !(r.mainRent > 0)) return rentMo;
+  const main = Math.min(rentMo, mainRentFor(r, a, i));
+  if (r.locMu === undefined || Number.isNaN(a.taste[i]) || !CTX) return main;
+  return Math.min(main, rentMo * Math.exp(-islandPull(r, a, i, CTX.e)));
+}
 /** Everything a lender asks of a first-time buyer but the cash: work or a pension, a record it takes, no rent owed, under 75, the starter's payment inside the front-end ratio. */
 function lenderTakes(a: HouseholdArrays, i: number, H: HomeMkt): boolean {
   if (a.age[i] >= 75 || a.credit[i] >= 3 || a.owed[i] > 0) return false;
@@ -1734,7 +1755,7 @@ const DOWN_SAVE = 0.06;
 function plansToBuy(r: HouseholdRegister, a: HouseholdArrays, i: number, H: HomeMkt): boolean {
   const t = a.ten[i];
   if ((t !== TEN_RENT && t !== TEN_MAINLAND) || r.ownMu === undefined || !lenderTakes(a, i, H)) return false;
-  return Math.log(H.ucMo / Math.max(1, a.rent[i])) <= r.ownMu;
+  return Math.log(H.ucMo / Math.max(1, buyRent(r, a, i, a.rent[i]))) <= r.ownMu;
 }
 /** The household buys: the most house its pay and cash carry, from the starter up to the standard house. */
 function buyHome(r: HouseholdRegister, a: HouseholdArrays, i: number, H: HomeMkt, m: number) {
@@ -1784,7 +1805,7 @@ function solveOwnMu(r: HouseholdRegister, e: Econ): number {
     const w = a.wt[i], t = a.ten[i];
     if (t !== TEN_RENT && t !== TEN_MAINLAND) continue;
     renters += w;
-    const c = buyCheck(a, i, H, a.rent[i]);
+    const c = buyCheck(a, i, H, buyRent(r, a, i, a.rent[i]));
     if (c !== null) { cs.push(c); ws.push(w); }
   }
   const out = (FIRST_BUY_YR / 12) * renters;
@@ -3913,7 +3934,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       // renewals held), so vacancy rose BECAUSE rents rose.
       const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
       const renew = Math.max(a.rent[i] * 0.97, b.let * Math.max(0, 1 - turnM / LEASE_M));
-      const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, renew) : null;
+      const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, buyRent(r, a, i, renew)) : null;
       if (c !== null && r.ownMu! + OWN_SIGMA * R.n() >= c) {
         const j = ownerLike(R, r, i, gone);
         noteOut(r, i, "buy", () => ({ n: { price: H.starter, rate: H.rate }, t: `A household bought a home · starter homes from $${fmt(H.starter)} at ${(100 * H.rate).toFixed(1)}%` }));
@@ -4259,7 +4280,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       ensureTaste(R, A, i);
       if (A.ten[i] === TEN_RENT) island += A.wt[i];
     }
-    if (D && r.locMu === undefined && letN > 0) { r.locMu = solveLocMu(r, e, letOf); sortOpening(R, r, e, letOf); }
+    // (the taste for owning is solved again on the sorted opening: an island renter weighs buying against the island's pull on it, `buyRent`)
+    if (D && r.locMu === undefined && letN > 0) { r.locMu = solveLocMu(r, e, letOf); sortOpening(R, r, e, letOf); r.ownMu = solveOwnMu(r, e); }
     // An island renter is demand while it would stay at the rent its lease
     // holds it to (moving out costs it MOVE_LOG) — the asking rent reaches it
     // only at its renewal, where it decides again; reading the asking rent

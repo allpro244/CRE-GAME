@@ -2717,11 +2717,16 @@ export function listForSale(
     // (Measured before any up-front fee existed: 557 campaigns, 427 walked
     // away from, 98 sales at a median 1.21x appraisal, because a campaign
     // could be rerun every year. The cooling-off is what stops that.)
+    // A WITHDRAWN CAMPAIGN WAITS A QUARTER (owner, 2026-12-01: "you should be
+    // able to list again after 3 months"). Twenty-four months held a building
+    // off the broker's book for two years after one pulled campaign; a quarter
+    // is the time a re-priced or re-positioned building takes to come back
+    // out as a new offering [K].
     const since = next.month - (next.holdings[bbl].lastCampaignM ?? -999);
-    if (since < 24) {
+    if (since < 3) {
       return { s, err: `Marketed and withdrawn ${since} months ago. `
         + `A broker campaign is available again in `
-        + `${monthLabel((next.holdings[bbl].lastCampaignM ?? 0) + 24)}; list it quietly meanwhile.` };
+        + `${monthLabel((next.holdings[bbl].lastCampaignM ?? 0) + 3)}; list it quietly meanwhile.` };
     }
     const weeks = Math.round(rrange(next, 2, 4));
     next.holdings[bbl].sale = {

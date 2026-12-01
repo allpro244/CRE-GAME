@@ -361,7 +361,8 @@ function BalanceSheet() {
                       const debt = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
                       const eq = v - debt;
                       const ltv = v > 0 ? debt / v : 0;
-                      const jv = h.jv?.share ?? 0;
+                      // A co-owned deed: the fund's share counts through the fund interest.
+                      const jv = h.jv?.share ?? (h.fundShare && liveFund ? h.fundShare : 0);
                       const syn = syndicateView(game, parcels, h.bbl);
                       const mine = g.key === "fund" ? null : syn ? syn.yours : eq * (1 - jv);
                       totEq += eq;
@@ -370,7 +371,7 @@ function BalanceSheet() {
                         <tr key={h.bbl} style={{ cursor: "pointer" }} onClick={() => focus(h.bbl, true)}>
                           <td>
                             <div>{rec.address ?? h.bbl}</div>
-                            <div className="dim" style={{ fontSize: 11 }}>{rec.class} · basis {usd(h.costBasis ?? 0)}{jv > 0 ? ` · JV, partner ${Math.round(jv * 100)}%` : ""}</div>
+                            <div className="dim" style={{ fontSize: 11 }}>{rec.class} · basis {usd(h.costBasis ?? 0)}{h.jv ? ` · JV, partner ${Math.round(jv * 100)}%` : jv > 0 ? ` · Fund ${Math.round(jv * 100)}% · You ${100 - Math.round(jv * 100)}%` : ""}</div>
                           </td>
                           <td className="num">{usd(v)}</td>
                           <td className={"num" + (ltv > 0.75 ? " neg" : "")}>

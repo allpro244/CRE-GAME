@@ -590,6 +590,8 @@ export function PortfolioPage() {
               game.btsProspects?.[h.bbl] ? "bts terms" : h.btsOffer ? "bts listed" : null,
               game.groundLeases?.[h.bbl] ? "ground-leased" : h.groundOffer ? "gl offered" : null,
               h.devDraft && !dv ? "scheme" : null,
+              // A deed the fund co-owns says whose it is (coinvest).
+              h.fundShare && game.fund && !game.fund.settled ? `Fund ${Math.round(h.fundShare * 100)}% · You ${100 - Math.round(h.fundShare * 100)}%` : null,
             ].filter(Boolean) as string[];
             // Everything the second and third lines used to say, said on hover.
             const propTitle = [

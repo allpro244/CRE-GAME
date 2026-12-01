@@ -28,7 +28,8 @@ import { coldOnDeed, coldRefuseMsg } from "@/engine/owners";
 import { uses as usesOf, useSf } from "@/engine/mix";
 import { gradeOf } from "@/engine/rivals";
 import { spendable } from "@/engine/credit";
-import { fundCanBuy } from "@/engine/fund";
+import { fundSplitOf } from "@/engine/fund";
+import { FundSplit } from "@/ui/panels/FundSplit";
 import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/engine/streetRolls";
 import { useVacantSf } from "@/engine/leasing";
@@ -1209,14 +1210,22 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   // earn. It is the disclosed roll now — the same roll the lender sizes on and
   // the same roll the deed conveys.
   const ip = rec ? inPlace(rec, game, bbl, offerPrice) : null;
-  const fromFund = !!(game.fundPay && game.fund && !game.fund.settled
-    && game.month <= game.fund.investEndM);
+  // THE SPLIT (coinvest): the fund's share of the equity, set on this desk
+  // (FundSplit below) and read by the closing (fund.ts fundSplitOf).
+  const split = fundSplitOf(game);
+  const fromFund = split >= 1;
   // The vehicle calls capital as the deal closes (executePurchase): its purse
-  // is the cash it holds plus the commitments still to call.
+  // is the cash it holds plus the commitments still to call. Each source must
+  // cover its own share; the button reads that as the purse the whole deal
+  // can be closed from.
   // Earnest money already posted under contract comes back at the table
   // (acquire.ts closeAgreed), so it counts toward the cheque.
   const postedDeposit = game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
-  const closePurse = (fromFund ? (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0) : spendable(game, parcels).total) + postedDeposit;
+  const fundPurse = (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0);
+  const ownPurse = spendable(game, parcels).total;
+  const closePurse = (fromFund ? fundPurse
+    : split > 0 ? Math.min(ownPurse / (1 - split), fundPurse / split)
+    : ownPurse) + postedDeposit;
   const noi = ip?.noi ?? 0;
   const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? initialCondition(rec), offerPrice) : 0;
   // ACTUAL first-year debt service — amortizing payment for amortizing paper,
@@ -1449,18 +1458,8 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             )}
             <Row k="Equity to close" v={postedDeposit > 0 ? `${usd(equity)} · ${usd(postedDeposit)} already posted` : usd(equity)} strong bad={equity > closePurse} />
           </div>
-          {(fundCanBuy(game) || game.fundPay) && (
-            <div className="btn-row">
-              <span className="hint" style={{ margin: 0 }}>Pay with</span>
-              <button type="button" className={"btn" + (fromFund ? " primary" : "")} disabled={!fundCanBuy(game)}
-                title={`The fund: ${usd(game.fund?.cash ?? 0)} in the vehicle, ${usd(game.fund?.uncalled ?? 0)} still to call. The deed is the LPs'.`}
-                onClick={() => useStore.getState().setFundPay(true)}>Fund</button>
-              <button type="button" className={"btn" + (!fromFund ? " primary" : "")}
-                title="Your own cash and line. The deed is yours alone."
-                onClick={() => useStore.getState().setFundPay(false)}>My money</button>
-            </div>
-          )}
-          {!fromFund && <LocSplitHint need={equity} game={game} parcels={parcels} />}
+          <FundSplit game={game} parcels={parcels} equity={equity} />
+          {!fromFund && <LocSplitHint need={Math.round(equity * (1 - split))} game={game} parcels={parcels} />}
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => setStage("structure")}>◂ Structure</button>
             <button

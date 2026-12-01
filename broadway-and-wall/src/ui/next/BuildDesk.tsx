@@ -34,6 +34,8 @@ import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
 import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "./scheme";
 import "./desks.css";
+import { FundSplit } from "@/ui/panels/FundSplit";
+import { fundShareOf } from "@/engine/vehicles";
 import { WhyButton } from "@/ui/WhyChain";
 import { costWhy, landWhy } from "@/ui/whyLinks";
 
@@ -395,6 +397,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
 
           <Partners d={d} bbl={bbl} />
           <Details d={d} />
+          {commit && plan && <BuildSplit bbl={bbl} equity={plan.equity} />}
           {commit && <CommitButton d={d} bbl={bbl} />}
         </div>
       </div>
@@ -601,6 +604,25 @@ function Details({ d }: { d: DeskScheme }) {
       </tbody></table>
     </details>
   );
+}
+
+/**
+ * THE SPLIT ON A JOB (coinvest). On a lot the sponsor owns alone, the fund's
+ * share set here is the vehicle buying that share of the site at the mark
+ * before the groundbreak (store.develop → jv.ts fundTakesSiteShare); on a lot
+ * the fund already owns or co-owns, the deed's share is the job's.
+ */
+function BuildSplit({ bbl, equity }: { bbl: string; equity: number }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const h = game.holdings[bbl];
+  const share = fundShareOf(game, h);
+  if (share > 0) {
+    const fp = Math.round(share * 100);
+    return <div className="hint">Fund {fp}% · You {100 - fp}% — the deed's split; every equity draw and overrun call splits the same way.</div>;
+  }
+  if (h?.jv || game.syndications?.[bbl]) return null;
+  return <FundSplit game={game} parcels={parcels} equity={equity} what="job" />;
 }
 
 /** Break ground on the scheme the desk shows (deskScheme.commitArgs). */

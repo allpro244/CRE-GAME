@@ -17,10 +17,11 @@ import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { landRead, resolveRec } from "@/engine/value";
 import { sitesThatPencil } from "@/engine/buybox";
+import { demandNow } from "@/engine/demand";
 import { spendable } from "@/engine/credit";
 import { usd, sf } from "@/ui/format";
 
-type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; scheme: string; owner?: string };
+type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; scheme: string; owner?: string; dmd: number };
 
 const USE_LABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial" };
 const schemeLabel = (use: string, floors: number) => `${USE_LABEL[use] ?? use} · ${floors} fl`;
@@ -49,7 +50,7 @@ export function SiteFinder() {
       const ask = asks.get(bbl);
       if (ask === undefined) continue;
       const sc = read.scheme;
-      listed.push({ bbl, address: rec.address, lotSf: rec.lotArea, price: ask, pay, ratio: ask > 0 ? pay / ask : 0, scheme: sc ? schemeLabel(sc.use, sc.floors) : "—" });
+      listed.push({ bbl, address: rec.address, lotSf: rec.lotArea, price: ask, pay, ratio: ask > 0 ? pay / ask : 0, scheme: sc ? schemeLabel(sc.use, sc.floors) : "—", dmd: demandNow(game, rec) });
     }
     listed.sort((a, b) => b.ratio - a.ratio);
     // the off-market half is the engine's site list; an owner you are already
@@ -58,9 +59,10 @@ export function SiteFinder() {
       .filter((p) => !game.approaches[p.bbl])
       .map((p) => {
         const pay = p.builderPsf * p.lotArea;
+        const rec = resolveRec(parcels, game, p.bbl);
         return {
           bbl: p.bbl, address: p.address, lotSf: p.lotArea, price: p.value, pay, ratio: p.value > 0 ? pay / p.value : 0,
-          scheme: schemeLabel(p.use, p.floors), owner: ownerName(game, parcels, p.bbl) ?? "—",
+          scheme: schemeLabel(p.use, p.floors), owner: ownerName(game, parcels, p.bbl) ?? "—", dmd: rec ? demandNow(game, rec) : -1,
         };
       });
     return { listed, offMarket, vacant, pencilAtMarket };
@@ -81,7 +83,9 @@ export function SiteFinder() {
     <table className="tbl">
       <thead>
         <tr>
-          <th>Lot</th><th className="num">Lot sf</th><th className="num">{priceLabel}</th>
+          <th>Lot</th><th className="num">Lot sf</th>
+          <th className="num" title="Demand for this location, 0-100: the jobs, shoppers and residents within reach and how the neighbourhood is moving (the engine's own read, as on the lot card)">Demand</th>
+          <th className="num">{priceLabel}</th>
           <th className="num" title="What a builder can pay for this dirt and still earn the developer margin — the land residual">Builder can pay</th>
           <th className="num" title="Builder can pay over the price. At or above 1.0× a scheme clears the hurdle at this price.">Pays</th>
           <th>Best scheme</th>
@@ -93,6 +97,7 @@ export function SiteFinder() {
           <tr key={r.bbl} onClick={() => go(r.bbl)} style={{ cursor: "pointer" }}>
             <td>{r.address}</td>
             <td className="num">{sf(r.lotSf)}</td>
+            <td className={"num" + (r.dmd >= 70 ? " pos" : r.dmd >= 0 && r.dmd < 40 ? " dim" : "")}>{r.dmd >= 0 ? Math.round(r.dmd) : "—"}</td>
             {/* dimmed: the dirt plus a builder's carry is more than you can fund today */}
             <td className={"num" + (r.price * 1.4 > purse ? " dim" : "")}>{usd(r.price)}</td>
             <td className="num">{r.pay > 0 ? usd(r.pay) : "—"}</td>

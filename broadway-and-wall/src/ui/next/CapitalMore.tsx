@@ -22,7 +22,8 @@ import { lineLender } from "@/engine/credit";
 import { ffAvailable, syndicateView } from "@/engine/syndicate";
 import { BANDS, bandIdx, nextBandNeeds, playerTerms, rankStreet, reputationNow } from "@/engine/reputation";
 import { EQUITY_PER_HEAD, INVESTOR_TYPES, cityAttractiveness } from "@/engine/investors";
-import { FUND_PREF, FUND_PROMOTE, fundCanBuy, fundRaiseQuote, gpInterestInFund, waterfall } from "@/engine/fund";
+import { FUND_PREF, FUND_PROMOTE, fundCanBuy, fundRaiseQuote, gpInterestInFund, waterfall, fundSplitOf } from "@/engine/fund";
+import { fundShareOf } from "@/engine/vehicles";
 import { balanceSnapshotView, buildBalanceSheet, pnlView, type BalanceSheetView } from "@/engine/books";
 import { taxAppealQuote } from "@/engine/tax";
 import { depositsHeld } from "@/engine/leasing";
@@ -295,16 +296,17 @@ function FundBox() {
         <div className="nx-dim" style={{ padding: "4px 0" }}>{q.reason}</div>
         <div className="nx-box-foot">
           <button type="button" className="nx-btn nx-sm nx-primary" disabled={!q.ok} onClick={() => st.raiseFund()}>
-            {q.ok ? `Raise ${usd(q.size)}` : "Raise fund"}
+            {q.ok ? `Go on the road · ${usd(q.size)}` : game.fundRaise ? "On the road" : "Raise fund"}
           </button>
         </div>
       </Box>
     );
   }
-  const deeds = Object.values(game.holdings).filter((h) => h.fundOwned).map((h) => {
+  const deeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).map((h) => {
+    const share = fundShareOf(game, h);
     const v = ownedHoldingValue(game, parcels, h);
     const debt = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
-    return { bbl: h.bbl, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl, v, debt, eq: v - debt };
+    return { bbl: h.bbl, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl, v, debt, share, eq: (v - debt) * share };
   });
   const nav = f.cash + deeds.reduce((a, d) => a + d.eq, 0);
   const w = waterfall(f, Math.max(0, nav));
@@ -331,6 +333,7 @@ function FundBox() {
       </StatStrip>
       <DataTable id="inv-fund-deeds" cols={[
         { id: "addr", label: "Deed", get: (r) => r.addr, cell: (r) => strong(r.addr) },
+        { id: "share", label: "Fund share", get: (r) => r.share, fmt: "pct" },
         { id: "v", label: "Mark", get: (r) => r.v, fmt: "usd" },
         { id: "debt", label: "Debt", get: (r) => r.debt, fmt: "usd" },
         { id: "eq", label: "Equity", get: (r) => r.eq, fmt: "usd", tone: (r) => (r.eq < 0 ? "neg" : undefined) },
@@ -338,7 +341,7 @@ function FundBox() {
       <div className="nx-box-foot nx-row-verbs">
         <button type="button" className="nx-btn nx-sm" disabled={f.uncalled <= 0} onClick={() => st.callFundCapital(f.uncalled)}>Call capital</button>
         <button type="button" className="nx-btn nx-sm" disabled={f.cash < 100_000} onClick={() => st.distributeFund(f.cash)}>Distribute cash</button>
-        <button type="button" className={"nx-btn nx-sm" + (game.fundPay ? " nx-on" : "")} disabled={!fundCanBuy(game) && !game.fundPay} onClick={() => st.setFundPay(!game.fundPay)}>Fund buys</button>
+        <button type="button" className={"nx-btn nx-sm" + (fundSplitOf(game) >= 1 ? " nx-on" : "")} disabled={!fundCanBuy(game)} title="The fund's share of new deals; any split is set per deal on the buy desk." onClick={() => st.setFundSplit(fundSplitOf(game) >= 1 ? 0 : 1)}>{`Fund ${Math.round(fundSplitOf(game) * 100)}%`}</button>
       </div>
     </Box>
   );

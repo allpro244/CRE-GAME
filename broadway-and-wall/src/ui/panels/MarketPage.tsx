@@ -7,7 +7,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
-import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, type ScoreParts } from "@/engine/value";
+import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf, type ScoreParts } from "@/engine/value";
 import { buyBoxSet, inBuyBox, landPencils, type BuyBox } from "@/engine/buybox";
 import { spendable } from "@/engine/credit";
 import { streetBookStats } from "@/engine/portfoliosale";
@@ -291,11 +291,21 @@ function scoreTitle(sp: ScoreParts): string {
 }
 
 /** A listing's disclosed roll in two numbers: the average contract rent, $/sf a year by feet let, and the weighted average lease term left, years (leasing.ts `walt`). Null where there is no roll of named leases to read (dirt, flats, an undisclosed building). */
-function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: number): { rent: number; walt: number } | null {
+// THE FLATS COUNT TOO (owner, 2026-11-30): an apartment building has no
+// lease-by-lease roll, only its occupancy and the rent the flats are paying
+// (value.ts flatsRollPsf, the figure the operating statement bills), so its
+// leased feet enter the average at that rent beside any commercial leases.
+// WALT is the commercial roll's alone; the flats sign annual leases.
+function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: number, rec?: ParcelRecord | null, econ?: import("@/engine/types").Econ): { rent: number; walt: number | null } | null {
   const t = ip?.disclosed ? ip.h?.tenants ?? [] : [];
-  const let_ = t.reduce((a, x) => a + x.sf, 0);
-  if (!ip?.h || !(let_ > 0)) return null;
-  return { rent: t.reduce((a, x) => a + x.rentPsf * x.sf, 0) / let_, walt: walt(ip.h, month) };
+  const comSf = t.reduce((a, x) => a + x.sf, 0);
+  let sf = comSf, rent = t.reduce((a, x) => a + x.rentPsf * x.sf, 0);
+  if (ip?.disclosed && ip.h && rec && econ) {
+    const resSf = useRentableSf(rec, "multifamily") * (ip.h.occ ?? 0);
+    if (resSf > 0) { sf += resSf; rent += resSf * flatsRollPsf(rec, econ, ip.h); }
+  }
+  if (!ip?.h || !(sf > 0)) return null;
+  return { rent: rent / sf, walt: comSf > 0 ? walt(ip.h, month) : null };
 }
 
 export function MarketPage() {
@@ -308,6 +318,8 @@ export function MarketPage() {
   const setPage = useStore((s) => s.setPage);
   const go = (bbl: string) => { focus(bbl); setPage("property"); };
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  // ONE KIND OF SPACE AT A TIME (owner, 2026-12-01): a button per asset class above the tape
+  const [only, setOnly] = useState<string>("all");
   // null = follow the docket (open when one is live), true/false = you decided.
   const [distressOpen, setDistressOpen] = useState<boolean | null>(null);
   const [expandedBook, setExpandedBook] = useState<string | null>(null);
@@ -687,6 +699,22 @@ export function MarketPage() {
       <div className="deals-grid">
         <section style={{ gridColumn: "1 / -1" }}>
           <div className="page-section" style={{ marginTop: 14 }}>On the market · {live}{mine.length ? ` · ${mine.length} of them yours` : ""}</div>
+          {(() => {
+            const counts: Record<string, number> = {};
+            for (const li of [...game.listings, ...mine]) { const c = resolveRec(parcels, game, li.bbl)?.class ?? ""; counts[c] = (counts[c] ?? 0) + 1; }
+            const opts: [string, string][] = [["all", "All"], ["office", "Office"], ["retail", "Retail"], ["multifamily", "Apartments"], ["industrial", "Industrial"], ["mixed", "Mixed use"], ["land", "Land"]];
+            return (
+              <div className="btn-row" style={{ margin: "4px 0 8px", flexWrap: "wrap" }}>
+                {opts.filter(([k]) => k === "all" || counts[k]).map(([k, label]) => (
+                  <button key={k} type="button" className={"btn" + (only === k ? " btn-on" : "")}
+                    aria-pressed={only === k} onClick={() => setOnly(k)}
+                    style={only === k ? { fontWeight: 700, outline: "2px solid currentColor" } : undefined}>
+                    {label} · {k === "all" ? live : counts[k]}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
           <table className="tbl">
             <thead>
               <tr>
@@ -714,7 +742,7 @@ export function MarketPage() {
                   building that made money under fourteen rows of vacant lots,
                   which is why that default exists and why clicking a header
                   REPLACES it rather than being the only order available. */}
-              {[...game.listings, ...mine].map((li) => {
+              {[...game.listings, ...mine].filter((li) => only === "all" || resolveRec(parcels, game, li.bbl)?.class === only).map((li) => {
                 const rec = resolveRec(parcels, game, li.bbl);
                 const built = !!rec && rec.class !== "land" && rec.bldgArea > 0;
                 const cap = built && li.ask > 0
@@ -736,8 +764,8 @@ export function MarketPage() {
                   noi: built && rec ? inPlace(rec, game, li.bbl, li.ask).noi : -1,
                   cap: built ? cap * 100 : -1,
                   occ: built && rec ? (inPlace(rec, game, li.bbl, li.ask).occ ?? 0) : -1,
-                  rent: (built && rec ? rollRead(inPlace(rec, game, li.bbl, li.ask), game.month)?.rent : undefined) ?? -1,
-                  walt: (built && rec ? rollRead(inPlace(rec, game, li.bbl, li.ask), game.month)?.walt : undefined) ?? -1,
+                  rent: (built && rec ? rollRead(inPlace(rec, game, li.bbl, li.ask), game.month, rec, game.econ)?.rent : undefined) ?? -1,
+                  walt: (built && rec ? rollRead(inPlace(rec, game, li.bbl, li.ask), game.month, rec, game.econ)?.walt : undefined) ?? -1,
                   dmd: rec ? demandNow(game, rec) : -1,
                   // a lot has no building to blend in: no score, sorts last
                   score: built && rec ? listingScore(game, rec, li).score : -1,
@@ -910,10 +938,10 @@ export function MarketPage() {
                         The SCORE follows it: the land's demand on its own is
                         worth reading separately (owner, 2026-11-18). */}
                     {(() => {
-                      const rr = rollRead(ip, game.month);
+                      const rr = rollRead(ip, game.month, rec, game.econ);
                       return (<>
-                        <td className="num" title={rr ? "Average contract rent of the leases in place, $/sf a year" : "No named leases on the roll"}>{rr ? "$" + rr.rent.toFixed(2) : "—"}</td>
-                        <td className="num" title={rr ? "Weighted average lease term remaining, years" : "No named leases on the roll"}>{rr ? rr.walt.toFixed(1) + " y" : "—"}</td>
+                        <td className="num" title={rr ? "Average contract rent of the leases in place (flats at the rent they pay), $/sf a year" : "No leases on the roll"}>{rr ? "$" + rr.rent.toFixed(2) : "—"}</td>
+                        <td className="num" title={rr?.walt != null ? "Weighted average lease term remaining, years" : rr ? "Apartment leases run a year at a time" : "No leases on the roll"}>{rr?.walt != null ? rr.walt.toFixed(1) + " y" : "—"}</td>
                       </>);
                     })()}
                     <td className="num" title="Block demand score, 0-100">

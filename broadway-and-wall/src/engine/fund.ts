@@ -12,7 +12,7 @@
  *   investment period 5y / life 10y — common closed-end shape
  */
 import type { GameState } from "./types";
-import { cloneState, logBooks, monthLabel, moveFundCash, pnlAdd, repayAdvance, mleg } from "./types";
+import { cloneState, coShareOn, logBooks, monthLabel, moveFundCash, pnlAdd, repayAdvance, mleg } from "./types";
 // Circular (credit -> value -> fund); called only at runtime, after both modules load.
 import { locRate } from "./credit";
 import { markSponsor } from "./sponsor";
@@ -21,7 +21,7 @@ import { playerTerms } from "./reputation";
 import { poolLeft, investorPool, commitLocal, openSources, raiseLegalCost, payRaiseLegal, SOURCE_LABEL } from "./investors";
 import { ffAvailable, ffNetwork } from "./syndicate";
 // Circular (rivals -> ... -> fund); called only at runtime, after both modules load.
-import { firmEntryPitch } from "./rivals";
+import { firmEntryPitch, RAISE_M, SUCCESSOR_DRY_SHARE } from "./rivals";
 
 /**
  * THE MANAGEMENT FEE (CAPITAL_RAISING_PLAN.md §5.3): 1–1.5% a year of
@@ -339,6 +339,85 @@ export function fundIsLive(s: GameState): boolean {
   return !!s.fund && !s.fund.settled && s.month < s.fund.lifeEndM;
 }
 
+/**
+ * THE FUND'S SHARE OF THE NEXT PURCHASE (coinvest, 2026-12): the split the
+ * player set on the buy screen, 0-1, offered only while the vehicle is live
+ * and in its investment period — the test the purchase itself applies. A save
+ * from before the split reads the retired `fundPay` flag as 100% or 0%.
+ */
+export function fundSplitOf(s: GameState): number {
+  if (!s.fund || s.fund.settled || s.month > s.fund.investEndM) return 0;
+  const v = s.fundSplit ?? (s.fundPay ? 1 : 0);
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+}
+
+/**
+ * THE CHEQUES A SPLIT PURCHASE WRITES. `equity` is the closing equity; the
+ * fund's part comes from its cash and then a call on uncalled commitments,
+ * the sponsor's from its cash and line (credit.ts fundableNow — the caller
+ * passes it). Each source is refused only when it cannot fund its own part.
+ */
+export function splitCheques(s: GameState, equity: number, split: number, sponsorCanRaise: number): {
+  fundPart: number; fromFundCash: number; fundCall: number; sponsorPart: number;
+  fundShort: boolean; sponsorShort: boolean; entitled: number;
+} {
+  const f = s.fund;
+  const fundPart = split >= 1 ? equity : split > 0 ? Math.round(equity * split) : 0;
+  const cash = f?.cash ?? 0, uncalled = f?.uncalled ?? 0;
+  const fundCall = Math.max(0, Math.min(uncalled, fundPart - cash));
+  const fromFundCash = Math.max(0, Math.min(fundPart, cash));
+  const sponsorPart = equity - fundPart;
+  return {
+    fundPart, fromFundCash, fundCall, sponsorPart,
+    fundShort: fundPart > 0 && cash + uncalled < fundPart,
+    sponsorShort: sponsorPart > 0 && sponsorCanRaise < sponsorPart,
+    entitled: fundEntitlement(s, equity),
+  };
+}
+
+/**
+ * THE FUND'S FIRST CALL ON A DEAL — the share of a purchase's equity an LP
+ * would say was the fund's. A closed-end real-estate fund's LPA gives the
+ * vehicle every deal inside its investment mandate while it is investing;
+ * the GP may invest its own money in such a deal only alongside the fund,
+ * pari passu, and only in what the fund cannot take [S: ILPA Principles 3.0
+ * (2019), §2 "Conflicts of interest" — allocation of investment
+ * opportunities and GP co-investment disclosed and made pari passu; standard
+ * LPA allocation clause, e.g. the ILPA Model LPA (2020) §7.4 "Allocation of
+ * investment opportunities"]. The game's fund has no narrower strategy
+ * field, so its mandate is every deed the purchase screen would let it fund
+ * — any class, any size it can pay for — and its entitlement is the whole
+ * deal, less only what its cash and uncalled commitments cannot cover. No
+ * negotiated co-invest carve-out is sourced well enough to use, so none is
+ * assumed: the GP's commitment already sits inside the fund (gpCommit).
+ */
+export function fundEntitlement(s: GameState, equity: number): number {
+  const f = s.fund;
+  if (!f || f.settled || s.month > f.investEndM || !(equity > 0)) return 0;
+  return Math.max(0, Math.min(1, (Math.max(0, f.cash) + Math.max(0, f.uncalled)) / equity));
+}
+
+/**
+ * THE LPs SEE THE ALLOCATION. A purchase in the fund's investment period
+ * that gave the vehicle less than its entitlement (fundEntitlement) is a
+ * conflict of interest on the record: never a refusal — the GP is free to
+ * buy — but a consequence (reputation.ts reads `s.fundConflicts`). Mutates `s`.
+ * `entitled` is read before the closing moved any money (fundEntitlement).
+ * Returns whether a conflict was recorded.
+ */
+export function recordAllocation(s: GameState, bbl: string, address: string, equity: number, fundShare: number, entitled: number): boolean {
+  // Within a dollar of the entitlement is the entitlement: a split rounded to
+  // the slider's step is not a breach.
+  if (!(entitled > 0) || fundShare * equity >= entitled * equity - 1) return false;
+  (s.fundConflicts ??= []).push({ m: s.month, bbl, address, fundShare, entitled, equity: Math.round(equity) });
+  s.news.unshift({
+    q: s.month, kind: "warn",
+    text: `Allocation conflict · ${address}: your fund was entitled to ${Math.round(entitled * 100)}% of this deal and got ${Math.round(fundShare * 100)}%. `
+      + `Its LPs see it in the next report — a GP taking a mandate deal for itself is the conflict ILPA's principles name first.`,
+  });
+  return true;
+}
+
 /** Purchases may draw vehicle cash during the investment period. */
 export function fundCanBuy(s: GameState): boolean {
   // Cash in the vehicle or commitments still to call — deals call capital as they close.
@@ -346,18 +425,59 @@ export function fundCanBuy(s: GameState): boolean {
 }
 
 /**
+ * THE SUCCESSOR-FUND CLAUSE, read on the player's live vehicle — the same
+ * clause every competitor's fund signs (rivals.ts maybeSuccessorFunds): no
+ * new fund until the current one has invested 75% of its commitments
+ * (1 − SUCCESSOR_DRY_SHARE) or its investment period has ended
+ * [S: ILPA Principles 3.0 (2019); Proskauer, "Successor Funds" (2021)].
+ * `deployed` is the fund's own ledger (fundDeployment), as a rival's is its
+ * `fundDeployed`. A fund whose deployment the ledger cannot say
+ * (deployUnmeasured) is held to its period. Returns the refusal, or null when
+ * the clause lets a successor go on the road. Pure.
+ */
+export function successorBar(f: PlayerFund, month: number): string | null {
+  if (f.settled) return null;
+  if (month > f.investEndM) return null;
+  const { deployed } = fundDeployment(f, month);
+  if (!f.deployUnmeasured && deployed >= (1 - SUCCESSOR_DRY_SHARE) * f.size) return null;
+  const need = Math.round((1 - SUCCESSOR_DRY_SHARE) * 100);
+  return `Your fund's agreement holds a successor until it is ${need}% invested or its investment period ends (${monthLabel(f.investEndM)})`
+    + (f.deployUnmeasured ? "." : ` — it has ${money(deployed)} of ${money(f.size)} in buildings (${Math.floor(100 * deployed / Math.max(1, f.size))}%).`)
+    + " Every competitor's fund signs the same clause.";
+}
+
+/**
+ * WHAT THE INVESTORS THE RECORD OPENS WOULD COMMIT TODAY: friends and family
+ * first — the first fund of most emerging managers — then each investor type
+ * the band opens (investors.ts openSources), the sponsor's own co-invest on
+ * top. Rounded down: the LPs cannot commit more than the sources hold.
+ */
+function fundSizeNow(s: GameState): { size: number; band: ReturnType<typeof playerTerms>["band"]; sources: ReturnType<typeof openSources> } {
+  const band = playerTerms(s).band;
+  const sources = openSources(s, band, ffAvailable(s));
+  let open = 0;
+  for (const src of sources) open += src.left;
+  return { size: Math.floor(open / (1 - FUND_GP_COINVEST) / 100_000) * 100_000, band, sources };
+}
+
+/**
  * Can the street back a first/next fund? Earned, never a menu — standing,
- * phase, and a minimum track record of realised exits.
+ * phase, and a minimum track record of realised exits. A yes sends the fund
+ * ON THE ROAD (raiseFund); it closes RAISE_M months later (tickFundRaise).
  */
 export function fundRaiseQuote(s: GameState): {
   ok: boolean;
   size: number;
   reason: string;
 } {
-  // Unsettled includes a fund in its extension: it still holds the LPs'
-  // buildings, and a second raise would have written over it.
+  if (s.fundRaise) {
+    return { ok: false, size: 0, reason: `Your fund is on the road: a ${money(s.fundRaise.target)} target, closing ${monthLabel(s.fundRaise.m + RAISE_M)} at what its investors have to commit then.` };
+  }
+  // A LIVE FUND HOLDS ITS SUCCESSOR BY ITS LPA's CLAUSE (successorBar), as a
+  // competitor's does — not until it is wound up.
   if (s.fund && !s.fund.settled) {
-    return { ok: false, size: 0, reason: s.month < s.fund.lifeEndM ? "You already have a live fund." : "Finish winding down the last fund first — its LPs still own buildings in it." };
+    const bar = successorBar(s.fund, s.month);
+    if (bar) return { ok: false, size: 0, reason: bar };
   }
   // ONE RULEBOOK (PARITY_PLAN.md): the street takes a fund sponsor's meeting
   // on the same test it applies to a competitor's raise (rivals.ts
@@ -370,17 +490,10 @@ export function fundRaiseQuote(s: GameState): {
       ? "Nobody is raising real estate funds here right now: the coupon is over what buildings return, and distress money is not yet in. Competitors cannot raise either."
       : "Nothing has traded here in the last year to put a fund's money into. Competitors cannot raise either." };
   }
-  // WHO TAKES THE MEETING IS WHO THE BAND OPENS (investors.ts openSources):
-  // friends and family first — the first fund of most emerging managers — then
-  // each investor type the record opens. Size is what they have left to put
-  // to work, the sponsor's own co-invest on top. A failed fund is on the
-  // record (reputation.ts) and the network shrinks by what it lost (settleFund).
-  const band = playerTerms(s).band;
-  const sources = openSources(s, band, ffAvailable(s));
-  let open = 0;
-  for (const src of sources) open += src.left;
-  // Rounded down: the LPs cannot commit more than the sources hold.
-  const size = Math.floor(open / (1 - FUND_GP_COINVEST) / 100_000) * 100_000;
+  // WHO TAKES THE MEETING IS WHO THE BAND OPENS (fundSizeNow). A failed fund
+  // is on the record (reputation.ts) and the network shrinks by what it lost
+  // (settleFund).
+  const { size, band, sources } = fundSizeNow(s);
   if (!(size > 0)) {
     return { ok: false, size: 0, reason: sources.length === 0
       ? `Nobody backs a blind pool from a sponsor the street reads as ${band}.`
@@ -388,8 +501,8 @@ export function fundRaiseQuote(s: GameState): {
   }
   const prev = s.fund?.settled && !s.fund.failed ? s.fund : undefined;
   const prevDpi = prev && prev.called > 0 ? prev.distributed / prev.called : 0;
-  const nth = (s.fundsRaised ?? (prev ? 1 : 0)) + 1;
-  // THE QUOTE CARRIES THE CHEQUE. raiseFund refuses without the GP
+  const nth = (s.fundsRaised ?? (s.fund?.settled ? 1 : 0)) + 1;
+  // THE QUOTE CARRIES THE CHEQUE. The close refuses without the GP
   // co-invest in cash (a revolver cannot fund a ten-year commitment), and
   // the quote used to say yes regardless — the button lit, the raise failed
   // (81–274 times a run for one bot). Say it here, with the number.
@@ -398,20 +511,78 @@ export function fundRaiseQuote(s: GameState): {
   if (s.cash < gpNeed + legal) {
     return { ok: false, size, reason: `LPs would back a ${money(size)} fund, but the GP co-invest is ${money(gpNeed)} and fund counsel ${money(legal)}, in cash — the line cannot fund a ten-year commitment — and you hold ${money(Math.max(0, s.cash))}.` };
   }
+  const road = ` It goes on the road for ${RAISE_M} months (counsel ${money(legal)} now) and closes about ${monthLabel(s.month + RAISE_M)} at what these investors have to commit then, up to ${money(size)}.`;
   return {
     ok: true, size,
     reason: prev
-      ? `Fund ${nth}: your last vehicle returned ${prevDpi.toFixed(2)}x, and a ${monthLabel(s.month)} vintage of ${money(size)} will clear (counsel ${money(legal)}).`
-      : `A ${monthLabel(s.month)} vintage of ${money(size)} will clear (counsel ${money(legal)}).`,
+      ? `Fund ${nth}: your last vehicle returned ${prevDpi.toFixed(2)}x, and investors would back ${money(size)} today.${road}`
+      : `Investors would back a ${money(size)} fund today.${road}`,
   };
 }
 
-/** Close a fund — commitments, GP co-invest cheque, uncalled reserve. */
+/**
+ * PUT A FUND ON THE ROAD — one rulebook with a competitor's successor fund
+ * (rivals.ts maybeSuccessorFunds). Fund counsel (the LPA, the offering
+ * memorandum) is paid now: it is the work that goes on the road. Nothing is
+ * committed until the close (tickFundRaise), RAISE_M months on, the time a
+ * closed-end real estate fund takes to reach a final close [S~: Preqin Real
+ * Estate Spotlight, Aug 2015: 14.2-19.8 months, 2010-2015]. Before
+ * (2026-11-30) the player's fund closed the day it was pressed, at the size
+ * quoted that day, while every competitor's sponsor spent RAISE_M months on
+ * the road and closed at what the pools held then.
+ */
 export function raiseFund(s: GameState): { s: GameState; err?: string } {
   const q = fundRaiseQuote(s);
   if (!q.ok) return { s, err: q.reason };
   const next = cloneState(s);
-  const gpCommit = Math.round(q.size * FUND_GP_COINVEST);
+  payRaiseLegal(next, raiseLegalCost(s, q.size));
+  next.fundRaise = { m: next.month, target: q.size };
+  const nth = (s.fundsRaised ?? (s.fund?.settled ? 1 : 0)) + 1;
+  next.news.unshift({
+    q: next.month, kind: "event",
+    text: `You are on the road raising your Fund ${nth}, a ${money(q.size)} target. It closes in ${monthLabel(next.month + RAISE_M)} at what your investors have to commit then.`,
+  });
+  return { s: next };
+}
+
+/**
+ * THE ROAD, a month at a time (sim.ts, beside tickFund). A raise in flight
+ * dies with the window, as a competitor's does (maybeSuccessorFunds): the
+ * LPs who leaned in while buildings out-earned the money do not close once
+ * they stop doing so. RAISE_M months after launch it closes (closeFundRaise)
+ * at what the open sources hold then, up to the target, or comes off the
+ * road without a fund when that is under a quarter of the last fund (the
+ * founders' quarter-of-a-close rule rivals.ts closeSponsorFund applies; the
+ * target itself for a first fund). THE ENGINE HOLDS ONE PLAYER VEHICLE: a
+ * close that falls due while the predecessor is still unwound waits for it
+ * to settle (open issue: a second concurrent vehicle needs the vehicles.ts
+ * data-model migration). Mutates `s`.
+ */
+export function tickFundRaise(s: GameState): void {
+  const r = s.fundRaise;
+  if (!r) return;
+  const street = firmEntryPitch(s);
+  if (!(street.product > 0 && street.pitch > 0)) {
+    delete s.fundRaise;
+    s.news.unshift({ q: s.month, kind: "warn", text: "You have shelved your fund raise: the street is not backing real estate funds right now." });
+    return;
+  }
+  if (s.month - r.m < RAISE_M) return;
+  if (s.fund && !s.fund.settled) return;
+  closeFundRaise(s);
+}
+
+/** A FUND COMES OFF THE ROAD (tickFundRaise): commitments, the GP co-invest cheque, the uncalled reserve. Mutates `s`. */
+function closeFundRaise(s: GameState): void {
+  const target = s.fundRaise!.target;
+  delete s.fundRaise;
+  const prior = s.fundHistory?.length ? s.fundHistory[s.fundHistory.length - 1].size : target;
+  const size = Math.min(target, fundSizeNow(s).size);
+  const gpCommit = Math.round(size * FUND_GP_COINVEST);
+  if (!(size > 0) || size < 0.25 * prior) {
+    s.news.unshift({ q: s.month, kind: "warn", text: `You came off the road without a fund: your investors had committed elsewhere (${money(Math.max(0, size))} against a ${money(target)} target).` });
+    return;
+  }
   // CASH ONLY, AND ON PURPOSE. Nothing is spent here — the co-invest moves
   // from `s.cash` into `s.fund.cash`, so this is not a cost the revolver can
   // bridge, it is liquidity being CONVERTED into a ten-year locked commitment
@@ -423,12 +594,13 @@ export function raiseFund(s: GameState): { s: GameState; err?: string } {
   // account is what the LPs are buying. The vehicle's own purchases are
   // likewise fenced to `fund.cash` in `executePurchase`, for the same reason
   // from the other side.
-  if (next.cash < gpCommit) {
-    return { s, err: `GP co-invest is ${money(gpCommit)}; not enough cash.` };
+  if (s.cash < gpCommit) {
+    s.news.unshift({ q: s.month, kind: "warn", text: `Your fund did not close: the GP co-invest is ${money(gpCommit)} in cash and you hold ${money(Math.max(0, s.cash))}.` });
+    return;
   }
-  // First close: call GP co-invest + ~40% of LP immediately into the vehicle;
-  // rest sits uncalled. Shape: 30–50% reserve practice (rivals.ts).
-  const lpCommit = q.size - gpCommit;
+  // First close: call GP co-invest + a quarter of LP immediately into the
+  // vehicle; rest sits uncalled.
+  const lpCommit = size - gpCommit;
   // CAPITAL IS CALLED AS DEALS CLOSE, NOT PARKED. This called 60% of LP
   // commitments on day one; the vehicle then sat on $30-35M for years while
   // the pref accrued on money that was doing nothing — measured $25.0M of pref
@@ -439,16 +611,17 @@ export function raiseFund(s: GameState): { s: GameState; err?: string } {
   const uncalledShare = 0.75;
   const lpCalled0 = Math.round(lpCommit * (1 - uncalledShare));
   const gpCalled0 = gpCommit; // GP funds at close
-  next.cash -= gpCalled0;
-  logBooks(next, "lpCalled", lpCalled0); // LP equity in — not income
+  s.cash -= gpCalled0;
+  logBooks(s, "lpCalled", lpCalled0); // LP equity in — not income
   // GP co-invest is a transfer from GP cash into the vehicle — combined
   // liquidity unchanged for the GP chip, but fund.cash rises. Book the LP
   // call only as lpCalled; GP move is cash→fund.cash with no income bucket.
   const fundCash = lpCalled0 + gpCalled0;
-  next.fund = {
+  const wasSettled = !!s.fund?.settled;
+  s.fund = {
     mgmtFee: FUND_MGMT_FEE,
-    raisedM: next.month,
-    size: q.size,
+    raisedM: s.month,
+    size,
     uncalled: lpCommit - lpCalled0,
     cash: fundCash,
     flows: { call: fundCash },
@@ -459,46 +632,53 @@ export function raiseFund(s: GameState): { s: GameState; err?: string } {
     distributed: 0,
     promotePaid: 0,
     prefAccrued: 0,
-    investEndM: next.month + FUND_INVEST_M,
-    lifeEndM: next.month + FUND_LIFE_M,
+    investEndM: s.month + FUND_INVEST_M,
+    lifeEndM: s.month + FUND_LIFE_M,
     pref: FUND_PREF,
     promote: FUND_PROMOTE,
     gpCommit,
   };
-  next.fundsRaised = (s.fundsRaised ?? (s.fund?.settled ? 1 : 0)) + 1;
-  // Fund counsel (the LPA, the offering memorandum): booked as G&A.
-  payRaiseLegal(next, raiseLegalCost(s, q.size));
+  // The vehicle's opening balances, legged (money-audit): the LPs' first call
+  // and the sponsor's co-invest into its cash, the rest of the LPs'
+  // commitments into uncalled. The close now runs inside the month (sim.ts),
+  // where the audit reads it, not between months as a button press did.
+  mleg(s.fund, "fund", "cash", lpCalled0, "call", "x:lp");
+  mleg(s.fund, "fund", "cash", gpCalled0, "call", "x:sponsor");
+  mleg(s.fund, "fund", "uncalled", lpCommit - lpCalled0, "commit", "x:lp");
+  s.fundsRaised = (s.fundsRaised ?? (wasSettled ? 1 : 0)) + 1;
   // The LPs' commitments come from the sources the band opens, in its order:
   // the network first, then each type's pool. A big sponsor's reach beyond the
   // city (openSources, scaleMult) is national money; only the city's own share
   // is drawn from this year's pool.
   {
-    const pool = investorPool(next);
-    const band = playerTerms(next).band;
+    const pool = investorPool(s);
+    const band = playerTerms(s).band;
     let rest = lpCommit;
     let ff = 0;
-    for (const src of openSources(next, band, ffAvailable(next))) {
+    for (const src of openSources(s, band, ffAvailable(s))) {
       if (rest <= 0) break;
       const take = Math.min(rest, Math.floor(src.left));
       if (take <= 0) continue;
       if (src.id === "ff") ff = take;
       else {
-        const city = Math.min(take, poolLeft(next, src.id));
+        const city = Math.min(take, poolLeft(s, src.id));
         pool.used[src.id] = (pool.used[src.id] ?? 0) + city;
-        if (src.id === "local") commitLocal(next, city);
+        if (src.id === "local") commitLocal(s, city);
       }
       rest -= take;
     }
-    next.fund.ffCommit = ff;
+    s.fund.ffCommit = ff;
   }
-  next.fundPay = true; // new vintage buys from the vehicle by default
-  next.news.unshift({
-    q: next.month, kind: "event",
-    text: `You have raised a $${(q.size / 1e6).toFixed(0)}M fund — vintage ${monthLabel(next.month)}. `
+  // A new vintage buys from the vehicle by default: every mandate deal is the
+  // fund's while it invests (fundEntitlement).
+  s.fundSplit = 1;
+  delete s.fundPay;
+  s.news.unshift({
+    q: s.month, kind: "event",
+    text: `You have closed a $${(size / 1e6).toFixed(0)}M fund — vintage ${monthLabel(s.month)}${size < target ? `, short of its ${money(target)} target` : ""}. `
       + `$${(fundCash / 1e6).toFixed(1)}M is called; $${((lpCommit - lpCalled0) / 1e6).toFixed(1)}M sits uncalled. `
       + `The promote is ${(FUND_PROMOTE * 100).toFixed(0)}% over an ${(FUND_PREF * 100).toFixed(0)}% pref.`,
   });
-  return { s: next };
 }
 
 /** Call more LP capital into the vehicle. */
@@ -682,9 +862,11 @@ export const FUND_RESERVE_FLOOR = 250_000;
 export function fundReserve(s: GameState): number {
   let pmt = 0, deeds = 0;
   for (const h of Object.values(s.holdings)) {
-    if (!h.fundOwned) continue;
+    // A co-owned deed's debt service is the vehicle's at its share.
+    const share = h.fundOwned ? 1 : coShareOn(s, h);
+    if (!(share > 0)) continue;
     deeds++;
-    pmt += (h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0);
+    pmt += share * ((h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0));
   }
   return deeds ? Math.max(FUND_RESERVE_FLOOR, Math.round(6 * pmt)) : 0;
 }
@@ -829,7 +1011,8 @@ export function tickFund(s: GameState): void {
     f.defaultM = s.month;
     f.investEndM = Math.min(f.investEndM, s.month - 1);
     f.extendedTo = s.month;
-    s.fundPay = false;
+    s.fundSplit = 0;
+    delete s.fundPay;
     s.news.unshift({
       q: s.month, kind: "warn",
       text: `Your fund has defaulted: it owes you ${money(owed)} in GP advances against the ${money(cap)} `
@@ -884,7 +1067,7 @@ export function tickFund(s: GameState): void {
     const d = fundDeployment(f, s.month);
     f.lpEndedM = s.month;
     f.investEndM = s.month - 1; // no new deal from the month of the vote
-    const held = Object.values(s.holdings).some((h) => h.fundOwned);
+    const held = Object.values(s.holdings).some((h) => h.fundOwned || coShareOn(s, h) > 0);
     s.news.unshift({
       q: s.month, kind: "warn",
       text: `Your LPs voted to end the fund's investment period: ${money(d.deployed)} of a ${money(f.size)} fund invested in ${age} months, `
@@ -897,7 +1080,7 @@ export function tickFund(s: GameState): void {
   }
   scheduledDistribution(s);
 
-  const deeds = Object.values(s.holdings).filter((h) => h.fundOwned).length;
+  const deeds = Object.values(s.holdings).filter((h) => h.fundOwned || coShareOn(s, h) > 0).length;
   // The LPs' calendar, told ahead: two years and one year out from the end of
   // life, with the buildings still to sell.
   if (deeds > 0 && (s.month === f.lifeEndM - 24 || s.month === f.lifeEndM - 12)) {
@@ -936,7 +1119,8 @@ export function settleFund(s: GameState): void {
   // LPs; a wound-up vehicle has nothing left to call.
   mleg(f, "fund", "uncalled", -f.uncalled, "release", "x:lp");
   f.uncalled = 0;
-  s.fundPay = false;
+  s.fundSplit = 0;
+  delete s.fundPay;
   // DPI on contributed capital. Below 1.0x means LPs lost principal — failed.
   const dpi = f.called > 0 ? f.distributed / f.called : 1;
   // ON THE RECORD (reputation.ts): a realised fund is investor evidence, and

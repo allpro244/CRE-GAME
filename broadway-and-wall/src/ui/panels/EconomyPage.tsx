@@ -5,7 +5,9 @@ import { useMasonry } from "@/ui/useMasonry";
 import type { Econ } from "@/engine/types";
 import { useStore } from "@/state/store";
 import { monthLabel, START_YEAR } from "@/engine/types";
-import { LEASE_BASIS, netEquivalentRent, classExpensePsf, grossRent } from "@/engine/value";
+import { LEASE_BASIS, netEquivalentRent, classExpensePsf, grossRent, resolveRec, scoreParts, buildingGrade, marketRentPsfYr, initialCondition } from "@/engine/value";
+import { derive } from "@/ui/derive";
+import { classBuildCostPsfRentable } from "@/engine/dev";
 import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
 import { capitalRatio, targetCapital } from "@/engine/lenders";
 import { openingVac, RENT_BASE, SECTOR_LABEL, CITY_STOCK, residenceVac, housableStock, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
@@ -537,6 +539,20 @@ export function EconomyPage() {
   const parcels = useStore((s) => s.parcels)!;
   const bbls = useStore((s) => s.bbls);
   const e = game.econ;
+  // market rent by grade, every standing building, once a month
+  const gradeRents = derive(game.econ, "gradeRents", () => {
+    const acc: Record<string, Record<string, { sf: number; r: number }>> = {};
+    for (const bbl of Object.keys(parcels)) {
+      const rec = resolveRec(parcels, game, bbl);
+      if (!rec || !(rec.bldgArea > 0) || !["office", "retail", "multifamily", "industrial"].includes(rec.class)) continue;
+      const gr = buildingGrade(scoreParts(rec, game.econ).score);
+      const a = ((acc[rec.class] ??= {})[gr] ??= { sf: 0, r: 0 });
+      a.sf += rec.bldgArea; a.r += marketRentPsfYr(rec, game.econ, initialCondition(rec)) * rec.bldgArea;
+    }
+    const out: Record<string, Partial<Record<"C" | "B" | "A" | "Trophy", number>>> = {};
+    for (const [k, gs] of Object.entries(acc)) { out[k] = {}; for (const [gr, a] of Object.entries(gs)) if (a.sf > 0) out[k][gr as "C"] = a.r / a.sf; }
+    return out;
+  }, [game.month, parcels]);
   const hist = e.history ?? [];
   // A fifth stance joins the four classes: "general" swaps the class detail
   // for the city itself — the six series every rent in the game is downstream
@@ -860,48 +876,35 @@ export function EconomyPage() {
                   const rent = e.rentIdx[k], nnn = LEASE_BASIS[k].short === "NNN";
                   const bill = classExpensePsf(e, k, rent), gross = grossRent(e, k, rent);
                   const tip = `Asking rent, $/sf/yr: ${LEASE_BASIS[k].long}.`
-                    + (nnn ? ` Average expenses $${bill.total.toFixed(2)}/sf/yr (operating $${bill.opex.toFixed(2)}, tax $${bill.tax.toFixed(2)}), so tenants pay about $${gross.toFixed(2)}/sf/yr gross.`
-                      : ` The rent is gross: it covers about $${bill.total.toFixed(2)}/sf/yr of operating cost and tax; net of what the landlord pays, about $${netEquivalentRent(e, k, rent).toFixed(2)}/sf/yr.`);
+                    + (nnn ? ` Tenants also pay about $${bill.total.toFixed(2)}/sf/yr of operating cost and tax (about $${gross.toFixed(2)} gross).`
+                      : ` It covers about $${bill.total.toFixed(2)}/sf/yr of operating cost and tax the landlord pays.`);
                   return (
                     <div className="cl-fig" title={tip}>
                       <span className="cl-fig-k">Rent $/sf/yr · {LEASE_BASIS[k].short}</span>
-                      <span className={"cl-fig-v mono" + (rentYoy < -0.025 ? " neg" : "")}>
-                        ${rent.toFixed(0)}
-                        {nnn
-                          ? <span className="dim" style={{ display: "block", fontSize: "0.8em" }}>+${bill.total.toFixed(0)} exp = ${gross.toFixed(0)} gross</span>
-                          : <span className="dim" style={{ display: "block", fontSize: "0.8em" }}>gross · ≈${netEquivalentRent(e, k, rent).toFixed(0)} net</span>}
-                      </span>
+                      <span className={"cl-fig-v mono" + (rentYoy < -0.025 ? " neg" : "")}>${rent.toFixed(0)}</span>
                       <Spark pts={at((h) => h.rent?.[k])} w={56} h={14} />
                     </div>
                   );
                 })()}
-                {/* EFFECTIVE BESIDE ASKING (owner, office glut): the asking rent is
-                    the face of signed leases and moves last; in a glut the
-                    concessions take the fall first and effective shows it. */}
-                <div className="cl-fig">
-                  <span className="cl-fig-k">Effective $/sf/yr</span>
-                  <span className={"cl-fig-v mono" + ((e.effRentIdx?.[k] ?? e.rentIdx[k]) < 0.85 * e.rentIdx[k] ? " neg" : "")}>${(e.effRentIdx?.[k] ?? e.rentIdx[k]).toFixed(0)}</span>
-                  <Spark pts={at((h) => h.effRent?.[k] ?? h.rent?.[k])} w={56} h={14} />
-                </div>
-                {/* WHAT THE LANDLORD KEEPS (2026-11-21): effective is asking less
-                    free rent and fit-out, which on a full-service office or a
-                    gross flat still carries the operating bill and the tax the
-                    landlord pays. Net takes those out, with the same expense
-                    model the engine prices with (classExpensePsf,
-                    netEquivalentRent), so the four classes read on one basis. */}
+                {/* TWO RENTS, NOT FOUR (owner, 2026-11-30): beside the market's
+                    rent on its own basis, what the landlord keeps: the effective
+                    rent (asking less free rent and fit-out) net of the operating
+                    cost and tax the landlord pays, on the expense model the engine
+                    prices with (classExpensePsf, netEquivalentRent). */}
                 {(() => {
                   const eff = e.effRentIdx?.[k] ?? e.rentIdx[k];
                   const net = netEquivalentRent(e, k, eff);
                   const paid = LEASE_BASIS[k].short === "NNN" ? 0 : classExpensePsf(e, k, eff).total;
-                  const tip = `Landlord's net, $/sf/yr: effective rent $${eff.toFixed(2)}`
+                  const tip = `Effective rent, landlord's net, $/sf/yr: asking $${e.rentIdx[k].toFixed(2)} less free rent and fit-out = $${eff.toFixed(2)}`
                     + (paid > 0
-                      ? ` less about $${paid.toFixed(2)} of operating cost and tax the landlord pays (${LEASE_BASIS[k].short} lease).`
+                      ? `, less about $${paid.toFixed(2)} of operating cost and tax the landlord pays (${LEASE_BASIS[k].short} lease).`
                       : `; the tenant pays operating cost and tax on top (${LEASE_BASIS[k].short} lease).`)
                     + " Before the management fee and capital reserves.";
                   return (
                     <div className="cl-fig" title={tip}>
-                      <span className="cl-fig-k">Landlord's net</span>
-                      <span className="cl-fig-v mono">${net.toFixed(0)}</span>
+                      <span className="cl-fig-k">Effective (landlord's net)</span>
+                      <span className={"cl-fig-v mono" + (eff < 0.85 * e.rentIdx[k] ? " neg" : "")}>${net.toFixed(0)}</span>
+                      <Spark pts={at((h) => h.effRent?.[k] ?? h.rent?.[k])} w={56} h={14} />
                     </div>
                   );
                 })()}
@@ -910,10 +913,52 @@ export function EconomyPage() {
                   <span className="cl-fig-v mono">{e.capRate[k].toFixed(2)}%</span>
                   <Spark pts={at((h) => h.cap?.[k])} w={56} h={14} />
                 </div>
+                {/* WHAT BUILDING COSTS, AND WHETHER IT PAYS (owner, 2026-11-30):
+                    the city's own build cost per rentable foot, ex land
+                    (dev.ts classBuildCostPsfRentable, the cost the town's
+                    value-to-replacement brake reads), and the landlord's net
+                    at today's occupancy over it: yield on cost. Above the cap
+                    beside it, a new building is worth more than it costs. */}
+                {(() => {
+                  const cost = classBuildCostPsfRentable(e, k as any);
+                  const eff = e.effRentIdx?.[k] ?? e.rentIdx[k];
+                  const net = netEquivalentRent(e, k, eff);
+                  const yoc = cost > 0 ? net * (1 - v) / cost : 0;
+                  const cap = e.capRate[k] / 100;
+                  return (<>
+                    <div className="cl-fig" title="Cost to build a new low-rise building of this class today, per rentable square foot: hard cost, soft cost and contingency. Excludes land.">
+                      <span className="cl-fig-k">Build cost $/sf</span>
+                      <span className="cl-fig-v mono">${cost.toFixed(0)}</span>
+                    </div>
+                    <div className="cl-fig" title={`Yield on cost: landlord's net $${net.toFixed(2)} × ${((1 - v) * 100).toFixed(1)}% occupied ÷ build cost $${cost.toFixed(2)}. Excludes land and the management fee, so a real site pencils lower. Above the ${e.capRate[k].toFixed(2)}% cap, building creates value; below it, buying beats building.`}>
+                      <span className="cl-fig-k">Yield on cost</span>
+                      <span className={"cl-fig-v mono" + (yoc < cap ? " neg" : "")}>{(yoc * 100).toFixed(2)}%</span>
+                    </div>
+                  </>);
+                })()}
                 <div className="cl-fig">
                   <span className="cl-fig-k">Pipeline</span>
                   <span className={"cl-fig-v mono" + (pipe > 0.05 ? " neg" : "")}>{(pipe * 100).toFixed(1)}%</span>
                 </div>
+                {/* RENT BY BUILDING GRADE (owner, 2026-12-01): one number per
+                    class hides a two-tier market. Each grade's market rent
+                    ($/sf/yr) is the space-weighted mean over every standing
+                    building of the class (value.ts marketRentPsfYr at its
+                    score's grade, buildingGrade: C under 50, B 50-71, A 72-89,
+                    Trophy 90+). The band swings alone (econ.bands) are what is
+                    left after the address is priced, not a rent. */}
+                {(() => {
+                  const byGrade = gradeRents[k];
+                  if (!byGrade) return null;
+                  const parts = (["C", "B", "A", "Trophy"] as const).map((gr) => byGrade[gr] ? `${gr} $${byGrade[gr]!.toFixed(0)}` : null).filter(Boolean);
+                  if (!parts.length) return null;
+                  return (
+                    <div className="cl-fig" style={{ gridColumn: "1 / -1" }} title="Market rent by building grade, $/sf/yr: every standing building of the class, weighted by its space. Grade is the score a tenant shops on: location plus the building.">
+                      <span className="cl-fig-k">Rent by grade</span>
+                      <span className="cl-fig-v mono" style={{ fontSize: 12 }}>{parts.join(" · ")}</span>
+                    </div>
+                  );
+                })()}
               </div>
             </button>
           );

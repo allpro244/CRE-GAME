@@ -1,7 +1,9 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
-import { fundRaiseQuote, fundCanBuy, FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap } from "@/engine/fund";
+import { fundRaiseQuote, fundCanBuy, successorBar, FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundSplitOf } from "@/engine/fund";
+import { fundShareOf } from "@/engine/vehicles";
 import { locRate } from "@/engine/credit";
+import { RAISE_M } from "@/engine/rivals";
 import { ownedHoldingValue, resolveRec } from "@/engine/value";
 import { usd } from "@/ui/format";
 import { Big, Row } from "@/ui/panels/shared";
@@ -13,12 +15,20 @@ import { Big, Row } from "@/ui/panels/shared";
 export function FundDesk() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const { raiseFund, callFundCapital, distributeFund, setFundPay } = useStore.getState();
+  const { raiseFund, callFundCapital, distributeFund } = useStore.getState();
   const q = fundRaiseQuote(game);
   const f = game.fund;
   const live = f && !f.settled;
-  const fundDeeds = Object.values(game.holdings).filter((h) => h.fundOwned).length;
-  if (!live && !q.ok && !(game.fundHistory ?? []).length) {
+  const fundDeeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).length;
+  const road = game.fundRaise;
+  // THE ROAD (fund.ts raiseFund): a raise in flight, where it stands and when it closes.
+  const roadRow = road ? (
+    <div className="grid">
+      <Row k="On the road" v={`a ${usd(road.target)} target · launched ${monthLabel(road.m)} · closes ${monthLabel(road.m + RAISE_M)}${live && f ? " once the current fund is wound up" : ""}`}
+        title={`A fund spends ${RAISE_M} months on the road, as every competitor's does, and closes at what the investors your record opens have to commit then, up to the target. If the street stops backing real estate funds before then, the raise is shelved.`} />
+    </div>
+  ) : null;
+  if (!live && !road && !q.ok && !(game.fundHistory ?? []).length) {
     // Not raisable yet — say what it takes in one line rather than vanish, so
     // the Capital menu's "Fund" door lands on something and the Manager goal
     // has a visible first rung.
@@ -65,10 +75,12 @@ export function FundDesk() {
             // already inside the top bar's net worth; the LP line is the
             // waterfall applied to NAV. The success test at wind-down is DPI
             // 1.0x on called capital — this says where the fund stands against it.
-            const deeds = Object.values(game.holdings).filter((h) => h.fundOwned).map((h) => {
+            // Whole fund deeds and deeds it co-owns, each at the fund's share.
+            const deeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).map((h) => {
+              const share = fundShareOf(game, h);
               const v = ownedHoldingValue(game, parcels, h);
               const debt = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
-              return { h, v, debt, eq: v - debt, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl };
+              return { h, v, debt, share, eq: (v - debt) * share, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl };
             });
             const nav = f.cash + deeds.reduce((a, d) => a + d.eq, 0);
             const gp = gpInterestInFund(f, nav);
@@ -94,11 +106,12 @@ export function FundDesk() {
                 </div>
                 {deeds.length > 0 && (
                   <table className="tbl" style={{ marginTop: 8 }}>
-                    <thead><tr><th>Vehicle deed</th><th className="num">Mark</th><th className="num">Debt</th><th className="num">Equity</th></tr></thead>
+                    <thead><tr><th>Vehicle deed</th><th className="num">Fund share</th><th className="num">Mark</th><th className="num">Debt</th><th className="num">Fund's equity</th></tr></thead>
                     <tbody>
                       {deeds.map((d) => (
                         <tr key={d.h.bbl} onClick={() => useStore.getState().openProperty(d.h.bbl, "summary")}>
                           <td>{d.addr}{d.h.sale ? " · listed" : ""}</td>
+                          <td className="num" title={d.share < 1 ? "Co-owned: the fund and you hold the equity pari passu, same price, same debt." : "Wholly the fund's."}>{d.share < 1 ? `${Math.round(d.share * 100)}% · you ${100 - Math.round(d.share * 100)}%` : "100%"}</td>
                           <td className="num">{usd(d.v)}</td>
                           <td className="num">{usd(d.debt)}</td>
                           <td className={"num" + (d.eq < 0 ? " neg" : "")}>{usd(d.eq)}</td>
@@ -160,25 +173,35 @@ export function FundDesk() {
               Distribute all cash
             </button>
           </div>
-          <div className="btn-row">
-            <button className={"btn" + (game.fundPay ? " btn-on" : "")}
-              disabled={!fundCanBuy(game) && !game.fundPay}
-              title="Vehicle cash is not yours. NOI and sale proceeds on fund deeds stay in the vehicle; the promote only crystallises once the pref is current. Miss returning capital and the street closes."
-              onClick={() => setFundPay(!game.fundPay)}>
-              {game.fundPay ? "Buying from the vehicle" : "Buy from the vehicle"}
-            </button>
+          <div className="hint" title="Vehicle cash is not yours. NOI and sale proceeds on fund deeds stay in the vehicle; the promote only crystallises once the pref is current. Miss returning capital and the street closes.">
+            {fundCanBuy(game)
+              ? `New deals: fund ${Math.round(fundSplitOf(game) * 100)}% · you ${100 - Math.round(fundSplitOf(game) * 100)}% — set the split per deal on the buy and build desks.`
+              : "The fund is not investing: new deals are yours alone."}
+            {(game.fundConflicts?.length ?? 0) > 0 && ` ${game.fundConflicts!.length} allocation conflict${game.fundConflicts!.length === 1 ? "" : "s"} on the LPs' record.`}
           </div>
+          {roadRow}
+          {!road && (
+            <div className="hint">{successorBar(f, game.month) ?? q.reason}</div>
+          )}
+          {q.ok && (
+            <div className="btn-row">
+              <button className="btn btn-buy" onClick={() => raiseFund()}>
+                Raise a successor fund · {usd(q.size)} target
+              </button>
+            </div>
+          )}
 
         </>
       ) : (
         <>
-          <div className="hint">{q.reason}</div>
+          {roadRow}
+          {!road && <div className="hint">{q.reason}</div>}
           {/* A greyed "Cannot raise" said nothing the line above did not;
               the button appears when there is a raise to press. */}
           {q.ok && (
             <div className="btn-row">
               <button className="btn btn-buy" onClick={() => raiseFund()}>
-                Raise ${(q.size / 1e6).toFixed(0)}M
+                Go on the road · ${(q.size / 1e6).toFixed(0)}M target
               </button>
             </div>
           )}

@@ -963,6 +963,8 @@ export interface HouseholdRegister {
    * read them); the last twelve months' home buyers.
    */
   ownMu?: number; locMu?: number; islandWant?: number;
+  /** Homes for sale in the region, households' worth: the ones owners left (sold up, died out), not yet bought (`tickTenure`). */
+  resale?: number;
   /** the households across the water that wanted an island flat last month and found none empty (the street's waiting list) */
   unmet?: number;
   leaseMoveRate?: number; moveOutYr?: number;
@@ -1651,6 +1653,13 @@ function settleDoors(): void {
   for (const d of DOORS.values()) {
     if (!d.h.length) continue;
     d.h.sort((p, q) => q - p);
+    // (A POSTED PRICE WAS TRIED, 2026-12-01, and reverted the same day: with
+    // the landlord learning only "yes" at its ask, nothing ever told it to
+    // raise one, and in a full market (2.5-4% vacant, seed 12007) the flats'
+    // rent fell 10% in twenty years while prices rose 69% and pay 142%. With
+    // the builders reading the pipeline and owners not selling into the
+    // street, the runner-up's limit keeps rents with incomes: +53% in ten
+    // years against pay +56%, the largest year 20-25%.)
     const flats = Math.max(1, Math.ceil(d.u));
     const top = d.h.length > flats ? Math.max(d.a, d.h[flats]) : d.a;
     for (const b of d.h) d.x.push(+Math.min(b, top).toFixed(4));
@@ -1686,6 +1695,27 @@ function buyCheck(a: HouseholdArrays, i: number, H: HomeMkt, rentMo: number): nu
   if (!lenderTakes(a, i, H)) return null;
   if (a.sav[i] < (DOWN_FIRST + CLOSING) * H.starter) return null;
   return Math.log(H.ucMo / Math.max(1, rentMo));
+}
+/**
+ * THE RENT A FIRST HOME IS WEIGHED AGAINST (2026-12-01). The starter home is
+ * across the water, so an island renter that buys gives up the island — its
+ * taste for it and the commute it saves (`islandPull`, the most over the
+ * mainland's rent it would pay to live there). It buys when owning beats the
+ * better of its two ways of renting: its island flat less what the island is
+ * worth to it, R·e^-pull, or a flat across the water at the rent it would
+ * sign there (`mainRentFor`). Weighed against its island rent alone, an
+ * island renter found the starter a quarter cheaper than a renter across the
+ * water did: measured, seed 12007, island renters bought at ~16% a year (50 a
+ * month of 3,700) against ~3% across the water, the largest of the island's
+ * move-outs, and island rents fell 32% in twenty months until buying stopped
+ * paying. Before the island's tastes are sorted (`locMu`) the margin stands
+ * in: the mainland's rent.
+ */
+function buyRent(r: HouseholdRegister, a: HouseholdArrays, i: number, rentMo: number): number {
+  if (a.ten[i] !== TEN_RENT || !(r.mainRent > 0)) return rentMo;
+  const main = Math.min(rentMo, mainRentFor(r, a, i));
+  if (r.locMu === undefined || Number.isNaN(a.taste[i]) || !CTX) return main;
+  return Math.min(main, rentMo * Math.exp(-islandPull(r, a, i, CTX.e)));
 }
 /** Everything a lender asks of a first-time buyer but the cash: work or a pension, a record it takes, no rent owed, under 75, the starter's payment inside the front-end ratio. */
 function lenderTakes(a: HouseholdArrays, i: number, H: HomeMkt): boolean {
@@ -1724,7 +1754,7 @@ const DOWN_SAVE = 0.06;
 function plansToBuy(r: HouseholdRegister, a: HouseholdArrays, i: number, H: HomeMkt): boolean {
   const t = a.ten[i];
   if ((t !== TEN_RENT && t !== TEN_MAINLAND) || r.ownMu === undefined || !lenderTakes(a, i, H)) return false;
-  return Math.log(H.ucMo / Math.max(1, a.rent[i])) <= r.ownMu;
+  return Math.log(H.ucMo / Math.max(1, buyRent(r, a, i, a.rent[i]))) <= r.ownMu;
 }
 /** The household buys: the most house its pay and cash carry, from the starter up to the standard house. */
 function buyHome(r: HouseholdRegister, a: HouseholdArrays, i: number, H: HomeMkt, m: number) {
@@ -1732,6 +1762,7 @@ function buyHome(r: HouseholdRegister, a: HouseholdArrays, i: number, H: HomeMkt
   const byPay = ((DTI * inc) / 12) / ((1 - DOWN_FIRST) * H.amort + TAX_INS / 12);
   const P = Math.max(H.starter, Math.min(H.std, byPay, a.sav[i] / (DOWN_FIRST + CLOSING)));
   (r.buyers ??= []).push({ m, inc, w: a.wt[i] });
+  r.resale = Math.max(0, (r.resale ?? 0) - a.wt[i]);
   a.sav[i] -= (DOWN_FIRST + CLOSING) * P;
   a.ten[i] = TEN_OWN; a.rent[i] = 0; a.blk[i] = -1;
   a.mort[i] = P * (1 - DOWN_FIRST); a.mortRate[i] = H.rate; a.mortPmt[i] = a.mort[i] * H.amort; a.hval[i] = P;
@@ -1759,6 +1790,12 @@ const normCdf = (z: number) => 0.5 * (1 + erf(z / Math.SQRT2));
  * renters buying at ~3% a year against the record's 4.6%.)
  */
 const FIRST_BUY_YR = 2.0 / 43;
+/**
+ * HOW LONG A HOME ON THE MARKET TAKES TO SELL: existing-home inventory runs
+ * about five months of sales in a balanced US market (NAR months' supply,
+ * 2010s: 4-7; "balanced" 5-6) [S].
+ */
+const RESALE_MONTHS = 5;
 function solveOwnMu(r: HouseholdRegister, e: Econ): number {
   const a = r.a!, H = homeMarket(e);
   let renters = 0;
@@ -1767,7 +1804,7 @@ function solveOwnMu(r: HouseholdRegister, e: Econ): number {
     const w = a.wt[i], t = a.ten[i];
     if (t !== TEN_RENT && t !== TEN_MAINLAND) continue;
     renters += w;
-    const c = buyCheck(a, i, H, a.rent[i]);
+    const c = buyCheck(a, i, H, buyRent(r, a, i, a.rent[i]));
     if (c !== null) { cs.push(c); ws.push(w); }
   }
   const out = (FIRST_BUY_YR / 12) * renters;
@@ -1967,8 +2004,8 @@ function moveIn(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, poo
  * empty, and its rent answers. (A flat let to whoever was there left at the
  * next renewal: the island's renters turned over 80% a year.)
  */
-function letTo(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, want: number[], gone: Uint8Array): boolean {
-  const w = r.wIsland, A = r.a!;
+function letTo(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, want: number[], gone: Uint8Array, w = r.wIsland): boolean {
+  const A = r.a!;
   for (let k = 0; k < 16 && want.length; k++) {
     const c = want[Math.floor(R.u() * want.length)];
     if ((c < gone.length && gone[c]) || !(A.ten[c] === TEN_MAINLAND || readyToRent(r, A, c))) continue;
@@ -2089,12 +2126,22 @@ function tickTenure(R: Rand, r: HouseholdRegister, e: Econ, gone: Uint8Array, H:
     const t = a.ten[i];
     if (t === TEN_OWN) {
       const u = R.u(), mv = OWN_MOVE_YR[ageBand(a.age[i])] / 12, sellM = SELL_SHARE * mv, rebuyM = mv - sellM;
-      if (u < sellM) {
+      // NOBODY SELLS UP TO DOUBLE UP (2026-12-01). An owner selling to rent
+      // sold whether or not a rental was free, and doubled up displaced: it
+      // then bid the region's rents at its own pay, from the top of the
+      // ladder. Measured, seed 12007, 24 months: 1,236 owners went to doubled
+      // up (361 by foreclosure), ready-to-rent households rose 174 -> 1,946,
+      // and the mainland rent rose 47% with incomes up 7% — the flats'
+      // budgets with it (one-year moves of 24-44%). A household that means
+      // to rent lines the rental up before it lists the house; with none
+      // free it keeps the house and the move waits.
+      if (u < sellM && mainHasRoom(r, a, i)) {
         a.sav[i] += Math.max(0, a.hval[i] - a.mort[i]) * 0.94;   // less the agent's 6%
         a.mort[i] = 0; a.mortPmt[i] = 0; a.hval[i] = 0;
         rentOrDouble(r, a, i);
         sold += a.wt[i];
-      } else if (u < sellM + rebuyM) {
+        r.resale = (r.resale ?? 0) + a.wt[i];
+      } else if (u >= sellM && u < sellM + rebuyM) {
         const inc = lendPay(a, i) || payOf(a, i);
         if (inc > 0) { (r.buyers ??= []).push({ m, inc, w: a.wt[i] }); rebought += a.wt[i]; }
       }
@@ -2106,6 +2153,44 @@ function tickTenure(R: Rand, r: HouseholdRegister, e: Econ, gone: Uint8Array, H:
     // ...or, if its pay no longer carries its rent (a job lost, a retirement), it moves to a flat it can carry
     const pay = payOf(a, i);
     if (pay > 0 && (12 * a.rent[i]) / pay > SCREEN) a.rent[i] = signMainland(r, a, i);
+  }
+  // HOMES THAT COME ON THE MARKET SELL (2026-12-01). A house an owner left —
+  // sold up, or an estate's — went nowhere: nobody bought it, the owners
+  // thinned by deaths and departures (measured, seed 12007: -670 a year of
+  // owner households against +244 a year of tenure moves), every household
+  // that formed went to the fixed stock of rentals, and the region's rent rose
+  // 47% in thirty months on incomes up 7%. Now it is listed, and sells over
+  // RESALE_MONTHS to the renters a lender takes with the cash for it, those
+  // for whom owning costs least against their rent first (`buyCheck`). No
+  // draw: the order is the households' own numbers.
+  const listed = r.resale ?? 0;
+  if (listed > 0) {
+    let toSell = listed / RESALE_MONTHS;
+    const cand: { i: number; c: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      if (gone[i] || a.ten[i] !== TEN_MAINLAND) continue;
+      const c = buyCheck(a, i, H, a.rent[i]);
+      if (c !== null && c <= 0) cand.push({ i, c });
+    }
+    cand.sort((x, y) => x.c - y.c);
+    for (const { i } of cand) {
+      if (toSell <= 0) break;
+      toSell -= a.wt[i];
+      buyHome(r, a, i, H, m); bought += a.wt[i];
+    }
+    // ...AND WHAT NO OWNER BUYS, A LANDLORD DOES (2026-12-01). A house that
+    // does not sell to a household in its months on the market is bought to
+    // let: single-family rentals are a third of the US rental stock (ACS
+    // 2022: ~35% of renter households in 1-4 unit structures) and investors
+    // bought ~25% of homes sold in 2021-22 (Redfin, CoreLogic) [S~]. Left on
+    // the market, owners thinned 26% in ten years (seed 12007) while the
+    // houses they left housed nobody and the region's rent rose 60%. The
+    // month's unsold share goes to the region's older rental stock.
+    if (toSell > 0 && r.mk?.hB?.length) {
+      const let_ = Math.min(toSell, r.resale ?? 0);
+      r.resale = Math.max(0, (r.resale ?? 0) - let_);
+      r.mk.hB[0] += let_;
+    }
   }
   r.flow.bought = (r.flow.bought ?? 0) + bought;
   r.flow.sold = (r.flow.sold ?? 0) + sold;
@@ -2504,7 +2589,22 @@ function tickMainland(r: HouseholdRegister, e: Econ, m: number): void {
   // flat (value.ts HARD_COST_PSF x the cost index, soft costs, contingency).
   // Saiz's long-run elasticity shapes how far supply follows the margin
   // (HOUSING_SUPPLY_ELAST).
-  const homeValue = (12 * ask * (1 - MAIN_OPEX)) / Math.max(0.01, cap / 100);
+  // A BUILDER PRICES THE HOME AT THE RENT IT WILL LET AT, NOT TODAY'S
+  // (2026-12-01). It read the last year's rent, so every start answered the
+  // shortage the homes already in the ground were about to end: measured,
+  // seed 12007, the standard rent rose $1,224 -> $1,972 by month 54, 4,887
+  // homes stood under construction (46% of the stock), the stock rose 64%
+  // and the rent fell to $753 by month 78. A builder checks the pipeline
+  // before it breaks ground: the rent is the ladder's own bid at the
+  // standard homes plus everything under way (the household that would take
+  // the last of them), down to the running-cost floor. No constant: the
+  // same ladder, read at the stock that will stand.
+  let pipedNow = 0;
+  for (const p of mk.pipe) pipedNow += p.n;
+  let accX = 0, atStock = -1, lastX = 0;
+  for (const b of bid) { accX += b.wt; if (b.w > 0) lastX = b.w; if (accX >= priceA + pipedNow) { atStock = b.w > 0 ? b.w : lastX; break; } }
+  const letAt = Math.max(floorA, atStock >= 0 ? atStock : lastX);
+  const homeValue = (12 * Math.min(ask, letAt) * (1 - MAIN_OPEX)) / Math.max(0.01, cap / 100);
   const homeCost = SF_PER_HOME * HARD_COST_PSF.multifamily * constructionTypeMult("multifamily", 3) * cost * (1 + SOFT_COST) * (1 + CONTINGENCY);
   const pencil = (homeValue * (1 - LAND_SHARE_TYPICAL)) / Math.max(1, homeCost);
   // kept for the Markets page, so it shows the builders' own sum
@@ -3555,7 +3655,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   const enterLf = (i: number) => enterLabourForce(a, i, e);
   const H = homeMarket(e);
   const atStart = new Map<number, number>();
-  for (let i = 0; i < n1; i++) if (a.ten[i] === TEN_RENT) atStart.set(a.blk[i], (atStart.get(a.blk[i]) ?? 0) + 1);
+  for (let i = 0; i < n1; i++) if (a.ten[i] === TEN_RENT) atStart.set(a.blk[i], (atStart.get(a.blk[i]) ?? 0) + a.wt[i]);
   let letSum = 0, letN = 0;
   for (const b of B.list) { letSum += b.target * b.let; letN += b.target; }
   const letAvg = letN > 0 ? letSum / letN : r.mainRent;
@@ -3680,6 +3780,11 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       } else { a.ten[i] = TEN_DOUBLED; a.rent[i] = 0; a.blk[i] = -1; }
     } else if (ten === TEN_OWN && a.arrears[i] >= FORECLOSE_M && a.owed[i] >= FORECLOSE_OWED * Math.max(1, housing)) {
       r.flow.foreclosures += w;
+      // ...and the lender sells the house it took back (REO: ATTOM puts most
+      // bank-owned homes back on the market within months) [S~]. It vanished
+      // with the household's tenure: measured, seed 12007, 200-450 owner
+      // households a year by year three, their houses housing nobody.
+      r.resale = (r.resale ?? 0) + w;
       a.owed[i] = 0; a.arrears[i] = 0; a.ten[i] = TEN_DOUBLED; a.mort[i] = 0; a.mortPmt[i] = 0; a.hval[i] = 0;
     } else if (readyToRent(r, a, i)) {
       // a doubled-up household with work and a deposit takes its own flat
@@ -3783,6 +3888,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
             r.flow.movedOut += w;
             noteOut(r, i, "ended", () => ({ n: { age }, t: `A household ended · its last member died at ${age}` }));
           }
+          // an owner's estate sells the house
+          if (a.ten[i] === TEN_OWN) r.resale = (r.resale ?? 0) + w;
           gone[i] = 1;
         }
       }
@@ -3826,7 +3933,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       // renewals held), so vacancy rose BECAUSE rents rose.
       const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
       const renew = Math.max(a.rent[i] * 0.97, b.let * Math.max(0, 1 - turnM / LEASE_M));
-      const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, renew) : null;
+      const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, buyRent(r, a, i, renew)) : null;
       if (c !== null && r.ownMu! + OWN_SIGMA * R.n() >= c) {
         const j = ownerLike(R, r, i, gone);
         noteOut(r, i, "buy", () => ({ n: { price: H.starter, rate: H.rate }, t: `A household bought a home · starter homes from $${fmt(H.starter)} at ${(100 * H.rate).toFixed(1)}%` }));
@@ -3834,6 +3941,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         if (j >= 0) {
           (r.buyers ??= []).push({ m, inc: lendPay(a, i), w });
           a.wt[j] += w; gone[i] = 1;
+          r.resale = Math.max(0, (r.resale ?? 0) - w);
         } else buyHome(r, a, i, H, m);   // no owner like it to join: it buys as itself
         continue;
       }
@@ -3891,15 +3999,38 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   for (const b of B.list) {
     if (!(byHH && b.street)) continue;
     const l = inBlock.get(b.idx) ?? [];
-    const cap = Math.floor((b.capU ?? 0) / r.wIsland);
-    let extra = l.length - cap;
+    // ITS FLATS ARE COUNTED IN HOUSEHOLDS, NOT RECORDS (2026-12-01). A block's
+    // capacity was its flats over the record weight, floored: on a weight-2
+    // island a block of an odd number of flats could hold one flat fewer than
+    // it has, for ever (measured, seed 12007 metro: 447 of 8,471 flats, 5.3%).
+    // Its households are what its records weigh; the odd flat is let to a
+    // record of one household (`letTo`'s weight). On a weight-1 island this is
+    // the count it was.
+    const cap = Math.floor(b.capU ?? 0);
+    let occW = 0;
+    for (const i of l) occW += a.wt[i];
+    let extra = occW - cap;
     while (extra > 0) {
       const k = Math.floor(R.u() * l.length);
       const i = l[k]; l[k] = l[l.length - 1]; l.pop();
       noteOut(r, i, "other", () => ({ n: {}, t: "A household moved out of a block being rebuilt" }));
-      toMainland(R, r, i, pool, gone, true); extra--;
+      extra -= a.wt[i]; occW -= a.wt[i];
+      toMainland(R, r, i, pool, gone, true);
     }
-    const room = Math.max(0, Math.min(cap - (atStart.get(b.idx) ?? 0), cap - l.length, Math.floor((b.limU ?? 2) / r.wIsland)));
+    // THE LEASING OFFICE'S PACE IS IN FLATS, NOT IN RECORDS (2026-12-01). It
+    // signs whole flats a month (`limU`, streetRolls `lim`, floored); a record
+    // here stands for `wIsland` of them, so the pace in records is that over
+    // the weight, carried from month to month (phased by the block, as the
+    // seekers' once-a-year looks are) — not floored each month. Floored, a
+    // block signing one flat a month on a weight-2 island (the biggest map)
+    // could sign nobody, ever: measured, seed 12007 metro, 64 blocks with
+    // flats empty and a pace of zero at month 3, 165 by month 6, and the
+    // island's flats 19% empty at year 1 rising to 39% as such blocks'
+    // tenants left and nobody replaced them. [M: a sampling artefact of the
+    // weighted register, not a fact about leasing.]
+    const pace = Math.floor(b.limU ?? 2) / r.wIsland, ph = b.idx % 12;
+    const lim = Math.floor((m + ph + 1) * pace) - Math.floor((m + ph) * pace);
+    const room = Math.max(0, Math.min(cap - (atStart.get(b.idx) ?? 0), cap - occW, lim * r.wIsland));
     // `room` is what the leasing office can sign this month (its pace); `free` is its exposure, which is what its landlord prices against:
     // every flat standing empty and the ones expected on notice (NOTICE_M).
     //
@@ -3911,9 +4042,10 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     // battery). A block whose flats are all let lists those coming free and
     // reads the cards of the movers who tour them.
     let soon = 0;
-    for (const i of l) if (a.leaseEnd[i] > m && a.leaseEnd[i] <= m + NOTICE_M) soon++;
-    const free = Math.max(room, cap - l.length) + leaving * soon;
-    if (room > 0 || free > 0) rooms.push({ b, room, free, empty: cap - l.length });
+    for (const i of l) if (a.leaseEnd[i] > m && a.leaseEnd[i] <= m + NOTICE_M) soon += a.wt[i] / r.wIsland;
+    // (the exposure in records, as the cards are: one a look)
+    const free = Math.max(room, cap - occW) / r.wIsland + leaving * soon;
+    if (room > 0 || free > 0) rooms.push({ b, room, free, empty: cap - occW });
   }
   // WHO IS LOOKING THIS MONTH, AND WHAT EACH LANDLORD SEES AT ITS DOOR
   // (2026-10-30). This was every household across the water that wanted an
@@ -4010,10 +4142,13 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         }
         // ...and it signs for the best value on the list it can pay for
         let pick: (typeof rooms)[number] | undefined;
-        for (const x of seen) if (x.room > 0 && (budget === undefined || x.b.let <= budget) && (!pick || val(x) < val(pick))) pick = x;
-        if (!pick || !(within ? moveWithin(r, pick.b, c, m) : letTo(R, r, pick.b, e, m, [c], gone))) break;
-        recordDeal(e, "multifamily", m, pick.b.rel ?? 1, pick.b.unitSf * r.wIsland);
-        pick.room--;
+        const need = within ? a.wt[c] : 1;
+        for (const x of seen) if (x.room >= need && (budget === undefined || x.b.let <= budget) && (!pick || val(x) < val(pick))) pick = x;
+        if (!pick) break;
+        const wSign = within ? a.wt[c] : Math.min(r.wIsland, pick.room);
+        if (!(within ? moveWithin(r, pick.b, c, m) : letTo(R, r, pick.b, e, m, [c], gone, wSign))) break;
+        recordDeal(e, "multifamily", m, pick.b.rel ?? 1, pick.b.unitSf * wSign);
+        pick.room -= wSign;
       }
     }
   }
@@ -4064,7 +4199,19 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     void firstPlacing;
     for (let i = nOld; i < r.n; i++) firstMonth(r, i, e);
     const out = new Uint8Array(r.n);
-    for (const i of leaving) out[i] = 1;
+    // A HOUSEHOLD THAT LEAVES TOWN SELLS THE HOUSE IT OWNED (2026-12-01).
+    // It left the register and its house with it: nobody bought it, as an
+    // estate's or a seller's is (`tickTenure`, RESALE_MONTHS). Measured, seed
+    // 12007, years 1-3: 600-780 owner households a year left town against
+    // 370-710 first-time and repeat buys, and owners fell 24,000 -> 17,500 in
+    // ten years while every household the town formed or drew in rented a
+    // fixed stock of flats (the region's rent +72%). An owner moving away
+    // lists the house — sold to a household here, or let by a landlord when
+    // none buys (single-family rentals: a third of the US rental stock, ACS).
+    for (const i of leaving) {
+      out[i] = 1;
+      if (r.a!.ten[i] === TEN_OWN) r.resale = (r.resale ?? 0) + r.a!.wt[i];
+    }
     compact(r, out);
   }
   // A WAVE OF NEWCOMERS (blackswans.ts `bsMigPull`, a share of the people a
@@ -4159,7 +4306,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       ensureTaste(R, A, i);
       if (A.ten[i] === TEN_RENT) island += A.wt[i];
     }
-    if (D && r.locMu === undefined && letN > 0) { r.locMu = solveLocMu(r, e, letOf); sortOpening(R, r, e, letOf); }
+    // (the taste for owning is solved again on the sorted opening: an island renter weighs buying against the island's pull on it, `buyRent`)
+    if (D && r.locMu === undefined && letN > 0) { r.locMu = solveLocMu(r, e, letOf); sortOpening(R, r, e, letOf); r.ownMu = solveOwnMu(r, e); }
     // An island renter is demand while it would stay at the rent its lease
     // holds it to (moving out costs it MOVE_LOG) — the asking rent reaches it
     // only at its renewal, where it decides again; reading the asking rent
@@ -4513,8 +4661,12 @@ export function mainlandStats(s: GameState) {
   for (const p of mk.pipe) { building += p.n; if (p.m <= s.month + 12) due12 += p.n; }
   return {
     homes, homesStd: mk.homes, homesOlder: mk.homesB ?? 0,
-    occupied: mk.occ, idle: mk.idle ?? 0,
-    vacancy: homes > 0 ? Math.max(0, 1 - mk.occ / homes) : 0,
+    // the register's own count of the households in those homes, not the
+    // ladder's tally `mk.occ`, which is struck once a month before the month's
+    // moves (measured, seed 12007: it read 18% empty while the register's
+    // mainland renters filled ~96% of the homes)
+    occupied: mainR, idle: mk.idle ?? 0,
+    vacancy: homes > 0 ? Math.max(0, 1 - mainR / homes) : 0,
     rent: r.mainRent, rentOlder: mk.askB ?? r.mainRent,
     rentTiers: mk.aB ? [...mk.aB] : [mk.askB ?? r.mainRent], homesTiers: mk.hB ? [...mk.hB] : [mk.homesB ?? 0],
     rentYearAgo: mk.ask12?.length ? mk.ask12[0] : r.mainRent,

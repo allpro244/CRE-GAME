@@ -21,7 +21,7 @@ import { useHeldGame } from "@/ui/heldGame";
 import Slider from "@/ui/Slider";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { dominantOf } from "@/engine/proforma";
-import { planDevelopment, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, maxRetailShare, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, btsTermY, MIN_COVERAGE } from "@/engine/dev";
+import { type DevPlan, planDevelopment, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, maxRetailShare, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, btsTermY, MIN_COVERAGE } from "@/engine/dev";
 import { committedTotal } from "@/engine/investors";
 import { BUILD_TIERS, buildTier, COMMERCIAL_EFFECTIVE, RECOVERY_RATE } from "@/engine/value";
 import { START_YEAR, type DevDraft, type DevUse } from "@/engine/types";
@@ -34,6 +34,8 @@ import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
 import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "./scheme";
 import "./desks.css";
+import { FundSplit } from "@/ui/panels/FundSplit";
+import { fundShareOf } from "@/engine/vehicles";
 import { WhyButton } from "@/ui/WhyChain";
 import { costWhy, landWhy } from "@/ui/whyLinks";
 
@@ -200,6 +202,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
       <div className="bd-grid">
         <div className="bd-model">
           <SchemeViewer height={UNREAL_HOST ? 300 : 260} />
+          {plan && <ProForma plan={plan} />}
         </div>
         <div className="bd-steps">
           {starts.length > 0 && (
@@ -394,6 +397,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
 
           <Partners d={d} bbl={bbl} />
           <Details d={d} />
+          {commit && plan && <BuildSplit bbl={bbl} equity={plan.equity} />}
           {commit && <CommitButton d={d} bbl={bbl} />}
         </div>
       </div>
@@ -440,6 +444,58 @@ function Programme({ d, set }: { d: DeskScheme; set: (p: Partial<DevDraft>) => v
 }
 
 /** THE ANSWER, ALWAYS IN VIEW: what it is worth over what it costs, and the cheque. */
+/**
+ * The developer's underwriting, line by line, under the model: the stabilised
+ * year the plan is priced on. Every figure is the engine's own (proforma
+ * noiLines, the plan's tax, loan and exit yield), so the table and the
+ * verdict agree.
+ */
+function ProForma({ plan }: { plan: DevPlan }) {
+  const L = plan.noiLines;
+  const tax = plan.taxYr1 ?? 0;
+  const debt = plan.commitment > 0 ? plan.commitment * plan.ratePct / 100 : 0;
+  const noi = plan.stabNoi;
+  const cf = noi - debt;
+  const value = plan.exitYield > 0 ? noi / (plan.exitYield / 100) : 0;
+  const profit = value - plan.basisTotal;
+  const row = (label: string, v: number, opts: { sub?: string; neg?: boolean; total?: boolean; tip?: string } = {}) => (
+    <tr className={opts.total ? "pf-total" : undefined} title={opts.tip}>
+      <td>{label}{opts.sub && <span className="pf-sub"> {opts.sub}</span>}</td>
+      <td className="mono">{opts.neg ? `(${usd(Math.abs(v))})` : usd(v)}</td>
+    </tr>
+  );
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const adj = L ? noi - (L.noi - tax) : 0;
+  return (
+    <div className="bd-proforma">
+      <div className="pf-head">Pro forma · stabilised year</div>
+      <table className="pf-table"><tbody>
+        {L ? <>
+          {row("Gross potential rent", L.gpr, { sub: `${sf(L.rentable)} × $${(L.rentable > 0 ? L.gpr / L.rentable : 0).toFixed(2)}/sf at 100% occupancy` })}
+          {row("Less vacancy", L.vacancy, { neg: true, sub: `${pct(L.gpr > 0 ? L.vacancy / L.gpr : 0)} · ${pct(L.gpr > 0 ? 1 - L.vacancy / L.gpr : 0)} leased`, tip: "Stabilised vacancy for this use in this market" })}
+          {L.recovered > 0 && row("Plus expense recoveries", L.recovered, { sub: "tenants' share of operating costs" })}
+          {row("Effective gross income", L.egi, { total: true })}
+          {row("Operating expenses", L.opex, { neg: true, sub: `$${(L.rentable > 0 ? L.opex / L.rentable : 0).toFixed(2)}/sf` })}
+          {row("Management", L.mgmt, { neg: true, sub: "4% of income" })}
+          {row("Property tax", tax, { neg: true, sub: plan.taxAbate ? `after ${Math.round(plan.taxAbate.pct * 100)}% abatement` : undefined })}
+          {Math.abs(adj) > 1 && row(plan.btsShare ? "Build-to-suit lease adjustment" : "Other adjustments", adj, { neg: adj < 0 })}
+        </> : <tr><td colSpan={2} className="pf-sub">Line detail not available for a conversion.</td></tr>}
+        {row("Net operating income", noi, { total: true })}
+        {row("Debt service", debt, { neg: true, sub: plan.commitment > 0 ? `${usd(plan.commitment)} at ${pct2(plan.ratePct)}, interest-only` : "no loan" })}
+        {row("Cash flow after debt", cf, { total: true, neg: cf < 0 })}
+      </tbody></table>
+      <table className="pf-table pf-returns"><tbody>
+        {row("Total cost (with land)", plan.basisTotal)}
+        {row("Your equity", plan.equity)}
+        <tr><td>Yield on cost</td><td className="mono">{pct(plan.yieldOnCost)}</td></tr>
+        <tr><td>Cash-on-cash</td><td className="mono">{plan.equity > 0 ? pct(cf / plan.equity) : "—"}</td></tr>
+        {row("Value on completion", value, { sub: `at ${pct2(plan.exitYield)} exit yield` })}
+        {row("Development profit", profit, { total: true, neg: profit < 0 })}
+      </tbody></table>
+    </div>
+  );
+}
+
 function Verdict({ d }: { d: DeskScheme }) {
   const p = d.plan;
   if (!p) return <div className="bd-verdict bad"><div className="bd-big">—</div><div className="bd-note">{d.bar ?? "No scheme prices here"}</div></div>;
@@ -548,6 +604,25 @@ function Details({ d }: { d: DeskScheme }) {
       </tbody></table>
     </details>
   );
+}
+
+/**
+ * THE SPLIT ON A JOB (coinvest). On a lot the sponsor owns alone, the fund's
+ * share set here is the vehicle buying that share of the site at the mark
+ * before the groundbreak (store.develop → jv.ts fundTakesSiteShare); on a lot
+ * the fund already owns or co-owns, the deed's share is the job's.
+ */
+function BuildSplit({ bbl, equity }: { bbl: string; equity: number }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const h = game.holdings[bbl];
+  const share = fundShareOf(game, h);
+  if (share > 0) {
+    const fp = Math.round(share * 100);
+    return <div className="hint">Fund {fp}% · You {100 - fp}% — the deed's split; every equity draw and overrun call splits the same way.</div>;
+  }
+  if (h?.jv || game.syndications?.[bbl]) return null;
+  return <FundSplit game={game} parcels={parcels} equity={equity} what="job" />;
 }
 
 /** Break ground on the scheme the desk shows (deskScheme.commitArgs). */

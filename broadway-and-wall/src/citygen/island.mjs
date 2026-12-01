@@ -2573,7 +2573,11 @@ export function islandConfig(seed, opts = {}) {
   // An arterial at 15 measures about 30, which is a wide ordinary street.
   const grand = nBoulevard <= 1 ? Db.chance(0.72) : Db.chance(0.30);
   const boulevardW = () => (grand ? Db.f(23, 31) : Db.f(13, 19));
-  for (let b = 0; b < nBoulevard; b++) {
+  // NO CROSS-TOWN BOULEVARDS (owner, 2026-11-30): they drew long strips across
+  // the whole map. The count is still drawn above, so every later stream is
+  // unchanged; only the seams' own widened streets remain.
+  const BOULEVARDS = 0;
+  for (let b = 0; b < Math.min(nBoulevard, BOULEVARDS); b++) {
     const from = cores[Math.min(cores.length - 1, b)].xy;
     const to = cores[Math.min(cores.length - 1, b + 1)].xy;
     const seed0 = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];

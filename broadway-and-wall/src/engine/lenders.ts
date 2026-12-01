@@ -1349,6 +1349,21 @@ export function tickLenders(s: GameState) {
       // them again, and adding them back nets them out). Each leg is the
       // statement's own line, not a residual, so a write the statement does
       // not explain still shows up in the audit.
+      //
+      // FUNDING IS A FLOW ACROSS THE CITY LINE, AND THE DESK HAS NO CASH
+      // ACCOUNT (decided 2026-11-30, BANKING.md "Why a bank has no cash
+      // account"). Every question the game asks of a desk reads its capital
+      // (room, name limits, failure) or the price of its money (bankFunding:
+      // deposits at the posted rate, the rest wholesale, a run repricing it);
+      // the liquidity it holds is in that price (LIQ_TARGET, earning the bill
+      // rate), so a reserve balance would be a number nothing reads. Its
+      // depositors and wholesale lenders are a national market, not the
+      // city's agents: deposits ran $88-190M against $148-393M of tracked
+      // agents' cash (test/money-audit.mjs, default map, seeds 11 and 22),
+      // most of it in bills through money funds paid by "x:treasury". And a
+      // loan's principal moves the book, not capital, which is what this
+      // ledger reconciles. So the coupon the desk pays its funders leaves
+      // the city here, by name.
       mleg(s, bk, "capital", -funding, "funding", "x:funding");
       mleg(s, bk, "capital", -opex, "opex", "x:opex");
       mleg(s, bk, "capital", -(pre - net), "tax", "x:tax");
@@ -1771,6 +1786,24 @@ export function chargeLenderLoss(
     }, [who.why]);
   }
   if (l.lossLog.length > 40) l.lossLog.length = 40;
+}
+
+/**
+ * A RECOVERY ON A LOSS ALREADY CHARGED (2026-11-30): money a failed
+ * borrower's estate pays a desk after the desk charged the loan off. It comes
+ * back into capital the way the loss went out of it (a bank's CRE slice is
+ * BANK_CRE_SHARE of the whole bank, as in chargeLenderLoss), and the desk's
+ * loss experience is net of it: net charge-offs are what the FDIC reports and
+ * what a desk prices against. Returns what the desk took.
+ */
+export function creditLenderRecovery(s: GameState, lender: string, amt: number, from: string, cls: LossClass = "income"): number {
+  const l = lenderByName(s, lender);
+  if (!l || !(amt > 0)) return 0;
+  const cap1 = Math.round(l.capital + (l.kind === "bank" ? amt * BANK_CRE_SHARE : amt));
+  mleg(s, `bank:${l.name}`, "capital", cap1 - l.capital, "recovery", from);
+  l.capital = cap1;
+  if (l.lossM?.[cls] !== undefined) l.lossM[cls] = Math.max(0, l.lossM[cls]! - amt);
+  return Math.round(amt);
 }
 
 /**

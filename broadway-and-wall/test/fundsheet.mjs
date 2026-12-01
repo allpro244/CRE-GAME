@@ -39,14 +39,14 @@ const buy = (fromFund, maxAsk) => {
   for (const li of g.listings) {
     const rec = E.resolveRec(parcels, g, li.bbl);
     if (!rec || rec.class === "land" || !rec.bldgArea || li.halfBuilt || li.ask > maxAsk) continue;
-    const s0 = { ...g, fundPay: fromFund };
+    const s0 = { ...g, fundSplit: fromFund ? 1 : 0 };
     // the regional's loan where it sizes, cash where it does not: what is
     // under test is whose deed it is, not how it was paid for (street plan 11
     // re-dealt the reference town, and no listing left under $8M took the
     // regional's loan after the vehicle's two)
     for (const fin of ["savings", "cash"]) {
       const r = E.executePurchase(s0, parcels, li.bbl, li.ask, fin, false, 1);
-      if (!r.err && r.s.holdings[li.bbl]) { g = { ...r.s, fundPay: false }; return li.bbl; }
+      if (!r.err && r.s.holdings[li.bbl]) { g = { ...r.s, fundSplit: 0 }; return li.bbl; }
     }
   }
   return null;
@@ -95,8 +95,8 @@ check(Math.abs(jump) < 0.05, `net worth moves by the GP's unearned share at the 
   for (const li of u.listings) {
     const rec = E.resolveRec(parcels, u, li.bbl);
     if (!rec || rec.class === "land" || !rec.bldgArea || li.halfBuilt || li.ask > 12_000_000) continue;
-    const r = E.executePurchase({ ...u, fundPay: true }, parcels, li.bbl, li.ask, "savings", false, 1);
-    if (!r.err && r.s.holdings[li.bbl]?.loan) { u = { ...r.s, fundPay: false }; fb = li.bbl; break; }
+    const r = E.executePurchase({ ...u, fundSplit: 1 }, parcels, li.bbl, li.ask, "savings", false, 1);
+    if (!r.err && r.s.holdings[li.bbl]?.loan) { u = { ...r.s, fundSplit: 0 }; fb = li.bbl; break; }
   }
   if (fb) {
     let nw0 = 0, done = false;

@@ -44,7 +44,7 @@ import { underwrittenGrowthPct, dollarLevel, RENT_BASE, CAP_BASE } from "./marke
 import {
   assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue,
   marketAppraisal, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf,
-  useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, DEV_MARGIN, residualScheme, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr,
+  useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, DEV_MARGIN, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr,
   leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf,
   locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M,
 } from "./value";
@@ -55,8 +55,8 @@ import { productOf } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
-  livingRivals, paramsOf, fitOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, firmMargin, capForSpread, landBanker,
+  livingRivals, paramsOf, fitOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
+  minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, firmMargin, capForSpread, landBanker, buildsUse,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
 export { VALUATION_SD };
@@ -331,7 +331,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lean: firmOutlook(r),
     misShare: r.sheet ? misreadShare(r.sheet, `${r.id}:${rec.bbl}:${s.month}`) * local : 0,
     lease: st.care?.lease ?? 1,
-    ltvCap: Math.max(0, Math.min(r.targetLtv ?? st.maxLtv, st.maxLtv)),
+    ltvCap: dealLtvCap(r),
     eqPrem,
     fileSpread: spreadAdj(r),
     builds: st.build > 0,
@@ -455,11 +455,28 @@ export function maxPrice(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<t
  * working reserve use up the account and the corporate line — the same tests
  * closingFinance puts it through at the table.
  */
-export function affordable(s: GameState, r: Rival, v: DealView, b: Bidder): number {
+/**
+ * A firm's room on its line (rivals.ts lineRoom), read once per firm while the
+ * street's rounds are only being asked (perf, 2026-12-01). `pursuits` puts every
+ * listing in town to every firm in raw rounds, and a raw round reads the books
+ * and writes none — so the line a firm could draw is the same number at every
+ * listing, and was being worked out (two lender quotes and a bank's book) once
+ * per listing per firm. Outside that scope it is asked fresh, as before.
+ */
+let ROOM_MEMO: Map<Rival, number> | null = null;
+function roomOf(s: GameState, r: Rival): number {
+  const hit = ROOM_MEMO?.get(r);
+  if (hit !== undefined) return hit;
+  const v = lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0);
+  ROOM_MEMO?.set(r, v);
+  return v;
+}
+
+export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: DealView, b: Bidder): number {
   const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-  const room = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
+  const room = Math.max(0, roomOf(s, r));
   // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
-  const avail = r.cash - contractedEquity(s, r, v.bbl) + dealCallable(s, r) + room - reserve;
+  const avail = r.cash - contractedEquity(s, parcels, r, v.bbl) + dealCallable(s, r) + room - reserve;
   if (!(avail > 0)) return 0;
   const a = Math.min(v.debtA, b.ltvCap);
   const p1 = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
@@ -593,10 +610,14 @@ function pursuits(s: GameState, parcels: ParcelTable, opening = false): Map<stri
   PURSUIT.set(s, { m: s.month, by, rooms });
   const firms = livingRivals(s).filter((r) => r.sheet && !r.stressMs && r.failedM === undefined && r.homeBy === undefined);
   for (const r of firms) by.set(r.id, { k: dealRoom(s, r), keep: [], out: new Set() });
-  for (const li of s.listings ?? []) {
-    const rm = rawRoom(s, parcels, li, opening);
-    if (rm) rooms.push(rm);
-  }
+  const outer = ROOM_MEMO;
+  ROOM_MEMO = outer ?? new Map();
+  try {
+    for (const li of s.listings ?? []) {
+      const rm = rawRoom(s, parcels, li, opening);
+      if (rm) rooms.push(rm);
+    }
+  } finally { ROOM_MEMO = outer; }
   settleRooms(by, rooms);
   return by;
 }
@@ -649,11 +670,19 @@ function settleRooms(by: Map<string, Chase>, rooms: PursuitRoom[]): void {
     if (!moved) return;
   }
 }
-/** Would the firm keep this deed if it won it: room to spare, or it makes more than the worst deal the firm is winning. */
-function wouldKeep(c: Chase | undefined, gain: number): boolean {
+/**
+ * Would the firm keep this deed if it won it: room to spare, or it makes more
+ * than the worst deal the firm is winning. `freed`: the places that free up
+ * before this deed would close (rivals.ts roomFreedByClose) — the month's
+ * room is read at its start, and a deed off the tape that closes later has
+ * those too; the deals the firm is winning on this month's tape are in the
+ * team's hands by then.
+ */
+function wouldKeep(c: Chase | undefined, gain: number, freed: number): boolean {
   if (!c) return true;
-  if (c.k <= 0) return false;
-  return c.keep.length < c.k || gain > c.keep[c.keep.length - 1].gain;
+  const k = c.k + freed;
+  if (k <= 0) return false;
+  return c.keep.length < k || gain > c.keep[c.keep.length - 1].gain;
 }
 /**
  * A listing written after the month's rooms were drawn (an owner's review
@@ -745,7 +774,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     const b = bidderOf(s, r, rec);
     const { max, uw } = maxPrice(s.econ, view, b, beliefSignals(s, r));
     if (!(max > 0)) continue;
-    const afford = affordable(s, r, view, b);
+    const afford = affordable(s, parcels, r, view, b);
     // A FIRM BIDS ITS OWN NUMBER, OR WHAT IT CAN FUND AT A PRICE THE SELLER
     // TAKES — NEVER ITS BANK BALANCE (owner, 2026-11-27, playtest F7). The bid
     // was min(its shaded number, what it can fund), so a firm whose purse was
@@ -771,12 +800,12 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     bid = Math.round(bid / 1000) * 1000;
     if (!(bid > 0)) continue;
     // a deed not on the tape: only if the firm would keep it among the deals it is winning (`pursuits`)
-    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid)) continue;
+    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid, roomFreedByClose(s, r, rec.bbl))) continue;
     // A firm already at its covenant, or with no desk that will take more of
     // its paper, does not get a term sheet and does not bid (rivalBuys).
     const debt = Math.min(view.debtA, b.ltvCap) * bid;
     const aumAfter = (r.aum ?? 0) + bid;
-    const cushion = r.sheet ? 0.10 * r.sheet.discipline / 100 : 0;
+    const cushion = disciplineCushion(r);
     // WHAT IT DRAWS ON ITS LINE TO CLOSE IS DEBT TOO (2026-11-20). The equity
     // the account and a capital call do not cover comes off the corporate line
     // (`affordable`), and the closing counts that draw against the firm's own
@@ -787,7 +816,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // draws, and by month 24 nineteen of forty firms had shelved their plans
     // to pay debt down — selling, not buying.
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-    const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, r, rec.bbl)));
+    const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, parcels, r, rec.bbl)));
     const draw = Math.max(0, short - callForShort(s, r, short));
     if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > paramsOf(r).maxLtv - cushion) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
@@ -1834,7 +1863,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
     const debt = bid * (debtShare / max);
     const reserve = Math.max(1_000_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
     const room = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
-    if (bid * (1 + BUY_CLOSING) - debt > r.cash - contractedEquity(s, r) + dealCallable(s, r) + room - reserve) continue;
+    if (bid * (1 + BUY_CLOSING) - debt > r.cash - contractedEquity(s, parcels, r) + dealCallable(s, r) + room - reserve) continue;
     out.push({ r, max, bid });
   }
   return out.sort((a, b) => b.bid - a.bid);
@@ -1861,10 +1890,19 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
 export function landMaxPrice(s: GameState, r: Rival, rec: ParcelRecord): number {
   if (!(rec.lotArea > 0)) return 0;
   const p = paramsOf(r);
-  const builds = p.build > 0;
-  if (!builds && !landBanker(r)) return 0;
   const lr = landRead(rec, s.econ);
   const sc = lr.scheme;
+  // A BUILDER BIDS ITS MARGIN ONLY ON A SCHEME IT WOULD BUILD (rivals.ts
+  // buildsUse, 2026-11-30). The start test (streetRead, firmWouldBuild) stopped
+  // an owner-user reading a flats scheme at its own-premises margin, but its
+  // land number still did: seed 12007, months 12-60, the top land bid on
+  // 10-33 vacant lots a year (12-25% of the lots bid) was an owner-user's
+  // residual at a 0-5% margin on a flats or shop scheme it will not start —
+  // the price the land survey prints and the land round clears at. A firm
+  // that does not build the lot's best use is not this lot's builder: it bids
+  // the option if it banks land, and nothing otherwise, as any non-builder.
+  const builds = p.build > 0 && (!sc || buildsUse(r, sc.use));
+  if (!builds && !landBanker(r)) return 0;
   let own = 0;
   if (sc && sc.psf > 0) {
     const gsf = sc.usable * rec.lotArea;
@@ -1992,13 +2030,13 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
     const sk = `${rec.bbl}|${mult.toFixed(3)}`;
     const c = bankMemo.scheme.get(sk);
     if (c !== undefined) return { psf: c };
-    const sc = residualScheme(rec, e, mult);
+    const sc = residualSchemeLive(rec, e, mult);
     const psf = sc?.psf ?? 0;
     bankMemo.scheme.set(sk, psf);
     return { psf, use: sc?.use as BuiltClass | undefined };
   };
   // the lot's natural use: today's best scheme, or the use closest to covering its cost
-  const now = residualScheme(rec, e, 1);
+  const now = residualSchemeLive(rec, e, 1);
   let use: BuiltClass | undefined = now?.psf && now.psf > 0 ? now.use as BuiltClass : undefined;
   if (!use && now?.all?.length) use = [...now.all].sort((a, b) => b.psf - a.psf)[0].use;
   const k: BuiltClass = use && (K as string[]).includes(use) ? use : "multifamily";
@@ -2104,13 +2142,13 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     const max = landMaxPrice(s, r, rec);
     if (!(max > 0)) continue;
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-    const room$ = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
-    const avail = r.cash - contractedEquity(s, r, rec.bbl) + room$ - reserve;
+    const room$ = Math.max(0, roomOf(s, r));
+    const avail = r.cash - contractedEquity(s, parcels, r, rec.bbl) + room$ - reserve;
     if (!(avail > 0)) continue;
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;
     if (!(bid > 0)) continue;
-    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid)) continue;
+    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid, roomFreedByClose(s, r, rec.bbl))) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
   bids.sort((x, y) => y.bid - x.bid);

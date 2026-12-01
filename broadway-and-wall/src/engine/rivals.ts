@@ -35,6 +35,7 @@ import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Listing, Rival, RivalStyle } from "./types";
 import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe } from "./types";
+import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
 import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
@@ -42,7 +43,7 @@ import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
 import { cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
-import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, lenderByName, lenderPressure, reoAsk } from "./lenders";
+import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
@@ -535,8 +536,8 @@ export function anonHurdle(s: GameState, plan: { yieldOnCost: number; exitCap: n
  * stock 70% higher in a decade and flats vacancy to 42%. Beliefs decide which
  * site clears this month and who builds it; demand decides the quantity.
  */
-export function streetHurdle(s: GameState, plan: { yieldOnCost: number; exitCap: number; months: number }, use: DevUse, financeable: boolean, withOutlook = true): number {
-  return streetRead(s, plan, use, financeable, withOutlook).h;
+export function streetHurdle(s: GameState, parcels: ParcelTable, plan: { yieldOnCost: number; exitCap: number; months: number }, use: DevUse, financeable: boolean, withOutlook = true): number {
+  return streetRead(s, parcels, plan, use, financeable, withOutlook).h;
 }
 /**
  * `streetHurdle`, and WHO reads it best: a named firm, or null for the
@@ -546,7 +547,7 @@ export function streetHurdle(s: GameState, plan: { yieldOnCost: number; exitCap:
  * already; a screen must pass dev.ts equityStretchPeek, which writes nothing.
  */
 export function streetRead(
-  s: GameState, plan: { yieldOnCost: number; exitCap: number; months: number }, use: DevUse, financeable: boolean,
+  s: GameState, parcels: ParcelTable, plan: { yieldOnCost: number; exitCap: number; months: number }, use: DevUse, financeable: boolean,
   withOutlook = true, stretch?: number,
 ): { h: number; who: string | null } {
   let best = anonHurdle(s, plan, use, financeable, withOutlook, stretch);
@@ -562,7 +563,7 @@ export function streetRead(
     // a decade on one Frontier town, each a month's start slot spent. claimJob
     // still runs every other test (size fit, cash for the cheque, appetite).
     if (r.stressMs || !(r.cash > 0)) continue;
-    if (!canCarryAnother(s, r)) continue;
+    if (!canCarryAnother(s, parcels, r)) continue;
     const h = firmHurdle(s, r, plan, use, withOutlook, stretch);
     if (h > best) who = r.name;
     best = Math.max(best, h);
@@ -891,13 +892,13 @@ function committedEquity(s: GameState, r: Rival): number {
   return owed;
 }
 /** Cash the firm can put into a new job: what it holds, less what its live jobs still need. */
-export function freeCash(s: GameState, r: Rival): number {
+export function freeCash(s: GameState, parcels: ParcelTable, r: Rival): number {
   // ...and the equity for any closing it has signed for (contractedEquity).
-  return r.cash - committedEquity(s, r) - contractedEquity(s, r);
+  return r.cash - committedEquity(s, r) - contractedEquity(s, parcels, r);
 }
 /** Whether the firm's balance sheet can take another frame at all. */
-export function canCarryAnother(s: GameState, r: Rival): boolean {
-  return freeCash(s, r) + (r.uncalled ?? 0) > 0;
+export function canCarryAnother(s: GameState, parcels: ParcelTable, r: Rival): boolean {
+  return freeCash(s, parcels, r) + (r.uncalled ?? 0) > 0;
 }
 
 /**
@@ -910,8 +911,11 @@ export function canCarryAnother(s: GameState, r: Rival): boolean {
  * Strip it from whoever has it, pay them if there is a price, then record it.
  */
 export function transferDeed(s: GameState, bbl: string, to: Rival, price: number, deal = true) {
+  // THE HOLD CLOCK GOES WITH A COMPANY (`deal` false, no price): see below.
+  let since: number | undefined;
   for (const r of s.rivals ?? []) {
     if (r === to || !r.bbls.includes(bbl)) continue;
+    if (!deal && price <= 0) since ??= r.heldSince?.[bbl] ?? r.bornM;
     // A deed that moves at a price is a sale like any other (firmSells: the
     // gain taxed, the loan paid, the costs and the partners settled).
     if (price > 0) { firmSells(s, r, bbl, price, rk(to)); continue; }
@@ -936,7 +940,21 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
   // WHEN THE DEED ARRIVED. A hold period is the difference between a family
   // office and a private-equity fund, and it cannot be modelled without
   // knowing how long each building has actually been owned.
-  (to.heldSince ??= {})[bbl] = s.month;
+  //
+  // ...AND A DEED THAT COMES WITH A COMPANY WAS NOT BOUGHT TODAY (2026-11-30).
+  // A merger, a take-private or an heirs' split moves the entity, not the
+  // building: no deed is recorded, the property keeps its inside basis (the
+  // absorbed firm's basis is carried over, corporate.ts absorb) and with it
+  // its holding period — a tacked holding period for property received in a
+  // carryover-basis transfer [S: 26 U.S.C. §1223(2)]. Stamping today made
+  // every such deed read as a fresh acquisition: a raider's desk read busy
+  // (takeprivate.ts, a deed in the last twelve months), a thesis read as
+  // having bought (strategy.ts boughtSince), a fund-life or hold-period sale
+  // clock restarted, a retiring family read as still buying
+  // (tickRivalRetirements). The deal log already left these out (`deal`);
+  // the clock now agrees. A deed the old owner never dated carries the date
+  // its hold clock read (the firm's founding, as every reader falls back).
+  (to.heldSince ??= {})[bbl] = since ?? s.month;
   // A deal for its team only if the deed came from somebody else: its own
   // building opening (jobDelivered) is not one.
   if (arrived && deal) noteDeal(to, bbl, s.month);
@@ -1077,7 +1095,7 @@ export function claimJob(
     const want = only ? 1 : paramsOf(r).build;
     if (want <= 0) return false;
     if (!only && !firmWouldBuild(s, r, plan, use, financeable)) return false;
-    if (!canCarryAnother(s, r)) return false;
+    if (!canCarryAnother(s, parcels, r)) return false;
     // A firm with a sheet also runs no more jobs than its Capacity allows.
     if (r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
     // ...AND BUYS THE SITE WITH A FREE PLACE IN ITS TEAM, as it buys a lot on
@@ -1093,7 +1111,7 @@ export function claimJob(
     // sponsor's co-invest (sponsorShare) with the deal's investors writing the
     // rest.
     const need = Math.round(dayOneOf(r) * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.04);
-    if (freeCash(s, r) + lineDrawFor(s, parcels, r, need) < need) return false;
+    if (freeCash(s, parcels, r) + lineDrawFor(s, parcels, r, need) < need) return false;
     // A firm building mostly with its own money has to HAVE it: the whole of
     // its equity, called or callable, not only the first draw.
     if (ltcOf(r) < ltc && r.cash + (r.uncalled ?? 0) < equityOf(r) * sponsorShareOf(s, r)) return false;
@@ -1128,11 +1146,22 @@ export function claimJob(
   const dayOneEquity = dayOneOf(best);
   const bestLtc = ltcOf(best);
   drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * sponsorShareOf(s, best)) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
+  // THE SITE IS BOUGHT AT THE CLOSING (2026-11-30). A site a private owner
+  // holds (the deed register) is paid for on the day the firm takes it: the
+  // land is the job's first draw, not a slice of every month's work, and the
+  // owner is paid it (streetLoans.ts ownerSells: its note paid off out of the
+  // price). Before this the land went out with the job's spending to the
+  // builders ("x:build") and the register settled the owner at its appraisal
+  // from nobody ("x:unrecorded:firm", $17.9M a seed over ten years,
+  // test/money-audit.mjs): one sale, two halves that never met.
+  const fromOwner = !s.holdings[bbl] && !ownerOf(s, bbl) && s.streetDeedHolder?.[bbl] !== undefined;
+  const site = fromOwner ? Math.max(0, Math.round(land)) : 0;
+  const siteFromCheque = Math.min(site, dayOneEquity);
   {
     // The firm's own day-one cheque: the partners' share (jvFund) is theirs.
     const cash0 = best.cash;
     best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
-    mleg(s, rk(best), "cash", -dayOneEquity, "build", "x:build");
+    mleg(s, rk(best), "cash", -(dayOneEquity - siteFromCheque), "build", "x:build");
     noteDeployed(best, cash0 - best.cash);
   }
   best.basis = Math.round((best.basis ?? 0) + land);
@@ -1173,6 +1202,35 @@ export function claimJob(
       job.ratePct = plan.ratePct;
       job.lender = plan.lender;
     }
+  }
+  if (fromOwner) {
+    // THE REST OF THE SITE, past the day-one cheque, is paid at the closing
+    // the way every later draw is paid (fundJobs): the sponsor's equity first,
+    // its partners' share alongside, then the construction desk's advance,
+    // and anything neither covers out of the sponsor's own account. What is
+    // paid now is not paid again on the schedule (job.spent).
+    const rest = job ? site - siteFromCheque : 0;
+    let fromEquity = 0, lent = 0, own = 0;
+    if (rest > 0 && job) {
+      const g = best.jvs?.[bbl] ? (best.jvs[bbl].g ?? SPONSOR_COINVEST) : 1;
+      fromEquity = Math.min(rest, Math.max(0, job.equityLeft ?? 0), Math.max(0, best.cash) / Math.max(g, 1e-9));
+      const room = Math.max(0, Math.max(job.debt ?? 0, job.commitment ?? 0) - (job.debt ?? 0));
+      lent = job.lender ? Math.min(rest - fromEquity, room) : 0;
+      own = rest - fromEquity - lent;
+      const cash0 = best.cash;
+      best.cash -= fromEquity + own - (best.jvs?.[bbl] && fromEquity > 0 ? jvFund(s, best, bbl, fromEquity) : 0);
+      noteDeployed(best, cash0 - best.cash);
+      job.equityLeft = Math.max(0, (job.equityLeft ?? 0) - fromEquity - own);
+      if (lent > 0) {
+        job.debt = (job.debt ?? 0) + lent;
+        mleg(s, rk(best), "debt", lent, "constructionDraw", `bank:${job.lender}`);
+        syncDebt(s, best);
+      }
+      job.spent = (job.spent ?? 0) + rest;
+    }
+    const paid = siteFromCheque + fromEquity + own;
+    const to = ownerSells(s, bbl, paid + lent, rk(best), lent > 0 ? { cp: `bank:${job!.lender}`, amt: lent } : undefined);
+    mleg(s, rk(best), "cash", -paid, "purchase", to);
   }
   poachForBuildToSuit(s, parcels, best, rec, use === "mixed" ? "retail" : use, sf, deliverM);
   if (only) return best;
@@ -1467,20 +1525,21 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
     if (!rec) continue;
     sale.set(bbl, forcedSalePrice(s, parcels, rec, bbl, assetValue(rec, s.econ, assetGrade(r, rec))));
   }
-  type Claim = { lender: string; amt: number; recourse: boolean; bbl?: string; share: number; paid: number };
+  // (each claim keeps the record it is: the loan the charge-off writes down)
+  type Claim = { lender: string; amt: number; recourse: boolean; bbl?: string; share: number; paid: number; on?: { debt?: number } | { balance: number } | "line" };
   const claims: Claim[] = [];
   for (const j of s.cityJobs ?? []) {
     if (j.firmId !== r.id || !((j.debt ?? 0) > 0)) continue;
-    claims.push({ lender: j.lender ?? CONSTRUCTION_LENDER, amt: j.debt!, recourse: true, bbl: j.bbl, share: 1, paid: 0 });
+    claims.push({ lender: j.lender ?? CONSTRUCTION_LENDER, amt: j.debt!, recourse: true, bbl: j.bbl, share: 1, paid: 0, on: j });
   }
   // The line is its bank's loss, like any other loan, and it is unsecured.
-  if ((r.lineBal ?? 0) > 0 && r.lineBank) claims.push({ lender: r.lineBank, amt: r.lineBal!, recourse: true, share: 1, paid: 0 });
+  if ((r.lineBal ?? 0) > 0 && r.lineBank) claims.push({ lender: r.lineBank, amt: r.lineBal!, recourse: true, share: 1, paid: 0, on: "line" });
   // THE TERM DEBT LANDS ON WHOEVER HOLDS IT. The mortgage record (ledger.ts)
   // names a desk on every one of this firm's financed deeds. A syndicated
   // row's out-of-town participants take their share (no desk here).
   for (const x of Object.values(s.cityLoans ?? {})) {
     if (x.obligorId !== r.id || !(x.balance > 0) || x.heldBy) continue;
-    claims.push({ lender: x.lender, amt: x.balance, recourse: x.klass === "land", bbl: x.bbl, share: x.share ?? 1, paid: 0 });
+    claims.push({ lender: x.lender, amt: x.balance, recourse: x.klass === "land", bbl: x.bbl, share: x.share ?? 1, paid: 0, on: x });
   }
   // Debt the record does not tie to a deed or a desk (a line with no bank
   // named): unsecured, and spread over the live desks by book share, because
@@ -1515,11 +1574,42 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
   const loss = Math.round(Object.values(lossBy).reduce((a, x) => a + x, 0));
   if (loss <= 0) return none;
 
+  // THE CHARGE-OFF WRITES THE LOAN DOWN (2026-11-30). What a desk charges off
+  // leaves its book: the record keeps only what the estate is expected to
+  // pay on it, and what the receiver's sales bring above that comes back to
+  // the desks that took the losses (settleEstate). The loans used to stay on
+  // the record at par after the charge, so a receiver sale that cleared a
+  // mortgage repaid in full a loss already taken, and one that fell short
+  // charged its shortfall a second time (rivalDebt.settleSale).
+  for (const c of claims) {
+    const short = Math.round(Math.max(0, c.amt - c.paid));
+    if (!(short > 0) || !c.on) continue;
+    if (c.on === "line") {
+      const cut = Math.min(short, r.lineBal ?? 0);
+      r.lineBal = (r.lineBal ?? 0) - cut;
+      mleg(s, rk(r), "line", -cut, "chargedOff", `bank:${c.lender}`);
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+    } else if ("balance" in c.on) {
+      const x = c.on, cut = Math.min(short, x.balance);
+      x.balance -= cut;
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+      if (!(x.balance > 0)) { delete s.cityLoans![c.bbl!]; loanBookTouched(); }
+      else loanBookTouched();
+    } else {
+      const j = c.on, cut = Math.min(short, j.debt ?? 0);
+      j.debt = (j.debt ?? 0) - cut;
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+    }
+  }
+  syncDebt(s, r);
+
   let worst = { name: "", amt: 0 };
+  const estate = (r.estate ??= {});
   for (const [name, amt] of Object.entries(lossBy)) {
     const share = Math.round(amt);
     if (share <= 0) continue;
     chargeLenderLoss(s, name, share, { borrower: r.name, id: r.id, cls: "income", how: "firm failed" });
+    estate[name] = (estate[name] ?? 0) + share;
     if (share > worst.amt) worst = { name, amt: share };
   }
   // Only when it is big enough to be a story. A desk taking a hole worth more
@@ -1536,6 +1626,52 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
   // one that leads the workout and puts the relationship out as one ticket —
   // see the receiver's package in tickRivals.
   return { desk: worst.name, owed: Math.max(0, r.debt) };
+}
+
+/**
+ * THE ESTATE PAYS OUT IN ORDER (2026-11-30). A failed firm's receiver sells
+ * its buildings (the receiver listings, the courthouse steps, a stalled
+ * frame's rescue) and every sale's proceeds land in the firm's account after
+ * the loan on the deed is paid (firmSells). That account is the estate's, and
+ * it pays, every month it holds money:
+ *   1. the recourse debt still on the record — the line, at what the
+ *      charge-off left of it (and a land loan's shortfall, which settleSale
+ *      moves onto the line);
+ *   2. the creditors who took losses when the firm failed, pro rata to what
+ *      each charged off, up to that (r.estate): a recovery to its capital;
+ *   3. once the book is sold, nothing is left to build and every creditor
+ *      is whole, its partners.
+ * Before this the money stayed on a firm that no longer existed ("money on
+ * the dead", test/money-audit.mjs) while the desks kept the losses charged
+ * against the same collateral.
+ */
+function settleEstate(s: GameState, r: Rival): void {
+  if (!(r.cash > 0)) return;
+  if ((r.lineBal ?? 0) > 0) {
+    const fromLine = Math.min(r.cash, r.lineBal!);
+    r.lineBal = r.lineBal! - fromLine;
+    r.cash -= fromLine;
+    mleg(s, rk(r), "line", -fromLine, "repay", `bank:${r.lineBank ?? "?"}`);
+    mleg(s, rk(r), "cash", -fromLine, "repay", `bank:${r.lineBank ?? "?"}`);
+    syncDebt(s, r);
+  }
+  const owed = Object.entries(r.estate ?? {}).filter(([, v]) => v > 0);
+  const total = owed.reduce((a, [, v]) => a + v, 0);
+  if (total > 0 && r.cash > 0) {
+    const pay = Math.min(r.cash, total);
+    for (const [name, v] of owed) {
+      const amt = Math.round(pay * v / total);
+      if (!(amt > 0)) continue;
+      // a desk in town books it; the syndicated shares are paid out of town
+      if (!creditLenderRecovery(s, name, amt, rk(r))) mleg(s, rk(r), "cash", -amt, "estate", "x:participants");
+      else mleg(s, rk(r), "cash", -amt, "estate", `bank:${name}`);
+      r.estate![name] = v - amt;
+      r.cash -= amt;
+    }
+  }
+  const creditorsWhole = !Object.values(r.estate ?? {}).some((v) => v > 0.5);
+  const building = (s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+  if (r.cash > 0 && creditorsWhole && !r.bbls.length && !building && !(r.debt > 0)) returnCapital(s, r);
 }
 
 /**
@@ -1593,6 +1729,9 @@ export function jobDelivered(s: GameState, parcels: ParcelTable, bbl: string, fi
  * does not pay.
  */
 function frameBid(s: GameState, r: Rival, j: NonNullable<GameState["cityJobs"]>[number], rec: ParcelRecord): number {
+  // Finishing a frame is building it: a firm bids only for one it would put up
+  // itself (buildsUse), at the margin it builds that use at.
+  if (!buildsUse(r, j.use as DevUse)) return 0;
   const floors = Math.max(1, j.floors || 1);
   const pf = developmentProForma(rec, s.econ, {
     use: j.use as DevUse, floors, coverage: Math.min(1, j.sf / Math.max(1, rec.lotArea * floors)),
@@ -2204,6 +2343,33 @@ export const styleParams = (style: RivalStyle): Params => BASE[style];
  * reads every parameter through it; a firm without one reads its style row,
  * unchanged. Every decision site in this file goes through here.
  */
+/**
+ * THE CUSHION A DISCIPLINED FIRM KEEPS UNDER ITS LEVERAGE LIMIT (Discipline
+ * 100 -> ten points), for the year the marks fall: no deal takes the firm
+ * past maxLtv less this (propmarket.ts bidRound, rivalBuys).
+ */
+export function disciplineCushion(r: Rival): number {
+  return r.sheet ? 0.10 * r.sheet.discipline / 100 : 0;
+}
+/**
+ * THE LEVERAGE A FIRM PUTS ON A DEAL (2026-11-30): its target, but never over
+ * the ceiling its own discipline keeps (maxLtv less disciplineCushion). The
+ * deal's loan was sized at min(target, maxLtv) while the same firm's
+ * covenant test refused any deal that left it over maxLtv less the cushion,
+ * two answers to how levered the firm runs. Twelve of 76 firms at month 12
+ * of seed 12007 have a target over that ceiling (Harbor Point Partners, a
+ * core fund, 0.52 against 0.49; Calloway & Reed, a family house, 0.32
+ * against 0.314): a firm with a light book can never pass the test on a deal
+ * levered at its target, so it valued the player's let buildings at or over
+ * appraisal, could fund them, and never bid (seed 12007, the player's let
+ * buildings marketed at month 6: at month 12, 27 core/REIT/family firm-
+ * building pairs failed only this test; 14 after, each a firm whose own
+ * book is already over its ceiling, which this does not change).
+ */
+export function dealLtvCap(r: Rival): number {
+  const st = paramsOf(r);
+  return Math.max(0, Math.min(r.targetLtv ?? st.maxLtv, st.maxLtv - disciplineCushion(r)));
+}
 export function paramsOf(r: Rival): Params {
   return paramsFrom(r.sheet, r.rules, BASE[r.style]);
 }
@@ -2575,53 +2741,99 @@ export function boughtLastYear(r: Rival, month: number): number {
  * would buy (propmarket.ts pursuits). The same contracts contractedEquity
  * holds the money for, other than `exceptBbl` (the deed being asked about,
  * whose own contract is the deal in question).
+ *
+ * THE ROOM IS READ AT THE CLOSING (2026-11-30). A team's place is taken when
+ * the deed comes in, so the question for a deal on `exceptBbl` is whether
+ * the team has a place in the month it would close (closesAt): on the tape,
+ * this month's round; on your marketed sale, two months after you take the
+ * bid. It was read this month for both, so a core firm that had used its
+ * quarter would not bid on your sale although the deal closed after a deal
+ * of its quarter had rolled out of it — and once you signed, the same firm
+ * was asked again at the closing on the closing's own month. One rule for
+ * the bid, the signature and the closing.
+ *
+ * A LIVE BID OR OFFER ON YOUR DESK HOLDS ITS PLACE TOO (2026-11-30), as it
+ * holds its cheque (contractedEquity): one set of deals in hand, dealsInHand,
+ * for the money and the team. Counting only signed contracts, a firm bid on
+ * your building with its last place, filled that place on the tape the next
+ * month, and stood on a bid it could not close: seed 4242, 13 let buildings
+ * marketed at month 6 and each live bid checked monthly for a year, 210 of
+ * 558 bid-months came from a firm with no place left for the deal.
  */
 export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
   if (!r.sheet) return Infinity;
-  const t = teamLoad(s, r, exceptBbl);
-  return Math.max(0, Math.min(t.n - t.yr, t.slots - t.recent));
+  return Math.max(0, roomAt(s, r, exceptBbl === undefined ? s.month : closesAt(s, exceptBbl), exceptBbl));
+}
+/** dealRoom's count in month `at`, unclamped. */
+function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string): number {
+  const t = teamLoad(s, r, exceptBbl, at);
+  return Math.min(t.n - t.yr, t.slots - t.recent);
 }
 
 /**
- * WHAT THE ACQUISITION TEAM HAS ON (dealRoom, packageRoom): its year's count
- * `n`, the deals it works at once (`slots`, a quarter of a year's), the deeds
- * it took in the last twelve months (`yr`) and the deeds still in its hands
- * now (`recent`): a single deal for DEAL_WORK_M from its deed, a package's
- * deeds until its work is done (notePackage).
+ * WHAT THE ACQUISITION TEAM HAS ON in month `at` (dealRoom, packageRoom):
+ * its year's count `n`, the deals it works at once (`slots`, a quarter of a
+ * year's), the deeds it took in the twelve months to `at` (`yr`) and the
+ * deeds still in its hands then (`recent`): a single deal for DEAL_WORK_M
+ * from its deed, a package's deeds until its work is done (notePackage).
  *
- * ...AND EVERY CONTRACT IT HAS SIGNED AND NOT YET CLOSED (2026-11-30). A
- * signed deal is the team's from the signature: the diligence and the
- * closing are the work. Counted only once the deed was stamped, a contract
- * left its slot free until the round, so a firm that signed at its number
- * on a listing (actions.ts buyListing, li.final) or under contract on your
- * building (acceptBid, sale.offer.contract) could fill the slot on the tape
- * in between and close one deal over its quarter — and the closing paths
- * (rivalBuys' named buyer, rivalCanClose) did not ask. The same contracts
- * contractedEquity holds the money for, other than `exceptBbl` (the deed
- * being asked about).
+ * ...AND EVERY DEAL IT HAS IN HAND (2026-11-30, dealsInHand). A signed deal
+ * is the team's from the signature: the diligence and the closing are the
+ * work. Counted only once the deed was stamped, a contract left its slot
+ * free until the round, so a firm that signed at its number on a listing
+ * (actions.ts buyListing, li.final) or under contract on your building
+ * (acceptBid, sale.offer.contract) could fill the slot on the tape in
+ * between and close one deal over its quarter — and the closing paths
+ * (rivalBuys' named buyer, rivalCanClose) did not ask. A live bid or
+ * standing offer holds its place as it holds its cheque (contractedEquity).
+ * Each is in hand in every month until it closes, so it counts in `yr` and
+ * `recent` whatever `at` is; `exceptBbl` is the deed being asked about.
  */
-function teamLoad(s: GameState, r: Rival, exceptBbl?: string): { n: number; slots: number; yr: number; recent: number } {
+function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month): { n: number; slots: number; yr: number; recent: number } {
   const n = dealsPerYear(r.sheet!);
   let yr = 0, recent = 0;
   for (const d of dealLog(r)) {
-    if (s.month - d.m < 12) yr++;
-    if (s.month < d.to) recent++;
+    if (at - d.m < 12) yr++;
+    if (at < d.to) recent++;
   }
-  const signed = contractsSigned(s, r, exceptBbl);
-  return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + signed, recent: recent + signed };
+  const inHand = dealsInHand(s, r, exceptBbl).length;
+  return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + inHand, recent: recent + inHand };
 }
-/** The firm's signed, unclosed contracts (teamLoad): a number that beat your best and final, and your building under contract to it. */
-function contractsSigned(s: GameState, r: Rival, exceptBbl?: string): number {
-  let k = 0;
+/**
+ * The places that free up in the firm's team between now and the month a
+ * deal on `bbl` would close (closesAt): deals it has held that roll out of
+ * its year or its quarter by then. The month's tape assignment (propmarket.ts
+ * pursuits) counts its room at the month's start; a deed that closes later
+ * has that room and these places too.
+ */
+export function roomFreedByClose(s: GameState, r: Rival, bbl: string): number {
+  if (!r.sheet) return 0;
+  const at = closesAt(s, bbl);
+  return at > s.month ? Math.max(0, roomAt(s, r, at, bbl) - roomAt(s, r, s.month, bbl)) : 0;
+}
+/**
+ * THE DEALS A FIRM HAS IN HAND, other than the one on `exceptBbl`: its
+ * standing offer, live bid or signed contract on each of your buildings (at
+ * the highest of its numbers there), and each number of its that beat your
+ * best and final on a listing, which closes at the month's round. Each holds
+ * the cheque its closing will write (contractedEquity) and a place in the
+ * firm's team (teamLoad) until it closes or lapses.
+ */
+function dealsInHand(s: GameState, r: Rival, exceptBbl?: string): { bbl: string; price: number }[] {
+  const out: { bbl: string; price: number }[] = [];
+  for (const h of Object.values(s.holdings ?? {})) {
+    if (h.bbl === exceptBbl) continue;
+    const o = h.sale?.offer;
+    let price = o && o.firmId === r.id ? o.price : 0;
+    for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === r.id) price = Math.max(price, b.price);
+    if (price > 0) out.push({ bbl: h.bbl, price });
+  }
   for (const li of s.listings ?? []) {
     const f = li.final;
-    if (f && f.firmId === r.id && f.px !== undefined && f.lost !== undefined && f.m >= s.month - 1 && li.bbl !== exceptBbl) k++;
+    if (!f || f.firmId !== r.id || f.px === undefined || f.lost === undefined || li.bbl === exceptBbl || f.m < s.month - 1) continue;
+    out.push({ bbl: li.bbl, price: f.px });
   }
-  for (const h of Object.values(s.holdings ?? {})) {
-    const o = h.sale?.offer;
-    if (o?.contract && o.firmId === r.id && h.bbl !== exceptBbl) k++;
-  }
-  return k;
+  return out;
 }
 
 /**
@@ -2681,6 +2893,20 @@ function dealLog(r: Rival): NonNullable<Rival["deals"]> {
 }
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
 export const DEAL_WORK_M = 3;
+/** Months from your taking a bid on a marketed sale to the closing (actions.ts acceptBid): the contract's due diligence and closing, inside DEAL_WORK_M [S~: standard commercial PSA terms]. */
+export const CONTRACT_CLOSE_M = 2;
+/**
+ * THE MONTH A DEAL ON THIS DEED WOULD CLOSE: a signed contract on the date it
+ * names; a bid on a marketed campaign of yours (a call for offers, or its bid
+ * list) CONTRACT_CLOSE_M after you take it; anything else — the tape's round,
+ * an offer you accept, an approach — this month.
+ */
+export function closesAt(s: GameState, bbl: string): number {
+  const sale = s.holdings?.[bbl]?.sale;
+  if (!sale) return s.month;
+  if (sale.offer) return sale.offer.contract ? sale.offer.expiresM : s.month;
+  return sale.bids !== undefined || sale.callM !== undefined ? s.month + CONTRACT_CLOSE_M : s.month;
+}
 
 /**
  * A FIRM DRAWN FROM A PROFILE. Hash-only (no RNG stream), so adding a
@@ -2843,9 +3069,9 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
 }
 
 /**
- * WHO IS PAID FOR A DEED (test/money-audit.mjs's counterparty key; read only
- * while the probe is on): the firm that owns it, the player, a receiver
- * selling a desk's repossession, or a private owner off the audit's books.
+ * WHO IS PAID FOR A DEED: the firm that owns it, the player, a receiver
+ * selling a desk's repossession, or ("x:owner") a private owner, whom the
+ * caller settles with streetLoans.ts ownerSells.
  */
 function sellerKey(s: GameState, bbl: string, seller: Rival | null): string {
   if (seller) return rk(seller);
@@ -3082,7 +3308,7 @@ function spareFirmName(used: Set<string>, lead?: string): string | null {
 // the average closed-end real estate fund took 14.2 months to reach a final
 // close in 2010, rising to 19.5 months in 2014 and 19.8 in 2015 to date; the
 // top ten managers since 2013, 14.7 months. Fourteen sits at the fast end.
-const RAISE_M = 14;
+export const RAISE_M = 14;
 
 // WHAT A FULL-STRENGTH LEVERAGE STORY LOOKS LIKE IN THIS TOWN.
 //
@@ -3494,7 +3720,7 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     if (!raising(r)) continue;
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
-    const dry = Math.max(0, freeCash(s, r)) + Math.max(0, r.uncalled ?? 0);
+    const dry = Math.max(0, freeCash(s, parcels, r)) + Math.max(0, r.uncalled ?? 0);
     if (dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
     const own = OWN_POOLS[r.style] ?? [];
     const band = rivalBand(s, r);
@@ -3631,7 +3857,7 @@ type OwnPool = Exclude<InvestorSource, "ff">;
  */
 const OWN_POOLS: Partial<Record<RivalStyle, OwnPool[]>> = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
-const SUCCESSOR_DRY_SHARE = 0.25;
+export const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */
 const SUCCESSOR_RESERVE = 0.40;
 
@@ -3977,7 +4203,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   }
   if (lots < 2) return;
   const banks = livingRivals(s).filter((r) => landBanker(r) && !(paramsOf(r).build > 0));
-  const dry = banks.reduce((a, r) => a + Math.max(0, r.cash - contractedEquity(s, r)), 0);
+  const dry = banks.reduce((a, r) => a + Math.max(0, r.cash - contractedEquity(s, parcels, r)), 0);
   const unfunded = pipeline - dry;
   // A first close, like any new firm's: the first-timers' share of the
   // year's local and family money (firstCloseOf; FORMULA_LEDGER #21).
@@ -4016,11 +4242,11 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
  * THE MOST ANY LAND FUND IN TOWN WOULD PAY FOR THIS LOT, among the funds with
  * money to spend: the call an owner of unripe dirt gets (sim.ts landSales).
  */
-export function landFundBid(s: GameState, rec: ParcelRecord): number {
+export function landFundBid(s: GameState, parcels: ParcelTable, rec: ParcelRecord): number {
   let best = 0;
   for (const r of livingRivals(s)) {
     if (!landBanker(r) || paramsOf(r).build > 0 || r.stressMs) continue;
-    if (!(r.cash - contractedEquity(s, r) > 0)) continue;
+    if (!(r.cash - contractedEquity(s, parcels, r) > 0)) continue;
     best = Math.max(best, bankerHoldValue(s, r, rec));
   }
   return best;
@@ -4153,7 +4379,11 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
     if (bid >= top) { taker = r; top = bid; }
   }
   if (!taker) return;
-  if (moneyProbe.on) mleg(s, rk(taker), "cash", -price, "purchase", deedOwnerKey(s, j.bbl));
+  {
+    let payTo = deedOwnerKey(s, j.bbl);
+    if (payTo === "x:owner") payTo = ownerSells(s, j.bbl, price, rk(taker));
+    mleg(s, rk(taker), "cash", -price, "purchase", payTo);
+  }
   taker.cash -= price;
   noteDeployed(taker, price);
   taker.basis = Math.round((taker.basis ?? 0) + price);
@@ -4194,7 +4424,7 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
 function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   const assembled = assembledBlock(r, parcels);
   if (paramsOf(r).build <= 0) return;
-  if (!canCarryAnother(s, r)) return;
+  if (!canCarryAnother(s, parcels, r)) return;
   if (r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return;
   // Vacant land first; then the firm's own buildings, each weighed the way
   // the street's teardown desk weighs the ones nobody in particular owns
@@ -5471,6 +5701,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
             + `are bidding at foreclosure auctions, small and all cash.`,
         });
       }
+      settleEstate(s, r);
       if (!r.bbls.length) continue;
       // WHAT THE RECEIVER IS CARRYING IT AT. The desks took the whole book
       // against what was still owed, so the basis in any one building is its
@@ -5777,8 +6008,18 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // and the lower half of the street shrank 2-6% a year in real terms
     // while the incumbents compounded. Operating partnerships and REITs pay
     // out most, not all, of their free cash and keep the rest to grow.
-    if (r.cash > reserve && !r.stressMs && !building && !swept && !investing) {
-      const out = Math.round((r.cash - reserve) * 0.10);
+    // MONEY PUT UP FOR A DEAL IS NOT SURPLUS (2026-11-30). The cheques its
+    // live bids and signed contracts hold (contractedEquity) stay in the
+    // account until they close or lapse, as the equity for its live jobs does
+    // (`building`). Paying them out left the bids standing on money that was
+    // gone: seed 12007, a developer with no book and $4.6M bid on eight of the
+    // player's buildings at once, cheques of $3.3M held between them, then
+    // paid out a tenth of everything over its reserve each month — $250-340K
+    // a month — and from the third month every one of the eight was a bid it
+    // could not close.
+    const surplus = r.cash - reserve - contractedEquity(s, parcels, r);
+    if (surplus > 0 && !r.stressMs && !building && !swept && !investing) {
+      const out = Math.round(surplus * 0.10);
       r.cash -= out;
       mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
       r.distributed = (r.distributed ?? 0) + out;
@@ -6396,11 +6637,11 @@ function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Ri
   // the street's firms share a handful of caps; each is sized once.
   const byCap = new Map<number, number>();
   return (r, ci) => {
-    const st = paramsOf(r);
     // In a shut credit market the loan is smaller, so the cheque is bigger —
     // which is exactly why a downturn is when a disciplined buyer with cash
     // gets to name their price.
-    const cap = Math.min(r.targetLtv, st.maxLtv) * (ci < 0.8 ? 0.82 : 1);
+    // (the leverage the firm puts on a deal: dealLtvCap)
+    const cap = dealLtvCap(r) * (ci < 0.8 ? 0.82 : 1);
     let p = byCap.get(cap);
     if (p === undefined) { p = streetRefiProceeds(s, price, noi, cap, stab).principal; byCap.set(cap, p); }
     return Math.min(price, p);
@@ -6542,7 +6783,34 @@ export function callForShort(s: GameState, r: Rival, short: number): number {
   return c >= 100_000 ? c : 0;
 }
 
-function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number) {
+/** The credit market's reading the closing desks lend on, inside the band they lend over. */
+function closingCi(s: GameState): number {
+  return Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
+}
+/** WHAT A CLOSING TAKES FROM THE BUYER'S OWN MONEY: the price the loan does not cover, and the closing costs (BUY_CLOSING). */
+function closingCheque(price: number, debt: number): number {
+  return price - debt + Math.round(price * BUY_CLOSING);
+}
+/**
+ * The cheque this firm would write to close on this deed at this price, on
+ * the loan the desks would write it at the closing (acquisitionLoan): what a
+ * deal it has bid or signed for holds of its money until it closes
+ * (contractedEquity). A deed the town can no longer resolve gets no loan.
+ */
+function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, price: number): number {
+  const rec = resolveRec(parcels, s, bbl);
+  return closingCheque(price, rec ? acquisitionLoan(s, rec, price)(r, closingCi(s)) : 0);
+}
+
+/**
+ * The money a closing needs, and where it comes from. `held`: the cheques
+ * the firm's other bids and contracts hold (contractedEquity) — the call and
+ * the line draw are sized for what the account cannot pay once they are set
+ * aside, so a test of `cash - held + call + draw >= need` is the firm's whole
+ * purse against all of its deals. The closing itself passes none: it pays
+ * from the account it has, and the held deal draws when it closes.
+ */
+function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number, held = 0) {
   const closing = Math.round(price * BUY_CLOSING);
   const equity = price - debt;
   const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
@@ -6554,11 +6822,12 @@ function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: num
     aum = m.aum; noiYr = m.noiYr; landV = m.landV;
   }
   const room = Math.max(0, lineRoom(s, r, aum, noiYr, landV));
-  const need = equity + reserve + closing;
+  const need = closingCheque(price, debt) + reserve;
   // the LPs' money first (a capital call, at least a partnership's minimum), then the corporate line
-  const short = Math.max(0, need - r.cash);
+  const free = r.cash - held;
+  const short = Math.max(0, need - free);
   const call = callForShort(s, r, short);
-  return { debt, equity, reserve, need, call, draw: Math.max(0, Math.min(room, need - r.cash - call)), aum };
+  return { debt, equity, reserve, closing, need, call, draw: Math.max(0, Math.min(room, need - free - call)), aum };
 }
 
 /**
@@ -6583,9 +6852,9 @@ export function rivalCanClose(
   if (r.sheet && fitOf(s, parcels, r, rec, distress) <= 0) return false;
   // a free place in its acquisition team, as rivalBuys asks at the closing
   if (dealRoom(s, r, rec.bbl) <= 0) return false;
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-  const fin = closingFinance(s, parcels, r, price, acquisitionLoan(s, rec, price)(r, ci));
-  return r.cash - contractedEquity(s, r, rec.bbl) + fin.call + fin.draw >= fin.need;
+  const held = contractedEquity(s, parcels, r, rec.bbl);
+  const fin = closingFinance(s, parcels, r, price, acquisitionLoan(s, rec, price)(r, closingCi(s)), held);
+  return r.cash - held + fin.call + fin.draw >= fin.need;
 }
 
 /**
@@ -6596,10 +6865,9 @@ export function rivalCanClose(
  * closing and walked). The equity and closing costs on every live contract it
  * holds, other than the deed being asked about.
  */
-export function contractedEquity(s: GameState, r: Rival, exceptBbl?: string): number {
+export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, exceptBbl?: string): number {
   let held = 0;
-  for (const h of Object.values(s.holdings ?? {})) {
-    const o = h.sale?.offer;
+  for (const d of dealsInHand(s, r, exceptBbl)) {
     // A STANDING OFFER IS MONEY SPOKEN FOR, not only a signed contract. A buyer
     // that has put a number to the player earmarks the equity for it — it shows
     // proof of funds with the offer — and does not spend the same cheque on
@@ -6615,20 +6883,21 @@ export function contractedEquity(s: GameState, r: Rival, exceptBbl?: string): nu
     // 4242 (test/visible-buyers), once the REITs could raise (OWN_POOLS), the
     // one bidder on a $489K block of flats bid $497K, bought four apartment
     // buildings on the tape the same month, and withdrew when you took its bid.
-    if (h.bbl === exceptBbl) continue;
-    let price = o && o.firmId === r.id ? o.price : 0;
-    for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === r.id) price = Math.max(price, b.price);
-    if (!(price > 0)) continue;
-    // The firm's own leverage on the price, and the 2% closing.
-    held += Math.round(price * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(price * BUY_CLOSING);
-  }
-  // SO IS THE NUMBER THAT BEAT YOUR BEST AND FINAL on a listing (actions.ts
-  // buyListing, 2026-11-29): the firm signed at it, and it closes at the
-  // month's round, so the equity is held until then.
-  for (const li of s.listings ?? []) {
-    const f = li.final;
-    if (!f || f.firmId !== r.id || f.px === undefined || f.lost === undefined || li.bbl === exceptBbl || f.m < s.month - 1) continue;
-    held += Math.round(f.px * (1 - Math.max(0, Math.min(0.8, r.targetLtv ?? 0)))) + Math.round(f.px * BUY_CLOSING);
+    //
+    // SO IS THE NUMBER THAT BEAT YOUR BEST AND FINAL on a listing (actions.ts
+    // buyListing, 2026-11-29): the firm signed at it, and it closes at the
+    // month's round, so the equity is held until then.
+    //
+    // WHAT THE CLOSING WILL TAKE (2026-11-30): the cheque on the loan the
+    // desks would write this firm at the closing (contractCheque, the
+    // closing's own sizing), not the price at the firm's target leverage. The
+    // target is a ceiling the loan rarely reaches on a let building — a desk
+    // sizes it on the income (acquisitionLoan) — so holding price x (1 -
+    // targetLtv) left most of the cheque free to spend on the tape. Seed
+    // 12007, 18 let buildings marketed at month 6 and each live bid checked
+    // monthly for a year: 180 of 761 bid-months came from a firm that could
+    // no longer fund the closing it had bid for.
+    held += contractCheque(s, parcels, r, d.bbl, d.price);
   }
   return held;
 }
@@ -6694,6 +6963,8 @@ export function rivalBuys(
   offMarket?: boolean,
   /** Who is paid, when the seller's deed has already left its book (test/money-audit.mjs's counterparty; nothing else reads it). */
   payee?: string,
+  /** Closing a contract this firm signed (the player's sale, actions.ts acceptSaleOffer): its team place was taken at signing. */
+  signed = false,
 ): Rival | null {
   // A listing may already belong to somebody — a firm selling out of a
   // position, or a receiver clearing a failed one. Whoever holds the deed is
@@ -6712,10 +6983,10 @@ export function rivalBuys(
   // covenant room and a thin operating account used to lose every contested
   // bid while the player could pledge the book and close. They draw the line
   // for the equity cheque the same way they already draw it for a balloon.
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
+  const ci = closingCi(s);
   const loan = acquisitionLoan(s, rec, price);
   const closing = Math.round(price * BUY_CLOSING);
-  const drawFor = (r: Rival) => closingFinance(s, parcels, r, price, loan(r, ci));
+  const drawFor = (r: Rival, held = 0) => closingFinance(s, parcels, r, price, loan(r, ci), held);
   // A firm that bid closes on its own cheque: the yield hurdle and the
   // committee's appetite were passed when it bid. What it cannot skip is the
   // money — a bidder who cannot fund the close does not close, and the deed
@@ -6735,9 +7006,27 @@ export function rivalBuys(
     // year's — Harbor Point (seven a year, two at once) its third deal in
     // three months at month 3, Beacon Net Lease (two a year) its third in
     // twelve at month 7.
-    if (dealRoom(s, prefer, rec.bbl) <= 0) return null;
-    const fin0 = drawFor(prefer);
-    if (prefer.cash + fin0.call + fin0.draw < fin0.need) return null;
+    // ...EXCEPT THE DEAL IT HAS SIGNED (2026-12-01). A signed contract holds
+    // its place in the team from the day it is signed (teamLoad counts it in
+    // hand), and its room was tested then, at its closing month
+    // (rivalCanClose). Closing it is not a new deal: re-testing at an early
+    // close read today's room with the firm's other live bids in it and
+    // refused a contract it had already made room for (visible-buyers, seed
+    // 4242: Barrowgate Realty signed, then "could not close").
+    if (!signed && dealRoom(s, prefer, rec.bbl) <= 0) return null;
+    // ...nor the cheques its other deals hold (contractedEquity), as the
+    // firms on the tape below and rivalCanClose are held to (one test of the
+    // firm's purse). The named buyer's test read the whole account: seed
+    // 12007, Kingsbridge Realty had signed at $378K for 37 South Hartwell St
+    // ($212K of its money held for it) and an owner's call the next month
+    // (offmarket.ts callOwner) passed it on a $1.031M building with $188K of
+    // cash and a $671K line draw, the held cheque read as free. Held, the
+    // same deal needs an $882K draw. The closing's draw itself is still sized
+    // on the account (closingFinance): the room this test keeps is what the
+    // held deal draws when it closes.
+    const held = contractedEquity(s, parcels, prefer, rec.bbl);
+    const fin0 = drawFor(prefer, held);
+    if (prefer.cash - held + fin0.call + fin0.draw < fin0.need) return null;
   }
   const candidates = prefer ? [prefer] : livingRivals(s).filter((r) => {
     if (r === seller || r.homeBy !== undefined) return false;
@@ -6752,14 +7041,14 @@ export function rivalBuys(
     // A lot that grows a site the builder already holds is bought for the site.
     if ((rec.class === "land" ? price / LAND_SHARE_TYPICAL : price) < minTicket(r)
       && !(rec.class === "land" && paramsOf(r).build > 0 && adjoinsOwnDirt(s, parcels, r, rec.bbl))) return false;
-    const { debt, need, draw, call, aum } = drawFor(r);
-    if (r.cash - contractedEquity(s, r) + call + draw < need) return false;
+    const held = contractedEquity(s, parcels, r);
+    const { debt, need, draw, call, aum } = drawFor(r, held);
+    if (r.cash - held + call + draw < need) return false;
     const aumAfter = aum + price;
     const debtAfter = r.debt + debt + draw;
     // A DISCIPLINED FIRM DOES NOT BUY TO ITS COVENANT: it keeps a cushion under
-    // its own limit (Discipline 100 → ten points) for the year the marks fall.
-    const cushion = r.sheet ? 0.10 * r.sheet.discipline / 100 : 0;
-    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv - cushion) return false;
+    // its own limit (disciplineCushion) for the year the marks fall.
+    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv - disciplineCushion(r)) return false;
     // NO DESK, NO DEAL (2026-10-13). Every lender caps what it holds against
     // one name (`singleNameCap`: a bank's house limit inside the legal
     // lending limit, 12 CFR 32). pickDesk wrote the loan regardless when every
@@ -6919,7 +7208,10 @@ export function rivalBuys(
     observe(s, won, sheetOf(won), [classTrait(rec.class === "land" || !rec.bldgArea ? "land" : rec.class), loc, "scale"], 0.05);
     if (isDistress) observe(s, won, sheetOf(won), ["distress"], 0.08);
   }
-  const payeeKey = moneyProbe.on ? payee ?? sellerKey(s, rec.bbl, seller) : "";
+  // A PRIVATE OWNER IS PAID AT THE CLOSING (streetLoans.ts ownerSells): the
+  // price reaches its account and its note is paid off out of it.
+  let payeeKey = payee ?? sellerKey(s, rec.bbl, seller);
+  if (payeeKey === "x:owner") payeeKey = ownerSells(s, rec.bbl, price, rk(best));
   if (seller) {
     // The tax is struck while the building is still one of theirs — see
     // basisShare. Taking the deed off first made the remaining book one
@@ -7020,6 +7312,8 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
   const net = price - relief - tax - costs;
   const partnersOut = jvLpTake(jv, net, s.month);
   seller.cash += net - partnersOut;
+  // sold to the private market: the register's new holder pays this price
+  if (buyer.startsWith("x:")) noteRegisterBuy(s, bbl, price, rk(seller));
   if (moneyProbe.on) {
     const k = rk(seller);
     mleg(s, k, "cash", price, "sale", buyer);
@@ -7030,6 +7324,8 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
   }
   noteRealised(s, seller, jv, price, partnersOut);
   settleEmptyBook(s, seller);
+  // a receiver's sale: the estate pays its creditors out of it at the closing
+  if (seller.failedM !== undefined) settleEstate(s, seller);
   return net - partnersOut;
 }
 

@@ -26,7 +26,7 @@
 // back costs the full pro-rata share: control is what you are buying.
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Holding } from "./types";
-import { cloneState, logBooks } from "./types";
+import { cloneState, logBooks, moveFundCash, poolDeedLedger } from "./types";
 import { ownedHoldingValueFromRec, resolveRec } from "./value";
 import { fundCashNeed, fundableNow } from "./credit";
 import { CAP_GAINS_RATE, RECAPTURE_RATE } from "./actions";
@@ -116,7 +116,7 @@ export function stakeQuote(s: GameState, parcels: ParcelTable, bbl: string, shar
   if (!JV_SHARES.includes(share)) return no("A minority stake: a quarter, or just under half.");
   if (rec.class === "land" || !rec.bldgArea || h.groundLeased) return no("JV partners buy into income-producing buildings only, not land or ground leases.");
   if (h.jv) return no("There is a partner in it already.");
-  if (h.fundOwned) return no(consentFor(s, h, "stake") ?? "It is a fund deed — the fund's LPs are its partners.");
+  if (h.fundOwned || h.fundShare) return no(consentFor(s, h, "stake") ?? "It is a fund deed — the fund's LPs are its partners.");
   if (s.facility?.bbls.includes(bbl)) return no("Pledged to your facility — release it there first.");
   if (s.workouts?.[bbl]) return no("Nobody buys into a building in workout.");
   if (h.sale) return no("It is on the market. Pull the listing first.");
@@ -184,4 +184,90 @@ export function buyOutPartner(
   delete h.jv;
   next.news.unshift({ q: next.month, kind: "deal", text: `Bought ${partner} out of ${resolveRec(parcels, next, bbl)?.address ?? bbl} for $${cost.toLocaleString()}. 100% owned.` });
   return { s: next, msg: `Bought ${partner} out for $${cost.toLocaleString()}.` };
+}
+
+/**
+ * THE FUND TAKES A SHARE OF A SITE THE SPONSOR OWNS, before a job breaks
+ * ground on it (coinvest, 2026-12). A development is a new investment, and a
+ * fund in its investment period is offered its share of it (fund.ts
+ * fundEntitlement); on a lot the sponsor already owns that means the vehicle
+ * buys into the site first. A GP selling its own asset to its fund is an
+ * affiliate transaction, and the LPA's answer is a price set by appraisal,
+ * not by the GP [S: ILPA Principles 3.0 (2019), affiliate transactions
+ * reviewed by the LPAC at fair value]: the fund pays `share` of the site's
+ * equity at the mark (ownedHoldingValue less the debt on it) — no minority
+ * discount, since it buys pari passu with the sponsor's own share, not a
+ * passive stake. The sponsor is taxed on the share it sold, as on a stake
+ * (stakeQuote's arithmetic), and the deed becomes co-owned (`fundShare`), or
+ * the fund's outright at 100%. Then every cheque of the job — the day-one
+ * equity, each draw, an overrun call — settles by share through the deed
+ * ledger (types.ts settleVehicleDeedFlow), and the delivered building is
+ * co-owned at the same share.
+ */
+export interface SiteShareQuote { ok: boolean; why?: string; share: number; equity: number; price: number; tax: number; call: number }
+
+export function siteShareQuote(s: GameState, parcels: ParcelTable, bbl: string, share: number): SiteShareQuote {
+  const none = { share, equity: 0, price: 0, tax: 0, call: 0 };
+  const no = (why: string): SiteShareQuote => ({ ok: false, why, ...none });
+  const h = s.holdings[bbl];
+  const f = s.fund;
+  if (!h) return no("You don't own that.");
+  if (!(share > 0 && share <= 1)) return no("The fund's share is between 0 and 100%.");
+  if (!f || f.settled || s.month > f.investEndM) return no("Your fund is not investing — it cannot take a share of a new job.");
+  if (h.fundOwned || h.fundShare) return no("The fund is in this deed already; its share was set when it bought in.");
+  if (h.jv) return no("There is a partner in it already.");
+  if (s.syndications?.[bbl]) return no("It is syndicated already.");
+  if (s.facility?.bbls.includes(bbl)) return no("Pledged to your facility — release it there first.");
+  if (s.developments?.[bbl]) return no("Construction is already underway; the split is set at the groundbreak.");
+  if (h.tenants.length) return no("The fund buys into a site, not a let building — buy it into the fund at the purchase.");
+  const equity = Math.max(0, Math.round(equityOf(s, parcels, h)));
+  const price = Math.round(equity * share);
+  if (f.cash + f.uncalled < price) return no(`The fund's ${Math.round(share * 100)}% of the site is $${price.toLocaleString()} — more than its cash and uncalled commitments.`);
+  const basisOut = share * h.costBasis, deprOut = share * (h.deprTaken ?? 0);
+  const gain = price - (basisOut - deprOut);
+  const recapture = Math.max(0, Math.min(deprOut, gain));
+  const tax = Math.max(0, Math.round(recapture * RECAPTURE_RATE + Math.max(0, gain - recapture) * CAP_GAINS_RATE));
+  const call = Math.max(0, Math.min(f.uncalled, price - f.cash));
+  return { ok: true, share, equity, price, tax, call };
+}
+
+export function fundTakesSiteShare(
+  s: GameState, parcels: ParcelTable, bbl: string, share: number,
+): { s: GameState; err?: string; msg?: string } {
+  const q = siteShareQuote(s, parcels, bbl, share);
+  if (!q.ok) return { s, err: q.why };
+  const next = cloneState(s);
+  const f = next.fund!;
+  const h = next.holdings[bbl]!;
+  if (q.call > 0) {
+    f.uncalled -= q.call;
+    f.called += q.call;
+    moveFundCash(f, q.call, "call");
+    logBooks(next, "lpCalled", q.call); // LP equity in for this job — not income
+  }
+  // The vehicle's consideration for its share, settled directly: tagged and
+  // settled together so the right-purse identity holds (invariants.ts). A
+  // transfer inside the firm otherwise — conserve reconciles the two purses.
+  moveFundCash(f, -q.price, "purchase");
+  f.deedTagged = (f.deedTagged ?? 0) - q.price;
+  next.cash += q.price;
+  if (q.tax > 0) {
+    next.cash -= q.tax;
+    next.taxesPaid = (next.taxesPaid ?? 0) + q.tax;
+    logBooks(next, "taxes", q.tax);
+  }
+  // The fund's basis in its share is what it paid; the sponsor keeps its own.
+  h.costBasis = Math.round(h.costBasis * (1 - share)) + q.price;
+  if (h.deprTaken) h.deprTaken = Math.round(h.deprTaken * (1 - share));
+  if (share >= 1) h.fundOwned = true;
+  else h.fundShare = share;
+  // Two purses now share the deed: its equity ledger measures no one owner.
+  poolDeedLedger(next, bbl);
+  const addr = resolveRec(parcels, next, bbl)?.address ?? bbl;
+  next.news.unshift({
+    q: next.month, kind: "deal",
+    text: `Your fund bought ${Math.round(share * 100)}% of the site at ${addr} for $${q.price.toLocaleString()}, at the mark — `
+      + `it builds alongside you pari passu.${q.tax > 0 ? ` $${q.tax.toLocaleString()} of tax on your gain.` : ""}`,
+  });
+  return { s: next, msg: `The fund took ${Math.round(share * 100)}% of the site for $${q.price.toLocaleString()}.` };
 }

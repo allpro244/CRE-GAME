@@ -3,14 +3,14 @@
 // the parcel record and the market state — no hidden multipliers.
 import type { ParcelRecord } from "@/data/types";
 import type { Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
-import { serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE } from "./types";
+import { serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
 export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
 import { blend, blendBy, commercialShare, uses, useSf } from "./mix";
 import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct } from "./market";
 import { gpInterestInFund } from "./fund";
-import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost } from "./proforma";
+import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope } from "./proforma";
 import { productOf, PRODUCT_TYPES, PRODUCT_KEYS, layoutProduct, type ProductKey } from "./products";
 import { homeLotBidPsf } from "./homeprice";
 import { GROCER_SALES } from "./grocerHook";
@@ -843,6 +843,28 @@ export function residualScheme(rec: ParcelRecord, econ: Econ, rentMult = 1): Res
   return residualCore(rec, econ, rentMult, null).best;
 }
 
+/**
+ * `residualScheme` on the live market, through the land memo (perf, 2026-12-01):
+ * at today's rents the scheme `readLand` already solved for this lot is handed
+ * back, and at any other rent the market's shared underwriting and quotes are
+ * reused (`LandCtx`). The same numbers as `residualScheme` — the cache carries
+ * only work that is a function of the market and the lot, cleared with them.
+ * For readers on the live econ only: a hypothetical econ (refreshLandQueue's
+ * `bare`) would clear the memo on every call, and stays on `residualScheme`.
+ */
+export function residualSchemeLive(rec: ParcelRecord, econ: Econ, rentMult = 1): ResidualScheme | null {
+  if (!rec.lotArea) return null;
+  if (rentMult === 1) {
+    const m = landMemoFor(rec, econ);
+    if (m.now !== undefined && residualGateHolds(m.nowAt!, econ)) return m.now.best;
+    const core = residualCore(rec, econ, 1, LAND_CTX);
+    m.now = core; m.nowAt = residualGate(econ);
+    return core.best;
+  }
+  syncLandMemos(econ);
+  return residualCore(rec, econ, rentMult, LAND_CTX).best;
+}
+
 /** The development option on this lot (see `LandOption`); null where nothing can be built. */
 export function landOption(rec: ParcelRecord, econ: Econ): LandOption | null {
   return residualCore(rec, econ, 1, null).opt;
@@ -858,6 +880,9 @@ type ResidualCore = { best: ResidualScheme | null; opt: LandOption | null };
  * still carries the right to wait for the day it can).
  */
 function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null): ResidualCore {
+  return inResidualScope(rec, econ, () => residualCoreOf(rec, econ, rentMult, ctx));
+}
+function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null): ResidualCore {
   const none: ResidualCore = { best: null, opt: null };
   if (!rec.lotArea) return none;
   // The envelope you can actually reach, not the one the zoning text allows.
@@ -940,6 +965,8 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
       : far;
     const choices = residualFloorChoices(use, farUse);
     if (!choices.length) continue;
+    // the site's cost for this use, the same for every height: asked once, not once a scheme
+    const custom = { costMult: recCostMult(rec, use) };
 
     let bestForUse = -Infinity;
     for (const { floors, coverage } of choices) {
@@ -978,9 +1005,9 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
       // A site's advantages are capitalised into what it sells for (Ricardo):
       // the same cost on both sides of the trade.
       const pf = developmentProForma(rec, econ, {
-        use, floors, coverage, contract: "gmp", spec: 0.5,
+        use, floors, coverage, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: farUse, asIfVacant: true, rentMult, uw,
-        quote, custom: { costMult: recCostMult(rec, use) },
+        quote, custom,
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
@@ -1021,7 +1048,7 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
       if (!layoutProduct(p, rec.lotArea)) continue;
       const draw = p.tradeRadiusM && p.anchors.length ? rec.tradeDraw?.[p.tradeRadiusM] : undefined;
       const pf = developmentProForma(rec, econ, {
-        use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5,
+        use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: far, asIfVacant: true, rentMult, uw, quote,
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       });
@@ -1604,7 +1631,7 @@ function residualGateHolds(g: ResidualGate, econ: Econ): boolean {
   return g.tierCtx === econ.tierCtx && g.bandStamp === econ.bandStamp
     && g.queuePrev === econ.landQueuePrev && Object.is(g.queueW, econ.landQueueW);
 }
-const LAND_MEMO = new Map<string, LandMemoEntry>();
+let LAND_MEMO = new Map<string, LandMemoEntry>();
 /** The entry for this lot under the current market, made fresh if its lot fields have moved. */
 function landMemoFor(rec: ParcelRecord, econ: Econ): LandMemoEntry {
   syncLandMemos(econ);
@@ -1645,6 +1672,27 @@ function lotKey(rec: ParcelRecord): LandMemoEntry {
  * a re-stamp costs one more clear in the month it happens.
  */
 let LAND_GATE: ResidualGate | null = null;
+/**
+ * THE LAND MEMO, SET ASIDE WHILE THE MARKET IS PUT BACK IN TIME (perf, 2026-12-01).
+ *
+ * The opening's backdated starts (dev.ts pastSpaceMarket) move the live econ's
+ * vacancy and rents to what they were `lag` months ago, underwrite one scheme,
+ * and put them back. Every such round trip failed `landMarketMatches` twice,
+ * and the memo was cleared twice: measured on the reference town, seed 12007,
+ * 18,118 of the start's 20,763 residuals were the same lots re-priced on the
+ * same two markets. A memo is a function of the market it was filled on, and
+ * the market comes back to exactly the numbers it left: so the present memo
+ * is set aside whole while the past one is in force, and handed back with the
+ * market. Each state keeps its own market snapshot, so a state handed back on
+ * a market that has moved is cleared on its next read exactly as before.
+ */
+export type LandMemoState = { memo: Map<string, LandMemoEntry>; mkt: unknown[] | null; ctx: LandCtx | null; gate: ResidualGate | null };
+/** Install `next` (a fresh, empty memo when null) and return the one it replaces. */
+export function swapLandMemo(next: LandMemoState | null): LandMemoState {
+  const prev: LandMemoState = { memo: LAND_MEMO, mkt: LAND_MKT, ctx: LAND_CTX, gate: LAND_GATE };
+  LAND_MEMO = next?.memo ?? new Map(); LAND_MKT = next?.mkt ?? null; LAND_CTX = next?.ctx ?? null; LAND_GATE = next?.gate ?? null;
+  return prev;
+}
 function syncLandMemos(econ: Econ): void {
   const sameMarket = landMarketMatches(econ);
   if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {
@@ -1686,10 +1734,13 @@ const LAND_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industri
 const LAND_MKT_LEN = LAND_SCALARS.length + LAND_DICTS.length * (1 + LAND_CLASSES.length);
 
 function landMarketMatches(econ: Econ): boolean {
+  if (LAND_MKT && LAND_FAST && landMarketSame(econ, LAND_MKT)) return true;
+  if (!LAND_MKT) { landMarketRead(econ, LAND_MKT = new Array(LAND_MKT_LEN), false); return false; }
+  return landMarketRead(econ, LAND_MKT, true);
+}
+/** Read the market into `snap`; true when it was `same` and every field matched what `snap` held. */
+function landMarketRead(econ: Econ, snap: unknown[], same: boolean): boolean {
   const e = econ as unknown as Record<string, unknown>;
-  let snap = LAND_MKT;
-  let same = snap !== null;
-  if (!snap) snap = LAND_MKT = new Array(LAND_MKT_LEN);
   let i = 0;
   for (const k of LAND_SCALARS) {
     const v = e[k];
@@ -1709,6 +1760,102 @@ function landMarketMatches(econ: Econ): boolean {
   }
   return same;
 }
+/**
+ * THE SAME TEST, UNROLLED (perf, 2026-12-01): `landMarketMatches` runs on every
+ * land read, thousands a month, and the loop above reads the econ by computed
+ * key. This reads the same fields by name and only compares; on any miss the
+ * loop above re-reads the market. It must list exactly LAND_SCALARS, LAND_DICTS
+ * and LAND_CLASSES in their order: `LAND_FAST` proves that at load against the
+ * loop (every field, moved one at a time, must be seen), and the loop alone is
+ * used if it ever disagrees — so a field added to the lists and not here costs
+ * speed, never a stale price.
+ */
+function landMarketSame(econ: Econ, s: unknown[]): boolean {
+  const e = econ as unknown as Record<string, Record<string, unknown> | undefined | null>;
+  const is = Object.is;
+  if (!(is(s[0], e.locIdxMean)
+    && is(s[1], e.landIdx)
+    && is(s[2], e.cpi)
+    && is(s[3], e.infillShare)
+    && is(s[4], e.costIdx)
+    && is(s[5], e.indexRate)
+    && is(s[6], e.landComps)
+    && is(s[7], e.landSeedW)
+    && is(s[8], e.locIdxDevP90)
+    && is(s[9], e.creditIdx)
+    && is(s[10], e.phase)
+    && is(s[11], e.constructionAppetite)
+    && is(s[12], e.vintageMean)
+    && is(s[13], e.homesStamp)
+    && is(s[14], e.wageIdx)
+    && is(s[15], e.population)
+    && is(s[16], e.homesG12)
+    && is(s[17], e.priceLevel)
+    && is(s[18], e.growthStamp)
+    && is(s[19], e.taxMult)
+    && is(s[20], e.govStamp))) return false;
+  let d: Record<string, unknown> | undefined | null;
+  d = e.locIdxMeanBy;
+  if (s[21] !== (d ? 1 : 0) || !(is(s[22], d?.office) && is(s[23], d?.retail) && is(s[24], d?.multifamily) && is(s[25], d?.industrial))) return false;
+  d = e.cityVac;
+  if (s[26] !== (d ? 1 : 0) || !(is(s[27], d?.office) && is(s[28], d?.retail) && is(s[29], d?.multifamily) && is(s[30], d?.industrial))) return false;
+  d = e.structTight;
+  if (s[31] !== (d ? 1 : 0) || !(is(s[32], d?.office) && is(s[33], d?.retail) && is(s[34], d?.multifamily) && is(s[35], d?.industrial))) return false;
+  d = e.sublet;
+  if (s[36] !== (d ? 1 : 0) || !(is(s[37], d?.office) && is(s[38], d?.retail) && is(s[39], d?.multifamily) && is(s[40], d?.industrial))) return false;
+  d = e.stock;
+  if (s[41] !== (d ? 1 : 0) || !(is(s[42], d?.office) && is(s[43], d?.retail) && is(s[44], d?.multifamily) && is(s[45], d?.industrial))) return false;
+  d = e.pipeline;
+  if (s[46] !== (d ? 1 : 0) || !(is(s[47], d?.office) && is(s[48], d?.retail) && is(s[49], d?.multifamily) && is(s[50], d?.industrial))) return false;
+  d = e.classDrvTrend;
+  if (s[51] !== (d ? 1 : 0) || !(is(s[52], d?.office) && is(s[53], d?.retail) && is(s[54], d?.multifamily) && is(s[55], d?.industrial))) return false;
+  d = e.landQueue;
+  if (s[56] !== (d ? 1 : 0) || !(is(s[57], d?.office) && is(s[58], d?.retail) && is(s[59], d?.multifamily) && is(s[60], d?.industrial))) return false;
+  d = e.rentIdx;
+  if (s[61] !== (d ? 1 : 0) || !(is(s[62], d?.office) && is(s[63], d?.retail) && is(s[64], d?.multifamily) && is(s[65], d?.industrial))) return false;
+  d = e.effRentIdx;
+  if (s[66] !== (d ? 1 : 0) || !(is(s[67], d?.office) && is(s[68], d?.retail) && is(s[69], d?.multifamily) && is(s[70], d?.industrial))) return false;
+  d = e.rentExp;
+  if (s[71] !== (d ? 1 : 0) || !(is(s[72], d?.office) && is(s[73], d?.retail) && is(s[74], d?.multifamily) && is(s[75], d?.industrial))) return false;
+  d = e.capRate;
+  if (s[76] !== (d ? 1 : 0) || !(is(s[77], d?.office) && is(s[78], d?.retail) && is(s[79], d?.multifamily) && is(s[80], d?.industrial))) return false;
+  d = e.capFit;
+  if (s[81] !== (d ? 1 : 0) || !(is(s[82], d?.office) && is(s[83], d?.retail) && is(s[84], d?.multifamily) && is(s[85], d?.industrial))) return false;
+  d = e.locRisk;
+  if (s[86] !== (d ? 1 : 0) || !(is(s[87], d?.office) && is(s[88], d?.retail) && is(s[89], d?.multifamily) && is(s[90], d?.industrial))) return false;
+  d = e.occupied;
+  if (s[91] !== (d ? 1 : 0) || !(is(s[92], d?.office) && is(s[93], d?.retail) && is(s[94], d?.multifamily) && is(s[95], d?.industrial))) return false;
+  d = e.absorb12;
+  if (s[96] !== (d ? 1 : 0) || !(is(s[97], d?.office) && is(s[98], d?.retail) && is(s[99], d?.multifamily) && is(s[100], d?.industrial))) return false;
+  d = e.turnMeas;
+  if (s[101] !== (d ? 1 : 0) || !(is(s[102], d?.office) && is(s[103], d?.retail) && is(s[104], d?.multifamily) && is(s[105], d?.industrial))) return false;
+  d = e.pool;
+  if (s[106] !== (d ? 1 : 0) || !(is(s[107], d?.office) && is(s[108], d?.retail) && is(s[109], d?.multifamily) && is(s[110], d?.industrial))) return false;
+  d = e.darkSf;
+  if (s[111] !== (d ? 1 : 0) || !(is(s[112], d?.office) && is(s[113], d?.retail) && is(s[114], d?.multifamily) && is(s[115], d?.industrial))) return false;
+  d = e.landSigma;
+  if (s[116] !== (d ? 1 : 0) || !(is(s[117], d?.office) && is(s[118], d?.retail) && is(s[119], d?.multifamily) && is(s[120], d?.industrial))) return false;
+  return true;
+}
+const LAND_FAST: boolean = (() => {
+  const base = (): Record<string, unknown> => {
+    const e: Record<string, unknown> = {};
+    let n = 1;
+    for (const k of LAND_SCALARS) e[k] = n++;
+    for (const k of LAND_DICTS) { const d: Record<string, unknown> = {}; for (const u of LAND_CLASSES) d[u] = n++; e[k] = d; }
+    return e;
+  };
+  const snap = new Array(LAND_MKT_LEN);
+  landMarketRead(base() as unknown as Econ, snap, false);
+  if (!landMarketSame(base() as unknown as Econ, snap)) return false;
+  const moved = (f: (e: Record<string, unknown>) => void): boolean => { const e = base(); f(e); return !landMarketSame(e as unknown as Econ, snap); };
+  for (const k of LAND_SCALARS) if (!moved((e) => { e[k] = -1; })) return false;
+  for (const k of LAND_DICTS) {
+    if (!moved((e) => { e[k] = undefined; })) return false;
+    for (const u of LAND_CLASSES) if (!moved((e) => { (e[k] as Record<string, unknown>)[u] = -1; })) return false;
+  }
+  return true;
+})();
 
 /**
  * WHAT EVERY LOT'S RESIDUAL SHARES WHILE THE MARKET STANDS STILL. Valid only
@@ -2768,7 +2915,16 @@ export function resolveRec(parcels: Record<string, ParcelRecord>, s: GameState, 
   // WOULD GIVE IT (tradeAreaDemand): the desk and the residual read one number.
   // ...AND WHAT IT COSTS TO BUILD ON (`siteCostMult`): the month and seed its
   // site's own cost is drawn at.
-  return stampTradeDraw(s, parcels, { ...r, cornice: corniceDatum(s, parcels, r.block), maturity: townMaturity(s), siteAt: { m: s.month, seed: s.seed } });
+  // SPEED (2026-12-01): resolveRecOnly hands back either the parcel table's
+  // own record or a copy made for this call that nobody else holds. Only the
+  // table's record needs copying before it is stamped; the fresh copy is
+  // stamped in place — the same keys, in the same order, with the same values
+  // as copying it again would give.
+  if (r === parcels[bbl]) return stampTradeDraw(s, parcels, { ...r, cornice: corniceDatum(s, parcels, r.block), maturity: townMaturity(s), siteAt: { m: s.month, seed: s.seed } });
+  r.cornice = corniceDatum(s, parcels, r.block);
+  r.maturity = townMaturity(s);
+  r.siteAt = { m: s.month, seed: s.seed };
+  return stampTradeDraw(s, parcels, r);
 }
 
 /**
@@ -4191,7 +4347,37 @@ export function noiYr(
   // falls out for free: because operating cost is per square foot and rent is
   // not, an expensive corner runs a LOWER expense ratio than a cheap one,
   // which is how the business actually works and which no flat ratio can say.
+  // (inline, not through noiLines: noiYr runs millions of times a game and an
+  // object a call was a tenth of the run in garbage collection; same sums,
+  // same order, so the two agree to the cent)
   let rent = 0, recovered = 0, opex = 0;
+  for (const use of uses(rec)) {
+    const sf = useRentableSf(rec, use); if (sf <= 0) continue;
+    const occ = occOf ? occOf(use) : useOccupancy(rec, econ, use, stabilised);
+    const op = sf * opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
+    rent += sf * useRentPsfYr(rec, econ, condition, use, condIdx) * occ;
+    opex += op;
+    recovered += op * occ * RECOVERY_RATE[use];
+  }
+  const egi = rent + recovered;
+  return egi - opex - egi * MGMT_FEE;
+}
+
+/**
+ * THE INCOME STACK, LINE BY LINE — the exact arithmetic `noiYr` returns, with
+ * its parts kept, so a pro forma on screen adds up to the engine's NOI (one
+ * quantity, one answer). `gpr` is rent at 100% occupancy; `vacancy` what the
+ * occupancy read takes off it; `recovered` the operating cost let space bills
+ * back; `egi` = rent collected + recoveries; `opex` the operating cost of the
+ * whole building; `mgmt` the management fee on EGI. Property tax is not in
+ * here: it is subtracted once, where the caller says so (noiAfterTaxYr; a
+ * development pro forma's taxYr1). Built buildings only.
+ */
+export function noiLines(
+  rec: ParcelRecord, econ: Econ, condition: Condition, stabilised = false, condIdx?: number,
+  occOf?: (use: BuiltClass) => number,
+): { rentable: number; gpr: number; vacancy: number; recovered: number; egi: number; opex: number; mgmt: number; noi: number } {
+  let rent = 0, recovered = 0, opex = 0, gpr = 0, rentable = 0;
   for (const use of uses(rec)) {
     // Income and opex on RENTABLE feet. Industry $/sf is BOMA rentable;
     // quoting it on gross (core, stairs, risers in) was the largest fake
@@ -4200,14 +4386,18 @@ export function noiYr(
     if (sf <= 0) continue;
     const occ = occOf ? occOf(use) : useOccupancy(rec, econ, use, stabilised);
     const op = sf * opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
-    rent += sf * useRentPsfYr(rec, econ, condition, use, condIdx) * occ;
+    const full = sf * useRentPsfYr(rec, econ, condition, use, condIdx);
+    rent += full * occ;
+    gpr += full;
+    rentable += sf;
     opex += op;
     // ...and what a typical roll of that class bills back. Recovery is
     // pro-rata on LET space, so an empty building eats its own expenses.
     recovered += op * occ * RECOVERY_RATE[use];
   }
   const egi = rent + recovered;
-  return egi - opex - egi * MGMT_FEE;
+  const mgmt = egi * MGMT_FEE;
+  return { rentable, gpr, vacancy: gpr - rent, recovered, egi, opex, mgmt, noi: egi - opex - mgmt };
 }
 
 /**
@@ -6187,6 +6377,10 @@ export function portfolioMark(s: GameState, parcels: Record<string, ParcelRecord
     gav += v;
     const eq = v - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0);
     if (purseOf(s, h) === "fund") { fundNav += eq; continue; }
+    // A DEED THE FUND CO-OWNS: its share in the vehicle's NAV (read through
+    // the waterfall below), the sponsor's own share directly.
+    const co = coShareOn(s, h);
+    if (co > 0) { fundNav += eq * co; nw += eq * (1 - co); continue; }
     // A SYNDICATED DEED counts at what the waterfall would pay the sponsor
     // on the deal's equity, a job in the ground included at money sunk.
     const deal = s.syndications?.[h.bbl];
@@ -6198,8 +6392,9 @@ export function portfolioMark(s: GameState, parcels: Record<string, ParcelRecord
   // vehicle's NAV, read through the waterfall, not in the sponsor's own net
   // worth — the fund paid for it (startDevelopment, groundbreakPurse).
   for (const d of Object.values(s.developments ?? {})) {
-    if (!liveFund || purseOf(s, s.holdings[d.bbl]) !== "fund") continue;
-    fundNav += Math.max(0, (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0) - d.loanBalance);
+    const share = !liveFund ? 0 : purseOf(s, s.holdings[d.bbl]) === "fund" ? 1 : coShareOn(s, s.holdings[d.bbl]);
+    if (!(share > 0)) continue;
+    fundNav += share * Math.max(0, (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0) - d.loanBalance);
   }
   if (liveFund) nw += gpInterestInFund(liveFund, fundNav);
   // A syndicate whose deed has gone and whose last settlement has not run:
@@ -6243,7 +6438,7 @@ export function portfolioMark(s: GameState, parcels: Record<string, ParcelRecord
   // accountant carries and it is what a lender lends against.
   for (const d of Object.values(s.developments ?? {})) {
     const sunk = (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0);
-    if (!(liveFund && purseOf(s, s.holdings[d.bbl]) === "fund") && !s.syndications?.[d.bbl]) nw += Math.max(0, sunk - d.loanBalance);
+    if (!(liveFund && purseOf(s, s.holdings[d.bbl]) === "fund") && !s.syndications?.[d.bbl]) nw += (1 - coShareOn(s, s.holdings[d.bbl])) * Math.max(0, sunk - d.loanBalance);
     // Overhead still sizes against the committed budget — same as before.
     gav += d.costTotal;
   }

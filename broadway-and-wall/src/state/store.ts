@@ -32,10 +32,10 @@ import { offerTakePrivate } from "@/engine/takeprivate";
 import { fileVariance } from "@/engine/zoning";
 import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/engine/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/engine/leasehold";
-import { sellStake, buyOutPartner } from "@/engine/jv";
+import { sellStake, buyOutPartner, fundTakesSiteShare } from "@/engine/jv";
 import { drawLoc, repayLoc } from "@/engine/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/engine/facility";
-import { raiseFund, callFundCapital, distributeFund } from "@/engine/fund";
+import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/engine/fund";
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setOps, setOpsPolicy, demolish } from "@/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/engine/value";
 import { usd as usdShort, usdSigned } from "@/ui/format";
@@ -534,7 +534,8 @@ interface AppState {
   callFundCapital: (amount: number) => void;
   distributeFund: (amount: number) => void;
   /** When true, purchases draw equity from the live fund in its invest period. */
-  setFundPay: (on: boolean) => void;
+  /** The fund's share of the next purchase's equity, 0-1 (fund.ts fundSplitOf). */
+  setFundSplit: (split: number) => void;
   drawCredit: (amt: number) => void;
   repayCredit: (amt: number) => void;
   /** Cut a brand new town on this island at this size and build-out, and play it. */
@@ -1632,7 +1633,19 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   develop: (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = startDevelopment(game, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec);
+    // THE SPLIT ON A JOB (coinvest): on a lot the sponsor owns alone, a fund
+    // share set on the desk is the vehicle buying into the site at the mark
+    // first (jv.ts fundTakesSiteShare); the job then settles by share. Both
+    // steps or neither.
+    let base = game;
+    const split = fundSplitOf(game);
+    const h0 = game.holdings[bbl];
+    if (split > 0 && h0 && !h0.fundOwned && !h0.fundShare && !h0.jv && !game.syndications?.[bbl] && !(custom?.syndicate?.outside)) {
+      const t = fundTakesSiteShare(game, parcels, bbl, split);
+      if (t.err) { toast(t.err, "err"); return; }
+      base = t.s;
+    }
+    const r = startDevelopment(base, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -2379,6 +2392,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // The close sweeps idle cash against a drawn line, so the account's move
     // understates the proceeds by the paydown — added back. A vehicle deed's
     // proceeds land in the fund, not the account: no row.
+    // A co-owned deed's account move is the sponsor's share — shown as is.
     const fundDeed = !!game.holdings[bbl]?.fundOwned;
     const paydown = (game.loc?.balance ?? 0) - (r.s.loc?.balance ?? 0);
     if (n > (game.exits?.length ?? 0)) set({ exitCard: { i: n - 1, cash: exchange || fundDeed ? undefined : r.s.cash - game.cash + paydown } });
@@ -2518,7 +2532,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = raiseFund(game);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Fund raised — $${((r.s.fund?.size ?? 0) / 1e6).toFixed(0)}M vintage.`);
+    toast(`Fund on the road — a $${((r.s.fundRaise?.target ?? 0) / 1e6).toFixed(0)}M target.`);
     void persist(r.s);
   },
 
@@ -2542,14 +2556,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  setFundPay: (on) => {
+  setFundSplit: (split) => {
     const { game } = get();
     if (!game) return;
-    const next = { ...game, fundPay: on };
+    const v = Math.max(0, Math.min(1, Math.round(split * 100) / 100));
+    const next = { ...game, fundSplit: v };
+    delete next.fundPay;
     set({ game: next });
-    toast(on
-      ? "New purchases draw from the vehicle while the investment period is open."
-      : "New purchases draw from firm cash again.");
     void persist(next);
   },
 
@@ -2863,12 +2876,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // and lender hold caps off the plat itself. See engine/cityscale.ts.
       g.cityLots = Object.keys(parcels).length;
       if (pendingGoal.id) g.goal = newGoal(pendingGoal.id, g.month, g);
-      // A NEW FIRM'S BUILDINGS LEASE THEMSELVES until it says otherwise. An
-      // owner who never answered a renewal lost stabilised buildings in five
-      // to ten years (buy-and-hold playthrough, Oct 2026) — the game reading
-      // as rigged to a player who had not found the switch. Leasing → "New
-      // buildings join auto-lease" turns it off; every deed can be taken back.
-      g.autoLeaseNew = true;
+      // A NEW FIRM LEASES BY HAND until it says otherwise (owner, 2026-12-01:
+      // "don't automatically start the game on autoleasing"). It was on by
+      // default after a buy-and-hold playthrough lost stabilised buildings to
+      // unanswered renewals (Oct 2026); Leasing → "New buildings join
+      // auto-lease" turns it on, and any deed can be put on it.
+      g.autoLeaseNew = false;
       set({ game: g, phase: "playing", building: null, resume: null, yearReviewY: null });
       persist(g);
     } catch (e) {

@@ -8,7 +8,8 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import type { BuiltClass, GameState } from "@/engine/types";
 import { deedMark, deedDebtService } from "@/ui/deedMarks";
-import { managedRentPsfYr, resolveRec, isLeasedFee } from "@/engine/value";
+import { managedRentPsfYr, resolveRec, isLeasedFee, flatsRollPsf, useRentableSf, scoreParts } from "@/engine/value";
+import { demandNow } from "@/engine/demand";
 import { portfolioPropertyMonthlyCF } from "@/engine/sim";
 import { unitStatus, avgUnitSf, portfolioOccupancy, walt } from "@/engine/leasing";
 import { payoffQuote } from "@/engine/notes";
@@ -121,9 +122,15 @@ export function PortfolioPage() {
     // column is "average contract rent across the rent roll". No tenant,
     // no contract, no rent. Occupied flats have no named roll and still
     // collect, so they keep the achieved figure.
-    const rentPsf = fee || !rec || rec.class === "land" || (leasedSf <= 0 && occ <= 0)
+    // THE FLATS COUNT AT THE RENT THEY PAY (owner, 2026-11-30): their leased
+    // feet enter the average at flatsRollPsf, the figure the operating
+    // statement bills, beside any commercial leases on the same building.
+    const resLeasedSf = fee || !rec || rec.class === "land" ? 0 : useRentableSf(rec, "multifamily") * (h.occ ?? 0);
+    const resRollYr = resLeasedSf > 0 ? resLeasedSf * flatsRollPsf(rec!, game.econ, h) : 0;
+    const allLeasedSf = leasedSf + resLeasedSf;
+    const rentPsf = fee || !rec || rec.class === "land" || (allLeasedSf <= 0 && occ <= 0)
       ? 0
-      : (leasedSf > 0 ? rollYr / leasedSf : managedRentPsfYr(rec, game.econ, h));
+      : (allLeasedSf > 0 ? (rollYr + resRollYr) / allLeasedSf : managedRentPsfYr(rec, game.econ, h));
     const u = !fee && rec && rec.bldgArea ? unitStatus(rec, h, game.month) : null;
     return {
       h, rec, v, noi, cf, occ, or,
@@ -132,6 +139,7 @@ export function PortfolioPage() {
       area: fee ? 0 : (rec?.bldgArea ?? 0),
       spaces: u ? u.leased : -1,
       rentPsf,
+      rentYr: rollYr + resRollYr, leasedAll: allLeasedSf,
       cost: h.costBasis,
       // WHAT YOU PAID, PER FOOT. Every other price in this business is quoted
       // per square foot — rent, NOI, value, replacement cost — and the one
@@ -142,8 +150,12 @@ export function PortfolioPage() {
       // COVERAGE AND TERM, the two numbers a lender reads first — the
       // engine's own `dscr` (mortgage only, as the building file prints it)
       // and `walt`, the same readers the new shell's holdings table uses.
-      // (The location demand score that sat here is a fact about the block,
-      // not the book; it is on the lot card and the building database.)
+      // DEMAND AND THE BUILDING'S SCORE, BACK ON THE BOOK (owner, 2026-12-01):
+      // the location's demand (demand.ts demandNow) and the score a tenant
+      // shops on (value.ts scoreParts, the For sale table's own), so the book
+      // reads against the tape without opening each file.
+      dmd: rec ? demandNow(game, rec) : -1,
+      score: rec && !fee && rec.class !== "land" && rec.bldgArea > 0 ? scoreParts(rec, game.econ, undefined, h.condIdx).score : -1,
       dscr: rec && !fee && h.loan ? dscr(rec, game, h) : null,
       walt: !fee && h.tenants.length ? walt(h, game.month) : null,
       gain: v - h.costBasis,
@@ -184,7 +196,7 @@ export function PortfolioPage() {
   const totCF = portfolioPropertyMonthlyCF(game, parcels);
   const ranked = sort.key === "noi" && sort.dir === -1;
   // Property … menu. Extra lead cells when ranking or bundling.
-  const bookCols = 12 + (ranked ? 1 : 0) + (bundling ? 1 : 0);
+  const bookCols = 14 + (ranked ? 1 : 0) + (bundling ? 1 : 0);
   const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
@@ -302,6 +314,17 @@ export function PortfolioPage() {
             <>
               <Big label={`${holdings.length} building${holdings.length === 1 ? "" : "s"}`} value={area > 0 ? sf(area) : "—"}
                 title={`${built.length} building${built.length === 1 ? "" : "s"}${rows.length > built.length ? ` and ${rows.length - built.length} lot${rows.length - built.length === 1 ? "" : "s"}` : ""}${area > 0 ? ` · basis $${(basis / area).toFixed(0)}/sf incl. closing · value $${(val / area).toFixed(0)}/sf` : ""}`} />
+              {/* PER FOOT, ON THE STRIP (owner, 2026-11-30): what the book is
+                  worth a foot against what it cost, and the rent it collects a
+                  foot, leased-feet weighted, flats at the rent they pay. */}
+              <Big label="Value $/sf" value={area > 0 ? `$${(val / area).toFixed(0)}` : "—"}
+                title={area > 0 ? `Appraised value ÷ building feet, buildings only · basis $${(basis / area).toFixed(0)}/sf incl. closing` : "No buildings"} />
+              {(() => {
+                const lsf = built.reduce((a, r) => a + r.leasedAll, 0);
+                const ryr = built.reduce((a, r) => a + r.rentYr, 0);
+                return <Big label="Avg rent $/sf/yr" value={lsf > 0 ? `$${(ryr / lsf).toFixed(2)}` : "—"}
+                  title={lsf > 0 ? `Contract rent in place ÷ ${sf(Math.round(lsf))} leased, all buildings (flats at the rent they pay)` : "Nothing leased"} />;
+              })()}
             </>
           );
         })()}
@@ -507,6 +530,8 @@ export function PortfolioPage() {
             <H k="dscr" label="DSCR (last 12 months)" num title="Debt service coverage · the last 12 months' NOI ÷ a year of mortgage payments, what the covenant tests each quarter end" />
             <H k="cf" label="CF / mo" num />
             <H k="walt" label="WALT" num title="Weighted average lease term remaining, years" />
+            <H k="dmd" label="Demand" num title="Demand for this location, 0-100: jobs, shoppers and residents within reach, and where the neighbourhood is heading" />
+            <H k="score" label="Score" num title="What a tenant shops on, 0-100: location plus the building (build quality, condition, newness)" />
             <th></th>
           </tr>
         </thead>
@@ -537,7 +562,7 @@ export function PortfolioPage() {
               </tr>
             );
           })}
-          {shown.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl }, i) => {
+          {shown.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl, dmd, score }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -565,6 +590,8 @@ export function PortfolioPage() {
               game.btsProspects?.[h.bbl] ? "bts terms" : h.btsOffer ? "bts listed" : null,
               game.groundLeases?.[h.bbl] ? "ground-leased" : h.groundOffer ? "gl offered" : null,
               h.devDraft && !dv ? "scheme" : null,
+              // A deed the fund co-owns says whose it is (coinvest).
+              h.fundShare && game.fund && !game.fund.settled ? `Fund ${Math.round(h.fundShare * 100)}% · You ${100 - Math.round(h.fundShare * 100)}%` : null,
             ].filter(Boolean) as string[];
             // Everything the second and third lines used to say, said on hover.
             const propTitle = [
@@ -726,6 +753,8 @@ export function PortfolioPage() {
               </td>
               <td className={"num nowrap" + (cf < 0 ? " neg" : "")}>{usd(cf)}</td>
               <td className="num">{wl === null ? "—" : wl.toFixed(1) + " y"}</td>
+              <td className={"num" + (dmd >= 70 ? " pos" : dmd >= 0 && dmd < 40 ? " dim" : "")}>{dmd >= 0 ? Math.round(dmd) : "—"}</td>
+              <td className={"num" + (score >= 70 ? " pos" : score >= 0 && score < 40 ? " dim" : "")}>{score >= 0 ? Math.round(score) : "—"}</td>
               <td>
                 <RowMenu items={menu} />
               </td>

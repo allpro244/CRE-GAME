@@ -74,7 +74,7 @@ const DOCTRINE: Record<string, string> = {
   slumlord: "Minimal capex, maximum extraction.",
 };
 
-function ParcelPanelShell({ embedded = false, tab }: { embedded?: boolean; tab?: PropTab } = {}) {
+function ParcelPanelShell({ embedded = false, tab, memo = false }: { embedded?: boolean; tab?: PropTab; memo?: boolean } = {}) {
   // Closed card: do not subscribe to `game` at all — every LOI/cash write used
   // to rebuild this whole file for a panel that was not on screen.
   const selectedBBL = useStore((s) => s.selectedBBL);
@@ -86,7 +86,7 @@ function ParcelPanelShell({ embedded = false, tab }: { embedded?: boolean; tab?:
   // one's scroll offset, so clicking a second building after reading the foot
   // of the first opened it at "Adjoining lots", and per-building drafts (an
   // offer half typed) could carry across.
-  return <ParcelPanelInner key={selectedBBL} embedded={embedded} tab={tab} selectedBBL={selectedBBL} />;
+  return <ParcelPanelInner key={selectedBBL} embedded={embedded} tab={tab} memo={memo} selectedBBL={selectedBBL} />;
 }
 
 /**
@@ -415,8 +415,8 @@ function HouseCard({ bbl, embedded }: { bbl: string; embedded?: boolean }) {
 }
 
 function ParcelPanelInner({
-  embedded = false, tab, selectedBBL,
-}: { embedded?: boolean; tab?: PropTab; selectedBBL: string }) {
+  embedded = false, tab, memo = false, selectedBBL,
+}: { embedded?: boolean; tab?: PropTab; memo?: boolean; selectedBBL: string }) {
   const parcels = useStore((s) => s.parcels);
   const adjacency = useStore((s) => s.adjacency);
   const select = useStore((s) => s.select);
@@ -491,6 +491,10 @@ function ParcelPanelInner({
   // at most one alert and the door to the file (GlanceCard); the buy desk stays
   // under it on a building that is not yours. Everything else is the full file.
   const glance = !embedded && tab === undefined;
+  // THE MEMO HAS THESE (PropertyOverview.tsx): on a standing building's
+  // Overview the facts grid, the neighbourhood and the position are its
+  // sections; what stays here is the owner, the land desks and the lots next door.
+  const memoed = embedded && memo && isBuilt;
   const on = (t: PropTab) => tab === undefined
     ? (t === "deal" && !holding)
     : tab === t;
@@ -702,7 +706,7 @@ function ParcelPanelInner({
           appraisal, occupancy, NOI, gross area, FAR and demand; this grid
           printed each of them a second time underneath. `dupe` drops them
           there and only there — the map card has no tiles. */}
-      {on("summary") && <div className="grid">
+      {on("summary") && !memoed && <div className="grid">
         {!dupe && <Row k="Appraisal" v={band(selectedBBL, value)} strong
           why={isBuilt ? <WhyButton id={capWhy(game, dominantUse(rec))} lead={valueLead(game, dominantUse(rec), value, goingIn(game, selectedBBL, value).noi)} /> : undefined} />}
         {(() => {
@@ -974,7 +978,7 @@ function ParcelPanelInner({
         );
       })()}
 
-      {on("summary") && <Neighbourhood bbl={rec.bbl} block={rec.block} />}
+      {on("summary") && !memoed && <Neighbourhood bbl={rec.bbl} block={rec.block} />}
 
       {on("summary") && holding?.groundLeased && game.groundLeases?.[selectedBBL] && (() => {
         const gl = game.groundLeases[selectedBBL]!;
@@ -1656,14 +1660,15 @@ function ParcelPanelInner({
       {on("deal") && holding && ((isBuilt && !holding.groundLeased) || !!game.syndications?.[selectedBBL]) && <StakeSection bbl={selectedBBL} />}
       {on("deal") && holding && isBuilt && !holding.groundLeased && <LeaseholdSection bbl={selectedBBL} />}
 
-      {on("summary") && holding && (
+      {on("summary") && holding && !memoed && (
         <div className="deal">
           <div className="deal-head">Position · since {monthLabel(holding.boughtM)}</div>
           <div className="grid">
             <Row k="Basis" v={usd(holding.costBasis)} />
             {(holding.deprTaken ?? 0) > 0 && <Row k="Depreciation taken" v={usd(-holding.deprTaken!)} />}
             <Row k="Assessed (tax)" v={usd(holding.assessed ?? holding.costBasis)} />
-            <Row k={holding.jv ? `Equity · your ${Math.round((1 - holding.jv.share) * 100)}%` : "Equity"} v={usd((value - (holding.loan?.balance ?? 0) - (holding.mezz?.balance ?? 0)) * (1 - (holding.jv?.share ?? 0)))} strong />
+            {(() => { const os = holding.jv?.share ?? (holding.fundShare && game.fund && !game.fund.settled ? holding.fundShare : 0); return (
+            <Row k={os > 0 ? `Equity · your ${Math.round((1 - os) * 100)}%` : "Equity"} v={usd((value - (holding.loan?.balance ?? 0) - (holding.mezz?.balance ?? 0)) * (1 - os))} strong />); })()}
           </div>
         </div>
       )}
@@ -1923,6 +1928,19 @@ function StakeSection({ bbl }: { bbl: string }) {
             </>
           );
         })()}
+      </div>
+    );
+  }
+  // CO-OWNED WITH THE FUND (coinvest): the split, and what it means.
+  if (h.fundShare && game.fund && !game.fund.settled) {
+    const fp = Math.round(h.fundShare * 100);
+    return (
+      <div className="deal">
+        <div className="deal-head">Ownership · Fund {fp}% · You {100 - fp}%</div>
+        <div className="hint">
+          Co-owned with your fund, pari passu: same price, same debt. {fp}% of the cash flow, capital calls, refinance and sale proceeds are the fund's; you are taxed on your own share.
+          Selling a stake, selling the land, pledging it to your facility or rolling it into your own 1031 need the fund, and it says no. At the fund's wind-down you buy its share at the mark, or it passes to the LPs' trust.
+        </div>
       </div>
     );
   }

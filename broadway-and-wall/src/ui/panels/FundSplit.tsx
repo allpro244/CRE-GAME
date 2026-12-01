@@ -1,0 +1,58 @@
+// THE EQUITY SPLIT ON A DEAL (coinvest, 2026-12). One control for every desk
+// that buys or builds: the fund's share of the equity, the cheque each source
+// writes, and the LPs' view of the allocation. The engine reads the same
+// numbers (fund.ts fundSplitOf / splitCheques / fundEntitlement), so the
+// desk cannot show a split the closing would refuse.
+import type { GameState } from "@/engine/types";
+import type { ParcelTable } from "@/data/types";
+import { useStore } from "@/state/store";
+import { fundSplitOf, splitCheques } from "@/engine/fund";
+import { fundableNow } from "@/engine/credit";
+import { usd } from "@/ui/format";
+
+/** True when the fund can take a share of a new deal: live and investing. */
+export function splitOffered(game: GameState): boolean {
+  const f = game.fund;
+  return !!f && !f.settled && game.month <= f.investEndM;
+}
+
+export function FundSplit({ game, parcels, equity, what = "deal" }: { game: GameState; parcels: ParcelTable; equity: number; what?: string }) {
+  if (!splitOffered(game) || !(equity > 0)) return null;
+  const split = fundSplitOf(game);
+  const pct = Math.round(split * 100);
+  const sq = splitCheques(game, equity, split, fundableNow(game, parcels));
+  const conflict = sq.entitled > 0 && split * equity < sq.entitled * equity - 1;
+  const set = (v: number) => useStore.getState().setFundSplit(v);
+  return (
+    <div className="fund-split" style={{ margin: "6px 0" }}>
+      <div className="btn-row" style={{ alignItems: "center", gap: 8 }}>
+        <span className="hint" style={{ margin: 0, whiteSpace: "nowrap" }}>Fund {pct}% · You {100 - pct}%</span>
+        <input type="range" min={0} max={100} step={5} value={pct} aria-label="Fund share of the equity"
+          style={{ flex: 1, minWidth: 0 }}
+          onChange={(e) => set(Number(e.target.value) / 100)} />
+        <button type="button" className={"btn" + (pct === 100 ? " primary" : "")} onClick={() => set(1)}>All fund</button>
+        <button type="button" className={"btn" + (pct === 0 ? " primary" : "")} onClick={() => set(0)}>All mine</button>
+      </div>
+      <div className="hint" style={{ margin: "2px 0" }}>
+        {sq.fundPart > 0 && (
+          <span style={sq.fundShort ? { color: "var(--bad, #c33)" } : undefined}>
+            Fund {usd(sq.fundPart)}: {usd(sq.fromFundCash)} cash{sq.fundCall > 0 ? ` + ${usd(sq.fundCall)} called from LPs` : ""}
+            {sq.fundShort ? " — more than it has" : ""}
+          </span>
+        )}
+        {sq.fundPart > 0 && sq.sponsorPart > 0 && " · "}
+        {sq.sponsorPart > 0 && (
+          <span style={sq.sponsorShort ? { color: "var(--bad, #c33)" } : undefined}>
+            You {usd(sq.sponsorPart)} from cash and line{sq.sponsorShort ? " — more than you can raise" : ""}
+          </span>
+        )}
+      </div>
+      {conflict && (
+        <div className="hint" style={{ margin: "2px 0", color: "var(--warn, #b80)" }}>
+          ⚠ Allocation conflict: this {what} is inside your fund's mandate and it can fund {Math.round(sq.entitled * 100)}% of it.
+          Taking it at {pct}% is a GP keeping a fund deal for itself — LPs see it, and your standing with investors falls.
+        </div>
+      )}
+    </div>
+  );
+}

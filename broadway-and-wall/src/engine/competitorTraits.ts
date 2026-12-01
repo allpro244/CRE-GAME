@@ -224,6 +224,29 @@ export const CLASS_FLOOR = 15;
  */
 export function paramsFrom(sheet: Sheet | undefined, rules: readonly Rule[] | undefined, base: Params): Params {
   if (!sheet) return base;
+  // SPEED (2026-12-01): read thousands of times a month per firm (paramsOf),
+  // and a sheet only moves when the firm's traits drift. Remembered per sheet
+  // object on exactly the fields read below and the rules' contents; any
+  // difference (Object.is, so NaN and -0 count) works it out afresh.
+  const hit = PARAMS_MEMO.get(sheet);
+  if (hit && sameReads(hit, sheet, rules)) return hit.p;
+  const p = paramsWorked(sheet, rules);
+  const v = new Array<number>(PARAM_READS.length);
+  for (let i = 0; i < PARAM_READS.length; i++) v[i] = sheet[PARAM_READS[i]];
+  PARAMS_MEMO.set(sheet, { v, rules: rules ? [...rules] : undefined, p });
+  return p;
+}
+/** Every trait paramsWorked reads. */
+const PARAM_READS: readonly TraitKey[] = ["build", "office", "residential", "retail", "industrial", "land", "capacity", "cycle", "leverage", "cashOut", "discipline", "hold", "distress", "upkeep"];
+const PARAMS_MEMO = new WeakMap<Sheet, { v: number[]; rules: Rule[] | undefined; p: Params }>();
+function sameReads(m: { v: number[]; rules: Rule[] | undefined }, sheet: Sheet, rules: readonly Rule[] | undefined): boolean {
+  for (let i = 0; i < PARAM_READS.length; i++) if (!Object.is(m.v[i], sheet[PARAM_READS[i]])) return false;
+  if (!rules || !m.rules) return !rules === !m.rules;
+  if (rules.length !== m.rules.length) return false;
+  for (let i = 0; i < rules.length; i++) if (rules[i] !== m.rules[i]) return false;
+  return true;
+}
+function paramsWorked(sheet: Sheet, rules: readonly Rule[] | undefined): Params {
   const has = (x: Rule) => !!rules?.includes(x);
   const build = has("neverBuilds") ? 0 : lin(sheet.build, R.build[0], R.build[1]);
   let classes: string[] = [];

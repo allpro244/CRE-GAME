@@ -861,8 +861,12 @@ export function residualSchemeLive(rec: ParcelRecord, econ: Econ, rentMult = 1):
     m.now = core; m.nowAt = residualGate(econ);
     return core.best;
   }
-  syncLandMemos(econ);
-  return residualCore(rec, econ, rentMult, LAND_CTX).best;
+  // a holder's rents: the lot's schemes at today's rents, re-run at those rents (schemeAtRents)
+  const m = landMemoFor(rec, econ);
+  if (m.now === undefined || !residualGateHolds(m.nowAt!, econ)) {
+    m.now = residualCore(rec, econ, 1, LAND_CTX); m.nowAt = residualGate(econ);
+  }
+  return inResidualScope(rec, econ, () => schemeAtRents(rec, econ, m.now!.picks ?? [], rentMult, LAND_CTX));
 }
 
 /** The development option on this lot (see `LandOption`); null where nothing can be built. */
@@ -870,7 +874,44 @@ export function landOption(rec: ParcelRecord, econ: Econ): LandOption | null {
   return residualCore(rec, econ, 1, null).opt;
 }
 
-type ResidualCore = { best: ResidualScheme | null; opt: LandOption | null };
+type ResidualCore = { best: ResidualScheme | null; opt: LandOption | null; picks?: ResidualPick[] };
+/** A scheme the residual found best for its use (or a product it priced): the programme a rent sensitivity re-runs. */
+type ResidualPick = { use: BuiltClass; product?: ProductKey; o: Omit<DevProFormaOpts, "rentMult" | "uw" | "quote"> };
+type DevProFormaOpts = Parameters<typeof developmentProForma>[2];
+
+/**
+ * A LOT'S SCHEMES AT OTHER RENTS (perf, 2026-12-01). A land fund pricing a
+ * lot on a spread of future rents runs a sensitivity on the programmes the
+ * lot supports — each use's best scheme at today's rents and each product it
+ * can carry — rather than a fresh density study at every rent: the building
+ * is fixed by the site and the zoning, the rent is the variable [S: Argus /
+ * pro forma sensitivity tables hold the programme and flex the rent]. The
+ * same pro forma and the same algebra as residualCoreOf.
+ */
+function schemeAtRents(rec: ParcelRecord, econ: Econ, picks: ResidualPick[], rentMult: number, ctx: LandCtx | null): ResidualScheme | null {
+  const uw = ctx ? ctxUnderwriting(ctx, econ, rentMult) : underwritingEcon(econ, rentMult);
+  const quote = ctx
+    ? (mix: UseMix) => ctxQuote(ctx, econ, mix)
+    : (mix: UseMix, preReserve: number) => marketConstructionQuote(econ, mix, preReserve);
+  let best: ResidualScheme | null = null;
+  for (const p of picks) {
+    const pf = developmentProForma(rec, econ, { ...p.o, rentMult, uw, quote } as DevProFormaOpts);
+    if (!pf || !(pf.exitYieldPct > 0)) continue;
+    const value = pf.stabNoi / (pf.exitYieldPct / 100);
+    const nowTotal = (value / (1 + DEV_MARGIN) - pf.nonLandBasis - pf.leaseUpForgone) / (1 + pf.landCarryRate);
+    const landTotal = nowTotal > 0 ? nowTotal * queueFactor(econ, p.use, nowTotal / rec.lotArea) : nowTotal;
+    const psf = landTotal / rec.lotArea;
+    if (!(landTotal > 0)) continue;
+    if (!best || psf > best.psf) {
+      best = {
+        psf, use: p.use, ...(p.product ? { product: p.product } : {}),
+        valuePsf: value / pf.gsf, costPsf: pf.nonLandBasis / pf.gsf,
+        usable: pf.gsf / rec.lotArea, floors: pf.floors, coverage: pf.coverage, all: [],
+      };
+    }
+  }
+  return best;
+}
 
 /**
  * `ctx` is landPsfNow's per-market cache; null everywhere else. Same numbers.
@@ -954,6 +995,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
     }
   };
   const all: { use: BuiltClass; psf: number }[] = [];
+  const picks: ResidualPick[] = [];
   const uw = ctx ? ctxUnderwriting(ctx, econ, rentMult) : underwritingEcon(econ, rentMult);
   const quote = ctx
     ? (mix: UseMix) => ctxQuote(ctx, econ, mix)
@@ -969,6 +1011,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
     const custom = { costMult: recCostMult(rec, use) };
 
     let bestForUse = -Infinity;
+    let pickForUse: ResidualPick | null = null;
     for (const { floors, coverage } of choices) {
       // THE DESK'S OWN PRO FORMA, SOLVED FOR THE DIRT.
       //
@@ -1017,7 +1060,10 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       // ...AND THE LOT WAITS ITS TURN. See `queueFactor`.
       const landTotal = nowTotal > 0 ? nowTotal * queueFactor(econ, use, nowTotal / rec.lotArea) : nowTotal;
       const psf = landTotal / rec.lotArea;
-      if (psf > bestForUse) bestForUse = psf;
+      if (psf > bestForUse) {
+        bestForUse = psf;
+        pickForUse = { use, o: { use, floors, coverage, contract: "gmp", spec: 0.5, lean: true, envelopeFar: farUse, asIfVacant: true, custom } };
+      }
       if (!(landTotal > 0)) continue;
       if (!best || psf > best.psf) {
         best = {
@@ -1032,6 +1078,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       }
     }
     all.push({ use, psf: Number.isFinite(bestForUse) ? bestForUse : 0 });
+    if (pickForUse) picks.push(pickForUse);
   }
   // AND THE PRODUCTS A BIG LOT CAN CARRY (products.ts). Off a downtown street
   // a shop or a shed is a pad, a centre, a flex building or a box, each on its
@@ -1053,6 +1100,11 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
+      picks.push({ use: p.use, product: key, o: {
+        use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
+        envelopeFar: far, asIfVacant: true,
+        custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
+      } });
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
       const nowTotal = (value / (1 + DEV_MARGIN) - pf.nonLandBasis - pf.leaseUpForgone) / (1 + pf.landCarryRate);
       consider(p.use, value, pf.nonLandBasis + pf.leaseUpForgone, pf.landCarryRate, pf.exitYieldPct);
@@ -1071,7 +1123,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
     }
   }
   const b = best as ResidualScheme | null;
-  return { best: b && { ...b, all }, opt };
+  return { best: b && { ...b, all }, opt, picks };
 }
 /** The smallest site any product comes on: a pad's half-acre outparcel, less the 20% layoutProduct allows. */
 const PRODUCT_LOT_MIN_SF = 0.5 * 43_560 * 0.8;

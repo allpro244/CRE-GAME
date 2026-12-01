@@ -2915,7 +2915,16 @@ export function resolveRec(parcels: Record<string, ParcelRecord>, s: GameState, 
   // WOULD GIVE IT (tradeAreaDemand): the desk and the residual read one number.
   // ...AND WHAT IT COSTS TO BUILD ON (`siteCostMult`): the month and seed its
   // site's own cost is drawn at.
-  return stampTradeDraw(s, parcels, { ...r, cornice: corniceDatum(s, parcels, r.block), maturity: townMaturity(s), siteAt: { m: s.month, seed: s.seed } });
+  // SPEED (2026-12-01): resolveRecOnly hands back either the parcel table's
+  // own record or a copy made for this call that nobody else holds. Only the
+  // table's record needs copying before it is stamped; the fresh copy is
+  // stamped in place — the same keys, in the same order, with the same values
+  // as copying it again would give.
+  if (r === parcels[bbl]) return stampTradeDraw(s, parcels, { ...r, cornice: corniceDatum(s, parcels, r.block), maturity: townMaturity(s), siteAt: { m: s.month, seed: s.seed } });
+  r.cornice = corniceDatum(s, parcels, r.block);
+  r.maturity = townMaturity(s);
+  r.siteAt = { m: s.month, seed: s.seed };
+  return stampTradeDraw(s, parcels, r);
 }
 
 /**

@@ -18,6 +18,9 @@ import { PortfolioCap, PortfolioLegList, PortfolioProceeds, PortfolioBidActions 
 import { physicalOcc, apMid, NWChart, Big, Row } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiTermsGrid, loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
+
+/** The space a letter is for, in words (owner, 2026-12-01: "specify if this is an office tenant, or whatever asset type it is"). */
+const LOI_USE_WORD: Record<string, string> = { office: "Office", retail: "Retail", industrial: "Industrial", multifamily: "Residential" };
 import { auctionRead, leasingDeskName, loiRead, saleOfferRead, workoutRead } from "@/ui/advisor";
 
 /**
@@ -933,7 +936,8 @@ function DecisionBody({
           </div>
           <div className="modal-title">{loi.name}</div>
           <div className="modal-sub">
-            {loi.sector}{loi.quality !== undefined ? ` · quality ${loi.quality}/100` : ""} · credit {CREDIT_LABEL[loi.credit]} · {rec.address}
+            {loi.sector}{loi.quality !== undefined ? ` · quality ${loi.quality}/100` : ""} · credit {CREDIT_LABEL[loi.credit]} · {rec.address}{" "}
+            <span className="loi-use-tag" title="The kind of space this tenant wants in the building">{LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} tenant</span>
           </div>
           <LoiTermsGrid loi={loi} game={game} market={market} feeRate={fee} />
           {(() => {

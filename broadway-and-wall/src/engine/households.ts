@@ -963,6 +963,8 @@ export interface HouseholdRegister {
    * read them); the last twelve months' home buyers.
    */
   ownMu?: number; locMu?: number; islandWant?: number;
+  /** Homes for sale in the region, households' worth: the ones owners left (sold up, died out), not yet bought (`tickTenure`). */
+  resale?: number;
   /** the households across the water that wanted an island flat last month and found none empty (the street's waiting list) */
   unmet?: number;
   leaseMoveRate?: number; moveOutYr?: number;
@@ -1740,6 +1742,7 @@ function buyHome(r: HouseholdRegister, a: HouseholdArrays, i: number, H: HomeMkt
   const byPay = ((DTI * inc) / 12) / ((1 - DOWN_FIRST) * H.amort + TAX_INS / 12);
   const P = Math.max(H.starter, Math.min(H.std, byPay, a.sav[i] / (DOWN_FIRST + CLOSING)));
   (r.buyers ??= []).push({ m, inc, w: a.wt[i] });
+  r.resale = Math.max(0, (r.resale ?? 0) - a.wt[i]);
   a.sav[i] -= (DOWN_FIRST + CLOSING) * P;
   a.ten[i] = TEN_OWN; a.rent[i] = 0; a.blk[i] = -1;
   a.mort[i] = P * (1 - DOWN_FIRST); a.mortRate[i] = H.rate; a.mortPmt[i] = a.mort[i] * H.amort; a.hval[i] = P;
@@ -1767,6 +1770,12 @@ const normCdf = (z: number) => 0.5 * (1 + erf(z / Math.SQRT2));
  * renters buying at ~3% a year against the record's 4.6%.)
  */
 const FIRST_BUY_YR = 2.0 / 43;
+/**
+ * HOW LONG A HOME ON THE MARKET TAKES TO SELL: existing-home inventory runs
+ * about five months of sales in a balanced US market (NAR months' supply,
+ * 2010s: 4-7; "balanced" 5-6) [S].
+ */
+const RESALE_MONTHS = 5;
 function solveOwnMu(r: HouseholdRegister, e: Econ): number {
   const a = r.a!, H = homeMarket(e);
   let renters = 0;
@@ -2111,6 +2120,7 @@ function tickTenure(R: Rand, r: HouseholdRegister, e: Econ, gone: Uint8Array, H:
         a.mort[i] = 0; a.mortPmt[i] = 0; a.hval[i] = 0;
         rentOrDouble(r, a, i);
         sold += a.wt[i];
+        r.resale = (r.resale ?? 0) + a.wt[i];
       } else if (u >= sellM && u < sellM + rebuyM) {
         const inc = lendPay(a, i) || payOf(a, i);
         if (inc > 0) { (r.buyers ??= []).push({ m, inc, w: a.wt[i] }); rebought += a.wt[i]; }
@@ -2123,6 +2133,31 @@ function tickTenure(R: Rand, r: HouseholdRegister, e: Econ, gone: Uint8Array, H:
     // ...or, if its pay no longer carries its rent (a job lost, a retirement), it moves to a flat it can carry
     const pay = payOf(a, i);
     if (pay > 0 && (12 * a.rent[i]) / pay > SCREEN) a.rent[i] = signMainland(r, a, i);
+  }
+  // HOMES THAT COME ON THE MARKET SELL (2026-12-01). A house an owner left —
+  // sold up, or an estate's — went nowhere: nobody bought it, the owners
+  // thinned by deaths and departures (measured, seed 12007: -670 a year of
+  // owner households against +244 a year of tenure moves), every household
+  // that formed went to the fixed stock of rentals, and the region's rent rose
+  // 47% in thirty months on incomes up 7%. Now it is listed, and sells over
+  // RESALE_MONTHS to the renters a lender takes with the cash for it, those
+  // for whom owning costs least against their rent first (`buyCheck`). No
+  // draw: the order is the households' own numbers.
+  const listed = r.resale ?? 0;
+  if (listed > 0) {
+    let toSell = listed / RESALE_MONTHS;
+    const cand: { i: number; c: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      if (gone[i] || a.ten[i] !== TEN_MAINLAND) continue;
+      const c = buyCheck(a, i, H, a.rent[i]);
+      if (c !== null && c <= 0) cand.push({ i, c });
+    }
+    cand.sort((x, y) => x.c - y.c);
+    for (const { i } of cand) {
+      if (toSell <= 0) break;
+      toSell -= a.wt[i];
+      buyHome(r, a, i, H, m); bought += a.wt[i];
+    }
   }
   r.flow.bought = (r.flow.bought ?? 0) + bought;
   r.flow.sold = (r.flow.sold ?? 0) + sold;
@@ -3800,6 +3835,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
             r.flow.movedOut += w;
             noteOut(r, i, "ended", () => ({ n: { age }, t: `A household ended · its last member died at ${age}` }));
           }
+          // an owner's estate sells the house
+          if (a.ten[i] === TEN_OWN) r.resale = (r.resale ?? 0) + w;
           gone[i] = 1;
         }
       }
@@ -3851,6 +3888,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         if (j >= 0) {
           (r.buyers ??= []).push({ m, inc: lendPay(a, i), w });
           a.wt[j] += w; gone[i] = 1;
+          r.resale = Math.max(0, (r.resale ?? 0) - w);
         } else buyHome(r, a, i, H, m);   // no owner like it to join: it buys as itself
         continue;
       }

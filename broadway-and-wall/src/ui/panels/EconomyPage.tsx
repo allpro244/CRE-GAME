@@ -925,6 +925,29 @@ export function EconomyPage() {
                   <span className="cl-fig-k">Pipeline</span>
                   <span className={"cl-fig-v mono" + (pipe > 0.05 ? " neg" : "")}>{(pipe * 100).toFixed(1)}%</span>
                 </div>
+                {/* RENT BY BUILDING GRADE (owner, 2026-12-01): one number per
+                    class hides a two-tier market, so the asking rent is read
+                    by grade off the town's own band rents (econ.bands, the
+                    comps' read by quality band: value.ts scoreRentMult),
+                    stock-weighted within each grade. C under 50, B 50-71,
+                    A 72-89, Trophy 90+ (value.ts buildingGrade). */}
+                {(() => {
+                  const bk = e.bands?.[k as keyof typeof e.bands];
+                  if (!bk) return null;
+                  const grades: [string, number, number][] = [["C", 0, 4], ["B", 5, 6], ["A", 7, 8], ["Trophy", 9, 9]];
+                  const parts = grades.map(([g, lo, hi]) => {
+                    let w = 0, x = 0;
+                    for (let b = lo; b <= hi; b++) { const st = bk.stock[b] ?? 0; if (st > 0) { w += st; x += st * (bk.rent[b] ?? 1); } }
+                    return w > 0 ? `${g} $${(e.rentIdx[k] * x / w).toFixed(0)}` : null;
+                  }).filter(Boolean);
+                  if (!parts.length) return null;
+                  return (
+                    <div className="cl-fig" style={{ gridColumn: "1 / -1" }} title="Asking rent by building grade, $/sf/yr: what the town's leases sign at for each grade of building, weighted by the space in it">
+                      <span className="cl-fig-k">Rent by grade</span>
+                      <span className="cl-fig-v mono" style={{ fontSize: 12 }}>{parts.join(" · ")}</span>
+                    </div>
+                  );
+                })()}
               </div>
             </button>
           );

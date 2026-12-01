@@ -22,6 +22,7 @@ import { LandValueChart } from "@/ui/panels/MarketPage";
 import { creditWord, real, workStage, Row, useDeskView, ViewSwitch } from "@/ui/panels/shared";
 import { Employers, Districts, boardClimate, pendingHearings } from "@/ui/panels/CityStances";
 import { Industries } from "@/ui/panels/IndustriesView";
+import { LargestTenants } from "@/ui/panels/LargestTenants";
 import { mainlandStats, payInDollars } from "@/engine/households";
 import { economyByIndustry } from "@/engine/economy";
 import { capReadLine } from "@/engine/propmarket";
@@ -1525,6 +1526,7 @@ export function EconomyPage() {
           })}
         </tbody>
       </table>
+      {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} />}
       </>}
 
       {/* Block-level drift and the civic works are geography, so they ride

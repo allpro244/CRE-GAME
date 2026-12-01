@@ -62,6 +62,7 @@ import {
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
+import { NOTICE_M, FORECLOSE_M } from "./workout";
 import { why, whyGet, whyNation } from "./why";
 import { beliefSignals, whyBelief, hearsOfListing } from "./beliefs";
 import { money } from "./money";
@@ -994,7 +995,9 @@ export function sellerTerms(
   const inUse = view ? valueTo(s.econ, view, bidderOf(s, r, rec), beliefSignals(s, r)).V : mark;
   const payoff = rowOn(s, r, bbl)?.balance ?? 0;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
-  const clear = payoff / Math.max(0.5, 1 - sellCost);
+  // the loan's payoff, grossed up for the cost of selling — or, on a loan the
+  // building no longer covers, what its lender takes instead of foreclosing
+  const clear = Math.min(payoff / Math.max(0.5, 1 - sellCost), shortSaleFloor(s, r, rec, bbl, mark, view?.noiPre) ?? Infinity);
   const round = (x: number) => Math.round(Math.max(0, x) / 1000) * 1000;
   if (why === "duress") return { reserve: 0, ask: round(Math.max(mark, clear)), inUse };
   if (why === "forced") return { reserve: round(clear), ask: round(Math.max(clear, mark)), inUse };
@@ -1005,8 +1008,40 @@ export function sellerTerms(
   // was then taxed on a basis that had been quoted away. Measured, seed
   // 31337: two apartment owners earning $0.6M and $1.7M a year showed $17M
   // and $33M of tax paid by year nine.
-  const reserve = round(Math.max(clear, inUse + gainsTaxOn(r, inUse) + streetSaleCost(inUse, s)));
-  return { reserve, ask: round(reserve * Math.max(1, paramsOf(r).patience)), inUse };
+  const keep = inUse + gainsTaxOn(r, inUse) + streetSaleCost(inUse, s);
+  const reserve = round(Math.max(clear, keep));
+  // its patience is how far above its OWN number it chases, not above its loan
+  return { reserve, ask: round(Math.max(reserve, keep * Math.max(1, paramsOf(r).patience))), inUse };
+}
+
+/**
+ * A SHORT SALE: WHAT AN UNDERWATER OWNER'S LENDER TAKES (owner, 2026-12-01:
+ * "a group in crippling debt, asking a 5 cap on a building underwater, and
+ * they refuse to negotiate"). A firm whose building no longer covers its loan
+ * cannot clear the loan from a sale, and the street's income paper is
+ * non-recourse (rivalDebt.ts settleSale): the shortfall is the lender's. So
+ * the least the deed sells for is not the payoff but what the lender would
+ * accept — and the lender accepts any price that beats its own alternative,
+ * foreclosing: the cure period and the court (NOTICE_M + FORECLOSE_M, 20
+ * months [S: Trepp]), the receiver's and lawyers' bill and the REO sale's
+ * cost, the building's income collected meanwhile, all discounted at the
+ * loan's own coupon [S: short-sale consent is granted when net proceeds beat
+ * the lender's REO recovery; FDIC, Fannie Mae servicing guides]. Undefined
+ * where the building covers its loan, or carries none.
+ */
+const FORECLOSURE_COST = 0.06;   // [S] receiver, legal and REO disposition, 5-8% of value (FDIC loss-share; facility.ts RECEIVER_COST)
+export function shortSaleFloor(
+  s: GameState, r: Rival, rec: ParcelRecord, bbl: string, mark: number, noiYrPre?: number,
+): number | undefined {
+  const row = rowOn(s, r, bbl);
+  if (!row || !(row.balance > 0) || !(mark > 0)) return undefined;
+  const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
+  if (row.balance <= mark * (1 - sellCost)) return undefined;
+  const T = (NOTICE_M + FORECLOSE_M) / 12;
+  const rate = Math.max(0, row.ratePct ?? 0) / 100;
+  const noi = rec.class !== "land" && rec.bldgArea > 0 ? noiYrPre ?? 0 : 0;
+  const recovery = (mark * (1 - sellCost - FORECLOSURE_COST) + noi * T) / Math.pow(1 + rate, T);
+  return Math.max(0, Math.min(row.balance, recovery));
 }
 
 /**

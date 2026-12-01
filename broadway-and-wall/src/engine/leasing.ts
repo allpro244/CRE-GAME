@@ -2789,7 +2789,8 @@ function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Hold
   digestOf(s).signed += 1;
   logAuto(s, { m: s.month, bbl: h.bbl, v: "signed", ne, deal, sf: loi.sf });
   s.news.unshift({
-    q: s.month, kind: "deal",
+    q: s.month, kind: "deal", bbl: h.bbl,
+    lease: { name: loi.name, address: rec.address, sf: Math.round(loi.sf), rentPsf: loi.rentPsf, termM: loi.termM, freeM: loi.freeM ?? 0, tiPsf: loi.tiPsf ?? 0, kind: loi.kind },
     text: `${AUTO_WHO} signed ${loi.name} at ${rec.address}: ${Math.round(loi.sf).toLocaleString()} sf at $${loi.rentPsf.toFixed(2)}/sf`
       + `${(loi.tiPsf ?? 0) > 0 ? `, $${Math.round(loi.tiPsf)}/sf fit-out` : ""}`
       + `${(loi.freeM ?? 0) > 0 ? `, ${loi.freeM} mo free` : ""}`

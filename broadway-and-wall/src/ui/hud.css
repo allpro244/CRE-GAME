@@ -658,3 +658,30 @@ html.host-unreal .app .page-backdrop > .page {
 .app .ask-nudge-v.pos { color: var(--good, #1f7a3d); }
 .app .ask-nudge-v.neg { color: var(--bad, #a33a2a); }
 .app .book-type { white-space: nowrap; color: var(--ink-2, #5b5346); }
+
+
+/* ---------- lease signed (LeaseToasts.tsx) --------------------------------
+   The auto-leasing desk's signings, top right, a few seconds each. They never
+   take the clock or the map: only the cards themselves take a click. */
+.app .lease-toasts {
+  position: fixed; top: 64px; right: 16px; z-index: 75;
+  display: flex; flex-direction: column; gap: 8px;
+  width: min(280px, calc(100vw - 32px)); pointer-events: none;
+}
+.app .lease-toast {
+  pointer-events: auto; text-align: left; cursor: pointer;
+  background: var(--surface-1); color: inherit;
+  border: 1px solid var(--border); border-left: 3px solid var(--good, #3fa66b);
+  border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-3);
+  padding: 10px 12px; font: inherit; font-size: 12px; line-height: 1.35;
+  animation: lease-toast-in 180ms ease-out;
+}
+.app .lease-toast-tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.app .lease-toast-who { font-weight: 600; font-size: 13px; margin-top: 2px; }
+.app .lease-toast-where { opacity: 0.7; margin-bottom: 6px; }
+.app .lease-toast-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; }
+.app .lease-toast-kv div { display: flex; justify-content: space-between; gap: 6px; }
+.app .lease-toast-kv dt { opacity: 0.7; }
+.app .lease-toast-kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+@keyframes lease-toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .app .lease-toast { animation: none; } }

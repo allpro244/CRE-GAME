@@ -1875,6 +1875,8 @@ export interface NewsItem {
   bbl?: string;
   /** The event in the cause ledger (why.ts) behind this line: its "Why?" chain. */
   why?: number;
+  /** A lease your leasing team signed on auto (leasing.ts autoSign): the top-right card reads it. */
+  lease?: { name: string; address: string; sf: number; rentPsf: number; termM: number; freeM: number; tiPsf: number; kind?: string };
 }
 
 export type PropertyEventKind =

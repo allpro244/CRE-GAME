@@ -495,9 +495,10 @@ function ParcelPanelInner({
   // Overview the facts grid, the neighbourhood and the position are its
   // sections; what stays here is the owner, the land desks and the lots next door.
   const memoed = embedded && memo && isBuilt;
+  // Operations shares the Rent roll tab (PropertyPage.tsx): its sections show there too.
   const on = (t: PropTab) => tab === undefined
     ? (t === "deal" && !holding)
-    : tab === t;
+    : tab === t || (t === "ops" && tab === "leasing");
   // Land desk: property-page Build tab always; docked card only when the lot
   // can assemble / is land / is already folded — not on every leased tower.
   // Ground-leased lots stay on this desk even after the lessee's frame rises.
@@ -624,7 +625,7 @@ function ParcelPanelInner({
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => useStore.getState().openProperty(selectedBBL, buildReachable ? "build" : "ops")}
+              onClick={() => useStore.getState().openProperty(selectedBBL, buildReachable ? "build" : "leasing")}
             >
               {buildReachable ? "Open the Build desk →" : "Demolish on Operations →"}
             </button>

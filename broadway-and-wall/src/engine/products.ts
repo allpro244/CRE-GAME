@@ -79,6 +79,17 @@
 //             neighbourhood centre 12-15, a community or power centre 14-18;
 //             a tilt-up warehouse 9-14 months by size, flex 9-12, a plant
 //             12-18 (NAIOP / general-contractor schedules).
+//   [SBAY]    Shallow-bay ("small-bay", "rear-load multi-tenant") industrial
+//             as the brokerages report it (CBRE, Colliers, Cushman & Wakefield
+//             and JLL shallow-bay / small-bay series, 2022-24): buildings of
+//             about 20-150k sf, 120-200 ft deep, 24-32 ft clear in new
+//             tilt-wall, rear-loaded with a dock or grade door per suite and a
+//             120-135 ft court with no trailer parking, demised into suites of
+//             about 5-30k sf with 5-15% office; parking 1-2 a thousand for the
+//             headcount of trades and last-mile users; 3-5 year NNN leases.
+//             Vacancy has run under bulk's through 2023-24 and the buyer pool
+//             (REITs and private funds) is deep, so cap rates sit near Class A
+//             bulk, a little wider for the multi-tenant leasing [S~].
 //   [PWR]     Heavy manufacturing electrical service (3,000-4,000 A at 480 V,
 //             pad-mount transformer, switchgear, bus duct) and an 8 in. slab:
 //             about $15-25/sf over a distribution shell (RSMeans electrical
@@ -87,7 +98,7 @@ import type { BuiltClass } from "./types";
 
 export type ProductKey =
   | "pad" | "strip" | "neighborhood" | "community" | "power" | "grocery"
-  | "flex" | "bulk" | "manufacturing";
+  | "flex" | "shallowbay" | "bulk" | "manufacturing";
 
 /** A tenant signed before the shell goes up: an anchor, a junior anchor, a big box, or the one tenant of a single-tenant building. */
 export interface AnchorSpec {
@@ -167,6 +178,9 @@ const INDUS_STALL = 330;    // [ULI-D] efficient layout, no islands
 // [NAIOP] a door at 13 ft on centre with a 130 ft court (1,690 sf) plus a
 // trailer stall and its share of the drive (~1,400 sf).
 const BULK_COURT = 3_100;
+// [SBAY] a rear-load door at 13 ft on centre with a 125 ft court (1,625 sf)
+// and its share of the drive aisle, no trailer stall (~600 sf) [D].
+const SHALLOW_COURT = 2_200;
 
 export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
   pad: {
@@ -263,6 +277,28 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     lease: { recovery: "nnn", termY: 4, bumpPct: 3.5, freeMPerYr: 0.5 },
     anchors: [], capSpread: 0.4, buildM: [9, 12], suiteSf: 5_000,
     blurb: "Small bays with office up front for trades and light assembly; short leases, many tenants.",
+  },
+  // MODERN SHALLOW-BAY TILT-WALL: the multi-tenant rear-load building that
+  // most new tilt-up in and around towns is (the trades, last-mile delivery,
+  // light assembly). One shell, demised into suites; let spec to several
+  // tenants on short leases, so it carries leasing risk a single-user box
+  // does not, and earns a short-lease building's faster rent marks.
+  shallowbay: {
+    key: "shallowbay", short: "Shallow bay", label: "Shallow-bay tilt-wall (multi-tenant)", use: "industrial",
+    sf: [20_000, 150_000], coverBand: [0.35, 0.47], clearFt: [24, 32], officeShare: 0.1,
+    // [SBAY] 1-2 a thousand; a door per ~6,700 sf (a 13-20k suite with two)
+    parkPer1000: 1.5, stallSf: INDUS_STALL, doorsPer10k: 1.5, courtSfPerDoor: SHALLOW_COURT, fixedPavedSf: 0,
+    // [NAIOP] detention and landscaped setbacks, as flex
+    openShare: 0.25,
+    // [CW] the $65-120 shell band, high end for a smaller building with
+    // demising walls and a door per suite: tilt-wall at ~$90 [S~]
+    shellPsf: 90, powerPsf: 0, pavePsf: 11, openPsf: 3,
+    // 10% office at ~$100 of finish plus dock equipment and LED: [LEASE] [SBAY]
+    tiPsf: 13, lcPct: 0.05,
+    lease: { recovery: "nnn", termY: 5, bumpPct: 4.0, freeMPerYr: 0.5 },
+    // [SBAY] near Class A bulk, wider for multi-tenant leasing [CBRE-C]
+    anchors: [], capSpread: -0.2, buildM: [8, 12], suiteSf: 15_000,
+    blurb: "A modern tilt-wall shell demised into suites for trades and last-mile users; short leases, several tenants.",
   },
   bulk: {
     key: "bulk", short: "Distribution", label: "Bulk warehouse / distribution", use: "industrial",

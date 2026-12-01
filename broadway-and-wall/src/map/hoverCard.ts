@@ -10,6 +10,8 @@ import { monthLabel, type GameState } from "@/engine/types";
 import type { ParcelRecord } from "@/data/types";
 import { initialCondition, marketAppraisal, resolveRec } from "@/engine/value";
 import { demandNow } from "@/engine/demand";
+import { mixOf } from "@/engine/mix";
+import { productOf } from "@/engine/products";
 import { goingIn, occRead } from "@/ui/panels/shared";
 import { usd } from "@/ui/format";
 
@@ -47,7 +49,23 @@ export function hoverBasics(g: GameState, parcels: Record<string, ParcelRecord>,
     uses: Object.entries(proj.sfByUse).filter(([, v]) => (v ?? 0) > 0).sort((a, b2) => (b2[1] ?? 0) - (a[1] ?? 0)).map(([k]) => USE_WORD[k] ?? k),
     stalled: proj.status === "stalled",
   } : null;
-  return { address: rec.address, appraised, occ, demand, uc, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
+  return { address: rec.address, assetClass: assetClassOf(rec, building), appraised, occ, demand, uc, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
+}
+
+/**
+ * WHAT KIND OF BUILDING IT IS (owner, Dec 2026: "When you hover over a
+ * building it should tell you the asset class"): its uses by share of floor
+ * area, the largest first (a use under a tenth of the building is a ground
+ * floor's corner, not a class), and the product it was built as where it was
+ * built as one (products.ts). A lot with no standing building is land.
+ */
+function assetClassOf(rec: ParcelRecord, building: boolean): string {
+  if (!building) return rec.class === "land" || !(rec.bldgArea > 0) ? "Vacant land" : "Land";
+  const mix = mixOf(rec);
+  const uses = Object.entries(mix).filter(([, v]) => (v ?? 0) >= 0.1).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([k]) => USE_WORD[k] ?? k);
+  const word = uses.length ? uses.join(" + ") : (USE_WORD[rec.class] ?? rec.class);
+  const prod = productOf(rec.product);
+  return prod ? `${word} · ${prod.short}` : word;
 }
 
 const USE_WORD: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial" };
@@ -70,6 +88,7 @@ export function tipHtml(g: GameState, parcels: Record<string, ParcelRecord>, rec
   const b = hoverBasics(g, parcels, rec0);
   return [
     `<div class="ht-addr">${esc(b.address)}</div>`,
+    row("Asset class", b.assetClass),
     row("Appraised", usd(b.appraised)),
     row("Demand", `${b.demand} / 100`),
     ...(b.uc ? [

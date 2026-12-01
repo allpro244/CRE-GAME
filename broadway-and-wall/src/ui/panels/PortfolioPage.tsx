@@ -8,7 +8,8 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import type { BuiltClass, GameState } from "@/engine/types";
 import { deedMark, deedDebtService } from "@/ui/deedMarks";
-import { managedRentPsfYr, resolveRec, isLeasedFee, flatsRollPsf, useRentableSf } from "@/engine/value";
+import { managedRentPsfYr, resolveRec, isLeasedFee, flatsRollPsf, useRentableSf, scoreParts } from "@/engine/value";
+import { demandNow } from "@/engine/demand";
 import { portfolioPropertyMonthlyCF } from "@/engine/sim";
 import { unitStatus, avgUnitSf, portfolioOccupancy, walt } from "@/engine/leasing";
 import { payoffQuote } from "@/engine/notes";
@@ -149,8 +150,12 @@ export function PortfolioPage() {
       // COVERAGE AND TERM, the two numbers a lender reads first — the
       // engine's own `dscr` (mortgage only, as the building file prints it)
       // and `walt`, the same readers the new shell's holdings table uses.
-      // (The location demand score that sat here is a fact about the block,
-      // not the book; it is on the lot card and the building database.)
+      // DEMAND AND THE BUILDING'S SCORE, BACK ON THE BOOK (owner, 2026-12-01):
+      // the location's demand (demand.ts demandNow) and the score a tenant
+      // shops on (value.ts scoreParts, the For sale table's own), so the book
+      // reads against the tape without opening each file.
+      dmd: rec ? demandNow(game, rec) : -1,
+      score: rec && !fee && rec.class !== "land" && rec.bldgArea > 0 ? scoreParts(rec, game.econ, undefined, h.condIdx).score : -1,
       dscr: rec && !fee && h.loan ? dscr(rec, game, h) : null,
       walt: !fee && h.tenants.length ? walt(h, game.month) : null,
       gain: v - h.costBasis,
@@ -191,7 +196,7 @@ export function PortfolioPage() {
   const totCF = portfolioPropertyMonthlyCF(game, parcels);
   const ranked = sort.key === "noi" && sort.dir === -1;
   // Property … menu. Extra lead cells when ranking or bundling.
-  const bookCols = 12 + (ranked ? 1 : 0) + (bundling ? 1 : 0);
+  const bookCols = 14 + (ranked ? 1 : 0) + (bundling ? 1 : 0);
   const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
@@ -525,6 +530,8 @@ export function PortfolioPage() {
             <H k="dscr" label="DSCR (last 12 months)" num title="Debt service coverage · the last 12 months' NOI ÷ a year of mortgage payments, what the covenant tests each quarter end" />
             <H k="cf" label="CF / mo" num />
             <H k="walt" label="WALT" num title="Weighted average lease term remaining, years" />
+            <H k="dmd" label="Demand" num title="Demand for this location, 0-100: jobs, shoppers and residents within reach, and where the neighbourhood is heading" />
+            <H k="score" label="Score" num title="What a tenant shops on, 0-100: location plus the building (build quality, condition, newness)" />
             <th></th>
           </tr>
         </thead>
@@ -555,7 +562,7 @@ export function PortfolioPage() {
               </tr>
             );
           })}
-          {shown.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl }, i) => {
+          {shown.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl, dmd, score }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -744,6 +751,8 @@ export function PortfolioPage() {
               </td>
               <td className={"num nowrap" + (cf < 0 ? " neg" : "")}>{usd(cf)}</td>
               <td className="num">{wl === null ? "—" : wl.toFixed(1) + " y"}</td>
+              <td className={"num" + (dmd >= 70 ? " pos" : dmd >= 0 && dmd < 40 ? " dim" : "")}>{dmd >= 0 ? Math.round(dmd) : "—"}</td>
+              <td className={"num" + (score >= 70 ? " pos" : score >= 0 && score < 40 ? " dim" : "")}>{score >= 0 ? Math.round(score) : "—"}</td>
               <td>
                 <RowMenu items={menu} />
               </td>

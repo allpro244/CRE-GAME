@@ -318,6 +318,8 @@ export function MarketPage() {
   const setPage = useStore((s) => s.setPage);
   const go = (bbl: string) => { focus(bbl); setPage("property"); };
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  // ONE KIND OF SPACE AT A TIME (owner, 2026-12-01): a button per asset class above the tape
+  const [only, setOnly] = useState<string>("all");
   // null = follow the docket (open when one is live), true/false = you decided.
   const [distressOpen, setDistressOpen] = useState<boolean | null>(null);
   const [expandedBook, setExpandedBook] = useState<string | null>(null);
@@ -697,6 +699,22 @@ export function MarketPage() {
       <div className="deals-grid">
         <section style={{ gridColumn: "1 / -1" }}>
           <div className="page-section" style={{ marginTop: 14 }}>On the market · {live}{mine.length ? ` · ${mine.length} of them yours` : ""}</div>
+          {(() => {
+            const counts: Record<string, number> = {};
+            for (const li of [...game.listings, ...mine]) { const c = resolveRec(parcels, game, li.bbl)?.class ?? ""; counts[c] = (counts[c] ?? 0) + 1; }
+            const opts: [string, string][] = [["all", "All"], ["office", "Office"], ["retail", "Retail"], ["multifamily", "Apartments"], ["industrial", "Industrial"], ["mixed", "Mixed use"], ["land", "Land"]];
+            return (
+              <div className="btn-row" style={{ margin: "4px 0 8px", flexWrap: "wrap" }}>
+                {opts.filter(([k]) => k === "all" || counts[k]).map(([k, label]) => (
+                  <button key={k} type="button" className={"btn" + (only === k ? " btn-on" : "")}
+                    aria-pressed={only === k} onClick={() => setOnly(k)}
+                    style={only === k ? { fontWeight: 700, outline: "2px solid currentColor" } : undefined}>
+                    {label} · {k === "all" ? live : counts[k]}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
           <table className="tbl">
             <thead>
               <tr>
@@ -724,7 +742,7 @@ export function MarketPage() {
                   building that made money under fourteen rows of vacant lots,
                   which is why that default exists and why clicking a header
                   REPLACES it rather than being the only order available. */}
-              {[...game.listings, ...mine].map((li) => {
+              {[...game.listings, ...mine].filter((li) => only === "all" || resolveRec(parcels, game, li.bbl)?.class === only).map((li) => {
                 const rec = resolveRec(parcels, game, li.bbl);
                 const built = !!rec && rec.class !== "land" && rec.bldgArea > 0;
                 const cap = built && li.ask > 0

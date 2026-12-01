@@ -205,8 +205,12 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
  */
 export function ownerSells(s: GameState, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number }): string {
   const id = s.streetDeedHolder?.[bbl];
-  if (s.registerBuys?.[bbl]) delete s.registerBuys[bbl];
-  if (id === undefined) return "x:owner";
+  const pending = s.registerBuys?.[bbl];
+  if (pending) delete s.registerBuys![bbl];
+  // A deed sold to the market since the register's last read has no holder
+  // on record yet: the market that bought it (noteRegisterBuy, booked against
+  // x:market) is the one selling it on, so the leg names the market.
+  if (id === undefined) return pending ? "x:market" : "x:owner";
   ownerCloses(s, id, s.streetLoans?.[bbl], bbl, price, buyer, lent);
   return `holder:${id}`;
 }

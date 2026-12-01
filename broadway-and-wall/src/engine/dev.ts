@@ -13,7 +13,7 @@ import { hash01 } from "./competitorTraits";
 import { creditOfSize } from "./tenantMarket";
 import { BUILT_CLASSES, cloneState, raiseAlert } from "./types";
 import { abatementAtStart } from "./citygov";
-import { logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, moneyProbe } from "./types";
+import { coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, moneyProbe } from "./types";
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
 import { rng, rrange, openingVac, forwardVacancy, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, REF_PIPE_SHARE, residenceVac, housableStock, payrollGrowth12 } from "./market";
 import { firmShort } from "./firm";
@@ -109,7 +109,7 @@ import { formSyndication, maxOutside, settleSyndications, syndicateBar, chargeDe
 import { heldByRaises, PITCH_MULT } from "./investors";
 import { lpNetIrr } from "./waterfall";
 // Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
-import { withinAdvanceCap } from "./fund";
+import { withinAdvanceCap, recordAllocation, fundEntitlement } from "./fund";
 
 /**
  * THE PLATE THE CITY DRAWS — the site coverage an autonomous start (the
@@ -2118,6 +2118,20 @@ function payFromPurse(next: GameState, parcels: ParcelTable, bbl: string, amt: n
 }
 
 export function groundbreakPurse(s: GameState, parcels: ParcelTable, bbl: string): { total: number; fund: boolean; closed: string | null } {
+  // A LOT THE FUND CO-OWNS is built pari passu: every cheque runs through
+  // the sponsor's account and the vehicle's share settles through the deed
+  // ledger, so each purse must cover its own share. The job the pair can
+  // fund is the smaller of what each share allows. A new job is a new
+  // investment, so only while the fund is still investing.
+  const co = coShareOn(s, s.holdings[bbl]);
+  if (co > 0 && s.fund) {
+    const fv = s.fund;
+    const closed = s.month > fv.investEndM
+      ? "Your fund co-owns this lot and its investment period is over — it cannot start a new job."
+      : null;
+    const fundPurse = Math.max(0, fv.cash) + Math.max(0, fv.uncalled);
+    return { total: Math.max(0, Math.min(fundableNow(s, parcels) / (1 - co), fundPurse / co)), fund: false, closed };
+  }
   const f = purseOf(s, s.holdings[bbl]) === "fund" ? s.fund ?? null : null;
   if (!f) return { total: fundableNow(s, parcels), fund: false, closed: null };
   const closed = s.month > f.investEndM
@@ -2288,6 +2302,16 @@ function startDevelopmentUncapped(
     };
   }
   const next = clone(s);
+  // THE LPs SEE THE ALLOCATION (fund.ts recordAllocation): a new job in the
+  // fund's investment period is a new investment, and the fund's share of it
+  // is the deed's (a fund deed 100%, a co-owned one its share, the sponsor's
+  // own 0% — fundTakesSiteShare, jv.ts, sets it before the groundbreak). A
+  // consequence, never a refusal; read before the closing moves money.
+  {
+    const h0 = s.holdings[bbl];
+    const share = purseOf(s, h0) === "fund" ? 1 : coShareOn(s, h0);
+    if (outside <= 0) recordAllocation(next, bbl, rec.address, plan.equity, share, fundEntitlement(s, plan.equity));
+  }
   // Every closing cheque comes out of the purse that owns the deed: the
   // sponsor's (cash, then the line), or the vehicle's (cash, then a call on
   // uncalled commitments), booked as the vehicle's own movement.

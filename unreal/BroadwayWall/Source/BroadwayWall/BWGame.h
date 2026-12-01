@@ -136,6 +136,8 @@ public:
 	double PageHoverAge = 1e9;
 	/** The hover card's four numbers for one lot, from the page (map/hoverCard.ts hoverBasics). */
 	FString HoverAsked, InfoBbl;
+	/** The building's asset class as the page words it ("Office", "Apartments + Retail", "Vacant land"). */
+	FString InfoClass;
 	double InfoAppraised = 0, InfoAcres = 0;
 	int32 InfoDemand = -1;
 	int32 InfoOcc = -1, InfoBldgSf = 0;

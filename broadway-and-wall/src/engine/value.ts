@@ -6293,10 +6293,21 @@ function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: nu
   // commissions to fill it, the income it forgoes while it does, and the risk
   // that it does not (leaseUpMarkAt). That is a floor under the blend, not a
   // replacement for it: a roll above market still marks above it.
-  const vac = month === undefined || inGut ? null
-    : leaseUpMark(rec, econ, h, month, cap, contractNoi, stabNoi, true);
+  // ...RETIRED AS A FLOOR (2026-12-01). The floor was written against the old
+  // in-place leg (55% of the roll capitalised forever), which a vacancy sank.
+  // Since 2026-11-10 the blend is the stabilised building plus the roll's gap
+  // for as long as it lasts (termAndReversion), which already prices an empty
+  // floor as income missing until it lets; the floor then lifted every
+  // under-let building back toward full on a light charge (fit-out by class
+  // typed in, an 8% "may not let", half the gap's income undiscounted).
+  // Measured (seed 12007, month 13): a block of flats at 40% of its
+  // stabilised income and a shed with negative income appraised at 1.3-1.6x
+  // the best buyer's own number (owner: "under-let buildings are still
+  // appraised too high"). A building in its first lease-up keeps its as-is
+  // mark (asIs, above).
+  void leaseUpMark; void inGut;
   const firstUp = asIs !== null ? blended + asIs.weight * Math.max(0, asIs.mark - blended) : blended;
-  const marked = vac !== null ? Math.max(firstUp, vac.mark) : firstUp;
+  const marked = firstUp;
   const freehold = Math.max(floor, marked - abate) + (tAb?.pv ?? 0);
   // The fee under it is the leased fee on the lot as if vacant — the same
   // bare record the sale was priced on (bareLandRec), so the sale is neutral.

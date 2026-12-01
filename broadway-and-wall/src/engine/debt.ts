@@ -1200,9 +1200,11 @@ export function streetRefiProceeds(
   // nothing on in-place income while the player could finance the plan — an
   // asymmetry in the player's favour that nobody asked for.
   const desks = noiYr > 0 ? (only ?? ["savings", "harbor", "cordage"]) : ["land"];
+  let town: string | undefined;
   for (const p of desks.map(productById)) {
     if (!windowOpen(s, p)) continue;
-    const q = quote(s, p, value, noiYr, undefined, true, p.bridge ? stab : undefined);
+    town ??= streetTownKey(s);
+    const q = streetQuote(s, p, value, noiYr, p.bridge ? stab : undefined, town);
     const pr = Math.min(q.principal, Math.round(maxLtv * value));
     if (pr > best) {
       best = pr;
@@ -1215,6 +1217,40 @@ export function streetRefiProceeds(
     }
   }
   return { principal: Math.round(Math.max(0, best)), binding, lender, ratePct, product };
+}
+
+/**
+ * SPEED (2026-12-01): the street's quote, remembered on exactly what it reads.
+ * `quote` for a borrower who is not the player (street, no class, no
+ * condition, no guarantor, no appraisal) reads from the state only: the
+ * desk's published price parts (deskPxOf) and appetite (lenderAppetite), the
+ * loan and short indexes, expected inflation (deskRiskView with no class; the
+ * land view for the land loan), the town's average cap rate (lossInputs with
+ * no class), the national and local credit windows (windowOpen), the
+ * underwriting standards (sizeRest, requiredDscr) and the loan scale
+ * (loanMin). Products are constants. The key is those numbers, so a state
+ * that moved any of them mid-month misses, and a hit returns the quote the
+ * same arithmetic would have produced. Asked ~10,000 times a month, mostly the
+ * same firms' books (lineRoom from every bid round) at the same terms.
+ */
+const streetQuoteMemo = new Map<string, Quote>();
+function streetTownKey(s: GameState): string {
+  const e = s.econ;
+  const caps = (e.capRate ?? CAP_BASE) as Record<string, number>;
+  const vals = Object.values(caps);
+  const capAvg = vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
+  return `${e.indexRate}|${shortIndexOf(e)}|${e.nat?.inflExp}|${capAvg}|${e.nat?.creditNat}|${e.creditIdx}|${underwritingStandards(s)}|${s.loanScale}`;
+}
+function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number, stab: StabView | undefined, town: string): Quote {
+  const px = deskPxOf(s, p.lender);
+  const land = lossClassOf(p) === "land" ? deskRiskView(s, "land") : undefined;
+  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${JSON.stringify(px)}`;
+  const hit = streetQuoteMemo.get(key);
+  if (hit) return hit;
+  const q = quote(s, p, value, noiYr, undefined, true, stab);
+  if (streetQuoteMemo.size > 20_000) streetQuoteMemo.clear();
+  streetQuoteMemo.set(key, q);
+  return q;
 }
 
 /**

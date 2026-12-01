@@ -106,7 +106,7 @@ export function PropertyPage() {
   const vcnTitle = `Market value at market rents ${usd(atMarket)} ÷ (land + cost to build it new ${usd(costNew)}). Above ${(1 + DEV_MARGIN).toFixed(2)}× a builder clears the margin the city's builders require.`;
   const dev = game.developments[bbl];
   const taxAppeal = h ? taxAppealQuote(game, parcels, bbl) : null;
-  const appealTab: PropTab = built ? "ops" : "summary";
+  const appealTab: PropTab = built ? "leasing" : "summary";
   const timeline = propertyTimeline(game, bbl);
   // WHICH DESKS THIS BUILDING HAS. A tab that would open on an empty page is
   // worse than no tab: it teaches the player that the page lies about where
@@ -116,9 +116,12 @@ export function PropertyPage() {
   const ownsNeighbour = (adjacency?.[bbl] ?? []).some((n) => game.holdings[n]);
   const TABS: { key: PropTab; label: string; show: boolean }[] = [
     { key: "summary", label: "Overview", show: true },
-    { key: "leasing", label: "Rent roll", show: !!h && built },
+    // RENT ROLL AND OPERATIONS ARE ONE TAB (owner, 2026-12-01: "merge them into
+    // one tab"). The asks, the auto-lease switch and the TI cap set what the
+    // roll signs at, and sat a tab away from it; the building's service, its
+    // capital plan and its taxes follow on the same page.
+    { key: "leasing", label: "Rent roll & ops", show: !!h && built },
     { key: "money", label: "Money", show: !!h && (built || leasedFee || !!h.loan) },
-    { key: "ops", label: "Operations", show: !!h && built },
     { key: "deal", label: h ? "Sell" : "Acquire", show: true },
     { key: "build", label: built ? "Convert / Build" : "Build",
       show: !!h && (leasedFee || rec.class === "land" || !!dev || ownsNeighbour
@@ -128,7 +131,40 @@ export function PropertyPage() {
   const shown = TABS.filter((t) => t.show);
   // A tab can disappear under you — you sell the neighbouring lot and Build
   // goes with it. Fall back rather than render a page with nothing on it.
-  const active = shown.some((t) => t.key === tab) ? tab : "summary";
+  const want = tab === "ops" ? "leasing" : tab;   // the old Operations tab is the merged one
+  const active = shown.some((t) => t.key === want) ? want : "summary";
+  // the assessment appeal: an operating line, so it closes the Rent roll & ops tab (a lot's Overview with no building)
+  const appeal = (h?.taxAppeal ? (
+        <div className="page-section">
+          <div className="page-section-head">Assessment under appeal</div>
+          <div className="grid">
+            <Row k="Tax roll" v={usd(h.taxAppeal.assessedAtFile)} />
+            <Row k="Filed value" v={usd(h.taxAppeal.target)} strong />
+            <Row k="Decision" v={monthLabel(h.taxAppeal.decideM)} />
+            <Row k="Odds as filed" v={`${(h.taxAppeal.odds * 100).toFixed(0)}%`} />
+          </div>
+        </div>
+      ) : taxAppeal ? (
+        <div className="page-section">
+          <div className="page-section-head">Property-tax appeal</div>
+          <div className="grid">
+            <Row k="Tax assessment" v={usd(taxAppeal.assessed)} bad />
+            <Row k="Market value" v={usd(taxAppeal.target)} strong />
+            <Row k="Potential annual saving" v={usd(taxAppeal.annualSavings)} />
+            <Row k="Appraisal + counsel" v={usd(taxAppeal.fee)} />
+            <Row k="Decision" v={`${taxAppeal.months} mo · ${(taxAppeal.odds * 100).toFixed(0)}%`} />
+          </div>
+          <button className="btn" style={{ marginTop: 8 }} disabled={game.cash < taxAppeal.fee}
+            title={game.cash < taxAppeal.fee ? `Fee ${usd(taxAppeal.fee)} · cash ${usd(game.cash)}` : undefined}
+            onClick={() => useStore.getState().appealTax(bbl)}>
+            Appeal the assessment · {usd(taxAppeal.fee)}
+          </button>
+          <ShortBy need={taxAppeal.fee} have={game.cash} cash />
+          <div className="hint">
+            Fee non-refundable. If denied: assessment unchanged, 3-yr wait to refile.
+          </div>
+        </div>
+      ) : null);
   return (
     <div className="prop-page">
       {/* SIX TILES, THEN ONE LINE (UI clean-up, 2026-11). The header was twelve
@@ -269,38 +305,8 @@ export function PropertyPage() {
       {/* THE TAX APPEAL IS AN OPPORTUNITY, NOT AN EMERGENCY. It sat above the
           tab bar with the default desk, so every tab of a freshly bought
           building opened on a five-row appeal quote. Taxes are an operating
-          line; it lives on Operations (Overview for a lot with no building). */}
-      {active === appealTab && (h?.taxAppeal ? (
-        <div className="page-section">
-          <div className="page-section-head">Assessment under appeal</div>
-          <div className="grid">
-            <Row k="Tax roll" v={usd(h.taxAppeal.assessedAtFile)} />
-            <Row k="Filed value" v={usd(h.taxAppeal.target)} strong />
-            <Row k="Decision" v={monthLabel(h.taxAppeal.decideM)} />
-            <Row k="Odds as filed" v={`${(h.taxAppeal.odds * 100).toFixed(0)}%`} />
-          </div>
-        </div>
-      ) : taxAppeal ? (
-        <div className="page-section">
-          <div className="page-section-head">Property-tax appeal</div>
-          <div className="grid">
-            <Row k="Tax assessment" v={usd(taxAppeal.assessed)} bad />
-            <Row k="Market value" v={usd(taxAppeal.target)} strong />
-            <Row k="Potential annual saving" v={usd(taxAppeal.annualSavings)} />
-            <Row k="Appraisal + counsel" v={usd(taxAppeal.fee)} />
-            <Row k="Decision" v={`${taxAppeal.months} mo · ${(taxAppeal.odds * 100).toFixed(0)}%`} />
-          </div>
-          <button className="btn" style={{ marginTop: 8 }} disabled={game.cash < taxAppeal.fee}
-            title={game.cash < taxAppeal.fee ? `Fee ${usd(taxAppeal.fee)} · cash ${usd(game.cash)}` : undefined}
-            onClick={() => useStore.getState().appealTax(bbl)}>
-            Appeal the assessment · {usd(taxAppeal.fee)}
-          </button>
-          <ShortBy need={taxAppeal.fee} have={game.cash} cash />
-          <div className="hint">
-            Fee non-refundable. If denied: assessment unchanged, 3-yr wait to refile.
-          </div>
-        </div>
-      ) : null)}
+          line; it closes the Rent roll & ops tab (Overview for a lot with no building). */}
+      {active === appealTab && !built && appeal}
       {active === "history" && (
         <div className="page-section">
           <div className="page-section-head">Property history</div>
@@ -376,6 +382,7 @@ export function PropertyPage() {
       <div className="prop-cols">
         <ParcelPanel embedded tab={active} memo={built} />
       </div>
+      {active === appealTab && built && appeal}
     </div>
   );
 }

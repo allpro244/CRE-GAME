@@ -822,8 +822,30 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
     bids.push({ r, max, bid, uw, afford });
   } });
+  // EACH BIDDER SHADES AGAINST THE BIDDERS, NOT THE ROOM (2026-12-01). The
+  // first-price shade (SHADE / n, Vickrey 1961) counts the bidders in the
+  // sale; it was read off `room` — every firm that heard of the deed and whose
+  // mandate allows it, ~25 in a town — while only the 3-10 that value it and
+  // can fund it bid. Shading against 25 put each bid 0.3-0.7% under the firm's
+  // own walk-away (measured on the player's listings, seed 12007), so a
+  // seller's counter one per cent over a bid was past every buyer's number
+  // and was never taken (owner: "they pretty much never accept counters").
+  // The firms that bid are the competition each one is told about; the bids
+  // are re-shaded for that count, and each stays one the firm can fund. A
+  // lower bid keeps every test above (the covenant, the desk's room, the
+  // pursuits margin), so the set of bidders does not change. Open outcry
+  // does not shade. [D: the same derivation, its n read correctly.]
+  const nb = bids.length;
+  if (!li.open && nb > 0 && nb < n) {
+    for (const b of bids) {
+      const want = shadedBid(b.max, nb);
+      const aff = b.afford ?? want;
+      const bid = Math.round((aff >= want ? want : Math.min(b.bid, aff)) / 1000) * 1000;
+      if (bid > 0 && bid < b.bid) b.bid = bid;
+    }
+  }
   bids.sort((x, y) => y.bid - x.bid);
-  return { bids, n, view };
+  return { bids, n: li.open ? n : Math.max(1, nb), view };
 }
 
 /**

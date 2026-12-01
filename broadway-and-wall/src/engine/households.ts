@@ -1651,8 +1651,16 @@ function settleDoors(): void {
   for (const d of DOORS.values()) {
     if (!d.h.length) continue;
     d.h.sort((p, q) => q - p);
-    const flats = Math.max(1, Math.ceil(d.u));
-    const top = d.h.length > flats ? Math.max(d.a, d.h[flats]) : d.a;
+    // A POSTED PRICE, NOT AN AUCTION (2026-12-01). With more yes than flats the
+    // landlord learned the runner-up's limit (a Vickrey price) and asked it
+    // next month: one flat free and a few leads a month ratcheted every block
+    // to the budget of its best lead or two in a quarter (measured, seed
+    // 12007: asks 18-24% over market while the median card sat 45-60% under),
+    // and the island's flats swung 24-44% a year. A flat is let at its posted
+    // rent to the first applicant who qualifies; the landlord learns how many
+    // said yes, not what they would have paid. What lifts an ask is the price
+    // of the other flats on its leads' lists (their cards) and how fast it lets.
+    const top = d.a;
     for (const b of d.h) d.x.push(+Math.min(b, top).toFixed(4));
     d.h = [];
   }

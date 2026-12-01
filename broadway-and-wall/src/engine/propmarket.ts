@@ -44,7 +44,7 @@ import { underwrittenGrowthPct, dollarLevel, RENT_BASE, CAP_BASE } from "./marke
 import {
   assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue,
   marketAppraisal, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf,
-  useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, DEV_MARGIN, residualScheme, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr,
+  useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, DEV_MARGIN, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr,
   leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf,
   locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M,
 } from "./value";
@@ -455,9 +455,26 @@ export function maxPrice(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<t
  * working reserve use up the account and the corporate line — the same tests
  * closingFinance puts it through at the table.
  */
+/**
+ * A firm's room on its line (rivals.ts lineRoom), read once per firm while the
+ * street's rounds are only being asked (perf, 2026-12-01). `pursuits` puts every
+ * listing in town to every firm in raw rounds, and a raw round reads the books
+ * and writes none — so the line a firm could draw is the same number at every
+ * listing, and was being worked out (two lender quotes and a bank's book) once
+ * per listing per firm. Outside that scope it is asked fresh, as before.
+ */
+let ROOM_MEMO: Map<Rival, number> | null = null;
+function roomOf(s: GameState, r: Rival): number {
+  const hit = ROOM_MEMO?.get(r);
+  if (hit !== undefined) return hit;
+  const v = lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0);
+  ROOM_MEMO?.set(r, v);
+  return v;
+}
+
 export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: DealView, b: Bidder): number {
   const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-  const room = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
+  const room = Math.max(0, roomOf(s, r));
   // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
   const avail = r.cash - contractedEquity(s, parcels, r, v.bbl) + dealCallable(s, r) + room - reserve;
   if (!(avail > 0)) return 0;
@@ -593,10 +610,14 @@ function pursuits(s: GameState, parcels: ParcelTable, opening = false): Map<stri
   PURSUIT.set(s, { m: s.month, by, rooms });
   const firms = livingRivals(s).filter((r) => r.sheet && !r.stressMs && r.failedM === undefined && r.homeBy === undefined);
   for (const r of firms) by.set(r.id, { k: dealRoom(s, r), keep: [], out: new Set() });
-  for (const li of s.listings ?? []) {
-    const rm = rawRoom(s, parcels, li, opening);
-    if (rm) rooms.push(rm);
-  }
+  const outer = ROOM_MEMO;
+  ROOM_MEMO = outer ?? new Map();
+  try {
+    for (const li of s.listings ?? []) {
+      const rm = rawRoom(s, parcels, li, opening);
+      if (rm) rooms.push(rm);
+    }
+  } finally { ROOM_MEMO = outer; }
   settleRooms(by, rooms);
   return by;
 }
@@ -2009,13 +2030,13 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
     const sk = `${rec.bbl}|${mult.toFixed(3)}`;
     const c = bankMemo.scheme.get(sk);
     if (c !== undefined) return { psf: c };
-    const sc = residualScheme(rec, e, mult);
+    const sc = residualSchemeLive(rec, e, mult);
     const psf = sc?.psf ?? 0;
     bankMemo.scheme.set(sk, psf);
     return { psf, use: sc?.use as BuiltClass | undefined };
   };
   // the lot's natural use: today's best scheme, or the use closest to covering its cost
-  const now = residualScheme(rec, e, 1);
+  const now = residualSchemeLive(rec, e, 1);
   let use: BuiltClass | undefined = now?.psf && now.psf > 0 ? now.use as BuiltClass : undefined;
   if (!use && now?.all?.length) use = [...now.all].sort((a, b) => b.psf - a.psf)[0].use;
   const k: BuiltClass = use && (K as string[]).includes(use) ? use : "multifamily";
@@ -2121,7 +2142,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     const max = landMaxPrice(s, r, rec);
     if (!(max > 0)) continue;
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-    const room$ = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
+    const room$ = Math.max(0, roomOf(s, r));
     const avail = r.cash - contractedEquity(s, parcels, r, rec.bbl) + room$ - reserve;
     if (!(avail > 0)) continue;
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);

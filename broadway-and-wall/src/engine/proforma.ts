@@ -567,6 +567,27 @@ function groundFloorResidualPsf(rec: ParcelRecord, econ: Econ, u: BuiltClass, fl
 }
 /** A foot of ground floor let as `u` here: effective rent at the address x stabilised occupancy, capitalised, less the income its lease-up gives up. */
 function groundFloorValuePsf(rec: ParcelRecord, econ: Econ, u: BuiltClass): number {
+  const sc = RESIDUAL_SCOPE;
+  if (sc && sc.rec === rec && sc.econ === econ) return (sc.gf[u] ??= groundFloorValuePsfOf(rec, econ, u));
+  return groundFloorValuePsfOf(rec, econ, u);
+}
+/**
+ * ONE LOT'S RESIDUAL, HELD STILL (perf, 2026-12-01). The land residual
+ * (value.ts residualCore) runs this pro forma for every height of every use
+ * on one lot against one market, and nothing in it writes either. A few of
+ * its terms are functions of the lot and the market alone — what a foot of
+ * ground floor is worth here, the land desk's carry rate — and were worked
+ * out again for every scheme. Inside the scope they are worked out once, on
+ * the same objects, by the same code: the same numbers.
+ */
+type ResidualScope = { rec: ParcelRecord; econ: Econ; gf: Partial<Record<BuiltClass, number>>; carryOn: unknown; carry: number };
+let RESIDUAL_SCOPE: ResidualScope | null = null;
+export function inResidualScope<T>(rec: ParcelRecord, econ: Econ, fn: () => T): T {
+  const outer = RESIDUAL_SCOPE;
+  RESIDUAL_SCOPE = { rec, econ, gf: {}, carryOn: undefined, carry: 0 };
+  try { return fn(); } finally { RESIDUAL_SCOPE = outer; }
+}
+function groundFloorValuePsfOf(rec: ParcelRecord, econ: Econ, u: BuiltClass): number {
   const rent = (econ.effRentIdx?.[u] ?? econ.rentIdx?.[u] ?? 0) * locationRentMult(rec, econ, u);
   const fwd = forwardVacancy(econ, u);
   const noi = rent * (1 - stabilisedVacancy(econ, u, fwd));
@@ -901,6 +922,14 @@ function underwritingEconOf(econ: Econ, rentMult: number): Econ {
  * sits in the basis the yield is measured on, not in the budget.
  */
 export function landCarryRatePa(econ: Pick<Econ, "indexRate"> & Partial<Pick<Econ, "deskPx" | "taxMult">>): number {
+  const sc = RESIDUAL_SCOPE;
+  if (sc && sc.econ === econ) {
+    if (sc.carryOn !== econ) { sc.carry = landCarryRatePaOf(econ); sc.carryOn = econ; }
+    return sc.carry;
+  }
+  return landCarryRatePaOf(econ);
+}
+function landCarryRatePaOf(econ: Pick<Econ, "indexRate"> & Partial<Pick<Econ, "deskPx" | "taxMult">>): number {
   const idx = (econ.indexRate ?? 5.4) / 100;
   const land = constructionRatePct(econ, undefined, 0, "land") / 100;
   return LAND_ADVANCE * land + (1 - LAND_ADVANCE) * idx + idleLandCarryRate(econ);
@@ -930,6 +959,12 @@ export function landCarryFactor(months: number, econ: Parameters<typeof landCarr
 export const EXTERIOR_CLOSURE_SHARE = 0.15;
 
 export interface ProFormaInput {
+  /**
+   * The land residual's call (value.ts residualCore): it reads the totals and
+   * not the NOI's line items, so those are not drawn (perf; `noiLines` on the
+   * result is then undefined). Changes no number the residual reads.
+   */
+  lean?: boolean;
   use: DevUse;
   floors: number;
   coverage: number;
@@ -1306,7 +1341,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // office stock lets into the glut it creates — is its feet in the space on
   // offer: the lease-up clock and the stabilised occupancy above.)
   const marketStabNoi = noiYr(asBuilt, uw, "good", true, undefined, stabOccOf);
-  const stabLines = noiLines(asBuilt, uw, "good", true, undefined, stabOccOf);
+  const stabLines = (o.lean ? undefined : noiLines(asBuilt, uw, "good", true, undefined, stabOccOf)) as ReturnType<typeof noiLines>;
   let stabNoi = marketStabNoi;
   if (btsShare > 0 && bts) {
     const opex = overMix(mix, (u) => opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u));

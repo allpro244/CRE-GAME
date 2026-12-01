@@ -10,7 +10,7 @@ import type { ConstructionQuote } from "./proforma";
 import { blend, blendBy, commercialShare, uses, useSf } from "./mix";
 import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct } from "./market";
 import { gpInterestInFund } from "./fund";
-import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost } from "./proforma";
+import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope } from "./proforma";
 import { productOf, PRODUCT_TYPES, PRODUCT_KEYS, layoutProduct, type ProductKey } from "./products";
 import { homeLotBidPsf } from "./homeprice";
 import { GROCER_SALES } from "./grocerHook";
@@ -843,6 +843,28 @@ export function residualScheme(rec: ParcelRecord, econ: Econ, rentMult = 1): Res
   return residualCore(rec, econ, rentMult, null).best;
 }
 
+/**
+ * `residualScheme` on the live market, through the land memo (perf, 2026-12-01):
+ * at today's rents the scheme `readLand` already solved for this lot is handed
+ * back, and at any other rent the market's shared underwriting and quotes are
+ * reused (`LandCtx`). The same numbers as `residualScheme` — the cache carries
+ * only work that is a function of the market and the lot, cleared with them.
+ * For readers on the live econ only: a hypothetical econ (refreshLandQueue's
+ * `bare`) would clear the memo on every call, and stays on `residualScheme`.
+ */
+export function residualSchemeLive(rec: ParcelRecord, econ: Econ, rentMult = 1): ResidualScheme | null {
+  if (!rec.lotArea) return null;
+  if (rentMult === 1) {
+    const m = landMemoFor(rec, econ);
+    if (m.now !== undefined && residualGateHolds(m.nowAt!, econ)) return m.now.best;
+    const core = residualCore(rec, econ, 1, LAND_CTX);
+    m.now = core; m.nowAt = residualGate(econ);
+    return core.best;
+  }
+  syncLandMemos(econ);
+  return residualCore(rec, econ, rentMult, LAND_CTX).best;
+}
+
 /** The development option on this lot (see `LandOption`); null where nothing can be built. */
 export function landOption(rec: ParcelRecord, econ: Econ): LandOption | null {
   return residualCore(rec, econ, 1, null).opt;
@@ -858,6 +880,9 @@ type ResidualCore = { best: ResidualScheme | null; opt: LandOption | null };
  * still carries the right to wait for the day it can).
  */
 function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null): ResidualCore {
+  return inResidualScope(rec, econ, () => residualCoreOf(rec, econ, rentMult, ctx));
+}
+function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null): ResidualCore {
   const none: ResidualCore = { best: null, opt: null };
   if (!rec.lotArea) return none;
   // The envelope you can actually reach, not the one the zoning text allows.
@@ -940,6 +965,8 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
       : far;
     const choices = residualFloorChoices(use, farUse);
     if (!choices.length) continue;
+    // the site's cost for this use, the same for every height: asked once, not once a scheme
+    const custom = { costMult: recCostMult(rec, use) };
 
     let bestForUse = -Infinity;
     for (const { floors, coverage } of choices) {
@@ -978,9 +1005,9 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
       // A site's advantages are capitalised into what it sells for (Ricardo):
       // the same cost on both sides of the trade.
       const pf = developmentProForma(rec, econ, {
-        use, floors, coverage, contract: "gmp", spec: 0.5,
+        use, floors, coverage, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: farUse, asIfVacant: true, rentMult, uw,
-        quote, custom: { costMult: recCostMult(rec, use) },
+        quote, custom,
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
@@ -1021,7 +1048,7 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
       if (!layoutProduct(p, rec.lotArea)) continue;
       const draw = p.tradeRadiusM && p.anchors.length ? rec.tradeDraw?.[p.tradeRadiusM] : undefined;
       const pf = developmentProForma(rec, econ, {
-        use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5,
+        use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: far, asIfVacant: true, rentMult, uw, quote,
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       });

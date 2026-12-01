@@ -5873,7 +5873,45 @@ export function isVacantLandLoanCollateral(
 export function ownedHoldingValueFromRec(
   s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
 ): number {
+  // THE YEAR'S APPRAISAL (owner, 2026-12-01: "all appraisals should
+  // recalculate in December-January, no other time"): struck in January and
+  // held; a deed acquired since carries what it cost until its first January.
+  const y = Math.floor(s.month / 12);
+  if (h.yrApprY === y && h.yrApprV !== undefined) return h.yrApprV;
+  if (h.yrApprY === undefined && (h.costBasis ?? 0) > 0) return h.costBasis;
+  return liveHoldingValue(s, rec, h, parcels);
+}
+/** The deed's value on today's market (what January's appraisal strikes). */
+export function liveHoldingValue(
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
+): number {
   return ownedValueParts(s, rec, h, parcels).value * (h.groundLeased ? 1 : marketAdj(s, rec));
+}
+
+/**
+ * JANUARY: THE YEAR'S APPRAISALS (owner, 2026-12-01). Every deed of the
+ * player's is appraised on the day's market and holds that figure all year
+ * (ownedHoldingValueFromRec), and the county strikes its assessment roll for
+ * the street's buildings, the value its property tax is levied on all year
+ * (leasing.ts expenseLoadPsf) — the way an annual assessment date and an
+ * annual appraisal work [S: assessment dates are annual in every US state].
+ * The street's buildings were re-valued every month for their tax bill alone.
+ */
+export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): void {
+  const y = Math.floor(s.month / 12);
+  for (const h of Object.values(s.holdings ?? {})) {
+    const rec = resolveRec(parcels, s, h.bbl);
+    if (!rec) continue;
+    h.yrApprV = Math.round(liveHoldingValue(s, rec, h, parcels));
+    h.yrApprY = y;
+  }
+  const roll: Record<string, number> = {};
+  for (const bbl of Object.keys(s.econ.streetRolls ?? {})) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+    roll[bbl] = Math.round(assetValue(rec, s.econ, initialCondition(rec)));
+  }
+  s.econ.assessRoll = roll;
 }
 
 /**

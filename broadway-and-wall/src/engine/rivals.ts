@@ -57,7 +57,7 @@ import { FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
-import { dealView, maxPrice, bidderOf, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING } from "./propmarket";
+import { shortSaleFloor, dealView, maxPrice, bidderOf, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING } from "./propmarket";
 import { why } from "./why";
 import { beliefOf, beliefSignals } from "./beliefs";
 import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE } from "./tax";
@@ -5167,6 +5167,47 @@ function callCapital(s: GameState, r: Rival, want: number): number {
  * back, which costs no cash and takes the loan with it.
  */
 
+/**
+ * A SHORT SALE, WITH THE LENDER'S CONSENT (owner, 2026-12-01: "finish the
+ * short sales"). A firm whose building no longer covers its loan cannot raise
+ * cash by selling it, but it can stop the bleeding: the sale retires the loan,
+ * its interest and the building's running loss, and on non-recourse paper the
+ * shortfall is the lender's (rivalDebt.ts settleSale). The lender consents
+ * when the room pays more than it would net by foreclosing (propmarket.ts
+ * shortSaleFloor) — so the deed goes on the tape at that floor, marked as the
+ * motivated sale it is. Returns whether it listed. `only` restricts it to one
+ * deed (a balloon that has come due).
+ */
+function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: string): boolean {
+  let pick: { bbl: string; rec: ParcelRecord; v: number; floor: number; carry: number } | null = null;
+  for (const bbl of only ? [only] : r.bbls) {
+    if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+    const row = rowOn(s, r, bbl);
+    if (!row) continue;
+    const { v, noi } = markAsset(s, r, rec, true);
+    const floor = shortSaleFloor(s, r, rec, bbl, v, noi);
+    if (floor === undefined) continue;
+    // the room must clear the lender's floor, or the lender forecloses instead
+    if (forcedSalePrice(s, parcels, rec, bbl, v) < floor) continue;
+    // the building that bleeds most: its income less the interest on its loan
+    const carry = noi - row.balance * (row.ratePct ?? 0) / 100;
+    if (!pick || carry < pick.carry) pick = { bbl, rec, v, floor, carry };
+  }
+  if (!pick) return false;
+  const round = (x: number) => Math.round(Math.max(0, x) / 1000) * 1000;
+  s.listings.push({
+    bbl: pick.bbl, ask: round(Math.max(pick.floor, pick.v)), reserve: round(pick.floor),
+    listedM: s.month, expiresM: s.month + 8, sellerId: r.id, reason: "deleverage", distress: true,
+  });
+  s.news.unshift({
+    q: s.month, kind: "deal", bbl: pick.bbl,
+    text: `${r.name} lists ${pick.rec.address} as a short sale — the loan is more than the building is worth, and its lender will take ${money(round(pick.floor))} rather than foreclose.`,
+  });
+  return true;
+}
+
 function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: number): boolean {
   // Selling under duress gives away how much pain the firm will take.
   observe(s, r, sheetOf(r), ["panic"], 0.5);
@@ -5692,6 +5733,13 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     if (onTape && (held !== undefined ? s.month < held + 8 : ext === undefined || s.month < ext + 8)) continue;   // on the market; the desk waits
     if (!onTape && held === undefined && disposalNet(s, r, bbl, forcedSalePrice(s, parcels, rec, bbl, v)) > 0) {
       listUnderDuress(s, parcels, r, bbl, rec);
+      setExtended(r, bbl, s.month + 6);
+      (r.balloonSale ??= {})[bbl] = s.month;
+      continue;
+    }
+    // 5b. ...OR SHORT-SELL IT, where there is no equity but the room still
+    //     beats what the lender would net from the keys (listShortSale).
+    if (!onTape && held === undefined && listShortSale(s, parcels, r, bbl)) {
       setExtended(r, bbl, s.month + 6);
       (r.balloonSale ??= {})[bbl] = s.month;
       continue;
@@ -6348,8 +6396,10 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     if (!r.stressMs && !r.rules?.includes("neverSells")) {
       if (mustSell && s.month % 3 === 0) {
         // The WEAKEST ticket: lowest mark yield, off-mandate classes first.
-        let pick: string | null = null;
-        let worst = Infinity;
+        // ...that a buyer can actually take: its reservation (the loan, or on
+        // an underwater one the lender's short-sale floor) at or under what it
+        // is worth. A floor over the building is a listing nobody meets.
+        const cands: { b: string; score: number }[] = [];
         for (const b of r.bbls) {
           if (s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
           const recB = resolveRec(parcels, s, b);
@@ -6357,10 +6407,15 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
           const vB = Math.max(1, assetValue(recB, s.econ, assetGrade(r, recB)));
           const noiB = Math.max(0, noiAfterTaxYr(recB, s.econ, assetGrade(r, recB), vB));
           const offMandate = st.classes && !st.classes.includes(recB.class) ? -0.04 : 0;
-          const score = noiB / vB + offMandate;
-          if (score < worst) { worst = score; pick = b; }
+          cands.push({ b, score: noiB / vB + offMandate });
         }
-        if (pick) toSell.push(pick);
+        cands.sort((a, b) => a.score - b.score);
+        for (const c of cands) {
+          const recB = resolveRec(parcels, s, c.b)!;
+          const vB = conveyedValue(s, recB, c.b, false, assetGrade(r, recB));
+          const t = sellerTerms(s, r, recB, c.b, vB, lev > st.maxLtv ? "forced" : "voluntary", assetGrade(r, recB));
+          if (vB > 0 && t.reserve <= vB) { toSell.push(c.b); break; }
+        }
       }
       for (const b of r.bbls) {
         // A firm harvesting its book (strategy.ts) reviews every quarter: it
@@ -6560,7 +6615,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       // 2. SELL SOMETHING. The one that covers the hole, not one drawn out of a
       //    hat — see marketAssetToRaise for what the old random pick cost.
       if (r.cash < 0 && r.stressMs % 2 === 0 && r.bbls.length) {
-        marketAssetToRaise(s, parcels, r, need);
+        // and where no sale raises cash, shed the building that bleeds most as a short sale
+        if (!marketAssetToRaise(s, parcels, r, need)) listShortSale(s, parcels, r);
       }
       // 3. HAND ONE BACK once the desks have filed. This is the move that stops
       //    the spiral: a forced sale at seventy-eight cents retires debt at par

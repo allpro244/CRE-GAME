@@ -1734,10 +1734,13 @@ const LAND_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industri
 const LAND_MKT_LEN = LAND_SCALARS.length + LAND_DICTS.length * (1 + LAND_CLASSES.length);
 
 function landMarketMatches(econ: Econ): boolean {
+  if (LAND_MKT && LAND_FAST && landMarketSame(econ, LAND_MKT)) return true;
+  if (!LAND_MKT) { landMarketRead(econ, LAND_MKT = new Array(LAND_MKT_LEN), false); return false; }
+  return landMarketRead(econ, LAND_MKT, true);
+}
+/** Read the market into `snap`; true when it was `same` and every field matched what `snap` held. */
+function landMarketRead(econ: Econ, snap: unknown[], same: boolean): boolean {
   const e = econ as unknown as Record<string, unknown>;
-  let snap = LAND_MKT;
-  let same = snap !== null;
-  if (!snap) snap = LAND_MKT = new Array(LAND_MKT_LEN);
   let i = 0;
   for (const k of LAND_SCALARS) {
     const v = e[k];
@@ -1757,6 +1760,102 @@ function landMarketMatches(econ: Econ): boolean {
   }
   return same;
 }
+/**
+ * THE SAME TEST, UNROLLED (perf, 2026-12-01): `landMarketMatches` runs on every
+ * land read, thousands a month, and the loop above reads the econ by computed
+ * key. This reads the same fields by name and only compares; on any miss the
+ * loop above re-reads the market. It must list exactly LAND_SCALARS, LAND_DICTS
+ * and LAND_CLASSES in their order: `LAND_FAST` proves that at load against the
+ * loop (every field, moved one at a time, must be seen), and the loop alone is
+ * used if it ever disagrees — so a field added to the lists and not here costs
+ * speed, never a stale price.
+ */
+function landMarketSame(econ: Econ, s: unknown[]): boolean {
+  const e = econ as unknown as Record<string, Record<string, unknown> | undefined | null>;
+  const is = Object.is;
+  if (!(is(s[0], e.locIdxMean)
+    && is(s[1], e.landIdx)
+    && is(s[2], e.cpi)
+    && is(s[3], e.infillShare)
+    && is(s[4], e.costIdx)
+    && is(s[5], e.indexRate)
+    && is(s[6], e.landComps)
+    && is(s[7], e.landSeedW)
+    && is(s[8], e.locIdxDevP90)
+    && is(s[9], e.creditIdx)
+    && is(s[10], e.phase)
+    && is(s[11], e.constructionAppetite)
+    && is(s[12], e.vintageMean)
+    && is(s[13], e.homesStamp)
+    && is(s[14], e.wageIdx)
+    && is(s[15], e.population)
+    && is(s[16], e.homesG12)
+    && is(s[17], e.priceLevel)
+    && is(s[18], e.growthStamp)
+    && is(s[19], e.taxMult)
+    && is(s[20], e.govStamp))) return false;
+  let d: Record<string, unknown> | undefined | null;
+  d = e.locIdxMeanBy;
+  if (s[21] !== (d ? 1 : 0) || !(is(s[22], d?.office) && is(s[23], d?.retail) && is(s[24], d?.multifamily) && is(s[25], d?.industrial))) return false;
+  d = e.cityVac;
+  if (s[26] !== (d ? 1 : 0) || !(is(s[27], d?.office) && is(s[28], d?.retail) && is(s[29], d?.multifamily) && is(s[30], d?.industrial))) return false;
+  d = e.structTight;
+  if (s[31] !== (d ? 1 : 0) || !(is(s[32], d?.office) && is(s[33], d?.retail) && is(s[34], d?.multifamily) && is(s[35], d?.industrial))) return false;
+  d = e.sublet;
+  if (s[36] !== (d ? 1 : 0) || !(is(s[37], d?.office) && is(s[38], d?.retail) && is(s[39], d?.multifamily) && is(s[40], d?.industrial))) return false;
+  d = e.stock;
+  if (s[41] !== (d ? 1 : 0) || !(is(s[42], d?.office) && is(s[43], d?.retail) && is(s[44], d?.multifamily) && is(s[45], d?.industrial))) return false;
+  d = e.pipeline;
+  if (s[46] !== (d ? 1 : 0) || !(is(s[47], d?.office) && is(s[48], d?.retail) && is(s[49], d?.multifamily) && is(s[50], d?.industrial))) return false;
+  d = e.classDrvTrend;
+  if (s[51] !== (d ? 1 : 0) || !(is(s[52], d?.office) && is(s[53], d?.retail) && is(s[54], d?.multifamily) && is(s[55], d?.industrial))) return false;
+  d = e.landQueue;
+  if (s[56] !== (d ? 1 : 0) || !(is(s[57], d?.office) && is(s[58], d?.retail) && is(s[59], d?.multifamily) && is(s[60], d?.industrial))) return false;
+  d = e.rentIdx;
+  if (s[61] !== (d ? 1 : 0) || !(is(s[62], d?.office) && is(s[63], d?.retail) && is(s[64], d?.multifamily) && is(s[65], d?.industrial))) return false;
+  d = e.effRentIdx;
+  if (s[66] !== (d ? 1 : 0) || !(is(s[67], d?.office) && is(s[68], d?.retail) && is(s[69], d?.multifamily) && is(s[70], d?.industrial))) return false;
+  d = e.rentExp;
+  if (s[71] !== (d ? 1 : 0) || !(is(s[72], d?.office) && is(s[73], d?.retail) && is(s[74], d?.multifamily) && is(s[75], d?.industrial))) return false;
+  d = e.capRate;
+  if (s[76] !== (d ? 1 : 0) || !(is(s[77], d?.office) && is(s[78], d?.retail) && is(s[79], d?.multifamily) && is(s[80], d?.industrial))) return false;
+  d = e.capFit;
+  if (s[81] !== (d ? 1 : 0) || !(is(s[82], d?.office) && is(s[83], d?.retail) && is(s[84], d?.multifamily) && is(s[85], d?.industrial))) return false;
+  d = e.locRisk;
+  if (s[86] !== (d ? 1 : 0) || !(is(s[87], d?.office) && is(s[88], d?.retail) && is(s[89], d?.multifamily) && is(s[90], d?.industrial))) return false;
+  d = e.occupied;
+  if (s[91] !== (d ? 1 : 0) || !(is(s[92], d?.office) && is(s[93], d?.retail) && is(s[94], d?.multifamily) && is(s[95], d?.industrial))) return false;
+  d = e.absorb12;
+  if (s[96] !== (d ? 1 : 0) || !(is(s[97], d?.office) && is(s[98], d?.retail) && is(s[99], d?.multifamily) && is(s[100], d?.industrial))) return false;
+  d = e.turnMeas;
+  if (s[101] !== (d ? 1 : 0) || !(is(s[102], d?.office) && is(s[103], d?.retail) && is(s[104], d?.multifamily) && is(s[105], d?.industrial))) return false;
+  d = e.pool;
+  if (s[106] !== (d ? 1 : 0) || !(is(s[107], d?.office) && is(s[108], d?.retail) && is(s[109], d?.multifamily) && is(s[110], d?.industrial))) return false;
+  d = e.darkSf;
+  if (s[111] !== (d ? 1 : 0) || !(is(s[112], d?.office) && is(s[113], d?.retail) && is(s[114], d?.multifamily) && is(s[115], d?.industrial))) return false;
+  d = e.landSigma;
+  if (s[116] !== (d ? 1 : 0) || !(is(s[117], d?.office) && is(s[118], d?.retail) && is(s[119], d?.multifamily) && is(s[120], d?.industrial))) return false;
+  return true;
+}
+const LAND_FAST: boolean = (() => {
+  const base = (): Record<string, unknown> => {
+    const e: Record<string, unknown> = {};
+    let n = 1;
+    for (const k of LAND_SCALARS) e[k] = n++;
+    for (const k of LAND_DICTS) { const d: Record<string, unknown> = {}; for (const u of LAND_CLASSES) d[u] = n++; e[k] = d; }
+    return e;
+  };
+  const snap = new Array(LAND_MKT_LEN);
+  landMarketRead(base() as unknown as Econ, snap, false);
+  if (!landMarketSame(base() as unknown as Econ, snap)) return false;
+  const moved = (f: (e: Record<string, unknown>) => void): boolean => { const e = base(); f(e); return !landMarketSame(e as unknown as Econ, snap); };
+  for (const k of LAND_SCALARS) if (!moved((e) => { e[k] = -1; })) return false;
+  for (const k of LAND_DICTS) {
+    if (!moved((e) => { e[k] = undefined; })) return false;
+    for (const u of LAND_CLASSES) if (!moved((e) => { (e[k] as Record<string, unknown>)[u] = -1; })) return false;
+  }
+  return true;
+})();
 
 /**
  * WHAT EVERY LOT'S RESIDUAL SHARES WHILE THE MARKET STANDS STILL. Valid only

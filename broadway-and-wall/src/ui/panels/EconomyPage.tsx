@@ -5,7 +5,8 @@ import { useMasonry } from "@/ui/useMasonry";
 import type { Econ } from "@/engine/types";
 import { useStore } from "@/state/store";
 import { monthLabel, START_YEAR } from "@/engine/types";
-import { LEASE_BASIS, netEquivalentRent, classExpensePsf, grossRent } from "@/engine/value";
+import { LEASE_BASIS, netEquivalentRent, classExpensePsf, grossRent, resolveRec, scoreParts, buildingGrade, marketRentPsfYr, initialCondition } from "@/engine/value";
+import { derive } from "@/ui/derive";
 import { classBuildCostPsfRentable } from "@/engine/dev";
 import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
 import { capitalRatio, targetCapital } from "@/engine/lenders";
@@ -538,6 +539,20 @@ export function EconomyPage() {
   const parcels = useStore((s) => s.parcels)!;
   const bbls = useStore((s) => s.bbls);
   const e = game.econ;
+  // market rent by grade, every standing building, once a month
+  const gradeRents = derive(game.econ, "gradeRents", () => {
+    const acc: Record<string, Record<string, { sf: number; r: number }>> = {};
+    for (const bbl of Object.keys(parcels)) {
+      const rec = resolveRec(parcels, game, bbl);
+      if (!rec || !(rec.bldgArea > 0) || !["office", "retail", "multifamily", "industrial"].includes(rec.class)) continue;
+      const gr = buildingGrade(scoreParts(rec, game.econ).score);
+      const a = ((acc[rec.class] ??= {})[gr] ??= { sf: 0, r: 0 });
+      a.sf += rec.bldgArea; a.r += marketRentPsfYr(rec, game.econ, initialCondition(rec)) * rec.bldgArea;
+    }
+    const out: Record<string, Partial<Record<"C" | "B" | "A" | "Trophy", number>>> = {};
+    for (const [k, gs] of Object.entries(acc)) { out[k] = {}; for (const [gr, a] of Object.entries(gs)) if (a.sf > 0) out[k][gr as "C"] = a.r / a.sf; }
+    return out;
+  }, [game.month, parcels]);
   const hist = e.history ?? [];
   // A fifth stance joins the four classes: "general" swaps the class detail
   // for the city itself — the six series every rent in the game is downstream
@@ -926,23 +941,19 @@ export function EconomyPage() {
                   <span className={"cl-fig-v mono" + (pipe > 0.05 ? " neg" : "")}>{(pipe * 100).toFixed(1)}%</span>
                 </div>
                 {/* RENT BY BUILDING GRADE (owner, 2026-12-01): one number per
-                    class hides a two-tier market, so the asking rent is read
-                    by grade off the town's own band rents (econ.bands, the
-                    comps' read by quality band: value.ts scoreRentMult),
-                    stock-weighted within each grade. C under 50, B 50-71,
-                    A 72-89, Trophy 90+ (value.ts buildingGrade). */}
+                    class hides a two-tier market. Each grade's market rent
+                    ($/sf/yr) is the space-weighted mean over every standing
+                    building of the class (value.ts marketRentPsfYr at its
+                    score's grade, buildingGrade: C under 50, B 50-71, A 72-89,
+                    Trophy 90+). The band swings alone (econ.bands) are what is
+                    left after the address is priced, not a rent. */}
                 {(() => {
-                  const bk = e.bands?.[k as keyof typeof e.bands];
-                  if (!bk) return null;
-                  const grades: [string, number, number][] = [["C", 0, 4], ["B", 5, 6], ["A", 7, 8], ["Trophy", 9, 9]];
-                  const parts = grades.map(([g, lo, hi]) => {
-                    let w = 0, x = 0;
-                    for (let b = lo; b <= hi; b++) { const st = bk.stock[b] ?? 0; if (st > 0) { w += st; x += st * (bk.rent[b] ?? 1); } }
-                    return w > 0 ? `${g} $${(e.rentIdx[k] * x / w).toFixed(0)}` : null;
-                  }).filter(Boolean);
+                  const byGrade = gradeRents[k];
+                  if (!byGrade) return null;
+                  const parts = (["C", "B", "A", "Trophy"] as const).map((gr) => byGrade[gr] ? `${gr} $${byGrade[gr]!.toFixed(0)}` : null).filter(Boolean);
                   if (!parts.length) return null;
                   return (
-                    <div className="cl-fig" style={{ gridColumn: "1 / -1" }} title="Asking rent by building grade, $/sf/yr: what the town's leases sign at for each grade of building, weighted by the space in it">
+                    <div className="cl-fig" style={{ gridColumn: "1 / -1" }} title="Market rent by building grade, $/sf/yr: every standing building of the class, weighted by its space. Grade is the score a tenant shops on: location plus the building.">
                       <span className="cl-fig-k">Rent by grade</span>
                       <span className="cl-fig-v mono" style={{ fontSize: 12 }}>{parts.join(" · ")}</span>
                     </div>

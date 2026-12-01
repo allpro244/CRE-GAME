@@ -19,9 +19,10 @@ import { physicalOcc, apMid, NWChart, Big, Row } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiTermsGrid, loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 
+import { auctionRead, leasingDeskName, loiRead, saleOfferRead, workoutRead } from "@/ui/advisor";
+
 /** The space a letter is for, in words (owner, 2026-12-01: "specify if this is an office tenant, or whatever asset type it is"). */
 const LOI_USE_WORD: Record<string, string> = { office: "Office", retail: "Retail", industrial: "Industrial", multifamily: "Residential" };
-import { auctionRead, leasingDeskName, loiRead, saleOfferRead, workoutRead } from "@/ui/advisor";
 
 /**
  * THE JULY AUCTION — one card, once a year.

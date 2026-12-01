@@ -430,6 +430,15 @@ export function holderBidder(h: Holder): Bidder {
   };
 }
 
+/**
+ * THE WORKING RESERVE a private owner keeps, in months of its outgoings: the
+ * only money that stays in its account (streetLoans.ts payMonth pays the rest
+ * out to its owners, "ownerDraw x:proprietors"). [K] judgement anchored on
+ * practice: lenders and tax-credit investors ask for operating reserves of
+ * 3-6 months of operating costs and debt service; an owner with no ready
+ * access to new money (an estate, a local family) holds longer, a developer
+ * or a lender's own book shorter. Not tuned against any output.
+ */
 const CASH_MONTHS: Record<SellerKind, number> = {
   estate: 14, local: 9, institution: 7, partnership: 6, developer: 3, lender: 2,
 };

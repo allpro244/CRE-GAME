@@ -35,6 +35,7 @@ import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Listing, Rival, RivalStyle } from "./types";
 import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe } from "./types";
+import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
 import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
@@ -42,7 +43,7 @@ import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
 import { cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
-import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, lenderByName, lenderPressure, reoAsk } from "./lenders";
+import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
@@ -1145,11 +1146,22 @@ export function claimJob(
   const dayOneEquity = dayOneOf(best);
   const bestLtc = ltcOf(best);
   drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * sponsorShareOf(s, best)) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
+  // THE SITE IS BOUGHT AT THE CLOSING (2026-11-30). A site a private owner
+  // holds (the deed register) is paid for on the day the firm takes it: the
+  // land is the job's first draw, not a slice of every month's work, and the
+  // owner is paid it (streetLoans.ts ownerSells: its note paid off out of the
+  // price). Before this the land went out with the job's spending to the
+  // builders ("x:build") and the register settled the owner at its appraisal
+  // from nobody ("x:unrecorded:firm", $17.9M a seed over ten years,
+  // test/money-audit.mjs): one sale, two halves that never met.
+  const fromOwner = !s.holdings[bbl] && !ownerOf(s, bbl) && s.streetDeedHolder?.[bbl] !== undefined;
+  const site = fromOwner ? Math.max(0, Math.round(land)) : 0;
+  const siteFromCheque = Math.min(site, dayOneEquity);
   {
     // The firm's own day-one cheque: the partners' share (jvFund) is theirs.
     const cash0 = best.cash;
     best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
-    mleg(s, rk(best), "cash", -dayOneEquity, "build", "x:build");
+    mleg(s, rk(best), "cash", -(dayOneEquity - siteFromCheque), "build", "x:build");
     noteDeployed(best, cash0 - best.cash);
   }
   best.basis = Math.round((best.basis ?? 0) + land);
@@ -1190,6 +1202,35 @@ export function claimJob(
       job.ratePct = plan.ratePct;
       job.lender = plan.lender;
     }
+  }
+  if (fromOwner) {
+    // THE REST OF THE SITE, past the day-one cheque, is paid at the closing
+    // the way every later draw is paid (fundJobs): the sponsor's equity first,
+    // its partners' share alongside, then the construction desk's advance,
+    // and anything neither covers out of the sponsor's own account. What is
+    // paid now is not paid again on the schedule (job.spent).
+    const rest = job ? site - siteFromCheque : 0;
+    let fromEquity = 0, lent = 0, own = 0;
+    if (rest > 0 && job) {
+      const g = best.jvs?.[bbl] ? (best.jvs[bbl].g ?? SPONSOR_COINVEST) : 1;
+      fromEquity = Math.min(rest, Math.max(0, job.equityLeft ?? 0), Math.max(0, best.cash) / Math.max(g, 1e-9));
+      const room = Math.max(0, Math.max(job.debt ?? 0, job.commitment ?? 0) - (job.debt ?? 0));
+      lent = job.lender ? Math.min(rest - fromEquity, room) : 0;
+      own = rest - fromEquity - lent;
+      const cash0 = best.cash;
+      best.cash -= fromEquity + own - (best.jvs?.[bbl] && fromEquity > 0 ? jvFund(s, best, bbl, fromEquity) : 0);
+      noteDeployed(best, cash0 - best.cash);
+      job.equityLeft = Math.max(0, (job.equityLeft ?? 0) - fromEquity - own);
+      if (lent > 0) {
+        job.debt = (job.debt ?? 0) + lent;
+        mleg(s, rk(best), "debt", lent, "constructionDraw", `bank:${job.lender}`);
+        syncDebt(s, best);
+      }
+      job.spent = (job.spent ?? 0) + rest;
+    }
+    const paid = siteFromCheque + fromEquity + own;
+    const to = ownerSells(s, bbl, paid + lent, rk(best), lent > 0 ? { cp: `bank:${job!.lender}`, amt: lent } : undefined);
+    mleg(s, rk(best), "cash", -paid, "purchase", to);
   }
   poachForBuildToSuit(s, parcels, best, rec, use === "mixed" ? "retail" : use, sf, deliverM);
   if (only) return best;
@@ -1484,20 +1525,21 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
     if (!rec) continue;
     sale.set(bbl, forcedSalePrice(s, parcels, rec, bbl, assetValue(rec, s.econ, assetGrade(r, rec))));
   }
-  type Claim = { lender: string; amt: number; recourse: boolean; bbl?: string; share: number; paid: number };
+  // (each claim keeps the record it is: the loan the charge-off writes down)
+  type Claim = { lender: string; amt: number; recourse: boolean; bbl?: string; share: number; paid: number; on?: { debt?: number } | { balance: number } | "line" };
   const claims: Claim[] = [];
   for (const j of s.cityJobs ?? []) {
     if (j.firmId !== r.id || !((j.debt ?? 0) > 0)) continue;
-    claims.push({ lender: j.lender ?? CONSTRUCTION_LENDER, amt: j.debt!, recourse: true, bbl: j.bbl, share: 1, paid: 0 });
+    claims.push({ lender: j.lender ?? CONSTRUCTION_LENDER, amt: j.debt!, recourse: true, bbl: j.bbl, share: 1, paid: 0, on: j });
   }
   // The line is its bank's loss, like any other loan, and it is unsecured.
-  if ((r.lineBal ?? 0) > 0 && r.lineBank) claims.push({ lender: r.lineBank, amt: r.lineBal!, recourse: true, share: 1, paid: 0 });
+  if ((r.lineBal ?? 0) > 0 && r.lineBank) claims.push({ lender: r.lineBank, amt: r.lineBal!, recourse: true, share: 1, paid: 0, on: "line" });
   // THE TERM DEBT LANDS ON WHOEVER HOLDS IT. The mortgage record (ledger.ts)
   // names a desk on every one of this firm's financed deeds. A syndicated
   // row's out-of-town participants take their share (no desk here).
   for (const x of Object.values(s.cityLoans ?? {})) {
     if (x.obligorId !== r.id || !(x.balance > 0) || x.heldBy) continue;
-    claims.push({ lender: x.lender, amt: x.balance, recourse: x.klass === "land", bbl: x.bbl, share: x.share ?? 1, paid: 0 });
+    claims.push({ lender: x.lender, amt: x.balance, recourse: x.klass === "land", bbl: x.bbl, share: x.share ?? 1, paid: 0, on: x });
   }
   // Debt the record does not tie to a deed or a desk (a line with no bank
   // named): unsecured, and spread over the live desks by book share, because
@@ -1532,11 +1574,42 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
   const loss = Math.round(Object.values(lossBy).reduce((a, x) => a + x, 0));
   if (loss <= 0) return none;
 
+  // THE CHARGE-OFF WRITES THE LOAN DOWN (2026-11-30). What a desk charges off
+  // leaves its book: the record keeps only what the estate is expected to
+  // pay on it, and what the receiver's sales bring above that comes back to
+  // the desks that took the losses (settleEstate). The loans used to stay on
+  // the record at par after the charge, so a receiver sale that cleared a
+  // mortgage repaid in full a loss already taken, and one that fell short
+  // charged its shortfall a second time (rivalDebt.settleSale).
+  for (const c of claims) {
+    const short = Math.round(Math.max(0, c.amt - c.paid));
+    if (!(short > 0) || !c.on) continue;
+    if (c.on === "line") {
+      const cut = Math.min(short, r.lineBal ?? 0);
+      r.lineBal = (r.lineBal ?? 0) - cut;
+      mleg(s, rk(r), "line", -cut, "chargedOff", `bank:${c.lender}`);
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+    } else if ("balance" in c.on) {
+      const x = c.on, cut = Math.min(short, x.balance);
+      x.balance -= cut;
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+      if (!(x.balance > 0)) { delete s.cityLoans![c.bbl!]; loanBookTouched(); }
+      else loanBookTouched();
+    } else {
+      const j = c.on, cut = Math.min(short, j.debt ?? 0);
+      j.debt = (j.debt ?? 0) - cut;
+      mleg(s, rk(r), "debt", -cut, "chargedOff", `bank:${c.lender}`);
+    }
+  }
+  syncDebt(s, r);
+
   let worst = { name: "", amt: 0 };
+  const estate = (r.estate ??= {});
   for (const [name, amt] of Object.entries(lossBy)) {
     const share = Math.round(amt);
     if (share <= 0) continue;
     chargeLenderLoss(s, name, share, { borrower: r.name, id: r.id, cls: "income", how: "firm failed" });
+    estate[name] = (estate[name] ?? 0) + share;
     if (share > worst.amt) worst = { name, amt: share };
   }
   // Only when it is big enough to be a story. A desk taking a hole worth more
@@ -1553,6 +1626,52 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
   // one that leads the workout and puts the relationship out as one ticket —
   // see the receiver's package in tickRivals.
   return { desk: worst.name, owed: Math.max(0, r.debt) };
+}
+
+/**
+ * THE ESTATE PAYS OUT IN ORDER (2026-11-30). A failed firm's receiver sells
+ * its buildings (the receiver listings, the courthouse steps, a stalled
+ * frame's rescue) and every sale's proceeds land in the firm's account after
+ * the loan on the deed is paid (firmSells). That account is the estate's, and
+ * it pays, every month it holds money:
+ *   1. the recourse debt still on the record — the line, at what the
+ *      charge-off left of it (and a land loan's shortfall, which settleSale
+ *      moves onto the line);
+ *   2. the creditors who took losses when the firm failed, pro rata to what
+ *      each charged off, up to that (r.estate): a recovery to its capital;
+ *   3. once the book is sold, nothing is left to build and every creditor
+ *      is whole, its partners.
+ * Before this the money stayed on a firm that no longer existed ("money on
+ * the dead", test/money-audit.mjs) while the desks kept the losses charged
+ * against the same collateral.
+ */
+function settleEstate(s: GameState, r: Rival): void {
+  if (!(r.cash > 0)) return;
+  if ((r.lineBal ?? 0) > 0) {
+    const fromLine = Math.min(r.cash, r.lineBal!);
+    r.lineBal = r.lineBal! - fromLine;
+    r.cash -= fromLine;
+    mleg(s, rk(r), "line", -fromLine, "repay", `bank:${r.lineBank ?? "?"}`);
+    mleg(s, rk(r), "cash", -fromLine, "repay", `bank:${r.lineBank ?? "?"}`);
+    syncDebt(s, r);
+  }
+  const owed = Object.entries(r.estate ?? {}).filter(([, v]) => v > 0);
+  const total = owed.reduce((a, [, v]) => a + v, 0);
+  if (total > 0 && r.cash > 0) {
+    const pay = Math.min(r.cash, total);
+    for (const [name, v] of owed) {
+      const amt = Math.round(pay * v / total);
+      if (!(amt > 0)) continue;
+      // a desk in town books it; the syndicated shares are paid out of town
+      if (!creditLenderRecovery(s, name, amt, rk(r))) mleg(s, rk(r), "cash", -amt, "estate", "x:participants");
+      else mleg(s, rk(r), "cash", -amt, "estate", `bank:${name}`);
+      r.estate![name] = v - amt;
+      r.cash -= amt;
+    }
+  }
+  const creditorsWhole = !Object.values(r.estate ?? {}).some((v) => v > 0.5);
+  const building = (s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+  if (r.cash > 0 && creditorsWhole && !r.bbls.length && !building && !(r.debt > 0)) returnCapital(s, r);
 }
 
 /**
@@ -2950,9 +3069,9 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
 }
 
 /**
- * WHO IS PAID FOR A DEED (test/money-audit.mjs's counterparty key; read only
- * while the probe is on): the firm that owns it, the player, a receiver
- * selling a desk's repossession, or a private owner off the audit's books.
+ * WHO IS PAID FOR A DEED: the firm that owns it, the player, a receiver
+ * selling a desk's repossession, or ("x:owner") a private owner, whom the
+ * caller settles with streetLoans.ts ownerSells.
  */
 function sellerKey(s: GameState, bbl: string, seller: Rival | null): string {
   if (seller) return rk(seller);
@@ -4260,7 +4379,11 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
     if (bid >= top) { taker = r; top = bid; }
   }
   if (!taker) return;
-  if (moneyProbe.on) mleg(s, rk(taker), "cash", -price, "purchase", deedOwnerKey(s, j.bbl));
+  {
+    let payTo = deedOwnerKey(s, j.bbl);
+    if (payTo === "x:owner") payTo = ownerSells(s, j.bbl, price, rk(taker));
+    mleg(s, rk(taker), "cash", -price, "purchase", payTo);
+  }
   taker.cash -= price;
   noteDeployed(taker, price);
   taker.basis = Math.round((taker.basis ?? 0) + price);
@@ -5578,6 +5701,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
             + `are bidding at foreclosure auctions, small and all cash.`,
         });
       }
+      settleEstate(s, r);
       if (!r.bbls.length) continue;
       // WHAT THE RECEIVER IS CARRYING IT AT. The desks took the whole book
       // against what was still owed, so the basis in any one building is its
@@ -7084,7 +7208,10 @@ export function rivalBuys(
     observe(s, won, sheetOf(won), [classTrait(rec.class === "land" || !rec.bldgArea ? "land" : rec.class), loc, "scale"], 0.05);
     if (isDistress) observe(s, won, sheetOf(won), ["distress"], 0.08);
   }
-  const payeeKey = moneyProbe.on ? payee ?? sellerKey(s, rec.bbl, seller) : "";
+  // A PRIVATE OWNER IS PAID AT THE CLOSING (streetLoans.ts ownerSells): the
+  // price reaches its account and its note is paid off out of it.
+  let payeeKey = payee ?? sellerKey(s, rec.bbl, seller);
+  if (payeeKey === "x:owner") payeeKey = ownerSells(s, rec.bbl, price, rk(best));
   if (seller) {
     // The tax is struck while the building is still one of theirs — see
     // basisShare. Taking the deed off first made the remaining book one
@@ -7185,6 +7312,8 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
   const net = price - relief - tax - costs;
   const partnersOut = jvLpTake(jv, net, s.month);
   seller.cash += net - partnersOut;
+  // sold to the private market: the register's new holder pays this price
+  if (buyer.startsWith("x:")) noteRegisterBuy(s, bbl, price, rk(seller));
   if (moneyProbe.on) {
     const k = rk(seller);
     mleg(s, k, "cash", price, "sale", buyer);
@@ -7195,6 +7324,8 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
   }
   noteRealised(s, seller, jv, price, partnersOut);
   settleEmptyBook(s, seller);
+  // a receiver's sale: the estate pays its creditors out of it at the closing
+  if (seller.failedM !== undefined) settleEstate(s, seller);
   return net - partnersOut;
 }
 

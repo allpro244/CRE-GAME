@@ -50,6 +50,62 @@ losses     = what chargeLenderLoss booked this month, each against a named borro
 - **Borrowers shop.** `rivalDebt.deskQuotes` is every open sheet's quote on a
   building; firms (`pickDesk`) and private owners (balloons, purchases) take
   the cheapest that will write the amount and has room for it.
+- **A private owner's sale pays its note at the closing (2026-11-30).** The
+  seller is paid into its own account (`s.holderCash`), its 3% selling costs
+  come out, the desk is repaid out of the price, and a sale short of the note
+  is the desk's charge-off (`streetLoans.ts ownerCloses`). A buyer new to the
+  register pays with its new note plus its owners' equity. Every closing a
+  firm, the player or a land developer makes with a private owner goes
+  through `ownerSells`; `test/money-audit.mjs` reconciles each holder's
+  mortgages against its principal legs and nets every price paid to an
+  owner against what the owner received.
+
+- **A failed firm's estate pays its creditors first (2026-11-30).** When a
+  firm fails, `rivals.ts chargeSponsorFailure` charges its desks what an
+  estate sold at forced-sale prices would leave short, and that charge-off
+  now writes the loans down (the mortgage row, the line, a construction
+  balance): the record keeps only what the estate is expected to pay. The
+  desks' charged losses stay on the firm (`Rival.estate`), and `settleEstate`
+  (each month, and at every receiver closing) pays out of the estate's
+  account the line, then those desks pro rata up to what each charged
+  (`lenders.ts creditLenderRecovery`, into capital at the scale the loss
+  left it), then, with the book sold and every creditor whole, the partners.
+  A receiver sale short of a written-down loan is a new loss, not the old one
+  charged again. `test/money-audit.mjs` (ESTATES) fails on a charge-off left
+  on the record at par or on a dead firm holding its creditors' money.
+
+### Why a bank has no cash account (decided 2026-11-30)
+
+The money audit (fix3/moneyaudit) asked whether the desks need a cash or
+reserve balance, since their interest income is the coupons on their book and
+their funding is a flow to "x:funding". Decided: **no**, and the boundary flow
+is the honest one, for three measured reasons.
+
+1. Every question the game asks of a bank is a capital question or a pricing
+   question: room to lend (`deskRoom`, `nameLimit` on capital), failure and
+   recapitalisation (capital ratio), and what money costs (`lenders.ts bankFunding`:
+   deposits at the posted rate, the rest wholesale, repriced by a panic).
+   Liquidity is modelled as the price of funding, which is how a run reaches
+   a bank here (tickDeposits drains a weak bank's uninsured money into
+   wholesale at a wider spread). The liquidity a bank does hold is already
+   in that price (`LIQ_TARGET`: cash and securities at 12% of deposits, earning
+   the bill rate). A reserve balance would be a number nothing reads.
+2. The desks fund in a national market, not out of the city's agents' cash.
+   The audit's year-end comparison (default map, 2 seeds) is deposits of
+   $88-190M against $148-393M of tracked agents' cash. Those are not two
+   answers to one question: the firms keep their dry powder in Treasury bills
+   through money funds above the insured operating account
+   (`cashInterestMonthly`), and that interest comes from "x:treasury".
+3. A loan's principal moving between a desk and a borrower changes the book
+   (an asset) and the borrower's cash, not the desk's capital, which is what
+   the audit reconciles. Interest and fees are capital in, funding and opex
+   are capital out, each with a leg.
+
+What stays open: the insured operating account of each firm is a deposit at
+a town bank in life, and `tickDeposits` does not count it in that bank's
+deposits; and the interest borrowers pay runs slightly over what the desks
+book (y10 $52.9M paid vs $52.3M booked, default map) — see the money audit's
+open list.
 
 ## Pricing — own costs and rivals (2026-10-28)
 

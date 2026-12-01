@@ -3659,6 +3659,13 @@ export interface Rival {
    *  and solvent wind-ups. */
   endReason?: "failed" | "absorbed" | "takenPrivate" | "retired" | "woundUp";
   /**
+   * THE ESTATE'S CREDITORS WHO TOOK LOSSES (rivals.ts chargeSponsorFailure,
+   * settleEstate): what each desk charged off when the firm failed and has
+   * not yet recovered, by desk name ("(participants out of town)" for the
+   * syndicated shares). The receiver's proceeds pay these before partners.
+   */
+  estate?: Record<string, number>;
+  /**
    * The month the player bought the whole firm (takeprivate.ts). Set together
    * with `failedM`, because from the street's point of view the firm has
    * stopped existing — but it did not fail, and the table says so.
@@ -4630,6 +4637,12 @@ export interface GameState {
   holderCfads?: Record<string, { cfads: number; cap: number }>;
   /** Who held each private deed at the last read, so a change of hands is seen. */
   streetDeedHolder?: Record<string, string>;
+  /**
+   * A deed sold to the private market since the last read: the price and who
+   * was paid it (streetLoans.ts noteRegisterBuy). The register's new holder
+   * pays that price at the read, out of its new mortgage and its own equity.
+   */
+  registerBuys?: Record<string, { px: number; from: string }>;
   /** Each private deed's appraisal at the last annual read (streetLoans.ts). */
   streetDeedValue?: Record<string, number>;
   /**

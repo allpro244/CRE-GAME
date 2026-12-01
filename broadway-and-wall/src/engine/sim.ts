@@ -19,7 +19,7 @@ import { tickGrowth } from "./growth";
 import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
 import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
-import { useRentableSf, overallScore, N_BANDS, isRevaluation } from "./value";
+import { useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals } from "./value";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
 import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
@@ -903,6 +903,8 @@ function tickMonth(
   clawbackSlippedDeliveries(s);
   tickConstructionLeasing(s, parcels);
   if (!s.stockVintage || s.month % 12 === 0) stampStockVintage(s, parcels);
+  // January (and the first month played): the year's appraisals and the assessment roll
+  if (!s.econ.assessRoll || s.month % 12 === 0) annualAppraisals(s, parcels);
   if (!s.econ.bandStamp || s.month % 12 === 0) stampBands(s, parcels);
   // A FORECLOSURE WAVE IS NEWS (2026-10-15). One handback is a line on the
   // tape; a quarter in which the desks take back a run of buildings is the

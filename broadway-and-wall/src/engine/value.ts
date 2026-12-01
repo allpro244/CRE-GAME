@@ -5873,7 +5873,45 @@ export function isVacantLandLoanCollateral(
 export function ownedHoldingValueFromRec(
   s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
 ): number {
+  // THE YEAR'S APPRAISAL (owner, 2026-12-01: "all appraisals should
+  // recalculate in December-January, no other time"): struck in January and
+  // held; a deed acquired since carries what it cost until its first January.
+  const y = Math.floor(s.month / 12);
+  if (h.yrApprY === y && h.yrApprV !== undefined) return h.yrApprV;
+  if (h.yrApprY === undefined && (h.costBasis ?? 0) > 0) return h.costBasis;
+  return liveHoldingValue(s, rec, h, parcels);
+}
+/** The deed's value on today's market (what January's appraisal strikes). */
+export function liveHoldingValue(
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
+): number {
   return ownedValueParts(s, rec, h, parcels).value * (h.groundLeased ? 1 : marketAdj(s, rec));
+}
+
+/**
+ * JANUARY: THE YEAR'S APPRAISALS (owner, 2026-12-01). Every deed of the
+ * player's is appraised on the day's market and holds that figure all year
+ * (ownedHoldingValueFromRec), and the county strikes its assessment roll for
+ * the street's buildings, the value its property tax is levied on all year
+ * (leasing.ts expenseLoadPsf) — the way an annual assessment date and an
+ * annual appraisal work [S: assessment dates are annual in every US state].
+ * The street's buildings were re-valued every month for their tax bill alone.
+ */
+export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): void {
+  const y = Math.floor(s.month / 12);
+  for (const h of Object.values(s.holdings ?? {})) {
+    const rec = resolveRec(parcels, s, h.bbl);
+    if (!rec) continue;
+    h.yrApprV = Math.round(liveHoldingValue(s, rec, h, parcels));
+    h.yrApprY = y;
+  }
+  const roll: Record<string, number> = {};
+  for (const bbl of Object.keys(s.econ.streetRolls ?? {})) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+    roll[bbl] = Math.round(assetValue(rec, s.econ, initialCondition(rec)));
+  }
+  s.econ.assessRoll = roll;
 }
 
 /**
@@ -6293,10 +6331,21 @@ function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: nu
   // commissions to fill it, the income it forgoes while it does, and the risk
   // that it does not (leaseUpMarkAt). That is a floor under the blend, not a
   // replacement for it: a roll above market still marks above it.
-  const vac = month === undefined || inGut ? null
-    : leaseUpMark(rec, econ, h, month, cap, contractNoi, stabNoi, true);
+  // ...RETIRED AS A FLOOR (2026-12-01). The floor was written against the old
+  // in-place leg (55% of the roll capitalised forever), which a vacancy sank.
+  // Since 2026-11-10 the blend is the stabilised building plus the roll's gap
+  // for as long as it lasts (termAndReversion), which already prices an empty
+  // floor as income missing until it lets; the floor then lifted every
+  // under-let building back toward full on a light charge (fit-out by class
+  // typed in, an 8% "may not let", half the gap's income undiscounted).
+  // Measured (seed 12007, month 13): a block of flats at 40% of its
+  // stabilised income and a shed with negative income appraised at 1.3-1.6x
+  // the best buyer's own number (owner: "under-let buildings are still
+  // appraised too high"). A building in its first lease-up keeps its as-is
+  // mark (asIs, above).
+  void leaseUpMark; void inGut;
   const firstUp = asIs !== null ? blended + asIs.weight * Math.max(0, asIs.mark - blended) : blended;
-  const marked = vac !== null ? Math.max(firstUp, vac.mark) : firstUp;
+  const marked = firstUp;
   const freehold = Math.max(floor, marked - abate) + (tAb?.pv ?? 0);
   // The fee under it is the leased fee on the lot as if vacant — the same
   // bare record the sale was priced on (bareLandRec), so the sale is neutral.

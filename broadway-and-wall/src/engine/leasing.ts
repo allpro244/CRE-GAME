@@ -109,7 +109,8 @@ function rollRecovery(_s: GameState, cls: string): Recovery {
  */
 export function expenseLoadPsf(rec: ParcelRecord, econ: GameState["econ"], cond: Condition, use: BuiltClass, assessed?: number): number {
   const op = opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
-  const tax = (assessed ?? assetValue(rec, econ, cond)) * taxRate(econ) / Math.max(1, rentableSf(rec));
+  // the year's assessment roll (value.ts annualAppraisals), else the market's figure
+  const tax = (assessed ?? econ.assessRoll?.[rec.bbl] ?? assetValue(rec, econ, cond)) * taxRate(econ) / Math.max(1, rentableSf(rec));
   return op + tax;
 }
 

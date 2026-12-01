@@ -588,6 +588,8 @@ export interface Holding {
    * it, not the month's mark. Unset: the mark (old saves, unlevered deeds).
    */
   apprV?: number; apprM?: number;
+  /** THE YEAR'S APPRAISAL (value.ts annualAppraisals): struck each January and held all year; `yrApprY` the year (month / 12) it was struck. */
+  yrApprV?: number; yrApprY?: number;
   /** Accrued expected tours by use (leasing.ts): a party comes through each time it passes 1. */
   /** Months a firm toured this building because its broker put it first (leasing.ts), the last two years. */
   tourLog?: number[];
@@ -2107,6 +2109,8 @@ export interface EconHistoryPoint {
 }
 
 export interface Econ {
+  /** The county's assessment roll for the street's buildings, struck each January (value.ts annualAppraisals): the value property tax is levied on all year. */
+  assessRoll?: Record<string, number>;
   /** The LOAN INDEX: the expected path of policy over ten years plus a term
    *  premium — a ten-year yield, what fixed paper prices off. See market.ts. */
   indexRate: number;

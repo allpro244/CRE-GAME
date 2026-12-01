@@ -2028,7 +2028,7 @@ function renewInPlace(s: GameState, b: Bld, roll: StreetRoll, t: Tenant, need: n
   const termM = Math.round(chosenTermM(s.econ, t.credit, t.sector));
   const { face, freeM } = leaseShape(face0, eff, 0, termM, k);
   t.rentPsf = +face.toFixed(2);
-  t.endM = m + termM;
+  t.endM = m + termM + Math.max(0, freeM);   // the free months on top of the term
   t.freeUntilM = freeM > 0 ? m + freeM : undefined;
   const was = t.sf;
   t.sf = premises(b, roll, t, need);

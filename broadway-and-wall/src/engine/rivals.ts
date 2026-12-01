@@ -3145,6 +3145,38 @@ export function livingRivals(s: GameState): Rival[] {
   return (s.rivals ?? []).filter((r) => r.failedM === undefined);
 }
 
+/**
+ * HOW MANY FIRMS THE STREET CARRIES (owner, 2026-12-01: "the firm count
+ * multiplies a lot and it gets slower and slower ... dampen it drastically
+ * and cap it at 100-150 depending on the size of the town"). A GAME-DESIGN
+ * CEILING, stated as one: every living firm prices every listing every
+ * month, so the street's size is the month's cost. It scales with the town:
+ * 100 firms on the town's opening floor area, rising with the built stock to
+ * 150. Entry of every kind (a first close, a spinout, a land fund, foreign
+ * money, a new builder's shop, an heir who runs the book, a family split)
+ * waits for a seat, and a firm that fails or retires frees one.
+ */
+export const FIRM_CEILING_MIN = 100;
+export const FIRM_CEILING_MAX = 150;
+function builtStockSf(s: GameState): number {
+  const st = s.econ.stock as Record<string, number> | undefined;
+  let t = 0;
+  if (st) for (const k of ["office", "retail", "multifamily", "industrial"]) t += Math.max(0, st[k] ?? 0);
+  return t;
+}
+export function firmCeiling(s: GameState): number {
+  const now = builtStockSf(s);
+  if (!(s.firmStock0 && s.firmStock0 > 0) && now > 0) s.firmStock0 = now;
+  const grow = s.firmStock0 && s.firmStock0 > 0 ? now / s.firmStock0 : 1;
+  return Math.max(FIRM_CEILING_MIN, Math.min(FIRM_CEILING_MAX, Math.round(FIRM_CEILING_MIN * grow)));
+}
+/** Seats open on the street for a new firm (firmCeiling less the firms living). */
+export function firmSeats(s: GameState): number {
+  let live = 0;
+  for (const r of s.rivals ?? []) if (r.failedM === undefined && r.retiredM === undefined) live++;
+  return firmCeiling(s) - live;
+}
+
 export const MERCHANT_MIN_LEASE_M = 18;
 export const MERCHANT_MAX_HOLD_M = 42;
 export function merchantExitReady(r: Rival, bbl: string, month: number): boolean {
@@ -3899,6 +3931,8 @@ function peerLtv(s: GameState, style: RivalStyle): number | undefined {
 }
 
 function maybeNewFirm(s: GameState) {
+  // no seat on the street (firmCeiling): nothing raises, nothing accrues
+  if (firmSeats(s) <= 0) { s.entryProgress = 0; return; }
   const { leverage, product, pitch, slots, distress } = firmEntryPitch(s);
   // Open to levered funds — founders' spinouts and anonymous raises alike —
   // or, with the coupon over the return, to distress capital only.
@@ -4149,6 +4183,7 @@ function tickForeignMoney(s: GameState) {
     w.money = Math.round(w.share * aum);
     w.raised = 0;
   }
+  if (firmSeats(s) <= 0) return;
   const left = w.money - (w.raised ?? 0);
   const close = Math.round((4_000_000 + 6_000_000 * hash01(`${s.seed}:foreign:${s.month}`)) * sizeAreaScale(s) * (s.econ.cpi ?? 1));
   if (left < 0.25 * close) return;
@@ -4206,6 +4241,7 @@ const LAND_FUNDS = [
  * is raised.
  */
 function maybeLandFund(s: GameState, parcels: ParcelTable) {
+  if (firmSeats(s) <= 0) return;
   if (s.month % RAISE_M !== RAISE_M - 1) return;
   const bv = entrantBankerView();
   let pipeline = 0, lots = 0;

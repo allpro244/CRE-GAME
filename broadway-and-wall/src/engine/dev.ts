@@ -29,7 +29,7 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { claimJob, jobDelivered, ownerOf, gradeOf, firmMargin, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, firmMargin, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed } from "./rivals";
 import { logFirm } from "./firmLog";
 import { spendable, fundableNow, fundAndBook, fundCashNeed } from "./credit";
 import { mixOf, districtLabel } from "./mix";
@@ -392,13 +392,26 @@ function tickBuilderFirms(s: GameState, looksF: number) {
   // after that a shop sets up for work nobody here can carry (`foundersFor`).
   if (!live.length && !(s.rivals ?? []).some(isBuilderFirm)) { for (let i = 0; i < target; i++) newBuilderFirm(s); s.builderOpenings = []; }
   else for (const b of foundersFor(s)) {
+    if (firmSeats(s) <= 0) break;   // no seat on the street (rivals.ts firmCeiling)
     const r = newBuilderFirm(s, b);
     s.news.unshift({ q: s.month, kind: "info", text: `New ${r.style === "developer" ? "developer" : "builder"} · ${r.name} · founder ${r.founder} · ${money(r.cash)} equity.` });
   }
   for (const r of livingBuilderFirms(s)) {
-    if (!builderDone(s, r.lastBuildM ?? r.bornM, r.lastPencilM)) continue;
+    // A SHOP THAT NEVER BROKE GROUND closes inside three years: a founder who
+    // set up for one scheme and never landed it goes back to the trade [K]
+    const stillborn = r.lastBuildM === undefined && s.month - (r.bornM ?? 0) > 36;
+    if (!stillborn && !builderDone(s, r.lastBuildM ?? r.bornM, r.lastPencilM)) continue;
     if (r.bbls.length || (s.cityJobs ?? []).some((j) => j.firmId === r.id) || (s.cityPlans ?? []).some((p) => p.firmId === r.id)) continue;
+    // CLOSED, NOT LINGERING (2026-12-01): the shop winds up — its purse goes
+    // back to its founder — and leaves the street, so it no longer sits in
+    // every bid round or holds a seat (rivals.ts firmCeiling).
+    if ((r.debt ?? 0) > 0 || (r.lineBal ?? 0) > 0) continue;
+    mleg(s, rk(r), "cash", -r.cash, "windUp", "x:founders");
+    mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:founders");
+    r.cash = 0; r.uncalled = 0; r.aum = 0;
     r.retiredM = s.month;
+    r.failedM = s.month;
+    r.endReason = "retired";
     (r.career ??= []).push({ m: s.month, text: `${r.founder} retired; the firm closed` });
   }
 }

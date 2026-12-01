@@ -58,7 +58,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Rival, SellerKind } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { resolveRec, holdingValue } from "./value";
-import { ownerOf, seatProfile, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
+import { firmSeats, ownerOf, seatProfile, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
 import { PROFILE_OF } from "./competitorTraits";
 import { isCivicLand } from "./demand";
 import { tableVersion } from "./tableVersion";
@@ -791,7 +791,7 @@ export function tickHolders(
   const seats0 = (s.rivals ?? []).filter((r) => r.bornM === 0 && !r.builderProf).length;
   const live = (s.rivals ?? []).filter((r) => r.failedM === undefined && !r.builderProf).length;
   const heirOdds = h.kind === "estate" ? 0.35 : h.kind === "partnership" ? 0.25 : 0;
-  if (heirOdds > 0 && live < seats0 && rng(s) < heirOdds) {
+  if (heirOdds > 0 && live < seats0 && firmSeats(s) > 0 && rng(s) < heirOdds) {
     const id = `h:${h.id}:${s.month}`;
     const heirStyle = h.kind === "estate" ? "family" as const : "opportunistic" as const;
     // Working capital, not a war chest: heirs inherit buildings, and the cash

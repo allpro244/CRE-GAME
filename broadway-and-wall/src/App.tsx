@@ -9,6 +9,7 @@ import YearReview, { MilestoneFlash, ExitCard, GoalCard } from "@/ui/YearReview"
 import Shortcuts from "@/ui/Shortcuts";
 import AutoPlay from "@/ui/AutoPlay";
 import LeaseToasts from "@/ui/LeaseToasts";
+import PerfPanel from "@/ui/PerfPanel";
 import Sounds from "@/ui/Sounds";
 import RunRecorder from "@/ui/RunRecords";
 import DeliveryCeremony from "@/ui/DeliveryCeremony";
@@ -94,6 +95,7 @@ export default function App() {
       {playing && <Shortcuts />}
       {playing && <AutoPlay />}
       {playing && <LeaseToasts />}
+      {playing && !photoFrame && <PerfPanel />}
       {playing && <Sounds />}
       {playing && <RunRecorder />}
       {playing && !photoFrame && !next && <PrimerOffer />}

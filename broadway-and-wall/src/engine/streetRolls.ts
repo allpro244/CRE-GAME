@@ -2159,11 +2159,22 @@ const CARD_Q = 16;
  * [D: the arithmetic of the rule's own sequence of lettings; no constant.]
  */
 const waitM = (free: number, k: number) => (free + 1) / (2 * k);
-export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: number, comp: number | undefined, idxNow = 1): void {
+export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: number, comp: number | undefined, idxNow = 1, street?: { x: number[]; w: number }): void {
   const now = cards?.length ? cards.slice().sort((p, q) => q - p) : [];
   // this month's cards, compressed for the months after it
   const hist = (roll.cq ?? []).slice(-(FLAT_LOOKBACK_M - 1));
   const pts: { x: number; w: number }[] = now.map((x) => ({ x, w: 1 }));
+  // A LANDLORD NOBODY VISITED PRICES TO THE STREET'S LEADS (2026-12-01). With
+  // flats empty and no card at its door, it marked to the comps: what the
+  // blocks that DID let signed. On the Metropolis island the flats stood
+  // 27% -> 40% empty for twenty years while the unvisited blocks copied the
+  // lettings of the full ones and the rent rose (seed loadCity(0),
+  // BW_SIZE=metro: $19.9 -> $27.4 by year 10). A landlord with no traffic
+  // reads the market's traffic: this month's cards across the island, each
+  // counted at its share (`street.w`, one block among those with a flat to
+  // let), so the fewer the leads per empty block, the lower the ask that
+  // lets one. [D: the same rule, on the street's demand instead of its own.]
+  if (!now.length && free > 0 && street?.x.length) for (const x of street.x) pts.push({ x, w: street.w });
   for (const h of hist) {
     const shift = Math.log(Math.max(1e-9, h.i) / Math.max(1e-9, idxNow));
     for (const x of h.q) pts.push({ x: x + shift, w: h.n / h.q.length });

@@ -1228,7 +1228,11 @@ export function streetRefiProceeds(
  * land view for the land loan), the town's average cap rate (lossInputs with
  * no class), the national and local credit windows (windowOpen), the
  * underwriting standards (sizeRest, requiredDscr) and the loan scale
- * (loanMin). Products are constants. The key is those numbers, so a state
+ * (loanMin). Products are constants. Of the desk's price parts the quote
+ * reads funding, running cost, rationing, the competitive margin, and the
+ * loss and capital charges on the three classes these desks lend in (income,
+ * land, junior: lossClassOf); costFloor, liveSpread, loanEl and deskAdvance
+ * read nothing else. The key is those numbers, so a state
  * that moved any of them mid-month misses, and a hit returns the quote the
  * same arithmetic would have produced. Asked ~10,000 times a month, mostly the
  * same firms' books (lineRoom from every bid round) at the same terms.
@@ -1244,7 +1248,7 @@ function streetTownKey(s: GameState): string {
 function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number, stab: StabView | undefined, town: string): Quote {
   const px = deskPxOf(s, p.lender);
   const land = lossClassOf(p) === "land" ? deskRiskView(s, "land") : undefined;
-  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${JSON.stringify(px)}`;
+  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.pull}|${px.chase}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
   const hit = streetQuoteMemo.get(key);
   if (hit) return hit;
   const q = quote(s, p, value, noiYr, undefined, true, stab);

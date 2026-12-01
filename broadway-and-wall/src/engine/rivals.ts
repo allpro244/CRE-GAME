@@ -1277,6 +1277,27 @@ function anonShouldOrphan(s: GameState, j: NonNullable<GameState["cityJobs"]>[nu
 }
 
 /** Orphan the frame and stall economic delivery in the same month — stock must not land while the map job dies. */
+/**
+ * A SPONSOR SHORT OF A DRAW GETS TIME TO CURE ONLY WHILE IT IS CURING
+ * (2026-12-01). A firm that could not meet a draw (or the facility's interest)
+ * slipped the job a month and tried again, with nothing to say when that ends:
+ * a firm with no money coming kept its crane up for years, the delivery a month
+ * ahead of the calendar every month (owner: "at the start of the game there's
+ * some properties that are already in construction that never complete";
+ * measured in the browser, 3 of 21 opening jobs still standing at month 36,
+ * one begun at month -7 then due at month 44). A construction lender gives a
+ * borrower that is getting there time and calls the loan on one that is not:
+ * the slip stands while the firm's cash is above where it stood at its last
+ * missed payment, and otherwise the sponsor stops work and the receiver takes
+ * the frame (`orphanCityJob`; the frame is listed and the firms that can
+ * finish it bid, `frameBid`) [D: the firm's own cash path; no constant].
+ */
+function cureOrStop(j: NonNullable<GameState["cityJobs"]>[number], r: Rival): boolean {
+  const curing = j.slipCash === undefined || r.cash > j.slipCash;
+  j.slipCash = r.cash;
+  return curing;
+}
+
 function orphanCityJob(s: GameState, j: NonNullable<GameState["cityJobs"]>[number]) {
   j.orphaned = true;
   // A frame the sponsor walked away from is a total loss to the deal's
@@ -1428,7 +1449,7 @@ export function fundJobs(s: GameState) {
         // Prefer a month of schedule slip over a standing skeleton when the
         // sponsor is only short this draw — orphans were eating most named
         // starts before they could deliver.
-        if ((j.spent ?? 0) > (j.cost ?? 0) * 0.15) {
+        if ((j.spent ?? 0) > (j.cost ?? 0) * 0.15 && cureOrStop(j, r)) {
           j.deliverM = (j.deliverM ?? s.month) + 1;
           if (j.bbl) rescheduleSupplyProject(s, j.bbl, j.deliverM);
           continue;
@@ -1451,6 +1472,7 @@ export function fundJobs(s: GameState) {
       mleg(s, rk(r), "debt", fromDebt, "constructionDraw", `bank:${j.lender ?? "?"}`);
       syncDebt(s, r);
       j.spent = (j.spent ?? 0) + spend;
+      delete j.slipCash;
     }
     // capitalised, the way construction interest actually works
     const cap = Math.round(((j.debt ?? 0) * (j.ratePct ?? 8)) / 100 / 12);
@@ -1458,6 +1480,14 @@ export function fundJobs(s: GameState) {
       const commitment = Math.max(j.debt ?? 0, j.commitment ?? (j.cost ?? 0));
       const capitalised = Math.min(cap, Math.max(0, commitment - (j.debt ?? 0)));
       const cashInterest = cap - capitalised;
+      if (cashInterest > r.cash && !cureOrStop(j, r)) {
+        orphanCityJob(s, j);
+        s.news.unshift({
+          q: s.month, kind: "event",
+          text: `${r.name} has stopped work: it could not carry the construction loan's interest, and its lender has called the loan.`,
+        });
+        continue;
+      }
       if (cashInterest > r.cash) {
         // Capitalise the coupon into the facility and slip — same survival
         // path anonymous jobs get when the city pool is thin for a month.

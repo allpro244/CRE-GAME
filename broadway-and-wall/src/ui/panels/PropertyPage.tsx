@@ -14,6 +14,7 @@ import { describePropertyEvent, propertyTimeline } from "@/engine/history";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { syndicateView } from "@/engine/syndicate";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
+import { KeyFigures, PropertyMemo } from "@/ui/panels/PropertyOverview";
 import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
 import { WhyButton } from "@/ui/WhyChain";
 import { capWhy, valueLead } from "@/ui/whyLinks";
@@ -133,7 +134,11 @@ export function PropertyPage() {
       {/* SIX TILES, THEN ONE LINE (UI clean-up, 2026-11). The header was twelve
           tiles and a facts column, 560px before any tab; the secondary reads are
           the same numbers, smaller, each with its tooltip. */}
-      <div className="stat-strip">
+      {/* A STANDING BUILDING READS LIKE AN OFFERING MEMO (owner, 2026-12-01):
+          six large figures on every tab — value, NOI and cap, occupancy, rent
+          against market, WALT, demand — and the working under Overview. Dirt
+          and a leased fee keep the tiles below. */}
+      {built ? <KeyFigures bbl={bbl} /> : <div className="stat-strip">
         <Big label="Appraisal" value={band(bbl, value)}
           title={built ? bridgeTitle(marketValueBridge(game, rec, bbl, cond, parcels)) : undefined}
           why={built ? <WhyButton id={capWhy(game, dominantUse(rec))} lead={valueLead(game, dominantUse(rec), value, noi)} /> : undefined} />
@@ -170,11 +175,20 @@ export function PropertyPage() {
         {!h && built && vcn !== null && (
           <Big label="Value / cost new" title={vcnTitle} value={`${vcn.toFixed(2)}×`} bad={vcn > 1 + DEV_MARGIN} />
         )}
-      </div>
+      </div>}
       <div className="prop-head">
         <div className="prop-facts">
-          {(() => {
+          {!(built && active === "summary") && (() => {
             const f: { k: string; v: string; title?: string; bad?: boolean }[] = [];
+            // the tiles these were, before the six figures took the header
+            if (built && h) {
+              f.push({ k: "Cash flow", v: `${usd(noi - dsYr)} / yr`, bad: noi - dsYr < 0 });
+              if (h.loan || h.mezz) f.push({ k: "Debt", v: usd((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0)), title: `Debt service ${usd(dsYr)} / yr` });
+              if (h.loan) {
+                const d = dscr(rec, game, h);
+                f.push({ k: "DSCR", v: d === null ? "—" : `${d.toFixed(2)}×`, bad: d !== null && d < (h.loan.minDSCR ?? 1.2) });
+              }
+            }
             if (built) f.push({ k: "", v: `${sf(rec.bldgArea)} · ${rec.floors} fl · ${rec.yearBuilt}` });
             f.push({ k: "Lot", v: sf(rec.lotArea) });
             f.push({ k: "FAR", v: `${(rec.bldgArea / Math.max(1, rec.lotArea)).toFixed(1)} / ${farMaxFor(rec).toFixed(1)}`, title: `Built / envelope · buildable at max: ${buildableLine(rec)}` });
@@ -188,7 +202,7 @@ export function PropertyPage() {
               if (remainingAbatement(h, game.month) > 0) f.push({ k: "Free rent owed", v: usd(-remainingAbatement(h, game.month)), bad: true, title: "Concessions granted and not yet burned off; a buyer credits this off the price." });
               if (vcn !== null) f.push({ k: "Value / cost new", v: `${vcn.toFixed(2)}×`, title: vcnTitle, bad: vcn > 1 + DEV_MARGIN });
             }
-            if (h && (h.loan || h.mezz)) {
+            if (h && (h.loan || h.mezz || built)) {
               const syn = syndicateView(game, parcels, bbl);
               if (syn) f.push({ k: "Sponsor equity", v: usd(syn.yours), title: `Total ${usd(syn.equity)} · LPs ${usd(syn.theirs)}` });
               else f.push({ k: h.jv ? `Equity ${Math.round((1 - h.jv.share) * 100)}%` : "Equity", v: usd((value - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0)) * (1 - (h.jv?.share ?? 0))) });
@@ -358,8 +372,9 @@ export function PropertyPage() {
           </div>
         </div>
       )}
+      {active === "summary" && built && <PropertyMemo bbl={bbl} />}
       <div className="prop-cols">
-        <ParcelPanel embedded tab={active} />
+        <ParcelPanel embedded tab={active} memo={built} />
       </div>
     </div>
   );

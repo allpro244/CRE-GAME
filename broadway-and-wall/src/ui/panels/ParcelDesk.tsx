@@ -74,7 +74,7 @@ const DOCTRINE: Record<string, string> = {
   slumlord: "Minimal capex, maximum extraction.",
 };
 
-function ParcelPanelShell({ embedded = false, tab }: { embedded?: boolean; tab?: PropTab } = {}) {
+function ParcelPanelShell({ embedded = false, tab, memo = false }: { embedded?: boolean; tab?: PropTab; memo?: boolean } = {}) {
   // Closed card: do not subscribe to `game` at all — every LOI/cash write used
   // to rebuild this whole file for a panel that was not on screen.
   const selectedBBL = useStore((s) => s.selectedBBL);
@@ -86,7 +86,7 @@ function ParcelPanelShell({ embedded = false, tab }: { embedded?: boolean; tab?:
   // one's scroll offset, so clicking a second building after reading the foot
   // of the first opened it at "Adjoining lots", and per-building drafts (an
   // offer half typed) could carry across.
-  return <ParcelPanelInner key={selectedBBL} embedded={embedded} tab={tab} selectedBBL={selectedBBL} />;
+  return <ParcelPanelInner key={selectedBBL} embedded={embedded} tab={tab} memo={memo} selectedBBL={selectedBBL} />;
 }
 
 /**
@@ -415,8 +415,8 @@ function HouseCard({ bbl, embedded }: { bbl: string; embedded?: boolean }) {
 }
 
 function ParcelPanelInner({
-  embedded = false, tab, selectedBBL,
-}: { embedded?: boolean; tab?: PropTab; selectedBBL: string }) {
+  embedded = false, tab, memo = false, selectedBBL,
+}: { embedded?: boolean; tab?: PropTab; memo?: boolean; selectedBBL: string }) {
   const parcels = useStore((s) => s.parcels);
   const adjacency = useStore((s) => s.adjacency);
   const select = useStore((s) => s.select);
@@ -491,6 +491,10 @@ function ParcelPanelInner({
   // at most one alert and the door to the file (GlanceCard); the buy desk stays
   // under it on a building that is not yours. Everything else is the full file.
   const glance = !embedded && tab === undefined;
+  // THE MEMO HAS THESE (PropertyOverview.tsx): on a standing building's
+  // Overview the facts grid, the neighbourhood and the position are its
+  // sections; what stays here is the owner, the land desks and the lots next door.
+  const memoed = embedded && memo && isBuilt;
   const on = (t: PropTab) => tab === undefined
     ? (t === "deal" && !holding)
     : tab === t;
@@ -702,7 +706,7 @@ function ParcelPanelInner({
           appraisal, occupancy, NOI, gross area, FAR and demand; this grid
           printed each of them a second time underneath. `dupe` drops them
           there and only there — the map card has no tiles. */}
-      {on("summary") && <div className="grid">
+      {on("summary") && !memoed && <div className="grid">
         {!dupe && <Row k="Appraisal" v={band(selectedBBL, value)} strong
           why={isBuilt ? <WhyButton id={capWhy(game, dominantUse(rec))} lead={valueLead(game, dominantUse(rec), value, goingIn(game, selectedBBL, value).noi)} /> : undefined} />}
         {(() => {
@@ -974,7 +978,7 @@ function ParcelPanelInner({
         );
       })()}
 
-      {on("summary") && <Neighbourhood bbl={rec.bbl} block={rec.block} />}
+      {on("summary") && !memoed && <Neighbourhood bbl={rec.bbl} block={rec.block} />}
 
       {on("summary") && holding?.groundLeased && game.groundLeases?.[selectedBBL] && (() => {
         const gl = game.groundLeases[selectedBBL]!;
@@ -1656,7 +1660,7 @@ function ParcelPanelInner({
       {on("deal") && holding && ((isBuilt && !holding.groundLeased) || !!game.syndications?.[selectedBBL]) && <StakeSection bbl={selectedBBL} />}
       {on("deal") && holding && isBuilt && !holding.groundLeased && <LeaseholdSection bbl={selectedBBL} />}
 
-      {on("summary") && holding && (
+      {on("summary") && holding && !memoed && (
         <div className="deal">
           <div className="deal-head">Position · since {monthLabel(holding.boughtM)}</div>
           <div className="grid">

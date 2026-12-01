@@ -1008,7 +1008,19 @@ export function sellerTerms(
   // was then taxed on a basis that had been quoted away. Measured, seed
   // 31337: two apartment owners earning $0.6M and $1.7M a year showed $17M
   // and $33M of tax paid by year nine.
-  const keep = inUse + gainsTaxOn(r, inUse) + streetSaleCost(inUse, s);
+  // WHAT HOLDING COSTS IT: a building whose loan's interest runs over its
+  // income is a cheque the firm writes every year until the loan comes due,
+  // and its own number for keeping it is lower by that bill, discounted at the
+  // loan's coupon (the equity's negative carry; nothing on an unlevered deed).
+  const row = rowOn(s, r, bbl);
+  let carryCost = 0;
+  if (row && row.balance > 0 && view) {
+    const rate = Math.max(0, row.ratePct ?? 0) / 100;
+    const bleed = row.balance * rate - view.noiPre;
+    const yrs = Math.max(0, ((row.maturityM ?? s.month) - s.month) / 12);
+    if (bleed > 0 && yrs > 0) carryCost = rate > 0 ? bleed * (1 - Math.pow(1 + rate, -yrs)) / rate : bleed * yrs;
+  }
+  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(r, inUse) + streetSaleCost(inUse, s);
   const reserve = round(Math.max(clear, keep));
   // its patience is how far above its OWN number it chases, not above its loan
   return { reserve, ask: round(Math.max(reserve, keep * Math.max(1, paramsOf(r).patience))), inUse };

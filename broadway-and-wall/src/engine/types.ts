@@ -5052,6 +5052,8 @@ export interface GameState {
    * appraiser's own income. Cap rates are statistics of this tape.
    */
   capTape?: CapPrint[];
+  /** What the market paid against the appraisal, by class: each listing's best buyer (or the trade) over the unadjusted appraisal, a year of them (value.ts marketAdj). */
+  apprCheck?: Partial<Record<BuiltClass, { m: number; r: number }[]>>;
   /**
    * THE LAND PRINTS (propmarket.ts): every lot whose appraisal rested on the
    * map's texture (no builder or holder bid above it) that sold, was bid on,

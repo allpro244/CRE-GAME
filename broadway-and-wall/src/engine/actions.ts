@@ -2960,10 +2960,18 @@ function quietOffer(room: StreetBid[], ask: number, passed?: Record<string, numb
  * the top bidder wants it much more than the rest — which is exactly when best
  * and final is worth the risk of losing them.
  */
-function runCallForOffers(s: GameState, parcels: ParcelTable, h: Holding) {
+/**
+ * `early`: the firms whose acquisitions team gets to the offering before the
+ * date (the monthly tick, below): only they bid now, onto the list already on
+ * the desk, and the date stands for the rest. Without it this is the offer
+ * date: every firm still to bid bids, and a bid already in keeps its place
+ * and whatever the seller has done with it (a counter, a best and final).
+ */
+function runCallForOffers(s: GameState, parcels: ParcelTable, h: Holding, early?: Set<string>) {
   const rec = resolveRec(parcels, s, h.bbl);
   const sale = h.sale;
   if (!rec || !sale) return;
+  const already = new Set((sale.bids ?? []).map((b) => b.firmId).filter((x): x is string => !!x));
   const value = ownedHoldingValue(s, parcels, h);
   const ratio = sale.ask / Math.max(1, value);
   const appetite = marketAppetite(s);
@@ -3000,7 +3008,9 @@ function runCallForOffers(s: GameState, parcels: ParcelTable, h: Holding) {
   // the Players list that could actually close at the appraisal (its own
   // cash, or its line), and a market with three such firms has at most three
   // bids however hot the cycle is.
-  const room = roomForYourSale(s, parcels, rec, h, true);
+  const room0 = roomForYourSale(s, parcels, rec, h, true);
+  const room = room0 && room0.filter((b) => !already.has(b.r.id) && (!early || early.has(b.r.id)));
+  if (early && !room) return;
   if (room) {
     // THE BIDS ARE THE STREET'S OWN NUMBERS (see roomForYourSale). The depth
     // of the list is the number of firms that would and could buy it; each
@@ -3090,16 +3100,30 @@ function runCallForOffers(s: GameState, parcels: ParcelTable, h: Holding) {
     });
   }
   bids.sort((a, b) => b.price - a.price);
-  sale.bids = bids;
+  if (early) {
+    // the list grows as the bids come in; the date still stands
+    if (!bids.length) return;
+    sale.bids = rankBids([...(sale.bids ?? []), ...bids]);
+    raiseAlert(s, {
+      kind: "sale", tone: "good",
+      title: `${bids.length === 1 ? `${bids[0].name} has bid` : `${bids.length} early bids`} at ${rec.address}`,
+      body: `${money(bids[0].price)}${bids.length > 1 ? ` best of ${bids.length}` : ""}, before the offer date of ${monthLabel(sale.callM ?? s.month)}. `
+        + `Take it now, counter, or wait for the rest of the field.`,
+      detail: `${money(bids[0].price)}`,
+    });
+    return;
+  }
+  const merged = rankBids([...(sale.bids ?? []), ...bids]);
+  sale.bids = merged;
   delete sale.callM;
-  if (!bids.length) {
+  if (!merged.length) {
     s.news.unshift({
       q: s.month, kind: "warn",
       text: `No bids · ${rec.address}. Offer date passed without a bid; consider the price or the building.`,
     });
     return;
   }
-  const top = bids[0].price;
+  const top = merged[0].price;
   // A BID LIST IS A DECISION WITH A FUSE. It used to arrive as news only —
   // attention, the Deals badge and the interrupt modal all keyed off quiet
   // `sale.offer`, so a marketed campaign could land three names, sit unread
@@ -3107,9 +3131,9 @@ function runCallForOffers(s: GameState, parcels: ParcelTable, h: Holding) {
   // still thinking nothing had happened.
   raiseAlert(s, {
     kind: "sale", tone: "good",
-    title: `${bids.length} bid${bids.length === 1 ? "" : "s"} in at ${rec.address}`,
-    body: `Best is ${money(top)} from ${bids[0].name}`
-      + (bids.length > 1 ? `, against ${money(bids[1].price)} second` : "")
+    title: `${merged.length} bid${merged.length === 1 ? "" : "s"} in at ${rec.address}`,
+    body: `Best is ${money(top)} from ${merged[0].name}`
+      + (merged.length > 1 ? `, against ${money(merged[1].price)} second` : "")
       + `. ${top >= sale.ask ? "Over the whisper." : `${Math.round((1 - top / Math.max(1, sale.ask)) * 100)}% under the whisper.`} `
       + `The list is on Deals and on the property — it will not wait forever.`,
     detail: `${money(top)}`,
@@ -4329,13 +4353,23 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
     // have to answer it: a pre-emptive bid (owner: "you wait 3 or so months,
     // then you get a bunch of offers at once"). Read off the same room the
     // call reads (roomForYourSale): a walk-away at or over the ask.
-    if (sale.callM !== undefined && s.month < sale.callM && !sale.bids) {
+    if (sale.callM !== undefined && s.month < sale.callM) {
       const rec = resolveRec(parcels, s, h.bbl);
       const room = rec ? roomForYourSale(s, parcels, rec, h, true) : null;
       const pre = room?.find((b) => b.walk >= sale.ask);
       if (rec && pre) {
         s.news.unshift({ q: s.month, kind: "deal", text: `Pre-emptive interest · ${rec.address} · ${pre.r.name} will pay your guidance; the broker has called offers early.` });
         runCallForOffers(s, parcels, h);
+      } else if (rec && room) {
+        // THE BIDS COME IN AS EACH FIRM GETS TO IT (owner, 2026-12-01: "some
+        // sales come in right away, some never come in, some trickle in").
+        // A firm with room on its acquisitions team for more than this deal
+        // (dealRoom: its team against the deals it is already closing) works
+        // the offering up at once and bids before the date; one with room for
+        // just this one bids on the date; one with none does not bid at all
+        // (roomForYourSale already leaves it out). The firms' own books, no draw.
+        const ready = new Set(room.filter((b) => dealRoom(s, b.r, h.bbl) >= 2).map((b) => b.r.id));
+        if (ready.size) runCallForOffers(s, parcels, h, ready);
       }
     }
     // The date everybody was told about arrives and the bids land at once.

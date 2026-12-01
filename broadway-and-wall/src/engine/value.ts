@@ -4483,12 +4483,51 @@ export interface Disclosure {
 export function marketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): number {
   const own = s.holdings?.[bbl];
   if (own) return ownedHoldingValueFromRec(s, rec, own, parcels);
+  return rawMarketAppraisal(s, rec, bbl, grade, parcels) * marketAdj(s, rec);
+}
+/** The appraisal before the market check (marketAdj): what the comps and the building's income say. */
+export function rawMarketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): number {
+  const own = s.holdings?.[bbl];
+  if (own) return ownedValueParts(s, rec, own, parcels).value;
   const d = rec.class !== "land" && rec.bldgArea > 0 ? disclosureFor(s, bbl) : null;
   const cond = d?.cond ?? grade ?? initialCondition(rec);
   const idx = d?.condIdx ?? initialCondIdx(rec, s.month, grade);
   if (!d) return assetValue(rec, s.econ, cond, idx);
   const vessel = { ...asIfOwned(s, bbl, 0, d, rec), costBasis: 0, assessed: assetValue(rec, s.econ, cond, idx) } as Holding;
   return holdingValue(rec, s.econ, vessel, s.month);
+}
+
+/**
+ * THE APPRAISAL CHECKED AGAINST WHAT BUYERS PAY (owner, 2026-12-01:
+ * "appraisals are just way too high"; "the appraisal is what's broken").
+ * Measured, seed 12007: on every class's listings the best buyer's own number
+ * ran 0.75-0.83 of the appraisal (sellers asking 0.97-1.00), so most sales
+ * failed and the few that closed were the keenest buyer's; the appraisal
+ * credited income a building was not earning (a block of flats at 40% of its
+ * stabilised income, a shed with negative income, each appraised on the
+ * stabilised figure). An appraiser reconciles its income approach to the
+ * sales: a market-conditions adjustment from what buyers actually paid. Each
+ * month every class's rounds record what the market paid against the raw
+ * appraisal — a trade's price, or a failed round's best buyer's walk-away (the
+ * most anyone in the room would pay) — and the appraisal is the raw figure
+ * times the median of the last year of them, with at least three to go on
+ * (Fannie Mae Selling Guide B4-1.3-08: three closed comparables) [D: the
+ * market's own record; no constant]. It moves with the market both ways: over
+ * 1 when buyers pay over the appraisal. Land is read off its own tape.
+ */
+export function marketAdj(s: Pick<GameState, "apprCheck" | "month">, rec: Pick<ParcelRecord, "class" | "bldgArea">): number {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return 1;
+  const xs = (s.apprCheck?.[rec.class as BuiltClass] ?? []).filter((x) => x.m > s.month - 12).map((x) => x.r).sort((a, b) => a - b);
+  if (xs.length < 3) return 1;
+  return xs[Math.floor(xs.length / 2)];
+}
+/** Record one round's evidence: what the market paid (or the best buyer would) over the raw appraisal. */
+export function noteApprCheck(s: GameState, rec: ParcelRecord, paid: number, raw: number): void {
+  if (rec.class === "land" || !(rec.bldgArea > 0) || !(paid > 0) || !(raw > 0)) return;
+  const k = rec.class as BuiltClass;
+  const list = ((s.apprCheck ??= {})[k] ??= []);
+  list.push({ m: s.month, r: +(paid / raw).toFixed(4) });
+  while (list.length && list[0].m <= s.month - 12) list.shift();
 }
 
 /**
@@ -5834,7 +5873,7 @@ export function isVacantLandLoanCollateral(
 export function ownedHoldingValueFromRec(
   s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
 ): number {
-  return ownedValueParts(s, rec, h, parcels).value;
+  return ownedValueParts(s, rec, h, parcels).value * (h.groundLeased ? 1 : marketAdj(s, rec));
 }
 
 /**

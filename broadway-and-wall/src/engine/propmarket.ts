@@ -37,6 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
+import { noteApprCheck, rawMarketAppraisal } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival, RivalStyle } from "./types";
 import { CAP_PLAN_RATE } from "./types";
@@ -1139,6 +1140,8 @@ export function printTrade(
   const condIdx = li?.condIdx ?? s.holdings?.[rec.bbl]?.condIdx;
   const c = impliedCap(s, rec, rec.bbl, price, cond, condIdx, parcels);
   if (c === null) return;
+  // the market check on the appraisal (value.ts marketAdj): what was paid against the raw appraisal
+  noteApprCheck(s, rec, price, rawMarketAppraisal(s, rec, rec.bbl, cond, parcels));
   const k = rec.class as BuiltClass;
   const id = why(s, {
     k: "market.trade", a: "rival", name: buyer, bbl: rec.bbl,
@@ -1186,6 +1189,8 @@ export function noteRoundFailed(s: GameState, parcels: ParcelTable, rec: ParcelR
     if (rd) rd.noBid++;
     return;
   }
+  // the market check on the appraisal: the most anyone in the room would pay, against the raw appraisal
+  noteApprCheck(s, rec, walkOf(top), rawMarketAppraisal(s, rec, li.bbl, v.cond, parcels));
   const cb = impliedCap(s, rec, li.bbl, top.bid, v.cond, v.condIdx, parcels);
   const ca = impliedCap(s, rec, li.bbl, li.ask, v.cond, v.condIdx, parcels);
   if (cb === null || ca === null) return;

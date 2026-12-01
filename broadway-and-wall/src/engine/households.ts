@@ -2004,8 +2004,8 @@ function moveIn(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, poo
  * empty, and its rent answers. (A flat let to whoever was there left at the
  * next renewal: the island's renters turned over 80% a year.)
  */
-function letTo(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, want: number[], gone: Uint8Array): boolean {
-  const w = r.wIsland, A = r.a!;
+function letTo(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, want: number[], gone: Uint8Array, w = r.wIsland): boolean {
+  const A = r.a!;
   for (let k = 0; k < 16 && want.length; k++) {
     const c = want[Math.floor(R.u() * want.length)];
     if ((c < gone.length && gone[c]) || !(A.ten[c] === TEN_MAINLAND || readyToRent(r, A, c))) continue;
@@ -3655,7 +3655,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   const enterLf = (i: number) => enterLabourForce(a, i, e);
   const H = homeMarket(e);
   const atStart = new Map<number, number>();
-  for (let i = 0; i < n1; i++) if (a.ten[i] === TEN_RENT) atStart.set(a.blk[i], (atStart.get(a.blk[i]) ?? 0) + 1);
+  for (let i = 0; i < n1; i++) if (a.ten[i] === TEN_RENT) atStart.set(a.blk[i], (atStart.get(a.blk[i]) ?? 0) + a.wt[i]);
   let letSum = 0, letN = 0;
   for (const b of B.list) { letSum += b.target * b.let; letN += b.target; }
   const letAvg = letN > 0 ? letSum / letN : r.mainRent;
@@ -3999,15 +3999,38 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   for (const b of B.list) {
     if (!(byHH && b.street)) continue;
     const l = inBlock.get(b.idx) ?? [];
-    const cap = Math.floor((b.capU ?? 0) / r.wIsland);
-    let extra = l.length - cap;
+    // ITS FLATS ARE COUNTED IN HOUSEHOLDS, NOT RECORDS (2026-12-01). A block's
+    // capacity was its flats over the record weight, floored: on a weight-2
+    // island a block of an odd number of flats could hold one flat fewer than
+    // it has, for ever (measured, seed 12007 metro: 447 of 8,471 flats, 5.3%).
+    // Its households are what its records weigh; the odd flat is let to a
+    // record of one household (`letTo`'s weight). On a weight-1 island this is
+    // the count it was.
+    const cap = Math.floor(b.capU ?? 0);
+    let occW = 0;
+    for (const i of l) occW += a.wt[i];
+    let extra = occW - cap;
     while (extra > 0) {
       const k = Math.floor(R.u() * l.length);
       const i = l[k]; l[k] = l[l.length - 1]; l.pop();
       noteOut(r, i, "other", () => ({ n: {}, t: "A household moved out of a block being rebuilt" }));
-      toMainland(R, r, i, pool, gone, true); extra--;
+      extra -= a.wt[i]; occW -= a.wt[i];
+      toMainland(R, r, i, pool, gone, true);
     }
-    const room = Math.max(0, Math.min(cap - (atStart.get(b.idx) ?? 0), cap - l.length, Math.floor((b.limU ?? 2) / r.wIsland)));
+    // THE LEASING OFFICE'S PACE IS IN FLATS, NOT IN RECORDS (2026-12-01). It
+    // signs whole flats a month (`limU`, streetRolls `lim`, floored); a record
+    // here stands for `wIsland` of them, so the pace in records is that over
+    // the weight, carried from month to month (phased by the block, as the
+    // seekers' once-a-year looks are) — not floored each month. Floored, a
+    // block signing one flat a month on a weight-2 island (the biggest map)
+    // could sign nobody, ever: measured, seed 12007 metro, 64 blocks with
+    // flats empty and a pace of zero at month 3, 165 by month 6, and the
+    // island's flats 19% empty at year 1 rising to 39% as such blocks'
+    // tenants left and nobody replaced them. [M: a sampling artefact of the
+    // weighted register, not a fact about leasing.]
+    const pace = Math.floor(b.limU ?? 2) / r.wIsland, ph = b.idx % 12;
+    const lim = Math.floor((m + ph + 1) * pace) - Math.floor((m + ph) * pace);
+    const room = Math.max(0, Math.min(cap - (atStart.get(b.idx) ?? 0), cap - occW, lim * r.wIsland));
     // `room` is what the leasing office can sign this month (its pace); `free` is its exposure, which is what its landlord prices against:
     // every flat standing empty and the ones expected on notice (NOTICE_M).
     //
@@ -4019,9 +4042,10 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     // battery). A block whose flats are all let lists those coming free and
     // reads the cards of the movers who tour them.
     let soon = 0;
-    for (const i of l) if (a.leaseEnd[i] > m && a.leaseEnd[i] <= m + NOTICE_M) soon++;
-    const free = Math.max(room, cap - l.length) + leaving * soon;
-    if (room > 0 || free > 0) rooms.push({ b, room, free, empty: cap - l.length });
+    for (const i of l) if (a.leaseEnd[i] > m && a.leaseEnd[i] <= m + NOTICE_M) soon += a.wt[i] / r.wIsland;
+    // (the exposure in records, as the cards are: one a look)
+    const free = Math.max(room, cap - occW) / r.wIsland + leaving * soon;
+    if (room > 0 || free > 0) rooms.push({ b, room, free, empty: cap - occW });
   }
   // WHO IS LOOKING THIS MONTH, AND WHAT EACH LANDLORD SEES AT ITS DOOR
   // (2026-10-30). This was every household across the water that wanted an
@@ -4118,10 +4142,13 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         }
         // ...and it signs for the best value on the list it can pay for
         let pick: (typeof rooms)[number] | undefined;
-        for (const x of seen) if (x.room > 0 && (budget === undefined || x.b.let <= budget) && (!pick || val(x) < val(pick))) pick = x;
-        if (!pick || !(within ? moveWithin(r, pick.b, c, m) : letTo(R, r, pick.b, e, m, [c], gone))) break;
-        recordDeal(e, "multifamily", m, pick.b.rel ?? 1, pick.b.unitSf * r.wIsland);
-        pick.room--;
+        const need = within ? a.wt[c] : 1;
+        for (const x of seen) if (x.room >= need && (budget === undefined || x.b.let <= budget) && (!pick || val(x) < val(pick))) pick = x;
+        if (!pick) break;
+        const wSign = within ? a.wt[c] : Math.min(r.wIsland, pick.room);
+        if (!(within ? moveWithin(r, pick.b, c, m) : letTo(R, r, pick.b, e, m, [c], gone, wSign))) break;
+        recordDeal(e, "multifamily", m, pick.b.rel ?? 1, pick.b.unitSf * wSign);
+        pick.room -= wSign;
       }
     }
   }

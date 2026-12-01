@@ -19,7 +19,7 @@ import type { BuildingDesign, Contract, DevDraft, DevUse, GameState, UseMix } fr
 import type { ParcelTable } from "@/data/types";
 import {
   planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, maxRetailShare, zoneUseBar, devMix,
-  devFundingNeed, groundbreakPurse, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes,
+  devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes,
   townBuilderRead, type DevPlan,
 } from "@/engine/dev";
 import { landRead, resolveRec, DEV_MARGIN } from "@/engine/value";
@@ -157,7 +157,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const hedge = plan ? takeoutHedgeCost(plan, takeout) : 0;
   const need0 = plan ? devFundingNeed(plan, hedge) : { whole: 0, dayOne: 0, margin: 0 };
   const need = { ...need0, whole: need0.whole + (plan ? siteDebt : 0), dayOne: need0.dayOne + (plan ? siteDebt : 0) };
-  const purse = groundbreakPurse(game, parcels, bbl);
+  const purse = groundbreakPurseForDesk(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const short = Math.max(0, need.whole - have, need.dayOne - have);
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0;

@@ -109,7 +109,7 @@ import { formSyndication, maxOutside, settleSyndications, syndicateBar, chargeDe
 import { heldByRaises, PITCH_MULT } from "./investors";
 import { lpNetIrr } from "./waterfall";
 // Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
-import { withinAdvanceCap, recordAllocation, fundEntitlement } from "./fund";
+import { withinAdvanceCap, recordAllocation, fundEntitlement, fundSplitOf } from "./fund";
 
 /**
  * THE PLATE THE CITY DRAWS — the site coverage an autonomous start (the
@@ -1223,6 +1223,26 @@ export function planReuseAt(
       ? `Conversion yield is ${yieldOnCost.toFixed(2)}% against ${requiredYield.toFixed(2)}% required.`
       : base.lenderNote,
   };
+}
+
+/**
+ * THE PURSE THE BUILD DESK QUOTES (coinvest). On a lot the sponsor owns alone
+ * with a fund share set on the desk, the fund buys its share of the site
+ * first (jv.ts fundTakesSiteShare, run by the desk's commit) and the job then
+ * settles by share, so the job the pair can fund is the smaller of what each
+ * share allows — not the sponsor's purse alone, which held the commit shut on
+ * a job the fund was to carry most of. Read by the desk only: the engine's
+ * own groundbreak reads `groundbreakPurse` after the site share has moved.
+ */
+export function groundbreakPurseForDesk(s: GameState, parcels: ParcelTable, bbl: string): { total: number; fund: boolean; closed: string | null } {
+  const h0 = s.holdings[bbl];
+  const split = fundSplitOf(s);
+  if (split > 0 && s.fund && h0 && !h0.fundOwned && !h0.fundShare && !h0.jv && !s.syndications?.[bbl]) {
+    const fundPurse = Math.max(0, s.fund.cash) + Math.max(0, s.fund.uncalled);
+    const total = split >= 1 ? fundPurse : Math.min(fundableNow(s, parcels) / (1 - split), fundPurse / split);
+    return { total: Math.max(0, total), fund: split >= 1, closed: null };
+  }
+  return groundbreakPurse(s, parcels, bbl);
 }
 
 // Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startAdaptiveReuseUncapped`.

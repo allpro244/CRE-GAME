@@ -184,6 +184,30 @@ const SELL_SHARE = 0.017 / 0.05;
  * income (interquartile 22-42% at the median: 0.48 log points) [S~].
  */
 const STARTER = 0.60, DOWN_FIRST = 0.035, CLOSING = 0.03, MAINT = 0.01, OWN_SIGMA = 0.5;
+/**
+ * THE TASTE FOR OWNING IS A HOUSEHOLD'S OWN, AND IT DRIFTS (2026-12-01). It
+ * was drawn afresh at every decision, so nothing about a renter's taste
+ * outlived the year — and the opening's renters, never sorted on it, held
+ * every renter a settled town's would already have lost to a purchase: island
+ * renters bought at 9.9% a year in year one against 1.5-2.3% once settled,
+ * and the flats lost 15% of their rent in the flush (OFFICE_VACANCY_FINDINGS
+ * _2026-12.md). Held fixed for good it over-corrected — the sorted renters
+ * then never bought. So it is persistent and drifts: an AR(1) in OWN_SIGMA
+ * units, `OWN_RHO` from one decision (about a year) to the next, the same
+ * spread every year. Preferences for owning are stable within a household
+ * but move with its life (a partner, a child, a job) [K: a shape parameter;
+ * PSID tenure-intention panels show strong but imperfect year-on-year
+ * persistence]. At the opening a renter is a household that has not bought
+ * at today's prices, so its taste is drawn from below its threshold
+ * (`settleOwnTaste`).
+ */
+const OWN_RHO = 0.8;
+function ownTaste(R: Rand, a: HouseholdArrays, i: number): number {
+  const z0 = a.own[i];
+  const z = Number.isFinite(z0) ? OWN_RHO * z0 + Math.sqrt(1 - OWN_RHO * OWN_RHO) * R.n() : R.n();
+  a.own[i] = z;
+  return z;
+}
 /** Homeownership by the householder's age, <25 .. 65+ (Census HVS 2023: 26 / 39 / 62 / 70 / 75 / 79%). [S] */
 const OWN_BY_AGE = [0.26, 0.39, 0.62, 0.70, 0.75, 0.79];
 /**
@@ -856,11 +880,13 @@ const FIELDS = {
   bufM: Float32Array,
   // 1: it lost its home across the water for want of a home, not of money (the ladder's last rung), and takes the next one free (`readyToRent`)
   disp: Uint8Array,
+  // its taste for owning, in OWN_SIGMA units about `ownMu` (NaN until drawn): persistent, drifting a little each decision (`ownTaste`)
+  own: Float32Array,
 } as const;
 /** A child's age the register has not drawn yet (a save from before stage 4). [M: a sentinel code — the largest Uint8.] */
 const KID_UNKNOWN = 255;
 /** Columns a save from before them does not carry, and what they hold then. [M: the sentinel codes above, not quantities.] */
-const FIELD_DEFAULT: Partial<Record<keyof typeof FIELDS, number>> = { ind1: IND_NONE, ind2: IND_NONE, emp3: EMP_NONE, ind3: IND_NONE, taste: NaN, kOld: 255, kYoung: 255, partner: 255, oAge: 255, bufM: NaN, disp: 0 };
+const FIELD_DEFAULT: Partial<Record<keyof typeof FIELDS, number>> = { ind1: IND_NONE, ind2: IND_NONE, emp3: EMP_NONE, ind3: IND_NONE, taste: NaN, kOld: 255, kYoung: 255, partner: 255, oAge: 255, bufM: NaN, disp: 0, own: NaN };
 type FieldName = keyof typeof FIELDS;
 export type HouseholdArrays = { [K in FieldName]: InstanceType<(typeof FIELDS)[K]> };
 const FIELD_NAMES = Object.keys(FIELDS) as FieldName[];
@@ -1282,7 +1308,7 @@ function addAgent(r: HouseholdRegister): number {
   for (const k of FIELD_NAMES) (a[k] as Uint8Array)[i] = 0;
   a.id[i] = r.nextId++;
   a.blk[i] = -1; a.emp1[i] = EMP_NONE; a.emp2[i] = EMP_NONE; a.emp3[i] = EMP_NONE;
-  a.ind1[i] = IND_NONE; a.ind2[i] = IND_NONE; a.ind3[i] = IND_NONE; a.taste[i] = NaN; a.bufM[i] = NaN;
+  a.ind1[i] = IND_NONE; a.ind2[i] = IND_NONE; a.ind3[i] = IND_NONE; a.taste[i] = NaN; a.bufM[i] = NaN; a.own[i] = NaN;
   return i;
 }
 
@@ -1796,6 +1822,32 @@ const FIRST_BUY_YR = 2.0 / 43;
  * 2010s: 4-7; "balanced" 5-6) [S].
  */
 const RESALE_MONTHS = 5;
+/** The standard normal quantile, by bisection on normCdf (once per renter at the opening). */
+function normInv(p: number): number {
+  if (!(p > 0)) return -8;
+  if (!(p < 1)) return 8;
+  let lo = -8, hi = 8;
+  for (let it = 0; it < 48; it++) { const mid = (lo + hi) / 2; if (normCdf(mid) < p) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+/**
+ * THE OPENING'S RENTERS HAVE NOT BOUGHT (see OWN_RHO). A renter who could buy
+ * today is one whose taste has so far kept it renting: its taste is drawn
+ * from below its threshold at the opening's prices. Every other household
+ * draws its taste at its first decision.
+ */
+function settleOwnTaste(R: Rand, r: HouseholdRegister, e: Econ) {
+  const a = r.a!, H = homeMarket(e), mu = r.ownMu;
+  if (mu === undefined) return;
+  for (let i = 0; i < r.n; i++) {
+    const t = a.ten[i];
+    if (t !== TEN_RENT && t !== TEN_MAINLAND) continue;
+    const c = buyCheck(a, i, H, buyRent(r, a, i, a.rent[i]));
+    if (c === null) continue;
+    const top = normCdf((c - mu) / OWN_SIGMA);
+    a.own[i] = normInv(R.u() * top);
+  }
+}
 function solveOwnMu(r: HouseholdRegister, e: Econ): number {
   const a = r.a!, H = homeMarket(e);
   let renters = 0;
@@ -2149,7 +2201,7 @@ function tickTenure(R: Rand, r: HouseholdRegister, e: Econ, gone: Uint8Array, H:
     }
     if (t !== TEN_MAINLAND || (m + a.id[i]) % 12 !== 0) continue;
     const c = buyCheck(a, i, H, a.rent[i]);
-    if (c !== null && r.ownMu + OWN_SIGMA * R.n() >= c) { buyHome(r, a, i, H, m); bought += a.wt[i]; continue; }
+    if (c !== null && r.ownMu + OWN_SIGMA * ownTaste(R, a, i) >= c) { buyHome(r, a, i, H, m); bought += a.wt[i]; continue; }
     // ...or, if its pay no longer carries its rent (a job lost, a retirement), it moves to a flat it can carry
     const pay = payOf(a, i);
     if (pay > 0 && (12 * a.rent[i]) / pay > SCREEN) a.rent[i] = signMainland(r, a, i);
@@ -3934,7 +3986,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
       const renew = Math.max(a.rent[i] * 0.97, b.let * Math.max(0, 1 - turnM / LEASE_M));
       const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, buyRent(r, a, i, renew)) : null;
-      if (c !== null && r.ownMu! + OWN_SIGMA * R.n() >= c) {
+      if (c !== null && r.ownMu! + OWN_SIGMA * ownTaste(R, a, i) >= c) {
         const j = ownerLike(R, r, i, gone);
         noteOut(r, i, "buy", () => ({ n: { price: H.starter, rate: H.rate }, t: `A household bought a home · starter homes from $${fmt(H.starter)} at ${(100 * H.rate).toFixed(1)}%` }));
         r.flow.movedOut += w; r.flow.bought! += w; r.flow.leaseMoves! += w;
@@ -4277,7 +4329,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         if (r.ownMu !== undefined) {
           const Hm = homeMarket(e);
           const c = buyCheck(b, i, Hm, b.ten[i] === TEN_MAINLAND ? b.rent[i] : mainRentFor(r, b, i));
-          if (c !== null && r.ownMu + OWN_SIGMA * R.n() >= c) { buyHome(r, b, i, Hm, s.month); r.flow.bought = (r.flow.bought ?? 0) + r.wRegion; }
+          if (c !== null && r.ownMu + OWN_SIGMA * ownTaste(R, b, i) >= c) { buyHome(r, b, i, Hm, s.month); r.flow.bought = (r.flow.bought ?? 0) + r.wRegion; }
         }
       }
       // THE ARRIVALS SWAN'S NEWCOMERS GO WHERE THEIR COMMUNITY IS (blackswans.ts
@@ -4307,7 +4359,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       if (A.ten[i] === TEN_RENT) island += A.wt[i];
     }
     // (the taste for owning is solved again on the sorted opening: an island renter weighs buying against the island's pull on it, `buyRent`)
-    if (D && r.locMu === undefined && letN > 0) { r.locMu = solveLocMu(r, e, letOf); sortOpening(R, r, e, letOf); r.ownMu = solveOwnMu(r, e); }
+    if (D && r.locMu === undefined && letN > 0) { r.locMu = solveLocMu(r, e, letOf); sortOpening(R, r, e, letOf); r.ownMu = solveOwnMu(r, e); settleOwnTaste(R, r, e); }
     // An island renter is demand while it would stay at the rent its lease
     // holds it to (moving out costs it MOVE_LOG) — the asking rent reaches it
     // only at its renewal, where it decides again; reading the asking rent

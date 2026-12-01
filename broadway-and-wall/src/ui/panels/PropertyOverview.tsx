@@ -25,7 +25,7 @@ import { CLASS_LABEL } from "@/data/types";
 import {
   initialCondition, initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, operatingStatement, noiLines,
   remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf,
-  useRentableSf, scoreParts, buildingScore, assetValue, landValue, proFormaNOIYr, propertyTaxYr, DEV_MARGIN, recoveryOf,
+  useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, DEV_MARGIN, recoveryOf,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable, replacementCost } from "@/engine/dev";
 import { dscr, ltv, ltvTested, loanLender } from "@/engine/debt";
@@ -447,12 +447,9 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
     const inGut = roll.renovatingUntilM !== undefined && game.month < roll.renovatingUntilM;
     const os = operatingStatement(rec, game.econ, roll, inGut ? game.month : Number.POSITIVE_INFINITY);
     const cash = operatingStatement(rec, game.econ, roll, game.month);
-    const vacLoss = os.vacantSf * m.marketRent;
-    const gpr = os.baseRent + os.freeRent + vacLoss;
+    // TODAY'S STATEMENT (owner, 2026-12-01): the rent the leases pay, not a potential
     lines = [
-      { k: "Potential rent (GPR)", v: gpr, title: "Rent in place on let space plus market rent on vacant space." },
-      { k: "Vacancy loss", v: -vacLoss, title: `${sf(os.vacantSf)} vacant at ${psf(m.marketRent)}/sf market.` },
-      ...(os.freeRent > 0 ? [{ k: "Free rent", v: -os.freeRent }] : []),
+      { k: "Rent", v: os.baseRent, title: os.vacantSf > 0 ? `The leases in place. ${sf(os.vacantSf)} stands vacant.` : "The leases in place." },
       ...(os.recoveredOpex + os.recoveredTax > 0 ? [{ k: "Expense recoveries", v: os.recoveredOpex + os.recoveredTax, title: "Opex and tax billed back to tenants under their leases." }] : []),
       { k: "Effective gross income", v: os.egi, strong: true, rule: true },
       { k: "Operating expenses", v: -os.opex },
@@ -471,8 +468,7 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
     const nl = noiLines(rec, game.econ, m.cond, false, m.condIdx);
     const tax = nl.noi - m.noi;
     lines = [
-      { k: "Potential rent (GPR)", v: nl.gpr },
-      { k: "Vacancy loss", v: -nl.vacancy },
+      { k: "Rent", v: nl.gpr - nl.vacancy },
       ...(nl.recovered > 0 ? [{ k: "Expense recoveries", v: nl.recovered }] : []),
       { k: "Effective gross income", v: nl.egi, strong: true, rule: true },
       { k: "Operating expenses", v: -nl.opex },
@@ -482,7 +478,6 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
     ];
     ratio = nl.egi > 0 ? (nl.opex + tax + nl.mgmt) / nl.egi : 0;
   }
-  const stab = proFormaNOIYr(rec, game.econ, m.cond, m.price);
   return (
     <Section n={4} title="Income & expenses" note={m.estimate ? "market estimate" : m.h ? "contract basis" : "disclosed roll"}>
       <table className="tbl tbl-static tbl-stmt memo-tbl memo-stmt">
@@ -501,7 +496,6 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
         ["Expense ratio", pc0(ratio), { title: "Opex, tax, management and reserves as a share of effective gross income." }],
         leakage !== null && ["Leakage", pc0(leakage), { bad: leakage > 0.45, title: "Opex and tax not recovered from tenants." }],
         m.h && !m.h.groundLeased && ["Your tax share", usd(propertyTaxYr(rec, m.h, game.econ)) + " / yr", { title: "The landlord's share of the bill after net-lease recoveries." }],
-        Math.abs(stab - m.noi) > Math.max(1000, Math.abs(m.noi) * 0.02) && ["Stabilised NOI", usd(stab), { title: "What the building earns at the occupancy the market settles at. A forecast, not the going-in number." }],
       ]} />
     </Section>
   );

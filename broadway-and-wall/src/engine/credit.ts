@@ -266,7 +266,7 @@ function lineBase(s: GameState, parcels: ParcelTable): { gav: number; debt: numb
  * without it the whole game had no way to lose.
  */
 function lineSizing(s: GameState, parcels: ParcelTable): {
-  gav: number; debt: number; lev: number; cut: number; limit: number; binding: "leverage" | "coverage" | "receiver";
+  gav: number; debt: number; lev: number; cut: number; limit: number; binding: "leverage" | "coverage" | "receiver" | "equity";
 } {
   // THE LINE IS SIZED AT ITS ANNUAL REVIEW (2026-11-11). A bank re-underwrites
   // a corporate revolver's borrowing base once a year off the financials it is
@@ -329,8 +329,19 @@ function lineSizing(s: GameState, parcels: ParcelTable): {
   const rate = Math.max(1, (s.econ.indexRate ?? 5) + LOC_SPREAD) / 100;
   const serviceable = (Math.max(Math.max(0, b.free) / (1.25 * rate), b.equity / 3) + b.land / 3) * appFac;
   const room = k * (lev * b.gav - b.debt);
-  const limit = Math.max(0, Math.round(Math.min(room, serviceable)));
-  return { gav: b.gav, debt: b.debt, lev, cut: k, limit, binding: room <= serviceable ? "leverage" : "coverage" };
+  // A FLOOR OF 10-30% OF YOUR UNENCUMBERED REAL ESTATE (owner, 2026-12-01:
+  // "make it so your line of credit always has at least 10-30% of your value.
+  // It bothers me when I can't sign leases but have a ton of net worth").
+  // A GAME-DESIGN FLOOR, stated as one, in the shape a relationship bank's
+  // revolver takes: a share of the equity in the deeds it can look to (the
+  // buildings' value over their own mortgages, and the dirt), 30% when credit
+  // is open, falling to 10% at the deepest crunch the cut reaches. Being a
+  // share of equity, it never lends past the deeds themselves.
+  const floorShare = 0.10 + 0.20 * Math.max(0, Math.min(1, (k - 0.35) / 0.65));
+  const floor = floorShare * (b.equity + b.land);
+  const tested = Math.min(room, serviceable);
+  const limit = Math.max(0, Math.round(Math.max(tested, floor)));
+  return { gav: b.gav, debt: b.debt, lev, cut: k, limit, binding: floor > tested ? "equity" : room <= serviceable ? "leverage" : "coverage" };
 }
 
 /** The line's limit — see lineSizing. */
@@ -344,7 +355,7 @@ export function locLimit(s: GameState, parcels: ParcelTable): number {
  * drawn — (debt + line) ÷ assets, the ratio the covenant is written on.
  */
 export function lineCovenant(s: GameState, parcels: ParcelTable): {
-  gav: number; debt: number; lev: number; cut: number; limit: number; leverage: number; binding: "leverage" | "coverage" | "receiver";
+  gav: number; debt: number; lev: number; cut: number; limit: number; leverage: number; binding: "leverage" | "coverage" | "receiver" | "equity";
 } {
   const z = lineSizing(s, parcels);
   const total = z.debt + (s.loc?.balance ?? 0);

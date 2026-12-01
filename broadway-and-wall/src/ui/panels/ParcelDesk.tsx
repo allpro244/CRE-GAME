@@ -1291,6 +1291,18 @@ function ParcelPanelInner({
       {on("money") && holding?.loan && tab !== undefined && (
         <div className="deal deal-wide"><RefiSection bbl={selectedBBL} /></div>
       )}
+      {/* A DEED YOU OWN FREE AND CLEAR CAN BE BORROWED AGAINST (owner,
+          2026-12-01: "make it so you can take out a loan on vacant land you
+          own free and clear"). The desk opened only on a deed that already had
+          a loan, so dirt and paid-off buildings had no door to the lenders —
+          the land desk's quote (half the value, short, recourse) was there and
+          unreachable. */}
+      {on("money") && holding && !holding.loan && !holding.groundLeased && !game.developments?.[selectedBBL] && (
+        <div className="deal deal-wide">
+          <div className="deal-head">Borrow against it · owned free and clear</div>
+          <RefiSection bbl={selectedBBL} />
+        </div>
+      )}
 
       {on("deal") && listing && !holding && (() => {
         const t0 = game.talks?.[selectedBBL];

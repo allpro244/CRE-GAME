@@ -121,7 +121,8 @@ export function PropertyPage() {
     // roll signs at, and sat a tab away from it; the building's service, its
     // capital plan and its taxes follow on the same page.
     { key: "leasing", label: "Rent roll & ops", show: !!h && built },
-    { key: "money", label: "Money", show: !!h && (built || leasedFee || !!h.loan) },
+    // ...and on dirt you own: it is where you borrow against it (land loan)
+    { key: "money", label: "Money", show: !!h },
     { key: "deal", label: h ? "Sell" : "Acquire", show: true },
     { key: "build", label: built ? "Convert / Build" : "Build",
       show: !!h && (leasedFee || rec.class === "land" || !!dev || ownsNeighbour

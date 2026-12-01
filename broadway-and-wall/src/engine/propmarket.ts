@@ -837,8 +837,31 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // lower bid keeps every test above (the covenant, the desk's room, the
   // pursuits margin), so the set of bidders does not change. Open outcry
   // does not shade. [D: the same derivation, its n read correctly.]
+  // ...AND EACH SHADES BY WHERE ITS OWN NUMBER SITS IN THE ROOM (2026-12-01).
+  // The equilibrium first-price bid with values spread evenly on [vL, vH] is
+  // b(v) = v - (v - vL) / n (Vickrey 1961; Krishna ch. 2): a bidder high in
+  // the spread shades most, and the winner — the highest number in the room —
+  // keeps about (vH - vL) / n of it. SHADE / n is that shade for a bidder in
+  // the middle of the spread, so it gave the winner about half its surplus
+  // back: measured, seed 12007 months 12-18, 219 rooms of 7 bidders (median),
+  // the top bidder's walk-away sat a median 1.5% over its bid, and a seller's
+  // counter of 1-2% was past every buyer (owner: "nobody will accept any sort
+  // of counter, not even 1% higher"). The low end of the spread is the lower
+  // of the room's lowest number and the dispersion's own (VALUATION_SD
+  // either side of the room's mean, uniform: mean x (1 - SHADE)).
+  // [D: the same derivation, each bidder's v read where it sits.]
   const nb = bids.length;
-  if (!li.open && nb > 0 && nb < n) {
+  if (!li.open && nb > 1) {
+    let lo = Infinity, sum = 0;
+    for (const b of bids) { lo = Math.min(lo, b.max); sum += b.max; }
+    const vL = Math.min(lo, (sum / nb) * (1 - SHADE));
+    for (const b of bids) {
+      const want = b.max - Math.max(0, b.max - vL) / nb;
+      const aff = b.afford ?? want;
+      const bid = Math.round((aff >= want ? want : Math.min(b.bid, aff)) / 1000) * 1000;
+      if (bid > 0 && bid < b.bid) b.bid = bid;
+    }
+  } else if (!li.open && nb > 0 && nb < n) {
     for (const b of bids) {
       const want = shadedBid(b.max, nb);
       const aff = b.afford ?? want;

@@ -509,6 +509,18 @@ const LEAVE_JOBLESS_M = 0.05 / 12;
  */
 const MOVE_M = 0.025 / 12, MOVE_ELAST = 3;
 /**
+ * WHO MOVES AWAY: OWNERS FAR LESS THAN RENTERS (2026-12-01). Interstate
+ * moves run 1.0% a year among owners and 4.3% among renters (Census P20-565,
+ * Table 1, ACS 2009) [S] — a mortgage, a house to sell and roots hold owners
+ * in place. Every household left at the one rate, so owners left four times
+ * too fast and renters too slowly, and the region's ownership drained (owner
+ * households -16 to -24% in fifty years, OFFICE_VACANCY_FINDINGS_2026-12.md).
+ * The two rates keep the movers' total (MOVE_M) at the nation's mix of 65%
+ * owners (Census HVS 2023) [S]: owner x 1.0 / 2.15, renter x 4.3 / 2.15.
+ */
+const MOVE_OWN_M = MOVE_M * 1.0 / (0.65 * 1.0 + 0.35 * 4.3);
+const MOVE_RENT_M = MOVE_M * 4.3 / (0.65 * 1.0 + 0.35 * 4.3);
+/**
  * THE REGION'S HOUSING SUPPLY ELASTICITY: how much more housing a metro builds
  * per point its price rises. Saiz (2010, QJE, "The Geographic Determinants of
  * Housing Supply"): about 1.75 for the population-weighted average US metro,
@@ -3130,7 +3142,7 @@ function matchJobs(s: GameState, R: Rand, r: HouseholdRegister, D: Demand, e: Ec
   const leave: number[] = [];
   if (!SETTLING) {
     for (let i = 0; i < n0; i++) {
-      if (!(R.u() < MOVE_M)) continue;
+      if (!(R.u() < (a.ten[i] === TEN_OWN ? MOVE_OWN_M : MOVE_RENT_M))) continue;
       leave.push(i); r.flow.left = (r.flow.left ?? 0) + a.wt[i];
       for (let k = 0; k < 3; k++) if (EMP()[k][i] !== EMP_NONE) { EMP()[k][i] = EMP_NONE; IND()[k][i] = IND_NONE; WAGE()[k][i] = 0; UN()[k][i] = 0; }
       if (a.ten[i] === TEN_RENT) {

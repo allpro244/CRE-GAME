@@ -49,3 +49,60 @@ What this says:
 
 Next: flats rent volatility (it feeds the realism test's 30% band and problem
 #3) is a better target than office vacancy.
+
+---
+
+# Apartment rents and homeownership: what was measured, what failed (2026-12-01)
+
+## 50-year baseline, main at 1bdf552e (seeds 1, 11, 12007, 4242)
+
+| | vacancy mean (p10-p90) | real rent growth/yr | yearly rent SD | years >15% |
+|---|---|---|---|---|
+| flats | 5.4% (4.4-6.4) | +0.9% | 7.2 pts | 18/196 |
+| office | 13.6% (10.4-16.7) | +0.2% | 9.4 pts | 14/196 (3 >30%) |
+| shops | 7.0% (4.1-10.3) | +0.5% | 4.1 pts | 0/196 |
+| sheds | 6.3% (3.3-11.0) | +0.4% | 4.8 pts | 4/196 |
+
+- Flats' yearly SD is 11-12 points in decade 1, 3-8 after: their volatility is
+  mostly the opening.
+- **Owner households fall 16-24% in fifty years** (-23.4 / -15.6 / -22.0 / -23.7%).
+
+## The year-one flats dip (open problem #3)
+
+The taste for owning is redrawn at every decision (`OWN_SIGMA * R.n()`), so the
+opening's renters, never sorted on it, drain: island renters buy at 9.9% a year
+in year 1, 6.3% in year 2, 4.0% in year 3, 1.5-2.3% from year 6 (seed 12007).
+The year-one excess (~170 households) matches the 178 the island flats lose.
+
+Tried, not landed:
+- **Persistent taste, opening sorted, centre solved on the opening's
+  cross-section** (owners among the households a lender takes): island
+  renters bought 14-25% a year, flats rent -42% in year 2. Much worse.
+- **Persistent taste, sorted, centre as on main**: no year-one dip (rent -2%
+  / -6% vs -15% / -1%; island renters 3,670 vs 3,589 at year 1), but island
+  renters then almost never buy (0-0.3% a year from year 3) and owners still
+  fall (-8.6% in ten years vs -9.4%). Over-corrects.
+
+## Where owners go (seed 12007, owner households a year, by step of the tick)
+
+| deaths, foreclosures, splits | renters buying | island buyers | owners leaving town | arrivals owning |
+|---|---|---|---|---|
+| -300 to -740 | +640 to +1,060 | +60 to +360 | -240 to -860 | ~0 |
+
+Tried, not landed:
+- **E: leave town by tenure.** Every household leaves at MOVE_M whatever it
+  holds; owners move between states at 1.0% a year against renters' 4.3%
+  (Census P20-565, Table 1, ACS 2009). Split by tenure: owners over fifty
+  years -21.2% -> -18.9% (4 seeds), flats yearly SD 11.5 -> 9.4 (8 seeds), but
+  `test/realism.mjs` seed 12007 failed (flats 34.5%, office 39.6% largest
+  yearly move, where main passes at 17.9% / 24.5%). Reverted.
+- **G: a landlord's house sells back.** An unsold resale becomes a rental for
+  good (`r.mk.hB[0] += let_`, the older tier grew 8,865 -> 10,581 in eleven
+  years); selling vacated ones to renters for whom owning is cheaper held the
+  tier flat, but owners still fell 10% in twelve years (main 11.6%) and
+  doubled-up rose to 3,213 (main 1,951). Not the main drain.
+
+Next: buying cannot keep up with owners' exits. The comment on `DOWN_SAVE`
+already measured starter prices +80% in twenty years against renters' pay
++60%; the house-price path (`homeprice.ts`, `homeMarket`'s user cost, which
+has a 3.5% floor) is the next place to look.

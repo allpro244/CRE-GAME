@@ -37,9 +37,9 @@ for (const seed of SEEDS) {
     for (const L of g.listings) {
       const rec = E.resolveRec(parcels, g, L.bbl);
       if (!rec || rec.class !== "land" || L.ask > 2e6 || rec.lotArea < 4000) continue;
-      g.fundPay = true;
+      g.fundSplit = 1;
       const r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
-      g.fundPay = false;
+      g.fundSplit = 0;
       if (!r.err && r.s.holdings[L.bbl]) { g = r.s; lot = L.bbl; break; }
     }
     if (!lot) g = E.advanceMonth(g, parcels, bbls, adjacency);

@@ -1663,7 +1663,8 @@ function ParcelPanelInner({
             <Row k="Basis" v={usd(holding.costBasis)} />
             {(holding.deprTaken ?? 0) > 0 && <Row k="Depreciation taken" v={usd(-holding.deprTaken!)} />}
             <Row k="Assessed (tax)" v={usd(holding.assessed ?? holding.costBasis)} />
-            <Row k={holding.jv ? `Equity · your ${Math.round((1 - holding.jv.share) * 100)}%` : "Equity"} v={usd((value - (holding.loan?.balance ?? 0) - (holding.mezz?.balance ?? 0)) * (1 - (holding.jv?.share ?? 0)))} strong />
+            {(() => { const os = holding.jv?.share ?? (holding.fundShare && game.fund && !game.fund.settled ? holding.fundShare : 0); return (
+            <Row k={os > 0 ? `Equity · your ${Math.round((1 - os) * 100)}%` : "Equity"} v={usd((value - (holding.loan?.balance ?? 0) - (holding.mezz?.balance ?? 0)) * (1 - os))} strong />); })()}
           </div>
         </div>
       )}
@@ -1923,6 +1924,19 @@ function StakeSection({ bbl }: { bbl: string }) {
             </>
           );
         })()}
+      </div>
+    );
+  }
+  // CO-OWNED WITH THE FUND (coinvest): the split, and what it means.
+  if (h.fundShare && game.fund && !game.fund.settled) {
+    const fp = Math.round(h.fundShare * 100);
+    return (
+      <div className="deal">
+        <div className="deal-head">Ownership · Fund {fp}% · You {100 - fp}%</div>
+        <div className="hint">
+          Co-owned with your fund, pari passu: same price, same debt. {fp}% of the cash flow, capital calls, refinance and sale proceeds are the fund's; you are taxed on your own share.
+          Selling a stake, selling the land, pledging it to your facility or rolling it into your own 1031 need the fund, and it says no. At the fund's wind-down you buy its share at the mark, or it passes to the LPs' trust.
+        </div>
       </div>
     );
   }

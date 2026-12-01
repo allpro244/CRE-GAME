@@ -12,7 +12,7 @@
  *   investment period 5y / life 10y — common closed-end shape
  */
 import type { GameState } from "./types";
-import { cloneState, logBooks, monthLabel, moveFundCash, pnlAdd, repayAdvance, mleg } from "./types";
+import { cloneState, coShareOn, logBooks, monthLabel, moveFundCash, pnlAdd, repayAdvance, mleg } from "./types";
 // Circular (credit -> value -> fund); called only at runtime, after both modules load.
 import { locRate } from "./credit";
 import { markSponsor } from "./sponsor";
@@ -339,6 +339,85 @@ export function fundIsLive(s: GameState): boolean {
   return !!s.fund && !s.fund.settled && s.month < s.fund.lifeEndM;
 }
 
+/**
+ * THE FUND'S SHARE OF THE NEXT PURCHASE (coinvest, 2026-12): the split the
+ * player set on the buy screen, 0-1, offered only while the vehicle is live
+ * and in its investment period — the test the purchase itself applies. A save
+ * from before the split reads the retired `fundPay` flag as 100% or 0%.
+ */
+export function fundSplitOf(s: GameState): number {
+  if (!s.fund || s.fund.settled || s.month > s.fund.investEndM) return 0;
+  const v = s.fundSplit ?? (s.fundPay ? 1 : 0);
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+}
+
+/**
+ * THE CHEQUES A SPLIT PURCHASE WRITES. `equity` is the closing equity; the
+ * fund's part comes from its cash and then a call on uncalled commitments,
+ * the sponsor's from its cash and line (credit.ts fundableNow — the caller
+ * passes it). Each source is refused only when it cannot fund its own part.
+ */
+export function splitCheques(s: GameState, equity: number, split: number, sponsorCanRaise: number): {
+  fundPart: number; fromFundCash: number; fundCall: number; sponsorPart: number;
+  fundShort: boolean; sponsorShort: boolean; entitled: number;
+} {
+  const f = s.fund;
+  const fundPart = split >= 1 ? equity : split > 0 ? Math.round(equity * split) : 0;
+  const cash = f?.cash ?? 0, uncalled = f?.uncalled ?? 0;
+  const fundCall = Math.max(0, Math.min(uncalled, fundPart - cash));
+  const fromFundCash = Math.max(0, Math.min(fundPart, cash));
+  const sponsorPart = equity - fundPart;
+  return {
+    fundPart, fromFundCash, fundCall, sponsorPart,
+    fundShort: fundPart > 0 && cash + uncalled < fundPart,
+    sponsorShort: sponsorPart > 0 && sponsorCanRaise < sponsorPart,
+    entitled: fundEntitlement(s, equity),
+  };
+}
+
+/**
+ * THE FUND'S FIRST CALL ON A DEAL — the share of a purchase's equity an LP
+ * would say was the fund's. A closed-end real-estate fund's LPA gives the
+ * vehicle every deal inside its investment mandate while it is investing;
+ * the GP may invest its own money in such a deal only alongside the fund,
+ * pari passu, and only in what the fund cannot take [S: ILPA Principles 3.0
+ * (2019), §2 "Conflicts of interest" — allocation of investment
+ * opportunities and GP co-investment disclosed and made pari passu; standard
+ * LPA allocation clause, e.g. the ILPA Model LPA (2020) §7.4 "Allocation of
+ * investment opportunities"]. The game's fund has no narrower strategy
+ * field, so its mandate is every deed the purchase screen would let it fund
+ * — any class, any size it can pay for — and its entitlement is the whole
+ * deal, less only what its cash and uncalled commitments cannot cover. No
+ * negotiated co-invest carve-out is sourced well enough to use, so none is
+ * assumed: the GP's commitment already sits inside the fund (gpCommit).
+ */
+export function fundEntitlement(s: GameState, equity: number): number {
+  const f = s.fund;
+  if (!f || f.settled || s.month > f.investEndM || !(equity > 0)) return 0;
+  return Math.max(0, Math.min(1, (Math.max(0, f.cash) + Math.max(0, f.uncalled)) / equity));
+}
+
+/**
+ * THE LPs SEE THE ALLOCATION. A purchase in the fund's investment period
+ * that gave the vehicle less than its entitlement (fundEntitlement) is a
+ * conflict of interest on the record: never a refusal — the GP is free to
+ * buy — but a consequence (reputation.ts reads `s.fundConflicts`). Mutates `s`.
+ * `entitled` is read before the closing moved any money (fundEntitlement).
+ * Returns whether a conflict was recorded.
+ */
+export function recordAllocation(s: GameState, bbl: string, address: string, equity: number, fundShare: number, entitled: number): boolean {
+  // Within a dollar of the entitlement is the entitlement: a split rounded to
+  // the slider's step is not a breach.
+  if (!(entitled > 0) || fundShare * equity >= entitled * equity - 1) return false;
+  (s.fundConflicts ??= []).push({ m: s.month, bbl, address, fundShare, entitled, equity: Math.round(equity) });
+  s.news.unshift({
+    q: s.month, kind: "warn",
+    text: `Allocation conflict · ${address}: your fund was entitled to ${Math.round(entitled * 100)}% of this deal and got ${Math.round(fundShare * 100)}%. `
+      + `Its LPs see it in the next report — a GP taking a mandate deal for itself is the conflict ILPA's principles name first.`,
+  });
+  return true;
+}
+
 /** Purchases may draw vehicle cash during the investment period. */
 export function fundCanBuy(s: GameState): boolean {
   // Cash in the vehicle or commitments still to call — deals call capital as they close.
@@ -590,7 +669,10 @@ function closeFundRaise(s: GameState): void {
     }
     s.fund.ffCommit = ff;
   }
-  s.fundPay = true; // new vintage buys from the vehicle by default
+  // A new vintage buys from the vehicle by default: every mandate deal is the
+  // fund's while it invests (fundEntitlement).
+  s.fundSplit = 1;
+  delete s.fundPay;
   s.news.unshift({
     q: s.month, kind: "event",
     text: `You have closed a $${(size / 1e6).toFixed(0)}M fund — vintage ${monthLabel(s.month)}${size < target ? `, short of its ${money(target)} target` : ""}. `
@@ -780,9 +862,11 @@ export const FUND_RESERVE_FLOOR = 250_000;
 export function fundReserve(s: GameState): number {
   let pmt = 0, deeds = 0;
   for (const h of Object.values(s.holdings)) {
-    if (!h.fundOwned) continue;
+    // A co-owned deed's debt service is the vehicle's at its share.
+    const share = h.fundOwned ? 1 : coShareOn(s, h);
+    if (!(share > 0)) continue;
     deeds++;
-    pmt += (h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0);
+    pmt += share * ((h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0));
   }
   return deeds ? Math.max(FUND_RESERVE_FLOOR, Math.round(6 * pmt)) : 0;
 }
@@ -927,7 +1011,8 @@ export function tickFund(s: GameState): void {
     f.defaultM = s.month;
     f.investEndM = Math.min(f.investEndM, s.month - 1);
     f.extendedTo = s.month;
-    s.fundPay = false;
+    s.fundSplit = 0;
+    delete s.fundPay;
     s.news.unshift({
       q: s.month, kind: "warn",
       text: `Your fund has defaulted: it owes you ${money(owed)} in GP advances against the ${money(cap)} `
@@ -982,7 +1067,7 @@ export function tickFund(s: GameState): void {
     const d = fundDeployment(f, s.month);
     f.lpEndedM = s.month;
     f.investEndM = s.month - 1; // no new deal from the month of the vote
-    const held = Object.values(s.holdings).some((h) => h.fundOwned);
+    const held = Object.values(s.holdings).some((h) => h.fundOwned || coShareOn(s, h) > 0);
     s.news.unshift({
       q: s.month, kind: "warn",
       text: `Your LPs voted to end the fund's investment period: ${money(d.deployed)} of a ${money(f.size)} fund invested in ${age} months, `
@@ -995,7 +1080,7 @@ export function tickFund(s: GameState): void {
   }
   scheduledDistribution(s);
 
-  const deeds = Object.values(s.holdings).filter((h) => h.fundOwned).length;
+  const deeds = Object.values(s.holdings).filter((h) => h.fundOwned || coShareOn(s, h) > 0).length;
   // The LPs' calendar, told ahead: two years and one year out from the end of
   // life, with the buildings still to sell.
   if (deeds > 0 && (s.month === f.lifeEndM - 24 || s.month === f.lifeEndM - 12)) {
@@ -1034,7 +1119,8 @@ export function settleFund(s: GameState): void {
   // LPs; a wound-up vehicle has nothing left to call.
   mleg(f, "fund", "uncalled", -f.uncalled, "release", "x:lp");
   f.uncalled = 0;
-  s.fundPay = false;
+  s.fundSplit = 0;
+  delete s.fundPay;
   // DPI on contributed capital. Below 1.0x means LPs lost principal — failed.
   const dpi = f.called > 0 ? f.distributed / f.called : 1;
   // ON THE RECORD (reputation.ts): a realised fund is investor evidence, and

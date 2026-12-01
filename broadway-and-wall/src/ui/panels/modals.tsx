@@ -1071,6 +1071,7 @@ function DecisionBody({
               the fund, and the sponsor's own tax is its co-invest share. */}
           {proceeds.tax > 0 && <Row k={onFund ? "Your share of gains tax" : "Capital-gains tax"} v={usd(proceeds.tax)} bad />}
           {onFund && <Row k="To the fund" v={usd(proceeds.toSeller)} />}
+          {!onFund && !!h.fundShare && game.fund && !game.fund.settled && <Row k={`To the fund (${Math.round(h.fundShare * 100)}%)`} v={usd(Math.round(proceeds.toSeller * h.fundShare))} />}
           <Row k="Net to you" v={usd(cashAtClose)} strong bad={cashAtClose < 0} />
         </div>
         {(() => {

@@ -66,16 +66,16 @@ function setup(seed, nFund) {
       if (fund.length >= nFund) break;
       const rec = E.resolveRec(parcels, g, L.bbl);
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || L.ask < 300_000 || L.ask > 2_400_000) continue;
-      g.fundPay = true;
+      g.fundSplit = 1;
       const r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
       if (r.err || !r.s.holdings[L.bbl]) continue;
       g = r.s;
       fund.push(L.bbl);
     }
-    g.fundPay = false;
+    g.fundSplit = 0;
     if (fund.length < nFund) g = E.advanceMonth(g, parcels, bbls, adjacency);
   }
-  g.fundPay = false;
+  g.fundSplit = 0;
   const f = g.fund;
   f.raisedM = g.month; f.investEndM = g.month + 60; f.lifeEndM = g.month + 120;
   // What the vehicle did not spend went back to its partners: no cash, nothing to call.
@@ -207,9 +207,9 @@ const CAP = E.fundAdvanceCap(g0.fund);
     for (const L of [...(g.listings ?? [])]) {
       const rec = E.resolveRec(parcels, g, L.bbl);
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || L.ask < 1_000_000 || L.ask > 6_000_000) continue;
-      g.fundPay = true;
+      g.fundSplit = 1;
       const r = E.executePurchase(g, parcels, L.bbl, L.ask, "harbor", false, 0.6);
-      g.fundPay = false;
+      g.fundSplit = 0;
       if (r.err || !r.s.holdings[L.bbl]?.loan) continue;
       g = r.s; lev = L.bbl; break;
     }

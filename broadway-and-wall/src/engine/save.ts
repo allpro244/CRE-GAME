@@ -337,11 +337,22 @@ function migrateFundDeployment(state: GameState): void {
   const fl = f.flows;
   // A deed the vehicle holds is deployment too, even one whose consideration
   // settled through the sponsor's account and so never reached flows.purchase.
-  const holdsDeed = Object.values(state.holdings ?? {}).some((h) => h.fundOwned);
+  const holdsDeed = Object.values(state.holdings ?? {}).some((h) => h.fundOwned || h.fundShare);
   if (!fl || holdsDeed || (fl.purchase ?? 0) < 0 || (fl.build ?? 0) < 0) f.deployUnmeasured = true;
   // Measurable: it had deployed nothing, so the draws it missed are zero.
   // Stamp it, so a later load knows this is no longer an old save's fund.
   else f.deedInvested = 0;
+}
+
+/**
+ * THE FUND SWITCH BECAME A SPLIT (coinvest, 2026-12). A save written with the
+ * old all-or-nothing `fundPay` loads with the slider where the switch was:
+ * on is a 100% fund share, off is 0%.
+ */
+function migrateFundPay(state: GameState): void {
+  if (state.fundPay === undefined) return;
+  if (state.fundSplit === undefined) state.fundSplit = state.fundPay ? 1 : 0;
+  delete state.fundPay;
 }
 
 /** Did this save predate the plat its own island now stands on? */
@@ -373,6 +384,7 @@ export function migrateSaveState(state: GameState): GameState {
   migrateFloatingBench(state);
   migrateDropJev(state);
   migrateDropVacancyNorm(state);
+  migrateFundPay(state);
   migrateFundDeployment(state);   // before the overdraft move, which reads `flows` as the save left it
   migrateVehicleOverdraft(state);
   if ((state.agent || state.renewalMgmt) && !state.leasingPlan) {

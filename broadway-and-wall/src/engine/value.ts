@@ -3,7 +3,7 @@
 // the parcel record and the market state — no hidden multipliers.
 import type { ParcelRecord } from "@/data/types";
 import type { Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
-import { serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE } from "./types";
+import { serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
 export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
@@ -6208,6 +6208,10 @@ export function portfolioMark(s: GameState, parcels: Record<string, ParcelRecord
     gav += v;
     const eq = v - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0);
     if (purseOf(s, h) === "fund") { fundNav += eq; continue; }
+    // A DEED THE FUND CO-OWNS: its share in the vehicle's NAV (read through
+    // the waterfall below), the sponsor's own share directly.
+    const co = coShareOn(s, h);
+    if (co > 0) { fundNav += eq * co; nw += eq * (1 - co); continue; }
     // A SYNDICATED DEED counts at what the waterfall would pay the sponsor
     // on the deal's equity, a job in the ground included at money sunk.
     const deal = s.syndications?.[h.bbl];
@@ -6219,8 +6223,9 @@ export function portfolioMark(s: GameState, parcels: Record<string, ParcelRecord
   // vehicle's NAV, read through the waterfall, not in the sponsor's own net
   // worth — the fund paid for it (startDevelopment, groundbreakPurse).
   for (const d of Object.values(s.developments ?? {})) {
-    if (!liveFund || purseOf(s, s.holdings[d.bbl]) !== "fund") continue;
-    fundNav += Math.max(0, (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0) - d.loanBalance);
+    const share = !liveFund ? 0 : purseOf(s, s.holdings[d.bbl]) === "fund" ? 1 : coShareOn(s, s.holdings[d.bbl]);
+    if (!(share > 0)) continue;
+    fundNav += share * Math.max(0, (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0) - d.loanBalance);
   }
   if (liveFund) nw += gpInterestInFund(liveFund, fundNav);
   // A syndicate whose deed has gone and whose last settlement has not run:
@@ -6264,7 +6269,7 @@ export function portfolioMark(s: GameState, parcels: Record<string, ParcelRecord
   // accountant carries and it is what a lender lends against.
   for (const d of Object.values(s.developments ?? {})) {
     const sunk = (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0);
-    if (!(liveFund && purseOf(s, s.holdings[d.bbl]) === "fund") && !s.syndications?.[d.bbl]) nw += Math.max(0, sunk - d.loanBalance);
+    if (!(liveFund && purseOf(s, s.holdings[d.bbl]) === "fund") && !s.syndications?.[d.bbl]) nw += (1 - coShareOn(s, s.holdings[d.bbl])) * Math.max(0, sunk - d.loanBalance);
     // Overhead still sizes against the committed budget — same as before.
     gav += d.costTotal;
   }

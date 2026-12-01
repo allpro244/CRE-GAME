@@ -126,6 +126,7 @@ export function syndicateBar(s: GameState, bbl: string): string | null {
   const h = s.holdings[bbl];
   if (!h) return "You don't own that.";
   if (h.fundOwned) return "It is a fund deed — the fund's LPs are its investors.";
+  if (h.fundShare) return "Your fund owns part of it — its LPs are investors in it already.";
   if (h.jv) return "There is a partner in it already.";
   if (s.syndications?.[bbl]) return "It is syndicated already.";
   if (s.facility?.bbls.includes(bbl)) return "Pledged to your facility — release it there first.";

@@ -815,12 +815,19 @@ export function checkInvariants(s: GameState, parcels: ParcelTable, prev?: GameS
     if (Math.abs(flows - (w.lpDist - w.lpCalled)) > 1) bad("vehicle", w.bbl, `syndicate investors' record ${Math.round(flows)} against ${Math.round(w.lpDist - w.lpCalled)} paid less called`);
     if (w.lpCalled > w.lpCommit + 1) bad("vehicle", w.bbl, `syndicate called ${Math.round(w.lpCalled)} on a ${Math.round(w.lpCommit)} commitment`);
     const h = s.holdings[w.bbl];
-    if (h?.fundOwned || h?.jv) bad("vehicle", w.bbl, "syndicated deed also in the fund or a JV");
+    if (h?.fundOwned || h?.fundShare || h?.jv) bad("vehicle", w.bbl, "syndicated deed also in the fund or a JV");
     if (!h && w.goneM !== undefined && s.month > w.goneM) bad("vehicle", w.bbl, "syndicate outlived its deed past its last settlement");
   }
   for (const h of Object.values(s.holdings)) {
     if (h.fundOwned && !(s.fund && !s.fund.settled)) {
       bad("vehicle", h.bbl, `flagged as a fund deed with no live fund (${s.fund ? "settled" : "none"})`);
+    }
+    // A deed the fund co-owns: a live fund, a share strictly inside (0, 1),
+    // and no second vehicle — the wind-down settles the share (sim.ts).
+    if (h.fundShare !== undefined) {
+      if (!(s.fund && !s.fund.settled)) bad("vehicle", h.bbl, `co-owned with a fund that is ${s.fund ? "settled" : "gone"}`);
+      if (!(h.fundShare > 0 && h.fundShare < 1)) bad("vehicle", h.bbl, `fund share ${h.fundShare} outside (0, 1)`);
+      if (h.fundOwned || h.jv) bad("vehicle", h.bbl, "co-owned with the fund and also a fund deed or a JV");
     }
   }
   {

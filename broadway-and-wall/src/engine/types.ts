@@ -585,6 +585,17 @@ export interface Holding {
    * not GP liquidity. See fund.ts / PRINCIPAL_CALLS.md #4.
    */
   fundOwned?: boolean;
+  /**
+   * CO-OWNED WITH THE FUND (coinvest, 2026-12): the vehicle holds this share
+   * of the deed's equity, strictly between 0 and 1, pari passu with the
+   * sponsor — same price, same debt. The sponsor's account runs the building
+   * and every owner-side cheque booked to it settles this share with the
+   * vehicle through the deed ledger (`settleVehicleDeedFlow`), so a month's
+   * cash, a capital call, a refinance and a sale all split by share. Never
+   * set together with `fundOwned` (a whole fund deed), a JV partner or a
+   * syndication. Read through vehicles.ts (`vehicleOf` kind "co").
+   */
+  fundShare?: number;
   bbl: string;
   boughtM: number;
   costBasis: number;
@@ -4238,11 +4249,26 @@ export interface GameState {
     street?: Record<string, import("./reputation").Band>;
   };
   /**
-   * When true, new purchases draw equity from the live fund during its
-   * investment period. Opt-in path; balance-sheet remains the default until
-   * a raise flips this on.
+   * RETIRED (coinvest, 2026-12) — replaced by `fundSplit`. Read only on a
+   * save written before it, where `true` means a 100% fund split.
    */
   fundPay?: boolean;
+  /**
+   * THE FUND'S SHARE OF THE NEXT PURCHASE'S EQUITY, 0-1 (coinvest, 2026-12):
+   * the split the player set on the buy screen. 1 is a whole fund deed (the
+   * old `fundPay` on), 0 a balance-sheet deed, anything between a deed the
+   * fund co-owns (`Holding.fundShare`). Read through fund.ts `fundSplitOf`,
+   * which falls back to the retired `fundPay` flag on a save written before.
+   */
+  fundSplit?: number;
+  /**
+   * ALLOCATION CONFLICTS the LPs have seen (fund.ts recordAllocation): a deal
+   * inside the fund's mandate, bought in its investment period, that gave
+   * the fund less than it was entitled to. Kept on the firm rather than the
+   * vehicle because the LPs' memory outlives it — the next raise is pitched
+   * to the same investors. Evidence on the record (reputation.ts).
+   */
+  fundConflicts?: { m: number; bbl: string; address: string; fundShare: number; entitled: number; equity: number }[];
   /**
    * THE ENTITY DESK — buying a competitor whole. See takeprivate.ts.
    * `cool` is the month each board will take a call again after refusing one;
@@ -5098,9 +5124,17 @@ export function logBooks(
     // only means "the cash is already in the purse that held it" (a forfeited
     // deposit), which may be the sponsor's: the deed's own flag decides.
     const held = s.holdings[bbl];
+    // A deed the fund CO-OWNS (Holding.fundShare): the vehicle's share of
+    // every owner-side dollar is the vehicle's, the rest the sponsor's. Its
+    // cheques always run through the sponsor's account, so the vehicle's part
+    // settles whatever `vehicleDirect` says (the purse that held the cash is
+    // the sponsor's). One rounding per booking, read by tag and settlement.
+    const co = held ? coShareOn(s, held) : 0;
+    const part = co > 0 ? Math.round(amt * co) : amt;
     if (fv && !fv.settled && sgn && key !== "lpCalled" && key !== "lpDistributed" && Number.isFinite(amt)
-      && (held ? held.fundOwned : vehicleDirect)) fv.deedTagged = (fv.deedTagged ?? 0) + sgn * amt;
-    if (!vehicleDirect) settleVehicleDeedFlow(s, key, amt, bbl);
+      && (held ? (held.fundOwned || co > 0) : vehicleDirect)) fv.deedTagged = (fv.deedTagged ?? 0) + sgn * part;
+    if (co > 0) settleVehicleDeedFlow(s, key, part, bbl);
+    else if (!vehicleDirect) settleVehicleDeedFlow(s, key, amt, bbl);
     // A SYNDICATED DEED'S OWNER-SIDE FLOWS ARE THE DEAL'S. They net here and
     // settle with the investors at the month's close (syndicate.ts). The
     // settlement's own lpCalled / lpDistributed are not deal flows.
@@ -5141,7 +5175,20 @@ export function logBooks(
   // THE INCOME STATEMENT READS THE SAME CHEQUE. Only the lines that are income
   // or expense; a vehicle deed's flows are the fund's, not the firm's.
   const pk = PNL_FROM_BOOKS[key];
+  // A co-owned deed reports whole, with the fund's share on the minority
+  // line, as a JV deed does (books.ts outsideShare).
   if (pk && !(bbl && s.holdings[bbl]?.fundOwned && s.fund && !s.fund.settled)) pnlAdd(s, pk, amt);
+}
+
+/**
+ * The live fund's share of a deed it CO-OWNS (Holding.fundShare), 0 on any
+ * other deed — whole fund deeds included, which take the `fundOwned` path.
+ * vehicles.ts `vehicleOf` reads the same test; this copy keeps the ledger
+ * free of that module (types.ts sits under it).
+ */
+export function coShareOn(s: GameState, h: Holding | undefined): number {
+  const f = h?.fundShare;
+  return f !== undefined && f > 0 && f < 1 && !h!.fundOwned && s.fund && !s.fund.settled ? f : 0;
 }
 
 const PNL_FROM_BOOKS: Partial<Record<keyof Omit<BooksYear, "yr">, keyof Omit<PnlYear, "yr" | "deprFinal">>> = {
@@ -5214,7 +5261,7 @@ function settleVehicleDeedFlow(s: GameState, key: keyof Omit<BooksYear, "yr">, a
   if (key === "lpCalled" || key === "lpDistributed") return;
   const sign = DEED_SIGN[key];
   if (!sign) return;
-  if (!s.holdings[bbl]?.fundOwned) return;
+  if (!s.holdings[bbl]?.fundOwned && !(coShareOn(s, s.holdings[bbl]) > 0)) return;
   const signed = sign * amt; // + into the owner's account, − out of it
   if (signed > 0) vehicleCollect(s, signed);
   else {

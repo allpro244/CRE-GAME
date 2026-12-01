@@ -47,16 +47,16 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
       const rec = E.resolveRec(parcels, g, L.bbl);
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || L.ask < 300_000 || L.ask > 12_000_000) continue;
       const toFund = fund.length < nFund;
-      g.fundPay = toFund;
+      g.fundSplit = toFund ? 1 : 0;
       const r = E.executePurchase(g, parcels, L.bbl, L.ask, product, false, lev);
       if (r.err || !r.s.holdings[L.bbl]) continue;
       g = r.s;
       (toFund ? fund : own).push(L.bbl);
     }
-    g.fundPay = false;
+    g.fundSplit = 0;
     if (fund.length < nFund || own.length < nOwn) g = E.advanceMonth(g, parcels, bbls, adjacency);
   }
-  g.fundPay = false;
+  g.fundSplit = 0;
   g.fund.investEndM = g.month + 60;
   g.fund.lifeEndM = g.month + 120;
   g.fund.raisedM = g.month;

@@ -274,6 +274,19 @@ export function playerEvidence(s: GameState): Evidence[] {
   // ground broke the completion guarantee — a separate −25 on top of the
   // outcome, fading over 20 years, Toxic while it lives.
   for (const c of closed) if (c.misconduct) out.push({ m: c.closedM, ev: -25, size: 0, kind: "misconduct", label: `${c.address}: completion guarantee broken`, misconduct: true });
+  // AN ALLOCATION CONFLICT (fund.ts recordAllocation): a deal inside the
+  // fund's mandate, bought while it was investing, that gave the vehicle less
+  // than its entitlement. The GP took for itself what its LPs had first call
+  // on — the conflict ILPA Principles 3.0 (2019) put first. Weighed as the
+  // record already weighs a GP who took value from its investors (the
+  // bought-out-cheap row above, −10), scaled by the share of the deal the
+  // fund was entitled to and did not get — keeping a whole fund deal is the
+  // full −10, a sliver the fund could not have afforded much less is next to
+  // nothing; it fades as other credit marks do (NEG_FADE_M).
+  for (const c of s.fundConflicts ?? []) {
+    const withheld = Math.max(0, c.entitled - c.fundShare);
+    if (withheld > 0) out.push({ m: c.m, ev: -10 * withheld, size: 0, kind: "credit", label: `${c.address}: fund allocation conflict — the fund got ${Math.round(c.fundShare * 100)}% of a deal it had first call on` });
+  }
   // WARNING SIGNS on live deals (syndicate.ts reviewSyndications): −3 a flag,
   // at most −10 a deal, provisional until the deal's real result replaces it.
   for (const w of Object.values(s.syndications ?? {})) {

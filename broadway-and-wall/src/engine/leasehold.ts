@@ -73,7 +73,7 @@ function blocker(s: GameState, h: Holding | undefined, rec: ReturnType<typeof re
   if (rec.class === "land" || !rec.bldgArea) return "No building here; vacant land. Sell it or ground-lease it.";
   if (h.groundLeased || s.groundLeases?.[h.bbl]) return "You are the ground lessor here already.";
   if (h.groundRentOut) return "The land under it is already sold.";
-  if (h.jv || h.fundOwned) return consentFor(s, h, "groundLease");
+  if (h.jv || h.fundOwned || h.fundShare) return consentFor(s, h, "groundLease");
   if (s.facility?.bbls.includes(h.bbl)) return "Pledged to your facility — release it there first.";
   if (s.workouts?.[h.bbl]) return "The lender has a file open on it. Nobody buys the fee under a building in workout.";
   if (h.sale) return "It is on the market. Pull the listing first.";

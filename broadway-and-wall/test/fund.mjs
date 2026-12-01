@@ -139,7 +139,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   ok("GP co-invest left GP cash", g.fund.gpCommit > 0 && Math.abs((g.cash - cash0) - (booked - g.fund.gpCommit)) < 2, `Δcash ${g.cash - cash0}, booked ${booked}, co-invest ${g.fund.gpCommit}`);
   ok("uncalled positive", g.fund.uncalled > 0);
   ok("lpCalled on books", (g.books?.reduce((a, y) => a + (y.lpCalled ?? 0), 0) ?? 0) > 0);
-  ok("fundPay default on after raise", g.fundPay === true);
+  ok("the fund split defaults to 100% after a raise", g.fundSplit === 1 && E.fundSplitOf(g) === 1);
   const open1 = ["local", "family", "endowment"].reduce((a, id) => a + E.poolLeft(g, id), 0);
   ok("the raise drew the LPs' money out of the pool", open1 <= openPre - (g.fund.size - g.fund.gpCommit - (g.fund.ffCommit ?? 0)) + 100, `${openPre} → ${open1}`);
   ok("the friends-and-family commitment ties up the network", (g.fund.ffCommit ?? 0) > 0 && E.ffAvailable(g) < E.ffNetwork(g).cap, `ff ${g.fund.ffCommit}`);
@@ -219,7 +219,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
     called: 20_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
     investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 600_000,
   };
-  g.fundPay = true;
+  g.fundSplit = 1;
   const cash0 = g.cash;
   const fund0 = g.fund.cash;
   let bought = null;
@@ -247,7 +247,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
     called: 5_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
     investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 600_000,
   };
-  g.fundPay = true;
+  g.fundSplit = 1;
   const lp0 = (g.books ?? []).reduce((a, e) => a + (e.lpCalled ?? 0), 0);
   let bought = null;
   for (const L of g.listings ?? []) {

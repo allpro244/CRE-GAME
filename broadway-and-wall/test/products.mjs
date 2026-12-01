@@ -77,7 +77,7 @@ const commercial = vacant.filter((b) => /^C/.test(parcels[b].zoneDist ?? ""));
 const pool = commercial.length >= 10 ? commercial : vacant;
 const site = pool[Math.floor(pool.length * 0.75)];
 const orig = { ...parcels[site] };
-const ACRES = { pad: 1.2, strip: 3, neighborhood: 9, grocery: 5, community: 28, power: 45, flex: 3.5, bulk: 25, manufacturing: 12 };
+const ACRES = { pad: 1.2, strip: 3, neighborhood: 9, grocery: 5, community: 28, power: 45, flex: 3.5, shallowbay: 6, bulk: 25, manufacturing: 12 };
 const setLot = (acres) => {
   const a = Math.round(acres * 43560), side = Math.round(Math.sqrt(a));
   parcels[site] = { ...orig, lotArea: a, lotFront: side, lotDepth: side, bldgArea: 0, class: "land" };

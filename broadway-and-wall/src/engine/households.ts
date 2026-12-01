@@ -2158,6 +2158,19 @@ function tickTenure(R: Rand, r: HouseholdRegister, e: Econ, gone: Uint8Array, H:
       toSell -= a.wt[i];
       buyHome(r, a, i, H, m); bought += a.wt[i];
     }
+    // ...AND WHAT NO OWNER BUYS, A LANDLORD DOES (2026-12-01). A house that
+    // does not sell to a household in its months on the market is bought to
+    // let: single-family rentals are a third of the US rental stock (ACS
+    // 2022: ~35% of renter households in 1-4 unit structures) and investors
+    // bought ~25% of homes sold in 2021-22 (Redfin, CoreLogic) [S~]. Left on
+    // the market, owners thinned 26% in ten years (seed 12007) while the
+    // houses they left housed nobody and the region's rent rose 60%. The
+    // month's unsold share goes to the region's older rental stock.
+    if (toSell > 0 && r.mk?.hB?.length) {
+      const let_ = Math.min(toSell, r.resale ?? 0);
+      r.resale = Math.max(0, (r.resale ?? 0) - let_);
+      r.mk.hB[0] += let_;
+    }
   }
   r.flow.bought = (r.flow.bought ?? 0) + bought;
   r.flow.sold = (r.flow.sold ?? 0) + sold;
@@ -2556,7 +2569,22 @@ function tickMainland(r: HouseholdRegister, e: Econ, m: number): void {
   // flat (value.ts HARD_COST_PSF x the cost index, soft costs, contingency).
   // Saiz's long-run elasticity shapes how far supply follows the margin
   // (HOUSING_SUPPLY_ELAST).
-  const homeValue = (12 * ask * (1 - MAIN_OPEX)) / Math.max(0.01, cap / 100);
+  // A BUILDER PRICES THE HOME AT THE RENT IT WILL LET AT, NOT TODAY'S
+  // (2026-12-01). It read the last year's rent, so every start answered the
+  // shortage the homes already in the ground were about to end: measured,
+  // seed 12007, the standard rent rose $1,224 -> $1,972 by month 54, 4,887
+  // homes stood under construction (46% of the stock), the stock rose 64%
+  // and the rent fell to $753 by month 78. A builder checks the pipeline
+  // before it breaks ground: the rent is the ladder's own bid at the
+  // standard homes plus everything under way (the household that would take
+  // the last of them), down to the running-cost floor. No constant: the
+  // same ladder, read at the stock that will stand.
+  let pipedNow = 0;
+  for (const p of mk.pipe) pipedNow += p.n;
+  let accX = 0, atStock = -1, lastX = 0;
+  for (const b of bid) { accX += b.wt; if (b.w > 0) lastX = b.w; if (accX >= priceA + pipedNow) { atStock = b.w > 0 ? b.w : lastX; break; } }
+  const letAt = Math.max(floorA, atStock >= 0 ? atStock : lastX);
+  const homeValue = (12 * Math.min(ask, letAt) * (1 - MAIN_OPEX)) / Math.max(0.01, cap / 100);
   const homeCost = SF_PER_HOME * HARD_COST_PSF.multifamily * constructionTypeMult("multifamily", 3) * cost * (1 + SOFT_COST) * (1 + CONTINGENCY);
   const pencil = (homeValue * (1 - LAND_SHARE_TYPICAL)) / Math.max(1, homeCost);
   // kept for the Markets page, so it shows the builders' own sum

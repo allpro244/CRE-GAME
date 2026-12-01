@@ -318,7 +318,7 @@ export function LoiTermsGrid({
       <div className="loi-hero-block">
         <LoiHero loi={loi} />
         <div className="loi-hero-sub mono dim">
-          through {monthLabel(game.month + loi.termM)} · {usd(annual)}/yr face rent
+          through {monthLabel(game.month + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? ` (incl. ${loi.freeM} mo free)` : ""} · {usd(annual)}/yr face rent
           {loi.kind === "expansion" && (
             <> · <Gloss term="coterminous">coterminous</Gloss> with current lease</>
           )}

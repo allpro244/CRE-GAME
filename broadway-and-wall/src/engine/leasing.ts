@@ -926,7 +926,10 @@ export function streetLease(
     recovery,
     baseStopPsf: +stop.toFixed(2),
     expPsf: +tenantExpensePsfYr(recovery, stop, termM, s.econ).toFixed(2),
-    startM: s.month, endM: s.month + Math.max(12, Math.round(termM)),
+    // FREE RENT IS ADDED TO THE TERM (owner, 2026-12-01: "a 5 year lease with
+    // 5 months free is a total of 65 months"): the term is the months rent is
+    // paid, and the free months run before it, so the lease ends term + free.
+    startM: s.month, endM: s.month + Math.max(12, Math.round(termM)) + Math.max(0, Math.round(freeM)),
     freeUntilM: freeM > 0 ? s.month + Math.round(freeM) : undefined,
     deposit: depositFor(s, rentPsf, sf, credit),
   };
@@ -5177,7 +5180,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       if (share > 0) t.fitM = Math.round(fit + (s.month - fit) * share);
     }
     t.rentPsf = l.rentPsf;
-    t.endM = s.month + l.termM;
+    t.endM = s.month + l.termM + Math.max(0, l.freeM ?? 0);   // the free months on top of the term
     t.bumpPct = bumpOf(l);
     // FREE MONTHS ON A RENEWAL ARE REAL. Letters were generating them and the
     // signing path only stamped freeUntilM on new leases, so a renewal that
@@ -5247,7 +5250,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       recovery: l.recovery ?? (l.net ? "nnn" : "gross"),
       baseStopPsf: +stopPsfNow(rec, s.econ, h, use).toFixed(2),
       expPsf: +tenantExpensePsfYr(l.recovery ?? (l.net ? "nnn" : "gross"), stopPsfNow(rec, s.econ, h, use), l.termM, s.econ).toFixed(2),
-      startM: s.month, endM: s.month + l.termM,
+      startM: s.month, endM: s.month + l.termM + Math.max(0, l.freeM ?? 0),   // the free months on top of the term
       freeUntilM: l.freeM ? s.month + l.freeM : undefined,
       deposit,
       // ...on the taste that chose this suite (its renewal reads it, as the street's does)

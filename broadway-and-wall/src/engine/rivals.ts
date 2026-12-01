@@ -1287,15 +1287,16 @@ function anonShouldOrphan(s: GameState, j: NonNullable<GameState["cityJobs"]>[nu
  * measured in the browser, 3 of 21 opening jobs still standing at month 36,
  * one begun at month -7 then due at month 44). A construction lender gives a
  * borrower that is getting there time and calls the loan on one that is not:
- * the slip stands while the firm's cash is above where it stood at its last
+ * the slip stands while the firm's cash is above where it stood at its first
  * missed payment, and otherwise the sponsor stops work and the receiver takes
  * the frame (`orphanCityJob`; the frame is listed and the firms that can
  * finish it bid, `frameBid`) [D: the firm's own cash path; no constant].
  */
 function cureOrStop(j: NonNullable<GameState["cityJobs"]>[number], r: Rival): boolean {
-  const curing = j.slipCash === undefined || r.cash > j.slipCash;
-  j.slipCash = r.cash;
-  return curing;
+  // measured from the FIRST missed payment, so a month's swing in the firm's
+  // cash does not call the loan on a sponsor that is getting there
+  if (j.slipCash === undefined) { j.slipCash = r.cash; return true; }
+  return r.cash > j.slipCash;
 }
 
 function orphanCityJob(s: GameState, j: NonNullable<GameState["cityJobs"]>[number]) {
@@ -4380,17 +4381,27 @@ export function gainsTax(r: Rival, price: number): number {
  * monuments to dead sponsors, and what makes the good ones worth moving on.
  * They pay for the site and the steel and inherit the bill for the rest.
  */
+// EVERY STALLED FRAME IS ON THE RECEIVER'S LIST, EVERY MONTH (2026-12-01).
+// This took one frame a month, drawn at random, and only while its listing
+// was live and some firm met the listing's ask in full: a frame whose listing
+// had lapsed, or that nobody would pay the ask for, stood for the rest of the
+// game (owner: "half the town is littered with stalled construction sites").
+// Each frame is offered to the town's builders every month; a firm meeting
+// the ask takes it at the ask, and once the frame has sat a year unsold the
+// receiver takes the best bid there is, as a receiver's sale clears at what
+// the market pays [D: the bids are the firms' own numbers, frameBid].
 function rescueOrphan(s: GameState, parcels: ParcelTable) {
   const stalled = (s.cityJobs ?? []).filter((j) => j.orphaned && j.listedM !== undefined && s.month - j.listedM >= 6);
-  if (!stalled.length) return;
-  const j = stalled[Math.floor(rng(s, "rivals") * stalled.length)];
-  if (s.holdings[j.bbl]) return;
+  for (const j of stalled) rescueOne(s, parcels, j);
+}
+function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState["cityJobs"]>[number]) {
+  if (s.holdings[j.bbl] || !j.orphaned) return;
   const listing = s.listings.find((l) => l.bbl === j.bbl);
-  const price = listing?.ask ?? 0;
-  if (price <= 0) return;
+  const ask = listing?.ask ?? 0;
   const toFinish = Math.max(0, (j.cost ?? 0) - (j.spent ?? 0));
   const recJ = resolveRec(parcels, s, j.bbl);
   if (!recJ) return;
+  const longUnsold = s.month - (j.listedM ?? s.month) >= 12;
   // WHO TAKES IT IS WHO VALUES IT MOST (2026-11-10). This was the first
   // builder down the roster to win a coin (10% x its build appetite x the
   // credit index) among those whose number covered the price. The frame is
@@ -4399,16 +4410,21 @@ function rescueOrphan(s: GameState, parcels: ParcelTable) {
   // margin less the cost to finish (frameBid) — among those with the money to
   // close and carry the restart. Credit reaches it through that margin and
   // the cash test, not a dial.
-  let taker: Rival | undefined, top = price;
+  let taker: Rival | undefined, top = 0;
   for (const r of livingRivals(s)) {
-    if (r.id === j.firmId || paramsOf(r).build < 0.3 || !(r.cash > price + toFinish * 0.4 + 2_000_000 * (s.econ.cpi ?? 1))) continue;
+    if (r.id === j.firmId || paramsOf(r).build < 0.3) continue;
     // A frame is a deed like any other: the taker needs a free place in its
     // acquisition team (dealRoom), as every other closing path asks.
     if (dealRoom(s, r, j.bbl) <= 0) continue;
     const bid = frameBid(s, r, j, recJ);
-    if (bid >= top) { taker = r; top = bid; }
+    if (!(bid > 0) || !(r.cash > bid + toFinish * 0.4 + 2_000_000 * (s.econ.cpi ?? 1))) continue;
+    if (bid > top) { taker = r; top = bid; }
   }
   if (!taker) return;
+  // at the ask when a builder meets it; the best bid once it has sat a year (or has no live listing)
+  if (ask > 0 && top < ask && !longUnsold) return;
+  const price = Math.round((ask > 0 && top >= ask ? ask : top) / 1000) * 1000;
+  if (!(price > 0)) return;
   {
     let payTo = deedOwnerKey(s, j.bbl);
     if (payTo === "x:owner") payTo = ownerSells(s, j.bbl, price, rk(taker));

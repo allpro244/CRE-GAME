@@ -4311,15 +4311,11 @@ function writeRolls(s: GameState, r: HouseholdRegister, B: { list: Block[] }, se
   // it would have looked (a block's draw on movers, streetRolls `w`)
   // each landlord prices next month on this month's guest cards, or on the street's comps (streetRolls.ts `priceFlats`)
   const comp = flatComps(e, s.month);
-  // the street's leads this month, for the blocks nobody visited (streetRolls.ts priceFlats)
-  let streetX: number[] = [], withFree = 0;
-  if (DOORS) for (const d of DOORS.values()) { streetX = streetX.concat(d.x); if (d.u > 0) withFree++; }
-  const street = streetX.length && withFree > 0 ? { x: streetX, w: 1 / withFree } : undefined;
   for (const b of byIdx.values()) {
     const roll = rolls[r.blocks[b.idx]];
     if (!roll) continue;
     const door = DOORS?.get(b.idx);
-    priceFlats(roll, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily, street);
+    priceFlats(roll, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily);
     const l = [...(cohorts.get(b.idx)?.values() ?? [])].map((x) => ({ ...x, sf: Math.round(x.sf) }));
     roll.l = l;
     roll.occ = l.reduce((t, x) => t + x.sf, 0);

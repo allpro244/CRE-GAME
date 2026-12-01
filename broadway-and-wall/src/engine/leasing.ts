@@ -50,7 +50,7 @@ import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locO
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery } from "./value";
 import { overallScore, scoreRentMult, N_BANDS, askPctOfStance } from "./value";
-import { recordLease, compsPackage, creditOfSize, leaseShape, dealEff, firmWalkAway } from "./tenantMarket";
+import { recordLease, compsPackage, creditOfSize, leaseShape, dealEff, firmWalkAway, searchMonths } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
 import { drawLoc, locAvailable, spendable, fundableNow, fundAndBook, operatingReserve, drawLineInPlace, parkedOnLine } from "./credit";
@@ -58,7 +58,7 @@ import { drawLeaseUpReserve, leaseUpRoom } from "./debt";
 import { fundReserve } from "./fund";
 import { partnerFunds } from "./jv";
 import { recordPropertyEvent, noteTenantMove } from "./history";
-import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, stayOdds } from "./streetRolls";
+import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds } from "./streetRolls";
 
 import { supportableOcc, currentAskPsfYr, currentPackage } from "./absorption";
 import { assignTenantFloors, blocksOf, blockIdForSf, placeOnStack, matchBlock, typicalSuiteSf, stackForUse, remnantSf, DEMISE_PSF, BLOCK_PREM_GUARD, BLOCK_DISC_GUARD } from "./plates";
@@ -1306,6 +1306,14 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
     const h = s.holdings[l.bbl];
     return l.expiresM > q && !!h && !h.groundLeased;
   });
+  // THE TENANTS WHO TOURED ANSWER (respondLOI: a counter held while the firm
+  // looked at its other options). The same answer the counter would have had
+  // on the day, read now, with the runner-up's space as it stands.
+  for (const l of [...s.lois]) {
+    if (l.awaitM === undefined || l.awaitM > q || !l.pending) continue;
+    const r = respondLOI(s, parcels, l.id, "counter", false, { ...l.pending, due: true });
+    if (r.s !== s) Object.assign(s, r.s);
+  }
 
   // A RELIEF ASK YOU LET LAPSE IS AN ANSWER. The tenant asked in writing and
   // heard nothing for three months — that is a no, and it carries the same
@@ -2031,7 +2039,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         net: t.net, recovery: recoveryOf(t),
         expiresM: q + 3, tenantIdx: i,
       });
-      stampReservation(s.lois[s.lois.length - 1], xEff, xOffer.res);
+      stampReservation(s.lois[s.lois.length - 1], xEff, xOffer.res, { patienceM: xOffer.patienceM, altBbl: xOffer.alt });
       s.news.unshift({
         q, kind: "deal", bbl: h.bbl,
         text: `${t.name} has grown into their space at ${rec.address} and wants the ${(wantSf / 1000).toFixed(1)}k sf next door, coterminous with the lease they are on.`,
@@ -2199,7 +2207,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         expiresM: t.endM,
         tenantIdx: i,
       });
-      stampReservation(s.lois[s.lois.length - 1], renewEff, stayRes);
+      stampReservation(s.lois[s.lois.length - 1], renewEff, stayRes, { patienceM: stay.patienceM, altBbl: stay.alt });
     }
 
     // inbound demand for vacant, market-ready space
@@ -2397,8 +2405,9 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // worth to the firm (`tourOpen`). A tour from an old save carries no
         // option and reads the street afresh (offerForPlayer).
         const tour = partyTour[k];
+        const hb = holdBack(s, firmNow, use as "office" | "retail" | "industrial", false);
         const { bid, res, tasteU } = tour?.opt
-          ? tourOpen(tour.opt, tour.alt, postEff)
+          ? tourOpen(tour.opt, tour.alt, postEff, hb.share)
           : { ...offerForPlayer(s, parcels, firmNow, use, sf, rec, bScore,
             useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), postEff, termM), tasteU: undefined };
         // a firm whose most here is nothing writes no letter: it walks
@@ -2491,7 +2500,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
           ...((r) => ({ net: r === "nnn", recovery: r }))(rollRecovery(s, use)),   // net is the clause (see streetLease)
           expiresM: q + 3,
         });
-        stampReservation(s.lois[s.lois.length - 1], offerEff, res);
+        stampReservation(s.lois[s.lois.length - 1], offerEff, res, { patienceM: hb.patience, altBbl: tour?.alt?.bbl });
         }
         const cover = s.agent
           ? { who: "Your agent" as const }
@@ -3654,16 +3663,29 @@ export function tourOpen(
   opt: { joint: number; post: number; res: number; u?: number },
   alt: { joint: number; post: number; res: number } | undefined,
   postEff: number,
+  /** the share of the gap to the landlord's reservation the firm holds back in its first letter (streetRolls.ts holdBack) */
+  hold = 0,
 ): { bid: number; res: number; tasteU: number | undefined } {
   const now = postEff === opt.post ? opt : { post: postEff, res: opt.res * (postEff / opt.post), joint: opt.post + opt.joint - postEff };
   const res = firmWalkAway(now, alt);
   if (now.joint + now.post - now.res < 0) return { bid: 0, res, tasteU: opt.u };
-  return { bid: Math.min(1, dealEff(now, alt) / postEff), res, tasteU: opt.u };
+  const settle = dealEff(now, alt);
+  const open = settle - Math.max(0, settle - now.res) * hold;
+  return { bid: Math.min(1, open / postEff), res, tasteU: opt.u };
 }
 
-export function stampReservation(loi: LOI, offerEff: number, res: number | undefined): void {
+export function stampReservation(loi: LOI, offerEff: number, res: number | undefined, clock?: { patienceM?: number; altBbl?: string }): void {
   const open = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
   loi.resNE = +(open + Math.max(0, (res ?? offerEff) - offerEff)).toFixed(4);
+  if (clock?.patienceM !== undefined) loi.patienceM = Math.round(clock.patienceM);
+  if (clock?.altBbl) loi.altBbl = clock.altBbl;
+}
+
+/** The runner-up still has space of this use on the market: a street building with its empty space listed (StreetRoll.vac). The player's own buildings write their own letters. */
+function runnerUpOpen(s: GameState, bbl: string, use: string): boolean {
+  if (s.holdings[bbl]) return false;
+  const roll = s.econ.streetRolls?.[bbl];
+  return !!roll && (roll.vac as Record<string, number | undefined> | undefined)?.[use] !== undefined;
 }
 
 /**
@@ -3671,11 +3693,10 @@ export function stampReservation(loi: LOI, offerEff: number, res: number | undef
  *
  *   took       the terms you asked come to no more, net effective, than its
  *              reservation (`resNE`)
- *   countered  they do not, and it has something left to give: it comes back
- *              once, final, at the middle of the two positions or at its
- *              reservation, whichever is less
- *   walked     it has nothing left to give (it opened at its most), or you
- *              said best-and-final and it does not clear
+ *   countered  they do not: it comes back once, final, at the middle of the
+ *              two positions or at its reservation, whichever is less, never
+ *              under its own offer (with nothing left to give, its offer stands)
+ *   walked     you said best-and-final and it does not clear
  *
  * Each answer was a fresh draw (a logit on an asserted indifference multiple,
  * a slope for the walk, a die for the counter-back rent), so a refusal could
@@ -3689,9 +3710,14 @@ export function tenantAnswer(loi: LOI, neOpen: number, neAsk: number, bestFinal 
   const res = (loi.resNE ?? neOpen) - Math.max(0, termCost);
   if (neAsk <= res + 1e-6) return { outcome: "took" };
   if (bestFinal) return { outcome: "walked" };
-  const target = Math.min((neOpen + neAsk) / 2, res);
-  // a counter-back at its own opener is no counter: it told you its most
-  if (target <= neOpen + 0.005) return { outcome: "walked" };
+  // ...AND A TENANT WITH NOTHING LEFT TO GIVE SAYS SO (2026-12-01). One
+  // that had opened at its most walked on any counter at all, so asking for a
+  // dollar more lost the deal (owner: "they pretty much never accept"; "come
+  // back with its best"). A firm that wants the space and cannot go higher
+  // tells the landlord its number stands: it comes back, final, at its best,
+  // which is never under what it offered. It walks only on a best-and-final it
+  // cannot meet, or if it signs elsewhere while it tours (respondLOI).
+  const target = Math.max(neOpen, Math.min((neOpen + neAsk) / 2, res));
   return { outcome: "countered", target };
 }
 
@@ -5310,6 +5336,8 @@ export function respondLOI(
     /** Months. Absent = leave the term the tenant asked for alone. */
     termM?: number;
     bestFinal?: boolean;
+    /** The tenant's answer is due (tickLeasing): it has toured, and answers the counter it was holding. */
+    due?: boolean;
   },
 ): { s: GameState; msg: string; err?: string } {
   const next: GameState = cloneState(s);
@@ -5396,6 +5424,8 @@ export function respondLOI(
   };
 
   if (action === "accept") {
+    // their letter is off the table while they tour with your counter
+    if (loi.awaitM !== undefined) return { s, msg: "", err: `They are touring the market with your counter; their answer comes ${monthLabel(loi.awaitM)}.` };
     const err = sign(loi);
     if (err) return { s, msg: "", err };
     sweepTour(loi);
@@ -5417,8 +5447,11 @@ export function respondLOI(
     // Once they have countered back, the number on the table is final —
     // accept it or lose them. No third round; nobody negotiates forever.
     if (loi.stage === "countered") return { s, msg: "", err: "Their counter was final. Accept or pass." };
-    if (loi.countered) return { s, msg: "", err: "You already countered; awaiting their reply." };
+    const due = counter?.due === true;
+    if (loi.countered && !due) return { s, msg: "", err: loi.awaitM !== undefined ? `They are touring the market; their answer comes ${monthLabel(loi.awaitM)}.` : "You already countered; awaiting their reply." };
     loi.countered = true;
+    loi.pending = undefined;
+    loi.awaitM = undefined;
     // GOING BACK TO ONE PARTY COSTS YOU THE PATIENCE OF THE OTHERS.
     //
     // Everybody on this tour knows they are being shopped. Push the one you
@@ -5426,7 +5459,7 @@ export function respondLOI(
     // covenant for rent can leave you with the covenant gone AND the start-up
     // gone, and a 25-month wait for the next prospect. That wait used to be the
     // only outcome of being fussy; now it is the punishment for being greedy.
-    for (const o of next.lois) {
+    if (!due) for (const o of next.lois) {
       if (o.tourId !== undefined && o.tourId === loi.tourId && o.id !== loi.id) {
         o.expiresM = Math.min(o.expiresM, next.month + 1);
       }
@@ -5474,6 +5507,28 @@ export function respondLOI(
     // there is no counter-back, and the answer is a signature or an empty
     // hallway.
     const bestFinal = counter?.bestFinal === true;
+    // A TENANT WITH TIME TAKES IT (owner, 2026-12-01: "the tenant can come back
+    // right away, or they can take a month or maybe 2 in some cases, to tour
+    // the market, see what deal makes the most sense for them"). A firm with a
+    // month or less in hand, or nowhere else it was weighing, answers now. One
+    // with time tours its other options first and answers next month — two
+    // when it has a whole search's months in hand (searchMonths: the class's
+    // months on market) [D: its own clock; no constant]. Best and final is
+    // answered now: the landlord has said there is nothing to wait for.
+    const useK = (loi.use ?? rec.class) as string;
+    const searchM = useK === "office" || useK === "retail" || useK === "industrial" ? searchMonths(useK as Comm) : 0;
+    const waitM = !due && !bestFinal && !!loi.altBbl && (loi.patienceM ?? 0) > 1
+      ? ((loi.patienceM ?? 0) >= searchM && searchM > 0 ? 2 : 1) : 0;
+    if (waitM > 0) {
+      loi.pending = { rentPsf: askRent, tiPsf: askTi, freeM: askFree, bumpPct: askBump, termM: askTerm };
+      loi.awaitM = next.month + waitM;
+      loi.expiresM = Math.max(loi.expiresM, loi.awaitM + 1);
+      next.news.unshift({
+        q: next.month, kind: "info",
+        text: `${loi.name} has your counter at ${rec.address} ($${askRent.toFixed(2)}/sf) and is touring the market before it answers: expect a reply ${monthLabel(loi.awaitM)}.`,
+      });
+      return { s: next, msg: `${loi.name} is touring the market — answer ${monthLabel(loi.awaitM)}.` };
+    }
     // THE TENANT'S ANSWER IS A COMPARISON (tenantAnswer): the net effective
     // you asked against its reservation, drawn once with the firm when the
     // letter was written (`resNE`: its opener plus whatever surplus its own
@@ -5511,6 +5566,21 @@ export function respondLOI(
       });
       next.leaseReplies = next.leaseReplies.slice(0, 8);
     };
+    // IT SIGNED ELSEWHERE WHILE IT TOURED. A firm that went to look at its
+    // other options with your terms over the most it would pay here finds the
+    // runner-up better (that is what its most measures, firmWalkAway); if
+    // that building still has the space, it takes it there.
+    if (due && ans.outcome !== "took" && loi.altBbl && runnerUpOpen(next, loi.altBbl, useK)) {
+      next.lois = next.lois.filter((l) => l.id !== id);
+      loi.termM = openTerm;
+      reply("walked", openedAt, openTi, openFree, openBump);
+      const alt = parcels[loi.altBbl]?.address ?? "another building";
+      next.news.unshift({
+        q: next.month, kind: "warn",
+        text: `${loi.name} toured the market and took space at ${alt} instead of your counter at ${rec.address} ($${askRent.toFixed(2)}/sf).`,
+      });
+      return { s: next, msg: `${loi.name} signed at ${alt}.` };
+    }
     if (ans.outcome === "took") {
       const err = sign(loi);
       if (err) {

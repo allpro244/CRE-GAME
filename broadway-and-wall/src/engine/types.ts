@@ -349,6 +349,19 @@ export interface LOI {
    * the opener (it offered its most).
    */
   resNE?: number;
+  /**
+   * THE TENANT'S CLOCK (2026-12-01): its months in hand when it wrote
+   * (streetRolls.ts holdBack — a sitting tenant's months to its lease end, a
+   * firm looking a search's months less those it has looked), and the
+   * building it would take instead (its runner-up, absent when it had none).
+   * A counter is answered at once by a firm with no time or nowhere else to
+   * look; otherwise it tours first (respondLOI).
+   */
+  patienceM?: number;
+  altBbl?: string;
+  /** A counter it is weighing: your terms, and the month it answers them (tickLeasing). */
+  pending?: { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number };
+  awaitM?: number;
   /** The firm's taste for this suite, from the tour that brought it (streetRolls.ts Option.u): carried onto the lease it signs (Tenant.tasteU). */
   tasteU?: number;
   openTiPsf?: number;
@@ -2498,7 +2511,7 @@ export interface Econ {
      * afresh (offerForPlayer).
      */
     opt?: { joint: number; post: number; res: number; u?: number };
-    alt?: { joint: number; post: number; res: number };
+    alt?: { joint: number; post: number; res: number; bbl?: string };
   }[];
   /** The region's share of the relocating shed tenants, accrued: one leaves the map each time a whole one has built up (streetRolls.ts). */
   shedOffAcc?: number;

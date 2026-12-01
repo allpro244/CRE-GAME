@@ -196,7 +196,21 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
           onBack={() => setCountering(false)}
         />
       )}
-      {!countering && (
+      {/* TOURING WITH YOUR COUNTER (leasing.ts respondLOI): their letter is off
+          the table while they look at their other options; the answer comes on
+          its month. Passing withdraws the counter and lets them go. */}
+      {loi.awaitM !== undefined && loi.pending && (
+        <div className="loi-line" title="They are comparing your terms with their other options and will answer on the month shown.">
+          Touring the market with your counter · ${loi.pending.rentPsf.toFixed(2)}/sf
+          {loi.pending.freeM > 0 ? ` · ${loi.pending.freeM} mo free` : ""} · ${loi.pending.tiPsf}/sf TI · answer {monthLabel(loi.awaitM)}
+        </div>
+      )}
+      {!countering && loi.awaitM !== undefined && (
+        <div className="btn-row">
+          <button className="btn" onClick={() => respondLoi(loi.id, "decline")}>Withdraw · pass</button>
+        </div>
+      )}
+      {!countering && loi.awaitM === undefined && (
         <div className="btn-row">
           <button className="btn btn-buy" onClick={() => respondLoi(loi.id, "accept", short)}>
             {final ? "Accept final" : "Accept"}

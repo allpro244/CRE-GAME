@@ -132,8 +132,9 @@ console.log("\nLOI COUNTER — what moves the needle\n");
   else ok("an ask under the reservation is taken");
   if (over.outcome !== "countered" || !(over.target <= loi.resNE + 1e-9)) fail(`an ask over it should be countered at no more than the reservation (got ${over.outcome} ${over.target})`);
   else ok(`an ask over it is countered at $${over.target.toFixed(2)} (reservation $${loi.resNE})`);
-  if (way.outcome !== "walked") fail(`a tenant that opened at its most should walk on a raise (got ${way.outcome})`);
-  else ok("a tenant that opened at its most walks on a raise");
+  // owner, 2026-12-01: a tenant over its limit "comes back with its best" rather than walking
+  if (way.outcome !== "countered" || Math.abs(way.target - neOpen) > 1e-9) fail(`a tenant that opened at its most should come back at its offer, final (got ${way.outcome} ${way.target})`);
+  else ok("a tenant that opened at its most comes back with its offer, final");
   if (baf.outcome !== "walked") fail(`best-and-final over the reservation should walk (got ${baf.outcome})`);
   else ok("best-and-final over the reservation walks");
 }

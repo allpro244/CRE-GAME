@@ -872,8 +872,9 @@ function DecisionBody({
   }
 
   // Only letters the principal still owns interrupt — covered / leased-fee paper is quiet.
+  // a tenant touring the market with your counter has nothing for you to decide until it answers
   const loiOnDesk = (l: (typeof game.lois)[number]) =>
-    !deferred.has(l.id) && loiNeedsPrincipal(game, l);
+    !deferred.has(l.id) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);
   const offerBbl = deferred.has(-1) ? undefined : Object.keys(game.holdings).find((b) => offerWantsAnswer(game.holdings[b].sale?.offer));
   if (!loi && !offerBbl) return null;

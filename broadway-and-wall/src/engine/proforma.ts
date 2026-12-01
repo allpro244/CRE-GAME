@@ -59,7 +59,7 @@ import { bankRatePct, liveSpread } from "./pricing";
 import type { ParcelRecord } from "@/data/types";
 import type { BtsCommitment, BuiltClass, Contract, DevUse, Econ, UseMix } from "./types";
 import { BUILT_CLASSES, CONSTRUCTION_LENDER } from "./types";
-import { productOf, layoutProduct, productHardCostBase, productBuildMonths, anchorShare, type ProductKey, type ProductSite } from "./products";
+import { productOf, productCapSpread, layoutProduct, productHardCostBase, productBuildMonths, anchorShare, type ProductKey, type ProductSite } from "./products";
 import { openingVac, CITY_STOCK, BUILD_MONTHS, forwardVacancy, turnoverYr, reletMonths, betweenTenantsSf, LEASE_TERM_M } from "./market";
 import { packageOf } from "./space";
 import { AGENT_FEE } from "./leasing";
@@ -1413,8 +1413,14 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // every builder in town and the land residual underwrite (`uw` passes the
   // cap through); `capToday`, the same building on the live econ, is the same
   // number, kept for the desk to show.
-  const exitCap = capRateFor(asBuilt, uw, "good");
-  const capToday = capRateFor(asBuilt, econ, "good");
+  // A PRODUCT'S OWN BUYER POOL (products.ts capSpread): a pad's net-lease
+  // buyers pay a thinner cap than a power centre's, a bulk shed's than a
+  // plant's. The standing building's buyer reads the same spread
+  // (propmarket.ts dealView `prod`), so the scheme exits at the cap it would
+  // trade at once built — one quantity, one answer.
+  const prodSpread = productCapSpread(asBuilt.product);
+  const exitCap = capRateFor(asBuilt, uw, "good") + prodSpread;
+  const capToday = capRateFor(asBuilt, econ, "good") + prodSpread;
   const taxLoad = taxRate(uw) * taxBorneShare(asBuilt);
   const fullYieldPct = exitCap + taxLoad * 100;
   // AN ABATEMENT IS WORTH WHAT IT FORGIVES (citygov.ts: 421-a / ICAP). The

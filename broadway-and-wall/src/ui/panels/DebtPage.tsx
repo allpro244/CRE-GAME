@@ -265,11 +265,12 @@ export function DebtPage() {
           makes), when it comes due, whether it is swept, and what leaving
           early costs today (`payOffDue`). Soonest maturity first. */}
       <div className="page-section">Loan by loan</div>
+        <div className="debt-loans-wrap">
         <table className="tbl debt-loans">
           <thead>
             <tr>
               <th>Building</th><th>Lender</th><th className="num">Balance</th><th className="num">Rate</th>
-              <th className="num has-gloss" title="The last 12 months' NOI over a year of payments / the loan's covenant minimum. Tested at each quarter end; below the minimum the loan is swept until two quarters pass.">DSCR (last 12 months) / min</th>
+              <th className="num has-gloss" title="DSCR over the last 12 months: NOI over a year of payments / the loan's covenant minimum. Tested at each quarter end; below the minimum the loan is swept until two quarters pass.">DSCR / min</th>
               <th className="num has-gloss" title="Loan-to-value today / the loan's covenant maximum.">LTV / max</th>
               <th>Matures</th><th className="num has-gloss" title="Months to the balloon.">Left</th>
               <th className="has-gloss" title="Covenant breach: cash flow trapped to principal until cured.">Sweep</th>
@@ -321,12 +322,12 @@ export function DebtPage() {
                   <td className={near ? "neg" : ""}>{monthLabel(l.maturityM)}</td>
                   <td className={"num" + (left <= 12 ? " neg" : "")}>{Math.max(0, left)}</td>
                   <td className={l.sweep ? "neg" : "dim"}>{l.sweep ? "swept" : "—"}</td>
-                  <td className={pkLive ? "" : "dim"}
+                  <td className={"debt-prepay" + (pkLive ? "" : " dim")}
                     title={pkLive ? `${pkWord} until ${monthLabel(l.prepayUntilM!)} · payoff today ${usd(due.due)}` : "No prepayment penalty"}>
                     {pkLive ? `${pkWord} · ${usd(due.penalty)}` : "Open"}
                   </td>
                   <td>
-                    <div className="btn-row" style={{ gap: 4, margin: 0, justifyContent: "flex-end", flexWrap: "nowrap" }}>
+                    <div className="btn-row debt-actions" style={{ gap: 4, margin: 0, justifyContent: "flex-end" }}>
                       <button
                         className={"btn btn-sm" + (crumb ? " btn-buy" : "")}
                         disabled={!canPay}
@@ -427,6 +428,7 @@ export function DebtPage() {
             )}
           </tbody>
         </table>
+        </div>
 
       {/* ONE WALL, ONE HOME. The ladder that sat here and the wall on
           Portfolio drew the same balloons twice; the wall is the richer of the

@@ -15,3 +15,12 @@
 @media (max-width: 1500px) {
   .app .debt-loans > tbody > tr > td:last-child:not([colspan]) { white-space: normal; }
 }
+/* ...and nothing in the row is ever out of reach (2026-12-01, owner: "you
+   can't click refi on the right"). The actions stacked on one unbreakable
+   line pushed Refi past the panel's edge: they wrap now, the prepay terms
+   wrap, and the table scrolls sideways if it still does not fit. */
+.app .debt-loans-wrap { max-width: 100%; overflow-x: auto; }
+.app .debt-loans .debt-actions { flex-wrap: wrap; }
+.app .debt-loans .debt-actions .btn { white-space: nowrap; }
+.app .debt-loans > tbody > tr > td:first-child:not([colspan]) { white-space: normal; min-width: 110px; }
+.app .debt-loans > tbody > tr > td.debt-prepay:not([colspan]) { white-space: normal; min-width: 90px; }

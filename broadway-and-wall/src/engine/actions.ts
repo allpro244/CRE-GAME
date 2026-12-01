@@ -2710,6 +2710,8 @@ export function counterOffMarket(
 
 // Selling is a process, not a button: list at an ask, wait for offers, and
 // decide. Overprice it and the phone stays quiet.
+/** A broker campaign's marketing period to the call for offers, months: six to eight weeks (see listForSale) [S~]. */
+const MARKETING_M = 2;
 export function listForSale(
   s: GameState, parcels: ParcelTable, bbl: string, ask: number, mode: "quiet" | "marketed" = "quiet",
   instructions?: SaleInstructions,
@@ -2768,7 +2770,15 @@ export function listForSale(
         + `A broker campaign is available again in `
         + `${monthLabel((next.holdings[bbl].lastCampaignM ?? 0) + 3)}; list it quietly meanwhile.` };
     }
-    const weeks = Math.round(rrange(next, 2, 4));
+    // THE CALL FOR OFFERS COMES WHEN THE MARKETING PERIOD ENDS (2026-12-01).
+    // It was 2-4 months drawn at random (dice deciding how long a process
+    // takes, and named "weeks"). An investment-sales campaign runs the
+    // offering memorandum, tours and diligence for about six to eight weeks
+    // before the bid date (CBRE / JLL / Newmark marketed-sale practice; NAR
+    // commercial: 30-60 days to a call for offers) [S~]: two of the game's
+    // months. Owner: "you wait 3 or so months, then you get a bunch of
+    // offers at once."
+    const weeks = MARKETING_M;
     next.holdings[bbl].sale = {
       ask: Math.round(ask), listedM: next.month, mode: "marketed",
       callM: next.month + weeks, round: 0,
@@ -4310,6 +4320,21 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
     }
     const sale = h.sale;
     if (!sale) continue;
+    // A BUYER AT THE GUIDANCE DOES NOT WAIT FOR THE DATE (2026-12-01). A
+    // firm whose own number already reaches the asking price tells the broker
+    // it will pay it, and the broker calls the offers in early so the others
+    // have to answer it: a pre-emptive bid (owner: "you wait 3 or so months,
+    // then you get a bunch of offers at once"). Read off the same room the
+    // call reads (roomForYourSale): a walk-away at or over the ask.
+    if (sale.callM !== undefined && s.month < sale.callM && !sale.bids) {
+      const rec = resolveRec(parcels, s, h.bbl);
+      const room = rec ? roomForYourSale(s, parcels, rec, h, true) : null;
+      const pre = room?.find((b) => b.walk >= sale.ask);
+      if (rec && pre) {
+        s.news.unshift({ q: s.month, kind: "deal", text: `Pre-emptive interest · ${rec.address} · ${pre.r.name} will pay your guidance; the broker has called offers early.` });
+        runCallForOffers(s, parcels, h);
+      }
+    }
     // The date everybody was told about arrives and the bids land at once.
     if (sale.callM !== undefined && s.month >= sale.callM) runCallForOffers(s, parcels, h);
     // A bid list is a decision sitting on your desk, not a queue to be topped

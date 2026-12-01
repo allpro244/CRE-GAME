@@ -4470,6 +4470,8 @@ export interface GameState {
     equityLeft?: number;  // their equity still to go in
     debt?: number;        // construction balance, drawn plus capitalised interest
     commitment?: number;  // hard construction-loan ceiling
+    /** The firm's cash the last month it could not meet a draw or the interest: the lender lets the job slip only while the sponsor is catching up (rivals.ts `cureOrStop`). Cleared when a draw is met. */
+    slipCash?: number;
     ratePct?: number;
     /** Which desk wrote it. See pickConstructionDesk — they borrow where you do. */
     lender?: string;

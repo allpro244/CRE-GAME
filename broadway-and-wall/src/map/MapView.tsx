@@ -2125,7 +2125,16 @@ export default function MapView() {
       return;
     }
     if (lens === "listings" && game) {
-      layer?.setLens(null);
+      // THE ROOFS CARRY IT TOO (owner, 2026-12-01: "the for sale button, I
+      // think it's broken"). The lot tint below sits under the 3D city, so
+      // with the mesh up the lens showed only its pins: every building for
+      // sale is painted red and the rest of the town muted, like any lens.
+      if (parcels) {
+        const listed = new Set(game.listings.map((l) => l.bbl));
+        const vals = new Map<string, number>();
+        for (const bbl of Object.keys(parcels)) vals.set(bbl, listed.has(bbl) ? 1 : 0);
+        roofLens(vals, [0, 1], ["#d8d4cb", "#c8452f"]);
+      } else layer?.setLens(null);
       map.setPaintProperty("bw-parcel-fill", "fill-color", [
         "case",
         ["boolean", ["feature-state", "listed"], false], "#c8452f",

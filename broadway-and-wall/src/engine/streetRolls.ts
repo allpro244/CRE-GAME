@@ -1249,9 +1249,19 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       const over = ind !== undefined ? Math.max(1, e.islandFill?.[ind] ?? 1) : 1;
       const shed = over > 1 && COMM.includes(k) ? Math.pow(over, -1 / FORM_M[k as Comm]) : 1;
       t.staff = Math.max(0.05, Math.min(60, (t.staff ?? 1) * Math.sqrt(r) * shed * catchR * Math.exp(0.7 * (dz - (e.dzBar?.[t.sector] ?? 0)))));
-      // The contractual bump on each anniversary.
+      // The contractual bump on each anniversary — NOT IN THE PRE-HISTORY
+      // (2026-12-01). The opening's years run at today's prices: nothing in
+      // them inflates, so the market a firm signs at in year -12 is today's.
+      // A bump is the lease keeping pace with rents that rise (about inflation:
+      // 2.5-3%), and applied over a history where rents did not rise it
+      // compounded the opening's rolls above the market they open on —
+      // measured, opening leases at a median 1.14-1.56x the market rent
+      // against 1.0-1.1x for the leases the street signs in its first years,
+      // so a building's income fell at every expiry for a reason the town's
+      // own market never produced (owner: "the city starts with higher rents
+      // than it should").
       const age = m - t.startM;
-      if (age > 0 && age % 12 === 0) t.rentPsf = +(t.rentPsf * (1 + bumpOf(t) / 100)).toFixed(2);
+      if (!growing && age > 0 && age % 12 === 0) t.rentPsf = +(t.rentPsf * (1 + bumpOf(t) / 100)).toFixed(2);
       // A LEASE WITH NO FREE MONTHS PAYS RENT IN EVERY MONTH, THE OPENING'S
       // INCLUDED (2026-11-13). "No free rent" was read as free until month -1,
       // and the opening's history runs on months below zero: through all of

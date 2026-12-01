@@ -713,3 +713,10 @@ html.host-unreal .app .page-backdrop > .page {
 .app .perf-good { color: var(--good, #3fa66b); }
 .app .perf-ok { color: var(--warn, #c9962b); }
 .app .perf-bad { color: var(--bad, #d0574f); }
+
+/* the kind of space on a letter of intent (modals.tsx) */
+.app .loi-use-tag {
+  display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;
+  border: 1px solid currentColor; opacity: 0.9;
+}

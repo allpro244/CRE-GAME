@@ -6,6 +6,7 @@
 // card alone. Occupancy is labelled the way the panel labels it: "in place"
 // only when the owner has shown a rent roll (or it is yours), otherwise the
 // market's estimate — a glance must not leak what a buyer cannot know.
+import { jobTrouble } from "@/engine/jobTrouble";
 import { monthLabel, type GameState } from "@/engine/types";
 import type { ParcelRecord } from "@/data/types";
 import { initialCondition, marketAppraisal, resolveRec } from "@/engine/value";
@@ -49,7 +50,10 @@ export function hoverBasics(g: GameState, parcels: Record<string, ParcelRecord>,
     uses: Object.entries(proj.sfByUse).filter(([, v]) => (v ?? 0) > 0).sort((a, b2) => (b2[1] ?? 0) - (a[1] ?? 0)).map(([k]) => USE_WORD[k] ?? k),
     stalled: proj.status === "stalled",
   } : null;
-  return { address: rec.address, assetClass: assetClassOf(rec, building), appraised, occ, demand, uc, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
+  // ...AND WHETHER IT IS IN TROUBLE (engine/jobTrouble.ts)
+  const job = (g.cityJobs ?? []).find((j) => j.bbl === bbl);
+  const trouble = job ? jobTrouble(g, job) : null;
+  return { address: rec.address, assetClass: assetClassOf(rec, building), appraised, occ, demand, uc, trouble, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
 }
 
 /**
@@ -95,6 +99,7 @@ export function tipHtml(g: GameState, parcels: Record<string, ParcelRecord>, rec
       row("Building", `${b.uc.uses.join(" + ")} · ${b.uc.sf.toLocaleString()} sf`),
       row(b.uc.stalled ? "Stalled · due" : "Delivers", monthLabel(b.uc.deliverM), b.uc.stalled ? "bad" : ""),
     ] : []),
+    ...(b.trouble ? [row("Construction", b.trouble.label, "bad")] : []),
     row("Occupancy", b.occ == null ? "—" : `${Math.round(b.occ * 100)}%`, b.occ != null && b.occ < 0.75 ? "bad" : ""),
     ...(b.uc ? [] : [row("Building", b.bldgSf ? `${b.bldgSf.toLocaleString()} sf` : "—")]),
     row("Land", acresText(b.acres)),

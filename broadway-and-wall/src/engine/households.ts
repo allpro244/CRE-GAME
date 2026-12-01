@@ -4530,8 +4530,12 @@ export function mainlandStats(s: GameState) {
   for (const p of mk.pipe) { building += p.n; if (p.m <= s.month + 12) due12 += p.n; }
   return {
     homes, homesStd: mk.homes, homesOlder: mk.homesB ?? 0,
-    occupied: mk.occ, idle: mk.idle ?? 0,
-    vacancy: homes > 0 ? Math.max(0, 1 - mk.occ / homes) : 0,
+    // the register's own count of the households in those homes, not the
+    // ladder's tally `mk.occ`, which is struck once a month before the month's
+    // moves (measured, seed 12007: it read 18% empty while the register's
+    // mainland renters filled ~96% of the homes)
+    occupied: mainR, idle: mk.idle ?? 0,
+    vacancy: homes > 0 ? Math.max(0, 1 - mainR / homes) : 0,
     rent: r.mainRent, rentOlder: mk.askB ?? r.mainRent,
     rentTiers: mk.aB ? [...mk.aB] : [mk.askB ?? r.mainRent], homesTiers: mk.hB ? [...mk.hB] : [mk.homesB ?? 0],
     rentYearAgo: mk.ask12?.length ? mk.ask12[0] : r.mainRent,

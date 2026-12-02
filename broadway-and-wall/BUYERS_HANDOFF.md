@@ -206,7 +206,7 @@ before anything else.** So step 0 comes before any engine change:
    - **How a room's bids sit against each bidder's limit** (today: a median
      1.0% on buildings, 0.2% on lots).
    Write the results here, then design the revamp from them: which
-   personalities exist, which should (the owner's table below), and what
+   personalities exist, which should (the owner's table above), and what
    each one's own underwriting is.
 
 1. **Builders out of the building buyer pool** (small PR). Merchant

@@ -1292,11 +1292,19 @@ function anonShouldOrphan(s: GameState, j: NonNullable<GameState["cityJobs"]>[nu
  * the frame (`orphanCityJob`; the frame is listed and the firms that can
  * finish it bid, `frameBid`) [D: the firm's own cash path; no constant].
  */
-function cureOrStop(j: NonNullable<GameState["cityJobs"]>[number], r: Rival): boolean {
+function cureOrStop(j: NonNullable<GameState["cityJobs"]>[number], r: Rival, month: number): boolean {
   // measured from the FIRST missed payment, so a month's swing in the firm's
   // cash does not call the loan on a sponsor that is getting there
-  if (j.slipCash === undefined) { j.slipCash = r.cash; return true; }
-  return r.cash > j.slipCash;
+  if (j.slipCash === undefined) { j.slipCash = r.cash; j.slipM = month; return true; }
+  // ...AND FOR THE CURE PERIOD, NOT FOR EVER (2026-12-02). A lender lets a
+  // sponsor catch up a missed draw while it is catching up, but on the same
+  // calendar as any missed payment (workout.ts NOTICE_M, the cure period):
+  // a sponsor that has not met a draw in that time has not cured. With no
+  // clock, a firm whose cash stayed over its first-miss balance slipped its
+  // job a month at a time indefinitely — seed 12007 on a generated town:
+  // Quinlan & Partners' flats, $5.1M of $12.6M spent at month 6 and not a
+  // dollar more, still 'under construction' with a crane up at month 174.
+  return r.cash > j.slipCash && month - (j.slipM ?? month) < NOTICE_M;
 }
 
 function orphanCityJob(s: GameState, j: NonNullable<GameState["cityJobs"]>[number]) {
@@ -1450,7 +1458,7 @@ export function fundJobs(s: GameState) {
         // Prefer a month of schedule slip over a standing skeleton when the
         // sponsor is only short this draw — orphans were eating most named
         // starts before they could deliver.
-        if ((j.spent ?? 0) > (j.cost ?? 0) * 0.15 && cureOrStop(j, r)) {
+        if ((j.spent ?? 0) > (j.cost ?? 0) * 0.15 && cureOrStop(j, r, s.month)) {
           j.deliverM = (j.deliverM ?? s.month) + 1;
           if (j.bbl) rescheduleSupplyProject(s, j.bbl, j.deliverM);
           continue;
@@ -1473,7 +1481,7 @@ export function fundJobs(s: GameState) {
       mleg(s, rk(r), "debt", fromDebt, "constructionDraw", `bank:${j.lender ?? "?"}`);
       syncDebt(s, r);
       j.spent = (j.spent ?? 0) + spend;
-      delete j.slipCash;
+      delete j.slipCash; delete j.slipM;
     }
     // capitalised, the way construction interest actually works
     const cap = Math.round(((j.debt ?? 0) * (j.ratePct ?? 8)) / 100 / 12);
@@ -1481,7 +1489,7 @@ export function fundJobs(s: GameState) {
       const commitment = Math.max(j.debt ?? 0, j.commitment ?? (j.cost ?? 0));
       const capitalised = Math.min(cap, Math.max(0, commitment - (j.debt ?? 0)));
       const cashInterest = cap - capitalised;
-      if (cashInterest > r.cash && !cureOrStop(j, r)) {
+      if (cashInterest > r.cash && !cureOrStop(j, r, s.month)) {
         orphanCityJob(s, j);
         s.news.unshift({
           q: s.month, kind: "event",

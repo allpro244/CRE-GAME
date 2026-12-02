@@ -1,3 +1,4 @@
+import { jobTrouble } from "@/engine/jobTrouble";
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -1633,7 +1634,7 @@ export default function MapView() {
     // alone. The renderer's familyFor answers both, and it needs the year to
     // give them.
     const nowYear = START_YEAR + Math.floor(game.month / 12);
-    const items: { bbl: string; cls: string; heightM: number; floors: number; construction: boolean; fresh?: boolean; cov?: number; year?: number; design?: BuildingDesign; shops?: boolean }[] = [];
+    const items: { bbl: string; cls: string; heightM: number; floors: number; construction: boolean; stopped?: boolean; fresh?: boolean; cov?: number; year?: number; design?: BuildingDesign; shops?: boolean }[] = [];
     for (const d of Object.values(game.developments ?? {})) {
       const total = Math.max(1, d.deliverM - d.startM);
       const prog = Math.min(1, Math.max(0.15, (game.month - d.startM + 1) / total));
@@ -1663,7 +1664,12 @@ export default function MapView() {
       // lotArea` was considered and refused: rentable is not gross, so that
       // would be a SECOND answer to a quantity the planner already has.
       const jcov = (j as { coverage?: number }).coverage;
-      items.push({ bbl: j.bbl, cls: j.use, heightM: j.floors * FLOOR_M * prog, floors: j.floors, construction: true, year: nowYear, cov: jcov });
+      // WORK STOPPED, CRANE GONE (owner, 2026-12-02: "all these cranes, have
+      // been here for years"): a frame whose developer failed, whose loan was
+      // cut off or whose job stalled stands with no crane (engine/jobTrouble.ts)
+      const tr = jobTrouble(game, j);
+      const stopped = !!tr && (tr.label.startsWith("Stalled") || tr.label === "Loan cut off");
+      items.push({ bbl: j.bbl, cls: j.use, heightM: j.floors * FLOOR_M * prog, floors: j.floors, construction: true, stopped, year: nowYear, cov: jcov });
     }
     for (const [bbl, b] of Object.entries(game.built ?? {})) {
       if (game.developments?.[bbl]) continue; // conversion shell is represented by the construction massing
@@ -1686,7 +1692,7 @@ export default function MapView() {
     // height is in this string so a rising frame still updates; setPlayerBuildings
     // keeps finished stock on its own layer so that monthly growth does not
     // remesh every delivered tower.
-    const sig = items.map((i) => i.bbl + ":" + i.heightM.toFixed(1) + (i.construction ? "c" : "") + (i.fresh ? "f" : "") + (i.design ? JSON.stringify(i.design) : "")).join("|");
+    const sig = items.map((i) => i.bbl + ":" + i.heightM.toFixed(1) + (i.construction ? "c" : "") + (i.stopped ? "s" : "") + (i.fresh ? "f" : "") + (i.design ? JSON.stringify(i.design) : "")).join("|");
     if (sig !== dynSigRef.current) {
       dynSigRef.current = sig;
       layer.setPlayerBuildings(items);

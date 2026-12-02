@@ -8170,7 +8170,8 @@ export class RealCityLayer {
       // a job site goes up in stages, not as a grey box (buildSite)
       this.buildSite(ring, it, k, cx, cy);
       for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, h);
-      craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
+      // a crane is hired by the month: a site where work has stopped has none (owner, 2026-12-02)
+      if (!it.stopped) craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
       return;
     }
     // A LANDMARK: the form the developer named, or, on a tower nobody
@@ -8232,7 +8233,7 @@ export class RealCityLayer {
     // any part of it picks the building (pickAt) and nothing is drawn as an
     // empty lot under it
     for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, h);
-    if (it.construction) craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
+    if (it.construction && !it.stopped) craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
   }
 
   /**
@@ -8311,7 +8312,7 @@ export class RealCityLayer {
 
   /** Rebuild one layer of the new stock if its items changed; the layer, or null when nothing did. */
   private buildDyn(layer: DynLayer, items: PlayerItem[], force: boolean): DynLayer | null {
-    const sig = items.map((i) => `${i.bbl}:${i.cls}:${i.heightM}:${i.floors}:${i.construction ? 1 : 0}:${i.cov ?? 0}:${i.year ?? 0}:${i.shops ?? ""}:${i.design ? JSON.stringify(i.design) : ""}`).join("|");
+    const sig = items.map((i) => `${i.bbl}:${i.cls}:${i.heightM}:${i.floors}:${i.construction ? 1 : 0}${i.stopped ? "s" : ""}:${i.cov ?? 0}:${i.year ?? 0}:${i.shops ?? ""}:${i.design ? JSON.stringify(i.design) : ""}`).join("|");
     if (sig === layer.sig && !force) return null;
     layer.sig = sig;
     for (const c of [...layer.group.children]) { layer.group.remove(c); if (!(c as THREE.InstancedMesh).isInstancedMesh) (c as THREE.Mesh).geometry?.dispose(); }

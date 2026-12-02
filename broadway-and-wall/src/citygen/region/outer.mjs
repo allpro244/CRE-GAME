@@ -1,4 +1,4 @@
-// EVERYTHING AROUND THE OLD CITY (from the spike's export: the interchange
+// EVERYTHING AROUND THE OLD CITY (the interchange
 // strip, placePockets, gradientNeighbourhoods, placeFringe, the forest belt).
 //
 // All of it in the canonical frame. Sizes are typical of the type [S,

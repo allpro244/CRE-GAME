@@ -1,6 +1,6 @@
 # UI revamp plan
 
-> Historical note (2026-12-02): the Unreal host described here was removed. The browser is the game; `?host=unreal`, `UnrealSurface` and `unreal/` no longer exist.
+> **Historical (2026-12-02):** the Unreal host this document describes was removed; the browser is the game. Unreal notes below are a record, not instructions.
 
 Status: **design approved in outline (2026-10-21), second pass.** Nothing under
 `broadway-and-wall/src` or `unreal/` has been changed by this branch

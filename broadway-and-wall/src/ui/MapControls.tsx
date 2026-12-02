@@ -45,6 +45,7 @@ export default function MapControls() {
   if (page !== "none" && !mapOnly) return null;
   return (
     <div className={"map-controls" + (carded ? " map-controls-carded" : "")} role="toolbar" aria-label="Map view">
+      {/* City / Book / Cranes dim the map. */}
       <div className="map-controls-group" role="group" aria-label="Emphasis">
         {FILTERS.map((f) => (
           <button

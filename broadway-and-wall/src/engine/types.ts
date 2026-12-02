@@ -995,8 +995,10 @@ export interface BuildingDesign {
   /** a landmark form for a tower (a key of src/map/real/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
   signature?: string;
   /**
-   * LEGACY (a 3D host that is gone). Nothing writes or reads these five; they
-   * stay optional so a save that carries them still loads.
+   * LEGACY, READ BY NOTHING: a facade kit, its colour, street edge, top and
+   * window rhythm, from a 3D renderer the game no longer has. Kept optional so
+   * old saves still load; nothing writes them, and the Build desk drops them
+   * when a facade is picked.
    */
   kit?: string;
   kitColour?: number;

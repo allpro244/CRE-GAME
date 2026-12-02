@@ -1,13 +1,12 @@
-// Tiny static server for the playable (served over http, not file://, so the
-// page gets a real origin and IndexedDB saves work). tools/playtest.mjs uses it.
-//   node broadway-and-wall/tools/serve.mjs broadway-and-wall/playable 8765
+// Tiny static server for the playable, so the page gets a real origin and
+// IndexedDB saves work (tools/playtest.mjs starts one):
+//   node tools/serve.mjs playable 8765
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, normalize, extname } from "node:path";
 const [dir, port = "8765"] = process.argv.slice(2);
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".png": "image/png" };
 createServer(async (req, res) => {
-  console.log(new Date().toISOString(), req.method, req.url, req.headers["user-agent"]?.slice(0, 60));
   const p = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^([\\/])+/, "");
   try {
     const f = p || "broadway-and-wall.html";

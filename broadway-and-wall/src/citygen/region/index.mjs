@@ -45,7 +45,7 @@ export const REGION = "region";
 // A fictional place on the Public Land Survey (central Illinois). Only the
 // projection reads it; nothing in the economy does.
 const LONLAT = [-88.2, 40.1];
-/** Road surface widths, m (spike README "Road widths"). */
+/** Road surface widths, m — what the map draws. */
 const ROAD_W = { highway: 24, arterial: 14, local: 9 };
 /** Ground layers of a region, in draw order (later on top): open land under the town's own surfaces. */
 export const REGION_GROUND_LAYERS = ["land", "beach", "marsh", "farm", "woods", "yard", "rock", "esplanade", "stream", "pond", "paveland", "apron", "pavement", "median", "sidewalk", "block", "park"];
@@ -235,7 +235,7 @@ export function makeRegion(seed, opts = {}) {
     return best;
   };
   const reserved = {}, reservedFeatures = [], houses3d = [];
-  // THE RENDERER'S RETAIL BRIEF: each store's role and its storefront's middle, by deed
+  // THE RENDERER'S RETAIL BRIEF (the 3D map): each store's role and its storefront's middle, by deed
   const retailInfo = new Map();
   // which rung of the commerce hierarchy each centre and industrial lot is (commerce.mjs), for the engine
   const centreOf = new Map();
@@ -1025,7 +1025,7 @@ export function platTractDesign(tract, design) {
 }
 
 /**
- * THE PLAT FOR THE MAP, in lon/lat: lots in engine order (ring, a, f, d, near), the
+ * THE SAME PLAT FOR THE MAP, in lon/lat: lots in engine order (ring, a, f, d, near), the
  * streets, and what the amenities put on the ground — park and open-space land (HOA parcels), the
  * pond, the trail, trees in the parks, and the clubhouse as a small volume.
  */

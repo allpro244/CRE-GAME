@@ -17,12 +17,10 @@ origin/main 9a5acbc3 and will drift.
 - Use the derived-data cache from P3 (`derive(game, key, fn)`) for anything that
   walks the book or the city.
 - `pnpm check` stays green at every commit.
-- The browser is the game. The Unreal host this spec was first written for was
-  removed on 2026-12-02; there is no `?host=unreal`.
 
 ---
 
-## 1. Step 1: Styling and the rule lint
+## 1. Step 1: styling and the rule lint
 
 **1a. Styling** (`ui/next/next.css`, imported by `ui/next/Shell.tsx`):
 - Tokens: keep the game's paper/ink/gold/teal (`index.css:5-44`). Add
@@ -387,8 +385,7 @@ reachable (footer, or a hosted tab).
 ## 5. Acceptance for steps 1–4
 
 - Click budgets in PLAN §0.2 for: buy at ask, cash + debt, NOI, land value,
-  start a build, tenant letter, refinance, advance, news. Count them by hand
-  and record them in the PR.
+  start a build, tenant letter, refinance, advance, news. Count them by hand and record them in the PR.
 - Speed: re-run `ui-revamp/profile-harness.html` (copy to
   `broadway-and-wall/profile.html`, open `/profile.html`). Opening
   any place or the building file stays under 50 ms after P1–P7 in the 2012

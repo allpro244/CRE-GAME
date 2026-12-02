@@ -22,7 +22,7 @@ import { FLAT_LET, tenantFill } from "./colors";
 import type { FileRead, Lens, Pick, Seg } from "./read";
 import { pickKey } from "./Cutaway";
 
-/** Can this page draw the real building? (Only while the map's city is up.) */
+/** Can this page draw the real building? (Only once the map's 3D city is up.) */
 export const canShowBuilding = (): boolean => !!activeCity;
 
 const COLS = 256;

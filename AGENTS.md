@@ -24,9 +24,10 @@ expected time. Never hand the owner something you could do yourself.
 
 **This repository is Broadway & Wall only.**
 
-**The browser is the game (owner, 2026-12-02). There is no Unreal build and no
-plan for one: do not add host modes, bridges or a second renderer.** The React
-app in `broadway-and-wall/` is the whole game, map included. **Classic is the
+**The browser is the game** (owner, 2026-12-02: there is no plan to move it
+to Unreal or any other engine; the Unreal project was removed). The React app
+in `broadway-and-wall/` draws the city itself (MapLibre + three.js, `src/map/`)
+and is shipped as one HTML file (`playable/`). **Classic is the
 interface players get** (rail in `src/ui/TopBar.tsx`, desks in `src/ui/desks.ts`,
 pages in `src/ui/panels/`); the new shell in `src/ui/next/` is shelved (owner,
 2026-10-23) and opens only with `?ui=next` — its tables are reused inside Classic.

@@ -75,12 +75,6 @@ The anti-pencil rule now refuses all three on ordinary lots.
    - `src/engine/proforma.ts` ~773–814: gross sf = Σ tiers (floors × plate), not lotArea × cov × floors; rentable from each tier's plate; a sourced skin-cost multiplier; schedule.
    - `structure.ts`: the floor cap reads the tower plate.
    - Regenerate BASELINE deliberately.
-3. **Render.**
-   - `renderView.ts` RenderLot carries `tiers` [{ring, z0, z1}], parsed in `RenderView.cpp`.
-   - `CityBuilder::ApplyView` pushes one FBWVolume per tier (bCrown on the top), instead of one prism scaled by √cov.
-   - FacadeBuilder already dresses tiers properly: one rhythm, no repeated base.
-4. **Build desk.** A form picker beside the style picker showing only eligible forms, with the 3D preview.
+3. **Render.** The map (`src/map/real/RealCity.ts`) draws one volume per tier.
+4. **Build desk.** A form picker beside the style picker showing only eligible forms, with the 3D preview (SchemeViewer).
 5. **The city.** Rivals and the generator use the same catalog, so the street reads consistently.
-
-## Gallery
-The gallery tool and its renders went with the Unreal project (removed 2026-12-02). In the browser, a form is seen on the Build desk's 3D preview.

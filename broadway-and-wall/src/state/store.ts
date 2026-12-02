@@ -3125,7 +3125,7 @@ useStore.subscribe((st, prev) => {
 
 // LOTS CUT MID-GAME (engine/landdev.ts). When a plat finishes, the engine puts its lots in the
 // worker's parcel table; this puts them in the page's, draws them and their streets on the map, and
-// redraws. Per plat, once: a reload, whose
+// hands the map the new city. Per plat, once: a reload, whose
 // table already holds the lots, still gets them drawn. The city remembers which plats it has drawn.
 useStore.subscribe((st) => {
   const g = st.game, parcels = st.parcels, city = st.city as (GeneratedCity & { platsDrawn?: string[] }) | null;
@@ -3195,8 +3195,8 @@ useStore.subscribe((st) => {
 
 // LOTS SPLIT MID-GAME (engine/lotsplit.ts). A recorded split's lots go into the page's parcel table and
 // BBL list (the worker's own table did this at the top of the month), its rings replace the parent's
-// on the map — cut from the parent's ring by the recipe's lines, in the order recorded.
-// Per split, once; a reload redraws them all.
+// on the map — cut from the parent's ring by the recipe's lines, in the order recorded — and the map is
+// handed the new city. Per split, once; a reload redraws them all.
 useStore.subscribe((st) => {
   const g = st.game, parcels = st.parcels, city = st.city as (GeneratedCity & { splitsDrawn?: number[] }) | null;
   if (!g?.splits?.length || !parcels || !city) return;
@@ -3218,8 +3218,8 @@ useStore.subscribe((st) => {
 });
 
 // ROADS BUILT MID-GAME (engine/roads.ts, the region's growth): a widened arterial or a freeway segment
-// the state opened is drawn as a carriageway and its centreline, once,
-// the same way a plat's streets are. The city remembers what it drew.
+// the state opened is drawn as a carriageway and its centreline, once, and the new city goes to the map,
+// the same way a plat's streets do. The city remembers what it drew.
 useStore.subscribe((st) => {
   const g = st.game, city = st.city as (GeneratedCity & { roadsDrawn?: string[] }) | null;
   if (!g?.growth?.roads?.opened.length || !city) return;

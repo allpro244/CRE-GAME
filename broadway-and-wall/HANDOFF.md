@@ -1202,7 +1202,8 @@ park amount are fixed. CITY_PLAN 15 (islands byte-identical to 14).
   small apartment lot becomes the house that stood there (`index.mjs` THE
   INNER RING IS HOUSES): multifamily, 1-3 units, R4/R6 zoning with FAR far
   above what is built — so the engine's own assembly, teardown and growth
-  can buy and rebuild them. Still their deed's building.
+  can buy and rebuild them. Drawn on the map as houses, still their
+  deed's building.
 - **Reserved land never enters an engine table.** Outer neighbourhoods (one
   parcel per subdivision: homes, sizes, era, and a `recipe` that redraws its
   lots via `plats.mjs platFor` — `built` is a bitset — so a later phase can
@@ -1268,7 +1269,7 @@ park amount are fixed. CITY_PLAN 15 (islands byte-identical to 14).
   months short and a builder fails, its desk sells its book to another
   builder 25% under mark and charges the loss. **Houses are real**: queued on
   the delivery queue (source "homes") into the multifamily stock, standing as
-  `built` houses (`house: true`), and once a family closes, ordinary houses on the market again.
+  `built` houses (`house: true`, drawn as houses on the map), and once a family closes, ordinary houses on the market again.
 - **The land texture now carries the town's dollars** (`readLand`: `* priceLevel`).
   It had none — `landIdx` is a rent/cost ratio, so the floor priced dirt in
   the reference table's money — and the inner ring's houses came to 12-23x

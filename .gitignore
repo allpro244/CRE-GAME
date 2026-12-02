@@ -7,5 +7,5 @@ bundle.html
 .claude/worktrees/
 node_modules
 
-# screenshots the tools take (tools/playtest.mjs, tools/shoot-plat.mjs) stay local
+# playtest screenshots (broadway-and-wall/tools/playtest.mjs) stay local
 broadway-and-wall/shots/

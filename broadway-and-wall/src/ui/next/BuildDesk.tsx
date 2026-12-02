@@ -6,7 +6,7 @@
  *   Use     what the district hosts, and a product where the lot carries one
  *   Size    one dial: storeys, at the widest footprint that height allows
  *   Tier    the four build qualities (BUILD_TIERS)
- *   Look    a form the lot takes and a facade from the catalogue
+ *   Look    a form the lot takes and a facade from a short list
  *   Lender  which construction desk, each with its rate and most it lends
  *   Loan    none, half or all the construction lender offers, terms shown
  *
@@ -46,8 +46,23 @@ const BASES: { key: NonNullable<BuildingDesign["base"]>; name: string; blurb: st
   { key: "plain", name: "Same as facade", blurb: "Facade runs to the pavement", minFloors: 1, shops: false },
 ];
 
-/** A form the lot takes at this height (RealCity formsOn): what it keeps of the plain block's floor area and what facade it adds. */
-interface LotForm { key: string; name: string; blurb: string; retained: number; skin: number }
+/**
+ * THE LOOK, FROM A SHORT LIST. One facade of each kind a developer actually
+ * chooses between, each a pattern-book style that draws it; "fits the street" lets the period and the block choose, as for
+ * every other building in town. Looks only: nothing priced reads it.
+ */
+const LOOKS: { id: string; label: string; facade?: string }[] = [
+  { id: "street", label: "Street" },
+  { id: "brick", label: "Brick", facade: "brick" },
+  { id: "stone", label: "Limestone", facade: "stone" },
+  { id: "deco", label: "Deco", facade: "deco" },
+  { id: "grid", label: "Concrete", facade: "grid" },
+  { id: "glass", label: "Glass", facade: "glass" },
+  { id: "dark", label: "Dark glass", facade: "blackglass" },
+];
+
+/** A form the lot takes at this height (RealCity formsOn). */
+type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number };
 
 // the sweep is a hundred pro formas: once per lot per month
 const STARTS = new Map<string, ReturnType<typeof bestStarts>>();
@@ -142,7 +157,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   }, [previewKey]);
   useEffect(() => () => { if (!useStore.getState().designPeek) useStore.getState().setDesignPreview(null); }, []);
 
-  // THE FORMS THIS LOT TAKES at this height (the map's city solves them on the lot's ring)
+  // THE FORMS THIS LOT TAKES at this height (the 3D city solves them on the lot's ring)
   const forms = useMemo((): LotForm[] => (d.product ? []
     : (() => { try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => LotForm[] } }).__three?.formsOn?.(bbl, floors, cov, cls, year) ?? []; } catch { return []; } })()),
     [bbl, floors, cov, cls, year, d.product]);
@@ -156,10 +171,9 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forms, design.form]);
 
-  // "fits the street": no facade chosen, the period and the block choose (and a legacy kit from an old save goes)
-  const clearLook = () => {
+  const pickLook = (l: (typeof LOOKS)[number]) => {
     const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design;
-    set({ design: rest });
+    set({ design: !l.facade ? rest : { ...rest, facade: l.facade } });
   };
   const tier = buildTier(d.spec);
   // the web catalogue is ~100 facades: one category at a time (owner, Oct 2026: "right now its crazy")
@@ -289,7 +303,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                 <div className="bd-seg" role="radiogroup" aria-label="Facade">
                   <button type="button" role="radio" aria-checked={!showCatalogue} className={"bd-seg-b" + (!showCatalogue ? " on" : "")}
                     title="Period and block"
-                    onClick={() => { setPicking(false); clearLook(); }}>Fits the street</button>
+                    onClick={() => { setPicking(false); pickLook(LOOKS[0]); }}>Fits the street</button>
                   <button type="button" role="radio" aria-checked={showCatalogue} className={"bd-seg-b" + (showCatalogue ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
                 </div>
                 {showCatalogue && <>

@@ -79,6 +79,7 @@ Matching `before-*.jpg` files are beside them.
   shows are gone; leases print once, with their floors; Split only on vacant
   land; Sell and offer screens print each number once.
 - **Settings and Saves:** label and switch; paragraphs on hover.
+- **Map controls:** City / Book / Cranes always shown (an Unreal host, since removed, once hid them).
 - **CI:** the browser test now opens Classic as well as the shelved shell.
 - **Dead code:** CareerTimeline, smoke.mjs, verify.mjs, the unused interface
   switch, the shelved shell's never-shown pages, Debt's dead re-exports, the
@@ -132,12 +133,13 @@ Matching `before-*.jpg` files are beside them.
   through the store's own actions: 7 buildings, 6 loans, two developments
   delivered, one sale campaign run, one refinance refused, one tenant asking
   for rent relief.
-- Size: 1920x1080. Checked again at 1366x768: no horizontal scroll, the top bar sheds readouts correctly.
+- Size: 1920x1080. Checked again at 1366x768 in a
+  normal browser: no horizontal scroll, the top bar sheds readouts correctly.
 - Prose count: the method from `PLAN.md` section 1. A prose block is a visible
   element of 12 or more words, 70% of them alphabetic. "Sentences" counts
   sentences inside prose blocks.
 - Not measured: a vacant lot's build path (my save had no vacant lot left when
-  I got there). Marked where it matters.
+  I got there). It is marked where it matters.
 
 ### Classic, page by page
 

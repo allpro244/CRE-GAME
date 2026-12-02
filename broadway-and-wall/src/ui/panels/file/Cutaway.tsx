@@ -3,8 +3,9 @@
  * sized to the feet it holds on that floor, every empty suite a hatched hole.
  * Flats are windows: lit when let.
  *
- * It is drawn on the page (an SVG), not rendered by the 3D city, so every
- * block is a click target, it needs no map, and it costs nothing between clicks. The proportions come from the
+ * It is drawn on the page (an SVG), not rendered by the 3D city, so it is the
+ * same picture at every graphics setting, every block is a click
+ * target, and it costs nothing between clicks. The proportions come from the
  * building: its floorplate, its storeys, its lot. Which END of a floor a
  * tenant sits at is the drawing's choice (the engine keeps floors, not
  * compass points); how MUCH of it they hold is the lease.

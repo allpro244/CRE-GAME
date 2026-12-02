@@ -1,4 +1,4 @@
-// THE TOWN'S HISTORY AS FIELDS (the spike's storyPrep).
+// THE TOWN'S HISTORY AS FIELDS.
 //
 // Density follows history and access, not only distance: a "story distance"
 // is the distance from the landing, shortened along the old country roads

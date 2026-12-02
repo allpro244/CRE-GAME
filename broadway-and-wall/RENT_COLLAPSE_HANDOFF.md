@@ -129,3 +129,137 @@ Three things in that screenshot are suspicious on their face:
   money, and `node test/realism.mjs`.
 - After each landed fix, rebuild the playable (`pnpm -s package:playable`) and
   send the owner `playable/broadway-and-wall.html`. Talk plainly and briefly.
+
+## Findings (2026-12-02)
+
+Probe: `tools/rent-collapse.mjs` (`run <runIndex> <size> [months]`, then
+`report`). Five 50-year runs, nobody playing, a different town each
+(`CITY_SEEDS=1`), resurrected on game over. Monthly per class: asking and
+effective index, vacancy, cap, stock, the rents signed that month (new and
+renewal apart), rate, phase, employment, island demand (`islandWant`),
+renters; the later runs add the mainland rent, the island renters' income
+ratio and the cap read's evidence.
+
+| run | size | people (yr 1 → 50) |
+|---|---|---|
+| city-4 | City | 85k → 97k |
+| metro-0 | Metropolis | 266k → 283k |
+| metro-1 | Metropolis | 194k → 278k |
+| metro-2 | Metropolis | 191k → 222k |
+| giant-3 | Great City | 336k → 370k (370k at year 20, the owner's town) |
+
+The owner's exact screen (apartments asking ~$6, cap 2.05%, retail 25%
+vacant at year 22) did not reappear, but every piece of it did, and the
+pieces have one cause between them (finding 2).
+
+### 1. "Effective rent at a third of asking" is mostly operating cost — display
+
+The Economy page's apartment "Effective (landlord's net)" is the effective
+rent **less the operating cost and tax the landlord pays** (`netEquivalentRent`).
+Flats are gross leases, so with no concession at all a $25 asking rent shows
+~$14 there (~$9 of opex and tax). At $6 asking, ~$4 of opex leaves ~$2: the
+owner's screen. The effective rent itself (asking less free rent and fit-out)
+sat at 0.88-0.99 of asking in every run, every class, every year; no month
+anywhere had effective under half of asking. Not a bug, but the label reads as
+"effective rent" and is not; worth a clearer caption.
+
+### 2. The cap read lost its anchor to income (PR #888, 2026-12-01) — mechanism fault, the big one
+
+Every trade's cap print is `(cap + tau) x mv / price - tau` (propmarket.ts
+`impliedCap`). Since #888 `mv` is `marketAppraisal` = the raw appraisal x
+`marketAdj`, the median of (price / raw appraisal) over the last year. So a
+print reads `cap x (median price/raw) / (this deal's price/raw)`: how a deal
+compares with the other deals, never what it paid for the income. Every cap
+is a fixed point, and the class cap wanders:
+
+- metro-2, years 31-33: policy rate 6-7.5%, flats' cap **1.6%**, sheds'
+  **1.07%**, shops' 2.0%. Five years later the flats' cap is 8.8% at a 5% rate.
+- metro-1: flats' cap 1.3-2.4% for years 40-49 (rate 2.7-4.6%).
+- metro-0: sheds' cap 1.6-2.3% for years 33-39 (rate ~4%).
+- Cap range across a run: 1.07% to 13.4%.
+
+And the cap feeds supply. The mainland's builders value a home at
+`rent / flats' cap` (households.ts `tickMainland`) and start homes on
+(value / cost)^elasticity; the island's builders pencil off the class caps
+too. In metro-2 the flats' cap fell to 1.6% at years 31-32; then:
+
+| | yr 31.75 | yr 33.0 | yr 33.5 | yr 34.25 | yr 37.5 |
+|---|---|---|---|---|---|
+| island households wanting a flat | 21,131 | 16,382 | 18,175 | 22,133 | 23,235 |
+| flats vacancy | 5.6% | 13.3% | 14.1% | 5.8% | 5.1% |
+| flats asking | $54.0 | $42.7 | $34.4 | $34.1 | $56.6 |
+| flats' island stock (Msf) | 18.65 | 18.73 | 18.81 | 18.82 | 19.20 |
+
+Real apartment rent fell **39% in under three years**, with island stock up
+1%, employment flat, unemployment falling and wages rising: demand left for
+the mainland, then came back, and the rent took four years to recover. That
+is the owner's picture: a collapsing apartment rent, high vacancy and a ~2%
+cap at the same time. Fix (PR): read the print's yield off the raw (income)
+appraisal, as before #888; `marketAdj` stays on the appraisal itself.
+
+### 3. Free months sit outside the term, the arithmetic still inside — bookkeeping fault
+
+PR #902 made a lease term + free months long with the whole term paid, so a
+face nets `face x term / (term + free)`. Every effective-rent formula
+(`leaseShape`, the comps in `recordLease`'s callers, `netEffectivePsf`,
+`loiMandateScore`) still read `face x (1 - free / term)`. The landlord netted
+more than the deal it priced (a 15% package netted 87% not 85%) and the comps
+recorded less than was signed. Small (0.2-2% of rent) but wrong. Fix (PR):
+one `paidShare(term, free)` in tenantMarket.ts, every reader on it.
+
+### 4. The year-one apartment flush in big towns — mechanism fault, open
+
+In every large town apartment rent falls 15-26% in the first 12-15 months
+with no new supply and steady population, then holds there:
+
+| run | island renters' income / town median (`renterInc`) | year-1 flats rent |
+|---|---|---|
+| city-4 | 0.99 | -4% |
+| metro-2 | 1.06 | -2% |
+| metro-0 | 1.13 | -20% |
+| metro-1 | 1.16 | -16% |
+| giant-3 | 1.25 | -26% |
+
+The opening's island rent is struck from the builders' cost (market.ts, the
+opening q solve) before any household exists; the island renters' incomes
+are then solved so their median burden is 30% of that rent
+(households.ts `seedHouseholdRegister`), while the region's households are
+drawn round the town's wage-based median, owners taking the top. Island
+renters move out at ~44% a year; their replacements must pass the
+landlord's screen (rent <= half of pay). Measured on metro-0, months 2-4:
+86% of the households touring island flats were capped by the screen, not
+by taste (median screen budget ~$1,000 a month against a median flat at
+~$1,650); ~300 a month could sign at the ask against ~480 moving out, so
+vacancy rose ~1.4 points a month until the asks came down. A drifting
+taste for the island (the OWN_RHO treatment) was tried and changed nothing
+(month 13: vacancy 10.4% vs 10.9%), because the screen binds, not taste.
+The fix belongs in the opening: strike the flats' opening rent where the
+region's renters clear the island's turnover, or draw the region's renter
+incomes to the island's. Not done yet.
+
+### 5. Office booms and busts, and office real rent falls over 50 years — open
+
+Every Metropolis and the Great City has an office boom-bust in years 5-8:
+real rent up 20-30% from the opening at 6-7% vacancy, office stock up 12-39%
+(metro-1: 4.27 → 5.94 Msf with employment *down* 4%), vacancy to 17-26%,
+real rent down 25-28%. Over 50 years office real rent falls 40-60% in the
+metros (metro-0 $41.8 → $16.8 in opening dollars) while office stock grows
+50%+ on flat employment. Builders do count the pipeline and a demand trend
+(market.ts `forwardVacancy`), so this is not blind building; the low caps of
+finding 2 make building pencil and are the first suspect. Re-measure after
+the cap fix before classifying.
+
+### 6. A rate-cut apartment spike — open, probably real
+
+city-4 years 38.9-40.3: flats asking +22% in 12 months ($58.8 → $72) as the
+policy rate fell 5.6 → 4.0%, vacancy 6.4 → 5.0%, wages +3.5%; then back to
+$50 as 10% more stock delivered. Island budgets are anchored to the mainland
+rent (`mainRent`), not recorded in the first runs; the after-runs record it.
+
+### Not faults
+
+- Renewals sign above new leases early on (giant-3 flats year 1: renewals
+  ~$19.7, new ~$14.5): sitting tenants were placed at the opening rent and
+  pay the cost of a move to leave; it closes within ~2 years.
+- Industrial real -25% (city-4 year 27.5): vacancy 2.8 → 10.6%, a demand
+  dip on a 2% vacancy market; recovers.

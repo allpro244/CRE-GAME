@@ -56,4 +56,6 @@ export interface PlayerItem {
   design?: BuildingDesign;
   /** a trading ground floor (the scheme's mix carries retail); absent: read off cls */
   shops?: boolean;
+  /** work has stopped on the site (the developer failed, its loan was cut off, the job stalled): the frame stands, the crane is gone */
+  stopped?: boolean;
 }

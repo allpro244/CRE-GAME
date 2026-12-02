@@ -4497,6 +4497,8 @@ export interface GameState {
     commitment?: number;  // hard construction-loan ceiling
     /** The firm's cash the last month it could not meet a draw or the interest: the lender lets the job slip only while the sponsor is catching up (rivals.ts `cureOrStop`). Cleared when a draw is met. */
     slipCash?: number;
+    /** The month of that first missed draw: the cure period runs from it (rivals.ts cureOrStop). */
+    slipM?: number;
     ratePct?: number;
     /** Which desk wrote it. See pickConstructionDesk — they borrow where you do. */
     lender?: string;

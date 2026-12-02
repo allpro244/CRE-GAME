@@ -514,6 +514,8 @@ export function PortfolioPage() {
           "⋯" menu, and every second line (use, gain, equity, debt service) is
           the tooltip of the cell it explained. How the building is run lives
           on its own page's Operations tab and on Leasing. */}
+      {/* the book scrolls sideways inside its card on a narrow window, rather than running off it */}
+      <div className="book-wrap">
       <table className="tbl tbl-book tbl-book-one">
         <thead>
           <tr>
@@ -527,7 +529,7 @@ export function PortfolioPage() {
             <H k="noi" label="NOI / yr" num />
             <H k="v" label="Value" num title="Appraisal · gain vs cost on hover" />
             <H k="debt" label="Debt" num title="Liens incl. mezz and facility share · equity and debt service on hover" />
-            <H k="dscr" label="DSCR (last 12 months)" num title="Debt service coverage · the last 12 months' NOI ÷ a year of mortgage payments, what the covenant tests each quarter end" />
+            <H k="dscr" label="DSCR" num title="Debt service coverage, last 12 months · the last 12 months' NOI ÷ a year of mortgage payments, what the covenant tests each quarter end" />
             <H k="cf" label="CF / mo" num />
             <H k="walt" label="WALT" num title="Weighted average lease term remaining, years" />
             <H k="dmd" label="Demand" num title="Demand for this location, 0-100: jobs, shoppers and residents within reach, and where the neighbourhood is heading" />
@@ -819,6 +821,7 @@ export function PortfolioPage() {
           ))}
         </tbody>
       </table>
+      </div>
       {/* TAX APPEALS ARE HOUSEKEEPING, not the headline — and their desk is
           the property-tax desk on Capital → Books, which also tracks the
           appeals already filed. This is the pointer, not a second list. */}

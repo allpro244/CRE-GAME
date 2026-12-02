@@ -268,6 +268,9 @@ interface AppState {
   /** The hover card on the map (a building's numbers under the pointer). A browser preference, on by default. */
   hoverCard: boolean;
   setHoverCard: (v: boolean) => void;
+  /** The gold mark on the buildings you own (roof gilt, parapet and pin): on unless switched off on the map's bar. */
+  ownedMark: boolean;
+  setOwnedMark: (v: boolean) => void;
   /**
    * The region map's edge (Settings -> Display). Off (the default) the map is the window it always was, the
    * sea at its edge. On, the country round it is drawn: farms, quarries, the airport, the yards. Looks only.
@@ -1010,6 +1013,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
+  ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
   regionCountry: (() => { try { return localStorage.getItem("bw:region-country") === "on"; } catch { return false; } })(),
   diorama: (() => { try { return localStorage.getItem("bw:look") !== "classic"; } catch { return true; } })(),
   alertsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:alerts") === "off",
@@ -1404,6 +1408,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setHoverCard: (v) => {
     try { localStorage.setItem("bw:hovercard", v ? "on" : "off"); } catch { /* private mode */ }
     set({ hoverCard: v });
+  },
+  setOwnedMark: (v) => {
+    try { localStorage.setItem("bw:owned-mark", v ? "on" : "off"); } catch { /* private mode */ }
+    set({ ownedMark: v });
   },
   setRegionCountry: (v) => {
     try { localStorage.setItem("bw:region-country", v ? "on" : "off"); } catch { /* private mode */ }

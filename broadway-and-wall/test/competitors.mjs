@@ -202,10 +202,26 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     if (!r.err && r.s.holdings[L.bbl]?.loan?.balance >= 0.6 * L.ask) { g = r.s; mine = L.bbl; break; }
   }
   ok("bought a levered building to default on", !!mine);
-  const hunter = g.rivals.find((r) => r.failedM === undefined);
-  E.seatProfile(g, hunter, E.PROFILE_OF.loanToOwn);
+  // THE FIXTURE'S PREMISE, SET RATHER THAN HOPED FOR (2026-12-02). The scenario
+  // is a loan-to-own fund bidding for a loan the building covers but a fund
+  // pays under par for. It seated the street's first firm in the loan-to-own
+  // profile; on today's marks that fund's 15% hurdle valued this building at
+  // 56% of its worth, under even a desperate bank's floor (~74 cents), while
+  // the town's own distress hunters (Calloway & Reed, Rookery, Brannock) bid
+  // up to par. And the first levered buy borrowed 67% of a building the street
+  // values well over that, so a hunter paid par and a healthy bank rightly
+  // sold at no loss. So: the hunter is the town's distress firm that values
+  // this building most, the only one bidding, funded as before; and the loan is
+  // 90% of the building (still covered).
+  const recMine = mine ? E.resolveRec(parcels, g, mine) : null;
+  const viewMine = recMine ? E.dealView(g, recMine, mine, E.ownedHoldingValue(g, parcels, g.holdings[mine])) : null;
+  const worth = (r) => (viewMine ? E.maxPrice(g.econ, viewMine, E.bidderOf(g, r, recMine), E.beliefSignals(g, r)).max : 0);
+  const pool = g.rivals.filter((r) => r.failedM === undefined && r.sheet && r.sheet.distress >= 80 && r.sheet.reach >= 55);
+  const hunter = pool.sort((a, b) => worth(b) - worth(a))[0] ?? g.rivals.find((r) => r.failedM === undefined);
   hunter.sheet.distress = 95; hunter.sheet.reach = 80;
   hunter.cash = 50_000_000; hunter.aum = 400_000_000; hunter.debt = 0; hunter.stressMs = 0;
+  for (const r of g.rivals) if (r !== hunter && r.sheet && r.sheet.distress >= 80) r.sheet.distress = 79;
+  if (mine) g.holdings[mine].loan.balance = Math.round(E.ownedHoldingValue(g, parcels, g.holdings[mine]) * 0.9);
   // THE BANK SELLS WHEN IT NEEDS THE CAPITAL (notes.ts
   // sellYourDefaultToACompetitor). Since 09f7397b it takes the best hunter's
   // offer only when that beats its own recovery — the building or the

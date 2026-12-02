@@ -213,7 +213,14 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   const qThin = E.quote(mid, sv, 12_000_000, 900_000, "office", false, undefined, "standard", thin);
   const qRich = E.quote(mid, sv, 12_000_000, 900_000, "office", false, undefined, "standard", rich);
   ok(qThin.guarantorConstrained === true && qThin.principal === 2_000_000 && /worth at least the loan/.test(qThin.guarantorWhy ?? ""), `a $2M sponsor at the regional on a $12M building: capped at $${(qThin.principal / 1e6).toFixed(1)}M — "${qThin.guarantorWhy}"`);
-  ok(!qRich.guarantorConstrained && qRich.principal > 6_000_000, `a $60M sponsor: not capped ($${(qRich.principal / 1e6).toFixed(1)}M)`);
+  // NOT CAPPED BY THE GUARANTOR — which is the claim. It read `> $6M`, and the
+  // regional's single-name room (debt.ts LEGAL_LENDING_LIMIT, 15% of a small
+  // bank's capital) now binds first on this $12M building ($4.9M, seed 550991,
+  // 2026-12-02: "$4.9M is all the single-name room they have"): a cap on the
+  // bank, not on the sponsor. So the rich name is checked against the thin one
+  // and against the guarantor flag, not against a dollar figure the bank's own
+  // limit can sit under.
+  ok(!qRich.guarantorConstrained && qRich.principal > qThin.principal, `a $60M sponsor: not capped by the guarantor test ($${(qRich.principal / 1e6).toFixed(1)}M against the $2M sponsor's $${(qThin.principal / 1e6).toFixed(1)}M${qRich.advanceWhy ? `; ${qRich.advanceWhy}` : ""})`);
   ok(near(qThin.ratePct - qRich.ratePct, 0.10, 0.011), `and the strong name is worth a tenth of a point on recourse paper (${qThin.ratePct}% vs ${qRich.ratePct}%)`);
   const nThin = E.quote(mid, cd, 12_000_000, 900_000, "office", false, undefined, "standard", thin), nRich = E.quote(mid, cd, 12_000_000, 900_000, "office", false, undefined, "standard", rich);
   ok(!nThin.guarantorConstrained && nThin.principal === nRich.principal && nThin.ratePct === nRich.ratePct, `the debt fund sizes on the building alone: $${(nThin.principal / 1e6).toFixed(1)}M either way`);

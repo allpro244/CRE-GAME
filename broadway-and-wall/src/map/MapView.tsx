@@ -998,6 +998,7 @@ export default function MapView() {
   const paintSig = useStore((s) => mapPaintSig(s.game));
   const pinFilter = useStore((s) => s.mapFilter);
   const pinFirm = useStore((s) => s.mapFirm);
+  const ownedMark = useStore((s) => s.ownedMark);
   useEffect(() => {
     const game = useStore.getState().game;
     const map = liveMap(mapRef.current);
@@ -1007,7 +1008,8 @@ export default function MapView() {
       map.setFeatureState({ source: "bw-parcels", id }, state);
       map.setFeatureState({ source: "bw-buildings", id }, state);
     };
-    const nowOwned = new Set(Object.keys(game.holdings));
+    // switched off on the map's bar (MapControls "Mine"): no gold on anything
+    const nowOwned = new Set(ownedMark ? Object.keys(game.holdings) : []);
     for (const bbl of ownedRef.current) if (!nowOwned.has(bbl)) setState(bbl, { owned: false });
     for (const bbl of nowOwned) if (!ownedRef.current.has(bbl)) setState(bbl, { owned: true });
     ownedRef.current = nowOwned;
@@ -1110,7 +1112,7 @@ export default function MapView() {
       city?.parcelFeatures as GeoJSON.FeatureCollection | undefined,
       city?.context as GeoJSON.FeatureCollection | null,
     ) as never);
-  }, [paintSig, parcels, mapReady, city, pinFilter, pinFirm, layerGen]);
+  }, [paintSig, parcels, mapReady, city, pinFilter, pinFirm, layerGen, ownedMark]);
 
   const lens = useStore((s) => s.lens);
 

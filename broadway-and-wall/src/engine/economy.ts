@@ -1551,7 +1551,7 @@ export function tickEconomy(s: GameState): void {
     F.eq[n] += pbt - incomeTax - payout;
     F.rev[n] = rev; F.wages[n] = wages; F.inputs[n] = inLoc + inImp; F.rent[n] = rent; F.prodTax[n] = prodTax;
     F.interest[n] = interest; F.incomeTax[n] = incomeTax; F.payout[n] = payout; F.ebitda[n] = ebitda;
-    F[REV_RING[s.month % 12]][n] = rev;
+    F[REV_RING[((s.month % 12) + 12) % 12]][n] = rev;   // (a month before the game is negative: sim.ts growOpeningHouseholds)
     // a department's budget transfer is the city putting in or taking out capital, not income
     if (!P0) F.eq[n] = cashOf(L, n) - debtOf(L, n);
   }

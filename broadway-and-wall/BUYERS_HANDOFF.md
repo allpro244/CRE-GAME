@@ -89,8 +89,18 @@ filters in `bidRound`: `fitOf`, `dealRoom`, `pursuits`, the CARE weights,
 `rivalsWhoCanClose`) before adding personalities: the cast exists, it is not
 in the room.
 
-**Vacant lots:** see the land section of `tools/buyer-variety.mjs`. The
-owner's six identical bids are this path: `landBidRound`
+**Vacant lots (120 rounds, `landBidRound`):**
+- **about 59 bidders on every lot** (p25 57, p75 60): nearly every firm in
+  town, so the shade `0.104 / n` is under 0.2%;
+- walk-away over bid: p10 -0.5% (rounding to $1,000 puts some bids over the
+  firm's own number), median 0.2%, p90 0.9%; **91% under 1%**;
+- by style: merchant 3,164 · developer 1,543 · opportunistic 380 · vulture
+  258 · pe 212 · family 161 · owner-user 48;
+- own numbers in a room spread enormously (median top/bottom 4.6x: land
+  bankers' hold values against builders' residuals), and none of it reaches
+  the seller, because every bid sits on its limit.
+
+The land path itself: `landBidRound`
 (`propmarket.ts` ~2240-2275) and `landMaxPrice` (~2003). Every builder
 reads **the same scheme** for the lot (`landRead(rec, econ).scheme`: one
 value, one cost, one wait — per lot, not per firm); the only per-firm term

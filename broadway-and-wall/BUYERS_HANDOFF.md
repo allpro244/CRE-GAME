@@ -62,6 +62,41 @@ What that means, as agreed in the conversation:
   50-year towns, `conserve` and `money-audit`, deleting the old style tables
   as each decision moves.
 
+### The trait sheet goes too (owner, 2026-12-02: "I think they're bogus")
+
+The owner's screenshot: **Harbor Point Partners**, profile **"Net-Lease
+Buyer"**, with *"The plan: Assembling a block in Bankside to build on,
+through 2005"*, and a 1-100 sheet in coloured chips — Prime 53, Edge 55,
+Home-turf 79, Office 61, Residential 25, Retail 74, Industrial 75, Land 12,
+Build 48, Hold 87, Renovation 24, Distress 30, Assembly 79, Leverage 74,
+Cycle 44, Discipline 63, Cash-out 33, Upkeep 83, Capacity 27, Reach 59,
+Underwriting 84, Grudge 73, Secrecy 85, Panic ??. It owns 32 industrial, 20
+retail, 2 office.
+
+Why it is bogus (`competitorTraits.ts`):
+- **Incoherent.** A net-lease buyer (buys leased buildings for the income)
+  whose plan is to assemble land and build, with Assembly 79 and Land 12.
+  Office 61 on a firm that owns two offices against 52 sheds and shops.
+- **Dice, not a business.** `drawSheet` sets each trait to its profile's
+  centre plus an INDEPENDENT hash jitter — ±12 where the profile sets it,
+  **±40** where it does not — so nothing ties the numbers to each other or
+  to what the firm owns, earns or has done; and `paramsFrom` maps many of
+  them straight onto behaviour (leverage, hold, class appetite, discipline,
+  upkeep, capacity).
+- **Video-game stats.** "Upkeep 83", "Secrecy 85" on a 1-100 bar are not
+  things a real firm has. A real firm has a mandate, a return target, a
+  leverage policy, a hold period, a fund and its life, a track record.
+
+In the rebuild a firm is described by what it IS and DOES, in real units,
+and its card shows those: e.g. *"Core-plus industrial and retail fund ·
+targets 7% unlevered · up to 55% loan-to-value · 10-year holds · $180M fund,
+year 4 of 10 · owns 32 sheds, 20 shops · leased 1.2M sf last year."* Its
+skills and beliefs show through its record (how fast it actually leases, what
+it actually paid against appraisal), not a number someone rolled. Remove
+`TRAITS`/`Sheet`/`drawSheet`/`paramsFrom`/`PROFILES`, the 1-100 card and its
+colour chips as the new model replaces each read (see PARITY_PLAN.md and
+COMPETITORS_PLAN.md, which introduced them).
+
 ## The owner's spec: every buyer prices ITS OWN business plan
 
 **Owner, 2026-12-02:** *"You should have buyers that offer on what they

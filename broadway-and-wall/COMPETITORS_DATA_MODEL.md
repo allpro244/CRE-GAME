@@ -1,6 +1,6 @@
 # The competitor rebuild — step 1: the data model (for the owner to approve)
 
-**Status: a design for approval. No engine code is written against it yet.**
+**Status: approved (decisions at the end, taken on realism, 2026-12-02); being built per the plan's §14.**
 It implements `COMPETITORS_REBUILD_PLAN.md` §3-§10. The evidence is in
 `BUYERS_HANDOFF.md` ("Step 0: what the probe found"), and each part below says
 which finding it answers. Rules (`CLAUDE.md`): inputs are sourced facts; a
@@ -386,28 +386,27 @@ bit-identical with the flag off and on).
 
 ---
 
-## Decisions for the owner
+## Decisions (taken on realism, 2026-12-02)
 
-1. **Approve the shape** (§0-§9): mandate, edge, beliefs, people, record,
-   position; the plan library; the one negotiation protocol; the holder
-   situations.
-2. **Deaths and retirements of holders.** An estate exists because somebody
-   died, and a family sells when its principal retires. Nothing inside the
-   city can compute a death, so I propose the one remaining draw be the
-   actuarial one: each named principal's death from the SSA period life
-   table at their age, an exogenous draw sized from real data (allowed under
-   CLAUDE.md, "randomness at the boundary"). Retirement follows the
-   principal's age and whether there is a successor (computed, no draw).
-   This replaces today's flat exit hazard. Yes / no?
-3. **"The player sees everything" and the walk-away.** I propose showing
-   every input — the firm's target, beliefs, plan, position — but not its
-   walk-away number itself, because no real buyer tells you its limit and a
-   shown limit would end every negotiation at it. A skilled player can work
-   it out from the inputs, which is how it is done in life. Show the number
-   anyway?
-4. **The mix of firms by town size.** I propose computing it from the
-   town's stock and the sourced ownership shares (§8), so a Hamlet may have
-   no pension fund at all and a Metropolis many. Fine, even though small
-   towns will have fewer, smaller rivals than today (today a Town has
-   61-65 firms, a City 80-95, a Metropolis ~100 — and the Metropolis's extra
-   firms are almost all merchant builders and developers)?
+The owner: *"Follow the plan and make decisions based on realism, execute
+the entire plan"* and *"I prefer you to answer most questions on your own."*
+So each open question was decided on the realistic answer:
+
+1. **The shape (§0-§9) is approved** as written: mandate, edge, beliefs,
+   people, record, position; the plan library; one negotiation protocol;
+   holder situations.
+2. **Holders' principals die on the actuarial table.** An estate exists
+   because somebody died; nothing inside the city can compute a death. Each
+   named principal's death is an exogenous draw from the US period life
+   table at their age and sex (SSA Office of the Chief Actuary, Period Life
+   Table) — allowed under CLAUDE.md "randomness at the boundary". Retirement
+   is computed from the principal's age and whether there is a successor (no
+   draw). This replaces the flat `EXIT_HAZARD`.
+3. **The walk-away is not shown; everything it is made of is.** No real
+   buyer discloses its limit, and a shown limit would end every negotiation
+   at it. The card and the bid show the firm's target return, beliefs, plan,
+   financing and position, from which a good analyst can estimate the
+   number — as in life.
+4. **The mix and number of firms are computed from the town's stock and
+   sourced ownership shares** (§8). A Hamlet may have no pension fund; a
+   Metropolis gains institutions rather than another forty builders.

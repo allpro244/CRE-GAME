@@ -41,7 +41,8 @@ const BUYER = !argv.includes("--small"); // --small: the conserve bot alone (a o
   });
   console.log("started; bot loaded");
   const cdp = PROFILE ? await page.context().newCDPSession(page) : null;
-  const PAGES = ["none", "portfolio", "deals", "market", "buildings", "players", "economy", "books", "news", "leasing", "debt", "investors", "firm", "rankings", "banks", "industries", "land", "brokers", "notes"];
+  const ONLY = flag("pages", ""); // e.g. --pages portfolio,land
+  const PAGES = ONLY ? ONLY.split(",") : ["none", "portfolio", "deals", "market", "buildings", "players", "economy", "books", "news", "leasing", "debt", "investors", "firm", "rankings", "banks", "industries", "land", "brokers", "notes"];
   for (const year of AT) {
     // fast-forward on the page's thread, the bot acting every month
     const ff = await page.evaluate(async ([target, BUY]) => {
@@ -74,6 +75,8 @@ const BUYER = !argv.includes("--small"); // --small: the conserve bot alone (a o
     await page.waitForTimeout(3000);
     console.log(`year ${year}: page            open ms   month ms   page-thread ms per month`);
     for (const p of PAGES) {
+      const cdp = PROFILE ? await page.context().newCDPSession(page) : null;
+      if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 500 }); await cdp.send("Profiler.start"); }
       const r = await page.evaluate(async ([p, n]) => {
         const S = window.__store, idle = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))));
         const t0 = performance.now(); S.getState().setPage ? S.getState().setPage(p) : S.setState({ page: p }); await idle(); await idle();
@@ -82,6 +85,7 @@ const BUYER = !argv.includes("--small"); // --small: the conserve bot alone (a o
         for (let i = 0; i < n; i++) { const a = performance.now(); await S.getState().advance({ quiet: true }); await idle(); await idle(); month += performance.now() - a; await new Promise((r) => setTimeout(r, 400)); }
         return { open, month: month / n, long: window.__perf.long / n };
       }, [p, MONTHS]);
+      if (cdp) { const { profile } = await cdp.send("Profiler.stop"); require("node:fs").writeFileSync(`perf-page-${p}-y${year}.cpuprofile`, JSON.stringify(profile)); }
       console.log(`  ${p.padEnd(12)} ${String(Math.round(r.open)).padStart(8)} ${String(Math.round(r.month)).padStart(10)} ${String(Math.round(r.long)).padStart(12)}`);
     }
   }

@@ -177,8 +177,8 @@ export const Cutaway = memo(function Cutaway({ f, lens, asOf, pick }: {
           labels.push(
             <g key={`t${i}:${j}`} transform={`matrix(${C.toFixed(4)},${(-S).toFixed(4)},0,1,${cx.toFixed(1)},${cy.toFixed(1)})`}
               className={"pf-label" + (p.gone ? " pf-label-gone" : "")}>
-              <text textAnchor="middle" y={sub && sub.length <= max ? -2 : 3.5} fill={x && !p.gone ? inkOn(p.fill) : "#665e4d"}>{text}</text>
-              {sub && sub.length <= max && <text textAnchor="middle" y={10} className="pf-label-sub" fill={x && !p.gone ? inkOn(p.fill) : "#665e4d"}>{sub}</text>}
+              <text textAnchor="middle" y={sub && sub.length <= max ? -2 : 3.5} className={x && !p.gone ? undefined : "pf-label-ink"} fill={x && !p.gone ? inkOn(p.fill) : undefined}>{text}</text>
+              {sub && sub.length <= max && <text textAnchor="middle" y={10} className={"pf-label-sub" + (x && !p.gone ? "" : " pf-label-ink")} fill={x && !p.gone ? inkOn(p.fill) : undefined}>{sub}</text>}
             </g>,
           );
         }
@@ -226,16 +226,16 @@ function Defs() {
   return (
     <defs>
       <pattern id="pf-vacant" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect width="7" height="7" fill="#fbf9f2" /><line x1="0" y1="0" x2="0" y2="7" stroke="#b9b09a" strokeWidth="1.4" />
+        <rect width="7" height="7" style={{ fill: "var(--pf-vac-bg)" }} /><line x1="0" y1="0" x2="0" y2="7" style={{ stroke: "var(--pf-vac-ln)" }} strokeWidth="1.4" />
       </pattern>
       <pattern id="pf-turning" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect width="7" height="7" fill="#fbf3df" /><line x1="0" y1="0" x2="0" y2="7" stroke="#c99a3a" strokeWidth="2.2" />
+        <rect width="7" height="7" style={{ fill: "var(--pf-turn-bg)" }} /><line x1="0" y1="0" x2="0" y2="7" style={{ stroke: "var(--pf-turn-ln)" }} strokeWidth="2.2" />
       </pattern>
       <pattern id="pf-awning" width="8" height="8" patternUnits="userSpaceOnUse">
         <rect width="8" height="8" fill="#ffffff" fillOpacity="0.75" /><rect width="4" height="8" fill="#2b251a" fillOpacity="0.55" />
       </pattern>
       <pattern id="pf-dead" width="6" height="6" patternUnits="userSpaceOnUse">
-        <rect width="6" height="6" fill="#e6e2d8" /><circle cx="3" cy="3" r="0.9" fill="#a39c8b" />
+        <rect width="6" height="6" style={{ fill: "var(--pf-dead-bg)" }} /><circle cx="3" cy="3" r="0.9" style={{ fill: "var(--pf-dead-dot)" }} />
       </pattern>
     </defs>
   );

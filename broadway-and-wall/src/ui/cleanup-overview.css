@@ -57,3 +57,25 @@
 }
 /* the statement and the key/value lists fill their column even where narrow pages make tables scroll blocks */
 .app .memo table.tbl.memo-kv, .app .memo table.tbl.memo-stmt { display: table; }
+
+/* THE QUALITY CARD (PropertyOverview QualitySection) */
+.app .q-card .q-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 24px; align-items: center; margin: 6px 0 12px; }
+@container prop (min-width: 760px) { .app .q-card .q-top { grid-template-columns: 190px minmax(0, 1fr); } }
+.app .q-score-num { font-size: 34px; font-weight: 600; line-height: 1; }
+.app .q-score-num .dim { font-size: 15px; font-weight: 400; }
+.app .q-score-word { margin-top: 4px; font-weight: 600; text-transform: capitalize; }
+.app .q-score-rent { margin-top: 2px; color: var(--text-2); font-size: 12px; }
+.app .q-bar { display: flex; height: 26px; border-radius: 5px; overflow: hidden; font-size: 12px; font-weight: 600; }
+.app .q-bar > div { display: flex; align-items: center; padding: 0 8px; white-space: nowrap; overflow: hidden; min-width: 0; }
+.app .q-bar-loc { background: color-mix(in srgb, var(--accent, #4a7bd0) 70%, transparent); color: #fff; }
+.app .q-bar-bld { background: color-mix(in srgb, var(--text-3, #888) 40%, transparent); }
+.app .q-split-note { margin-top: 6px; font-size: 12px; color: var(--text-2); }
+.app .q-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 24px; }
+@container prop (min-width: 760px) { .app .q-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.app .q-part-head { display: flex; justify-content: space-between; font-weight: 600; font-size: 13px; }
+.app .q-meter { height: 6px; border-radius: 3px; background: var(--border, rgba(127,127,127,.25)); margin: 4px 0; overflow: hidden; }
+.app .q-meter-fill { height: 100%; background: var(--accent, #4a7bd0); }
+.app .q-part-note { font-size: 12px; color: var(--text-2); line-height: 1.4; }
+.app .q-foot { margin-top: 12px; font-size: 12px; }
+.app .memo-more { margin-top: 8px; }
+.app .memo-more > summary { cursor: pointer; font-size: 12px; color: var(--text-2); }

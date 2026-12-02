@@ -26,6 +26,7 @@ import {
   initialCondition, initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, operatingStatement, noiLines,
   remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf,
   useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, DEV_MARGIN, recoveryOf,
+  buildTier, specRentMult, specWearMult, condCeiling, SCORE_LOC_WEIGHT,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable, replacementCost } from "@/engine/dev";
 import { dscr, ltv, ltvTested, loanLender } from "@/engine/debt";
@@ -243,6 +244,7 @@ export function PropertyMemo({ bbl }: { bbl: string }) {
   return (
     <div className="memo">
       <div className="memo-grid">
+        <QualitySection game={game} m={m} sub={sub} />
         <BuildingSection game={game} m={m} />
         <LocationSection game={game} m={m} sub={sub} />
         <TenantSection game={game} m={m} />
@@ -255,13 +257,113 @@ export function PropertyMemo({ bbl }: { bbl: string }) {
   );
 }
 
+/**
+ * QUALITY, IN ONE PLACE (owner, 2026-12-02: "almost overwhelming to find the
+ * information you're looking for"). The page used to show six overlapping
+ * readings — grade, score, building score and its three parts, a condition
+ * word, demand and a location score — with nothing tying them together.
+ *
+ * This is the same arithmetic, told once and in order: the one score tenants
+ * shop on (`overallScore`), what it is made of (the address and the building,
+ * weighted as `SCORE_LOC_WEIGHT` weighs them for this use), the building's
+ * three parts (`buildingScore`), and for each part what the owner can do about
+ * it. The build tier the building was delivered at (`buildTier`) is shown with
+ * what it still does every month: the rent premium (`specRentMult`), how fast
+ * it wears (`specWearMult`) and the condition ceiling (`condCeiling`). Nothing
+ * here is a new number; every figure is an engine accessor's.
+ */
+function QualitySection({ game, m, sub }: { game: GameState; m: MemoRead; sub: ReturnType<typeof submarkets>[number] | null }) {
+  const { rec, h } = m;
+  const use = dominantUse(rec);
+  const sp = scoreParts(rec, game.econ, use, m.condIdx);
+  const vintage = game.econ.tierCtx?.vintage;
+  const b = sp.building ?? buildingScore(rec, { condIdx: m.condIdx }, { month: game.month, stockVintage: vintage });
+  const w = SCORE_LOC_WEIGHT[use] ?? sp.locWeight;
+  const year = START_YEAR + Math.floor(game.month / 12);
+  const spec = rec.buildSpec ?? 0.5;
+  const tier = buildTier(spec);
+  // Delivered in the game (a `built` stamp) or re-specified by a gut; the
+  // opening stock carries no record of how it was built and reads as standard.
+  const stamped = game.specOf?.[m.bbl] !== undefined || game.built?.[m.bbl]?.buildSpec !== undefined;
+  const rentPrem = specRentMult(spec) - 1;
+  const wearRel = specWearMult(spec) - 1;
+  // CONDITION: where it is, and how far a renovation can take it. The ceiling
+  // is what the bones allow at this age (condCeiling); the part is scored on
+  // the same scale buildingScore uses.
+  const condPts = (x: number) => 35 * Math.max(0, Math.min(1, (x - 0.20) / 0.77));
+  const ceilPts = Math.round(condPts(condCeiling(rec, game.month)));
+  const condGain = Math.max(0, ceilPts - b.condition);
+  const renovating = h?.renovatingUntilM !== undefined && game.month < (h.renovatingUntilM ?? 0);
+  // NEWNESS: this building's age against the average age of the town's stock in its use.
+  const stockYear = vintage?.[use];
+  const age = year - (rec.yearBuilt || year);
+  const stockAge = stockYear !== undefined ? year - stockYear : null;
+  const ageVs = stockAge !== null ? Math.round(stockAge - age) : null;
+  // What the score is worth: rent here against the district's rent in this use.
+  const here = useRentPsfYr(rec, game.econ, m.cond, use, m.condIdx);
+  const leg = sub?.legs[use];
+  const district = leg && leg.sf > 0 ? legRent(leg) : null;
+  const vsDistrict = district && district > 0 ? here / district - 1 : null;
+  const locPct = Math.round(w * 100);
+  const bldPct = 100 - locPct;
+  const word = (x: number) => (x >= 80 ? "excellent" : x >= 65 ? "good" : x >= 45 ? "average" : x >= 30 ? "weak" : "poor");
+  const part = (k: string, v: number, max: number, note: ReactNode, bad = false) => (
+    <div className="q-part">
+      <div className="q-part-head"><span>{k}</span><span className="mono">{v}<span className="dim">/{max}</span></span></div>
+      <div className="q-meter"><div className="q-meter-fill" style={{ width: `${Math.round((v / max) * 100)}%` }} /></div>
+      <div className={"q-part-note" + (bad ? " v-bad" : "")}>{note}</div>
+    </div>
+  );
+  const sgn = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))}%`;
+  return (
+    <section className="memo-sec memo-wide q-card">
+      <div className="memo-head">Quality<span className="memo-note">what tenants shop on</span></div>
+      <div className="q-top">
+        <div className="q-score">
+          <div className="q-score-num mono">{sp.score}<span className="dim">/100</span></div>
+          <div className="q-score-word">{word(sp.score)} for {USE_WORD[use] ?? use}</div>
+          {vsDistrict !== null && (
+            <div className="q-score-rent" title={`Market rent here ${psf(here)}/sf against the district's ${psf(district!)}/sf for this use.`}>
+              rents {Math.abs(vsDistrict) < 0.015 ? "about level with" : `${sgn(vsDistrict)} ${vsDistrict > 0 ? "above" : "below"}`} the district
+            </div>
+          )}
+        </div>
+        <div className="q-split">
+          <div className="q-bar" title={`For ${USE_WORD[use] ?? use}, tenants weigh the address ${locPct}% and the building ${bldPct}%.`}>
+            <div className="q-bar-loc" style={{ width: `${locPct}%` }}><span>Location {sp.location}</span></div>
+            <div className="q-bar-bld" style={{ width: `${bldPct}%` }}><span>Building {b.score}</span></div>
+          </div>
+          <div className="q-split-note">
+            The address counts {locPct}% and the building {bldPct}%. Live demand at this address is {Math.round(m.demand)}/100.
+          </div>
+        </div>
+      </div>
+      <div className="q-parts">
+        {part("Location", sp.location, 100, <>Jobs, residents{use === "retail" ? " and passing trade" : ""} around the address. Changes with the neighbourhood, not with anything you spend here.</>)}
+        {part(`Bones · ${tier.label}`, b.structure, 40, <>
+          {stamped ? `Built ${tier.label}` : "Original stock, read as Standard"}: rents {Math.abs(rentPrem) < 0.005 ? "at the standard level" : `${sgn(rentPrem)} against Standard`}
+          {Math.abs(wearRel) >= 0.005 ? `, wears ${Math.abs(Math.round(wearRel * 100))}% ${wearRel < 0 ? "slower" : "faster"}` : ""}.
+          {" "}Fixed: only a gut renovation changes it.
+        </>)}
+        {part(`Condition · ${COND_WORD[m.cond].toLowerCase()}`, b.condition, 35, renovating
+          ? <>Renovating until {monthLabel(h!.renovatingUntilM!)}.</>
+          : condGain >= 2
+            ? <>Plant and finishes today. A renovation can lift it about +{condGain} (the bones cap it at {ceilPts}).</>
+            : <>Plant and finishes today. At the most these bones allow ({ceilPts}); it wears down from here.</>,
+          m.cond === "obsolete" || m.cond === "worn")}
+        {part("Newness", b.competitiveness, 25, ageVs === null
+          ? <>Age against the town's stock.</>
+          : <>{age} years old, {Math.abs(ageVs)} years {ageVs >= 0 ? "newer" : "older"} than the town's average {USE_WORD[use] ?? use}. Fades as newer buildings open.</>)}
+      </div>
+      <div className="q-foot">
+        Building grade: <b>{b.grade === "Trophy" ? "Trophy" : `Class ${b.grade}`}</b> <span className="dim">(the building alone, {b.score}/100: bones + condition + newness)</span>
+      </div>
+    </section>
+  );
+}
+
 function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
   const { rec, h } = m;
-  const sp = scoreParts(rec, game.econ, undefined, m.condIdx);
-  // The building's own score (value.ts buildingScore) even before the market's
-  // tier context is struck on the first month: bones, condition and newness
-  // are facts about the building, not about the market.
-  const b = sp.building ?? buildingScore(rec, { condIdx: m.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage });
   const far = rec.bldgArea / Math.max(1, rec.lotArea);
   const farMax = farMaxFor(rec);
   const mb = maxBuildable(rec);
@@ -271,6 +373,8 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
   const flatFloors = useRentableSf(rec, "multifamily") > 0 ? Math.max(0, rec.floors - stacks.reduce((a, p) => a + p.floors, 0)) : 0;
   const age = START_YEAR + Math.floor(game.month / 12) - rec.yearBuilt;
   const renovating = h?.renovatingUntilM !== undefined && game.month < (h.renovatingUntilM ?? 0);
+  const stamped = game.specOf?.[m.bbl] !== undefined || game.built?.[m.bbl]?.buildSpec !== undefined;
+  const tierWord = stamped ? `${buildTier(rec.buildSpec).label} construction` : "original stock";
   return (
     <Section n={1} title="The building">
       <KV rows={[
@@ -282,27 +386,24 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
           ? `${rec.floors} · ${stacks.map((p) => `${p.floors} × ${sf(Math.round(p.plateSf))} ${USE_WORD[p.use]}`).join(" · ")}`
             + (flatFloors > 0 ? ` · ${flatFloors} of flats` : "")
           : String(rec.floors)],
-        ["Built", `${rec.yearBuilt} · ${age} yrs old`],
-        ["Lot", `${sf(rec.lotArea)} · ${rec.zoneDist}`],
-        ["FAR used / max", `${far.toFixed(1)} / ${farMax.toFixed(1)}`, {
-          title: `Built / zoning envelope. Buildable at max: ${mb.gsf < env * 0.98 ? `${sf(mb.gsf)} · ${mb.floors} floors · lot-limited (envelope ${sf(env)})` : `${sf(mb.gsf)} · up to ${mb.floors} floors`}`,
-        }],
-        ["Grade · score", b ? `Class ${b.grade} · ${sp.score}/100` : `${sp.score}/100`, {
-          strong: true,
-          title: `Score ${sp.score}/100, what a tenant shops on: location ${sp.location}/100 (${Math.round(sp.locWeight * 100)}%)`
-            + (b ? `, building ${b.score}/100 (${Math.round((1 - sp.locWeight) * 100)}%)` : ""),
-        }],
-        b && ["Building score", `${b.score}/100 · quality ${b.structure}/40 · condition ${b.condition}/35 · newness ${b.competitiveness}/25`],
-        ["Condition", COND_WORD[m.cond] + (renovating ? ` · renovating to ${monthLabel(h!.renovatingUntilM!)}` : ""), { bad: m.cond === "obsolete" || m.cond === "worn" }],
+        ["Built", `${rec.yearBuilt} · ${age} yrs old · ${tierWord}`, { title: "The construction quality it was delivered at. What it still does is in the Quality card." }],
+        renovating && ["Renovating", `until ${monthLabel(h!.renovatingUntilM!)}`],
         game.landmarks?.[m.bbl] !== undefined && ["Landmark", "designated · façade protected"],
       ]} />
+      <details className="memo-more">
+        <summary>Site &amp; zoning</summary>
+        <KV rows={[
+          ["Lot", `${sf(rec.lotArea)} · ${rec.zoneDist}`],
+          ["FAR used / max", `${far.toFixed(1)} / ${farMax.toFixed(1)}`],
+          ["Buildable at max", mb.gsf < env * 0.98 ? `${sf(mb.gsf)} · ${mb.floors} floors · lot-limited (envelope ${sf(env)})` : `${sf(mb.gsf)} · up to ${mb.floors} floors`],
+        ]} />
+      </details>
     </Section>
   );
 }
 
 function LocationSection({ game, m, sub }: { game: GameState; m: MemoRead; sub: ReturnType<typeof submarkets>[number] | null }) {
   const { rec } = m;
-  const sp = scoreParts(rec, game.econ, undefined, m.condIdx);
   const prem = rec.locPremium ?? 1;
   const tags: string[] = [];
   if (rec.corner) tags.push("corner");
@@ -312,8 +413,6 @@ function LocationSection({ game, m, sub }: { game: GameState; m: MemoRead; sub: 
   return (
     <Section n={2} title="Location & demand" note={districtLabel(rec)}>
       <KV rows={[
-        ["Demand", `${Math.round(m.demand)} / 100`, { strong: true, title: "Live demand at this address: the block's jobs, residents and storefront." }],
-        ["Location score", `${sp.location} / 100`, { title: `${Math.round(sp.locWeight * 100)}% of the tenant score for this use.` }],
         (tags.length > 0 || prem > 1.001) && ["Site", `${tags.join(" · ") || "—"}${prem > 1.001 ? ` · +${((prem - 1) * 100).toFixed(0)}% on land` : ""}`],
       ]} />
       <table className="tbl tbl-static memo-tbl">

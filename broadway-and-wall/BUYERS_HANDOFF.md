@@ -1,0 +1,186 @@
+# Handoff — buyers all think alike, and negotiating with them feels scripted
+
+**Owner, 2026-12-02:**
+
+> *"I hate when you sell a building it feels like all buyers think the same
+> way, there needs to be a ton more variety. Need to dig into how
+> buyers/competitors offer on buildings and make sure a lot of them think
+> differently. There should be many different personalities and types of
+> buyers in the game, but it doesn't really feel like any of them act
+> different. Also a massive gripe I have is no matter what you counter with,
+> if it's 1% higher, the buyer always, ALWAYS walks away. Negotiating with
+> buyers does not feel real at all, feels so fake and artificial and
+> scripted."*
+>
+> *"Can you remove all home builders as buyers, we shouldn't have any home
+> builders as competing firms."*
+>
+> *"Every firm should look at deals completely differently."*
+
+His screenshot: a listing with **six bids, $735K-$736K, all -27% to appraisal,
+every one "Financed, but the lender is known"**, from Hollister Homes,
+Okonkwo Construction, Brannigan Properties, Ferraro Builders, Brannigan
+Homes, Rourke Construction.
+
+Read `CLAUDE.md` first. Realism outranks everything; no dice where a
+mechanism belongs (a firm's own taste and beliefs drawn once are allowed —
+"agents' own taste draws"), no constant tuned to make a chart look right.
+`AGENTS.md` for the workflow (small PRs to main, run the course check).
+
+## What was measured (2026-12-02, main at 9c4458f + #917)
+
+`tools/buyer-variety.mjs` reproduces all of this (`pnpm engine` first). It
+runs a town two years, then puts buildings and vacant lots through the
+street's own bid round at their appraisal.
+
+**Who the town's firms are** (metro-0, year 1; `paramsOf(r).build`):
+81 living firms, **46 of them builders** — 29 `merchant`, 17 `developer` —
+then family 8, core 7, reit 6, pe 4, owner-user 3, vulture 3,
+opportunistic 2, slumlord 1, foreign 1. Nearly every style carries
+`build > 0`.
+
+**"Home builders" are not homebuilders.** The town's builder firms are named
+off `BUILDER_KIND` in `dev.ts:291` ("Development", "Builders", "Building
+Co.", "Development Group", "Construction", **"Homes"**, "Properties",
+"& Partners"). *Hollister Homes* and *Ferraro Builders* are the same kind of
+firm: merchant developers of offices, flats, shops and sheds. The region
+map's real homebuilders (`homes.ts`, `BUILDER_WORDS`: "Meadowlark
+Homebuilders" etc.) buy subdivision lots and do not bid on the player's
+listings. **Open question for the owner** (asked, not yet answered): does
+he want (a) builder firms out of the buyer pool for *finished buildings*
+only, still bidding on land and teardown sites (recommended — that is a
+merchant builder's real business), or (b) out of the buyer list entirely,
+land included (then only land-banking funds buy a player's vacant lot)?
+Either way, drop "Homes" from `BUILDER_KIND` so the cast does not read as
+homebuilders.
+
+**Buildings (116 bid rounds):**
+- bidders per round: p25 3, median 4, p75 12
+- **their own numbers do differ**: in a room, the top bidder's own value
+  over the bottom's is a median **20%** (p25 7.5%, p75 46%)
+- **but each bids almost exactly its limit**: walk-away over bid, p10 0.4%,
+  median **1.0%**, p75 2.4%, p90 4.1%; **half of all bidders have under 1%
+  of room**. Purse binds on under 1% of bidders.
+- cause: every bid is the first-price shade `max x (1 - 0.104/n)`
+  (`propmarket.ts` SHADE, `shadedBid`; re-shaded by position in
+  `bidRound`, ~lines 827-870) — sealed-auction equilibrium. It is applied to
+  every sale, including a negotiated private one, and with n = 4-12 it
+  leaves 1-3%.
+
+**The owner's screenshot was a vacant industrial BUILDING** (owner,
+2026-12-02), so it went through the building round, and the six identical
+bids are explained there: in `valueTo` (`propmarket.ts` ~445)
+`if (b.builds) V = Math.max(V, v.land)`, and `v.land` is
+`landValue(rec, e)` (`dealView`, ~301): the appraiser's land value, struck
+once per deal, the same for every bidder — not even each builder's own
+residual (`landMaxPrice`). An empty building's income value is low (no rent,
+a lease-up ahead), so every firm that builds values it at that one land
+number, shades it by the same formula for the same room, and the room prints
+$735K-$736K, 27% under an appraisal that values the building. Fix: a builder
+that would buy a building for its site values the site its own way (its own
+scheme, cost, timetable — the land work in step 2), and a building's value
+to an operator who would lease it up comes from that operator's own
+lease-up view, not the market clock.
+
+**Who is in a building room** (same 116 rounds): only four styles ever bid —
+developer 418 bids, opportunistic 294, vulture 185, pe 4. **Core funds,
+REITs, family offices and owner-users appeared in none.** Find why (the
+filters in `bidRound`: `fitOf`, `dealRoom`, `pursuits`, the CARE weights,
+`rivalsWhoCanClose`) before adding personalities: the cast exists, it is not
+in the room.
+
+**Vacant lots:** see the land section of `tools/buyer-variety.mjs`. The
+owner's six identical bids are this path: `landBidRound`
+(`propmarket.ts` ~2240-2275) and `landMaxPrice` (~2003). Every builder
+reads **the same scheme** for the lot (`landRead(rec, econ).scheme`: one
+value, one cost, one wait — per lot, not per firm); the only per-firm term
+is `firmMargin(r)` (`rivals.ts:341`), a fixed hash inside its style's
+`MARGIN_BAND`/`SPREAD_BAND`. Same style, same scheme, same shade → the same
+number to the thousand dollars.
+
+## Why a 1% counter fails
+
+Two paths, both a three-step rule on one hidden number:
+
+- **A bid in the room** — `counterBid` (`actions.ts` ~4967): at or under the
+  bidder's `max` (its walk-away) they come up to your number; up to 5% over
+  they "split the difference", but for any bid carrying a `max` the split IS
+  the max, "final"; past that they walk. One counter per bidder, ever.
+- **A single offer on a quiet listing** — `counterSale` (`actions.ts`
+  ~4211): the same against `offer.max`, with 6%. A retrade offer is written
+  with `max: price` (~3306): no room at all.
+
+With half the bidders at under 1% of room, a 1% counter is past most limits
+before anyone reads it. The buyer never counters back, its own position
+(other deals, deadline, how many bidders it knows it beat, how far you
+pushed) never enters, and every firm answers by the same rule.
+
+## The plan (owner agreed with the direction; scope of step 1 to confirm)
+
+1. **Builders out of the building buyer pool** (small PR). Merchant
+   builders / developers bid on land and teardown sites only (owner to
+   confirm (a) or (b) above). Drop "Homes" from `BUILDER_KIND`. Measure:
+   bidders per round and styles in the room, before and after.
+
+2. **Every firm underwrites its own way** (several PRs). Each firm's number
+   should come from its own situation, not from one shared read with a small
+   margin on top. The pieces exist in part — `valueTo` / `Bidder`
+   (`propmarket.ts` ~343-450: `eqPrem`, `fileSpread`, `lean`, `misShare`,
+   `ltvCap`, CARE weights), `beliefSignals` / beliefs.ts (each firm's broker
+   comps), `competitorTraits.ts` — extend and make them bite:
+   - its own rent and exit-cap view, formed from what IT has seen (its
+     broker's comps, its own buildings), not the town's index;
+   - its own cost of capital by type (a pension's 6% core target is not a
+     vulture's 20%), hold period and leverage;
+   - what it is buying for: value-add vs stabilised, its classes and
+     locations, fit with what it already owns (concentration), a 1031 or
+     fund-deployment clock;
+   - for land: each builder's own cost (its crews — note the per-site cost
+     draw is one per site once the site-cost PR merges), its own build timetable and
+     its own preferred use for the site, not `landRead`'s single scheme.
+   Rule: these are the firm's own traits and beliefs (drawn once, sourced or
+   [K]-tagged), never a per-deal dice roll on the outcome.
+
+3. **Negotiation that behaves like people** (several PRs).
+   - First-price shading is for sealed bids. A negotiated or private sale
+     opens with room that depends on who the buyer is and how it reads the
+     competition (a firm that knows it is the only bidder opens low and
+     expects to move).
+   - A counter gets a counter: the buyer comes partway, concessions shrink
+     each round, until one side stops. More than one round.
+   - Whether a buyer walks is computed from its position: its other
+     pursuits (`pursuits` / `wouldKeep` already exist), its deployment
+     deadline, how hard and how often the seller pushed, whether it knows it
+     is the top bid — not a fixed 5%/6% band.
+   - Terms, not just price: "we'll come to X if you credit the roof", a
+     longer close, a deposit size.
+   - Leasing already has a multi-round model worth reusing for its shape
+     (`leasing.ts` `tenantAnswer`, `counterBack`, ~3716 and ~4817).
+
+## Rules for this work
+
+- Start from the latest `origin/main`; `pnpm engine` before any probe.
+- Measure before and after with `tools/buyer-variety.mjs` (and extend it:
+  rounds of a negotiation, outcomes by buyer style).
+- Firm behaviour feeds land prices, the cap-rate read (`tickCapRead` reads
+  the trades) and construction. After each engine change: the five 50-year
+  towns (`tools/rent-collapse.mjs run|compare`, see
+  RENT_COLLAPSE_HANDOFF.md), `node test/conserve.mjs` (seven seeds — run
+  them in parallel with `SEEDS=<seed>`, ~1 h under load), and CI's smoke
+  (tsc, fresh, rng-discipline, playable-fresh/loads, rng-audit,
+  `tools/mechanism-audit.mjs --check` — the ratchet: no new coins/draws).
+- Rebuild the playable (`pnpm -s package:playable`) after each landed fix and
+  send it to the owner. Talk plainly and briefly.
+
+## State at handoff
+
+- Merged today: #908 (rent-collapse probe), #911 (cap read + free rent),
+  #915 (households live two years before the game), #917 (opening cranes
+  after the households; portfolio table fits).
+- On branch `claude/trusting-wozniak-v3zmyf`, not yet merged: **one
+  construction-cost draw per site, not per site and use** (`value.ts`
+  `siteCostMult`), the owner's "mixed use is a lot cheaper" bug. Its five
+  50-year runs (`TAG=fix6`) and `conserve` were running at handoff; the owner
+  asked for it to be merged when they pass. Check `tools/out/logs/` and
+  `tools/out/rent-collapse/fix6-*.jsonl`; if the container restarted, re-run
+  them (`ENGINE=tools/out/engine-fix6.mjs TAG=fix6 node tools/rent-collapse.mjs run <i> <size> 600`).

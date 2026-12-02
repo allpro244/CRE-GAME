@@ -147,7 +147,11 @@ check(Math.round(E.registerLabour(a).persons) > 0 && a.econ.population > 0, `the
   // 950 KB since stage 6: a household that moves joins only an agent alike in age and make-up (`alike`), so fewer merge;
   // 1,100 KB since 2026-12-01: the register keeps the homes for sale (resale), its settled state and the co-invest
   // fields, and saves at ~984 KB. A tripwire on accidental growth, not a storage limit — saves go to IndexedDB.)
-  check(kb < 1100, `the register saves in ${kb.toFixed(0)} KB (${a.households.n} households)`);
+  // 1,200 KB since 2026-12-02: the register lives the 24 months before the game (sim.ts
+  // growOpeningHouseholds), so at the same game month it is two years older and holds the agents
+  // two more years of splits and arrivals make (7,233 against 6,423; the households they stand for
+  // are the same: 40,199 at the opening against main's 40,341 two years in).
+  check(kb < 1200, `the register saves in ${kb.toFixed(0)} KB (${a.households.n} households)`);
   // A save is written to IndexedDB, which stores it by structured clone (v8
   // serialize here, as test/region-reload.mjs does), and the store resumes it
   // through migrateSaveState — which unpacks the columns. (The whole state

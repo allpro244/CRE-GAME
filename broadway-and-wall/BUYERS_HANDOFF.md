@@ -1,5 +1,9 @@
 # Handoff — buyers all think alike, and negotiating with them feels scripted
 
+**The plan to build from is `COMPETITORS_REBUILD_PLAN.md`** (what the new
+competitor system does, what is removed completely, what is kept, the order).
+This file is the evidence and the owner's words behind it.
+
 **Owner, 2026-12-02:**
 
 > *"I hate when you sell a building it feels like all buyers think the same

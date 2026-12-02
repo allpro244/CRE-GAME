@@ -73,11 +73,36 @@ if (mode === "run") {
     if (i % 60 === 59) console.error(`${tag} y${(i + 1) / 12} ${((Date.now() - t0) / 1000 / (i + 1)).toFixed(2)}s/mo pop ${e.population} mf ${e.rentIdx.multifamily.toFixed(2)} vac ${(e.cityVac.multifamily * 100).toFixed(1)}%`);
   }
   console.error(`${tag} done ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+} else if (mode === "compare") {
+  // compare <tagA|base> <tagB> [runs...]: each run's numbers over the months both have
+  const [ta, tb, ...runs] = rest;
+  const name = (t, r) => join(OUT, `${t === "base" ? "" : t + "-"}${r}.jsonl`);
+  const list = runs.length ? runs : ["city-4", "metro-0", "metro-1", "metro-2", "giant-3"];
+  console.log(`| run | yrs | class | ${ta}: cap range | ${tb}: cap range | ${ta}: worst 3-yr real fall | ${tb}: worst 3-yr real fall | ${ta}: real rent, end/start | ${tb}: real rent, end/start |`);
+  console.log("|---|---|---|---|---|---|---|---|---|");
+  for (const r of list) {
+    let A, B;
+    try { A = readFileSync(name(ta, r), "utf8").trim().split("\n").slice(1).map((l) => JSON.parse(l)); B = readFileSync(name(tb, r), "utf8").trim().split("\n").slice(1).map((l) => JSON.parse(l)); } catch { continue; }
+    const n = Math.min(A.length, B.length);
+    if (n < 24) continue;
+    for (const k of K) {
+      const st = (rows) => {
+        rows = rows.slice(0, n);
+        const real = rows.map((x) => x.k[k].ask / (x.cpi / rows[0].cpi));
+        let worst = 0;
+        for (let i = 0; i < n; i++) for (let j = Math.max(0, i - 36); j < i; j++) worst = Math.max(worst, 1 - real[i] / real[j]);
+        const c = rows.map((x) => x.k[k].cap);
+        return { cap: `${Math.min(...c).toFixed(1)}-${Math.max(...c).toFixed(1)}%`, worst: `-${(worst * 100).toFixed(0)}%`, end: (real[n - 1] / real[0]).toFixed(2) };
+      };
+      const x = st(A), y = st(B);
+      console.log(`| ${r} | ${(n / 12).toFixed(0)} | ${k} | ${x.cap} | ${y.cap} | ${x.worst} | ${y.worst} | ${x.end} | ${y.end} |`);
+    }
+  }
 } else if (mode === "report") {
   const files = rest.length ? rest : readdirSync(OUT).filter((f) => f.endsWith(".jsonl")).map((f) => join(OUT, f));
   for (const f of files) report(f);
 } else {
-  console.error("usage: rent-collapse.mjs run <runIndex> [size] [months] | report [files]");
+  console.error("usage: rent-collapse.mjs run <runIndex> [size] [months] | report [files] | compare <tagA|base> <tagB> [runs]");
   process.exit(1);
 }
 

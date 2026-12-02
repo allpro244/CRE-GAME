@@ -8035,6 +8035,20 @@ export class RealCityLayer {
   /** Building into a sandbox (schemeModel): no audit logs, no props pushed off the footprint, no variety counts. */
   private sandbox = false;
   private geomCache = new Map<string, { g: THREE.BufferGeometry; mat: THREE.Material; colored?: boolean }>();
+  /**
+   * ONE GEOMETRY AND MATERIAL PER PROP KIND, for everything rebuilt while the
+   * game runs. geomFor builds a fresh pair on every call; the new stock's
+   * layers (buildDyn) are rebuilt most months, and each rebuild used to call it
+   * for every kind and never free the old pair — measured, about fifteen
+   * geometries a month left on the GPU (340 at the start, 884 three years in,
+   * with the drawn scene the same size), so the graphics memory grew with the
+   * age of the campaign. Shared and kept: nothing disposes an entry.
+   */
+  private sharedGeom(kind: string) {
+    let gm = this.geomCache.get(kind);
+    if (!gm) { gm = this.geomFor(kind); this.geomCache.set(kind, gm); }
+    return gm;
+  }
 
   /**
    * THE SCHEME AS A MODEL. The building the Build desk is designing, built by
@@ -8070,8 +8084,7 @@ export class RealCityLayer {
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
       for (const [kind, list] of this.instItems) {
         if (!list.length) continue;
-        let gm = this.geomCache.get(kind);
-        if (!gm) { gm = this.geomFor(kind); this.geomCache.set(kind, gm); }
+        const gm = this.sharedGeom(kind);
         const im = new THREE.InstancedMesh(gm.g, gm.mat, list.length);
         list.forEach((p, i) => {
           q.setFromEuler(e.set(0, 0, p.r)); im.setMatrixAt(i, m4.compose(pv.set(p.x, p.y, p.z), q, sc.set(p.s, p.s, p.s * (p.sz ?? 1))));
@@ -8315,7 +8328,13 @@ export class RealCityLayer {
     const sig = items.map((i) => `${i.bbl}:${i.cls}:${i.heightM}:${i.floors}:${i.construction ? 1 : 0}${i.stopped ? "s" : ""}:${i.cov ?? 0}:${i.year ?? 0}:${i.shops ?? ""}:${i.design ? JSON.stringify(i.design) : ""}`).join("|");
     if (sig === layer.sig && !force) return null;
     layer.sig = sig;
-    for (const c of [...layer.group.children]) { layer.group.remove(c); if (!(c as THREE.InstancedMesh).isInstancedMesh) (c as THREE.Mesh).geometry?.dispose(); }
+    // A merged mesh owns its geometry; an instanced one owns only its instance
+    // buffers (its prop geometry is the shared geomCache entry, kept).
+    for (const c of [...layer.group.children]) {
+      layer.group.remove(c);
+      if ((c as THREE.InstancedMesh).isInstancedMesh) (c as THREE.InstancedMesh).dispose();
+      else (c as THREE.Mesh).geometry?.dispose();
+    }
     // the new stock is built into its own small set of buffers
     const saveBufs = this.bufs, saveDeeds = this.deeds, saveInst = this.instItems, saveHeight = this.dynHeight;
     this.bufs = new Map(); this.deeds = new Map(); this.instItems = new Map();
@@ -8337,7 +8356,7 @@ export class RealCityLayer {
       layer.group.add(mesh); dynMeshes.set(name, mesh);
     }
     if (craneAt.length) {
-      const { g, mat } = this.geomFor("crane");
+      const { g, mat } = this.sharedGeom("crane");
       const cm = new THREE.InstancedMesh(g, mat, craneAt.length);
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       craneAt.forEach((c, i) => { q.setFromEuler(e.set(0, 0, c.r)); cm.setMatrixAt(i, m4.compose(new THREE.Vector3(c.x, c.y, 0), q, new THREE.Vector3(1, 1, 1))); });
@@ -8351,7 +8370,7 @@ export class RealCityLayer {
       const dynInst = new Map<string, THREE.InstancedMesh>();
       for (const [kind, list] of this.instItems) {
         if (!list.length) continue;
-        const { g, mat, colored } = this.geomFor(kind);
+        const { g, mat, colored } = this.sharedGeom(kind);
         const im = new THREE.InstancedMesh(g, mat, list.length);
         list.forEach((it, i) => {
           q.setFromEuler(e.set(0, 0, it.r)); im.setMatrixAt(i, m4.compose(pv.set(it.x, it.y, it.z), q, sc.set(it.s, it.s, it.s * (it.sz ?? 1))));

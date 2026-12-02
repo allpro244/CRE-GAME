@@ -9,7 +9,7 @@ import { CLOSE_WINDOW_M } from "@/engine/acquire";
 //   DevelopDesk   ground-up + adaptive reuse (Programme · Design · Financing)
 import { AskNudge } from "./AskNudge";
 import { consentFor } from "@/engine/vehicles";
-import { marketAppraisal, GROUND_FMV_RESET_M } from "@/engine/value";
+import { marketAppraisal, GROUND_FMV_RESET_M, buildTier } from "@/engine/value";
 import { memo, useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -526,6 +526,14 @@ function ParcelPanelInner({
             <div className="panel-address" title={`Parcel ${rec.bbl} · ${rec.zoneDist}`}>{rec.address}
               {holding && <span className="chip chip-owned" style={{ marginLeft: 8, verticalAlign: "middle" }}>OWNED</span>}
               {listing && !holding && <span className="chip chip-listed" style={{ marginLeft: 8, verticalAlign: "middle" }}>FOR SALE</span>}
+              {/* THE BUILD TIER, FOR LIFE (owner, 2026-12-02): a building delivered in
+                  the game, or re-specified by a gut, says what it was built to. */}
+              {isBuilt && (game.specOf?.[selectedBBL] !== undefined || game.built?.[selectedBBL]?.buildSpec !== undefined) && (
+                <span className="chip" style={{ marginLeft: 8, verticalAlign: "middle" }}
+                  title="The construction quality it was delivered at. It sets the rent premium, how fast it wears and how high a renovation can take it.">
+                  {buildTier(rec.buildSpec).label.toUpperCase()} BUILD
+                </span>
+              )}
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>

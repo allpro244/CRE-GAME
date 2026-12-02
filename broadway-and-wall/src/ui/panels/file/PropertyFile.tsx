@@ -6,8 +6,11 @@
  * One screen, built around the building itself:
  *   - six answers across the top: worth, earns, full, rent against market,
  *     debt, building and place;
- *   - the building, drawn floor by floor, every lease a block you can click,
- *     recoloured by expiry, rent against market or credit;
+ *   - the building itself: the very one the map draws, to turn by hand, with
+ *     every lease laid on its walls (BuildingViewer), recoloured by expiry,
+ *     rent against market or credit. The drawn diagram (Cutaway) is one
+ *     switch away, and is what shows where the page has no 3D city of its
+ *     own (inside Unreal);
  *   - beside it, what to do next, or whatever you clicked: the tenant, the
  *     empty space, the flats;
  *   - under it, the lease calendar with the loan's dates on the same line.
@@ -45,6 +48,7 @@ import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, type PropTab } from "@/ui/panels/shared";
 import { readFile, samePick, type FileRead, type Lens, type Move, type Pick } from "./read";
 import { Cutaway, LotView } from "./Cutaway";
+import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
 import { Calendar } from "./Calendar";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import { useFileMode } from "./fileMode";
@@ -62,6 +66,20 @@ const DESK_TITLE: Record<DeskTab, string> = {
 
 const toClassic = () => useFileMode.getState().setMode("classic");
 
+// HOW THE BUILDING IS SHOWN. The real building with its leases laid on the
+// walls, the building alone, or the drawn diagram. The choice is kept.
+type Show = "leases" | "skin" | "diagram";
+const SHOWS: { key: Show; label: string; hint: string }[] = [
+  { key: "leases", label: "Leases", hint: "The building, with every lease on its walls" },
+  { key: "skin", label: "Building", hint: "The building as it stands. Point at a floor to see who holds it" },
+  { key: "diagram", label: "Diagram", hint: "A plain drawing of the floors" },
+];
+const SHOW_KEY = "bw:fileview";
+const savedShow = (): Show => {
+  try { const v = localStorage.getItem(SHOW_KEY); if (v === "leases" || v === "skin" || v === "diagram") return v; } catch { /* private window */ }
+  return "leases";
+};
+
 export function PropertyFile({ bbl }: { bbl: string }) {
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
@@ -73,6 +91,12 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [asOf, setAsOf] = useState<number | null>(null);
   const [desk, setDesk] = useState<DeskTab | null>(null);
+  const [show, setShowRaw] = useState<Show>(savedShow);
+  const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
+  // the real building needs the page's own 3D city: not inside Unreal, and not for a lot the city cannot stand up
+  const [no3d, setNo3d] = useState<string | null>(null);
+  const can3d = canShowBuilding() && no3d !== bbl;
+  const hotSink = useRef<((k: string | null) => void) | null>(null);
   // a different building is a different file
   useEffect(() => { setPick(null); setAsOf(null); setDesk(null); }, [bbl]);
   // a desk asked for by name from elsewhere ("Open the Build desk" on the map card) opens as this file's drawer
@@ -121,6 +145,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const setHot = useCallback((k: string | null) => {
     if (k === hot.current) return;
     hot.current = k;
+    hotSink.current?.(k);
     const el = root.current;
     if (!el) return;
     el.querySelectorAll(".pf-hot").forEach((e) => e.classList.remove("pf-hot"));
@@ -187,8 +212,18 @@ export function PropertyFile({ bbl }: { bbl: string }) {
                   ))}
                 </div>
                 {asOf !== null && <span className="pf-asof">as of {monthLabel(asOf)}</span>}
+                {can3d && (
+                  <div className="pf-seg-ctl pf-show" role="tablist" aria-label="Show the building as">
+                    {SHOWS.map((v) => (
+                      <button key={v.key} type="button" role="tab" aria-selected={show === v.key} title={v.hint}
+                        className={"pf-seg-btn" + (show === v.key ? " on" : "")} onClick={(e) => { e.stopPropagation(); setShow(v.key); }}>{v.label}</button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <Cutaway f={f} lens={lens} asOf={asOf} pick={pick} />
+              {can3d && show !== "diagram"
+                ? <BuildingViewer f={f} lens={lens} asOf={asOf} pick={pick} leases={show === "leases"} hotSink={hotSink} onFail={() => setNo3d(bbl)} />
+                : <Cutaway f={f} lens={lens} asOf={asOf} pick={pick} />}
               <div className="pf-legend">
                 {legendFor(lens, uses).map((l) => <span key={l.label}><i style={{ background: l.color }} />{l.label}</span>)}
                 {f.vac.some((v) => v.vacant > 0.5) && <span><i className="pf-lg-vacant" />empty</span>}

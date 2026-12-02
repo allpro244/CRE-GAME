@@ -8079,6 +8079,7 @@ export class RealCityLayer {
         const mesh = new THREE.Mesh(b.geometry(), mat);
         mesh.castShadow = mesh.receiveShadow = name !== "contact";
         if (name === "contact") mesh.renderOrder = 2;
+        mesh.userData.buf = name;
         group.add(mesh);
       }
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
@@ -8111,6 +8112,147 @@ export class RealCityLayer {
       sun: { dir: this.sunDir.clone(), color: this.sun.color.clone(), intensity: this.sun.intensity },
       sky: { sky: this.hemi.color.clone(), ground: this.hemi.groundColor.clone(), intensity: this.hemi.intensity },
     };
+  }
+
+  /**
+   * A STANDING BUILDING AS A MODEL (the property file's viewer). Not a
+   * likeness of it: the building's own vertices, lifted out of the city's
+   * merged buffers by the ranges its deed keeps (every wall, roof, cornice
+   * and crown the map draws for it), with its own plant, awnings and signs,
+   * centred on its lot. So it has the shape the map shows, whatever that
+   * shape is. The game's own stock is built again by the code that drew it
+   * (schemeModel). Wear and dark shopfronts read as on the map; the
+   * highlight of a selected or owned building does not. Nothing on the map
+   * changes. `wallTop` is where the walls stop (crowns and plant rise above).
+   */
+  standingModel(bbl: string): (SchemeModel & { wallTop: number }) | null {
+    if (this.queue) return null;   // still building
+    const mine = this.lastItems.find((i) => i.bbl === bbl && !i.construction);
+    if (mine) {
+      const m = this.schemeModel(mine);
+      return m ? { ...m, wallTop: Math.max(3, mine.heightM) } : null;
+    }
+    const lot = this.siteRing(bbl, this.deeds);
+    if (!lot) return null;
+    let cx = 0, cy = 0;
+    for (const [x, y] of lot) { cx += x / lot.length; cy += y / lot.length; }
+    if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
+    const site = this.siteOf(bbl);
+    const by = new Map<THREE.Mesh, Range[]>();
+    let height = 0;
+    for (const b of site) {
+      const d = this.deeds.get(b);
+      if (!d || this.flattened.has(b)) continue;
+      height = Math.max(height, d.height);
+      for (const r of d.ranges) {
+        if (!r.mesh || !r.count || r.mesh.geometry.index) continue;
+        const list = by.get(r.mesh);
+        if (list) list.push(r); else by.set(r.mesh, [r]);
+      }
+    }
+    if (!by.size) return null;
+    const group = new THREE.Group();
+    let wallTop = 0;
+    for (const [mesh, ranges] of by) {
+      const src = mesh.geometry;
+      const n = ranges.reduce((a, r) => a + r.count, 0);
+      const g = new THREE.BufferGeometry();
+      for (const name of Object.keys(src.attributes)) {
+        const a = src.getAttribute(name) as THREE.BufferAttribute;
+        const size = a.itemSize;
+        const arr = a.array as Float32Array;
+        const out = new (arr.constructor as Float32ArrayConstructor)(n * size);
+        let o = 0;
+        for (const r of ranges) {
+          if (name === "color" && r.base && size === 3) {
+            const k = this.wearOf(r.buf.startsWith("lot:") ? "" : this.bblOfRange(site, r), r.buf);
+            for (let i = 0; i < r.count * 3; i++) out[o + i] = r.base[i] * k[i % 3];
+          } else out.set(arr.subarray(r.start * size, (r.start + r.count) * size), o);
+          o += r.count * size;
+        }
+        g.setAttribute(name, new THREE.BufferAttribute(out, size, a.normalized));
+      }
+      g.computeBoundingBox(); g.computeBoundingSphere();
+      const buf = ranges[0].buf;
+      const m = new THREE.Mesh(g, mesh.material);
+      m.castShadow = m.receiveShadow = buf !== "contact";
+      if (buf === "contact") m.renderOrder = 2;
+      m.userData.buf = buf;
+      if (buf.startsWith("w:")) wallTop = Math.max(wallTop, g.boundingBox!.max.z);
+      group.add(m);
+    }
+    // its own props, where they stand now (a shut shop's awning is already folded away)
+    const props = new Map<THREE.InstancedMesh, { m: THREE.Matrix4; c: THREE.Color | null }[]>();
+    for (const b of site) {
+      if (this.flattened.has(b)) continue;
+      for (const it of this.deeds.get(b)?.inst ?? []) {
+        const im = this.inst.get(it.mesh);
+        if (!im || it.i >= im.count) continue;
+        const m4 = new THREE.Matrix4();
+        im.getMatrixAt(it.i, m4);
+        if (Math.abs(m4.determinant()) < 1e-9) continue;
+        let c: THREE.Color | null = null;
+        if (im.instanceColor) { c = new THREE.Color(); im.getColorAt(it.i, c); }
+        const list = props.get(im);
+        if (list) list.push({ m: m4, c }); else props.set(im, [{ m: m4, c }]);
+      }
+    }
+    for (const [im, list] of props) {
+      const copy = new THREE.InstancedMesh(im.geometry, im.material, list.length);
+      list.forEach((p, i) => { copy.setMatrixAt(i, p.m); if (p.c) copy.setColorAt(i, p.c); });
+      copy.castShadow = copy.receiveShadow = true;
+      group.add(copy);
+    }
+    group.position.set(-cx, -cy, 0);
+    const reach = Math.max(90, height * 0.9);
+    const neighbours: { ring: P2[]; h: number }[] = [];
+    for (const [b, d] of this.deeds) {
+      if (site.includes(b) || !d.ring) continue;
+      const h = this.dynHeight.get(b) ?? (this.flattened.has(b) ? 0 : d.height);
+      if (!(h > 0)) continue;
+      let nx = 0, ny = 0; for (const [x, y] of d.ring) { nx += x / d.ring.length; ny += y / d.ring.length; }
+      if (Math.hypot(nx - cx, ny - cy) > reach) continue;
+      neighbours.push({ ring: d.ring.map(([x, y]) => [x - cx, y - cy] as P2), h });
+    }
+    return {
+      group, height: Math.max(height, wallTop), wallTop: wallTop > 0 ? wallTop : height,
+      lot: lot.map(([x, y]) => [x - cx, y - cy] as P2), neighbours,
+      sun: { dir: this.sunDir.clone(), color: this.sun.color.clone(), intensity: this.sun.intensity },
+      sky: { sky: this.hemi.color.clone(), ground: this.hemi.groundColor.clone(), intensity: this.hemi.intensity },
+    };
+  }
+
+  /** Which of a site's deeds a range was noted on. */
+  private bblOfRange(site: string[], r: Range): string {
+    for (const b of site) if (this.deeds.get(b)?.ranges.includes(r)) return b;
+    return site[0];
+  }
+
+  /**
+   * What a building's state does to its colours, without the highlight: the
+   * map's own reading (paintDeed) of its tint, its wear and its dark
+   * shopfronts. Kept beside paintDeed's so the two stay one reading.
+   */
+  private wearOf(bbl: string, buf: string): number[] {
+    const tint = this.tints.get(bbl);
+    let k = tint ? [tint[0], tint[1], tint[2]] : [1, 1, 1];
+    if (buf === "roof" || buf === "contact") return k;
+    const cn = this.cond.get(bbl);
+    if (cn !== undefined) {
+      const worn = 1 - smooth(0.28, 0.62, cn), fresh = smooth(0.74, 0.94, cn);
+      const dk = (1 - worn * 0.34) * (1 + fresh * 0.08);
+      const mean = (k[0] + k[1] + k[2]) / 3;
+      const g2 = worn * 0.45;
+      k = [(k[0] + (mean - k[0]) * g2) * dk * (1 - worn * 0.06), (k[1] + (mean - k[1]) * g2) * dk, (k[2] + (mean - k[2]) * g2) * dk * (1 + worn * 0.04)];
+    }
+    if (buf.startsWith("w:shop")) {
+      const rt = this.ret.get(bbl);
+      if (rt !== undefined) {
+        const dead = 1 - Math.max(0, Math.min(1, rt));
+        k = [k[0] * (1 - dead * 0.18), k[1] * (1 - dead * 0.24), k[2] * (1 - dead * 0.36)];
+      }
+    }
+    return k;
   }
 
   /**

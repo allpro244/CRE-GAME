@@ -113,8 +113,6 @@ export const MODULES = [
   "deliveryNotice",
   // takeprivate — buying a rival firm whole (test/take-private.mjs).
   "takeprivate",
-  // renderView — the render contract Unreal draws from (test/render-view.mjs).
-  "renderView",
   // households — the household register (stage 1 shadow; tools/households.mjs).
   "households",
 ];

@@ -24,7 +24,7 @@ import { LeasingPage } from "@/ui/panels/LeasingPage";
 import { DebtPage } from "@/ui/panels/DebtPage";
 import { InvestorsPage } from "@/ui/panels/InvestorsPage";
 import { BanksPage } from "@/ui/panels/BankProfile";
-import { PropertyPage } from "@/ui/panels/PropertyPage";
+import { PropertyFileSwitch } from "@/ui/panels/file/PropertyFileSwitch";
 import { BizSheet } from "@/ui/BizSheet";
 import {
   DecisionModal, AlertModal, AuctionModal, DefaultNoticeModal, GameOverPage,
@@ -247,7 +247,7 @@ const PAGE_VIEW: Partial<Record<Page, ReactElement>> = {
   debt: <DebtPage />,
   investors: <InvestorsPage />,
   banks: <BanksPage />,
-  property: <PropertyPage />,
+  property: <PropertyFileSwitch />,
   firm: <><FirmStanding /><FirmTimeline /></>,
   settings: <SettingsPage />,
   primer: <PrimerPage />,

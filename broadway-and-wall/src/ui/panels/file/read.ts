@@ -1,0 +1,472 @@
+/**
+ * WHAT THE NEW PROPERTY FILE READS, gathered once.
+ *
+ * Display only. Nothing here is a second opinion: the headline figures are
+ * `readMemo` (PropertyOverview.tsx: value, NOI, occupancy, rent against market,
+ * WALT), the floors are `stacksOf` and `assignTenantFloors` (plates.ts), the
+ * vacancy is `useVacantSf` / `notReadySf` / `unlettableRemainderSf`, the ask is
+ * `currentAskPsfYr`, the debt tests are `dscr` and `ltv`. What this file adds
+ * is arrangement: which lease sits on which floor, in what order they end.
+ *
+ * It is built once per change to this deed (the caller memoizes on the held
+ * game, heldGame.ts), never per frame: hovering, scrubbing the calendar and
+ * switching the lens only re-colour what is already here.
+ */
+import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/engine/types";
+import { monthLabel } from "@/engine/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
+import { useRentPsfYr, useRentableSf, flatsRollPsf, flatsMarkPsf, plateOf, remainingAbatement } from "@/engine/value";
+import { stacksOf, assignTenantFloors, blocksOf, type CommercialUse, type SpaceBlock } from "@/engine/plates";
+import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/engine/leasing";
+import { currentAskPsfYr } from "@/engine/absorption";
+import { lookingFor } from "@/engine/streetRolls";
+import { uses as usesOf, dominantUse } from "@/engine/mix";
+import { dscr, ltv, ltvTested } from "@/engine/debt";
+import { taxAppealQuote } from "@/engine/tax";
+import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
+import { usd, sf } from "@/ui/format";
+
+/** What a click on the building can land on. */
+export type Pick =
+  | { kind: "tenant"; idx: number }
+  | { kind: "vacant"; use: CommercialUse }
+  | { kind: "flats" };
+
+export const samePick = (a: Pick | null, b: Pick | null): boolean =>
+  !!a && !!b && a.kind === b.kind
+  && (a.kind === "tenant" ? a.idx === (b as { idx: number }).idx
+    : a.kind === "vacant" ? a.use === (b as { use: string }).use : true);
+
+/** One piece of one floor, as a share of that floor's face. */
+export interface Seg {
+  kind: "tenant" | "vacant" | "turning" | "dead" | "flats";
+  use: BuiltClass;
+  /** share of the floor's width, 0..1; a floor's segments sum to 1 */
+  w: number;
+  sf: number;
+  /** index into holding.tenants */
+  idx?: number;
+  /** flats: how many on this floor, and which of them are empty */
+  cells?: boolean[];
+  /** flats, when a floor has too many to draw one by one: the share let */
+  let?: number;
+}
+export interface FloorRead { n: number; segs: Seg[] }
+
+export interface TenantRead {
+  idx: number; t: Tenant; use: BuiltClass;
+  /** the floors it is drawn on (the lease's own record, re-seated where that record no longer fits the stack) */
+  floorLo: number | null; floorHi: number | null;
+  /** the market for this part of the building, $/sf/yr */
+  mkt: number;
+  /** contract rent against that market, −0.12 = 12% under */
+  vs: number;
+  rentYr: number;
+  /** share of the commercial roll's contract rent */
+  rentShare: number;
+  monthsLeft: number;
+  free: boolean;
+  extend: ReturnType<typeof blendExtendQuote>;
+}
+
+export interface VacRead {
+  use: CommercialUse;
+  rentable: number;
+  /** empty feet, all of it */
+  vacant: number;
+  /** of that: being turned after a move-out, not showable yet */
+  turning: number;
+  turningUntilM: number | null;
+  /** of that: under the smallest suite this building demises */
+  dead: number;
+  /** what can be shown to a tenant today */
+  avail: number;
+  ask: number; mkt: number;
+  /** months this kind of space has been on the market (Holding.askVac), when the book records it */
+  onMarketM: number | null;
+  blocks: SpaceBlock[];
+  looking: { firms: number; sf: number };
+  lois: LOI[];
+}
+
+export interface FlatsRead {
+  total: number; leased: number; unitSf: number;
+  /** $/sf/yr the let flats pay, and where a flat re-lets */
+  roll: number; mark: number;
+  rentable: number;
+}
+
+export interface DebtRead {
+  balance: number; mezz: number; dsYr: number;
+  dscr: number | null; minDscr: number | null;
+  ltv: number | null; maxLtv: number | null; ltvTested: boolean;
+  maturityM: number | null; monthsToMaturity: number | null;
+  sweep: boolean;
+}
+
+/** A dated fact that belongs on the lease calendar beside the leases. */
+export interface Pin { m: number; label: string; detail: string; tone: "debt" | "work" | "tax" }
+
+/** One thing worth doing, with the one click that does it. */
+export interface Move {
+  key: string;
+  tone: "urgent" | "watch" | "open";
+  verb: string;
+  line: string;
+  why?: string;
+  act:
+    | { kind: "desk"; tab: "leasing" | "money" | "deal" | "build" | "summary"; label: string }
+    | { kind: "pick"; pick: Pick; label: string }
+    | { kind: "extend"; idx: number; label: string; title: string }
+    | { kind: "loi"; id: number; label: string }
+    | { kind: "appeal"; label: string; fee: number }
+    | { kind: "lens"; lens: Lens; label: string };
+}
+
+export type Lens = "use" | "expiry" | "rent" | "credit";
+
+export interface FileRead {
+  rec: ParcelRecord; bbl: string; h: Holding; month: number;
+  memo: MemoRead | null;
+  built: boolean; leasedFee: boolean;
+  /** grade up, floor 1 first */
+  floors: FloorRead[];
+  tenants: TenantRead[];
+  vac: VacRead[];
+  flats: FlatsRead | null;
+  debt: DebtRead;
+  pins: Pin[];
+  moves: Move[];
+  /** contract rent of the commercial roll, $/yr */
+  rollRentYr: number;
+  /** free rent still owed across the roll */
+  abatement: number;
+  tours12: number;
+  plateSf: number;
+}
+
+/** A stable 0..1 from a string: which flats are drawn empty must not shuffle from month to month. */
+function hash01(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 100000) / 100000;
+}
+
+/** Above this many flats on a floor the windows stop being countable and the floor reads as a share. */
+const MAX_CELLS = 28;
+
+export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string): FileRead | null {
+  const h = game.holdings[bbl];
+  if (!h) return null;
+  const month = game.month;
+  const leasedFee = !!h.groundLeased;
+  const built = rec.class !== "land" && rec.bldgArea > 0 && !leasedFee;
+  const memo = built ? readMemo(game, parcels, rec, bbl) : null;
+  const cond = h.condition;
+
+  // ---- tenants
+  const legs = usesOf(rec);
+  const useOf = (t: Tenant): BuiltClass => (t.use ?? dominantUse(rec)) as BuiltClass;
+  const mktFor = (u: BuiltClass) => useRentPsfYr(rec, game.econ, cond, u, h.condIdx);
+  const rollRentYr = built ? h.tenants.reduce((a, t) => a + t.sf * t.rentPsf, 0) : 0;
+  const tenants: TenantRead[] = !built ? [] : h.tenants.map((t, idx) => {
+    const use = useOf(t);
+    const mkt = legs.length <= 1 && memo ? memo.marketRent : mktFor(use);
+    return {
+      idx, t, use, mkt,
+      vs: mkt > 0 ? t.rentPsf / mkt - 1 : 0,
+      rentYr: t.sf * t.rentPsf,
+      rentShare: rollRentYr > 0 ? (t.sf * t.rentPsf) / rollRentYr : 0,
+      monthsLeft: t.endM - month,
+      free: t.freeUntilM !== undefined && month < t.freeUntilM,
+      extend: blendExtendQuote(game, rec, h, idx),
+      floorLo: t.floorLo ?? null, floorHi: t.floorHi ?? null,
+    };
+  });
+
+  // ---- the floors
+  const floors: FloorRead[] = [];
+  const stacks = built ? stacksOf(rec) : [];
+  if (built) assignTenantFloors(rec, h.tenants);
+  const units = built ? unitStatusByUse(rec, h, month) : [];
+  const mf = units.find((u) => u.use === "multifamily");
+  const commFloors = stacks.reduce((a, p) => Math.max(a, p.floorHi), 0);
+  const total = Math.max(1, rec.floors || 1);
+  const flatFloors = mf ? Math.max(0, total - commFloors) : 0;
+  // make-ready and the unlettable sliver, per use, carved out of the empty feet from the lowest empty floor up
+  const turnLeft: Partial<Record<BuiltClass, number>> = {};
+  const deadLeft: Partial<Record<BuiltClass, number>> = {};
+  for (const p of stacks) {
+    turnLeft[p.use] = notReadySf(h, month, p.use);
+    deadLeft[p.use] = unlettableRemainderSf(rec, h, p.use);
+  }
+  // which flats are empty: the same ones every month until the count changes
+  const flatOrder = mf ? Array.from({ length: mf.total }, (_, i) => i).sort((a, b) => hash01(`${bbl}:${a}`) - hash01(`${bbl}:${b}`)) : [];
+  const emptyFlat = new Set(mf ? flatOrder.slice(0, mf.total - mf.leased) : []);
+  let flatCursor = 0;
+  // WHERE EVERYTHING SITS. The engine's vacant blocks are the physical layer's
+  // truth (plates.ts blocksOf: empty space is laid on from the top of the
+  // stack), so they are placed first, exactly where it puts them. Each lease
+  // then takes the floors recorded on it; feet those floors cannot hold (a
+  // record older than the last re-stack) go to the nearest floor with room.
+  // A floor's blocks so add up to its plate, and the empty feet drawn are the
+  // engine's, floor for floor.
+  const blocks = built && stacks.length ? blocksOf(rec, h) : [];
+  const takes = new Map<number, Map<number, number>>();
+  const emptyOn = new Map<string, Map<number, number>>();
+  for (const p of stacks) {
+    const free = new Map<number, number>();
+    for (let n = p.floorLo; n <= p.floorHi; n++) free.set(n, p.plateSf);
+    const vf = new Map<number, number>();
+    for (const blk of blocks) {
+      if (blk.use !== p.use) continue;
+      const span = Math.max(1, blk.floorHi - blk.floorLo + 1);
+      for (let n = blk.floorLo; n <= blk.floorHi; n++) {
+        const bite = Math.min(free.get(n) ?? 0, blk.sf / span);
+        if (bite <= 0) continue;
+        vf.set(n, (vf.get(n) ?? 0) + bite);
+        free.set(n, (free.get(n) ?? 0) - bite);
+      }
+    }
+    emptyOn.set(p.use, vf);
+    const at = (x: TenantRead) => Math.min(p.floorHi, Math.max(p.floorLo, x.t.floorLo ?? p.floorLo));
+    const mine = tenants.filter((x) => x.use === p.use).sort((a, b) => (at(a) - at(b)) || (b.t.sf - a.t.sf) || (a.idx - b.idx));
+    for (const x of mine) {
+      const lo = at(x), hi = Math.min(p.floorHi, Math.max(lo, x.t.floorHi ?? lo));
+      const mineBy = new Map<number, number>();
+      let left = x.t.sf;
+      const bite = (n: number) => {
+        const got = Math.min(free.get(n) ?? 0, left);
+        if (got <= 0.5) return;
+        mineBy.set(n, (mineBy.get(n) ?? 0) + got);
+        free.set(n, (free.get(n) ?? 0) - got);
+        left -= got;
+      };
+      for (let n = lo; n <= hi && left > 0.5; n++) bite(n);
+      for (let d = 1; left > 0.5 && d <= p.floors; d++) {
+        if (lo - d >= p.floorLo) bite(lo - d);
+        if (left > 0.5 && hi + d <= p.floorHi) bite(hi + d);
+      }
+      if (left > 0.5) mineBy.set(hi, (mineBy.get(hi) ?? 0) + left);
+      takes.set(x.idx, mineBy);
+      const on = [...mineBy.keys()];
+      if (on.length) { x.floorLo = Math.min(...on); x.floorHi = Math.max(...on); }
+    }
+  }
+  if (built) {
+    for (let n = 1; n <= total; n++) {
+      const here = stacks.filter((p) => n >= p.floorLo && n <= p.floorHi);
+      const segs: Seg[] = [];
+      const plateTotal = here.reduce((a, p) => a + p.plateSf, 0);
+      for (const p of here) {
+        const share = plateTotal > 0 ? p.plateSf / plateTotal : 1;
+        const on = tenants
+          .filter((x) => x.use === p.use && (takes.get(x.idx)?.get(n) ?? 0) > 0.5)
+          .map((x) => ({ x, sf: takes.get(x.idx)!.get(n)! }))
+          .sort((a, b) => b.sf - a.sf || a.x.idx - b.x.idx);
+        const used = on.reduce((a, o) => a + o.sf, 0);
+        const denom = Math.max(p.plateSf, used + (emptyOn.get(p.use)?.get(n) ?? 0), 1);
+        for (const o of on) segs.push({ kind: "tenant", use: p.use, w: share * o.sf / denom, sf: o.sf, idx: o.x.idx });
+        let free = emptyOn.get(p.use)?.get(n) ?? 0;
+        if (free > 0.5) {
+          const dead = Math.min(free, deadLeft[p.use] ?? 0);
+          if (dead > 0.5) { segs.push({ kind: "dead", use: p.use, w: share * dead / denom, sf: dead }); deadLeft[p.use] = (deadLeft[p.use] ?? 0) - dead; free -= dead; }
+          const turn = Math.min(free, turnLeft[p.use] ?? 0);
+          if (turn > 0.5) { segs.push({ kind: "turning", use: p.use, w: share * turn / denom, sf: turn }); turnLeft[p.use] = (turnLeft[p.use] ?? 0) - turn; free -= turn; }
+          if (free > 0.5) segs.push({ kind: "vacant", use: p.use, w: share * free / denom, sf: free });
+        }
+      }
+      // the flats: the floors over the commercial stack, or beside it where the building has no floor to spare
+      const flatsHere = mf && (n > commFloors || (flatFloors === 0 && n === total));
+      if (mf && flatsHere) {
+        const F = Math.max(1, flatFloors);
+        const k = flatFloors === 0 ? 0 : n - commFloors - 1;
+        const count = Math.floor(mf.total * (k + 1) / F) - Math.floor(mf.total * k / F);
+        const cells = Array.from({ length: count }, (_, i) => !emptyFlat.has(flatCursor + i));
+        flatCursor += count;
+        const w = here.length ? 0.5 : 1;
+        if (here.length) for (const s of segs) s.w *= 0.5;
+        const letN = cells.filter(Boolean).length;
+        segs.push(count > MAX_CELLS
+          ? { kind: "flats", use: "multifamily", w, sf: count * mf.sfPer, let: count ? letN / count : 0 }
+          : { kind: "flats", use: "multifamily", w, sf: count * mf.sfPer, cells });
+      }
+      // a floor nothing claims (a rounding of the stack) still draws, as part of the building
+      if (!segs.length) segs.push({ kind: "dead", use: dominantUse(rec) as BuiltClass, w: 1, sf: 0 });
+      const sum = segs.reduce((a, s) => a + s.w, 0) || 1;
+      for (const s of segs) s.w /= sum;
+      floors.push({ n, segs });
+    }
+  }
+
+  // ---- empty space, by the market it is let in
+  const vac: VacRead[] = [];
+  const seen = new Set<string>();
+  for (const p of stacks) {
+    if (seen.has(p.use)) continue;
+    seen.add(p.use);
+    const vacant = useVacantSf(rec, h, p.use);
+    const turning = Math.min(vacant, notReadySf(h, month, p.use));
+    const ready = (h.makeReady ?? []).filter((m) => m.readyM > month && m.use === p.use).map((m) => m.readyM);
+    const since = h.askVac?.[p.use];
+    vac.push({
+      use: p.use,
+      rentable: useRentableSf(rec, p.use),
+      vacant, turning,
+      turningUntilM: ready.length ? Math.max(...ready) : null,
+      dead: Math.min(vacant, unlettableRemainderSf(rec, h, p.use)),
+      avail: useVacantSf(rec, h, p.use, month),
+      ask: currentAskPsfYr(rec, game.econ, h, p.use),
+      mkt: mktFor(p.use),
+      onMarketM: since !== undefined && vacant >= minLettableSf(rec, p.use) ? Math.max(0, Math.round(month - since)) : null,
+      blocks: blocks.filter((b) => b.use === p.use),
+      looking: lookingFor(game, p.use),
+      lois: game.lois.filter((l) => l.bbl === bbl && (l.use ?? dominantUse(rec)) === p.use && l.kind !== "renewal"),
+    });
+  }
+
+  const flats: FlatsRead | null = mf ? {
+    total: mf.total, leased: mf.leased, unitSf: avgUnitSf(rec),
+    roll: flatsRollPsf(rec, game.econ, h), mark: flatsMarkPsf(rec, game.econ, h),
+    rentable: useRentableSf(rec, "multifamily"),
+  } : null;
+
+  // ---- debt
+  const loan = h.loan;
+  const d = loan ? dscr(rec, game, h) : null;
+  const l = loan ? ltv(rec, game, h, parcels) : null;
+  const debt: DebtRead = {
+    balance: loan?.balance ?? 0, mezz: h.mezz?.balance ?? 0,
+    dsYr: ((loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0)) * 12,
+    dscr: d, minDscr: loan ? loan.minDSCR : null,
+    ltv: l, maxLtv: loan ? loan.maxLTV : null, ltvTested: loan ? ltvTested(loan) : false,
+    maturityM: loan ? loan.maturityM : null, monthsToMaturity: loan ? loan.maturityM - month : null,
+    sweep: !!loan?.sweep,
+  };
+
+  // ---- dated facts for the calendar
+  const pins: Pin[] = [];
+  if (loan) {
+    pins.push({ m: loan.maturityM, label: "Loan due", detail: `${usd(loan.balance)} balance falls due ${monthLabel(loan.maturityM)}`, tone: "debt" });
+    if (month < loan.ioUntilM && loan.ioUntilM < loan.maturityM) pins.push({ m: loan.ioUntilM, label: "Interest-only ends", detail: `Principal payments start ${monthLabel(loan.ioUntilM)}`, tone: "debt" });
+    if (loan.cap && loan.cap.expiresM > month) pins.push({ m: loan.cap.expiresM, label: "Rate cap ends", detail: `Cap at ${loan.cap.strike.toFixed(2)}% runs out ${monthLabel(loan.cap.expiresM)}`, tone: "debt" });
+    if (loan.prepayUntilM !== undefined && loan.prepayUntilM > month) pins.push({ m: loan.prepayUntilM, label: "Prepay penalty ends", detail: `Open to prepay from ${monthLabel(loan.prepayUntilM)}`, tone: "debt" });
+  }
+  if (h.mezz && h.mezz.balance > 0) pins.push({ m: h.mezz.maturityM, label: "Mezz due", detail: `${usd(h.mezz.balance)} mezzanine due ${monthLabel(h.mezz.maturityM)}`, tone: "debt" });
+  if (h.renovatingUntilM !== undefined && h.renovatingUntilM > month) pins.push({ m: h.renovatingUntilM, label: "Renovation done", detail: `Crews out ${monthLabel(h.renovatingUntilM)}`, tone: "work" });
+  if (h.program && h.program.untilM > month) pins.push({ m: h.program.untilM, label: "Works done", detail: `Capital programme completes ${monthLabel(h.program.untilM)}`, tone: "work" });
+  if (h.taxAbate && h.taxAbate.untilM > month) pins.push({ m: h.taxAbate.untilM, label: "Tax abatement ends", detail: `${Math.round(h.taxAbate.pct * 100)}% abatement runs to ${monthLabel(h.taxAbate.untilM)}`, tone: "tax" });
+  if (h.taxAppeal) pins.push({ m: h.taxAppeal.decideM, label: "Tax appeal decided", detail: `Decision ${monthLabel(h.taxAppeal.decideM)}`, tone: "tax" });
+  const gl = game.groundLeases?.[bbl];
+  if (leasedFee && gl) pins.push({ m: gl.endM, label: "Ground lease ends", detail: `${gl.tenant}'s ground lease runs to ${monthLabel(gl.endM)}`, tone: "work" });
+  const dev = game.developments[bbl];
+  if (dev) pins.push({ m: dev.deliverM, label: "Delivers", detail: `Construction delivers ${monthLabel(dev.deliverM)}`, tone: "work" });
+  pins.sort((a, b) => a.m - b.m);
+
+  const base: Omit<FileRead, "moves"> = {
+    rec, bbl, h, month, memo, built, leasedFee, floors, tenants, vac, flats, debt, pins,
+    rollRentYr, abatement: built ? remainingAbatement(h, month) : 0,
+    tours12: (h.tourLog ?? []).filter((m) => m > month - 12).length,
+    plateSf: built ? plateOf(rec) : 0,
+  };
+  return { ...base, moves: movesFor(game, parcels, base) };
+}
+
+/**
+ * WHAT TO DO NEXT, most pressing first. Every line is a fact already on this
+ * deed (a date, a covenant test, an empty floor, a letter on the desk) with the
+ * door to the desk that acts on it. It ranks; it does not forecast.
+ */
+function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "moves">): Move[] {
+  const { h, rec, bbl, debt, memo } = f;
+  const out: Move[] = [];
+  const dev = game.developments[bbl];
+  if (game.workouts?.[bbl]) {
+    out.push({ key: "workout", tone: "urgent", verb: "Work out the loan", line: "The loan is in default. The lender is waiting on you.", act: { kind: "desk", tab: "money", label: "Open the workout" } });
+  }
+  if (dev) {
+    out.push({ key: "dev", tone: "watch", verb: "Under construction", line: `Delivers ${monthLabel(dev.deliverM)} · ${usd(Math.max(0, dev.equityBudget - dev.equitySpent))} of equity still to fund`, act: { kind: "desk", tab: "build", label: "Open the build desk" } });
+  }
+  if (debt.sweep) {
+    out.push({ key: "sweep", tone: "urgent", verb: "Cure the covenant", line: "Covenant breached: the lender is sweeping this building's cash.", act: { kind: "desk", tab: "money", label: "Open the debt desk" } });
+  } else if (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr) {
+    out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.`, act: { kind: "desk", tab: "money", label: "Open the debt desk" } });
+  }
+  if (h.sale) {
+    const bids = h.sale.bids?.filter((b) => !b.dropped).length ?? 0;
+    out.push({ key: "sale", tone: h.sale.offer || bids ? "urgent" : "watch", verb: "Sale in progress", line: `Listed at ${usd(h.sale.ask)}${h.sale.offer ? ` · offer ${usd(h.sale.offer.price)} on the table` : bids ? ` · ${bids} bid${bids === 1 ? "" : "s"}` : " · no bids yet"}`, act: { kind: "desk", tab: "deal", label: h.sale.offer || bids ? "Review the bids" : "Open the sale desk" } });
+  }
+  // letters on the desk for this building
+  for (const l of game.lois.filter((x) => x.bbl === bbl).slice(0, 3)) {
+    out.push({
+      key: `loi:${l.id}`, tone: "urgent",
+      verb: l.kind === "renewal" ? "Answer the renewal" : l.kind === "expansion" ? "Answer the expansion" : "Sign a tenant",
+      line: `${l.name} · ${sf(l.sf)} at $${l.rentPsf.toFixed(2)} for ${(l.termM / 12).toFixed(l.termM % 12 ? 1 : 0)} yrs`,
+      why: `Letter expires ${monthLabel(l.expiresM)}${l.tiPsf > 0 ? ` · asks $${l.tiPsf.toFixed(0)}/sf fit-out` : ""}${l.freeM > 0 ? ` · ${l.freeM} mo free` : ""}`,
+      act: { kind: "loi", id: l.id, label: "Open the letter" },
+    });
+  }
+  if (debt.monthsToMaturity !== null && debt.monthsToMaturity <= 18 && !game.workouts?.[bbl]) {
+    out.push({
+      key: "balloon", tone: debt.monthsToMaturity <= 9 ? "urgent" : "watch", verb: "Refinance",
+      line: `${usd(debt.balance)} falls due ${monthLabel(debt.maturityM!)} (${debt.monthsToMaturity} mo)`,
+      why: debt.ltv !== null ? `Today: ${Math.round(debt.ltv * 100)}% loan to value${debt.dscr !== null ? ` · ${debt.dscr.toFixed(2)}× coverage` : ""}` : undefined,
+      act: { kind: "desk", tab: "money", label: "See the lenders" },
+    });
+  }
+  // leases about to end, largest rent first
+  const soon = f.tenants.filter((x) => x.monthsLeft <= 12).sort((a, b) => b.rentYr - a.rentYr);
+  for (const x of soon.slice(0, 2)) {
+    const gone = x.t.nonRenewM !== undefined || !!x.t.leavingFor;
+    out.push({
+      key: `end:${x.idx}`, tone: x.monthsLeft <= 6 || gone ? "urgent" : "watch",
+      verb: gone ? "Backfill" : "Renew",
+      line: `${x.t.name} ${gone ? "is leaving" : "ends"} ${monthLabel(x.t.endM)} · ${sf(x.t.sf)} · ${Math.round(x.rentShare * 100)}% of rent`,
+      why: gone ? (x.t.leavingFor ? `Committed to ${x.t.leavingFor}` : x.t.nonRenewWhy ?? "Notice given") : x.extend ? `They would take $${x.extend.newRent.toFixed(2)} for ${Math.round(x.extend.addM / 12)} more yrs` : undefined,
+      act: !gone && x.extend
+        ? { kind: "extend", idx: x.idx, label: `Extend ${Math.round(x.extend.addM / 12)} yrs`, title: `New rent $${x.extend.newRent.toFixed(2)}/sf to ${monthLabel(x.extend.newEndM)} · rent given up ${usd(x.extend.giveUp)} · broker ${usd(x.extend.cost)}` }
+        : { kind: "pick", pick: { kind: "tenant", idx: x.idx }, label: "See the lease" },
+    });
+  }
+  if (soon.length > 2) {
+    const rest = soon.slice(2);
+    out.push({ key: "end:more", tone: "watch", verb: "More leases ending", line: `${rest.length} more within a year · ${sf(rest.reduce((a, x) => a + x.t.sf, 0))}`, act: { kind: "lens", lens: "expiry", label: "Show on the building" } });
+  }
+  // empty space that can be shown
+  for (const v of f.vac) {
+    if (v.avail < minLettableSf(rec, v.use)) continue;
+    const over = v.mkt > 0 ? v.ask / v.mkt - 1 : 0;
+    out.push({
+      key: `vac:${v.use}`, tone: v.avail > v.rentable * 0.25 ? "watch" : "open",
+      verb: h.leasingHold ? "Leasing is on hold" : "Lease up",
+      line: `${sf(Math.round(v.avail))} of ${v.use} empty${v.onMarketM !== null && v.onMarketM > 0 ? ` · ${v.onMarketM} mo on the market` : ""}`,
+      why: `Asking $${v.ask.toFixed(2)} against $${v.mkt.toFixed(2)} market${Math.abs(over) >= 0.03 ? ` (${over > 0 ? "+" : "−"}${Math.abs(over * 100).toFixed(0)}%)` : ""} · ${v.looking.firms} firm${v.looking.firms === 1 ? "" : "s"} looking in town`,
+      act: { kind: "pick", pick: { kind: "vacant", use: v.use }, label: "See the space" },
+    });
+  }
+  if (f.flats && f.flats.total > 0 && f.flats.leased < f.flats.total * 0.85) {
+    out.push({ key: "flats", tone: "watch", verb: "Fill the flats", line: `${f.flats.total - f.flats.leased} of ${f.flats.total} flats empty`, why: `Let flats pay ${usd(f.flats.roll * f.flats.unitSf / 12)}/mo against ${usd(f.flats.mark * f.flats.unitSf / 12)} for a new letting`, act: { kind: "pick", pick: { kind: "flats" }, label: "See the flats" } });
+  }
+  if (f.built && (h.condition === "worn" || h.condition === "obsolete") && h.renovatingUntilM === undefined) {
+    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Renovate", line: `Condition is ${h.condition}: tenants and buyers mark it down.`, act: { kind: "desk", tab: "leasing", label: "See the capital plan" } });
+  }
+  // rents under the market: income that arrives as leases roll
+  const gap = f.tenants.reduce((a, x) => a + Math.max(0, x.mkt - x.t.rentPsf) * x.t.sf, 0);
+  if (memo && f.rollRentYr > 0 && gap > f.rollRentYr * 0.05) {
+    out.push({ key: "mtm", tone: "open", verb: "Rents under market", line: `${usd(gap)} a year sits between contract rents and today's market.`, why: "It arrives as leases roll or are reopened.", act: { kind: "lens", lens: "rent", label: "Show on the building" } });
+  }
+  const appeal = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
+  if (appeal) {
+    out.push({ key: "appeal", tone: "open", verb: "Appeal the tax bill", line: `Assessed ${usd(appeal.assessed)} against ${usd(appeal.target)} value: ${usd(appeal.annualSavings)} a year if it wins.`, why: `${Math.round(appeal.odds * 100)}% odds · ${appeal.months} mo · fee is not refunded`, act: { kind: "appeal", label: `Appeal · ${usd(appeal.fee)}`, fee: appeal.fee } });
+  }
+  if (!f.built && !f.leasedFee && !dev) {
+    out.push({ key: "build", tone: "open", verb: "Build", line: "Design a building for this lot and see what it earns.", act: { kind: "desk", tab: "build", label: "Open the build desk" } });
+    out.push({ key: "land", tone: "open", verb: "Ground lease or assemble", line: "Lease the dirt for a coupon, or fold in the lots next door.", act: { kind: "desk", tab: "summary", label: "Open the land desk" } });
+  }
+  if (!h.loan && !leasedFeeOnly(f) && !dev) {
+    out.push({ key: "borrow", tone: "open", verb: "Borrow against it", line: "Owned free and clear. Lenders will quote on it.", act: { kind: "desk", tab: "money", label: "See the lenders" } });
+  }
+  const rank = { urgent: 0, watch: 1, open: 2 } as const;
+  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
+}
+const leasedFeeOnly = (f: Omit<FileRead, "moves">) => f.leasedFee;

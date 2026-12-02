@@ -320,3 +320,80 @@ rent (`mainRent`), not recorded in the first runs; the after-runs record it.
   - office: thin-market busts of -25% to -46% on supply waves (finding 5).
 - The free-rent fix alone (`compare base fix1`, tools/out) moved nothing
   systematically: differences either way, as a 0.2-2% correction should.
+
+## Round 2 (2026-12-02): the opening flush and office
+
+### Finding 4, corrected: the flush is a transient, and it is fixed
+
+The first diagnosis (the opening rent's *level* is 15-26% too high) was
+wrong. Letting the town's households live before the game showed the flats'
+own market finds roughly the solved rent when it is run long enough with the
+firms' books kept (metro-0: $24.65 solved, $24.91 after 48 months) — and,
+with the books held still as the street's history holds them, a level
+6-25% under it that it then holds. What emptied the flats in year one was
+households no month had touched, all deciding at once what a settled town
+spreads over years. Metro-0, months 1-8, island flats:
+
+| | month 1-2 | months 3-8 | settled |
+|---|---|---|---|
+| households out a month | ~530 | ~270 | ~240 |
+| purchases a month | ~100 | ~30 | ~30 |
+| evictions a month | 0-8 | 40-60 | ~15 |
+
+plus one block emptied for rebuilding (222 households in month 3) and 2-5%
+more flats from the opening's construction pipeline. The landlords, pricing
+on their own guest cards, cut 20% into the vacancy that left.
+
+**Fix (sim.ts `growOpeningHouseholds`):** the households live the last 24
+months before the game (two of the flats' twelve-month leases): the firms set
+their heads, the register follows the flats and fills the jobs, each block's
+landlord prices on its own cards. The rest of the economy is held still, as
+it is for the street's twelve-year history, the firms' books included —
+kept, they moved the town's pay 20% in two years of a history that is meant
+to stand still, and the flats' rent rode it (an oscillation, not a level).
+The flats' references the opening struck at the solved rent (anchors,
+expected rent, in-place real rent, the register's rent0, the cost-of-living
+stamp, occupancy) are struck again at the rent the landlords found, as the
+street's commercial indices already are at the end of its history.
+`economy.ts` reads a month before the game (negative) into its revenue ring.
+
+First 18 months, flats asking rent:
+
+| town | solved -> opens at | before: month 0 -> 18 | after: month 0 -> 18 |
+|---|---|---|---|
+| City | $12.44 -> $11.64 | $12.44 -> $10.91 | $11.64 -> $12.81 (CPI +4%, pay +7%) |
+| Metro-0 | $24.65 -> $22.06 | $24.65 -> $20.30 | $22.06 -> $24.35 |
+| Great City | $20.48 -> $15.39 | $20.48 -> $15.67 | $15.39 -> $15.78 |
+
+Cost: about 2 s more at the start of a Metropolis (the households' month is
+~42 ms, the firms' heads the rest; ~87 ms a month in all).
+
+### Finding 5: office — investigated, real, no fix
+
+Every big town runs an office boom and bust in years 2-9, and office real
+rent falls over 50 years. Traced on metro-1 (after the cap fix):
+
+1. Rent runs up ~20% real in two years (months 36-66, $50.6 -> $61.3) at
+   middling vacancy (7-11%): a thin market, 1-6 new leases a month, its index
+   moved by a handful of deals.
+2. Builders underwrite today's rent untrended plus each shop's own
+   trend-following belief (dev.ts `momentumRead`, +/-25%), and they DO price
+   the glut: their median stabilised vacancy was 19-21% at the peak (the
+   market's forward vacancy, pipeline in, at their own tier). A peak rent at
+   80% occupancy still pencils, so the pipeline grows (0.49 -> 0.83 Msf).
+3. Deliveries land as rent turns: vacancy 24%, real rent -25% to -45%.
+
+Each link is modelled behaviour with its source in the code; extrapolating
+good years is the documented cause of real overbuilds, and the sizes are
+inside real metro office busts (US national 1990-93 about -30 to -40% real;
+San Francisco 2001-04 about -60%). Over 50 years occupied office grows in
+step with the stock (metro-0 stock x1.53, occupied x1.51, vacancy ends where
+it began): the extra office is used, not empty. Real rent falls with real
+construction cost (x0.78-0.96) and, in towns that open above replacement
+value, toward it (opening office q 0.77-1.88). The towns open 2-4 points
+tighter than their own long-run office vacancy (the street's history forms
+firms to the opening occupancy plus 3% between suites, and its firms grow),
+which puts the first cycle in step across towns; the Great City opens looser
+than its long run and busts anyway, so that is a synchroniser, not the
+cause. Damping any of this would be tuning a behavioural constant to calm a
+chart. Left as is.

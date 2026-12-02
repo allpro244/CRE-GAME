@@ -8,7 +8,7 @@ import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn } from "./types";
-import { initEcon, initStreams, rng, newsChance, rrange, tickEcon, stockFromParcels, cycleDown } from "./market";
+import { initEcon, initStreams, rng, newsChance, rrange, tickEcon, stockFromParcels, cycleDown, RENT_BASE } from "./market";
 import { assetValue, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
@@ -3118,6 +3118,7 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
   // written, so the tape discloses the tenants who are actually there.
   next.econ.playerNow ??= playerSpace(next, parcels);
   syncStreetRolls(next, parcels, bbls);
+  growOpeningHouseholds(next, parcels);
   // THE FIRMS' BOOKS ARE MARKED BEFORE THE OPENING TAPE IS WRITTEN
   // (2026-11-20). A firm bids only inside its own leverage limit, struck on
   // the mark of its book (propmarket.ts bidRound: debt over `aum`), and its
@@ -3159,6 +3160,85 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
 }
 
 export type { ParcelRecord };
+
+/**
+ * THE OPENING'S FLATS ARE LET BY ITS HOUSEHOLDS (RENT_COLLAPSE_HANDOFF.md,
+ * finding 4). The street's firms live twelve years before the game
+ * (streetRolls.ts growOpeningStreet), so offices, shops and sheds open on the
+ * rents their own leases signed. The flats did not: the household register
+ * was first seeded in the game's first month, on the flats' rent the opening
+ * solved from the builders' cost (market.ts, the opening q), and the island's
+ * renters given whatever incomes made that rent 30% of their pay. The region's
+ * other renters, drawn round the town's pay, could not replace them at it as
+ * they moved out: in every large town the flats lost 15-26% of their rent in
+ * the first year with no new supply and steady population (giant-3: 4.5% ->
+ * 13.6% vacant, $20.5 -> $15.1).
+ *
+ * It was not that rent's level alone. The register opened on households no
+ * month had touched: renters who had not yet bought at today's prices, renters
+ * paying half their pay on savings that could not carry it, all deciding in
+ * the first months what a settled town spreads over years. Measured, metro-0,
+ * months 1-8: purchases 100 a month against ~30 settled, evictions 40-60
+ * against ~15 — and the landlords, pricing on their own cards, cut 20% into
+ * the vacancy that left.
+ *
+ * So the households live the last OPENING_FLAT_M months before the game too:
+ * the firms set their heads, the register follows the flats and fills the
+ * jobs, and each block's landlord prices on its own guest cards, as every
+ * month after. The rest of the economy is held still, as it is for the
+ * street's history — the firms' books too (tickEconomy, economyToEngine):
+ * kept, they moved the town's pay 20% in two years of a history that is
+ * meant to stand still (metro-0: wage index 0.78 against 0.64), and the
+ * flats' rents rode it. OPENING_FLAT_M is two of the flats' twelve-month
+ * leases: every flat let on the first day was let in it, through the
+ * landlord's screen, at a rent its landlord found. [D: the flats' own lease
+ * term; not tuned.] Measured (tools/rent-collapse.mjs): the flats open
+ * 6-25% under the solved rent (the most in the largest towns) and hold
+ * there, where they lost 12-23% in the first eighteen months.
+ */
+const OPENING_FLAT_M = 24;
+function growOpeningHouseholds(s: GameState, parcels: ParcelTable): void {
+  const e = s.econ;
+  if (!e.flatRolls) return;
+  const m0 = s.month, em0 = e.m;
+  const before = e.rentIdx.multifamily;
+  try {
+    for (let i = 0; i < OPENING_FLAT_M; i++) {
+      s.month = m0 - OPENING_FLAT_M + i;
+      e.m = s.month;
+      tickStreetFlats(s, parcels);
+      tickFirms(s);
+      tickHouseholdRegister(s, parcels);
+      forgetMonthViews(s);
+    }
+  } finally {
+    s.month = m0;
+    e.m = em0;
+  }
+  // What the flats signed before the game is history, not this month's comps
+  // (as the street's: growOpeningStreet).
+  e.deals = undefined;
+  const r = s.households;
+  if (r) r.flow = { movedOut: 0, movedIn: 0, evictions: 0, foreclosures: 0, spend: 0, income: 0 };
+  // ...and the flats open on the rent their landlords found: every reference
+  // the opening struck at the solved rent is struck again at it (the street's
+  // commercial indices are restated the same way at the end of its history).
+  const face = e.rentIdx.multifamily, eff = e.effRentIdx?.multifamily ?? face;
+  for (const ref of [e.rentAnchor, e.rentExp]) if (ref) ref.multifamily = face;
+  for (const ref of [e.effAnchor, e.inPlaceReal]) if (ref) ref.multifamily = eff;
+  if (r) r.rent0 = eff;
+  if (e.col0 !== undefined && e.priceLevel && before > 0) e.col0 = +(e.col0 + 0.33 * (face - before) / (RENT_BASE.multifamily * e.priceLevel)).toFixed(4);
+  // ...on the occupancy the households left
+  let occ = 0;
+  for (const f of Object.values(e.flatRolls)) occ += f.occ;
+  occ += e.playerNow?.occ?.multifamily ?? 0;
+  const stock = e.stock?.multifamily ?? 0;
+  if (stock > 0 && e.occupied && e.cityVac) {
+    e.occupied.multifamily = Math.min(stock, occ);
+    e.cityVac.multifamily = Math.max(0, 1 - e.occupied.multifamily / stock);
+    if (e.pool) e.pool.multifamily = e.occupied.multifamily;
+  }
+}
 
 /**
  * THE CITY'S STOCK BY VINTAGE, once a year: the sf-weighted mean year built

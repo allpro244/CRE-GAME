@@ -1,3 +1,4 @@
+import { exportSaveText, importSaveText } from "@/engine/save";
 import { useEffect, useState } from "react";
 import "@/ui/cleanup-leasing.css";
 import { BuyingPreset } from "@/ui/next/InterfaceSwitch";
@@ -411,6 +412,34 @@ export function SaveSlots() {
         <button className="btn btn-buy" disabled={!name.trim()} onClick={() => { void saveTo(name.trim()); setName(""); }}>
           Save
         </button>
+      </div>
+      {/* A SAVE AS A FILE (owner, 2026-12-02: "how can I export my save"): the
+          campaign downloads as one file to keep or send, and a file comes back
+          in as a named save to load. */}
+      <div className="btn-row" style={{ marginTop: 8 }}>
+        <button className="btn" disabled={!thisRun} title="Download this campaign as a file you can keep or send" onClick={() => {
+          const g = useStore.getState().game;
+          if (!g) return;
+          const blob = new Blob([exportSaveText(g)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.download = `broadway-and-wall-${monthLabel(g.month).replace(/\s+/g, "-")}.bwsave.json`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+        }}>Export current game</button>
+        <label className="btn" title="Load a save file someone sent you (it is added to your named saves)">
+          Import a save file
+          <input type="file" accept=".json,application/json" style={{ display: "none" }} onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            const slot = `imported ${f.name.replace(/\.bwsave\.json$|\.json$/, "")}`.slice(0, 60);
+            const r = await importSaveText(await f.text(), slot);
+            if (r.err) { useStore.setState({ toast: { text: r.err, kind: "critical", at: Date.now() } }); return; }
+            await refreshSlots();
+            useStore.setState({ toast: { text: `Imported as “${slot}” — press Load on it below.`, kind: "ok", at: Date.now() } });
+          }} />
+        </label>
       </div>
       <div style={{ marginTop: 10 }}>
         {slots.map((m) => (

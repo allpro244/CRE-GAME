@@ -1,0 +1,124 @@
+# Optimization handoff — "the game gets slower every year"
+
+Owner, 2026-12-01: *"As the game goes on it gets slower and slower. Have had to
+stop playing the game around 2020 because it's so ridiculously slow."* The
+owner also said each month feels noticeably longer than the one before.
+
+The goal is to keep a 20-to-30-year game playable at roughly the speed of
+year 2. Realism rules still apply (CLAUDE.md): do not speed things up by
+simulating less of the economy. Find the waste.
+
+## What is already known (measured 2026-12-01/02)
+
+| Measured | Year 1–2 | Year 6 | Year 9–10 | Year 22 |
+|---|---|---|---|---|
+| Engine only, node (`advanceMonth`), ms per month | ~700 | — | — | ~1,000 |
+| Real browser, seconds per game year (`advanceYear`) | 17 | 26 | 51–52 | (not reached) |
+
+- **The engine is not the main problem.** Its per-month cost grows only about
+  40% over 22 years. Twelve months of engine time is about 9–12 s per year.
+- **The browser is the problem.** At year 2 it adds about 7 s per year on top
+  of the engine. By year 10 it adds about 40 s. That overhead grows about
+  linearly with game age, so something on the browser side scales with the
+  history the game has accumulated.
+- The firm count used to explode (795–850 firms). That was capped at 100–150
+  live firms by built stock (`firmCeiling`/`firmSeats`, rivals.ts) in PR #899
+  and later PRs. Failed firms still stay in `g.rivals` forever. That is
+  suspect 4 below.
+
+## Suspects, in the order I would check them
+
+1. **Shipping the whole state from the worker every month.**
+   - `src/state/simWorker.ts` posts the full `GameState` back (`post`, line ~54).
+     Only registered typed-array buffers are transferred. Everything else is
+     structured-cloned.
+   - `src/state/simClient.ts` and `src/state/store.ts` then replace the store.
+   - Anything that grows with time is copied every month: comps, news,
+     history series, ledgers, `g.rivals` with dead firms, closed leases and
+     loan books.
+   - Measure first: time `postMessage` and the receive, and log
+     `JSON.stringify(g).length` by key, per year.
+   - Likely fixes:
+     - Send a diff or only the slices the UI reads.
+     - Move append-only history into transferable buffers.
+     - Keep cold history in the worker and fetch it on demand.
+2. **Autosave plus rewind points.**
+   - `store.ts` ~840–900 (`writeRewind`, the idle autosave) serializes the
+     whole state into IndexedDB.
+   - The cost grows with state size, and `requestIdleCallback` with a
+     3,000 ms timeout can still fire inside a year run.
+   - Check how often it runs during `advanceYear`. Consider saving once per
+     year, or when the player pauses, instead of after every change.
+3. **React re-rendering everything that subscribes to `game`.**
+   - Every month swaps the whole `game` object, so every selector that reads
+     `s.game` re-renders.
+   - The heavy ones are history charts, tables (portfolio, deals, comps) and
+     the map layers (`src/map/MapView.tsx`, RealCity).
+   - Use the React profiler and the in-game Performance panel (`PerfPanel.tsx`,
+     toggle in the UI; `store.lastMonthMs`).
+   - Likely fixes: narrow selectors, memoize derived tables, and skip map
+     rebuilds when the inputs a layer reads have not changed.
+4. **Unbounded arrays in the state.**
+   - Audit every array or record that only grows: dead rivals, news, comps,
+     ledger rows, lease history, closed loans and listings history.
+   - For each, decide whether it is needed live, or can be archived
+     (summarized, or moved out of the hot state).
+   - Do not delete anything a report or a realism mechanism reads. Check with
+     grep first.
+5. **Engine hot spots that grow** (the smaller ~40% engine growth).
+   - Profile with `node --cpu-prof` on a 20-year run of the test bundle.
+   - Then compare the profile at year 2 with the profile at year 20 to see
+     what grew.
+
+## Tools
+
+- **`tools/perf-years.cjs`**
+  - A Playwright script against the dev server. It starts a game, times the
+    first months, then times every `advanceYear` and prints seconds per year.
+  - Run it like this:
+    ```bash
+    pnpm dev --host 0.0.0.0 --port 5173
+    ```
+    ```bash
+    node tools/perf-years.cjs
+    ```
+  - Do not edit `src/` while it runs. A Vite reload kills the run (it once
+    died at year 10 that way).
+- **`tools/start-probe.mjs`** times a real browser start.
+- **Engine-only timing.** Run `pnpm engine` first. Then loop
+  `E.advanceMonth(g, parcels, bbls, adjacency)` from `test/.engine.mjs` and
+  time each month (see any `test/*.mjs` for the setup lines). Resurrect on
+  game over: `if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 }`.
+- **Saves.** The Saves page can export and import a save file
+  (`exportSaveText`/`importSaveText`, `src/engine/save.ts`). A file exported
+  from a slow year-20 game is the best test case. Ask the owner for one.
+
+## Rules for this work
+
+- **Measure before and after every change**, in the browser. Report seconds
+  per year at year 2, 10 and 20.
+- **Simulation results must not change.**
+  - A pure speed change must leave the engine output bit-identical. Check
+    `test/realism.mjs`, `test/conserve.mjs` and `pnpm baseline:check`.
+  - If a change does move numbers, it is not a speed change. Stop and say so.
+- **Land small PRs to main.**
+  - The CI gate is the ~35 s smoke test.
+  - Run `node test/conserve.mjs` on anything that touches money or saves.
+- **Saves must stay loadable.** Any change to the state shape needs a
+  migration in `migrateSaveState`.
+- After each landed PR, rebuild the playable (`pnpm -s package:playable`) and
+  send the owner `playable/broadway-and-wall.html`. Talk plainly and briefly.
+  The owner wants speed.
+
+## Open, unrelated to speed (for whoever picks it up)
+
+- **Apartment rents collapsed in the owner's 370k-person city at year 22.**
+  - In the owner's screenshot: $6 asking, $2 effective rent, a 2% cap rate
+    and 10% vacancy.
+  - Not reproduced: two smaller towns over 22 years kept flat rents at
+    2.1–2.4× the opening and vacancy near 5%.
+  - The owner's save is lost. If it happens again, ask for an export.
+- **Shop rents on prime streets barely respond to vacancy.** Six attempts
+  failed. The best of them cut prime-street vacancy from ~20% to ~14%, which
+  shipped. Research on real retail (Benjamin, Jud & Winkler 1998) finds
+  retail space demand inelastic, so this may be partly real.

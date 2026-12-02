@@ -864,14 +864,34 @@ async function writeRewind(game: GameState) {
   for (const m of stale) await deleteSave(m.slot);
 }
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * WHEN THE CAMPAIGN IS WRITTEN (owner, 2026-12-02: autosaving every 1.5 s is
+ * ridiculous). The whole campaign is copied into IndexedDB on each write — 10
+ * MB at the start, 24 MB by year twenty — and under Play it was written every
+ * second and a half, on the page's own thread, for as long as the clock ran.
+ *
+ * Now, while the clock is running (Play, or a month or year out in the
+ * worker), the campaign is written once per game year: the first state that
+ * lands in a year it has not been written for. When the clock is still, a
+ * change is written SAVE_QUIET_MS after the first one, the same max-wait as
+ * before (a later change only replaces what will be written), so a decision
+ * is on disk a few seconds after it is taken. Closing the tab still writes
+ * whatever is pending (pagehide below), and the rewind points still take the
+ * first save of each calendar year.
+ */
+const SAVE_QUIET_MS = 5000;
+let savedYear = -1;
+const clockRunning = () => simBusy() || !!useStore.getState().autoplay || !!useStore.getState().advancing;
 function persist(game: GameState) {
-  // MAX-WAIT, NOT DEBOUNCE. Resetting the timer on every call meant continuous
-  // Play (a month every 0.3–1.3s) never saved at all — thirty years could be
-  // lost to one closed tab. The first call arms the timer; later calls only
-  // replace what it will write.
   pendingGame = game;
+  const year = Math.floor(game.month / 12);
+  if (clockRunning()) {
+    // a new game year under a running clock: write it now, once
+    if (year !== savedYear) flushPersist();
+    return;
+  }
   if (persistTimer !== null) return;
-  persistTimer = setTimeout(flushPersist, 1500);
+  persistTimer = setTimeout(flushPersist, SAVE_QUIET_MS);
 }
 let pendingGame: GameState | null = null;
 // Writes run one after another, newest last: an older write can never land
@@ -882,6 +902,7 @@ function flushPersist() {
   const g = pendingGame;
   pendingGame = null;
   if (!g) return;
+  savedYear = Math.floor(g.month / 12);
   const write = () => {
     writeChain = writeChain.then(async () => {
       try { await saveGame(AUTO_SLOT, g); } catch { /* private mode / quota: named save UI reports failures */ }
@@ -890,6 +911,10 @@ function flushPersist() {
   };
   if (typeof requestIdleCallback === "function") requestIdleCallback(write, { timeout: 3000 });
   else setTimeout(write, 0);
+}
+/** The clock has stopped with a state still unwritten: write it once things are quiet. */
+function persistWhenStill() {
+  if (pendingGame && persistTimer === null && !clockRunning()) persistTimer = setTimeout(flushPersist, SAVE_QUIET_MS);
 }
 function cancelPersist() {
   pendingGame = null;
@@ -3094,6 +3119,10 @@ export async function bootMenu() {
 // settled, or the player's last decision went in — the second worker starts on
 // the month after it. Advance on that same state is then instant; any change
 // to `game` drops the guess and primes again from the new state.
+useStore.subscribe((st, prev) => {
+  if (st.autoplay !== prev.autoplay || st.advancing !== prev.advancing || st.ticking !== prev.ticking) persistWhenStill();
+});
+
 let aheadTimer: ReturnType<typeof setTimeout> | null = null;
 useStore.subscribe((st, prev) => {
   if (st.game === prev.game && st.parcels === prev.parcels) return;

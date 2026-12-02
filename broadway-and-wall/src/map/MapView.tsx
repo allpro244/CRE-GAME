@@ -872,9 +872,14 @@ export default function MapView() {
   // tables and an Advance under it are not sharing the GPU with walkers
   // nobody can see through the backdrop.
   const pageOpen = useStore((s) => s.page !== "none");
+  // ...AND SO DOES THE CLOCK (owner, 2026-12-02: speed first). While a month
+  // or a year is being closed, or Play is running, the traffic, the cranes and
+  // the water stop asking for frames, so the machine's effort goes to the
+  // month. The map still repaints every change the month brings.
+  const clockRunning = useStore((s) => s.ticking || s.advancing || !!s.autoplay);
   useEffect(() => {
-    threeRef.current?.setPaused(pageOpen);
-  }, [pageOpen, mapReady, layerGen]);
+    threeRef.current?.setPaused(pageOpen || clockRunning);
+  }, [pageOpen, clockRunning, mapReady, layerGen]);
 
   // GO TO PROPERTY. An explicit request from a list somewhere in the panel —
   // unlike the gentle ease above, this one always moves, and it FRAMES the

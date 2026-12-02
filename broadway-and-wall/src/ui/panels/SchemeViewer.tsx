@@ -130,11 +130,17 @@ export default function SchemeViewer({ height = 300 }: { height?: number }) {
     const r = rig.current;
     if (!r) return;
     if (!p) { clearWorld(r.world); r.model = null; setBuilt(null); r.dirty = true; return; }
-    const id = window.setTimeout(() => {
+    let id = 0, tries = 0;
+    const build = () => {
       const city = activeCity;
       if (!city) { setStatus("nomap"); return; }
       const m = city.schemeModel(itemOf(p, month));
-      if (!m) { setStatus("nolot"); return; }
+      if (!m) {
+        // a city still being stood up (the first seconds of a game) is waited for, not blamed on the lot
+        if (city.raising && ++tries < 240) { id = window.setTimeout(build, 500); return; }
+        setStatus("nolot");
+        return;
+      }
       setStatus("ok");
       const first = !r.model;
       clearWorld(r.world);
@@ -170,7 +176,8 @@ export default function SchemeViewer({ height = 300 }: { height?: number }) {
       if (first) r.view.dist = Math.max(55, m.height * 2.1 + span * 0.6);
       setBuilt({ h: m.height });
       r.dirty = true;
-    }, 120);
+    };
+    id = window.setTimeout(build, 120);
     return () => window.clearTimeout(id);
   }, [sig]);   // eslint-disable-line react-hooks/exhaustive-deps
 

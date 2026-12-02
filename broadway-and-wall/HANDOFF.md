@@ -1202,8 +1202,7 @@ park amount are fixed. CITY_PLAN 15 (islands byte-identical to 14).
   small apartment lot becomes the house that stood there (`index.mjs` THE
   INNER RING IS HOUSES): multifamily, 1-3 units, R4/R6 zoning with FAR far
   above what is built — so the engine's own assembly, teardown and growth
-  can buy and rebuild them. Drawn in Unreal as instanced houses (deco
-  "house"), still their deed's building.
+  can buy and rebuild them. Still their deed's building.
 - **Reserved land never enters an engine table.** Outer neighbourhoods (one
   parcel per subdivision: homes, sizes, era, and a `recipe` that redraws its
   lots via `plats.mjs platFor` — `built` is a bitset — so a later phase can
@@ -1226,7 +1225,7 @@ park amount are fixed. CITY_PLAN 15 (islands byte-identical to 14).
   the top of every month, the store on load and on every new state — and the
   tract retires into its lots (`s.platted`, a deed with no land, like a
   merged child). Geometry: `citygen platTractLots`. The store draws the lots
-  and streets on the map and resends the city to Unreal. `pnpm landdev`.
+  and streets on the map. `pnpm landdev`.
   At the opening the builder residual on a fringe lot is zero (no for-sale
   housing market yet — Phase 3's homebuilders), so a plat loses money until
   demand reaches it: an honest result, not a fault to tune. (Superseded by
@@ -1269,8 +1268,7 @@ park amount are fixed. CITY_PLAN 15 (islands byte-identical to 14).
   months short and a builder fails, its desk sells its book to another
   builder 25% under mark and charges the loss. **Houses are real**: queued on
   the delivery queue (source "homes") into the multifamily stock, standing as
-  `built` houses (`house: true`, renderView deco "house", Unreal lays the
-  house mesh), and once a family closes, ordinary houses on the market again.
+  `built` houses (`house: true`), and once a family closes, ordinary houses on the market again.
 - **The land texture now carries the town's dollars** (`readLand`: `* priceLevel`).
   It had none — `landIdx` is a rent/cost ratio, so the floor priced dirt in
   the reference table's money — and the inner ring's houses came to 12-23x
@@ -1351,7 +1349,7 @@ park amount are fixed. CITY_PLAN 15 (islands byte-identical to 14).
   misses slip 2-6 years, a third miss may drop it. Tract access (`growth.access`,
   read by homes.ts platLocation) = congested county road (BPR) or nearest open
   interchange + freeway. The store draws opened roads (`roadFeatures`) into
-  `city.context` for the map and Unreal. TOWN: yearly trade areas — a
+  `city.context` for the map. TOWN: yearly trade areas — a
   grocery-anchored centre where ≥4,000 households would be nearest to it within
   1.5 mi, a strip at 1,500 with no shop within a mile; site = vacant commercial
   lot or a rezoned farm (C-N, the centre's FAR), built via dev.ts
@@ -1417,8 +1415,7 @@ park amount are fixed. CITY_PLAN 15 (islands byte-identical to 14).
   the debt against its loans.
 - `pnpm region` (test/region.mjs): determinism, record sanity, reserved land
   never reaching the market, the island untouched by plan 15, month tick
-  timing. `node test/bwcity-contract.mjs <file>` checks an Unreal export;
-  `node unreal/tools/export-city.mjs --city region --seed N` writes one.
+  timing.
 
 ## 14. CITY HALL (citygov.ts, Oct 2026)
 

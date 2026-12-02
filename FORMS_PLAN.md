@@ -79,14 +79,8 @@ The anti-pencil rule now refuses all three on ordinary lots.
    - `renderView.ts` RenderLot carries `tiers` [{ring, z0, z1}], parsed in `RenderView.cpp`.
    - `CityBuilder::ApplyView` pushes one FBWVolume per tier (bCrown on the top), instead of one prism scaled by √cov.
    - FacadeBuilder already dresses tiers properly: one rhythm, no repeated base.
-4. **Build desk.** A form picker beside the style picker showing only eligible forms, with the 3D preview (`SetPreview` takes the tiers).
+4. **Build desk.** A form picker beside the style picker showing only eligible forms, with the 3D preview.
 5. **The city.** Rivals and the generator use the same catalog, so the street reads consistently.
 
 ## Gallery
-`node unreal/tools/form-gallery.mjs` places every form on a real downtown lot. Render it with:
-
-```
-UnrealEditor.exe <uproject> -game -City=<out> -LookFile=<looks> -NoCrowd -Shots=<dir>
-```
-
-Latest renders: `unreal/shots/forms6`.
+The gallery tool and its renders went with the Unreal project (removed 2026-12-02). In the browser, a form is seen on the Build desk's 3D preview.

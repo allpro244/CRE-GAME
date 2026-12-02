@@ -1,5 +1,7 @@
 # UI revamp plan
 
+> Historical note (2026-12-02): the Unreal host described here was removed. The browser is the game; `?host=unreal`, `UnrealSurface` and `unreal/` no longer exist.
+
 Status: **design approved in outline (2026-10-21), second pass.** Nothing under
 `broadway-and-wall/src` or `unreal/` has been changed by this branch
 (`claude/ui-revamp-plan`). The speed fixes P1–P7 (§4) are being built in the

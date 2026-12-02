@@ -1,5 +1,7 @@
 # Current UI inventory (origin/main 9a5acbc3, 2026-10-21)
 
+> Historical note (2026-12-02): the Unreal host described here was removed. The browser is the game; `?host=unreal`, `UnrealSurface` and `unreal/` no longer exist.
+
 Paths are relative to `broadway-and-wall/src/`. Read-only survey; nothing here was changed.
 
 The labelled side rail of desks is `<nav className="siderail">` inside

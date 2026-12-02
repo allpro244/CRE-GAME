@@ -6,7 +6,7 @@
  *   Use     what the district hosts, and a product where the lot carries one
  *   Size    one dial: storeys, at the widest footprint that height allows
  *   Tier    the four build qualities (BUILD_TIERS)
- *   Look    a form the lot takes (Unreal) and a facade from a short list
+ *   Look    a form the lot takes and a facade from the catalogue
  *   Lender  which construction desk, each with its rate and most it lends
  *   Loan    none, half or all the construction lender offers, terms shown
  *
@@ -25,11 +25,9 @@ import { type DevPlan, planDevelopment, takeoutHedgeCost, takeoutHedgeRequired, 
 import { committedTotal } from "@/engine/investors";
 import { BUILD_TIERS, buildTier, COMMERCIAL_EFFECTIVE, RECOVERY_RATE } from "@/engine/value";
 import { START_YEAR, type DevDraft, type DevUse } from "@/engine/types";
-import { KITS, KIT_GROUPS } from "@/engine/renderView";
 import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, CROWN_MIN_FLOORS, type FacadeGroup } from "@/map/real/RealCity";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import type { BuildingDesign } from "@/engine/types";
-import { UNREAL_HOST, formsForLot } from "@/state/unrealHost";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
 import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "./scheme";
@@ -48,21 +46,8 @@ const BASES: { key: NonNullable<BuildingDesign["base"]>; name: string; blurb: st
   { key: "plain", name: "Same as facade", blurb: "Facade runs to the pavement", minFloors: 1, shops: false },
 ];
 
-/**
- * THE LOOK, FROM A SHORT LIST. One facade of each kind a developer actually
- * chooses between, each the Unreal kit and the web pattern-book style that
- * draw it; "fits the street" lets the period and the block choose, as for
- * every other building in town. Looks only: nothing priced reads it.
- */
-const LOOKS: { id: string; label: string; kit?: string; facade?: string }[] = [
-  { id: "street", label: "Street" },
-  { id: "brick", label: "Brick", kit: "B13", facade: "brick" },
-  { id: "stone", label: "Limestone", kit: "B03", facade: "stone" },
-  { id: "deco", label: "Deco", kit: "B15", facade: "deco" },
-  { id: "grid", label: "Concrete", kit: "B19", facade: "grid" },
-  { id: "glass", label: "Glass", kit: "B06", facade: "glass" },
-  { id: "dark", label: "Dark glass", kit: "B20", facade: "blackglass" },
-];
+/** A form the lot takes at this height (RealCity formsOn): what it keeps of the plain block's floor area and what facade it adds. */
+interface LotForm { key: string; name: string; blurb: string; retained: number; skin: number }
 
 // the sweep is a hundred pro formas: once per lot per month
 const STARTS = new Map<string, ReturnType<typeof bestStarts>>();
@@ -157,10 +142,9 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   }, [previewKey]);
   useEffect(() => () => { if (!useStore.getState().designPeek) useStore.getState().setDesignPreview(null); }, []);
 
-  // THE FORMS THIS LOT TAKES at this height (Unreal solves them on the lot's ring)
-  const forms = useMemo(() => (d.product ? []
-    : UNREAL_HOST ? formsForLot(bbl, floors, cov, cls, year)
-      : (() => { try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => ReturnType<typeof formsForLot> } }).__three?.formsOn?.(bbl, floors, cov, cls, year) ?? []; } catch { return []; } })()),
+  // THE FORMS THIS LOT TAKES at this height (the map's city solves them on the lot's ring)
+  const forms = useMemo((): LotForm[] => (d.product ? []
+    : (() => { try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => LotForm[] } }).__three?.formsOn?.(bbl, floors, cov, cls, year) ?? []; } catch { return []; } })()),
     [bbl, floors, cov, cls, year, d.product]);
   const formNow = design.form ? forms.find((f) => f.key === design.form) : undefined;
   useEffect(() => {
@@ -172,13 +156,12 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forms, design.form]);
 
-  const pickLook = (l: (typeof LOOKS)[number]) => {
+  // "fits the street": no facade chosen, the period and the block choose (and a legacy kit from an old save goes)
+  const clearLook = () => {
     const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design;
-    const kit = KITS.find((k) => k.key === l.kit);
-    set({ design: !l.kit ? rest : UNREAL_HOST && kit ? { ...rest, kit: kit.key, facade: kit.family } : { ...rest, facade: l.facade } });
+    set({ design: rest });
   };
   const tier = buildTier(d.spec);
-  const [lookEra, setLookEra] = useState<(typeof KITS)[number]["group"]>(() => KITS.find((k) => k.key === design.kit)?.group ?? "prewar");
   // the web catalogue is ~100 facades: one category at a time (owner, Oct 2026: "right now its crazy")
   const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors);
   const groups = FACADE_GROUPS.filter((g) => styles.some((f) => f.group === g.key));
@@ -197,7 +180,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   // THE CATALOGUE OPENS ON ASKING (owner, 2026-12-02: the look was every
   // category, style and colour "glopped" into one block). "Fits the street"
   // keeps it shut; a chosen facade always shows where it sits.
-  const [picking, setPicking] = useState(() => !!design.facade || !!design.kit);
+  const [picking, setPicking] = useState(() => !!design.facade);
   const showCatalogue = picking || !!design.facade;
   // EVERY OPTION IS SHOWN (owner, Nov 2026: "make sure all available options
   // are shown"): one the building cannot take at this height is greyed with the
@@ -212,7 +195,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   const topNow = design.signature ? "signature" : design.crown ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
   const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
-  const lookName = design.kit ? KITS.find((k) => k.key === design.kit)?.name : styleNow?.name;
+  const lookName = styleNow?.name;
   // the widest footprint that still carries these floors; narrower is a slimmer building
   const covMax = Math.max(MIN_COVERAGE, coverFor(rec, use, floors));
   const legalNow = [...new Set([...d.legal, use])];
@@ -223,7 +206,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
       <Verdict d={d} />
       <div className="bd-grid">
         <div className="bd-model">
-          <SchemeViewer height={UNREAL_HOST ? 300 : 260} />
+          <SchemeViewer height={260} />
           {plan && <ProForma plan={plan} />}
         </div>
         <div className="bd-steps">
@@ -302,31 +285,11 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
           )}
 
           <Step n={3} title="Look" sum={lookName ?? "Fits the street"}>
-            {UNREAL_HOST ? (
-              <Sec title="Facade" note={lookName ?? "Chosen by the period and the block"}>
-                <div className="bd-seg" role="radiogroup" aria-label="Facade">
-                  <button type="button" role="radio" aria-checked={!design.kit && !design.facade} className={"bd-seg-b" + (!design.kit && !design.facade ? " on" : "")} onClick={() => pickLook(LOOKS[0])}>Fits the street</button>
-                  <button type="button" role="radio" aria-checked={!!design.kit} className={"bd-seg-b" + (design.kit ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
-                </div>
-                {(picking || !!design.kit) && <>
-                  <div className="bd-tabs" role="tablist" aria-label="Era">
-                    {KIT_GROUPS.map((g) => <button key={g.key} type="button" role="tab" aria-selected={lookEra === g.key} className={"bd-tab" + (lookEra === g.key ? " on" : "")} onClick={() => setLookEra(g.key)}>{g.name}</button>)}
-                  </div>
-                  <div className="bd-cards">
-                    {KITS.filter((k) => k.group === lookEra).map((k) => (
-                      <button key={k.key} type="button" className={"bd-card" + (design.kit === k.key ? " on" : "")} aria-pressed={design.kit === k.key}
-                        onClick={() => { const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design; set({ design: { ...rest, kit: k.key, facade: k.family } }); }}>
-                        <span className="bd-card-name">{k.name}</span><span className="bd-card-era">{k.era}</span>
-                      </button>))}
-                  </div>
-                </>}
-              </Sec>
-            ) : (
               <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Chosen by the period and the block"}>
                 <div className="bd-seg" role="radiogroup" aria-label="Facade">
                   <button type="button" role="radio" aria-checked={!showCatalogue} className={"bd-seg-b" + (!showCatalogue ? " on" : "")}
                     title="Period and block"
-                    onClick={() => { setPicking(false); pickLook(LOOKS[0]); }}>Fits the street</button>
+                    onClick={() => { setPicking(false); clearLook(); }}>Fits the street</button>
                   <button type="button" role="radio" aria-checked={showCatalogue} className={"bd-seg-b" + (showCatalogue ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
                 </div>
                 {showCatalogue && <>
@@ -369,8 +332,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                   </>}
                 </>}
               </Sec>
-            )}
-            {!UNREAL_HOST && !d.product && <>
+            {!d.product && <>
               <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "What the street does at this height"}>
                 <div className="bd-opts">
                   <Chip on={!design.base} onClick={() => setDesign({ base: undefined })}>{shops ? "Shopfronts" : "Auto"}</Chip>

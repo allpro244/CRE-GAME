@@ -7,7 +7,7 @@
 // Play button runs them (store.advance, 330 ms start to start).
 //
 //   pnpm dev --host 0.0.0.0 --port 5173
-//   node tools/perf-play.cjs [--at 1,10,20] [--months 12] [--query host=unreal]
+//   node tools/perf-play.cjs [--at 1,10,20] [--months 12] [--query ui=next]
 //
 // Per checkpoint: holdings, month median/worst, page-thread long tasks, the
 // worker's time, and the top page-thread functions over those months.

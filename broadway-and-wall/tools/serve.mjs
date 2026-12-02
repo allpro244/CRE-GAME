@@ -1,6 +1,6 @@
-// Tiny static server for the playable (spike A loads it over http, not file://,
-// so the page gets a real origin and IndexedDB saves work):
-//   node unreal/tools/serve.mjs broadway-and-wall/playable 8765
+// Tiny static server for the playable (served over http, not file://, so the
+// page gets a real origin and IndexedDB saves work). tools/playtest.mjs uses it.
+//   node broadway-and-wall/tools/serve.mjs broadway-and-wall/playable 8765
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, normalize, extname } from "node:path";

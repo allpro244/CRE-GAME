@@ -65,6 +65,14 @@ const PROFILE = Number(flag("profile", 0)); // CPU-profile the page thread durin
     await page.waitForTimeout(250);
   }
   console.log(`started in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  // how often the city itself is replaced (a plat, a split or a road drawn): each one re-sends the
+  // map's sources and replants the whole 3D city
+  await page.evaluate(() => {
+    window.__perf.cities = 0; window.__perf.plants = 0;
+    window.__store.subscribe((st, prev) => { if (st.city !== prev.city) window.__perf.cities++; });
+    let last = window.__three;
+    setInterval(() => { if (window.__three && window.__three !== last) { last = window.__three; window.__perf.plants++; } }, 200);
+  });
   await page.waitForTimeout(3000);
   // time the map's rebuild of the new stock (RealCity.setPlayerBuildings), when there is a map
   await page.evaluate(() => {
@@ -99,7 +107,7 @@ const PROFILE = Number(flag("profile", 0)); // CPU-profile the page thread durin
     await page.evaluate(() => {
       const st = window.__store.getState();
       if (st.game.gameOver) window.__store.setState({ game: { ...st.game, gameOver: null, cash: 6e6 } });
-      window.__perf.worker = 0; window.__perf.long = 0; window.__perf.map = 0; window.__perf.tClick = performance.now();
+      window.__perf.worker = 0; window.__perf.long = 0; window.__perf.map = 0; window.__perf.cities = 0; window.__perf.plants = 0; window.__perf.tClick = performance.now();
     });
     const m0 = await page.evaluate(() => window.__store.getState().game.month);
     if (y === PROFILE) await browser.startTracing(page, { path: `perf-year${y}.trace.json`, categories: ["devtools.timeline", "v8", "disabled-by-default-devtools.timeline", "blink", "toplevel", "gpu"] });
@@ -123,8 +131,8 @@ const PROFILE = Number(flag("profile", 0)); // CPU-profile the page thread durin
       const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else res(info ? { fps: n / 2, calls: info.render.calls, tri: info.render.triangles, geo: info.memory.geometries, tex: info.memory.textures } : { fps: n / 2 }); };
       requestAnimationFrame(f);
     }));
-    const r = await page.evaluate(() => ({ ...window.__perf, m: window.__store.getState().game.month, end: performance.now(), built: Object.keys(window.__store.getState().game.built || {}).length, mb: JSON.stringify(window.__store.getState().game).length / 1e6 }));
-    console.log(`${String(y).padStart(4)}  ${String(r.m).padStart(5)} ${wall.toFixed(1).padStart(6)} ${(r.worker / 1000).toFixed(1).padStart(7)} ${(r.long / 1000).toFixed(1).padStart(6)} ${r.mb.toFixed(1).padStart(8)}   post@${((r.tPost - r.tClick) / 1000).toFixed(1)} reply@${((r.tReply - r.tClick) / 1000).toFixed(1)} idle@${((r.end - r.tClick) / 1000).toFixed(1)}  built ${r.built} mapJS ${((r.map || 0) / 1000).toFixed(2)}s  fps ${gfx.fps}${gfx.calls !== undefined ? ` calls ${gfx.calls} tri ${(gfx.tri / 1e6).toFixed(2)}M geo ${gfx.geo} tex ${gfx.tex}` : ""}`);
+    const r = await page.evaluate(() => ({ ...window.__perf, m: window.__store.getState().game.month, end: performance.now(), layers: window.__map ? (window.__map.getLayersOrder ? window.__map.getLayersOrder() : Object.keys(window.__map.style._layers)).filter((id) => id.startsWith('bw-three')).length : 0, built: Object.keys(window.__store.getState().game.built || {}).length, mb: JSON.stringify(window.__store.getState().game).length / 1e6 }));
+    console.log(`${String(y).padStart(4)}  ${String(r.m).padStart(5)} ${wall.toFixed(1).padStart(6)} ${(r.worker / 1000).toFixed(1).padStart(7)} ${(r.long / 1000).toFixed(1).padStart(6)} ${r.mb.toFixed(1).padStart(8)}   post@${((r.tPost - r.tClick) / 1000).toFixed(1)} reply@${((r.tReply - r.tClick) / 1000).toFixed(1)} idle@${((r.end - r.tClick) / 1000).toFixed(1)}  city x${r.cities} replant x${r.plants} 3D-cities-on-map ${r.layers}  built ${r.built} mapJS ${((r.map || 0) / 1000).toFixed(2)}s  fps ${gfx.fps}${gfx.calls !== undefined ? ` calls ${gfx.calls} tri ${(gfx.tri / 1e6).toFixed(2)}M geo ${gfx.geo} tex ${gfx.tex}` : ""}`);
   }
   await play("end");
   const keys = await page.evaluate(() => {

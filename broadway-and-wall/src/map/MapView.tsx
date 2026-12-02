@@ -66,6 +66,9 @@ const SHORE_KINDS = new Set(["beach", "rock", "marsh", "seawall", "pier", "break
  * MapView (and re-ran skyline/occupancy work) on every desk action. This
  * signature stays stable unless the picture changed.
  */
+/** The least time between two replants of the 3D city when it grows (see THE CITY GREW). */
+const REPLANT_GAP_MS = 8000;
+
 function mapPaintSig(g: GameState | null | undefined): string {
   if (!g) return "";
   let leased = 0;
@@ -373,6 +376,8 @@ export default function MapView() {
   }, [regionCountry, city]);
   const builtCityRef = useRef<typeof city>(null);
   const plantRef = useRef<((c: NonNullable<typeof city>) => void) | null>(null);
+  /** The 3D city on screen now — not one still being built behind it. */
+  const shownRef = useRef<RealCityLayer | null>(null);
   const [layerGen, setLayerGen] = useState(0);
   useEffect(() => {
     if (!el.current || mapRef.current || !city) return;
@@ -447,7 +452,16 @@ export default function MapView() {
             const volumes = cityNow.buildings3d as BuildingVolume[], ctx = cityNow.context as GeoJSON.FeatureCollection | null;
             if (disposed || !volumes?.length) return;
             // the layer being replaced stays on screen until its successor is built
-            const old = threeRef.current;
+            //
+            // ...AND ONLY THAT ONE. A replant used to take whatever layer was
+            // newest as the one to retire, so a city that grew again while its
+            // last replant was still building retired the half-built one and
+            // left the city on screen in the map for good: one more whole city
+            // drawn every frame, for the rest of the session, at every overlap.
+            // The half-built layer goes now; the shown one goes when this is ready.
+            const building = threeRef.current;
+            const old = shownRef.current;
+            if (building && building !== old && map.getLayer(building.id)) map.removeLayer(building.id);
             const curbFeats = (ctx?.features ?? [])
               .filter((f) => f.properties?.kind === "street"
                 && (f.properties?.cls === "grid" || f.properties?.cls === "lane")
@@ -587,7 +601,7 @@ export default function MapView() {
               }
             }
             layer.setQuality(useStore.getState().graphics);
-            if (old) layer.id = `bw-three-buildings-${Date.now()}`;
+            if (old || building) layer.id = `bw-three-buildings-${Date.now()}`;
             threeRef.current = layer;
             setLayerGen((n) => n + 1);
             // A handle for automated playtests, same as window.__map. The 3D
@@ -601,8 +615,9 @@ export default function MapView() {
             // the real ones are ready to take over.
             if (!old) map.setLayoutProperty("bw-bldg-3d", "visibility", "visible");
             layer.onReady = () => {
-              if (disposed) return;
+              if (disposed || threeRef.current !== layer) return;
               if (old && map.getLayer(old.id)) map.removeLayer(old.id);
+              shownRef.current = layer;
               map.setLayoutProperty("bw-bldg-3d", "visibility", "none");
               // the 3D city paints its own lane markings (RealCity.buildMarkings)
               for (const id of ["lane-divider", "lane-double-a", "lane-double-b"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
@@ -745,15 +760,33 @@ export default function MapView() {
       setThreeReady(false);
       plantRef.current = null;
       builtCityRef.current = null;
+      shownRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cityKey, glReset]);
 
   // THE CITY GREW (see cityKey): the flat sources take the new features and
   // the 3D city is replanted behind the old one, the camera where it was.
+  //
+  // AT MOST ONE REPLANT EVERY FEW SECONDS. Every plat, split and road built
+  // hands the map a new city, and each one re-sent all three flat sources and
+  // rebuilt the whole 3D city — the largest single job the page does, and one
+  // that comes round more often the more the city grows. Under Play, or a year
+  // closing, several arrive in a row; they are taken together, the latest city
+  // once the burst has settled (REPLANT_GAP_MS after the last replant). Nothing
+  // about the game waits on it: the new lots are in the state, the desks and
+  // the hover read them, and the skyline catches up a few seconds later.
+  const replantAt = useRef(0);
+  const [replantTick, setReplantTick] = useState(0);
   useEffect(() => {
     const map = liveMap(mapRef.current);
     if (!map || !mapReady || !city || city === builtCityRef.current || !builtCityRef.current) return;
+    const wait = replantAt.current + REPLANT_GAP_MS - performance.now();
+    if (wait > 0) {
+      const t = setTimeout(() => setReplantTick((n) => n + 1), wait + 20);
+      return () => clearTimeout(t);
+    }
+    replantAt.current = performance.now();
     builtCityRef.current = city;
     const empty = { type: "FeatureCollection", features: [] } as GeoJSON.FeatureCollection;
     (map.getSource("bw-context") as maplibregl.GeoJSONSource | undefined)?.setData((city.context ?? empty) as GeoJSON.FeatureCollection);
@@ -764,7 +797,7 @@ export default function MapView() {
       features: mergeLotFeatures(fc.features as never[], useStore.getState().game?.merged ?? {}) as GeoJSON.Feature[],
     });
     plantRef.current?.(city);
-  }, [city, mapReady]);
+  }, [city, mapReady, replantTick]);
 
   // reflect selection + neighbor highlight into feature-state
   const selectedBBL = useStore((s) => s.selectedBBL);

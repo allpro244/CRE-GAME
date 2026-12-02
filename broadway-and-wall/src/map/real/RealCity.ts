@@ -8125,6 +8125,9 @@ export class RealCityLayer {
    * highlight of a selected or owned building does not. Nothing on the map
    * changes. `wallTop` is where the walls stop (crowns and plant rise above).
    */
+  /** Is the city still being stood up? (A model asked for now would come back empty; ask again.) */
+  get raising(): boolean { return !!this.queue; }
+
   standingModel(bbl: string): (SchemeModel & { wallTop: number }) | null {
     if (this.queue) return null;   // still building
     const mine = this.lastItems.find((i) => i.bbl === bbl && !i.construction);

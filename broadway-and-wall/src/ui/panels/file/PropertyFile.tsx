@@ -95,7 +95,14 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
   // the real building needs the page's own 3D city: not inside Unreal, and not for a lot the city cannot stand up
   const [no3d, setNo3d] = useState<string | null>(null);
-  const can3d = canShowBuilding() && no3d !== bbl;
+  // (the map's city comes up a moment after a game starts: watch for it)
+  const [cityUp, setCityUp] = useState(canShowBuilding);
+  useEffect(() => {
+    if (cityUp) return;
+    const id = window.setInterval(() => { if (canShowBuilding()) setCityUp(true); }, 700);
+    return () => window.clearInterval(id);
+  }, [cityUp]);
+  const can3d = cityUp && canShowBuilding() && no3d !== bbl;
   const hotSink = useRef<((k: string | null) => void) | null>(null);
   // a different building is a different file
   useEffect(() => { setPick(null); setAsOf(null); setDesk(null); }, [bbl]);

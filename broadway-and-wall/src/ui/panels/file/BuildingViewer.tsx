@@ -392,10 +392,11 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
     if (!r) return;
     let tries = 0, id = 0;
     const build = () => {
-      const m = activeCity?.standingModel(f.bbl) ?? null;
+      const city = activeCity;
+      const m = city?.standingModel(f.bbl) ?? null;
       if (!m) {
-        // the city may still be standing the building up (a delivery, a fresh map)
-        if (activeCity && ++tries < 12) { id = window.setTimeout(build, 500); return; }
+        // a city still being stood up (a fresh game, a delivery) is waited for; a lot it cannot stand up is not
+        if (city && (city.raising ? ++tries < 400 : ++tries < 6)) { id = window.setTimeout(build, 500); return; }
         fail.current();
         return;
       }

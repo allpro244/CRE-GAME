@@ -1371,7 +1371,15 @@ export function siteCostMult(bbl: string, use: string, month: number, seed: numb
   for (let i = 0; i < bbl.length; i++) { h ^= bbl.charCodeAt(i); h = Math.imul(h, 16777619); }
   const phase = (h >>> 0) % SITE_COST_TERM_M;
   const epoch = Math.floor((month + phase) / SITE_COST_TERM_M);
-  return Math.exp(SITE_COST_SIGMA * hashNormal(`${bbl}|${use}|${epoch}|${seed}`));
+  // ONE DRAW PER SITE, NOT PER USE (2026-12-02). The draw is the site's and
+  // its controller's — ground, assemblage, crews, the season's book — so it
+  // is the same whatever goes on the lot. Keyed by use too, one lot priced
+  // each use at its own independent +/-15%: a mixed scheme of 45% office and
+  // 40% flats came in at $197/gsf beside $249 office and $252 flats on the
+  // same lot (12 storeys, metro-0), and every best-use choice picked the
+  // luckiest of several draws. `use` stays in the signature for the callers.
+  void use;
+  return Math.exp(SITE_COST_SIGMA * hashNormal(`${bbl}|${epoch}|${seed}`));
 }
 /** The site's own cost on a resolved record (1 on one nobody resolved: the town's median). */
 function recCostMult(rec: ParcelRecord, use: string): number {

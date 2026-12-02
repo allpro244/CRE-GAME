@@ -63,7 +63,7 @@ import { why, whyTenantBooks } from "./why";
 import { tenantFin } from "./tenantBooks";
 import {
   type LandlordAsk, type Option, SHORTLIST, TASTE, KEEN_POW, goingRent, askOf, postedEff, compsFace, compsPackage, reviewAsk, noteLetting, reservation, locCtx, posOf, hourCost,
-  placeCost, worthOf, footFactor, moveCostPsfYr, bargain, dealEff, bidCeiling, contestPrice, noteContest, leaseShape, gumbel, recordLease, movedLine, fmtPct, creditOfSize, readOut, tenantHeads, searchMonths,
+  placeCost, worthOf, footFactor, moveCostPsfYr, bargain, dealEff, bidCeiling, contestPrice, noteContest, leaseShape, paidShare, gumbel, recordLease, movedLine, fmtPct, creditOfSize, readOut, tenantHeads, searchMonths,
 } from "./tenantMarket";
 
 export interface StreetRoll {
@@ -1161,7 +1161,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     if (spw !== 1) lease.spw = spw;
     roll.t.push(lease);
     noteRoll(roll);
-    const effSigned = face * (1 - freeM / Math.max(1, termM));
+    const effSigned = face * paidShare(termM, freeM);
     // the comp, normalised to an ordinary building — a shop's walk-ins taken out with its address
     recordLease(e, k, m, face, effSigned, pick.mkt * pick.ff, pick.take, Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), scoreRentMult(e, k, sc));
     const since = roll.vac?.[k];
@@ -2050,7 +2050,7 @@ function renewInPlace(s: GameState, b: Bld, roll: StreetRoll, t: Tenant, need: n
   // a deposit of four months' rent with the firm (invariants, seed 4000).
   t.deposit = depositFor(s, t.rentPsf, t.sf, t.credit);
   const sc = b.sc[k] ?? 50;
-  recordLease(s.econ, k, m, face, face * (1 - freeM / Math.max(1, termM)), mkt * (deal?.ff ?? 1), t.sf,
+  recordLease(s.econ, k, m, face, face * paidShare(termM, freeM), mkt * (deal?.ff ?? 1), t.sf,
     Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), scoreRentMult(s.econ, k, sc), true);
   return Math.max(0, was - t.sf);
 }

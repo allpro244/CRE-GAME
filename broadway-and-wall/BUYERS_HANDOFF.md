@@ -27,6 +27,59 @@ mechanism belongs (a firm's own taste and beliefs drawn once are allowed —
 "agents' own taste draws"), no constant tuned to make a chart look right.
 `AGENTS.md` for the workflow (small PRs to main, run the course check).
 
+## The owner's spec: every buyer prices ITS OWN business plan
+
+**Owner, 2026-12-02:** *"You should have buyers that offer on what they
+think they can lease the building up for then sell it. Others that want to
+lease it up and hold it forever. Others that will tear it down and build
+retail, others that would build a massive office building, etc. Each should
+have their own unique way of underwriting and they should all try to be
+competitive while still trying to make money. One buyer that will want to
+lease it up should think that they can get higher rents than others, I mean
+there can be so so many variables."*
+
+So a bid is not a shared valuation with a personal margin on top. Each buyer
+looks at the building, picks the plan that is best FOR IT, underwrites that
+plan with its own assumptions, and bids what leaves it its own required
+return — then shades for the competition it sees, no further than still
+making money. The same empty industrial building should draw, for example:
+
+| buyer | its plan | what it underwrites | what it needs |
+|---|---|---|---|
+| value-add / merchant | lease up, sell stabilised | its own rent (some think they can beat the market), its own months to let, TI and leasing cost, the cap it will sell at, years 2-4 | a levered IRR or profit on cost ~15-20% |
+| core-plus / long-term holder | lease up, hold forever | its rent view and growth, lease-up, then a long income stream at its own cost of capital | 6-9% unlevered |
+| owner-user | occupy it | what renting equivalent space would cost it, fit with its operations | its cost of space, not a market return |
+| retail developer | tear down, build retail | its own scheme: demolition, cost, the rent its anchors pay, its timetable | its margin on cost |
+| office developer | tear down, build a big office | its scheme, its height, its pre-leasing belief, cost and time | its margin on cost |
+| land banker | hold the site for later | the option value of waiting | its fund's target over its fund life |
+| vulture | buy cheap from a forced seller | the worst case, a deep discount | 20%+ |
+
+Variables that should differ by firm (traits drawn once per firm or formed
+from what it has seen — not a per-deal dice roll; sourced or [K]-tagged):
+its rent belief per class and submarket (optimists and pessimists; some
+genuinely better leasing teams — `CARE.lease` exists), months to let, TI and
+commission it expects to pay, capex budget, exit cap view, hold period, cost
+of equity and debt, leverage, construction cost (its own crews and
+contractor relationships), build timetable, preferred uses and building
+types, location preferences, portfolio fit and concentration limits, how
+much cash it must deploy and by when, how competitive it is (how far it
+shades toward its limit when it wants a deal).
+
+Competitive but disciplined: a buyer that wants the deal bids closer to its
+limit; none bids past what still earns ITS required return. The spread of
+plans and beliefs is what makes rooms differ — and what gives a seller's
+counter something to work with.
+
+What exists to build on: `valueTo` / `Bidder` / `maxPrice` (`propmarket.ts`
+~343-452) already carries `eqPrem`, `fileSpread`, `lean`, `misShare`,
+`ltvCap`, `builds` and the CARE weights; `beliefSignals` (beliefs.ts: each
+firm's broker comps); the teardown/redevelopment residual for each use
+(`landRead`, `devPencils`, `underwriteDevelopment` with a firm's own
+`firmMargin`); the developers' own outlook and momentum traits
+(`dev.ts makeDeveloper`, `momentumRead`). Today a builder's alternative plan
+collapses to `max(V, v.land)` with one shared land value (see below), and an
+operator's lease-up is the market clock for everyone.
+
 ## What was measured (2026-12-02, main at 9c4458f + #917)
 
 `tools/buyer-variety.mjs` reproduces all of this (`pnpm engine` first). It

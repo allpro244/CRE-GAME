@@ -2,6 +2,8 @@
 
 **The plan to build from is `COMPETITORS_REBUILD_PLAN.md`** (what the new
 competitor system does, what is removed completely, what is kept, the order).
+**Step 0 (the probe) is done — see "Step 0: what the probe found"; step 1,
+the data model for the owner to approve, is `COMPETITORS_DATA_MODEL.md`.**
 This file is the evidence and the owner's words behind it.
 
 **Owner, 2026-12-02:**
@@ -234,6 +236,135 @@ value, one cost, one wait — per lot, not per firm); the only per-firm term
 is `firmMargin(r)` (`rivals.ts:341`), a fixed hash inside its style's
 `MARGIN_BAND`/`SPREAD_BAND`. Same style, same scheme, same shade → the same
 number to the thousand dollars.
+
+## Step 0: what the probe found (2026-12-02, main at 18e83a1)
+
+`tools/buyer-personalities.mjs` (read only; `pnpm engine` first). Nine towns
+(Town, City, Metropolis x three map seeds), each run 24 months, 745
+firm-towns, about 2,900 building bids and 3,000 lot bids. The full output is
+written by `MD=... node tools/buyer-personalities.mjs`; the numbers below are
+from that run. The design built on them is `COMPETITORS_DATA_MODEL.md`.
+
+**1. Who the firms are.** Builders are most of every town and grow with the
+map: merchant 37% and developer 19% of all firms; 59 of 61 firms in a Town
+and 100 of 101 in a Metropolis carry `build > 0` (a pension, a REIT and a
+family office all "build"). The roster does not scale like a real market: a
+Metropolis adds 40 firms over a Town, and 37 of the 40 are merchant builders
+and developers; it still has one cross-border firm, six or seven REITs, about
+seven core funds. 38 firms are named "... Homes" (Dovecote, Albright,
+Okonkwo, Brannigan...). Only 68 of 745 have a fund vehicle.
+
+Inside a style the firms are nearly the same firm. Each style's equity premium
+is one number (merchant 10.0 for all 278, developer 9.0, REIT 6.0, family
+5.0); merchant leverage is 0.80 for all, holds 3 years for all, leasing 1.00
+for all. 94% of merchants and 73% of developers have no trait sheet at all.
+What does differ is noise: the outlook lean is a hash spread across -0.1..+0.8
+inside one style (merchants, p10-p90).
+
+**The sheet does not describe the firm.** For firms with a sheet and 3+
+buildings, the class the sheet likes most is not the class the firm owns most
+in **55%** (143 of 260). Harbor Point Partners (core): sheet favours
+industrial, owns 5 flats, 3 shops, 1 shed. Thorne & Boyle (family): sheet
+favours office, owns 8 flats, 7 sheds, no office.
+
+**2. What each trait does to a bid.** Each of the 26 traits set to 1 and to
+100 on every firm with a sheet, on let, half-empty, empty and worn buildings
+of each class and on vacant lots:
+- **15 of 26 traits move no bid and no room on any tested deal**: prime,
+  edge, scale, quality, build (any value over 0 builds), hold, renovation,
+  distress, assembly, cashOut, capacity, reach, grudge, secrecy, panic.
+  (Some act elsewhere: capacity sets the deal count, hold the sale clock,
+  distress the distressed room; none changes what a firm will pay.)
+- The class traits switch a firm in or out (a hard floor at 15), and do
+  nothing to its price above it.
+- **Leverage** moves a firm's number most (p90 28%), then **underwriting**
+  (p90 8%), which is the misread: `misreadShare` gives each firm a fresh
+  ±8.5% (p10/p90) hash on each building each month. The same firm values the
+  same building 8% differently next month for no reason. That is the largest
+  source of "variety" in a room, and it is dice.
+- Upkeep (= leasing effort) moves a bid p90 2%; discipline under 1%.
+
+**3. Who reaches a building's room.** For every building listed at its
+appraisal and every living firm, the first gate of `bidRound` it fails:
+
+| style | class not in mandate | team full (`dealRoom`) | sheet says no (`fitOf`) | can't fund the floor | bids |
+|---|---|---|---|---|---|
+| merchant | 94% | 4% | — | 2% | 0% |
+| developer | 54% | 11% | 2% | 13% | 19% |
+| core | 15% | **54%** | 14% | 12% | ~0% |
+| family | 16% | **40%** | 18% | 19% | 0% |
+| REIT | **71%** | 7% | 9% | 4% | 1% |
+| owner-user | 27% | 32% | **39%** | 3% | 0% |
+| foreign | 24% | 25% | **46%** | 4% | 0% |
+| opportunistic | — | 41% | — | **46%** | 13% |
+| vulture | — | 31% | 8% | 24% | 35% |
+
+So the institutional cast exists and is kept out by three things: its deal
+count is already used up (a third to a half of core, family, PE and
+opportunistic firms are "team full" at month 24, from `capacity` on the
+1-100 sheet); a REIT's mandate is one class; the sheet's site fit says no.
+The building rooms are **developers 61% of all bids** (1,727 of 2,853), then
+vultures, opportunistic, slumlords. Core funds placed **3 bids** in 468
+rooms; REITs 50; family offices none.
+
+**4. Which plan each bidder prices.** On the sampled buildings 3.8% of bids
+sit on the builder's land floor `max(V, v.land)`, and 11 of 468 rooms are
+all on that one shared number. It is rare overall because empty buildings
+are rare in the sample (96 bids); the owner's six identical bids were exactly
+that case. Everything else prices one plan: hold the income on the market's
+lease-up clock. No firm prices lease-up-and-sell, redevelopment of a
+building, conversion or occupation. In a room the bids are distinct (median
+100% distinct to $1K) only because of the misread hash and the shade.
+
+**5. Bids against limits.** Buildings: walk-away over bid median **1.0%**,
+p75 2.1%, p90 4.9%; half of all bidders under 1% (developers 0.6%). Lots:
+median **0.0%**, 94% under 1%, with a median 58 bidders on a lot. After best
+and final (`finalRound`) the leader is lifted only to the cover, and keeps a
+median **4.0%** of room (p75 10%; at zero in 1% of 468 rooms).
+Today's `counterBid` answer (raw round, before best and final):
+
+| counter over the bid | top bid: accept / "final" / walk | any bid: accept / "final" / walk |
+|---|---|---|
+| +1% | 99% / 1% / 0% | 50% / 50% / 0% |
+| +3% | 71% / 29% / 0% | 17% / 83% / 0% |
+| +5% | 54% / 46% / 0% | 10% / 90% / 0% |
+| +10% | 25% / 31% / 44% | 4% / 6% / 90% |
+| +20% | 0% / 1% / 98% | 0% / 0% / 100% |
+
+A step function: up to the hidden number it accepts, within 5% it stops at
+that number and calls it final, past it walks; once, no counter-offer.
+
+**Not reproduced: "+1% and they ALWAYS walk."** On the street's own rooms a
++1% counter to the top bid is accepted 99% of the time and never walks; to
+any bid, half are accepted and half answer "final" at their number. What the
+owner saw needs a recording of the sale. Candidates the probe did not cover:
+the single offer on a quiet listing (`counterSale`, its own 6% band); a
+retrade offer, written with `max: price` (no room at all); or a lower bidder
+(developers keep 0.6%) answering "final" at a number 0.5% higher, which
+reads like a stop. Either way the rule is a step on one hidden number, and
+the rebuild replaces it (§7 of the data model).
+
+**6. Private holders.** About 215 named holders in every town whatever its
+size (local 706, partnership 534, estate 354, developer 249, institution 104
+over nine towns); a big town just gives each more buildings (a local family
+with 159). A holder record is `id, name, kind, tier, since, note` — **no
+basis, no debt, no heirs, no deadline, no income need.** Its floor is its
+kind's constant (estate 0.87 of ask, institution 0.98, local 0.92...); its
+"readiness" and "attachment" are hashes ±25 round its kind's centre; it
+sells when a monthly hazard (`EXIT_HAZARD`, 2.6-8% a year by kind) says so.
+
+**What the design takes from this** (`COMPETITORS_DATA_MODEL.md`):
+- a firm is a mandate, an edge from its record, beliefs from what it has
+  seen, and a position computed from its books — and 15 traits that do
+  nothing, and the misread hash, go;
+- every firm values every plan its box allows with its own numbers, so a
+  room differs by plan and belief, not by a hash;
+- room limits come from real things (mandate box, team size from staffing,
+  money, concentration), and a firm's capacity is its people, not a trait;
+- the population is computed from the town's stock and real ownership
+  shares, so a Metropolis gains institutions, not 37 more builders;
+- negotiation is a protocol (concession by deadline and carry, terms for
+  price), and holders carry a situation with a basis, a tax bill and a date.
 
 ## Why a 1% counter fails
 

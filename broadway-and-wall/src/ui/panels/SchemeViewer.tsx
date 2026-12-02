@@ -235,7 +235,7 @@ function ground(m: SchemeModel): THREE.Group {
 }
 
 /** Take the last model down: its own geometry goes, the map's materials and shared prop geometry stay. */
-function clearWorld(world: THREE.Group) {
+export function clearWorld(world: THREE.Group) {
   for (const c of [...world.children]) {
     world.remove(c);
     const own = c.userData.ownsMaterials === true;

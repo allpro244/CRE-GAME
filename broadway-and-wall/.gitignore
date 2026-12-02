@@ -29,3 +29,4 @@ test/.opening-screen.*
 
 # Raw downloads for the Manhattan bake (pipeline/manhattan/fetch.py).
 pipeline/manhattan/raw/
+dist-prof/

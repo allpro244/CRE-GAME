@@ -503,3 +503,46 @@ export async function clearAllSaves(): Promise<void> {
     req.onblocked = () => resolve();
   });
 }
+
+// ---------------------------------------------------------------- a save as a file
+
+/**
+ * A SAVE YOU CAN HAND SOMEBODY (owner, 2026-12-02: "how can I export my
+ * save"). The campaign as one JSON file: the same state a named save stores
+ * (households packed as the save packs them), with any typed column written
+ * as base64 so it comes back as the same typed column, not a plain object.
+ */
+const TA_TYPES: Record<string, { new (b: ArrayBuffer): ArrayBufferView }> = {
+  Float64Array, Float32Array, Int32Array, Uint32Array, Int16Array, Uint16Array, Int8Array, Uint8Array, Uint8ClampedArray,
+};
+function b64Of(u8: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export function exportSaveText(state: GameState): string {
+  return JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: Date.now(), state: packHouseholdsForSave(state) }, (_k, val) => {
+    if (ArrayBuffer.isView(val) && !(val instanceof DataView)) {
+      const v = val as unknown as { constructor: { name: string }; buffer: ArrayBuffer; byteOffset: number; byteLength: number };
+      return { __ta: v.constructor.name, b64: b64Of(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
+    }
+    return val;
+  });
+}
+/** Read a file written by exportSaveText into a named save; returns the slot name, or an error. */
+export async function importSaveText(text: string, slot: string): Promise<{ slot?: string; err?: string }> {
+  let doc: { kind?: string; state?: GameState };
+  try {
+    doc = JSON.parse(text, (_k, val) => {
+      if (val && typeof val === "object" && typeof val.__ta === "string" && typeof val.b64 === "string" && TA_TYPES[val.__ta]) {
+        const bin = atob(val.b64); const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return new TA_TYPES[val.__ta](u8.buffer);
+      }
+      return val;
+    });
+  } catch { return { err: "That file is not a save (it would not read)." }; }
+  if (doc?.kind !== "broadway-and-wall-save" || !doc.state) return { err: "That file is not a Broadway & Wall save." };
+  await tx("readwrite", (s) => s.put({ state: doc.state!, savedAt: Date.now() }, slot));
+  return { slot };
+}

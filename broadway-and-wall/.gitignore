@@ -31,3 +31,4 @@ test/.opening-screen.*
 pipeline/manhattan/raw/
 dist-prof/
 dist-fix/
+tools/out/

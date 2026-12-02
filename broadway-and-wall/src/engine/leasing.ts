@@ -5579,7 +5579,18 @@ export function respondLOI(
     // other options with your terms over the most it would pay here finds the
     // runner-up better (that is what its most measures, firmWalkAway); if
     // that building still has the space, it takes it there.
-    if (due && ans.outcome !== "took" && loi.altBbl && runnerUpOpen(next, loi.altBbl, useK)) {
+    // ...ONLY WHEN YOUR COUNTER WAS NOWHERE NEAR (2026-12-02). Every tenant
+    // over its most walked to the runner-up on its answer, so a counter a few
+    // per cent over its opener lost the deal (seed 12007: +3% on the rent, 3
+    // of 5 letters gone after the tour) — while a firm a little past its most
+    // tells the landlord its best and lets it decide (owner, 2026-12-01: "come
+    // back with its best"). It takes the other space when your counter asked
+    // for more than twice the room it had over its opener: a landlord that
+    // far off is not one it expects to meet. Its best is its reservation
+    // (`tenantAnswer`'s counter-back), never under what it offered.
+    const room = Math.max(0, (loi.resNE ?? neOpen) - neOpen);
+    const farOff = neAsk > (loi.resNE ?? neOpen) + room;
+    if (due && ans.outcome !== "took" && farOff && loi.altBbl && runnerUpOpen(next, loi.altBbl, useK)) {
       next.lois = next.lois.filter((l) => l.id !== id);
       loi.termM = openTerm;
       reply("walked", openedAt, openTi, openFree, openBump);

@@ -26,6 +26,27 @@ simulating less of the economy. Find the waste.
   and later PRs. Failed firms still stay in `g.rivals` forever. That is
   suspect 4 below.
 
+## Findings and fixes, 2026-12-02 (PRs #907, #909)
+
+Measured in this container (headless Chromium, no GPU: the map draws in software at ~1 fps, so map timings here are not the owner's).
+
+- **The engine does not slow with age.** `tools/perf-engine.mjs`: 0.8-1.1 s a month from year 1 to 21. A big firm (`tools/perf-play.cjs`, 140 deeds by year 20, map off) takes 1.11 s a month at year 1 and 1.30 s at years 10 and 20.
+- **Suspects 1, 2 and 4 cost almost nothing on a year advance.** With the map off (`?host=unreal`), the page adds under 1 s a year at year 22. The state grows from 8 to 17 MB (24 MB for a big firm) and is copied once each way per span.
+- **What grew was the map, and three page-side faults were fixed:**
+  - A GPU geometry leak in `RealCity.buildDyn`: about 15 geometries a month, 340 → 884 in 36 months (#907).
+  - A whole 3D city left on the map whenever the city grew again while a replant was still building (forced test: 4 layers before, 2 after) (#909).
+  - Autosave every 1.5 s under Play: now the first state of each new game year while the clock runs, and 5 s after the clock stops (#909).
+  - Map animation now pauses while the clock runs (#909).
+- **Engine levers measured and rejected:**
+  - Copy-on-write instead of the monthly clone: the clone is 35 ms of ~1,000 ms (3.5%).
+  - An annual land survey: it was annual once, and that was the fault `test/land-queue-monthly.mjs` guards. Buildings are already appraised annually (`annualAppraisals`).
+  - `Object.values` in the loan walks: no measurable gain.
+  - The profile is flat. The largest pieces are development residuals (~23%), bid rounds (~20%), listing absorption (~17%), land pricing (~16%) and GC (~12%).
+- **Still needed:** the owner's machine.
+  - Ask for a Performance panel screenshot during a slow month, and a save export.
+  - If the map still grows on a real GPU, look at shadow-map updates and reflection-probe captures (`captureReflections`, high quality) as the city grows.
+- `tools/perf-identical.baseline.json` was refreshed to main on 2026-12-02. Check every engine speed change against it.
+
 ## Suspects, in the order I would check them
 
 1. **Shipping the whole state from the worker every month.**

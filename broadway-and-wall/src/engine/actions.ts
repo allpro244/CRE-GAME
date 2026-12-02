@@ -10,7 +10,7 @@ import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk, approachLive } 
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { noiYr, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { noiYr, liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, CONTRACT_CLOSE_M } from "./rivals";
@@ -1116,6 +1116,20 @@ export function assembleLots(
 
   const rec = resolveRec(parcels, next, parent)!;
   const deedsN = siteDeeds(next, parent).length;
+  // A NEW PARCEL IS APPRAISED AS ONE (2026-12-02). The site held the year's
+  // appraisal of the lot it grew from (value.ts annualAppraisals: struck each
+  // January) until the next January, and each folded lot kept its own, so the
+  // owner saw the old lot's number on the new site (owner: "I assembled 5 lots
+  // and it's still the same value as the one I used to assemble it"). A replat
+  // is a new legal parcel and is appraised as one on the day it is recorded.
+  {
+    const ph = next.holdings[parent];
+    if (ph) { ph.yrApprV = Math.round(liveHoldingValue(next, rec, ph, parcels)); ph.yrApprY = Math.floor(next.month / 12); }
+    for (const d of siteDeeds(next, parent)) {
+      if (d === parent || !next.holdings[d]) continue;
+      next.holdings[d].yrApprV = 0; next.holdings[d].yrApprY = Math.floor(next.month / 12);
+    }
+  }
   next.news.unshift({
     q: next.month, kind: "deal",
     text: `Assembled · ${rec.address} · ${deedsN} lots merged into one ${Math.round(rec.lotArea).toLocaleString()} sf site, `

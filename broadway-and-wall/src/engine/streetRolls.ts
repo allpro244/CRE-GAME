@@ -47,7 +47,7 @@ import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, Tenant } from "./types";
 import { START_YEAR } from "./types";
 import { resolveRec, useRentableSf, overallScore, initialCondIdx, useRentPsfYr, useOccupancy, N_BANDS, scoreRentMult, locationRentMult } from "./value";
-import { isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
+import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
 import { gradeOf, paramsOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
 import { rng, rrange, reletMonths, recordDeal, FIRM_PROFILE, turnoverYr, priceLevel12, CONC_DEPTH, SECTOR_LABEL, SF_PER_JOB } from "./market";
@@ -2026,7 +2026,8 @@ function renewInPlace(s: GameState, b: Bld, roll: StreetRoll, t: Tenant, need: n
     t.credit = Math.min(sized, finGrade(tenantFin(s.econ, t))) as Credit;
   }
   const termM = Math.round(chosenTermM(s.econ, t.credit, t.sector));
-  const { face, freeM } = leaseShape(face0, eff, 0, termM, k);
+  // a renewal's free rent: the share of a fit-out it refreshes (tenantMarket.ts leaseShape)
+  const { face, freeM } = leaseShape(face0, eff, 0, termM, k, renewalRefreshShare((m - (t.fitM ?? t.startM)) / 12));
   t.rentPsf = +face.toFixed(2);
   t.endM = m + termM + Math.max(0, freeM);   // the free months on top of the term
   t.freeUntilM = freeM > 0 ? m + freeM : undefined;

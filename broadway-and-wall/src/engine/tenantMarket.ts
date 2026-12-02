@@ -966,12 +966,23 @@ export function freeCeilM(termM: number, k: string): number {
  * at half the post carried 29 months free, and street office leases a median
  * 3.0 months a year (25% of term), twice the glut band.
  */
-export function leaseShape(face0: number, eff: number, tiPerYr: number, termM: number, k: string): { face: number; freeM: number } {
+/**
+ * ...A RENEWAL'S FREE RENT IS A FRACTION OF A NEW LEASE'S (owner, 2026-12-02:
+ * "concessions on renewal in regards to TI and free rent should be much less
+ * than a new direct lease"). A new tenant's free months pay for the months it
+ * holds a lease on space it is moving into and fitting out; a sitting tenant
+ * moves nothing and fits out only what it refreshes. So a renewal's ceiling is
+ * the new lease's times the share of a fit-out the renewal refreshes
+ * (`freeShare`: leasing.ts renewalRefreshShare, 0.15 for a recent fit-out
+ * rising to 0.5 at a decade, the same share its allowance takes), and the rest
+ * of the package comes off the face. 1 for a new lease.
+ */
+export function leaseShape(face0: number, eff: number, tiPerYr: number, termM: number, k: string, freeShare = 1): { face: number; freeM: number } {
   const need = eff + Math.max(0, tiPerYr);
   if (!(face0 > 0) || need >= face0 || !(termM > 0)) return { face: face0, freeM: 0 };
   const share = 1 - need / face0;
   const freeM = Math.max(0, Math.min(termM - 1, Math.round(termM * share)));
-  const ceilM = freeCeilM(termM, k);
+  const ceilM = Math.floor(freeCeilM(termM, k) * Math.max(0, Math.min(1, freeShare)) + 1e-9);
   if (freeM <= ceilM) return { face: face0, freeM };
   // the ceiling binds: free rent at the ceiling, the rest off the face
   return { face: need / (1 - ceilM / termM), freeM: ceilM };

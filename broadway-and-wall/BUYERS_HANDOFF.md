@@ -27,6 +27,41 @@ mechanism belongs (a firm's own taste and beliefs drawn once are allowed —
 "agents' own taste draws"), no constant tuned to make a chart look right.
 `AGENTS.md` for the workflow (small PRs to main, run the course check).
 
+## Direction (owner, 2026-12-02): start competitors over from scratch
+
+*"There could be a mix of buyers, personalities, traits, so many things. I
+think I want to completely start from scratch with how competitors work."*
+
+What that means, as agreed in the conversation:
+
+- **Rebuild from scratch: how a competitor THINKS** — who it is, what it
+  believes, how it finds and underwrites a deal, what it bids, how it
+  negotiates, builds, holds and sells. Today that is ~11 fixed `style`
+  labels driving tables (`paramsOf`, `styleHunt`, `MARGIN_BAND`,
+  `SPREAD_BAND`, CARE weights), a few traits on top, and decisions often
+  taken on monthly hazards or hashed clocks.
+- **Keep: its books and plumbing** — cash, loans and the loan book
+  (`s.cityLoans`, BANKING.md), deeds, marks, the money ledger and `mleg`
+  legs, the deed tape. That is most of `rivals.ts` (7,605 lines; 27 engine
+  files import it), and `conserve` / `money-audit` verify it every month.
+  The new mind sits on top of it.
+- **It is PARITY_PLAN.md done properly** (owner, 2026-11-06: one rulebook;
+  each month a firm lists what it could do, values each option with its own
+  beliefs, money and temperament, and acts on the best; "nothing scripted").
+- **Order:** (0) the probe below; (1) a design document for the owner to
+  approve BEFORE code — every firm a MIX, not one of 11 types: a capital
+  source (pension, family money, PE fund, REIT, owner-user, merchant
+  builder) x a strategy (lease-up-and-sell, lease-up-and-hold, redevelop,
+  land bank, distress) x its own skills (leasing, building, managing) x its
+  own beliefs (rents, caps, costs — formed from what it has seen) x its own
+  constraints (cash, leverage, fund life, deployment deadline,
+  concentration); every decision through that firm's own underwriting of
+  its own plan; negotiation answered from its own position; (2) build it
+  beside the old, switch decision by decision — bids first, then counters,
+  then building, then holding and selling — each switch measured on the five
+  50-year towns, `conserve` and `money-audit`, deleting the old style tables
+  as each decision moves.
+
 ## The owner's spec: every buyer prices ITS OWN business plan
 
 **Owner, 2026-12-02:** *"You should have buyers that offer on what they

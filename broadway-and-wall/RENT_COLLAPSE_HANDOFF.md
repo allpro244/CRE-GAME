@@ -397,3 +397,30 @@ which puts the first cycle in step across towns; the Great City opens looser
 than its long run and busts anyway, so that is a synchroniser, not the
 cause. Damping any of this would be tuning a behavioural constant to calm a
 chart. Left as is.
+
+Five 50-year runs, after the cap fix (fix2) against this fix (fix4), `node tools/rent-collapse.mjs compare fix2 fix4` (years = months both have):
+
+| run | yrs | class | fix2: cap range | fix4: cap range | fix2: worst 3-yr real fall | fix4: worst 3-yr real fall | fix2: real rent, end/start | fix4: real rent, end/start |
+|---|---|---|---|---|---|---|---|---|
+| city-4 | 50 | office | 6.2-10.2% | 6.3-9.8% | -29% | -27% | 0.92 | 1.25 |
+| city-4 | 50 | retail | 5.8-9.8% | 6.3-9.9% | -15% | -14% | 1.29 | 1.10 |
+| city-4 | 50 | multifamily | 5.3-8.6% | 5.9-9.1% | -20% | -20% | 1.45 | 1.53 |
+| city-4 | 50 | industrial | 5.7-9.2% | 6.4-9.8% | -16% | -17% | 1.03 | 0.90 |
+| metro-0 | 49 | office | 5.8-9.0% | 5.8-8.8% | -46% | -46% | 0.60 | 0.58 |
+| metro-0 | 49 | retail | 5.1-8.7% | 4.9-8.9% | -13% | -10% | 1.09 | 0.87 |
+| metro-0 | 49 | multifamily | 4.9-8.1% | 4.7-8.5% | -37% | -23% | 0.89 | 0.88 |
+| metro-0 | 49 | industrial | 5.0-7.9% | 4.9-8.0% | -17% | -14% | 1.17 | 1.07 |
+| metro-1 | 50 | office | 4.9-7.3% | 5.4-7.2% | -41% | -30% | 0.75 | 0.74 |
+| metro-1 | 50 | retail | 3.7-7.1% | 4.6-6.5% | -18% | -15% | 1.03 | 1.12 |
+| metro-1 | 50 | multifamily | 3.7-6.9% | 4.5-6.7% | -32% | -23% | 1.20 | 1.28 |
+| metro-1 | 50 | industrial | 3.5-7.0% | 4.0-7.2% | -16% | -17% | 1.00 | 1.07 |
+| metro-2 | 46 | office | 5.7-9.8% | 5.9-9.5% | -38% | -40% | 0.64 | 0.66 |
+| metro-2 | 46 | retail | 5.8-8.6% | 5.7-8.9% | -13% | -15% | 1.19 | 1.00 |
+| metro-2 | 46 | multifamily | 5.3-8.7% | 5.3-9.1% | -24% | -25% | 0.82 | 0.95 |
+| metro-2 | 46 | industrial | 5.7-8.4% | 5.7-9.1% | -17% | -27% | 0.87 | 0.73 |
+| giant-3 | 32 | office | 7.1-9.8% | 7.5-9.4% | -34% | -40% | 0.75 | 0.81 |
+| giant-3 | 32 | retail | 6.7-9.1% | 7.2-9.3% | -11% | -11% | 1.01 | 0.92 |
+| giant-3 | 32 | multifamily | 6.8-8.7% | 6.8-8.7% | -26% | -15% | 1.18 | 1.66 |
+| giant-3 | 32 | industrial | 6.6-9.0% | 7.1-9.3% | -12% | -20% | 1.08 | 1.09 |
+
+No apartment fall over 25% in three years is left in any of the five runs.

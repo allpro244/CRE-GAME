@@ -61,6 +61,9 @@ real browser start. The Unreal project lives in `unreal/`.
 - Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
 - Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.
 - Rents by asset class collapsing (50-year runs, find the cause): `broadway-and-wall/RENT_COLLAPSE_HANDOFF.md`.
+- Buyers all think alike / selling negotiation feels scripted / builder firms as buyers: `broadway-and-wall/BUYERS_HANDOFF.md`.
+- The competitor rebuild (what the new system does, what is removed, what is kept, the order): `broadway-and-wall/COMPETITORS_REBUILD_PLAN.md`.
+- Its step 1 data model (firm, plan library, negotiation, holders; for the owner to approve before engine code): `broadway-and-wall/COMPETITORS_DATA_MODEL.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.

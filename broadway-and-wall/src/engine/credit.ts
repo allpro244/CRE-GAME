@@ -335,10 +335,12 @@ function lineSizing(s: GameState, parcels: ParcelTable): {
   // A GAME-DESIGN FLOOR, stated as one, in the shape a relationship bank's
   // revolver takes: a share of the equity in the deeds it can look to (the
   // buildings' value over their own mortgages, and the dirt), 30% when credit
-  // is open, falling to 10% at the deepest crunch the cut reaches. Being a
-  // share of equity, it never lends past the deeds themselves.
+  // is open, falling to 10% at the deepest crunch the cut reaches.
   const floorShare = 0.10 + 0.20 * Math.max(0, Math.min(1, (k - 0.35) / 0.65));
-  const floor = floorShare * (b.equity + b.land);
+  // ...and never past the leverage covenant: the floor stands in for the
+  // income test (what a cash-poor owner with equity was failing), not for
+  // the loan-to-value ceiling the facility is written on (test/covenant-ltv.mjs)
+  const floor = Math.min(floorShare * (b.equity + b.land), Math.max(0, room));
   const tested = Math.min(room, serviceable);
   const limit = Math.max(0, Math.round(Math.max(tested, floor)));
   return { gav: b.gav, debt: b.debt, lev, cut: k, limit, binding: floor > tested ? "equity" : room <= serviceable ? "leverage" : "coverage" };

@@ -544,11 +544,25 @@ function reviewAskByPatience(L: LandlordAsk, e: Econ, k: Comm, mkt: number, opts
   if (!(L.a > 0) || !Number.isFinite(L.a)) L.a = comps > 0 ? comps : 1;
   if (!(L.t > 0)) L.t = searchMonths(k);
   const toComps = comps > 0 ? (Math.log(comps) - Math.log(L.a)) * pull : 0;
+  // THE GOING PACKAGE COMES WITH THE ASK (2026-12-02). The face is read off
+  // the comps' face (`compsFace`), and the comps' face carries the town's
+  // package: the free months and fit-out that took it down to the effective
+  // rent the market is measured at. A landlord posting the comps' face with no
+  // package posted the effective rent the package was there to cut — every
+  // shop ask sat a median 7% over the most a shop would pay (seed 12007, year
+  // 2-3 signings: post 1.10-1.17x the market, the shop's ceiling 1.02-1.09x),
+  // so every option was a loss to the firm, the least-bad was the cheapest
+  // space, and the town's best streets stood emptiest (16-20% against 8-10%).
+  // A listing offers the market's package (compsPackage) as a matter of
+  // course; its own evidence moves it from there.
+  const pkg = compsPackage(e, k);
   let d = 0;
   if (opts.darkM !== undefined && opts.darkM <= L.t) {
     // (no pull up to the comps on space that has only not yet failed to let: see `reviewAsk`)
     d += (opts.infl12 / 12) * months;
+    L.c += (pkg - L.c) * pull;
   } else if (opts.darkM !== undefined) {
+    if (L.c < pkg) L.c = pkg;
     d += Math.min(0, toComps);
     const push = Math.min(3, (opts.darkM - L.t) / Math.max(1, L.t)) * (opts.stressed ? STRESS_MOVE : 1) * months;
     // the face takes its share of the cut (FACE_SHARE), the package the rest
@@ -560,7 +574,7 @@ function reviewAskByPatience(L: LandlordAsk, e: Econ, k: Comm, mkt: number, opts
     else if (!opts.holdFace) d -= CUT_DEEP * push / 3;
   } else {
     d += (opts.infl12 / 12) * months;
-    L.c *= 1 - pull;
+    L.c += (pkg - L.c) * pull;
   }
   L.c = Math.max(0, Math.min(PKG_MAX, L.c));
   L.a = +(L.a * Math.exp(Math.max(-0.2, Math.min(0.2, d)))).toFixed(2);

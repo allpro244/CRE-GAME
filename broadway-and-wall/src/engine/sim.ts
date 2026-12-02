@@ -2016,7 +2016,25 @@ export type AttentionItem = {
   critical?: boolean;
 };
 
+/**
+ * ONCE PER STATE (perf, 2026-12-02). The docket, the map's HUD, the at-risk
+ * banner and Play's stop rule each ask for the list on the same state, every
+ * month, and it walks every deed's debt (balloonLadder) to answer. The list is
+ * a pure read of the state and the parcel table, and a state is never edited
+ * once the page holds it, so it is worked out once per state and table and a
+ * fresh array of the same items handed to each caller. The month is in the key
+ * because a Year or Skip run ticks ONE working state in place and asks again
+ * after every month (advanceUntilAttention): same object, a new month.
+ */
+const ATTN_MEMO = new WeakMap<GameState, { parcels: ParcelTable | null | undefined; month: number; items: AttentionItem[] }>();
 export function attentionItems(s: GameState, parcels?: ParcelTable | null): AttentionItem[] {
+  const hit = ATTN_MEMO.get(s);
+  if (hit && hit.parcels === parcels && hit.month === s.month) return hit.items.slice();
+  const items = attentionItemsOf(s, parcels);
+  ATTN_MEMO.set(s, { parcels, month: s.month, items });
+  return items.slice();
+}
+function attentionItemsOf(s: GameState, parcels?: ParcelTable | null): AttentionItem[] {
   const out: AttentionItem[] = [];
   const addr = (bbl: string) => parcelAddr(s, bbl, parcels);
   // YOUR BANK FAILED WITH YOUR MONEY IN IT. The single largest one-day loss a

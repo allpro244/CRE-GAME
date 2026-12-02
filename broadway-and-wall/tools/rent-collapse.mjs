@@ -56,6 +56,9 @@ if (mode === "run") {
         // what the Economy page shows as "Effective (landlord's net)": effective less the opex and tax the landlord pays
         // the cap read's evidence: the deals alone, how many, the window, buyers' debt cost (propmarket.ts tickCapRead)
         capRaw: r4(e.capRead?.[k]?.raw), capN: e.capRead?.[k]?.n ?? null, capWin: e.capRead?.[k]?.win ?? null, capDebt: r4(e.capRead?.[k]?.debt), capTrades: e.capRead?.[k]?.trades ?? null,
+        // what a builder reads: the feet under way, the demand trend it extrapolates (a share a month), the vacancy it forecasts at delivery
+        pipe: Math.round(e.pipeline?.[k] ?? 0), trend: e.classDrvTrend?.[k] !== undefined ? +e.classDrvTrend[k].toFixed(5) : null,
+        fwd: E.forwardVacancy ? r4(E.forwardVacancy(e, k)) : null,
         net: r4(E.netEquivalentRent(e, k, e.effRentIdx?.[k] ?? e.rentIdx?.[k])), opex: r4(E.classExpensePsf(e, k, e.effRentIdx?.[k] ?? e.rentIdx?.[k]).total) };
       // what was SIGNED this month
       if (k === "multifamily") {

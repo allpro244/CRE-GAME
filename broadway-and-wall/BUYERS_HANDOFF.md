@@ -180,6 +180,35 @@ pushed) never enters, and every firm answers by the same rule.
 
 ## The plan (owner agreed with the direction; scope of step 1 to confirm)
 
+**Owner, 2026-12-02: probe the personalities first and revamp how they work
+before anything else.** So step 0 comes before any engine change:
+
+0. **A personality probe** (`tools/buyer-personalities.mjs`, extending
+   `tools/buyer-variety.mjs`). Read only; no engine change. It answers:
+   - **The inventory.** Every firm in a town (several seeds and sizes): its
+     style and every trait that reaches a bid — `paramsOf(r)` (build,
+     classes, CARE weights, sheet), `bidderOf` (eqPrem, fileSpread, lean,
+     misShare, ltvCap, builds), `firmMargin`, beliefs (beliefs.ts), cash,
+     line, purse, fund life. One table: what each style actually is in
+     numbers, and how much firms of one style differ from each other.
+   - **What each trait does to a bid.** On a fixed set of deals (a full
+     building, a half-empty one, an empty one, a teardown, a vacant lot; each
+     class), take one firm and move one trait at a time across its range:
+     how far its `maxPrice` moves. A trait that moves nothing is decoration.
+   - **Who reaches the room, and who is filtered out where.** For each deal,
+     every living firm: did it pass `dealRoom`, `fitOf`, `pursuits` /
+     `wouldKeep`, `rivalCanClose`, its purse? Why core funds, REITs, family
+     offices and owner-users never bid on a building (today they appear in
+     none of 116 rooms).
+   - **Which plan each firm is pricing** (hold the income, lease up, the
+     land floor `max(V, v.land)`), and the share of rooms where every bidder
+     is on the same shared number.
+   - **How a room's bids sit against each bidder's limit** (today: a median
+     1.0% on buildings, 0.2% on lots).
+   Write the results here, then design the revamp from them: which
+   personalities exist, which should (the owner's table below), and what
+   each one's own underwriting is.
+
 1. **Builders out of the building buyer pool** (small PR). Merchant
    builders / developers bid on land and teardown sites only (owner to
    confirm (a) or (b) above). Drop "Homes" from `BUILDER_KIND`. Measure:

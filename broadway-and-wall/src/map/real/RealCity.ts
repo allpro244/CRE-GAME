@@ -8119,6 +8119,37 @@ export class RealCityLayer {
    * among its real neighbours, at its real height — and redrawn on every
    * change. Cleared when the desk closes or the ground breaks.
    */
+  /**
+   * A FACADE, AS A PICTURE, for the Build desk's cards and colourways: the
+   * elevation's own painted tile (two bays by two floors, stored upside down
+   * for the GPU) turned the right way up and laid four bays wide at the
+   * family's real bay and floor proportions. Made once per elevation; looks
+   * only. Empty when the elevation has no painted tile.
+   */
+  private thumbs = new Map<string, string>();
+  facadeThumb(key: string): string | null {
+    const hit = this.thumbs.get(key);
+    if (hit !== undefined) return hit || null;
+    let url = "";
+    try {
+      const f = this.families[key];
+      const img = f?.mat.map?.image as HTMLCanvasElement | undefined;
+      if (f && img && img.width > 0) {
+        const W = 128, bay = W / 4, floor = bay * (f.floorH / Math.max(0.5, f.bayW));
+        const c = document.createElement("canvas");
+        c.width = W; c.height = Math.round(Math.min(150, Math.max(56, floor * 3)));
+        const g = c.getContext("2d");
+        if (g) {
+          g.translate(0, c.height); g.scale(1, -1);
+          for (let y = 0; y < c.height; y += floor * 2) for (let x = 0; x < W; x += bay * 2) g.drawImage(img, x, y, bay * 2, floor * 2);
+          url = c.toDataURL("image/png");
+        }
+      }
+    } catch { url = ""; }
+    this.thumbs.set(key, url);
+    return url || null;
+  }
+
   /** The forms this lot takes at this height, measured against the plain block (the Build desk's Form row in the browser). */
   formsOn(bbl: string, floors: number, cov: number, cls: string, year: number): { key: string; name: string; blurb: string; retained: number; skin: number }[] {
     const lot = this.siteRing(bbl, this.deeds);

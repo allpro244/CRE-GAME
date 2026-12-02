@@ -232,12 +232,66 @@ start-time probe, and a rebuilt playable for the owner.
 - **Scope.** Private holders, lenders and tenants also negotiate; they come
   after the competitors work, on the same protocol.
 
-## 7. Decisions for the owner
+## 7. The owner's decisions (2026-12-02)
 
-1. Builders: bid on land and teardown sites only (recommended), or out of
-   the buyer list entirely?
-2. Firms per town: keep today's counts, or set them from the real ownership
-   mix by market size (recommended)?
-3. How much of a firm's mind the player may read: its mandate and record
-   (recommended), or also its beliefs?
-4. Private holders: same rebuild after the competitors (recommended), or now?
+1. **No home builders among the city's competitors.** *"Home builders should
+   not exist in the city as competitors. That's not a developer. HOME
+   BUILDER, key word Home, not apartment developer."* Investigated: the
+   single-family house builders (`homes.ts`, `s.homes.builders`) live only on
+   the region map's plats, buying finished lots, and are not in the city's
+   firm roster; the city's "Homes" firms are commercial builders named off
+   `BUILDER_KIND` (`dev.ts:291`, which includes "Homes") and one hand-named
+   opening firm (`rivals.ts:168` "Dovecote Homes", a family landlord). So:
+   no city competitor may be or be named as a home builder — "Homes" leaves
+   the builder names and Dovecote is renamed; no firm's mandate is
+   single-family homebuilding. The region map's house builders stay as the
+   buyers of the player's plat lots (the October 2026 land-developer design)
+   unless the owner says otherwise. Builders in the city keep bidding on
+   land and teardown sites (their business), not on finished buildings.
+2. **Firms per town from the real ownership mix by market size: yes.**
+3. **The player can see everything** — a firm's mandate, record AND
+   beliefs (its rent, cap and cost views, its plans for a building).
+4. **Private holders: rebuild them too, second.** Investigated (below, §8).
+
+## 8. Private holders (owners.ts, acquire.ts)
+
+**How they work today.** Most of the city (~900 buildings in a City against
+the firms' few hundred) belongs to a register of named holders derived by
+hash from the deeds — estate, institution, partnership in dispute,
+developer, local family, lender's receiver — banded by size so the towers
+sit on a few major holders (a power law; good). They:
+- never buy, never borrow on their own account, and do not run their
+  buildings (the street's building-level landlord model does);
+- come to market on a dice roll: one holder a month is tested against an
+  exit hazard by kind, scaled by a hashed 1-100 "readiness"
+  (`tickHolders`);
+- carry a 1-100 sheet — attachment, ask premium, memory, readiness — each
+  the kind's centre ±25 by hash (`holderSheet`);
+- negotiate a sale to the player off a hard-coded table per kind
+  (`acquire.ts` SELLERS: floor as a share of the ask — estate 0.87,
+  institution 0.98, local 0.92 …; 2-4 rounds; a monthly "dawdle" chance),
+  capped by the best bid a firm would make (their outside option, named —
+  good); the rounds converge, which is better than selling to firms today;
+- remember the player across their whole book (`offend`, `credit`,
+  `relMult`) — good.
+
+**The rebuild (after the competitors' bidding and negotiation).** Same mind,
+smaller plan set (hold, sell, refinance, renovate):
+- Each holder is a situation in real units, not a kind and a sheet: an
+  estate has heirs, an estate-tax bill and executors with a deadline; a
+  partnership two partners and a buy-sell clause; an institution a fund life
+  and a mandate; a family its principals' ages, succession and attachment; a
+  receiver a servicer's clock. Reasons to sell come from that — an estate
+  settling, a fund ending, a loan maturing, a partner wanting out — computed,
+  not a monthly hazard.
+- Their reservation is their own value of keeping the building (the "hold as
+  is" plan, §2.4) plus the tax and costs of selling; attachment is a real
+  premium only where the holder has a reason for one (a family's founding
+  building). The SELLERS floor table and the 1-100 holder sheet go.
+- One negotiation protocol for everyone (§2.7): the player selling to a
+  firm, the player buying from a family, firms dealing with each other.
+- Keep: the named register by deed, the size banding, and the memory of how
+  the player treated them.
+- Order: holders as SELLERS move with step 5 (the negotiation protocol —
+  they are the other side of most deals); their own decisions (when to sell,
+  refinance, renovate) after step 6.

@@ -29,3 +29,4 @@
 .row-menu-item.row-menu-on { font-weight: 600; }
 
 .book-exposure-links { display: flex; justify-content: flex-end; gap: 14px; margin-top: 4px; font-size: 12px; }
+.app .book-wrap { max-width: 100%; overflow-x: auto; }

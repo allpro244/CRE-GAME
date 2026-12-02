@@ -424,3 +424,15 @@ Five 50-year runs, after the cap fix (fix2) against this fix (fix4), `node tools
 | giant-3 | 32 | industrial | 6.6-9.0% | 7.1-9.3% | -12% | -20% | 1.08 | 1.09 |
 
 No apartment fall over 25% in three years is left in any of the five runs.
+
+## Round 3 (2026-12-02): the opening's cranes
+
+The opening's starts were decided before the households found the flats' rent (sim.ts firstListings: seedOpeningPipeline ran before growOpeningHouseholds), so every builder underwrote the cost-solved rent: the large towns opened with 5-7% of their flats under construction and 25-45 deliveries in year one. Now decided after: 0.5-2.6% of flats, office and industrial unchanged. First three years, flats (fix4 before, fix5 after):
+
+| town | stock growth yrs 0-3 | peak vacancy |
+|---|---|---|
+| City | +3.4% -> +0.1% | 8.6% -> 5.8% |
+| Metro-0 | +5.5% -> +0.7% | 9.6% -> 7.8% |
+| Metro-1 | +8.8% -> +1.5% | 9.0% -> 6.4% |
+| Metro-2 | +5.0% -> +1.0% | 7.5% -> 7.1% |
+| Great City | +3.2% -> +0.6% | 8.1% -> 7.3% |

@@ -7,9 +7,10 @@
 // term: a 45-month office letter at half the post carried 29 months free
 // (seed 12007, 1 Concord Ave), and street office leases a median 3.0 months a
 // year. Asserts:
-//   (i)   the shape keeps the deal's effective rent: face x (1 - free/term)
+//   (i)   the shape keeps the deal's effective rent: face x term/(term+free)
 //         - TI a year == eff, to within one month's rounding of free rent
-//   (ii)  a package inside the ceiling is bit-identical to the old rule
+//         (free rent runs on top of the term, PR #902: tenantMarket.ts paidShare)
+//   (ii)  a package inside the ceiling is bit-identical to the uncapped rule
 //   (iii) a deep deal gets the ceiling's free months and a face under the post
 //   (iv)  the street (signAt, renewInPlace) and the letter desk (letterTerms)
 //         are one rule: same inputs, same face and free months
@@ -24,8 +25,8 @@ const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE)
 let bad = 0;
 const fail = (msg) => { bad++; console.log(`  FAIL  ${msg}`); };
 const ok = (msg) => console.log(`  OK    ${msg}`);
-// the rule before the ceiling, verbatim
-const oldFree = (face, eff, termM) => (!(face > 0) || eff >= face) ? 0 : Math.max(0, Math.min(termM - 1, Math.round(termM * (1 - eff / face))));
+// the rule without the ceiling: the free months that net eff with the whole term paid after them
+const oldFree = (face, eff, termM) => (!(face > 0) || eff >= face) ? 0 : Math.max(0, Math.round(termM * (face / eff - 1)));
 
 console.log("\nLEASE SHAPE — free rent ceiling, face cut past it\n");
 const K = ["office", "retail", "industrial"];
@@ -44,7 +45,7 @@ for (const k of K) if (!(E.FREE_MAX_YR[k] > 0)) fail(`FREE_MAX_YR.${k} missing`)
     // (i): the effective rent the lease nets, against the deal's. Inside the
     // ceiling the old rounding of a month stands; past it the face is solved
     // exactly.
-    const nets = face * (1 - freeM / termM) - tiYr;
+    const nets = face * E.paidShare(termM, freeM) - tiYr;
     const tol = face0 / termM / 2 + 1e-9;
     worstEff = Math.max(worstEff, Math.abs(nets - eff) / tol);
     const old = oldFree(face0, eff + tiYr, termM);
@@ -58,8 +59,8 @@ for (const k of K) if (!(E.FREE_MAX_YR[k] > 0)) fail(`FREE_MAX_YR.${k} missing`)
   }
   if (worstEff > 1) fail(`effective rent drifts more than a month's rounding (worst ${worstEff.toFixed(2)} of the tolerance)`);
   else ok(`(i) every shape nets the deal's effective rent (worst ${(worstEff * 100).toFixed(0)}% of half a month's rent)`);
-  if (worstOld) fail(`(ii) ${worstOld} of ${nIn} in-ceiling packages differ from the old rule`);
-  else ok(`(ii) ${nIn} packages inside the ceiling are bit-identical to the old rule`);
+  if (worstOld) fail(`(ii) ${worstOld} of ${nIn} in-ceiling packages differ from the uncapped rule`);
+  else ok(`(ii) ${nIn} packages inside the ceiling are bit-identical to the uncapped rule`);
   if (overCeil) fail(`(iii) ${overCeil} shapes carry more free rent than the ceiling`);
   else if (faceUp) fail(`(iii) ${faceUp} shapes raised the face over the post`);
   else ok(`(iii) ${nCut} deep packages take the ceiling's free months and the rest off the face`);
@@ -72,7 +73,7 @@ for (const k of K) if (!(E.FREE_MAX_YR[k] > 0)) fail(`FREE_MAX_YR.${k} missing`)
   const termM = 45, face0 = 37.72, ti = 10, ne = 13.41;
   const t = E.letterTerms(face0, ne, ti, termM, "office");
   const ceil = termM / 12 * E.FREE_MAX_YR.office;
-  const nets = t.rentPsf * (1 - t.freeM / termM) - ti / (termM / 12);
+  const nets = t.rentPsf * E.paidShare(termM, t.freeM) - ti / (termM / 12);
   if (t.freeM > ceil || !(t.rentPsf < face0) || Math.abs(nets - ne) > 0.02) fail(`1 Concord Ave letter: free ${t.freeM} (ceiling ${ceil.toFixed(1)}), face ${t.rentPsf} (post ${face0}), nets ${nets.toFixed(2)} vs ${ne}`);
   else ok(`1 Concord Ave letter: ${t.freeM} months free on ${termM} (was 29), face $${t.rentPsf} under the $${face0} post, nets $${nets.toFixed(2)} (deal $${ne})`);
 }

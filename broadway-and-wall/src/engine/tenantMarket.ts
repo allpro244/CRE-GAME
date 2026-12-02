@@ -980,12 +980,28 @@ export function freeCeilM(termM: number, k: string): number {
 export function leaseShape(face0: number, eff: number, tiPerYr: number, termM: number, k: string, freeShare = 1): { face: number; freeM: number } {
   const need = eff + Math.max(0, tiPerYr);
   if (!(face0 > 0) || need >= face0 || !(termM > 0)) return { face: face0, freeM: 0 };
-  const share = 1 - need / face0;
-  const freeM = Math.max(0, Math.min(termM - 1, Math.round(termM * share)));
   const ceilM = Math.floor(freeCeilM(termM, k) * Math.max(0, Math.min(1, freeShare)) + 1e-9);
+  // the free months that net `need` with the term paid in full after them:
+  // term / (term + free) = need / face  ->  free = term * (face / need - 1)
+  const freeM = need > 0 ? Math.max(0, Math.round(termM * (face0 / need - 1))) : Infinity;
   if (freeM <= ceilM) return { face: face0, freeM };
   // the ceiling binds: free rent at the ceiling, the rest off the face
-  return { face: need / (1 - ceilM / termM), freeM: ceilM };
+  return { face: need / paidShare(termM, ceilM), freeM: ceilM };
+}
+
+/**
+ * THE SHARE OF A LEASE'S MONTHS THAT PAY RENT. Free rent runs before the term
+ * and lengthens the lease (owner, 2026-12-01, PR #902: a five-year lease with
+ * five months free runs 65 months and pays 60), so a face rent nets
+ * face x term / (term + free) over the lease. Every effective rent reads this
+ * one share; they all still read the old 1 - free / term (the free months
+ * inside the term), which netted the landlord more than the deal it priced
+ * and put the comps under what was signed (RENT_COLLAPSE_HANDOFF.md).
+ * [D: a definition.]
+ */
+export function paidShare(termM: number, freeM: number): number {
+  const t = Math.max(1, termM);
+  return t / (t + Math.max(0, freeM));
 }
 
 // ---------------------------------------------------------------- the read-out

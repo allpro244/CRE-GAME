@@ -249,6 +249,23 @@ metros (metro-0 $41.8 → $16.8 in opening dollars) while office stock grows
 finding 2 make building pencil and are the first suspect. Re-measure after
 the cap fix before classifying.
 
+**Checked after the cap fix (metro-2, 35 years): the office busts stay**
+(real -26% to -38% within three years, four times), so they are not the cap
+read. Two leads tested and rejected:
+- *Asks follow the comps down (a ratchet).* New office leases sign 6-10%
+  ABOVE last month's asking index on average in every run, not below; the
+  gap is the index being a filtered geometric mean of the deals
+  (tenantMarket.ts `filteredReadOut`, log comps) against a probe that averaged
+  them by feet arithmetically, half the deals' log variance apart. No drift.
+- *Flats sign under their index* (4-10%): selection, the cheaper blocks let
+  first; the index is the asks by feet.
+What is left is a thin market (1-6 new office leases a month in a
+Metropolis, signed face scattered $20-55 round a $35-48 index) meeting
+supply waves; the year-18 bust in metro-2 moved real rent -34% on vacancy
+8.7 -> 11.5%. Real markets with this few deals do print like this; smoothing
+it would be tuning. Still open: why office stock grows 50% over 50 years on
+flat employment (re-measure on all five seeds after the cap fix).
+
 ### 6. A rate-cut apartment spike — open, probably real
 
 city-4 years 38.9-40.3: flats asking +22% in 12 months ($58.8 → $72) as the
@@ -263,3 +280,43 @@ rent (`mainRent`), not recorded in the first runs; the after-runs record it.
   pay the cost of a move to leave; it closes within ~2 years.
 - Industrial real -25% (city-4 year 27.5): vacancy 2.8 → 10.6%, a demand
   dip on a 2% vacancy market; recovers.
+
+## Results after the fixes (five seeds, before = main at e13f85b, after = both fixes)
+
+`node tools/rent-collapse.mjs compare base fix2` (years = months both runs have):
+
+| run | yrs | class | base: cap range | fix2: cap range | base: worst 3-yr real fall | fix2: worst 3-yr real fall | base: real rent, end/start | fix2: real rent, end/start |
+|---|---|---|---|---|---|---|---|---|
+| city-4 | 50 | office | 6.8-10.0% | 6.2-10.2% | -23% | -29% | 1.68 | 0.92 |
+| city-4 | 50 | retail | 6.1-10.5% | 5.8-9.8% | -16% | -15% | 1.11 | 1.29 |
+| city-4 | 50 | multifamily | 5.4-10.3% | 5.3-8.6% | -24% | -20% | 1.71 | 1.45 |
+| city-4 | 50 | industrial | 6.7-9.0% | 5.7-9.2% | -27% | -16% | 0.93 | 1.03 |
+| metro-0 | 40 | office | 5.4-9.3% | 5.8-9.0% | -35% | -46% | 0.50 | 0.44 |
+| metro-0 | 40 | retail | 5.0-10.5% | 5.1-8.7% | -14% | -13% | 1.12 | 1.10 |
+| metro-0 | 40 | multifamily | 4.7-11.2% | 4.9-8.1% | -29% | -37% | 0.83 | 1.02 |
+| metro-0 | 40 | industrial | 1.6-10.9% | 5.0-7.9% | -16% | -17% | 1.05 | 1.13 |
+| metro-1 | 43 | office | 4.6-9.7% | 4.9-7.3% | -39% | -41% | 0.51 | 0.66 |
+| metro-1 | 43 | retail | 3.8-9.3% | 3.7-7.1% | -16% | -18% | 1.15 | 0.97 |
+| metro-1 | 43 | multifamily | 1.5-10.5% | 3.7-6.9% | -31% | -32% | 0.81 | 1.01 |
+| metro-1 | 43 | industrial | 3.6-9.4% | 3.5-7.0% | -16% | -16% | 1.04 | 1.02 |
+| metro-2 | 50 | office | 4.6-10.2% | 5.7-9.8% | -33% | -38% | 0.71 | 0.65 |
+| metro-2 | 50 | retail | 2.0-13.3% | 5.8-8.6% | -15% | -13% | 1.03 | 1.23 |
+| metro-2 | 50 | multifamily | 1.2-11.2% | 5.3-8.7% | -38% | -24% | 0.95 | 0.83 |
+| metro-2 | 50 | industrial | 1.1-14.6% | 5.7-8.4% | -23% | -17% | 1.02 | 1.00 |
+| giant-3 | 26 | office | 7.2-10.9% | 7.1-9.8% | -43% | -34% | 0.75 | 0.63 |
+| giant-3 | 26 | retail | 5.9-10.0% | 6.7-9.1% | -13% | -11% | 0.96 | 0.97 |
+| giant-3 | 26 | multifamily | 3.8-9.4% | 6.8-8.6% | -28% | -26% | 1.10 | 1.26 |
+| giant-3 | 26 | industrial | 5.9-13.6% | 6.6-9.0% | -17% | -12% | 0.99 | 1.01 |
+
+- **Caps are anchored again.** Lowest cap anywhere 3.5% (metro-1, at a 1.4-4.6%
+  policy rate), against 1.1% before; the 13-15% highs are gone too.
+- **The supply-less apartment crash is gone.** metro-2 years 31-33 (real -39%
+  with island stock +1%) does not happen; no apartment fall over 25% in any run
+  is left without a supply wave or the opening flush behind it.
+- **What remains, by class:**
+  - flats: the year-one flush (finding 4, open), and gluts the builders made:
+    metro-0 year 28.5 stock +21% in four years, vacancy 7 -> 17%, real -41%;
+    metro-1 years 29 and 41, stock +7% and +10% as the policy rate doubled.
+  - office: thin-market busts of -25% to -46% on supply waves (finding 5).
+- The free-rent fix alone (`compare base fix1`, tools/out) moved nothing
+  systematically: differences either way, as a 0.2-2% correction should.

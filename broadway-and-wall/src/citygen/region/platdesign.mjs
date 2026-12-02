@@ -7,7 +7,7 @@
 // down from a palette, and lots merged, split or given over to open space.
 // It is pure geometry from a recipe — the same recipe in, the same lots out,
 // byte for byte — so the engine stores the recipe (types.ts PlatDesign) and
-// the page, the map and Unreal redraw the same plat from it on every load.
+// the page and the map redraw the same plat from it on every load.
 //
 // The economics are not here. A lot carries its distance to each amenity;
 // what that distance is worth (the hedonic premium) and what an amenity costs

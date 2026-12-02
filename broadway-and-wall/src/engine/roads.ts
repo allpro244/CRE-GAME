@@ -26,7 +26,7 @@
 // moves the fringe. Nothing about it is a bonus: it is the commute.
 //
 // The engine holds ids and counts only; the geometry is the plan's
-// (roadFeatures draws an opened road for the map and Unreal).
+// (roadFeatures draws an opened road for the map).
 import type { ParcelTable } from "@/data/types";
 import type { GameState } from "./types";
 import { monthLabel } from "./types";
@@ -491,7 +491,7 @@ export function roadsSummary(s: GameState) {
 }
 
 /**
- * THE ROADS OPENED SINCE THE OPENING, as lines the map and Unreal draw: each
+ * THE ROADS OPENED SINCE THE OPENING, as lines the map draws: each
  * with its class and carriageway width (a widened arterial at four lanes and
  * a median, ~22 m; a freeway segment at the region's 24 m) [S, AASHTO lane
  * 3.6 m]. Lon/lat.

@@ -77,7 +77,7 @@ await send("Runtime.enable");
 await send("Page.enable");
 
 // BOTH INTERFACES (UI clean-up, 2026-11). This only ever opened ?ui=next, the
-// shelved shell, while every player and Unreal get Classic — so the interface
+// shelved shell, while every player gets Classic — so the interface
 // people actually play was never opened by CI. Classic first, then next.
 const results = [];
 for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", Math.min(WAIT_MS, 8000), ".nx-rail"]]) {

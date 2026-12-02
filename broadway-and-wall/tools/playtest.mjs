@@ -4,7 +4,7 @@
 // headless Edge (or Chromium) over the DevTools protocol, the way a player
 // does, clicking the real buttons where that is practical and calling a store
 // action only where the UI path is not (a map click, a canvas). Every step is
-// screenshotted to unreal/shots/playtest/ and every screen is checked.
+// screenshotted to broadway-and-wall/shots/playtest/ and every screen is checked.
 //
 //   pnpm playtest                       # build a fresh one-file playable from src, then play it
 //   node tools/playtest.mjs --playable  # the committed playable/ instead of a fresh build
@@ -39,8 +39,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = resolve(HERE, "..");
-const ROOT = resolve(APP, "..");
-const OUT = join(ROOT, "unreal", "shots", "playtest");
+const OUT = join(APP, "shots", "playtest");
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; };
 const has = (n) => argv.includes("--" + n);
@@ -90,7 +89,7 @@ if (!url) {
     dir = join(APP, "dist");
   }
   const port = 8700 + Math.floor(Math.random() * 90);
-  const srv = spawn(process.execPath, [join(ROOT, "unreal", "tools", "serve.mjs"), dir, String(port)], { stdio: "ignore" });
+  const srv = spawn(process.execPath, [join(HERE, "serve.mjs"), dir, String(port)], { stdio: "ignore" });
   kids.push(srv);
   url = `http://127.0.0.1:${port}/broadway-and-wall.html`;
   for (let i = 0; i < 40; i++) { try { if ((await fetch(url, { method: "HEAD" })).ok) break; } catch { /* not up */ } await sleep(150); }

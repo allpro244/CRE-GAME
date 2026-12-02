@@ -9,7 +9,6 @@ import { Activity, useEffect, useLayoutEffect, useMemo, useRef, type ReactElemen
 import "./next.css";
 import { useStore, type Page } from "@/state/store";
 import { monthLabel } from "@/engine/types";
-import { UNREAL_HOST } from "@/state/unrealHost";
 import { BizSheet } from "@/ui/BizSheet";
 import { Industries } from "@/ui/panels/IndustriesView";
 import Palette from "@/ui/Palette";
@@ -329,8 +328,6 @@ function LensBar() {
           key={l.id}
           type="button"
           className={"nx-lens" + (lens === l.id ? " on" : "")}
-          disabled={UNREAL_HOST}
-          title={UNREAL_HOST ? "Not in 3D yet" : undefined}
           onClick={() => setLens(lens === l.id ? "none" : l.id)}
         >
           <span aria-hidden="true">{l.icon}</span> {l.label}

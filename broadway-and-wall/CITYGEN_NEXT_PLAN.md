@@ -65,7 +65,7 @@ One street network for the whole island, grown from the land and from history.
 4. **Everything after that is the classic pipeline, unchanged**: `claimCell` (shore, parks,
    boulevards, ponds), `pushBlock` (now told each edge's street — arterials are 18-30 m
    between building lines, ordinary streets the district's own width), the wedge rule, the
-   frontage plat, land use, settlement order, massing, the map layers, Unreal export.
+   frontage plat, land use, settlement order, massing, the map layers.
 
 **The landing square.** Natural towns start at the landing (the harbour head, ~150 m
 inland toward the core) and get a 60 x 44 m market square there unless a programmed park

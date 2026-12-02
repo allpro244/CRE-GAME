@@ -4,7 +4,7 @@
  * Flats are windows: lit when let.
  *
  * It is drawn on the page (an SVG), not rendered by the 3D city, so it is the
- * same picture in the browser and inside Unreal, every block is a click
+ * same picture at every graphics setting, every block is a click
  * target, and it costs nothing between clicks. The proportions come from the
  * building: its floorplate, its storeys, its lot. Which END of a floor a
  * tenant sits at is the drawing's choice (the engine keeps floors, not

@@ -31,7 +31,7 @@ simulating less of the economy. Find the waste.
 Measured in this container (headless Chromium, no GPU: the map draws in software at ~1 fps, so map timings here are not the owner's).
 
 - **The engine does not slow with age.** `tools/perf-engine.mjs`: 0.8-1.1 s a month from year 1 to 21. A big firm (`tools/perf-play.cjs`, 140 deeds by year 20, map off) takes 1.11 s a month at year 1 and 1.30 s at years 10 and 20.
-- **Suspects 1, 2 and 4 cost almost nothing on a year advance.** With the map off (`?host=unreal`), the page adds under 1 s a year at year 22. The state grows from 8 to 17 MB (24 MB for a big firm) and is copied once each way per span.
+- **Suspects 1, 2 and 4 cost almost nothing on a year advance.** With the map off, the page adds under 1 s a year at year 22. The state grows from 8 to 17 MB (24 MB for a big firm) and is copied once each way per span.
 - **What grew was the map, and three page-side faults were fixed:**
   - A GPU geometry leak in `RealCity.buildDyn`: about 15 geometries a month, 340 → 884 in 36 months (#907).
   - A whole 3D city left on the map whenever the city grew again while a replant was still building (forced test: 4 layers before, 2 after) (#909).

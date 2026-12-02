@@ -16,19 +16,13 @@ origin/main 9a5acbc3 and will drift.
   engine does not compute, the row is dropped, not estimated.
 - Use the derived-data cache from P3 (`derive(game, key, fn)`) for anything that
   walks the book or the city.
-- `pnpm check` stays green at every commit. Test in `?host=unreal`.
+- `pnpm check` stays green at every commit.
 
 ---
 
-## 1. Step 1: Unreal styling and the rule lint
+## 1. Step 1: styling and the rule lint
 
-**1a. Styling** (`ui/next/next.css`, imported by `ui/next/Shell.tsx` and, for
-classic, scoped under `html.host-unreal`):
-- P5 (being built now) removes `backdrop-filter` and keyframe animations in
-  `host-unreal`. Step 1 adds, also scoped to `html.host-unreal`:
-  - `.page-backdrop { background: transparent; }` (no dim; the city stays lit)
-  - `.page` docks right: `position: fixed; right: 0; top: var(--topbar-h); bottom: 0; width: min(1060px, 66vw); margin: 0; border-radius: 0;`
-  - backdrop click-through: `.page-backdrop { pointer-events: none } .page { pointer-events: auto }`, so the 3D city can still be clicked to the left of the page.
+**1a. Styling** (`ui/next/next.css`, imported by `ui/next/Shell.tsx`):
 - Tokens: keep the game's paper/ink/gold/teal (`index.css:5-44`). Add
   `--hud-h: 52px; --rail-w: 64px; --drawer-std: 540px; --drawer-wide: 1060px; --row-h: 30px;`
 
@@ -44,8 +38,7 @@ classic, scoped under `html.host-unreal`):
 - Runtime guard (dev builds only): `assertWords(s, max)` in `ui/next/words.ts`
   logs `console.error` when an Inbox fact or toast exceeds 8 words.
 
-Done when: classic UI in Unreal shows the city to the left of any open page and
-the lint runs in `pnpm check` (it has nothing to scan until step 2).
+Done when: the lint runs in `pnpm check` (it has nothing to scan until step 2).
 
 ---
 
@@ -109,7 +102,7 @@ only from "?" definitions (R6).
 
 **`ui/next/Shell.tsx`** — mounted by `App.tsx` instead of `TopBar` +
 `GamePanels` + `MapRail` + `MapControls` when `uiShell === "next"`. Keeps
-`MapView`/`UnrealSurface`, `Palette`, the engine cards and toasts.
+`MapView`, `Palette`, the engine cards and toasts.
 
 ```tsx
 <HudBar/> <Rail/> {drawer} <LensBar/> <CardLayer/> <Toasts/>
@@ -175,9 +168,7 @@ interface ActionFooterProps {
 interface Verb { label: string; run: () => void; primary?: boolean; key?: string; disabled?: string /* reason ≤ 8 words */ }
 ```
 
-**`LensBar`** — the lenses from `ui/MapControls.tsx:13` as one bottom bar. In
-Unreal they do nothing until step 7 adds the `lens` bridge message; render them
-but mark `disabled: "Not in 3D yet"` when `UNREAL_HOST`.
+**`LensBar`** — the lenses from `ui/MapControls.tsx:13` as one bottom bar.
 
 ### 2.4 Keys (`ui/next/keys.ts`, replaces the classic handler when `next`)
 
@@ -197,11 +188,6 @@ play and advance; Esc order: card `data-esc` → drawer → selection).
 | N | `advanceUntil()` |
 | B | in a building file for sale: Pay ask |
 | M, P | map-only, photo (unchanged) |
-
-**Camera presets:** change `CAMERA` in `state/unrealHost.ts:142` from
-`Digit1-3` to `F1-F3`, and the matching key names on the C++ side
-(`unreal/BroadwayWall/Source/BroadwayWall/`, where `kd`/`ku` are handled). That
-is a small C++ change; coordinate with whoever owns `unreal/`.
 
 ### 2.5 Shared helpers (`ui/next/derive.ts`)
 
@@ -290,7 +276,7 @@ click from an open Inbox.
 
 ### 4.1 `ui/next/BuildingFile.tsx`
 
-Opens when `selectedBBL` is set (map pick, Unreal `bwUnreal.select`, table row,
+Opens when `selectedBBL` is set (map pick, table row,
 Inbox). Drawer `std`. Tabs map to `PropTab` (`ui/panels/shared.tsx:149`):
 
 | Tab | `PropTab` | Body |
@@ -399,10 +385,9 @@ reachable (footer, or a hosted tab).
 ## 5. Acceptance for steps 1–4
 
 - Click budgets in PLAN §0.2 for: buy at ask, cash + debt, NOI, land value,
-  start a build, tenant letter, refinance, advance, news. Count them by hand in
-  `?host=unreal` and record them in the PR.
+  start a build, tenant letter, refinance, advance, news. Count them by hand and record them in the PR.
 - Speed: re-run `ui-revamp/profile-harness.html` (copy to
-  `broadway-and-wall/profile.html`, open `/profile.html?host=unreal`). Opening
+  `broadway-and-wall/profile.html`, open `/profile.html`). Opening
   any place or the building file stays under 50 ms after P1–P7 in the 2012
   test state.
 - `pnpm check` green; the word lint passes on `ui/next/`.

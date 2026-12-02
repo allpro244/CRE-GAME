@@ -19,6 +19,7 @@ const MONTHS = Number(flag("months", 12));
 const BASE = flag("url", "http://localhost:5173/");
 const Q = flag("query", "");
 const PROFILE = argv.includes("--profile");
+const BUYER = !argv.includes("--small"); // --small: the conserve bot alone (a one- or two-building firm)
 
 (async () => {
   const browser = await chromium.launch({ args: ["--js-flags=--max-old-space-size=8192"] });
@@ -42,13 +43,25 @@ const PROFILE = argv.includes("--profile");
   const cdp = PROFILE ? await page.context().newCDPSession(page) : null;
   for (const year of AT) {
     // fast-forward on the page's thread, the bot acting every month
-    const ff = await page.evaluate(async (target) => {
+    const ff = await page.evaluate(async ([target, BUY]) => {
       const S = window.__store, E = window.__E, bot = window.__bot;
       const { parcels, bbls, adjacency } = S.getState();
       let g = S.getState().game; const t0 = performance.now();
       while (g.month < target * 12) {
         if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
         g = bot.step(g, parcels, g.month);
+        // A BIG FIRM (timing only, not a strategy): money topped up and a
+        // building bought most months, so by year 20 the book is as large
+        // as a real player's — what grows with it is what this measures.
+        if (BUY) {
+          if (g.cash < 15e6) g = { ...g, cash: 25e6 };
+          for (const li of [...g.listings].slice(0, 12)) {
+            const rec = E.resolveRec(parcels, g, li.bbl);
+            if (!rec || g.holdings[li.bbl] || rec.class === "land") continue;
+            const r = E.executePurchase(g, parcels, li.bbl, li.ask, "harbor", false, 0.6);
+            if (!r.err) { g = r.s; break; }
+          }
+        }
         // build again once the last job is done, so the firm keeps growing
         if (!Object.keys(g.developments ?? {}).length) bot.built = false;
         g = E.advanceMonth(g, parcels, bbls, adjacency);
@@ -56,7 +69,7 @@ const PROFILE = argv.includes("--profile");
       }
       S.setState({ game: g });
       return { s: (performance.now() - t0) / 1000, m: g.month };
-    }, year);
+    }, [year, BUYER]);
     await page.waitForTimeout(4000);
     if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 1000 }); await cdp.send("Profiler.start"); }
     const r = await page.evaluate(async (n) => {

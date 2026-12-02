@@ -9,7 +9,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn } from "./types";
 import { initEcon, initStreams, rng, newsChance, rrange, tickEcon, stockFromParcels, cycleDown } from "./market";
-import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
+import { assetValue, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
 import { tickLandDev, materializePlats, materializePlat } from "./landdev";
@@ -1253,7 +1253,18 @@ function tickMonth(
       // gap up and 9% down every January — a ratchet with no statute behind
       // either number. The city's own grand list follows the same schedule
       // (citygov.ts), as does every other deed in town.
-      const v = ownedHoldingValue(s, parcels, h);
+      // ...AND THE COUNTY'S VALUE IS ITS OWN (owner, 2026-12-02: "the county
+      // should appraise things differently for property tax purposes"). An
+      // assessor values by mass appraisal: the market rent, vacancy and
+      // expenses typical of the building's class, location and condition,
+      // capitalised — not the owner's own leases, their terms and their
+      // reversion, which is the lender's and the buyer's appraisal
+      // (ownedHoldingValue). The street's buildings were already assessed so
+      // (value.ts annualAppraisals, the assessment roll); the player's were
+      // taxed on their appraisal [S: IAAO Standard on Mass Appraisal of Real
+      // Property 2017, the income approach on market (economic) rent]. A
+      // leased fee keeps its appraisal: the county assesses the fee.
+      const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assetValue(rec, s.econ, h.condition, h.condIdx);
       h.assessed = isRevaluation(s.month) ? Math.round(v) : (h.assessed ?? h.costBasis);
       // taxable income: NOI less interest less straight-line depreciation on
       // the improvement half of the basis.

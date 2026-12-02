@@ -44,7 +44,7 @@ import { CAP_PLAN_RATE } from "./types";
 import { underwrittenGrowthPct, dollarLevel, RENT_BASE, CAP_BASE } from "./market";
 import {
   assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue,
-  marketAppraisal, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf,
+  noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf,
   useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, DEV_MARGIN, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr,
   leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf,
   locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M,
@@ -1155,6 +1155,19 @@ function features(s: GameState, rec: ParcelRecord, cond: Condition, condIdx?: nu
  * the owner's tax; a price that differs says the market's yield on that same
  * income is (cap + tau) x mv / price - tau. Null where the appraisal is the
  * dirt rather than the income (a teardown is not a cap-rate print).
+ *
+ * `mv` IS THE INCOME APPROACH, BEFORE THE MARKET CHECK (2026-12-02). Since
+ * the appraisal was reconciled to what buyers pay (value.ts marketAdj, the
+ * median of price over the raw appraisal), `marketAppraisal` is the raw
+ * figure times that median, and a print read through it came out as
+ * cap x median / (this price over raw): how a deal compared with the other
+ * deals, never what it paid for the income. Every cap was then a fixed point
+ * and the class read wandered with nothing holding it to price over income:
+ * measured (tools/rent-collapse.mjs, metro run 2, years 31-33) the policy
+ * rate at 6-7.5% with the flats' cap at 1.6% and the sheds' at 1.07%, and
+ * (metro run 1) the flats' cap at 1.3-2% for eight years
+ * (RENT_COLLAPSE_HANDOFF.md). The yield is read off the
+ * income, so it is read off the raw appraisal.
  */
 export function impliedCap(s: GameState, rec: ParcelRecord, bbl: string, price: number, cond: Condition, condIdx: number | undefined, parcels: ParcelTable): number | null {
   if (!(price > 0) || rec.class === "land" || !(rec.bldgArea > 0)) return null;
@@ -1163,7 +1176,7 @@ export function impliedCap(s: GameState, rec: ParcelRecord, bbl: string, price: 
   condIdx ??= s.holdings?.[bbl]?.condIdx ?? initialCondIdx(rec, s.month, cond);
   const income = incomeValueAsIs(rec, e, cond, condIdx);
   if (!(income > landValue(rec, e) * 1.02)) return null;
-  const mv = marketAppraisal(s, rec, bbl, cond, parcels);
+  const mv = rawMarketAppraisal(s, rec, bbl, cond, parcels);
   if (!(mv > 0)) return null;
   const tau = taxRate(e) * taxBorneShare(rec);
   const cap = capRateFor(rec, e, cond, condIdx) / 100;

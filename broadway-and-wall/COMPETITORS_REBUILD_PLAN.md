@@ -244,9 +244,16 @@ start-time probe, and a rebuilt playable for the owner.
    opening firm (`rivals.ts:168` "Dovecote Homes", a family landlord). So:
    no city competitor may be or be named as a home builder — "Homes" leaves
    the builder names and Dovecote is renamed; no firm's mandate is
-   single-family homebuilding. The region map's house builders stay as the
-   buyers of the player's plat lots (the October 2026 land-developer design)
-   unless the owner says otherwise. Builders in the city keep bidding on
+   single-family homebuilding. **The region map's house builders go too**
+   (owner, 2026-12-02: *"In the past I had home builders in the game as I was
+   testing making a regional typical suburban American map, that is no longer
+   in any plans"*). Removing the suburban machinery — `homes.ts` (house
+   builders, plats' lot sales, houses), the player-as-land-developer plat
+   flow (`growth.ts`), the Homes desk — is its own clean-up task, scoped
+   separately and done after a dependency check: the households' owner-
+   occupied market (`homeprice.ts`, `households.ts` buying and selling homes)
+   may be part of the demand model even where nobody builds houses, and the
+   region map itself (`src/citygen`) is still developed (AGENTS.md). Builders in the city keep bidding on
    land and teardown sites (their business), not on finished buildings.
 2. **Firms per town from the real ownership mix by market size: yes.**
 3. **The player can see everything** — a firm's mandate, record AND

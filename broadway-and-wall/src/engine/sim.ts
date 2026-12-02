@@ -3112,13 +3112,21 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
   const next = cloneState(s);
   // The desks' minimum cheques are written for the buildings in THIS town.
   next.loanScale = cityLoanScale(next, parcels);
-  // The cranes first, so the tape does not offer a lot with a frame on it.
-  seedOpeningPipeline(next, parcels, bbls);
   // The street's firms and households, grown before the first listing is
   // written, so the tape discloses the tenants who are actually there.
   next.econ.playerNow ??= playerSpace(next, parcels);
   syncStreetRolls(next, parcels, bbls);
   growOpeningHouseholds(next, parcels);
+  // THE CRANES AFTER THE HOUSEHOLDS (2026-12-02), and before the tape, so the
+  // tape does not offer a lot with a frame on it. The opening's starts were
+  // decided on the flats' rent the opening solved from the builders' cost,
+  // before the households had found the rent they pay (6-25% under it in the
+  // large towns, growOpeningHouseholds): every builder underwrote a rent that
+  // was not there, and the large towns opened with 5-7% of their flats in the
+  // air (US: ~3% in an ordinary year, ~5% at the 2023 peak) and 25-45
+  // deliveries in the first year. Decided on the rent the households found,
+  // the same pro formas start 0.5-2.6% (RENT_COLLAPSE_HANDOFF.md, round 3).
+  seedOpeningPipeline(next, parcels, bbls);
   // THE FIRMS' BOOKS ARE MARKED BEFORE THE OPENING TAPE IS WRITTEN
   // (2026-11-20). A firm bids only inside its own leverage limit, struck on
   // the mark of its book (propmarket.ts bidRound: debt over `aum`), and its

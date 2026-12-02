@@ -3183,10 +3183,11 @@ export type { ParcelRecord };
  * the vacancy that left.
  *
  * So the households live the last OPENING_FLAT_M months before the game too:
- * the firms set their heads, the register follows the flats and fills the
- * jobs, and each block's landlord prices on its own guest cards, as every
- * month after. The rest of the economy is held still, as it is for the
- * street's history — the firms' books too (tickEconomy, economyToEngine):
+ * the firms open their books on the opening's jobs, the register follows the
+ * flats and fills those jobs, and each block's landlord prices on its own
+ * guest cards, as every month after. The rest of the economy is held still,
+ * as it is for the street's history — the firms' heads and books too
+ * (tickFirms after the first month, tickEconomy, economyToEngine):
  * kept, they moved the town's pay 20% in two years of a history that is
  * meant to stand still (metro-0: wage index 0.78 against 0.64), and the
  * flats' rents rode it. OPENING_FLAT_M is two of the flats' twelve-month
@@ -3207,7 +3208,13 @@ function growOpeningHouseholds(s: GameState, parcels: ParcelTable): void {
       s.month = m0 - OPENING_FLAT_M + i;
       e.m = s.month;
       tickStreetFlats(s, parcels);
-      tickFirms(s);
+      // the firms open their books once and their heads then stand: the
+      // households fill the opening's jobs (a firm ticked each month grew
+      // its heads 3% in a history that holds the town's jobs still, and the
+      // books opened 28% short of hands in an industry: test/economy.mjs)
+      const cur = s.economy?.cur;
+      if (!cur) tickFirms(s);
+      else s.economy!.cur = { ...cur, m: s.month };
       tickHouseholdRegister(s, parcels);
       forgetMonthViews(s);
     }

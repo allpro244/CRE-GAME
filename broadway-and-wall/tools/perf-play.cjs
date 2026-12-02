@@ -92,6 +92,19 @@ const BUYER = !argv.includes("--small"); // --small: the conserve bot alone (a o
         loans: Object.values(g.holdings).filter((h) => h.loan).length, mb: JSON.stringify(g).length / 1e6, month: g.month,
       };
     }, MONTHS);
+    // WHAT THE MAP ASKS OF THE GPU, per frame, and the page's memory: hardware-independent counts
+    const gfx = await page.evaluate(() => new Promise((res) => {
+      const L = window.__three, R = L && L.renderer;
+      const mem = () => (performance.memory ? performance.memory.usedJSHeapSize / 1e6 : 0);
+      if (!R) return res({ heap: mem() });
+      R.info.autoReset = false; R.info.reset();
+      let frames = 0; const t0 = performance.now();
+      const f = () => { frames++; L.map && L.map.triggerRepaint(); if (performance.now() - t0 < 4000) requestAnimationFrame(f); else {
+        const i = R.info; res({ frames, calls: i.render.calls / frames, tri: i.render.triangles / frames, geo: i.memory.geometries, tex: i.memory.textures, progs: (i.programs || []).length, heap: mem(), objs: (() => { let n = 0; L.scene.traverse(() => n++); return n; })() });
+        R.info.autoReset = true; } };
+      requestAnimationFrame(f);
+    }));
+    console.log(`  map: ${gfx.calls !== undefined ? `${gfx.calls.toFixed(0)} draw calls/frame, ${(gfx.tri / 1e6).toFixed(2)}M triangles/frame, ${gfx.objs} scene objects, ${gfx.geo} geometries, ${gfx.tex} textures, ${gfx.progs} shaders` : "none"}; JS heap ${gfx.heap.toFixed(0)} MB`);
     console.log(`year ${year} (ff ${ff.s.toFixed(0)} s): ${r.holdings} holdings, ${r.tenants} leases, ${r.loans} loans, state ${r.mb.toFixed(1)} MB | ${MONTHS} months in ${r.total.toFixed(1)} s, month median ${Math.round(r.med)} ms worst ${Math.round(r.max)} ms, engine wait ${Math.round(r.worker)} ms/mo, page blocked ${r.long.toFixed(1)} s`);
     if (cdp) {
       const { profile } = await cdp.send("Profiler.stop");

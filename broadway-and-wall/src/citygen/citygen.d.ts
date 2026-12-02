@@ -25,7 +25,7 @@ declare module "@/citygen/index.mjs" {
      * (neighbourhoods, farms, the parish), keyed by BBL. Never in `parcels`.
      */
     reserved?: Record<string, ReservedParcel>;
-    /** The region map only: its ground layers in draw order (unrealExport, platPreview). */
+    /** The region map only: its ground layers in draw order (platPreview). */
     groundLayers?: string[];
     /**
      * The region map only: the heavy industry round the window (region/facilities.mjs) — drawn,
@@ -152,7 +152,7 @@ declare module "@/citygen/index.mjs" {
     stats: { lotSf: number; streetSf: number; pondSf: number; amenSf: number; openSf: number };
     ground: { outline: Pt[]; flood: Pt[][]; trail: Pt[][]; north: Pt; r: [number, number, number, number]; grossSf: number; floodSf: number; buildableSf: number; pondAt: Pt };
   };
-  /** The same plat in lon/lat for the map and Unreal. */
+  /** The same plat in lon/lat for the map. */
   export function platDesignLL(
     tract: NonNullable<import("@/data/types").ParcelRecord["tract"]>, design: DesignRecipe,
   ): {
@@ -203,13 +203,6 @@ declare module "@/citygen/platPreview.mjs" {
   import type { GeneratedCity } from "@/citygen/index.mjs";
   /** The town as a plat drawing for the setup screen: an SVG string, `w` px wide. */
   export function platPreviewSVG(city: GeneratedCity, w?: number): { svg: string; lots: number; name: string };
-}
-
-declare module "@/citygen/unrealExport.mjs" {
-  import type { GeneratedCity } from "@/citygen/index.mjs";
-  /** The city as the Unreal build reads it ("bw-city/1"); see unrealExport.mjs. */
-  export function toBwCity(city: GeneratedCity, opts?: { familyFor?: (cls: string, year: number, h: number, roll?: number, district?: number, nb?: number) => string; tints?: Record<string, number[][]> }): unknown;
-  export const GROUND_LAYERS: string[];
 }
 
 declare module "@/citygen/specialty.mjs" {

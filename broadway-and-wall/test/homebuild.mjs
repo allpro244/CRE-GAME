@@ -208,9 +208,6 @@ if (fam) {
   if (E.ownerOf(g, fam.bbl)) fail(`a house is on ${E.ownerOf(g, fam.bbl).name}'s book`);
   if (!E.isCivicLand(g, fam.bbl)) fail("a house is on the commercial market");
   if (Math.abs(E.houseValue(g, parcels, fam.bbl) - fam.price) > 0.25 * fam.price) fail("a house's value is not the house price");
-  const rv = E.renderView(g);
-  const lot = rv.lots.find((l) => l.bbl === fam.bbl);
-  if (!lot || lot.deco !== "house" || lot.cls !== "house" || !(lot.sf > 0)) fail("the render view does not draw the house with its floor area");
 }
 // a house is a household housed, not apartment floor space: the flats' stock is untouched, their demand lighter
 console.log(`  multifamily stock ${Math.round(stock0).toLocaleString()} -> ${Math.round(g.econ.stock.multifamily).toLocaleString()} sf; ${g.econ.newHomes ?? 0} households housed in new houses, ${Math.round((g.econ.newHomes ?? 0) * 900).toLocaleString()} sf of flats' demand`);

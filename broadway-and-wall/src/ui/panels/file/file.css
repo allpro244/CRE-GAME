@@ -237,8 +237,7 @@
 .pf-drawer-tab.on { background: var(--ink); color: #fff; }
 .pf-drawer-body { flex: 1; overflow-y: auto; padding: 14px 16px 28px; }
 
-/* THE FILE FITS ITS PAGE, not the window: in Unreal the page is a dock on the
-   right edge (hud.css), so the breakpoints read the file's own width. */
+/* THE FILE FITS ITS PAGE, not the window: the breakpoints read the file's own width. */
 @container pf (max-width: 940px) {
   .pf-vitals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pf-ledgers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -248,8 +247,6 @@
   .pf-ledgers { grid-template-columns: minmax(0, 1fr); }
   .pf-vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* Inside Unreal the city is the point: the drawer does not dim it or cover it. */
-html.host-unreal .pf-drawer-back { background: transparent; left: auto; width: min(820px, 94vw); }
 
 /* ---- who is here: the roll as a list, lit with the building */
 .pf-roster { margin-top: 10px; flex: none; }

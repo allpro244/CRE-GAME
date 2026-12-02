@@ -995,10 +995,10 @@ export interface BuildingDesign {
   /** a landmark form for a tower (a key of src/map/real/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
   signature?: string;
   /**
-   * THE UNREAL FACADE KIT (Build desk, Unreal host): which City Sample kit the
-   * building is dressed in (engine/renderView.ts KITS), its wall colour (an
-   * index into KIT_COLOURS), how it meets the street, how it finishes at the
-   * top, and its window rhythm. Looks only, like everything here.
+   * LEGACY, READ BY NOTHING: a facade kit, its colour, street edge, top and
+   * window rhythm, from a 3D renderer the game no longer has. Kept optional so
+   * old saves still load; nothing writes them, and the Build desk drops them
+   * when a facade is picked.
    */
   kit?: string;
   kitColour?: number;
@@ -1010,7 +1010,7 @@ export interface BuildingDesign {
    * setback, a tower on a base... Unlike the rest of this record it is not
    * looks only: the desk solves the form on the lot, and the floor area it
    * keeps and the facade it adds (both against the plain block, measured on
-   * the same tiers Unreal draws) go to the pro forma. Absent = the plain block.
+   * the same tiers the map draws) go to the pro forma. Absent = the plain block.
    */
   form?: string;
   formRetained?: number;
@@ -1241,7 +1241,7 @@ export interface BuiltOverride {
   draw?: number;
   /** The anchors' names: the draw holds while one of them is in occupation. */
   anchors?: string[];
-  /** A detached house (homes.ts): drawn as a house, not a block (renderView deco "house"). */
+  /** A detached house (homes.ts): drawn as a house, not a block. */
   house?: boolean;
 }
 

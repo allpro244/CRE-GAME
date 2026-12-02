@@ -14,7 +14,6 @@ Done 2026-11-11: letter cards' prose to hover; one rent-vs-market colour rule (a
 - [ ] Players' "Deals 12m" counts the street log, which keeps 600 entries; a bigger town could truncate it.
 - [ ] Lender capital multiples like 115.81× and 1111× (Tidewater, Bowline): engine numbers, worth a look by whoever owns lenders.ts.
 - [ ] Investor rows are named by matching the engine's "N.NNx held" label to `reputation.held` in order; an engine-side `bbl` on the evidence row would make it exact.
-- [ ] Not checked inside Unreal itself (the unreal MCP server was unreachable); checked in Chromium at 1920x1080 with ?host=unreal and at 1366x768.
 
 ## Valuation follow-ups (2026-11-28, branch `fix/value`: playtest F8/F20/F16/F9)
 Done on the branch: the roll's gap is held lease by lease (flats over the roll's own turn); the roll-quality spread is out of valuation; the value bridge names each adjustment on the Sell, offer and listing cards; earnest money stays in net worth; Value / cost new is like for like.
@@ -114,7 +113,6 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 - [ ] Multifamily rent roll unit mix (1-beds, 2-beds...): owner said wait.
 - [ ] House and road visuals: waiting on asset packs.
 - [ ] Farm/tract value re-mark after a rezoning filing: half-done in worktree `agent-adc0c0135f6ee69fc` (`claude/land-marks2`).
-- [ ] `unreal/tools/region-driver.js`: update for the new home screen.
 
 ## Done this round
 - Hover outline and info card; Go to; yellow roofs removed; floodplain removed; pop-ups on by default

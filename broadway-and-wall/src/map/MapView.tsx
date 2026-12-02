@@ -1205,7 +1205,7 @@ export default function MapView() {
     const map = liveMap(mapRef.current);
     if (!map || !mapReady || !game || !parcels) return;
     if (lens !== "zoning") return;
-    // the lens's numbers are ui/next/lensData: one read for this map and for Unreal (R8)
+    // the lens's numbers are ui/next/lensData: one read (R8)
     const next = new Map(lensValues(game, parcels, "zoning"));
     mirrorSites(next, game);
     for (const [bbl, v] of next) {
@@ -1226,7 +1226,7 @@ export default function MapView() {
     const map = liveMap(mapRef.current);
     if (!map || !mapReady || !game || !parcels) return;
     if (lens !== "leases") return;
-    // the lens's numbers are ui/next/lensData: one read for this map and for Unreal (R8)
+    // the lens's numbers are ui/next/lensData: one read (R8)
     const next = new Map(lensValues(game, parcels, "leases"));
     mirrorSites(next, game);
     for (const [bbl, v] of next) {
@@ -1248,7 +1248,7 @@ export default function MapView() {
     const map = liveMap(mapRef.current);
     if (!map || !mapReady || !game || !parcels) return;
     if (lens !== "vacancy") return;
-    // the lens's numbers are ui/next/lensData: one read for this map and for Unreal (R8)
+    // the lens's numbers are ui/next/lensData: one read (R8)
     const next = new Map(lensValues(game, parcels, "vacancy"));
     mirrorSites(next, game);
     for (const [bbl, v] of next) {
@@ -1272,7 +1272,7 @@ export default function MapView() {
     const map = liveMap(mapRef.current);
     if (!map || !mapReady || !game || !parcels) return;
     if (lens !== "pencils") return;
-    // the lens's numbers are ui/next/lensData: one read for this map and for Unreal (R8)
+    // the lens's numbers are ui/next/lensData: one read (R8)
     const next = new Map(lensValues(game, parcels, "pencils"));
     mirrorSites(next, game);
     for (const [bbl, v] of next) {

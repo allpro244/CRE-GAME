@@ -1,9 +1,8 @@
 /**
  * WHAT EACH LENS PAINTS, AS NUMBERS PER DEED (PLAN §5 step 7).
  *
- * The browser map paints these through MapLibre feature-state (map/MapView);
- * Unreal paints them on its lots from the `lens` bridge message. Both read
- * this one function per lens, so the two cities cannot disagree (R8). Values
+ * The map paints these through MapLibre feature-state (map/MapView), reading
+ * this one function per lens (R8). Values
  * are 0-100 (pencils 0-200: builder's bid over price, ×100); "owners" is the
  * owning firm's index in `game.rivals` (-1 for you, -2 for a private holder).
  */

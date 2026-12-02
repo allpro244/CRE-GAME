@@ -57,7 +57,15 @@ console.log("\nRIVAL HUSKS — an empty book is paid off and wound up, not carri
   const c1 = E.advanceMonth(ctl, parcels, bbls, adjacency).rivals.find((x) => x.id === id);
   g = E.advanceMonth(g, parcels, bbls, adjacency);
   const r1 = g.rivals.find((x) => x.id === id);
-  check(r1.debt === 0, `the $48k crumb is called and repaid (debt now $${r1.debt.toLocaleString()})`);
+  // THE CRUMB IS THE LINE, and whatever else the firm owes besides a deed it
+  // bought this month: a firm with $2M in the bank and an empty book goes
+  // shopping, and a building bought on a mortgage is not the crumb. This read
+  // `debt === 0` and failed whenever the firm bought (seed 12007, 2026-12-02:
+  // a $400K mortgage on a block of flats the same month, line repaid to $0).
+  const bought = Object.values(g.cityLoans ?? {}).filter((l) => l.obligorId === id).reduce((a, l) => a + l.balance * (l.share ?? 1), 0);
+  const left = Math.round(r1.debt - bought);
+  check((r1.lineBal ?? 0) === 0 && left <= 0,
+    `the $48k crumb is called and repaid (line $${(r1.lineBal ?? 0).toLocaleString()}; owed besides this month's purchases $${left.toLocaleString()})`);
   check(c1.cash - r1.cash > 40_000, `out of the account ($${(r1.cash / 1e6).toFixed(3)}M left, $${Math.round((c1.cash - r1.cash) / 1000)}K under the debt-free control)`);
   check((r1.emptyMs ?? 0) >= 1, `and the wind-up clock has started (emptyMs ${r1.emptyMs ?? 0})`);
 

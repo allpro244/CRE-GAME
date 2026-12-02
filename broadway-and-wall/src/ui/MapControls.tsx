@@ -40,6 +40,7 @@ export default function MapControls() {
   // centres on the map that is left rather than running under the card.
   const carded = useStore((s) => !!s.selectedBBL);
   const hoverCard = useStore((s) => s.hoverCard);
+  const ownedMark = useStore((s) => s.ownedMark);
   const setHoverCard = useStore((s) => s.setHoverCard);
   // A desk covers the map; its controls go with it.
   if (page !== "none" && !mapOnly) return null;
@@ -98,6 +99,17 @@ export default function MapControls() {
         >
           <span className="map-controls-ico" aria-hidden="true">▤</span>
           <span className="map-controls-label">Stats</span>
+        </button>
+        {/* YOUR BUILDINGS' GOLD MARK, ON A SWITCH (owner, 2026-12-02: "a button you can toggle off so your owned buildings don't show as highlighted") */}
+        <button
+          type="button"
+          className={"map-controls-btn" + (ownedMark ? " on" : "")}
+          aria-pressed={ownedMark}
+          onClick={() => useStore.getState().setOwnedMark(!ownedMark)}
+          title={ownedMark ? "Your buildings are marked in gold. Click to hide the mark." : "Your buildings are not marked. Click to mark them in gold."}
+        >
+          <span className="map-controls-ico" aria-hidden="true">★</span>
+          <span className="map-controls-label">Mine</span>
         </button>
       </div>
     </div>

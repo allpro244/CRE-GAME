@@ -744,11 +744,21 @@ export function buyListing(
   const building = rec.class !== "land" && rec.bldgArea > 0;
   const round = building ? bidRound(next, parcels, rec, listing)
     : !listing.halfBuilt ? landBidRound(next, parcels, rec, listing) : undefined;
-  const rival = round?.bids[0];
+  // ONLY A FIRM THAT CAN CLOSE BEATS YOU (2026-12-02). A firm's purse in the
+  // round (`affordable`) and the closing's own test (rivals.ts rivalCanClose:
+  // its cash less what other contracts hold, its call and its line against the
+  // equity and costs) are read apart, and a firm could beat your best and
+  // final at a number its closing then refused: seed 12007, month 4, Kingsbridge
+  // Realty "signed" at $818K over your $805K with $274K in the bank, could not
+  // close, and the building sat on the tape (test/best-and-final.mjs). A bid
+  // the bidder cannot close is not a bid the seller holds you against.
+  const live = (round?.bids ?? []).filter((b) => !building
+    || rivalCanClose(next, parcels, b.r, rec, Math.round(Math.min(walkOf(b), Math.max(b.bid, price)) / 1000) * 1000));
+  const rival = live[0];
   // the number to beat: the best sealed bid, or in a best and final the best
   // walk-away in the room (the lower of a firm's own number and its purse)
   const beat = finalCall
-    ? Math.max(0, ...(round?.bids ?? []).map(walkOf))
+    ? Math.max(0, ...live.map(walkOf))
     : rival?.bid ?? 0;
   const outbid = beat > 0 && beat >= price;
   if (price >= floor && !outbid) {
@@ -771,7 +781,7 @@ export function buyListing(
     // listings where a firm beat the player's final, the winner's number at
     // month 2 had fallen 2-11% (the month's marks; four of them had spent the
     // cash elsewhere in between) and none of them bought.
-    const bids = round?.bids ?? [];
+    const bids = live;
     const top = bids.reduce<(typeof bids)[number] | undefined>((a, b) => (!a || walkOf(b) > walkOf(a) ? b : a), undefined);
     if (top) {
       const next2 = Math.max(0, ...bids.filter((b) => b !== top).map(walkOf));

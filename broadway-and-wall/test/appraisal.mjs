@@ -136,14 +136,22 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
     for (let q = 0; q <= 40; q++) {
       if (q % 4 === 0) for (const li of g.listings) {
         const rec = E.resolveRec(parcels, g, li.bbl); if (!rec || rec.class === "land" || !rec.bldgArea || li.halfBuilt) continue;
-        rows.push({ phase: g.econ.phase, distress: !!li.distress, r: li.ask / E.marketAppraisal(g, rec, li.bbl, E.gradeOf(g, rec), parcels) });
+        // AGAINST THE MARKET'S VALUE, NOT THE APPRAISER'S (2026-12-02). The
+        // appraisal is now struck deliberately under market (owner,
+        // 2026-12-01: "appraisals ... will be lower than market value";
+        // value.ts marketAdj), so asks read against it sat at 1.12-1.17x on
+        // every seed for that reason alone. The band is about where sellers
+        // ask against what the building is worth, which is the comps-based
+        // value before the appraiser's discount (rawMarketAppraisal): there
+        // they sit at p50 0.97-0.98, p90 1.05-1.08 on these four seeds.
+        rows.push({ phase: g.econ.phase, distress: !!li.distress, r: li.ask / E.rawMarketAppraisal(g, rec, li.bbl, E.gradeOf(g, rec), parcels) });
       }
       if (q === 40) break;
       g = E.advanceQuarter(g, parcels, bbls, adjacency);
     }
   }
   const clean = rows.filter((r) => !r.distress).map((r) => r.r), dis = rows.filter((r) => r.distress).map((r) => r.r);
-  ok(clean.length > 200 && pct(clean, .5) >= 0.94 && pct(clean, .5) <= 1.12 && pct(clean, .9) <= 1.40, `${clean.length} asks: p10 ${pct(clean, .1).toFixed(2)} p50 ${pct(clean, .5).toFixed(2)} p90 ${pct(clean, .9).toFixed(2)} of the market appraisal`);
+  ok(clean.length > 200 && pct(clean, .5) >= 0.94 && pct(clean, .5) <= 1.12 && pct(clean, .9) <= 1.40, `${clean.length} asks: p10 ${pct(clean, .1).toFixed(2)} p50 ${pct(clean, .5).toFixed(2)} p90 ${pct(clean, .9).toFixed(2)} of the market value before the appraiser's discount`);
   ok(dis.length > 10 && pct(dis, .5) < 0.97, `${dis.length} motivated sellers ask under it: p50 ${pct(dis, .5).toFixed(2)}`);
   for (const ph of ["expansion", "recession", "recovery"]) { const a = rows.filter((r) => !r.distress && r.phase === ph).map((r) => r.r); if (a.length > 30) console.log(`    ${ph.padEnd(10)} n ${a.length} p50 ${pct(a, .5).toFixed(2)} p90 ${pct(a, .9).toFixed(2)}`); }
 }

@@ -58,7 +58,7 @@ import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
 import { holderNoteTerms, holderCfads, holderRefiAdvance, HOLDER_AMORT_M } from "./ownership";
 import { deskQuotes } from "./rivalDebt";
-import { productById, nameLimit, productSpread } from "./debt";
+import { bridgeDesk, productById, nameLimit, productSpread } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -481,7 +481,7 @@ function payMonth(s: GameState, parcels: ParcelTable) {
         x.balance = Math.max(0, Math.round(x.balance - d.amort));
       }
       const own = x.noiYr / 12 / Math.max(1, d.interest + d.amort);
-      x.status = x.arrearsMs >= 1 ? "default" : (x.extensions ?? 0) > 0 || (x.klass !== "land" && own < 1) ? "watch" : "current";
+      x.status = x.arrearsMs >= 1 ? "default" : (x.extensions ?? 0) > 0 || (x.klass !== "land" && !bridgeDesk(x.lender) && own < 1) ? "watch" : "current";
     }
     {
       cash[id] = Math.round(Math.max(0, Math.min(c, Math.max(flow?.cap ?? 0, 0))));

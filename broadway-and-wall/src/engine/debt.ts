@@ -118,6 +118,23 @@ export interface LoanProduct {
 // against general term-sheet practice, not read off one published survey.
 // The 1.25x coverage test matches agency term sheets, but the rest is not
 // checked row by row.]
+/**
+ * A BRIDGE LENDER'S LOAN IS SIZED ON THE BUSINESS PLAN, NOT ON TODAY'S RENT
+ * (2026-12-02). Transitional paper funds a building through its lease-up: the
+ * coupon is carried by the plan (an interest reserve, the sponsor's equity),
+ * and income under the coupon during the term is the plan working, not a loan
+ * in trouble. A bridge desk watch-lists a loan when the plan slips — the term
+ * extended, or a payment missed — the way debt funds grade their books
+ * (criticised = behind business plan) [S~: CRE CLO servicer watch-list
+ * criteria, CREFC IRP]. The desk's other paper is graded on coverage as
+ * before. Without it, Cordage counted ~30% of its book as troubled in a quiet
+ * year and its appetite fell to 0.52 with its capital over target and no
+ * defaults (test/advance.mjs).
+ */
+export function bridgeDesk(lender: string): boolean {
+  return PRODUCTS.some((p) => p.bridge && p.lender === lender);
+}
+
 export const PRODUCTS: LoanProduct[] = [
   {
     id: "harbor", label: "First Harbor Bank · 5 yr, 25-yr am", lender: "First Harbor Bank",

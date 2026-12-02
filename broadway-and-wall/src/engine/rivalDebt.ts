@@ -33,7 +33,7 @@
 // Nothing here draws on the RNG stream.
 import type { CityLoan, GameState, Rival } from "./types";
 import { mleg, rk } from "./types";
-import { productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView } from "./debt";
+import { bridgeDesk, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView } from "./debt";
 import { capPremiumOn } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
 import type { Lender } from "./lenders";
@@ -782,6 +782,6 @@ export function markPayments(
     if (missed.has(x.bbl)) x.arrearsMs = (x.arrearsMs ?? 0) + 1;
     else x.arrearsMs = 0;
     x.status = (x.arrearsMs ?? 0) >= 1 ? "workout"
-      : extended(x.bbl) || (x.klass !== "land" && cover(x) < 1) ? "watch" : "current";
+      : extended(x.bbl) || (x.klass !== "land" && !bridgeDesk(x.lender) && cover(x) < 1) ? "watch" : "current";
   }
 }

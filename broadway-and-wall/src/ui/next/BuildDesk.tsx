@@ -84,6 +84,23 @@ function Row({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
+/** One part of a step: a heading, what is chosen now, and its choices. */
+function Sec({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="bd-sec">
+      <div className="bd-sec-h"><span className="bd-sec-t">{title}</span>{note && <span className="bd-sec-n">{note}</span>}</div>
+      {children}
+    </section>
+  );
+}
+
+/** A facade's picture from the map's own pattern book (RealCity.facadeThumb); null with no map. */
+function thumbOf(key: string): string | null {
+  try { return (window as unknown as { __three?: { facadeThumb?: (k: string) => string | null } }).__three?.facadeThumb?.(key) ?? null; } catch { return null; }
+}
+/** A trim paint as the swatch shows it: the paint's tint over a stone base. */
+const paintCss = (rgb: number[]) => `rgb(${[214, 206, 190].map((b, i) => Math.round(Math.min(255, b * (rgb[i] ?? 1)))).join(",")})`;
+
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
 const ratio = (x: number) => `${x.toFixed(2)}×`;
 
@@ -177,6 +194,11 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   };
   const styleNow = FACADE_STYLES.find((f) => f.key === design.facade?.split("#")[0]);
   const variantNow = +(design.facade?.split("#")[1] ?? 0);
+  // THE CATALOGUE OPENS ON ASKING (owner, 2026-12-02: the look was every
+  // category, style and colour "glopped" into one block). "Fits the street"
+  // keeps it shut; a chosen facade always shows where it sits.
+  const [picking, setPicking] = useState(() => !!design.facade || !!design.kit);
+  const showCatalogue = picking || !!design.facade;
   // EVERY OPTION IS SHOWN (owner, Nov 2026: "make sure all available options
   // are shown"): one the building cannot take at this height is greyed with the
   // reason on hover, rather than vanishing as the floors slider moves.
@@ -280,60 +302,117 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
           )}
 
           <Step n={3} title="Look" sum={lookName ?? "Fits the street"}>
-            {UNREAL_HOST ? <>
-              <Row k="Style">
-                <Chip on={!design.kit && !design.facade} onClick={() => pickLook(LOOKS[0])}>Fits the street</Chip>
-                {KIT_GROUPS.map((g) => <Chip key={g.key} tab on={lookEra === g.key} onClick={() => setLookEra(g.key)}>{g.name}</Chip>)}
-              </Row>
-              <Row k="">
-                {KITS.filter((k) => k.group === lookEra).map((k) => (
-                  <Chip key={k.key} on={design.kit === k.key} title={k.era}
-                    onClick={() => { const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design; set({ design: { ...rest, kit: k.key, facade: k.family } }); }}>{k.name}</Chip>))}
-              </Row>
-            </> : <>
-              <Row k="Style">
-                <Chip on={!design.kit && !design.facade} title="Period and block" onClick={() => pickLook(LOOKS[0])}>Fits the street</Chip>
-              </Row>
-              <Row k="Family">
-                {FACADE_GROUPS.map((g) => {
-                  const ok = groups.some((x) => x.key === g.key);
-                  return <Chip key={g.key} tab on={groupNow === g.key} disabled={!ok} title={ok ? undefined : `None of these go to ${floors} floors`} onClick={() => setLookGroup(g.key)}>{g.name}</Chip>;
-                })}
-              </Row>
-              <Row k="Facade">
-                {allStyles.map((f) => (
-                  <Chip key={f.key} on={design.facade?.split("#")[0] === f.key} disabled={f.maxFloors < floors}
-                    title={f.maxFloors < floors ? `${f.era} · up to ${f.maxFloors} floors` : f.era}
-                    onClick={() => { const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design; set({ design: { ...rest, facade: f.key } }); }}>{f.name}</Chip>))}
-              </Row>
-            </>}
+            {UNREAL_HOST ? (
+              <Sec title="Facade" note={lookName ?? "Chosen by the period and the block"}>
+                <div className="bd-seg" role="radiogroup" aria-label="Facade">
+                  <button type="button" role="radio" aria-checked={!design.kit && !design.facade} className={"bd-seg-b" + (!design.kit && !design.facade ? " on" : "")} onClick={() => pickLook(LOOKS[0])}>Fits the street</button>
+                  <button type="button" role="radio" aria-checked={!!design.kit} className={"bd-seg-b" + (design.kit ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
+                </div>
+                {(picking || !!design.kit) && <>
+                  <div className="bd-tabs" role="tablist" aria-label="Era">
+                    {KIT_GROUPS.map((g) => <button key={g.key} type="button" role="tab" aria-selected={lookEra === g.key} className={"bd-tab" + (lookEra === g.key ? " on" : "")} onClick={() => setLookEra(g.key)}>{g.name}</button>)}
+                  </div>
+                  <div className="bd-cards">
+                    {KITS.filter((k) => k.group === lookEra).map((k) => (
+                      <button key={k.key} type="button" className={"bd-card" + (design.kit === k.key ? " on" : "")} aria-pressed={design.kit === k.key}
+                        onClick={() => { const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design; set({ design: { ...rest, kit: k.key, facade: k.family } }); }}>
+                        <span className="bd-card-name">{k.name}</span><span className="bd-card-era">{k.era}</span>
+                      </button>))}
+                  </div>
+                </>}
+              </Sec>
+            ) : (
+              <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Chosen by the period and the block"}>
+                <div className="bd-seg" role="radiogroup" aria-label="Facade">
+                  <button type="button" role="radio" aria-checked={!showCatalogue} className={"bd-seg-b" + (!showCatalogue ? " on" : "")}
+                    title="Period and block"
+                    onClick={() => { setPicking(false); pickLook(LOOKS[0]); }}>Fits the street</button>
+                  <button type="button" role="radio" aria-checked={showCatalogue} className={"bd-seg-b" + (showCatalogue ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
+                </div>
+                {showCatalogue && <>
+                  <div className="bd-tabs" role="tablist" aria-label="Family">
+                    {FACADE_GROUPS.map((g) => {
+                      const n = styles.filter((f) => f.group === g.key).length;
+                      return (
+                        <button key={g.key} type="button" role="tab" aria-selected={groupNow === g.key} className={"bd-tab" + (groupNow === g.key ? " on" : "")}
+                          disabled={!n} title={n ? undefined : `None of these go to ${floors} floors`} onClick={() => setLookGroup(g.key)}>
+                          {g.name}<span className="bd-tab-n">{n}</span>
+                        </button>);
+                    })}
+                  </div>
+                  <div className="bd-cards">
+                    {allStyles.map((f) => {
+                      const on = design.facade?.split("#")[0] === f.key, tall = f.maxFloors < floors, th = thumbOf(f.key);
+                      return (
+                        <button key={f.key} type="button" className={"bd-card" + (on ? " on" : "")} aria-pressed={on} disabled={tall}
+                          title={tall ? `${f.era} · up to ${f.maxFloors} floors` : f.era}
+                          onClick={() => { const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design; set({ design: { ...rest, facade: f.key } }); }}>
+                          <span className={"bd-card-img" + (th ? "" : " none")} style={th ? { backgroundImage: `url(${th})` } : undefined} aria-hidden />
+                          <span className="bd-card-name">{f.name}</span>
+                          <span className="bd-card-era">{tall ? `Up to ${f.maxFloors} floors` : f.era}</span>
+                        </button>);
+                    })}
+                  </div>
+                  {styleNow && !d.product && styleNow.variants.length > 1 && <>
+                    <div className="bd-sub-h">Colourway</div>
+                    <div className="bd-swatches">
+                      {styleNow.variants.map((v, i) => {
+                        const k = i ? `${styleNow.key}#${i}` : styleNow.key, th = thumbOf(k);
+                        return (
+                          <button key={v} type="button" className={"bd-sw" + (variantNow === i ? " on" : "")} aria-pressed={variantNow === i} title={v}
+                            onClick={() => setDesign({ facade: i ? k : styleNow.key })}>
+                            <span className={"bd-sw-img" + (th ? "" : " none")} style={th ? { backgroundImage: `url(${th})` } : undefined} aria-hidden />
+                            <span className="bd-sw-name">{v}</span>
+                          </button>);
+                      })}
+                    </div>
+                  </>}
+                </>}
+              </Sec>
+            )}
             {!UNREAL_HOST && !d.product && <>
-              <Row k="Colour">
-                {styleNow && styleNow.variants.length > 1
-                  ? styleNow.variants.map((v, i) => (
-                    <Chip key={v} on={variantNow === i} onClick={() => setDesign({ facade: i ? `${styleNow.key}#${i}` : styleNow.key })}>{v}</Chip>))
-                  : <span className="bd-terms bd-inline">{styleNow ? "One colourway" : "Pick a facade to choose its colourway"}</span>}
-              </Row>
-              <Row k="Ground">
-                <Chip on={!design.base} onClick={() => setDesign({ base: undefined })}>{shops ? "Shopfronts" : "Auto"}</Chip>
-                {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
-              </Row>
-              <Row k="Top">
-                <Chip on={topNow === "auto"} onClick={() => setDesign({ roof: undefined, crown: undefined, signature: undefined })}>Auto</Chip>
-                {tops.map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
-              </Row>
-              <Row k="Landmark">
-                <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
-                {floors >= SIGNATURE_MIN_FLOORS
-                  ? landmarks.map((f) => <Chip key={f.key} on={design.signature === f.key} disabled={floors < f.minFloors}
-                    title={floors < f.minFloors ? `${f.blurb} · needs ${f.minFloors}+ floors` : f.blurb}
-                    onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>)
-                  : <span className="bd-terms bd-inline">{landmarks.length} landmark towers from {SIGNATURE_MIN_FLOORS} floors</span>}
-              </Row>
-              <Row k="Trim">
-                <Chip on={design.trim === undefined} onClick={() => setDesign({ trim: undefined })}>Auto</Chip>
-                {TRIM_PAINTS.map((p, i) => <Chip key={p.name} on={design.trim === i} onClick={() => setDesign({ trim: i })}>{p.name}</Chip>)}
-              </Row>
+              <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "What the street does at this height"}>
+                <div className="bd-opts">
+                  <Chip on={!design.base} onClick={() => setDesign({ base: undefined })}>{shops ? "Shopfronts" : "Auto"}</Chip>
+                  {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
+                </div>
+              </Sec>
+              <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>
+                <div className="bd-pair">
+                  <span className="bd-pair-k">Roof</span>
+                  <div className="bd-opts">
+                    <Chip on={topNow === "auto"} onClick={() => setDesign({ roof: undefined, crown: undefined, signature: undefined })}>Auto</Chip>
+                    {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+                  </div>
+                </div>
+                <div className="bd-pair">
+                  <span className="bd-pair-k">Tower crown</span>
+                  <div className="bd-opts">
+                    {tops.filter((o) => o.id.startsWith("crown:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+                  </div>
+                </div>
+              </Sec>
+              <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
+                {floors >= SIGNATURE_MIN_FLOORS ? (
+                  <div className="bd-opts">
+                    <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
+                    {landmarks.map((f) => <Chip key={f.key} on={design.signature === f.key} disabled={floors < f.minFloors}
+                      title={floors < f.minFloors ? `${f.blurb} · needs ${f.minFloors}+ floors` : f.blurb}
+                      onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>)}
+                  </div>
+                ) : <div className="bd-empty">{`Needs ${SIGNATURE_MIN_FLOORS}+ floors`}</div>}
+              </Sec>
+              <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
+                <div className="bd-paints" role="radiogroup" aria-label="Trim">
+                  <button type="button" role="radio" aria-checked={design.trim === undefined} className={"bd-paint auto" + (design.trim === undefined ? " on" : "")} title="Matches the facade" onClick={() => setDesign({ trim: undefined })}>
+                    <span className="bd-paint-dot" aria-hidden /><span className="bd-paint-name">Auto</span>
+                  </button>
+                  {TRIM_PAINTS.map((p, i) => (
+                    <button key={p.name} type="button" role="radio" aria-checked={design.trim === i} className={"bd-paint" + (design.trim === i ? " on" : "")} title={p.name} onClick={() => setDesign({ trim: i })}>
+                      <span className="bd-paint-dot" style={{ background: paintCss(p.rgb) }} aria-hidden /><span className="bd-paint-name">{p.name}</span>
+                    </button>))}
+                </div>
+              </Sec>
             </>}
           </Step>
 

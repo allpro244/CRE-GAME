@@ -2,7 +2,7 @@
 // dev server, driving it the way a player does: a region town, a farm bought,
 // the desk opened, the amenities toggled on, a lot hovered, the street patterns.
 //
-//   node tools/shoot-plat.mjs http://localhost:5173 ../unreal/shots/plat-desk [--seed 1] [--tract 5000001260]
+//   node tools/shoot-plat.mjs http://localhost:5173 shots/plat-desk [--seed 1] [--tract 5000001260]
 //
 // Headless Chromium or Edge over the DevTools protocol, as tools/shoot.mjs.
 // BW_CHROME names the browser; on Windows it defaults to Edge.

@@ -9,8 +9,7 @@
  *   - the building itself: the very one the map draws, to turn by hand, with
  *     every lease laid on its walls (BuildingViewer), recoloured by expiry,
  *     rent against market or credit. The drawn diagram (Cutaway) is one
- *     switch away, and is what shows where the page has no 3D city of its
- *     own (inside Unreal);
+ *     switch away, and is what shows where the page has no 3D city yet;
  *   - beside it, what to do next, or whatever you clicked: the tenant, the
  *     empty space, the flats;
  *   - under it, the lease calendar with the loan's dates on the same line.
@@ -93,7 +92,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const [desk, setDesk] = useState<DeskTab | null>(null);
   const [show, setShowRaw] = useState<Show>(savedShow);
   const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
-  // the real building needs the page's own 3D city: not inside Unreal, and not for a lot the city cannot stand up
+  // the real building needs the page's own 3D city, and not for a lot the city cannot stand up
   const [no3d, setNo3d] = useState<string | null>(null);
   // (the map's city comes up a moment after a game starts: watch for it)
   const [cityUp, setCityUp] = useState(canShowBuilding);

@@ -4,8 +4,7 @@
  * a fact about the campaign, so it is kept per browser and never in the save.
  *
  * `?file=new` (or `?file=classic`) in the address sets it for this tab; the
- * button on the file sets it for this browser, which is the way in inside
- * Unreal, where the address is fixed.
+ * button on the file sets it for this browser.
  */
 import { create } from "zustand";
 

@@ -97,14 +97,14 @@ export function placeCommerce(M, lots, { okPt, stampRect, rng }) {
 
   // ---- a retail site: the building row at the back, the car park in front, pads on the road
   function retail({ boxes = [], roles = [], inline = 0, pads = [], year, name, bldgclass = "K6" }) {
-    // role: what the renderer draws (unreal RetailBuilder): a grocery, a big box, a department store, the inline shops
+    // role: what the renderer draws (the 3D map): a grocery, a big box, a department store, the inline shops
     const row = boxes.map((sf, i) => { const m2 = sf * FT2, d = Math.min(115, Math.max(45, Math.sqrt(m2 * 0.9))); return { w: m2 / d, d, z: Math.round(R(820, 920)), sf, role: roles[i] ?? "box" }; });
     if (inline > 0) row.push({ w: (inline * FT2) / 24, d: 24, z: Math.round(R(620, 720)), sf: inline, role: "inline" });
     const gap = 5, rowLen = row.reduce((t, b) => t + b.w, 0) + gap * (row.length - 1), W = rowLen + 40;
     const gla = row.reduce((t, b) => t + b.sf, 0);
     const Dp = ((gla / 1000) * RETAIL_RATIO * SPACE_M2) / W;
     const P = pads.length ? 60 : 10, Db = Math.max(...row.map((b) => b.d));
-    // THE FIELD RUNS TO THE STOREFRONT (owner, after the Unreal render): the car park faces the access road
+    // THE FIELD RUNS TO THE STOREFRONT (owner, after a 3D render): the car park faces the access road
     // and ends at a ~3 m sidewalk on the stores' common front line (its fire lane is the apron's store-side
     // aisle); landscaping only at the road edge and the sides; service and loading behind every store, however deep.
     const SW = 3, front = P + Dp + SW;
@@ -195,7 +195,7 @@ export function placeCommerce(M, lots, { okPt, stampRect, rng }) {
     return { list: out, roads, name };
   }
   /** One industrial lot: the building at the back, a truck court before it, a small car park by the road. */
-  // role: what the renderer draws (unreal RetailBuilder's industrial half), the engine's product keys (products.ts)
+  // role: what the renderer draws (the 3D map's industrial half), the engine's product keys (products.ts)
   function industrialLot(l, sf, name, isDc, role = "bulk") {
     const m2 = sf * FT2, bd = Math.min(l.d * 0.62, Math.max(40, Math.sqrt(m2 / 2))), bw = Math.min(l.w * 0.92, m2 / bd);
     const real = bw * bd, court = isDc ? 45 : 28, park = ((real / FT2 / 1000) * IND_RATIO * SPACE_M2) / Math.max(20, bw);

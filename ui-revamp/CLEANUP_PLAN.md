@@ -12,7 +12,7 @@ is its playable.
 ## 0. Result
 
 Measured on one save (new game, $10M and a 3-building book, played to month 90),
-the old playable against the new one, 1920x1080 in `?host=unreal`. Same method
+the old playable against the new one, 1920x1080. Same method
 as section 1.
 
 | Page | Words | Explanatory sentences | In first screen | Buttons | Screens long |
@@ -79,7 +79,7 @@ Matching `before-*.jpg` files are beside them.
   shows are gone; leases print once, with their floors; Split only on vacant
   land; Sell and offer screens print each number once.
 - **Settings and Saves:** label and switch; paragraphs on hover.
-- **Map controls:** City / Book / Cranes hidden inside Unreal.
+- **Map controls:** City / Book / Cranes always shown (an Unreal host, since removed, once hid them).
 - **CI:** the browser test now opens Classic as well as the shelved shell.
 - **Dead code:** CareerTimeline, smoke.mjs, verify.mjs, the unused interface
   switch, the shelved shell's never-shown pages, Debt's dead re-exports, the
@@ -95,8 +95,6 @@ Matching `before-*.jpg` files are beside them.
   through the store without answering cards; a player answers them.
 - **"Line left" kept** on the top bar: the owner asked for it.
 - **Zoning variance stays on Overview:** the owner put the land desk there.
-- **Lenses kept in Unreal:** they reach Unreal now (the inventory the plan
-  used was older). Only City / Book / Cranes are hidden, which Unreal ignores.
 - **News opens on the front page, not Headlines.** Headlines first was built
   and measured: 2,344 words and 143 sentences at rest against 309. The
   headline list is one tab away.
@@ -106,8 +104,7 @@ Matching `before-*.jpg` files are beside them.
 
 1. **The interface you play is Classic, not the new shell.** `AGENTS.md` says
    the new shell is the default. It is not: it was shelved on 2026-10-23
-   (commit d58757c) and opens only with `?ui=next`. Unreal loads the page
-   without that flag (`BWGame.cpp:1046`), so Unreal shows Classic.
+   (commit d58757c) and opens only with `?ui=next`.
 2. **The new shell's tables already do what you are asking for.** Same save,
    same data: Classic Portfolio is 551 words and 38 buttons; the new shell's
    Holdings table is 143 words and 10 buttons, with more columns. Recommended
@@ -136,15 +133,13 @@ Matching `before-*.jpg` files are beside them.
   through the store's own actions: 7 buildings, 6 loans, two developments
   delivered, one sale campaign run, one refinance refused, one tenant asking
   for rent relief.
-- Size: 1920x1080 with `?host=unreal` (Unreal's `Play.cmd` runs at that size
-  and the browser widget fills the window). Checked again at 1366x768 in a
+- Size: 1920x1080. Checked again at 1366x768 in a
   normal browser: no horizontal scroll, the top bar sheds readouts correctly.
 - Prose count: the method from `PLAN.md` section 1. A prose block is a visible
   element of 12 or more words, 70% of them alphabetic. "Sentences" counts
   sentences inside prose blocks.
 - Not measured: a vacant lot's build path (my save had no vacant lot left when
-  I got there), and anything inside Unreal itself (the `unreal` MCP server was
-  not reachable). Both are marked where they matter.
+  I got there). It is marked where it matters.
 
 ### Classic, page by page
 
@@ -237,8 +232,7 @@ the label it explains.
 - **Page header:** every page spends 120px on kicker, title and a one-line
   subtitle ("Value, income, concentration"). Remove the subtitle and kicker.
 - **City view at rest:** 76 buttons with nothing open. The 12-button lens bar
-  is the largest group; in Unreal the lenses do nothing yet
-  (`INVENTORY.md` section 4). Hide lenses that have no effect in the host.
+  is the largest group.
 
 ### Portfolio
 

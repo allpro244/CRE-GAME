@@ -572,50 +572,6 @@
    the page did without it. */
 .app .page-view { display: contents; }
 
-/* ---------- inside Unreal: nothing to blur, nothing to animate -----------
-   Hosted in Unreal (state/unrealHost.ts) the page is a full-window
-   transparent browser texture drawn over the 3D city. The page cannot see the
-   city behind it, so a backdrop-filter has nothing to blur and only costs
-   raster time, and every frame of an arrival animation is a full-window
-   repaint copied into the engine. So in that host: no backdrop blur anywhere,
-   no arrival motion on rooms, docks, cards, panels or toasts, and no dim over
-   the city while a desk is open — the city is the point. Infinite "working"
-   pulses (the advance button, Play) are left alone: they say the clock is
-   running. The browser build is unchanged. */
-html.host-unreal *,
-html.host-unreal *::before,
-html.host-unreal *::after {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html.host-unreal .page-backdrop,
-html.host-unreal .page-backdrop .page,
-html.host-unreal .page-dock .page,
-html.host-unreal .panel,
-html.host-unreal .year-rail,
-html.host-unreal .deal-stage,
-html.host-unreal .delivery-ceremony,
-html.host-unreal .delivery-ceremony > .delivery-stamp,
-html.host-unreal .milestone-flash,
-html.host-unreal .toast-stack .toast,
-html.host-unreal .at-risk,
-html.host-unreal .modal-backdrop > .modal,
-html.host-unreal .palette {
-  animation: none !important;
-}
-html.host-unreal .app .page-backdrop { background: transparent !important; }
-/* THE CITY STAYS IN VIEW (ui-revamp BUILD_SPEC 1a). In Unreal a desk docks
-   to the right edge instead of covering the window: the backdrop is only as
-   wide as the desk, so the 3D city to the left of it can still be picked. */
-html.host-unreal .app .page-backdrop {
-  inset: var(--topbar-h, 91px) 0 0 auto;
-  width: min(1060px, 66vw);
-  padding: 0;
-}
-html.host-unreal .app .page-backdrop > .page {
-  max-width: none; min-height: 100%; margin: 0; border-radius: 0;
-}
-
 /* ---------- the clock is turning (ui/ClockProgress) --------------------
    A hairline under the time controls while a month is out in the sim worker.
    Absolutely placed, so it never moves the bar or the readouts beside it. */

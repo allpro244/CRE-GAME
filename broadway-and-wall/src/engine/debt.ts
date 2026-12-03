@@ -1275,6 +1275,35 @@ function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number,
 }
 
 /**
+ * WHAT `streetRefiProceeds` READS OFF THE STATE, BY VALUE (competitor rebuild
+ * step 6.01): for each desk it can walk — the three income desks and the land
+ * loan — whether its window is open and the numbers its quote reads (the
+ * streetQuote key above: the desk's appetite and price parts, the land view
+ * for the land loan), then the town's (streetTownKey's). Pushed onto `out`
+ * for a memo of a street read (rivals.ts lineRoom), which is exact when its
+ * key also holds the call's own numbers (value, income, covenant) and no
+ * `stab` or `only`. Numbers, not a string: building the string is most of
+ * what the memo saves.
+ */
+const STREET_DESKS = ["savings", "harbor", "cordage", "land"].map(productById);
+export function streetInputs(s: GameState, out: unknown[]): void {
+  for (const p of STREET_DESKS) {
+    const open = windowOpen(s, p);
+    out.push(open);
+    if (!open) continue;
+    const px = deskPxOf(s, p.lender);
+    out.push(lenderAppetite(s, p.lender), px.fund, px.opex, px.pull, px.chase,
+      px.el.income, px.el.land, px.el.junior, px.cap.income, px.cap.land, px.cap.junior);
+    if (lossClassOf(p) === "land") { const v = deskRiskView(s, "land"); out.push(v.sigma, v.mu); }
+  }
+  const e = s.econ;
+  const caps = (e.capRate ?? CAP_BASE) as Record<string, number>;
+  let capSum = 0, capN = 0;
+  for (const k in caps) { capSum += caps[k]; capN++; }
+  out.push(e.indexRate, shortIndexOf(e), e.nat?.inflExp, capSum, capN, e.nat?.creditNat, e.creditIdx, underwritingStandards(s), s.loanScale);
+}
+
+/**
  * WHAT A DESK CHARGES A BORROWER WHO IS NOT YOU FOR A LOAN OF THIS SIZE: its
  * coupon at `ltv` of the basis (the loss at that advance, loanEl, through its
  * live spread). A buyer who borrows half the price pays for half the price's

@@ -5525,6 +5525,27 @@ function probeUntagged(s: GameState, key: string, amt: number) {
 }
 
 /**
+ * TEST HOOK — THE MONTH'S EXACT MEMOS, CHECKED (test/memo-purity.mjs
+ * MEMO_CHECK=1; competitor rebuild step 6.01). A memo that remembers a value
+ * for the month (rivals.ts lineRoom) keys it on every number it reads, so a
+ * hit is the value the work would give. With `on`, every hit does the work
+ * again and throws on any difference, so a missed input is an error in the
+ * harness, not a stale read in the game. The two short cuts in the bid rounds
+ * are checked the same way: a room's count of deals in hand (rivals.ts
+ * inHandCounts) against each firm's own, and a firm the mandate screen turns
+ * away (plans.ts boxAdmits) against its priced plans. `hits` and `misses`
+ * count the memo's reads. Off in the game. Nothing here touches the RNG or
+ * any number the game reads.
+ */
+export const memoCheck: { on: boolean; hits: number; misses: number } = { on: false, hits: 0, misses: 0 };
+/** Two memo keys are the same read: equal length, and every entry the same value (Object.is: -0 is not 0). */
+export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+/**
  * TEST HOOK — THE CITY'S MONEY, LEG BY LEG (test/money-audit.mjs). Off in the
  * game: every call below is one branch on `on` and returns. `conserve`
  * reconciles the player's cash against `logBooks`; nothing did the same for

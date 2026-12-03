@@ -57,10 +57,10 @@ import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./de
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
   livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
+  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
-import { firmLimit, newRoom, INCOME_PLANS, type Room } from "./plans";
+import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
 import { mindOf, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
@@ -804,6 +804,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // a firm with a count to keep does not bid where it withdrew to close better deals (`pursuits`)
   const chase = !li.raw && !li.open ? pursuits(s, parcels, !!li.opening) : null;
   const listed = !!chase && onTape(s, li.bbl);
+  // every firm's deals in hand, walked once for the room (rivals.ts inHandCounts)
+  let inHand: Map<string, number> | undefined;
   // WHO IS IN THE ROOM IS THE FIRMS' OWN MANDATES (competitor rebuild step 4,
   // 2026-12-03). The style's class list, the trait sheet's taste for distress
   // and its site fit (feuds, copycats, theses) kept firms out of rooms by
@@ -821,7 +823,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (listed && r.sheet && chase!.get(r.id)?.out.has(li.bbl)) continue;
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
-    if (dealRoom(s, r, rec.bbl) <= 0) continue;
+    if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
     if (li.ask < minTicket(r)) continue;
     // ON THE COURTHOUSE STEPS (open outcry, as-is, no inspection, cash at the
     // hammer) only a mandate that buys physical risk as it stands bids: the
@@ -835,6 +837,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // The bids read the loan record and write none: one walk of it serves the room (rivalDebt.ts withLoanIndex).
   const shared = newRoom(rec.bbl);
   withLoanIndex(s, () => { for (const r of room) {
+    // a mandate with no plan for the building has no number: asked first (plans.ts boxAdmits)
+    if (!boxAdmits(s, parcels, r, rec, view)) continue;
     // ITS NUMBER IS ITS BEST PLAN'S VALUE (plans.ts firmLimit): what it would
     // do with the building, on its own return, leverage, horizon and views.
     const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
@@ -2298,6 +2302,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   const room: Rival[] = [];
   const chase = !raw ? pursuits(s, parcels) : null;
   const listed = !!chase && onTape(s, li.bbl);
+  let inHand: Map<string, number> | undefined;
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
     if (listed && r.sheet && chase!.get(r.id)?.out.has(li.bbl)) continue;
@@ -2305,7 +2310,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     // syndicator) is not in a land room; a builder or a land fund is, and its
     // number is its own plan for the lot (plans.ts: build now, or bank it)
     if (mindOf(s, r).box.land === "never") continue;
-    if (dealRoom(s, r, rec.bbl) <= 0) continue;
+    if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
     room.push(r);
   }
   const n = room.length;
@@ -2316,6 +2321,8 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   const a = li.ask > 0 ? land.principal / li.ask : 0;
   const shared = newRoom(rec.bbl);
   for (const r of room) {
+    // a mandate that neither builds the lot nor banks it has no number (plans.ts boxAdmits)
+    if (!boxAdmits(s, parcels, r, rec)) continue;
     const max = landMaxPrice(s, r, rec, shared);
     if (!(max > 0)) continue;
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);

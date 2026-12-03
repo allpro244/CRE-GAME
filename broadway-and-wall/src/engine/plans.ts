@@ -27,7 +27,7 @@
 // It draws nothing and writes nothing.
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, GameState, Rival, DevUse } from "./types";
-import { START_YEAR } from "./types";
+import { START_YEAR, memoCheck } from "./types";
 import { mindOf, planWord, capitalRow, type FirmMind, type PlanKind, type TargetBasis } from "./firmMind";
 import { dealView, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, type DealView, type Underwriting, type Upkeep } from "./propmarket";
 import {
@@ -500,11 +500,24 @@ function inputsOf(R: Rates, m: FirmMind, years: number | null, st: Stream | null
   };
 }
 
-/** A conversion's scheme on this shell, the same for every firm this month (planReuseAt is the desk's arithmetic, on the market's construction terms). */
-const REUSE_MEMO = new WeakMap<GameState, Map<string, ReturnType<typeof planReuseAt>>>();
+/**
+ * A conversion's scheme on this shell, the same for every firm this month
+ * (planReuseAt is the desk's arithmetic, on the market's construction terms).
+ * KEPT FOR THE MONTH, NOT FOR THE STATE (competitor rebuild step 6.01): it
+ * was keyed on the state alone and never dropped, so a run of months on one
+ * copy (sim.ts advanceUntilAttention, a Year or Skip click) priced every
+ * conversion on the scheme of the month it was first asked. It is keyed on
+ * the month and dropped as the month closes (forgetPlanViews), as the
+ * month's other views are.
+ */
+const REUSE_MEMO = new WeakMap<GameState, { m: number; by: Map<string, ReturnType<typeof planReuseAt>> }>();
+export function forgetPlanViews(s: GameState): void {
+  REUSE_MEMO.delete(s);
+}
 function reuseScheme(s: GameState, parcels: ParcelTable, bbl: string): ReturnType<typeof planReuseAt> {
-  let mm = REUSE_MEMO.get(s);
-  if (!mm) { mm = new Map(); REUSE_MEMO.set(s, mm); }
+  let memo = REUSE_MEMO.get(s);
+  if (!memo || memo.m !== s.month) { memo = { m: s.month, by: new Map() }; REUSE_MEMO.set(s, memo); }
+  const mm = memo.by;
   if (mm.has(bbl)) return mm.get(bbl)!;
   let p: ReturnType<typeof planReuseAt> = null;
   try { p = planReuseAt(s, parcels, bbl, 0, "multifamily", undefined, MARKET_QUOTE); } catch { p = null; }
@@ -600,6 +613,58 @@ function buildPlan(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, R: Ra
   return { plan: "redevelop", value, label: label("redevelop", s, inputs), inputs };
 }
 
+/** The plans the mandate allows; an owner can always hold what it has. */
+const hasPlan = (m: FirmMind, o?: PlanOpts) => (p: PlanKind) => m.box.plans.includes(p) || (!!o?.owner && p === "hold");
+/** WHICH PLANS IT CAN HAVE ON A LOT: build the lot's scheme, or bank it for a builder. Dirt a fund never buys has neither. */
+function landGate(m: FirmMind, o?: PlanOpts): { build: boolean; bank: boolean } {
+  if (m.box.land === "never") return { build: false, bank: false };
+  const has = hasPlan(m, o);
+  return { build: m.box.land === "to_build" && (has("redevelop") || m.build === "own_use"), bank: m.box.land === "to_bank" || has("land_bank") };
+}
+/**
+ * WHICH PLANS IT CAN HAVE ON A BUILDING, asked before anything is priced: a
+ * firm with none (a class or a condition its mandate does not buy, and
+ * nothing it would build or convert) has no number.
+ */
+function buildingGate(s: GameState, parcels: ParcelTable | undefined, m: FirmMind, rec: ParcelRecord, v: DealView, o?: PlanOpts) {
+  const k = rec.class as BuiltClass;
+  const has = hasPlan(m, o);
+  // AN OWNER VALUES WHAT IT ALREADY HOLDS: its box says what it would BUY; a
+  // building it owns that has worn out of the box is still worth its income
+  // to it until it sells (it can always hold it).
+  const worn = v.cond === "worn" || v.cond === "obsolete";
+  const standing = !!o?.owner || ((!m.box.classes || m.box.classes.includes(k)) && (m.box.worn || !worn));
+  // space standing empty: feet unlet beyond what the market keeps empty (dealView's letting gap)
+  const empty = (v.vacGap ?? 0) > 0;
+  const holds = standing && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
+  const repos = standing && has("reposition");
+  const use = !o?.income;
+  const converts = use && has("convert") && !!parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)
+    && (!m.box.classes || m.box.classes.includes("multifamily"));
+  const builds = use && has("redevelop") && !locked(s, rec.bbl);
+  const occupies = use && standing && has("occupy") && (k === "office" || k === "industrial") && empty;
+  return { holds, repos, converts, builds, occupies, empty };
+}
+/**
+ * WHETHER THE FIRM'S MANDATE HAS ANY PLAN FOR THIS DEED (competitor rebuild
+ * step 6.01): planValues' own gate (landGate, buildingGate), read off the
+ * mind, the deed and the deal's view, before anything is priced. A firm it
+ * turns away has no number — planValues returns no plan — so a round asks it
+ * first and skips the pricing (propmarket.ts bidRound, landBidRound), with
+ * the same answer. A building with no view given is not screened (the view
+ * is planValues' own to work out).
+ */
+export function boxAdmits(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, view?: DealView | null, o?: PlanOpts): boolean {
+  const m = mindOf(s, r);
+  let yes: boolean;
+  if (rec.class === "land" || !(rec.bldgArea > 0)) { const g = landGate(m, o); yes = g.build || g.bank; }
+  else if (!view) return true;
+  else { const g = buildingGate(s, parcels, m, rec, view, o); yes = g.holds || g.repos || g.converts || g.builds || g.occupies; }
+  // the harness's check: a firm turned away has no plan when priced (types.ts memoCheck)
+  if (!yes && memoCheck.on && planValues(s, parcels, r, rec, view, o).length) throw new Error(`MEMO_CHECK boxAdmits ${r.id} ${rec.bbl} month ${s.month}: turned away a firm with a plan`);
+  return yes;
+}
+
 /**
  * EVERY PLAN THIS FIRM'S MANDATE ALLOWS ON THIS BUILDING OR LOT, valued at its
  * own numbers, best first. Each plan asks its own question of the mandate: a
@@ -612,16 +677,16 @@ function buildPlan(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, R: Ra
 export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, view?: DealView | null, o?: PlanOpts): PlanValue[] {
   const m = mindOf(s, r);
   const out: PlanValue[] = [];
-  const has = (p: PlanKind) => m.box.plans.includes(p) || (!!o?.owner && p === "hold");
   const isLand = rec.class === "land" || !(rec.bldgArea > 0);
   if (isLand) {
-    if (m.box.land === "never") return out;
+    const g = landGate(m, o);
+    if (!g.build && !g.bank) return out;
     const R = ratesOf(s, r, m, null, o?.room);
-    if (m.box.land === "to_build" && (has("redevelop") || m.build === "own_use")) {
+    if (g.build) {
       const b = buildPlan(s, r, m, rec, R, null, 0, o);
       if (b) out.push(b);
     }
-    if (m.box.land === "to_bank" || has("land_bank")) {
+    if (g.bank) {
       // the option to wait for a builder (Titman 1985) on this firm's own rate, growth view and horizon, net of what buying the lot costs
       const N = sellYears(s, m);
       const v = holdValueFor(s, {
@@ -642,22 +707,9 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
     v = dealView(s, rec, rec.bbl, mark);
   }
   if (!v) return out;
-  // AN OWNER VALUES WHAT IT ALREADY HOLDS: its box says what it would BUY; a
-  // building it owns that has worn out of the box is still worth its income
-  // to it until it sells (it can always hold it).
-  const worn = v.cond === "worn" || v.cond === "obsolete";
-  const standing = !!o?.owner || ((!m.box.classes || m.box.classes.includes(k)) && (m.box.worn || !worn));
-  // space standing empty: feet unlet beyond what the market keeps empty (dealView's letting gap)
-  const empty = (v.vacGap ?? 0) > 0;
-  // WHICH PLANS IT CAN HAVE HERE, asked before anything is priced: a firm with none (a class or a condition its mandate does not buy, and nothing it would build or convert) has no number
-  const holds = standing && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
-  const repos = standing && has("reposition");
-  const use = !o?.income;
-  const converts = use && has("convert") && !!parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)
-    && (!m.box.classes || m.box.classes.includes("multifamily"));
-  const builds = use && has("redevelop") && !locked(s, rec.bbl);
-  const occupies = use && standing && has("occupy") && (k === "office" || k === "industrial") && empty;
+  const { holds, repos, converts, builds, occupies, empty } = buildingGate(s, parcels, m, rec, v, o);
   if (!holds && !repos && !converts && !builds && !occupies) return out;
+  const has = hasPlan(m, o);
   const R = ratesOf(s, r, m, v, o?.room);
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);

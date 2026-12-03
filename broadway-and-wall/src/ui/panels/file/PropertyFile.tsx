@@ -55,6 +55,7 @@ import { band, useLabel, occRead, occTitle, type PropTab } from "@/ui/panels/sha
 import { readFile, samePick, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
+import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
@@ -132,6 +133,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   // THE BUILD STUDIO: one scheme, read once, for the stage and the card
   const studio = useStudio(game, parcels, bbl, bench === "build");
   const [model, setModel] = useState(false);
+  const histSel = useHistSel();
   const preview = studio && model ? previewOf(studio.d, bbl, game.month) : null;
   const previewKey = JSON.stringify(preview);
   useEffect(() => {
@@ -163,6 +165,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     else if (asked === "money" && !f?.leasedFee) openBench("debt");
     else if (asked === "deal") openBench("sale");
     else if (asked === "build") openBench("build");
+    else if (asked === "history") openBench("history");
     else if (asked !== "summary") setDesk(asked);
     useStore.setState({ propertyTab: null });
   }, [asked, openBench]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -268,6 +271,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
 
   return (
     <StudioCtx.Provider value={studio}>
+    <HistCtx.Provider value={histSel}>
     <div className="pf" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
       <IdentityM f={f} game={game} onClassic={toClassic} />
       <WorkoutDesk bbl={bbl} />
@@ -275,7 +279,12 @@ export function PropertyFile({ bbl }: { bbl: string }) {
 
       <div className="pf-main">
         <div className="pf-stage" onClick={onClick}>
-          {studio && bench === "build" ? (
+          {bench === "history" ? (
+            <>
+              <div className="pf-stage-bar"><span className="pf-stage-t">The story</span></div>
+              <HistoryStage f={f} game={game} />
+            </>
+          ) : studio && bench === "build" ? (
             <>
               <div className="pf-stage-bar">
                 <span className="pf-stage-t">The scheme</span>
@@ -325,11 +334,11 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         </div>
         <div className="pf-side-col">
           <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
-            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
+            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
             <button type="button" className={"btn btn-sm" + (bench === "build" ? " on" : "")} onClick={() => openBench(bench === "build" ? "todo" : "build")}>{f.built ? "Convert" : "Build"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>{f.built ? "Site" : "Land desk"}</button>
-            <button type="button" className="btn btn-sm" onClick={() => setDesk("history")}>History</button>
+            <button type="button" className={"btn btn-sm" + (bench === "history" ? " on" : "")} onClick={() => openBench(bench === "history" ? "todo" : "history")}>History</button>
           </div>
           {f.tenants.length > 0 && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
         </div>
@@ -346,6 +355,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <div className="pf-tip" ref={tip}><b /><span /><em /></div>
       {desk && <DeskDrawer bbl={bbl} tab={desk} game={game} onClose={() => setDesk(null)} onTab={setDesk} f={f} />}
     </div>
+    </HistCtx.Provider>
     </StudioCtx.Provider>
   );
 }
@@ -578,7 +588,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
 });
 
 const BENCH_Q: Record<BenchMode, string> = {
-  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build",
+  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build", history: "History",
 };
 
 function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens, onDesk }: {
@@ -598,8 +608,9 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
     return (
       <div className="pf-card pf-next pf-next-bench">
         <button type="button" className="pf-link" onClick={() => onBench("todo")}>‹ To do{urgent > 0 ? ` (${urgent})` : ""}</button>
-        <div className="pf-h pf-bench-h">{BENCH_Q[bench]}<span className="pf-h-note">levers</span></div>
-        {bench === "build"
+        <div className="pf-h pf-bench-h">{BENCH_Q[bench]}{bench !== "history" && <span className="pf-h-note">levers</span>}</div>
+        {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
+          : bench === "build"
           ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} />
           : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} />}
       </div>

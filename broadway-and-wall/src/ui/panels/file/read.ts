@@ -131,7 +131,7 @@ export type Lens = "use" | "expiry" | "rent" | "credit";
  * the levers behind one of the answers across the top (Bench.tsx): how full it
  * is, its rents against the market, what it earns, the building itself.
  */
-export type BenchMode = "todo" | "full" | "rent" | "earn" | "building" | "debt" | "sale" | "build";
+export type BenchMode = "todo" | "full" | "rent" | "earn" | "building" | "debt" | "sale" | "build" | "history";
 /** One control on a bench. */
 export type LeverKey =
   | "ask" | "letters" | "minsize" | "broker" | "spec" | "floors" | "renew" | "payers" | "empty"

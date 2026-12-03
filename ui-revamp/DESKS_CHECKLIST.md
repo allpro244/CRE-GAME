@@ -1217,3 +1217,15 @@ The Zoning tile on a lot (and "Build" under the card) opens the studio (`src/ui/
 | Construction under way | The studio shows the job (building, budget, loan, delivery, pre-lets, progress); "The job in full" opens the desk |
 | Adaptive reuse (apartments / mixed, budget, yield, convert) | "Convert" on a standing building |
 | Farmland / land development | Points to the land desk |
+
+## Redone 2026-12-03: History → the story
+
+"History" under the card opens the story (`src/ui/panels/file/History.tsx`). The stage draws NOI, occupancy or in-place rent across every recorded quarter, the months you have owned it shaded, and a lane of the deed's events on the same clock; the card shows returns to date, the change since purchase, and the events as a list (pointing at one lights both).
+
+| Old | Now |
+|---|---|
+| Track record: occupancy, rent, NOI rows and three line charts | One chart with a NOI / Occupancy / In-place rent switch; a crosshair reads all three for any quarter; the change since purchase in the card |
+| Timeline list (title, detail, date) | The events lane on the chart and the list in the card |
+| (new) Returns to date | Multiple, IRR, years held, equity in against cash back and equity now (returnsToDate, the exit card's own) |
+
+Site & neighbours (section 5) and the Land value tile still open the classic drawer: not redone yet.

@@ -409,3 +409,33 @@
 .pf-confirm { border: 1px solid var(--danger); border-radius: var(--r-md); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 .pf-confirm-h { font-family: var(--serif); font-size: 14px; font-weight: 650; color: var(--danger); }
 .pf-payers { font-size: 12px; line-height: 1.6; }
+
+/* ---- the debt panel: the capital stack ---- */
+.pf-stack { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 10px; }
+.pf-stack-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 62px; align-items: center; gap: 8px; font-size: 11.5px; }
+.pf-stack-k { color: var(--ink-dim); }
+.pf-stack-v { font-family: var(--mono); font-size: 11.5px; text-align: right; }
+.pf-stack-bar { position: relative; display: flex; height: 26px; border-radius: 5px; overflow: visible; background: var(--pf-soft); }
+.pf-stack-bar > i { font-style: normal; position: relative; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: width 160ms ease; }
+.pf-stack-bar > i:first-child { border-radius: 5px 0 0 5px; }
+.pf-stack-bar > i:last-of-type { border-radius: 0 5px 5px 0; }
+.pf-stack-bar > i + i { margin-left: 2px; }
+.pf-stack-bar span { font-family: var(--mono); font-size: 11px; white-space: nowrap; padding: 0 6px; }
+.pf-stack-senior { background: #c98f78; color: #2b1a12; }
+.pf-stack-mezz { background: #b0562f; }
+.pf-stack-eq { background: var(--teal); color: #fff; }
+.pf-stack-under { background: repeating-linear-gradient(135deg, var(--danger) 0 5px, transparent 5px 9px); color: var(--danger); }
+.pf-stack-then .pf-stack-bar > i { opacity: 0.82; }
+.pf-stack-then .pf-stack-k { color: var(--ink); font-weight: 650; }
+.pf-stack-limit { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+.pf-stack-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--ink-dim); padding-left: 52px; }
+.pf-stack-key span { display: inline-flex; align-items: center; gap: 5px; }
+.pf-stack-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.pf-stack-limit-key { display: inline-block; width: 2px; height: 11px; background: var(--ink); }
+.pf-amt { display: flex; flex-direction: column; gap: 4px; }
+.pf-amt-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.pf-amt-mark { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--pf-line); background: transparent; color: var(--ink-dim); cursor: pointer; }
+.pf-amt-mark:hover, .pf-amt-mark.on { border-color: var(--ink); color: var(--ink); }
+.pf-lenders .pf-choice-blurb { font-family: var(--mono); font-size: 11px; }
+.pf-kv-tight .pf-kv-row { padding: 3px 0; }
+.pf-link-row { display: flex; gap: 14px; flex-wrap: wrap; }

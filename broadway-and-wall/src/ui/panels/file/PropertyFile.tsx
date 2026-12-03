@@ -119,6 +119,12 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     setPick(null); setBench(mode); setLever(lv ?? null);
     // the building answers the question asked
     if (mode === "full") setLens("use"); else if (mode === "rent") setLens(lv === "renew" ? "expiry" : "rent");
+    // opened from lower down the page: bring the panel up to where it opens
+    requestAnimationFrame(() => {
+      const el = document.querySelector(".pf-next-bench");
+      if (el && el.getBoundingClientRect().top < 60) el.scrollIntoView({ block: "start", behavior: "smooth" });
+      else if (el && el.getBoundingClientRect().top > window.innerHeight - 120) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
   }, []);
   const openDesk = useCallback((t: DeskTab) => setDesk(t), []);
   const [show, setShowRaw] = useState<Show>(savedShow);
@@ -142,9 +148,10 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   useEffect(() => {
     if (!asked) return;
     if (asked === "leasing" || asked === "ops") openBench(asked === "ops" ? "building" : "full");
+    else if (asked === "money" && !f?.leasedFee) openBench("debt");
     else if (asked !== "summary") setDesk(asked);
     useStore.setState({ propertyTab: null });
-  }, [asked, openBench]);
+  }, [asked, openBench]); // eslint-disable-line react-hooks/exhaustive-deps
   // a lease that ended or a suite that filled is no longer something to hold open
   useEffect(() => {
     if (!f || !pick) return;
@@ -292,9 +299,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         </div>
         <div className="pf-side-col">
           <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
-            bench={f.built ? bench : "todo"} lever={lever} setLever={setLever} setLens={setLens} />
+            bench={f.built || bench === "debt" ? bench : "todo"} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
-            <button type="button" className="btn btn-sm" onClick={() => setDesk("money")}>Money</button>
             <button type="button" className="btn btn-sm btn-sell" onClick={() => setDesk("deal")}>{f.h.sale ? "Sale · bids" : "Sell"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("build")}>{f.built ? "Convert / build" : "Build"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>{f.built ? "Site" : "Land desk"}</button>
@@ -308,7 +314,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
 
       <div className="pf-ledgers" onClick={onClick}>
         <IncomeCardM f={f} game={game} parcels={parcels} />
-        <DebtCardM f={f} game={game} parcels={parcels} onDesk={setDesk} />
+        <DebtCardM f={f} game={game} parcels={parcels} onBench={openBench} />
         <PlaceCardM f={f} game={game} parcels={parcels} />
       </div>
 
@@ -481,7 +487,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
         <Vital q="Land value" door="Land" onClick={() => onDesk("summary")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
           sub={`$${Math.round(landValue(rec, game.econ) / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}
-      <Vital q="Debt" door="Manage" onClick={() => onDesk("money")}
+      <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
         k={h.loan ? `${h.loan.ratePct.toFixed(2)}% ${(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}${debt.dscr !== null ? ` · ${debt.dscr.toFixed(2)}× cover` : ""}` : "owned free and clear"}
         v={h.loan ? usd(debtAll) : "No debt"}
         bad={debt.sweep || (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr)}
@@ -546,7 +552,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
 });
 
 const BENCH_Q: Record<BenchMode, string> = {
-  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building",
+  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt",
 };
 
 function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens }: {
@@ -814,7 +820,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   );
 }
 
-function DebtCardRaw({ f, game, parcels, onDesk }: { f: FileRead; game: GameState; parcels: ParcelTable; onDesk: (t: DeskTab) => void }) {
+function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameState; parcels: ParcelTable; onBench: OpenBench }) {
   const { h, debt, memo: m, rec, bbl } = f;
   const loan = h.loan;
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
@@ -862,7 +868,7 @@ function DebtCardRaw({ f, game, parcels, onDesk }: { f: FileRead; game: GameStat
             [jv > 0 ? `Equity · yours ${Math.round((1 - jv) * 100)}%` : "Equity", usd(equity), { strong: true }],
             ret && ["Return so far", `${ret.multiple.toFixed(2)}×${ret.irr !== null ? ` · ${signed(ret.irr, 1)} a year` : ""}`, { bad: ret.multiple < 1, title: `Before tax, over ${ret.years.toFixed(1)} yrs: (cash paid out ${usd(ret.cashBack)} + equity today ${usd(ret.equityNow)}) ÷ equity put in ${usd(ret.equityIn)}.` }],
           ]} />
-          <div className="pf-desks"><button type="button" className="btn btn-sm" onClick={() => onDesk("money")}>Refinance · pay down</button></div>
+          <div className="pf-desks"><button type="button" className="btn btn-sm" onClick={() => onBench("debt")}>Refinance · pay down</button></div>
         </>
       ) : (
         <>
@@ -872,7 +878,7 @@ function DebtCardRaw({ f, game, parcels, onDesk }: { f: FileRead; game: GameStat
             ["Cost", usd(h.costBasis)],
             ret && ["Return so far", `${ret.multiple.toFixed(2)}×${ret.irr !== null ? ` · ${signed(ret.irr, 1)} a year` : ""}`, { bad: ret.multiple < 1, title: `Before tax, over ${ret.years.toFixed(1)} yrs: (cash paid out ${usd(ret.cashBack)} + equity today ${usd(ret.equityNow)}) ÷ equity put in ${usd(ret.equityIn)}.` }],
           ]} />
-          {!f.leasedFee && !game.developments[bbl] && <div className="pf-desks"><button type="button" className="btn btn-sm" onClick={() => onDesk("money")}>Borrow against it</button></div>}
+          {!f.leasedFee && !game.developments[bbl] && <div className="pf-desks"><button type="button" className="btn btn-sm" onClick={() => onBench("debt")}>Borrow against it</button></div>}
         </>
       )}
     </div>
@@ -963,7 +969,9 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
 function DeskDrawer({ bbl, tab, game, onClose, onTab, f }: {
   bbl: string; tab: DeskTab; game: GameState; onClose: () => void; onTab: (t: DeskTab) => void; f: FileRead;
 }) {
-  const tabs: DeskTab[] = f.built ? ["money", "deal", "build", "summary", "history"] : ["summary", "build", "money", "deal", "history"];
+  // the debt is on the page now (the Debt tile); a ground-leased fee keeps its statement in the drawer
+  const tabs: DeskTab[] = (f.built ? ["money", "deal", "build", "summary", "history"] as DeskTab[] : ["summary", "build", "money", "deal", "history"] as DeskTab[])
+    .filter((t) => t !== "money" || f.leasedFee || tab === "money");
   const timeline = tab === "history" ? propertyTimeline(game, bbl) : [];
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -979,7 +987,7 @@ function DeskDrawer({ bbl, tab, game, onClose, onTab, f }: {
           <button type="button" className="panel-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="pf-drawer-body">
-          {tab === "money" && <AssetHistory bbl={bbl} />}
+          {(tab === "money" || tab === "history") && <AssetHistory bbl={bbl} />}
           {tab === "history" ? (
             <div className="mini-list">
               {timeline.length === 0 && <div className="hint">Nothing on record yet.</div>}

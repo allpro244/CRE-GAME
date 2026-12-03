@@ -1162,3 +1162,20 @@ Checkboxes per desk. A segmented control or chip row counts once (its buttons ar
 | 7. Summary / overview | 4 | 66 | 1 |
 | 8. Other | 49 | 51 | 19 |
 | **Total** | **195** | **523** | **88** |
+
+## Redone 2026-12-03: Money → the Debt tile
+
+The Debt tile opens the debt panel on the page (`src/ui/panels/file/Debt.tsx`). Where each part of section 2 went:
+
+| Old | Now |
+|---|---|
+| Debt box (balance, coupon, holder, IO, debt service, lease-up reserve, balloon, mezz, DSCR, LTV, rate cap) | "The loan" lever, every row kept |
+| Pay off, amount box, Cure, 10%, 25%, Pay down | "Pay down" lever: one slider with Cure / 25% / 50% / Pay off marks; the full amount becomes Pay off |
+| Buy rate cap (both places) | "Rate cap" lever (floating loans only) |
+| Refinance desk: lender table, show all, pick, amount slider with half / 80% / max, before/after, button | "Refinance" lever: three cheapest lenders first, "N more quoting", "N not quoting", amount slider, before → after, the full terms on demand |
+| Private bridge quotes (Take / Pass), mezz (Place mezz) | "Second loan" lever (and "Private offers" with no loan) |
+| Borrow against it (free and clear) | "Borrow against it" lever |
+| Track record charts | History drawer (top) |
+| Monthly cash statement | Dropped on purpose: the same lines a year are on "The money" card with $/sf; a month is a twelfth of it |
+| Verdict sentence and advice line | Replaced by the before → after rows and the capital stack bar |
+| Ground-leased fee's cash statement | Stays in the Money drawer, which now opens only for a ground-leased fee |

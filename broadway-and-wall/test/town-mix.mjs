@@ -4,9 +4,15 @@
 //   - the CBP rate and the firm count at the five map sizes (populations and
 //     opening builders as measured on seed 7919, city 0, the app's opening),
 //     and the count rising with population;
-//   - the employer share of the smallest tier and the syndicators' share;
+//   - the CBP tiers' mean populations and rates, the employer share at each
+//     size and the syndicators' share;
+//   - four deeds whose shares were worked by hand from the design's tables
+//     (every class, four floor-area bands, four value bands): so a slipped
+//     table cell or two kinds swapped fails here, not only a bad sum;
+//   - CBECS bands include their top (5,000 sq ft is the first band);
 //   - every deed's shares sum to 1, before and after the seats fold them;
-//   - largest-remainder seats sum to the count;
+//   - largest-remainder seats sum to the count, and the town gets the
+//     design's seats (this one moves if the town's opening changes);
 //   - the running quota keeps every party within one deed of its target in
 //     every cell, and the deal does not depend on the order deeds come in.
 //
@@ -34,7 +40,41 @@ let prev = 0, rising = true;
 for (let pop = 5e3; pop < 2e7; pop *= 1.01) { const x = E.cbpRate(pop) * pop; if (x < prev) rising = false; prev = x; }
 check(rising, "the firm count rises with population (5k to 20M)");
 check((100 * E.empShare(20_000)).toFixed(2) === "7.44", `employer share, micropolitan: ${(100 * E.empShare(20_000)).toFixed(2)}% (design 7.44%)`);
+const EMP = { hamlet: "7.44", town: "7.67", city: "8.51", metro: "8.57", giant: "8.90" };
+const empAt = Object.entries(SIZES).map(([size, [pop]]) => [size, (100 * E.empShare(pop)).toFixed(2)]);
+check(empAt.every(([size, x]) => x === EMP[size]), `employer share by size: ${empAt.map(([, x]) => x).join(" / ")}% (design ${Object.values(EMP).join(" / ")}%)`);
+// the design's tier table: mean population (tier people over areas) and CBP rate there
+const TIERS = [[52230, 24.8], [83333, 31.9], [160947, 27.0], [360714, 27.3], [739286, 26.7], [1.69e6, 29.3], [3.51e6, 32.0], [8.81e6, 44.8]];
+const tiersOk = E.CBP_TIERS.length === TIERS.length && E.CBP_TIERS.every((t, i) => {
+  const mean = t.popM * 1e6 / t.areas;
+  return Math.abs(mean / TIERS[i][0] - 1) < 0.005 && Math.abs(E.cbpRate(mean) - TIERS[i][1]) < 1e-9;
+});
+check(tiersOk, "the eight CBP tiers: mean population and rate per 100k as the design's table");
 check((100 * E.SYNDICATOR_SHARE).toFixed(2) === "3.21", `syndicators' share of the stock: ${(100 * E.SYNDICATOR_SHARE).toFixed(2)}% (design 3.21%; low end ${(100 * E.syndicatorShare(E.FORM_D_2025.medianSoldM)).toFixed(2)}%)`);
+
+// ---- four deeds worked by hand from the design's tables (to 6 places)
+const HAND = [
+  [{ k: "office", sf: 15000, v12: 5e6 }, 0.0767, { reit_listed: .033687, reit_nontraded: .002346, pension_sma: .023087, core_open_end: .010194,
+    value_add_fund: .005785, cross_border: .005785, syndicator: 0, private_operator: .091862,
+    nonprofit: .075305, occupier: .426662, individual: .194424, local_llc: .130864 }],
+  [{ k: "multifamily", sf: 3e5, v12: 3e8 }, 0.0767, { reit_listed: .116001, reit_nontraded: .008078, pension_sma: .143842, core_open_end: .063510,
+    value_add_fund: .091972, cross_border: .130294, syndicator: 0, private_operator: .178632,
+    nonprofit: .075305, occupier: 0, individual: .164059, local_llc: .028306 }],
+  [{ k: "industrial", sf: 2e6, v12: 1.5e8 }, 0.0767, { reit_listed: .159181, reit_nontraded: .011085, pension_sma: .119711, core_open_end: .052855,
+    value_add_fund: .036434, cross_border: .029809, syndicator: 0, private_operator: .120762,
+    nonprofit: .075305, occupier: .338950, individual: .037559, local_llc: .018349 }],
+  [{ k: "retail", sf: 4000, v12: 1.5e7 }, 0.0744, { reit_listed: .028942, reit_nontraded: .002016, pension_sma: .023150, core_open_end: .010221,
+    value_add_fund: .012233, cross_border: .007340, syndicator: 0, private_operator: .095983,
+    nonprofit: .075305, occupier: .396903, individual: .279972, local_llc: .067936 }],
+];
+for (const [d, emp, want] of HAND) {
+  const s = E.shareOf(d, emp);
+  const off = E.PARTIES.filter((p) => !(Math.abs(s[p] - want[p]) < 1e-6));
+  check(off.length === 0, `hand-worked deed, ${d.k} ${d.sf.toLocaleString()} sq ft at $${d.v12 / 1e6}M (2012 $): ${off.length ? `off on ${off.map((p) => `${p} ${s[p].toFixed(6)} not ${want[p]}`).join(", ")}` : "every share as worked by hand"}`);
+}
+const cls = ["office", "retail", "industrial"].map((k) => E.CLASS_OCC[k].toFixed(3)).join(" / ");
+check(cls === "0.892 / 0.809 / 1.000" && E.CLASS_OCC.multifamily === 0, `class factors office / retail / industrial ${cls}, multifamily ${E.CLASS_OCC.multifamily} (design .892 / .809 / 1.0, 0)`);
+check(E.cbecsBand(5000) === 0 && E.cbecsBand(5001) === 1 && E.cbecsBand(1e6) === 7 && E.cbecsBand(1e6 + 1) === 8, "CBECS bands include their top: 5,000 sq ft is band 0, 5,001 band 1, 1M band 7");
 
 // ---- shares on a grid: every band, class, value band and employer share
 let gridOk = true, cells = 0;
@@ -69,7 +109,9 @@ for (let n = 0; n <= 150; n++) { const s = E.apportion(n, w); if (Object.values(
 check(sums, "largest-remainder seats sum to the count, for 0 to 150 seats");
 const N = E.cbpFirms(g.econ.population, E.builderTarget(E.openingTrade(g.econ)));
 const seats = E.apportion(N, w);
-console.log(`        town: ${N} firms: ${E.FIRM_KINDS.filter((k) => seats[k]).map((k) => `${k} ${seats[k]}`).join(", ")}`);
+const SEATS = { reit_listed: 2, reit_nontraded: 0, pension_sma: 2, core_open_end: 1, value_add_fund: 1, cross_border: 0, syndicator: 2, private_operator: 7 };
+check(N === 15 && E.FIRM_KINDS.every((k) => seats[k] === SEATS[k]),
+  `town: ${N} firms: ${E.FIRM_KINDS.filter((k) => seats[k]).map((k) => `${k} ${seats[k]}`).join(", ")} (design: 15, the same)`);
 check(T.rows.every((r) => near1(E.foldShares(r.s, seats))), "town: shares still sum to 1 once unseated kinds fold");
 
 // ---- the deal: within one deed of target, per party, per cell, at every step

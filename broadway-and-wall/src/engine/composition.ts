@@ -14,9 +14,9 @@
 //
 // Tags: [S] sourced, [S~] sourced but approximate, [D] derived from sourced
 // numbers (the sum is shown), [E] an engine constant (cited), [J] a stated
-// judgement with no number of its own. Every [S] value is from the research
-// note behind step 2b ("Who owns US commercial real estate", 2026-12-03),
-// section given each time.
+// judgement with no number of its own. [S] values are from the research note
+// behind step 2b ("Who owns US commercial real estate", 2026-12-03), section
+// given each time, or from the primary source named beside them.
 import type { BuiltClass } from "./types";
 import { capitalRow, type CapitalSource } from "./firmMind";
 import { FIRM_CEILING_MAX } from "./rivals";
@@ -49,8 +49,9 @@ const FAMILY: Record<FirmKind, string> = {
 /**
  * OWNER TYPE BY BUILDING SIZE, % of floorspace: REIT, corporation /
  * partnership / LLC, individual. CBECS 2018 microdata, table 4b of the
- * research note [S]. Bands run up to `maxSf` (exclusive). Government is the
- * rest of each row and is left out: it is not investable stock.
+ * research note [S]. A band runs up to and includes `maxSf`, as CBECS's do
+ * ("1,001 to 5,000 square feet"). Government is the rest of each row and is
+ * left out: it is not investable stock.
  */
 export const CBECS_4B: { maxSf: number; reit: number; corp: number; indiv: number }[] = [
   { maxSf: 5e3, reit: 4, corp: 26, indiv: 41 },
@@ -85,8 +86,8 @@ const PRIVATE_OCC = (3.1 + 22.7 + 17.0) / (11.0 + 43.5 + 28.9);
  * THE CLASS FACTOR on occupancy: the class's private-owner occupied share
  * (CBECS 2018, table 4a, private column: office 45.8%, retail 41.5%,
  * warehouse 51.3%) [S] over the private aggregate [D]. CBECS counts no
- * apartments: their tenants are households, not the owner, so multifamily
- * is 0 [D].
+ * apartments. Their tenants are households, not the owner, so multifamily
+ * is taken as 0 [J]: no sourced number gives it.
  */
 export const CLASS_OCC: Record<BuiltClass, number> = {
   office: 45.8 / 100 / PRIVATE_OCC,
@@ -149,8 +150,9 @@ export const CBP_TIERS: { tier: string; popM: number; areas: number; apt: number
 /**
  * SYNDICATIONS: SEC Form D 2025, new real-estate notices: 4,038 a year
  * [S]; median target $5.3M and median sold at filing $2.5M [S~]. The four
- * classes' stock (Nareit via the Real Estate Roundtable, 2024): multifamily
- * 3.8, office 3.2, retail 2.9, industrial 2.4 $T [S~].
+ * classes' stock (Nareit, Q2 2021, as the Real Estate Roundtable printed it
+ * in 2024): multifamily 3.8, office 3.2, retail 2.9, industrial 2.4 $T [S~].
+ * Nareit has put out no later total, so a 2025 flow sits over a 2021 stock.
  */
 export const FORM_D_2025 = { offerings: 4038, medianTargetM: 5.3, medianSoldM: 2.5 };
 export const FOUR_CLASS_STOCK_T = 3.8 + 3.2 + 2.9 + 2.4;
@@ -173,7 +175,8 @@ export const SYNDICATOR_SHARE = syndicatorShare();
 /**
  * TOWN DOLLARS TO RCA DOLLARS: the engine's reference dollars are table
  * (2024) dollars, as value.ts reads them; RCA's bands are near 2012. CPI-U
- * annual average 229.6 (2012) over 313.7 (2024), BLS [S].
+ * annual average 229.6 (2012) over 313.7 (2024), BLS [S]: the same figures
+ * value.ts uses for its table dollars (value.ts:4065).
  */
 export const CPI_2012_PER_2024 = 229.6 / 313.7;
 
@@ -220,7 +223,7 @@ export function cbpFirms(pop: number, builders0: number): number {
 // ------------------------------------------------------------- the deed
 
 /** The CBECS floor-area band a building falls in. */
-export const cbecsBand = (sf: number): number => CBECS_4B.findIndex((b) => sf < b.maxSf);
+export const cbecsBand = (sf: number): number => CBECS_4B.findIndex((b) => sf <= b.maxSf);
 /** The KSV value band, for a value in 2012 dollars. */
 export const ksvBand = (v12: number): number => KSV9.findIndex((b) => v12 < b.maxV);
 /** A town-dollar value in RCA's 2012 dollars. */

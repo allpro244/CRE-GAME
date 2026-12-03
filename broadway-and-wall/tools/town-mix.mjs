@@ -9,16 +9,20 @@
 //   - the opening the game deals today against that target, by kind of
 //     money, floor-area band, RCA value band and class;
 //   - the NES count of one-building lessors against the holder register;
-//   - with --drift, the firm share after those years against the target for
-//     the town as it then stands (holders never buy today, so it drifts).
+//   - with --drift, the drift alarm: the firm share after those years against
+//     the target for the town as it then stands (holders never buy today, so
+//     it drifts). It reports the gap; it does not judge it.
 //
-// The arithmetic is worked again here from the raw tables, and the result is
-// checked against composition.ts's own functions: a slip in either copy
-// prints as a mismatch instead of passing in silence.
+// The arithmetic is worked again here and checked against composition.ts's
+// own functions: a slip in either copy prints as a mismatch instead of
+// passing in silence. The raw tables are not copied: both read the ones
+// composition.ts exports, and test/town-mix.mjs pins those through deeds
+// worked by hand from the design.
 //
 //   node tools/town-mix.mjs                   SIZES=hamlet,town,city,metro,giant SEEDS=7919
 //   node tools/town-mix.mjs --harness         without `where` (the harnesses' opening, not the app's)
-//   node tools/town-mix.mjs --drift=10,30,50  firm share after those years (slow: a long run per size and seed)
+//   node tools/town-mix.mjs --drift           the drift alarm at years 10, 30 and 50, the design's years (slow: a 50-year run per size and seed)
+//   node tools/town-mix.mjs --drift=1,5       ... at the years given
 //   node tools/town-mix.mjs --write=FILE      the per-size table for the setup page (step 2b PR5)
 //   CITY_SEEDS=1 SEEDS=1,2,3,4,5 ...          a different town for each seed
 import { writeFileSync } from "node:fs";
@@ -34,7 +38,8 @@ const arg = (k) => process.argv.find((a) => a === `--${k}` || a.startsWith(`--${
 const SIZES = (process.env.SIZES ?? "hamlet,town,city,metro,giant").split(",");
 const SEEDS = (process.env.SEEDS ?? "7919").split(",").map(Number);
 const HARNESS = process.argv.includes("--harness");
-const DRIFT = arg("drift") ? arg("drift").split(",").map(Number).sort((a, b) => a - b) : [];
+const DRIFT = process.argv.includes("--drift") ? [10, 30, 50]
+  : arg("drift") ? arg("drift").split(",").map(Number).sort((a, b) => a - b) : [];
 const WRITE = arg("write");
 
 const pct = (x) => (100 * x).toFixed(1);
@@ -62,7 +67,7 @@ const nesOf = (pop) => tier(pop, (t) => t.nes) * pop / 1e5;
 // syndicators: a year's Form D raises x the CAPITAL hold, grossed up by its ltv, over the four classes' stock
 const SYN_ROW = E.capitalRow("syndicator"), mid = ([a, b]) => (a + b) / 2;
 const SYN = E.FORM_D_2025.offerings * mid(SYN_ROW.hold) * E.FORM_D_2025.medianTargetM / (1 - mid(SYN_ROW.ltv)) / (E.FOUR_CLASS_STOCK_T * 1e6);
-const bandOf = (sf) => E.CBECS_4B.findIndex((b) => sf < b.maxSf);
+const bandOf = (sf) => E.CBECS_4B.findIndex((b) => sf <= b.maxSf);   // CBECS bands include their top
 const ksvOf = (v12) => E.KSV9.findIndex((b) => v12 < b.maxV);
 function sharesOf(d, emp, dl) {
   const b = E.CBECS_4B[bandOf(d.sf)], rci = b.reit + b.corp + b.indiv;
@@ -167,13 +172,19 @@ for (const size of SIZES) for (const [si, seed] of SEEDS.entries()) {
   for (const r of T.rows) if (own.get(r.id) && !own.get(r.id).builderProf) { today.firm += r.v; today.n++; }
   L.push(`firms' target ${pct(T.firm / T.stock)}% of stock · seated ${pct((T.firm - T.folded) / T.stock)}% · folded to holders ${pct(T.folded / T.stock)}% · today ${pct(today.firm / T.stock)}% (${today.n} deeds)`);
   L.push(`holders: ${HOLDERS.map((h) => `${h} ${pct(T.V[h] / T.stock)}`).join(" · ")}`);
-  L.push(`${pad("kind", 18)}${lpad("seats", 6)}${lpad("% firm $", 10)}${lpad("deeds", 8)}${lpad("book $M", 9)}${lpad("equity $M", 11)}`);
+  // "% firm $" is each kind's share of all firm value before the fold (the design's mix,
+  // sums to 100); "seated %" is its share of the seated firms' value once unseated kinds fold
+  L.push(`${pad("kind", 18)}${lpad("seats", 6)}${lpad("% firm $", 10)}${lpad("seated %", 10)}${lpad("deeds", 8)}${lpad("book $M", 9)}${lpad("equity $M", 11)}`);
   const seated = T.firm - T.folded, book = {};
   for (const k of KINDS) {
-    if (!T.seats[k]) { L.push(`${pad(k, 18)}${lpad("–", 6)}${lpad(pct(T.V[k] / T.firm), 10)}${lpad(T.D[k].toFixed(1), 8)}  (folded)`); continue; }
+    if (!T.seats[k]) {
+      const sib = KINDS.find((j) => j !== k && FAMILY[j] === FAMILY[k] && T.seats[j] > 0);
+      L.push(`${pad(k, 18)}${lpad("–", 6)}${lpad(pct(T.V[k] / T.firm), 10)}${lpad("–", 10)}${lpad(T.D[k].toFixed(1), 8)}  (folded into ${sib ?? "the holders"})`);
+      continue;
+    }
     const row = E.capitalRow(k), ltv = (row.ltv[0] + row.ltv[1]) / 2;
     book[k] = T.Vs[k] / T.seats[k];
-    L.push(`${pad(k, 18)}${lpad(T.seats[k], 6)}${lpad(pct(T.Vs[k] / seated), 10)}${lpad(T.Ds[k].toFixed(1), 8)}${lpad($M(book[k]), 9)}${lpad($M(book[k] * (1 - ltv)), 11)}`);
+    L.push(`${pad(k, 18)}${lpad(T.seats[k], 6)}${lpad(pct(T.V[k] / T.firm), 10)}${lpad(pct(T.Vs[k] / seated), 10)}${lpad(T.Ds[k].toFixed(1), 8)}${lpad($M(book[k]), 9)}${lpad($M(book[k] * (1 - ltv)), 11)}`);
   }
   // today's firms by the kind of money they run on (firmMind sourceOf), against the target above
   const todayKind = {};
@@ -190,7 +201,7 @@ for (const size of SIZES) for (const [si, seed] of SEEDS.entries()) {
     return Object.keys(acc).sort((a, b) => (labels ? Number(a) - Number(b) : a < b ? -1 : 1))
       .map((k) => `  ${pad(labels ? labels[k] : k, 12)}${lpad(pct(acc[k].v / T.stock), 6)}% of stock · firms' target ${lpad(pct(acc[k].f / acc[k].v), 5)}% · today ${lpad(pct(acc[k].t / acc[k].v), 5)}%`);
   };
-  const sfLabels = E.CBECS_4B.map((b, i) => `<${i === E.CBECS_4B.length - 1 ? "∞" : `${b.maxSf / 1e3}k`} sf`);
+  const sfLabels = E.CBECS_4B.map((b, i) => i === E.CBECS_4B.length - 1 ? "over 1M sf" : `≤${b.maxSf / 1e3}k sf`);
   const vLabels = E.KSV9.map((b) => b.maxV === Infinity ? "over $250M" : `<$${b.maxV / 1e6}M`);
   L.push("by floor area:", ...by((r) => bandOf(r.sf), sfLabels));
   L.push("by RCA value (2012 $):", ...by((r) => ksvOf(r.v / dl * E.CPI_2012_PER_2024), vLabels));
@@ -217,7 +228,7 @@ for (const size of SIZES) for (const [si, seed] of SEEDS.entries()) {
       let firm = 0, builders = 0;
       for (const r of d) { const w = o.get(r.id); if (!w) continue; if (w.builderProf) builders += r.v; else firm += r.v; }
       const live = (g.rivals ?? []).filter((r) => r.failedM === undefined && r.retiredM === undefined);
-      console.log(`drift ${size} year ${y}: firms hold ${pct(firm / t.stock)}% of stock (target ${pct(t.firm / t.stock)}%, gap ${(100 * (firm - t.firm) / t.stock).toFixed(1)} points) · builders ${pct(builders / t.stock)}% · ${live.filter((r) => !r.builderProf).length} investor firms (CBP ${t.ncbp}) · ${live.filter((r) => r.builderProf).length} builders`);
+      console.log(`drift alarm ${size} year ${y}: firms hold ${pct(firm / t.stock)}% of stock (target ${pct(t.firm / t.stock)}%, gap ${(100 * (firm - t.firm) / t.stock).toFixed(1)} points) · builders ${pct(builders / t.stock)}% · ${live.filter((r) => !r.builderProf).length} investor firms (CBP ${t.ncbp}) · ${live.filter((r) => r.builderProf).length} builders`);
     }
   }
 }

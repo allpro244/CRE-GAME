@@ -1,0 +1,344 @@
+// ONE NEGOTIATION RULEBOOK (COMPETITORS_REBUILD_PLAN.md §7; the step-5 design,
+// COMPETITORS_STEP5_NEGOTIATION.md §1 and §3).
+//
+// Every sale in the city will move onto this one protocol, whoever is on
+// either side: a holder, a firm, a lender or the player. This module is the
+// protocol alone. It is pure: every answer is a function of its arguments, it
+// reads no game state, and it draws nothing (test/rng-discipline.mjs lists it
+// in RNG_FREE). Nothing in the game calls it yet; the wiring lands in later
+// PRs, one cause at a time.
+//
+// THE PROTOCOL, IN SHORT.
+// - Alternating offers, one per side per month (the round). An offer stands
+//   until its side makes another: a counter withdraws the earlier one
+//   (Restatement (Second) of Contracts §39), so only the last offer of each
+//   side is live.
+// - The seller's asks fall in a straight line from its posted ask to its
+//   target G by its deadline T: the linear time-dependent tactic, β = 1, the
+//   one member of the Faratin–Sierra–Jennings (1998) family with no free
+//   parameter. G = max(L*, ρ): it does not post below what it believes the
+//   market pays (ρ), nor below its walk-away L*.
+// - It accepts an offer at or above its own next ask (AC_next; Baarslag et
+//   al. 2014). In its last month it takes anything at or above its walk-away
+//   L* = max(F, O + δ): its floor F, or the best other standing bid plus one
+//   price tick, whichever is higher (Binmore, Shaked & Sutton 1989: an
+//   outside option binds only when it beats what bargaining gives). A seller
+//   never walks because an offer is low; a talk ends only when the deed is
+//   sold to someone else, the clock runs out, or the seller's situation
+//   changes. The deadline effect (agreements bunch at the deadline) is not
+//   written in; it follows (Roth, Murnighan & Schoumaker 1988).
+// - A firm buying concedes the other way, from an opening b0 to its own read
+//   of value by its private horizon Tb, and takes an ask when the surplus now
+//   beats the surplus of waiting a month, discounted by the chance the deed
+//   is gone by then (κ = e^{-h}; the breakdown risk of Binmore, Rubinstein &
+//   Wolinsky 1986).
+// - With no ask posted (a quiet sale, an approach), its opening is the
+//   posted-price optimum against its read of the seller's floor (Riley &
+//   Zeckhauser 1983; Myerson 1981).
+//
+// What the other side sees is `negView`: the offers, the clock and the state.
+// Never the walk-away, the floor, the target, the firm's limit or its horizon.
+
+import type { Negotiation, NegOffer, PartyRef } from "./types";
+import { VALUATION_SD } from "./competitorTraits";
+
+// ------------------------------------------------------------------ numbers
+
+/**
+ * δ, ONE PRICE TICK. The least by which one bid beats another: the engine
+ * settles negotiated prices to the thousand dollars (actions.ts buyListing,
+ * `Math.round(x / 1000) * 1000`), so a bid one tick over another is the
+ * smallest bid that is better. [D: the engine's own rounding]
+ */
+export const PRICE_TICK = 1000;
+
+/** A price on the tick, rounded up: a seller's ask is never rounded under its own line. */
+export const tickUp = (x: number): number => Math.ceil(x / PRICE_TICK - 1e-9) * PRICE_TICK;
+/** A price on the tick, rounded down: a buyer's bid is never rounded over its own line. */
+export const tickDown = (x: number): number => Math.floor(x / PRICE_TICK + 1e-9) * PRICE_TICK;
+
+// ------------------------------------------------------------------ parties and offers
+
+/** One key per party, for ids and lookups. */
+export function partyKey(p: PartyRef): string {
+  return p.k === "player" ? "player" : `${p.k}:${p.id}`;
+}
+
+/** One live talk per buyer per deed. */
+export function negId(bbl: string, buyer: PartyRef): string {
+  return `${bbl}|${partyKey(buyer)}`;
+}
+
+/** The offer a side has standing: its last one (§39 — a counter withdraws the earlier offer). */
+export function standing(n: Pick<Negotiation, "offers">, by: NegOffer["by"]): NegOffer | null {
+  for (let i = n.offers.length - 1; i >= 0; i--) if (n.offers[i].by === by) return n.offers[i];
+  return null;
+}
+
+/**
+ * A SIDE MAKES AN OFFER. One per side per month: the round. Returns the
+ * negotiation with the offer appended (the record is append-only; the last
+ * offer per side is the one that stands), or the reason it cannot.
+ */
+export function postOffer(n: Negotiation, o: NegOffer): { ok: true; neg: Negotiation } | { ok: false; why: "closed" | "same-month" | "not-a-price" } {
+  if (n.state !== "open") return { ok: false, why: "closed" };
+  if (!(o.price > 0) || !Number.isFinite(o.price)) return { ok: false, why: "not-a-price" };
+  const last = standing(n, o.by);
+  if (last && last.m === o.m) return { ok: false, why: "same-month" };
+  return { ok: true, neg: { ...n, offers: [...n.offers, o] } };
+}
+
+// ------------------------------------------------------------------ the seller
+
+/** L* = max(F, O + δ): the floor, or the best OTHER standing bid plus a tick. */
+export function sellerWalkAway(F: number, O?: number | null): number {
+  return O !== undefined && O !== null && O > 0 ? Math.max(F, O + PRICE_TICK) : F;
+}
+
+/** G = max(L*, ρ): the seller does not post below its walk-away or below what it believes the market pays. */
+export function sellerTarget(L: number, rho: number): number {
+  return Math.max(L, rho);
+}
+
+/**
+ * THE SELLER'S POSTED ASK IN MONTH t: a straight line from A0 at t0 (the
+ * listing's month, not the month a buyer turned up: a buyer arriving late
+ * gets the ask the listing has reached) to G at T. Before t0 it is A0; from
+ * T on it is G. A seller with no deadline (T = Infinity: an owner who was
+ * approached) holds A0. On the tick, rounded up.
+ */
+export function askAt(A0: number, G: number, t0: number, T: number, t: number): number {
+  if (!Number.isFinite(T)) return tickUp(A0);
+  if (t <= t0 || T <= t0) return tickUp(t <= t0 ? A0 : G);
+  if (t >= T) return tickUp(G);
+  return tickUp(G + (A0 - G) * (1 - (t - t0) / (T - t0)));
+}
+
+/** What a seller knows of itself. Private: none of it reaches the other side. */
+export interface SellerBook {
+  /** the posted opening ask, and the listing's month and the seller's deadline */
+  A0: number; t0: number; T: number;
+  /** its floor (holderFloor.ts, or a firm's own keep value) */
+  F: number;
+  /** its read of market value: the price it believes the market pays */
+  rho: number;
+}
+
+/** A buyer's standing offer as the seller weighs it. */
+export interface StandingBid {
+  /** the negotiation it stands in */
+  id: string;
+  price: number;
+  /** the chance this buyer fails to close if signed (memory; 0 until it has a record) */
+  pFail?: number;
+  /** what the seller keeps if it fails */
+  deposit?: number;
+  /** the seller's own standing counter to this buyer, if any: never withdrawn by a higher one */
+  counter?: number | null;
+}
+
+export type SellerMove =
+  | { kind: "accept"; id: string; price: number }
+  | { kind: "counter"; id: string; price: number; final: boolean };
+
+/** The best standing bid of the OTHER buyers, by what it is worth to the seller: what this buyer must beat (O in L*). */
+function bestOther(bids: { id: string; ev: number }[], id: string): number | null {
+  let o: number | null = null;
+  for (const b of bids) if (b.id !== id && (o === null || b.ev > o)) o = b.ev;
+  return o;
+}
+
+/**
+ * WHAT A BID IS WORTH TO THE SELLER: the price if it closes; if it fails,
+ * the deposit kept and the building back, worth its floor F to the seller
+ * (the keep-equivalent). EV(b) = (1 - p) b + p (deposit + F). With no record
+ * p = 0 and a bid is worth its price. (The design writes the fallback as the
+ * next ask A(t+1); a failure surfaces months later, at the close, when the
+ * seller's line has moved on, so the floor is the value it is sure of. It
+ * matters from PR8, when buyers have records.)
+ */
+export function bidEV(price: number, pFail: number, deposit: number, F: number): number {
+  const p = Math.max(0, Math.min(1, pFail));
+  return (1 - p) * price + p * (deposit + F);
+}
+
+/**
+ * THE SELLER'S ANSWER IN MONTH t, to every buyer at once (one review a
+ * month). The best bid by expected value is accepted when it reaches the
+ * seller's next ask to that buyer — or, in the last month, its walk-away.
+ * Every other buyer is countered with the next ask, never above the counter
+ * that buyer already holds (no reneging), marked final in the last month
+ * before the deadline. Past the deadline nothing is said: the talk has
+ * expired and the seller keeps the building.
+ *
+ * Each buyer's walk-away carries the best OTHER bid (O), so the leader is
+ * pushed past the second bid by a tick: an English auction's outcome, from
+ * the alternating protocol.
+ */
+export function sellerAnswer(book: SellerBook, t: number, bids: StandingBid[]): { moves: SellerMove[]; expired: boolean } {
+  if (t > book.T) return { moves: [], expired: true };
+  const last = t >= book.T;
+  const live = bids.filter((b) => b.price > 0).map((b) => ({ ...b, ev: bidEV(b.price, b.pFail ?? 0, b.deposit ?? 0, book.F) }));
+  const per = live.map((b) => {
+    const L = sellerWalkAway(book.F, bestOther(live, b.id));
+    const G = sellerTarget(L, book.rho);
+    const next = askAt(book.A0, G, book.t0, book.T, last ? book.T : t + 1);
+    const ask = b.counter !== undefined && b.counter !== null ? Math.min(b.counter, next) : next;
+    return { b, L, G, ask, ev: b.ev };
+  });
+  if (!per.length) return { moves: [], expired: false };
+  // the best by expected value; ties to the higher price, then the earlier id
+  const best = per.reduce((a, x) => (x.ev > a.ev || (x.ev === a.ev && (x.b.price > a.b.price || (x.b.price === a.b.price && x.b.id < a.b.id))) ? x : a));
+  const moves: SellerMove[] = [];
+  // in the last month it takes the best bid that clears its floor and every
+  // other bid: max(F, O). The tick in L* is what its counters ask the leader
+  // to beat the others by; two equal bids at the deadline still sell, to the
+  // better by the ranking.
+  const takes = best.b.price >= best.ask || (last && best.ev >= Math.max(book.F, bestOther(live, best.b.id) ?? 0));
+  if (takes) moves.push({ kind: "accept", id: best.b.id, price: best.b.price });
+  if (!last) {
+    const final = t + 1 >= book.T;
+    for (const x of per) if (!(takes && x === best)) moves.push({ kind: "counter", id: x.b.id, price: x.ask, final });
+  }
+  return { moves, expired: false };
+}
+
+// ------------------------------------------------------------------ a firm buying
+
+/** What a firm knows of itself as a buyer. Private. */
+export interface BuyerBook {
+  /** its limit: the best plan's value (plans.ts firmLimit), and its read of market value */
+  W: number; rhoF: number;
+  /** its opening and the month it opened, and its private horizon (its next commitment, or its fund's end) */
+  b0: number; t0: number; Tb: number;
+  /** the monthly hazard that the deed is gone (tapeHazard) */
+  h: number;
+}
+
+/**
+ * THE FIRM'S BID IN MONTH t: a straight line from b0 at t0 to min(W, ρ_f)
+ * at Tb, on the tick, rounded down. Its own read of value caps what it
+ * offers before the horizon; only its acceptance reaches up to W.
+ */
+export function bidAt(bk: Pick<BuyerBook, "W" | "rhoF" | "b0" | "t0" | "Tb">, t: number): number {
+  const top = Math.min(bk.W, bk.rhoF);
+  const b0 = Math.min(bk.b0, top);
+  if (t <= bk.t0 || bk.Tb <= bk.t0) return tickDown(t <= bk.t0 ? b0 : top);
+  if (t >= bk.Tb) return tickDown(top);
+  return tickDown(b0 + (top - b0) * (t - bk.t0) / (bk.Tb - bk.t0));
+}
+
+/** κ = e^{-h}: the chance the deed is still there next month. */
+export const stillThere = (h: number): number => Math.exp(-Math.max(0, h));
+
+export type BuyerMove =
+  | { kind: "accept"; price: number }
+  | { kind: "counter"; price: number }
+  | { kind: "walk"; why: "past-limit" | "pursuit" };
+
+/**
+ * THE FIRM'S ANSWER TO AN ASK a IN MONTH t. Accept when the ask is inside
+ * its next bid, or when the surplus of taking it now is at least the surplus
+ * of bidding b(t+1) next month times the chance the deed is still there:
+ * W - a >= κ (W - b(t+1)). At its horizon it takes anything up to W and
+ * walks past it. Before that it walks only for a named reason: a pursuit
+ * with more surplus needs the same cash (`pursuit`, the caller's mechanism).
+ */
+export function buyerAnswer(bk: BuyerBook, t: number, a: number, pursuit?: boolean): BuyerMove {
+  if (pursuit) return { kind: "walk", why: "pursuit" };
+  if (t >= bk.Tb) return a <= bk.W ? { kind: "accept", price: a } : { kind: "walk", why: "past-limit" };
+  const next = bidAt(bk, t + 1);
+  if (a <= next || (a <= bk.W && bk.W - a >= stillThere(bk.h) * (bk.W - next))) return { kind: "accept", price: a };
+  return { kind: "counter", price: next };
+}
+
+// ------------------------------------------------------------------ an opening with no ask
+
+/** Φ, the standard normal CDF (erf by Abramowitz & Stegun 7.1.26, |error| < 1.5e-7). */
+export function normCdf(z: number): number {
+  const x = z / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return 0.5 * (1 + (x >= 0 ? y : -y));
+}
+const normPdf = (z: number): number => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
+
+/**
+ * THE OPENING WITH NO POSTED ASK: the price that maximises the buyer's
+ * expected surplus against its read of the seller's floor, believed
+ * lognormal around R̂ with the spread of a firm's own valuation error
+ * (VALUATION_SD): b0 = argmax_b (W - b) Φ((ln b - ln R̂) / σ), the
+ * posted-price optimum (Riley & Zeckhauser 1983; Myerson 1981). Found on the
+ * first-order condition (W - b) φ(z) = b σ Φ(z) by bisection in ln b; the
+ * objective is log-concave, so the root is the one maximum. Below W always.
+ */
+export function postedOpening(W: number, Rhat: number, sigma: number = VALUATION_SD): number {
+  if (!(W > 0) || !(Rhat > 0) || !(sigma > 0)) return 0;
+  const foc = (b: number) => {
+    const z = (Math.log(b) - Math.log(Rhat)) / sigma;
+    return (W - b) * normPdf(z) - b * sigma * normCdf(z);
+  };
+  // the floor is all but surely above Rhat e^{-8σ}: start there, and W is the top
+  let lo = Math.log(Math.min(W, Rhat) * Math.exp(-8 * sigma)), hi = Math.log(W);
+  if (foc(Math.exp(lo)) <= 0) return tickDown(Math.exp(lo));
+  for (let i = 0; i < 80 && hi - lo > 1e-9; i++) {
+    const mid = (lo + hi) / 2;
+    if (foc(Math.exp(mid)) > 0) lo = mid; else hi = mid;
+  }
+  return tickDown(Math.exp(lo));
+}
+
+// ------------------------------------------------------------------ the tape's pace
+
+/**
+ * h, THE MONTHLY HAZARD THAT A LISTED DEED SELLS: the class's sales a month
+ * over the last twelve months, over its live listings — the inverse of
+ * months of supply (NAR's months-of-supply definition) [S]. A class with no
+ * sales or no listings reads the whole town's; a town with none reads zero,
+ * which makes κ = 1: with no evidence the deed will go, waiting costs nothing
+ * but time, and the firm concedes on its own line to its horizon.
+ * (holderFloor.ts in step 5 PR2 reads the same pace; when both have landed
+ * they share one function.)
+ */
+export function tapeHazard(comps: readonly { m: number; cls: string }[], listingClasses: readonly string[], k: string, month: number): number {
+  const recent = comps.filter((c) => c.m > month - 12 && c.m <= month && c.cls !== "land");
+  const rate = (sold: number, live: number) => (sold > 0 && live > 0 ? sold / 12 / live : null);
+  const own = rate(recent.filter((c) => c.cls === k).length, listingClasses.filter((c) => c === k).length);
+  if (own !== null) return own;
+  return rate(recent.length, listingClasses.filter((c) => c !== "land").length) ?? 0;
+}
+
+// ------------------------------------------------------------------ what the other side sees
+
+/** What either side and the screen see of a negotiation: offers, clock and state. Never `priv`. */
+export interface NegView {
+  id: string; bbl: string;
+  via: Negotiation["via"]; buyer: PartyRef; seller: PartyRef;
+  openedM: number; t0: number; T: number; clock: Negotiation["clock"];
+  /** the posted opening ask */
+  A0: number;
+  offers: NegOffer[];
+  state: Negotiation["state"];
+  /** the seller's standing ask and the buyer's standing offer, if any */
+  ask: number | null; bid: number | null;
+  /** months until the seller's deadline (null when it has none) */
+  monthsLeft: number | null;
+  /** the last seller offer was its final one */
+  final: boolean;
+  psa?: Negotiation["psa"];
+}
+
+/** The public face of a negotiation, built from its public fields alone. */
+export function negView(n: Negotiation, month: number): NegView {
+  const ask = standing(n, "seller"), bid = standing(n, "buyer");
+  return {
+    id: n.id, bbl: n.bbl, via: n.via, buyer: n.buyer, seller: n.seller,
+    openedM: n.openedM, t0: n.t0, T: n.T, clock: n.clock, A0: n.A0,
+    offers: n.offers.map((o) => ({ ...o, ...(o.terms ? { terms: { ...o.terms } } : {}) })),
+    state: n.state,
+    ask: ask?.price ?? null, bid: bid?.price ?? null,
+    monthsLeft: Number.isFinite(n.T) ? Math.max(0, n.T - month) : null,
+    final: !!ask?.final,
+    ...(n.psa ? { psa: { ...n.psa } } : {}),
+  };
+}

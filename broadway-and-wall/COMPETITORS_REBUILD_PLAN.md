@@ -55,6 +55,7 @@ decides who hears of what first.
 | Buying from private holders: a table per kind | `acquire.ts` SELLERS: floor as a share of the ask (estate 0.87, institution 0.98, local 0.92…), 2-4 rounds, a monthly "dawdle" chance; a 1-100 holder sheet (±25 by hash) | owner: "feels so artificial" |
 | Holders come to market on a dice roll | `owners.ts` `tickHolders` exit hazard | — |
 | The room is narrow | room filters | only developers, opportunistic, vulture and PE ever bid on a building; core, REITs, family offices and owner-users in none of 116 rooms; 46 of 81 firms are builders |
+| Big towns build apartments almost without pause (owner, 2026-12-03: "look at the pipeline, still starts like this every time") | ~60 builder firms each look every month (`dev.ts` tickCityGrowth: one `developerLook` per firm), each starting whatever clears its own pro forma on its best site | apartments under construction as a share of the stock, years 5-25: metro-0 7.9%, metro-1 7.0%, metro-2 3.7%, Great City 1.9%, City 2.3% (US: ~3% ordinary, ~5% at the 2023 peak); the opening's 4.2-4.8% in 3 of 8 Metropolises is the same behaviour, not an opening fault (the opening makes fewer looks a month than the live game) |
 | Builders named like homebuilders | `dev.ts:291` `BUILDER_KIND` includes "Homes"; "Dovecote Homes" in the opening roster | — |
 
 ## 2. What "smart, hard to beat, unique" means here
@@ -413,7 +414,7 @@ best firm offer this month $8.4M."*
 | **4 · Bidding** | `bidRound`, `landBidRound`, `roomForYourSale` take limits and openings from the mind; builders to land and teardowns; no home builders | rooms hold a real mix of firms; bids differ for readable reasons; 50-year towns, `conserve`, cap read sane |
 | **5 · Negotiation** | the §7 protocol, first on **buying from private holders** (owner's biggest gripe), then selling to firms, then firm to firm; holders' floors from §10 | the owner plays it: counters, splits, term trades, walks by position, delays with causes |
 | **6 · The firm's month** | §5 for buying, selling, refinancing, renovating, raising; the rivals-stream decision draws removed | `mechanism-audit` draws and coins fall; 50-year towns; `money-audit` |
-| **7 · Building** | the anonymous builder trade and `developerLook` become firms' development plans | starts and supply cycles re-measured |
+| **7 · Building** | the anonymous builder trade and `developerLook` become firms' development plans; how many builders there are and how often they look follows their own businesses (capacity, money, pipeline), not one look per firm per month | apartments under construction back inside real ranges (~2-5% of the stock, more only in a genuine shortage); starts and supply cycles re-measured |
 | **8 · Holders decide** | §10 holders' own selling, refinancing, renovating from their situations; the exit hazard removed | exits follow situations; the tape's supply measured |
 | **9 · Learning and selection** | §8: beliefs and edges move with the record; memory of counterparties; selection through fundraising and failure | firms' realised returns spread; survivors outperform over a century |
 | **10 · Remove the old** | everything in §12; saves migrated (a firm becomes the nearest mandate its book and financing imply) | nothing reads a sheet, a style or a kind table |

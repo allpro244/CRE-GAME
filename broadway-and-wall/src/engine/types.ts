@@ -4417,6 +4417,10 @@ export interface GameState {
    * cent three times in two years is a story everybody has heard. Insults are
    * stamped with the month they happened and roll off after three years —
    * reputations heal, slowly, the way they do.
+   *
+   * Retired by the step-5 negotiation: no offer is an insult (PR5), and the
+   * street's memory of you is your record of closing (buyerRecord, PR8).
+   * Kept so an old save still loads; nothing writes or reads it.
    */
   lowballMs?: number[];
   developments: Record<string, Development>;
@@ -4708,7 +4712,15 @@ export interface GameState {
    * chance of failing to close against it (PR8); a contract the SELLER could
    * not deliver is not a buyer's failure and is not counted.
    */
-  psaTape?: { m: number; by: "player" | "firm"; failed: boolean }[];
+  psaTape?: { m: number; by: "player" | "firm"; who?: string; failed: boolean }[];
+  /**
+   * WHAT THE STREET REMEMBERS OF EACH BUYER (step 5 PR8): contracts signed
+   * and contracts failed, by party ("player", "firm:<id>"; negotiation.ts
+   * partyKey). Brokers talk: the record is the market's, not one seller's.
+   * A seller reads a buyer's chance of failing to close from it (acquire.ts
+   * pFail) and uses it only to rank competing offers.
+   */
+  buyerRecord?: Record<string, { signed: number; failed: number }>;
   /** The desks, with books you can open. See engine/lenders.ts. */
   lenders?: Lender[];
   /**

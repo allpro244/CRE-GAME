@@ -6,7 +6,7 @@ import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, RivalStyle, SaleInstructions } from "./types";
 import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
-import { recentLowballs, sellerOf, strikeDeal, approachLive, sellerNeeds, notePsa } from "./acquire";
+import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, notePsa } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
@@ -2862,9 +2862,11 @@ export function quietFeeRate(s: GameState): number {
   // Reach is the share of the street that has actually traded with you. Half
   // the firms in town is a name that sells a building without a broker.
   const reach = Math.min(1, (known / firms.length) / 0.5);
-  // ...and a lowballing reputation takes it straight back off. Three stories in
-  // three years is the threshold `repFloorMult` already uses.
-  const burnt = Math.min(1, recentLowballs(s) / 3);
+  // ...and a name the street does not trust to close takes it straight back
+  // off (step 5 PR8: the street's record of you, acquire.ts closeOdds — your
+  // chance of closing over the street's; the lowball count it replaces was a
+  // threshold of three [K], and nothing is a lowball any more).
+  const burnt = 1 - closeOdds(s);
   // No reach: the full point and a half. Full reach and a clean name: nothing.
   // Full reach and a burnt name: the full fee again, because the phone that
   // would have saved it is the phone nobody is answering.
@@ -3996,10 +3998,12 @@ export function tickBrokerCalls(s: GameState, parcels: ParcelTable, bbls: string
     power += Math.max(0, ownedHoldingValue(s, parcels, h) - (h.loan?.balance ?? 0)) * 0.14;
   }
   const dry = power > 2_000_000 ? 1 : 0.3;
-  // A BROKER RINGS THE BUYER WHO CLOSES. Serial lowballing is the one story
-  // that travels faster than money in this business, and the first person to
-  // act on it is the broker deciding whose afternoon gets the call.
-  const rep = 1 - 0.18 * Math.min(4, Math.max(0, recentLowballs(s) - 1));
+  // A BROKER RINGS THE BUYER WHO CLOSES: your chance of closing over the
+  // street's (step 5 PR8, acquire.ts closeOdds; it replaces 18% off per
+  // lowball past the first [K]). A blown contract is the story that travels
+  // faster than money, and the broker deciding whose afternoon gets the call
+  // is the first to act on it.
+  const rep = closeOdds(s);
   // FOUR TIMES QUIETER, BY REQUEST. The playtest verdict was that the phone
   // rings too often — and the player can also simply tell the brokers to stop
   // calling, which is a real thing a principal does. The hazard keeps its
@@ -4728,7 +4732,7 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       // held against it through the next month.
       if (fin?.firmId !== undefined) li.final = { m: fin.m, first: fin.first, lost: fin.lost };
       // a firm that signed and can no longer fund it has failed to close (the street's tape, step 5 PR7)
-      if (fin?.firmId !== undefined && !signed) notePsa(s, "firm", true);
+      if (fin?.firmId !== undefined && !signed) notePsa(s, `firm:${fin.firmId}`, true);
       if (building) {
         round = withFinal(bidRound(s, parcels, rec, li));
         const top = round.bids[0], at = top?.bid ?? 0;
@@ -4766,7 +4770,7 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       // the same firm twice in a year is information; "another buyer" was not.
       const askCap = round?.view ? impliedCap(s, rec, li.bbl, li.ask, round.view.cond, round.view.condIdx, parcels) : null;
       let buyer = rivalBuys(s, parcels, rec, px, winner);
-      if (signed) notePsa(s, "firm", buyer !== signed);
+      if (signed) notePsa(s, `firm:${signed.id}`, buyer !== signed);
       // The winner could not fund the close after all: the next bid that clears takes it.
       if (!buyer && round) {
         for (const b of round.bids) {

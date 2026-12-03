@@ -425,9 +425,14 @@ function talkOn(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelReco
 
 /** The best bid a firm that can close would make on this listing this month: the seller's outside option. */
 function streetBid(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): number {
+  return streetTop(s, parcels, li, rec).bid;
+}
+/** ...and which firm makes it. */
+function streetTop(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): { bid: number; id?: string } {
   const building = rec.class !== "land" && rec.bldgArea > 0;
-  if (building) return bidRound(s, parcels, rec, li).bids[0]?.bid ?? 0;
-  return !li.halfBuilt ? landBidRound(s, parcels, rec, li).bids[0]?.bid ?? 0 : 0;
+  const top = building ? bidRound(s, parcels, rec, li).bids[0]
+    : !li.halfBuilt ? landBidRound(s, parcels, rec, li).bids[0] : undefined;
+  return { bid: top?.bid ?? 0, id: top?.r.id };
 }
 
 /** Store a negotiation and write the Talks the screens read from it (types.ts Talks). Mutates `s`. */
@@ -550,13 +555,21 @@ export function negotiate(
   // and it never asks you more than it asks everybody (the posted ask), unless
   // a firm's bid has gone over it, nor more than it last asked you.
   const F = listingReserve(li);
-  const O = streetBid(next, parcels, li, rec);
+  const top = streetTop(next, parcels, li, rec);
+  const O = top.bid;
   const L = sellerWalkAway(F, O > 0 ? O : null);
   const rho = n.priv?.rho ?? n.A0;
   const book: SellerBook = { A0: Math.max(n.A0, L), t0: n.t0, T: n.T, F, rho };
   const said = standing(n, "seller")?.price;
   const counter = Math.min(said ?? Infinity, tickUp(Math.max(li.ask, L)));
-  const bids: StandingBid[] = [{ id: "player", price: px, counter }, ...(O > 0 ? [{ id: "street", price: O }] : [])];
+  // WHO IS LIKELY TO CLOSE (step 5 PR8): each offer is weighed by its
+  // buyer's record — the chance it fails, and the earnest money the seller
+  // keeps if it does (bidEV). It only ranks offers against each other; the
+  // seller's floor, line and walk-away are its own.
+  const bids: StandingBid[] = [
+    { id: "player", price: px, counter, pFail: pFail(next, "player"), deposit: Math.round(px * DEPOSIT_PCT) },
+    ...(O > 0 ? [{ id: "street", price: O, pFail: top.id ? pFail(next, `firm:${top.id}`) : psaFailRate(next).rate }] : []),
+  ];
   const ans = sellerAnswer(book, next.month, bids);
   n = { ...n, priv: { ...n.priv, F, L, G: sellerTarget(L, rho), rho } };
   const mine = ans.moves.find((x) => x.id === "player");
@@ -718,11 +731,47 @@ export function voidContract(s: GameState, _parcels: ParcelTable, bbl: string, w
 /** Months of contracts the street remembers (the design's trailing 60). */
 export const PSA_TAPE_M = 60;
 
-/** Put a closed or failed contract on the street's tape (GameState.psaTape). Mutates `s`. */
-export function notePsa(s: GameState, by: "player" | "firm", failed: boolean): void {
+/**
+ * Put a closed or failed contract on the street's tape (GameState.psaTape)
+ * and on its buyer's record (GameState.buyerRecord). `who` is the buyer's
+ * party key: "player", or "firm:<id>". Mutates `s`.
+ */
+export function notePsa(s: GameState, who: string, failed: boolean): void {
+  const by = who === "player" ? "player" : "firm";
   const tape = (s.psaTape ??= []);
-  tape.push({ m: s.month, by, failed });
+  tape.push({ m: s.month, by, who, failed });
   while (tape.length && tape[0].m <= s.month - PSA_TAPE_M) tape.shift();
+  const rec = ((s.buyerRecord ??= {})[who] ??= { signed: 0, failed: 0 });
+  rec.signed++;
+  if (failed) rec.failed++;
+}
+
+/**
+ * A BUYER'S CHANCE OF FAILING TO CLOSE, AS THE STREET READS IT (step 5 PR8;
+ * design §3.7): Laplace's rule of succession with a prior of two contracts
+ * centred on the street's own fail rate r̄,
+ *
+ *     p = (failed + 2 r̄) / (signed + 2).
+ *
+ * A buyer with no record reads as the street; each contract moves it toward
+ * the buyer's own history. [S: Laplace's rule of succession, generalised to
+ * a prior centred on the population rate.] Read only.
+ */
+export function pFail(s: GameState, who: string): number {
+  const r = psaFailRate(s).rate;
+  const rec = s.buyerRecord?.[who];
+  return ((rec?.failed ?? 0) + 2 * r) / ((rec?.signed ?? 0) + 2);
+}
+
+/**
+ * HOW MUCH THE STREET WOULD RATHER DEAL WITH YOU THAN WITH THE STREET: your
+ * chance of closing over the street's, capped at one. A broker deciding whose
+ * afternoon gets a call, and a buyer deciding whether to take yours, both
+ * read it; a buyer with no record reads as the street (one). Read only.
+ */
+export function closeOdds(s: GameState, who = "player"): number {
+  const r = psaFailRate(s).rate;
+  return Math.min(1, (1 - pFail(s, who)) / Math.max(1e-9, 1 - r));
 }
 
 /**

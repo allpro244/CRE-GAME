@@ -97,6 +97,7 @@
     "audit": "node tools/econaudit.mjs",
     "quality": "node tools/qualitytest.mjs",
     "stress": "node tools/econstress.mjs",
+    "exploits": "node tools/exploit-bots.mjs",
     "repudiate": "node test/repudiate.mjs",
     "pencils": "node test/pencils.mjs",
     "rentexp-pencils": "node test/rentexp-pencils.mjs",

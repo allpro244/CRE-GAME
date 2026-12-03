@@ -449,6 +449,12 @@ Measured, not asserted. A harness (`tools/competitor-proof.mjs`) reports:
   - buy where builders cluster and sell them the land.
   Each scripted as a bot strategy in `pnpm stress`'s dominant-strategy test;
   none may beat the street's median firm over 25 years.
+  Step 5's bots are in `pnpm exploits` (tools/exploit-bots.mjs): a lowball,
+  same-step counters, walk-and-return, relist reset, an estate flip, a
+  deposit farm, fishing, bidding against yourself, the x1.06 counter, buying
+  at the ask, and an honest control. The rule there: no bot beats the median
+  firm of the player's CAPITAL row (a private owner-operator) by more than
+  two standard errors across seeds, on Modified Dietz returns over the run.
 - **Selection:** over a century, firms in the top quartile of returns raise
   larger next funds and outlive the bottom quartile.
 

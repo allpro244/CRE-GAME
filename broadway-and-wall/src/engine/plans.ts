@@ -83,7 +83,28 @@ export interface PlanValue {
  * more to it in use (sellerTerms) — the round trip's cost is why a building
  * does not change hands on a small difference of opinion.
  */
-export interface PlanOpts { owner?: boolean; room?: Room }
+export interface PlanOpts {
+  owner?: boolean; room?: Room;
+  /** Income plans only (INCOME_PLANS): what the building is worth let, as a cap-rate survey asks it (propmarket.ts capSurvey). */
+  income?: boolean;
+}
+
+/**
+ * THE PLANS THAT PRICE A BUILDING AS INCOME: keep it let, let its empty
+ * space, or put it right and let it. A price set by any other plan — tearing
+ * it down, converting it, a company moving its own staff in — is a price for
+ * a different use, and is not evidence of what the building's rent is worth.
+ * An appraiser does not use it as an income comparable, and a cap-rate survey
+ * does not report it: a sale bought for redevelopment is a land comparable,
+ * and an owner-user's purchase prices the cost of its own space (Appraisal
+ * Institute, The Appraisal of Real Estate, 15th ed. — comparables must share
+ * the highest and best use; MSCI RCA reports cap rates only on
+ * income-producing sales, not development sites or vacant owner-user
+ * buildings) [S~]. Measured before this (town, seed 7919, six years): trades
+ * won on a teardown or conversion printed caps of 5.0-6.0% against 8.1-8.5%
+ * for those won to hold, and the cap read averaged the two.
+ */
+export const INCOME_PLANS: ReadonlySet<PlanKind> = new Set<PlanKind>(["hold", "lease_up_hold", "lease_up_sell", "reposition"]);
 
 /**
  * WHAT EVERY FIRM PRICING ONE DEED READS THE SAME (perf): the street's
@@ -631,10 +652,11 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   // WHICH PLANS IT CAN HAVE HERE, asked before anything is priced: a firm with none (a class or a condition its mandate does not buy, and nothing it would build or convert) has no number
   const holds = standing && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
   const repos = standing && has("reposition");
-  const converts = has("convert") && !!parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)
+  const use = !o?.income;
+  const converts = use && has("convert") && !!parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)
     && (!m.box.classes || m.box.classes.includes("multifamily"));
-  const builds = has("redevelop") && !locked(s, rec.bbl);
-  const occupies = standing && has("occupy") && (k === "office" || k === "industrial") && empty;
+  const builds = use && has("redevelop") && !locked(s, rec.bbl);
+  const occupies = use && standing && has("occupy") && (k === "office" || k === "industrial") && empty;
   if (!holds && !repos && !converts && !builds && !occupies) return out;
   const R = ratesOf(s, r, m, v, o?.room);
   const gBase = underwrittenGrowthPct(s.econ) / 100;

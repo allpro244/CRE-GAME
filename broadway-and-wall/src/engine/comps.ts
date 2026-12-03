@@ -18,6 +18,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Condition, GameState, Sector } from "./types";
 import type { Disclosure } from "./value";
+import type { PlanKind } from "./firmMind";
 import { initialCondition, noiAfterTaxYr, holdingNOIYr, asIfOwned, disclosureFor, landPsfNow, resolveRec, assetValue, envelopeRealisation, LAND_CREDIBILITY } from "./value";
 import { farMaxFor } from "./proforma";
 import { industryStress } from "./market";
@@ -80,6 +81,8 @@ export function recordComp(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, price: number,
   buyer: string, seller: string, distress?: boolean, condition?: Condition,
   offMarket?: boolean,
+  /** the plan a firm bought it for (rivals.ts rivalBuys): a price for another use is no cap print (propmarket.ts printTrade) */
+  plan?: PlanKind,
 ) {
   if (!rec || price <= 0) return;
   recordPropertyEvent(s, rec.bbl, {
@@ -141,7 +144,7 @@ export function recordComp(
   // capped at MAX_COMPS (a fake ceiling on street activity — CLAUDE.md).
   // ...AND IT IS THE MARKET'S CAP RATE: every building that closes is a
   // print on the cap tape the class read is taken from (propmarket.ts).
-  if (built) printTrade(s, parcels, rec, price, buyer, seller, cond, distress, offMarket);
+  if (built) printTrade(s, parcels, rec, price, buyer, seller, cond, distress, offMarket, plan);
   // ...AND EVERY LAND PRINT IS ON THE LAND INDEX'S TAPE, weighted by the same
   // rule the comps desk reads it by (landEvidenceWeight): one tape, one answer.
   else {

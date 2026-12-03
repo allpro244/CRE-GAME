@@ -60,8 +60,8 @@ import {
   minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
-import { firmLimit, newRoom, type Room } from "./plans";
-import { mindOf } from "./firmMind";
+import { firmLimit, newRoom, INCOME_PLANS, type Room } from "./plans";
+import { mindOf, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -552,7 +552,9 @@ export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: Deal
 }
 
 /** `afford`: the most the firm can fund at the table (affordable) — with `max`, its walk-away is the lower of the two. */
-export interface Bid { r: Rival; max: number; bid: number; uw: Underwriting; afford?: number; /** its plan, as it says on the bid (plans.ts) */ plan?: string }
+export interface Bid { r: Rival; max: number; bid: number; uw: Underwriting; afford?: number; /** its plan, as it says on the bid (plans.ts) */ plan?: string; /** ...and which plan it is */ kind?: PlanKind }
+/** A bid priced as income (plans.ts INCOME_PLANS): only these are evidence of what a building's rent is worth. */
+const incomeBid = (b: Bid) => !b.kind || INCOME_PLANS.has(b.kind);
 /** A bidder's walk-away: the lower of its own number and what it can fund — as far as it goes in a best and final (actions.ts buyListing, tickListingAbsorption). */
 export const walkOf = (b: Bid): number => Math.round(Math.min(b.max, b.afford ?? b.max) / 1000) * 1000;
 
@@ -885,7 +887,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     const draw = Math.max(0, short - callForShort(s, r, short));
     if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > paramsOf(r).maxLtv - cushion) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
-    bids.push({ r, max, bid, uw, afford, plan: lim.plan.label });
+    bids.push({ r, max, bid, uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
   } });
   // EACH BIDDER SHADES AGAINST THE BIDDERS, NOT THE ROOM (2026-12-01). The
   // first-price shade (SHADE / n, Vickrey 1961) counts the bidders in the
@@ -1284,8 +1286,14 @@ function pushPrint(s: GameState, p: CapPrint) {
 export function printTrade(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, price: number, buyer: string, seller: string,
   cond: Condition, distress?: boolean, offMarket?: boolean,
+  /** the plan the buyer bought it for, where a firm says (rivals.ts rivalBuys); only an income plan is a cap print */
+  plan?: PlanKind,
 ): void {
   if (rec.class === "land" || !(rec.bldgArea > 0)) return;
+  // A PRICE FOR ANOTHER USE IS NOT AN INCOME COMPARABLE (plans.ts INCOME_PLANS):
+  // it is on the comps sheet and the deed's history, but neither the cap read
+  // nor the appraisers' check on their own numbers reads it.
+  if (plan && !INCOME_PLANS.has(plan)) return;
   const li = s.listings?.find((l) => l.bbl === rec.bbl);
   const condIdx = li?.condIdx ?? s.holdings?.[rec.bbl]?.condIdx;
   const c = impliedCap(s, rec, rec.bbl, price, cond, condIdx, parcels);
@@ -1333,12 +1341,15 @@ export function noteRoundFailed(s: GameState, parcels: ParcelTable, rec: ParcelR
   if (!K.includes(k)) return;
   const v = round.view;
   if (!v) return;
-  const top = round.bids[0];
-  if (!top) {
+  if (!round.bids[0]) {
     const rd = (s.econ.capRead ??= {})[k];
     if (rd) rd.noBid++;
     return;
   }
+  // the best bid priced as income (INCOME_PLANS): a builder's number for the
+  // site is not a floor under what the building is worth let
+  const top = round.bids.find(incomeBid);
+  if (!top) return;
   // the market check on the appraisal: the most anyone in the room would pay, against the raw appraisal
   noteApprCheck(s, rec, walkOf(top), rawMarketAppraisal(s, rec, li.bbl, v.cond, parcels));
   const cb = impliedCap(s, rec, li.bbl, top.bid, v.cond, v.condIdx, parcels);
@@ -1913,8 +1924,10 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
     // ...and the firms it asks are the ones that would buy THIS building: its
     // mandate has a plan for it (plans.ts) and it is over the firm's minimum
     // ticket, the same two tests that put a firm in a sale's room (bidRound).
+    // It asks what the building is worth let (INCOME_PLANS): a survey of cap
+    // rates does not record what a builder would pay to knock it down.
     const shared = newRoom(rec.bbl);
-    const maxes = firms.filter((r) => mark >= minTicket(r)).map((r) => firmLimit(s, parcels, r, rec, view, { room: shared })?.max ?? 0)
+    const maxes = firms.filter((r) => mark >= minTicket(r)).map((r) => firmLimit(s, parcels, r, rec, view, { room: shared, income: true })?.max ?? 0)
       .filter((m) => m > 0).sort((a, b) => b - a);
     const px = maxes[1] ?? maxes[0];
     if (!px) continue;

@@ -7441,10 +7441,15 @@ export function rivalBuys(
   // of income had paid $17M and $33M of tax by year nine and failed (31337).
   best.basis = Math.round((best.basis ?? 0) + price + closing);
   best.aum = Math.round((best.aum ?? 0) + price);
+  // WHAT IT BOUGHT THE BUILDING FOR, read before the deed is its own: its
+  // best plan as a buyer (plans.ts), the number it bid on. A price set by a
+  // teardown, a conversion or a company's own use is not a cap print
+  // (propmarket.ts printTrade, INCOME_PLANS).
+  const intent = rec.class !== "land" && rec.bldgArea > 0 ? firmLimit(s, parcels, best, rec)?.plan.plan : undefined;
   transferDeed(s, rec.bbl, best, 0);   // the seller was already paid above
   const wasDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
   recordComp(s, parcels, rec, price, best.name, seller?.name ?? sellerName ?? "a private owner",
-    wasDistress, seller ? assetGrade(seller, rec) : undefined, offMarket);
+    wasDistress, seller ? assetGrade(seller, rec) : undefined, offMarket, intent);
   {
     const what = rec.class === "land" || !rec.bldgArea ? "a site" : CLASS_NOUN[rec.class] ?? rec.class;
     const how = wasDistress ? " — a distress sale" : offMarket ? " — never listed" : "";

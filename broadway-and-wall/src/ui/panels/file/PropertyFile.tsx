@@ -1,7 +1,7 @@
 /**
- * THE NEW PROPERTY FILE — an experiment behind a switch (owner, 2026-12-02;
- * fileMode.ts). The classic file (PropertyPage.tsx) is untouched and stays the
- * default.
+ * THE PROPERTY FILE: what opens for every deed you own (owner, 2026-12-03:
+ * the classic file was removed for owned deeds). PropertyPage.tsx still draws
+ * a building that is not yours, and a house.
  *
  * One screen, built around the building itself:
  *   - six answers across the top: worth, earns, full, rent against market,
@@ -63,7 +63,6 @@ import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
 import { Calendar } from "./Calendar";
 import { LENSES, legendFor, tenantFill } from "./colors";
-import { useFileMode } from "./fileMode";
 import "./file.css";
 
 const pc0 = (x: number) => `${Math.round(x * 100)}%`;
@@ -78,7 +77,6 @@ const DESK_TITLE: Record<DeskTab, string> = {
   money: "Money & debt", deal: "Sell", build: "Build & convert", summary: "Land desk", history: "Deed history",
 };
 
-const toClassic = () => useFileMode.getState().setMode("classic");
 
 // HOW THE BUILDING IS SHOWN. The real building with its leases laid on the
 // walls, the building alone, or the drawn diagram. The choice is kept.
@@ -278,7 +276,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     <HistCtx.Provider value={histSel}>
     <SiteCtx.Provider value={siteSel}>
     <div className="pf" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
-      <IdentityM f={f} game={game} onClassic={toClassic} />
+      <IdentityM f={f} game={game} />
       <WorkoutDesk bbl={bbl} />
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
@@ -395,7 +393,7 @@ function tipFor(f: FileRead | null, k: string): [string, string, string] | null 
 
 // ---------------------------------------------------------------- the header
 
-function IdentityRaw({ f, game, onClassic }: { f: FileRead; game: GameState; onClassic: () => void }) {
+function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
   const { rec, h, bbl } = f;
   const year = START_YEAR + Math.floor(game.month / 12);
   const facts: string[] = [];
@@ -418,7 +416,6 @@ function IdentityRaw({ f, game, onClassic }: { f: FileRead; game: GameState; onC
       </div>
       <div className="pf-id-btns">
         <button type="button" className="btn btn-sm" title="Show it on the map" onClick={() => useStore.getState().focus(bbl, true)}>⌖ Map</button>
-        <button type="button" className="btn btn-sm" title="Go back to the classic property file" onClick={onClassic}>Classic file</button>
       </div>
     </div>
   );

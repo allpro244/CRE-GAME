@@ -28,10 +28,10 @@ Type "raise the ask" or "refinance" and get one small sheet for that job. Fast f
 
 | Answer | What opens | Old desk it replaces |
 |---|---|---|
-| How full is it? | Asking rent, letters of intent, smallest lease, listing broker, ready-built suites, empty floors, empty the building | Rent roll & ops |
-| Rent against the market? | Asking rent, early renewals, who pays the rent | Rent roll & ops |
-| What does it earn? | Service level (then the statement, tax appeal) | Rent roll & ops, Money |
-| Building and place? | Capital plan, one-off works, gut renovation (then convert, build, site, assemble) | Rent roll & ops, Convert / build, Site |
+| How full is it? | Asking rent, letters of intent, smallest lease, listing broker, ready-built suites, empty floors, empty the building | Rent roll & ops (done) |
+| Rent against the market? | Asking rent, early renewals | Rent roll & ops (done) |
+| What does it earn? | Service level, property tax and appeal, who pays the rent (then the statement) | Rent roll & ops (done), Money |
+| Building and place? | Capital plan, one-off works, gut renovation (then convert, build, site, assemble) | Rent roll & ops (done), Convert / build, Site |
 | Is the debt safe? | Refinance, pay down, cure, cap, workout, as steps on the debt | Money |
 | What is it worth? | Sell as a guided flow: price, list, bids, close. Stakes and leasehold beside it | Sell |
 
@@ -42,3 +42,5 @@ Things about one tenant or one empty space stay on that tenant or space: click i
 ## Order of work
 
 One small PR each: leasing and operations first (the first four rows above), then debt, then selling, then build and site, then history. Until a desk is redone its old drawer stays, reached from its answer and from a plain button.
+
+The build desk is to be the showpiece (owner, 2026-12-03): fascinating and outright cool, and still intuitive and practical. It gets its own short concept note before any code.

@@ -89,7 +89,19 @@ const savedShow = (): Show => {
   return "leases";
 };
 
+/** The settings the bench changes that the shared desk signature does not watch: without
+ *  them a lever would keep its old reading after its own button was pressed. */
+function benchSig(g: GameState | null | undefined, bbl: string): string {
+  const h = g?.holdings[bbl];
+  if (!g || !h) return "";
+  const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
+  const held = g.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks?.map((x) => `${x.floorLo}-${x.floorHi}`).join(",") ?? "";
+  const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
+  return [h.autoLease ? 1 : 0, h.autoTiCapPsfYr ?? "", by, held, sp].join("|");
+}
+
 export function PropertyFile({ bbl }: { bbl: string }) {
+  useStore((s) => benchSig(s.game, bbl));
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const rec = useMemo(() => resolveRec(parcels, game, bbl), [parcels, game, bbl]);

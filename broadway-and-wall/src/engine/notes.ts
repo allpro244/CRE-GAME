@@ -51,7 +51,7 @@ import { assetValue, collateralAsIs, holdingValue, ownedHoldingValue, resolveRec
 import { lenderByName, lenderPressure, chargeLenderLoss } from "./lenders";
 import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom, noteDeployed, noteDeal } from "./rivals";
 import { dealView, forcedSalePrice, bidRound } from "./propmarket";
-import { firmLimit } from "./plans";
+import { firmLimit, newRoom } from "./plans";
 import { addToLine, dropDeed, syncDebt } from "./rivalDebt";
 import { hash01 } from "./competitorTraits";
 import { genRentRoll } from "./leasing";
@@ -1180,9 +1180,10 @@ function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
     // the building or the balance, fourteen months out, marked down by how
     // badly it needs the capital (lenderPressure).
     let buyer: Rival | undefined; let px = 0;
+    const shared = newRoom(rec.bbl);
     for (const r of hunters) {
       if (used.has(r.id)) continue;
-      const lim = firmLimit(s, parcels, r, rec, view);
+      const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
       if (!lim) continue;
       const { max, uw } = lim;
       const offer = Math.round(Math.min(bal, max / Math.pow(1 + Math.max(0, uw.r), toJuly / 12)));

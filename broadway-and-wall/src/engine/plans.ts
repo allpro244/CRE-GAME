@@ -83,7 +83,18 @@ export interface PlanValue {
  * more to it in use (sellerTerms) — the round trip's cost is why a building
  * does not change hands on a small difference of opinion.
  */
-export interface PlanOpts { owner?: boolean }
+export interface PlanOpts { owner?: boolean; room?: Room }
+
+/**
+ * WHAT EVERY FIRM PRICING ONE DEED READS THE SAME (perf): the street's
+ * permanent coupon at a kind's usual leverage (assetRate) and the lot's best
+ * scheme (schemeOnSite). A caller pricing one deed for a room of firms, with
+ * nothing in the state moving between them, makes one (newRoom) and passes
+ * it on every firm's call; each firm reads the numbers it would have read
+ * alone, once for the room instead of once a firm.
+ */
+export interface Room { bbl: string; perm: Map<number, number>; scheme?: { sc: ReturnType<typeof landRead>["scheme"] } }
+export const newRoom = (bbl: string): Room => ({ bbl, perm: new Map() });
 const closingOf = (o?: PlanOpts) => (o?.owner ? 0 : BUY_CLOSING);
 const pointsOf = (o?: PlanOpts) => (o?.owner ? 0 : LOAN_POINTS);
 
@@ -122,13 +133,15 @@ const relever = (rA: number, rd: number, a: number) => rA + (rA - rd) * a / (1 -
  * 1958, proposition II). One rate for the firm, whatever the building, and it
  * does not jump when a deal can carry no loan.
  */
-function assetRate(s: GameState, r: Rival, m: FirmMind): number {
+function assetRate(s: GameState, r: Rival, m: FirmMind, room?: Room): number {
   const target = (bentIndex(s.econ.indexRate ?? 5) + m.premiumPp) / 100;
   if (m.basis !== "levered_irr") return target;
   const row = capitalRow(m.capital);
   const lRow = (row.ltv[0] + row.ltv[1]) / 2;
   if (!(lRow > 0 && lRow < 1)) return target;
-  const rdRow = (streetPermRatePct(s, lRow) + spreadAdj(r)) / 100;
+  let perm = room?.perm.get(lRow);
+  if (perm === undefined) { perm = streetPermRatePct(s, lRow); room?.perm.set(lRow, perm); }
+  const rdRow = (perm + spreadAdj(r)) / 100;
   return (1 - lRow) * target + lRow * rdRow;
 }
 
@@ -142,8 +155,8 @@ function assetRate(s: GameState, r: Rival, m: FirmMind): number {
  * above what the asset earns lowers value (negative leverage); a firm does
  * not take one.
  */
-function ratesOf(s: GameState, r: Rival, m: FirmMind, v: Pick<DealView, "debtA" | "debtCap" | "rd" | "rdCurve"> | null): Rates {
-  const rA = assetRate(s, r, m);
+function ratesOf(s: GameState, r: Rival, m: FirmMind, v: Pick<DealView, "debtA" | "debtCap" | "rd" | "rdCurve"> | null, room?: Room): Rates {
+  const rA = assetRate(s, r, m, room);
   const none: Rates = { r: rA, rE: rA, rd: rA, a: 0, debtCap: 0, target: rA };
   if (m.basis !== "levered_irr" || !v || !(v.debtA > 0)) return none;
   const a = Math.min(v.debtA, m.ltvTarget);
@@ -531,9 +544,10 @@ function locked(s: GameState, bbl: string): boolean {
  * the schedule and waiting its turn in the queue. Null when the scheme is not
  * one this firm builds, or does not pay at its margin.
  */
-function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: ParcelRecord): { site: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number } | null {
+function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: ParcelRecord, room?: Room): { site: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number } | null {
   if (m.build === "none") return null;
-  const sc = landRead(rec, s.econ).scheme;
+  const shared = room?.bbl === rec.bbl ? room : undefined;
+  const sc = shared ? (shared.scheme ??= { sc: landRead(rec, s.econ).scheme }).sc : landRead(rec, s.econ).scheme;
   const w = sc?.work;
   if (!sc || !w?.upkeep || !(sc.psf > 0) || !(rec.lotArea > 0) || !(w.exitYieldPct > 0)) return null;
   const use = sc.use as BuiltClass;
@@ -553,7 +567,7 @@ function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: Parc
 
 /** The scheme as a plan: the site's worth to this firm, less clearing it and the demolition, net of what buying it costs. */
 function buildPlan(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, R: Rates, v: DealView | null, demo: number, o?: PlanOpts): PlanValue | null {
-  const b = schemeOnSite(s, r, m, R.r, rec);
+  const b = schemeOnSite(s, r, m, R.r, rec, o?.room);
   if (!b) return null;
   const site = v ? clearedSite(v, R.r, b.site) : b.site;
   const value = (site - demo) / (1 + closingOf(o));
@@ -581,7 +595,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const isLand = rec.class === "land" || !(rec.bldgArea > 0);
   if (isLand) {
     if (m.box.land === "never") return out;
-    const R = ratesOf(s, r, m, null);
+    const R = ratesOf(s, r, m, null, o?.room);
     if (m.box.land === "to_build" && (has("redevelop") || m.build === "own_use")) {
       const b = buildPlan(s, r, m, rec, R, null, 0, o);
       if (b) out.push(b);
@@ -612,7 +626,17 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   // to it until it sells (it can always hold it).
   const worn = v.cond === "worn" || v.cond === "obsolete";
   const standing = !!o?.owner || ((!m.box.classes || m.box.classes.includes(k)) && (m.box.worn || !worn));
-  const R = ratesOf(s, r, m, v);
+  // space standing empty: feet unlet beyond what the market keeps empty (dealView's letting gap)
+  const empty = (v.vacGap ?? 0) > 0;
+  // WHICH PLANS IT CAN HAVE HERE, asked before anything is priced: a firm with none (a class or a condition its mandate does not buy, and nothing it would build or convert) has no number
+  const holds = standing && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
+  const repos = standing && has("reposition");
+  const converts = has("convert") && !!parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)
+    && (!m.box.classes || m.box.classes.includes("multifamily"));
+  const builds = has("redevelop") && !locked(s, rec.bbl);
+  const occupies = standing && has("occupy") && (k === "office" || k === "industrial") && empty;
+  if (!holds && !repos && !converts && !builds && !occupies) return out;
+  const R = ratesOf(s, r, m, v, o?.room);
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
@@ -620,13 +644,11 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const sells = N !== null;
   const years = N ?? KEEP_YEARS;
   const saleCost = streetSaleCost(1_000_000, s) / 1_000_000;
-  // space standing empty: feet unlet beyond what the market keeps empty (dealView's letting gap)
-  const empty = (v.vacGap ?? 0) > 0;
 
   // HOLD / LEASE UP: the building as it is, let at this firm's pace. A
   // mandate with no hold plan (a merchant builder, an opportunity fund) buys
   // a building only for what it can change: empty space to let.
-  if (standing && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty))) {
+  if (holds) {
     const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);
     const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
@@ -638,7 +660,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   }
 
   // REPOSITION: catch up the deferred maintenance, then the programmes the plant can still take, and re-let at the better grade
-  if (standing && has("reposition")) {
+  if (repos) {
     const ceil = condCeiling(rec, s.month);
     let q = Math.max(v.condIdx, Math.min(CATCHUP_TO, ceil));
     let spend = v.catchUp;
@@ -665,9 +687,8 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   }
 
   // CONVERT: an empty office, shop or shed shell turned into flats (the desk's own conversion, planReuseAt), only where the desk would let it start
-  if (has("convert") && parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)
-      && (!m.box.classes || m.box.classes.includes("multifamily"))) {
-    const p = reuseScheme(s, parcels, rec.bbl);
+  if (converts) {
+    const p = reuseScheme(s, parcels!, rec.bbl);
     if (p && p.stabNoi > 0 && p.exitYield > 0 && p.upkeep) {
       const yrs = p.months / 12;
       const margin = marginAt(s, r, m, R.r, { use: "multifamily", years: yrs, exitYield: p.exitYield / 100, tax: p.taxLoadPct / 100, upkeep: p.upkeep });
@@ -685,7 +706,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   }
 
   // TEAR DOWN AND BUILD: the lot's best scheme, its own margin, less clearing the building and the demolition
-  if (has("redevelop") && !locked(s, rec.bbl)) {
+  if (builds) {
     const b = buildPlan(s, r, m, rec, R, v, demolitionCost(rec, s), o);
     if (b) out.push(b);
   }
@@ -693,7 +714,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   // OCCUPY: an owner-occupier takes the empty floors itself (no lease-up; its
   // own fit-out at the allowance a landlord pays per year of term, for the
   // years it underwrites) and keeps the let space's income
-  if (standing && has("occupy") && (k === "office" || k === "industrial") && empty) {
+  if (occupies) {
     const vacSf = rentableSf(rec) * Math.max(0, stabilisedOccupancy(rec, s.econ) - v.occ);
     const [lo, hi] = TI_ASK[k] ?? TI_ASK.office;
     const fitOut = vacSf * ((lo + hi) / 2) * KEEP_YEARS * (s.econ.costIdx ?? 1);

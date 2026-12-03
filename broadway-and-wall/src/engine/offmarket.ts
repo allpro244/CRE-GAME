@@ -118,13 +118,14 @@ export function tickOffMarketCalls(s: GameState, parcels: ParcelTable): void {
       if (!held || (r.coldHolders?.[held.id] ?? 0) > s.month) continue;
       const rec = resolveRec(parcels, s, bbl);
       if (!rec || !(rec.lotArea > 0)) continue;
-      const max = firmMaxPrice(s, r, rec, parcels);
-      if (!(max > 0)) continue;
       // WHAT AND WHERE (COMPETITORS_PLAN.md §2) — the same fit the open tape
       // reads: a firm rings owners of the buildings its sheet wants, on its
-      // own turf, and a hard rule is a door it does not knock on.
+      // own turf, and a hard rule is a door it does not knock on. (Read
+      // before its number: the fit is cheap, the number is a valuation.)
       const want = fitOf(s, parcels, r, rec);
       if (!(want > 0)) continue;
+      const max = firmMaxPrice(s, r, rec, parcels);
+      if (!(max > 0)) continue;
       // A call about a building the firm could never close is not a call.
       if (max > (r.aum ?? 0) * 0.6 + r.cash * 4) continue;
       // Headroom: what the firm can pay against what the building appraises at.

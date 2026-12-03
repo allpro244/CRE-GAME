@@ -60,7 +60,7 @@ import {
   minTicket, dealRoom, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
-import { firmLimit } from "./plans";
+import { firmLimit, newRoom, type Room } from "./plans";
 import { mindOf } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
@@ -831,10 +831,11 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   const n = room.length;
   const bids: Bid[] = [];
   // The bids read the loan record and write none: one walk of it serves the room (rivalDebt.ts withLoanIndex).
+  const shared = newRoom(rec.bbl);
   withLoanIndex(s, () => { for (const r of room) {
     // ITS NUMBER IS ITS BEST PLAN'S VALUE (plans.ts firmLimit): what it would
     // do with the building, on its own return, leverage, horizon and views.
-    const lim = firmLimit(s, parcels, r, rec, view);
+    const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
     if (!lim) continue;
     const { max, uw } = lim;
     const b = { ltvCap: dealLtvCap(r) };
@@ -1912,7 +1913,8 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
     // ...and the firms it asks are the ones that would buy THIS building: its
     // mandate has a plan for it (plans.ts) and it is over the firm's minimum
     // ticket, the same two tests that put a firm in a sale's room (bidRound).
-    const maxes = firms.filter((r) => mark >= minTicket(r)).map((r) => firmLimit(s, parcels, r, rec, view)?.max ?? 0)
+    const shared = newRoom(rec.bbl);
+    const maxes = firms.filter((r) => mark >= minTicket(r)).map((r) => firmLimit(s, parcels, r, rec, view, { room: shared })?.max ?? 0)
       .filter((m) => m > 0).sort((a, b) => b - a);
     const px = maxes[1] ?? maxes[0];
     if (!px) continue;
@@ -2017,6 +2019,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
   if (recs.length < 2) return [];
   const views = recs.map((rec) => rec.class === "land" || !(rec.bldgArea > 0)
     ? null : dealView(s, rec, rec.bbl, Math.max(1, assetValue(rec, s.econ, initialCondition(rec)))));
+  const rooms = recs.map((rec) => newRoom(rec.bbl));
   const firms = livingRivals(s).filter((r) => r.id !== sellerId && !r.stressMs && r.failedM === undefined
     // the opening roster (born month 0) is the town's established trade, with
     // years of record before the game began: only a firm founded since waits
@@ -2033,7 +2036,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
     for (let i = 0; i < recs.length; i++) {
       const v = views[i];
       // its own plan for each deed (plans.ts); a deed its mandate has no plan for sinks the package
-      const m = v ? firmLimit(s, parcels, r, recs[i], v)?.max ?? 0 : landMaxPrice(s, r, recs[i]);
+      const m = v ? firmLimit(s, parcels, r, recs[i], v, { room: rooms[i] })?.max ?? 0 : landMaxPrice(s, r, recs[i], rooms[i]);
       if (!(m > 0)) { ok = false; break; }
       max += m;
       if (v) debtShare += Math.min(v.debtA, dealLtvCap(r)) * m;
@@ -2067,7 +2070,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
  * Nobody here bids the map's texture: that number is the appraiser's, and it
  * is what the prints test.
  */
-export function landMaxPrice(s: GameState, r: Rival, rec: ParcelRecord): number {
+export function landMaxPrice(s: GameState, r: Rival, rec: ParcelRecord, room?: Room): number {
   if (!(rec.lotArea > 0)) return 0;
   // ITS OWN PLAN FOR THE LOT (plans.ts, competitor rebuild step 4): the scheme
   // the lot takes, built at the margin its own money needs (builderMargin) —
@@ -2076,7 +2079,7 @@ export function landMaxPrice(s: GameState, r: Rival, rec: ParcelRecord): number 
   // mandate that banks land, the option to wait for a builder, whichever is
   // worth more to it. A firm that does not build the lot's use and does not
   // bank land has no number.
-  return firmLimit(s, undefined, r, rec)?.max ?? 0;
+  return firmLimit(s, undefined, r, rec, undefined, room ? { room } : undefined)?.max ?? 0;
 }
 
 // ---------------------------------------------------------------- the land banker's number
@@ -2298,8 +2301,9 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   // a lot is bought with equity and the land desk's half-advance (debt.ts "land")
   const land = streetRefiProceeds(s, li.ask, 0, 0.95);
   const a = li.ask > 0 ? land.principal / li.ask : 0;
+  const shared = newRoom(rec.bbl);
   for (const r of room) {
-    const max = landMaxPrice(s, r, rec);
+    const max = landMaxPrice(s, r, rec, shared);
     if (!(max > 0)) continue;
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
     const room$ = Math.max(0, roomOf(s, r));
@@ -2680,7 +2684,8 @@ function landSurveyPrints(s: GameState, parcels: ParcelTable, slice?: number): {
     if (slice !== undefined && j % 12 !== slice) continue;
     const rec = recs[i];
     tried++;
-    const maxes = firms.map((r) => landMaxPrice(s, r, rec)).filter((m) => m > 0).sort((a, b) => b - a);
+    const shared = newRoom(rec.bbl);
+    const maxes = firms.map((r) => landMaxPrice(s, r, rec, shared)).filter((m) => m > 0).sort((a, b) => b - a);
     if (!maxes.length) continue;
     // WHAT THE LOT WOULD CLEAR AT: the second-best number, as the cap survey
     // reads its room (capSurvey, `maxes[1] ?? maxes[0]`) — in an open round the

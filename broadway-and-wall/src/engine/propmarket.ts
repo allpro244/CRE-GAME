@@ -99,20 +99,20 @@ export const EQUITY_PREMIUM: Record<RivalStyle, number> = {
  * from 1990 to 2007, 0.0-0.4 after).
  */
 const BEND = 2, BEND_REF = 5.4;
-const bentIndex = (i: number) => i + BEND * (Math.exp(-i / BEND) - Math.exp(-BEND_REF / BEND));
+export const bentIndex = (i: number) => i + BEND * (Math.exp(-i / BEND) - Math.exp(-BEND_REF / BEND));
 /** Closing costs a buyer carries on top of the price: legal, title, diligence (closingFinance). */
 export const BUY_CLOSING = 0.02;
 /** Points on the acquisition loan (streetLoanCost charges about one).
  *  [S~] Commercial origination fees run 0.5-1% of the loan amount (CommLoan,
  *  "Loan origination fees"; commercialrealestate.loans glossary); one point is
  *  the top of that range. */
-const LOAN_POINTS = 0.01;
+export const LOAN_POINTS = 0.01;
 /**
  * RENT GROWTH MEAN-REVERTS: annual rent-growth autocorrelation runs 0.5-0.7 in
  * US office and industrial series, so a growth surprise decays at
  * -ln(0.6) a year, and a Gordon buyer capitalises g0 x y/(y + kappa) of it.
  */
-const GROWTH_DECAY = -Math.log(0.6);
+export const GROWTH_DECAY = -Math.log(0.6);
 /**
  * FIRST-PRICE SHADING, FROM THE AUCTION ITSELF. In a sealed first-price sale
  * with independent private values spread evenly (uniform, standard deviation

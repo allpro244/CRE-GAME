@@ -134,48 +134,62 @@ interface CapitalRow {
 
 const INCOME: PlanKind[] = ["hold", "lease_up_hold"];
 /**
- * ONE ROW PER KIND OF MONEY. Sources, by row:
- *  - pension / insurer separate accounts and open-end core funds: core
- *    targets 6-7.5% unlevered (NCREIF Fund Index ODCE long-run returns; PREA
- *    Investor Intentions Survey); ODCE leverage 20-25%, policy ceiling 35%
- *    (NCREIF ODCE fund leverage disclosures; NCREIF/Townsend style
- *    definitions: core <= 30%) [S~].
- *  - listed REITs: implied unlevered cost of capital ~6.5-8% (Green Street
- *    implied cap rates); debt 30-40% of assets, covenant 60% (Nareit
- *    T-Tracker; unsecured bond covenants) [S~]. Non-traded REITs lever more,
- *    ~45-50% (Robert A. Stanger) [S~].
- *  - value-add funds: 11-15% levered IRR, 55-65% LTV, 3-4 year investment
- *    period in an 8-10 year life (PREA; Preqin fund terms; NCREIF/Townsend:
- *    value-add 30-70% leverage) [S~].
- *  - opportunity funds: 17-20%+ levered IRR, 60-75% LTV (same sources) [S~].
- *  - family offices: real estate targets 6-9% with modest leverage, patient
- *    (UBS Global Family Office Report 2023) [S~].
- *  - syndicators: LP preferred return 7-8% plus a sponsor promote, a deal IRR
- *    of 13-18% at 65-75% LTV, 5-7 year holds (syndication offering terms,
- *    2015-2022) [S~].
+ * ONE ROW PER KIND OF MONEY. Each premium is the required return the source
+ * quotes less the ten-year Treasury when it was quoted. Sources, by row
+ * (read 2026-12-02/03):
+ *  - pension / insurer separate accounts: NCREIF's appraisal discount rate
+ *    for core property, 7.33% (3Q2025, ten-year ~4.1%) and Knight Frank's
+ *    Active Capital Survey 2026 required unlevered IRR for core, 7.4% (119
+ *    investors): about 3 points [S]. Leverage: a public pension's core
+ *    portfolio limit, 40% LTV, actual 32% (Townsend for LAFPP, 2Q2025) [S].
+ *  - open-end core funds: the same core return; NFI-ODCE leverage averaged
+ *    22.4% since 2000 (range 15-34%), 27.1% in 2Q2026, under the index's 35%
+ *    inclusion cap (NCREIF ODCE release 2Q2026; PREA Quarterly 2024) [S].
+ *  - listed REITs: implied unlevered cost of capital ~7-8.5% (Green Street
+ *    implied caps) [S~]; debt 34.8% of market assets, 3Q2026 (Nareit), bond
+ *    covenants at 60% [S]. Non-traded REITs lever more, ~45-50% (Stanger) [S~].
+ *  - value-add funds: required levered IRR 16.1% (Knight Frank 2026), fund
+ *    targets 14-16% net (New Jersey Division of Investment memos, 2025-26):
+ *    10-13 points at Townsend's value-add leverage of 40-65%, under NFI-CEVA's
+ *    75% cap; 3-5 year holds, a 2-3 year investment period in a life of 9
+ *    years or less (King & Spalding; Pagliari: realised lives 7.5-7.6) [S].
+ *  - opportunity funds: required levered IRR 20.1% (Knight Frank 2026); TPG
+ *    REP V ~16% net, Cerberus 13-16% net (NJDOI 2026): 14-17 points at 55-80%
+ *    leverage; 5-7 year holds (Nash, Intercontinental, 2025) [S].
+ *  - family offices: long-hold direct owners (RCA: a 12-year median hold for
+ *    direct investors against 6 for funds — Ghent, JFE 2021) priced at the
+ *    core-plus return, 9.1% unlevered (Knight Frank 2026) and up. Knight
+ *    Frank's family-office survey averages 13.8% unlevered across every
+ *    strategy they run, development included [S].
+ *  - syndicators: an average LP preferred return of 7.7% plus a 29% sponsor
+ *    promote (Realty Mogul, 311 offerings, 2014), a deal IRR of 13-18% at
+ *    65-75% LTV, 5-7 year holds [S~].
  *  - private owner-operators: local landlords on bank debt at 60-75% LTV,
- *    levered cash-on-cash and IRR expectations of 10-14% [S~: community bank
- *    CRE lending norms, FDIC 2019].
+ *    levered expectations of 10-14% [S~: community bank CRE lending norms,
+ *    FDIC 2019]. Local operators are about half of all buyers of deals under
+ *    $10M (MSCI RCA investor mix by deal size) [S].
  *  - owner-users: their own company's cost of capital, ~8-10% nominal
  *    (Damodaran, cost of capital by sector, 2023), on SBA 504 structures to
- *    90% LTV (SBA 504: 50% bank, 40% CDC, 10% borrower) [S].
- *  - merchant builders: 15-25% profit on cost, an 18-25% levered IRR, 55-70%
- *    of cost borrowed (NAIOP development surveys; bank construction LTC) [S~].
- *  - developers that hold: a yield on cost 1-2 points over the exit cap
- *    (development spread), 55-65% LTC [S~: NAIOP].
+ *    90% LTV (13 CFR 120.910; at least 10% borrower equity) [S].
+ *  - merchant builders: 15-20% profit on cost, 20-25% for riskier sites
+ *    (Crosby, Devaney & Wyatt, JPR 2020); opportunistic levered targets ~20%
+ *    (Knight Frank 2026); 55-70% of cost borrowed [S].
+ *  - developers that hold: a yield on cost 150-250 bp over the market cap
+ *    (development spread rule; PropertyMetrics, Wall Street Prep), 12-15%
+ *    unlevered on US multifamily development (Peiser & Hamilton, ULI) [S~].
  *  - land funds: 15-20% levered over an 8-12 year life with little debt
  *    (land fund offering terms) [S~].
- *  - cross-border: buying safety in gateway markets at 4.5-6.5% unlevered,
+ *  - cross-border: buying safety in gateway markets below the core return,
  *    lightly levered (MSCI Real Capital Analytics cross-border reports) [S~].
  */
 const CAPITAL: Record<CapitalSource, CapitalRow> = {
-  pension_sma:      { label: "pension and insurance separate account", basis: "unlevered", premium: [2.5, 3.5], ltv: [0.00, 0.30, 0.35], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
-  core_open_end:    { label: "open-end core fund", basis: "unlevered", premium: [3.0, 4.0], ltv: [0.20, 0.30, 0.35], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
+  pension_sma:      { label: "pension and insurance separate account", basis: "unlevered", premium: [2.5, 3.5], ltv: [0.00, 0.32, 0.40], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
+  core_open_end:    { label: "open-end core fund", basis: "unlevered", premium: [2.7, 3.7], ltv: [0.15, 0.30, 0.35], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
   reit_listed:      { label: "listed REIT", basis: "unlevered", premium: [3.0, 4.5], ltv: [0.30, 0.40, 0.60], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop"], land: "to_build", worn: false },
   reit_nontraded:   { label: "non-traded REIT", basis: "unlevered", premium: [3.0, 4.5], ltv: [0.40, 0.50, 0.60], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
-  value_add_fund:   { label: "value-add fund", basis: "levered_irr", premium: [8.0, 11.0], ltv: [0.55, 0.65, 0.70], hold: [3, 5], life: [3.5, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "hold"], land: "to_build", worn: true },
-  opportunity_fund: { label: "opportunity fund", basis: "levered_irr", premium: [13.0, 16.0], ltv: [0.60, 0.75, 0.80], hold: [3, 5], life: [3.5, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "redevelop", "buy_debt"], land: "to_build", worn: true },
-  family_office:    { label: "family office", basis: "unlevered", premium: [3.0, 5.0], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop", "land_bank"], land: "to_build", worn: true },
+  value_add_fund:   { label: "value-add fund", basis: "levered_irr", premium: [10.0, 13.0], ltv: [0.45, 0.65, 0.75], hold: [3, 5], life: [3, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "hold"], land: "to_build", worn: true },
+  opportunity_fund: { label: "opportunity fund", basis: "levered_irr", premium: [14.0, 17.0], ltv: [0.55, 0.75, 0.80], hold: [5, 7], life: [3, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "redevelop", "buy_debt"], land: "to_build", worn: true },
+  family_office:    { label: "family office", basis: "unlevered", premium: [4.5, 7.0], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop", "land_bank"], land: "to_build", worn: true },
   syndicator:       { label: "syndicator", basis: "levered_irr", premium: [10.0, 14.0], ltv: [0.60, 0.75, 0.80], hold: [5, 7], life: null, build: "none", plans: ["lease_up_sell", "reposition", "hold"], land: "never", worn: true },
   private_operator: { label: "private owner-operator", basis: "levered_irr", premium: [7.0, 11.0], ltv: [0.50, 0.75, 0.80], hold: null, life: null, build: "none", plans: [...INCOME, "reposition"], land: "never", worn: true },
   owner_user:       { label: "owner-occupier", basis: "cost_of_space", premium: [4.0, 6.0], ltv: [0.50, 0.90, 0.90], hold: null, life: null, build: "own_use", plans: ["occupy", "hold"], land: "to_build", worn: true },

@@ -6,7 +6,7 @@ import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, RivalStyle, SaleInstructions } from "./types";
 import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
-import { recentLowballs, sellerOf, strikeDeal, insultShareOfAsk, approachLive } from "./acquire";
+import { recentLowballs, sellerOf, strikeDeal, approachLive, sellerNeeds } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
@@ -762,7 +762,14 @@ export function buyListing(
     ? Math.max(0, ...live.map(walkOf))
     : rival?.bid ?? 0;
   const outbid = beat > 0 && beat >= price;
-  if (price >= floor && !outbid) {
+  // ONE RULEBOOK (step 5 PR6): the seller takes a sealed number on the same
+  // line it answers a negotiation on (acquire.ts sellerNeeds) — its next ask
+  // to you, or in its last month its walk-away. A number between its floor
+  // and that line is a number it counters, not one it signs; it used to take
+  // anything over its floor at once, so a bid skipped the talks the offer
+  // desk runs.
+  const need = sellerNeeds(next, parcels, listing, rec, rival?.bid ?? 0).need;
+  if (price >= need && price >= floor && !outbid) {
     const done = executePurchase(next, parcels, bbl, price, product, false, lev);
     if (done.err) return { s, err: done.err };
     return { s: done.s, msg: `They took ${money(price)}.` };
@@ -802,25 +809,14 @@ export function buyListing(
   }
   // Refusal is not a purchase. Callers (and the toast path) used to treat a
   // missing `err` as "deed recorded," so a lowball that the seller waved off
-  // still printed as a closing. `refused` carries the news / listing pull
-  // without pretending the deed changed hands — same shape as approachOwner.
-  // AN INSULT IS A NUMBER NOWHERE NEAR THEIRS: under the public insult line
-  // (insultShareOfAsk, the line the negotiation panel draws) AND under the
-  // seller's own floor. Anything closer is a plain no.
-  const lenderSale = !!listing.distress && (listing.reason === "receiver" || !!listing.receiverFor || !!listing.loanBasis);
-  if (price >= floor || price >= listing.ask * insultShareOfAsk(!!listing.distress, lenderSale)) {
-    const why = price >= floor && outbid ? finalCall ? ` Best and final went to a firm on the street.` : ` A firm on the street bid more.` : ``;
-    next.news.unshift({ q: next.month, kind: "info", text: `Offer refused · ${parcels[bbl]?.address} · ${money(price)}.${why} Ask unchanged.` });
-    return { s: next, msg: `Refused.${why} The ask stands.`, refused: true };
-  }
-  // insulted: the listing goes away — and the person remembers across their book
-  {
-    const held = holderOf(next, parcels, bbl);
-    if (held) offend(next, held.id, 14, parcels);
-  }
-  next.listings = next.listings.filter((l) => l.bbl !== bbl);
-  next.news.unshift({ q: next.month, kind: "warn", text: `Listing withdrawn · ${parcels[bbl]?.address}. Seller walked after your offer.` });
-  return { s: next, msg: "They walked and pulled the listing.", refused: true };
+  // still printed as a closing. `refused` carries the news without pretending
+  // the deed changed hands — same shape as approachOwner.
+  // NO NUMBER IS AN INSULT (step 5 PR5-6): a seller does not walk because an
+  // offer is low, nor pull the listing; it says what it would take.
+  const why = price >= floor && outbid ? finalCall ? ` Best and final went to a firm on the street.` : ` A firm on the street bid more.` : ``;
+  const theirs = !why && need > price ? ` The seller would take ${money(need)}.` : "";
+  next.news.unshift({ q: next.month, kind: "info", text: `Offer refused · ${parcels[bbl]?.address} · ${money(price)}.${why}${theirs} Ask unchanged.` });
+  return { s: next, msg: `Refused.${why}${theirs} The ask stands.`, refused: true };
 }
 
 // ---- off-market: approach the owner ---------------------------------------

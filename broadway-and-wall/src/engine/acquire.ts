@@ -28,7 +28,7 @@ import { executePurchase } from "./actions";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
 import { bidRound, landBidRound, listingReserve } from "./propmarket";
-import { negId, postOffer, sellerAnswer, sellerTarget, sellerWalkAway, standing, tickUp } from "./negotiation";
+import { askAt, negId, postOffer, sellerAnswer, sellerTarget, sellerWalkAway, standing, tickUp } from "./negotiation";
 import type { SellerBook, StandingBid } from "./negotiation";
 
 const clone = (s: GameState): GameState => cloneState(s);
@@ -483,6 +483,31 @@ export function ensureNegs(s: GameState, parcels: ParcelTable): void {
     ];
     (s.negs ??= {})[id] = n;
   }
+}
+
+/**
+ * WHAT THE SELLER OF A LISTING WOULD TAKE FROM YOU THIS MONTH (step 5 PR6):
+ * the next ask on its line to you — the talk you have open, or a new one from
+ * today's posted ask — and in its last month its walk-away max(F, O + tick).
+ * The same answer negotiate gives, read without making an offer: a sealed bid
+ * at the ask (actions.ts buyListing) is decided on it. `O` is the best bid a
+ * firm that can close makes this month, when the caller has run the round.
+ * Read only.
+ */
+export function sellerNeeds(
+  s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord, O?: number,
+): { need: number; final: boolean } {
+  const n = talkOn(s, parcels, li, rec);
+  const F = listingReserve(li);
+  const o = O ?? streetBid(s, parcels, li, rec);
+  const L = sellerWalkAway(F, o > 0 ? o : null);
+  const rho = n.priv?.rho ?? n.A0;
+  const G = sellerTarget(L, rho);
+  const last = s.month >= n.T;
+  if (last) return { need: tickUp(L), final: true };
+  const said = standing(n, "seller")?.price;
+  const cap = Math.min(said ?? Infinity, tickUp(Math.max(li.ask, L)));
+  return { need: Math.min(cap, askAt(Math.max(n.A0, L), G, n.t0, n.T, s.month + 1)), final: s.month + 1 >= n.T };
 }
 
 export function negotiate(

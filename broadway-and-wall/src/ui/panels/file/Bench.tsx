@@ -41,25 +41,27 @@ import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
 import { usd, sf } from "@/ui/format";
 import type { FileRead, BenchMode, LeverKey, Lens } from "./read";
+import { DebtBench } from "./Debt";
+import { SaleBench } from "./Sale";
 
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
 const pctWord = (p: number) => (p === 0 ? "Market" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`);
 const useName = (u: string) => CLASS_LABEL[u as BuiltClass] ?? u;
 
-interface P { f: FileRead; game: GameState; parcels: ParcelTable }
+export interface P { f: FileRead; game: GameState; parcels: ParcelTable }
 
 // ---------------------------------------------------------------- before → after
 
-interface Fx { k: string; a: string; b: string; tone?: "good" | "bad"; title?: string }
+export interface Fx { k: string; a: string; b: string; tone?: "good" | "bad"; title?: string }
 
 /** What a change does, before it is made: each line the figure today and the figure after. */
-function Effect({ rows, note }: { rows: Fx[]; note?: ReactNode }) {
+export function Effect({ rows, note }: { rows: Fx[]; note?: ReactNode }) {
   if (!rows.length && !note) return null;
   return (
     <div className="pf-fx">
       {rows.map((r) => (
         <div key={r.k} className="pf-fx-row" title={r.title}>
-          <span>{r.k}</span><em>{r.a}</em><i aria-hidden>→</i><b className={r.tone ? `pf-${r.tone}` : ""}>{r.b}</b>
+          <span>{r.k}</span><em>{r.a}</em><i aria-hidden>{r.a ? "→" : ""}</i><b className={r.tone ? `pf-${r.tone}` : ""}>{r.b}</b>
         </div>
       ))}
       {note && <div className="pf-fx-note">{note}</div>}
@@ -68,7 +70,7 @@ function Effect({ rows, note }: { rows: Fx[]; note?: ReactNode }) {
 }
 
 /** The figure after a change; where rounding would print the same number twice, the change itself. */
-const after = (base: number, d: number) => (usd(base + d) === usd(base) ? `${d > 0 ? "+" : "−"}${usd(Math.abs(d))}` : usd(base + d));
+export const after = (base: number, d: number) => (usd(base + d) === usd(base) ? `${d > 0 ? "+" : "−"}${usd(Math.abs(d))}` : usd(base + d));
 
 /**
  * Income, value and coverage with one setting swapped: the engine's own
@@ -95,7 +97,7 @@ function engineRows(game: GameState, parcels: ParcelTable, f: FileRead, h2: Hold
 
 // ---------------------------------------------------------------- one lever
 
-function Lever({ label, value, sub, tone, open, onToggle, children }: {
+export function Lever({ label, value, sub, tone, open, onToggle, children }: {
   label: string; value: ReactNode; sub?: ReactNode; tone?: "bad" | "warn"; open: boolean; onToggle: () => void; children: ReactNode;
 }) {
   return (
@@ -111,12 +113,12 @@ function Lever({ label, value, sub, tone, open, onToggle, children }: {
   );
 }
 
-function Acts({ children }: { children: ReactNode }) {
+export function Acts({ children }: { children: ReactNode }) {
   return <div className="pf-lever-acts">{children}</div>;
 }
 
 /** One of a few settings, picked before it is applied. */
-function Choice({ on, now, label, blurb, right, onPick }: { on: boolean; now: boolean; label: string; blurb: string; right?: ReactNode; onPick: () => void }) {
+export function Choice({ on, now, label, blurb, right, onPick }: { on: boolean; now: boolean; label: string; blurb: string; right?: ReactNode; onPick: () => void }) {
   return (
     <button type="button" className={"pf-choice" + (on ? " on" : "")} aria-pressed={on} onClick={onPick}>
       <span className="pf-choice-top"><b>{label}</b>{now && <em>now</em>}<span>{right}</span></span>
@@ -605,6 +607,8 @@ function TaxLever({ f, game, parcels }: P) {
 export function Bench({ f, game, parcels, mode, lever, setLever, setLens }: P & {
   mode: Exclude<BenchMode, "todo">; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; setLens: (l: Lens) => void;
 }) {
+  if (mode === "debt") return <DebtBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
+  if (mode === "sale") return <SaleBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
   const { rec, h, bbl } = f;
   const p: P = { f, game, parcels };
   const month = game.month;

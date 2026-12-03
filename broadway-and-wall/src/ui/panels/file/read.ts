@@ -131,11 +131,15 @@ export type Lens = "use" | "expiry" | "rent" | "credit";
  * the levers behind one of the answers across the top (Bench.tsx): how full it
  * is, its rents against the market, what it earns, the building itself.
  */
-export type BenchMode = "todo" | "full" | "rent" | "earn" | "building";
+export type BenchMode = "todo" | "full" | "rent" | "earn" | "building" | "debt" | "sale" | "build" | "history" | "site";
 /** One control on a bench. */
 export type LeverKey =
   | "ask" | "letters" | "minsize" | "broker" | "spec" | "floors" | "renew" | "payers" | "empty"
-  | "service" | "tax" | "plan" | "works" | "gut";
+  | "service" | "tax" | "plan" | "works" | "gut"
+  | "loan" | "paydown" | "refi" | "cap" | "second"
+  | "stake" | "land"
+  | "use" | "tier" | "look" | "partners" | "proforma"
+  | "assemble" | "variance" | "ground" | "hood";
 
 export interface FileRead {
   rec: ParcelRecord; bbl: string; h: Holding; month: number;
@@ -397,16 +401,16 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "workout", tone: "urgent", verb: "Work out the loan", line: "The loan is in default. The lender is waiting on you.", act: { kind: "desk", tab: "money", label: "Open the workout" } });
   }
   if (dev) {
-    out.push({ key: "dev", tone: "watch", verb: "Under construction", line: `Delivers ${monthLabel(dev.deliverM)} · ${usd(Math.max(0, dev.equityBudget - dev.equitySpent))} of equity still to fund`, act: { kind: "desk", tab: "build", label: "Open the build desk" } });
+    out.push({ key: "dev", tone: "watch", verb: "Under construction", line: `Delivers ${monthLabel(dev.deliverM)} · ${usd(Math.max(0, dev.equityBudget - dev.equitySpent))} of equity still to fund`, act: { kind: "bench", mode: "build", label: "See the job" } });
   }
   if (debt.sweep) {
-    out.push({ key: "sweep", tone: "urgent", verb: "Cure the covenant", line: "Covenant breached: the lender is sweeping this building's cash.", act: { kind: "desk", tab: "money", label: "Open the debt desk" } });
+    out.push({ key: "sweep", tone: "urgent", verb: "Cure the covenant", line: "Covenant breached: the lender is sweeping this building's cash.", act: { kind: "bench", mode: "debt", label: "Open the debt" } });
   } else if (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr) {
-    out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.`, act: { kind: "desk", tab: "money", label: "Open the debt desk" } });
+    out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
   }
   if (h.sale) {
     const bids = h.sale.bids?.filter((b) => !b.dropped).length ?? 0;
-    out.push({ key: "sale", tone: h.sale.offer || bids ? "urgent" : "watch", verb: "Sale in progress", line: `Listed at ${usd(h.sale.ask)}${h.sale.offer ? ` · offer ${usd(h.sale.offer.price)} on the table` : bids ? ` · ${bids} bid${bids === 1 ? "" : "s"}` : " · no bids yet"}`, act: { kind: "desk", tab: "deal", label: h.sale.offer || bids ? "Review the bids" : "Open the sale desk" } });
+    out.push({ key: "sale", tone: h.sale.offer || bids ? "urgent" : "watch", verb: "Sale in progress", line: `Listed at ${usd(h.sale.ask)}${h.sale.offer ? ` · offer ${usd(h.sale.offer.price)} on the table` : bids ? ` · ${bids} bid${bids === 1 ? "" : "s"}` : " · no bids yet"}`, act: { kind: "bench", mode: "sale", label: h.sale.offer || bids ? "Review the bids" : "Open the sale" } });
   }
   // letters on the desk for this building
   for (const l of game.lois.filter((x) => x.bbl === bbl).slice(0, 3)) {
@@ -472,8 +476,8 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "appeal", tone: "open", verb: "Appeal the tax bill", line: `Assessed ${usd(appeal.assessed)} against ${usd(appeal.target)} value: ${usd(appeal.annualSavings)} a year if it wins.`, why: `${Math.round(appeal.odds * 100)}% odds · ${appeal.months} mo · fee is not refunded`, act: { kind: "appeal", label: `Appeal · ${usd(appeal.fee)}`, fee: appeal.fee } });
   }
   if (!f.built && !f.leasedFee && !dev) {
-    out.push({ key: "build", tone: "open", verb: "Build", line: "Design a building for this lot and see what it earns.", act: { kind: "desk", tab: "build", label: "Open the build desk" } });
-    out.push({ key: "land", tone: "open", verb: "Ground lease or assemble", line: "Lease the dirt for a coupon, or fold in the lots next door.", act: { kind: "desk", tab: "summary", label: "Open the land desk" } });
+    out.push({ key: "build", tone: "open", verb: "Build", line: "Design a building for this lot and see what it earns.", act: { kind: "bench", mode: "build", label: "Open the studio" } });
+    out.push({ key: "land", tone: "open", verb: "Ground lease or assemble", line: "Lease the dirt for a coupon, or fold in the lots next door.", act: f.rec.ag || f.rec.zoneDist === "AG" || f.rec.homeLot || f.rec.tract ? { kind: "desk", tab: "summary", label: "Open the land desk" } : { kind: "bench", mode: "site", label: "Open the site" } });
   }
   if (!h.loan && !leasedFeeOnly(f) && !dev) {
     out.push({ key: "borrow", tone: "open", verb: "Borrow against it", line: "Owned free and clear. Lenders will quote on it.", act: { kind: "desk", tab: "money", label: "See the lenders" } });

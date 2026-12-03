@@ -1,0 +1,369 @@
+/**
+ * THE DEBT PANEL. What opens from the Debt tile: the old Money desk, on the page.
+ *
+ * At the top, the capital stack: the building's value as one bar, split into
+ * what the lenders hold and what is yours, with the lender's LTV limit marked.
+ * Open a lever and the bar shows the stack after it, before you commit.
+ *
+ * Every figure is the engine's own: dscr / ltv / lenderValue on a copy of the
+ * holding with one thing changed (a paydown recast with recastPayment, as the
+ * engine's own paydown does), refiQuotes for the lenders, mezzQuote for the
+ * second loan. Every button is the store's own action.
+ */
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useStore } from "@/state/store";
+import { monthLabel, type Holding, type Loan } from "@/engine/types";
+import {
+  dscr, ltv, lenderValue, equityCureNeed, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote,
+  capPremiumOn, ltvTested, type RefiQuote,
+} from "@/engine/debt";
+import { recastPayment } from "@/engine/amortize";
+import { fundableNow } from "@/engine/credit";
+import { consentFor } from "@/engine/vehicles";
+import { annualPayment } from "@/ui/panels/shared";
+import { WhyButton } from "@/ui/WhyChain";
+import { loanWhy } from "@/ui/whyLinks";
+import { usd } from "@/ui/format";
+import type { LeverKey } from "./read";
+import { Effect, Lever, Acts, Choice, type Fx, type P } from "./Bench";
+
+const pc = (x: number) => `${Math.round(x * 100)}%`;
+const x2 = (x: number | null) => (x === null ? "—" : `${x.toFixed(2)}×`);
+const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
+const floating = (l: Loan) => !!(l.floating ?? l.product === "float");
+/** A year of debt service on this loan as it is paid this month: interest only inside the IO period. */
+const dsYr = (l: Loan | null | undefined, month: number) => (!l ? 0 : month < l.ioUntilM ? (l.balance * l.ratePct) / 100 : l.monthlyPmt * 12);
+
+// ---------------------------------------------------------------- the capital stack
+
+interface Stack { value: number; senior: number; mezz: number; limit?: number | null }
+
+/** The building's value as one bar: the lenders' share, then yours. A second bar beneath is the stack after. */
+function CapitalStack({ now, then }: { now: Stack; then?: Stack | null }) {
+  const top = Math.max(now.value, then?.value ?? 0, now.senior + now.mezz, (then?.senior ?? 0) + (then?.mezz ?? 0), 1);
+  const bar = (s: Stack, label: string, ghost?: boolean) => {
+    const w = (v: number) => `${Math.max(0, (v / top) * 100).toFixed(2)}%`;
+    const eq = s.value - s.senior - s.mezz;
+    const under = eq < 0;
+    return (
+      <div className={"pf-stack-row" + (ghost ? " pf-stack-then" : "")}>
+        <span className="pf-stack-k">{label}</span>
+        <div className="pf-stack-bar" title={`Value ${usd(s.value)} · loan ${usd(s.senior)}${s.mezz ? ` · second loan ${usd(s.mezz)}` : ""} · equity ${signed(eq)}`}>
+          {s.senior > 0 && <i className="pf-stack-senior" style={{ width: w(s.senior) }}><span>{usd(s.senior)}</span></i>}
+          {s.mezz > 0 && <i className="pf-stack-mezz" style={{ width: w(s.mezz) }} />}
+          {eq > 0 && <i className="pf-stack-eq" style={{ width: w(eq) }}><span>{usd(eq)}</span></i>}
+          {under && <i className="pf-stack-under" style={{ width: w(-eq) }}><span>under water {usd(-eq)}</span></i>}
+          {s.limit != null && s.limit > 0 && <b className="pf-stack-limit" style={{ left: w(s.value * s.limit) }} title={`The lender's limit: ${pc(s.limit)} of value`} />}
+        </div>
+        <span className="pf-stack-v">{s.value > 0 ? pc((s.senior + s.mezz) / s.value) : "—"} LTV</span>
+      </div>
+    );
+  };
+  return (
+    <div className="pf-stack">
+      {bar(now, then ? "Today" : "Value")}
+      {then && bar(then, "After", true)}
+      <div className="pf-stack-key">
+        <span><i className="pf-stack-senior" />Loan</span>
+        {(now.mezz > 0 || (then?.mezz ?? 0) > 0) && <span><i className="pf-stack-mezz" />Second loan</span>}
+        <span><i className="pf-stack-eq" />Your equity</span>
+        {now.limit != null && <span><b className="pf-stack-limit-key" />Lender's limit</span>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- a money slider
+
+function AmountSlider({ v, max, set, label, marks }: { v: number; max: number; set: (n: number) => void; label: string; marks?: { at: number; k: string }[] }) {
+  const step = Math.max(1000, Math.round(max / 200 / 1000) * 1000);
+  return (
+    <div className="pf-amt">
+      <div className="pf-range-wrap">
+        <input type="range" className="pf-range" min={0} max={max} step={step} value={Math.min(v, max)} aria-label={label}
+          onChange={(e) => set(Number(e.target.value))} />
+      </div>
+      {marks && marks.length > 0 && (
+        <div className="pf-amt-marks">
+          {marks.map((m) => (
+            <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(v - m.at) < step ? " on" : "")} onClick={() => set(m.at)}>{m.k}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the levers
+
+/** The loan as it stands: every term the old Debt box printed. */
+function LoanLever({ f, game }: P) {
+  const { h } = f;
+  const l = h.loan!;
+  const d = f.debt;
+  const rows: [string, ReactNode, boolean?][] = [
+    ["Balance", usd(l.balance)],
+    ["Rate", `${l.ratePct.toFixed(2)}% ${floating(l) ? "floating" : "fixed"}`],
+    ...(l.holder ? [["Lender", l.holder] as [string, ReactNode]] : []),
+    ...(game.month < l.ioUntilM ? [["Interest-only", `until ${monthLabel(l.ioUntilM)}`] as [string, ReactNode]] : []),
+    ["Debt service", `${usd(dsYr(l, game.month) + (h.mezz ? h.mezz.monthlyPmt * 12 : 0))} a year`],
+    ...((l.leaseUpRoom ?? 0) > 0 && !h.fundOwned ? [["Lease-up reserve", `${usd(l.leaseUpRoom!)} undrawn · fit-out, commissions, shortfall`] as [string, ReactNode]] : []),
+    ["Balloon", monthLabel(l.maturityM), (d.monthsToMaturity ?? 99) <= 12],
+    ...(h.mezz && h.mezz.balance > 0 ? [["Second loan", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}% · ${h.mezz.holder ?? "Cordage"} · due ${monthLabel(h.mezz.maturityM)}`, true] as [string, ReactNode, boolean]] : []),
+    ["Cover, last 12 months", d.dscr !== null ? `${x2(d.dscr)} · needs ${x2(l.minDSCR)}, tested each quarter end` : "—", d.dscr !== null && d.dscr < l.minDSCR],
+    ["LTV", d.ltv !== null ? (ltvTested(l) ? `${pc(d.ltv)} · limit ${pc(l.maxLTV)}` : `${pc(d.ltv)} · not tested`) : "—", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV],
+    ...(l.cap ? [["Rate cap", `base rate held at ${l.cap.strike.toFixed(2)}% until ${monthLabel(l.cap.expiresM)}`] as [string, ReactNode]] : []),
+  ];
+  return (
+    <div className="pf-kv pf-kv-tight">
+      {rows.map(([k, v, bad]) => <div key={k} className="pf-kv-row"><span className="pf-kv-k">{k}</span><span className={"pf-kv-v" + (bad ? " pf-bad" : "")}>{v}</span></div>)}
+    </div>
+  );
+}
+
+/** Pay down or pay off: one slider, the cure and the payoff as marks on it. */
+function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
+  const { rec, h, bbl } = f;
+  const l = h.loan!;
+  const bal = Math.round(l.balance);
+  const cure = Math.min(bal, Math.max(0, Math.round(equityCureNeed(rec, game, h, parcels))));
+  const [amt, setAmt] = useState(cure > 0 ? cure : Math.round(bal * 0.1));
+  const full = amt >= bal;
+  const due = payOffDue(l, game.month, game.econ);
+  const pen = full ? due.penalty : amt > 0 ? prepayPenalty({ ...l, balance: amt }, game.month, game.econ) : 0;
+  const cost = (full ? due.balance : amt) + pen;
+  const room = fundableNow(game, parcels);
+  const pledged = !!game.facility?.bbls?.includes(bbl);
+  const jv = consentFor(game, h, "debt");
+  // the loan after: the engine's own recast on a copy
+  const l2: Loan = { ...l, balance: Math.max(0, l.balance - amt) };
+  if (!full) recastPayment(l2, game.month);
+  const h2: Holding = full ? { ...h, loan: null } : { ...h, loan: l2 };
+  const v = lenderValue(game, rec, h, parcels);
+  const d0 = dscr(rec, game, h), d1 = full ? null : dscr(rec, game, h2);
+  const t0 = ltv(rec, game, h, parcels), t1 = full ? 0 : ltv(rec, game, h2, parcels);
+  const ds0 = dsYr(l, game.month), ds1 = full ? 0 : dsYr(l2, game.month);
+  const noi = f.memo?.noi ?? 0;
+  const mz = h.mezz?.balance ?? 0;
+  const then: Stack = { value: v, senior: full ? 0 : l2.balance, mezz: mz, limit: full ? null : ltvTested(l) ? l.maxLTV : null };
+  // the stack follows the slider
+  useEffect(() => { setThen(then); return () => setThen(null); }, [amt, l.balance]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows: Fx[] = [
+    { k: "Loan", a: usd(l.balance), b: full ? "paid off" : usd(l2.balance), tone: "good" },
+    ...(t0 !== null ? [{ k: "LTV", a: pc(t0), b: t1 !== null ? pc(t1) : "—", tone: "good" as const }] : []),
+    ...(d0 !== null ? [{ k: "Cover", a: x2(d0), b: full ? "no loan" : x2(d1), tone: "good" as const }] : []),
+    { k: "Debt service", a: `${usd(ds0)}/yr`, b: `${usd(ds1)}/yr`, tone: "good" },
+    ...(noi ? [{ k: "Cash flow", a: `${signed(noi - ds0 - (h.mezz?.monthlyPmt ?? 0) * 12)}/yr`, b: `${signed(noi - ds1 - (h.mezz?.monthlyPmt ?? 0) * 12)}/yr`, tone: "good" as const }] : []),
+  ];
+  const blocked = pledged ? "Pledged to the credit line. Release it first." : jv;
+  return (
+    <>
+      <div className="pf-ask-top"><span>Pay</span><b>{usd(amt)}{full ? " · all of it" : ""}</b></div>
+      <AmountSlider v={amt} max={bal} set={(n) => setAmt(Math.max(0, Math.min(bal, Math.round(n))))} label="Amount to pay down"
+        marks={[
+          ...(cure > 0 && cure < bal ? [{ at: cure, k: `Cure ${usd(cure)}` }] : []),
+          { at: Math.round(bal * 0.25), k: "25%" },
+          { at: Math.round(bal * 0.5), k: "50%" },
+          { at: bal, k: "Pay off" },
+        ]} />
+      <Effect rows={rows} note={<>
+        {pen > 0 ? `Includes ${usd(pen)} prepayment penalty. ` : ""}
+        {cure > 0 && amt >= cure && !full ? "Puts the covenants back onside. " : ""}
+        {cure > 0 && amt < cure ? `${usd(cure - amt)} short of a cure. ` : ""}
+      </>} />
+      {blocked && <div className="pf-lever-text pf-bad">{blocked}</div>}
+      {!blocked && cost > room && <div className="pf-lever-text pf-bad">Needs {usd(cost)}; {usd(room)} in cash and on the line.</div>}
+      <Acts>
+        <button type="button" className="btn btn-sm btn-buy" disabled={amt <= 0 || !!blocked || cost > room}
+          onClick={() => (full ? useStore.getState().payOffLoan(bbl) : useStore.getState().paydownLoan(bbl, amt))}>
+          {full ? `Pay off · ${usd(cost)}` : `Pay down · ${usd(cost)}`}
+        </button>
+      </Acts>
+    </>
+  );
+}
+
+/** Refinance, or borrow against a building owned free and clear: the lenders, the amount, the stack after. */
+function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
+  const { h, bbl } = f;
+  const { quotes, value, payoff } = useMemo(() => refiQuotes(game, parcels, bbl), [game, parcels, bbl]);
+  const [all, setAll] = useState(false);
+  const [more, setMore] = useState(false);
+  const live = quotes.filter((q) => q.available && q.maxProceeds > 0).sort((a, b) => a.allInPct - b.allInPct);
+  const [pick, setPick] = useState<string | null>(live[0]?.id ?? null);
+  // the three cheapest, and the one picked; the rest on demand
+  const head = more ? live : live.filter((x, i) => i < 3 || x.id === pick);
+  const list = all ? [...head, ...quotes.filter((q) => !(q.available && q.maxProceeds > 0))] : head;
+  const [lev, setLev] = useState(1);
+  const [terms, setTerms] = useState(false);
+  const q: RefiQuote | undefined = live.find((x) => x.id === pick) ?? live[0];
+  const breakCost = (h.loan ? prepayPenalty(h.loan, game.month, game.econ) : 0) + (h.mezz && h.mezz.balance > 0 ? prepayPenalty(h.mezz, game.month, game.econ) : 0);
+  const proceeds = q ? Math.round(q.maxProceeds * lev) : 0;
+  const capPrem = q?.floating ? capPremiumOn(proceeds) : 0;
+  const fee = q ? Math.round(Math.max(proceeds, payoff) * 0.01) + Math.round(proceeds * q.points) + breakCost + capPrem : 0;
+  const toYou = proceeds - payoff - fee;
+  const amortises = !!q && q.amortYears > 0 && q.ioM < q.termM;
+  const dsIo = q ? (proceeds * q.ratePct) / 100 : 0;
+  const ds1 = q ? (amortises ? annualPayment(proceeds, q.ratePct, q.amortYears) : dsIo) : 0;
+  const ds0 = dsYr(h.loan, game.month) + (h.mezz ? h.mezz.monthlyPmt * 12 : 0);
+  const noi = q?.noiUw ?? 0;
+  useEffect(() => { setThen(q ? { value, senior: proceeds, mezz: 0, limit: q.ltvMaintenance ? q.maxLTV : null } : null); return () => setThen(null); }, [q?.id, proceeds, value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const jv = consentFor(game, h, "debt");
+  if (!live.length && !all) {
+    return (
+      <>
+        <div className="pf-lever-text pf-dim">No lender will quote today. Appraisal {usd(value)}{payoff > 0 ? ` · ${usd(payoff)} owed` : ""}.</div>
+        {quotes.length > 0 && <Acts><button type="button" className="btn btn-sm" onClick={() => setAll(true)}>Why not</button></Acts>}
+      </>
+    );
+  }
+  const d1 = ds1 > 0 && noi > 0 ? noi / ds1 : null;
+  const rows: Fx[] = q ? [
+    { k: "Loan", a: payoff > 0 ? usd(payoff) : "none", b: usd(proceeds) },
+    { k: "LTV", a: f.debt.ltv !== null ? pc(f.debt.ltv) : "0%", b: pc(proceeds / Math.max(1, value)), tone: proceeds / Math.max(1, value) > 0.75 ? "bad" : undefined, title: `Today on your lender's mark; after on the new appraisal, ${usd(value)}.` },
+    { k: "Cover", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "—", b: x2(d1), tone: d1 !== null && d1 < q.minDSCR ? "bad" : undefined, title: `On the underwritten NOI, ${usd(noi)} a year. The lender needs ${x2(q.minDSCR)}.` },
+    { k: "Debt service", a: `${usd(ds0)}/yr`, b: `${usd(ds1)}/yr`, title: amortises && q.ioM > 0 ? `${usd(dsIo)} a year during ${Math.round(q.ioM / 12)} years interest-only.` : undefined },
+    { k: "Cash flow", a: `${signed(noi - ds0)}/yr`, b: `${signed(noi - ds1)}/yr`, tone: noi - ds1 < 0 ? "bad" : noi - ds1 > noi - ds0 ? "good" : undefined },
+  ] : [];
+  return (
+    <>
+      <div className="pf-choices pf-lenders">
+        {list.map((x) => {
+          const ok = x.available && x.maxProceeds > 0;
+          return (
+            <Choice key={x.id} on={ok && x.id === q?.id} now={false} label={x.label}
+              blurb={ok ? `up to ${usd(x.maxProceeds)} · ${pc(x.ltvAtMax)} LTV · ${x.ratePct.toFixed(2)}% ${x.floating ? "floating" : "fixed"}` : (x.why ?? "will not quote")}
+              right={ok ? `${x.allInPct.toFixed(2)}% all-in` : undefined}
+              onPick={() => { if (ok) { setPick(x.id); setLev(1); } }} />
+          );
+        })}
+      </div>
+      <div className="pf-link-row">
+        {live.length > head.length && <button type="button" className="pf-link" onClick={() => setMore(true)}>{live.length - head.length} more quoting</button>}
+        {quotes.length > live.length && <button type="button" className="pf-link" onClick={() => setAll(!all)}>{all ? "Hide those not quoting" : `${quotes.length - live.length} not quoting`}</button>}
+      </div>
+      {q && (
+        <>
+          <div className="pf-ask-top"><span>Borrow</span><b>{usd(proceeds)} · {pc(proceeds / Math.max(1, value))} LTV</b></div>
+          <AmountSlider v={proceeds} max={q.maxProceeds} label="Loan amount" set={(n) => setLev(Math.max(0, Math.min(1, Math.round((n / Math.max(1, q.maxProceeds)) * 50) / 50)))}
+            marks={[{ at: Math.round(q.maxProceeds * 0.5), k: "Half" }, { at: Math.round(q.maxProceeds * 0.8), k: "80%" }, { at: q.maxProceeds, k: "Most they lend" }]} />
+          <Effect rows={rows} note={<>
+            {toYou >= 0 ? <>You take <b>{usd(toYou)}</b></> : <>You pay in <b>{usd(-toYou)}</b></>} after {usd(fee)} of fees{breakCost > 0 ? `, ${usd(breakCost)} of it to break the old loan` : ""}.
+          </>} />
+          <button type="button" className="pf-link" onClick={() => setTerms(!terms)}>{terms ? "Hide the terms" : "The terms"}</button>
+          {terms && (
+            <div className="pf-kv pf-kv-tight">
+              {([
+                ["Lender", <>{q.lender} <WhyButton id={loanWhy(game, q.lender)} /></>],
+                ["Sized by", `${q.binding}${q.bindingWhy ? `: ${q.bindingWhy}` : ""}`],
+                ["Underwritten NOI", `${usd(q.noiUw)} a year`],
+                ["Debt yield", `${((noi / Math.max(1, proceeds)) * 100).toFixed(1)}%`],
+                ["Structure", `${q.ioM > 0 ? `${Math.round(q.ioM / 12)} yrs interest-only, ` : ""}${q.amortYears > 0 ? `${q.amortYears}-yr amortisation` : "interest-only"}, ${Math.round(q.termM / 12)}-yr term, ${q.floating ? "floating" : "fixed"}`],
+                ["Covenants", `cover ${x2(q.minDSCR)}${q.ltvMaintenance ? `, LTV ${pc(q.maxLTV)}` : ", LTV at closing only"}`],
+                ["Points", `${(q.points * 100).toFixed(2)} · ${usd(Math.round(proceeds * q.points))}`],
+                ...(capPrem > 0 ? [["Rate cap at closing", usd(capPrem)] as [string, ReactNode]] : []),
+                ["Prepayment", q.prepay === "open" ? "open" : `${q.prepay === "yieldmaint" ? "yield maintenance" : "step-down"}, ${Math.round(q.prepayM / 12)} yrs`],
+                ["Recourse", q.recourse ? "full recourse" : "non-recourse"],
+                ...(q.kicker ? [["Lender's share of a sale", pc(q.kicker)] as [string, ReactNode]] : []),
+              ] as [string, ReactNode][]).map(([k, v]) => <div key={k} className="pf-kv-row"><span className="pf-kv-k">{k}</span><span className="pf-kv-v">{v}</span></div>)}
+            </div>
+          )}
+          {jv && <div className="pf-lever-text pf-bad">{jv}</div>}
+          <Acts>
+            <button type="button" className="btn btn-sm btn-buy" disabled={proceeds < 100_000 || !q.available || !!jv}
+              onClick={() => useStore.getState().refi(bbl, q.id, lev)}>
+              {h.loan ? "Refinance" : "Borrow"} · {toYou >= 0 ? `take ${usd(toYou)}` : `pay in ${usd(-toYou)}`}
+            </button>
+          </Acts>
+        </>
+      )}
+    </>
+  );
+}
+
+/** A rate cap on floating paper. */
+function CapLever({ f, game }: P) {
+  const l = f.h.loan!;
+  const strike = capStrikeFor(game, l), cost = rateCapCost(l);
+  const base = game.econ.shortIndex ?? game.econ.indexRate;
+  return (
+    <>
+      <Effect rows={[
+        { k: "Base rate today", a: `${base.toFixed(2)}%`, b: `held at ${strike.toFixed(2)}%`, title: "The cap pays the excess over the strike for three years." },
+        { k: "Worst coupon", a: "no ceiling", b: `${(l.ratePct - base + strike).toFixed(2)}%`, tone: "good" },
+      ]} note="Three years. Paid once, now." />
+      <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().rateCap(f.bbl)}>Buy the cap · {usd(cost)}</button></Acts>
+    </>
+  );
+}
+
+/** A second loan behind the bank's, and any private lender's offer. */
+function SecondLever({ f, game, parcels }: P) {
+  const { bbl, h } = f;
+  const mq = useMemo(() => mezzQuote(game, parcels, bbl), [game, parcels, bbl]);
+  const privs = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === bbl);
+  const jv = consentFor(game, h, "debt");
+  const payoff = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
+  return (
+    <>
+      {mq.available ? (
+        <>
+          <Effect rows={[
+            { k: "Borrowed", a: usd(payoff), b: usd(payoff + mq.principal) },
+            { k: "Combined LTV", a: f.debt.ltv !== null ? pc(f.debt.ltv) : "—", b: pc(mq.ltvCombined), tone: "bad" },
+          ]} note={`Cordage, behind the bank: ${usd(mq.principal)} at ${mq.ratePct.toFixed(2)}%, ${(mq.points * 100).toFixed(1)} points, ${Math.round(mq.termM / 12)} years.`} />
+          <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!!jv} title={jv ?? undefined} onClick={() => useStore.getState().placeMezz(bbl)}>Take it · {usd(mq.principal)}</button></Acts>
+        </>
+      ) : <div className="pf-lever-text pf-dim">{mq.why ?? "No second loan on offer."}</div>}
+      {privs.map((pq) => {
+        const net = pq.principal - payoff - Math.round(pq.principal * pq.points);
+        return (
+          <div key={pq.id} className="pf-confirm">
+            <div className="pf-lever-text"><b>{pq.lenderName}</b> offers a private bridge: {usd(pq.principal)} at {pq.ratePct.toFixed(2)}%. {pq.why}</div>
+            <div className="pf-lever-text">After paying off what is owed and the points: <b className={net < 0 ? "pf-bad" : ""}>{signed(net)}</b></div>
+            <Acts>
+              <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().acceptPrivateBorrowQuote(pq.id)}>Take it</button>
+              <button type="button" className="btn btn-sm" onClick={() => useStore.getState().declinePrivateBorrowQuote(pq.id)}>Pass</button>
+            </Acts>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the panel
+
+export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void }) {
+  const { h, rec } = f;
+  const l = h.loan;
+  const p: P = { f, game, parcels };
+  const [then, setThen] = useState<Stack | null>(null);
+  const toggle = (k: LeverKey) => { const n = lever === k ? null : k; setLever(n); setThen(null); };
+  const value = useMemo(() => (l ? lenderValue(game, rec, h, parcels) : refiQuotes(game, parcels, f.bbl).value), [game, rec, h, parcels, l, f.bbl]);
+  const now: Stack = { value, senior: l?.balance ?? 0, mezz: h.mezz?.balance ?? 0, limit: l && ltvTested(l) ? l.maxLTV : null };
+  const privs = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === f.bbl).length;
+  const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode, o?: { sub?: ReactNode; tone?: "bad" | "warn" }) => (
+    <Lever key={k} label={label} value={v} sub={o?.sub} tone={o?.tone} open={lever === k} onToggle={() => toggle(k)}>{body}</Lever>
+  );
+  const rows: ReactNode[] = [];
+  const shown = lever === "paydown" || lever === "refi" ? then : null;
+  if (l) {
+    const breach = f.debt.dscr !== null && f.debt.dscr < l.minDSCR;
+    rows.push(L("loan", "The loan", `${usd(l.balance)} · ${l.ratePct.toFixed(2)}%`, <LoanLever {...p} />, { sub: `due ${monthLabel(l.maturityM)}${breach ? " · cover below the covenant" : ""}`, tone: breach || f.debt.sweep ? "bad" : undefined }));
+    const cure = Math.max(0, Math.round(equityCureNeed(rec, game, h, parcels)));
+    rows.push(L("paydown", "Pay down", cure > 0 ? `cure ${usd(cure)}` : `payoff ${usd(payOffDue(l, game.month, game.econ).due)}`, <PaydownLever {...p} setThen={setThen} />, { tone: cure > 0 ? "warn" : undefined }));
+    rows.push(L("refi", "Refinance", "lender quotes", <RefiLever {...p} setThen={setThen} />));
+    if (floating(l)) rows.push(L("cap", "Rate cap", l.cap ? `held at ${l.cap.strike.toFixed(2)}%` : "none", l.cap ? <div className="pf-lever-text">The base rate is held at {l.cap.strike.toFixed(2)}% until {monthLabel(l.cap.expiresM)}.</div> : <CapLever {...p} />));
+    rows.push(L("second", "Second loan", h.mezz && h.mezz.balance > 0 ? usd(h.mezz.balance) : privs ? `${privs} offer${privs > 1 ? "s" : ""}` : "none", <SecondLever {...p} />));
+  } else {
+    rows.push(L("refi", "Borrow against it", "lender quotes", <RefiLever {...p} setThen={setThen} />));
+    if (privs) rows.push(L("second", "Private offers", `${privs}`, <SecondLever {...p} />));
+  }
+  return (
+    <div className="pf-bench">
+      {value > 0 && <CapitalStack now={now} then={shown} />}
+      {rows}
+    </div>
+  );
+}

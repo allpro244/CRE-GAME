@@ -26,10 +26,10 @@ import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
 import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal } from "./rivals";
+import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance } from "./rivals";
+export { packageFinance };
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
-import { streetRefiProceeds } from "./debt";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
 import { cloneState, madopt, mleg, rk } from "./types";
@@ -418,25 +418,6 @@ export function packageFit(s: GameState, parcels: ParcelTable, r: Rival, recs: P
   return recs.length ? tot / recs.length : 0;
 }
 
-/**
- * THE DEBT AND EQUITY ON ONE CHEQUE FOR A WHOLE BOOK. The debt is what a desk
- * would underwrite against the package's own in-place income at this firm's
- * leverage, not a personality LTV — the same hole acquisitionLoan closed for
- * single assets.
- */
-export function packageFinance(s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number) {
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-  let noi = 0;
-  for (const b of bbls) {
-    const rec = resolveRec(parcels, s, b);
-    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
-    noi += Math.max(0, inPlace(rec, s, b, price / Math.max(1, bbls.length)).noi);
-  }
-  const st = paramsOf(r);
-  const cap = Math.min(r.targetLtv, st.maxLtv) * (ci < 0.8 ? 0.82 : 1);
-  const debt = Math.min(price, streetRefiProceeds(s, price, noi, cap).principal);
-  return { debt, equity: price - debt };
-}
 
 /**
  * CAN THIS FIRM WRITE THE CHEQUE FOR THE WHOLE BOOK. The whole reason a

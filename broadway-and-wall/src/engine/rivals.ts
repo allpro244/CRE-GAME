@@ -7012,6 +7012,26 @@ export function rivalCanClose(
 }
 
 /**
+ * THE DEBT AND EQUITY ON ONE CHEQUE FOR A WHOLE BOOK. The debt is what a desk
+ * would underwrite against the package's own in-place income at this firm's
+ * leverage, not a personality LTV — the same hole acquisitionLoan closed for
+ * single assets.
+ */
+export function packageFinance(s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number) {
+  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
+  let noi = 0;
+  for (const b of bbls) {
+    const rec = resolveRec(parcels, s, b);
+    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+    noi += Math.max(0, inPlace(rec, s, b, price / Math.max(1, bbls.length)).noi);
+  }
+  const st = paramsOf(r);
+  const cap = Math.min(r.targetLtv, st.maxLtv) * (ci < 0.8 ? 0.82 : 1);
+  const debt = Math.min(price, streetRefiProceeds(s, price, noi, cap).principal);
+  return { debt, equity: price - debt };
+}
+
+/**
  * MONEY ALREADY SPOKEN FOR. A firm that has signed a contract on one of your
  * buildings has its equity for that closing earmarked: it does not spend it on
  * the tape in the meantime and then find it cannot close (bid-counter caught
@@ -7052,6 +7072,19 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
     // monthly for a year: 180 of 761 bid-months came from a firm that could
     // no longer fund the closing it had bid for.
     held += contractCheque(s, parcels, r, d.bbl, d.price);
+  }
+  // AND AN INDICATION ON YOUR PORTFOLIO (2026-12-03). A firm that indicates
+  // on a book you are selling shows the same proof of funds for the whole
+  // book — the equity its closing would take (packageCanClose) — and holds it
+  // until the indication lapses. Without it, seed 4242 (test/visible-buyers):
+  // Halvorsen Development Group indicated $2.88M on a nine-building book,
+  // spent the cash on the tape the same month, and could not close when the
+  // player took its number.
+  const ps = s.portfolioSale;
+  const pb = ps?.bids?.find((b) => b.firmId === r.id && s.month <= b.expiresM);
+  if (ps && pb) {
+    const live = ps.bbls.filter((b) => s.holdings[b] && b !== exceptBbl);
+    if (live.length) held += packageFinance(s, parcels, r, live, pb.price).equity;
   }
   return held;
 }

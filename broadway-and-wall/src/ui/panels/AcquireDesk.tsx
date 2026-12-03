@@ -19,7 +19,7 @@ import {
   buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleProceedsToSeller, groundLeaseQuote,
   GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
 } from "@/engine/actions";
-import { sellerOf, sellerProfile, closingBand, phaseShift, MAX_TALKS, DEPOSIT_PCT } from "@/engine/acquire";
+import { sellerOf, sellerProfile, closingBand, phaseShift, DEPOSIT_PCT } from "@/engine/acquire";
 import { negId } from "@/engine/negotiation";
 import { situationCard } from "@/engine/holderFloor";
 import { ownerAt } from "@/engine/ownership";
@@ -944,7 +944,6 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // because knowing what else you are committed to is exactly what you need
   // when you decide how hard to push on this one.
   const others = Object.values(game.talks ?? {}).filter((t) => t.bbl !== bbl);
-  const atLimit = !talks && others.length >= MAX_TALKS;
   // THE CONVERSATION ON THE RECORD: every offer each way, and whether yours
   // for this month is in (one a month; negotiation.ts postOffer).
   const neg = game.negs?.[negId(bbl, { k: "player" })];
@@ -1126,7 +1125,6 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       {others.length > 0 && (
         <div className="hint">
           Other negotiations: {others.map((t) => `${parcels[t.bbl]?.address ?? t.bbl} at ${usd(t.agreedPrice ?? t.theirPrice)}${t.agreed ? " (under contract)" : ""}`).join(" · ")}.
-          {atLimit && ` Limit ${MAX_TALKS} reached.`}
         </div>
       )}
       {/* THEIR LAST WORD LEAVES TWO MOVES. Once the seller is final a counter
@@ -1142,7 +1140,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       <div className="btn-row">
         {!talks?.final && <button
           className="btn btn-buy"
-          disabled={atLimit || offeredThisMonth || (!!talks && talks.final && offerPriceRounded < talks.theirPrice)}
+          disabled={offeredThisMonth || (!!talks && talks.final && offerPriceRounded < talks.theirPrice)}
           title={offeredThisMonth ? `One offer a month. The next goes in ${monthLabel(game.month + 1)}.` : undefined}
           onClick={() => { useStore.getState().offer(bbl, offerPriceRounded, isFinal); setIsFinal(false); }}
         >

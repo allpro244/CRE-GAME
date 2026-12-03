@@ -4700,6 +4700,15 @@ export interface GameState {
   street?: Record<string, StreetTie>;
   /** Corners the street took off you, newest first, capped at 24. */
   beaten?: Beat[];
+  /**
+   * THE STREET'S SIGNED CONTRACTS AND HOW THEY ENDED (step 5 PR7): every
+   * purchase contract signed and then closed or failed — yours under a
+   * handshake (acquire.ts strikeDeal), a firm's that beat your best and final
+   * (actions.ts buyListing). Trailing 60 months. A seller weighs a buyer's
+   * chance of failing to close against it (PR8); a contract the SELLER could
+   * not deliver is not a buyer's failure and is not counted.
+   */
+  psaTape?: { m: number; by: "player" | "firm"; failed: boolean }[];
   /** The desks, with books you can open. See engine/lenders.ts. */
   lenders?: Lender[];
   /**

@@ -6,7 +6,7 @@ import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, RivalStyle, SaleInstructions } from "./types";
 import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
-import { recentLowballs, sellerOf, strikeDeal, approachLive, sellerNeeds } from "./acquire";
+import { recentLowballs, sellerOf, strikeDeal, approachLive, sellerNeeds, notePsa } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
@@ -4727,6 +4727,8 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       // carry, the listing stayed on the tape, and $1.33M of its equity sat
       // held against it through the next month.
       if (fin?.firmId !== undefined) li.final = { m: fin.m, first: fin.first, lost: fin.lost };
+      // a firm that signed and can no longer fund it has failed to close (the street's tape, step 5 PR7)
+      if (fin?.firmId !== undefined && !signed) notePsa(s, "firm", true);
       if (building) {
         round = withFinal(bidRound(s, parcels, rec, li));
         const top = round.bids[0], at = top?.bid ?? 0;
@@ -4764,6 +4766,7 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
       // the same firm twice in a year is information; "another buyer" was not.
       const askCap = round?.view ? impliedCap(s, rec, li.bbl, li.ask, round.view.cond, round.view.condIdx, parcels) : null;
       let buyer = rivalBuys(s, parcels, rec, px, winner);
+      if (signed) notePsa(s, "firm", buyer !== signed);
       // The winner could not fund the close after all: the next bid that clears takes it.
       if (!buyer && round) {
         for (const b of round.bids) {

@@ -4,7 +4,6 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue } from "@/engine/value";
-import { MAX_TALKS } from "@/engine/acquire";
 import { APPROACH_LIFE_M } from "@/engine/sim";
 import { bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, deskHoldsPen, deskMonthNow, previewTray } from "@/engine/leasing";
 import { exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
@@ -495,7 +494,7 @@ export function DealsPage() {
         <section className="empty-desk">
           <div className="empty-desk-title">No open deals</div>
           <div className="empty-desk-lines">
-            <div><b>Acquisitions:</b> offer on a listing or approach any owner · max {MAX_TALKS} at once</div>
+            <div><b>Acquisitions:</b> offer on a listing or approach any owner · each handshake posts earnest money</div>
             <div><b>Leasing:</b> tenant LOIs for your vacant space</div>
             <div><b>Off-market:</b> broker calls on Marketplace</div>
             {deskHoldsPen(game) && (() => {
@@ -521,7 +520,7 @@ export function DealsPage() {
           if (!live.length) return null;
           return (
             <>
-              <div className="page-section" title={`At most ${MAX_TALKS} at once`}>Negotiations · {live.length} of {MAX_TALKS}</div>
+              <div className="page-section">Negotiations · {live.length}</div>
               {live.map((t) => (
                 <div key={t.bbl} className="hint" style={{ cursor: "pointer", marginBottom: 6 }} onClick={() => go(t.bbl)}>
                   <div>

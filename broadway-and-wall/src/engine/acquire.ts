@@ -18,7 +18,7 @@
 // slowest. An offer is a price now, and agreeing one is buying the building.
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Listing, Negotiation, PartyRef, SellerKind, Talks } from "./types";
-import { logBooks, monthLabel, START_YEAR, cloneState} from "./types";
+import { logBooks, monthLabel, START_YEAR, cloneState, mleg, rk } from "./types";
 import { resolveRec, marketAppraisal } from "./value";
 import { ownerOf, gradeOf } from "./rivals";
 import { describeFirm } from "./firm";
@@ -515,12 +515,10 @@ export function negotiate(
 ): { s: GameState; err?: string; msg?: string } {
   const existing = s.talks?.[bbl];
   if (existing?.agreed) return { s, err: "Price already agreed. Fund it to close." };
-  // HOW MANY CONVERSATIONS A SHOP THIS SIZE CAN HOLD (step 5 PR7 replaces
-  // this with what you can post a deposit behind).
-  const live = Object.keys(s.talks ?? {}).length;
-  if (!existing && live >= MAX_TALKS) {
-    return { s, err: `${live} negotiations open (max four). Close or drop one first.` };
-  }
+  // AS MANY CONVERSATIONS AS YOU LIKE (step 5 PR7): an offer costs nothing,
+  // and what limits a buyer is what it can sign — every handshake posts hard
+  // earnest money (strikeDeal), so the contracts you can carry are set by
+  // your balance sheet. The four-talk cap [K] is gone.
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return { s, err: "Unknown parcel." };
   const li0 = s.listings.find((l) => l.bbl === bbl);
@@ -659,8 +657,6 @@ export function approachLive(a: { q: number; refused: boolean; ask?: number; ask
   if (!a || a.refused) return false;
   return month < (a.askM ?? a.q) + CLOSE_WINDOW_M;
 }
-/** Conversations a firm this size can genuinely hold at once. */
-export const MAX_TALKS = 4;
 /**
  * EARNEST MONEY, HARD ON SIGNATURE. One and a half per cent, which is what a
  * deposit on a building of this size actually is. Credited at closing; kept by
@@ -719,11 +715,60 @@ export function voidContract(s: GameState, _parcels: ParcelTable, bbl: string, w
   });
 }
 
+/** Months of contracts the street remembers (the design's trailing 60). */
+export const PSA_TAPE_M = 60;
+
+/** Put a closed or failed contract on the street's tape (GameState.psaTape). Mutates `s`. */
+export function notePsa(s: GameState, by: "player" | "firm", failed: boolean): void {
+  const tape = (s.psaTape ??= []);
+  tape.push({ m: s.month, by, failed });
+  while (tape.length && tape[0].m <= s.month - PSA_TAPE_M) tape.shift();
+}
+
+/**
+ * THE STREET'S FAIL RATE: the share of contracts signed in the trailing
+ * window that failed to close; zero on a tape with none.
+ */
+export function psaFailRate(s: GameState): { n: number; failed: number; rate: number } {
+  const xs = (s.psaTape ?? []).filter((x) => x.m > s.month - PSA_TAPE_M);
+  const failed = xs.filter((x) => x.failed).length;
+  return { n: xs.length, failed, rate: xs.length ? failed / xs.length : 0 };
+}
+
+/**
+ * A BLOWN CLOSING PAYS THE SELLER (step 5 PR7). Earnest money a buyer
+ * forfeits is the seller's liquidated damages under the contract: it went
+ * down at the handshake and now lands in the seller's account — a firm's
+ * cash, a private owner's account — rather than vanishing. On the player's
+ * own books it is a dead-deal cost, as before. A seller off the books (a
+ * receiver, a lender's REO desk) is paid outside the city's tracked accounts.
+ * Mutates `s`.
+ */
 function forfeitDeposit(s: GameState, t: Talks) {
   const dep = t.deposit ?? 0;
   if (dep <= 0) return;
   logBooks(s, "bought", -dep);
   logBooks(s, "ga", dep);
+  notePsa(s, "player", true);
+  if (t.offMarket) {
+    const hid = s.streetDeedHolder?.[t.bbl];
+    if (hid !== undefined) payHolder(s, hid, dep);
+    return;
+  }
+  const firm = ownerOf(s, t.bbl);
+  if (firm) {
+    firm.cash += dep;
+    mleg(s, rk(firm), "cash", dep, "forfeit", "player");
+    return;
+  }
+  const hid = s.streetDeedHolder?.[t.bbl];
+  if (hid !== undefined) payHolder(s, hid, dep);
+}
+
+function payHolder(s: GameState, id: string, amt: number) {
+  const cash = (s.holderCash ??= {});
+  cash[id] = Math.round((cash[id] ?? 0) + amt);
+  mleg(s, `holder:${id}`, "cash", amt, "forfeit", "player");
 }
 
 /**
@@ -904,6 +949,7 @@ function closeAgreed(
   // / +$0.016M / +$0.028M on the five seeds above, the mirror image of the
   // handshake break. `bought` now totals what the building actually cost.
   if (dep > 0) logBooks(out, "bought", -dep);
+  if (next.talks?.[bbl]?.agreed) notePsa(out, "player", false);
   out.listings = out.listings.filter((l: { bbl: string }) => l.bbl !== bbl);
   if (out.talks) { delete out.talks[bbl]; if (!Object.keys(out.talks).length) delete out.talks; }
   out.news.unshift({

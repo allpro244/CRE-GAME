@@ -11,6 +11,7 @@ import { thesisLabel } from "@/engine/strategy";
 import { movesOf, streetMoves } from "@/engine/firmLog";
 import { usd } from "@/ui/format";
 import { resolveRec } from "@/engine/value";
+import { positionOf, beliefRows, cardLines } from "@/engine/firmCard";
 
 // THE CAST — COMPETITORS_PLAN.md §6–§7. Who matters right now, what each is in
 // the middle of, and what is about to happen to it. Everything here reads the
@@ -304,6 +305,7 @@ export function FirmPage({ r }: { r: Rival }) {
             {feud ? ` · feuding with ${feud.name}` : ""}
             {tie ? ` · with you: ${tie.deals} deal${tie.deals === 1 ? "" : "s"}${tie.beats ? `, beat you ${tie.beats}×` : ""}${tie.insults ? `, insulted ${tie.insults}×` : ""}` : ""}
           </div>
+          <FirmMindCard r={r} />
           {(r.career?.length ?? 0) > 0 && (
             <>
               <div className="dim" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, margin: "6px 0 3px" }}>Career</div>
@@ -391,6 +393,53 @@ export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
           {x.px ? <span className="mono dim">{usd(x.px)}</span> : null}
         </div>
       ))}
+    </div>
+  );
+}
+
+const KLABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial", land: "Land" };
+const pct1 = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+/**
+ * WHAT THE FIRM IS (COMPETITORS_DATA_MODEL.md; engine/firmCard.ts): its
+ * mandate, its money and clocks, what it believes against the market, and who
+ * runs it — in real units. Its walk-away on any deal is never shown.
+ */
+export function FirmMindCard({ r }: { r: Rival }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels);
+  const lines = cardLines(game, r);
+  const pos = positionOf(game, parcels, r);
+  const beliefs = beliefRows(game, r).filter((b) => (pos.book[b.k] ?? 0) > 0 || b.comps > 0);
+  const head = { fontSize: 11, textTransform: "uppercase" as const, letterSpacing: 0.4, margin: "6px 0 3px" };
+  return (
+    <div style={{ fontSize: 12, lineHeight: "18px", marginBottom: 6 }}>
+      <div style={{ fontWeight: 600 }}>{lines.mandate}</div>
+      {lines.fund && <div className="dim">{lines.fund}</div>}
+      <div className="dim">Plans it runs: {lines.plans} · Edge: {lines.edge}</div>
+      <div className="dim" style={head}>Where it stands</div>
+      <div>
+        Cash {usd(pos.cash)} · line room {usd(pos.line)} · uncalled {usd(pos.uncalled)}
+        {pos.committed > 0 ? ` · ${usd(pos.committed)} promised to deals under contract` : ""}
+      </div>
+      <div>
+        Debt {usd(pos.debt)}
+        {pos.maturing.n > 0 ? ` · ${pos.maturing.n} loan${pos.maturing.n === 1 ? "" : "s"} (${usd(pos.maturing.balance)}) due within two years, the first ${monthLabel(pos.maturing.firstM!)}` : " · nothing due within two years"}
+        {pos.clock ? ` · ${pos.clock.investLeftM > 0 ? `${pos.clock.investLeftM} months left to invest, ` : "investment period over, "}${Math.max(0, pos.clock.lifeLeftM)} months to the fund's end` : ""}
+        {Number.isFinite(pos.teamRoom) ? ` · its team can take ${pos.teamRoom} more deal${pos.teamRoom === 1 ? "" : "s"} now` : ""}
+      </div>
+      {beliefs.length > 0 && (
+        <>
+          <div className="dim" style={head}>What it believes (the published survey in brackets)</div>
+          {beliefs.map((b) => (
+            <div key={b.k}>
+              {KLABEL[b.k]}: real rent growth {pct1(b.g)} ({pct1(b.gStreet)}) · vacancy {pct1(b.vac)} ({pct1(b.vacStreet)}) · cap {b.cap.toFixed(2)}% ({b.capStreet.toFixed(2)}%){b.comps ? ` · ${b.comps} lease comps from its broker this quarter` : ""}
+            </div>
+          ))}
+        </>
+      )}
+      <div className="dim" style={head}>Who runs it</div>
+      {lines.people.map((p, i) => <div key={i}>{p}</div>)}
     </div>
   );
 }

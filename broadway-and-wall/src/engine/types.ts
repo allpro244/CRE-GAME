@@ -3495,6 +3495,12 @@ export interface Rival {
    * on saves written before it: those firms act on their style row exactly as
    * before (`paramsOf` in rivals.ts).
    */
+  /**
+   * WHAT THE FIRM IS — its mandate, edge, outlook and people
+   * (COMPETITORS_DATA_MODEL.md; firmMind.ts). Founded the first time the firm
+   * is seen; absent on saves written before it (ensureMinds founds it).
+   */
+  mind?: import("./firmMind").FirmMind;
   sheet?: import("./competitorTraits").Sheet;
   rules?: import("./competitorTraits").Rule[];
   quirks?: import("./competitorTraits").Quirk[];

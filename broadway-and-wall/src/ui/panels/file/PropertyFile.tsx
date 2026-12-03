@@ -445,28 +445,28 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const gain = h.costBasis > 0 ? value / h.costBasis - 1 : null;
   return (
     <div className="pf-vitals">
-      <Vital q="What is it worth?" door={h.sale ? "Sale" : "Sell"} onClick={() => onDesk("deal")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
+      <Vital q="Value" door={h.sale ? "Sale" : "Sell"} onClick={() => onDesk("deal")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
         v={usd(value)} title={`Appraisal, the number every lender and desk prices. Opinion range ${band(bbl, value)}.`}
         sub={gain !== null ? <>{signed(gain)} on {usd(h.costBasis)} cost · equity {usd(equity)}</> : <>equity {usd(equity)}</>} />
-      <Vital q="What does it earn?" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "NOI a year, in place" : f.leasedFee ? "ground rent a year" : "a year to carry"}
+      <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : "a year to carry"}
         v={usd(noi)} bad={noi < 0}
         title={m ? "In-place NOI: contract rent, after operating costs and property tax." : f.leasedFee ? "The ground lease coupon. The lessee pays the tax and runs the building." : "Property tax on the lot. Dirt earns nothing until it is built on or leased."}
         sub={debt.dsYr > 0 ? <><span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span> after {usd(debt.dsYr)} of debt service</> : m ? "no debt service: all of it is yours" : undefined}>
         {m && <Spark pts={hist.slice(-20).map((x) => x[3])} />}
       </Vital>
       {m ? (
-        <Vital q="How full is it?" door="Leasing" on={bench === "full"} onClick={door("full")} k={r?.fullyLet ? "fully let" : `${sf(Math.round(m.rentable * (r?.occ ?? m.occ)))} of ${sf(m.rentable)}`}
+        <Vital q="Occupancy" door="Leasing" on={bench === "full"} onClick={door("full")} k={r?.fullyLet ? "fully let" : `${sf(Math.round(m.rentable * (r?.occ ?? m.occ)))} of ${sf(m.rentable)}`}
           v={r?.fullyLet ? "100%" : pc0(m.occ)} bad={m.occ < 0.75} title={r ? occTitle(r) : undefined}
           sub={m.waltYrs !== null ? <>WALT <b className={m.waltYrs < 3 ? "pf-bad" : ""}>{m.waltYrs.toFixed(1)} yrs</b> · {f.tenants.length} lease{f.tenants.length === 1 ? "" : "s"}</> : f.flats ? "flats let on yearly leases" : "no leases in place"}>
           <Ring v={m.occ} bad={m.occ < 0.75} />
         </Vital>
       ) : (
-        <Vital q="What can stand here?" door={f.leasedFee ? undefined : "Build"} onClick={f.leasedFee ? undefined : () => onDesk("build")} k={`FAR ${farMaxFor(rec).toFixed(1)} · ${rec.zoneDist}`} v={sf(maxBuildable(rec).gsf)}
+        <Vital q="Zoning" door={f.leasedFee ? undefined : "Build"} onClick={f.leasedFee ? undefined : () => onDesk("build")} k={`FAR ${farMaxFor(rec).toFixed(1)} · ${rec.zoneDist}`} v={sf(maxBuildable(rec).gsf)}
           title="The largest building the zoning and the lot allow (the build desk's own arithmetic)."
           sub={`up to ${maxBuildable(rec).floors} floors on ${sf(rec.lotArea)}`} />
       )}
       {m ? (
-        <Vital q="Rent against the market?" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `in place · market ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, nothing let"}
+        <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `in place · market ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, nothing let"}
           v={psf2(m.inPlaceRent ?? m.marketRent)} bad={mtm !== null && mtm > 0.1}
           title="Average contract rent on the let feet against what the market pays for the same feet today."
           sub={mtm === null ? undefined : Math.abs(mtm) < 0.005 ? "at market" : mtm < 0 ? <><b>{pc0(-mtm)} under</b>: income to come as leases roll</> : <><b>{pc0(mtm)} over</b>: at risk as leases roll</>}>
@@ -478,14 +478,14 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       ) : (
-        <Vital q="What is the dirt worth?" door="Land" onClick={() => onDesk("summary")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
+        <Vital q="Land value" door="Land" onClick={() => onDesk("summary")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
           sub={`$${Math.round(landValue(rec, game.econ) / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}
-      <Vital q="Is the debt safe?" door="Debt" onClick={() => onDesk("money")}
-        k={h.loan ? `${usd(debtAll)} · ${h.loan.ratePct.toFixed(2)}% ${(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}` : "owned free and clear"}
-        v={h.loan ? (debt.dscr !== null ? `${debt.dscr.toFixed(2)}×` : debt.ltv !== null ? pc0(debt.ltv) : usd(debtAll)) : "No debt"}
+      <Vital q="Debt" door="Manage" onClick={() => onDesk("money")}
+        k={h.loan ? `${h.loan.ratePct.toFixed(2)}% ${(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}${debt.dscr !== null ? ` · ${debt.dscr.toFixed(2)}× cover` : ""}` : "owned free and clear"}
+        v={h.loan ? usd(debtAll) : "No debt"}
         bad={debt.sweep || (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr)}
-        title={h.loan ? "Coverage: the last 12 months' NOI over a year of debt service. The mark is the lender's covenant." : "Nothing is borrowed against this deed."}
+        title={h.loan ? "Everything borrowed against this deed. Cover is the last 12 months' NOI over a year of debt service; the mark on the bar is the lender's covenant." : "Nothing is borrowed against this deed."}
         sub={h.loan ? <>
           {debt.dscr !== null && debt.minDscr !== null && <>needs {debt.minDscr.toFixed(2)}× · </>}
           {debt.ltv !== null && <>{pc0(debt.ltv)} LTV · </>}
@@ -495,7 +495,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           <div className="pf-vital-meter"><Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={debt.dscr < debt.minDscr} /></div>
         )}
       </Vital>
-      <Vital q="Building and place?" door={b ? "Building" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined} k={b ? `Class ${b.grade} · ${h.condition}` : "location score"} v={`${sp.score}`}
+      <Vital q="Building" door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined} k={b ? `Class ${b.grade} · ${h.condition}` : "location score"} v={`${sp.score}`}
         title={`Tenant score ${sp.score}/100: location ${sp.location}${b ? `, building ${b.score}` : ""}. Demand at this address ${Math.round(f.memo?.demand ?? rec.demandScore ?? 0)}/100.`}
         sub={Math.abs(drift) >= 0.5
           ? <><span className={drift > 0 ? "pf-good" : "pf-bad"}>{drift > 0 ? "▲" : "▼"} {Math.abs(drift).toFixed(0)} demand</span> since {START_YEAR}</>
@@ -546,7 +546,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
 });
 
 const BENCH_Q: Record<BenchMode, string> = {
-  todo: "What to do next", full: "How full is it?", rent: "Rent against the market?", earn: "What does it earn?", building: "Building and place?",
+  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building",
 };
 
 function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens }: {
@@ -565,15 +565,15 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
   if (bench !== "todo") {
     return (
       <div className="pf-card pf-next pf-next-bench">
-        <button type="button" className="pf-link" onClick={() => onBench("todo")}>‹ What to do next{urgent > 0 ? ` (${urgent})` : ""}</button>
-        <div className="pf-h pf-bench-h">{BENCH_Q[bench]}<span className="pf-h-note">what you can change</span></div>
+        <button type="button" className="pf-link" onClick={() => onBench("todo")}>‹ To do{urgent > 0 ? ` (${urgent})` : ""}</button>
+        <div className="pf-h pf-bench-h">{BENCH_Q[bench]}<span className="pf-h-note">levers</span></div>
         <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} />
       </div>
     );
   }
   return (
     <div className="pf-card pf-next">
-      <div className="pf-h">What to do next{urgent > 0 && <span className="pf-count">{urgent}</span>}</div>
+      <div className="pf-h">To do{urgent > 0 && <span className="pf-count">{urgent}</span>}</div>
       {f.moves.length === 0 && <div className="pf-dim pf-quiet">Nothing here needs you this month.</div>}
       <div className="pf-moves">
         {f.moves.map((m) => {

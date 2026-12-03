@@ -1,0 +1,416 @@
+/**
+ * WHAT A PRIVATE HOLDER WILL SELL FOR (the competitor rebuild, step 5:
+ * COMPETITORS_REBUILD_PLAN.md §14; design §3.1, "holder floor F").
+ *
+ * A holder sells when the money in hand after the sale is worth more to it
+ * than keeping the building. Both sides of that are its own facts:
+ *
+ *   KEEP  K: the building's value to it in use (propmarket.ts valueTo), on
+ *        its own kind of money's cost of capital (firmMind.ts CAPITAL, the
+ *        same rows the firms are founded on), less the tax it would one day
+ *        pay on a sale it has not made yet (the lock-in, Tdef).
+ *   SELL N(P): the price, less the cost of selling (rivals.ts
+ *        streetSaleCost), less the tax on the gain — the unrecaptured §1250
+ *        slice at 25%, the rest at the capital-gains rate of the year, the
+ *        net investment income tax from 2013 — or nothing, for a holder the
+ *        code does not tax.
+ *
+ * Its floor is the least price at which selling beats keeping: F = N⁻¹(K −
+ * Tdef). If a replacement it could exchange into is on the tape (§1031), the
+ * tax need not be paid at all, and the floor is only the round trip's cost.
+ * An estate has a stepped-up basis (§1014) and a tax bill with a date on it.
+ *
+ * Read only in this PR: nothing in the month calls it. It is what PR4 puts
+ * under every holder listing in place of the tape's flat 92% of the ask
+ * (propmarket.ts listingReserve). No RNG (tools/rng-discipline.mjs RNG_FREE).
+ *
+ * Tags: [S] a source, [D] derived from sourced values or the engine's own.
+ */
+import type { ParcelRecord, ParcelTable } from "@/data/types";
+import type { GameState, Listing } from "./types";
+import { START_YEAR } from "./types";
+import { valueTo, dealView, bentIndex, recoveryFloor, BUY_CLOSING, type DealView } from "./propmarket";
+import { capitalRow, holderPremiumPp, type CapitalSource } from "./firmMind";
+import { assetRateOf } from "./plans";
+import { streetSaleCost } from "./rivals";
+import { depreciableBasis, deprLifeYrs } from "./tax";
+import { dollarLevel, shortIndexOf } from "./market";
+import { exitHazardYr, holdingsOf, type Holder } from "./owners";
+import { holderAccounts, holderBidder } from "./ownership";
+import { propertyTimeline } from "./history";
+import { conveyedValue } from "./leasing";
+import { resolveRec } from "./value";
+import { tapeHazard } from "./negotiation";
+
+// ------------------------------------------------------------- the calendar
+
+/** The calendar year of a game month, with its fraction (month 0 is January of START_YEAR). */
+export const yearOfMonth = (m: number) => START_YEAR + m / 12;
+
+/**
+ * CPI-U, US city average, annual averages (1982-84 = 100) [S: BLS series
+ * CUUR0000SA0]. 2025 and 2026 are the latest prints and the projection
+ * [S~]. It turns a statutory dollar amount of a year into real terms, and a
+ * pre-game purchase into its nominal price.
+ */
+const CPI_U: [number, number][] = [
+  [1913, 9.9], [1920, 20.0], [1925, 17.5], [1930, 16.7], [1935, 13.7], [1940, 14.0], [1945, 18.0],
+  [1950, 24.1], [1955, 26.8], [1960, 29.6], [1965, 31.5], [1970, 38.8], [1975, 53.8], [1980, 82.4],
+  [1985, 107.6], [1990, 130.7], [1995, 152.4], [2000, 172.2], [2005, 195.3], [2010, 218.1], [2015, 237.0],
+  [2018, 251.1], [2020, 258.8], [2021, 271.0], [2022, 292.7], [2023, 304.7], [2024, 313.7], [2025, 322.0], [2026, 330.0],
+];
+/** CPI-U at a (fractional) year, geometric between the table's years; flat outside it. */
+export function cpiAt(y: number): number {
+  if (y <= CPI_U[0][0]) return CPI_U[0][1];
+  for (let i = 1; i < CPI_U.length; i++) {
+    const [y1, c1] = CPI_U[i];
+    if (y <= y1) {
+      const [y0, c0] = CPI_U[i - 1];
+      return c0 * Math.pow(c1 / c0, (y - y0) / (y1 - y0));
+    }
+  }
+  return CPI_U[CPI_U.length - 1][1];
+}
+const CPI_START = cpiAt(START_YEAR);
+
+/**
+ * A STATUTORY DOLLAR AMOUNT IN THIS TOWN'S MONEY. The law sets it in the
+ * year's dollars; this town's prices have their own path from START_YEAR
+ * (market.ts dollarLevel). The amount is carried in real terms: its real
+ * value in START_YEAR dollars, at this town's price level today. Amounts the
+ * law indexes to inflation (the estate exclusion from 2027, §2010(c)(3) as
+ * amended in 2025) are constant in real terms past the table's last year.
+ */
+export function statutoryDollars(amount: number, lawYear: number, s: Pick<GameState, "econ">): number {
+  return amount * CPI_START / cpiAt(lawYear) * dollarLevel(s.econ);
+}
+
+// ------------------------------------------------------------- the tax code
+
+/** Who the revenue taxes on a sale, read off what the holder is. */
+export type TaxStatus = "individual" | "corporate" | "exempt" | "reit" | "estate";
+
+/**
+ * A HOLDER'S TAX STATUS, from what its register name says it is (a public
+ * fact). A pension board or an endowment is exempt [S: IRC §501(a), §115];
+ * an investment trust is a REIT that distributes its gains and pays no
+ * entity tax on them [S: §857(b)(3)]; a life office or an insurer is a
+ * corporation [S: §11, §801]; a family, a partnership and a builder's LLC
+ * pass their gains to individuals [S: §701]; an estate holds on a basis
+ * stepped up at death [S: §1014].
+ */
+export function taxStatusOf(h: Pick<Holder, "kind" | "name">): TaxStatus {
+  if (h.kind === "estate") return "estate";
+  if (h.kind === "institution") {
+    if (/Pension|Endowment/.test(h.name)) return "exempt";
+    if (/Investment Trust/.test(h.name)) return "reit";
+    return "corporate";
+  }
+  if (h.kind === "lender") return "corporate";
+  return "individual";
+}
+
+/** The top capital-gains rate [S: §1(h); 20% to 5 May 2003, 15% to 2012 (JGTRRA 2003, extended), 20% from 2013 (ATRA 2012)]. */
+export const capGainsRate = (y: number) => (y < 2003 + 4 / 12 ? 0.20 : y < 2013 ? 0.15 : 0.20);
+/** Unrecaptured §1250 gain, the depreciation taken, at 25% [S: §1(h)(1)(E), since 1997]. */
+export const RECAPTURE_RATE = 0.25;
+/** Net investment income tax on an individual's gain [S: §1411, from 2013]. */
+export const niitRate = (y: number) => (y >= 2013 ? 0.038 : 0);
+/** The corporate rate [S: §11(b); 35% top bracket to 2017, 21% from 2018 (TCJA)]. */
+export const corpRate = (y: number) => (y < 2018 ? 0.35 : 0.21);
+
+/** Tax per dollar of gain: `a1` on the slice up to the depreciation taken, `a2` on the gain above it. */
+export interface GainRates { a1: number; a2: number }
+export function gainRates(status: TaxStatus, y: number): GainRates {
+  if (status === "individual") return { a1: RECAPTURE_RATE + niitRate(y), a2: capGainsRate(y) + niitRate(y) };
+  if (status === "corporate") return { a1: corpRate(y), a2: corpRate(y) };
+  return { a1: 0, a2: 0 };
+}
+/** The tax on a gain G with D of depreciation taken. */
+export function taxOnGain(G: number, D: number, r: GainRates): number {
+  if (!(G > 0)) return 0;
+  return r.a1 * Math.min(G, D) + r.a2 * Math.max(0, G - D);
+}
+/** What a sale at P puts in the holder's hand: P less the cost of selling (a share c), less the tax on the gain over the adjusted basis AB. */
+export function netOfSale(P: number, c: number, AB: number, D: number, r: GainRates): number {
+  const x = P * (1 - c);
+  return x - taxOnGain(x - AB, D, r);
+}
+/**
+ * The price that puts N in hand: netOfSale inverted. It is piecewise linear
+ * and rising (every rate is under one), so each segment inverts in closed
+ * form: no gain (x ≤ AB), the recapture slice (AB < x ≤ AB + D), above it.
+ */
+export function priceForNet(N: number, c: number, AB: number, D: number, r: GainRates): number {
+  let x: number;
+  if (N <= AB) x = N;
+  else if (N <= AB + (1 - r.a1) * D) x = (N - r.a1 * AB) / (1 - r.a1);
+  else x = (N - r.a2 * (AB + D) + r.a1 * D) / (1 - r.a2);
+  return x / (1 - c);
+}
+
+/**
+ * THE ESTATE TAX: the basic exclusion and the top rate by year [S: IRC
+ * §2010(c), §2001(c); 2010 at the $5M/35% election; 2026 $15M (P.L. 119-21,
+ * 2025), indexed from 2027]. The tax is taken at the top rate on the estate
+ * over the exclusion: exact where the top bracket starts under the
+ * exclusion (2002 on), a little high for a small estate in 2000-01 [D].
+ */
+const ESTATE_TAX: [number, number, number][] = [
+  [2000, 675e3, 0.55], [2001, 675e3, 0.55], [2002, 1e6, 0.50], [2003, 1e6, 0.49], [2004, 1.5e6, 0.48],
+  [2005, 1.5e6, 0.47], [2006, 2e6, 0.46], [2007, 2e6, 0.45], [2008, 2e6, 0.45], [2009, 3.5e6, 0.45],
+  [2010, 5e6, 0.35], [2011, 5e6, 0.35], [2012, 5.12e6, 0.35], [2013, 5.25e6, 0.40], [2014, 5.34e6, 0.40],
+  [2015, 5.43e6, 0.40], [2016, 5.45e6, 0.40], [2017, 5.49e6, 0.40], [2018, 11.18e6, 0.40], [2019, 11.4e6, 0.40],
+  [2020, 11.58e6, 0.40], [2021, 11.7e6, 0.40], [2022, 12.06e6, 0.40], [2023, 12.92e6, 0.40], [2024, 13.61e6, 0.40],
+  [2025, 13.99e6, 0.40], [2026, 15e6, 0.40],
+];
+/** The exclusion (in this town's dollars today) and the top rate for a death in year y. */
+export function estateTaxLaw(y: number, s: Pick<GameState, "econ">): { exclusion: number; rate: number } {
+  const yr = Math.floor(y);
+  const row = ESTATE_TAX.find((r) => r[0] === yr) ?? (yr < ESTATE_TAX[0][0] ? ESTATE_TAX[0] : ESTATE_TAX[ESTATE_TAX.length - 1]);
+  return { exclusion: statutoryDollars(row[1], row[0], s), rate: row[2] };
+}
+/** The estate tax is due nine months after death [S: §6075(a)]; an illiquid estate may be given twelve more [S: §6161(a)(1); Treas. Reg. 20.6161-1(a)(1)]. */
+export const ESTATE_DUE_M = 9;
+export const ESTATE_EXTENSION_M = 12;
+/** Interest on tax paid late: the federal short-term rate plus three points [S: §6621(a)(2)]. */
+export const underpaymentRatePct = (s: Pick<GameState, "econ">) => shortIndexOf(s.econ) + 3;
+
+// ---------------------------------------------------- the holder's own money
+
+/**
+ * WHAT KIND OF MONEY A HOLDER IS (firmMind.ts CAPITAL): a pension board, an
+ * endowment or an insurer owning direct is core money in a separate account;
+ * an investment trust is a non-traded REIT; a local family is a private
+ * owner-operator; an old estate is family money; a partnership raised from
+ * private partners is a syndicator's deal; a builder that keeps what it
+ * built is a developer that holds. A lender's own book is not a holder's
+ * keep (its floor is recoveryFloor).
+ */
+export function holderCapital(h: Pick<Holder, "kind" | "name">): CapitalSource {
+  switch (h.kind) {
+    case "institution": return /Investment Trust/.test(h.name) ? "reit_nontraded" : "pension_sma";
+    case "estate": return "family_office";
+    case "partnership": return "syndicator";
+    case "developer": return "developer_owner";
+    case "lender": return "core_open_end";
+    default: return "private_operator";
+  }
+}
+
+/**
+ * A HOLDER AS ITS OWN BIDDER, ON THE FIRM MODEL: its kind's return (its own
+ * place in the row's premium range, drawn once off its register id) carried
+ * to a return on the building's own cash flows by the law the firms use
+ * (plans.ts assetRateOf), and valued unlevered at that rate — how it
+ * finances the building does not change what the building is worth to it.
+ * Its leasing and its builder's floor are its kind's (ownership.ts
+ * holderBidder); it reads no forecast of its own and makes no committee
+ * error on a building it has owned for years.
+ */
+export function holderKeep(s: GameState, h: Holder, view: DealView): { K: number; r: number; capital: CapitalSource; premiumPp: number } {
+  const capital = holderCapital(h);
+  const row = capitalRow(capital);
+  const premiumPp = holderPremiumPp(s, h.id, capital);
+  const rA = assetRateOf(s, capital, row.basis, premiumPp, () => 0);
+  const eqPrem = rA * 100 - bentIndex(s.econ.indexRate ?? 5);
+  const uw = valueTo(s.econ, view, { ...holderBidder(h), ltvCap: 0, eqPrem, fileSpread: 0, lean: 0, misShare: 0 });
+  return { K: uw.V, r: uw.r, capital, premiumPp };
+}
+
+// ------------------------------------------------------------- the basis
+
+/** The deed's last recorded sale (the public record): price and month, or null where it has not traded since the record began. */
+export function lastSale(s: GameState, bbl: string): { price: number; m: number } | null {
+  for (const ev of propertyTimeline(s, bbl)) if (ev.kind === "trade" && (ev.amount ?? 0) > 0) return { price: ev.amount!, m: ev.m };
+  return null;
+}
+
+/**
+ * WHAT THE HOLDER PAID AND HAS WRITTEN OFF. A deed sold since the record
+ * began has its price and date on the record. One that has not was bought
+ * when the holder came into town, or when the building went up if that was
+ * later; its price then is today's value in real terms, carried back by
+ * CPI-U [D: commercial property holds its real value over long runs — the
+ * Herengracht index, Eichholtz 1997; NCREIF and MIT/RCA real price indices
+ * end their long runs near where they began]. Depreciation is straight
+ * line over the class's life [S: §168(c), 27.5 and 39 years] on the
+ * building's share of the basis (tax.ts depreciableBasis). Capital spent
+ * since is not on any record a holder files publicly and is left out.
+ */
+export function holderBasis(
+  s: GameState, rec: ParcelRecord, bbl: string, h: Pick<Holder, "since">, value: number,
+): { B: number; D: number; AB: number; boughtM: number | null; inServiceY: number; yearsHeld: number } {
+  const y = yearOfMonth(s.month);
+  const sale = lastSale(s, bbl);
+  let B: number, inServiceY: number;
+  if (sale) {
+    B = sale.price;
+    inServiceY = yearOfMonth(sale.m);
+  } else {
+    inServiceY = Math.min(y, Math.max(h.since || 0, rec.yearBuilt || 0));
+    B = inServiceY >= START_YEAR ? value : value / dollarLevel(s.econ) * cpiAt(inServiceY) / CPI_START;
+  }
+  const yearsHeld = Math.max(0, y - inServiceY);
+  const dep = rec.class === "land" || !(rec.bldgArea > 0) ? 0 : depreciableBasis(rec, s.econ, B, value);
+  const D = dep * Math.min(1, yearsHeld / deprLifeYrs(rec.class));
+  return { B, D, AB: B - D, boughtM: sale ? sale.m : null, inServiceY, yearsHeld };
+}
+
+// ------------------------------------------------------------- the floor
+
+export interface HolderFloor {
+  holderId: string; status: TaxStatus; capital: CapitalSource;
+  /** keep value, its rate, and the cost of selling as a share of price */
+  K: number; r: number; c: number;
+  B: number; D: number; AB: number; boughtM: number | null; yearsHeld: number;
+  /** the tax a sale at K would owe, the part of it a keeper expects to pay (present value), and the hazards that set it */
+  taxAtK: number; Tdef: number; lambdaS: number; lambdaD: number;
+  Ftax: number;
+  /** the exchange floor and whether a replacement is on the tape */
+  Fexch: number | null; exchange: boolean;
+  estate?: EstateRead;
+  F: number;
+  route: "tax" | "exchange" | "exempt" | "estate";
+}
+export interface EstateRead {
+  exitM: number; dueM: number; extended: boolean;
+  taxable: number; exclusion: number; rate: number; tax: number; cash: number;
+  shortfall: number; ratePct: number; monthsToSell: number; carry: number;
+}
+
+/**
+ * THE HOLDER'S FLOOR ON ONE BUILDING. `view` is the deal as the street reads
+ * it (propmarket.ts dealView); `book` is the holder's deeds, needed only for
+ * an estate's bill (holdingsOf), and found if not given.
+ */
+export function holderFloor(
+  s: GameState, parcels: ParcelTable, h: Holder, rec: ParcelRecord, bbl: string, view: DealView, value: number, book?: string[],
+): HolderFloor | null {
+  if (h.kind === "lender") return null;
+  const y = yearOfMonth(s.month);
+  const status = taxStatusOf(h);
+  const { K, r, capital } = holderKeep(s, h, view);
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
+  const bas = holderBasis(s, rec, bbl, h, value);
+  const rates = gainRates(status, y);
+  const base = { holderId: h.id, status, capital, K, r, c, B: bas.B, D: bas.D, AB: bas.AB, boughtM: bas.boughtM, yearsHeld: bas.yearsHeld };
+
+  // A HOLDER THE CODE DOES NOT TAX sells when the price, net of selling, beats keeping.
+  if (status === "exempt" || status === "reit") {
+    const F = K / (1 - c);
+    return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "exempt" };
+  }
+
+  // AN ESTATE holds on a stepped-up basis (§1014), so a sale owes about no
+  // gains tax. Once its settlement has begun (owners.ts tickHolders: the
+  // executors have filed) the estate tax has a date, and every month it
+  // waits for a buyer past that date costs interest on what its cash cannot
+  // cover. Its floor is its keep less that carry.
+  if (status === "estate") {
+    const exitM = s.holderExit?.[h.id];
+    if (exitM === undefined) {
+      const F = K / (1 - c);
+      return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "estate" };
+    }
+    const deeds = book ?? holdingsOf(s, parcels, h.id);
+    const { sheet } = holderAccounts(s, parcels, h, deeds);
+    const law = estateTaxLaw(yearOfMonth(exitM), s);
+    const taxable = Math.max(0, sheet.assets - sheet.debt + sheet.cash);
+    const tax = law.rate * Math.max(0, taxable - law.exclusion);
+    const shortfall = Math.max(0, tax - Math.max(0, sheet.cash));
+    const extended = shortfall > 0;
+    const dueM = exitM + ESTATE_DUE_M + (extended ? ESTATE_EXTENSION_M : 0);
+    const classes = (s.listings ?? []).map((l) => resolveRec(parcels, s, l.bbl)?.class ?? "land");
+    const hz = tapeHazard(s.comps ?? [], classes, rec.class, s.month);
+    // a tape with no sales on it at all gives no pace; the executor's one extension is the clock it has
+    const monthsToSell = hz > 0 ? 1 / hz : ESTATE_EXTENSION_M;
+    const ratePct = underpaymentRatePct(s);
+    const carry = shortfall * ratePct / 100 * monthsToSell / 12;
+    const F = Math.max(0, K - carry) / (1 - c);
+    return {
+      ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false,
+      estate: { exitM, dueM, extended, taxable, exclusion: law.exclusion, rate: law.rate, tax, cash: sheet.cash, shortfall, ratePct, monthsToSell, carry },
+      F, route: "estate",
+    };
+  }
+
+  // A TAXED HOLDER. The tax a sale would owe is paid if and when it sells;
+  // a holder that is a person may die holding it first, and then nobody pays
+  // it (§1014). Present value of a tax paid at the first sale, with constant
+  // hazards of a sale (its kind's exit rate, owners.ts) and of death (the
+  // generational rate, which only a holder that is people has), at its own
+  // rate r [D]:  Tdef = T(K) λs / (λs + λd + r).
+  const taxAtK = taxOnGain(K * (1 - c) - bas.AB, bas.D, rates);
+  const lambdaS = exitHazardYr(h.kind);
+  const lambdaD = status === "individual" ? exitHazardYr("local") : 0;
+  const Tdef = taxAtK * lambdaS / Math.max(1e-9, lambdaS + lambdaD + r);
+  const Ftax = priceForNet(K - Tdef, c, bas.AB, bas.D, rates);
+  // AN EXCHANGE (§1031(a)(3): identify in 45 days, close in 180) defers the
+  // whole gain into a replacement bought with all of the net proceeds [S:
+  // Treas. Reg. §1.1031(k)-1, boot]. The deferred tax rides into the
+  // replacement, so it is on both sides and cancels; what is left is the
+  // round trip — selling here, and the closing on what it buys. It is open
+  // only if the tape carries a replacement it could put the proceeds into.
+  const Fexch = K * (1 + BUY_CLOSING) / (1 - c);
+  const need = Fexch * (1 - c);
+  const exchange = (s.listings ?? []).some((l: Listing) => l.bbl !== bbl && l.ask >= need);
+  const F = exchange ? Math.min(Ftax, Fexch) : Ftax;
+  return {
+    ...base, taxAtK, Tdef, lambdaS, lambdaD, Ftax, Fexch, exchange, F,
+    route: exchange && Fexch < Ftax ? "exchange" : "tax",
+  };
+}
+
+/** The street's read of a deed for its holder's floor: the deal at the value the deed conveys (leasing.ts conveyedValue). */
+export function holderView(s: GameState, rec: ParcelRecord, bbl: string): { view: DealView; value: number } | null {
+  const value = conveyedValue(s, rec, bbl, false);
+  if (!(value > 0)) return null;
+  const view = dealView(s, rec, bbl, value);
+  return view ? { view, value } : null;
+}
+
+/**
+ * A LENDER'S FLOOR, FOR ANY DEBTOR: what it recovers by taking the building
+ * through the court instead (propmarket.ts recoveryFloor, the formula
+ * shortSaleFloor reads for a firm's row). Undefined where the building
+ * covers its loan.
+ */
+export function lenderFloor(s: GameState, rec: ParcelRecord, bbl: string, mark: number, noiYrPre?: number): number | undefined {
+  const row = s.cityLoans?.[bbl] ?? s.streetLoans?.[bbl];
+  return recoveryFloor(s, row, rec, mark, noiYrPre);
+}
+
+// ------------------------------------------------------------- the card
+
+/**
+ * WHAT A BUYER CAN READ ABOUT THE SELLER (design §5): the register's name and
+ * kind, the tax status its name declares, the deed's last sale and its date,
+ * how long it has held, and for an estate in settlement the filing and the
+ * statutory due date. Nothing private: not its keep, its floor, its cash or
+ * whether its cash covers the bill.
+ */
+export interface SituationCard {
+  name: string; kind: Holder["kind"]; status: TaxStatus;
+  since: number;
+  lastSale: { price: number; m: number } | null;
+  yearsHeld: number;
+  estate?: { filedM: number; dueM: number; extensionUpToM: number };
+  listing?: { listedM: number; expiresM: number; monthsOn: number };
+}
+export function situationCard(s: GameState, rec: ParcelRecord, bbl: string, h: Holder): SituationCard {
+  const sale = lastSale(s, bbl);
+  const y = yearOfMonth(s.month);
+  const inService = sale ? yearOfMonth(sale.m) : Math.min(y, Math.max(h.since || 0, rec.yearBuilt || 0));
+  const card: SituationCard = {
+    name: h.name, kind: h.kind, status: taxStatusOf(h), since: h.since,
+    lastSale: sale, yearsHeld: Math.max(0, Math.floor(y - inService)),
+  };
+  const exitM = s.holderExit?.[h.id];
+  if (h.kind === "estate" && exitM !== undefined) {
+    card.estate = { filedM: exitM, dueM: exitM + ESTATE_DUE_M, extensionUpToM: exitM + ESTATE_DUE_M + ESTATE_EXTENSION_M };
+  }
+  const li = s.listings?.find((l) => l.bbl === bbl);
+  if (li) card.listing = { listedM: li.listedM, expiresM: li.expiresM, monthsOn: s.month - li.listedM };
+  return card;
+}

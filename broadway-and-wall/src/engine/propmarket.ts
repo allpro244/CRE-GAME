@@ -1137,7 +1137,16 @@ const FORECLOSURE_COST = 0.06;   // [S] receiver, legal and REO disposition, 5-8
 export function shortSaleFloor(
   s: GameState, r: Rival, rec: ParcelRecord, bbl: string, mark: number, noiYrPre?: number,
 ): number | undefined {
-  const row = rowOn(s, r, bbl);
+  return recoveryFloor(s, rowOn(s, r, bbl), rec, mark, noiYrPre);
+}
+/**
+ * THE SAME FLOOR FOR ANY DEBTOR (step 5, holderFloor.ts): `row` is the loan
+ * on the deed — a firm's row (rowOn), a private owner's street loan, a city
+ * loan in workout — whoever owes it. One formula, no new numbers.
+ */
+export function recoveryFloor(
+  s: GameState, row: { balance: number; ratePct?: number } | null | undefined, rec: ParcelRecord, mark: number, noiYrPre?: number,
+): number | undefined {
   if (!row || !(row.balance > 0) || !(mark > 0)) return undefined;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   if (row.balance <= mark * (1 - sellCost)) return undefined;

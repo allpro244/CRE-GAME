@@ -322,6 +322,16 @@ export function ensureMinds(s: GameState): void {
 
 export const mindOf = (s: Pick<GameState, "seed" | "month">, r: Rival): FirmMind => r.mind ?? foundMind(s, r);
 
+/**
+ * A PRIVATE HOLDER'S PLACE IN ITS KIND OF MONEY'S RANGE (step 5,
+ * holderFloor.ts): drawn once, as a firm's is at founding, off the holder's
+ * own register id — its character, not a decision. Namespaced so a holder
+ * never shares a firm's draw.
+ */
+export function holderPremiumPp(s: Pick<GameState, "seed">, holderId: string, c: CapitalSource): number {
+  return r2(lerp(founding(s, `holder:${holderId}`, "premium"), CAPITAL[c].premium));
+}
+
 // ------------------------------------------------------------------ people
 
 const GIVEN = ["Mara", "Dev", "Ruth", "Tomas", "Anika", "Colm", "Iris", "Jonah", "Lucia", "Henrik", "Nadia", "Owen",

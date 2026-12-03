@@ -675,6 +675,9 @@ const EXIT_HAZARD: Record<string, number> = {
   lender: 0,
 };
 
+/** A kind's exit hazard, a share a year (EXIT_HAZARD, annualised): holderFloor.ts reads it as the rate the holder's tax would fall due. */
+export const exitHazardYr = (kind: string): number => (EXIT_HAZARD[kind] ?? 0) * 12;
+
 /** How the tape reports it, in the holder's own terms. */
 function exitStory(h: Holder, n: number): string {
   const many = n > 1 ? `${n} buildings` : "the building";

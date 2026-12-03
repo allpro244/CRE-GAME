@@ -444,9 +444,11 @@ export function FirmMindCard({ r }: { r: Rival }) {
       <div>
         Leverage {pct0(pos.lev)} (targets {pct0(pos.ltvTarget)}, {pct0(pos.ltvMax)} at most) · keeps back {usd(pos.reserve)} for the year's bills ({usd(pos.uses12)} due against {usd(pos.noi12)} of income) · could put {usd(pos.deployable)} into a deal now
       </div>
-      <div>
-        Its people: {pos.team.acq} in acquisitions ({+pos.team.N.toFixed(1)} closings a year, {pos.team.slots} at once, {pos.team.L} opportunities looked at a month) · {plural(pos.team.am, "asset manager")}
-      </div>
+      {Number.isFinite(pos.teamRoom) && (
+        <div>
+          The people its plan calls for: {pos.team.acq} in acquisitions ({+pos.team.N.toFixed(1)} closings a year, {pos.team.slots} deals at once, {pos.team.L} opportunities looked at a month) · {plural(pos.team.am, "asset manager")} <span className="dim">(a plan: its deals are still counted the old way, above)</span>
+        </div>
+      )}
       {pos.deadlines.filter((d) => d.kind !== "maturity" || (d.gap ?? 0) > 0).slice(0, 3).map((d, i) => <div key={i} className="dim">{deadlineText(d, parcels)}</div>)}
       {beliefs.length > 0 && (
         <>

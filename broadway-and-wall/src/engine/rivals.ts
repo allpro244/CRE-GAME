@@ -2591,15 +2591,16 @@ const hotCache = new WeakMap<GameState, { m: number; out: Set<string> }>();
  * Both are built by the first bid of the month and the tick goes on changing
  * what they read: your holdings (a forced sale, a foreclosure) under
  * `hotCache`, and a firm's deeds under `bookIndex`, whose count guard misses
- * a month that bought one and sold one. A firm's position (positionOf) is
- * dropped with them, so a read after the month sees the month as it ended.
+ * a month that bought one and sold one.
  * Left on the returned state they answer the bid reads after the month (fitOf
  * inside bidRound: an offer for your deed, an owner's call) in the instance
  * that ran the month only; a fresh instance reads the month as it ended.
+ * The firms' positions (positionOf) start afresh here too: this is the month's
+ * close, the one point after which they may be remembered.
  */
 export function forgetRivalViews(s: GameState): void {
   hotCache.delete(s);
-  POSITION.delete(s);
+  POSITION.set(s, { m: s.month, by: new Map() });
   for (const r of s.rivals ?? []) bookIndex.delete(r);
 }
 function playerHotDistricts(s: GameState, parcels: ParcelTable): Set<string> {
@@ -2975,9 +2976,10 @@ export interface Team {
  * the sourced rates above [D].
  *
  * Money to put out in a year: a closed-end fund in its investment period
- * spreads what it has not yet invested over the years left, and has none
- * once the period is over (follow-ons go through reviews) or when no fund
- * size is on record (an opening fund, fully invested). Any other firm turns
+ * (the engine's: rivalPeriodEndM) spreads what it has not yet invested over
+ * the years left, and has none once the period is over or its LPs ended it
+ * (follow-ons go through reviews), or when no fund size is on record (an
+ * opening fund, fully invested). Any other firm turns
  * its book's equity over once a hold, plus what its partners can still be
  * called for. One deal's equity: its own closes of the last two years, else
  * an average deed of its book, else a typical sale in its classes in town,
@@ -2990,9 +2992,9 @@ export interface Team {
 export function teamOf(s: GameState, r: Rival): Team {
   const m = mindOf(s, r);
   const holdY = m.holdYears ?? DIRECT_HOLD_Y;
-  const aum = r.aum ?? 0, n = r.bbls.length, h = m.horizon;
+  const aum = r.aum ?? 0, n = r.bbls.length, h = m.horizon, investEndM = rivalPeriodEndM(s, r);
   const equityYr = h.kind !== "closed_end" ? Math.max(0, aum - r.debt) / holdY + dealCallable(s, r)
-    : s.month < h.investEndM && r.fundSize ? Math.max(0, r.fundSize - (r.fundDeployed ?? 0)) / Math.max(1, (h.investEndM - s.month) / 12)
+    : investEndM !== undefined && r.fundSize ? Math.max(0, r.fundSize - (r.fundDeployed ?? 0)) / Math.max(1, (investEndM - s.month) / 12)
     : 0;
   const keep = 1 - m.ltvTarget, since = s.month - 24;
   const median = (a: number[]) => { a.sort((x, y) => x - y); return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : 0; };
@@ -6934,6 +6936,16 @@ export function rivalPeriodOpen(s: GameState, r: Rival): boolean {
   return r.uncalled !== undefined && r.fundEndM === undefined && s.month - (r.fundM ?? r.bornM ?? 0) < FUND_INVEST_M;
 }
 /**
+ * The month its investment period ends, while one runs (rivalPeriodOpen):
+ * FUND_INVEST_M from its latest fund. None once it is over or its LPs have
+ * ended it. The card's date and the team's pace read this (positionOf,
+ * teamOf), so they say what the engine does; step 6.07 settles whether the
+ * period is FUND_INVEST_M or the mind's life[0], and both move with it.
+ */
+export function rivalPeriodEndM(s: GameState, r: Rival): number | undefined {
+  return rivalPeriodOpen(s, r) ? (r.fundM ?? r.bornM ?? 0) + FUND_INVEST_M : undefined;
+}
+/**
  * DRY POWDER BURNS A HOLE — on the fund's own terms (2026-11-06). A fund
  * that has not put its money to work is paid to deploy it: the sponsor's fee
  * and its promote are earned on capital invested. The deadline it faces is
@@ -7232,7 +7244,7 @@ export interface FirmPosition {
   topDistrict?: { key: string; share: number };
   /** Its book by class, deeds. */
   book: Partial<Record<BuiltClass | "land", number>>;
-  /** Months to the end of the investment period and of the fund (closed-end vehicles). */
+  /** Months to the end of the investment period (the engine's, rivalPeriodEndM: 0 once it cannot call) and of the fund (its mind's horizon), for closed-end vehicles. */
   clock?: { investLeftM: number; lifeLeftM: number };
   /** Its book's income for a year, as last marked (markRival). */
   noi12: number;
@@ -7252,8 +7264,22 @@ export interface FirmPosition {
   team: Team;
 }
 
-/** One read a firm a month (positionOf). The month is in the key, as the month's other views have it; dropped as the month ends (forgetRivalViews). */
-const POSITION = new WeakMap<GameState, { m: number; by: Map<string, FirmPosition> }>();
+/**
+ * THE FIRMS' POSITIONS ON A CLOSED MONTH, REMEMBERED (positionOf). A position
+ * reads far more than a key could hold (the firm's money and loans, its bank,
+ * its contracts and jobs, the town's sales, its deeds' records), so it is not
+ * keyed on what it reads: it is a snapshot, taken only where nothing writes.
+ * The month's close sets it up (forgetRivalViews, tickMonth's last act), and
+ * it answers only while the state is still that month and the parcel table
+ * the same. The tick writes the state in place, but it moves the month first
+ * (sim.ts tickMonth), so every read inside a month is worked out fresh; and a
+ * closed month is not written again (the next month runs on a clone or moves
+ * the month first, and an action between months works on a clone). A state
+ * no month has closed on (a clone, a loaded save) is read fresh every time.
+ * The step-6 PR that reads positions inside the firm's month takes its own
+ * snapshot there, at one fixed point.
+ */
+const POSITION = new WeakMap<GameState, { m: number; parcels?: ParcelTable; by: Map<Rival, FirmPosition> }>();
 
 /**
  * WHERE A FIRM STANDS (COMPETITORS_REBUILD_PLAN.md §5: "ranks options ...
@@ -7261,18 +7287,21 @@ const POSITION = new WeakMap<GameState, { m: number; by: Map<string, FirmPositio
  * it must keep back, what it could deploy, its leverage against its mandate,
  * its dates and the slack on each, and its team. One function for the card
  * and, from later steps, for the firm's month. Read only: it writes nothing,
- * and nothing in the engine reads it yet.
+ * and nothing in the engine reads it yet. Remembered only on a closed month
+ * (POSITION).
  *
- * The fund's end is one date for the whole book: the last deed sold, with the
- * team selling `slots` at a time. Which deed goes first waits for the plan
- * values of a review (step 6.11); the last one's slack does not.
+ * The fund's end is one date for the whole book, off its mind's horizon: the
+ * last deed sold, with the team selling `slots` at a time. Which deed goes
+ * first waits for the plan values of a review (step 6.11); the last one's
+ * slack does not. A date for each deed (its own fund's vintage) and a horizon
+ * that follows a successor fund are step 6.05's (defects D1 and D2).
  */
 export function positionOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): FirmPosition {
-  if (!parcels) return readPosition(s, null, r);
-  let memo = POSITION.get(s);
-  if (!memo || memo.m !== s.month) POSITION.set(s, memo = { m: s.month, by: new Map() });
-  let p = memo.by.get(r.id);
-  if (!p) memo.by.set(r.id, p = readPosition(s, parcels, r));
+  const memo = POSITION.get(s);
+  if (!parcels || !memo || memo.m !== s.month) return readPosition(s, parcels ?? null, r);
+  if (memo.parcels !== parcels) { memo.parcels = parcels; memo.by.clear(); }
+  let p = memo.by.get(r);
+  if (!p) memo.by.set(r, (p = readPosition(s, parcels, r)));
   return p;
 }
 
@@ -7303,7 +7332,10 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     gaps += gap;
     due("maturity", hardM, sell, { bbl: x.bbl, gap });
   }
-  if (h.kind === "closed_end" && s.month < h.investEndM) due("invest_end", h.investEndM, DEAL_WORK_M);
+  // The investment period the engine runs (rivalPeriodEndM), not yet the
+  // mind's life[0] (step 6.07), so the date agrees with what it can call.
+  const investEndM = rivalPeriodEndM(s, r);
+  if (h.kind === "closed_end" && investEndM !== undefined) due("invest_end", investEndM, DEAL_WORK_M);
   // A whole book to sell: the last deed goes `slots` deals behind the first.
   const sellAll = sell + DEAL_WORK_M * Math.floor((n - 1) / team.slots);
   if (h.kind === "closed_end" && n) due("fund_end", h.endM + FUND_EXTENSION_M, sellAll, { n });
@@ -7340,7 +7372,7 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     maturing: { n: maturingN, balance: maturingBal, firstM },
     teamRoom: dealRoom(s, r),
     topDistrict, book,
-    clock: h.kind === "closed_end" ? { investLeftM: h.investEndM - s.month, lifeLeftM: h.endM - s.month } : undefined,
+    clock: h.kind === "closed_end" ? { investLeftM: investEndM === undefined ? 0 : investEndM - s.month, lifeLeftM: h.endM - s.month } : undefined,
     noi12, uses12, reserve,
     deployable: Math.max(0, r.cash + line + uncalled - committed - reserve),
     lev, ltvTarget: m.ltvTarget, ltvMax: m.ltvMax,

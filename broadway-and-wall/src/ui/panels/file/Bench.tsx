@@ -379,9 +379,8 @@ function RenewLever({ f, game }: P) {
               <div className="pf-fx pf-fx-tight">
                 <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>→</i><b className={e.newRent < e.current ? "pf-bad" : "pf-good"}>{psf2(e.newRent)}</b></div>
                 <div className="pf-fx-row"><span>Ends</span><em>{monthLabel(x.t.endM)}</em><i aria-hidden>→</i><b>{monthLabel(e.newEndM)}</b></div>
-                <div className="pf-fx-row" title="Weighted average lease term of the whole roll."><span>WALT</span><em>{w0.toFixed(1)} yrs</em><i aria-hidden>→</i><b className="pf-good">{w1.toFixed(1)} yrs</b></div>
               </div>
-              <div className="pf-renew-sub">{sf(Math.round(x.t.sf))} · market {psf2(e.market)} · rent given up {usd(e.giveUp)} · broker {usd(e.cost)}</div>
+              <div className="pf-renew-sub" title="WALT is the weighted average lease term of the whole roll.">WALT {w0.toFixed(1)} → {w1.toFixed(1)} yrs · {sf(Math.round(x.t.sf))} · market {psf2(e.market)} · gives up {usd(e.giveUp)} · broker {usd(e.cost)}</div>
             </div>
           );
         })}
@@ -417,16 +416,6 @@ function EmptyLever({ f, game, parcels }: P) {
         <div className="pf-kv-row"><span className="pf-kv-k">To demolish</span><span className="pf-kv-v">{usd(demo)}</span></div>
         {occupied && <div className="pf-kv-row"><span className="pf-kv-k">Total to vacant land</span><span className={"pf-kv-v pf-strong" + (clearCost + demo > purse ? " pf-bad" : "")}>{usd(clearCost + demo)}</span></div>}
       </div>
-      {occupied && bq && bq.rows.length > 0 && (
-        <div className="pf-rows pf-rows-scroll">
-          {bq.rows.map((r, i) => (
-            <div className="pf-row" key={i} data-k={`t${i}`}>
-              <span className="pf-row-k">{r.name}</span>
-              <span className="pf-row-v">{(r.monthsLeft / 12).toFixed(1)} yrs left · {usd(r.annual)}/yr · buyout {usd(r.cost)}</span>
-            </div>
-          ))}
-        </div>
-      )}
       {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">Short {usd(clearCost - purse)} of the buyout (cash and line).</div>}
       {ask ? (
         <div className="pf-confirm">
@@ -455,6 +444,16 @@ function EmptyLever({ f, game, parcels }: P) {
             title={canRaze ? "Clear the site to vacant land" : `${(occNow * 100).toFixed(0)}% occupied: it must be under 20% to demolish`}
             onClick={() => setAsk(true)}>Demolish · {usd(demo)}</button>
         </Acts>
+      )}
+      {occupied && bq && bq.rows.length > 0 && (
+        <div className="pf-rows pf-rows-scroll">
+          {bq.rows.map((r, i) => (
+            <div className="pf-row" key={i} data-k={`t${i}`}>
+              <span className="pf-row-k">{r.name}</span>
+              <span className="pf-row-v">{(r.monthsLeft / 12).toFixed(1)} yrs left · {usd(r.annual)}/yr · buyout {usd(r.cost)}</span>
+            </div>
+          ))}
+        </div>
       )}
     </>
   );

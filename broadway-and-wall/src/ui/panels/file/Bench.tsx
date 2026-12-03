@@ -24,7 +24,7 @@ import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
   askPctOfStance, askStanceOfPct, stanceOf, flatsMarkPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo,
-  renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr,
+  renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
 } from "@/engine/value";
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr } from "@/engine/absorption";
@@ -569,10 +569,15 @@ function GutLever({ f, game, parcels }: P) {
 
 function TaxLever({ f, game, parcels }: P) {
   const { rec, h, bbl } = f;
-  const tax = propertyTaxYr(rec, h, game.econ);
+  // the bill, and the owner's share of it once tenants have reimbursed theirs: the engine's own two figures
+  const bill = grossTaxYr(rec, h, game.econ), mine = propertyTaxYr(rec, h, game.econ);
   const q = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
+  const won = q ? { ...h, assessed: q.target } : h;
+  const bill2 = grossTaxYr(rec, won, game.econ), mine2 = propertyTaxYr(rec, won, game.econ);
+  const shared = bill - mine > 1;
   return (
     <>
+      {shared && <div className="pf-lever-text" title="What is left of the bill after tenants reimburse theirs under their leases.">Tenants reimburse {usd(bill - mine)} of the {usd(bill)} bill. You pay {usd(mine)} a year.</div>}
       {h.taxAbate && h.taxAbate.untilM > game.month && <div className="pf-lever-text">{Math.round(h.taxAbate.pct * 100)}% abatement runs to {monthLabel(h.taxAbate.untilM)}.</div>}
       {h.taxAppeal ? (
         <div className="pf-lever-text">An appeal is filed. The decision comes {monthLabel(h.taxAppeal.decideM)}.</div>
@@ -580,7 +585,8 @@ function TaxLever({ f, game, parcels }: P) {
         <>
           <Effect rows={[
             { k: "Assessed value", a: usd(q.assessed), b: usd(q.target) },
-            { k: "Tax a year", a: usd(tax), b: after(tax, -q.annualSavings), tone: "good" },
+            { k: "Tax bill a year", a: usd(bill), b: after(bill, bill2 - bill), tone: "good" },
+            ...(shared ? [{ k: "Your share", a: usd(mine), b: after(mine, mine2 - mine), tone: mine2 < mine ? "good" as const : undefined, title: "What is left of the bill after tenants reimburse theirs under their leases." }] : []),
           ]} note={`If it wins: ${Math.round(q.odds * 100)}% odds, decided in ${q.months} months. The fee is not refunded.`} />
           {game.cash < q.fee && <div className="pf-lever-text pf-bad">Cash {usd(game.cash)} is short of the fee.</div>}
           <Acts>
@@ -655,7 +661,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens }: P & 
     if (!renovating) {
       askRow();
       const n = f.tenants.filter((x) => x.extend).length;
-      rows.push(L("renew", "Early renewals", n ? `${n} would extend` : "None on offer",
+      if (f.tenants.length > 0) rows.push(L("renew", "Early renewals", n ? `${n} would extend` : "None on offer",
         n ? <RenewLever {...p} /> : <div className="pf-lever-text pf-dim">A tenant will talk about extending with between nine months and six years left on the lease.</div>));
     }
   } else if (mode === "earn") {
@@ -664,9 +670,12 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens }: P & 
       rows.push(L("service", "Service", svc.label, <ServiceLever {...p} />, { sub: `tenants read it as ${Math.round(100 * (h.svcIdx ?? SVC_START))} of 100` }));
     }
     const appeal = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
-    rows.push(L("tax", "Property tax", `${usd(propertyTaxYr(rec, h, game.econ))}/yr`, <TaxLever {...p} />, {
-      sub: h.taxAppeal ? `appeal decided ${monthLabel(h.taxAppeal.decideM)}` : appeal ? `an appeal could save ${usd(appeal.annualSavings)} a year` : undefined,
-    }));
+    const bill = grossTaxYr(rec, h, game.econ), mine = propertyTaxYr(rec, h, game.econ);
+    const taxSub = [
+      bill - mine > 1 ? `tenants reimburse ${usd(bill - mine)}` : "",
+      h.taxAppeal ? `appeal decided ${monthLabel(h.taxAppeal.decideM)}` : appeal ? `an appeal could cut the bill ${usd(appeal.annualSavings)} a year` : "",
+    ].filter(Boolean).join(" · ");
+    rows.push(L("tax", "Property tax", `${usd(bill)}/yr`, <TaxLever {...p} />, { sub: taxSub || undefined }));
     const ex = commercial && h.tenants.length > 0 ? rentExposure(game, h) : null;
     if (ex && ex.byInd.length) {
       rows.push(L("payers", "Who pays the rent", `${Math.round(ex.byInd[0].v * 100)}% ${shortInd(ex.byInd[0].key as never).split(" (")[0]}`, <div className="pf-payers"><RentExposure holding={h} /></div>));

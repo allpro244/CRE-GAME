@@ -1965,6 +1965,34 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
 }
 
 /**
+ * THE SURVEY READ AT THE REFERENCE BUILDING (CAP_REF_X: mid location,
+ * standard condition, market spec), the building a class's cap is quoted for.
+ * Each kind of money now bids only what its mandate buys (step 4): core,
+ * pension and REIT money bid for standard and good buildings, while a worn
+ * one is priced by costlier money (family offices, value-add funds, local
+ * operators) about two points higher. So the panel is two groups, and its
+ * plain median flipped between them with the panel's share of worn
+ * buildings: seed 7777 opened flats at 7.69% (main 6.44) and sheds at 5.76%
+ * (main 6.66), flats schemes stopped clearing the spread test, and the
+ * opening pipeline fell from 22 frames to 5. Each indication is restated to
+ * the reference through the same within-year grid the monthly read fits
+ * (gridBeta on these rows: what tickCapRead's first month would find), and
+ * the level is their mean there (the grid's own least-squares intercept).
+ * The grid's slopes seed capFit, so a building's condition and location
+ * price from the first day rather than from the first month's tick [D].
+ */
+function surveyAtRef(pts: { c: number; x: [number, number, number]; lp: number }[]): { level: number; fit: [number, number, number]; atRef: number[] } | null {
+  const rows = pts.map((p) => ({ z: zCap({ x: p.x, kind: "s", w: 0.5 }), y: Math.log(netCap(p)) })).filter((r) => Number.isFinite(r.y));
+  if (!rows.length) return null;
+  const ix = newIndex(7, 0, 0, 0, 1);
+  for (const r of rows) gridAdd(ix, 0, r.z, r.y, 0.5);
+  const beta = gridBeta(ix);
+  const at = rows.map((r) => r.y - dot(beta, r.z));
+  const level = at.reduce((a, v) => a + v, 0) / at.length;
+  return { level, fit: [beta[0], beta[1], beta[2]], atRef: at.map(Math.exp) };
+}
+
+/**
  * THE OPENING, BEFORE ANYTHING HAS TRADED: the broker's survey of every class,
  * run at newGame once the street exists (sim.ts). The provisional rates it
  * replaces (CAP_BASE) are only the appraiser's guess for the opening books the
@@ -1975,22 +2003,26 @@ export function openingCapSurvey(s: GameState, parcels: ParcelTable): void {
   const e = s.econ;
   if (!livingRivals(s).length) return;
   const last: Partial<Record<BuiltClass, ReturnType<typeof surveyClass>>> = {};
+  const fits = (e.capFit ??= {});
   for (let pass = 0; pass < 2; pass++) {
     for (const k of K) {
       const pts = (last[k] = surveyClass(s, parcels, k, 16));
-      const med = wMedian(pts.map((p) => ({ v: netCap(p), w: 1 })));
-      if (Number.isFinite(med)) e.capRate[k] = +med.toFixed(3);
+      const ref = surveyAtRef(pts);
+      if (!ref) continue;
+      e.capRate[k] = +Math.exp(ref.level).toFixed(3);
+      fits[k] = ref.fit;
     }
   }
   for (const k of K) if (!(e.capRate[k] > 0)) e.capRate[k] = CAP_BASE[k];
-  // THE APPRAISERS START FROM THE SURVEY: its median is their read, its
-  // spread their first idea of how far one indication strays (the prior on a
-  // comp's scatter, and the read's own uncertainty, s2 / n), and its
-  // indications the grid's first rows (a broker's indication, half weight).
+  // THE APPRAISERS START FROM THE SURVEY: its level at the reference building
+  // is their read, the indications' spread about the grid their first idea of
+  // how far one strays (the prior on a comp's scatter, and the read's own
+  // uncertainty, s2 / n), and its indications the grid's first rows (a
+  // broker's indication, half weight).
   const idx = (e.capIdx = {} as Partial<Record<BuiltClass, ApprIndex>>);
   for (const k of K) {
     const pts = last[k] ?? [];
-    const lv = logVar(pts.map(netCap));
+    const lv = logVar(surveyAtRef(pts)?.atRef ?? pts.map(netCap));
     const ix = (idx[k] = newIndex(7, Math.log(e.capRate[k]), lv.v, lv.n, lv.n ? lv.v / (lv.n + 1) : CAP_Q0 * CAP_Q0));
     for (const p of pts) gridAdd(ix, yrOf(s.month), zCap({ x: p.x, kind: "s", w: 0.5 }), Math.log(netCap(p)), 0.5);
   }

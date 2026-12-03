@@ -310,7 +310,7 @@ function builderName(s: GameState, n: number): { name: string; founder: string }
 /** The town's existing trade at the opening: about one and a half developers for every look a month — so a
  *  working developer starts a scheme every two or three years, as a small local shop does. After the
  *  opening the roster is whoever sets up for work and stays in business (`foundersFor`, `builderDone`). */
-function builderTarget(looksF: number): number {
+export function builderTarget(looksF: number): number {
   return Math.max(10, Math.min(60, Math.round(1.5 * looksF)));
 }
 const livingBuilders = (s: GameState) => (s.builders ?? []).filter((b) => b.failedM === undefined);
@@ -5928,7 +5928,7 @@ const SHELVE_AT = 0.97;
  * the firms' own entry and exit. [K: stock × 1.8%/yr ÷ a typical building ×
  * 32, the old look rate, kept only as the opening's scale.]
  */
-function openingTrade(e: Econ): number {
+export function openingTrade(e: Econ): number {
   let stock = 0;
   for (const k of BUILT_CLASSES) stock += e.stock?.[k] ?? 0;
   return Math.max(0.5, (stock * 0.018 / 12 / TYPICAL_SF) * 32);

@@ -118,7 +118,7 @@ export function tickOffMarketCalls(s: GameState, parcels: ParcelTable): void {
       if (!held || (r.coldHolders?.[held.id] ?? 0) > s.month) continue;
       const rec = resolveRec(parcels, s, bbl);
       if (!rec || !(rec.lotArea > 0)) continue;
-      const max = firmMaxPrice(s, r, rec);
+      const max = firmMaxPrice(s, r, rec, parcels);
       if (!(max > 0)) continue;
       // WHAT AND WHERE (COMPETITORS_PLAN.md §2) — the same fit the open tape
       // reads: a firm rings owners of the buildings its sheet wants, on its

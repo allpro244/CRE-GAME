@@ -199,6 +199,7 @@ import { physicalMaxFloors } from "./structure";
 import { purseOf, partnerShare } from "./vehicles";
 import { sponsorPosition } from "./waterfall";
 import { tableVersion } from "./tableVersion";
+import { schemeUpkeep, type Upkeep } from "./propmarket";
 
 /**
  * The plate a median NEW building in this city actually carries — measured at
@@ -833,6 +834,20 @@ export type ResidualScheme = {
   all: { use: BuiltClass; psf: number }[];
   /** When the best scheme is a product type (products.ts): which. The desk and the street build that. */
   product?: ProductKey;
+  /**
+   * THE SCHEME'S OWN WORKING, so a firm can price the same building on its own
+   * numbers (plans.ts buildPlan) without backing it out of the land price:
+   * its stabilised income before tax, $/yr; its exit yield (the market's cap
+   * with the product's spread and the owner's tax, %) and the tax alone, %;
+   * the income given up while it lets, $; the land rate's carry over the
+   * schedule, a share; the lot's place in the queue (queueFactor); the months
+   * to build; and what keeping it costs beyond the tax (propmarket.ts
+   * schemeUpkeep).
+   */
+  work?: {
+    stabNoi: number; exitYieldPct: number; taxPct: number; forgone: number; carry: number; queue: number; months: number;
+    upkeep?: Upkeep;
+  };
 };
 
 export function residualLandPsf(rec: ParcelRecord, econ: Econ, rentMult = 1): number {
@@ -907,10 +922,19 @@ function schemeAtRents(rec: ParcelRecord, econ: Econ, picks: ResidualPick[], ren
         psf, use: p.use, ...(p.product ? { product: p.product } : {}),
         valuePsf: value / pf.gsf, costPsf: pf.nonLandBasis / pf.gsf,
         usable: pf.gsf / rec.lotArea, floors: pf.floors, coverage: pf.coverage, all: [],
+        work: workOf(pf, landTotal / nowTotal),
       };
     }
   }
   return best;
+}
+
+/** A scheme's working (ResidualScheme.work), its upkeep read once it has won. */
+function workOf(pf: NonNullable<ReturnType<typeof developmentProForma>>, queue: number): NonNullable<ResidualScheme["work"]> {
+  return {
+    stabNoi: pf.stabNoi, exitYieldPct: pf.exitYieldPct, taxPct: pf.exitYieldPct - pf.exitCap,
+    forgone: pf.leaseUpForgone, carry: pf.landCarryRate, queue, months: pf.months,
+  };
 }
 
 /**
@@ -967,6 +991,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
   if (!(far > 0)) return none;
 
   let best: ResidualScheme | null = null;
+  let bestBuilt: ParcelRecord | null = null;
   let opt: LandOption | null = null;
   // r is the RISK-FREE rate, not a developer's hurdle: the option is priced
   // risk-neutrally (McDonald & Siegel 1986), and the risk lives in sigma.
@@ -1074,7 +1099,9 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
           floors: pf.floors,
           coverage: pf.coverage,
           all,
+          work: workOf(pf, landTotal / nowTotal),
         };
+        bestBuilt = pf.asBuilt;
       }
     }
     all.push({ use, psf: Number.isFinite(bestForUse) ? bestForUse : 0 });
@@ -1118,11 +1145,15 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
           psf, use: p.use, product: key,
           valuePsf: value / pf.gsf, costPsf: pf.nonLandBasis / pf.gsf,
           usable: pf.gsf / rec.lotArea, floors: 1, coverage: pf.coverage, all,
+          work: workOf(pf, landTotal / nowTotal),
         };
+        bestBuilt = pf.asBuilt;
       }
     }
   }
   const b = best as ResidualScheme | null;
+  const built = bestBuilt as ParcelRecord | null;
+  if (b?.work && built) b.work.upkeep = schemeUpkeep(econ, built, b.work.stabNoi, econ.m ?? 0);
   return { best: b && { ...b, all }, opt, picks };
 }
 /** The smallest site any product comes on: a pad's half-acre outparcel, less the 20% layoutProduct allows. */

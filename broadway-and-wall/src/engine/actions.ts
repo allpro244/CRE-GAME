@@ -13,10 +13,11 @@ import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown
 import { noiYr, liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
-import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, CONTRACT_CLOSE_M } from "./rivals";
+import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
-import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, bidderOf, maxPrice, affordable, landMaxPrice } from "./propmarket";
-import { PREMARKET_M, beliefSignals } from "./beliefs";
+import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, affordable, landMaxPrice } from "./propmarket";
+import { firmLimit } from "./plans";
+import { PREMARKET_M } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
 import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderSheet } from "./owners";
@@ -2910,7 +2911,7 @@ export function saleFeeRate(h: Holding, s?: GameState): number {
  * Returns null for a leased fee, which is a ground coupon with a deed
  * attached and which the building round cannot price: it keeps the old path.
  */
-interface StreetBid { r: Rival; bid: number; walk: number; w: number; afford: number }
+interface StreetBid { r: Rival; bid: number; walk: number; w: number; afford: number; plan?: string }
 function roomForYourSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Holding, campaign: boolean): StreetBid[] | null {
   const sale = h.sale;
   if (!sale || h.groundLeased) return null;
@@ -2921,7 +2922,7 @@ function roomForYourSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   for (const b of round.bids) {
     if (!rivalCanClose(s, parcels, b.r, rec, b.bid)) continue;
     const afford = b.afford ?? b.bid;
-    out.push({ r: b.r, bid: b.bid, walk: Math.max(b.bid, Math.round(Math.min(b.max, afford) / 1000) * 1000), w: b.uw.w, afford });
+    out.push({ r: b.r, bid: b.bid, walk: Math.max(b.bid, Math.round(Math.min(b.max, afford) / 1000) * 1000), w: b.uw.w, afford, plan: b.plan });
   }
   return out;
 }
@@ -2949,9 +2950,9 @@ function walkAwayToday(
   }
   const view = dealView(s, rec, bbl, h.sale?.ask ?? price, h.condition, h.condIdx);
   if (!view) return null;
-  const b = bidderOf(s, r, rec);
-  const max = maxPrice(s.econ, view, b, beliefSignals(s, r)).max;
-  const afford = affordable(s, parcels, r, view, b);
+  // its best plan's value, re-run on today's market (plans.ts firmLimit) — the number its bid came from
+  const max = firmLimit(s, parcels, r, rec, view)?.max ?? 0;
+  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(r) });
   return { walk: Math.round(Math.max(0, Math.min(max, afford)) / 1000) * 1000, canClose, purse: afford < max };
 }
 
@@ -3049,7 +3050,7 @@ function runCallForOffers(s: GameState, parcels: ParcelTable, h: Holding, early?
     for (const b of room.slice(0, 6)) {
       const credibility = Math.max(0.2, Math.min(0.97, 1 - b.w * (b.bid / Math.max(1, b.afford))));
       bids.push({
-        name: b.r.name, firmId: b.r.id, price: b.bid, credibility, max: b.walk,
+        name: b.r.name, firmId: b.r.id, price: b.bid, credibility, max: b.walk, ...(b.plan ? { plan: b.plan } : {}),
         note: b.w <= 0.01 ? "Cash to close, no financing condition."
           : credibility > 0.5 ? "Financed, but the lender is known."
           : "Aggressive number. Read the covenant before you count on it.",
@@ -3394,7 +3395,7 @@ function unsolicitedBidder(
   // that would pay the appraisal or more makes the call; one that would not
   // leaves it to the opportunist below.
   if (collector) void rng(s, "sales"); // the old coin's draw, kept so the stream does not re-roll
-  if (collector && firmMaxPrice(s, collector.r, rec) >= value) {
+  if (collector && firmMaxPrice(s, collector.r, rec, parcels) >= value) {
     return {
       firm: collector.r, name: collector.r.name,
       why: `They own ${collector.n} similar buildings.`,

@@ -18,6 +18,7 @@ import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, affordable, landMaxPrice } from "./propmarket";
 import { firmLimit } from "./plans";
 import { mindOf } from "./firmMind";
+import { holderFloor, holderView } from "./holderFloor";
 import { buyerAnswer, postedOpening, tapeHazard, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
 import { PREMARKET_M } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
@@ -2361,7 +2362,23 @@ export function approachOwner(
   // and whether they have anything they are prepared to put a figure on.
   const value = assetValue(rec, next.econ, initialCondition(rec));
   const ageM = valuationAgeM(next, owner?.style ?? null, stressed);
-  const view = ownersView(next, rec, value, ageM);
+  // A PRIVATE HOLDER'S NUMBER IS ITS OWN FLOOR (the competitor rebuild, step
+  // 5 PR10; holderFloor.ts): what keeping the building is worth to it on its
+  // own kind of money, grossed up for the tax a sale would owe on its basis,
+  // the exchange it could run instead, or an estate's bill — the floor it
+  // lists at and the tape holds it to. It was the owner's stale view times a
+  // drawn going-concern markup, a kind premium (HOLDER_ASK) and a cubed
+  // "dream" draw, floored at 0.8 of value. A firm on the deed and an owner
+  // with no file on the register keep the old reading until they have a
+  // floor of their own (PR12, firm parity); dirt keeps its one reservation.
+  // It reads its own building: the roll that goes out with the call
+  // (stampApproach), not the class average a stranger would assume.
+  const paper = !owner && held && held.kind !== "lender" && rec.class !== "land" && rec.bldgArea > 0
+    ? stampApproach(next, rec, { q: next.month, refused: false }) : null;
+  if (paper) next.approaches[bbl] = paper;
+  const hv = paper ? holderView(next, rec, bbl) : null;
+  const hf = hv && held ? holderFloor(next, parcels, held, rec, bbl, hv.view, hv.value) : null;
+  const view = hf ? 0 : ownersView(next, rec, value, ageM);
   // What they want ON TOP for the trouble, and who they are is most of it. A
   // family firm that has finally decided to sell names a number that reflects
   // two generations of not needing to; a stressed shop takes what clears the
@@ -2398,15 +2415,18 @@ export function approachOwner(
   // (summed term by term below, in the order it always was, so a building's
   // number is unchanged to the last bit)
   const holdout = 0.22 * pressure + 0.55 * Math.pow(pressure, 3);
-  const markup =
-    (ripeLand ? 1.0 + 0.15 * Math.pow(rng(next), 2) : 1.06 + 0.5 * Math.pow(rng(next), 2)) + 0.22 * pressure + 0.55 * Math.pow(pressure, 3) + styleAsk
-    - (stressed ? rrange(next, 0.16, 0.30) : 0);
+  const markup = hf ? 0
+    : (ripeLand ? 1.0 + 0.15 * Math.pow(rng(next), 2) : 1.06 + 0.5 * Math.pow(rng(next), 2)) + 0.22 * pressure + 0.55 * Math.pow(pressure, 3) + styleAsk
+      - (stressed ? rrange(next, 0.16, 0.30) : 0);
   const unadvised = 1 - 1 / (1 + ageM / 24);
   const quotes = ageM < QUOTE_HALF_M;    // its own file, not a coin: see QUOTE_HALF_M
-  const dream = 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(next), 3);
-  const number = vacant
-    ? Math.round(ownerAskPsf(rec, next.econ) * rec.lotArea * (1 + holdout) / 1000) * 1000
-    : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
+  const dream = hf ? 1 : 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(next), 3);
+  // the holder's floor, and on top of it only what your own assemblage tells it
+  const number = hf
+    ? Math.round(hf.F * (1 + holdout) / 1000) * 1000
+    : vacant
+      ? Math.round(ownerAskPsf(rec, next.econ) * rec.lotArea * (1 + holdout) / 1000) * 1000
+      : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
 
   if (!quotes) {
     // MAKE ME AN OFFER. They will trade and they will not anchor, so the number
@@ -2416,7 +2436,7 @@ export function approachOwner(
     // THE PAPER GOES OUT WITH THE CONVERSATION. An owner who will not name a
     // price will still send the roll — refusing to anchor is a negotiating
     // position, not a refusal of diligence. See stampApproach.
-    next.approaches[bbl] = stampApproach(next, rec, { q: next.month, refused: false, mode: "offer", reserve: number });
+    next.approaches[bbl] = stampApproach(next, rec, { ...paper, q: next.month, refused: false, mode: "offer", reserve: number });
     next.news.unshift({
       q: next.month, kind: "info",
       text: `${rec.address}: ${(owner?.name ?? held?.name ?? "the owner")} will take offers; no asking price. `
@@ -2430,7 +2450,7 @@ export function approachOwner(
   // (OWNER_ROOM). The floor is stored: it is what they will take, and every
   // answer to a bid or a counter is a comparison against it.
   const asked = Math.round(number * (1 + ownerRoom(unadvised)) / 1000) * 1000;
-  next.approaches[bbl] = stampApproach(next, rec, { q: next.month, refused: false, mode: "ask", ask: asked, reserve: number });
+  next.approaches[bbl] = stampApproach(next, rec, { ...paper, q: next.month, refused: false, mode: "ask", ask: asked, reserve: number });
   next.news.unshift({
     q: next.month, kind: "info",
     text: `${rec.address}: ${(owner?.name ?? held?.name ?? "the owner")} asks ${money(asked)}`
@@ -4201,10 +4221,28 @@ export function tickBrokerCalls(s: GameState, parcels: ParcelTable, bbls: string
   const value = assetValue(best, s.econ, gradeOf(s, best));
   let ask: number;
   let who: string;
+  let reserve: number | undefined;
+  // A HOLDER ON THE REGISTER WHISPERS ITS OWN NUMBER (step 5 PR10): its floor
+  // (holderFloor.ts) and the narrowest room an owner who quotes opens with
+  // (OWNER_ROOM). The broker rings only when that is a real discount to value
+  // — an estate with a bill to pay, a holder whose money wants out — so the
+  // motivation is the holder's own, not a draw. The record keeps the floor.
+  // It reads its own building, on the roll the broker sends (stampApproach;
+  // withdrawn below if the call is not made).
+  const paper = held && held.kind !== "lender" ? stampApproach(s, best, { q: s.month, refused: false, inbound: true }) : null;
+  if (paper) s.approaches[best.bbl] = paper;
+  const hv = paper ? holderView(s, best, best.bbl) : null;
+  const hf = hv && held ? holderFloor(s, parcels, held, best, best.bbl, hv.view, hv.value) : null;
   if (owner) {
     const q = rivalAsk(s, parcels, owner, best.bbl);
     ask = Math.round(q.ask / 1000) * 1000;
     who = q.note;
+  } else if (hf && held) {
+    reserve = Math.round(hf.F / 1000) * 1000;
+    ask = Math.round(hf.F * (1 + OWNER_ROOM) / 1000) * 1000;
+    who = (relOf(s, held.id).deals ?? 0) > 0
+      ? `First look from ${held.name}: prior deals together.`
+      : hf.route === "estate" ? `${held.name}: an estate with a bill to pay.` : `${held.name} wants out.`;
   } else {
     // A CALL YOU EARNED BY BEING FREE IS NOT A CALL YOU EARNED BY BEING RIGHT.
     //
@@ -4234,7 +4272,7 @@ export function tickBrokerCalls(s: GameState, parcels: ParcelTable, bbls: string
   // ask gets filtered, and a stressed seller still has to be a real discount
   // to be worth the call.
   const cap = owner ? (owner.stressMs ? 0.97 : 1.34) : 0.92;
-  if (ask > value * cap) return;
+  if (ask > value * cap) { if (paper) delete s.approaches[best.bbl]; return; }
   // A broker with a file has the file. tickBrokerCalls runs AFTER tickLeasing,
   // so the sweep there would not catch this record until next month — and the
   // player can read it tonight. Stamped where it is written. See stampApproach.
@@ -4250,7 +4288,7 @@ export function tickBrokerCalls(s: GameState, parcels: ParcelTable, bbls: string
   // generated, the pitch is judged on it, and a pitch that fails is withdrawn.
   // `genRentRoll` runs on a private stream keyed to the parcel, so writing and
   // withdrawing costs nothing and moves no other dice.
-  s.approaches[best.bbl] = stampApproach(s, best, { q: s.month, refused: false, ask, inbound: true });
+  s.approaches[best.bbl] = stampApproach(s, best, { ...paper, q: s.month, refused: false, ask, inbound: true, ...(reserve !== undefined ? { reserve } : {}) });
   // IF IT IS OVER APPRAISAL IT HAS TO EARN THE CALL ON YIELD. The rule and the
   // reason are in `worthTheCall`; it is shared with the grudge payoff in
   // rivals.ts so the two channels that ring the player cannot drift apart.

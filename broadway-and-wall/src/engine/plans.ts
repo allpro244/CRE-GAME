@@ -680,8 +680,10 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const saleCost = streetSaleCost(1_000_000, s) / 1_000_000;
 
   // HOLD / LEASE UP: the building as it is, let at this firm's pace. A
-  // mandate with no hold plan (a merchant builder, an opportunity fund) buys
-  // a building only for what it can change: empty space to let.
+  // mandate with no hold plan (an opportunity fund) buys a building only for
+  // what it can change: empty space to let. A builder buys a building only to
+  // redevelop it, an occupier only to occupy it; each still holds what it
+  // owns (the owner clause in `has`).
   if (holds) {
     const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);

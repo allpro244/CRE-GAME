@@ -931,10 +931,29 @@ export function EconomyPage() {
                       <span className="cl-fig-k">Build cost $/sf</span>
                       <span className="cl-fig-v mono">${cost.toFixed(0)}</span>
                     </div>
-                    <div className="cl-fig" title={`Yield on cost: landlord's net $${net.toFixed(2)} × ${((1 - v) * 100).toFixed(1)}% occupied ÷ build cost $${cost.toFixed(2)}. Excludes land and the management fee, so a real site pencils lower. Above the ${e.capRate[k].toFixed(2)}% cap, building creates value; below it, buying beats building.`}>
-                      <span className="cl-fig-k">Yield on cost</span>
+                    <div className="cl-fig" title={`Yield on cost for a TYPICAL new building: the class's average landlord's net $${net.toFixed(2)} × ${((1 - v) * 100).toFixed(1)}% occupied ÷ build cost $${cost.toFixed(2)}, excluding land and the management fee. The average rent is the whole standing stock's, old and new; a new building on a good lot lets at more (Rent by grade, below), so builders still start schemes where this reads under the ${e.capRate[k].toFixed(2)}% cap. "Starts at" is what the ones under construction actually showed.`}>
+                      <span className="cl-fig-k">Yield on cost · typical</span>
                       <span className={"cl-fig-v mono" + (yoc < cap ? " neg" : "")}>{(yoc * 100).toFixed(2)}%</span>
                     </div>
+                    {(() => {
+                      // WHAT THE BUILDINGS GOING UP ACTUALLY PENCILLED AT (2026-12-03): each
+                      // job's own pro forma the day it broke ground (dev.ts breakCityGround,
+                      // `yoc`), by its feet of this class. Beside the typical read, so a
+                      // pipeline over a red yield is explained, not a contradiction.
+                      let w = 0, x = 0;
+                      for (const j of game.cityJobs ?? []) {
+                        if (j.yoc === undefined) continue;
+                        const sf = j.sf * (j.mix ? (j.mix[k] ?? 0) : j.use === k ? 1 : 0);
+                        if (sf > 0) { w += sf; x += sf * j.yoc; }
+                      }
+                      if (!(w > 0)) return null;
+                      return (
+                        <div className="cl-fig" title="The yield on cost the buildings now under construction showed in their own pro formas the day they broke ground (land included), weighted by their feet of this class.">
+                          <span className="cl-fig-k">Starts at</span>
+                          <span className="cl-fig-v mono">{(x / w).toFixed(2)}%</span>
+                        </div>
+                      );
+                    })()}
                   </>);
                 })()}
                 <div className="cl-fig">

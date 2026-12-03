@@ -5958,6 +5958,7 @@ function breakCityGround(
   const deliverM = startM + months;
   const builder = builderById(s, opts?.builderId);
   (s.cityJobs ??= []).push({ bbl, use, sf, floors, startM, deliverM, mix: prog, ...(opts?.spec !== undefined ? { spec: opts.spec } : {}),
+    ...(Number.isFinite(plan.yieldOnCost) ? { yoc: +plan.yieldOnCost.toFixed(2) } : {}),
     merchant: merchantBook(s, bbl, startM, plan, opts?.ltc),
     ...(builder ? { builderId: builder.id, coInvest: builderCoInvest(plan.basisTotal, Math.min(opts?.ltc ?? 0.5, Number.isFinite(plan.ltc) ? plan.ltc : 1)) } : {}) });
   s.month = startM;

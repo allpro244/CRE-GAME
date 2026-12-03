@@ -20,8 +20,10 @@ export function calendarSpan(f: FileRead): number {
   return Math.max(60, Math.min(180, Math.ceil((last + 6) / 12) * 12));
 }
 
-export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick }: {
+export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, ghosts }: {
   f: FileRead; lens: Lens; asOf: number | null; setAsOf: (m: number | null) => void; pick: Pick | null;
+  /** leases sketched out to a later end (tenant index → month): an extension on offer, not yet signed */
+  ghosts?: Map<number, number> | null;
 }) {
   const span = calendarSpan(f);
   const now = f.month;
@@ -155,6 +157,8 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick }:
           const off = x.t.endM > now + span;
           const w = Math.max(0.6, Math.min(100, (x.monthsLeft / span) * 100));
           const freeW = x.free ? Math.min(100, ((x.t.freeUntilM! - now) / Math.max(1, x.monthsLeft)) * 100) : 0;
+          const to = ghosts?.get(x.idx);
+          const ghostW = to !== undefined && to > x.t.endM ? Math.max(0, Math.min(100 - w, ((to - x.t.endM) / span) * 100)) : 0;
           return (
             <div key={x.idx} data-k={k} className={"pf-cal-row" + (k === sel ? " pf-on" : "") + (ended ? " pf-row-gone" : "")}>
               <div className="pf-cal-k pf-cal-name" title={x.t.name}>{x.t.name}</div>
@@ -165,8 +169,9 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick }:
                   {w > 16 && <span>{sf(Math.round(x.t.sf))} · ${x.t.rentPsf.toFixed(2)}</span>}
                   {off && <em>▸</em>}
                 </div>
-                <span className="pf-bar-end" style={{ left: `calc(${w.toFixed(2)}% + 6px)` }}>
-                  {monthLabel(x.t.endM)}{x.t.nonRenewM !== undefined || x.t.leavingFor ? " · leaving" : ""}
+                {ghostW > 0 && <i className="pf-bar-ghost" style={{ left: `${w.toFixed(2)}%`, width: `${ghostW.toFixed(2)}%` }} title={`Extended, it would run to ${monthLabel(to!)}`} />}
+                <span className="pf-bar-end" style={{ left: `calc(${(w + ghostW).toFixed(2)}% + 6px)` }}>
+                  {ghostW > 0 ? `${monthLabel(x.t.endM)} → ${monthLabel(to!)}` : <>{monthLabel(x.t.endM)}{x.t.nonRenewM !== undefined || x.t.leavingFor ? " · leaving" : ""}</>}
                 </span>
               </div>
             </div>

@@ -16,9 +16,15 @@
  *     Drag the date and the building shows what is still let on that day;
  *   - then the money, the debt and the address.
  *
+ * The six answers are also the doors (ui-revamp/DESKS_CONCEPT.md). Click one
+ * and the card beside the building shows the levers that move it (Bench.tsx),
+ * each opening in place with what the change does before it is made. Leasing
+ * and operations work this way; money, sale, build, site and history still
+ * open the classic desks in a drawer until each is redone.
+ *
  * Display only. Every figure is the engine's (read.ts says which accessor),
- * and every action is the store's own, or opens the classic desk that does it
- * in a drawer — so nothing here can disagree with another screen.
+ * and every action is the store's own, so nothing here can disagree with
+ * another screen.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -35,17 +41,19 @@ import {
 import { farMaxFor, maxBuildable } from "@/engine/dev";
 import { loanLender } from "@/engine/debt";
 import { blockReport } from "@/engine/demand";
-import { renewalIntent, bumpOf } from "@/engine/leasing";
+import { renewalIntent, bumpOf, useVacantSf, minLettableSf } from "@/engine/leasing";
+import { supportableOcc } from "@/engine/absorption";
 import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline, describePropertyEvent } from "@/engine/history";
 import { submarkets, legVacancy, legRent, availability } from "@/engine/space";
-import { uses as usesOf, isMixedUse, mixLabel, districtLabel } from "@/engine/mix";
+import { uses as usesOf, isMixedUse, mixLabel, districtLabel, useSf } from "@/engine/mix";
 import { usd, sf } from "@/ui/format";
 import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, type PropTab } from "@/ui/panels/shared";
-import { readFile, samePick, type FileRead, type Lens, type Move, type Pick } from "./read";
+import { readFile, samePick, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
+import { Bench } from "./Bench";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
 import { Calendar } from "./Calendar";
@@ -58,9 +66,11 @@ const psf2 = (x: number) => `$${x.toFixed(2)}`;
 const signed = (x: number, digits = 0) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(digits)}%`;
 const yrs = (months: number) => months >= 24 ? `${(months / 12).toFixed(1)} yrs` : `${Math.max(0, months)} mo`;
 
-type DeskTab = "leasing" | "money" | "deal" | "build" | "summary" | "history";
+type DeskTab = "money" | "deal" | "build" | "summary" | "history";
+/** Open a bench, and a lever on it. */
+type OpenBench = (mode: BenchMode, lever?: LeverKey) => void;
 const DESK_TITLE: Record<DeskTab, string> = {
-  leasing: "Rent roll & operations", money: "Money & debt", deal: "Sell", build: "Build & convert", summary: "Land desk", history: "Deed history",
+  money: "Money & debt", deal: "Sell", build: "Build & convert", summary: "Land desk", history: "Deed history",
 };
 
 const toClassic = () => useFileMode.getState().setMode("classic");
@@ -79,7 +89,19 @@ const savedShow = (): Show => {
   return "leases";
 };
 
+/** The settings the bench changes that the shared desk signature does not watch: without
+ *  them a lever would keep its old reading after its own button was pressed. */
+function benchSig(g: GameState | null | undefined, bbl: string): string {
+  const h = g?.holdings[bbl];
+  if (!g || !h) return "";
+  const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
+  const held = g.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks?.map((x) => `${x.floorLo}-${x.floorHi}`).join(",") ?? "";
+  const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
+  return [h.autoLease ? 1 : 0, h.autoTiCapPsfYr ?? "", by, held, sp].join("|");
+}
+
 export function PropertyFile({ bbl }: { bbl: string }) {
+  useStore((s) => benchSig(s.game, bbl));
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const rec = useMemo(() => resolveRec(parcels, game, bbl), [parcels, game, bbl]);
@@ -90,6 +112,15 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [asOf, setAsOf] = useState<number | null>(null);
   const [desk, setDesk] = useState<DeskTab | null>(null);
+  // the card beside the building: things to do, or a bench with one lever open
+  const [bench, setBench] = useState<BenchMode>("todo");
+  const [lever, setLever] = useState<LeverKey | null>(null);
+  const openBench = useCallback<OpenBench>((mode, lv) => {
+    setPick(null); setBench(mode); setLever(lv ?? null);
+    // the building answers the question asked
+    if (mode === "full") setLens("use"); else if (mode === "rent") setLens(lv === "renew" ? "expiry" : "rent");
+  }, []);
+  const openDesk = useCallback((t: DeskTab) => setDesk(t), []);
   const [show, setShowRaw] = useState<Show>(savedShow);
   const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
   // the real building needs the page's own 3D city, and not for a lot the city cannot stand up
@@ -104,14 +135,16 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const can3d = cityUp && canShowBuilding() && no3d !== bbl;
   const hotSink = useRef<((k: string | null) => void) | null>(null);
   // a different building is a different file
-  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); }, [bbl]);
-  // a desk asked for by name from elsewhere ("Open the Build desk" on the map card) opens as this file's drawer
+  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); setBench("todo"); setLever(null); }, [bbl]);
+  // a desk asked for by name from elsewhere ("Open the Build desk" on the map card): leasing and
+  // operations are this file's benches, the rest open as its drawer
   const asked = useStore((s) => s.propertyTab);
   useEffect(() => {
     if (!asked) return;
-    if (asked !== "summary") setDesk(asked === "ops" ? "leasing" : asked);
+    if (asked === "leasing" || asked === "ops") openBench(asked === "ops" ? "building" : "full");
+    else if (asked !== "summary") setDesk(asked);
     useStore.setState({ propertyTab: null });
-  }, [asked]);
+  }, [asked, openBench]);
   // a lease that ended or a suite that filled is no longer something to hold open
   useEffect(() => {
     if (!f || !pick) return;
@@ -120,10 +153,10 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   }, [f, pick]);
 
   // ESCAPE STEPS BACK ONE THING: the drawer, then the picked block, then the
-  // scrubbed date. Only with none of those open does it reach the page (which
+  // open lever, then the scrubbed date. Only with none of those open does it reach the page (which
   // closes the file). A tenant's sheet or a card on top keeps its own Escape.
-  const open = useRef({ desk, pick, asOf });
-  open.current = { desk, pick, asOf };
+  const open = useRef({ desk, pick, asOf, lever, bench });
+  open.current = { desk, pick, asOf, lever, bench };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -131,6 +164,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       const o = open.current;
       if (o.desk) setDesk(null);
       else if (o.pick) setPick(null);
+      else if (o.lever) setLever(null);
+      else if (o.bench !== "todo") setBench("todo");
       else if (o.asOf !== null) setAsOf(null);
       else return;
       e.stopImmediatePropagation();
@@ -184,11 +219,21 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     setPick((cur) => (samePick(cur, p) ? null : p));
   };
 
+  // with the early-renewal lever open the calendar sketches each lease out to where it would run
+  const showGhosts = bench === "rent" && lever === "renew" && !pick;
+  const ghosts = useMemo(() => {
+    if (!f || !showGhosts) return null;
+    const m = new Map<number, number>();
+    for (const x of f.tenants) if (x.extend) m.set(x.idx, x.extend.newEndM);
+    return m;
+  }, [f, showGhosts]);
+
   if (!rec || !f) return <div className="hint">Nothing to show for this lot.</div>;
   const doMove = (m: Move) => {
     const a = m.act;
     const st = useStore.getState();
     if (a.kind === "desk") setDesk(a.tab);
+    else if (a.kind === "bench") openBench(a.mode, a.lever);
     else if (a.kind === "pick") setPick(a.pick);
     else if (a.kind === "lens") { setLens(a.lens); setPick(null); }
     else if (a.kind === "extend") st.extendLease(bbl, a.idx);
@@ -204,7 +249,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     <div className="pf" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
       <IdentityM f={f} game={game} onClassic={toClassic} />
       <WorkoutDesk bbl={bbl} />
-      <VitalsM f={f} game={game} parcels={parcels} onDesk={setDesk} />
+      <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
       <div className="pf-main">
         <div className="pf-stage" onClick={onClick}>
@@ -246,9 +291,9 @@ export function PropertyFile({ bbl }: { bbl: string }) {
           )}
         </div>
         <div className="pf-side-col">
-          <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onDesk={setDesk} />
+          <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
+            bench={f.built ? bench : "todo"} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
-            {f.built && <button type="button" className="btn btn-sm" onClick={() => setDesk("leasing")}>Rent roll &amp; ops</button>}
             <button type="button" className="btn btn-sm" onClick={() => setDesk("money")}>Money</button>
             <button type="button" className="btn btn-sm btn-sell" onClick={() => setDesk("deal")}>{f.h.sale ? "Sale · bids" : "Sell"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("build")}>{f.built ? "Convert / build" : "Build"}</button>
@@ -259,7 +304,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         </div>
       </div>
 
-      {(f.built || f.pins.length > 0) && <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} />}
+      {(f.built || f.pins.length > 0) && <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={ghosts} />}
 
       <div className="pf-ledgers" onClick={onClick}>
         <IncomeCardM f={f} game={game} parcels={parcels} />
@@ -357,12 +402,16 @@ function Spark({ pts }: { pts: number[] }) {
   return <svg className="pf-spark" viewBox="0 0 60 18" aria-hidden><polyline points={d} /></svg>;
 }
 
-function Vital({ q, k, v, sub, bad, title, children, onClick }: {
+function Vital({ q, k, v, sub, bad, title, children, onClick, door, on }: {
   q: string; k: string; v: ReactNode; sub?: ReactNode; bad?: boolean; title?: string; children?: ReactNode; onClick?: () => void;
+  /** what a click opens, in a word */
+  door?: string; on?: boolean;
 }) {
   return (
-    <div className={"pf-vital" + (onClick ? " pf-vital-btn" : "")} title={title} onClick={onClick} role={onClick ? "button" : undefined}>
-      <div className="pf-vital-q">{q}</div>
+    <div className={"pf-vital" + (onClick ? " pf-vital-btn" : "") + (on ? " on" : "")} title={title} onClick={onClick}
+      role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} aria-pressed={onClick ? !!on : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}>
+      <div className="pf-vital-q"><span>{q}</span>{door && <em className="pf-vital-door">{door} <i aria-hidden>›</i></em>}</div>
       <div className="pf-vital-row">
         <div>
           <div className={"pf-vital-v" + (bad ? " pf-bad" : "")}>{v}</div>
@@ -375,7 +424,11 @@ function Vital({ q, k, v, sub, bad, title, children, onClick }: {
   );
 }
 
-function VitalsRaw({ f, game, parcels, onDesk }: { f: FileRead; game: GameState; parcels: ParcelTable; onDesk: (t: DeskTab) => void }) {
+function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
+  f: FileRead; game: GameState; parcels: ParcelTable; onDesk: (t: DeskTab) => void; onBench: OpenBench; bench: BenchMode;
+}) {
+  // a second click on the open answer puts the card back to the list of things to do
+  const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
   const { rec, h, bbl, memo: m, debt } = f;
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
   const br = blockReport(game, parcels, rec.block);
@@ -392,28 +445,28 @@ function VitalsRaw({ f, game, parcels, onDesk }: { f: FileRead; game: GameState;
   const gain = h.costBasis > 0 ? value / h.costBasis - 1 : null;
   return (
     <div className="pf-vitals">
-      <Vital q="What is it worth?" k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
+      <Vital q="What is it worth?" door={h.sale ? "Sale" : "Sell"} onClick={() => onDesk("deal")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
         v={usd(value)} title={`Appraisal, the number every lender and desk prices. Opinion range ${band(bbl, value)}.`}
         sub={gain !== null ? <>{signed(gain)} on {usd(h.costBasis)} cost · equity {usd(equity)}</> : <>equity {usd(equity)}</>} />
-      <Vital q="What does it earn?" k={m ? "NOI a year, in place" : f.leasedFee ? "ground rent a year" : "a year to carry"}
+      <Vital q="What does it earn?" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "NOI a year, in place" : f.leasedFee ? "ground rent a year" : "a year to carry"}
         v={usd(noi)} bad={noi < 0}
         title={m ? "In-place NOI: contract rent, after operating costs and property tax." : f.leasedFee ? "The ground lease coupon. The lessee pays the tax and runs the building." : "Property tax on the lot. Dirt earns nothing until it is built on or leased."}
         sub={debt.dsYr > 0 ? <><span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span> after {usd(debt.dsYr)} of debt service</> : m ? "no debt service: all of it is yours" : undefined}>
         {m && <Spark pts={hist.slice(-20).map((x) => x[3])} />}
       </Vital>
       {m ? (
-        <Vital q="How full is it?" k={r?.fullyLet ? "fully let" : `${sf(Math.round(m.rentable * (r?.occ ?? m.occ)))} of ${sf(m.rentable)}`}
+        <Vital q="How full is it?" door="Leasing" on={bench === "full"} onClick={door("full")} k={r?.fullyLet ? "fully let" : `${sf(Math.round(m.rentable * (r?.occ ?? m.occ)))} of ${sf(m.rentable)}`}
           v={r?.fullyLet ? "100%" : pc0(m.occ)} bad={m.occ < 0.75} title={r ? occTitle(r) : undefined}
           sub={m.waltYrs !== null ? <>WALT <b className={m.waltYrs < 3 ? "pf-bad" : ""}>{m.waltYrs.toFixed(1)} yrs</b> · {f.tenants.length} lease{f.tenants.length === 1 ? "" : "s"}</> : f.flats ? "flats let on yearly leases" : "no leases in place"}>
           <Ring v={m.occ} bad={m.occ < 0.75} />
         </Vital>
       ) : (
-        <Vital q="What can stand here?" k={`FAR ${farMaxFor(rec).toFixed(1)} · ${rec.zoneDist}`} v={sf(maxBuildable(rec).gsf)}
+        <Vital q="What can stand here?" door={f.leasedFee ? undefined : "Build"} onClick={f.leasedFee ? undefined : () => onDesk("build")} k={`FAR ${farMaxFor(rec).toFixed(1)} · ${rec.zoneDist}`} v={sf(maxBuildable(rec).gsf)}
           title="The largest building the zoning and the lot allow (the build desk's own arithmetic)."
           sub={`up to ${maxBuildable(rec).floors} floors on ${sf(rec.lotArea)}`} />
       )}
       {m ? (
-        <Vital q="Rent against the market?" k={m.inPlaceRent !== null ? `in place · market ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, nothing let"}
+        <Vital q="Rent against the market?" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `in place · market ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, nothing let"}
           v={psf2(m.inPlaceRent ?? m.marketRent)} bad={mtm !== null && mtm > 0.1}
           title="Average contract rent on the let feet against what the market pays for the same feet today."
           sub={mtm === null ? undefined : Math.abs(mtm) < 0.005 ? "at market" : mtm < 0 ? <><b>{pc0(-mtm)} under</b>: income to come as leases roll</> : <><b>{pc0(mtm)} over</b>: at risk as leases roll</>}>
@@ -425,10 +478,10 @@ function VitalsRaw({ f, game, parcels, onDesk }: { f: FileRead; game: GameState;
           )}
         </Vital>
       ) : (
-        <Vital q="What is the dirt worth?" k="land value at today's prices" v={usd(landValue(rec, game.econ))}
+        <Vital q="What is the dirt worth?" door="Land" onClick={() => onDesk("summary")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
           sub={`$${Math.round(landValue(rec, game.econ) / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}
-      <Vital q="Is the debt safe?" onClick={() => onDesk("money")}
+      <Vital q="Is the debt safe?" door="Debt" onClick={() => onDesk("money")}
         k={h.loan ? `${usd(debtAll)} · ${h.loan.ratePct.toFixed(2)}% ${(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}` : "owned free and clear"}
         v={h.loan ? (debt.dscr !== null ? `${debt.dscr.toFixed(2)}×` : debt.ltv !== null ? pc0(debt.ltv) : usd(debtAll)) : "No debt"}
         bad={debt.sweep || (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr)}
@@ -442,7 +495,7 @@ function VitalsRaw({ f, game, parcels, onDesk }: { f: FileRead; game: GameState;
           <div className="pf-vital-meter"><Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={debt.dscr < debt.minDscr} /></div>
         )}
       </Vital>
-      <Vital q="Building and place?" k={b ? `Class ${b.grade} · ${h.condition}` : "location score"} v={`${sp.score}`}
+      <Vital q="Building and place?" door={b ? "Building" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined} k={b ? `Class ${b.grade} · ${h.condition}` : "location score"} v={`${sp.score}`}
         title={`Tenant score ${sp.score}/100: location ${sp.location}${b ? `, building ${b.score}` : ""}. Demand at this address ${Math.round(f.memo?.demand ?? rec.demandScore ?? 0)}/100.`}
         sub={Math.abs(drift) >= 0.5
           ? <><span className={drift > 0 ? "pf-good" : "pf-bad"}>{drift > 0 ? "▲" : "▼"} {Math.abs(drift).toFixed(0)} demand</span> since {START_YEAR}</>
@@ -492,18 +545,32 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
   );
 });
 
-function Inspector({ f, game, parcels, pick, setPick, doMove, onDesk }: {
+const BENCH_Q: Record<BenchMode, string> = {
+  todo: "What to do next", full: "How full is it?", rent: "Rent against the market?", earn: "What does it earn?", building: "Building and place?",
+};
+
+function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens }: {
   f: FileRead; game: GameState; parcels: ParcelTable; pick: Pick | null; setPick: (p: Pick | null) => void;
-  doMove: (m: Move) => void; onDesk: (t: DeskTab) => void;
+  doMove: (m: Move) => void; onBench: OpenBench; bench: BenchMode; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; setLens: (l: Lens) => void;
 }) {
-  const back = <button type="button" className="pf-link" onClick={() => setPick(null)}>‹ What to do next</button>;
-  if (pick?.kind === "tenant" && f.tenants[pick.idx]) return <TenantCard f={f} game={game} parcels={parcels} idx={pick.idx} back={back} onDesk={onDesk} />;
+  const back = <button type="button" className="pf-link" onClick={() => setPick(null)}>‹ {BENCH_Q[bench]}</button>;
+  if (pick?.kind === "tenant" && f.tenants[pick.idx]) return <TenantCard f={f} game={game} parcels={parcels} idx={pick.idx} back={back} onBench={onBench} />;
   if (pick?.kind === "vacant") {
     const v = f.vac.find((x) => x.use === pick.use);
-    if (v) return <VacantCard f={f} v={v} back={back} onDesk={onDesk} />;
+    if (v) return <VacantCard f={f} v={v} back={back} onBench={onBench} />;
   }
-  if (pick?.kind === "flats" && f.flats) return <FlatsCard f={f} game={game} back={back} onDesk={onDesk} />;
+  if (pick?.kind === "flats" && f.flats) return <FlatsCard f={f} game={game} back={back} onBench={onBench} />;
   const urgent = f.moves.filter((m) => m.tone === "urgent").length;
+  // AN ANSWER IS OPEN: the levers that move it, in place of the list
+  if (bench !== "todo") {
+    return (
+      <div className="pf-card pf-next pf-next-bench">
+        <button type="button" className="pf-link" onClick={() => onBench("todo")}>‹ What to do next{urgent > 0 ? ` (${urgent})` : ""}</button>
+        <div className="pf-h pf-bench-h">{BENCH_Q[bench]}<span className="pf-h-note">what you can change</span></div>
+        <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} />
+      </div>
+    );
+  }
   return (
     <div className="pf-card pf-next">
       <div className="pf-h">What to do next{urgent > 0 && <span className="pf-count">{urgent}</span>}</div>
@@ -525,12 +592,12 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onDesk }: {
           );
         })}
       </div>
-      {f.built && <div className="pf-dim pf-tipline">Click any block of the building for its tenant or its empty space.</div>}
+      {f.built && <div className="pf-dim pf-tipline">Click an answer above to change it. Click any block of the building for its tenant or its empty space.</div>}
     </div>
   );
 }
 
-function TenantCard({ f, game, parcels, idx, back, onDesk }: { f: FileRead; game: GameState; parcels: ParcelTable; idx: number; back: ReactNode; onDesk: (t: DeskTab) => void }) {
+function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; game: GameState; parcels: ParcelTable; idx: number; back: ReactNode; onBench: OpenBench }) {
   const x = f.tenants[idx];
   const t = x.t;
   const month = game.month;
@@ -538,6 +605,9 @@ function TenantCard({ f, game, parcels, idx, back, onDesk }: { f: FileRead; game
   const ri = x.monthsLeft <= 24 ? renewalIntent(game, f.rec, f.h, t, parcels) : null;
   const rc = recoveryOf(t);
   const staff = t.staff ?? 1;
+  // outgrown and nowhere to grow: the engine's own test for an expansion letter (leasing.ts tickLeasing)
+  const noRoom = staff > 1.3
+    && Math.max(0, useVacantSf(f.rec, f.h, x.use, month) - (1 - supportableOcc(game.econ, f.rec, x.use)) * useSf(f.rec, x.use)) < minLettableSf(f.rec, x.use);
   const loi = game.lois.find((l) => l.bbl === f.bbl && l.kind !== "new" && l.tenantIdx === idx);
   const e = x.extend;
   const floors = x.floorLo !== null && x.floorHi !== null ? (x.floorLo === x.floorHi ? `Floor ${x.floorLo}` : `Floors ${x.floorLo}–${x.floorHi}`) : null;
@@ -561,7 +631,7 @@ function TenantCard({ f, game, parcels, idx, back, onDesk }: { f: FileRead; game
         ["Free rent", x.free ? `running to ${monthLabel(t.freeUntilM!)}` : "none running", { bad: x.free }],
         ["Fit-out", `last fitted out ${monthLabel(t.fitM ?? t.startM)}`, { title: "When the suite was last fitted out: the start of the lease, or a renewal that carried an allowance." }],
         (t.deposit ?? 0) > 0 && ["Deposit held", usd(t.deposit!)],
-        staff > 1.3 && ["Headcount", `grown to ${staff.toFixed(1)}× what the space was sized for`, { bad: true, title: "They have outgrown the suite: they expand here or look elsewhere." }],
+        staff > 1.3 && ["Headcount", `grown to ${staff.toFixed(1)}× what the space was sized for${noRoom ? " · no room here" : ""}`, { bad: true, title: noRoom ? "They have outgrown the suite and the building has no space to give them: likely to relocate." : "They have outgrown the suite: they expand here or look elsewhere." }],
         staff < 0.78 && ["Headcount", `down to ${staff.toFixed(1)}× what the space was sized for`, { bad: true, title: "They are paying for space they do not use." }],
         t.strainedM !== undefined && month - t.strainedM < 24 && ["Relations", "strained: you turned them down", { bad: true }],
         (t.nonRenewM !== undefined || t.leavingFor) && ["Notice", t.leavingFor ? `leaving for ${t.leavingFor}` : `will not renew${t.nonRenewWhy ? `: ${t.nonRenewWhy}` : ""}`, { bad: true }],
@@ -585,13 +655,13 @@ function TenantCard({ f, game, parcels, idx, back, onDesk }: { f: FileRead; game
         <div className="pf-dim pf-tipline">An early extension can be offered with between nine months and six years left on the lease.</div>
       )}
       <div className="pf-desks">
-        <button type="button" className="btn btn-sm" onClick={() => onDesk("leasing")}>Full rent roll</button>
+        <button type="button" className="btn btn-sm" onClick={() => onBench("rent", e ? "renew" : undefined)}>Rents and renewals</button>
       </div>
     </div>
   );
 }
 
-function VacantCard({ f, v, back, onDesk }: { f: FileRead; v: FileRead["vac"][number]; back: ReactNode; onDesk: (t: DeskTab) => void }) {
+function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][number]; back: ReactNode; onBench: OpenBench }) {
   const over = v.mkt > 0 ? v.ask / v.mkt - 1 : 0;
   const month = f.month;
   return (
@@ -630,13 +700,14 @@ function VacantCard({ f, v, back, onDesk }: { f: FileRead; v: FileRead["vac"][nu
       ))}
       {v.lois.length === 0 && <div className="pf-dim pf-tipline">{v.avail > 0.5 ? `No letter on the desk for this space as of ${monthLabel(month)}.` : "Nothing here can be shown yet."}</div>}
       <div className="pf-desks">
-        <button type="button" className="btn btn-sm btn-buy" onClick={() => onDesk("leasing")}>Set the ask and terms</button>
+        <button type="button" className="btn btn-sm btn-buy" onClick={() => onBench("full", "ask")}>Set the ask</button>
+        <button type="button" className="btn btn-sm" onClick={() => onBench("full")}>Leasing</button>
       </div>
     </div>
   );
 }
 
-function FlatsCard({ f, game, back, onDesk }: { f: FileRead; game: GameState; back: ReactNode; onDesk: (t: DeskTab) => void }) {
+function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; back: ReactNode; onBench: OpenBench }) {
   const fl = f.flats!;
   const perMo = fl.roll * fl.unitSf / 12, markMo = fl.mark * fl.unitSf / 12;
   const vs = fl.mark > 0 ? fl.roll / fl.mark - 1 : 0;
@@ -661,7 +732,7 @@ function FlatsCard({ f, game, back, onDesk }: { f: FileRead; game: GameState; ba
       ]} />
       <div className="pf-dim pf-tipline">The windows show how many flats are let, not which ones: the flats are let as a pool.</div>
       <div className="pf-desks">
-        <button type="button" className="btn btn-sm btn-buy" onClick={() => onDesk("leasing")}>Set the ask</button>
+        <button type="button" className="btn btn-sm btn-buy" onClick={() => onBench("full", "ask")}>Set the ask</button>
       </div>
     </div>
   );
@@ -711,10 +782,16 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   const cf = m.noi - debt.dsYr;
   lines.push({ k: "Cash flow", v: cf, from: 0, to: cf, cls: cf < 0 ? "neg" : "net", strong: true, title: "In-place NOI less a year of debt service." });
   const x = (v: number) => Math.max(0, Math.min(100, (v / scale) * 100));
+  // per foot of the building: the same rentable feet the value per foot above is struck on
+  const feet = Math.max(1, m.rentable);
+  const perFt = (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(v / feet).toFixed(2)}`;
   return (
     <div className="pf-card">
       <div className="pf-h">The money<span className="pf-h-note">a year · contract rents</span></div>
       <div className="pf-fall">
+        <div className="pf-fall-row pf-fall-head" title={`Per rentable square foot of the building (${sf(Math.round(feet))}), a year.`}>
+          <span /><span /><span className="pf-fall-v">a year</span><span className="pf-fall-v">$/sf</span>
+        </div>
         {lines.map((l) => {
           const a = x(Math.min(l.from, l.to)), b = x(Math.max(l.from, l.to));
           return (
@@ -722,6 +799,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
               <span className="pf-fall-k">{l.k}</span>
               <span className="pf-fall-track"><i className={`pf-fall-bar pf-fall-${l.cls}`} style={{ left: `${a.toFixed(1)}%`, width: `${Math.max(0.8, b - a).toFixed(1)}%` }} /></span>
               <span className={"pf-fall-v" + (l.v < 0 && l.strong ? " pf-bad" : "")}>{usd(l.v)}</span>
+              <span className={"pf-fall-v pf-fall-psf" + (l.v < 0 && l.strong ? " pf-bad" : "")}>{perFt(l.v)}</span>
             </div>
           );
         })}
@@ -878,14 +956,14 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
 // ---------------------------------------------------------------- the desks, in a drawer
 
 /**
- * EVERY ACTION THE CLASSIC FILE HAS, ONE CLICK AWAY. The desks themselves are
- * not rebuilt here: the drawer opens the classic file's own (ParcelDesk.tsx),
- * so an ask set here is the ask set there.
+ * THE DESKS NOT YET REDONE, ONE CLICK AWAY: money, sale, build, site and
+ * history open the classic file's own (ParcelDesk.tsx) in a drawer. Leasing
+ * and operations no longer do: they are the benches beside the building.
  */
 function DeskDrawer({ bbl, tab, game, onClose, onTab, f }: {
   bbl: string; tab: DeskTab; game: GameState; onClose: () => void; onTab: (t: DeskTab) => void; f: FileRead;
 }) {
-  const tabs: DeskTab[] = f.built ? ["leasing", "money", "deal", "build", "summary", "history"] : ["summary", "build", "money", "deal", "history"];
+  const tabs: DeskTab[] = f.built ? ["money", "deal", "build", "summary", "history"] : ["summary", "build", "money", "deal", "history"];
   const timeline = tab === "history" ? propertyTimeline(game, bbl) : [];
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

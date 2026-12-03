@@ -11,7 +11,7 @@ import { thesisLabel } from "@/engine/strategy";
 import { movesOf, streetMoves } from "@/engine/firmLog";
 import { usd } from "@/ui/format";
 import { resolveRec } from "@/engine/value";
-import { positionOf, beliefRows, cardLines } from "@/engine/firmCard";
+import { positionOf, beliefRows, cardLines, type Deadline } from "@/engine/firmCard";
 
 // THE CAST — COMPETITORS_PLAN.md §6–§7. Who matters right now, what each is in
 // the middle of, and what is about to happen to it. Everything here reads the
@@ -399,6 +399,19 @@ export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
 
 const KLABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial", land: "Land" };
 const pct1 = (x: number) => `${(x * 100).toFixed(1)}%`;
+const pct0 = (x: number) => Number.isFinite(x) ? `${Math.round(x * 100)}%` : "no book under it";
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** One of the firm's dates in plain words, with the months it has to spare (engine/rivals.ts positionOf). A balloon a refinance would cover is in the debt line, not here. */
+function deadlineText(d: Deadline, parcels: Record<string, { address?: string }> | null | undefined): string {
+  const when = monthLabel(d.hardM);
+  const what = d.kind === "invest_end" ? `its investment period ends ${when}`
+    : d.kind === "fund_end" ? `its fund must have sold its ${plural(d.n ?? 0, "deed")} by ${when}, extensions and all`
+    : d.kind === "called_home" ? `its investors call it home ${when}, with ${plural(d.n ?? 0, "deed")} to sell`
+    : d.kind === "leverage" ? `over its leverage ceiling at the quarter's test, ${when}`
+    : `a balloon on ${parcels?.[d.bbl ?? ""]?.address ?? "a deed"} ${when}${d.gap ? `, ${usd(d.gap)} more than a refinance would raise` : ""}`;
+  return `${what} — ${d.slack > 0 ? `${plural(d.slack, "month")} to spare` : d.slack === 0 ? "the work is due now" : `${plural(-d.slack, "month")} late to start`}`;
+}
 
 /**
  * WHAT THE FIRM IS (COMPETITORS_DATA_MODEL.md; engine/firmCard.ts): its
@@ -428,6 +441,13 @@ export function FirmMindCard({ r }: { r: Rival }) {
         {pos.clock ? ` · ${pos.clock.investLeftM > 0 ? `${pos.clock.investLeftM} months left to invest, ` : "investment period over, "}${Math.max(0, pos.clock.lifeLeftM)} months to the fund's end` : ""}
         {Number.isFinite(pos.teamRoom) ? ` · its team can take ${pos.teamRoom} more deal${pos.teamRoom === 1 ? "" : "s"} now` : ""}
       </div>
+      <div>
+        Leverage {pct0(pos.lev)} (targets {pct0(pos.ltvTarget)}, {pct0(pos.ltvMax)} at most) · keeps back {usd(pos.reserve)} for the year's bills ({usd(pos.uses12)} due against {usd(pos.noi12)} of income) · could put {usd(pos.deployable)} into a deal now
+      </div>
+      <div>
+        Its people: {pos.team.acq} in acquisitions ({+pos.team.N.toFixed(1)} closings a year, {pos.team.slots} at once, {pos.team.L} opportunities looked at a month) · {plural(pos.team.am, "asset manager")}
+      </div>
+      {pos.deadlines.filter((d) => d.kind !== "maturity" || (d.gap ?? 0) > 0).slice(0, 3).map((d, i) => <div key={i} className="dim">{deadlineText(d, parcels)}</div>)}
       {beliefs.length > 0 && (
         <>
           <div className="dim" style={head}>What it believes (the published survey in brackets)</div>

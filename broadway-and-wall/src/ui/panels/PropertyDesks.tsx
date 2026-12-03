@@ -41,7 +41,7 @@ const EMPTY_ASSEMBLE: { eligible: AssembleCand[]; blocked: AssembleCand[] } = {
 /** Assemble candidates for one site. Cheap neighbour gate first — the desk is
  *  mounted on every selected holding, and walking the contiguous owned block
  *  on every click was the lag. */
-function useAssembleCandidates(
+export function useAssembleCandidates(
   game: GameState, parcels: ParcelTable, adjacency: Adjacency | null, bbl: string,
 ) {
   const touch = !!(adjacency && hasOwnedSiteNeighbor(game, adjacency, bbl));

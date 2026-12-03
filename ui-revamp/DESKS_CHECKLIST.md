@@ -1228,4 +1228,20 @@ The Zoning tile on a lot (and "Build" under the card) opens the studio (`src/ui/
 | Timeline list (title, detail, date) | The events lane on the chart and the list in the card |
 | (new) Returns to date | Multiple, IRR, years held, equity in against cash back and equity now (returnsToDate, the exit card's own) |
 
-Site & neighbours (section 5) and the Land value tile still open the classic drawer: not redone yet.
+
+## Redone 2026-12-03: Site → the block
+
+"Site" under the card, the Land value tile on a lot and the "Ground lease or assemble" to-do open the site (`src/ui/panels/file/Site.tsx`). The stage is the block as the city drew it: this deed and the lots around it (every deed that touches it and every lot within a short walk on the drawing), coloured by Owner, Land $/sf or Built FAR. Point at a lot for its numbers; click it to read it in the card; a + marks a vacant lot of yours that can join, and the lots picked are outlined with the site. Farm tracts and plat lots keep the classic drawer (the land developer's and lots desks).
+
+| Old | Now |
+|---|---|
+| Residual read: best use, residual land value, market land value, set by whom, hold value, not feasible | The land value block: value, $/sf, lot, who sets the price and why, and a bar for each buyer's bid (builder, holder, sales) against the price |
+| Assemble: candidate list, blocked list and reasons, select all clear, site after merger, was, plate efficiency, land value change, survey/title/legal, loan payoff, cash at closing, Assemble | "Assemble" lever: the same lists, picks shared with the plan, before → after for land, buildable, rentable gain and land $/sf, the fees and payoff, Assemble · total |
+| Part of an assemblage → open the site | The same line and button in place of the levers |
+| Zoning variance: FAR slider, district envelope, prior variance, requested, fees, hearing, findings, counsel reads, builder's residual, adds-nothing sentence, File / File anyway, pending application, granted/refused record, landmarked | "Zoning" lever: a FAR ruler (allowed, densest on block, built, the ask dragged), before → after for FAR, buildable and the builder's bid, fees and hearing, counsel's read, the three tests as ticks, the adds-nothing sentence, File / File anyway; pending and past decisions; landmarked note |
+| Ground lease: review fixed / CPI / FMV, term slider, rent, owner expenses, net, reviews, at term, offer, on offer + withdraw, blocked by mortgage / facility | "Ground lease" lever: the three reviews as choices, term slider, the same rows, Offer, Withdraw, the blocked lines |
+| Leased fee: lessee, rent, expenses, net, review, leased-fee value, reverts, lessee building | The leased-fee block: a bar of the term used, the same rows |
+| Neighbourhood: jobs, residents, storefront, since 2000, hiring, employment mix, transit | "Neighbourhood" lever: the same rows and a bar of the employment mix |
+| Adjoining lots (select) | The plan; "Open its file" on any lot picked |
+| (new) Who owns each lot next door | The Owner colouring and the readout (you, a firm, a private owner, the city) |
+| Facts grid, Position, tax appeal, lessee improvement, someone else's construction, Lots and Land development cards | "Facts, position and tax" opens the classic land desk drawer, kept whole |

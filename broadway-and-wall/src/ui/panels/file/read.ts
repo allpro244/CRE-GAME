@@ -131,14 +131,15 @@ export type Lens = "use" | "expiry" | "rent" | "credit";
  * the levers behind one of the answers across the top (Bench.tsx): how full it
  * is, its rents against the market, what it earns, the building itself.
  */
-export type BenchMode = "todo" | "full" | "rent" | "earn" | "building" | "debt" | "sale" | "build" | "history";
+export type BenchMode = "todo" | "full" | "rent" | "earn" | "building" | "debt" | "sale" | "build" | "history" | "site";
 /** One control on a bench. */
 export type LeverKey =
   | "ask" | "letters" | "minsize" | "broker" | "spec" | "floors" | "renew" | "payers" | "empty"
   | "service" | "tax" | "plan" | "works" | "gut"
   | "loan" | "paydown" | "refi" | "cap" | "second"
   | "stake" | "land"
-  | "use" | "tier" | "look" | "partners" | "proforma";
+  | "use" | "tier" | "look" | "partners" | "proforma"
+  | "assemble" | "variance" | "ground" | "hood";
 
 export interface FileRead {
   rec: ParcelRecord; bbl: string; h: Holding; month: number;
@@ -476,7 +477,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   if (!f.built && !f.leasedFee && !dev) {
     out.push({ key: "build", tone: "open", verb: "Build", line: "Design a building for this lot and see what it earns.", act: { kind: "bench", mode: "build", label: "Open the studio" } });
-    out.push({ key: "land", tone: "open", verb: "Ground lease or assemble", line: "Lease the dirt for a coupon, or fold in the lots next door.", act: { kind: "desk", tab: "summary", label: "Open the land desk" } });
+    out.push({ key: "land", tone: "open", verb: "Ground lease or assemble", line: "Lease the dirt for a coupon, or fold in the lots next door.", act: f.rec.ag || f.rec.zoneDist === "AG" || f.rec.homeLot || f.rec.tract ? { kind: "desk", tab: "summary", label: "Open the land desk" } : { kind: "bench", mode: "site", label: "Open the site" } });
   }
   if (!h.loan && !leasedFeeOnly(f) && !dev) {
     out.push({ key: "borrow", tone: "open", verb: "Borrow against it", line: "Owned free and clear. Lenders will quote on it.", act: { kind: "desk", tab: "money", label: "See the lenders" } });

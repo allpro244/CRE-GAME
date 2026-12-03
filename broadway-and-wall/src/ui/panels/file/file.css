@@ -613,3 +613,64 @@
 .pf-evrow.on { background: var(--pf-soft); }
 .pf-evrow span { display: flex; flex-direction: column; min-width: 0; }
 .pf-evrow em { font-style: normal; font-size: 11px; color: var(--ink-dim); }
+
+/* ---------------------------------------------------------------- the site (Site.tsx) */
+.pf-site { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.pf-site-svg { width: 100%; height: auto; display: block; user-select: none; }
+.pf-site-street { fill: var(--pf-street); }
+.pf-site-lot { cursor: pointer; }
+.pf-site-lot path { stroke: var(--pf-gap); stroke-width: 1.5; stroke-linejoin: round; transition: opacity 0.12s; }
+.pf-site-lot:hover path { stroke: var(--ink); stroke-width: 1.6; }
+.pf-site-lot.on path { stroke: var(--ink); stroke-width: 2.4; }
+.pf-site-lot.can path { stroke-dasharray: 4 3; stroke: var(--gold); stroke-width: 1.6; }
+.pf-site-lot.join path { opacity: 0.9; }
+.pf-site-me path { stroke: var(--ink); stroke-width: 3; }
+.pf-site-joinline { fill: color-mix(in srgb, var(--gold) 28%, transparent); stroke: var(--gold); stroke-width: 2.6; pointer-events: none; }
+.pf-site-tag { font-size: 11px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--pf-card); stroke-width: 3px; pointer-events: none; text-transform: uppercase; letter-spacing: 0.04em; }
+.pf-site-plus { font-size: 18px; font-weight: 700; fill: var(--gold); paint-order: stroke; stroke: var(--pf-card); stroke-width: 3px; pointer-events: none; }
+.pf-site-scale path { fill: none; stroke: var(--ink-dim); stroke-width: 1.2; }
+.pf-site-scale text { font-size: 10.5px; fill: var(--ink-dim); font-family: var(--mono); }
+.pf-site-read { font-size: 12px; color: var(--ink-dim); min-height: 18px; }
+.pf-site-read b { color: var(--ink); font-weight: 600; }
+.pf-lg-site { background: transparent !important; border: 2.5px solid var(--ink); box-sizing: border-box; }
+.pf-lg-join { background: color-mix(in srgb, var(--gold) 35%, transparent) !important; border: 2px solid var(--gold); box-sizing: border-box; }
+.pf-site-v .pf-bv-top b { font-family: var(--mono); }
+.pf-site-bids { display: grid; gap: 3px; margin-top: 2px; }
+.pf-site-bid { display: grid; grid-template-columns: 52px 1fr 62px; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-dim); }
+.pf-site-bid > span:last-child { text-align: right; color: var(--ink); font-family: var(--mono); }
+.pf-site-bid i { position: relative; height: 8px; border-radius: 4px; background: var(--pf-soft); }
+.pf-site-bid i em { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--teal); opacity: 0.75; }
+.pf-site-bid i b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
+.pf-site-pick { border: 1px solid var(--gold); border-radius: var(--r-md); padding: 7px 10px; background: color-mix(in srgb, var(--gold) 7%, transparent); display: flex; flex-direction: column; gap: 3px; }
+.pf-site-pick-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.pf-site-pick-l { font-size: 12px; color: var(--ink); }
+.pf-site-list { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 6px; }
+.pf-site-row { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: baseline; text-align: left; font: inherit; font-size: 12px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--pf-line); background: var(--pf-card); color: var(--ink); cursor: pointer; }
+.pf-site-row i { font-style: normal; color: var(--gold); font-weight: 700; }
+.pf-site-row span { color: var(--ink-dim); font-family: var(--mono); font-size: 11px; }
+.pf-site-row.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, var(--pf-card)); }
+.pf-site-row.off { cursor: default; opacity: 0.6; }
+.pf-site-row:disabled { cursor: not-allowed; opacity: 0.55; }
+.pf-site-tests { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
+.pf-site-tests span { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--pf-line); }
+.pf-site-tests .ok { color: var(--success); border-color: color-mix(in srgb, var(--success) 50%, transparent); }
+.pf-site-tests .ok::before { content: "✓ "; }
+.pf-site-tests .no { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
+.pf-site-tests .no::before { content: "✕ "; }
+.pf-site-fee { display: flex; flex-direction: column; gap: 6px; }
+.pf-site-mix { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; margin: 6px 0 2px; }
+.pf-site-mix i { display: block; }
+.pf-fr { width: 100%; height: auto; display: block; cursor: pointer; touch-action: none; user-select: none; margin: 4px 0 2px; outline: none; }
+.pf-fr:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 4px; }
+.pf-fr-track { fill: var(--pf-soft); }
+.pf-fr-range { fill: color-mix(in srgb, var(--gold) 14%, transparent); }
+.pf-fr-have { fill: var(--teal); opacity: 0.6; }
+.pf-fr-ask { fill: var(--gold); opacity: 0.85; }
+.pf-fr line { stroke: var(--ink); stroke-width: 1.2; }
+.pf-fr text { font-size: 10px; fill: var(--ink-dim); }
+.pf-fr-block line { stroke-dasharray: 2 2; }
+.pf-fr-built line { stroke: var(--ink-dim); }
+.pf-fr-h rect { fill: var(--ink); }
+.pf-fr-h text { fill: var(--pf-inv); font-size: 11px; font-weight: 700; font-family: var(--mono); }
+.pf-fr-h circle { fill: var(--pf-card); stroke: var(--ink); stroke-width: 2; }
+.pf-fr:hover .pf-fr-h rect, .pf-fr.dragging .pf-fr-h rect { fill: var(--gold); }

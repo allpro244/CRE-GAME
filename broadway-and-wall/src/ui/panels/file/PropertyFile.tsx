@@ -18,9 +18,10 @@
  *
  * The six answers are also the doors (ui-revamp/DESKS_CONCEPT.md). Click one
  * and the card beside the building shows the levers that move it (Bench.tsx),
- * each opening in place with what the change does before it is made. Leasing
- * and operations work this way; money, sale, build, site and history still
- * open the classic desks in a drawer until each is redone.
+ * each opening in place with what the change does before it is made. Every
+ * desk works this way now (debt Debt.tsx, sale Sale.tsx, build Build.tsx,
+ * history History.tsx, site Site.tsx); the classic drawer stays for the facts,
+ * the farm and plat desks, and the full build desk.
  *
  * Display only. Every figure is the engine's (read.ts says which accessor),
  * and every action is the store's own, so nothing here can disagree with
@@ -56,6 +57,7 @@ import { readFile, samePick, type FileRead, type Lens, type Move, type Pick, typ
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
+import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl, siteFits } from "./Site";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
@@ -134,6 +136,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const studio = useStudio(game, parcels, bbl, bench === "build");
   const [model, setModel] = useState(false);
   const histSel = useHistSel();
+  const siteSel = useSiteSel();
   const preview = studio && model ? previewOf(studio.d, bbl, game.month) : null;
   const previewKey = JSON.stringify(preview);
   useEffect(() => {
@@ -155,7 +158,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const can3d = cityUp && canShowBuilding() && no3d !== bbl;
   const hotSink = useRef<((k: string | null) => void) | null>(null);
   // a different building is a different file
-  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); setBench("todo"); setLever(null); }, [bbl]);
+  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); setBench("todo"); setLever(null); siteSel.setPick(null); siteSel.setJoins([]); }, [bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   // a desk asked for by name from elsewhere ("Open the Build desk" on the map card): leasing and
   // operations are this file's benches, the rest open as its drawer
   const asked = useStore((s) => s.propertyTab);
@@ -166,6 +169,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     else if (asked === "deal") openBench("sale");
     else if (asked === "build") openBench("build");
     else if (asked === "history") openBench("history");
+    else if (asked === "summary" && f && siteFits(f.rec)) openBench("site");
     else if (asked !== "summary") setDesk(asked);
     useStore.setState({ propertyTab: null });
   }, [asked, openBench]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -272,6 +276,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   return (
     <StudioCtx.Provider value={studio}>
     <HistCtx.Provider value={histSel}>
+    <SiteCtx.Provider value={siteSel}>
     <div className="pf" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
       <IdentityM f={f} game={game} onClassic={toClassic} />
       <WorkoutDesk bbl={bbl} />
@@ -279,7 +284,12 @@ export function PropertyFile({ bbl }: { bbl: string }) {
 
       <div className="pf-main">
         <div className="pf-stage" onClick={onClick}>
-          {bench === "history" ? (
+          {bench === "site" ? (
+            <>
+              <div className="pf-stage-bar"><span className="pf-stage-t">The block</span><SiteLensCtl /></div>
+              <SiteStage f={f} game={game} parcels={parcels} />
+            </>
+          ) : bench === "history" ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">The story</span></div>
               <HistoryStage f={f} game={game} />
@@ -334,10 +344,11 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         </div>
         <div className="pf-side-col">
           <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
-            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
+            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
             <button type="button" className={"btn btn-sm" + (bench === "build" ? " on" : "")} onClick={() => openBench(bench === "build" ? "todo" : "build")}>{f.built ? "Convert" : "Build"}</button>
-            <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>{f.built ? "Site" : "Land desk"}</button>
+            {siteFits(f.rec) ? <button type="button" className={"btn btn-sm" + (bench === "site" ? " on" : "")} onClick={() => openBench(bench === "site" ? "todo" : "site")}>Site</button>
+              : <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>Land desk</button>}
             <button type="button" className={"btn btn-sm" + (bench === "history" ? " on" : "")} onClick={() => openBench(bench === "history" ? "todo" : "history")}>History</button>
           </div>
           {f.tenants.length > 0 && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
@@ -355,6 +366,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <div className="pf-tip" ref={tip}><b /><span /><em /></div>
       {desk && <DeskDrawer bbl={bbl} tab={desk} game={game} onClose={() => setDesk(null)} onTab={setDesk} f={f} />}
     </div>
+    </SiteCtx.Provider>
     </HistCtx.Provider>
     </StudioCtx.Provider>
   );
@@ -520,7 +532,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       ) : (
-        <Vital q="Land value" door="Land" onClick={() => onDesk("summary")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
+        <Vital q="Land value" door="Site" on={bench === "site"} onClick={siteFits(rec) ? door("site") : () => onDesk("summary")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
           sub={`$${Math.round(landValue(rec, game.econ) / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}
       <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
@@ -588,7 +600,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
 });
 
 const BENCH_Q: Record<BenchMode, string> = {
-  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build", history: "History",
+  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build", history: "History", site: "Site",
 };
 
 function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens, onDesk }: {
@@ -608,8 +620,9 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
     return (
       <div className="pf-card pf-next pf-next-bench">
         <button type="button" className="pf-link" onClick={() => onBench("todo")}>‹ To do{urgent > 0 ? ` (${urgent})` : ""}</button>
-        <div className="pf-h pf-bench-h">{BENCH_Q[bench]}{bench !== "history" && <span className="pf-h-note">levers</span>}</div>
+        <div className="pf-h pf-bench-h">{BENCH_Q[bench]}{bench !== "history" && bench !== "site" && <span className="pf-h-note">levers</span>}</div>
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
+          : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"
           ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} />
           : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} />}

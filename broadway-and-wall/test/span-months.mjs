@@ -16,7 +16,8 @@
 // copy of the parcel table (the engine writes it), and the two must end
 // byte-identical: the JSON of the state and of the parcel table. A span that
 // stops early (a month that needs the player) is compared at the month it
-// stopped.
+// stopped, and the next span starts from there, as the player's next click
+// would (with the stops seen so far), until MONTHS months are played.
 //
 // STANDING FACT: no playtest in this repo is based on Manhattan. Every
 // harness run and number here is a GENERATED city.
@@ -39,15 +40,21 @@ const hash = (x) => createHash("sha256").update(JSON.stringify(x)).digest("hex")
 for (const seed of SEEDS) {
   const p0 = structuredClone(parcels);
   const g0 = E.firstListings(E.newGame(seed, p0), p0, bbls);
-  // the span: one copy ticked in place (no `seen`: every stop it would make)
-  const pa = structuredClone(p0);
-  const span = E.advanceUntilAttention(structuredClone(g0), pa, bbls, adjacency, MONTHS);
-  // the same number of months, one fresh copy each
-  const pb = structuredClone(p0);
-  let g = structuredClone(g0);
-  for (let m = 0; m < span.months; m++) g = E.advanceMonth(g, pb, bbls, adjacency);
-  ok(span.months > 0 && hash(span.s) === hash(g) && hash(pa) === hash(pb),
-    `seed ${seed}: ${span.months} months as one span (stop "${span.reason ?? "none"}") end byte-identical to ${span.months} single months, state and parcel table`);
+  // a: spans, each one copy ticked in place; b: single months, one fresh copy each
+  const pa = structuredClone(p0), pb = structuredClone(p0);
+  let a = structuredClone(g0), b = structuredClone(g0), played = 0;
+  const seen = [];
+  while (played < MONTHS && !a.gameOver) {
+    const span = E.advanceUntilAttention(a, pa, bbls, adjacency, MONTHS - played, seen);
+    if (!(span.months > 0)) break;
+    if (span.key) seen.push(span.key);
+    a = span.s;
+    for (let m = 0; m < span.months; m++) b = E.advanceMonth(b, pb, bbls, adjacency);
+    played += span.months;
+    ok(hash(a) === hash(b) && hash(pa) === hash(pb),
+      `seed ${seed}: months ${played - span.months + 1}-${played} as one span (stop "${span.reason ?? "none"}") end byte-identical to single months, state and parcel table`);
+  }
+  ok(played === MONTHS || a.gameOver, `seed ${seed}: ${played} of ${MONTHS} months played`);
 }
 console.log(fails ? `\n${fails} FAILED` : "\nall equal");
 process.exit(fails ? 1 : 0);

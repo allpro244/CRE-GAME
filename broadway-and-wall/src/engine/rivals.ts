@@ -5032,8 +5032,15 @@ export function lineRoom(s: GameState, r: Rival, aum: number, noiYr: number, lan
   if (hit && sameKey(hit.k, k)) {
     memoCheck.hits++;
     if (memoCheck.on) {
-      const v = lineRoomNow(s, r, aum, noiYr, landV);
-      if (!Object.is(v, hit.v)) throw new Error(`MEMO_CHECK lineRoom ${r.id} month ${s.month}: remembered ${hit.v}, worked out ${v}`);
+      // worked out again with no memo under it either (types.ts memoCheck.fresh)
+      memoCheck.fresh = true;
+      let v: number;
+      try { v = lineRoomNow(s, r, aum, noiYr, landV); } finally { memoCheck.fresh = false; }
+      if (!Object.is(v, hit.v)) {
+        // which key missed an input: this one, or the street quote's under it
+        const game = lineRoomNow(s, r, aum, noiYr, landV);
+        throw new Error(`MEMO_CHECK lineRoom ${r.id} month ${s.month}: remembered ${hit.v}, worked out ${v}${Object.is(game, hit.v) ? " (the street's quote memo gave the remembered one)" : ""}`);
+      }
     }
     return hit.v;
   }
@@ -5055,7 +5062,8 @@ export function lineRoom(s: GameState, r: Rival, aum: number, noiYr: number, lan
  * bank's reads (rivalDebt.ts lineDeskInputs) and the street's (debt.ts
  * streetInputs). A firm whose key moved is asked fresh. Dropped as the month closes
  * (forgetRivalViews). test/memo-purity.mjs MEMO_CHECK=1 works every hit out
- * again and fails on any difference (types.ts memoCheck).
+ * again, the street's quotes too, and fails on any difference (types.ts
+ * memoCheck).
  */
 const LINE_ROOM = new WeakMap<GameState, Map<string, { k: unknown[]; v: number }>>();
 const LINE_KEY: unknown[] = [];

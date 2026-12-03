@@ -5534,10 +5534,13 @@ function probeUntagged(s: GameState, key: string, amt: number) {
  * are checked the same way: a room's count of deals in hand (rivals.ts
  * inHandCounts) against each firm's own, and a firm the mandate screen turns
  * away (plans.ts boxAdmits) against its priced plans. `hits` and `misses`
- * count the memo's reads. Off in the game. Nothing here touches the RNG or
- * any number the game reads.
+ * count the memo's reads. `fresh` is set while a hit is worked out again:
+ * the street's own quote memo (debt.ts streetQuote) is not read then, so the
+ * street's part really is worked out again, not read back from a memo keyed
+ * the same way. Off in the game. Nothing here touches the RNG or any number
+ * the game reads.
  */
-export const memoCheck: { on: boolean; hits: number; misses: number } = { on: false, hits: 0, misses: 0 };
+export const memoCheck: { on: boolean; fresh: boolean; hits: number; misses: number } = { on: false, fresh: false, hits: 0, misses: 0 };
 /** Two memo keys are the same read: equal length, and every entry the same value (Object.is: -0 is not 0). */
 export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
   if (a.length !== b.length) return false;

@@ -61,8 +61,10 @@ let k = 0;
 // MEMO_CHECK=1 — THE MONTH'S EXACT MEMOS, CHECKED (competitor rebuild step
 // 6.01). A firm's line room is remembered for the month on every number it
 // reads (rivals.ts lineRoom); a missed input would be a stale read that no
-// identity test sees. In this mode every hit is worked out again and a
-// difference throws, naming the firm and the month (types.ts memoCheck). The
+// identity test sees. In this mode every hit is worked out again, with the
+// street's quote memo under it skipped (debt.ts streetQuote, keyed the same
+// way, so it could hand back the same stale quote), and a difference throws,
+// naming the firm and the month (types.ts memoCheck). The
 // bid rounds' two short cuts are checked too: each room's count of deals in
 // hand (rivals.ts inHandCounts) against the firm's own count, and every firm
 // the mandate screen turns away (plans.ts boxAdmits) against its priced plans.

@@ -29,6 +29,7 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
+import { ensureMinds } from "./firmMind";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
@@ -5807,6 +5808,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
   maybeSuccessorFunds(s, parcels);
   maybeLandFund(s, parcels);
   tickForeignMoney(s);
+  // every firm that came in this month (or from an older save) is founded with a mind (firmMind.ts; no RNG)
+  ensureMinds(s);
   appraiseBooks(s, parcels);
   // fundJobs runs earlier in tickMonth — before tickEcon settles deliveries —
   // so schedule slips and orphans are visible to the space market. Cash draws

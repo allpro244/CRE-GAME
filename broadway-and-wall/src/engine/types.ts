@@ -3495,6 +3495,12 @@ export interface Rival {
    * on saves written before it: those firms act on their style row exactly as
    * before (`paramsOf` in rivals.ts).
    */
+  /**
+   * WHAT THE FIRM IS — its mandate, edge, outlook and people
+   * (COMPETITORS_DATA_MODEL.md; firmMind.ts). Founded the first time the firm
+   * is seen; absent on saves written before it (ensureMinds founds it).
+   */
+  mind?: import("./firmMind").FirmMind;
   sheet?: import("./competitorTraits").Sheet;
   rules?: import("./competitorTraits").Rule[];
   quirks?: import("./competitorTraits").Quirk[];
@@ -4465,6 +4471,8 @@ export interface GameState {
     product?: string; draw?: number;
     /** The spec the developer built to (0..1, 0.5 = market) — see `developerLook`. */
     spec?: number;
+    /** The yield on cost its own pro forma showed the day it broke ground, % (dev.ts breakCityGround): what the Markets card reads as "starts at". */
+    yoc?: number;
     /**
      * The programme, settled at groundbreak. Shops at grade depend on the final
      * floor count and on the demand score of the day, and the pipeline books

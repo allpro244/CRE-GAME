@@ -11,7 +11,6 @@ Updated 2026-10-23. Classic is the only interface; the new shell is shelved (`?u
 
 ## New property file desks (2026-12-03, ui-revamp/DESKS_CONCEPT.md, DESKS_CHECKLIST.md)
 - Done: leasing and operations (the old Rent roll & ops) sit behind the answers on the page. Next, one small PR each: debt, selling, build and site (the showpiece), history.
-- **The city map redraws non-stop after a lease buyout, even with a page open over it.** Measured in a browser with no graphics card: 107 frames in 2 s before, 4 after; 96% of the time in the graphics driver (maplibre `draw`, three.js `setProgram`, `tick` in `src/map/MapView.tsx`); same with the file's own 3D off. The page-open pause (`setPaused`) does not stop it. Find what keeps asking for frames once a building is empty.
 
 ## UI clean-up follow-ups (2026-11-10, ui-revamp/CLEANUP_PLAN.md)
 Done 2026-11-11: letter cards' prose to hover; one rent-vs-market colour rule (above market red, below green, ±10% plain); a held building under construction is one Portfolio row; the Debt table fits at 1366px; your own Deals 12m.

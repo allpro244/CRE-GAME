@@ -32,6 +32,8 @@
 //   TASTE      an agent's private taste in a choice — the Gumbel term of a
 //              logit (random utility, McFadden 1974). That is heterogeneity
 //              the agents have, not a decision taken for them.
+//              And a firm's own character, drawn once when it is founded
+//              (firmMind.ts `founding`): its place in its kind's sourced ranges.
 //   KEEPERS    `void rng(...)`: a draw kept only so the stream does not
 //              re-roll after a coin was replaced. Harmless; delete them in a
 //              batch when the century can be re-baselined.
@@ -76,6 +78,8 @@ function classify(file, code) {
   if (ch && OUTSIDE_CHANNELS.has(ch[1])) return "outside";
   if (/\bvoid\s*\(?\s*(rng|rrange)\b/.test(code)) return "keeper";
   if (/\bgumbel\s*\(/.test(code)) return "taste";
+  // a firm's own character, drawn once when it is founded (firmMind.ts `founding`; CLAUDE.md allows it)
+  if (/\bconst\s+founding\b/.test(code)) return "taste";
   // a draw set against a threshold: rng(s) < p, p > rng(s), rng(s) >= x …
   if (/\b(rng|rrange|marketRng|hash01)\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*[<>]=?/.test(code)
     || /[<>]=?\s*(rng|rrange|marketRng|hash01)\s*\(/.test(code)) return "coin";

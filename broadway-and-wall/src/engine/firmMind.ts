@@ -1,0 +1,386 @@
+// THE FIRM'S MIND — WHAT IT IS (COMPETITORS_DATA_MODEL.md §1-§3, step 2 of
+// COMPETITORS_REBUILD_PLAN.md §14).
+//
+// A firm is a business with somebody's money, not a sheet of 1-100 traits:
+//
+//   MANDATE   whose money (its capital source), the return it prices plans at
+//             and on what basis, its leverage policy, how long the money can
+//             stay, and what it may buy (its box);
+//   EDGE      what it does better or cheaper — its own crews, its leasing
+//             team's record, cheap money. It starts at the market and then
+//             follows the firm's record;
+//   OUTLOOK   how it reads what it has seen (beliefs.ts forms the view itself):
+//             optimist or pessimist, trend-follower or contrarian;
+//   PEOPLE    who runs it. The story, never the behaviour.
+//
+// Every number here is either a sourced range for its kind of money (the rows
+// below) or the firm's own place in that range, DRAWN ONCE WHEN IT IS FOUNDED
+// (`founding`): an agent's own character, which CLAUDE.md allows ("a firm's
+// own character is drawn once when it is founded"). Nothing here draws from
+// the game's RNG stream, so founding a mind cannot re-roll a campaign.
+//
+// Step 2 is the record only: nothing in the engine reads a mind to decide
+// anything yet; the firm's card shows it. Steps 3-6 move the decisions onto
+// it (the plan library, bids, negotiation, the firm's month) and step 10
+// removes the trait sheet and the style tables it replaces.
+import type { BuiltClass, GameState, Rival, RivalStyle } from "./types";
+import { START_YEAR } from "./types";
+import { hash01 } from "./competitorTraits";
+
+// ------------------------------------------------------------------- types
+
+/** Whose money it is. Each row of CAPITAL is one of these. */
+export type CapitalSource =
+  | "pension_sma"      // a separate account run for a pension fund or an insurer
+  | "core_open_end"    // an open-end core fund (NCREIF ODCE type)
+  | "reit_listed"
+  | "reit_nontraded"
+  | "value_add_fund"   // closed-end
+  | "opportunity_fund" // closed-end; distress and heavy repositioning
+  | "family_office"
+  | "syndicator"       // deal-by-deal money raised from private LPs
+  | "private_operator" // a local private owner-operator (individual, family LLC)
+  | "owner_user"       // a company buying its own premises
+  | "merchant_builder" // builds to sell (never houses)
+  | "developer_owner"  // builds to hold
+  | "land_fund"        // banks dirt for the builders
+  | "cross_border";    // sovereign or offshore pension money
+
+/** What a firm's committee prices a plan at. */
+export type TargetBasis = "unlevered" | "levered_irr" | "cost_of_space";
+
+/** The plans a mandate may run (COMPETITORS_DATA_MODEL.md §4). */
+export type PlanKind = "hold" | "lease_up_hold" | "lease_up_sell" | "reposition" | "convert"
+  | "redevelop" | "assemble" | "occupy" | "land_bank" | "buy_debt";
+
+export type BuildMode = "none" | "to_sell" | "to_hold" | "own_use";
+
+export interface Box {
+  /** The classes it may own; null = any. */
+  classes: BuiltClass[] | null;
+  /** Dirt: never, only to build on, or to bank for the builders. */
+  land: "never" | "to_build" | "to_bank";
+  /** The plans its mandate allows. */
+  plans: PlanKind[];
+  /** Whether it will buy a worn or obsolete building (a repositioning mandate), or only standard and better. */
+  worn: boolean;
+}
+
+export type Horizon =
+  | { kind: "indefinite" }
+  | { kind: "closed_end"; vintageM: number; investEndM: number; endM: number };
+
+export interface Person {
+  name: string;
+  role: string;
+  born: number;   // calendar year
+  /** One line: where they came from. Display only. */
+  from: string;
+}
+
+export interface FirmMind {
+  v: 1;
+  capital: CapitalSource;
+  basis: TargetBasis;
+  /** Its own required return over the loan index, points a year, on `basis`. */
+  premiumPp: number;
+  /** The leverage it runs at and the most it will ever carry (LTV, or LTC for a builder). */
+  ltvTarget: number;
+  ltvMax: number;
+  /** How long it means to hold a deal, years; null = no planned exit. */
+  holdYears: number | null;
+  horizon: Horizon;
+  build: BuildMode;
+  box: Box;
+  edge: Edge;
+  outlook: { optimism: number; extrapolation: number };
+  people: Person[];
+  foundedM: number;
+}
+
+export interface Edge {
+  /** Its own crews: its hard cost against a general contractor's quote (1 = the GC's price). */
+  buildCost: number;
+  /** Its leasing team's record against the market: months to let and the rent it signs (1 = market). Moves with the record (step 9). */
+  leaseMonths: number;
+  leaseRent: number;
+}
+
+// -------------------------------------------------------- the sourced rows
+
+interface CapitalRow {
+  label: string;
+  basis: TargetBasis;
+  /**
+   * The required return over the loan index, points [lo, hi]. The industry
+   * quotes targets as returns; this is the quoted target less the ten-year
+   * Treasury when the survey was taken, so a firm's hurdle moves with rates
+   * (risk premia, not absolute returns, are the stable quantity: Duarte &
+   * Rosa 2015). [D: the targets in each row's comment less a 2.5-4% ten-year,
+   * 2015-2023.]
+   */
+  premium: [number, number];
+  /** LTV (LTC for builders): the target range and the ceiling. */
+  ltv: [number, number, number];
+  /** Planned hold, years; null = indefinite. */
+  hold: [number, number] | null;
+  /** A closed-end vehicle: [investment period, life], years; null = evergreen. */
+  life: [number, number] | null;
+  build: BuildMode;
+  plans: PlanKind[];
+  land: Box["land"];
+  worn: boolean;
+}
+
+const INCOME: PlanKind[] = ["hold", "lease_up_hold"];
+/**
+ * ONE ROW PER KIND OF MONEY. Sources, by row:
+ *  - pension / insurer separate accounts and open-end core funds: core
+ *    targets 6-7.5% unlevered (NCREIF Fund Index ODCE long-run returns; PREA
+ *    Investor Intentions Survey); ODCE leverage 20-25%, policy ceiling 35%
+ *    (NCREIF ODCE fund leverage disclosures; NCREIF/Townsend style
+ *    definitions: core <= 30%) [S~].
+ *  - listed REITs: implied unlevered cost of capital ~6.5-8% (Green Street
+ *    implied cap rates); debt 30-40% of assets, covenant 60% (Nareit
+ *    T-Tracker; unsecured bond covenants) [S~]. Non-traded REITs lever more,
+ *    ~45-50% (Robert A. Stanger) [S~].
+ *  - value-add funds: 11-15% levered IRR, 55-65% LTV, 3-4 year investment
+ *    period in an 8-10 year life (PREA; Preqin fund terms; NCREIF/Townsend:
+ *    value-add 30-70% leverage) [S~].
+ *  - opportunity funds: 17-20%+ levered IRR, 60-75% LTV (same sources) [S~].
+ *  - family offices: real estate targets 6-9% with modest leverage, patient
+ *    (UBS Global Family Office Report 2023) [S~].
+ *  - syndicators: LP preferred return 7-8% plus a sponsor promote, a deal IRR
+ *    of 13-18% at 65-75% LTV, 5-7 year holds (syndication offering terms,
+ *    2015-2022) [S~].
+ *  - private owner-operators: local landlords on bank debt at 60-75% LTV,
+ *    levered cash-on-cash and IRR expectations of 10-14% [S~: community bank
+ *    CRE lending norms, FDIC 2019].
+ *  - owner-users: their own company's cost of capital, ~8-10% nominal
+ *    (Damodaran, cost of capital by sector, 2023), on SBA 504 structures to
+ *    90% LTV (SBA 504: 50% bank, 40% CDC, 10% borrower) [S].
+ *  - merchant builders: 15-25% profit on cost, an 18-25% levered IRR, 55-70%
+ *    of cost borrowed (NAIOP development surveys; bank construction LTC) [S~].
+ *  - developers that hold: a yield on cost 1-2 points over the exit cap
+ *    (development spread), 55-65% LTC [S~: NAIOP].
+ *  - land funds: 15-20% levered over an 8-12 year life with little debt
+ *    (land fund offering terms) [S~].
+ *  - cross-border: buying safety in gateway markets at 4.5-6.5% unlevered,
+ *    lightly levered (MSCI Real Capital Analytics cross-border reports) [S~].
+ */
+const CAPITAL: Record<CapitalSource, CapitalRow> = {
+  pension_sma:      { label: "pension and insurance separate account", basis: "unlevered", premium: [2.5, 3.5], ltv: [0.00, 0.30, 0.35], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
+  core_open_end:    { label: "open-end core fund", basis: "unlevered", premium: [3.0, 4.0], ltv: [0.20, 0.30, 0.35], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
+  reit_listed:      { label: "listed REIT", basis: "unlevered", premium: [3.0, 4.5], ltv: [0.30, 0.40, 0.60], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop"], land: "to_build", worn: false },
+  reit_nontraded:   { label: "non-traded REIT", basis: "unlevered", premium: [3.0, 4.5], ltv: [0.40, 0.50, 0.60], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
+  value_add_fund:   { label: "value-add fund", basis: "levered_irr", premium: [8.0, 11.0], ltv: [0.55, 0.65, 0.70], hold: [3, 5], life: [3.5, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "hold"], land: "to_build", worn: true },
+  opportunity_fund: { label: "opportunity fund", basis: "levered_irr", premium: [13.0, 16.0], ltv: [0.60, 0.75, 0.80], hold: [3, 5], life: [3.5, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "redevelop", "buy_debt"], land: "to_build", worn: true },
+  family_office:    { label: "family office", basis: "unlevered", premium: [3.0, 5.0], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop", "land_bank"], land: "to_build", worn: true },
+  syndicator:       { label: "syndicator", basis: "levered_irr", premium: [10.0, 14.0], ltv: [0.60, 0.75, 0.80], hold: [5, 7], life: null, build: "none", plans: ["lease_up_sell", "reposition", "hold"], land: "never", worn: true },
+  private_operator: { label: "private owner-operator", basis: "levered_irr", premium: [7.0, 11.0], ltv: [0.50, 0.75, 0.80], hold: null, life: null, build: "none", plans: [...INCOME, "reposition"], land: "never", worn: true },
+  owner_user:       { label: "owner-occupier", basis: "cost_of_space", premium: [4.0, 6.0], ltv: [0.50, 0.90, 0.90], hold: null, life: null, build: "own_use", plans: ["occupy", "hold"], land: "to_build", worn: true },
+  merchant_builder: { label: "merchant builder", basis: "levered_irr", premium: [14.0, 20.0], ltv: [0.55, 0.70, 0.75], hold: [1, 3], life: null, build: "to_sell", plans: ["redevelop", "assemble", "lease_up_sell"], land: "to_build", worn: true },
+  developer_owner:  { label: "developer that holds", basis: "unlevered", premium: [4.0, 5.5], ltv: [0.55, 0.65, 0.70], hold: null, life: null, build: "to_hold", plans: ["redevelop", "assemble", "lease_up_hold", "hold"], land: "to_build", worn: true },
+  land_fund:        { label: "land fund", basis: "levered_irr", premium: [12.0, 16.0], ltv: [0.00, 0.35, 0.40], hold: [4, 10], life: [4, 10], build: "none", plans: ["land_bank"], land: "to_bank", worn: false },
+  cross_border:     { label: "cross-border investor", basis: "unlevered", premium: [2.0, 3.5], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
+};
+export const capitalRow = (c: CapitalSource) => CAPITAL[c];
+
+/**
+ * A GENERAL CONTRACTOR'S FEE, which a builder with its own crews does not
+ * pay: 3-6% of hard cost for the GC's overhead and profit (RSMeans, 2023;
+ * AGC surveys of GC fees) [S~]. A firm with its own construction arm prices
+ * its own schemes that much cheaper — that is its edge, and its record moves
+ * it from there.
+ */
+const GC_FEE: [number, number] = [0.03, 0.06];
+
+// ------------------------------------------- the roster today, as businesses
+
+/**
+ * WHAT EACH OF TODAY'S FIRMS IS, read off what it was cast as (its profile,
+ * or its style). Each named profile is a real kind of shop, and this is the
+ * kind of money that runs one. A REIT profile also fixes its sector.
+ */
+const PROFILE_SOURCE: Partial<Record<string, CapitalSource>> = {
+  trophy: "developer_owner", ego: "developer_owner", merchant: "merchant_builder", industrialEdge: "developer_owner",
+  rentalBuilder: "developer_owner", placemaker: "developer_owner", assembler: "merchant_builder", bts: "developer_owner",
+  converter: "opportunity_fund", core: "core_open_end", officeReit: "reit_listed", retailReit: "reit_listed",
+  residentialReit: "reit_listed", industrialReit: "reit_listed", dynasty: "family_office", foreignTrophy: "cross_border",
+  ownerUser: "owner_user", highStreet: "core_open_end", netLease: "core_open_end", neighbourhood: "family_office",
+  expander: "owner_user", vulture: "opportunity_fund", loanToOwn: "opportunity_fund", flipper: "value_add_fund",
+  valueAdd: "value_add_fund", contrarian: "core_open_end", landBanker: "land_fund", raider: "opportunity_fund",
+  slumlord: "private_operator", preservationist: "family_office", spinout: "value_add_fund",
+};
+const STYLE_SOURCE: Record<RivalStyle, CapitalSource> = {
+  core: "core_open_end", opportunistic: "opportunity_fund", developer: "developer_owner", family: "family_office",
+  merchant: "merchant_builder", pe: "value_add_fund", reit: "reit_listed", vulture: "opportunity_fund",
+  owneruser: "owner_user", foreign: "cross_border", slumlord: "private_operator",
+};
+const PROFILE_CLASSES: Partial<Record<string, BuiltClass[]>> = {
+  officeReit: ["office"], retailReit: ["retail"], residentialReit: ["multifamily"], industrialReit: ["industrial"],
+  industrialEdge: ["industrial"], rentalBuilder: ["multifamily"], highStreet: ["retail"], netLease: ["retail", "industrial", "office"],
+  slumlord: ["multifamily", "retail"],
+};
+/** An insurer or a pension fund by name is a separate account, not a commingled fund. */
+const SMA_NAME = /\b(Mutual|Life|Assurance|Pension|Insurance|Employees)\b/;
+
+// ---------------------------------------------------------------- founding
+
+/** The firm's own place in a range, drawn once at founding (its character, not a decision). */
+const founding = (s: Pick<GameState, "seed">, id: string, what: string) => hash01(`${s.seed}:mind:${id}:${what}`);
+const lerp = (u: number, [lo, hi]: [number, number]) => lo + (hi - lo) * u;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+/** The capital source a firm of today's roster runs on. */
+export function sourceOf(r: Pick<Rival, "style" | "profile" | "name" | "builderProf">): CapitalSource {
+  if (r.profile && PROFILE_SOURCE[r.profile]) {
+    const c = PROFILE_SOURCE[r.profile]!;
+    return c === "core_open_end" && SMA_NAME.test(r.name) ? "pension_sma" : c;
+  }
+  const c = STYLE_SOURCE[r.style] ?? "private_operator";
+  return c === "core_open_end" && SMA_NAME.test(r.name) ? "pension_sma" : c;
+}
+
+/** Found a mind for a firm: its kind of money's row, and its own place in each range. */
+export function foundMind(s: Pick<GameState, "seed" | "month">, r: Rival): FirmMind {
+  const capital = sourceOf(r);
+  const row = CAPITAL[capital];
+  const u = (k: string) => founding(s, r.id, k);
+  const classes = (r.profile && PROFILE_CLASSES[r.profile]) ?? null;
+  // A fund that already has a clock keeps it; a new closed-end vehicle starts one.
+  let horizon: Horizon = { kind: "indefinite" };
+  if (row.life) {
+    const vintageM = r.fundM ?? r.bornM ?? s.month;
+    const endM = r.fundEndM ?? vintageM + Math.round(12 * row.life[1]);
+    horizon = { kind: "closed_end", vintageM, investEndM: vintageM + Math.round(12 * row.life[0]), endM };
+  }
+  const ownCrews = row.build === "to_sell" || row.build === "to_hold";
+  return {
+    v: 1,
+    capital,
+    basis: row.basis,
+    premiumPp: r2(lerp(u("premium"), row.premium)),
+    // its leverage today is what it carries; the ceiling is its kind's
+    ltvTarget: r2(Math.min(row.ltv[2], r.targetLtv ?? lerp(u("ltv"), [row.ltv[0], row.ltv[1]]))),
+    ltvMax: row.ltv[2],
+    holdYears: row.hold ? Math.round(lerp(u("hold"), row.hold)) : null,
+    horizon,
+    build: row.build,
+    box: { classes, land: row.land, plans: row.plans.slice(), worn: row.worn },
+    edge: {
+      buildCost: ownCrews ? r2(1 - lerp(u("crews"), GC_FEE)) : 1,
+      leaseMonths: 1,
+      leaseRent: 1,
+    },
+    outlook: {
+      // its disposition, drawn once: optimism shifts the level of the rent it
+      // believes (points of rent), extrapolation is how much of the trend it
+      // has seen it carries forward (-1 contrarian .. +1 trend-follower).
+      // Sized in step 4 from the spread of forecasters (PwC/RERC survey
+      // dispersion); stored here as the firm's place in that spread, a z-score.
+      optimism: r2(z(u("optimism"))),
+      extrapolation: r2(Math.max(-1, Math.min(1, u("extrapolation") * 2 - 1))),
+    },
+    people: principals(s, r, capital),
+    foundedM: r.bornM ?? s.month,
+  };
+}
+
+/** A standard normal from a uniform, by the inverse CDF (Acklam's rational approximation) [M]. */
+function z(u: number): number {
+  const p = Math.min(1 - 1e-9, Math.max(1e-9, u));
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const q0 = Math.sqrt(-2 * Math.log(Math.min(p, 1 - p)));
+  if (p < 0.02425) return (((((c[0] * q0 + c[1]) * q0 + c[2]) * q0 + c[3]) * q0 + c[4]) * q0 + c[5]) / ((((d[0] * q0 + d[1]) * q0 + d[2]) * q0 + d[3]) * q0 + 1);
+  if (p > 1 - 0.02425) return -(((((c[0] * q0 + c[1]) * q0 + c[2]) * q0 + c[3]) * q0 + c[4]) * q0 + c[5]) / ((((d[0] * q0 + d[1]) * q0 + d[2]) * q0 + d[3]) * q0 + 1);
+  const q = p - 0.5, t = q * q;
+  return (((((a[0] * t + a[1]) * t + a[2]) * t + a[3]) * t + a[4]) * t + a[5]) * q / (((((b[0] * t + b[1]) * t + b[2]) * t + b[3]) * t + b[4]) * t + 1);
+}
+
+/** Every living firm has a mind: founded the first time it is seen (a new firm, or one from an older save). No RNG. */
+export function ensureMinds(s: GameState): void {
+  for (const r of s.rivals ?? []) if (!r.mind) r.mind = foundMind(s, r);
+}
+
+export const mindOf = (s: Pick<GameState, "seed" | "month">, r: Rival): FirmMind => r.mind ?? foundMind(s, r);
+
+// ------------------------------------------------------------------ people
+
+const GIVEN = ["Mara", "Dev", "Ruth", "Tomas", "Anika", "Colm", "Iris", "Jonah", "Lucia", "Henrik", "Nadia", "Owen",
+  "Priya", "Samir", "Theo", "Vera", "Will", "Yara", "Elias", "Greta", "Imran", "Joan", "Kofi", "Lena", "Marcus", "Noor"];
+const SURNAME = ["Ellison", "Shah", "Okafor", "Lindqvist", "Marchetti", "Brennan", "Castillo", "Draper", "Ferreira",
+  "Galbraith", "Holm", "Ibarra", "Kowalski", "Lachance", "Moreau", "Nakamura", "Osei", "Pryor", "Quint", "Rasmussen",
+  "Sato", "Thorne", "Underhill", "Varga", "Whitlock", "Zeller"];
+const ROLES: Record<CapitalSource, [string, string]> = {
+  pension_sma: ["Head of Real Estate", "Portfolio Manager"],
+  core_open_end: ["Fund Manager", "Head of Acquisitions"],
+  reit_listed: ["Chief Executive", "Chief Investment Officer"],
+  reit_nontraded: ["Chief Executive", "Head of Acquisitions"],
+  value_add_fund: ["Managing Partner", "Head of Acquisitions"],
+  opportunity_fund: ["Managing Partner", "Head of Workouts"],
+  family_office: ["Principal", "Chief Investment Officer"],
+  syndicator: ["Sponsor", "Head of Asset Management"],
+  private_operator: ["Owner", "Property Manager"],
+  owner_user: ["Chief Financial Officer", "Head of Facilities"],
+  merchant_builder: ["Founder", "Head of Construction"],
+  developer_owner: ["Founder", "Head of Development"],
+  land_fund: ["Managing Partner", "Head of Entitlements"],
+  cross_border: ["Head of US Real Estate", "Asset Manager"],
+};
+const FROM: Record<CapitalSource, string[]> = {
+  pension_sma: ["ran a state pension's property book", "came up through an insurer's mortgage desk", "an appraiser before the fund hired them"],
+  core_open_end: ["a portfolio manager at a larger core fund", "came from an investment bank's real estate group", "a leasing director turned fund manager"],
+  reit_listed: ["ran a REIT's acquisitions", "an equity analyst covering REITs", "built the company's first portfolio"],
+  reit_nontraded: ["sold the shares before running the buying", "ran a sponsor's acquisitions", "came from a broker-dealer"],
+  value_add_fund: ["left a large fund to start this one", "a turnaround specialist", "came from a brokerage's capital markets team"],
+  opportunity_fund: ["worked out loans in the last bust", "a distressed-debt trader", "bought from receivers for a decade"],
+  family_office: ["second generation in the family firm", "ran the family's operating business before its property", "married into the family that founded it"],
+  syndicator: ["a broker who started raising money from clients", "built a following of local investors", "an operator who went into syndication"],
+  private_operator: ["bought a first building with a partner's loan", "inherited two buildings and kept buying", "a contractor who kept what they built"],
+  owner_user: ["runs the company's finances", "came up through the operating business", "brought the company's first owned premises"],
+  merchant_builder: ["a site superintendent who went out alone", "ran a contractor's estimating desk", "built for others before building to sell"],
+  developer_owner: ["a planner who crossed to the private side", "built the family's first tower", "a project manager for a larger developer"],
+  land_fund: ["an entitlement lawyer", "assembled sites for builders", "a planner who knows every board"],
+  cross_border: ["sent from the home office to buy", "ran the fund's European buying", "came from a sovereign fund's direct team"],
+};
+
+function principals(s: Pick<GameState, "seed" | "month">, r: Rival, c: CapitalSource): Person[] {
+  const yr = START_YEAR + Math.floor(Math.max(0, r.bornM ?? s.month) / 12);
+  const out: Person[] = [];
+  const founderSur = r.founder?.split(" ").slice(-1)[0];
+  for (let i = 0; i < 2; i++) {
+    const u = (k: string) => founding(s, r.id, `p${i}:${k}`);
+    const given = r.founder && i === 0 ? r.founder.split(" ")[0] : GIVEN[Math.floor(u("g") * GIVEN.length)];
+    const sur = founderSur && i === 0 ? founderSur : SURNAME[Math.floor(u("s") * SURNAME.length)];
+    // display only: a principal in mid-career when the firm was founded [K]
+    const age = 38 + Math.floor(u("a") * 22);
+    const fr = FROM[c];
+    out.push({ name: `${given} ${sur}`, role: ROLES[c][i], born: yr - age, from: fr[Math.floor(u("f") * fr.length)] });
+  }
+  return out;
+}
+
+// ----------------------------------------------------------------- reading
+
+const CLASS_WORD: Record<BuiltClass, string> = { office: "office", retail: "retail", multifamily: "apartments", industrial: "industrial" };
+const PLAN_WORD: Record<PlanKind, string> = {
+  hold: "hold for income", lease_up_hold: "lease up and hold", lease_up_sell: "lease up and sell", reposition: "reposition",
+  convert: "convert to another use", redevelop: "tear down and build", assemble: "assemble sites", occupy: "occupy",
+  land_bank: "bank land", buy_debt: "buy debt and distress",
+};
+export const planWord = (p: PlanKind) => PLAN_WORD[p];
+export const capitalLabel = (c: CapitalSource) => CAPITAL[c].label;
+
+/** "Core-plus fund · targets 3.4 points over the loan index unlevered · 25% LTV, 35% at most · holds indefinitely" */
+export function mandateLine(m: FirmMind, indexRate?: number): string {
+  const row = CAPITAL[m.capital];
+  const what = m.box.classes ? m.box.classes.map((k) => CLASS_WORD[k]).join(" and ") : "any class";
+  const tgt = indexRate !== undefined ? `${(indexRate + m.premiumPp).toFixed(1)}%` : `${m.premiumPp.toFixed(1)} points over the loan index`;
+  const basis = m.basis === "unlevered" ? "unlevered" : m.basis === "levered_irr" ? "levered IRR" : "its cost of space";
+  const hold = m.holdYears === null ? "no planned exit" : `${m.holdYears}-year holds`;
+  return `${row.label[0].toUpperCase()}${row.label.slice(1)} · ${what} · targets ${tgt} ${basis} · ${Math.round(m.ltvTarget * 100)}% LTV, ${Math.round(m.ltvMax * 100)}% at most · ${hold}`;
+}

@@ -31,7 +31,8 @@ and is shipped as one HTML file (`playable/`). **Classic is the
 interface players get** (rail in `src/ui/TopBar.tsx`, desks in `src/ui/desks.ts`,
 pages in `src/ui/panels/`; a deed you own opens the property file in
 `src/ui/panels/file/`, the classic property file for owned deeds was removed
-2026-12-03); the new shell in `src/ui/next/` is shelved (owner,
+2026-12-03; a building or lot you do not own opens the buying file,
+`src/ui/panels/file/Buy.tsx`, and only houses keep `PropertyPage`); the new shell in `src/ui/next/` is shelved (owner,
 2026-10-23) and opens only with `?ui=next` — its tables are reused inside Classic.
 UI rules and the clean-up record: `ui-revamp/CLEANUP_PLAN.md`. The engine (`src/engine/`), the city
 generator (`src/citygen/`, including the region map) and the UI are all

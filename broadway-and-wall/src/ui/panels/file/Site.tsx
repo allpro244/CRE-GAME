@@ -210,12 +210,14 @@ function step(v: number, lo: number, hi: number): number {
 
 // ---------------------------------------------------------------- the stage
 
-export function SiteStage({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
+export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; game: GameState; parcels: ParcelTable; mine?: boolean }) {
   const ctx = useContext(SiteCtx)!;
-  const block = useBlock(game, parcels, f.bbl);
+  const block = useBlock(game, parcels, bbl);
   const [hot, setHot] = useState<string | null>(null);
   const svg = useRef<SVGSVGElement | null>(null);
-  const { eligible } = useAssembleCandidates(game, parcels, useStore((s) => s.adjacency), f.bbl);
+  const cands = useAssembleCandidates(game, parcels, useStore((s) => s.adjacency), bbl);
+  // a lot you do not own has nothing to fold in yet
+  const eligible = mine ? cands.eligible : [];
   const canJoin = new Set(eligible.map((x) => x.bbl));
   if (!block) return <div className="pf-site"><div className="pf-dim pf-quiet">The city drawing for this block is not loaded.</div></div>;
   const { lots, W, H, mPerPx } = block;

@@ -673,3 +673,137 @@
 .pf-fr-h text { fill: var(--pf-inv); font-size: 11px; font-weight: 700; font-family: var(--mono); }
 .pf-fr-h circle { fill: var(--pf-card); stroke: var(--ink); stroke-width: 2; }
 .pf-fr:hover .pf-fr-h rect, .pf-fr.dragging .pf-fr-h rect { fill: var(--gold); }
+
+/* ---------------------------------------------------------------- the buying file (Buy.tsx) */
+.pf-vitals-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pf-tag { font-family: var(--sans, inherit); font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 0 5px; border-radius: 6px; border: 1px dashed var(--ink-dim); color: var(--ink-dim); vertical-align: 1px; margin-left: 3px; }
+.pf-tag-known { border: 1px solid var(--teal); color: var(--teal); }
+.pf-buy-seller { font-family: var(--serif); font-size: 16px; font-weight: 650; white-space: normal; display: block; line-height: 1.15; letter-spacing: 0; }
+.pf-buy-fill { width: 46px; height: 46px; border-radius: 6px; background: var(--pf-soft); position: relative; overflow: hidden; display: flex; align-items: flex-end; flex: none; }
+.pf-buy-fill > div { height: 100%; background: color-mix(in srgb, var(--teal) 70%, transparent); }
+.pf-buy-hint { font-size: 11.5px; }
+.pf-buy-stage { gap: 10px; }
+.pf-buy-sec { border-top: 1px solid var(--pf-line); padding-top: 10px; }
+.pf-buy-site { border-top: 1px solid var(--pf-line); padding-top: 8px; }
+
+/* the price line */
+.pf-bpl { display: flex; flex-direction: column; gap: 4px; user-select: none; }
+.pf-bpl-svg { width: 100%; height: auto; display: block; cursor: ew-resize; touch-action: none; outline: none; border-radius: 6px; }
+.pf-bpl-svg.locked { cursor: default; }
+.pf-bpl-svg:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
+.pf-bpl-reach { fill: var(--pf-bar); }
+.pf-bpl-ap { fill: color-mix(in srgb, var(--teal) 22%, transparent); stroke: var(--teal); stroke-width: 1; }
+.pf-bpl-apmid { stroke: var(--teal); stroke-width: 2; }
+.pf-bpl-close { fill: color-mix(in srgb, var(--gold) 28%, transparent); stroke: var(--gold); stroke-width: 1; }
+.pf-bpl-basis { stroke: var(--danger); stroke-width: 2; stroke-dasharray: 3 2; }
+.pf-bpl-ask { stroke: var(--ink); stroke-width: 2; }
+.pf-bpl-lbl { font-size: 11px; fill: var(--ink-dim); }
+.pf-bpl-lbl-ask { fill: var(--ink); font-weight: 650; }
+.pf-bpl-lbl-them { fill: var(--danger); font-weight: 650; }
+.pf-bpl-tick { font-size: 10.5px; fill: var(--ink-dim); font-family: var(--mono); }
+.pf-bpl-gap { stroke: var(--danger); stroke-width: 3; opacity: 0.45; }
+.pf-bpl-them { fill: var(--danger); stroke: var(--pf-card); stroke-width: 2; }
+.pf-bpl-you { fill: var(--teal); stroke: var(--pf-card); stroke-width: 2; }
+.pf-bpl-handle line { stroke: var(--ink); stroke-width: 2; }
+.pf-bpl-handle circle { fill: var(--ink); stroke: var(--pf-card); stroke-width: 3; }
+.pf-bpl-svg:not(.locked):hover .pf-bpl-handle circle { fill: var(--gold); }
+.pf-bpl-you-row { display: flex; align-items: center; gap: 10px; font-size: 12px; flex-wrap: wrap; }
+.pf-bpl-input { font-family: var(--mono); font-size: 15px; font-weight: 700; width: 150px; padding: 3px 8px; border: 1px solid var(--pf-line); border-radius: 6px; background: var(--pf-card); color: var(--ink); }
+.pf-bpl-input:focus { outline: 2px solid var(--gold); outline-offset: 0; }
+
+/* what the price buys */
+.pf-buy-read { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.pf-buy-read-k { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pf-buy-read-k > div { background: var(--pf-card); border: 1px solid var(--pf-line); border-radius: 8px; padding: 6px 9px; display: flex; flex-direction: column; min-width: 0; }
+.pf-buy-read-k span { font-size: 11px; color: var(--ink-dim); }
+.pf-buy-read-k b { font-family: var(--mono); font-size: 17px; }
+.pf-buy-read-k em { font-style: normal; font-size: 10.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-buy-cash { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.pf-buy-cash-h, .pf-buy-cash-k { display: flex; justify-content: space-between; gap: 8px; }
+.pf-buy-cash-k { color: var(--ink-dim); font-family: var(--mono); font-size: 10.5px; }
+.pf-buy-bar { position: relative; height: 12px; border-radius: 6px; background: var(--pf-soft); border: 1px solid var(--pf-line); }
+.pf-buy-bar-have { height: 100%; border-radius: 6px 0 0 6px; background: color-mix(in srgb, var(--teal) 55%, transparent); }
+.pf-buy-bar-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+.pf-buy-bar-mark2 { background: var(--gold); }
+
+/* three futures */
+.pf-fut { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pf-fut-1 { grid-template-columns: minmax(0, 1fr); }
+.pf-fut-c { background: var(--pf-card); border: 1px solid var(--pf-line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pf-fut-c.on { border-color: var(--teal); box-shadow: inset 0 3px 0 var(--teal); }
+.pf-fut-t { font-size: 12px; font-weight: 650; }
+.pf-fut-v { font-family: var(--mono); font-size: 20px; font-weight: 700; }
+.pf-fut-k { font-size: 11px; color: var(--ink-dim); }
+.pf-fut-s { font-size: 11px; color: var(--ink-dim); margin-top: 3px; line-height: 1.35; }
+
+/* why this price */
+.pf-wf { display: flex; flex-direction: column; gap: 3px; }
+.pf-wf-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 92px; gap: 8px; align-items: center; font-size: 11.5px; padding: 2px 4px; border-radius: 5px; }
+.pf-wf-row.on { background: var(--pf-soft); }
+.pf-wf-k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-wf-track { position: relative; height: 12px; }
+.pf-wf-bar { position: absolute; top: 1px; bottom: 1px; border-radius: 3px; }
+.pf-wf-bar.lvl { background: var(--pf-bar); }
+.pf-wf-bar.pos { background: var(--teal); }
+.pf-wf-bar.neg { background: var(--danger); opacity: 0.8; }
+.pf-wf-px { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); }
+.pf-wf-v { font-family: var(--mono); text-align: right; }
+
+/* against what you own */
+.pf-sc { width: 100%; height: auto; display: block; }
+.pf-sc-axis { stroke: var(--pf-line); stroke-width: 1; }
+.pf-sc-mine { fill: color-mix(in srgb, var(--teal) 60%, transparent); stroke: var(--pf-card); stroke-width: 2; cursor: pointer; }
+.pf-sc-this circle { fill: var(--gold); stroke: var(--pf-card); stroke-width: 2; }
+.pf-lg-mine { background: color-mix(in srgb, var(--teal) 60%, transparent); border-radius: 50% !important; }
+.pf-lg-this { background: var(--gold); border-radius: 50% !important; }
+
+/* the steps card */
+.pf-buy-steps { gap: 10px; }
+.pf-buy-notes { display: flex; flex-direction: column; gap: 4px; }
+.pf-buy-note { font-size: 11.5px; line-height: 1.4; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--gold) 10%, transparent); border-left: 3px solid var(--gold); }
+.pf-buy-act { display: flex; flex-direction: column; gap: 8px; }
+.pf-buy-say { font-size: 12.5px; line-height: 1.45; }
+.pf-buy-small { font-size: 11px; line-height: 1.4; }
+.pf-buy-check { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+.pf-buy-talk { display: flex; flex-direction: column; gap: 3px; background: var(--pf-soft); border-radius: 8px; padding: 8px 10px; }
+.pf-buy-talk-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; align-items: center; }
+.pf-buy-talk-row span { color: var(--ink-dim); }
+.pf-buy-talk-row b { font-family: var(--mono); }
+.pf-dots { display: inline-flex; gap: 4px; }
+.pf-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink); }
+.pf-dots i.used { background: var(--ink); }
+.pf-buy-levers { display: flex; flex-direction: column; gap: 6px; }
+
+/* the money */
+.pf-fin { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--pf-line); padding-top: 10px; }
+.pf-fin-h { margin: 0; }
+.pf-bstack { display: flex; height: 30px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--pf-card); }
+.pf-bstack > div { display: flex; align-items: center; justify-content: center; min-width: 4px; transition: width 0.12s; }
+.pf-bstack span { font-family: var(--mono); font-size: 11px; white-space: nowrap; overflow: hidden; padding: 0 6px; }
+.pf-bstack-debt { background: #c98f78; color: #2b1a12; }
+.pf-bstack-dep { background: var(--pf-bar); }
+.pf-bstack-eq { background: var(--teal); color: #fff; }
+.pf-bstack-eq.short { background: repeating-linear-gradient(135deg, var(--danger) 0 5px, color-mix(in srgb, var(--danger) 55%, transparent) 5px 9px); }
+.pf-lg-debt { background: #c98f78; }
+.pf-lg-dep { background: var(--pf-bar); }
+.pf-lg-eq { background: var(--teal); }
+.pf-chips { display: flex; flex-direction: column; gap: 4px; }
+.pf-chip-btn { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; text-align: left; font: inherit; font-size: 12px; padding: 5px 9px; border-radius: 7px; border: 1px solid var(--pf-line); background: var(--pf-card); color: var(--ink); cursor: pointer; }
+.pf-chip-btn b { font-weight: 650; }
+.pf-chip-btn span { font-family: var(--mono); font-size: 11px; color: var(--ink-dim); grid-column: 1 / -1; }
+.pf-chip-btn em { font-style: normal; font-size: 11px; grid-row: 1; grid-column: 2; }
+.pf-chip-btn:hover:not(:disabled) { border-color: var(--gold); }
+.pf-chip-btn.on { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); }
+.pf-chip-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.pf .pf-warn { color: var(--warning); }
+.pf-fin-lev { display: flex; flex-direction: column; gap: 2px; }
+.pf-fin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; font-size: 12px; }
+.pf-fin-grid > div { display: flex; justify-content: space-between; gap: 6px; }
+.pf-fin-grid span { color: var(--ink-dim); }
+.pf-fin-grid b { font-family: var(--mono); font-weight: 600; text-align: right; }
+.pf-fin-wide { grid-column: 1 / -1; }
+
+@container pf (max-width: 760px) {
+  .pf-buy-read, .pf-fut { grid-template-columns: minmax(0, 1fr); }
+  .pf-vitals-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

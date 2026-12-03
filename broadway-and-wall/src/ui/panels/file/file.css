@@ -1,13 +1,12 @@
 /* THE NEW PROPERTY FILE (panels/file/). Its own classes, all `pf-`, so nothing
    here can restyle the classic file. Colours are the game's own tokens. */
 
-.pf-try { display: flex; justify-content: flex-end; margin: 0 0 8px; }
 
 /* THE FILE'S OWN COLOURS, day and night. Surfaces, lines and text are the
    game's tokens (ui/system/tokens.css), so they turn with the theme; the
    drawing's paper, hatches and gaps are set here for both. The drawer is
    portalled out of .pf, so it is named too. */
-.pf, .pf-drawer-back, .pf-try {
+.pf, .pf-drawer-back {
   --pf-card: var(--surface-1, #fff);
   --pf-inv: var(--surface-1, #fff);
   --pf-line: color-mix(in srgb, var(--ink) 15%, transparent);
@@ -22,7 +21,7 @@
   --pf-3d-road: #b4b2ab; --pf-3d-lot: #d9d4c7; --pf-3d-mass: #efede8; --pf-3d-line: #5f5846; --pf-3d-pale: #f6f2e6;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .pf, :root:not([data-theme="light"]) .pf-drawer-back, :root:not([data-theme="light"]) .pf-try {
+  :root:not([data-theme="light"]) .pf, :root:not([data-theme="light"]) .pf-drawer-back {
     --pf-stage: linear-gradient(to bottom, #1d2229, #1a1d22 58%, #1f1e1b);
     --pf-gap: #14161a; --pf-edge: #a8a396; --pf-street: #2a2e35;
     --pf-lot: #33312b; --pf-lot-line: #4a463c; --pf-dirt: #3a372f;
@@ -33,7 +32,7 @@
   --pf-3d-road: #3a3d42; --pf-3d-lot: #55524a; --pf-3d-mass: #6a6e75; --pf-3d-line: #cfc9b8; --pf-3d-pale: #2a2d33;
   }
 }
-:root[data-theme="dark"] .pf, :root[data-theme="dark"] .pf-drawer-back, :root[data-theme="dark"] .pf-try {
+:root[data-theme="dark"] .pf, :root[data-theme="dark"] .pf-drawer-back {
   --pf-stage: linear-gradient(to bottom, #1d2229, #1a1d22 58%, #1f1e1b);
   --pf-gap: #14161a; --pf-edge: #a8a396; --pf-street: #2a2e35;
   --pf-lot: #33312b; --pf-lot-line: #4a463c; --pf-dirt: #3a372f;

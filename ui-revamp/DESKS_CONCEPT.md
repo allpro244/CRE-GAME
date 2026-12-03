@@ -1,6 +1,6 @@
 # Property file desks: the concept
 
-2026-12-02. For the new property file only (`?file=new`). The full list of what the old desks do is `DESKS_CHECKLIST.md`.
+2026-12-02. For the property file (src/ui/panels/file/; the only file for owned deeds since 2026-12-03). The full list of what the old desks do is `DESKS_CHECKLIST.md`.
 
 Tile names are plain (owner, 2026-12-03): Value, NOI, Occupancy, Rent vs market, Debt, Building; on land, Zoning and Land value.
 

@@ -4478,6 +4478,12 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
   let taker: Rival | undefined, top = 0;
   for (const r of livingRivals(s)) {
     if (r.id === j.firmId || paramsOf(r).build < 0.3) continue;
+    // NOBODY BUYS WHAT IT ALREADY OWNS. A firm that took the sponsor's book in
+    // a merger (corporate.ts) holds the frame's deed while the stalled job
+    // still names the old sponsor; as the taker it paid itself for its own
+    // deed (test/money-audit seed 11, months 48 and 63: $0.39M and $1.38M
+    // that netted against nobody). The deed's holder is the seller here.
+    if (r.bbls.includes(j.bbl)) continue;
     // A frame is a deed like any other: the taker needs a free place in its
     // acquisition team (dealRoom), as every other closing path asks.
     if (dealRoom(s, r, j.bbl) <= 0) continue;

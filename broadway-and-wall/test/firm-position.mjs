@@ -5,8 +5,10 @@
 // firm's month reads. Nothing in the engine reads it yet, so it must write
 // nothing: the card and tools/competitor-proof.mjs call it between months,
 // and a read that wrote would play a different game for whoever looked. This
-// plays a town and, at each checkpoint, hashes the whole state and the parcel
-// table, reads every living firm's position, and hashes again. It also checks
+// plays a town and reads every living firm's position after every month; at
+// each checkpoint it hashes the whole state and the parcel table before and
+// after the reads, and against a twin town played beside it that nobody reads
+// (a read that left a cache the next month leans on would part the two). It also checks
 // the arithmetic the card prints: slack = hardM - month - exec, the dates
 // tightest first, reserve = max(0, uses12 - noi12), deployable >= 0, and the
 // team staffed at the sourced rates. No draw.
@@ -44,13 +46,12 @@ function feed(h, v, seen) {
 }
 const hashOf = (...vs) => { const h = createHash("sha256"); for (const v of vs) feed(h, v, new Set()); return h.digest("hex").slice(0, 16); };
 
-const C = loadCity(0, E.normalizeParcels);
-const P = C.parcels;
+const C = loadCity(0, E.normalizeParcels), C2 = loadCity(0, E.normalizeParcels);
+const P = C.parcels, P2 = C2.parcels;   // the engine writes the parcel table: one each
 let g = E.firstListings(E.newGame(SEED, P), P, C.bbls);
-let m = 0, firms = 0, dates = 0;
-for (const until of MONTHS) {
-  for (; m < until; m++) g = E.advanceQuarter(g, P, C.bbls, C.adjacency);
-  const before = hashOf(g, P);
+let g2 = E.firstListings(E.newGame(SEED, P2), P2, C2.bbls);
+let firms = 0, dates = 0;
+function readAll(g) {
   const living = E.livingRivals(g);
   for (const r of living) {
     const p = E.positionOf(g, P, r), t = p.team, who = `month ${g.month} ${r.name}`;
@@ -66,9 +67,18 @@ for (const until of MONTHS) {
     check(t.am === Math.ceil(r.bbls.length / E.ASSETS_PER_AM), `${who}: asset managers ${t.am} for ${r.bbls.length} deeds`);
     check(Number.isFinite(t.dealEquity) && t.dealEquity >= 0 && Number.isFinite(t.equityYr) && t.equityYr >= 0, `${who}: deal equity ${t.dealEquity}, a year's equity ${t.equityYr}`);
   }
-  check(hashOf(g, P) === before, `month ${g.month}: reading ${living.length} firms' positions wrote nothing (state and parcel table)`);
-  console.log(`  month ${g.month}: ${living.length} firms read, state unchanged`);
+  return living.length;
+}
+for (let m = 0; m < Math.max(...MONTHS); m++) {
+  g = E.advanceQuarter(g, P, C.bbls, C.adjacency);
+  g2 = E.advanceQuarter(g2, P2, C2.bbls, C2.adjacency);
+  if (!MONTHS.includes(m + 1)) { readAll(g); continue; }
+  const before = hashOf(g, P);
+  check(before === hashOf(g2, P2), `month ${g.month}: the town read every month is the town nobody read`);
+  const n = readAll(g);
+  check(hashOf(g, P) === before, `month ${g.month}: reading ${n} firms' positions wrote nothing (state and parcel table)`);
+  console.log(`  month ${g.month}: ${n} firms read, state unchanged, same as the unread twin`);
 }
 console.log(`\n${firms} firm-reads, ${dates} dates`);
 if (bad) { console.log(`FAIL  ${bad} check(s)`); process.exit(1); }
-console.log("PASS  positionOf reads every firm and writes nothing");
+console.log("PASS  positionOf reads every firm every month and changes nothing");

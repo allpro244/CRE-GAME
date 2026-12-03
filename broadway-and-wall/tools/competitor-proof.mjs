@@ -136,7 +136,7 @@ if (SECTIONS.has("month")) {
   const caps = Object.entries(MO.byCap).sort((a, b) => b[1].n - a[1].n);
   for (const [cap, o] of caps) L.push(`| ${cap} | ${o.n} | ${trip(o.acq, n0)} | ${trip(o.N, (x) => Number.isFinite(x) ? x.toFixed(1) : "—")} | ${trip(o.slots, n0)} | ${trip(o.L, n0)} | ${trip(o.am, n0)} | ${trip(o.dpy, n0)} | ${trip(o.oldSlots, n0)} |`);
   const st = MO.staff;
-  L.push("", `Staff cross-check: ${(st.team / Math.max(1, st.fm)).toFixed(2)} in acquisitions and ${(st.am / Math.max(1, st.fm)).toFixed(2)} asset managers a firm-month, against ${(st.aumHeads / Math.max(1, st.fm)).toFixed(2)} total staff a firm at AUM / $${AUM_PER_HEAD / 1e6}M a head (INREV's all-staff figure, so it should sit above).`);
+  L.push("", `Staff cross-check: ${(st.team / Math.max(1, st.fm)).toFixed(2)} in acquisitions and ${(st.am / Math.max(1, st.fm)).toFixed(2)} asset managers a firm-month, against ${(st.aumHeads / Math.max(1, st.fm)).toFixed(2)} total staff a firm at AUM / ${AUM_PER_HEAD / 1e6}M a head (INREV's euro figure read as dollars, all staff; it checks firms large enough to need more than the one person every team starts with).`);
   L.push("", "## Month: where they stand, every firm-month, p10 / median / p90", "",
     "| kind of money | leverage | its target | its ceiling | reserve $M | deployable $M | tightest slack, months | firm-months with no date |", "|---|---|---|---|---|---|---|---|");
   for (const [cap, o] of caps) L.push(`| ${cap} | ${trip(o.lev, pc)} | ${trip(o.tgt, pc)} | ${trip(o.max, pc)} | ${trip(o.reserve, $M)} | ${trip(o.deploy, $M)} | ${trip(o.slack, n0)} | ${pc(o.noDates / o.n)} |`);

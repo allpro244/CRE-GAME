@@ -149,6 +149,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     if (!asked) return;
     if (asked === "leasing" || asked === "ops") openBench(asked === "ops" ? "building" : "full");
     else if (asked === "money" && !f?.leasedFee) openBench("debt");
+    else if (asked === "deal") openBench("sale");
     else if (asked !== "summary") setDesk(asked);
     useStore.setState({ propertyTab: null });
   }, [asked, openBench]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -299,9 +300,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         </div>
         <div className="pf-side-col">
           <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
-            bench={f.built || bench === "debt" ? bench : "todo"} lever={lever} setLever={setLever} setLens={setLens} />
+            bench={f.built || bench === "debt" || bench === "sale" ? bench : "todo"} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
-            <button type="button" className="btn btn-sm btn-sell" onClick={() => setDesk("deal")}>{f.h.sale ? "Sale · bids" : "Sell"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("build")}>{f.built ? "Convert / build" : "Build"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>{f.built ? "Site" : "Land desk"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("history")}>History</button>
@@ -451,7 +451,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const gain = h.costBasis > 0 ? value / h.costBasis - 1 : null;
   return (
     <div className="pf-vitals">
-      <Vital q="Value" door={h.sale ? "Sale" : "Sell"} onClick={() => onDesk("deal")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
+      <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
         v={usd(value)} title={`Appraisal, the number every lender and desk prices. Opinion range ${band(bbl, value)}.`}
         sub={gain !== null ? <>{signed(gain)} on {usd(h.costBasis)} cost · equity {usd(equity)}</> : <>equity {usd(equity)}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : "a year to carry"}
@@ -552,7 +552,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
 });
 
 const BENCH_Q: Record<BenchMode, string> = {
-  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt",
+  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value",
 };
 
 function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens }: {
@@ -971,7 +971,7 @@ function DeskDrawer({ bbl, tab, game, onClose, onTab, f }: {
 }) {
   // the debt is on the page now (the Debt tile); a ground-leased fee keeps its statement in the drawer
   const tabs: DeskTab[] = (f.built ? ["money", "deal", "build", "summary", "history"] as DeskTab[] : ["summary", "build", "money", "deal", "history"] as DeskTab[])
-    .filter((t) => t !== "money" || f.leasedFee || tab === "money");
+    .filter((t) => (t !== "money" || f.leasedFee || tab === "money") && (t !== "deal" || tab === "deal"));
   const timeline = tab === "history" ? propertyTimeline(game, bbl) : [];
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

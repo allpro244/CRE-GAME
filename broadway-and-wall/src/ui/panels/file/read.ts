@@ -131,12 +131,13 @@ export type Lens = "use" | "expiry" | "rent" | "credit";
  * the levers behind one of the answers across the top (Bench.tsx): how full it
  * is, its rents against the market, what it earns, the building itself.
  */
-export type BenchMode = "todo" | "full" | "rent" | "earn" | "building" | "debt";
+export type BenchMode = "todo" | "full" | "rent" | "earn" | "building" | "debt" | "sale";
 /** One control on a bench. */
 export type LeverKey =
   | "ask" | "letters" | "minsize" | "broker" | "spec" | "floors" | "renew" | "payers" | "empty"
   | "service" | "tax" | "plan" | "works" | "gut"
-  | "loan" | "paydown" | "refi" | "cap" | "second";
+  | "loan" | "paydown" | "refi" | "cap" | "second"
+  | "stake" | "land";
 
 export interface FileRead {
   rec: ParcelRecord; bbl: string; h: Holding; month: number;
@@ -401,13 +402,13 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "dev", tone: "watch", verb: "Under construction", line: `Delivers ${monthLabel(dev.deliverM)} · ${usd(Math.max(0, dev.equityBudget - dev.equitySpent))} of equity still to fund`, act: { kind: "desk", tab: "build", label: "Open the build desk" } });
   }
   if (debt.sweep) {
-    out.push({ key: "sweep", tone: "urgent", verb: "Cure the covenant", line: "Covenant breached: the lender is sweeping this building's cash.", act: { kind: "desk", tab: "money", label: "Open the debt desk" } });
+    out.push({ key: "sweep", tone: "urgent", verb: "Cure the covenant", line: "Covenant breached: the lender is sweeping this building's cash.", act: { kind: "bench", mode: "debt", label: "Open the debt" } });
   } else if (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr) {
-    out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.`, act: { kind: "desk", tab: "money", label: "Open the debt desk" } });
+    out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
   }
   if (h.sale) {
     const bids = h.sale.bids?.filter((b) => !b.dropped).length ?? 0;
-    out.push({ key: "sale", tone: h.sale.offer || bids ? "urgent" : "watch", verb: "Sale in progress", line: `Listed at ${usd(h.sale.ask)}${h.sale.offer ? ` · offer ${usd(h.sale.offer.price)} on the table` : bids ? ` · ${bids} bid${bids === 1 ? "" : "s"}` : " · no bids yet"}`, act: { kind: "desk", tab: "deal", label: h.sale.offer || bids ? "Review the bids" : "Open the sale desk" } });
+    out.push({ key: "sale", tone: h.sale.offer || bids ? "urgent" : "watch", verb: "Sale in progress", line: `Listed at ${usd(h.sale.ask)}${h.sale.offer ? ` · offer ${usd(h.sale.offer.price)} on the table` : bids ? ` · ${bids} bid${bids === 1 ? "" : "s"}` : " · no bids yet"}`, act: { kind: "bench", mode: "sale", label: h.sale.offer || bids ? "Review the bids" : "Open the sale" } });
   }
   // letters on the desk for this building
   for (const l of game.lois.filter((x) => x.bbl === bbl).slice(0, 3)) {

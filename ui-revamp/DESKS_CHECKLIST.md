@@ -1179,3 +1179,20 @@ The Debt tile opens the debt panel on the page (`src/ui/panels/file/Debt.tsx`). 
 | Monthly cash statement | Dropped on purpose: the same lines a year are on "The money" card with $/sf; a month is a twelfth of it |
 | Verdict sentence and advice line | Replaced by the before → after rows and the capital stack bar |
 | Ground-leased fee's cash statement | Stays in the Money drawer, which now opens only for a ground-leased fee |
+
+## Redone 2026-12-03: Sell → the Value tile
+
+The Value tile opens the sale panel on the page (`src/ui/panels/file/Sale.tsx`). Four steps across the top (Price, On the market, Offers, Closing); one price line carries the appraisal range, the price below which you pay in at the close, your ask, the broker's instructions, every bid and the offer; one bar shows where the price goes (costs, lender, tax, partners, you). Where each part of section 3 went:
+
+| Old | Now |
+|---|---|
+| Value bridge fold, appraisal band | The band on the price line; the bridge stays in the classic file |
+| Ask slider with quick / fair / reach / market-cap marks, ask cap vs market cap | Drag the ask on the line (arrow keys too); the same four marks; "A buyer reads x% … market cap y%" |
+| Auto-accept / auto-decline boxes, set / withdraw instructions | "The broker may: take anything over… / pass on anything under…": each one a handle on the line; "Give the broker these" / "Withdraw instructions" |
+| Marketed / off-market buttons with fees | Two choices with the fee in dollars; the bar re-prices for the one picked; one "List it" button |
+| Bid table (bidder, price, vs appraisal, plan, read), take it, counter, best and final | A bid list; click one to pin it on the line and price it in the bar; Take it (net) / Counter (drag the counter on the line); best and final |
+| Offer: buyer cap, market cap, NOI, occupancy, vs ask, accept / close now, 1031, decline, counter with +3% / +8% / ask | Offer card with the same rows; Accept / Close now, 1031 (with the replacement minimum), Decline, Counter on the line |
+| Reprice slider, delist | Drag the ask on the line → "Cut / Raise the ask to"; "Take it off the market" |
+| Confirm modal | The same modal (SaleAcceptConfirm) |
+| Syndicate / JV / fund / sell a stake 25% or 49% | "Sell a stake" or "Partners" lever |
+| Leasehold buyback / land sale-leaseback | "Sell the land, lease it back" or "The land (sold)" lever |

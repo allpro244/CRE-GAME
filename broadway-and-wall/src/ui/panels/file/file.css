@@ -439,3 +439,75 @@
 .pf-lenders .pf-choice-blurb { font-family: var(--mono); font-size: 11px; }
 .pf-kv-tight .pf-kv-row { padding: 3px 0; }
 .pf-link-row { display: flex; gap: 14px; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- the sale panel */
+.pf .pf-mono { font-family: var(--mono); }
+.pf-sub-h { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-dim); margin-top: 4px; }
+.pf-sub-gap { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--pf-line); }
+.pf-sale { gap: 8px; }
+.pf-steps { list-style: none; margin: 0 0 2px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; counter-reset: s; }
+.pf-steps li { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-dim); padding: 4px 0 4px; border-top: 3px solid var(--pf-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-steps li i { font-style: normal; flex: none; width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; background: var(--pf-soft); color: var(--ink-dim); }
+.pf-steps li.done { border-top-color: var(--teal); }
+.pf-steps li.done i { background: var(--teal); color: #fff; }
+.pf-steps li.on { border-top-color: var(--ink); color: var(--ink); font-weight: 650; }
+.pf-steps li.on i { background: var(--ink); color: var(--pf-inv); }
+
+/* the price line */
+.pf-pl { display: flex; flex-direction: column; gap: 3px; user-select: none; }
+.pf-pl-pins { position: relative; height: 22px; }
+.pf-pl-pin { position: absolute; bottom: 0; width: 12px; height: 12px; margin-left: -6px; padding: 0; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid var(--pf-card); background: var(--gold); cursor: pointer; }
+.pf-pl-pin.pf-pl-offer { background: var(--teal); }
+.pf-pl-pin.pf-pl-dropped { background: var(--pf-bar); }
+.pf-pl-pin.on { box-shadow: 0 0 0 2px var(--ink); z-index: 2; }
+.pf-pl-pin span { position: absolute; left: 14px; bottom: 8px; transform: rotate(45deg); transform-origin: left bottom; font-size: 11px; white-space: nowrap; color: var(--ink); background: var(--pf-card); padding: 0 4px; border-radius: 3px; pointer-events: none; }
+.pf-pl-track { position: relative; height: 14px; border-radius: 7px; background: var(--pf-soft); cursor: pointer; touch-action: none; margin-bottom: 20px; }
+.pf-pl-track > i { position: absolute; top: 0; bottom: 0; font-style: normal; }
+.pf-pl-cheque { left: 0; border-radius: 7px 0 0 7px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--danger) 55%, transparent) 0 4px, transparent 4px 8px); }
+.pf-pl-band { background: color-mix(in srgb, var(--teal) 30%, transparent); }
+.pf-pl-mid { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--teal); border-radius: 1px; }
+.pf-pl-h { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--ink); border: 2px solid var(--pf-card); box-shadow: 0 0 0 1px var(--ink); cursor: grab; touch-action: none; z-index: 3; }
+.pf-pl-h.drag { cursor: grabbing; transform: scale(1.15); }
+.pf-pl-h:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--gold); }
+.pf-pl-h em { position: absolute; top: 19px; left: 50%; transform: translateX(-50%); font-style: normal; font-family: var(--mono); font-size: 10.5px; white-space: nowrap; color: var(--ink); background: var(--pf-card); padding: 0 3px; border-radius: 3px; pointer-events: none; }
+.pf-pl-h-take { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 2px; background: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+.pf-pl-h-pass { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 2px; background: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.pf-pl-h-take em, .pf-pl-h-pass em { top: 31px; color: var(--ink-dim); }
+.pf-pl-track.pf-pl-two { margin-bottom: 34px; }
+.pf-pl-h-counter { background: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.pf-pl-axis { position: relative; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--ink-dim); height: 14px; }
+.pf-pl-axis-mid { position: absolute; transform: translateX(-50%); color: var(--teal); white-space: nowrap; }
+
+/* where the price goes */
+.pf-go { display: flex; flex-direction: column; gap: 5px; }
+.pf-go-bar { display: flex; height: 16px; border-radius: 4px; overflow: hidden; background: var(--pf-soft); }
+.pf-go-bar > i { font-style: normal; height: 100%; transition: width 140ms ease; }
+.pf-go-bar > i + i { margin-left: 2px; }
+.pf-go-key { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 11.5px; color: var(--ink-dim); }
+.pf-go-key span { display: inline-flex; align-items: center; gap: 5px; }
+.pf-go-key b { font-family: var(--mono); font-weight: 600; color: var(--ink); }
+.pf-go-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; font-style: normal; }
+.pf-go-cost { background: var(--pf-bar); }
+.pf-go-loan { background: #c98f78; }
+.pf-go-tax { background: #8a7bb8; }
+.pf-go-them { background: var(--gold); }
+.pf-go-you { background: var(--teal); }
+.pf-go-short { background: repeating-linear-gradient(135deg, var(--danger) 0 3px, transparent 3px 6px); }
+
+.pf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pf-ins { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 11.5px; color: var(--ink-dim); }
+
+/* the bids */
+.pf-bids { display: flex; flex-direction: column; gap: 3px; }
+.pf-bid { border: 1px solid var(--pf-line); border-radius: var(--r-md); }
+.pf-bid.on { border-color: var(--ink); }
+.pf-bid-main { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 40px; column-gap: 8px; align-items: baseline; padding: 5px 8px; background: none; border: 0; color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.pf-bid-main b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-bid-main em { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--ink-dim); text-align: right; }
+.pf-bid-note { grid-column: 1 / -1; font-size: 11px; color: var(--ink-dim); }
+.pf-bid-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 8px 7px; font-size: 12px; }
+.pf-offer { border: 1px solid var(--teal); border-radius: var(--r-md); padding: 7px 9px; display: flex; flex-direction: column; gap: 5px; }
+.pf-offer-retrade { border-color: var(--danger); }
+.pf-offer-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; font-weight: 600; }
+.pf-offer-h b { font-family: var(--mono); font-size: 14px; }
+.pf-listing-acts { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--pf-line); }

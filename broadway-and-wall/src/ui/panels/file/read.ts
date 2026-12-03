@@ -115,7 +115,8 @@ export interface Move {
   line: string;
   why?: string;
   act:
-    | { kind: "desk"; tab: "leasing" | "money" | "deal" | "build" | "summary"; label: string }
+    | { kind: "desk"; tab: "money" | "deal" | "build" | "summary"; label: string }
+    | { kind: "bench"; mode: BenchMode; lever?: LeverKey; label: string }
     | { kind: "pick"; pick: Pick; label: string }
     | { kind: "extend"; idx: number; label: string; title: string }
     | { kind: "loi"; id: number; label: string }
@@ -124,6 +125,17 @@ export interface Move {
 }
 
 export type Lens = "use" | "expiry" | "rent" | "credit";
+
+/**
+ * What the card beside the building is showing: the list of things to do, or
+ * the levers behind one of the answers across the top (Bench.tsx): how full it
+ * is, its rents against the market, what it earns, the building itself.
+ */
+export type BenchMode = "todo" | "full" | "rent" | "earn" | "building";
+/** One control on a bench. */
+export type LeverKey =
+  | "ask" | "letters" | "minsize" | "broker" | "spec" | "floors" | "renew" | "payers" | "empty"
+  | "service" | "tax" | "plan" | "works" | "gut";
 
 export interface FileRead {
   rec: ParcelRecord; bbl: string; h: Holding; month: number;
@@ -448,7 +460,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "flats", tone: "watch", verb: "Fill the flats", line: `${f.flats.total - f.flats.leased} of ${f.flats.total} flats empty`, why: `Let flats pay ${usd(f.flats.roll * f.flats.unitSf / 12)}/mo against ${usd(f.flats.mark * f.flats.unitSf / 12)} for a new letting`, act: { kind: "pick", pick: { kind: "flats" }, label: "See the flats" } });
   }
   if (f.built && (h.condition === "worn" || h.condition === "obsolete") && h.renovatingUntilM === undefined) {
-    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Renovate", line: `Condition is ${h.condition}: tenants and buyers mark it down.`, act: { kind: "desk", tab: "leasing", label: "See the capital plan" } });
+    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Renovate", line: `Condition is ${h.condition}: tenants and buyers mark it down.`, act: { kind: "bench", mode: "building", lever: "plan", label: "See the capital plan" } });
   }
   // rents under the market: income that arrives as leases roll
   const gap = f.tenants.reduce((a, x) => a + Math.max(0, x.mkt - x.t.rentPsf) * x.t.sf, 0);

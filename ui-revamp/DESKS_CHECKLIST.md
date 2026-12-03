@@ -1162,3 +1162,86 @@ Checkboxes per desk. A segmented control or chip row counts once (its buttons ar
 | 7. Summary / overview | 4 | 66 | 1 |
 | 8. Other | 49 | 51 | 19 |
 | **Total** | **195** | **523** | **88** |
+
+## Redone 2026-12-03: Money → the Debt tile
+
+The Debt tile opens the debt panel on the page (`src/ui/panels/file/Debt.tsx`). Where each part of section 2 went:
+
+| Old | Now |
+|---|---|
+| Debt box (balance, coupon, holder, IO, debt service, lease-up reserve, balloon, mezz, DSCR, LTV, rate cap) | "The loan" lever, every row kept |
+| Pay off, amount box, Cure, 10%, 25%, Pay down | "Pay down" lever: one slider with Cure / 25% / 50% / Pay off marks; the full amount becomes Pay off |
+| Buy rate cap (both places) | "Rate cap" lever (floating loans only) |
+| Refinance desk: lender table, show all, pick, amount slider with half / 80% / max, before/after, button | "Refinance" lever: three cheapest lenders first, "N more quoting", "N not quoting", amount slider, before → after, the full terms on demand |
+| Private bridge quotes (Take / Pass), mezz (Place mezz) | "Second loan" lever (and "Private offers" with no loan) |
+| Borrow against it (free and clear) | "Borrow against it" lever |
+| Track record charts | History drawer (top) |
+| Monthly cash statement | Dropped on purpose: the same lines a year are on "The money" card with $/sf; a month is a twelfth of it |
+| Verdict sentence and advice line | Replaced by the before → after rows and the capital stack bar |
+| Ground-leased fee's cash statement | Stays in the Money drawer, which now opens only for a ground-leased fee |
+
+## Redone 2026-12-03: Sell → the Value tile
+
+The Value tile opens the sale panel on the page (`src/ui/panels/file/Sale.tsx`). Four steps across the top (Price, On the market, Offers, Closing); one price line carries the appraisal range, the price below which you pay in at the close, your ask, the broker's instructions, every bid and the offer; one bar shows where the price goes (costs, lender, tax, partners, you). Where each part of section 3 went:
+
+| Old | Now |
+|---|---|
+| Value bridge fold, appraisal band | The band on the price line; the bridge stays in the classic file |
+| Ask slider with quick / fair / reach / market-cap marks, ask cap vs market cap | Drag the ask on the line (arrow keys too); the same four marks; "A buyer reads x% … market cap y%" |
+| Auto-accept / auto-decline boxes, set / withdraw instructions | "The broker may: take anything over… / pass on anything under…": each one a handle on the line; "Give the broker these" / "Withdraw instructions" |
+| Marketed / off-market buttons with fees | Two choices with the fee in dollars; the bar re-prices for the one picked; one "List it" button |
+| Bid table (bidder, price, vs appraisal, plan, read), take it, counter, best and final | A bid list; click one to pin it on the line and price it in the bar; Take it (net) / Counter (drag the counter on the line); best and final |
+| Offer: buyer cap, market cap, NOI, occupancy, vs ask, accept / close now, 1031, decline, counter with +3% / +8% / ask | Offer card with the same rows; Accept / Close now, 1031 (with the replacement minimum), Decline, Counter on the line |
+| Reprice slider, delist | Drag the ask on the line → "Cut / Raise the ask to"; "Take it off the market" |
+| Confirm modal | The same modal (SaleAcceptConfirm) |
+| Syndicate / JV / fund / sell a stake 25% or 49% | "Sell a stake" or "Partners" lever |
+| Leasehold buyback / land sale-leaseback | "Sell the land, lease it back" or "The land (sold)" lever |
+
+## Redone 2026-12-03: Convert / build → the Build studio
+
+The Zoning tile on a lot (and "Build" under the card) opens the studio (`src/ui/panels/file/Build.tsx`). The stage shows the lot in section: the dashed zoning outline, the scheme floor by floor in its uses' colours, and the profit at every height on the same floor scale. Drag the roof (storeys) or the side (footprint); point at a bar to try a height, click to keep it. "3D model" shows the same scheme in the city's own renderer. Where each part of section 4 went:
+
+| Old | Now |
+|---|---|
+| Verdict: profit, yield and hurdle, equity, months, the verdict sentence | The verdict block: profit, equity, months, a meter of yield against the hurdle, the same sentence |
+| Best schemes here | "Best here" chips |
+| Use chips, product type, shops (auto / on / off), mixed split sliders | "Use" lever |
+| Quality tiers | "Quality" lever, each tier with its blurb |
+| Floors slider, footprint slider, FAR-limit note | Drag on the stage (the roof and the side handles); the outline is the zoning |
+| Form (setback shapes), every facade, colourway, ground floor, roof and crown, landmark tower, trim | "Look" lever: the seven quick looks; everything else one click away in the full desk ("Every facade, ground floor, roof and crown") |
+| Contract (GMP / cost-plus), lender, loan slider, takeout float / cap / lock, terms, why the advance is what it is | "Contract and loan" lever |
+| Build-to-suit listing (term, list, pull, back to spec), raise (close now, cancel), who pays | "Tenant and partners" lever |
+| Pro forma table | "Pro forma" lever (the same table) |
+| Numbers fold (cost, land, worth, tax, at close, cushion) | Dropped from the card on purpose: the pro forma carries them; the full desk keeps the fold |
+| Fund split, Break ground | Under the levers, as before |
+| Construction under way | The studio shows the job (building, budget, loan, delivery, pre-lets, progress); "The job in full" opens the desk |
+| Adaptive reuse (apartments / mixed, budget, yield, convert) | "Convert" on a standing building |
+| Farmland / land development | Points to the land desk |
+
+## Redone 2026-12-03: History → the story
+
+"History" under the card opens the story (`src/ui/panels/file/History.tsx`). The stage draws NOI, occupancy or in-place rent across every recorded quarter, the months you have owned it shaded, and a lane of the deed's events on the same clock; the card shows returns to date, the change since purchase, and the events as a list (pointing at one lights both).
+
+| Old | Now |
+|---|---|
+| Track record: occupancy, rent, NOI rows and three line charts | One chart with a NOI / Occupancy / In-place rent switch; a crosshair reads all three for any quarter; the change since purchase in the card |
+| Timeline list (title, detail, date) | The events lane on the chart and the list in the card |
+| (new) Returns to date | Multiple, IRR, years held, equity in against cash back and equity now (returnsToDate, the exit card's own) |
+
+
+## Redone 2026-12-03: Site → the block
+
+"Site" under the card, the Land value tile on a lot and the "Ground lease or assemble" to-do open the site (`src/ui/panels/file/Site.tsx`). The stage is the block as the city drew it: this deed and the lots around it (every deed that touches it and every lot within a short walk on the drawing), coloured by Owner, Land $/sf or Built FAR. Point at a lot for its numbers; click it to read it in the card; a + marks a vacant lot of yours that can join, and the lots picked are outlined with the site. Farm tracts and plat lots keep the classic drawer (the land developer's and lots desks).
+
+| Old | Now |
+|---|---|
+| Residual read: best use, residual land value, market land value, set by whom, hold value, not feasible | The land value block: value, $/sf, lot, who sets the price and why, and a bar for each buyer's bid (builder, holder, sales) against the price |
+| Assemble: candidate list, blocked list and reasons, select all clear, site after merger, was, plate efficiency, land value change, survey/title/legal, loan payoff, cash at closing, Assemble | "Assemble" lever: the same lists, picks shared with the plan, before → after for land, buildable, rentable gain and land $/sf, the fees and payoff, Assemble · total |
+| Part of an assemblage → open the site | The same line and button in place of the levers |
+| Zoning variance: FAR slider, district envelope, prior variance, requested, fees, hearing, findings, counsel reads, builder's residual, adds-nothing sentence, File / File anyway, pending application, granted/refused record, landmarked | "Zoning" lever: a FAR ruler (allowed, densest on block, built, the ask dragged), before → after for FAR, buildable and the builder's bid, fees and hearing, counsel's read, the three tests as ticks, the adds-nothing sentence, File / File anyway; pending and past decisions; landmarked note |
+| Ground lease: review fixed / CPI / FMV, term slider, rent, owner expenses, net, reviews, at term, offer, on offer + withdraw, blocked by mortgage / facility | "Ground lease" lever: the three reviews as choices, term slider, the same rows, Offer, Withdraw, the blocked lines |
+| Leased fee: lessee, rent, expenses, net, review, leased-fee value, reverts, lessee building | The leased-fee block: a bar of the term used, the same rows |
+| Neighbourhood: jobs, residents, storefront, since 2000, hiring, employment mix, transit | "Neighbourhood" lever: the same rows and a bar of the employment mix |
+| Adjoining lots (select) | The plan; "Open its file" on any lot picked |
+| (new) Who owns each lot next door | The Owner colouring and the readout (you, a firm, a private owner, the city) |
+| Facts grid, Position, tax appeal, lessee improvement, someone else's construction, Lots and Land development cards | "Facts, position and tax" opens the classic land desk drawer, kept whole |

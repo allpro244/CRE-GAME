@@ -1,6 +1,8 @@
 # Property file desks: the concept
 
-2026-12-02. For the new property file only (`?file=new`). The full list of what the old desks do is `DESKS_CHECKLIST.md`.
+2026-12-02. For the property file (src/ui/panels/file/; the only file for owned deeds since 2026-12-03). The full list of what the old desks do is `DESKS_CHECKLIST.md`.
+
+Tile names are plain (owner, 2026-12-03): Value, NOI, Occupancy, Rent vs market, Debt, Building; on land, Zoning and Land value.
 
 ## The problem
 
@@ -28,12 +30,12 @@ Type "raise the ask" or "refinance" and get one small sheet for that job. Fast f
 
 | Answer | What opens | Old desk it replaces |
 |---|---|---|
-| How full is it? | Asking rent, letters of intent, smallest lease, listing broker, ready-built suites, empty floors, empty the building | Rent roll & ops (done) |
-| Rent against the market? | Asking rent, early renewals | Rent roll & ops (done) |
-| What does it earn? | Service level, property tax and appeal, who pays the rent (then the statement) | Rent roll & ops (done), Money |
-| Building and place? | Capital plan, one-off works, gut renovation (then convert, build, site, assemble) | Rent roll & ops (done), Convert / build, Site |
-| Is the debt safe? | Refinance, pay down, cure, cap, workout, as steps on the debt | Money |
-| What is it worth? | Sell as a guided flow: price, list, bids, close. Stakes and leasehold beside it | Sell |
+| Occupancy | Asking rent, letters of intent, smallest lease, listing broker, ready-built suites, empty floors, empty the building | Rent roll & ops (done) |
+| Rent vs market | Asking rent, early renewals | Rent roll & ops (done) |
+| NOI | Service level, property tax and appeal, who pays the rent (then the statement) | Rent roll & ops (done), Money |
+| Building | Capital plan, one-off works, gut renovation (then convert, build, site, assemble) | Rent roll & ops (done), Convert / build, Site |
+| Debt | Refinance, pay down, cure, cap, workout, as steps on the debt | Money |
+| Value | Sell as a guided flow: price, list, bids, close. Stakes and leasehold beside it | Sell |
 
 History becomes the past side of the lease calendar.
 

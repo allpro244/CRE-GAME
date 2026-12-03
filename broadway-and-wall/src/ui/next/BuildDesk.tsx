@@ -505,7 +505,7 @@ function Programme({ d, set }: { d: DeskScheme; set: (p: Partial<DevDraft>) => v
  * noiLines, the plan's tax, loan and exit yield), so the table and the
  * verdict agree.
  */
-function ProForma({ plan }: { plan: DevPlan }) {
+export function ProForma({ plan }: { plan: DevPlan }) {
   const L = plan.noiLines;
   const tax = plan.taxYr1 ?? 0;
   const debt = plan.commitment > 0 ? plan.commitment * plan.ratePct / 100 : 0;
@@ -667,7 +667,7 @@ function Details({ d }: { d: DeskScheme }) {
  * before the groundbreak (store.develop → jv.ts fundTakesSiteShare); on a lot
  * the fund already owns or co-owns, the deed's share is the job's.
  */
-function BuildSplit({ bbl, equity }: { bbl: string; equity: number }) {
+export function BuildSplit({ bbl, equity }: { bbl: string; equity: number }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const h = game.holdings[bbl];

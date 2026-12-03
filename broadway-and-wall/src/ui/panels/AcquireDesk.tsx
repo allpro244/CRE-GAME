@@ -14,6 +14,7 @@ import {
   recoveryOf, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf,
   contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/engine/value";
 import { demolitionCost } from "@/engine/dev";
+import { bestPlan } from "@/engine/plans";
 import {
   buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleProceedsToSeller, groundLeaseQuote,
   GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
@@ -312,6 +313,12 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   const [insDecline, setInsDecline] = useState("");
   const sale = holding.sale;
   const exchangeBusy = !!game.exchange;
+  const planRec = parcels ? resolveRec(parcels, game, bbl) : null;
+  const planOf = (firmId?: string): string => {
+    const r = firmId ? game.rivals?.find((x) => x.id === firmId) : undefined;
+    if (!r || !planRec || !parcels) return "";
+    return bestPlan(game, parcels, r, planRec)?.label ?? "";
+  };
   if (sale) {
     // Same waterfall the close runs — stack, kicker, break fee, release, investors, tax.
     const tq = sale.offer && parcels ? saleProceedsToSeller(game, parcels, holding, sale.offer.price) : null;
@@ -371,7 +378,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
             </div>
             <table className="tbl">
               <thead>
-                <tr><th>Bidder</th><th className="num">Price</th><th className="num">vs appraisal</th><th>Read</th><th /></tr>
+                <tr><th>Bidder</th><th className="num">Price</th><th className="num">vs appraisal</th><th>Their plan</th><th>Read</th><th /></tr>
               </thead>
               <tbody>
                 {sale.bids.map((b, i) => (
@@ -379,6 +386,9 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                     <td><FirmLink name={b.name} id={b.firmId} /></td>
                     <td className="num">{usd(b.price)}</td>
                     <td className="num">{((b.price / apMid(bbl, value) - 1) * 100).toFixed(0)}%</td>
+                    {/* WHAT THIS BUYER MEANS TO DO WITH IT (plans.ts, the firm's own
+                        numbers): the plan and what it is built on, never the walk-away. */}
+                    <td className="dim">{planOf(b.firmId)}</td>
                     <td className="dim">{b.dropped ? "Dropped at best and final" : b.note}</td>
                     <td>
                       {!b.dropped && (

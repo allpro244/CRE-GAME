@@ -3952,7 +3952,7 @@ type OwnPool = Exclude<InvestorSource, "ff">;
  * Estate Ecosystem (CEPR DP 20053, 2025), class non-traded REITs with
  * high-net-worth individuals as individual money]
  */
-const OWN_POOLS: Partial<Record<CapitalSource, OwnPool[]>> = {
+export const OWN_POOLS: Partial<Record<CapitalSource, OwnPool[]>> = {
   pension_sma: ["pension", "endowment"], core_open_end: ["pension", "endowment"], reit_listed: ["pension", "endowment"],
   family_office: ["family"],
 };

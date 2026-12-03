@@ -45,6 +45,12 @@ check(E.foundMind(s, firm({ profile: "officeReit" })).box.classes?.[0] === "offi
 const u = E.founding(s, "r0", "ltv");
 check(u >= 0 && u < 1 && u === E.founding(s, "r0", "ltv") && u !== E.founding(s, "r1", "ltv"), `founding is a hash of seed, firm and question (${u.toFixed(4)})`);
 
+// the readers keyed on the kind of money follow the label
+const op = firm({ profile: "neighbourhood", capital: "private_operator" });
+check(!E.OWN_POOLS[E.sourceOf(op)] && !E.familyFirm(op), "a neighbourhood landlord labelled a private operator has no family pool and no family succession");
+check(String(E.OWN_POOLS[E.sourceOf(firm({ style: "core", profile: "core", capital: "pension_sma" }))]) === "pension,endowment", "a pension account draws on the pensions' and endowments' money");
+check(!E.OWN_POOLS.reit_nontraded, "a non-traded REIT has no own pool: individuals buy its shares, not institutions");
+
 // the field the setup chose drops kinds of money, not styles
 const roster = [
   { name: "A", style: "pe" },                                              // value-add fund today
@@ -71,11 +77,12 @@ const pairs = [
   ...["developer", "opportunistic", "pe"].map((style) => ({ style, profile: "spinout" })),
   ...STYLES.map((style) => ({ style })),
 ].flatMap((x) => [firm({ ...x, name: "Test Co." }), firm({ ...x, name: "Garrison Mutual Life" })]);
+// The old readings, as they stood before this step (keyed on style); the new
+// ones are the engine's own (rivals.ts OWN_POOLS, corporate.ts familyFirm).
 const OLD_POOLS = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
-const NEW_POOLS = { pension_sma: ["pension", "endowment"], core_open_end: ["pension", "endowment"], reit_listed: ["pension", "endowment"], family_office: ["family"] };
-const heirs = (f) => f.profile === "dynasty" || f.profile === "preservationist";
-const poolsMoved = pairs.filter((f) => String(OLD_POOLS[f.style] ?? []) !== String(NEW_POOLS[E.sourceOf(f)] ?? []));
-const familyMoved = pairs.filter((f) => (f.style === "family" || heirs(f)) !== (E.sourceOf(f) === "family_office" || heirs(f)));
+const oldFamily = (f) => f.style === "family" || f.profile === "dynasty" || f.profile === "preservationist";
+const poolsMoved = pairs.filter((f) => String(OLD_POOLS[f.style] ?? []) !== String(E.OWN_POOLS[E.sourceOf(f)] ?? []));
+const familyMoved = pairs.filter((f) => oldFamily(f) !== E.familyFirm(f));
 const names = (fs) => fs.map((f) => `${f.style}/${f.profile ?? "-"}`).join(", ");
 check(!poolsMoved.length, `own pools: all ${pairs.length} firms read the same by kind of money as by style${poolsMoved.length ? ` (moved: ${names(poolsMoved)})` : ""}`);
 check(!familyMoved.length, `family succession: all ${pairs.length} firms read the same${familyMoved.length ? ` (moved: ${names(familyMoved)})` : ""}`);

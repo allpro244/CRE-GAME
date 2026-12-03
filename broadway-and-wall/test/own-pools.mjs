@@ -27,9 +27,8 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const M = (n) => `$${(n / 1e6).toFixed(2)}M`;
-// rivals.ts OWN_POOLS, keyed on the firm's kind of money (firmMind.ts sourceOf)
-const OWN = { pension_sma: ["pension", "endowment"], core_open_end: ["pension", "endowment"], reit_listed: ["pension", "endowment"], family_office: ["family"] };
-const ownOf = (r) => (r ? OWN[E.sourceOf(r)] : undefined);
+// the engine's own table, keyed on the firm's kind of money (rivals.ts OWN_POOLS, firmMind.ts sourceOf)
+const ownOf = (r) => (r ? E.OWN_POOLS[E.sourceOf(r)] : undefined);
 const RAISE = /^(.+?) (closed its Fund \d+ at|took in|completed a share offering of|drew) \$([\d.]+)([MK])/;
 
 console.log("\nA FIRM RAISES FROM THE MONEY IT IS — core, REIT and family money, pro rata, whatever the band\n");

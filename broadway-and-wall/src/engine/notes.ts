@@ -1144,6 +1144,16 @@ export function discountedPayoff(s: GameState, parcels: ParcelTable, bbl: string
  * Each candidate looks once a month on a hashed clock (no RNG stream). One
  * loan per firm per month.
  */
+/**
+ * WHAT A BANK TAKES FOR YOUR DEFAULTED LOAN: what it would recover itself —
+ * the building or the balance, fourteen months out — marked down by how
+ * badly it needs the capital (lenderPressure p). A bank under no pressure
+ * sells only at or over its own recovery.
+ */
+export function paperAsk(bal: number, value: number, p: number): number {
+  return Math.min(bal, value) * TIME_DISC * (1.06 - 0.20 * p);
+}
+
 function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
   if (!s.workouts) return;
   const hunters = (s.rivals ?? []).filter((r) =>
@@ -1191,8 +1201,7 @@ function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
       if ((r.aum ?? 0) > offer * 3 && r.debt / Math.max(1, r.aum ?? 1) < 0.75 && Math.max(0, r.cash) >= offer * 0.34) { buyer = r; px = offer; }
     }
     if (!buyer) continue;
-    const bankAsk = Math.min(bal, value) * TIME_DISC * (1.06 - 0.20 * p);
-    if (px < bankAsk) continue;
+    if (px < paperAsk(bal, value, p)) continue;
     const pct = px / Math.max(1, bal);
     used.add(buyer.id);
     const equity = Math.round(px * 0.34);

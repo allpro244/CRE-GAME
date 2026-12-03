@@ -899,7 +899,14 @@ export interface Holding {
      * (affordable). Set when the offer came out of the bid round; a counter
      * is read against it. `cover`: the next-best bid in the room that month.
      */
-    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number } };
+    /**
+     * `countered`: a counter the buyer took — the number is agreed and the
+     * room does not re-open it. `atM`/`open`/`counterM` as on a Bid: the
+     * firm's line, and your one counter a month (step 5 PR9).
+     */
+    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number };
+    /** The month each firm first bid on a quiet listing: the start of its line (step 5 PR9). */
+    firmT0?: Record<string, number>;
     /**
      * FIRMS WHOSE NUMBER YOU ALREADY SAW AND LET GO, and that number: a buyer
      * whose offer you declined or let lapse does not ring back with the same
@@ -1698,7 +1705,16 @@ export interface Bid {
   plan?: string;
   /** the bidder's walk-away: the lower of its own value (maxPrice) and what it can fund — set when the bid came from the bid round */
   max?: number;
-  countered?: boolean;   // you have already been back to this one privately
+  countered?: boolean;   // you have been back to this one privately
+  /**
+   * THE FIRM'S LINE (step 5 PR9): the month its bid came in and the number it
+   * opened at, from which it concedes on its own line toward its limit
+   * (negotiation.ts bidAt), and the month you last countered it — one a month.
+   * Absent on an older save: the bid is its opening, the listing its month.
+   */
+  atM?: number;
+  open?: number;
+  counterM?: number;
 }
 
 /**

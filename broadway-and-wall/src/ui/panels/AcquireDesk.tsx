@@ -16,7 +16,7 @@ import {
 import { demolitionCost } from "@/engine/dev";
 import { bestPlan } from "@/engine/plans";
 import {
-  buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleProceedsToSeller, groundLeaseQuote,
+  buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleProceedsToSeller, groundLeaseQuote, counterFrom,
   GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
 } from "@/engine/actions";
 import { sellerOf, sellerProfile, closingBand, phaseShift, DEPOSIT_PCT } from "@/engine/acquire";
@@ -400,12 +400,12 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                           <button className="btn-mini" onClick={() => setAcceptConfirm({ bidIndex: i })}>take it</button>
                           {/* GOING BACK TO ONE BIDDER. Best-and-final puts the
                               whole list back in the room; this is the other
-                              move — the private call to the one number you
-                              would take five per cent more of. One per bid. */}
-                          {!b.countered && (
+                              move — the private call to one bidder. One a
+                              month to each; a best and final is final. */}
+                          {b.counterM !== game.month && (sale.round ?? 0) === 0 && (
                             <button className={"btn-mini" + (counterOn === i ? " on" : "")}
                               title={`Private counter to ${b.name}`}
-                              onClick={() => { setCounterOn(counterOn === i ? null : i); setCounterPx(Math.round(b.price * 1.06)); }}>
+                              onClick={() => { setCounterOn(counterOn === i ? null : i); setCounterPx(counterFrom(sale.ask, b.price)); }}>
                               counter
                             </button>
                           )}
@@ -437,7 +437,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                   editable="price"
                   onChange={setCounterPx}
                   format={(v: number) => usd(v)}
-                  hint={`Above ${usd(sale.bids![counterOn!].price)}. Higher counters risk the bidder walking.`}
+                  hint={`Above ${usd(sale.bids![counterOn!].price)}. They answer on their own numbers, once a month.`}
                 />
                 <div className="btn-row">
                   <button className="btn" onClick={() => { useStore.getState().counterBid(bbl, counterOn!, counterPx); setCounterOn(null); }}>
@@ -527,11 +527,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               )}
               {!(sale.offer.contract && !sale.offer.held) && <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>}
             </div>
-            {!sale.offer.countered && !(sale.offer.contract && !sale.offer.held) && counterBounds && (
+            {!sale.offer.countered && !sale.offer.retrade && sale.offer.counterM !== game.month && !(sale.offer.contract && !sale.offer.held) && counterBounds && (
               <>
                 <Slider
                   label="Counter"
-                  value={counter || Math.round(sale.offer.price * 1.06)}
+                  value={counter || counterFrom(sale.ask, sale.offer.price)}
                   min={counterBounds.min}
                   max={counterBounds.max}
                   step={counterBounds.step}
@@ -545,11 +545,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                     { at: Math.round(sale.offer.price * 1.08), label: "+8%" },
                     { at: sale.ask, label: "ask" },
                   ]}
-                  hint="Above their bid. Far over appraisal risks a walk."
+                  hint="Above their bid. They answer on their own numbers, once a month."
                 />
                 <div className="btn-row">
-                  <button className="btn" onClick={() => counterSale(bbl, counter || Math.round(sale.offer!.price * 1.06))}>
-                    Counter at {usd(counter || Math.round(sale.offer.price * 1.06))}
+                  <button className="btn" onClick={() => counterSale(bbl, counter || counterFrom(sale.ask, sale.offer!.price))}>
+                    Counter at {usd(counter || counterFrom(sale.ask, sale.offer.price))}
                   </button>
                 </div>
               </>

@@ -21,6 +21,7 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { hash01 } from "./competitorTraits";
+import { sourceOf } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
 import { firmSeats, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
 import { assumeBook, loanBookTouched, rowOn, syncDebt } from "./rivalDebt";
@@ -165,7 +166,7 @@ function salesToInstitutions(s: GameState) {
 function successions(s: GameState, parcels: ParcelTable) {
   for (const r of livingRivals(s)) {
     if (!r.sheet || r.stressMs || r.bbls.length < 2) continue;
-    const family = r.style === "family" || r.profile === "dynasty" || r.profile === "preservationist";
+    const family = sourceOf(r) === "family_office" || r.profile === "dynasty" || r.profile === "preservationist";
     if (!family) continue;
     const since = r.genM ?? r.bornM ?? 0;
     // A GENERATION. Not a decision anybody takes and not a die: twenty-five

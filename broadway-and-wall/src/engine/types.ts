@@ -3503,6 +3503,13 @@ export interface Rival {
    * is seen; absent on saves written before it (ensureMinds founds it).
    */
   mind?: import("./firmMind").FirmMind;
+  /**
+   * WHOSE MONEY IT RUNS ON, when the opening dealt the firm as a kind of money
+   * (step 2b). Absent: read off its profile or style (firmMind.ts sourceOf).
+   */
+  capital?: import("./firmMind").CapitalSource;
+  /** The classes its mandate may own, when the opening set them (a REIT's sector). Absent: read off its profile. */
+  classes?: BuiltClass[];
   sheet?: import("./competitorTraits").Sheet;
   rules?: import("./competitorTraits").Rule[];
   quirks?: import("./competitorTraits").Quirk[];

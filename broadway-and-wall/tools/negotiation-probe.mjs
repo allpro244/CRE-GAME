@@ -21,15 +21,19 @@
 //                  and 2 predicts from it, and the mass points: two or more
 //                  rooms whose ratio is equal to 4 significant figures while
 //                  their inputs differ, named by the rule that set them.
-//   4. LISTINGS    live listings each month by reason, seller and reserve
-//                  source: a stamped li.reserve, or listingReserve's
-//                  0.92 x ask fallback (0.88 x ask for a lender's sale).
+//   4. LISTINGS    live listings each month by reason, seller (a holder by its
+//                  kind: an institution's exit is a fund's hold ending, a
+//                  partnership's a split) and reserve source: a stamped
+//                  li.reserve, or listingReserve's 0.92 x ask fallback (0.88 x
+//                  ask for a lender's sale).
+//   Then one pass / fail line for each of the design's checks (a) to (d).
 //
 //   pnpm engine && node tools/negotiation-probe.mjs
 //   CITIES=1 SIZES=town,city,metro MONTHS=24 N=80 BUY_N=12 SEED=7919 (defaults)
 //   CITIES=3 is BUYERS_HANDOFF.md's step-0 setting (about three times as long)
-//   MD=path.md writes the report; OUT=path.json the raw rows
+//   MD=path.md writes the report; OUT=path.json the raw rows and every mass point
 //   ENGINE=path/to/test/.engine.mjs measures another build (its own test/city.mjs makes the towns)
+//   CHECK=1 exits 1 when a check fails (today (c) and (d) fail by design)
 import { existsSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,9 +62,17 @@ const isLot = (rec) => !rec || rec.class === "land" || !(rec.bldgArea > 0);
 const tally = () => ({});
 const note = (T, level, ans) => { inc((T[level] ??= {}), ans); };
 
+// where a bid sits in its room, which sets its walk-away over the bid: the
+// lowest bidder keeps the first-price shade on the whole room (propmarket.ts
+// shadedBid, SHADE / n), which bidRound's re-shade by position never lowers
+const whereBid = (list, i) => list[i].max === list[i].price ? "bid = its walk-away"
+  : list.length === 1 ? `lone bid (1 / (1 - SHADE) = ${LONE})`
+  : i === 0 ? "top bid" : i === list.length - 1 ? "lowest bid (SHADE / n on the whole room)" : "middle bid";
+
 const ALL = {
   towns: [],
-  seller: { top: tally(), any: tally(), topList: tally(), anyList: tally(), quiet: tally(), agree: 0, n: 0 },
+  seller: { top: tally(), any: tally(), topList: tally(), anyList: tally(), quiet: tally(), agree: 0, n: 0, quietAgree: 0, quietN: 0 },
+  walks: {},   // every walk the probe saw, by what caused it (check (d))
   sellerThr: { top: [], any: [], quiet: [] },
   buyer: { first: {}, pred: {}, chain: {}, agree: 0, n: 0 },
   buyerThr: [],
@@ -89,7 +101,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       const row = (into[key] ??= { n: 0, src: {}, party: {} });
       row.n++;
       inc(row.src, reserveSource(li));
-      inc(row.party, partyOf(s, li).replace(/ \(.*\)/, ""));
+      inc(row.party, partyOf(s, li));
     }
   };
   // ------------------------------------------------- 4. listings, every month
@@ -145,11 +157,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       return r.err ? "error" : me.dropped ? "walk" : me.price === px ? "accept" : "final";
     };
     bids.forEach((b, i) => {
-      const lim = b.max;
-      // where the bid sits: the lowest bidder in a room keeps the first-price
-      // shade on the whole room (propmarket.ts shadedBid, SHADE / n), which
-      // bidRound's re-shade by position never lowers
-      const src = lim === b.price ? "bid = its walk-away" : bids.length === 1 ? `lone bid (1 / (1 - SHADE) = ${LONE})` : i === 0 ? "top bid" : i === bids.length - 1 ? "lowest bid (SHADE / n on the whole room)" : "middle bid";
+      const lim = b.max, src = whereBid(bids, i);
       ALL.sellerThr.any.push({ ratio: lim / b.price, inputs: `${b.price}|${lim}`, src });
       if (i === 0) ALL.sellerThr.top.push({ ratio: lim / b.price, inputs: `${b.price}|${lim}`, src });
       for (const up of UPS) {
@@ -159,6 +167,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
         const rule = px <= lim ? "accept" : px <= lim * 1.05 ? "final" : "walk";
         ALL.seller.n++;
         if (rule === a) ALL.seller.agree++;
+        if (a === "walk") inc(ALL.walks, rule === "walk" ? "counterBid: counter past 1.05 x the walk-away (the 5% band)" : "counterBid: a walk the rule does not explain");
         note(ALL.seller.any, up, a);
         if (i === 0) note(ALL.seller.top, up, a);
       }
@@ -169,15 +178,25 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
     // bidder's. Answered by the real counterSale.
     if (shown.length) {
       const top = shown[0], cover = shown.find((b) => b !== top && b.firmId !== top.firmId);
-      const price = Math.round((top.price < d.ask ? top.price : Math.min(top.price, Math.max(d.ask, cover?.price ?? 0))) / 1000) * 1000;
-      const walk = top.max;
-      ALL.sellerThr.quiet.push({ ratio: Math.max(price, walk) / price, inputs: `${price}|${walk}`, src: walk <= price ? "offer = its walk-away" : "room over the offer" });
+      const underBid = top.price >= d.ask && Math.max(d.ask, cover?.price ?? 0) < top.price;
+      const price = Math.round((underBid ? Math.max(d.ask, cover?.price ?? 0) : top.price) / 1000) * 1000;
+      const walk = top.max, res = Math.max(price, walk);
+      // the top bidder's place in the full room sets its walk-away, as above
+      const where = whereBid(bids, bids.findIndex((b) => b.firmId === top.firmId && b.name === top.name));
+      const src = walk <= price ? "offer = its walk-away" : underBid ? `offer under its bid (the ask or the cover) · ${where}` : where;
+      ALL.sellerThr.quiet.push({ ratio: res / price, inputs: `${price}|${walk}`, src });
       for (const up of UPS) {
         const px = Math.round(price * (1 + up));
         const slim = { month: gs.month, news: [], holdings: { [bbl]: { bbl, sale: { ask: d.ask, offer: { price, max: walk, expiresM: gs.month + 2, from: top.name, firmId: top.firmId } } } } };
         const r = E.counterSale(slim, P, bbl, px);
         const o = r.s.holdings[bbl]?.sale?.offer;
-        note(ALL.seller.quiet, up, r.err ? "error" : !o ? "walk" : o.price === px ? "accept" : "final");
+        const a = r.err ? "error" : !o ? "walk" : o.price === px ? "accept" : "final";
+        // counterSale's own step: accept to the walk-away, "final" to 6% over it
+        const rule = px <= res ? "accept" : px <= res * 1.06 ? "final" : "walk";
+        ALL.seller.quietN++;
+        if (rule === a) ALL.seller.quietAgree++;
+        if (a === "walk") inc(ALL.walks, rule === "walk" ? "counterSale: counter past 1.06 x the walk-away (the 6% band)" : "counterSale: a walk the rule does not explain");
+        note(ALL.seller.quiet, up, a);
       }
     }
   }
@@ -242,7 +261,10 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
         }
         if (ans === "error") end = `error: ${res.err}`;
         else if (ans === "accept") { end = "deal at your offer"; price = t.agreedPrice; }
-        else if (ans === "walk") end = /never moved/.test(res.msg ?? "") ? "walk: stall coin" : /too low/.test(res.msg ?? "") ? "walk: insult line" : `walk: ${res.msg}`;
+        else if (ans === "walk") {
+          end = /never moved/.test(res.msg ?? "") ? "walk: stall coin" : /too low/.test(res.msg ?? "") ? "walk: insult line" : `walk: ${res.msg}`;
+          inc(ALL.walks, `negotiate: ${end.slice(6)}`);
+        }
         else if (ans === "final") {
           const a = E.acceptCounter(res.s, P, r.li.bbl);
           end = a.err ? `error: ${a.err}` : "took their final";
@@ -263,14 +285,20 @@ const say = (s = "") => { out.push(s); console.log(s); };
 const cell = (C = {}) => { const t = Object.values(C).reduce((a, b) => a + b, 0) || 1; return `${pct((C.accept ?? 0) / t)} / ${pct((C.final ?? 0) / t)} / ${pct((C.walk ?? 0) / t)}${C.error ? ` (err ${C.error})` : ""}`; };
 const nOf = (T) => Object.values(T[UPS[0]] ?? {}).reduce((a, b) => a + b, 0);
 const cdfLine = (xs) => [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95].map((p) => `p${p * 100} ${q(xs, p).toFixed(4)}`).join(" · ");
-// MASS POINTS: two or more rooms on one ratio (4 significant figures) whose
-// inputs differ. With hundreds of rooms some 4-figure bins fill by chance, so
-// each one is set against chance: the rooms in the 10 bins either side give
-// the local rate (plus one, Laplace), and a point stands out when a Poisson
-// count at that rate reaches it less than once across all the bins of the
-// range. [D: Poisson tail, Bonferroni over the range's bins] A point that
-// stands out is a constant (named in its source) or a narrow peak of one
-// formula (a bid's position in its room).
+// MASS POINTS, the design's check (c) as written: two or more rooms on one
+// ratio (4 significant figures) whose inputs differ. Every such point is
+// listed, and the check passes only when there are none.
+// A READING AID beside it, not a pass rule: with hundreds of rooms some
+// 4-figure bins fill by chance, so each point also gets the count chance
+// would put there, and is marked when chance cannot explain it. The local
+// rate is read one figure coarser, from the ten 4-figure bins each side
+// [D: the 3-figure bin either side], as (rooms + 1) / bins [S: posterior mean
+// of a Poisson rate under a flat prior]; a point stands out when its Poisson
+// tail, times the bins in the range, is under 5% [S: Fisher's 5% level, with
+// Bonferroni's correction over the range's bins]. A point that stands out is
+// a constant (named in its source) or a narrow peak of one formula (a bid's
+// position in its room).
+const ALPHA = 0.05;   // [S: Fisher 1925, the conventional 5% level]
 const poissonTail = (n, lam) => { let p = Math.exp(-lam), c = p; for (let k = 1; k < n; k++) { p *= lam / k; c += p; } return Math.max(0, 1 - c); };
 const massPoints = (rows, key = "ratio") => {
   const by = new Map();
@@ -285,16 +313,21 @@ const massPoints = (rows, key = "ratio") => {
     const v = Number(k), w = Math.pow(10, Math.floor(Math.log10(v)) - 3);
     const near = xs0.filter((x) => Math.abs(x - v) <= 10.5 * w && x.toPrecision(4) !== k).length;
     const lam = (near + 1) / 20, bins = Math.max(1, (hi - lo) / w);
-    pts.push({ ratio: k, n: xs.length, src, lam, rule: poissonTail(xs.length, lam) * bins < 1 });
+    pts.push({ ratio: k, n: xs.length, src, lam, stands: poissonTail(xs.length, lam) * bins < ALPHA });
   }
-  return pts.sort((a, b) => b.n - a.n);
+  return pts.sort((a, b) => b.n - a.n || Number(a.ratio) - Number(b.ratio));
 };
-const massReport = (rows, key = "ratio", show = 8) => {
+const MASS = {};   // every set's mass points, for check (c) and OUT
+const massReport = (name, rows, key = "ratio", show = 8) => {
   const pts = massPoints(rows, key);
-  const rule = pts.filter((p) => p.rule), chance = pts.filter((p) => !p.rule);
-  const inRule = rule.reduce((a, p) => a + p.n, 0);
-  say(`mass points standing out from chance (more rooms on one 4-figure ratio than chance puts on any bin of the range): ${rule.length}, holding ${inRule} of ${rows.length} rooms (${pct(inRule / Math.max(1, rows.length))}); smaller shared ratios that chance explains: ${chance.length}`);
-  for (const p of rule.slice(0, show)) say(`  - ${p.ratio}: ${p.n} rooms (${pct(p.n / rows.length)}; chance ${p.lam.toFixed(1)}) · ${Object.entries(p.src).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+  MASS[name] = { rooms: rows.length, points: pts };
+  const held = pts.reduce((a, p) => a + p.n, 0), stands = pts.filter((p) => p.stands);
+  say(`mass points (check (c): two or more rooms on one 4-figure ratio, inputs differ): ${pts.length}, holding ${held} of ${rows.length} rooms (${pct(held / Math.max(1, rows.length))}). Of these, ${stands.length} stand out from chance (family-wise ${ALPHA * 100}%), holding ${stands.reduce((a, p) => a + p.n, 0)} rooms:`);
+  // the ones that stand out, then the largest of the rest, then the rest in short
+  const listed = [...stands, ...pts.filter((p) => !p.stands).slice(0, Math.max(0, show - stands.length))];
+  for (const p of listed) say(`  - ${p.ratio}: ${p.n} rooms (${pct(p.n / rows.length)}; chance ${p.lam.toFixed(1)}${p.stands ? ", stands out" : ""}) · ${Object.entries(p.src).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+  const rest = pts.filter((p) => !listed.includes(p));
+  if (rest.length) say(`  - the rest (ratio x rooms, all within chance): ${rest.map((p) => `${p.ratio} x${p.n}`).join(", ")}`);
 };
 
 say(`# Negotiation probe — ${new Date().toISOString().slice(0, 10)}`);
@@ -312,6 +345,7 @@ say(`\nThe quiet listing's single offer (counterSale, a 6% band), ${nOf(ALL.sell
 say(`| counter over the offer | answer |`);
 say(`|---|---|`);
 for (const up of UPS) say(`| +${up * 100}% | ${cell(ALL.seller.quiet[up])} |`);
+say(`counterSale against its own step (accept to the walk-away, "final" to 6% over it, walk past that): ${ALL.seller.quietAgree} of ${ALL.seller.quietN} answers agree.`);
 
 say(`\n## 2. The player buying: today's negotiate`);
 for (const grp of ["holder", "other"]) {
@@ -333,26 +367,29 @@ for (const grp of ["holder", "other"]) {
 say(`\nnegotiate's first answer against the threshold below (accept at or over the reservation; walk under the insult line; "final" under 80% of the reservation; else a counter): ${ALL.buyer.agree} of ${ALL.buyer.n} agree.`);
 
 say(`\n## 3. Acceptance thresholds, room by room`);
-const thrBlock = (lab, rows, levels, sign) => {
+const thrBlock = (name, lab, rows, levels, sign) => {
+  if (!rows.length) { say(`\n**${lab}**: no rooms in this run.`); return; }
   say(`\n**${lab}** (${rows.length} rooms): ${cdfLine(rows.map((r) => r.ratio))}`);
   say(`accept share each level predicts (${sign > 0 ? "share with limit/bid at or over 1 + level" : "share with reservation/ask at or under 1 - level"}): ${levels.map((x) => `${sign > 0 ? "+" : "-"}${x * 100}% ${pct(rows.filter((r) => (sign > 0 ? r.ratio >= 1 + x : r.ratio <= 1 - x)).length / Math.max(1, rows.length))}`).join(" · ")}`);
-  massReport(rows);
+  massReport(name, rows);
 };
-thrBlock("Seller side, top bid: the bidder's walk-away over its bid (counterBid accepts up to it, says \"final\" to 1.05x it)", ALL.sellerThr.top, UPS, 1);
-thrBlock("Seller side, any bid", ALL.sellerThr.any, UPS, 1);
-thrBlock("Quiet offer: the walk-away over the offer (counterSale accepts up to it, \"final\" to 1.06x it)", ALL.sellerThr.quiet, UPS, 1);
+thrBlock("seller, top bid", "Seller side, top bid: the bidder's walk-away over its bid (counterBid accepts up to it, says \"final\" to 1.05x it)", ALL.sellerThr.top, UPS, 1);
+thrBlock("seller, any bid", "Seller side, any bid", ALL.sellerThr.any, UPS, 1);
+thrBlock("quiet offer", "Quiet offer: the walk-away over the offer (counterSale accepts up to it, \"final\" to 1.06x it)", ALL.sellerThr.quiet, UPS, 1);
 say(`In every seller-side room the walk line sits at exactly 1.05x the accept line (1.06x on a quiet offer): the 5% (6%) band is itself one mass point.`);
 const hb = ALL.buyerThr.filter((r) => r.party === "holder"), ob = ALL.buyerThr.filter((r) => r.party !== "holder");
-thrBlock("Buyer side, named holders: the seller's reservation over its ask (negotiate accepts at or over it)", hb, DOWNS, -1);
-thrBlock("Buyer side, every other listing", ob, DOWNS, -1);
+thrBlock("buyer, named holders", "Buyer side, named holders: the seller's reservation over its ask (negotiate accepts at or over it)", hb, DOWNS, -1);
+thrBlock("buyer, other listings", "Buyer side, every other listing", ob, DOWNS, -1);
 say(`\nWhat sets each buyer-side threshold (the larger of the seller's floor and the best firm bid + $1K):`);
 const bySrc = {};
 for (const r of ALL.buyerThr) (bySrc[`${r.party} · ${r.src}`] ??= []).push(r.ratio);
 say(`| seller · what set it | rooms | reservation/ask median (p10-p90) |`);
 say(`|---|---|---|`);
 for (const [k, xs] of Object.entries(bySrc).sort((a, b) => b[1].length - a[1].length)) say(`| ${k} | ${xs.length} | ${q(xs, 0.5).toFixed(4)} (${q(xs, 0.1).toFixed(4)}-${q(xs, 0.9).toFixed(4)}) |`);
-say(`\nThe insult line (negotiate ends the talks under it), over the ask, all listings: ${cdfLine(ALL.buyerThr.map((r) => r.walk))}`);
-massReport(ALL.buyerThr.map((r) => ({ ...r, ratio: r.walk, src: r.walkSrc })));
+if (ALL.buyerThr.length) {
+  say(`\nThe insult line (negotiate ends the talks under it), over the ask, all listings: ${cdfLine(ALL.buyerThr.map((r) => r.walk))}`);
+  massReport("buyer, insult line", ALL.buyerThr.map((r) => ({ ...r, ratio: r.walk, src: r.walkSrc })));
+}
 say(`A credible "best and final" is taken at 0.965x the reservation in every room (acquire.ts negotiate): one more mass point, by construction.`);
 
 say(`\n## 4. Live listings: why they are for sale, and what prices the seller's floor`);
@@ -370,9 +407,36 @@ for (const [lab, T] of [["listing-months (every month of every run)", ALL.listin
   say(`| all | ${tot} | 100% | ${srcs.map((s) => pct((sum[s] ?? 0) / tot)).join(" | ")} | |`);
   say(`priced by listingReserve's fallback (no stamped reserve): ${pct(((sum["0.92 x ask"] ?? 0) + (sum["0.88 x ask (lender)"] ?? 0)) / tot, 1)}`);
 }
-say(`\nThe holder floor F (COMPETITORS_STEP5_NEGOTIATION.md §3.1) does not exist yet; PR2 adds F/(0.92 x ask) by holder kind and reason beside this table.`);
+say(`\nA holder is shown by its kind. When it leaves the market (reason estate or voluntary) the kind says why (owners.ts exitStory): an estate is settled, an institution's hold period ends (a fund's end), a partnership splits, a local family gets out, a developer recycles. Reason "(none)" is the owners' annual review, not an exit.`);
+say(`The holder floor F (COMPETITORS_STEP5_NEGOTIATION.md §3.1) does not exist yet; PR2 adds F/(0.92 x ask) by holder kind and reason beside this table.`);
+
+// ============================================================ checks (§8.1)
+say(`\n## Design checks (COMPETITORS_STEP5_NEGOTIATION.md §8.1)`);
+const verdict = {};
+const check = (id, ok, text) => { verdict[id] = ok; say(`- (${id}) ${ok ? "PASS" : "FAIL"}: ${text}`); };
+// (a) the accept share never rises as the counter rises (selling) or the offer falls (buying)
+const acceptAt = (T, x) => { const C = T[x] ?? {}, t = Object.values(C).reduce((a, b) => a + b, 0); return t ? (C.accept ?? 0) / t : 0; };
+const tables = [["selling, top bid", ALL.seller.top, UPS, "+"], ["selling, any bid", ALL.seller.any, UPS, "+"], ["quiet offer", ALL.seller.quiet, UPS, "+"],
+  ["buying from holders", ALL.buyer.first.holder, DOWNS, "-"], ["buying, other listings", ALL.buyer.first.other, DOWNS, "-"]].filter(([, T]) => T && Object.keys(T).length);
+const rises = tables.flatMap(([lab, T, lv, sg]) => lv.slice(1).filter((x, i) => acceptAt(T, x) > acceptAt(T, lv[i])).map((x) => `${lab} at ${sg}${x * 100}%`));
+check("a", !rises.length, rises.length ? `the accept share rises: ${rises.join(", ")}` : `the accept share never rises with the level, in all ${tables.length} tables`);
+// (b) accept share = 1 - CDF of the thresholds, held answer by answer
+const bOk = ALL.seller.agree === ALL.seller.n && ALL.seller.quietAgree === ALL.seller.quietN && ALL.buyer.agree === ALL.buyer.n;
+check("b", bOk, `answer by answer, the engine gives what the threshold gives (so the accept share is 1 - CDF at every level): counterBid ${ALL.seller.agree} of ${ALL.seller.n}, counterSale ${ALL.seller.quietAgree} of ${ALL.seller.quietN}, negotiate's first answer ${ALL.buyer.agree} of ${ALL.buyer.n}`);
+// (c) no mass point, by the strict rule (every shared ratio, chance or not)
+const massed = Object.entries(MASS).filter(([, m]) => m.points.length);
+check("c", !massed.length, (massed.length ? `shared threshold ratios with differing inputs: ${massed.map(([k, m]) => `${k} ${m.points.length} (largest ${m.points[0].ratio}, ${m.points[0].n} of ${m.rooms} rooms)`).join("; ")}` : `no two rooms share a threshold ratio unless their inputs are identical`)
+  + `. Not measured here, read from the code: the walk line's 5% band (6% on a quiet offer) and the 0.965 credible-final bar`);
+// (d) a walk happens only through a named mechanism. Today there is no
+// deadline, so every walk is before one.
+const NAMED = ["sold elsewhere", "a pursuit needs the cash"];   // the design's named mechanisms
+const walks = Object.entries(ALL.walks).sort((a, b) => b[1] - a[1]);
+const unnamed = walks.filter(([k]) => !NAMED.some((m) => k.endsWith(m)));
+const sum = (ws) => ws.reduce((a, w) => a + w[1], 0);
+check("d", !unnamed.length, walks.length ? `${sum(walks)} walks; through a named mechanism (${NAMED.join(", ")}): ${sum(walks) - sum(unnamed)}; through anything else: ${unnamed.map(([k, v]) => `${k} ${v}`).join(", ") || "none"}` : "no walks in this run");
 const cpu = process.cpuUsage();
 say(`\nrun time: ${ALL.towns.map((t) => `${t.size}#${t.city} ${(t.runSecs + t.sellerSecs + t.buyerSecs).toFixed(0)}s`).join(" · ")} (wall); ${((cpu.user + cpu.system) / 1e6).toFixed(0)}s of CPU in all`);
 
-if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ towns: ALL.towns, seller: ALL.seller, sellerThr: ALL.sellerThr, buyer: ALL.buyer, buyerThr: ALL.buyerThr, listings: ALL.listings }, null, 1));
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ towns: ALL.towns, seller: ALL.seller, sellerThr: ALL.sellerThr, buyer: ALL.buyer, buyerThr: ALL.buyerThr, listings: ALL.listings, massPoints: MASS, walks: ALL.walks, checks: verdict }, null, 1));
 if (process.env.MD) writeFileSync(process.env.MD, out.join("\n") + "\n");
+if (process.env.CHECK && Object.values(verdict).includes(false)) process.exitCode = 1;

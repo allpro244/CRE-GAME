@@ -380,9 +380,12 @@ taken on a clone of the month's state).
 
 Defaults: one game seed of each size, run 24 months (`CITIES=1
 SIZES=town,city,metro MONTHS=24 N=80 BUY_N=12 SEED=7919`); about 6.5 minutes
-of one core (379 s). `CITIES=3` is step 0's setting. `ENGINE=path/to/test/.engine.mjs`
-measures another build on that build's own towns. Two runs gave the same
-tables to the digit.
+of one core (382 s). `CITIES=3` is step 0's setting.
+`ENGINE=path/to/test/.engine.mjs` measures another build on that build's own
+towns. `OUT=path.json` writes the raw rows and every mass point. Repeated
+runs give the same tables to the digit. The report ends with one pass / fail
+line for each of the design's checks (a) to (d) (§8.1); `CHECK=1` makes a
+failed check exit 1. Today (a) and (b) pass, (c) and (d) fail.
 
 **It measures what step 0 measured.** On the step-0 build (18e83a1) at step
 0's settings (`CITIES=3`) the probe prints step 0's table above to the per
@@ -407,7 +410,8 @@ walk-away, "final" at the walk-away up to 5% over it, walk past that; one
 counter per bidder). On the list a sale actually shows (firms that can
 close, the best six) the top bid takes +3% 71% of the time and +10% 28%.
 The quiet listing's single offer (`counterSale`, a 6% band, same rooms):
-+1% 94/6/0, +3% 72/28/0, +5% 59/41/0, +10% 29/37/34, +20% 6/8/86.
++1% 94/6/0, +3% 72/28/0, +5% 59/41/0, +10% 29/37/34, +20% 6/8/86; all 700
+answers follow its own step (accept to the walk-away, "final" to 6% over it).
 
 **2. Buying from holders (`negotiate`, the real talks path).** 36 named
 holders' listings; first answer accept / counter / "final" / walk, then a
@@ -431,11 +435,31 @@ build none did.
 
 **3. Thresholds and mass points.** Today every answer is one threshold test,
 so the accept share at each level equals 1 minus the CDF of the thresholds
-exactly (design check (b) holds; the probe's predicted and measured columns
-match on all 270 first answers). Design check (c), no mass points, fails.
-The points that stand out from chance, by the rule that sets them:
+exactly. Design check (b) holds answer by answer: `counterBid` 4,145 of
+4,145, `counterSale` 700 of 700, `negotiate`'s first answer 270 of 270.
+Check (a) holds too: in all five tables the accept share never rises with
+the level.
+
+Design check (c), no mass points, fails as the design writes it (two rooms
+on one 4-figure ratio whose inputs differ). The probe lists every such
+point; how many there are and how many rooms they hold:
+
+| thresholds | shared ratios | rooms on them |
+|---|---|---|
+| seller side, top bid | 32 | 104 of 169 (62%) |
+| seller side, any bid | 99 | 781 of 829 (94%) |
+| quiet offer | 32 | 86 of 140 (61%) |
+| buyer side, named holders | 2 | 109 of 127 (86%) |
+| buyer side, other listings | 12 | 90 of 167 (54%) |
+| the insult line | 16 | 222 of 294 (76%) |
+
+Most seller-side points are hundreds of rooms in a narrow band read to 4
+figures. As a reading aid (not a pass rule) the probe marks the points that
+chance cannot explain: a Poisson count against the ten bins either side,
+under 5% after Bonferroni's correction over the range. Those, by the rule
+that sets them:
 - buyer side, holders: **0.9200** (the 0.92 x ask fallback) holds 104 of 127
-  holder listings (82%);
+  holder listings (82%); **1.000** (a stamped reserve equal to the ask) 5;
 - buyer side, others: **1.000** 37%, a firm asking its own reserve
   (`sellerTerms` asks max(reserve, keep x patience), so a firm with patience
   at or under 1, or whose loan sets the reserve, asks the reserve);
@@ -444,27 +468,45 @@ The points that stand out from chance, by the rule that sets them:
   0.8000 (0.80 x a reserve at the ask), 0.7360 (0.80 x 0.92), 0.7728 (0.84 x
   0.92), 0.7544 (0.82 x 0.92), 0.7216 (0.82 x 0.88) and 0.6800 (the ask
   share);
-- a credible "best and final" is taken at 0.965 x the reservation in every
-  room;
 - seller side: **1.116** = 1 / (1 - SHADE), a lone bidder's first-price shade
   (SHADE = sqrt(3) x VALUATION_SD), 15% of top bids (41% on the step-0
   build, same towns); **1.001-1.002**, mostly the lowest bid in a room, which
   keeps only SHADE / n over every firm that heard of the deed, 16% of all
-  bids; and the 5% band (6% on a quiet offer) sits in every room.
+  bids;
+- quiet offer: **1.001**, 5 of 140, the offer from a room's lowest bidder
+  (the same SHADE / n). The lone bid's 1.116 holds 5 more, within chance.
+- Not measured, read from the code: the 5% band (6% on a quiet offer) sits in
+  every room, and a credible "best and final" is taken at 0.965 x the
+  reservation in every room.
+
+Design check (d), a walk only through a named mechanism (sold elsewhere, a
+pursuit needing the cash), fails: of 1,542 walks, 1,370 are counters past
+`counterBid`'s 5% band, 169 past `counterSale`'s 6% band and 3 under
+`negotiate`'s insult line; none is through a named mechanism.
 
 **4. Live listings, by reason and reserve source.** Listing-months over the
-three runs (10,570):
+three runs (10,570). A holder is shown by its kind, which says why it left
+the market (owners.ts `exitStory`): an institution's hold period ends (a
+fund's end), a partnership splits, an estate is settled, a local family
+gets out, a developer recycles.
 
 | reason | share | priced by | sellers |
 |---|---|---|---|
-| (none): the owners' annual review, buildings | 72% | 0.92 x ask 100% | holders |
-| voluntary | 14% | stamped 90%, 0.92 x ask 10% | firms 1,346, holders 148 |
-| (none), lot, distress | 9% | 0.92 x ask 99% | holders |
-| (none), lot | 2% | stamped 100% (the owner's belief) | holders |
-| (none), distress | 2% | 0.92 x ask 100% | holders |
-| voluntary / estate, distress | 1% | 0.92 x ask 100% | holders |
+| (none): the owners' annual review, buildings | 72% | 0.92 x ask 100% | holders: partnership 4,378, developer 1,732, local 739, estate 581, institution 188 |
+| voluntary | 14% | stamped 90%, 0.92 x ask 10% | firms 1,346; holders 148: local 60, institution 46, partnership 23, developer 13, estate 6 |
+| (none), lot, distress | 9% | 0.92 x ask 99% | holders: local 345, partnership 228, developer 195, estate 136; firms 7 |
+| (none), lot | 2% | stamped 100% (the owner's belief) | holders: local 98, partnership 74, developer 43, estate 31 |
+| (none), distress | 2% | 0.92 x ask 100% | holders: developer 95, partnership 49, local 13, estate 2 |
+| voluntary, distress | 1% | 0.92 x ask 100% | holders: partnership 55 (splits), local 1 |
+| estate, distress | 0% | 0.92 x ask 100% | holders: institution 10, estate 9 |
 | receiver | 1% | 0.88 x ask 100% | receivers |
 | deleverage, merchant | 0% | stamped | firms |
+
+The kind is the deed's holder in the month counted (`holderOf`), which need
+not be the holder whose exit listed it. Only an estate's exit stamps
+"estate", yet 10 estate listing-months sit on a deed the register gives an
+institution; the cause is not traced here. PR2, which reports F by holder
+kind, should stamp the exiting holder's kind on the listing.
 
 **84.8% of listing-months are priced by `listingReserve`'s fallback** (84%
 at 0.92, 1% at 0.88); at month 24 alone 42.9%, because firms' own sales were

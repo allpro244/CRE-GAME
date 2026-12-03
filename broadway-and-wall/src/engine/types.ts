@@ -5906,7 +5906,7 @@ export interface Negotiation {
    * limit and horizon. Recomputed every month; kept only for the audit tests.
    * negotiation.ts negView never shows it.
    */
-  priv?: { F: number; L: number; G: number; W?: number; Tb?: number };
+  priv?: { F: number; L: number; G: number; W?: number; Tb?: number; rho?: number };
 }
 
 export interface Talks {

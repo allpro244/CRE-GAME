@@ -20,6 +20,7 @@ import {
   GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
 } from "@/engine/actions";
 import { sellerOf, sellerProfile, closingBand, phaseShift, MAX_TALKS, DEPOSIT_PCT } from "@/engine/acquire";
+import { negId } from "@/engine/negotiation";
 import { ownerAt } from "@/engine/ownership";
 import { unitStatus, buyoutQuote, BUYOUT_PREMIUM } from "@/engine/leasing";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
@@ -889,7 +890,10 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
  * the money against a deal you actually have.
  *
  * So this is the conversation, whole: their number, your number, how far apart
- * you are, how many rounds are left, and what kind of seller you are reading.
+ * you are, how long the seller has left on its listing, and what kind of
+ * seller you are reading. One offer a month each way (engine/negotiation.ts):
+ * its answers walk down to its deadline, and its last word is in its last
+ * month.
  * The capital stack does not appear until there is something to fund.
  */
 export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; price: number; distress?: boolean; loanBasis?: number }) {
@@ -940,6 +944,12 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // when you decide how hard to push on this one.
   const others = Object.values(game.talks ?? {}).filter((t) => t.bbl !== bbl);
   const atLimit = !talks && others.length >= MAX_TALKS;
+  // THE CONVERSATION ON THE RECORD: every offer each way, and whether yours
+  // for this month is in (one a month; negotiation.ts postOffer).
+  const neg = game.negs?.[negId(bbl, { k: "player" })];
+  const ladder = talks && !talks.agreed && neg ? neg.offers : [];
+  const offeredThisMonth = ladder.some((o) => o.by === "buyer" && o.m === game.month);
+  const monthsLeft = talks ? Math.max(0, talks.maxRounds - talks.round) : 0;
   // THE RESOLVED RECORD. `parcels[bbl]` is the lot as GENERATED — a delivered
   // tower reads as the dirt it used to be, which is the same fault buyQuote
   // fixed on the lender's side and left standing here.
@@ -975,7 +985,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         hint={talks
           ? (offerPriceRounded >= talks.theirPrice
             ? `At or above seller ${usd(talks.theirPrice)}: goes under contract.`
-            : `Seller ${usd(talks.theirPrice)} · gap ${usd(talks.theirPrice - offerPriceRounded)}${talks.final ? " · final" : ` · round ${talks.round}/${talks.maxRounds}`}`)
+            : `Seller ${usd(talks.theirPrice)} · gap ${usd(talks.theirPrice - offerPriceRounded)}${talks.final ? " · final" : ` · ${monthsLeft} mo left on its listing`}`)
           : distress
             ? `${((offerPriceRounded / Math.max(1, price) - 1) * 100).toFixed(1)}% vs ask ${usd(price)}.${loanBasis ? ` Loan basis ${usd(loanBasis)}.` : " Motivated seller."} ${sellerProfile(seller.kind).label}: typical close ${Math.round(band.lo * 100)}–${Math.round(band.hi * 100)}% of ask.`
             : `${((offerPriceRounded / Math.max(1, price) - 1) * 100).toFixed(1)}% vs ask ${usd(price)}. ${sellerProfile(seller.kind).label}: typical close ${Math.round(band.lo * 100)}–${Math.round(band.hi * 100)}% of ask.`}
@@ -1063,7 +1073,9 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
             <Row k="Your offer" v={usd(talks.yourPrice)} />
             <Row k="Gap" v={usd(Math.max(0, talks.theirPrice - talks.yourPrice))}
               bad={talks.theirPrice - talks.yourPrice > talks.yourPrice * 0.08} />
-            <Row k="Rounds" v={talks.final ? "Seller final" : `${talks.round} of ${talks.maxRounds}`} bad={talks.final} />
+            {!talks.agreed && (
+              <Row k="Seller's deadline" v={talks.final ? "Final: its last month" : `${monthsLeft} mo left on its listing`} bad={talks.final} />
+            )}
             <Row
               k="Status"
               v={(() => {
@@ -1074,25 +1086,26 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
                     ? "Fund now"
                     : `${left} mo to fund · open ${idleM} mo`;
                 }
-                if (idleM <= 0) return "Opened this month · reply on Advance";
-                if (idleM === 1) return "Open 1 mo · reply on Advance";
-                return `Open ${idleM} mo · reply on Advance`;
+                if (offeredThisMonth) return `Your offer is in · next one ${monthLabel(game.month + 1)}`;
+                return idleM <= 0 ? "Your move" : `Open ${idleM} mo · your move`;
               })()}
               strong={!!talks.agreed}
               bad={!!talks.agreed && (talks.closeByM ?? game.month) - game.month <= 1}
             />
           </div>
           <div className="hint">{talks.note}</div>
-          {distress && !talks.agreed && (
-            <div className="hint">
-              Seller replies on Advance.
+          {ladder.length > 0 && (
+            <div className="hint dim">
+              {ladder.map((o, i) => (
+                <span key={i}>{i > 0 ? " · " : ""}{monthLabel(o.m)} {o.by === "buyer" ? "you" : "them"} {usd(o.price)}{o.final ? " final" : ""}</span>
+              ))}
             </div>
           )}
         </>
       )}
       {distress && !talks && (
         <div className="hint" style={{ marginTop: 4 }}>
-          Distressed seller. Reply on Advance.
+          Distressed seller. It answers at once; one offer a month.
         </div>
       )}
       {others.length > 0 && (
@@ -1108,13 +1121,14 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       {!talks?.final && (
         <label className="hint" style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
           <input type="checkbox" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
-          Best and final (rejection ends talks)
+          Best and final (a no ends talks)
         </label>
       )}
       <div className="btn-row">
         {!talks?.final && <button
           className="btn btn-buy"
-          disabled={atLimit || (!!talks && talks.final && offerPriceRounded < talks.theirPrice)}
+          disabled={atLimit || offeredThisMonth || (!!talks && talks.final && offerPriceRounded < talks.theirPrice)}
+          title={offeredThisMonth ? `One offer a month. The next goes in ${monthLabel(game.month + 1)}.` : undefined}
           onClick={() => { useStore.getState().offer(bbl, offerPriceRounded, isFinal); setIsFinal(false); }}
         >
           {talks ? `Counter at ${usd(offerPriceRounded)}` : `Offer ${usd(offerPriceRounded)}`}{isFinal ? " — final" : ""}

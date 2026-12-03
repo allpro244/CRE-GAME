@@ -1196,3 +1196,24 @@ The Value tile opens the sale panel on the page (`src/ui/panels/file/Sale.tsx`).
 | Confirm modal | The same modal (SaleAcceptConfirm) |
 | Syndicate / JV / fund / sell a stake 25% or 49% | "Sell a stake" or "Partners" lever |
 | Leasehold buyback / land sale-leaseback | "Sell the land, lease it back" or "The land (sold)" lever |
+
+## Redone 2026-12-03: Convert / build → the Build studio
+
+The Zoning tile on a lot (and "Build" under the card) opens the studio (`src/ui/panels/file/Build.tsx`). The stage shows the lot in section: the dashed zoning outline, the scheme floor by floor in its uses' colours, and the profit at every height on the same floor scale. Drag the roof (storeys) or the side (footprint); point at a bar to try a height, click to keep it. "3D model" shows the same scheme in the city's own renderer. Where each part of section 4 went:
+
+| Old | Now |
+|---|---|
+| Verdict: profit, yield and hurdle, equity, months, the verdict sentence | The verdict block: profit, equity, months, a meter of yield against the hurdle, the same sentence |
+| Best schemes here | "Best here" chips |
+| Use chips, product type, shops (auto / on / off), mixed split sliders | "Use" lever |
+| Quality tiers | "Quality" lever, each tier with its blurb |
+| Floors slider, footprint slider, FAR-limit note | Drag on the stage (the roof and the side handles); the outline is the zoning |
+| Form (setback shapes), every facade, colourway, ground floor, roof and crown, landmark tower, trim | "Look" lever: the seven quick looks; everything else one click away in the full desk ("Every facade, ground floor, roof and crown") |
+| Contract (GMP / cost-plus), lender, loan slider, takeout float / cap / lock, terms, why the advance is what it is | "Contract and loan" lever |
+| Build-to-suit listing (term, list, pull, back to spec), raise (close now, cancel), who pays | "Tenant and partners" lever |
+| Pro forma table | "Pro forma" lever (the same table) |
+| Numbers fold (cost, land, worth, tax, at close, cushion) | Dropped from the card on purpose: the pro forma carries them; the full desk keeps the fold |
+| Fund split, Break ground | Under the levers, as before |
+| Construction under way | The studio shows the job (building, budget, loan, delivery, pre-lets, progress); "The job in full" opens the desk |
+| Adaptive reuse (apartments / mixed, budget, yield, convert) | "Convert" on a standing building |
+| Farmland / land development | Points to the land desk |

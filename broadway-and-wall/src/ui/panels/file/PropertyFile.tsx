@@ -54,6 +54,8 @@ import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, type PropTab } from "@/ui/panels/shared";
 import { readFile, samePick, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench } from "./Bench";
+import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
+import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
 import { Calendar } from "./Calendar";
@@ -127,6 +129,16 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     });
   }, []);
   const openDesk = useCallback((t: DeskTab) => setDesk(t), []);
+  // THE BUILD STUDIO: one scheme, read once, for the stage and the card
+  const studio = useStudio(game, parcels, bbl, bench === "build");
+  const [model, setModel] = useState(false);
+  const preview = studio && model ? previewOf(studio.d, bbl, game.month) : null;
+  const previewKey = JSON.stringify(preview);
+  useEffect(() => {
+    useStore.getState().setDesignPreview(preview);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey]);
+  useEffect(() => () => useStore.getState().setDesignPreview(null), []);
   const [show, setShowRaw] = useState<Show>(savedShow);
   const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
   // the real building needs the page's own 3D city, and not for a lot the city cannot stand up
@@ -150,6 +162,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     if (asked === "leasing" || asked === "ops") openBench(asked === "ops" ? "building" : "full");
     else if (asked === "money" && !f?.leasedFee) openBench("debt");
     else if (asked === "deal") openBench("sale");
+    else if (asked === "build") openBench("build");
     else if (asked !== "summary") setDesk(asked);
     useStore.setState({ propertyTab: null });
   }, [asked, openBench]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -254,6 +267,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const uses = f.built ? usesOf(rec) : [];
 
   return (
+    <StudioCtx.Provider value={studio}>
     <div className="pf" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
       <IdentityM f={f} game={game} onClassic={toClassic} />
       <WorkoutDesk bbl={bbl} />
@@ -261,7 +275,18 @@ export function PropertyFile({ bbl }: { bbl: string }) {
 
       <div className="pf-main">
         <div className="pf-stage" onClick={onClick}>
-          {f.built ? (
+          {studio && bench === "build" ? (
+            <>
+              <div className="pf-stage-bar">
+                <span className="pf-stage-t">The scheme</span>
+                <div className="pf-seg-ctl pf-show" role="tablist" aria-label="Show the scheme as">
+                  <button type="button" role="tab" aria-selected={!model} className={"pf-seg-btn" + (!model ? " on" : "")} onClick={(e) => { e.stopPropagation(); setModel(false); }}>Section</button>
+                  <button type="button" role="tab" aria-selected={model} className={"pf-seg-btn" + (model ? " on" : "")} onClick={(e) => { e.stopPropagation(); setModel(true); }}>3D model</button>
+                </div>
+              </div>
+              {model ? <SchemeViewer height={420} /> : <BuildStage game={game} parcels={parcels} bbl={bbl} />}
+            </>
+          ) : f.built ? (
             <>
               <div className="pf-stage-bar">
                 <div className="pf-seg-ctl" role="tablist" aria-label="Colour the building by">
@@ -300,9 +325,9 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         </div>
         <div className="pf-side-col">
           <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
-            bench={f.built || bench === "debt" || bench === "sale" ? bench : "todo"} lever={lever} setLever={setLever} setLens={setLens} />
+            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
-            <button type="button" className="btn btn-sm" onClick={() => setDesk("build")}>{f.built ? "Convert / build" : "Build"}</button>
+            <button type="button" className={"btn btn-sm" + (bench === "build" ? " on" : "")} onClick={() => openBench(bench === "build" ? "todo" : "build")}>{f.built ? "Convert" : "Build"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>{f.built ? "Site" : "Land desk"}</button>
             <button type="button" className="btn btn-sm" onClick={() => setDesk("history")}>History</button>
           </div>
@@ -321,6 +346,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <div className="pf-tip" ref={tip}><b /><span /><em /></div>
       {desk && <DeskDrawer bbl={bbl} tab={desk} game={game} onClose={() => setDesk(null)} onTab={setDesk} f={f} />}
     </div>
+    </StudioCtx.Provider>
   );
 }
 
@@ -467,7 +493,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           <Ring v={m.occ} bad={m.occ < 0.75} />
         </Vital>
       ) : (
-        <Vital q="Zoning" door={f.leasedFee ? undefined : "Build"} onClick={f.leasedFee ? undefined : () => onDesk("build")} k={`FAR ${farMaxFor(rec).toFixed(1)} · ${rec.zoneDist}`} v={sf(maxBuildable(rec).gsf)}
+        <Vital q="Zoning" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")} k={`FAR ${farMaxFor(rec).toFixed(1)} · ${rec.zoneDist}`} v={sf(maxBuildable(rec).gsf)}
           title="The largest building the zoning and the lot allow (the build desk's own arithmetic)."
           sub={`up to ${maxBuildable(rec).floors} floors on ${sf(rec.lotArea)}`} />
       )}
@@ -552,12 +578,12 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
 });
 
 const BENCH_Q: Record<BenchMode, string> = {
-  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value",
+  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build",
 };
 
-function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens }: {
+function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens, onDesk }: {
   f: FileRead; game: GameState; parcels: ParcelTable; pick: Pick | null; setPick: (p: Pick | null) => void;
-  doMove: (m: Move) => void; onBench: OpenBench; bench: BenchMode; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; setLens: (l: Lens) => void;
+  doMove: (m: Move) => void; onBench: OpenBench; bench: BenchMode; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; setLens: (l: Lens) => void; onDesk: (t: DeskTab) => void;
 }) {
   const back = <button type="button" className="pf-link" onClick={() => setPick(null)}>‹ {BENCH_Q[bench]}</button>;
   if (pick?.kind === "tenant" && f.tenants[pick.idx]) return <TenantCard f={f} game={game} parcels={parcels} idx={pick.idx} back={back} onBench={onBench} />;
@@ -573,7 +599,9 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
       <div className="pf-card pf-next pf-next-bench">
         <button type="button" className="pf-link" onClick={() => onBench("todo")}>‹ To do{urgent > 0 ? ` (${urgent})` : ""}</button>
         <div className="pf-h pf-bench-h">{BENCH_Q[bench]}<span className="pf-h-note">levers</span></div>
-        <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} />
+        {bench === "build"
+          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} />
+          : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} />}
       </div>
     );
   }

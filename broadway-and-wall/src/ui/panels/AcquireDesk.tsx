@@ -21,13 +21,14 @@ import {
 } from "@/engine/actions";
 import { sellerOf, sellerProfile, closingBand, phaseShift, MAX_TALKS, DEPOSIT_PCT } from "@/engine/acquire";
 import { negId } from "@/engine/negotiation";
+import { situationCard } from "@/engine/holderFloor";
 import { ownerAt } from "@/engine/ownership";
 import { unitStatus, buyoutQuote, BUYOUT_PREMIUM } from "@/engine/leasing";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
-import { coldOnDeed, coldRefuseMsg } from "@/engine/owners";
+import { coldOnDeed, coldRefuseMsg, holderOf } from "@/engine/owners";
 import { uses as usesOf, useSf } from "@/engine/mix";
 import { gradeOf } from "@/engine/rivals";
 import { spendable } from "@/engine/credit";
@@ -959,6 +960,11 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   const goingInPct = offerPriceRounded > 0 && noi > 0 ? (noi / offerPriceRounded) * 100 : null;
   const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? initialCondition(rec), offerPriceRounded) : 0;
   const early = game.listings.find((l) => l.bbl === bbl);
+  // WHO IS SELLING, FROM THE PUBLIC RECORD (holderFloor.ts situationCard): the
+  // register's name, its tax status, the deed's last sale, an estate's due
+  // date, the listing's term. Its floor, keep and cash are its own.
+  const holder = rec && !early?.sellerId ? holderOf(game, parcels, bbl) : null;
+  const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
   const earlyLeft = early && early.earlyUntilM !== undefined && game.month < early.earlyUntilM
     ? early.earlyUntilM - game.month : 0;
   const earlyShop = early?.quietFrom ?? (early?.via ? game.brokerRel?.[early.via]?.name : undefined);
@@ -968,6 +974,15 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         <div className="hint" style={{ marginTop: 6 }}>
           <strong>First look.</strong> From {earlyShop ?? "broker"} · exclusive {earlyLeft} mo.
           {early?.quietFrom ? " Seller distressed; public listing after window." : " Lapsing hurts broker relationship."}
+        </div>
+      )}
+      {card && (
+        <div className="hint dim" style={{ marginTop: 6 }}>
+          {card.name} · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a REIT" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : "taxed as people"}
+          {card.yearsHeld > 0 ? ` · held ${card.yearsHeld} yr${card.yearsHeld === 1 ? "" : "s"}` : ""}
+          {card.lastSale ? ` · last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
+          {card.estate ? ` · estate tax due ${monthLabel(card.estate.dueM)} (extension to ${monthLabel(card.estate.extensionUpToM)})` : ""}
+          {card.listing ? ` · listed ${monthLabel(card.listing.listedM)}, runs to ${monthLabel(card.listing.expiresM - 1)}` : ""}
         </div>
       )}
       <Slider

@@ -582,7 +582,8 @@ export function negotiate(
   const left = Math.max(0, n.T - next.month);
   keepNeg(next, n, seller, final
     ? `${Cap(seller.name)} counters at ${fmtM(c)}: its final, for its last month on the market.`
-    : `${Cap(seller.name)} counters at ${fmtM(c)}. You are ${fmtM(Math.max(0, c - px))} apart; ${left} month${left === 1 ? "" : "s"} left on its listing.`);
+    : `${Cap(seller.name)} counters at ${fmtM(c)}. You are ${fmtM(Math.max(0, c - px))} apart; ${left} month${left === 1 ? "" : "s"} left on its listing.`
+      + (O > 0 ? ` The best firm bid this month is ${fmtM(O)}.` : ""));
   next.news.unshift({
     q: next.month, kind: "info",
     text: `${rec.address}: you offered ${fmtM(px)}, ${seller.name} came back at ${fmtM(c)}${final ? ", final" : ""}.`,

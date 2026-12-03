@@ -782,10 +782,16 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   const cf = m.noi - debt.dsYr;
   lines.push({ k: "Cash flow", v: cf, from: 0, to: cf, cls: cf < 0 ? "neg" : "net", strong: true, title: "In-place NOI less a year of debt service." });
   const x = (v: number) => Math.max(0, Math.min(100, (v / scale) * 100));
+  // per foot of the building: the same rentable feet the value per foot above is struck on
+  const feet = Math.max(1, m.rentable);
+  const perFt = (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(v / feet).toFixed(2)}`;
   return (
     <div className="pf-card">
       <div className="pf-h">The money<span className="pf-h-note">a year · contract rents</span></div>
       <div className="pf-fall">
+        <div className="pf-fall-row pf-fall-head" title={`Per rentable square foot of the building (${sf(Math.round(feet))}), a year.`}>
+          <span /><span /><span className="pf-fall-v">a year</span><span className="pf-fall-v">$/sf</span>
+        </div>
         {lines.map((l) => {
           const a = x(Math.min(l.from, l.to)), b = x(Math.max(l.from, l.to));
           return (
@@ -793,6 +799,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
               <span className="pf-fall-k">{l.k}</span>
               <span className="pf-fall-track"><i className={`pf-fall-bar pf-fall-${l.cls}`} style={{ left: `${a.toFixed(1)}%`, width: `${Math.max(0.8, b - a).toFixed(1)}%` }} /></span>
               <span className={"pf-fall-v" + (l.v < 0 && l.strong ? " pf-bad" : "")}>{usd(l.v)}</span>
+              <span className={"pf-fall-v pf-fall-psf" + (l.v < 0 && l.strong ? " pf-bad" : "")}>{perFt(l.v)}</span>
             </div>
           );
         })}

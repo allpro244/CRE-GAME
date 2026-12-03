@@ -247,7 +247,10 @@
 /* ---- the three ledgers */
 .pf-ledgers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
 .pf-fall { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
-.pf-fall-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 78px; align-items: center; gap: 8px; font-size: 12.5px; }
+.pf-fall-row { display: grid; grid-template-columns: 100px minmax(0, 1fr) 68px 54px; align-items: center; gap: 8px; font-size: 12.5px; }
+.pf-fall-head .pf-fall-v { font-family: inherit; font-size: 10.5px; color: var(--ink-dim); letter-spacing: 0.02em; }
+.pf-fall-psf { color: var(--ink-dim); }
+.pf-fall-strong .pf-fall-psf { color: var(--ink); }
 .pf-fall-k { color: var(--ink-dim); white-space: nowrap; }
 .pf-fall-track { position: relative; height: 12px; background: var(--pf-soft); border-radius: 2px; }
 .pf-fall-bar { position: absolute; top: 0; bottom: 0; border-radius: 2px; }

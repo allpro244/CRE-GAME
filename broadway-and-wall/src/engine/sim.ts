@@ -44,7 +44,7 @@ import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, LISTING_TERM_M, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView, forgetPursuits } from "./propmarket";
 import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
@@ -359,9 +359,13 @@ function listHolderExit(s: GameState, parcels: ParcelTable) {
     // An exit is a decision to sell at the market, not at any price: a book
     // the street will not pay the floor for stays with its heirs or partners.
     const fl = holderFloorOn(s, parcels, rec, bbl, value, bbls);
+    // ITS TERM IS THE LISTING AGREEMENT'S (step 8 8.02): LISTING_TERM_M, not a
+    // 6-12 month roll. The old term's draw stays as a keeper on "holders", so
+    // the register's exits after it do not re-roll (deleted with the dice, 8.12).
+    void rng(s, "holders");
     const listing: Listing = {
       bbl, ask: fl ? Math.max(ask, fl.reserve) : ask, listedM: s.month,
-      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M, "holders")),
+      expiresM: s.month + LISTING_TERM_M,
       distress: distress || undefined,
       reason,
       ...(fl ? { reserve: fl.reserve, holder: fl.holder } : {}),
@@ -568,9 +572,11 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
         ask = Math.max(ask, reserve);
       }
     }
+    // The listing agreement's term (step 8 8.02); the old roll's draw is kept.
+    void rng(s, "holders");
     const listing: Listing = {
       bbl, ask, listedM: s.month,
-      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M, "holders")),
+      expiresM: s.month + LISTING_TERM_M,
       distress: true, reason, receiverFor, loanBasis,
       ...(reserve !== undefined ? { reserve } : {}),
     };
@@ -655,10 +661,12 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     if (!fl || best < fl.reserve) continue;
     // THE ASK is the seller's anchor (anchoredAsk, propmarket.ts: loss
     // aversion on what it paid — Genesove & Mayer), struck on the roll the
-    // deed conveys (conveyedValue), and never under its floor.
+    // deed conveys (conveyedValue), and never under its floor. It runs the
+    // listing agreement's term (step 8 8.02); the old roll's draw is kept.
+    void rng(s, "holders");
     const listing: Listing = {
       bbl, ask: Math.max(ask, fl.reserve), listedM: s.month, reserve: fl.reserve, holder: fl.holder,
-      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M, "holders")),
+      expiresM: s.month + LISTING_TERM_M,
       // Anonymous tape inventory is not a named firm's voluntary trim —
       // `reason: "voluntary"` is reserved for rival mandate/trim exits that
       // carry a sellerId. Leaving reason unset keeps the two markets distinct.

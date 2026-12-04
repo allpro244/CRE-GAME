@@ -172,8 +172,6 @@ export interface StyleRow {
 
 /** Every parameter a decision site reads, in one place. */
 export interface Params extends StyleRow {
-  /** CARE: leasing effort and capital plan, 1 = market standard. */
-  care: { lease: number; capex: number };
   /** Unread since step 10.14b (mind.build decides); kept for the sheet path until the sheets go. */
   build: number;
   /** Concurrent live construction jobs. */
@@ -270,7 +268,6 @@ function paramsWorked(sheet: Sheet, rules: readonly Rule[] | undefined): Params 
     holdM: has("neverSells") ? 0 : holdOf(sheet.hold),
     contra: contraOf(sheet.cycle),
     distressBias: has("neverDistress") ? 0 : lin(sheet.distress, R.distressBias[0], R.distressBias[1]),
-    care: { lease: lin(sheet.upkeep, R.lease[0], R.lease[1]), capex: lin(sheet.upkeep, R.capex[0], R.capex[1]) },
     build,
     jobs: jobsOf(sheet.capacity, build),
   };
@@ -288,7 +285,7 @@ export function sheetFromStyle(base: Params): Sheet {
     prime: 60, edge: 40, homeTurf: 30,
     office: cls("office"), residential: cls("multifamily"), retail: cls("retail"),
     industrial: cls("industrial"), land: cls("land"),
-    scale: 50, quality: inv(base.care.capex, R.capex[0], R.capex[1]),
+    scale: 50, quality: inv(1, R.capex[0], R.capex[1]),
     // whether it builds is its mind's (mind.build, step 10.14b): the middle here
     build: 50,
     hold: base.holdM === 0 ? 100 : inv(base.holdM, 12, 300),
@@ -300,7 +297,7 @@ export function sheetFromStyle(base: Params): Sheet {
     discipline: inv(base.patience, R.patience[0], R.patience[1]),
     // no style row says how it takes cash out any more (step 6.13: the mandate's target at renewal, rivals.ts tickMaturities): the middle
     cashOut: 50,
-    upkeep: inv(base.care.capex, R.capex[0], R.capex[1]),
+    upkeep: inv(1, R.capex[0], R.capex[1]),
     capacity: inv(base.appetite, R.appetite[0], R.appetite[1]),
     reach: 40, underwriting: 50, grudge: 50, secrecy: 50, panic: 50,
   };

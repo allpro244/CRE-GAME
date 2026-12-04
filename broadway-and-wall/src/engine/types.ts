@@ -3682,7 +3682,7 @@ export interface Rival {
    * hiring lag. Sheeted firms only; a save without it is staffed at its next
    * month's tick (ensureTeams) and read as its plan calls for until then.
    */
-  team?: { acq: number; N: number; slots: number; L: number; sizedM: number };
+  team?: { acq: number; N: number; slots: number; L: number; am?: number; sizedM: number };
   /**
    * ITS TEAM'S LOOKS AT THE TAPE (propmarket.ts tapeLook, step 6.25): the
    * month they were planned, the looks used, the listings planned and not yet

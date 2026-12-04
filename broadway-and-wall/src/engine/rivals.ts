@@ -2382,29 +2382,6 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   };
 }
 
-// How hard each kind of firm works its buildings. An institution runs a
-// leasing team and a capital plan; a levered opportunistic shop defers the
-// roof because the roof is not in this year's model.
-export const CARE: Record<RivalStyle, { lease: number; capex: number }> = {
-  family:        { lease: 0.9,  capex: 1.15 },
-  core:          { lease: 1.15, capex: 1.2 },
-  opportunistic: { lease: 0.85, capex: 0.45 },
-  developer:     { lease: 1.0,  capex: 0.8 },
-  // A merchant builder's buildings are new, so there is nothing to spend on
-  // yet. A private-equity fund spends HARD for three years and then stops,
-  // because the capital plan is the business plan and it ends at the exit — it
-  // is modelled here as high capex and hard leasing. A REIT keeps its assets
-  // institutional because that is what the analysts look at. An owner-user
-  // maintains its own house. A slumlord spends nothing at all, and its
-  // buildings are where the city's obsolescence goes to live.
-  merchant:      { lease: 1.0,  capex: 0.9 },
-  pe:            { lease: 1.25, capex: 1.1 },
-  reit:          { lease: 1.1,  capex: 1.15 },
-  vulture:       { lease: 0.95, capex: 0.6 },
-  owneruser:     { lease: 1.3,  capex: 1.05 },
-  foreign:       { lease: 0.8,  capex: 0.95 },
-  slumlord:      { lease: 0.7,  capex: 0.10 },
-};
 
 /**
  * THE STYLE ROWS, WHOLE. Every table above is keyed on the style; a firm's
@@ -2414,7 +2391,6 @@ export const CARE: Record<RivalStyle, { lease: number; capex: number }> = {
 const BASE: Record<RivalStyle, Params> = Object.fromEntries(
   (Object.keys(STYLE) as RivalStyle[]).map((k) => [k, {
     ...STYLE[k],
-    care: CARE[k],
     // whether a firm builds is its mind's (mind.build, step 10.14b); unread here [M]
     build: 0,
     // The legacy roster's job cap is its financial capacity (`canCarryAnother`);
@@ -2926,7 +2902,7 @@ export const CLOSES_PER_PRO = 6.5;
  * per acquisitions professional [S~]; here it is 6.5 x 16.4 = 107.
  */
 export const LOOKS_PER_CLOSE = 100 / 6.1;
-/** Properties one asset manager runs [S~: NAREIM / Ferguson Partners 2026 GMS, median 16 properties per asset manager, up from 13 in 2024, read through a secondary summary; INREV 2021 gives 9-14]. Report only: it binds nothing. */
+/** Properties one asset manager runs [S~: NAREIM / Ferguson Partners 2026 GMS, median 16 properties per asset manager, up from 13 in 2024, read through a secondary summary; INREV 2021 gives 9-14]. Sizes the team's asset managers (teamOf) and, through them, how many buildings its leasing desk runs at full pace (tickAssetManagement, step 10.20). */
 export const ASSETS_PER_AM = 16;
 /** Years a direct owner with no planned exit holds a deed [S: RCA via Ghent, JFE 2021: a 12-year median hold for direct investors against 6 for funds; firmMind.ts CAPITAL cites the same]. Evergreen rows have no hold of their own (hold: null). */
 export const DIRECT_HOLD_Y = 12;
@@ -2951,7 +2927,7 @@ export interface Team {
   slots: number;
   /** Opportunities it can look at in a month (L). */
   L: number;
-  /** Asset managers (P_am). Report only. */
+  /** Asset managers (P_am): the buildings it runs at full pace are am x ASSETS_PER_AM (step 10.20). */
   am: number;
 }
 
@@ -3011,7 +2987,7 @@ export function teamOf(s: GameState, r: Rival): Team {
 
 /** The team a firm has (Rival.team). */
 export type Staff = NonNullable<Rival["team"]>;
-const staffFrom = (s: GameState, t: Team): Staff => ({ acq: t.acq, N: t.N, slots: t.slots, L: t.L, sizedM: s.month });
+const staffFrom = (s: GameState, t: Team): Staff => ({ acq: t.acq, N: t.N, slots: t.slots, L: t.L, am: t.am, sizedM: s.month });
 /**
  * STAFF THE FIRM TO ITS PLAN (step 6.08): its team becomes what teamOf says
  * the plan needs now. At founding, each January and at a fund close
@@ -3114,7 +3090,6 @@ export function seatProfile(s: GameState, r: Rival, profile: Profile, parent?: S
  */
 function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   if (!r.bbls.length) { r.occ = undefined; return; }
-  const care = paramsOf(r).care;
   // WHAT THEIR BUILDINGS ACTUALLY HOLD (streetRolls.ts), against where the
   // market alone would put the same buildings. The book's occupancy was a
   // number walked toward the market with a random anchor loss at a fixed
@@ -3131,15 +3106,23 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   if (!n) { r.occ = undefined; return; }
   r.mktOcc = mkt / n;
   r.occ = act / n;
-  // A BOOK BIGGER THAN THE FIRM CAN RUN. Capacity is people as well as
-  // deals: past `manageable` buildings (6 + 0.4 x Capacity — 26 at 50, 42 at
-  // 90) its leasing desk falls behind, and the street's tenants feel it as a
-  // weaker draw to its buildings (streetRolls.ts reads `leaseW`).
-  const manageable = r.sheet ? 6 + 0.4 * r.sheet.capacity : Infinity;
-  const stretched = Math.min(0.08, 0.005 * Math.max(0, r.bbls.length - manageable));
-  const lagNow = (r.mktOcc ?? 0) - (r.occ ?? 0);
-  const pushing = lagNow > 0.03 && !r.stressMs && (r.aum ?? 0) > 0 && r.cash > 0;
-  r.leaseW = (0.85 + 0.3 * (care.lease ?? 0.5)) * (1 - 6 * stretched) * (pushing ? 1 + 0.35 * care.lease * Math.min(1.5, lagNow / 0.06) : 1);
+  // ITS LEASING DESK'S DRAW ON THE STREET'S TENANTS (streetRolls.ts reads
+  // `leaseW`), step 10.20: its leasing team's pace against the market's
+  // (1 / edge.leaseMonths: a desk that lets in 0.8 of the market's months
+  // draws 1.25 of a market desk's tenants; letRecord.ts keeps the record),
+  // times the share of its book its asset managers can run at that pace
+  // (am x ASSETS_PER_AM buildings [S~ NAREIM], capped at 1) [D]. The team is
+  // sized to the book every January (sizeTeam), so the cap binds only between
+  // a book's growth and the next January's hiring: the hiring lag. It
+  // replaced a style's CARE.lease, a stretch past 6 + 0.4 x Capacity
+  // buildings and a push multiplier when the book lagged the market [none
+  // sourced].
+  {
+    const edge = mindOf(s, r).edge;
+    const am = staffOf(s, r).am;
+    const runs = am !== undefined ? Math.min(1, (am * ASSETS_PER_AM) / r.bbls.length) : 1;
+    r.leaseW = (edge.leaseMonths > 0 ? 1 / edge.leaseMonths : 1) * runs;
+  }
   // AN ANCHOR WALKS — a real one now: the biggest of their tenants who went
   // dark or moved out this month (streetRolls.ts streetFailed), if it held a
   // real share of the building.
@@ -3174,7 +3157,8 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   // marketing budget, the free months that win the tenant.
   const lag = (r.mktOcc ?? 0) - (r.occ ?? 0);
   if (lag > 0.03 && !r.stressMs && aum > 0) {
-    const leaseSpend = Math.round((0.0018 * aum * care.lease * Math.min(1.2, lag / 0.08)) / 12);
+    // the market's standard effort (a style's CARE.lease tilt went in step 10.20)
+    const leaseSpend = Math.round((0.0018 * aum * Math.min(1.2, lag / 0.08)) / 12);
     if (leaseSpend > 0 && r.cash > leaseSpend * 4) { r.cash -= leaseSpend; mleg(s, rk(r), "cash", -leaseSpend, "leasing", "x:brokers"); noteRivalOpex(r, "leasing", leaseSpend); }
   }
   // THE BRICKS: THE CAPITAL PLAN IT BID WITH (competitor rebuild step 6.18).

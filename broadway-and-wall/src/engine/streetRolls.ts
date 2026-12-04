@@ -49,7 +49,7 @@ import type { BuiltClass, Condition, Credit, Econ, GameState, Tenant } from "./t
 import { START_YEAR } from "./types";
 import { resolveRec, useRentableSf, overallScore, initialCondIdx, useRentPsfYr, useOccupancy, N_BANDS, scoreRentMult, locationRentMult } from "./value";
 import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
-import { gradeOf, paramsOf } from "./rivals";
+import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
 import { rng, rrange, reletMonths, recordDeal, FIRM_PROFILE, turnoverYr, priceLevel12, CONC_DEPTH, SECTOR_LABEL, SF_PER_JOB } from "./market";
 import { staleDiscount, currentAskPsfYr, currentPackage } from "./absorption";
@@ -466,7 +466,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     const cond = gradeOf(s, rec);
     const condIdx = initialCondIdx(rec, m, cond);
     const owner = owners.get(bbl);
-    const care = owner ? owner.leaseW ?? 0.85 + 0.3 * (paramsOf(owner).care.lease ?? 0.5) : 1;
+    const care = owner ? owner.leaseW ?? 1 : 1;
     // AN OWNER UNDER PRESSURE: a firm under water, or a private holder whose
     // mortgage is behind (streetLoans.ts) — it needs the rent now.
     const loan = s.streetLoans?.[bbl];
@@ -2389,7 +2389,7 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
       }
       if (byHouseholds) {
         const owner = owners.get(bbl);
-        const care = owner ? owner.leaseW ?? 0.85 + 0.3 * (paramsOf(owner).care.lease ?? 0.5) : 1;
+        const care = owner ? owner.leaseW ?? 1 : 1;
         const stale = staleDiscount(roll.vac === undefined ? 0 : m - roll.vac);
         const sc = overallScore(rec, e, "multifamily");
         const unit = Math.max(300, flatUnitSf(rec, cap));
@@ -2435,7 +2435,7 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
       roll.l = keep;
       roll.occ = keep.reduce((a, x) => a + x.sf, 0);
       const owner = owners.get(bbl);
-      const care = owner ? owner.leaseW ?? 0.85 + 0.3 * (paramsOf(owner).care.lease ?? 0.5) : 1;
+      const care = owner ? owner.leaseW ?? 1 : 1;
       const stale = staleDiscount(roll.vac === undefined ? 0 : m - roll.vac);
       const sc = overallScore(rec, e, "multifamily");
       const w = Math.exp((sc - 55) / 25) * Math.pow(1 / stale, 2) * care;

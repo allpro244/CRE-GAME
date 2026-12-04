@@ -4229,8 +4229,16 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
     const dry = Math.max(0, freeCash(s, parcels, r)) + Math.max(0, r.uncalled ?? 0);
-    if (dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
-    const own = OWN_POOLS[sourceOf(r)] ?? [];
+    // A CLOSED-END SPONSOR GOES BACK ON THE ROAD IN TIME (step 6.21): when its
+    // powder is down to the successor clause's share, or RAISE_M before its
+    // investment period ends, so the next fund closes as this one stops
+    // investing [D: RAISE_M, the months a raise takes (S~ Preqin); the LPA's
+    // successor-fund clause allows a raise once the period has ended].
+    const hz = horizonOf(s, r);
+    const late = hz.kind === "closed_end" && s.month >= hz.investEndM - RAISE_M;
+    if (!late && dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
+    // keyed on the money the firm is (its mind's capital)
+    const own = OWN_POOLS[mindOf(s, r).capital] ?? [];
     const band = rivalBand(s, r);
     const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
     // A FIRM THAT IS THE MONEY takes this year's allocation from every pool
@@ -4270,7 +4278,7 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     // period its own agreement writes (the mind's investEndM, ended early by
     // its LPs' review, rivalPeriodOpen). A firm with no ledger — the opening
     // roster, mid-life and fully invested — has only the firm's own test.
-    if (r.uncalled !== undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0
+    if (!late && r.uncalled !== undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0
       && rivalPeriodOpen(s, r) && r.fundDeployed < (1 - SUCCESSOR_DRY_SHARE) * r.fundSize!) continue;
     if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
@@ -4398,7 +4406,7 @@ export const OWN_POOLS: Partial<Record<CapitalSource, OwnPool[]>> = {
 };
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
 export const SUCCESSOR_DRY_SHARE = 0.25;
-/** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */
+/** Share of a fund's commitments held back uncalled: a successor's, a first close's (maybeNewFirm), a land fund's and a capital wave's (step 6.21). [S: 30-50% reserve practice for closed-end vehicles; the midpoint.] */
 const SUCCESSOR_RESERVE = 0.40;
 
 /** The median loan-to-value the living firms of a style carry, if three or more of them hold buildings. */
@@ -4572,14 +4580,16 @@ function maybeNewFirm(s: GameState) {
    * killed, to a 2.0-year-old. Age was the whole difference, and the model
    * had the capital structure of a young fund exactly backwards.
    *
-   * The reserve share is a shape parameter calibrated to practice, stated as
-   * such: closed-end vehicles hold back 30-50% of commitments for follow-ons
-   * and contingencies. It is drawn once at the raise, so no two funds carry
-   * the same cushion, and it can only fall — capital calls burn it and
-   * nothing refills it. When it is gone the firm is exactly where every firm
+   * The reserve share is practice: closed-end vehicles hold back 30-50% of
+   * commitments for follow-ons and contingencies, and every fund here holds
+   * back the middle of it (SUCCESSOR_RESERVE, step 6.21; it was a draw). It
+   * can only fall — capital calls burn it and nothing refills it. When it is gone the firm is exactly where every firm
    * was before this existed.
    */
-  const uncalled = Math.round(equity * rrange(s, 0.30, 0.50, "rivals"));
+  // the successor's share held back (SUCCESSOR_RESERVE, step 6.21); the old
+  // draw is kept so the stream does not re-roll
+  void rrange(s, 0.30, 0.50, "rivals");
+  const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   // Cash is what has been CALLED. Uncalled is the reserve the LPs signed for —
   // it becomes cash only through callCapital. Handing both as spendable money
   // made every new fund 30–50% overcapitalised on day one.
@@ -4673,7 +4683,7 @@ function tickForeignMoney(s: GameState) {
   const name = free[Math.floor(hash01(`${s.seed}:foreignname:${s.month}`) * free.length)];
   const equity = Math.min(left, close);
   w.raised = (w.raised ?? 0) + equity;
-  const uncalled = Math.round(equity * (0.30 + 0.20 * hash01(`${s.seed}:foreigncall:${s.month}`)));
+  const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   const id = `r${s.rivals.length}`;
   s.rivals.push({ id, name, style: "foreign", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled, wave: true });
   const born = s.rivals[s.rivals.length - 1];
@@ -4765,7 +4775,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   const name = free.length ? free[Math.floor(hash01(`${s.seed}:landfundname:${s.month}`) * free.length)] : null;
   if (!name) return;
   const from = drawRivalRaise(s, equity, raiseIds);
-  const uncalled = Math.round(equity * (0.30 + 0.20 * hash01(`${s.seed}:landfundcall:${s.month}`)));
+  const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   const id = `r${s.rivals.length}`;
   s.rivals.push({ id, name, style: "pe", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled });
   const born = s.rivals[s.rivals.length - 1];

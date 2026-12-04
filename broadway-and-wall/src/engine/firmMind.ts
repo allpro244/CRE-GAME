@@ -116,7 +116,7 @@ export interface FirmMind {
 export interface Edge {
   /** Its own crews: its hard cost against a general contractor's quote (1 = the GC's price). */
   buildCost: number;
-  /** Its leasing team's record against the market: months to let and the rent it signs (1 = market). Moves with the record (step 9). */
+  /** Its leasing team's record against the market: months to let and the rent it signs (1 = market). Moves with its leasing record each quarter (letRecord.ts, step 9.07). */
   leaseMonths: number;
   leaseRent: number;
 }

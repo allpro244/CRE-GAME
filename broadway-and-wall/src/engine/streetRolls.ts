@@ -42,6 +42,7 @@
  * The city's space market (market.ts) reads the result. Draws run on a private
  * stream, so the rest of the world's dice do not move with the street.
  */
+import { noteLet } from "./letRecord";
 import { renewalAsk } from "./citygov";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, Tenant } from "./types";
@@ -1169,6 +1170,16 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     const full = left < minSfOf(b, k);
     // what the letting took of what it had to let: all of it, when it filled the building
     noteLetting(bookOf(b, roll, k), k, since === undefined ? 0 : Math.max(0, m - since), full ? 1 : pick.take / Math.max(1, pick.take + left), V.monthsToLet(k), opening);
+    // THE OWNER'S LEASING RECORD (letRecord.ts, step 9.07): a new letting of a
+    // firm's space, its months dark against the market's months to let and
+    // the rent signed against the building's market rent
+    const lord = owners.get(pick.bbl);
+    if (lord && !opening) {
+      const mtl = V.monthsToLet(k);
+      if (mtl > 0) noteLet(s, lord, "ms", (since === undefined ? 0 : Math.max(0, m - since)) / mtl);
+      const mk = pick.mkt * pick.ff;
+      if (mk > 0) noteLet(s, lord, "rent", effSigned / mk);
+    }
     // ...and, when it turned firms away, from what the space fetched (tenantMarket.ts noteContest)
     if (contest && contest.turned > 0) noteContest(bookOf(b, roll, k), effSigned, opening);
     if (full) { roll.vac ??= {}; delete roll.vac[k]; if (roll.vsf) delete roll.vsf[k]; }
@@ -2357,7 +2368,7 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
     e.jobsPrevYr = (e.jobsPrevYr ?? e.jobs ?? 1) + ((e.jobs ?? 1) - (e.jobsPrevYr ?? e.jobs ?? 1)) / 12;
     const owners = new Map<string, NonNullable<GameState["rivals"]>[number]>();
     for (const r of s.rivals ?? []) for (const b of r.bbls) owners.set(b, r);
-    type F = { roll: FlatRoll; cap: number; w: number; unit: number; intake: number; lim: number; mkt: number; sc: number };
+    type F = { roll: FlatRoll; cap: number; w: number; unit: number; intake: number; lim: number; mkt: number; sc: number; bbl?: string };
     const fs: F[] = [];
     let after = 0, flatOut = 0;
     for (const [bbl, roll] of Object.entries(e.flatRolls!)) {
@@ -2430,7 +2441,7 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
       const w = Math.exp((sc - 55) / 25) * Math.pow(1 / stale, 2) * care;
       const unit = Math.max(300, flatUnitSf(rec, cap));
       // A month's lettings: ~8% of the units of a big block, two flats of a small one.
-      fs.push({ roll, cap, w, unit, intake: 0, lim: Math.max(cap * MF_LEASEUP, unit * 2), mkt, sc });
+      fs.push({ roll, cap, w, unit, intake: 0, lim: Math.max(cap * MF_LEASEUP, unit * 2), mkt, sc, bbl });
       after += roll.occ;
     }
     if (!fs.length) return;
@@ -2490,6 +2501,25 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
       const rent = +(pick.mkt * Math.exp(pick.roll.px ?? 0) * staleDiscount(pick.roll.vac === undefined ? 0 : m - pick.roll.vac)).toFixed(2);
       (pick.roll.l ??= []).push({ sf: take, rent, endM: m + 12 });
       recordDeal(e, "multifamily", m, rent / Math.max(0.01, pick.mkt), take);
+    }
+    // THE OWNERS' LEASING RECORD (letRecord.ts, step 9.07): each firm's
+    // intake over its vacant feet this month against the class's (not the
+    // opening fill: no landlord's team let those)
+    if (!growing) {
+      let inC = 0, vacC = 0;
+      const byFirm = new Map<NonNullable<GameState["rivals"]>[number], [number, number]>();
+      for (const f of fs) {
+        const vac0 = Math.max(0, f.cap - (f.roll.occ - f.intake));
+        if (!(vac0 > f.unit)) continue;
+        inC += f.intake; vacC += vac0;
+        const o = f.bbl ? owners.get(f.bbl) : undefined;
+        if (!o) continue;
+        const t = byFirm.get(o) ?? [0, 0];
+        t[0] += f.intake; t[1] += vac0;
+        byFirm.set(o, t);
+      }
+      const rate = vacC > 0 ? inC / vacC : 0;
+      if (rate > 0) for (const [o, [i, v]] of byFirm) noteLet(s, o, "fl", i / v / rate);
     }
     for (const f of fs) {
       // Same-month cohorts at one rent are one lease line; tiny remnants fold in.

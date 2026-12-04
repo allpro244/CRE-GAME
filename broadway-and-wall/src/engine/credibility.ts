@@ -82,3 +82,34 @@ export function varianceRatioK(sigma2: number, tau2: number): number {
 
 /** The credibility weight of `n` units of exposure at constant `k`: n / (n + k), 0 for none or an infinite k. */
 export const credWeight = (n: number, k: number): number => (n > 0 && Number.isFinite(k) ? n / (n + k) : 0);
+
+/** One group summarised: its (possibly decayed) count, Σx and Σx², each observation of unit exposure. */
+export interface CredSums { n: number; sx: number; sxx: number }
+
+/**
+ * The same estimators (credibilityK) from each group's running sums, unit
+ * exposure per observation: v̂ = Σ (Σx² − (Σx)²/n) / Σ (n − 1) over groups
+ * with more than one, â unbiased as above. A decayed count is a weight, so
+ * n − 1 is floored at 0 [M].
+ */
+export function credibilityFromSums(groups: readonly CredSums[]): CredEstimate {
+  let vNum = 0, vDen = 0, wTot = 0, wx = 0, w2 = 0, r = 0;
+  for (const g of groups) {
+    if (!(g.n > 0)) continue;
+    const m = g.sx / g.n;
+    vNum += Math.max(0, g.sxx - g.sx * m);
+    vDen += Math.max(0, g.n - 1);
+    wTot += g.n; wx += g.sx; w2 += g.n * g.n; r++;
+  }
+  const v = vDen > 0 ? vNum / vDen : NaN;
+  let a = NaN;
+  if (r >= 2 && wTot > 0) {
+    const mean = wx / wTot;
+    let b = 0;
+    for (const g of groups) if (g.n > 0) b += g.n * (g.sx / g.n - mean) ** 2;
+    const den = wTot - w2 / wTot;
+    a = den > 0 ? Math.max(0, (b - (r - 1) * (Number.isFinite(v) ? v : 0)) / den) : NaN;
+  }
+  const k = Number.isFinite(v) && a > 0 ? v / a : Infinity;
+  return { v, a, k, Z: groups.map((g) => (g.n > 0 && Number.isFinite(k) ? g.n / (g.n + k) : 0)) };
+}

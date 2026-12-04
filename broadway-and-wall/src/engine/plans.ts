@@ -275,10 +275,12 @@ interface Stream {
   gBase: number; b0: number;
 }
 
-function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }): Stream {
+function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }, leaseRent = 1): Stream {
   const stabPre = over?.stabPre ?? v.stabPre;
   const gF = v.roll?.flatGap ?? 0;
-  const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
+  // the empty space lets at the rent this firm's own lettings have signed
+  // against the market's (edge.leaseRent, its leasing record; step 9.07)
+  const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? leaseRent * Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
   const capNow = capRateFor(rec, s.econ, condGrade(q), q) / 100 + v.prod / 100;
   const per = 12 * REVAL_YEARS;
   return {
@@ -759,7 +761,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   // redevelop it, an occupier only to occupy it; each still holds what it
   // owns (the owner clause in `has`).
   if (holds) {
-    const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx);
+    const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);
     const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
     const plan: PlanKind = sells ? (has("lease_up_sell") && (empty || !has("hold")) ? "lease_up_sell" : "hold") : (empty && has("lease_up_hold") ? "lease_up_hold" : "hold");
@@ -785,7 +787,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
       if (stabNew > v.stabPre) {
         // the empty space is let at the new grade; the let space reaches it as its leases roll
         const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + (v.roll?.flatGap ?? 0))) : 0;
-        const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: vac0 * stabNew / Math.max(1, v.stabPre) });
+        const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: m.edge.leaseRent * vac0 * stabNew / Math.max(1, v.stabPre) });
         const cap = exitCapOf(s, r, m, rec, v, q, years);
         const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
         if (P > 0) {

@@ -43,6 +43,7 @@ import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDeprecia
 import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickForecasts } from "./forecastRecord";
+import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
 import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews } from "./rivals";
@@ -892,6 +893,8 @@ function tickMonth(
   tickBeliefs(s, parcels);
   // ...and scores the growth it forecast a year ago, its own against the street's (forecastRecord.ts; read only).
   tickForecasts(s, parcels);
+  // ...and its leasing edge from its own lettings against everyone's (letRecord.ts, step 9.07).
+  tickLetEdges(s);
   tickFund(s);
   windDownFund(s, parcels);
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).

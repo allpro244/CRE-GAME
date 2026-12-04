@@ -4739,7 +4739,7 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
 // Monthly: other buyers work the same tape you do. Fairly-priced listings get
 // taken out from under you — dawdle and the deal is gone. The tape is the
 // step-5 protocol (step 5 PR12b): every firm that would buy a listing is in
-// talks with its seller, the seller answers every standing offer — yours
+// talks with its seller as far as its team can carry them (firmDeals.ts talkRoom), the seller answers every standing offer — yours
 // included — once a month, and a deed sells when the best of them reaches
 // the seller's line (firmDeals.ts reviewTape). The name stays for its callers.
 export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {

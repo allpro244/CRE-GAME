@@ -2787,6 +2787,16 @@ export const CLOSES_PER_PRO = 6.5;
  * per acquisitions professional [S~]; here it is 6.5 x 16.4 = 107.
  */
 export const LOOKS_PER_CLOSE = 100 / 6.1;
+/**
+ * Of the opportunities a team looks at, the share it makes an offer on [S:
+ * Gompers, Kaplan & Mukharlyamov, JFE 2016; NBER w21133, Table 19, Deal
+ * Funnel, mean row "Offer term sheet / negotiate detailed terms": 22.5 of
+ * every 100 opportunities considered (median 19.0); "Sign LOI" 13.6, "Close"
+ * 6.1]. So a team makes 22.5 / 6.1 = 3.7 offers for every deal it closes.
+ * Private equity, not real estate, as LOOKS_PER_CLOSE. Sizes the talks a
+ * team can carry at once (firmDeals.ts talkRoom).
+ */
+export const OFFERS_PER_LOOK = 22.5 / 100;
 /** Properties one asset manager runs [S~: NAREIM / Ferguson Partners 2026 GMS, median 16 properties per asset manager, up from 13 in 2024, read through a secondary summary; INREV 2021 gives 9-14]. Sizes the team's asset managers (teamOf) and, through them, how many buildings its leasing desk runs at full pace (tickAssetManagement, step 10.20). */
 export const ASSETS_PER_AM = 16;
 /** Years a direct owner with no planned exit holds a deed [S: RCA via Ghent, JFE 2021: a 12-year median hold for direct investors against 6 for funds; firmMind.ts CAPITAL cites the same]. Evergreen rows have no hold of their own (hold: null). */

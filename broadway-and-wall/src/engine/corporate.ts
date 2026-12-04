@@ -1,32 +1,52 @@
-// FIRMS AS COMPANIES — the ways a firm changes hands that are not a raid or
-// a failure. Once a year, each on a hashed clock (no RNG stream):
+// FIRMS AS COMPANIES: WHAT HAPPENS WHEN THE FOUNDERS HAVE GONE (competitor
+// rebuild step 9.12). A firm changes hands, merges or runs off because of its
+// people, not its sheet and not a hashed clock. The event is the succession
+// case: the last of the principals who founded this generation of the firm
+// leaves (RETIRE_AGE; a death, step 9.17, and a departing partner, step 9.11,
+// call the same path). What follows depends on whose money the firm is:
 //
-//   A MERGER. Two mid-size firms that buy the same things in the same places
-//   combine: the bigger takes the smaller's book, paper and partners, and the
-//   two sheets blend 70/30. Mid-market shops do this when scale is the only
-//   way to win the next deal — and it is one more name off the tape.
+//   A SPONSOR (a closed-end fund, a syndicator, a merchant builder), in order:
+//     1. SALE TO AN INSTITUTION, when its ten-year record beat the street's
+//        (failed and absorbed firms counted), the pensions and endowments
+//        have the money for its equity this year, and credit is open. A
+//        pension or an insurer buys the platform at its equity: the name and
+//        the book stay; the mind is founded again as a pension account.
+//     2. THE NEXT PARTNERS CARRY ON, when they could raise on the record
+//        they inherit: the same law that sizes every raise (rivals.ts
+//        recordWeight) gives at least a quarter of a fund.
+//     3. A MERGER, offered by the firms whose books share its districts,
+//        most shared first: a firm whose mandate has a plan for every deed,
+//        that values the book at least at what its LPs hold, that can carry
+//        the combined debt under its own ceiling and is not in arrears
+//        takes the company at its equity, units for units.
+//     4. OTHERWISE IT RUNS OFF: the investment period ends with the people
+//        the key-person clause named, no new deals, no new fund, and the book
+//        goes out as its holds end.
+//   A FAMILY, A PRIVATE OPERATOR, A DEVELOPER THAT HOLDS: the heirs keep the
+//     firm when its ten-year record matched the street's, and sell it up
+//     over four years when it did not.
+//   AN INSTITUTION (a core fund, a REIT, a pension account, foreign money, a
+//     company owning its premises) is perpetual: new people take the seats.
 //
-//   A SALE TO AN INSTITUTION. A firm that has at least doubled its equity
-//   over a decade and runs on a sell-it-eventually clock gets bought, as a
-//   platform, by a pension fund or an insurer. It keeps its book and its
-//   people and acquires an institution's temperament: less leverage, a
-//   longer hold, a slower committee.
-//
-//   SUCCESSION. A family firm passes to the next generation every twenty-
-//   five years or so, and what the heirs do is in the sheet: a patient family
-//   carries on (a little bolder — the young always are); a family with a
-//   grudge in it splits the book between two branches that then bid against
-//   each other; a family that never loved the business sells.
+// Nothing here draws a number, and nothing reads the firm's sheet.
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
-import { hash01 } from "./competitorTraits";
-import { sourceOf } from "./firmMind";
+import { RETIRE_AGE, foundMind, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
-import { firmSeats, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
-import { assumeBook, loanBookTouched, rowOn, syncDebt } from "./rivalDebt";
+import { bookOf, eqOf, livingRivals, markRival, paramsOf, recordWeight, transferDeed } from "./rivals";
+import { assumeBook, syncDebt } from "./rivalDebt";
+import { firmLimit } from "./plans";
+import { drawRivalRaise, poolLeft } from "./investors";
+import { resolveRec } from "./value";
 
 const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
+const mind = (s: GameState, r: Rival): FirmMind => (r.mind ??= foundMind(s, r));
+
+/** The window a sale and the heirs read the record over: ten years [D: step 9 §7.4, the record's ten January rows]. */
+const TWR_M = 120;
+/** The least record a return is read on: two years [K: fiveYearReturn's rule, kept]. */
+const MIN_RECORD_M = 24;
 
 /** Everything the absorbed firm had in motion goes with the company. */
 function absorb(s: GameState, from: Rival, into: Rival) {
@@ -54,70 +74,86 @@ function absorb(s: GameState, from: Rival, into: Rival) {
   syncDebt(s, into);
   from.bbls = []; from.debt = 0; from.cash = 0; from.uncalled = 0; from.aum = 0; from.stressMs = 0;
   from.heldSince = {};
-  delete from.extendedTo; delete from.balloonSale; delete from.deliveredM;
+  delete from.extendedTo; delete from.balloonSale; delete from.deliveredM; delete from.fundRaise;
   from.failedM = s.month;
   from.endReason = "absorbed";
   from.takenOverBy = into.id;
   from.epilogueM = -1;
 }
 
-/** Shared appetite between two sheets: classes and where. 0..1. */
-function overlap(a: Rival, b: Rival): number {
-  const ks = ["office", "residential", "retail", "industrial", "land", "prime", "edge"] as const;
-  let d = 0;
-  for (const k of ks) d += Math.abs(a.sheet![k] - b.sheet![k]);
-  return 1 - d / (ks.length * 100);
-}
-
-/** Equity multiple over the last `yrs` year-ends on the race chart; -Infinity when the chart is shorter. */
-function growthOver(r: Rival, yrs: number): number {
+/**
+ * HOW A DOLLAR DID WITH THE FIRM over the ten years to now, a year: its net
+ * equity's growth on the race chart (eqHist, each January) from the first
+ * year-end inside the window to now, or for a firm that has ended to its
+ * end: at nothing if it failed, else its last year-end. Undefined under two
+ * years of record in the window. It stands in for the firm record's
+ * time-weighted index (step 9.01), which takes LP money out of the growth.
+ */
+function tenYearReturn(s: GameState, r: Rival): number | undefined {
   const h = r.eqHist ?? [];
-  if (yrs < 1 || h.length < yrs + 1) return -Infinity;
-  const e0 = h[h.length - 1 - yrs][1], e1 = h[h.length - 1][1];
-  return e0 > 0 ? e1 / e0 : -Infinity;
+  const first = h.find((p) => p[0] * 12 >= s.month - TWR_M);
+  if (!first || !(first[1] > 0)) return undefined;
+  const failed = r.failedM !== undefined && r.endReason === "failed";
+  const last: [number, number] = r.failedM === undefined ? [s.month / 12, eqOf(r)]
+    : failed ? [r.failedM / 12, 0] : h[h.length - 1];
+  const yrs = last[0] - first[0];
+  if (yrs * 12 < MIN_RECORD_M) return undefined;
+  if (!(last[1] > 0)) return -1;
+  return Math.pow(last[1] / first[1], 1 / yrs) - 1;
 }
 
-function mergers(s: GameState, parcels: ParcelTable) {
-  // A firm under an ONLY rule does not merge: the other book would break it.
-  const live = livingRivals(s).filter((r) => r.sheet && !r.stressMs && r.bbls.length >= 2 && !r.rules?.includes("neverSells")
-    && !(r.rules ?? []).some((x) => x.startsWith("only")));
-  if (live.length < 6) return;
-  const sizes = live.map((r) => r.aum ?? 0).sort((a, b) => a - b);
-  const lo = sizes[Math.floor(sizes.length * 0.2)], hi = sizes[Math.floor(sizes.length * 0.75)];
-  const mid = live.filter((r) => (r.aum ?? 0) >= lo && (r.aum ?? 0) <= hi);
-  let best: { a: Rival; b: Rival; o: number } | null = null;
-  for (let i = 0; i < mid.length; i++) for (let j = i + 1; j < mid.length; j++) {
-    const o = overlap(mid[i], mid[j]);
-    if (o > 0.82 && (!best || o > best.o)) best = { a: mid[i], b: mid[j], o };
-  }
-  if (!best) return;
-  const [into, from] = (best.a.aum ?? 0) >= (best.b.aum ?? 0) ? [best.a, best.b] : [best.b, best.a];
-  // THE SMALLER FIRM HAS TO WANT IT. No die: its partners fold their book
-  // into the larger one's only when their own equity has grown more slowly
-  // on the race chart (eqHist) — a firm out-compounding its would-be partner
-  // keeps its name. The record is the last ten year-ends, or as many as both
-  // firms have (rivals.ts fiveYearReturn reads a short chart the same way).
-  // It was ten or nothing, so through a town's first decade no firm had a
-  // record and the smaller always agreed: measured over ten years on seeds
-  // 12007 / 31337 / 550991, 15 / 9 / 16 firms were merged away against 2 / 4
-  // / 3 that failed. A firm with no year-end yet still has no case to make.
-  const yrs = Math.min(10, (from.eqHist?.length ?? 0) - 1, (into.eqHist?.length ?? 0) - 1);
-  if (yrs >= 1 && growthOver(from, yrs) > growthOver(into, yrs)) return;
-  // The combined book has to sit inside the survivor's own covenant.
-  const aum = (into.aum ?? 0) + (from.aum ?? 0);
-  if (aum <= 0 || (into.debt + from.debt) / aum > paramsOf(into).maxLtv) return;
-  const n = from.bbls.length;
-  for (const k of Object.keys(into.sheet!) as (keyof NonNullable<Rival["sheet"]>)[]) {
-    into.sheet![k] = Math.round(into.sheet![k] * 0.7 + from.sheet![k] * 0.3);
-  }
-  absorb(s, from, into);
-  into.aum = Math.round(markRival(s, parcels, into).aum);
-  ((into.lessons ??= []).push({ y: year(s), text: `Merged with ${from.name} in ${year(s)}` }), logFirm(s, into, "event", `Merged with ${from.name} in ${year(s)}`));
+/**
+ * The street's median ten-year return over every firm with two years of
+ * record in the window, living or not: one that failed counts at nothing,
+ * one absorbed or wound up at its last year-end. Counting the living alone
+ * would leave out exactly the firms that did worst [S: survivorship bias,
+ * Brown, Goetzmann, Ibbotson & Ross 1992].
+ */
+function streetTenYearReturn(s: GameState): number | undefined {
+  const xs = (s.rivals ?? []).map((r) => tenYearReturn(s, r)).filter((x): x is number => x !== undefined).sort((a, b) => a - b);
+  return xs.length ? xs[Math.floor(xs.length / 2)] : undefined;
+}
+
+/** Whose money a firm is decides its succession (see the header). */
+type Path = "sponsor" | "heirs" | "institution";
+const PATH: Record<CapitalSource, Path> = {
+  value_add_fund: "sponsor", opportunity_fund: "sponsor", land_fund: "sponsor", syndicator: "sponsor", merchant_builder: "sponsor",
+  family_office: "heirs", private_operator: "heirs", developer_owner: "heirs",
+  pension_sma: "institution", core_open_end: "institution", reit_listed: "institution", reit_nontraded: "institution",
+  cross_border: "institution", owner_user: "institution",
+};
+
+/** A family firm hands over to the next generation (successions): family money, or a dynasty or preservationist profile. */
+export const familyFirm = (r: Rival) => sourceOf(r) === "family_office" || r.profile === "dynasty" || r.profile === "preservationist";
+const pathOf = (r: Rival): Path => (familyFirm(r) ? "heirs" : PATH[sourceOf(r)]);
+
+/**
+ * THE SUCCESSION CASE: every principal who founded the firm's current
+ * generation has gone (at RETIRE_AGE, or removed from the seats). A seat
+ * filled after the generation began does not hold the case off.
+ */
+export function foundersGone(s: GameState, r: Rival): boolean {
+  const m = mind(s, r);
+  const gen = r.genM ?? m.foundedM;
+  const yr = year(s);
+  return m.people.every((p) => (p.joinedM ?? m.foundedM) > gen || yr - p.born >= RETIRE_AGE);
+}
+
+/** New people take the seats: the firm's next generation. */
+function handOver(s: GameState, r: Rival, path: Path) {
+  const m = mind(s, r);
+  r.mind = { ...m, people: successorTeam(s, r, m.capital) };
+  r.genM = s.month;
+  const lead = r.mind.people[0]?.name ?? "a new team";
+  const text = path === "heirs" ? `A new generation took over in ${year(s)}, led by ${lead}`
+    : path === "sponsor" ? `The founders retired in ${year(s)}; ${lead} and the next partners carry the firm on`
+      : `New leadership in ${year(s)}: ${lead}`;
+  ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
+  if (path === "institution") return;
   s.news.unshift({
-    q: s.month, kind: "event",
-    text: `Merger · ${into.name} and ${from.name}. `
-      + `${into.name} now owns ${into.bbls.length} buildings, ${n} from ${from.name}. `
-      + `One fewer competing bidder.`,
+    q: s.month, kind: "info",
+    text: path === "heirs" ? `${r.name} passed to the next generation; the family keeps the buildings.`
+      : `${r.name}'s founders have retired. The next partners carry the firm on, raising on the record they inherit.`,
   });
 }
 
@@ -126,124 +162,162 @@ const INSTITUTIONS = [
   "Laurentian Life", "Merchant Navy Pension Trust",
 ];
 
-function salesToInstitutions(s: GameState) {
-  for (const r of livingRivals(s)) {
-    if (!r.sheet || r.stressMs || r.soldToM !== undefined || r.bbls.length < 5) continue;
-    if (r.sheet.hold > 60 || s.month - (r.bornM ?? 0) < 180) continue;
-    const h = r.eqHist ?? [];
-    if (h.length < 11) continue;
-    const e0 = h[h.length - 11][1], e1 = h[h.length - 1][1];
-    if (!(e0 > 0) || e1 / e0 < 2) continue;
-    // THE FOUNDERS' DECISION. No die: they sell when two things hold — they
-    // have reached their own exit horizon (fifteen to thirty-four years in,
-    // staggered by a hash of the firm), and the credit window is open, so the
-    // institutions that buy platforms are buying (creditIdx at or above par).
-    const horizon = 180 + 12 * Math.floor(hash01(`${s.seed}:inst:${r.id}`) * 20);
-    if (s.month - (r.bornM ?? 0) < horizon || (s.econ.creditIdx ?? 1) < 1) continue;
-    const buyer = INSTITUTIONS[Math.floor(hash01(`${s.seed}:instname:${r.id}`) * INSTITUTIONS.length)];
-    const was = r.name;
-    r.soldToM = s.month;
-    // AN INSTITUTION'S TEMPERAMENT: lower leverage, a longer hold, a slower,
-    // more careful committee and no appetite for trouble.
-    const sh = r.sheet;
-    sh.leverage = Math.min(sh.leverage, 35);
-    sh.hold = Math.max(sh.hold, 85);
-    sh.discipline = Math.max(sh.discipline, 75);
-    sh.distress = Math.min(sh.distress, 35);
-    sh.cashOut = Math.min(sh.cashOut, 25);
-    sh.capacity = Math.min(100, sh.capacity + 10);
-    r.rules = (r.rules ?? []).filter((x) => x !== "alwaysCourthouse");
-    r.thesis = undefined;   // the new owners set the plan at the next review
-    ((r.lessons ??= []).push({ y: year(s), text: `Sold to ${buyer} in ${year(s)} — an institution's money now` }), logFirm(s, r, "event", `Sold to ${buyer} in ${year(s)} — an institution's money now`));
+/**
+ * 1. SOLD TO AN INSTITUTION, at its equity. The buyer's money is this year's
+ * allocation of the pensions and endowments (investors.ts), so it has to be
+ * there; it buys only a platform that beat the street over ten years, only
+ * while credit is open (creditIdx at or above par: the institutions that buy
+ * platforms are buying), and not one in arrears (its lenders' consent to the
+ * change of control is not given to a borrower in default). The book, the
+ * name and the debt stay; the firm is founded again as a pension's separate
+ * account, with the institution's people and its leverage.
+ */
+function sellToInstitution(s: GameState, r: Rival): boolean {
+  if (r.stressMs || (s.econ.creditIdx ?? 1) < 1) return false;
+  const nav = Math.max(0, eqOf(r));
+  if (!(nav > 0)) return false;
+  const own = tenYearReturn(s, r), street = streetTenYearReturn(s);
+  if (own === undefined || street === undefined || own < street) return false;
+  if (poolLeft(s, "endowment") + poolLeft(s, "pension") < nav) return false;
+  // the buyers take their turn: the next name on the list after the last sale
+  const buyer = INSTITUTIONS[(s.rivals ?? []).filter((x) => x.soldToM !== undefined).length % INSTITUTIONS.length];
+  drawRivalRaise(s, nav, ["endowment", "pension"]);
+  r.soldToM = s.month;
+  r.capital = "pension_sma";
+  // The institution's own mind: its place in a pension account's ranges, and
+  // its people, founded under a key of its own (no RNG).
+  const m = foundMind(s, { ...r, id: `${r.id}:sold${s.month}`, founder: undefined, bornM: s.month, fundM: undefined, fundEndM: undefined });
+  r.mind = m;
+  r.genM = s.month;
+  r.targetLtv = m.ltvTarget;
+  delete r.fundRaise;
+  r.rules = (r.rules ?? []).filter((x) => x !== "alwaysCourthouse");
+  r.thesis = undefined;   // the new owners set the plan at the next review
+  const text = `Sold to ${buyer} in ${year(s)}: an institution's money now`;
+  ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
+  s.news.unshift({
+    q: s.month, kind: "event",
+    text: `${r.name}'s founders have retired and sold the firm to ${buyer}, on a decade's record that beat the street. `
+      + `Name retained; expect a more conservative strategy.`,
+  });
+  return true;
+}
+
+/**
+ * 3. A MERGER, at the departing firm's equity (NAV): its LPs take units in
+ * the survivor, so no cash changes hands and the equity is carried across
+ * whole. The offers come from the firms whose books share its districts
+ * (bookOf), most shared buildings first, ties by id. The first that passes
+ * takes it: not in arrears, the combined debt under its own ceiling
+ * (paramsOf, the cap its own deals are held to), a plan for every deed in
+ * the book under its own mandate (firmLimit), and its values for them, less
+ * the debt plus the cash, at least the departing firm's equity.
+ */
+function merge(s: GameState, parcels: ParcelTable, from: Rival): boolean {
+  if (!from.bbls.length) return false;
+  const nav = Math.max(0, eqOf(from));
+  const mine = bookOf(s, parcels, from).byDistrict;
+  const offers: { x: Rival; o: number }[] = [];
+  for (const x of livingRivals(s)) {
+    if (x === from || x.stressMs || x.runOffM !== undefined) continue;
+    let o = 0;
+    for (const [d, n] of bookOf(s, parcels, x).byDistrict) o += Math.min(n, mine.get(d) ?? 0);
+    if (o > 0) offers.push({ x, o });
+  }
+  offers.sort((a, b) => b.o - a.o || (a.x.id < b.x.id ? -1 : a.x.id > b.x.id ? 1 : 0));
+  for (const { x: into } of offers) {
+    const aum = (into.aum ?? 0) + (from.aum ?? 0);
+    if (!(aum > 0) || (into.debt + from.debt) / aum > paramsOf(into).maxLtv) continue;
+    let value = 0, every = true;
+    for (const b of from.bbls) {
+      const rec = resolveRec(parcels, s, b);
+      const lim = rec ? firmLimit(s, parcels, into, rec) : null;
+      if (!lim) { every = false; break; }
+      value += lim.max;
+    }
+    if (!every || value - from.debt + from.cash < nav) continue;
+    const n = from.bbls.length;
+    absorb(s, from, into);
+    into.aum = Math.round(markRival(s, parcels, into).aum);
+    const text = `Merged with ${from.name} in ${year(s)}`;
+    ((into.lessons ??= []).push({ y: year(s), text }), logFirm(s, into, "event", text));
     s.news.unshift({
       q: s.month, kind: "event",
-      text: `${was} sold itself to ${buyer} after a decade of strong returns. `
-        + `Founders out; name retained; expect a more conservative strategy.`,
+      text: `Merger · ${from.name}'s founders have retired, and ${into.name} has taken the firm on. `
+        + `${into.name} now owns ${into.bbls.length} buildings, ${n} from ${from.name}. One fewer competing bidder.`,
     });
+    return true;
   }
+  return false;
 }
 
-/** A family firm hands over to the next generation (successions): family money, or a dynasty or preservationist profile. */
-export const familyFirm = (r: Rival) => sourceOf(r) === "family_office" || r.profile === "dynasty" || r.profile === "preservationist";
-
-function successions(s: GameState, parcels: ParcelTable) {
-  for (const r of livingRivals(s)) {
-    if (!r.sheet || r.stressMs || r.bbls.length < 2) continue;
-    if (!familyFirm(r)) continue;
-    const since = r.genM ?? r.bornM ?? 0;
-    // A GENERATION. Not a decision anybody takes and not a die: twenty-five
-    // years and then up to seven more, staggered by a hash of the firm and the
-    // generation, so families do not all hand over in the same September.
-    const generation = 300 + 12 * Math.floor(hash01(`${s.seed}:heir:${r.id}:${since}`) * 8);
-    if (s.month - since < generation) continue;
-    r.genM = s.month;
-    const sh = r.sheet;
-    if (sh.grudge >= 70 && r.bbls.length >= 4 && firmSeats(s) > 0) {
-      // THE SPLIT. Half the book, its loans and a share of the cash go to the
-      // other branch, which carries the same sheet and the old argument.
-      const id = `r${s.rivals.length}`;
-      const base = r.name.replace(/\s+(Co\.|Partners|Holdings|Capital|Group|Realty|Trust|Investments|Estate Co\.|Property Co\.|Development Co\.|Brothers|& Sons)$/i, "");
-      const name = `${base} Brothers`;
-      const half = r.bbls.filter((_, i) => i % 2 === 1);
-      const cash = Math.round(Math.max(0, r.cash) * 0.45);
-      const twin: Rival = {
-        id, name, style: r.style, cash, debt: 0, bbls: [], targetLtv: r.targetLtv, bornM: s.month, basis: 0,
-        sheet: { ...sh, leverage: Math.min(100, sh.leverage + 8), discipline: Math.max(1, sh.discipline - 8) },
-        rules: [...(r.rules ?? [])], quirks: [...new Set([...(r.quirks ?? []), "feuding" as const])], profile: r.profile,
-        home: r.home, feud: r.id, spawnedFrom: { firmId: r.id, firmName: r.name }, genM: s.month,
-      };
-      s.rivals.push(twin);
-      r.cash -= cash;
-      mleg(s, rk(r), "cash", -cash, "split", rk(twin));
-      mleg(s, rk(twin), "cash", cash, "split", rk(r));
-      r.feud = id;
-      for (const b of half) {
-        const row = rowOn(s, r, b);
-        if (row) {    // the mortgage goes with its building
-          mleg(s, rk(r), "debt", -row.balance, "split", rk(twin));
-          mleg(s, rk(twin), "debt", row.balance, "split", rk(r));
-          row.obligorId = id; loanBookTouched();
-        }
-        transferDeed(s, b, twin, 0, false);
-      }
-      twin.basis = Math.round((r.basis ?? 0) * half.length / Math.max(1, half.length + r.bbls.length));
-      r.basis = Math.max(0, (r.basis ?? 0) - twin.basis);
-      syncDebt(s, r); syncDebt(s, twin);
-      twin.aum = Math.round(markRival(s, parcels, twin).aum);
-      ((r.lessons ??= []).push({ y: year(s), text: `Split between the heirs in ${year(s)} — the other half is ${name}` }), logFirm(s, r, "event", `Split between the heirs in ${year(s)} — the other half is ${name}`));
-      s.news.unshift({
-        q: s.month, kind: "event",
-        text: `${base} family split the firm: ${half.length} buildings `
-          + `go to ${name}. Two competing bidders now.`,
-      });
-    } else if (sh.hold >= 75) {
-      // CARRYING ON, a little bolder: the next generation always is.
-      sh.leverage = Math.min(100, sh.leverage + 6);
-      sh.capacity = Math.min(100, sh.capacity + 6);
-      sh.hold = Math.max(1, sh.hold - 5);
-      ((r.lessons ??= []).push({ y: year(s), text: `A new generation took over in ${year(s)}` }), logFirm(s, r, "event", `A new generation took over in ${year(s)}`));
-      s.news.unshift({
-        q: s.month, kind: "info",
-        text: `${r.name} passed to the next generation; keeping the buildings and looking to grow.`,
-      });
-    } else {
-      // SELLING UP: the heirs never loved it. The book goes out over a few years.
-      r.thesis = { kind: "harvest", fromM: s.month, untilM: s.month + 48, why: "heirs selling" };
-      sh.hold = Math.min(sh.hold, 20);
-      ((r.lessons ??= []).push({ y: year(s), text: `The heirs decided to sell, in ${year(s)}` }), logFirm(s, r, "event", `The heirs decided to sell, in ${year(s)}`));
-      s.news.unshift({
-        q: s.month, kind: "deal",
-        text: `${r.name} heirs are exiting: ${r.bbls.length} buildings to be sold `
-          + `over the next few years.`,
-      });
-    }
+/**
+ * 4. RUNNING OFF. The investment period ends with the people its key-person
+ * clause named [S~: ILPA Principles 3.0 (2019), key-person provisions: a
+ * key-person event suspends the investment period, and it ends unless the
+ * LPs vote it back]; a vehicle with nothing invested releases its
+ * commitments, as at its LPs' review. It works no new deals (dealRoom) and
+ * raises no fund, and its book goes out by the vehicle's end, or over one of
+ * its own holds where that is sooner or it has no end [D: its mandate]. An
+ * empty firm then winds up as any empty vehicle does.
+ */
+function runOff(s: GameState, r: Rival, why: string, untilM: number) {
+  r.runOffM = s.month;
+  delete r.fundRaise;
+  if (r.uncalled !== undefined && r.fundEndM === undefined) {
+    r.fundEndM = s.month;
+    const empty = !r.bbls.length && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+    if (empty && (r.uncalled ?? 0) > 0) { mleg(s, rk(r), "uncalled", -r.uncalled!, "release", "x:lp"); r.uncalled = 0; }
   }
+  r.thesis = { kind: "harvest", fromM: s.month, untilM: Math.max(s.month, untilM), why };
 }
 
-/** Once a year, in September: mergers, sales to institutions, family successions. */
+/**
+ * THE SUCCESSION CASE, decided (see the header). Called when the last of a
+ * generation's founding principals leaves; a firm already running off or
+ * gone has nothing left to decide.
+ */
+export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
+  if (r.failedM !== undefined || r.runOffM !== undefined) return;
+  const path = pathOf(r);
+  if (path === "institution") return handOver(s, r, path);
+  if (path === "heirs") {
+    // The heirs keep a firm whose ten-year record matched the street's (or
+    // that has none to read), and sell up one that did not.
+    const own = tenYearReturn(s, r), street = streetTenYearReturn(s);
+    if (own === undefined || street === undefined || own >= street) return handOver(s, r, path);
+    // over four years: today's heirs rule, kept until step 6.22's sellByM [K]
+    runOff(s, r, "heirs selling", s.month + 48);
+    const text = `The heirs decided to sell, in ${year(s)}`;
+    ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
+    s.news.unshift({ q: s.month, kind: "deal", text: `${r.name} heirs are exiting: ${r.bbls.length} buildings to be sold over the next few years.` });
+    return;
+  }
+  if (sellToInstitution(s, r)) return;
+  // the next partners could raise: a quarter of a fund or more on the record
+  // they inherit (the founders' quarter-of-a-close rule, the one every raise
+  // in rivals.ts is held to) [K]
+  if (recordWeight(s, r) >= 0.25) return handOver(s, r, path);
+  if (merge(s, parcels, r)) return;
+  const m = mind(s, r), h = m.horizon;
+  const byHold = s.month + 12 * (m.holdYears ?? 0);
+  runOff(s, r, "running off", h.kind === "closed_end" && h.endM > s.month ? Math.min(h.endM, byHold) : byHold);
+  const text = `The founders retired in ${year(s)} with nobody to raise on their record; the firm is running off its book`;
+  ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
+  s.news.unshift({
+    q: s.month, kind: "deal",
+    text: `${r.name}'s founders have retired and nobody has taken the firm on. It is running off: no new deals, `
+      + `and its ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} will be sold as their holds end.`,
+  });
+}
+
+/**
+ * The year's retirements come in January (RETIRE_AGE is reached over the
+ * year just ended): each firm whose founding principals have now all gone
+ * faces its succession. An event, not a cadence: a firm whose people are
+ * still in their seats is not looked at again.
+ */
 export function tickCorporate(s: GameState, parcels: ParcelTable) {
-  if (s.month % 12 !== 8 || !s.rivals?.length) return;
-  mergers(s, parcels);
-  salesToInstitutions(s);
-  successions(s, parcels);
+  if (s.month % 12 !== 0 || !s.rivals?.length) return;
+  for (const r of livingRivals(s)) if (r.runOffM === undefined && foundersGone(s, r)) succession(s, parcels, r);
 }

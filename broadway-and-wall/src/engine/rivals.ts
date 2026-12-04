@@ -2442,7 +2442,7 @@ export function paramsOf(r: Rival): Params {
  * firm, because every listing on the tape asks it of every firm.
  */
 const bookIndex = new WeakMap<Rival, { m: number; n: number; byDistrict: Map<string, number>; blocks: Set<string> }>();
-function bookOf(s: GameState, parcels: ParcelTable, r: Rival) {
+export function bookOf(s: GameState, parcels: ParcelTable, r: Rival) {
   const hit = bookIndex.get(r);
   if (hit && hit.m === s.month && hit.n === r.bbls.length) return hit;
   const byDistrict = new Map<string, number>();
@@ -2831,6 +2831,9 @@ export function boughtLastYear(r: Rival, month: number): number {
  * (inHandCounts), from a caller asking a whole room at once.
  */
 export function dealRoom(s: GameState, r: Rival, exceptBbl?: string, inHand?: Map<string, number>): number {
+  // A FIRM RUNNING OFF has no team for new deals: its principals have gone
+  // and nobody took the seats (corporate.ts succession).
+  if (r.runOffM !== undefined) return 0;
   if (!r.sheet) return Infinity;
   return Math.max(0, roomAt(s, r, exceptBbl === undefined ? s.month : closesAt(s, exceptBbl), exceptBbl, inHand));
 }
@@ -3807,7 +3810,7 @@ export function firstCloseOf(s: GameState, ids: string[] = ["local", "family"]):
 }
 
 /** A firm's net equity: its book at the mark less its debt, plus its cash. */
-const eqOf = (r: Rival) => (r.aum ?? 0) - r.debt + r.cash;
+export const eqOf = (r: Rival) => (r.aum ?? 0) - r.debt + r.cash;
 
 /**
  * HOW A DOLLAR DID WITH THIS FIRM: its net equity's growth a year over the
@@ -3829,6 +3832,18 @@ export function fiveYearReturn(s: GameState, r: Rival): number | undefined {
 function streetFiveYearReturn(s: GameState): number | undefined {
   const xs = livingRivals(s).map((r) => fiveYearReturn(s, r)).filter((x): x is number => x !== undefined).sort((a, b) => a - b);
   return xs.length ? xs[Math.floor(xs.length / 2)] : undefined;
+}
+
+/**
+ * HOW A RAISE IS SIZED ON A TEAM'S RECORD: its five-year return against the
+ * street's, ((1 + r)/(1 + street))^5, and 1 for a team with no record. One
+ * law for every reader: a successor fund, a spinout's first close, and a
+ * succession asking whether the next team could raise (corporate.ts).
+ * `street` is passed by a caller that already has it for the month.
+ */
+export function recordWeight(s: GameState, r: Rival | undefined, street = streetFiveYearReturn(s)): number {
+  const rec = r ? fiveYearReturn(s, r) : undefined;
+  return rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
 }
 
 /** The lower quartile of the living firms' net equity: where a new firm enters (the owner's rule). */
@@ -3938,7 +3953,8 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     return;
   }
   const street = streetFiveYearReturn(s);
-  const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined);
+  // a firm running off after its succession has no team to raise (corporate.ts)
+  const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined || r.runOffM !== undefined);
   const pool = investorPool(s);
   for (const r of livingRivals(s)) {
     // A SPONSOR'S FUND ON THE ROAD closes when its time is up (below).
@@ -3996,9 +4012,7 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;
-    const rec = fiveYearReturn(s, r);
-    const w = rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
-    const want = Math.round(prior * w);
+    const want = Math.round(prior * recordWeight(s, r, street));
     // The LPs it would pitch have to be there to pitch (a raise too small to
     // be a fund is not a raise: the founders' quarter-of-a-close rule).
     if (!(want > 0) || Math.min(want, bandAvail) < 0.25 * prior) continue;
@@ -4239,7 +4253,7 @@ function maybeNewFirm(s: GameState) {
   // on the list: never above the street's lower quartile.
   const rec = parentFirm ? fiveYearReturn(s, parentFirm) : undefined;
   const street = streetFiveYearReturn(s);
-  const w = rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
+  const w = recordWeight(s, parentFirm, street);
   const lowQ = streetQuartileEquity(s);
   const equity = Math.round(Math.min(typicalRaise * w, poolOn ? Math.max(poolAvail, 0) : Infinity, lowQ ?? Infinity));
   // A first close too small to be a firm is not a first close.

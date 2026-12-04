@@ -442,25 +442,8 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
     }
   }
 }
-{
-  // A FAMILY WITH A GRUDGE IN IT SPLITS THE BOOK — and the loans go with the buildings.
-  let g = E.newGame(12007, parcels);
-  const fam = g.rivals.filter((r) => r.sheet && r.bbls.length >= 4).sort((a, b) => b.bbls.length - a.bbls.length)[0];
-  fam.style = "family"; fam.profile = "dynasty"; fam.sheet.grudge = 95; fam.genM = -400; fam.stressMs = 0;
-  const n0 = g.rivals.length, b0 = fam.bbls.length;
-  for (let k = 0; k < 60 && g.rivals.length === n0; k++) {
-    g.month = 8 + 12 * k; fam.stressMs = 0;
-    E.tickCorporate(g, parcels);
-  }
-  const twin = g.rivals.length > n0 ? g.rivals[g.rivals.length - 1] : null;
-  ok("the heirs split the book", !!twin && twin.bbls.length + fam.bbls.length === b0, twin ? `${fam.name} ${fam.bbls.length} · ${twin.name} ${twin.bbls.length}` : "no split");
-  if (twin) {
-    const sum = (r) => Object.values(g.cityLoans ?? {}).filter((x) => x.obligorId === r.id).reduce((a, x) => a + x.balance, 0) + (r.lineBal ?? 0);
-    ok("each branch owes exactly its own loans", Math.abs(sum(twin) - twin.debt) <= 2 && Math.abs(sum(fam) - fam.debt) <= 2
-      && Object.values(g.cityLoans ?? {}).every((x) => x.obligorId !== twin.id || twin.bbls.includes(x.bbl)));
-    ok("and the two branches are feuding", twin.feud === fam.id && fam.feud === twin.id);
-  }
-}
+// The family split on a grudge went with step 9.12: what heirs do is now
+// their record's, not their sheet's (test/succession.mjs).
 
 console.log(fails ? `\n${fails} FAILED` : "\nall clear");
 process.exit(fails ? 1 : 0);

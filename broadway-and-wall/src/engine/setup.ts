@@ -74,6 +74,12 @@ export interface GameSetup {
   rivalDealTerms?: boolean;
   /** The town's builders are competitor firms (GameState.builderFirms). On unless turned off. */
   builderFirms?: boolean;
+  /**
+   * The opening's firms are counted and dealt from who owns real estate in
+   * towns this size (composition.ts; rivals.ts dealtRivals). Off unless asked
+   * for until step 2b turns it on.
+   */
+  sourcedOpening?: boolean;
   spectator?: boolean;
   /** How much the town's competitors raised before you arrived (RIVAL_CAPITAL). Absent = medium. */
   rivalCapital?: RivalCapital;
@@ -162,6 +168,7 @@ export function normalizeSetup(p: Partial<GameSetup> | undefined): GameSetup {
   s.firmName = s.firmName?.trim().slice(0, 48) || undefined;
   s.sandbox = !!s.sandbox;
   if (s.rivalCapital === "medium" || !RIVAL_CAPITAL.some((c) => c.id === s.rivalCapital)) delete s.rivalCapital;
+  if (s.sourcedOpening !== true) delete s.sourcedOpening;
   s.v = 1;
   return s;
 }
@@ -177,7 +184,7 @@ export function shortFirmName(name: string): string {
 /** True when nothing on this setup moves the world off the standard draw. */
 export function isDefaultWorld(s: GameSetup | undefined): boolean {
   if (!s) return true;
-  return s.field === "standard" && !s.inherit && !s.sandbox && !s.rivalCapital;
+  return s.field === "standard" && !s.inherit && !s.sandbox && !s.rivalCapital && !s.sourcedOpening;
 }
 
 /** One line for a save row or a run record. */
@@ -187,6 +194,7 @@ export function describeSetup(s: GameSetup | undefined): string {
   if (s.field !== "standard") bits.push(FIELDS.find((f) => f.id === s.field)?.label.toLowerCase() ?? s.field);
   if (s.inherit) bits.push(`${s.inherit} family buildings`);
   if (s.rivalCapital) bits.push(`competitors' money ${RIVAL_CAPITAL.find((c) => c.id === s.rivalCapital)?.label.toLowerCase()}`);
+  if (s.sourcedOpening) bits.push("owners dealt from the data");
   if (s.sandbox) bits.push("SANDBOX");
   return bits.join(" · ");
 }

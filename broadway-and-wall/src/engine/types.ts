@@ -3174,6 +3174,20 @@ export interface Econ {
   brokeMonth?: Record<BuiltClass, number>;
   /** Square feet the town's developers committed to since the last tick (dev.ts developerLook). */
   decidedMonth?: Record<BuiltClass, number>;
+  /**
+   * THE PLANS ON FILE (step 7 PR 7.06): square feet of schemes decided and
+   * not yet started, by lead class, as the month's public record shows them
+   * (dev.ts syncFiledPlans: the town's `cityPlans` plus an open offering of
+   * the player's). `filedAt` the same by lot, so a study can leave its own
+   * scheme out; `planRho` the share of resolved plans that started over the
+   * trailing lead window (1 before any resolved); `planOutcomes` that window.
+   */
+  filed?: Record<BuiltClass, number>;
+  filedAt?: Record<string, Partial<Record<BuiltClass, number>>>;
+  /** Bumped whenever `filedAt` is rewritten, so a land memo keyed on the market sees a lot's own filing change. */
+  filedStamp?: number;
+  planRho?: Record<BuiltClass, number>;
+  planOutcomes?: { m: number; k: BuiltClass; started: boolean }[];
   /** Last month's committed square feet by class — the order series a report reads. */
   decided?: Record<BuiltClass, number>;
   completions12?: Record<BuiltClass, number>;   // trailing 12-month deliveries

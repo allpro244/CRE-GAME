@@ -36,7 +36,7 @@ import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf } from "./owners";
 import { holderFloor, defaultFloor } from "./holderFloor";
 import { reoAsk } from "./lenders";
-import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
+import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
 import { tickFund, tickFundRaise, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundAdvanceRoom } from "./fund";
 import { inBuyBox } from "./buybox";
 import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDepreciation } from "./books";
@@ -867,6 +867,8 @@ function tickMonth(
   syncStreetRolls(s, parcels, bbls);
   tickStreetRolls(s, parcels);
   tickEcon(s);
+  // The plans on file, as this month's public record shows them (step 7 PR 7.06).
+  syncFiledPlans(s);
   // The nation's oil, priced for everything live that reads it (inputs.ts).
   tickOilPrice(s);
   // ...and what a building costs to run: labour, energy, insurance (inputs.ts).

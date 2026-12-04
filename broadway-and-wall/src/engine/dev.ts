@@ -202,7 +202,7 @@ function merchantBook(s: GameState, bbl: string, startM: number, plan: DevPlan, 
     lender: lev > 0 ? pickConstructionDesk(s, `${bbl}:${startM}:merchant`) : undefined,
     noi: plan.stabNoi, yld: Math.max(0.01, plan.exitYield / 100), leaseUp: plan.leaseUp,
     rent0: blendRent(e, plan.mix), cap0: blendCap(e, plan.mix),
-    lu0: leaseUpMonths(e, plan.mix, plan.rentable, 0, (u) => forwardVacancy(e, u, plan.rentable * (plan.mix[u] ?? 0))),
+    lu0: leaseUpMonths(e, plan.mix, plan.rentable, 0, (u) => forwardVacancy(e, u, plan.rentable * (plan.mix[u] ?? 0), undefined, undefined, bbl)),
     mix: plan.mix,
   };
 }
@@ -5536,18 +5536,22 @@ function developerLook(
     }, [whyBelief(s, firm, lead)]);
   }
   // COMMITTED NOW, STARTED LATER (2026-10-13). The deal is decided here; the
-  // hole is dug after the design, the permits and the construction loan —
-  // months in which nobody else can see it. A pipeline report counts starts,
-  // so every developer looking during a boom saw the same empty room and
-  // nobody saw the others coming; that blindness, with the lag to delivery,
-  // is how real markets overbuild (Wheaton 1999; the 1980s office wave was
-  // decided in 1981-84 and delivered into 1986-90). Without it a start was
-  // public the month it was decided, every developer underwrote everyone
-  // else's building exactly, and gluts formed only when a recession arrived
-  // after the cranes — office sat in excess vacancy 3-21% of years against
-  // ~40-50% for US office since 1985. The lead time to a start is a shape
-  // parameter, stated as such: about 15 months for an office scheme, 9 for
-  // flats and shops, 6 for a shed.
+  // hole is dug after the design, the permits and the construction loan.
+  // The lead time to a start is a shape parameter, stated as such: about 15
+  // months for an office scheme, 9 for flats and shops, 6 for a shed (step 7
+  // PR 7.19 sources it).
+  // ...AND THE PLAN IS ON FILE FROM NEXT MONTH (step 7 PR 7.06, reversing
+  // 2026-10-13, which kept it invisible until the start on the reading that
+  // "nobody saw the others coming" — Wheaton 1999). Proposed projects are
+  // public: Dodge's planning reports and the Census permit survey list them,
+  // and a study counts them at the share that actually start
+  // (`syncFiledPlans`, `forwardVacancy`). What still makes markets overbuild
+  // is the lag (decisions in 1981-84 delivered into 1986-90), each firm's
+  // own beliefs, and filings discounted by how many die, not a blindfold.
+  // That comment's yardstick — office in excess vacancy 3-21% of years
+  // against ~40-50% for US office since 1985, measured with no lag at all —
+  // is re-measured on this rule (tools/build-cycle.mjs); if office cycles
+  // fall below the record the owner is told, and nothing is tuned.
   // (The opening's backdated pipeline still starts at once: it is history.)
   // A plan decided before the opening (`planAgo`) is dated the month it was
   // decided and breaks ground a lead after that; it was not this month's order.
@@ -5747,6 +5751,51 @@ const CASH_BUILDER_LTC = 0.25;
 export const PLAN_LEAD_M: Record<BuiltClass, number> = { office: 15, multifamily: 9, retail: 9, industrial: 6 };
 
 /**
+ * THE PLANS ON FILE, AS THE MONTH'S PUBLIC RECORD SHOWS THEM (step 7 PR
+ * 7.06). A scheme decided and not yet started is a filing: the planning
+ * application and the permit are public (Dodge's planning reports, the data
+ * behind ENTITLE_MONTHS' 17 months, and the Census building-permit survey),
+ * and every study counts "proposed" beside "under construction". This
+ * reverses 2026-10-13, which hid them (see developerLook).
+ *   filed_k   = the town's `cityPlans` by lead class, plus the player's open
+ *               offerings (an offering is a filing: parity)
+ *   filedAt   = the same by lot, so a study leaves its own scheme out
+ *   planRho_k = started / (started + walked) over the plans of class k
+ *               resolved in the trailing lead window [D]; 1 before any has
+ *               resolved (a permit counts in full until the town has its own
+ *               conversion rate)
+ * A snapshot once a month, like `econ.pipeline` (supply.ts syncSupplyViews):
+ * a plan decided this month reaches the others' studies next month, so no
+ * look depends on the order the month's looks ran in.
+ */
+export function syncFiledPlans(s: GameState): void {
+  const e = s.econ;
+  const filed: Record<BuiltClass, number> = { office: 0, retail: 0, multifamily: 0, industrial: 0 };
+  const at: Record<string, Partial<Record<BuiltClass, number>>> = {};
+  const add = (bbl: string, k: BuiltClass, sf: number) => {
+    if (!(sf > 0)) return;
+    filed[k] += sf;
+    const a = (at[bbl] ??= {});
+    a[k] = (a[k] ?? 0) + sf;
+  };
+  for (const p of s.cityPlans ?? []) add(p.bbl, p.lead ?? dominantOf(devMix(p.use as DevUse)), Math.max(0, p.sf ?? 0));
+  for (const [bbl, r] of Object.entries(s.raises ?? {})) for (const k of BUILT_CLASSES) add(bbl, k, Math.max(0, r.filed?.[k] ?? 0));
+  const keepFrom = s.month - Math.max(...BUILT_CLASSES.map((k) => PLAN_LEAD_M[k]));
+  const out = (e.planOutcomes ?? []).filter((o) => o.m > keepFrom);
+  if (e.planOutcomes) e.planOutcomes = out;
+  const rho: Record<BuiltClass, number> = { office: 1, retail: 1, multifamily: 1, industrial: 1 };
+  for (const k of BUILT_CLASSES) {
+    let n = 0, st = 0;
+    for (const o of out) if (o.k === k && o.m > s.month - PLAN_LEAD_M[k]) { n++; if (o.started) st++; }
+    if (n > 0) rho[k] = st / n;
+  }
+  const same = (a?: Record<string, number>, b?: Record<string, number>) => !!a && !!b && BUILT_CLASSES.every((k) => a[k] === b[k]);
+  if (!same(e.filed, filed)) e.filed = filed;
+  if (!same(e.planRho, rho)) e.planRho = rho;
+  if (JSON.stringify(e.filedAt ?? {}) !== JSON.stringify(at)) { e.filedAt = at; e.filedStamp = (e.filedStamp ?? 0) + 1; }
+}
+
+/**
  * THE COMMITTED SCHEMES BREAK GROUND. A plan whose lead time is up starts
  * on site whatever the market has done meanwhile — the land is bought and
  * the design paid for — unless the lot has gone to someone else, or the
@@ -5757,12 +5806,18 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
   if (!s.cityPlans?.length) return;
   const keep: NonNullable<GameState["cityPlans"]> = [];
   const ownMoney = streetHasOwnMoney(s);
+  // WHAT BECAME OF EACH FILED PLAN (step 7 PR 7.06): started, or walked away
+  // from (shelved, its developer gone, the lot gone to someone else). The
+  // share that start is what a market study discounts the filings by
+  // (`syncFiledPlans`).
+  const outcomes = (s.econ.planOutcomes ??= []);
+  const walked = (p: { lead?: BuiltClass; use: string }) => outcomes.push({ m: s.month, k: p.lead ?? dominantOf(devMix(p.use as DevUse)), started: false });
   for (const p of s.cityPlans) {
     // A developer that has folded takes its unstarted schemes with it.
-    if (p.builderId && builderById(s, p.builderId)?.failedM !== undefined) continue;
-    if (p.firmId) { const f = (s.rivals ?? []).find((r) => r.id === p.firmId); if (!f || f.failedM !== undefined || f.retiredM !== undefined) continue; }
+    if (p.builderId && builderById(s, p.builderId)?.failedM !== undefined) { walked(p); continue; }
+    if (p.firmId) { const f = (s.rivals ?? []).find((r) => r.id === p.firmId); if (!f || f.failedM !== undefined || f.retiredM !== undefined) { walked(p); continue; } }
     if (s.month < p.breakM) { keep.push(p); continue; }
-    if (s.holdings[p.bbl] || (s.built[p.bbl]?.bldgArea ?? 0) > 0 || s.developments[p.bbl] || (s.cityJobs ?? []).some((j) => j.bbl === p.bbl) || ownerOf(s, p.bbl)) continue;
+    if (s.holdings[p.bbl] || (s.built[p.bbl]?.bldgArea ?? 0) > 0 || s.developments[p.bbl] || (s.cityJobs ?? []).some((j) => j.bbl === p.bbl) || ownerOf(s, p.bbl)) { walked(p); continue; }
     // THE ASSEMBLAGE CLOSES AT THE START, or not at all: if a neighbour has
     // gone to someone else in the meantime, the scheme is re-priced on the
     // lot alone and stands or falls on that.
@@ -5770,7 +5825,7 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
     const kids = p.assemble?.length && p.assemble.every((k) => assemblyFree(s, parcels, k)) ? p.assemble : [];
     const landOv = kids.length ? assembledLandBasis(s, parcels, p.bbl, kids) : undefined;
     const rec = resolveRec(parcels, s, p.bbl);
-    const fail = () => { s.merged = before; };
+    const fail = () => { s.merged = before; walked(p); };
     if (!rec || rec.class !== "land") { fail(); continue; }
     const u = underwriteDevelopment(s, parcels, p.bbl, p.use as DevUse, p.floors, p.plate, landOv, p.spec, p.ltc);
     if (!u || (!u.financeable && !ownMoney && p.ltc > CASH_BUILDER_LTC)) { fail(); continue; }
@@ -5787,8 +5842,9 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
     if (hurdleAt(u.plan, DEV_MARGIN) * (1 + DEV_MARGIN) < SHELVE_AT + DEV_MARGIN * Math.max(0, equityStretch(s) - 1)) { fail(); continue; }
     if (breakCityGround(s, parcels, adjacency, p.bbl, rec, p.use as DevUse, p.floors, p.plate, { spec: p.spec, ltc: p.ltc, decided: true, builderId: p.builderId, firmId: p.firmId, landBasis: landOv })) {
       syncSupplyViews(s.econ, true);
+      outcomes.push({ m: s.month, k: p.lead ?? dominantOf(devMix(p.use as DevUse)), started: true });
       const firm = kids.length ? ownerOf(s, p.bbl) : null;
-      if (!firm) { fail(); continue; }
+      if (!firm) { s.merged = before; continue; }
       if ((adjacency?.[p.bbl] ?? []).some((a) => !!s.holdings[a]) || kids.length >= 2) {
         s.news.unshift({
           q: s.month, kind: "info", bbl: p.bbl,
@@ -6261,6 +6317,8 @@ export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: st
       }
     }
   } finally { PAST_LAND_MEMOS = null; }
+  // The opening's plans are on the record the first month's studies read (7.06).
+  syncFiledPlans(s);
   // The Research page reads `econ.pipeline`, which the queue only refreshes
   // once a month so that construction cannot depend on iteration order
   // inside a tick. Before the first tick there is no order to depend on, and

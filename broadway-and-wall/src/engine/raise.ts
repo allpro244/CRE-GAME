@@ -13,6 +13,8 @@ import type { BuildingDesign, Contract, DevUse, GameState, UseMix, BtsCommitment
 import { cloneState, madopt } from "./types";
 import { startDevelopment, planDevelopment, devFundingNeed, takeoutHedgeCost, takeoutHedgeRequired, siteDebtAtGroundbreak, projectedDevIrr, type TakeoutKind, type DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
+import { devMix } from "./proforma";
+import { programmeSf } from "./supply";
 import { resolveRec } from "./value";
 import { playerTerms, dealStakes, scaleMult } from "./reputation";
 import { ffAvailable, syndicateBar } from "./syndicate";
@@ -101,6 +103,13 @@ export function tickRaises(s: GameState, parcels: ParcelTable): void {
   for (const bbl of Object.keys(s.raises)) {
     const r = s.raises[bbl];
     if (!s.holdings[bbl] || s.developments[bbl]) { delete s.raises[bbl]; continue; }
+    // AN OFFERING IS A FILING (step 7 PR 7.06): the scheme it raises for is
+    // on the public record beside the town's decided plans (dev.ts
+    // syncFiledPlans), at the floor area the job would put up.
+    if (!r.filed) {
+      const lot = resolveRec(parcels, s, bbl)?.lotArea ?? 0;
+      r.filed = programmeSf(lot * r.job.coverage * r.job.floors, devMix(r.job.use as DevUse, r.job.custom?.mix as UseMix | undefined));
+    }
     const sources = openSources(s, playerTerms(s).band, ffAvailable(s));
     circleMonth(s, r, sources, streetPercentile(s));
     const full = committedTotal(r) >= r.target;

@@ -589,7 +589,7 @@ export function inResidualScope<T>(rec: ParcelRecord, econ: Econ, fn: () => T): 
 }
 function groundFloorValuePsfOf(rec: ParcelRecord, econ: Econ, u: BuiltClass): number {
   const rent = (econ.effRentIdx?.[u] ?? econ.rentIdx?.[u] ?? 0) * locationRentMult(rec, econ, u);
-  const fwd = forwardVacancy(econ, u);
+  const fwd = forwardVacancy(econ, u, 0, undefined, undefined, rec.bbl);
   const noi = rent * (1 - stabilisedVacancy(econ, u, fwd));
   const cap = Math.max(0.5, econ.capRate?.[u] ?? 7) / 100;
   const tau = econ.stock?.[u] ? leaseUpMonthsOf(econ, u, 0, 0, fwd) : 0;
@@ -1282,7 +1282,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   const fwdMemo: Partial<Record<BuiltClass, number>> = {};
   const fwdOf = (u: BuiltClass) => (fwdMemo[u] ??= fwdOfRaw(u));
   const fwdOfRaw = (u: BuiltClass) => {
-    const fwd = forwardVacancy(econ, u, rentable * (mix[u] ?? 0));
+    const fwd = forwardVacancy(econ, u, rentable * (mix[u] ?? 0), undefined, undefined, rec.bbl);
     const tier = tierVacOf(u);
     if (tier === undefined) return fwd;
     const now = econ.cityVac?.[u] ?? openingVac(u);

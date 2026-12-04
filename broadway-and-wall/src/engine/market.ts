@@ -892,11 +892,23 @@ export function forwardVacancy(
    * public (the assessor's roll, the permits) and stay the town's.
    */
   view?: { vac: number; dg: number },
+  /** The asker's own lot: its own filed scheme is `extraSf`, not somebody else's plan. */
+  ownBbl?: string,
 ): number {
   const vacNow = view ? view.vac : e.cityVac?.[k] ?? openingVac(k);
   if (!e.stock?.[k]) return vacNow;
   const stkNow = Math.max(1, e.stock[k]);
-  const pipe = Math.max(0, e.pipeline?.[k] ?? 0) + Math.max(0, extraSf);
+  // PLANS ON FILE ARE PUBLIC (step 7 PR 7.06). The schemes decided and not
+  // yet started are on the record a market study reads: proposed projects
+  // are in Dodge's planning reports (the data behind ENTITLE_MONTHS' 17
+  // months) and in the Census building-permit survey, and every study a
+  // lender reads counts "proposed" beside "under construction". Each is
+  // counted at the share of the town's recent filings that actually broke
+  // ground (`planRho`, dev.ts syncFiledPlans) [D], the asker's own lot left
+  // out (its feet are `extraSf`).
+  const own = ownBbl ? e.filedAt?.[ownBbl]?.[k] ?? 0 : 0;
+  const filed = Math.max(0, (e.filed?.[k] ?? 0) - own) * (e.planRho?.[k] ?? 1);
+  const pipe = Math.max(0, e.pipeline?.[k] ?? 0) + filed + Math.max(0, extraSf);
   const occNow = stkNow * (1 - vacNow);
   // NO QUEUE SUBTRACTED (2026-11-07). `structTight` is the tenants looking
   // that the empty space did not take: for the flats `flatSpace.seek`, every

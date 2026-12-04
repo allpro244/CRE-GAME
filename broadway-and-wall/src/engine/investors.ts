@@ -34,7 +34,7 @@
  * the sponsor can carry the rest, failed otherwise. Offering counsel is paid
  * up front and is sunk either way.
  */
-import type { Econ, GameState } from "./types";
+import type { BuiltClass, Econ, GameState } from "./types";
 import { logBooks } from "./types";
 import { rng, payrollGrowth12 } from "./market";
 import { bandIdx, reputationNow, scaleMult, type Band } from "./reputation";
@@ -309,6 +309,8 @@ export interface Raise {
   appeal?: number;
   /** The job, exactly as the Build desk would break ground on it. */
   job: { use: string; floors: number; coverage: number; contract: string; ltc?: number; custom?: Record<string, unknown>; lender?: string; spec: number };
+  /** The offering's floor area by class, as filed (raise.ts tickRaises): an offering is a public filing (dev.ts syncFiledPlans). */
+  filed?: Partial<Record<BuiltClass, number>>;
 }
 
 /**

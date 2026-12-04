@@ -223,6 +223,80 @@ export function estateTaxLaw(y: number, s: Pick<GameState, "econ">): { exclusion
   const row = ESTATE_TAX.find((r) => r[0] === yr) ?? (yr < ESTATE_TAX[0][0] ? ESTATE_TAX[0] : ESTATE_TAX[ESTATE_TAX.length - 1]);
   return { exclusion: statutoryDollars(row[1], row[0], s), rate: row[2] };
 }
+/**
+ * NEW YORK'S ESTATE TAX [S: NY Tax Law §952]. The basic exclusion amount by
+ * year of death (§952(c)(2)(A): $1M to 31 March 2014, then the reform's
+ * steps, indexed from 2019 — NYS DTF's published amounts, taken by calendar
+ * year), the rate table of §952(b), and the cliff of §952(c)(1): the credit
+ * is the tax on the exclusion amount, phased out as the taxable estate runs
+ * from 100% to 105% of it, so an estate past 105% pays on every dollar.
+ * Before the 2014 reform the tax was the old state-death-tax-credit table
+ * over the $1M filing threshold on the whole estate [S~: read here as the
+ * same table with the cliff at $1M]. New York has no portability. Past 2026
+ * the exclusion and the brackets are held constant in real terms, as the
+ * federal exclusion is (statutoryDollars) [D].
+ */
+const NY_BEA: [number, number][] = [
+  [2013, 1e6], [2014, 2.0625e6], [2015, 3.125e6], [2016, 4.1875e6], [2017, 5.25e6], [2018, 5.25e6],
+  [2019, 5.74e6], [2020, 5.85e6], [2021, 5.93e6], [2022, 6.11e6], [2023, 6.58e6], [2024, 6.94e6], [2025, 7.16e6], [2026, 7.35e6],
+];
+/** §952(b): [over, base tax, marginal rate] in the law's dollars. */
+const NY_RATES: [number, number, number][] = [
+  [0, 0, 0.0306], [500e3, 15_300, 0.05], [1e6, 40_300, 0.055], [1.5e6, 67_800, 0.065], [2.1e6, 106_800, 0.08],
+  [2.6e6, 146_800, 0.088], [3.1e6, 190_800, 0.096], [3.6e6, 238_800, 0.104], [4.1e6, 290_800, 0.112], [5.1e6, 402_800, 0.12],
+  [6.1e6, 522_800, 0.128], [7.1e6, 650_800, 0.136], [8.1e6, 786_800, 0.144], [9.1e6, 930_800, 0.152], [10.1e6, 1_082_800, 0.16],
+];
+function nyTable(x: number): number {
+  let row = NY_RATES[0];
+  for (const r of NY_RATES) if (x > r[0]) row = r;
+  return row[1] + row[2] * (x - row[0]);
+}
+/** New York's estate tax on a taxable estate of `GE` (this town's dollars) for a death in year y. */
+export function nyEstateTax(GE: number, y: number, s: Pick<GameState, "econ">): number {
+  const yr = Math.floor(y);
+  const row = NY_BEA.find((r) => r[0] === yr) ?? (yr < NY_BEA[0][0] ? NY_BEA[0] : NY_BEA[NY_BEA.length - 1]);
+  const k = statutoryDollars(1, row[0], s);
+  const x = Math.max(0, GE) / Math.max(1e-9, k);
+  const bea = row[1];
+  if (x <= bea) return 0;
+  const tax = nyTable(x);
+  if (yr < 2014 || x >= 1.05 * bea) return tax * k;
+  const credit = nyTable(bea) * (1 - (x - bea) / (0.05 * bea));
+  return Math.max(0, tax - credit) * k;
+}
+/**
+ * THE TAX ON AN ESTATE OF `GE` (this town's dollars) at a death in month
+ * `diedM`: New York's first (§952), then the federal tax at the year's top
+ * rate on what is left over the exclusion, the state tax deducted (§2058)
+ * and a first spouse's unused exclusion added (`dsue`, §2010(c)(4)), less
+ * any administration expense the estate deducts (`deduct`: a Graegin loan's
+ * interest, §2053, Estate of Graegin, T.C. Memo 1988-477) [S law].
+ */
+export function estateTaxOn(
+  GE: number, diedM: number, s: Pick<GameState, "econ">, dsue = 0, deduct = 0,
+): { ny: number; federal: number; total: number; rate: number; exclusion: number } {
+  const y = yearOfMonth(diedM);
+  const base = Math.max(0, GE - deduct);
+  const ny = nyEstateTax(base, y, s);
+  const law = estateTaxLaw(y, s);
+  const federal = law.rate * Math.max(0, base - ny - law.exclusion - Math.max(0, dsue));
+  return { ny: Math.round(ny), federal: Math.round(federal), total: Math.round(ny + federal), rate: law.rate, exclusion: law.exclusion };
+}
+/**
+ * THE EXECUTOR'S COMMISSION [S: NY SCPA 2307(1)]: 5% of the first $100,000
+ * received and paid out, 4% of the next $200,000, 3% of the next $700,000,
+ * 2.5% of the next $4M, 2% of the rest — on cash and on property the
+ * executor sells, not on real property distributed in kind [S: Matter of
+ * Tenney; Matter of Katz]. The schedule's dollars are the statute's, not
+ * indexed, carried into this town's at the year of death [D].
+ */
+const SCPA_2307: [number, number][] = [[100e3, 0.05], [200e3, 0.04], [700e3, 0.03], [4e6, 0.025], [Infinity, 0.02]];
+export function scpaCommission(base: number, diedM: number, s: Pick<GameState, "econ">): number {
+  const k = statutoryDollars(1, Math.min(Math.floor(yearOfMonth(diedM)), 2026), s);
+  let x = Math.max(0, base) / Math.max(1e-9, k), out = 0;
+  for (const [w, r] of SCPA_2307) { const b = Math.min(x, w); out += b * r; x -= b; if (x <= 0) break; }
+  return Math.round(out * k);
+}
 /** The estate tax is due nine months after death [S: §6075(a)]; an illiquid estate may be given twelve more [S: §6161(a)(1); Treas. Reg. 20.6161-1(a)(1)]. */
 export const ESTATE_DUE_M = 9;
 export const ESTATE_EXTENSION_M = 12;
@@ -442,7 +516,7 @@ export function holderFloor(
   // cover. Its floor is its keep less that carry.
   if (status === "estate") {
     // the executors' clock: the dice's exit (until 8.12), else the estate's own death on its people's lives (step 8 8.10)
-    const exitM = s.holderExit?.[h.id] ?? estateDeathM(s, h);
+    const exitM = estateDeathM(s, h) ?? s.holderExit?.[h.id];
     if (exitM === undefined) {
       const F = K / (1 - c);
       return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "estate" };
@@ -451,7 +525,8 @@ export function holderFloor(
     const { sheet } = holderAccounts(s, parcels, h, deeds);
     const law = estateTaxLaw(yearOfMonth(exitM), s);
     const taxable = Math.max(0, sheet.assets - sheet.debt + sheet.cash);
-    const tax = law.rate * Math.max(0, taxable - law.exclusion);
+    // the tax its executors assessed (holderEvents.ts levyEstate, 8.09), else the law on the book today
+    const tax = s.holderLife?.[h.id]?.levy?.taxUsd ?? estateTaxOn(taxable, exitM, s, s.holderLife?.[h.id]?.dsue ?? 0).total;
     const shortfall = Math.max(0, tax - Math.max(0, sheet.cash));
     const extended = shortfall > 0;
     const dueM = exitM + ESTATE_DUE_M + (extended ? ESTATE_EXTENSION_M : 0);
@@ -569,7 +644,7 @@ export function holderSaleTax(
   const value = conveyed > 0 ? conveyed : s.streetDeedValue?.[bbl] ?? px;
   const building = rec.class !== "land" && rec.bldgArea > 0;
   if (status === "estate") {
-    const deathM = s.holderExit?.[h.id] ?? estateDeathM(s, h);
+    const deathM = estateDeathM(s, h) ?? s.holderExit?.[h.id];
     const sale = lastSale(s, bbl);
     if (!sale || sale.m < (deathM ?? 0)) {
       // stepped up: the deed's value at the death, depreciated since

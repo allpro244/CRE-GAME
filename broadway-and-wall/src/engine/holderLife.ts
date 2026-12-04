@@ -122,8 +122,8 @@ export interface DatedNeed {
   usd: number;
   /** interest a year on what is unpaid past `sinceM` (CPLR 5004's 9% on a §73 payout) */
   ratePct: number; sinceM: number;
-  /** "buyout": a share bought from co-owners or a late partner's estate; "estateTax" */
-  what: "buyout" | "estateTax";
+  /** "buyout": a share bought from co-owners or a late partner's estate; "estateTax" (to the treasury); "commission" (the executors', SCPA 2307) */
+  what: "buyout" | "estateTax" | "commission";
   /** whose: the estate or heirs being paid (for the news and the report) */
   to: string;
 }
@@ -158,6 +158,8 @@ export interface HolderLifeState {
   firmId?: string;
   /** a general partnership dissolved at a partner's death (§62(4)) and continued by the survivors (8.11) */
   dissolvedM?: number;
+  /** the estate's bill as its executors assessed it (8.09, holderEvents.ts levyEstate): the tax, the commission, what the Graegin rung raised, what went to market, and the month the §6161 extension runs to */
+  levy?: { m: number; taxUsd: number; nyUsd: number; commissionUsd: number; borrowed: number; sold: number; extendedM?: number };
 }
 
 // ------------------------------------------------------------------ founding
@@ -531,7 +533,8 @@ export function datedNeeds(
 ): number {
   let usd = 0;
   for (const n of s.holderLife?.[h.id]?.needs ?? []) {
-    if (n.dueM - s.month > horizonM) continue;
+    // an estate's bills are kept whatever their date: an executor distributes nothing before the estate's debts and taxes are paid [S: SCPA 1802; EPTL 11-1.5]
+    if (n.dueM - s.month > horizonM && n.what === "buyout") continue;
     usd += n.usd * (1 + n.ratePct / 100 * Math.max(0, s.month - n.sinceM) / 12);
   }
   if (maturing?.length) {

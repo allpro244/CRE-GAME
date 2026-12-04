@@ -18,8 +18,12 @@
  *   THE LAST DEATH (8.10): an estate opens on its statutory clock — letters
  *     about three months on, the §6075(a) return at nine, distribution once
  *     SCPA 1802's seven months after letters have run and the return is in.
- *     Every deed's basis steps up (§1014). (The estate's tax, its commission
- *     and the ladder that pays them are design D9, PR 8.09.)
+ *     Every deed's basis steps up (§1014). THE ESTATE'S BILL (8.09): New
+ *     York's tax and the federal tax on the book (levyEstate), the SCPA 2307
+ *     commission on what the executors collect and sell, paid from a ladder —
+ *     the account, then a Graegin loan against the book, then the deeds
+ *     whose sale gives up least — with §6161's extension on what waits for
+ *     a sale.
  *   A DAY-ONE TRUST ENDS (8.10) at its life beneficiary's death: the marital
  *     (A) share is in her estate (§2044) and steps up; the bypass (B) share,
  *     the first decedent's exclusion over the estate then (formula clause, K),
@@ -55,10 +59,10 @@ import type { GameState, Rival } from "./types";
 import { mleg } from "./types";
 import { register, holdingsOf, type Holder } from "./owners";
 import {
-  livesOf, lifeAnchorOf, foundHeirs, holderKeepPlan, LETTERS_M, CREDITORS_M,
+  livesOf, lifeAnchorOf, foundHeirs, holderKeepPlan, holderMind, LETTERS_M, CREDITORS_M,
   type HolderLifeState, type LifePerson, type HolderForm,
 } from "./holderLife";
-import { holderBasis, estateTaxLaw, yearOfMonth, statutoryDollars, holderView, ESTATE_DUE_M } from "./holderFloor";
+import { holderBasis, estateTaxLaw, yearOfMonth, statutoryDollars, holderView, ESTATE_DUE_M, ESTATE_EXTENSION_M, estateTaxOn, scpaCommission, underpaymentRatePct } from "./holderFloor";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
 import { deskQuotes } from "./rivalDebt";
 import type { DealView } from "./propmarket";
@@ -66,7 +70,7 @@ import { gradeOf, streetSaleCost, firmSeats, seatProfile } from "./rivals";
 import { capitalRow, founding, holderPremiumPp } from "./firmMind";
 import { holderPlanValues, INCOME_PLANS } from "./plans";
 import { PROFILE_OF } from "./competitorTraits";
-import { assumeStreetNotes } from "./streetLoans";
+import { assumeStreetNotes, holderBorrow, streetDebtService } from "./streetLoans";
 
 // ------------------------------------------------------------------ records
 
@@ -111,6 +115,8 @@ function deathsAt(s: GameState, parcels: ParcelTable, m: number): { h: Holder; i
       L.principals.forEach((p, i) => { if (p.diedM > L.anchorM) put(p.diedM, i); });
       // a day-one estate in administration distributes on its own clock (i = -1)
       if (L.form === "estate" && L.estate && L.estate.distM > L.anchorM) put(L.estate.distM, -1);
+      // ...and its bill, assessed the first month in play when its return is still to be filed (i = -2)
+      if (L.form === "estate" && L.estate && L.estate.taxDueM > L.anchorM + 1) put(L.anchorM + 1, -2);
     }
     IDX = { key, at };
   }
@@ -195,6 +201,12 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
     const book = bookOf(h.id);
     // a name with nothing in town: its people's lives are not news here
     if (!book.length) continue;
+    if (i === -2) {
+      // a day-one estate's bill (8.09), on its own clock
+      const st = lifeState(s, h.id);
+      if (L.estate && applyOnce(st, `levy${L.gen}`)) out.push(...levyEstate(s, parcels, h, book, L.estate, 1));
+      continue;
+    }
     if (i < 0) {
       // a day-one estate's distribution date
       const st = lifeState(s, h.id);
@@ -218,7 +230,7 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
       stepUp(s, parcels, h, book, 1 / Math.max(1, L.principals.length));
       st.reviewM = s.month;
       // the last member: the company's assignees are all estates now, and the last one's executors distribute it (8.10)
-      if (!others.length) openEstate(s, h, p.diedM, "estate");
+      if (!others.length) out.push(...openEstate(s, parcels, h, book, p.diedM, "estate"));
       continue;
     }
     if (L.form === "trust" && p.role === "spouse") {
@@ -226,7 +238,7 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
       const bShare = bypassShare(s, parcels, h, book, L.principals[0]?.diedM ?? s.month);
       st.trust = { bShare };
       stepUp(s, parcels, h, book, 1 - bShare);
-      openEstate(s, h, p.diedM, "trust");
+      out.push(...openEstate(s, parcels, h, book, p.diedM, "trust"));
       continue;
     }
     if (L.form === "general_partnership") {
@@ -236,7 +248,7 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
     if ((L.form === "family" || L.form === "developer" || L.form === "settled") && !others.length) {
       // THE LAST DEATH: every deed steps up (§1014), and the estate's clock starts.
       stepUp(s, parcels, h, book, 1);
-      openEstate(s, h, p.diedM, "estate");
+      out.push(...openEstate(s, parcels, h, book, p.diedM, "estate"));
       continue;
     }
   }
@@ -252,11 +264,134 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
 
 // ------------------------------------------------------------------ estates
 
-/** The estate's clock from the last death: letters, the §6075(a) return, distribution after SCPA 1802's creditors' period. */
-function openEstate(s: GameState, h: Holder, diedM: number, reason: "estate" | "trust"): void {
+/** The estate's clock from the last death: letters, the §6075(a) return, distribution after SCPA 1802's creditors' period; and its bill (levyEstate). */
+function openEstate(s: GameState, parcels: ParcelTable, h: Holder, book: string[], diedM: number, reason: "estate" | "trust"): HolderEventListing[] {
   const st = lifeState(s, h.id);
   const lettersM = diedM + LETTERS_M, taxDueM = diedM + ESTATE_DUE_M;
   st.estate = { diedM, lettersM, taxDueM, distM: Math.max(lettersM + CREDITORS_M, taxDueM), reason };
+  // a trust's bypass share is not in the life beneficiary's estate (§2044 reaches the marital share only)
+  return levyEstate(s, parcels, h, book, st.estate, reason === "trust" ? 1 - (st.trust?.bShare ?? 0) : 1);
+}
+
+/** What the holder's book clears in a month after its debt service (its account's monthly net, streetLoans.ts payMonth). */
+function monthlyNet(s: GameState, id: string): number {
+  let svc = 0;
+  for (const k in s.streetLoans ?? {}) {
+    const x = s.streetLoans![k];
+    if (x.holderId !== id) continue;
+    const d = streetDebtService(s, x);
+    svc += d.interest + d.amort;
+  }
+  return (s.holderCfads?.[id]?.cfads ?? 0) / 12 - svc;
+}
+
+/**
+ * THE ESTATE'S BILL AND HOW IT IS PAID (design D9, PR 8.09).
+ *
+ * THE TAX: the book's net value at the death, its share in this estate
+ * (`share`; a trust's bypass share is not), is the gross estate. The deeds
+ * are taken as the whole estate (ρ = 1, design D9's fallback: the register
+ * records no other wealth, so apportioning the tax to the real estate under
+ * EPTL 2-1.8 leaves the deeds the whole of it) [D]. New York's tax and the
+ * federal tax (holderFloor.ts estateTaxOn), with a first spouse's unused
+ * exclusion (DSUE) ported. No §6166 deferral: renting buildings is not an
+ * active trade or business [S: Rev. Rul. 2006-34].
+ * THE COMMISSION: SCPA 2307 on the cash the executors collect and on what
+ * they sell, nothing on deeds distributed in kind (scpaCommission).
+ * THE LADDER, in order [D: cheapest money first]:
+ *   1. the account, with what the book clears after debt service until the
+ *      return is due (§6075(a), nine months);
+ *   2. a Graegin loan against the book, when a desk will write it under the
+ *      estate's own required return and has the room (streetLoans.ts
+ *      holderBorrow); its interest to distribution is deducted (§2053;
+ *      Estate of Graegin, T.C. Memo 1988-477) [S];
+ *   3. the deeds whose sale gives up least of what keeping them is worth to
+ *      the estate ((K − S)/S), until what they net funds the rest — the
+ *      commission on each sale counted, the whole re-solved up to three times
+ *      because the schedule is piecewise [M].
+ * What waits for a sale is extended (§6161(a)(1), twelve months) with
+ * interest from the return's date at the underpayment rate (§6621(a)(2)).
+ * The bills are dated needs on the record: payNeeds pays them, the tax to the
+ * treasury (estateTax, estateTaxInterest) and the commission to the
+ * executors (executorCommission, x:fiduciary), and the reserve keeps them
+ * (holderLife.ts datedNeeds).
+ */
+function levyEstate(
+  s: GameState, parcels: ParcelTable, h: Holder, book: string[],
+  clock: { diedM: number; taxDueM: number; distM: number }, share: number,
+): HolderEventListing[] {
+  const st = lifeState(s, h.id);
+  const { V, D, cash } = navOf(s, parcels, h.id, book);
+  const GE = Math.max(0, share * (V - D + cash));
+  const dsue = st.dsue ?? 0;
+  const avail = cash + Math.max(0, clock.taxDueM - s.month) * Math.max(0, monthlyNet(s, h.id));
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
+  let deduct = 0, borrowed = 0, tried = false;
+  const sold: { bbl: string; S: number; debt: number }[] = [];
+  let order: { bbl: string; S: number; K: number; debt: number }[] | null = null;
+  let law = estateTaxOn(GE, clock.diedM, s, dsue);
+  let comm = scpaCommission(cash, clock.diedM, s);
+  for (let pass = 0; pass < 3; pass++) {
+    const proceeds = sold.reduce((a, d) => a + d.S, 0);
+    law = estateTaxOn(GE, clock.diedM, s, dsue, deduct);
+    comm = scpaCommission(cash + proceeds, clock.diedM, s);
+    let short = law.total + comm - avail - borrowed - sold.reduce((a, d) => a + Math.max(0, d.S - d.debt), 0);
+    if (short <= 0) break;
+    if (!tried) {
+      tried = true;
+      const hm = holderMind(s, h);
+      const b = holderBorrow(s, parcels, h.id, book, short, s.econ.indexRate + hm.premiumPp, hm.ltvTarget);
+      if (b.raised > 0) {
+        borrowed = b.raised;
+        deduct = b.raised * b.ratePct / 100 * Math.max(0, clock.distM - s.month) / 12;
+        pass--;
+        continue;
+      }
+    }
+    if (!order) {
+      order = book.filter((b) => !sold.some((d) => d.bbl === b)).map((bbl) => {
+        const rec = resolveRec(parcels, s, bbl);
+        const Vd = rec ? deedValueNow(s, rec, bbl) : 0;
+        const S = Vd * (1 - c);
+        const built = !!rec && rec.class !== "land" && rec.bldgArea > 0;
+        const hv = built && rec ? holderView(s, rec, bbl) : null;
+        const K = hv && rec ? keepOf(s, parcels, h, rec, hv.view, bbl) ?? S : S;
+        return { bbl, S, K, debt: s.streetLoans?.[bbl]?.balance ?? 0 };
+      }).sort((a, b) => (a.K - a.S) / Math.max(1, a.S) - (b.K - b.S) / Math.max(1, b.S));
+    }
+    while (short > 0 && order.length) {
+      const d = order.shift()!;
+      sold.push(d);
+      short -= Math.max(0, d.S - d.debt);
+    }
+    if (!order.length) break;
+  }
+  const raisedNow = avail + borrowed;
+  const total = law.total;
+  const onTime = Math.min(total, Math.max(0, raisedNow));
+  const ratePct = underpaymentRatePct(s);
+  const needs = (st.needs ??= []);
+  // the tax, from the return's date: what the account and the loan cover then, and the rest extended for the sales (§6161)
+  if (onTime > 0) needs.push({ dueM: clock.taxDueM, usd: Math.round(onTime), ratePct, sinceM: clock.taxDueM, what: "estateTax", to: "the treasury" });
+  const extendedM = total - onTime > 0 ? clock.taxDueM + ESTATE_EXTENSION_M : undefined;
+  if (extendedM !== undefined) needs.push({ dueM: extendedM, usd: Math.round(total - onTime), ratePct, sinceM: clock.taxDueM, what: "estateTax", to: "the treasury" });
+  // the commission, on the executors' accounting at distribution
+  if (comm > 0) needs.push({ dueM: Math.max(s.month, clock.distM), usd: Math.round(comm), ratePct: 0, sinceM: clock.distM, what: "commission", to: "the executors" });
+  const cf = s.holderCfads?.[h.id];
+  if (cf) cf.cap += Math.round(total + comm);
+  st.levy = {
+    m: s.month, taxUsd: total, nyUsd: law.ny, commissionUsd: comm, borrowed: Math.round(borrowed),
+    sold: sold.length, ...(extendedM !== undefined ? { extendedM } : {}),
+  };
+  if (total > 0 || sold.length) {
+    s.news.unshift({
+      q: s.month, kind: "event",
+      text: `${h.name}: the executors put the estate's tax at ${Math.round(total / 1e5) / 10}M`
+        + (borrowed > 0 ? `, borrow against the buildings` : "")
+        + (sold.length ? ` and sell ${sold.length === 1 ? "one building" : `${sold.length} buildings`} to pay it` : "") + ".",
+    });
+  }
+  return sold.map((d) => ({ bbl: d.bbl, reason: "estate" as const, distress: false }));
 }
 
 /** What the holder's book is worth to its owners: the deeds' values less the notes, plus its account. */
@@ -450,8 +585,7 @@ function partnerDies(s: GameState, parcels: ParcelTable, h: Holder, book: string
   stepUp(s, parcels, h, book, 1 / (others.length + 1));
   if (!others.length) {
     // the last partner: the partnership is the estate's to wind up
-    openEstate(s, h, p.diedM, "estate");
-    return [];
+    return openEstate(s, parcels, h, book, p.diedM, "estate");
   }
   const c = streetSaleCost(1_000_000, s) / 1_000_000;
   const { V, D, cash } = navOf(s, parcels, h.id, book);
@@ -538,11 +672,18 @@ function keepOf(s: GameState, parcels: ParcelTable, h: Holder, rec: ParcelRecord
 
 /**
  * SUMS THE HOLDER OWES ON A DATE, paid from its account as they fall due
- * (its reserve kept them there, 8.07): the principal as "buyout" and the
- * interest run on it as "buyoutInterest", to the people paid — outside the
- * city's books (x:proprietors). A holder with nothing left in town pays what
+ * (its reserve kept them there, 8.07): a buyout's principal as "buyout" and
+ * the interest run on it as "buyoutInterest", to the people paid (outside the
+ * city's books, x:proprietors); an estate's tax and its interest to the
+ * treasury (estateTax, estateTaxInterest, x:treasury); the executors'
+ * commission to them (executorCommission, x:fiduciary, 8.09). A holder with nothing left in town pays what
  * it has, and the rest is the payees' loss.
  */
+const NEED_LEGS: Record<import("./holderLife").DatedNeed["what"], [string, string, string]> = {
+  buyout: ["buyout", "buyoutInterest", "x:proprietors"],
+  estateTax: ["estateTax", "estateTaxInterest", "x:treasury"],
+  commission: ["executorCommission", "executorCommission", "x:fiduciary"],
+};
 function payNeeds(s: GameState): void {
   for (const id in s.holderLife ?? {}) {
     const st = s.holderLife![id];
@@ -557,8 +698,9 @@ function payNeeds(s: GameState): void {
       if (pay > 0) {
         const toInt = Math.min(pay, interest);
         cash[id] = Math.round(have - pay);
-        if (toInt > 0) mleg(s, `holder:${id}`, "cash", -Math.round(toInt), "buyoutInterest", "x:proprietors");
-        mleg(s, `holder:${id}`, "cash", -Math.round(pay - toInt), "buyout", "x:proprietors");
+        const [leg, intLeg, cp] = NEED_LEGS[n.what];
+        if (toInt > 0) mleg(s, `holder:${id}`, "cash", -Math.round(toInt), intLeg, cp);
+        mleg(s, `holder:${id}`, "cash", -Math.round(pay - toInt), leg, cp);
       }
       const left = n.usd + interest - pay;
       if (left < 1) continue;

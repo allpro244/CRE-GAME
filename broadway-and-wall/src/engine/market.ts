@@ -39,7 +39,8 @@ export function mulberry32Step(a: number): { state: number; value: number } {
  *
  * `econ` is the default and mirrors `s.rng` for save/harness compatibility.
  */
-export type RngChannel = "econ" | "leasing" | "rivals" | "sales" | "dev" | "lenders" | "owners" | "indust" | "exit" | "land" | "nation" | "shock" | "capital" | "homes" | "growth" | "citygov";
+export type RngChannel = "econ" | "leasing" | "rivals" | "sales" | "dev" | "lenders" | "owners" | "indust" | "exit" | "land" | "nation" | "shock" | "capital" | "homes" | "growth" | "citygov"
+  | "roster" | "starts" | "calls" | "reach" | "holders";
 /**
  * THE RENT GROWTH A BUYER UNDERWRITES, in percentage points a year.
  *
@@ -61,16 +62,56 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
   return CONTRACT_BUMP_PCT + inflationOverBumpPct(e);
 }
 
-export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov"];
+/**
+ * THE STREAMS A NEW GAME SEEDS. The last four split the firms' draws by what
+ * they decide (competitor rebuild, step 6 PR 6.03), so a change to how a firm
+ * behaves no longer re-rolls who exists or which private holders sell:
+ *
+ *  - "roster": who is founded — which name enters, the name a spinout or the
+ *    town coins, the style a coined firm takes (rivals.ts maybeNewFirm,
+ *    coinFirm, firmNameFromFounder). The opening town's own picks stay on
+ *    "rivals".
+ *  - "starts": a firm's own groundbreak (rivals.ts startOwnJob).
+ *  - "calls": a private owner's answer to a firm's off-market call, and the
+ *    years an insulted owner will not take that firm's call again
+ *    (offmarket.ts). It was "owners", which also decides which holders list
+ *    (sim.ts tickHolders), so every change in how many calls firms made
+ *    re-rolled which holders sold.
+ *  - "reach": which door a firm's desk knocks on (offmarket.ts).
+ *  - "holders" (step 8, 8.01): every draw a private register holder's
+ *    selling still makes (tickHolders and the listing terms in sim.ts), so
+ *    the holder rules step 8 brings in re-roll that stream alone.
+ */
+export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov",
+  "roster", "starts", "calls", "reach", "holders"];
+const SEEDED_CHANNELS: ReadonlySet<string> = new Set(RNG_CHANNELS.filter((ch) => ch !== "econ"));
+
+/**
+ * A channel's opening state: the campaign seed hashed with the channel's name
+ * (FNV-1a). initStreams seeds every channel this way, and a save written
+ * before a channel existed is given it the same way on load (save.ts) and at
+ * its first draw (`rng`) — never from another stream's state, which would make
+ * the new channel replay that stream's numbers.
+ */
+export function channelSeed(seed: number, ch: string): number {
+  let h = (2166136261 ^ (seed >>> 0)) >>> 0;
+  for (let i = 0; i < ch.length; i++) { h ^= ch.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) || 1;
+}
+
+/**
+ * Seed every channel `initStreams` seeds that a save's streams lack, from the
+ * campaign seed. A save with no streams keeps its single `s.rng` walk.
+ */
+export function ensureStreams(s: { seed?: number; streams?: Partial<Record<string, number>> }): void {
+  if (!s.streams) return;
+  for (const ch of SEEDED_CHANNELS) if (s.streams[ch] === undefined) s.streams[ch] = channelSeed(s.seed ?? 1, ch);
+}
 
 /** Seed independent streams from the campaign seed. Called from newGame. */
 export function initStreams(seed: number): Record<RngChannel, number> {
   const out = {} as Record<RngChannel, number>;
-  for (const ch of RNG_CHANNELS) {
-    let h = (2166136261 ^ (seed >>> 0)) >>> 0;
-    for (let i = 0; i < ch.length; i++) { h ^= ch.charCodeAt(i); h = Math.imul(h, 16777619); }
-    out[ch] = (h >>> 0) || 1;
-  }
+  for (const ch of RNG_CHANNELS) out[ch] = channelSeed(seed, ch);
   // econ channel starts as the historical single-stream seed so a fresh game
   // that only ever calls rng(s) still matches the old opening walk until
   // other channels are drawn.
@@ -90,7 +131,10 @@ export function rng(s: GameState, channel: RngChannel = "econ"): number {
     s.rng = r.state;
     return r.value;
   }
-  const cur = s.streams[channel] ?? s.rng;
+  let cur = s.streams[channel];
+  // A channel this save predates starts where a new game's would have; one
+  // initStreams does not seed (or econ) reads the single walk, as it always has.
+  if (cur === undefined) cur = SEEDED_CHANNELS.has(channel) ? channelSeed(s.seed ?? 1, channel) : s.rng;
   const r = mulberry32Step(cur);
   s.streams[channel] = r.state;
   if (channel === "econ") s.rng = r.state;

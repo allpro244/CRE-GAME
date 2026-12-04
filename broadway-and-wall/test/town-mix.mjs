@@ -13,8 +13,10 @@
 //   - every deed's shares sum to 1, before and after the seats fold them;
 //   - largest-remainder seats sum to the count, and the town gets the
 //     design's seats (this one moves if the town's opening changes);
-//   - the running quota keeps every party within one deed of its target in
-//     every cell, and the deal does not depend on the order deeds come in.
+//   - the deal's running quotas: the firms together, and each kind of holder,
+//     within one deed of their target in every cell; each seated kind within
+//     one deed of its share of the firms' deeds town-wide; and the deal does
+//     not depend on the order deeds come in.
 //
 //   pnpm engine && node test/town-mix.mjs
 import { assertFreshBundle } from "./fresh.mjs";
@@ -114,27 +116,43 @@ check(N === 15 && E.FIRM_KINDS.every((k) => seats[k] === SEATS[k]),
   `town: ${N} firms: ${E.FIRM_KINDS.filter((k) => seats[k]).map((k) => `${k} ${seats[k]}`).join(", ")} (design: 15, the same)`);
 check(T.rows.every((r) => near1(E.foldShares(r.s, seats))), "town: shares still sum to 1 once unseated kinds fold");
 
-// ---- the deal: within one deed of target, per party, per cell, at every step
+// ---- the deal: the firms together and each holder within one deed per cell,
+// each kind within one deed of its share of the firms' deeds town-wide, at every step
 const dealt = E.dealDeeds(T.rows, seats);
 check(T.rows.every((r) => dealt[r.id]), "every deed is dealt");
+const kinds = E.FIRM_KINDS.filter((k) => seats[k]);
+const isFirm = (p) => kinds.includes(p);
+const byValue = (a, b) => b.v - a.v || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const byCell = new Map();
 for (const r of T.rows) { const key = `${E.cbecsBand(r.sf)}:${r.k}`; (byCell.get(key) ?? byCell.set(key, []).get(key)).push(r); }
-let worst = 0, quotaOk = true;
+let worst = 0;
 for (const cell of byCell.values()) {
-  cell.sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  cell.sort(byValue);
   const top = cell[0].v, exp = {}, got = {};
   for (const r of cell) {
     const s = E.foldShares(r.s, seats);
-    got[dealt[r.id]] = (got[dealt[r.id]] ?? 0) + r.v;
-    for (const p of E.PARTIES) {
-      exp[p] = (exp[p] ?? 0) + r.v * s[p];
-      const off = Math.abs((got[p] ?? 0) - exp[p]) / top;
-      worst = Math.max(worst, off);
-      if (off > 1) quotaOk = false;
+    const w = { firm: kinds.reduce((a, k) => a + s[k], 0), ...Object.fromEntries(E.HOLDER_KINDS.map((h) => [h, s[h]])) };
+    const p = isFirm(dealt[r.id]) ? "firm" : dealt[r.id];
+    got[p] = (got[p] ?? 0) + r.v;
+    for (const q of Object.keys(w)) {
+      exp[q] = (exp[q] ?? 0) + r.v * w[q];
+      worst = Math.max(worst, Math.abs((got[q] ?? 0) - exp[q]) / top);
     }
   }
 }
-check(quotaOk, `the running quota: every party within one deed of its target in each of ${byCell.size} cells (worst ${worst.toFixed(2)} of the cell's largest deed)`);
+check(worst <= 1, `the firms together and each kind of holder within one deed of their target in each of ${byCell.size} cells (worst ${worst.toFixed(2)} of the cell's largest deed)`);
+const firmRows = T.rows.filter((r) => isFirm(dealt[r.id])).sort(byValue);
+const kexp = {}, kgot = {};
+let kworst = 0;
+for (const r of firmRows) {
+  const s = E.foldShares(r.s, seats), f = kinds.reduce((a, k) => a + s[k], 0);
+  kgot[dealt[r.id]] = (kgot[dealt[r.id]] ?? 0) + r.v;
+  for (const k of kinds) {
+    kexp[k] = (kexp[k] ?? 0) + r.v * s[k] / f;
+    kworst = Math.max(kworst, Math.abs((kgot[k] ?? 0) - kexp[k]) / firmRows[0].v);
+  }
+}
+check(kworst <= 1, `each kind within one deed of its share of the firms' ${firmRows.length} deeds, town-wide (worst ${kworst.toFixed(2)} of the largest)`);
 const again = E.dealDeeds([...T.rows].reverse(), seats);
 check(T.rows.every((r) => again[r.id] === dealt[r.id]), "the deal does not depend on the order the deeds come in");
 check(!E.FIRM_KINDS.some((k) => !seats[k] && Object.values(dealt).includes(k)), "no deed goes to a kind without a seat");

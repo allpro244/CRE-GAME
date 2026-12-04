@@ -34,7 +34,7 @@ import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { chungSlope, excessOf, poolGrowth } from "./fundSize";
 import { closeRecord, navOf, noteFlow, openRecord } from "./firmRecord";
-import { RETIRE_AGE, foundMind, retireAndLog, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
+import { RETIRE_AGE, foundMind, principalDeaths, retireAndLog, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
 import { DEAL_WORK_M, bookOf, eqOf, execSellM, livingRivals, ltvCeiling, markRival, retireInKind, spinOnEnd, staffOf, transferDeed } from "./rivals";
 import { FUND_EXTENSION_M } from "./fund";
@@ -388,9 +388,32 @@ export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
  * still in their seats is not looked at again.
  */
 export function tickCorporate(s: GameState, parcels: ParcelTable) {
-  if (s.month % 12 !== 0 || !s.rivals?.length) return;
+  if (!s.rivals?.length) return;
+  // DEATHS come in the month they happen (step 9.17), and run the same path:
+  // the seat is filled, and a firm whose founding principals have now all
+  // gone faces its succession.
+  for (const r of livingRivals(s)) {
+    if (!deathsAndLog(s, r)) continue;
+    if (r.runOffM === undefined && foundersGone(s, r)) succession(s, parcels, r);
+  }
+  if (s.month % 12 !== 0) return;
   for (const r of livingRivals(s)) {
     retireAndLog(s, r);
     if (r.runOffM === undefined && foundersGone(s, r)) succession(s, parcels, r);
   }
+}
+
+/** This month's deaths at one firm, written to its log and the street's news (firmMind.ts principalDeaths). True when somebody died. */
+function deathsAndLog(s: GameState, r: Rival): boolean {
+  const before = mind(s, r).people[0]?.name;
+  const { left, leadLeft } = principalDeaths(s, r);
+  if (!left.length) return false;
+  const now = r.mind!.people;
+  const names = left.map((p) => p.name).join(" and ");
+  const text = `${names} died in ${year(s)}`
+    + (leadLeft && now[0] && now[0].name !== before ? `; ${now[0].name} now leads the firm` : "")
+    + (now.some((p) => p.joinedM === s.month) ? `; hired ${now.filter((p) => p.joinedM === s.month).map((p) => p.name).join(" and ")}` : "");
+  logFirm(s, r, "event", text);
+  if (leadLeft) s.news.unshift({ q: s.month, kind: "info", text: `${before} of ${r.name} has died. ${now[0] ? `${now[0].name} now leads the firm.` : ""}`.trim() });
+  return true;
 }

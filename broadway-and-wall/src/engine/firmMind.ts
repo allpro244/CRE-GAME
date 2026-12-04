@@ -28,6 +28,7 @@ import { START_YEAR } from "./types";
 import { hash01 } from "./competitorTraits";
 import { normCdf } from "./negotiation";
 import { logFirm } from "./firmLog";
+import { deathAgeAfter, lifeU, type Sex } from "./life";
 
 // ------------------------------------------------------------------- types
 
@@ -84,6 +85,12 @@ export interface Person {
    * successor (corporate.ts succession). Unset for a founding principal.
    */
   joinedM?: number;
+  /**
+   * The month this person dies (step 9.17), drawn once from the life table
+   * (life.ts) conditional on their being alive when they took the seat, and
+   * kept. Unset until first read (principalDiesM).
+   */
+  diesM?: number;
 }
 
 /**
@@ -572,7 +579,51 @@ export const successorTeam = (s: Pick<GameState, "seed" | "month">, r: Rival, c:
 export function retirePrincipals(s: Pick<GameState, "seed" | "month">, r: Rival): { left: Person[]; leadLeft: boolean } {
   const m = (r.mind ??= foundMind(s, r));
   const yr = START_YEAR + Math.floor(s.month / 12);
-  const left = m.people.filter((p) => yr - p.born >= RETIRE_AGE);
+  return principalsLeave(s, r, m.people.filter((p) => yr - p.born >= RETIRE_AGE));
+}
+
+/**
+ * THE SEX A PRINCIPAL'S LIFE IS READ ON: their given name's (the name lists
+ * here are each one sex); a founder named outside the lists reads the male
+ * table [K: the shorter-lived table, the conservative read for a key-person
+ * clause].
+ */
+const FEMALE = new Set(["Mara", "Ruth", "Anika", "Iris", "Lucia", "Nadia", "Priya", "Vera", "Yara", "Greta", "Joan", "Lena", "Noor"]);
+const sexOf = (p: Person): Sex => (FEMALE.has(p.name.split(" ")[0]) ? "f" : "m");
+
+/**
+ * WHEN A PRINCIPAL DIES (competitor rebuild step 9.17): drawn once, from the
+ * life table of the people who own investment property (life.ts: the SSA
+ * period table scaled to Chetty's top decile) [S~: SSA OACT period life
+ * table 2022; Chetty et al. 2016], conditional on their being alive at the
+ * age they took the seat (the firm's founding for a founder, the opening for
+ * the opening roster), on a key of the seed, the firm and the person: the
+ * outside world's own draw (tools/mechanism-audit.mjs OUTSIDE_FILES life.ts),
+ * so no stream of the town's moves. Kept on the person.
+ */
+export function principalDiesM(s: Pick<GameState, "seed" | "month">, r: Rival, p: Person): number {
+  if (p.diesM !== undefined) return p.diesM;
+  const startM = Math.max(0, p.joinedM ?? r.mind?.foundedM ?? r.bornM ?? 0);
+  const startAge = Math.max(0, START_YEAR + startM / 12 - p.born);
+  const T = deathAgeAfter(sexOf(p), startAge, lifeU(s.seed, `firm:${r.id}`, 0, `${p.name}:${p.born}`));
+  return (p.diesM = Math.max(startM + 1, Math.round(12 * (p.born - START_YEAR + T))));
+}
+
+/**
+ * THIS MONTH'S DEATHS AT ONE FIRM (step 9.17): every principal whose month
+ * has come leaves the seat as a retirement does (principalsLeave): the second
+ * steps up, a hire fills the seat, and a lead's death restarts the fund
+ * sequence (the key-person clause reads a death as it reads a departure).
+ * Returns who died. Mutates the mind.
+ */
+export function principalDeaths(s: Pick<GameState, "seed" | "month">, r: Rival): { left: Person[]; leadLeft: boolean } {
+  const m = (r.mind ??= foundMind(s, r));
+  return principalsLeave(s, r, m.people.filter((p) => principalDiesM(s, r, p) <= s.month));
+}
+
+/** Principals `left` leave their seats (a retirement or a death): see retirePrincipals. */
+function principalsLeave(s: Pick<GameState, "seed" | "month">, r: Rival, left: Person[]): { left: Person[]; leadLeft: boolean } {
+  const m = r.mind!;
   if (!left.length) return { left, leadLeft: false };
   const leadLeft = !!m.people[0] && left.includes(m.people[0]);
   const stay = m.people.filter((p) => !left.includes(p));

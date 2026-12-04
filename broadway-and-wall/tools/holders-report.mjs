@@ -18,7 +18,7 @@
 //              cash-outs among them: a new note larger than the old balance),
 //              extended, paid off, sold, defaulted;
 //   tell       precision of the "likely to sell" line: the share of holders
-//              flagged (holdersLikelyToSell) that list a deed within 12
+//              flagged (holdersUnderPressure) that list a deed within 12
 //              months, and the share of book holders' listings that were
 //              flagged in the 12 months before;
 //   perf       ms a month, and with PERF=1 the time inside each holder-side
@@ -106,7 +106,7 @@ async function runTown(E, loadCity, ri, size, months) {
 
   // the profile: inclusive time by function name, under the month's own frame
   const FNS = ["tickHolders", "listHolderExit", "refreshListings", "tickStreetLoans", "readHolders", "payMonth", "rollBalloon",
-    "tickListingAbsorption", "bidRound", "holderFloor", "holderOf", "register", "holdingsOf", "holderSheet", "holdersLikelyToSell",
+    "tickListingAbsorption", "bidRound", "holderFloor", "holderOf", "register", "holdingsOf", "holdersUnderPressure",
     "tickOffMarketCalls", "landSales", "distressList", "ensureHolderLives", "situationOf", "holderPlanValues",
     ...(process.env.PERF_FNS ?? "").split(",").filter(Boolean)];
   const MONTH_FNS = new Set(["advanceMonth", "advanceQuarter"]);
@@ -151,7 +151,7 @@ async function runTown(E, loadCity, ri, size, months) {
     const reg = E.register(g, P).filter((h) => h.tier !== "small" && g.holderExit?.[h.id] === undefined);
     // the exit dice went in step 8 8.12: no hazard left to sum (Σq stays 0; exits now come from holderEvents.ts)
     void reg;
-    if (m % TELL_EVERY === 0) for (const { h } of E.holdersLikelyToSell(g, P)) { flags.push({ id: h.id, m: g.month, y }); Y.tellFlags++; }
+    if (m % TELL_EVERY === 0) for (const { h } of E.holdersUnderPressure(g, P)) { flags.push({ id: h.id, m: g.month, y }); Y.tellFlags++; }
     const m0 = g.month;
 
     if (session) await session.post("Profiler.start");

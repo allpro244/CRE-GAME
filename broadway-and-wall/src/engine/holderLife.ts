@@ -47,6 +47,7 @@ import { ASFR } from "./households";
 import { taxStatusOf, revealedPremium, ESTATE_DUE_M, type TaxStatus } from "./holderFloor";
 import { INCOME_PLANS, holderPlanValues, type PlanValue } from "./plans";
 import type { Holder } from "./owners";
+import { register, holdingsOf } from "./owners";
 import { REFI_LEAD_M } from "./rivals";
 import type { DealView } from "./propmarket";
 
@@ -573,4 +574,46 @@ export function estateDeathM(s: GameState, h: Holder): number | undefined {
  */
 export function ensureHolderLives(s: GameState): void {
   if (s.lifeAnchorM === undefined) s.lifeAnchorM = s.month ?? 0;
+}
+
+// ------------------------------------------------------------------ the tell
+
+/** Why a holder is under pressure: what the record shows has a date on it. */
+export type PressureWhy = "estate" | "buyout" | "maturity" | "dissolved";
+/**
+ * THE HOLDERS UNDER PRESSURE (step 8 8.18, design D18): the private holders
+ * whose situation has a date on it that the market can read off the public
+ * record — an estate in administration (letters testamentary and the
+ * probate file are public, SCPA 1401 ff.), a buyout owed to co-heirs or a
+ * late partner's estate, a balloon falling due within REFI_LEAD_M that
+ * the takeout will not cover (the recorded mortgage, its maturity and what
+ * the building now borrows), a partnership dissolved at a
+ * partner's death (§62(4)). It replaced holdersLikelyToSell, a hashed
+ * "readiness" past READY_TELL: a tell is what a broker reads, not a die.
+ * (Retirement and divorce join when 8.19 and 8.21 date them.) The biggest
+ * books first.
+ */
+export function holdersUnderPressure(s: GameState, parcels: ParcelTable): { h: Holder; n: number; why: PressureWhy[] }[] {
+  const due = new Set<string>();
+  for (const k in s.streetLoans ?? {}) {
+    const x = s.streetLoans![k];
+    // a balloon inside the year that its takeout will not cover (the gap its
+    // maturity window read, streetLoans.ts maturityReviews), or one already
+    // in default: a balloon a desk will simply roll is no pressure on anyone
+    if (x.maturityM - s.month <= REFI_LEAD_M && ((x.gap ?? 0) > 0 || x.status === "default")) due.add(x.holderId);
+  }
+  const out: { h: Holder; n: number; why: PressureWhy[] }[] = [];
+  for (const h of register(s, parcels)) {
+    if (h.kind === "lender") continue;
+    const why: PressureWhy[] = [];
+    const st = s.holderLife?.[h.id];
+    if (estateDeathM(s, h) !== undefined) why.push("estate");
+    if (st?.needs?.some((n) => n.what === "buyout")) why.push("buyout");
+    if (due.has(h.id)) why.push("maturity");
+    if (st?.dissolvedM !== undefined && s.month - st.dissolvedM <= REFI_LEAD_M) why.push("dissolved");
+    if (!why.length) continue;
+    const n = holdingsOf(s, parcels, h.id).length;
+    if (n) out.push({ h, n, why });
+  }
+  return out.sort((a, b) => b.n - a.n || (a.h.id < b.h.id ? -1 : a.h.id > b.h.id ? 1 : 0));
 }

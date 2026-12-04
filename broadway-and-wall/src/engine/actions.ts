@@ -23,7 +23,7 @@ import { buyerAnswer, postedOpening, tapeHazard, tickDown, PRICE_TICK, type Buye
 import { PREMARKET_M } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
-import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderSheet } from "./owners";
+import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderTemper } from "./owners";
 import { payOffDue, payOffLoan, loanLender, statedLtv, requiredDscr } from "./debt";
 import { originate, quote, productById, stabViewFor, recastPayment, capPremiumOn, stackPayoff, conditionOk, allInCostPct, productOpen, windowOpen, loanMin } from "./debt";
 import { takeoverDevelopment, takeoverEquityNeed, buildClimate, farMaxFor, replacementCost, MAX_FLOORS_BY_USE } from "./dev";
@@ -2335,8 +2335,8 @@ export function approachOwner(
     // takes several clean closings to undo one bad conversation, which is the
     // honest exchange rate and the reason the register has a memory at all.
     * (held ? relMult(next, held.id) : 1)
-    // ATTACHMENT (§5a): how unwilling this holder is to sell at all.
-    * (held ? 0.6 + holderSheet(next, held).attachment / 125 : 1),
+    // ATTACHMENT (owners.ts KIND_TEMPER): how unwilling this holder is to sell at all.
+    * (held ? holderTemper(held).attachment : 1),
   ));
   if (rng(next) < refuseP) {
     next.approaches[bbl] = { q: next.month, refused: true };

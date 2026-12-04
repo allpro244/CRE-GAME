@@ -464,58 +464,36 @@ export function relOf(s: GameState, id: string): HolderRel {
   return s.holderRel?.[id] ?? {};
 }
 
-// ------------------------------------------------------------ the mini-sheet
+// ------------------------------------------------------------ the temper
 //
-// COMPETITORS_PLAN.md §5a. A holder is not a competitor and never bids, but it
-// is not an archetype either: four numbers, drawn by hash off the run seed and
-// the holder (no RNG stream — the register's own discipline), refine its kind.
+// HOW A KIND OF HOLDER TAKES A CALL AND AN INSULT (step 8 8.18, design D18).
+// The mini-sheet (COMPETITORS_PLAN.md §5a) drew four numbers per holder by
+// hash around a kind's centre (KIND_CENTRE); its readiness was the exit
+// hazard's tell and went with the dice (8.12), its ask premium had no reader
+// left, and the reserve is the holder's floor (holderFloor.ts). What is left
+// are two factors the approach and the cold clock still read, held at the
+// kind means the sheet produced [K]: no draw, one number per kind.
 //
-//   Attachment  how unwilling it is to sell at all — the approach odds
-//   Ask premium how far above value it prices — the reserve it settles at
-//   Memory      how long a lowball keeps its doors shut — the offend window
-//   Readiness   how close it is to a sale event — its exit hazard. Redrawn each
-//               decade, because a family's readiness to sell is a stage of its
-//               life, and shown as a tell when it runs high.
+//   memory      how long a lowball keeps its doors shut (offend): the old
+//               0.5 + memory/100 at the kind's centre
+//   attachment  how unwilling it is to take a call at all (actions.ts
+//               approach odds): the old 0.6 + attachment/125 at the centre
+//
+// An old family remembers longest and is the most attached to what it owns;
+// an institution's and an executor's decisions are a committee's and a
+// court's, and a builder's book is stock in trade.
 
-export interface HolderSheet { attachment: number; askPremium: number; memory: number; readiness: number }
-
-const KIND_CENTRE: Record<string, Partial<HolderSheet>> = {
-  estate: { attachment: 35, readiness: 65, memory: 40 },
-  local: { attachment: 70, askPremium: 60, memory: 70 },
-  institution: { attachment: 35, askPremium: 45, memory: 35, readiness: 55 },
-  partnership: { attachment: 45, readiness: 55, memory: 55 },
-  developer: { attachment: 30, askPremium: 55, memory: 40, readiness: 60 },
+export interface HolderTemper { memory: number; attachment: number }
+export const KIND_TEMPER: Record<SellerKind, HolderTemper> = {
+  local: { memory: 1.2, attachment: 1.16 },
+  estate: { memory: 0.9, attachment: 0.88 },
+  institution: { memory: 0.85, attachment: 0.88 },
+  partnership: { memory: 1.05, attachment: 0.96 },
+  developer: { memory: 0.9, attachment: 0.84 },
+  lender: { memory: 1.0, attachment: 1.0 },
 };
-
-export function holderSheet(s: GameState, h: Holder): HolderSheet {
-  const c = KIND_CENTRE[h.kind] ?? {};
-  const k = `${s.seed}:holder:${h.id}`;
-  const draw = (name: keyof HolderSheet, extra = "") =>
-    Math.round(Math.max(1, Math.min(100, (c[name] ?? 50) + (hash01(`${k}:${name}${extra}`) * 2 - 1) * 25)));
-  return {
-    attachment: draw("attachment"),
-    askPremium: draw("askPremium"),
-    memory: draw("memory"),
-    readiness: draw("readiness", `:${Math.floor(s.month / 120)}`),
-  };
-}
-
-/** Readiness at or over this is a tell the market can see. */
-export const READY_TELL = 78;
-
-/**
- * THE HOLDERS LIKELY TO COME TO MARKET — the foreshadowing line (§5a). Major
- * and middle holders, not yet through an exit, with readiness past the tell.
- */
-export function holdersLikelyToSell(s: GameState, parcels: ParcelTable): { h: Holder; n: number }[] {
-  const out: { h: Holder; n: number }[] = [];
-  for (const h of register(s, parcels)) {
-    if (h.tier === "small" || s.holderExit?.[h.id] !== undefined) continue;
-    if (holderSheet(s, h).readiness < READY_TELL) continue;
-    const n = holdingsOf(s, parcels, h.id).length;
-    if (n) out.push({ h, n });
-  }
-  return out.sort((a, b) => b.n - a.n);
+export function holderTemper(h: Pick<Holder, "kind">): HolderTemper {
+  return KIND_TEMPER[h.kind] ?? KIND_TEMPER.lender;
 }
 
 /** Shared copy for every acquire door that reads holder memory. */
@@ -581,10 +559,10 @@ export function offend(s: GameState, id: string, months: number, parcels?: Parce
   if (!s.holderRel) s.holderRel = {};
   const rel = s.holderRel[id] ?? {};
   const n = (rel.offences ?? 0) + 1;
-  // MEMORY (§5a): a family with a long one keeps the door shut longer.
+  // MEMORY (KIND_TEMPER): a family with a long one keeps the door shut longer.
   const held = parcels ? register(s, parcels).find((x) => x.id === id) : undefined;
-  const memory = held ? holderSheet(s, held).memory : 50;
-  const cold = Math.round(months * (1 + 0.5 * (n - 1)) * (0.5 + memory / 100));
+  const memory = held ? holderTemper(held).memory : 1;
+  const cold = Math.round(months * (1 + 0.5 * (n - 1)) * memory);
   s.holderRel[id] = {
     ...rel,
     offences: n,

@@ -71,7 +71,15 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
  *    town coins, the style a coined firm takes (rivals.ts maybeNewFirm,
  *    coinFirm, firmNameFromFounder). The opening town's own picks stay on
  *    "rivals".
- *  - "starts": a firm's own groundbreak (rivals.ts startOwnJob).
+ *  - "starts": a firm's own groundbreak (rivals.ts startOwnJob), and the
+ *    builder trade's draws in dev.ts (step 7 PR 7.01): which builder a job
+ *    goes to (pickBuilderFirm, pickBuilder), the teardown survey
+ *    (tickTeardowns), a look's lots and outlook (developerLook,
+ *    drawDeveloper), the groundbreak's duration roll (breakCityGround) and
+ *    the opening's backdated looks (seedOpeningPipeline). "dev" keeps only
+ *    the player's own construction draws (tickDevelopments: cost drift,
+ *    overruns, delays), so the town's building no longer re-rolls the
+ *    player's job and the player's job no longer re-rolls the town's.
  *  - "calls": a private owner's answer to a firm's off-market call, and the
  *    years an insulted owner will not take that firm's call again
  *    (offmarket.ts). It was "owners", which also decides which holders list

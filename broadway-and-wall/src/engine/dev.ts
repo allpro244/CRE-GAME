@@ -464,7 +464,7 @@ function pickBuilderFirm(s: GameState, looking = false): Rival | undefined {
     return 1 / (1 + (share / 0.15) ** 2);
   });
   const total = w.reduce((a, b) => a + b, 0) + outsiders;
-  let x = rng(s, "dev") * total;
+  let x = rng(s, "starts") * total;
   for (let i = 0; i < live.length; i++) { x -= w[i]; if (x <= 0) return live[i]; }
   return outsiders > 0 ? undefined : live[live.length - 1];
 }
@@ -494,7 +494,7 @@ function tickBuilders(s: GameState, looksF: number) {
 }
 function pickBuilder(s: GameState): Builder | undefined {
   const live = livingBuilders(s);
-  return live.length ? live[Math.floor(rng(s, "dev") * live.length)] : undefined;
+  return live.length ? live[Math.floor(rng(s, "starts") * live.length)] : undefined;
 }
 /** The developer's own cheque on a scheme: a tenth of the equity, half when it builds on its own money. */
 function builderCoInvest(basis: number, ltc: number): number {
@@ -4434,7 +4434,7 @@ function tickTeardowns(s: GameState, parcels: ParcelTable, bbls: string[], adjac
   // take the first whose replacement actually clears.
   const scout = teardownScope(parcels, bbls);
   for (let i = 0; i < sampleN; i++) {
-    const bbl = scout[Math.floor(rng(s, "dev") * scout.length)];
+    const bbl = scout[Math.floor(rng(s, "starts") * scout.length)];
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     if (s.holdings[bbl] || s.developments[bbl]) continue;        // never yours
@@ -4453,7 +4453,7 @@ function tickTeardowns(s: GameState, parcels: ParcelTable, bbls: string[], adjac
     const land = landValue(rec, e);
     const built = Math.max(1, assetValue(rec, e, cond));
     const ratio = land / built;
-    const probeUse = useForZone(rec.zoneDist ?? "C", rec.demandScore, rng(s, "dev"), e);
+    const probeUse = useForZone(rec.zoneDist ?? "C", rec.demandScore, rng(s, "starts"), e);
     const probeLead = dominantOf(devMix(probeUse));
     const infill = cityInfillCap(s, parcels, rec, probeLead);
     const targetSf = Math.max(3000, Math.round(rec.lotArea * cityCoverage(probeUse) * infill));
@@ -4475,11 +4475,11 @@ function tickTeardowns(s: GameState, parcels: ParcelTable, bbls: string[], adjac
   // second useForZone (a second answer for the same site) is gone — the
   // programme is the probe already drawn in the sample. inKind / share /
   // duration draws stay at one each, as before.
-  const teardownRoll = rng(s, "dev");
-  rng(s, "dev");   // was the in-kind roll (dead: replacementSearch picks the use); drawn so the stream is unchanged
-  const shareJitter = rng(s, "dev");
-  const formerBuildRoll = rng(s, "dev");
-  const formerDemoRoll = rng(s, "dev");
+  const teardownRoll = rng(s, "starts");
+  rng(s, "starts");   // was the in-kind roll (dead: replacementSearch picks the use); drawn so the stream is unchanged
+  const shareJitter = rng(s, "starts");
+  const formerBuildRoll = rng(s, "starts");
+  const formerDemoRoll = rng(s, "starts");
   void formerBuildRoll; void formerDemoRoll;
 
   // WHAT WOULD GO UP HERE IS DECIDED BEFORE THE BUILDING COMES DOWN, because
@@ -5384,7 +5384,7 @@ function developerLook(
   const nobody = !!s.builderFirms && opts?.backdate === undefined && !firm;
   const who = firm || nobody ? undefined : pickBuilder(s);
   const habits = firm?.builderProf ?? who?.prof;
-  const dev: DeveloperProfile = habits ? { ...habits, outlook: habits.outlook * Math.exp(0.03 * (2 * rng(s, "dev") - 1)) } : drawDeveloper(s);
+  const dev: DeveloperProfile = habits ? { ...habits, outlook: habits.outlook * Math.exp(0.03 * (2 * rng(s, "starts") - 1)) } : drawDeveloper(s);
   // A firm's purse is its free cash: what it holds less what its live jobs still need.
   const purse = firm ? Math.max(0, freeCash(s, parcels, firm)) : who ? Math.max(0, who.capital - who.committed) : nobody ? 0 : Infinity;
   let best: { bbl: string; rec: (typeof parcels)[string]; use: DevUse; floors: number; plate: number; h: number; coInvest: number; kids: string[]; sf: number; fin: boolean; basis: number; ltc: number } | null = null;
@@ -5394,7 +5394,7 @@ function developerLook(
   // the lots tied up by a job or another developer's plan, once a look (the draws below start neither)
   const jobAt = new Set(s.cityJobs.map((j) => j.bbl)), planAt = new Set((s.cityPlans ?? []).map((p) => p.bbl));
   for (let draw = 0; draw < SITES_PER_LOOK * 8 && examined < SITES_PER_LOOK; draw++) {
-    const bbl = bbls[Math.floor(rng(s, "dev") * bbls.length)];
+    const bbl = bbls[Math.floor(rng(s, "starts") * bbls.length)];
     // A lot that is land again — burned (blackswans.ts) or knocked down and
     // never rebuilt — is a site like any other; an override that is a
     // building is not.
@@ -5596,7 +5596,7 @@ export type DeveloperProfile = {
 };
 function drawDeveloper(s: GameState): DeveloperProfile {
   // the shop's traits: heterogeneity the industry has (taste), not a decision taken for it
-  const u = (): number => { return rng(s, "dev"); };
+  const u = (): number => { return rng(s, "starts"); };
   const nrm = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, u()))) * Math.cos(2 * Math.PI * u());
   const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
   // Every trait a sliding scale. Traits that travel together in the real
@@ -5966,7 +5966,7 @@ function breakCityGround(
   const prog = plan.mix;
   // Preserve the old duration draw count. Duration itself now comes from the
   // same massing/schedule calculation as the player's project.
-  const formerDurationRoll = rng(s, "dev");
+  const formerDurationRoll = rng(s, "starts");
   void formerDurationRoll;
   const months = plan.months;
   // A JOB STARTED BEFORE THE GAME DID. The opening pipeline (seedOpeningPipeline)
@@ -6195,7 +6195,7 @@ export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: st
   PAST_LAND_MEMOS = new Map();
   try {
     for (let i = 0; i < want * 4 && started < want; i++) {
-      if (developerLook(s, parcels, bbls, null, { backdate: rng(s, "dev"), quiet: true })) started++;
+      if (developerLook(s, parcels, bbls, null, { backdate: rng(s, "starts"), quiet: true })) started++;
     }
   } finally { PAST_LAND_MEMOS = null; }
   // The Research page reads `econ.pipeline`, which the queue only refreshes

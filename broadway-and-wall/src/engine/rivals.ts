@@ -74,7 +74,7 @@ import { reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
 import {
-  paramsFrom, siteFit, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
+  paramsFrom, siteFit, drawSheet, profilesForStyle, hash01, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
   type Params, type StyleRow, type Profile, type ProfileId, type Sheet,
 } from "./competitorTraits";
@@ -7686,10 +7686,6 @@ export function deployRamp(s: GameState, r: Rival): number {
 export function deployDiscountPp(s: GameState, r: Rival): number {
   return 100 * FUND_MGMT_FEE * deployRamp(s, r);
 }
-/** How much harder a fund behind its pace hunts: up to three times its ordinary calls at its LPs' next review (deployRamp). Shape, stated. */
-export function deployPressure(s: GameState, r: Rival): number {
-  return 1 + 2 * deployRamp(s, r);
-}
 /** A firm whose sheet buys dirt to hold for the town to grow into. */
 export const landBanker = (r: Rival) => !!r.sheet && r.sheet.land >= 70;
 
@@ -7791,16 +7787,33 @@ function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: num
  * bids, which is what a thin market is.
  */
 export function rivalCanClose(
-  s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, price: number, distress = false,
+  s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, price: number, _distress = false,
 ): boolean {
   if (r.failedM !== undefined || r.stressMs) return false;
   if (ownerOf(s, rec.bbl) === r) return false;
-  if (r.sheet && fitOf(s, parcels, r, rec, distress) <= 0) return false;
   // a free place in its acquisition team, as rivalBuys asks at the closing
   if (dealRoom(s, r, rec.bbl) <= 0) return false;
   const held = contractedEquity(s, parcels, r, rec.bbl);
   const fin = closingFinance(s, parcels, r, price, acquisitionLoan(s, rec, price)(r, closingCi(s)), held);
-  return r.cash - held + fin.call + fin.draw >= fin.need;
+  if (r.cash - held + fin.call + fin.draw < fin.need) return false;
+  // ITS MANDATE HAS A PLAN WORTH THE PRICE (step 6.15): the gate its bid
+  // passed (plans.ts firmLimit), not the trait sheet's fit
+  return hasPlanAt(s, parcels, r, rec, price);
+}
+
+/**
+ * A FIRM'S MANDATE HAS A PLAN FOR THE DEED WORTH AT LEAST `price` (step 6.15):
+ * its best plan's value (plans.ts firmLimit), on the deal as it is offered —
+ * the same number its bid on the tape comes from. Replaces the trait sheet's
+ * fit at the closing gates (rivalCanClose, rivalBuys' named buyer).
+ */
+export function hasPlanAt(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, price: number): boolean {
+  const land = rec.class === "land" || !(rec.bldgArea > 0);
+  // the building as it is offered: a listing's disclosed condition, else as the market reads it
+  const li = s.listings.find((l) => l.bbl === rec.bbl);
+  const view = land ? null : dealView(s, rec, rec.bbl, Math.max(1, price), li?.cond, li?.condIdx);
+  if (!land && !view) return false;
+  return (firmLimit(s, parcels, r, rec, view)?.max ?? 0) >= price;
 }
 
 /**
@@ -8496,7 +8509,9 @@ export function rivalBuys(
     if (prefer === seller || prefer.stressMs) return null;
     // A hard rule is not waived because the firm was asked: an ONLY-office
     // shop does not close on a warehouse whoever rang it.
-    if (prefer.sheet && fitOf(s, parcels, prefer, rec, !!s.listings.find((l) => l.bbl === rec.bbl)?.distress) <= 0) return null;
+    // ...and its mandate must have a plan worth the price (hasPlanAt, step
+    // 6.15) — except on a contract it has signed: that number was its own.
+    if (!signed && prefer.sheet && !hasPlanAt(s, parcels, prefer, rec, price)) return null;
     // ...nor its acquisition team's capacity (dealRoom): a firm that bid, was
     // rung or signed still needs a free place in its team to close. This
     // path skipped it, and the firms an owner's call reached (offmarket.ts)
@@ -8559,130 +8574,32 @@ export function rivalBuys(
     return true;
   });
   if (!candidates.length) return null;
-  // WHO ACTUALLY WANTS IT — appetite and cycle still matter, but closers used
-  // to fight over junk and prime at the same weight. Going-in yield vs the
-  // street coupon, and where the building sits on the demand map, now decide
-  // who raises their hand. `contra` / `distressBias` keep their jobs.
-  const shut = 1 - (s.econ.creditIdx ?? 1);
   const isDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
   const goingInNoi = inPlace(rec, s, rec.bbl, price).noi;
-  const goingInYld = price > 0 ? goingInNoi / price : 0;
-  const coupon = (s.econ.indexRate + RATE_SPREAD) / 100;
-  // The committee reads the return the fund was raised on — going-in yield
-  // plus underwritten growth, over the coupon — not the going-in yield alone.
-  // See YIELD_OVER_COUPON.
-  const spreadPp = (goingInYld - coupon) * 100 + underwrittenGrowthPct(s.econ);
-  const loc = Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100));
-  // DIRT IS BOUGHT ON THE RESIDUAL, NOT ON ITS YIELD.
-  //
-  // A vacant lot has no income, so the committee above read its spread as the
-  // whole coupon below zero and refused every lot that was not a distress
-  // sale. Measured, 6 seeds x 100 years, no player: merchant builders — a
-  // style that buys only land — bought 0 lots in six centuries, developers 3,
-  // and firms that build broke ground on their own dirt once. A builder does
-  // not ask what dirt yields; it asks what the building it can put there
-  // supports after cost and margin, which is the land residual. So a firm
-  // that builds (BUILD_APPETITE > 0) prices a lot on the residual's own
-  // scheme (`landRead`: highest and best use, the zoning `zonePermits` hosts,
-  // the use's MAX_COVERAGE plate, the lot's height cap) planned at THIS price
-  // on the same desk every autonomous start uses (`underwriteDevelopment`:
-  // the construction desks' own terms, the trade's margin in the required
-  // yield). It clears when the scheme clears at the price, i.e. when the ask
-  // is at or under what the building supports. Its fit is the yield-on-cost
-  // cushion over the required yield, in the same points the yield committee
-  // reads. A firm that does not build keeps the yield test and still only
-  // takes dirt in distress.
-  const land = rec.class === "land" && rec.lotArea > 0;
-  let dirt: { clears: boolean; cushionPp: number } | null | undefined;
-  const dirtCase = () => {
-    if (dirt !== undefined) return dirt;
-    const sc = landRead(rec, s.econ).scheme;
-    const uw = sc && sc.psf > 0
-      ? underwriteDevelopment(s, parcels, rec.bbl, sc.use, sc.floors, sc.coverage, price, 0.5, undefined, sc.product)
-      : null;
-    dirt = uw ? { clears: uw.clears, cushionPp: uw.plan.yieldOnCost - uw.plan.requiredYield } : null;
-    return dirt;
-  };
-  let best = candidates[0], bestW = -Infinity;
-  if (prefer) bestW = 1;
-  // ONE OWNER DOES NOT BUY THE WHOLE TOWN (2026-10-14). Measured, the largest
-  // firm held 32-45% of all the street's equity at its peak and the top five
-  // 66-79% by year sixty, while the lower half shrank in real terms. Real
-  // metros do not concentrate like that: the largest office owners in
-  // Manhattan hold single-digit shares of the inventory, and institutional
-  // capital runs under single-market concentration limits — a firm whose
-  // book is already mostly one city sends the next dollar to another one. So
-  // a firm's appetite here fades with its share of the street's book:
-  // halved at 15%, a fifth at 30%. A shape parameter for a mandate limit.
-  // Tightening it to 8% moved nothing (top five 70-77% either way): what is
-  // left is the size distribution itself, and firm sizes are Zipf-like
-  // (Axtell 2001, Science) — with ~30 firms Zipf alone puts the largest at
-  // ~25% and the top five at ~57% of the total.
-  const streetAum = livingRivals(s).reduce((a, x) => a + Math.max(0, x.aum ?? 0), 0);
-  const incomeView = !land && rec.bldgArea > 0 && !prefer ? dealView(s, rec, rec.bbl, price) : null;
-  for (const r of prefer ? [] : candidates) {
-    const st = paramsOf(r);
-    const builds = land && paramsOf(r).build > 0;
-    const banks = land && !builds && landBanker(r);
-    // A CONTRARIAN TAKES THINNER SPREADS WHEN THE WINDOW HAS SHUT — buying
-    // what nobody else can finance is its whole strategy (up to ~1.4 points
-    // at Cycle 0 in a credit crunch).
-    const contrarianBid = Math.max(0, st.contra) * shut * 2;
-    const need = builds ? 0 : paramsOf(r).hurdle - deployDiscountPp(s, r) - contrarianBid;
-    // WHAT AND WHERE (COMPETITORS_PLAN.md §2): 1 for a firm with no sheet.
-    const fit = fitOf(s, parcels, r, rec, isDistress);
-    if (fit <= 0) continue;
-    // A FIRM THAT DOES NOT DO DISTRESS DOES NOT TOUCH IT (Distress under 25):
-    // its committee will not buy somebody else's failure, at any price.
-    if (isDistress && r.sheet && r.sheet.distress < 25) continue;
-    // A sloppy committee misreads the yield, consistently, by firm and month.
-    // ITS OWN STREETS IT READS WELL (Home turf): in its home district the
-    // committee's error shrinks by up to four fifths, because it knows what the
-    // building next door actually lets for.
-    const local = r.sheet && r.home === rec.district ? 1 - 0.8 * r.sheet.homeTurf / 100 : 1;
-    let fitPp = spreadPp + (r.sheet ? misreadPp(r.sheet, `${r.id}:${rec.bbl}:${s.month}`) * local : 0);
-    if (builds) {
-      const d = dirtCase();
-      if (!d?.clears && !isDistress) continue;
-      fitPp = d ? d.cushionPp : 0;
-    } else if (banks) {
-      // The banker's test is its own price for the dirt, not a building.
-      const mp = firmMaxPrice(s, r, rec, parcels);
-      if (!(mp > 0) || (price > mp && !isDistress)) continue;
-      fitPp = need + 0.5 * (mp / Math.max(1, price) - 1) * 10;
-    } else if (incomeView) {
-      // ITS OWN NUMBER (propmarket.ts): the firm's underwriting of this
-      // building on its own capital. Ordinary stock over that number is not a
-      // deal for this committee; distress still clears under it.
-      const mp = firmLimit(s, parcels, r, rec, incomeView)?.max ?? 0;
-      if (!isDistress && mp < price) continue;
-      fitPp = need + 10 * (mp / Math.max(1, price) - 1);
-    } else if (!isDistress && spreadPp + 0.15 < need) {
-      // Soft refuse: dirt bought to hold, below the style's hurdle.
-      continue;
+  // THE FRAME GOES TO WHO VALUES IT MOST (step 6.15). With nobody named, the
+  // only deed that reaches here is a half-built frame on the tape
+  // (firmDeals.ts reviewTape): it goes to the firm whose own number for it —
+  // the finished building at its margin less the cost to finish (frameBid) —
+  // stands furthest over the price, among those with a free place in the
+  // team and the equity it can deploy; ties by id. The rule rescueOne already
+  // reads. Nobody over the price: it stays on the tape. This was a weighted
+  // draw over appetite, the credit window, a misread yield (misreadPp), a
+  // grudge, a concentration fade, a fund's deploy pressure and a uniform
+  // noise (0.65-1.35) on the "rivals" stream.
+  let best: Rival | undefined = prefer;
+  if (!prefer) {
+    const job = (s.cityJobs ?? []).find((j) => j.bbl === rec.bbl);
+    if (!job) return null;
+    let top = -Infinity;
+    for (const r of candidates) {
+      const fin = drawFor(r, contractedEquity(s, parcels, r));
+      if (fin.equity + fin.closing > positionOf(s, parcels, r).deployable) continue;
+      const surplus = frameBid(s, r, job, rec) - price;
+      if (!(surplus >= 0)) continue;
+      if (surplus > top || (surplus === top && best && r.id < best.id)) { top = surplus; best = r; }
     }
-    const cyc = 1 + st.procyclical * ((s.econ.creditIdx ?? 1) - 1) + st.contra * shut;
-    const yieldFit = Math.max(0.15, 0.55 + (fitPp - need) * 0.18);
-    // A firm with a sheet reads location through its own Prime/Edge appetite
-    // inside `fit`; the legacy roster keeps the shared pull toward demand.
-    const locFit = r.sheet ? fit : 0.55 + 0.90 * loc;
-    // A GRUDGE (§5): a firm that holds one leans into a listing you are
-    // already talking about — inside its own price discipline, never past it.
-    const spite = s.talks?.[rec.bbl] && r.sheet ? 1 + Math.min(1, Math.max(0, grudgeOf(s, r)) * 0.12) : 1;
-    const share = streetAum > 0 ? Math.max(0, r.aum ?? 0) / streetAum : 0;
-    const mandate = 1 / (1 + (share / 0.15) ** 2);
-    // THE LOT NEXT DOOR IS WORTH MORE TO THE BUILDER WHO OWNS THIS ONE.
-    const assembling = builds && adjoinsOwnDirt(s, parcels, r, rec.bbl) ? 1.8 : 1;
-    const w = st.appetite * Math.max(0.05, cyc) * spite * deployPressure(s, r) * mandate * assembling
-      // squared: a vulture is not a little keener on a receiver's ticket, it
-      // is the room's first call (Distress 90: ~5x a firm at 30).
-      * (isDistress ? st.distressBias * st.distressBias : 1)
-      * yieldFit * locFit
-      * (0.65 + rng(s, "rivals") * 0.7);
-    if (w > bestW) { bestW = w; best = r; }
   }
-  // Every closer soft-refused the yield — leave it on the tape.
-  if (!Number.isFinite(bestW) || bestW === -Infinity) return null;
+  if (!best) return null;
   // EVERY PRINT IS EVIDENCE. The tape shows what they bought and where.
   {
     const won = prefer ?? best;

@@ -101,7 +101,7 @@ function scanDice() {
       if (inBlock) { const e = line.indexOf("*/"); if (e < 0) return; line = line.slice(e + 2); inBlock = false; }
       const b = line.indexOf("/*");
       if (b >= 0 && line.indexOf("*/", b) < 0) { inBlock = true; line = line.slice(0, b); }
-      if (/^\s*\*/.test(line)) return;
+      // a continuation line that starts with `*` is code (step 6.15: it hid the frame pick's draw)
       const code = stripComment(line);
       if (!DRAW.test(code)) return;
       DRAW.lastIndex = 0;

@@ -35,7 +35,8 @@ import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf } from "./owners";
 import { holderFloor, defaultFloor, lenderReserve } from "./holderFloor";
 import { reoAsk, initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
-import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
+import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
+import { devTeamCostMonthly, playerDevManagers } from "./devTeam";
 import { tickFund, tickFundRaise, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundAdvanceRoom } from "./fund";
 import { inBuyBox } from "./buybox";
 import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDepreciation } from "./books";
@@ -219,7 +220,9 @@ export function newGame(
   if (setup?.poolEntry !== false) s.poolEntry = true;
   if (setup?.rivalReputation !== false) s.rivalReputation = true;
   if (setup?.rivalDealTerms !== false) s.rivalDealTerms = true;
-  if (setup?.builderFirms !== false) s.builderFirms = true;
+  // Every builder is a firm (step 7 PR 7.13: the anonymous trade and the old
+  // register are gone, so the setup no longer turns it off).
+  s.builderFirms = true;
   s.econ = initEcon(s, parcels);
   // ...and the banks are sized in this town's own dollars, which the opening
   // only knows once the economy has drawn its price level.
@@ -881,6 +884,8 @@ function tickMonth(
   syncStreetRolls(s, parcels, bbls);
   tickStreetRolls(s, parcels);
   tickEcon(s);
+  // The plans on file, as this month's public record shows them (step 7 PR 7.06).
+  syncFiledPlans(s);
   // The nation's oil, priced for everything live that reads it (inputs.ts).
   tickOilPrice(s);
   // ...and what a building costs to run: labour, energy, insurance (inputs.ts).
@@ -3162,7 +3167,10 @@ export function firmOverheadMonthly(s: GameState, parcels: ParcelTable): number 
   // ~28bps of gross asset value a year at scale, over a small fixed base —
   // the one formula (types.ts firmOverheadAnnual) competitors are charged in
   // their own tick (rivals.ts), so the league table measures both sides one way.
-  return Math.round(firmOverheadAnnual(s.econ.costIdx, gav) / 12);
+  // ...plus its development managers, one per PROJECTS_PER_PM live
+  // developments, at the same payroll a firm's team costs (step 7 PR 7.16,
+  // devTeam.ts): one rulebook for the office and for the people who build.
+  return Math.round(firmOverheadAnnual(s.econ.costIdx, gav) / 12) + devTeamCostMonthly(s, playerDevManagers(s));
 }
 
 export function portfolioMonthlyCF(s: GameState, parcels: ParcelTable): number {

@@ -236,7 +236,7 @@ const remote = {
     { obs: "eff.office", unit: "rel", win: "mid", sign: -1, lo: -0.5, hi: -0.1, label: "office effective rent, years 3-8", want: "falls 10-50%" },
     { obs: "val.office", unit: "rel", win: "mid", sign: -1, lo: -0.45, hi: -0.2, label: "office values, years 3-8", want: "−20 to −45% (US 2022-24: −30 to −40%)" },
     { obs: "starts.office", unit: "rel", win: "mid", sign: -1, lo: -1, hi: -0.5, tiny: 0.1, label: "office starts, years 3-8", want: "near zero" },
-    { obs: "stock.office", unit: "rel", win: "late", sign: -1, lo: -0.3, hi: -0.01, tiny: 0.005, label: "office stock, years 8-15", want: "conversions and teardowns where they pencil", trace: "conversions (rivals.ts tickRivalConversions) and the teardown desk" },
+    { obs: "stock.office", unit: "rel", win: "late", sign: -1, lo: -0.3, hi: -0.01, tiny: 0.005, label: "office stock, years 8-15", want: "conversions and teardowns where they pencil", trace: "conversions (rivals.ts startOwnJob, a convert plan since step 6.17) and the teardown desk" },
   ],
   charts: [
     { title: "office vacancy, %", obs: "vac.office", scale: 100 },

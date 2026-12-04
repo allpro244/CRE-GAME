@@ -215,7 +215,7 @@ export const nesLessors = (pop: number): number => tierRead(pop, (t) => t.nes) *
 /**
  * HOW MANY INVESTOR FIRMS: CBP's count for the town, held under the street's
  * ceiling less the builders the town opens with (rivals.ts FIRM_CEILING_MAX
- * [E]; builders from dev.ts `builderTarget`, which CBP 5311 does not count).
+ * [E]; builders from dev.ts `openingBuilders`, which CBP 5311 does not count).
  */
 export function cbpFirms(pop: number, builders0: number): number {
   return Math.min(Math.round(cbpRate(pop) * pop / 1e5), FIRM_CEILING_MAX - builders0);

@@ -535,9 +535,15 @@ const maxBand = (a: Band, b: Band) => (bandIdx(a) >= bandIdx(b) ? a : b);
  * firm, rising to 2x at the top. Read from the quarterly ranking.
  */
 export function scaleMult(s: GameState): number {
-  const r = s.reputation;
-  if (!r?.sizeRank || !(r.of > 1)) return 1;
-  const pct = (r.of - r.sizeRank) / (r.of - 1);
+  return scaleAt(s.reputation?.sizeRank, s.reputation?.of ?? 0);
+}
+/** The same reach for a rival, off its own place by equity at the last quarterly ranking (1 before it is ranked: a new name is small). */
+export function rivalScaleMult(s: GameState, r: Rival): number {
+  return scaleAt(s.reputation?.streetSize?.[r.id], s.reputation?.of ?? 0);
+}
+function scaleAt(sizeRank: number | undefined, of: number): number {
+  if (!sizeRank || !(of > 1)) return 1;
+  const pct = (of - sizeRank) / (of - 1);
   return 1 + Math.pow(Math.max(0, (pct - 0.5) / 0.5), 2);
 }
 
@@ -629,9 +635,10 @@ export function updateReputation(s: GameState, held?: { bbl: string; equityIn: n
     });
   }
   const street: Record<string, Band> = {};
-  for (const f of rankStreet(s)) if (f.id !== "you") street[f.id] = f.band;
+  const streetSize: Record<string, number> = {};
+  for (const f of rankStreet(s)) if (f.id !== "you") { street[f.id] = f.band; streetSize[f.id] = f.sizeRank; }
   const me = rankStreet(s).find((x) => x.id === "you");
-  s.reputation = { band, pending, pendingQ, score: r.score, rank: r.rank, of: r.of, m: s.month, street, sizeRank: me?.sizeRank, held: s.reputation?.held };
+  s.reputation = { band, pending, pendingQ, score: r.score, rank: r.rank, of: r.of, m: s.month, street, streetSize, sizeRank: me?.sizeRank, held: s.reputation?.held };
 }
 
 /**

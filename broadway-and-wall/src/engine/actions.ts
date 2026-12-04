@@ -1374,7 +1374,12 @@ function lesseeProgram(
   if (!built) return null;
   const [bLo, bHi] = BUILD_MONTHS[use];
   const stretch = lead === "slow" ? 1.2 : lead === "mid" ? 1.05 : 1;
-  const months = Math.round((bLo + rng(s, "dev") * (bHi - bLo)) * stretch);
+  // [D] The middle of the class's sourced build range (BUILD_MONTHS, market.ts),
+  // the mean of the uniform draw this replaced (step 7 PR 7.01, design D16).
+  // A lessee's schedule is its own plan, set by its use and its lead, not
+  // dice. The draw was on "dev", the player's own construction stream, so
+  // every lessee that built re-rolled the player's overruns and delays.
+  const months = Math.round(((bLo + bHi) / 2) * stretch);
   return { sf: built.sf, floors: built.floors, months, use };
 }
 

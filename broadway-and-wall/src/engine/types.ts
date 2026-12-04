@@ -1976,7 +1976,7 @@ export interface Builder {
   name: string;
   founder: string;
   bornM: number;
-  /** Habits, fixed for life — the same traits the anonymous draw produced (dev.ts DeveloperProfile). */
+  /** Habits drawn at its founding (an old save's register). Since step 7 PR 7.22 none is read to decide a start: only `ltc` places it in a kind of money when it becomes a firm (dev.ts). */
   prof: {
     bar: number; minDemand: number; spec: number; maxFloors: number; ltc: number; uses: DevUse[];
     floor?: number; outlook: number; momentum: number; maxShare: number;
@@ -3190,6 +3190,20 @@ export interface Econ {
   brokeMonth?: Record<BuiltClass, number>;
   /** Square feet the town's developers committed to since the last tick (dev.ts developerLook). */
   decidedMonth?: Record<BuiltClass, number>;
+  /**
+   * THE PLANS ON FILE (step 7 PR 7.06): square feet of schemes decided and
+   * not yet started, by lead class, as the month's public record shows them
+   * (dev.ts syncFiledPlans: the town's `cityPlans` plus an open offering of
+   * the player's). `filedAt` the same by lot, so a study can leave its own
+   * scheme out; `planRho` the share of resolved plans that started over the
+   * trailing lead window (1 before any resolved); `planOutcomes` that window.
+   */
+  filed?: Record<BuiltClass, number>;
+  filedAt?: Record<string, Partial<Record<BuiltClass, number>>>;
+  /** Bumped whenever `filedAt` is rewritten, so a land memo keyed on the market sees a lot's own filing change. */
+  filedStamp?: number;
+  planRho?: Record<BuiltClass, number>;
+  planOutcomes?: { m: number; k: BuiltClass; started: boolean }[];
   /** Last month's committed square feet by class — the order series a report reads. */
   decided?: Record<BuiltClass, number>;
   completions12?: Record<BuiltClass, number>;   // trailing 12-month deliveries
@@ -3682,8 +3696,18 @@ export interface Rival {
    * investors' money went in, weighted by the cheques (later draws move it);
    * `pitch` the net IRR the offering promised them, `g` the sponsor's share
    * of each cheque, fixed at the deal's formation (rivals.ts jvFund).
+   * `committed` is what the investors signed for at the formation, out of the
+   * town's investor pool and the firm's own network (rivals.ts formJv), and
+   * `src` who signed it, by source; later cheques call on it and stop there.
+   * Both are absent on a deal formed before the pool was read (uncapped).
    */
-  jvs?: Record<string, { lp: number; gp: number; m: number; mw?: number; pitch?: number; g?: number }>;
+  jvs?: Record<string, { lp: number; gp: number; m: number; mw?: number; pitch?: number; g?: number; committed?: number; src?: Partial<Record<import("./investors").InvestorSource, number>> }>;
+  /**
+   * THE FIRM'S OWN NETWORK — the people who know its founders, what they
+   * would put into its deals in total (the player's `ffNetwork`, the same
+   * rule: rivals.ts firmNetwork). Sized at first use.
+   */
+  ffNet?: { cap: number };
   /**
    * THE FIRM'S REALISED DEALS, the last thirty years of them (reputation.ts
    * reads them as the firm's record; CAPITAL_RAISING_PLAN.md §3.4 "same
@@ -3702,10 +3726,11 @@ export interface Rival {
    */
   heritage?: { m: number; ev: number; size: number }[];
   /**
-   * A FIRM THAT WAS ONE OF THE TOWN'S BUILDERS (GameState.builderFirms): the
-   * habits its developer looks run on — where it builds, what, how tall, how
-   * much it borrows, the margin it needs — fixed for life, the same draw the
-   * builder register makes (dev.ts DeveloperProfile). Its founder's name.
+   * A BUILDER FIRM (GameState.builderFirms): its presence marks the firm as
+   * one of the town's builders (dev.ts builderProfOf, its kind of money's
+   * record). Since step 7 PR 7.22 no field of it is read to decide a start:
+   * a builder firm decides on its own mind (rivals.ts firmHurdle), the same
+   * test as every firm. Its founder's name follows.
    */
   builderProf?: Builder["prof"];
   founder?: string;
@@ -3733,6 +3758,22 @@ export interface Rival {
   lastBuildM?: number;
   /** Month one of this builder's own looks last found a scheme clearing its bar, whether or not it could fund it (dev.ts). */
   lastPencilM?: number;
+  /**
+   * Its development team as last sized (step 7 PR 7.09; devTeam.ts
+   * sizeDevTeam): development managers, the schemes they hold at once, the
+   * sites they can look at in a month, the months a scheme holds a place and
+   * one scheme's equity. Sized at founding, each January and when one of its
+   * jobs is taken out or sold; a save without it is sized at the next month.
+   */
+  devTeam?: { P: number; slots: number; L: number; D: number; E: number; sizedM: number };
+  /** Sites its development team looked at since the last January sizing (dev.ts firmDevReview; the exit test, step 7 PR 7.17). */
+  devLooks?: number;
+  /** The site a builder founder set up for (an opening, step 7 PR 7.17): a lead in its own review for its first year. */
+  foundingSite?: string;
+  /** Sites that passed its own development test in the last twelve months, funded or not (devTeam.ts notePencil). */
+  pencils?: { m: number; bbl: string }[];
+  /** Where its development canvass stopped in each district, lots walked (dev.ts canvass, step 7 PR 7.10). */
+  canvass?: Record<string, number>;
   /** Off-market calls this firm made: a building it will not ring again before the month given. */
   doors?: Record<string, number>;
   /**
@@ -4318,6 +4359,10 @@ export interface GameState {
    * type will put to work here this year, and what has been raised from it.
    */
   investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number;
+    /** This year's commitments by firms' deal investors (rivals.ts formJv), the town's money only. */
+    jv?: number;
+    /** Starts this year no firm could fund because its deal investors were not there to be had (rivals.ts poolHeld). */
+    held?: number;
     /** The town's built stock at its appraisal, struck once a pool year (rivals.ts poolStock): what the year's institutional allocation is spread over. */
     stock?: number };
   /** Wound-up funds, as their LPs remember them (fund.ts settleFund; reputation.ts reads them). */
@@ -4377,6 +4422,8 @@ export interface GameState {
     held?: { bbl: string; eqIn: number; mult: number; years: number }[];
     /** Every living rival's band at the last quarterly ranking, by firm id — what investors read when a rival raises (reputation.ts rivalBand). */
     street?: Record<string, import("./reputation").Band>;
+    /** Every living rival's place on the street by equity at the last quarterly ranking, by firm id (reputation.ts rivalScaleMult). */
+    streetSize?: Record<string, number>;
   };
   /**
    * RETIRED (coinvest, 2026-12) — replaced by `fundSplit`. Read only on a
@@ -4565,7 +4612,11 @@ export interface GameState {
    * or that nobody looked at because no builder was left. What a new shop
    * sets up for; read and cleared by the roster tick.
    */
-  builderOpenings?: { bbl: string; basis: number; ltc: number; m: number }[];
+  builderOpenings?: { bbl: string; basis: number; ltc: number; m: number;
+    /** The price of the ground the scheme was priced on (its land basis, or a withdrawn listing's last ask), when known (7.17). */
+    land?: number }[];
+  /** What first-time sponsors raised this calendar year (rivals.ts noteFirstClose): the room left under firstCloseOf. */
+  firstCloseYr?: { y: number; amt: number };
   cityPlans?: {
     bbl: string; use: string; floors: number; plate: number; spec: number; ltc: number; decidedM: number; breakM: number;
     /** The scheme's lead class and its square feet in that class, as decided (the order book counts them). */
@@ -4576,6 +4627,18 @@ export interface GameState {
     firmId?: string;
     /** Empty lots next door the firm will buy into the site at the start (dev.ts assemblyKids). */
     assemble?: string[];
+    /** A standing building bought to clear (step 7 PR 7.14): it stands, let, until the start, and comes down then. */
+    redev?: boolean;
+    /**
+     * THE LAND CONTRACT (step 7 PR 7.12): the firm's PSA with the lot's private
+     * holder, closing at breakM. `price` the agreed price, `deposit` paid to the
+     * holder at signing (credited at the closing, forfeit on a walk), `holder`
+     * the register id it was paid to, `limit` the most the firm would have paid
+     * (its residual at its own bar), read by a rival proposal in the same month.
+     * Absent on a plan from before 7.12 or on a lot with no holder on the record:
+     * a deposit-0 contract at today's land.
+     */
+    contract?: { price: number; deposit: number; holder?: string; limit: number };
   }[];
   cityJobs?: {
     bbl: string; use: string; sf: number; floors: number; startM: number; deliverM: number;
@@ -4826,7 +4889,9 @@ export interface GameState {
   /**
    * Listings that came off the tape unsold, by BBL: the month and the last
    * ask (sim.ts at expiry, firmDeals.ts reviewTape at a withdrawal). An
-   * off-market lead for WITHDRAWN_LEAD_M (offmarket.ts, step 6.14).
+   * off-market lead for WITHDRAWN_LEAD_M (offmarket.ts, step 6.14), and a
+   * would-be builder's public opening the month after (dev.ts
+   * publicOpenings, step 7 PR 7.17).
    */
   withdrawn?: Record<string, { m: number; ask: number }>;
   /** The month each public off-market lead was first a lead (offmarket.ts publicLeads): who hears first. */

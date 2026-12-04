@@ -8,7 +8,7 @@ export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
 import { blend, blendBy, commercialShare, uses, useSf } from "./mix";
-import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct } from "./market";
+import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct, PLAN_LEAD_M, BUILD_MONTHS } from "./market";
 import { gpInterestInFund } from "./fund";
 import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope } from "./proforma";
 import { productOf, PRODUCT_TYPES, PRODUCT_KEYS, layoutProduct, type ProductKey } from "./products";
@@ -831,7 +831,7 @@ export type ResidualScheme = {
    * The first time it was asked, the answer was that industrial was the high
    * bidder for nine lots in ten and office for none of them.
    */
-  all: { use: BuiltClass; psf: number }[];
+  all: { use: BuiltClass; psf: number; scheme?: UseScheme }[];
   /** When the best scheme is a product type (products.ts): which. The desk and the street build that. */
   product?: ProductKey;
   /**
@@ -929,6 +929,27 @@ function schemeAtRents(rec: ParcelRecord, econ: Econ, picks: ResidualPick[], ren
   return best;
 }
 
+/**
+ * EACH USE'S OWN BEST SCHEME ON THE LOT, KEPT BESIDE ITS BID (step 7 PR 7.08):
+ * the same working as the winner's (`work`), with its building, so a firm
+ * whose box is not the market's winning use can price the scheme it would
+ * build (plans.ts devScheme) instead of only the winner. Carried in the land
+ * memo; it changes no number the residual reports. The upkeep is read by the
+ * firm that asks (propmarket.ts schemeUpkeep on `built`).
+ */
+export type UseScheme = {
+  costPsf: number; usable: number; floors: number; coverage: number;
+  work: NonNullable<ResidualScheme["work"]>;
+  built: ParcelRecord;
+  product?: ProductKey;
+};
+function useSchemeOf(pf: NonNullable<ReturnType<typeof developmentProForma>>, rec: ParcelRecord, queue: number): UseScheme {
+  return {
+    costPsf: pf.nonLandBasis / pf.gsf, usable: pf.gsf / rec.lotArea, floors: pf.floors, coverage: pf.coverage,
+    work: workOf(pf, queue), built: pf.asBuilt,
+  };
+}
+
 /** A scheme's working (ResidualScheme.work), its upkeep read once it has won. */
 function workOf(pf: NonNullable<ReturnType<typeof developmentProForma>>, queue: number): NonNullable<ResidualScheme["work"]> {
   return {
@@ -1019,7 +1040,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       opt = { psf, intrinsicPsf: v - k, v, k, vStar: o.vStar, beta, sigma, delta, exercise: o.exercise, use, interimPsf };
     }
   };
-  const all: { use: BuiltClass; psf: number }[] = [];
+  const all: ResidualScheme["all"] = [];
   const picks: ResidualPick[] = [];
   const uw = ctx ? ctxUnderwriting(ctx, econ, rentMult) : underwritingEcon(econ, rentMult);
   const quote = ctx
@@ -1037,6 +1058,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
 
     let bestForUse = -Infinity;
     let pickForUse: ResidualPick | null = null;
+    let schemeForUse: UseScheme | undefined;
     for (const { floors, coverage } of choices) {
       // THE DESK'S OWN PRO FORMA, SOLVED FOR THE DIRT.
       //
@@ -1075,7 +1097,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const pf = developmentProForma(rec, econ, {
         use, floors, coverage, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: farUse, asIfVacant: true, rentMult, uw,
-        quote, custom,
+        quote, custom, leadM: PLAN_LEAD_M[use],
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
@@ -1087,7 +1109,8 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const psf = landTotal / rec.lotArea;
       if (psf > bestForUse) {
         bestForUse = psf;
-        pickForUse = { use, o: { use, floors, coverage, contract: "gmp", spec: 0.5, lean: true, envelopeFar: farUse, asIfVacant: true, custom } };
+        pickForUse = { use, o: { use, floors, coverage, contract: "gmp", spec: 0.5, lean: true, envelopeFar: farUse, asIfVacant: true, custom, leadM: PLAN_LEAD_M[use] } };
+        schemeForUse = nowTotal > 0 ? useSchemeOf(pf, rec, landTotal / nowTotal) : undefined;
       }
       if (!(landTotal > 0)) continue;
       if (!best || psf > best.psf) {
@@ -1104,7 +1127,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
         bestBuilt = pf.asBuilt;
       }
     }
-    all.push({ use, psf: Number.isFinite(bestForUse) ? bestForUse : 0 });
+    all.push({ use, psf: Number.isFinite(bestForUse) ? bestForUse : 0, ...(schemeForUse ? { scheme: schemeForUse } : {}) });
     if (pickForUse) picks.push(pickForUse);
   }
   // AND THE PRODUCTS A BIG LOT CAN CARRY (products.ts). Off a downtown street
@@ -1123,13 +1146,13 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const draw = p.tradeRadiusM && p.anchors.length ? rec.tradeDraw?.[p.tradeRadiusM] : undefined;
       const pf = developmentProForma(rec, econ, {
         use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
-        envelopeFar: far, asIfVacant: true, rentMult, uw, quote,
+        envelopeFar: far, asIfVacant: true, rentMult, uw, quote, leadM: PLAN_LEAD_M[p.use],
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       picks.push({ use: p.use, product: key, o: {
         use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
-        envelopeFar: far, asIfVacant: true,
+        envelopeFar: far, asIfVacant: true, leadM: PLAN_LEAD_M[p.use],
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       } });
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
@@ -1138,7 +1161,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const landTotal = nowTotal > 0 ? nowTotal * queueFactor(econ, p.use, nowTotal / rec.lotArea) : nowTotal;
       const psf = landTotal / rec.lotArea;
       const row = all.find((x) => x.use === p.use);
-      if (row && psf > row.psf) row.psf = psf;
+      if (row && psf > row.psf) { row.psf = psf; row.scheme = nowTotal > 0 ? { ...useSchemeOf(pf, rec, landTotal / nowTotal), product: key } : undefined; }
       if (!(landTotal > 0)) continue;
       if (!best || psf > best.psf) {
         best = {
@@ -1610,7 +1633,10 @@ export function devPencils(
   // (`leaseUp` false): charged there, opening rents rose 6-52% (seeds
   // 11/22/33: office +33/+9/+6%, sheds +52/+11/+31%) to pay for it.
   const ownSf = rentableFromSpec(45_000, 3);
-  const fwd = forwardVacancy(e, k, ownSf);
+  // TO ITS DELIVERY DATE (step 7 PR 7.07): the lead to the start plus this
+  // three-storey scheme's own build on the class schedule (proforma.ts: the
+  // slow end of BUILD_MONTHS reached at twenty-one storeys).
+  const fwd = forwardVacancy(e, k, ownSf, PLAN_LEAD_M[k] + Math.round(BUILD_MONTHS[k][0] + (BUILD_MONTHS[k][1] - BUILD_MONTHS[k][0]) * (3 - 1) / 20));
   const occ = 1 - stabilisedVacancy(e, k, fwd);
   // the P90 site's opex, not the mean's — same station as its rent
   const opex = opexPsf(k, e, false) * Math.pow(locMult, OPEX_LOC_ELASTICITY);
@@ -1805,6 +1831,9 @@ const LAND_DICTS = [
   "occupied", "absorb12", "turnMeas", "pool", "darkSf",
   // the land option's sigma (market.ts measurePropertyVol), re-measured yearly
   "landSigma",
+  // the plans on file and the share of them that start (dev.ts syncFiledPlans,
+  // monthly; step 7 PR 7.06): forwardVacancy counts them
+  "filed", "planRho",
 ] as const;
 const LAND_SCALARS = [
   "locIdxMean", "landIdx", "cpi", "infillShare", "costIdx", "indexRate",
@@ -1820,6 +1849,8 @@ const LAND_SCALARS = [
   // the property-tax rate the council set (citygov.ts), and its policy stamp
   // (abatements reach the residual through the pro forma)
   "taxMult", "govStamp",
+  // the plans on file by lot (dev.ts syncFiledPlans bumps it when `filedAt` is rewritten)
+  "filedStamp",
 ] as const;
 const LAND_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const LAND_MKT_LEN = LAND_SCALARS.length + LAND_DICTS.length * (1 + LAND_CLASSES.length);
@@ -1884,48 +1915,53 @@ function landMarketSame(econ: Econ, s: unknown[]): boolean {
     && is(s[17], e.priceLevel)
     && is(s[18], e.growthStamp)
     && is(s[19], e.taxMult)
-    && is(s[20], e.govStamp))) return false;
+    && is(s[20], e.govStamp)
+    && is(s[21], e.filedStamp))) return false;
   let d: Record<string, unknown> | undefined | null;
   d = e.locIdxMeanBy;
-  if (s[21] !== (d ? 1 : 0) || !(is(s[22], d?.office) && is(s[23], d?.retail) && is(s[24], d?.multifamily) && is(s[25], d?.industrial))) return false;
+  if (s[22] !== (d ? 1 : 0) || !(is(s[23], d?.office) && is(s[24], d?.retail) && is(s[25], d?.multifamily) && is(s[26], d?.industrial))) return false;
   d = e.cityVac;
-  if (s[26] !== (d ? 1 : 0) || !(is(s[27], d?.office) && is(s[28], d?.retail) && is(s[29], d?.multifamily) && is(s[30], d?.industrial))) return false;
+  if (s[27] !== (d ? 1 : 0) || !(is(s[28], d?.office) && is(s[29], d?.retail) && is(s[30], d?.multifamily) && is(s[31], d?.industrial))) return false;
   d = e.structTight;
-  if (s[31] !== (d ? 1 : 0) || !(is(s[32], d?.office) && is(s[33], d?.retail) && is(s[34], d?.multifamily) && is(s[35], d?.industrial))) return false;
+  if (s[32] !== (d ? 1 : 0) || !(is(s[33], d?.office) && is(s[34], d?.retail) && is(s[35], d?.multifamily) && is(s[36], d?.industrial))) return false;
   d = e.sublet;
-  if (s[36] !== (d ? 1 : 0) || !(is(s[37], d?.office) && is(s[38], d?.retail) && is(s[39], d?.multifamily) && is(s[40], d?.industrial))) return false;
+  if (s[37] !== (d ? 1 : 0) || !(is(s[38], d?.office) && is(s[39], d?.retail) && is(s[40], d?.multifamily) && is(s[41], d?.industrial))) return false;
   d = e.stock;
-  if (s[41] !== (d ? 1 : 0) || !(is(s[42], d?.office) && is(s[43], d?.retail) && is(s[44], d?.multifamily) && is(s[45], d?.industrial))) return false;
+  if (s[42] !== (d ? 1 : 0) || !(is(s[43], d?.office) && is(s[44], d?.retail) && is(s[45], d?.multifamily) && is(s[46], d?.industrial))) return false;
   d = e.pipeline;
-  if (s[46] !== (d ? 1 : 0) || !(is(s[47], d?.office) && is(s[48], d?.retail) && is(s[49], d?.multifamily) && is(s[50], d?.industrial))) return false;
+  if (s[47] !== (d ? 1 : 0) || !(is(s[48], d?.office) && is(s[49], d?.retail) && is(s[50], d?.multifamily) && is(s[51], d?.industrial))) return false;
   d = e.classDrvTrend;
-  if (s[51] !== (d ? 1 : 0) || !(is(s[52], d?.office) && is(s[53], d?.retail) && is(s[54], d?.multifamily) && is(s[55], d?.industrial))) return false;
+  if (s[52] !== (d ? 1 : 0) || !(is(s[53], d?.office) && is(s[54], d?.retail) && is(s[55], d?.multifamily) && is(s[56], d?.industrial))) return false;
   d = e.landQueue;
-  if (s[56] !== (d ? 1 : 0) || !(is(s[57], d?.office) && is(s[58], d?.retail) && is(s[59], d?.multifamily) && is(s[60], d?.industrial))) return false;
+  if (s[57] !== (d ? 1 : 0) || !(is(s[58], d?.office) && is(s[59], d?.retail) && is(s[60], d?.multifamily) && is(s[61], d?.industrial))) return false;
   d = e.rentIdx;
-  if (s[61] !== (d ? 1 : 0) || !(is(s[62], d?.office) && is(s[63], d?.retail) && is(s[64], d?.multifamily) && is(s[65], d?.industrial))) return false;
+  if (s[62] !== (d ? 1 : 0) || !(is(s[63], d?.office) && is(s[64], d?.retail) && is(s[65], d?.multifamily) && is(s[66], d?.industrial))) return false;
   d = e.effRentIdx;
-  if (s[66] !== (d ? 1 : 0) || !(is(s[67], d?.office) && is(s[68], d?.retail) && is(s[69], d?.multifamily) && is(s[70], d?.industrial))) return false;
+  if (s[67] !== (d ? 1 : 0) || !(is(s[68], d?.office) && is(s[69], d?.retail) && is(s[70], d?.multifamily) && is(s[71], d?.industrial))) return false;
   d = e.rentExp;
-  if (s[71] !== (d ? 1 : 0) || !(is(s[72], d?.office) && is(s[73], d?.retail) && is(s[74], d?.multifamily) && is(s[75], d?.industrial))) return false;
+  if (s[72] !== (d ? 1 : 0) || !(is(s[73], d?.office) && is(s[74], d?.retail) && is(s[75], d?.multifamily) && is(s[76], d?.industrial))) return false;
   d = e.capRate;
-  if (s[76] !== (d ? 1 : 0) || !(is(s[77], d?.office) && is(s[78], d?.retail) && is(s[79], d?.multifamily) && is(s[80], d?.industrial))) return false;
+  if (s[77] !== (d ? 1 : 0) || !(is(s[78], d?.office) && is(s[79], d?.retail) && is(s[80], d?.multifamily) && is(s[81], d?.industrial))) return false;
   d = e.capFit;
-  if (s[81] !== (d ? 1 : 0) || !(is(s[82], d?.office) && is(s[83], d?.retail) && is(s[84], d?.multifamily) && is(s[85], d?.industrial))) return false;
+  if (s[82] !== (d ? 1 : 0) || !(is(s[83], d?.office) && is(s[84], d?.retail) && is(s[85], d?.multifamily) && is(s[86], d?.industrial))) return false;
   d = e.locRisk;
-  if (s[86] !== (d ? 1 : 0) || !(is(s[87], d?.office) && is(s[88], d?.retail) && is(s[89], d?.multifamily) && is(s[90], d?.industrial))) return false;
+  if (s[87] !== (d ? 1 : 0) || !(is(s[88], d?.office) && is(s[89], d?.retail) && is(s[90], d?.multifamily) && is(s[91], d?.industrial))) return false;
   d = e.occupied;
-  if (s[91] !== (d ? 1 : 0) || !(is(s[92], d?.office) && is(s[93], d?.retail) && is(s[94], d?.multifamily) && is(s[95], d?.industrial))) return false;
+  if (s[92] !== (d ? 1 : 0) || !(is(s[93], d?.office) && is(s[94], d?.retail) && is(s[95], d?.multifamily) && is(s[96], d?.industrial))) return false;
   d = e.absorb12;
-  if (s[96] !== (d ? 1 : 0) || !(is(s[97], d?.office) && is(s[98], d?.retail) && is(s[99], d?.multifamily) && is(s[100], d?.industrial))) return false;
+  if (s[97] !== (d ? 1 : 0) || !(is(s[98], d?.office) && is(s[99], d?.retail) && is(s[100], d?.multifamily) && is(s[101], d?.industrial))) return false;
   d = e.turnMeas;
-  if (s[101] !== (d ? 1 : 0) || !(is(s[102], d?.office) && is(s[103], d?.retail) && is(s[104], d?.multifamily) && is(s[105], d?.industrial))) return false;
+  if (s[102] !== (d ? 1 : 0) || !(is(s[103], d?.office) && is(s[104], d?.retail) && is(s[105], d?.multifamily) && is(s[106], d?.industrial))) return false;
   d = e.pool;
-  if (s[106] !== (d ? 1 : 0) || !(is(s[107], d?.office) && is(s[108], d?.retail) && is(s[109], d?.multifamily) && is(s[110], d?.industrial))) return false;
+  if (s[107] !== (d ? 1 : 0) || !(is(s[108], d?.office) && is(s[109], d?.retail) && is(s[110], d?.multifamily) && is(s[111], d?.industrial))) return false;
   d = e.darkSf;
-  if (s[111] !== (d ? 1 : 0) || !(is(s[112], d?.office) && is(s[113], d?.retail) && is(s[114], d?.multifamily) && is(s[115], d?.industrial))) return false;
+  if (s[112] !== (d ? 1 : 0) || !(is(s[113], d?.office) && is(s[114], d?.retail) && is(s[115], d?.multifamily) && is(s[116], d?.industrial))) return false;
   d = e.landSigma;
-  if (s[116] !== (d ? 1 : 0) || !(is(s[117], d?.office) && is(s[118], d?.retail) && is(s[119], d?.multifamily) && is(s[120], d?.industrial))) return false;
+  if (s[117] !== (d ? 1 : 0) || !(is(s[118], d?.office) && is(s[119], d?.retail) && is(s[120], d?.multifamily) && is(s[121], d?.industrial))) return false;
+  d = e.filed;
+  if (s[122] !== (d ? 1 : 0) || !(is(s[123], d?.office) && is(s[124], d?.retail) && is(s[125], d?.multifamily) && is(s[126], d?.industrial))) return false;
+  d = e.planRho;
+  if (s[127] !== (d ? 1 : 0) || !(is(s[128], d?.office) && is(s[129], d?.retail) && is(s[130], d?.multifamily) && is(s[131], d?.industrial))) return false;
   return true;
 }
 const LAND_FAST: boolean = (() => {

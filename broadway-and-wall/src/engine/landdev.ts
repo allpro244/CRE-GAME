@@ -44,7 +44,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const ENTITLE_FIXED = 75_000;
 export const ENTITLE_PER_LOT = 2_500;
 /** A rezoning and plat approval takes one to two years in most US suburbs [S]. */
-export const ENTITLE_MONTHS = (lots: number) => Math.round(clamp(12 + lots / 25, 12, 24));
+export const PLAT_ENTITLE_MONTHS = (lots: number) => Math.round(clamp(12 + lots / 25, 12, 24));
 /**
  * The odds a board says yes. Near the town's edge, where water and sewer reach
  * and annexation is routine, most applications pass (with conditions); a farm
@@ -172,7 +172,7 @@ export function entitleQuote(s: GameState, parcels: ParcelTable, bbl: string, lo
   if (lots < (isIndustrialLot(lotSf) ? 2 : 4)) return null;
   const cost = Math.round((ENTITLE_FIXED + ENTITLE_PER_LOT * lots) * s.econ.costIdx);
   const rz = rezoneFor(lotSf);
-  return { cost, months: ENTITLE_MONTHS(lots), odds: +entitleOdds(servedM(s, parcels, bbl)).toFixed(2), lots, lotSf, zone: rz.zone, far: rz.far, kind: isIndustrialLot(lotSf) ? "industrial" as const : "residential" as const, acres: +(p.rec.lotArea / 43560).toFixed(1), buildableAcres: +(buildable / 43560).toFixed(1) };
+  return { cost, months: PLAT_ENTITLE_MONTHS(lots), odds: +entitleOdds(servedM(s, parcels, bbl)).toFixed(2), lots, lotSf, zone: rz.zone, far: rz.far, kind: isIndustrialLot(lotSf) ? "industrial" as const : "residential" as const, acres: +(p.rec.lotArea / 43560).toFixed(1), buildableAcres: +(buildable / 43560).toFixed(1) };
 }
 
 export function fileEntitlement(s: GameState, parcels: ParcelTable, bbl: string, lotSf = 7_500, planned?: number): { s: GameState; err?: string; msg?: string } {

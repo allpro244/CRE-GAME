@@ -20,11 +20,14 @@
  * WHEN IT IS REBUILT. Comerio & Blecher (2010, Earthquake Spectra 26(4)),
  * from about 4,900 permit records after Loma Prieta and Northridge: a typical
  * repair took two years and a replacement almost four. So a replacement here
- * completes about REPLACE_M after the loss: the building goes up on the class's
- * own build time (BUILD_MONTHS, its middle) after a wait for the adjuster, the
- * design and the permit, spread across the lost buildings (a hash of the deed,
- * uniform from none to twice the typical wait) so they do not all break ground,
- * and come back, in one month. The market knows of each from the day of the
+ * completes REPLACE_M after the loss: the building goes up on the class's own
+ * build time (BUILD_MONTHS, its middle) after a wait for the adjuster, the
+ * design and the permit of REPLACE_M less that build time [D] (step 7 PR 7.03:
+ * the source gives the typical span, so the wait is its remainder, not a hash
+ * of the deed; the earlier hash was uniform from none to twice this wait, so
+ * its mean is unchanged). Lost buildings of one class lost in one month break
+ * ground together; the crews (crewCapacity) and the market see them as one
+ * wave, as after a real storm. The market knows of each from the day of the
  * loss (it is in the pipeline); it is a construction start, and holds a crew,
  * from its groundbreak. Business-interruption cover for the lost
  * rent is not modelled; the owner carries its loan through the rebuild. The
@@ -38,7 +41,6 @@ import { HARD_COST_PSF, heightPremium, constructionTypeMult, rentableSf, resolve
 import { retireStock, BUILD_MONTHS } from "./market";
 import { ownerFirm, PLAYER } from "./firms";
 import { queueSupplyProject } from "./supply";
-import { hash01 } from "./hash";
 
 /** Months from the loss to a replaced building's completion: "almost four years" (Comerio & Blecher 2010). */
 const REPLACE_M = 46;
@@ -55,7 +57,7 @@ export function casualtyLoss(s: GameState, parcels: ParcelTable, bbl: string): C
   const lostSf = rentableSf(rec);
   const [b0, b1] = BUILD_MONTHS[k] ?? [12, 24];
   const buildM = Math.round((b0 + b1) / 2);
-  const groundM = s.month + Math.round(hash01(`restore|${bbl}|${s.month}`) * 2 * Math.max(0, REPLACE_M - buildM));
+  const groundM = s.month + Math.max(0, REPLACE_M - buildM); // [D] Comerio & Blecher's ~46-month replacement less the build
   const deliverM = groundM + buildM;
   s.built[bbl] = { class: "land" as unknown as BuiltClass, bldgArea: 0, floors: 0, yearBuilt: 0 };
   retireStock(s.econ, rec);

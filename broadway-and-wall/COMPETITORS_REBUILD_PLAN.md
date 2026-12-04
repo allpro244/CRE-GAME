@@ -38,6 +38,7 @@ decides who hears of what first.
 15. How we prove they are smart and hard to beat
 16. Speed, saves and risks
 17. The owner's decisions on record
+18. Step 7 (building) handoff
 
 ---
 
@@ -540,3 +541,61 @@ Measured, not asserted. A harness (`tools/competitor-proof.mjs`) reports:
 5. **Competitors very smart, hard to beat and unique.**
 6. **Start from scratch** on how competitors think; keep the books and
    plumbing.
+
+---
+
+## 18. Step 7 (building) handoff (2026-12-04)
+
+Step 7 is built: every construction start in the city is a building firm's
+decision (PRs 7.01-7.22, one commit each, design `step7-final`). What changed,
+in order:
+
+| PR | what |
+|---|---|
+| 7.01 | the builders' draws move to the "starts" stream; "dev" is the player's construction alone |
+| 7.02 | `devTeam.ts`: a firm's development team (managers, slots, looks; PROJECTS_PER_PM 3 [S~]) and `tools/build-cycle.mjs` (read only) |
+| 7.03 | casualty rebuilds wait REPLACE_M less the build [S Comerio & Blecher] |
+| 7.04 | the ordinary pipeline share is Census completions x build time (Little's law) |
+| 7.05-7.07 | the opening has the last lead's plans on file; plans on file are public (`syncFiledPlans`, planRho); the study reads to the delivery date |
+| 7.08 | `plans.ts devScheme`: a firm's own scheme on a lot, assembly as a plan |
+| 7.09-7.10 | builders have slots, not Infinity; the development review (`firmDevReview`) replaces the drawn look |
+| 7.11 | deal partners sign out of the town's investor pool (the player's sources) |
+| 7.12-7.13 | commitment is a land contract (deposit, Vickrey lift, close/start at breakM); the anonymous trade and the claim contest are gone |
+| 7.14 | teardowns are redevelopment plans: the building stands, let, until the start |
+| 7.15-7.16 | every building firm starts by its team; the team has a payroll (BLS OES 11-9021 / ECEC), the player's too |
+| 7.17-7.18 | builders enter on an opening they can raise for and leave on a year with no work; the opening roster is pipeline sf / sf per establishment (UNDCON5, CBP 236116) |
+| 7.19 | PLAN_LEAD_M = ENTITLE_MONTHS mean + construction close = 19 months [S] |
+| 7.20 | trade-area centres go to the firm with the best B - price |
+| 7.21 | equityStretch kept: without it a credit crunch cuts starts less (measured, seeds 11/22) |
+| 7.22 | the sweep: builder firms decide on their own mind (`firmHurdle`) everywhere. Gone: `DeveloperProfile`, `developerVerdict`, `spreadFloor`, `momentumRead`, `exitRead`, `ownerBuildMargin`, `streetMargin`, the builder-shop screens in `townBuilderRead`, and every read of `Rival.builderProf`'s habits (spec, bar, floor, outlook, momentum, ltc, maxShare, maxFloors). `builderProf` stays as the builder marker; the old register (`s.builders`, `settleBuilder`, `merchantBook`) stays for saved jobs until step 10. `tools/rng-baseline.json` tightened to the measured counts. |
+
+**Owner decisions taken by realism (recorded in the PRs):** lead parity 7.19
+option (b) for now (firms carry the planning period; the player's starts do
+not, gap in PARITY_PLAN.md); the player pays the team (7.16); the roster
+from the square-feet rule (7.18); plans public (7.06).
+
+**Not yet measured (the lander's run, too long for the build sessions):** the
+done-when of `step7-final` section 2 on the five 50-year towns
+(`tools/rent-collapse.mjs`, `tools/build-cycle.mjs`): flats under
+construction / stock median 2-5%, p90 <= ~8%, above-5% months outside a
+shortage <= 25%; the Little's-law ratio against build time; the
+start-to-completion lag 15-34 months; starts down >= 50% within 24 months of
+four falling quarters; office and industrial reports; demolitions ~0.5% a
+year with age stable; builder count against the square-feet rule and CBP;
+no firm over its slots; no x:lp leg outside the pool. Then BASELINE.json and
+perf-identical are regenerated once with an RNG-NOTE.
+
+**The households question (for the owner, before the band is claimed or
+failed):** occupied flats grow 2.4-3.7% a year in the metros at flat
+population, because renters and `islandWant` grow with the stock. If the
+flats share fails only where net absorption runs at 2%+ a year at flat
+population, the cause is demand, not the builders; it is never tuned away
+and no starts / stock number becomes an engine gate.
+
+**Left for later steps:** BUILD_APPETITE's buying readers and PRELET (firms
+never pre-let: `tickConstructionLeasing` is player-only) — step 10 / the
+lenders' step; the board coins; exits with no replacement (step 8); the
+interagency construction-concentration test (lenders); region and mainland
+supply; the old builder register and `Builder.prof` (step 10 save migration).
+The mechanism audit stands at coins 23 / draws 199 / unsourced 240 / ledger 4
+(the design's target was 23 / 198 / 238 / 4).

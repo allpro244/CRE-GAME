@@ -72,7 +72,7 @@ export interface GameSetup {
   rivalReputation?: boolean;
   /** Deal-by-deal rivals raise each job on their band's terms (GameState.rivalDealTerms). On unless turned off (owner, Oct 2026: a realistic street is the default). */
   rivalDealTerms?: boolean;
-  /** The town's builders are competitor firms (GameState.builderFirms). On unless turned off. */
+  /** Ignored since step 7 PR 7.13: the town's builders are always competitor firms (GameState.builderFirms). Kept so old setups still parse. */
   builderFirms?: boolean;
   spectator?: boolean;
   /** How much the town's competitors raised before you arrived (RIVAL_CAPITAL). Absent = medium. */

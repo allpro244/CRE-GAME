@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, UseMix } from "./types";
@@ -5100,9 +5100,20 @@ function firmDevReview(
   for (const bbl of canvass(s, parcels, bbls, r, team.L)) if (screen(bbl)) sites.push(bbl);
   if (!sites.length) return;
   type Cand = { bbl: string; rec: ParcelRecord; use: DevUse; floors: number; plate: number; product?: ProductKey; kids: string[];
-    land: number; limit: number; plan: DevPlan; deal: JvDeal; eq: number; surplus: number; redev: boolean; contest?: NonNullable<GameState["cityPlans"]>[number] };
+    land: number; limit: number; plan: DevPlan; deal: JvDeal; eq: number; surplus: number; redev: boolean; spec: number; contest?: NonNullable<GameState["cityPlans"]>[number] };
   const cands: Cand[] = [];
-  // the middle spec, for every firm (7.22: a builder firm's drawn spec is no longer read)
+  // THE BONES ARE THE FIRM'S CHOICE, as they are the player's (2026-12-04,
+  // PARITY_PLAN.md). Every firm built the middle spec (7.22 retired a drawn
+  // one), so the town's stock and its tape held no building of any other
+  // quality: measured, seed 12007, all 600 cap prints in ten years were
+  // spec 0.5 and the cap grid's spec slope sat at exactly zero in every
+  // class — the market could not learn what a better building is worth,
+  // because it never saw one trade. Now a scheme that pencils at the market
+  // spec is priced at the other three tiers too, and the firm builds the one
+  // whose finished value most exceeds its cost (`tierProfit`) — the
+  // developer's profit, the same test the build desk shows the player. It
+  // starts from the market spec; a tier replaces it only on a strictly
+  // larger profit and the same access to a construction loan.
   const spec = 0.5;
   const lone = buildsWithoutBank(s, r);
   for (const bbl of sites) {
@@ -5125,7 +5136,7 @@ function firmDevReview(
       const lead = dominantOf(devMix(use));
       const plate = cityCoverage(use);
       // the study reads to the delivery date: the lead to the start, then the build (7.07)
-      const u = underwriteDevelopment(s, parcels, bbl, use, ds.floors, plate, landOv, spec, m.ltvMax, ds.product, PLAN_LEAD_M[lead]);
+      let u = underwriteDevelopment(s, parcels, bbl, use, ds.floors, plate, landOv, spec, m.ltvMax, ds.product, PLAN_LEAD_M[lead]);
       if (!u) continue;
       // B: its residual for the ground it would assemble; P: the holders' prices today
       // (assembled: the merged site's worth against every lot's price in the basis)
@@ -5133,13 +5144,24 @@ function firmDevReview(
       const B = redev ? ds.start - demolitionCost(rec, s) : kids.length || !ds.kids.length ? ds.start : ownSiteOnly(s, r, rec) ?? ds.start;
       const land = u.plan.landBasis;
       if (!(B - land >= 0)) continue;
+      let tierSpec = spec;
+      if (u.clears) {
+        let best = tierProfit(u.plan);
+        for (const t of BUILD_TIERS) {
+          if (t.spec === spec) continue;
+          const ut = underwriteDevelopment(s, parcels, bbl, use, ds.floors, plate, landOv, t.spec, m.ltvMax, ds.product, PLAN_LEAD_M[lead]);
+          if (!ut || !ut.clears || ut.financeable !== u.financeable) continue;
+          const p = tierProfit(ut.plan);
+          if (p > best) { best = p; u = ut; tierSpec = t.spec; }
+        }
+      }
       notePencil(s, r, bbl);
       if (!u.financeable && !lone) continue;
       if (u.plan.commitment > 0 && !deskWithRoom(s, r.id, u.plan.commitment)) { noteOpening(s, bbl, u.plan.basisTotal, u.plan.ltc, u.plan.landBasis); continue; }
       const deal = dealPartners(s, r, u.plan.equity, dealPitch(u.plan));
       const eq = u.plan.equity * deal.g;
       if (contest && !(B > (contest.contract?.limit ?? Infinity))) { raiseContract(s, contest, B); continue; }
-      cands.push({ bbl, rec, use, floors: ds.floors, plate, ...(ds.product ? { product: ds.product } : {}), kids, land, limit: B, plan: u.plan, deal, eq, surplus: B - land, redev, ...(contest ? { contest } : {}) });
+      cands.push({ bbl, rec, use, floors: ds.floors, plate, ...(ds.product ? { product: ds.product } : {}), kids, land, limit: B, plan: u.plan, deal, eq, surplus: B - land, redev, spec: tierSpec, ...(contest ? { contest } : {}) });
     } finally { s.merged = before; }
   }
   if (!cands.length) return;
@@ -5153,10 +5175,20 @@ function firmDevReview(
       noteOpening(s, c.bbl, c.plan.basisTotal, c.plan.ltc, c.land);
       continue;
     }
-    if (commitPlan(s, r, { bbl: c.bbl, rec: c.rec, use: c.use, floors: c.floors, plate: c.plate, spec, ltc: c.plan.ltc, kids: c.kids, land: c.land, limit: c.limit, sf: c.plan.sf * (c.plan.mix?.[dominantOf(devMix(c.use))] ?? 1), contest: c.contest, redev: c.redev }, r)) {
+    if (commitPlan(s, r, { bbl: c.bbl, rec: c.rec, use: c.use, floors: c.floors, plate: c.plate, spec: c.spec, ltc: c.plan.ltc, kids: c.kids, land: c.land, limit: c.limit, sf: c.plan.sf * (c.plan.mix?.[dominantOf(devMix(c.use))] ?? 1), contest: c.contest, redev: c.redev }, r)) {
       deployable -= c.eq;
     }
   }
+}
+/**
+ * WHAT A SCHEME MAKES ITS DEVELOPER — the build desk's profit line
+ * (ui/next/scheme.ts deskScheme reads this): the finished building's value
+ * at the exit yield (its stabilised NOI capitalised, as the plan's lender and
+ * land residual read it) less the money that goes in, land and all, and the
+ * income it forgoes while it lets. A firm ranks one site's tiers on it.
+ */
+export function tierProfit(p: DevPlan): number {
+  return p.exitYield > 0 ? p.stabNoi / (p.exitYield / 100) - p.basisTotal - (p.leaseUpForgone ?? 0) : -Infinity;
 }
 /** Its residual on the lot alone, when the scheme it priced assembles neighbours it will not buy now. */
 function ownSiteOnly(s: GameState, r: Rival, rec: ParcelRecord): number | undefined {

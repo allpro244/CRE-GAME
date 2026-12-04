@@ -2604,8 +2604,8 @@ export interface Econ {
    * indices are read off.
    */
   comps?: Partial<Record<BuiltClass, import("./tenantMarket").Comp[]>>;
-  /** The rent read's uncertainty (log variance) by class — tenantMarket.ts filteredReadOut. */
-  rentFilt?: Partial<Record<BuiltClass, { P: number }>>;
+  /** The rent read's uncertainty (log variance) by class — tenantMarket.ts filteredReadOut — and each quality band's (`bP`, filteredBandReadOut). */
+  rentFilt?: Partial<Record<BuiltClass, { P: number; bP?: number[] }>>;
   /** The concession package on offer, by class: every landlord's book (street and player) weighted by its feet to let (streetRolls.ts). */
   postedPkg?: Partial<Record<BuiltClass, number>>;
   /**

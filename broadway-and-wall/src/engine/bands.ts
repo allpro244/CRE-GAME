@@ -28,7 +28,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Econ, GameState } from "./types";
 import { BUILT_CLASSES } from "./types";
-import { bandReadOut } from "./tenantMarket";
+import { bandReadOut, filteredBandReadOut } from "./tenantMarket";
 import { GROSS_TURNOVER } from "./turnover";
 import {
   N_BANDS, bandCenter, overallScore, locationRentMult, plateRentMult,
@@ -141,7 +141,7 @@ export const bandRent = (bk: { prem: number[]; rent: number[] }, b: number) => b
  * occupied and vacancy are set (market.ts). Conserves: the bands' stock and
  * occupied always sum to the street's.
  */
-export function tickBands(e: Econ, k: BuiltClass) {
+export function tickBands(e: Econ, k: BuiltClass, month?: number) {
   const pSf = e.playerNow?.sf?.[k] ?? 0, pOcc = e.playerNow?.occ?.[k] ?? 0;
   const streetStock = Math.max(1, e.stock[k] - pSf);
   const streetOcc = Math.max(0, Math.min(streetStock, e.occupied[k] - pOcc));
@@ -290,8 +290,26 @@ export function tickBands(e: Econ, k: BuiltClass) {
   //    econ went to NaN. A stale swing now stays where it was set.
   const fresh = new Array<boolean>(N_BANDS).fill(false);
   if (k !== "multifamily" && e.streetRolls) {
+    // A BAND'S READ IS FILTERED LIKE THE CLASS'S (2026-12-04). It used to be
+    //    SET to the six-month mean of the band's comps — one deal in a thin
+    //    top band was the band's whole market, so a single lease-up signed
+    //    at a deep package marked every building at that score down with it:
+    //    measured, seed 12007 at year 10, the top shop band read 0.32 of its
+    //    premium and the top flat-adjacent office bands 0.83, and a Trophy
+    //    shed let for 4% more than a Standard one where its premium says 13%.
+    //    Now each month's signings in a band move its swing by how much
+    //    evidence they are (filteredBandReadOut, the class read's own gain);
+    //    a band with deals in the window but none this month keeps its swing
+    //    and is still re-centred with the rest.
     const ro = bandReadOut(e, k, N_BANDS);
-    for (let b = 0; b < N_BANDS; b++) { const v = ro[b]; if (v !== undefined && v > 0) { bk.rent[b] = Math.max(0.2, v); fresh[b] = true; } }
+    const fr = month !== undefined ? filteredBandReadOut(e, k, month, N_BANDS, bk.rent) : null;
+    for (let b = 0; b < N_BANDS; b++) {
+      const v = ro[b];
+      if (!(v !== undefined && v > 0)) continue;
+      const f = fr ? fr[b] : v;
+      if (f !== undefined && f > 0) bk.rent[b] = Math.max(0.2, f);
+      fresh[b] = true;
+    }
   } else {
     const px = k === "multifamily" ? e.flatBands?.px : undefined;
     for (let b = 0; b < N_BANDS; b++) {

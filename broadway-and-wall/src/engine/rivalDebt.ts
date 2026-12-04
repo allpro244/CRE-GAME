@@ -469,9 +469,31 @@ export function originateRow(
  * it on the same desks (renewRow already charged it).
  */
 export function streetLoanCost(row: CityLoan, borrowed: number, refiBalance = 0): number {
-  const p = productById(row.product ?? "harbor");
+  return productCost(row.product, borrowed, refiBalance);
+}
+/** streetLoanCost's arithmetic for a loan on `product`. */
+function productCost(product: string | undefined, borrowed: number, refiBalance = 0): number {
+  const p = productById(product ?? "harbor");
   const base = Math.max(borrowed, refiBalance);
   return Math.round(borrowed * (p?.points ?? 0) + refiBalance * REFI_FEE) + (p?.floating ? capPremiumOn(base) : 0);
+}
+
+/**
+ * WHAT A NEW LOAN WILL COST AT THE TABLE, asked before it is written: the
+ * desk originateRow would put it with (pickDesk, on the same reads) and that
+ * desk's points and cap (streetLoanCost). Reads the books, writes nothing. A
+ * firm's closing pays it out of the account (rivals.ts rivalBuys), so a test
+ * of whether the firm can close counts it (rivals.ts closingFinance).
+ */
+export function originationCost(
+  s: GameState, r: Rival, bbl: string, borrowed: number, value: number, noiYr: number,
+  o: { klass?: string; stab?: StabView; condition?: string } = {},
+): number {
+  const amount = Math.round(borrowed);
+  if (!(amount > 0)) return 0;
+  const old = s.cityLoans?.[bbl];
+  const total = (old && old.obligorId === r.id ? old.balance : 0) + amount;
+  return productCost(pickDesk(s, r.id, total, Math.max(value, total), noiYr, o).product, borrowed);
 }
 
 /**

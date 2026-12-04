@@ -3008,9 +3008,17 @@ function classHazard(s: GameState, parcels: ParcelTable, cls: string): number {
  * of taking it now beats the surplus of its next bid times the chance the
  * building is still there next month (κ = e^-h). Otherwise it comes back on
  * its own line. It walks only at its horizon with your number past W — there
- * is no walk for asking. A firm that could not close at your number stands
- * at its own. Null when there is no firm to ask or no round to price the deed
- * (a leased fee): the caller leaves the bid where it stands.
+ * is no walk for asking. Null when there is no firm to ask or no round to
+ * price the deed (a leased fee): the caller leaves the bid where it stands.
+ *
+ * IT NAMES ONLY A NUMBER IT CAN CLOSE AT (rivalCanClose, the test the
+ * signing puts it through: acceptSaleOffer, acceptBid). A firm that could
+ * not close at your number, or at the number its line comes back with,
+ * stands at its opening b0 if it can close there, and otherwise where it
+ * stands (null). Only the take was tested: seed 777 (test/bid-counter),
+ * Prosper Ridge Group, $2,656 short of closing its own $725K offer, came
+ * back at $725,541 on the player's counter, and the player who accepted was
+ * told it could not fund the close.
  */
 function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: string, b0: number, t0: number, a: number): BuyerMove | null {
   const h = s.holdings[bbl];
@@ -3024,9 +3032,11 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
     b0, t0, Tb: chaseEnds(s, r, t0), h: classHazard(s, parcels, rec.class),
   };
   const mv = buyerAnswer(bk, s.month, a);
-  if (mv.kind === "accept" && !today.canClose) return { kind: "counter", price: b0 };
-  if (mv.kind === "counter") return { kind: "counter", price: Math.max(b0, mv.price) };
-  return mv;
+  if (mv.kind === "walk") return mv;
+  const px = mv.kind === "accept" ? a : Math.max(b0, mv.price);
+  const canClose = (p: number) => p === a ? today.canClose : rivalCanClose(s, parcels, r, rec, p);
+  if (canClose(px)) return mv.kind === "accept" ? mv : { kind: "counter", price: px };
+  return px !== b0 && canClose(b0) ? { kind: "counter", price: b0 } : null;
 }
 
 /** Your opening counter on the screen: your own ask when it is over their number, or one tick over it. */

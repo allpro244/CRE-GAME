@@ -9,21 +9,29 @@
 // actions.ts ownerAnswersCall, on the "calls" stream; who is rung is
 // offmarket.ts deskCalls, on "reach".
 //
-// PR12a: a firm and a private holder who has not listed (an approach). The
-// tape (12b) and quiet firm-to-firm sales (12c) follow on the same pieces.
+// PR12a: a firm and a private holder who has not listed (an approach).
+// PR12b: every firm on the town's tape (reviewTape). Quiet firm-to-firm
+// sales (12c) follow on the same pieces.
 
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
-import type { GameState, Negotiation, NegOffer, PartyRef, Rival } from "./types";
+import type { GameState, Listing, Negotiation, NegOffer, PartyRef, Rival } from "./types";
 import { mindOf } from "./firmMind";
-import { marketAppraisal, resolveRec } from "./value";
+import { marketAppraisal, noiYr, resolveRec } from "./value";
 import {
-  bidAt, buyerAnswer, negId, ownerAnswer, partyKey, postedOpening, standing, tapeHazard, tickDown,
-  type BuyerBook, type OwnerBid,
+  bidAt, buyerAnswer, negId, ownerAnswer, partyKey, postedOpening, sellerAnswer, sellerTarget, sellerWalkAway, standing, tapeHazard, tickDown, tickUp,
+  type BuyerBook, type OwnerBid, type SellerBook, type SellerMove, type StandingBid,
 } from "./negotiation";
-import { affordable, dealView, equityNeed, equityRoom, type DealView } from "./propmarket";
-import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, rivalBuys } from "./rivals";
+import {
+  affordable, bidRound, dealView, equityNeed, equityRoom, impliedCap, landBidRound, listingReserve, noteLandRoundFailed, noteRoundClosed, noteRoundFailed,
+  shortSaleFloor, withRoomMemo, type Bid, type DealView,
+} from "./propmarket";
+import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, ownerOf, rivalBuys, rivalCanClose, tie } from "./rivals";
 import { ownerAnswersCall, OWNER_ROOM } from "./actions";
-import { approachLive, CLOSE_WINDOW_M, DEPOSIT_PCT, pFail } from "./acquire";
+import { approachLive, CLOSE_WINDOW_M, DEPOSIT_PCT, lastMonthOf, mirrorTalk, notePsa, pFail, sellerOf, strikeDeal } from "./acquire";
+import { spendable } from "./credit";
+import { isCivicLand } from "./demand";
+import { settleReoSale } from "./lenders";
+import { PREMARKET_M } from "./beliefs";
 import { holderOf } from "./owners";
 import { ownerFirm } from "./firms";
 import { deskCalls, type DeskCall } from "./offmarket";
@@ -163,11 +171,22 @@ export function settle(
   return { kept: cur.sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0)), dropped };
 }
 
-/** A firm's talks that are over are let go; an approach ends with its talk (its door is on the firm). Mutates `s`. */
+/**
+ * A firm's talks that are over are let go; an approach ends with its talk
+ * (its door is on the firm). A firm that walked from a listing keeps its talk
+ * while the same listing lives: past its limit it is out for the listing's
+ * life, and one that walked for a pursuit resumes on the same line (as the
+ * player's, acquire.ts pruneNegs) — so a walk is not a way to reset a line.
+ * Mutates `s`.
+ */
 export function pruneFirmNegs(s: GameState): void {
   if (!s.negs) return;
   for (const [id, n] of Object.entries(s.negs)) {
     if (n.buyer.k !== "firm" || n.state === "open") continue;
+    if (n.state === "walked" && n.via === "listing") {
+      const li = s.listings.find((l) => l.bbl === n.bbl);
+      if (li && li.listedM <= n.t0 && li.expiresM > s.month) continue;
+    }
     delete s.negs[id];
   }
   if (!Object.keys(s.negs).length) delete s.negs;
@@ -262,7 +281,11 @@ function serviceApproach(s: GameState, parcels: ParcelTable, n: Negotiation): vo
   const t = s.month, bbl = n.bbl;
   const r = rivalById(s, (n.buyer as { id: string }).id);
   if (!r || r.failedM !== undefined || !n.priv) { delete s.negs![n.id]; return; }
-  if (s.listings.some((l) => l.bbl === bbl)) { endTalk(s, n, "expired", "situation"); return; }
+  // THE DEED LISTED (step 5 PR12b): the talk goes onto the tape in place. The
+  // firm meets the listing on its own line (its opening and horizon are
+  // kept); the seller's line now runs from the ask it posted to its term.
+  const li = s.listings.find((l) => l.bbl === bbl);
+  if (li) { toListingTalk(s, n, li); return; }
   const held = holderOf(s, parcels, bbl);
   if (ownerFirm(s, bbl) !== null || !held || held.id !== (n.seller as { id: string }).id) { endTalk(s, n, "sold-elsewhere"); return; }
   if ((s.holderExit?.[held.id] ?? -Infinity) >= n.openedM) { endTalk(s, n, "expired", "situation"); return; }
@@ -445,4 +468,500 @@ function nearYou(s: GameState, parcels: ParcelTable, district: string | undefine
   if (!district) return false;
   for (const b of Object.keys(s.holdings)) if (resolveRec(parcels, s, b)?.district === district) return true;
   return false;
+}
+
+// ------------------------------------------------------------------ the tape: every firm in talks with every seller (PR12b)
+
+/**
+ * AN APPROACH ON A DEED THAT HAS LISTED goes onto the tape in place (design
+ * §4.6): the seller's line is now its listing's, from the ask it posted this
+ * month to its last month on the market; the firm keeps its opening and its
+ * horizon (openedM, priv.b0), so it meets the listing on its own line. Its
+ * standing offers stand: the owner's number is now its posted ask. Mutates `n`.
+ */
+function toListingTalk(s: GameState, n: Negotiation, li: Listing): void {
+  n.via = "listing";
+  n.clock = "listing";
+  n.t0 = s.month;
+  n.A0 = li.ask;
+  n.T = lastMonthOf(s, li);
+  if (li.sellerId) n.seller = { k: "firm", id: li.sellerId };
+  else if (li.receiverFor) n.seller = { k: "lender", id: li.receiverFor };
+  n.offers = n.offers.filter((o) => o.by === "buyer");
+}
+
+/** The open firm talks on a listing with a standing offer made this month (the street the seller holds). */
+function firmTalksOn(s: GameState, bbl: string): Negotiation[] {
+  const t = s.month;
+  const out: Negotiation[] = [];
+  for (const n of Object.values(s.negs ?? {})) {
+    if (n.bbl !== bbl || n.via !== "listing" || n.buyer.k !== "firm" || n.state !== "open") continue;
+    const b = standing(n, "buyer");
+    if (b && b.m === t) out.push(n);
+  }
+  return out.sort((x, y) => (x.id < y.id ? -1 : 1));
+}
+
+/**
+ * THE STREET'S STANDING OFFERS ON A LISTING THIS MONTH, as the seller weighs
+ * them (step 5 PR12b): each firm in talks with an offer made at this month's
+ * review, with its own record (pFail) and earnest money. What the player's
+ * number is weighed against (acquire.ts negotiate, sellerNeeds). Read only.
+ */
+export function firmOffersOn(s: GameState, bbl: string): StandingBid[] {
+  return firmTalksOn(s, bbl).map((n) => {
+    const price = standing(n, "buyer")!.price;
+    return { id: n.id, price, pFail: pFail(s, partyKey(n.buyer)), deposit: Math.round(price * DEPOSIT_PCT) };
+  });
+}
+
+/** The best standing offer a firm has made on the deed this month (O), which firm, and how many firms are in talks. Read only. */
+export function standingTop(s: GameState, bbl: string): { price: number; firmId?: string; n: number } {
+  const xs = firmTalksOn(s, bbl);
+  let price = 0, firmId: string | undefined;
+  for (const n of xs) {
+    const p = standing(n, "buyer")!.price;
+    if (p > price) { price = p; firmId = (n.buyer as { id: string }).id; }
+  }
+  return { price, firmId, n: xs.length };
+}
+
+/**
+ * WHAT THE PLAYER SEES OF THE STREET ON A DEED (the offer desk's competition
+ * row): each firm in talks — its name, its standing offer, how long it has
+ * been in talks, and the state of its talk, with the public reason when it
+ * walked. Never its walk-away or its horizon (priv). Read only.
+ */
+export function streetView(s: GameState, bbl: string): { firms: { id: string; name: string; offer: number | null; sinceM: number; state: Negotiation["state"]; why?: Negotiation["why"] }[]; best: number | null } {
+  const firms: { id: string; name: string; offer: number | null; sinceM: number; state: Negotiation["state"]; why?: Negotiation["why"] }[] = [];
+  let best: number | null = null;
+  for (const n of Object.values(s.negs ?? {})) {
+    if (n.bbl !== bbl || n.buyer.k !== "firm" || (n.via !== "listing" && n.via !== "approach")) continue;
+    const r = rivalById(s, n.buyer.id);
+    const offer = n.state === "open" ? standing(n, "buyer")?.price ?? null : null;
+    if (offer !== null && (best === null || offer > best)) best = offer;
+    firms.push({ id: n.buyer.id, name: r?.name ?? "a firm", offer, sinceM: n.openedM, state: n.state, ...(n.why ? { why: n.why } : {}) });
+  }
+  firms.sort((x, y) => (y.offer ?? -1) - (x.offer ?? -1) || (x.id < y.id ? -1 : 1));
+  return { firms, best };
+}
+
+/**
+ * A NUMBER SIGNED UNDER THE OLD BEST AND FINAL (a save from before PR12b):
+ * a firm whose number beat the player's final signed at it and closes at
+ * the next round if it still can — honoured once, as the contract it was,
+ * and then gone (nothing writes Listing.final any more). Mutates `s`.
+ */
+function honourLegacyFinals(s: GameState, parcels: ParcelTable): void {
+  const sold = new Set<string>();
+  for (const li of s.listings ?? []) {
+    const f = li.final;
+    if (!f) continue;
+    delete li.final;
+    if (f.firmId === undefined || f.px === undefined || f.lost === undefined || f.m < s.month - 1) continue;
+    const r = rivalById(s, f.firmId);
+    const rec = resolveRec(parcels, s, li.bbl);
+    if (!r || !rec) continue;
+    const buyer = rivalCanClose(s, parcels, r, rec, f.px) ? rivalBuys(s, parcels, rec, f.px, r) : null;
+    notePsa(s, `firm:${f.firmId}`, buyer !== r);
+    if (buyer) { (s.lastTradeM ??= {})[li.bbl] = s.month; settleReoSale(s, li, f.px); sold.add(li.bbl); }
+  }
+  if (sold.size) s.listings = s.listings.filter((l) => !sold.has(l.bbl));
+}
+
+/** One listing as the month's review reads it. */
+interface TapeRoom {
+  li: Listing; rec: ParcelRecord; building: boolean;
+  bids: Bid[]; n: number; view: DealView | null;
+  /** the seller's floor F and line book this month */
+  F: number; T: number;
+}
+
+/** A seller's answer to the offers on its listing this month, with whose they are. */
+interface TapeAnswer {
+  ans: { moves: SellerMove[]; expired: boolean };
+  /** bid id -> its talk (the player's included) */
+  talks: Map<string, Negotiation>;
+  /** bid id -> the seller's walk-away to that buyer (L_i) */
+  L: Map<string, number>;
+}
+
+/**
+ * THE MONTH'S REVIEW OF THE TAPE (step 5 PR12b; replaces the sealed round and
+ * the best and final, actions.ts tickListingAbsorption). Every firm that would
+ * and could buy a listing (propmarket.ts bidRound / landBidRound: its mandate,
+ * its limit, its cheque) is in talks with the seller, on the one rulebook the
+ * player's talk runs on:
+ *  A. each firm moves on its own line (firmMove): it takes the seller's
+ *     standing ask when its line reaches it, or stands at its line's next
+ *     point; bids never fall; past its horizon (its planning year, never past
+ *     the seller's last month) with the ask over its walk-away it walks. A
+ *     firm out of the room this month (no plan, no money, no place) makes no
+ *     offer: a seller holds a buyer to proof of funds each month [D].
+ *  B. each seller answers every standing offer at once (negotiation.ts
+ *     sellerAnswer) — the firms' and the player's, each on its own line, each
+ *     weighed by its buyer's record: it takes the best when it reaches that
+ *     buyer's next ask, or in its last month its walk-away max(F, O); it
+ *     counters the rest.
+ *  C. the accepts are settled across listings: a firm keeps those its places
+ *     and equity carry, by surplus; the rest are walks for a pursuit with more
+ *     surplus, and those sellers answer again without it (settle).
+ *  D. the deals close in deed order (rivals.ts rivalBuys; the player's by a
+ *     contract with earnest money, acquire.ts strikeDeal).
+ *  E. every counter is posted; an unsold listing's offers go on the cap tape
+ *     as evidence of what the street pays.
+ * There is no sealed round, no shade lift, no best-and-final call and no ask
+ * cut on a failed round: firms reach their line's top by their horizon or the
+ * seller's last month, so deals bunching at the deadline is emergent. Draws
+ * nothing, but for a half-built lot, which keeps its old path (rivalBuys with
+ * no named buyer). Mutates `s`.
+ */
+export function reviewTape(s: GameState, parcels: ParcelTable): void {
+  const t = s.month;
+  honourLegacyFinals(s, parcels);
+  // talks on a listing that has gone (withdrawn, lapsed, sold off the tape) end with it
+  const listed = new Map(s.listings.map((l) => [l.bbl, l]));
+  for (const n of Object.values(s.negs ?? {})) {
+    if (n.buyer.k === "firm" && n.via === "listing" && n.state === "open" && !listed.has(n.bbl)) endTalk(s, n, "expired", "situation");
+  }
+  const hz = classHazards(s, parcels);
+  const drop = new Set<string>();
+  const halfBuilt: { li: Listing; rec: ParcelRecord }[] = [];
+  const rooms = new Map<string, TapeRoom>();
+
+  // ---- A. the rooms, and each firm's move
+  withRoomMemo(() => {
+    for (const li of s.listings) {
+      const rec = resolveRec(parcels, s, li.bbl);
+      if (!rec || isCivicLand(s, li.bbl)) { drop.add(li.bbl); continue; }
+      // a deed under contract to you is not on the market; a first look is yours alone
+      if (s.talks?.[li.bbl]?.agreed) continue;
+      if (li.earlyUntilM !== undefined && t < li.earlyUntilM) continue;
+      const building = rec.class !== "land" && rec.bldgArea > 0;
+      if (!building && li.halfBuilt) { halfBuilt.push({ li, rec }); continue; }
+      const appr = marketAppraisal(s, rec, li.bbl, gradeOf(s, rec), parcels);
+      // AN UNDERWATER SELLER'S FLOOR IS ITS LENDER'S, re-read each month
+      // (propmarket.ts shortSaleFloor): as the market or the building moves,
+      // so does what the lender takes instead of foreclosing.
+      if (building && li.reserve !== undefined && li.reserve > 0) {
+        const firm = ownerOf(s, li.bbl);
+        const floor = firm ? shortSaleFloor(s, firm, rec, li.bbl, appr, noiYr(rec, s.econ, gradeOf(s, rec))) : undefined;
+        if (floor !== undefined && floor < li.reserve) li.reserve = Math.round(floor / 1000) * 1000;
+      }
+      // ρ, the seller's read of what the market pays: struck at its first review, the same for every buyer
+      li.read ??= Math.round(appr > 0 ? appr : li.ask);
+      const rd = building ? bidRound(s, parcels, rec, li) : { ...landBidRound(s, parcels, rec, li), view: null };
+      const room: TapeRoom = { li, rec, building, bids: rd.bids, n: rd.n, view: rd.view, F: listingReserve(li), T: lastMonthOf(s, li) };
+      rooms.set(li.bbl, room);
+      const rhoF = appr > 0 ? appr : li.read;
+      const h = hz(rec.class);
+      const inRoom = new Set<string>();
+      for (const b of rd.bids) {
+        inRoom.add(b.r.id);
+        firmOnListing(s, room, b, rhoF, h);
+      }
+      // an absent firm makes no offer this month; at its horizon it walks
+      for (const n of Object.values(s.negs ?? {})) {
+        if (n.bbl !== li.bbl || n.via !== "listing" || n.buyer.k !== "firm" || n.state !== "open" || inRoom.has(n.buyer.id)) continue;
+        const r = rivalById(s, n.buyer.id);
+        if (!r) { endTalk(s, n, "expired", "situation"); continue; }
+        if (t >= Math.min(chaseEnds(s, r, n.openedM), n.T)) endTalk(s, n, "walked", dealRoom(s, r, li.bbl) <= 0 ? "pursuit" : "past-limit");
+      }
+    }
+  });
+
+  // ---- B. each seller's answer
+  const out = new Set<string>();
+  const answers = new Map<string, TapeAnswer>();
+  const answer = (bbl: string): TapeAnswer | null => {
+    const rm = rooms.get(bbl);
+    if (!rm) return null;
+    const a = sellerReview(s, parcels, rm, out);
+    answers.set(bbl, a);
+    return a;
+  };
+  const acceptOf = (bbl: string): Accept | null => {
+    const a = answer(bbl);
+    const m = a?.ans.moves.find((x) => x.kind === "accept");
+    if (!a || !m) return null;
+    const n = a.talks.get(m.id)!;
+    if (n.buyer.k !== "firm") return null;
+    const r = rivalById(s, n.buyer.id);
+    const rm = rooms.get(bbl)!;
+    if (!r) return null;
+    const v = rm.view ?? chequeView(s, rm.rec, bbl, m.price);
+    return { firmId: r.id, key: bbl, price: m.price, surplus: (n.priv?.W ?? m.price) - m.price, equity: v ? equityNeed(v, r, m.price) : m.price };
+  };
+  const playerAccept = (bbl: string): number | null => {
+    const a = answers.get(bbl);
+    const m = a?.ans.moves.find((x) => x.kind === "accept");
+    return m && a!.talks.get(m.id)?.buyer.k === "player" ? m.price : null;
+  };
+  let pending: Accept[] = [];
+  for (const bbl of [...rooms.keys()].sort()) { const x = acceptOf(bbl); if (x) pending.push(x); }
+
+  // ---- D (the player's). A standing offer of yours the seller's line reached is a contract: you post the
+  // earnest money now (acquire.ts strikeDeal). If you cannot, the seller answers again without you.
+  const signed = new Set<string>();
+  for (const bbl of [...rooms.keys()].sort()) {
+    const px = playerAccept(bbl);
+    if (px === null) continue;
+    if (signPlayer(s, parcels, rooms.get(bbl)!, px)) { signed.add(bbl); continue; }
+    out.add(`player|${bbl}`);
+    pending = pending.filter((a) => a.key !== bbl);
+    const again = acceptOf(bbl);
+    if (again) pending.push(again);
+  }
+
+  // ---- C and D. settle the firms' accepts, then close them in deed order
+  const capsFor = () => {
+    const caps = new Map<string, { k: number; eq: number }>();
+    return (id: string) => {
+      let c = caps.get(id);
+      if (!c) { const r = rivalById(s, id)!; c = { k: dealRoom(s, r), eq: equityRoom(s, parcels, r) }; caps.set(id, c); }
+      return c;
+    };
+  };
+  const rerun = (key: string, o: Set<string>) => {
+    for (const x of o) out.add(x);
+    if (signed.has(key)) return null;
+    return acceptOf(key);
+  };
+  const sold = new Map<string, number>();
+  const walked: Accept[] = [];
+  for (let pass = 0; pending.length && pass < 1_000; pass++) {
+    const st = settle(pending.filter((a) => !signed.has(a.key)), capsFor(), rerun);
+    walked.push(...st.dropped);
+    pending = [];
+    for (const a of st.kept) {
+      if (closeOnTape(s, parcels, rooms.get(a.key)!, a)) { sold.set(a.key, a.price); continue; }
+      // void: the cheque did not clear a test the room does not see; nothing was signed
+      out.add(`${a.firmId}|${a.key}`);
+      const again = acceptOf(a.key);
+      if (again) pending.push(again);
+    }
+  }
+  for (const d of walked) {
+    const n = s.negs?.[negId(d.key, { k: "firm", id: d.firmId })];
+    if (n && n.state === "open") endTalk(s, n, "walked", "pursuit");
+  }
+
+  // ---- E. counters, and the street's evidence on the deeds that did not sell
+  for (const [bbl, rm] of rooms) {
+    if (sold.has(bbl) || signed.has(bbl)) continue;
+    const a = answers.get(bbl);
+    if (!a) continue;
+    if (a.ans.expired) {
+      for (const n of a.talks.values()) if (n.buyer.k === "firm") endTalk(s, n, "expired");
+      continue;
+    }
+    for (const m of a.ans.moves) {
+      if (m.kind !== "counter") continue;
+      const n = a.talks.get(m.id);
+      if (!n || n.state !== "open") continue;
+      const o = { m: t, by: "seller" as const, price: m.price, ...(m.final ? { final: true as const } : {}) };
+      if (n.buyer.k === "firm") { postStanding(n, o); continue; }
+      // your talk: the seller's word this month, on the desk
+      if (standing(n, "seller")?.m === t) continue;
+      n.offers = [...n.offers, o];
+      const top = standingTop(s, bbl);
+      const seller = s.talks?.[bbl] ? { kind: s.talks[bbl].sellerKind, name: s.talks[bbl].sellerName } : sellerOf(s, parcels, bbl);
+      mirrorTalk(s, n, seller, `${seller.name.charAt(0).toUpperCase()}${seller.name.slice(1)} came back at ${money(m.price)}${m.final ? ", final" : ""}.`
+        + (top.n ? ` ${top.n} firm${top.n === 1 ? "" : "s"} in talks; best standing offer ${money(top.price)}.` : ""));
+    }
+    // a listing still being shown to its broker's own clients has not been to market (beliefs.ts PREMARKET_M)
+    if (rm.li.listedM !== undefined && t - rm.li.listedM < PREMARKET_M) continue;
+    const room = standingRoom(s, rm);
+    if (!room.bids.length) continue;
+    if (rm.building) noteRoundFailed(s, parcels, rm.rec, rm.li, room);
+    else noteLandRoundFailed(s, rm.rec, rm.li, room);
+  }
+
+  // ---- half-built lots: today's path (the builders' residual at the ask)
+  for (const { li, rec } of halfBuilt) {
+    const buyer = rivalBuys(s, parcels, rec, li.ask);
+    if (!buyer) continue;
+    sold.set(li.bbl, li.ask);
+    afterSale(s, parcels, li, rec, buyer, li.ask);
+  }
+
+  if (sold.size || drop.size) s.listings = s.listings.filter((l) => !sold.has(l.bbl) && !drop.has(l.bbl));
+  pruneFirmNegs(s);
+}
+
+/**
+ * ONE FIRM IN THE ROOM OF ONE LISTING, its move this month (reviewTape A).
+ * Its talk is the one it has on this listing — resumed on the same line if
+ * it walked for a pursuit, none at all if it walked past its limit (out for
+ * the listing's life) — or a new one opened today at the room's shaded bid
+ * (propmarket.ts shadedBid: the opening, design §3.6). Its walk-away is its
+ * number and its cheque today, never under its opening (PR9). Mutates `s`.
+ */
+function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: number): void {
+  const t = s.month, li = rm.li, r = b.r;
+  const id = negId(li.bbl, firmParty(r));
+  let n = s.negs?.[id];
+  // this listing's talk: one opened on it, or an approach carried onto it (its line starts at the listing)
+  const ours = n && n.via === "listing" && n.t0 >= (li.listedM ?? -Infinity);
+  if (n && ours && n.state === "walked" && n.why === "past-limit") return;
+  if (n && ours && n.state === "walked") { n.state = "open"; delete n.why; }
+  if (!n || !ours || n.state !== "open") {
+    n = {
+      id, bbl: li.bbl, via: "listing", buyer: firmParty(r), seller: { k: "holder", id: "owner" },
+      openedM: t, t0: t, T: rm.T, clock: "listing", A0: li.ask, offers: [], state: "open",
+      priv: { F: rm.F, L: rm.F, G: rm.F, b0: b.bid },
+    };
+    if (li.sellerId) n.seller = { k: "firm", id: li.sellerId };
+    else if (li.receiverFor) n.seller = { k: "lender", id: li.receiverFor };
+    else n.seller = { k: "holder", id: li.holder ?? "owner" };
+    (s.negs ??= {})[id] = n;
+  }
+  n.T = Math.max(n.T, li.expiresM - 1);
+  const p = (n.priv ??= { F: rm.F, L: rm.F, G: rm.F });
+  const b0 = p.b0 ?? b.bid;
+  p.b0 = b0;
+  // a firm never goes under a number it has put in (PR9): its walk-away is
+  // its number and cheque today, but never under its opening or its standing offer
+  const W = Math.max(firmW(b), b0, standing(n, "buyer")?.price ?? 0);
+  const Tb = chaseEnds(s, r, n.openedM);
+  p.W = W; p.Tb = Tb; p.rho = rhoF;
+  if (standing(n, "buyer")?.m === t) return;
+  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h });
+  // the seller's word to this firm: its counter, never over the ask it posts to everybody
+  const a = Math.min(standing(n, "seller")?.price ?? Infinity, li.ask);
+  const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T);
+  if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); return; }
+  postStanding(n, { m: t, by: "buyer", price: mv.price });
+}
+
+/**
+ * THE SELLER'S REVIEW OF ITS LISTING (reviewTape B): every standing offer it
+ * holds this month — each firm in talks that made one, and yours if your talk
+ * is open and you could post the earnest money on it (strikeDeal: you can
+ * only sign what you can put money behind) — weighed at once. Each offer is
+ * answered on its buyer's own line (its t0, and its walk-away max(F, O_i)
+ * when another's bid has gone over the ask: acquire.ts negotiate), and never
+ * over the counter that buyer already holds or the ask posted to everybody.
+ * Read only (`out`: buyers already out of this deed this month).
+ */
+function sellerReview(s: GameState, parcels: ParcelTable, rm: TapeRoom, out: Set<string>): TapeAnswer {
+  const t = s.month, li = rm.li, bbl = li.bbl;
+  const talks = new Map<string, Negotiation>();
+  const raw: { n: Negotiation; price: number; pFail: number }[] = [];
+  for (const n of firmTalksOn(s, bbl)) {
+    if (out.has(`${(n.buyer as { id: string }).id}|${bbl}`)) continue;
+    raw.push({ n, price: standing(n, "buyer")!.price, pFail: pFail(s, partyKey(n.buyer)) });
+  }
+  const yours = s.negs?.[negId(bbl, { k: "player" })];
+  const yb = yours && yours.via === "listing" && yours.state === "open" && s.talks?.[bbl] && !s.talks[bbl].agreed ? standing(yours, "buyer") : null;
+  if (yours && yb && !out.has(`player|${bbl}`) && spendable(s, parcels).total >= Math.round(yb.price * DEPOSIT_PCT)) {
+    raw.push({ n: yours, price: yb.price, pFail: pFail(s, "player") });
+  }
+  const L = new Map<string, number>();
+  const bids: StandingBid[] = raw.map((x) => {
+    let O = 0;
+    for (const y of raw) if (y !== x) O = Math.max(O, y.price);
+    const Li = sellerWalkAway(rm.F, O > 0 ? O : null);
+    L.set(x.n.id, Li);
+    talks.set(x.n.id, x.n);
+    const said = standing(x.n, "seller")?.price;
+    return {
+      id: x.n.id, price: x.price, pFail: x.pFail, deposit: Math.round(x.price * DEPOSIT_PCT),
+      counter: Math.min(said ?? Infinity, tickUp(Math.max(li.ask, Li))),
+      line: { A0: Math.max(x.n.A0, Li), t0: x.n.t0 },
+    };
+  });
+  const book: SellerBook = { A0: li.ask, t0: li.listedM ?? t, T: rm.T, F: rm.F, rho: li.read ?? li.ask };
+  const ans = sellerAnswer(book, t, bids);
+  for (const [id, n] of talks) if (n.buyer.k === "firm" && n.priv) {
+    const Li = L.get(id)!;
+    n.priv.F = rm.F; n.priv.L = Li; n.priv.G = sellerTarget(Li, book.rho);
+  }
+  return { ans, talks, L };
+}
+
+/** The room as the street stood this month: each firm in it at its standing offer (the evidence the cap tape keeps). */
+function standingRoom(s: GameState, rm: TapeRoom): { bids: Bid[]; n: number; view: DealView | null } {
+  const bids: Bid[] = [];
+  for (const b of rm.bids) {
+    const n = s.negs?.[negId(rm.li.bbl, firmParty(b.r))];
+    const o = n && n.state === "open" ? standing(n, "buyer") : null;
+    if (o && o.m === s.month) bids.push({ ...b, bid: o.price });
+  }
+  bids.sort((x, y) => y.bid - x.bid);
+  return { bids, n: rm.n, view: rm.view };
+}
+
+/** Your standing offer, taken: a contract with earnest money posted today (acquire.ts strikeDeal). Mutates `s`. */
+function signPlayer(s: GameState, parcels: ParcelTable, rm: TapeRoom, px: number): boolean {
+  const bbl = rm.li.bbl;
+  const t0 = s.talks?.[bbl];
+  const seller = t0 ? { kind: t0.sellerKind, name: t0.sellerName } : sellerOf(s, parcels, bbl);
+  const struck = strikeDeal(s, parcels, bbl, px, seller, rm.rec.address);
+  if (struck.err) return false;
+  const n = s.negs?.[negId(bbl, { k: "player" })];
+  if (n) {
+    n.state = "psa";
+    n.psa = { price: px, deposit: s.talks?.[bbl]?.deposit ?? 0, signedM: s.month, closeByM: s.talks?.[bbl]?.closeByM ?? s.month + CLOSE_WINDOW_M };
+  }
+  s.news.unshift({
+    q: s.month, kind: "deal",
+    text: `${seller.name.charAt(0).toUpperCase()}${seller.name.slice(1)} took your standing offer of ${money(px)} on ${rm.rec.address}. Under contract; fund it.`,
+  });
+  return true;
+}
+
+/** A firm's accept on the tape, closed (rivals.ts rivalBuys), with the record and the news. False when the cheque did not clear. Mutates `s`. */
+function closeOnTape(s: GameState, parcels: ParcelTable, rm: TapeRoom, a: Accept): boolean {
+  const r = rivalById(s, a.firmId);
+  if (!r) return false;
+  const { li, rec } = rm;
+  const room = standingRoom(s, rm);
+  const askCap = rm.view ? impliedCap(s, rec, li.bbl, li.ask, rm.view.cond, rm.view.condIdx, parcels) : null;
+  const buyer = rivalBuys(s, parcels, rec, a.price, r);
+  if (!buyer) return false;
+  if (rm.building) noteRoundClosed(s, li.bbl, room, askCap);
+  const won = s.negs?.[negId(li.bbl, firmParty(r))];
+  if (won) endTalk(s, won, "closed");
+  afterSale(s, parcels, li, rec, buyer, a.price);
+  return true;
+}
+
+/** After a firm buys a listing: the trade stamped, a receiver's book settled, the other talks over, and the news that is about you. Mutates `s`. */
+function afterSale(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord, buyer: Rival, px: number): void {
+  (s.lastTradeM ??= {})[li.bbl] = s.month;
+  settleReoSale(s, li, px);
+  for (const o of Object.values(s.negs ?? {})) {
+    if (o.bbl === li.bbl && o.buyer.k === "firm" && o.state === "open") endTalk(s, o, "sold-elsewhere");
+  }
+  const talk = s.talks?.[li.bbl];
+  if (talk && !talk.agreed) {
+    const yours = s.negs?.[negId(li.bbl, { k: "player" })];
+    if (yours) yours.state = "sold-elsewhere";
+    delete s.talks![li.bbl];
+    if (!Object.keys(s.talks!).length) delete s.talks;
+    s.beaten = s.beaten ?? [];
+    s.beaten.unshift({ bbl: li.bbl, firmId: buyer.id, firm: buyer.name, m: s.month, yours: talk.yourPrice, theirs: px });
+    if (s.beaten.length > 24) s.beaten.length = 24;
+    const beatBefore = (s.street?.[buyer.id]?.beats ?? 0);
+    tie(s, buyer.id).beats++;
+    const lastBeat = (s.beaten ?? []).slice(1).find((b) => b.firmId === buyer.id);
+    const history = beatBefore > 0 && lastBeat
+      ? ` ${["", "", "Second", "Third", "Fourth", "Fifth"][beatBefore + 1] ?? `${beatBefore + 1}th`} time they have outbid you.`
+      : "";
+    s.news.unshift({
+      q: s.month, kind: "warn",
+      text: `Outbid · ${rec.address} · ${buyer.name} paid ${money(px)} vs your ${money(talk.yourPrice)}.${history}`,
+    });
+    return;
+  }
+  // The trade goes on the comps sheet (rivalBuys); the news is for things about you.
+  const yoursBlocks = new Set(Object.values(s.holdings).map((h) => resolveRec(parcels, s, h.bbl)?.block));
+  const onBlock = yoursBlocks.has(rec.block);
+  if (onBlock || s.street?.[buyer.id]) {
+    s.news.unshift({
+      q: s.month, kind: "info",
+      text: onBlock ? `${buyer.name} took ${rec.address} at ${money(px)} — on your block.` : `${buyer.name} took ${rec.address} at ${money(px)}. Prior counterparty.`,
+    });
+  }
 }

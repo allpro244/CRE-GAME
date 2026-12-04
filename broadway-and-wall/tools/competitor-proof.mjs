@@ -52,7 +52,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       if (!rec) continue;
       const land = rec.class === "land" || !(rec.bldgArea > 0);
       const kind = land ? "land" : "building";
-      const round = land ? E.landBidRound(g, P, rec, li, true) : E.bidRound(g, P, rec, { ...li, raw: true });
+      const round = land ? E.landBidRound(g, P, rec, li) : E.bidRound(g, P, rec, li);
       const bids = round.bids.filter((b) => b.max > 0);
       V.rooms[kind].push(bids.length);
       if (!bids.length) continue;

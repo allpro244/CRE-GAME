@@ -2845,8 +2845,7 @@ function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string): number 
  * ...AND EVERY DEAL IT HAS IN HAND (2026-11-30, dealsInHand). A signed deal
  * is the team's from the signature: the diligence and the closing are the
  * work. Counted only once the deed was stamped, a contract left its slot
- * free until the round, so a firm that signed at its number on a listing
- * (actions.ts buyListing, li.final) or under contract on your building
+ * free until the round, so a firm under contract on your building
  * (acceptBid, sale.offer.contract) could fill the slot on the tape in
  * between and close one deal over its quarter — and the closing paths
  * (rivalBuys' named buyer, rivalCanClose) did not ask. A live bid or
@@ -2865,24 +2864,15 @@ function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month): { n
   return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + inHand, recent: recent + inHand };
 }
 /**
- * The places that free up in the firm's team between now and the month a
- * deal on `bbl` would close (closesAt): deals it has held that roll out of
- * its year or its quarter by then. The month's tape assignment (propmarket.ts
- * pursuits) counts its room at the month's start; a deed that closes later
- * has that room and these places too.
- */
-export function roomFreedByClose(s: GameState, r: Rival, bbl: string): number {
-  if (!r.sheet) return 0;
-  const at = closesAt(s, bbl);
-  return at > s.month ? Math.max(0, roomAt(s, r, at, bbl) - roomAt(s, r, s.month, bbl)) : 0;
-}
-/**
  * THE DEALS A FIRM HAS IN HAND, other than the one on `exceptBbl`: its
  * standing offer, live bid or signed contract on each of your buildings (at
- * the highest of its numbers there), and each number of its that beat your
- * best and final on a listing, which closes at the month's round. Each holds
- * the cheque its closing will write (contractedEquity) and a place in the
- * firm's team (teamLoad) until it closes or lapses.
+ * the highest of its numbers there). Each holds the cheque its closing will
+ * write (contractedEquity) and a place in the firm's team (teamLoad) until it
+ * closes or lapses: you can take any of them between the months, so the firm
+ * must be able to close it at any moment. A firm's standing offer on a
+ * listing on the tape holds neither (step 5 PR12b): the seller answers those
+ * only at the month's review, and the review's settle (firmDeals.ts) keeps
+ * for each firm only the accepts its places and its equity carry.
  */
 function dealsInHand(s: GameState, r: Rival, exceptBbl?: string): { bbl: string; price: number }[] {
   const out: { bbl: string; price: number }[] = [];
@@ -2892,11 +2882,6 @@ function dealsInHand(s: GameState, r: Rival, exceptBbl?: string): { bbl: string;
     let price = o && o.firmId === r.id ? o.price : 0;
     for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === r.id) price = Math.max(price, b.price);
     if (price > 0) out.push({ bbl: h.bbl, price });
-  }
-  for (const li of s.listings ?? []) {
-    const f = li.final;
-    if (!f || f.firmId !== r.id || f.px === undefined || f.lost === undefined || li.bbl === exceptBbl || f.m < s.month - 1) continue;
-    out.push({ bbl: li.bbl, price: f.px });
   }
   return out;
 }
@@ -6806,33 +6791,6 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
  * Returns the firm that bought it, or null if the money in the room today
  * could not close.
  */
-/**
- * HOW MANY FIRMS COULD ACTUALLY CLOSE THIS, AT THIS PRICE, TODAY.
- *
- * Not how many would like to — how many pass the same two tests the player
- * passes: the equity is in the account with a working reserve left over, and
- * the debt is lendable against the book they already carry. This is the depth
- * of the bid, and it is the number that decides whether a discount survives
- * contact with the market.
- */
-export function qualifiedBuyers(s: GameState, rec: ParcelRecord, price: number): number {
-  const seller = ownerOf(s, rec.bbl);
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-  const loan = acquisitionLoan(s, rec, price);
-  let n = 0;
-  for (const r of livingRivals(s)) {
-    if (r === seller) continue;
-    const st = paramsOf(r);
-    if (st.classes && !st.classes.includes(rec.class)) continue;
-    const equity = price - loan(r, ci);
-    if (r.cash < equity + Math.max(500_000 * dollarLevel(s.econ), r.cash * 0.05)) continue;
-    const aumAfter = (r.aum ?? 0) + price;
-    const debtAfter = r.debt + (price - equity);
-    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv) continue;
-    n++;
-  }
-  return n;
-}
 
 /**
  * WHAT A DESK WILL ACTUALLY LEND THIS FIRM AGAINST THIS BUILDING, TODAY.

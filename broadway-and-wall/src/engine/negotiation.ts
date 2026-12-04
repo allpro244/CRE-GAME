@@ -8,7 +8,8 @@
 // in RNG_FREE and fails if it imports a stream). The wiring lands one cause at
 // a time: the player's talks on the tape (PR5), a firm buying the player's
 // building (PR9), a firm calling an owner who has not listed (PR12a,
-// firmDeals.ts).
+// firmDeals.ts), and every firm on the town's tape (PR12b, firmDeals.ts
+// reviewTape).
 //
 // THE PROTOCOL, IN SHORT.
 // - Alternating offers, one per side per month (the round). An offer stands
@@ -137,6 +138,14 @@ export interface StandingBid {
   deposit?: number;
   /** the seller's own standing counter to this buyer, if any: never withdrawn by a higher one */
   counter?: number | null;
+  /**
+   * The seller's line to THIS buyer, when it is not the book's: each buyer's
+   * talk runs from the ask it met when it opened (its own t0) and from its own
+   * walk-away max(F, O) when a rival's bid has gone over that ask (A0). The
+   * player's talk has always run so (acquire.ts talkOn, negotiate); a firm's
+   * talk on the tape runs the same (firmDeals.ts reviewTape).
+   */
+  line?: { A0: number; t0: number };
 }
 
 export type SellerMove =
@@ -184,7 +193,7 @@ export function sellerAnswer(book: SellerBook, t: number, bids: StandingBid[]): 
   const per = live.map((b) => {
     const L = sellerWalkAway(book.F, bestOther(live, b.id));
     const G = sellerTarget(L, book.rho);
-    const next = askAt(book.A0, G, book.t0, book.T, last ? book.T : t + 1);
+    const next = askAt(b.line?.A0 ?? book.A0, G, b.line?.t0 ?? book.t0, book.T, last ? book.T : t + 1);
     const ask = b.counter !== undefined && b.counter !== null ? Math.min(b.counter, next) : next;
     return { b, L, G, ask, ev: b.ev };
   });
@@ -260,6 +269,42 @@ export function ownerAnswer(
     else moves.push({ kind: "decline", id: x.b.id });
   }
   return moves;
+}
+
+// ------------------------------------------------------------------ the player's own best and final
+
+/**
+ * BEST AND FINAL ON THE PLAYER'S OWN SALE (actions.ts bestAndFinal; it was
+ * propmarket.ts finalRound, moved here unchanged in step 5 PR12b when the
+ * town's tape went onto the alternating protocol). The seller tells its top
+ * bidders there is a number to beat and takes one more from each. The
+ * finalists play each other: each goes as far as it must to stay ahead and no
+ * further, never past its own walk-away (the lower of its number and what it
+ * can fund). So the finalist with the best walk-away ends at the most any
+ * other bidder in the room would pay — a rival finalist's walk-away, a
+ * standing bid's price (the cover) — and never under its own sealed bid; a
+ * lone bidder has nobody to beat and stands (the lone-bidder bluff a seller
+ * cannot run). A finalist at its walk-away stands; only one that can no
+ * longer close at its own number (walk < price) withdraws. `finalists` is how
+ * many the seller goes back to: the top three [K: the player's call, flagged;
+ * a later PR can make it the player's input]. `player` marks a player's
+ * entry: at an equal price and walk-away the firm leads. Pure: no draw, no state.
+ */
+export function deadlineRound<T extends { price: number; walk: number; dropped?: boolean; player?: boolean; finalist?: boolean }>(xs: T[], finalists = 3): T[] {
+  const rank = (a: T, b: T) => (a.dropped ? 1 : 0) - (b.dropped ? 1 : 0) || b.price - a.price || b.walk - a.walk || (a.player ? 1 : 0) - (b.player ? 1 : 0);
+  const live = xs.filter((x) => !x.dropped).sort(rank);
+  const fin = live.slice(0, Math.max(0, finalists));
+  for (const f of fin) { f.finalist = true; if (f.walk < f.price) f.dropped = true; }
+  const standing = live.filter((x) => !x.dropped);
+  // every finalist's lift reads the room as it stood before anyone moved
+  const before = new Map(standing.map((x) => [x, { price: x.price, walk: x.walk }]));
+  for (const f of fin) {
+    if (f.dropped) continue;
+    let cover = 0;
+    for (const o of standing) if (o !== f) cover = Math.max(cover, o.finalist ? before.get(o)!.walk : before.get(o)!.price);
+    f.price = Math.round(Math.max(f.price, Math.min(f.walk, cover)));
+  }
+  return [...xs].sort(rank);
 }
 
 // ------------------------------------------------------------------ a firm buying

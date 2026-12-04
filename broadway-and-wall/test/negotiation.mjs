@@ -211,5 +211,41 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
   check(rev.kept.map((a) => `${a.firmId}${a.key}`).join() === st.kept.map((a) => `${a.firmId}${a.key}`).join(), "the settle does not depend on the order of the accepts");
 }
 
+// ------------------------------------------------------------------ the player's own best and final (deadlineRound, moved from propmarket.ts finalRound in PR12b)
+{
+  const X = (id, price, walk, extra = {}) => ({ id, price, walk, ...extra });
+  const by = (xs) => Object.fromEntries(xs.map((x) => [x.id, x]));
+  const lone = E.deadlineRound([X("A", 900, 1000)]);
+  check(lone[0].price === 900 && !lone[0].dropped, "deadlineRound: a lone bidder has nobody to beat and stands at its bid");
+  const two = E.deadlineRound([X("B", 880, 950), X("A", 900, 1000)]);
+  check(two[0].id === "A" && two[0].price === 950 && two[1].price === 950, "deadlineRound: the leader goes to the runner-up's walk-away and keeps the lead");
+  const at = by(E.deadlineRound([X("A", 900, 1000), X("B", 880, 880)]));
+  check(!at.B.dropped && at.B.price === 880 && at.A.price === 900, "deadlineRound: a finalist at its walk-away stands");
+  const under = by(E.deadlineRound([X("A", 900, 1000), X("B", 880, 870)]));
+  check(under.B.dropped && under.A.price === 900, "deadlineRound: a finalist with walk < price withdraws");
+  const four = by(E.deadlineRound([X("A", 900, 1000), X("B", 890, 940), X("C", 880, 930), X("D", 870, 2000)]));
+  check(four.D.price === 870 && !four.D.finalist && four.A.price === 940, "deadlineRound: a bid outside the top three is cover at its price");
+  const tie = E.deadlineRound([X("you", 950, 950, { player: true }), X("A", 900, 950)], 2);
+  check(tie[0].id === "A" && tie[1].player, "deadlineRound: at an equal number the firm leads the player");
+}
+
+// ------------------------------------------------------------------ a per-bid line (PR12b)
+{
+  const book = { A0: 10_000_000, t0: 0, T: 10, F: 8_000_000, rho: 9_000_000 };
+  const a = E.sellerAnswer(book, 5, [{ id: "early", price: 8_100_000 }, { id: "late", price: 8_100_000, line: { A0: 10_000_000, t0: 5 } }]);
+  const ce = a.moves.find((m) => m.id === "early"), cl = a.moves.find((m) => m.id === "late");
+  check(ce && cl && cl.price > ce.price, "a buyer that opened later meets the seller's line from its own month (a higher counter)");
+  const b = E.sellerAnswer(book, 5, [{ id: "early", price: 8_100_000 }, { id: "late", price: 8_100_000 }]);
+  check(b.moves.find((m) => m.id === "late").price === ce.price, "...and without a line it is the book's, as before");
+}
+
+// ------------------------------------------------------------------ the firm at the seller's deadline
+{
+  const bk = E.firmBook({ W: 9_000_000, rhoF: 8_500_000, b0: 7_000_000, t0: 0, Tb: 20, T: 6, h: 0 });
+  check(bk.Tb === 6, "firmBook: the firm's horizon is never past the seller's last month (Tb_eff = min(Tb, T))");
+  const mv = E.firmMove(bk, 6, 9_500_000, 8_000_000, 6);
+  check(mv.kind === "offer" && mv.price === 8_500_000, "firmMove: at the seller's last month over its limit it stands at its line's top, it does not walk");
+}
+
 console.log(bad ? `\nnegotiation: ${bad} FAIL` : "\nnegotiation: all clear");
 process.exit(bad ? 1 : 0);

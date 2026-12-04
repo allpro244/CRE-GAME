@@ -27,7 +27,8 @@ import { payrollGrowth12 } from "./market";
 import { executePurchase } from "./actions";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
-import { bidRound, landBidRound, listingReserve } from "./propmarket";
+import { listingReserve } from "./propmarket";
+import { firmOffersOn, standingTop } from "./firmDeals";
 import { askAt, negId, postOffer, sellerAnswer, sellerTarget, sellerWalkAway, standing, tickUp } from "./negotiation";
 import type { SellerBook, StandingBid } from "./negotiation";
 
@@ -394,14 +395,14 @@ export function insultShareOfAsk(distress: boolean, lenderSale: boolean): number
 const PLAYER: PartyRef = { k: "player" };
 
 /** Who is selling a listed deed, as a party (its name and kind are sellerOf's). */
-function sellerParty(s: GameState, parcels: ParcelTable, li: Listing): PartyRef {
+export function sellerParty(s: GameState, parcels: ParcelTable, li: Listing): PartyRef {
   if (li.sellerId) return { k: "firm", id: li.sellerId };
   if (li.receiverFor) return { k: "lender", id: li.receiverFor };
   return { k: "holder", id: li.holder ?? holderOf(s, parcels, li.bbl)?.id ?? "owner" };
 }
 
 /** The seller's last month on the tape: a listing lives while its expiry is ahead of the month (sim.ts refreshListings). */
-const lastMonthOf = (s: GameState, li: Listing) => Math.max(s.month, li.expiresM - 1);
+export const lastMonthOf = (s: GameState, li: Pick<Listing, "expiresM">) => Math.max(s.month, li.expiresM - 1);
 
 /**
  * The player's talk on this listing: the live one, the one it walked from
@@ -423,16 +424,13 @@ function talkOn(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelReco
   };
 }
 
-/** The best bid a firm that can close would make on this listing this month: the seller's outside option. */
-function streetBid(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): number {
-  return streetTop(s, parcels, li, rec).bid;
-}
-/** ...and which firm makes it. */
-function streetTop(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): { bid: number; id?: string } {
-  const building = rec.class !== "land" && rec.bldgArea > 0;
-  const top = building ? bidRound(s, parcels, rec, li).bids[0]
-    : !li.halfBuilt ? landBidRound(s, parcels, rec, li).bids[0] : undefined;
-  return { bid: top?.bid ?? 0, id: top?.r.id };
+/**
+ * THE SELLER'S READ OF MARKET VALUE (ρ) for a listing: the appraisal it
+ * stamped at its first review of the street (Listing.read, firmDeals.ts
+ * reviewTape), the same for every buyer; before that, the appraisal today.
+ */
+function readOf(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): number {
+  return li.read ?? Math.round(marketAppraisal(s, rec, li.bbl, gradeOf(s, rec), parcels));
 }
 
 /** Store a negotiation and write the Talks the screens read from it (types.ts Talks). Mutates `s`. */
@@ -510,18 +508,18 @@ export function migrateNegs(s: GameState): void {
  * the next ask on its line to you — the talk you have open, or a new one from
  * today's posted ask — and in its last month its walk-away max(F, O + tick).
  * The same answer negotiate gives, read without making an offer: a sealed bid
- * at the ask (actions.ts buyListing) is decided on it. `O` is the best bid a
- * firm that can close makes this month, when the caller has run the round.
- * Read only.
+ * at the ask (actions.ts buyListing) is decided on it. `O` is the best
+ * standing offer a firm in talks on the deed has made this month
+ * (firmDeals.ts standingTop) unless the caller names it. Read only.
  */
 export function sellerNeeds(
   s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord, O?: number,
 ): { need: number; final: boolean } {
   const n = talkOn(s, parcels, li, rec);
   const F = listingReserve(li);
-  const o = O ?? streetBid(s, parcels, li, rec);
+  const o = O ?? standingTop(s, li.bbl).price;
   const L = sellerWalkAway(F, o > 0 ? o : null);
-  const rho = n.priv?.rho ?? n.A0;
+  const rho = readOf(s, parcels, li, rec);
   const G = sellerTarget(L, rho);
   const last = s.month >= n.T;
   if (last) return { need: tickUp(L), final: true };
@@ -564,18 +562,43 @@ export function negotiate(
   }
   n = posted.neg;
 
-  // THE SELLER'S ANSWER: its floor, the street's best bid, its read of value,
-  // and its line to its last month. Its line starts at the ask it had posted
-  // when you first rang, or at its walk-away if a firm has since bid over that;
-  // and it never asks you more than it asks everybody (the posted ask), unless
-  // a firm's bid has gone over it, nor more than it last asked you.
+  // THE SELLER'S ANSWER: its floor, the street's standing offers, its read of
+  // value, and its line to its last month. Its line starts at the ask it had
+  // posted when you first rang, or at its walk-away if a firm has since bid
+  // over that; and it never asks you more than it asks everybody (the posted
+  // ask), unless a firm's offer has gone over it, nor more than it last asked
+  // you.
   const F = listingReserve(li);
-  const top = streetTop(next, parcels, li, rec);
-  const O = top.bid;
+  // THE STREET IS THE FIRMS IN TALKS (step 5 PR12b): each firm's standing
+  // offer this month (firmDeals.ts reviewTape), each with its own record.
+  const street = firmOffersOn(next, bbl);
+  const O = street.reduce((m, b) => Math.max(m, b.price), 0);
   const L = sellerWalkAway(F, O > 0 ? O : null);
-  const rho = n.priv?.rho ?? n.A0;
+  // its read of value is the listing's, stamped at its first review (the same for every buyer)
+  const rho = readOf(next, parcels, li, rec);
+  li.read ??= rho;
   const book: SellerBook = { A0: Math.max(n.A0, L), t0: n.t0, T: n.T, F, rho };
-  const said = standing(n, "seller")?.price;
+  const saidM = standing(n, "seller");
+  const said = saidM?.price;
+  // ONE OFFER A SIDE A MONTH: the seller's review this month already
+  // answered your standing offer (firmDeals.ts reviewTape). Its number
+  // stands; it takes yours if it reaches it, and says nothing new.
+  if (saidM && saidM.m === next.month && saidM.by === "seller") {
+    n = { ...n, priv: { ...n.priv, F, L, G: sellerTarget(L, rho), rho } };
+    if (px >= saidM.price && px >= F && px > O) {
+      const struck = strikeDeal(next, parcels, bbl, px, seller, rec.address);
+      if (struck.err) return { s, err: struck.err };
+      const done = struck.s;
+      (done.negs ??= {})[n.id] = {
+        ...n, state: "psa",
+        psa: { price: px, deposit: done.talks?.[bbl]?.deposit ?? 0, signedM: done.month, closeByM: done.talks?.[bbl]?.closeByM ?? done.month + CLOSE_WINDOW_M },
+      };
+      return { s: done, msg: `Agreed at ${fmtM(px)}. Fund it to close.` };
+    }
+    keepNeg(next, n, seller, `${Cap(seller.name)}'s number this month stands at ${fmtM(saidM.price)}.`
+      + (street.length ? ` ${street.length} firm${street.length === 1 ? "" : "s"} in talks; best standing offer ${fmtM(O)}.` : ""));
+    return { s: next, msg: `Their number this month stands at ${fmtM(saidM.price)}.` };
+  }
   const counter = Math.min(said ?? Infinity, tickUp(Math.max(li.ask, L)));
   // WHO IS LIKELY TO CLOSE (step 5 PR8): each offer is weighed by its
   // buyer's record — the chance it fails, and the earnest money the seller
@@ -583,7 +606,7 @@ export function negotiate(
   // seller's floor, line and walk-away are its own.
   const bids: StandingBid[] = [
     { id: "player", price: px, counter, pFail: pFail(next, "player"), deposit: Math.round(px * DEPOSIT_PCT) },
-    ...(O > 0 ? [{ id: "street", price: O, pFail: top.id ? pFail(next, `firm:${top.id}`) : psaFailRate(next).rate }] : []),
+    ...street,
   ];
   const ans = sellerAnswer(book, next.month, bids);
   n = { ...n, priv: { ...n.priv, F, L, G: sellerTarget(L, rho), rho } };
@@ -634,7 +657,7 @@ export function negotiate(
   keepNeg(next, n, seller, final
     ? `${Cap(seller.name)} counters at ${fmtM(c)}: its final, for its last month on the market.`
     : `${Cap(seller.name)} counters at ${fmtM(c)}. You are ${fmtM(Math.max(0, c - px))} apart; ${left} month${left === 1 ? "" : "s"} left on its listing.`
-      + (O > 0 ? ` The best firm bid this month is ${fmtM(O)}.` : ""));
+      + (street.length ? ` ${street.length} firm${street.length === 1 ? "" : "s"} in talks; best standing offer ${fmtM(O)}.` : ""));
   next.news.unshift({
     q: next.month, kind: "info",
     text: `${rec.address}: you offered ${fmtM(px)}, ${seller.name} came back at ${fmtM(c)}${final ? ", final" : ""}.`,

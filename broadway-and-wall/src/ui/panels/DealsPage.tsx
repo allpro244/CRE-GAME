@@ -4,10 +4,9 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue } from "@/engine/value";
-import { MAX_TALKS } from "@/engine/acquire";
 import { APPROACH_LIFE_M } from "@/engine/sim";
 import { bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, deskHoldsPen, deskMonthNow, previewTray } from "@/engine/leasing";
-import { exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
+import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
@@ -250,7 +249,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
   const liveBids = (h?.sale?.bids ?? [])
     .map((b, i) => ({ b, i }))
     .filter(({ b }) => !b.dropped);
-  const suggested = offer ? Math.round(offer.price * 1.06) : 0;
+  const suggested = offer ? counterFrom(h?.sale?.ask ?? ask, offer.price) : 0;
   const value = h && parcels ? apMid(bbl, ask) : ask;
   const closeNet = (px: number, ex = false) => {
     if (!h || !parcels) return 0;
@@ -363,7 +362,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
             <div className="btn-row">
               <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>Accept {usd(offer.price)}</button>
               <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>
-              {!offer.countered && (
+              {!offer.countered && !offer.retrade && offer.counterM !== game.month && (
                 <button className="btn" onClick={() => { setCounter(suggested); setCountering(true); }}>Counter…</button>
               )}
             </div>
@@ -386,7 +385,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
                   { at: Math.round(offer.price * 1.08), label: "+8%" },
                   { at: ask, label: "ask" },
                 ]}
-                hint="Above their bid · far over appraisal and they may walk"
+                hint="Above their bid · they answer on their own numbers, once a month"
               />
               <div className="btn-row">
                 <button className="btn btn-buy" onClick={() => { counterSale(bbl, counter || suggested); setCountering(false); }}>
@@ -495,7 +494,7 @@ export function DealsPage() {
         <section className="empty-desk">
           <div className="empty-desk-title">No open deals</div>
           <div className="empty-desk-lines">
-            <div><b>Acquisitions:</b> offer on a listing or approach any owner · max {MAX_TALKS} at once</div>
+            <div><b>Acquisitions:</b> offer on a listing or approach any owner · each handshake posts earnest money</div>
             <div><b>Leasing:</b> tenant LOIs for your vacant space</div>
             <div><b>Off-market:</b> broker calls on Marketplace</div>
             {deskHoldsPen(game) && (() => {
@@ -521,7 +520,7 @@ export function DealsPage() {
           if (!live.length) return null;
           return (
             <>
-              <div className="page-section" title={`At most ${MAX_TALKS} at once`}>Negotiations · {live.length} of {MAX_TALKS}</div>
+              <div className="page-section">Negotiations · {live.length}</div>
               {live.map((t) => (
                 <div key={t.bbl} className="hint" style={{ cursor: "pointer", marginBottom: 6 }} onClick={() => go(t.bbl)}>
                   <div>

@@ -235,7 +235,7 @@ export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | u
  * keeps what it builds values it on these (plans.ts builderMargin), as it
  * values every building it holds.
  */
-export interface Upkeep { leaseShare: number; load: number; locG: number }
+export interface Upkeep { leaseShare: number; load: number; locG: number; /** the capital plan alone, a share of value a year (in `load`) */ cx?: number }
 export function schemeUpkeep(e: Econ, asBuilt: ParcelRecord, stabNoi: number, month: number): Upkeep {
   const rec = { ...asBuilt, yearBuilt: START_YEAR + Math.floor(month / 12) } as ParcelRecord;
   const k = rec.class as BuiltClass;
@@ -245,6 +245,7 @@ export function schemeUpkeep(e: Econ, asBuilt: ParcelRecord, stabNoi: number, mo
     leaseShare: stabNoi > 0 ? Math.min(1, leaseCap / stabNoi) : 0,
     load: cx + productCapSpread(rec.product) / 100 + loc.prem / 100,
     locG: loc.g,
+    cx,
   };
 }
 

@@ -33,6 +33,10 @@ const DISC = Number(process.env.DISC ?? 0.07);
 const EMPTY = process.env.EMPTY !== "0";
 const SALE_COST = 0.03;   // brokerage, transfer tax and legal on the way out — the same for every arm
 const FLIPS = (process.env.FLIP_M ?? "36,48,60").split(",").map(Number);
+// CLASS=office|multifamily|retail|industrial — the same arms on another asset class.
+const CLS = process.env.CLASS ?? "office";
+const MIN_SF = CLS === "office" ? 40_000 : CLS === "multifamily" ? 25_000 : 12_000;
+const MIN_FL = CLS === "office" ? 4 : CLS === "multifamily" ? 3 : 1;
 // Fallbacks so the same probe runs on a tree from before BUILD_CLASS_PLAN —
 // the before/after comparison is the whole point of a report like this.
 const TIER_SPEC = { value: 0.15, standard: 0.5, premium: 0.75, trophy: 0.95 };
@@ -46,7 +50,7 @@ const ARMS = [
   { id: "premium", spec: tier("premium"), programs: false },
   { id: "trophy", spec: tier("trophy"), programs: false },
 ];
-const offices = bbls.filter((b) => { const r = parcels[b]; return r && r.class === "office" && r.bldgArea > 40_000 && r.floors >= 4; }).slice(0, N);
+const offices = bbls.filter((b) => { const r = parcels[b]; return r && r.class === CLS && r.bldgArea > MIN_SF && r.floors >= MIN_FL; }).slice(0, N);
 
 function stamp(g0, owned, spec) {
   const g = structuredClone(g0);
@@ -54,7 +58,7 @@ function stamp(g0, owned, spec) {
   for (const b of owned) {
     const r = parcels[b];
     g.built ??= {};
-    g.built[b] = { class: "office", bldgArea: r.bldgArea, floors: r.floors, yearBuilt: yr, buildSpec: spec };
+    g.built[b] = { class: CLS, bldgArea: r.bldgArea, floors: r.floors, yearBuilt: yr, buildSpec: spec };
     const h = g.holdings[b];
     h.condIdx = Math.min(E.condCeiling({ yearBuilt: yr, buildSpec: spec }, g.month), openIdx(spec));
     h.condition = E.condGrade(h.condIdx);
@@ -70,7 +74,7 @@ function stamp(g0, owned, spec) {
 }
 const budget = (g, b, spec) => {
   const r = parcels[b];
-  const hard = r.bldgArea * E.HARD_COST_PSF.office * E.constructionTypeMult("office", r.floors) * E.heightPremium(r.floors) * g.econ.costIdx * E.specCostMult(spec);
+  const hard = r.bldgArea * E.HARD_COST_PSF[CLS] * E.constructionTypeMult(CLS, r.floors) * E.heightPremium(r.floors) * g.econ.costIdx * E.specCostMult(spec);
   return hard * (1 + E.SOFT_COST) * (1 + E.CONTINGENCY);
 };
 
@@ -127,12 +131,12 @@ for (const seed of SEEDS) {
   const row = { seed };
   for (const a of ARMS) row[a.id] = run(g, owned, a);
   rows.push(row);
-  console.log(`seed ${seed}: ${owned.length} offices`);
+  console.log(`seed ${seed}: ${owned.length} ${CLS}`);
 }
 const M = (x) => `${x < 0 ? "-" : ""}$${(Math.abs(x) / 1e6).toFixed(1)}M`;
 const avg = (id, f) => rows.reduce((s, r) => s + f(r[id]), 0) / rows.length;
 const beats = (id, f) => rows.filter((r) => f(r[id]) > f(r.standard)).length;
-console.log(`\nBUILD CLASS ARMS — ${SEEDS.length} seeds x ${YEARS}y x ${N} new offices, unlevered, Fund plan, PV at ${DISC * 100}%, ${SALE_COST * 100}% sale cost\n`);
+console.log(`\nBUILD CLASS ARMS — ${SEEDS.length} seeds x ${YEARS}y x ${N} new ${CLS}, unlevered, Fund plan, PV at ${DISC * 100}%, ${SALE_COST * 100}% sale cost\n`);
 console.log("arm           budget     occ   occ sd  credit  score@end   " + FLIPS.map((f) => `flip@${f}m`.padStart(11)).join(" ") + "   hold" );
 for (const a of ARMS) {
   console.log(`${a.id.padEnd(12)} ${M(avg(a.id, (x) => x.cost)).padStart(8)}  ${(avg(a.id, (x) => x.occ) * 100).toFixed(0).padStart(4)}%  ${(avg(a.id, (x) => x.occSd) * 100).toFixed(1).padStart(5)}  ${avg(a.id, (x) => x.credit).toFixed(2).padStart(6)}  ${avg(a.id, (x) => x.score).toFixed(0).padStart(8)}   `

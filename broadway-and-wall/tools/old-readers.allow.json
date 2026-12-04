@@ -55,12 +55,6 @@
    "reason": "MapLibre's map.style (the loaded map style, null after destroy), read through a cast."
   },
   {
-   "name": ".style",
-   "files": ["src/engine/rivals.ts"],
-   "before": "(?<![\\w$.])f",
-   "reason": "A FIRMS / NEW_FIRMS roster row's style (the roster table's own column, read in fieldRoster, castRoster, the opening and entry). The flag-off FIRMS roster stays until the owner rules (step10-final section 9, decision 3)."
-  },
-  {
    "name": [".profile", ".style"],
    "files": ["src/engine/mindMigrate.ts", "test/save-firm-minds.mjs"],
    "reason": "The save migration's frozen legacy read (step 10.03): an OLD SAVE's raw profile/style strings, read once on load to know what the record was cast as before its mind is checked against its facts, and the fixture that writes them. Kept by design until the strip (10.26) deletes the fields; the live code never reads them here."

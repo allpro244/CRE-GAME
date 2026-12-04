@@ -15,7 +15,7 @@ import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, f
 import { hash01 } from "./hash";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
-import { VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
+import { VALUATION_SD, BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
 import { firmLimit } from "./plans";
 import { holderFloor, holderView } from "./holderFloor";
 import { buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
@@ -2260,9 +2260,6 @@ export function approachOwner(
         : `${held.name} are not taking your call at the moment.`,
     };
   }
-  const styleHold = owner
-    ? (owner.style === "family" ? 0.30 : owner.style === "core" ? 0.14 : owner.style === "developer" ? 0.05 : -0.04)
-    : 0;
   // ANSWERING THE PHONE AND NAMING A WORKABLE NUMBER ARE DIFFERENT EVENTS, and
   // this gate was doing the work of both.
   //
@@ -2300,10 +2297,7 @@ export function approachOwner(
   const refuseP = Math.min(0.92, Math.max(0.02,
     REFUSE_BASE
     * (1 + 0.449 * pressure)                              // was +0.35 x pressure
-    * (1 + styleHold / 0.78)                              // was +0.30 family ... -0.04
-    // A firm that needs money answers the phone. A firm that does not, does not.
-    * (stressed ? 0.46 : 1)                               // was -0.42
-    * (owner && owner.cash < 0 ? 0.81 : 1)                // was -0.15
+    // (a firm on the deed no longer reaches this coin: it names its floor, step 10.11b)
     * (rec.class === "land" ? 0.85 : 1)                   // was -0.12
     * (1 - 0.13 * cycleDown(next.econ))                   // was a recession-label 0.87
     * (1 + (demandLinear(rec.demandScore) - 50) / 390)    // was +(d-50)/500
@@ -2328,16 +2322,23 @@ export function approachOwner(
   const hv = paper ? holderView(next, rec, bbl) : null;
   const hf = hv && held ? holderFloor(next, parcels, held, rec, bbl, hv.view, hv.value) : null;
   const vacant = vacantPrivateLot(next, rec);
+  // A FIRM ON THE DEED NAMES ITS OWN FLOOR (step 10.11b): what keeping the
+  // building is worth to it (propmarket.ts sellerTerms, the same terms it
+  // lists at and answers a firm's call with); a firm over its covenant takes
+  // what clears its loan (rivalAsk's duress rule). It does not toss a coin
+  // over the call, and its style no longer adds a hold-out or a premium: its
+  // number is its situation, and the negotiation (L* = max(F, O+d)) does the rest.
+  const firmF = owner ? (() => {
+    const t = sellerTerms(next, parcels, owner, rec, bbl, Math.max(1, assetValue(rec, next.econ, gradeOf(next, rec))), stressed ? "duress" : "voluntary", gradeOf(next, rec));
+    return stressed ? Math.max(t.reserve, Math.min(t.ask, t.inUse)) : t.reserve;
+  })() : null;
+  const floorF = hf ? hf.F : firmF;
   const holds = !!held && held.kind !== "lender" && !owner && (hf ? hf.F > 0 : vacant);
-  if (!holds && rng(next) < refuseP) {
+  if (!holds && !owner && rng(next) < refuseP) {
     next.approaches[bbl] = { q: next.month, refused: true };
     next.news.unshift({
       q: next.month, kind: "info",
-      text: owner
-        ? `${rec.address}: ${owner.name} is not selling`
-          + (pressure > 0.4 ? " — aware of your assemblage." : ".")
-          + (owner.style === "family" ? " Family-held for two generations." : "")
-        : held
+      text: held
           ? `${rec.address}: ${held.name} is not selling`
             + (pressure > 0.4 ? " — aware of your assemblage." : ".")
             + (held.kind === "local" ? ` Local owner since ${held.since}.` : "")
@@ -2367,7 +2368,7 @@ export function approachOwner(
   // It reads its own building: the roll that goes out with the call
   // (stampApproach), not the class average a stranger would assume.
   // (paper, hv and hf were read above, before the door: see 12d)
-  const view = hf ? 0 : ownersView(next, rec, value, ageM);
+  const view = floorF !== null ? 0 : ownersView(next, rec, value, ageM);
   // What they want ON TOP for the trouble, and who they are is most of it. A
   // family firm that has finally decided to sell names a number that reflects
   // two generations of not needing to; a stressed shop takes what clears the
@@ -2379,10 +2380,7 @@ export function approachOwner(
   // the premium is theirs: a family that does not need the money asks for two
   // generations of not needing it, and an estate with executors and a clock
   // asks for less than the market because what they want is a closing date.
-  const styleAsk = owner
-    ? (owner.style === "family" ? 0.20 : owner.style === "core" ? 0.06 : owner.style === "opportunistic" ? 0.10 : 0.04)
-    : held ? (HOLDER_ASK[held.kind] ?? 0)
-    : 0;
+  const styleAsk = held && !owner ? (HOLDER_ASK[held.kind] ?? 0) : 0;
   // A PRIVATE OWNER OF EMPTY DIRT HAS ONE NUMBER: `ownerAskPsf`, the
   // reservation the listing stamps and every builder in town pays (see
   // vacantPrivateLot for the reason and the measurement). There is no going
@@ -2403,15 +2401,14 @@ export function approachOwner(
   // (summed term by term below, in the order it always was, so a building's
   // number is unchanged to the last bit)
   const holdout = 0.22 * pressure + 0.55 * Math.pow(pressure, 3);
-  const markup = hf ? 0
-    : (ripeLand ? 1.0 + 0.15 * Math.pow(rng(next), 2) : 1.06 + 0.5 * Math.pow(rng(next), 2)) + 0.22 * pressure + 0.55 * Math.pow(pressure, 3) + styleAsk
-      - (stressed ? rrange(next, 0.16, 0.30) : 0);
+  const markup = floorF !== null ? 0
+    : (ripeLand ? 1.0 + 0.15 * Math.pow(rng(next), 2) : 1.06 + 0.5 * Math.pow(rng(next), 2)) + 0.22 * pressure + 0.55 * Math.pow(pressure, 3) + styleAsk;
   const unadvised = 1 - 1 / (1 + ageM / 24);
   const quotes = ageM < QUOTE_HALF_M;    // its own file, not a coin: see QUOTE_HALF_M
-  const dream = hf ? 1 : 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(next), 3);
+  const dream = floorF !== null ? 1 : 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(next), 3);
   // the holder's floor, and on top of it only what your own assemblage tells it
-  const number = hf
-    ? ownerNumber(hf.F, holdout, ageM).reserve
+  const number = floorF !== null
+    ? ownerNumber(floorF, holdout, ageM).reserve
     : vacant
       ? ownerNumber(ownerAskPsf(rec, next.econ) * rec.lotArea, holdout, ageM).reserve
       : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;

@@ -10,10 +10,13 @@
 //   node tools/rent-collapse.mjs report [files...]                 → tables + every drop
 //
 // A run resurrects on game over (CLAUDE.md "frozen world"). Each run uses a
-// different town (CITY_SEEDS=1) and a different market seed.
+// different town (CITY_SEEDS=1) and a different market seed. The town opens as
+// the game opens it, with the map's size passed (test/city.mjs appWhere);
+// WHERE=0 runs the old harness path, to set beside runs made before 2026-12-03.
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, appendFileSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { recordBuild } from "./build-cycle.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -31,14 +34,16 @@ if (mode === "run") {
   process.env.BW_SIZE = size;
   // ENGINE=path runs another bundle (a before/after pair built from two trees)
   const E = await import(process.env.ENGINE ? join(process.cwd(), process.env.ENGINE) : join(ROOT, "test", ".engine.mjs"));
-  const { loadCity } = await import(join(ROOT, "test", "city.mjs"));
+  const { loadCity, appWhere } = await import(join(ROOT, "test", "city.mjs"));
   const c = loadCity(ri, E.normalizeParcels);
   const tag = process.env.TAG ? `${process.env.TAG}-${size}-${ri}` : `${size}-${ri}`;
   mkdirSync(OUT, { recursive: true });
   const file = join(OUT, `${tag}.jsonl`);
-  writeFileSync(file, JSON.stringify({ head: true, size, ri, citySeed: c.seed, lots: c.bbls.length }) + "\n");
-  let g = E.firstListings(E.newGame((ri + 1) * 7919, c.parcels), c.parcels, c.bbls);
+  writeFileSync(file, JSON.stringify({ head: true, size, ri, citySeed: c.seed, lots: c.bbls.length, where: !!appWhere(c) }) + "\n");
+  let g = E.firstListings(E.newGame((ri + 1) * 7919, c.parcels, undefined, undefined, appWhere(c)), c.parcels, c.bbls);
   let resurrections = 0;
+  // the build record (starts, plans, deliveries, demolitions, the trade) that tools/build-cycle.mjs reports
+  const build = recordBuild(E);
   const t0 = Date.now();
   for (let i = 0; i < months; i++) {
     if (g.gameOver) { g = { ...g, gameOver: null, cash: 6e6 }; resurrections++; }
@@ -72,6 +77,7 @@ if (mode === "run") {
       }
       row.k[k] = o;
     }
+    row.b = build(g, c.parcels, c.bbls);
     appendFileSync(file, JSON.stringify(row) + "\n");
     if (i % 60 === 59) console.error(`${tag} y${(i + 1) / 12} ${((Date.now() - t0) / 1000 / (i + 1)).toFixed(2)}s/mo pop ${e.population} mf ${e.rentIdx.multifamily.toFixed(2)} vac ${(e.cityVac.multifamily * 100).toFixed(1)}%`);
   }

@@ -281,11 +281,26 @@ export function sourceOf(r: Pick<Rival, "style" | "profile" | "name" | "builderP
   return c === "core_open_end" && SMA_NAME.test(r.name) ? "pension_sma" : c;
 }
 
+/**
+ * THE MIND_FLAT PLACEBO (step 9.00; step 9 design §11, item 8): a measuring
+ * tool's switch, off in every game and in every save. Set on before a game
+ * starts (tools read MIND_FLAT=1), every firm founds at the median of its
+ * kind of money's ranges — its own place in each is 0.5, the median of the
+ * uniform founding draw [M], and the leverage the roster dealt it is read at
+ * that median too — so firms of one kind of money differ only by luck and
+ * history. If the spread of firms' returns and its persistence do not
+ * collapse toward the shuffled-label placebo with it on, the spread was luck,
+ * not minds. The people keep their own draws: they are the story, never the
+ * behaviour. Nothing reads it but foundMind.
+ */
+export const mindFlat = { on: false };
+
 /** Found a mind for a firm: its kind of money's row, and its own place in each range. */
 export function foundMind(s: Pick<GameState, "seed" | "month">, r: Rival): FirmMind {
   const capital = sourceOf(r);
   const row = CAPITAL[capital];
-  const u = (k: string) => founding(s, r.id, k);
+  const u = (k: string) => mindFlat.on ? 0.5 : founding(s, r.id, k);
+  const dealtLtv = mindFlat.on ? undefined : r.targetLtv;
   // the classes it was dealt (a REIT's sector), else its profile's
   const classes = r.classes?.slice() ?? (r.profile && PROFILE_CLASSES[r.profile]) ?? null;
   const ownCrews = row.build === "to_sell" || row.build === "to_hold";
@@ -295,7 +310,7 @@ export function foundMind(s: Pick<GameState, "seed" | "month">, r: Rival): FirmM
     basis: row.basis,
     premiumPp: r2(lerp(u("premium"), row.premium)),
     // its leverage today is what it carries; the ceiling is its kind's
-    ltvTarget: r2(Math.min(row.ltv[2], r.targetLtv ?? lerp(u("ltv"), [row.ltv[0], row.ltv[1]]))),
+    ltvTarget: r2(Math.min(row.ltv[2], dealtLtv ?? lerp(u("ltv"), [row.ltv[0], row.ltv[1]]))),
     ltvMax: row.ltv[2],
     holdYears: row.hold ? Math.round(lerp(u("hold"), row.hold)) : null,
     horizon: horizonOf(s, r, capital),

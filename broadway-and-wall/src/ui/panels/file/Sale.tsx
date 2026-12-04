@@ -21,7 +21,7 @@ import { useStore } from "@/state/store";
 import { monthLabel, type GameState, type Holding, type SaleInstructions } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc, GROUND_FMV_RESET_M } from "@/engine/value";
-import { quietFeeRate, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
+import { counterFrom, quietFeeRate, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { consentFor, exchangeMinPrice, partnerShare } from "@/engine/vehicles";
 import { bestPlan } from "@/engine/plans";
 import { unitStatus } from "@/engine/leasing";
@@ -316,7 +316,10 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   // a counter sits above the number it answers
   const cb = (px: number) => { const b = counterPriceBounds(px, mid); return { ...b, min: Math.max(b.min, px + b.step) }; };
   const counterOf = sel !== null ? bids[sel]?.price : offer?.price;
-  const canCounter = sel !== null ? !!bids[sel] && !bids[sel].dropped && !bids[sel].countered : !!offer && !offer.countered && !contract;
+  // one counter a month to each buyer; a best and final is final, and a retrade or an agreed number stands
+  const canCounter = sel !== null
+    ? !!bids[sel] && !bids[sel].dropped && bids[sel].counterM !== game.month && (sale.round ?? 0) === 0
+    : !!offer && !offer.countered && !contract && !offer.retrade && offer.counterM !== game.month;
   const handles: Handle[] = [
     ...(stage < 3 ? [{ id: "ask", v: ask, set: setAsk, label: ask === sale.ask ? `ask ${usd(ask)}` : `new ask ${usd(ask)}`, kind: "ask" as const }] : []),
     ...(counterPx !== null && counterOf !== undefined ? [{ id: "counter", v: counterPx, set: (n: number) => setCounterPx(Math.max(cb(counterOf).min, n)), label: `counter ${usd(counterPx)}`, kind: "counter" as const }] : []),
@@ -358,7 +361,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
                 <div className="pf-bid-acts">
                   <FirmLink name={b.name} id={b.firmId} />
                   <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: i })}>Take it · net {usd(closeNet(b.price))}</button>
-                  {!b.countered && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? Math.round(b.price * 1.06) : null)}>Counter</button>}
+                  {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, b.price) : null)}>Counter</button>}
                 </div>
               )}
             </div>
@@ -393,7 +396,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       <WhereItGoes game={game} parcels={parcels} h={h} price={focus} />
 
       {counterPx !== null && counterOf !== undefined && canCounter && (
-        <div className="pf-fx-note">Drag the counter on the line. The further over their number, the likelier they walk.</div>
+        <div className="pf-fx-note">Drag the counter on the line. One a month; they answer on their own numbers.</div>
       )}
       {offer && sel === null && (
         <Acts>
@@ -405,7 +408,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
             </button>
           )}
           {!contract && <button type="button" className="btn btn-sm" onClick={() => st.declineOffer(bbl)}>Decline</button>}
-          {canCounter && counterPx === null && <button type="button" className="btn btn-sm" onClick={() => setCounterPx(Math.round(offer.price * 1.06))}>Counter</button>}
+          {canCounter && counterPx === null && <button type="button" className="btn btn-sm" onClick={() => setCounterPx(counterFrom(sale.ask, offer.price))}>Counter</button>}
         </Acts>
       )}
       {counterPx !== null && counterOf !== undefined && canCounter && (

@@ -85,6 +85,11 @@ console.log("\nD. a deal-by-deal builder raises on the player's terms for its ba
   ok(share("d") === 1, "Toxic: nobody — the firm writes the whole cheque");
   ok(near(share("e"), 0.05, 1e-9), "Blue-chip: $19 per $1");
   ok(share("a", "pe") === 1, "a fund vehicle raised at the fund and writes its own cheques, whatever its band");
+  // step 10.08a: who raises deal by deal is the firm's kind of money, not its style
+  const byCap = (id, capital, style = "core") => E.sponsorShareOf(g, mk({ id, style, capital }));
+  ok(near(byCap("a", "syndicator"), 0.10, 1e-9), "a syndicator raises each deal from its own investors");
+  ok(near(byCap("b", "developer_owner"), 0.50, 1e-9) && near(byCap("a", "merchant_builder"), 0.10, 1e-9), "so do a developer and a merchant builder, whatever style they were cast in");
+  ok(byCap("a", "value_add_fund", "merchant") === 1, "a fund cast in a builder's style writes its own cheques");
   ok(E.sponsorShareOf({ ...g, rivalDealTerms: false }, mk({ id: "d" })) === 0.10, "off, every builder raises 90/10 as before");
 }
 

@@ -765,11 +765,23 @@ export function minTicket(r: Rival): number {
 // the sponsor, which overstates it by the investors' share of a thin number.
 /** [S~: an operating partner's share of JV equity is typically 5-10% (90/10 or 95/5 splits; JD Supra, "Real estate joint ventures: marriage of equity and expertise"; Lightstone, GP co-investment glossary).] */
 export const SPONSOR_COINVEST = 0.10;
-const SYNDICATES: Partial<Record<RivalStyle, boolean>> = { merchant: true, developer: true };
-/** The share of a job's equity cheque the firm writes itself (1 = all of it). */
-export function sponsorShare(style: RivalStyle): number {
-  return SYNDICATES[style] ? SPONSOR_COINVEST : 1;
-}
+/**
+ * WHOSE MONEY IS RAISED DEAL BY DEAL (step 10.08a): the kinds of money with no
+ * standing pool of their own, whose investors come in one deal at a time and
+ * are paid out at its sale. That is a merchant builder's and a developer's
+ * joint venture per job, and a syndicator's one-building partnership, which
+ * is what a syndicator is (firmMind.ts CAPITAL: "deal-by-deal money raised
+ * from private LPs"). Every other kind raised its equity before the deal — a
+ * fund's commitments, a REIT's shares, a pension's or a family's own balance
+ * sheet, an operator's or an occupier's own account — and writes the whole
+ * cheque from it. [D: each CAPITAL row's vehicle definition; these are the
+ * rows of the `deal` pool, step 10.07.] It was a style table (merchant,
+ * developer) and now reads the firm's kind of money, so a syndicator raises
+ * on its deals too.
+ */
+const DEAL_BY_DEAL: ReadonlySet<CapitalSource> = new Set<CapitalSource>(["merchant_builder", "developer_owner", "syndicator"]);
+/** The firm raises each deal's equity from that deal's own investors (DEAL_BY_DEAL). */
+export const raisesByDeal = (r: Rival): boolean => DEAL_BY_DEAL.has(r.mind?.capital ?? sourceOf(r));
 /**
  * THE SHARE A FIRM WRITES ITSELF ON ITS NEXT DEAL, ON ITS RECORD (§3.4,
  * "rival ratings gate rival raising"; GameState.rivalReputation). The deal's
@@ -792,7 +804,7 @@ export function sponsorShare(style: RivalStyle): number {
  * against 90/10, employment −3% — still a smaller city, still a choice.
  */
 export function sponsorShareOf(s: GameState, r: Rival): number {
-  if (!SYNDICATES[r.style]) return 1;
+  if (!raisesByDeal(r)) return 1;
   if (!s.rivalDealTerms) return SPONSOR_COINVEST;
   const per = BAND_TERMS[rivalBand(s, r)].perOwn;
   return per > 0 ? 1 / (1 + per) : 1;
@@ -1126,7 +1138,7 @@ export function claimJob(
     // developer, it is a casualty.
     if (projectCost > (r.aum ?? 0) * 0.9 + r.cash * 5) return false;
     // The firm's own cheque: all of the day-one equity, or a deal-by-deal
-    // sponsor's co-invest (sponsorShare) with the deal's investors writing the
+    // sponsor's co-invest (sponsorShareOf) with the deal's investors writing the
     // rest.
     const need = Math.round(dayOneOf(r) * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.04);
     if (freeCash(s, parcels, r) + lineDrawFor(s, parcels, r, need) < need) return false;

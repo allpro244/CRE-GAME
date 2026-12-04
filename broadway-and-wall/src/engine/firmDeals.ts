@@ -25,7 +25,8 @@ import {
   affordable, bidRound, dealView, equityNeed, equityRoom, impliedCap, landBidRound, listingReserve, voluntaryAtReserve, noteLandRoundFailed, noteRoundClosed, noteRoundFailed,
   shortSaleFloor, withRoomMemo, type Bid, type DealView,
 } from "./propmarket";
-import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, listForcedExit, ownerOf, quietSoldNews, rivalBuys, rivalCanClose, tie } from "./rivals";
+import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, listForcedExit, OFFERS_PER_LOOK, ownerOf, quietSoldNews, rivalBuys, rivalCanClose, staffOf, tie } from "./rivals";
+import { teamFor } from "./devTeam";
 import { ownerAnswersCall, OWNER_ROOM } from "./actions";
 import { approachLive, CLOSE_WINDOW_M, concessionRead, DEPOSIT_PCT, lastMonthOf, mirrorTalk, notePsa, pFail, sellerOf, strikeDeal } from "./acquire";
 import { spendable } from "./credit";
@@ -56,6 +57,34 @@ export function chaseEnds(s: GameState, r: Rival, t0: number): number {
   const hz = mindOf(s, r).horizon;
   const year = t0 + CHASE_M;
   return hz.kind === "closed_end" ? Math.max(t0, Math.min(year, hz.investEndM)) : year;
+}
+
+/**
+ * HOW MANY TALKS A FIRM'S TEAM CAN CARRY AT ONCE (2026-12-04). Every firm in
+ * the room of a listing opened a talk on it and kept it to its horizon, so a
+ * one-professional firm (6.5 closes a year, two deals at once) held 130-250
+ * open negotiations, nearly every listing in town, and the town 2,300-3,500
+ * at once on 110-160 listings (seed 7777, months 1-24): fifteen firms in
+ * talks on each listing, against the 6.5 bids a marketed property draws
+ * (propmarket.ts, Kallberg, Liu & Nowak [S~]).
+ *
+ * A team makes an offer on OFFERS_PER_LOOK of the L opportunities it looks at
+ * in a month [S: GKM 2016 Table 19], and keeps a talk open at most until its
+ * horizon, CHASE_M months from its first number (chaseEnds) [D]. By Little's
+ * law the talks it carries are the offers it starts a month times the months
+ * each runs, so at most ceil(L x OFFERS_PER_LOOK x CHASE_M): 25 for a
+ * one-professional team (L = 9) [D]. A team carrying more would be making
+ * more offers per close than the funnel says, or holding them past its year.
+ * Over it, the firm keeps the pursuits that rank first (tapePursuits) and
+ * walks from the rest for them ("pursuit", the design's named walk, step 5
+ * §3.6), free to resume one on its own line when it ranks back in.
+ * A firm buying for its development team (a builder) reads that team's looks
+ * (devTeam.ts teamFor); a builder with none is held to nothing, as dealRoom
+ * holds it. Pure.
+ */
+export function talkRoom(s: GameState, r: Rival): number {
+  const L = r.builderProf ? teamFor(s, r)?.L : staffOf(s, r).L;
+  return L === undefined ? Infinity : Math.ceil(L * OFFERS_PER_LOOK * CHASE_M);
 }
 
 /**
@@ -552,7 +581,7 @@ function nearYou(s: GameState, parcels: ParcelTable, district: string | undefine
   return false;
 }
 
-// ------------------------------------------------------------------ the tape: every firm in talks with every seller (PR12b)
+// ------------------------------------------------------------------ the tape: each firm in talks with the sellers its team can carry (PR12b, talkRoom)
 
 /**
  * AN APPROACH ON A DEED THAT HAS LISTED goes onto the tape in place (design
@@ -672,8 +701,9 @@ interface TapeAnswer {
  * THE MONTH'S REVIEW OF THE TAPE (step 5 PR12b; replaces the sealed round and
  * the best and final, actions.ts tickListingAbsorption). Every firm that would
  * and could buy a listing (propmarket.ts bidRound / landBidRound: its mandate,
- * its limit, its cheque) is in talks with the seller, on the one rulebook the
- * player's talk runs on:
+ * its limit, its cheque) is in talks with the seller, as far as its team can
+ * carry talks (talkRoom: it keeps its best-ranked pursuits, tapePursuits, and
+ * walks from the rest for them), on the one rulebook the player's talk runs on:
  *  A. each firm moves on its own line (firmMove): it takes the seller's
  *     standing ask when its line reaches it, or stands at its line's next
  *     point; bids never fall; past its horizon (its planning year, never past
@@ -710,6 +740,7 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
   const drop = new Set<string>();
   const halfBuilt: { li: Listing; rec: ParcelRecord }[] = [];
   const rooms = new Map<string, TapeRoom>();
+  const asks: TapeAsk[] = [];
 
   // ---- A. the rooms, and each firm's move
   withRoomMemo(() => {
@@ -737,17 +768,38 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
       rooms.set(li.bbl, room);
       const rhoF = appr > 0 ? appr : li.read;
       const h = hz(rec.class);
-      const inRoom = new Set<string>();
-      for (const b of rd.bids) {
-        inRoom.add(b.r.id);
-        firmOnListing(s, room, b, rhoF, h);
+      for (const b of rd.bids) asks.push({ rm: room, b, rhoF, h });
+    }
+    // each firm keeps the pursuits its team can carry (talkRoom), struck once
+    // over the whole tape, so no listing's place in the town's order decides it
+    const { kept, dropped } = tapePursuits(s, rooms, asks);
+    const onDeed = new Map<string, Negotiation[]>();
+    for (const n of Object.values(s.negs ?? {})) {
+      if (n.via !== "listing" || n.buyer.k !== "firm" || n.state !== "open" || !rooms.has(n.bbl)) continue;
+      const a = onDeed.get(n.bbl);
+      if (a) a.push(n); else onDeed.set(n.bbl, [n]);
+    }
+    const byRoom = new Map<TapeRoom, TapeAsk[]>();
+    for (const x of asks) {
+      const a = byRoom.get(x.rm);
+      if (a) a.push(x); else byRoom.set(x.rm, [x]);
+    }
+    for (const [bbl, room] of rooms) {
+      const inRoom = new Set<string>(), over = new Set<string>();
+      for (const x of byRoom.get(room) ?? []) {
+        if (!kept.has(x)) { over.add(x.b.r.id); continue; }
+        inRoom.add(x.b.r.id);
+        firmOnListing(s, room, x.b, x.rhoF, x.h);
       }
-      // an absent firm makes no offer this month; at its horizon it walks
-      for (const n of Object.values(s.negs ?? {})) {
-        if (n.bbl !== li.bbl || n.via !== "listing" || n.buyer.k !== "firm" || n.state !== "open" || inRoom.has(n.buyer.id)) continue;
-        const r = rivalById(s, n.buyer.id);
+      for (const n of onDeed.get(bbl) ?? []) {
+        if (n.state !== "open" || inRoom.has((n.buyer as { id: string }).id)) continue;
+        const id = (n.buyer as { id: string }).id;
+        // over its team's talks: it walks for the pursuits that ranked above this one
+        if (over.has(id) || dropped.has(n)) { endTalk(s, n, "walked", "pursuit"); continue; }
+        // an absent firm makes no offer this month; at its horizon it walks
+        const r = rivalById(s, id);
         if (!r) { endTalk(s, n, "expired", "situation"); continue; }
-        if (t >= Math.min(chaseEnds(s, r, n.openedM), n.T)) endTalk(s, n, "walked", dealRoom(s, r, li.bbl) <= 0 ? "pursuit" : "past-limit");
+        if (t >= Math.min(chaseEnds(s, r, n.openedM), n.T)) endTalk(s, n, "walked", dealRoom(s, r, bbl) <= 0 ? "pursuit" : "past-limit");
       }
     }
   });
@@ -880,6 +932,71 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
 
   if (sold.size || drop.size) s.listings = s.listings.filter((l) => !sold.has(l.bbl) && !drop.has(l.bbl));
   pruneFirmNegs(s);
+}
+
+/** One firm's place in the room of one listing this month (reviewTape A): its bid, and the reads its move takes. */
+interface TapeAsk { rm: TapeRoom; b: Bid; rhoF: number; h: number }
+
+/**
+ * WHICH PURSUITS ON THE TAPE EACH FIRM'S TEAM CARRIES THIS MONTH (talkRoom).
+ * A firm's places go first to the talks it has off the tape (an owner it
+ * called, a quiet sale) and on a listing that has no room this month (one
+ * under contract to you, one in its first look): those it is in already.
+ * The rest it gives to the listings whose rooms it is in, best first: the
+ * seller's word to it (its counter, never over the ask posted to everybody;
+ * the ask where it has none) against the firm's walk-away there (firmW, never
+ * under its opening or its standing offer, as firmOnListing reads it), as a
+ * share of that word, (W - a) / a [D]: the deal nearest its number, and the
+ * margin it keeps on it, in the same terms for a small deed and a large one,
+ * since a team's place is one deal whatever its size. Ties by deed. Last come
+ * its talks on listings whose rooms it is not in this month (no place or no
+ * cheque for the deal today): a talk it cannot move on is the first it drops
+ * for one it can. A talk it walked past its limit is out for the listing's
+ * life and takes no place. Each firm ranks only its own rooms, so the result
+ * does not depend on the order of the listings or the firms. Pure: `kept` are
+ * the bids it moves on, `dropped` the idle talks it walks from.
+ */
+function tapePursuits(s: GameState, rooms: Map<string, TapeRoom>, asks: TapeAsk[]): { kept: Set<TapeAsk>; dropped: Set<Negotiation> } {
+  const present = new Set<string>();
+  for (const x of asks) present.add(`${x.b.r.id}|${x.rm.li.bbl}`);
+  const held = new Map<string, number>();
+  const idle = new Map<string, Negotiation[]>();
+  for (const n of Object.values(s.negs ?? {})) {
+    if (n.buyer.k !== "firm" || n.state !== "open") continue;
+    const id = n.buyer.id;
+    if (n.via !== "listing" || !rooms.has(n.bbl)) { held.set(id, (held.get(id) ?? 0) + 1); continue; }
+    if (present.has(`${id}|${n.bbl}`)) continue;
+    const a = idle.get(id);
+    if (a) a.push(n); else idle.set(id, [n]);
+  }
+  const by = new Map<string, { x: TapeAsk; score: number }[]>();
+  for (const x of asks) {
+    const li = x.rm.li, r = x.b.r;
+    const n = s.negs?.[negId(li.bbl, firmParty(r))];
+    const ours = n && n.via === "listing" && n.t0 >= (li.listedM ?? -Infinity) ? n : null;
+    if (ours && ours.state === "walked" && ours.why === "past-limit") continue;
+    const line = ours && (ours.state === "open" || ours.state === "walked") ? ours : null;
+    const mine = line ? standing(line, "buyer") : null;
+    const W = Math.max(firmW(x.b), line?.priv?.b0 ?? x.b.bid, mine?.price ?? 0);
+    const a = Math.min(line ? standing(line, "seller")?.price ?? Infinity : Infinity, li.ask);
+    const score = a > 0 ? (W - a) / a : -Infinity;
+    const list = by.get(r.id);
+    if (list) list.push({ x, score }); else by.set(r.id, [{ x, score }]);
+  }
+  const kept = new Set<TapeAsk>(), dropped = new Set<Negotiation>();
+  const firms = new Set<string>([...by.keys(), ...idle.keys()]);
+  for (const id of firms) {
+    const list = by.get(id) ?? [], still = idle.get(id) ?? [];
+    const r = list.length ? list[0].x.b.r : rivalById(s, id);
+    let room = (r ? talkRoom(s, r) : Infinity) - (held.get(id) ?? 0);
+    if (room < list.length) list.sort((p, q) => q.score - p.score || (p.x.rm.li.bbl < q.x.rm.li.bbl ? -1 : p.x.rm.li.bbl > q.x.rm.li.bbl ? 1 : 0));
+    for (const e of list) if (room-- > 0) kept.add(e.x);
+    if (room < still.length) {
+      still.sort((p, q) => (p.bbl < q.bbl ? -1 : p.bbl > q.bbl ? 1 : 0));
+      for (let k = Math.max(0, room); k < still.length; k++) dropped.add(still[k]);
+    }
+  }
+  return { kept, dropped };
 }
 
 /**

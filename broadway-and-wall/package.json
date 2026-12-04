@@ -73,6 +73,7 @@
     "spec-rent": "node test/spec-rent.mjs",
     "property-market": "node test/property-market.mjs",
     "reo-books": "node test/reo-books.mjs",
+    "reo-package-payee": "node test/reo-package-payee.mjs",
     "loc-draw": "node test/loc-draw.mjs",
     "fund": "node test/fund.mjs",
     "holder": "node test/holder-listing.mjs",

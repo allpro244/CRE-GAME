@@ -48,7 +48,7 @@ import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demand
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
-import { builderTarget, openingTrade, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_FLOORS_BY_USE, underwriteDevelopment, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
+import { openingBuilders, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_FLOORS_BY_USE, underwriteDevelopment, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor, streetInputs } from "./debt";
 import { LOC_LTV } from "./credit";
@@ -2253,7 +2253,7 @@ function openingLoan(s: GameState, rec: ParcelRecord, v: number, ltv: number): {
  * dealt to the holders stay with the owners' register (owners.ts).
  *
  * Builders are not seated here: they are the town's existing trade
- * (dev.ts builderTarget), and CBP's lessors do not count them. A firm opens
+ * (dev.ts openingBuilders), and CBP's lessors do not count them. A firm opens
  * with its book, the debt the desks would write on it at its kind's own
  * leverage, and a cash reserve; no land and no undrawn commitments.
  */
@@ -2270,7 +2270,7 @@ function dealtRivals(s: GameState, parcels: ParcelTable, bbls: string[]): Rival[
   const pop = s.econ.population ?? 0;
   const target = townTarget(deeds, pop, dollarLevel(s.econ), !drop.includes("value_add_fund"));
   // the builders hold seats on the street too (firmCeiling), once they are firms
-  const builders0 = s.builderFirms ? builderTarget(openingTrade(s.econ)) : 0;
+  const builders0 = s.builderFirms ? openingBuilders(s.econ) : 0;
   const seats = apportion(cbpFirms(pop, builders0),
     Object.fromEntries(FIRM_KINDS.map((k) => [k, drop.includes(k) ? 0 : target.deeds[k]])) as Record<FirmKind, number>);
   const party = dealDeeds(target.rows, seats);

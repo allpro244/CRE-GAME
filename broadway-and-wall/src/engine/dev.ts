@@ -19,7 +19,7 @@ import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStoc
 import { firmShort } from "./firm";
 import { classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx,
   developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
-  mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, demandIdx, buildTier, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
+  mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, demandIdx, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import { isHoaBbl } from "./landdev";
 import { productOf, ANCHOR_NAMES, type ProductKey, type ProductSite } from "./products";
 export { zoneUseBar };
@@ -29,10 +29,10 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, freeCash, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, freeCash, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal } from "./rivals";
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
-import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly } from "./devTeam";
+import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
 import { deskWithRoom } from "./rivalDebt";
 import { ownerSells } from "./streetLoans";
 import { builderMargin, devScheme } from "./plans";
@@ -298,30 +298,38 @@ function builderName(s: GameState, n: number): { name: string; founder: string }
   }
   return { name: `Builder No. ${n}`, founder: "unknown" };
 }
-/** The town's existing trade at the opening: about one and a half developers for every look a month — so a
- *  working developer starts a scheme every two or three years, as a small local shop does. After the
- *  opening the roster is whoever sets up for work and stays in business (`foundersFor`, `tickBuilderFirms`). */
-export function builderTarget(looksF: number): number {
-  return Math.max(10, Math.min(60, Math.round(1.5 * looksF)));
+/**
+ * SQUARE FEET UNDER CONSTRUCTION PER DEVELOPMENT ESTABLISHMENT (step 7 PR
+ * 7.18, design D14) [D from S~]: units of 5+ unit housing under construction
+ * (Census New Residential Construction, FRED UNDCON5USA, mean 2000-2024,
+ * about 470 thousand units) over establishments in CBP NAICS 236116, new
+ * multifamily housing construction (about 4,500 a year over the same years)
+ * — about 105 units each [S~] — times the gross floor area of a new unit in a
+ * 5+ building: the Census Characteristics of New Housing median finished
+ * area of new multifamily units, about 1,100 sf, grossed up for corridors,
+ * lobbies and walls to about 1,300 sf [S~ the median; the gross-up is the
+ * net-to-gross of a double-loaded corridor building, about 0.85]. Square
+ * feet, not projects of a typical size.
+ */
+export const UNITS_UC_PER_ESTAB = 105;
+export const GROSS_SF_PER_NEW_UNIT = 1_300;
+export const SF_UC_PER_ESTAB = UNITS_UC_PER_ESTAB * GROSS_SF_PER_NEW_UNIT;
+/**
+ * THE TOWN'S BUILDERS ON THE DAY IT OPENS (7.18) [D]: the floor area its
+ * pipeline carries at the reference share of each class (market.ts
+ * refPipeShare's terms: stock x COMPLETION_SHARE x the middle of BUILD_MONTHS
+ * over twelve) over the square feet one establishment has under
+ * construction, rounded up; at least one. After the opening, how many
+ * builders there are is entry on openings and exit on no work (7.17).
+ */
+export function openingBuilders(e: Econ): number {
+  let sf = 0;
+  for (const k of BUILT_CLASSES) sf += Math.max(0, e.stock?.[k] ?? 0) * COMPLETION_SHARE[k] * ((BUILD_MONTHS[k][0] + BUILD_MONTHS[k][1]) / 2) / 12;
+  return Math.max(1, Math.ceil(sf / SF_UC_PER_ESTAB));
 }
 const livingBuilders = (s: GameState) => (s.builders ?? []).filter((b) => b.failedM === undefined);
 export function builderById(s: GameState, id: string | undefined): Builder | undefined {
   return id ? (s.builders ?? []).find((b) => b.id === id) : undefined;
-}
-function newBuilder(s: GameState): Builder {
-  const n = (s.nextBuilderId ?? 1);
-  const prof = drawDeveloper(s);
-  // Own money: lognormal around $3M in the town's opening prices, carried at
-  // inflation — a small shop to a family company that has built for decades.
-  // A developer building mostly on its own money IS money — a family company
-  // or an institution building to hold — so its purse is several times a
-  // merchant's. (The opening roster only; a founder since 7.17 raises.)
-  const capital = Math.round(3_000_000 * Math.exp(0.9 * (hash01(`${s.seed}:bcap:${n}`) * 2 - 1) * 1.6)
-    * (prof.ltc <= CASH_BUILDER_LTC ? 8 : 1) * (s.econ.priceLevel ?? 1) * (s.econ.cpi ?? 1));
-  s.nextBuilderId = n + 1;
-  const { name, founder } = builderName(s, n);
-  return { id: `B${n}`, name, founder, bornM: s.month, prof, capital, committed: 0,
-    starts: 0, delivered: 0, sfDelivered: 0, underwater: 0, handedBack: 0, profit: 0 };
 }
 type Opening = NonNullable<GameState["builderOpenings"]>[number];
 /**
@@ -475,27 +483,48 @@ const isBuilderFirm = (r: Rival) => !!r.builderProf;
 function livingBuilderFirms(s: GameState): Rival[] {
   return (s.rivals ?? []).filter((r) => isBuilderFirm(r) && r.failedM === undefined && r.retiredM === undefined);
 }
-function newBuilderFirm(s: GameState, founded?: Builder): Rival {
-  const b = founded ?? newBuilder(s);
-  const style: RivalStyle = b.prof.ltc <= CASH_BUILDER_LTC ? "developer" : "merchant";
+/**
+ * AN OLD REGISTER'S BUILDER BECOMES A FIRM (convertRegister): its own habits,
+ * its free money. Its kind of money is read off its leverage: one borrowing
+ * below the merchant builders' range (capitalRow ltv, its low end) builds on
+ * its own money and holds [D].
+ */
+function newBuilderFirm(s: GameState, b: Builder): Rival {
+  const row: CapitalSource = b.prof.ltc < capitalRow("merchant_builder").ltv[0] ? "developer_owner" : "merchant_builder";
+  const style = ROW_STYLE[row]!;
   const r: Rival = {
-    id: `r${s.rivals.length}`, name: b.name, style, founder: b.founder, builderProf: b.prof,
+    id: `r${s.rivals.length}`, name: b.name, style, founder: b.founder, builderProf: b.prof, capital: row,
     cash: b.capital, debt: 0, bbls: [], targetLtv: +Math.max(0, Math.min(0.8, b.prof.ltc)).toFixed(2), bornM: s.month,
     career: [{ m: s.month, text: `Founded by ${b.founder}, a local ${style === "developer" ? "developer building on its own money" : "merchant builder"}, with ${money(b.capital)}` }],
   };
   s.rivals.push(r);
   mleg(s, rk(r), "cash", r.cash, "founding", "x:founders");
-  // its development team, sized at founding (step 7 PR 7.09): its founding opening is its deal flow
+  // its development team, sized at founding (step 7 PR 7.09)
   sizeDevTeam(s, null, r);
   return r;
 }
-function tickBuilderFirms(s: GameState, looksF: number, parcels: ParcelTable | null = null) {
-  const live = livingBuilderFirms(s);
-  const target = builderTarget(looksF);
-  // The opening roster is the town's existing trade (an initial condition);
+/**
+ * ONE OF THE OPENING'S BUILDERS (step 7 PR 7.18): a name, a merchant
+ * builder's money until its first scheme says otherwise (seedOpeningPipeline,
+ * the founders' row rule), and no cash until its history is on its books.
+ */
+function openingBuilderFirm(s: GameState): Rival {
+  const n = (s.nextBuilderId ?? 1);
+  s.nextBuilderId = n + 1;
+  const { name, founder } = builderName(s, n);
+  const row: CapitalSource = "merchant_builder";
+  const r: Rival = {
+    id: `r${s.rivals.length}`, name, style: ROW_STYLE[row]!, founder, builderProf: builderProfOf(row), capital: row,
+    cash: 0, debt: 0, bbls: [], targetLtv: +capitalRow(row).ltv[1].toFixed(2), bornM: s.month,
+    career: [],
+  };
+  s.rivals.push(r);
+  return r;
+}
+function tickBuilderFirms(s: GameState, parcels: ParcelTable | null = null) {
+  // The opening roster is the town's existing trade (seedOpeningPipeline);
   // after that a shop sets up for work nobody here can take (`foundersFor`).
-  if (!live.length && !(s.rivals ?? []).some(isBuilderFirm)) { for (let i = 0; i < target; i++) newBuilderFirm(s); s.builderOpenings = []; }
-  else foundersFor(s, parcels);
+  foundersFor(s, parcels);
   // THE EXIT, AT THE JANUARY SIZING (step 7 PR 7.17, design D14): a builder
   // whose team looked at least twelve months of its looks (12 x L_dev) since
   // the last January and found no site passing its own test in twelve
@@ -522,41 +551,6 @@ function tickBuilderFirms(s: GameState, looksF: number, parcels: ParcelTable | n
     (r.career ??= []).push({ m: s.month, text: `${r.founder} closed the firm: a year of looking and nothing that paid` });
   }
 }
-function pickBuilderFirm(s: GameState, looking = false): Rival | undefined {
-  const live = livingBuilderFirms(s);
-  // THE TRADE IS BIGGER THAN ITS SHOPS (2026-11-10). A look is one of the
-  // town's developers walking the sites, and the trade that walks them is
-  // the town's size of it (`builderTarget`, the opening roster), not only
-  // whoever has a shop open today. When fewer shops are open than that, the
-  // rest of the looks are people of the trade without one — a project
-  // manager, a broker, a contractor thinking of setting up — each with the
-  // trade's habits; what pencils for one of them is an opening a new shop
-  // sets up for (`developerLook` with no firm, `foundersFor`). Without this
-  // the street saw only through its survivors' eyes: measured on seed 11,
-  // the roster fell to two shops by year fifty and no opening was ever seen
-  // again. Each outsider weighs as a shop with no book.
-  const outsiders = looking ? Math.max(0, builderTarget(openingTrade(s.econ)) - live.length) : 0;
-  if (!live.length && !outsiders) return undefined;
-  // THE TOWN'S WORK GOES ROUND. Every job the supply desk commissions went to
-  // a living builder firm drawn uniformly — so a town with three builders
-  // handed a third of everything it built, forever, to whichever happened to
-  // grow first, and the street's mandate limit (rivals.ts: appetite halved at
-  // 15% of the street's book) never saw it. Measured: one builder held 360
-  // buildings and $10B by year forty, eight times the next firm. A client
-  // spreads its commissions the same way the street spreads its money, so the
-  // draw is weighted by that same fade. One draw, as before.
-  const street = (s.rivals ?? []).filter((x) => x.failedM === undefined && x.retiredM === undefined)
-    .reduce((a, x) => a + Math.max(0, x.aum ?? 0), 0);
-  const w = live.map((r) => {
-    const share = street > 0 ? Math.max(0, r.aum ?? 0) / street : 0;
-    return 1 / (1 + (share / 0.15) ** 2);
-  });
-  const total = w.reduce((a, b) => a + b, 0) + outsiders;
-  let x = rng(s, "starts") * total;
-  for (let i = 0; i < live.length; i++) { x -= w[i]; if (x <= 0) return live[i]; }
-  return outsiders > 0 ? undefined : live[live.length - 1];
-}
-
 /**
  * THE ROSTER, ONCE A MONTH (`tickBuilderFirms`). A save from before the
  * town's builders were firms (GameState.builderFirms off) still carries the
@@ -565,9 +559,9 @@ function pickBuilderFirm(s: GameState, looking = false): Rival | undefined {
  * firm's, and the register keeps only what its jobs in flight still owe
  * (settleBuilder), so those settle as they always did.
  */
-function tickBuilders(s: GameState, looksF: number, parcels: ParcelTable) {
+function tickBuilders(s: GameState, parcels: ParcelTable) {
   if (!s.builderFirms) convertRegister(s);
-  tickBuilderFirms(s, looksF, parcels);
+  tickBuilderFirms(s, parcels);
 }
 function convertRegister(s: GameState): void {
   const owed: Record<string, number> = {};
@@ -585,21 +579,16 @@ function convertRegister(s: GameState): void {
   s.cityPlans = (s.cityPlans ?? []).filter((p) => p.firmId);
   s.builderFirms = true;
 }
-/** The developer's own cheque on a scheme: a tenth of the equity, half when it builds on its own money. */
-function builderCoInvest(basis: number, ltc: number): number {
-  const equity = Math.max(0, basis * (1 - ltc));
-  return Math.round(equity * (ltc <= CASH_BUILDER_LTC ? 0.5 : 0.1));
-}
 /** The scheme opened: the developer's share of what it made or lost, and the record. */
 function settleBuilder(s: GameState, b: Builder, j: { coInvest?: number; sf: number; merchant?: MerchantBook }, worth: number | undefined, address: string) {
   const m = j.merchant;
   b.delivered += 1;
   b.sfDelivered += Math.round(j.sf);
   if (!m || worth === undefined) return;
-  const ltc = m.basis > 0 ? m.loan / m.basis : 0;
-  const share = ltc <= CASH_BUILDER_LTC ? 0.5 : 0.1;
   const gain = worth - m.basis;
   const equity = Math.max(1, m.basis - m.loan);
+  // its share of the equity is the cheque it wrote (an old register's job, 7.18)
+  const share = j.coInvest !== undefined ? Math.max(0, Math.min(1, j.coInvest / equity)) : 0;
   // Its slice of the result, plus the promote on a winner; it can lose no
   // more than the cheque it wrote.
   const result = gain >= 0 ? share * gain + 0.2 * (1 - share) * gain : Math.max(-(j.coInvest ?? share * equity), share * gain);
@@ -4377,7 +4366,7 @@ function teardownScope(parcels: ParcelTable, bbls: string[]): string[] {
 function replacementSearch(
   s: GameState, parcels: ParcelTable, bbl: string,
   rec: NonNullable<ReturnType<typeof resolveRec>>, site: NonNullable<ReturnType<typeof resolveRec>>,
-  cls: string, oldAll: number, oc: number, rdev: DeveloperProfile, who: { id: string } | null,
+  cls: string, oldAll: number, oc: number, rdev: DeveloperProfile, who: Rival | null,
 ): { best: { u: NonNullable<ReturnType<typeof underwriteDevelopment>>; use: BuiltClass; h: number } | null; maxH: number } {
   const e = s.econ;
   let best: { u: NonNullable<ReturnType<typeof underwriteDevelopment>>; use: BuiltClass; h: number } | null = null;
@@ -4401,7 +4390,8 @@ function replacementSearch(
       if (fl > 1 && site.lotArea * plate * fl - standsAsK > Math.max(owedK, site.lotArea * plate)) continue;
       if (fl > rdev.maxFloors) continue;
       const u = underwriteDevelopment(s, parcels, bbl, k, fl, plate, oc, rdev.spec, rdev.ltc);
-      if (!u || (!u.financeable && rdev.ltc > CASH_BUILDER_LTC)) continue;
+      // funded its own way: on the desk's advance, or on its own money (buildsWithoutBank, 7.18)
+      if (!u || (!u.financeable && !(who && buildsWithoutBank(s, who)))) continue;
       // Same size discipline as on vacant dirt: no bigger than this shop's
       // share of the class's standing stock.
       if (fl > 1 && u.plan.sf * (u.plan.mix?.[k] ?? 1) > rdev.maxShare * Math.max(1, e.stock?.[k] ?? 0)) continue;
@@ -4940,7 +4930,7 @@ export function tickCityGrowth(
   // the building itself in the vacancy it will lease into.
   // the month's public openings first (withdrawn listings), so a founder can answer them now
   publicOpenings(s, parcels);
-  tickBuilders(s, openingTrade(s.econ), parcels);
+  tickBuilders(s, parcels);
   // every building firm's development team: sized each January, and a firm
   // not yet sized now (step 7 PR 7.09, devTeam.ts)
   tickDevTeams(s, parcels);
@@ -5247,238 +5237,13 @@ function commitPlan(
   return true;
 }
 
-function developerLook(
-  s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
-  opts?: { backdate?: number; quiet?: boolean; firm?: Rival | null; planAgo?: number; planClass?: BuiltClass },
-): boolean {
-  if (!s.cityJobs) s.cityJobs = [];
-  const ownMoney = streetHasOwnMoney(s);
-  // A LOOK INTO THE PAST (the opening, seedOpeningPipeline): `backdate` asks
-  // for a frame some way into its build, `planAgo` for a scheme decided some
-  // way into its lead and not yet started (step 7 PR 7.05). Both are history.
-  const past = opts?.backdate !== undefined || opts?.planAgo !== undefined;
-  const stretch = equityStretch(s);
-  // SINCE STEP 7 PR 7.10 A FIRM DOES NOT LOOK HERE: it reviews its sites with
-  // its own team (`firmDevReview`). What is left is history (the opening's
-  // backdated frames and plans) and the trade's look with nobody in it.
-  // A LOOK BY SOMEBODY WITHOUT A SHOP (`pickBuilderFirm`): one of the trade
-  // with no firm open — or nobody left at all — walks the sites; what pencils
-  // for it is an opening a new shop sets up for (it has no shop yet, so no
-  // purse to build with: `noteOpening` below).
-  const nobody = !past;
-  const dev: DeveloperProfile = drawDeveloper(s);
-  // A firm's purse is its free cash: what it holds less what its live jobs still need.
-  const purse = nobody ? 0 : Infinity;
-  let best: { bbl: string; rec: (typeof parcels)[string]; use: DevUse; floors: number; plate: number; h: number; coInvest: number; kids: string[]; sf: number; fin: boolean; basis: number; ltc: number;
-    /** The lot's price today (the plan's land basis) and the most this firm would pay for it (7.12). */
-    land: number; limit: number } | null = null;
-  // The best scheme it would build but cannot put its own cheque into, on terms a desk would lend on.
-  let unfunded: { bbl: string; h: number; basis: number; ltc: number } | null = null;
-  let examined = 0;
-  // the lots tied up by a job or another developer's plan, once a look (the draws below start neither)
-  const jobAt = new Set(s.cityJobs.map((j) => j.bbl)), planAt = new Map((s.cityPlans ?? []).map((p) => [p.bbl, p] as const));
-  for (let draw = 0; draw < SITES_PER_LOOK * 8 && examined < SITES_PER_LOOK; draw++) {
-    const bbl = bbls[Math.floor(rng(s, "starts") * bbls.length)];
-    // A lot that is land again — burned (blackswans.ts) or knocked down and
-    // never rebuilt — is a site like any other; an override that is a
-    // building is not.
-    const over = s.built[bbl] as { class?: string } | undefined;
-    if (s.holdings[bbl] || (over && over.class !== "land") || s.developments[bbl]) continue;
-    // a plat lot is skipped below whatever it resolves to (its covenants); asked first, it costs nothing
-    if (parcels[bbl]?.homeLot) continue;
-    if (jobAt.has(bbl)) continue;
-    // tied up by a developer's contract
-    if (planAt.has(bbl)) continue;
-    if (isCivicLand(s, bbl)) continue;
-    if (ownerOf(s, bbl)) continue;
-    const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.class !== "land" || rec.lotArea < 1500) continue;
-    // A LOT ON A PLAT IS A HOUSE LOT: the plat's covenants hold it to houses and
-    // the homebuilders (homes.ts), so a town developer does not spend a look on it.
-    if (rec.homeLot) continue;
-    examined++;
-    // Where this developer works: a prime-site developer passes over the fringe.
-    if (demandIdx(rec.demandScore) < dev.minDemand) continue;
-    // THE LOT ALONE, AND THE LOT WITH THE EMPTY DIRT NEXT DOOR. A builder firm
-    // prices both on the same pro forma; the assembled one carries the
-    // neighbours' asks with the holdout premium and the filing on top, and
-    // wins only when the bigger plate pays for them.
-    {
-    // (the lot alone: assembly is a firm's plan, priced in its review — plans.ts devScheme)
-    const kids: string[] = [];
-    const before = s.merged;
-    const landOv = kids.length ? assembledLandBasis(s, parcels, bbl, kids) : undefined;
-    const site = kids.length ? resolveRec(parcels, s, bbl)! : rec;
-    // A plan the opening owes in one class is one of that class's developers'
-    // (seedOpeningPipeline counts the plans pending class by class).
-    for (const base of opts?.planClass ? [opts.planClass] : dev.uses) {
-      const use: DevUse = base === "retail" && retailWantsMixed(site) ? "mixed" : base;
-      const lead = dominantOf(devMix(use));
-      const plate = cityCoverage(use);
-      const env = Math.max(1, Math.min(cityInfillCap(s, parcels, site, lead), maxFloorsFor(site, plate, use)));
-      const top = Math.max(1, Math.min(env, dev.maxFloors));
-      for (const fl of schemeFloorLadder(lead, top)) {
-        // A FRAME ALREADY STANDING WAS DECIDED ON THE MARKET OF ITS DAY: the
-        // months it is into its build (as breakCityGround stamps them) plus
-        // the lead to its start. The build's length is the scheme's own, so
-        // it is read off today's underwriting and the deal is then
-        // underwritten again on the space market of that month.
-        // A PLAN NOT YET STARTED was decided `planAgo` of its own lead ago
-        // (seedOpeningPipeline), on the market of that month.
-        // The study reads to the delivery date: the lead to the start, then the build (7.07).
-        let u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, landOv, dev.spec, dev.ltc, undefined, PLAN_LEAD_M[lead]);
-        const undo = u && opts?.backdate !== undefined
-          ? pastSpaceMarket(s.econ, Math.floor(opts.backdate * Math.max(0, u.plan.months - 1)) + PLAN_LEAD_M[lead])
-          : u && opts?.planAgo !== undefined ? pastSpaceMarket(s.econ, Math.floor(opts.planAgo * PLAN_LEAD_M[lead]))
-          : null;
-        try {
-        if (undo) u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, landOv, dev.spec, dev.ltc, undefined, PLAN_LEAD_M[lead]);
-        // A developer writing most of the cheque from its own money does not
-        // need the construction desk open: when the banks will not lend, the
-        // cash-heavy ones still build what pencils.
-        if (!u || (!u.financeable && !ownMoney && dev.ltc > CASH_BUILDER_LTC)) continue;
-        // A MERCHANT BUILDER BUILDS ON THE BANK'S NUMBERS (2026-10-14). The
-        // construction advance is now capped at 75% of the bank's appraisal
-        // of the finished building (developmentProForma); a shop that runs on
-        // borrowed money and cannot get near the leverage it runs on does not
-        // write the difference out of hope. Only the equity builders — about
-        // a quarter of the street — can still back a scheme the bank will not.
-        // ...AND TAKES WHAT THE BANK WILL LEND (2026-11-06). This skipped any
-        // scheme whose advance came in more than five points under the shop's
-        // own leverage — usual in normal times, so the leveraged three-quarters
-        // of the trade sat out and the equity shops did the building (measured,
-        // seed 11 years 10-13: the median start borrowed 11% of cost), and a
-        // credit crunch had nothing left to cut (starts +5.5%, noise ±22%). A
-        // developer takes the desk's advance and covers the rest with equity —
-        // if it has it: its own cheque below is sized at the advance actually
-        // on offer, and has to fit its purse.
-        const ltcHere = u.plan.ltc;
-        // SIZE AGAINST THE MARKET: no bigger than the share of the class's
-        // stock this shop will put into one building.
-        const ownSf = u.plan.sf * (u.plan.mix?.[lead] ?? 1);
-        if (ownSf > dev.maxShare * Math.max(1, s.econ.stock?.[lead] ?? 0) && fl > 1) continue;
-        // NO "DO NOT BUILD INTO A GLUT" GATE (2026-11-08). Each shop skipped
-        // any scheme whose forecast vacancy at delivery ran over the class's
-        // "normal" vacancy plus its own tolerance (-3 to +15 points) — a
-        // yardstick no market publishes. What a glut costs a builder is in
-        // its pro forma: the stabilised occupancy is the forward vacancy to
-        // its own delivery date (its own feet and the pipeline in), and the
-        // lease-up it carries is the market's own lettings set against the
-        // space on offer ahead of it (proforma.ts `leaseUpMonths`). A shop's
-        // optimism is its outlook and momentum below, not a vacancy it
-        // forgives.
-        // THEIR OWN READ: yield on cost over the exit cap at the trade margin,
-        // through their rent outlook and how they read the market's direction.
-        // ...but only on a scheme that already clears its spread on today's
-        // rent, whatever it believes about tomorrow's.
-        const v = developerVerdict(s, u.plan, lead, dev, undefined, stretch);
-        if (!v.floorOk) continue;
-        // ...and only what its own money can carry its share of.
-        const coInvest = builderCoInvest(u.plan.basisTotal, ltcHere);
-        const h = v.h;
-        // ITS LIMIT FOR THE LAND (7.12) [D]: the price at which this scheme
-        // just meets its bar. h scales as value over basis, so the basis that
-        // gives h = bar is basis x h / bar, and the land is the rest of it.
-        const land = u.plan.landBasis;
-        const limit = land + u.plan.basisTotal * (h / dev.bar - 1);
-        if (coInvest > purse) {
-          if (u.financeable && !kids.length && (!unfunded || h > unfunded.h)) unfunded = { bbl, h, basis: u.plan.basisTotal, ltc: ltcHere };
-          continue;
-        }
-        if (!best || h > best.h) best = { bbl, rec, use, floors: fl, plate, h, coInvest, kids, sf: ownSf, fin: u.financeable, basis: u.plan.basisTotal, ltc: ltcHere, land, limit };
-        } finally { undo?.(); }
-      }
-    }
-    s.merged = before;
-    }
-  }
-  // WHAT THE LOOK SAW, for the roster (2026-11-10): a scheme clearing this
-  // developer's own bar keeps a shop in business (`builderDone`), and one it
-  // could not fund — or one nobody named was there to take — is an opening a
-  // new shop sets up for (`foundersFor`). Today's looks only: the opening
-  // roster's backdated frames are history.
-  if (!past) {
-    if (unfunded && unfunded.h >= dev.bar && !(best && best.h >= dev.bar)) noteOpening(s, unfunded.bbl, unfunded.basis, unfunded.ltc);
-    else if (best && best.h >= dev.bar && best.fin && !best.kids.length) noteOpening(s, best.bbl, best.basis, best.ltc);
-  }
-  if (nobody) return false;
-  // Built only if the deal clears THIS developer's bar.
-  if (!best) return false;
-  if (best.h < dev.bar) return false;
-  // COMMITTED NOW, STARTED LATER (2026-10-13). The deal is decided here; the
-  // hole is dug after the design, the permits and the construction loan.
-  // The lead time to a start is a shape parameter, stated as such: about 15
-  // months for an office scheme, 9 for flats and shops, 6 for a shed (step 7
-  // PR 7.19 sources it).
-  // ...AND THE PLAN IS ON FILE FROM NEXT MONTH (step 7 PR 7.06, reversing
-  // 2026-10-13, which kept it invisible until the start on the reading that
-  // "nobody saw the others coming" — Wheaton 1999). Proposed projects are
-  // public: Dodge's planning reports and the Census permit survey list them,
-  // and a study counts them at the share that actually start
-  // (`syncFiledPlans`, `forwardVacancy`). What still makes markets overbuild
-  // is the lag (decisions in 1981-84 delivered into 1986-90), each firm's
-  // own beliefs, and filings discounted by how many die, not a blindfold.
-  // That comment's yardstick — office in excess vacancy 3-21% of years
-  // against ~40-50% for US office since 1985, measured with no lag at all —
-  // is re-measured on this rule (tools/build-cycle.mjs); if office cycles
-  // fall below the record the owner is told, and nothing is tuned.
-  // (The opening's backdated pipeline still starts at once: it is history.)
-  // A plan decided before the opening (`planAgo`) is dated the month it was
-  // decided and breaks ground a lead after that; it was not this month's order.
-  if (!opts?.backdate) {
-    const lead = dominantOf(devMix(best.use));
-    // A PLAN ON FILE AT THE OPENING IS A FIRM'S (step 7 PR 7.13): with no
-    // anonymous trade left to break ground on it, it belongs to one of the
-    // opening's builder firms, the way the frames standing that day do.
-    const owner = opts?.planAgo !== undefined ? pickBuilderFirm(s) : undefined;
-    if (!owner) return false;
-    const ago = opts?.planAgo !== undefined ? Math.floor(opts.planAgo * PLAN_LEAD_M[lead]) : 0;
-    // THE COMMITMENT IS A LAND CONTRACT (step 7 PR 7.12). A lot a private owner
-    // holds is put under a purchase agreement closing at the start: the price
-    // is the lot's land basis today (step 5's talks set it once they price
-    // land; until then today's basis, what claimJob paid), raised to the
-    // runner-up's limit when another firm proposed on it this month and lost
-    // [D, Vickrey 1961], never above this firm's own. The deposit is the PSA's
-    // own term (acquire.ts DEPOSIT_PCT, the player's, step 5's to price) and is
-    // paid to the holder at signing. A plan dated before the opening paid its
-    // deposit before the books open: none is booked.
-    return commitPlan(s, undefined, { bbl: best.bbl, rec: best.rec, use: best.use, floors: best.floors, plate: best.plate, spec: dev.spec, ltc: dev.ltc,
-      kids: best.kids, land: best.land, limit: best.limit, sf: best.sf }, owner, ago, true, opts?.planAgo === undefined);
-  }
-  const started = breakCityGround(s, parcels, adjacency, best.bbl, best.rec, best.use, best.floors, best.plate, { ...opts, spec: dev.spec, ltc: dev.ltc, decided: true });
-  // THE NEXT DEVELOPER HEARS ABOUT THIS ONE (2026-10-12). Every look reads
-  // the pipeline in its delivery vacancy, but that figure was last month's
-  // snapshot, so the thirty-odd developers looking in one month all saw the
-  // same room and a hot month started a third of a year's building at once.
-  // A start is public the day the hole is dug — the permit, the crane, the
-  // broker's pipeline report — so it counts for whoever looks next.
-  if (started) syncSupplyViews(s.econ, true);
-  return started;
-}
-
 /**
- * WHO IS LOOKING (2026-10-12). The owner: "some people okay with worse market
- * conditions and some with better ones, some who only want very high demand
- * parcels and build high quality buildings, and others okay with fringe
- * sites and smaller, plainer buildings ... a very large array of appetites."
- *
- * Every look is one developer drawn from a wide population, and it is the
- * population — not a rule — that decides where, what, when and how big:
- *   - BAR: the return over cost they need (lognormal around the trade margin,
- *     sigma 0.25). Aggressive ones build into a soft market; cautious ones
- *     wait for a strong one. When rents are high, vacancy low and debt cheap,
- *     more of them clear their bar and building surges; when it is hard, only
- *     the aggressive few do.
- *   - WHERE: a minimum site quality. About four in ten take any lot, a third
- *     want better-than-middling ground, a quarter work prime ground only.
- *   - QUALITY: prime-site developers build to a high spec (dearer to build,
- *     better rent); fringe developers to a plain one.
- *   - SIZE: prime developers build out the envelope; fringe operators one to
- *     four storeys.
- *   - WHAT: each specialises in one or two property types.
- * All of these are shape parameters for the spread of the industry, stated
- * as such; the pro forma — rent, vacancy now and at delivery, land at the
- * owner's ask, debt, cost — decides every deal.
+ * A BUILDER'S HABITS (Rival.builderProf): the bar it builds at over the trade
+ * margin, its value/cost floor, the ground it works, its spec and height, its
+ * leverage, the uses it builds, its rent outlook and momentum, and the share
+ * of a class's stock it puts into one building. Since step 7 PR 7.18 a new
+ * builder's are its kind of money's (builderProfOf); an old save's register
+ * shops keep the ones they were drawn with.
  */
 export type DeveloperProfile = {
   bar: number; minDemand: number; spec: number; maxFloors: number; ltc: number; uses: DevUse[];
@@ -5486,80 +5251,6 @@ export type DeveloperProfile = {
   floor?: number;
   outlook: number; momentum: number; maxShare: number;
 };
-function drawDeveloper(s: GameState): DeveloperProfile {
-  // the shop's traits: heterogeneity the industry has (taste), not a decision taken for it
-  const u = (): number => { return rng(s, "starts"); };
-  const nrm = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, u()))) * Math.cos(2 * Math.PI * u());
-  const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-  // Every trait a sliding scale. Traits that travel together in the real
-  // industry (prime ground, high spec, tall buildings, big projects) are
-  // correlated through one "ambition" draw, each with its own noise; the
-  // rest are independent, so two shops that agree on where can disagree on
-  // when.
-  const ambition = u();
-  // HOW MUCH THEY BORROW: all cash (a family office, a REIT building to hold)
-  // to a merchant builder's construction loan.
-  // TWO POPULATIONS, NOT A UNIFORM SPREAD (2026-10-13). This was uniform
-  // 0-75%, a mean of 37.5% — but spec construction is mostly bank-financed at
-  // 55-80% of cost (MBA / Fed SLOOS construction terms; the legal ceiling is
-  // 80%), and only a minority builds mostly with its own money. At 37.5%
-  // nearly every scheme that opened into a glut still covered its loan, so
-  // overbuilding cost its lenders almost nothing (measured: under $1.2M of
-  // construction losses per five years with office at 14-18% vacancy).
-  // About a quarter build on equity (0-25%), the rest borrow 55-80%. The
-  // shares are stated, not fitted.
-  const ltc = u() < 0.25 ? 0.25 * u() : 0.55 + 0.25 * u();
-  // BAR: the margin over the trade spread they need. The hurdle already
-  // carries the trade margin (DEV_MARGIN), so 1.0 is the standard shop.
-  // Patient cash builds to a thinner spread over the cap rate than a levered
-  // merchant who must also carry the construction loan's risk (~100bp vs
-  // ~150-200bp over a ~7% cap: 0.92x to 1.07x the trade margin).
-  const bar = (0.92 + 0.2 * ltc) * Math.exp(0.20 * nrm());
-  // THE SPREAD ON TODAY'S RENT (2026-10-14). The bar above is a belief —
-  // it rides on the shop's rent outlook and its read of momentum — and it had
-  // no floor: with dozens of shops looking at every site, the scheme was
-  // built by whichever drew the lowest bar, and measured, the median start
-  // was worth 0.90-0.96 of its cost on its own untrended pro forma the day it
-  // was decided. No merchant builder's lender or investment committee signs
-  // that: the development spread is underwritten on current rents — a
-  // stabilised yield on cost 100-200bp over the exit cap for levered merchant
-  // builders (value/cost ~1.15-1.30), thinner for patient cash (~1.05).
-  // Market practice (NCREIF / Green Street development-spread surveys; the
-  // "untrended yield on cost" line of every merchant-build memo).
-  const floor = Math.max(1.0, Math.min(1.25, 1.05 + 0.10 * (ltc / 0.8) + 0.04 * nrm()));
-  // WHERE: a minimum site quality; ~4 in 10 take any lot.
-  const pref = Math.max(0, ambition + 0.25 * nrm() - 0.25);
-  const minDemand = Math.min(0.8, pref * 0.9);
-  // QUALITY: one of the build tiers (`BUILD_TIERS`: Value, Standard, Premium,
-  // Trophy). Prime-ground shops build up; so does patient money — a levered
-  // merchant builder value-engineers to the exit, a cash-heavy core or
-  // institutional builder builds the plant it will own for decades.
-  const spec = buildTier(0.15 + 0.8 * clamp01(0.5 * ambition + 0.3 * (1 - ltc / 0.75) + 0.2 * u())).spec;
-  // HEIGHT: two storeys to forty.
-  const maxFloors = Math.max(1, Math.round(Math.exp(Math.log(2) + Math.log(40) * clamp01(0.7 * ambition + 0.3 * u()))));
-  // SIZE AGAINST THE MARKET: the largest share of the class's standing stock
-  // one project may be — 0.5% for a small shop to ~8% for a big one's tower.
-  const maxShare = Math.exp(Math.log(0.005) + Math.log(16) * clamp01(0.6 * ambition + 0.4 * u()));
-  // RENT OUTLOOK: the same rent read +/-10% (heterogeneous beliefs — Miller
-  // 1977; Harrison & Kreps 1978). Optimists move first, pessimists wait.
-  const outlook = Math.exp(0.10 * nrm());
-  // MOMENTUM: -1 a contrarian (builds into a falling market, when land and
-  // trades are cheap and it will deliver into the recovery) .. +1 a trend
-  // follower (extrapolates where rent is heading).
-  const momentum = 2 * u() - 1;
-  // (A vacancy-tolerance draw against a "normal" vacancy stood here until
-  // 2026-11-08; the draw is still taken so every later trait reads the
-  // same random stream and the change is the gate's alone.)
-  u();
-  // WHAT: random weights over the four types, keeping those that carry real
-  // weight — most shops do one or two things.
-  const types: DevUse[] = ["multifamily", "office", "industrial", "retail"];
-  const base = [0.40, 0.22, 0.20, 0.18];
-  const w = types.map((_, i) => base[i] * -Math.log(Math.max(1e-9, u())));
-  const top = Math.max(...w);
-  const uses = types.filter((_, i) => w[i] >= 0.45 * top);
-  return { bar, floor, minDemand, spec, maxFloors, ltc, uses, outlook, momentum, maxShare };
-}
 
 /**
  * HOW A SHOP READS WHERE RENT IS HEADING: the real rent growth it has SEEN
@@ -5618,10 +5309,6 @@ export function developerVerdict(
   return { vc, floorOk, h };
 }
 
-/** Developers SITES_PER_LOOK examines in one look — a broker's shortlist. */
-const SITES_PER_LOOK = 24;
-/** At or below this loan-to-cost a developer funds the job without the construction desk. */
-const CASH_BUILDER_LTC = 0.25;
 // PLAN_LEAD_M lives beside BUILD_MONTHS (market.ts) since step 7 PR 7.07: the
 // land residual and the class pencil read to a delivery date that includes it.
 export { PLAN_LEAD_M };
@@ -5766,7 +5453,7 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
     const u = c && !kids.length ? underwriteDevelopment(s, parcels, p.bbl, use, p.floors, p.plate, c.price, p.spec, p.ltc) ?? uNow : uNow;
     // funded its own way (design D5): on the desk's advance, or — a firm whose
     // mandate runs unlevered — on its own money (buildsWithoutBank)
-    const fundable = u.financeable || (firm ? buildsWithoutBank(s, firm) : ownMoney || p.ltc <= CASH_BUILDER_LTC);
+    const fundable = u.financeable || (firm ? buildsWithoutBank(s, firm) : ownMoney);
     // A FIRM READS ITS SCHEME ON ITS OWN MIND (step 7 PR 7.10): its margin,
     // beliefs and money (firmHurdle), as it decided it; the register's shop
     // habits are read only for an old save's register plans.
@@ -5948,19 +5635,18 @@ export function townBuilderRead(
   // A town developer walks vacant lots of a building's size, off the plats (developerLook).
   if (!rec || rec.class !== "land" || rec.lotArea < 1500 || rec.homeLot) return { ...best, vc };
   const lead = dominantOf(plan.mix);
-  const ownMoney = streetHasOwnMoney(s);
   const ownSf = plan.sf * (plan.mix?.[lead] ?? 1);
   // Its rent and exit read through its own beliefs when it is a firm (`firm`), the trade's survey when it is an old register's shop.
   const shops: { prof: DeveloperProfile; name: string; firm: Rival | null; purse: number }[] =
     livingBuilderFirms(s).filter((r) => hasFreeSlot(s, r)).map((r) => ({ prof: r.builderProf!, name: r.name, firm: r, purse: Math.max(0, freeCash(s, parcels, r)) }));
   for (const { prof, name, firm, purse } of shops) {
-    if (!financeable && !ownMoney && prof.ltc > CASH_BUILDER_LTC) continue;
+    if (!financeable && !(firm && buildsWithoutBank(s, firm))) continue;
     if (demandIdx(rec.demandScore) < prof.minDemand) continue;
     if (!prof.uses.some((b) => (b === "retail" && retailWantsMixed(rec) ? "mixed" : b) === use)) continue;
     if (plan.floors > prof.maxFloors) continue;
     if (ownSf > prof.maxShare * Math.max(1, s.econ.stock?.[lead] ?? 0) && plan.floors > 1) continue;
     // its cheque at the advance it would take (its own leverage, at most the desk's)
-    if (builderCoInvest(plan.basisTotal, Math.min(prof.ltc, plan.ltcMax)) > purse) continue;
+    if (firm && Math.max(0, plan.basisTotal * (1 - Math.min(prof.ltc, plan.ltcMax))) * sponsorShareOf(s, firm) > purse) continue;
     // Its outlook as it stands: the look's small per-visit jitter is a draw, and a screen draws nothing.
     const v = developerVerdict(s, plan, lead, prof, firm, stretch);
     if (v.floorOk && v.h / prof.bar > best.h) best = { h: v.h / prof.bar, who: name };
@@ -5972,20 +5658,6 @@ export function townBuilderRead(
 function spreadFloor(dev: { floor?: number; ltc: number }): number {
   return dev.floor ?? Math.max(1.0, Math.min(1.25, 1.05 + 0.10 * (dev.ltc / 0.8)));
 }
-/**
- * THE SIZE OF THE TOWN'S DEVELOPMENT TRADE ON THE DAY IT OPENS — an initial
- * condition, read once for the opening roster (`builderTarget`) and for the
- * "outsiders" a town with too few shops still has walking its sites
- * (`pickBuilderFirm`). After the opening, how many developers there are is
- * the firms' own entry and exit. [K: stock × 1.8%/yr ÷ a typical building ×
- * 32, the old look rate, kept only as the opening's scale.]
- */
-export function openingTrade(e: Econ): number {
-  let stock = 0;
-  for (const k of BUILT_CLASSES) stock += e.stock?.[k] ?? 0;
-  return Math.max(0.5, (stock * 0.018 / 12 / TYPICAL_SF) * 32);
-}
-
 function breakCityGround(
   s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null,
   bbl: string, rec: NonNullable<ParcelTable[string]>, use: DevUse, floors: number, plate: number,
@@ -6105,7 +5777,7 @@ function breakCityGround(
     // so far is its debt, and the rest it funds month by month like any job
     // it starts later (rivals.ts fundJobs). It opens into the firm's book
     // (jobDelivered), not into the register.
-    const firm = openingFirm = opening && job ? pickBuilderFirm(s) : undefined;
+    const firm = openingFirm = opening && job ? ownFirm : undefined;
     if (!firm || !job) {
       // Nobody on the street to have built it: it was not built.
       s.cityJobs = (s.cityJobs ?? []).filter((j) => !(j.bbl === bbl && j.startM === startM));
@@ -6268,47 +5940,155 @@ function openingPlansDue(e: Econ, want: number): Record<BuiltClass, number> {
 /** The land memos of the past markets the opening's backdated looks visit, by month; live only inside seedOpeningPipeline. */
 let PAST_LAND_MEMOS: Map<number, LandMemoState> | null = null;
 
+/**
+ * THE OPENING'S BUILDERS AND WHAT EACH HAS IN HAND (step 7 PR 7.18, design
+ * D14). `openingBuilders` firms; the opening's projects — the frames the
+ * trades carry (`want`) and the plans pending (openingPlansDue) — go to them
+ * by rank and size, firm i in proportion to 1/i [S: Axtell 2001, US firm
+ * sizes follow Zipf's law], by largest remainder [M]. No draw.
+ */
+function rankQuotas(total: number, n: number): number[] {
+  const w = Array.from({ length: n }, (_, i) => 1 / (i + 1));
+  const W = w.reduce((a, b) => a + b, 0);
+  const q = w.map((x) => (total * x) / W);
+  const out = q.map(Math.floor);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const order = q.map((x, i) => ({ i, rem: x - out[i] })).sort((a, b) => b.rem - a.rem || a.i - b.i);
+  for (const o of order) { if (left <= 0) break; out[o.i]++; left--; }
+  return out;
+}
+/**
+ * ONE OF THE OPENING'S PROJECTS, FOUND BY ITS FIRM (7.18): the firm walks its
+ * canvass (`walk`, its district-weighted order of lots, Rival.canvass) from
+ * where it stopped, and takes the first site whose own scheme (plans.ts
+ * devScheme) clears the ground's price on the market of the month it was
+ * decided (`pastSpaceMarket`) and that it can fund its own way. A frame
+ * (`backdate`: how far into its build it stands) breaks ground backdated; a
+ * plan (`planAgo`: how far into its lead it was decided, `planClass`: its
+ * class) goes on file dated then. The firm's first scheme sets its kind of
+ * money: the row giving the scheme the more surplus (founderScheme, D14).
+ * Returns the sponsor's equity still to come on it, or undefined.
+ */
+function openingProject(
+  s: GameState, parcels: ParcelTable, r: Rival, walk: { lots: string[]; at: number },
+  o: { backdate?: number; planAgo?: number; planClass?: BuiltClass }, first: boolean,
+): number | undefined {
+  const jobAt = new Set((s.cityJobs ?? []).map((j) => j.bbl));
+  while (walk.at < walk.lots.length) {
+    const bbl = walk.lots[walk.at++];
+    if (s.holdings[bbl] || s.developments[bbl] || s.merged?.[bbl] || jobAt.has(bbl) || parcels[bbl]?.homeLot) continue;
+    if ((s.cityPlans ?? []).some((p) => p.bbl === bbl || p.assemble?.includes(bbl))) continue;
+    if (isCivicLand(s, bbl) || ownerOf(s, bbl)) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.homeLot || rec.class !== "land" || rec.lotArea < 1500) continue;
+    const ds0 = devScheme(s, r, rec);
+    if (!ds0) continue;
+    const use: DevUse = ds0.use === "retail" && retailWantsMixed(rec) ? "mixed" : ds0.use;
+    const lead = dominantOf(devMix(use));
+    if (o.planClass && lead !== o.planClass) continue;
+    const plate = cityCoverage(use);
+    const m = mindOf(s, r);
+    const u0 = underwriteDevelopment(s, parcels, bbl, use, ds0.floors, plate, undefined, 0.5, m.ltvMax, ds0.product, PLAN_LEAD_M[lead]);
+    if (!u0) continue;
+    // decided on the market of its own month: a frame its months into the build plus the lead, a plan its share of the lead
+    const ago = o.backdate !== undefined ? Math.floor(o.backdate * Math.max(0, u0.plan.months - 1)) + PLAN_LEAD_M[lead] : Math.floor((o.planAgo ?? 0) * PLAN_LEAD_M[lead]);
+    const undo = pastSpaceMarket(s.econ, ago);
+    let pass: { B: number; plan: DevPlan } | undefined;
+    try {
+      const ds = devScheme(s, r, rec);
+      const u = ds && underwriteDevelopment(s, parcels, bbl, use, ds.floors, plate, undefined, 0.5, m.ltvMax, ds.product, PLAN_LEAD_M[lead]);
+      if (ds && u && (u.financeable || buildsWithoutBank(s, r)) && ds.start - u.plan.landBasis >= 0) pass = { B: ds.start, plan: u.plan };
+    } finally { undo?.(); }
+    if (!pass) continue;
+    if (first) {
+      const fit = founderScheme(s, parcels, { bbl, basis: pass.plan.basisTotal, ltc: pass.plan.ltc, m: s.month, land: pass.plan.landBasis });
+      if (fit && fit.row !== r.capital) {
+        r.capital = fit.row; r.style = ROW_STYLE[fit.row]!; r.builderProf = builderProfOf(fit.row);
+        r.targetLtv = +capitalRow(fit.row).ltv[1].toFixed(2); delete r.mind;
+      }
+    }
+    if (o.backdate !== undefined) {
+      if (!breakCityGround(s, parcels, null, bbl, rec, use, ds0.floors, plate, { backdate: o.backdate, quiet: true, spec: 0.5, ltc: pass.plan.ltc, decided: true, firmId: r.id, ...(ds0.product ? { product: ds0.product } : {}) })) continue;
+      const job = (s.cityJobs ?? []).find((j) => j.bbl === bbl && j.firmId === r.id);
+      return job?.equityLeft ?? 0;
+    }
+    const ok = commitPlan(s, undefined, { bbl, rec, use, floors: pass.plan.floors, plate, spec: 0.5, ltc: pass.plan.ltc, kids: [], land: pass.plan.landBasis,
+      limit: pass.B, sf: pass.plan.sf * (pass.plan.mix?.[lead] ?? 1) }, r, Math.floor((o.planAgo ?? 0) * PLAN_LEAD_M[lead]), true, false);
+    if (ok) return pass.plan.equity * sponsorShareOf(s, r);
+  }
+  return undefined;
+}
+
 export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: string[]): void {
   if (s.month !== 0 || (s.cityJobs?.length ?? 0) > 0 || s.openingPipelineSeeded) return;
   s.openingPipelineSeeded = true;
   if (!s.cityJobs) s.cityJobs = [];
   const e = s.econ;
   // As many frames as the trades can carry, if that many schemes pencil: each
-  // look below starts only what clears its own pro forma, which reads the
-  // vacancy it would lease into. (A "slack" over a vacancy yardstick cut the
-  // crews here until 2026-11-08.)
+  // project below starts only what clears its own firm's scheme, which reads
+  // the vacancy it would lease into.
   const want = Math.round(crewCapacity(bbls, e));
-  // THE TOWN'S BUILDERS ARE ON THE STREET FROM THE FIRST DAY. They were
-  // founded on the first tick, so the opening Players list had no developers
-  // on it and the frames already standing had nobody's name on them.
-  if (s.builderFirms) tickBuilderFirms(s, openingTrade(e));
-  let started = 0;
+  // ...AND THE SCHEMES DECIDED IN THE LAST LEAD AND NOT YET STARTED (step 7
+  // PR 7.05): a real town has the last lead's decisions on file the day you
+  // arrive, staggered evenly over the lead.
+  const due = openingPlansDue(e, want);
+  // THE TOWN'S BUILDERS ARE ON THE STREET FROM THE FIRST DAY (7.18): as many
+  // as the pipeline's floor area keeps in work (openingBuilders), each with
+  // its share of the projects by rank and size (rankQuotas). A town whose
+  // builders are not yet firms (an old setup) gets none here.
+  if (!s.builderFirms) { syncSupplyViews(e, true); delete e.preVacMult; return; }
+  const n = openingBuilders(e);
+  const planTotal = BUILT_CLASSES.reduce((a, k) => a + due[k], 0);
+  const quota = rankQuotas(want + planTotal, n);
+  const frameQ = rankQuotas(want, n);
+  const firms = Array.from({ length: n }, () => openingBuilderFirm(s));
+  const walks = firms.map((r) => ({ lots: canvass(s, parcels, bbls, r, bbls.length), at: 0 }));
+  const owed = firms.map(() => 0);
+  const got = firms.map(() => 0);
   PAST_LAND_MEMOS = new Map();
   try {
-    for (let i = 0; i < want * 4 && started < want; i++) {
-      if (developerLook(s, parcels, bbls, null, { backdate: rng(s, "starts"), quiet: true })) started++;
-    }
-    // ...AND THE SCHEMES DECIDED IN THE LAST LEAD AND NOT YET STARTED (step 7
-    // PR 7.05). The town opened with frames in the air and no plans on file,
-    // so nothing could break ground until a lead after the first decisions:
-    // measured (step7-1 probe, seed 12007), plans pending went 4 -> 31 over the
-    // first year and flats under construction fell from 2.63% of stock to
-    // 0.24% before the wave arrived. A real town has the last lead's decisions
-    // on file the day you arrive. Each is one backdated look, on the market of
-    // the month it was decided (`pastSpaceMarket`), dated then, breaking ground
-    // a lead later. The same pro forma decides it, so a dear-money opening
-    // files fewer; four looks a plan, as for the frames above.
-    const due = openingPlansDue(e, want);
+    // THE FRAMES STANDING: firm i's k-th of its f_i is (k + 1/2)/f_i of the
+    // way into its build — staggered over the build, the middle of each slice [D]
+    firms.forEach((r, i) => {
+      const f = Math.min(frameQ[i], quota[i]);
+      for (let k = 0; k < f; k++) {
+        const eq = openingProject(s, parcels, r, walks[i], { backdate: (k + 0.5) / f }, got[i] === 0);
+        if (eq === undefined) break;
+        owed[i] += eq; got[i]++;
+      }
+    });
+    // THE PLANS PENDING, class by class, the j-th of n_k decided (j + 1/2)/n_k
+    // of a lead ago [D], each to the next firm in rank with projects left on
+    // its quota (then any firm, in rank)
     for (const k of BUILT_CLASSES) {
-      // Staggered evenly over the lead: the j-th of n was decided
-      // (j + 1/2)/n of a lead ago, the middle of its slice [D]. The looks are
-      // pooled per class, four a plan, as for the frames above.
-      let filed = 0;
-      for (let t = 0; t < due[k] * 4 && filed < due[k]; t++) {
-        if (developerLook(s, parcels, bbls, null, { planAgo: (filed + 0.5) / due[k], planClass: k, quiet: true })) filed++;
+      for (let j = 0; j < due[k]; j++) {
+        const order = firms.map((_, i) => i).sort((a, b) => Number(got[b] < quota[b]) - Number(got[a] < quota[a]) || a - b);
+        for (const i of order) {
+          const eq = openingProject(s, parcels, firms[i], walks[i], { planAgo: (j + 0.5) / due[k], planClass: k }, got[i] === 0);
+          if (eq === undefined) continue;
+          owed[i] += eq; got[i]++;
+          break;
+        }
       }
     }
   } finally { PAST_LAND_MEMOS = null; }
+  // EACH FIRM'S MONEY AND TEAM (7.18) [D]: what is still to come on its
+  // frames and plans, a year of its office (firmOverheadAnnual on its book)
+  // and a year of its development team; its team by rank and size, one
+  // manager per PROJECTS_PER_PM of its projects (at least one).
+  firms.forEach((r, i) => {
+    const P = Math.max(1, Math.ceil(got[i] / PROJECTS_PER_PM));
+    const cash = Math.round(owed[i] + firmOverheadAnnual(e.costIdx, r.basis ?? 0) + 12 * devTeamCostMonthly(s, P));
+    r.cash = cash;
+    mleg(s, rk(r), "cash", cash, "founding", "x:founders");
+    (r.career ??= []).push({ m: s.month, text: `${r.founder}'s ${r.style === "developer" ? "development company, holding what it builds" : "merchant building business"}, ${got[i]} scheme${got[i] === 1 ? "" : "s"} in hand and ${money(cash)} on account` });
+    const t = sizeDevTeam(s, parcels, r);
+    if (t) {
+      const slots = P * PROJECTS_PER_PM;
+      t.P = P; t.slots = slots;
+      t.L = Math.ceil((slots * 12 / Math.max(1, t.D)) * LOOKS_PER_CLOSE / 12);
+    }
+  });
   // The opening's plans are on the record the first month's studies read (7.06).
   syncFiledPlans(s);
   // The Research page reads `econ.pipeline`, which the queue only refreshes

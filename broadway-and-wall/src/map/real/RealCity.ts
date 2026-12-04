@@ -67,6 +67,24 @@ function insetRing(r: P2[], d: number): P2[] | null {
   }
   return ringArea(out) > 1 ? out : null;
 }
+/** A ring's narrow width, metres: the short side of its least-area bounding rectangle (rotating calipers over its edges). */
+function narrowOf(ring: P2[]): number {
+  let best = Infinity, bestA = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-6) continue;
+    const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+    for (const [x, y] of ring) {
+      const s = x * ux + y * uy, t = -x * uy + y * ux;
+      if (s < s0) s0 = s; if (s > s1) s1 = s; if (t < t0) t0 = t; if (t > t1) t1 = t;
+    }
+    const ar = (s1 - s0) * (t1 - t0);
+    if (ar < bestA) { bestA = ar; best = Math.min(s1 - s0, t1 - t0); }
+  }
+  return isFinite(best) ? best : 0;
+}
 /** Metres between two segments that do not cross (the least end-to-segment distance). */
 function segGap(a: P2, b: P2, c: P2, d: P2): number {
   const pt = (p: P2, q: P2, r: P2) => {
@@ -2345,12 +2363,29 @@ export class RealCityLayer {
     const shrink = (r: P2[], f: number) => r.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
     // an upper tier must stand inside the one below: an inset that leaves the
     // parent (a sharp triangle's mitres do) shrinks about the parent's own centre instead
-    const inset = (r: P2[], d: number): P2[] => {
+    // NO SLIVERS ABOVE THE BASE (owner, 2026-12-04: "super thin weird looking
+    // buildings"). Each tier was pulled in 2-7 m whatever the footprint, so a
+    // 14 m plate under a podium and a setback came out a 4 m blade standing on
+    // the roof. A setback in life is taken from the plate's depth to spare:
+    // the floor above still has to hold a core and a lettable depth (12 m,
+    // citygen PLATE_MIN_M), and a tower on a base keeps most of the base's
+    // width. So no tier may come out narrower than 72% of the footprint's own
+    // width or 12 m, whichever is more (never more than the footprint).
+    const nw0 = narrowOf(ring0);
+    const keepW = Math.min(nw0, Math.max(12, nw0 * 0.72));
+    const inset = (r: P2[], d0: number): P2[] => {
+      const d = Math.min(d0, (narrowOf(r) - keepW) / 2);
+      if (d < 0.6) return r;
       const q = insetRing(r, d);
       if (q && ringArea(q) > 0 && q.every(([x, y]) => PolyGrid.inRing(r, x, y))) return q;
       let px = 0, py = 0; for (const [x, y] of r) { px += x / r.length; py += y / r.length; }
       return r.map(([x, y]) => [px + (x - px) * 0.82, py + (y - py) * 0.82] as P2);
     };
+    // twin tops split the long side in two, less a slot: each must still be a
+    // tower (14 m across both ways at the least), not a pair of blades
+    let long0 = 0;
+    for (let i = 0; i < ring0.length; i++) { const a = ring0[i], b = ring0[(i + 1) % ring0.length]; long0 = Math.max(long0, Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const twinOk = nw0 >= 14 && long0 * 0.38 >= 14;
     const simple = ring0.length <= 8 && rad > 7;
     const quad = ring0.length === 4 && rad > 10;
     const tall = H >= 40;
@@ -2363,7 +2398,7 @@ export class RealCityLayer {
     const straightW = H > 100 ? 0.02 : 0.1;
     const opts: [M, number][] = tall
       ? [["straight", straightW], ["podium", 0.15], ["tiers", H > 100 ? 0.2 : 0.13], ["taper", simple ? 0.08 : 0], ["chamfer", simple ? 0.1 : 0], ["round", simple ? 0.08 : 0],
-         ["notch", quad ? 0.08 : 0], ["twin", quad && H > 70 ? 0.07 : 0], ["podium+chamfer", simple ? 0.08 : 0], ["podium+tiers", 0.08], ["round+tiers", simple ? 0.05 : 0],
+         ["notch", quad ? 0.08 : 0], ["twin", quad && H > 70 && twinOk ? 0.07 : 0], ["podium+chamfer", simple ? 0.08 : 0], ["podium+tiers", 0.08], ["round+tiers", simple ? 0.05 : 0],
          ["twist", futurist && simple && H > 80 ? 0.22 : 0], ["taper", futurist && simple ? 0.08 : 0]]
       : [["straight", 0.4], ["podium", 0.2], ["chamfer", simple ? 0.15 : 0], ["round", simple ? 0.1 : 0], ["notch", quad ? 0.08 : 0], ["tiers", 0.1]];
     const m = pick(h(0x6a55), opts) as M;
@@ -3024,6 +3059,29 @@ export class RealCityLayer {
       const inside = (r: P2[]) => W(r).every(([x, y]) => PolyGrid.inRing(lot, x, y));
       if (ops.some((o) => o.t === "vol" ? !inside(o.r) : o.t === "loft" && o.log && !o.secs.every((s) => inside(s.r)))) continue;
       if (dry) return true;
+      // A LANDMARK STANDS ON ITS LOT, NOT IN THE MIDDLE OF IT (owner,
+      // 2026-12-04: "almost all signature towers take up a tiny portion of the
+      // land"). A round, star or Y plan is cut to the circle the lot holds, so
+      // on a long lot it covered a third of the ground and the rest was bare
+      // paving. The deed's floor area is the engine's, and its ground floor
+      // covers what the engine says it covers (the footprint handed in here):
+      // the real towers of these shapes stand on a base built out to the
+      // street wall. Where the form's own foot leaves more than a fifth of the
+      // footprint open, the footprint is built as a base of a few storeys and
+      // the form rises out of it.
+      {
+        let foot = 0;
+        for (const o of ops) {
+          if (o.t === "vol" && o.z0 < 0.5) foot += Math.abs(ringArea(o.r));
+          else if (o.t === "loft" && o.log && o.secs[0].z < 0.5) foot += Math.abs(ringArea(o.secs[0].r));
+        }
+        if (foot < 0.8 * Math.abs(ringArea(ring0))) {
+          const local = ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2);
+          const zPod = Math.min(H * 0.15, Math.max(zL, fh * 3));
+          ops.unshift({ t: "vol", r: local, z0: 0, z1: zPod, fam, crown: true, plant: false });
+          this.feat("sig-base", bbl);
+        }
+      }
       let top = H;
       for (const o of ops) {
         if (o.t === "vol") {

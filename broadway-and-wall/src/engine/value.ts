@@ -2632,6 +2632,23 @@ export function condIdxOf(rec: ParcelRecord, month: number, condition?: Conditio
   return initialCondIdx(rec, month);
 }
 
+/**
+ * A STREET DEED'S CONDITION WHERE WORK SET ONE (step 8 8.20, s.deedCond): the
+ * index the work left (a holder's repositioning, or a firm's book's at its
+ * sale, step 6.19's r.cond), aged from then on the stock's own curve — the
+ * same fall initialCondIdx reads between those two months — under the
+ * plant's ceiling [D]. Null where nothing has been done to it on the record.
+ */
+export function streetCondIdx(s: { month: number; deedCond?: Record<string, { q: number; m: number }> }, rec: ParcelRecord): number | null {
+  const d = s.deedCond?.[rec.bbl];
+  if (!d) return null;
+  return clamp(d.q + initialCondIdx(rec, s.month) - initialCondIdx(rec, d.m), 0.2, condCeiling(rec, s.month));
+}
+/** The grade a street deed is in: its work's (streetCondIdx), else its age's. */
+export function streetCondition(s: { month: number; deedCond?: Record<string, { q: number; m: number }> }, rec: ParcelRecord): Condition {
+  const q = streetCondIdx(s, rec);
+  return q === null ? initialCondition(rec) : condGrade(q);
+}
 export function initialCondition(rec: ParcelRecord): Condition {
   if (rec.yearBuilt >= 2000) return "good";
   if (rec.yearBuilt >= 1965) return "standard";

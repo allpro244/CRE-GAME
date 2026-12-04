@@ -46,6 +46,10 @@ export const MODULES = [
   "holderFloor",
   // devTeam: a building firm's development team, slots and looks (step 7 PR 7.02; read only, nothing calls it yet).
   "devTeam",
+  // life and holderLife: who a holder is and when its people die (step 8, 8.03; read only).
+  "life", "holderLife",
+  // holderEvents: what a holder's people's deaths do to it (step 8, 8.08 on).
+  "holderEvents",
   // composition: who owns the town, from the sourced ownership tables (step 2b).
   "composition",
   // firmDeals: the firm side of every talk (step 5 PR12; firm-to-holder approaches from 12a).

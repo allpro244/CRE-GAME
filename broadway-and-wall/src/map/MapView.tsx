@@ -14,7 +14,8 @@ import { START_YEAR } from "@/engine/types";
 import type { BuildingDesign, GameState } from "@/engine/types";
 import { cityVisualState } from "./cityVisuals";
 import { ownerIndex } from "@/engine/ownership";
-import { holderOf, holderSheet, READY_TELL } from "@/engine/owners";
+import { holderOf } from "@/engine/owners";
+import { holdersUnderPressure } from "@/engine/holderLife";
 import { civicCollection, civicWorks3d } from "./civic";
 import { siteDeeds } from "@/engine/actions";
 import type { ParcelTable } from "@/data/types";
@@ -1489,6 +1490,7 @@ export default function MapView() {
     // actually read for.
     if (game && parcels && lens === "owners") {
       const idx = ownerIndex(game, parcels);
+      const pressed = new Set(holdersUnderPressure(game, parcels).map((x) => x.h.id));
       for (const [id, book] of idx.books) {
         const r = idx.rivals.get(id);
         if (r) {
@@ -1502,10 +1504,10 @@ export default function MapView() {
           continue;
         }
         const h = holderOf(game, parcels, book[0]);
-        // A holder showing the tell (§5a) is flagged gold: its book is
-        // likely to come to market.
-        const ready = h && h.tier !== "small" && game.holderExit?.[h.id] === undefined
-          && holderSheet(game, h).readiness >= READY_TELL;
+        // A holder under pressure (holderLife.ts holdersUnderPressure: an
+        // estate, a buyout owed, a balloon within the year) is flagged gold:
+        // its book is likely to come to market.
+        const ready = h && pressed.has(h.id);
         const c = ready ? [1.42, 1.22, 0.55] as [number, number, number] : h ? HOLDER_TINT[h.kind] : undefined;
         if (c) for (const b of book) tints.set(b, c);
       }

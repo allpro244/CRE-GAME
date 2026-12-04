@@ -35,12 +35,14 @@ import { assetRateOf } from "./plans";
 import { streetSaleCost } from "./rivals";
 import { depreciableBasis, deprLifeYrs } from "./tax";
 import { dollarLevel, shortIndexOf } from "./market";
-import { exitHazardYr, holdingsOf, type Holder } from "./owners";
+import { streetPrepayPenalty } from "./debt";
+import { holdingsOf, type Holder } from "./owners";
 import { holderAccounts, holderBidder } from "./ownership";
 import { propertyTimeline } from "./history";
 import { conveyedValue } from "./leasing";
-import { resolveRec } from "./value";
+import { resolveRec, noiLines } from "./value";
 import { tapeHazard } from "./negotiation";
+import { lockInShare, lambdaSale, estateDeathM, selfManagementPV } from "./holderLife";
 import { deskPxOf } from "./lenders";
 import { bankRatePct, liveSpread } from "./pricing";
 
@@ -224,6 +226,80 @@ export function estateTaxLaw(y: number, s: Pick<GameState, "econ">): { exclusion
   const row = ESTATE_TAX.find((r) => r[0] === yr) ?? (yr < ESTATE_TAX[0][0] ? ESTATE_TAX[0] : ESTATE_TAX[ESTATE_TAX.length - 1]);
   return { exclusion: statutoryDollars(row[1], row[0], s), rate: row[2] };
 }
+/**
+ * NEW YORK'S ESTATE TAX [S: NY Tax Law §952]. The basic exclusion amount by
+ * year of death (§952(c)(2)(A): $1M to 31 March 2014, then the reform's
+ * steps, indexed from 2019 — NYS DTF's published amounts, taken by calendar
+ * year), the rate table of §952(b), and the cliff of §952(c)(1): the credit
+ * is the tax on the exclusion amount, phased out as the taxable estate runs
+ * from 100% to 105% of it, so an estate past 105% pays on every dollar.
+ * Before the 2014 reform the tax was the old state-death-tax-credit table
+ * over the $1M filing threshold on the whole estate [S~: read here as the
+ * same table with the cliff at $1M]. New York has no portability. Past 2026
+ * the exclusion and the brackets are held constant in real terms, as the
+ * federal exclusion is (statutoryDollars) [D].
+ */
+const NY_BEA: [number, number][] = [
+  [2013, 1e6], [2014, 2.0625e6], [2015, 3.125e6], [2016, 4.1875e6], [2017, 5.25e6], [2018, 5.25e6],
+  [2019, 5.74e6], [2020, 5.85e6], [2021, 5.93e6], [2022, 6.11e6], [2023, 6.58e6], [2024, 6.94e6], [2025, 7.16e6], [2026, 7.35e6],
+];
+/** §952(b): [over, base tax, marginal rate] in the law's dollars. */
+const NY_RATES: [number, number, number][] = [
+  [0, 0, 0.0306], [500e3, 15_300, 0.05], [1e6, 40_300, 0.055], [1.5e6, 67_800, 0.065], [2.1e6, 106_800, 0.08],
+  [2.6e6, 146_800, 0.088], [3.1e6, 190_800, 0.096], [3.6e6, 238_800, 0.104], [4.1e6, 290_800, 0.112], [5.1e6, 402_800, 0.12],
+  [6.1e6, 522_800, 0.128], [7.1e6, 650_800, 0.136], [8.1e6, 786_800, 0.144], [9.1e6, 930_800, 0.152], [10.1e6, 1_082_800, 0.16],
+];
+function nyTable(x: number): number {
+  let row = NY_RATES[0];
+  for (const r of NY_RATES) if (x > r[0]) row = r;
+  return row[1] + row[2] * (x - row[0]);
+}
+/** New York's estate tax on a taxable estate of `GE` (this town's dollars) for a death in year y. */
+export function nyEstateTax(GE: number, y: number, s: Pick<GameState, "econ">): number {
+  const yr = Math.floor(y);
+  const row = NY_BEA.find((r) => r[0] === yr) ?? (yr < NY_BEA[0][0] ? NY_BEA[0] : NY_BEA[NY_BEA.length - 1]);
+  const k = statutoryDollars(1, row[0], s);
+  const x = Math.max(0, GE) / Math.max(1e-9, k);
+  const bea = row[1];
+  if (x <= bea) return 0;
+  const tax = nyTable(x);
+  if (yr < 2014 || x >= 1.05 * bea) return tax * k;
+  const credit = nyTable(bea) * (1 - (x - bea) / (0.05 * bea));
+  return Math.max(0, tax - credit) * k;
+}
+/**
+ * THE TAX ON AN ESTATE OF `GE` (this town's dollars) at a death in month
+ * `diedM`: New York's first (§952), then the federal tax at the year's top
+ * rate on what is left over the exclusion, the state tax deducted (§2058)
+ * and a first spouse's unused exclusion added (`dsue`, §2010(c)(4)), less
+ * any administration expense the estate deducts (`deduct`: a Graegin loan's
+ * interest, §2053, Estate of Graegin, T.C. Memo 1988-477) [S law].
+ */
+export function estateTaxOn(
+  GE: number, diedM: number, s: Pick<GameState, "econ">, dsue = 0, deduct = 0,
+): { ny: number; federal: number; total: number; rate: number; exclusion: number } {
+  const y = yearOfMonth(diedM);
+  const base = Math.max(0, GE - deduct);
+  const ny = nyEstateTax(base, y, s);
+  const law = estateTaxLaw(y, s);
+  const federal = law.rate * Math.max(0, base - ny - law.exclusion - Math.max(0, dsue));
+  return { ny: Math.round(ny), federal: Math.round(federal), total: Math.round(ny + federal), rate: law.rate, exclusion: law.exclusion };
+}
+/**
+ * THE EXECUTOR'S COMMISSION [S: NY SCPA 2307(1)]: 5% of the first $100,000
+ * received and paid out, 4% of the next $200,000, 3% of the next $700,000,
+ * 2.5% of the next $4M, 2% of the rest — on cash and on property the
+ * executor sells, not on real property distributed in kind [S: Matter of
+ * Tenney; Matter of Katz]. The schedule's dollars are the statute's, not
+ * indexed, carried into this town's at the year of death [D].
+ */
+const SCPA_2307: [number, number][] = [[100e3, 0.05], [200e3, 0.04], [700e3, 0.03], [4e6, 0.025], [Infinity, 0.02]];
+export function scpaCommission(base: number, diedM: number, s: Pick<GameState, "econ">): number {
+  const k = statutoryDollars(1, Math.min(Math.floor(yearOfMonth(diedM)), 2026), s);
+  let x = Math.max(0, base) / Math.max(1e-9, k), out = 0;
+  for (const [w, r] of SCPA_2307) { const b = Math.min(x, w); out += b * r; x -= b; if (x <= 0) break; }
+  return Math.round(out * k);
+}
 /** The estate tax is due nine months after death [S: §6075(a)]; an illiquid estate may be given twelve more [S: §6161(a)(1); Treas. Reg. 20.6161-1(a)(1)]. */
 export const ESTATE_DUE_M = 9;
 export const ESTATE_EXTENSION_M = 12;
@@ -262,14 +338,107 @@ export function holderCapital(h: Pick<Holder, "kind" | "name">): CapitalSource {
  * holderBidder); it reads no forecast of its own and makes no committee
  * error on a building it has owned for years.
  */
-export function holderKeep(s: GameState, h: Holder, view: DealView): { K: number; r: number; capital: CapitalSource; premiumPp: number } {
+export function holderKeep(
+  s: GameState, h: Holder, view: DealView, bbl?: string, premiumOverride?: number,
+): { K: number; r: number; capital: CapitalSource; premiumPp: number; revealed: boolean } {
   const capital = holderCapital(h);
   const row = capitalRow(capital);
-  const premiumPp = holderPremiumPp(s, h.id, capital);
+  // A premium the holder revealed by paying for this very deed (8.04) beats its founded place in the row.
+  const rev = bbl !== undefined ? revealedPremium(s, h.id, bbl) : undefined;
+  const premiumPp = premiumOverride ?? rev ?? holderPremiumPp(s, h.id, capital);
+  // the keep revealed over the model's, where the lowest premium could not cover it (revealPremium kx)
+  const kx = premiumOverride === undefined && rev !== undefined ? s.holderPrem?.[bbl!]?.kx ?? 1 : 1;
   const rA = assetRateOf(s, capital, row.basis, premiumPp, () => 0);
   const eqPrem = rA * 100 - bentIndex(s.econ.indexRate ?? 5);
   const uw = valueTo(s.econ, view, { ...holderBidder(h), ltvCap: 0, eqPrem, fileSpread: 0, lean: 0, misShare: 0 });
-  return { K: uw.V, r: uw.r, capital, premiumPp };
+  // AN OWNER WHO MANAGES ITS OWN BUILDINGS keeps the manager's fee the
+  // street's NOI pays, until it retires (step 8 8.19, holderLife.ts selfManagementPV).
+  const mgmt = h.kind === "local" || h.kind === "partnership" ? noiLines(view.rec, s.econ, view.cond, false, view.condIdx).mgmt : 0;
+  const self = mgmt > 0 ? selfManagementPV(s, h, mgmt, uw.r) : 0;
+  return { K: uw.V * kx + self, r: uw.r, capital, premiumPp, revealed: premiumOverride === undefined && rev !== undefined };
+}
+
+// ------------------------------------------------- the premium a price reveals
+
+/**
+ * THE PREMIUM A PURCHASE REVEALS (competitor rebuild step 8, design D4, PR
+ * 8.04). A holder that has just paid P for a deed, plus its closing, has
+ * shown that keeping the deed is worth at least that to it: had it wanted a
+ * higher return, it would not have paid the price [D: revealed preference].
+ * Its required return on this deed is therefore the highest premium in its
+ * kind of money's range (firmMind.ts CAPITAL) at which its keep still covers
+ * what it paid: p* = max{p in [lo, hi] : K(p) ≥ P·(1 + BUY_CLOSING)}. K falls
+ * as p rises, so p* is found by bisection [M: 8 halvings of a one-point
+ * range is under half a basis point]. A holder whose keep at the row's
+ * lowest premium still does not cover the price overpaid: it is read at the
+ * lowest premium and the record says so (tools/holders-report.mjs).
+ *
+ * Why it matters: without it, a buyer that paid the top of the market holds
+ * the deed on the founded premium of whoever the register hashes to it, and
+ * its floor can sit under what it just paid; the review then relists the
+ * deed months after the purchase (relisting churn). With it, the floor of a
+ * deed bought within the year is never under the price paid grossed up for
+ * the round trip, F ≥ P(1+c_buy)/(1−c) (test/revealed-premium.mjs).
+ *
+ * Keyed by deed, not holder: a deed the register hands back to a hashed
+ * holder after a resale gets a fresh read at that resale (design §1.1).
+ * No RNG.
+ */
+export interface RevealedPremium {
+  holderId: string; pp: number; m: number; px: number; overpaid?: boolean; held?: boolean;
+  /** where even the row's lowest premium does not cover what it paid (or holds at): the keep it revealed over its model's, K(lo)·kx = P(1 + BUY_CLOSING) (8.05) */
+  kx?: number;
+}
+/** Bisection steps on the row's premium range [M: 2^-8 of a 1-1.5 point range]. */
+const REVEAL_STEPS = 8;
+export function revealPremium(s: GameState, h: Holder, bbl: string, view: DealView, px: number): RevealedPremium | null {
+  if (h.kind === "lender" || !(px > 0)) return null;
+  const [lo, hi] = capitalRow(holderCapital(h)).premium;
+  const need = px * (1 + BUY_CLOSING);
+  const K = (p: number) => holderKeep(s, h, view, undefined, p).K;
+  let pp: number, overpaid = false;
+  let kx: number | undefined;
+  if (K(lo) < need) { pp = lo; overpaid = true; const k0 = K(lo); if (k0 > 0) kx = Math.round(need / k0 * 1e4) / 1e4; }
+  else if (K(hi) >= need) pp = hi;
+  else {
+    let a = lo, b = hi; // K(a) >= need > K(b)
+    for (let i = 0; i < REVEAL_STEPS; i++) { const m = (a + b) / 2; if (K(m) >= need) a = m; else b = m; }
+    pp = a;
+  }
+  const rec: RevealedPremium = { holderId: h.id, pp: Math.round(pp * 1e4) / 1e4, m: s.month, px: Math.round(px) };
+  if (overpaid) rec.overpaid = true;
+  // ...and the keep it revealed is at least what it paid: a buyer that paid P
+  // cannot hold the deed at less, whatever its row's model says [D: revealed
+  // preference; the rest is what the model does not see — its own knowledge
+  // of the block, its plans for it] (8.05).
+  if (kx !== undefined && kx > 1) rec.kx = kx;
+  (s.holderPrem ??= {})[bbl] = rec;
+  return rec;
+}
+/**
+ * WHAT HOLDING REVEALS (step 8 8.05). A holder found holding a deed when the
+ * record begins (the opening, or the month an older save is first loaded)
+ * bought it at the market at some point, and that purchase revealed what
+ * every purchase does (revealPremium): its keep covers the price and its
+ * closing. The record does not carry that price, so the deed's value today
+ * stands in for it [K: the market price is the best estimate of what a
+ * holder of record paid, in today's money]. Its floor then sits a round trip
+ * over the broker's value, F ≥ V(1 + c_buy)/(1 − c), as a buyer's does the
+ * day after it buys; the review lists it when the market runs past that.
+ * Without it the register's founded premiums put most of the opening's
+ * holders a fifth under the market (their keep against the broker's value)
+ * and the first year's reviews listed three deeds in four. No RNG.
+ */
+export function revealHolding(s: GameState, h: Holder, bbl: string, view: DealView, value: number): RevealedPremium | null {
+  if (revealedPremium(s, h.id, bbl) !== undefined || !(value > 0)) return null;
+  const r = revealPremium(s, h, bbl, view, value);
+  if (r) r.held = true;
+  return r;
+}
+/** The premium a holder revealed on a deed by buying it, or undefined (another holder's purchase, or none on record). */
+export function revealedPremium(s: Pick<GameState, "holderPrem">, holderId: string, bbl: string): number | undefined {
+  const r = s.holderPrem?.[bbl];
+  return r && r.holderId === holderId ? r.pp : undefined;
 }
 
 // ------------------------------------------------------------- the basis
@@ -304,10 +473,22 @@ export function lastSale(s: GameState, bbl: string): { price: number; m: number 
  * (step 5 PR11, test/firm-tax.mjs).
  */
 export function holderBasis(
-  s: GameState, rec: ParcelRecord, bbl: string, h: Pick<Holder, "since">, value: number,
+  s: GameState, rec: ParcelRecord, bbl: string, h: Pick<Holder, "since"> & { id?: string }, value: number,
 ): { B: number; D: number; AB: number; boughtM: number | null; inServiceY: number; yearsHeld: number } {
   const y = yearOfMonth(s.month);
   const sale = lastSale(s, bbl);
+  // A BASIS STEPPED UP AT A DEATH since the holder came to it (holderEvents.ts
+  // stepUp, step 8 8.08: §1014, §2040(b), §743(b)): its new cost basis,
+  // depreciated from the death, and the depreciation still carried on any
+  // share that did not step up [D].
+  const st = h.id !== undefined ? s.holderLife?.[h.id]?.stepped?.[bbl] : undefined;
+  if (st && (!sale || sale.m <= st.m)) {
+    const sinceY = yearOfMonth(st.m);
+    const years = Math.max(0, y - sinceY);
+    const dep = rec.class === "land" || !(rec.bldgArea > 0) ? 0 : depreciableBasis(rec, s.econ, st.B, value);
+    const D = st.Dc + dep * Math.min(1, years / deprLifeYrs(rec.class));
+    return { B: st.B, D, AB: st.B - D, boughtM: sale ? sale.m : null, inServiceY: sinceY, yearsHeld: years };
+  }
   let B: number, inServiceY: number;
   if (sale) {
     B = sale.price;
@@ -329,6 +510,8 @@ export interface HolderFloor {
   /** keep value, its rate, and the cost of selling as a share of price */
   K: number; r: number; c: number;
   B: number; D: number; AB: number; boughtM: number | null; yearsHeld: number;
+  /** the prepayment penalty a sale now would pay on the deed's note (debt.ts streetPrepayPenalty, step 8 8.14): a cost of selling, so it is in F */
+  prepay: number;
   /** the tax a sale at K would owe, the part of it a keeper expects to pay (present value), and the hazards that set it */
   taxAtK: number; Tdef: number; lambdaS: number; lambdaD: number;
   Ftax: number;
@@ -355,15 +538,21 @@ export function holderFloor(
   if (h.kind === "lender") return null;
   const y = yearOfMonth(s.month);
   const status = taxStatusOf(h);
-  const { K, r, capital } = holderKeep(s, h, view);
+  const { K, r, capital } = holderKeep(s, h, view, bbl);
   const c = streetSaleCost(1_000_000, s) / 1_000_000;
   const bas = holderBasis(s, rec, bbl, h, value);
   const rates = gainRates(status, y);
-  const base = { holderId: h.id, status, capital, K, r, c, B: bas.B, D: bas.D, AB: bas.AB, boughtM: bas.boughtM, yearsHeld: bas.yearsHeld };
+  // A SALE INSIDE THE NOTE'S PREPAYMENT WINDOW PAYS ITS PENALTY (step 8
+  // 8.14): a cost of selling that keeping does not pay, so the floor is
+  // that much higher and a holder waits for the window to open [S: the
+  // product's terms; debt.ts streetPrepayPenalty].
+  const note = s.streetLoans?.[bbl];
+  const pen = note && note.holderId === h.id ? streetPrepayPenalty(note, s.month, s.econ) : 0;
+  const base = { holderId: h.id, status, capital, K, r, c, B: bas.B, D: bas.D, AB: bas.AB, boughtM: bas.boughtM, yearsHeld: bas.yearsHeld, prepay: pen };
 
   // A HOLDER THE CODE DOES NOT TAX sells when the price, net of selling, beats keeping.
   if (status === "exempt" || status === "reit" || status === "partnership") {
-    const F = K / (1 - c);
+    const F = (K + pen) / (1 - c);
     return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "exempt" };
   }
 
@@ -373,16 +562,18 @@ export function holderFloor(
   // waits for a buyer past that date costs interest on what its cash cannot
   // cover. Its floor is its keep less that carry.
   if (status === "estate") {
-    const exitM = s.holderExit?.[h.id];
+    // the executors' clock: the dice's exit (until 8.12), else the estate's own death on its people's lives (step 8 8.10)
+    const exitM = estateDeathM(s, h) ?? s.holderExit?.[h.id];
     if (exitM === undefined) {
-      const F = K / (1 - c);
+      const F = (K + pen) / (1 - c);
       return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "estate" };
     }
     const deeds = book ?? holdingsOf(s, parcels, h.id);
     const { sheet } = holderAccounts(s, parcels, h, deeds);
     const law = estateTaxLaw(yearOfMonth(exitM), s);
     const taxable = Math.max(0, sheet.assets - sheet.debt + sheet.cash);
-    const tax = law.rate * Math.max(0, taxable - law.exclusion);
+    // the tax its executors assessed (holderEvents.ts levyEstate, 8.09), else the law on the book today
+    const tax = s.holderLife?.[h.id]?.levy?.taxUsd ?? estateTaxOn(taxable, exitM, s, s.holderLife?.[h.id]?.dsue ?? 0).total;
     const shortfall = Math.max(0, tax - Math.max(0, sheet.cash));
     const extended = shortfall > 0;
     const dueM = exitM + ESTATE_DUE_M + (extended ? ESTATE_EXTENSION_M : 0);
@@ -392,7 +583,7 @@ export function holderFloor(
     const monthsToSell = hz > 0 ? 1 / hz : ESTATE_EXTENSION_M;
     const ratePct = underpaymentRatePct(s);
     const carry = shortfall * ratePct / 100 * monthsToSell / 12;
-    const F = Math.max(0, K - carry) / (1 - c);
+    const F = (Math.max(0, K - carry) + pen) / (1 - c);
     return {
       ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false,
       estate: { exitM, dueM, extended, taxable, exclusion: law.exclusion, rate: law.rate, tax, cash: sheet.cash, shortfall, ratePct, monthsToSell, carry },
@@ -401,23 +592,29 @@ export function holderFloor(
   }
 
   // A TAXED HOLDER. The tax a sale would owe is paid if and when it sells;
-  // a holder that is a person may die holding it first, and then nobody pays
-  // it (§1014). Present value of a tax paid at the first sale, with constant
-  // hazards of a sale (its kind's exit rate, owners.ts) and of death (the
-  // generational rate, which only a holder that is people has), at its own
-  // rate r [D]:  Tdef = T(K) λs / (λs + λd + r).
+  // a holder that is people may die holding it first, and then nobody pays
+  // it (§1014). Present value of a tax paid at the first sale, a sale coming
+  // at the hazard of a direct holder's twelve-year hold (λs = ln2/12, Ghent)
+  // and the deaths read off the holder's own people (holderLife.ts
+  // lockInShare, design D6, step 8 8.06), at its own rate r [D]:
+  //   Tdef = Σ_k ω_k · T(K) · λs · ā_k(r + λs).
+  // A holder with no lives to read (a corporate holder) pays at its sale:
+  // Tdef = T(K) λs / (λs + r). λd is reported as the constant death hazard
+  // that would give the same Tdef.
   const taxAtK = taxOnGain(K * (1 - c) - bas.AB, bas.D, rates);
-  const lambdaS = exitHazardYr(h.kind);
-  const lambdaD = status === "individual" ? exitHazardYr("local") : 0;
-  const Tdef = taxAtK * lambdaS / Math.max(1e-9, lambdaS + lambdaD + r);
-  const Ftax = priceForNet(K - Tdef, c, bas.AB, bas.D, rates);
+  const lambdaS = lambdaSale();
+  const share = status === "individual" ? lockInShare(s, h, r) : null;
+  const Tdef = taxAtK * (share ?? lambdaS / Math.max(1e-9, lambdaS + r));
+  const lambdaD = share !== null && share > 0 ? Math.max(0, lambdaS / share - lambdaS - r) : 0;
+  // (the penalty is deductible against the sale's gain only as interest, at the owner's ordinary rate: read as paid from the net here) [D]
+  const Ftax = priceForNet(K - Tdef, c, bas.AB, bas.D, rates) + pen / (1 - c);
   // AN EXCHANGE (§1031(a)(3): identify in 45 days, close in 180) defers the
   // whole gain into a replacement bought with all of the net proceeds [S:
   // Treas. Reg. §1.1031(k)-1, boot]. The deferred tax rides into the
   // replacement, so it is on both sides and cancels; what is left is the
   // round trip — selling here, and the closing on what it buys. It is open
   // only if the tape carries a replacement it could put the proceeds into.
-  const Fexch = K * (1 + BUY_CLOSING) / (1 - c);
+  const Fexch = (K * (1 + BUY_CLOSING) + pen) / (1 - c);
   const need = Fexch * (1 - c);
   const exchange = (s.listings ?? []).some((l: Listing) => l.bbl !== bbl && l.ask >= need);
   const F = exchange ? Math.min(Ftax, Fexch) : Ftax;
@@ -495,7 +692,7 @@ export function holderSaleTax(
   const value = conveyed > 0 ? conveyed : s.streetDeedValue?.[bbl] ?? px;
   const building = rec.class !== "land" && rec.bldgArea > 0;
   if (status === "estate") {
-    const deathM = s.holderExit?.[h.id];
+    const deathM = estateDeathM(s, h) ?? s.holderExit?.[h.id];
     const sale = lastSale(s, bbl);
     if (!sale || sale.m < (deathM ?? 0)) {
       // stepped up: the deed's value at the death, depreciated since

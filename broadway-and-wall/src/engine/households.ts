@@ -747,7 +747,7 @@ export function deathM(age: number): number {
  * (a grown daughter or a relative: about one birth in eight is to a mother
  * living in her parents' home, Census CPS), her child one of the household's. [S~]
  */
-const ASFR = [12.7, 55.4, 91.0, 95.1, 54.5, 12.5, 1.1];
+export const ASFR = [12.7, 55.4, 91.0, 95.1, 54.5, 12.5, 1.1];
 const asfrM = (age: number) => age < 15 || age >= 50 ? 0 : ASFR[Math.min(6, Math.floor((age - 15) / 5))] / 1000 / 12;
 function birthM(a: HouseholdArrays, i: number): number {
   return (a.partner[i] === 1 ? 1 : 0.5) * asfrM(a.age[i]) + 0.5 * othersOf(a, i) * asfrM(a.oAge[i]);

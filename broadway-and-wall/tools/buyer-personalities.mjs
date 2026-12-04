@@ -225,7 +225,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   const reg = E.register(g, P);
   for (const h of reg) {
     const n = E.holdingsOf(g, P, h.id).length;
-    const sh = E.holderSheet(g, h);
+    const sh = E.holderTemper(h);
     const prof = E.sellerProfile(h.kind);
     ALL.holderKeys ??= Object.keys(h);
     ALL.holders.push({ town: `${size}#${ci}`, kind: h.kind, tier: h.tier, since: h.since, n, floor: prof.floor, patience: prof.patience, dawdle: prof.dawdle, ...sh });

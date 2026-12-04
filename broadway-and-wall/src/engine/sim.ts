@@ -338,56 +338,69 @@ function holderFloorOn(
 
 function listHolderExit(s: GameState, parcels: ParcelTable) {
   // THE HOLDERS' PEOPLE FIRST (step 8, holderEvents.ts): the month's deaths
-  // on the register, applied by the law the holding is in. Idempotent in a
-  // month, so the opening's back-dated turns apply nothing twice.
-  tickHolderLives(s, parcels);
+  // on the register, applied by the law the holding is in — an estate
+  // distributing, heirs buying each other out, a partnership paying a late
+  // partner's estate. Idempotent in a month, so the opening's back-dated
+  // turns apply nothing twice. These listings are new supply, not the dice's,
+  // so they carry no keeper draw.
+  const events = tickHolderLives(s, parcels);
+  const groups = new Map<string, string[]>();
+  for (const ev of events) {
+    const g = groups.get(ev.reason) ?? [];
+    g.push(ev.bbl); groups.set(ev.reason, g);
+  }
+  for (const ev of events) listRegisterDeed(s, parcels, ev.bbl, ev.distress, ev.reason, groups.get(ev.reason)!, false);
   // The holders' own stream (market.ts RNG_CHANNELS, step 8 8.01).
   const { bbls, distress, kind } = tickHolders(s, parcels, (gs) => rng(gs, "holders"));
-  for (const bbl of bbls) {
-    if (s.listings.some((l) => l.bbl === bbl) || s.holdings[bbl] || isCivicLand(s, bbl)) continue;
-    const rec = resolveRec(parcels, s, bbl);
-    if (!rec) continue;
-    // THE ROLL THE DEED CONVEYS, not the class model's opinion of a building
-    // like this one. See conveyedValue — the ask was flat at 0.99x appraisal
-    // whether the building was a tenth let or fully let.
-    const value = conveyedValue(s, rec, bbl, distress);
-    if (value <= 0) continue;
-    // An estate or split partnership prices to move (what the street would bid
-    // today); any other holder asks its anchor (propmarket.ts). FORMULA_LEDGER
-    // #23. The old bands' void econ draw went in step 8 8.01's one re-roll.
-    const heard = distress ? forcedSaleAsk(s, parcels, rec, bbl, value) : 0;
-    const ask = Math.round((distress ? (heard > 0 ? heard : value) : anchoredAsk(s, rec, value)) / 1000) * 1000;
-    // Only a holder whose register kind IS an estate may stamp reason:"estate".
-    // Partnership/fund/developer exits used to wear that badge too —
-    // Marketplace then read every book sale as an estate. Voluntary is the
-    // honest residual.
-    const reason: Listing["reason"] = kind === "estate" ? "estate" : "voluntary";
-    // ...NOT UNDER ITS OWN FLOOR (step 5, holderFloor.ts): what keeping it
-    // is worth to this holder, its tax and, for an estate, the bill's carry.
-    // An exit is a decision to sell at the market, not at any price: a book
-    // the street will not pay the floor for stays with its heirs or partners.
-    const fl = holderFloorOn(s, parcels, rec, bbl, value, bbls);
-    // ITS TERM IS THE LISTING AGREEMENT'S (step 8 8.02): LISTING_TERM_M, not a
-    // 6-12 month roll. The old term's draw stays as a keeper on "holders", so
-    // the register's exits after it do not re-roll (deleted with the dice, 8.12).
-    void rng(s, "holders");
-    const listing: Listing = {
-      bbl, ask: fl ? Math.max(ask, fl.reserve) : ask, listedM: s.month,
-      expiresM: s.month + LISTING_TERM_M,
-      distress: distress || undefined,
-      reason,
-      ...(fl ? { reserve: fl.reserve, holder: fl.holder } : {}),
-    };
-    if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
-    s.listings.push(listing);
-    // An estate or a partnership selling out hires a shop like any other
-    // owner, so its mandate lands on a broker's desk and a buyer the shop
-    // knows hears first — the same as the tape's other anonymous listings
-    // (refreshListings). Without it, once holder exits filled most of the tape
-    // the refill below rarely ran and first looks all but vanished (buybox:
-    // none in twenty years for a firm three fees deep with every shop).
-    maybeEarlyLook(s, listing, rec.address);
-  }
+  // Only a holder whose register kind IS an estate may stamp reason:"estate".
+  // Partnership/fund/developer exits used to wear that badge too —
+  // Marketplace then read every book sale as an estate. Voluntary is the
+  // honest residual.
+  for (const bbl of bbls) listRegisterDeed(s, parcels, bbl, distress, kind === "estate" ? "estate" : "voluntary", bbls, true);
+}
+
+/** One deed of a register holder's sale, listed on the seller's terms (listHolderExit). */
+function listRegisterDeed(
+  s: GameState, parcels: ParcelTable, bbl: string, distress: boolean, reason: Listing["reason"], bbls: string[], keeper: boolean,
+) {
+  if (s.listings.some((l) => l.bbl === bbl) || s.holdings[bbl] || isCivicLand(s, bbl)) return;
+  const rec = resolveRec(parcels, s, bbl);
+  if (!rec) return;
+  // THE ROLL THE DEED CONVEYS, not the class model's opinion of a building
+  // like this one. See conveyedValue — the ask was flat at 0.99x appraisal
+  // whether the building was a tenth let or fully let.
+  const value = conveyedValue(s, rec, bbl, distress);
+  if (value <= 0) return;
+  // An estate or split partnership prices to move (what the street would bid
+  // today); any other holder asks its anchor (propmarket.ts). FORMULA_LEDGER
+  // #23. The old bands' void econ draw went in step 8 8.01's one re-roll.
+  const heard = distress ? forcedSaleAsk(s, parcels, rec, bbl, value) : 0;
+  const ask = Math.round((distress ? (heard > 0 ? heard : value) : anchoredAsk(s, rec, value)) / 1000) * 1000;
+  // ...NOT UNDER ITS OWN FLOOR (step 5, holderFloor.ts): what keeping it
+  // is worth to this holder, its tax and, for an estate, the bill's carry.
+  // An exit is a decision to sell at the market, not at any price: a book
+  // the street will not pay the floor for stays with its heirs or partners.
+  const fl = holderFloorOn(s, parcels, rec, bbl, value, bbls);
+  // ITS TERM IS THE LISTING AGREEMENT'S (step 8 8.02): LISTING_TERM_M, not a
+  // 6-12 month roll. The old term's draw stays as a keeper on "holders", so
+  // the register's exits after it do not re-roll (deleted with the dice, 8.12).
+  if (keeper) void rng(s, "holders");
+  const listing: Listing = {
+    bbl, ask: fl ? Math.max(ask, fl.reserve) : ask, listedM: s.month,
+    expiresM: s.month + LISTING_TERM_M,
+    distress: distress || undefined,
+    reason,
+    ...(fl ? { reserve: fl.reserve, holder: fl.holder } : {}),
+  };
+  if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
+  s.listings.push(listing);
+  // An estate or a partnership selling out hires a shop like any other
+  // owner, so its mandate lands on a broker's desk and a buyer the shop
+  // knows hears first — the same as the tape's other anonymous listings
+  // (refreshListings). Without it, once holder exits filled most of the tape
+  // the refill below rarely ran and first looks all but vanished (buybox:
+  // none in twenty years for a firm three fees deep with every shop).
+  maybeEarlyLook(s, listing, rec.address);
 }
 
 export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string[], opening = false) {

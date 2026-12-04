@@ -55,11 +55,10 @@
  */
 import { ownerFirm } from "./firms";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { GameState, Rival, SellerKind } from "./types";
-import { START_YEAR, mleg, rk } from "./types";
-import { resolveRec, holdingValue } from "./value";
-import { firmSeats, ownerOf, seatProfile, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
-import { PROFILE_OF } from "./competitorTraits";
+import type { GameState, SellerKind } from "./types";
+import { START_YEAR } from "./types";
+import { resolveRec } from "./value";
+import { firmSeats, ownerOf, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
 import { isCivicLand } from "./demand";
 import { tableVersion } from "./tableVersion";
 
@@ -750,6 +749,12 @@ export function tickHolders(
   const hz = (EXIT_HAZARD[h.kind] ?? 0.03 / 12) * (h.tier === "major" ? 0.7 : 1) * reg.length
     * (0.5 + holderSheet(s, h).readiness / 100);
   if (rng(s) > hz) return { bbls: [], distress: false };
+  // A FAMILY'S OR AN ESTATE'S EXIT IS ITS PEOPLE'S LIVES NOW (step 8 8.10,
+  // holderEvents.ts): a death opens an estate on its statutory clock and the
+  // heirs keep, buy each other out or sell. The pick and the coin above stay
+  // as keepers on the "holders" stream until 8.12 deletes the dice; what the
+  // coin decided for these kinds is ignored.
+  if (h.kind === "local" || h.kind === "estate") return { bbls: [], distress: false, kind: h.kind };
   // BUILDINGS, NOT THE DIRT. The register covers vacant lots now — every deed
   // in town has a name on it — and an exit event must not silently start
   // counting them. Two reasons, and the second is the serious one.
@@ -773,77 +778,19 @@ export function tickHolders(
   });
   if (!book.length) return { bbls: [], distress: false, kind: h.kind };
 
-  // SOMETIMES THE HEIR DOES NOT SELL — THE REGISTER IS WHERE FIRMS COME FROM.
-  //
-  // Every operating firm on any real street started as somebody's buildings:
-  // an heir who decided to run the book instead of settling it, the surviving
-  // partner who bought his brother out. The register and the rival roster
-  // used to be sealed off from each other — a holder's exit could only ever
-  // be a sale, and the roster the town opened with was the roster it died
-  // with, minus failures. So the street only ever shrank, and every name on
-  // it was as old as the save.
-  //
-  // Now an estate or a split partnership sometimes seats an OPERATOR: the
-  // holder's book transfers whole to a new firm under the family's name, run
-  // by a beneficiary with a doctrine. Entry follows exit, as it does in
-  // life — the street's deal flow supports roughly the population it opened
-  // with, so a seat only opens when failures have thinned the field below the
-  // founding roster. The probabilities are demographic guesses stated as
-  // such: about a third of estates have an heir who wants the business,
-  // fewer partnerships survive their split.
-  // The founding roster against the investors and operators living — the
-  // town's builders (GameState.builderFirms) are neither, and counted here
-  // they kept every seat filled.
+  // HEIRS WHO KEEP THE BOOK AS A FIRM come from the holders' lives now (step
+  // 8 8.10, holderEvents.ts distribute: a family office's book and a seat on
+  // the street). The old heir coin (a third of estates, a quarter of split
+  // partnerships) and its career draw stay as keepers on the stream until
+  // 8.12; what they decided is ignored, and the "x:heirs" founding cash with
+  // them — an heir firm's cash is the estate's own account.
   const seats0 = (s.rivals ?? []).filter((r) => r.bornM === 0 && !r.builderProf).length;
   const live = (s.rivals ?? []).filter((r) => r.failedM === undefined && !r.builderProf).length;
-  const heirOdds = h.kind === "estate" ? 0.35 : h.kind === "partnership" ? 0.25 : 0;
-  if (heirOdds > 0 && live < seats0 && firmSeats(s) > 0 && rng(s) < heirOdds) {
-    const id = `h:${h.id}:${s.month}`;
-    const heirStyle = h.kind === "estate" ? "family" as const : "opportunistic" as const;
-    // Working capital, not a war chest: heirs inherit buildings, and the cash
-    // that comes with an estate is a few points of it after the executors and
-    // the taxes. 3% of book, and the book itself is the position.
-    let bookVal = 0;
-    for (const b of book) {
-      const rec = resolveRec(parcels, s, b);
-      if (rec) bookVal += holdingValue(rec, s.econ, {
-        bbl: b, tenants: [], occ: 0, condition: "standard", boughtM: 0, costBasis: 0, programsDone: {},
-      } as never, s.month);
-    }
-    const firm: Rival = {
-      id, name: h.name.replace(/ Estate$| Trust$/, "") + (h.kind === "estate" ? " & Heirs" : " Properties"),
-      style: heirStyle,
-      cash: Math.round(bookVal * 0.03),
-      debt: 0, bbls: [...book], targetLtv: heirStyle === "family" ? 0.30 : 0.62,
-      bornM: s.month, basis: Math.round(bookVal),
-      heldSince: Object.fromEntries(book.map((b) => [b, s.month])),
-      // inherited, not bought: its team has done no deal yet (rivals.ts teamLoad)
-      deals: [],
-    };
-    if (!s.rivals) s.rivals = [];
-    s.rivals.push(firm);
-    mleg(s, rk(firm), "cash", firm.cash, "founding", "x:heirs");
-    // An estate kept is a dynasty; a partnership bought out is a value-add shop.
-    seatProfile(s, firm, PROFILE_OF[h.kind === "estate" ? "dynasty" : "valueAdd"]);
-    firm.style = heirStyle;
-    // The draw stays (one step, so the stream is not re-rolled). It used to
-    // seed the heir's career; there are no people now (ECONOMY.md "Firms only").
-    void rng(s);
-    if (!s.holderExit) s.holderExit = {};
-    s.holderExit[h.id] = s.month;
-    s.news.unshift({
-      q: s.month, kind: "event",
-      text: h.kind === "estate"
-        ? `${h.name} estate settled; no sales. Heirs keep ${book.length} building${book.length === 1 ? "" : "s"} `
-          + `as ${firm.name}, a new competitor.`
-        : `${h.name} split, and one side bought the other out: ${firm.name} keeps all ${book.length} building${book.length === 1 ? "" : "s"} `
-          + `and is looking to buy more. New competitor.`,
-    });
-    return { bbls: [], distress: false, kind: h.kind };
-  }
-  // Not the whole book at once in every case: an estate sells everything, a
-  // fund trims. What comes is enough to be a story.
-  const share = h.kind === "estate" ? 1 : h.kind === "institution" ? 0.7 : h.kind === "developer" ? 0.4 : 0.8;
+  const heirOdds = h.kind === "partnership" ? 0.25 : 0;
+  if (heirOdds > 0 && live < seats0 && firmSeats(s) > 0 && rng(s) < heirOdds) void rng(s);
+  // Not the whole book at once in every case: a fund trims. What comes is
+  // enough to be a story.
+  const share = h.kind === "institution" ? 0.7 : h.kind === "developer" ? 0.4 : 0.8;
   // ...AND NOBODY DUMPS FOURTEEN BUILDINGS ON A TUESDAY. Executors instruct
   // agents on a few at a time and a fund sells in tranches, because putting a
   // whole book on the tape at once is the surest way to be paid the least for
@@ -867,13 +814,10 @@ export function tickHolders(
   // court — public record months before the executors or the receiver
   // instruct agents. A fund's committee and a developer's recycling are
   // decided in private and reach the street as a headline.
-  if (h.kind === "estate" || h.kind === "partnership") {
+  if (h.kind === "partnership") {
     if (!s.holderPend) s.holderPend = [];
-    s.holderPend.push({ id: h.id, m: s.month + 3 + Math.floor(rng(s) * 4), bbls, distress: h.kind === "estate" || h.kind === "partnership", kind: h.kind });
-    const whisper = h.kind === "estate"
-      ? `Word at the courthouse: the ${h.name} probate is moving, and the heirs are not keeping anything. `
-        + `${bbls.length} building${bbls.length === 1 ? "" : "s"} will reach the tape when the executors finish arguing.`
-      : `${h.name} are lawyered up against each other, and the only way that ends is with the buildings on the market.`;
+    s.holderPend.push({ id: h.id, m: s.month + 3 + Math.floor(rng(s) * 4), bbls, distress: true, kind: h.kind });
+    const whisper = `${h.name} are lawyered up against each other, and the only way that ends is with the buildings on the market.`;
     s.news.unshift({ q: s.month, kind: "info", text: whisper });
     return { bbls: [], distress: false, kind: h.kind };
   }

@@ -81,9 +81,9 @@ const GENERAL_SHARE = 0.12;
 const OWNER_FEMALE = 0.21;
 const BUILDER_FEMALE = 0.09;
 /** Letters testamentary issue about three months after a death [S~: NY Surrogate's Court practice]. */
-const LETTERS_M = 3;
+export const LETTERS_M = 3;
 /** Distribution waits seven months after letters for creditors [S: SCPA 1802]. */
-const CREDITORS_M = 7;
+export const CREDITORS_M = 7;
 
 // ------------------------------------------------------------------ records
 
@@ -141,6 +141,21 @@ export interface HolderLifeState {
   dsue?: number;
   /** the month an event put the holder's book under review (sim.ts refreshListings) */
   reviewM?: number;
+  /**
+   * FROM GENERATION 1 (8.10): who holds it now — the heirs who kept it, the
+   * successor first — their children, the month they took it, and the form
+   * they hold in. livesOf reads these in place of a founding.
+   */
+  people?: LifePerson[];
+  heirs?: LifePerson[];
+  anchorM?: number;
+  form?: HolderForm;
+  /** an estate opened at the last death on the record (8.10's minimal clock; 8.09 adds its tax), or a trust ended at its life beneficiary's */
+  estate?: { diedM: number; lettersM: number; taxDueM: number; distM: number; reason: "estate" | "trust"; doneM?: number };
+  /** a day-one A/B trust (8.10): the bypass (B) share, which does not step up at the second death */
+  trust?: { bShare: number };
+  /** an heir family office seated as a firm (8.10): its id */
+  firmId?: string;
 }
 
 // ------------------------------------------------------------------ founding
@@ -302,10 +317,22 @@ export function livesOf(s: GameState, h: Holder): HolderLives {
     for (const k in s.deedHolder ?? {}) { const p = s.deedHolder![k]; if (p.id === h.id && p.m < pinM) pinM = p.m; }
     if (Number.isFinite(pinM)) anchorM = Math.max(anchorM, pinM);
   }
+  const st = s.holderLife?.[h.id];
+  if (st?.people && st.anchorM !== undefined) anchorM = st.anchorM;
   const key = `${s.seed}|${anchorM}|${h.id}|${gen}`;
   const got = LIVES.get(key);
   if (got) return got;
   const c: Ctx = { s, id: h.id, gen, anchorM };
+  if (st?.people) {
+    // A LATER GENERATION (8.10): the heirs who kept it, on their own lives
+    // (drawn at their birth in the generation before), stepped up when they took it.
+    const out: HolderLives = {
+      id: h.id, gen, anchorM, form: st.form ?? "family", principals: st.people, heirs: st.heirs ?? [],
+      collateral: !(st.heirs?.length), basis: { m: anchorM, how: "stepped_up" },
+    };
+    LIVES.set(key, out);
+    return out;
+  }
   const sinceM = monthOfYear(h.since);
   let out: HolderLives;
   const base = { id: h.id, gen, anchorM, collateral: false };
@@ -335,6 +362,16 @@ export function livesOf(s: GameState, h: Holder): HolderLives {
   if (LIVES.size > 200_000) LIVES.clear();
   LIVES.set(key, out);
   return out;
+}
+
+/**
+ * THE CHILDREN OF A PERSON WHO TAKES A BOOK (8.10), founded once for the
+ * generation `gen`: their mother is the person, or (a man) a wife the CPS gap
+ * younger [K: the successor's household as the register's families are].
+ */
+export function foundHeirs(s: GameState, id: string, gen: number, anchorM: number, head: LifePerson): LifePerson[] {
+  const c: Ctx = { s, id, gen, anchorM };
+  return childrenOf(c, head.sex === "f" ? head.bornM : head.bornM + 12 * SPOUSE_GAP_Y);
 }
 
 // ------------------------------------------------------------------ the mind
@@ -471,6 +508,8 @@ export function situationOf(s: GameState, h: Holder): Situation {
   const L = livesOf(s, h);
   const out: Situation = { maturities: [] };
   if (L.estate && L.form === "estate" && s.month < L.estate.distM) out.estate = { ...L.estate, inAdministration: true };
+  const e = s.holderLife?.[h.id]?.estate;
+  if (e && e.doneM === undefined) out.estate = { diedM: e.diedM, lettersM: e.lettersM, taxDueM: e.taxDueM, distM: e.distM, inAdministration: true };
   for (const k in s.streetLoans ?? {}) {
     const x = s.streetLoans![k];
     if (x.holderId === h.id && x.maturityM - s.month <= REFI_LEAD_M) out.maturities.push({ bbl: x.bbl, maturityM: x.maturityM, balance: x.balance });
@@ -502,6 +541,19 @@ export function datedNeeds(
     }
   }
   return usd;
+}
+
+/**
+ * THE DEATH AN ESTATE IN ADMINISTRATION RUNS FROM (the floor's §6075 clock):
+ * one opened at a death on the record (holderEvents.ts), or a day-one
+ * estate's own, until it distributes. Undefined once settled.
+ */
+export function estateDeathM(s: GameState, h: Holder): number | undefined {
+  const e = s.holderLife?.[h.id]?.estate;
+  if (e) return e.doneM === undefined ? e.diedM : undefined;
+  if (h.kind !== "estate" || s.holderLife?.[h.id]?.people) return undefined;
+  const L = livesOf(s, h);
+  return L.form === "estate" && L.estate && s.month < L.estate.distM ? L.estate.diedM : undefined;
 }
 
 // ------------------------------------------------------------------ the state

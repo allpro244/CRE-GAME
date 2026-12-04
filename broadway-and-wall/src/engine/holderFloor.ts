@@ -41,7 +41,7 @@ import { propertyTimeline } from "./history";
 import { conveyedValue } from "./leasing";
 import { resolveRec } from "./value";
 import { tapeHazard } from "./negotiation";
-import { lockInShare, lambdaSale } from "./holderLife";
+import { lockInShare, lambdaSale, estateDeathM } from "./holderLife";
 
 // ------------------------------------------------------------- the calendar
 
@@ -441,7 +441,8 @@ export function holderFloor(
   // waits for a buyer past that date costs interest on what its cash cannot
   // cover. Its floor is its keep less that carry.
   if (status === "estate") {
-    const exitM = s.holderExit?.[h.id];
+    // the executors' clock: the dice's exit (until 8.12), else the estate's own death on its people's lives (step 8 8.10)
+    const exitM = s.holderExit?.[h.id] ?? estateDeathM(s, h);
     if (exitM === undefined) {
       const F = K / (1 - c);
       return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "estate" };
@@ -568,7 +569,7 @@ export function holderSaleTax(
   const value = conveyed > 0 ? conveyed : s.streetDeedValue?.[bbl] ?? px;
   const building = rec.class !== "land" && rec.bldgArea > 0;
   if (status === "estate") {
-    const deathM = s.holderExit?.[h.id];
+    const deathM = s.holderExit?.[h.id] ?? estateDeathM(s, h);
     const sale = lastSale(s, bbl);
     if (!sale || sale.m < (deathM ?? 0)) {
       // stepped up: the deed's value at the death, depreciated since

@@ -48,8 +48,8 @@
 // Nothing here draws on the RNG stream: every choice is a hash of the deed
 // or a quote, so adding a loan cannot re-roll anybody's century.
 import type { ParcelTable } from "@/data/types";
-import type { GameState, StreetLoan } from "./types";
-import { mleg, moneyProbe } from "./types";
+import type { CityLoan, GameState, Rival, StreetLoan } from "./types";
+import { mleg, moneyProbe, rk } from "./types";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
 import { gradeOf, streetSaleCost } from "./rivals";
 import { holderOf, register } from "./owners";
@@ -59,7 +59,7 @@ import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
 import { holderNoteTerms, holderCfads, holderRefiAdvance, HOLDER_AMORT_M } from "./ownership";
 import { datedNeeds } from "./holderLife";
-import { deskQuotes } from "./rivalDebt";
+import { deskQuotes, loanBookTouched, syncDebt } from "./rivalDebt";
 import { bridgeDesk, productById, nameLimit, productSpread } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
@@ -234,6 +234,48 @@ export function ownerSells(
   if (id === undefined) return pending ? "x:market" : "x:owner";
   ownerCloses(s, parcels, id, s.streetLoans?.[bbl], bbl, price, buyer, lent);
   return `holder:${id}`;
+}
+
+/**
+ * HEIRS WHO KEEP THE BOOK AS A FIRM (step 8 8.10, holderEvents.ts) take it in
+ * kind: no sale, no proceeds. Each deed's note goes with it — the firm
+ * assumes it on the same desk, balance, coupon and maturity (a CityLoan row,
+ * rivalDebt.ts) — and the holder's account goes to the firm as its cash. The
+ * register's next read finds nothing to settle on these deeds.
+ */
+export function assumeStreetNotes(s: GameState, holderId: string, firm: Rival, bbls: string[]): number {
+  const k = `holder:${holderId}`;
+  let assumed = 0;
+  for (const bbl of bbls) {
+    const x = s.streetLoans?.[bbl];
+    if (x && x.holderId === holderId && x.balance > 0) {
+      const row: CityLoan = {
+        bbl, lender: x.lender, obligorId: firm.id, balance: x.balance, ratePct: x.ratePct,
+        originM: x.originM, maturityM: x.maturityM, origValue: Math.max(1, x.value), klass: x.klass,
+        status: x.status === "default" ? "workout" : x.status, product: x.product,
+        ...(x.arrearsMs ? { arrearsMs: x.arrearsMs } : {}),
+        ...(x.spread !== undefined ? { spread: x.spread } : {}),
+        ...(x.share !== undefined ? { share: x.share } : {}),
+      };
+      (s.cityLoans ??= {})[bbl] = row;
+      mleg(s, k, "debt", -x.balance, "assumed", rk(firm));
+      mleg(s, rk(firm), "debt", x.balance, "assumed", k);
+      assumed += x.balance;
+      delete s.streetLoans![bbl];
+    }
+    delete s.streetDeedHolder?.[bbl];
+    delete s.registerBuys?.[bbl];
+  }
+  loanBookTouched();
+  syncDebt(s, firm);
+  const cash = Math.max(0, Math.round(s.holderCash?.[holderId] ?? 0));
+  if (cash > 0) {
+    mleg(s, k, "cash", -cash, "inheritance", rk(firm));
+    mleg(s, rk(firm), "cash", cash, "inheritance", k);
+    firm.cash += cash;
+    s.holderCash![holderId] = 0;
+  }
+  return assumed;
 }
 
 /** A deed sold to the private market: the register's new holder pays this price at the next read. */

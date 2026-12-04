@@ -15,18 +15,45 @@
  *     assignee; the company does not dissolve [S: NY LLC Law §608, §701] and
  *     the member's share of the inside basis steps up [S: §743(b), with the
  *     §754 election made, K]. The surviving members review the book.
+ *   THE LAST DEATH (8.10): an estate opens on its statutory clock — letters
+ *     about three months on, the §6075(a) return at nine, distribution once
+ *     SCPA 1802's seven months after letters have run and the return is in.
+ *     Every deed's basis steps up (§1014). (The estate's tax, its commission
+ *     and the ladder that pays them are design D9, PR 8.09.)
+ *   A DAY-ONE TRUST ENDS (8.10) at its life beneficiary's death: the marital
+ *     (A) share is in her estate (§2044) and steps up; the bypass (B) share,
+ *     the first decedent's exclusion over the estate then (formula clause, K),
+ *     does not.
+ *   DISTRIBUTION IN KIND (8.10): title vests in the heirs (a new generation
+ *     on the same name). Each heir weighs keeping (its best plan on its own
+ *     kind of money, plans.ts) against its share of a sale at the stepped-up
+ *     basis. Keepers buy the sellers out at value — from the estate's cash,
+ *     then their own borrowing against the book — or sell the deeds that cost
+ *     them least to give up until the buyout is funded; with no keeper, or
+ *     nothing that funds it, the book is sold (a partition, RPAPL Art. 9).
+ *     The first keeper by birth order succeeds [K]. Heirs who keep a book big
+ *     enough for a family office, while the street has a seat for a firm,
+ *     become one: the deeds go in kind and the notes are assumed.
  *
  * Nothing here reads or advances an RNG stream (test/rng-discipline.mjs
  * RNG_FREE): a death is a pure function of the seed and the holder
  * (holderLife.ts livesOf), and what follows from it is law and arithmetic.
  */
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { GameState } from "./types";
+import type { GameState, Rival } from "./types";
+import { mleg } from "./types";
 import { register, holdingsOf, type Holder } from "./owners";
-import { livesOf, lifeAnchorOf, type HolderLifeState, type LifePerson } from "./holderLife";
-import { holderBasis, estateTaxLaw, yearOfMonth } from "./holderFloor";
+import {
+  livesOf, lifeAnchorOf, foundHeirs, LETTERS_M, CREDITORS_M,
+  type HolderLifeState, type LifePerson, type HolderForm,
+} from "./holderLife";
+import { holderBasis, estateTaxLaw, yearOfMonth, statutoryDollars, holderView, ESTATE_DUE_M } from "./holderFloor";
 import { resolveRec, assetValue } from "./value";
-import { gradeOf } from "./rivals";
+import { gradeOf, streetSaleCost, firmSeats, seatProfile } from "./rivals";
+import { capitalRow, founding, holderPremiumPp } from "./firmMind";
+import { holderPlanValues, INCOME_PLANS } from "./plans";
+import { PROFILE_OF } from "./competitorTraits";
+import { assumeStreetNotes } from "./streetLoans";
 
 // ------------------------------------------------------------------ records
 
@@ -67,11 +94,10 @@ function deathsAt(s: GameState, parcels: ParcelTable, m: number): { h: Holder; i
     for (const h of reg) {
       if (h.kind === "institution" || h.kind === "lender") continue;
       const L = livesOf(s, h);
-      L.principals.forEach((p, i) => {
-        if (p.diedM <= L.anchorM) return;
-        const a = at.get(p.diedM);
-        if (a) a.push({ id: h.id, i }); else at.set(p.diedM, [{ id: h.id, i }]);
-      });
+      const put = (m: number, i: number) => { const a = at.get(m); if (a) a.push({ id: h.id, i }); else at.set(m, [{ id: h.id, i }]); };
+      L.principals.forEach((p, i) => { if (p.diedM > L.anchorM) put(p.diedM, i); });
+      // a day-one estate in administration distributes on its own clock (i = -1)
+      if (L.form === "estate" && L.estate && L.estate.distM > L.anchorM) put(L.estate.distM, -1);
     }
     IDX = { key, at };
   }
@@ -141,15 +167,29 @@ const aliveAt = (p: LifePerson, m: number) => p.bornM <= m && p.diedM > m;
 export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEventListing[] {
   const out: HolderEventListing[] = [];
   const deaths = deathsAt(s, parcels, s.month);
-  if (!deaths.length) return out;
+  const dist: { h: Holder; reason: "estate" | "trust" }[] = [];
+  for (const id in s.holderLife ?? {}) {
+    const e = s.holderLife![id].estate;
+    if (e && e.doneM === undefined && e.distM <= s.month) {
+      const h = register(s, parcels).find((x) => x.id === id);
+      if (h) dist.push({ h, reason: e.reason });
+    }
+  }
+  if (!deaths.length && !dist.length) { payNeeds(s); return out; }
   const bookOf = bookIndex(s, parcels);
   for (const { h, i } of deaths) {
     const L = livesOf(s, h);
-    const p = L.principals[i];
-    if (!p) continue;
     const book = bookOf(h.id);
     // a name with nothing in town: its people's lives are not news here
     if (!book.length) continue;
+    if (i < 0) {
+      // a day-one estate's distribution date
+      const st = lifeState(s, h.id);
+      if (applyOnce(st, `dist${L.gen}`)) out.push(...distribute(s, parcels, h, book, "estate"));
+      continue;
+    }
+    const p = L.principals[i];
+    if (!p) continue;
     const st = lifeState(s, h.id);
     if (!applyOnce(st, `d${L.gen}:${i}`)) continue;
     const others = L.principals.filter((q, j) => j !== i && aliveAt(q, s.month));
@@ -160,14 +200,254 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
       st.reviewM = s.month;
       continue;
     }
-    if (L.form === "llc" && others.length) {
+    if (L.form === "llc") {
       // AN LLC MEMBER: the estate is an assignee, no dissolution; the member's share steps up (§743(b), §754) [K: equal shares].
       stepUp(s, parcels, h, book, 1 / Math.max(1, L.principals.length));
       st.reviewM = s.month;
+      // the last member: the company's assignees are all estates now, and the last one's executors distribute it (8.10)
+      if (!others.length) openEstate(s, h, p.diedM, "estate");
+      continue;
+    }
+    if (L.form === "trust" && p.role === "spouse") {
+      // A DAY-ONE TRUST ENDS: the A share is in the survivor's estate (§2044) and steps up; the B share does not.
+      const bShare = bypassShare(s, parcels, h, book, L.principals[0]?.diedM ?? s.month);
+      st.trust = { bShare };
+      stepUp(s, parcels, h, book, 1 - bShare);
+      openEstate(s, h, p.diedM, "trust");
+      continue;
+    }
+    if ((L.form === "family" || L.form === "developer" || L.form === "settled") && !others.length) {
+      // THE LAST DEATH: every deed steps up (§1014), and the estate's clock starts.
+      stepUp(s, parcels, h, book, 1);
+      openEstate(s, h, p.diedM, "estate");
       continue;
     }
   }
+  for (const { h, reason } of dist) {
+    const book = bookOf(h.id);
+    const e = s.holderLife![h.id].estate!;
+    if (!book.length) { e.doneM = s.month; continue; }
+    out.push(...distribute(s, parcels, h, book, reason));
+  }
+  payNeeds(s);
   return out;
+}
+
+// ------------------------------------------------------------------ estates
+
+/** The estate's clock from the last death: letters, the §6075(a) return, distribution after SCPA 1802's creditors' period. */
+function openEstate(s: GameState, h: Holder, diedM: number, reason: "estate" | "trust"): void {
+  const st = lifeState(s, h.id);
+  const lettersM = diedM + LETTERS_M, taxDueM = diedM + ESTATE_DUE_M;
+  st.estate = { diedM, lettersM, taxDueM, distM: Math.max(lettersM + CREDITORS_M, taxDueM), reason };
+}
+
+/** What the holder's book is worth to its owners: the deeds' values less the notes, plus its account. */
+function navOf(s: GameState, parcels: ParcelTable, id: string, book: string[]): { V: number; D: number; cash: number } {
+  let V = 0, D = 0;
+  for (const bbl of book) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (rec) V += deedValueNow(s, rec, bbl);
+    D += s.streetLoans?.[bbl]?.balance ?? 0;
+  }
+  return { V, D, cash: Math.max(0, s.holderCash?.[id] ?? 0) };
+}
+
+/**
+ * THE BYPASS SHARE OF A DAY-ONE A/B TRUST [K: formula clause]: the first
+ * decedent's exclusion that year over the estate then, at most all of it. The
+ * estate then is read as the book today in real terms (estateTaxLaw states
+ * the exclusion in this town's dollars today) [D], with the deeds the whole
+ * estate (ρ = 1, design D9's fallback).
+ */
+function bypassShare(s: GameState, parcels: ParcelTable, h: Holder, book: string[], firstDiedM: number): number {
+  const { V, D, cash } = navOf(s, parcels, h.id, book);
+  const GE = Math.max(1, V - D + cash);
+  return Math.min(1, estateTaxLaw(yearOfMonth(firstDiedM), s).exclusion / GE);
+}
+
+/**
+ * A SINGLE-FAMILY OFFICE IS VIABLE from about $100M of assets [S~: EY,
+ * "Family Office Guide" 2016; UBS/Campden, Global Family Office Report 2019:
+ * a dedicated office's fixed cost, $1M+ a year, wants a book of $100M or
+ * more], in 2019 dollars carried into this town's (statutoryDollars).
+ */
+const SFO_MIN_USD = 100e6;
+const SFO_YEAR = 2019;
+
+/**
+ * THE ESTATE DISTRIBUTES IN KIND (design D10). Returns the deeds that go to
+ * market: a buyout's least-cost sales, or the whole book when nobody keeps it.
+ */
+function distribute(s: GameState, parcels: ParcelTable, h: Holder, book: string[], reason: "estate" | "trust"): HolderEventListing[] {
+  const st = lifeState(s, h.id);
+  if (st.estate) st.estate.doneM = s.month;
+  const L = livesOf(s, h);
+  const heirs = L.heirs.filter((p) => aliveAt(p, s.month));
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
+  const gen = st.gen + 1;
+  // each deed: its value, its note, what a sale nets (on a stepped-up basis, no gain to tax), and each heir's keep
+  const row = capitalRow("private_operator");
+  const minds = heirs.map((_, j) => {
+    const hid = `${h.id}:g${gen}:${j}`;
+    return {
+      capital: "private_operator" as const,
+      premiumPp: holderPremiumPp(s, hid, "private_operator"),
+      ltvTarget: Math.round((row.ltv[0] + (row.ltv[2] - row.ltv[0]) * founding(s, `hmind:${hid}`, "ltv")) * 100) / 100,
+      ltvMax: row.ltv[2],
+      plans: row.plans.filter((x) => INCOME_PLANS.has(x) || x === "reposition"),
+      hid,
+    };
+  });
+  const deeds = book.map((bbl) => {
+    const rec = resolveRec(parcels, s, bbl);
+    const V = rec ? deedValueNow(s, rec, bbl) : 0;
+    const S = V * (1 - c);
+    const debt = s.streetLoans?.[bbl]?.balance ?? 0;
+    const built = !!rec && rec.class !== "land" && rec.bldgArea > 0;
+    const hv = built && rec ? holderView(s, rec, bbl) : null;
+    const K = minds.map((m) => (hv && rec ? holderPlanValues(s, parcels, m.hid, m, rec, hv.view)[0]?.value ?? S : S));
+    return { bbl, V, S, debt, K };
+  });
+  const Stot = deeds.reduce((a, d) => a + d.S, 0);
+  const keep = minds.map((_, j) => deeds.reduce((a, d) => a + d.K[j], 0) >= Stot);
+  const keepers = heirs.filter((_, j) => keep[j]);
+  const listAll = (why: HolderEventListing["reason"]) =>
+    book.map((bbl) => ({ bbl, reason: why, distress: why !== "trust" }));
+  const turnOver = (people: LifePerson[], form: HolderForm) => {
+    st.gen = gen;
+    st.people = people.map((p, j) => ({ ...p, role: j === 0 ? "head" as const : "partner" as const }));
+    st.heirs = people.length ? foundHeirs(s, h.id, gen, s.month, people[0]) : [];
+    st.anchorM = s.month;
+    st.form = form;
+  };
+  const form: HolderForm = h.kind === "estate" ? "settled" : h.kind === "developer" ? "developer" : "family";
+  // NO HEIR, OR NONE WHO KEEPS: the executors sell (collateral heirs take cash).
+  if (!keepers.length) {
+    turnOver(heirs, form);
+    s.news.unshift({ q: s.month, kind: "event", text: `${h.name}: the ${reason === "trust" ? "trustees" : "executors"} are selling — ${heirs.length ? "none of the heirs wants to keep" : "there are no close heirs to keep"} ${book.length === 1 ? "the building" : `the ${book.length} buildings`}.` });
+    return listAll(reason);
+  }
+  const n = heirs.length, k = keepers.length;
+  const V = deeds.reduce((a, d) => a + d.V, 0), D = deeds.reduce((a, d) => a + d.debt, 0);
+  const cash = Math.max(0, s.holderCash?.[h.id] ?? 0);
+  // THE SELLERS' SHARES AT VALUE: their part of the deeds' equity and of the estate's cash [D].
+  const owed = Math.max(0, (n - k) / n * (V - D + cash));
+  const fromCash = Math.min(cash, owed);
+  if (fromCash > 0) {
+    s.holderCash![h.id] = Math.round(cash - fromCash);
+    mleg(s, `holder:${h.id}`, "cash", -Math.round(fromCash), "buyout", "x:proprietors");
+  }
+  let gap = owed - fromCash;
+  // THE KEEPERS' OWN BORROWING against the book, to their kind of money's leverage (private_operator ltv target):
+  // raised outside this town's books until 8.13 puts the desk rung on the ladder.
+  const lead = minds[heirs.indexOf(keepers[0])];
+  const capacity = Math.max(0, lead.ltvTarget * V - D);
+  const out: HolderEventListing[] = [];
+  if (gap > capacity) {
+    // LEAST-COST SALES: the deeds the keepers lose least by selling ((K − S)/S, their best keep), until the net funds the gap.
+    const best = (d: (typeof deeds)[number]) => Math.max(...keepers.map((p) => d.K[heirs.indexOf(p)]));
+    const order = [...deeds].sort((a, b) => (best(a) - a.S) / Math.max(1, a.S) - (best(b) - b.S) / Math.max(1, b.S));
+    let net = 0;
+    for (const d of order) {
+      if (net >= gap) break;
+      out.push({ bbl: d.bbl, reason: "buyout", distress: false });
+      net += Math.max(0, d.S - d.debt);
+    }
+    if (net < gap || out.length === book.length) {
+      // NOTHING SHORT OF THE WHOLE BOOK FUNDS IT: a partition sale (RPAPL Art. 9).
+      turnOver(heirs, form);
+      s.news.unshift({ q: s.month, kind: "event", text: `${h.name}: the heirs cannot buy each other out, and the book goes to a partition sale.` });
+      return listAll("estate");
+    }
+    // what the sales will pay the sellers, when they close
+    (st.needs ??= []).push({ dueM: s.month, usd: Math.round(gap), ratePct: 0, sinceM: s.month, what: "buyout", to: "co-heirs" });
+    const cf = s.holderCfads?.[h.id];
+    if (cf) cf.cap += Math.round(gap);
+    gap = 0;
+  }
+  turnOver(keepers, form);
+  const kept = book.filter((b) => !out.some((o) => o.bbl === b));
+  const keptNav = deeds.filter((d) => kept.includes(d.bbl)).reduce((a, d) => a + d.V - d.debt, 0) + Math.max(0, s.holderCash?.[h.id] ?? 0);
+  const firm = keptNav >= statutoryDollars(SFO_MIN_USD, SFO_YEAR, s) ? seatHeirFirm(s, parcels, h, kept) : null;
+  const who = keepers.length === 1 ? "one heir keeps" : `${keepers.length} heirs keep`;
+  s.news.unshift({
+    q: s.month, kind: "event",
+    text: firm
+      ? `${h.name} settled: ${who} ${kept.length === 1 ? "the building" : `${kept.length} buildings`} as ${firm.name}, a new competitor.`
+      : `${h.name} settled: ${who} the book${n > k ? `, buying out ${n - k} ${n - k === 1 ? "sibling" : "siblings"}${out.length ? ` with the sale of ${out.length === 1 ? "one building" : `${out.length} buildings`}` : ""}` : ""}.`,
+  });
+  return out;
+}
+
+/**
+ * AN HEIR FAMILY OFFICE TAKES THE BOOK AS A FIRM, when the street has a seat
+ * for one: the live investors and operators below the founding roster
+ * (step 2b's CBP rail, when it lands, replaces this interim cap) and a seat
+ * in the town (firmSeats). The deeds go in kind, the notes are assumed and
+ * the estate's account is its cash (streetLoans.ts assumeStreetNotes); its
+ * leverage is a family office's (firmMind.ts CAPITAL family_office).
+ */
+function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: string[]): Rival | null {
+  const seats0 = (s.rivals ?? []).filter((r) => r.bornM === 0 && !r.builderProf).length;
+  const live = (s.rivals ?? []).filter((r) => r.failedM === undefined && !r.builderProf).length;
+  if (!kept.length || live >= seats0 || firmSeats(s) <= 0) return null;
+  const st = lifeState(s, h.id);
+  const id = `h:${h.id}:${s.month}`;
+  let basis = 0;
+  for (const b of kept) {
+    const rec = resolveRec(parcels, s, b);
+    if (rec) basis += deedValueNow(s, rec, b);
+  }
+  const fo = capitalRow("family_office");
+  const firm: Rival = {
+    id, name: h.name.replace(/ Estate$| Trust$| Family Trust$/, "") + " & Heirs",
+    style: "family", cash: 0, debt: 0, bbls: [...kept], targetLtv: fo.ltv[1],
+    bornM: s.month, basis: Math.round(basis),
+    heldSince: Object.fromEntries(kept.map((b) => [b, s.month])),
+    // inherited, not bought: its team has done no deal yet (rivals.ts teamLoad)
+    deals: [], capital: "family_office",
+  };
+  (s.rivals ??= []).push(firm);
+  seatProfile(s, firm, PROFILE_OF.dynasty);
+  firm.style = "family";
+  assumeStreetNotes(s, h.id, firm, kept);
+  st.firmId = id;
+  return firm;
+}
+
+/**
+ * SUMS THE HOLDER OWES ON A DATE, paid from its account as they fall due
+ * (its reserve kept them there, 8.07): the principal as "buyout" and the
+ * interest run on it as "buyoutInterest", to the people paid — outside the
+ * city's books (x:proprietors). A holder with nothing left in town pays what
+ * it has, and the rest is the payees' loss.
+ */
+function payNeeds(s: GameState): void {
+  for (const id in s.holderLife ?? {}) {
+    const st = s.holderLife![id];
+    if (!st.needs?.length) continue;
+    const cash = s.holderCash ?? {};
+    const keepNeeds: typeof st.needs = [];
+    for (const n of st.needs) {
+      if (n.dueM > s.month) { keepNeeds.push(n); continue; }
+      const interest = n.usd * n.ratePct / 100 * Math.max(0, s.month - n.sinceM) / 12;
+      const have = Math.max(0, cash[id] ?? 0);
+      const pay = Math.min(have, n.usd + interest);
+      if (pay > 0) {
+        const toInt = Math.min(pay, interest);
+        cash[id] = Math.round(have - pay);
+        if (toInt > 0) mleg(s, `holder:${id}`, "cash", -Math.round(toInt), "buyoutInterest", "x:proprietors");
+        mleg(s, `holder:${id}`, "cash", -Math.round(pay - toInt), "buyout", "x:proprietors");
+      }
+      const left = n.usd + interest - pay;
+      if (left < 1) continue;
+      // still owed: the rest carries from today at its rate
+      const still = s.streetDeedHolder ? Object.values(s.streetDeedHolder).includes(id) : true;
+      if (still) keepNeeds.push({ ...n, usd: Math.round(left), sinceM: s.month });
+    }
+    st.needs = keepNeeds;
+  }
 }
 
 /** The deeds whose holders review their books this month on an event (a death, 8.08 on): the review runs whatever the hold clock says. */

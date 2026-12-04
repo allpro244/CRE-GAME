@@ -4,13 +4,13 @@
 // Historical name `advanceQuarter` is kept as an alias: the tick has always
 // been monthly; the name was a lie that trained the wrong instinct.
 import { ensureMinds } from "./firmMind";
-import { ensureHolderLives } from "./holderLife";
+import { ensureHolderLives, livesOf } from "./holderLife";
 import { distressTally } from "./history";
 import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn } from "./types";
-import { initEcon, initStreams, rng, newsChance, rrange, tickEcon, stockFromParcels, cycleDown, RENT_BASE } from "./market";
+import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE } from "./market";
 import { assetValue, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
@@ -76,7 +76,6 @@ import { settleSyndications, reviewSyndications } from "./syndicate";
 import { tickRaises } from "./raise";
 import { updateReputation } from "./reputation";
 
-const LISTING_LIFE_M: [number, number] = [6, 12];
 
 /**
  * HOW LONG AN OFF-MARKET CONVERSATION STAYS ON THE BOOKS.
@@ -407,13 +406,13 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // AT THE OPENING THE TAPE HAS A PAST (2026-11-18). Holders leave the market
   // at their own pace — estates, partnerships splitting (holderEvents.ts; the
   // exit dice went in step 8 8.12) — and what they list stays on the tape for a
-  // listing's life (LISTING_LIFE_M). A tape opened in its first month carried
+  // listing agreement's term (LISTING_TERM_M). A tape opened in its first month carried
   // one month of those exits and nothing older, so some towns opened with not
   // one building for sale (seed 550991: 33 listings, every one a lot) where a
   // month or three on they carried 13-36. The opening runs the same register
   // for the months a listing lives, each listing dated the month it came up.
   if (opening) {
-    for (let age = 1; age < LISTING_LIFE_M[0]; age++) {
+    for (let age = 1; age < LISTING_TERM_M; age++) {
       const before = new Set(s.listings.map((l) => l.bbl));
       listHolderExit(s, parcels);
       for (const l of s.listings) if (!before.has(l.bbl)) { l.listedM -= age; l.expiresM -= age; }
@@ -744,25 +743,44 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
  * distress asks a developer lives on appear. Two things real land markets do
  * that this one did not:
  *
- * LAND TRADES WHEN IT RIPENS. An owner of dirt that a builder can now pay
- * for — the residual has overtaken the holder's option and the comp floor —
- * gets the call and sells. Each month a twelfth of the vacant lots is
- * checked; a ripe one comes to market with probability 0.25, i.e. a ripe lot
- * reaches a builder in about four years on average. That is a shape
- * parameter (the "time to sale once ripe"), stated as such; unripe dirt keeps
- * only the uniform draw above.
+ * LAND TRADES WHEN IT RIPENS. An owner of dirt that a builder (or a land
+ * fund) can now pay for — the residual has overtaken the holder's option and
+ * the comp floor — lists it at its review. The review is the owner's own:
+ * once a year, on the anniversary of the month its basis was set (its
+ * purchase, or the death that stepped it up), once held a year (§1222) —
+ * step 8 8.17, design D17, as the buildings' review (D5).
  *
- * FORCED SELLERS LIST MORE IN A DOWNTURN, NOT LESS. Lenders, receivers and
- * estates clear land through a slump (bank-owned lot sales peaked 2009-12).
- * A per-lot monthly hazard by phase — recession 0.4%, depression 0.6%,
- * recovery 0.15%, otherwise none — lists vacant lots at the distress ask
- * (0.72-0.90x value), capped at three a month. Its own rng channel, so the
- * rest of the city's stream is not re-rolled by the land market.
+ * DISTRESSED LAND COMES FROM THE DEBT AND THE DEAD, NOT A DIE (8.17). The
+ * slump hazard (0.4-0.6% of lots a month by phase, listed at a drawn
+ * 0.72-0.90x) is gone: lots a lender forecloses, a balloon no desk will
+ * refinance (streetLoans.ts maturityReviews) and an estate's sales
+ * (holderEvents.ts) list on their own dates and terms. The "land" channel
+ * has no consumers left.
  */
-/** An owner looks at its vacant lot once a year [K: the annual budget/tax-bill cycle an owner reviews a holding on]. */
-const RIPE_REVIEW_M = 12;
-// Forced land sales follow distress — slack and shrinking payrolls — at up to
-// 0.6% of vacant lots a month in a full downturn (the old depression row).
+/**
+ * WHEN AN OWNER REVIEWS ITS LOT: the anniversary of its basis month — the
+ * month it last traded, else the month its holder's basis was set
+ * (holderLife.ts livesOf basis.m) [S law: §1222's one-year holding period
+ * and the annual tax-bill cycle an owner reviews a holding on]. The holder's
+ * basis is read once and kept, keyed by everything that can change it (a
+ * trade, a pin to a retired firm's family, a sale's salt, a new generation),
+ * so it is the same on a loaded game as on the one that was saved.
+ */
+const LOT_BASIS = new Map<string, { hid: string; gen: number; m: number }>();
+function lotBasisMonth(s: GameState, parcels: ParcelTable, bbl: string): number | null {
+  const traded = s.lastTradeM?.[bbl];
+  if (traded !== undefined) return traded;
+  const key = `${s.seed}|${bbl}|${s.deedSalt?.[bbl] ?? ""}|${s.deedHolder?.[bbl]?.id ?? ""}`;
+  const got = LOT_BASIS.get(key);
+  if (got && (s.holderLife?.[got.hid]?.gen ?? 0) === got.gen) return got.m;
+  const h = holderOf(s, parcels, bbl);
+  if (!h) return null;
+  const m = livesOf(s, h).basis.m;
+  if (LOT_BASIS.size > 200_000) LOT_BASIS.clear();
+  LOT_BASIS.set(key, { hid: h.id, gen: s.holderLife?.[h.id]?.gen ?? 0, m });
+  return m;
+}
+const mod12 = (x: number) => ((x % 12) + 12) % 12;
 function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: Set<string>) {
   // WHICH LOTS ARE VACANT asks only what stands on each (the bare record, value.ts
   // resolveRecBare) and whether a live job is on it (a set, built once: nothing in this
@@ -788,7 +806,7 @@ function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: S
   }
   if (!vacant.length) return;
   const full = (v: { bbl: string }) => resolveRec(parcels, s, v.bbl)!;
-  const put = (bbl: string, rec: ParcelRecord, distress: boolean) => {
+  const put = (bbl: string, rec: ParcelRecord) => {
     // A PUBLIC LISTING IS PRICED OFF COMPS, AND THE OWNER'S BELIEF IS A FLOOR.
     // A broker strikes the ask from comparable sales; what the owner believes
     // the dirt is worth (`ownerAskPsf`) is the reservation they will not sell
@@ -798,40 +816,33 @@ function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: S
     // listing and bid it to the comps. The owner's private misread pays a
     // developer only in a direct approach (`planDevelopment`'s land basis),
     // where one buyer meets one seller (Garmaise & Moskowitz 2004).
+    // Ask = max(comps value, belief) (step 8 8.17): the broker's 0.97-1.08
+    // draw around it is gone [D].
     const belief = ownerAskPsf(rec, s.econ) * rec.lotArea;
     const value = Math.max(landValue(rec, s.econ), belief);
     if (!(value > 0)) return;
-    const struck = Math.round(value * (distress ? rrange(s, 0.72, 0.90, "land") : rrange(s, 0.97, 1.08, "land")) / 1000) * 1000;
-    // NO OWNER LISTS UNDER ITS OWN RESERVATION (2026-11-20). The broker's
-    // number runs 0.97-1.08 of the value, so about a quarter of the lots were
-    // listed 1-3% under the reservation stamped below, and a buyer offering
-    // the full ask in the listing month was refused; the next month's refresh
-    // lifted the ask to the reservation (refreshListings). Listed there at once.
-    const ask = distress ? struck : Math.max(struck, Math.round(belief / 1000) * 1000);
+    const ask = Math.round(value / 1000) * 1000;
     s.listings.push({
       bbl, ask, listedM: s.month,
-      expiresM: s.month + Math.round(rrange(s, LISTING_LIFE_M[0], LISTING_LIFE_M[1], "land")),
-      distress: distress || undefined,
+      // the listing agreement's term (step 8 8.02), not a drawn life
+      expiresM: s.month + LISTING_TERM_M,
       // ...AND THE RESERVATION IS STAMPED, or it is not one. Without it the
       // floor was 92% of the CURRENT ask, which the haggle walks down 5% a
       // round toward the one bid in the room: owners under no compulsion sold
       // lots at 1-9% of appraisal to a builder bidding its thin residual, and
       // those prints took the land level from 1.12 to 0.10 in four years
       // (seed 4). An owner who will not get its number lets the listing lapse.
-      ...(distress ? {} : { reserve: Math.round(belief / 1000) * 1000 }),
+      reserve: Math.round(belief / 1000) * 1000,
     });
     listed.add(bbl);
-    if (distress && newsChance(s, "motivated:" + bbl, 0.4)) {
-      s.news.unshift({ q: s.month, kind: "event", text: `Motivated seller: lot at ${rec.address} listed at ${money(ask)}, well under appraisal.` });
-    }
   };
   // ripe dirt finds its builder
   for (const v of vacant) {
-    // Each owner reviews its dirt once a year, staggered by a hash of the
-    // parcel — no die (2026-11-11; it was a 1-in-12 draw every month).
-    let hb = 2166136261;
-    for (let i = 0; i < v.bbl.length; i++) { hb ^= v.bbl.charCodeAt(i); hb = Math.imul(hb, 16777619); }
-    if (((hb >>> 0) % RIPE_REVIEW_M) !== s.month % RIPE_REVIEW_M) continue;
+    // Each owner reviews its dirt once a year, on its basis month's
+    // anniversary (lotBasisMonth; it was a hash of the parcel, and before
+    // that a 1-in-12 draw every month).
+    const basisM = lotBasisMonth(s, parcels, v.bbl);
+    if (basisM === null || mod12(s.month - basisM) !== 0) continue;
     const rec = full(v);
     const read = landRead(rec, s.econ);
     // ...OR A LAND FUND WANTS IT. Dirt nobody can build on today has buyers
@@ -846,16 +857,7 @@ function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: S
       if (!(reservation > 0) || landFundBid(s, parcels, rec) < reservation * (1 + BUY_CLOSING)) continue;
     }
     // A buyer clears its number at the review: it lists (the 25% coin is gone).
-    put(v.bbl, rec, false);
-  }
-  // forced sellers clear land through a slump
-  const h = 0.006 * cycleDown(s.econ);
-  if (h > 0) {
-    const want = Math.min(3, Math.floor(vacant.length * h + rng(s, "land")));
-    for (let i = 0; i < want; i++) {
-      const v = vacant[Math.floor(rng(s, "land") * vacant.length)];
-      if (!listed.has(v.bbl)) put(v.bbl, full(v), true);
-    }
+    put(v.bbl, rec);
   }
 }
 

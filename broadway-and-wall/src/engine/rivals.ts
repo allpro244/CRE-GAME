@@ -31,7 +31,7 @@
 // the end of it or hands a frame to a receiver.
 import { ensureMinds, mindOf, sourceOf, type CapitalSource } from "./firmMind";
 import { firmLimit, builderMargin } from "./plans";
-import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
+import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, openSources, pitchAppeal, commitDealPartners, networkAfterDeal, type InvestorSource } from "./investors";
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -45,7 +45,7 @@ import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwri
 import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
-import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
+import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
 import { cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor, streetInputs } from "./debt";
@@ -796,24 +796,110 @@ export function sponsorShareOf(s: GameState, r: Rival): number {
   return per > 0 ? 1 / (1 + per) : 1;
 }
 /**
- * The deal investors write their share of an equity cheque the firm is about
- * to pay on this job. Returns what came in. `inKind` is what the sponsor
- * contributes besides cash — its own land or standing building, at the basis
- * the job was underwritten on — which counts toward its share of the deal.
+ * THE DEAL'S INVESTORS, BEFORE THE FIRM SIGNS (COMPETITORS step 7 D7). A
+ * firm's development partners are the town's investors, the same people the
+ * player raises from: they sign at the formation out of the sources the
+ * firm's band opens (investors.ts openSources — its own network first, then
+ * each pool its band reaches, at its own scale), and what one sponsor takes
+ * the next cannot. Before 7.11 they wrote their share of every cheque out of
+ * money that never ran out.
+ *
+ * THE GATE IS THE PLAYER'S OWN (raise.ts raiseQuote): investors put nothing
+ * into an offering that projects a loss (pitchAppeal > 0 at the pref the
+ * deal's terms sign them at). Past that, the deal takes what the sources
+ * have, up to the band's terms (sponsorShareOf), and the sponsor writes the
+ * rest — the player's maxOutside. `g` is the sponsor's share of each cheque
+ * that leaves (1: no partners), `g0` the band's, `lp` the commitment.
  */
-function jvFund(s: GameState, r: Rival, bbl: string, cheque: number, inKind = 0, plan?: DevPlan): number {
-  // The terms are set when the deal is formed; later draws are called on them.
+export interface JvDeal { g: number; g0: number; lp: number; pitch: number; sources: { id: InvestorSource; left: number }[]; short?: boolean }
+/**
+ * THE OFFERING. The job's own projection — the same one the player's
+ * groundbreaking is judged on (dev.ts projectedDevIrr) — put to the deal's
+ * investors net of the sponsor's promote (waterfall.ts lpNetIrr), on the
+ * terms jvLpTake pays: the pref, then the excess less the promote. Pitched
+ * the way most sponsors pitch, and the player's default: conservatively
+ * (investors.ts PITCH_MULT).
+ */
+export function dealPitch(plan: DevPlan): number {
+  return lpNetIrr(projectedDevIrr(plan), Math.max(1, plan.months + 12) / 12, [FUND_PREF], [FUND_PROMOTE]) * PITCH_MULT.conservative;
+}
+/**
+ * THE FIRM'S OWN NETWORK, on the player's rule (syndicate.ts ffNetwork):
+ * people who know the founders have money on the founders' scale, so it
+ * opens at the firm's first equity on its race chart (the founding scale
+ * reputation.ts reads too; its equity today before its first year-end), is
+ * not refilled by the clock, grows by what its deals paid it and loses 70%
+ * of who lost (investors.ts networkAfterDeal). [D: parity]
+ */
+function firmNetworkCap(r: Rival): number {
+  return r.ffNet?.cap ?? Math.round(Math.max(0, r.eqHist?.length ? r.eqHist[0][1] : (r.aum ?? 0) - r.debt + r.cash));
+}
+/** What the firm's network has not already signed for in its live deals (syndicate.ts ffAvailable). */
+function firmFfLeft(r: Rival): number {
+  let tied = 0;
+  for (const jv of Object.values(r.jvs ?? {})) tied += jv.src?.ff ?? 0;
+  return Math.max(0, firmNetworkCap(r) - tied);
+}
+/** The deal this firm's investors would sign on `equity` of cash equity today, read only. */
+export function dealPartners(s: GameState, r: Rival, equity: number, pitch: number): JvDeal {
+  const g0 = sponsorShareOf(s, r);
+  const none: JvDeal = { g: 1, g0, lp: 0, pitch, sources: [] };
+  if (g0 >= 1 || !(equity > 0)) return none;
+  const band = rivalBand(s, r);
+  if (!(pitchAppeal(pitch, FUND_PREF, band) > 0)) return none;
+  const sources = openSources(s, band, firmFfLeft(r), rivalScaleMult(s, r));
+  let room = 0;
+  for (const x of sources) room += Math.floor(x.left);
+  const want = Math.round(equity * (1 - g0));
+  const lp = Math.max(0, Math.min(want, room));
+  if (!(lp > 0)) return { ...none, short: true };
+  return { g: lp === want ? g0 : 1 - lp / equity, g0, lp, pitch, sources, ...(lp < want ? { short: true } : {}) };
+}
+/** A start no firm could fund because the deal's investors were not there: counted on the year's pool (investorPool.held). */
+export function poolHeld(s: GameState): void {
+  const p = investorPool(s);
+  p.held = (p.held ?? 0) + 1;
+}
+/**
+ * FORM THE DEAL: the investors sign `deal.lp` at the formation, booked once
+ * against this year's pool (investors.ts commitDealPartners). The sponsor's
+ * own dirt (or the building it is replacing) is its in-kind contribution. A
+ * deed the firm already has partners in takes the new commitment into the
+ * same deal, on the terms they signed. Mutates `s`.
+ */
+function formJv(s: GameState, r: Rival, bbl: string, inKind: number, deal: JvDeal): void {
   const open = r.jvs?.[bbl];
-  const g = open ? (open.g ?? SPONSOR_COINVEST) : sponsorShareOf(s, r);
-  if (g >= 1 || !(cheque > 0)) return 0;
+  // A deal signed before the commitment was recorded keeps its old terms.
+  if (!(deal.lp > 0) || (open && open.committed === undefined)) return;
+  r.ffNet ??= { cap: firmNetworkCap(r) };
+  const src = commitDealPartners(s, deal.sources, deal.lp);
+  if (open) {
+    open.committed = (open.committed ?? 0) + deal.lp;
+    for (const [k, v] of Object.entries(src)) if (v) (open.src ??= {})[k as InvestorSource] = (open.src?.[k as InvestorSource] ?? 0) + v;
+    return;
+  }
+  (r.jvs ??= {})[bbl] = { lp: 0, gp: Math.max(0, Math.round(inKind)), m: s.month, g: deal.g, pitch: deal.pitch, committed: deal.lp, src };
+}
+/**
+ * What the deal's investors write of a cheque the firm is about to pay on
+ * this job: their share, called on what they signed for and no further — an
+ * overrun past their commitment is the sponsor's, as it is the player's
+ * (syndicate.ts: the sponsor guarantees completion). A deal formed before
+ * the commitment was recorded keeps its old terms (uncapped).
+ */
+function jvCall(r: Rival, bbl: string, cheque: number): number {
+  const jv = r.jvs?.[bbl];
+  if (!jv || !(cheque > 0)) return 0;
+  const g = jv.g ?? SPONSOR_COINVEST;
+  if (g >= 1) return 0;
   const lp = Math.round(cheque * (1 - g));
-  const jv = ((r.jvs ??= {})[bbl] ??= { lp: 0, gp: Math.max(0, Math.round(inKind)), m: s.month, g });
-  // THE OFFERING. The job's own projection — the same one the player's
-  // groundbreaking is judged on (dev.ts projectedDevIrr) — put to the deal's
-  // investors net of the sponsor's promote (waterfall.ts lpNetIrr), on the
-  // terms jvLpTake pays: the pref, then the excess less the promote.
-  // Pitched the way most sponsors pitch, and the player's default: conservatively (investors.ts PITCH_MULT).
-  if (plan && jv.pitch === undefined) jv.pitch = lpNetIrr(projectedDevIrr(plan), Math.max(1, plan.months + 12) / 12, [FUND_PREF], [FUND_PROMOTE]) * PITCH_MULT.conservative;
+  return jv.committed === undefined ? lp : Math.max(0, Math.min(lp, jv.committed - jv.lp));
+}
+/** The deal investors pay their call on an equity cheque the firm is about to pay on this job. Returns what came in. */
+function jvFund(s: GameState, r: Rival, bbl: string, cheque: number): number {
+  const lp = jvCall(r, bbl, cheque);
+  if (!(lp > 0)) return 0;
+  const jv = r.jvs![bbl];
   jv.mw = jv.lp + lp > 0 ? ((jv.mw ?? jv.m) * jv.lp + s.month * lp) / (jv.lp + lp) : s.month;
   jv.lp += lp;
   jv.gp += cheque - lp;
@@ -836,10 +922,12 @@ function jvFund(s: GameState, r: Rival, bbl: string, cheque: number, inKind = 0,
  * the price at the firm's target leverage; that is an estimate, and only its
  * cube root is read.
  */
-export function noteRealised(s: GameState, r: Rival, jv: { lp: number; gp: number; m: number; mw?: number; pitch?: number } | undefined, price: number, lpOut: number, lost = false): void {
+export function noteRealised(s: GameState, r: Rival, jv: { lp: number; gp: number; m: number; mw?: number; pitch?: number; committed?: number; src?: Partial<Record<InvestorSource, number>> } | undefined, price: number, lpOut: number, lost = false): void {
   const rows = (r.realised ??= []);
   if (jv && jv.lp > 0) {
     const mult = lost ? 0 : Math.max(0, lpOut) / jv.lp;
+    // The firm's own network takes the deal's end on the player's rule.
+    if (jv.src?.ff && jv.committed) r.ffNet = { cap: networkAfterDeal(firmNetworkCap(r), jv.src.ff / jv.committed, jv.lp, lost ? 0 : Math.max(0, lpOut)) };
     // Their realised IRR: one cheque at the money-weighted month in, one out today.
     const yrs = Math.max(1, s.month - (jv.mw ?? jv.m)) / 12;
     const irr = mult > 0 ? Math.pow(mult, 1 / yrs) - 1 : -1;
@@ -865,7 +953,7 @@ export function noteLost(s: GameState, r: Rival, bbl: string): void {
   noteRealised(s, r, r.jvs?.[bbl], value, 0, true);
 }
 /** The deal investors' interest in a deed, removed — read it before the deed moves. */
-function takeJv(r: Rival, bbl: string): { lp: number; gp: number; m: number } | undefined {
+function takeJv(r: Rival, bbl: string): NonNullable<Rival["jvs"]>[string] | undefined {
   const jv = r.jvs?.[bbl];
   if (jv) delete r.jvs![bbl];
   return jv;
@@ -1062,6 +1150,13 @@ export function claimJob(
    * the caller's, with the market's context.
    */
   only?: Rival,
+  /**
+   * Set when no firm took the job and one would have, with the band's terms
+   * from its deal investors, but the town's money and its own network could
+   * not sign them (COMPETITORS step 7 D7): the caller holds the start on the
+   * pool and may note it as an opening.
+   */
+  held?: { pool: boolean },
 ): Rival | null {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return null;
@@ -1106,6 +1201,16 @@ export function claimJob(
   const ltcOf = (r: Rival) => financeable ? Math.min(ltc, buildLtcCap(r.style)) : 0;
   const equityOf = (r: Rival) => Math.round(projectCost * (1 - ltcOf(r)));
   const dayOneOf = (r: Rival) => Math.round(equityOf(r) * 0.40);
+  // THE DEAL'S INVESTORS, read once per firm (dealPartners): who signs, and
+  // the firm's own share of each cheque when they do not sign for all of it.
+  let pitch: number | undefined;
+  const deals = new Map<string, JvDeal>();
+  const dealOf = (r: Rival): JvDeal => {
+    let d = deals.get(r.id);
+    if (!d) { d = dealPartners(s, r, equityOf(r), pitch ??= dealPitch(plan)); deals.set(r.id, d); }
+    return d;
+  };
+  let poolBound = false;
 
   const runners = (only ? [only] : livingRivals(s)).filter((r) => {
     const want = only ? 1 : paramsOf(r).build;
@@ -1124,20 +1229,28 @@ export function claimJob(
     // developer, it is a casualty.
     if (projectCost > (r.aum ?? 0) * 0.9 + r.cash * 5) return false;
     // The firm's own cheque: all of the day-one equity, or a deal-by-deal
-    // sponsor's co-invest (sponsorShare) with the deal's investors writing the
-    // rest.
-    const need = Math.round(dayOneOf(r) * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.04);
-    if (freeCash(s, parcels, r) + lineDrawFor(s, parcels, r, need) < need) return false;
-    // A firm building mostly with its own money has to HAVE it: the whole of
-    // its equity, called or callable, not only the first draw.
-    if (ltcOf(r) < ltc && r.cash + (r.uncalled ?? 0) < equityOf(r) * sponsorShareOf(s, r)) return false;
+    // sponsor's co-invest with the deal's investors writing the rest — as
+    // much of it as they sign for (dealPartners).
+    const fits = (g: number) => {
+      const need = Math.round(dayOneOf(r) * g) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.04);
+      if (freeCash(s, parcels, r) + lineDrawFor(s, parcels, r, need) < need) return false;
+      // A firm building mostly with its own money has to HAVE it: the whole of
+      // its equity, called or callable, not only the first draw.
+      return !(ltcOf(r) < ltc && r.cash + (r.uncalled ?? 0) < equityOf(r) * g);
+    };
+    const deal = dealOf(r);
+    const funded = fits(deal.g);
+    // ...and a firm that would carry it on its band's terms, but whose
+    // investors were not there to be had this year, is held by the pool.
+    if (!funded && !(deal.short && fits(deal.g0))) return false;
     // THE SITE HAS TO SUIT THE BUILDER: a trophy builder does not put a
     // warehouse on the fringe because the city's pipeline offered one.
     const suit = r.sheet ? Math.min(1.6, fitOf(s, parcels, r, { ...rec, class: use === "mixed" ? "retail" : use } as ParcelRecord)) : 1;
     if (suit <= 0) return false;
+    if (!funded) { poolBound = true; return false; }
     return true;
   });
-  if (!runners.length) return null;
+  if (!runners.length) { if (poolBound && held) held.pool = true; return null; }
 
   // THE SITE GOES TO WHOEVER READS IT BEST (2026-11-06). Every builder that
   // clears its own bar and can fund the job is a bidder for the dirt, and the
@@ -1161,7 +1274,8 @@ export function claimJob(
   observe(s, best, sheetOf(best), ["build", "scale", "quality"], 0.08);
   const dayOneEquity = dayOneOf(best);
   const bestLtc = ltcOf(best);
-  drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * sponsorShareOf(s, best)) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
+  const bestDeal = dealOf(best);
+  drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * bestDeal.g) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
   // THE SITE IS BOUGHT AT THE CLOSING (2026-11-30). A site a private owner
   // holds (the deed register) is paid for on the day the firm takes it: the
   // land is the job's first draw, not a slice of every month's work, and the
@@ -1174,9 +1288,11 @@ export function claimJob(
   const site = fromOwner ? Math.max(0, Math.round(land)) : 0;
   const siteFromCheque = Math.min(site, dayOneEquity);
   {
-    // The firm's own day-one cheque: the partners' share (jvFund) is theirs.
+    // The deal's investors sign for their share of the job's equity, and
+    // write their share of the firm's day-one cheque (jvFund) out of it.
+    formJv(s, best, bbl, 0, bestDeal);
     const cash0 = best.cash;
-    best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
+    best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity);
     mleg(s, rk(best), "cash", -(dayOneEquity - siteFromCheque), "build", "x:build");
     noteDeployed(best, cash0 - best.cash);
   }
@@ -1410,7 +1526,7 @@ export function fundJobs(s: GameState) {
     // buying window in the game — it is not a bonus, it is somebody's job.
     if (j.repudiatedM !== undefined) {
       const carry = Math.round(((j.debt ?? 0) * (j.ratePct ?? 8)) / 100 / 12);
-      const partnersIn = r.jvs?.[j.bbl] ? Math.round((spend + carry) * (1 - (r.jvs[j.bbl].g ?? SPONSOR_COINVEST))) : 0;
+      const partnersIn = jvCall(r, j.bbl, spend + carry);
       if (r.cash + partnersIn < spend + carry) {
         orphanCityJob(s, j);
         s.news.unshift({
@@ -1468,8 +1584,9 @@ export function fundJobs(s: GameState) {
       const fromDebt = Math.min(afterEquity, debtRoom);
       const capitalCall = afterEquity - fromDebt;
       const cashNeed = fromEquity + capitalCall;
-      // A syndicated job's investors meet their share of every call.
-      const partnersIn = r.jvs?.[j.bbl] ? Math.round(cashNeed * (1 - (r.jvs[j.bbl].g ?? SPONSOR_COINVEST))) : 0;
+      // A syndicated job's investors meet their share of every call, up to
+      // what they signed for (jvCall).
+      const partnersIn = jvCall(r, j.bbl, cashNeed);
       if (r.cash + partnersIn < cashNeed) {
         // Prefer a month of schedule slip over a standing skeleton when the
         // sponsor is only short this draw — orphans were eating most named
@@ -2696,11 +2813,15 @@ export function tickRivalConversions(s: GameState, parcels: ParcelTable) {
       if (!pick || plan.hurdleRatio > pick.plan.hurdleRatio) pick = { bbl, rec, plan };
     }
     if (!pick) continue;
-    const need = Math.round(pick.plan.equity * 0.40 * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
+    const deal = dealPartners(s, r, pick.plan.equity, dealPitch(pick.plan));
+    const need = Math.round(pick.plan.equity * 0.40 * deal.g) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
     const draw = lineDrawFor(s, parcels, r, need);
-    if (r.cash + draw < need) continue;
+    if (r.cash + draw < need) {
+      if (deal.short) { const n0 = Math.round(pick.plan.equity * 0.40 * deal.g0) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03); if (r.cash + lineDrawFor(s, parcels, r, n0) >= n0) poolHeld(s); }
+      continue;
+    }
     drawLine(s, r, draw);
-    breakGround(s, parcels, r, pick.bbl, pick.rec, "multifamily", pick.plan, true, true);
+    breakGround(s, parcels, r, pick.bbl, pick.rec, "multifamily", pick.plan, true, true, deal);
     observe(s, r, sheetOf(r), ["renovation", "office"], 0.15);
   }
 }
@@ -4847,13 +4968,20 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   if (cost > (r.aum ?? 0) * 0.9 + r.cash * 5) return;
   // Dirt is already theirs — first equity draw only (loan follows over the job).
   const dayOneNeed = Math.round(plan.equity * 0.40);
-  const needWithReserve = Math.round(dayOneNeed * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
+  // The firm's own share of it, with its deal investors signing what they
+  // will (dealPartners); a scheme they cannot sign for this year waits.
+  const deal = dealPartners(s, r, plan.equity, dealPitch(plan));
+  const needAt = (g: number) => Math.round(dayOneNeed * g) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
+  const needWithReserve = needAt(deal.g);
   const draw = lineDrawFor(s, parcels, r, needWithReserve);
-  if (r.cash + draw < needWithReserve) return;
+  if (r.cash + draw < needWithReserve) {
+    if (deal.short && r.cash + lineDrawFor(s, parcels, r, needAt(deal.g0)) >= needAt(deal.g0)) poolHeld(s);
+    return;
+  }
   const formerDurationRoll = rng(s, "starts");
   void formerDurationRoll;
   drawLine(s, r, draw);
-  breakGround(s, parcels, r, bbl, rec, use, plan, redevB);
+  breakGround(s, parcels, r, bbl, rec, use, plan, redevB, false, deal);
 }
 
 /**
@@ -4868,6 +4996,8 @@ export function breakGround(
   use: DevUse, plan: DevPlan, redev: boolean,
   /** A conversion of the standing shell (COMPETITORS_PLAN.md #9), not a teardown. */
   reuse = false,
+  /** The deal's investors as the firm read them deciding (dealPartners); read here when absent. */
+  deal?: JvDeal,
 ): void {
   const sf = plan.sf;
   const floors = plan.floors;
@@ -4906,9 +5036,11 @@ export function breakGround(
   // the entire sponsor equity out of monthly cash calls is what stalled land-
   // bank jobs with debt still at zero.
   const dayOne = dayOneNeed;
-  // The deal's investors write their share of the cheque; the sponsor's own
-  // dirt (or the building it is replacing) is its in-kind contribution.
-  jvFund(s, r, bbl, dayOne, plan.landBasis, plan);
+  // The deal's investors sign for their share of the job's equity and write
+  // their share of the cheque; the sponsor's own dirt (or the building it is
+  // replacing) is its in-kind contribution.
+  formJv(s, r, bbl, plan.landBasis, deal ?? dealPartners(s, r, plan.equity, dealPitch(plan)));
+  jvFund(s, r, bbl, dayOne);
   r.cash -= dayOne;
   mleg(s, rk(r), "cash", -dayOne, "build", "x:build");
   s.cityJobs.push({

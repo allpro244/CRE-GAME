@@ -29,7 +29,7 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed, poolHeld } from "./rivals";
 import { builderMargin } from "./plans";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
 import { BUILD_MONTHS } from "./market";
@@ -4667,9 +4667,10 @@ function tickTeardowns(s: GameState, parcels: ParcelTable, bbls: string[], adjac
   if (s.builderFirms) {
     const f = livingBuilderFirms(s).reduce<Rival | undefined>((a, r) => (!a || freeCash(s, parcels, r) > freeCash(s, parcels, a) ? r : a), undefined);
     (s.cityJobs ??= []).push({ bbl, use: nextUse, sf: nsf, floors: nfl, startM: s.month, deliverM: s.month + months, mix: tprog, spec: plan.spec });
-    teardownFirm = (f ? claimJob(s, parcels, bbl, nextUse as DevUse, nsf, nfl, s.month + months, false, plan, f) : null)
-      ?? claimJob(s, parcels, bbl, nextUse as DevUse, nsf, nfl, s.month + months, false, plan);
-    if (!teardownFirm) { s.cityJobs = s.cityJobs.filter((j) => !(j.bbl === bbl && j.startM === s.month)); s.merged = mergedBefore; continue; }
+    const held = { pool: false };
+    teardownFirm = (f ? claimJob(s, parcels, bbl, nextUse as DevUse, nsf, nfl, s.month + months, false, plan, f, held) : null)
+      ?? claimJob(s, parcels, bbl, nextUse as DevUse, nsf, nfl, s.month + months, false, plan, undefined, held);
+    if (!teardownFirm) { s.cityJobs = s.cityJobs.filter((j) => !(j.bbl === bbl && j.startM === s.month)); s.merged = mergedBefore; if (held.pool) poolHeld(s); continue; }
   }
   if (kids.length && !teardownFirm) s.merged = mergedBefore;
   // ...and what stood on them comes down with the rest.
@@ -6011,13 +6012,18 @@ function breakCityGround(
   // carry it; if not, the street may take it; with the town's builders as
   // firms, if nobody named can carry it, it is not built.
   const ownFirm = opts?.firmId ? (s.rivals ?? []).find((r) => r.id === opts.firmId && r.failedM === undefined) : undefined;
+  const held = { pool: false };
   const claimed = opening ? null
-    : (ownFirm ? claimJob(s, parcels, bbl, use, sf, floors, deliverM, nearPlayer, plan, ownFirm) : null)
-      ?? claimJob(s, parcels, bbl, use, sf, floors, deliverM, nearPlayer, plan);
+    : (ownFirm ? claimJob(s, parcels, bbl, use, sf, floors, deliverM, nearPlayer, plan, ownFirm, held) : null)
+      ?? claimJob(s, parcels, bbl, use, sf, floors, deliverM, nearPlayer, plan, undefined, held);
   if (s.builderFirms && !claimed && !opening) {
     s.cityJobs = (s.cityJobs ?? []).filter((j) => !(j.bbl === bbl && j.startM === startM));
     cancelSupplyProject(s, bbl);
     s.month = nowM;
+    // A SCHEME A FIRM WOULD BUILD, HELD BY ITS INVESTORS NOT BEING THERE
+    // (COMPETITORS step 7 D7): the site waits, and it is work a new shop
+    // could set up for with its own people's money (foundersFor).
+    if (held.pool) { poolHeld(s); noteOpening(s, bbl, plan.basisTotal, plan.ltc); }
     return false;
   }
   // The firm's own start, with the market's context, when it is big enough to move it.

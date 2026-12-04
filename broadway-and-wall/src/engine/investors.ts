@@ -187,15 +187,65 @@ export function drawRivalRaise(s: GameState, equity: number, ids: Exclude<Invest
 /** Where a rival's raise came from: dollars by investor type, and the local households (weighted) that put money in. */
 export type RaiseFrom = Partial<Record<Exclude<InvestorSource, "ff">, number>> & { savers: number };
 
-/** The sources a sponsor in `band` can raise from, with what each has left. */
-export function openSources(s: GameState, band: Band, ffLeft: number): { id: InvestorSource; left: number }[] {
+/**
+ * The sources a sponsor in `band` can raise from, with what each has left.
+ * `reach` is the sponsor's own scale (the player's scaleMult; a rival's
+ * rivalScaleMult, reputation.ts).
+ */
+export function openSources(s: GameState, band: Band, ffLeft: number, reach = scaleMult(s)): { id: InvestorSource; left: number }[] {
   const out: { id: InvestorSource; left: number }[] = [];
   if (bandIdx(band) >= bandIdx("Questioned")) out.push({ id: "ff", left: Math.max(0, ffLeft) });
   // The biggest firms reach money from well beyond the city (scaleMult): the
   // same types, the national allocations as well as the local ones.
-  const reach = scaleMult(s);
   for (const t of INVESTOR_TYPES) if (bandIdx(band) >= bandIdx(t.band)) out.push({ id: t.id, left: poolLeft(s, t.id) * reach });
   return out;
+}
+
+/**
+ * A FIRM'S DEAL INVESTORS SIGN (COMPETITORS step 7 D7): a development JV's
+ * LP commitment, split across the sources the firm's band opens in the
+ * band's order — its own network first, then each pool — the way the
+ * player's syndicate is split (syndicate.ts allocateSources), and booked
+ * against this year's pool once, at the signing. Only the town's own money
+ * is booked against the town's pool and the town's savers (commitLocal);
+ * what a big firm's reach brings from beyond the city (`left` above
+ * poolLeft) is somebody else's allocation. Returns dollars by source.
+ * Mutates `s`.
+ */
+export function commitDealPartners(s: GameState, sources: { id: InvestorSource; left: number }[], amount: number): Partial<Record<InvestorSource, number>> {
+  const out: Partial<Record<InvestorSource, number>> = {};
+  let rest = Math.max(0, Math.round(amount));
+  for (const src of sources) {
+    if (rest <= 0) break;
+    const take = Math.min(rest, Math.floor(src.left));
+    if (take > 0) { out[src.id] = take; rest -= take; }
+  }
+  const p = investorPool(s);
+  let town = 0;
+  for (const t of INVESTOR_TYPES) {
+    const v = out[t.id] ?? 0;
+    if (!(v > 0)) continue;
+    const here = Math.min(v, poolLeft(s, t.id));
+    p.used[t.id] = (p.used[t.id] ?? 0) + here;
+    town += here;
+    if (t.id === "local") commitLocal(s, here);
+  }
+  p.rivals += town;
+  p.jv = (p.jv ?? 0) + town;
+  return out;
+}
+
+/**
+ * HOW A NETWORK TAKES A DEAL'S END (CAPITAL_RAISING_PLAN.md §3.4): it keeps
+ * what it made, to be reinvested, and 70% of the people who lost money in it
+ * leave for good. The player's network (syndicate.ts) and a firm's
+ * (rivals.ts firmNetwork) run on this one rule. [S~: §3.4's figure, cited
+ * there against small-sponsor syndication practice]
+ */
+export const FF_LOSS_LEAVE = 0.7;
+export function networkAfterDeal(cap: number, ffShare: number, lpIn: number, lpOut: number): number {
+  if (lpOut >= lpIn) return cap + Math.round(ffShare * (lpOut - lpIn));
+  return Math.max(0, cap - Math.round(FF_LOSS_LEAVE * ffShare * lpIn));
 }
 
 /** Offering counsel for a deal-by-deal raise: about 1% of the raise, at least $25,000 in today's dollars. Industry convention for small syndications. */

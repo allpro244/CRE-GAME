@@ -3621,8 +3621,18 @@ export interface Rival {
    * investors' money went in, weighted by the cheques (later draws move it);
    * `pitch` the net IRR the offering promised them, `g` the sponsor's share
    * of each cheque, fixed at the deal's formation (rivals.ts jvFund).
+   * `committed` is what the investors signed for at the formation, out of the
+   * town's investor pool and the firm's own network (rivals.ts formJv), and
+   * `src` who signed it, by source; later cheques call on it and stop there.
+   * Both are absent on a deal formed before the pool was read (uncapped).
    */
-  jvs?: Record<string, { lp: number; gp: number; m: number; mw?: number; pitch?: number; g?: number }>;
+  jvs?: Record<string, { lp: number; gp: number; m: number; mw?: number; pitch?: number; g?: number; committed?: number; src?: Partial<Record<import("./investors").InvestorSource, number>> }>;
+  /**
+   * THE FIRM'S OWN NETWORK — the people who know its founders, what they
+   * would put into its deals in total (the player's `ffNetwork`, the same
+   * rule: rivals.ts firmNetwork). Sized at first use.
+   */
+  ffNet?: { cap: number };
   /**
    * THE FIRM'S REALISED DEALS, the last thirty years of them (reputation.ts
    * reads them as the firm's record; CAPITAL_RAISING_PLAN.md §3.4 "same
@@ -4254,6 +4264,10 @@ export interface GameState {
    * type will put to work here this year, and what has been raised from it.
    */
   investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number;
+    /** This year's commitments by firms' deal investors (rivals.ts formJv), the town's money only. */
+    jv?: number;
+    /** Starts this year no firm could fund because its deal investors were not there to be had (rivals.ts poolHeld). */
+    held?: number;
     /** The town's built stock at its appraisal, struck once a pool year (rivals.ts poolStock): what the year's institutional allocation is spread over. */
     stock?: number };
   /** Wound-up funds, as their LPs remember them (fund.ts settleFund; reputation.ts reads them). */
@@ -4313,6 +4327,8 @@ export interface GameState {
     held?: { bbl: string; eqIn: number; mult: number; years: number }[];
     /** Every living rival's band at the last quarterly ranking, by firm id — what investors read when a rival raises (reputation.ts rivalBand). */
     street?: Record<string, import("./reputation").Band>;
+    /** Every living rival's place on the street by equity at the last quarterly ranking, by firm id (reputation.ts rivalScaleMult). */
+    streetSize?: Record<string, number>;
   };
   /**
    * RETIRED (coinvest, 2026-12) — replaced by `fundSplit`. Read only on a

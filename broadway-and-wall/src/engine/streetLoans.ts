@@ -60,7 +60,7 @@ import type { Holder } from "./owners";
 import { holderNoteTerms, holderCfads, HOLDER_AMORT_M } from "./ownership";
 import { datedNeeds, holderMind, estateDeathM } from "./holderLife";
 import { deskQuotes, loanBookTouched, syncDebt, streetLoanCost } from "./rivalDebt";
-import { bridgeDesk, productById, nameLimit, productSpread } from "./debt";
+import { bridgeDesk, productById, nameLimit, productSpread, streetPrepayPenalty } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -191,9 +191,13 @@ function ownerCloses(
   const h = register(s, parcels).find((c) => c.id === sellerId);
   const rec = h ? resolveRec(parcels, s, bbl) : null;
   const tax = h && rec ? holderSaleTax(s, parcels, h, rec, bbl, px).tax : 0;
-  let payoff = 0;
+  let payoff = 0, penalty = 0;
   if (x) {
     payoff = Math.min(x.balance, px - costs);
+    // THE PREPAYMENT PENALTY (step 8 8.14): a note paid off inside its
+    // product's window pays its terms to the desk at the table, out of what
+    // the sale nets after the note [S: the product's terms; debt.ts].
+    if (payoff >= x.balance) penalty = Math.min(streetPrepayPenalty(x, s.month, s.econ), Math.max(0, px - costs - payoff));
     if (payoff < x.balance) {
       chargeLenderLoss(s, x.lender, Math.round((x.balance - payoff) * (x.share ?? 1)), {
         borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "short sale",
@@ -202,7 +206,7 @@ function ownerCloses(
     }
     delete s.streetLoans![x.bbl];
   }
-  cash[sellerId] = Math.round((cash[sellerId] ?? 0) + px - costs - payoff - tax);
+  cash[sellerId] = Math.round((cash[sellerId] ?? 0) + px - costs - payoff - penalty - tax);
   // the part of the price the buyer's lender advanced straight to the closing
   // (a construction desk's land advance) is paid by that desk
   const viaDesk = lent ? Math.max(0, Math.min(px, Math.round(lent.amt))) : 0;
@@ -210,6 +214,7 @@ function ownerCloses(
   if (lent) mleg(s, k, "cash", viaDesk, "sale", lent.cp);
   mleg(s, k, "cash", -costs, "saleCosts", "x:costs");
   if (x) mleg(s, k, "cash", -payoff, "repay", `bank:${x.lender}`);
+  if (x && penalty > 0) mleg(s, k, "cash", -penalty, "prepayPenalty", `bank:${x.lender}`);
   mleg(s, k, "cash", -tax, "tax", "x:tax");
   delete s.streetDeedHolder?.[bbl];
 }
@@ -803,8 +808,12 @@ export function holderBorrow(
       const add = Math.round(Math.min(head, (want - raised) / Math.max(0.5, 1 - cost0)));
       if (!(add > 0)) continue;
       if (!deskHasRoom(s, q.lender, holderId, bal + add, extra, x && x.lender === q.lender ? bal : 0)) continue;
-      const cost = streetLoanCost({ product: q.product } as CityLoan, add, bal);
+      // the old note paid off inside its window pays its penalty (8.14)
+      const pen = x ? streetPrepayPenalty(x, s.month, s.econ) : 0;
+      const cost = streetLoanCost({ product: q.product } as CityLoan, add, bal) + pen;
+      if (!(add > cost)) continue;
       const p = productById(q.product);
+      if (x && pen > 0) mleg(s, k, "cash", -pen, "prepayPenalty", `bank:${x.lender}`);
       if (x) {
         if (x.lender !== q.lender) {
           // the new desk pays the old one off at the table
@@ -828,7 +837,7 @@ export function holderBorrow(
       extra.set(q.lender, (extra.get(q.lender) ?? 0) + add);
       cash[holderId] = Math.round((cash[holderId] ?? 0) + add - cost);
       mleg(s, k, "cash", add, "draw", `bank:${q.lender}`);
-      mleg(s, k, "cash", -cost, "loanFee", `bank:${q.lender}`);
+      mleg(s, k, "cash", -(cost - pen), "loanFee", `bank:${q.lender}`);
       raised += add - cost;
       rate = Math.max(rate, q.ratePct);
       break;

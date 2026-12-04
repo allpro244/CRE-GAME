@@ -35,6 +35,7 @@ import { assetRateOf } from "./plans";
 import { streetSaleCost } from "./rivals";
 import { depreciableBasis, deprLifeYrs } from "./tax";
 import { dollarLevel, shortIndexOf } from "./market";
+import { streetPrepayPenalty } from "./debt";
 import { holdingsOf, type Holder } from "./owners";
 import { holderAccounts, holderBidder } from "./ownership";
 import { propertyTimeline } from "./history";
@@ -471,6 +472,8 @@ export interface HolderFloor {
   /** keep value, its rate, and the cost of selling as a share of price */
   K: number; r: number; c: number;
   B: number; D: number; AB: number; boughtM: number | null; yearsHeld: number;
+  /** the prepayment penalty a sale now would pay on the deed's note (debt.ts streetPrepayPenalty, step 8 8.14): a cost of selling, so it is in F */
+  prepay: number;
   /** the tax a sale at K would owe, the part of it a keeper expects to pay (present value), and the hazards that set it */
   taxAtK: number; Tdef: number; lambdaS: number; lambdaD: number;
   Ftax: number;
@@ -501,11 +504,17 @@ export function holderFloor(
   const c = streetSaleCost(1_000_000, s) / 1_000_000;
   const bas = holderBasis(s, rec, bbl, h, value);
   const rates = gainRates(status, y);
-  const base = { holderId: h.id, status, capital, K, r, c, B: bas.B, D: bas.D, AB: bas.AB, boughtM: bas.boughtM, yearsHeld: bas.yearsHeld };
+  // A SALE INSIDE THE NOTE'S PREPAYMENT WINDOW PAYS ITS PENALTY (step 8
+  // 8.14): a cost of selling that keeping does not pay, so the floor is
+  // that much higher and a holder waits for the window to open [S: the
+  // product's terms; debt.ts streetPrepayPenalty].
+  const note = s.streetLoans?.[bbl];
+  const pen = note && note.holderId === h.id ? streetPrepayPenalty(note, s.month, s.econ) : 0;
+  const base = { holderId: h.id, status, capital, K, r, c, B: bas.B, D: bas.D, AB: bas.AB, boughtM: bas.boughtM, yearsHeld: bas.yearsHeld, prepay: pen };
 
   // A HOLDER THE CODE DOES NOT TAX sells when the price, net of selling, beats keeping.
   if (status === "exempt" || status === "reit" || status === "partnership") {
-    const F = K / (1 - c);
+    const F = (K + pen) / (1 - c);
     return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "exempt" };
   }
 
@@ -518,7 +527,7 @@ export function holderFloor(
     // the executors' clock: the dice's exit (until 8.12), else the estate's own death on its people's lives (step 8 8.10)
     const exitM = estateDeathM(s, h) ?? s.holderExit?.[h.id];
     if (exitM === undefined) {
-      const F = K / (1 - c);
+      const F = (K + pen) / (1 - c);
       return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "estate" };
     }
     const deeds = book ?? holdingsOf(s, parcels, h.id);
@@ -536,7 +545,7 @@ export function holderFloor(
     const monthsToSell = hz > 0 ? 1 / hz : ESTATE_EXTENSION_M;
     const ratePct = underpaymentRatePct(s);
     const carry = shortfall * ratePct / 100 * monthsToSell / 12;
-    const F = Math.max(0, K - carry) / (1 - c);
+    const F = (Math.max(0, K - carry) + pen) / (1 - c);
     return {
       ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false,
       estate: { exitM, dueM, extended, taxable, exclusion: law.exclusion, rate: law.rate, tax, cash: sheet.cash, shortfall, ratePct, monthsToSell, carry },
@@ -559,14 +568,15 @@ export function holderFloor(
   const share = status === "individual" ? lockInShare(s, h, r) : null;
   const Tdef = taxAtK * (share ?? lambdaS / Math.max(1e-9, lambdaS + r));
   const lambdaD = share !== null && share > 0 ? Math.max(0, lambdaS / share - lambdaS - r) : 0;
-  const Ftax = priceForNet(K - Tdef, c, bas.AB, bas.D, rates);
+  // (the penalty is deductible against the sale's gain only as interest, at the owner's ordinary rate: read as paid from the net here) [D]
+  const Ftax = priceForNet(K - Tdef, c, bas.AB, bas.D, rates) + pen / (1 - c);
   // AN EXCHANGE (§1031(a)(3): identify in 45 days, close in 180) defers the
   // whole gain into a replacement bought with all of the net proceeds [S:
   // Treas. Reg. §1.1031(k)-1, boot]. The deferred tax rides into the
   // replacement, so it is on both sides and cancels; what is left is the
   // round trip — selling here, and the closing on what it buys. It is open
   // only if the tape carries a replacement it could put the proceeds into.
-  const Fexch = K * (1 + BUY_CLOSING) / (1 - c);
+  const Fexch = (K * (1 + BUY_CLOSING) + pen) / (1 - c);
   const need = Fexch * (1 - c);
   const exchange = (s.listings ?? []).some((l: Listing) => l.bbl !== bbl && l.ask >= need);
   const F = exchange ? Math.min(Ftax, Fexch) : Ftax;

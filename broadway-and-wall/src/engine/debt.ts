@@ -5,7 +5,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { resolveRec, concentration, industryConcentration, netWorth, buildTier } from "./value";
 import { commercialShare } from "./mix";
-import type { Condition, Econ, GameState, Holding, Loan } from "./types";
+import type { Condition, Econ, GameState, Holding, Loan, StreetLoan } from "./types";
 import { logBooks, logPrincipal, monthLabel, cloneState, memoCheck } from "./types";
 import { openWorkout, balloonCure } from "./workout";
 import { lenderAppetite, PRIOR_EL, deskPxOf } from "./lenders";
@@ -1362,6 +1362,28 @@ export function prepayPenalty(loan: Loan, month: number, econ: Pick<Econ, "index
   const r = reinvest / 12;
   const annuity = r > 0 ? (1 - Math.pow(1 + r, -left)) / r : left;
   return Math.round(Math.max(loan.balance * YM_FLOOR, lostMo * annuity));
+}
+
+/**
+ * A PRIVATE HOLDER'S NOTE PAID OFF BEFORE ITS TIME (step 8 8.14): the
+ * penalty its product's terms charge (prepay kind and window from the
+ * product, counted from the note's origination), by the same law as the
+ * player's (prepayPenalty) [S: the product's terms]. A note the register's
+ * opening book seeded part-way into its term carries the window from its
+ * back-dated origination. The last three months before the balloon are
+ * open whatever the window [S~: a CMBS or life-company note's open period,
+ * the final three to six months of the term].
+ */
+const OPEN_BEFORE_MATURITY_M = 3;
+export function streetPrepayPenalty(
+  x: Pick<StreetLoan, "product" | "originM" | "maturityM" | "balance" | "ratePct" | "spread">, month: number, econ: Pick<Econ, "indexRate" | "shortIndex">,
+): number {
+  const p = productById(x.product);
+  if (!p || p.prepay === "open" || !(p.prepayM > 0) || !(x.balance > 0)) return 0;
+  return prepayPenalty({
+    prepay: p.prepay, prepayUntilM: Math.min(x.originM + p.prepayM, x.maturityM - OPEN_BEFORE_MATURITY_M), balance: x.balance, ratePct: x.ratePct,
+    floating: x.spread !== undefined || !!p.floating,
+  } as Loan, month, econ);
 }
 
 /** Balance + break cost to retire a mortgage today. */

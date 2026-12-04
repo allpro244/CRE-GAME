@@ -25,10 +25,11 @@ import { NEVER_INSULTING_SHARE } from "./acquire";
 import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
-import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { gradeOf, ownerOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance, ltvCeiling } from "./rivals";
+import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec, marketAppraisal } from "./value";
+import { boxAdmits } from "./plans";
+import { gradeOf, ownerOf, receiverDeskFor, forgetDeed, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance, ltvCeiling } from "./rivals";
 export { packageFinance };
-import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
+import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING, dealView, type DealView } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert, settleReoSale } from "./lenders";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
@@ -404,16 +405,28 @@ export function acceptStreetBook(
 // ---------------------------------------------------------------------------
 // WHO CAN CLOSE A WHOLE BOOK
 // ---------------------------------------------------------------------------
+/** Each deed's view at its appraisal, read once a month for every firm that asks (dealView). */
+const viewCache = new WeakMap<GameState, { m: number; v: Map<string, DealView | null> }>();
+function packageView(s: GameState, parcels: ParcelTable, rec: ParcelRecord): DealView | null {
+  let c = viewCache.get(s);
+  if (!c || c.m !== s.month) { c = { m: s.month, v: new Map() }; viewCache.set(s, c); }
+  let v = c.v.get(rec.bbl);
+  if (v === undefined) { v = dealView(s, rec, rec.bbl, marketAppraisal(s, rec, rec.bbl, undefined, parcels)); c.v.set(rec.bbl, v); }
+  return v;
+}
 /**
- * A PACKAGE HAS TO SUIT THE BUYER, deed by deed: a firm whose sheet or rules
- * would refuse any building in it does not bid for the lot. 1 for a firm with
- * no sheet; otherwise the mean fit, 0 if any deed fails.
+ * A PACKAGE HAS TO SUIT THE BUYER, deed by deed (step 10.17c): every deed in
+ * it must be one its mandate has a plan for (plans.ts boxAdmits), or it does
+ * not bid for the lot — 1 if all pass, else 0. What the lot is worth to it is
+ * firmLimit's job, not a fit score.
  */
-export function packageFit(s: GameState, parcels: ParcelTable, r: Rival, recs: ParcelRecord[], distress = false): number {
-  if (r.builderProf) return 1;
-  let tot = 0;
-  for (const rec of recs) { const f = fitOf(s, parcels, r, rec, distress); if (!(f > 0)) return 0; tot += f; }
-  return recs.length ? tot / recs.length : 0;
+export function packageFit(s: GameState, parcels: ParcelTable, r: Rival, recs: ParcelRecord[]): number {
+  if (!recs.length) return 0;
+  for (const rec of recs) {
+    const land = rec.class === "land" || !(rec.bldgArea > 0);
+    if (!boxAdmits(s, parcels, r, rec, land ? null : packageView(s, parcels, rec))) return 0;
+  }
+  return 1;
 }
 
 
@@ -427,14 +440,14 @@ export function packageFit(s: GameState, parcels: ParcelTable, r: Rival, recs: P
  * no bid.
  */
 export function packageCanClose(
-  s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number, distress = false,
+  s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number,
 ): boolean {
   if (r.failedM !== undefined || r.stressMs) return false;
   if (bbls.some((b) => ownerOf(s, b) === r)) return false;
   // ...and its acquisition team can take the book on (rivals.ts packageRoom).
   if (!packageRoom(s, r, bbls.length)) return false;
   const recs = bbls.map((b) => resolveRec(parcels, s, b)).filter(Boolean) as ParcelRecord[];
-  if (!(packageFit(s, parcels, r, recs, distress) > 0)) return false;
+  if (!(packageFit(s, parcels, r, recs) > 0)) return false;
   const { debt, equity } = packageFinance(s, parcels, r, bbls, price);
   if (r.cash < equity + Math.max(1_000_000 * dollarLevel(s.econ), r.cash * 0.05)) return false;
   const aumAfter = (r.aum ?? 0) + price;

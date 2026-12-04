@@ -82,7 +82,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       build: p.build, classes: p.classes ? p.classes.join("/") : "all", maxLtv: p.maxLtv, holdM: p.holdM,
       lease: p.care?.lease ?? 1, capex: p.care?.capex ?? 1, hurdle: p.hurdle, patience: p.patience,
       eqPrem: b.eqPrem, ltvCap: b.ltvCap, lean: b.lean, builds: b.builds,
-      margin: E.builderMargin(g, r, MARGIN_SCHEME(g)), deals: r.sheet ? E.dealsPerYear(r.sheet) : Infinity,
+      margin: E.builderMargin(g, r, MARGIN_SCHEME(g)), deals: E.teamOf(g, r).N,
       cash: r.cash, aum: r.aum ?? 0, debt: r.debt, equity: Math.max(0, (r.aum ?? 0) - r.debt + r.cash),
       ticket: E.minTicket(r), nb, book, top, favourite,
       fund: r.fundSize ? { size: r.fundSize, endM: r.fundEndM, deployed: r.fundDeployed } : null,
@@ -128,7 +128,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   const inRoom = (r, d) => {
     const st = E.paramsOf(r);
     if (st.classes && !st.classes.includes(d.rec.class)) return false;
-    return E.fitOf(g, P, r, d.rec, false) > 0;
+    return E.boxAdmits(g, P, r, d.rec);
   };
   for (const r of sheeted) {
     const base = sub.map((d) => ({ max: numOf(r, d), room: inRoom(r, d) }));
@@ -170,7 +170,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       if (st.classes && !st.classes.includes(d.rec.class)) { out("class not in mandate"); continue; }
       if (E.dealRoom(g, r, d.rec.bbl) <= 0) { out("team full (dealRoom)"); continue; }
       if (li.ask < E.minTicket(r)) { out("under its ticket"); continue; }
-      if (r.sheet && E.fitOf(g, P, r, d.rec, false) <= 0) { out("sheet says no (fitOf)"); continue; }
+      if (!E.boxAdmits(g, P, r, d.rec)) { out("its box says no (boxAdmits)"); continue; }
       const b = E.bidderOf(g, r, d.rec);
       const { max } = E.maxPrice(g.econ, d.v, b, E.beliefSignals(g, r));
       if (!(max > 0)) { out("values it at 0"); continue; }

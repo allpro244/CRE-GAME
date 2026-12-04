@@ -32,7 +32,7 @@
 import { capitalRow, poolOf, ensureMinds, founding, mindOf, sourceOf, deedEndM, deedHeldM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource, type FirmMind, foundMind, retireAndLog, successorTeam, RETIRE_AGE, type Person } from "./firmMind";
 import { listWindDownPackage } from "./portfoliosale";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
-import { firmLimit, builderMargin, planValues, repositionWork } from "./plans";
+import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource, openSources, pitchAppeal, commitDealPartners, networkAfterDeal } from "./investors";
 import { FIELDS, rivalCapitalMult, type FieldChoice, type RivalCapital } from "./setup";
 import { coreFlowFactors, firstCloseMultiple, proRataFill, recordAndStreet, recordReturn, streetReturn, successorMultiple } from "./fundSize";
@@ -46,7 +46,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
-import { mergedTouched, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition } from "./value";
+import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
@@ -66,7 +66,7 @@ import { money } from "./money";
 import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
-import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, BUY_CLOSING, schemeUpkeep } from "./propmarket";
+import { shortSaleFloor, dealView, type DealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { hasFreeSlot, teamFor, devRoom, sizeDevTeam, notePencil, devTeamCostMonthly } from "./devTeam";
 import { why } from "./why";
 import { beliefOf, PREMARKET_M } from "./beliefs";
@@ -76,7 +76,7 @@ import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve 
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt, originationCost } from "./rivalDebt";
-import { paramsFrom, siteFit, drawSheet, profilesForStyle, GRADE_NUM, PROFILE_OF, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, type Params, type StyleRow, type Profile, type ProfileId, type Sheet } from "./competitorTraits";
+import { paramsFrom, drawSheet, profilesForStyle, PROFILE_OF, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, type Params, type StyleRow, type Profile, type ProfileId, type Sheet } from "./competitorTraits";
 import { noteConcession, pFail, psaFailRate, sellerKeyOf } from "./acquire";
 import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
 
@@ -2047,24 +2047,24 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, r.targetLtv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
       firms.push(r);
     }
-    // THE BOOKS. The kind's deeds go largest first, each to the firm that
-    // wants it most (fitOf) among those whose mandate takes the class: an
-    // empty seat first, so every firm opens with a building and the largest
-    // go one to a firm; then a firm with room for it (half the deed or more
-    // left of an even share of the kind's value); failing both, the firm with
-    // the most room left.
+    // THE BOOKS (step 10.17c). The kind's deeds go largest first, each to a
+    // firm whose mandate has a plan for it (plans.ts boxAdmits) — among those,
+    // the one with the most of its even share of the kind's value left, ties
+    // by id: an empty seat first, so every firm opens with a building and the
+    // largest go one to a firm; then a firm with room for it (half the deed
+    // or more left); failing both, the firm with the most room left.
     const each = mine.reduce((a, row) => a + row.v, 0) / n;
     const left = new Map(firms.map((r) => [r, each]));
     for (const row of mine) {
       const rec = parcels[row.id]!;
+      const land = rec.class === "land" || !(rec.bldgArea > 0);
+      let view: DealView | null | undefined;
+      const viewOf = () => (view === undefined ? (view = land ? null : dealView(s, rec, rec.bbl, assetValue(rec, s.econ, initialCondition(rec)), initialCondition(rec))) : view);
       const pick = (ok: (r: Rival) => boolean) => {
-        let best: Rival | undefined, fit = -Infinity;
+        let best: Rival | undefined;
         for (const r of firms) {
-          // the classes its mandate owns (its box: a REIT its sector, step 10.05)
-          const cl = mindOf(s, r).box.classes;
-          if ((cl && !cl.includes(row.k)) || !ok(r)) continue;
-          const f = fitOf(s, parcels, r, rec);
-          if (f > fit) { fit = f; best = r; }
+          if (!ok(r) || !boxAdmits(s, parcels, r, rec, viewOf())) continue;
+          if (!best || left.get(r)! > left.get(best)! || (left.get(r)! === left.get(best)! && r.id < best.id)) best = r;
         }
         return best;
       };
@@ -2522,32 +2522,6 @@ export function bookOf(s: GameState, parcels: ParcelTable, r: Rival) {
   return out;
 }
 
-/**
- * HOW MUCH THIS FIRM WANTS THIS SITE (COMPETITORS_PLAN.md §2) — 1 for a firm
- * with no sheet, so the legacy roster behaves exactly as it did.
- */
-export function fitOf(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, distress = false): number {
-  if (!r.sheet) return 1;
-  const book = bookOf(s, parcels, r);
-  const land = rec.class === "land" || !rec.bldgArea;
-  // COPYCAT (a quirk): capital follows visible success. A copycat leans into
-  // the districts where your book is — two or more of your buildings, in a
-  // year your net worth rose — because that is where somebody is making money.
-  const copy = r.quirks?.includes("copycat") && playerHotDistricts(s, parcels).has(rec.district) ? 1.3 : 1;
-  return copy * siteFit(r.sheet, r.rules, r.quirks, {
-    cls: land ? "land" : rec.class,
-    loc: Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100)),
-    sf: land ? rec.lotArea : rec.bldgArea,
-    grade: land ? undefined : GRADE_NUM[gradeOf(s, rec)],
-    corner: !!rec.corner,
-    districtShare: r.bbls.length ? (book.byDistrict.get(rec.district) ?? 0) / r.bbls.length : 0,
-    ownBlock: !!rec.block && book.blocks.has(rec.block),
-    distress,
-    landmark: s.landmarks?.[rec.bbl] !== undefined,
-    emptyBook: r.bbls.length === 0,
-    home: !!r.home && rec.district === r.home,
-  });
-}
 
 /**
  * THE SHEET A VIEWER READS. A firm with a stored sheet shows it; a legacy firm
@@ -2630,47 +2604,20 @@ function yearOnRecord(s: GameState) {
 }
 
 /**
- * Districts where you hold two or more buildings and your net worth rose last
- * year. Read once a month: the key carries the month, as the month's other
- * views do, because a Year click ticks one state object month after month
- * (sim.ts advanceUntilAttention) and a key of the object alone kept the first
- * month's districts for the whole run.
- */
-const hotCache = new WeakMap<GameState, { m: number; out: Set<string> }>();
-/**
  * Drop the firms' per-state reads as the month ends (sim.ts tickMonth).
- * Both are built by the first bid of the month and the tick goes on changing
- * what they read: your holdings (a forced sale, a foreclosure) under
- * `hotCache`, and a firm's deeds under `bookIndex`, whose count guard misses
+ * They are built by the first bid of the month and the tick goes on changing
+ * what they read: a firm's deeds under `bookIndex`, whose count guard misses
  * a month that bought one and sold one.
- * Left on the returned state they answer the bid reads after the month (fitOf
- * inside bidRound: an offer for your deed, an owner's call) in the instance
+ * Left on the returned state they answer the bid reads after the month (the
+ * book inside bidRound: an offer for your deed, an owner's call) in the instance
  * that ran the month only; a fresh instance reads the month as it ended.
  * The firms' positions (positionOf) start afresh here too: this is the month's
  * close, the one point after which they may be remembered.
  */
 export function forgetRivalViews(s: GameState): void {
-  hotCache.delete(s);
   LINE_ROOM.delete(s);
   POSITION.set(s, { m: s.month, by: new Map() });
   for (const r of s.rivals ?? []) bookIndex.delete(r);
-}
-function playerHotDistricts(s: GameState, parcels: ParcelTable): Set<string> {
-  const hit = hotCache.get(s);
-  if (hit && hit.m === s.month) return hit.out;
-  const out = new Set<string>();
-  const marks = (s.yearMarks ?? []).filter((m) => m.y >= -1);
-  const rising = marks.length >= 2 && marks[marks.length - 1].nw > marks[marks.length - 2].nw;
-  if (rising) {
-    const n = new Map<string, number>();
-    for (const b of Object.keys(s.holdings)) {
-      const d = parcels[b]?.district;
-      if (d) n.set(d, (n.get(d) ?? 0) + 1);
-    }
-    for (const [d, k] of n) if (k >= 2) out.add(d);
-  }
-  hotCache.set(s, { m: s.month, out });
-  return out;
 }
 
 /**

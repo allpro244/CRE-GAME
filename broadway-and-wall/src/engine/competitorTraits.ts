@@ -513,89 +513,10 @@ export function nearestProfile(sheet: Sheet): Profile {
 }
 
 // ---------------------------------------------------------------- site fit
-
-/** What a firm can see about a site when it decides whether it wants it. */
-export interface SiteFacts {
-  cls: string;
-  /** 0 (fringe) .. 1 (the best-located lot in town), off demandScore. */
-  loc: number;
-  /** Floor area for a building, lot area for dirt. */
-  sf: number;
-  /** 0 worn .. 1 good; undefined for dirt. */
-  grade?: number;
-  corner: boolean;
-  /** Share of the firm's own book in this district (0..1). */
-  districtShare: number;
-  /** The firm already owns a lot on this block. */
-  ownBlock: boolean;
-  /** Distressed listing (receiver, forced sale). */
-  distress: boolean;
-  /** A landmark the zoning will not let anyone pull down. */
-  landmark: boolean;
-  /** The firm has nothing on its books yet. */
-  emptyBook: boolean;
-  /** It is in the firm's home district. */
-  home: boolean;
-}
-
-/**
- * HOW MUCH THIS FIRM WANTS THIS SITE — a weight on top of the yield and
- * appetite the committee already reads, or 0 for a hard no. Only for firms
- * with a sheet; a firm without one gets 1 and the old behaviour.
- *
- * Every factor is a preference about WHAT and WHERE, never about price: a
- * firm that loves corners still pays what its own discipline allows.
- */
-export function siteFit(sheet: Sheet, rules: readonly Rule[] | undefined, quirks: readonly Quirk[] | undefined, f: SiteFacts): number {
-  const has = (x: Rule) => !!rules?.includes(x);
-  const q = (x: Quirk) => !!quirks?.includes(x);
-  const land = f.cls === "land";
-  const ct = classTrait(f.cls);
-  if (!ct || sheet[ct] < CLASS_FLOOR) return 0;
-  // ---- rules: hard filters
-  if (has("onlyOffice") && f.cls !== "office") return 0;
-  if (has("onlyResidential") && f.cls !== "multifamily") return 0;
-  if (has("onlyRetail") && f.cls !== "retail") return 0;
-  if (has("onlyIndustrial") && f.cls !== "industrial" && !land) return 0;
-  if (has("onlyLand") && !land) return 0;
-  if (has("onlyBuilds") && !land) return 0;
-  if (has("onlyTrophy") && (f.loc < 0.55 || (!land && (f.grade ?? 0) < 0.5))) return 0;
-  if (has("onlyHome") && !f.emptyBook && !f.home && f.districtShare <= 0) return 0;
-  if (has("onlyAssembles") && !f.ownBlock && !(land && f.emptyBook)) return 0;
-  if (has("neverDistress") && f.distress) return 0;
-  // ---- numbers: preferences
-  const cls = 0.4 + sheet[ct] / 80;                                   // 0.6 .. 1.65
-  const prime = (sheet.prime / 100) * f.loc;
-  const edge = (sheet.edge / 100) * (1 - f.loc);
-  const where = 0.3 + 1.4 * Math.max(prime, edge);                     // 0.3 .. 1.7
-  const turf = Math.max(0.15, 1 + (sheet.homeTurf / 100) * ((f.home || f.districtShare > 0 ? 1.2 : 0) + 2 * f.districtShare - 0.6));
-  const target = Math.pow(10, 3.6 + 1.9 * sheet.scale / 100);         // ~4k .. ~300k sf
-  const d = Math.log10(Math.max(500, f.sf) / target);
-  const scale = 0.35 + 0.65 * Math.exp(-(d * d) / 0.6);
-  let quality = 1;
-  if (!land && f.grade !== undefined) {
-    quality = 1 - 0.6 * Math.abs(f.grade - sheet.quality / 100);
-    if (f.grade < 0.5) quality *= 0.6 + 0.8 * sheet.renovation / 100;
-  }
-  let w = cls * where * turf * scale * quality;
-  if (f.ownBlock) w *= 1 + 2.5 * sheet.assembly / 100;
-  if (f.ownBlock && has("alwaysOwnBlock")) w *= 2;
-  if (f.distress && has("alwaysCourthouse")) w *= 1.5;
-  if (f.corner && q("corner")) w *= 1.6;
-  if ((f.home || f.districtShare > 0) && q("champion")) w *= 1.3;
-  if (q("trophyHunter") && f.loc > 0.8 && (land || (f.grade ?? 0) >= 0.9)) w *= 1.3;
-  if (f.landmark && q("landmark")) w *= 1.5;
-  return w;
-}
-
-/** Condition as a number for `siteFit`. */
-export const GRADE_NUM: Record<string, number> = { obsolete: 0, worn: 0.25, standard: 0.6, good: 1 };
-
-/**
- * HOW MANY DEALS A YEAR THE FIRM CAN DIGEST. A small shop closes two; a
- * platform closes eight. Capacity, not money: the cheque is tested elsewhere.
- */
-export const dealsPerYear = (sheet: Sheet) => 1 + Math.round(sheet.capacity / 13);
+// THE SITE FIT (siteFit, its facts, GRADE_NUM) and THE YEAR'S DEAL COUNT
+// (dealsPerYear) are gone, step 10.17c: what a firm will own is its
+// mandate's box (plans.ts boxAdmits), what a deed is worth to it is its best
+// plan (firmLimit), and how many deals it can do is its team (rivals.ts teamOf).
 
 // THE SAME ERROR AS A SHARE OF VALUE (misreadShare) is gone, step 10.13b: a
 // firm's valuation differs from the next one's through what it has seen and

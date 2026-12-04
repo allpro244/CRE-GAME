@@ -103,7 +103,7 @@ function monthRead(g, P, checkpoint, town) {
     const o = (MO.byCap[cap] ??= { n: 0, acq: [], N: [], slots: [], L: [], am: [], dpy: [], oldSlots: [], lev: [], tgt: [], max: [], reserve: [], deploy: [], slack: [], noDates: 0 });
     o.n++;
     o.acq.push(t.acq); o.N.push(t.N); o.slots.push(t.slots); o.L.push(t.L); o.am.push(t.am);
-    if (r.sheet) { const d = E.dealsPerYear(r.sheet); o.dpy.push(d); o.oldSlots.push(Math.ceil(d * E.DEAL_WORK_M / 12)); }
+    
     o.lev.push(p.lev); o.tgt.push(p.ltvTarget); o.max.push(p.ltvMax);
     o.reserve.push(p.reserve); o.deploy.push(p.deployable);
     if (p.deadlines.length) o.slack.push(p.deadlines[0].slack); else o.noDates++;
@@ -247,7 +247,7 @@ if (SECTIONS.has("month")) {
       "| firm | kind | deeds | AUM $M | cash $M | line $M | reserve $M | deployable $M | leverage (target / ceiling) | plan: equity a year $M · one deal's equity $M · sales a year | team: acq · N · slots · L · am | today: deals a year | dates | tightest: kind, month, exec, slack |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for (const { r, p, cap } of smp.rows) {
       const t = p.team, d = p.deadlines[0];
-      L.push(`| ${r.name} | ${cap} | ${r.bbls.length} | ${$M(r.aum ?? 0)} | ${$M(p.cash)} | ${$M(p.line)} | ${$M(p.reserve)} | ${$M(p.deployable)} | ${pc(p.lev)} (${pc(p.ltvTarget)} / ${pc(p.ltvMax)}) | ${$M(t.equityYr)} · ${$M(t.dealEquity)} · ${t.sellsYr.toFixed(1)} | ${t.acq} · ${t.N.toFixed(1)} · ${t.slots} · ${t.L} · ${t.am} | ${r.sheet ? E.dealsPerYear(r.sheet) : "—"} | ${p.deadlines.length} | ${d ? `${d.kind}, ${d.hardM}, ${d.exec}, ${d.slack}${d.gap ? `, gap $${$M(d.gap)}M` : ""}` : "—"} |`);
+      L.push(`| ${r.name} | ${cap} | ${r.bbls.length} | ${$M(r.aum ?? 0)} | ${$M(p.cash)} | ${$M(p.line)} | ${$M(p.reserve)} | ${$M(p.deployable)} | ${pc(p.lev)} (${pc(p.ltvTarget)} / ${pc(p.ltvMax)}) | ${$M(t.equityYr)} · ${$M(t.dealEquity)} · ${t.sellsYr.toFixed(1)} | ${t.acq} · ${t.N.toFixed(1)} · ${t.slots} · ${t.L} · ${t.am} | — | ${p.deadlines.length} | ${d ? `${d.kind}, ${d.hardM}, ${d.exec}, ${d.slack}${d.gap ? `, gap $${$M(d.gap)}M` : ""}` : "—"} |`);
     }
   }
   L.push("");

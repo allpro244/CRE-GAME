@@ -67,7 +67,7 @@ const inv = E.checkInvariants(g, parcels);
 // One listing invariant fires at this month on this seed, and it is reported,
 // not hidden: an estate prices its exit to the room (sim.ts listHolderExit,
 // forcedSaleAsk), and with the cheap-capital firms now funded, most of them
-// have closed their year's deals by month 11 (competitorTraits dealsPerYear)
+// have closed their year's deals by month 11 (their team, rivals.ts teamOf)
 // and are out of every room until the window rolls — so the room that prices
 // the estate is the developers' (seed 12007 month 11: 1000140001 asks $0.53M
 // on a $0.90M deed). Deal capacity, not this change's money, is that fault;

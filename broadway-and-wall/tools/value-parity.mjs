@@ -90,7 +90,7 @@ function report(s) {
       if (!b) continue;
       const { max, uw } = E.maxPrice(s.econ, view, b, E.beliefSignals(s, r));
       const st = E.paramsOf(r);
-      const eligible = !(st.classes && !st.classes.includes(rec.class)) && !(r.sheet && E.fitOf(s, parcels, r, rec, false) <= 0);
+      const eligible = !(st.classes && !st.classes.includes(rec.class)) && E.boxAdmits(s, parcels, r, rec);
       const row = { r, max, ratio: max / appr, cap: uw.V > 0 ? X / uw.V : NaN, wacc: uw.r, g: uw.g, eligible };
       (byStyle[r.style] ??= []).push(row);
       if (!best || max > best.max) best = row;

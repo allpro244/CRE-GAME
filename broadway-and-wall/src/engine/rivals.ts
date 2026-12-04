@@ -2689,8 +2689,12 @@ function playerHotDistricts(s: GameState, parcels: ParcelTable): Set<string> {
 export function poachForBuildToSuit(
   s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, use: string, sf: number, deliverM: number,
 ) {
-  const bts = r.profile === "bts" || (!!r.sheet && r.sheet.reach >= 80 && r.sheet.build >= 70);
-  if (!bts) return;
+  // A BUILD-TO-SUIT SHOP (step 10.17b): a mandate that builds, with its own
+  // crews under a general contractor's price (mind.edge.buildCost < 1) — the
+  // design-build developer a corporate tenant signs with before the ground
+  // is broken. It was a profile flag or the sheet's Reach and Build.
+  const m = mindOf(s, r);
+  if (m.build === "none" || !(m.edge.buildCost < 1)) return;
   let pick: { t: NonNullable<GameState["holdings"][string]["tenants"]>[number]; addr: string } | null = null;
   for (const h of Object.values(s.holdings)) {
     const hr = parcels[h.bbl];
@@ -2713,6 +2717,8 @@ export function poachForBuildToSuit(
   });
 }
 
+/** The capital sources whose principals can keep a book as a family holding (firmMind.ts CAPITAL) [D: the rows with pool "principal" and no hold, plus the holding developer]. */
+const KEEPS_IN_KIND: ReadonlySet<CapitalSource> = new Set<CapitalSource>(["family_office", "private_operator", "developer_owner"]);
 /**
  * THE FAMILY KEEPS THE BUILDINGS (COMPETITORS_PLAN.md §5a, the bridge). A
  * family, private operator or holding developer whose founders have all
@@ -2733,6 +2739,12 @@ export function poachForBuildToSuit(
  */
 export function canRetireInKind(s: GameState, r: Rival): boolean {
   if (r.failedM !== undefined || r.stressMs || !r.bbls.length) return false;
+  // ONLY PRINCIPALS' MONEY WITH NO PLANNED EXIT KEEPS THE BUILDINGS (step
+  // 10.17b): a family office, a private owner-operator or a developer that
+  // holds (the CAPITAL rows whose own money it is and that hold for good,
+  // mind.holdYears null). A fund or a syndicate owes its investors a sale.
+  const m = mindOf(s, r);
+  if (!KEEPS_IN_KIND.has(m.capital) || m.holdYears !== null) return false;
   if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return false;
   if (r.debt > r.cash) return false;
   return !s.listings.some((l) => l.sellerId === r.id);
@@ -8508,10 +8520,18 @@ export function conveyForeclosed(
     // sale does (step 5 P1)
     const li = listing(sale.px, { reserve: reo ? reoReserve(s, rec, rec.bbl, reo.lender, reo.loanBasis, mark, sale.px) : 0 });
     s.listings.push(li);
-    const keen = (r: Rival) => (r.sheet ? r.sheet.distress : 50) * Math.max(0, r.cash);
+    // THE KEENEST is the firm whose best plan for the deed clears the court's
+    // price by the most (plans.ts firmLimit − price, step 10.17b), ties by id;
+    // each firm's number read once (memoised). It was the sheet's Distress x cash.
+    const lim = new Map<string, number>();
+    const keen = (r: Rival) => {
+      let k = lim.get(r.id);
+      if (k === undefined) { k = (firmLimit(s, parcels, r, rec)?.max ?? 0) - sale.px; lim.set(r.id, k); }
+      return k;
+    };
     let took = sale.winner ? rivalBuys(s, parcels, rec, sale.px, sale.winner, sellerName) : null;
     if (!took) {
-      const able = rivalsWhoCanClose(s, parcels, rec, sale.px).sort((a, b) => keen(b) - keen(a))[0];
+      const able = rivalsWhoCanClose(s, parcels, rec, sale.px).sort((a, b) => keen(b) - keen(a) || (a.id < b.id ? -1 : 1))[0];
       took = able ? rivalBuys(s, parcels, rec, sale.px, able, sellerName) : null;
     }
     if (took) { s.listings = s.listings.filter((l) => l !== li); return took.name; }

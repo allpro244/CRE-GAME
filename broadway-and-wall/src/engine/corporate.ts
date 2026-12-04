@@ -1,10 +1,11 @@
 // FIRMS AS COMPANIES — the ways a firm changes hands that are not a raid or
 // a failure. Once a year, each on a hashed clock (no RNG stream):
 //
-//   A MERGER. Two mid-size firms that buy the same things in the same places
-//   combine: the bigger takes the smaller's book, paper and partners, and the
-//   two sheets blend 70/30. Mid-market shops do this when scale is the only
-//   way to win the next deal — and it is one more name off the tape.
+//   A MERGER. Two mid-size firms on the same kind of money that own the same
+//   things in the same places combine: the bigger takes the smaller's book,
+//   paper and partners, and keeps its own mind — its mandate must admit every
+//   building it takes. Mid-market shops do this when scale is the only way to
+//   win the next deal — and it is one more name off the tape.
 //
 //   A SALE TO AN INSTITUTION. A firm that has at least doubled its equity
 //   over a decade and runs on a sell-it-eventually clock gets bought, as a
@@ -21,9 +22,12 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { hash01 } from "./hash";
-import { sourceOf } from "./firmMind";
+import { mindOf, poolOf, sourceOf, type CapitalSource } from "./firmMind";
+import { boxAdmits } from "./plans";
+import { holderView } from "./holderFloor";
+import { resolveRec } from "./value";
 import { logFirm, milestone } from "./firmLog";
-import { firmSeats, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
+import { firmSeats, livingRivals, markRival, transferDeed } from "./rivals";
 import { assumeBook, loanBookTouched, rowOn, syncDebt } from "./rivalDebt";
 
 const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
@@ -61,13 +65,45 @@ function absorb(s: GameState, from: Rival, into: Rival) {
   from.epilogueM = -1;
 }
 
-/** Shared appetite between two sheets: classes and where. 0..1. */
-function overlap(a: Rival, b: Rival): number {
-  const ks = ["office", "residential", "retail", "industrial", "land", "prime", "edge"] as const;
-  let d = 0;
-  for (const k of ks) d += Math.abs(a.sheet![k] - b.sheet![k]);
-  return 1 - d / (ks.length * 100);
+/**
+ * WHERE A BOOK IS, as shares of its deeds by class and district (land is its
+ * own class). A merger's case is scale where both firms already compete, so
+ * the overlap of two books is the share they have in the same cells:
+ * Σ min(shareA, shareB), 0 (nothing in common) .. 1 (the same mix) — the
+ * Czekanowski/Bray-Curtis similarity of two compositions [M]. Weighted by
+ * deed, not value: what a merged team manages is buildings [D].
+ */
+function bookMix(s: GameState, parcels: ParcelTable, r: Rival): Map<string, number> {
+  const m = new Map<string, number>();
+  const n = r.bbls.length;
+  for (const bbl of r.bbls) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    const k = `${rec.class === "land" || !(rec.bldgArea > 0) ? "land" : rec.class}|${rec.district ?? ""}`;
+    m.set(k, (m.get(k) ?? 0) + 1 / n);
+  }
+  return m;
 }
+function overlap(a: Map<string, number>, b: Map<string, number>): number {
+  let o = 0;
+  for (const [k, x] of a) { const y = b.get(k); if (y) o += Math.min(x, y); }
+  return o;
+}
+
+/**
+ * WHICH KINDS OF MONEY MERGE (step 10.21). Firms with company form: pooled
+ * funds and REITs (fund and REIT mergers, e.g. the open-end fund and listed
+ * REIT consolidations NAREIT tracks), deal-by-deal sponsors and builders, and
+ * a private owner-operator company. Not a separate account (pension_sma, a
+ * mandate is not merged — it is re-awarded), not a cross-border investor (a
+ * foreign principal's own money), not a family office (a family is not
+ * merged) and not an occupier (its buildings are its premises) [D].
+ */
+const MERGES = (c: CapitalSource): boolean => {
+  if (c === "family_office" || c === "owner_user" || c === "pension_sma" || c === "cross_border") return false;
+  const p = poolOf(c);
+  return p === "pooled" || p === "deal" || c === "private_operator";
+};
 
 /** Equity multiple over the last `yrs` year-ends on the race chart; -Infinity when the chart is shorter. */
 function growthOver(r: Rival, yrs: number): number {
@@ -78,38 +114,57 @@ function growthOver(r: Rival, yrs: number): number {
 }
 
 function mergers(s: GameState, parcels: ParcelTable) {
-  // A firm under an ONLY rule does not merge: the other book would break it.
-  const live = livingRivals(s).filter((r) => r.sheet && !r.stressMs && r.bbls.length >= 2 && !r.rules?.includes("neverSells")
-    && !(r.rules ?? []).some((x) => x.startsWith("only")));
+  const live = livingRivals(s).filter((r) => !r.stressMs && r.bbls.length >= 2);
   if (live.length < 6) return;
+  // THE MID-MARKET: the 20th-75th percentile of the street by size. The big
+  // shops buy; the small ones are bought by the deed, not as companies.
   const sizes = live.map((r) => r.aum ?? 0).sort((a, b) => a - b);
   const lo = sizes[Math.floor(sizes.length * 0.2)], hi = sizes[Math.floor(sizes.length * 0.75)];
-  const mid = live.filter((r) => (r.aum ?? 0) >= lo && (r.aum ?? 0) <= hi);
-  let best: { a: Rival; b: Rival; o: number } | null = null;
+  const mid = live.filter((r) => (r.aum ?? 0) >= lo && (r.aum ?? 0) <= hi && MERGES(mindOf(s, r).capital));
+  // SAME CAPITAL ON BOTH SIDES: a merger combines two vehicles of one kind
+  // (one fund's LPs into another's, one REIT's shareholders into another's).
+  const mixes = new Map(mid.map((r) => [r.id, bookMix(s, parcels, r)] as const));
+  const pairs: { into: Rival; from: Rival; o: number }[] = [];
   for (let i = 0; i < mid.length; i++) for (let j = i + 1; j < mid.length; j++) {
-    const o = overlap(mid[i], mid[j]);
-    if (o > 0.82 && (!best || o > best.o)) best = { a: mid[i], b: mid[j], o };
+    const a = mid[i], b = mid[j];
+    if (mindOf(s, a).capital !== mindOf(s, b).capital) continue;
+    const o = overlap(mixes.get(a.id)!, mixes.get(b.id)!);
+    // no cell in common: no scale where they compete, so no case to merge
+    if (!(o > 0)) continue;
+    const [into, from] = (a.aum ?? 0) > (b.aum ?? 0) || ((a.aum ?? 0) === (b.aum ?? 0) && a.id < b.id) ? [a, b] : [b, a];
+    pairs.push({ into, from, o });
   }
-  if (!best) return;
-  const [into, from] = (best.a.aum ?? 0) >= (best.b.aum ?? 0) ? [best.a, best.b] : [best.b, best.a];
-  // THE SMALLER FIRM HAS TO WANT IT. No die: its partners fold their book
-  // into the larger one's only when their own equity has grown more slowly
-  // on the race chart (eqHist) — a firm out-compounding its would-be partner
-  // keeps its name. The record is the last ten year-ends, or as many as both
-  // firms have (rivals.ts fiveYearReturn reads a short chart the same way).
-  // It was ten or nothing, so through a town's first decade no firm had a
-  // record and the smaller always agreed: measured over ten years on seeds
-  // 12007 / 31337 / 550991, 15 / 9 / 16 firms were merged away against 2 / 4
-  // / 3 that failed. A firm with no year-end yet still has no case to make.
-  const yrs = Math.min(10, (from.eqHist?.length ?? 0) - 1, (into.eqHist?.length ?? 0) - 1);
-  if (yrs >= 1 && growthOver(from, yrs) > growthOver(into, yrs)) return;
-  // The combined book has to sit inside the survivor's own covenant.
-  const aum = (into.aum ?? 0) + (from.aum ?? 0);
-  if (aum <= 0 || (into.debt + from.debt) / aum > paramsOf(into).maxLtv) return;
+  // THE HIGHEST OVERLAP WINS (ties by the survivor's id, then the target's).
+  pairs.sort((x, y) => y.o - x.o || (x.into.id < y.into.id ? -1 : x.into.id > y.into.id ? 1 : x.from.id < y.from.id ? -1 : x.from.id > y.from.id ? 1 : 0));
+  let pick: { into: Rival; from: Rival } | null = null;
+  for (const { into, from } of pairs) {
+    // THE SMALLER FIRM HAS TO WANT IT. No die: its partners fold their book
+    // into the larger one's only when their own equity has grown more slowly
+    // on the race chart (eqHist) — a firm out-compounding its would-be partner
+    // keeps its name. The record is the last ten year-ends, or as many as both
+    // firms have (rivals.ts fiveYearReturn reads a short chart the same way).
+    // A firm with no year-end yet still has no case to make.
+    const yrs = Math.min(10, (from.eqHist?.length ?? 0) - 1, (into.eqHist?.length ?? 0) - 1);
+    if (yrs >= 1 && growthOver(from, yrs) > growthOver(into, yrs)) continue;
+    // The combined book has to sit inside the survivor's own leverage ceiling.
+    const im = mindOf(s, into);
+    const aum = (into.aum ?? 0) + (from.aum ?? 0);
+    if (aum <= 0 || (into.debt + from.debt) / aum > im.ltvMax) continue;
+    // EVERY BUILDING IT TAKES MUST BE ITS BUSINESS: the survivor's mandate
+    // has a plan for each deed (plans.ts boxAdmits), or the LPs' agreement
+    // would not let it own the book.
+    let fits = true;
+    for (const bbl of from.bbls) {
+      const rec = resolveRec(parcels, s, bbl);
+      if (!rec || !boxAdmits(s, parcels, into, rec, holderView(s, rec, bbl)?.view)) { fits = false; break; }
+    }
+    if (!fits) continue;
+    pick = { into, from };
+    break;
+  }
+  if (!pick) return;
+  const { into, from } = pick;
   const n = from.bbls.length;
-  for (const k of Object.keys(into.sheet!) as (keyof NonNullable<Rival["sheet"]>)[]) {
-    into.sheet![k] = Math.round(into.sheet![k] * 0.7 + from.sheet![k] * 0.3);
-  }
   absorb(s, from, into);
   into.aum = Math.round(markRival(s, parcels, into).aum);
   ((into.lessons ??= []).push({ y: year(s), text: `Merged with ${from.name} in ${year(s)}` }), logFirm(s, into, "event", `Merged with ${from.name} in ${year(s)}`));

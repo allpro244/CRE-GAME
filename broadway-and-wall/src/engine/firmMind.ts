@@ -39,7 +39,8 @@ export type CapitalSource =
   | "opportunity_fund" // closed-end; distress and heavy repositioning
   | "family_office"
   | "syndicator"       // deal-by-deal money raised from private LPs
-  | "private_operator" // a local private owner-operator (individual, family LLC)
+  | "private_operator" // a private owner-operator with staff, local or national (CBP 5311);
+                       // a lone landlord or a one-building LLC is a holder, not a firm
   | "owner_user"       // a company buying its own premises
   | "merchant_builder" // builds to sell (never houses)
   | "developer_owner"  // builds to hold
@@ -257,13 +258,21 @@ const SMA_NAME = /\b(Mutual|Life|Assurance|Pension|Insurance|Employees)\b/;
 
 // ---------------------------------------------------------------- founding
 
-/** The firm's own place in a range, drawn once at founding (its character, not a decision). */
-const founding = (s: Pick<GameState, "seed">, id: string, what: string) => hash01(`${s.seed}:mind:${id}:${what}`);
+/**
+ * The firm's own place in a range, drawn once at founding (its character, not
+ * a decision). A hash of the seed, the firm and the question: it never draws
+ * from the game's RNG stream, so calling it cannot re-roll anything.
+ */
+export const founding = (s: Pick<GameState, "seed">, id: string, what: string) => hash01(`${s.seed}:mind:${id}:${what}`);
 const lerp = (u: number, [lo, hi]: [number, number]) => lo + (hi - lo) * u;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
-/** The capital source a firm of today's roster runs on. */
-export function sourceOf(r: Pick<Rival, "style" | "profile" | "name" | "builderProf">): CapitalSource {
+/**
+ * The capital source a firm runs on: the one it was dealt as (Rival.capital),
+ * else what today's roster reads as from its profile or style.
+ */
+export function sourceOf(r: Pick<Rival, "style" | "profile" | "name" | "builderProf" | "capital">): CapitalSource {
+  if (r.capital) return r.capital;
   if (r.profile && PROFILE_SOURCE[r.profile]) {
     const c = PROFILE_SOURCE[r.profile]!;
     return c === "core_open_end" && SMA_NAME.test(r.name) ? "pension_sma" : c;
@@ -277,7 +286,8 @@ export function foundMind(s: Pick<GameState, "seed" | "month">, r: Rival): FirmM
   const capital = sourceOf(r);
   const row = CAPITAL[capital];
   const u = (k: string) => founding(s, r.id, k);
-  const classes = (r.profile && PROFILE_CLASSES[r.profile]) ?? null;
+  // the classes it was dealt (a REIT's sector), else its profile's
+  const classes = r.classes?.slice() ?? (r.profile && PROFILE_CLASSES[r.profile]) ?? null;
   // A fund that already has a clock keeps it; a new closed-end vehicle starts one.
   let horizon: Horizon = { kind: "indefinite" };
   if (row.life) {

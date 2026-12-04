@@ -1828,7 +1828,6 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
     // bid — and never less than the dirt. It was the land plus the sunk cost
     // times a random 45-70% band, staled over 90 months. Sunk cost is sunk:
     // what the steel is worth is what it saves the next builder.
-    void rrange(s, 0.45, 0.7, "rivals");   // the old band's draw, kept so the stream does not re-roll
     const bids = livingRivals(s).filter((r) => r.id !== j.firmId && !r.stressMs && paramsOf(r).build > 0)
       .map((r) => frameBid(s, r, j, rec)).filter((b) => b > 0).sort((a, b) => b - a);
     const dirt = landValue(rec, s.econ);
@@ -1839,7 +1838,6 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
     // THE RECEIVER'S LISTING RUNS A LISTING TERM (step 6.09): it is an
     // ordinary brokerage engagement, LISTING_TERM_M, not a random 8-16 months.
     // A frame that does not sell comes back after 24 months (above), cheaper.
-    void rrange(s, 8, 16, "rivals");   // the old term's draw, kept so the stream does not re-roll
     s.listings.push({
       bbl: j.bbl, ask, listedM: s.month, expiresM: s.month + LISTING_TERM_M, distress: true,
       // ITS FLOOR IS THE DIRT (step 5 P1) [D]: the site it can always sell as a
@@ -4551,9 +4549,7 @@ function maybeNewFirm(s: GameState) {
    * can only fall — capital calls burn it and nothing refills it. When it is gone the firm is exactly where every firm
    * was before this existed.
    */
-  // the successor's share held back (SUCCESSOR_RESERVE, step 6.21); the old
-  // draw is kept so the stream does not re-roll
-  void rrange(s, 0.30, 0.50, "rivals");
+  // the successor's share held back (SUCCESSOR_RESERVE, step 6.21)
   const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   // Cash is what has been CALLED. Uncalled is the reserve the LPs signed for —
   // it becomes cash only through callCapital. Handing both as spendable money
@@ -6094,11 +6090,6 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
  *  the examiners in one: LISTING_TERM_M x (2 - pressure) [D: the listing term,
  *  scaled by the desk's own pressure read; 12 months at none, 6 at full]. It
  *  was a random 6-12 months plus up to 6. */
-function reoWindow(s: GameState, lender: string): number {
-  void rrange(s, 6, 12, "rivals");   // the old window's draw, kept so the stream does not re-roll
-  return reoTerm(s, lender);
-}
-/** The REO window itself, with no draw: a listing term, stretched by how little the desk is pressed (reoWindow; the receiver's pace, step 6.23). */
 function reoTerm(s: GameState, lender: string): number {
   return Math.round(LISTING_TERM_M * (2 - lenderPressure(lenderByName(s, lender))));
 }
@@ -6223,7 +6214,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   }
   s.listings.push({
     bbl: worst.bbl, ask, listedM: s.month,
-    expiresM: s.month + reoWindow(s, desk), distress: true, receiverFor: desk, reason: "receiver",
+    expiresM: s.month + reoTerm(s, desk), distress: true, receiverFor: desk, reason: "receiver",
     loanBasis, mark: Math.round(deedV), reoBook: ask, reoLoss: Math.max(0, owed - ask), reoShare: held,
     // the desk's floor on the debt it took the keys for (holderFloor.ts reoReserve)
     reserve: reoReserve(s, worst.rec, worst.bbl, desk, owed, deedV, ask),
@@ -6636,8 +6627,8 @@ export function listForcedExit(
   s.listings.push(onSellerClock(s, {
     bbl,
     ask: terms.ask, reserve: terms.reserve, whyId,
-    // one listing term, or the seller's deadline (step 6.09); the old 9-16 month draw is kept so the stream does not re-roll
-    listedM: s.month, expiresM: (void rrange(s, 9, 16, "rivals"), expiresM ?? s.month + LISTING_TERM_M),
+    // one listing term, or the seller's deadline (step 6.09)
+    listedM: s.month, expiresM: expiresM ?? s.month + LISTING_TERM_M,
     sellerId: r.id,
     reason,
   }));
@@ -6780,7 +6771,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const ask = reoAsk(s, v, basis, desk);
         s.listings.push({
           bbl, ask,
-          listedM: s.month, expiresM: s.month + reoWindow(s, desk), distress: true,
+          listedM: s.month, expiresM: s.month + reoTerm(s, desk), distress: true,
           sellerId: r.id, receiverFor: r.name,
           reason: "receiver",
           loanBasis, mark: Math.round(v),
@@ -7261,7 +7252,6 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // (firmDeals.ts openQuiet) for one listing term, and a talk that
         // fails lists. This replaces the quiet treaty by style
         // (family/foreign/core) on the hold clock's sales.
-        void rrange(s, 6, 12, "rivals");   // the old term's draw, kept so the stream does not re-roll
         const whyId = why(s, {
           k: "market.list", a: "rival", aid: r.id, name: r.name, bbl,
           n: { ask: terms.ask, reserve: terms.reserve, bov: Math.round(v) },
@@ -7877,7 +7867,7 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
 export const execSellM = (): number => PREMARKET_M + 1 + CONTRACT_CLOSE_M;
 /** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. It marks the balloons whose gap the position shows, and opens the maturity window (maturityWindow, step 6.12). */
 export const REFI_LEAD_M = 12;
-/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoWindow). */
+/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoTerm). */
 export const LISTING_TERM_M = 6;
 
 /** The income tax base a firm pays on each January (tickRivals): income after interest and depreciation, interest on its cash, less the office. Depreciation is estimated off the book rather than tracked per building — improvements are roughly seven tenths of value over a blended life. Monthly figures in, a year's base out. */

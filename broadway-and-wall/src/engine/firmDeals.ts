@@ -73,7 +73,7 @@ export function chaseEnds(s: GameState, r: Rival, t0: number): number {
  * A date already behind the month is no clock any more (the tax is late and
  * its interest is in the estate's floor; a fund past its extensions winds
  * down as a package): the listing keeps its term [K]. Receivers run their
- * own (reoWindow, the court's calendar). No RNG.
+ * own (reoTerm, the court's calendar). No RNG.
  */
 export function sellerDeadline(s: GameState, li: Listing, estateDueM?: number): { m: number; clock: "estate" | "fund" } | null {
   if (li.receiverFor) return null;

@@ -4660,9 +4660,7 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
       // else in the room, holding the leased fee's appraisal as its number
       // (less its closing, as maxPrice nets it): it bids the lone first-price
       // bid on that (loneBid, the Vickrey shade), never over the ask. Which
-      // firm rings is still drawn below (WHO). The old draw is kept so the
-      // stream does not re-roll.
-      void rng(s, "sales");
+      // firm rings is still drawn below (WHO).
       const bid = Math.round(Math.min(sale.ask, loneBid(value / (1 + BUY_CLOSING))));
       // THE CALLER IS A FIRM ON THE STREET, one that could close at the
       // number. A quiet listing with nobody in town able to pay for it gets

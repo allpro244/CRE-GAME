@@ -32,6 +32,8 @@ export const MODULES = [
   "firmMind", "plans",
   // negotiation: one rulebook for every sale (step 5; pure, nothing calls it yet).
   "negotiation",
+  // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).
+  "holderFloor",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).
   "streetLoans",
   // absorption carries staleDiscount and leasingOdds — how an owner's ask falls

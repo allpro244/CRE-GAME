@@ -4987,7 +4987,14 @@ export interface GameState {
    * New term loans each desk wrote, by month, trailing twelve — the share of
    * the town's new lending it is winning (lenders.ts, the competitive part).
    */
-  loanTape?: { m: number; by: Record<string, number> }[];
+  loanTape?: { m: number; by: Record<string, number>; cmp?: Record<string, LoanCompete> }[];
+  /**
+   * THIS MONTH'S CONTESTS FOR NEW LOANS, so far (rivalDebt.ts
+   * noteCompetition): folded into the month's loanTape row when the desks
+   * close their books, then cleared. A record only; nothing prices off it
+   * yet (BANKING_COMPETITION_PLAN.md step 2).
+   */
+  loanCompete?: Record<string, LoanCompete>;
   /** What each competitor did, in order (firmLog.ts). Display only. */
   firmLog?: import("./firmLog").FirmLogEntry[];
   /** Book-weighted appetite of the live desks — the banking system in one number. */
@@ -6976,3 +6983,13 @@ export interface CapRead {
   /** the cause-ledger event for this read */
   why?: number;
 }
+
+/**
+ * One month's contests for new term loans in one segment (income, junior,
+ * land), by count and sums in points a year: how far under the best other
+ * desk's quote the winner was (`gapSum`, over `n - sole` contests with a
+ * rival quote), and what the winner charged over its own economic cost on
+ * that loan (`marginSum`: funding, the loan's loss, running cost, capital).
+ * `sole` counts loans only one desk would write.
+ */
+export interface LoanCompete { n: number; sole: number; gapSum: number; marginSum: number; }

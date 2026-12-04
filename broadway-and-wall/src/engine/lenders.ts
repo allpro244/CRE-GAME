@@ -1110,7 +1110,10 @@ export function tickLenders(s: GameState) {
   {
     const by: Record<string, number> = {};
     for (const [k, t] of Object.entries(desks)) if (t.orig > 0) by[k] = Math.round(t.orig);
-    s.loanTape = [...(s.loanTape ?? []), { m: s.month - 1, by }].slice(-12);
+    const row: NonNullable<GameState["loanTape"]>[number] = { m: s.month - 1, by };
+    // ...and how contested last month's loans were (rivalDebt.ts noteCompetition)
+    if (s.loanCompete) { row.cmp = s.loanCompete; delete s.loanCompete; }
+    s.loanTape = [...(s.loanTape ?? []), row].slice(-12);
   }
   const e = s.econ;
 

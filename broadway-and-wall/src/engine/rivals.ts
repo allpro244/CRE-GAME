@@ -30,6 +30,7 @@
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
 import { ensureMinds, mindOf, sourceOf, capitalRow, deedEndM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource } from "./firmMind";
+import { listWindDownPackage } from "./portfoliosale";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
@@ -41,7 +42,7 @@ import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoC
 export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
-import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
+import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, type RngChannel } from "./market";
 import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
@@ -1559,8 +1560,9 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
   if (r.debt <= 0) return none;
   // THE ESTATE PAYS IN ORDER (2026-11-06). Each building is sold into the
   // market that killed the borrower — what the street would bid for it as a
-  // distress sale today (propmarket.ts forcedSalePrice), the same number the
-  // firm was weighing on its way down — and the proceeds go first to the
+  // distress sale today (propmarket.ts forcedSalePrice): a receiver sells
+  // into the room, where the firm on its way down weighed its own sales on
+  // the route they would take (duressOffer) — and the proceeds go first to the
   // loans secured on it: the mortgage on the deed and any construction loan
   // on the site, pro rata between them. The street's mortgages are
   // non-recourse (deedInLieu): what a building is short by is its lender's
@@ -1832,8 +1834,12 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
     if (ask <= 0) continue;
     const relist = j.listedM !== undefined;
     j.listedM = s.month;
+    // THE RECEIVER'S LISTING RUNS A LISTING TERM (step 6.09): it is an
+    // ordinary brokerage engagement, LISTING_TERM_M, not a random 8-16 months.
+    // A frame that does not sell comes back after 24 months (above), cheaper.
+    void rrange(s, 8, 16, "rivals");   // the old term's draw, kept so the stream does not re-roll
     s.listings.push({
-      bbl: j.bbl, ask, listedM: s.month, expiresM: s.month + Math.round(rrange(s, 8, 16, "rivals")), distress: true,
+      bbl: j.bbl, ask, listedM: s.month, expiresM: s.month + LISTING_TERM_M, distress: true,
       halfBuilt: { use: j.use, sf: j.sf, floors: j.floors, progress, costToComplete: Math.max(0, (j.cost ?? 0) - sunk) },
     });
     s.news.unshift({
@@ -1939,7 +1945,7 @@ function rosterFor(s: GameState): typeof FIRMS {
     const used = new Set(field.map((f) => f.name));
     for (let i = 0; i < extra; i++) {
       const fresh = NEW_FIRMS.filter((f) => !used.has(f.name));
-      const f = fresh.length ? fresh[Math.floor(rng(s, "rivals") * fresh.length)] : coinFirm(s, used);
+      const f = fresh.length ? fresh[Math.floor(rng(s, "rivals") * fresh.length)] : coinFirm(s, used, "rivals");
       if (!f) break;
       used.add(f.name);
       // A bigger island's extra houses are young ones: each opened with
@@ -3500,14 +3506,16 @@ const HOUSES = [
   "Development Co.", "Trust", "Investors", "Property Group", "& Co.",
 ];
 
-function coinFirm(s: GameState, used: Set<string>): { name: string; style: RivalStyle } | null {
+// Its draws are on the stream the caller names: "roster" for a firm entering
+// the town (maybeNewFirm), "rivals" for the opening town's extra houses.
+function coinFirm(s: GameState, used: Set<string>, ch: RngChannel): { name: string; style: RivalStyle } | null {
   for (let i = 0; i < 40; i++) {
-    const name = `${SURNAMES[Math.floor(rng(s, "rivals") * SURNAMES.length)]} ${HOUSES[Math.floor(rng(s, "rivals") * HOUSES.length)]}`;
+    const name = `${SURNAMES[Math.floor(rng(s, ch) * SURNAMES.length)]} ${HOUSES[Math.floor(rng(s, ch) * HOUSES.length)]}`;
     if (used.has(name)) continue;
-    return { name, style: NEW_FIRMS[Math.floor(rng(s, "rivals") * NEW_FIRMS.length)].style };
+    return { name, style: NEW_FIRMS[Math.floor(rng(s, ch) * NEW_FIRMS.length)].style };
   }
   const name = spareFirmName(used);
-  return name ? { name, style: NEW_FIRMS[Math.floor(rng(s, "rivals") * NEW_FIRMS.length)].style } : null;
+  return name ? { name, style: NEW_FIRMS[Math.floor(rng(s, ch) * NEW_FIRMS.length)].style } : null;
 }
 
 /**
@@ -3736,9 +3744,10 @@ function firmNameFromFounder(s: GameState, stem: string, used: Set<string>): str
     const name = `${last} ${house}`;
     if (!used.has(name)) return name;
   }
-  // Fallback coins through the same surname table so we never stall.
+  // Fallback coins through the same surname table so we never stall. Who is
+  // founded draws on "roster" (market.ts RNG_CHANNELS).
   for (let i = 0; i < 20; i++) {
-    const name = `${last} ${HOUSES[Math.floor(rng(s, "rivals") * HOUSES.length)]}`;
+    const name = `${last} ${HOUSES[Math.floor(rng(s, "roster") * HOUSES.length)]}`;
     if (!used.has(name)) return name;
   }
   return spareFirmName(used, last) ?? `${last} Capital ${s.month}`;
@@ -4222,8 +4231,10 @@ function maybeNewFirm(s: GameState) {
       firmName: founder.fromFirmName,
     };
   } else {
+    // Which name enters draws on "roster", so a change in how firms behave
+    // does not change who is founded (market.ts RNG_CHANNELS).
     const pool = NEW_FIRMS.filter((f) => !used.has(f.name));
-    const f = pool.length ? pool[Math.floor(rng(s, "rivals") * pool.length)] : coinFirm(s, used);
+    const f = pool.length ? pool[Math.floor(rng(s, "roster") * pool.length)] : coinFirm(s, used, "roster");
     if (!f) return;
     name = f.name;
     style = f.style;
@@ -4366,7 +4377,7 @@ const FOREIGN_FUNDS = [
  * (EQUITY_PREMIUM.foreign, 4.5 points) is the one offshore money really
  * accepts, so they win what they bid on and the cap reads off their prints.
  * When the wave turns their investors call it home: every one of their deeds
- * goes to the tape against that deadline (the fund-life path below).
+ * goes to the tape against that deadline, paced as a fund at term (windDown).
  * Its own money, not the city's pool.
  */
 function tickForeignMoney(s: GameState) {
@@ -4552,7 +4563,8 @@ function tickLandBankSales(s: GameState, parcels: ParcelTable, r: Rival) {
     });
     s.listings.push({
       bbl, ask, reserve, whyId,
-      listedM: s.month, expiresM: s.month + 9,
+      // a voluntary listing runs one listing term (step 6.09; it was 9 months, unsourced)
+      listedM: s.month, expiresM: s.month + LISTING_TERM_M,
       sellerId: r.id, reason: "voluntary",
     });
     return; // one lot a month: a fund's desk is a few people
@@ -4707,7 +4719,8 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
  * and always was. What they never did was build on it, so a developer's land
  * bank was a vacant lot that bled 1.2% of its value a year forever, which is
  * not a strategy, it is a slow death. Once a month a firm looks at what it is
- * sitting on and puts up the best of it.
+ * sitting on and puts up the best of it. Its draws are on their own stream,
+ * "starts" (market.ts RNG_CHANNELS).
  */
 function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   const assembled = assembledBlock(r, parcels);
@@ -4757,7 +4770,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
       const pencils = read.winner === "builder" && (read.scheme?.psf ?? 0) > 0;
       // AN ASSEMBLER BUILDS ON THE BLOCK IT ASSEMBLED, first (strategy.ts).
       const onBlock = assembled && rec.block === assembled ? 2e6 : 0;
-      const score = onBlock + (pencils ? 1e6 : 0) + rec.demandScore + rng(s, "rivals") * 20;
+      const score = onBlock + (pencils ? 1e6 : 0) + rec.demandScore + rng(s, "starts") * 20;
       if (!best || score > best.score) { best = { bbl, rec, score }; bestFirst = pencils || onBlock > 0; }
       continue;
     }
@@ -4772,7 +4785,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   // the site now pays for. Asked when none of its dirt pencils first.
   let redev: { bbl: string; rec: ParcelRecord; use: DevUse; plan: DevPlan; appetite: number } | null = null;
   if (!bestFirst && redevs.length) {
-    let roll = rng(s, "rivals") * redevW;
+    let roll = rng(s, "starts") * redevW;
     let pick = redevs[redevs.length - 1];
     for (const c of redevs) { roll -= c.w; if (roll <= 0) { pick = c; break; } }
     const o = ownerRedevelopment(s, parcels, r, pick.bbl, pick.rec);
@@ -4789,7 +4802,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
     use = redev.use;
     underwriting = { plan: redev.plan, appetite: redev.appetite };
   } else {
-    use = useForZone(rec.zoneDist, rec.demandScore, rng(s, "rivals"), s.econ);
+    use = useForZone(rec.zoneDist, rec.demandScore, rng(s, "starts"), s.econ);
     // Shops do not stack, and a corner that carries twenty floors does not get a
     // two-storey shop on it — it gets shops at grade with something above.
     if (use === "retail" && retailWantsMixed(rec)) use = "mixed";
@@ -4805,7 +4818,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
     if (hbu && hbu.psf > 0) use = hbu.use;
     const lead0 = dominantOf(devMix(use));
     const farMax = farMaxFor(rec);
-    const frac = Math.min(0.95, 0.4 + rng(s, "rivals") * 0.45);
+    const frac = Math.min(0.95, 0.4 + rng(s, "starts") * 0.45);
     const sf = Math.max(3000, Math.round((rec.lotArea * farMax * frac) / 100) * 100);
     const plate = hbu && hbu.psf > 0 ? hbu.coverage : cityCoverage(use);
     let floors = Math.max(1, Math.round(sf / (rec.lotArea * plate)));
@@ -4830,7 +4843,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   if (!underwriting) return;
   // Demand is in the pro forma: rent and lease-up at delivery vacancy, the
   // pipeline and this building included (`forwardVacancy`).
-  const startsRoll = rng(s, "rivals");
+  const startsRoll = rng(s, "starts");
   // Land-bank starts were ~1%/month even for a full-appetite developer — so a
   // firm sitting on dirt still almost never broke ground. Raise the monthly
   // hazard so a funded land bank becomes buildings, not a slow bleed.
@@ -4870,7 +4883,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   const needWithReserve = Math.round(dayOneNeed * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
   const draw = lineDrawFor(s, parcels, r, needWithReserve);
   if (r.cash + draw < needWithReserve) return;
-  const formerDurationRoll = rng(s, "rivals");
+  const formerDurationRoll = rng(s, "starts");
   void formerDurationRoll;
   drawLine(s, r, draw);
   breakGround(s, parcels, r, bbl, rec, use, plan, redevB);
@@ -5465,14 +5478,15 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
   return true;
 }
 
-function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: number): boolean {
+export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: number): boolean {
   // Selling under duress gives away how much pain the firm will take.
   observe(s, r, sheetOf(r), ["panic"], 0.5);
   // No local leverage figure here on purpose: the debt a sale retires is
   // `debtReleasedOnSale`'s answer and nobody else's. A second copy is how the
   // decision and the closing came to disagree on 134 of 135 sales.
-  let pick: { bbl: string; rec: ParcelRecord; net: number } | null = null;
-  let biggest: { bbl: string; rec: ParcelRecord; net: number } | null = null;
+  let pick: { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number } | null = null;
+  let biggest: { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number } | null = null;
+  const weighed: { bbl: string; o: DuressOffer; net: number }[] | undefined = duressProbe.weighed ? [] : undefined;
   for (const bbl of r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
@@ -5496,69 +5510,203 @@ function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: 
     // disposal nets and both ends read it" while two expressions stood. The
     // agreement it reported (+0.01% over 291 sales) was the formula compared
     // against itself — a test that cannot fail.
-    const px = forcedSalePrice(s, parcels, rec, bbl, markAsset(s, r, rec, true).v);
-    const net = disposalNet(s, r, bbl, px);
-    if (!biggest || net > biggest.net) biggest = { bbl, rec, net };
-    if (net >= need && (!pick || net < pick.net)) pick = { bbl, rec, net };
+    //
+    // AND THE PRICE IS THE ONE THE LISTING WILL ASK (2026-12-04): the sale on
+    // the route it would really take (duressOffer) — the call at its private
+    // ask, the room's bid, or the tape at the deed's value when nobody bids —
+    // and the listing below is put up on that same offer. It read the room's
+    // bid alone, which is 0 when the town's other buyers are under stress
+    // themselves, so every sale netted less than nothing and was refused
+    // while the call that listUnderDuress would have made was never asked.
+    const o = duressOffer(s, parcels, r, bbl, rec);
+    const net = disposalNet(s, r, bbl, o.price);
+    weighed?.push({ bbl, o, net });
+    if (!biggest || net > biggest.net) biggest = { bbl, rec, o, net };
+    if (net >= need && (!pick || net < pick.net)) pick = { bbl, rec, o, net };
   }
   const sell = pick ?? biggest;
   // A closing the sponsor has to fund is not a source of cash. See the header.
-  if (!sell || sell.net <= 0) return false;
-  listUnderDuress(s, parcels, r, sell.bbl, sell.rec);
+  const listed = !!sell && sell.net > 0;
+  if (weighed) duressProbe.weighed?.(r, weighed, listed ? sell!.bbl : undefined);
+  if (!listed) return false;
+  listUnderDuress(s, parcels, r, sell!.bbl, sell!.rec, sell!.o);
   return true;
 }
 
-/** Put one named building on the tape at a motivated seller's price. */
-function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord) {
+/**
+ * WHETHER A FIRM UNDER PRESSURE RINGS YOU FIRST, AND AT WHAT. listUnderDuress
+ * acts on this and test/competitors.mjs checks it, so the decision and the
+ * check of it are one function, not two copies of a formula.
+ *
+ * PRICED ON THE DEED THAT CONVEYS, not the firm's class-model mark. The
+ * duress discount is off what a buyer gets — this roll, this grade, less the
+ * distress notch (conveyedValue) — and the class mark ran up to 2.6x the
+ * market appraisal on an emptied building, so a "motivated" seller asked
+ * over the tape (test/appraisal.mjs; the voluntary listing made this move
+ * long ago, HANDOFF 0f).
+ * ...AND ON THE ROLL THAT CONVEYS. The deed's value rests on a drawn rent
+ * roll; pricing on one draw and stamping the listing with another (sim.ts
+ * stampListing at month end) gave the buyer a different building from the
+ * one priced: a "motivated" quiet sale asked 105% of the deed it handed
+ * over. The vessel the ask is struck on is the roll the listing carries.
+ *
+ * THE QUIET CALL FIRST. A sponsor with a few weeks of road left would rather
+ * sell to one buyer it can name than put "motivated" on the tape and have
+ * every vulture in town price its failure. If you are a buyer it can name —
+ * you own buildings here, or you have traded with it — it rings you before
+ * the listing goes up, and you alone can take it for two months. How much it
+ * gives away is how desperate it is: months in arrears and how far over its
+ * own covenant it is take the price from 95 cents of the deed to 75. A firm
+ * you insulted is not calling you at all.
+ * WHETHER IT RINGS IS ITS OWN SUM (2026-11-10): it was a coin, 25-70% by
+ * the firm's Secrecy. The firm's broker tells it what the room would pay
+ * on the tape today (propmarket.ts forcedSalePrice: the best named bid, or
+ * nothing); it rings you when what it would ask you privately is at least
+ * that — when the room would pay more, it lists.
+ *
+ * AND WHAT THE SALE WOULD FETCH IS THE PRICE ON THE ROUTE IT TAKES
+ * (2026-12-04). An empty room today is not a building worth nothing. The
+ * route is the call when it rings you (its private ask), the room when the
+ * room pays more (its bid), and otherwise the tape at the deed's own value,
+ * where it takes any bid; `price` is what that listing asks. Every decision a
+ * firm takes on what selling the building would bring reads this one number:
+ * whether a sale raises cash (marketAssetToRaise, a balloon's sale rung) and
+ * whether the building is under water (deedInLieu). They read the room's bid
+ * alone, which is 0 when every firm that could bid is under stress itself
+ * (propmarket.ts bidRound): on seed 12007's squeeze (38 of 40 firms stressed
+ * at once) every sale was refused as raising nothing — 0 forced sales and 0
+ * calls in 24 months, where the call would have netted $222K-1.52M (p10-p90)
+ * after the loan and the cost of selling — and 127 buildings with loans at a
+ * median 50% of the deed's value (p10-p90 26-71%) were handed back as if they
+ * were under water. Now it rings you 19 times, and 11 go back with the keys,
+ * each at 73-88% of the deed: over what the call would net.
+ *
+ * Reads the state and writes none: the roll is drawn on the deed's private
+ * stream (leasing.ts conveyedDeed) and the room is asked, not sold to.
+ */
+export interface DuressOffer {
+  /** the record that conveys, and the deed as it conveys (roll, grade, condition) */
+  rec: ParcelRecord;
+  deed: ReturnType<typeof conveyedDeed>;
+  /** the deed's value as disclosed: what the buyer's appraisal reads */
+  v: number;
+  /** what the room would pay on the tape today (forcedSalePrice): the best named bid, at most v; 0 when nobody bids */
+  heard: number;
+  /** 0-1: months under stress and how far over its own covenant */
+  desperate: number;
+  /** what it would ask you privately: 95 cents of the deed, down to 75 as it gets desperate */
+  quietAsk: number;
+  /** you are a buyer it can name: you own a building here, or have dealt with it */
+  credible: boolean;
+  rings: boolean;
+  /** the gate that kept it from ringing you; absent when it rings */
+  why?: "no standing" | "insulted" | "never sells to you" | "the room pays more" | "brokers off";
+  /** the route the sale takes: it rings you ("call"), lists at the room's bid ("room"), or, nobody bidding, lists at the deed's value ("tape") */
+  route: "call" | "room" | "tape";
+  /** what the sale would fetch on that route, which is what its listing asks: quietAsk, the room's bid, or the deed's value */
+  price: number;
+}
+export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord): DuressOffer {
   // the deed that conveys is the canonical record, not the firm's copy of it
-  const sell = { bbl, rec: resolveRec(parcels, s, bbl) ?? rec };
-  // PRICED ON THE DEED THAT CONVEYS, not the firm's class-model mark. The
-  // duress discount is off what a buyer gets — this roll, this grade, less the
-  // distress notch (conveyedValue) — and the class mark ran up to 2.6x the
-  // market appraisal on an emptied building, so a "motivated" seller asked
-  // over the tape (test/appraisal.mjs; the voluntary listing made this move
-  // long ago, HANDOFF 0f).
-  // ...AND ON THE ROLL THAT CONVEYS. The deed's value rests on a drawn rent
-  // roll; pricing on one draw and stamping the listing with another (sim.ts
-  // stampListing at month end) gave the buyer a different building from the
-  // one priced: a "motivated" quiet sale asked 105% of the deed it handed
-  // over. The vessel the ask is struck on is the roll the listing carries.
-  const deed = conveyedDeed(s, sell.rec, sell.bbl, true, assetGrade(r, sell.rec));
+  const sellRec = resolveRec(parcels, s, bbl) ?? rec;
+  const deed = conveyedDeed(s, sellRec, bbl, true, assetGrade(r, sellRec));
   // priced on the deed as disclosed, which is what the buyer's appraisal
   // reads (asIfOwned over the listing's roll): the pricing vessel's space
   // blocks are not part of the disclosure, and they alone put it 16% over
-  const v = holdingValue(sell.rec, s.econ, { ...deed.vessel, blocks: undefined } as typeof deed.vessel, s.month);
-  const disclosed = { cond: deed.vessel.condition, condIdx: deed.vessel.condIdx, roll: deed.vessel.tenants, resRentPsf: deed.vessel.resRentPsf,
-    ...(deed.vessel.occ !== undefined ? { occ: deed.vessel.occ } : {}) };
-  // THE QUIET CALL FIRST. A sponsor with a few weeks of road left would rather
-  // sell to one buyer it can name than put "motivated" on the tape and have
-  // every vulture in town price its failure. If you are a buyer it can name —
-  // you own buildings here, or you have traded with it — it rings you before
-  // the listing goes up, and you alone can take it for two months. How much it
-  // gives away is how desperate it is: months in arrears and how far over its
-  // own covenant it is take the price from 95 cents of the deed to 75. A firm
-  // you insulted is not calling you at all.
-  // WHETHER IT RINGS IS ITS OWN SUM (2026-11-10): it was a coin, 25-70% by
-  // the firm's Secrecy. The firm's broker tells it what the room would pay
-  // on the tape today (propmarket.ts forcedSalePrice: the best named bid, or
-  // nothing); it rings you when what it would ask you privately is at least
-  // that — when the room would pay more, it lists.
+  const v = holdingValue(sellRec, s.econ, { ...deed.vessel, blocks: undefined } as typeof deed.vessel, s.month);
   const t = s.street?.[r.id];
   const credible = Object.keys(s.holdings).length > 0 || !!t?.deals;
-  const heard = forcedSalePrice(s, parcels, sell.rec, sell.bbl, v);
+  const heard = forcedSalePrice(s, parcels, sellRec, bbl, v);
   const lev = (r.aum ?? 0) > 0 ? r.debt / r.aum! : 1;
   const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - paramsOf(r).maxLtv) * 2));
   const quietAsk = Math.round(v * (0.95 - 0.20 * desperate) / 1000) * 1000;
-  if (credible && !(t?.insults) && !r.rules?.includes("neverSellsToPlayer")
-    && quietAsk >= heard
-    && !s.brokersOff) {
-    const ask = quietAsk;
+  const why: DuressOffer["why"] = !credible ? "no standing"
+    : t?.insults ? "insulted"
+    : r.rules?.includes("neverSellsToPlayer") ? "never sells to you"
+    : !(quietAsk >= heard) ? "the room pays more"
+    : s.brokersOff ? "brokers off"
+    : undefined;
+  const rings = why === undefined;
+  const route: DuressOffer["route"] = rings ? "call" : heard > 0 ? "room" : "tape";
+  const price = rings ? quietAsk : Math.round((heard > 0 ? heard : v) / 1000) * 1000;
+  return { rec: sellRec, deed, v, heard, desperate, quietAsk, credible, rings, ...(why ? { why } : {}), route, price };
+}
+
+/**
+ * TEST HOOKS (test/competitors.mjs, test/empty-room.mjs): each ring decision
+ * as listUnderDuress took it, with the listing it put up (`seen`), and each
+ * building marketAssetToRaise weighed, with the offer and what the sale would
+ * net (`weighed`, and the one it listed), so a check reads the decision the
+ * firm acted on rather than re-deriving it after the month has moved on. Off
+ * in the game: one branch on each, and they touch no number the game reads.
+ */
+export const duressProbe: {
+  seen?: (r: Rival, o: DuressOffer, li: Listing) => void;
+  weighed?: (r: Rival, c: { bbl: string; o: DuressOffer; net: number }[], listed?: string) => void;
+} = {};
+
+/**
+ * WHAT SELLING THE BUILDING WOULD LEAVE TO PAY ITS LOAN: the price on the
+ * route the sale would take (duressOffer) less the cost of selling
+ * (streetSaleCost). A loan at or over it is under water (deedInLieu).
+ */
+export function routeSaleNet(o: Pick<DuressOffer, "price">, s: GameState): number {
+  return o.price - streetSaleCost(o.price, s);
+}
+
+/**
+ * THE LEAST A SALE UNDER DURESS TAKES (2026-12-04): the lowest price, in
+ * thousands, at which the sale nets the firm more than nothing (disposalNet:
+ * the mortgage, the line, the tax and the cost of selling all paid). A firm
+ * lists a building to raise cash only when the sale on its route nets some
+ * (marketAssetToRaise, a balloon's sale rung), and the listing then took any
+ * bid (reserve 0), so a bid that came in once the room woke up closed under
+ * the price the sale was weighed at and the firm funded its own closing:
+ * seed 550991, firm-only, a tape listing at $4.559M sold for $2.181M, the
+ * line took everything over the mortgage, and the firm paid the selling cost
+ * and the tax out of an account already short. Under this floor no bid
+ * closes; over it the firm still takes any bid. It also keeps the mortgage
+ * whole: under the payoff no sale closes without the lender's consent, which
+ * is listShortSale's route. [D: disposalNet solved for its zero; no new
+ * number.] `price` nets cash (the callers' guard); where it does not, the
+ * floor is the price itself.
+ */
+export function duressReserve(s: GameState, r: Rival, bbl: string, price: number): number {
+  let hi = Math.ceil(Math.max(0, price) / 1000);
+  if (!(disposalNet(s, r, bbl, hi * 1000) > 0)) return hi * 1000;
+  // what a sale nets rises with its price (disposalNet: nothing until the
+  // debt it retires is paid, then the price less the tax and the selling
+  // cost), so the least price that nets cash is found by halving
+  let lo = 0;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (disposalNet(s, r, bbl, mid * 1000) > 0) hi = mid; else lo = mid;
+  }
+  return hi * 1000;
+}
+
+/** Put one named building on the tape at a motivated seller's price — or ring you with it first (duressOffer). `o` is the offer a caller already weighed the sale on. */
+export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord, o: DuressOffer = duressOffer(s, parcels, r, bbl, rec)) {
+  const { deed, v, desperate } = o;
+  const sell = { bbl, rec: o.rec };
+  const disclosed = { cond: deed.vessel.condition, condIdx: deed.vessel.condIdx, roll: deed.vessel.tenants, resRentPsf: deed.vessel.resRentPsf,
+    ...(deed.vessel.occ !== undefined ? { occ: deed.vessel.occ } : {}) };
+  // THE LEAST IT TAKES IS WHAT RAISES IT CASH (duressReserve): the sale was
+  // weighed at `o.price`, and a bid under this floor would have it fund its
+  // own closing. On the call the tape's own floor on the ask (listingReserve)
+  // stands unless this is higher.
+  const floor = duressReserve(s, r, bbl, o.price);
+  if (o.rings) {
+    const ask = o.price;
     r.dumped = (r.dumped ?? 0) + 1;
-    s.listings.push({
+    const li: Listing = {
       bbl: sell.bbl, ask, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed,
       askFactor: 0.95 - 0.20 * desperate,
       earlyUntilM: s.month + 2, quietFrom: r.name,
-    });
+      ...(floor > listingReserve({ ask, distress: true }) ? { reserve: floor } : {}),
+    };
+    s.listings.push(li);
+    duressProbe.seen?.(r, o, li);
     logFirm(s, r, "event", `Under pressure — offered ${sell.rec.address} to you privately`, sell.bbl, ask);
     s.news.unshift({
       q: s.month, kind: "deal", bbl: sell.bbl,
@@ -5571,12 +5719,16 @@ function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   }
   // PRICED TO MOVE: at what its broker says the room would pay today (the
   // best named bid on a distress listing — propmarket.ts forcedSalePrice), or
-  // at the deed's appraisal when nobody would bid; and it takes any bid.
-  const px = Math.round((heard > 0 ? heard : v) / 1000) * 1000;
+  // at the deed's appraisal when nobody would bid (duressOffer's price on the
+  // "room" or "tape" route); and it takes any bid that raises it cash — at or
+  // over `floor` (duressReserve). It took any bid at all (reserve 0).
+  const px = o.price;
   r.dumped = (r.dumped ?? 0) + 1;
   // The deed stays with them until somebody buys it — a firm selling under
   // pressure is still the owner, and that is the whole point of the trade.
-  s.listings.push({ bbl: sell.bbl, ask: px, reserve: 0, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed });
+  const li: Listing = { bbl: sell.bbl, ask: px, reserve: floor, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed };
+  s.listings.push(li);
+  duressProbe.seen?.(r, o, li);
   logFirm(s, r, "event", `Short of cash — listed ${sell.rec.address} under appraisal`, sell.bbl, px);
   // A FIRM SELLING UNDER PRESSURE IS ALWAYS RECORDED, AND INTERRUPTS WHEN IT IS
   // ABOUT YOU. This had no gate at all — every distress listing in the city
@@ -5638,10 +5790,16 @@ function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
  */
 
 /** How long a desk gives it. A bank with capital markets it properly; one with
- *  the examiners in the building wants it off the books this quarter. */
+ *  the examiners in the building wants it off the books this quarter.
+ *
+ *  Step 6.09: a healthy desk gives its broker two listing terms, a desk with
+ *  the examiners in one: LISTING_TERM_M x (2 - pressure) [D: the listing term,
+ *  scaled by the desk's own pressure read; 12 months at none, 6 at full]. It
+ *  was a random 6-12 months plus up to 6. */
 function reoWindow(s: GameState, lender: string): number {
   const p = lenderPressure(lenderByName(s, lender));
-  return Math.round(rrange(s, 6, 12, "rivals") + (1 - p) * 6);
+  void rrange(s, 6, 12, "rivals");   // the old window's draw, kept so the stream does not re-roll
+  return Math.round(LISTING_TERM_M * (2 - p));
 }
 
 /**
@@ -5675,6 +5833,15 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   // squeeze (no single loan at issue) still picks the weakest.
   for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl]) continue;
+    // NOT A BUILDING ITS OWNER IS SELLING (2026-12-04). Its sale pays the loan
+    // (the listing's reserve clears it: duressReserve, sellerTerms) or its
+    // lender agreed to take less (listShortSale), so the desk waits for the
+    // marketing period, as the desk on a balloon does (tickMaturities). The
+    // squeeze took it anyway and pulled the listing: on seed 12007, 15 of the
+    // 19 buildings a firm had just rung you with went to the foreclosure rung
+    // below inside their two-month window. A listing runs out (expiresM), and
+    // a maturity default (`only`) still takes the deed whose loan came due.
+    if (!only && s.listings.some((l) => l.bbl === bbl && l.sellerId === r.id)) continue;
     // Only a building with a mortgage on it can be handed to a lender.
     const row = rowOn(s, r, bbl);
     if (!row || row.heldBy || !(row.balance > 0)) continue;
@@ -5689,8 +5856,14 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
     // squeeze path used to hand back the building the desks liked least
     // whether or not it had equity in it — 20 of 27 handbacks in a thirty-
     // year playthrough read "the $0 it is short is the bank's problem".
+    // WHAT A SALE WOULD FETCH IS THE SALE ON ITS ROUTE (2026-12-04,
+    // duressOffer): the room's bid, the call to a buyer it can name, or the
+    // tape at the deed's value — less the cost of selling, which is what is
+    // left to pay the loan (routeSaleNet). It read the room's bid alone, and
+    // an empty room is 0: seed 12007's squeeze handed back 127 buildings in 24
+    // months whose loans were a median 50% of the deed's value.
     const ratio = streetRefiProceeds(s, v, noi, st.maxLtv).principal / v;
-    if (!only && row.balance < forcedSalePrice(s, parcels, rec, bbl, v)) {
+    if (!only && row.balance < routeSaleNet(duressOffer(s, parcels, r, bbl, rec), s)) {
       // Not under water: kept as the foreclosure candidate (below).
       const cov = noi / Math.max(1, row.balance);
       if (!fore || cov < fore.cov) fore = { bbl, rec, v, ratio, cov };
@@ -5775,6 +5948,8 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   });
   return true;
 }
+/** The firm's hand-back, for the harnesses (test/empty-room.mjs): workout.ts's `deedInLieu` is the player's. */
+export { deedInLieu as firmDeedInLieu };
 
 /**
  * THE BALLOONS THAT LAND THIS MONTH.
@@ -5988,8 +6163,12 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     const onTape = s.listings.some((l) => l.bbl === bbl);
     const held = r.balloonSale?.[bbl];
     if (onTape && (held !== undefined ? s.month < held + 8 : ext === undefined || s.month < ext + 8)) continue;   // on the market; the desk waits
-    if (!onTape && held === undefined && disposalNet(s, r, bbl, forcedSalePrice(s, parcels, rec, bbl, v)) > 0) {
-      listUnderDuress(s, parcels, r, bbl, rec);
+    //    What the sale nets is the sale on the route it would take (duressOffer,
+    //    the price its listing asks), not the room's bid alone: an empty room
+    //    is not a building worth nothing (2026-12-04, marketAssetToRaise).
+    const offer = !onTape && held === undefined ? duressOffer(s, parcels, r, bbl, rec) : undefined;
+    if (offer && disposalNet(s, r, bbl, offer.price) > 0) {
+      listUnderDuress(s, parcels, r, bbl, rec, offer);
       setExtended(r, bbl, s.month + 6);
       (r.balloonSale ??= {})[bbl] = s.month;
       continue;
@@ -6435,10 +6614,17 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // clock at all — ends up owning the best of this city.
     const stH = paramsOf(r);
     let forcedBbl = null;
-    // ...and money called home (a capital wave turning, tickForeignMoney) sells
-    // everything against that deadline.
-    const calledHome = r.homeBy !== undefined && s.month >= r.homeBy;
-    if ((stH.holdM > 0 || calledHome) && !r.stressMs) {
+    // A FUND WITH A TERM SELLS AGAINST ITS TERM, NOT A BIRTHDAY (step 6.11).
+    // A closed-end fund holds each deed to the end of its fund's term and
+    // then sells it, paced by its team, before the extensions run out; money
+    // called home (a capital wave turning, tickForeignMoney) sells against
+    // that deadline the same way (windDown). Neither runs on the style's
+    // hold clock below any more, and neither waits on the can-wait clock:
+    // the extension is in the fund's own number now. The deeds it reviews
+    // are its alone this month: no other sale path below touches them.
+    const windsDown = mindOf(s, r).horizon.kind === "closed_end" || r.homeBy !== undefined;
+    const wound = windsDown && !r.stressMs ? windDown(s, parcels, r) : new Set<string>();
+    if (stH.holdM > 0 && !windsDown && !r.stressMs) {
       let oldest = -1;
       for (const bbl of r.bbls) {
         // TWO ANSWERS TO ONE QUESTION, and it is deliberate that only one of
@@ -6461,7 +6647,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // other style keep their ordinary hold clocks.
         const mandateReady = r.style === "merchant" && delivered !== undefined
           ? merchantExitReady(r, bbl, s.month)
-          : calledHome || held >= stH.holdM;
+          : held >= stH.holdM;
         if (mandateReady && held > oldest && !s.holdings[bbl] && !s.listings.some((l) => l.bbl === bbl)) {
           oldest = held; forcedBbl = bbl;
         }
@@ -6480,7 +6666,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const v = byBbl[bbl]?.v ?? 0;
         const held = s.month - (r.heldSince?.[bbl] ?? r.bornM ?? 0);
         if (v <= 0 || v >= floor || held < 24 || v >= smallest) continue;
-        if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
+        if (wound.has(bbl) || s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
         if (s.developments?.[bbl] || (s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
         smallest = v; forcedBbl = bbl; recycle = true;
       }
@@ -6493,13 +6679,16 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // disposal is discretionary. So when the room's best bid is worse than
     // three in four of the class's recent deals — its cap over this
     // building's own appraised cap wider than the tape's upper-quartile
-    // spread over its median (capRead p75 - med) — the sale waits: a fund
-    // for up to FUND_EXTENSION_M from when the sale first fell due, a
-    // non-core sale for as long as it takes. A merchant repaying its
-    // construction loan, money called home, a covenant, a receiver: those
-    // still sell. Without this a credit crunch moved deal volume +5% (it
-    // collapsed 70-80% in 2008-09), because forced sellers were most of the
-    // tape and none of them could wait.
+    // spread over its median (capRead p75 - med) — the sale waits: a style's
+    // hold clock for up to FUND_EXTENSION_M from when the sale first fell
+    // due, a non-core sale for as long as it takes. A merchant repaying its
+    // construction loan, a covenant, a receiver: those still sell. A fund
+    // with a term and money called home no longer come through here (step
+    // 6.11): their extension is in their own number (windDown). What is left
+    // here serves only the hold clocks and recycling step 6.10 replaces.
+    // Without this a credit crunch moved deal volume +5% (it collapsed
+    // 70-80% in 2008-09), because forced sellers were most of the tape and
+    // none of them could wait.
     //
     // A MERCHANT WITH NOTHING TO REPAY CAN WAIT TOO (2026-11-30). What
     // compels a merchant builder is its construction loan; one whose cash
@@ -6513,10 +6702,13 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // another's new 21,200 sf block at $1.37M against $4.01M (months 24-25).
     const payoff = forcedBbl ? rowOn(s, r, forcedBbl)?.balance ?? 0 : 0;
     const merchantFree = r.style === "merchant" && r.cash >= payoff;
-    if (forcedBbl && !calledHome && (recycle || r.style !== "merchant" || merchantFree)) {
+    // When this sale first fell due: the can-wait clock below.
+    let dueFrom = s.month;
+    if (forcedBbl && (recycle || r.style !== "merchant" || merchantFree)) {
       const rec = resolveRec(parcels, s, forcedBbl);
       const due = (r.mandateDueM ??= {});
       const firstDue = due[forcedBbl] ??= s.month;
+      dueFrom = firstDue;
       const canWait = recycle || s.month - firstDue < FUND_EXTENSION_M;
       if (rec && canWait && rec.class !== "land" && rec.bldgArea > 0) {
         const k = rec.class as BuiltClass;
@@ -6533,6 +6725,15 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     if (forcedBbl) {
       const rec = resolveRec(parcels, s, forcedBbl);
       if (rec) {
+        // HOW LONG THE LISTING RUNS (step 6.09). A sale against a deadline is
+        // listed to that deadline: the can-wait clock's own end, the month the
+        // sale first fell due plus the fund's extension (FUND_EXTENSION_M: two
+        // one-year extensions, ILPA / Preqin terms); never less than a sale takes from
+        // the decision to the deed (execSellM [D]), so a deed listed on the
+        // last day of its extension still gets one marketing period. A non-core
+        // disposal has no deadline: it is discretionary (above), so it runs one
+        // listing term (LISTING_TERM_M). Both were a random 9-16 months.
+        const listExpiresM = recycle ? s.month + LISTING_TERM_M : Math.max(dueFrom + FUND_EXTENSION_M, s.month + execSellM());
         // The roll this deed conveys, at this firm's operating grade — the
         // same quantity the tape's own asks use. See conveyedValue.
         const v = conveyedValue(s, rec, forcedBbl, false, assetGrade(r, rec));
@@ -6578,20 +6779,22 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
             }
           } else {
             // Nobody would take it privately; fall through to the open tape.
+            void rrange(s, 9, 16, "rivals");   // the old term's draw, kept so the stream does not re-roll
             s.listings.push({
               bbl: forcedBbl,
               ask: terms.ask, reserve: terms.reserve, whyId,
-              listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
+              listedM: s.month, expiresM: listExpiresM,
               sellerId: r.id,
               reason: recycle ? "non-core" : "fund-life",
             });
           }
         } else {
           // A seller against a deadline does not get to hold out for a number.
+          void rrange(s, 9, 16, "rivals");   // the old term's draw, kept so the stream does not re-roll
           s.listings.push({
             bbl: forcedBbl,
             ask: terms.ask, reserve: terms.reserve, whyId,
-            listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
+            listedM: s.month, expiresM: listExpiresM,
             sellerId: r.id,
             reason: recycle ? "non-core" : r.style === "merchant" ? "merchant" : "fund-life",
           });
@@ -6655,7 +6858,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // is worth. A floor over the building is a listing nobody meets.
         const cands: { b: string; score: number }[] = [];
         for (const b of r.bbls) {
-          if (s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
+          if (wound.has(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
           const recB = resolveRec(parcels, s, b);
           if (!recB || recB.class === "land" || !recB.bldgArea) continue;
           const vB = Math.max(1, assetValue(recB, s.econ, assetGrade(r, recB)));
@@ -6676,7 +6879,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // has decided to realise, and is marketing rather than waiting.
         const every = r.thesis?.kind === "harvest" ? 3 : 12;
         if (Math.floor(hash01(`${r.id}:review:${b}`) * every) !== s.month % every) continue;
-        if (toSell.includes(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
+        // a deed past its fund's term is reviewed every month, by windDown
+        if (wound.has(b) || toSell.includes(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
         if (s.month - (r.heldSince?.[b] ?? r.bornM ?? 0) < 12) continue;
         const recB = resolveRec(parcels, s, b);
         if (!recB || recB.class === "land" || !recB.bldgArea) continue;
@@ -6733,10 +6937,15 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
           continue;
         }
         // a willing seller asks a willing seller's price — and puts their name
-        // on the listing, the same as a fund-life exit does.
+        // on the listing, the same as a fund-life exit does. It runs one
+        // listing term (LISTING_TERM_M, step 6.09; it was a random 6-12
+        // months), and a voluntary seller withdraws it sooner when a round
+        // fails with the ask already at its reserve (actions.ts
+        // tickListingAbsorption: the market has answered).
+        void rrange(s, 6, 12, "rivals");   // the old term's draw, kept so the stream does not re-roll
         s.listings.push({
           bbl, ask: terms.ask, reserve: terms.reserve,
-          listedM: s.month, expiresM: s.month + Math.round(rrange(s, 6, 12, "rivals")),
+          listedM: s.month, expiresM: s.month + LISTING_TERM_M,
           sellerId: r.id,
           reason: compelled ? "deleverage" : "voluntary",
         });
@@ -7358,7 +7567,7 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
 export const execSellM = (): number => PREMARKET_M + 1 + CONTRACT_CLOSE_M;
 /** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. Here it marks the balloons whose gap the position shows; from step 6.12 it opens the maturity window. */
 export const REFI_LEAD_M = 12;
-/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read from step 6.09 on. */
+/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoWindow). */
 export const LISTING_TERM_M = 6;
 
 /** The income tax base a firm pays on each January (tickRivals): income after interest and depreciation, interest on its cash, less the office. Depreciation is estimated off the book rather than tracked per building — improvements are roughly seven tenths of value over a blended life. Monthly figures in, a year's base out. */
@@ -7372,12 +7581,143 @@ function rivalTaxable(r: Rival, aum: number, noiYr: number, interest: number, on
   return noiYr - interest * 12 - depr + onDeposit * 12 - gaMo * 12;
 }
 
+/**
+ * A FUND AT THE END OF ITS TERM (step 6.11; COMPETITORS_STEP6 design §4.1
+ * fund_end and §6.5 "Pressure sales"). A closed-end fund holds each deed to
+ * the end of its fund's term (firmMind.ts deedEndM) and has its extensions,
+ * FUND_EXTENSION_M, to sell out: hardM = term's end + FUND_EXTENSION_M [S:
+ * two one-year extensions, ILPA / Preqin fund terms]. Money called home runs
+ * the same clock from the month its investors called it [D: the extension a
+ * closed-end fund's investors grant for an orderly sale; 6.09 already ran
+ * its listings to homeBy + FUND_EXTENSION_M].
+ *
+ * From its term's end each deed is reviewed every month:
+ *  - WHAT KEEPING IT IS WORTH NOW: its income until the hard end, and then
+ *    the sale it cannot put off, at what a forced seller fetches today
+ *    (plans.ts PlanOpts exitPx, propmarket.ts forcedSalePrice; only the
+ *    income plans: an extension is for an orderly sale, not a new project
+ *    [S~: ILPA Model LPA, extensions for the orderly liquidation of the
+ *    remaining investments]). The keep reserve on that is sellerTerms'
+ *    voluntary one, against the broker's opinion of value (conveyedValue)
+ *    on the same gross basis.
+ *  - THE ORDER IT SELLS IN [D]: the deeds left are ranked by what selling
+ *    now costs the fund, (keep reserve - BOV) over the net proceeds, and the
+ *    cheapest goes first; deeds it already has on the market are being sold
+ *    now, ahead of all of them. The k-th from the last must be listed by
+ *    hardM - (execSellM + DEAL_WORK_M x floor((k - 1) / slots)): the last
+ *    `slots` deeds need one sale's time, each batch before them one deal's
+ *    work more (teamOf: the deals its team works at once).
+ *  - WHAT IT DOES: a deed whose slack is gone lists on forced terms
+ *    (sellerTerms "forced": anything that clears its loan), to the hard end;
+ *    one already listed on its keep terms drops to them. A deed with slack
+ *    left lists, on its keep terms, when the market covers keeping it: the
+ *    extension is used only while keeping is worth more than selling.
+ *  - FOUR OR MORE DEEDS LEFT when the fourth from the last must list, before
+ *    the hard end: the book goes out as one package (portfoliosale.ts
+ *    listWindDownPackage), its listings withdrawn into it. Once a package
+ *    has run to the hard end unsold, the fund sells deed by deed.
+ * Every listing here says why (reason "fund-life"): a fund at the end of its
+ * life is a motivated seller, and the tape files its prints as such.
+ *
+ * Returns every deed past its term (packaged, listed or kept), which no
+ * other sale path touches this month. No draw.
+ */
+function windDown(s: GameState, parcels: ParcelTable, r: Rival): Set<string> {
+  const wound = new Set<string>();
+  type Due = { bbl: string; rec: ParcelRecord; hardM: number; v: number; grade: Condition; keep?: { reserve: number; ask: number }; cost: number; li?: Listing };
+  const kept: Due[] = [], listed: Due[] = [];
+  for (const bbl of r.bbls) {
+    const endM = Math.min(r.homeBy ?? Infinity, deedEndM(s, r, bbl) ?? Infinity);
+    if (!(s.month >= endM) || s.holdings[bbl]) continue;
+    if ((s.portfolios ?? []).some((p) => p.bbls.includes(bbl))) { wound.add(bbl); continue; }
+    // a building it is still putting up is sold when it is up
+    if (s.developments?.[bbl] || (s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    const li = s.listings.find((l) => l.bbl === bbl);
+    if (li && li.sellerId !== r.id) continue;
+    wound.add(bbl);
+    const grade = assetGrade(r, rec);
+    const hardM = endM + FUND_EXTENSION_M;
+    const v = conveyedValue(s, rec, bbl, false, grade);
+    if (li) { listed.push({ bbl, rec, hardM, v, grade, cost: 0, li }); continue; }
+    // its number for keeping it: income to the hard end, then a forced sale
+    // (dirt's own plan, the option to wait for a builder, already ends in
+    // the builder's residual a forced sale of a lot fetches)
+    const built = rec.class !== "land" && rec.bldgArea > 0;
+    const exitPx = built ? forcedSalePrice(s, parcels, rec, bbl, Math.max(1, v)) : undefined;
+    const keep = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", grade, { income: true, endM: hardM, exitPx });
+    const proceeds = v - streetSaleCost(v, s) - (rowOn(s, r, bbl)?.balance ?? 0);
+    kept.push({ bbl, rec, hardM, v, grade, keep, cost: (keep.reserve - v) / Math.max(1, proceeds) });
+  }
+  if (!(kept.length + listed.length)) return wound;
+  // k = 1 is the last to go: the deed that costs most to sell now; the deeds
+  // already on the market are being sold first
+  kept.sort((a, b) => b.cost - a.cost || (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0));
+  listed.sort((a, b) => (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0));
+  const order = [...kept, ...listed];
+  const slots = Math.max(1, teamOf(s, r).slots), sell = execSellM();
+  const slack = (k: number) => order[k - 1].hardM - s.month - (sell + DEAL_WORK_M * Math.floor((k - 1) / slots));
+  const called = r.homeBy !== undefined;
+  // ONE TICKET FOR WHAT IS LEFT
+  if (order.length >= 4 && slack(4) <= 0 && s.month < order[3].hardM) {
+    const take = order.filter((d) => !s.talks?.[d.bbl]);
+    const hardM = Math.min(...take.map((d) => d.hardM));
+    if (listWindDownPackage(s, parcels, r, take.map((d) => d.bbl), Math.max(hardM, s.month + sell), called)) {
+      const out = new Set(take.map((d) => d.bbl));
+      s.listings = s.listings.filter((l) => !(l.sellerId === r.id && out.has(l.bbl)));
+      return wound;
+    }
+  }
+  const heldY = (bbl: string) => Math.round((s.month - (r.heldSince?.[bbl] ?? r.bornM ?? 0)) / 12);
+  order.forEach((d, i) => {
+    const expiresM = Math.max(d.hardM, s.month + sell);
+    if (slack(i + 1) > 0) {
+      // the extension is used while keeping is worth more than selling
+      if (!d.li && d.keep && d.v > 0 && d.keep.reserve <= d.v) {
+        s.listings.push({
+          bbl: d.bbl, ask: d.keep.ask, reserve: d.keep.reserve,
+          listedM: s.month, expiresM, sellerId: r.id, reason: "fund-life",
+        });
+      }
+      return;
+    }
+    // ITS SLACK IS GONE: it sells for anything that clears its loan
+    const forced = sellerTerms(s, parcels, r, d.rec, d.bbl, d.v, "forced", d.grade);
+    if (d.li) {
+      const at = s.listings.indexOf(d.li);
+      if (at >= 0 && (d.li.reserve === undefined || d.li.reserve > forced.reserve || d.li.reason !== "fund-life")) {
+        s.listings[at] = { ...d.li, reserve: forced.reserve, ask: Math.min(d.li.ask, forced.ask), expiresM: Math.max(d.li.expiresM, expiresM), reason: "fund-life" };
+      }
+      return;
+    }
+    const whyId = why(s, {
+      k: "market.list", a: "rival", aid: r.id, name: r.name, bbl: d.bbl,
+      n: { ask: forced.ask, heldM: s.month - (r.heldSince?.[d.bbl] ?? r.bornM ?? 0) },
+      t: `${r.name} must sell ${d.rec.address}: ${called ? "its investors have called their money home" : `fund life — held ${heldY(d.bbl)} years`}`,
+    });
+    s.listings.push({
+      bbl: d.bbl, ask: forced.ask, reserve: forced.reserve, whyId,
+      listedM: s.month, expiresM, sellerId: r.id, reason: "fund-life",
+    });
+    // A routine listing is news only where you have a stake (stakeIn).
+    if (stakeIn(s, parcels, d.rec, r.id)) {
+      s.news.unshift({
+        q: s.month, kind: "deal",
+        text: `${r.name} has put ${d.rec.address} on the market. `
+          + (called ? "Its investors have called their money home." : `Fund-life sale after ${heldY(d.bbl)} years${cycleDown(s.econ) > 0.5 ? ", into a weak market" : ""}.`),
+      });
+    }
+  });
+  return wound;
+}
+
 /** A date the firm must meet, and the months it has to spare. */
 export interface Deadline {
   kind: "invest_end" | "fund_end" | "maturity" | "leverage" | "called_home";
   /** The deed a balloon is on. */
   bbl?: string;
-  /** The last month: the investment period's end, the fund's end after its extensions, a balloon, the quarter's leverage test, the month its investors call it home. */
+  /** The last month: the investment period's end, the fund's end after its extensions, a balloon, the quarter's leverage test, the month its investors called it home plus the extension a fund at term has. */
   hardM: number;
   /** Months the work takes: a purchase (DEAL_WORK_M), a sale (execSellM), a book sold `slots` deals at a time. */
   exec: number;
@@ -7514,7 +7854,8 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
       due("fund_end", e, sell + DEAL_WORK_M * Math.floor((k - 1) / team.slots), { n: nf });
     }
   }
-  if (r.homeBy !== undefined && n) due("called_home", r.homeBy, sellAll, { n });
+    // money called home has the extension a fund at term has (windDown, step 6.11)
+  if (r.homeBy !== undefined && n) due("called_home", r.homeBy + FUND_EXTENSION_M, sellAll, { n });
   const lev = aum > 0 ? r.debt / aum : r.debt > 0 ? Infinity : 0;
   // Over its mandate's ceiling: tested at the quarter's end (month 0 is January).
   if (lev > m.ltvMax) due("leverage", s.month + 2 - (s.month % 3), 0);
@@ -8102,7 +8443,7 @@ export function streetSaleCost(price: number, s?: GameState): number {
   return Math.round(Math.max(0, price) * (STREET_SALE_COST + transferTaxRate(s)));
 }
 
-function disposalNet(s: GameState, r: Rival, bbl: string, px: number): number {
+export function disposalNet(s: GameState, r: Rival, bbl: string, px: number): number {
   const gross = px - saleRelief(s, r, bbl, px) - gainsTaxOn(r, px) - streetSaleCost(px, s);
   return gross - jvLpTake(r.jvs?.[bbl], gross, s.month);
 }

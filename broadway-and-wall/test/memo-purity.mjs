@@ -112,6 +112,22 @@ async function run(SEED) {
     const x = A.buyListing(g, parcels, l.bbl, "cash", 1);
     if (!x.err && !x.refused && x.s.holdings[l.bbl]) { g = x.s; nb++; }
   }
+  // NOT LEFT TO THE SEED: a book with no commercial lease inside twelve months
+  // never marks the rollover reserve, and which deeds the tape offers is the
+  // seed's luck (seed 12007's eight bought none, before and after the firms'
+  // streams were split, step 6 PR 6.03). The cheapest built listing that
+  // carries one then joins the book.
+  const nearRoll = (st, b) => {
+    const h = st.holdings[b], rec = A.resolveRec(parcels, st, b);
+    return !!h && !!rec && (h.tenants ?? []).some((t) => !t.defaulted && (t.use ?? rec.class) !== "multifamily" && t.endM > st.month && t.endM - st.month <= 12);
+  };
+  if (!Object.keys(g.holdings).some((b) => nearRoll(g, b))) {
+    for (const { l } of built) {
+      if (g.holdings[l.bbl]) continue;
+      const x = A.buyListing(g, parcels, l.bbl, "cash", 1);
+      if (!x.err && !x.refused && x.s.holdings[l.bbl] && nearRoll(x.s, l.bbl)) { g = x.s; nb++; break; }
+    }
+  }
   for (const { l } of listed.filter((x) => x.r.class === "land" || !(x.r.bldgArea > 0)).sort((a, b) => a.l.ask - b.l.ask)) {
     if (l.ask > g.cash * 0.5) break;
     const x = A.buyListing(g, parcels, l.bbl, "cash", 1);

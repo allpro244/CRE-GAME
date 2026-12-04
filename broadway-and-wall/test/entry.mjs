@@ -30,7 +30,7 @@ export const MODULES = [
   "privateCredit", "broker", "loanbook", "casualty", "amortize", "pricing", "ledger", "rivalDebt", "strategy", "corporate", "firmLog",
   // firmMind: what each firm is (COMPETITORS_DATA_MODEL.md, the competitor rebuild).
   "firmMind", "plans",
-  // negotiation: one rulebook for every sale (step 5; pure, nothing calls it yet).
+  // negotiation: one rulebook for every sale (step 5; the player's listing talks run on it from PR5).
   "negotiation",
   // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).
   "holderFloor",

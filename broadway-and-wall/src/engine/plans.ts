@@ -95,6 +95,14 @@ export interface PlanOpts {
   heldM?: number; endM?: number;
   /** Income plans only (INCOME_PLANS): what the building is worth let, as a cap-rate survey asks it (propmarket.ts capSurvey). */
   income?: boolean;
+  /**
+   * A SALE IT CANNOT PUT OFF (step 6.11): the price its plan's exit fetches,
+   * in place of a buyer at the cap it believes. A fund in its extension keeps
+   * a building only until the extension ends, and what it sells for then is
+   * what a forced seller fetches (propmarket.ts forcedSalePrice), not what a
+   * patient one would. Read only by the plans that sell.
+   */
+  exitPx?: number;
 }
 
 /**
@@ -343,7 +351,7 @@ function gapYears(st: Stream, N: number): number {
  * propmarket valueTo's law) and the roll's remaining gaps — an above- or
  * below-market lease, space not yet let — for the years they really run.
  */
-function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap: number; cost: number } | { sell: false }, o?: PlanOpts): { P: number; tv: number } {
+function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap: number; cost: number; px?: number } | { sell: false }, o?: PlanOpts): { P: number; tv: number } {
   const H = gapYears(st, years);
   const { noi, G } = noiPath(st, years + 1 + H);
   const gLong = st.gBase + st.b0 * Math.exp(-GROWTH_DECAY * years);
@@ -353,7 +361,10 @@ function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap:
     return x;
   };
   let tv: number;
-  if (terminal.sell) {
+  if (terminal.sell && terminal.px !== undefined) {
+    // a sale it cannot put off fetches what a forced seller does (PlanOpts.exitPx), net of selling
+    tv = Math.max(0, terminal.px) * (1 - terminal.cost);
+  } else if (terminal.sell) {
     // a buyer then prices the stabilised income at the cap it believes, before property tax (propmarket surveyCap)
     tv = (st.stabPre * G[years + 1] / Math.max(0.01, terminal.cap + st.tau) + gapPV(Math.max(0.01, terminal.cap + gLong))) * (1 - terminal.cost);
   } else {
@@ -764,7 +775,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   if (holds) {
     const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);
-    const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
+    const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
     const plan: PlanKind = sells ? (has("lease_up_sell") && (empty || !has("hold")) ? "lease_up_sell" : "hold") : (empty && has("lease_up_hold") ? "lease_up_hold" : "hold");
     if (P > 0) {
       const inputs = inputsOf(R, m, N, st, { exitCap: sells ? cap * 100 : undefined });
@@ -790,7 +801,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
         const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + (v.roll?.flatGap ?? 0))) : 0;
         const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: vac0 * stabNew / Math.max(1, v.stabPre) });
         const cap = exitCapOf(s, r, m, rec, v, q, years);
-        const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
+        const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
         if (P > 0) {
           const inputs = inputsOf(R, m, N, st, { exitCap: sells ? cap * 100 : undefined });
           out.push({ plan: "reposition", value: P, label: label("reposition", s, inputs), inputs });

@@ -272,6 +272,14 @@ What changed:
   - A firm whose maturing loan cannot be refinanced lists the building if a sale would cover the loan, and its lender gives it months to close.
   - Keys go back only on a building under water.
   - A maturity default hands back THAT building, not the firm's least-liked one.
+  - An empty room is not a building worth nothing (2026-12-04). A firm that must
+    sell prices the sale on the route it would really take (`rivals.ts duressOffer`:
+    the call to a buyer it can name at its private ask, the room's bid, or the tape
+    at the deed's value when nobody bids). Whether a sale raises cash
+    (`marketAssetToRaise`, the balloon's sale rung) and whether a building is under
+    water (`deedInLieu`: that price less the cost of selling) read that one number.
+    They read the room's bid alone, which is 0 when every firm that could bid is
+    under stress itself (`test/empty-room.mjs`).
 - **A purchase financed on a desk that will not lend is refused with the reason.** Before, it closed all cash without saying so.
 - **A rival's debt no longer outlives its loan.** When an auction's buyer took
   title before the borrower was settled, `dropDeed` returned early and the

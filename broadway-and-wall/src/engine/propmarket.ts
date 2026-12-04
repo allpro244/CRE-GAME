@@ -60,7 +60,7 @@ import {
   minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
-import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
+import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
@@ -1079,9 +1079,13 @@ export type SaleWhy = "duress" | "forced" | "voluntary";
  *   voluntary  it sells only at what the building is worth to it to keep, plus
  *              the gains tax a sale crystallises and the cost of selling —
  *              and lists that at its own patience (how far above it it chases).
+ *
+ * `keeping` narrows what keeping means: a fund in its extension (rivals.ts
+ * windDown, step 6.11) keeps a building only on its income, until the
+ * extension's end, and then sells at a forced seller's price.
  */
 export function sellerTerms(
-  s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition,
+  s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition, keeping?: PlanOpts,
 ): { reserve: number; ask: number; inUse: number } {
   const view = dealView(s, rec, bbl, Math.max(1, mark), grade);
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
@@ -1094,7 +1098,7 @@ export function sellerTerms(
   // D4): the hold it has left, inside the term of the fund that bought the
   // deed, not a fresh hold on its newest fund.
   const inUse = view
-    ? firmLimit(s, parcels, r, rec, view, { owner: true, heldM: deedHeldM(s, r, bbl), endM: deedEndM(s, r, bbl) })?.max ?? mark
+    ? firmLimit(s, parcels, r, rec, view, { heldM: deedHeldM(s, r, bbl), endM: deedEndM(s, r, bbl), ...keeping, owner: true })?.max ?? mark
     : mark;
   const payoff = rowOn(s, r, bbl)?.balance ?? 0;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
@@ -1161,11 +1165,22 @@ export function recoveryFloor(
   if (!row || !(row.balance > 0) || !(mark > 0)) return undefined;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   if (row.balance <= mark * (1 - sellCost)) return undefined;
+  return Math.max(0, Math.min(row.balance, courtRecovery(s, row, rec, mark, noiYrPre)));
+}
+/**
+ * WHAT THE COURT'S SALE RECOVERS, today: the building sold at its mark less
+ * the sale's and the receiver's costs, plus the income collected over the
+ * cure period and the court's calendar, discounted at the loan's coupon.
+ * The lender takes its balance from it and the owner keeps any surplus.
+ */
+export function courtRecovery(
+  s: GameState, row: { ratePct?: number }, rec: ParcelRecord, mark: number, noiYrPre?: number,
+): number {
+  const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   const T = (NOTICE_M + FORECLOSE_M) / 12;
   const rate = Math.max(0, row.ratePct ?? 0) / 100;
   const noi = rec.class !== "land" && rec.bldgArea > 0 ? noiYrPre ?? 0 : 0;
-  const recovery = (mark * (1 - sellCost - FORECLOSURE_COST) + noi * T) / Math.pow(1 + rate, T);
-  return Math.max(0, Math.min(row.balance, recovery));
+  return (mark * (1 - sellCost - FORECLOSURE_COST) + noi * T) / Math.pow(1 + rate, T);
 }
 
 /**
@@ -1211,16 +1226,48 @@ export function anchoredAsk(s: GameState, rec: ParcelRecord, value: number): num
  * purse. With the zero reserve read literally, a firm with $47K could still
  * bid $47K on a $5M building whose seller was under duress — the one place
  * the bank-balance bid survived. No new constant: the floor is the tape's own.
+ * A FIRM UNDER DURESS NAMES A RESERVE NOW (2026-12-04, rivals.ts
+ * duressReserve): the least price at which the sale raises it cash, over
+ * which it takes any bid. A purse is still never offered it under the tape's
+ * floor — the higher of the two. Its listing is the motivated seller's with
+ * no other reason given and no lender behind it; no other such listing
+ * carries a reserve.
  */
 export function purseFloor(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
-  return li.reserve ? listingReserve(li) : listingReserve({ ...li, reserve: undefined });
+  const tape = listingReserve({ ...li, reserve: undefined });
+  if (li.distress && li.reason === undefined && !li.receiverFor && !li.loanBasis) return Math.max(li.reserve ?? 0, tape);
+  return li.reserve ? listingReserve(li) : tape;
 }
 
-/** The least the seller of a listing takes: a named firm's own reservation, else the tape's 92% of ask (a lender's 88%). */
+/**
+ * The least the seller of a listing takes: its own reservation where it has
+ * stamped one — a named firm's (sellerTerms), a private holder's floor
+ * (holderFloor.ts, step 5), an owner in default's court floor — else the
+ * tape's 92% of ask (a lender's 88%). The fallback is left only to the
+ * sellers step 5 has not reached yet: a firm's own listings, a lender's REO
+ * and the land tape [K].
+ */
 export function listingReserve(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
   if (li.reserve !== undefined) return li.reserve;
   const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
   return li.ask * (lenderSale ? 0.88 : 0.92);
+}
+
+/**
+ * A VOLUNTARY SELLER AT ITS FLOOR (step 6.09). A firm's voluntary listing whose
+ * ask already stands at its reserve: the ask comes toward the room's best bid
+ * a round at a time and never under the reserve, so here it can come no
+ * further. When a round fails with the ask here, the market has answered and
+ * the seller withdraws (actions.ts tickListingAbsorption), as a willing seller
+ * whose broker brings nothing at its price does, rather than sitting out the
+ * rest of its LISTING_TERM_M. Compelled listings (fund life, merchant,
+ * deleverage, receivers) are not voluntary and run to their term. The ask is
+ * quoted to the $1,000, so at its floor it is the reserve or the reserve so
+ * rounded [M].
+ */
+export function voluntaryAtReserve(li: Pick<Listing, "ask" | "reserve" | "reason" | "sellerId">): boolean {
+  if (li.sellerId === undefined || li.reason !== "voluntary" || li.reserve === undefined) return false;
+  return li.ask <= Math.max(li.reserve, Math.round(li.reserve / 1000) * 1000);
 }
 
 // ---------------------------------------------------------------- the tape

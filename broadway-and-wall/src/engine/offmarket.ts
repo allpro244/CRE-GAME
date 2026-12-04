@@ -60,7 +60,7 @@ import { rng } from "./market";
 import { assetValue, initialCondIdx, initialCondition, noiYr, resolveRec } from "./value";
 import { isCivicLand } from "./demand";
 import { holderOf, type Holder } from "./owners";
-import { livingRivals, dealRoom, dealLtvCap, minTicket, positionOf, staffOf, REFI_LEAD_M } from "./rivals";
+import { livingRivals, dealRoom, dealLtvCap, minTicket, positionOf, staffOf, exiting, REFI_LEAD_M } from "./rivals";
 import { tableVersion } from "./tableVersion";
 import { negId } from "./negotiation";
 import { mindOf } from "./firmMind";
@@ -154,7 +154,8 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
   for (const b of leads.keys()) leadDistrict.set(b, resolveRec(parcels, s, b)?.district);
 
   for (const r of livingRivals(s)) {
-    if (r.stressMs) continue;
+    // a firm selling its whole book against a deadline rings nobody (rivals.ts exiting)
+    if (r.stressMs || exiting(r)) continue;
     let room = dealRoom(s, r);
     if (!(room > 0)) continue;
     const L = Math.max(1, Math.floor(staffOf(s, r).L));

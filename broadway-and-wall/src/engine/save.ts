@@ -1,5 +1,6 @@
 // IndexedDB saves: named snapshots plus one debounced `auto` crash-protection
 // slot. A save is just GameState — parcels/adjacency are deterministic city data.
+import { migrateFirmMinds } from "./mindMigrate";
 import type { Credit, GameState, PlanRow } from "./types";
 import { moveFundCash } from "./types";
 import { ensureLeasingPlan, starterPlan } from "./leasing";
@@ -378,6 +379,10 @@ export function migrateSaveState(state: GameState): GameState {
     delete state.varianceApp;
   }
   migrateFirmsOnly(state);
+  // Minds founded before step 10 (v1), and firms saved with none, are checked
+  // once against the hard facts of their own record and re-papered only where
+  // a fact contradicts their money (mindMigrate.ts). Pure, no RNG, idempotent.
+  migrateFirmMinds(state);
   // A random stream this save predates (the firms' "roster", "starts",
   // "calls" and "reach", step 6 PR 6.03) is seeded from the campaign seed the
   // way a new game seeds it — never from another stream's state, so econ and

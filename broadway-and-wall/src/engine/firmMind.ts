@@ -80,7 +80,8 @@ export interface Person {
 }
 
 export interface FirmMind {
-  v: 1;
+  /** 1: founded before step 10 (checked once against its record on load, mindMigrate.ts); 2: founded or checked since. */
+  v: 1 | 2;
   capital: CapitalSource;
   basis: TargetBasis;
   /** Its own required return over the loan index, points a year, on `basis`. */
@@ -305,7 +306,7 @@ export function foundMind(s: Pick<GameState, "seed" | "month">, r: Rival): FirmM
   const classes = r.classes?.slice() ?? (r.profile && PROFILE_CLASSES[r.profile]) ?? null;
   const ownCrews = row.build === "to_sell" || row.build === "to_hold";
   return {
-    v: 1,
+    v: 2,
     capital,
     basis: row.basis,
     premiumPp: r2(lerp(u("premium"), row.premium)),

@@ -53,7 +53,7 @@ import { reconcileDemand } from "./demand";
 import { tickWorkouts, couponFundable, NOTICE_M } from "./workout";
 import { tickPortfolios } from "./portfoliosale";
 import { tickTakePrivateApproach, tickRivalTakeovers, poss } from "./takeprivate";
-import { tickOffMarketCalls } from "./offmarket";
+import { tickOffTape } from "./firmDeals";
 import { tickLedger } from "./ledger";
 import { tickNotes, maybeSellYourLoan, tickFirmHeldLoans } from "./notes";
 import { tickPrivateCredit, tickPrivateBorrow } from "./privateCredit";
@@ -919,7 +919,7 @@ function tickMonth(
   tickRivalConversions(s, parcels);
   tickRivalRetirements(s, parcels);
   tickCorporate(s, parcels);
-  tickOffMarketCalls(s, parcels); // and their desks ring the owners who have not listed
+  tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
   // The mortgage record reconciles against the street the moment the street
   // has finished moving, so the statement the note desk sells out of below is
   // never a month stale.

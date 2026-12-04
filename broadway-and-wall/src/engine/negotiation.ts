@@ -5,8 +5,10 @@
 // either side: a holder, a firm, a lender or the player. This module is the
 // protocol alone. It is pure: every answer is a function of its arguments, it
 // reads no game state, and it draws nothing (test/rng-discipline.mjs lists it
-// in RNG_FREE). Nothing in the game calls it yet; the wiring lands in later
-// PRs, one cause at a time.
+// in RNG_FREE and fails if it imports a stream). The wiring lands one cause at
+// a time: the player's talks on the tape (PR5), a firm buying the player's
+// building (PR9), a firm calling an owner who has not listed (PR12a,
+// firmDeals.ts).
 //
 // THE PROTOCOL, IN SHORT.
 // - Alternating offers, one per side per month (the round). An offer stands
@@ -201,6 +203,63 @@ export function sellerAnswer(book: SellerBook, t: number, bids: StandingBid[]): 
     for (const x of per) if (!(takes && x === best)) moves.push({ kind: "counter", id: x.b.id, price: x.ask, final });
   }
   return { moves, expired: false };
+}
+
+// ------------------------------------------------------------------ an owner who was approached
+
+/** An owner's answer to one standing offer on a deed it has not listed. */
+export type OwnerMove =
+  | { kind: "accept"; id: string; price: number }
+  /** its ask stands; it never rises (an owner with no deadline holds A0) */
+  | { kind: "hold"; id: string; price: number }
+  /** offer mode: within one room of its floor, it names its number */
+  | { kind: "name"; id: string; price: number }
+  /** offer mode: further under, nothing said */
+  | { kind: "decline"; id: string };
+
+/**
+ * One buyer's standing offer as an approached owner weighs it. `F`, `ask`
+ * and `nameAt` default to the owner's (`ownerAnswer`'s first argument); a
+ * buyer whose own assemblage moves the owner's number (actions.ts
+ * assemblagePressure: the holdout is buyer-specific) carries its own.
+ */
+export interface OwnerBid extends StandingBid { F?: number; ask?: number | null; nameAt?: number }
+
+/**
+ * THE APPROACHED OWNER'S ANSWER (the player's rule, step 5 PR10; actions.ts
+ * submitBlindBid and counterOffMarket): an owner with no deadline takes the
+ * best standing offer by what it is worth to it (bidEV) when that reaches its
+ * floor, every other offer it holds, and `cover` — a standing offer it holds
+ * but does not decide here (the player's live bid, decided on the player's
+ * own path): L* = max(F, O), the protocol's walk-away with no line to concede
+ * on (T = Infinity, askAt holds A0). Every other offer hears the owner's ask
+ * if it quoted one; an owner taking offers names its number to an offer
+ * within one room of its floor (OWNER_ROOM: the narrowest opening an owner
+ * who quotes makes) and says nothing to one further under. It never walks
+ * for a low offer: there is no "ends". Pure.
+ */
+export function ownerAnswer(
+  o: { F: number; ask: number | null; nameAt: number; room: number; cover?: number },
+  bids: OwnerBid[],
+): OwnerMove[] {
+  const live = bids.filter((b) => b.price > 0).map((b) => {
+    const F = b.F ?? o.F;
+    return { b, F, ev: bidEV(b.price, b.pFail ?? 0, b.deposit ?? 0, F) };
+  });
+  if (!live.length) return [];
+  const best = live.reduce((a, x) => (x.ev > a.ev || (x.ev === a.ev && (x.b.price > a.b.price || (x.b.price === a.b.price && x.b.id < a.b.id))) ? x : a));
+  const other = bestOther(live.map((x) => ({ id: x.b.id, ev: x.ev })), best.b.id) ?? 0;
+  // at or over its floor (the player's rule), and worth more to it than every other offer it holds
+  const takes = best.b.price >= best.F && best.ev >= Math.max(best.F, other, o.cover ?? 0);
+  const moves: OwnerMove[] = [];
+  for (const x of live) {
+    if (takes && x === best) { moves.push({ kind: "accept", id: x.b.id, price: x.b.price }); continue; }
+    const ask = x.b.ask !== undefined ? x.b.ask : o.ask;
+    if (ask !== null) moves.push({ kind: "hold", id: x.b.id, price: ask });
+    else if (x.b.price >= x.F / (1 + o.room)) moves.push({ kind: "name", id: x.b.id, price: x.b.nameAt ?? o.nameAt });
+    else moves.push({ kind: "decline", id: x.b.id });
+  }
+  return moves;
 }
 
 // ------------------------------------------------------------------ a firm buying

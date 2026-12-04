@@ -17,13 +17,13 @@ import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifi
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, affordable, landMaxPrice } from "./propmarket";
 import { firmLimit } from "./plans";
-import { mindOf } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
-import { buyerAnswer, postedOpening, tapeHazard, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
+import { buyerAnswer, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
+import { chaseEnds, classHazard } from "./firmDeals";
 import { PREMARKET_M } from "./beliefs";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
-import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderSheet } from "./owners";
+import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderSheet, type Holder } from "./owners";
 import { payOffDue, payOffLoan, loanLender, statedLtv, requiredDscr } from "./debt";
 import { originate, quote, productById, stabViewFor, recastPayment, capPremiumOn, stackPayoff, conditionOk, allInCostPct, productOpen, windowOpen, loanMin } from "./debt";
 import { takeoverDevelopment, takeoverEquityNeed, buildClimate, farMaxFor, replacementCost, MAX_FLOORS_BY_USE } from "./dev";
@@ -825,10 +825,12 @@ export function buyListing(
 // ---- off-market: approach the owner ---------------------------------------
 // Not everything is for sale. Refusal odds and premiums rise with assemblage
 // pressure: the more neighbors you own, the harder the holdout squeezes.
-export function assemblagePressure(s: GameState, adjacency: Adjacency, bbl: string): number {
+// `owner`: the same squeeze on a firm that calls (firmDeals.ts) — the share of
+// the neighbours that firm owns. Without it, the player's.
+export function assemblagePressure(s: GameState, adjacency: Adjacency, bbl: string, owner?: Rival): number {
   const nbrs = adjacency[bbl] ?? [];
   if (!nbrs.length) return 0;
-  return nbrs.filter((n) => s.holdings[n]).length / nbrs.length;
+  return nbrs.filter((n) => owner ? ownerOf(s, n) === owner : s.holdings[n]).length / nbrs.length;
 }
 
 /**
@@ -2181,34 +2183,61 @@ function vacantPrivateLot(s: GameState, rec: ParcelRecord): boolean {
   return rec.class === "land" && !(rec.bldgArea > 0) && !ownerOf(s, rec.bbl) && !isCivicLand(s, rec.bbl);
 }
 
-export function ownerAnswersCall(
-  s: GameState, rec: ParcelRecord, held: { kind: string } | null, ch: RngChannel,
-): { refused: true } | { refused: false; reserve: number; quotes: boolean; value: number } {
-  const refuseP = Math.min(0.92, Math.max(0.02,
-    REFUSE_BASE
-    * (rec.class === "land" ? 0.85 : 1)
-    * (1 - 0.13 * cycleDown(s.econ))
-    * (1 + (demandLinear(rec.demandScore) - 50) / 390),
-  ));
-  if (rng(s, ch) < refuseP) return { refused: true };
-  const value = assetValue(rec, s.econ, initialCondition(rec));
-  const ageM = valuationAgeM(s, null, false, ch);
-  const view = ownersView(s, rec, value, ageM, ch);
-  // Empty dirt: the owner's one reservation (see vacantPrivateLot). The draws
-  // the building path makes are still made, so the stream does not re-roll.
-  const vacant = vacantPrivateLot(s, rec);
-  const styleAsk = held ? (HOLDER_ASK[held.kind] ?? 0) : 0;
-  const ripeLand = !vacant && rec.class === "land" && landRead(rec, s.econ).winner === "builder";
-  const markup = (ripeLand ? 1.0 + 0.15 * Math.pow(rng(s, ch), 2) : 1.06 + 0.5 * Math.pow(rng(s, ch), 2)) + styleAsk;
+/**
+ * THE OWNER'S NUMBER, from its base (a holder's floor, or a vacant lot's one
+ * reservation), the holdout the caller's own assemblage earns, and the age
+ * of the owner's file: the figure it will take, whether it names a price
+ * (QUOTE_HALF_M) and the ask it opens with (its room, OWNER_ROOM, wider the
+ * staler its file). One rule for the player's call and a firm's.
+ */
+export function ownerNumber(base: number, holdout: number, ageM: number): { reserve: number; unadvised: number; quotes: boolean; ask?: number } {
+  const reserve = Math.round(base * (1 + holdout) / 1000) * 1000;
   const unadvised = 1 - 1 / (1 + ageM / 24);
-  // Names a number only when its valuation is fresh enough to defend (QUOTE_HALF_M).
-  void rng(s, ch); // the old coin's draw, kept so the firms' stream does not re-roll
   const quotes = ageM < QUOTE_HALF_M;
-  const dream = 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(s, ch), 3);
-  const reserve = vacant
-    ? Math.round(ownerAskPsf(rec, s.econ) * rec.lotArea / 1000) * 1000
-    : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
-  return { refused: false, reserve, quotes, value };
+  return quotes ? { reserve, unadvised, quotes, ask: Math.round(reserve * (1 + ownerRoom(unadvised)) / 1000) * 1000 } : { reserve, unadvised, quotes };
+}
+
+/**
+ * A FIRM RINGS AN OWNER WHO HAS NOT LISTED (step 5 PR12a; firmDeals.ts): the
+ * owner answers it on the player's rule (approachOwner). A private holder on
+ * the register names its own floor (holderFloor.ts), on the roll that goes
+ * out with the call; a vacant lot its one reservation (vacantPrivateLot);
+ * and on top, only the holdout the caller's own assemblage earns
+ * (assemblagePressure with the caller), the player's 0.22p + 0.55p³. The age
+ * of its file decides whether it names a price and how much room it opens
+ * with: the one draw. No coin: an owner with a floor takes the call — a
+ * seller does not refuse a buyer, it prices it. A lender's deed reaches the
+ * tape by REO, and an owner with no floor (a deed the register cannot price)
+ * has nothing to say; neither draws.
+ */
+export function ownerAnswersCall(
+  s: GameState, parcels: ParcelTable, adjacency: Adjacency, rec: ParcelRecord,
+  held: Holder | null, caller: Rival, ch: RngChannel,
+): { refused: true; why: "no-floor" } | { refused: false; reserve: number; quotes: boolean; ask?: number; value: number; unadvised: number } {
+  const no = { refused: true as const, why: "no-floor" as const };
+  if (!held || held.kind === "lender") return no;
+  const bbl = rec.bbl;
+  const value = assetValue(rec, s.econ, initialCondition(rec));
+  let base: number;
+  if (vacantPrivateLot(s, rec)) base = ownerAskPsf(rec, s.econ) * rec.lotArea;
+  else if (rec.class !== "land" && rec.bldgArea > 0 && !ownerOf(s, bbl)) {
+    // the paper: the player's own record if it carries the roll, else the
+    // roll that goes out with this call, read and withdrawn (s.approaches is
+    // the player's map; tickBrokerCalls does the same)
+    const prior = s.approaches?.[bbl];
+    const own = prior && (prior.roll !== undefined || prior.occ !== undefined);
+    if (!own) s.approaches[bbl] = stampApproach(s, rec, { q: s.month, refused: false });
+    const hv = holderView(s, rec, bbl);
+    const hf = hv ? holderFloor(s, parcels, held, rec, bbl, hv.view, hv.value) : null;
+    if (!own) { if (prior) s.approaches[bbl] = prior; else delete s.approaches[bbl]; }
+    if (!hf || !(hf.F > 0)) return no;
+    base = hf.F;
+  } else return no;
+  const p = assemblagePressure(s, adjacency, bbl, caller);
+  const holdout = 0.22 * p + 0.55 * Math.pow(p, 3);
+  const ageM = valuationAgeM(s, null, false, ch);
+  const n = ownerNumber(base, holdout, ageM);
+  return { refused: false, reserve: n.reserve, quotes: n.quotes, ...(n.ask !== undefined ? { ask: n.ask } : {}), value, unadvised: n.unadvised };
 }
 
 export function approachOwner(
@@ -2423,9 +2452,9 @@ export function approachOwner(
   const dream = hf ? 1 : 1 + DREAM_MAX * unadvised * (quotes ? 1 : 1 + BLIND_LICENCE) * Math.pow(rng(next), 3);
   // the holder's floor, and on top of it only what your own assemblage tells it
   const number = hf
-    ? Math.round(hf.F * (1 + holdout) / 1000) * 1000
+    ? ownerNumber(hf.F, holdout, ageM).reserve
     : vacant
-      ? Math.round(ownerAskPsf(rec, next.econ) * rec.lotArea * (1 + holdout) / 1000) * 1000
+      ? ownerNumber(ownerAskPsf(rec, next.econ) * rec.lotArea, holdout, ageM).reserve
       : Math.round(Math.max(value * OWNER_FLOOR, view * markup * dream) / 1000) * 1000;
 
   if (!quotes) {
@@ -2974,28 +3003,6 @@ function walkAwayToday(
   const max = firmLimit(s, parcels, r, rec, view)?.max ?? 0;
   const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(r) });
   return { walk: Math.round(Math.max(0, Math.min(max, afford)) / 1000) * 1000, canClose, purse: afford < max };
-}
-
-/**
- * HOW LONG A FIRM CHASES ONE DEAL — its private horizon Tb (the competitor
- * rebuild, step 5 §3.6). A closed-end fund buys only until its investment
- * period ends (firmMind Horizon investEndM); and every firm plans its buying
- * by the year — its acquisitions team is held to a year's count of deals
- * (rivals.ts dealsPerYear) — so a deal it has chased for a year from its
- * first number is replanned against the next year's tape [D: the period of
- * that count]. Private: the fund's end is not on its card, only its LP vote.
- */
-export const CHASE_M = 12;
-function chaseEnds(s: GameState, r: Rival, t0: number): number {
-  const hz = mindOf(s, r).horizon;
-  const year = t0 + CHASE_M;
-  return hz.kind === "closed_end" ? Math.max(t0, Math.min(year, hz.investEndM)) : year;
-}
-
-/** h, the monthly hazard a deed of this class sells on today's tape (negotiation.ts tapeHazard). */
-function classHazard(s: GameState, parcels: ParcelTable, cls: string): number {
-  const classes = (s.listings ?? []).map((l) => resolveRec(parcels, s, l.bbl)?.class ?? "land");
-  return tapeHazard(s.comps ?? [], classes, cls, s.month);
 }
 
 /**

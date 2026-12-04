@@ -491,6 +491,21 @@ export function ensureNegs(s: GameState, parcels: ParcelTable): void {
 }
 
 /**
+ * A SAVE'S TALKS, MADE WHOLE (step 5 PR12a): JSON writes Infinity as null,
+ * so an approached owner's open-ended clock (T = Infinity) comes back from an
+ * exported save as null, and every talk would expire at its first month. The
+ * firms' cold-holder memory (`coldHolders`) went with the insult it
+ * remembered: the owner prices a buyer, it does not refuse one. Idempotent;
+ * saves.ts migrateSaveState calls it on every load. Mutates `s`.
+ */
+export function migrateNegs(s: GameState): void {
+  for (const n of Object.values(s.negs ?? {})) {
+    if ((n.T === null || n.T === undefined) && n.clock === "owner") n.T = Infinity;
+  }
+  for (const r of s.rivals ?? []) delete (r as { coldHolders?: unknown }).coldHolders;
+}
+
+/**
  * WHAT THE SELLER OF A LISTING WOULD TAKE FROM YOU THIS MONTH (step 5 PR6):
  * the next ask on its line to you — the talk you have open, or a new one from
  * today's posted ask — and in its last month its walk-away max(F, O + tick).

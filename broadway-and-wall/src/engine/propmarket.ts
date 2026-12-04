@@ -541,14 +541,35 @@ function roomOf(s: GameState, r: Rival): number {
 }
 
 export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: DealView, b: Pick<Bidder, "ltvCap">): number {
-  const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-  const room = Math.max(0, roomOf(s, r));
-  // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
-  const avail = r.cash - contractedEquity(s, parcels, r, v.bbl) + dealCallable(s, r) + room - reserve;
+  const avail = equityRoom(s, parcels, r, v.bbl);
   if (!(avail > 0)) return 0;
   const a = Math.min(v.debtA, b.ltvCap);
   const p1 = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
   return a * p1 <= v.debtCap ? p1 : (avail + v.debtCap) / (1 + BUY_CLOSING);
+}
+
+/**
+ * THE EQUITY A FIRM HAS FOR ONE MORE CLOSING (affordable's own sum, as a
+ * function): its cash less what its standing contracts already hold, what
+ * its fund can call, and its line's room, less the reserve it keeps.
+ * `exceptBbl` leaves that deed's own contract out. May be negative.
+ */
+export function equityRoom(s: GameState, parcels: ParcelTable, r: Rival, exceptBbl?: string): number {
+  const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+  const room = Math.max(0, roomOf(s, r));
+  // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
+  return r.cash - contractedEquity(s, parcels, r, exceptBbl) + dealCallable(s, r) + room - reserve;
+}
+
+/**
+ * THE EQUITY ONE CLOSING TAKES at `price`: what `affordable` inverts. The
+ * price and its closing costs, less the loan the deal carries — the lower of
+ * its desk's advance and the firm's own leverage cap, or the desk's dollar
+ * cap where that binds. [M: the inverse of affordable]
+ */
+export function equityNeed(v: Pick<DealView, "debtA" | "debtCap">, r: Rival, price: number): number {
+  const a = Math.min(v.debtA, dealLtvCap(r));
+  return a * price <= v.debtCap ? price * Math.max(0.05, 1 + BUY_CLOSING - a) : price * (1 + BUY_CLOSING) - v.debtCap;
 }
 
 /** `afford`: the most the firm can fund at the table (affordable) — with `max`, its walk-away is the lower of the two. */

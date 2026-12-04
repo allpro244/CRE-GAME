@@ -7276,7 +7276,7 @@ export function rivalBuys(
     // firm's purse). The named buyer's test read the whole account: seed
     // 12007, Kingsbridge Realty had signed at $378K for 37 South Hartwell St
     // ($212K of its money held for it) and an owner's call the next month
-    // (offmarket.ts callOwner) passed it on a $1.031M building with $188K of
+    // (offmarket.ts callOwner, now firmDeals.ts closeApproach) passed it on a $1.031M building with $188K of
     // cash and a $671K line draw, the held cheque read as free. Held, the
     // same deal needs an $882K draw. The closing's draw itself is still sized
     // on the account (closingFinance): the room this test keeps is what the

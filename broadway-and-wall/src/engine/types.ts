@@ -3679,8 +3679,6 @@ export interface Rival {
   callAcc?: number;
   /** Month this fund rang the player unprompted for a slice of their book (portfolio.ts); it rings once. */
   rangPlayerM?: number;
-  /** Private holders who will not take this firm's call before the month given — a lowball they remember. */
-  coldHolders?: Record<string, number>;
   cash: number;
   debt: number;
   bbls: string[];        // what they own
@@ -5938,16 +5936,23 @@ export interface Negotiation {
   clock: "listing" | "estate" | "fund" | "receiver" | "owner";
   /** the posted opening ask */
   A0: number;
-  /** append-only */
+  /** a talk with the player on a side: append-only. A firm's talk: each side's standing offer only (§39; firmDeals.ts postStanding). */
   offers: NegOffer[];
   state: "open" | "psa" | "closed" | "sold-elsewhere" | "expired" | "walked";
+  /**
+   * PUBLIC: why a talk ended other than by sale or expiry: a firm's walk
+   * ("past-limit" at its horizon, "pursuit" when deals with more surplus took
+   * its places or its cash), or the seller's situation (the deed listed, an
+   * estate opened).
+   */
+  why?: "past-limit" | "pursuit" | "situation";
   psa?: { price: number; deposit: number; signedM: number; closeByM: number; consentByM?: number };
   /**
    * PRIVATE: the seller's floor, walk-away and target, and a firm buyer's
    * limit and horizon. Recomputed every month; kept only for the audit tests.
    * negotiation.ts negView never shows it.
    */
-  priv?: { F: number; L: number; G: number; W?: number; Tb?: number; rho?: number };
+  priv?: { F: number; L: number; G: number; W?: number; Tb?: number; rho?: number; /** a firm buyer's opening */ b0?: number };
 }
 
 export interface Talks {

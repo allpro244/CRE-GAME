@@ -5,6 +5,7 @@ import { moveFundCash } from "./types";
 import { ensureLeasingPlan, starterPlan } from "./leasing";
 import { describeSetup } from "./setup";
 import { shortIndexOf, ensureStreams } from "./market";
+import { migrateNegs } from "./acquire";
 import { packHouseholdsForSave, unpackHouseholds } from "./households";
 
 const DB = "broadway-and-wall";
@@ -397,6 +398,8 @@ export function migrateSaveState(state: GameState): GameState {
   // the owners' stream walk on exactly as they were saved. A pure shape fill;
   // SAVE_VERSION does not move for it.
   ensureStreams(state);
+  // a firm's talk with an owner has no deadline (T = Infinity), which JSON writes as null (step 5 PR12a)
+  migrateNegs(state);
   // Floorplate inventory (LEASING_OVERHAUL Phase 1): Tenant.floorLo/floorHi
   // and Holding.blocks are optional. Old saves stamp lazily on first
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by

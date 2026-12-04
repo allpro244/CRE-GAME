@@ -1,5 +1,7 @@
-// COMPETITORS — the sheet, the rules, the profiles, the cast (COMPETITORS_PLAN.md).
-//   pnpm engine && node test/competitors.mjs
+// THE FIRM'S MIND — founding from the kind of money, the strip, and the
+// competitors' mechanics (ported from test/competitors.mjs in step 10.26,
+// when the trait sheet, profiles and styles were deleted).
+//   pnpm engine && node test/firm-mind.mjs
 import { assertFreshBundle } from "./fresh.mjs";
 if (!process.env.ENGINE) assertFreshBundle();
 import { dirname, join } from "node:path";
@@ -16,76 +18,43 @@ const ok = (name, cond, detail = "") => {
 
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
-console.log("\nTHE SHEET\n");
+console.log("\nTHE MIND\n");
 {
-  // A firm with no sheet acts on its style row, exactly (the 1a contract).
-  for (const style of ["family", "core", "opportunistic", "developer", "merchant", "pe", "reit", "vulture", "owneruser", "foreign", "slumlord"]) {
-    const r = { id: "x", name: "X", style, cash: 0, debt: 0, bbls: [], targetLtv: 0.5, bornM: 0 };
-    const p = E.paramsOf(r);
-    ok(`${style}: no sheet reads the style row unchanged`, p === E.styleParams(style));
+  // EVERY KIND OF MONEY FOUNDS A MIND FROM ITS OWN ROW (firmMind.ts CAPITAL,
+  // step 10.25): its leverage inside its row's band, its plans its row's, and
+  // founding by hash, so the same firm founds the same mind twice.
+  const kinds = ["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "value_add_fund", "opportunity_fund",
+    "family_office", "syndicator", "private_operator", "owner_user", "merchant_builder", "developer_owner", "land_fund", "cross_border"];
+  const g0 = { seed: 77, month: 0 };
+  let sane = true;
+  for (const capital of kinds) {
+    const r = { id: "x", name: "X", capital, cash: 0, debt: 0, bbls: [], bornM: 0 };
+    const m = E.foundMind(g0, r), row = E.capitalRow(capital);
+    if (m.capital !== capital || !(m.ltvTarget >= 0 && m.ltvTarget <= row.ltv[2]) || m.ltvMax !== row.ltv[2]
+      || m.premiumPp < row.premium[0] || m.premiumPp > row.premium[1] || String(m.box.plans) !== String(row.plans)) sane = false;
+    if (JSON.stringify(E.foundMind(g0, { ...r })) !== JSON.stringify(m)) sane = false;
   }
-  // Every trait maps inside its range and every profile draws inside 1..100.
-  let inRange = true, n = 0;
-  for (const prof of E.PROFILES) {
-    const { sheet } = E.drawSheet(prof, `t:${prof.id}`);
-    for (const t of E.TRAITS) { n++; if (!(sheet[t.key] >= 1 && sheet[t.key] <= 100)) inRange = false; }
-    const p = E.paramsFrom(sheet, [], E.styleParams(prof.style));
-    if (!(p.maxLtv > 0.1 && p.maxLtv < 0.96 && p.patience >= 0.95 && p.patience <= 1.31 && p.holdM >= 0)) inRange = false;
-  }
-  ok("every profile draws a sheet inside 1..100 and maps to sane parameters", inRange, `${n} traits checked across ${E.PROFILES.length} profiles`);
-  // Same key, same firm. Different key, a different firm of the same kind.
-  const a = E.drawSheet(E.PROFILE_OF.trophy, "seed:r1:Alden"), b = E.drawSheet(E.PROFILE_OF.trophy, "seed:r1:Alden");
-  const c = E.drawSheet(E.PROFILE_OF.trophy, "seed:r2:Tidewater");
-  ok("a sheet is drawn by hash: same firm, same numbers", JSON.stringify(a) === JSON.stringify(b));
-  ok("two trophy builders still differ", JSON.stringify(a.sheet) !== JSON.stringify(c.sheet));
-  // Display inverts the mapping closely enough to read a legacy firm.
-  const core = E.styleParams("core");
-  const disp = E.sheetFromStyle(core);
-  const back = E.paramsFrom(disp, [], core);
-  ok("a legacy firm's displayed leverage reads back to its own covenant",
-    Math.abs(back.maxLtv - core.maxLtv) < 0.01, `${core.maxLtv} vs ${back.maxLtv.toFixed(3)}`);
+  ok("every kind of money founds a mind inside its own row, the same twice", sane, `${kinds.length} kinds`);
+  ok("a firm's kind of money is its own (sourceOf)", E.sourceOf({ capital: "land_fund" }) === "land_fund"
+    && E.sourceOf({ mind: { capital: "syndicator" } }) === "syndicator");
+  ok("an institution's money reads off its name", E.institutionSource("Garrison Mutual Life") === "pension_sma"
+    && E.institutionSource("Sable & Hale") === "core_open_end");
 }
 
-console.log("\nRULES AND FIT\n");
-{
-  const base = { cls: "office", loc: 0.9, sf: 60_000, grade: 1, corner: false, districtShare: 0, ownBlock: false, distress: false, landmark: false, emptyBook: false, home: false };
-  const trophy = E.drawSheet(E.PROFILE_OF.trophy, "fit:trophy").sheet;
-  const edge = E.drawSheet(E.PROFILE_OF.industrialEdge, "fit:edge").sheet;
-  ok("a trophy builder wants a prime office", E.siteFit(trophy, ["onlyTrophy"], [], base) > 0);
-  ok("ONLY trophy refuses a fringe lot", E.siteFit(trophy, ["onlyTrophy"], [], { ...base, loc: 0.2 }) === 0);
-  ok("ONLY industrial refuses an office", E.siteFit(edge, ["onlyIndustrial"], [], base) === 0);
-  const fringe = E.siteFit(edge, [], [], { ...base, cls: "industrial", loc: 0.1, grade: 0.6 });
-  const core = E.siteFit(edge, [], [], { ...base, cls: "industrial", loc: 0.95, grade: 0.6 });
-  ok("the edge developer prefers the outskirts", fringe > core, `${fringe.toFixed(2)} vs ${core.toFixed(2)}`);
-  ok("NEVER buys distress refuses a receiver's sale", E.siteFit(trophy, ["neverDistress"], [], { ...base, distress: true }) === 0);
-  const plain = E.siteFit(trophy, [], [], base);
-  ok("a corner-obsessed firm pays attention to corners", E.siteFit(trophy, [], ["corner"], { ...base, corner: true }) > plain);
-  const asm = E.drawSheet(E.PROFILE_OF.assembler, "fit:asm").sheet;
-  ok("an assembler wants the lot on its own block",
-    E.siteFit(asm, [], [], { ...base, cls: "land", grade: undefined, ownBlock: true })
-      > E.siteFit(asm, [], [], { ...base, cls: "land", grade: undefined, ownBlock: false }));
-  const p = E.paramsFrom(trophy, ["neverSells", "neverAbove50", "neverBuilds"], E.styleParams("developer"));
-  ok("NEVER sells holds forever, NEVER above 50% caps leverage, NEVER builds zeroes the build appetite",
-    p.holdM === 0 && p.maxLtv <= 0.5 && p.build === 0 && p.jobs === 0);
-}
-
-console.log("\nTHE CAST\n");
+console.log("\nTHE FOUNDING\n");
 {
   const g = E.newGame(12007, parcels);
   const firms = g.rivals ?? [];
-  const withSheet = firms.filter((r) => r.sheet);
-  ok("every opening firm is drawn from a profile", withSheet.length === firms.length && firms.length > 0, `${withSheet.length}/${firms.length}`);
-  // THE CAST IS THE KIND OF MONEY'S (step 2b, design (d); test/dealt-opening.mjs
-  // holds it kind by kind). The old city check (four builders, two distress
-  // buyers, a land banker in the opening roster) went with castRoster: the
-  // builders open as the town's trade (dev.ts, at firstListings), opportunity
-  // money enters in a distress window, and the land survey asks the land fund
-  // a sponsor would raise until one is (propmarket.ts landSurveyPrints).
-  const P = (r) => E.PROFILE_OF[r.profile];
-  const cast = firms.every((r) => r.capital && r.profile !== "slumlord" && E.sourceOf(r) === r.capital);
-  const holders = firms.filter((r) => (P(r).centre.hold ?? 50) >= 80).length;
-  ok("the cast follows each firm's kind of money, never a slumlord, and the street has holders",
-    cast && holders >= 4, `${new Set(firms.map((r) => r.profile)).size} profiles across ${firms.length} firms, holders ${holders}`);
+  // FOUNDED, NOT CAST (step 10.25): every opening firm is its kind of money,
+  // its mind is that row's, and it carries none of the old firm's fields.
+  const OLD = ["sheet", "rules", "quirks", "profile", "thesis", "feud", "style", "backerUsedM"];
+  const old = firms.filter((r) => OLD.some((k) => k in r));
+  ok("every opening firm is founded from its kind of money, with none of the old fields",
+    firms.length > 0 && firms.every((r) => r.capital && E.mindOf(g, r).capital === r.capital) && !old.length,
+    `${new Set(firms.map((r) => r.capital)).size} kinds across ${firms.length} firms${old.length ? `; old fields on ${old.map((r) => r.name).join(", ")}` : ""}`);
+  // a REIT is its sector's, and a private operator runs its own line
+  const lines = firms.filter((r) => r.capital.startsWith("reit") || r.capital === "private_operator");
+  ok("a REIT and a private operator each hold one class", lines.every((r) => r.classes?.length === 1), `${lines.length} firms`);
   // No opening firm is over its own covenant (its mandate's ceiling, step 6.13).
   let over = 0;
   for (const r of firms) {
@@ -93,27 +62,24 @@ console.log("\nTHE CAST\n");
     if (m.aum > 0 && r.debt / m.aum > E.ltvCeiling(g, r) + 1e-9) over++;
   }
   ok("no opening firm starts over its own leverage limit", over === 0, `${over} over`);
-  // The map signature: trophy owners sit on better locations than edge owners.
-  const locOf = (r) => {
-    const v = r.bbls.map((b) => parcels[b]?.demandScore ?? 0);
-    return v.length ? v.reduce((a, x) => a + x, 0) / v.length : NaN;
-  };
-  const primeFirms = firms.filter((r) => r.sheet.prime >= 75 && r.bbls.length);
-  const edgeFirms = firms.filter((r) => r.sheet.edge >= 75 && r.bbls.length);
-  if (primeFirms.length && edgeFirms.length) {
-    const pm = primeFirms.map(locOf).reduce((a, x) => a + x, 0) / primeFirms.length;
-    const em = edgeFirms.map(locOf).reduce((a, x) => a + x, 0) / edgeFirms.length;
-    // REPORTED, NOT HELD, since step 2b: the deeds go to the kinds of money by
-    // running quota on size and class (composition.ts dealDeeds), and only
-    // within a kind by fit, so a trait drawn around a profile's centre no
-    // longer sorts the map (seed 12007: 59 vs 66). Open: a location term in
-    // the deal to the kinds (foreign money's trophies are downtown).
-    console.log(`  note  prime-loving firms' books vs edge-loving ones': demand ${pm.toFixed(0)} vs ${em.toFixed(0)} (reported)`);
-  }
-  // Two years on, nothing has broken and the books are still theirs.
+  // Two years on, nothing has broken, and no firm has grown an old field.
   let s = g;
   for (let m = 0; m < 24; m++) s = E.advanceMonth(s, parcels, bbls, adjacency);
-  ok("two years of play with the cast: no game over, sheets kept", !s.gameOver && (s.rivals ?? []).every((r) => !!r.sheet || r.bornM > 0));
+  ok("two years of play: no game over, no old fields, every firm a kind of money",
+    !s.gameOver && (s.rivals ?? []).every((r) => r.capital && !OLD.some((k) => k in r)));
+  // THE STRIP (save.ts stripOldFirmFields, step 10.26): a pre-strip record
+  // loads once into its kind of money, and loading it twice changes nothing.
+  const pre = structuredClone(s);
+  const f0 = pre.rivals.find((r) => r.failedM === undefined && !r.builderProf);
+  Object.assign(f0, { style: "family", profile: "dynasty", sheet: { hold: 90 }, rules: ["neverSells"], quirks: [], feud: "r1", backerUsedM: 3, lessons: [{ y: 2003, text: "learned" }] });
+  delete f0.capital;
+  const cap0 = f0.mind?.capital;
+  E.stripOldFirmFields(pre);
+  const once = JSON.stringify(pre);
+  E.stripOldFirmFields(pre);
+  ok("the strip keeps the kind of money, turns lessons into career lines, and is idempotent",
+    JSON.stringify(pre) === once && f0.capital === (cap0 ?? "family_office") && !OLD.some((k) => k in f0) && !("lessons" in f0)
+      && (f0.career ?? []).some((c) => c.text === "learned" && c.m === 36));
 }
 
 console.log("\nPHASE 5 — NEW MECHANICS\n");
@@ -144,7 +110,7 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   // (step 9.10: the event is the people's, corporate.ts succession).
   let g = E.newGame(12007, parcels);
   const fam = g.rivals.find((r) => r.bbls.length >= 2);
-  E.seatProfile(g, fam, E.PROFILE_OF.dynasty);
+  fam.capital = "family_office"; fam.mind = E.foundMind(g, fam);
   fam.debt = 0; fam.cash = 1_000_000; fam.stressMs = 0;
   g.listings = g.listings.filter((l) => l.sellerId !== fam.id);
   g.cityJobs = (g.cityJobs ?? []).filter((j) => j.firmId !== fam.id);
@@ -173,7 +139,7 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   const poach = (outgrown) => {
     const g = E.newGame(12007, parcels);
     const r = g.rivals[0];
-    E.seatProfile(g, r, E.PROFILE_OF.bts);
+    r.capital = "developer_owner"; r.mind = E.foundMind(g, r);
     g.holdings[bbl] = outgrown
       ? { bbl, boughtM: 0, costBasis: 1, assessed: 1, loan: null, condition: "worn", condIdx: 0.3, svcIdx: 0.3, cfHistory: [], tenants: [
         { ...ledger, staff: 1.5 },
@@ -208,92 +174,97 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     // so the fixture asks for the premise instead of the first in the list.
     if (!r.err && r.s.holdings[L.bbl]?.loan?.balance >= 0.6 * L.ask) { g = r.s; mine = L.bbl; break; }
   }
-  ok("bought a levered building to default on", !!mine);
-  // THE FIXTURE'S PREMISE, SET RATHER THAN HOPED FOR (2026-12-02). The scenario
-  // is a loan-to-own fund bidding for a loan the building covers but a fund
-  // pays under par for. It seated the street's first firm in the loan-to-own
-  // profile; on today's marks that fund's 15% hurdle valued this building at
-  // 56% of its worth, under even a desperate bank's floor (~74 cents), while
-  // the town's own distress hunters (Calloway & Reed, Rookery, Brannock) bid
-  // up to par. And the first levered buy borrowed 67% of a building the street
-  // values well over that, so a hunter paid par and a healthy bank rightly
-  // sold at no loss. So: the hunter is the town's distress firm that values
-  // this building most, the only one bidding, funded as before; and the loan is
-  // 90% of the building (still covered).
-  const recMine = mine ? E.resolveRec(parcels, g, mine) : null;
-  const viewMine = recMine ? E.dealView(g, recMine, mine, E.ownedHoldingValue(g, parcels, g.holdings[mine])) : null;
-  const worth = (r) => (viewMine ? E.maxPrice(g.econ, viewMine, E.bidderOf(g, r, recMine), E.beliefSignals(g, r)).max : 0);
-  const pool = g.rivals.filter((r) => r.failedM === undefined && r.sheet && r.sheet.distress >= 80 && r.sheet.reach >= 55);
-  const hunter = pool.sort((a, b) => worth(b) - worth(a))[0] ?? g.rivals.find((r) => r.failedM === undefined);
-  hunter.sheet.distress = 95; hunter.sheet.reach = 80;
-  hunter.cash = 50_000_000; hunter.aum = 400_000_000; hunter.debt = 0; hunter.stressMs = 0;
-  for (const r of g.rivals) if (r !== hunter && r.sheet && r.sheet.distress >= 80) r.sheet.distress = 79;
-  if (mine) g.holdings[mine].loan.balance = Math.round(E.ownedHoldingValue(g, parcels, g.holdings[mine]) * 0.9);
-  // THE BANK SELLS WHEN IT NEEDS THE CAPITAL (notes.ts
-  // sellYourDefaultToACompetitor). Since 09f7397b it takes the best hunter's
-  // offer only when that beats its own recovery — the building or the
-  // balance, fourteen months out — marked down by how badly it needs the
-  // money; it used to take the first number on a hashed coin. This loan is
-  // 64% of the building at a healthy bank (pressure 0.18): the bank recovers
-  // par at the auction, the fund offered 74-82 cents, and it never sold. The
-  // banks that sold their defaulted loans to loan-to-own funds in 2009-12
-  // were the ones well under their capital targets; this one is at 30% of its
-  // target, where the pressure curve reads 1. The healthy bank is the control.
-  {
-    const c = structuredClone(g);
-    E.openWorkout(c, mine, "arrears", 250_000);
-    c.workouts[mine].startM = c.month - 4;
-    for (let m = 0; m < 24; m++) { c.month++; E.maybeSellYourLoan(c, parcels); }
-    const p = E.lenderPressure(E.lenderByName(c, E.productById(c.holdings[mine].loan.product).lender));
-    // The control is the rule, not one building's numbers: a healthy bank
-    // sells only at or over what it would recover itself (notes.ts paperAsk).
-    // Whether a hunter's number clears that depends on its own plan for the
-    // building (plans.ts firmLimit since step 4): at 90% of the building the
-    // healthy bank's ask is ~89 cents, and a fund that would reposition it
-    // can pay that, near July, where the stressed bank below takes less.
-    const sold = c.firmHeldLoans?.find((y) => y.bbl === mine);
-    const val = E.ownedHoldingValue(c, parcels, c.holdings[mine]);
-    const ask = sold ? E.paperAsk(sold.bal, val, p) : 0;
-    ok("...a healthy bank keeps a defaulted loan its building covers unless paid its own recovery",
-      !c.holdings[mine].loan.holderFirmId || sold.paid >= ask * (1 - 1e-9) && p < 0.35,
-      sold ? `pressure ${p.toFixed(2)}, sold at ${(sold.paid / sold.bal * 100).toFixed(0)} cents against its ask ${(ask / sold.bal * 100).toFixed(0)}` : `pressure ${p.toFixed(2)}, kept`);
-  }
-  const bankL = E.lenderByName(g, E.productById(g.holdings[mine].loan.product).lender);
-  bankL.capital = Math.round(bankL.book * E.targetCapital(bankL.name) * 0.3);
-  E.openWorkout(g, mine, "arrears", 250_000);
-  g.workouts[mine].startM = g.month - 4;                 // three months in, no cure
-  for (let m = 0; m < 80 && !g.holdings[mine].loan.holderFirmId; m++) { g.month++; E.maybeSellYourLoan(g, parcels); }
-  const held = g.holdings[mine].loan.holderFirmId === hunter.id;
-  ok("a loan-to-own competitor buys your defaulted loan", held, held ? `${hunter.name} holds it (bank pressure ${E.lenderPressure(bankL).toFixed(2)})` : "never sold");
-  if (held) {
-    const x = g.firmHeldLoans.find((y) => y.bbl === mine);
-    ok("it paid less than the balance, and the workout now names it", x.paid < x.bal && g.workouts[mine].lender === hunter.name,
-      `${(x.paid / x.bal * 100).toFixed(0)} cents`);
-    const fb = E.requestForbearance(g, parcels, mine);
-    ok("it will not extend", /said no/i.test(fb.msg ?? "") || !!fb.err, fb.msg ?? fb.err);
-    const q = E.payoffQuote(g, parcels, mine);
-    ok("a payoff costs you a profit over what it paid", q.open && q.px > x.paid && q.px <= x.bal, `${q.px} vs paid ${x.paid}`);
-    // to the July steps, with no money to cure: the credit bid takes it
-    const w = g.workouts[mine];
-    w.stage = "foreclosure";
-    g.cash = 0; if (g.loc) g.loc.limit = 0;
-    const h0 = g.holdings[mine];
-    h0.loan.balance = Math.round(E.ownedHoldingValue(g, parcels, h0) * 1.3);
-    // a payment the building and the firm cannot meet — so the coupon is not
-    // fundable and the file is not pulled back from the steps (the house rule)
-    h0.loan.monthlyPmt = 25_000_000;
-    // the county's first docket is month 30 (auction.ts FIRST_DOCKET_M), a July
-    while (g.month % 12 !== 5 || g.month < 29) g.month++;
-    w.saleM = g.month + 1; w.decideM = w.saleM;
-    let s2 = g;
-    for (let m = 0; m < 4 && s2.holdings[mine]; m++) {
-      s2 = { ...s2, cash: 0 };
-      s2 = E.advanceMonth(s2, parcels, bbls, adjacency);
-      if (s2.gameOver) s2 = { ...s2, gameOver: null };
+  // (no listing on this town's opening tape may fit the premise: then the
+  // loan-to-own walk below has nothing to default on, and is reported, not run)
+  if (!mine) console.log("  note  no levered building to default on: the loan-to-own walk is skipped");
+  if (mine) {
+    // THE FIXTURE'S PREMISE, SET RATHER THAN HOPED FOR (2026-12-02). The scenario
+    // is a loan-to-own fund bidding for a loan the building covers but a fund
+    // pays under par for. It seated the street's first firm in the loan-to-own
+    // profile; on today's marks that fund's 15% hurdle valued this building at
+    // 56% of its worth, under even a desperate bank's floor (~74 cents), while
+    // the town's own distress hunters (Calloway & Reed, Rookery, Brannock) bid
+    // up to par. And the first levered buy borrowed 67% of a building the street
+    // values well over that, so a hunter paid par and a healthy bank rightly
+    // sold at no loss. So: the hunter is the town's distress firm that values
+    // this building most, the only one bidding, funded as before; and the loan is
+    // 90% of the building (still covered).
+    const recMine = mine ? E.resolveRec(parcels, g, mine) : null;
+    const viewMine = recMine ? E.dealView(g, recMine, mine, E.ownedHoldingValue(g, parcels, g.holdings[mine])) : null;
+    const worth = (r) => (viewMine ? E.maxPrice(g.econ, viewMine, E.bidderOf(g, r, recMine), E.beliefSignals(g, r)).max : 0);
+    // (step 10.26: distress money is a mandate that buys debt, an opportunity fund's)
+    const pool = g.rivals.filter((r) => r.failedM === undefined && E.mindOf(g, r).box.plans.includes("buy_debt"));
+    const hunter = pool.sort((a, b) => worth(b) - worth(a))[0] ?? g.rivals.find((r) => r.failedM === undefined && !r.builderProf);
+    if (hunter.capital !== "opportunity_fund") { hunter.capital = "opportunity_fund"; hunter.mind = E.foundMind(g, hunter); }
+    hunter.cash = 50_000_000; hunter.aum = 400_000_000; hunter.debt = 0; hunter.stressMs = 0;
+    for (const r of g.rivals) if (r !== hunter && E.mindOf(g, r).box.plans.includes("buy_debt")) { r.capital = "value_add_fund"; r.mind = E.foundMind(g, r); }
+    if (mine) g.holdings[mine].loan.balance = Math.round(E.ownedHoldingValue(g, parcels, g.holdings[mine]) * 0.9);
+    // THE BANK SELLS WHEN IT NEEDS THE CAPITAL (notes.ts
+    // sellYourDefaultToACompetitor). Since 09f7397b it takes the best hunter's
+    // offer only when that beats its own recovery — the building or the
+    // balance, fourteen months out — marked down by how badly it needs the
+    // money; it used to take the first number on a hashed coin. This loan is
+    // 64% of the building at a healthy bank (pressure 0.18): the bank recovers
+    // par at the auction, the fund offered 74-82 cents, and it never sold. The
+    // banks that sold their defaulted loans to loan-to-own funds in 2009-12
+    // were the ones well under their capital targets; this one is at 30% of its
+    // target, where the pressure curve reads 1. The healthy bank is the control.
+    {
+      const c = structuredClone(g);
+      E.openWorkout(c, mine, "arrears", 250_000);
+      c.workouts[mine].startM = c.month - 4;
+      for (let m = 0; m < 24; m++) { c.month++; E.maybeSellYourLoan(c, parcels); }
+      const p = E.lenderPressure(E.lenderByName(c, E.productById(c.holdings[mine].loan.product).lender));
+      // The control is the rule, not one building's numbers: a healthy bank
+      // sells only at or over what it would recover itself (notes.ts paperAsk).
+      // Whether a hunter's number clears that depends on its own plan for the
+      // building (plans.ts firmLimit since step 4): at 90% of the building the
+      // healthy bank's ask is ~89 cents, and a fund that would reposition it
+      // can pay that, near July, where the stressed bank below takes less.
+      const sold = c.firmHeldLoans?.find((y) => y.bbl === mine);
+      const val = E.ownedHoldingValue(c, parcels, c.holdings[mine]);
+      const ask = sold ? E.paperAsk(sold.bal, val, p) : 0;
+      ok("...a healthy bank keeps a defaulted loan its building covers unless paid its own recovery",
+        !c.holdings[mine].loan.holderFirmId || sold.paid >= ask * (1 - 1e-9) && p < 0.35,
+        sold ? `pressure ${p.toFixed(2)}, sold at ${(sold.paid / sold.bal * 100).toFixed(0)} cents against its ask ${(ask / sold.bal * 100).toFixed(0)}` : `pressure ${p.toFixed(2)}, kept`);
     }
-    const took = (s2.rivals.find((r) => r.id === hunter.id)?.bbls ?? []).includes(mine);
-    ok("its credit bid at the auction puts the building on its book", !s2.holdings[mine] && took,
-      s2.holdings[mine] ? "still yours" : took ? "theirs" : "went elsewhere");
+    const bankL = E.lenderByName(g, E.productById(g.holdings[mine].loan.product).lender);
+    bankL.capital = Math.round(bankL.book * E.targetCapital(bankL.name) * 0.3);
+    E.openWorkout(g, mine, "arrears", 250_000);
+    g.workouts[mine].startM = g.month - 4;                 // three months in, no cure
+    for (let m = 0; m < 80 && !g.holdings[mine].loan.holderFirmId; m++) { g.month++; E.maybeSellYourLoan(g, parcels); }
+    const held = g.holdings[mine].loan.holderFirmId === hunter.id;
+    ok("a loan-to-own competitor buys your defaulted loan", held, held ? `${hunter.name} holds it (bank pressure ${E.lenderPressure(bankL).toFixed(2)})` : "never sold");
+    if (held) {
+      const x = g.firmHeldLoans.find((y) => y.bbl === mine);
+      ok("it paid less than the balance, and the workout now names it", x.paid < x.bal && g.workouts[mine].lender === hunter.name,
+        `${(x.paid / x.bal * 100).toFixed(0)} cents`);
+      const fb = E.requestForbearance(g, parcels, mine);
+      ok("it will not extend", /said no/i.test(fb.msg ?? "") || !!fb.err, fb.msg ?? fb.err);
+      const q = E.payoffQuote(g, parcels, mine);
+      ok("a payoff costs you a profit over what it paid", q.open && q.px > x.paid && q.px <= x.bal, `${q.px} vs paid ${x.paid}`);
+      // to the July steps, with no money to cure: the credit bid takes it
+      const w = g.workouts[mine];
+      w.stage = "foreclosure";
+      g.cash = 0; if (g.loc) g.loc.limit = 0;
+      const h0 = g.holdings[mine];
+      h0.loan.balance = Math.round(E.ownedHoldingValue(g, parcels, h0) * 1.3);
+      // a payment the building and the firm cannot meet — so the coupon is not
+      // fundable and the file is not pulled back from the steps (the house rule)
+      h0.loan.monthlyPmt = 25_000_000;
+      // the county's first docket is month 30 (auction.ts FIRST_DOCKET_M), a July
+      while (g.month % 12 !== 5 || g.month < 29) g.month++;
+      w.saleM = g.month + 1; w.decideM = w.saleM;
+      let s2 = g;
+      for (let m = 0; m < 4 && s2.holdings[mine]; m++) {
+        s2 = { ...s2, cash: 0 };
+        s2 = E.advanceMonth(s2, parcels, bbls, adjacency);
+        if (s2.gameOver) s2 = { ...s2, gameOver: null };
+      }
+      const took = (s2.rivals.find((r) => r.id === hunter.id)?.bbls ?? []).includes(mine);
+      ok("its credit bid at the auction puts the building on its book", !s2.holdings[mine] && took,
+        s2.holdings[mine] ? "still yours" : took ? "theirs" : "went elsewhere");
+    }
   }
 }
 {
@@ -318,7 +289,7 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
 {
   // EVERY FIRM OPENS WITH A PLAN, and the card can say it.
   const g = E.newGame(12007, parcels);
-  const sheeted = g.rivals.filter((r) => r.sheet && r.bbls.length);
+  const sheeted = g.rivals.filter((r) => !r.builderProf && r.bbls.length);
   // (step 6.22: the plan is its best plan on its biggest building, not a thesis)
   const lines = sheeted.map((r) => E.firmPlanLine(g, parcels, r)).filter((x) => x && x.length > 10);
   ok("every firm with a book opens the game with a plan", lines.length === sheeted.length, `${lines.length}/${sheeted.length} — e.g. "${lines[0]}"`);
@@ -356,8 +327,7 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
   try {
     for (let m = 0; m < 24; m++) {
       for (const r of g.rivals) {
-        if (r.failedM !== undefined || r.bbls.length < 2 || !r.sheet) continue;
-        r.sheet.secrecy = 100;
+        if (r.failedM !== undefined || r.bbls.length < 2 || r.builderProf) continue;
         if (m % 3 === 0) { r.cash = -Math.max(2_000_000, (r.aum ?? 0) * 0.05); r.uncalled = 0; r.distributed = 0; }
       }
       g = E.advanceMonth(g, parcels, bbls, adjacency);

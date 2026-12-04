@@ -33,7 +33,7 @@
  *               dollar a year paid while the life lasts (single, joint, or
  *               last survivor), memoized by whole age, sex and δ to 1 bp.
  */
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 
 export type Sex = "m" | "f";
 

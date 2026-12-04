@@ -242,14 +242,14 @@ for (const r of nulls.slice(0, 3)) {
   }
   const born = r.firms.length, died = r.firms.filter((f) => f.diedM !== null).length;
   const survivors = r.firms.filter((f) => f.diedM === null && f.bornM <= 12);
-  say(`  ${born} firms existed, ${died} died. Survived the whole century from year 1: ${survivors.length ? survivors.map((f) => `${f.name} (${f.style})`).join(", ") : "none"}`);
+  say(`  ${born} firms existed, ${died} died. Survived the whole century from year 1: ${survivors.length ? survivors.map((f) => `${f.name} (${f.capital})`).join(", ") : "none"}`);
 }
 // aggregate: does style predict survival?
 const byStyle = new Map();
 for (const r of runs) for (const f of r.firms) {
-  const e = byStyle.get(f.style) ?? { n: 0, died: 0, peak: [], life: [] };
+  const e = byStyle.get(f.capital) ?? { n: 0, died: 0, peak: [], life: [] };
   e.n++; if (f.diedM !== null) { e.died++; e.life.push(f.diedM - f.bornM); }
-  e.peak.push(f.peakAum); byStyle.set(f.style, e);
+  e.peak.push(f.peakAum); byStyle.set(f.capital, e);
 }
 say(`\nSTYLE vs SURVIVAL, all ${runs.length} centuries:`);
 say(`style          firms   died    death rate   median peak AUM   median lifespan if it died`);

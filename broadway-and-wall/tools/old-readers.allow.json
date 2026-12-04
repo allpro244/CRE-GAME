@@ -56,8 +56,8 @@
   },
   {
    "name": [".profile", ".style"],
-   "files": ["src/engine/mindMigrate.ts", "test/save-firm-minds.mjs"],
-   "reason": "The save migration's frozen legacy read (step 10.03): an OLD SAVE's raw profile/style strings, read once on load to know what the record was cast as before its mind is checked against its facts, and the fixture that writes them. Kept by design until the strip (10.26) deletes the fields; the live code never reads them here."
+   "files": ["src/engine/mindMigrate.ts", "test/save-firm-minds.mjs", "src/engine/save.ts"],
+   "reason": "The save migration's frozen legacy read (step 10.03): an OLD SAVE's raw profile/style strings, read once on load to know what the record was cast as before its mind is checked against its facts, and the fixture that writes them. Kept by design until the strip (10.26) deletes the fields; the live code never reads them here. The strip itself (save.ts stripOldFirmFields, 10.26) reads a pre-strip take-private record's raw style once, to keep its kind of money, and deletes it."
   }
  ]
 }

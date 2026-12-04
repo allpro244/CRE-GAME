@@ -38,7 +38,8 @@ import { FIELDS, rivalCapitalMult, type FieldChoice, type RivalCapital } from ".
 import { coreFlowFactors, firstCloseMultiple, proRataFill, recordAndStreet, recordReturn, streetReturn, successorMultiple } from "./fundSize";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle, DeedResult } from "./types";
+import type { BuiltClass, Condition, DevUse, GameState, Holding, Listing, Rival, DeedResult } from "./types";
+import { legacySource, type LegacyStyle } from "./mindMigrate";
 import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, planSpec } from "./types";
 import { closeRecord, closeRecordMonth, deadRecordMonth, navOf, noteFlow, openRecord } from "./firmRecord";
 /** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
@@ -76,7 +77,6 @@ import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve 
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt, originationCost } from "./rivalDebt";
-import { paramsFrom, sheetFromStyle, type Params, type StyleRow, type ProfileId, type Sheet } from "./competitorTraits";
 import { noteConcession, pFail, psaFailRate, sellerKeyOf } from "./acquire";
 import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
 
@@ -105,7 +105,10 @@ import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, pool
 //
 // The cap stays at ten million. Nobody starts meaningfully bigger than you —
 // what the big ones end up owning, they earn inside the sim.
-const FIRMS: { name: string; style: RivalStyle; equity: number; ltv: number; profile?: ProfileId }[] = [
+// Each row's `style` and `profile` are the legacy words its kind of money is
+// read off (mindMigrate.ts legacySource, the frozen reading) — roster data, not
+// a field any firm carries (step 10.26).
+const FIRMS: { name: string; style: LegacyStyle; equity: number; ltv: number; profile?: string }[] = [
   // --- the establishment: patient money, low leverage, never a forced seller
   { name: "Calloway & Reed", style: "family", equity: 7_000_000, ltv: 0.32 },
   { name: "Harbor Point Partners", style: "core", equity: 9_000_000, ltv: 0.52 },
@@ -176,88 +179,6 @@ const FIRMS: { name: string; style: RivalStyle; equity: number; ltv: number; pro
   { name: "Mulberry Street Associates", style: "family", equity: 3_000_000, ltv: 0.45, profile: "neighbourhood" },
   { name: "Dovecote Properties", style: "family", equity: 2_700_000, ltv: 0.40, profile: "neighbourhood" },
 ];
-
-// What each kind of firm is FOR. These are the only behavioural differences,
-// and every one of them is a real distinction between real shops.
-const STYLE: Record<RivalStyle, StyleRow & {
-  appetite: number;       // how often they are in the market at all
-  procyclical: number;    // how much the credit window moves that appetite
-  maxLtv: number;         // where they stop, or refuse to
-  classes: string[] | null;
-  patience: number;       // how far above appraisal they will chase a deal
-  /**
-   * TARGET HOLD, IN MONTHS, and 0 means forever. This is the field that makes
-   * a personality a personality rather than a leverage setting: a merchant
-   * builder and a family office can want the same building for opposite
-   * reasons and be on opposite sides of the trade three years later.
-   */
-  holdM: number;
-  /**
-   * WHICH WAY THE CREDIT WINDOW MOVES THEM. Almost everyone buys more when
-   * money is cheap. A vulture buys when it is gone, and a family office quietly
-   * buys the things nobody else can finance. Negative inverts `procyclical`.
-   */
-  contra: number;
-  /** how far they will chase a DISTRESSED listing specifically */
-  distressBias: number;
-}> = {
-  // Family money holds for a generation, not forever — estate planning, divorce, and
-  // rebalancing put deeds on the tape. holdM: 0 used to mean "never sells",
-  // and the century tape implied an 84-year average hold.
-  family:        { appetite: 0.30, procyclical: 0.5, maxLtv: 0.50, classes: null, patience: 1.02, holdM: 300, contra: 0.25, distressBias: 1.1 },
-  // institutional money: steady, disciplined, buys stabilised income — in
-  // every major class. Industrial is the largest single property type in the
-  // core funds' own index, with apartments, office and retail behind it
-  // [S: NCREIF Fund Index ODCE property-type weights, 2023: industrial ~34%,
-  // apartments ~29%, office ~18%, retail ~10%]. Office and flats only left
-  // every let industrial building and shop to developers at their 10-14%
-  // yields (F21, 2026-11-29: no core, REIT or foreign firm could enter the
-  // room, so the best bid on a fully let building was ~60% of its appraisal).
-  core:          { appetite: 0.75, procyclical: 1.0, maxLtv: 0.65, classes: ["office", "multifamily", "industrial", "retail"], patience: 1.06, holdM: 168, contra: 0, distressBias: 0.7 },
-  // the ones who win the last three years of every cycle and lose the next one
-  opportunistic: { appetite: 1.25, procyclical: 1.9, maxLtv: 0.88, classes: null, patience: 1.16, holdM: 72, contra: 0, distressBias: 1.4 },
-  // buys dirt and puts buildings on it; the city's growth is partly theirs
-  developer:     { appetite: 0.85, procyclical: 1.5, maxLtv: 0.78, classes: ["land", "industrial", "retail"], patience: 1.10, holdM: 120, contra: 0, distressBias: 0.9 },
-
-  // --- and the seven the street was missing ---------------------------------
-
-  // MERCHANT BUILDER. Builds to sell — the fee is in the delivery, not the
-  // hold, and a merchant who is still holding a building at year four has made
-  // a mistake and knows it. Buys land, almost nothing else.
-  // holdM trimmed from 42→36 / 60→48 so the tape is not an 84-year average hold.
-  merchant:      { appetite: 0.55, procyclical: 1.7, maxLtv: 0.80, classes: ["land"], patience: 1.08, holdM: 36, contra: 0, distressBias: 0.6 },
-  // LOCAL PRIVATE EQUITY, on an IRR clock. Buy something tired, fix it, exit by
-  // year five, because an IRR is a function of TIME and the fund has a life.
-  // The clock is the whole personality: they will sell a good building into a
-  // bad market because the deadline does not care what the market is doing.
-  pe:            { appetite: 1.05, procyclical: 1.4, maxLtv: 0.75, classes: null, patience: 1.12, holdM: 48, contra: 0, distressBias: 1.2 },
-  // LISTED REIT. Has to keep paying the dividend, which means it is never
-  // out of the market and never truly patient — it must keep the yield up and
-  // it cannot cut distributions without being punished for it.
-  // [S: Nareit sector classification: industrial, retail, residential and office REITs; industrial is among the largest listed sectors]
-  reit:          { appetite: 0.95, procyclical: 1.1, maxLtv: 0.58, classes: ["office", "retail", "multifamily", "industrial"], patience: 1.05, holdM: 240, contra: 0, distressBias: 0.8 },
-  // VULTURE. Dormant in a boom and ravenous in a bust — the only firm on this
-  // street whose appetite RISES as credit closes, which is what makes a
-  // receiver's book contested even in the worst year.
-  // contra was -1.6: the sign every reader (`+ contra × (1 − ci)`) takes as
-  // "buys less when credit shuts". A vulture is the other way round.
-  vulture:       { appetite: 0.65, procyclical: 0.4, maxLtv: 0.60, classes: null, patience: 1.03, holdM: 96, contra: 1.6, distressBias: 2.6 },
-  // OWNER-OCCUPIER. A company buying its own premises. It does not price the
-  // building off a cap rate and it never sells, so every deed it takes leaves
-  // the market permanently — which is exactly what a corporate headquarters
-  // purchase does to a submarket's available stock.
-  owneruser:     { appetite: 0.35, procyclical: 0.7, maxLtv: 0.55, classes: ["office", "industrial"], patience: 1.20, holdM: 0, contra: 0.2, distressBias: 0.5 },
-  // Offshore capital repatriates on a long clock — not never.
-  // [S: AFIRE International Investor Survey: industrial and multifamily the most-favoured US types for cross-border capital]
-  foreign:       { appetite: 0.50, procyclical: 1.3, maxLtv: 0.35, classes: ["office", "multifamily", "industrial"], patience: 1.28, holdM: 216, contra: 0, distressBias: 0.4 },
-  // THE MILKER. Buys the worst stock at the worst prices and spends nothing on
-  // it, which works for years and then does not. When the milking stops they
-  // dump — a twelve-year hold, not a forever husk.
-  slumlord:      { appetite: 0.70, procyclical: 0.9, maxLtv: 0.72, classes: ["multifamily", "retail", "industrial"], patience: 0.96, holdM: 144, contra: 0.3, distressBias: 1.8 },
-};
-
-/** The style table, for modules that need to read a firm's temperament. */
-export const STYLE_OF = (k: RivalStyle) => BASE[k];
 
 const RATE_SPREAD = 1.9;   // what a firm of this size pays over the index
 
@@ -405,7 +326,7 @@ export function firmHurdle(s: GameState, r: Rival, plan: StartPlan, use: DevUse,
  * classes builds any use; one whose mandate lists only standing classes
  * builds those. Mixed use leads with its flats, as the lean reads it.
  */
-export function buildsUse(s: Pick<GameState, "seed" | "month">, r: Rival, use: DevUse): boolean {
+export function boxBuilds(s: Pick<GameState, "seed" | "month">, r: Rival, use: DevUse): boolean {
   const k = use === "mixed" ? "multifamily" : use;
   // THE MANDATE'S BOX (step 10.05; firmMind.ts CAPITAL `box`), not the trait
   // sheet's class list. An occupier's premises are the classes a company
@@ -421,7 +342,7 @@ export function firmWouldBuild(s: GameState, r: Rival, plan: StartPlan, use: Dev
   // ITS MANDATE BUILDS (mind.build, the CAPITAL row: step 10.14b)
   if (!buildsAtAll(s, r)) return false;
   if (!financeable && !buildsWithoutBank(s, r)) return false;
-  if (!buildsUse(s, r, use)) return false;
+  if (!boxBuilds(s, r, use)) return false;
   return firmHurdle(s, r, plan, use) >= 1;
 }
 /**
@@ -459,7 +380,7 @@ export function streetRead(
   for (const r of livingRivals(s)) {
     if (!buildsAtAll(s, r)) continue;
     if (!financeable && !buildsWithoutBank(s, r)) continue;
-    if (!buildsUse(s, r, use)) continue;
+    if (!boxBuilds(s, r, use)) continue;
     // ONLY BUILDERS WHO CAN TAKE A JOB THIS MONTH (2026-10-10). This read
     // every living firm's margin, including firms at their live-job limit,
     // in arrears or out of cash. A site cleared on their numbers, nobody
@@ -1140,8 +1061,8 @@ export function claimJob(
   const runners = [only].filter((r) => {
     // THE SCHEME HOLDS A PLACE IN ITS DEVELOPMENT TEAM from the commitment
     // (step 7 PR 7.10): a firm with a team is not held to a jobs cap besides
-    // (paramsOf jobs); one without keeps its sheet's Capacity.
-    if (!teamFor(s, r) && !r.builderProf && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
+    // (step 10.26: the trait sheet's jobs count went with the sheet; a firm
+    // with no team is held by its money, canCarryAnother).
     // ...AND BUYS THE SITE WITH A FREE PLACE IN ITS TEAM, as it buys a lot on
     // the tape (propmarket.ts landBidRound): seed 12007, months 1-120, the
     // player idle, O'Hare & Daughters (two deals a year) took a third site
@@ -1164,9 +1085,9 @@ export function claimJob(
     // investors were not there to be had this year, is held by the pool.
     if (!funded && !(deal.short && fits(deal.g0))) return false;
     // THE SITE HAS TO SUIT THE BUILDER: what it may put up is its mandate's
-    // box (buildsUse, step 10.13c), not the trait sheet's site taste; whether
+    // box (boxBuilds, step 10.13c), not the trait sheet's site taste; whether
     // the site is worth it is the scheme's own number, already decided.
-    if (!buildsUse(s, r, use)) return false;
+    if (!boxBuilds(s, r, use)) return false;
     if (!funded) { poolBound = true; return false; }
     return true;
   });
@@ -1813,8 +1734,8 @@ export function jobDelivered(s: GameState, parcels: ParcelTable, bbl: string, fi
  */
 function frameBid(s: GameState, r: Rival, j: NonNullable<GameState["cityJobs"]>[number], rec: ParcelRecord): number {
   // Finishing a frame is building it: a firm bids only for one it would put up
-  // itself (buildsUse), at the margin it builds that use at.
-  if (!buildsUse(s, r, j.use as DevUse)) return 0;
+  // itself (boxBuilds), at the margin it builds that use at.
+  if (!boxBuilds(s, r, j.use as DevUse)) return 0;
   const floors = Math.max(1, j.floors || 1);
   const pf = developmentProForma(rec, s.econ, {
     use: j.use as DevUse, floors, coverage: Math.min(1, j.sf / Math.max(1, rec.lotArea * floors)),
@@ -2040,7 +1961,7 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       // FOUNDED, NOT CAST (step 10.25): the firm is its kind of money and its
       // mind is founded from that row (firmMind.ts foundMind). No profile, no
       // trait sheet, no rules.
-      const r: Rival = { id: `r${out.length + i}`, name: names[i], style: legacyStyleOf(kind), capital: kind, cash: 0, bbls: [], debt: 0, targetLtv: 0, bornM: 0, basis: 0 };
+      const r: Rival = { id: `r${out.length + i}`, name: names[i], capital: kind, cash: 0, bbls: [], debt: 0, targetLtv: 0, bornM: 0, basis: 0 };
       // A REIT is its sector's REIT, and a private owner-operator runs its own
       // line: the class it was dealt [S: Nareit's sector classification; the
       // 2b design (d), "a private operator runs its line"]. Every other kind's
@@ -2117,20 +2038,6 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
  */
 export const openingProbe: { on: boolean; last?: { target: TownTarget; seats: Record<FirmKind, number>; party: Record<string, string>; builders0: number } } = { on: false };
 
-/**
- * THE STYLE WORD A KIND OF MONEY CARRIES, for the readers that still key on
- * Rival.style until step 10.26 deletes it: the inverse of the legacy
- * style-to-capital reading (mindMigrate.ts LEGACY_STYLE) [D]. Behaviour reads
- * the mind; nothing decides on this.
- */
-const LEGACY_STYLE_OF: Record<CapitalSource, RivalStyle> = {
-  pension_sma: "core", core_open_end: "core", reit_listed: "reit", reit_nontraded: "reit",
-  value_add_fund: "pe", opportunity_fund: "opportunistic", family_office: "family", syndicator: "pe",
-  private_operator: "slumlord", owner_user: "owneruser", merchant_builder: "merchant", developer_owner: "developer",
-  land_fund: "pe", cross_border: "foreign",
-};
-export const legacyStyleOf = (c: CapitalSource): RivalStyle => LEGACY_STYLE_OF[c];
-
 /** A pension account or an insurer's is named as one (firmMind.ts SMA_NAME reads these). */
 const PENSION_HOUSES = ["Mutual Life", "Employees' Pension Fund", "Assurance"];
 /** A REIT is a trust by law (26 U.S.C. 856), and is named as one. */
@@ -2142,8 +2049,8 @@ const REIT_HOUSES = ["Realty Trust", "Property Trust", "Income Trust"];
  * then names coined from the town's surnames.
  */
 function kindNames(s: GameState, kind: CapitalSource, n: number, used: Set<string>): string[] {
-  const ofKind = (xs: { name: string; style: RivalStyle; profile?: ProfileId }[]) => xs
-    .filter((f) => !used.has(f.name) && sourceOf(f) === kind).map((f) => f.name)
+  const ofKind = (xs: { name: string; style: LegacyStyle; profile?: string }[]) => xs
+    .filter((f) => !used.has(f.name) && legacySource(f) === kind).map((f) => f.name)
     .sort((a, b) => founding(s, a, "seat") - founding(s, b, "seat"));
   const names = [...ofKind(FIRMS), ...ofKind(NEW_FIRMS)].slice(0, n);
   names.forEach((x) => used.add(x));
@@ -2366,30 +2273,6 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
 
 
 /**
- * THE STYLE ROWS, WHOLE. Every table above is keyed on the style; a firm's
- * parameters are one row of each. Built once — the bit-identical path hands
- * back exactly these objects.
- */
-const BASE: Record<RivalStyle, Params> = Object.fromEntries(
-  (Object.keys(STYLE) as RivalStyle[]).map((k) => [k, {
-    ...STYLE[k],
-    // whether a firm builds is its mind's (mind.build, step 10.14b); unread here [M]
-    build: 0,
-    // The legacy roster's job cap is its financial capacity (`canCarryAnother`);
-    // the count only binds a firm with a sheet, through its Capacity trait.
-    jobs: 99,
-  }]),
-) as Record<RivalStyle, Params>;
-
-/** The legacy row for a style — what a firm with no sheet acts on. */
-export const styleParams = (style: RivalStyle): Params => BASE[style];
-
-/**
- * WHAT THIS FIRM ACTS ON. A firm with a trait sheet (COMPETITORS_PLAN.md §2)
- * reads every parameter through it; a firm without one reads its style row,
- * unchanged. Every decision site in this file goes through here.
- */
-/**
  * THE LEVERAGE ITS MANDATE ALLOWS AND AIMS AT (step 6.13): its kind of
  * money's ceiling (mind.ltvMax, the CAPITAL rows' top [S: NCREIF/ODCE
  * leverage limits, REIT and fund LPA caps, firmMind.ts]) and its own target
@@ -2429,10 +2312,6 @@ export function foundedLtv(s: Pick<GameState, "seed">, id: string, kind: Capital
   const ltv = capitalRow(kind).ltv;
   return +(ltv[0] + (ltv[1] - ltv[0]) * founding(s, id, "ltv")).toFixed(3);
 }
-export function paramsOf(r: Rival): Params {
-  return paramsFrom(r.sheet, r.rules, BASE[r.style]);
-}
-
 /**
  * WHERE A FIRM'S BOOK SITS, by district and block — read once a month per
  * firm, because every listing on the tape asks it of every firm.
@@ -2454,15 +2333,6 @@ export function bookOf(s: GameState, parcels: ParcelTable, r: Rival) {
   return out;
 }
 
-
-/**
- * THE SHEET A VIEWER READS. A firm with a stored sheet shows it; a legacy firm
- * shows the numbers its style row actually acts on (`sheetFromStyle`). Display
- * only — behaviour reads `paramsOf`, so showing a number cannot move anything.
- */
-export function sheetOf(r: Rival): Sheet {
-  return r.sheet ?? sheetFromStyle(BASE[r.style]);
-}
 
 /**
  * WHEN THE NEXT BALLOON ON THIS BUILDING LANDS — the same clock
@@ -3438,7 +3308,7 @@ function buildOwnerIx(rs: Rival[]): OwnerIx {
 // are still there and somebody always raises a fund to buy them — a city that
 // loses three shops over a century and never gains one is not a city, it is a
 // slow liquidation.
-const NEW_FIRMS: { name: string; style: RivalStyle }[] = [
+const NEW_FIRMS: { name: string; style: LegacyStyle }[] = [
   { name: "Northgate Partners", style: "opportunistic" },
   { name: "Sable & Hale", style: "core" },
   { name: "Drydock Holdings", style: "merchant" },
@@ -3708,12 +3578,6 @@ export function firmEntryPitch(s: GameState): {
   // product at DEPLOY_YR a shop, less the shops standing.
   const slots = Math.max(0, traded / DEPLOY_YR - firms);
   return { leverage, product, thin, pitch, traded, firms, slots, distress };
-}
-
-function styleFromFounderRole(role: FounderBid["role"]): RivalStyle {
-  if (role === "construction") return "developer";
-  if (role === "leasing") return "opportunistic";
-  return "pe";
 }
 
 function firmNameFromFounder(s: GameState, stem: string, used: Set<string>): string {
@@ -4305,13 +4169,11 @@ function maybeNewFirm(s: GameState) {
 
   const used = new Set((s.rivals ?? []).map((r) => r.name));
   let name: string;
-  let style: RivalStyle;
   let spawnedFrom: Rival["spawnedFrom"] | undefined;
 
   if (founder) {
     s.founderBids = bids.filter((_, i) => i !== readyIdx);
     name = firmNameFromFounder(s, founder.stem ?? founder.name ?? "", used);
-    style = styleFromFounderRole(founder.role);
     spawnedFrom = {
       firmId: founder.fromFirmId,
       firmName: founder.fromFirmName,
@@ -4319,7 +4181,6 @@ function maybeNewFirm(s: GameState) {
   } else {
     // its name and style are its kind's, once the raise has said what it is (below)
     name = "";
-    style = "pe";
   }
 
   // A NEW FUND IS A NEW FUND. This used to scale the raise by aggregate street
@@ -4375,7 +4236,7 @@ function maybeNewFirm(s: GameState) {
   const id = `r${s.rivals.length}`;
   // Its name: the first unused house of its kind in this town's order (kindNames), as the opening names its seats.
   // Founded from its kind of money (step 10.25): no profile is cast.
-  if (!founder) { name = kindNames(s, kind, 1, used)[0]; style = legacyStyleOf(kind); }
+  if (!founder) { name = kindNames(s, kind, 1, used)[0]; }
   // ITS LEVERAGE IS ITS KIND'S, at its own place in the range (foundedLtv).
   // It was the median of the living firms of its style (peerLtv), under the
   // profile's ceiling.
@@ -4408,7 +4269,7 @@ function maybeNewFirm(s: GameState) {
   // it becomes cash only through callCapital. Handing both as spendable money
   // made every new fund 30–50% overcapitalised on day one.
   s.rivals.push({
-    id, name, style, capital: kind,
+    id, name, capital: kind,
     cash: equity - uncalled, debt: 0, bbls: [], targetLtv: ltv, bornM: s.month,
     uncalled, fundSize: equity, fundDeployed: 0,
     spawnedFrom,
@@ -4512,7 +4373,7 @@ function tickForeignMoney(s: GameState) {
   const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   const id = `r${s.rivals.length}`;
   // money raised abroad to buy here is cross-border money (step 2b PR4), levered at its kind's founded place
-  s.rivals.push({ id, name, style: "foreign", capital: "cross_border", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: foundedLtv(s, id, "cross_border"), bornM: s.month, uncalled, wave: true });
+  s.rivals.push({ id, name, capital: "cross_border", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: foundedLtv(s, id, "cross_border"), bornM: s.month, uncalled, wave: true });
   const born = s.rivals[s.rivals.length - 1];
   mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
@@ -4606,7 +4467,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   const id = `r${s.rivals.length}`;
   // a land fund by mandate (firmMind CAPITAL land_fund), at its kind's founded leverage (step 10.25: no profile is cast)
-  s.rivals.push({ id, name, style: legacyStyleOf("land_fund"), capital: "land_fund", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: foundedLtv(s, id, "land_fund"), bornM: s.month, uncalled });
+  s.rivals.push({ id, name, capital: "land_fund", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: foundedLtv(s, id, "land_fund"), bornM: s.month, uncalled });
   const born = s.rivals[s.rivals.length - 1];
   mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
@@ -5716,7 +5577,7 @@ export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival,
 
 /**
  * WHETHER A FIRM UNDER PRESSURE RINGS YOU FIRST, AND AT WHAT. listUnderDuress
- * acts on this and test/competitors.mjs checks it, so the decision and the
+ * acts on this and test/firm-mind.mjs checks it, so the decision and the
  * check of it are one function, not two copies of a formula.
  *
  * PRICED ON THE DEED THAT CONVEYS, not the firm's class-model mark. The
@@ -5818,7 +5679,7 @@ export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: s
 }
 
 /**
- * TEST HOOKS (test/competitors.mjs, test/empty-room.mjs): each ring decision
+ * TEST HOOKS (test/firm-mind.mjs, test/empty-room.mjs): each ring decision
  * as listUnderDuress took it, with the listing it put up (`seen`), and each
  * building marketAssetToRaise weighed, with the offer and what the sale would
  * net (`weighed`, and the one it listed), so a check reads the decision the
@@ -6548,7 +6409,7 @@ export function listForcedExit(
     s.news.unshift({
       q: s.month, kind: "deal",
       text: `${r.name} has put ${rec.address} on the market. `
-        + (r.style === "merchant"
+        + (sourceOf(r) === "merchant_builder"
           ? "Merchant builder exit."
           : `Fund-life sale after ${Math.round((s.month - (r.heldSince?.[bbl] ?? 0)) / 12)} years`
             + `${cycleDown(s.econ) > 0.5 ? ", into a weak market" : ""}.`),
@@ -7559,11 +7420,6 @@ export function deployDiscountPp(s: GameState, r: Rival): number {
 export const landBanker = (s: Pick<GameState, "seed" | "month">, r: Rival) => mindOf(s, r).box.land === "to_bank";
 /** A firm that builds: its mandate has a build mode (firmMind CAPITAL `build`) [D]. */
 export const buildsByMandate = (s: Pick<GameState, "seed" | "month">, r: Rival) => mindOf(s, r).build !== "none";
-/** How hard a firm hunts, and how the credit window moves it — for the off-market desk. */
-export function styleHunt(r: Rival): { appetite: number; procyclical: number; contra: number } {
-  const st = paramsOf(r);
-  return { appetite: st.appetite, procyclical: st.procyclical, contra: st.contra };
-}
 
 /**
  * WHAT A FIRM NEEDS AT THE TABLE, AND WHERE IT COMES FROM. The equity over
@@ -8848,7 +8704,7 @@ export const streetDebtRatePct = (s: GameState) => s.econ.indexRate + RATE_SPREA
  * firm's own place in it), and a mandate with no planned exit (null) has no
  * clock (0). It was the trait sheet's Hold mapped to 12-300 months.
  */
-export function holdClockM(s: Pick<GameState, "seed" | "month">, r: Rival): number {
+export function plannedHoldM(s: Pick<GameState, "seed" | "month">, r: Rival): number {
   const m = mindOf(s, r);
   if (m.horizon.kind === "closed_end" || m.holdYears === null) return 0;
   return 12 * m.holdYears;

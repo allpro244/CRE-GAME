@@ -28,7 +28,7 @@ function report(label, rounds) {
     ns.push(r.bids.length);
     for (const b of r.bids) {
       gaps.push(Math.min(b.max, b.afford ?? b.max) / b.bid - 1);
-      styles[b.r.style] = (styles[b.r.style] ?? 0) + 1;
+      styles[b.r.capital] = (styles[b.r.capital] ?? 0) + 1;
     }
     if (r.bids.length >= 2) { const mx = r.bids.map((b) => b.max); spreads.push(Math.max(...mx) / Math.min(...mx) - 1); }
   }

@@ -23,7 +23,7 @@
 // anything yet; the firm's card shows it. Steps 3-6 move the decisions onto
 // it (the plan library, bids, negotiation, the firm's month) and step 10
 // removes the trait sheet and the style tables it replaces.
-import type { BuiltClass, GameState, Rival, RivalStyle } from "./types";
+import type { BuiltClass, GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
 import { hash01 } from "./hash";
 import { normCdf } from "./negotiation";
@@ -290,35 +290,10 @@ export const poolOf = (c: CapitalSource): CapitalPool => CAPITAL[c].pool;
  */
 const GC_FEE: [number, number] = [0.03, 0.06];
 
-// ------------------------------------------- the roster today, as businesses
-
-/**
- * WHAT EACH OF TODAY'S FIRMS IS, read off what it was cast as (its profile,
- * or its style). Each named profile is a real kind of shop, and this is the
- * kind of money that runs one. A REIT profile also fixes its sector.
- */
-const PROFILE_SOURCE: Partial<Record<string, CapitalSource>> = {
-  trophy: "developer_owner", ego: "developer_owner", merchant: "merchant_builder", industrialEdge: "developer_owner",
-  rentalBuilder: "developer_owner", placemaker: "developer_owner", assembler: "merchant_builder", bts: "developer_owner",
-  converter: "opportunity_fund", core: "core_open_end", officeReit: "reit_listed", retailReit: "reit_listed",
-  residentialReit: "reit_listed", industrialReit: "reit_listed", dynasty: "family_office", foreignTrophy: "cross_border",
-  ownerUser: "owner_user", highStreet: "core_open_end", netLease: "core_open_end", neighbourhood: "family_office",
-  expander: "owner_user", vulture: "opportunity_fund", loanToOwn: "opportunity_fund", flipper: "value_add_fund",
-  valueAdd: "value_add_fund", contrarian: "core_open_end", landBanker: "land_fund", raider: "opportunity_fund",
-  slumlord: "private_operator", preservationist: "family_office", spinout: "value_add_fund",
-};
-const STYLE_SOURCE: Record<RivalStyle, CapitalSource> = {
-  core: "core_open_end", opportunistic: "opportunity_fund", developer: "developer_owner", family: "family_office",
-  merchant: "merchant_builder", pe: "value_add_fund", reit: "reit_listed", vulture: "opportunity_fund",
-  owneruser: "owner_user", foreign: "cross_border", slumlord: "private_operator",
-};
-const PROFILE_CLASSES: Partial<Record<string, BuiltClass[]>> = {
-  officeReit: ["office"], retailReit: ["retail"], residentialReit: ["multifamily"], industrialReit: ["industrial"],
-  industrialEdge: ["industrial"], rentalBuilder: ["multifamily"], highStreet: ["retail"], netLease: ["retail", "industrial", "office"],
-  slumlord: ["multifamily", "retail"],
-};
 /** An insurer or a pension fund by name is a separate account, not a commingled fund. */
 export const SMA_NAME = /\b(Mutual|Life|Assurance|Pension|Insurance|Employees)\b/;
+/** An institution's money by its name: an insurer's or a pension's separate account, else an open-end core fund. */
+export const institutionSource = (name: string): CapitalSource => (SMA_NAME.test(name) ? "pension_sma" : "core_open_end");
 
 // ---------------------------------------------------------------- founding
 
@@ -332,17 +307,14 @@ const lerp = (u: number, [lo, hi]: [number, number]) => lo + (hi - lo) * u;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /**
- * The capital source a firm runs on: the one it was dealt as (Rival.capital),
- * else what today's roster reads as from its profile or style.
+ * The capital source a firm runs on: the kind of money it was founded as
+ * (Rival.capital), else its mind's. Every firm is founded with one (step
+ * 10.25), and an old save's is set on load from what it was cast as
+ * (save.ts stripOldFirmFields, through mindMigrate.ts legacySource), so the
+ * last fallback is only a hand-built record's.
  */
-export function sourceOf(r: Pick<Rival, "style" | "profile" | "name" | "builderProf" | "capital">): CapitalSource {
-  if (r.capital) return r.capital;
-  if (r.profile && PROFILE_SOURCE[r.profile]) {
-    const c = PROFILE_SOURCE[r.profile]!;
-    return c === "core_open_end" && SMA_NAME.test(r.name) ? "pension_sma" : c;
-  }
-  const c = STYLE_SOURCE[r.style] ?? "private_operator";
-  return c === "core_open_end" && SMA_NAME.test(r.name) ? "pension_sma" : c;
+export function sourceOf(r: Pick<Rival, "capital"> & { mind?: Pick<FirmMind, "capital"> }): CapitalSource {
+  return r.capital ?? r.mind?.capital ?? "private_operator";
 }
 
 /**
@@ -365,8 +337,8 @@ export function foundMind(s: Pick<GameState, "seed" | "month">, r: Rival): FirmM
   const row = CAPITAL[capital];
   const u = (k: string) => mindFlat.on ? 0.5 : founding(s, r.id, k);
   const dealtLtv = mindFlat.on ? undefined : r.targetLtv;
-  // the classes it was dealt (a REIT's sector), else its profile's
-  const classes = r.classes?.slice() ?? (r.profile && PROFILE_CLASSES[r.profile]) ?? null;
+  // the classes it was dealt (a REIT's sector, an operator's line), else every class its plans admit
+  const classes = r.classes?.slice() ?? null;
   const ownCrews = row.build === "to_sell" || row.build === "to_hold";
   return {
     v: 2,

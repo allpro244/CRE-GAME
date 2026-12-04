@@ -37,7 +37,7 @@ console.log("\nA. the pitch is the investors' own, net of the promote");
 
 // ── B ───────────────────────────────────────────────────────────────────────
 console.log("\nB. a rival's syndicated deal is judged against its pitch");
-const mk = (over = {}) => ({ id: "t", name: "Test Co", style: "merchant", cash: 0, debt: 0, bbls: [], targetLtv: 0.6, bornM: 24, aum: 10e6, ...over });
+const mk = (over = {}) => ({ id: "t", name: "Test Co", capital: "merchant_builder", cash: 0, debt: 0, bbls: [], targetLtv: 0.6, bornM: 24, aum: 10e6, ...over });
 const game = { month: 120, econ: { priceLevel: 1, cpi: 1, history: [] }, rivals: [], news: [] };
 {
   const r = mk();
@@ -57,7 +57,7 @@ const game = { month: 120, econ: { priceLevel: 1, cpi: 1, history: [] }, rivals:
 // ── C ───────────────────────────────────────────────────────────────────────
 console.log("\nC. a spinout carries part of its team's record");
 {
-  const parent = mk({ id: "p", name: "Parent & Co", style: "pe", bornM: 0, eqHist: [[0, 30e6]] });
+  const parent = mk({ id: "p", name: "Parent & Co", capital: "value_add_fund", bornM: 0, eqHist: [[0, 30e6]] });
   for (let i = 0; i < 5; i++) { game.month = 70 + 10 * i; E.noteRealised(game, parent, undefined, 8e6, 0); }
   game.month = 112; E.noteRealised(game, parent, undefined, 8e6, 0, true);   // a deed lost to its lender
   game.month = 120;
@@ -78,18 +78,17 @@ console.log("\nC. a spinout carries part of its team's record");
 console.log("\nD. a deal-by-deal builder raises on the player's terms for its band");
 {
   const g = { ...game, rivalDealTerms: true, reputation: { band: "Unknown", score: 0, rank: 1, of: 1, m: 120, street: { a: "Institutional", b: "Unknown", c: "Questioned", d: "Toxic", e: "Blue-chip" } } };
-  const share = (id, style = "merchant") => E.sponsorShareOf(g, mk({ id, style }));
+  const share = (id, capital = "merchant_builder") => E.sponsorShareOf(g, mk({ id, capital }));
   ok(near(share("a"), 0.10, 1e-9), "Institutional: $9 per $1 — the 90/10 JV");
   ok(near(share("b"), 0.50, 1e-9), "Unknown: $1 per $1");
   ok(near(share("c"), 1 / 1.5, 1e-9), "Questioned: fifty cents per $1");
   ok(share("d") === 1, "Toxic: nobody — the firm writes the whole cheque");
   ok(near(share("e"), 0.05, 1e-9), "Blue-chip: $19 per $1");
-  ok(share("a", "pe") === 1, "a fund vehicle raised at the fund and writes its own cheques, whatever its band");
-  // step 10.08a: who raises deal by deal is the firm's kind of money, not its style
-  const byCap = (id, capital, style = "core") => E.sponsorShareOf(g, mk({ id, style, capital }));
+  ok(share("a", "value_add_fund") === 1, "a fund vehicle raised at the fund and writes its own cheques, whatever its band");
+  // step 10.08a: who raises deal by deal is the firm's kind of money (step 10.26: there is no style)
+  const byCap = (id, capital) => E.sponsorShareOf(g, mk({ id, capital }));
   ok(near(byCap("a", "syndicator"), 0.10, 1e-9), "a syndicator raises each deal from its own investors");
-  ok(near(byCap("b", "developer_owner"), 0.50, 1e-9) && near(byCap("a", "merchant_builder"), 0.10, 1e-9), "so do a developer and a merchant builder, whatever style they were cast in");
-  ok(byCap("a", "value_add_fund", "merchant") === 1, "a fund cast in a builder's style writes its own cheques");
+  ok(near(byCap("b", "developer_owner"), 0.50, 1e-9) && near(byCap("a", "merchant_builder"), 0.10, 1e-9), "so do a developer and a merchant builder");
   ok(E.sponsorShareOf({ ...g, rivalDealTerms: false }, mk({ id: "d" })) === 0.10, "off, every builder raises 90/10 as before");
 }
 

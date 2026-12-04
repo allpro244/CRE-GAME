@@ -34,14 +34,14 @@ for (const seed of seeds) {
       if (sc && sc.psf > 0) t.askOverResid.push(l.ask / (sc.psf * rec.lotArea));
       if (uw?.clears) {
         t.clears++;
-        // firms that build, allowed land by their style, able to fund half the price + reserve from cash + line
+        // firms that build, allowed land by their mandate, able to fund half the price + reserve from cash + line
         let n = 0; const why = [];
         for (const r of g.rivals ?? []) {
           if (r.failedM !== undefined || !(E.buildsAtAll(g, r))) continue;
-          const cls = E.STYLE_OF(r.style).classes; if (cls && !cls.includes("land")) continue;
+          if (E.mindOf(g, r).box.land === "never") continue;
           const room = Math.max(0, E.lineRoom(g, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
           const need = l.ask * 0.52 + Math.max(500_000, r.cash * 0.05);
-          if (r.cash + room >= need) n++; else why.push(`${r.style} ${(r.cash/1e6).toFixed(1)}+${(room/1e6).toFixed(1)}<${(need/1e6).toFixed(1)}`);
+          if (r.cash + room >= need) n++; else why.push(`${r.capital} ${(r.cash/1e6).toFixed(1)}+${(room/1e6).toFixed(1)}<${(need/1e6).toFixed(1)}`);
         }
         if (n) t.fundable++;
         if (process.env.V) console.log(`  m${g.month} ${l.bbl} ask $${(l.ask/1e6).toFixed(2)}M ${sc.use} ${sc.floors}fl: ${n} builders could fund; ${why.slice(0,6).join(", ")}`);

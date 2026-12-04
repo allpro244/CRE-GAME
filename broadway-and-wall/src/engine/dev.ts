@@ -8,7 +8,7 @@
 import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
-import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, RivalStyle, UseMix } from "./types";
+import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, UseMix } from "./types";
 import { hash01 } from "./hash";
 import { creditOfSize } from "./tenantMarket";
 import { BUILT_CLASSES, cloneState, raiseAlert, coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual } from "./types";
@@ -26,7 +26,7 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, boxBuilds, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd } from "./rivals";
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
 import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
@@ -354,14 +354,13 @@ type Opening = NonNullable<GameState["builderOpenings"]>[number];
  * D14): a merchant builder that sells at delivery, or a developer that holds.
  */
 const FOUNDER_ROWS: CapitalSource[] = ["merchant_builder", "developer_owner"];
-const ROW_STYLE: Partial<Record<CapitalSource, RivalStyle>> = { merchant_builder: "merchant", developer_owner: "developer" };
 /**
  * A would-be founder of one kind of money, before it exists: no record (so
  * the Unknown band's terms, sponsorShareOf), no book, its mind founded from
  * its row as any firm's is. Nothing is written to the state.
  */
 function founderProbe(s: GameState, row: CapitalSource, bbl: string): Rival {
-  return { id: `founder:${bbl}:${row}`, name: "founder", style: ROW_STYLE[row]!, capital: row, cash: 0, debt: 0, bbls: [],
+  return { id: `founder:${bbl}:${row}`, name: "founder", capital: row, cash: 0, debt: 0, bbls: [],
     targetLtv: capitalRow(row).ltv[1], bornM: s.month } as Rival;
 }
 /**
@@ -434,7 +433,7 @@ function foundersFor(s: GameState, parcels: ParcelTable | null): void {
     drawRivalRaise(s, need, ["local", "family"]);
     noteFirstClose(s, need);
     const r = foundBuilderFirm(s, fit.row, need, o.bbl);
-    s.news.unshift({ q: s.month, kind: "info", text: `New ${r.style === "developer" ? "developer" : "builder"} · ${r.name} · founder ${r.founder} · ${money(r.cash)} raised for a site it saw going begging.` });
+    s.news.unshift({ q: s.month, kind: "info", text: `New ${r.capital === "developer_owner" ? "developer" : "builder"} · ${r.name} · founder ${r.founder} · ${money(r.cash)} raised for a site it saw going begging.` });
   }
 }
 /** A look found a scheme it would build but could not take: an opening for a new shop (one per lot). */
@@ -473,11 +472,11 @@ function foundBuilderFirm(s: GameState, row: CapitalSource, raised: number, site
   const n = (s.nextBuilderId ?? 1);
   s.nextBuilderId = n + 1;
   const { name, founder } = builderName(s, n);
-  const style = ROW_STYLE[row]!;
+  const holds = row === "developer_owner";
   const r: Rival = {
-    id: `r${s.rivals.length}`, name, style, founder, builderProf: builderProfOf(row), capital: row,
+    id: `r${s.rivals.length}`, name, founder, builderProf: builderProfOf(row), capital: row,
     cash: raised, debt: 0, bbls: [], targetLtv: +capitalRow(row).ltv[1].toFixed(2), bornM: s.month, foundingSite: site,
-    career: [{ m: s.month, text: `Founded by ${founder}, a local ${style === "developer" ? "developer that holds what it builds" : "merchant builder"}, on ${money(raised)} raised from local and family money` }],
+    career: [{ m: s.month, text: `Founded by ${founder}, a local ${holds ? "developer that holds what it builds" : "merchant builder"}, on ${money(raised)} raised from local and family money` }],
   };
   s.rivals.push(r);
   mleg(s, rk(r), "cash", raised, "raise", "x:lp");
@@ -508,11 +507,11 @@ function livingBuilderFirms(s: GameState): Rival[] {
  */
 function newBuilderFirm(s: GameState, b: Builder): Rival {
   const row: CapitalSource = b.prof.ltc < capitalRow("merchant_builder").ltv[0] ? "developer_owner" : "merchant_builder";
-  const style = ROW_STYLE[row]!;
+  const holds = row === "developer_owner";
   const r: Rival = {
-    id: `r${s.rivals.length}`, name: b.name, style, founder: b.founder, builderProf: b.prof, capital: row,
+    id: `r${s.rivals.length}`, name: b.name, founder: b.founder, builderProf: b.prof, capital: row,
     cash: b.capital, debt: 0, bbls: [], targetLtv: +Math.max(0, Math.min(0.8, b.prof.ltc)).toFixed(2), bornM: s.month,
-    career: [{ m: s.month, text: `Founded by ${b.founder}, a local ${style === "developer" ? "developer building on its own money" : "merchant builder"}, with ${money(b.capital)}` }],
+    career: [{ m: s.month, text: `Founded by ${b.founder}, a local ${holds ? "developer building on its own money" : "merchant builder"}, with ${money(b.capital)}` }],
   };
   s.rivals.push(r);
   mleg(s, rk(r), "cash", r.cash, "founding", "x:founders");
@@ -532,7 +531,7 @@ function openingBuilderFirm(s: GameState): Rival {
   const { name, founder } = builderName(s, n);
   const row: CapitalSource = "merchant_builder";
   const r: Rival = {
-    id: `r${s.rivals.length}`, name, style: ROW_STYLE[row]!, founder, builderProf: builderProfOf(row), capital: row,
+    id: `r${s.rivals.length}`, name, founder, builderProf: builderProfOf(row), capital: row,
     cash: 0, debt: 0, bbls: [], targetLtv: +capitalRow(row).ltv[1].toFixed(2), bornM: s.month,
     career: [],
   };
@@ -4401,8 +4400,8 @@ function replacementSearch(
   const ltc = mindOf(s, who).ltvMax;
   for (const k of BUILT_CLASSES) {
     if (!zonePermits(rec.zoneDist, k, rec.demandScore, e)) continue;
-    // a firm rebuilds into a use it builds (buildsUse: an owner-user its premises), as it starts on vacant ground
-    if (!buildsUse(s, who, k)) continue;
+    // a firm rebuilds into a use it builds (boxBuilds: an owner-user its premises), as it starts on vacant ground
+    if (!boxBuilds(s, who, k)) continue;
     const plate = cityCoverage(k);
     const env = Math.max(1, Math.min(cityInfillCap(s, parcels, site, k), maxFloorsFor(site, plate, k)));
     // THE MARKET ORDERED SO MANY FEET, HERE TOO (2026-10-10). The start path
@@ -5757,7 +5756,7 @@ export function startTradeAreaBuilding(
     // funded its own way: on the desk's advance, or on its own money
     if (!u.financeable && !buildsWithoutBank(s, r)) continue;
     // every firm on its own mind (firmHurdle); a builder firm's habits are no longer read (7.22)
-    if (!buildsUse(s, r, use)) continue;
+    if (!boxBuilds(s, r, use)) continue;
     const h = firmHurdle(s, r, u.plan, use);
     if (!Number.isFinite(h)) continue;
     const surplus = u.plan.basisTotal * (h - 1);
@@ -5913,7 +5912,7 @@ function openingProject(
     if (first) {
       const fit = founderScheme(s, parcels, { bbl, basis: pass.plan.basisTotal, ltc: pass.plan.ltc, m: s.month, land: pass.plan.landBasis });
       if (fit && fit.row !== r.capital) {
-        r.capital = fit.row; r.style = ROW_STYLE[fit.row]!; r.builderProf = builderProfOf(fit.row);
+        r.capital = fit.row; r.builderProf = builderProfOf(fit.row);
         r.targetLtv = +capitalRow(fit.row).ltv[1].toFixed(2); delete r.mind;
       }
     }
@@ -5991,7 +5990,7 @@ export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: st
     const cash = Math.round(owed[i] + firmOverheadAnnual(e.costIdx, r.basis ?? 0) + 12 * devTeamCostMonthly(s, P));
     r.cash = cash;
     mleg(s, rk(r), "cash", cash, "founding", "x:founders");
-    (r.career ??= []).push({ m: s.month, text: `${r.founder}'s ${r.style === "developer" ? "development company, holding what it builds" : "merchant building business"}, ${got[i]} scheme${got[i] === 1 ? "" : "s"} in hand and ${money(cash)} on account` });
+    (r.career ??= []).push({ m: s.month, text: `${r.founder}'s ${r.capital === "developer_owner" ? "development company, holding what it builds" : "merchant building business"}, ${got[i]} scheme${got[i] === 1 ? "" : "s"} in hand and ${money(cash)} on account` });
     const t = sizeDevTeam(s, parcels, r);
     if (t) {
       const slots = P * PROJECTS_PER_PM;

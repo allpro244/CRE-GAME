@@ -3543,30 +3543,6 @@ export interface SponsorEvent {
 }
 
 /**
- * WHAT KIND OF FIRM THIS IS — and it is a personality, not a difficulty dial.
- *
- * Four archetypes described a street where every firm wanted the same thing at
- * the same time and differed only in how much leverage it used to get it. That
- * is not a market; a market is a room where the reason one bidder is in it is
- * the reason another one is not. These eleven each answer a different question
- * — do I hold or sell, do I buy when money is cheap or when it is gone, do I
- * spend on the building or milk it, am I here for the yield or the exit — and
- * the answers put them on opposite sides of the same trade.
- */
-export type RivalStyle =
-  | "core"           // institutional: stabilised income, disciplined, patient
-  | "opportunistic"  // wins the last three years of every cycle, loses the next
-  | "developer"      // buys dirt and puts buildings on it
-  | "family"         // holds forever, no debt, will not sell to you at any price
-  | "merchant"       // merchant builder: builds to SELL, never holds the finish
-  | "pe"             // local private equity on an IRR clock: buy, fix, exit by year five
-  | "reit"           // listed: must keep paying the dividend, in the market always
-  | "vulture"        // distressed specialist: dormant in a boom, ravenous in a bust
-  | "owneruser"      // a company buying its own premises: never sells, never prices
-  | "foreign"        // offshore capital buying safety: trophy assets, low yield, no debt
-  | "slumlord";      // buys the worst stock cheap and spends nothing on it
-
-/**
  * A competing firm. Aggregate balance sheet, real portfolio — enough to bid
  * against you, to overreach, and to fail, without carrying a rent roll and a
  * loan stack for every building in town.
@@ -3595,17 +3571,12 @@ export interface Rival {
    */
   mind?: import("./firmMind").FirmMind;
   /**
-   * WHOSE MONEY IT RUNS ON, when the opening dealt the firm as a kind of money
-   * (step 2b). Absent: read off its profile or style (firmMind.ts sourceOf).
+   * WHOSE MONEY IT RUNS ON: the kind of money it was founded as (step 10.25).
+   * An old save's is set on load from what it was cast as (save.ts stripOldFirmFields).
    */
   capital?: import("./firmMind").CapitalSource;
-  /** The classes its mandate may own, when the opening set them (a REIT's sector). Absent: read off its profile. */
+  /** The classes its mandate may own, when the opening set them (a REIT's sector, an operator's line). Absent: its kind of money's plans decide. */
   classes?: BuiltClass[];
-  sheet?: import("./competitorTraits").Sheet;
-  rules?: import("./competitorTraits").Rule[];
-  quirks?: import("./competitorTraits").Quirk[];
-  /** The profile the firm was drawn from. What it reads as today is recomputed. */
-  profile?: import("./competitorTraits").ProfileId;
   /** The district its book is thickest in — home turf. */
   home?: string;
   /** Year-end net equity, [year index, equity] — the race chart's line. */
@@ -3616,14 +3587,10 @@ export interface Rival {
   fc?: import("./forecastRecord").ForecastRecord;
   /** ITS LEASING RECORD (letRecord.ts, step 9 PR 9.07): its own lettings' months dark, rent and flats' pace against the market's, the source of its leasing edge. */
   letRec?: import("./letRecord").LetRecord;
-  /** Old saves only: month the hidden backer committed equity. Nothing reads it since step 10.18b; stripped on load with the old fields. */
-  backerUsedM?: number;
   /** Month the firm stopped being a firm and its family kept the buildings. */
   retiredM?: number;
   /** The competitor that bought this firm whole (COMPETITORS_PLAN.md #25). */
   takenOverBy?: string;
-  /** Old saves only: the competitor it was feuding with. Nothing reads it since step 10.18a; stripped on load with the old fields. */
-  feud?: string;
   /**
    * LP CAPITAL COMMITTED AND NOT YET CALLED — the young fund's cushion.
    * Set once at the raise (30-50% of the first close, drawn per fund),
@@ -3804,7 +3771,6 @@ export interface Rival {
   balloonSale?: Record<string, number>;
   id: string;
   name: string;
-  style: RivalStyle;
   /** Month this firm last broke ground on a city job — builders get hungry when idle (the old firmMargin). */
   lastBuildM?: number;
   /** Month one of this builder's own looks last found a scheme clearing its bar, whether or not it could fund it (dev.ts). */
@@ -3940,8 +3906,6 @@ export interface Rival {
    * works no new deals and raises no fund; its book goes out as its holds end.
    */
   runOffM?: number;
-  /** What happened to it that changed it — its history, in its own lines. */
-  lessons?: { y: number; text: string }[];
   /** The bank that writes this firm's line. */
   lineBank?: string;
   /**
@@ -3978,8 +3942,6 @@ export interface TakePrivateRecord {
   name: string;
   /** The firm's kind of money (its mind's capital source). */
   capital?: import("./firmMind").CapitalSource;
-  /** @deprecated records closed before step 10.12a; 10.26's strip turns it into `capital`. */
-  style?: RivalStyle;
   deeds: number;
   /** Deeds as they convey, at the market's mark. */
   gross: number;

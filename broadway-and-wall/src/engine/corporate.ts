@@ -44,7 +44,7 @@ import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { chungSlope, excessOf, poolGrowth } from "./fundSize";
 import { closeRecord, navOf, noteFlow, openRecord } from "./firmRecord";
-import { RETIRE_AGE, foundMind, mindOf, poolOf, principalDeaths, retireAndLog, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
+import { RETIRE_AGE, foundMind, mindOf, poolOf, principalDeaths, retireAndLog, sourceOf, institutionSource, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
 import { DEAL_WORK_M, eqOf, execSellM, livingRivals, ltvCeiling, markRival, retireInKind, spinOnEnd, staffOf, transferDeed } from "./rivals";
 import { FUND_EXTENSION_M } from "./fund";
@@ -171,8 +171,8 @@ const PATH: Record<CapitalSource, Path> = {
   cross_border: "institution", owner_user: "institution",
 };
 
-/** A family firm hands over to the next generation (successions): family money, or a dynasty or preservationist profile. */
-export const familyFirm = (r: Rival) => sourceOf(r) === "family_office" || r.profile === "dynasty" || r.profile === "preservationist";
+/** A family firm hands over to the next generation (successions): family money. */
+export const familyFirm = (r: Rival) => sourceOf(r) === "family_office";
 const pathOf = (r: Rival): Path => (familyFirm(r) ? "heirs" : PATH[sourceOf(r)]);
 
 /**
@@ -206,7 +206,7 @@ function handOver(s: GameState, r: Rival, path: Path) {
   const text = path === "heirs" ? `A new generation took over in ${year(s)}, led by ${lead}`
     : path === "sponsor" ? `The founders retired in ${year(s)}; ${lead} and the next partners carry the firm on`
       : `New leadership in ${year(s)}: ${lead}`;
-  ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
+  ((r.career ??= []).push({ m: s.month, text }), logFirm(s, r, "event", text));
   if (path === "institution") return;
   s.news.unshift({
     q: s.month, kind: "info",
@@ -290,7 +290,7 @@ function completeMerger(s: GameState, parcels: ParcelTable, into: Rival, from: R
   absorb(s, from, into);
   into.aum = Math.round(markRival(s, parcels, into).aum);
   const text = `Merged with ${from.name} in ${year(s)}`;
-  ((into.lessons ??= []).push({ y: year(s), text }), logFirm(s, into, "event", text));
+  ((into.career ??= []).push({ m: s.month, text }), logFirm(s, into, "event", text));
   s.news.unshift({
     q: s.month, kind: "event",
     text: `Merger · ${news}${into.name} now owns ${into.bbls.length} buildings, ${n} from ${from.name}. One fewer competing bidder.`,
@@ -344,13 +344,13 @@ const INSTITUTIONS = [
 /**
  * THE INSTITUTION THAT WOULD BUY A PLATFORM (step 10.22): the next name on the
  * list after the last platform sale (s.platformSales, round-robin), its kind
- * of money read off its name (firmMind.ts sourceOf: a pension's separate
+ * of money read off its name (firmMind.ts institutionSource: a pension's separate
  * account), its own place in each range founded off the firm's id and the
  * month (no RNG), and the platform's sector.
  */
 function institutionFor(s: GameState, r: Rival): { buyer: string; capital: CapitalSource; inst: Rival } {
   const buyer = INSTITUTIONS[(s.platformSales ?? 0) % INSTITUTIONS.length];
-  const capital = sourceOf({ style: "core", profile: "core", name: buyer });
+  const capital = institutionSource(buyer);
   // (no dealt leverage: the institution's target is its own place in its row's band)
   const inst = { ...r, id: `${r.id}:sold${s.month}`, capital, targetLtv: undefined, mind: undefined, founder: undefined, bornM: s.month, fundM: undefined, fundEndM: undefined } as unknown as Rival;
   inst.mind = foundMind(s, inst);
@@ -406,9 +406,8 @@ function completePlatformSale(s: GameState, r: Rival, buyer: string, capital: Ca
   r.genM = s.month;
   r.targetLtv = r.mind.ltvTarget;
   delete r.fundRaise;
-  r.rules = (r.rules ?? []).filter((x) => x !== "alwaysCourthouse");
   const text = `Sold to ${buyer} in ${year(s)}: an institution's money now`;
-  ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
+  ((r.career ??= []).push({ m: s.month, text }), logFirm(s, r, "event", text));
   s.news.unshift({ q: s.month, kind: "event", text: news });
 }
 
@@ -557,7 +556,7 @@ export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
     if (retireInKind(s, r)) return;
     runOff(s, r, heirsSellByM(s, r));
     const text = `The heirs decided to sell, in ${year(s)}`;
-    ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
+    ((r.career ??= []).push({ m: s.month, text }), logFirm(s, r, "event", text));
     s.news.unshift({ q: s.month, kind: "deal", text: `${r.name} heirs are exiting: ${r.bbls.length} buildings to be sold over the next few years.` });
     return;
   }
@@ -572,7 +571,7 @@ export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
   const byHold = s.month + 12 * (m.holdYears ?? 0);
   runOff(s, r, h.kind === "closed_end" && h.endM > s.month ? Math.min(h.endM, byHold) : byHold);
   const text = `The founders retired in ${year(s)} with nobody to raise on their record; the firm is running off its book`;
-  ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
+  ((r.career ??= []).push({ m: s.month, text }), logFirm(s, r, "event", text));
   s.news.unshift({
     q: s.month, kind: "deal",
     text: `${r.name}'s founders have retired and nobody has taken the firm on. It is running off: no new deals, `

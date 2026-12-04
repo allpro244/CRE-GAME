@@ -37,7 +37,7 @@ import { ownerFirm } from "./firms";
 import { deskCalls, type DeskCall } from "./offmarket";
 import { streetRefiProceeds } from "./debt";
 import { money } from "./money";
-import { VALUATION_SD } from "./competitorTraits";
+import { VALUATION_SD } from "./beliefs";
 import { FUND_EXTENSION_M } from "./fund";
 
 // ------------------------------------------------------------------ the firm's horizon and the tape's pace

@@ -586,7 +586,7 @@ function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: strin
   const fo = capitalRow("family_office");
   const firm: Rival = {
     id, name: h.name.replace(/ Estate$| Trust$| Family Trust$/, "") + " & Heirs",
-    style: "family", cash: 0, debt: 0, bbls: [...kept], targetLtv: fo.ltv[1],
+    cash: 0, debt: 0, bbls: [...kept], targetLtv: fo.ltv[1],
     bornM: s.month, basis: Math.round(basis), aum: Math.round(basis),
     heldSince: Object.fromEntries(kept.map((b) => [b, s.month])),
     // inherited, not bought: its team has done no deal yet (rivals.ts teamLoad)
@@ -601,7 +601,6 @@ function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: strin
   if (!keeps) {
     const va = capitalRow("value_add_fund");
     firm.capital = "value_add_fund";
-    firm.style = "pe";
     firm.targetLtv = Math.min(va.ltv[2], Math.max(va.ltv[1], ltv));
     firm.name = h.name.replace(/ Estate$| Trust$| Family Trust$/, "") + " Heirs Partners";
     firm.mind = foundMind(s, firm);

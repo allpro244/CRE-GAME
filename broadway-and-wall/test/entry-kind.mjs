@@ -54,7 +54,7 @@ for (const seed of [7101]) {
     if (!RAISED.has(r.capital)) badKind++;
     const [lo, hi] = E.capitalRow(r.capital ?? "syndicator").ltv;
     if (!(r.targetLtv >= lo - 1e-9 && r.targetLtv <= hi + 1e-9)) badLtv++;
-    if (["merchant", "rentalBuilder", "industrialEdge", "flipper", "ego"].includes(r.profile)) builderShape++;
+    if (r.builderProf || E.capitalRow(r.capital ?? "syndicator").build !== "none" && r.capital !== "value_add_fund" && r.capital !== "opportunity_fund") builderShape++;
   }
   console.log(`  raised firms by kind: ${JSON.stringify(kinds)}`);
   ok(badKind === 0, "every first close is a syndicator, a value-add fund or an opportunity fund");

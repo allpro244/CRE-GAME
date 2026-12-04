@@ -42,7 +42,7 @@ function crunch() {
   const rec = bbls.map((b) => E.resolveRec(parcels, g, b))
     .filter((r) => r && r.class === "office" && r.bldgArea > 0 && !E.ownerOf(g, r.bbl))
     .sort((a, b) => b.bldgArea - a.bldgArea)[5];
-  const firm = (g.rivals ?? []).find((r) => !r.stressMs && (!E.paramsOf(r).classes || E.paramsOf(r).classes.includes("office")) && r.targetLtv > 0.5);
+  const firm = (g.rivals ?? []).find((r) => !r.stressMs && (!E.mindOf(g, r).box.classes || E.mindOf(g, r).box.classes.includes("office")) && r.targetLtv > 0.5);
   // A CRUNCH IS THE BANKS' OWN BOOKS (since step 5 a desk prices off its own
   // costs, pricing.ts): the window shuts, the street's appetite falls, and
   // each desk pays up for its money, books losses on its income loans and

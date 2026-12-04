@@ -65,7 +65,7 @@ console.log("\nOn (the default): every builder is a firm");
   const anon = after.filter((j) => !j.firmId);
   console.log(`  ${MONTHS} months: ${firms.length} builder firms (${live.length} living, ${firms.length - live.length} gone) · ${after.length} starts after the opening, ${after.filter((j) => firms.some((r) => r.id === j.firmId)).length} by builder firms · ${delivered.length} delivered to firms`);
   ok(g.builderFirms === true, "on by default for a new game");
-  ok(firms.length > 0 && firms.every((r) => r.founder && r.builderProf && ["merchant", "developer"].includes(r.style)), "the builders are firms: a founder, the register's habits, a merchant or developer style");
+  ok(firms.length > 0 && firms.every((r) => r.founder && r.builderProf && ["merchant_builder", "developer_owner"].includes(r.capital)), "the builders are firms: a founder, the register's habits, a merchant or developer style");
   ok(after.length > 0 && anon.length === 0, `nothing started after the opening is anonymous (${anon.length} of ${after.length})`);
   // Owner, Oct 2026: "Every developer needs to be a visible player as well, as soon as the game starts."
   ok(starts.filter((j) => j.opening).every((j) => firms.some((r) => r.id === j.firmId)), "the frames already standing at the opening belong to builder firms on the list");

@@ -39,14 +39,6 @@ const $M = (x) => (x / 1e6).toFixed(1);
 const SIZES = (process.env.SIZES ?? "hamlet,town,city,metro,giant").split(",");
 const SEED = Number(process.env.SEED ?? 7919);
 const KINDS = E.FIRM_KINDS;
-const CAST = {
-  reit_listed: ["officeReit", "retailReit", "residentialReit", "industrialReit"],
-  reit_nontraded: ["officeReit", "retailReit", "residentialReit", "industrialReit"],
-  pension_sma: ["core"], core_open_end: ["core", "netLease", "highStreet", "contrarian"],
-  value_add_fund: ["valueAdd"], syndicator: ["valueAdd"], cross_border: ["foreignTrophy"],
-  private_operator: ["neighbourhood", "highStreet", "netLease"],
-};
-const SECTOR = { officeReit: "office", retailReit: "retail", residentialReit: "multifamily", industrialReit: "industrial" };
 const streams = (s) => JSON.stringify([s.rng, s.streams]);
 
 E.openingProbe.on = true;
@@ -118,9 +110,9 @@ for (const { size, app } of runs) {
   // ---- the seats themselves
   const empty = firms.filter((r) => !r.bbls.length);
   check(!empty.length, `every seat holds a book${empty.length ? ` (empty: ${empty.map((r) => r.name).join(", ")})` : ""}`);
-  const miscast = firms.filter((r) => !CAST[r.capital].includes(r.profile) || r.profile === "slumlord"
-    || (r.capital.startsWith("reit") && (r.classes?.length !== 1 || r.classes[0] !== SECTOR[r.profile])));
-  check(!miscast.length, `cast as the design's table (never a slumlord; a REIT's mandate is its sector)${miscast.length ? `: ${miscast.map((r) => `${r.name} ${r.capital}/${r.profile}`).join(", ")}` : ""}`);
+  // FOUNDED, NOT CAST (step 10.25): a REIT is its sector's and a private operator runs its line, one class each
+  const miscast = firms.filter((r) => (r.capital.startsWith("reit") || r.capital === "private_operator") && r.classes?.length !== 1);
+  check(!miscast.length, `a REIT's and an operator's mandate is its one class${miscast.length ? `: ${miscast.map((r) => `${r.name} ${r.capital}`).join(", ")}` : ""}`);
   check(new Set(firms.map((r) => r.name)).size === firms.length, "every firm has its own name");
 
   // ---- the money
@@ -157,7 +149,7 @@ for (const { size, app } of runs) {
     if (!have[k]) continue;
     const fs = firms.filter((r) => r.capital === k), b = book(k), d = fs.reduce((a, r) => a + r.debt, 0);
     const tk = T.rows.reduce((a, row) => a + row.v * E.foldShares(row.s, P.seats)[k], 0);
-    const prof = [...new Set(fs.map((r) => r.profile))].join("/");
+    const prof = [...new Set(fs.map((r) => (r.classes ?? ["any"]).join("+")))].join("/");
     console.log(`    ${k.padEnd(17)}${String(have[k]).padStart(3)} · ${pct(b / firmV).padStart(5)}% of firm $ (target ${pct(tk / seatedV).padStart(5)}%) · book ${$M(b / fs.length).padStart(6)}M each · ltv ${pct(d / b).padStart(5)}% · ${prof} · ${fs.slice(0, 3).map((r) => r.name).join("; ")}${fs.length > 3 ? " ..." : ""}`);
   }
 }

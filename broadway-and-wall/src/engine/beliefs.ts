@@ -97,15 +97,6 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
  */
 export const VALUATION_SD = 0.06;
 
-/**
- * THE COMMITTEE'S ERROR, in yield points, from its underwriting (0-100). A
- * sharp shop reads within a tenth of a point; a sloppy one is up to ±1.5
- * points wrong, in a direction fixed for that firm, that building and that
- * month — so it is wrong consistently, the way a bad model is.
- */
-export const misreadPp = (sheet: { underwriting: number }, key: string) =>
-  (hash01(key) * 2 - 1) * 1.5 * (1 - sheet.underwriting / 100);
-
 /** The house shop a firm works with: stable for its life, no RNG. */
 export function shopOf(s: GameState, id: string): string {
   return `b${Math.floor(hash01(`bkcl:${s.seed}:${id}`) * 3)}`;

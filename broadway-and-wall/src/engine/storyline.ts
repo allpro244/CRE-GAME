@@ -11,7 +11,7 @@
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
-import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM, ltvCeiling, exitClock } from "./rivals";
+import { livingRivals, markRival, nextBalloonM, plannedHoldM, ltvCeiling, exitClock } from "./rivals";
 import { mindOf, capitalLabel, deedEndM } from "./firmMind";
 import { firmPlanLine } from "./plans";
 import { FUND_EXTENSION_M } from "./fund";
@@ -109,9 +109,10 @@ export function headliners(s: GameState, parcels: ParcelTable, max = 6): Headlin
     },
     highFlyer: (r) => (ci >= 1 ? (marks.get(r)!.ltv) * 10 : 0),
     circling: (r) => {
-      const p = paramsOf(r);
+      // distress capital: an opportunity fund's mandate buys distress and the
+      // debt on it (firmMind CAPITAL: plans include buy_debt) — not a drawn trait
       const distressOnTape = s.listings.filter((l) => l.distress).length;
-      return p.distressBias >= 1.8 && r.cash > 0 ? distressOnTape + (1 - ci) * 10 : 0;
+      return mindOf(s, r).box.plans.includes("buy_debt") && r.cash > 0 ? distressOnTape + (1 - ci) * 10 : 0;
     },
     upstart: (r) => (r.bornM > 0 && s.month - r.bornM < 120 ? 10 - (s.month - r.bornM) / 12 + r.bbls.length * 0.3 : 0),
   };
@@ -196,7 +197,7 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
     const e = deedEndM(s, r, b);
     if (e !== undefined) { endM = Math.min(endM ?? e, e); hardM = Math.min(hardM ?? e + FUND_EXTENSION_M, e + FUND_EXTENSION_M); }
   }
-  const hold = endM === undefined ? holdClockM(s, r) : 0;
+  const hold = endM === undefined ? plannedHoldM(s, r) : 0;
   if (endM !== undefined && hardM !== undefined && r.bbls.length && endM - s.month <= 24) {
     const n = r.bbls.length;
     const why = r.homeBy !== undefined ? "its investors have called their money home"

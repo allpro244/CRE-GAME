@@ -89,10 +89,10 @@ function report(s) {
       const b = E.bidderOf(s, r, rec);
       if (!b) continue;
       const { max, uw } = E.maxPrice(s.econ, view, b, E.beliefSignals(s, r));
-      const st = E.paramsOf(r);
-      const eligible = !(st.classes && !st.classes.includes(rec.class)) && E.boxAdmits(s, parcels, r, rec);
+      const cls = E.mindOf(s, r).box.classes;
+      const eligible = !(cls && !cls.includes(rec.class)) && E.boxAdmits(s, parcels, r, rec);
       const row = { r, max, ratio: max / appr, cap: uw.V > 0 ? X / uw.V : NaN, wacc: uw.r, g: uw.g, eligible };
-      (byStyle[r.style] ??= []).push(row);
+      (byStyle[r.capital] ??= []).push(row);
       if (!best || max > best.max) best = row;
       if (eligible && (!bestEl || max > bestEl.max)) bestEl = row;
     }
@@ -105,7 +105,7 @@ function report(s) {
   for (const x of rows) {
     const b = x.bestEl ?? x.best;
     console.log(`  ${x.bbl}  ${x.cls.padEnd(11)}  ${(x.appr / 1e6).toFixed(2).padStart(7)}M  ${pct(x.apprCap).padStart(6)}%  `
-      + `${(x.best.r.style + " " + pct(x.best.ratio) + "%").padEnd(28)}  ${(x.bestEl ? x.bestEl.r.style + " " + pct(x.bestEl.ratio) + "%" : "none").padEnd(28)}  `
+      + `${(x.best.r.capital + " " + pct(x.best.ratio) + "%").padEnd(28)}  ${(x.bestEl ? x.bestEl.r.capital + " " + pct(x.bestEl.ratio) + "%" : "none").padEnd(28)}  `
       + `${pct(b.cap).padStart(6)}%  ${pct(b.wacc)}  ${pct(b.g)}  ${pct(x.load)}  ${x.locPrem.toFixed(2).padStart(6)}  ${(100 * x.gridLoc).toFixed(1).padStart(6)}%`);
   }
   pooled.push(...rows);

@@ -517,7 +517,7 @@ export function CityNews() {
 // ==================================================================== PLAYERS
 
 interface FirmRow {
-  id: string; name: string; you: boolean; profile: string; bldgs: number; gav: number | null; debt: number | null;
+  id: string; name: string; you: boolean; capital: string; bldgs: number; gav: number | null; debt: number | null;
   eq: number | null; ltv: number | null; dry: number | null; noi: number | null; stress: number; rank: number | null;
   status: string; lastM: number | null; last: string; from: string; cond: string; builder: boolean; dead: boolean;
 }
@@ -549,7 +549,7 @@ function firmRows(game: GameState, parcels: ParcelTable): FirmRow[] {
       .sort((a, b) => b.eq - a.eq);
     const rankOf = new Map(live.map((x, i) => [x.id, i + 1]));
     const out: FirmRow[] = [{
-      id: "__you", name: firmName(game), you: true, profile: "Yours", bldgs: me.buildings, gav: me.gav, debt: me.debt, eq: nw,
+      id: "__you", name: firmName(game), you: true, capital: "Yours", bldgs: me.buildings, gav: me.gav, debt: me.debt, eq: nw,
       ltv: me.gav > 0 ? me.ltv : null, dry: me.cash, noi: null, stress: 0, rank: rankOf.get("__you") ?? null, status: "", lastM: null, last: "",
       from: "", cond: "", builder: false, dead: false,
     }];
@@ -566,7 +566,7 @@ function firmRows(game: GameState, parcels: ParcelTable): FirmRow[] {
         : r.cash > m.aum * 0.06 ? "cash-rich"
         : "invested";
       out.push({
-        id: r.id, name: r.name, you: false, profile: labelOf(game, r), bldgs: r.bbls.length,
+        id: r.id, name: r.name, you: false, capital: labelOf(game, r), bldgs: r.bbls.length,
         gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : eq, ltv: dead || m.aum <= 0 ? null : m.ltv,
         dry: dead ? null : Math.max(0, r.cash), noi: dead ? null : m.noiYr, stress, rank: rankOf.get(r.id) ?? null, status,
         lastM: lm?.m ?? (dead ? r.failedM ?? null : null), last: lm?.kind ?? "", from: r.spawnedFrom?.firmName ?? "",
@@ -579,7 +579,7 @@ function firmRows(game: GameState, parcels: ParcelTable): FirmRow[] {
 
 const firmCols: Col<FirmRow>[] = [
   { id: "name", label: "Firm", get: (r) => r.name, cell: (r) => <span className={r.you ? "nx-strong-cell" : r.dead ? "nx-dim" : undefined}>{r.you ? "★ " : ""}{r.name}{r.builder ? <span className="nx-chip nx-chip-gold">Builder</span> : null}</span> },
-  { id: "profile", label: "Capital", get: (r) => r.profile, hidden: true },
+  { id: "profile", label: "Capital", get: (r) => r.capital, hidden: true },
   { id: "rank", label: "Rank", get: (r) => r.rank, fmt: "n" },
   { id: "bldgs", label: "Deeds", get: (r) => r.bldgs, fmt: "n" },
   { id: "gav", label: "Gross", get: (r) => r.gav, fmt: "usd" },

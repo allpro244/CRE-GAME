@@ -39,7 +39,7 @@
 // here says "spreads widen in a crunch".
 import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdx } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival, RivalStyle } from "./types";
+import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival } from "./types";
 import { CAP_PLAN_RATE, START_YEAR } from "./types";
 import { underwrittenGrowthPct, RENT_BASE, CAP_BASE, LEASE_TERM_M } from "./market";
 import { leaseUpMonthsOf } from "./proforma";
@@ -51,7 +51,7 @@ import { TI_ASK, renewalRefreshShare } from "./leasing";
 import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
 import { tickDown } from "./negotiation";
 import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
-import { mindOf, deedEndM, deedHeldM, type PlanKind } from "./firmMind";
+import { mindOf, deedEndM, deedHeldM, capitalRow, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -66,20 +66,13 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 // ---------------------------------------------------------------- the buyer's capital
 
 /**
- * WHAT EACH KIND OF MONEY WANTS ON ITS EQUITY, in points over the loan index
- * (levered, nominal). Strategy target returns as the industry quotes them —
- * PREA Investor Survey and NCREIF fund-style targets across 2005-2023: core
- * ~7-9% levered with the ten-year at 2.5-4%, value-add 11-14%, opportunistic
- * 15-20%; listed REITs' implied cost of equity ~8-9% (Green Street); sovereign
- * and offshore pension money accepts the least (it is buying a dollar asset,
- * not a return target); an owner-user's is its own company's cost of equity;
- * family money is patient and lightly levered. Calibrated facts, one row per
- * strategy — not tuned against any cap rate in this engine.
+ * THE LAND FUND THAT WOULD RAISE (entrantBankerView): a land fund not yet
+ * founded wants the middle of its kind of money's required return, the
+ * land_fund row's premium band (firmMind.ts CAPITAL [S]) at its midpoint [M].
+ * It was a private-equity style's 9.5 points (step 10.26 deleted the style
+ * table).
  */
-export const EQUITY_PREMIUM: Record<RivalStyle, number> = {
-  foreign: 4.5, core: 5.5, family: 5.0, reit: 6.0, owneruser: 5.0,
-  slumlord: 8.0, developer: 9.0, pe: 9.5, merchant: 10.0, opportunistic: 12.0, vulture: 14.0,
-};
+const entrantPremiumPp = () => (capitalRow("land_fund").premium[0] + capitalRow("land_fund").premium[1]) / 2;
 /**
  * RISK PREMIA RUN HIGH WHEN RISK-FREE YIELDS ARE LOW (Duarte & Rosa 2015): a
  * buyer does not take its equity target down point for point with the last
@@ -360,7 +353,7 @@ export function dealView(
 
 /** One bidder's temperament, as the underwriting reads it. */
 export interface Bidder {
-  id: string; style: RivalStyle;
+  id: string;
   /** -1 contrarian .. +1 extrapolator (a firm's mind.outlook.extrapolation) */
   lean: number;
   /** leasing effort, 1 = market: how much sooner than the market it lets (1 / mind.edge.leaseMonths) */
@@ -391,7 +384,7 @@ export function bidderOf(s: GameState, r: Rival, _rec: ParcelRecord): Bidder {
   // DRY POWDER BURNS A HOLE (deployDiscountPp): a fund paid to deploy takes up
   // to its management fee less as the LPs' review it would lose nears.
   return {
-    id: r.id, style: r.style,
+    id: r.id,
     lean: m.outlook.extrapolation,
     lease: 1 / Math.max(0.25, m.edge.leaseMonths),
     ltvCap: dealLtvCap(s, r),
@@ -2112,7 +2105,7 @@ export function bankerViewOf(s: GameState, r: Rival, rec: ParcelRecord): BankerV
 
 /** A fund being raised, before it has a sheet: the land banker's equity target, no lean, its leverage. */
 export function entrantBankerView(): BankerView {
-  return { id: "entrant", lean: 0, eqPrem: EQUITY_PREMIUM.pe, ltvCap: 0.15, fileSpread: 0 };
+  return { id: "entrant", lean: 0, eqPrem: entrantPremiumPp(), ltvCap: 0.15, fileSpread: 0 };
 }
 
 /**
@@ -2164,7 +2157,7 @@ let bankMemo: { e: Econ | null; m: number; scheme: Map<string, number>; val: Map
  * real), tilted by the firm's own lean on the last three years' rents, as in
  * valueTo, and decaying the way rent growth mean-reverts (GROWTH_DECAY): a
  * growth surprise is not carried for fifteen years. The cost of capital is the
- * firm's equity target over the bent index (EQUITY_PREMIUM: a land fund is
+ * firm's equity target over the bent index (entrantPremiumPp: a land fund is
  * private equity), with the land desk's half-advance at the firm's own
  * leverage. Nothing here reads the land level: when builders' prospects rise,
  * this number rises, and the dirt it buys prints it (tickLandRead).

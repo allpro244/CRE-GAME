@@ -156,8 +156,8 @@ export function capitalTaxStatus(c: CapitalSource): TaxStatus {
   }
 }
 
-/** A firm's tax status: its mind's kind of money, or, before it has one, what it was cast as (firmMind.ts sourceOf). */
-export function firmTaxStatus(r: Pick<Rival, "mind" | "style" | "profile" | "name" | "builderProf">): TaxStatus {
+/** A firm's tax status: its mind's kind of money, or, before it has one, the kind it was founded as (firmMind.ts sourceOf). */
+export function firmTaxStatus(r: Pick<Rival, "mind" | "capital">): TaxStatus {
   return capitalTaxStatus(r.mind?.capital ?? sourceOf(r));
 }
 

@@ -678,7 +678,7 @@ function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: Parc
   if (!sc || !w?.upkeep || !(sc.psf > 0) || !(rec.lotArea > 0) || !(w.exitYieldPct > 0)) return null;
   const use = sc.use as BuiltClass;
   if (m.box.classes && !m.box.classes.includes(use)) return null;
-  // an occupier builds its own premises, not flats or shops (rivals.ts buildsUse)
+  // an occupier builds its own premises, not flats or shops (rivals.ts boxBuilds)
   if (m.build === "own_use" && use !== "office" && use !== "industrial") return null;
   return schemeAt(s, r, m, rA, rec, use, sc.usable, sc.costPsf, w, w.upkeep);
 }

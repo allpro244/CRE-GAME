@@ -1,8 +1,8 @@
 // IndexedDB saves: named snapshots plus one debounced `auto` crash-protection
 // slot. A save is just GameState — parcels/adjacency are deterministic city data.
-import { migrateFirmMinds } from "./mindMigrate";
+import { migrateFirmMinds, legacySource } from "./mindMigrate";
 import type { Credit, GameState, PlanRow } from "./types";
-import { moveFundCash } from "./types";
+import { moveFundCash, START_YEAR } from "./types";
 import { ensureLeasingPlan, starterPlan } from "./leasing";
 import { describeSetup } from "./setup";
 import { shortIndexOf, ensureStreams } from "./market";
@@ -100,6 +100,38 @@ function migrateFirmsOnly(state: GameState) {
   }
   for (const r of state.rivals ?? []) {
     if (r.spawnedFrom) delete (r.spawnedFrom as unknown as Record<string, unknown>).personName;
+  }
+}
+
+/**
+ * THE OLD FIRM'S FIELDS GO (competitor rebuild step 10.26, design §3 phase
+ * 2). Runs on every load AFTER migrateFirmMinds has read the old cast. A
+ * firm's kind of money is written down first (its mind's, else what its
+ * profile or style read as: mindMigrate.ts legacySource, the frozen reading),
+ * then the trait sheet, rules, quirks, profile, thesis, feud, style, the
+ * backer clock and the old counters are deleted (the player's trait reads
+ * went in migrateFirmsOnly, step 10.04). Its old `lessons` become career lines. A take-private
+ * record closed before step 10.12a keeps its seller's kind of money in
+ * `capital`. Pure and idempotent; SAVE_VERSION does not move (a field strip,
+ * like migrateFirmsOnly).
+ */
+export function stripOldFirmFields(state: GameState) {
+  const OLD = ["sheet", "rules", "quirks", "profile", "thesis", "feud", "style", "backerUsedM", "yrDistressBuys", "callAcc"];
+  for (const r of state.rivals ?? []) {
+    const o = r as unknown as Record<string, unknown>;
+    if (!r.capital) r.capital = r.mind?.capital ?? legacySource(o);
+    const lessons = o.lessons as { y: number; text: string }[] | undefined;
+    if (Array.isArray(lessons) && lessons.length) {
+      // a lesson carried its year; a career line its month (January of that year) [D]
+      for (const l of lessons) (r.career ??= []).push({ m: Math.max(0, 12 * (l.y - START_YEAR)), text: l.text });
+    }
+    delete o.lessons;
+    for (const k of OLD) delete o[k];
+  }
+  for (const d of state.takePrivate?.done ?? []) {
+    const o = d as unknown as Record<string, unknown>;
+    if (!d.capital && typeof o.style === "string") d.capital = legacySource({ style: o.style, name: d.name });
+    delete o.style;
   }
 }
 
@@ -402,6 +434,7 @@ export function migrateSaveState(state: GameState): GameState {
   // once against the hard facts of their own record and re-papered only where
   // a fact contradicts their money (mindMigrate.ts). Pure, no RNG, idempotent.
   migrateFirmMinds(state);
+  stripOldFirmFields(state);
   // A random stream this save predates (the firms' "roster", "starts",
   // "calls" and "reach", step 6 PR 6.03) is seeded from the campaign seed the
   // way a new game seeds it — never from another stream's state, so econ and

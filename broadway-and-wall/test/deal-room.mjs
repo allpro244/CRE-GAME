@@ -31,14 +31,14 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 const C = loadCity(0, E.normalizeParcels);
 const parcels = JSON.parse(JSON.stringify(C.parcels));
 const g = E.firstListings(E.newGame(12007, parcels), parcels, C.bbls);
-const r = E.livingRivals(g).find((x) => x.sheet && x.team && x.team.N >= 5 && !x.stressMs);
+const r = E.livingRivals(g).find((x) => !x.builderProf && x.team && x.team.N >= 5 && !x.stressMs);
 if (!r) throw new Error("FAIL  no staffed firm of five deals a year or more on seed 12007");
 const N = Math.floor(r.team.N), slots = r.team.slots;
 console.log("\nTHE TEAM IS STAFFED TO ITS PLAN (step 6.08)\n");
 const plan = E.teamOf(g, r);
 check(r.team.acq === plan.acq && r.team.N === plan.N && r.team.slots === plan.slots && r.team.L === plan.L && r.team.sizedM === g.month,
   `opened staffed to its plan: ${r.team.acq} in acquisitions, ${r.team.N} closings a year, ${r.team.slots} at once`);
-check(E.livingRivals(g).every((x) => !x.sheet || x.team), "every sheeted firm opens with a team");
+check(E.livingRivals(g).every((x) => x.builderProf || x.team), "every investing firm opens with a team");
 const staffed = { ...r.team };
 const mid = { ...g, month: g.month + 5 };
 E.ensureTeams(mid);
@@ -49,7 +49,7 @@ check(r.team.sizedM === g.month + 12, `January staffs it afresh (sized month ${r
 r.team = staffed;
 r.cash = 1e9;                       // the test is the team, not the purse
 r.deals = [];
-console.log(`\nTHE TEAM — ${r.name} (${r.style}): ${N} deals a year, ${slots} at once\n`);
+console.log(`\nTHE TEAM — ${r.name} (${r.capital}): ${N} deals a year, ${slots} at once\n`);
 check(E.dealRoom(g, r) === slots, `an idle team has its quarter's room (${E.dealRoom(g, r)})`);
 
 // A listing the firm could close on today, chosen before its team is loaded.

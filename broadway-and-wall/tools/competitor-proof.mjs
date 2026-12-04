@@ -10,7 +10,7 @@
 //   month      (step 6) every living firm every month: where it stands
 //              (rivals.ts positionOf: reserve, deployable, leverage against
 //              its mandate), its dates and the slack on each, and the team
-//              its plan needs (teamOf) against today's dealsPerYear;
+//              its plan needs (teamOf) against the old per-style deal count;
 //   build      (step 7) every living firm whose mind builds, every month: its
 //              development team (devTeam.ts devTeamOf: months a slot is held,
 //              one scheme's equity, what its money and its deal flow carry,
@@ -230,7 +230,7 @@ L.push("");
 if (SECTIONS.has("month")) {
   const n0 = (x) => String(x ?? "—");
   L.push("## Month: the team each firm's plan needs (teamOf), every firm-month, p10 / median / p90", "",
-    "Since step 6.08 a sheeted firm's team (Rival.team, staffed from teamOf at founding, each January and at a fund close) sizes its deal room. The old count, competitorTraits dealsPerYear, is shown for comparison (a firm with no sheet has none).", "",
+    "Since step 6.08 a sheeted firm's team (Rival.team, staffed from teamOf at founding, each January and at a fund close) sizes its deal room. The old count, the old per-style deal count, is shown for comparison (a firm with no sheet has none).", "",
     "| kind of money | firm-months | in acquisitions | closings a year (N) | at once (slots) | looks a month (L) | asset managers | today: deals a year | today: at once |", "|---|---|---|---|---|---|---|---|---|");
   const caps = Object.entries(MO.byCap).sort((a, b) => b[1].n - a[1].n);
   for (const [cap, o] of caps) L.push(`| ${cap} | ${o.n} | ${trip(o.acq, n0)} | ${trip(o.N, (x) => Number.isFinite(x) ? x.toFixed(1) : "—")} | ${trip(o.slots, n0)} | ${trip(o.L, n0)} | ${trip(o.am, n0)} | ${trip(o.dpy, n0)} | ${trip(o.oldSlots, n0)} |`);

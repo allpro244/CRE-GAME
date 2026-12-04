@@ -29,10 +29,10 @@ const YR = (m) => 2000 + Math.floor(m / 12);
 function board(g) {
   const rows = (g.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => {
     const mk = E.markRival(g, parcels, r);
-    return { name: r.name, style: r.style, eq: mk.aum - r.debt + r.cash, aum: mk.aum, bldgs: r.bbls.length };
+    return { name: r.name, capital: r.capital, eq: mk.aum - r.debt + r.cash, aum: mk.aum, bldgs: r.bbls.length };
   });
   const nw = E.netWorth(g, parcels);
-  rows.push({ name: "You", style: "player", eq: nw, aum: nw, bldgs: Object.keys(g.holdings).length });
+  rows.push({ name: "You", capital: "player", eq: nw, aum: nw, bldgs: Object.keys(g.holdings).length });
   rows.sort((a, b) => b.eq - a.eq);
   return rows;
 }
@@ -383,7 +383,7 @@ L(``);
 L(`| Rank | Name | Style | Equity | Buildings |`);
 L(`|-----:|------|-------|-------:|----------:|`);
 best.board.forEach((r, i) => {
-  L(`| ${i + 1} | ${r.name}${r.name === "You" ? " **" : ""} | ${r.style} | ${M(r.eq)} | ${r.bldgs} |`);
+  L(`| ${i + 1} | ${r.name}${r.name === "You" ? " **" : ""} | ${r.capital} | ${M(r.eq)} | ${r.bldgs} |`);
 });
 L(``);
 L(`## Decade by decade`);

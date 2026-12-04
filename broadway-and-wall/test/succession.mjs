@@ -20,7 +20,7 @@ const Y0 = E.START_YEAR;
 // The source: no sheet, no hash, no die.
 {
   const src = readFileSync(join(HERE, "..", "src", "engine", "corporate.ts"), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join("\n");
-  ok("corporate.ts reads no sheet", !/\.sheet\b/.test(src));
+  ok("corporate.ts reads no old firm field", !/\.(sheet|profile|rules)\b/.test(src));
   ok("corporate.ts draws nothing", !/\b(hash01|rng|rrange|hashNormal)\s*\(/.test(src));
 }
 

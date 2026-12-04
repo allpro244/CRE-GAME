@@ -23,7 +23,7 @@ console.log("\nRIVAL BUILDERS — land banks and pipeline share\n");
 // 1. Opening roster: developer/merchant firms hold vacant dirt.
 {
   const g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
-  const builders = (g.rivals ?? []).filter((r) => r.style === "developer" || r.style === "merchant");
+  const builders = (g.rivals ?? []).filter((r) => r.capital === "developer_owner" || r.capital === "merchant_builder");
   let withLand = 0;
   let totalLand = 0;
   for (const r of builders) {

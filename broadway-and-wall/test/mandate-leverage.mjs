@@ -43,7 +43,7 @@ console.log(`month ${g.month}: the quarter's end`);
 {
   const s = structuredClone(g);
   // a firm with let buildings and loans, pushed over its ceiling
-  const r = E.livingRivals(s).find((x) => !x.stressMs && !x.rules?.includes("neverSells") && x.bbls.length >= 4
+  const r = E.livingRivals(s).find((x) => !x.stressMs && x.bbls.length >= 4
     && E.rowsOf(s, x).filter((y) => y.balance > 0).length >= 2 && (x.aum ?? 0) > 0);
   ok(!!r, "the town has a levered firm with a book");
   if (r) {

@@ -56,16 +56,16 @@
  * anybody's century.
  */
 import type { ParcelTable } from "@/data/types";
-import type { GameState, Rival, RivalStyle, SellerKind } from "./types";
+import type { GameState, Rival, SellerKind } from "./types";
 import { START_YEAR, firmOverheadAnnual } from "./types";
 import { assetValue, noiAfterTaxYr, resolveRec } from "./value";
 import { gradeOf, markRival, ownerOf } from "./rivals";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
 import { holderOf, isCold, relOf, standingWith } from "./owners";
-import { mindOf, mandateLine, type CapitalSource } from "./firmMind";
+import { mindOf, mandateLine, sourceOf, type CapitalSource } from "./firmMind";
 import type { Bidder } from "./propmarket";
-import { EQUITY_PREMIUM, upkeepOf } from "./propmarket";
+import { upkeepOf } from "./propmarket";
 import { openingNote } from "./streetLoans";
 import { holderMind } from "./holderLife";
 import type { ParcelRecord } from "@/data/types";
@@ -371,18 +371,18 @@ function statement(
  * target (holderLife.ts holderMind ltvTarget, 8.22), lets at the market's pace, reads no
  * forecast of its own (lean 0); a builder can always tear down.
  */
-const HOLDER_STYLE: Record<SellerKind, RivalStyle> = {
-  institution: "core", local: "family", estate: "family", partnership: "pe", developer: "developer", lender: "core",
-};
 export function holderBidder(s: GameState, h: Holder): Bidder {
-  const style = HOLDER_STYLE[h.kind] ?? "family";
+  const hm = holderMind(s, h);
   return {
-    id: h.id, style, lean: 0,
+    id: h.id, lean: 0,
     // it lets through the market's brokers at the market's pace (8.16: a
     // kind's leasing "effort" was HOLDER_CARE [K])
     lease: 1,
-    ltvCap: h.kind === "lender" ? 0 : holderMind(s, h).ltvTarget,
-    eqPrem: EQUITY_PREMIUM[style] ?? 8,
+    ltvCap: h.kind === "lender" ? 0 : hm.ltvTarget,
+    // its own required return, the founded premium of its kind of money
+    // (holderLife.ts holderMind, the CAPITAL rows [S]) — the law a firm's
+    // bid reads (mind.premiumPp), not a style table (step 10.26)
+    eqPrem: hm.premiumPp,
     // a private holder's file: the street's sheet (no record of its own on the desks' books)
     fileSpread: 0,
     builds: h.kind === "developer",
@@ -544,7 +544,8 @@ const PUBLIC_NOTE = "Taken by the city. Public land is owned, recorded and not f
  * moves the seller's side onto the negotiation rulebook and deletes it.
  */
 export function firmSellerKind(r: Rival): SellerKind {
-  return r.style === "family" ? "local" : r.style === "developer" ? "developer" : "institution";
+  const c = sourceOf(r);
+  return c === "family_office" ? "local" : c === "developer_owner" || c === "merchant_builder" ? "developer" : "institution";
 }
 
 function viewOfRival(s: GameState, parcels: ParcelTable, r: Rival, book: string[]): OwnerView {

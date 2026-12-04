@@ -41,7 +41,7 @@ for (let m = 0; m < 11; m++) {
     if (n.q !== g.month || seen.has(n.text)) continue;
     seen.add(n.text);
     const x = RAISE.exec(n.text);
-    if (x) raises.push({ m: g.month, name: x[1], style: firm(x[1])?.style, own: ownOf(firm(x[1])), amt: Number(x[3]) * (x[4] === "M" ? 1e6 : 1e3), text: n.text });
+    if (x) raises.push({ m: g.month, name: x[1], capital: firm(x[1])?.capital, own: ownOf(firm(x[1])), amt: Number(x[3]) * (x[4] === "M" ? 1e6 : 1e3), text: n.text });
   }
 }
 const pool = g.investorPool;
@@ -53,7 +53,8 @@ for (const id of ["pension", "endowment", "family", "local"]) check(used(id) <= 
 const own = raises.filter((r) => r.own);
 check(own.length >= 3, `core, REIT and family firms raised (${own.length} raises, ${M(own.reduce((a, r) => a + r.amt, 0))})`);
 for (const r of own.slice(0, 4)) console.log(`  ..    month ${r.m}: ${r.text}`);
-check(own.every((r) => (r.style === "reit" && /share offering/.test(r.text)) || (r.style === "core" && /new commitments/.test(r.text)) || (r.style === "family" && /from the family/.test(r.text))),
+const REIT = (c) => c === "reit_listed" || c === "reit_nontraded", OPEN = (c) => c === "core_open_end" || c === "pension_sma";
+check(own.every((r) => (REIT(r.capital) && /share offering/.test(r.text)) || (OPEN(r.capital) && /new commitments/.test(r.text)) || (!REIT(r.capital) && !OPEN(r.capital) && /from the family/.test(r.text))),
   "each in the words of the money it is (a REIT's share offering, a core fund's commitments, the family's money)");
 // PRO RATA, NOT ROSTER ORDER: no one firm takes the year's institutional (or family) money
 const byFirm = {};

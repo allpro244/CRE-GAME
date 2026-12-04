@@ -33,11 +33,19 @@ const LEGACY_PROFILE: Readonly<Record<string, CapitalSource>> = Object.freeze({
   valueAdd: "value_add_fund", contrarian: "core_open_end", landBanker: "land_fund", raider: "opportunity_fund",
   slumlord: "private_operator", preservationist: "family_office", spinout: "value_add_fund",
 } as Record<string, CapitalSource>);
-const LEGACY_STYLE: Readonly<Record<string, CapitalSource>> = Object.freeze({
+const LEGACY_STYLE: Readonly<Record<LegacyStyle | string, CapitalSource>> = Object.freeze({
   core: "core_open_end", opportunistic: "opportunity_fund", developer: "developer_owner", family: "family_office",
   merchant: "merchant_builder", pe: "value_add_fund", reit: "reit_listed", vulture: "opportunity_fund",
   owneruser: "owner_user", foreign: "cross_border", slumlord: "private_operator",
 } as Record<string, CapitalSource>);
+/**
+ * THE ELEVEN STYLE WORDS a firm was cast under before step 10 — kept only as
+ * the key LEGACY_STYLE reads an old save (and the opening roster's rows) by.
+ * No live record carries one (step 10.26).
+ */
+export type LegacyStyle =
+  | "core" | "opportunistic" | "developer" | "family" | "merchant" | "pe"
+  | "reit" | "vulture" | "owneruser" | "foreign" | "slumlord";
 /** An insurer or a pension fund by name is a separate account, not a commingled fund. */
 const SMA_NAME = /\b(Mutual|Life|Assurance|Pension|Insurance|Employees)\b/;
 

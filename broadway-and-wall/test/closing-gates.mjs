@@ -23,7 +23,7 @@ ok(E.misreadPp === undefined && E.deployPressure === undefined, "misreadPp and d
 const g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
 const recs = bbls.map((b) => E.resolveRec(parcels, g, b)).filter((r) => r && r.class !== "land" && r.bldgArea > 5000 && !E.ownerOf(g, r.bbl));
 let tried = 0, agree = 0, over = 0, refused = 0;
-for (const r of E.livingRivals(g).filter((x) => x.sheet)) {
+for (const r of E.livingRivals(g).filter((x) => !x.builderProf)) {
   for (const rec of recs.slice(0, 40)) {
     const li = g.listings.find((l) => l.bbl === rec.bbl);
     const view = E.dealView(g, rec, rec.bbl, 1_000_000, li?.cond, li?.condIdx);

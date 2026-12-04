@@ -6124,9 +6124,12 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
  *  scaled by the desk's own pressure read; 12 months at none, 6 at full]. It
  *  was a random 6-12 months plus up to 6. */
 function reoWindow(s: GameState, lender: string): number {
-  const p = lenderPressure(lenderByName(s, lender));
   void rrange(s, 6, 12, "rivals");   // the old window's draw, kept so the stream does not re-roll
-  return Math.round(LISTING_TERM_M * (2 - p));
+  return reoTerm(s, lender);
+}
+/** The REO window itself, with no draw: a listing term, stretched by how little the desk is pressed (reoWindow; the receiver's pace, step 6.23). */
+function reoTerm(s: GameState, lender: string): number {
+  return Math.round(LISTING_TERM_M * (2 - lenderPressure(lenderByName(s, lender))));
 }
 
 /**
@@ -6601,8 +6604,11 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       // a few years later the name turns up at the courthouse steps, bidding
       // small, with whoever still trusts them. One line, once, years out —
       // the street remembering — and it is how a demoted operator reads as a
-      // person rather than a deleted row.
-      if (r.epilogueM === undefined) r.epilogueM = s.month + 24 + Math.floor(rng(s, "rivals") * 48);
+      // person rather than a deleted row. It is told the month the receiver's
+      // book empties (step 6.23): the workout is over and the partners are
+      // free to bid again. It was 24 + a draw of up to 48 months after the
+      // failure. (A save that drew its month keeps it.)
+      if (r.epilogueM === undefined && !r.bbls.length) r.epilogueM = s.month;
       if (s.month === r.epilogueM) {
         s.news.unshift({
           q: s.month, kind: "info",
@@ -6621,9 +6627,35 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const rr = resolveRec(parcels, s, b);
         if (rr) book += assetValue(rr, s.econ, initialCondition(rr));
       }
-      let release = 1 + Math.floor(rng(s, "rivals") * 2);
-      while (release-- > 0 && r.bbls.length) {
-        const bbl = r.bbls[Math.floor(rng(s, "rivals") * r.bbls.length)];
+      // THE RECEIVER'S PACE (step 6.23): each desk holding the dead firm's
+      // paper sells its share of the book over its REO window (reoTerm: a
+      // listing term, longer the less pressed the desk is), ceil(n / window)
+      // deeds a month, and the ones that cost most to carry go first: the
+      // lowest income on their value [D]. It was one or two a month, picked
+      // by the dice.
+      // n is the desk's whole share of the book; the k it releases are the
+      // ones not already on the market or in a package.
+      const byDesk = new Map<string, { n: number; free: { bbl: string; y: number }[] }>();
+      const onTape = new Set(s.listings.map((l) => l.bbl));
+      for (const b of r.bbls) {
+        const desk = deskFor(s, r, b);
+        let d = byDesk.get(desk);
+        if (!d) byDesk.set(desk, (d = { n: 0, free: [] }));
+        d.n++;
+        if (onTape.has(b) || s.holdings[b] || (s.portfolios ?? []).some((pf) => pf.bbls.includes(b))) continue;
+        const rr = resolveRec(parcels, s, b);
+        if (!rr) continue;
+        const mk = markAsset(s, r, rr);
+        d.free.push({ bbl: b, y: mk.v > 0 ? mk.noi / mk.v : 0 });
+      }
+      const order: string[] = [];
+      for (const desk of [...byDesk.keys()].sort()) {
+        const d = byDesk.get(desk)!;
+        d.free.sort((a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1));
+        const k = Math.ceil(d.n / Math.max(1, reoTerm(s, desk)));
+        for (const x of d.free.slice(0, k)) order.push(x.bbl);
+      }
+      for (const bbl of order) {
         // A building already inside a receiver's package is not also on the
         // tape on its own.
         if ((s.portfolios ?? []).some((pf) => pf.bbls.includes(bbl))) continue;

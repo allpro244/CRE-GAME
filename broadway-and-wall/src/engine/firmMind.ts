@@ -288,13 +288,6 @@ export function foundMind(s: Pick<GameState, "seed" | "month">, r: Rival): FirmM
   const u = (k: string) => founding(s, r.id, k);
   // the classes it was dealt (a REIT's sector), else its profile's
   const classes = r.classes?.slice() ?? (r.profile && PROFILE_CLASSES[r.profile]) ?? null;
-  // A fund that already has a clock keeps it; a new closed-end vehicle starts one.
-  let horizon: Horizon = { kind: "indefinite" };
-  if (row.life) {
-    const vintageM = r.fundM ?? r.bornM ?? s.month;
-    const endM = r.fundEndM ?? vintageM + Math.round(12 * row.life[1]);
-    horizon = { kind: "closed_end", vintageM, investEndM: vintageM + Math.round(12 * row.life[0]), endM };
-  }
   const ownCrews = row.build === "to_sell" || row.build === "to_hold";
   return {
     v: 1,
@@ -305,7 +298,7 @@ export function foundMind(s: Pick<GameState, "seed" | "month">, r: Rival): FirmM
     ltvTarget: r2(Math.min(row.ltv[2], r.targetLtv ?? lerp(u("ltv"), [row.ltv[0], row.ltv[1]]))),
     ltvMax: row.ltv[2],
     holdYears: row.hold ? Math.round(lerp(u("hold"), row.hold)) : null,
-    horizon,
+    horizon: horizonOf(s, r, capital),
     build: row.build,
     box: { classes, land: row.land, plans: row.plans.slice(), worn: row.worn },
     edge: {
@@ -343,7 +336,79 @@ function z(u: number): number {
 
 /** Every living firm has a mind: founded the first time it is seen (a new firm, or one from an older save). No RNG. */
 export function ensureMinds(s: GameState): void {
-  for (const r of s.rivals ?? []) if (!r.mind) r.mind = foundMind(s, r);
+  for (const r of s.rivals ?? []) {
+    if (!r.mind) { r.mind = foundMind(s, r); continue; }
+    // A closed-end mind's clock is its current fund's, read afresh: a mind
+    // founded before a successor fund closed, or saved with the old horizon
+    // (the investment period's end read as the fund's), is put right here.
+    if (r.mind.horizon.kind === "closed_end") refreshHorizon(s, r);
+  }
+}
+
+// ---------------------------------------------------------- the fund's clock
+
+/**
+ * THE MONTH THE FIRM'S CURRENT FUND CLOSED: its latest close on this street
+ * (rivals.ts closeSponsorFund stamps `fundM`), else the month the firm opened,
+ * else the month its mind was founded. A vintage, in the industry's word: the
+ * month a closed-end fund closes and its term starts running [S~: the
+ * vintage-year convention of Preqin and Cambridge Associates, the year of a
+ * fund's first close or first call].
+ */
+export const fundVintageM = (s: Pick<GameState, "month">, r: Rival): number => r.fundM ?? r.bornM ?? r.mind?.foundedM ?? s.month;
+
+/**
+ * THE FIRM'S FUND CLOCK (step 6.05, defect D1). A closed-end vehicle runs
+ * from its vintage through its investment period, life[0] years, to the end
+ * of its term, life[1] years (the CAPITAL rows [S]); an evergreen one has no
+ * end. Pure: a function of the firm's vintage and its kind of money.
+ *
+ * It never reads `fundEndM`. That is the month the LPs voted the investment
+ * period off (tickRivals' review), and the old horizon took it for the end of
+ * the fund's life: a fund whose period was cut at month 40 read as one that
+ * must be sold out by month 40, and sellYears floored every hold it priced to
+ * a year. The period's end does not move the term's end: an agreement's term
+ * runs from the fund's closing, whatever ends its investment period early
+ * [S: ILPA Model LPA (2020), "Term" and "Investment Period" are separate
+ * clauses; an early end of the period, for cause or by LP vote, leaves the
+ * term as written].
+ */
+export function horizonOf(s: Pick<GameState, "month">, r: Rival, capital: CapitalSource = r.mind?.capital ?? sourceOf(r)): Horizon {
+  const life = CAPITAL[capital].life;
+  if (!life) return { kind: "indefinite" };
+  const vintageM = fundVintageM(s, r);
+  return { kind: "closed_end", vintageM, investEndM: vintageM + Math.round(12 * life[0]), endM: vintageM + Math.round(12 * life[1]) };
+}
+
+/**
+ * Put the firm's mind on its current fund's clock (ensureMinds each month, and
+ * closeSponsorFund the month a successor closes). Mutates the mind only when
+ * the clock moved.
+ */
+export function refreshHorizon(s: Pick<GameState, "month">, r: Rival): void {
+  const m = r.mind;
+  if (!m) return;
+  const h = horizonOf(s, r, m.capital), o = m.horizon;
+  if (h.kind !== o.kind || (h.kind === "closed_end" && o.kind === "closed_end" && (h.vintageM !== o.vintageM || h.investEndM !== o.investEndM || h.endM !== o.endM))) m.horizon = h;
+}
+
+/**
+ * THE FUND THAT BOUGHT THIS DEED (step 6.05, defect D2): its vintage. A
+ * successor fund restarts the firm's clock for what it buys next, not for
+ * what the old fund owns: each fund is its own partnership with its own
+ * term and its own LPs, so the old fund's buildings are still sold by the old
+ * fund's end [S: ILPA Model LPA (2020), "Term": a fund's term runs from its
+ * own initial closing, extended only with its own LPs' consent]. The stamp (`deedFundM`) is the old fund's vintage, pinned on every
+ * deed it holds when the successor closes (rivals.ts closeSponsorFund), or
+ * the opening roster's backdated vintage (rivals.ts initRivals). A deed with
+ * no stamp was bought by the fund the firm runs now.
+ */
+export const deedVintageM = (s: Pick<GameState, "month">, r: Rival, bbl: string): number => r.deedFundM?.[bbl] ?? fundVintageM(s, r);
+
+/** The month this deed's fund reaches the end of its term, before extensions; undefined for evergreen money. */
+export function deedEndM(s: Pick<GameState, "month">, r: Rival, bbl: string): number | undefined {
+  const life = CAPITAL[r.mind?.capital ?? sourceOf(r)].life;
+  return life ? deedVintageM(s, r, bbl) + Math.round(12 * life[1]) : undefined;
 }
 
 export const mindOf = (s: Pick<GameState, "seed" | "month">, r: Rival): FirmMind => r.mind ?? foundMind(s, r);

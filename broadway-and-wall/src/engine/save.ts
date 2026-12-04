@@ -6,6 +6,7 @@ import { ensureLeasingPlan, starterPlan } from "./leasing";
 import { describeSetup } from "./setup";
 import { shortIndexOf } from "./market";
 import { packHouseholdsForSave, unpackHouseholds } from "./households";
+import { refreshHorizon } from "./firmMind";
 
 const DB = "broadway-and-wall";
 const STORE = "saves";
@@ -374,6 +375,11 @@ export function migrateSaveState(state: GameState): GameState {
     delete state.varianceApp;
   }
   migrateFirmsOnly(state);
+  // A closed-end firm's clock is its current fund's term (firmMind.ts
+  // horizonOf, step 6.05): a mind saved with the old horizon (the LPs' vote
+  // ending the investment period read as the fund's end) reads right from
+  // the first look, not from the first month played.
+  for (const r of state.rivals ?? []) if (r.mind?.horizon.kind === "closed_end") refreshHorizon(state, r);
   // Floorplate inventory (LEASING_OVERHAUL Phase 1): Tenant.floorLo/floorHi
   // and Holding.blocks are optional. Old saves stamp lazily on first
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by

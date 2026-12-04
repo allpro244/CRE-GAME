@@ -3558,6 +3558,14 @@ export interface Rival {
   fundDeployed?: number;
   /** The month the LPs voted the latest fund's investment period off (FUND_LP_REVIEW_M); unset while it runs its course. */
   fundEndM?: number;
+  /**
+   * THE FUND THAT BOUGHT EACH DEED, by its vintage (firmMind.ts deedVintageM,
+   * step 6.05): pinned on the old fund's deeds when a successor fund closes
+   * (rivals.ts closeSponsorFund), and on the opening roster's book at its
+   * backdated vintage. A deed with no entry is the current fund's. Cleared
+   * when the deed leaves (forgetDeed).
+   */
+  deedFundM?: Record<string, number>;
   /** How many funds the firm has raised on this street (1 when unset). */
   funds?: number;
   /**

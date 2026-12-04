@@ -178,3 +178,24 @@ export function devTeamOf(s: GameState, parcels: ParcelTable | null | undefined,
     srcD, srcE,
   };
 }
+
+/**
+ * WHETHER A FIRM HAS A FREE PLACE IN ITS DEVELOPMENT TEAM (step 7 PR 7.13):
+ * used < slots. A firm with no development team (its mind does not build)
+ * has none. The street's read of a scheme (rivals.ts streetRead, dev.ts
+ * townBuilderRead) asks it of every firm, so it is kept per firm for the
+ * month while the plans and jobs on file are the same arrays; it writes
+ * nothing to the state.
+ */
+let slotMemo: { s: GameState | null; m: number; plans: unknown; jobs: unknown; at: Map<string, boolean> } = { s: null, m: -1, plans: null, jobs: null, at: new Map() };
+export function hasFreeSlot(s: GameState, r: Rival): boolean {
+  if (slotMemo.s !== s || slotMemo.m !== s.month || slotMemo.plans !== s.cityPlans || slotMemo.jobs !== s.cityJobs) {
+    slotMemo = { s, m: s.month, plans: s.cityPlans, jobs: s.cityJobs, at: new Map() };
+  }
+  const hit = slotMemo.at.get(r.id);
+  if (hit !== undefined) return hit;
+  const t = devTeamOf(s, null, r);
+  const free = !!t && t.used < t.slots;
+  slotMemo.at.set(r.id, free);
+  return free;
+}

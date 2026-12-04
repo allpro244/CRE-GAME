@@ -62,6 +62,7 @@ import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
+import { hasFreeSlot } from "./devTeam";
 import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { why } from "./why";
 import { beliefOf, PREMARKET_M } from "./beliefs";
@@ -517,34 +518,13 @@ export function firmWouldBuild(s: GameState, r: Rival, plan: StartPlan, use: Dev
   if (!buildsUse(r, use)) return false;
   return firmHurdle(s, r, plan, use) >= 1;
 }
-//
-// AND THE BUILDERS NOBODY HAS HEARD OF ARE NOT ONE PERSON EITHER. The
-// anonymous merchant — the local contractors and one-building developers who,
-// measured over a century on a Frontier town, lay 89% of all the space the
-// city starts — read the market at the trade margin and with one mind. They
-// are a population, so they carry the population's spread of leans: four
-// builders standing for the quartiles of a distribution centred on reading
-// today's rent as it is. A plan goes ahead when the one it suits best — the
-// optimist in a boom, the bargain hunter in a slump — would build it, which
-// is who builds in a market of differing beliefs (Miller 1977; Harrison &
-// Kreps 1978). How MUCH gets built is still the order book's, not theirs.
-const ANON_LEANS = [-0.6, -0.2, 0.2, 0.6];
-/** The anonymous merchants' best read on a plan; they need the desk. */
-export function anonHurdle(s: GameState, plan: { yieldOnCost: number; exitCap: number; months: number }, use: DevUse, financeable: boolean, withOutlook = true, stretch?: number): number {
-  if (!financeable) return -Infinity;
-  // They build on the desk's money: the trade margin pays more equity when the
-  // desks write less than the street is used to (dev.ts equityStretch).
-  const base = hurdleAt(plan, DEV_MARGIN * (stretch ?? equityStretch(s)));
-  if (!withOutlook) return base;
-  let best = -Infinity;
-  for (const lean of ANON_LEANS) best = Math.max(best, base * leanMult(s, lean, use, plan.months, null));
-  return best;
-}
 /**
- * The street's pencil on a plan: the best hurdle any builder in town reads on
- * it, each with its own margin, outlook and money — or the anonymous
- * merchants' at the trade margin when the desk will lend. Replaces one margin
- * applied to everybody (`streetMargin`).
+ * The street's pencil on a plan: the best hurdle any builder in town with a
+ * free place in its development team reads on it, each with its own margin,
+ * outlook and money (step 7 PR 7.13: the anonymous merchants' read at the
+ * trade margin, anonHurdle, is gone with the anonymous trade). -Infinity when
+ * no builder here could take it. Replaces one margin applied to everybody
+ * (`streetMargin`).
  *
  * `withOutlook = false` is the desk's read — every builder's own margin and
  * money, today's rent for all of them — and it is what the ORDER BOOK sizes
@@ -568,7 +548,7 @@ export function streetRead(
   s: GameState, parcels: ParcelTable, plan: StartPlan, use: DevUse, financeable: boolean,
   withOutlook = true, stretch?: number,
 ): { h: number; who: string | null } {
-  let best = anonHurdle(s, plan, use, financeable, withOutlook, stretch);
+  let best = -Infinity;
   let who: string | null = null;
   for (const r of livingRivals(s)) {
     if (!(buildAppetite(r) > 0)) continue;
@@ -582,6 +562,7 @@ export function streetRead(
     // still runs every other test (size fit, cash for the cheque, appetite).
     if (r.stressMs || !(r.cash > 0)) continue;
     if (!canCarryAnother(s, parcels, r)) continue;
+    if (!hasFreeSlot(s, r)) continue;
     const h = firmHurdle(s, r, plan, use, withOutlook, stretch);
     if (h > best) who = r.name;
     best = Math.max(best, h);
@@ -1142,16 +1123,16 @@ export function claimJob(
   use: DevUse, sf: number, floors: number, deliverM: number,
   // WHETHER THIS CORNER IS NEXT DOOR TO SOMETHING YOU OWN. Computed at the
   // call site, where the adjacency table is already in scope.
-  nearPlayer = false,
-  underwriting?: DevPlan,
+  nearPlayer: boolean,
+  underwriting: DevPlan | undefined,
   /**
-   * A BUILDER FIRM THAT DREW THIS DEAL ITSELF (dev.ts developerLook, with
+   * THE FIRM THAT DECIDED THIS SCHEME (step 7 PR 7.13: the only claimant) (dev.ts developerLook, with
    * GameState.builderFirms): it has already run the scheme against its own
    * bar, so there is no contest and no coin — only whether its balance sheet
    * can carry it, the same tests every firm passes. The groundbreaking news is
    * the caller's, with the market's context.
    */
-  only?: Rival,
+  only: Rival,
   /**
    * Set when no firm took the job and one would have, with the band's terms
    * from its deal investors, but the town's money and its own network could
@@ -1220,10 +1201,7 @@ export function claimJob(
   };
   let poolBound = false;
 
-  const runners = (only ? [only] : livingRivals(s)).filter((r) => {
-    const want = only ? 1 : paramsOf(r).build;
-    if (want <= 0) return false;
-    if (!only && !firmWouldBuild(s, r, plan, use, financeable)) return false;
+  const runners = [only].filter((r) => {
     if (!canCarryAnother(s, parcels, r)) return false;
     // A firm with a sheet also runs no more jobs than its Capacity allows.
     if (r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
@@ -1260,23 +1238,11 @@ export function claimJob(
   });
   if (!runners.length) { if (poolBound && held) held.pool = true; return null; }
 
-  // THE SITE GOES TO WHOEVER READS IT BEST (2026-11-06). Every builder that
-  // clears its own bar and can fund the job is a bidder for the dirt, and the
-  // one whose pencil carries the most margin over its own hurdle can pay the
-  // most for it — the anonymous merchants included, at the trade margin and
-  // their spread of leans (anonHurdle), because they are most of the market.
-  // A named firm takes the site only when it out-reads them. This replaced a
-  // coin: min(0.95, appetite x credit x 1.35 (2.6 next to the player) x fit x
-  // deployPressure), at its 0.95 cap in 86% of calls, and the winner among
-  // the takers drawn on appetite x cash x a random 0.6-1.4.
-  let best = runners[0], bestW = -Infinity;
-  if (!only) {
-    for (const r of runners) {
-      const w = firmHurdle(s, r, plan, use);
-      if (w > bestW) { bestW = w; best = r; }
-    }
-    if (!(bestW > anonHurdle(s, plan, use, financeable))) return null;
-  }
+  // NO CONTEST FOR THE SITE (step 7 PR 7.13). The firm that decided the
+  // scheme takes it if its balance sheet carries it. (From 2026-11-06 every
+  // builder that cleared its own bar bid and the best read took the site,
+  // against the anonymous merchants' bar; before that, a coin.)
+  const best = only;
 
   // A groundbreak says what a builder builds, and how big.
   observe(s, best, sheetOf(best), ["build", "scale", "quality"], 0.08);
@@ -1373,14 +1339,10 @@ export function claimJob(
     mleg(s, rk(best), "cash", -paid, "purchase", to);
   }
   poachForBuildToSuit(s, parcels, best, rec, use === "mixed" ? "retail" : use, sf, deliverM);
-  if (only) return best;
-  s.news.unshift({
+  if (nearPlayer) s.news.unshift({
     q: s.month, kind: "event",
-    text: nearPlayer
-      ? `${best.name} broke ground at ${rec.address} — ${(sf / 1000).toFixed(0)}k sf of ${use}, ${money(cost)}, `
-        + `due ${START_YEAR + Math.floor(deliverM / 12)}. Adjacent to your building: new competing supply.`
-      : `${best.name} broke ground at ${rec.address} — ${(sf / 1000).toFixed(0)}k sf of ${use}, `
-        + `${money(cost)}, due ${START_YEAR + Math.floor(deliverM / 12)}.`,
+    text: `${best.name} broke ground at ${rec.address} — ${(sf / 1000).toFixed(0)}k sf of ${use}, ${money(cost)}, `
+      + `due ${START_YEAR + Math.floor(deliverM / 12)}. Adjacent to your building: new competing supply.`,
   });
   return best;
 }

@@ -168,7 +168,6 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
       poolEntry: d.poolEntry ? undefined : false,
       rivalReputation: d.rivalReputation ? undefined : false,
       rivalDealTerms: d.rivalDealTerms ? undefined : false,
-      builderFirms: d.builderFirms ? undefined : false,
     };
     void startRun(d.island, isFixed ? d.island : d.size, d.dev, d.cash0, setup, d.seed);
   };
@@ -360,7 +359,6 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 <div className="hs-checks">
                   {check(d.poolEntry, (v) => up({ poolEntry: v }), "One capital market", "new firms raise from the same yearly investor pool you do")}
                   {check(d.rivalReputation, (v) => up({ rivalReputation: v }), "Rivals raise on their record", "spin-outs carry their old firm's record")}
-                  {check(d.builderFirms, (v) => up({ builderFirms: v }), "Every builder is a firm", "developers own, borrow, sell and can fail")}
                   {check(d.rivalDealTerms, (v) => up({ rivalDealTerms: v }), "Builders raise each job on their record", "an unknown builder raises 1:1, a top one 9:1")}
                 </div>
               </div>

@@ -223,7 +223,9 @@ export function newGame(
   if (setup?.poolEntry !== false) s.poolEntry = true;
   if (setup?.rivalReputation !== false) s.rivalReputation = true;
   if (setup?.rivalDealTerms !== false) s.rivalDealTerms = true;
-  if (setup?.builderFirms !== false) s.builderFirms = true;
+  // Every builder is a firm (step 7 PR 7.13: the anonymous trade and the old
+  // register are gone, so the setup no longer turns it off).
+  s.builderFirms = true;
   s.econ = initEcon(s, parcels);
   // ...and the banks are sized in this town's own dollars, which the opening
   // only knows once the economy has drawn its price level.

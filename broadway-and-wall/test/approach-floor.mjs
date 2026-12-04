@@ -12,7 +12,9 @@
 //      of yours on these deeds, so nothing on top);
 //   2. an owner who quotes opens over it by its room, never under it;
 //   3. a blind bid a thousand under the floor is not taken; one at it is;
-//   4. a firm on the deed keeps its own reading (firm parity is PR12).
+//   4. a firm on the deed keeps its own reading (firm parity is PR12), and
+//      its opinion of value is as old as its own mark (step 10 10.11a), so
+//      every firm that takes the call names a number.
 //
 // The floor is draw-free (holderFloor.ts is on rng-discipline's RNG_FREE
 // list), so (1) is also the proof that no draw decides the number.
@@ -88,13 +90,23 @@ check(tried === 0 || atTaken === tried, `a blind bid at the floor is taken (${at
 // the call or refuses it as before, and nothing here errors
 {
   const firmDeeds = bbls.filter((b) => E.ownerOf(g, b) && !g.listings.some((l) => l.bbl === b)).slice(0, 40);
-  let answered = 0, refused = 0;
+  let answered = 0, refused = 0, named = 0, marked = 0;
   for (const bbl of firmDeeds) {
+    if (E.ownerOf(g, bbl)?.marks?.[bbl]) marked++;
     const r = E.approachOwner(g, parcels, adjacency, bbl);
     if (r.refused) refused++;
-    else if (!r.err && r.s.approaches[bbl]?.reserve !== undefined) answered++;
+    else if (!r.err && r.s.approaches[bbl]?.reserve !== undefined) {
+      answered++;
+      if (r.s.approaches[bbl].ask !== undefined) named++;
+    }
   }
   check(firmDeeds.length === 0 || answered + refused === firmDeeds.length, `firm-held deeds answer on their own reading (${answered} quoted or took offers, ${refused} refused, of ${firmDeeds.length})`);
+  // 10.11a: a firm's opinion of value is the age of its own mark (struck on
+  // purchase and every January, so never a year old) — fresh enough to defend,
+  // so every firm that takes the call names a number; no style draw says
+  // otherwise.
+  check(marked === firmDeeds.length, `every firm-held deed carries the firm's mark (${marked}/${firmDeeds.length})`);
+  check(named === answered, `every firm that takes the call names a number off its mark (${named}/${answered})`);
 }
 
 console.log(bad ? `\napproach-floor: ${bad} FAILED` : "\napproach-floor: all clear");

@@ -4427,6 +4427,8 @@ export interface GameState {
   lastTradeM?: Record<string, number>;
   /** The town's built floor area when the street's firm ceiling was first read (rivals.ts firmCeiling). */
   firmStock0?: number;
+  /** The street's dry-powder ratio at each month's close since the game began (rivals.ts recordDryPowder); marketAppetite reads the latest over its median. */
+  dryHist?: number[];
   /**
    * Deeds the player sold to an anonymous buyer, keyed to the month they
    * changed hands. `holderOf` salts its draw with it so the register names a

@@ -4,7 +4,7 @@
 import { settleReoSale, chargeLenderLoss } from "./lenders";
 import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
-import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, RivalStyle, SaleInstructions } from "./types";
+import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, SaleInstructions } from "./types";
 import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
 import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, notePsa } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
@@ -13,7 +13,7 @@ import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown
 import { noiYr, liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./hash";
-import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
+import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, affordable, landMaxPrice } from "./propmarket";
 import { firmLimit } from "./plans";
@@ -1872,7 +1872,7 @@ export function tickGroundLeases(s: GameState, parcels: ParcelTable) {
 }
 
 /**
- * HOW OLD THE OWNER'S OPINION OF VALUE IS, in months, by who they are.
+ * HOW OLD THE OWNER'S OPINION OF VALUE IS, in months.
  *
  * One number, deciding both halves of an off-market conversation, and it is
  * one number on purpose. An owner who marks their book has a figure to give
@@ -1883,20 +1883,26 @@ export function tickGroundLeases(s: GameState, parcels: ParcelTable) {
  * hand you a crisp, current, defensible figure, which is the one thing that
  * kind of owner never does.
  *
- * The means are the real valuation cycles. An open-end core fund and a listed
- * REIT mark quarterly, because investors redeem at NAV and the auditors ask.
- * A closed-end fund and offshore capital carry an annual third-party
- * appraisal. Anyone whose business plan is an exit — opportunistic, merchant,
- * developer, vulture — runs the model continuously, because the model IS the
- * business. Against that: a family trust's last appraisal was written for an
- * estate tax return, an owner-occupier's for the mortgage, and a slumlord has
- * never commissioned one in his life.
+ * A FIRM ON THE DEED READS ITS OWN MARK (the competitor rebuild, step 10
+ * 10.11a). Every firm keeps a book (rivals.ts appraiseBooks): each deed's
+ * mark is struck the month it is bought, delivered or changed, and again
+ * every January — the annual third-party appraisal a fund's auditors and
+ * lenders ask for [S~ NCREIF/ODCE and closed-end LPAs: an external appraisal
+ * at least once a year]. So the age of its opinion is not a draw by
+ * temperament (it was a per-style mean, core 3 … family 168 months, with an
+ * exponential roll on top, none of it sourced): it is the months since that
+ * mark was struck [D], and a deed with no mark yet reads the months since the
+ * last January, when it would have been [D]. A firm in trouble is re-tested
+ * every quarter, because its lenders' covenant tests are quarterly and a
+ * breach brings a broker through the building whether it wants one or not
+ * [S~ quarterly DSCR/LTV covenant tests in CMBS and bank term loans]: its
+ * figure is never older than the quarter.
  */
-const VALUATION_AGE_M: Record<RivalStyle, number> = {
-  core: 3, reit: 3, pe: 12, foreign: 12,
-  opportunistic: 6, developer: 9, merchant: 6, vulture: 6,
-  family: 168, owneruser: 120, slumlord: 96,
-};
+function firmValuationAgeM(s: GameState, r: Rival, bbl: string, stressed: boolean): number {
+  const m = r.marks?.[bbl]?.m;
+  const age = m !== undefined ? Math.max(0, s.month - m) : s.month % 12;
+  return stressed ? Math.min(age, s.month % 3) : age;
+}
 /**
  * And the owner with no name on this street — which is most of the map. A
  * private holder of a small building is not an institution and does not behave
@@ -1918,12 +1924,9 @@ function gauss(s: GameState, ch: RngChannel = "sales"): number {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * rng(s, ch));
 }
 
-function valuationAgeM(s: GameState, style: RivalStyle | null, stressed: boolean, ch: RngChannel = "sales"): number {
-  // A firm in trouble has had a broker through the building THIS quarter,
-  // because that is what being in trouble looks like from the inside: you are
-  // getting opinions of value whether you want them or not.
-  const mean = stressed ? 2 : (style ? VALUATION_AGE_M[style] : PRIVATE_VALUATION_AGE_M);
-  return -mean * Math.log(Math.max(1e-9, rng(s, ch)));
+/** A holder off the register: an exponential draw about PRIVATE_VALUATION_AGE_M. */
+function holderValuationAgeM(s: GameState, ch: RngChannel = "sales"): number {
+  return -PRIVATE_VALUATION_AGE_M * Math.log(Math.max(1e-9, rng(s, ch)));
 }
 
 /**
@@ -2023,7 +2026,8 @@ function ownersView(s: GameState, rec: ParcelRecord, value: number, ageM: number
  *
  * It was a coin (2026-11-10): rng < 1 / (1 + (ageM / 60)^1.2), so two owners
  * with the same file answered differently. Now the owner's own file decides —
- * the age of its valuation, which is already its own draw (valuationAgeM).
+ * the age of its valuation: a firm's mark, or a private holder's own draw
+ * (firmValuationAgeM, holderValuationAgeM).
  */
 const QUOTE_HALF_M = 60;
 
@@ -2192,7 +2196,7 @@ export function ownerAnswersCall(
   ));
   if (rng(s, ch) < refuseP) return { refused: true };
   const value = assetValue(rec, s.econ, initialCondition(rec));
-  const ageM = valuationAgeM(s, null, false, ch);
+  const ageM = holderValuationAgeM(s, ch);
   const view = ownersView(s, rec, value, ageM, ch);
   // Empty dirt: the owner's one reservation (see vacantPrivateLot). The draws
   // the building path makes are still made, so the stream does not re-roll.
@@ -2361,7 +2365,9 @@ export function approachOwner(
   // drifted from the market, how far off any professional leash it has run,
   // and whether they have anything they are prepared to put a figure on.
   const value = assetValue(rec, next.econ, initialCondition(rec));
-  const ageM = valuationAgeM(next, owner?.style ?? null, stressed);
+  // A firm reads its own mark and draws nothing (player path: re-roll
+  // accepted, no keeper); anyone else keeps the private holder's draw.
+  const ageM = owner ? firmValuationAgeM(next, owner, bbl, stressed) : holderValuationAgeM(next);
   // A PRIVATE HOLDER'S NUMBER IS ITS OWN FLOOR (the competitor rebuild, step
   // 5 PR10; holderFloor.ts): what keeping the building is worth to it on its
   // own kind of money, grossed up for the tax a sale would owe on its basis,
@@ -4666,9 +4672,10 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
     // expansion that led to it. And the cyclical swing was 3.92x, against a
     // business where transaction volume roughly halves in a downturn.
     //
-    // `marketAppetite` is the quantity this wanted all along: it aggregates who
-    // actually has dry powder, scaled by the credit window, normalised so a
-    // healthy street reads 1.0 — and `bidOdds` in this same file used (until the bid round replaced it)
+    // `marketAppetite` is the quantity this wanted all along: the street's dry
+    // powder over its own record (step 10.10: what the firms could deploy, as
+    // a share of their money, over the median since the game began), so a
+    // normal street reads 1.0 — and `bidOdds` in this same file used (until the bid round replaced it)
     // it for exactly this judgement, which is how much competition a seller
     // faces. Three hand-set constants become one number the engine already
     // computes, the peak stops being punished, and the swing lands at 2.14x.
@@ -4722,8 +4729,6 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
 export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
   // settle any private windows that closed with nothing to show for them
   tickEarlyLooks(s);
-  const hotL = cycleHot(s.econ), downL = cycleDown(s.econ);
-  const base = 0.02 + 0.08 * hotL + 0.03 * (1 - hotL) * (1 - downL);
   const survivors: typeof s.listings = [];
   for (const li of s.listings) {
     const rec = resolveRec(parcels, s, li.bbl);
@@ -4737,9 +4742,6 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
     if (talk?.agreed) { survivors.push(li); continue; }
     // A first look is yours alone: nobody else in town has heard the address yet.
     if (li.earlyUntilM !== undefined && s.month < li.earlyUntilM) { survivors.push(li); continue; }
-    const value = assetValue(rec, s.econ, gradeOf(s, rec));
-    const ratio = li.ask / Math.max(1, value);
-    const priceFactor = Math.max(0.3, Math.min(1.8, 1.9 - ratio)); // bargains go first
     // A LIVE CONVERSATION IS NOT A CLAIM ON THE BUILDING.
     //
     // Measured over three fifty-year runs with three deals on the table at
@@ -4749,32 +4751,18 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
     // Your number is on the street the day you make it, and a broker with a
     // live bid in hand rings everybody else in town — which is why an open
     // negotiation makes a building MORE likely to go, not less.
-    // A RECEIVER'S BOOK IS NOT A PRIVATE SALE — IT IS A PROCESS.
-    //
-    // A failed firm's buildings came onto the tape at a twenty-five per cent
-    // haircut and cleared at exactly that haircut, every time, no matter how
-    // many firms in town had the cash to turn up. That is not what happens to
-    // distressed paper: a receiver's job is to run a marketing period and take
-    // the best number in the room, and a building marked a quarter under fair
-    // value is precisely the thing every opportunistic shop with dry powder
-    // shows up for. So the discount is now a STARTING point that has to
-    // survive the depth of the bid.
-    //
-    // What this preserves is the thing that makes distress worth chasing: when
-    // credit is shut and nobody else can close, the depth is one or zero and
-    // the discount stands. The player's edge in a crisis is not that the
-    // receiver likes them; it is that they are the only cheque in the room.
-    const depth = li.distress ? qualifiedBuyers(s, rec, li.ask) : 0;
-    const contested = li.distress && depth > 1 ? 1 + 0.22 * Math.min(4, depth - 1) : 1;
     // EVERY LISTING GOES TO THE ROOM EVERY MONTH (2026-11-10). Whether it
     // met the street at all was a coin — (0.02 + 0.08·hot …) × how cheap the
     // ask looked × the depth of distressed bidders × appetite — so most
     // listings saw no bidder in a month whatever the bids would have been.
     // The broker canvasses the street every month, as it does for the
     // player's own listing (#693, roomForYourSale), and each firm decides on
-    // its own books whether it bids (bidRound). The old draw is kept so the
-    // stream does not re-roll.
-    void (rng(s, "sales") < base * priceFactor * contested * Math.max(0.25, marketAppetite(s)) * (talk ? 1.7 : 1));
+    // its own books whether it bids (bidRound); a receiver's book goes the
+    // same way, and the depth of the room is the bids themselves. The old
+    // draw is kept so the stream does not re-roll; what it was compared
+    // against (the turnout, the distressed depth, the appetite) fed nothing
+    // else and went with it (step 10.10).
+    void rng(s, "sales");
     {
       // THE PRICE IS THE BIDS (ONE_ECONOMY_PLAN.md step 7). Every firm on the
       // street that would and could buy it underwrites it on its own capital

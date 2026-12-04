@@ -436,3 +436,15 @@ The opening's starts were decided before the households found the flats' rent (s
 | Metro-1 | +8.8% -> +1.5% | 9.0% -> 6.4% |
 | Metro-2 | +5.0% -> +1.0% | 7.5% -> 7.1% |
 | Great City | +3.2% -> +0.6% | 8.1% -> 7.3% |
+
+## Round 4 (2026-12-04): the competitor rebuild's step 7
+
+Every construction start is now a building firm's decision (COMPETITORS_REBUILD_PLAN.md section 18): firms with development teams and payrolls review sites with their own scheme and margin, commit under land contracts that are on the public record a 19-month lead before the start (PLAN_LEAD_M, sourced), and builders enter and leave on profit. The anonymous builder trade, its drawn looks and the shop habits are gone. What this round must re-measure on the five towns, before reading any rent result here as current:
+
+- flats under construction / stock (the opening's cranes in Round 3 were measured on the old trade): median 2-5%, p90 <= ~8%;
+- office booms and busts (Finding 5): plans are now public with a lag, which may flatten office cycles; report excess-vacancy years against ~40-50%, never tune a neglect factor;
+- industrial undersupply (median vacancy 1.4-1.8%) no worse with the 19-month lead;
+- demolitions ~0.5% of stock a year and mean age stable, now that teardowns go through redevelopment plans.
+
+The households question (renters and `islandWant` growing with the stock at flat population) is the owner's, and it decides whether a high flats share is the builders' fault or demand's.
+

@@ -1960,7 +1960,7 @@ export interface Builder {
   name: string;
   founder: string;
   bornM: number;
-  /** Habits, fixed for life — the same traits the anonymous draw produced (dev.ts DeveloperProfile). */
+  /** Habits drawn at its founding (an old save's register). Since step 7 PR 7.22 none is read to decide a start: only `ltc` places it in a kind of money when it becomes a firm (dev.ts). */
   prof: {
     bar: number; minDemand: number; spec: number; maxFloors: number; ltc: number; uses: DevUse[];
     floor?: number; outlook: number; momentum: number; maxShare: number;
@@ -3703,10 +3703,11 @@ export interface Rival {
    */
   heritage?: { m: number; ev: number; size: number }[];
   /**
-   * A FIRM THAT WAS ONE OF THE TOWN'S BUILDERS (GameState.builderFirms): the
-   * habits its developer looks run on — where it builds, what, how tall, how
-   * much it borrows, the margin it needs — fixed for life, the same draw the
-   * builder register makes (dev.ts DeveloperProfile). Its founder's name.
+   * A BUILDER FIRM (GameState.builderFirms): its presence marks the firm as
+   * one of the town's builders (dev.ts builderProfOf, its kind of money's
+   * record). Since step 7 PR 7.22 no field of it is read to decide a start:
+   * a builder firm decides on its own mind (rivals.ts firmHurdle), the same
+   * test as every firm. Its founder's name follows.
    */
   builderProf?: Builder["prof"];
   founder?: string;

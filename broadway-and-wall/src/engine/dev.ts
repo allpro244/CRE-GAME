@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, taxRate, taxBorneShare, noiYr, type LandMemoState } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, RivalStyle, UseMix } from "./types";
@@ -19,7 +19,7 @@ import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStoc
 import { firmShort } from "./firm";
 import { classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx,
   developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
-  mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, demandIdx, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
+  mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import { isHoaBbl } from "./landdev";
 import { productOf, ANCHOR_NAMES, type ProductKey, type ProductSite } from "./products";
 export { zoneUseBar };
@@ -29,13 +29,13 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, freeCash, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal } from "./rivals";
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
 import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
 import { deskWithRoom } from "./rivalDebt";
 import { ownerSells } from "./streetLoans";
-import { builderMargin, devScheme } from "./plans";
+import { devScheme } from "./plans";
 import { schemeUpkeep, bankerHoldValue, type Upkeep } from "./propmarket";
 import { BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M } from "./market";
 import { logFirm } from "./firmLog";
@@ -348,15 +348,14 @@ function founderProbe(s: GameState, row: CapitalSource, bbl: string): Rival {
     targetLtv: capitalRow(row).ltv[1], bornM: s.month } as Rival;
 }
 /**
- * A BUILDER'S HABITS, FROM ITS KIND OF MONEY (step 7 PR 7.17): what was a
- * draw from a population of shops (drawDeveloper) is now its row. Its
- * leverage is the row's typical (capitalRow ltv, the middle term [S~ as
- * sourced there]); its bar is the trade margin itself (1: the hurdle already
- * carries DEV_MARGIN) with no outlook or momentum of its own — the mind
- * carries the firm's beliefs — the middle spec (0.5) and no size or site
- * screens: its own scheme (plans.ts devScheme) decides what it builds [D].
+ * A BUILDER'S RECORD, FROM ITS KIND OF MONEY (step 7 PR 7.17): what was a
+ * draw from a population of shops (drawDeveloper) is now its row. Since
+ * 7.22 nothing reads these fields to decide: the record marks the firm as a
+ * builder, and its mind (firmHurdle, devScheme) carries its margin, beliefs
+ * and leverage. The values are the neutral ones (bar 1, outlook 1, momentum
+ * 0, the row's typical leverage [S~ capitalRow]) so an old reader sees no tilt.
  */
-export function builderProfOf(row: CapitalSource): DeveloperProfile {
+export function builderProfOf(row: CapitalSource): Builder["prof"] {
   return { bar: 1, minDemand: 0, spec: 0.5, maxFloors: 200, ltc: capitalRow(row).ltv[1],
     uses: ["office", "retail", "multifamily", "industrial"], outlook: 1, momentum: 0, maxShare: 1 };
 }
@@ -4355,7 +4354,9 @@ function teardownScope(parcels: ParcelTable, bbls: string[]): string[] {
  *
  * One search for every redeveloper: each use the site may host (no zoning,
  * zonePermits), each height on the shared ladder that adds at least 8% to what
- * stands, on one shop's spec, leverage, outlook and bar, with what the standing
+ * stands, on the owner's own mind (firmHurdle: its margin, beliefs and money,
+ * the test every firm starts on; step 7 PR 7.22 removed the shop habits it
+ * once read), with what the standing
  * building is worth as a building (`oc`) as the price of the site. Returns the
  * best that clears, and the best return seen whether or not it cleared (the
  * assembly test reads it). Read by the street's teardown desk (`tickTeardowns`)
@@ -4366,13 +4367,17 @@ function teardownScope(parcels: ParcelTable, bbls: string[]): string[] {
 function replacementSearch(
   s: GameState, parcels: ParcelTable, bbl: string,
   rec: NonNullable<ReturnType<typeof resolveRec>>, site: NonNullable<ReturnType<typeof resolveRec>>,
-  cls: string, oldAll: number, oc: number, rdev: DeveloperProfile, who: Rival | null,
+  cls: string, oldAll: number, oc: number, who: Rival,
 ): { best: { u: NonNullable<ReturnType<typeof underwriteDevelopment>>; use: BuiltClass; h: number } | null; maxH: number } {
   const e = s.econ;
   let best: { u: NonNullable<ReturnType<typeof underwriteDevelopment>>; use: BuiltClass; h: number } | null = null;
   let maxH = 0;
+  // the firm's own leverage, as its own schemes borrow (tickFirmDevelopment: the mind's ltvMax)
+  const ltc = mindOf(s, who).ltvMax;
   for (const k of BUILT_CLASSES) {
     if (!zonePermits(rec.zoneDist, k, rec.demandScore, e)) continue;
+    // a firm rebuilds into a use it builds (buildsUse: an owner-user its premises), as it starts on vacant ground
+    if (!buildsUse(who, k)) continue;
     const plate = cityCoverage(k);
     const env = Math.max(1, Math.min(cityInfillCap(s, parcels, site, k), maxFloorsFor(site, plate, k)));
     // THE MARKET ORDERED SO MANY FEET, HERE TOO (2026-10-10). The start path
@@ -4388,24 +4393,22 @@ function replacementSearch(
     for (const fl of schemeFloorLadder(k, env)) {
       if (site.lotArea * plate * fl < oldAll * 1.08) continue;
       if (fl > 1 && site.lotArea * plate * fl - standsAsK > Math.max(owedK, site.lotArea * plate)) continue;
-      if (fl > rdev.maxFloors) continue;
-      const u = underwriteDevelopment(s, parcels, bbl, k, fl, plate, oc, rdev.spec, rdev.ltc);
+      // the middle spec (0.5), as a firm's own schemes build (tickFirmDevelopment)
+      const u = underwriteDevelopment(s, parcels, bbl, k, fl, plate, oc, 0.5, ltc);
       // funded its own way: on the desk's advance, or on its own money (buildsWithoutBank, 7.18)
-      if (!u || (!u.financeable && !(who && buildsWithoutBank(s, who)))) continue;
-      // Same size discipline as on vacant dirt: no bigger than this shop's
-      // share of the class's standing stock.
-      if (fl > 1 && u.plan.sf * (u.plan.mix?.[k] ?? 1) > rdev.maxShare * Math.max(1, e.stock?.[k] ?? 0)) continue;
+      if (!u || (!u.financeable && !buildsWithoutBank(s, who))) continue;
       // No vacancy-tolerance gate against a "normal" vacancy (2026-11-08):
       // the pro forma already reads the market this building would lease
       // into — stabilised occupancy at the forward vacancy, its own feet in,
       // and the lease-up clock on the market's own lettings
       // (proforma.ts `leaseUpMonths`) — so a glut prices itself out there.
-      // ITS OWN MARGIN, NOT A SPREAD FLOOR (step 7 PR 7.14): the owner's bar
-      // (ownerBuildMargin) is its money's required return, the same margin it
-      // bids and builds at; the shop's spread floor (spreadFloor) and the
-      // market's equity stretch on it were the old teardown desk's.
-      const m = DEV_MARGIN;
-      const h = hurdleAt(u.plan, m) * rdev.outlook * momentumRead(s, k, rdev.momentum, who) * exitRead(s, who, k) / rdev.bar;
+      // ITS OWN MARGIN (step 7 PRs 7.14, 7.22): the owner's bar is its
+      // money's required return on the scheme's own use, months and exit
+      // (firmHurdle, plans.ts builderMargin), the same margin it bids and
+      // builds at on vacant ground. A builder firm and any other owner face
+      // one test; the shop habits (bar, floor, outlook, momentum, the
+      // broker's exit) and the drawn size and height screens are gone.
+      const h = firmHurdle(s, who, u.plan, k);
       maxH = Math.max(maxH, h);
       if (h < 1) continue;
       if (!best || h > best.h) best = { u, use: k, h };
@@ -4434,34 +4437,18 @@ function replacementSearch(
  * them sheds to offices in years 70-80; office stock at year 80 23.8M sf
  * (was 13.9M), shed vacancy 0.7-9% (was 16-21%).
  *
- * The test is the one `tickTeardowns` applies: the best replacement the site
+ * The test is the one `tickTeardowns` applied: the best replacement the site
  * takes, every use and every height on the ladder, against what the standing
- * building is worth as a building (`redevelopmentBasis`). A builder firm uses
- * its own habits; any other owner the middle of the developer population
- * (`drawDeveloper`: spec 0.5, 60% loan-to-cost, no tilt in outlook or
- * momentum, 2% of the class's stock in one building — the medians of the stated spreads there), at its own margin.
+ * building is worth as a building (`redevelopmentBasis`), on the owner's own
+ * margin, beliefs and money (firmHurdle) — a builder firm's the same as any
+ * other's (step 7 PR 7.22).
  */
-/** The margin this owner needs to rebuild on its own lot (plans.ts builderMargin): its building's class, its months to build, on the class's cap and the lot's tax. */
-function ownerBuildMargin(s: GameState, r: Rival, rec: ParcelRecord): number {
-  const k = rec.class as BuiltClass;
-  const [lo, hi] = BUILD_MONTHS[k] ?? [18, 24];
-  const tax = taxRate(s.econ) * taxBorneShare(rec);
-  return builderMargin(s, r, {
-    use: k, years: (lo + hi) / 2 / 12, exitYield: capForSpread(s.econ, k) + tax, tax,
-    upkeep: schemeUpkeep(s.econ, rec, noiYr(rec, s.econ, "good", true), s.month),
-  });
-}
-
 export function ownerRedevelopment(
   s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: NonNullable<ReturnType<typeof resolveRec>>,
 ): { use: BuiltClass; plan: DevPlan; h: number } | null {
   if (rec.class === "land" || !(rec.bldgArea > 0)) return null;
-  const prof: DeveloperProfile = r.builderProf
-    ? { ...r.builderProf, minDemand: 0 }
-    : { bar: (1 + ownerBuildMargin(s, r, rec)) / (1 + DEV_MARGIN), minDemand: 0, spec: 0.5, maxFloors: Infinity, ltc: 0.6,
-        uses: ["office", "multifamily", "industrial", "retail"], outlook: 1, momentum: 0, maxShare: 0.02 };
   const oc = redevelopmentBasis(rec, s.econ, gradeOf(s, rec));
-  const found = replacementSearch(s, parcels, bbl, rec, rec, rec.class, rec.bldgArea, oc, prof, r);
+  const found = replacementSearch(s, parcels, bbl, rec, rec, rec.class, rec.bldgArea, oc, r);
   return found.best ? { use: found.best.use, plan: found.best.u.plan, h: found.best.h } : null;
 }
 
@@ -5091,7 +5078,8 @@ function firmDevReview(
   type Cand = { bbl: string; rec: ParcelRecord; use: DevUse; floors: number; plate: number; product?: ProductKey; kids: string[];
     land: number; limit: number; plan: DevPlan; deal: JvDeal; eq: number; surplus: number; redev: boolean; contest?: NonNullable<GameState["cityPlans"]>[number] };
   const cands: Cand[] = [];
-  const spec = r.builderProf?.spec ?? 0.5;
+  // the middle spec, for every firm (7.22: a builder firm's drawn spec is no longer read)
+  const spec = 0.5;
   const lone = buildsWithoutBank(s, r);
   for (const bbl of sites) {
     const rec = resolveRec(parcels, s, bbl)!;
@@ -5237,78 +5225,6 @@ function commitPlan(
   return true;
 }
 
-/**
- * A BUILDER'S HABITS (Rival.builderProf): the bar it builds at over the trade
- * margin, its value/cost floor, the ground it works, its spec and height, its
- * leverage, the uses it builds, its rent outlook and momentum, and the share
- * of a class's stock it puts into one building. Since step 7 PR 7.18 a new
- * builder's are its kind of money's (builderProfOf); an old save's register
- * shops keep the ones they were drawn with.
- */
-export type DeveloperProfile = {
-  bar: number; minDemand: number; spec: number; maxFloors: number; ltc: number; uses: DevUse[];
-  /** The value/cost this shop needs on TODAY's numbers, before any outlook — see spreadFloor. */
-  floor?: number;
-  outlook: number; momentum: number; maxShare: number;
-};
-
-/**
- * HOW A SHOP READS WHERE RENT IS HEADING: the real rent growth it has SEEN
- * (beliefs.ts: its broker's comps, its own rolls and a survey two quarters
- * old, half the weight on the last year), carried over the two years to
- * delivery, weighted by its momentum — a trend follower adds it, a contrarian
- * leans against it. Capped at +/-25% so a belief is never larger than a
- * cycle. (This read the town's TRUE twelve-month rent change, `rentTrend12`,
- * which no developer could know this month; before that, the city's rent
- * equation at today's vacancy.) `who` null is the anonymous trade: the survey.
- */
-function momentumRead(s: GameState, k: BuiltClass, momentum: number, who: { id: string } | null | undefined): number {
-  const drift = Math.max(-0.25, Math.min(0.25, beliefOf(s, who, k).g * 2));
-  return Math.exp(momentum * drift);
-}
-
-/**
- * THE EXIT A SHOP UNDERWRITES IS ITS BROKER'S CAP, not today's tape. The pro
- * forma's exit cap is the town's current read; a developer takes its exit from
- * the opinion of value its broker gives it, which is the class as of the last
- * trade that shop closed (beliefs.ts) — stale in a fast market, as broker and
- * appraiser opinions are. A value multiple on the hurdle: today's cap over the
- * believed one.
- */
-function exitRead(s: GameState, who: { id: string } | null | undefined, k: BuiltClass): number {
-  // The plan exits at the market's cap (underwritingEcon passes it through);
-  // the shop swaps that for its broker's. This once read the spot cap over the
-  // belief while the plan exited at a four-year memory of the cap, so in a
-  // crunch, which lifts the spot read faster than either, the worse the tape
-  // the better every scheme and every teardown looked (crunch over control,
-  // months 1-12, seed 33: office spot cap x1.08, industrial x1.14). Now the
-  // numerator is the cap the plan exits at, so the multiple swaps exactly it.
-  const used = s.econ.capRate?.[k], b = beliefOf(s, who, k).cap;
-  return used && used > 0 && b > 0 ? used / b : 1;
-}
-
-/**
- * A TOWN DEVELOPER'S TWO TESTS ON A PLAN (`developerLook`), in one place so
- * the Build desk can ask them of the player's own plan (`townBuilderRead`).
- * `vc` is what the finished building is worth over everything in its basis,
- * on today's rent (the plan's yield on cost over its exit yield);
- * `floorOk` whether that clears the shop's value/cost floor, stretched when
- * the desks lend less than it is used to (equityStretch); and `h` — read only
- * on a plan that clears the floor, as the look reads it — the shop's hurdle
- * through its rent outlook, its momentum read and its broker's exit cap,
- * which it builds on at or over its own `bar`.
- */
-export function developerVerdict(
-  s: GameState, plan: { yieldOnCost: number; exitCap: number }, lead: BuiltClass,
-  dev: DeveloperProfile, who: { id: string } | null | undefined, stretch: number,
-): { vc: number; floorOk: boolean; h: number } {
-  const base = hurdleAt(plan, DEV_MARGIN);
-  const vc = base * (1 + DEV_MARGIN);
-  const floorOk = !(vc < 1 + (spreadFloor(dev) - 1) * stretch);
-  const h = floorOk ? base * dev.outlook * momentumRead(s, lead, dev.momentum, who) * exitRead(s, who, lead) : NaN;
-  return { vc, floorOk, h };
-}
-
 // PLAN_LEAD_M lives beside BUILD_MONTHS (market.ts) since step 7 PR 7.07: the
 // land residual and the class pencil read to a delivery date that includes it.
 export { PLAN_LEAD_M };
@@ -5417,7 +5333,8 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
   // (`syncFiledPlans`).
   const outcomes = (s.econ.planOutcomes ??= []);
   const walked = (p: { lead?: BuiltClass; use: string }) => outcomes.push({ m: s.month, k: p.lead ?? dominantOf(devMix(p.use as DevUse)), started: false });
-  const stretch = equityStretch(s);
+  // the month's equity-stretch memory is written here, at the first start test, as before (firmHurdle reads it)
+  equityStretch(s);
   for (const p of s.cityPlans) {
     // A developer that has folded takes its unstarted schemes with it.
     if (p.builderId && builderById(s, p.builderId)?.failedM !== undefined) { walked(p); continue; }
@@ -5455,16 +5372,13 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
     // mandate runs unlevered — on its own money (buildsWithoutBank)
     const fundable = u.financeable || (firm ? buildsWithoutBank(s, firm) : ownMoney);
     // A FIRM READS ITS SCHEME ON ITS OWN MIND (step 7 PR 7.10): its margin,
-    // beliefs and money (firmHurdle), as it decided it; the register's shop
-    // habits are read only for an old save's register plans.
-    const prof = firm ? undefined : builderById(s, p.builderId)?.prof;
+    // beliefs and money (firmHurdle), as it decided it. An old save's
+    // register plan has no firm behind it and is read by the street
+    // (step 7 PR 7.22: the register's shop habits are no longer read).
     let B = -Infinity;
     if (fundable) {
-      let h = NaN, bar = 1;
-      if (firm) h = firmHurdle(s, firm, u.plan, use);
-      else if (prof) { const v = developerVerdict(s, u.plan, lead, prof, firm, stretch); if (v.floorOk) { h = v.h; bar = prof.bar; } }
-      else h = streetHurdle(s, parcels, u.plan, use, u.financeable);
-      if (Number.isFinite(h)) B = u.plan.landBasis + u.plan.basisTotal * (h / bar - 1);
+      const h = firm ? firmHurdle(s, firm, u.plan, use) : streetHurdle(s, parcels, u.plan, use, u.financeable);
+      if (Number.isFinite(h)) B = u.plan.landBasis + u.plan.basisTotal * (h - 1);
     }
     const W = standing ? incomeValueAsIs(rec, s.econ, gradeOf(s, rec)) : firm && !kids.length ? bankerHoldValue(s, firm, rec, true) : 0;
     if (c && !(Math.max(B, W, S) >= c.price - c.deposit)) {
@@ -5600,19 +5514,15 @@ export function equityStretchPeek(s: GameState): number {
  * margin (step 7 PR 7.13: no anonymous merchants any more; only firms with
  * a free place in their development team, devTeam.ts hasFreeSlot): each
  * named firm at its style's (firmHurdle —
- * an owner-user 0-5%, a REIT a 100-200bp spread, a vulture 25-35%), each town
- * developer at its value/cost floor and then its bar (`developerVerdict`).
+ * an owner-user 0-5%, a REIT a 100-200bp spread, a vulture 25-35%). A
+ * builder firm reads it on the same test (step 7 PR 7.22: the shop habits —
+ * value/cost floor, bar, outlook — and its own screens are gone).
  * Measured on seed 12007 (months 1-18), six of seven city starts planned at
  * a desk hurdle of 0.85-0.98: buildings the desk called "Does not pencil"
  * that a builder in town broke ground on.
  *
- * So this asks the city's own tests of the player's plan, with nothing new:
- *  - the street: `streetRead`, the test `breakCityGround` starts on
- *    (rivals.ts streetHurdle), beliefs included;
- *  - the town's developers: every developer shop's own filters from
- *    `developerLook` — the ground it works, the uses it builds, its height
- *    and size limits, whether it needs the desk, its cheque against its
- *    free cash — and then its floor and its bar, normalised so 1 is "builds".
+ * So this asks the city's own test of the player's plan, with nothing new:
+ * the street, `streetRead` (rivals.ts streetHurdle), beliefs included.
  * `h` is the best read (>= 1: somebody builds it; -Infinity: no builder
  * here could take it), `who` that builder (null when none would), `vc` the
  * plan's value over its basis.
@@ -5625,39 +5535,14 @@ export function equityStretchPeek(s: GameState): number {
  * still one call per scheme on screen, never inside a sweep.
  */
 export function townBuilderRead(
-  s: GameState, parcels: ParcelTable, bbl: string, plan: DevPlan, use: DevUse,
+  s: GameState, parcels: ParcelTable, _bbl: string, plan: DevPlan, use: DevUse,
 ): { h: number; who: string | null; vc: number } {
   const stretch = equityStretchPeek(s);
   const financeable = plan.ltcMax > 0 && plan.commitment > 0;
   const vc = hurdleAt(plan, DEV_MARGIN) * (1 + DEV_MARGIN);
-  let best = streetRead(s, parcels, plan, use, financeable, true, stretch);
-  const rec = resolveRec(parcels, s, bbl);
-  // A town developer walks vacant lots of a building's size, off the plats (developerLook).
-  if (!rec || rec.class !== "land" || rec.lotArea < 1500 || rec.homeLot) return { ...best, vc };
-  const lead = dominantOf(plan.mix);
-  const ownSf = plan.sf * (plan.mix?.[lead] ?? 1);
-  // Its rent and exit read through its own beliefs when it is a firm (`firm`), the trade's survey when it is an old register's shop.
-  const shops: { prof: DeveloperProfile; name: string; firm: Rival | null; purse: number }[] =
-    livingBuilderFirms(s).filter((r) => hasFreeSlot(s, r)).map((r) => ({ prof: r.builderProf!, name: r.name, firm: r, purse: Math.max(0, freeCash(s, parcels, r)) }));
-  for (const { prof, name, firm, purse } of shops) {
-    if (!financeable && !(firm && buildsWithoutBank(s, firm))) continue;
-    if (demandIdx(rec.demandScore) < prof.minDemand) continue;
-    if (!prof.uses.some((b) => (b === "retail" && retailWantsMixed(rec) ? "mixed" : b) === use)) continue;
-    if (plan.floors > prof.maxFloors) continue;
-    if (ownSf > prof.maxShare * Math.max(1, s.econ.stock?.[lead] ?? 0) && plan.floors > 1) continue;
-    // its cheque at the advance it would take (its own leverage, at most the desk's)
-    if (firm && Math.max(0, plan.basisTotal * (1 - Math.min(prof.ltc, plan.ltcMax))) * sponsorShareOf(s, firm) > purse) continue;
-    // Its outlook as it stands: the look's small per-visit jitter is a draw, and a screen draws nothing.
-    const v = developerVerdict(s, plan, lead, prof, firm, stretch);
-    if (v.floorOk && v.h / prof.bar > best.h) best = { h: v.h / prof.bar, who: name };
-  }
-  return { ...best, vc };
+  return { ...streetRead(s, parcels, plan, use, financeable, true, stretch), vc };
 }
 
-/** A shop's untrended value/cost floor; old saves derive it from leverage. */
-function spreadFloor(dev: { floor?: number; ltc: number }): number {
-  return dev.floor ?? Math.max(1.0, Math.min(1.25, 1.05 + 0.10 * (dev.ltc / 0.8)));
-}
 function breakCityGround(
   s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null,
   bbl: string, rec: NonNullable<ParcelTable[string]>, use: DevUse, floors: number, plate: number,
@@ -5837,20 +5722,20 @@ export function startTradeAreaBuilding(
   const u = underwriteDevelopment(s, parcels, bbl, use, floors, plate, undefined, 0.5, undefined, product);
   if (!u) return false;
   const lead = dominantOf(devMix(use));
-  const stretch = equityStretch(s);
+  // the month's equity-stretch memory, written at the first start test as before (firmHurdle reads it)
+  equityStretch(s);
   const bids: { r: Rival; surplus: number }[] = [];
   for (const r of livingRivals(s)) {
     if (!hasFreeSlot(s, r)) continue;
     const box = mindOf(s, r).box.classes;
     if (box && !box.includes(lead)) continue;
-    const prof = r.builderProf;
     // funded its own way: on the desk's advance, or on its own money
     if (!u.financeable && !buildsWithoutBank(s, r)) continue;
-    let h = NaN, bar = 1;
-    if (prof) { const v = developerVerdict(s, u.plan, lead, prof, r, stretch); if (v.floorOk) { h = v.h; bar = prof.bar; } }
-    else if (buildsUse(r, use)) h = firmHurdle(s, r, u.plan, use);
+    // every firm on its own mind (firmHurdle); a builder firm's habits are no longer read (7.22)
+    if (!buildsUse(r, use)) continue;
+    const h = firmHurdle(s, r, u.plan, use);
     if (!Number.isFinite(h)) continue;
-    const surplus = u.plan.basisTotal * (h / bar - 1);
+    const surplus = u.plan.basisTotal * (h - 1);
     if (surplus >= 0) bids.push({ r, surplus });
   }
   bids.sort((a, b) => b.surplus - a.surplus || (a.r.id < b.r.id ? -1 : 1));

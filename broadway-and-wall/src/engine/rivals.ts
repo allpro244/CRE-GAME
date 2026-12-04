@@ -358,12 +358,6 @@ export function firmMargin(r: { id: string; style: RivalStyle; lastBuildM?: numb
 export function hurdleAt(plan: { yieldOnCost: number; exitCap: number }, margin: number): number {
   return plan.yieldOnCost / Math.max(1e-6, plan.exitCap * (1 + margin));
 }
-/** The most lenient margin among firms that build — what the street will accept. */
-export function streetMargin(s: GameState): number {
-  let m = DEV_MARGIN;
-  for (const r of livingRivals(s)) if (buildAppetite(r) > 0) m = Math.min(m, firmMargin(r, s.month, capForSpread(s.econ)));
-  return m;
-}
 
 // ---------------------------------------------------------------- who builds when
 //

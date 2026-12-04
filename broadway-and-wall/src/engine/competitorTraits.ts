@@ -596,16 +596,8 @@ export const GRADE_NUM: Record<string, number> = { obsolete: 0, worn: 0.25, stan
  */
 export const dealsPerYear = (sheet: Sheet) => 1 + Math.round(sheet.capacity / 13);
 
-/**
- * THE SAME ERROR AS A SHARE OF VALUE, sized from measured valuation
- * dispersion rather than asserted: uniform, in a direction fixed for that
- * firm, building and month, with a standard deviation of VALUATION_SD
- * (~6%, the valuation-variance studies) for a committee of
- * middling underwriting, twice that for the sloppiest and none for the
- * sharpest. The bid desk (propmarket.ts valueTo) reads this one. (A second
- * error in yield points, misreadPp, ±1.5 points or about ±25% of value at a
- * 6% yield, read again in rivalBuys' pick, double-counted it; gone, step 6.15.)
- */
-export const misreadShare = (sheet: Sheet, key: string) =>
-  (hash01(key) * 2 - 1) * Math.sqrt(3) * VALUATION_SD * 2 * (1 - sheet.underwriting / 100);
+// THE SAME ERROR AS A SHARE OF VALUE (misreadShare) is gone, step 10.13b: a
+// firm's valuation differs from the next one's through what it has seen and
+// believes (beliefs.ts, plans.ts growthBelief, its mind's outlook), not
+// through a hashed error on top of that.
 

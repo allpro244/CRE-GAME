@@ -369,8 +369,7 @@ function statement(
  * or an estate is family money, a private partnership targets value-add
  * returns (pe), a builder is a developer. It borrows at its own leverage
  * target (holderLife.ts holderMind ltvTarget, 8.22), lets at the market's pace, reads no
- * forecast of its own (lean 0) and makes no committee error on a building it
- * has owned for years (misShare 0); a builder can always tear down.
+ * forecast of its own (lean 0); a builder can always tear down.
  */
 const HOLDER_STYLE: Record<SellerKind, RivalStyle> = {
   institution: "core", local: "family", estate: "family", partnership: "pe", developer: "developer", lender: "core",
@@ -378,7 +377,7 @@ const HOLDER_STYLE: Record<SellerKind, RivalStyle> = {
 export function holderBidder(s: GameState, h: Holder): Bidder {
   const style = HOLDER_STYLE[h.kind] ?? "family";
   return {
-    id: h.id, style, lean: 0, misShare: 0,
+    id: h.id, style, lean: 0,
     // it lets through the market's brokers at the market's pace (8.16: a
     // kind's leasing "effort" was HOLDER_CARE [K])
     lease: 1,

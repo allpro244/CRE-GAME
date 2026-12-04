@@ -48,8 +48,7 @@ import { catchUpCapex } from "./dev";
 import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
-import { livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
-import { misreadShare } from "./competitorTraits";
+import { livingRivals, paramsOf, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
 import { tickDown } from "./negotiation";
 import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, type PlanKind } from "./firmMind";
@@ -362,15 +361,13 @@ export function dealView(
 /** One bidder's temperament, as the underwriting reads it. */
 export interface Bidder {
   id: string; style: RivalStyle;
-  /** -1 contrarian .. +1 extrapolator (firmOutlook) */
+  /** -1 contrarian .. +1 extrapolator (a firm's mind.outlook.extrapolation) */
   lean: number;
-  /** the committee's own error on this building this month, a share of value (Underwriting trait; misreadShare) */
-  misShare: number;
-  /** leasing effort, 1 = market (CARE.lease) */
+  /** leasing effort, 1 = market: how much sooner than the market it lets (1 / mind.edge.leaseMonths) */
   lease: number;
   /** the most of the price it will borrow (its own covenant) */
   ltvCap: number;
-  /** its equity premium over the bent index, points, after dry powder and a contrarian's appetite */
+  /** its equity premium over the bent index, points, after dry powder */
   eqPrem: number;
   /** what its credit record does to its coupon, points (rivals.ts spreadAdj: the expected-loss price of its record, step 9.08b) */
   fileSpread: number;
@@ -378,23 +375,29 @@ export interface Bidder {
   builds: boolean;
 }
 
-export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
-  const st = paramsOf(r);
-  const shut = Math.max(0, 1 - (s.econ.creditIdx ?? 1));
+/**
+ * A FIRM AT THE BID DESK reads its own mind (step 10.13b): its required
+ * return over the index (mind.premiumPp, the CAPITAL row's sourced range),
+ * how it carries the trend it has seen (mind.outlook — which already prices
+ * the cycle, so a contrarian's extra appetite when credit shuts is not added
+ * again), its leasing team's record (mind.edge) and whether it builds. Its
+ * local knowledge lives in its edge and in what its broker shows it
+ * (beliefs.ts), not in a home-turf factor; and its valuation differs from
+ * the next firm's through what it has seen and believes (beliefs.ts, plans
+ * growthBelief) — not through a second, hashed error on top.
+ */
+export function bidderOf(s: GameState, r: Rival, _rec: ParcelRecord): Bidder {
+  const m = mindOf(s, r);
   // DRY POWDER BURNS A HOLE (deployDiscountPp): a fund paid to deploy takes up
-  // to its management fee less as the LPs' review it would lose nears. A CONTRARIAN takes less when the window has
-  // shut — buying what nobody else can finance is its whole strategy.
-  const eqPrem = (EQUITY_PREMIUM[r.style] ?? 8) - deployDiscountPp(s, r) - Math.max(0, st.contra) * shut * 2;
-  const local = r.sheet && r.home === rec.district ? 1 - 0.8 * r.sheet.homeTurf / 100 : 1;
+  // to its management fee less as the LPs' review it would lose nears.
   return {
     id: r.id, style: r.style,
-    lean: firmOutlook(r),
-    misShare: r.sheet ? misreadShare(r.sheet, `${r.id}:${rec.bbl}:${s.month}`) * local : 0,
-    lease: st.care?.lease ?? 1,
+    lean: m.outlook.extrapolation,
+    lease: 1 / Math.max(0.25, m.edge.leaseMonths),
     ltvCap: dealLtvCap(s, r),
-    eqPrem,
+    eqPrem: m.premiumPp - deployDiscountPp(s, r),
     fileSpread: spreadAdj(s, r),
-    builds: st.build > 0,
+    builds: m.build !== "none",
   };
 }
 
@@ -497,9 +500,6 @@ export function valueTo(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<ty
   const gC = v.noiPre - v.stabPre + vac - gF;
   V += gF * (D ? D.flats : durMkt) + gC * (D?.leases ?? durMkt) - vac * (v.toLetY ?? 0) / Math.max(0.25, b.lease);
   V -= v.catchUp;
-  // ...and its committee reads the whole of it a little wrong (misreadShare:
-  // a share of value, sized from measured valuation dispersion)
-  V *= 1 + b.misShare;
   if (b.builds) V = Math.max(V, v.land);
   return { V: Math.max(0, V), r, rE, rd, w, g };
 }

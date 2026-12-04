@@ -3676,7 +3676,7 @@ export interface Rival {
   id: string;
   name: string;
   style: RivalStyle;
-  /** Month this firm last broke ground on a city job — builders get hungry when idle (firmMargin). */
+  /** Month this firm last broke ground on a city job — builders get hungry when idle (the old firmMargin). */
   lastBuildM?: number;
   /** Month one of this builder's own looks last found a scheme clearing its bar, whether or not it could fund it (dev.ts). */
   lastPencilM?: number;

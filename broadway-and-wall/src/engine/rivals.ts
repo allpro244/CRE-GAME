@@ -290,40 +290,6 @@ const AMORT_SHARE: Record<RivalStyle, number> = {
 // A developer is in the business; an opportunistic shop builds when the money
 // is free and regrets it; core and family capital does not take construction
 // risk, because that is the entire point of core and family capital.
-/**
- * WHAT PROFIT EACH FIRM NEEDS BEFORE IT BUILDS (2026-10-09). Every city
- * builder used to need the merchant's 17% margin on value (`DEV_MARGIN`), so
- * a young town where a building is worth roughly what it costs — yield on
- * cost at the exit cap, measured on a Landing town at year one — saw nothing
- * built for years while a player building to hold did fine. Real builders
- * differ: an owner-user or a family landlord builds to hold and needs little
- * more than the building being worth its cost; a core fund or REIT a thin
- * spread; a merchant builder or developer the 15-20% the trade quotes; a
- * PE or opportunity fund more; a vulture builds only at a discount. Each
- * firm draws its own number inside its style's band, fixed by its id.
- */
-const MARGIN_BAND: Record<RivalStyle, [number, number]> = {
-  owneruser: [0.00, 0.05], family: [0.00, 0.06], foreign: [0.03, 0.08],
-  core: [0.04, 0.10], reit: [0.06, 0.12], slumlord: [0.10, 0.20],
-  developer: [0.12, 0.20], merchant: [0.15, 0.22],
-  opportunistic: [0.18, 0.28], pe: [0.18, 0.25], vulture: [0.25, 0.35],
-};
-/**
- * A BUILDER THAT HOLDS UNDERWRITES A SPREAD, NOT A FLAT MARGIN (REAL_ECONOMY_PLAN
- * 3.1, 2026-11-05). Core funds, REITs, offshore money and family offices that
- * build to own do not need a merchant's profit on sale, but they do need the
- * building's yield on cost to beat what they could buy the same income for:
- * a development spread over the market cap rate, about 100-200bp in REIT and
- * institutional practice (REIT investor presentations; Green Street; NAREIT
- * T-Tracker development yields against implied caps) [S]. As a margin on value
- * that is spread / cap — about 15-30% at a 6-7% cap, not the 0-12% these
- * styles carried — and it rises when caps fall, which is when building to hold
- * is least worth the risk. An owner-user builds for its own use and keeps its
- * band; merchants, developers and opportunity money keep the trade's.
- */
-const SPREAD_BAND: Partial<Record<RivalStyle, [number, number]>> = {
-  family: [0.0075, 0.0150], foreign: [0.0100, 0.0150], core: [0.0100, 0.0150], reit: [0.0125, 0.0200],
-};
 /** The market cap rate a builder reads its spread against, decimal: the class's, or the classes' mean. */
 export function capForSpread(e: { capRate?: Partial<Record<string, number>> }, cls?: string): number {
   const c = cls ? e.capRate?.[cls] : undefined;
@@ -331,37 +297,9 @@ export function capForSpread(e: { capRate?: Partial<Record<string, number>> }, c
   const v = Object.values(e.capRate ?? {}).filter((x): x is number => typeof x === "number" && x > 0);
   return v.length ? v.reduce((a, x) => a + x, 0) / v.length / 100 : 0.065;
 }
-//
-// AN IDLE BUILDER DOES NOT LOWER ITS HURDLE (REAL_ECONOMY_PLAN 3.1,
-// 2026-11-05). This eroded the margin with the months since the firm's last
-// start, to 40% of its own number after about three years idle, so a firm that
-// had never built (lastBuildM undefined: idle = the town's age) bid land and
-// tore down buildings at under half the margin its trade quotes — every
-// land bid, the street's hurdle (streetMargin takes the minimum) and the owner
-// redevelopment bar read it. It was set so idle firms would build, an outcome
-// (CLAUDE.md fake 1). What idleness costs a builder is the overhead it carries
-// on its own books while nothing is on the ground; it is not a reason a deal
-// needs to earn less. The margin sits on top of the exit cap, which already
-// tracks the policy rate — so every firm's hurdle rises and falls with rates.
-// `month` is kept so callers need not change.
-export function firmMargin(r: { id: string; style: RivalStyle; lastBuildM?: number }, _month?: number, exitCap?: number): number {
-  let h = 2166136261;
-  for (let i = 0; i < r.id.length; i++) h = Math.imul(h ^ r.id.charCodeAt(i), 16777619);
-  const u = (h >>> 0) / 4294967296;
-  const sp = SPREAD_BAND[r.style];
-  if (sp && exitCap && exitCap > 0) return (sp[0] + (sp[1] - sp[0]) * u) / exitCap;
-  const [lo, hi] = MARGIN_BAND[r.style] ?? [DEV_MARGIN, DEV_MARGIN];
-  return lo + (hi - lo) * u;
-}
 /** The plan's hurdle at a given margin: yield on cost over exit yield x (1 + margin). */
 export function hurdleAt(plan: { yieldOnCost: number; exitCap: number }, margin: number): number {
   return plan.yieldOnCost / Math.max(1e-6, plan.exitCap * (1 + margin));
-}
-/** The most lenient margin among firms that build — what the street will accept. */
-export function streetMargin(s: GameState): number {
-  let m = DEV_MARGIN;
-  for (const r of livingRivals(s)) if (buildAppetite(r) > 0) m = Math.min(m, firmMargin(r, s.month, capForSpread(s.econ)));
-  return m;
 }
 
 // ---------------------------------------------------------------- who builds when
@@ -463,7 +401,7 @@ export function firmHurdle(s: GameState, r: Rival, plan: StartPlan, use: DevUse,
   // money does not.
   const stretch = buildsWithoutBank(r.style) ? 1 : stretchIn ?? equityStretch(s);
   // A plan's exitCap is a percent (the tax-loaded exit yield, dev.ts
-  // planDevelopment); firmMargin reads a holder's spread against a decimal
+  // planDevelopment); the old firmMargin read a holder's spread against a decimal
   // cap, as every other caller passes it (capForSpread; land bid at
   // exitYieldPct / 100). Passed as a percent, a 100-200bp spread over a 7.5
   // "cap" read as a 0.1-0.3% margin, and every family, core, REIT and
@@ -485,7 +423,7 @@ export function firmHurdle(s: GameState, r: Rival, plan: StartPlan, use: DevUse,
 /**
  * A FIRM THAT BUILDS TO HOLD BUILDS WHAT IT WOULD HOLD (2026-11-30). A thin
  * margin is a holder's reason to build: an owner-user puts up its own
- * premises at 0-5% (MARGIN_BAND) because it occupies them, a core fund or
+ * premises at 0-5% (the old MARGIN_BAND) because it occupies them, a core fund or
  * REIT at a spread over the cap because it keeps the income. Neither is a
  * reason to put up a building of a kind it would never buy: an owner-user's
  * mandate is office and industrial (BASE), and streetRead let it read every
@@ -1783,7 +1721,7 @@ export function jobDelivered(s: GameState, parcels: ParcelTable, bbl: string, fi
  * WHAT A BUILDER WOULD PAY FOR SOMEBODY ELSE'S HALF-BUILT FRAME: the finished
  * building as the street values it (the same pro forma every scheme runs, at
  * the job's own use, floors and plate, as if vacant) at this firm's own margin
- * (firmMargin), less what it still costs to finish. Zero when finishing it
+ * (plans.ts builderMargin), less what it still costs to finish. Zero when finishing it
  * does not pay.
  */
 function frameBid(s: GameState, r: Rival, j: NonNullable<GameState["cityJobs"]>[number], rec: ParcelRecord): number {
@@ -5819,7 +5757,7 @@ export interface DuressOffer {
   credible: boolean;
   rings: boolean;
   /** the gate that kept it from ringing you; absent when it rings */
-  why?: "no standing" | "insulted" | "never sells to you" | "the room pays more" | "brokers off";
+  why?: "no standing" | "insulted" | "the room pays more" | "brokers off";
   /** the route the sale takes: it rings you ("call"), lists at the room's bid ("room"), or, nobody bidding, lists at the deed's value ("tape") */
   route: "call" | "room" | "tape";
   /** what the sale would fetch on that route, which is what its listing asks: quietAsk, the room's bid, or the deed's value */
@@ -5841,7 +5779,6 @@ export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: s
   const quietAsk = Math.round(v * (0.95 - 0.20 * desperate) / 1000) * 1000;
   const why: DuressOffer["why"] = !credible ? "no standing"
     : t?.insults ? "insulted"
-    : r.rules?.includes("neverSellsToPlayer") ? "never sells to you"
     : !(quietAsk >= heard) ? "the room pays more"
     : s.brokersOff ? "brokers off"
     : undefined;

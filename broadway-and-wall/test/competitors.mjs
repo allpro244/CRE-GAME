@@ -382,7 +382,7 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
   let pick = null;
   for (const r of flush.rivals) {
     if (pick) break;
-    if (r.failedM !== undefined || flush.street?.[r.id]?.insults || r.rules?.includes("neverSellsToPlayer")) continue;
+    if (r.failedM !== undefined || flush.street?.[r.id]?.insults) continue;
     for (const bbl of r.bbls.slice(0, 4)) {
       const rec = E.resolveRec(parcels, flush, bbl);
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || flush.holdings[bbl] || flush.listings.some((l) => l.bbl === bbl)) continue;

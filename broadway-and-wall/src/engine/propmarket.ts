@@ -2144,7 +2144,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
  *
  *   A BUILDER bids its own residual: the street's best scheme for the lot
  *   (landRead — highest and best use, the envelope, the queue it waits in),
- *   with the margin taken at THIS firm's number (firmMargin) instead of the
+ *   with the margin taken at THIS firm's number (plans.ts builderMargin) instead of the
  *   trade's. The scheme's own wait and carry are kept: they are facts about
  *   the lot, not the firm.
  *   A LAND BANKER, whether or not it also builds, bids the option: the residual at the

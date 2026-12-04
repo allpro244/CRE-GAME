@@ -4,7 +4,7 @@
 //
 // For each town (CITIES seeds x SIZES sizes) it runs MONTHS months and reports:
 //   1. INVENTORY    every living firm: style, profile, sheet, the parameters a
-//                   bid reads (paramsOf, bidderOf, firmMargin, firmOutlook), its
+//                   bid reads (paramsOf, bidderOf, builderMargin, firmOutlook), its
 //                   money and its book; by style, and how much one style's
 //                   firms differ; whether a firm's sheet matches its own book
 //   2. TRAITS       on a fixed set of deals (let, half-empty, empty, worn
@@ -41,6 +41,13 @@ const f2 = (x) => Number.isFinite(x) ? x.toFixed(2) : "—";
 const M = (x) => Number.isFinite(x) ? (Math.abs(x) >= 1e6 ? (x / 1e6).toFixed(1) + "M" : Math.round(x / 1e3) + "K") : "—";
 const inc = (o, k, v = 1) => { o[k] = (o[k] ?? 0) + v; };
 const BUILT = ["office", "retail", "multifamily", "industrial"];
+// The margin column is the firm's own build margin (plans.ts builderMargin, the
+// number its land bid and start test read) on one reference scheme: flats, two
+// years in the ground ([S~] Census Survey of Construction: buildings of 5+
+// units take about 16-22 months from start to completion), exiting at the
+// town's flats cap, before tax and upkeep (zero: a reference, not a site).
+// It replaced the style-band firmMargin, which nothing in the engine read.
+const MARGIN_SCHEME = (g) => ({ use: "multifamily", years: 2, exitYield: E.capForSpread(g.econ, "multifamily"), tax: 0, upkeep: { leaseShare: 0, load: 0, locG: 0 } });
 
 const raw = { towns: [] };
 const ALL = { firms: [], traits: {}, gates: {}, plans: { income: 0, landFloor: 0, rooms: 0, allLand: 0, distinct: [] }, gaps: { b: [], l: [] }, counters: {}, holders: [] };
@@ -75,7 +82,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       build: p.build, classes: p.classes ? p.classes.join("/") : "all", maxLtv: p.maxLtv, holdM: p.holdM,
       lease: p.care?.lease ?? 1, capex: p.care?.capex ?? 1, hurdle: p.hurdle, patience: p.patience,
       eqPrem: b.eqPrem, ltvCap: b.ltvCap, fileSpread: b.fileSpread, lean: b.lean, builds: b.builds,
-      margin: E.firmMargin(r, g.month), deals: r.sheet ? E.dealsPerYear(r.sheet) : Infinity,
+      margin: E.builderMargin(g, r, MARGIN_SCHEME(g)), deals: r.sheet ? E.dealsPerYear(r.sheet) : Infinity,
       cash: r.cash, aum: r.aum ?? 0, debt: r.debt, equity: Math.max(0, (r.aum ?? 0) - r.debt + r.cash),
       ticket: E.minTicket(r), nb, book, top, favourite,
       fund: r.fundSize ? { size: r.fundSize, endM: r.fundEndM, deployed: r.fundDeployed } : null,

@@ -16,6 +16,7 @@ import { positionOf, sponsorShareOf, streetSaleCost, LOOKS_PER_CLOSE } from "./r
 import { BUILD_MONTHS } from "./market";
 import { devMix, dominantOf } from "./proforma";
 import { PLAN_LEAD_M } from "./dev";
+import { statutoryDollars } from "./holderFloor";
 
 /**
  * Concurrent projects one development manager carries [S~: practitioners
@@ -24,6 +25,42 @@ import { PLAN_LEAD_M } from "./dev";
  * staffing guides); D: the middle of that range].
  */
 export const PROJECTS_PER_PM = 3;
+
+/**
+ * WHAT ONE DEVELOPMENT MANAGER COSTS A YEAR (step 7 PR 7.16, design D6).
+ * The wage: BLS Occupational Employment and Wage Statistics, May 2023,
+ * 11-9021 Construction Managers, mean annual wage $116,960 [S]. The wage is
+ * not the cost: BLS Employer Costs for Employee Compensation, December 2023,
+ * private industry, wages and salaries were 70.3% of total compensation (the
+ * rest benefits and payroll taxes) [S]. Carried in this town's money as a
+ * 2023 dollar amount (holderFloor.ts statutoryDollars: real value in the
+ * opening year's dollars, at the town's price level today).
+ */
+export const PM_WAGE_2023 = 116_960;
+export const PM_WAGE_YEAR = 2023;
+export const WAGE_SHARE_OF_COMP = 0.703;
+/**
+ * THE DEVELOPMENT TEAM'S PAYROLL, BY THE MONTH (step 7 PR 7.16): P managers
+ * at the wage over the wage share, a twelfth of a year. Charged beside the
+ * office (types.ts firmOverheadAnnual) through the same overhead line, for a
+ * firm (rivals.ts tickRivals, billsOf) and for the player (sim.ts
+ * firmOverheadMonthly) alike. No double count: a scheme's SOFT_COST leaves
+ * out the developer's fee (value.ts), so the people who run it are paid here
+ * and only here.
+ */
+export function devTeamCostMonthly(s: Pick<GameState, "econ">, P: number): number {
+  if (!(P > 0)) return 0;
+  return Math.round(P * statutoryDollars(PM_WAGE_2023, PM_WAGE_YEAR, s) / WAGE_SHARE_OF_COMP / 12);
+}
+/**
+ * THE PLAYER'S DEVELOPMENT MANAGERS (7.16, parity): the same rule a firm's
+ * team is staffed by, one manager per PROJECTS_PER_PM live developments
+ * (ceil) [D]. A player with nothing under development employs none.
+ */
+export function playerDevManagers(s: Pick<GameState, "developments">): number {
+  const n = Object.keys(s.developments ?? {}).length;
+  return n > 0 ? Math.ceil(n / PROJECTS_PER_PM) : 0;
+}
 
 /** A firm's development team (design D1), and what it was sized from. */
 export interface DevTeam {

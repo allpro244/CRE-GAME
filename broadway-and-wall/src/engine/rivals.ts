@@ -63,7 +63,7 @@ import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
-import { hasFreeSlot, teamFor, devRoom, sizeDevTeam, notePencil } from "./devTeam";
+import { hasFreeSlot, teamFor, devRoom, sizeDevTeam, notePencil, devTeamCostMonthly } from "./devTeam";
 import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { why } from "./why";
 import { beliefOf, PREMARKET_M } from "./beliefs";
@@ -6898,7 +6898,9 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // an empty live firm pays it through its two-year wind-down, and a builder
     // between schemes through the fifteen years it waits for a site — both are
     // offices with people in them.
-    const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12);
+    // ...AND ITS DEVELOPMENT TEAM'S PAYROLL (step 7 PR 7.16, devTeam.ts
+    // devTeamCostMonthly): a team staffed for a boom is paid through the bust.
+    const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12) + devTeamCostMonthly(s, r.devTeam?.P ?? 0);
     // AN EMPTY OFFICE THAT CANNOT PAY ITS RENT CLOSES; it does not go into
     // arrears. With the gate gone, a debt-free firm with nothing on the book
     // and no scheme under way (a builder between sites, mostly) ran its
@@ -8481,7 +8483,7 @@ function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
     gapOf.set(x, gap);
   }
   const svc = monthlyService(s, r, AMORT_SHARE[r.style], false);
-  const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12);
+  const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12) + devTeamCostMonthly(s, r.devTeam?.P ?? 0);
   const taxable = rivalTaxable(r, aum, noi12, svc.interest, r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0, gaMo);
   const uses12 = 12 * (svc.interest + svc.amort + gaMo) + (taxable > 0 ? Math.round(taxable * INCOME_TAX_RATE) : 0) + committedEquity(s, r) + gaps;
   return { noi12, uses12, reserve: Math.max(0, uses12 - noi12), taxable, incomeMo: noi12 / 12 - svc.interest - gaMo, gapOf };

@@ -42,8 +42,8 @@
 //   charge-off, booked against the holder by name.
 //
 //   A CHANGE OF HANDS retires the old loan out of the sale (a short sale is a
-//   loss) and the new owner finances its purchase at the advance its kind
-//   writes, at the best quote.
+//   loss) and the new owner finances its purchase at its own leverage target,
+//   never over what the desk writes (step 8 8.15), at the best quote.
 //
 // Nothing here draws on the RNG stream: every choice is a hash of the deed
 // or a quote, so adding a loan cannot re-roll anybody's century.
@@ -154,6 +154,38 @@ function writeLoan(
   };
   if (p?.floating) loan.spread = +(q.ratePct - shortIndexOf(s.econ)).toFixed(2);
   return loan;
+}
+
+/**
+ * THE ADVANCE A PRIVATE BUYER TAKES ON A PURCHASE (step 8 8.15, design D15):
+ * its kind of money's leverage target, ltvTarget_h (holderLife.ts holderMind,
+ * founded inside its firmMind CAPITAL row) [D] — the same target the firms
+ * finance a purchase to (rivals.ts ltvAim), one rulebook. It replaced
+ * HOLDER_ADVANCE's kind ltv and the clear-odds hash on this path; the opening
+ * book still reads them (ownership.ts holderNoteTerms) until 8.22.
+ * A lender's book carries no mortgage (it IS the mortgage); dirt is held to
+ * the land advance the opening book uses (ownership.ts holderNoteTerms).
+ */
+function buyerAdvance(s: GameState, h: Holder, dirt: boolean): number {
+  if (h.kind === "lender") return 0;
+  const aim = holderMind(s, h).ltvTarget;
+  return dirt ? Math.min(aim, LAND_ADVANCE) : aim;
+}
+/** The most a lender advances on a vacant lot (ownership.ts holderNoteTerms, the same cap). [S~ land loans 25-35% LTV, lender term sheets] */
+const LAND_ADVANCE = 0.35;
+
+/**
+ * The buyer's note: down the quotes from the cheapest, each desk writes
+ * min(want, its own principal on the building) when it has the room for it
+ * [D]. Null when no desk will.
+ */
+function buyerLoan(s: GameState, d: Deed, want: number, extra: Map<string, number>): StreetLoan | null {
+  for (const q of deskQuotes(s, d.v, d.noi, { klass: d.klass, condition: d.condition })) {
+    const amt = Math.min(want, q.principal);
+    if (!(amt > 0) || !deskHasRoom(s, q.lender, d.h.id, amt, extra)) continue;
+    return writeLoan(s, d, amt, 0, (c) => c.product === q.product && c.lender === q.lender, true);
+  }
+  return null;
 }
 
 /**
@@ -395,8 +427,11 @@ function readHolders(s: GameState, parcels: ParcelTable) {
         const hv = holderView(s, rec, bbl);
         if (hv) revealPremium(s, h, bbl, hv.view, px);
       }
-      const t = holderNoteTerms(s, h, bbl, dirt, `m${s.month}`);
-      fresh.push({ d, ...(t && v > 0 ? t : { ltv: 0, into: 0 }), px, from });
+      // THE BUYER FINANCES AT ITS OWN LEVERAGE (step 8 8.15, design D15): its
+      // kind of money's target (holderLife.ts holderMind ltvTarget_h), never
+      // over what a desk writes on the building (sized below, per quote) [D].
+      const ltv = buyerAdvance(s, h, dirt);
+      fresh.push({ d, ltv: v > 0 ? ltv : 0, into: 0, px, from });
     } else if (x) {
       x.value = Math.round(v);
       x.noiYr = Math.round(noi);
@@ -459,9 +494,10 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   } else {
     const extra = new Map<string, number>();
     for (const f of fresh) {
-      const amt = f.d.v * f.ltv;
-      // only desks with the room to carry it; with none, the buyer pays cash
-      const loan = amt > 0 ? writeLoan(s, f.d, amt, 0, (q) => deskHasRoom(s, q.lender, f.d.h.id, amt, extra), true) : null;
+      const want = f.d.v * f.ltv;
+      // principal = min(ltvTarget_h·V, desk principal) [D]: the cheapest desk
+      // with the room to carry what it would write; with none, the buyer pays cash
+      const loan = want > 0 ? buyerLoan(s, f.d, want, extra) : null;
       const debt = loan && loan.balance > 0 ? loan.balance : 0;
       if (loan && debt > 0) { L[f.d.bbl] = loan; extra.set(loan.lender, (extra.get(loan.lender) ?? 0) + loan.balance); }
       // THE NEW OWNER'S MORTGAGE FUNDS ITS PURCHASE (2026-11-30): the desk

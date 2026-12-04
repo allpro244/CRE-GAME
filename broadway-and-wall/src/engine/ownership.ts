@@ -236,12 +236,11 @@ function deedNote(
 
 /**
  * THE HASHED FACTS BEHIND A PRIVATE DEED'S MORTGAGE: whether it carries one,
- * the advance it was written at, and how far into its term it is. `salt` is a
- * change of hands (a new owner finances a purchase: no tenure, a fresh note).
- * Null when the deed is owned free and clear.
+ * the advance it was written at, and how far into its term it is — the
+ * opening book. Null when the deed is owned free and clear.
  */
 export function holderNoteTerms(
-  s: GameState, h: Holder, bbl: string, dirt: boolean, salt?: string,
+  s: GameState, h: Holder, bbl: string, dirt: boolean,
 ): { ltv: number; into: number } | null {
   let adv = HOLDER_ADVANCE[h.kind] ?? HOLDER_ADVANCE.local;
   if (adv.ltv <= 0) return null;
@@ -277,15 +276,14 @@ export function holderNoteTerms(
   // this city and is a decision about the credit system, not about a register;
   // `pnpm ownership` prints both figures every run so that whoever takes that
   // decision takes it on purpose.
-  // A buyer finances the purchase at the advance its kind writes: tenure has
-  // not paid anything down yet, and the note is new.
-  const key = salt ? `${bbl}:${salt}` : bbl;
-  const clearOdds = salt ? adv.clear : Math.min(0.82, adv.clear + Math.min(0.22, held * 0.0055));
-  if (hash01(key + ":clr") < clearOdds) return null;
-  const ltv = adv.ltv * (0.86 + 0.28 * hash01(key + ":adv"));
+  // (A buyer's purchase note is its own leverage target since step 8 8.15,
+  // streetLoans.ts buyerAdvance; this is the opening book only.)
+  const clearOdds = Math.min(0.82, adv.clear + Math.min(0.22, held * 0.0055));
+  if (hash01(bbl + ":clr") < clearOdds) return null;
+  const ltv = adv.ltv * (0.86 + 0.28 * hash01(bbl + ":adv"));
   // Where this note sits in its own term. Uniform across the roll cycle, which
   // is what "the town's paper is spread across its cycle" means arithmetically.
-  const into = salt ? 0 : Math.round(TERM_M * hash01(bbl + ":vin"));
+  const into = Math.round(TERM_M * hash01(bbl + ":vin"));
   return { ltv, into };
 }
 

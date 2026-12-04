@@ -17,12 +17,14 @@
 //   node tools/competitor-proof.mjs            (SIZES=town,city CITIES=2 MONTHS=24,60)
 //   SECTIONS=month                             only some sections (default variety,headroom,month)
 //   OUT=tools/out/competitor-proof.md
+//   WHERE=0  the old harness path: newGame without the map's size (test/city.mjs
+//            appWhere). The default opens each town as the game does.
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const E = await import(process.env.ENGINE ? join(process.cwd(), process.env.ENGINE) : join(ROOT, "test", ".engine.mjs"));
-const { loadCity } = await import(join(ROOT, "test", "city.mjs"));
+const { loadCity, appWhere } = await import(join(ROOT, "test", "city.mjs"));
 const MONTHS = (process.env.MONTHS ?? "24,60").split(",").map(Number);
 const CITIES = Number(process.env.CITIES ?? 2);
 const SIZES = (process.env.SIZES ?? "town,city").split(",");
@@ -76,7 +78,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   process.env.BW_SIZE = size;
   const c = loadCity(ci, E.normalizeParcels);
   const P = c.parcels;
-  let g = E.firstListings(E.newGame(7919 + ci, P), P, c.bbls);
+  let g = E.firstListings(E.newGame(7919 + ci, P, undefined, undefined, appWhere(c)), P, c.bbls);
   let m = 0;
   for (const until of MONTHS) {
     for (; m < until; m++) {
@@ -112,7 +114,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
 }
 
 const L = [];
-L.push(`# Competitor proof (sizes ${SIZES.join(", ")} x ${CITIES} towns, months ${MONTHS.join(", ")})`, "");
+L.push(`# Competitor proof (sizes ${SIZES.join(", ")} x ${CITIES} towns, months ${MONTHS.join(", ")}${process.env.WHERE === "0" ? ", old harness path WHERE=0" : ""})`, "");
 if (SECTIONS.has("variety")) {
 L.push("## Variety: each sale's room", "", "| | bidders (p10 / median / p90) | kinds of money | distinct plans | limit spread, p90/p10 of the room (rooms of 3+) | two best limits on different plans |", "|---|---|---|---|---|---|");
 for (const k of ["building", "land"]) {

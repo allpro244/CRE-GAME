@@ -29,10 +29,11 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { ensureMinds, mindOf, sourceOf, type CapitalSource } from "./firmMind";
+import { capitalRow, ensureMinds, founding, mindOf, sourceOf, type CapitalSource } from "./firmMind";
+import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
-import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
+import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle } from "./types";
@@ -46,7 +47,7 @@ import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demand
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
-import { cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
+import { builderTarget, openingTrade, cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor, streetInputs } from "./debt";
 import { LOC_LTV } from "./credit";
@@ -1959,6 +1960,7 @@ function rosterFor(s: GameState): typeof FIRMS {
 }
 
 export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): Rival[] {
+  if (s.setup?.sourcedOpening) return dealtRivals(s, parcels, bbls);
   const out: Rival[] = [];
   // The built stock that isn't yours has to belong to SOMEBODY. Handing a
   // slice of it to named firms costs nothing on the map and means the town has
@@ -2058,46 +2060,14 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       bookFit += Math.min(1, fitOf(s, parcels, r, rec) / 1.4);
       if (bookFit < 1) continue;
       bookFit -= 1;
-      /**
-       * THE ROSTER'S DEBT IS SIZED BY THE TOWN'S OWN DESKS, not asserted.
-       *
-       * This wrote `v * f.ltv` on every building — the whole street at its
-       * maximum leverage on day zero, against loans no lender ever tested.
-       * Measured over ten towns: 59 firms died inside five game-years and
-       * every one was an opening-roster firm (33 in year one alone; zero
-       * later-raised funds died young). A town that supported thirty firms
-       * yesterday does not bury a third of them the year you arrive — those
-       * books were fabricated insolvent, and the wave of failures every new
-       * game opened with was the init, not the market.
-       *
-       * `streetRefiProceeds` is the same advance/coverage/debt-yield walk the
-       * street already uses for its refis and purchases. Seeding through it
-       * means an incumbent's paper is paper this town's banks would actually
-       * write at today's rates — a dear-money era seeds a lightly levered
-       * street, which is who survives a dear-money era. The style's ltv is
-       * still the cap; coverage is now the floor under it. Same fix the
-       * player's side got in "devPencils must read what the desk reads".
-       */
-      const noi = noiAfterTaxYr(rec, s.econ, initialCondition(rec), v);
-      // AND STRESS-TESTED, the way a bank sizes a loan it will hold through a
-      // cycle: debt service at the street coupon plus 200bp, on a thirty-year
-      // schedule, covered 1.25x. The opening book is the town's existing paper
-      // and has to have survived the rates it was written in — measured, most
-      // firm deaths clustered in the first seven years of a town that opened
-      // into rising rates, on paper sized to the opening month's coupon alone.
-      const stressK = (() => { const i = (s.econ.indexRate + RATE_SPREAD + 2) / 100 / 12; return (i / (1 - Math.pow(1 + i, -360))) * 12; })();
-      const sized = Math.min(
-        Math.round(v * f.ltv),
-        streetRefiProceeds(s, v, Math.max(0, noi), f.ltv).principal,
-        Math.round(Math.max(0, noi) / (1.25 * stressK)),
-      );
+      const { debt: sized, noi } = openingLoan(s, rec, v, f.ltv);
       const equityIn = v - sized;
       if (equityIn > spend) { if (spend < f.equity * 0.08) break; else continue; }
       taken.add(bbl);
       r.bbls.push(bbl);
       // A REAL MORTGAGE, ALREADY PART-WAY THROUGH ITS TERM, at the desk that
       // would write it — the opening record is the town's existing paper.
-      originateRow(s, r, bbl, sized, v, Math.max(0, noi), { klass: rec.class, condition: initialCondition(rec), opening: true, backdate: true });
+      originateRow(s, r, bbl, sized, v, noi, { klass: rec.class, condition: initialCondition(rec), opening: true, backdate: true });
       r.basis = Math.round((r.basis ?? 0) + v);
       spend -= equityIn;
     }
@@ -2109,6 +2079,216 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
     out.push(r);
   });
   return out;
+}
+
+/**
+ * THE OPENING BOOK'S DEBT IS SIZED BY THE TOWN'S OWN DESKS, not asserted.
+ *
+ * This wrote `v * f.ltv` on every building — the whole street at its
+ * maximum leverage on day zero, against loans no lender ever tested.
+ * Measured over ten towns: 59 firms died inside five game-years and
+ * every one was an opening-roster firm (33 in year one alone; zero
+ * later-raised funds died young). A town that supported thirty firms
+ * yesterday does not bury a third of them the year you arrive — those
+ * books were fabricated insolvent, and the wave of failures every new
+ * game opened with was the init, not the market.
+ *
+ * `streetRefiProceeds` is the same advance/coverage/debt-yield walk the
+ * street already uses for its refis and purchases. Seeding through it
+ * means an incumbent's paper is paper this town's banks would actually
+ * write at today's rates — a dear-money era seeds a lightly levered
+ * street, which is who survives a dear-money era. The house's ltv is
+ * still the cap; coverage is now the floor under it. Same fix the
+ * player's side got in "devPencils must read what the desk reads".
+ * Returns the loan and the building's NOI (never below zero).
+ */
+function openingLoan(s: GameState, rec: ParcelRecord, v: number, ltv: number): { debt: number; noi: number } {
+  const noi = Math.max(0, noiAfterTaxYr(rec, s.econ, initialCondition(rec), v));
+  // AND STRESS-TESTED, the way a bank sizes a loan it will hold through a
+  // cycle: debt service at the street coupon plus 200bp, on a thirty-year
+  // schedule, covered 1.25x. The opening book is the town's existing paper
+  // and has to have survived the rates it was written in — measured, most
+  // firm deaths clustered in the first seven years of a town that opened
+  // into rising rates, on paper sized to the opening month's coupon alone.
+  const stressK = (() => { const i = (s.econ.indexRate + RATE_SPREAD + 2) / 100 / 12; return (i / (1 - Math.pow(1 + i, -360))) * 12; })();
+  const debt = Math.min(
+    Math.round(v * ltv),
+    streetRefiProceeds(s, v, noi, ltv).principal,
+    Math.round(noi / (1.25 * stressK)),
+  );
+  return { debt, noi };
+}
+
+/**
+ * WHO OWNS THE TOWN, DEALT FROM THE DATA (step 2b of the competitor rebuild;
+ * setup.ts `sourcedOpening`). How many property firms a town this size has
+ * and what kind of money each runs on are not drawn: the count is Census
+ * CBP's lessors per head, and each built deed's owner is dealt from what
+ * kinds of owner hold buildings of its size and value (composition.ts, every
+ * table sourced there). The firms' seats go to the kinds by largest
+ * remainder, the deeds by running quotas, and no dice are thrown. Deeds
+ * dealt to the holders stay with the owners' register (owners.ts).
+ *
+ * Builders are not seated here: they are the town's existing trade
+ * (dev.ts builderTarget), and CBP's lessors do not count them. A firm opens
+ * with its book, the debt the desks would write on it at its kind's own
+ * leverage, and a cash reserve; no land and no undrawn commitments.
+ */
+function dealtRivals(s: GameState, parcels: ParcelTable, bbls: string[]): Rival[] {
+  const deeds: TownDeed[] = [];
+  for (const b of bbls) {
+    const rec = parcels[b];
+    if (!rec || !(rec.class in CLASS_OCC) || !(rec.bldgArea > 0)) continue;
+    const v = assetValue(rec, s.econ, initialCondition(rec));
+    if (v > 0) deeds.push({ id: b, k: rec.class as BuiltClass, sf: rec.bldgArea, v });
+  }
+  // the field the setup chose drops kinds of money (setup.ts FIELDS)
+  const drop = FIELDS.find((f) => f.id === s.setup?.field)?.drop ?? [];
+  const pop = s.econ.population ?? 0;
+  const target = townTarget(deeds, pop, dollarLevel(s.econ), !drop.includes("value_add_fund"));
+  // the builders hold seats on the street too (firmCeiling), once they are firms
+  const builders0 = s.builderFirms ? builderTarget(openingTrade(s.econ)) : 0;
+  const seats = apportion(cbpFirms(pop, builders0),
+    Object.fromEntries(FIRM_KINDS.map((k) => [k, drop.includes(k) ? 0 : target.deeds[k]])) as Record<FirmKind, number>);
+  const party = dealDeeds(target.rows, seats);
+  if (openingProbe.on) openingProbe.last = { target, seats, party, builders0 };
+
+  // THE SEATS, kind by kind: each a name, a profile, its kind's leverage and its book.
+  const out: Rival[] = [];
+  const used = new Set<string>();
+  for (const kind of FIRM_KINDS) {
+    const n = seats[kind];
+    if (!n) continue;
+    const mine = target.rows.filter((row) => party[row.id] === kind)
+      .sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    // a REIT's sector, and a private operator's line, by the value of each class the kind was dealt
+    const byClass = { office: 0, retail: 0, multifamily: 0, industrial: 0 } as Record<BuiltClass, number>;
+    for (const row of mine) byClass[row.k] += row.v;
+    const perClass = apportion(n, byClass);
+    const sectors = (Object.keys(perClass) as BuiltClass[]).flatMap((k) => Array<BuiltClass>(perClass[k]).fill(k));
+    const names = kindNames(s, kind, n, used);
+    const cast = new Map<ProfileId, number>();
+    const firms: Rival[] = [];
+    for (let i = 0; i < n; i++) {
+      const r: Rival = { id: `r${out.length + i}`, name: names[i], style: "core", capital: kind, cash: 0, bbls: [], debt: 0, targetLtv: 0, bornM: 0, basis: 0 };
+      seatProfile(s, r, PROFILE_OF[castProfile(s, r, kind, sectors[i], cast)]);
+      if (kind === "reit_listed" || kind === "reit_nontraded") r.classes = [sectors[i]];
+      // its leverage: its own place in its kind's range, as its mind reads it (firmMind.ts foundMind)
+      const ltv = capitalRow(kind).ltv;
+      r.targetLtv = +(ltv[0] + (ltv[1] - ltv[0]) * founding(s, r.id, "ltv")).toFixed(3);
+      // ...and its appetite covers the book it opens with, as on today's opening (initRivals)
+      r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, r.targetLtv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
+      firms.push(r);
+    }
+    // THE BOOKS. The kind's deeds go largest first, each to the firm that
+    // wants it most (fitOf) among those whose mandate takes the class: an
+    // empty seat first, so every firm opens with a building and the largest
+    // go one to a firm; then a firm with room for it (half the deed or more
+    // left of an even share of the kind's value); failing both, the firm with
+    // the most room left.
+    const each = mine.reduce((a, row) => a + row.v, 0) / n;
+    const left = new Map(firms.map((r) => [r, each]));
+    for (const row of mine) {
+      const rec = parcels[row.id]!;
+      const pick = (ok: (r: Rival) => boolean) => {
+        let best: Rival | undefined, fit = -Infinity;
+        for (const r of firms) {
+          const cl = r.classes ?? paramsOf(r).classes;
+          if ((cl && !cl.includes(row.k)) || !ok(r)) continue;
+          const f = fitOf(s, parcels, r, rec);
+          if (f > fit) { fit = f; best = r; }
+        }
+        return best;
+      };
+      let best = pick((r) => !r.bbls.length) ?? pick((r) => left.get(r)! >= row.v / 2);
+      if (!best) for (const r of firms) if (!best || left.get(r)! > left.get(best)!) best = r;
+      best!.bbls.push(row.id);
+      left.set(best!, left.get(best!)! - row.v);
+    }
+    out.push(...firms);
+  }
+  const mult = rivalCapitalMult(s.setup?.rivalCapital);
+  for (const r of out) {
+    let equity = 0;
+    for (const bbl of r.bbls) {
+      const rec = parcels[bbl]!;
+      const v = assetValue(rec, s.econ, initialCondition(rec));
+      const { debt, noi } = openingLoan(s, rec, v, r.targetLtv);
+      originateRow(s, r, bbl, debt, v, noi, { klass: rec.class, condition: initialCondition(rec), opening: true, backdate: true });
+      r.basis = Math.round((r.basis ?? 0) + v);
+      equity += v - debt;
+    }
+    // ITS DRY POWDER: its own place under the share at which a firm raises
+    // again (SUCCESSOR_DRY_SHARE), scaled by how much the town's incumbents
+    // raised (the setup's choice; it moves the cash, never who owns what).
+    r.cash = Math.round(equity * founding(s, r.id, "dry") * SUCCESSOR_DRY_SHARE * mult);
+    r.home = homeDistrict(parcels, r) ?? r.home;
+  }
+  return out;
+}
+
+/**
+ * WHAT THE DEALT OPENING AIMED AT, for the harnesses (test/dealt-opening.mjs):
+ * the target, the seats and each deed's party, as the opening read them. Off
+ * in the game; one branch on a flag, like the money probe.
+ */
+export const openingProbe: { on: boolean; last?: { target: TownTarget; seats: Record<FirmKind, number>; party: Record<string, string>; builders0: number } } = { on: false };
+
+const REIT_PROFILE: Record<BuiltClass, ProfileId> = { office: "officeReit", retail: "retailReit", multifamily: "residentialReit", industrial: "industrialReit" };
+const OPERATOR_PROFILE: Record<BuiltClass, ProfileId> = { multifamily: "neighbourhood", retail: "highStreet", office: "netLease", industrial: "netLease" };
+const CORE_PROFILES: ProfileId[] = ["core", "netLease", "highStreet", "contrarian"];
+
+/**
+ * THE PROFILE A KIND OF MONEY IS CAST AS (step 2b, design (d)). A REIT is its
+ * sector's REIT; a pension account is core; an open-end fund takes the core
+ * fund's shapes in turn, the least used first; value-add funds and
+ * syndicators buy to reposition; foreign money buys trophies; a private
+ * operator runs its line (flats as a neighbourhood operator, shops on the
+ * high street, offices and sheds on net lease). Never a slumlord.
+ */
+function castProfile(s: GameState, r: Rival, kind: FirmKind, sector: BuiltClass, used: Map<ProfileId, number>): ProfileId {
+  switch (kind) {
+    case "reit_listed": case "reit_nontraded": return REIT_PROFILE[sector];
+    case "pension_sma": return "core";
+    case "core_open_end": {
+      const least = Math.min(...CORE_PROFILES.map((p) => used.get(p) ?? 0));
+      const ties = CORE_PROFILES.filter((p) => (used.get(p) ?? 0) === least);
+      const p = ties[Math.floor(founding(s, r.id, "cast") * ties.length)];
+      used.set(p, least + 1);
+      return p;
+    }
+    case "value_add_fund": case "syndicator": return "valueAdd";
+    case "cross_border": return "foreignTrophy";
+    case "private_operator": return OPERATOR_PROFILE[sector];
+  }
+}
+
+/** A pension account or an insurer's is named as one (firmMind.ts SMA_NAME reads these). */
+const PENSION_HOUSES = ["Mutual Life", "Employees' Pension Fund", "Assurance"];
+/** A REIT is a trust by law (26 U.S.C. 856), and is named as one. */
+const REIT_HOUSES = ["Realty Trust", "Property Trust", "Income Trust"];
+
+/**
+ * THE NAMES A KIND OF MONEY OPENS UNDER: the roster's houses of that kind
+ * (FIRMS), then the spare list's (NEW_FIRMS), each in this town's own order;
+ * then names coined from the town's surnames.
+ */
+function kindNames(s: GameState, kind: FirmKind, n: number, used: Set<string>): string[] {
+  const ofKind = (xs: { name: string; style: RivalStyle; profile?: ProfileId }[]) => xs
+    .filter((f) => !used.has(f.name) && sourceOf(f) === kind).map((f) => f.name)
+    .sort((a, b) => founding(s, a, "seat") - founding(s, b, "seat"));
+  const names = [...ofKind(FIRMS), ...ofKind(NEW_FIRMS)].slice(0, n);
+  names.forEach((x) => used.add(x));
+  for (let i = names.length; i < n; i++) {
+    const pool = namePool();
+    const forms = kind === "pension_sma" ? PENSION_HOUSES : kind.startsWith("reit") ? REIT_HOUSES : HOUSES.filter((h) => h !== "Development Co.");
+    const lead = pool[Math.floor(founding(s, `${kind}:${i}`, "lead") * pool.length)];
+    const at = Math.floor(founding(s, `${kind}:${i}`, "house") * forms.length);
+    const name = spareFirmName(used, lead, [...forms.slice(at), ...forms.slice(0, at)]) ?? spareFirmName(used) ?? `${lead} ${i}`;
+    used.add(name);
+    names.push(name);
+  }
+  return names;
 }
 
 /**
@@ -3506,11 +3686,12 @@ function coinFirm(s: GameState, used: Set<string>, ch: RngChannel): { name: stri
  * no stream moves: both surname tables with every form, then two founders.
  */
 let NAME_POOL: string[] | null = null;   // lazy: owners.ts imports this module
-function spareFirmName(used: Set<string>, lead?: string): string | null {
-  NAME_POOL ??= [...new Set([...SURNAMES, ...OWNER_SURNAMES])];
-  const heads = lead ? [lead] : NAME_POOL;
-  for (const a of heads) for (const h of HOUSES) { const n = `${a} ${h}`; if (!used.has(n)) return n; }
-  for (const a of heads) for (const b of NAME_POOL!) {
+const namePool = () => (NAME_POOL ??= [...new Set([...SURNAMES, ...OWNER_SURNAMES])]);
+function spareFirmName(used: Set<string>, lead?: string, houses = HOUSES): string | null {
+  const pool = namePool();
+  const heads = lead ? [lead] : pool;
+  for (const a of heads) for (const h of houses) { const n = `${a} ${h}`; if (!used.has(n)) return n; }
+  for (const a of heads) for (const b of pool) {
     if (a === b) continue;
     const n = `${a} & ${b}`; if (!used.has(n)) return n;
     const m = `${a} ${b} ${HOUSES[(a.length + b.length) % HOUSES.length]}`; if (!used.has(m)) return m;
@@ -4083,19 +4264,23 @@ type OwnPool = Exclude<InvestorSource, "ff">;
  * outside LPs on its record (the band ladder); a life company, a pension plan
  * or an open-end core fund is that institutional money, a listed REIT sells
  * its shares mostly to institutions, a family office invests the family's.
- * A non-traded REIT sells its shares to individuals, not institutions, so it
- * has no pool of its own and raises on its record like a sponsor.
+ * A non-traded REIT sells its shares to individuals through broker-dealers,
+ * not to pensions or endowments, so its own pool is the town's individual
+ * investors ("local"); the opening dealt from the data seats one (step 2b).
  * Keyed on the firm's kind of money (firmMind.ts sourceOf).
  * [D: investors.ts INVESTOR_TYPES labels; the roster's own descriptions,
  * rivals.ts FIRMS; S~: the NCREIF ODCE funds' investors are pension plans,
  * insurers and endowments; Nareit: listed REIT shares are mostly held by
  * institutions; S: Koijen, Shah and Van Nieuwerburgh, The Commercial Real
  * Estate Ecosystem (CEPR DP 20053, 2025), class non-traded REITs with
- * high-net-worth individuals as individual money]
+ * high-net-worth individuals as individual money; S: FINRA Rule 2310,
+ * direct participation programs, governs their sale to retail customers
+ * through broker-dealers; S~: Blue Vault's non-traded REIT sales data is
+ * retail broker-dealer and adviser channels]
  */
 export const OWN_POOLS: Partial<Record<CapitalSource, OwnPool[]>> = {
   pension_sma: ["pension", "endowment"], core_open_end: ["pension", "endowment"], reit_listed: ["pension", "endowment"],
-  family_office: ["family"],
+  reit_nontraded: ["local"], family_office: ["family"],
 };
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
 export const SUCCESSOR_DRY_SHARE = 0.25;

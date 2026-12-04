@@ -64,7 +64,8 @@ import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
 import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { why } from "./why";
-import { beliefOf, PREMARKET_M } from "./beliefs";
+import { beliefOf, PREMARKET_M, misreadPp } from "./beliefs";
+import { hash01 } from "./hash";
 import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } from "./tax";
 import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth } from "./holderFloor";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
@@ -72,7 +73,7 @@ import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
 import {
-  paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
+  paramsFrom, siteFit, dealsPerYear, drawSheet, profilesForStyle, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
   type Params, type StyleRow, type Profile, type ProfileId, type Sheet,
 } from "./competitorTraits";

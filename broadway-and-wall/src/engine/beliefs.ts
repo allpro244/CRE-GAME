@@ -48,7 +48,7 @@
 import type { ParcelRecord } from "@/data/types";
 import type { BuiltClass, ClassBelief, EconHistoryPoint, GameState, Rival } from "./types";
 import { BUILT_CLASSES } from "./types";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { houseBrokerName, brokerIdFor } from "./broker";
 import { resolveRec, streetLetShare, useRentableSf } from "./value";
 import { openingVac } from "./market";
@@ -77,6 +77,34 @@ const G_RANGE = 0.06;
 
 export const lagOf = (k: BuiltClass) => (k === "multifamily" ? FLATS_LAG_M : SURVEY_LAG_M);
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+
+// ------------------------------------------------- how far a valuation errs
+// A firm's read of one building is a belief like its rent forecast, so the
+// valuation error lives here (moved from competitorTraits.ts, the old trait
+// sheet, in step 10 PR 10.02; unchanged).
+
+/**
+ * HOW FAR APART INFORMED VALUATIONS OF ONE BUILDING SIT: a standard deviation
+ * of about 6% of value. [S~] Valuation-variance studies put independent
+ * valuations of the same property at a standard deviation of roughly 5-10%
+ * (Crosby, Lavers & Murdoch 1998, "Property valuation variation and the
+ * 'margin of error' in the UK", J. Property Research 15(4); IPF/MSCI
+ * valuation-and-sale-price reports, a mean absolute gap of 6-9% between the
+ * last valuation and the price); 6% is the low half, since a committee with
+ * its broker's comps is a valuer that did its diligence. The one number the
+ * bidders' errors (`misreadShare`), their shading (SHADE) and an owner's room
+ * over its own floor (actions.ts OWNER_ROOM) are all read from.
+ */
+export const VALUATION_SD = 0.06;
+
+/**
+ * THE COMMITTEE'S ERROR, in yield points, from its underwriting (0-100). A
+ * sharp shop reads within a tenth of a point; a sloppy one is up to ±1.5
+ * points wrong, in a direction fixed for that firm, that building and that
+ * month — so it is wrong consistently, the way a bad model is.
+ */
+export const misreadPp = (sheet: { underwriting: number }, key: string) =>
+  (hash01(key) * 2 - 1) * 1.5 * (1 - sheet.underwriting / 100);
 
 /** The house shop a firm works with: stable for its life, no RNG. */
 export function shopOf(s: GameState, id: string): string {

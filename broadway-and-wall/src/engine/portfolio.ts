@@ -38,7 +38,7 @@ import { sponsorStanding } from "./sponsor";
 import { money } from "./money";
 import { purseOf, partnerShare } from "./vehicles";
 import { livingRivals, deployRamp, noteDeployed, packageRoom, notePackage, noteDeal } from "./rivals";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { packageCanClose, packageFinance } from "./portfoliosale";
 import { financePackage } from "./rivalDebt";
 import { logFirm } from "./firmLog";

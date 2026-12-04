@@ -40,7 +40,7 @@
 // Never the walk-away, the floor, the target, the firm's limit or its horizon.
 
 import type { Negotiation, NegOffer, PartyRef } from "./types";
-import { VALUATION_SD } from "./competitorTraits";
+import { VALUATION_SD } from "./beliefs";
 
 // ------------------------------------------------------------------ numbers
 

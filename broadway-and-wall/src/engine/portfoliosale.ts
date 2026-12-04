@@ -33,7 +33,7 @@ import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
 import { cloneState, madopt, mleg, rk } from "./types";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { sweepLocIdleCash, fundableNow } from "./credit";
 
 /** Months past its hold clock a fund runs before it liquidates as one ticket: two one-year extensions, the usual closed-end fund term ([K]). */

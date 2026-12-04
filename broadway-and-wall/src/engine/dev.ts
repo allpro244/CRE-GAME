@@ -9,7 +9,7 @@ import { askPctOfStance, askStanceOfPct, swapLandMemo, taxRate, taxBorneShare, n
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, RivalStyle, UseMix } from "./types";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { creditOfSize } from "./tenantMarket";
 import { BUILT_CLASSES, cloneState, raiseAlert } from "./types";
 import { abatementAtStart } from "./citygov";

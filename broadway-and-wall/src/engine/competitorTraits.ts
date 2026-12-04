@@ -25,6 +25,14 @@
 // because a roster that consumed the rivals stream would re-roll the century
 // every time somebody added a profile.
 import type { RivalStyle } from "./types";
+import { hash01 } from "./hash";
+import { VALUATION_SD } from "./beliefs";
+// Moved out in step 10 PR 10.02: hash01 to hash.ts, VALUATION_SD and
+// misreadPp to beliefs.ts. Re-exported here for that PR only, so a branch
+// that still imports them from this file keeps compiling; the next PR deletes
+// these two lines.
+export { hash01, VALUATION_SD };
+export { misreadPp } from "./beliefs";
 
 export type TraitKey =
   // where
@@ -303,18 +311,6 @@ export function sheetFromStyle(base: Params): Sheet {
 }
 
 export const classTrait = (cls: string): TraitKey | null => CLASS_TRAIT[cls] ?? null;
-
-// ----------------------------------------------------------------- hashing
-
-/** 0..1 from a string, no RNG stream (owners.ts uses the same discipline). */
-export function hash01(key: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
-  h ^= h >>> 16; h = Math.imul(h, 2246822507);
-  h ^= h >>> 13; h = Math.imul(h, 3266489909);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
 
 // ---------------------------------------------------------------- profiles
 
@@ -600,29 +596,6 @@ export const GRADE_NUM: Record<string, number> = { obsolete: 0, worn: 0.25, stan
  * platform closes eight. Capacity, not money: the cheque is tested elsewhere.
  */
 export const dealsPerYear = (sheet: Sheet) => 1 + Math.round(sheet.capacity / 13);
-
-/**
- * HOW FAR APART INFORMED VALUATIONS OF ONE BUILDING SIT: a standard deviation
- * of about 6% of value. [S~] Valuation-variance studies put independent
- * valuations of the same property at a standard deviation of roughly 5-10%
- * (Crosby, Lavers & Murdoch 1998, "Property valuation variation and the
- * 'margin of error' in the UK", J. Property Research 15(4); IPF/MSCI
- * valuation-and-sale-price reports, a mean absolute gap of 6-9% between the
- * last valuation and the price); 6% is the low half, since a committee with
- * its broker's comps is a valuer that did its diligence. The one number the
- * bidders' errors (`misreadShare`), their shading (SHADE) and an owner's room
- * over its own floor (actions.ts OWNER_ROOM) are all read from.
- */
-export const VALUATION_SD = 0.06;
-
-/**
- * THE COMMITTEE'S ERROR, in yield points, from its underwriting. A sharp
- * shop reads within a tenth of a point; a sloppy one is up to ±1.5 points
- * wrong, in a direction fixed for that firm, that building and that month —
- * so it is wrong consistently, the way a bad model is.
- */
-export const misreadPp = (sheet: Sheet, key: string) =>
-  (hash01(key) * 2 - 1) * 1.5 * (1 - sheet.underwriting / 100);
 
 /**
  * THE SAME ERROR AS A SHARE OF VALUE, sized from measured valuation

@@ -53,7 +53,7 @@ import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, l
 import { dealView, forcedSalePrice, bidRound } from "./propmarket";
 import { firmLimit, newRoom } from "./plans";
 import { addToLine, dropDeed, syncDebt } from "./rivalDebt";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { genRentRoll } from "./leasing";
 import { recordComp } from "./comps";
 import { markSponsor } from "./sponsor";

@@ -51,7 +51,7 @@ import { ownerAnswersCall } from "./actions";
 import { livingRivals, rivalBuys, firmMaxPrice, styleHunt, fitOf, deployPressure, dealRoom } from "./rivals";
 import { money } from "./money";
 import { tableVersion } from "./tableVersion";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { loneBid } from "./propmarket";
 
 /**

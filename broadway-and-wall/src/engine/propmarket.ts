@@ -59,14 +59,14 @@ import {
   livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
   minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
 } from "./rivals";
-import { misreadShare, VALUATION_SD } from "./competitorTraits";
+import { misreadShare } from "./competitorTraits";
 import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
 import { mindOf, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
 import { why, whyGet, whyNation } from "./why";
-import { beliefSignals, whyBelief, hearsOfListing } from "./beliefs";
+import { beliefSignals, whyBelief, hearsOfListing, VALUATION_SD } from "./beliefs";
 import { money } from "./money";
 import { propertyTimeline } from "./history";
 import { START_YEAR } from "./types";

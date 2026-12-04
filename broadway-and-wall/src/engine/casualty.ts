@@ -38,7 +38,7 @@ import { HARD_COST_PSF, heightPremium, constructionTypeMult, rentableSf, resolve
 import { retireStock, BUILD_MONTHS } from "./market";
 import { ownerFirm, PLAYER } from "./firms";
 import { queueSupplyProject } from "./supply";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 
 /** Months from the loss to a replaced building's completion: "almost four years" (Comerio & Blecher 2010). */
 const REPLACE_M = 46;

@@ -25,7 +25,7 @@
 // removes the trait sheet and the style tables it replaces.
 import type { BuiltClass, GameState, Rival, RivalStyle } from "./types";
 import { START_YEAR } from "./types";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 
 // ------------------------------------------------------------------- types
 

@@ -26,7 +26,8 @@
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival, Thesis } from "./types";
 import { START_YEAR } from "./types";
-import { CLASS_FLOOR, hash01 } from "./competitorTraits";
+import { CLASS_FLOOR } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { demandLinear } from "./value";
 import { tableVersion } from "./tableVersion";
 

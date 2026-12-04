@@ -20,7 +20,7 @@
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { sourceOf } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
 import { firmSeats, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";

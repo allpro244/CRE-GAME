@@ -10,7 +10,8 @@
 // RNG stream (the opening error is hashed), so knowing more about a firm can
 // never change what the firm does.
 import type { GameState, Rival } from "./types";
-import { TRAITS, TRAIT_OF, hash01, type Sheet, type TraitKey } from "./competitorTraits";
+import { TRAITS, TRAIT_OF, type Sheet, type TraitKey } from "./competitorTraits";
+import { hash01 } from "./hash";
 
 export type Band = [number, number];
 

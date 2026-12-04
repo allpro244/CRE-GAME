@@ -4351,6 +4351,8 @@ export interface GameState {
    * `cool` is the month each board will take a call again after refusing one;
    * `offer` is a board that has come to you; `done` is the record of closings.
    */
+  /** Firms sold as platforms to an institution so far (corporate.ts salesToInstitutions): the buyer's name goes round-robin on it. */
+  platformSales?: number;
   takePrivate?: {
     cool?: Record<string, number>;
     lastApproachM?: number;

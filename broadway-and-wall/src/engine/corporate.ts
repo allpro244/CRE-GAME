@@ -8,10 +8,10 @@
 //   win the next deal — and it is one more name off the tape.
 //
 //   A SALE TO AN INSTITUTION. A firm that has at least doubled its equity
-//   over a decade and runs on a sell-it-eventually clock gets bought, as a
-//   platform, by a pension fund or an insurer. It keeps its book and its
-//   people and acquires an institution's temperament: less leverage, a
-//   longer hold, a slower committee.
+//   over a decade is bought, as a platform, by a pension fund or an insurer
+//   when its book is worth more to the institution, less the cost of moving
+//   the entity, than to its founders to keep. It keeps its book, its people
+//   and its name, and runs on the institution's money from then on.
 //
 //   SUCCESSION. A family firm passes to the next generation every twenty-
 //   five years or so, and what the heirs do is in the sheet: a patient family
@@ -22,8 +22,10 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { hash01 } from "./hash";
-import { mindOf, poolOf, sourceOf, type CapitalSource } from "./firmMind";
-import { boxAdmits } from "./plans";
+import { foundMind, mindOf, poolOf, sourceOf, type CapitalSource } from "./firmMind";
+import { boxAdmits, firmLimit } from "./plans";
+import { takePrivateQuote } from "./takeprivate";
+import { transferTaxRate } from "./citygov";
 import { holderView } from "./holderFloor";
 import { resolveRec } from "./value";
 import { logFirm, milestone } from "./firmLog";
@@ -181,32 +183,66 @@ const INSTITUTIONS = [
   "Laurentian Life", "Merchant Navy Pension Trust",
 ];
 
-function salesToInstitutions(s: GameState) {
+/**
+ * A SALE TO AN INSTITUTION (step 10.22): a platform sale happens on gain from
+ * trade, not on a clock. The institution — a separate account (or an
+ * open-end fund, by its name: firmMind.ts sourceOf), founded off the firm's
+ * own id so the same firm meets the same buyer's numbers every time — values
+ * the book deed by deed at its own plans (plans.ts firmLimit: a deed its
+ * mandate has no plan for is worth nothing to it), less what moving the
+ * entity costs. The founders value it at what keeping it is worth to them
+ * (takeprivate.ts takePrivateQuote's keep: each deed at the least the firm
+ * would sell it for on its own terms). The debt is assumed and the cash
+ * comes across on both sides, so the two sums compare the real estate.
+ *
+ * THE ENTITY TRANSFER COST: the transfer tax on the real estate, which a
+ * controlling-interest transfer pays as a deed would (NY Tax Law §1401(b);
+ * citygov.ts transferTaxRate) [S]; the street's 2% closing (advisers, lawyers,
+ * title) and the lenders' 1% assumption fee on the paper, as a raider pays
+ * (takeprivate.ts tickRivalTakeovers) [S~].
+ *
+ * The facts gates stay: five deeds or more, equity at least doubled over ten
+ * year-ends, the credit window open (creditIdx at or above par: the
+ * institutions that buy platforms are buying), and fifteen years in business
+ * (a platform has a record to buy). No money moves between the firm and the
+ * institution here: the buyer pays the founders, who are outside the game.
+ */
+function salesToInstitutions(s: GameState, parcels: ParcelTable) {
   for (const r of livingRivals(s)) {
-    if (!r.sheet || r.stressMs || r.soldToM !== undefined || r.bbls.length < 5) continue;
-    if (r.sheet.hold > 60 || s.month - (r.bornM ?? 0) < 180) continue;
+    if (r.stressMs || r.soldToM !== undefined || r.bbls.length < 5) continue;
+    if (s.month - (r.bornM ?? 0) < 180 || (s.econ.creditIdx ?? 1) < 1) continue;
     const h = r.eqHist ?? [];
     if (h.length < 11) continue;
     const e0 = h[h.length - 11][1], e1 = h[h.length - 1][1];
     if (!(e0 > 0) || e1 / e0 < 2) continue;
-    // THE FOUNDERS' DECISION. No die: they sell when two things hold — they
-    // have reached their own exit horizon (fifteen to thirty-four years in,
-    // staggered by a hash of the firm), and the credit window is open, so the
-    // institutions that buy platforms are buying (creditIdx at or above par).
-    const horizon = 180 + 12 * Math.floor(hash01(`${s.seed}:inst:${r.id}`) * 20);
-    if (s.month - (r.bornM ?? 0) < horizon || (s.econ.creditIdx ?? 1) < 1) continue;
-    const buyer = INSTITUTIONS[Math.floor(hash01(`${s.seed}:instname:${r.id}`) * INSTITUTIONS.length)];
+    const cur = mindOf(s, r).capital;
+    // an institution already, or an occupier (its buildings are its premises)
+    if (cur === "pension_sma" || cur === "core_open_end" || cur === "owner_user") continue;
+    const q = takePrivateQuote(s, parcels, r.id);
+    if (!q || !q.deeds.length || q.propertyEquity <= 0) continue;
+    const buyer = INSTITUTIONS[(s.platformSales ?? 0) % INSTITUTIONS.length];
+    // THE INSTITUTION'S MIND: its kind of money read off its name, its own
+    // place in each range off the firm's id, and the platform's sector.
+    const capital = sourceOf({ style: "core", profile: "core", name: buyer });
+    // (no dealt leverage: the institution's target is its own draw in its row's band)
+    const inst = { ...r, capital, targetLtv: undefined, mind: undefined } as unknown as Rival;
+    inst.mind = foundMind(s, inst);
+    let worth = 0;
+    for (const d of q.deeds) {
+      const rec = resolveRec(parcels, s, d.bbl);
+      worth += (rec ? firmLimit(s, parcels, inst, rec)?.max : 0) ?? 0;
+    }
+    const cost = q.gross * (transferTaxRate(s) + 0.02) + q.debt * 0.01;
+    const keep = q.keep + q.debt - q.cash;   // Σ of the deeds' keep values
+    if (!(worth - cost > keep)) continue;
     const was = r.name;
     r.soldToM = s.month;
-    // AN INSTITUTION'S TEMPERAMENT: lower leverage, a longer hold, a slower,
-    // more careful committee and no appetite for trouble.
-    const sh = r.sheet;
-    sh.leverage = Math.min(sh.leverage, 35);
-    sh.hold = Math.max(sh.hold, 85);
-    sh.discipline = Math.max(sh.discipline, 75);
-    sh.distress = Math.min(sh.distress, 35);
-    sh.cashOut = Math.min(sh.cashOut, 25);
-    sh.capacity = Math.min(100, sh.capacity + 10);
+    s.platformSales = (s.platformSales ?? 0) + 1;
+    // THE NEW OWNERS' MIND: the firm keeps its book, its people and its name,
+    // and now runs on the institution's money and mandate.
+    r.capital = capital;
+    r.mind = { ...inst.mind, foundedM: s.month };
+    r.targetLtv = r.mind.ltvTarget;
     r.rules = (r.rules ?? []).filter((x) => x !== "alwaysCourthouse");
     r.thesis = undefined;   // the new owners set the plan at the next review
     ((r.lessons ??= []).push({ y: year(s), text: `Sold to ${buyer} in ${year(s)} — an institution's money now` }), logFirm(s, r, "event", `Sold to ${buyer} in ${year(s)} — an institution's money now`));
@@ -298,6 +334,6 @@ function successions(s: GameState, parcels: ParcelTable) {
 export function tickCorporate(s: GameState, parcels: ParcelTable) {
   if (s.month % 12 !== 8 || !s.rivals?.length) return;
   mergers(s, parcels);
-  salesToInstitutions(s);
+  salesToInstitutions(s, parcels);
   successions(s, parcels);
 }

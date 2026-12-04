@@ -62,7 +62,9 @@ const FLATS_LAG_M = 2;
 const COMP_CRED = 4;
 /** Quarters for an observation's weight in the growth memory to halve [K, Greenwood-Shleifer 2014]. */
 const MEMORY_HALF_Q = 4;
-const ALPHA = 1 - Math.pow(0.5, 1 / MEMORY_HALF_Q);
+/** The memory's weight on a new quarter, 1 - 0.5^(1/MEMORY_HALF_Q) ≈ 0.159 (forecastRecord.ts scores forecasts with it too). */
+export const BELIEF_ALPHA = 1 - Math.pow(0.5, 1 / MEMORY_HALF_Q);
+const ALPHA = BELIEF_ALPHA;
 /** Ten years of quarterly reads: the memory a firm measures today's level against. */
 const SEEN_Q = 40;
 /** Own share of the class at which its own floors weigh half [K, value.ts locRiskTable's 0.1]. */

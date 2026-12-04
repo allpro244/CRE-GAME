@@ -42,6 +42,7 @@ import { inBuyBox } from "./buybox";
 import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDepreciation } from "./books";
 import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
+import { tickForecasts } from "./forecastRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
 import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, streetSaleCost, forgetRivalViews } from "./rivals";
@@ -845,6 +846,8 @@ function tickMonth(
   tickDemand(s, parcels);
   // ...and every firm revises what it believes from what it has seen this quarter (beliefs.ts).
   tickBeliefs(s, parcels);
+  // ...and scores the growth it forecast a year ago, its own against the street's (forecastRecord.ts; read only).
+  tickForecasts(s, parcels);
   tickFund(s);
   windDownFund(s, parcels);
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).

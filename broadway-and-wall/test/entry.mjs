@@ -32,6 +32,8 @@ export const MODULES = [
   "firmMind", "plans",
   // firmRecord: each firm's partners' flows and its flow-adjusted return (step 9; read only until 9.02).
   "firmRecord",
+  // forecastRecord: each firm's own growth forecasts against the street's, scored a year on (step 9 PR 9.04; read only).
+  "forecastRecord",
   // negotiation: one rulebook for every sale (step 5; pure, nothing calls it yet).
   "negotiation",
   // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).

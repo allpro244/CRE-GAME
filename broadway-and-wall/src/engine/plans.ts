@@ -208,6 +208,19 @@ function ratesOf(s: GameState, r: Rival, m: FirmMind, v: Pick<DealView, "debtA" 
 }
 
 /**
+ * THE FIRM'S OWN TILT on the class's growth, before its optimism and the
+ * range guard: how far its read of its own evidence moves it off the street's
+ * `cls`. Today's belief is cls + tilt, an equal-weight blend of the street's
+ * view and the firm's raw own view cls + 2·tilt (step 9 §4.1 scores both).
+ */
+export function ownTilt(m: FirmMind, own: { g: number; dev: number }, cls: number): number {
+  const x = m.outlook.extrapolation;
+  if (x > 0) return x * (own.g - cls);
+  if (x < 0) return -x * (1 / (1 + own.dev) - 1) * GAP_CLOSE_YR;
+  return 0;
+}
+
+/**
  * THE REAL RENT GROWTH IT BELIEVES, a share a year in year one, decaying at
  * GROWTH_DECAY (rent growth mean-reverts; propmarket.ts). The street's read
  * of the class and the submarket, moved by how the firm reads its own
@@ -222,14 +235,11 @@ function ratesOf(s: GameState, r: Rival, m: FirmMind, v: Pick<DealView, "debtA" 
  * is none at all where a builder already clears (siteHurdle >= 1) — the
  * same law valueTo reads.
  */
-function growthBelief(s: GameState, r: Rival, m: FirmMind, k: BuiltClass, locG: number): number {
+export function growthBelief(s: GameState, r: Rival, m: FirmMind, k: BuiltClass, locG: number): number {
   const e = s.econ;
   const cls = e.growthExp?.[k] ?? 0;
-  const own = beliefOf(s, r, k);
-  const x = m.outlook.extrapolation;
   let b = cls + locG;
-  if (x > 0) b += x * (own.g - cls);
-  else if (x < 0) b += -x * (1 / (1 + own.dev) - 1) * GAP_CLOSE_YR;
+  if (m.outlook.extrapolation !== 0) b += ownTilt(m, beliefOf(s, r, k), cls);
   b += m.outlook.optimism * FORECAST_SD_G;
   // the beliefs' own range (beliefs.ts G_RANGE), a bound on what a read can say
   b = Math.max(-0.06, Math.min(0.06, b));

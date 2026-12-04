@@ -3527,6 +3527,8 @@ export interface Rival {
   eqHist?: [number, number][];
   /** THE FIRM RECORD (firmRecord.ts, step 9): its partners' flows and a chain-linked return net of them. Opened lazily; absent on older saves. */
   record?: import("./firmRecord").FirmRecord;
+  /** ITS FORECAST RECORD (forecastRecord.ts, step 9 PR 9.04): its raw own growth views and the street's, scored a year on. Read only; opened when it first holds a class. */
+  fc?: import("./forecastRecord").ForecastRecord;
   /** Month the hidden backer (quirk) committed equity; it does so once. */
   backerUsedM?: number;
   /** Month the firm stopped being a firm and its family kept the buildings. */

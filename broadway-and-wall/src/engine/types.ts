@@ -1287,6 +1287,12 @@ export interface Listing {
    */
   final?: { m: number; first: number; lost?: number; firmId?: string; px?: number };
   /**
+   * ρ, THE SELLER'S READ OF MARKET VALUE, struck when it lists (negotiation.ts
+   * sellerTarget: its asks do not fall below it). Optional: nothing writes it
+   * until step 5 wires listings onto the protocol.
+   */
+  read?: number;
+  /**
    * THE RENT ROLL, DISCLOSED BEFORE YOU BID — which is what due diligence IS.
    *
    * This building's actual leases used to be conjured at the CLOSING. The tape
@@ -4426,6 +4432,12 @@ export interface GameState {
    * old model deleted it by only ever offering one option.
    */
   talks?: Record<string, Talks>;
+  /**
+   * EVERY NEGOTIATION ON THE ONE RULEBOOK (negotiation.ts), by
+   * `${bbl}|${party}`. Optional: nothing writes it until step 5 wires the
+   * talks onto the protocol; `talks` stays the screen's mirror.
+   */
+  negs?: Record<string, Negotiation>;
   // THE CITY'S OWN SITES. Other people's buildings used to appear finished,
   // the month they were decided, adding their square feet to the market on the
   // spot. Nothing in a city works that way: the decision to build is taken in
@@ -5838,6 +5850,59 @@ function plainClone<T>(root: T): T {
  * many times you have been round, and how much patience is left. You can see
  * the gap closing or not closing, which is the whole skill.
  */
+/**
+ * ONE NEGOTIATION, ON THE ONE RULEBOOK (negotiation.ts; the step-5 design,
+ * COMPETITORS_STEP5_NEGOTIATION.md §1). Who is on each side: the player, a
+ * firm (Rival.id), a private holder (owners.ts Holder.id) or a lender selling
+ * what it took back.
+ */
+export type PartyRef =
+  | { k: "player" }
+  | { k: "firm"; id: string }
+  | { k: "holder"; id: string }
+  | { k: "lender"; id: string };
+
+/** One offer, by one side, in one month. The last offer of each side is the one that stands (Restatement §39). */
+export interface NegOffer {
+  /** the month it was made */
+  m: number;
+  by: "buyer" | "seller";
+  /** whole dollars, on the price tick */
+  price: number;
+  /** the seller's offer for its last month, or the firm buyer's at its horizon */
+  final?: true;
+  /** the buyer's terms (step 5 PR7) */
+  terms?: { deposit: number; closeByM: number };
+}
+
+export interface Negotiation {
+  /** `${bbl}|${partyKey(buyer)}`: one live talk per buyer per deed */
+  id: string;
+  bbl: string;
+  via: "listing" | "approach" | "sale" | "quiet";
+  buyer: PartyRef;
+  seller: PartyRef;
+  openedM: number;
+  /** the month the seller's line starts: the listing's month, not the month this buyer turned up */
+  t0: number;
+  /** the seller's last month (Infinity: an owner who was approached, with no deadline) */
+  T: number;
+  /** what sets T: a listing's term, an executor's due date, a fund's end, a court, or none */
+  clock: "listing" | "estate" | "fund" | "receiver" | "owner";
+  /** the posted opening ask */
+  A0: number;
+  /** append-only */
+  offers: NegOffer[];
+  state: "open" | "psa" | "closed" | "sold-elsewhere" | "expired" | "walked";
+  psa?: { price: number; deposit: number; signedM: number; closeByM: number; consentByM?: number };
+  /**
+   * PRIVATE: the seller's floor, walk-away and target, and a firm buyer's
+   * limit and horizon. Recomputed every month; kept only for the audit tests.
+   * negotiation.ts negView never shows it.
+   */
+  priv?: { F: number; L: number; G: number; W?: number; Tb?: number };
+}
+
 export interface Talks {
   bbl: string;
   sellerKind: SellerKind;

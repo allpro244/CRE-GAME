@@ -40,7 +40,7 @@ import { cloneState, monthLabel, mleg, rk } from "./types";
 import { closeRecord } from "./firmRecord";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
-import { assetGrade, livingRivals, marketAppetite, markRival, paramsOf, tie, transferDeed, noteDeployed } from "./rivals";
+import { assetGrade, spinOnEnd, livingRivals, marketAppetite, markRival, paramsOf, tie, transferDeed, noteDeployed } from "./rivals";
 import { observe } from "./competitorReads";
 import { sheetOf } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
@@ -461,6 +461,7 @@ function runClose(
   r.lineBal = 0;
   r.debt = 0;
   closeRecord(cur, r, r.cash, "takenPrivate");
+  spinOnEnd(cur, r);
   mleg(cur, rk(r), "cash", -r.cash, "windUp", "x:lp");
   r.cash = 0;
   mleg(cur, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp");
@@ -688,6 +689,7 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     mleg(s, rk(raider), "cash", -q.ask, "takeoverPrice", "x:lp");
     // The target's partners get the price; to the raider it is a purchase, not a flow (step 9 §1.4).
     closeRecord(s, t, q.ask, "takeover");
+    spinOnEnd(s, t);
     mleg(s, rk(raider), "cash", -fees, "closing", "x:costs");
     mleg(s, rk(t), "cash", -t.cash, "takeover", rk(raider));
     mleg(s, rk(t), "uncalled", -(t.uncalled ?? 0), "release", "x:lp");

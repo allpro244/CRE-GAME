@@ -36,7 +36,7 @@ import { chungSlope, excessOf, poolGrowth } from "./fundSize";
 import { closeRecord, navOf, noteFlow, openRecord } from "./firmRecord";
 import { RETIRE_AGE, foundMind, retireAndLog, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
-import { bookOf, eqOf, livingRivals, markRival, paramsOf, retireInKind, transferDeed } from "./rivals";
+import { bookOf, eqOf, livingRivals, markRival, paramsOf, retireInKind, spinOnEnd, transferDeed } from "./rivals";
 import { assumeBook, syncDebt } from "./rivalDebt";
 import { firmLimit } from "./plans";
 import { drawRivalRaise, poolLeft } from "./investors";
@@ -57,6 +57,7 @@ function absorb(s: GameState, from: Rival, into: Rival) {
   openRecord(s, into);
   const nav = navOf(from);
   closeRecord(s, from, nav, "absorbed");
+  spinOnEnd(s, from);
   noteFlow(s, into, nav, true);
   milestone(s, into, `Absorbed ${from.name} and its ${from.bbls.length} building${from.bbls.length === 1 ? "" : "s"}`);
   milestone(s, from, `Absorbed into ${into.name}`);
@@ -216,7 +217,10 @@ function sellToInstitution(s: GameState, r: Rival): boolean {
   drawRivalRaise(s, nav, ["endowment", "pension"]);
   r.soldToM = s.month;
   // THE RECORD (step 9 §1.4): the founders' partners are paid out at NAV and
-  // the record reopens under the new owner, whose money it now is.
+  // the record reopens under the new owner, whose money it now is. The
+  // partners who made it may go out to raise on it (step 9.11).
+  spinOnEnd(s, r);
+  delete r.endSpunM;
   delete r.record;
   openRecord(s, r, nav);
   r.capital = "pension_sma";

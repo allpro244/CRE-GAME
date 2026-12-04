@@ -377,20 +377,19 @@ export function rivalEvidence(s: GameState, r: Rival): Evidence[] {
 }
 
 /**
- * A SPINOUT CARRIES PART OF THE TEAM'S RECORD (§3.4 "Rivals"): track-record
- * portability is partial in practice — investors credit the people who did the
- * deals, but not all of a platform's results were theirs — so a third to a
- * half of the parent's positive evidence comes with them, here 0.4 (a shape
- * parameter at the middle of that range), dated as it was so it fades on the
+ * A SPINOUT CARRIES PART OF THE TEAM'S RECORD (§3.4 "Rivals"): investors
+ * credit the people who did the deals, and the people leaving were `share`
+ * of the team that made the record — one of the parent's principals, 1/people
+ * (competitor rebuild step 9.11) [D]; it was a flat 0.4, a shape parameter at
+ * the middle of a "third to a half" range. Dated as it was so it fades on the
  * same clock. None of the parent's losses or marks.
  */
-export const HERITAGE_SHARE = 0.4;
-export function inheritRecord(s: GameState, parent: Rival): { m: number; ev: number; size: number }[] {
+export function inheritRecord(s: GameState, parent: Rival, share: number): { m: number; ev: number; size: number }[] {
   return rivalEvidence(s, parent)
     .filter((e) => e.ev > 0 && s.month - e.m <= DROP_M)
     .sort((a, b) => b.m - a.m)
     .slice(0, 30)
-    .map((e) => ({ m: e.m, ev: Math.round(e.ev * HERITAGE_SHARE * 100) / 100, size: Math.round(e.size * HERITAGE_SHARE * 1000) / 1000 }));
+    .map((e) => ({ m: e.m, ev: Math.round(e.ev * share * 100) / 100, size: Math.round(e.size * share * 1000) / 1000 }));
 }
 
 /**

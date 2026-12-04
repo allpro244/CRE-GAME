@@ -30,7 +30,7 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed } from "./rivals";
+import { firmSeats, spinOnEnd, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed } from "./rivals";
 import { builderMargin } from "./plans";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
 import { BUILD_MONTHS } from "./market";
@@ -414,6 +414,7 @@ function tickBuilderFirms(s: GameState, looksF: number) {
     // every bid round or holds a seat (rivals.ts firmCeiling).
     if ((r.debt ?? 0) > 0 || (r.lineBal ?? 0) > 0) continue;
     closeRecord(s, r, r.cash, "woundUp");
+    spinOnEnd(s, r);
     mleg(s, rk(r), "cash", -r.cash, "windUp", "x:founders");
     mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:founders");
     r.cash = 0; r.uncalled = 0; r.aum = 0;

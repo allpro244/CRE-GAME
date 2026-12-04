@@ -3822,6 +3822,8 @@ export interface Rival {
    * borrowed: a stranger pays the sheet.
    */
   creditRec?: CreditRecord;
+  /** The month its people were offered their chance to go out on its end (rivals.ts spinOnEnd, step 9.11): once per end. */
+  endSpunM?: number;
   /**
    * Genealogy — who walked out of where to found this shop. Absent on the
    * opening roster and on anonymous capital entry. See HANDOFF_PRINCIPAL.md §5.
@@ -3869,6 +3871,23 @@ export interface FounderBid {
   fromFirmName: string;
   /** Months the street was open for a raise while this bid was ready (not calendar wait). */
   openMs?: number;
+  /**
+   * WHO IS LEAVING (competitor rebuild step 9.11): the principal, by name and
+   * birth year; why (`blocked`: a second principal with no seat to rise to
+   * during the new fund; `parentEnd`: the parent failed, wound up, was
+   * absorbed or sold); and what the person takes — a share of the parent's
+   * record and lender file, 1/people [D], its outlook and forecast record.
+   * Absent on old saves' bids.
+   */
+  person?: { name: string; born: number };
+  why?: "blocked" | "parentEnd";
+  share?: number;
+  carry?: {
+    outlook?: { optimism: number; extrapolation: number };
+    fc?: import("./forecastRecord").ForecastRecord;
+    lenderRel?: Record<string, number>;
+    creditRec?: CreditRecord;
+  };
 }
 
 /**

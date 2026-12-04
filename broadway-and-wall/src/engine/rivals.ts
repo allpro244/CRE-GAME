@@ -29,11 +29,11 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { capitalRow, ensureMinds, founding, mindOf, retireAndLog, sourceOf, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
+import { capitalRow, ensureMinds, foundMind, founding, mindOf, retireAndLog, successorTeam, RETIRE_AGE, type Person, sourceOf, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
-import { firstCloseMultiple, proRataFill, recordAndStreet, successorMultiple } from "./fundSize";
+import { firstCloseMultiple, proRataFill, recordAndStreet, recordReturn, streetReturn, successorMultiple } from "./fundSize";
 import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -3490,6 +3490,7 @@ function deedOwnerKey(s: GameState, bbl: string): string {
  */
 function returnCapital(s: GameState, r: Rival): void {
   closeRecord(s, r, Math.max(0, r.cash), "woundUp");   // a no-op on a record already closed (a failure's estate)
+  spinOnEnd(s, r);
   if (r.cash > 0) {
     mleg(s, rk(r), "cash", -r.cash, "windUp", "x:lp");
     r.distributed = (r.distributed ?? 0) + r.cash;
@@ -3930,47 +3931,90 @@ function firmNameFromFounder(s: GameState, stem: string, used: Set<string>): str
 }
 
 /**
- * THE TEAM THAT LEAVES. The commonest spinout in this business: the
- * acquisitions team of a shop that has done well for a decade decides the
- * next fund should carry its own name. There are no people in this game, so
- * the departure is a firm event — a team, a new name, and a parent it knows. About one such departure per
- * thriving firm per twenty years; the raise still has to clear firmEntryPitch
- * and the product term, so a crowded street refuses them like anybody else.
+ * THE PEOPLE WHO LEAVE (competitor rebuild step 9.11). The commonest spinout
+ * in this business is a partner who goes to raise a fund in their own name.
+ * It used to be a hashed one-in-twenty a year for any firm ten years old with
+ * four buildings; now it is a person, on one of two events:
  *
- * Seed-hashed, no rivals-stream draws — the rivals and people streams are
- * untouched and every seed-pinned number reproduces.
+ *  (A) BLOCKED: at its fund's close (closeSponsorFund) the second principal
+ *      leaves when there is no seat to rise to while the new fund invests
+ *      (the lead does not reach RETIRE_AGE before its investment period
+ *      ends), the firm's record beats the street's (a record worth carrying:
+ *      where the fund-growth law gives growth above the pools'), they have
+ *      two years in the seat (the least record r is read on), and the
+ *      first-close law on that record gives at least a quarter of a typical
+ *      first close (the founders' quarter rule). One per close.
+ *  (B) THE PARENT ENDS: on a failure, a wind-up, an absorption or a sale,
+ *      each principal under RETIRE_AGE with two years in the seat whose
+ *      money-weighted return over that tenure matched the street's over the
+ *      same window goes out to raise on it.
+ *
+ * Either way the person goes onto `founderBids` and still waits for the
+ * month's entry progress and a seat on the street (maybeNewFirm, firmSeats):
+ * a crowded street refuses them like anybody else. They take their name (the
+ * firm is the surname and a house word), the parent's outlook and forecast
+ * record (their training), and 1/people of its record and lender file [D].
+ * No RNG; no feud.
  */
-function spinHash(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  h ^= h >>> 16; h = Math.imul(h, 2246822507);
-  h ^= h >>> 13; h = Math.imul(h, 3266489909);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-const SPIN_LASTS = ["Fenn", "Aldous", "Marek", "Trask", "Odell", "Bryce", "Hollis", "Ingram", "Wexler", "Danforth"];
+/** Months in the seat before a principal has a record of their own: the two years r is read on (fundSize.ts) [D]. */
+const MIN_TENURE_M = 24;
+const tenureStartOf = (r: Rival, p: Person): number => p.joinedM ?? r.mind?.foundedM ?? r.bornM ?? 0;
+/** A month a principal born in `born` reaches RETIRE_AGE (January of that year). */
+const retireMonthOf = (born: number): number => (born + RETIRE_AGE - START_YEAR) * 12;
 
-function tickRivalSpinouts(s: GameState) {
-  if (s.month % 12 !== 0 || s.month < 120) return;
-  const yr = Math.floor(s.month / 12);
-  for (const r of s.rivals ?? []) {
-    if (r.failedM !== undefined || r.stressMs) continue;
-    if (s.month - (r.bornM ?? 0) < 120 || r.bbls.length < 4) continue;
-    if ((s.founderBids ?? []).some((b) => b.fromFirmId === r.id)) continue;
-    const k = `spin:${s.seed}:${r.id}:${yr}`;
-    if (spinHash(k) >= 0.05) continue;
-    const stem = SPIN_LASTS[Math.floor(spinHash(k + ":l") * SPIN_LASTS.length)];
-    (s.founderBids ??= []).push({
-      readyM: s.month + 3 + Math.floor(spinHash(k + ":w") * 7),
-      stem,
-      role: "pm",
-      fromFirmId: r.id,
-      fromFirmName: r.name,
-    });
-    s.news.unshift({
-      q: s.month, kind: "info",
-      text: `${r.name}'s acquisitions team is leaving after ${(Math.round((s.month - (r.bornM ?? 0)) / 12))} years to raise its own fund.`,
-    });
+function pushLeaver(s: GameState, r: Rival, p: Person, why: "blocked" | "parentEnd"): void {
+  const m = mindOf(s, r);
+  const share = 1 / Math.max(1, m.people.length);
+  // the lender file and the credit record, split at 1/people [D]: a desk's
+  // file on the person moves with them at their share, above a stranger's 20
+  const lenderRel = r.lenderRel ? Object.fromEntries(Object.entries(r.lenderRel).map(([k, v]) => [k, +(20 + (v - 20) * share).toFixed(2)])) : undefined;
+  const creditRec = r.creditRec ? { loans: r.creditRec.loans * share, defaults: r.creditRec.defaults * share } : undefined;
+  (s.founderBids ??= []).push({
+    readyM: s.month, stem: p.name, role: "pm", fromFirmId: r.id, fromFirmName: r.name,
+    person: { name: p.name, born: p.born }, why, share,
+    carry: { outlook: { ...m.outlook }, ...(r.fc ? { fc: JSON.parse(JSON.stringify(r.fc)) } : {}), ...(lenderRel ? { lenderRel } : {}), ...(creditRec ? { creditRec } : {}) },
+  });
+  const text = why === "blocked"
+    ? `${p.name} is leaving ${r.name} to raise a fund in their own name, with no seat to rise to while the new fund invests.`
+    : `${p.name}, out of ${r.name}, is raising a fund on the record they made there.`;
+  s.news.unshift({ q: s.month, kind: "info", text });
+  logFirm(s, r, "event", why === "blocked" ? `${p.name} left to found a firm of their own` : `${p.name} went out to raise on the record`);
+}
+
+/** (A) A blocked second principal, at the fund's close. */
+function blockedJunior(s: GameState, r: Rival): void {
+  if ((s.founderBids ?? []).some((b) => b.fromFirmId === r.id && b.readyM === s.month)) return;
+  const m = mindOf(s, r), h = m.horizon;
+  const lead = m.people[0], junior = m.people[1];
+  if (!lead || !junior || h.kind !== "closed_end") return;
+  if (retireMonthOf(lead.born) <= h.investEndM) return;   // the seat opens during this fund
+  if (s.month - tenureStartOf(r, junior) < MIN_TENURE_M) return;
+  if (START_YEAR + Math.floor(s.month / 12) - junior.born >= RETIRE_AGE) return;
+  const { own, street } = recordAndStreet(s, r);
+  if (own === undefined || street === undefined || !(own > street)) return;
+  if (firstCloseMultiple(own, street) < 0.25) return;
+  pushLeaver(s, r, junior, "blocked");
+  // the seat is filled by a hire, as at a retirement
+  const hire = successorTeam(s, r, m.capital)[1];
+  r.mind = { ...m, people: [lead, hire, ...m.people.slice(2)] };
+}
+
+/**
+ * (B) THE PARENT HAS ENDED (call after its record closes, or before a sale
+ * reopens it): each principal who qualifies goes out to raise.
+ */
+export function spinOnEnd(s: GameState, r: Rival): void {
+  const m = r.mind;
+  if (!m || r.endSpunM !== undefined) return;
+  r.endSpunM = s.month;
+  const yr = START_YEAR + Math.floor(s.month / 12);
+  for (const p of m.people) {
+    if (yr - p.born >= RETIRE_AGE) continue;
+    const a = tenureStartOf(r, p);
+    if (s.month - a < MIN_TENURE_M) continue;
+    const own = recordReturn(r, a), street = streetReturn(s, a);
+    if (own === undefined || street === undefined || own < street) continue;
+    pushLeaver(s, r, p, "parentEnd");
   }
 }
 
@@ -4287,6 +4331,7 @@ function closeSponsorFund(s: GameState, r: Rival, equity: number, target: number
   // a close is when the LPs read the key-person clause: a principal past
   // RETIRE_AGE goes now, and a lead's going restarts the sequence (step 9.10)
   retireAndLog(s, r);
+  blockedJunior(s, r);
   milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
   logFirm(s, r, "event", `Closed Fund ${r.funds} at ${money(equity)}, ${Math.round(100 * equity / target)}% of its ${money(target)} target`);
   s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
@@ -4394,7 +4439,7 @@ function maybeNewFirm(s: GameState) {
   // Institutional the endowments take its meeting too, from Blue-chip the
   // pensions (investors.ts, the same bands that open them to the player).
   const parentEarly = founder && s.rivalReputation ? (s.rivals ?? []).find((x) => x.id === founder.fromFirmId) : undefined;
-  const heritage = parentEarly ? inheritRecord(s, parentEarly) : [];
+  const heritage = parentEarly ? inheritRecord(s, parentEarly, founder?.share ?? 1 / Math.max(1, mindOf(s, parentEarly).people.length)) : [];
   const raiseBand: Band = heritage.length ? floorBand(scoreOf(heritage.map((h) => ({ ...h, kind: "derived" as const, label: "" })), s.month)) : "Unknown";
   const raiseIds: ("local" | "family" | "endowment" | "pension")[] = ["local", "family"];
   if (bandIdx(raiseBand) >= bandIdx("Institutional")) raiseIds.push("endowment");
@@ -4546,7 +4591,19 @@ function maybeNewFirm(s: GameState) {
     born.home = parentFirm?.home;
     if (heritage.length) born.heritage = heritage;
     // A spinout knows its parent's book and bids against it (§3.1, #28).
-    if (parentFirm) { born.feud = parentFirm.id; if (!born.quirks?.includes("feuding")) (born.quirks ??= []).push("feuding"); }
+    // THE PERSON WHO LEFT (step 9.11) leads it: their name, their age, the
+    // outlook and forecast record they trained on, and their share of the
+    // parent's lender file and credit record. No feud: a spinout knows its
+    // parent's book, and bids on its own read of it.
+    if (founder?.person) {
+      born.founder = founder.person.name;
+      const bm = (born.mind = foundMind(s, born));
+      if (bm.people[0]) bm.people[0] = { ...bm.people[0], name: founder.person.name, born: founder.person.born };
+      if (founder.carry?.outlook) bm.outlook = { ...founder.carry.outlook };
+    }
+    if (founder?.carry?.fc) born.fc = founder.carry.fc;
+    if (founder?.carry?.lenderRel) born.lenderRel = { ...founder.carry.lenderRel };
+    if (founder?.carry?.creditRec) born.creditRec = { ...founder.carry.creditRec };
     born.targetLtv = Math.min(born.targetLtv, +(paramsOf(born).maxLtv * 0.9).toFixed(2));
     const inst = equity - (from.local ?? 0);
     const savers = Math.round(from.savers);
@@ -6489,7 +6546,6 @@ function appraiseBooks(s: GameState, parcels: ParcelTable) {
 export function tickRivals(s: GameState, parcels: ParcelTable) {
   if (!s.rivals?.length) return;
   const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-  tickRivalSpinouts(s);
   maybeNewFirm(s);
   maybeSuccessorFunds(s, parcels);
   maybeLandFund(s, parcels);
@@ -7327,6 +7383,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         r.failedM = s.month;
         r.endReason = "failed";
         closeRecord(s, r, 0, "failed");
+        spinOnEnd(s, r);
         milestone(s, r, `Went under — ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} to the lenders`);
         chargeSponsorFailure(s, parcels, r);
         s.news.unshift({

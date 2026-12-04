@@ -158,11 +158,16 @@ export function firmMove(bk: BuyerBook, t: number, a: number | null, standingBid
  * (§39: a counter withdraws the earlier offer, so a firm's talk keeps one
  * offer a side). One per side per month, as postOffer. Mutates `n`.
  */
-export function postStanding(n: Negotiation, o: NegOffer): boolean {
+export function postStanding(n: Negotiation, o: NegOffer, s?: GameState): boolean {
   if (n.state !== "open" || !(o.price > 0) || !Number.isFinite(o.price)) return false;
   const last = standing(n, o.by);
   if (last && last.m === o.m) return false;
   n.offers = [...n.offers.filter((x) => x.by !== o.by), o];
+  // a firm's bid is a fact on the firm: an evergreen vehicle that makes none winds up (rivals.ts, step 9.03)
+  if (s && o.by === "buyer" && n.buyer.k === "firm") {
+    const id = n.buyer.id, r = (s.rivals ?? []).find((x) => x.id === id);
+    if (r) r.lastBidM = o.m;
+  }
   return true;
 }
 
@@ -352,7 +357,7 @@ function serviceApproach(s: GameState, parcels: ParcelTable, n: Negotiation): vo
     mv = firmMove(bk, t, a, sb, n.T);
   }
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit", true); return; }
-  postStanding(n, { m: t, by: "buyer", price: mv.price });
+  postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
 }
 
 /** The owner's view of one deed's offers this month: each firm's, with its own floor (its own holdout). */
@@ -902,7 +907,7 @@ function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: numb
   const a = Math.min(standing(n, "seller")?.price ?? Infinity, li.ask);
   const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T);
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); return; }
-  postStanding(n, { m: t, by: "buyer", price: mv.price });
+  postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
 }
 
 /**
@@ -1135,7 +1140,7 @@ function serviceQuiet(s: GameState, parcels: ParcelTable, n: Negotiation): Accep
     mv = firmMove(bk, t, a, sb, n.T);
   }
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); quietFallsThrough(s, parcels, n); return null; }
-  postStanding(n, { m: t, by: "buyer", price: mv.price });
+  postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
   const price = standing(n, "buyer")!.price;
   const book: SellerBook = { A0: n.A0, t0: n.t0, T: n.T, F: p.F, rho: p.rho ?? n.A0 };
   const ans = sellerAnswer(book, t, [{ id: n.id, price, pFail: pFail(s, partyKey(n.buyer)), deposit: Math.round(price * DEPOSIT_PCT), counter: standing(n, "seller")?.price ?? null }]);

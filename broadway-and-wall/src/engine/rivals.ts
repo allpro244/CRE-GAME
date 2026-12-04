@@ -3558,6 +3558,26 @@ function deedOwnerKey(s: GameState, bbl: string): string {
 }
 
 /**
+ * IS THIS EMPTY VEHICLE OVER (step 9.03)? See the wind-up in tickRivals. A
+ * closed-end vehicle: its investment period has ended (investEndM, a
+ * fundEndM its LPs or a key-person event set, or a run-off), no successor
+ * fund is on the road, and no scheme of its own is under way. An evergreen
+ * one: a whole review cycle (SITE_REVIEW_M [S~], reused) empty, with no bid
+ * made and no deal taken in it. The caller has checked the book is empty.
+ */
+export function vehicleOver(s: GameState, r: Rival): boolean {
+  if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return false;
+  const h = mindOf(s, r).horizon;
+  const periodOver = r.runOffM !== undefined || (r.fundEndM !== undefined && s.month >= r.fundEndM)
+    || (h.kind === "closed_end" && s.month >= h.investEndM);
+  if (h.kind === "closed_end" || periodOver) return periodOver && !r.fundRaise;
+  if ((r.emptyMs ?? 0) < SITE_REVIEW_M) return false;
+  const since = s.month - SITE_REVIEW_M;
+  if ((r.lastBidM ?? -Infinity) > since) return false;
+  return !dealLog(r).some((d) => d.m > since);
+}
+
+/**
  * A FIRM THAT WINDS UP HANDS BACK WHAT IT HAS (2026-11-30). Both wind-up
  * paths told the tape "the partners closed the office" / "remaining capital
  * returned to partners" and then left the account and the commitment line on
@@ -6998,7 +7018,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // and sat on the cash paid nothing, measured at $6M to $9.9M over fifty
     // years); an office with no buildings in it is a cost, not a strategy.
     // A wound-up firm has already left this loop, so a receiver pays nothing;
-    // an empty live firm pays it through its two-year wind-down, and a builder
+    // an empty live firm pays it until its vehicle ends (vehicleOver), and a builder
     // between schemes through the fifteen years it waits for a site — both are
     // offices with people in them.
     const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12);
@@ -7608,43 +7628,41 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       r.dumped = 0;
     }
 
-    // SOLVENT HUSKS RETIRE. A firm that has sold its last building, cleared
-    // its debt, and is not in arrears used to sit on the leaderboard forever —
-    // 52% of "alive" firms at year 100 in the century report. Failure only
-    // ran through the notice calendar; solvent emptiness fell between both
-    // tests. Give them two years to redeploy (or burn remaining dry powder),
-    // then wind the vehicle up. New funds start empty: they are exempt until
-    // they have either held a deed or exhausted their uncalled capital.
+    // AN EMPTY VEHICLE ENDS ON ITS OWN TERMS (competitor rebuild step 9.03).
+    // A firm that has sold its last building, cleared its debt and is not in
+    // arrears winds up, returning its cash and releasing its commitments
+    // (returnCapital), when its vehicle says it is over, not on a clock:
+    //  - A CLOSED-END FUND (a sponsor, a syndicator, a merchant builder's
+    //    vehicle) once its investment period is over — past investEndM on its
+    //    current fund's clock, past the fundEndM its LPs or a key-person event
+    //    set, or running off — with nothing left to sell and no successor
+    //    fund on the road [S: the LPA's term ends the vehicle; ILPA Model LPA
+    //    (2020), "Term" and "Investment Period": no new investments after the
+    //    period, dissolution once the assets are realised].
+    //  - AN EVERGREEN VEHICLE (open-end core, a REIT, a pension account, a
+    //    family, an operator) has no term: it ends when a whole review cycle
+    //    (SITE_REVIEW_M, the annual business plan of step 6.10 [S~], reused)
+    //    has passed with the book empty, no bid made, no deal taken and no
+    //    scheme under way — the board's annual review finding nothing to do
+    //    with the money.
     // A BUILDER BETWEEN SCHEMES IS NOT A HUSK: a merchant sells what it built
-    // and waits for the next site. It retires the way the builder register's
-    // founders do — fifteen years without breaking ground.
+    // and waits for the next site; it retires the way the builder register's
+    // founders do, fifteen years without breaking ground (step 7 owns it).
+    // This replaces a 24-month empty clock and a 36-month dry-powder clock
+    // [none sourced].
     if (r.builderProf && r.failedM === undefined && r.bbls.length === 0 && s.month - (r.lastBuildM ?? r.bornM) <= 180) {
       r.emptyMs = 0;
     } else if (r.failedM === undefined && r.bbls.length === 0 && (r.debt ?? 0) <= 0 && (r.cash ?? 0) >= 0 && !(r.stressMs)) {
-      const everDeployed = (r.basis ?? 0) > 0 || (r.distributed ?? 0) > 0 || (r.aum ?? 0) > 0;
-      // Dry powder is what it may still call for a deal (dealCallable): none
-      // left, or its investment period over. An empty firm has no building
-      // to call follow-ons for, so commitments it can no longer call for a
-      // purchase are not powder. Reading only the uncalled balance, a blind
-      // pool that never bought kept its clock at 0 for ever on a crumb of
-      // commitments: seed 22, months 113-192, Ravensworth Development (a REIT
-      // born at month 85) with $255 uncalled, and on the capital2 merge
-      // Moresby & Co. (born 71) with $11,544 from month 100 to the end.
-      const dryPowderGone = dealCallable(s, r) <= 0 && (s.month - (r.fundM ?? r.bornM ?? 0)) > 36;
-      if (everDeployed || dryPowderGone) {
-        r.emptyMs = (r.emptyMs ?? 0) + 1;
-        if (r.emptyMs > 24) {
-          returnCapital(s, r);
-          r.failedM = s.month;
-          r.endReason = "woundUp";
-          s.news.unshift({
-            q: s.month, kind: "event",
-            text: `${r.name} has wound up. Last building sold, debt clear; `
-              + `remaining capital returned to partners.`,
-          });
-        }
-      } else {
-        r.emptyMs = 0;
+      r.emptyMs = (r.emptyMs ?? 0) + 1;
+      if (vehicleOver(s, r)) {
+        returnCapital(s, r);
+        r.failedM = s.month;
+        r.endReason = "woundUp";
+        s.news.unshift({
+          q: s.month, kind: "event",
+          text: `${r.name} has wound up. Last building sold, debt clear; `
+            + `remaining capital returned to partners.`,
+        });
       }
     } else if (r.bbls.length > 0) {
       r.emptyMs = 0;

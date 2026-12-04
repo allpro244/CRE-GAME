@@ -27,10 +27,10 @@
  * Tags: [S] a source, [D] derived from sourced values or the engine's own.
  */
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { GameState, Listing } from "./types";
+import type { GameState, Listing, Rival } from "./types";
 import { START_YEAR } from "./types";
 import { valueTo, dealView, bentIndex, recoveryFloor, courtRecovery, BUY_CLOSING, type DealView } from "./propmarket";
-import { capitalRow, holderPremiumPp, type CapitalSource } from "./firmMind";
+import { capitalRow, holderPremiumPp, sourceOf, type CapitalSource } from "./firmMind";
 import { assetRateOf } from "./plans";
 import { streetSaleCost } from "./rivals";
 import { depreciableBasis, deprLifeYrs } from "./tax";
@@ -88,8 +88,13 @@ export function statutoryDollars(amount: number, lawYear: number, s: Pick<GameSt
 
 // ------------------------------------------------------------- the tax code
 
-/** Who the revenue taxes on a sale, read off what the holder is. */
-export type TaxStatus = "individual" | "corporate" | "exempt" | "reit" | "estate";
+/**
+ * Who the revenue taxes on a sale, read off what the holder is. A
+ * "partnership" is a fund vehicle that pays no entity tax (§701) and decides
+ * on its returns before its investors' tax; it is not exempt, its investors
+ * are taxed on their own returns, which are not the fund's cost.
+ */
+export type TaxStatus = "individual" | "corporate" | "exempt" | "reit" | "estate" | "partnership";
 
 /**
  * A HOLDER'S TAX STATUS, from what its register name says it is (a public
@@ -111,6 +116,47 @@ export function taxStatusOf(h: Pick<Holder, "kind" | "name">): TaxStatus {
   return "individual";
 }
 
+/**
+ * A FIRM'S TAX STATUS, read off its kind of money (firmMind.ts CAPITAL): the
+ * entity that owns the deed and what the code taxes it as on a sale.
+ */
+export function capitalTaxStatus(c: CapitalSource): TaxStatus {
+  switch (c) {
+    // A pension trust is exempt [S: IRC §501(a)]; so is an insurer's
+    // separate account held for qualified plans [S: §817].
+    case "pension_sma": return "exempt";
+    // A REIT pays no entity tax on the gains it distributes [S: §857(b)(3)];
+    // an open-end core fund holds through REITs or group trusts for its
+    // tax-exempt investors [S: Rev. Rul. 81-100].
+    case "core_open_end": case "reit_listed": case "reit_nontraded": return "reit";
+    // A closed-end fund is a partnership: it pays no entity tax [S: §701],
+    // and its investors' tax is not the fund's cost — it decides on its
+    // returns before their tax.
+    case "value_add_fund": case "opportunity_fund": case "land_fund": return "partnership";
+    // A family's, a syndicator's, an operator's or a holding developer's LLC
+    // passes its gain to people [S: §701], taxed at their rates [S: §1(h),
+    // §1(h)(1)(E), §1411].
+    case "family_office": case "syndicator": case "private_operator": case "developer_owner": return "individual";
+    // What a merchant builder builds to sell is dealer property, ordinary
+    // income [S: §1221(a)(1)], read here for a corporate builder at the
+    // corporate rate [S: §11].
+    case "merchant_builder": return "corporate";
+    // A company owning its premises is a corporation [S: §11, §1231].
+    case "owner_user": return "corporate";
+    // A foreign person's gain on US real property is effectively connected
+    // income, taxed as a US corporation's [S: FIRPTA, §897(a), §882]. A
+    // qualified foreign pension fund is exempt from 2016 [S: §897(l), PATH
+    // Act 2015]; the engine cannot yet tell one apart from a sovereign or an
+    // offshore fund.
+    case "cross_border": return "corporate";
+  }
+}
+
+/** A firm's tax status: its mind's kind of money, or, before it has one, what it was cast as (firmMind.ts sourceOf). */
+export function firmTaxStatus(r: Pick<Rival, "mind" | "style" | "profile" | "name" | "builderProf">): TaxStatus {
+  return capitalTaxStatus(r.mind?.capital ?? sourceOf(r));
+}
+
 /** The top capital-gains rate [S: §1(h); 20% to 5 May 2003, 15% to 2012 (JGTRRA 2003, extended), 20% from 2013 (ATRA 2012)]. */
 export const capGainsRate = (y: number) => (y < 2003 + 4 / 12 ? 0.20 : y < 2013 ? 0.15 : 0.20);
 /** Unrecaptured §1250 gain, the depreciation taken, at 25% [S: §1(h)(1)(E), since 1997]. */
@@ -120,10 +166,15 @@ export const niitRate = (y: number) => (y >= 2013 ? 0.038 : 0);
 /** The corporate rate [S: §11(b); 35% top bracket to 2017, 21% from 2018 (TCJA)]. */
 export const corpRate = (y: number) => (y < 2018 ? 0.35 : 0.21);
 
-/** Tax per dollar of gain: `a1` on the slice up to the depreciation taken, `a2` on the gain above it. */
+/**
+ * Tax per dollar of gain: `a1` on the slice up to the depreciation taken, `a2`
+ * on the gain above it. An estate's gain is taxed at the rates people pay
+ * [S: §641(a), §1(h); the net investment income tax reaches estates, §1411(a)(2)]
+ * — on a basis stepped up at death (§1014), so there is little of it.
+ */
 export interface GainRates { a1: number; a2: number }
 export function gainRates(status: TaxStatus, y: number): GainRates {
-  if (status === "individual") return { a1: RECAPTURE_RATE + niitRate(y), a2: capGainsRate(y) + niitRate(y) };
+  if (status === "individual" || status === "estate") return { a1: RECAPTURE_RATE + niitRate(y), a2: capGainsRate(y) + niitRate(y) };
   if (status === "corporate") return { a1: corpRate(y), a2: corpRate(y) };
   return { a1: 0, a2: 0 };
 }
@@ -221,6 +272,9 @@ export function holderKeep(s: GameState, h: Holder, view: DealView): { K: number
 
 // ------------------------------------------------------------- the basis
 
+/** This town's prices against its own opening (econ.cpi, 1 at the opening): its inflation, without its units. */
+const townInflation = (s: Pick<GameState, "econ">) => Math.max(1e-9, s.econ.cpi ?? 1);
+
 /** The deed's last recorded sale (the public record): price and month, or null where it has not traded since the record began. */
 export function lastSale(s: GameState, bbl: string): { price: number; m: number } | null {
   for (const ev of propertyTimeline(s, bbl)) if (ev.kind === "trade" && (ev.amount ?? 0) > 0) return { price: ev.amount!, m: ev.m };
@@ -238,6 +292,14 @@ export function lastSale(s: GameState, bbl: string): { price: number; m: number 
  * line over the class's life [S: §168(c), 27.5 and 39 years] on the
  * building's share of the basis (tax.ts depreciableBasis). Capital spent
  * since is not on any record a holder files publicly and is left out.
+ *
+ * Today's value in real terms is today's value over this town's own
+ * inflation since the opening (econ.cpi), in this town's dollars. It was
+ * over dollarLevel, which also divides by the town's units against the
+ * reference table (econ.priceLevel, a choice of units drawn at the
+ * opening, not a price change): a town whose dollars run at 0.3 of the
+ * table's carried every pre-record basis back at 3.3 times its value
+ * (step 5 PR11, test/firm-tax.mjs).
  */
 export function holderBasis(
   s: GameState, rec: ParcelRecord, bbl: string, h: Pick<Holder, "since">, value: number,
@@ -250,7 +312,7 @@ export function holderBasis(
     inServiceY = yearOfMonth(sale.m);
   } else {
     inServiceY = Math.min(y, Math.max(h.since || 0, rec.yearBuilt || 0));
-    B = inServiceY >= START_YEAR ? value : value / dollarLevel(s.econ) * cpiAt(inServiceY) / cpiStart();
+    B = inServiceY >= START_YEAR ? value : value / townInflation(s) * cpiAt(inServiceY) / cpiStart();
   }
   const yearsHeld = Math.max(0, y - inServiceY);
   const dep = rec.class === "land" || !(rec.bldgArea > 0) ? 0 : depreciableBasis(rec, s.econ, B, value);
@@ -298,7 +360,7 @@ export function holderFloor(
   const base = { holderId: h.id, status, capital, K, r, c, B: bas.B, D: bas.D, AB: bas.AB, boughtM: bas.boughtM, yearsHeld: bas.yearsHeld };
 
   // A HOLDER THE CODE DOES NOT TAX sells when the price, net of selling, beats keeping.
-  if (status === "exempt" || status === "reit") {
+  if (status === "exempt" || status === "reit" || status === "partnership") {
     const F = K / (1 - c);
     return { ...base, taxAtK: 0, Tdef: 0, lambdaS: 0, lambdaD: 0, Ftax: F, Fexch: null, exchange: false, F, route: "exempt" };
   }
@@ -369,6 +431,93 @@ export function holderView(s: GameState, rec: ParcelRecord, bbl: string): { view
   if (!(value > 0)) return null;
   const view = dealView(s, rec, bbl, value);
   return view ? { view, value } : null;
+}
+
+// ------------------------------------------------------------- the closing
+
+/** What a private holder's closing owes the revenue, and why. */
+export interface HolderSaleTax {
+  tax: number; status: TaxStatus;
+  /** "none": a holder the code does not tax; "exchange": the gain deferred into a replacement (§1031). */
+  route: "none" | "tax" | "exchange" | "estate";
+  /** the net of the sale over the adjusted basis, the depreciation taken, and that basis */
+  gain: number; D: number; AB: number;
+}
+
+/**
+ * THE TAX A PRIVATE HOLDER PAYS AT ITS CLOSING (step 5 PR11). The same law
+ * its floor nets, on the same basis: the price less the cost of selling, over
+ * its adjusted basis (holderBasis), the depreciation taken at the recapture
+ * rate and the rest at the year's capital-gains rate (taxOnGain). Its floor
+ * priced the sale on paying this; now the closing pays it.
+ *
+ *  - A holder the code does not tax (a pension board, an endowment, an
+ *    investment trust distributing its gains) pays nothing.
+ *  - A holder whose floor, at the closing, goes through an exchange (holder-
+ *    Floor route "exchange": a replacement it could put the proceeds into is
+ *    on the tape, §1031) pays nothing now: the deferred gain rides into the
+ *    replacement [S: §1031(a), §1031(d) carryover basis].
+ *  - An estate holds on a basis stepped up at death [S: §1014(a)], and its
+ *    depreciation since: its gain is the sale over the deed's value at the
+ *    date of death, at the rates people pay [S: §641, §1(h), §1411(a)(2)].
+ *    The death is dated where the floor dates it: the month the settlement
+ *    began (s.holderExit, where the floor starts the §6075 clock), or, for an
+ *    estate that has not begun settling, before the record (an estate on
+ *    the opening register was one on day one): its value at the record's
+ *    opening, carried in real terms as holderBasis carries a pre-record
+ *    purchase [D]. For a death on the record, the deed's value as read now
+ *    stands for its value at the death: the settlement runs at most
+ *    ESTATE_DUE_M + ESTATE_EXTENSION_M months past it, and the street marks a
+ *    private deed once a year (streetLoans.ts readHolders) [D]. A deed it
+ *    came to after the death is on its cost.
+ *  - A lot has no floor on this model (a lot's value to its holder is the
+ *    builders' residual the land tape reads), so it has no exchange route to
+ *    read and its holder pays.
+ *
+ * `value` is the deed's value as its floor reads it (conveyedValue); where the
+ * deed conveys nothing (a lot folded into a site), the register's own
+ * appraisal, else the price. A lender holds no deed on the register (its
+ * result on a deed is its own book's). No RNG.
+ */
+export function holderSaleTax(
+  s: GameState, parcels: ParcelTable, h: Holder, rec: ParcelRecord, bbl: string, price: number,
+): HolderSaleTax {
+  const status = taxStatusOf(h);
+  const none: HolderSaleTax = { tax: 0, status, route: "none", gain: 0, D: 0, AB: 0 };
+  if (h.kind === "lender" || status === "exempt" || status === "reit" || status === "partnership") return none;
+  const px = Math.max(0, price);
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
+  const y = yearOfMonth(s.month);
+  const rates = gainRates(status, y);
+  const conveyed = conveyedValue(s, rec, bbl, false);
+  const value = conveyed > 0 ? conveyed : s.streetDeedValue?.[bbl] ?? px;
+  const building = rec.class !== "land" && rec.bldgArea > 0;
+  if (status === "estate") {
+    const deathM = s.holderExit?.[h.id];
+    const sale = lastSale(s, bbl);
+    if (!sale || sale.m < (deathM ?? 0)) {
+      // stepped up: the deed's value at the death, depreciated since
+      const B = deathM !== undefined ? value : value / townInflation(s);
+      const years = Math.max(0, y - yearOfMonth(deathM ?? 0));
+      const dep = building ? depreciableBasis(rec, s.econ, B, value) : 0;
+      const D = dep * Math.min(1, years / deprLifeYrs(rec.class));
+      const AB = B - D;
+      const gain = px * (1 - c) - AB;
+      return { tax: Math.round(taxOnGain(gain, D, rates)), status, route: "estate", gain, D, AB };
+    }
+  }
+  // the floor at the closing: an exchange defers the whole gain
+  if (building && conveyed > 0 && status !== "estate") {
+    const view = dealView(s, rec, bbl, conveyed);
+    const f = view ? holderFloor(s, parcels, h, rec, bbl, view, conveyed) : null;
+    if (f?.route === "exchange") {
+      const bas = holderBasis(s, rec, bbl, h, value);
+      return { tax: 0, status, route: "exchange", gain: px * (1 - c) - bas.AB, D: bas.D, AB: bas.AB };
+    }
+  }
+  const bas = holderBasis(s, rec, bbl, h, value);
+  const gain = px * (1 - c) - bas.AB;
+  return { tax: Math.round(taxOnGain(gain, bas.D, rates)), status, route: "tax", gain, D: bas.D, AB: bas.AB };
 }
 
 /**

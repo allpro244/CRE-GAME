@@ -16,24 +16,39 @@
 //              one scheme's equity, what its money and its deal flow carry,
 //              managers, slots against the schemes it holds, looks a month),
 //              and the town's looks today (one a builder firm) against them;
-//   negotiation, exploits, discipline, selection — steps 5, 6 and 9.
+//   selection  (step 9) the firm's record and what capital does with it, on
+//              today's proxy (tools/firm-record-proxy.mjs; design §11): the
+//              spread of 10-year returns against a shuffled-label placebo,
+//              persistence block to block, capital- against equal-weighted
+//              street return, P(raise) and the hazard of failure by return
+//              quartile, survivors against exits by decade of birth, and the
+//              first half's return against the second's. Long runs:
+//              SECTIONS=selection SIZES=town MONTHS=300,600,900,1200;
+//              MIND_FLAT=1 for the placebo of minds (firmMind.ts mindFlat);
+//   negotiation, exploits, discipline — steps 5 and 6.
 //
 // Read only: it advances the towns with the engine as it is and asks.
 //   node tools/competitor-proof.mjs            (SIZES=town,city CITIES=2 MONTHS=24,60)
 //   SECTIONS=month                             only some sections (default variety,headroom,month,build)
 //   OUT=tools/out/competitor-proof.md
+//   WHERE=0  the old harness path: newGame without the map's size (test/city.mjs
+//            appWhere). The default opens each town as the game does.
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const E = await import(process.env.ENGINE ? join(process.cwd(), process.env.ENGINE) : join(ROOT, "test", ".engine.mjs"));
-const { loadCity } = await import(join(ROOT, "test", "city.mjs"));
+const { loadCity, appWhere } = await import(join(ROOT, "test", "city.mjs"));
 const MONTHS = (process.env.MONTHS ?? "24,60").split(",").map(Number);
 const CITIES = Number(process.env.CITIES ?? 2);
 const SIZES = (process.env.SIZES ?? "town,city").split(",");
 const OUT = process.env.OUT ?? join(ROOT, "tools", "out", "competitor-proof.md");
 const SECTIONS = new Set((process.env.SECTIONS ?? "variety,headroom,month,build").split(","));
 const ROOMS = SECTIONS.has("variety") || SECTIONS.has("headroom");
+const SEL = SECTIONS.has("selection");
+const RP = SEL ? await import(join(ROOT, "tools", "firm-record-proxy.mjs")) : null;
+if (process.env.MIND_FLAT === "1") E.mindFlat.on = true;
+const SPREADS = [], SELS = [];
 
 const q = (a, p) => { const b = [...a].filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor(p * (b.length - 1))] : NaN; };
 const f2 = (x) => Number.isFinite(x) ? x.toFixed(2) : "—";
@@ -102,17 +117,21 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   process.env.BW_SIZE = size;
   const c = loadCity(ci, E.normalizeParcels);
   const P = c.parcels;
-  let g = E.firstListings(E.newGame(7919 + ci, P), P, c.bbls);
+  const proxy = SEL ? RP.recordProxy(E) : null;
+  let g = E.firstListings(E.newGame(7919 + ci, P, undefined, undefined, appWhere(c)), P, c.bbls);
   let m = 0;
   for (const until of MONTHS) {
     for (; m < until; m++) {
+      proxy?.before(g);
       g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
+      proxy?.after(g);
       if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
       if (SECTIONS.has("month")) monthRead(g, P, m + 1 === until, `${size} #${ci}`);
       if (SECTIONS.has("build")) buildRead(g, P);
     }
     const lis = (g.listings ?? []).filter((li) => li.ask > 0 && !li.halfBuilt);
     console.error(`${size} #${ci} month ${g.month}: ${E.livingRivals(g).length} firms, ${lis.length} listings`);
+    if (proxy) SPREADS.push({ town: `${size} #${ci}`, m: g.month, r: RP.spreadAt(proxy, g.month, 7919 + ci) });
     if (!ROOMS) continue;
     for (const li of lis) {
       const rec = E.resolveRec(P, g, li.bbl);
@@ -136,10 +155,11 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       for (const b of bids) push(V.head, `${kind} · ${li.distress ? "distress" : "voluntary"} · ${li.open ? "open outcry" : "sealed"}`, b.bid / b.max);
     }
   }
+  if (proxy) SELS.push(RP.selectionAt(proxy, `${size} #${ci}`));
 }
 
 const L = [];
-L.push(`# Competitor proof (sizes ${SIZES.join(", ")} x ${CITIES} towns, months ${MONTHS.join(", ")})`, "");
+L.push(`# Competitor proof (sizes ${SIZES.join(", ")} x ${CITIES} towns, months ${MONTHS.join(", ")}${process.env.WHERE === "0" ? ", old harness path WHERE=0" : ""})`, "");
 if (SECTIONS.has("variety")) {
 L.push("## Variety: each sale's room", "", "| | bidders (p10 / median / p90) | kinds of money | distinct plans | limit spread, p90/p10 of the room (rooms of 3+) | two best limits on different plans |", "|---|---|---|---|---|---|");
 for (const k of ["building", "land"]) {
@@ -191,6 +211,7 @@ if (SECTIONS.has("build")) {
   L.push("", `Town-months: looks a month today (one a living builder firm) ${trip(tw.looksNow, n0)} against the teams' sum of L_dev ${trip(tw.looksTeam, n0)}; firm-months holding more schemes than slots ${pc(tw.over / Math.max(1, tw.fm))} of ${tw.fm}; the largest owner's share of the street's book ${trip(tw.top, pc)}.`);
   L.push("", "Where D and E came from (firm-months): " + Object.entries(BU.src).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join("; ") + ".", "");
 }
+if (SEL) L.push(...RP.selectionReport(SPREADS, SELS, E.mindFlat.on));
 const md = L.join("\n") + "\n";
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, md);

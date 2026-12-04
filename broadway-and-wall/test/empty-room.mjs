@@ -125,7 +125,7 @@ console.log("\n(iii) NO BUYER IT CAN NAME\n");
   const w = x.weighed?.find((c) => c.bbl === seller.a);
   ok("(iii) it lists on the tape at the deed's value and takes any bid that raises it cash",
     x.did && !!x.li && !x.li.quietFrom && x.li.earlyUntilM === undefined
-      && x.li.reserve === E.duressReserve(s, r, seller.a, w?.o.price ?? 0) && x.li.reserve <= x.li.ask
+      && x.li.reserve === E.duressReserve(s, r, seller.a, w?.o.price ?? 0, w?.rec) && x.li.reserve <= x.li.ask
       && !!w && w.o.route === "tape" && w.o.why === "no standing" && x.li.ask === Math.round(w.o.v / 1000) * 1000,
     x.li && w ? `${k(x.li.ask)} for a deed worth ${k(w.o.v)}` : "not listed");
   ok("(v) ...at the price marketAssetToRaise weighed it at", !!w && !!x.seen && w.o.price === x.li?.ask && x.seen.o.price === x.li?.ask && w.net > 0);

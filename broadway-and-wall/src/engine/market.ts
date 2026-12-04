@@ -40,7 +40,7 @@ export function mulberry32Step(a: number): { state: number; value: number } {
  * `econ` is the default and mirrors `s.rng` for save/harness compatibility.
  */
 export type RngChannel = "econ" | "leasing" | "rivals" | "sales" | "dev" | "lenders" | "owners" | "indust" | "exit" | "land" | "nation" | "shock" | "capital" | "homes" | "growth" | "citygov"
-  | "roster" | "starts" | "calls" | "reach";
+  | "roster" | "starts" | "calls" | "reach" | "holders";
 /**
  * THE RENT GROWTH A BUYER UNDERWRITES, in percentage points a year.
  *
@@ -86,9 +86,12 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
  *    (sim.ts tickHolders), so every change in how many calls firms made
  *    re-rolled which holders sold.
  *  - "reach": which door a firm's desk knocks on (offmarket.ts).
+ *  - "holders" (step 8, 8.01): every draw a private register holder's
+ *    selling still makes (tickHolders and the listing terms in sim.ts), so
+ *    the holder rules step 8 brings in re-roll that stream alone.
  */
 export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov",
-  "roster", "starts", "calls", "reach"];
+  "roster", "starts", "calls", "reach", "holders"];
 const SEEDED_CHANNELS: ReadonlySet<string> = new Set(RNG_CHANNELS.filter((ch) => ch !== "econ"));
 
 /**

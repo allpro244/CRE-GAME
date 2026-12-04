@@ -13,7 +13,7 @@ import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown
 import { streetCondIdx, liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./hash";
-import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
+import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, forgetDeed, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
 import { OWNER_ROOM } from "./beliefs";
@@ -330,7 +330,10 @@ function executePurchaseUncapped(
   // buying a competitor is the sponsor's balance sheet, not the LPs' deal.
   // `noExchange`: one deed of a package the caller applies to a live 1031 as
   // a whole once every deed has conveyed (portfoliosale.ts).
-  opts?: { entity?: boolean; noExchange?: boolean },
+  // `receiverFor`: the desk that holds the deed, for one deed of its REO
+  // package (portfoliosale.ts buyPortfolio). The package took the deed off the
+  // tape, so no listing names the desk; the seller is still the desk.
+  opts?: { entity?: boolean; noExchange?: boolean; receiverFor?: string },
 ): { s: GameState; err?: string } {
   const entity = !!opts?.entity;
   if (s.cityGroundLeases?.[bbl]) {
@@ -453,12 +456,29 @@ function executePurchaseUncapped(
   // both move, and their balance sheet is one building lighter.
   {
     const seller = ownerOf(next, bbl);
+    // A failed sponsor's deed in the desk's package is still on its book the
+    // month the desk took the relationship, but it is the desk's to sell: the
+    // deed leaves the dead firm's book and the estate is not paid for it
+    // (portfoliosale.ts tickPortfolios, the same deed bought by a firm).
+    const deskTook = !!opts?.receiverFor && !!seller && seller.failedM !== undefined;
+    if (deskTook) { seller.bbls = seller.bbls.filter((b) => b !== bbl); forgetDeed(seller, bbl, next); }
     // The seller's side of the closing is every buyer's (rivals.ts firmSells).
-    if (seller) { firmSells(next, seller, bbl, price, "player", rec); mleg(next, "player", "cash", -price, "purchase", rk(seller)); }
+    if (seller && !deskTook) { firmSells(next, seller, bbl, price, "player", rec); mleg(next, "player", "cash", -price, "purchase", rk(seller)); }
+    // A DESK'S REO, sold by its receiver (a single REO listing, or one deed of
+    // its package): the price is the desk's. It swaps the deed for cash on the
+    // desk's balance sheet, which moves its capital only by the gap to its
+    // book (lenders.ts settleReoSale, at the closing). The buyer's leg is the
+    // one every firm books for the same purchase (rivals.ts sellerKey,
+    // portfoliosale.ts tickPortfolios: "x:receiver"). A package's deed is on
+    // no listing, so it used to fall through to the private owner below and
+    // was paid to "x:owner", or to whichever holder the register last read
+    // on it (2026-12-04, test/reo-package-payee.mjs).
+    else if (opts?.receiverFor || next.listings.some((l) => l.bbl === bbl && l.receiverFor)) {
+      mleg(next, "player", "cash", -price, "purchase", "x:receiver");
+    }
     // ...and a private owner is paid into its own account, its note paid off
-    // out of the price (streetLoans.ts ownerSells). A desk's receiver sale is
-    // the desk's (lenders.ts settleReoSale).
-    else if (!next.listings.some((l) => l.bbl === bbl && l.receiverFor)) {
+    // out of the price (streetLoans.ts ownerSells).
+    else {
       const to = ownerSells(next, parcels, bbl, price, "player");
       mleg(next, "player", "cash", -price, "purchase", to);
     }
@@ -4739,7 +4759,7 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
 // Monthly: other buyers work the same tape you do. Fairly-priced listings get
 // taken out from under you — dawdle and the deal is gone. The tape is the
 // step-5 protocol (step 5 PR12b): every firm that would buy a listing is in
-// talks with its seller, the seller answers every standing offer — yours
+// talks with its seller as far as its team can carry them (firmDeals.ts talkRoom), the seller answers every standing offer — yours
 // included — once a month, and a deed sells when the best of them reaches
 // the seller's line (firmDeals.ts reviewTape). The name stays for its callers.
 export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {

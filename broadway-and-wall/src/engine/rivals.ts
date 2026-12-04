@@ -538,9 +538,42 @@ export function minEquity(s: GameState, parcels: ParcelTable | null | undefined,
 }
 /** The smallest price a firm will close on: minEquity grossed up by its target leverage. */
 export function ticketOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
+  const memo = TICKET_MEMO;
+  if (memo && memo.s === s && memo.parcels === parcels) {
+    const hit = memo.by.get(r);
+    if (hit !== undefined) return hit;
+  }
   const e = minEquity(s, parcels, r);
   const keep = 1 - mindOf(s, r).ltvTarget;
-  return e > 0 && keep > 0 ? e / keep : e;
+  const v = e > 0 && keep > 0 ? e / keep : e;
+  if (memo) {
+    if (memo.s === undefined) { memo.s = s; memo.parcels = parcels; }
+    if (memo.s === s && memo.parcels === parcels) memo.by.set(r, v);
+  }
+  return v;
+}
+
+/**
+ * EACH FIRM'S TICKET, READ ONCE WHILE THE STREET IS ONLY BEING ASKED (perf,
+ * 2026-12-04). The ticket reads the firm's whole position (positionOf: its
+ * cash, line, callable capital, held cheques and the year's bills, the
+ * lender's fresh appraisal of every balloon inside REFI_LEAD_M), and a
+ * position inside a month is worked out fresh at every ask — the month's
+ * review of the tape asked it once per listing per firm, a third of the
+ * month's time after the rebuild. Inside a pass that reads the books and
+ * writes none (propmarket.ts withRoomMemo: the tape's rooms are built before
+ * any deal closes; surveyClass: the cap survey only prices) the ticket is the
+ * same number at every listing, so it is read once per firm and remembered
+ * for the pass only, for the one state and parcel table the pass runs on;
+ * any other state is read fresh. Outside such a pass it is read fresh, as
+ * before. Nested passes share the outer memo.
+ */
+let TICKET_MEMO: { s?: GameState; parcels?: ParcelTable | null; by: Map<Rival, number> } | null = null;
+/** Run `fn` with each firm's ticket read once (TICKET_MEMO). Only for passes that write no books. */
+export function withTicketMemo<T>(fn: () => T): T {
+  const outer = TICKET_MEMO;
+  TICKET_MEMO = outer ?? { by: new Map() };
+  try { return fn(); } finally { TICKET_MEMO = outer; }
 }
 
 // ---------------------------------------------------------------- deal equity
@@ -2754,6 +2787,16 @@ export const CLOSES_PER_PRO = 6.5;
  * per acquisitions professional [S~]; here it is 6.5 x 16.4 = 107.
  */
 export const LOOKS_PER_CLOSE = 100 / 6.1;
+/**
+ * Of the opportunities a team looks at, the share it makes an offer on [S:
+ * Gompers, Kaplan & Mukharlyamov, JFE 2016; NBER w21133, Table 19, Deal
+ * Funnel, mean row "Offer term sheet / negotiate detailed terms": 22.5 of
+ * every 100 opportunities considered (median 19.0); "Sign LOI" 13.6, "Close"
+ * 6.1]. So a team makes 22.5 / 6.1 = 3.7 offers for every deal it closes.
+ * Private equity, not real estate, as LOOKS_PER_CLOSE. Sizes the talks a
+ * team can carry at once (firmDeals.ts talkRoom).
+ */
+export const OFFERS_PER_LOOK = 22.5 / 100;
 /** Properties one asset manager runs [S~: NAREIM / Ferguson Partners 2026 GMS, median 16 properties per asset manager, up from 13 in 2024, read through a secondary summary; INREV 2021 gives 9-14]. Sizes the team's asset managers (teamOf) and, through them, how many buildings its leasing desk runs at full pace (tickAssetManagement, step 10.20). */
 export const ASSETS_PER_AM = 16;
 /** Years a direct owner with no planned exit holds a deed [S: RCA via Ghent, JFE 2021: a 12-year median hold for direct investors against 6 for funds; firmMind.ts CAPITAL cites the same]. Evergreen rows have no hold of their own (hold: null). */
@@ -7678,7 +7721,7 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
 export const execSellM = (): number => PREMARKET_M + 1 + CONTRACT_CLOSE_M;
 /** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. It marks the balloons whose gap the position shows, and opens the maturity window (maturityWindow, step 6.12). */
 export const REFI_LEAD_M = 12;
-/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months; the shorter end is the term a seller signs first]. Read by the register holders' listings (sim.ts, step 8 8.02) and (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoWindow). */
+/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months; the shorter end is the term a seller signs first]. Read by the register holders' listings (sim.ts, step 8 8.02) and (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoTerm). */
 export const LISTING_TERM_M = 6;
 
 /** The income tax base a firm pays on each January (tickRivals): income after interest and depreciation, interest on its cash, less the office. Depreciation is estimated off the book rather than tracked per building — improvements are roughly seven tenths of value over a blended life. Monthly figures in, a year's base out. */

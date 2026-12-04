@@ -114,8 +114,15 @@ export function publicLeads(s: GameState): Map<string, { kind: LeadKind; since: 
   return out;
 }
 
-/** What any desk reads of a deed this month: public facts, shared by every firm. */
-interface DeedRead { rec: ParcelRecord; held: Holder; grade: Condition; ask: number; view: DealView | null; land: boolean }
+/**
+ * What any desk reads of a deed this month: public facts, shared by every firm.
+ * The building's underwriting (`view`, dealView: the desks' loan sized twice)
+ * is read only for a firm whose ticket and purse the ask passes (perf,
+ * 2026-12-04): most deeds a desk knocks on fail those first, and nothing the
+ * view reads (the tape, your desks, the economy, the lenders) is written
+ * while the desks make their calls. `undefined` until read.
+ */
+interface DeedRead { rec: ParcelRecord; held: Holder; grade: Condition; ask: number; view?: DealView | null; land: boolean }
 
 /**
  * THE CALLS THE DESKS MAKE THIS MONTH: who rings which owner (step 6.14).
@@ -144,7 +151,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
         const grade = initialCondition(rec);
         const ask = anchoredAsk(s, rec, assetValue(rec, s.econ, grade));
         const land = rec.class === "land" || !(rec.bldgArea > 0);
-        if (ask > 0) d = { rec, held, grade, ask, land, view: land ? null : dealView(s, rec, bbl, ask, grade) };
+        if (ask > 0) d = { rec, held, grade, ask, land, view: land ? null : undefined };
       }
     }
     reads.set(bbl, d);
@@ -199,6 +206,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
       const d = readOf(bbl);
       if (!d || d.ask < ticket || d.ask * (1 + BUY_CLOSING - lev) > deployable) return null;
       if (s.negs?.[negId(bbl, { k: "firm", id: r.id })]?.state === "open") return null;
+      if (!d.land && d.view === undefined) d.view = dealView(s, d.rec, bbl, d.ask, d.grade);
       if (d.land ? !boxAdmits(s, parcels, r, d.rec) : !d.view || !boxAdmits(s, parcels, r, d.rec, d.view)) return null;
       // THE NAPKIN [D]: the building's income over the price, less the firm's own rate. Dirt
       // earns nothing until it is built on: a lot its mandate builds or banks goes to its number.

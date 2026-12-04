@@ -13,7 +13,7 @@ import { hash01 } from "./competitorTraits";
 import { creditOfSize } from "./tenantMarket";
 import { BUILT_CLASSES, cloneState, raiseAlert } from "./types";
 import { abatementAtStart } from "./citygov";
-import { coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk } from "./types";
+import { coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual } from "./types";
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
 import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12 } from "./market";
 import { firmShort } from "./firm";
@@ -29,10 +29,10 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, freeCash, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, type JvDeal } from "./rivals";
-import { mindOf } from "./firmMind";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, freeCash, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal } from "./rivals";
+import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
-import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil } from "./devTeam";
+import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly } from "./devTeam";
 import { deskWithRoom } from "./rivalDebt";
 import { ownerSells } from "./streetLoans";
 import { builderMargin, devScheme } from "./plans";
@@ -114,7 +114,7 @@ import { beliefOf, whyBelief } from "./beliefs";
 import { why } from "./why";
 import { consentFor, purseOf } from "./vehicles";
 import { formSyndication, maxOutside, settleSyndications, syndicateBar, chargeDevFee } from "./syndicate";
-import { heldByRaises, PITCH_MULT } from "./investors";
+import { heldByRaises, PITCH_MULT, drawRivalRaise, poolLeft } from "./investors";
 import { lpNetIrr } from "./waterfall";
 // Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
 import { withinAdvanceCap, recordAllocation, fundEntitlement, fundSplitOf } from "./fund";
@@ -300,7 +300,7 @@ function builderName(s: GameState, n: number): { name: string; founder: string }
 }
 /** The town's existing trade at the opening: about one and a half developers for every look a month — so a
  *  working developer starts a scheme every two or three years, as a small local shop does. After the
- *  opening the roster is whoever sets up for work and stays in business (`foundersFor`, `builderDone`). */
+ *  opening the roster is whoever sets up for work and stays in business (`foundersFor`, `tickBuilderFirms`). */
 export function builderTarget(looksF: number): number {
   return Math.max(10, Math.min(60, Math.round(1.5 * looksF)));
 }
@@ -308,22 +308,16 @@ const livingBuilders = (s: GameState) => (s.builders ?? []).filter((b) => b.fail
 export function builderById(s: GameState, id: string | undefined): Builder | undefined {
   return id ? (s.builders ?? []).find((b) => b.id === id) : undefined;
 }
-function newBuilder(s: GameState, opening?: Opening, k = 0): Builder | undefined {
+function newBuilder(s: GameState): Builder {
   const n = (s.nextBuilderId ?? 1);
   const prof = drawDeveloper(s);
   // Own money: lognormal around $3M in the town's opening prices, carried at
   // inflation — a small shop to a family company that has built for decades.
   // A developer building mostly on its own money IS money — a family company
   // or an institution building to hold — so its purse is several times a
-  // merchant's. A would-be founder answering an opening is a fresh draw from
-  // the same population (keyed on the month), so one who cannot carry it
-  // does not stand in the way of the next.
-  const capital = Math.round(3_000_000 * Math.exp(0.9 * (hash01(opening ? `${s.seed}:bcap:${n}:${s.month}:${k}` : `${s.seed}:bcap:${n}`) * 2 - 1) * 1.6)
+  // merchant's. (The opening roster only; a founder since 7.17 raises.)
+  const capital = Math.round(3_000_000 * Math.exp(0.9 * (hash01(`${s.seed}:bcap:${n}`) * 2 - 1) * 1.6)
     * (prof.ltc <= CASH_BUILDER_LTC ? 8 : 1) * (s.econ.priceLevel ?? 1) * (s.econ.cpi ?? 1));
-  // A FOUNDER SETS UP FOR WORK IT CAN DO: its own cheque into the scheme it
-  // saw going begging — the trade's co-invest at the leverage it would get
-  // (its own habit, no more than the desk offered) — has to fit its money.
-  if (opening && builderCoInvest(opening.basis, Math.min(prof.ltc, opening.ltc)) > capital) return undefined;
   s.nextBuilderId = n + 1;
   const { name, founder } = builderName(s, n);
   return { id: `B${n}`, name, founder, bornM: s.month, prof, capital, committed: 0,
@@ -331,27 +325,139 @@ function newBuilder(s: GameState, opening?: Opening, k = 0): Builder | undefined
 }
 type Opening = NonNullable<GameState["builderOpenings"]>[number];
 /**
- * WHO SETS UP THIS MONTH (2026-11-10). A new shop opened on a coin — a quarter
- * of the months the roster sat under a head-count target, scaled by the credit
- * index. A builder sets up because there is work on offer that pays and that
- * the shops already here cannot carry: last month's looks that found a scheme
- * clearing the looking shop's own bar, on terms a construction desk would lend
- * on, with the shop's own cheque bigger than its purse (or nobody left to
- * look). One would-be founder per such scheme, drawn from the same population
- * as the trade; it sets up if its money covers its own cheque into that
- * scheme (`newBuilder`). Whether it then builds it is its own next look.
+ * THE TWO KINDS OF MONEY A BUILDER FOUNDER CAN BE (step 7 PR 7.17, design
+ * D14): a merchant builder that sells at delivery, or a developer that holds.
  */
-function foundersFor(s: GameState): Builder[] {
+const FOUNDER_ROWS: CapitalSource[] = ["merchant_builder", "developer_owner"];
+const ROW_STYLE: Partial<Record<CapitalSource, RivalStyle>> = { merchant_builder: "merchant", developer_owner: "developer" };
+/**
+ * A would-be founder of one kind of money, before it exists: no record (so
+ * the Unknown band's terms, sponsorShareOf), no book, its mind founded from
+ * its row as any firm's is. Nothing is written to the state.
+ */
+function founderProbe(s: GameState, row: CapitalSource, bbl: string): Rival {
+  return { id: `founder:${bbl}:${row}`, name: "founder", style: ROW_STYLE[row]!, capital: row, cash: 0, debt: 0, bbls: [],
+    targetLtv: capitalRow(row).ltv[1], bornM: s.month } as Rival;
+}
+/**
+ * A BUILDER'S HABITS, FROM ITS KIND OF MONEY (step 7 PR 7.17): what was a
+ * draw from a population of shops (drawDeveloper) is now its row. Its
+ * leverage is the row's typical (capitalRow ltv, the middle term [S~ as
+ * sourced there]); its bar is the trade margin itself (1: the hurdle already
+ * carries DEV_MARGIN) with no outlook or momentum of its own — the mind
+ * carries the firm's beliefs — the middle spec (0.5) and no size or site
+ * screens: its own scheme (plans.ts devScheme) decides what it builds [D].
+ */
+export function builderProfOf(row: CapitalSource): DeveloperProfile {
+  return { bar: 1, minDemand: 0, spec: 0.5, maxFloors: 200, ltc: capitalRow(row).ltv[1],
+    uses: ["office", "retail", "multifamily", "industrial"], outlook: 1, momentum: 0, maxShare: 1 };
+}
+/**
+ * WHAT A FOUNDER WOULD MAKE OF AN OPENING (D14): for each kind of money, its
+ * own scheme on the site (devScheme, the lot alone; a standing building net
+ * of taking it down) less the ground's price — the opening's land, else the
+ * holder's price today. The row giving the more surplus is the founder's;
+ * undefined when neither clears (the scheme does not pass at its terms).
+ */
+function founderScheme(s: GameState, parcels: ParcelTable, o: Opening): { row: CapitalSource; surplus: number; probe: Rival } | undefined {
+  const rec = resolveRec(parcels, s, o.bbl);
+  if (!rec || !(rec.lotArea > 0)) return undefined;
+  const standing = rec.class !== "land" && rec.bldgArea > 0;
+  const land = o.land ?? (standing ? expectedHolderPrice(s, rec) : ownerAskPsf(rec, s.econ) * rec.lotArea);
+  let best: { row: CapitalSource; surplus: number; probe: Rival } | undefined;
+  for (const row of FOUNDER_ROWS) {
+    const probe = founderProbe(s, row, o.bbl);
+    const ds = devScheme(s, probe, rec);
+    if (!ds) continue;
+    const surplus = ds.start - (standing ? demolitionCost(rec, s) : 0) - land;
+    if (surplus >= 0 && (!best || surplus > best.surplus)) best = { row, surplus, probe };
+  }
+  return best;
+}
+/**
+ * WHAT A FOUNDER MUST RAISE (D14) [D]: its own cheque into the scheme (the
+ * equity at the desk's leverage, at the Unknown band's sponsor share), a
+ * reserve of a year of its office (types.ts firmOverheadAnnual with no book),
+ * and a year of one development manager (devTeam.ts devTeamCostMonthly).
+ */
+function founderNeed(s: GameState, o: Opening, probe: Rival): number {
+  const cheque = Math.max(0, o.basis * (1 - o.ltc)) * sponsorShareOf(s, probe);
+  return Math.round(cheque + firmOverheadAnnual(s.econ.costIdx, 0) + 12 * devTeamCostMonthly(s, 1));
+}
+/**
+ * WHO SETS UP THIS MONTH (step 7 PR 7.17, design D14). Each opening — a
+ * scheme that passed a firm's own test but that it could not take (no place
+ * in its team, no money, no partners), or a withdrawn listing whose scheme
+ * clears its last ask (publicOpenings) — has one would-be founder. It sets up
+ * iff (a) what it must raise (founderNeed) fits what first-time sponsors can
+ * still raise this year (firstCloseOf less what they have raised), and the
+ * local and family money has it; (b) there is a seat on the street
+ * (firmSeats); (c) the scheme passes at its own terms (founderScheme). It
+ * raises the money like any first-time sponsor (investors.ts drawRivalRaise,
+ * local then family). No coin and no drawn purse.
+ */
+function foundersFor(s: GameState, parcels: ParcelTable | null): void {
   const open = s.builderOpenings ?? [];
   s.builderOpenings = [];
-  const out: Builder[] = [];
-  open.forEach((o, k) => { const b = newBuilder(s, o, k); if (b) out.push(b); });
-  return out;
+  if (!parcels) return;
+  for (const o of open) {
+    if (firmSeats(s) <= 0) break;   // no seat on the street (rivals.ts firmCeiling)
+    const fit = founderScheme(s, parcels, o);
+    if (!fit) continue;
+    const need = founderNeed(s, o, fit.probe);
+    if (!(need > 0) || need > firstCloseOf(s) - firstClosedThisYear(s)) continue;
+    if (poolLeft(s, "local") + poolLeft(s, "family") < need) continue;
+    drawRivalRaise(s, need, ["local", "family"]);
+    noteFirstClose(s, need);
+    const r = foundBuilderFirm(s, fit.row, need, o.bbl);
+    s.news.unshift({ q: s.month, kind: "info", text: `New ${r.style === "developer" ? "developer" : "builder"} · ${r.name} · founder ${r.founder} · ${money(r.cash)} raised for a site it saw going begging.` });
+  }
 }
-/** A look found a scheme it would build but could not fund: an opening for a new shop (one per lot). */
-function noteOpening(s: GameState, bbl: string, basis: number, ltc: number) {
+/** A look found a scheme it would build but could not take: an opening for a new shop (one per lot). */
+function noteOpening(s: GameState, bbl: string, basis: number, ltc: number, land?: number) {
   const o = (s.builderOpenings ??= []);
-  if (!o.some((x) => x.bbl === bbl)) o.push({ bbl, basis: Math.round(basis), ltc: +ltc.toFixed(3), m: s.month });
+  if (!o.some((x) => x.bbl === bbl)) o.push({ bbl, basis: Math.round(basis), ltc: +ltc.toFixed(3), m: s.month, ...(land !== undefined && Number.isFinite(land) ? { land: Math.round(land) } : {}) });
+}
+/**
+ * THE PUBLIC OPENINGS (step 7 PR 7.17, design D14 b): a land or teardown
+ * listing withdrawn unsold last month (sim.ts refreshListings, s.withdrawn)
+ * whose scheme, priced by a merchant builder of no record (the Unknown band),
+ * clears its last ask on terms a construction desk would lend on. It keeps
+ * entry alive when the roster is empty. It replaced the "nobody" look.
+ */
+function publicOpenings(s: GameState, parcels: ParcelTable): void {
+  for (const w of s.withdrawn ?? []) {
+    if (w.m < s.month - 1) continue;
+    if ((s.cityJobs ?? []).some((j) => j.bbl === w.bbl) || (s.cityPlans ?? []).some((p) => p.bbl === w.bbl)) continue;
+    const rec = resolveRec(parcels, s, w.bbl);
+    if (!rec || rec.homeLot || !(rec.lotArea > 0) || s.holdings[w.bbl] || s.developments[w.bbl] || isCivicLand(s, w.bbl)) continue;
+    const standing = rec.class !== "land" && rec.bldgArea > 0;
+    if (standing && !worthClearing(s, rec)) continue;
+    const probe = founderProbe(s, "merchant_builder", w.bbl);
+    const ds = devScheme(s, probe, rec);
+    if (!ds || !(ds.start - (standing ? demolitionCost(rec, s) : 0) >= w.ask)) continue;
+    const use: DevUse = ds.use === "retail" && retailWantsMixed(rec) ? "mixed" : ds.use;
+    const lead = dominantOf(devMix(use));
+    const u = underwriteDevelopment(s, parcels, w.bbl, use, ds.floors, cityCoverage(use), w.ask, 0.5, mindOf(s, probe).ltvMax, ds.product, PLAN_LEAD_M[lead]);
+    if (!u || !u.financeable) continue;
+    noteOpening(s, w.bbl, u.plan.basisTotal, u.plan.ltc, w.ask);
+  }
+}
+/** A founder's firm on the street (7.17): its kind of money, the money it raised, the site it set up for. */
+function foundBuilderFirm(s: GameState, row: CapitalSource, raised: number, site: string): Rival {
+  const n = (s.nextBuilderId ?? 1);
+  s.nextBuilderId = n + 1;
+  const { name, founder } = builderName(s, n);
+  const style = ROW_STYLE[row]!;
+  const r: Rival = {
+    id: `r${s.rivals.length}`, name, style, founder, builderProf: builderProfOf(row), capital: row,
+    cash: raised, debt: 0, bbls: [], targetLtv: +capitalRow(row).ltv[1].toFixed(2), bornM: s.month, foundingSite: site,
+    career: [{ m: s.month, text: `Founded by ${founder}, a local ${style === "developer" ? "developer that holds what it builds" : "merchant builder"}, on ${money(raised)} raised from local and family money` }],
+  };
+  s.rivals.push(r);
+  mleg(s, rk(r), "cash", raised, "raise", "x:lp");
+  sizeDevTeam(s, null, r);
+  return r;
 }
 // ---- THE TOWN'S BUILDERS AS FIRMS (GameState.builderFirms) ------------------
 //
@@ -370,7 +476,7 @@ function livingBuilderFirms(s: GameState): Rival[] {
   return (s.rivals ?? []).filter((r) => isBuilderFirm(r) && r.failedM === undefined && r.retiredM === undefined);
 }
 function newBuilderFirm(s: GameState, founded?: Builder): Rival {
-  const b = founded ?? newBuilder(s)!;
+  const b = founded ?? newBuilder(s);
   const style: RivalStyle = b.prof.ltc <= CASH_BUILDER_LTC ? "developer" : "merchant";
   const r: Rival = {
     id: `r${s.rivals.length}`, name: b.name, style, founder: b.founder, builderProf: b.prof,
@@ -383,26 +489,29 @@ function newBuilderFirm(s: GameState, founded?: Builder): Rival {
   sizeDevTeam(s, null, r);
   return r;
 }
-function tickBuilderFirms(s: GameState, looksF: number) {
+function tickBuilderFirms(s: GameState, looksF: number, parcels: ParcelTable | null = null) {
   const live = livingBuilderFirms(s);
   const target = builderTarget(looksF);
   // The opening roster is the town's existing trade (an initial condition);
-  // after that a shop sets up for work nobody here can carry (`foundersFor`).
+  // after that a shop sets up for work nobody here can take (`foundersFor`).
   if (!live.length && !(s.rivals ?? []).some(isBuilderFirm)) { for (let i = 0; i < target; i++) newBuilderFirm(s); s.builderOpenings = []; }
-  else for (const b of foundersFor(s)) {
-    if (firmSeats(s) <= 0) break;   // no seat on the street (rivals.ts firmCeiling)
-    const r = newBuilderFirm(s, b);
-    s.news.unshift({ q: s.month, kind: "info", text: `New ${r.style === "developer" ? "developer" : "builder"} · ${r.name} · founder ${r.founder} · ${money(r.cash)} equity.` });
-  }
+  else foundersFor(s, parcels);
+  // THE EXIT, AT THE JANUARY SIZING (step 7 PR 7.17, design D14): a builder
+  // whose team looked at least twelve months of its looks (12 x L_dev) since
+  // the last January and found no site passing its own test in twelve
+  // months, with nothing on its books — no deed, job, plan or contract, and
+  // no debt — winds up: its purse goes back to its founders and it leaves
+  // the street. An office it cannot pay closes it sooner (rivals.ts, the
+  // overhead path). This replaced the three-year stillborn timer and the
+  // fifteen-year builderDone.
+  if (s.month % 12 !== 0) return;
   for (const r of livingBuilderFirms(s)) {
-    // A SHOP THAT NEVER BROKE GROUND closes inside three years: a founder who
-    // set up for one scheme and never landed it goes back to the trade [K]
-    const stillborn = r.lastBuildM === undefined && s.month - (r.bornM ?? 0) > 36;
-    if (!stillborn && !builderDone(s, r.lastBuildM ?? r.bornM, r.lastPencilM)) continue;
+    const looks = r.devLooks ?? 0;
+    r.devLooks = 0;
+    const L = r.devTeam?.L ?? 0;
+    if (!(L > 0) || looks < 12 * L) continue;
+    if ((r.lastPencilM ?? -Infinity) > s.month - 12) continue;
     if (r.bbls.length || (s.cityJobs ?? []).some((j) => j.firmId === r.id) || (s.cityPlans ?? []).some((p) => p.firmId === r.id)) continue;
-    // CLOSED, NOT LINGERING (2026-12-01): the shop winds up — its purse goes
-    // back to its founder — and leaves the street, so it no longer sits in
-    // every bid round or holds a seat (rivals.ts firmCeiling).
     if ((r.debt ?? 0) > 0 || (r.lineBal ?? 0) > 0) continue;
     mleg(s, rk(r), "cash", -r.cash, "windUp", "x:founders");
     mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:founders");
@@ -410,22 +519,8 @@ function tickBuilderFirms(s: GameState, looksF: number) {
     r.retiredM = s.month;
     r.failedM = s.month;
     r.endReason = "retired";
-    (r.career ??= []).push({ m: s.month, text: `${r.founder} retired; the firm closed` });
+    (r.career ??= []).push({ m: s.month, text: `${r.founder} closed the firm: a year of looking and nothing that paid` });
   }
-}
-/**
- * THE FOUNDER CLOSES THE SHOP ON ITS OWN RECORD (2026-11-10). It was a 2%
- * coin a month once fifteen years had passed without a start. A builder with
- * nothing on its book, nothing in the ground and nothing committed is a
- * founder and a purse; it closes when its own looks have stopped finding work
- * — fifteen years (the span the register always used, a shape parameter)
- * since it last broke ground AND since a look last found a scheme clearing its
- * own bar, funded or not. A shop that keeps seeing deals it cannot fund stays
- * open for them; one whose market has left it closes, and its money goes
- * wherever its founder puts it.
- */
-function builderDone(s: GameState, lastBuild: number, lastPencil: number | undefined): boolean {
-  return s.month - Math.max(lastBuild, lastPencil ?? -Infinity) > 180;
 }
 function pickBuilderFirm(s: GameState, looking = false): Rival | undefined {
   const live = livingBuilderFirms(s);
@@ -470,9 +565,9 @@ function pickBuilderFirm(s: GameState, looking = false): Rival | undefined {
  * firm's, and the register keeps only what its jobs in flight still owe
  * (settleBuilder), so those settle as they always did.
  */
-function tickBuilders(s: GameState, looksF: number) {
+function tickBuilders(s: GameState, looksF: number, parcels: ParcelTable) {
   if (!s.builderFirms) convertRegister(s);
-  tickBuilderFirms(s, looksF);
+  tickBuilderFirms(s, looksF, parcels);
 }
 function convertRegister(s: GameState): void {
   const owed: Record<string, number> = {};
@@ -4843,7 +4938,9 @@ export function tickCityGrowth(
   // There is no order to fill: what gets started is whatever clears its own
   // pro forma at the owner's asking price for the dirt, with the pipeline and
   // the building itself in the vacancy it will lease into.
-  tickBuilders(s, openingTrade(s.econ));
+  // the month's public openings first (withdrawn listings), so a founder can answer them now
+  publicOpenings(s, parcels);
+  tickBuilders(s, openingTrade(s.econ), parcels);
   // every building firm's development team: sized each January, and a firm
   // not yet sized now (step 7 PR 7.09, devTeam.ts)
   tickDevTeams(s, parcels);
@@ -4851,10 +4948,9 @@ export function tickCityGrowth(
   // EVERY BUILDING FIRM REVIEWS, EVERY MONTH (step 7 PR 7.10). How much the
   // town looks at is its developers' teams (devTeam.ts L_dev); a new shop
   // sets up for schemes that pay which the firms here cannot take
-  // (`foundersFor`), and a shop whose looks stop finding work closes
-  // (`builderDone`). With nobody left in the trade, the region's developers
-  // still look once a month: an opening that pays is seen by someone.
-  if (!livingBuilderFirms(s).length) developerLook(s, parcels, bbls, adjacency, { firm: null });
+  // (`foundersFor`), and a shop whose looks stop finding work closes at the
+  // January sizing (`tickBuilderFirms`). With nobody left in the trade, the
+  // public record still carries the openings (`publicOpenings`).
   // EACH BUILDING FIRM REVIEWS ITS SITES (step 7 PR 7.10, firmDevReview): every
   // living firm whose mind builds, sheeted or not, with its own team's looks,
   // in turn from a different firm each month (no draw on the order)
@@ -4965,6 +5061,8 @@ function firmDevReview(
   if (r.stressMs || r.failedM !== undefined || r.retiredM !== undefined) return;
   const team = teamFor(s, r);
   if (!team) return;
+  // its looks this year: the exit test reads them at the January sizing (7.17)
+  r.devLooks = (r.devLooks ?? 0) + team.L;
   const m = mindOf(s, r);
   const jobAt = new Set((s.cityJobs ?? []).map((j) => j.bbl));
   const planAt = new Map((s.cityPlans ?? []).map((p) => [p.bbl, p] as const));
@@ -4993,7 +5091,9 @@ function firmDevReview(
     standing.add(bbl);
     return true;
   };
-  // passive leads: the lots next to its own, vacant or worth clearing
+  // passive leads: the site a founder set up for, in its first year (7.17)
+  if (r.foundingSite && s.month - (r.bornM ?? 0) < 12 && screen(r.foundingSite)) sites.push(r.foundingSite);
+  // ...and the lots next to its own, vacant or worth clearing
   if (adjacency) for (const own of r.bbls) for (const n of adjacency[own] ?? []) if (screen(n)) sites.push(n);
   // its canvass: L_dev doors over the districts it knows
   for (const bbl of canvass(s, parcels, bbls, r, team.L)) if (screen(bbl)) sites.push(bbl);
@@ -5033,7 +5133,7 @@ function firmDevReview(
       if (!(B - land >= 0)) continue;
       notePencil(s, r, bbl);
       if (!u.financeable && !lone) continue;
-      if (u.plan.commitment > 0 && !deskWithRoom(s, r.id, u.plan.commitment)) { noteOpening(s, bbl, u.plan.basisTotal, u.plan.ltc); continue; }
+      if (u.plan.commitment > 0 && !deskWithRoom(s, r.id, u.plan.commitment)) { noteOpening(s, bbl, u.plan.basisTotal, u.plan.ltc, u.plan.landBasis); continue; }
       const deal = dealPartners(s, r, u.plan.equity, dealPitch(u.plan));
       const eq = u.plan.equity * deal.g;
       if (contest && !(B > (contest.contract?.limit ?? Infinity))) { raiseContract(s, contest, B); continue; }
@@ -5048,7 +5148,7 @@ function firmDevReview(
     const noMoney = c.eq > deployable || (lone && !(c.plan.commitment > 0) && c.plan.equity > deployable);
     if (noRoom || noMoney) {
       if (c.deal.short && !noRoom && !(c.plan.equity * c.deal.g0 > deployable)) poolHeld(s);
-      noteOpening(s, c.bbl, c.plan.basisTotal, c.plan.ltc);
+      noteOpening(s, c.bbl, c.plan.basisTotal, c.plan.ltc, c.land);
       continue;
     }
     if (commitPlan(s, r, { bbl: c.bbl, rec: c.rec, use: c.use, floors: c.floors, plate: c.plate, spec, ltc: c.plan.ltc, kids: c.kids, land: c.land, limit: c.limit, sf: c.plan.sf * (c.plan.mix?.[dominantOf(devMix(c.use))] ?? 1), contest: c.contest, redev: c.redev }, r)) {
@@ -5963,7 +6063,7 @@ function breakCityGround(
     // A SCHEME A FIRM WOULD BUILD, HELD BY ITS INVESTORS NOT BEING THERE
     // (COMPETITORS step 7 D7): the site waits, and it is work a new shop
     // could set up for with its own people's money (foundersFor).
-    if (held.pool) { poolHeld(s); noteOpening(s, bbl, plan.basisTotal, plan.ltc); }
+    if (held.pool) { poolHeld(s); noteOpening(s, bbl, plan.basisTotal, plan.ltc, plan.landBasis); }
     return false;
   }
   // The firm's own start, with the market's context, when it is big enough to move it.

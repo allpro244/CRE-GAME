@@ -508,6 +508,11 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // own clock; this one stops while it runs. Letting it lapse while a counter
   // was on the table let the buyer accept that counter the next morning and
   // go under contract on a building that was no longer for sale.
+  // WITHDRAWN UNSOLD (step 7 PR 7.17): a listing whose life ran out with no
+  // buyer is a public fact — the broker's sheet comes down — and the trade
+  // reads it for a site nobody here would take (dev.ts publicOpenings).
+  s.withdrawn = s.listings.filter((l) => !(l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl))
+    .map((l) => ({ bbl: l.bbl, ask: Math.round(l.ask), m: s.month }));
   s.listings = s.listings.filter((l) =>
     (l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl));
   const listed = new Set(s.listings.map((l) => l.bbl));

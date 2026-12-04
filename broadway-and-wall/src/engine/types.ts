@@ -3742,6 +3742,10 @@ export interface Rival {
    * jobs is taken out or sold; a save without it is sized at the next month.
    */
   devTeam?: { P: number; slots: number; L: number; D: number; E: number; sizedM: number };
+  /** Sites its development team looked at since the last January sizing (dev.ts firmDevReview; the exit test, step 7 PR 7.17). */
+  devLooks?: number;
+  /** The site a builder founder set up for (an opening, step 7 PR 7.17): a lead in its own review for its first year. */
+  foundingSite?: string;
   /** Sites that passed its own development test in the last twelve months, funded or not (devTeam.ts notePencil). */
   pencils?: { m: number; bbl: string }[];
   /** Where its development canvass stopped in each district, lots walked (dev.ts canvass, step 7 PR 7.10). */
@@ -4580,7 +4584,18 @@ export interface GameState {
    * or that nobody looked at because no builder was left. What a new shop
    * sets up for; read and cleared by the roster tick.
    */
-  builderOpenings?: { bbl: string; basis: number; ltc: number; m: number }[];
+  builderOpenings?: { bbl: string; basis: number; ltc: number; m: number;
+    /** The price of the ground the scheme was priced on (its land basis, or a withdrawn listing's last ask), when known (7.17). */
+    land?: number }[];
+  /**
+   * THE LISTINGS THAT LAPSED UNSOLD at the month's tape refresh (sim.ts
+   * refreshListings; step 7 PR 7.17, the minimal piece of step 6.14's
+   * record): a public fact a would-be builder reads for an opening (dev.ts
+   * publicOpenings). Overwritten each month.
+   */
+  withdrawn?: { bbl: string; ask: number; m: number }[];
+  /** What first-time sponsors raised this calendar year (rivals.ts noteFirstClose): the room left under firstCloseOf. */
+  firstCloseYr?: { y: number; amt: number };
   cityPlans?: {
     bbl: string; use: string; floors: number; plate: number; spec: number; ltc: number; decidedM: number; breakM: number;
     /** The scheme's lead class and its square feet in that class, as decided (the order book counts them). */

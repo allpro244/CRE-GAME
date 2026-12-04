@@ -4205,6 +4205,17 @@ export function firstCloseOf(s: GameState, ids: string[] = ["local", "family"]):
   return FIRST_TIME_SHARE * ids.reduce((a, id) => a + Math.max(0, p.cap[id] ?? 0), 0);
 }
 
+/** What first-time sponsors have raised this calendar year (step 7 PR 7.17). */
+export function firstClosedThisYear(s: GameState): number {
+  const y = Math.floor(s.month / 12);
+  return s.firstCloseYr && s.firstCloseYr.y === y ? s.firstCloseYr.amt : 0;
+}
+/** A first close was raised: it counts against the year's first-time money (firstCloseOf). Mutates the state. */
+export function noteFirstClose(s: GameState, amt: number): void {
+  const y = Math.floor(s.month / 12);
+  s.firstCloseYr = { y, amt: firstClosedThisYear(s) + Math.max(0, amt) };
+}
+
 /** A firm's net equity: its book at the mark less its debt, plus its cash. */
 const eqOf = (r: Rival) => (r.aum ?? 0) - r.debt + r.cash;
 
@@ -4681,6 +4692,7 @@ function maybeNewFirm(s: GameState) {
   // player raises from what the rivals leave — and the local part out of
   // the savers' own accounts.
   const from = drawRivalRaise(s, equity, raiseIds);
+  if (!founder) noteFirstClose(s, equity);
   // ITS LEVERAGE IS WHAT ITS PEERS CARRY: the median loan-to-value of the
   // living firms of its style (a draw of 68-88% of the style's cap before),
   // under the profile's ceiling below.
@@ -4895,6 +4907,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   const name = free.length ? free[Math.floor(hash01(`${s.seed}:landfundname:${s.month}`) * free.length)] : null;
   if (!name) return;
   const from = drawRivalRaise(s, equity, raiseIds);
+  noteFirstClose(s, equity);
   const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   const id = `r${s.rivals.length}`;
   s.rivals.push({ id, name, style: "pe", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled });
@@ -7682,9 +7695,11 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // then wind the vehicle up. New funds start empty: they are exempt until
     // they have either held a deed or exhausted their uncalled capital.
     // A BUILDER BETWEEN SCHEMES IS NOT A HUSK: a merchant sells what it built
-    // and waits for the next site. It retires the way the builder register's
-    // founders do — fifteen years without breaking ground.
-    if (r.builderProf && r.failedM === undefined && r.bbls.length === 0 && s.month - (r.lastBuildM ?? r.bornM) <= 180) {
+    // and waits for the next site. Its exit is its own team's record (step 7
+    // PR 7.17, dev.ts tickBuilderFirms): at the January sizing, a year of
+    // looks with no pencil and nothing on its books winds it up; and an
+    // office it cannot pay for closes it above. (The fifteen-year timer went.)
+    if (r.builderProf && r.failedM === undefined && r.bbls.length === 0) {
       r.emptyMs = 0;
     } else if (r.failedM === undefined && r.bbls.length === 0 && (r.debt ?? 0) <= 0 && (r.cash ?? 0) >= 0 && !(r.stressMs)) {
       const everDeployed = (r.basis ?? 0) > 0 || (r.distributed ?? 0) > 0 || (r.aum ?? 0) > 0;

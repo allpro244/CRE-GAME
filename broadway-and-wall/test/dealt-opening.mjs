@@ -1,6 +1,6 @@
-// THE OPENING DEALT FROM THE DATA (step 2b PR3a: setup `sourcedOpening`, off
-// by default). For each map size the app's opening (with `where`) is dealt
-// with the flag on, and the harness opening once without it, and the roster
+// THE OPENING DEALT FROM THE DATA (step 2b: the game's opening since PR3b).
+// For each map size the app's opening (with `where`) is dealt, and the
+// harness opening once without it, and the roster
 // is held to the town's own target as the opening read it (rivals.ts
 // openingProbe; composition.ts townTarget):
 //
@@ -58,7 +58,7 @@ for (const { size, app } of runs) {
   const parcels = JSON.parse(JSON.stringify(c.parcels));   // the opening writes the table
   const where = app ? { citySize: size, cityLots: c.bbls.length } : undefined;
   const t0 = Date.now();
-  const g = E.newGame(SEED, parcels, undefined, { sourcedOpening: true }, where);
+  const g = E.newGame(SEED, parcels, undefined, undefined, where);
   const ms = Date.now() - t0;
   const P = E.openingProbe.last;
   const label = app ? size : "harness city (no where)";
@@ -166,19 +166,19 @@ for (const { size, app } of runs) {
 {
   process.env.BW_SIZE = "town";
   const c = loadCity(0, E.normalizeParcels);
-  const g = E.newGame(SEED, JSON.parse(JSON.stringify(c.parcels)), undefined, { sourcedOpening: true, field: "prefunds" }, { citySize: "town", cityLots: c.bbls.length });
+  const g = E.newGame(SEED, JSON.parse(JSON.stringify(c.parcels)), undefined, { field: "prefunds" }, { citySize: "town", cityLots: c.bbls.length });
   const P = E.openingProbe.last, firms = g.rivals.filter((r) => !r.builderProf);
   check(!P.seats.value_add_fund && P.target.value.value_add_fund === 0 && !firms.some((r) => r.capital === "value_add_fund")
     && firms.length === KINDS.reduce((a, k) => a + P.seats[k], 0),
     `before the opportunity funds: no value-add money (${firms.length} firms: ${KINDS.filter((k) => P.seats[k]).map((k) => `${k} ${P.seats[k]}`).join(", ")})`);
 }
 
-// ---- and the default is today's opening, not this one
+// ---- and a setup that says nothing about the owners gets this opening (the flag is gone: PR3b)
 process.env.BW_SIZE = "hamlet";
 const c = loadCity(0, E.normalizeParcels);
 E.openingProbe.last = undefined;
 const g0 = E.newGame(SEED, JSON.parse(JSON.stringify(c.parcels)), undefined, undefined, { citySize: "hamlet", cityLots: c.bbls.length });
-check(!E.openingProbe.last && g0.rivals.every((r) => r.capital === undefined), "with the flag off the opening is today's (nothing dealt from the data, no firm labelled)");
+check(!!E.openingProbe.last && g0.rivals.filter((r) => !r.builderProf).every((r) => r.capital !== undefined), "the default opening is the dealt one (every firm runs on its kind of money)");
 
 console.log(fail ? `\ndealt-opening: ${fail} FAILED` : "\ndealt-opening: ok");
 process.exit(fail ? 1 : 0);

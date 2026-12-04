@@ -3,7 +3,6 @@
 //   pnpm engine && node tools/perf-engine.mjs [--years 22] [--save dir]
 //   BW_SIZE=giant node tools/perf-engine.mjs    the largest map, opened as the game opens it
 //   WHERE=0 ...                                the old harness path (no map size passed; test/city.mjs appWhere)
-//   OPENING=dealt ...                          the opening dealt from the data (setup sourcedOpening, step 2b)
 //
 // Prints the mean ms per month for each game year. With --save, writes the
 // state at the start of year 2 and year 20 (v8 serialized) so a profile can be
@@ -20,7 +19,7 @@ const flag = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[
 const YEARS = Number(flag("years", 22)), SAVE = flag("save", ""), FROM = flag("from", "");
 const c = loadCity(0, E.normalizeParcels);
 const { parcels, bbls, adjacency } = c;
-let g = FROM ? deserialize(readFileSync(FROM)) : E.firstListings(E.newGame(550991, parcels, undefined, process.env.OPENING === "dealt" ? { sourcedOpening: true } : undefined, appWhere(c)), parcels, bbls);
+let g = FROM ? deserialize(readFileSync(FROM)) : E.firstListings(E.newGame(550991, parcels, undefined, undefined, appWhere(c)), parcels, bbls);
 const m0 = g.month;
 for (let y = 0; y < YEARS; y++) {
   const yr = Math.floor((g.month) / 12);

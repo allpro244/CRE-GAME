@@ -157,5 +157,24 @@ const again = E.dealDeeds([...T.rows].reverse(), seats);
 check(T.rows.every((r) => again[r.id] === dealt[r.id]), "the deal does not depend on the order the deeds come in");
 check(!E.FIRM_KINDS.some((k) => !seats[k] && Object.values(dealt).includes(k)), "no deed goes to a kind without a seat");
 
+// ---- the setup page (step 2b PR5): rivals.ts competitorOpeningRange reads the measured table
+console.log("\nthe setup page:");
+const SZ = { hamlet: 6, town: 15, city: 29, metro: 55, giant: 90 };
+for (const [sz, n] of Object.entries(SZ)) {
+  const cr = E.competitorOpeningRange(sz), rich = E.competitorOpeningRange(sz, "standard", "vhigh");
+  const sum = cr.mix.reduce((a, m) => a + m.pct, 0), seatsOf = cr.mix.reduce((a, m) => a + m.seats, 0);
+  check(cr.firms === n && seatsOf === n, `${sz}: ${cr.firms} firms, ${seatsOf} seats in the mix (want ${n})`);
+  check(Math.abs(sum - 100) < 0.5, `${sz}: the mix sums to ${sum.toFixed(1)}%`);
+  check(cr.lo > 0 && cr.lo <= cr.typical && cr.typical <= cr.hi, `${sz}: a rival brings ${cr.lo}–${cr.hi}, typical ${cr.typical}`);
+  check(rich.firms === cr.firms && JSON.stringify(rich.mix) === JSON.stringify(cr.mix) && rich.lo === cr.lo && rich.hi > cr.hi,
+    `${sz}: the rivals' money moves the dry powder only (hi ${cr.hi} → ${rich.hi}; count, mix and lo unchanged)`);
+  check(cr.rankOf(0) === n + 1 && cr.rankOf(1e12) === 1, `${sz}: no money ranks last, all of it first`);
+  const pre = E.competitorOpeningRange(sz, "prefunds");
+  check(!pre.mix.some((m) => m.kind === "value_add_fund" || m.kind === "opportunity_fund"), `${sz}: before the opportunity funds, none are seated`);
+}
+check(E.competitorOpeningRange("no-such-size").firms === SZ.city, "a size the table does not name reads the measured size nearest it (the standard island: city)");
+const OF = JSON.parse((await import("node:fs")).readFileSync(new URL("../src/data/openingFirms.json", import.meta.url), "utf8"));
+for (const sz of Object.keys(SZ)) check(E.cbpFirms(OF[sz].pop, OF[sz].builders0) === SZ[sz], `${sz}: the table's count is cbpFirms at its population and builders (${OF[sz].pop}, ${OF[sz].builders0})`);
+
 console.log(fail ? `\ntown-mix: ${fail} FAILED` : "\ntown-mix: ok");
 process.exit(fail ? 1 : 0);

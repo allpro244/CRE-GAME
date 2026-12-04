@@ -67,7 +67,7 @@ import { holderBasis, estateTaxLaw, yearOfMonth, statutoryDollars, holderView, E
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
 import { deskQuotes } from "./rivalDebt";
 import type { DealView } from "./propmarket";
-import { gradeOf, streetSaleCost, firmSeats, seatProfile } from "./rivals";
+import { gradeOf, streetSaleCost, investorSeats, seatProfile } from "./rivals";
 import { capitalRow, founding, holderPremiumPp } from "./firmMind";
 import { holderPlanValues, INCOME_PLANS } from "./plans";
 import { PROFILE_OF } from "./competitorTraits";
@@ -558,16 +558,13 @@ function distribute(s: GameState, parcels: ParcelTable, h: Holder, book: string[
 
 /**
  * AN HEIR FAMILY OFFICE TAKES THE BOOK AS A FIRM, when the street has a seat
- * for one: the live investors and operators below the founding roster
- * (step 2b's CBP rail, when it lands, replaces this interim cap) and a seat
- * in the town (firmSeats). The deeds go in kind, the notes are assumed and
+ * for one: the town has fewer building lessors than Census CBP counts for
+ * its population now (rivals.ts investorSeats, step 2b PR4). The deeds go in kind, the notes are assumed and
  * the estate's account is its cash (streetLoans.ts assumeStreetNotes); its
  * leverage is a family office's (firmMind.ts CAPITAL family_office).
  */
 function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: string[]): Rival | null {
-  const seats0 = (s.rivals ?? []).filter((r) => r.bornM === 0 && !r.builderProf).length;
-  const live = (s.rivals ?? []).filter((r) => r.failedM === undefined && !r.builderProf).length;
-  if (!kept.length || live >= seats0 || firmSeats(s) <= 0) return null;
+  if (!kept.length || investorSeats(s) <= 0) return null;
   const st = lifeState(s, h.id);
   const id = `h:${h.id}:${s.month}`;
   let basis = 0;

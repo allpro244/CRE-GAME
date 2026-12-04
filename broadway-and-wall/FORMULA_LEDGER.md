@@ -26,6 +26,48 @@ Not aggregates the city sets, so not on the list: the rest of the world's draws,
 - **The size of a capital wave** (`blackswans.ts` `startCapitalWave`: 3-10% of the street's book, the Japanese share of US institutional property at the 1989-91 peak): money abroad deciding to buy this town. It reaches prices only as named funds bidding (`rivals.ts` `tickForeignMoney`).
 - **Rent volatility before the town has a record** (`propmarket.ts` `RENT_VOL_PRIOR`, CBRE-EA / NCREIF real rent growth sd): the land funds' option value reads the town's own record once it has three years of it.
 
+## Initial conditions from sourced tables (step 2b)
+
+Not aggregates set during play, so not on the Open list: who owns the town on
+the day it opens. Each built deed's owner is dealt from these tables, by
+largest remainder and running quotas, with no draws (`composition.ts`
+`townTarget`, `apportion`, `dealDeeds`; `rivals.ts` `initRivals`). After the
+opening, ownership moves only by trades. Tags as in `composition.ts`: [S]
+sourced, [S~] sourced but approximate, [D] derived (the sum is in the code),
+[E] an engine constant, [J] a judgement with no number of its own.
+
+| Table | What it holds | Source | Tag |
+|---|---|---|---|
+| `CBECS_4B` | owner type by floor-area band (REIT, corporation/partnership/LLC, individual), % of floorspace; government left out | EIA CBECS 2018 microdata, table 4b of the step 2b research note | [S] |
+| `NP` | nonprofit share of investable floorspace, 6.8 / (100 − 9.7) = 7.53% | CBECS 2018 table 1a | [D] |
+| `OCC_SOME` | owner-occupied share of corporate (22.7/43.5) and individual (17.0/28.9) floorspace | CBECS 2018 table 1a | [D] |
+| `CLASS_OCC` | owner-occupancy by class over the private aggregate: office 45.8%, retail 41.5%, warehouse 51.3% over .5132; multifamily 0 | CBECS 2018 table 4a (private column) and table 1a; CBECS counts no apartments | [S] / [D]; multifamily [J] |
+| `REIT_SPLIT` | REIT-held stock: listed 2.5 / non-traded 0.174 / private the rest, of $4.5T | Nareit, REITs by the Numbers 2026 (gross REIT assets, public REITs); Blue Vault Sep 2025 (non-traded); private REITs to the institutional kinds | [S] / [S~]; private [J] |
+| `CORE_OF_INST` | core open-end share of institutional holdings, 277.5 / 906 = .306 | NCREIF ODCE $277.5B gross (4Q 2025) over the NCREIF NPI universe $906B (1Q 2026) | [D] |
+| `KSV9` | owner mix by deal value band in 2012 dollars: local/national operators, users, individuals, REITs, PE funds, institutions, foreign | MSCI RCA 2001-2023 via Koijen, Shah & Van Nieuwerburgh (ABFER 2025) slide 9, read off the chart to about a point; the first row carried below RCA's $2.5M floor | [S~]; below the floor [J] |
+| `CBP_TIERS` | property lessors per 100k by size of place: apartment, nonresidential, storage, other (CBP) and nonemployer (NES) | Census County Business Patterns 2023 (NAICS 531110/531120/531130/531190), Nonemployer Statistics 2023 (5311), Vintage 2024 CBSA population | [S]; tier means and the log interpolation [D] |
+| `cbpRate`, `cbpFirms` | investor firms = (apartment + nonresidential lessors) per head × population, under the ceiling less the builders | from `CBP_TIERS`; ceiling `FIRM_CEILING_MAX` | [D]; ceiling [E] |
+| `empShare` | employer share of lessors (CBP over CBP + NES), splitting local operators into firms and one-building LLC holders; a count share used as a value share | from `CBP_TIERS` | [D]; its use as a value share [J] |
+| `FORM_D_2025`, `FOUR_CLASS_STOCK_T`, `SYNDICATOR_SHARE` | syndicators' share of the stock: 4,038 real-estate Form D offerings × the CAPITAL hold × $5.3M median target ÷ (1 − mid ltv) ÷ $12.3T = 3.21% | SEC Form D 2025 (offerings, median target and sold); the four classes' stock (MF 3.8, office 3.2, retail 2.9, industrial 2.4 $T); hold and ltv from firmMind CAPITAL | [S] / [S~]; product [D]; hold and ltv [E] |
+| `CPI_2012_PER_2024` | 229.6 / 313.7, to read a town deed in RCA's 2012 dollars | BLS CPI-U annual averages | [S] |
+| `src/data/openingFirms.json` | per map size and setup field: the count, the seats, each kind's share of the firms' value, book and equity per seat; read only by the setup page (`rivals.ts` `competitorOpeningRange`) | measured by `tools/town-mix.mjs --write` on the fixture town of each size, with the engine's own functions above | [D] |
+
+The opening firm's own figures are its place in its kind's sourced range,
+hashed from the seed and its id (`firmMind` `founding`): its leverage
+(`foundedLtv`, CAPITAL ltv) and its dry powder (0..`SUCCESSOR_DRY_SHARE` of
+its equity, times the setup's rivals' money, [K]).
+
+**The CBP count also caps entry during play** (step 2b, PR4: `rivals.ts`
+`investorSeats`): a first close, a spinout, an heir who runs the book or a
+family split needs a seat under `cbpFirms` for the town's population now,
+held under the street's ceiling less the living builders. It is kept off the
+Open list because it sets no price, rent, wage, vacancy or rate: it is a
+calibrated count of establishments (like a tax rate, a fact about towns this
+size), and every firm that enters still decides on its own record and the
+deal flow. It is still a count read off a table rather than the sum of
+sponsors deciding to raise; step 9 (selection, COMPETITORS_REBUILD_PLAN §8)
+should make it a check on the result instead of a cap.
+
 ## Removed
 
 | What it was | Replaced by | PR |
@@ -45,6 +87,7 @@ Not aggregates the city sets, so not on the list: the rest of the world's draws,
 | Operating cost per sf per class × the construction cost index (was #17) | labour at the town's wage, energy at the nation's prices and oil, repairs at the cost index, insurance at replacement cost × a capital-driven hard/soft market (`value.ts` `OPEX_MIX`, `inputs.ts`) | cleanup-8a |
 | Swan hazards (was #18): `CAMPUS_HAZ` and the embargo's hand-written materials jump | an anchor employer choosing the city (and leaving it) on its pay, rents and taxes against other cities; the embargo reaches building costs through oil. National swans stay random by design (above) | cleanup-8a |
 | Fiscal crisis on a random hazard (`FISCAL_HAZ`) | the city's own budget failing to roll its debt | city-gov (pending merge) |
+| The opening roster drawn by dice: a fixed list of firms, each turning up on a coin (about 86%), its cheque scaled 0.55-1.75, its book and land bank drawn, its style cast by hash (`rosterFor`, `castRoster`); new firms' kind and leverage drawn (`coinFirm`, `peerLtv`) | the opening dealt from the sourced tables above, and a new firm's kind from the mechanism that raised it (step 2b, PR3a-PR4): mechanism-audit coins 24 → 22, draws 238 → 220 | step 2b (`s2b-p3a`) |
 | Phantom buyers: fixed institutions, anonymous bidders, out-of-town tape buyers | named firms on the Players list paying from their own books | #511 |
 | Anonymous opening builders | builder firms from month 0 | #511 |
 | Off-map jobs as a fixed share of town jobs (shadow) | each industry sized from its own demand | #515 (shadow) |

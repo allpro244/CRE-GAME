@@ -86,11 +86,12 @@ for (const seed of [550991, 12007]) {
 
 // ---------------------------------------------------------------- 4. field
 {
-  const FUNDS = ["pe", "opportunistic", "vulture"];
+  // by the money a firm runs on (sourceOf), not its style word: the opening casts syndicators as "pe" too (step 2b)
+  const FUNDS = ["value_add_fund", "opportunity_fund"];
   const std = start(550991).g, pre = start(550991, { field: "prefunds" }).g;
-  const nStd = std.rivals.filter((r) => FUNDS.includes(r.style)).length;
-  const nPre = pre.rivals.filter((r) => FUNDS.includes(r.style)).length;
-  check(nStd > 0 && nPre === 0, `prefunds: ${nStd} fund-style firms on today's street, ${nPre} before the RTC (roster ${std.rivals.length} → ${pre.rivals.length})`);
+  const nStd = std.rivals.filter((r) => FUNDS.includes(E.sourceOf(r))).length;
+  const nPre = pre.rivals.filter((r) => FUNDS.includes(E.sourceOf(r))).length;
+  check(nStd > 0 && nPre === 0, `prefunds: ${nStd} closed-end funds on today's street, ${nPre} before the RTC (roster ${std.rivals.length} → ${pre.rivals.length})`);
   check(pre.rivals.length >= 16, `prefunds: the street is still a market (${pre.rivals.length} firms)`);
 }
 

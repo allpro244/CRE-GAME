@@ -23,7 +23,7 @@ import { START_YEAR, mleg, rk } from "./types";
 import { hash01 } from "./competitorTraits";
 import { sourceOf } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
-import { firmSeats, livingRivals, ltvCeiling, markRival, transferDeed } from "./rivals";
+import { investorSeats, livingRivals, ltvCeiling, markRival, transferDeed } from "./rivals";
 import { assumeBook, loanBookTouched, rowOn, syncDebt } from "./rivalDebt";
 
 const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
@@ -178,7 +178,8 @@ function successions(s: GameState, parcels: ParcelTable) {
     if (s.month - since < generation) continue;
     r.genM = s.month;
     const sh = r.sheet;
-    if (sh.grudge >= 70 && r.bbls.length >= 4 && firmSeats(s) > 0) {
+    // the other branch is a new lessor, and takes a seat only if the town has one (rivals.ts investorSeats)
+    if (sh.grudge >= 70 && r.bbls.length >= 4 && investorSeats(s) > 0) {
       // THE SPLIT. Half the book, its loans and a share of the cash go to the
       // other branch, which carries the same sheet and the old argument.
       const id = `r${s.rivals.length}`;
@@ -187,7 +188,7 @@ function successions(s: GameState, parcels: ParcelTable) {
       const half = r.bbls.filter((_, i) => i % 2 === 1);
       const cash = Math.round(Math.max(0, r.cash) * 0.45);
       const twin: Rival = {
-        id, name, style: r.style, cash, debt: 0, bbls: [], targetLtv: r.targetLtv, bornM: s.month, basis: 0,
+        id, name, style: r.style, capital: r.capital, classes: r.classes && [...r.classes], cash, debt: 0, bbls: [], targetLtv: r.targetLtv, bornM: s.month, basis: 0,
         sheet: { ...sh, leverage: Math.min(100, sh.leverage + 8), discipline: Math.max(1, sh.discipline - 8) },
         rules: [...(r.rules ?? [])], quirks: [...new Set([...(r.quirks ?? []), "feuding" as const])], profile: r.profile,
         home: r.home, feud: r.id, spawnedFrom: { firmId: r.id, firmName: r.name }, genM: s.month,

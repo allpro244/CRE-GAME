@@ -5,7 +5,8 @@ import { monthLabel, type Rival } from "@/engine/types";
 import { DataTable, type Col } from "@/ui/next/DataTable";
 import { distressTally } from "@/engine/history";
 import { resolveRec, portfolioMark } from "@/engine/value";
-import { marketAppetite, markRival, rivalCondition, firmEntryPitch } from "@/engine/rivals";
+import { marketAppetite, markRival, rivalCondition, firmEntryPitch, FIRM_KIND_ONE } from "@/engine/rivals";
+import { sourceOf } from "@/engine/firmMind";
 import { ownerById } from "@/engine/ownership";
 import { OwnerStatement } from "@/ui/panels/OwnersDesk";
 import { firmName } from "@/engine/firm";
@@ -201,7 +202,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   const rank = live.filter(({ r, m }) => rivalEquity(m, r) > playerEquity).length + 1;
   const rows: FirmRow[] = [
     {
-      id: YOU, name: firmName(game), you: true, dead: false, style: "Yours", bldgs: mine.buildings, gav: mine.gav,
+      id: YOU, name: firmName(game), you: true, dead: false, style: "Yours", money: "", bldgs: mine.buildings, gav: mine.gav,
       debt: mine.debt, eq: playerEquity, ltv: mine.gav > 0 ? mine.ltv : null, cash: mine.cash, deals: yours,
       status: `${rank} of ${live.length + 1} by net equity`, from: "",
     },
@@ -209,6 +210,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
       const dead = r.failedM !== undefined;
       return {
         id: r.id, name: r.name, you: false, dead, style: r.sheet ? labelOf(r) : STYLE_WORD[r.style],
+        money: FIRM_KIND_ONE[sourceOf(r)],
         bldgs: r.bbls.length, gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : rivalEquity(m, r),
         ltv: dead || m.aum <= 0 ? null : m.ltv, cash: dead ? null : Math.max(0, r.cash), deals: deals.get(r.id) ?? 0,
         status: statusOf(r, m), from: r.spawnedFrom?.firmName ?? "",
@@ -302,7 +304,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
 const YOU = "__you";
 
 interface FirmRow {
-  id: string; name: string; you: boolean; dead: boolean; style: string; bldgs: number; gav: number | null;
+  id: string; name: string; you: boolean; dead: boolean; style: string; money: string; bldgs: number; gav: number | null;
   debt: number | null; eq: number | null; ltv: number | null; cash: number | null; deals: number | null;
   status: string; from: string;
 }
@@ -318,6 +320,8 @@ const FIRM_COLS: Col<FirmRow>[] = [
     ),
   },
   { id: "style", label: "Style", get: (r) => r.style },
+  // the kind of money it runs on (firmMind sourceOf): what the opening dealt it as, or what raised it
+  { id: "money", label: "Money", get: (r) => r.money },
   { id: "gav", label: "Assets", get: (r) => r.gav, fmt: "usd" },
   { id: "debt", label: "Debt", get: (r) => r.debt, fmt: "usd" },
   { id: "eq", label: "Net equity", get: (r) => r.eq, fmt: "usd", tone: (r) => ((r.eq ?? 0) < 0 ? "neg" : undefined) },

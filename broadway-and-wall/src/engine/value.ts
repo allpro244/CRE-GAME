@@ -2952,6 +2952,10 @@ export function townMaturity(s: { month: number }): number {
  * tick. A tick clones the state, so each month reads that month's skyline.
  */
 const CORNICE = new WeakMap<object, Map<string, number>>();
+/** Forget this state's skyline: a copy ticked in place reads the new month's (sim.ts freshMonthViews). */
+export function forgetSkyline(s: GameState): void {
+  CORNICE.delete(s);
+}
 export function corniceDatum(s: GameState, parcels: Record<string, ParcelRecord>, block: string): number {
   let memo = CORNICE.get(s);
   if (!memo) { memo = new Map(); CORNICE.set(s, memo); }

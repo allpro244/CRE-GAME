@@ -35,8 +35,10 @@ import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, typ
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Listing, Rival, RivalStyle } from "./types";
-import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe } from "./types";
+import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle } from "./types";
+import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey } from "./types";
+/** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
+export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
@@ -46,7 +48,7 @@ import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
 import { cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
-import { streetRefiProceeds, stabViewFor } from "./debt";
+import { streetRefiProceeds, stabViewFor, streetInputs } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
 import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
@@ -66,7 +68,7 @@ import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE } from "./tax";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
-import { deskRoom, deskWithRoom, lineBankOf, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
+import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
@@ -2598,6 +2600,7 @@ const hotCache = new WeakMap<GameState, { m: number; out: Set<string> }>();
  */
 export function forgetRivalViews(s: GameState): void {
   hotCache.delete(s);
+  LINE_ROOM.delete(s);
   for (const r of s.rivals ?? []) bookIndex.delete(r);
 }
 function playerHotDistricts(s: GameState, parcels: ParcelTable): Set<string> {
@@ -2819,14 +2822,17 @@ export function boughtLastYear(r: Rival, month: number): number {
  * month, and stood on a bid it could not close: seed 4242, 13 let buildings
  * marketed at month 6 and each live bid checked monthly for a year, 210 of
  * 558 bid-months came from a firm with no place left for the deal.
+ *
+ * `inHand`: every firm's deals in hand other than on `exceptBbl`
+ * (inHandCounts), from a caller asking a whole room at once.
  */
-export function dealRoom(s: GameState, r: Rival, exceptBbl?: string): number {
+export function dealRoom(s: GameState, r: Rival, exceptBbl?: string, inHand?: Map<string, number>): number {
   if (!r.sheet) return Infinity;
-  return Math.max(0, roomAt(s, r, exceptBbl === undefined ? s.month : closesAt(s, exceptBbl), exceptBbl));
+  return Math.max(0, roomAt(s, r, exceptBbl === undefined ? s.month : closesAt(s, exceptBbl), exceptBbl, inHand));
 }
 /** dealRoom's count in month `at`, unclamped. */
-function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string): number {
-  const t = teamLoad(s, r, exceptBbl, at);
+function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string, inHand?: Map<string, number>): number {
+  const t = teamLoad(s, r, exceptBbl, at, inHand);
   return Math.min(t.n - t.yr, t.slots - t.recent);
 }
 
@@ -2849,14 +2855,18 @@ function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string): number 
  * Each is in hand in every month until it closes, so it counts in `yr` and
  * `recent` whatever `at` is; `exceptBbl` is the deed being asked about.
  */
-function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month): { n: number; slots: number; yr: number; recent: number } {
+function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month, inHandBy?: Map<string, number>): { n: number; slots: number; yr: number; recent: number } {
   const n = dealsPerYear(r.sheet!);
   let yr = 0, recent = 0;
   for (const d of dealLog(r)) {
     if (at - d.m < 12) yr++;
     if (at < d.to) recent++;
   }
-  const inHand = dealsInHand(s, r, exceptBbl).length;
+  const inHand = inHandBy ? inHandBy.get(r.id) ?? 0 : dealsInHand(s, r, exceptBbl).length;
+  // the harness's check: the room's count is this firm's own (types.ts memoCheck)
+  if (inHandBy && memoCheck.on && inHand !== dealsInHand(s, r, exceptBbl).length) {
+    throw new Error(`MEMO_CHECK inHandCounts ${r.id} month ${s.month}: room counted ${inHand}, the firm's own ${dealsInHand(s, r, exceptBbl).length}`);
+  }
   return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + inHand, recent: recent + inHand };
 }
 /**
@@ -2883,15 +2893,49 @@ function dealsInHand(s: GameState, r: Rival, exceptBbl?: string): { bbl: string;
   const out: { bbl: string; price: number }[] = [];
   for (const h of Object.values(s.holdings ?? {})) {
     if (h.bbl === exceptBbl) continue;
-    const o = h.sale?.offer;
-    let price = o && o.firmId === r.id ? o.price : 0;
-    for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === r.id) price = Math.max(price, b.price);
+    const price = handPrice(h, r.id);
     if (price > 0) out.push({ bbl: h.bbl, price });
   }
   for (const li of s.listings ?? []) {
     const f = li.final;
-    if (!f || f.firmId !== r.id || f.px === undefined || f.lost === undefined || li.bbl === exceptBbl || f.m < s.month - 1) continue;
-    out.push({ bbl: li.bbl, price: f.px });
+    if (!f || f.firmId !== r.id || !finalInHand(s, li, exceptBbl)) continue;
+    out.push({ bbl: li.bbl, price: f.px! });
+  }
+  return out;
+}
+/** A firm's highest live number on one of your buildings: its standing offer, live bid or signed contract (0 for none). */
+function handPrice(h: Holding, id: string): number {
+  const o = h.sale?.offer;
+  let price = o && o.firmId === id ? o.price : 0;
+  for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === id) price = Math.max(price, b.price);
+  return price;
+}
+/** A number that beat your best and final on a listing, still to close at the month's round (other than on `exceptBbl`). */
+function finalInHand(s: GameState, li: Listing, exceptBbl?: string): boolean {
+  const f = li.final;
+  return !!f && f.px !== undefined && f.lost !== undefined && li.bbl !== exceptBbl && !(f.m < s.month - 1);
+}
+/**
+ * EVERY FIRM'S DEALS IN HAND AT ONCE (competitor rebuild step 6.01, perf):
+ * dealsInHand's count for each firm, other than on `exceptBbl`, off one walk
+ * of your desks and the tape. A round asks every firm in town for its team's
+ * room (propmarket.ts bidRound, landBidRound), and each ask walked both
+ * again. Each count is the one dealsInHand gives (the same two tests), while
+ * nothing between the walk and the asks writes a bid, an offer or a final.
+ */
+export function inHandCounts(s: GameState, exceptBbl?: string): Map<string, number> {
+  const out = new Map<string, number>();
+  const add = (id: string) => out.set(id, (out.get(id) ?? 0) + 1);
+  for (const h of Object.values(s.holdings ?? {})) {
+    if (h.bbl === exceptBbl) continue;
+    const ids = new Set<string>();
+    if (h.sale?.offer?.firmId !== undefined) ids.add(h.sale.offer.firmId);
+    for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId !== undefined) ids.add(b.firmId);
+    for (const id of ids) if (handPrice(h, id) > 0) add(id);
+  }
+  for (const li of s.listings ?? []) {
+    const id = li.final?.firmId;
+    if (id !== undefined && finalInHand(s, li, exceptBbl)) add(id);
   }
   return out;
 }
@@ -4980,6 +5024,56 @@ function pruneExtensions(r: Rival) {
  * two ways (BANKING.md, rival per-loan debt handoff).
  */
 export function lineRoom(s: GameState, r: Rival, aum: number, noiYr: number, landV: number): number {
+  // the opening's desks read their whole book (rivalDebt.ts deskRoom): asked fresh
+  if (s.month === 0) return lineRoomNow(s, r, aum, noiYr, landV);
+  // the key is written into one scratch list and copied only when it is kept
+  const k = LINE_KEY;
+  k.length = 0;
+  k.push(s.month, aum, noiYr, landV, paramsOf(r).maxLtv, r.cash, r.debt);
+  lineDeskInputs(s, r, k);
+  streetInputs(s, k);
+  let mm = LINE_ROOM.get(s);
+  if (!mm) LINE_ROOM.set(s, (mm = new Map()));
+  const hit = mm.get(r.id);
+  if (hit && sameKey(hit.k, k)) {
+    memoCheck.hits++;
+    if (memoCheck.on) {
+      // worked out again with no memo under it either (types.ts memoCheck.fresh)
+      memoCheck.fresh = true;
+      let v: number;
+      try { v = lineRoomNow(s, r, aum, noiYr, landV); } finally { memoCheck.fresh = false; }
+      if (!Object.is(v, hit.v)) {
+        // which key missed an input: this one, or the street quote's under it
+        const game = lineRoomNow(s, r, aum, noiYr, landV);
+        throw new Error(`MEMO_CHECK lineRoom ${r.id} month ${s.month}: remembered ${hit.v}, worked out ${v}${Object.is(game, hit.v) ? " (the street's quote memo gave the remembered one)" : ""}`);
+      }
+    }
+    return hit.v;
+  }
+  memoCheck.misses++;
+  const key = k.slice();
+  const v = lineRoomNow(s, r, aum, noiYr, landV);
+  mm.set(r.id, { k: key, v });
+  return v;
+}
+/**
+ * THE LINE'S ROOM, REMEMBERED FOR THE MONTH ON EVERYTHING IT READS
+ * (competitor rebuild step 6.01, perf). Every bid round asks every firm in the
+ * room for its line (propmarket.ts affordable), and the answer moves only when
+ * the firm's books, its bank or the street's terms do: the asking was 7.7% of
+ * a month (COMPETITORS_STEP6_FIRM_MONTH.md section 0), and 90% of the asks
+ * have a key seen before that month (seeds 550991 and 12007, months 1-36:
+ * 327,716 of 363,672). The key is every number the arithmetic below reads:
+ * the call's own, the firm's cash and debt, its covenant (paramsOf), its
+ * bank's reads (rivalDebt.ts lineDeskInputs) and the street's (debt.ts
+ * streetInputs). A firm whose key moved is asked fresh. Dropped as the month closes
+ * (forgetRivalViews). test/memo-purity.mjs MEMO_CHECK=1 works every hit out
+ * again, the street's quotes too, and fails on any difference (types.ts
+ * memoCheck).
+ */
+const LINE_ROOM = new WeakMap<GameState, Map<string, { k: unknown[]; v: number }>>();
+const LINE_KEY: unknown[] = [];
+function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: number): number {
   const st = paramsOf(r);
   // GROSS ASSETS THE PLAYER'S WAY (credit.ts lineBase): the book at its mark,
   // plus construction in progress at money sunk — the work in place on the

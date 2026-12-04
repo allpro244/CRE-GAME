@@ -23,7 +23,7 @@
 //   node tools/town-mix.mjs --harness         without `where` (the harnesses' opening, not the app's)
 //   node tools/town-mix.mjs --drift           the drift alarm at years 10, 30 and 50, the design's years (slow: a 50-year run per size and seed)
 //   node tools/town-mix.mjs --drift=1,5       ... at the years given
-//   node tools/town-mix.mjs --write=FILE      the per-size table for the setup page (step 2b PR5)
+//   node tools/town-mix.mjs --write=src/data/openingFirms.json   the per-size table the setup page reads (step 2b PR5)
 //   CITY_SEEDS=1 SEEDS=1,2,3,4,5 ...          a different town for each seed
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -209,10 +209,28 @@ for (const size of SIZES) for (const [si, seed] of SEEDS.entries()) {
   L.push(`engine check: ${engineCheck(deeds, pop, dl, builders0, T)}`);
   console.log(L.join("\n"));
   if (WRITE && si === 0) {
-    const books = Object.values(book);
-    table[size] = { pop, firms: T.n, cbp: T.ncbp, builders0, seats: T.seats,
-      mix: Object.fromEntries(KINDS.filter((k) => T.seats[k]).map((k) => [k, +pct(T.Vs[k] / seated)])),
-      bookRangeM: [+$M(Math.min(...books)), +$M(Math.max(...books))] };
+    // THE SETUP PAGE'S TABLE (rivals.ts competitorOpeningRange): what the
+    // opening deals, per field the setup offers, worked with the engine's own
+    // functions so the page reads the opening and not a copy of it. A kind's
+    // book is the value its seats are dealt, over its seats; its equity is
+    // that book less its kind's middle leverage (CAPITAL ltv), before the
+    // desks size the loans. Dollars are the opening town's.
+    const fields = {};
+    for (const f of E.FIELDS) {
+      const t = E.townTarget(deeds, pop, dl, !f.drop.includes("value_add_fund"));
+      const seats = E.apportion(T.n, Object.fromEntries(KINDS.map((k) => [k, f.drop.includes(k) ? 0 : t.deeds[k]])));
+      const party = E.dealDeeds(t.rows, seats);
+      const dealt = Object.fromEntries(KINDS.map((k) => [k, 0]));
+      for (const r of t.rows) if (party[r.id] in dealt) dealt[party[r.id]] += r.v;
+      const firmV = KINDS.reduce((a, k) => a + dealt[k], 0);
+      const kinds = {};
+      for (const k of KINDS) if (seats[k]) {
+        const row = E.capitalRow(k), b = dealt[k] / seats[k];
+        kinds[k] = { seats: seats[k], pct: +pct(dealt[k] / firmV), bookM: +$M(b), equityM: +$M(b * (1 - (row.ltv[0] + row.ltv[1]) / 2)) };
+      }
+      fields[f.id] = { firms: T.n, firmPctOfStock: +pct(firmV / T.stock), kinds };
+    }
+    table[size] = { pop, cbp: T.ncbp, builders0, fields };
   }
 
   // the drift: today holders never buy, so the firms' share moves off its target
@@ -232,4 +250,7 @@ for (const size of SIZES) for (const [si, seed] of SEEDS.entries()) {
     }
   }
 }
-if (WRITE) { writeFileSync(WRITE, JSON.stringify(table, null, 1) + "\n"); console.log(`\nwrote ${WRITE}`); }
+if (WRITE) {
+  const out = { _: "Written by node tools/town-mix.mjs --write=src/data/openingFirms.json (step 2b PR5): the opening each map size deals, read by rivals.ts competitorOpeningRange for the setup page. Seed " + SEEDS[0] + ". Do not edit by hand.", ...table };
+  writeFileSync(WRITE, JSON.stringify(out, null, 1) + "\n"); console.log(`\nwrote ${WRITE}`);
+}

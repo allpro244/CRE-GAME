@@ -85,17 +85,21 @@ export interface GameSetup {
 
 /**
  * HOW MUCH THE COMPETITORS START WITH. Which town you play in: one whose
- * incumbents raised a fraction of the usual, or one full of deep pockets.
- * It scales each opening firm's raise (and so its opening book and cash) and
- * nothing else — funds raised later are raised from the market as it is.
+ * incumbents keep a sliver of cash beside their books, or one full of dry
+ * powder. It scales each opening firm's cash reserve (rivals.ts initRivals:
+ * its own place under SUCCESSOR_DRY_SHARE of its equity, times this) and
+ * nothing else. It scales dry powder, not who owns what: how many firms the
+ * town has, their kinds and their books come from the ownership data
+ * (composition.ts), and funds raised later are raised from the market as it is.
+ * The multipliers are the setup's range, a judgement [K].
  */
 export type RivalCapital = "vlow" | "low" | "medium" | "high" | "vhigh";
 export const RIVAL_CAPITAL: { id: RivalCapital; label: string; mult: number; note: string }[] = [
-  { id: "vlow", label: "Very low", mult: 0.35, note: "Small local shops. A good bankroll is a top-five firm on day one." },
-  { id: "low", label: "Low", mult: 0.6, note: "Thinly capitalised incumbents." },
-  { id: "medium", label: "Medium", mult: 1, note: "The usual town." },
-  { id: "high", label: "High", mult: 1.6, note: "Well-funded firms with real books." },
-  { id: "vhigh", label: "Very high", mult: 2.5, note: "Deep pockets everywhere. You start small and stay small for a while." },
+  { id: "vlow", label: "Very low", mult: 0.35, note: "Their dry powder: very little cash beside their books. Who owns what is the same." },
+  { id: "low", label: "Low", mult: 0.6, note: "Their dry powder: thin cash reserves. Who owns what is the same." },
+  { id: "medium", label: "Medium", mult: 1, note: "Their dry powder: the usual cash beside their books." },
+  { id: "high", label: "High", mult: 1.6, note: "Their dry powder: well-stocked reserves to buy with. Who owns what is the same." },
+  { id: "vhigh", label: "Very high", mult: 2.5, note: "Their dry powder: deep reserves; they outbid you for a while. Who owns what is the same." },
 ];
 export const rivalCapitalMult = (c?: RivalCapital) => RIVAL_CAPITAL.find((x) => x.id === c)?.mult ?? 1;
 

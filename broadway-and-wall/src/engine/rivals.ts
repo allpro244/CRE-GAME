@@ -33,7 +33,7 @@ import { capitalRow, ensureMinds, founding, mindOf, sourceOf, deedEndM, fundVint
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
-import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
+import { FIELDS, rivalCapitalMult, type FieldChoice, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle } from "./types";
@@ -57,6 +57,7 @@ import { recordComp } from "./comps";
 import { programmeSf, queueSupplyProject, rescheduleSupplyProject, stallSupplyProject } from "./supply";
 import { recordPropertyEvent, noteTenantMove } from "./history";
 import { sizeAreaScale } from "./cityscale";
+import OPENING_FIRMS from "@/data/openingFirms.json";
 import { money } from "./money";
 import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
 import { observe, yearOfWatching } from "./competitorReads";
@@ -1849,49 +1850,72 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
   }
 }
 
-/**
- * WHO ELSE IS IN THIS TOWN, and it should not be the same answer every time.
- *
- * FIRMS is the population of operators this city could have produced. It used
- * to be the roster, entire and identical in every game: the same thirty-five
- * names with the same capital and the same leverage, which is why a hundred
- * years later the same family office had won. Measured over twenty-two
- * unplayed centuries, Wentworth Trust finished first in eleven of them and
- * every single winner was one of five family offices — not an emergent dynasty
- * so much as the same race run twenty-two times.
- *
- * A city has the firms it happens to have. Some never got founded, some raised
- * more than others, and the one that ends up owning the place is not
- * determined on day one. So each game draws its own field: most of the
- * population turns up, a handful do not, and what they came to the table with
- * varies the way real capital raises vary.
- *
- * The bands are deliberately narrow on leverage and wide on equity. How much a
- * firm raised is a fact about its investors; how much it is willing to borrow
- * is a fact about its character, and character is what STYLE already encodes.
- */
+/** What the setup page and the street table call each kind of money (firmMind CapitalSource), plural. */
+export const FIRM_KIND_LABEL: Record<CapitalSource, string> = {
+  reit_listed: "listed REITs", reit_nontraded: "non-traded REITs", pension_sma: "pension accounts",
+  core_open_end: "core funds", value_add_fund: "value-add funds", opportunity_fund: "opportunity funds",
+  family_office: "family offices", syndicator: "syndicators", private_operator: "private operators",
+  owner_user: "owner-users", merchant_builder: "merchant builders", developer_owner: "developer-owners",
+  land_fund: "land funds", cross_border: "foreign money",
+};
+/** ...and one of them. */
+export const FIRM_KIND_ONE: Record<CapitalSource, string> = {
+  reit_listed: "Listed REIT", reit_nontraded: "Non-traded REIT", pension_sma: "Pension account",
+  core_open_end: "Core fund", value_add_fund: "Value-add fund", opportunity_fund: "Opportunity fund",
+  family_office: "Family office", syndicator: "Syndicator", private_operator: "Private operator",
+  owner_user: "Owner-user", merchant_builder: "Merchant builder", developer_owner: "Developer-owner",
+  land_fund: "Land fund", cross_border: "Foreign money",
+};
+
+type OpeningKind = { seats: number; pct: number; bookM: number; equityM: number };
+type OpeningSize = { pop: number; cbp: number; builders0: number; fields: Record<string, { firms: number; firmPctOfStock: number; kinds: Partial<Record<FirmKind, OpeningKind>> }> };
+
 /**
  * WHAT THE COMPETITORS OPEN WITH, BEFORE THE TOWN IS DRAWN — for the setup
- * page, so a bankroll can be chosen against something. Still read off the
- * old drawn roster (each firm's equity times 0.55–1.75, times the island's
- * area) until step 2b's PR5 gives it the dealt opening's table per map size
- * (initRivals deals the town from composition.ts): the range, the typical
- * firm, and roughly where a given bankroll would open on the league table.
+ * page, so a bankroll can be chosen against something (step 2b PR5).
+ *
+ * It reads the opening initRivals deals, as tools/town-mix.mjs --write
+ * measured it per map size on its fixture town (src/data/openingFirms.json):
+ * the CBP count of firms, the seats per kind of money and each kind's share
+ * of the firms' value, and each kind's book less its kind's middle leverage
+ * (CAPITAL ltv) [D]. The town itself is drawn at Break ground, so these are
+ * the sizes' measured openings, not this town's.
+ *
+ * What a firm brings is that equity plus its dry powder: its own place in
+ * 0..SUCCESSOR_DRY_SHARE of its equity, times the setup's rivals' money
+ * (initRivals) [D]. So `lo` is the smallest kind's equity with no powder,
+ * `hi` the largest with all of it, and the typical firm and the rank use the
+ * middle place, half the share [M]. The rivals' money moves only the powder:
+ * how many firms there are and who owns what are the data's.
+ *
+ * A size the table does not name (a written-down city, the region) reads the
+ * measured size nearest it in area (cityscale sizeAreaScale, compared in logs).
  */
-export function competitorOpeningRange(citySize: string, field?: Parameters<typeof fieldRoster>[0], capital?: RivalCapital): {
+export function competitorOpeningRange(citySize: string, field?: FieldChoice, capital?: RivalCapital): {
   lo: number; hi: number; typical: number; firms: number; rankOf: (cash: number) => number;
+  mix: { kind: FirmKind; label: string; seats: number; pct: number }[]; firmShare: number;
 } {
-  const area = sizeAreaScale({ citySize }) * rivalCapitalMult(capital);
-  const pool = fieldRoster(field, FIRMS);
-  const eq = pool.map((f) => f.equity * area).sort((a, b) => a - b);
+  const sizes = OPENING_FIRMS as unknown as Record<string, OpeningSize | string>;
+  const keys = Object.keys(sizes).filter((k) => typeof sizes[k] === "object");
+  const want = Math.log(sizeAreaScale({ citySize }));
+  const key = keys.includes(citySize) ? citySize
+    : keys.reduce((a, k) => Math.abs(Math.log(sizeAreaScale({ citySize: k })) - want) < Math.abs(Math.log(sizeAreaScale({ citySize: a })) - want) ? k : a, keys[0]);
+  const size = sizes[key] as OpeningSize;
+  const row = size.fields[field ?? "standard"] ?? size.fields.standard;
+  const dry = SUCCESSOR_DRY_SHARE * rivalCapitalMult(capital);
+  const kinds = FIRM_KINDS.filter((k) => row.kinds[k]);
+  const eq = kinds.flatMap((k) => Array<number>(row.kinds[k]!.seats).fill(row.kinds[k]!.equityM * 1e6)).sort((a, b) => a - b);
   const round = (v: number) => Math.round(v / 100_000) * 100_000;
+  const mid = (v: number) => v * (1 + dry / 2);
   return {
-    lo: round(eq[0] * 0.55),
-    hi: round(eq[eq.length - 1] * 1.75),
-    typical: round(eq[Math.floor(eq.length / 2)] * 1.15),
-    // about 14% of the roster never gets off the ground in a given town
-    firms: Math.round(pool.length * 0.86),
-    rankOf: (cash) => Math.round(eq.filter((v) => v * 1.15 > cash).length * 0.86) + 1,
+    lo: round(eq[0]),
+    hi: round(eq[eq.length - 1] * (1 + dry)),
+    typical: round(mid(eq[Math.floor(eq.length / 2)])),
+    firms: row.firms,
+    firmShare: row.firmPctOfStock / 100,
+    rankOf: (cash) => eq.filter((v) => mid(v) > cash).length + 1,
+    mix: kinds.map((k) => ({ kind: k, label: FIRM_KIND_LABEL[k], seats: row.kinds[k]!.seats, pct: row.kinds[k]!.pct }))
+      .sort((a, b) => b.pct - a.pct),
   };
 }
 

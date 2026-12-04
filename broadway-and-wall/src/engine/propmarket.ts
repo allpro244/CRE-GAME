@@ -61,7 +61,7 @@ import {
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
 import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
-import { mindOf, type PlanKind } from "./firmMind";
+import { mindOf, deedEndM, deedHeldM, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -1081,14 +1081,21 @@ export type SaleWhy = "duress" | "forced" | "voluntary";
  *              and lists that at its own patience (how far above it it chases).
  */
 export function sellerTerms(
-  s: GameState, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition,
+  s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition,
 ): { reserve: number; ask: number; inUse: number } {
   const view = dealView(s, rec, bbl, Math.max(1, mark), grade);
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one
-  // number and hold at another.
-  const inUse = view ? firmLimit(s, undefined, r, rec, view, { owner: true })?.max ?? mark : mark;
+  // number and hold at another. On the town's parcels, so a mandate that
+  // converts prices converting what it owns, as it would a building it bid
+  // for (it was asked with no parcels, so an owner's number never carried
+  // the conversion; step 6.06, D5). On the owner's own clock (step 6.06,
+  // D4): the hold it has left, inside the term of the fund that bought the
+  // deed, not a fresh hold on its newest fund.
+  const inUse = view
+    ? firmLimit(s, parcels, r, rec, view, { owner: true, heldM: deedHeldM(s, r, bbl), endM: deedEndM(s, r, bbl) })?.max ?? mark
+    : mark;
   const payoff = rowOn(s, r, bbl)?.balance ?? 0;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   // the loan's payoff, grossed up for the cost of selling — or, on a loan the

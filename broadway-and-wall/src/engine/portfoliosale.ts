@@ -765,7 +765,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
         let reserve = 0;
         for (const b of take) {
           const rec = resolveRec(parcels, s, b);
-          if (rec) reserve += sellerTerms(s, r, rec, b, Math.max(1, assetValue(rec, s.econ, gradeOf(s, rec))), "forced").reserve;
+          if (rec) reserve += sellerTerms(s, parcels, r, rec, b, Math.max(1, assetValue(rec, s.econ, gradeOf(s, rec))), "forced").reserve;
         }
         const ask = Math.round(Math.max(gross, reserve) / 1000) * 1000;
         s.portfolios.push({

@@ -6540,7 +6540,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const quietStyle = r.style === "family" || r.style === "foreign" || r.style === "core";
         // A SELLER AGAINST A DEADLINE must sell, but not for less than clears
         // the loan on the building (propmarket.ts sellerTerms).
-        const terms = sellerTerms(s, r, rec, forcedBbl, v, "forced", assetGrade(r, rec));
+        const terms = sellerTerms(s, parcels, r, rec, forcedBbl, v, "forced", assetGrade(r, rec));
         const whyId = why(s, {
           k: "market.list", a: "rival", aid: r.id, name: r.name, bbl: forcedBbl,
           n: { ask: terms.ask, heldM: s.month - (r.heldSince?.[forcedBbl] ?? r.bornM ?? 0) },
@@ -6664,7 +6664,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         for (const c of cands) {
           const recB = resolveRec(parcels, s, c.b)!;
           const vB = conveyedValue(s, recB, c.b, false, assetGrade(r, recB));
-          const t = sellerTerms(s, r, recB, c.b, vB, lev > st.maxLtv ? "forced" : "voluntary", assetGrade(r, recB));
+          const t = sellerTerms(s, parcels, r, recB, c.b, vB, lev > st.maxLtv ? "forced" : "voluntary", assetGrade(r, recB));
           if (vB > 0 && t.reserve <= vB) { toSell.push(c.b); break; }
         }
       }
@@ -6679,7 +6679,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         if (!recB || recB.class === "land" || !recB.bldgArea) continue;
         if (s.developments?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b)) continue;
         const vB = conveyedValue(s, recB, b, false, assetGrade(r, recB));
-        const keep = sellerTerms(s, r, recB, b, vB, "voluntary", assetGrade(r, recB));
+        const keep = sellerTerms(s, parcels, r, recB, b, vB, "voluntary", assetGrade(r, recB));
         if (vB > 0 && keep.reserve <= vB) toSell.push(b);
       }
     }
@@ -6700,7 +6700,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // 10: such sales were the office tape's 22-38% "voluntary" prints,
         // against 7-8% implied by the street's own bidders).
         const compelled = lev > st.maxLtv;
-        const terms = sellerTerms(s, r, rec, bbl, v, compelled ? "forced" : "voluntary", assetGrade(r, rec));
+        const terms = sellerTerms(s, parcels, r, rec, bbl, v, compelled ? "forced" : "voluntary", assetGrade(r, rec));
         // THE CORNER COMES BACK. If this is a building they took out from
         // under a live negotiation of yours, it does not hit the tape — they
         // ring you first, because a firm that knows you wanted it once knows
@@ -8037,10 +8037,10 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   // random band per style (FORMULA_LEDGER.md #21).
   if (!rec) return { ask: 0, note: `${r.name}: no deed to quote.` };
   if (r.stressMs && r.stressMs > 4) {
-    const t = sellerTerms(s, r, rec, bbl, v, "duress", assetGrade(r, rec));
+    const t = sellerTerms(s, parcels, r, rec, bbl, v, "duress", assetGrade(r, rec));
     return { ask: Math.round(Math.max(t.reserve, Math.min(t.ask, t.inUse)) * (1 - known) / 1000) * 1000, note: `${r.name} needs liquidity; priced to clear its loan.` };
   }
-  const terms = sellerTerms(s, r, rec, bbl, v, "voluntary", assetGrade(r, rec));
+  const terms = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", assetGrade(r, rec));
   // A FIRM THAT DOES NOT NEED TO SELL prices like it: the old families, and
   // anybody whose sheet holds for a generation or carries NEVER sells.
   const patientHolder = r.sheet ? (r.sheet.hold >= 90 || !!r.rules?.includes("neverSells")) : r.style === "family";

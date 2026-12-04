@@ -85,6 +85,14 @@ export interface PlanValue {
  */
 export interface PlanOpts {
   owner?: boolean; room?: Room;
+  /**
+   * AN OWNER'S CLOCK ON THE DEED (step 6.06, D4): the months it has already
+   * held it (firmMind.ts deedHeldM) and the month its own fund's term ends
+   * (deedEndM; undefined for evergreen money). A plan that sells then sells
+   * at the end of what is LEFT of the hold, not a fresh one. A bid passes
+   * neither: a buyer starts its hold the day it buys, on its current fund.
+   */
+  heldM?: number; endM?: number;
   /** Income plans only (INCOME_PLANS): what the building is worth let, as a cap-rate survey asks it (propmarket.ts capSurvey). */
   income?: boolean;
 }
@@ -406,11 +414,20 @@ function exitCapOf(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, v: De
   return Math.max(0.01, capRateFor(rec, s.econ, condGrade(qExit), qExit) / 100 * ratio + v.prod / 100 - m.outlook.optimism * FORECAST_SD_CAP);
 }
 
-/** Years until a firm that sells must have sold: its planned hold, inside what is left of its fund's life. */
-function sellYears(s: GameState, m: FirmMind): number | null {
+/**
+ * YEARS UNTIL A FIRM THAT SELLS MUST HAVE SOLD (step 6.06, D4): what is left
+ * of its planned hold — the hold less the years it has already held the deed
+ * (`heldM`; 0 on a deed it is bidding for) — inside what is left of the term
+ * of the fund that owns it (`endM`: the deed's own fund's end for an owner,
+ * firmMind.ts deedEndM; the current fund's for a buyer). It used to price
+ * every hold an owner weighed as a fresh one, so a fund five years into a
+ * six-year hold valued keeping a building as six more years of it [D]. At
+ * least a year: the plan's step is the year.
+ */
+function sellYears(s: GameState, m: FirmMind, heldM = 0, endM = m.horizon.kind === "closed_end" ? m.horizon.endM : undefined): number | null {
   if (m.holdYears === null) return null;
-  let y = Math.round(m.holdYears);
-  if (m.horizon.kind === "closed_end") y = Math.min(y, Math.floor((m.horizon.endM - s.month) / 12));
+  let y = Math.round(m.holdYears - Math.max(0, heldM) / 12);
+  if (endM !== undefined) y = Math.min(y, Math.floor((endM - s.month) / 12));
   return Math.max(1, y);
 }
 
@@ -708,7 +725,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
     }
     if (g.bank) {
       // the option to wait for a builder (Titman 1985) on this firm's own rate, growth view and horizon, net of what buying the lot costs
-      const N = sellYears(s, m);
+      const N = sellYears(s, m, o?.heldM, o?.endM);
       const v = holdValueFor(s, {
         id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0, fileSpread: spreadAdj(r),
         own: { rate: R.r, growth: (k) => growthBelief(s, r, m, k, 0), maxT: N },
@@ -734,7 +751,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
-  const N = sellYears(s, m);
+  const N = sellYears(s, m, o?.heldM, o?.endM);
   const sells = N !== null;
   const years = N ?? KEEP_YEARS;
   const saleCost = streetSaleCost(1_000_000, s) / 1_000_000;

@@ -715,6 +715,9 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     // A named firm's building goes to market through its own disposals (rivals.ts).
     const holder = holderOf(s, parcels, bbl);
     if (!holder || holder.kind === "lender") continue;
+    // an event's own reason, where it is not a death's: a retirement (8.19), a divorce (8.21)
+    const life = s.holderLife?.[holder.id];
+    const reason: Listing["reason"] = ev && life?.reviewM === s.month && life.reviewWhy ? life.reviewWhy : "review";
     const rec = resolveRec(parcels, s, bbl);
     // Buildings only: vacant land comes to market at its own review (landSales, below).
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
@@ -740,7 +743,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const listing: Listing = {
       bbl, ask: Math.max(ask, fl.reserve), listedM, reserve: fl.reserve, holder: fl.holder,
       expiresM: listedM + LISTING_TERM_M,
-      reason: "review",
+      reason,
     };
     onSellerClock(s, listing, fl.dueM);
     stampListing(s, rec, listing);

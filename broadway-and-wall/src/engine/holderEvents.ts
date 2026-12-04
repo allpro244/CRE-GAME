@@ -60,6 +60,7 @@ import { mleg } from "./types";
 import { register, holdingsOf, type Holder } from "./owners";
 import {
   livesOf, lifeAnchorOf, foundHeirs, holderKeepPlan, holderMind, LETTERS_M, CREDITORS_M,
+  selfManaged, managers, retireMOf,
   type HolderLifeState, type LifePerson, type HolderForm,
 } from "./holderLife";
 import { holderBasis, estateTaxLaw, yearOfMonth, statutoryDollars, holderView, ESTATE_DUE_M, ESTATE_EXTENSION_M, estateTaxOn, scpaCommission, underpaymentRatePct } from "./holderFloor";
@@ -113,6 +114,11 @@ function deathsAt(s: GameState, parcels: ParcelTable, m: number): { h: Holder; i
       const L = livesOf(s, h);
       const put = (m: number, i: number) => { const a = at.get(m); if (a) a.push({ id: h.id, i }); else at.set(m, [{ id: h.id, i }]); };
       L.principals.forEach((p, i) => { if (p.diedM > L.anchorM) put(p.diedM, i); });
+      // a managing owner's retirement (8.19), while alive (i = -10 - j)
+      if (selfManaged(s, h)) for (const j of managers(L)) {
+        const rm = retireMOf(s, h, L, j);
+        if (rm > L.anchorM && rm < L.principals[j].diedM) put(rm, -10 - j);
+      }
       // a day-one estate in administration distributes on its own clock (i = -1)
       if (L.form === "estate" && L.estate && L.estate.distM > L.anchorM) put(L.estate.distM, -1);
       // ...and its bill, assessed the first month in play when its return is still to be filed (i = -2)
@@ -207,6 +213,10 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
       if (L.estate && applyOnce(st, `levy${L.gen}`)) out.push(...levyEstate(s, parcels, h, book, L.estate, 1));
       continue;
     }
+    if (i <= -10) {
+      out.push(...retires(s, parcels, h, book, L, -10 - i));
+      continue;
+    }
     if (i < 0) {
       // a day-one estate's distribution date
       const st = lifeState(s, h.id);
@@ -217,7 +227,10 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
     if (!p) continue;
     const st = lifeState(s, h.id);
     if (!applyOnce(st, `d${L.gen}:${i}`)) continue;
-    const others = L.principals.filter((q, j) => j !== i && aliveAt(q, s.month));
+    // a partner or spouse who already left the holding alive (8.19, 8.21) dies outside it
+    const left = new Set(st.left ?? []);
+    if (left.has(i)) continue;
+    const others = L.principals.filter((q, j) => j !== i && !left.has(j) && aliveAt(q, s.month));
     if ((L.form === "family" || L.form === "developer") && (p.role === "head" || p.role === "spouse") && others.some((q) => q.role === "head" || q.role === "spouse")) {
       // A COUPLE'S FIRST DEATH: to the survivor, no tax (§2056), half stepped up (§2040(b)), the unused exclusion ported (DSUE).
       stepUp(s, parcels, h, book, 0.5);
@@ -242,7 +255,7 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
       continue;
     }
     if (L.form === "general_partnership") {
-      out.push(...partnerDies(s, parcels, h, book, p, others));
+      out.push(...partnerLeaves(s, parcels, h, book, p, others, "death"));
       continue;
     }
     if ((L.form === "family" || L.form === "developer" || L.form === "settled") && !others.length) {
@@ -576,19 +589,28 @@ function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: strin
 /** The legal rate on a §73 payout [S: NY CPLR 5004, 9% a year]. */
 const LEGAL_RATE_PCT = 9;
 
+/** A retiring general partner is paid out on the continuation agreement's date [K: a year on, the usual buy-sell term; §73 sets no date]. */
+const RETIRE_PAYOUT_M = 12;
+
 /**
- * A GENERAL PARTNER DIES (design D11). Equal shares among the partners
- * living [K]. Returns the deeds the payout puts on the market.
+ * A GENERAL PARTNER LEAVES (design D11, D19): dies, or retires. Equal shares
+ * among the partners in it [K]. A retirement dissolves the partnership as a
+ * death does [S: NY Partnership Law §62(1)(b), a partner's express will], the
+ * rest carry on and owe the retiree its share by §73 — at the agreement's
+ * date, not the decedent's return — and nothing steps up. Returns the deeds
+ * the payout puts on the market.
  */
-function partnerDies(s: GameState, parcels: ParcelTable, h: Holder, book: string[], p: LifePerson, others: LifePerson[]): HolderEventListing[] {
+function partnerLeaves(s: GameState, parcels: ParcelTable, h: Holder, book: string[], p: LifePerson, others: LifePerson[], how: "death" | "retire"): HolderEventListing[] {
   const st = lifeState(s, h.id);
   st.dissolvedM = s.month;
   st.reviewM = s.month;
-  // the decedent's share steps up (§743(b) with §754, or the dissolution's own distribution) [K: election made]
-  stepUp(s, parcels, h, book, 1 / (others.length + 1));
-  if (!others.length) {
-    // the last partner: the partnership is the estate's to wind up
-    return openEstate(s, parcels, h, book, p.diedM, "estate");
+  if (how === "death") {
+    // the decedent's share steps up (§743(b) with §754, or the dissolution's own distribution) [K: election made]
+    stepUp(s, parcels, h, book, 1 / (others.length + 1));
+    if (!others.length) {
+      // the last partner: the partnership is the estate's to wind up
+      return openEstate(s, parcels, h, book, p.diedM, "estate");
+    }
   }
   const c = streetSaleCost(1_000_000, s) / 1_000_000;
   const { V, D, cash } = navOf(s, parcels, h.id, book);
@@ -600,7 +622,8 @@ function partnerDies(s: GameState, parcels: ParcelTable, h: Holder, book: string
   const ratePct = Math.max(LEGAL_RATE_PCT, profitPct);
   // WHEN: at once if the partnership's money is cheaper than the legal rate, else at the decedent's return (§6075(a))
   const fund = fundingRatePct(s, parcels, book);
-  const dueM = fund < LEGAL_RATE_PCT ? s.month : p.diedM + ESTATE_DUE_M;
+  const dueM = fund < LEGAL_RATE_PCT ? s.month : how === "death" ? p.diedM + ESTATE_DUE_M : s.month + RETIRE_PAYOUT_M;
+  const payee = how === "death" ? "a late partner's estate" : "a retiring partner";
   // THE SURVIVORS' OWN BORROWING against the book, to their kind of money's leverage (raised outside this town's
   // books until 8.13 puts the desk rung on the ladder); the account then pays the rest when due.
   const row = capitalRow("private_operator");
@@ -610,7 +633,7 @@ function partnerDies(s: GameState, parcels: ParcelTable, h: Holder, book: string
   const owed = payout - fromOutside;
   const out: HolderEventListing[] = [];
   if (owed > 0) {
-    (st.needs ??= []).push({ dueM, usd: Math.round(owed), ratePct, sinceM: s.month, what: "buyout", to: "a late partner's estate" });
+    (st.needs ??= []).push({ dueM, usd: Math.round(owed), ratePct, sinceM: s.month, what: "buyout", to: payee });
     const cf = s.holderCfads?.[h.id];
     if (cf) cf.cap += Math.round(owed);
     const gap = owed - cash;
@@ -633,7 +656,7 @@ function partnerDies(s: GameState, parcels: ParcelTable, h: Holder, book: string
         net += Math.max(0, d.S - d.debt);
       }
       if (net < gap || out.length === book.length) {
-        s.news.unshift({ q: s.month, kind: "event", text: `${h.name} is being wound up: a partner has died and the survivors cannot pay the estate out of anything short of the whole book.` });
+        s.news.unshift({ q: s.month, kind: "event", text: `${h.name} is being wound up: a partner has ${how === "death" ? "died" : "retired"} and the others cannot pay ${how === "death" ? "the estate" : "the share"} out of anything short of the whole book.` });
         (s.holderExit ??= {})[h.id] = s.month;
         return book.map((bbl) => ({ bbl, reason: "windup" as const, distress: true }));
       }
@@ -649,9 +672,44 @@ function partnerDies(s: GameState, parcels: ParcelTable, h: Holder, book: string
   }
   s.news.unshift({
     q: s.month, kind: "event",
-    text: `${h.name}: a partner has died, and the survivors are buying the estate out${out.length ? ` — ${out.length === 1 ? "one building goes" : `${out.length} buildings go`} to market to pay for it` : ""}.`,
+    text: `${h.name}: a partner has ${how === "death" ? "died, and the survivors are buying the estate out" : "retired, and the others are buying the share out"}${out.length ? ` — ${out.length === 1 ? "one building goes" : `${out.length} buildings go`} to market to pay for it` : ""}.`,
   });
   return out;
+}
+
+/**
+ * A MANAGING OWNER RETIRES (step 8 8.19, design D19), on its founded age
+ * (holderLife.ts retireMOf). A general partner withdraws and is bought out
+ * (partnerLeaves). An LLC member cannot withdraw [S: NY LLC Law §606, absent
+ * a provision of the operating agreement] and stays a member; the company
+ * keeps managing while any member still works. When the last manager stops
+ * — a family's head, the last working member or partner — the holder hires
+ * a manager (its keep now pays MGMT_FEE: selfManagementPV ends) and reviews
+ * the whole book; a deed sells where the broker's value clears the floor on
+ * those terms (sim.ts refreshListings, reason "retire").
+ */
+function retires(s: GameState, parcels: ParcelTable, h: Holder, book: string[], L: ReturnType<typeof livesOf>, j: number): HolderEventListing[] {
+  const p = L.principals[j];
+  if (!p || !aliveAt(p, s.month)) return [];
+  const st = lifeState(s, h.id);
+  const left = new Set(st.left ?? []);
+  if (left.has(j) || !applyOnce(st, `r${L.gen}:${j}`)) return [];
+  const working = managers(L).filter((k) => k !== j && !left.has(k) && aliveAt(L.principals[k], s.month) && retireMOf(s, h, L, k) > s.month);
+  if (L.form === "general_partnership") {
+    const inIt = L.principals.filter((q, k) => k !== j && !left.has(k) && aliveAt(q, s.month));
+    if (inIt.length) {
+      (st.left ??= []).push(j);
+      const out = partnerLeaves(s, parcels, h, book, p, inIt, "retire");
+      if (!working.length) { st.retiredM = s.month; st.reviewWhy = "retire"; }
+      return out;
+    }
+  }
+  if (working.length) return [];
+  st.retiredM = s.month;
+  st.reviewM = s.month;
+  st.reviewWhy = "retire";
+  s.news.unshift({ q: s.month, kind: "event", text: `${h.name} has retired from running its buildings and hired a manager; its book is under review.` });
+  return [];
 }
 
 /** What the partnership's money costs: the cheapest desk in town on its biggest deed (rivalDebt.ts deskQuotes) [D]. */

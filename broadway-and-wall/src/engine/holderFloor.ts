@@ -40,9 +40,9 @@ import { holdingsOf, type Holder } from "./owners";
 import { holderAccounts, holderBidder } from "./ownership";
 import { propertyTimeline } from "./history";
 import { conveyedValue } from "./leasing";
-import { resolveRec } from "./value";
+import { resolveRec, noiLines } from "./value";
 import { tapeHazard } from "./negotiation";
-import { lockInShare, lambdaSale, estateDeathM } from "./holderLife";
+import { lockInShare, lambdaSale, estateDeathM, selfManagementPV } from "./holderLife";
 import { deskPxOf } from "./lenders";
 import { bankRatePct, liveSpread } from "./pricing";
 
@@ -351,7 +351,11 @@ export function holderKeep(
   const rA = assetRateOf(s, capital, row.basis, premiumPp, () => 0);
   const eqPrem = rA * 100 - bentIndex(s.econ.indexRate ?? 5);
   const uw = valueTo(s.econ, view, { ...holderBidder(h), ltvCap: 0, eqPrem, fileSpread: 0, lean: 0, misShare: 0 });
-  return { K: uw.V * kx, r: uw.r, capital, premiumPp, revealed: premiumOverride === undefined && rev !== undefined };
+  // AN OWNER WHO MANAGES ITS OWN BUILDINGS keeps the manager's fee the
+  // street's NOI pays, until it retires (step 8 8.19, holderLife.ts selfManagementPV).
+  const mgmt = h.kind === "local" || h.kind === "partnership" ? noiLines(view.rec, s.econ, view.cond, false, view.condIdx).mgmt : 0;
+  const self = mgmt > 0 ? selfManagementPV(s, h, mgmt, uw.r) : 0;
+  return { K: uw.V * kx + self, r: uw.r, capital, premiumPp, revealed: premiumOverride === undefined && rev !== undefined };
 }
 
 // ------------------------------------------------- the premium a price reveals

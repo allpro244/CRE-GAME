@@ -3,7 +3,7 @@ import { FirmPage } from "@/ui/panels/CompetitorCards";
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
 import { holdersUnderPressure } from "@/engine/holderLife";
-const WHY = { estate: "in probate", buyout: "a buyout owed", maturity: "a balloon this year", dissolved: "partnership dissolved" } as const;
+const WHY = { estate: "in probate", buyout: "a buyout owed", maturity: "a balloon this year", dissolved: "partnership dissolved", retired: "its owner retiring", divorce: "a divorce" } as const;
 import { resolveRec } from "@/engine/value";
 import { allOwners } from "@/engine/ownership";
 import type { OwnerView } from "@/engine/ownership";

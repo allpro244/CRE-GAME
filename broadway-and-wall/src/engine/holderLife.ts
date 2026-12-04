@@ -81,6 +81,15 @@ const GENERAL_SHARE = 0.12;
 /** Employer firms majority-owned by women [S~: Census ABS 2020, 21%]; in construction, 9% [S~: ABS 2020, NAICS 23]. */
 const OWNER_FEMALE = 0.21;
 const BUILDER_FEMALE = 0.09;
+/**
+ * The age a self-employed owner stops working, bands [from, to) and shares
+ * [S~: Health and Retirement Study, exits from self-employment by age —
+ * Cahill, Giandrea & Quinn, "Are Gender Differences Emerging in the
+ * Retirement Patterns of the Self-Employed?" (BLS WP 2013) and "Retirement
+ * Patterns and the Macroeconomy" (2015): the self-employed retire later than
+ * wage earners, a median near 67-68 and a long tail past 75].
+ */
+const RETIRE_AGE: [number, number, number][] = [[55, 62, 0.17], [62, 66, 0.25], [66, 70, 0.24], [70, 75, 0.18], [75, 85, 0.16]];
 /** Letters testamentary issue about three months after a death [S~: NY Surrogate's Court practice]. */
 export const LETTERS_M = 3;
 /** Distribution waits seven months after letters for creditors [S: SCPA 1802]. */
@@ -142,6 +151,14 @@ export interface HolderLifeState {
   dsue?: number;
   /** the month an event put the holder's book under review (sim.ts refreshListings) */
   reviewM?: number;
+  /** why, where it is not a death: the managing owner retired (8.19), a divorce (8.21) — the listing's reason */
+  reviewWhy?: "retire" | "divorce";
+  /** the month the last managing owner retired and the book went to a paid manager (8.19) */
+  retiredM?: number;
+  /** principals (by index in this generation) who left the holding alive — a general partner bought out at retirement (8.19), a spouse at a divorce (8.21) */
+  left?: number[];
+  /** a divorce (8.21): the month, and how the marital share was settled */
+  divorce?: { m: number; how: "buyout" | "sale" };
   /**
    * FROM GENERATION 1 (8.10): who holds it now — the heirs who kept it, the
    * successor first — their children, the month they took it, and the form
@@ -500,6 +517,66 @@ export function lockInShare(s: GameState, h: Holder, r: number): number | null {
   return Math.min(1, Math.max(0, x));
 }
 
+// ------------------------------------------------------------- retirement
+
+/**
+ * WHO MANAGES ITS OWN BUILDINGS (step 8 8.19, design D19): an owner-operator
+ * (firmMind.ts CAPITAL private_operator) in the small and middle tiers — a
+ * family whose head runs the book, a partnership or LLC whose members do.
+ * Such an owner pays no manager: the street's NOI pays MGMT_FEE (value.ts),
+ * and it keeps that fee for its own work while it works [S: the fee is what
+ * the market charges for the job, CORE Advisors 2026; IREM]. A major family's
+ * office, an estate's executors, a builder and an institution pay one.
+ */
+export function selfManaged(s: GameState, h: Holder): boolean {
+  if (h.tier === "major" || (h.kind !== "local" && h.kind !== "partnership")) return false;
+  const L = livesOf(s, h);
+  if (L.form !== "family" && L.form !== "general_partnership" && L.form !== "llc") return false;
+  return holderCapitalOf(h, L.form) === "private_operator";
+}
+/** Which principals manage: a family's head [K: the head runs the book, the spouse does not], every partner or member. */
+export function managers(L: HolderLives): number[] {
+  if (L.form === "family") { const j = L.principals.findIndex((p) => p.role === "head"); return j >= 0 ? [j] : []; }
+  return L.principals.map((_, j) => j);
+}
+/** The month principal `j` retires, founded once on the self-employed exit curve (RETIRE_AGE); never before the anchor's age bands allow. */
+export function retireMOf(s: GameState, h: Holder, L: HolderLives, j: number): number {
+  const p = L.principals[j];
+  const R = ageFrom(fd(s, h.id, `g${L.gen}:ret${j}`), fd(s, h.id, `g${L.gen}:retIn${j}`), RETIRE_AGE);
+  return p.bornM + Math.round(12 * R);
+}
+/**
+ * THE MONTH THE HOLDER STOPS MANAGING ITS OWN BOOK: the last of its managers
+ * to retire or die (a member who has left is out of it). Null for a holder
+ * that does not manage itself; a month already behind for one retired.
+ */
+export function managesUntilM(s: GameState, h: Holder): number | null {
+  if (!selfManaged(s, h)) return null;
+  const L = livesOf(s, h);
+  const gone = new Set(s.holderLife?.[h.id]?.left ?? []);
+  let end = -Infinity;
+  for (const j of managers(L)) {
+    if (gone.has(j)) continue;
+    const p = L.principals[j];
+    end = Math.max(end, Math.min(p.diedM, retireMOf(s, h, L, j)));
+  }
+  return Number.isFinite(end) ? end : null;
+}
+/**
+ * WHAT MANAGING IT ITSELF IS WORTH TO THE HOLDER on one building: the fee it
+ * does not pay (`mgmtYr`, MGMT_FEE of the building's income) for as long as
+ * it still manages, discounted at its own rate r — an annuity certain to the
+ * month it stops: fee · (1 − e^{−rT}) / r [D]. Past that month its keep pays
+ * the manager like anyone's, and the deed is reviewed (holderEvents.ts).
+ */
+export function selfManagementPV(s: GameState, h: Holder, mgmtYr: number, r: number): number {
+  if (!(mgmtYr > 0)) return 0;
+  const end = managesUntilM(s, h);
+  if (end === null || end <= s.month) return 0;
+  const T = (end - s.month) / 12;
+  return r > 1e-9 ? mgmtYr * (1 - Math.exp(-r * T)) / r : mgmtYr * T;
+}
+
 // ------------------------------------------------------------- the situation
 
 export interface Situation {
@@ -507,6 +584,10 @@ export interface Situation {
   estate?: HolderLives["estate"] & { inAdministration: boolean };
   /** Balloons falling due within REFI_LEAD_M. */
   maturities: { bbl: string; maturityM: number; balance: number }[];
+  /** The month its managing owner retired (8.19). */
+  retiredM?: number;
+  /** A divorce in the family (8.21). */
+  divorce?: { m: number; how: "buyout" | "sale" };
 }
 /** A holder's dated needs this month (the reserve, 8.07, and the review events, 8.13, read them). */
 export function situationOf(s: GameState, h: Holder): Situation {
@@ -519,6 +600,9 @@ export function situationOf(s: GameState, h: Holder): Situation {
     const x = s.streetLoans![k];
     if (x.holderId === h.id && x.maturityM - s.month <= REFI_LEAD_M) out.maturities.push({ bbl: x.bbl, maturityM: x.maturityM, balance: x.balance });
   }
+  const st = s.holderLife?.[h.id];
+  if (st?.retiredM !== undefined) out.retiredM = st.retiredM;
+  if (st?.divorce) out.divorce = st.divorce;
   return out;
 }
 
@@ -579,7 +663,7 @@ export function ensureHolderLives(s: GameState): void {
 // ------------------------------------------------------------------ the tell
 
 /** Why a holder is under pressure: what the record shows has a date on it. */
-export type PressureWhy = "estate" | "buyout" | "maturity" | "dissolved";
+export type PressureWhy = "estate" | "buyout" | "maturity" | "dissolved" | "retired" | "divorce";
 /**
  * THE HOLDERS UNDER PRESSURE (step 8 8.18, design D18): the private holders
  * whose situation has a date on it that the market can read off the public
@@ -590,7 +674,7 @@ export type PressureWhy = "estate" | "buyout" | "maturity" | "dissolved";
  * the building now borrows), a partnership dissolved at a
  * partner's death (§62(4)). It replaced holdersLikelyToSell, a hashed
  * "readiness" past READY_TELL: a tell is what a broker reads, not a die.
- * (Retirement and divorce join when 8.19 and 8.21 date them.) The biggest
+ * A retirement (8.19) and a divorce (8.21) are dated too. The biggest
  * books first.
  */
 export function holdersUnderPressure(s: GameState, parcels: ParcelTable): { h: Holder; n: number; why: PressureWhy[] }[] {
@@ -611,6 +695,9 @@ export function holdersUnderPressure(s: GameState, parcels: ParcelTable): { h: H
     if (st?.needs?.some((n) => n.what === "buyout")) why.push("buyout");
     if (due.has(h.id)) why.push("maturity");
     if (st?.dissolvedM !== undefined && s.month - st.dissolvedM <= REFI_LEAD_M) why.push("dissolved");
+    // a retirement or a divorce is on the record too (an owner's notice to its tenants and manager; a matrimonial action's filing)
+    if (st?.retiredM !== undefined && s.month - st.retiredM <= REFI_LEAD_M) why.push("retired");
+    if (st?.divorce && s.month - st.divorce.m <= REFI_LEAD_M) why.push("divorce");
     if (!why.length) continue;
     const n = holdingsOf(s, parcels, h.id).length;
     if (n) out.push({ h, n, why });

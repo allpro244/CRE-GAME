@@ -640,7 +640,9 @@ export function DebtPage() {
                     const draw = Math.floor(rqt.base * refiLev);
                     const fees = Math.round(draw * 0.01) + Math.round(draw * rqt.points);
                     const paydown = Math.max(0, fac.balance - draw);
-                    const out = Math.max(0, draw - fac.balance);
+                    // Fees come out of the proceeds at the table (takeFacilityRoll).
+                    const out = Math.max(0, draw - fac.balance - fees);
+                    const payIn = Math.max(0, fac.balance + fees - draw);
                     return (
                       <>
                         <div className="grid">
@@ -650,7 +652,7 @@ export function DebtPage() {
                             bad={rqt.ratePct > fac.ratePct} />
                           <DrawTerms qt={rqt} draw={draw} />
                           <Row k="Closing costs" v={`${usd(fees)} fees + points${paydown > 0 ? ` + ${usd(paydown)} paydown` : ""}`} bad={paydown > 0} />
-                          <Row k="Cash out" v={out > 0 ? usd(out) : "None"} />
+                          <Row k={payIn > 0 ? "You pay in" : "Cash out"} v={payIn > 0 ? usd(payIn) : out > 0 ? `${usd(out)} after fees` : "None"} bad={payIn > 0} />
                         </div>
                         {/* WHAT YOU PAY NOW AGAINST WHAT YOU WOULD PAY. The single-asset
                             desk pairs every number with today's; the pool desk quoted

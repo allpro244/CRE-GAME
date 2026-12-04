@@ -312,6 +312,57 @@ reprice, by how much its plan's value actually changed.
 - Entry and exit follow selection (§8): new firms are raised on track records
   and on people leaving; failures and wind-downs remove firms.
 
+### Step 2b, as built (2026-12-04): who owns the town
+
+Step 2b answered the first bullet above with sourced tables, not a roster.
+Code: `src/engine/composition.ts` (tables and pure arithmetic, every number
+tagged and sourced; listed in FORMULA_LEDGER.md "Initial conditions from
+sourced tables"), `rivals.ts` `initRivals` (the dealt opening) and the
+entry path (`investorSeats`, `entryProfile`, `foundedLtv`, `kindNames`). Report: `tools/town-mix.mjs`
+(opening against target by kind, band and class; `--drift` for years
+10/30/50; `--write` for the setup page). Tests: `test/town-mix.mjs`,
+`test/dealt-opening.mjs`, `test/entry-kind.mjs`.
+
+- **How many firms.** Census CBP 2023 apartment plus nonresidential lessor
+  establishments per head, by size of place (24.8-30.99 per 100k), held
+  under the street's ceiling less the builders: hamlet 6, town 15, city 29,
+  metro 55, giant 90 (CBP says 109; the 150-record ceiling less 60 builders
+  holds it). Builders are counted apart (dev.ts `builderTarget`).
+- **Which kinds.** Each built deed's owner shares come from CBECS 2018
+  table 4b (owner type by floor area), less nonprofits and occupiers, the
+  private part split by the KSV/RCA slide-9 owner mix by value band, REITs
+  split listed / non-traded / private (Nareit, Blue Vault), institutions
+  split core vs separate account (ODCE over NPI), syndicators carved from
+  the private operators by Form D. Seats go to the kinds by largest
+  remainder; deeds by running quotas per size-class cell, no dice. Firms
+  hold about 27-29% of the stock by value at the opening; holders the rest.
+- **Each firm.** Its kind is its `capital`; its leverage its own place in
+  its kind's CAPITAL range (`foundedLtv`); its debt what the desks would
+  write; its cash its own place under `SUCCESSOR_DRY_SHARE` of its equity,
+  times the setup's rivals' money (which scales dry powder only).
+- **Entry.** A new firm's kind follows the mechanism that raised it
+  (spinout or endowment/pension first close: value-add; distress window:
+  opportunity; local savers only: syndicator; successor: its parent's;
+  the foreign wave: cross-border). Domestic entry needs a seat under the
+  CBP count for the town's population now. The ceiling's base is the
+  street the town opened with (`firmLive0`, 100-150) times stock growth.
+  `coinFirm` and `peerLtv` are deleted.
+- **What the player sees.** The setup page shows the count, the firms'
+  share and the mix by kind for the chosen size, and ranks the bankroll
+  among the investors (`competitorOpeningRange`, reading
+  `src/data/openingFirms.json`, written by `town-mix --write`). The street
+  table has a Money column (each firm's kind).
+- **Draws removed.** mechanism-audit coins 24 → 22, draws 238 → 220;
+  rng-audit rivals.ts 36/25 → 11/6.
+- **Open.** Holders never buy yet, so the firms' share drifts up (about 9.5%
+  → 79% by year 30 on the old opening) until step 8 rebuilds holders;
+  `town-mix --drift` reports it. No family offices or opportunity funds at
+  the opening (they arrive through heirs, splits and distress windows).
+  Multifamily ownership leans on CBECS, which does not survey apartments;
+  KSV is transactions, not standing stock; below RCA's $2.5M floor the first
+  value band is carried down. Legacy style readers keep the cast style until
+  step 10.
+
 ## 10. Private holders
 
 Holders own most of the city (~900 buildings in a City). Today they never
@@ -410,6 +461,7 @@ best firm offer this month $8.4M."*
 | **0 · Probe** | `tools/buyer-personalities.mjs`, read only: every firm and trait today; what each trait does to a bid; who is filtered out of each room and where; which plan each bidder prices; bid against limit; holders' floors against their situation | results written into BUYERS_HANDOFF.md |
 | **1 · Data model** | the types for §3 and §10, the sourced ranges, the plan library's formulas, the negotiation state machine | owner approves |
 | **2 · The new firm record** | every firm founded with a mandate, edge, beliefs, people and position; town composition from the real ownership mix; the new card beside the old (flag); behaviour unchanged | a town's roster reads as real firms; composition matches its sources |
+| **2b · Who owns the town** | firm count from Census CBP, the kind mix from CBECS + KSV + Nareit + Form D, dealt deed by deed with no dice; entry by mechanism under the CBP count; the setup page shows count and mix (§9, "Step 2b, as built") | done 2026-12-04: opening within one deed of target per cell; draws 238 → 220 |
 | **3 · Plan library, read only** | each firm values each plan on any building; shown on bids beside today's number | rooms show different plans and spreads; no behaviour changed |
 | **4 · Bidding** | `bidRound`, `landBidRound`, `roomForYourSale` take limits and openings from the mind; builders to land and teardowns; no home builders | rooms hold a real mix of firms; bids differ for readable reasons; 50-year towns, `conserve`, cap read sane |
 | **5 · Negotiation** | the §7 protocol, first on **buying from private holders** (owner's biggest gripe), then selling to firms, then firm to firm; holders' floors from §10 | the owner plays it: counters, splits, term trades, walks by position, delays with causes |

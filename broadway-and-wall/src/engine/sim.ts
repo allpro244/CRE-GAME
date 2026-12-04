@@ -34,7 +34,7 @@ import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf } from "./owners";
-import { holderBidder } from "./ownership";
+import { holderFloor, defaultFloor } from "./holderFloor";
 import { reoAsk } from "./lenders";
 import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
 import { tickFund, tickFundRaise, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundAdvanceRoom } from "./fund";
@@ -44,9 +44,9 @@ import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, streetSaleCost, forgetRivalViews } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
-import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, valueTo, forgetPursuits } from "./propmarket";
+import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView, forgetPursuits } from "./propmarket";
 import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
 import { tickStreetLoans, retireFoldedLoans } from "./streetLoans";
 import { generateFirmName, tickFirm, firmShort } from "./firm";
@@ -314,6 +314,24 @@ export function newGame(
  * distress mark; a fund with a committee and a builder recycling do not have to
  * and will not.
  */
+/**
+ * A PRIVATE HOLDER'S FLOOR ON A BUILDING IT LISTS, as the whole-dollar
+ * reserve the tape holds it to (holderFloor.ts). Buildings only: a lot's
+ * value to its holder is the builder's residual the land tape reads.
+ */
+function holderFloorOn(
+  s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, value: number, book?: string[],
+  view?: ReturnType<typeof dealView>,
+): { reserve: number; holder: string } | null {
+  if (rec.class === "land" || !(rec.bldgArea > 0) || !(value > 0)) return null;
+  const h = holderOf(s, parcels, bbl);
+  if (!h || h.kind === "lender") return null;
+  const v = view ?? dealView(s, rec, bbl, value);
+  if (!v) return null;
+  const f = holderFloor(s, parcels, h, rec, bbl, v, value, book);
+  return f ? { reserve: Math.round(f.F / 1000) * 1000, holder: h.id } : null;
+}
+
 function listHolderExit(s: GameState, parcels: ParcelTable) {
   const { bbls, distress, kind } = tickHolders(s, parcels, (gs) => rng(gs, "owners"));
   for (const bbl of bbls) {
@@ -336,11 +354,17 @@ function listHolderExit(s: GameState, parcels: ParcelTable) {
     // Marketplace then read every book sale as an estate. Voluntary is the
     // honest residual.
     const reason: Listing["reason"] = kind === "estate" ? "estate" : "voluntary";
+    // ...NOT UNDER ITS OWN FLOOR (step 5, holderFloor.ts): what keeping it
+    // is worth to this holder, its tax and, for an estate, the bill's carry.
+    // An exit is a decision to sell at the market, not at any price: a book
+    // the street will not pay the floor for stays with its heirs or partners.
+    const fl = holderFloorOn(s, parcels, rec, bbl, value, bbls);
     const listing: Listing = {
-      bbl, ask, listedM: s.month,
+      bbl, ask: fl ? Math.max(ask, fl.reserve) : ask, listedM: s.month,
       expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M)),
       distress: distress || undefined,
       reason,
+      ...(fl ? { reserve: fl.reserve, holder: fl.holder } : {}),
     };
     if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
     s.listings.push(listing);
@@ -463,6 +487,12 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       continue;
     }
     if (floor > 0 && li.ask < floor) li.ask = Math.round(floor / 1000) * 1000;
+    // A HOLDER RE-READS ITS FLOOR EVERY MONTH (holderFloor.ts): its keep
+    // moves with the market and an estate's carry with the tape's pace.
+    if (li.holder && rec && v > 0) {
+      const fl = holderFloorOn(s, parcels, rec, li.bbl, v);
+      if (fl && fl.holder === li.holder) li.reserve = fl.reserve;
+    }
     // ...and a named seller never asks under its own reservation (propmarket.ts).
     if (li.reserve !== undefined && li.ask < li.reserve) li.ask = li.reserve;
   }
@@ -491,12 +521,11 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   //   A REVIEW. Every private owner looks at each of its buildings once a year
   //   (staggered by a hash of the parcel, no draw) and lists when selling beats
   //   holding on its own numbers: what the street would pay today (the bid
-  //   round's best bid) less the cost of selling (streetSaleCost: brokerage,
-  //   legal, transfer tax) against the building's value to it in use
-  //   (valueTo, on the owner's own terms: ownership.ts holderBidder) plus the
-  //   closing it would pay to put the money back into property — the round
-  //   trip. Owners with a lower cost of capital than the street's best bidder
-  //   hold; the market's own bids decide who sells.
+  //   round's best bid) against its floor (holderFloor.ts): the building's
+  //   value to it in use on its own kind of money's rate, the cost of selling
+  //   and the tax a sale would crystallise, or the round trip of an exchange.
+  //   Owners with a lower cost of capital than the street's best bidder, or a
+  //   gain they would pay tax on, hold; the market's own bids decide who sells.
   //
   // The register's exits (estates, splits, funds at term: listHolderExit) and
   // the hold clock (a building that sold recently is not for sale) stay.
@@ -505,6 +534,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     let loanBasis: number | undefined;
     let receiverFor: string | undefined;
     let reason: Listing["reason"] | undefined;
+    let reserve: number | undefined;
     if (lender && balance !== undefined) {
       // A lender clearing troubled paper prices at loan basis, not appraisal.
       loanBasis = Math.min(value, Math.max(0, balance));
@@ -530,11 +560,19 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       // the deed at the room's bid, which is where a fire-sale price belongs.
       const heard = forcedSaleAsk(s, parcels, rec, bbl, value);
       ask = Math.round(Math.max(heard > 0 ? heard : value, value * ASK_FLOOR) / 1000) * 1000;
+      // ITS FLOOR IS THE COURT'S (holderFloor.ts defaultFloor): what the
+      // lender's sale would leave it, or its lender would recover.
+      const loan = s.streetLoans?.[bbl];
+      if (loan && rec.class !== "land" && rec.bldgArea > 0) {
+        reserve = Math.round(defaultFloor(s, loan, rec, value, dealView(s, rec, bbl, value)?.noiPre) / 1000) * 1000;
+        ask = Math.max(ask, reserve);
+      }
     }
     const listing: Listing = {
       bbl, ask, listedM: s.month,
       expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M)),
       distress: true, reason, receiverFor, loanBasis,
+      ...(reserve !== undefined ? { reserve } : {}),
     };
     if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
     s.listings.push(listing);
@@ -607,13 +645,19 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const round = bidRound(s, parcels, rec, { bbl, ask, distress: false, opening });
     const best = round.bids[0]?.bid ?? 0;
     if (!(best > 0) || !round.view) continue;
-    const keep = valueTo(s.econ, round.view, holderBidder(holder)).V;
-    if (best - streetSaleCost(best, s) <= keep * (1 + BUY_CLOSING)) continue;
+    // IT SELLS WHEN THE STREET PAYS ITS FLOOR (step 5, holderFloor.ts): the
+    // least price whose money in hand — after the cost of selling and the
+    // tax the sale crystallises — beats keeping the building on its own kind
+    // of money's numbers, or that an exchange into a replacement on the tape
+    // makes worth it. It was keep × (1 + BUY_CLOSING) against the best bid
+    // net of selling: a buyer's closing charged to a seller, and no tax.
+    const fl = holderFloorOn(s, parcels, rec, bbl, value, undefined, round.view);
+    if (!fl || best < fl.reserve) continue;
     // THE ASK is the seller's anchor (anchoredAsk, propmarket.ts: loss
     // aversion on what it paid — Genesove & Mayer), struck on the roll the
-    // deed conveys (conveyedValue).
+    // deed conveys (conveyedValue), and never under its floor.
     const listing: Listing = {
-      bbl, ask, listedM: s.month,
+      bbl, ask: Math.max(ask, fl.reserve), listedM: s.month, reserve: fl.reserve, holder: fl.holder,
       expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M)),
       // Anonymous tape inventory is not a named firm's voluntary trim —
       // `reason: "voluntary"` is reserved for rival mandate/trim exits that

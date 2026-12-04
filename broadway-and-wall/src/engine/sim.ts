@@ -34,7 +34,7 @@ import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf } from "./owners";
-import { holderFloor, defaultFloor } from "./holderFloor";
+import { holderFloor, defaultFloor, lenderReserve } from "./holderFloor";
 import { reoAsk } from "./lenders";
 import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
 import { tickFund, tickFundRaise, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundAdvanceRoom } from "./fund";
@@ -46,9 +46,9 @@ import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, conveyForeclosed, landFundBid, forgetRivalViews } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, conveyForeclosed, landFundBid, forgetRivalViews, ensureTeams } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
-import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView, forgetPursuits } from "./propmarket";
+import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView } from "./propmarket";
 import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
 import { tickStreetLoans, retireFoldedLoans } from "./streetLoans";
 import { generateFirmName, tickFirm, firmShort } from "./firm";
@@ -56,7 +56,7 @@ import { reconcileDemand } from "./demand";
 import { tickWorkouts, couponFundable, NOTICE_M } from "./workout";
 import { tickPortfolios } from "./portfoliosale";
 import { tickTakePrivateApproach, tickRivalTakeovers, poss } from "./takeprivate";
-import { tickOffMarketCalls } from "./offmarket";
+import { onSellerClock, tickOffTape } from "./firmDeals";
 import { tickLedger } from "./ledger";
 import { tickNotes, maybeSellYourLoan, tickFirmHeldLoans } from "./notes";
 import { tickPrivateCredit, tickPrivateBorrow } from "./privateCredit";
@@ -324,14 +324,15 @@ export function newGame(
 function holderFloorOn(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, value: number, book?: string[],
   view?: ReturnType<typeof dealView>,
-): { reserve: number; holder: string } | null {
+): { reserve: number; holder: string; dueM?: number } | null {
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(value > 0)) return null;
   const h = holderOf(s, parcels, bbl);
   if (!h || h.kind === "lender") return null;
   const v = view ?? dealView(s, rec, bbl, value);
   if (!v) return null;
   const f = holderFloor(s, parcels, h, rec, bbl, v, value, book);
-  return f ? { reserve: Math.round(f.F / 1000) * 1000, holder: h.id } : null;
+  // an estate settling has a due date (step 5 12e: the seller's clock, firmDeals.ts sellerDeadline)
+  return f ? { reserve: Math.round(f.F / 1000) * 1000, holder: h.id, ...(f.estate ? { dueM: f.estate.dueM } : {}) } : null;
 }
 
 function listHolderExit(s: GameState, parcels: ParcelTable) {
@@ -366,8 +367,11 @@ function listHolderExit(s: GameState, parcels: ParcelTable) {
       expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M, "holders")),
       distress: distress || undefined,
       reason,
-      ...(fl ? { reserve: fl.reserve, holder: fl.holder } : {}),
+      // (a deed the register cannot name a holder for has no floor to read:
+      // its exit takes the room's best bid, and the stamp says so — step 5 P1)
+      ...(fl ? { reserve: fl.reserve, holder: fl.holder } : { reserve: 0 }),
     };
+    onSellerClock(s, listing, fl?.dueM);
     if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
     s.listings.push(listing);
     // An estate or a partnership selling out hires a shop like any other
@@ -500,6 +504,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   }
   if (withdrawn.length) {
     const pulled = new Set(withdrawn);
+    for (const l of s.listings) if (pulled.has(l.bbl)) (s.withdrawn ??= {})[l.bbl] = { m: s.month, ask: l.ask };
     s.listings = s.listings.filter((l) => !pulled.has(l.bbl));
   }
   // A listing you are under contract on — or still negotiating over — does
@@ -507,8 +512,12 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // own clock; this one stops while it runs. Letting it lapse while a counter
   // was on the table let the buyer accept that counter the next morning and
   // go under contract on a building that was no longer for sale.
-  s.listings = s.listings.filter((l) =>
-    (l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl));
+  s.listings = s.listings.filter((l) => {
+    const keep = (l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl);
+    // a listing that ran out unsold is an off-market lead for a year (offmarket.ts, step 6.14)
+    if (!keep && !s.holdings[l.bbl] && l.expiresM <= s.month) (s.withdrawn ??= {})[l.bbl] = { m: s.month, ask: l.ask };
+    return keep;
+  });
   const listed = new Set(s.listings.map((l) => l.bbl));
   // OWNERS DECIDE WHAT COMES TO MARKET (2026-11-11, REAL_ECONOMY_PLAN phase 3).
   //
@@ -536,13 +545,17 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     let loanBasis: number | undefined;
     let receiverFor: string | undefined;
     let reason: Listing["reason"] | undefined;
-    let reserve: number | undefined;
+    let reserve: number;
     if (lender && balance !== undefined) {
       // A lender clearing troubled paper prices at loan basis, not appraisal.
       loanBasis = Math.min(value, Math.max(0, balance));
       ask = reoAsk(s, value, balance, lender);
       receiverFor = lender;
       reason = "receiver";
+      // ITS FLOOR IS ITS RECOVERY ON THE LOAN (holderFloor.ts lenderReserve):
+      // the court's route on the row's own balance and coupon, or the balance
+      // made whole where the building covers it (step 5 P1).
+      reserve = lenderReserve(s, rec, bbl, s.cityLoans?.[bbl] ?? { balance }, value, ask);
     } else {
       // AN OWNER WHO HAS RUN OUT OF ROAD prices to move: at what its broker
       // hears the street values it at today (propmarket.ts forcedSaleAsk), or
@@ -564,17 +577,19 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       ask = Math.round(Math.max(heard > 0 ? heard : value, value * ASK_FLOOR) / 1000) * 1000;
       // ITS FLOOR IS THE COURT'S (holderFloor.ts defaultFloor): what the
       // lender's sale would leave it, or its lender would recover.
+      // A lot has no income over the court's calendar (courtRecovery reads
+      // none for land), so the same floor serves it (step 5 P1).
       const loan = s.streetLoans?.[bbl];
-      if (loan && rec.class !== "land" && rec.bldgArea > 0) {
-        reserve = Math.round(defaultFloor(s, loan, rec, value, dealView(s, rec, bbl, value)?.noiPre) / 1000) * 1000;
+      const building = rec.class !== "land" && rec.bldgArea > 0;
+      if (loan) {
+        reserve = Math.round(defaultFloor(s, loan, rec, value, building ? dealView(s, rec, bbl, value)?.noiPre : undefined) / 1000) * 1000;
         ask = Math.max(ask, reserve);
-      }
+      } else reserve = 0;   // no loan behind the default: it takes the room's bid
     }
     const listing: Listing = {
       bbl, ask, listedM: s.month,
       expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M, "holders")),
-      distress: true, reason, receiverFor, loanBasis,
-      ...(reserve !== undefined ? { reserve } : {}),
+      distress: true, reason, receiverFor, loanBasis, reserve,
     };
     if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
     s.listings.push(listing);
@@ -665,11 +680,11 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       // `reason: "voluntary"` is reserved for rival mandate/trim exits that
       // carry a sellerId. Leaving reason unset keeps the two markets distinct.
     };
+    onSellerClock(s, listing, fl.dueM);
     stampListing(s, rec, listing);
     s.listings.push(listing);
     listed.add(bbl);
-    // the firms that would chase it take it onto their lists for the month (propmarket.ts pursuits)
-    noteListed(s, parcels, rec, listing, opening);
+    // the street meets it at the next review of the tape (firmDeals.ts reviewTape)
     // A shop that knows you rings before the tape prints. Seed-hashed, no draw.
     maybeEarlyLook(s, listing, rec.address);
   }
@@ -761,7 +776,10 @@ function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: S
       // lots at 1-9% of appraisal to a builder bidding its thin residual, and
       // those prints took the land level from 1.12 to 0.10 in four years
       // (seed 4). An owner who will not get its number lets the listing lapse.
-      ...(distress ? {} : { reserve: Math.round(belief / 1000) * 1000 }),
+      // A forced seller of dirt (a lender, a receiver, an estate in a slump)
+      // takes the room's best bid: its reserve is stamped 0, not left to the
+      // tape's old 92% of the ask (step 5 P1).
+      reserve: distress ? 0 : Math.round(belief / 1000) * 1000,
     });
     listed.add(bbl);
     if (distress && newsChance(s, "motivated:" + bbl, 0.4)) {
@@ -913,9 +931,8 @@ function tickMonth(
   tickRivals(s, parcels);
   tickRivalAssembly(s, parcels, adjacency);
   tickRivalTakeovers(s, parcels);
-  tickRivalConversions(s, parcels);
   tickCorporate(s, parcels);
-  tickOffMarketCalls(s, parcels); // and their desks ring the owners who have not listed
+  tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
   // The mortgage record reconciles against the street the moment the street
   // has finished moving, so the statement the note desk sells out of below is
   // never a month stale.
@@ -1897,7 +1914,6 @@ export function advanceMonth(
 function forgetMonthViews(s: GameState): void {
   forgetStreetViews(s);
   forgetLocCtx(s);
-  forgetPursuits(s);
   forgetRivalViews(s);
   forgetPlanViews(s);
 }
@@ -3236,6 +3252,8 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
     }
     if (trimmed) { loanBookTouched(); syncDebt(next, r); }
   }
+  // ...and every firm staffed on its marked book, its founding team (rivals.ts ensureTeams, step 6.08)
+  ensureTeams(next);
   refreshListings(next, parcels, bbls, true);
   // the opening is built in place like a month, and read like one after it
   forgetMonthViews(next);

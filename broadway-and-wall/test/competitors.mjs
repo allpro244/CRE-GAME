@@ -85,11 +85,11 @@ console.log("\nTHE CAST\n");
   ok("the city check holds: builders, holders, distress buyers, a land banker",
     builders >= 4 && holders >= 4 && distress >= 2 && banker >= 1,
     `builders ${builders}, holders ${holders}, distress ${distress}, land bankers ${banker}`);
-  // No opening firm is over its own covenant.
+  // No opening firm is over its own covenant (its mandate's ceiling, step 6.13).
   let over = 0;
   for (const r of firms) {
     const m = E.markRival(g, parcels, r);
-    if (m.aum > 0 && r.debt / m.aum > E.paramsOf(r).maxLtv + 1e-9) over++;
+    if (m.aum > 0 && r.debt / m.aum > E.ltvCeiling(g, r) + 1e-9) over++;
   }
   ok("no opening firm starts over its own leverage limit", over === 0, `${over} over`);
   // The map signature: trophy owners sit on better locations than edge owners.
@@ -312,8 +312,9 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
   // EVERY FIRM OPENS WITH A PLAN, and the card can say it.
   const g = E.newGame(12007, parcels);
   const sheeted = g.rivals.filter((r) => r.sheet && r.bbls.length);
-  const planned = sheeted.filter((r) => r.thesis && E.thesisLabel(r.thesis).length > 10);
-  ok("every firm with a book opens the game with a plan", planned.length === sheeted.length, `${planned.length}/${sheeted.length} — e.g. "${planned[0] && E.thesisLabel(planned[0].thesis)}"`);
+  // (step 6.22: the plan is its best plan on its biggest building, not a thesis)
+  const lines = sheeted.map((r) => E.firmPlanLine(g, parcels, r)).filter((x) => x && x.length > 10);
+  ok("every firm with a book opens the game with a plan", lines.length === sheeted.length, `${lines.length}/${sheeted.length} — e.g. "${lines[0]}"`);
 }
 {
   // A FIRM UNDER PRESSURE RINGS YOU BEFORE THE TAPE — BY ITS RULE, NOT ON ONE

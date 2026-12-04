@@ -72,9 +72,9 @@ function crunch() {
   const rec = E.resolveRec(parcels, g, bbl);
   const mark = E.assetValue(rec, g.econ, E.initialCondition(rec));
   const owed = E.rowOn(g, r, bbl)?.balance ?? 0;
-  const forced = E.sellerTerms(g, r, rec, bbl, mark, "forced");
-  const duress = E.sellerTerms(g, r, rec, bbl, mark, "duress");
-  const vol = E.sellerTerms(g, r, rec, bbl, mark, "voluntary");
+  const forced = E.sellerTerms(g, parcels, r, rec, bbl, mark, "forced");
+  const duress = E.sellerTerms(g, parcels, r, rec, bbl, mark, "duress");
+  const vol = E.sellerTerms(g, parcels, r, rec, bbl, mark, "voluntary");
   ok("a forced seller will not sell under the loan it must clear", forced.reserve >= owed - 1000, `reserve ${Math.round(forced.reserve)} vs loan ${Math.round(owed)}`);
   ok("a firm in arrears takes the best bid in the room", duress.reserve === 0);
   ok("a voluntary seller wants at least its value in use", vol.reserve >= vol.inUse - 1000 && vol.ask >= vol.reserve);

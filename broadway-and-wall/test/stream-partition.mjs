@@ -87,7 +87,7 @@ g = E.advanceMonth(g, p0, bbls, adjacency);
   const c = structuredClone(g);
   const before = { ...c.streams };
   let tries = 0;
-  for (; tries < 12 && c.streams.calls === before.calls; tries++) E.tickOffMarketCalls(c, p0);
+  for (; tries < 12 && c.streams.calls === before.calls; tries++) E.tickOffTape(c, p0, adjacency);
   const moved = Object.keys(c.streams).filter((k) => c.streams[k] !== before[k]);
   ok(c.streams.reach !== before.reach, `firms' desks knock on doors on "reach" (${tries} desk rounds)`);
   ok(c.streams.calls !== before.calls, `owners answer firms' calls on "calls"`);

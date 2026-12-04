@@ -36,7 +36,8 @@ import { chungSlope, excessOf, poolGrowth } from "./fundSize";
 import { closeRecord, navOf, noteFlow, openRecord } from "./firmRecord";
 import { RETIRE_AGE, foundMind, retireAndLog, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
-import { bookOf, eqOf, livingRivals, markRival, paramsOf, retireInKind, spinOnEnd, transferDeed } from "./rivals";
+import { DEAL_WORK_M, bookOf, eqOf, execSellM, livingRivals, ltvCeiling, markRival, retireInKind, spinOnEnd, staffOf, transferDeed } from "./rivals";
+import { FUND_EXTENSION_M } from "./fund";
 import { assumeBook, syncDebt } from "./rivalDebt";
 import { firmLimit } from "./plans";
 import { drawRivalRaise, poolLeft } from "./investors";
@@ -44,6 +45,17 @@ import { resolveRec } from "./value";
 
 const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
 const mind = (s: GameState, r: Rival): FirmMind => (r.mind ??= foundMind(s, r));
+/**
+ * THE DATE HEIRS SELLING UP GIVE THEMSELVES [D]: the time the firm's own team
+ * needs to sell the book (execSellM for the last deal, DEAL_WORK_M for each
+ * batch of `slots` before it, as windDown paces a fund), plus the allowance
+ * a fund's investors grant for an orderly sale (FUND_EXTENSION_M [S: two
+ * one-year extensions, ILPA / Preqin fund terms]). No constant of its own.
+ */
+export function heirsSellByM(s: GameState, r: Rival): number {
+  const slots = Math.max(1, staffOf(s, r).slots);
+  return s.month + execSellM() + DEAL_WORK_M * Math.floor(Math.max(0, r.bbls.length - 1) / slots) + FUND_EXTENSION_M;
+}
 
 /** The window a sale and the heirs read the record over: ten years [D: step 9 §7.4, the record's ten January rows]. */
 const TWR_M = 120;
@@ -232,7 +244,6 @@ function sellToInstitution(s: GameState, r: Rival): boolean {
   r.targetLtv = m.ltvTarget;
   delete r.fundRaise;
   r.rules = (r.rules ?? []).filter((x) => x !== "alwaysCourthouse");
-  r.thesis = undefined;   // the new owners set the plan at the next review
   const text = `Sold to ${buyer} in ${year(s)}: an institution's money now`;
   ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
   s.news.unshift({
@@ -267,7 +278,7 @@ function merge(s: GameState, parcels: ParcelTable, from: Rival): boolean {
   offers.sort((a, b) => b.o - a.o || (a.x.id < b.x.id ? -1 : a.x.id > b.x.id ? 1 : 0));
   for (const { x: into } of offers) {
     const aum = (into.aum ?? 0) + (from.aum ?? 0);
-    if (!(aum > 0) || (into.debt + from.debt) / aum > paramsOf(into).maxLtv) continue;
+    if (!(aum > 0) || (into.debt + from.debt) / aum > ltvCeiling(s, into)) continue;   // its mandate's ceiling (step 6.13)
     let value = 0, every = true;
     for (const b of from.bbls) {
       const rec = resolveRec(parcels, s, b);
@@ -301,7 +312,7 @@ function merge(s: GameState, parcels: ParcelTable, from: Rival): boolean {
  * its own holds where that is sooner or it has no end [D: its mandate]. An
  * empty firm then winds up as any empty vehicle does.
  */
-function runOff(s: GameState, r: Rival, why: string, untilM: number) {
+function runOff(s: GameState, r: Rival, untilM: number) {
   r.runOffM = s.month;
   delete r.fundRaise;
   if (r.uncalled !== undefined && r.fundEndM === undefined) {
@@ -309,7 +320,9 @@ function runOff(s: GameState, r: Rival, why: string, untilM: number) {
     const empty = !r.bbls.length && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
     if (empty && (r.uncalled ?? 0) > 0) { mleg(s, rk(r), "uncalled", -r.uncalled!, "release", "x:lp"); r.uncalled = 0; }
   }
-  r.thesis = { kind: "harvest", fromM: s.month, untilM: Math.max(s.month, untilM), why };
+  // A deadline, not a mood (step 6.22): the book sells against it at the
+  // team's pace (rivals.ts windDown via exitClock), like a fund at term.
+  r.sellByM = Math.max(s.month, untilM);
 }
 
 /**
@@ -341,10 +354,9 @@ export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
     // keeps the buildings and stops being a firm (rivals.ts retireInKind):
     // what most families do with property they do not want to manage is hold
     // it through a family holding company, not sell it [K]. Otherwise it
-    // sells up over four years: today's heirs rule, kept until step 6.22's
-    // sellByM [K].
+    // sells up against a deadline at its team's pace (heirsSellByM, step 6.22).
     if (retireInKind(s, r)) return;
-    runOff(s, r, "heirs selling", s.month + 48);
+    runOff(s, r, heirsSellByM(s, r));
     const text = `The heirs decided to sell, in ${year(s)}`;
     ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
     s.news.unshift({ q: s.month, kind: "deal", text: `${r.name} heirs are exiting: ${r.bbls.length} buildings to be sold over the next few years.` });
@@ -359,7 +371,7 @@ export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
   if (merge(s, parcels, r)) return;
   const m = mind(s, r), h = m.horizon;
   const byHold = s.month + 12 * (m.holdYears ?? 0);
-  runOff(s, r, "running off", h.kind === "closed_end" && h.endM > s.month ? Math.min(h.endM, byHold) : byHold);
+  runOff(s, r, h.kind === "closed_end" && h.endM > s.month ? Math.min(h.endM, byHold) : byHold);
   const text = `The founders retired in ${year(s)} with nobody to raise on their record; the firm is running off its book`;
   ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
   s.news.unshift({

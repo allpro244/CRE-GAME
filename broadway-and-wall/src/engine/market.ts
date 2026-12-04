@@ -71,7 +71,7 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
  *    town coins, the style a coined firm takes (rivals.ts maybeNewFirm,
  *    coinFirm, firmNameFromFounder). The opening town's own picks stay on
  *    "rivals".
- *  - "starts": a firm's own groundbreak (rivals.ts startOwnJob).
+ *  - "starts": a firm's own groundbreak (rivals.ts startOwnJob, until step 6.16 decided starts without a draw; kept so old saves keep their streams).
  *  - "calls": a private owner's answer to a firm's off-market call, and the
  *    years an insulted owner will not take that firm's call again
  *    (offmarket.ts). It was "owners", which also decides which holders list

@@ -7,7 +7,7 @@ import { TRAITS, QUIRK_LABEL, HIDDEN_QUIRKS, type TraitKey } from "@/engine/comp
 import { readOf, bandText, bandValue } from "@/engine/competitorReads";
 import { headliners, labelOf, shownRules, ARC_LABEL, ROLE_LABEL, type Arc } from "@/engine/storyline";
 import { LineChart } from "@/ui/Chart";
-import { thesisLabel } from "@/engine/strategy";
+import { firmPlanLine } from "@/engine/strategy";
 import { movesOf, streetMoves } from "@/engine/firmLog";
 import { usd } from "@/ui/format";
 import { resolveRec } from "@/engine/value";
@@ -148,6 +148,8 @@ export function FirmSheet({ r }: { r: Rival }) {
   const rules = shownRules(r);
   const quirks = shownQuirks(r);
   const unseen = (r.quirks ?? []).length - quirks.length;
+  const parcels = useStore((s) => s.parcels);
+  const planLine = parcels ? derive(game, `firm.plan.${r.id}`, () => firmPlanLine(game, parcels, r), [parcels]) : null;
   return (
     <div style={{ marginBottom: 8 }}>
       <div className="page-section" style={{ marginTop: 0 }}
@@ -155,9 +157,9 @@ export function FirmSheet({ r }: { r: Rival }) {
         {labelOf(r)}
         {!r.sheet && <span className="dim" style={{ fontWeight: 400 }}> · read off its style (an older firm)</span>}
       </div>
-      {r.thesis && (
-        <div style={{ margin: "2px 0 6px" }} title="What it has told its investors it is doing — it changes course when the plan stops working">
-          <span className="dim">The plan: </span>{thesisLabel(r.thesis)}
+      {planLine && (
+        <div style={{ margin: "2px 0 6px" }} title="Its own best plan for the biggest building it owns — what it tells its investors">
+          <span className="dim">The plan: </span>{planLine}
         </div>
       )}
       {(r.lessons?.length ?? 0) > 0 && (
@@ -408,6 +410,7 @@ function deadlineText(d: Deadline, parcels: Record<string, { address?: string }>
   const what = d.kind === "invest_end" ? `its investment period ends ${when}`
     : d.kind === "fund_end" ? `its fund must have sold its ${plural(d.n ?? 0, "deed")} by ${when}, extensions and all`
     : d.kind === "called_home" ? `its investors call it home ${when}, with ${plural(d.n ?? 0, "deed")} to sell`
+    : d.kind === "heirs" ? `its heirs mean to have sold its ${plural(d.n ?? 0, "deed")} by ${when}`
     : d.kind === "leverage" ? `over its leverage ceiling at the quarter's test, ${when}`
     : `a balloon on ${parcels?.[d.bbl ?? ""]?.address ?? "a deed"} ${when}${d.gap ? `, ${usd(d.gap)} more than a refinance would raise` : ""}`;
   return `${what} — ${d.slack > 0 ? `${plural(d.slack, "month")} to spare` : d.slack === 0 ? "the work is due now" : `${plural(-d.slack, "month")} late to start`}`;
@@ -446,7 +449,8 @@ export function FirmMindCard({ r }: { r: Rival }) {
       </div>
       {Number.isFinite(pos.teamRoom) && (
         <div>
-          The people its plan calls for: {pos.team.acq} in acquisitions ({+pos.team.N.toFixed(1)} closings a year, {pos.team.slots} deals at once, {pos.team.L} opportunities looked at a month) · {plural(pos.team.am, "asset manager")} <span className="dim">(a plan: its deals are still counted the old way, above)</span>
+          Its team: {pos.staff.acq} in acquisitions ({+pos.staff.N.toFixed(1)} closings a year, {pos.staff.slots} deals at once, {pos.staff.L} opportunities looked at a month), staffed {monthLabel(pos.staff.sizedM)} · {plural(pos.team.am, "asset manager")}
+          {pos.team.acq !== pos.staff.acq && <span className="dim"> · its plan now calls for {pos.team.acq} in acquisitions; it staffs in January or at a fund close</span>}
         </div>
       )}
       {pos.deadlines.filter((d) => d.kind !== "maturity" || (d.gap ?? 0) > 0).slice(0, 3).map((d, i) => <div key={i} className="dim">{deadlineText(d, parcels)}</div>)}

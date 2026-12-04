@@ -114,6 +114,7 @@ import { heldByRaises, PITCH_MULT } from "./investors";
 import { lpNetIrr } from "./waterfall";
 // Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
 import { withinAdvanceCap, recordAllocation, fundEntitlement, fundSplitOf } from "./fund";
+import { reoReserve } from "./holderFloor";
 
 /**
  * THE PLATE THE CITY DRAWS — the site coverage an autonomous start (the
@@ -253,6 +254,8 @@ function settleMerchant(s: GameState, parcels: ParcelTable, bbl: string, m: Merc
     s.listings.push({
       bbl, ask, listedM: s.month, expiresM: s.month + 12, distress: true, receiverFor: m.lender, reason: "receiver",
       loanBasis: Math.min(worth, m.loan), mark: Math.round(worth), reoBook: ask, reoLoss: Math.max(0, m.loan - ask), reoShare: 1,
+      // the desk's floor on the loan it took the keys for (holderFloor.ts reoReserve)
+      reserve: reoReserve(s, rec, bbl, m.lender, m.loan, worth, ask),
     });
   }
   s.news.unshift({
@@ -1298,7 +1301,7 @@ function startAdaptiveReuseUncapped(
   // not judge the deal; the firm does). This refused any conversion under the
   // merchant's 17% (hurdleRatio < 1) — a rule a ground-up start never had,
   // asked of nobody but the player. The rival converter (rivals.ts
-  // tickRivalConversions) keeps its own bar as its own decision; the money
+  // reviewOwnSites, step 6.17) keeps its own bar as its own decision: its plan library's convert value at its own margin; the money
   // tests below still apply to everyone.
   // THE PURSE THAT OWNS THE DEED pays for its conversion, the same rule as a
   // ground-up start: a fund deed draws on the vehicle (and only while it is

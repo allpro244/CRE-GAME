@@ -86,8 +86,28 @@ export interface PlanValue {
  */
 export interface PlanOpts {
   owner?: boolean; room?: Room;
+  /**
+   * AN OWNER'S CLOCK ON THE DEED (step 6.06, D4): the months it has already
+   * held it (firmMind.ts deedHeldM) and the month its own fund's term ends
+   * (deedEndM; undefined for evergreen money). A plan that sells then sells
+   * at the end of what is LEFT of the hold, not a fresh one. A bid passes
+   * neither: a buyer starts its hold the day it buys, on its current fund.
+   */
+  heldM?: number; endM?: number;
   /** Income plans only (INCOME_PLANS): what the building is worth let, as a cap-rate survey asks it (propmarket.ts capSurvey). */
   income?: boolean;
+  /**
+   * A SALE IT CANNOT PUT OFF (step 6.11): the price its plan's exit fetches,
+   * in place of a buyer at the cap it believes. A fund in its extension keeps
+   * a building only until the extension ends, and what it sells for then is
+   * what a forced seller fetches (propmarket.ts forcedSalePrice), not what a
+   * patient one would. An owner whose balloon it cannot refinance or pay
+   * keeps it only to the balloon, and sells then at the duress outcome (step
+   * 6.12, rivals.ts maturityWindow). With `endM`, the sale is at `endM` even
+   * for a mind with no planned exit (sellYears). Read only by the plans that
+   * sell.
+   */
+  exitPx?: number;
 }
 
 /**
@@ -169,6 +189,10 @@ const relever = (rA: number, rd: number, a: number) => rA + (rA - rd) * a / (1 -
  */
 function assetRate(s: GameState, r: Rival, m: FirmMind, room?: Room): number {
   return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => spreadAdj(s, r), room);
+}
+/** The firm's own rate (assetRate) on its own mind: the off-market desk's napkin (offmarket.ts, step 6.14). */
+export function firmAssetRate(s: GameState, r: Rival): number {
+  return assetRate(s, r, mindOf(s, r));
 }
 /**
  * The same law for any owner with a kind of money (firmMind.ts CAPITAL): a
@@ -351,7 +375,7 @@ function gapYears(st: Stream, N: number): number {
  * propmarket valueTo's law) and the roll's remaining gaps — an above- or
  * below-market lease, space not yet let — for the years they really run.
  */
-function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap: number; cost: number } | { sell: false }, o?: PlanOpts): { P: number; tv: number } {
+function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap: number; cost: number; px?: number } | { sell: false }, o?: PlanOpts): { P: number; tv: number } {
   const H = gapYears(st, years);
   const { noi, G } = noiPath(st, years + 1 + H);
   const gLong = st.gBase + st.b0 * Math.exp(-GROWTH_DECAY * years);
@@ -361,7 +385,10 @@ function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap:
     return x;
   };
   let tv: number;
-  if (terminal.sell) {
+  if (terminal.sell && terminal.px !== undefined) {
+    // a sale it cannot put off fetches what a forced seller does (PlanOpts.exitPx), net of selling
+    tv = Math.max(0, terminal.px) * (1 - terminal.cost);
+  } else if (terminal.sell) {
     // a buyer then prices the stabilised income at the cap it believes, before property tax (propmarket surveyCap)
     tv = (st.stabPre * G[years + 1] / Math.max(0.01, terminal.cap + st.tau) + gapPV(Math.max(0.01, terminal.cap + gLong))) * (1 - terminal.cost);
   } else {
@@ -422,11 +449,24 @@ function exitCapOf(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, v: De
   return Math.max(0.01, capRateFor(rec, s.econ, condGrade(qExit), qExit) / 100 * ratio + v.prod / 100 - m.outlook.optimism * FORECAST_SD_CAP);
 }
 
-/** Years until a firm that sells must have sold: its planned hold, inside what is left of its fund's life. */
-function sellYears(s: GameState, m: FirmMind): number | null {
-  if (m.holdYears === null) return null;
-  let y = Math.round(m.holdYears);
-  if (m.horizon.kind === "closed_end") y = Math.min(y, Math.floor((m.horizon.endM - s.month) / 12));
+/**
+ * YEARS UNTIL A FIRM THAT SELLS MUST HAVE SOLD (step 6.06, D4): what is left
+ * of its planned hold — the hold less the years it has already held the deed
+ * (`heldM`; 0 on a deed it is bidding for) — inside what is left of the term
+ * of the fund that owns it (`endM`: the deed's own fund's end for an owner,
+ * firmMind.ts deedEndM; the current fund's for a buyer). It used to price
+ * every hold an owner weighed as a fresh one, so a fund five years into a
+ * six-year hold valued keeping a building as six more years of it [D]. At
+ * least a year: the plan's step is the year.
+ */
+function sellYears(s: GameState, m: FirmMind, heldM = 0, endM = m.horizon.kind === "closed_end" ? m.horizon.endM : undefined, forced = false): number | null {
+  // A SALE IT CANNOT PUT OFF (PlanOpts.exitPx) at `endM` ends a hold that
+  // has no planned exit too: a balloon its owner cannot refinance or pay
+  // (rivals.ts maturityWindow, step 6.12) or money its investors called home
+  // (windDown, 6.11) sells the building then, whatever the mandate [D].
+  if (m.holdYears === null) return forced && endM !== undefined ? Math.max(1, Math.floor((endM - s.month) / 12)) : null;
+  let y = Math.round(m.holdYears - Math.max(0, heldM) / 12);
+  if (endM !== undefined) y = Math.min(y, Math.floor((endM - s.month) / 12));
   return Math.max(1, y);
 }
 
@@ -658,6 +698,28 @@ function landGate(m: FirmMind, o?: PlanOpts): { build: boolean; bank: boolean } 
   return { build: m.box.land === "to_build" && (has("redevelop") || m.build === "own_use"), bank: m.box.land === "to_bank" || has("land_bank") };
 }
 /**
+ * THE REPOSITIONING WORK ON A BUILDING (planValues' reposition plan, and the
+ * work a firm then commissions, rivals.ts repositionDeed, step 6.19): catch up
+ * the deferred maintenance (`catchUp`, dealView's), then each programme the
+ * plant can still take under its ceiling (dev.ts PROGRAMS, PROGRAM_LIFT,
+ * condCeiling), at the programmes' own prices. The programmes run one after
+ * another, as a player's do (dev.ts startProgram: one capital programme at a
+ * time), so the work takes the sum of their months [D].
+ */
+export function repositionWork(s: GameState, rec: ParcelRecord, condIdx: number, catchUp: number): { q: number; spend: number; months: number } {
+  const ceil = condCeiling(rec, s.month);
+  let q = Math.max(condIdx, Math.min(CATCHUP_TO, ceil));
+  let spend = catchUp, months = 0;
+  for (const p of PROGRAMS) {
+    const lift = PROGRAM_LIFT[p.id] ?? 0;
+    if (!(lift > 0) || q + lift > ceil + 1e-9) continue;
+    q += lift;
+    spend += programCost(rec, s, p);
+    months += p.months;
+  }
+  return { q, spend, months };
+}
+/**
  * WHICH PLANS IT CAN HAVE ON A BUILDING, asked before anything is priced: a
  * firm with none (a class or a condition its mandate does not buy, and
  * nothing it would build or convert) has no number.
@@ -724,7 +786,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
     }
     if (g.bank) {
       // the option to wait for a builder (Titman 1985) on this firm's own rate, growth view and horizon, net of what buying the lot costs
-      const N = sellYears(s, m);
+      const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
       const v = holdValueFor(s, {
         id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0, fileSpread: spreadAdj(s, r),
         own: { rate: R.r, growth: (k) => growthBelief(s, r, m, k, 0), maxT: N },
@@ -750,7 +812,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
-  const N = sellYears(s, m);
+  const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
   const sells = N !== null;
   const years = N ?? KEEP_YEARS;
   const saleCost = streetSaleCost(1_000_000, s) / 1_000_000;
@@ -763,7 +825,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   if (holds) {
     const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);
-    const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
+    const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
     const plan: PlanKind = sells ? (has("lease_up_sell") && (empty || !has("hold")) ? "lease_up_sell" : "hold") : (empty && has("lease_up_hold") ? "lease_up_hold" : "hold");
     if (P > 0) {
       const inputs = inputsOf(R, m, N, st, { exitCap: sells ? cap * 100 : undefined });
@@ -773,15 +835,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
 
   // REPOSITION: catch up the deferred maintenance, then the programmes the plant can still take, and re-let at the better grade
   if (repos) {
-    const ceil = condCeiling(rec, s.month);
-    let q = Math.max(v.condIdx, Math.min(CATCHUP_TO, ceil));
-    let spend = v.catchUp;
-    for (const p of PROGRAMS) {
-      const lift = PROGRAM_LIFT[p.id] ?? 0;
-      if (!(lift > 0) || q + lift > ceil + 1e-9) continue;
-      q += lift;
-      spend += programCost(rec, s, p);
-    }
+    const { q, spend } = repositionWork(s, rec, v.condIdx, v.catchUp);
     if (q > v.condIdx + 0.05) {
       const stabNew = noiYr(rec, s.econ, condGrade(q), true, q);
       if (stabNew > v.stabPre) {
@@ -789,7 +843,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
         const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + (v.roll?.flatGap ?? 0))) : 0;
         const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: m.edge.leaseRent * vac0 * stabNew / Math.max(1, v.stabPre) });
         const cap = exitCapOf(s, r, m, rec, v, q, years);
-        const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
+        const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
         if (P > 0) {
           const inputs = inputsOf(R, m, N, st, { exitCap: sells ? cap * 100 : undefined });
           out.push({ plan: "reposition", value: P, label: label("reposition", s, inputs), inputs });
@@ -868,7 +922,7 @@ export function firmLimit(s: GameState, parcels: ParcelTable | undefined, r: Riv
   }
   const tgt = inp.target / 100;
   const v = view ?? null;
-  const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(r)) : 0;
+  const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(s, r)) : 0;
   const rd = v && w > 0 ? (rdAt(v, w) + spreadAdj(s, r)) / 100 : tgt;
   return { max: p.value, plan: p, uw: { V: p.value * (1 + closingOf(o) + pointsOf(o) * w), r: tgt, rE: tgt, rd, w, g } };
 }

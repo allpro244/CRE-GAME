@@ -29,31 +29,33 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { capitalRow, ensureMinds, foundMind, founding, mindOf, retireAndLog, successorTeam, RETIRE_AGE, type Person, sourceOf, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
+import { capitalRow, ensureMinds, foundMind, founding, mindOf, retireAndLog, successorTeam, RETIRE_AGE, type Person, sourceOf, deedEndM, deedHeldM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource, type FirmMind } from "./firmMind";
+import { listWindDownPackage } from "./portfoliosale";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
-import { firmLimit, builderMargin } from "./plans";
+import { firmLimit, builderMargin, planValues, repositionWork } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
 import { coreFlowFactors, firstCloseMultiple, proRataFill, recordAndStreet, recordReturn, streetReturn, successorMultiple } from "./fundSize";
 import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle, DeedResult } from "./types";
-import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey } from "./types";
+import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, planSpec } from "./types";
 import { closeRecord, closeRecordMonth, deadRecordMonth, navOf, noteFlow, openRecord } from "./firmRecord";
 /** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
 export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, type RngChannel } from "./market";
-import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
+import { mergedTouched, DEV_MARGIN, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
-import { builderTarget, openingTrade, cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
+import { builderTarget, openingTrade, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_FLOORS_BY_USE, underwriteDevelopment, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor, streetInputs, noteResolved } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
+import { onSellerClock, openQuiet } from "./firmDeals";
 import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
 import { recordComp } from "./comps";
 import { programmeSf, queueSupplyProject, rescheduleSupplyProject, stallSupplyProject } from "./supply";
@@ -64,18 +66,17 @@ import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
-import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING, schemeUpkeep } from "./propmarket";
+import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { why } from "./why";
 import { beliefOf, PREMARKET_M } from "./beliefs";
 import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } from "./tax";
-import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth } from "./holderFloor";
+import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve } from "./holderFloor";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
-import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt } from "./rivalDebt";
 import {
-  paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
+  paramsFrom, siteFit, drawSheet, profilesForStyle, hash01, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait,
   type Params, type StyleRow, type Profile, type ProfileId, type Sheet,
 } from "./competitorTraits";
@@ -183,7 +184,6 @@ const STYLE: Record<RivalStyle, StyleRow & {
   appetite: number;       // how often they are in the market at all
   procyclical: number;    // how much the credit window moves that appetite
   maxLtv: number;         // where they stop, or refuse to
-  cashOut: number;        // how eagerly they refinance equity out in a boom
   classes: string[] | null;
   patience: number;       // how far above appraisal they will chase a deal
   /**
@@ -205,7 +205,7 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // Family money holds for a generation, not forever — estate planning, divorce, and
   // rebalancing put deeds on the tape. holdM: 0 used to mean "never sells",
   // and the century tape implied an 84-year average hold.
-  family:        { appetite: 0.30, procyclical: 0.5, maxLtv: 0.50, cashOut: 0.00, classes: null, patience: 1.02, holdM: 300, contra: 0.25, distressBias: 1.1 },
+  family:        { appetite: 0.30, procyclical: 0.5, maxLtv: 0.50, classes: null, patience: 1.02, holdM: 300, contra: 0.25, distressBias: 1.1 },
   // institutional money: steady, disciplined, buys stabilised income — in
   // every major class. Industrial is the largest single property type in the
   // core funds' own index, with apartments, office and retail behind it
@@ -214,11 +214,11 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // every let industrial building and shop to developers at their 10-14%
   // yields (F21, 2026-11-29: no core, REIT or foreign firm could enter the
   // room, so the best bid on a fully let building was ~60% of its appraisal).
-  core:          { appetite: 0.75, procyclical: 1.0, maxLtv: 0.65, cashOut: 0.20, classes: ["office", "multifamily", "industrial", "retail"], patience: 1.06, holdM: 168, contra: 0, distressBias: 0.7 },
+  core:          { appetite: 0.75, procyclical: 1.0, maxLtv: 0.65, classes: ["office", "multifamily", "industrial", "retail"], patience: 1.06, holdM: 168, contra: 0, distressBias: 0.7 },
   // the ones who win the last three years of every cycle and lose the next one
-  opportunistic: { appetite: 1.25, procyclical: 1.9, maxLtv: 0.88, cashOut: 0.85, classes: null, patience: 1.16, holdM: 72, contra: 0, distressBias: 1.4 },
+  opportunistic: { appetite: 1.25, procyclical: 1.9, maxLtv: 0.88, classes: null, patience: 1.16, holdM: 72, contra: 0, distressBias: 1.4 },
   // buys dirt and puts buildings on it; the city's growth is partly theirs
-  developer:     { appetite: 0.85, procyclical: 1.5, maxLtv: 0.78, cashOut: 0.55, classes: ["land", "industrial", "retail"], patience: 1.10, holdM: 120, contra: 0, distressBias: 0.9 },
+  developer:     { appetite: 0.85, procyclical: 1.5, maxLtv: 0.78, classes: ["land", "industrial", "retail"], patience: 1.10, holdM: 120, contra: 0, distressBias: 0.9 },
 
   // --- and the seven the street was missing ---------------------------------
 
@@ -226,35 +226,35 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // hold, and a merchant who is still holding a building at year four has made
   // a mistake and knows it. Buys land, almost nothing else.
   // holdM trimmed from 42→36 / 60→48 so the tape is not an 84-year average hold.
-  merchant:      { appetite: 0.55, procyclical: 1.7, maxLtv: 0.80, cashOut: 0.30, classes: ["land"], patience: 1.08, holdM: 36, contra: 0, distressBias: 0.6 },
+  merchant:      { appetite: 0.55, procyclical: 1.7, maxLtv: 0.80, classes: ["land"], patience: 1.08, holdM: 36, contra: 0, distressBias: 0.6 },
   // LOCAL PRIVATE EQUITY, on an IRR clock. Buy something tired, fix it, exit by
   // year five, because an IRR is a function of TIME and the fund has a life.
   // The clock is the whole personality: they will sell a good building into a
   // bad market because the deadline does not care what the market is doing.
-  pe:            { appetite: 1.05, procyclical: 1.4, maxLtv: 0.75, cashOut: 0.70, classes: null, patience: 1.12, holdM: 48, contra: 0, distressBias: 1.2 },
+  pe:            { appetite: 1.05, procyclical: 1.4, maxLtv: 0.75, classes: null, patience: 1.12, holdM: 48, contra: 0, distressBias: 1.2 },
   // LISTED REIT. Has to keep paying the dividend, which means it is never
   // out of the market and never truly patient — it must keep the yield up and
   // it cannot cut distributions without being punished for it.
   // [S: Nareit sector classification: industrial, retail, residential and office REITs; industrial is among the largest listed sectors]
-  reit:          { appetite: 0.95, procyclical: 1.1, maxLtv: 0.58, cashOut: 0.45, classes: ["office", "retail", "multifamily", "industrial"], patience: 1.05, holdM: 240, contra: 0, distressBias: 0.8 },
+  reit:          { appetite: 0.95, procyclical: 1.1, maxLtv: 0.58, classes: ["office", "retail", "multifamily", "industrial"], patience: 1.05, holdM: 240, contra: 0, distressBias: 0.8 },
   // VULTURE. Dormant in a boom and ravenous in a bust — the only firm on this
   // street whose appetite RISES as credit closes, which is what makes a
   // receiver's book contested even in the worst year.
   // contra was -1.6: the sign every reader (`+ contra × (1 − ci)`) takes as
   // "buys less when credit shuts". A vulture is the other way round.
-  vulture:       { appetite: 0.65, procyclical: 0.4, maxLtv: 0.60, cashOut: 0.20, classes: null, patience: 1.03, holdM: 96, contra: 1.6, distressBias: 2.6 },
+  vulture:       { appetite: 0.65, procyclical: 0.4, maxLtv: 0.60, classes: null, patience: 1.03, holdM: 96, contra: 1.6, distressBias: 2.6 },
   // OWNER-OCCUPIER. A company buying its own premises. It does not price the
   // building off a cap rate and it never sells, so every deed it takes leaves
   // the market permanently — which is exactly what a corporate headquarters
   // purchase does to a submarket's available stock.
-  owneruser:     { appetite: 0.35, procyclical: 0.7, maxLtv: 0.55, cashOut: 0.00, classes: ["office", "industrial"], patience: 1.20, holdM: 0, contra: 0.2, distressBias: 0.5 },
+  owneruser:     { appetite: 0.35, procyclical: 0.7, maxLtv: 0.55, classes: ["office", "industrial"], patience: 1.20, holdM: 0, contra: 0.2, distressBias: 0.5 },
   // Offshore capital repatriates on a long clock — not never.
   // [S: AFIRE International Investor Survey: industrial and multifamily the most-favoured US types for cross-border capital]
-  foreign:       { appetite: 0.50, procyclical: 1.3, maxLtv: 0.35, cashOut: 0.05, classes: ["office", "multifamily", "industrial"], patience: 1.28, holdM: 216, contra: 0, distressBias: 0.4 },
+  foreign:       { appetite: 0.50, procyclical: 1.3, maxLtv: 0.35, classes: ["office", "multifamily", "industrial"], patience: 1.28, holdM: 216, contra: 0, distressBias: 0.4 },
   // THE MILKER. Buys the worst stock at the worst prices and spends nothing on
   // it, which works for years and then does not. When the milking stops they
   // dump — a twelve-year hold, not a forever husk.
-  slumlord:      { appetite: 0.70, procyclical: 0.9, maxLtv: 0.72, cashOut: 0.60, classes: ["multifamily", "retail", "industrial"], patience: 0.96, holdM: 144, contra: 0.3, distressBias: 1.8 },
+  slumlord:      { appetite: 0.70, procyclical: 0.9, maxLtv: 0.72, classes: ["multifamily", "retail", "industrial"], patience: 0.96, holdM: 144, contra: 0.3, distressBias: 1.8 },
 };
 
 /** The style table, for modules that need to read a firm's temperament. */
@@ -765,8 +765,8 @@ export function minTicket(r: Rival): number {
 // raised their equity at the fund level and use their own account.
 //
 // What is NOT modelled: the investors' share of operating cash flow between
-// delivery and sale. A merchant holds 18-42 months (MERCHANT_MIN_LEASE_M,
-// MERCHANT_MAX_HOLD_M), mostly in lease-up; the whole of that cash stays with
+// delivery and sale. A merchant holds until it is let or its planned hold
+// (step 6.10, the own-book review), mostly in lease-up; the whole of that cash stays with
 // the sponsor, which overstates it by the investors' share of a thin number.
 /** [S~: an operating partner's share of JV equity is typically 5-10% (90/10 or 95/5 splits; JD Supra, "Real estate joint ventures: marriage of equity and expertise"; Lightstone, GP co-investment glossary).] */
 export const SPONSOR_COINVEST = 0.10;
@@ -1855,12 +1855,20 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
     void rrange(s, 0.45, 0.7, "rivals");   // the old band's draw, kept so the stream does not re-roll
     const bids = livingRivals(s).filter((r) => r.id !== j.firmId && !r.stressMs && paramsOf(r).build > 0)
       .map((r) => frameBid(s, r, j, rec)).filter((b) => b > 0).sort((a, b) => b - a);
-    const ask = Math.round(Math.max(landValue(rec, s.econ), bids[1] ?? bids[0] ?? 0) / 1000) * 1000;
+    const dirt = landValue(rec, s.econ);
+    const ask = Math.round(Math.max(dirt, bids[1] ?? bids[0] ?? 0) / 1000) * 1000;
     if (ask <= 0) continue;
     const relist = j.listedM !== undefined;
     j.listedM = s.month;
+    // THE RECEIVER'S LISTING RUNS A LISTING TERM (step 6.09): it is an
+    // ordinary brokerage engagement, LISTING_TERM_M, not a random 8-16 months.
+    // A frame that does not sell comes back after 24 months (above), cheaper.
+    void rrange(s, 8, 16, "rivals");   // the old term's draw, kept so the stream does not re-roll
     s.listings.push({
-      bbl: j.bbl, ask, listedM: s.month, expiresM: s.month + Math.round(rrange(s, 8, 16, "rivals")), distress: true,
+      bbl: j.bbl, ask, listedM: s.month, expiresM: s.month + LISTING_TERM_M, distress: true,
+      // ITS FLOOR IS THE DIRT (step 5 P1) [D]: the site it can always sell as a
+      // lot, under which it relists rather than sells (the ask's own floor above)
+      reserve: Math.min(ask, Math.round(dirt / 1000) * 1000),
       halfBuilt: { use: j.use, sf: j.sf, floors: j.floors, progress, costToComplete: Math.max(0, (j.cost ?? 0) - sunk) },
     });
     s.news.unshift({
@@ -1976,6 +1984,7 @@ function rosterFor(s: GameState): typeof FIRMS {
       field.push({
         name: f.name, style: f.style,
         equity: Math.round(firstCloseOf(s) / 100_000) * 100_000,
+        // (the firm reseeds it at its own place in its kind's range: initRivals, foundingLtv)
         ltv: +(STYLE[f.style].maxLtv * 0.9).toFixed(3),
       });
     }
@@ -2013,9 +2022,14 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       cash: 0, bbls: [], debt: 0, targetLtv: f.ltv, bornM: 0, basis: 0,
     };
     seatProfile(s, r, cast[i]);
+    // ITS LEVERAGE IS ITS OWN PLACE IN ITS KIND OF MONEY'S RANGE (step 6.13,
+    // D11; foundingLtv), not the roster's hand-dealt figure: Harbor Point
+    // Partners, a core fund, was dealt 0.52 against an open-end core fund's
+    // 35% ceiling. The opening book is levered at it (openingLoan below).
+    r.targetLtv = foundingLtv(s, r);
     // Its leverage appetite covers the book it opens with: a firm seeded at
     // its own covenant would breach on the first mark.
-    r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, f.ltv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
+    r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, r.targetLtv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
     const builder = paramsOf(r).build >= 0.9;
     // Builders keep serious dry powder. A land bank without cash cannot break
     // ground — measured after the first land-bank pass: firms held 7–14 lots
@@ -2085,7 +2099,7 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       bookFit += Math.min(1, fitOf(s, parcels, r, rec) / 1.4);
       if (bookFit < 1) continue;
       bookFit -= 1;
-      const { debt: sized, noi } = openingLoan(s, rec, v, f.ltv);
+      const { debt: sized, noi } = openingLoan(s, rec, v, r.targetLtv);
       const equityIn = v - sized;
       if (equityIn > spend) { if (spend < f.equity * 0.08) break; else continue; }
       taken.add(bbl);
@@ -2210,8 +2224,7 @@ function dealtRivals(s: GameState, parcels: ParcelTable, bbls: string[]): Rival[
       seatProfile(s, r, PROFILE_OF[castProfile(s, r, kind, sectors[i], cast)]);
       if (kind === "reit_listed" || kind === "reit_nontraded") r.classes = [sectors[i]];
       // its leverage: its own place in its kind's range, as its mind reads it (firmMind.ts foundMind)
-      const ltv = capitalRow(kind).ltv;
-      r.targetLtv = +(ltv[0] + (ltv[1] - ltv[0]) * founding(s, r.id, "ltv")).toFixed(3);
+      r.targetLtv = foundingLtv(s, r);
       // ...and its appetite covers the book it opens with, as on today's opening (initRivals)
       r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, r.targetLtv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
       firms.push(r);
@@ -2352,9 +2365,6 @@ export function settleOpeningLeverage(s: GameState, parcels: ParcelTable) {
     const ltv = m.aum > 0 ? r.debt / m.aum : 0;
     if (ltv + 0.05 > 0.5) r.rules = (r.rules ?? []).filter((x) => x !== "neverAbove50");
     r.sheet.leverage = Math.max(r.sheet.leverage, invTrait(Math.min(0.95, ltv + 0.05), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]) + 1);
-    // Every firm opens the game with a plan.
-    const pr = paramsOf(r);
-    reviewThesis(s, parcels, r, { maxLtv: pr.maxLtv, lev: ltv, classes: pr.classes, builds: pr.build > 0 });
     r.rateYr = s.econ.indexRate;
   }
 }
@@ -2388,6 +2398,11 @@ const GRADES: Condition[] = ["worn", "standard", "good"];
  * down one. Neither of them changes when it was built.
  */
 export function assetGrade(r: Rival, rec: ParcelRecord): Condition {
+  // A BUILDING IT REPOSITIONED carries the condition the work left it in,
+  // worn and kept up with the book since (step 6.19, r.cond); the notch below
+  // is for the rest of the book.
+  const own = r.cond?.[rec.bbl];
+  if (own) return own.grade;
   const base = initialCondition(rec);
   const c = r.condIdx ?? 0.8;
   // RECENTRED ON WHAT THE INDEX ACTUALLY DOES. Measured over a hundred and
@@ -2400,6 +2415,22 @@ export function assetGrade(r: Rival, rec: ParcelRecord): Condition {
   const notch = c > 0.88 ? 1 : c > 0.70 ? 0 : -1;
   const i = Math.max(0, Math.min(2, GRADES.indexOf(base) + notch));
   return GRADES[i];
+}
+
+/**
+ * THE CONDITION INDEX OF ONE OF ITS BUILDINGS, as its owner reads it (step
+ * 6.19): a repositioned building's own (r.cond: what the work left, moved
+ * since with the book's wear and upkeep), else the building's age read at the
+ * grade the firm's care gives it (initialCondIdx, as dealView reads a
+ * building whose grade is known) [D].
+ */
+export function deedCondIdx(s: GameState, r: Rival, rec: ParcelRecord): number {
+  const own = r.cond?.[rec.bbl];
+  if (own) return condNow(s, r, rec, own);
+  return initialCondIdx(rec, s.month, assetGrade(r, rec));
+}
+function condNow(s: GameState, r: Rival, rec: ParcelRecord, own: { q: number; c0: number }): number {
+  return Math.max(0.20, Math.min(condCeiling(rec, s.month), own.q + (r.condIdx ?? own.c0) - own.c0));
 }
 
 /**
@@ -2624,31 +2655,36 @@ export const styleParams = (style: RivalStyle): Params => BASE[style];
  * unchanged. Every decision site in this file goes through here.
  */
 /**
- * THE CUSHION A DISCIPLINED FIRM KEEPS UNDER ITS LEVERAGE LIMIT (Discipline
- * 100 -> ten points), for the year the marks fall: no deal takes the firm
- * past maxLtv less this (propmarket.ts bidRound, rivalBuys).
+ * THE LEVERAGE ITS MANDATE ALLOWS AND AIMS AT (step 6.13): its kind of
+ * money's ceiling (mind.ltvMax, the CAPITAL rows' top [S: NCREIF/ODCE
+ * leverage limits, REIT and fund LPA caps, firmMind.ts]) and its own target
+ * in the row (mind.ltvTarget). Every firm-debt read goes through these: the
+ * covenant a deal is tested against, the line's wall, the refinance's
+ * sizing, the quarter's mandate test. The style's maxLtv and the cushion a
+ * Discipline number kept under it are gone: an LPA states its leverage cap
+ * and its target, not a cushion under the cap.
  */
-export function disciplineCushion(r: Rival): number {
-  return r.sheet ? 0.10 * r.sheet.discipline / 100 : 0;
+export const ltvCeiling = (s: Pick<GameState, "seed" | "month">, r: Rival): number => mindOf(s, r).ltvMax;
+export const ltvAim = (s: Pick<GameState, "seed" | "month">, r: Rival): number => mindOf(s, r).ltvTarget;
+/**
+ * THE LEVERAGE A FIRM PUTS ON A DEAL: its mandate's target (step 6.13). A
+ * fund levers each acquisition to its target and runs the book under its cap
+ * [S~: fund documents state a target and a maximum loan-to-value; managers
+ * finance deals at the target]. It was min(target, style maxLtv less a
+ * Discipline cushion), on a target seeded at 0.9 x the style's cap.
+ */
+export function dealLtvCap(s: Pick<GameState, "seed" | "month">, r: Rival): number {
+  return Math.max(0, Math.min(ltvAim(s, r), ltvCeiling(s, r)));
 }
 /**
- * THE LEVERAGE A FIRM PUTS ON A DEAL (2026-11-30): its target, but never over
- * the ceiling its own discipline keeps (maxLtv less disciplineCushion). The
- * deal's loan was sized at min(target, maxLtv) while the same firm's
- * covenant test refused any deal that left it over maxLtv less the cushion,
- * two answers to how levered the firm runs. Twelve of 76 firms at month 12
- * of seed 12007 have a target over that ceiling (Harbor Point Partners, a
- * core fund, 0.52 against 0.49; Calloway & Reed, a family house, 0.32
- * against 0.314): a firm with a light book can never pass the test on a deal
- * levered at its target, so it valued the player's let buildings at or over
- * appraisal, could fund them, and never bid (seed 12007, the player's let
- * buildings marketed at month 6: at month 12, 27 core/REIT/family firm-
- * building pairs failed only this test; 14 after, each a firm whose own
- * book is already over its ceiling, which this does not change).
+ * WHERE A NEW FIRM'S LEVERAGE STARTS (step 6.13, D11): its own place in its
+ * kind of money's range, the founding draw its mind reads (firmMind.ts
+ * foundMind: hashed, no stream). It was 0.9 x its style's cap, so a core
+ * fund opened at 0.585 against an open-end core fund's 35% ceiling.
  */
-export function dealLtvCap(r: Rival): number {
-  const st = paramsOf(r);
-  return Math.max(0, Math.min(r.targetLtv ?? st.maxLtv, st.maxLtv - disciplineCushion(r)));
+export function foundingLtv(s: Pick<GameState, "seed">, r: Rival): number {
+  const ltv = capitalRow(sourceOf(r)).ltv;
+  return +(ltv[0] + (ltv[1] - ltv[0]) * founding(s, r.id, "ltv")).toFixed(3);
 }
 export function paramsOf(r: Rival): Params {
   return paramsFrom(r.sheet, r.rules, BASE[r.style]);
@@ -2690,10 +2726,7 @@ export function fitOf(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelR
   // the districts where your book is — two or more of your buildings, in a
   // year your net worth rose — because that is where somebody is making money.
   const copy = r.quirks?.includes("copycat") && playerHotDistricts(s, parcels).has(rec.district) ? 1.3 : 1;
-  // THE PLAN (strategy.ts): focus on its thesis's class and district, the
-  // block an assembler is buying toward, or nothing while it pays down debt.
-  const plan = thesisFit(r, { cls: land ? "land" : rec.class, district: rec.district, block: rec.block, distress });
-  return plan * feud * copy * siteFit(r.sheet, r.rules, r.quirks, {
+  return feud * copy * siteFit(r.sheet, r.rules, r.quirks, {
     cls: land ? "land" : rec.class,
     loc: Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100)),
     sf: land ? rec.lotArea : rec.bldgArea,
@@ -2873,46 +2906,6 @@ export function poachForBuildToSuit(
 }
 
 /**
- * THE CONVERTER (COMPETITORS_PLAN.md §3.1 #9). Once a year a firm that buys
- * tired office to fix looks at its own office book for a shell the market has
- * given up on — under two-thirds let — that the zoning lets become housing,
- * and prices the conversion on the same desk the player's reuse uses
- * (`planReuseAt`), with the shell at its own mark as the opportunity cost. It
- * converts only what clears the hurdle and what it can fund: the first equity
- * draw out of cash and line, inside its own job limit. One a year at most.
- */
-export function tickRivalConversions(s: GameState, parcels: ParcelTable) {
-  if (s.month % 12 !== 3) return;
-  for (const r of livingRivals(s)) {
-    const sh = r.sheet;
-    if (!sh || r.stressMs) continue;
-    if (r.profile !== "converter" && !(sh.renovation >= 85 && sh.office >= 70)) continue;
-    const live = (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length;
-    if (live >= Math.max(1, paramsOf(r).jobs)) continue;
-    let pick: { bbl: string; rec: ParcelRecord; plan: DevPlan } | null = null;
-    for (const bbl of r.bbls) {
-      if ((s.cityJobs ?? []).some((j) => j.bbl === bbl) || s.landmarks?.[bbl] !== undefined) continue;
-      if (s.merged?.[bbl]) continue;   // folded into an assembled site (see startOwnJob)
-      const rec = resolveRec(parcels, s, bbl);
-      if (!rec || rec.class !== "office" || !rec.bldgArea) continue;
-      const m = markAsset(s, r, rec);
-      if ((m.occ ?? 1) >= 0.66) continue;
-      if (reuseZoneBar(s, parcels, bbl, "multifamily")) continue;
-      const plan = planReuseAt(s, parcels, bbl, m.v, "multifamily");
-      if (!plan || !(plan.hurdleRatio >= 1)) continue;
-      if (!pick || plan.hurdleRatio > pick.plan.hurdleRatio) pick = { bbl, rec, plan };
-    }
-    if (!pick) continue;
-    const need = Math.round(pick.plan.equity * 0.40 * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
-    const draw = lineDrawFor(s, parcels, r, need);
-    if (r.cash + draw < need) continue;
-    drawLine(s, r, draw);
-    breakGround(s, parcels, r, pick.bbl, pick.rec, "multifamily", pick.plan, true, true);
-    observe(s, r, sheetOf(r), ["renovation", "office"], 0.15);
-  }
-}
-
-/**
  * THE FAMILY KEEPS THE BUILDINGS (COMPETITORS_PLAN.md §5a, the bridge). A
  * family, private operator or holding developer whose founders have all
  * retired, and whose heirs will not carry the business on (corporate.ts
@@ -2988,7 +2981,8 @@ export function boughtLastYear(r: Rival, month: number): number {
 
 /**
  * HOW MANY MORE DEALS THE FIRM CAN TAKE ON NOW (2026-11-29, F21 capital).
- * Its year's count (competitorTraits.ts dealsPerYear) was the only test, on
+ * Its year's count (then competitorTraits.ts dealsPerYear, a style's count;
+ * since step 6.08 the closings its own team can do, Rival.team) was the only test, on
  * a rolling twelve months, and a deal closed the month it was won — so a
  * team that digests six deals a year could close five in a quarter and then
  * sit out the rest of the year. Measured (seed 12007, the player idle,
@@ -3054,7 +3048,8 @@ function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string, inHand?:
 
 /**
  * WHAT THE ACQUISITION TEAM HAS ON in month `at` (dealRoom, packageRoom):
- * its year's count `n`, the deals it works at once (`slots`, a quarter of a
+ * its year's count `n` (the whole closings its team can do in a year,
+ * Rival.team N, step 6.08), the deals it works at once (`slots`, a quarter of a
  * year's), the deeds it took in the twelve months to `at` (`yr`) and the
  * deeds still in its hands then (`recent`): a single deal for DEAL_WORK_M
  * from its deed, a package's deeds until its work is done (notePackage).
@@ -3062,8 +3057,7 @@ function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string, inHand?:
  * ...AND EVERY DEAL IT HAS IN HAND (2026-11-30, dealsInHand). A signed deal
  * is the team's from the signature: the diligence and the closing are the
  * work. Counted only once the deed was stamped, a contract left its slot
- * free until the round, so a firm that signed at its number on a listing
- * (actions.ts buyListing, li.final) or under contract on your building
+ * free until the round, so a firm under contract on your building
  * (acceptBid, sale.offer.contract) could fill the slot on the tape in
  * between and close one deal over its quarter — and the closing paths
  * (rivalBuys' named buyer, rivalCanClose) did not ask. A live bid or
@@ -3072,7 +3066,9 @@ function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string, inHand?:
  * `recent` whatever `at` is; `exceptBbl` is the deed being asked about.
  */
 function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month, inHandBy?: Map<string, number>): { n: number; slots: number; yr: number; recent: number } {
-  const n = dealsPerYear(r.sheet!);
+  // A deal is closed or not: N is the team's rate (6.5 a professional), its
+  // year's count the whole closings inside it [M].
+  const staff = staffOf(s, r), n = Math.floor(staff.N);
   let yr = 0, recent = 0;
   for (const d of dealLog(r)) {
     if (at - d.m < 12) yr++;
@@ -3083,27 +3079,18 @@ function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month, inHa
   if (inHandBy && memoCheck.on && inHand !== dealsInHand(s, r, exceptBbl).length) {
     throw new Error(`MEMO_CHECK inHandCounts ${r.id} month ${s.month}: room counted ${inHand}, the firm's own ${dealsInHand(s, r, exceptBbl).length}`);
   }
-  return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + inHand, recent: recent + inHand };
-}
-/**
- * The places that free up in the firm's team between now and the month a
- * deal on `bbl` would close (closesAt): deals it has held that roll out of
- * its year or its quarter by then. The month's tape assignment (propmarket.ts
- * pursuits) counts its room at the month's start; a deed that closes later
- * has that room and these places too.
- */
-export function roomFreedByClose(s: GameState, r: Rival, bbl: string): number {
-  if (!r.sheet) return 0;
-  const at = closesAt(s, bbl);
-  return at > s.month ? Math.max(0, roomAt(s, r, at, bbl) - roomAt(s, r, s.month, bbl)) : 0;
+  return { n, slots: staff.slots, yr: yr + inHand, recent: recent + inHand };
 }
 /**
  * THE DEALS A FIRM HAS IN HAND, other than the one on `exceptBbl`: its
  * standing offer, live bid or signed contract on each of your buildings (at
- * the highest of its numbers there), and each number of its that beat your
- * best and final on a listing, which closes at the month's round. Each holds
- * the cheque its closing will write (contractedEquity) and a place in the
- * firm's team (teamLoad) until it closes or lapses.
+ * the highest of its numbers there). Each holds the cheque its closing will
+ * write (contractedEquity) and a place in the firm's team (teamLoad) until it
+ * closes or lapses: you can take any of them between the months, so the firm
+ * must be able to close it at any moment. A firm's standing offer on a
+ * listing on the tape holds neither (step 5 PR12b): the seller answers those
+ * only at the month's review, and the review's settle (firmDeals.ts) keeps
+ * for each firm only the accepts its places and its equity carry.
  */
 function dealsInHand(s: GameState, r: Rival, exceptBbl?: string): { bbl: string; price: number }[] {
   const out: { bbl: string; price: number }[] = [];
@@ -3111,11 +3098,6 @@ function dealsInHand(s: GameState, r: Rival, exceptBbl?: string): { bbl: string;
     if (h.bbl === exceptBbl) continue;
     const price = handPrice(h, r.id);
     if (price > 0) out.push({ bbl: h.bbl, price });
-  }
-  for (const li of s.listings ?? []) {
-    const f = li.final;
-    if (!f || f.firmId !== r.id || !finalInHand(s, li, exceptBbl)) continue;
-    out.push({ bbl: li.bbl, price: f.px! });
   }
   return out;
 }
@@ -3126,18 +3108,13 @@ function handPrice(h: Holding, id: string): number {
   for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId === id) price = Math.max(price, b.price);
   return price;
 }
-/** A number that beat your best and final on a listing, still to close at the month's round (other than on `exceptBbl`). */
-function finalInHand(s: GameState, li: Listing, exceptBbl?: string): boolean {
-  const f = li.final;
-  return !!f && f.px !== undefined && f.lost !== undefined && li.bbl !== exceptBbl && !(f.m < s.month - 1);
-}
 /**
  * EVERY FIRM'S DEALS IN HAND AT ONCE (competitor rebuild step 6.01, perf):
  * dealsInHand's count for each firm, other than on `exceptBbl`, off one walk
- * of your desks and the tape. A round asks every firm in town for its team's
+ * of your desks. A round asks every firm in town for its team's
  * room (propmarket.ts bidRound, landBidRound), and each ask walked both
  * again. Each count is the one dealsInHand gives (the same two tests), while
- * nothing between the walk and the asks writes a bid, an offer or a final.
+ * nothing between the walk and the asks writes a bid or an offer.
  */
 export function inHandCounts(s: GameState, exceptBbl?: string): Map<string, number> {
   const out = new Map<string, number>();
@@ -3148,10 +3125,6 @@ export function inHandCounts(s: GameState, exceptBbl?: string): Map<string, numb
     if (h.sale?.offer?.firmId !== undefined) ids.add(h.sale.offer.firmId);
     for (const b of h.sale?.bids ?? []) if (!b.dropped && b.firmId !== undefined) ids.add(b.firmId);
     for (const id of ids) if (handPrice(h, id) > 0) add(id);
-  }
-  for (const li of s.listings ?? []) {
-    const id = li.final?.firmId;
-    if (id !== undefined && finalInHand(s, li, exceptBbl)) add(id);
   }
   return out;
 }
@@ -3180,9 +3153,9 @@ export function packageRoom(s: GameState, r: Rival, k: number): boolean {
 }
 
 /** A package's deeds stay in the team's hands until it has worked them all, `slots` at a time over DEAL_WORK_M each (packageRoom). Mutates the firm. */
-export function notePackage(r: Rival, bbls: string[], month: number): void {
+export function notePackage(s: GameState, r: Rival, bbls: string[], month: number): void {
   if (!r.sheet || !bbls.length) return;
-  const to = month + DEAL_WORK_M * Math.ceil(bbls.length / Math.ceil(dealsPerYear(r.sheet) * DEAL_WORK_M / 12));
+  const to = month + DEAL_WORK_M * Math.ceil(bbls.length / staffOf(s, r).slots);
   for (const d of (r.deals ??= dealLog(r))) if (d.m === month && bbls.includes(d.bbl)) d.to = to;
 }
 
@@ -3243,8 +3216,9 @@ export interface Team {
  * else its smallest ticket, each net of its target leverage. Sales: its book
  * over its hold, or over the years its fund has left.
  *
- * Read only in this step: nothing in the engine reads it yet (dealsPerYear
- * still sizes teamLoad), and builders keep their own rules until step 7.
+ * The engine staffs a sheeted firm with it (sizeTeam, step 6.08): its N
+ * and slots are the team's room (teamLoad). Builders keep their own rules
+ * until step 7.
  */
 export function teamOf(s: GameState, r: Rival): Team {
   const m = mindOf(s, r);
@@ -3276,6 +3250,44 @@ export function teamOf(s: GameState, r: Rival): Team {
     L: Math.ceil(N * LOOKS_PER_CLOSE / 12),
     am: Math.ceil(n / ASSETS_PER_AM),
   };
+}
+
+/** The team a firm has (Rival.team). */
+export type Staff = NonNullable<Rival["team"]>;
+const staffFrom = (s: GameState, t: Team): Staff => ({ acq: t.acq, N: t.N, slots: t.slots, L: t.L, sizedM: s.month });
+/**
+ * STAFF THE FIRM TO ITS PLAN (step 6.08): its team becomes what teamOf says
+ * the plan needs now. At founding, each January and at a fund close
+ * (ensureTeams, closeSponsorFund); between those the team it has is the one
+ * it hired, so a firm that grows mid-year stretches its people until
+ * January: the hiring lag, with no constant for it [D: firms set headcount
+ * in the annual budget, S~]. Mutates the firm.
+ */
+export function sizeTeam(s: GameState, r: Rival): Staff {
+  return (r.team = staffFrom(s, teamOf(s, r)));
+}
+/**
+ * THE TEAM A FIRM HAS: as staffed (Rival.team), else, for a firm not yet
+ * staffed (founded since its month's tick, or from a save before 6.08), the
+ * one its plan calls for now. Pure: a read never staffs it, so what a card
+ * shows cannot change what the month does.
+ */
+export function staffOf(s: GameState, r: Rival): Staff {
+  return r.team ?? staffFrom(s, teamOf(s, r));
+}
+/**
+ * EVERY SHEETED FIRM STAFFED: one with no team yet (founded this month, or a
+ * save from before 6.08), and every one in January (month 0 is January).
+ * On the book's latest mark (r.aum: the month's tick, or firstListings'
+ * opening marks), so the team is sized on what the book is worth. Builders without a sheet keep
+ * their own rules until step 7. Mutates the firms.
+ */
+export function ensureTeams(s: GameState): void {
+  const jan = s.month % 12 === 0;
+  for (const r of livingRivals(s)) {
+    if (!r.sheet) continue;
+    if (!r.team || (jan && r.team.sizedM !== s.month)) sizeTeam(s, r);
+  }
 }
 
 /**
@@ -3451,11 +3463,6 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
     }
   }
 
-  // the bricks
-  if (r.condIdx === undefined) r.condIdx = 0.72;
-  // Buildings age faster than anyone budgets for, which is why 'well kept'
-  // tops out just short of new rather than at it.
-  r.condIdx -= 0.0024;
   const aum = r.aum ?? 0;
   // LEASING BEFORE BRICKS when the book is behind the market. Capex alone
   // could not fill empty floors — Wrenfield's century tutorial was a giant
@@ -3467,18 +3474,70 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
     const leaseSpend = Math.round((0.0018 * aum * care.lease * Math.min(1.2, lag / 0.08)) / 12);
     if (leaseSpend > 0 && r.cash > leaseSpend * 4) { r.cash -= leaseSpend; mleg(s, rk(r), "cash", -leaseSpend, "leasing", "x:brokers"); noteRivalOpex(r, "leasing", leaseSpend); }
   }
-  // a capital plan is roughly 30bps of gross assets a year, and it is the
-  // first line cut when a firm is short
-  const want = Math.round((0.003 * aum * care.capex) / 12);
-  if (want > 0 && r.cash > want * 6 && !r.stressMs) {
-    r.cash -= want;
-    mleg(s, rk(r), "cash", -want, "capex", "x:contractors");
-    noteRivalOpex(r, "capex", want);
-    r.capexYr = (r.capexYr ?? 0) + want;
-    r.condIdx += 0.0026 * care.capex;
+  // THE BRICKS: THE CAPITAL PLAN IT BID WITH (competitor rebuild step 6.18).
+  // Every building wears at the player's rate (value.ts condWear: its class,
+  // its age, how well it was built) and the plan that holds the line costs
+  // CAP_PLAN_RATE of its value a year scaled by that wear (capPlanBillMo,
+  // which is the `cx` upkeepOf deducts when a firm prices a building to buy:
+  // one rulebook, so it spends what it underwrote). The firm's book carries
+  // one condition, so the wear and the ceiling are its buildings', weighted by
+  // value. Funded, the plan lifts the book by the Fund plan's multiple of the
+  // wear (OPS_PLAN), as it does a player's building; it is the first line cut
+  // when neither the account nor the line can pay this month's bill (the
+  // player's rule, leasing.ts), and only then. It was a firm-wide 0.0024 a
+  // month, 0.003 of AUM a year times a style's CARE.capex, a 0.0026 lift and
+  // a six-months-of-bill cash test [none sourced].
+  if (r.condIdx === undefined) r.condIdx = 0.72;
+  const fund = planSpec(1);
+  let wV = 0, wear = 0, ceil = 0, bill = 0;
+  for (const bbl of r.bbls) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+    const v = Math.max(0, markAsset(s, r, rec).v);
+    const w = condWear(rec, s.month);
+    bill += capPlanBillMo(v, w, fund.mult);
+    wV += v; wear += v * w; ceil += v * condCeiling(rec, s.month);
   }
-  r.condIdx = Math.max(0.3, Math.min(0.97, r.condIdx));
+  if (wV > 0) {
+    wear /= wV; ceil /= wV;
+    r.condIdx -= wear;
+    const draw = bill > 0 ? lineDrawFor(s, parcels, r, bill) : 0;
+    if (bill > 0 && r.cash + draw >= bill) {
+      drawLine(s, r, draw);
+      r.cash -= bill;
+      mleg(s, rk(r), "cash", -bill, "capex", "x:contractors");
+      noteRivalOpex(r, "capex", bill);
+      r.capexYr = (r.capexYr ?? 0) + bill;
+      r.condIdx += wear * fund.lift;
+    }
+    r.condIdx = Math.max(0.20, Math.min(ceil, r.condIdx));
+  }
   if (s.month % 12 === 0) r.capexYr = 0;
+  // REPOSITIONING DONE (step 6.19): the work it commissioned delivers its
+  // condition the month it completes (as a player's programme does, dev.ts
+  // tickPrograms), and from then the building wears and is kept up with the
+  // book; each repositioned building's grade is read afresh.
+  if (r.works) {
+    for (const bbl of Object.keys(r.works)) {
+      const w = r.works[bbl];
+      if (s.month < w.doneM) continue;
+      delete r.works[bbl];
+      const rec = resolveRec(parcels, s, bbl);
+      if (!rec || !r.bbls.includes(bbl)) continue;
+      const q = Math.min(condCeiling(rec, s.month), w.q);
+      (r.cond ??= {})[bbl] = { grade: condGrade(q), m: s.month, q, c0: r.condIdx ?? 0.72 };
+      logFirm(s, r, "build", `Finished repositioning ${rec.address}: now ${condGrade(q)}`, bbl, w.cost);
+    }
+  }
+  if (r.cond) {
+    for (const bbl of Object.keys(r.cond)) {
+      const rec = resolveRec(parcels, s, bbl);
+      if (!rec) { delete r.cond[bbl]; continue; }
+      const g = condGrade(condNow(s, r, rec, r.cond[bbl]));
+      // the notch's floor: a run-down building reads worn, as the notch reads it (GRADES)
+      r.cond[bbl].grade = g === "obsolete" ? "worn" : g;
+    }
+  }
 }
 
 /**
@@ -3561,15 +3620,6 @@ export function firmSeats(s: GameState): number {
   return firmCeiling(s) - live;
 }
 
-export const MERCHANT_MIN_LEASE_M = 18;
-export const MERCHANT_MAX_HOLD_M = 42;
-export function merchantExitReady(r: Rival, bbl: string, month: number): boolean {
-  const sells = r.sheet ? !!r.rules?.includes("alwaysSellsAtDelivery") : r.style === "merchant";
-  if (!sells || r.deliveredM?.[bbl] === undefined) return false;
-  const held = month - (r.deliveredM[bbl] ?? month);
-  return held >= MERCHANT_MIN_LEASE_M
-    && ((r.occ ?? 0) >= 0.80 || held >= MERCHANT_MAX_HOLD_M);
-}
 
 /**
  * How much competing money is in the room for a deal today.
@@ -4196,8 +4246,16 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
     const dry = Math.max(0, freeCash(s, parcels, r)) + Math.max(0, r.uncalled ?? 0);
-    if (dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
-    const own = OWN_POOLS[sourceOf(r)] ?? [];
+    // A CLOSED-END SPONSOR GOES BACK ON THE ROAD IN TIME (step 6.21): when its
+    // powder is down to the successor clause's share, or RAISE_M before its
+    // investment period ends, so the next fund closes as this one stops
+    // investing [D: RAISE_M, the months a raise takes (S~ Preqin); the LPA's
+    // successor-fund clause allows a raise once the period has ended].
+    const hz = horizonOf(s, r);
+    const late = hz.kind === "closed_end" && s.month >= hz.investEndM - RAISE_M;
+    if (!late && dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
+    // keyed on the money the firm is (its mind's capital)
+    const own = OWN_POOLS[mindOf(s, r).capital] ?? [];
     const band = rivalBand(s, r);
     const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
     // A FIRM THAT IS THE MONEY takes this year's allocation from every pool
@@ -4237,10 +4295,10 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     // commitments or its investment period has ended [S: ILPA Principles 3.0
     // (2019); Proskauer, "Successor Funds" (2021)] — the same 25% the trigger
     // uses, read off the fund's own ledger (fundDeployed), and the same
-    // period the player's vehicle runs (fund.ts FUND_INVEST_M, ended early by
+    // period its own agreement writes (the mind's investEndM, ended early by
     // its LPs' review, rivalPeriodOpen). A firm with no ledger — the opening
     // roster, mid-life and fully invested — has only the firm's own test.
-    if (r.uncalled !== undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0
+    if (!late && r.uncalled !== undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0
       && rivalPeriodOpen(s, r) && r.fundDeployed < (1 - SUCCESSOR_DRY_SHARE) * r.fundSize!) continue;
     if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
@@ -4364,6 +4422,8 @@ function closeSponsorFund(s: GameState, r: Rival, equity: number, target: number
   // RETIRE_AGE goes now, and a lead's going restarts the sequence (step 9.10)
   retireAndLog(s, r);
   blockedJunior(s, r);
+  // A new fund staffs to its own plan (step 6.08): the money to put out is the new fund's.
+  if (r.sheet) sizeTeam(s, r);
   milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
   logFirm(s, r, "event", `Closed Fund ${r.funds} at ${money(equity)}, ${Math.round(100 * equity / target)}% of its ${money(target)} target`);
   s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
@@ -4415,7 +4475,7 @@ export const OWN_POOLS: Partial<Record<CapitalSource, OwnPool[]>> = {
 };
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
 export const SUCCESSOR_DRY_SHARE = 0.25;
-/** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */
+/** Share of a fund's commitments held back uncalled: a successor's, a first close's (maybeNewFirm), a land fund's and a capital wave's (step 6.21). [S: 30-50% reserve practice for closed-end vehicles; the midpoint.] */
 const SUCCESSOR_RESERVE = 0.40;
 
 /** The median loan-to-value the living firms of a style carry, if three or more of them hold buildings. */
@@ -4591,14 +4651,16 @@ function maybeNewFirm(s: GameState) {
    * killed, to a 2.0-year-old. Age was the whole difference, and the model
    * had the capital structure of a young fund exactly backwards.
    *
-   * The reserve share is a shape parameter calibrated to practice, stated as
-   * such: closed-end vehicles hold back 30-50% of commitments for follow-ons
-   * and contingencies. It is drawn once at the raise, so no two funds carry
-   * the same cushion, and it can only fall — capital calls burn it and
-   * nothing refills it. When it is gone the firm is exactly where every firm
+   * The reserve share is practice: closed-end vehicles hold back 30-50% of
+   * commitments for follow-ons and contingencies, and every fund here holds
+   * back the middle of it (SUCCESSOR_RESERVE, step 6.21; it was a draw). It
+   * can only fall — capital calls burn it and nothing refills it. When it is gone the firm is exactly where every firm
    * was before this existed.
    */
-  const uncalled = Math.round(equity * rrange(s, 0.30, 0.50, "rivals"));
+  // the successor's share held back (SUCCESSOR_RESERVE, step 6.21); the old
+  // draw is kept so the stream does not re-roll
+  void rrange(s, 0.30, 0.50, "rivals");
+  const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   // Cash is what has been CALLED. Uncalled is the reserve the LPs signed for —
   // it becomes cash only through callCapital. Handing both as spendable money
   // made every new fund 30–50% overcapitalised on day one.
@@ -4636,7 +4698,8 @@ function maybeNewFirm(s: GameState) {
     if (founder?.carry?.fc) born.fc = founder.carry.fc;
     if (founder?.carry?.lenderRel) born.lenderRel = { ...founder.carry.lenderRel };
     if (founder?.carry?.creditRec) born.creditRec = { ...founder.carry.creditRec };
-    born.targetLtv = Math.min(born.targetLtv, +(paramsOf(born).maxLtv * 0.9).toFixed(2));
+    // its own place in its kind of money's range (step 6.13, D11), not its peers' median under 0.9 x its style's cap
+    born.targetLtv = foundingLtv(s, born);
     const inst = equity - (from.local ?? 0);
     const savers = Math.round(from.savers);
     why(s, {
@@ -4680,7 +4743,7 @@ const FOREIGN_FUNDS = [
  * (EQUITY_PREMIUM.foreign, 4.5 points) is the one offshore money really
  * accepts, so they win what they bid on and the cap reads off their prints.
  * When the wave turns their investors call it home: every one of their deeds
- * goes to the tape against that deadline (the fund-life path below).
+ * goes to the tape against that deadline, paced as a fund at term (windDown).
  * Its own money, not the city's pool.
  */
 function tickForeignMoney(s: GameState) {
@@ -4707,7 +4770,7 @@ function tickForeignMoney(s: GameState) {
   const name = free[Math.floor(hash01(`${s.seed}:foreignname:${s.month}`) * free.length)];
   const equity = Math.min(left, close);
   w.raised = (w.raised ?? 0) + equity;
-  const uncalled = Math.round(equity * (0.30 + 0.20 * hash01(`${s.seed}:foreigncall:${s.month}`)));
+  const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   const id = `r${s.rivals.length}`;
   s.rivals.push({ id, name, style: "foreign", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled, wave: true });
   const born = s.rivals[s.rivals.length - 1];
@@ -4716,7 +4779,7 @@ function tickForeignMoney(s: GameState) {
   openRecord(s, born);
   const pool = profilesForStyle("foreign");
   seatProfile(s, born, pool[Math.floor(hash01(`${s.seed}:foreignprofile:${s.month}`) * pool.length)] ?? PROFILE_OF.foreignTrophy);
-  born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
+  born.targetLtv = foundingLtv(s, born);   // step 6.13, D11
   milestone(s, born, `Raised abroad in the capital wave, with ${money(equity)}`);
   why(s, {
     k: "firm.founded", a: "rival", aid: id, name,
@@ -4800,7 +4863,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   const name = free.length ? free[Math.floor(hash01(`${s.seed}:landfundname:${s.month}`) * free.length)] : null;
   if (!name) return;
   const from = drawRivalRaise(s, equity, raiseIds);
-  const uncalled = Math.round(equity * (0.30 + 0.20 * hash01(`${s.seed}:landfundcall:${s.month}`)));
+  const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   const id = `r${s.rivals.length}`;
   s.rivals.push({ id, name, style: "pe", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled });
   const born = s.rivals[s.rivals.length - 1];
@@ -4808,7 +4871,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
   openRecord(s, born);
   seatProfile(s, born, PROFILE_OF.landBanker);
-  born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
+  born.targetLtv = foundingLtv(s, born);   // step 6.13, D11
   milestone(s, born, `Founded as a land fund, with ${money(equity)} raised`);
   why(s, {
     k: "firm.founded", a: "rival", aid: id, name,
@@ -4833,46 +4896,6 @@ export function landFundBid(s: GameState, parcels: ParcelTable, rec: ParcelRecor
     best = Math.max(best, bankerHoldValue(s, r, rec));
   }
   return best;
-}
-
-/**
- * A LAND BANKER SELLS WHEN A BUILDER WILL PAY MORE THAN THE LOT IS WORTH HELD.
- * Once a month the fund asks, of each lot it holds, what the builders in town
- * would bid for it today (landBidRound, builders only — their own residuals)
- * against what the lot is worth to it if it waits (bankerHoldValue without
- * this year). When the best builder's number beats the wait, after the gains
- * tax and the cost of the sale, the lot goes on the tape with the wait as its
- * floor. That is how the dirt it banked becomes buildings, and how the fund
- * gets its capital back for the next lot.
- */
-function tickLandBankSales(s: GameState, parcels: ParcelTable, r: Rival) {
-  if (!landBanker(r) || paramsOf(r).build > 0 || r.stressMs || r.rules?.includes("neverSells")) return;
-  for (const bbl of r.bbls) {
-    if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
-    if ((s.cityJobs ?? []).some((j) => j.bbl === bbl) || s.merged?.[bbl]) continue;
-    const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
-    // nobody can build on it now: no builder bids, nothing to ask
-    if (landRead(rec, s.econ).winner !== "builder") continue;
-    const wait = bankerHoldValue(s, r, rec, true);
-    const round = landBidRound(s, parcels, rec, { bbl, ask: Math.max(1, wait) });
-    const top = round.bids.find((b) => paramsOf(b.r).build > 0);
-    if (!top) continue;
-    const reserve = Math.round((wait + gainsTaxOn(s, r, bbl, rec, wait) + streetSaleCost(wait, s)) / 1000) * 1000;
-    if (!(top.max > reserve)) continue;
-    const ask = Math.round(top.max / 1000) * 1000;
-    const whyId = why(s, {
-      k: "market.list", a: "rival", aid: r.id, name: r.name, bbl,
-      n: { ask, reserve, wait: Math.round(wait), builder: Math.round(top.max) },
-      t: `${r.name} lists ${rec.address}: ${top.r.name} would pay ${money(top.max)} to build on it, more than the ${money(wait)} it is worth held`,
-    });
-    s.listings.push({
-      bbl, ask, reserve, whyId,
-      listedM: s.month, expiresM: s.month + 9,
-      sellerId: r.id, reason: "voluntary",
-    });
-    return; // one lot a month: a fund's desk is a few people
-  }
 }
 
 /**
@@ -4924,7 +4947,10 @@ function basisShare(r: Rival): number {
  */
 export function gainsTaxOn(s: GameState, r: Rival, bbl: string, rec: ParcelRecord | null | undefined, price: number): number {
   const rates = gainRates(firmTaxStatus(r), yearOfMonth(s.month));
-  if (!(rates.a1 > 0) && !(rates.a2 > 0)) return 0;
+  const cap = r.mind?.capital;
+  const dealer = (cap === "reit_listed" || cap === "reit_nontraded")
+    && s.month - (r.heldSince?.[bbl] ?? r.mind?.foundedM ?? r.bornM ?? 0) < REIT_SAFE_HARBOUR_M;
+  if (!dealer && !(rates.a1 > 0) && !(rates.a2 > 0)) return 0;
   const cost = basisShare(r);
   const c = streetSaleCost(1_000_000, s) / 1_000_000;
   const x = Math.max(0, price) * (1 - c);
@@ -4935,6 +4961,8 @@ export function gainsTaxOn(s: GameState, r: Rival, bbl: string, rec: ParcelRecor
     const years = Math.max(0, (s.month - fromM) / 12);
     D = depreciableBasis(rec, s.econ, cost, Math.max(0, price)) * Math.min(1, years / deprLifeYrs(rec.class));
   }
+  // a REIT's sale inside two years: the prohibited-transactions tax, all of the net gain (REIT_SAFE_HARBOUR_M)
+  if (dealer) return Math.round(Math.max(0, x - (cost - D)));
   return Math.round(taxOnGain(x - (cost - D), D, rates));
 }
 
@@ -5057,180 +5085,225 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
 }
 
 /**
- * A LAND BANK IS SUPPOSED TO BECOME BUILDINGS.
+ * THE OWNER'S REVIEW OF ITS OWN SITES (competitor rebuild step 6.16).
  *
- * Developer-style firms buy dirt off the tape — that is in their style config
- * and always was. What they never did was build on it, so a developer's land
- * bank was a vacant lot that bled 1.2% of its value a year forever, which is
- * not a strategy, it is a slow death. Once a month a firm looks at what it is
- * sitting on and puts up the best of it. Its draws are on their own stream,
- * "starts" (market.ts RNG_CHANNELS).
+ * A firm's lots, and the buildings it could clear for the lot's scheme, go in
+ * front of its committee on the annual business plan, as every deed does
+ * [S~: an owner's annual hold/sell business plan]: SITE_REVIEW_M after it
+ * arrived or was last reviewed, ceil(n/12) a month so an opening book is not
+ * reviewed all in one month, and at once when the land market's scheme for a
+ * lot changes (landRead: a new use, height or product is a new question).
+ * Each is asked the one question the player's own pro forma asks, on the
+ * plan library's numbers (plans.ts), with no die:
+ *  - B, the lot's scheme built at the firm's own margin (buildPlan over
+ *    schemeOnSite; on a building, net of clearing it and the demolition);
+ *  - W, the lot held for a builder (holdValueFor waitOnly: Titman 1985);
+ *  - S, what selling it now would put in the account: on a lot the top bid
+ *    of a raw land round (landBidRound), on a building its appraisal (the
+ *    broker's opinion of value), each net of the cost of selling and the tax;
+ *  - K, keeping a building as it stands (its best other plan).
+ * It starts iff B >= max(W, S, K), a construction desk will finance the
+ * scheme and has room for the name
+ * (deskWithRoom) and the sponsor's equity fits what it can deploy
+ * (positionOf). Candidates rank by B's surplus over the best alternative per
+ * dollar of the firm's equity. It lists a lot iff S > max(B, W), whoever the
+ * owner, for one listing term.
+ *
+ * A building whose best plan is converting the shell to flats (step 6.17)
+ * starts the same way, when its mandate converts, the zoning lets it become
+ * housing and it beats selling and keeping: the conversion is one of the
+ * firm's plans, not a once-a-year look at offices under two-thirds let (the
+ * month % 12 == 3 clock, the 0.66 occupancy and the sheet gate are gone).
+ *
+ * KEPT UNTIL STEP 7 (builders' capacity): one start a firm a month and a
+ * sheeted firm's jobs cap. REMOVED: the six draws on "starts", the monthly
+ * start hazard (0.055 on dirt, 0.12 on a teardown, times style build, the
+ * credit index and the scheme's appetite), the concentration fade
+ * 1/(1+(share/0.15)^2) — its brake is now the desk's single-name limit and the
+ * jobs cap, measured — the site noise, the redevelopment pick, the drawn use
+ * and size, and the inline 1.08 x floor area, aum x 0.9 + cash x 5 and $400K /
+ * 3% of cash reserve (positionOf's reserve is the firm's own); the land
+ * bankers' monthly sale tick with its land >= 70 gate and one lot a month.
  */
-function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
-  const assembled = assembledBlock(r, parcels);
-  if (paramsOf(r).build <= 0) return;
-  if (!canCarryAnother(s, parcels, r)) return;
-  if (r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return;
-  // Vacant land first; then the firm's own buildings, each weighed the way
-  // the street's teardown desk weighs the ones nobody in particular owns
-  // (dev.ts ownerRedevelopment).
-  type Site = { bbl: string; rec: ParcelRecord; score: number };
-  let best: Site | null = null;
-  let bestFirst = false;
-  // THE BUILDINGS WORTH ASKING ABOUT: those whose envelope holds at least 15%
-  // more than stands (a replacement must add 8% to be worth the wrecking ball,
-  // dev.ts replacementSearch). NO BIRTHDAY AND NO GRADE (2026-10-30): `age <
-  // 35` and "worn or obsolete" stood where the price belongs, as they did on
-  // the street's desk until 2026-10-09 — a sound young building is kept
-  // because it is worth more standing than any replacement earns over it, and
-  // an empty shed on dirt that now pays for offices is not kept for being
-  // young. One a month goes in front of the committee, drawn in proportion to
-  // its room to grow, so the most promising site is not the only one ever
-  // asked about (it was: the best score won every month).
-  const redevs: { bbl: string; rec: ParcelRecord; w: number }[] = [];
-  let redevW = 0;
+const SITE_REVIEW_M = 12; // [S~] the annual business plan
+/** The land market's scheme for a lot, as a key: a change is a review event. */
+function siteKey(s: GameState, rec: ParcelRecord): string {
+  const sc = landRead(rec, s.econ).scheme;
+  return sc && sc.psf > 0 ? `${sc.use}|${sc.floors}|${sc.product ?? ""}` : "-";
+}
+interface SiteStart { bbl: string; rec: ParcelRecord; use: DevUse; plan: DevPlan; redev: boolean; reuse: boolean; rank: number }
+function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
+  if (!r.bbls.length) return;
+  const m = mindOf(s, r);
+  const busy = new Set((s.cityJobs ?? []).map((j) => j.bbl));
+  const listed = new Set(s.listings.map((l) => l.bbl));
+  const clears = m.box.plans.includes("redevelop") || m.box.plans.includes("convert");
+  // a mandate that repositions reviews every building it owns for it (step 6.19)
+  const repos = m.box.plans.includes("reposition");
+  type Item = { bbl: string; rec: ParcelRecord; land: boolean; last: number; ev: boolean; key?: string };
+  const queue: Item[] = [];
   for (const bbl of r.bbls) {
-    if ((s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
-    if (s.developments[bbl] || s.holdings[bbl]) continue;
-    // A LOT FOLDED INTO SOMEBODY'S ASSEMBLED SITE HAS NO GROUND OF ITS OWN.
-    // A firm could come to hold the deed to one in the month it was folded
-    // (the site's builder takes the parent; the child's deed can still change
-    // hands) and then break ground on it: an eight-storey office stood on a
-    // lot of zero square feet beside the site it belonged to (city-accept M,
-    // plan 14, seed 0, month 88). The site is built as one, by its builder.
+    if (busy.has(bbl) || listed.has(bbl) || s.developments[bbl] || s.holdings[bbl] || r.works?.[bbl]) continue;
+    // a lot folded into somebody's assembled site has no ground of its own: the site is built as one, by its builder
     if (s.merged?.[bbl]) continue;
     const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.lotArea < 2500) continue;
-    if (rec.class === "land") {
-      // DIRT THAT PENCILS IS BUILT BEFORE A BUILDING IS KNOCKED DOWN. The
-      // firm put one site a month in front of its committee and chose it on
-      // demand and densification alone, so a worn building that would not
-      // pencil (2,987 of 3,236 picks over 30 years of seed 7777, 22 of which
-      // cleared) crowded out a lot whose residual scheme clears at its own
-      // price. A lot pencils when the builder's residual is what prices it
-      // (`landRead`), which is exactly when its scheme plans at hurdle 1.0 at
-      // the land's value; those go first.
-      const read = landRead(rec, s.econ);
-      const pencils = read.winner === "builder" && (read.scheme?.psf ?? 0) > 0;
-      // AN ASSEMBLER BUILDS ON THE BLOCK IT ASSEMBLED, first (strategy.ts).
-      const onBlock = assembled && rec.block === assembled ? 2e6 : 0;
-      const score = onBlock + (pencils ? 1e6 : 0) + rec.demandScore + rng(s, "starts") * 20;
-      if (!best || score > best.score) { best = { bbl, rec, score }; bestFirst = pencils || onBlock > 0; }
+    if (!rec || !(rec.lotArea > 0)) continue;
+    const land = rec.class === "land" || !(rec.bldgArea > 0);
+    if (!land && (s.cityGroundLeases?.[bbl] || !(repos || (clears && s.landmarks?.[bbl] === undefined)))) continue;
+    const last = reviewSince(s, r, bbl);
+    const key = land ? siteKey(s, rec) : undefined;
+    const ev = land && r.siteScheme?.[bbl] !== undefined && r.siteScheme[bbl] !== key;
+    if (!ev && s.month - last < SITE_REVIEW_M) continue;
+    queue.push({ bbl, rec, land, last, ev, key });
+  }
+  if (!queue.length) return;
+  const nOwn = r.bbls.length;
+  const events = queue.filter((q) => q.ev).length;
+  queue.sort((a, b) => (a.ev === b.ev ? a.last - b.last || (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0) : a.ev ? -1 : 1));
+  const take = queue.slice(0, events + Math.ceil(nOwn / SITE_REVIEW_M));
+  const sells = !r.stressMs && !r.rules?.includes("neverSells");
+  const starts: SiteStart[] = [];
+  const reposQ: { bbl: string; rec: ParcelRecord; q: number; spend: number; months: number; rank: number }[] = [];
+  const was: Record<string, number | undefined> = {};
+  for (const it of take) {
+    const { bbl, rec } = it;
+    was[bbl] = r.lastReviewM?.[bbl];
+    (r.lastReviewM ??= {})[bbl] = s.month;
+    if (it.key !== undefined) (r.siteScheme ??= {})[bbl] = it.key;
+    const own = { owner: true, heldM: deedHeldM(s, r, bbl), endM: deedEndM(s, r, bbl) };
+    // a building is valued as it stands in this firm's hands: its grade and
+    // condition (deedCondIdx), so work already done is not priced again
+    const grade = it.land ? undefined : assetGrade(r, rec);
+    const view = it.land ? null : dealView(s, rec, bbl, marketAppraisal(s, rec, bbl, grade, parcels), grade, deedCondIdx(s, r, rec));
+    const pv = planValues(s, parcels, r, rec, view, own);
+    const net = (px: number) => px - streetSaleCost(px, s) - gainsTaxOn(s, r, bbl, rec, px);
+    if (it.land) {
+      const B = pv.find((p) => p.plan === "redevelop")?.value ?? 0;
+      const W = Math.max(0, bankerHoldValue(s, r, rec, true));
+      const keep = Math.max(B, W);
+      let S = 0, top = 0;
+      if (sells) {
+        const round = landBidRound(s, parcels, rec, { bbl, ask: Math.max(1, keep) });
+        top = round.bids[0]?.bid ?? 0;
+        S = top > 0 ? net(top) : 0;
+      }
+      if (sells && S > keep) {
+        const reserve = Math.round((keep + gainsTaxOn(s, r, bbl, rec, keep) + streetSaleCost(keep, s)) / 1000) * 1000;
+        const ask = Math.round(top / 1000) * 1000;
+        const whyId = why(s, {
+          k: "market.list", a: "rival", aid: r.id, name: r.name, bbl,
+          n: { ask, reserve, wait: Math.round(W), build: Math.round(B), top: Math.round(top) },
+          t: `${r.name} lists ${rec.address}: a buyer would pay ${money(top)}, more than the ${money(keep)} it is worth to them ${B >= W ? "built on" : "held"}`,
+        });
+        s.listings.push(onSellerClock(s, {
+          bbl, ask, reserve, whyId,
+          listedM: s.month, expiresM: s.month + LISTING_TERM_M,
+          sellerId: r.id, reason: "voluntary",
+        }));
+        listed.add(bbl);
+        continue;
+      }
+      if (!(B > 0) || B < Math.max(W, S)) continue;
+      const hbu = landRead(rec, s.econ).scheme;
+      if (!hbu || !(hbu.psf > 0)) continue;
+      // DIRT BOUGHT ON THE RESIDUAL IS BUILT ON THE RESIDUAL'S SCHEME: use,
+      // floors, plate and product from landRead, inside what the plate can
+      // physically carry (cityInfillCap) and the use's height cap.
+      const use = hbu.use as DevUse;
+      let floors = hbu.floors;
+      const infill = cityInfillCap(s, parcels, rec, dominantOf(devMix(use)));
+      if (floors > infill) floors = infill;
+      const cap = MAX_FLOORS_BY_USE[use];
+      if (cap !== undefined && floors > cap) floors = cap;
+      // THE SCHEME UNDERWRITES when a construction desk will write it: the
+      // firm's own test is B at its own margin against waiting and selling,
+      // above. The desk's pro forma at the market's required yield is not a
+      // second test of the same question (it refused four of five lots the
+      // firm's own numbers built, seed 7777, two years): a developer that owns
+      // its dirt builds at its own hurdle, as ownerRedevelopment does.
+      const uw = underwriteDevelopment(s, parcels, bbl, use, floors, hbu.coverage, undefined, 0.5, undefined, hbu.product);
+      if (!uw?.financeable) continue;
+      const eq = uw.plan.equity * sponsorShareOf(s, r);
+      starts.push({ bbl, rec, use, plan: uw.plan, redev: false, reuse: false, rank: (B - Math.max(W, S)) / Math.max(1, eq) });
       continue;
     }
-    if (!rec.bldgArea) continue;
-    if (s.landmarks?.[bbl] !== undefined || s.cityGroundLeases?.[bbl]) continue;
-    const room = rec.lotArea * farMaxFor(rec) / rec.bldgArea;
-    if (room < 1.15) continue;
-    redevs.push({ bbl, rec, w: room - 1 });
-    redevW += room - 1;
+    const best = pv[0];
+    if (!best || (best.plan !== "redevelop" && best.plan !== "convert" && best.plan !== "reposition")) continue;
+    // a landmark or a clearing the mandate does not do is not cleared
+    if (best.plan !== "reposition" && (!clears || s.landmarks?.[bbl] !== undefined)) continue;
+    const K = pv[1]?.value ?? 0;
+    const mark = markAsset(s, r, rec).v;
+    const S = net(mark);
+    if (best.value < Math.max(K, S)) continue;
+    if (best.plan === "reposition") {
+      // REPOSITIONING (step 6.19): the plan it priced, commissioned — the
+      // catch-up and the programmes, paid to the contractors, the grade
+      // arriving when the work is done (tickAssetManagement)
+      if (!view) continue;
+      const w = repositionWork(s, rec, view.condIdx, view.catchUp);
+      if (!(w.spend > 0)) continue;
+      reposQ.push({ bbl, rec, ...w, rank: (best.value - Math.max(K, S)) / Math.max(1, w.spend) });
+      continue;
+    }
+    if (best.plan === "convert") {
+      // CONVERSION (step 6.17): the shell turned into flats on the desk the
+      // player's reuse uses, with the shell at its mark as the opportunity
+      // cost, where the zoning lets it become housing.
+      if (reuseZoneBar(s, parcels, bbl, "multifamily")) continue;
+      const plan = planReuseAt(s, parcels, bbl, mark, "multifamily");
+      if (!plan) continue;
+      const eq = plan.equity * sponsorShareOf(s, r);
+      starts.push({ bbl, rec, use: "multifamily", plan, redev: true, reuse: true, rank: (best.value - Math.max(K, S)) / Math.max(1, eq) });
+      continue;
+    }
+    const o = ownerRedevelopment(s, parcels, r, bbl, rec);
+    if (!o) continue;
+    const eq = o.plan.equity * sponsorShareOf(s, r);
+    starts.push({ bbl, rec, use: o.use, plan: o.plan, redev: true, reuse: false, rank: (best.value - Math.max(K, S)) / Math.max(1, eq) });
   }
-  // THE OWNER'S QUESTION about one of its buildings: hold it, or build what
-  // the site now pays for. Asked when none of its dirt pencils first.
-  let redev: { bbl: string; rec: ParcelRecord; use: DevUse; plan: DevPlan; appetite: number } | null = null;
-  if (!bestFirst && redevs.length) {
-    let roll = rng(s, "starts") * redevW;
-    let pick = redevs[redevs.length - 1];
-    for (const c of redevs) { roll -= c.w; if (roll <= 0) { pick = c; break; } }
-    const o = ownerRedevelopment(s, parcels, r, pick.bbl, pick.rec);
-    // the same appetite the shared underwriting reads off a clearing plan
-    if (o) redev = { bbl: pick.bbl, rec: pick.rec, use: o.use, plan: o.plan, appetite: Math.min(3, Math.pow(o.h, 1.2)) };
+  // REPOSITIONS, best surplus per dollar of work first, each while the firm
+  // can fund it: the cheque within what it can deploy (positionOf) and the
+  // account and line able to pay it now. Not a construction job: no desk, no
+  // jobs cap. One it cannot fund waits for next month's committee.
+  reposQ.sort((a, b) => b.rank - a.rank || (a.bbl < b.bbl ? -1 : 1));
+  for (const x of reposQ) {
+    const back = () => { if (was[x.bbl] === undefined) delete r.lastReviewM![x.bbl]; else r.lastReviewM![x.bbl] = was[x.bbl]!; };
+    if (x.spend > positionOf(s, parcels, r).deployable) { back(); continue; }
+    const draw = lineDrawFor(s, parcels, r, x.spend);
+    if (r.cash + draw < x.spend) { back(); continue; }
+    drawLine(s, r, draw);
+    const cost = Math.round(x.spend);
+    r.cash -= cost;
+    mleg(s, rk(r), "cash", -cost, "capex", "x:contractors");
+    r.capexYr = (r.capexYr ?? 0) + cost;
+    (r.works ??= {})[x.bbl] = { q: x.q, doneM: s.month + Math.max(1, x.months), cost };
+    logFirm(s, r, "build", `Repositioning ${x.rec.address}: ${money(cost)} of work, done ${monthLabel(s.month + Math.max(1, x.months))}`, x.bbl, cost);
   }
-  if (!redev && !best) return;
-  const redevB = !!redev;
-  const bbl = redev ? redev.bbl : best!.bbl;
-  const rec = redev ? redev.rec : best!.rec;
-  let use: DevUse;
-  let underwriting: { plan: DevPlan; appetite: number } | null;
-  if (redev) {
-    use = redev.use;
-    underwriting = { plan: redev.plan, appetite: redev.appetite };
-  } else {
-    use = useForZone(rec.zoneDist, rec.demandScore, rng(s, "starts"), s.econ);
-    // Shops do not stack, and a corner that carries twenty floors does not get a
-    // two-storey shop on it — it gets shops at grade with something above.
-    if (use === "retail" && retailWantsMixed(rec)) use = "mixed";
-    // DIRT BOUGHT ON THE RESIDUAL IS BUILT ON THE RESIDUAL'S SCHEME. A firm that
-    // paid for a lot on its highest and best use (rivalBuys) and then drew a use
-    // out of a hat at groundbreak was pricing one building and building
-    // another — the same quantity with two answers. On vacant dirt the firm
-    // builds the scheme the land market prices it on: use, floors and plate
-    // from `landRead`, inside the zoning, the coverage limit and the lot's
-    // height cap. Where nothing pencils any more it falls back to the draw
-    // above, which the shared underwriting below then refuses or passes.
-    const hbu = landRead(rec, s.econ).scheme;
-    if (hbu && hbu.psf > 0) use = hbu.use;
-    const lead0 = dominantOf(devMix(use));
-    const farMax = farMaxFor(rec);
-    const frac = Math.min(0.95, 0.4 + rng(s, "starts") * 0.45);
-    const sf = Math.max(3000, Math.round((rec.lotArea * farMax * frac) / 100) * 100);
-    const plate = hbu && hbu.psf > 0 ? hbu.coverage : cityCoverage(use);
-    let floors = Math.max(1, Math.round(sf / (rec.lotArea * plate)));
-    if (hbu && hbu.psf > 0) floors = hbu.floors;
-    // What the plate can physically stand up (`cityInfillCap` is the
-    // engineering limit since the cornice rule went, 2026-10-10).
-    const infill = cityInfillCap(s, parcels, rec, lead0);
-    if (floors > infill) floors = infill;
-    const cap = MAX_FLOORS_BY_USE[use];
-    if (cap !== undefined && floors > cap) floors = cap;
-    // NO PERMISSION TO BUY (2026-10-13). A firm could pay an "entitlement
-    // premium" to build past `infill` — which since the cornice rule went is the
-    // engineering limit, so it was buying floors the plate cannot carry. This
-    // game has no discretionary approvals; the envelope is the FAR and the
-    // physics, and the pro forma decides within them.
-    // A lot the land market priced as a product (a pad, a centre, a box) is
-    // built as that product: the scheme the firm paid for is the one it builds.
-    const uw = underwriteDevelopment(s, parcels, bbl, use, floors, plate, undefined, 0.5, undefined,
-      hbu && hbu.psf > 0 ? hbu.product : undefined);
-    underwriting = uw?.clears ? uw : null;
+  if (!starts.length) return;
+  starts.sort((a, b) => b.rank - a.rank || (a.bbl < b.bbl ? -1 : 1));
+  // a start it decided on and could not make waits for next month's committee, first in line
+  const wait = (x: SiteStart) => {
+    if (was[x.bbl] === undefined) delete r.lastReviewM![x.bbl];
+    else r.lastReviewM![x.bbl] = was[x.bbl]!;
+  };
+  const capped = !!r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs;
+  let done = capped;
+  for (const x of starts) {
+    if (done) { wait(x); continue; }
+    const plan = x.plan;
+    const share = sponsorShareOf(s, r);
+    // ...its construction lender has a house limit on one name, like every acquisition desk
+    if (plan.commitment > 0 && !deskWithRoom(s, r.id, plan.commitment)) { wait(x); continue; }
+    if (plan.equity * share > positionOf(s, parcels, r).deployable) { wait(x); continue; }
+    // the first equity draw is due at groundbreak (breakGround); the line covers a thin account
+    const need = Math.round(plan.equity * 0.40 * share);
+    const draw = lineDrawFor(s, parcels, r, need);
+    if (r.cash + draw < need) { wait(x); continue; }
+    drawLine(s, r, draw);
+    breakGround(s, parcels, r, x.bbl, x.rec, x.use, plan, x.redev, x.reuse);
+    if (x.reuse) observe(s, r, sheetOf(r), ["renovation", "office"], 0.15);
+    done = true;
   }
-  if (!underwriting) return;
-  // Demand is in the pro forma: rent and lease-up at delivery vacancy, the
-  // pipeline and this building included (`forwardVacancy`).
-  const startsRoll = rng(s, "starts");
-  // Land-bank starts were ~1%/month even for a full-appetite developer — so a
-  // firm sitting on dirt still almost never broke ground. Raise the monthly
-  // hazard so a funded land bank becomes buildings, not a slow bleed.
-  // Redevelopment was rarer than land-bank starts; push densify harder so the
-  // city renews itself (same roll count — higher gate pass rate only).
-  const startGate = redevB ? 0.12 : 0.055;
-  // ONE BUILDER DOES NOT BUILD THE WHOLE TOWN EITHER. The street's mandate
-  // limit (rivalBuys: appetite halved at 15% of the street's book) was only
-  // ever applied to buying, so a builder that got ahead compounded on its own
-  // dirt without one: measured, one developer went $158M → $10B in thirty
-  // years, 360 buildings, the city's largest owner by a factor of eight. The
-  // same fade gates a start. A builder at a few per cent of the street builds
-  // as before; one that owns a fifth of it breaks ground a third as often.
-  const streetAum = livingRivals(s).reduce((a, x) => a + Math.max(0, x.aum ?? 0), 0);
-  const share = streetAum > 0 ? Math.max(0, r.aum ?? 0) / streetAum : 0;
-  const mandate = 1 / (1 + (share / 0.15) ** 2);
-  // AN OWNER THAT HAS DECIDED DOES NOT WAIT ON A DIE (2026-10-30). The land
-  // bank's monthly hazard stays (its plan is the land market's scheme at
-  // hurdle 1, not the firm's own pass). A redevelopment has been through the
-  // firm's own test at its own margin, against what the building is worth
-  // standing, with delivery vacancy priced (dev.ts replacementSearch) — as a
-  // vacant-lot developer commits the month its scheme clears its bar. The
-  // 12% hazard discarded about nine in ten of those decisions (seed 11,
-  // years 20-30: 329 yes, 22 starts) on a clock. What is left is the firm's
-  // style (how much of its business is building) and the concentration fade.
-  const gate = redevB ? paramsOf(r).build * mandate : startGate * paramsOf(r).build * ci * underwriting.appetite * mandate;
-  if (startsRoll >= gate) return;
-  const plan = underwriting.plan;
-  // ...and its construction lender has a house limit on one name, like every
-  // acquisition desk (deskWithRoom): no desk with room, no start.
-  if (plan.commitment > 0 && !deskWithRoom(s, r.id, plan.commitment)) return;
-  if (redevB && plan.sf < rec.bldgArea * 1.08) return;
-  const cost = plan.costTotal;
-  if (cost > (r.aum ?? 0) * 0.9 + r.cash * 5) return;
-  // Dirt is already theirs — first equity draw only (loan follows over the job).
-  const dayOneNeed = Math.round(plan.equity * 0.40);
-  const needWithReserve = Math.round(dayOneNeed * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
-  const draw = lineDrawFor(s, parcels, r, needWithReserve);
-  if (r.cash + draw < needWithReserve) return;
-  const formerDurationRoll = rng(s, "starts");
-  void formerDurationRoll;
-  drawLine(s, r, draw);
-  breakGround(s, parcels, r, bbl, rec, use, plan, redevB);
 }
 
 /**
@@ -5420,6 +5493,10 @@ export function forgetDeed(r: Rival, bbl: string) {
   if (r.deliveredM) delete r.deliveredM[bbl];
   if (r.deedFundM) delete r.deedFundM[bbl];
   if (r.deedCf) delete r.deedCf[bbl];
+  if (r.lastReviewM) delete r.lastReviewM[bbl];
+  if (r.siteScheme) delete r.siteScheme[bbl];
+  if (r.cond) delete r.cond[bbl];
+  if (r.works) delete r.works[bbl];
 }
 
 /**
@@ -5516,7 +5593,7 @@ export function lineRoom(s: GameState, r: Rival, aum: number, noiYr: number, lan
   // the key is written into one scratch list and copied only when it is kept
   const k = LINE_KEY;
   k.length = 0;
-  k.push(s.month, aum, noiYr, landV, paramsOf(r).maxLtv, r.cash, r.debt);
+  k.push(s.month, aum, noiYr, landV, ltvCeiling(s, r), r.cash, r.debt);
   lineDeskInputs(s, r, k);
   streetInputs(s, k);
   let mm = LINE_ROOM.get(s);
@@ -5561,7 +5638,8 @@ export function lineRoom(s: GameState, r: Rival, aum: number, noiYr: number, lan
 const LINE_ROOM = new WeakMap<GameState, Map<string, { k: unknown[]; v: number }>>();
 const LINE_KEY: unknown[] = [];
 function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: number): number {
-  const st = paramsOf(r);
+  // the walls are its mandate's ceiling (step 6.13): the LPA's cap, with no cushion under it
+  const ceiling = ltvCeiling(s, r);
   // GROSS ASSETS THE PLAYER'S WAY (credit.ts lineBase): the book at its mark,
   // plus construction in progress at money sunk — the work in place on the
   // firm's own jobs, whose construction balances are already in r.debt
@@ -5570,7 +5648,7 @@ function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: 
   let wip = 0;
   for (const j of s.cityJobs ?? []) if (j.firmId === r.id) wip += Math.max(0, j.spent ?? 0);
   const gav = aum + wip + Math.max(0, r.cash - (r.lineBal ?? 0));
-  const covenant = Math.round(Math.min((st.maxLtv - 0.02) * aum, LOC_LTV * gav));
+  const covenant = Math.round(Math.min(ceiling * aum, LOC_LTV * gav));
   // A BORROWING BASE ADVANCES AGAINST EACH KIND OF COLLATERAL ON ITS OWN
   // TERMS. Asking the income desks to underwrite a book with a land bank in it
   // charges the dirt with a coverage test it can never pass and reads the whole
@@ -5581,8 +5659,8 @@ function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: 
   // — which is the same two-way split `streetRefiProceeds` already makes when
   // it is handed a site.
   const income = Math.max(0, aum - landV);
-  const market = streetRefiProceeds(s, income, noiYr, st.maxLtv).principal
-    + (landV > 0 ? streetRefiProceeds(s, landV, 0, st.maxLtv).principal : 0);
+  const market = streetRefiProceeds(s, income, noiYr, ceiling).principal
+    + (landV > 0 ? streetRefiProceeds(s, landV, 0, ceiling).principal : 0);
   // ...AND THE BANK BEHIND THE LINE HAS A LEGAL LENDING LIMIT (2026-11-06).
   // A revolver is a loan to one borrower like any other, so it counts toward
   // the bank's single-name limit (nameLimit: 15% of capital for a bank). The
@@ -5814,10 +5892,10 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
   }
   if (!pick) return false;
   const round = (x: number) => Math.round(Math.max(0, x) / 1000) * 1000;
-  s.listings.push({
+  s.listings.push(onSellerClock(s, {
     bbl: pick.bbl, ask: round(Math.max(pick.floor, pick.v)), reserve: round(pick.floor),
     listedM: s.month, expiresM: s.month + 8, sellerId: r.id, reason: "deleverage", distress: true,
-  });
+  }));
   s.news.unshift({
     q: s.month, kind: "deal", bbl: pick.bbl,
     text: `${r.name} lists ${pick.rec.address} as a short sale — the loan is more than the building is worth, and its lender will take ${money(round(pick.floor))} rather than foreclose.`,
@@ -5965,7 +6043,7 @@ export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: s
   const credible = Object.keys(s.holdings).length > 0 || !!t?.deals;
   const heard = forcedSalePrice(s, parcels, sellRec, bbl, v);
   const lev = (r.aum ?? 0) > 0 ? r.debt / r.aum! : 1;
-  const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - paramsOf(r).maxLtv) * 2));
+  const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - ltvCeiling(s, r)) * 2));
   const quietAsk = Math.round(v * (0.95 - 0.20 * desperate) / 1000) * 1000;
   const why: DuressOffer["why"] = !credible ? "no standing"
     : t?.insults ? "insulted"
@@ -6046,12 +6124,13 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
   if (o.rings) {
     const ask = o.price;
     r.dumped = (r.dumped ?? 0) + 1;
-    const li: Listing = {
+    const li: Listing = onSellerClock(s, {
       bbl: sell.bbl, ask, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed,
       askFactor: 0.95 - 0.20 * desperate,
       earlyUntilM: s.month + 2, quietFrom: r.name,
-      ...(floor > listingReserve({ ask, distress: true }) ? { reserve: floor } : {}),
-    };
+      // ITS FLOOR IS WHAT RAISES IT CASH (duressReserve; step 5 P1: every listing names one) [D]
+      reserve: Math.min(ask, floor),
+    });
     s.listings.push(li);
     duressProbe.seen?.(r, o, li);
     logFirm(s, r, "event", `Under pressure — offered ${sell.rec.address} to you privately`, sell.bbl, ask);
@@ -6073,7 +6152,7 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
   r.dumped = (r.dumped ?? 0) + 1;
   // The deed stays with them until somebody buys it — a firm selling under
   // pressure is still the owner, and that is the whole point of the trade.
-  const li: Listing = { bbl: sell.bbl, ask: px, reserve: floor, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed };
+  const li: Listing = onSellerClock(s, { bbl: sell.bbl, ask: px, reserve: floor, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed });
   s.listings.push(li);
   duressProbe.seen?.(r, o, li);
   logFirm(s, r, "event", `Short of cash — listed ${sell.rec.address} under appraisal`, sell.bbl, px);
@@ -6137,10 +6216,19 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
  */
 
 /** How long a desk gives it. A bank with capital markets it properly; one with
- *  the examiners in the building wants it off the books this quarter. */
+ *  the examiners in the building wants it off the books this quarter.
+ *
+ *  Step 6.09: a healthy desk gives its broker two listing terms, a desk with
+ *  the examiners in one: LISTING_TERM_M x (2 - pressure) [D: the listing term,
+ *  scaled by the desk's own pressure read; 12 months at none, 6 at full]. It
+ *  was a random 6-12 months plus up to 6. */
 function reoWindow(s: GameState, lender: string): number {
-  const p = lenderPressure(lenderByName(s, lender));
-  return Math.round(rrange(s, 6, 12, "rivals") + (1 - p) * 6);
+  void rrange(s, 6, 12, "rivals");   // the old window's draw, kept so the stream does not re-roll
+  return reoTerm(s, lender);
+}
+/** The REO window itself, with no draw: a listing term, stretched by how little the desk is pressed (reoWindow; the receiver's pace, step 6.23). */
+function reoTerm(s: GameState, lender: string): number {
+  return Math.round(LISTING_TERM_M * (2 - lenderPressure(lenderByName(s, lender))));
 }
 
 /**
@@ -6164,7 +6252,6 @@ function reoWindow(s: GameState, lender: string): number {
  * negotiating with somebody who has nothing to sell.
  */
 function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, only?: string): boolean {
-  const st = paramsOf(r);
   let worst: { bbl: string; rec: ParcelRecord; v: number; ratio: number } | null = null;
   let fore: { bbl: string; rec: ParcelRecord; v: number; ratio: number; cov: number } | null = null;
   // A MATURITY DEFAULT HANDS BACK THE BUILDING THAT DEFAULTED. The desk that
@@ -6203,7 +6290,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
     // left to pay the loan (routeSaleNet). It read the room's bid alone, and
     // an empty room is 0: seed 12007's squeeze handed back 127 buildings in 24
     // months whose loans were a median 50% of the deed's value.
-    const ratio = streetRefiProceeds(s, v, noi, st.maxLtv).principal / v;
+    const ratio = streetRefiProceeds(s, v, noi, ltvCeiling(s, r)).principal / v;
     if (!only && row.balance < routeSaleNet(duressOffer(s, parcels, r, bbl, rec), s)) {
       // Not under water: kept as the foreclosure candidate (below).
       const cov = noi / Math.max(1, row.balance);
@@ -6272,6 +6359,8 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
     bbl: worst.bbl, ask, listedM: s.month,
     expiresM: s.month + reoWindow(s, desk), distress: true, receiverFor: desk, reason: "receiver",
     loanBasis, mark: Math.round(deedV), reoBook: ask, reoLoss: Math.max(0, owed - ask), reoShare: held,
+    // the desk's floor on the debt it took the keys for (holderFloor.ts reoReserve)
+    reserve: reoReserve(s, worst.rec, worst.bbl, desk, owed, deedV, ask),
   });
   chargeLenderLoss(s, desk, Math.max(0, owed - ask) * held, { borrower: r.name, id: r.id, bbl: worst.bbl, cls: worst.rec.class === "land" ? "land" : "income", how: "foreclosure", why: loanWhy });
   // THE RECORD (step 9.08b): the deed gone to the desk is a default resolved,
@@ -6335,7 +6424,6 @@ export { deedInLieu as firmDeedInLieu };
  */
 function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: number, noiYr: number, landV: number) {
   if (aum <= 0 || !r.bbls.length) return;
-  const st = paramsOf(r);
   // EACH LOAN ON ITS OWN DATE. The balloon is the row's maturity — the term
   // the desk that wrote it agreed — or, on extended paper, the date the desk
   // re-papered it to. It used to be a hashed term on a ladder from when the
@@ -6354,7 +6442,8 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     const { v, noi } = markAsset(s, r, rec, true);   // a deal: a fresh appraisal
     const due = x.balance;
     if (due <= 0) continue;
-    const refi = streetRefiProceeds(s, v, noi, st.maxLtv);
+    // sized at its mandate's ceiling (step 6.13: mind.ltvMax)
+    const refi = streetRefiProceeds(s, v, noi, ltvCeiling(s, r));
     const gap = due - refi.principal;
     const renew = () => {
       const fee = renewRow(s, r, bbl, v, noi, { condition: assetGrade(r, rec) });
@@ -6367,27 +6456,36 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     // Renewed at today's terms, and nobody hears about it. If this was
     // extended paper the file closes with it.
     //
-    // AND A FIRM THAT LEVERS RE-LEVERS (2026-11-06). The balloon is when a
-    // sponsor takes its gains out of a building without selling it: the new
-    // note is sized on today's value, up to the firm's own target — its
-    // style's limit less the cushion its Discipline keeps (rivalBuys reads the
-    // same cushion) — on a desk that will write it, while the whole book stays
-    // under that target. Renewing at the old balance and nothing else let the
-    // street's paper drift to a fifth of value over a generation (seed 11:
-    // median 17-19% on the firms' buildings by year twenty), so a 47% fall in
-    // values cost the lenders nothing. A style that does not take cash out of
-    // its buildings (`cashOut` 0: the family office, the owner-user) rolls
-    // what it owes. This replaces a monthly coin that did the same thing at
-    // random in a loose credit market.
+    // AND A FIRM THAT LEVERS RE-LEVERS AT RENEWAL (step 6.13). The balloon
+    // is when a sponsor takes its gains out of a building without selling it:
+    // the new note is sized on today's value up to its mandate's target
+    // (mind.ltvTarget), never over what the desk's refinance raises, and the
+    // whole book stays under that target. It takes the cash out only when
+    // that pays [D]:
+    //  - POSITIVE LEVERAGE: the new coupon is under the building's yield
+    //    (NOI / value), so the borrowed money earns more than it costs [S:
+    //    the textbook test, Geltner & Miller, Commercial Real Estate Analysis
+    //    and Investments, ch. 13];
+    //  - THE GAIN COVERS THE TABLE: what the spread earns on the cash over the
+    //    new note's term beats what taking it costs at the table (points, the
+    //    renewal fee, a floating note's cap: streetLoanCost).
+    // A mandate with no leverage target (pension separate accounts at 0, a
+    // family at its own) rolls what it owes. No early refinancing: a rival's
+    // loan has no prepayment terms, so a refinance before the balloon would be
+    // free and churn (it waits for prepay terms on rival rows, the lenders'
+    // step). This replaces the style's cashOut, a Discipline cushion and a
+    // $250K floor.
     if (gap <= 0) {
       renew();
-      if (st.cashOut > 0 && rec.class !== "land" && rec.bldgArea > 0) {
-        const cushion = Math.max(0.04, r.sheet ? 0.10 * r.sheet.discipline / 100 : 0);
-        const target = st.maxLtv - cushion;
-        const head = Math.round(Math.min(target * v, refi.principal) - due);
-        const bookRoom = Math.round(target * aum - (r.debt ?? 0));
+      if (rec.class !== "land" && rec.bldgArea > 0 && v > 0) {
+        const aim = ltvAim(s, r);
+        const head = Math.round(Math.min(aim * v, refi.principal) - due);
+        const bookRoom = Math.round(aim * aum - (r.debt ?? 0));
         const take = Math.min(head, bookRoom);
-        if (take > 250_000 && deskWithRoom(s, r.id, take)) {
+        const now = rowOn(s, r, bbl);
+        const termY = now ? Math.max(0, now.maturityM - s.month) / 12 : 0;
+        const spread = noi / v - (now?.ratePct ?? Infinity) / 100;
+        if (take > 0 && now && spread > 0 && spread * take * termY > streetLoanCost(now, take, now.balance + take) && deskWithRoom(s, r.id, take)) {
           const row = originateRow(s, r, bbl, take, v, noi, { klass: rec.class, condition: assetGrade(r, rec) });
           if (row) {
             const cost = streetLoanCost(row, take, row.balance);
@@ -6581,9 +6679,130 @@ function appraiseBooks(s: GameState, parcels: ParcelTable) {
   }
 }
 
+/** Is a deed in quiet talks with a buyer (step 5 PR12c)? */
+function quietTalkOn(s: GameState, bbl: string): boolean {
+  for (const n of Object.values(s.negs ?? {})) if (n.bbl === bbl && n.via === "quiet" && n.state === "open") return true;
+  return false;
+}
+
+/** A quiet sale near you is news whenever it happens (stakeIn). Mutates `s`. */
+export function quietSoldNews(s: GameState, parcels: ParcelTable, seller: Rival, rec: ParcelRecord, buyer: Rival): void {
+  if (!stakeIn(s, parcels, rec, seller.id)) return;
+  s.news.unshift({ q: s.month, kind: "deal", text: `${seller.name} sold ${rec.address} quietly to ${buyer.name} — never listed.` });
+}
+
+/** The own-book review's cadence: the annual business plan [S~]. */
+export const OWN_REVIEW_M = 12;
+/**
+ * REIT SAFE HARBOUR (step 6.10): a REIT that sells a property it has held
+ * under two years risks the prohibited-transactions tax, 100% of the net gain
+ * [S: IRC §857(b)(6)(A); the safe harbour of §857(b)(6)(C)-(D) needs at least
+ * two years held]. gainsTaxOn charges it.
+ */
+export const REIT_SAFE_HARBOUR_M = 24;
+/** Private money that may sell a building quietly to one firm (step 6.10); fiduciary money and builders market it. */
+const QUIET_CAPITAL: ReadonlySet<CapitalSource> = new Set<CapitalSource>(["family_office", "private_operator", "owner_user", "developer_owner", "cross_border"]);
+
+/**
+ * WHEN A DEED WAS LAST BEFORE THE COMMITTEE (step 6.10): its last review, or
+ * the month it was bought, or — for an opening deed with no purchase on
+ * record — the month its loan was written, or the firm's founding. Shared by
+ * the site review (reviewOwnSites) and the own-book review.
+ */
+export function reviewSince(s: GameState, r: Rival, bbl: string): number {
+  return r.lastReviewM?.[bbl] ?? r.heldSince?.[bbl] ?? rowOn(s, r, bbl)?.originM ?? r.bornM ?? 0;
+}
+
+/**
+ * A BUILD-TO-SELL MIND'S DEED IS AN EVENT (step 6.10) once in each state, not
+ * every month after: when it has been delivered and is let (no space unlet
+ * beyond what the market keeps empty — dealView's letting gap — so the
+ * lease-up plan has nothing left to do) and it has not been reviewed since
+ * delivery; or when it has been held its planned hold (mind.holdYears) and
+ * not reviewed since. Replaces merchantExitReady's 18 and 42 months.
+ */
+export function sellerEvent(s: GameState, parcels: ParcelTable, r: Rival, m: FirmMind, rec: ParcelRecord, bbl: string): boolean {
+  const last = r.lastReviewM?.[bbl] ?? -Infinity;
+  const since = r.heldSince?.[bbl] ?? r.bornM ?? 0;
+  if (m.holdYears !== null && s.month - since >= 12 * m.holdYears && last < since + 12 * m.holdYears) return true;
+  const del = r.deliveredM?.[bbl];
+  if (del === undefined || last >= del) return false;
+  const grade = assetGrade(r, rec);
+  const view = dealView(s, rec, bbl, Math.max(1, marketAppraisal(s, rec, bbl, grade, parcels)), grade, deedCondIdx(s, r, rec));
+  return !!view && !((view.vacGap ?? 0) > 0);
+}
+
+/**
+ * A WILLING SELLER'S TERMS (step 6.10): its reserve is what keeping is worth
+ * to it plus the tax and the cost of the sale (sellerTerms, voluntary), and
+ * its ask is the broker's opinion of value, never under the reserve:
+ * max(reserve, BOV) [S~: a listing is priced off the broker's opinion of
+ * value]. The trait sheet's patience over the reserve is no longer the ask;
+ * the seller's line from the ask down to its floor is the negotiation's
+ * (step 5).
+ */
+export function voluntaryTerms(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, bov: number): { reserve: number; ask: number } {
+  const t = sellerTerms(s, parcels, r, rec, bbl, bov, "voluntary", assetGrade(r, rec));
+  return { reserve: t.reserve, ask: Math.round(Math.max(t.reserve, bov) / 1000) * 1000 };
+}
+
+/** A willing seller's listing: its terms, its name, one listing term (LISTING_TERM_M, step 6.09) on its seller's line. Mutates `s`. */
+function listVoluntary(s: GameState, r: Rival, bbl: string, terms: { reserve: number; ask: number }, whyId?: number): void {
+  s.listings.push(onSellerClock(s, {
+    bbl, ask: terms.ask, reserve: terms.reserve, ...(whyId !== undefined ? { whyId } : {}),
+    listedM: s.month, expiresM: s.month + LISTING_TERM_M,
+    sellerId: r.id,
+    reason: "voluntary",
+  }));
+}
+
+/**
+ * A FORCED EXIT GOES TO THE OPEN TAPE: the seller's terms read in the month
+ * it lists (propmarket.ts sellerTerms: never for less than clears the loan),
+ * on a listing term the broker's contract sets. `news`: a routine listing is
+ * news only where you have a stake (stakeIn); a quiet talk that fell through
+ * is not announced. Mutates `s`.
+ */
+export function listForcedExit(
+  s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, bbl: string,
+  reason: Listing["reason"], whyId: number | undefined, news: boolean, terms0?: { ask: number; reserve: number }, expiresM?: number,
+): void {
+  if (s.listings.some((l) => l.bbl === bbl) || ownerOf(s, bbl) !== r) return;
+  // a willing seller's private talk that failed lists as a willing seller (step 6.10)
+  if (reason === "voluntary") {
+    listVoluntary(s, r, bbl, terms0 ?? voluntaryTerms(s, parcels, r, rec, bbl, conveyedValue(s, rec, bbl, false, assetGrade(r, rec))), whyId);
+    return;
+  }
+  const terms = terms0 ?? sellerTerms(s, parcels, r, rec, bbl, conveyedValue(s, rec, bbl, false, assetGrade(r, rec)), "forced", assetGrade(r, rec));
+  s.listings.push(onSellerClock(s, {
+    bbl,
+    ask: terms.ask, reserve: terms.reserve, whyId,
+    // one listing term, or the seller's deadline (step 6.09); the old 9-16 month draw is kept so the stream does not re-roll
+    listedM: s.month, expiresM: (void rrange(s, 9, 16, "rivals"), expiresM ?? s.month + LISTING_TERM_M),
+    sellerId: r.id,
+    reason,
+  }));
+  // AND A ROUTINE LISTING IS NOT NEWS EITHER. A fund reaching the end of
+  // its hold and putting a building up is the most ordinary thing on this
+  // street; it was running at 3.1 items a year, every one of them about a
+  // corner the player had never looked at. Same rule as the trades — see
+  // stakeIn. The listing itself still appears on the tape, which is where
+  // a buyer looks for buildings.
+  // (It was printed on a 30% coin among those; the stake is the test.)
+  if (news && stakeIn(s, parcels, rec, r.id)) {
+    s.news.unshift({
+      q: s.month, kind: "deal",
+      text: `${r.name} has put ${rec.address} on the market. `
+        + (r.style === "merchant"
+          ? "Merchant builder exit."
+          : `Fund-life sale after ${Math.round((s.month - (r.heldSince?.[bbl] ?? 0)) / 12)} years`
+            + `${cycleDown(s.econ) > 0.5 ? ", into a weak market" : ""}.`),
+    });
+  }
+}
+
 export function tickRivals(s: GameState, parcels: ParcelTable) {
   if (!s.rivals?.length) return;
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
   maybeNewFirm(s);
   maybeSuccessorFunds(s, parcels);
   maybeLandFund(s, parcels);
@@ -6591,11 +6810,18 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
   // every firm that came in this month (or from an older save) is founded with a mind (firmMind.ts; no RNG)
   ensureMinds(s);
   appraiseBooks(s, parcels);
+  // ...and staffed: new firms, old saves, and everyone in January (step 6.08)
+  ensureTeams(s);
   // fundJobs runs earlier in tickMonth — before tickEcon settles deliveries —
   // so schedule slips and orphans are visible to the space market. Cash draws
   // already landed; the solvency test below reads the same balances.
   orphanToTape(s, parcels);
   rescueOrphan(s, parcels);
+
+  // WHAT EACH FIRM KEEPS BACK THIS MONTH, struck once for all of them on the
+  // month as it opens (reserveOf, step 6.20), so no firm's bids read another's
+  // reserve before or after that firm's own month by the order of the loop.
+  for (const r of livingRivals(s)) noteReserve(s, r, billsOf(s, parcels, r).reserve);
 
   for (const r of s.rivals) {
     // THE WORKOUT. A failed firm does not evaporate — a receiver holds the
@@ -6614,8 +6840,11 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       // a few years later the name turns up at the courthouse steps, bidding
       // small, with whoever still trusts them. One line, once, years out —
       // the street remembering — and it is how a demoted operator reads as a
-      // person rather than a deleted row.
-      if (r.epilogueM === undefined) r.epilogueM = s.month + 24 + Math.floor(rng(s, "rivals") * 48);
+      // person rather than a deleted row. It is told the month the receiver's
+      // book empties (step 6.23): the workout is over and the partners are
+      // free to bid again. It was 24 + a draw of up to 48 months after the
+      // failure. (A save that drew its month keeps it.)
+      if (r.epilogueM === undefined && !r.bbls.length) r.epilogueM = s.month;
       if (s.month === r.epilogueM) {
         s.news.unshift({
           q: s.month, kind: "info",
@@ -6634,9 +6863,35 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const rr = resolveRec(parcels, s, b);
         if (rr) book += assetValue(rr, s.econ, initialCondition(rr));
       }
-      let release = 1 + Math.floor(rng(s, "rivals") * 2);
-      while (release-- > 0 && r.bbls.length) {
-        const bbl = r.bbls[Math.floor(rng(s, "rivals") * r.bbls.length)];
+      // THE RECEIVER'S PACE (step 6.23): each desk holding the dead firm's
+      // paper sells its share of the book over its REO window (reoTerm: a
+      // listing term, longer the less pressed the desk is), ceil(n / window)
+      // deeds a month, and the ones that cost most to carry go first: the
+      // lowest income on their value [D]. It was one or two a month, picked
+      // by the dice.
+      // n is the desk's whole share of the book; the k it releases are the
+      // ones not already on the market or in a package.
+      const byDesk = new Map<string, { n: number; free: { bbl: string; y: number }[] }>();
+      const onTape = new Set(s.listings.map((l) => l.bbl));
+      for (const b of r.bbls) {
+        const desk = deskFor(s, r, b);
+        let d = byDesk.get(desk);
+        if (!d) byDesk.set(desk, (d = { n: 0, free: [] }));
+        d.n++;
+        if (onTape.has(b) || s.holdings[b] || (s.portfolios ?? []).some((pf) => pf.bbls.includes(b))) continue;
+        const rr = resolveRec(parcels, s, b);
+        if (!rr) continue;
+        const mk = markAsset(s, r, rr);
+        d.free.push({ bbl: b, y: mk.v > 0 ? mk.noi / mk.v : 0 });
+      }
+      const order: string[] = [];
+      for (const desk of [...byDesk.keys()].sort()) {
+        const d = byDesk.get(desk)!;
+        d.free.sort((a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1));
+        const k = Math.ceil(d.n / Math.max(1, reoTerm(s, desk)));
+        for (const x of d.free.slice(0, k)) order.push(x.bbl);
+      }
+      for (const bbl of order) {
         // A building already inside a receiver's package is not also on the
         // tape on its own.
         if ((s.portfolios ?? []).some((pf) => pf.bbls.includes(bbl))) continue;
@@ -6663,37 +6918,25 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // book was summed on; only the price is the deed's.
         const basis = book > 0 ? Math.round(r.debt * (assetValue(rec, s.econ, initialCondition(rec)) / book)) : r.debt;
         const loanBasis = Math.min(v, Math.max(0, basis));
+        const ask = reoAsk(s, v, basis, desk);
         s.listings.push({
-          bbl, ask: reoAsk(s, v, basis, desk),
+          bbl, ask,
           listedM: s.month, expiresM: s.month + reoWindow(s, desk), distress: true,
           sellerId: r.id, receiverFor: r.name,
           reason: "receiver",
           loanBasis, mark: Math.round(v),
+          // the receiver sells for the desk: its floor on the debt allocated to the deed (holderFloor.ts reoReserve)
+          reserve: reoReserve(s, rec, bbl, desk, basis, v, ask),
         });
       }
       continue;
     }
-    const st = paramsOf(r);
     tickAssetManagement(s, parcels, r);
-    tickLandBankSales(s, parcels, r);
-    // BUILD. The scripted site search.
-    startOwnJob(s, parcels, r, ci);
+    // BUILD, OR SELL THE DIRT: the owner's review of its own sites (step 6.16).
+    reviewOwnSites(s, parcels, r);
     const { aum, noiYr, landV, byBbl } = markRival(s, parcels, r);
     r.aum = Math.round(aum);
     closeRecordMonth(s, r);
-    // A CONTRARIAN WATCHES THE WINDOW EVERY MONTH, not on the annual review:
-    // the moment credit shuts is the moment it has been waiting for, and the
-    // moment it reopens is the moment to stop (strategy.ts).
-    if (r.sheet && r.sheet.cycle < 35 && s.month % 12 !== 0) {
-      const ciNow = s.econ.creditIdx ?? 1;
-      const k = r.thesis?.kind;
-      if ((ciNow < 0.92 && k !== "contrarian" && k !== "deleverage") || (ciNow >= 1 && k === "contrarian")) {
-        const pr = paramsOf(r);
-        const line = reviewThesis(s, parcels, r, { maxLtv: pr.maxLtv, lev: aum > 0 ? r.debt / aum : 0, classes: pr.classes, builds: pr.build > 0 });
-        if (line) s.news.unshift({ q: s.month, kind: "info", text: line });
-        if (r.thesis && r.thesis.fromM === s.month) logFirm(s, r, "plan", `New plan: ${thesisLabel(r.thesis)}`);
-      }
-    }
     // Absorption / rivalBuys used to call markRival again for every bidder on
     // every trade the same month — a second full walk of the street's book.
     // Publish the mark here; buyers read it off the firm.
@@ -6794,15 +7037,6 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       }
       if (r.eqHist.length > 150) r.eqHist.shift();
       yearOfWatching(s, r, sheetOf(r));
-      // THE PLAN, reviewed once a year (strategy.ts).
-      {
-        const pr = paramsOf(r);
-        const line = reviewThesis(s, parcels, r, {
-          maxLtv: pr.maxLtv, lev: aum > 0 ? r.debt / aum : 0, classes: pr.classes, builds: pr.build > 0,
-        });
-        if (line) s.news.unshift({ q: s.month, kind: "info", text: line });
-        if (r.thesis && r.thesis.fromM === s.month) logFirm(s, r, "plan", `New plan: ${thesisLabel(r.thesis)}`);
-      }
       r.rateYr = s.econ.indexRate;
       const taxable = rivalTaxable(r, aum, noiYr, interest, onDeposit, gaMo);
       if (taxable > 0) {
@@ -6846,7 +7080,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // Leverage as it stands after the maturities, which is what everything
     // below has to read — a firm that just paid down a balloon or handed a
     // building back is not the firm `markRival` marked at the top of the tick.
-    const lev = aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0;
+    let lev = aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0;
 
     // DISTRIBUTIONS. Every firm here answers to somebody — partners, a family,
     // a pension board — and none of them let a hundred years of free cash flow
@@ -6855,24 +7089,14 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // firm rather than an ever-growing number. Without it these balance sheets
     // compounded into tens of billions of idle cash, which made every firm
     // unkillable and every bidding war a foregone conclusion.
-    // A DEVELOPER HOLDS POWDER, because a developer's product is a hole in the
-    // ground that eats money for three years. Distributing down to a core
-    // fund's working reserve is how a builder ends up unable to break ground
-    // on anything — which is exactly what the street was doing.
-    // Powder is held for the next job or two, not as a share of a book that
-    // compounds forever — an unbounded ratio on a billion-dollar balance sheet
-    // is a war chest nobody can outbid, which is not dry powder, it is a bug.
-    // A CONTRARIAN KEEPS ITS POWDER DRY WHEN MONEY IS EASY (Cycle under 40):
-    // it distributes less in a boom so it is the cheque in the room when the
-    // window shuts — up to three times the ordinary reserve at Cycle 0.
-    const contrarianHold = r.sheet && r.sheet.cycle < 40 && (s.econ.creditIdx ?? 1) >= 0.95
-      ? 1 + (40 - r.sheet.cycle) / 20 : 1;
-    const reserve = contrarianHold * Math.min(
-      // The ceiling on dry powder is a real amount, carried at inflation.
-      (r.style === "developer" ? 45_000_000 : 30_000_000) * (s.econ.cpi ?? 1),
-      Math.max(2_000_000 * dollarLevel(s.econ), aum * (
-        r.style === "developer" ? 0.16 : r.style === "family" ? 0.09 : r.style === "core" ? 0.06 : 0.045)),
-    );
+    // WHAT IT KEEPS BACK IS WHAT ITS YEAR'S BILLS NEED (step 6.20): the
+    // reserve its own sources and uses call for (billsOf), read again here
+    // after its obligations for its own payout (its bids keep the month's
+    // opening read, reserveOf). This replaces a
+    // style's working reserve ($2M floor, 4.5-16% of AUM, a $30-45M ceiling)
+    // and a contrarian's boom multiple [none sourced].
+    const bills = billsOf(s, parcels, r);
+    const reserve = bills.reserve;
     const building = (s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
     // EXTENDED PAPER IS SWEPT PAPER, and it is swept here. The player's own
     // forbearance sets `loan.sweep = true` and the phrase in that news line is
@@ -6884,7 +7108,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     const swept = sweptNow(r);
     // A FUND IN ITS INVESTMENT PERIOD RECYCLES; IT DOES NOT HAND THE MONEY
     // BACK. Same LPA the player's own vehicle runs on (fund.ts,
-    // FUND_INVEST_M and scheduledDistribution): capital called for deals
+    // scheduledDistribution; its period is the mind's, rivalPeriodOpen): capital called for deals
     // stays in the vehicle until the investment period closes. This used to
     // send 35% of a new fund's called capital above the $2M floor back to its
     // LPs every month from the month it closed — the first close was gone
@@ -6909,10 +7133,13 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // calls for its jobs), as the player's does. A fund closed before the
     // ledger existed (fundDeployed unset) cannot say what it deployed and is
     // not reviewed, as an old save's player fund is not.
-    if (r.uncalled !== undefined && r.fundEndM === undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0) {
-      const f0 = r.fundM ?? r.bornM ?? 0;
+    // The period is the closed-end mind's (investEndM, step 6.07); evergreen
+    // money has none to end and is not reviewed (rivalPeriodOpen).
+    const hz = horizonOf(s, r);
+    if (hz.kind === "closed_end" && r.uncalled !== undefined && r.fundEndM === undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0) {
+      const f0 = hz.vintageM;
       const age = s.month - f0;
-      if (age > 0 && age % FUND_LP_REVIEW_M === 0 && lpWouldEndPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, s.month)) {
+      if (age > 0 && age % FUND_LP_REVIEW_M === 0 && lpWouldEndPace(f0, hz.investEndM, r.fundSize!, r.fundDeployed, s.month)) {
         r.fundEndM = s.month;
         const empty = !r.bbls.length && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
         if (empty) { mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp"); r.uncalled = 0; }
@@ -6922,29 +7149,59 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     }
     const investing = rivalPeriodOpen(s, r);
     if (r.distRecent) r.distRecent = Math.round(r.distRecent * Math.exp(-1 / 24));
-    // A TENTH OF THE SURPLUS A MONTH, about 70% of it a year (2026-10-14).
-    // This paid 35% a month — 99% of everything above the reserve inside a
-    // year — so a small firm could never accumulate the next equity cheque
-    // and the lower half of the street shrank 2-6% a year in real terms
-    // while the incumbents compounded. Operating partnerships and REITs pay
-    // out most, not all, of their free cash and keep the rest to grow.
     // MONEY PUT UP FOR A DEAL IS NOT SURPLUS (2026-11-30). The cheques its
     // live bids and signed contracts hold (contractedEquity) stay in the
     // account until they close or lapse, as the equity for its live jobs does
-    // (`building`). Paying them out left the bids standing on money that was
-    // gone: seed 12007, a developer with no book and $4.6M bid on eight of the
-    // player's buildings at once, cheques of $3.3M held between them, then
-    // paid out a tenth of everything over its reserve each month — $250-340K
-    // a month — and from the third month every one of the eight was a bid it
-    // could not close.
-    const surplus = r.cash - reserve - contractedEquity(s, parcels, r);
-    if (surplus > 0 && !r.stressMs && !building && !swept && !investing) {
-      const out = Math.round(surplus * 0.10);
-      r.cash -= out;
-      mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
-      noteFlow(s, r, -out);
-      r.distributed = (r.distributed ?? 0) + out;
-      r.distRecent = (r.distRecent ?? 0) + out;
+    // (`building`): paying them out left bids standing on money that was gone.
+    //
+    // THE SURPLUS PAYS DOWN, THEN GOES WHERE ITS MANDATE SENDS IT (step 6.20).
+    //  - Over its leverage target (mind.ltvTarget), the surplus first pays the
+    //    debt down to the target (rivalDebt.ts payDown) [D].
+    //  - Then, at the quarter's end (month 0 is January), by its money:
+    //    a REIT pays out 90% of its taxable income [S: IRC §857(a)(1)]; an
+    //    open-end core fund or a pension's separate account pays the
+    //    quarter's income return, net of the reserve [S~: NCREIF ODCE funds
+    //    distribute their income quarterly]; a syndicator pays its LPs the
+    //    quarter's cash flow the same way [S~: syndication operating
+    //    agreements, quarterly distributions of available cash]; a closed-end
+    //    fund recycles in its investment period and pays out all of its
+    //    surplus after it [S~: ILPA Model LPA, distributions of proceeds after
+    //    the investment period]. A family, a private operator, an owner-user,
+    //    a developer, a merchant builder and cross-border money retain theirs
+    //    to put to work.
+    // The gates stay: nothing goes out while it builds, while its lender
+    // sweeps, or while it is behind. This replaces a tenth of the surplus a
+    // month for every firm [none sourced].
+    const committedEq = contractedEquity(s, parcels, r);
+    let surplus = r.cash - reserve - committedEq;
+    if (surplus > 0 && !r.stressMs && r.debt > 0 && aum > 0 && lev > ltvAim(s, r)) {
+      const paid = payDown(s, r, Math.min(surplus, Math.ceil(r.debt - ltvAim(s, r) * aum)));
+      if (paid > 0) {
+        r.cash -= paid;
+        mleg(s, rk(r), "cash", -paid, "repay", "bank:*");
+        surplus -= paid;
+        lev = r.debt / aum;
+      }
+    }
+    if (s.month % 3 === 2 && !r.stressMs && !building && !swept) {
+      const cap = mindOf(s, r).capital;
+      let out = 0;
+      if (cap === "reit_listed" || cap === "reit_nontraded") {
+        // the statute's payout is owed whatever the reserve: what the account holds beyond its live cheques
+        out = Math.min(Math.max(0, r.cash - committedEq), 0.90 * Math.max(0, bills.taxable) / 4);
+      } else if (cap === "core_open_end" || cap === "pension_sma" || cap === "syndicator") {
+        out = Math.min(surplus, 3 * Math.max(0, bills.incomeMo));
+      } else if (hz.kind === "closed_end") {
+        out = investing ? 0 : surplus;
+      }
+      out = Math.round(out);
+      if (out > 0) {
+        r.cash -= out;
+        mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
+        noteFlow(s, r, -out);
+        r.distributed = (r.distributed ?? 0) + out;
+        r.distRecent = (r.distRecent ?? 0) + out;
+      }
     }
 
     // --- the overreach ---------------------------------------------------
@@ -6954,204 +7211,34 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // monthly coin that used to take it at random is gone.
 
     // --- taking profits --------------------------------------------------
-    // Nobody accumulates for a hundred years without ever selling. A firm
-    // trims into strength — it is where their returns are realised, it is what
-    // their investors are waiting for, and it is why there is anything on the
-    // tape in a good market at all. Without it the street simply ate the city.
-    // THE CLOCK, and it is the loudest personality difference on this street.
-    //
-    // Trimming into strength is what every firm does. What a fund with a life
-    // does INSTEAD is sell because the fund is five years old, and it will do
-    // that into a bad market, at a bad price, because an internal rate of
-    // return is a function of TIME and the deadline does not care what the
-    // market is doing. A merchant builder is the same story on a shorter fuse:
-    // the fee was in the delivery and a building he still owns at year four is
-    // a mistake. That is what puts good assets on the tape in a downturn, and
-    // it is why the patient money on the other side of these tables — the
-    // family office, the owner-user, the offshore buyer, none of whom have a
-    // clock at all — ends up owning the best of this city.
-    const stH = paramsOf(r);
-    let forcedBbl = null;
-    // ...and money called home (a capital wave turning, tickForeignMoney) sells
-    // everything against that deadline.
-    const calledHome = r.homeBy !== undefined && s.month >= r.homeBy;
-    if ((stH.holdM > 0 || calledHome) && !r.stressMs) {
-      let oldest = -1;
-      for (const bbl of r.bbls) {
-        // TWO ANSWERS TO ONE QUESTION, and it is deliberate that only one of
-        // them is being fixed here. `originM` dates an undated opening-roster
-        // deed by spreading it back across the loan term; this reads `bornM`.
-        // Both are guesses at a history the game does not model, and they do
-        // not agree. Measured before leaving it: firm listings by year run
-        // 2/16/17/64/42/87/62/89 over the first eight years with no spike where
-        // the opening book crosses its hold clock, because this path lists one
-        // building per firm per month and self-limits. Undated MID-GAME deeds
-        // were the real fault — a courthouse purchase read as owned since the
-        // firm opened — and those are dated at the source now.
-        const since = r.heldSince?.[bbl] ?? r.bornM ?? 0;
-        const held = s.month - since;
-        const delivered = r.deliveredM?.[bbl];
-        // Merchant-built product is sold when it has seasoned and the book is
-        // stabilised, not on an arbitrary birthday. Eighteen months is the
-        // minimum marketing/lease-up proof; 42 months remains the fund's hard
-        // deadline if occupancy never reaches 80%. Acquired assets and every
-        // other style keep their ordinary hold clocks.
-        const mandateReady = r.style === "merchant" && delivered !== undefined
-          ? merchantExitReady(r, bbl, s.month)
-          : calledHome || held >= stH.holdM;
-        if (mandateReady && held > oldest && !s.holdings[bbl] && !s.listings.some((l) => l.bbl === bbl)) {
-          oldest = held; forcedBbl = bbl;
-        }
-      }
-    }
-    // RECYCLING. A firm that has outgrown its oldest small buildings sells
-    // them to fund what it does now — the non-core disposal every grown
-    // platform runs. Twice a year, the smallest seasoned deed under a third of
-    // its ticket goes to the tape, so a big book concentrates into its best
-    // buildings rather than carrying the tail it bought when it was small.
-    let recycle = false;
-    if (!forcedBbl && !r.stressMs && s.month % 6 === 0) {
-      const floor = minTicket(r) / 3;
-      let smallest = Infinity;
-      for (const bbl of r.bbls) {
-        const v = byBbl[bbl]?.v ?? 0;
-        const held = s.month - (r.heldSince?.[bbl] ?? r.bornM ?? 0);
-        if (v <= 0 || v >= floor || held < 24 || v >= smallest) continue;
-        if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
-        if (s.developments?.[bbl] || (s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
-        smallest = v; forcedBbl = bbl; recycle = true;
-      }
-    }
-    // A SELLER WHO CAN WAIT, WAITS (2026-11-06). A fund at the end of its
-    // hold and a platform tidying its tail are not compelled the way a
-    // covenant breach or a receiver is: a fund's agreement allows extensions
-    // (typically two of a year, with the investors' consent, and GPs used
-    // them across 2009-12 rather than sell into the hole), and a non-core
-    // disposal is discretionary. So when the room's best bid is worse than
-    // three in four of the class's recent deals — its cap over this
-    // building's own appraised cap wider than the tape's upper-quartile
-    // spread over its median (capRead p75 - med) — the sale waits: a fund
-    // for up to FUND_EXTENSION_M from when the sale first fell due, a
-    // non-core sale for as long as it takes. A merchant repaying its
-    // construction loan, money called home, a covenant, a receiver: those
-    // still sell. Without this a credit crunch moved deal volume +5% (it
-    // collapsed 70-80% in 2008-09), because forced sellers were most of the
-    // tape and none of them could wait.
-    //
-    // A MERCHANT WITH NOTHING TO REPAY CAN WAIT TOO (2026-11-30). What
-    // compels a merchant builder is its construction loan; one whose cash
-    // covers the loan on the building (or that has none) is selling because
-    // that is its business, not because a lender is at the door, and it
-    // markets the building or holds it and collects the rent — it does not
-    // take a purse. Its mandate's hold limit is a fund's deadline, so it
-    // waits as a fund at term does (FUND_EXTENSION_M), no longer. Sold as if compelled, with a reserve that only cleared
-    // its loan, seed 12007's tape printed a merchant's new 5,600 sf block of
-    // flats (no debt, $819K cash) at $12,000 against an index of $963K, and
-    // another's new 21,200 sf block at $1.37M against $4.01M (months 24-25).
-    const payoff = forcedBbl ? rowOn(s, r, forcedBbl)?.balance ?? 0 : 0;
-    const merchantFree = r.style === "merchant" && r.cash >= payoff;
-    if (forcedBbl && !calledHome && (recycle || r.style !== "merchant" || merchantFree)) {
-      const rec = resolveRec(parcels, s, forcedBbl);
-      const due = (r.mandateDueM ??= {});
-      const firstDue = due[forcedBbl] ??= s.month;
-      const canWait = recycle || s.month - firstDue < FUND_EXTENSION_M;
-      if (rec && canWait && rec.class !== "land" && rec.bldgArea > 0) {
-        const k = rec.class as BuiltClass;
-        const read = s.econ.capRead?.[k];
-        const ask = Math.max(1, conveyedValue(s, rec, forcedBbl, false, assetGrade(r, rec)));
-        const best = bidRound(s, parcels, rec, { bbl: forcedBbl, ask }).bids[0]?.bid ?? 0;
-        const cond = assetGrade(r, rec);
-        const cBid = best > 0 ? impliedCap(s, rec, forcedBbl, best, cond, undefined, parcels) : null;
-        const cHere = capRateFor(rec, s.econ, cond);
-        if (read && read.p75 > read.med && (cBid === null || cBid - cHere > read.p75 - read.med)) forcedBbl = null;
-      }
-      if (forcedBbl) delete due[forcedBbl];
-    }
-    if (forcedBbl) {
-      const rec = resolveRec(parcels, s, forcedBbl);
-      if (rec) {
-        // The roll this deed conveys, at this firm's operating grade — the
-        // same quantity the tape's own asks use. See conveyedValue.
-        const v = conveyedValue(s, rec, forcedBbl, false, assetGrade(r, rec));
-        // QUIET TREATY. Patient capital and offshore money often sell without
-        // ever hitting the tape — the century report found 0/57k deeds flagged
-        // off-market while the weighting branch sat dead. About two in five
-        // mandate exits for those styles close privately to another firm.
-        const quietStyle = r.style === "family" || r.style === "foreign" || r.style === "core";
-        // A SELLER AGAINST A DEADLINE must sell, but not for less than clears
-        // the loan on the building (propmarket.ts sellerTerms).
-        const terms = sellerTerms(s, r, rec, forcedBbl, v, "forced", assetGrade(r, rec));
-        const whyId = why(s, {
-          k: "market.list", a: "rival", aid: r.id, name: r.name, bbl: forcedBbl,
-          n: { ask: terms.ask, heldM: s.month - (r.heldSince?.[forcedBbl] ?? r.bornM ?? 0) },
-          t: `${r.name} must sell ${rec.address}: ${recycle ? "non-core, too small for its book" : r.style === "merchant" ? "a merchant builder's exit" : `fund life — held ${Math.round((s.month - (r.heldSince?.[forcedBbl] ?? r.bornM ?? 0)) / 12)} years`}`,
-        });
-        // THE QUIET TREATY: one buyer, rung privately — the firm whose own
-        // number is highest — and the two split the difference between the
-        // seller's reservation and that number (a bargain struck by two
-        // sides who both know it is a deal). It was taken on a 40% coin by
-        // the quiet styles. The seller now prices the choice (2026-11-10): an
-        // open sale to the same room goes at about the second-best number
-        // (an English auction's price, never under its reserve), so it rings
-        // the top buyer when the split is worth at least that — the privacy
-        // costs it nothing — and lists when competition would pay more.
-        let quiet: { price: number; top: (ReturnType<typeof bidRound>)["bids"][number] } | null = null;
-        if (quietStyle) {
-          // the seller's own reservation is the floor a firm short of its number must fund (bidRound)
-          const round = bidRound(s, parcels, rec, { bbl: forcedBbl, ask: Math.max(1, v), reserve: terms.reserve });
-          const [top, second] = [...round.bids].sort((a, b) => b.max - a.max);
-          const price = top && top.max >= terms.reserve ? Math.round((terms.reserve + top.max) / 2 / 1000) * 1000 : 0;
-          if (price > 0 && price >= Math.max(terms.reserve, second?.max ?? 0)) quiet = { price, top };
-        }
-        if (quiet) {
-          const buyer = rivalBuys(s, parcels, rec, quiet.price, quiet.top.r, undefined, true);
-          if (buyer) {
-            // A private sale near you is news whenever it happens (stakeIn); it was a 25% coin.
-            if (stakeIn(s, parcels, rec, r.id)) {
-              s.news.unshift({
-                q: s.month, kind: "deal",
-                text: `${r.name} sold ${rec.address} quietly to ${buyer.name} — never listed.`,
-              });
-            }
-          } else {
-            // Nobody would take it privately; fall through to the open tape.
-            s.listings.push({
-              bbl: forcedBbl,
-              ask: terms.ask, reserve: terms.reserve, whyId,
-              listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
-              sellerId: r.id,
-              reason: recycle ? "non-core" : "fund-life",
-            });
-          }
-        } else {
-          // A seller against a deadline does not get to hold out for a number.
-          s.listings.push({
-            bbl: forcedBbl,
-            ask: terms.ask, reserve: terms.reserve, whyId,
-            listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
-            sellerId: r.id,
-            reason: recycle ? "non-core" : r.style === "merchant" ? "merchant" : "fund-life",
-          });
-          // AND A ROUTINE LISTING IS NOT NEWS EITHER. A fund reaching the end of
-          // its hold and putting a building up is the most ordinary thing on this
-          // street; it was running at 3.1 items a year, every one of them about a
-          // corner the player had never looked at. Same rule as the trades — see
-          // stakeIn. The listing itself still appears on the tape, which is where
-          // a buyer looks for buildings.
-          // (It was printed on a 30% coin among those; the stake is the test.)
-          if (stakeIn(s, parcels, rec, r.id)) {
-            s.news.unshift({
-              q: s.month, kind: "deal",
-              text: `${r.name} has put ${rec.address} on the market. `
-                + (r.style === "merchant"
-                  ? "Merchant builder exit."
-                  : `Fund-life sale after ${Math.round((s.month - (r.heldSince?.[forcedBbl] ?? 0)) / 12)} years`
-                    + `${cycleDown(s.econ) > 0.5 ? ", into a weak market" : ""}.`),
-            });
-          }
-        }
-      }
-    }
+    // Nobody accumulates for a hundred years without ever selling, and nobody
+    // sells because a building had a birthday. Every firm reviews each deed on
+    // the annual business plan (the own-book review below, step 6.10) and
+    // sells when the market pays more than keeping is worth to it. What has a
+    // deadline sells against the deadline: a fund's term and money called home
+    // (windDown, 6.11), a balloon it cannot meet (maturityWindow, 6.12). The
+    // style's hold clock, the merchant's 18-42 months (MERCHANT_MIN_LEASE_M /
+    // MERCHANT_MAX_HOLD_M), the twice-a-year recycling of small deeds, the
+    // can-wait clock and the quiet treaty by style are gone (step 6.10): a
+    // build-to-sell mind's deed comes before its committee when it is let or
+    // at its planned hold, and the route to a private sale is the capital's.
+    // A FUND WITH A TERM SELLS AGAINST ITS TERM, NOT A BIRTHDAY (step 6.11).
+    // A closed-end fund holds each deed to the end of its fund's term and
+    // then sells it, paced by its team, before the extensions run out; money
+    // called home (a capital wave turning, tickForeignMoney) sells against
+    // that deadline the same way (windDown). Neither runs on the style's
+    // hold clock below any more, and neither waits on the can-wait clock:
+    // the extension is in the fund's own number now. The deeds it reviews
+    // are its alone this month: no other sale path below touches them.
+    const windsDown = mindOf(s, r).horizon.kind === "closed_end" || exiting(r);
+    const wound = windsDown && !r.stressMs ? windDown(s, parcels, r) : new Set<string>();
+    // A BALLOON IT CANNOT MEET (step 6.12): a deed whose loan falls due within
+    // REFI_LEAD_M, where a refinance would leave a gap the firm cannot find,
+    // is reviewed every month against the balloon, and sold ahead of it when
+    // the market covers keeping or no sale's time is left (maturityWindow).
+    // Those deeds join `wound`: theirs alone this month, as a fund's at term.
+    // The ladder at the balloon itself (tickMaturities above) is unchanged.
+    if (!r.stressMs) maturityWindow(s, parcels, r, wound);
     // --- the hold/sell review (PARITY_PLAN.md P2, 2026-11-06) --------------
     //
     // A FIRM SELLS WHEN SELLING IS WORTH MORE THAN KEEPING. This used to be a
@@ -7172,75 +7259,116 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // Selling into strength is no longer a coefficient: in a hot market the
     // bidders' numbers rise past the holder's, and the holder sells.
     //
-    // AND A DISCIPLINED FIRM SELLS BEFORE IT HAS TO. Leverage creeping toward
-    // the firm's own covenant is the moment a careful shop sells its weakest
-    // building — on its own timetable, at a full price — instead of waiting
-    // for the arrears clock to sell one for it at a receiver's. How early it
-    // moves is its Discipline: a 90 starts twelve points under its limit, a 10
-    // waits until it is nearly there. Rates up a point since its last annual
-    // review double the cushion. The board takes that decision quarterly.
-    const shS = r.sheet;
-    const rising = (s.econ.indexRate - (r.rateYr ?? s.econ.indexRate)) >= 1;
-    const prudent = !!shS && lev > st.maxLtv - (rising ? 0.24 : 0.12) * (shS.discipline / 100);
-    const mustSell = prudent || r.thesis?.kind === "deleverage";
+    // THE MANDATE'S LEVERAGE TEST, AT THE QUARTER'S END (step 6.13). A fund's
+    // documents cap its leverage (mind.ltvMax) and the manager reports against
+    // the cap quarterly [S~: LPA and fund-guideline leverage limits are tested
+    // on the quarterly valuation]. A book over it is cured, not fire-sold:
+    //  1. the surplus pays debt down first: cash beyond what the year's
+    //     obligations need (positionOf's reserve) goes to the dearest debt
+    //     (rivalDebt.ts payDown);
+    //  2. then it lists, on VOLUNTARY terms (what keeping each is worth to it),
+    //     the deeds that cost it least to sell — (keep reserve - broker's
+    //     value) over the net proceeds, as a fund at term ranks them
+    //     (windDown) — until the book after those sales is back at its target
+    //     (mind.ltvTarget) [D].
+    // Forced terms come only from the lender: the ladder at a balloon
+    // (tickMaturities), a balloon it cannot meet (maturityWindow), arrears.
+    // A breach of the mandate is a matter between the manager and its
+    // investors, who want it cured at a full price. This replaces a cushion
+    // under the style's cap scaled by Discipline (and doubled when rates
+    // rose), the thesis's deleverage, and a "compelled" seller over the
+    // style's cap who sold on forced terms.
     const toSell: string[] = [];
     if (!r.stressMs && !r.rules?.includes("neverSells")) {
-      if (mustSell && s.month % 3 === 0) {
-        // The WEAKEST ticket: lowest mark yield, off-mandate classes first.
-        // ...that a buyer can actually take: its reservation (the loan, or on
-        // an underwater one the lender's short-sale floor) at or under what it
-        // is worth. A floor over the building is a listing nobody meets.
-        const cands: { b: string; score: number }[] = [];
-        for (const b of r.bbls) {
-          if (s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
-          const recB = resolveRec(parcels, s, b);
-          if (!recB || recB.class === "land" || !recB.bldgArea) continue;
-          const vB = Math.max(1, assetValue(recB, s.econ, assetGrade(r, recB)));
-          const noiB = Math.max(0, noiAfterTaxYr(recB, s.econ, assetGrade(r, recB), vB));
-          const offMandate = st.classes && !st.classes.includes(recB.class) ? -0.04 : 0;
-          cands.push({ b, score: noiB / vB + offMandate });
+      const ceiling = ltvCeiling(s, r), aim = ltvAim(s, r);
+      if (s.month % 3 === 2 && lev > ceiling && aum > 0) {
+        const surplus = Math.floor(r.cash - positionOf(s, parcels, r).reserve);
+        if (surplus > 0 && r.debt > 0) {
+          const paid = payDown(s, r, Math.min(surplus, r.debt));
+          if (paid > 0) { r.cash -= paid; mleg(s, rk(r), "cash", -paid, "repay", "bank:*"); }
         }
-        cands.sort((a, b) => a.score - b.score);
+        // what the book is after the sales already on the market
+        let debtAfter = r.debt, aumAfter = aum;
+        for (const l of s.listings) {
+          if (l.sellerId !== r.id) continue;
+          debtAfter -= rowOn(s, r, l.bbl)?.balance ?? 0;
+          aumAfter -= Math.max(0, l.ask);
+        }
+        const cands: { b: string; v: number; cost: number }[] = [];
+        if (aumAfter > 0 && debtAfter / aumAfter > aim) {
+          for (const b of r.bbls) {
+            if (wound.has(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
+            if (s.developments?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b)) continue;
+            const recB = resolveRec(parcels, s, b);
+            if (!recB || recB.class === "land" || !recB.bldgArea) continue;
+            const vB = conveyedValue(s, recB, b, false, assetGrade(r, recB));
+            if (!(vB > 0)) continue;
+            const keep = sellerTerms(s, parcels, r, recB, b, vB, "voluntary", assetGrade(r, recB));
+            const proceeds = vB - streetSaleCost(vB, s) - (rowOn(s, r, b)?.balance ?? 0);
+            cands.push({ b, v: vB, cost: (keep.reserve - vB) / Math.max(1, proceeds) });
+          }
+          cands.sort((x, y) => x.cost - y.cost || (x.b < y.b ? -1 : x.b > y.b ? 1 : 0));
+        }
         for (const c of cands) {
-          const recB = resolveRec(parcels, s, c.b)!;
-          const vB = conveyedValue(s, recB, c.b, false, assetGrade(r, recB));
-          const t = sellerTerms(s, r, recB, c.b, vB, lev > st.maxLtv ? "forced" : "voluntary", assetGrade(r, recB));
-          if (vB > 0 && t.reserve <= vB) { toSell.push(c.b); break; }
+          if (!(aumAfter > 0 && debtAfter / aumAfter > aim)) break;
+          toSell.push(c.b);
+          debtAfter -= rowOn(s, r, c.b)?.balance ?? 0;
+          aumAfter -= c.v;
         }
       }
+      // THE OWN-BOOK REVIEW (step 6.10). Each deed comes before the committee
+      // on the annual business plan [S~: an owner's annual hold/sell
+      // analysis]: OWN_REVIEW_M after it was bought or last reviewed
+      // (reviewSince), ceil(n/12) of the book a month so an opening book is not
+      // reviewed at once, oldest first, ties by deed. A deed the site review
+      // already put before it this month (reviewOwnSites: its best plan was
+      // to reposition, convert or rebuild, and it did not) counts against that
+      // and is asked the sale question here. Events come at once, whatever the
+      // cadence: a build-to-sell mind's deed when it is delivered and let (no
+      // space unlet beyond what the market keeps empty: lease-up done) or at
+      // its planned hold (mind.holdYears). A deed against a deadline (wound)
+      // is reviewed monthly by its own path. This replaces the review month
+      // hashed from the firm and deed, and the harvest thesis's every-three.
+      const m = mindOf(s, r);
+      type Due = { b: string; last: number; ev: boolean; stamped: boolean };
+      const due: Due[] = [];
+      let n = 0;
       for (const b of r.bbls) {
-        // A firm harvesting its book (strategy.ts) reviews every quarter: it
-        // has decided to realise, and is marketing rather than waiting.
-        const every = r.thesis?.kind === "harvest" ? 3 : 12;
-        if (Math.floor(hash01(`${r.id}:review:${b}`) * every) !== s.month % every) continue;
-        if (toSell.includes(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
-        if (s.month - (r.heldSince?.[b] ?? r.bornM ?? 0) < 12) continue;
+        if (wound.has(b) || toSell.includes(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
+        if (s.developments?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b) || r.works?.[b] || quietTalkOn(s, b)) continue;
         const recB = resolveRec(parcels, s, b);
         if (!recB || recB.class === "land" || !recB.bldgArea) continue;
-        if (s.developments?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b)) continue;
-        const vB = conveyedValue(s, recB, b, false, assetGrade(r, recB));
-        const keep = sellerTerms(s, r, recB, b, vB, "voluntary", assetGrade(r, recB));
-        if (vB > 0 && keep.reserve <= vB) toSell.push(b);
+        n++;
+        const stamped = r.lastReviewM?.[b] === s.month;
+        const last = stamped ? s.month : reviewSince(s, r, b);
+        const ev = !stamped && m.build === "to_sell" && sellerEvent(s, parcels, r, m, recB, b);
+        if (!stamped && !ev && s.month - last < OWN_REVIEW_M) continue;
+        due.push({ b, last, ev, stamped });
+      }
+      due.sort((x, y) => (x.stamped !== y.stamped ? (x.stamped ? -1 : 1) : x.ev !== y.ev ? (x.ev ? -1 : 1) : x.last - y.last || (x.b < y.b ? -1 : x.b > y.b ? 1 : 0)));
+      let room = Math.ceil(n / OWN_REVIEW_M);
+      for (const d of due) {
+        if (!d.stamped && !d.ev && room <= 0) break;
+        if (!d.ev) room--;
+        (r.lastReviewM ??= {})[d.b] = s.month;
+        const recB = resolveRec(parcels, s, d.b)!;
+        const vB = conveyedValue(s, recB, d.b, false, assetGrade(r, recB));
+        const keep = sellerTerms(s, parcels, r, recB, d.b, vB, "voluntary", assetGrade(r, recB));
+        if (vB > 0 && keep.reserve <= vB) toSell.push(d.b);
       }
     }
     for (const bbl of toSell) {
       const rec = resolveRec(parcels, s, bbl);
       if (rec && !s.holdings[bbl] && !s.listings.some((l) => l.bbl === bbl)) {
         const v = conveyedValue(s, rec, bbl, false, assetGrade(r, rec));
-        // A FIRM OVER ITS COVENANT must sell (sellerTerms "forced": anything
-        // that clears the loan). One selling BEFORE it has to — a careful shop
-        // keeping its cushion, or working a plan to pay debt down — sells on
-        // its own timetable at a full price (the block comment above), so its
-        // reservation is what the building is worth to it to keep, as any
-        // willing seller's is. Pricing those as forced let a lone buyer bidding
-        // its last dollar take a building at a quarter of its appraisal from a
-        // firm that was under no compulsion at all, and the tape printed it as
-        // a voluntary sale, so the appraisers' grid could not see the
-        // compulsion either (SHOCK_TESTS_PLAN.md finding 1, seed 11 from year
-        // 10: such sales were the office tape's 22-38% "voluntary" prints,
-        // against 7-8% implied by the street's own bidders).
-        const compelled = lev > st.maxLtv;
-        const terms = sellerTerms(s, r, rec, bbl, v, compelled ? "forced" : "voluntary", assetGrade(r, rec));
+        // EVERY SALE HERE IS ON VOLUNTARY TERMS: what the building is worth to
+        // it to keep, as any willing seller's reservation is — a review's sale
+        // and a mandate's cure alike (step 6.13; forced terms are the lender's,
+        // tickMaturities and maturityWindow). Pricing a seller under no
+        // lender's compulsion as forced let a lone buyer take a building at a
+        // quarter of its appraisal and printed it as a voluntary sale
+        // (SHOCK_TESTS_PLAN.md finding 1).
+        const terms = voluntaryTerms(s, parcels, r, rec, bbl, v);
         // THE CORNER COMES BACK. If this is a building they took out from
         // under a live negotiation of yours, it does not hit the tape — they
         // ring you first, because a firm that knows you wanted it once knows
@@ -7269,14 +7397,36 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
           });
           continue;
         }
-        // a willing seller asks a willing seller's price — and puts their name
-        // on the listing, the same as a fund-life exit does.
-        s.listings.push({
-          bbl, ask: terms.ask, reserve: terms.reserve,
-          listedM: s.month, expiresM: s.month + Math.round(rrange(s, 6, 12, "rivals")),
-          sellerId: r.id,
-          reason: compelled ? "deleverage" : "voluntary",
+        // THE ROUTE IS THE CAPITAL'S (step 6.10). Fiduciary money markets the
+        // building openly — its investors are owed the best price a marketed
+        // sale finds [S~: best execution, a manager's duty to its LPs and
+        // shareholders] — and so does a merchant builder, whose exit is its
+        // business. Private money (a family office, an operator, an occupier, a
+        // developer that holds, offshore money) may sell quietly to the one
+        // firm whose number is highest, when a private deal is worth at least
+        // what the open room would pay (the second number, never under its
+        // reserve); the two then negotiate on the one rulebook
+        // (firmDeals.ts openQuiet) for one listing term, and a talk that
+        // fails lists. This replaces the quiet treaty by style
+        // (family/foreign/core) on the hold clock's sales.
+        void rrange(s, 6, 12, "rivals");   // the old term's draw, kept so the stream does not re-roll
+        const whyId = why(s, {
+          k: "market.list", a: "rival", aid: r.id, name: r.name, bbl,
+          n: { ask: terms.ask, reserve: terms.reserve, bov: Math.round(v) },
+          t: `${r.name} sells ${rec.address}: the market's ${money(v)} beats the ${money(terms.reserve)} it is worth to them to keep`,
         });
+        if (QUIET_CAPITAL.has(mindOf(s, r).capital)) {
+          const round = bidRound(s, parcels, rec, { bbl, ask: Math.max(1, v), reserve: terms.reserve });
+          const [top, second] = [...round.bids].sort((x, y) => y.max - x.max || (x.r.id < y.r.id ? -1 : 1));
+          const F = Math.max(terms.reserve, second?.max ?? 0);
+          const split = top && top.max >= terms.reserve ? Math.round((terms.reserve + top.max) / 2 / 1000) * 1000 : 0;
+          if (top && split > 0 && split >= F) {
+            const q = openQuiet(s, parcels, r, rec, bbl, { F, A0: terms.ask, T: s.month + LISTING_TERM_M - 1, top, reason: "voluntary", whyId });
+            if (q.kind === "sold") { quietSoldNews(s, parcels, r, rec, q.buyer); continue; }
+            if (q.kind === "open") continue;
+          }
+        }
+        listVoluntary(s, r, bbl, terms, whyId);
       }
     }
 
@@ -7506,33 +7656,6 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
  * Returns the firm that bought it, or null if the money in the room today
  * could not close.
  */
-/**
- * HOW MANY FIRMS COULD ACTUALLY CLOSE THIS, AT THIS PRICE, TODAY.
- *
- * Not how many would like to — how many pass the same two tests the player
- * passes: the equity is in the account with a working reserve left over, and
- * the debt is lendable against the book they already carry. This is the depth
- * of the bid, and it is the number that decides whether a discount survives
- * contact with the market.
- */
-export function qualifiedBuyers(s: GameState, rec: ParcelRecord, price: number): number {
-  const seller = ownerOf(s, rec.bbl);
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-  const loan = acquisitionLoan(s, rec, price);
-  let n = 0;
-  for (const r of livingRivals(s)) {
-    if (r === seller) continue;
-    const st = paramsOf(r);
-    if (st.classes && !st.classes.includes(rec.class)) continue;
-    const equity = price - loan(r, ci);
-    if (r.cash < equity + Math.max(500_000 * dollarLevel(s.econ), r.cash * 0.05)) continue;
-    const aumAfter = (r.aum ?? 0) + price;
-    const debtAfter = r.debt + (price - equity);
-    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv) continue;
-    n++;
-  }
-  return n;
-}
 
 /**
  * WHAT A DESK WILL ACTUALLY LEND THIS FIRM AGAINST THIS BUILDING, TODAY.
@@ -7574,7 +7697,7 @@ function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Ri
     // which is exactly why a downturn is when a disciplined buyer with cash
     // gets to name their price.
     // (the leverage the firm puts on a deal: dealLtvCap)
-    const cap = dealLtvCap(r) * (ci < 0.8 ? 0.82 : 1);
+    const cap = dealLtvCap(s, r) * (ci < 0.8 ? 0.82 : 1);
     let p = byCap.get(cap);
     if (p === undefined) { p = streetRefiProceeds(s, price, noi, cap, stab).principal; byCap.set(cap, p); }
     return Math.min(price, p);
@@ -7605,25 +7728,46 @@ export function noteDeployed(r: Rival, amt: number): void {
 }
 /**
  * IS THE FUND'S INVESTMENT PERIOD STILL OPEN? A vehicle raised on this street
- * (`uncalled` set), inside FUND_INVEST_M of its latest close, and not voted
- * off by its LPs (fundEndM, the review in tickRivals). One predicate for the
- * three things the period governs: what it may call for a deal
- * (dealCallable), that it recycles rather than distributes (tickRivals), and
- * the pressure to deploy (deployRamp). The opening roster's funds are
- * mid-life and fully invested: never open.
+ * (`uncalled` set), not voted off by its LPs (fundEndM, the review in
+ * tickRivals), and inside its period: for closed-end money, its mind's
+ * investEndM — the fund's vintage plus life[0] years of its CAPITAL row
+ * (firmMind.ts horizonOf) [S: the row's sources; ILPA Model LPA (2020),
+ * "Investment Period": the term the agreement writes] (step 6.07). It used to
+ * be FUND_INVEST_M (fund.ts, 60 months, a shape), which stays the player's
+ * own LPA term. One predicate for the three things the period governs: what
+ * it may call for a deal (dealCallable), that it recycles rather than
+ * distributes (tickRivals), and the pressure to deploy (deployRamp, closed-end
+ * only). The opening roster's funds are mid-life and fully invested: never
+ * open.
+ *
+ * EVERGREEN MONEY HAS NO PERIOD CLOCK: no investment period in its agreement,
+ * so no LP review of a period, no date and no pace pressure (rivalPeriodEndM,
+ * deployRamp). What the engine still bounds is the window a raised evergreen
+ * vehicle may call its first close's commitments for deals and holds back its
+ * called cash: FUND_INVEST_M from its latest raise, the player's LPA term
+ * ([K], kept as it was). Open-ended, a blind pool that never buys would never
+ * run out of powder (the husk rule's dealCallable, settled 2026-11) and,
+ * distributing from its first month, a new vehicle would hand its first close
+ * back before it saw a listing (the 72-of-106 husks, tickRivals). Steps 6.20
+ * (distribution by mandate) and 6.21 (the uncalled share by capital) replace
+ * that window.
  */
 export function rivalPeriodOpen(s: GameState, r: Rival): boolean {
-  return r.uncalled !== undefined && r.fundEndM === undefined && s.month - (r.fundM ?? r.bornM ?? 0) < FUND_INVEST_M;
+  if (r.uncalled === undefined || r.fundEndM !== undefined) return false;
+  const h = horizonOf(s, r);
+  return s.month < (h.kind === "closed_end" ? h.investEndM : fundVintageM(s, r) + FUND_INVEST_M);
 }
 /**
- * The month its investment period ends, while one runs (rivalPeriodOpen):
- * FUND_INVEST_M from its latest fund. None once it is over or its LPs have
- * ended it. The card's date and the team's pace read this (positionOf,
- * teamOf), so they say what the engine does; step 6.07 settles whether the
- * period is FUND_INVEST_M or the mind's life[0], and both move with it.
+ * The month a closed-end fund's investment period ends, while one runs
+ * (rivalPeriodOpen): its mind's investEndM (step 6.07). None for evergreen
+ * money (no period), once it is over, or once its LPs have ended it. The
+ * card's date, the team's pace and the LPs' pressure read this (positionOf,
+ * teamOf, deployRamp), so they say what the engine does.
  */
 export function rivalPeriodEndM(s: GameState, r: Rival): number | undefined {
-  return rivalPeriodOpen(s, r) ? (r.fundM ?? r.bornM ?? 0) + FUND_INVEST_M : undefined;
+  if (!rivalPeriodOpen(s, r)) return undefined;
+  const h = horizonOf(s, r);
+  return h.kind === "closed_end" ? h.investEndM : undefined;
 }
 /**
  * DRY POWDER BURNS A HOLE — on the fund's own terms (2026-11-06). A fund
@@ -7636,7 +7780,8 @@ export function rivalPeriodEndM(s: GameState, r: Rival): number | undefined {
  * and 1 at the next, for a fund that would lose that review at today's pace
  * (fundDeployed), and 0 for one that would not — whether or not its book is
  * empty, since the LPs read the pace, not the deed count. Nothing once the
- * period is closed (rivalPeriodOpen).
+ * period is closed, and nothing for evergreen money, which has no period for
+ * its LPs to end (rivalPeriodEndM).
  *
  * This was the share of the five-year period spent with an empty book. With
  * the LPs' review in force no empty-book fund outlives its first review, so
@@ -7647,10 +7792,11 @@ export function rivalPeriodEndM(s: GameState, r: Rival): number | undefined {
  * or whose fund closed before the ledger existed.
  */
 export function deployRamp(s: GameState, r: Rival): number {
-  if (!rivalPeriodOpen(s, r) || r.fundDeployed === undefined || !((r.fundSize ?? 0) > 0)) return 0;
-  const f0 = r.fundM ?? r.bornM ?? 0;
-  const { nextReviewM } = deploymentPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, s.month);
-  if (!lpWouldEndPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, nextReviewM)) return 0;
+  const end = rivalPeriodEndM(s, r);
+  if (end === undefined || r.fundDeployed === undefined || !((r.fundSize ?? 0) > 0)) return 0;
+  const f0 = fundVintageM(s, r);
+  const { nextReviewM } = deploymentPace(f0, end, r.fundSize!, r.fundDeployed, s.month);
+  if (!lpWouldEndPace(f0, end, r.fundSize!, r.fundDeployed, nextReviewM)) return 0;
   return Math.max(0, 1 - (nextReviewM - s.month) / FUND_LP_REVIEW_M);
 }
 /**
@@ -7663,17 +7809,8 @@ export function deployRamp(s: GameState, r: Rival): number {
 export function deployDiscountPp(s: GameState, r: Rival): number {
   return 100 * FUND_MGMT_FEE * deployRamp(s, r);
 }
-/** How much harder a fund behind its pace hunts: up to three times its ordinary calls at its LPs' next review (deployRamp). Shape, stated. */
-export function deployPressure(s: GameState, r: Rival): number {
-  return 1 + 2 * deployRamp(s, r);
-}
 /** A firm whose sheet buys dirt to hold for the town to grow into. */
 export const landBanker = (r: Rival) => !!r.sheet && r.sheet.land >= 70;
-/** How hard a firm hunts, and how the credit window moves it — for the off-market desk. */
-export function styleHunt(r: Rival): { appetite: number; procyclical: number; contra: number } {
-  const st = paramsOf(r);
-  return { appetite: st.appetite, procyclical: st.procyclical, contra: st.contra };
-}
 
 /**
  * WHAT A FIRM NEEDS AT THE TABLE, AND WHERE IT COMES FROM. The equity over
@@ -7683,7 +7820,7 @@ export function styleHunt(r: Rival): { appetite: number; procyclical: number; co
  */
 /**
  * WHAT A FUND MAY CALL FOR A NEW DEAL: its uncalled commitments, while its
- * investment period runs (FUND_INVEST_M from its latest fund). A closed-end
+ * investment period runs (rivalPeriodOpen: the mind's investEndM). A closed-end
  * fund calls capital to close each acquisition — that is what the commitments
  * are for — and what is uncalled when the period closes is gone. It was never
  * called for a purchase, only for a development's capital call or a rescue,
@@ -7741,7 +7878,7 @@ function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: strin
 function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number, held = 0) {
   const closing = Math.round(price * BUY_CLOSING);
   const equity = price - debt;
-  const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+  const reserve = reserveOf(s, parcels, r);
   // Prefer this month's tickRivals mark. Remaking the whole book here was
   // the cost of every contested sale and the main spike inside a Year click.
   let aum = r.aum, noiYr = r.markNoi, landV = r.markLand;
@@ -7773,16 +7910,33 @@ function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: num
  * bids, which is what a thin market is.
  */
 export function rivalCanClose(
-  s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, price: number, distress = false,
+  s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, price: number, _distress = false,
 ): boolean {
   if (r.failedM !== undefined || r.stressMs) return false;
   if (ownerOf(s, rec.bbl) === r) return false;
-  if (r.sheet && fitOf(s, parcels, r, rec, distress) <= 0) return false;
   // a free place in its acquisition team, as rivalBuys asks at the closing
   if (dealRoom(s, r, rec.bbl) <= 0) return false;
   const held = contractedEquity(s, parcels, r, rec.bbl);
   const fin = closingFinance(s, parcels, r, price, acquisitionLoan(s, rec, price)(r, closingCi(s)), held);
-  return r.cash - held + fin.call + fin.draw >= fin.need;
+  if (r.cash - held + fin.call + fin.draw < fin.need) return false;
+  // ITS MANDATE HAS A PLAN WORTH THE PRICE (step 6.15): the gate its bid
+  // passed (plans.ts firmLimit), not the trait sheet's fit
+  return hasPlanAt(s, parcels, r, rec, price);
+}
+
+/**
+ * A FIRM'S MANDATE HAS A PLAN FOR THE DEED WORTH AT LEAST `price` (step 6.15):
+ * its best plan's value (plans.ts firmLimit), on the deal as it is offered —
+ * the same number its bid on the tape comes from. Replaces the trait sheet's
+ * fit at the closing gates (rivalCanClose, rivalBuys' named buyer).
+ */
+export function hasPlanAt(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, price: number): boolean {
+  const land = rec.class === "land" || !(rec.bldgArea > 0);
+  // the building as it is offered: a listing's disclosed condition, else as the market reads it
+  const li = s.listings.find((l) => l.bbl === rec.bbl);
+  const view = land ? null : dealView(s, rec, rec.bbl, Math.max(1, price), li?.cond, li?.condIdx);
+  if (!land && !view) return false;
+  return (firmLimit(s, parcels, r, rec, view)?.max ?? 0) >= price;
 }
 
 /**
@@ -7799,8 +7953,7 @@ export function packageFinance(s: GameState, parcels: ParcelTable, r: Rival, bbl
     if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     noi += Math.max(0, inPlace(rec, s, b, price / Math.max(1, bbls.length)).noi);
   }
-  const st = paramsOf(r);
-  const cap = Math.min(r.targetLtv, st.maxLtv) * (ci < 0.8 ? 0.82 : 1);
+  const cap = dealLtvCap(s, r) * (ci < 0.8 ? 0.82 : 1);
   const debt = Math.min(price, streetRefiProceeds(s, price, noi, cap).principal);
   return { debt, equity: price - debt };
 }
@@ -7874,9 +8027,9 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
  * file runs (the bundle would read it as undefined, and 4 as NaN).
  */
 export const execSellM = (): number => PREMARKET_M + 1 + CONTRACT_CLOSE_M;
-/** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. Here it marks the balloons whose gap the position shows; from step 6.12 it opens the maturity window. */
+/** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. It marks the balloons whose gap the position shows, and opens the maturity window (maturityWindow, step 6.12). */
 export const REFI_LEAD_M = 12;
-/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read from step 6.09 on. */
+/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoWindow). */
 export const LISTING_TERM_M = 6;
 
 /** The income tax base a firm pays on each January (tickRivals): income after interest and depreciation, interest on its cash, less the office. Depreciation is estimated off the book rather than tracked per building — improvements are roughly seven tenths of value over a blended life. Monthly figures in, a year's base out. */
@@ -7890,12 +8043,283 @@ function rivalTaxable(r: Rival, aum: number, noiYr: number, interest: number, on
   return noiYr - interest * 12 - depr + onDeposit * 12 - gaMo * 12;
 }
 
+/**
+ * A FUND AT THE END OF ITS TERM (step 6.11; COMPETITORS_STEP6 design §4.1
+ * fund_end and §6.5 "Pressure sales"). A closed-end fund holds each deed to
+ * the end of its fund's term (firmMind.ts deedEndM) and has its extensions,
+ * FUND_EXTENSION_M, to sell out: hardM = term's end + FUND_EXTENSION_M [S:
+ * two one-year extensions, ILPA / Preqin fund terms]. Money called home runs
+ * the same clock from the month its investors called it [D: the extension a
+ * closed-end fund's investors grant for an orderly sale; 6.09 already ran
+ * its listings to homeBy + FUND_EXTENSION_M].
+ *
+ * From its term's end each deed is reviewed every month:
+ *  - WHAT KEEPING IT IS WORTH NOW: its income until the hard end, and then
+ *    the sale it cannot put off, at what a forced seller fetches today
+ *    (plans.ts PlanOpts exitPx, propmarket.ts forcedSalePrice; only the
+ *    income plans: an extension is for an orderly sale, not a new project
+ *    [S~: ILPA Model LPA, extensions for the orderly liquidation of the
+ *    remaining investments]). The keep reserve on that is sellerTerms'
+ *    voluntary one, against the broker's opinion of value (conveyedValue)
+ *    on the same gross basis.
+ *  - THE ORDER IT SELLS IN [D]: the deeds left are ranked by what selling
+ *    now costs the fund, (keep reserve - BOV) over the net proceeds, and the
+ *    cheapest goes first; deeds it already has on the market are being sold
+ *    now, ahead of all of them. The k-th from the last must be listed by
+ *    hardM - (execSellM + DEAL_WORK_M x floor((k - 1) / slots)): the last
+ *    `slots` deeds need one sale's time, each batch before them one deal's
+ *    work more (teamOf: the deals its team works at once).
+ *  - WHAT IT DOES: a deed whose slack is gone lists on forced terms
+ *    (sellerTerms "forced": anything that clears its loan), to the hard end;
+ *    one already listed on its keep terms drops to them. A deed with slack
+ *    left lists, on its keep terms, when the market covers keeping it: the
+ *    extension is used only while keeping is worth more than selling.
+ *  - FOUR OR MORE DEEDS LEFT when the fourth from the last must list, before
+ *    the hard end: the book goes out as one package (portfoliosale.ts
+ *    listWindDownPackage), its listings withdrawn into it. Once a package
+ *    has run to the hard end unsold, the fund sells deed by deed.
+ * Every listing here says why (reason "fund-life"): a fund at the end of its
+ * life is a motivated seller, and the tape files its prints as such.
+ *
+ * Returns every deed past its term (packaged, listed or kept), which no
+ * other sale path touches this month. No draw.
+ */
+/**
+ * A WHOLE BOOK UNDER A DEADLINE that is not a fund's term: money called home
+ * (homeBy; its hard date is homeBy + FUND_EXTENSION_M, the extension a
+ * fund's investors grant for an orderly sale) or heirs selling up (sellByM,
+ * corporate.ts heirsSellByM: the estate's own hard date, under review from
+ * the month they decided). `fromM` is when its deeds come under review,
+ * `hardM` when the last must be gone. Step 6.22.
+ */
+export function exitClock(r: Rival): { fromM: number; hardM: number } | undefined {
+  const a = r.homeBy !== undefined ? { fromM: r.homeBy, hardM: r.homeBy + FUND_EXTENSION_M } : undefined;
+  const b = r.sellByM !== undefined ? { fromM: 0, hardM: r.sellByM } : undefined;
+  if (!a || !b) return a ?? b;
+  return { fromM: Math.min(a.fromM, b.fromM), hardM: Math.min(a.hardM, b.hardM) };
+}
+
+/** Whether a firm is selling its whole book against a deadline and buying nothing (exitClock). */
+export const exiting = (r: Rival) => r.homeBy !== undefined || r.sellByM !== undefined;
+
+function windDown(s: GameState, parcels: ParcelTable, r: Rival): Set<string> {
+  const wound = new Set<string>();
+  type Due = { bbl: string; rec: ParcelRecord; hardM: number; v: number; grade: Condition; keep?: { reserve: number; ask: number }; cost: number; li?: Listing };
+  const kept: Due[] = [], listed: Due[] = [];
+  const ex = exitClock(r);
+  for (const bbl of r.bbls) {
+    const deedEnd = deedEndM(s, r, bbl);
+    const endM = Math.min(ex?.fromM ?? Infinity, deedEnd ?? Infinity);
+    if (!(s.month >= endM) || s.holdings[bbl]) continue;
+    if ((s.portfolios ?? []).some((p) => p.bbls.includes(bbl))) { wound.add(bbl); continue; }
+    // a building it is still putting up is sold when it is up
+    if (s.developments?.[bbl] || (s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    const li = s.listings.find((l) => l.bbl === bbl);
+    if (li && li.sellerId !== r.id) continue;
+    wound.add(bbl);
+    const grade = assetGrade(r, rec);
+    const hardM = Math.min(ex?.hardM ?? Infinity, deedEnd !== undefined ? deedEnd + FUND_EXTENSION_M : Infinity);
+    const v = conveyedValue(s, rec, bbl, false, grade);
+    if (li) { listed.push({ bbl, rec, hardM, v, grade, cost: 0, li }); continue; }
+    // its number for keeping it: income to the hard end, then a forced sale
+    // (dirt's own plan, the option to wait for a builder, already ends in
+    // the builder's residual a forced sale of a lot fetches)
+    const built = rec.class !== "land" && rec.bldgArea > 0;
+    const exitPx = built ? forcedSalePrice(s, parcels, rec, bbl, Math.max(1, v)) : undefined;
+    const keep = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", grade, { income: true, endM: hardM, exitPx });
+    const proceeds = v - streetSaleCost(v, s) - (rowOn(s, r, bbl)?.balance ?? 0);
+    kept.push({ bbl, rec, hardM, v, grade, keep, cost: (keep.reserve - v) / Math.max(1, proceeds) });
+  }
+  if (!(kept.length + listed.length)) return wound;
+  // k = 1 is the last to go: the deed that costs most to sell now; the deeds
+  // already on the market are being sold first
+  kept.sort((a, b) => b.cost - a.cost || (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0));
+  listed.sort((a, b) => (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0));
+  const order = [...kept, ...listed];
+  const slots = Math.max(1, staffOf(s, r).slots), sell = execSellM();
+  const slack = (k: number) => order[k - 1].hardM - s.month - (sell + DEAL_WORK_M * Math.floor((k - 1) / slots));
+  const called = exiting(r);
+  // ONE TICKET FOR WHAT IS LEFT
+  if (order.length >= 4 && slack(4) <= 0 && s.month < order[3].hardM) {
+    const take = order.filter((d) => !s.talks?.[d.bbl]);
+    const hardM = Math.min(...take.map((d) => d.hardM));
+    if (listWindDownPackage(s, parcels, r, take.map((d) => d.bbl), Math.max(hardM, s.month + sell), called)) {
+      const out = new Set(take.map((d) => d.bbl));
+      s.listings = s.listings.filter((l) => !(l.sellerId === r.id && out.has(l.bbl)));
+      return wound;
+    }
+  }
+  const heldY = (bbl: string) => Math.round((s.month - (r.heldSince?.[bbl] ?? r.bornM ?? 0)) / 12);
+  order.forEach((d, i) => {
+    const expiresM = Math.max(d.hardM, s.month + sell);
+    if (slack(i + 1) > 0) {
+      // the extension is used while keeping is worth more than selling
+      if (!d.li && d.keep && d.v > 0 && d.keep.reserve <= d.v) {
+        s.listings.push({
+          bbl: d.bbl, ask: d.keep.ask, reserve: d.keep.reserve,
+          listedM: s.month, expiresM, sellerId: r.id, reason: "fund-life",
+        });
+      }
+      return;
+    }
+    // ITS SLACK IS GONE: it sells for anything that clears its loan
+    const forced = sellerTerms(s, parcels, r, d.rec, d.bbl, d.v, "forced", d.grade);
+    if (d.li) {
+      const at = s.listings.indexOf(d.li);
+      if (at >= 0 && (d.li.reserve === undefined || d.li.reserve > forced.reserve || d.li.reason !== "fund-life")) {
+        s.listings[at] = { ...d.li, reserve: forced.reserve, ask: Math.min(d.li.ask, forced.ask), expiresM: Math.max(d.li.expiresM, expiresM), reason: "fund-life" };
+      }
+      return;
+    }
+    const whyId = why(s, {
+      k: "market.list", a: "rival", aid: r.id, name: r.name, bbl: d.bbl,
+      n: { ask: forced.ask, heldM: s.month - (r.heldSince?.[d.bbl] ?? r.bornM ?? 0) },
+      t: `${r.name} must sell ${d.rec.address}: ${called ? "its investors have called their money home" : `fund life — held ${heldY(d.bbl)} years`}`,
+    });
+    s.listings.push({
+      bbl: d.bbl, ask: forced.ask, reserve: forced.reserve, whyId,
+      listedM: s.month, expiresM, sellerId: r.id, reason: "fund-life",
+    });
+    // A routine listing is news only where you have a stake (stakeIn).
+    if (stakeIn(s, parcels, d.rec, r.id)) {
+      s.news.unshift({
+        q: s.month, kind: "deal",
+        text: `${r.name} has put ${d.rec.address} on the market. `
+          + (called ? "Its investors have called their money home." : `Fund-life sale after ${heldY(d.bbl)} years${cycleDown(s.econ) > 0.5 ? ", into a weak market" : ""}.`),
+      });
+    }
+  });
+  return wound;
+}
+
+/**
+ * A BALLOON IT CANNOT REFINANCE OR PAY (step 6.12; COMPETITORS_STEP6 design
+ * §4.1 maturity and §6.5 "Maturity"). From REFI_LEAD_M before a loan falls
+ * due [S~: a borrower plans its refinancing 12-18 months out], the firm reads
+ * what a refinance at its mandate's ceiling would raise on a fresh appraisal
+ * (streetRefiProceeds at mind.ltvMax, the lender's own sizing; positionOf's
+ * gap) against what it owes. Taking its balloons in date order, a gap it can
+ * still find the money for is covered; one that runs past it makes the deed
+ * a review event. The money is what the ladder at maturity would reach for
+ * — cash, the line, the capital its partners can be called for
+ * (recallable) — less the equity promised to deals and what the year's other
+ * bills need (positionOf's reserve without these balloons) [D].
+ *
+ * Each such deed is reviewed every month until the balloon:
+ *  - WHAT KEEPING IT IS WORTH NOW: its income to the balloon, then the sale
+ *    the balloon forces, at the duress outcome — what a forced seller
+ *    fetches today (forcedSalePrice), and on a loan the building no longer
+ *    covers never less than what its lender recovers instead
+ *    (shortSaleFloor: the short sale it would consent to, or the court's
+ *    sale). Income plans only: a programme needs money it does not have. The
+ *    keep reserve on that is sellerTerms' voluntary one, against the
+ *    broker's opinion of value (conveyedValue), the same gross basis.
+ *  - WHAT IT DOES: while a sale's time is left before the balloon (slack =
+ *    maturity - month - execSellM > 0) it lists on those keep terms where
+ *    the market covers keeping; once it is not, on forced terms (anything
+ *    that clears its loan, or what its lender takes in a short sale), and a
+ *    listing of its own already up drops to them in place.
+ *  - EVERY SUCH LISTING EXPIRES CONTRACT_CLOSE_M BEFORE THE BALLOON, so a
+ *    contract signed in its last round closes before the loan is due [D].
+ *    One still unsold then is withdrawn and the ladder at maturity
+ *    (tickMaturities) runs as it always has. Where no round is left before
+ *    that (expiry this month or earlier) the deed is the ladder's alone.
+ *  - A LISTING ON KEEP TERMS STAYS UP for its term if the gap later closes:
+ *    a seller that has signed a broker's exclusive does not pull it month to
+ *    month, and the firm would only list again as the money moved.
+ * Reason "maturity": a seller under compulsion, and the tape files its
+ * prints as such. Adds every event deed to `own`: no other sale path touches
+ * it this month. No draw.
+ */
+export function maturityWindow(s: GameState, parcels: ParcelTable, r: Rival, own: Set<string>): void {
+  // The balloons inside the window, each on its own date as the ladder reads
+  // it: a row its desk re-papered falls due when the extension ends. Paper
+  // that left the banks matures on its holder's terms (notes.ts), and a sale
+  // the ladder already ordered (rung 5, balloonSale) is that sale's business.
+  type Due = { bbl: string; hardM: number; gap: number };
+  const dues: Due[] = [];
+  for (const x of rowsOf(s, r)) {
+    if (!(x.balance > 0) || x.heldBy || own.has(x.bbl) || !r.bbls.includes(x.bbl)) continue;
+    const hardM = extendedTo(r, x.bbl) ?? x.maturityM;
+    if (hardM <= s.month || hardM - s.month > REFI_LEAD_M || r.balloonSale?.[x.bbl] !== undefined) continue;
+    const rec = resolveRec(parcels, s, x.bbl);
+    if (!rec) continue;
+    const { v, noi } = markAsset(s, r, rec, true);   // the lender's fresh appraisal, as positionOf reads it
+    const gap = x.balance - streetRefiProceeds(s, v, noi, mindOf(s, r).ltvMax).principal;
+    if (gap > 0) dues.push({ bbl: x.bbl, hardM, gap });
+  }
+  if (!dues.length) return;
+  const pos = positionOf(s, parcels, r);
+  let allGaps = 0;
+  for (const d of pos.deadlines) if (d.kind === "maturity") allGaps += d.gap ?? 0;
+  const reserveEx = Math.max(0, pos.uses12 - allGaps - pos.noi12);
+  const avail = pos.cash + pos.line + recallable(r) - pos.committed - reserveEx;
+  dues.sort((a, b) => a.hardM - b.hardM || (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0));
+  let covered = 0;
+  const sell = execSellM();
+  for (const d of dues) {
+    if (covered + d.gap <= avail) { covered += d.gap; continue; }
+    const { bbl, hardM } = d;
+    if (s.holdings[bbl] || (s.portfolios ?? []).some((p) => p.bbls.includes(bbl))) continue;
+    // a building it is still putting up is its construction desk's business
+    if (s.developments?.[bbl] || (s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    const li = s.listings.find((l) => l.bbl === bbl);
+    if (li && li.sellerId !== r.id) continue;
+    own.add(bbl);
+    const expiresM = hardM - CONTRACT_CLOSE_M;
+    if (expiresM <= s.month) continue;
+    const grade = assetGrade(r, rec);
+    const v = conveyedValue(s, rec, bbl, false, grade);
+    const forced = sellerTerms(s, parcels, r, rec, bbl, v, "forced", grade);
+    const heldM = s.month - (r.heldSince?.[bbl] ?? r.bornM ?? 0);
+    const list = (ask: number, reserve: number, t: string) => {
+      const whyId = why(s, { k: "market.list", a: "rival", aid: r.id, name: r.name, bbl, n: { ask, heldM, gap: Math.round(d.gap) }, t });
+      s.listings.push({ bbl, ask, reserve, whyId, listedM: s.month, expiresM, sellerId: r.id, reason: "maturity" });
+      // A routine listing is news only where you have a stake (stakeIn).
+      if (stakeIn(s, parcels, rec, r.id)) {
+        s.news.unshift({
+          q: s.month, kind: "deal",
+          text: `${r.name} has put ${rec.address} on the market ahead of its loan's maturity in ${monthLabel(hardM)}: a refinance would leave ${money(d.gap)} it cannot find.`,
+        });
+      }
+    };
+    if (hardM - s.month - sell > 0) {
+      // A SALE'S TIME IS LEFT: it sells only where the market covers keeping it to the balloon
+      if (li || r.rules?.includes("neverSells") || !(v > 0) || forced.reserve > v) continue;
+      const built = rec.class !== "land" && rec.bldgArea > 0;
+      let exitPx: number | undefined;
+      if (built) {
+        const view = dealView(s, rec, bbl, Math.max(1, v), grade);
+        exitPx = Math.max(forcedSalePrice(s, parcels, rec, bbl, Math.max(1, v)), shortSaleFloor(s, r, rec, bbl, v, view?.noiPre) ?? 0);
+      }
+      const keep = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", grade, { income: true, endM: hardM, exitPx });
+      if (keep.reserve > v) continue;
+      list(keep.ask, keep.reserve, `${r.name} is selling ${rec.address} ahead of its loan's maturity in ${monthLabel(hardM)}: a refinance would leave ${money(d.gap)} it cannot find`);
+      continue;
+    }
+    // NO SALE'S TIME IS LEFT: it sells for anything that clears its loan
+    if (li) {
+      // a listing of its own drops to forced terms in place (a seller under duress keeps its own)
+      const at = s.listings.indexOf(li);
+      if (at >= 0 && !li.distress && (li.reserve === undefined || li.reserve > forced.reserve || li.reason !== "maturity")) {
+        s.listings[at] = { ...li, reserve: Math.min(li.reserve ?? forced.reserve, forced.reserve), ask: Math.min(li.ask, forced.ask), expiresM, reason: "maturity" };
+      }
+      continue;
+    }
+    list(forced.ask, forced.reserve, `${r.name} must sell ${rec.address}: its loan matures ${monthLabel(hardM)} and a refinance would leave ${money(d.gap)} it cannot find`);
+  }
+}
+
 /** A date the firm must meet, and the months it has to spare. */
 export interface Deadline {
-  kind: "invest_end" | "fund_end" | "maturity" | "leverage" | "called_home";
+  kind: "invest_end" | "fund_end" | "maturity" | "leverage" | "called_home" | "heirs";
   /** The deed a balloon is on. */
   bbl?: string;
-  /** The last month: the investment period's end, the fund's end after its extensions, a balloon, the quarter's leverage test, the month its investors call it home. */
+  /** The last month: the investment period's end, the fund's end after its extensions, a balloon, the quarter's leverage test, the month its investors called it home plus the extension a fund at term has. */
   hardM: number;
   /** Months the work takes: a purchase (DEAL_WORK_M), a sale (execSellM), a book sold `slots` deals at a time. */
   exec: number;
@@ -7942,6 +8366,8 @@ export interface FirmPosition {
   deadlines: Deadline[];
   /** The team its plan needs (teamOf). */
   team: Team;
+  /** The team it has (Rival.team, staffOf): what binds its deals. */
+  staff: Staff;
 }
 
 /**
@@ -7960,6 +8386,62 @@ export interface FirmPosition {
  * snapshot there, at one fixed point.
  */
 const POSITION = new WeakMap<GameState, { m: number; parcels?: ParcelTable; by: Map<Rival, FirmPosition> }>();
+
+/**
+ * THE YEAR'S BILLS AND THE RESERVE THEY CALL FOR (positionOf; step 6.20). The
+ * debt at the rates the month set, the office, January's tax, the equity its
+ * own jobs still need, and what a refinance at the mandate's ceiling would
+ * leave to pay on the balloons inside REFI_LEAD_M (the lender's fresh
+ * appraisal); less the year's income: reserve = max(0, uses12 - noi12) [D;
+ * S~: a rating agency's twelve-month liquidity sources and uses]. `gapOf` is
+ * each balloon's shortfall, by row. `taxable` is the year's taxable income
+ * at this month's rates (rivalTaxable, January's base), `incomeMo` its cash
+ * income after interest and the office.
+ */
+function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
+  const m = mindOf(s, r);
+  const aum = r.aum ?? 0, noi12 = r.markNoi ?? 0;
+  const gapOf = new Map<object, number>();
+  let gaps = 0;
+  for (const x of rowsOf(s, r)) {
+    if (!(x.balance > 0) || !r.bbls.includes(x.bbl)) continue;
+    const hardM = extendedTo(r, x.bbl) ?? x.maturityM;
+    const rec = parcels && hardM - s.month <= REFI_LEAD_M ? resolveRec(parcels, s, x.bbl) : null;
+    if (!rec) continue;
+    const { v, noi } = markAsset(s, r, rec, true);   // the lender's fresh appraisal
+    const gap = Math.max(0, x.balance - streetRefiProceeds(s, v, noi, m.ltvMax).principal);
+    gaps += gap;
+    gapOf.set(x, gap);
+  }
+  const svc = monthlyService(s, r, AMORT_SHARE[r.style], false);
+  const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12);
+  const taxable = rivalTaxable(r, aum, noi12, svc.interest, r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0, gaMo);
+  const uses12 = 12 * (svc.interest + svc.amort + gaMo) + (taxable > 0 ? Math.round(taxable * INCOME_TAX_RATE) : 0) + committedEquity(s, r) + gaps;
+  return { noi12, uses12, reserve: Math.max(0, uses12 - noi12), taxable, incomeMo: noi12 / 12 - svc.interest - gaMo, gapOf };
+}
+
+/**
+ * WHAT A FIRM KEEPS BACK (step 6.20): the reserve its year's bills call for
+ * (billsOf), read once in its month at one fixed point — the opening of
+ * tickRivals' firm loop, for every living firm (noteReserve) — and
+ * remembered for the month, so every bid and closing keeps the same money
+ * back whatever the order of the loop. On a state the month has not run on
+ * (a clone, a save), it is read fresh. It replaces bidRound's
+ * max($500K, 5% of cash), closingFinance's and the land round's.
+ */
+const RESERVE = new WeakMap<GameState, { m: number; by: Map<Rival, number> }>();
+export function reserveOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
+  const memo = RESERVE.get(s);
+  if (memo && memo.m === s.month) { const v = memo.by.get(r); if (v !== undefined) return v; }
+  const pm = POSITION.get(s);
+  if (pm && pm.m === s.month && pm.parcels === parcels) { const p = pm.by.get(r); if (p) return p.reserve; }
+  return billsOf(s, parcels ?? null, r).reserve;
+}
+function noteReserve(s: GameState, r: Rival, v: number): void {
+  let memo = RESERVE.get(s);
+  if (!memo || memo.m !== s.month) RESERVE.set(s, (memo = { m: s.month, by: new Map() }));
+  memo.by.set(r, v);
+}
 
 /**
  * WHERE A FIRM STANDS (COMPETITORS_REBUILD_PLAN.md §5: "ranks options ...
@@ -7989,15 +8471,18 @@ export function positionOf(s: GameState, parcels: ParcelTable | null | undefined
 function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): FirmPosition {
   const m = mindOf(s, r);
   const h = m.horizon;
-  const aum = r.aum ?? 0, noi12 = r.markNoi ?? 0, n = r.bbls.length;
-  const team = teamOf(s, r), sell = execSellM();
+  const aum = r.aum ?? 0, n = r.bbls.length;
+  // the deadlines pace sales at the deals the team it has works at once (staffOf, step 6.08)
+  const team = teamOf(s, r), staff = staffOf(s, r), sell = execSellM();
   const deadlines: Deadline[] = [];
   const due = (kind: Deadline["kind"], hardM: number, exec: number, more?: Partial<Deadline>) =>
     deadlines.push({ kind, hardM, exec, slack: hardM - s.month - exec, ...more });
   // Each balloon on its own date (tickMaturities: the row's maturity, or the
   // date its desk extended it to), and what a refinance at the mind's ceiling
   // would leave to pay on those inside the window.
-  let maturingN = 0, maturingBal = 0, firstM: number | undefined, gaps = 0;
+  const bills = billsOf(s, parcels, r);
+  const { noi12, uses12, reserve } = bills;
+  let maturingN = 0, maturingBal = 0, firstM: number | undefined;
   for (const x of rowsOf(s, r)) {
     if (!(x.balance > 0)) continue;
     if (x.maturityM - s.month <= 24) {
@@ -8006,19 +8491,16 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     }
     if (!r.bbls.includes(x.bbl)) continue;
     const hardM = extendedTo(r, x.bbl) ?? x.maturityM;
-    const rec = parcels && hardM - s.month < REFI_LEAD_M ? resolveRec(parcels, s, x.bbl) : null;
-    if (!rec) { due("maturity", hardM, sell, { bbl: x.bbl }); continue; }
-    const { v, noi } = markAsset(s, r, rec, true);   // the lender's fresh appraisal
-    const gap = Math.max(0, x.balance - streetRefiProceeds(s, v, noi, m.ltvMax).principal);
-    gaps += gap;
+    const gap = bills.gapOf.get(x);
+    if (gap === undefined) { due("maturity", hardM, sell, { bbl: x.bbl }); continue; }
     due("maturity", hardM, sell, { bbl: x.bbl, gap });
   }
-  // The investment period the engine runs (rivalPeriodEndM), not yet the
-  // mind's life[0] (step 6.07), so the date agrees with what it can call.
+  // The investment period the engine runs (rivalPeriodEndM: the mind's
+  // investEndM, step 6.07), so the date agrees with what it can call.
   const investEndM = rivalPeriodEndM(s, r);
   if (h.kind === "closed_end" && investEndM !== undefined) due("invest_end", investEndM, DEAL_WORK_M);
   // A whole book to sell: the last deed goes `slots` deals behind the first.
-  const sellAll = sell + DEAL_WORK_M * Math.floor((n - 1) / team.slots);
+  const sellAll = sell + DEAL_WORK_M * Math.floor((n - 1) / Math.max(1, staff.slots));
   if (h.kind === "closed_end" && n) {
     // Each fund's deeds, its date after the extensions (FUND_EXTENSION_M), in
     // the order they fall due; the k-th deed in the queue sells `slots` deals
@@ -8029,10 +8511,13 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     for (const e of [...ends.keys()].sort((a, b) => a - b)) {
       const nf = ends.get(e)!;
       k += nf;
-      due("fund_end", e, sell + DEAL_WORK_M * Math.floor((k - 1) / team.slots), { n: nf });
+      due("fund_end", e, sell + DEAL_WORK_M * Math.floor((k - 1) / Math.max(1, staff.slots)), { n: nf });
     }
   }
-  if (r.homeBy !== undefined && n) due("called_home", r.homeBy, sellAll, { n });
+    // money called home has the extension a fund at term has (windDown, step 6.11)
+  if (r.homeBy !== undefined && n) due("called_home", r.homeBy + FUND_EXTENSION_M, sellAll, { n });
+  // heirs selling up run the same clock to their own date (step 6.22)
+  if (r.sellByM !== undefined && n) due("heirs", r.sellByM, sellAll, { n });
   const lev = aum > 0 ? r.debt / aum : r.debt > 0 ? Infinity : 0;
   // Over its mandate's ceiling: tested at the quarter's end (month 0 is January).
   if (lev > m.ltvMax) due("leverage", s.month + 2 - (s.month % 3), 0);
@@ -8040,11 +8525,6 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
   // THE YEAR'S BILLS, as tickRivals pays them: the debt at the rates the month
   // set, the office, January's tax, the equity its own jobs still need, and
   // the balloons above (REFI_LEAD_M is the same twelve months).
-  const svc = monthlyService(s, r, AMORT_SHARE[r.style], false);
-  const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12);
-  const taxable = rivalTaxable(r, aum, noi12, svc.interest, r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0, gaMo);
-  const uses12 = 12 * (svc.interest + svc.amort + gaMo) + (taxable > 0 ? Math.round(taxable * INCOME_TAX_RATE) : 0) + committedEquity(s, r) + gaps;
-  const reserve = Math.max(0, uses12 - noi12);
   const line = parcels ? Math.max(0, lineRoom(s, r, aum, noi12, r.markLand ?? 0)) : 0;
   const committed = parcels ? contractedEquity(s, parcels, r) : 0;
   const uncalled = dealCallable(s, r);
@@ -8069,7 +8549,7 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     noi12, uses12, reserve,
     deployable: Math.max(0, r.cash + line + uncalled - committed - reserve),
     lev, ltvTarget: m.ltvTarget, ltvMax: m.ltvMax,
-    deadlines, team,
+    deadlines, team, staff,
   };
 }
 
@@ -8097,7 +8577,11 @@ export function conveyForeclosed(
   s.listings = s.listings.filter((l) => l.bbl !== rec.bbl);
   const listing = (ask: number, extra: Partial<Listing> = {}): Listing => ({ bbl: rec.bbl, ask, listedM: s.month, expiresM: s.month + 12, distress: true, ...extra });
   if (sale.bid) {
-    const li = listing(sale.px);
+    // should nobody close, the creditors hold it at the court's price and take
+    // no less than the mortgagee's claim recovers (holderFloor.ts reoReserve);
+    // judgment creditors with no mortgage take the best bid, as an execution
+    // sale does (step 5 P1)
+    const li = listing(sale.px, { reserve: reo ? reoReserve(s, rec, rec.bbl, reo.lender, reo.loanBasis, mark, sale.px) : 0 });
     s.listings.push(li);
     const keen = (r: Rival) => (r.sheet ? r.sheet.distress : 50) * Math.max(0, r.cash);
     let took = sale.winner ? rivalBuys(s, parcels, rec, sale.px, sale.winner, sellerName) : null;
@@ -8109,11 +8593,13 @@ export function conveyForeclosed(
     recordComp(s, parcels, rec, sale.px, who.creditors, sellerName, true, who.cond);
     return null;
   }
-  s.listings.push(listing(reoAsk(s, mark, reo?.loanBasis ?? 0, reo?.lender ?? ""), reo ? {
+  const ask = reoAsk(s, mark, reo?.loanBasis ?? 0, reo?.lender ?? "");
+  s.listings.push(listing(ask, reo ? {
     receiverFor: reo.lender, reason: "receiver", loanBasis: Math.round(reo.loanBasis), mark: Math.round(mark),
+    reserve: reoReserve(s, rec, rec.bbl, reo.lender, reo.loanBasis, mark, ask),
     reoBook: Math.round(sale.px), reoLoss: Math.max(0, Math.round(reo.reoLoss)),
     ...(reo.share !== undefined && reo.share < 1 ? { reoShare: Math.max(0, reo.share) } : {}),
-  } : {}));
+  } : { reserve: 0 }));
   return null;
 }
 
@@ -8168,7 +8654,9 @@ export function rivalBuys(
     if (prefer === seller || prefer.stressMs) return null;
     // A hard rule is not waived because the firm was asked: an ONLY-office
     // shop does not close on a warehouse whoever rang it.
-    if (prefer.sheet && fitOf(s, parcels, prefer, rec, !!s.listings.find((l) => l.bbl === rec.bbl)?.distress) <= 0) return null;
+    // ...and its mandate must have a plan worth the price (hasPlanAt, step
+    // 6.15) — except on a contract it has signed: that number was its own.
+    if (!signed && prefer.sheet && !hasPlanAt(s, parcels, prefer, rec, price)) return null;
     // ...nor its acquisition team's capacity (dealRoom): a firm that bid, was
     // rung or signed still needs a free place in its team to close. This
     // path skipped it, and the firms an owner's call reached (offmarket.ts)
@@ -8190,7 +8678,7 @@ export function rivalBuys(
     // firm's purse). The named buyer's test read the whole account: seed
     // 12007, Kingsbridge Realty had signed at $378K for 37 South Hartwell St
     // ($212K of its money held for it) and an owner's call the next month
-    // (offmarket.ts callOwner) passed it on a $1.031M building with $188K of
+    // (offmarket.ts callOwner, now firmDeals.ts closeApproach) passed it on a $1.031M building with $188K of
     // cash and a $671K line draw, the held cheque read as free. Held, the
     // same deal needs an $882K draw. The closing's draw itself is still sized
     // on the account (closingFinance): the room this test keeps is what the
@@ -8200,7 +8688,7 @@ export function rivalBuys(
     if (prefer.cash - held + fin0.call + fin0.draw < fin0.need) return null;
   }
   const candidates = prefer ? [prefer] : livingRivals(s).filter((r) => {
-    if (r === seller || r.homeBy !== undefined) return false;
+    if (r === seller || exiting(r)) return false;
     const st = paramsOf(r);
     if (st.classes && !st.classes.includes(rec.class)) return false;
     // CAPACITY: a small shop digests two deals a year, a platform eight.
@@ -8217,9 +8705,10 @@ export function rivalBuys(
     if (r.cash - held + call + draw < need) return false;
     const aumAfter = aum + price;
     const debtAfter = r.debt + debt + draw;
-    // A DISCIPLINED FIRM DOES NOT BUY TO ITS COVENANT: it keeps a cushion under
-    // its own limit (disciplineCushion) for the year the marks fall.
-    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv - disciplineCushion(r)) return false;
+    // NO BUY PAST ITS MANDATE'S CEILING (step 6.13: mind.ltvMax, the LPA's
+    // cap), and no debt-financed buy at all while the book is over it.
+    if (aumAfter > 0 && debtAfter / aumAfter > ltvCeiling(s, r)) return false;
+    if (debt + draw > 0 && aum > 0 && r.debt / aum > ltvCeiling(s, r)) return false;
     // NO DESK, NO DEAL (2026-10-13). Every lender caps what it holds against
     // one name (`singleNameCap`: a bank's house limit inside the legal
     // lending limit, 12 CFR 32). pickDesk wrote the loan regardless when every
@@ -8230,130 +8719,32 @@ export function rivalBuys(
     return true;
   });
   if (!candidates.length) return null;
-  // WHO ACTUALLY WANTS IT — appetite and cycle still matter, but closers used
-  // to fight over junk and prime at the same weight. Going-in yield vs the
-  // street coupon, and where the building sits on the demand map, now decide
-  // who raises their hand. `contra` / `distressBias` keep their jobs.
-  const shut = 1 - (s.econ.creditIdx ?? 1);
   const isDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
   const goingInNoi = inPlace(rec, s, rec.bbl, price).noi;
-  const goingInYld = price > 0 ? goingInNoi / price : 0;
-  const coupon = (s.econ.indexRate + RATE_SPREAD) / 100;
-  // The committee reads the return the fund was raised on — going-in yield
-  // plus underwritten growth, over the coupon — not the going-in yield alone.
-  // See YIELD_OVER_COUPON.
-  const spreadPp = (goingInYld - coupon) * 100 + underwrittenGrowthPct(s.econ);
-  const loc = Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100));
-  // DIRT IS BOUGHT ON THE RESIDUAL, NOT ON ITS YIELD.
-  //
-  // A vacant lot has no income, so the committee above read its spread as the
-  // whole coupon below zero and refused every lot that was not a distress
-  // sale. Measured, 6 seeds x 100 years, no player: merchant builders — a
-  // style that buys only land — bought 0 lots in six centuries, developers 3,
-  // and firms that build broke ground on their own dirt once. A builder does
-  // not ask what dirt yields; it asks what the building it can put there
-  // supports after cost and margin, which is the land residual. So a firm
-  // that builds (BUILD_APPETITE > 0) prices a lot on the residual's own
-  // scheme (`landRead`: highest and best use, the zoning `zonePermits` hosts,
-  // the use's MAX_COVERAGE plate, the lot's height cap) planned at THIS price
-  // on the same desk every autonomous start uses (`underwriteDevelopment`:
-  // the construction desks' own terms, the trade's margin in the required
-  // yield). It clears when the scheme clears at the price, i.e. when the ask
-  // is at or under what the building supports. Its fit is the yield-on-cost
-  // cushion over the required yield, in the same points the yield committee
-  // reads. A firm that does not build keeps the yield test and still only
-  // takes dirt in distress.
-  const land = rec.class === "land" && rec.lotArea > 0;
-  let dirt: { clears: boolean; cushionPp: number } | null | undefined;
-  const dirtCase = () => {
-    if (dirt !== undefined) return dirt;
-    const sc = landRead(rec, s.econ).scheme;
-    const uw = sc && sc.psf > 0
-      ? underwriteDevelopment(s, parcels, rec.bbl, sc.use, sc.floors, sc.coverage, price, 0.5, undefined, sc.product)
-      : null;
-    dirt = uw ? { clears: uw.clears, cushionPp: uw.plan.yieldOnCost - uw.plan.requiredYield } : null;
-    return dirt;
-  };
-  let best = candidates[0], bestW = -Infinity;
-  if (prefer) bestW = 1;
-  // ONE OWNER DOES NOT BUY THE WHOLE TOWN (2026-10-14). Measured, the largest
-  // firm held 32-45% of all the street's equity at its peak and the top five
-  // 66-79% by year sixty, while the lower half shrank in real terms. Real
-  // metros do not concentrate like that: the largest office owners in
-  // Manhattan hold single-digit shares of the inventory, and institutional
-  // capital runs under single-market concentration limits — a firm whose
-  // book is already mostly one city sends the next dollar to another one. So
-  // a firm's appetite here fades with its share of the street's book:
-  // halved at 15%, a fifth at 30%. A shape parameter for a mandate limit.
-  // Tightening it to 8% moved nothing (top five 70-77% either way): what is
-  // left is the size distribution itself, and firm sizes are Zipf-like
-  // (Axtell 2001, Science) — with ~30 firms Zipf alone puts the largest at
-  // ~25% and the top five at ~57% of the total.
-  const streetAum = livingRivals(s).reduce((a, x) => a + Math.max(0, x.aum ?? 0), 0);
-  const incomeView = !land && rec.bldgArea > 0 && !prefer ? dealView(s, rec, rec.bbl, price) : null;
-  for (const r of prefer ? [] : candidates) {
-    const st = paramsOf(r);
-    const builds = land && paramsOf(r).build > 0;
-    const banks = land && !builds && landBanker(r);
-    // A CONTRARIAN TAKES THINNER SPREADS WHEN THE WINDOW HAS SHUT — buying
-    // what nobody else can finance is its whole strategy (up to ~1.4 points
-    // at Cycle 0 in a credit crunch).
-    const contrarianBid = Math.max(0, st.contra) * shut * 2;
-    const need = builds ? 0 : paramsOf(r).hurdle - deployDiscountPp(s, r) - contrarianBid;
-    // WHAT AND WHERE (COMPETITORS_PLAN.md §2): 1 for a firm with no sheet.
-    const fit = fitOf(s, parcels, r, rec, isDistress);
-    if (fit <= 0) continue;
-    // A FIRM THAT DOES NOT DO DISTRESS DOES NOT TOUCH IT (Distress under 25):
-    // its committee will not buy somebody else's failure, at any price.
-    if (isDistress && r.sheet && r.sheet.distress < 25) continue;
-    // A sloppy committee misreads the yield, consistently, by firm and month.
-    // ITS OWN STREETS IT READS WELL (Home turf): in its home district the
-    // committee's error shrinks by up to four fifths, because it knows what the
-    // building next door actually lets for.
-    const local = r.sheet && r.home === rec.district ? 1 - 0.8 * r.sheet.homeTurf / 100 : 1;
-    let fitPp = spreadPp + (r.sheet ? misreadPp(r.sheet, `${r.id}:${rec.bbl}:${s.month}`) * local : 0);
-    if (builds) {
-      const d = dirtCase();
-      if (!d?.clears && !isDistress) continue;
-      fitPp = d ? d.cushionPp : 0;
-    } else if (banks) {
-      // The banker's test is its own price for the dirt, not a building.
-      const mp = firmMaxPrice(s, r, rec, parcels);
-      if (!(mp > 0) || (price > mp && !isDistress)) continue;
-      fitPp = need + 0.5 * (mp / Math.max(1, price) - 1) * 10;
-    } else if (incomeView) {
-      // ITS OWN NUMBER (propmarket.ts): the firm's underwriting of this
-      // building on its own capital. Ordinary stock over that number is not a
-      // deal for this committee; distress still clears under it.
-      const mp = firmLimit(s, parcels, r, rec, incomeView)?.max ?? 0;
-      if (!isDistress && mp < price) continue;
-      fitPp = need + 10 * (mp / Math.max(1, price) - 1);
-    } else if (!isDistress && spreadPp + 0.15 < need) {
-      // Soft refuse: dirt bought to hold, below the style's hurdle.
-      continue;
+  // THE FRAME GOES TO WHO VALUES IT MOST (step 6.15). With nobody named, the
+  // only deed that reaches here is a half-built frame on the tape
+  // (firmDeals.ts reviewTape): it goes to the firm whose own number for it —
+  // the finished building at its margin less the cost to finish (frameBid) —
+  // stands furthest over the price, among those with a free place in the
+  // team and the equity it can deploy; ties by id. The rule rescueOne already
+  // reads. Nobody over the price: it stays on the tape. This was a weighted
+  // draw over appetite, the credit window, a misread yield (misreadPp), a
+  // grudge, a concentration fade, a fund's deploy pressure and a uniform
+  // noise (0.65-1.35) on the "rivals" stream.
+  let best: Rival | undefined = prefer;
+  if (!prefer) {
+    const job = (s.cityJobs ?? []).find((j) => j.bbl === rec.bbl);
+    if (!job) return null;
+    let top = -Infinity;
+    for (const r of candidates) {
+      const fin = drawFor(r, contractedEquity(s, parcels, r));
+      if (fin.equity + fin.closing > positionOf(s, parcels, r).deployable) continue;
+      const surplus = frameBid(s, r, job, rec) - price;
+      if (!(surplus >= 0)) continue;
+      if (surplus > top || (surplus === top && best && r.id < best.id)) { top = surplus; best = r; }
     }
-    const cyc = 1 + st.procyclical * ((s.econ.creditIdx ?? 1) - 1) + st.contra * shut;
-    const yieldFit = Math.max(0.15, 0.55 + (fitPp - need) * 0.18);
-    // A firm with a sheet reads location through its own Prime/Edge appetite
-    // inside `fit`; the legacy roster keeps the shared pull toward demand.
-    const locFit = r.sheet ? fit : 0.55 + 0.90 * loc;
-    // A GRUDGE (§5): a firm that holds one leans into a listing you are
-    // already talking about — inside its own price discipline, never past it.
-    const spite = s.talks?.[rec.bbl] && r.sheet ? 1 + Math.min(1, Math.max(0, grudgeOf(s, r)) * 0.12) : 1;
-    const share = streetAum > 0 ? Math.max(0, r.aum ?? 0) / streetAum : 0;
-    const mandate = 1 / (1 + (share / 0.15) ** 2);
-    // THE LOT NEXT DOOR IS WORTH MORE TO THE BUILDER WHO OWNS THIS ONE.
-    const assembling = builds && adjoinsOwnDirt(s, parcels, r, rec.bbl) ? 1.8 : 1;
-    const w = st.appetite * Math.max(0.05, cyc) * spite * deployPressure(s, r) * mandate * assembling
-      // squared: a vulture is not a little keener on a receiver's ticket, it
-      // is the room's first call (Distress 90: ~5x a firm at 30).
-      * (isDistress ? st.distressBias * st.distressBias : 1)
-      * yieldFit * locFit
-      * (0.65 + rng(s, "rivals") * 0.7);
-    if (w > bestW) { bestW = w; best = r; }
   }
-  // Every closer soft-refused the yield — leave it on the tape.
-  if (!Number.isFinite(bestW) || bestW === -Infinity) return null;
+  if (!best) return null;
   // EVERY PRINT IS EVIDENCE. The tape shows what they bought and where.
   {
     const won = prefer ?? best;
@@ -8363,15 +8754,12 @@ export function rivalBuys(
     if (won.buysM.n === 3 && (won.spreeY ?? -1) !== Math.floor(s.month / 12)) {
       won.spreeY = Math.floor(s.month / 12);
       const ciNow = s.econ.creditIdx ?? 1;
-      const t = won.thesis;
-      const what = t?.cls ? (t.cls === "multifamily" ? "apartment buildings" : `${t.cls} buildings`) : "buildings";
-      const text = won.sheet && won.sheet.cycle < 35 && ciNow < 0.92
-        ? `${won.name} bought three ${what} this month with credit tight, after holding cash through the boom.`
-        : t?.kind === "distress"
-          ? `${won.name} bought three receiver listings this month.`
-          : t?.kind === "assemble"
-            ? `${won.name} bought three more lots around its block this month (assemblage).`
-            : `${won.name} closed on three ${what} this month${t?.districtName ? ` — ${t.districtName} again` : ""}. ${t ? "On strategy." : ""}`;
+      const what = rec.class === "land" || !rec.bldgArea ? "lots" : rec.class === "multifamily" ? "apartment buildings" : `${rec.class} buildings`;
+      const text = ciNow < 0.92
+        ? `${won.name} bought three buildings this month with credit tight, the latest ${rec.districtName ? `in ${rec.districtName}` : "on the street"}.`
+        : isDistress
+          ? `${won.name} bought three buildings this month, the latest from a distressed seller.`
+          : `${won.name} closed on three deals this month, the latest ${what === "lots" ? "a lot" : `among its ${what}`}${rec.districtName ? ` in ${rec.districtName}` : ""}.`;
       s.news.unshift({ q: s.month, kind: "info", text: text.trim() });
     }
     const loc = demandLinear(rec.demandScore) >= 50 ? "prime" : "edge";
@@ -8587,7 +8975,6 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   // you knows exactly how badly you wanted that block.
   const t = s.street?.[r.id];
   const known = t ? Math.min(0.05, 0.018 * t.deals) - Math.min(0.06, 0.03 * t.insults) : 0;
-  const st = paramsOf(r);
   // THEIR NUMBER, FROM THEIR OWN SITUATION (propmarket.ts sellerTerms): a firm
   // in arrears takes what clears its loan; anybody else what the building is
   // worth to it to keep, plus the tax a sale crystallises and the cost of
@@ -8595,14 +8982,14 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   // random band per style (FORMULA_LEDGER.md #21).
   if (!rec) return { ask: 0, note: `${r.name}: no deed to quote.` };
   if (r.stressMs && r.stressMs > 4) {
-    const t = sellerTerms(s, r, rec, bbl, v, "duress", assetGrade(r, rec));
+    const t = sellerTerms(s, parcels, r, rec, bbl, v, "duress", assetGrade(r, rec));
     return { ask: Math.round(Math.max(t.reserve, Math.min(t.ask, t.inUse)) * (1 - known) / 1000) * 1000, note: `${r.name} needs liquidity; priced to clear its loan.` };
   }
-  const terms = sellerTerms(s, r, rec, bbl, v, "voluntary", assetGrade(r, rec));
+  const terms = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", assetGrade(r, rec));
   // A FIRM THAT DOES NOT NEED TO SELL prices like it: the old families, and
   // anybody whose sheet holds for a generation or carries NEVER sells.
   const patientHolder = r.sheet ? (r.sheet.hold >= 90 || !!r.rules?.includes("neverSells")) : r.style === "family";
-  if (ltv < st.maxLtv * 0.6 && patientHolder) {
+  if (ltv < ltvAim(s, r) && patientHolder) {
     return { ask: terms.ask, note: `${r.name}: family-held for two generations, no need to sell.` };
   }
   // A patient seller lists high and waits (a quirk).

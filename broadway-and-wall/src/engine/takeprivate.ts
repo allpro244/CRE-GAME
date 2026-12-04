@@ -40,7 +40,7 @@ import { cloneState, monthLabel, mleg, rk } from "./types";
 import { closeRecord } from "./firmRecord";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
-import { assetGrade, spinOnEnd, livingRivals, marketAppetite, markRival, paramsOf, tie, transferDeed, noteDeployed } from "./rivals";
+import { assetGrade, spinOnEnd, livingRivals, ltvCeiling, marketAppetite, markRival, tie, transferDeed, noteDeployed } from "./rivals";
 import { observe } from "./competitorReads";
 import { sheetOf } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
@@ -146,13 +146,13 @@ export interface TakePrivateQuote {
   deposits: number;
 }
 
-function situationOf(r: Rival, ltv: number): { sit: TakePrivateSituation; why: string } {
+function situationOf(s: GameState, r: Rival, ltv: number): { sit: TakePrivateSituation; why: string } {
   if ((r.stressMs ?? 0) > 0) {
     return { sit: "distressed", why: `${r.name} is ${r.stressMs} month${r.stressMs === 1 ? "" : "s"} behind on debt service. The board would rather sell the company than hand the lenders the keys one building at a time.` };
   }
-  const st = paramsOf(r);
-  if (ltv > st.maxLtv * 0.92) {
-    return { sit: "strained", why: `${r.name} is at ${(ltv * 100).toFixed(0)}% leverage against a ${(st.maxLtv * 100).toFixed(0)}% ceiling — one bad year from being a forced seller, and the board knows it.` };
+  const ceiling = ltvCeiling(s, r);   // its mandate's (step 6.13)
+  if (ltv > ceiling * 0.92) {
+    return { sit: "strained", why: `${r.name} is at ${(ltv * 100).toFixed(0)}% leverage against a ${(ceiling * 100).toFixed(0)}% ceiling — one bad year from being a forced seller, and the board knows it.` };
   }
   if (r.occ !== undefined && r.mktOcc !== undefined && r.occ < r.mktOcc - 0.08) {
     return { sit: "strained", why: `${poss(r.name)} book is ${(r.occ * 100).toFixed(0)}% let against a market running ${(r.mktOcc * 100).toFixed(0)}%. They are losing the leasing war.` };
@@ -255,7 +255,7 @@ export function takePrivateQuote(s: GameState, parcels: ParcelTable, firmId: str
   const debt = Math.max(0, Math.round(r.debt));
   const cash = Math.round(r.cash);
   const propertyEquity = gross - debt;
-  const { sit, why: situationWhy } = situationOf(r, m.ltv);
+  const { sit, why: situationWhy } = situationOf(s, r, m.ltv);
   const { premium, why: premiumWhy } = premiumFor(s, r, sit);
   const ask = Math.round((Math.max(0, propertyEquity) * premium + cash) / 1000) * 1000;
   const q: TakePrivateQuote = {
@@ -660,7 +660,7 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
       if (q.ask - q.cash + fees > raider.cash * 0.9) continue;
       const debtAfter = raider.debt + q.debt;
       const aumAfter = rm.aum + q.bookMark;
-      if (aumAfter <= 0 || debtAfter / aumAfter > paramsOf(raider).maxLtv) continue;
+      if (aumAfter <= 0 || debtAfter / aumAfter > ltvCeiling(s, raider)) continue;
       // Cheapest equity per dollar of property, and a board in trouble first.
       const score = (q.situation === "distressed" ? 2 : 1) * Math.max(0, q.propertyEquity) / q.ask;
       if (!pick || score > pick.score) pick = { q, t, score };

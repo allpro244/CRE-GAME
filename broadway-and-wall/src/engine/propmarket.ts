@@ -41,7 +41,7 @@ import { noteApprCheck, rawMarketAppraisal } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival, RivalStyle } from "./types";
 import { CAP_PLAN_RATE } from "./types";
-import { underwrittenGrowthPct, dollarLevel, RENT_BASE, CAP_BASE, LEASE_TERM_M } from "./market";
+import { underwrittenGrowthPct, RENT_BASE, CAP_BASE, LEASE_TERM_M } from "./market";
 import {
   assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue,
   noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf,
@@ -56,12 +56,14 @@ import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
-  livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
+  livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort,
+  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker, reserveOf, exiting,
+  staffOf, gradeOf,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
-import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
-import { mindOf, type PlanKind } from "./firmMind";
+import { tickDown } from "./negotiation";
+import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
+import { mindOf, deedEndM, deedHeldM, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -399,7 +401,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lean: firmOutlook(r),
     misShare: r.sheet ? misreadShare(r.sheet, `${r.id}:${rec.bbl}:${s.month}`) * local : 0,
     lease: st.care?.lease ?? 1,
-    ltvCap: dealLtvCap(r),
+    ltvCap: dealLtvCap(s, r),
     eqPrem,
     fileSpread: spreadAdj(s, r),
     builds: st.build > 0,
@@ -525,13 +527,20 @@ export function maxPrice(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<t
  */
 /**
  * A firm's room on its line (rivals.ts lineRoom), read once per firm while the
- * street's rounds are only being asked (perf, 2026-12-01). `pursuits` puts every
- * listing in town to every firm in raw rounds, and a raw round reads the books
- * and writes none — so the line a firm could draw is the same number at every
- * listing, and was being worked out (two lender quotes and a bank's book) once
- * per listing per firm. Outside that scope it is asked fresh, as before.
+ * street's rooms are only being asked (perf, 2026-12-01). The month's review
+ * of the tape (firmDeals.ts reviewTape) builds every listing's room before any
+ * deal closes, and a room reads the books and writes none — so the line a firm
+ * could draw is the same number at every listing, and was being worked out
+ * (two lender quotes and a bank's book) once per listing per firm. Outside
+ * that scope (withRoomMemo) it is asked fresh, as before.
  */
 let ROOM_MEMO: Map<Rival, number> | null = null;
+/** Run `fn` with each firm's line room read once (ROOM_MEMO). Only for passes that write no books. */
+export function withRoomMemo<T>(fn: () => T): T {
+  const outer = ROOM_MEMO;
+  ROOM_MEMO = outer ?? new Map();
+  try { return fn(); } finally { ROOM_MEMO = outer; }
+}
 function roomOf(s: GameState, r: Rival): number {
   const hit = ROOM_MEMO?.get(r);
   if (hit !== undefined) return hit;
@@ -541,238 +550,41 @@ function roomOf(s: GameState, r: Rival): number {
 }
 
 export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: DealView, b: Pick<Bidder, "ltvCap">): number {
-  const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
-  const room = Math.max(0, roomOf(s, r));
-  // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
-  const avail = r.cash - contractedEquity(s, parcels, r, v.bbl) + dealCallable(s, r) + room - reserve;
+  const avail = equityRoom(s, parcels, r, v.bbl);
   if (!(avail > 0)) return 0;
   const a = Math.min(v.debtA, b.ltvCap);
   const p1 = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
   return a * p1 <= v.debtCap ? p1 : (avail + v.debtCap) / (1 + BUY_CLOSING);
 }
 
+/**
+ * THE EQUITY A FIRM HAS FOR ONE MORE CLOSING (affordable's own sum, as a
+ * function): its cash less what its standing contracts already hold, what
+ * its fund can call, and its line's room, less the reserve it keeps.
+ * `exceptBbl` leaves that deed's own contract out. May be negative.
+ */
+export function equityRoom(s: GameState, parcels: ParcelTable, r: Rival, exceptBbl?: string): number {
+  const reserve = reserveOf(s, parcels, r);
+  const room = Math.max(0, roomOf(s, r));
+  // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
+  return r.cash - contractedEquity(s, parcels, r, exceptBbl) + dealCallable(s, r) + room - reserve;
+}
+
+/**
+ * THE EQUITY ONE CLOSING TAKES at `price`: what `affordable` inverts. The
+ * price and its closing costs, less the loan the deal carries — the lower of
+ * its desk's advance and the firm's own leverage cap, or the desk's dollar
+ * cap where that binds. [M: the inverse of affordable]
+ */
+export function equityNeed(s: Pick<GameState, "seed" | "month">, v: Pick<DealView, "debtA" | "debtCap">, r: Rival, price: number): number {
+  const a = Math.min(v.debtA, dealLtvCap(s, r));
+  return a * price <= v.debtCap ? price * Math.max(0.05, 1 + BUY_CLOSING - a) : price * (1 + BUY_CLOSING) - v.debtCap;
+}
+
 /** `afford`: the most the firm can fund at the table (affordable) — with `max`, its walk-away is the lower of the two. */
 export interface Bid { r: Rival; max: number; bid: number; uw: Underwriting; afford?: number; /** its plan, as it says on the bid (plans.ts) */ plan?: string; /** ...and which plan it is */ kind?: PlanKind }
 /** A bid priced as income (plans.ts INCOME_PLANS): only these are evidence of what a building's rent is worth. */
 const incomeBid = (b: Bid) => !b.kind || INCOME_PLANS.has(b.kind);
-/** A bidder's walk-away: the lower of its own number and what it can fund — as far as it goes in a best and final (actions.ts buyListing, tickListingAbsorption). */
-export const walkOf = (b: Bid): number => Math.round(Math.min(b.max, b.afford ?? b.max) / 1000) * 1000;
-
-/**
- * BEST AND FINAL: ONE LAW FOR EVERY MARKETED SALE (2026-11-28, playtest
- * wave 2). The seller tells the top bidders there is a number to beat and
- * takes one more from each. The finalists then play each other: each goes as
- * far as it must to stay ahead and no further, never past its own walk-away
- * (the lower of its number and what it can fund). So the finalist with the
- * best walk-away ends at the most any other bidder in the room would pay — a
- * rival finalist's walk-away, a standing bid's price (the cover) — and never
- * under its own sealed bid; a lone bidder has nobody to beat and stands.
- *
- * A FINALIST AT ITS WALK-AWAY STANDS. A bidder whose own numbers still close
- * at its bid does not withdraw a standing bid in a final: it says "that was
- * our best" and stays in. Only one that can no longer close at its own number
- * (walk < price, e.g. its money went elsewhere since) withdraws. Dropping a
- * bidder at walk === price (the old rule in bestAndFinal) would, on the town's
- * tape, drop the leader of 5 of 14 contested rooms at seed 12007 month 8 —
- * firms that bid exactly what they can fund — and LOWER the price a final
- * exists to raise.
- *
- * The player's own sale (actions.ts bestAndFinal), a player's lost final on a
- * listing and the town's own tape (tickListingAbsorption) all run this. Pure:
- * no draw, no state. `finalists` is how many the seller goes back to: the top
- * three (bestAndFinal's own slice), or the whole room when it is an open one.
- * `player` marks the player's entry: at an equal price and walk-away the firm
- * leads, as when the seller refused the player for it.
- */
-export function finalRound<T extends { price: number; walk: number; dropped?: boolean; player?: boolean; finalist?: boolean }>(xs: T[], finalists = 3): T[] {
-  const rank = (a: T, b: T) => (a.dropped ? 1 : 0) - (b.dropped ? 1 : 0) || b.price - a.price || b.walk - a.walk || (a.player ? 1 : 0) - (b.player ? 1 : 0);
-  const live = xs.filter((x) => !x.dropped).sort(rank);
-  const fin = live.slice(0, Math.max(0, finalists));
-  for (const f of fin) { f.finalist = true; if (f.walk < f.price) f.dropped = true; }
-  const standing = live.filter((x) => !x.dropped);
-  // every finalist's lift reads the room as it stood before anyone moved
-  const before = new Map(standing.map((x) => [x, { price: x.price, walk: x.walk }]));
-  for (const f of fin) {
-    if (f.dropped) continue;
-    let cover = 0;
-    for (const o of standing) if (o !== f) cover = Math.max(cover, o.finalist ? before.get(o)!.walk : before.get(o)!.price);
-    f.price = Math.round(Math.max(f.price, Math.min(f.walk, cover)));
-  }
-  return [...xs].sort(rank);
-}
-
-/**
- * WHAT A FIRM BIDS ON, AND WHAT IT CLOSES (2026-11-30). A firm bids on every
- * marketed deal it would buy and can fund. Its team's room (rivals.ts
- * dealRoom) limits the deals it CLOSES, not the ones it bids on.
- *
- * Until now the cap sat on the bids (#834). A firm with room for k more deals
- * bid on its k best listings, ranked by the money it would make on the day
- * (its number less the ask), and on nothing else; a deed off the tape got its
- * bid only if it beat the worst of those k. For most firms k is one to three
- * (a quarter of its year's count), so the room a broker canvassed held only
- * the firms with nothing better to chase. Measured (seed 12007): on the
- * value-add bot's marketed sales of let industrial buildings over ten years,
- * of the core, REIT and family firms that valued the building at 0.95 of its
- * appraisal or more, 22 were kept out by this gate, the most of any gate
- * after the mandate (27: a flats REIT does not buy a warehouse), and the live
- * best bid sat at a median 0.62 of the appraisal, from builders who value
- * industrial at about that. Offering a book of 24 let buildings at months 6,
- * 12, 24 and 36 (58 rooms), 28 rooms drew no bid at all and the median best
- * bid was 0.57 of the appraisal, while the best eligible core, REIT or family
- * firm valued the building at a median 1.01. On the town's tape a room held a
- * median of 0 to 2 bids at seven of eight months sampled over ten years
- * (nearly all of them from builders, most of whom no count holds: 33 of the
- * town's 40 developers and merchant builders have no sheet). A real acquirer
- * bids on many more deals than it closes: a marketed sale draws several
- * first-round bids, an average of 6.5 per property over 67 marketed hotel,
- * office and retail sales [S~: Kallberg, Liu & Nowak, "An Empirical Analysis
- * of Double Round Auctions", Real Estate Economics 49(2), 2021, pp. 531-555,
- * first given as an AEA meeting paper; the 67-property sample is in the
- * published abstract, the 6.5 bids per property is not and is unchecked
- * against the paper], and one of them closes. So a buyer's bids run several
- * to each deal it closes.
- *
- * WHO CLOSES WHAT, with no firm winning more than it can close. Each month
- * the tape's listings go to their rooms as the street would bid them, every
- * firm in (raw rounds). Each listing goes to the firm that would take it at
- * its round: the leader of its best and final (finalRound), at or over the
- * seller's reserve. A firm with room for k that leads more than k keeps the k
- * where it makes the most (its own number less its bid) and withdraws from
- * the others. Those go to their next bidder, who may then lead more than its
- * own k, and so on until no firm leads more than it can close. This is the
- * deferred-acceptance procedure (Gale & Shapley 1962, "College Admissions
- * and the Stability of Marriage"), with the listings proposing to the
- * bidders, and it ends in one assignment whatever order the tape is read in.
- * A firm withdrawn from a listing does not bid on it that month. On every
- * other listing it would buy it bids, and its bid is competition (the cover a
- * finalist must beat) whether or not it leads. As the month runs, a firm that
- * has filled its room with the deals it closed is out of every later room
- * (bidRound's dealRoom test), and at signing a firm with no room left cannot
- * close (rivals.ts rivalCanClose).
- *
- * A deed not on the tape (an owner asking what the street would pay before
- * listing, a sale of the player's own) gets a firm's bid by the same rule:
- * unless the firm already leads k listings that each make it more than this
- * deed would. Firms the rounds hold to no count (no sheet) are not in the map
- * and bid as before; the courthouse steps keep their own room.
- */
-interface Chase { k: number; keep: { bbl: string; gain: number }[]; out: Set<string> }
-interface PursuitRoom { bbl: string; reserve: number; bids: Bid[] }
-const PURSUIT = new WeakMap<GameState, { m: number; by: Map<string, Chase>; rooms: PursuitRoom[] }>();
-/**
- * Drop the month's lists as the month ends (sim.ts tickMonth). They are
- * keyed on the state the tick mutates in place, so lists drawn partway
- * through the month would otherwise answer every bid read after it in the
- * instance that ran the month, and only there: a fresh instance (the page's
- * thread, a reloaded save) draws them from the month as it ended.
- */
-export function forgetPursuits(s: GameState): void {
-  PURSUIT.delete(s);
-}
-const chaseOrder = (x: { bbl: string; gain: number }, y: { bbl: string; gain: number }) => y.gain - x.gain || (x.bbl < y.bbl ? -1 : 1);
-function pursuits(s: GameState, parcels: ParcelTable, opening = false): Map<string, Chase> {
-  const hit = PURSUIT.get(s);
-  if (hit && hit.m === s.month) return hit.by;
-  const by = new Map<string, Chase>();
-  const rooms: PursuitRoom[] = [];
-  // set first: the rounds below ask for it again
-  PURSUIT.set(s, { m: s.month, by, rooms });
-  const firms = livingRivals(s).filter((r) => r.sheet && !r.stressMs && r.failedM === undefined && r.homeBy === undefined);
-  for (const r of firms) by.set(r.id, { k: dealRoom(s, r), keep: [], out: new Set() });
-  const outer = ROOM_MEMO;
-  ROOM_MEMO = outer ?? new Map();
-  try {
-    for (const li of s.listings ?? []) {
-      const rm = rawRoom(s, parcels, li, opening);
-      if (rm) rooms.push(rm);
-    }
-  } finally { ROOM_MEMO = outer; }
-  settleRooms(by, rooms);
-  return by;
-}
-/**
- * A listing's room with every firm in (a raw round): who would bid, and what.
- * None for a listing a firm has signed (a number that beat your best and
- * final): it closes to that firm at the round, and the firm's team already
- * holds its place for it (rivals.ts dealRoom).
- */
-function rawRoom(s: GameState, parcels: ParcelTable, li: Listing, opening = false, rec0?: ParcelRecord): PursuitRoom | null {
-  if (li.halfBuilt || s.holdings?.[li.bbl]) return null;
-  const f = li.final;
-  if (f && f.firmId !== undefined && f.px !== undefined && f.lost !== undefined && f.m >= s.month - 1) return null;
-  const rec = rec0 ?? resolveRec(parcels, s, li.bbl);
-  if (!rec) return null;
-  const building = rec.class !== "land" && rec.bldgArea > 0;
-  const bids = building ? bidRound(s, parcels, rec, { ...li, raw: true, opening }).bids : landBidRound(s, parcels, rec, li, true).bids;
-  return bids.length ? { bbl: li.bbl, reserve: listingReserve(li), bids } : null;
-}
-/** The firm that would take a listing at its round: the leader of its best and final among the firms still in, at or over the reserve. */
-function leaderOf(rm: PursuitRoom, by: Map<string, Chase>): Bid | undefined {
-  const xs = rm.bids.filter((b) => !by.get(b.r.id)?.out.has(rm.bbl)).map((b) => ({ b, price: b.bid, walk: walkOf(b), dropped: false }));
-  if (!xs.length) return undefined;
-  const top = finalRound(xs, 3).find((x) => !x.dropped);
-  return top && top.price >= rm.reserve ? top.b : undefined;
-}
-/**
- * Deferred acceptance: each listing goes to its leader; a firm leading more
- * than its room keeps the best and withdraws from the rest, which go to their
- * next bidder, until no firm leads more than its room. A withdrawal is never
- * undone, so it ends.
- */
-function settleRooms(by: Map<string, Chase>, rooms: PursuitRoom[]): void {
-  for (;;) {
-    const wins = new Map<string, { bbl: string; gain: number }[]>();
-    for (const rm of rooms) {
-      const lead = leaderOf(rm, by);
-      if (!lead || !by.has(lead.r.id)) continue;
-      const w = wins.get(lead.r.id) ?? [];
-      w.push({ bbl: rm.bbl, gain: lead.max - lead.bid });
-      wins.set(lead.r.id, w);
-    }
-    let moved = false;
-    for (const [id, c] of by) {
-      const w = (wins.get(id) ?? []).sort(chaseOrder);
-      const k = Math.max(0, c.k);
-      c.keep = w.slice(0, k);
-      for (const x of w.slice(k)) { c.out.add(x.bbl); moved = true; }
-    }
-    if (!moved) return;
-  }
-}
-/**
- * Would the firm keep this deed if it won it: room to spare, or it makes more
- * than the worst deal the firm is winning. `freed`: the places that free up
- * before this deed would close (rivals.ts roomFreedByClose) — the month's
- * room is read at its start, and a deed off the tape that closes later has
- * those too; the deals the firm is winning on this month's tape are in the
- * team's hands by then.
- */
-function wouldKeep(c: Chase | undefined, gain: number, freed: number): boolean {
-  if (!c) return true;
-  const k = c.k + freed;
-  if (k <= 0) return false;
-  return c.keep.length < k || gain > c.keep[c.keep.length - 1].gain;
-}
-/**
- * A listing written after the month's rooms were drawn (an owner's review
- * listing its building) joins them, and the month's assignment runs on with
- * it: its leader keeps it if it beats the worst deal it is winning, and drops
- * that one instead.
- */
-export function noteListed(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Listing, opening = false): void {
-  const hit = PURSUIT.get(s);
-  if (!hit || hit.m !== s.month || hit.rooms.some((x) => x.bbl === li.bbl)) return;
-  const rm = rawRoom(s, parcels, li, opening, rec);
-  if (!rm) return;
-  hit.rooms.push(rm);
-  settleRooms(hit.by, hit.rooms);
-}
-/** True when `li` is a listing on this month's tape (the deeds the month's rooms are drawn from). */
-function onTape(s: GameState, bbl: string): boolean {
-  return !!s.listings?.some((l) => l.bbl === bbl);
-}
-
 /**
  * A BID ROUND: every firm on the street that would and could buy this,
  * underwriting it on its own books. Sorted best first. `n` is how many were
@@ -795,15 +607,83 @@ function onTape(s: GameState, bbl: string): boolean {
  * courthouse steps, a note buyer's face; forcedSaleAsk passes 0 because it
  * reads what firms think a deed is worth, not what they would bid.
  */
-export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Pick<Listing, "bbl" | "ask" | "distress" | "reserve" | "reason" | "receiverFor" | "loanBasis"> & { listedM?: number; open?: boolean; cond?: Condition; condIdx?: number; opening?: boolean; raw?: boolean; floor?: number }): { bids: Bid[]; n: number; view: DealView | null } {
+/**
+ * A FIRM'S TEAM LOOKS AT SO MANY DEALS A MONTH (step 6.25; §5 teamOf L:
+ * LOOKS_PER_CLOSE opportunities considered per close, Gompers, Kaplan &
+ * Mukharlyamov 2016, at N closes a year). A marketed listing is underwritten
+ * by a sheeted firm only when its team has a look for it:
+ *  - STICKY: a listing it has already underwritten at this ask or lower stays
+ *    on its desk (a deal it is pursuing is re-run, not re-found) and costs no
+ *    new look; an ask cut is a new offering memorandum and takes a re-look.
+ *  - THE MONTH'S LOOKS IN NAPKIN ORDER [D]: at its first tape room of the
+ *    month the firm ranks the listings it hears of and is new to by the
+ *    napkin offmarket.ts ranks its leads on (in-place income over the ask,
+ *    less its own rate; dirt its mandate builds or banks first) and plans
+ *    its L looks on the best. A listing that comes to market later in the
+ *    month takes a look while any is left unplanned.
+ * Builders without a sheet keep their own rules until step 7. Mutates the
+ * firm's look record (r.looks). No draw.
+ *
+ * GATED OFF BY ITS OWN MEASUREMENT (tapeLooks.on; test/tape-looks-gate.mjs).
+ * The cap lands only if it raises no zero-bid rooms and lowers no median
+ * best bid over appraisal (the #834 test, propmarket.ts bidRound). Measured
+ * 2026-12-04, seed 12007, rooms at months 6/12/24/36: off, 11 of 579 rooms
+ * without a bid (1.9%), median best bid 0.96 of appraisal; on in pure napkin
+ * order, 65% and 0.27; on with fresh memoranda and price cuts first, 58% and
+ * 0.76, with 180-350 listings on the tape against 110-290. The town lists
+ * far more deeds a month than its firms' teams can read at L, and a listing
+ * no team reads sits unbid, as #834 found. It waits for the town's listing
+ * volume (steps 7-9) to be re-measured, not for a tuned L.
+ */
+export const tapeLooks = { on: false };
+export function tapeLook(s: GameState, parcels: ParcelTable, r: Rival, li: { bbl: string; ask: number }): boolean {
+  if (!r.sheet) return true;
+  const k = (r.looks ??= { m: -1, used: 0, plan: [], seen: {} });
+  const seenAsk = k.seen[li.bbl];
+  if (seenAsk !== undefined && li.ask >= seenAsk) return true;
+  const L = Math.max(1, Math.floor(staffOf(s, r).L));
+  if (k.m !== s.month) {
+    k.m = s.month; k.used = 0;
+    const listed = new Set<string>();
+    for (const l of s.listings) listed.add(l.bbl);
+    for (const h of Object.values(s.holdings)) if (h.sale) listed.add(h.bbl);
+    for (const b of Object.keys(k.seen)) if (!listed.has(b)) delete k.seen[b];
+    const m = mindOf(s, r), rate = firmAssetRate(s, r), ticket = minTicket(r);
+    const cands: { b: string; fresh: boolean; nap: number }[] = [];
+    const met = new Set<string>();
+    const consider = (b: string, ask: number, listedM?: number) => {
+      if (met.has(b)) return;
+      met.add(b);
+      const was = k.seen[b];
+      if (was !== undefined && ask >= was) return;
+      if (ask < ticket || ownerOf(s, b) === r || !hearsOfListing(s, r, { bbl: b, listedM })) return;
+      const x = resolveRec(parcels, s, b);
+      if (!x) return;
+      const land = x.class === "land" || !(x.bldgArea > 0);
+      if (land ? m.box.land === "never" : m.box.classes && !m.box.classes.includes(x.class as BuiltClass)) return;
+      // fresh: an offering memorandum out this month or last, or a price cut on one it has read
+      const fresh = was !== undefined || (listedM ?? s.month) >= s.month - 1;
+      cands.push({ b, fresh, nap: land ? 1 : noiYr(x, s.econ, gradeOf(s, x)) / Math.max(1, ask) - rate });
+    };
+    for (const l of s.listings) consider(l.bbl, l.ask, l.listedM);
+    for (const h of Object.values(s.holdings)) if (h.sale) consider(h.bbl, h.sale.ask, h.sale.listedM);
+    cands.sort((a, b) => Number(b.fresh) - Number(a.fresh) || b.nap - a.nap || (a.b < b.b ? -1 : a.b > b.b ? 1 : 0));
+    k.plan = cands.slice(0, L).map((c) => c.b);
+  }
+  const i = k.plan.indexOf(li.bbl);
+  if (i >= 0) k.plan.splice(i, 1);
+  else if (k.used + k.plan.length >= L) return false;
+  k.used++;
+  k.seen[li.bbl] = li.ask;
+  return true;
+}
+
+export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Pick<Listing, "bbl" | "ask" | "distress" | "reserve" | "reason" | "receiverFor" | "loanBasis"> & { listedM?: number; open?: boolean; cond?: Condition; condIdx?: number; opening?: boolean; floor?: number; tape?: boolean }): { bids: Bid[]; n: number; view: DealView | null } {
   const view = dealView(s, rec, li.bbl, li.ask, li.cond, li.condIdx, !!li.open);
   if (!view) return { bids: [], n: 0, view };
   const floor = li.floor ?? purseFloor(li);
   const seller = ownerOf(s, rec.bbl);
   const room: Rival[] = [];
-  // a firm with a count to keep does not bid where it withdrew to close better deals (`pursuits`)
-  const chase = !li.raw && !li.open ? pursuits(s, parcels, !!li.opening) : null;
-  const listed = !!chase && onTape(s, li.bbl);
   // every firm's deals in hand, walked once for the room (rivals.ts inHandCounts)
   let inHand: Map<string, number> | undefined;
   // WHO IS IN THE ROOM IS THE FIRMS' OWN MANDATES (competitor rebuild step 4,
@@ -819,8 +699,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // estate was offered only to the town's distress funds and listed 42-45%
   // under its own appraisal — invariants, seed 4000).
   for (const r of livingRivals(s)) {
-    if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
-    if (listed && r.sheet && chase!.get(r.id)?.out.has(li.bbl)) continue;
+    if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
@@ -839,12 +718,14 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   withLoanIndex(s, () => { for (const r of room) {
     // a mandate with no plan for the building has no number: asked first (plans.ts boxAdmits)
     if (!boxAdmits(s, parcels, r, rec, view)) continue;
+    // a marketed listing is valued only on one of its team's looks (tapeLook, step 6.25)
+    if (li.tape && tapeLooks.on && !tapeLook(s, parcels, r, li)) continue;
     // ITS NUMBER IS ITS BEST PLAN'S VALUE (plans.ts firmLimit): what it would
     // do with the building, on its own return, leverage, horizon and views.
     const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
     if (!lim) continue;
     const { max, uw } = lim;
-    const b = { ltvCap: dealLtvCap(r) };
+    const b = { ltvCap: dealLtvCap(s, r) };
     const afford = affordable(s, parcels, r, view, b);
     // A FIRM BIDS ITS OWN NUMBER, OR WHAT IT CAN FUND AT A PRICE THE SELLER
     // TAKES — NEVER ITS BANK BALANCE (owner, 2026-11-27, playtest F7). The bid
@@ -870,13 +751,10 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     let bid = afford >= want ? want : afford >= floor ? afford : 0;
     bid = Math.round(bid / 1000) * 1000;
     if (!(bid > 0)) continue;
-    // a deed not on the tape: only if the firm would keep it among the deals it is winning (`pursuits`)
-    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid, roomFreedByClose(s, r, rec.bbl))) continue;
     // A firm already at its covenant, or with no desk that will take more of
     // its paper, does not get a term sheet and does not bid (rivalBuys).
     const debt = Math.min(view.debtA, b.ltvCap) * bid;
     const aumAfter = (r.aum ?? 0) + bid;
-    const cushion = disciplineCushion(r);
     // WHAT IT DRAWS ON ITS LINE TO CLOSE IS DEBT TOO (2026-11-20). The equity
     // the account and a capital call do not cover comes off the corporate line
     // (`affordable`), and the closing counts that draw against the firm's own
@@ -886,10 +764,14 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // houses with a 20-27% target ended their first year at 55-65% on line
     // draws, and by month 24 nineteen of forty firms had shelved their plans
     // to pay debt down — selling, not buying.
-    const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+    const reserve = reserveOf(s, parcels, r);
     const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, parcels, r, rec.bbl)));
     const draw = Math.max(0, short - callForShort(s, r, short));
-    if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > paramsOf(r).maxLtv - cushion) continue;
+    // its mandate's ceiling (step 6.13: mind.ltvMax, no cushion under it), and
+    // no debt-financed bid while its book is over it
+    const ceiling = ltvCeiling(s, r);
+    if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > ceiling) continue;
+    if (debt + draw > 0 && (r.aum ?? 0) > 0 && r.debt / r.aum! > ceiling) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
     bids.push({ r, max, bid, uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
   } });
@@ -903,8 +785,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // and was never taken (owner: "they pretty much never accept counters").
   // The firms that bid are the competition each one is told about; the bids
   // are re-shaded for that count, and each stays one the firm can fund. A
-  // lower bid keeps every test above (the covenant, the desk's room, the
-  // pursuits margin), so the set of bidders does not change. Open outcry
+  // lower bid keeps every test above (the covenant, the desk's room), so the
+  // set of bidders does not change. Open outcry
   // does not shade. [D: the same derivation, its n read correctly.]
   // ...AND EACH SHADES BY WHERE ITS OWN NUMBER SITS IN THE ROOM (2026-12-01).
   // The equilibrium first-price bid with values spread evenly on [vL, vH] is
@@ -1079,16 +961,27 @@ export type SaleWhy = "duress" | "forced" | "voluntary";
  *   voluntary  it sells only at what the building is worth to it to keep, plus
  *              the gains tax a sale crystallises and the cost of selling —
  *              and lists that at its own patience (how far above it it chases).
+ *
+ * `keeping` narrows what keeping means: a fund in its extension (rivals.ts
+ * windDown, step 6.11) keeps a building only on its income, until the
+ * extension's end, and then sells at a forced seller's price.
  */
 export function sellerTerms(
-  s: GameState, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition,
+  s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition, keeping?: PlanOpts,
 ): { reserve: number; ask: number; inUse: number } {
   const view = dealView(s, rec, bbl, Math.max(1, mark), grade);
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one
-  // number and hold at another.
-  const inUse = view ? firmLimit(s, undefined, r, rec, view, { owner: true })?.max ?? mark : mark;
+  // number and hold at another. On the town's parcels, so a mandate that
+  // converts prices converting what it owns, as it would a building it bid
+  // for (it was asked with no parcels, so an owner's number never carried
+  // the conversion; step 6.06, D5). On the owner's own clock (step 6.06,
+  // D4): the hold it has left, inside the term of the fund that bought the
+  // deed, not a fresh hold on its newest fund.
+  const inUse = view
+    ? firmLimit(s, parcels, r, rec, view, { heldM: deedHeldM(s, r, bbl), endM: deedEndM(s, r, bbl), ...keeping, owner: true })?.max ?? mark
+    : mark;
   const payoff = rowOn(s, r, bbl)?.balance ?? 0;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   // the loan's payoff, grossed up for the cost of selling — or, on a loan the
@@ -1209,37 +1102,61 @@ export function anchoredAsk(s: GameState, rec: ParcelRecord, value: number): num
  * owner 2026-11-27, playtest F7: "no bid may be its bank balance"): the
  * seller's own reserve — or, when the seller names none or takes any bid
  * (reserve 0: a firm under duress, propmarket.ts sellerTerms, rivals.ts
- * listUnderDuress), the tape's floor on the ask (listingReserve's default).
- * A duress seller still takes a firm's OWN number however low, since that
- * is what the building is worth to the room; what it is never offered is a
- * purse. With the zero reserve read literally, a firm with $47K could still
- * bid $47K on a $5M building whose seller was under duress — the one place
- * the bank-balance bid survived. No new constant: the floor is the tape's own.
- * A FIRM UNDER DURESS NAMES A RESERVE NOW (2026-12-04, rivals.ts
- * duressReserve): the least price at which the sale raises it cash, over
- * which it takes any bid. A purse is still never offered it under the tape's
- * floor — the higher of the two. Its listing is the motivated seller's with
- * no other reason given and no lender behind it; no other such listing
- * carries a reserve.
+ * listUnderDuress; a round struck for a deed that is not listed), 92% of the
+ * ask (88% on a lender's sale) [K: the tape's old floor, kept here only for
+ * the purse rule]. A duress seller still takes a firm's OWN number however
+ * low, since that is what the building is worth to the room; what it is
+ * never offered is a purse. With the zero reserve read literally, a firm with
+ * $47K could still bid $47K on a $5M building whose seller was under duress
+ * — the one place the bank-balance bid survived.
+ *
+ * (Step 5 P1 took this rule out of listingReserve, where it priced every
+ * listing that stamped no reserve; it bounds only purse bids now.)
+ *
+ * A FIRM UNDER DURESS NAMES A RESERVE (2026-12-04, rivals.ts duressReserve):
+ * the least price at which the sale raises it cash, over which it takes any
+ * bid. A purse is still never offered it under the tape's floor — the higher
+ * of the two. Its listing is the motivated seller's with no other reason
+ * given and no lender behind it.
  */
 export function purseFloor(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
-  const tape = listingReserve({ ...li, reserve: undefined });
+  const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
+  const tape = li.ask * (lenderSale ? 0.88 : 0.92);
   if (li.distress && li.reason === undefined && !li.receiverFor && !li.loanBasis) return Math.max(li.reserve ?? 0, tape);
-  return li.reserve ? listingReserve(li) : tape;
+  return li.reserve ? li.reserve : tape;
 }
 
 /**
- * The least the seller of a listing takes: its own reservation where it has
- * stamped one — a named firm's (sellerTerms), a private holder's floor
- * (holderFloor.ts, step 5), an owner in default's court floor — else the
- * tape's 92% of ask (a lender's 88%). The fallback is left only to the
- * sellers step 5 has not reached yet: a firm's own listings, a lender's REO
- * and the land tape [K].
+ * The least the seller of a listing takes: the reservation every listing
+ * stamps from its seller's own situation (step 5 P1; tools/reserve-sources.mjs
+ * counts them by source) — a named firm's terms (sellerTerms), a private
+ * holder's floor (holderFloor.ts), an owner in default's court floor
+ * (defaultFloor), a lender's recovery on its claim (lenderReserve,
+ * reoReserve), a lot owner's own belief, or 0 for a seller under duress who
+ * takes the room's best bid. There is no fallback: the tape's 92% of the ask
+ * (a lender's 88%) [K] that priced every unstamped listing is gone; a save
+ * from before it stamps its listings in flight on load (save.ts
+ * migrateListingReserves).
  */
-export function listingReserve(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
-  if (li.reserve !== undefined) return li.reserve;
-  const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
-  return li.ask * (lenderSale ? 0.88 : 0.92);
+export function listingReserve(li: Pick<Listing, "reserve">): number {
+  return li.reserve ?? 0;
+}
+
+/**
+ * A VOLUNTARY SELLER AT ITS FLOOR (step 6.09). A firm's voluntary listing whose
+ * ask already stands at its reserve: the ask comes toward the room's best bid
+ * a round at a time and never under the reserve, so here it can come no
+ * further. When a round fails with the ask here, the market has answered and
+ * the seller withdraws (firmDeals.ts reviewTape), as a willing seller
+ * whose broker brings nothing at its price does, rather than sitting out the
+ * rest of its LISTING_TERM_M. Compelled listings (fund life, merchant,
+ * deleverage, receivers) are not voluntary and run to their term. The ask is
+ * quoted to the $1,000, so at its floor it is the reserve or the reserve so
+ * rounded [M].
+ */
+export function voluntaryAtReserve(li: Pick<Listing, "ask" | "reserve" | "reason" | "sellerId">): boolean {
+  if (li.sellerId === undefined || li.reason !== "voluntary" || li.reserve === undefined) return false;
+  return li.ask <= Math.max(li.reserve, Math.round(li.reserve / 1000) * 1000);
 }
 
 // ---------------------------------------------------------------- the tape
@@ -1390,7 +1307,7 @@ export function noteRoundFailed(s: GameState, parcels: ParcelTable, rec: ParcelR
   const top = round.bids.find(incomeBid);
   if (!top) return;
   // the market check on the appraisal: the most anyone in the room would pay, against the raw appraisal
-  noteApprCheck(s, rec, walkOf(top), rawMarketAppraisal(s, rec, li.bbl, v.cond, parcels));
+  noteApprCheck(s, rec, tickDown(Math.min(top.max, top.afford ?? top.max)), rawMarketAppraisal(s, rec, li.bbl, v.cond, parcels));
   const cb = impliedCap(s, rec, li.bbl, top.bid, v.cond, v.condIdx, parcels);
   const ca = impliedCap(s, rec, li.bbl, li.ask, v.cond, v.condIdx, parcels);
   if (cb === null || ca === null) return;
@@ -2123,12 +2040,12 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
       const m = v ? firmLimit(s, parcels, r, recs[i], v, { room: rooms[i] })?.max ?? 0 : landMaxPrice(s, r, recs[i], rooms[i]);
       if (!(m > 0)) { ok = false; break; }
       max += m;
-      if (v) debtShare += Math.min(v.debtA, dealLtvCap(r)) * m;
+      if (v) debtShare += Math.min(v.debtA, dealLtvCap(s, r)) * m;
     }
     if (!ok || !(max > 0)) continue;
     const bid = Math.round(shadedBid(max, n) / 1000) * 1000;
     const debt = bid * (debtShare / max);
-    const reserve = Math.max(1_000_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+    const reserve = reserveOf(s, parcels, r);
     const room = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
     if (bid * (1 + BUY_CLOSING) - debt > r.cash - contractedEquity(s, parcels, r) + dealCallable(s, r) + room - reserve) continue;
     out.push({ r, max, bid });
@@ -2365,15 +2282,12 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
  * by the room — or, short of that, what it can fund if that clears the
  * seller's floor; never its bank balance (bidRound, owner 2026-11-27).
  */
-export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Pick<Listing, "bbl" | "ask" | "distress" | "reserve" | "reason" | "receiverFor" | "loanBasis"> & { floor?: number }, raw = false): { bids: Bid[]; n: number } {
+export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Pick<Listing, "bbl" | "ask" | "distress" | "reserve" | "reason" | "receiverFor" | "loanBasis"> & { floor?: number; tape?: boolean }): { bids: Bid[]; n: number } {
   const seller = ownerOf(s, rec.bbl);
   const room: Rival[] = [];
-  const chase = !raw ? pursuits(s, parcels) : null;
-  const listed = !!chase && onTape(s, li.bbl);
   let inHand: Map<string, number> | undefined;
   for (const r of livingRivals(s)) {
-    if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
-    if (listed && r.sheet && chase!.get(r.id)?.out.has(li.bbl)) continue;
+    if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // a firm whose mandate never buys dirt (a pension, a core fund, a
     // syndicator) is not in a land room; a builder or a land fund is, and its
     // number is its own plan for the lot (plans.ts: build now, or bank it)
@@ -2391,16 +2305,16 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   for (const r of room) {
     // a mandate that neither builds the lot nor banks it has no number (plans.ts boxAdmits)
     if (!boxAdmits(s, parcels, r, rec)) continue;
+    if (li.tape && tapeLooks.on && !tapeLook(s, parcels, r, li)) continue;
     const max = landMaxPrice(s, r, rec, shared);
     if (!(max > 0)) continue;
-    const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+    const reserve = reserveOf(s, parcels, r);
     const room$ = Math.max(0, roomOf(s, r));
     const avail = r.cash - contractedEquity(s, parcels, r, rec.bbl) + room$ - reserve;
     if (!(avail > 0)) continue;
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;
     if (!(bid > 0)) continue;
-    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid, roomFreedByClose(s, r, rec.bbl))) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
   bids.sort((x, y) => y.bid - x.bid);

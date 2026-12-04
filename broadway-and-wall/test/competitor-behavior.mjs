@@ -43,6 +43,7 @@ const spearman = (xs, ys) => {
 const all = [];
 const quiet = { n: 0 };
 const theses = {};
+const sellingUp = new Set();
 for (const [ci, seed] of SEEDS.entries()) {
   const { parcels, adjacency, bbls } = loadCity(ci, E.normalizeParcels);
   let g = E.firstListings(E.newGame(seed, parcels, 6_000_000), parcels, bbls);
@@ -136,7 +137,7 @@ for (const [ci, seed] of SEEDS.entries()) {
       prevB[r.id] = now;
     }
     for (const li of g.listings) if (li.quietFrom && li.listedM === g.month) quiet.n++;
-    for (const r of g.rivals) if (r.thesis && r.thesis.fromM === g.month && r.thesis.why !== "first") theses[r.thesis.why] = (theses[r.thesis.why] ?? 0) + 1;
+    for (const r of g.rivals) if (r.sellByM !== undefined && !sellingUp.has(r.id)) { sellingUp.add(r.id); theses["heirs selling up"] = (theses["heirs selling up"] ?? 0) + 1; }
     for (const j of g.cityJobs ?? []) {
       const k = j.bbl + ":" + j.startM;
       if (jobsSeen.has(k)) continue;
@@ -158,7 +159,7 @@ for (const [ci, seed] of SEEDS.entries()) {
     const f = F[r.id];
     if (!f) continue;
     f.lessons = (r.lessons ?? []).map((l) => l.text);
-    f.thesis = r.thesis ? r.thesis.kind : null;
+    f.sellingUp = r.sellByM !== undefined;
     f.soldTo = r.soldToM !== undefined;
   }
   for (const f of Object.values(F)) {
@@ -230,6 +231,6 @@ console.log(`PROFILES SEEN: ${Object.keys(byProf).length}`);
 const lessons = {};
 for (const f of all) for (const l of f.lessons ?? []) { const k = l.replace(/\d{4}/g, "Y").replace(/ — the other half is .*/, "").replace(/Merged with .* in Y/, "Merged").replace(/Sold to .* in Y.*/, "Sold to an institution"); lessons[k] = (lessons[k] ?? 0) + 1; }
 console.log(`QUIET OFFERS TO YOU: ${quiet.n}`);
-console.log(`PLAN CHANGES: ${Object.entries(theses).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}`);
+console.log(`EXIT DECISIONS: ${Object.entries(theses).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}`);
 console.log(`HISTORIES: ${Object.entries(lessons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} (${v})`).join("; ")}`);
 if (process.env.JSON) writeFileSync(process.env.JSON, JSON.stringify(all, null, 1));

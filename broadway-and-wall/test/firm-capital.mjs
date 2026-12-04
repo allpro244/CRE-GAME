@@ -49,7 +49,7 @@ check(u >= 0 && u < 1 && u === E.founding(s, "r0", "ltv") && u !== E.founding(s,
 const op = firm({ profile: "neighbourhood", capital: "private_operator" });
 check(!E.OWN_POOLS[E.sourceOf(op)] && !E.familyFirm(op), "a neighbourhood landlord labelled a private operator has no family pool and no family succession");
 check(String(E.OWN_POOLS[E.sourceOf(firm({ style: "core", profile: "core", capital: "pension_sma" }))]) === "pension,endowment", "a pension account draws on the pensions' and endowments' money");
-check(!E.OWN_POOLS.reit_nontraded, "a non-traded REIT has no own pool: individuals buy its shares, not institutions");
+check(String(E.OWN_POOLS.reit_nontraded) === "local", "a non-traded REIT's own pool is the individual investors: broker-dealers sell its shares to retail, not to institutions");
 
 // the field the setup chose drops kinds of money, not styles
 const roster = [

@@ -4,8 +4,9 @@ import type { Credit, GameState, PlanRow } from "./types";
 import { moveFundCash } from "./types";
 import { ensureLeasingPlan, starterPlan } from "./leasing";
 import { describeSetup } from "./setup";
-import { shortIndexOf } from "./market";
+import { shortIndexOf, ensureStreams } from "./market";
 import { packHouseholdsForSave, unpackHouseholds } from "./households";
+import { refreshHorizon } from "./firmMind";
 
 const DB = "broadway-and-wall";
 const STORE = "saves";
@@ -374,6 +375,17 @@ export function migrateSaveState(state: GameState): GameState {
     delete state.varianceApp;
   }
   migrateFirmsOnly(state);
+  // A random stream this save predates (the firms' "roster", "starts",
+  // "calls" and "reach", step 6 PR 6.03) is seeded from the campaign seed the
+  // way a new game seeds it — never from another stream's state, so econ and
+  // the owners' stream walk on exactly as they were saved. A pure shape fill;
+  // SAVE_VERSION does not move for it.
+  ensureStreams(state);
+  // A closed-end firm's clock is its current fund's term (firmMind.ts
+  // horizonOf, step 6.05): a mind saved with the old horizon (the LPs' vote
+  // ending the investment period read as the fund's end) reads right from
+  // the first look, not from the first month played.
+  for (const r of state.rivals ?? []) if (r.mind?.horizon.kind === "closed_end") refreshHorizon(state, r);
   // Floorplate inventory (LEASING_OVERHAUL Phase 1): Tenant.floorLo/floorHi
   // and Holding.blocks are optional. Old saves stamp lazily on first
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by

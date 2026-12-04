@@ -6,11 +6,12 @@
 // syndicators and private operators (the firms), and the nonprofits,
 // occupiers, individual landlords and one-building LLCs (the holders). The
 // count of firms comes from Census CBP establishments per head. Seats go to
-// the kinds by largest remainder, and deeds are dealt by a running quota.
+// the kinds by largest remainder, and deeds are dealt by running quotas.
 //
-// Pure: no RNG, no state, no draws. Nothing in the game calls this yet; the
-// opening reads it from step 2b's PR3a. tools/town-mix.mjs prints it per map
-// size, and test/town-mix.mjs holds its numbers.
+// Pure: no RNG, no state, no draws. The opening deals the town's firms from
+// it when the setup asks (rivals.ts dealtRivals; off until step 2b's PR3b).
+// tools/town-mix.mjs prints it per map size, and test/town-mix.mjs holds its
+// numbers.
 //
 // Tags: [S] sourced, [S~] sourced but approximate, [D] derived from sourced
 // numbers (the sum is shown), [E] an engine constant (cited), [J] a stated
@@ -233,8 +234,11 @@ export const rcaDollars = (v: number, dollarLevel: number): number => v / dollar
  * WHO OWNS THIS DEED, as shares that sum to 1. `v12` is its value in 2012
  * dollars, `emp` the town's employer share. Syndicators are 0 here: their
  * share is carved out of the private operators town-wide (`townTarget`).
+ * `repe` false is the street before the opportunity funds (setup.ts FIELDS
+ * "prefunds"): KSV's private-equity column is dropped and the row
+ * renormalised over the rest [J].
  */
-export function shareOf(d: { k: BuiltClass; sf: number; v12: number }, emp: number): Shares {
+export function shareOf(d: { k: BuiltClass; sf: number; v12: number }, emp: number, repe = true): Shares {
   const b = CBECS_4B[cbecsBand(d.sf)];
   const rci = b.reit + b.corp + b.indiv;
   const pR = (1 - NP) * b.reit / rci, pC = (1 - NP) * b.corp / rci, pI = (1 - NP) * b.indiv / rci;
@@ -244,14 +248,15 @@ export function shareOf(d: { k: BuiltClass; sf: number; v12: number }, emp: numb
   // users, individuals and REITs are dropped: CBECS already counts them [J]
   const pCL = pC * (1 - occC);
   const r = KSV9[ksvBand(d.v12)];
-  const t = r.oodl + r.oodn + r.repe + r.inst + r.foreign;
+  const pe = repe ? r.repe : 0;
+  const t = r.oodl + r.oodn + pe + r.inst + r.foreign;
   const inst = pR * REIT_SPLIT.private + pCL * r.inst / t;
   return {
     reit_listed: pR * REIT_SPLIT.listed,
     reit_nontraded: pR * REIT_SPLIT.nontraded,
     pension_sma: inst * (1 - CORE_OF_INST),
     core_open_end: inst * CORE_OF_INST,
-    value_add_fund: pCL * r.repe / t,
+    value_add_fund: pCL * pe / t,
     cross_border: pCL * r.foreign / t,
     syndicator: 0,
     private_operator: pCL * (r.oodn + r.oodl * emp) / t,
@@ -284,11 +289,12 @@ const zeros = (): Shares => Object.fromEntries(PARTIES.map((p) => [p, 0])) as Sh
 /**
  * THE TOWN'S TARGET: every deed's shares, then the syndicators' slice of
  * the stock (SYNDICATOR_SHARE, never more than the private operators hold)
- * carved pro rata out of the private operators on every deed.
+ * carved pro rata out of the private operators on every deed. `repe` as in
+ * `shareOf`.
  */
-export function townTarget(deeds: TownDeed[], pop: number, dollarLevel: number): TownTarget {
+export function townTarget(deeds: TownDeed[], pop: number, dollarLevel: number, repe = true): TownTarget {
   const emp = empShare(pop);
-  const rows: ShareRow[] = deeds.map((d) => ({ ...d, s: shareOf({ k: d.k, sf: d.sf, v12: rcaDollars(d.v, dollarLevel) }, emp) }));
+  const rows: ShareRow[] = deeds.map((d) => ({ ...d, s: shareOf({ k: d.k, sf: d.sf, v12: rcaDollars(d.v, dollarLevel) }, emp, repe) }));
   let stock = 0, po = 0;
   for (const r of rows) { stock += r.v; po += r.v * r.s.private_operator; }
   const synCut = po > 0 ? Math.min(po, SYNDICATOR_SHARE * stock) / po : 0;
@@ -343,15 +349,49 @@ export function foldShares(s: Shares, seats: Partial<Record<FirmKind, number>>):
 }
 
 /**
- * DEAL THE DEEDS, NO DICE: a running quota. Deeds are grouped in cells
- * (CBECS floor-area band × class); in a cell they go largest first, ties by
- * id, each to the party furthest behind: the most expected value (this deed
- * included) not yet dealt to it. So each party ends every cell within one
- * deed of its target. Seated kinds and the holders take part; ties go in
- * PARTIES order. Returns the party for each deed id.
+ * A RUNNING QUOTA: each item, in the order given, to the key furthest behind,
+ * the most expected value (this item included) not yet dealt to it. A key
+ * with no share in an item never takes it. Ties go in `keys` order. Each key
+ * stays within one item of its expected value at every step.
+ */
+function runningQuota<K extends string>(items: { v: number; s: Record<K, number> }[], keys: K[]): K[] {
+  const exp = Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
+  const got = { ...exp };
+  return items.map(({ v, s }) => {
+    let best = keys[0], gap = -Infinity;
+    for (const k of keys) {
+      if (!(s[k] > 0)) continue;
+      const g = exp[k] + v * s[k] - got[k];
+      if (g > gap) { gap = g; best = k; }
+    }
+    got[best] += v;
+    for (const k of keys) exp[k] += v * s[k];
+    return best;
+  });
+}
+
+/**
+ * DEAL THE DEEDS, NO DICE: two running quotas. Deeds go largest first, ties
+ * by id.
+ *
+ * First, whether the firms hold a deed or which kind of holder does. Deeds
+ * are grouped in cells (CBECS floor-area band x class) and dealt cell by
+ * cell, so the firms together, and each kind of holder, end every cell within
+ * one deed of their target: the firms own the big buildings the data says
+ * they own.
+ *
+ * Then which kind of firm: the firms' deeds, town-wide, each to the seated
+ * kind furthest behind on its share of the firms' part of the deed. So each
+ * kind ends within one deed of its share of the town. Dealt per cell instead,
+ * a kind with a seat or two is owed a part of a deed in most cells and the
+ * largest kind takes what is left over: on the town, private operators held
+ * 62.5% of the firms' value against a target of 45.5% (seed 7919) [J].
+ *
+ * Returns the party for each deed id.
  */
 export function dealDeeds(rows: ShareRow[], seats: Partial<Record<FirmKind, number>>): Record<string, Party> {
-  const parties = PARTIES.filter((p) => !(FIRM_KINDS as Party[]).includes(p) || (seats[p as FirmKind] ?? 0) > 0);
+  const kinds = FIRM_KINDS.filter((k) => (seats[k] ?? 0) > 0);
+  const byValue = (a: ShareRow, b: ShareRow) => b.v - a.v || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const cells = new Map<string, ShareRow[]>();
   for (const r of rows) {
     const key = `${cbecsBand(r.sf)}:${r.k}`;
@@ -359,20 +399,19 @@ export function dealDeeds(rows: ShareRow[], seats: Partial<Record<FirmKind, numb
     if (c) c.push(r); else cells.set(key, [r]);
   }
   const out: Record<string, Party> = {};
+  const firmRows: { r: ShareRow; s: Shares; firm: number }[] = [];
   for (const cell of cells.values()) {
-    cell.sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const expected = zeros(), dealt = zeros();
-    for (const r of cell) {
+    const items = cell.sort(byValue).map((r) => {
       const s = foldShares(r.s, seats);
-      let best = parties[0], gap = -Infinity;
-      for (const p of parties) {
-        const g = expected[p] + r.v * s[p] - dealt[p];
-        if (g > gap) { gap = g; best = p; }
-      }
-      out[r.id] = best;
-      dealt[best] += r.v;
-      for (const p of parties) expected[p] += r.v * s[p];
-    }
+      return { r, s, firm: kinds.reduce((a, k) => a + s[k], 0) };
+    });
+    const who = runningQuota(items.map(({ r, s, firm }) => ({ v: r.v, s: { ...s, firm } })), ["firm" as const, ...HOLDER_KINDS]);
+    who.forEach((p, i) => { if (p === "firm") firmRows.push(items[i]); else out[items[i].r.id] = p; });
   }
+  firmRows.sort((a, b) => byValue(a.r, b.r));
+  const kind = runningQuota(firmRows.map(({ r, s, firm }) => ({
+    v: r.v, s: Object.fromEntries(kinds.map((k) => [k, s[k] / firm])) as Record<FirmKind, number>,
+  })), kinds);
+  kind.forEach((k, i) => { out[firmRows[i].r.id] = k; });
   return out;
 }

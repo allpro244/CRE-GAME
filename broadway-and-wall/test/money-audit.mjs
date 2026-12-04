@@ -2,6 +2,7 @@
 //
 //   node test/money-audit.mjs                 two seeds, ten years
 //   SEEDS=11 HZ=36 node test/money-audit.mjs  a quick pass
+//   OPENING=dealt ...                         the opening dealt from the data (setup sourcedOpening, step 2b)
 //   VERBOSE=1 ...                             every unexplained month, not the first few
 //
 // `conserve` reconciles the PLAYER's cash against the books every month and
@@ -229,7 +230,8 @@ for (const seed of SEEDS) {
   const parcels = JSON.parse(JSON.stringify(P0));
   // BW_CITY=region: the region map, where the land developers and homebuilders work (conserve's switch)
   const where = process.env.BW_CITY === "region" ? { citySize: "region", cityLots: bbls.length } : undefined;
-  let g = E.firstListings(E.newGame(seed, parcels, undefined, undefined, where), parcels, bbls);
+  const setup = process.env.OPENING === "dealt" ? { sourcedOpening: true } : undefined;
+  let g = E.firstListings(E.newGame(seed, parcels, undefined, setup, where), parcels, bbls);
   const bot = makeConserveBot(E, { seed, START: g.cash });
   for (let m = 0; m < HZ; m++) {
     if (g.gameOver) g = { ...g, gameOver: null, cash: Math.max(g.cash, 6e6) };

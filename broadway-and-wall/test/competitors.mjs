@@ -313,8 +313,9 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
   // EVERY FIRM OPENS WITH A PLAN, and the card can say it.
   const g = E.newGame(12007, parcels);
   const sheeted = g.rivals.filter((r) => r.sheet && r.bbls.length);
-  const planned = sheeted.filter((r) => r.thesis && E.thesisLabel(r.thesis).length > 10);
-  ok("every firm with a book opens the game with a plan", planned.length === sheeted.length, `${planned.length}/${sheeted.length} — e.g. "${planned[0] && E.thesisLabel(planned[0].thesis)}"`);
+  // (step 6.22: the plan is its best plan on its biggest building, not a thesis)
+  const lines = sheeted.map((r) => E.firmPlanLine(g, parcels, r)).filter((x) => x && x.length > 10);
+  ok("every firm with a book opens the game with a plan", lines.length === sheeted.length, `${lines.length}/${sheeted.length} — e.g. "${lines[0]}"`);
 }
 {
   // A FIRM UNDER PRESSURE RINGS YOU BEFORE THE TAPE — BY ITS RULE, NOT ON ONE

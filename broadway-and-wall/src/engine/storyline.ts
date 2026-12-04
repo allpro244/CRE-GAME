@@ -9,10 +9,10 @@
 // except the annual equity mark the race chart needs (`markEquityYear`), so
 // choosing whom to SHOW can never move the economy.
 import type { ParcelTable } from "@/data/types";
-import { thesisLabel } from "./strategy";
+import { firmPlanLine } from "./strategy";
 import type { GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
-import { livingRivals, ltvCeiling, markRival, paramsOf, nextBalloonM, holdClockM, sheetOf } from "./rivals";
+import { livingRivals, ltvCeiling, markRival, paramsOf, nextBalloonM, holdClockM, sheetOf, exitClock } from "./rivals";
 import { deedEndM } from "./firmMind";
 import { FUND_EXTENSION_M } from "./fund";
 import { nearestProfile, PROFILE_OF, RULE_LABEL, PUBLIC_RULES } from "./competitorTraits";
@@ -190,16 +190,24 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
       : `Holds your defaulted loan on ${addr}, and wants the building`);
   }
   const yr = (m: number) => START_YEAR + Math.floor(m / 12);
-  // its plan for the next few years (strategy.ts)
-  if (r.thesis) out.push(thesisLabel(r.thesis));
+  // its own plan for the building that matters most to it (strategy.ts, step 6.22)
+  const plan = firmPlanLine(s, parcels, r);
+  if (plan) out.push(plan);
   // its deadline: a fund's term and extensions, or money called home
   // (rivals.ts windDown, step 6.11), else its style's hold clock
-  let endM: number | undefined = r.homeBy;
-  for (const b of r.bbls) { const e = deedEndM(s, r, b); if (e !== undefined) endM = Math.min(endM ?? e, e); }
+  const ex = exitClock(r);
+  let endM: number | undefined = ex?.fromM, hardM: number | undefined = ex?.hardM;
+  for (const b of r.bbls) {
+    const e = deedEndM(s, r, b);
+    if (e !== undefined) { endM = Math.min(endM ?? e, e); hardM = Math.min(hardM ?? e + FUND_EXTENSION_M, e + FUND_EXTENSION_M); }
+  }
   const hold = endM === undefined ? holdClockM(r) : 0;
-  if (endM !== undefined && r.bbls.length && endM - s.month <= 24) {
+  if (endM !== undefined && hardM !== undefined && r.bbls.length && endM - s.month <= 24) {
     const n = r.bbls.length;
-    out.push(`Must sell ${n} building${n === 1 ? "" : "s"} by ${yr(endM + FUND_EXTENSION_M)}: ${r.homeBy !== undefined ? "its investors have called their money home" : `its fund's term ${endM <= s.month ? "ended" : "ends"} ${yr(endM)}`}`);
+    const why = r.homeBy !== undefined ? "its investors have called their money home"
+      : r.sellByM !== undefined ? "its heirs are selling up"
+        : `its fund's term ${endM <= s.month ? "ended" : "ends"} ${yr(endM)}`;
+    out.push(`Must sell ${n} building${n === 1 ? "" : "s"} by ${yr(hardM)}: ${why}`);
   }
   if (hold > 0) {
     let due = 0;

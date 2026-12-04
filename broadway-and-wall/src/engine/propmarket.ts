@@ -57,7 +57,7 @@ import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./de
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
   livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker, reserveOf,
+  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker, reserveOf, exiting,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
 import { tickDown } from "./negotiation";
@@ -627,7 +627,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // estate was offered only to the town's distress funds and listed 42-45%
   // under its own appraisal — invariants, seed 4000).
   for (const r of livingRivals(s)) {
-    if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
+    if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
@@ -2212,7 +2212,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   const room: Rival[] = [];
   let inHand: Map<string, number> | undefined;
   for (const r of livingRivals(s)) {
-    if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
+    if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // a firm whose mandate never buys dirt (a pension, a core fund, a
     // syndicator) is not in a land room; a builder or a land fund is, and its
     // number is its own plan for the lot (plans.ts: build now, or bank it)

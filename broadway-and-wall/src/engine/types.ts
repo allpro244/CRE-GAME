@@ -3812,8 +3812,12 @@ export interface Rival {
    * lifetime tally of draws.
    */
   lineBal?: number;
-  /** The plan it is running (strategy.ts). Absent on firms without a sheet. */
-  thesis?: Thesis;
+  /**
+   * HEIRS SELLING UP (corporate.ts heirsSellByM, step 6.22): the month by
+   * which the book must be sold. A deadline, paced like a fund at term (rivals.ts windDown,
+   * exitClock); the firm buys nothing more.
+   */
+  sellByM?: number;
   /** The loan index at its last annual review — a careful firm notices rates rising. */
   rateYr?: number;
   /** Buys this month (for the news line on a spree) and the year it last made the paper for one. */
@@ -6465,22 +6469,6 @@ export interface PrivateBorrowQuote {
  * against the borrower's aggregate debt, so the record and the street table
  * cannot disagree. See engine/ledger.ts.
  */
-/** A firm's plan for the next few years (strategy.ts). */
-export interface Thesis {
-  kind: "accumulate" | "build" | "assemble" | "distress" | "harvest" | "deleverage" | "contrarian";
-  /** the class it is concentrating on (accumulate / build) */
-  cls?: string;
-  /** the district it is concentrating on, and its name for the card */
-  district?: string;
-  districtName?: string;
-  /** the block an assembler is buying toward */
-  block?: string;
-  fromM: number;
-  untilM: number;
-  /** why the last plan was replaced: "first", "ran its course", "not working", ... */
-  why: string;
-}
-
 export interface CityLoan {
   bbl: string;
   lender: string;

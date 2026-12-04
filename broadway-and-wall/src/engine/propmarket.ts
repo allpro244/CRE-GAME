@@ -1242,6 +1242,23 @@ export function listingReserve(li: Pick<Listing, "ask" | "reserve" | "distress" 
   return li.ask * (lenderSale ? 0.88 : 0.92);
 }
 
+/**
+ * A VOLUNTARY SELLER AT ITS FLOOR (step 6.09). A firm's voluntary listing whose
+ * ask already stands at its reserve: the ask comes toward the room's best bid
+ * a round at a time and never under the reserve, so here it can come no
+ * further. When a round fails with the ask here, the market has answered and
+ * the seller withdraws (actions.ts tickListingAbsorption), as a willing seller
+ * whose broker brings nothing at its price does, rather than sitting out the
+ * rest of its LISTING_TERM_M. Compelled listings (fund life, merchant,
+ * deleverage, receivers) are not voluntary and run to their term. The ask is
+ * quoted to the $1,000, so at its floor it is the reserve or the reserve so
+ * rounded [M].
+ */
+export function voluntaryAtReserve(li: Pick<Listing, "ask" | "reserve" | "reason" | "sellerId">): boolean {
+  if (li.sellerId === undefined || li.reason !== "voluntary" || li.reserve === undefined) return false;
+  return li.ask <= Math.max(li.reserve, Math.round(li.reserve / 1000) * 1000);
+}
+
 // ---------------------------------------------------------------- the tape
 
 const TAPE_MONTHS = 36;

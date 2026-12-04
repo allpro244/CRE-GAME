@@ -1833,8 +1833,12 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
     if (ask <= 0) continue;
     const relist = j.listedM !== undefined;
     j.listedM = s.month;
+    // THE RECEIVER'S LISTING RUNS A LISTING TERM (step 6.09): it is an
+    // ordinary brokerage engagement, LISTING_TERM_M, not a random 8-16 months.
+    // A frame that does not sell comes back after 24 months (above), cheaper.
+    void rrange(s, 8, 16, "rivals");   // the old term's draw, kept so the stream does not re-roll
     s.listings.push({
-      bbl: j.bbl, ask, listedM: s.month, expiresM: s.month + Math.round(rrange(s, 8, 16, "rivals")), distress: true,
+      bbl: j.bbl, ask, listedM: s.month, expiresM: s.month + LISTING_TERM_M, distress: true,
       halfBuilt: { use: j.use, sf: j.sf, floors: j.floors, progress, costToComplete: Math.max(0, (j.cost ?? 0) - sunk) },
     });
     s.news.unshift({
@@ -4531,7 +4535,8 @@ function tickLandBankSales(s: GameState, parcels: ParcelTable, r: Rival) {
     });
     s.listings.push({
       bbl, ask, reserve, whyId,
-      listedM: s.month, expiresM: s.month + 9,
+      // a voluntary listing runs one listing term (step 6.09; it was 9 months, unsourced)
+      listedM: s.month, expiresM: s.month + LISTING_TERM_M,
       sellerId: r.id, reason: "voluntary",
     });
     return; // one lot a month: a fund's desk is a few people
@@ -5756,10 +5761,16 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
  */
 
 /** How long a desk gives it. A bank with capital markets it properly; one with
- *  the examiners in the building wants it off the books this quarter. */
+ *  the examiners in the building wants it off the books this quarter.
+ *
+ *  Step 6.09: a healthy desk gives its broker two listing terms, a desk with
+ *  the examiners in one: LISTING_TERM_M x (2 - pressure) [D: the listing term,
+ *  scaled by the desk's own pressure read; 12 months at none, 6 at full]. It
+ *  was a random 6-12 months plus up to 6. */
 function reoWindow(s: GameState, lender: string): number {
   const p = lenderPressure(lenderByName(s, lender));
-  return Math.round(rrange(s, 6, 12, "rivals") + (1 - p) * 6);
+  void rrange(s, 6, 12, "rivals");   // the old window's draw, kept so the stream does not re-roll
+  return Math.round(LISTING_TERM_M * (2 - p));
 }
 
 /**
@@ -6649,10 +6660,14 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // another's new 21,200 sf block at $1.37M against $4.01M (months 24-25).
     const payoff = forcedBbl ? rowOn(s, r, forcedBbl)?.balance ?? 0 : 0;
     const merchantFree = r.style === "merchant" && r.cash >= payoff;
+    // When this sale first fell due: the can-wait clock below, or for money
+    // called home the month its investors called it (the sale is due from then).
+    let dueFrom = calledHome ? Math.min(s.month, r.homeBy!) : s.month;
     if (forcedBbl && !calledHome && (recycle || r.style !== "merchant" || merchantFree)) {
       const rec = resolveRec(parcels, s, forcedBbl);
       const due = (r.mandateDueM ??= {});
       const firstDue = due[forcedBbl] ??= s.month;
+      dueFrom = firstDue;
       const canWait = recycle || s.month - firstDue < FUND_EXTENSION_M;
       if (rec && canWait && rec.class !== "land" && rec.bldgArea > 0) {
         const k = rec.class as BuiltClass;
@@ -6669,6 +6684,15 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     if (forcedBbl) {
       const rec = resolveRec(parcels, s, forcedBbl);
       if (rec) {
+        // HOW LONG THE LISTING RUNS (step 6.09). A sale against a deadline is
+        // listed to that deadline: the can-wait clock's own end, the month the
+        // sale first fell due plus the fund's extension (FUND_EXTENSION_M: two
+        // one-year extensions, ILPA / Preqin terms); never less than a sale takes from
+        // the decision to the deed (execSellM [D]), so a deed listed on the
+        // last day of its extension still gets one marketing period. A non-core
+        // disposal has no deadline: it is discretionary (above), so it runs one
+        // listing term (LISTING_TERM_M). Both were a random 9-16 months.
+        const listExpiresM = recycle ? s.month + LISTING_TERM_M : Math.max(dueFrom + FUND_EXTENSION_M, s.month + execSellM());
         // The roll this deed conveys, at this firm's operating grade — the
         // same quantity the tape's own asks use. See conveyedValue.
         const v = conveyedValue(s, rec, forcedBbl, false, assetGrade(r, rec));
@@ -6714,20 +6738,22 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
             }
           } else {
             // Nobody would take it privately; fall through to the open tape.
+            void rrange(s, 9, 16, "rivals");   // the old term's draw, kept so the stream does not re-roll
             s.listings.push({
               bbl: forcedBbl,
               ask: terms.ask, reserve: terms.reserve, whyId,
-              listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
+              listedM: s.month, expiresM: listExpiresM,
               sellerId: r.id,
               reason: recycle ? "non-core" : "fund-life",
             });
           }
         } else {
           // A seller against a deadline does not get to hold out for a number.
+          void rrange(s, 9, 16, "rivals");   // the old term's draw, kept so the stream does not re-roll
           s.listings.push({
             bbl: forcedBbl,
             ask: terms.ask, reserve: terms.reserve, whyId,
-            listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
+            listedM: s.month, expiresM: listExpiresM,
             sellerId: r.id,
             reason: recycle ? "non-core" : r.style === "merchant" ? "merchant" : "fund-life",
           });
@@ -6869,10 +6895,15 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
           continue;
         }
         // a willing seller asks a willing seller's price — and puts their name
-        // on the listing, the same as a fund-life exit does.
+        // on the listing, the same as a fund-life exit does. It runs one
+        // listing term (LISTING_TERM_M, step 6.09; it was a random 6-12
+        // months), and a voluntary seller withdraws it sooner when a round
+        // fails with the ask already at its reserve (actions.ts
+        // tickListingAbsorption: the market has answered).
+        void rrange(s, 6, 12, "rivals");   // the old term's draw, kept so the stream does not re-roll
         s.listings.push({
           bbl, ask: terms.ask, reserve: terms.reserve,
-          listedM: s.month, expiresM: s.month + Math.round(rrange(s, 6, 12, "rivals")),
+          listedM: s.month, expiresM: s.month + LISTING_TERM_M,
           sellerId: r.id,
           reason: compelled ? "deleverage" : "voluntary",
         });
@@ -7471,7 +7502,7 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
 export const execSellM = (): number => PREMARKET_M + 1 + CONTRACT_CLOSE_M;
 /** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. Here it marks the balloons whose gap the position shows; from step 6.12 it opens the maturity window. */
 export const REFI_LEAD_M = 12;
-/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read from step 6.09 on. */
+/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoWindow). */
 export const LISTING_TERM_M = 6;
 
 /** The income tax base a firm pays on each January (tickRivals): income after interest and depreciation, interest on its cash, less the office. Depreciation is estimated off the book rather than tracked per building — improvements are roughly seven tenths of value over a blended life. Monthly figures in, a year's base out. */

@@ -35,6 +35,7 @@ import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf, registerMix } from "./owners";
+import { rebalanceSales } from "./holderAlloc";
 import { tickHolderLives, eventReviews } from "./holderEvents";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
 import { reoAsk } from "./lenders";
@@ -763,6 +764,28 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     s.listings.push(listing);
     listed.add(bbl);
     // A shop that knows you rings before the tape prints. Seed-hashed, no draw.
+    maybeEarlyLook(s, listing, rec.address);
+  }
+  // THE DENOMINATOR EFFECT (step 8 8.24, holderAlloc.ts): an institution
+  // whose real estate has run over its policy range lists the excess. A
+  // seller that must cut its allocation takes the broker's value, not its
+  // own keep: its reserve is the lesser of its floor and the value [D].
+  if (!opening) for (const { bbl, holder } of rebalanceSales(s, parcels, bbls)) {
+    if (blocked(bbl)) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    const value = conveyedValue(s, rec, bbl, false);
+    if (!(value > 0)) continue;
+    const fl = holderFloorOn(s, parcels, rec, bbl, value);
+    const reserve = Math.round(Math.min(fl?.reserve ?? value, value) / 1000) * 1000;
+    const ask = Math.round(anchoredAsk(s, rec, value) / 1000) * 1000;
+    const listing: Listing = {
+      bbl, ask: Math.max(ask, reserve), listedM: s.month, reserve, holder,
+      expiresM: s.month + LISTING_TERM_M, reason: "rebalance",
+    };
+    stampListing(s, rec, listing);
+    s.listings.push(listing);
+    listed.add(bbl);
     maybeEarlyLook(s, listing, rec.address);
   }
   landSales(s, parcels, bbls, listed);

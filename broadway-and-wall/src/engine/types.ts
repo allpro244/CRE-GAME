@@ -1278,7 +1278,9 @@ export interface Listing {
     /** step 8 (holderEvents.ts): heirs or partners selling to fund a buyout, a partnership wound up, a trust ended */
     | "buyout" | "windup" | "trust"
     /** step 8: an owner's annual review cleared its reserve (8.05); a principal retiring (8.19); a divorce's equitable distribution (8.21) */
-    | "review" | "retire" | "divorce";
+    | "review" | "retire" | "divorce"
+    /** step 8 8.24: an institution brings its real-estate allocation back to its policy target (holderAlloc.ts) */
+    | "rebalance";
   // A SITE WITH A FRAME ON IT. The sponsor could not finish, the receiver is
   // clearing it, and whoever buys inherits the steel that is already up and
   // the bill for the rest. Buying one starts a development at that progress
@@ -4479,6 +4481,8 @@ export interface GameState {
   firmLive0?: number;
   /** The register's mix of holder kinds by tier, read at the opening's economy (owners.ts registerMix, step 8 8.23). Absent on older saves (read at the loaded economy, then frozen at the next month). */
   registerMix?: Record<string, number[]>;
+  /** Each register institution's liquid book at its last allocation review: the equity index then, its size, and its deeds at their appraisals (holderAlloc.ts, step 8 8.24). */
+  holderAlloc?: Record<string, { eq: number; other: number; book: Record<string, number> }>;
   /**
    * Deeds the player sold to an anonymous buyer, keyed to the month they
    * changed hands. `holderOf` salts its draw with it so the register names a

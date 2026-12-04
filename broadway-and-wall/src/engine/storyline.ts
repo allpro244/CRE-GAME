@@ -9,11 +9,10 @@
 // except the annual equity mark the race chart needs (`markEquityYear`), so
 // choosing whom to SHOW can never move the economy.
 import type { ParcelTable } from "@/data/types";
-import { thesisLabel } from "./strategy";
 import type { GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
-import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM, sheetOf } from "./rivals";
-import { nearestProfile, PROFILE_OF, RULE_LABEL, PUBLIC_RULES } from "./competitorTraits";
+import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM } from "./rivals";
+import { mindOf, capitalLabel } from "./firmMind";
 import { money } from "./money";
 
 export type Role = "nemesis" | "neighbour" | "highFlyer" | "circling" | "upstart";
@@ -62,7 +61,7 @@ export interface Headliner {
   arc: Arc;
   why: string;
   coming: string[];
-  /** Profile label as the numbers read today (§4 drift). */
+  /** Its kind of money, from its mind (firmMind.ts). */
   label: string;
   /** The role it was picked for; absent for the giants that fill the strip. */
   role?: Role;
@@ -143,22 +142,18 @@ function headline(s: GameState, parcels: ParcelTable, r: Rival, role: Role | und
     r, role, arc: arcOf(s, r, ltv),
     why: why ?? (role ? whyLine(s, r, role) : ""),
     coming: comingFor(s, parcels, r, ltv),
-    label: labelOf(r),
+    label: labelOf(s, r),
   };
 }
 
 /**
- * WHAT A FIRM READS AS TODAY. The profile it was drawn from, until its
- * numbers drift far enough that another profile describes it better (§4).
+ * WHAT A FIRM IS, IN A WORD OR THREE: its kind of money (firmMind.ts CAPITAL
+ * row), the same record that sets its hurdle, leverage, hold and box. A label
+ * cannot drift away from what the firm does, because it is what the firm does.
  */
-export function labelOf(r: Rival): string {
-  if (!r.sheet) return PROFILE_OF[legacyProfile(r)].label;
-  return nearestProfile(r.sheet).label;
-}
-
-/** A legacy firm, read as the profile closest to its style row. */
-function legacyProfile(r: Rival) {
-  return nearestProfile(sheetOf(r)).id;
+export function labelOf(s: Pick<GameState, "seed" | "month">, r: Rival): string {
+  const l = capitalLabel(mindOf(s, r).capital);
+  return l.charAt(0).toUpperCase() + l.slice(1);
 }
 
 function whyLine(s: GameState, r: Rival, role: Role): string {
@@ -188,8 +183,14 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
       : `Holds your defaulted loan on ${addr}, and wants the building`);
   }
   const yr = (m: number) => START_YEAR + Math.floor(m / 12);
-  // its plan for the next few years (strategy.ts)
-  if (r.thesis) out.push(thesisLabel(r.thesis));
+  // its vehicle's clock (firmMind.ts horizon): a closed-end fund must have
+  // sold out by its end, and the market knows the date from the offering.
+  // Said inside the same two-year window as the hold-clock line below [K:
+  // display only, one foreshadowing window for every clock].
+  const hz = mindOf(s, r).horizon;
+  if (hz.kind === "closed_end" && hz.endM > s.month && hz.endM - s.month <= 24 && r.bbls.length) {
+    out.push(`Its fund ends ${yr(hz.endM)} — ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} to sell by then`);
+  }
   // hold clock
   const hold = holdClockM(r);
   if (hold > 0) {
@@ -213,7 +214,7 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
   for (const [block, n] of byBlock) {
     if (n < 2) continue;
     const total = Object.values(parcels).filter((p) => p.block === block).length;
-    if (total > n && (r.sheet?.assembly ?? 0) >= 50) {
+    if (total > n && mindOf(s, r).box.plans.includes("assemble")) {
       const sample = Object.values(parcels).find((p) => p.block === block);
       out.push(`Holds ${n} of ${total} lots on the block at ${sample?.address ?? block}`);
       break;
@@ -231,11 +232,6 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
   // cash to deploy
   if ((r.uncalled ?? 0) > 1_000_000) out.push(`${money(r.uncalled!)} of LP commitments still to call`);
   return out.slice(0, 3);
-}
-
-/** Rules a viewer can see — the public ones, always; the rest once revealed. */
-export function shownRules(r: Rival): string[] {
-  return (r.rules ?? []).filter((x) => PUBLIC_RULES.has(x)).map((x) => RULE_LABEL[x]);
 }
 
 /**

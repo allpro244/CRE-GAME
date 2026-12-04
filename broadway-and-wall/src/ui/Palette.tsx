@@ -17,6 +17,7 @@ import type { GameState } from "@/engine/types";
 import { CLASS_LABEL, type ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";
 import { livingRivals } from "@/engine/rivals";
+import { labelOf } from "@/engine/storyline";
 import { attentionItems } from "@/engine/sim";
 import { monthLabel } from "@/engine/types";
 import { usd } from "@/ui/format";
@@ -85,20 +86,6 @@ const LENSES: readonly { id: Lens; label: string; note: string }[] = [
   { id: "vacancy", label: "Lens: vacancy", note: "How full every building is — dark is vacant, light is occupied" },
   { id: "leases", label: "Lens: leases", note: "Months to next expiry on buildings you own" },
 ];
-
-const STYLE_WORD: Record<string, string> = {
-  core: "institutional core",
-  opportunistic: "opportunistic",
-  developer: "developer",
-  family: "family office",
-  merchant: "merchant builder",
-  pe: "private equity",
-  reit: "listed REIT",
-  vulture: "distressed specialist",
-  owneruser: "owner-user",
-  foreign: "offshore capital",
-  slumlord: "slumlord",
-};
 
 const LENDER_WORD: Record<string, string> = {
   bank: "bank", life: "life insurer", conduit: "conduit", fund: "debt fund",
@@ -204,7 +191,7 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
   }
 
   for (const r of livingRivals(game)) {
-    const style = STYLE_WORD[r.style] ?? r.style;
+    const style = labelOf(game, r);
     const held = r.bbls.length;
     const first = r.bbls[0];
     out.push(mk({

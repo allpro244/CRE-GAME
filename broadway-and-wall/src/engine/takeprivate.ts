@@ -40,8 +40,6 @@ import { cloneState, monthLabel, mleg, rk } from "./types";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
 import { assetGrade, livingRivals, marketAppetite, markRival, paramsOf, tie, transferDeed, noteDeployed } from "./rivals";
-import { observe } from "./competitorReads";
-import { sheetOf } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
 import { buyQuote, executePurchase } from "./actions";
 import { transferTaxRate } from "./citygov";
@@ -697,8 +695,6 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     t.endReason = "absorbed";
     t.takenOverBy = raider.id;
     t.epilogueM = -1;
-    // A takeover is public: what it paid says how the raider prices.
-    observe(s, raider, sheetOf(raider), ["discipline", "leverage", "distress"], 0.12);
     s.news.unshift({
       q: s.month, kind: "event",
       text: `${raider.name} has bought ${t.name} outright — ${q.deeds.length} building${q.deeds.length === 1 ? "" : "s"} marked at ${money(q.gross)}, `

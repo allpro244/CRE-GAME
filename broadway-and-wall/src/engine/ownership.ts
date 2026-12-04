@@ -63,6 +63,7 @@ import { gradeOf, markRival, ownerOf, paramsOf } from "./rivals";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
 import { holderOf, isCold, relOf, standingWith } from "./owners";
+import { mindOf, mandateLine, type CapitalSource } from "./firmMind";
 import type { Bidder } from "./propmarket";
 import { EQUITY_PREMIUM } from "./propmarket";
 
@@ -114,8 +115,13 @@ export interface OwnerView {
   name: string;
   /** How they behave at a table — the same kind the negotiation reads. */
   kind: SellerKind;
-  /** Present only for an operating firm. */
-  style?: RivalStyle;
+  /**
+   * Present only for an operating firm: its kind of money and its mandate in
+   * a line, read off its mind (firmMind.ts) — the same record that decides
+   * what it buys, so the card and the firm cannot disagree.
+   */
+  capital?: CapitalSource;
+  mandate?: string;
   /**
    * Do they work the tape? An operator bids, borrows to buy, and can fail; a
    * holder owns. It is a fact about the name, not a different species — both
@@ -607,6 +613,16 @@ export function ownerIndex(s: GameState, parcels: ParcelTable): OwnerIndex {
 const PUBLIC_NOTE = "Taken by the city. Public land is owned, recorded and not for sale — "
   + "there is no counterparty here to negotiate with.";
 
+/**
+ * HOW A FIRM SITS ACROSS THE TABLE AS A SELLER — the kind the negotiation
+ * reads (acquire.ts sellerOf) and the owner card shows: one rule in one place.
+ * It still reads the firm's legacy style row; competitor rebuild step 10.24b
+ * moves the seller's side onto the negotiation rulebook and deletes it.
+ */
+export function firmSellerKind(r: Rival): SellerKind {
+  return r.style === "family" ? "local" : r.style === "developer" ? "developer" : "institution";
+}
+
 function viewOfRival(s: GameState, parcels: ParcelTable, r: Rival, book: string[]): OwnerView {
   const { sheet, income } = rivalAccounts(s, parcels, r);
   const t = s.street?.[r.id];
@@ -615,10 +631,10 @@ function viewOfRival(s: GameState, parcels: ParcelTable, r: Rival, book: string[
     t?.beats ? `they have beaten you to ${t.beats}` : null,
     t?.insults ? `${t.insults} conversation${t.insults === 1 ? "" : "s"} you ended badly` : null,
   ].filter(Boolean);
+  const mind = mindOf(s, r);
   return {
-    id: r.id, name: r.name, style: r.style, operator: true,
-    kind: r.failedM !== undefined ? "lender"
-      : r.style === "family" ? "local" : r.style === "developer" ? "developer" : "institution",
+    id: r.id, name: r.name, capital: mind.capital, mandate: mandateLine(mind, s.econ.indexRate), operator: true,
+    kind: r.failedM !== undefined ? "lender" : firmSellerKind(r),
     note: r.spawnedFrom ? `Raised out of ${r.spawnedFrom.firmName}.` : "",
     since: START_YEAR + Math.floor(r.bornM / 12),
     book, sheet, income,

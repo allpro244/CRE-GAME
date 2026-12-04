@@ -59,7 +59,6 @@ import { recordPropertyEvent, noteTenantMove } from "./history";
 import { sizeAreaScale } from "./cityscale";
 import { money } from "./money";
 import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
-import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
 import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING, schemeUpkeep } from "./propmarket";
@@ -73,7 +72,7 @@ import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
-  PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
+  PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, nearestProfile,
   type Params, type StyleRow, type Profile, type ProfileId, type Sheet,
 } from "./competitorTraits";
 
@@ -1159,8 +1158,6 @@ export function claimJob(
     if (!(bestW > anonHurdle(s, plan, use, financeable))) return null;
   }
 
-  // A groundbreak says what a builder builds, and how big.
-  observe(s, best, sheetOf(best), ["build", "scale", "quality"], 0.08);
   const dayOneEquity = dayOneOf(best);
   const bestLtc = ltcOf(best);
   drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * sponsorShareOf(s, best)) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
@@ -2425,9 +2422,6 @@ export function grudgeOf(s: GameState, r: Rival): number {
 export const NEVER_SELLS_TO_YOU = 6;
 
 export function tie(s: GameState, firmId: string) {
-  // Dealing with a firm is how you learn its price and its leverage.
-  const who = (s.rivals ?? []).find((x) => x.id === firmId);
-  if (who) observe(s, who, sheetOf(who), ["discipline", "leverage", "grudge"], 0.15);
   s.street = s.street ?? {};
   s.street[firmId] = s.street[firmId] ?? { deals: 0, beats: 0, insults: 0, lastM: s.month };
   s.street[firmId].lastM = s.month;
@@ -2894,7 +2888,6 @@ export function tickRivalConversions(s: GameState, parcels: ParcelTable) {
     if (r.cash + draw < need) continue;
     drawLine(s, r, draw);
     breakGround(s, parcels, r, pick.bbl, pick.rec, "multifamily", pick.plan, true, true);
-    observe(s, r, sheetOf(r), ["renovation", "office"], 0.15);
   }
 }
 
@@ -5698,8 +5691,6 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
 }
 
 export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: number): boolean {
-  // Selling under duress gives away how much pain the firm will take.
-  observe(s, r, sheetOf(r), ["panic"], 0.5);
   // No local leverage figure here on purpose: the debt a sale retires is
   // `debtReleasedOnSale`'s answer and nobody else's. A second copy is how the
   // decision and the closing came to disagree on 134 of 135 sales.
@@ -6645,7 +6636,6 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         }
       }
       if (r.eqHist.length > 150) r.eqHist.shift();
-      yearOfWatching(s, r, sheetOf(r));
       driftYear(s, r);
       // THE PLAN, reviewed once a year (strategy.ts).
       {
@@ -8223,9 +8213,6 @@ export function rivalBuys(
             : `${won.name} closed on three ${what} this month${t?.districtName ? ` — ${t.districtName} again` : ""}. ${t ? "On strategy." : ""}`;
       s.news.unshift({ q: s.month, kind: "info", text: text.trim() });
     }
-    const loc = demandLinear(rec.demandScore) >= 50 ? "prime" : "edge";
-    observe(s, won, sheetOf(won), [classTrait(rec.class === "land" || !rec.bldgArea ? "land" : rec.class), loc, "scale"], 0.05);
-    if (isDistress) observe(s, won, sheetOf(won), ["distress"], 0.08);
   }
   // A PRIVATE OWNER IS PAID AT THE CLOSING (streetLoans.ts ownerSells): the
   // price reaches its account and its note is paid off out of it.

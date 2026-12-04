@@ -186,8 +186,7 @@ export const real = (nom: number | undefined, cpi: number | undefined) => (nom ?
  * years of digging, open — and the market prices each one: a leak on the
  * rumour, some at the funding vote, most while the hoardings are up, all of it
  * on opening day. The fractions mirror `transitLift` in engine/demand.ts,
- * which is not exported; they are restated here the way STYLE_MAX restates
- * the rivals' covenants on the street desk. If the engine's schedule moves,
+ * which is not exported; they are restated here. If the engine's schedule moves,
  * this must move with it, or the panel quotes a pricing the demand model does
  * not run. (The map has its own three-state `civicStage` for paint — this is
  * the pricing readout, not a second opinion on what to draw.)
@@ -378,33 +377,8 @@ export function LocSplitHint({
   return <div className="hint">{text}</div>;
 }
 
-// where each style stops borrowing — mirrored from the engine so the sheet can
-// say what their own covenant is, not just where they are against it
-export const STYLE_MAX: Record<string, number> = {
-  family: 0.50, core: 0.65, opportunistic: 0.88, developer: 0.78,
-  merchant: 0.80, pe: 0.75, reit: 0.58, vulture: 0.60,
-  owneruser: 0.55, foreign: 0.35, slumlord: 0.72,
-};
-
 export const CONDITION_WORD: Record<string, string> = {
   good: "good", standard: "average", worn: "worn", obsolete: "obsolete",
-};
-
-// What the street calls each kind of shop. The point of the phrasing is that
-// it tells you what they WANT, because that is what decides whether they are
-// your competition on this building or your buyer for it next year.
-export const STYLE_WORD: Record<string, string> = {
-  family: "family office",
-  core: "institutional",
-  opportunistic: "opportunistic",
-  developer: "developer",
-  merchant: "merchant builder",
-  pe: "private equity",
-  reit: "listed REIT",
-  vulture: "distressed specialist",
-  owneruser: "owner-occupier",
-  foreign: "offshore capital",
-  slumlord: "low-capex landlord",
 };
 
 /**

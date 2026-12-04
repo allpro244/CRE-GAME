@@ -29,6 +29,7 @@ import { movesOf, streetMoves } from "@/engine/firmLog";
 import { allOwners } from "@/engine/ownership";
 import { holdersLikelyToSell } from "@/engine/owners";
 import { labelOf } from "@/engine/storyline";
+import { capitalLabel } from "@/engine/firmMind";
 import { firmName, firmShort } from "@/engine/firm";
 import { cityRankings, type RankRow } from "@/engine/peers";
 import { firmCapital, firmMilestonesHit, nextFirmMilestone } from "@/engine/firmCapital";
@@ -37,7 +38,7 @@ import { storyRank, writePaper, type Story } from "@/engine/stories";
 import { derive, nwOf, standingOf } from "@/ui/derive";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
 import { boardClimate, pendingHearings, tradeRows } from "@/ui/panels/CityStances";
-import { real, STYLE_WORD } from "@/ui/panels/shared";
+import { real } from "@/ui/panels/shared";
 import { CityHallBox } from "@/ui/panels/CityHall";
 import { Chips, DataTable, Stat, StatStrip, type Col } from "./DataTable";
 import { Figure, Spark, fmtFig, type FigFmt } from "./Figure";
@@ -565,7 +566,7 @@ function firmRows(game: GameState, parcels: ParcelTable): FirmRow[] {
         : r.cash > m.aum * 0.06 ? "cash-rich"
         : "invested";
       out.push({
-        id: r.id, name: r.name, you: false, profile: r.sheet ? labelOf(r) : STYLE_WORD[r.style] ?? r.style, bldgs: r.bbls.length,
+        id: r.id, name: r.name, you: false, profile: labelOf(game, r), bldgs: r.bbls.length,
         gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : eq, ltv: dead || m.aum <= 0 ? null : m.ltv,
         dry: dead ? null : Math.max(0, r.cash), noi: dead ? null : m.noiYr, stress, rank: rankOf.get(r.id) ?? null, status,
         lastM: lm?.m ?? (dead ? r.failedM ?? null : null), last: lm?.kind ?? "", from: r.spawnedFrom?.firmName ?? "",
@@ -578,7 +579,7 @@ function firmRows(game: GameState, parcels: ParcelTable): FirmRow[] {
 
 const firmCols: Col<FirmRow>[] = [
   { id: "name", label: "Firm", get: (r) => r.name, cell: (r) => <span className={r.you ? "nx-strong-cell" : r.dead ? "nx-dim" : undefined}>{r.you ? "★ " : ""}{r.name}{r.builder ? <span className="nx-chip nx-chip-gold">Builder</span> : null}</span> },
-  { id: "profile", label: "Style", get: (r) => r.profile, hidden: true },
+  { id: "profile", label: "Capital", get: (r) => r.profile, hidden: true },
   { id: "rank", label: "Rank", get: (r) => r.rank, fmt: "n" },
   { id: "bldgs", label: "Deeds", get: (r) => r.bldgs, fmt: "n" },
   { id: "gav", label: "Gross", get: (r) => r.gav, fmt: "usd" },
@@ -645,7 +646,7 @@ function CityPlayersList() {
   ];
   const ownerCols: Col<OwnerRow>[] = [
     { id: "name", label: "Owner", get: (r) => r.o.name, cell: (r) => <span className={r.o.failedM !== undefined ? "nx-dim" : "nx-strong-cell"}>{r.o.name}{r.likely ? <span className="nx-chip nx-chip-gold">Likely seller</span> : null}</span> },
-    { id: "type", label: "Type", get: (r) => (r.o.failedM !== undefined ? "receivership" : r.o.operator ? (r.o.style ? STYLE_WORD[r.o.style] ?? r.o.style : "operator") : `${r.o.kind} holder`) },
+    { id: "type", label: "Type", get: (r) => (r.o.failedM !== undefined ? "receivership" : r.o.operator ? (r.o.capital ? capitalLabel(r.o.capital) : "operator") : `${r.o.kind} holder`) },
     { id: "book", label: "Deeds", get: (r) => r.o.book.length, fmt: "n" },
     { id: "sf", label: "sf", get: (r) => r.sf || null, fmt: "sf" },
     { id: "assets", label: "Assets", get: (r) => r.o.sheet.assets, fmt: "usd" },

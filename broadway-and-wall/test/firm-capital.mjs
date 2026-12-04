@@ -5,8 +5,8 @@
 // family office and a value-add profile as a value-add fund, so a private
 // operator or a syndicator needs its own label. Rival.capital and
 // Rival.classes are that label, and everything keyed on the kind of money
-// (firmMind.ts sourceOf, foundMind; rivals.ts OWN_POOLS; setup.ts FIELDS;
-// corporate.ts successions) must read them first. Nothing sets them yet, so
+// (firmMind.ts sourceOf, foundMind; rivals.ts OWN_POOLS; setup.ts FIELDS)
+// must read them first. Nothing sets them yet, so
 // the game is unchanged, and the last checks hold that for every firm today's
 // engine can make. Pure: no month is run.
 //
@@ -47,7 +47,7 @@ check(u >= 0 && u < 1 && u === E.founding(s, "r0", "ltv") && u !== E.founding(s,
 
 // the readers keyed on the kind of money follow the label
 const op = firm({ profile: "neighbourhood", capital: "private_operator" });
-check(!E.OWN_POOLS[E.sourceOf(op)] && !E.familyFirm(op), "a neighbourhood landlord labelled a private operator has no family pool and no family succession");
+check(!E.OWN_POOLS[E.sourceOf(op)], "a neighbourhood landlord labelled a private operator has no family pool");
 check(String(E.OWN_POOLS[E.sourceOf(firm({ style: "core", profile: "core", capital: "pension_sma" }))]) === "pension,endowment", "a pension account draws on the pensions' and endowments' money");
 check(String(E.OWN_POOLS.reit_nontraded) === "local", "a non-traded REIT's own pool is the individual investors: broker-dealers sell its shares to retail, not to institutions");
 
@@ -68,8 +68,7 @@ check(E.fieldRoster("standard", roster).length === roster.length, "today's stree
 // keeps its own style (rivals.ts seatProfile); heirs and founders override it
 // (owners.ts: an estate kept is a dynasty, a buyout a value-add shop held as
 // opportunistic; rivals.ts: a spinout keeps its founders' style); builders and
-// old saves carry a style and no profile. A family succession (corporate.ts)
-// waits 25 years, past any short run, so it is held here instead.
+// old saves carry a style and no profile.
 const STYLES = ["core", "opportunistic", "developer", "family", "merchant", "pe", "reit", "vulture", "owneruser", "foreign", "slumlord"];
 const pairs = [
   ...E.PROFILES.map((p) => ({ style: p.style, profile: p.id })),
@@ -78,14 +77,11 @@ const pairs = [
   ...STYLES.map((style) => ({ style })),
 ].flatMap((x) => [firm({ ...x, name: "Test Co." }), firm({ ...x, name: "Garrison Mutual Life" })]);
 // The old readings, as they stood before this step (keyed on style); the new
-// ones are the engine's own (rivals.ts OWN_POOLS, corporate.ts familyFirm).
+// ones are the engine's own (rivals.ts OWN_POOLS).
 const OLD_POOLS = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
-const oldFamily = (f) => f.style === "family" || f.profile === "dynasty" || f.profile === "preservationist";
 const poolsMoved = pairs.filter((f) => String(OLD_POOLS[f.style] ?? []) !== String(E.OWN_POOLS[E.sourceOf(f)] ?? []));
-const familyMoved = pairs.filter((f) => oldFamily(f) !== E.familyFirm(f));
 const names = (fs) => fs.map((f) => `${f.style}/${f.profile ?? "-"}`).join(", ");
 check(!poolsMoved.length, `own pools: all ${pairs.length} firms read the same by kind of money as by style${poolsMoved.length ? ` (moved: ${names(poolsMoved)})` : ""}`);
-check(!familyMoved.length, `family succession: all ${pairs.length} firms read the same${familyMoved.length ? ` (moved: ${names(familyMoved)})` : ""}`);
 
 console.log(bad ? `\n${bad} FAILED` : "\nfirm-capital: OK");
 process.exit(bad ? 1 : 0);

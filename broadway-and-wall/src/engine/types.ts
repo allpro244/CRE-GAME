@@ -3780,8 +3780,6 @@ export interface Rival {
   yrStressMax?: number;
   /** The month it sold itself to an institution (corporate.ts). */
   soldToM?: number;
-  /** The month the current generation took over a family firm (corporate.ts). */
-  genM?: number;
   /** What happened to it that changed it — its history, in its own lines. */
   lessons?: { y: number; text: string }[];
   /** The bank that writes this firm's line. */

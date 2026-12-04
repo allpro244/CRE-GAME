@@ -1,5 +1,5 @@
 // FIRMS AS COMPANIES — the ways a firm changes hands that are not a raid or
-// a failure. Once a year, each on a hashed clock (no RNG stream):
+// a failure. Once a year, in September (no RNG stream):
 //
 //   A MERGER. Two mid-size firms on the same kind of money that own the same
 //   things in the same places combine: the bigger takes the smaller's book,
@@ -12,16 +12,9 @@
 //   when its book is worth more to the institution, less the cost of moving
 //   the entity, than to its founders to keep. It keeps its book, its people
 //   and its name, and runs on the institution's money from then on.
-//
-//   SUCCESSION. A family firm passes to the next generation every twenty-
-//   five years or so, and what the heirs do is in the sheet: a patient family
-//   carries on (a little bolder — the young always are); a family with a
-//   grudge in it splits the book between two branches that then bid against
-//   each other; a family that never loved the business sells.
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
-import { hash01 } from "./hash";
 import { foundMind, mindOf, poolOf, sourceOf, type CapitalSource } from "./firmMind";
 import { boxAdmits, firmLimit } from "./plans";
 import { takePrivateQuote } from "./takeprivate";
@@ -29,8 +22,8 @@ import { transferTaxRate } from "./citygov";
 import { holderView } from "./holderFloor";
 import { resolveRec } from "./value";
 import { logFirm, milestone } from "./firmLog";
-import { firmSeats, livingRivals, markRival, transferDeed } from "./rivals";
-import { assumeBook, loanBookTouched, rowOn, syncDebt } from "./rivalDebt";
+import { livingRivals, markRival, transferDeed } from "./rivals";
+import { assumeBook, syncDebt } from "./rivalDebt";
 
 const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
 
@@ -254,86 +247,16 @@ function salesToInstitutions(s: GameState, parcels: ParcelTable) {
   }
 }
 
-/** A family firm hands over to the next generation (successions): family money, or a dynasty or preservationist profile. */
-export const familyFirm = (r: Rival) => sourceOf(r) === "family_office" || r.profile === "dynasty" || r.profile === "preservationist";
+// NO SUCCESSIONS (step 10.23). A family firm used to hand over to the next
+// generation on a hashed 25-32-year clock and split, carry on or sell up by
+// its sheet. Nobody in this game ages or dies (owner decision — ECONOMY.md
+// "No age, no mortality"), so there is no generation to hand over to, and a
+// family's book changes hands the ways any firm's does: a sale, a raid, a
+// failure.
 
-function successions(s: GameState, parcels: ParcelTable) {
-  for (const r of livingRivals(s)) {
-    if (!r.sheet || r.stressMs || r.bbls.length < 2) continue;
-    if (!familyFirm(r)) continue;
-    const since = r.genM ?? r.bornM ?? 0;
-    // A GENERATION. Not a decision anybody takes and not a die: twenty-five
-    // years and then up to seven more, staggered by a hash of the firm and the
-    // generation, so families do not all hand over in the same September.
-    const generation = 300 + 12 * Math.floor(hash01(`${s.seed}:heir:${r.id}:${since}`) * 8);
-    if (s.month - since < generation) continue;
-    r.genM = s.month;
-    const sh = r.sheet;
-    if (sh.grudge >= 70 && r.bbls.length >= 4 && firmSeats(s) > 0) {
-      // THE SPLIT. Half the book, its loans and a share of the cash go to the
-      // other branch, which carries the same sheet and the old argument.
-      const id = `r${s.rivals.length}`;
-      const base = r.name.replace(/\s+(Co\.|Partners|Holdings|Capital|Group|Realty|Trust|Investments|Estate Co\.|Property Co\.|Development Co\.|Brothers|& Sons)$/i, "");
-      const name = `${base} Brothers`;
-      const half = r.bbls.filter((_, i) => i % 2 === 1);
-      const cash = Math.round(Math.max(0, r.cash) * 0.45);
-      const twin: Rival = {
-        id, name, style: r.style, cash, debt: 0, bbls: [], targetLtv: r.targetLtv, bornM: s.month, basis: 0,
-        sheet: { ...sh, leverage: Math.min(100, sh.leverage + 8), discipline: Math.max(1, sh.discipline - 8) },
-        rules: [...(r.rules ?? [])], quirks: [...(r.quirks ?? [])], profile: r.profile,
-        home: r.home, spawnedFrom: { firmId: r.id, firmName: r.name }, genM: s.month,
-      };
-      s.rivals.push(twin);
-      r.cash -= cash;
-      mleg(s, rk(r), "cash", -cash, "split", rk(twin));
-      mleg(s, rk(twin), "cash", cash, "split", rk(r));
-      for (const b of half) {
-        const row = rowOn(s, r, b);
-        if (row) {    // the mortgage goes with its building
-          mleg(s, rk(r), "debt", -row.balance, "split", rk(twin));
-          mleg(s, rk(twin), "debt", row.balance, "split", rk(r));
-          row.obligorId = id; loanBookTouched();
-        }
-        transferDeed(s, b, twin, 0, false);
-      }
-      twin.basis = Math.round((r.basis ?? 0) * half.length / Math.max(1, half.length + r.bbls.length));
-      r.basis = Math.max(0, (r.basis ?? 0) - twin.basis);
-      syncDebt(s, r); syncDebt(s, twin);
-      twin.aum = Math.round(markRival(s, parcels, twin).aum);
-      ((r.lessons ??= []).push({ y: year(s), text: `Split between the heirs in ${year(s)} — the other half is ${name}` }), logFirm(s, r, "event", `Split between the heirs in ${year(s)} — the other half is ${name}`));
-      s.news.unshift({
-        q: s.month, kind: "event",
-        text: `${base} family split the firm: ${half.length} buildings `
-          + `go to ${name}. Two competing bidders now.`,
-      });
-    } else if (sh.hold >= 75) {
-      // CARRYING ON, a little bolder: the next generation always is.
-      sh.leverage = Math.min(100, sh.leverage + 6);
-      sh.capacity = Math.min(100, sh.capacity + 6);
-      sh.hold = Math.max(1, sh.hold - 5);
-      ((r.lessons ??= []).push({ y: year(s), text: `A new generation took over in ${year(s)}` }), logFirm(s, r, "event", `A new generation took over in ${year(s)}`));
-      s.news.unshift({
-        q: s.month, kind: "info",
-        text: `${r.name} passed to the next generation; keeping the buildings and looking to grow.`,
-      });
-    } else {
-      // SELLING UP: the heirs never loved it. The book goes out over a few years.
-      r.thesis = { kind: "harvest", fromM: s.month, untilM: s.month + 48, why: "heirs selling" };
-      sh.hold = Math.min(sh.hold, 20);
-      ((r.lessons ??= []).push({ y: year(s), text: `The heirs decided to sell, in ${year(s)}` }), logFirm(s, r, "event", `The heirs decided to sell, in ${year(s)}`));
-      s.news.unshift({
-        q: s.month, kind: "deal",
-        text: `${r.name} heirs are exiting: ${r.bbls.length} buildings to be sold `
-          + `over the next few years.`,
-      });
-    }
-  }
-}
-
-/** Once a year, in September: mergers, sales to institutions, family successions. */
+/** Once a year, in September: mergers and sales to institutions. */
 export function tickCorporate(s: GameState, parcels: ParcelTable) {
   if (s.month % 12 !== 8 || !s.rivals?.length) return;
   mergers(s, parcels);
   salesToInstitutions(s, parcels);
-  successions(s, parcels);
 }

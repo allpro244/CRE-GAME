@@ -14,6 +14,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, appendFileSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { recordBuild } from "./build-cycle.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -39,6 +40,8 @@ if (mode === "run") {
   writeFileSync(file, JSON.stringify({ head: true, size, ri, citySeed: c.seed, lots: c.bbls.length }) + "\n");
   let g = E.firstListings(E.newGame((ri + 1) * 7919, c.parcels), c.parcels, c.bbls);
   let resurrections = 0;
+  // the build record (starts, plans, deliveries, demolitions, the trade) that tools/build-cycle.mjs reports
+  const build = recordBuild(E);
   const t0 = Date.now();
   for (let i = 0; i < months; i++) {
     if (g.gameOver) { g = { ...g, gameOver: null, cash: 6e6 }; resurrections++; }
@@ -72,6 +75,7 @@ if (mode === "run") {
       }
       row.k[k] = o;
     }
+    row.b = build(g, c.parcels, c.bbls);
     appendFileSync(file, JSON.stringify(row) + "\n");
     if (i % 60 === 59) console.error(`${tag} y${(i + 1) / 12} ${((Date.now() - t0) / 1000 / (i + 1)).toFixed(2)}s/mo pop ${e.population} mf ${e.rentIdx.multifamily.toFixed(2)} vac ${(e.cityVac.multifamily * 100).toFixed(1)}%`);
   }

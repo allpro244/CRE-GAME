@@ -5092,6 +5092,14 @@ export interface GameState {
    */
   beliefs?: Record<string, AgentBelief>;
   /**
+   * THE TOWN'S CREDIBILITY CONSTANTS, struck each quarter (beliefs.ts
+   * credTable; step 9.06): per class, `comp` the broker's leases that weigh
+   * as much as the survey (σ² of a lease / τ² of the survey's lag) and `own`
+   * the rentable feet of its own floors that weigh as much as the market's
+   * vacancy (Bühlmann-Straub across the firms). null: infinite (no weight).
+   */
+  credK?: { m: number; c: Partial<Record<BuiltClass, { comp: number | null; own: number | null }>> };
+  /**
    * The player does not want the July docket thrown in their face. The auction
    * still happens, on the same day, with the same lots — this only stops the
    * card. The docket is on Marketplace either way, and so is the switch.

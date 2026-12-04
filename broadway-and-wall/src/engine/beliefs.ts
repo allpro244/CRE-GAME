@@ -19,16 +19,17 @@
 //   (broker.ts), and a shop sees the leases it does — a third of the town's,
 //   by the same seed-hash that gives each parcel its shop. Those comps are
 //   current. A firm believes its broker's deals over the survey in proportion
-//   to how many there are (Buhlmann credibility: COMP_CRED deals weigh as much
-//   as the survey, a shape parameter). The broker's opinion of a cap rate is
+//   to how many there are: n / (n + k), Bühlmann credibility with k the
+//   town's own noise of one lease over how far the market moves while the
+//   survey lags (credTable, step 9.06). The broker's opinion of a cap rate is
 //   the class read as of the last trade the shop itself closed — stale when
 //   the shop has not printed in a while, which is how appraisers' and
 //   brokers' values lag a fast market.
 //
 //   ITS OWN BUILDINGS. Its rent rolls are current and exact for its own
-//   floors, and it weights its own vacancy by how much of the class it owns
-//   (the same credibility shape as the submarket read, value.ts
-//   locRiskTable).
+//   floors, and it weights its own vacancy by how many feet of the class it
+//   owns, sf / (sf + k), k from how much the firms' own floors differ from
+//   one another beyond their buildings' noise (Bühlmann-Straub, credTable).
 //
 // FROM WHAT IT SEES TO WHAT IT EXPECTS. Survey expectations of returns load
 // on the recent past — most heavily on the last year — and not on what
@@ -53,13 +54,12 @@ import { houseBrokerName, brokerIdFor } from "./broker";
 import { resolveRec, streetLetShare, useRentableSf } from "./value";
 import { openingVac } from "./market";
 import { whyOnce } from "./why";
+import { credWeight, credibilityK, varianceRatioK, type CredGroup } from "./credibility";
 
 /** Months a commercial survey lags the market [S~ 2-4 quarters; see the head]. */
 export const SURVEY_LAG_M = 6;
 /** Months the published apartment asking-rent series lags [S~ monthly releases]. */
 const FLATS_LAG_M = 2;
-/** Leases from its own broker that weigh as much as the survey [K, credibility]. */
-const COMP_CRED = 4;
 /** Quarters for an observation's weight in the growth memory to halve [K, Greenwood-Shleifer 2014]. */
 const MEMORY_HALF_Q = 4;
 /** The memory's weight on a new quarter, 1 - 0.5^(1/MEMORY_HALF_Q) ≈ 0.159 (forecastRecord.ts scores forecasts with it too). */
@@ -67,8 +67,6 @@ export const BELIEF_ALPHA = 1 - Math.pow(0.5, 1 / MEMORY_HALF_Q);
 const ALPHA = BELIEF_ALPHA;
 /** Ten years of quarterly reads: the memory a firm measures today's level against. */
 const SEEN_Q = 40;
-/** Own share of the class at which its own floors weigh half [K, value.ts locRiskTable's 0.1]. */
-const OWN_CRED = 0.1;
 /**
  * The rent growth an underwriter carries, a share a year. Investor surveys
  * of assumed market rent growth (PwC/Korpacz; RERC) run from about nothing to
@@ -160,6 +158,73 @@ function shopCap(s: GameState, shop: string, k: BuiltClass): number | undefined 
   return undefined;
 }
 
+/** The class's credibility constant this quarter; Infinity (no weight) where none is struck. */
+function credOf(s: GameState, k: BuiltClass, which: "comp" | "own"): number {
+  return s.credK?.c?.[k]?.[which] ?? Infinity;
+}
+
+/**
+ * THE TOWN'S CREDIBILITY CONSTANTS, once a quarter (step 9.06; credibility.ts):
+ *
+ *   comp  k = σ² / τ², in leases. σ² is the noise of one lease: the variance
+ *         of log effective rent around its class-quarter mean over the lease
+ *         tape (Bühlmann-Straub v̂, a lease a unit). τ² is how far the truth
+ *         moves while the survey lags: the mean squared change in log real
+ *         class rent over lagOf(k) months, across the memory's ten years
+ *         (SEEN_Q quarters) [D: Bühlmann's n / (n + σ²/τ²) with the lagged
+ *         survey as the prior].
+ *   own   k = v̂ / â, in rentable feet: Bühlmann-Straub across the firms that
+ *         hold the class, each building's let share an observation at its
+ *         rentable feet — v̂ how far a firm's buildings differ from one
+ *         another, â how far the firms' own occupancies differ beyond that.
+ *         The quantity it weighs is the one blended: own vacancy against the
+ *         market's [D].
+ */
+function credTable(s: GameState, parcels: Record<string, ParcelRecord>): NonNullable<GameState["credK"]> {
+  const e = s.econ, h = e.history ?? [];
+  const c: NonNullable<GameState["credK"]>["c"] = {};
+  const fin = (x: number) => (Number.isFinite(x) ? x : null);
+  for (const k of BUILT_CLASSES) {
+    // σ² of a lease, by class-quarter
+    const byQ = new Map<number, number[]>();
+    for (const x of e.comps?.[k] ?? []) {
+      if (x.r || !(x.e > 0)) continue;
+      const q = Math.floor(x.m / 3);
+      let a = byQ.get(q);
+      if (!a) byQ.set(q, (a = []));
+      a.push(Math.log(x.e));
+    }
+    const groups: CredGroup[] = [...byQ.values()].map((x) => ({ x, w: x.map(() => 1) }));
+    const sigma2 = credibilityK(groups).v;
+    // τ² over the lag
+    const L = lagOf(k);
+    let ss = 0, n = 0;
+    for (let i = Math.max(L, h.length - 3 * SEEN_Q); i < h.length; i++) {
+      const a = realRent(h[i], k), b = realRent(h[i - L], k);
+      if (!(a > 0) || !(b > 0)) continue;
+      ss += Math.log(a / b) ** 2; n++;
+    }
+    const comp = varianceRatioK(sigma2, n ? ss / n : NaN);
+    // the firms' own floors
+    const own: CredGroup[] = [];
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined || r.retiredM !== undefined) continue;
+      const x: number[] = [], w: number[] = [];
+      for (const bbl of r.bbls ?? []) {
+        const rec = resolveRec(parcels, s, bbl);
+        if (!rec || rec.class !== k) continue;
+        const area = useRentableSf(rec, k);
+        const sh = streetLetShare(rec, s.econ, k);
+        if (!(area > 0) || sh === undefined) continue;
+        x.push(sh); w.push(area);
+      }
+      if (x.length) own.push({ x, w });
+    }
+    c[k] = { comp: fin(comp), own: fin(credibilityK(own).k) };
+  }
+  return { m: s.month, c };
+}
+
 function update(s: GameState, parcels: Record<string, ParcelRecord> | null, id: string, r: Rival | null): void {
   const all = (s.beliefs ??= {});
   const shop = r ? shopOf(s, id) : "";
@@ -179,7 +244,7 @@ function update(s: GameState, parcels: Record<string, ParcelRecord> | null, id: 
       if (c.m <= s.month - 3 || c.r || compShop(s, k, c) !== shop) continue;
       csf += c.sf; cv += c.e * c.sf; nC++;
     }
-    const w = nC / (nC + COMP_CRED);
+    const w = credWeight(nC, credOf(s, k, "comp"));
     const comp = csf > 0 && cpi > 0 ? cv / csf / cpi : NaN;
     const obs = Number.isFinite(comp) ? (Number.isFinite(news) ? w * comp + (1 - w) * news : comp) : news;
     const seen = old.seen.slice();
@@ -194,8 +259,7 @@ function update(s: GameState, parcels: Record<string, ParcelRecord> | null, id: 
     const now = seen[seen.length - 1];
     // vacancy: the survey, and its own floors as far as they are the market
     const own = ownBook(s, parcels, r, k);
-    const stock = Math.max(1, e.stock?.[k] ?? 1);
-    const wo = own.sf > 0 ? (own.sf / stock) / (own.sf / stock + OWN_CRED) : 0;
+    const wo = credWeight(own.sf, credOf(s, k, "own"));
     const vacS = p?.vac?.[k] ?? old.vac;
     const vac = wo > 0 ? wo * (1 - own.occ) + (1 - wo) * vacS : vacS;
     const dg = old.dg + ALPHA * (occGrowthM(h, L, k) - old.dg);
@@ -217,6 +281,7 @@ function update(s: GameState, parcels: Record<string, ParcelRecord> | null, id: 
 export function tickBeliefs(s: GameState, parcels: Record<string, ParcelRecord>): void {
   const due = s.month % 3 === 0;
   const alive = new Set<string>(["street"]);
+  if (due || !s.credK) s.credK = credTable(s, parcels);
   if (due || !s.beliefs?.street) update(s, parcels, "street", null);
   for (const r of s.rivals ?? []) {
     if (r.failedM !== undefined || r.retiredM !== undefined) continue;

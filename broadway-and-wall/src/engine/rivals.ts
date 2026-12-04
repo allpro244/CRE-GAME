@@ -5420,12 +5420,48 @@ export function routeSaleNet(o: Pick<DuressOffer, "price">, s: GameState): numbe
   return o.price - streetSaleCost(o.price, s);
 }
 
+/**
+ * THE LEAST A SALE UNDER DURESS TAKES (2026-12-04): the lowest price, in
+ * thousands, at which the sale nets the firm more than nothing (disposalNet:
+ * the mortgage, the line, the tax and the cost of selling all paid). A firm
+ * lists a building to raise cash only when the sale on its route nets some
+ * (marketAssetToRaise, a balloon's sale rung), and the listing then took any
+ * bid (reserve 0), so a bid that came in once the room woke up closed under
+ * the price the sale was weighed at and the firm funded its own closing:
+ * seed 550991, firm-only, a tape listing at $4.559M sold for $2.181M, the
+ * line took everything over the mortgage, and the firm paid the selling cost
+ * and the tax out of an account already short. Under this floor no bid
+ * closes; over it the firm still takes any bid. It also keeps the mortgage
+ * whole: under the payoff no sale closes without the lender's consent, which
+ * is listShortSale's route. [D: disposalNet solved for its zero; no new
+ * number.] `price` nets cash (the callers' guard); where it does not, the
+ * floor is the price itself.
+ */
+export function duressReserve(s: GameState, r: Rival, bbl: string, price: number): number {
+  let hi = Math.ceil(Math.max(0, price) / 1000);
+  if (!(disposalNet(s, r, bbl, hi * 1000) > 0)) return hi * 1000;
+  // what a sale nets rises with its price (disposalNet: nothing until the
+  // debt it retires is paid, then the price less the tax and the selling
+  // cost), so the least price that nets cash is found by halving
+  let lo = 0;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (disposalNet(s, r, bbl, mid * 1000) > 0) hi = mid; else lo = mid;
+  }
+  return hi * 1000;
+}
+
 /** Put one named building on the tape at a motivated seller's price — or ring you with it first (duressOffer). `o` is the offer a caller already weighed the sale on. */
 export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord, o: DuressOffer = duressOffer(s, parcels, r, bbl, rec)) {
   const { deed, v, desperate } = o;
   const sell = { bbl, rec: o.rec };
   const disclosed = { cond: deed.vessel.condition, condIdx: deed.vessel.condIdx, roll: deed.vessel.tenants, resRentPsf: deed.vessel.resRentPsf,
     ...(deed.vessel.occ !== undefined ? { occ: deed.vessel.occ } : {}) };
+  // THE LEAST IT TAKES IS WHAT RAISES IT CASH (duressReserve): the sale was
+  // weighed at `o.price`, and a bid under this floor would have it fund its
+  // own closing. On the call the tape's own floor on the ask (listingReserve)
+  // stands unless this is higher.
+  const floor = duressReserve(s, r, bbl, o.price);
   if (o.rings) {
     const ask = o.price;
     r.dumped = (r.dumped ?? 0) + 1;
@@ -5433,6 +5469,7 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
       bbl: sell.bbl, ask, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed,
       askFactor: 0.95 - 0.20 * desperate,
       earlyUntilM: s.month + 2, quietFrom: r.name,
+      ...(floor > listingReserve({ ask, distress: true }) ? { reserve: floor } : {}),
     };
     s.listings.push(li);
     duressProbe.seen?.(r, o, li);
@@ -5448,13 +5485,14 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
   }
   // PRICED TO MOVE: at what its broker says the room would pay today (the
   // best named bid on a distress listing — propmarket.ts forcedSalePrice), or
-  // at the deed's appraisal when nobody would bid; and it takes any bid.
-  // (duressOffer's price on the "room" or "tape" route.)
+  // at the deed's appraisal when nobody would bid (duressOffer's price on the
+  // "room" or "tape" route); and it takes any bid that raises it cash — at or
+  // over `floor` (duressReserve). It took any bid at all (reserve 0).
   const px = o.price;
   r.dumped = (r.dumped ?? 0) + 1;
   // The deed stays with them until somebody buys it — a firm selling under
   // pressure is still the owner, and that is the whole point of the trade.
-  const li: Listing = { bbl: sell.bbl, ask: px, reserve: 0, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed };
+  const li: Listing = { bbl: sell.bbl, ask: px, reserve: floor, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed };
   s.listings.push(li);
   duressProbe.seen?.(r, o, li);
   logFirm(s, r, "event", `Short of cash — listed ${sell.rec.address} under appraisal`, sell.bbl, px);
@@ -5555,6 +5593,15 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   // squeeze (no single loan at issue) still picks the weakest.
   for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl]) continue;
+    // NOT A BUILDING ITS OWNER IS SELLING (2026-12-04). Its sale pays the loan
+    // (the listing's reserve clears it: duressReserve, sellerTerms) or its
+    // lender agreed to take less (listShortSale), so the desk waits for the
+    // marketing period, as the desk on a balloon does (tickMaturities). The
+    // squeeze took it anyway and pulled the listing: on seed 12007, 15 of the
+    // 19 buildings a firm had just rung you with went to the foreclosure rung
+    // below inside their two-month window. A listing runs out (expiresM), and
+    // a maturity default (`only`) still takes the deed whose loan came due.
+    if (!only && s.listings.some((l) => l.bbl === bbl && l.sellerId === r.id)) continue;
     // Only a building with a mortgage on it can be handed to a lender.
     const row = rowOn(s, r, bbl);
     if (!row || row.heldBy || !(row.balance > 0)) continue;
@@ -7756,7 +7803,7 @@ export function streetSaleCost(price: number, s?: GameState): number {
   return Math.round(Math.max(0, price) * (STREET_SALE_COST + transferTaxRate(s)));
 }
 
-function disposalNet(s: GameState, r: Rival, bbl: string, px: number): number {
+export function disposalNet(s: GameState, r: Rival, bbl: string, px: number): number {
   const gross = px - saleRelief(s, r, bbl, px) - gainsTaxOn(r, px) - streetSaleCost(px, s);
   return gross - jvLpTake(r.jvs?.[bbl], gross, s.month);
 }

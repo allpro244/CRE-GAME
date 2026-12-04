@@ -1191,9 +1191,17 @@ export function anchoredAsk(s: GameState, rec: ParcelRecord, value: number): num
  * purse. With the zero reserve read literally, a firm with $47K could still
  * bid $47K on a $5M building whose seller was under duress — the one place
  * the bank-balance bid survived. No new constant: the floor is the tape's own.
+ * A FIRM UNDER DURESS NAMES A RESERVE NOW (2026-12-04, rivals.ts
+ * duressReserve): the least price at which the sale raises it cash, over
+ * which it takes any bid. A purse is still never offered it under the tape's
+ * floor — the higher of the two. Its listing is the motivated seller's with
+ * no other reason given and no lender behind it; no other such listing
+ * carries a reserve.
  */
 export function purseFloor(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
-  return li.reserve ? listingReserve(li) : listingReserve({ ...li, reserve: undefined });
+  const tape = listingReserve({ ...li, reserve: undefined });
+  if (li.distress && li.reason === undefined && !li.receiverFor && !li.loanBasis) return Math.max(li.reserve ?? 0, tape);
+  return li.reserve ? listingReserve(li) : tape;
 }
 
 /** The least the seller of a listing takes: a named firm's own reservation, else the tape's 92% of ask (a lender's 88%). */

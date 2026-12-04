@@ -1870,11 +1870,11 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
  */
 /**
  * WHAT THE COMPETITORS OPEN WITH, BEFORE THE TOWN IS DRAWN — for the setup
- * page, so a bankroll can be chosen against something. The real cheques are
- * drawn when the town is cut (`rosterFor`: each roster firm's equity times
- * 0.55–1.75, times the island's area), so this is the honest range for that
- * draw, the typical firm (the roster's median at the middle of the draw), and
- * roughly where a given bankroll would open on the league table.
+ * page, so a bankroll can be chosen against something. Still read off the
+ * old drawn roster (each firm's equity times 0.55–1.75, times the island's
+ * area) until step 2b's PR5 gives it the dealt opening's table per map size
+ * (initRivals deals the town from composition.ts): the range, the typical
+ * firm, and roughly where a given bankroll would open on the league table.
  */
 export function competitorOpeningRange(citySize: string, field?: Parameters<typeof fieldRoster>[0], capital?: RivalCapital): {
   lo: number; hi: number; typical: number; firms: number; rankOf: (cash: number) => number;
@@ -1891,192 +1891,6 @@ export function competitorOpeningRange(citySize: string, field?: Parameters<type
     firms: Math.round(pool.length * 0.86),
     rankOf: (cash) => Math.round(eq.filter((v) => v * 1.15 > cash).length * 0.86) + 1,
   };
-}
-
-function rosterFor(s: GameState): typeof FIRMS {
-  // Powder scales with the map's land area (k²). Same RNG draws as before —
-  // only the multiply after the raise changes — so Hamlet / Great City do not
-  // re-roll the field, they resize the cheques against a bigger or smaller pond.
-  // ...and by how much the town's incumbents raised (the setup page's choice).
-  // `land` is the map alone: it sets how MANY firms; `area` sets their cheques.
-  const land = sizeAreaScale(s);
-  const area = land * rivalCapitalMult(s.setup?.rivalCapital);
-  const out: typeof FIRMS = [];
-  // WHO OWNS THIS TOWN, if the setup page said (setup.ts FIELDS). The default
-  // field is the whole roster and takes exactly the draws it always took; a
-  // narrower field is a different set of incumbents drawn the same way, and
-  // its "too thin" floor below scales with it so the same share of the roster
-  // has to survive the draw.
-  const pool = fieldRoster(s.setup?.field, FIRMS);
-  const floor = Math.round(22 * pool.length / FIRMS.length);
-  for (const f of pool) {
-    // A quarter of the field, at most, never got off the ground in this city.
-    if (rng(s, "rivals") < 0.14) continue;
-    // ITS BOOK IS ITS BOOK (FORMULA_LEDGER #21). The roster's equity is
-    // what each house raised from the town's savers and institutions before
-    // the game — a stated calibration of the field, sized to this island —
-    // and its leverage the house's own. It was that times a 0.55-1.75 draw,
-    // and the leverage ±6 points of noise.
-    out.push({
-      ...f,
-      equity: Math.round(f.equity * area / 100_000) * 100_000,
-    });
-  }
-  // A town with four landlords is not a market. If the draw thinned the field
-  // too far, take the population as it stands — still sized to this island.
-  const field = out.length >= floor ? out : pool.map((f) => ({
-    ...f,
-    equity: Math.round(f.equity * area / 100_000) * 100_000,
-  }));
-  // A BIGGER ISLAND HAS MORE LANDLORDS, NOT RICHER ONES ONLY (2026-10-10).
-  // The roster was ~30 firms on every map and only their cheques scaled. Deal
-  // flow — what a firm count answers to (DEPLOY_YR) — goes with the stock,
-  // so a Metro or Giant map opens with more shops: the field times the
-  // square root of the area, the rest of the gap left for entry to fill as
-  // the tape shows it. Maps at or under the standard city draw nothing here
-  // and open exactly as they did.
-  if (land > 1) {
-    const extra = Math.round(field.length * (Math.sqrt(land) - 1));
-    const used = new Set(field.map((f) => f.name));
-    for (let i = 0; i < extra; i++) {
-      const fresh = NEW_FIRMS.filter((f) => !used.has(f.name));
-      const f = fresh.length ? fresh[Math.floor(rng(s, "rivals") * fresh.length)] : coinFirm(s, used);
-      if (!f) break;
-      used.add(f.name);
-      // A bigger island's extra houses are young ones: each opened with
-      // what a first-time sponsor raises from the town's money (firstCloseOf)
-      // at the leverage its style's cap allows, under the 0.9 every new
-      // firm's target takes (maybeNewFirm).
-      field.push({
-        name: f.name, style: f.style,
-        equity: Math.round(firstCloseOf(s) / 100_000) * 100_000,
-        ltv: +(STYLE[f.style].maxLtv * 0.9).toFixed(3),
-      });
-    }
-  }
-  return field;
-}
-
-export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): Rival[] {
-  if (s.setup?.sourcedOpening) return dealtRivals(s, parcels, bbls);
-  const out: Rival[] = [];
-  // The built stock that isn't yours has to belong to SOMEBODY. Handing a
-  // slice of it to named firms costs nothing on the map and means the town has
-  // owners you can go and talk to.
-  const built = bbls.filter((b) => {
-    const r = parcels[b];
-    return r && r.class !== "land" && r.bldgArea > 0;
-  });
-  // Vacant dirt for the land bank. A developer who opens fully invested in
-  // standing buildings never builds — measured: zero vacant lots on every
-  // builder-style firm at month zero, and ~1.3 named deliveries per city in
-  // fifty years. The land bank is not decoration; it is how they break ground.
-  const vacant = bbls.filter((b) => {
-    const r = parcels[b];
-    return r && (r.class === "land" || !r.bldgArea) && (r.lotArea ?? 0) >= 2500 && !isCivicLand(s, b);
-  });
-  const taken = new Set<string>();
-  const roster = rosterFor(s);
-  const cast = castRoster(s, roster);
-  roster.forEach((f, i) => {
-    const r: Rival = {
-      id: `r${i}`, name: f.name, style: f.style,
-      // The reserve comes OUT of what they raised, it is not conjured on top
-      // of it. A firm holding back a tenth of its fund has a tenth less to buy
-      // with, exactly like you do.
-      cash: 0, bbls: [], debt: 0, targetLtv: f.ltv, bornM: 0, basis: 0,
-    };
-    seatProfile(s, r, cast[i]);
-    // Its leverage appetite covers the book it opens with: a firm seeded at
-    // its own covenant would breach on the first mark.
-    r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, f.ltv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
-    const builder = paramsOf(r).build >= 0.9;
-    // Builders keep serious dry powder. A land bank without cash cannot break
-    // ground — measured after the first land-bank pass: firms held 7–14 lots
-    // and $1–4M, and still almost never started.
-    const reserveShare = builder
-      ? rrange(s, 0.34, 0.48, "rivals")
-      : rrange(s, 0.06, 0.16, "rivals");
-    r.cash = Math.round(f.equity * reserveShare);
-    let spend = f.equity - r.cash;
-
-    // LAND BANK FIRST for shops that build — a few sites, not the whole fund.
-    // Cap lots so dirt does not immobilise the equity needed to verticalize.
-    // A LAND BANKER'S BOOK IS THE DIRT: most of its fund, a dozen lots.
-    const banker = landBanker(r);
-    if (builder || banker || r.style === "merchant" || r.style === "developer") {
-      const landBudget = Math.round(spend * (banker ? 0.85 : f.style === "merchant" ? 0.40 : 0.22));
-      const maxLots = banker ? 12 : f.style === "merchant" ? 4 : 3;
-      let landSpend = 0;
-      let lots = 0;
-      let landGuard = 0;
-      // Fit taken so far toward the next lot (see the opening book below).
-      let landFit = 0;
-      while (landSpend < landBudget && lots < maxLots && landGuard++ < 800) {
-        const bbl = vacant[Math.floor(rng(s, "rivals") * vacant.length)];
-        if (!bbl || taken.has(bbl)) continue;
-        const rec = parcels[bbl];
-        // Its dirt is where its buildings will go: a trophy builder's land
-        // bank is downtown, an industrial developer's is on the edge.
-        // It takes a lot when the fit of the sites it has walked adds up to a
-        // whole one (same rate as the old fit/1.4 coin, decided on its fit).
-        if (r.sheet) {
-          landFit += Math.min(1, fitOf(s, parcels, r, rec) / 1.4);
-          if (landFit < 1) continue;
-          landFit -= 1;
-        }
-        const v = landValue(rec, s.econ);
-        if (v <= 0 || v > landBudget - landSpend + spend * 0.05) continue;
-        // Prefer sites a first equity draw can actually verticalize.
-        if (!banker && v > r.cash * 1.8) continue;
-        if (v > spend - landSpend) continue;
-        taken.add(bbl);
-        r.bbls.push(bbl);
-        r.basis = Math.round((r.basis ?? 0) + v);
-        landSpend += v;
-        lots++;
-      }
-      spend -= landSpend;
-    }
-
-    // buy income product until the remaining deployable equity is spent
-    let guard = 0;
-    // THE FIT IT HAS WALKED PAST. Each building it looks at adds its fit
-    // (fitOf / 1.4, the share the opening book always took); it buys when
-    // that reaches a whole building. The book takes the rate the fit coin
-    // took, decided by the firm's own read of the street instead of a die.
-    let bookFit = 0;
-    while (spend > 0 && guard++ < 3000) {
-      const bbl = built[Math.floor(rng(s, "rivals") * built.length)];
-      if (!bbl || taken.has(bbl)) continue;
-      const rec = parcels[bbl];
-      const v = assetValue(rec, s.econ, initialCondition(rec));
-      if (v <= 0) continue;
-      // THE OPENING BOOK LOOKS LIKE THE FIRM: what it owns on day one is drawn
-      // through the same fit it will buy with, so the map shows a trophy
-      // owner downtown and a slumlord on the fringe from the first month.
-      bookFit += Math.min(1, fitOf(s, parcels, r, rec) / 1.4);
-      if (bookFit < 1) continue;
-      bookFit -= 1;
-      const { debt: sized, noi } = openingLoan(s, rec, v, f.ltv);
-      const equityIn = v - sized;
-      if (equityIn > spend) { if (spend < f.equity * 0.08) break; else continue; }
-      taken.add(bbl);
-      r.bbls.push(bbl);
-      // A REAL MORTGAGE, ALREADY PART-WAY THROUGH ITS TERM, at the desk that
-      // would write it — the opening record is the town's existing paper.
-      originateRow(s, r, bbl, sized, v, noi, { klass: rec.class, condition: initialCondition(rec), opening: true, backdate: true });
-      r.basis = Math.round((r.basis ?? 0) + v);
-      spend -= equityIn;
-    }
-    // WHAT IT RAISED AND DID NOT DEPLOY IS IN THE ACCOUNT. It used to vanish:
-    // a firm whose sheet would not buy what the opening draw offered (an
-    // ONLY-land banker shown buildings) opened with its fund spent on nothing.
-    if (spend > 0) r.cash += Math.round(spend);
-    r.home = homeDistrict(parcels, r) ?? r.home;
-    out.push(r);
-  });
-  return out;
 }
 
 /**
@@ -2118,8 +1932,8 @@ function openingLoan(s: GameState, rec: ParcelRecord, v: number, ltv: number): {
 }
 
 /**
- * WHO OWNS THE TOWN, DEALT FROM THE DATA (step 2b of the competitor rebuild;
- * setup.ts `sourcedOpening`). How many property firms a town this size has
+ * WHO OWNS THE TOWN, DEALT FROM THE DATA (step 2b of the competitor rebuild).
+ * How many property firms a town this size has
  * and what kind of money each runs on are not drawn: the count is Census
  * CBP's lessors per head, and each built deed's owner is dealt from what
  * kinds of owner hold buildings of its size and value (composition.ts, every
@@ -2132,7 +1946,7 @@ function openingLoan(s: GameState, rec: ParcelRecord, v: number, ltv: number): {
  * with its book, the debt the desks would write on it at its kind's own
  * leverage, and a cash reserve; no land and no undrawn commitments.
  */
-function dealtRivals(s: GameState, parcels: ParcelTable, bbls: string[]): Rival[] {
+export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): Rival[] {
   const deeds: TownDeed[] = [];
   for (const b of bbls) {
     const rec = parcels[b];
@@ -3296,60 +3110,6 @@ export function seatProfile(s: GameState, r: Rival, profile: Profile, parent?: S
   r.sheet = sheet;
   r.rules = rules;
   r.quirks = quirks;
-}
-
-/**
- * THE OPENING CAST. Each roster firm draws a profile that runs on its legacy
- * style, so "Alden Development Co." is still a builder — but which builder
- * (trophy, industrial edge, rental, placemaker...) is the town's. Then the
- * city check (§3.2): enough builders, holders, distress buyers and a land
- * banker for the market to clear. That is about the city's mix, not about
- * rigging any one firm.
- */
-function castRoster(s: GameState, roster: { name: string; style: RivalStyle; profile?: ProfileId }[]): Profile[] {
-  // THE FIELD THE SETUP CHOSE IS RESPECTED: a town "before the opportunity
-  // funds" has no PE, opportunistic or vulture money at the start, so the
-  // city check may only add profiles whose style the field still allows.
-  const allowed = new Set(fieldRoster(s.setup?.field, FIRMS).map((f) => f.style));
-  const used = new Map<ProfileId, number>();
-  const pick = roster.map((f, i) => {
-    // a house that names its profile is that profile (FIRMS, the last ten)
-    if (f.profile) { used.set(f.profile, (used.get(f.profile) ?? 0) + 1); return PROFILE_OF[f.profile]; }
-    const pool = profilesForStyle(f.style);
-    // least-used first, then by hash, so most profiles appear once
-    const ranked = pool
-      .map((p) => ({ p, k: (used.get(p.id) ?? 0) + hash01(`${s.seed}:cast:${i}:${p.id}`) * 0.9 }))
-      .sort((a, b) => a.k - b.k);
-    const p = ranked[0]?.p ?? PROFILE_OF.core;
-    used.set(p.id, (used.get(p.id) ?? 0) + 1);
-    return p;
-  });
-  const need: { test: (p: Profile) => boolean; n: number; give: ProfileId[] }[] = [
-    { test: (p) => (p.centre.build ?? 50) >= 70, n: 4, give: ["trophy", "industrialEdge", "rentalBuilder", "merchant"] },
-    { test: (p) => (p.centre.hold ?? 50) >= 80, n: 4, give: ["core", "dynasty", "netLease", "contrarian"] },
-    { test: (p) => (p.centre.distress ?? 50) >= 80, n: 2, give: ["vulture", "loanToOwn"] },
-    { test: (p) => p.id === "landBanker", n: 1, give: ["landBanker"] },
-  ];
-  for (const rule0 of need) {
-    const rule = { ...rule0, give: rule0.give.filter((id) => allowed.has(PROFILE_OF[id].style)) };
-    if (!rule.give.length) continue;
-    let have = pick.filter(rule.test).length;
-    for (let g = 0; have < rule.n && g < rule.give.length * 3; g++) {
-      // replace the most-duplicated profile that is not itself protected
-      const counts = new Map<ProfileId, number>();
-      for (const p of pick) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
-      let at = -1, worst = 0;
-      pick.forEach((p, i) => {
-        if (need.some((r2) => r2.test(p)) || roster[i].profile) return;
-        const c = counts.get(p.id) ?? 0;
-        if (c > worst) { worst = c; at = i; }
-      });
-      if (at < 0) break;
-      pick[at] = PROFILE_OF[rule.give[g % rule.give.length]];
-      have++;
-    }
-  }
-  return pick;
 }
 
 /**
@@ -4583,8 +4343,10 @@ const LAND_FUNDS = [
  * on now; most dirt does not pencil today, and the buyer of it in every real
  * market is patient money — land funds and speculators who buy to sell to the
  * builder who comes later (Titman 1985; Capozza & Helsley 1990, the option to
- * wait). One of them opens with the town (castRoster). More come when the tape
- * shows lots listed below what a land fund would hold them at
+ * wait). None opens with the town: the opening seats the building lessors
+ * Census CBP counts (initRivals), and until a land fund is raised the land
+ * survey asks the one that would be (propmarket.ts landSurveyPrints). They
+ * come when the tape shows lots listed below what a land fund would hold them at
  * (holdValueFor, at a land fund's equity target and no lean) and the funds
  * already here cannot pay for them: that pipeline is what a first-time
  * sponsor raises against.

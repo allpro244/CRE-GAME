@@ -924,7 +924,11 @@ export function forwardVacancy(
   // `leaseUpMonths`); counting the queue here too would count that
   // absorption twice. Net demand growth is the trend term below.
   // `monthsAhead`: 18 for a reader pricing the market in general; a developer
-  // deciding whether to build reads to its own delivery date (`developerLook`).
+  // deciding whether to build reads to its own delivery date — the lead to its
+  // start plus its build (step 7 PR 7.07: proforma.ts developmentProForma
+  // `leadM` + months, developerLook passing PLAN_LEAD_M; the land residual and
+  // the class pencil read a builder's lead plus a typical build). Until 7.07
+  // this said so and every caller read 18.
   //
   // DEMAND CAN SHRINK IN THE STUDY AS IT DOES ON THE STREET (2026-11-07). The
   // projection was floored at zero, so no market study ever counted tenants
@@ -1238,6 +1242,14 @@ export function refPipeShare(e?: { stock?: Partial<Record<BuiltClass, number>> }
 // months low-rise to ~24-30 for a tower. The old office [30, 44] had no
 // source and made office the slowest class, which is backwards.
 export const BUILD_MONTHS = { office: [12, 30], retail: [18, 28], multifamily: [15, 34], industrial: [12, 20] } as const;
+/**
+ * Months from a developer's commitment to the start on site, by lead use
+ * (dev.ts developerLook) [K] — a shape parameter, about 15 months for an
+ * office scheme, 9 for flats and shops, 6 for a shed (step 7 PR 7.19 sources
+ * it). Moved here from dev.ts in 7.07: a study reads to its delivery date,
+ * the lead plus the build.
+ */
+export const PLAN_LEAD_M: Record<BuiltClass, number> = { office: 15, multifamily: 9, retail: 9, industrial: 6 };
 // And how long it takes to be ALLOWED to dig, which is a different clock and
 // was missing entirely. Site control, design, entitlement and a construction
 // lender run six to eighteen months on a by-right commercial project in the

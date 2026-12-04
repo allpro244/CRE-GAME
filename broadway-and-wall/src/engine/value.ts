@@ -8,7 +8,7 @@ export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
 import { blend, blendBy, commercialShare, uses, useSf } from "./mix";
-import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct } from "./market";
+import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct, PLAN_LEAD_M, BUILD_MONTHS } from "./market";
 import { gpInterestInFund } from "./fund";
 import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope } from "./proforma";
 import { productOf, PRODUCT_TYPES, PRODUCT_KEYS, layoutProduct, type ProductKey } from "./products";
@@ -1075,7 +1075,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const pf = developmentProForma(rec, econ, {
         use, floors, coverage, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: farUse, asIfVacant: true, rentMult, uw,
-        quote, custom,
+        quote, custom, leadM: PLAN_LEAD_M[use],
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
@@ -1087,7 +1087,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const psf = landTotal / rec.lotArea;
       if (psf > bestForUse) {
         bestForUse = psf;
-        pickForUse = { use, o: { use, floors, coverage, contract: "gmp", spec: 0.5, lean: true, envelopeFar: farUse, asIfVacant: true, custom } };
+        pickForUse = { use, o: { use, floors, coverage, contract: "gmp", spec: 0.5, lean: true, envelopeFar: farUse, asIfVacant: true, custom, leadM: PLAN_LEAD_M[use] } };
       }
       if (!(landTotal > 0)) continue;
       if (!best || psf > best.psf) {
@@ -1123,13 +1123,13 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const draw = p.tradeRadiusM && p.anchors.length ? rec.tradeDraw?.[p.tradeRadiusM] : undefined;
       const pf = developmentProForma(rec, econ, {
         use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
-        envelopeFar: far, asIfVacant: true, rentMult, uw, quote,
+        envelopeFar: far, asIfVacant: true, rentMult, uw, quote, leadM: PLAN_LEAD_M[p.use],
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       picks.push({ use: p.use, product: key, o: {
         use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
-        envelopeFar: far, asIfVacant: true,
+        envelopeFar: far, asIfVacant: true, leadM: PLAN_LEAD_M[p.use],
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       } });
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
@@ -1610,7 +1610,10 @@ export function devPencils(
   // (`leaseUp` false): charged there, opening rents rose 6-52% (seeds
   // 11/22/33: office +33/+9/+6%, sheds +52/+11/+31%) to pay for it.
   const ownSf = rentableFromSpec(45_000, 3);
-  const fwd = forwardVacancy(e, k, ownSf);
+  // TO ITS DELIVERY DATE (step 7 PR 7.07): the lead to the start plus this
+  // three-storey scheme's own build on the class schedule (proforma.ts: the
+  // slow end of BUILD_MONTHS reached at twenty-one storeys).
+  const fwd = forwardVacancy(e, k, ownSf, PLAN_LEAD_M[k] + Math.round(BUILD_MONTHS[k][0] + (BUILD_MONTHS[k][1] - BUILD_MONTHS[k][0]) * (3 - 1) / 20));
   const occ = 1 - stabilisedVacancy(e, k, fwd);
   // the P90 site's opex, not the mean's — same station as its rent
   const opex = opexPsf(k, e, false) * Math.pow(locMult, OPEX_LOC_ELASTICITY);

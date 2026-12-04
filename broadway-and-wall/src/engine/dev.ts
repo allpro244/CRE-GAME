@@ -32,7 +32,7 @@ import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, p
 import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed, poolHeld } from "./rivals";
 import { builderMargin } from "./plans";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
-import { BUILD_MONTHS, COMPLETION_SHARE } from "./market";
+import { BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M } from "./market";
 import { logFirm } from "./firmLog";
 import { spendable, fundableNow, fundAndBook, fundCashNeed } from "./credit";
 import { mixOf, districtLabel } from "./mix";
@@ -202,7 +202,7 @@ function merchantBook(s: GameState, bbl: string, startM: number, plan: DevPlan, 
     lender: lev > 0 ? pickConstructionDesk(s, `${bbl}:${startM}:merchant`) : undefined,
     noi: plan.stabNoi, yld: Math.max(0.01, plan.exitYield / 100), leaseUp: plan.leaseUp,
     rent0: blendRent(e, plan.mix), cap0: blendCap(e, plan.mix),
-    lu0: leaseUpMonths(e, plan.mix, plan.rentable, 0, (u) => forwardVacancy(e, u, plan.rentable * (plan.mix[u] ?? 0), undefined, undefined, bbl)),
+    lu0: leaseUpMonths(e, plan.mix, plan.rentable, 0, (u) => forwardVacancy(e, u, plan.rentable * (plan.mix[u] ?? 0), plan.months, undefined, bbl)),
     mix: plan.mix,
   };
 }
@@ -965,6 +965,8 @@ export function planDevelopment(
     form?: { retained: number; skin: number };
     /** A product type (products.ts): a pad, a centre, a flex building, a box, a plant. */
     product?: ProductKey;
+    /** Months from the decision to the start on site: the study reads to delivery (proforma.ts `leadM`). */
+    leadM?: number;
   },
   lender?: string,
   spec = 0.5,
@@ -1016,7 +1018,7 @@ export function planDevelopment(
     : undefined;
   const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use), product: productIn };
   const pf = developmentProForma(rec, s.econ, {
-    use, floors, coverage, contract, spec, custom: customC, ltcWanted,
+    use, floors, coverage, contract, spec, custom: customC, ltcWanted, leadM: custom?.leadM,
     quote: (mix, preReserve) => {
       // a firm pricing a scheme for itself borrows on the market's terms, not on the player's standing with the desks
       if (lender === MARKET_QUOTE) return marketConstructionQuote(s.econ, mix, preReserve);
@@ -1402,10 +1404,12 @@ export function underwriteDevelopment(
   floors: number, coverage = 0.62, landBasisOverride?: number, spec = 0.5, ltcWanted?: number,
   /** A product type (products.ts), when the land market priced the lot as one. */
   product?: ProductKey,
+  /** Months from this decision to the start on site (a city developer's lead, `PLAN_LEAD_M`); 0 for a start now. */
+  leadM = 0,
 ): DevelopmentUnderwriting | null {
   const plan = planDevelopment(
     s, parcels, bbl, use, floors, coverage, "gmp",
-    ltcWanted, { costMult: projectCostMult(s, bbl, use), ...(product ? { product } : {}) }, undefined, spec, landBasisOverride,
+    ltcWanted, { costMult: projectCostMult(s, bbl, use), ...(product ? { product } : {}), ...(leadM > 0 ? { leadM } : {}) }, undefined, spec, landBasisOverride,
   );
   if (!plan) return null;
   const financeable = plan.ltcMax > 0 && plan.commitment > 0;
@@ -5446,13 +5450,14 @@ function developerLook(
         // underwritten again on the space market of that month.
         // A PLAN NOT YET STARTED was decided `planAgo` of its own lead ago
         // (seedOpeningPipeline), on the market of that month.
-        let u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, landOv, dev.spec, dev.ltc);
+        // The study reads to the delivery date: the lead to the start, then the build (7.07).
+        let u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, landOv, dev.spec, dev.ltc, undefined, PLAN_LEAD_M[lead]);
         const undo = u && opts?.backdate !== undefined
           ? pastSpaceMarket(s.econ, Math.floor(opts.backdate * Math.max(0, u.plan.months - 1)) + PLAN_LEAD_M[lead])
           : u && opts?.planAgo !== undefined ? pastSpaceMarket(s.econ, Math.floor(opts.planAgo * PLAN_LEAD_M[lead]))
           : null;
         try {
-        if (undo) u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, landOv, dev.spec, dev.ltc);
+        if (undo) u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, landOv, dev.spec, dev.ltc, undefined, PLAN_LEAD_M[lead]);
         // A developer writing most of the cheque from its own money does not
         // need the construction desk open: when the banks will not lend, the
         // cash-heavy ones still build what pencils.
@@ -5747,8 +5752,9 @@ export function developerVerdict(
 const SITES_PER_LOOK = 24;
 /** At or below this loan-to-cost a developer funds the job without the construction desk. */
 const CASH_BUILDER_LTC = 0.25;
-/** Months from a developer's commitment to the start on site, by lead use (see `developerLook`). */
-export const PLAN_LEAD_M: Record<BuiltClass, number> = { office: 15, multifamily: 9, retail: 9, industrial: 6 };
+// PLAN_LEAD_M lives beside BUILD_MONTHS (market.ts) since step 7 PR 7.07: the
+// land residual and the class pencil read to a delivery date that includes it.
+export { PLAN_LEAD_M };
 
 /**
  * THE PLANS ON FILE, AS THE MONTH'S PUBLIC RECORD SHOWS THEM (step 7 PR

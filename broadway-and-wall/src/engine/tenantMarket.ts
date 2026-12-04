@@ -1132,6 +1132,44 @@ export function filteredReadOut(e: Econ, k: Comm, m: number): { face: number; ef
 const RENT_Q = (0.06 * 0.06) / 12;
 
 /**
+ * EACH QUALITY BAND'S RENT, FILTERED (2026-12-04): `filteredReadOut`'s method
+ * one level down. A band's swing (`prev`, what it stands at) moves toward
+ * what this month's new leases in the band signed at — the swing taken back
+ * out (`nb`), over the effective index — by the gain K = P / (P + R/n): R
+ * the class's comps' own log dispersion over the window, n the band's
+ * leases this month, P the band read's uncertainty, which grows between
+ * deals by the rent's month of variance (RENT_Q). Renewals count only where
+ * the band had no new lease. Undefined for a band with no deal this month:
+ * it keeps its swing. No new parameter — the class read's R and Q.
+ */
+export function filteredBandReadOut(e: Econ, k: Comm, m: number, nBands: number, prev: number[]): (number | undefined)[] {
+  const out = new Array<number | undefined>(nBands).fill(undefined);
+  const list = e.comps?.[k] ?? [];
+  const idx = e.effRentIdx?.[k] ?? 0;
+  if (!(idx > 0)) return out;
+  const st = ((e.rentFilt ??= {})[k] ??= { P: RENT_Q });
+  const bP = (st.bP ??= new Array(nBands).fill(RENT_Q));
+  let Rv = 1e-4;
+  if (list.length > 1) {
+    const ys = list.map((c) => Math.log(c.e));
+    const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+    Rv = Math.max(1e-4, ys.reduce((a, b) => a + (b - my) * (b - my), 0) / (ys.length - 1));
+  }
+  for (let b = 0; b < nBands; b++) {
+    bP[b] = (bP[b] ?? RENT_Q) + RENT_Q;
+    let obs = list.filter((c) => c.b === b && c.m === m && !c.r);
+    if (!obs.length) obs = list.filter((c) => c.b === b && c.m === m);
+    if (!obs.length || !(prev[b] > 0)) continue;
+    const n = obs.length;
+    const y = obs.reduce((a, c) => a + Math.log(Math.max(1e-9, c.nb) / idx), 0) / n;
+    const K = bP[b] / (bP[b] + Rv / n);
+    bP[b] = (1 - K) * bP[b];
+    out[b] = Math.exp(Math.log(prev[b]) + K * (y - Math.log(prev[b])));
+  }
+  return out;
+}
+
+/**
  * EACH QUALITY BAND'S RENT AGAINST THE CLASS, read off the same comps: a band
  * with deals reads what they signed at with the band's own swing taken back
  * out (`nb`), over the effective index. Bands without a deal in the window

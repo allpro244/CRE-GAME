@@ -5006,7 +5006,7 @@ export function tickEcon(s: GameState) {
         : e.cityVac[k];
     }
     // ...and the street by quality (bands.ts): which of its floors the vacancy is in.
-    tickBands(e, k);
+    tickBands(e, k, s.month);
     // NEW SPACE LETS AT THE MARKET'S OWN PACE (2026-11-09). Dark feet leave
     // lease-up at the rate the market lets space — its gross lettings over the
     // space on offer (proforma.ts leaseUpMonthsOf, the clock builders and

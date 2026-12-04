@@ -387,10 +387,19 @@ const BUILD_LTC_CAP: Record<RivalStyle, number> = {
   family: 0.25, owneruser: 0.35, core: 0.30, reit: 0.40, foreign: 0.40,
   slumlord: 0.60, developer: 0.65, merchant: 0.70, opportunistic: 0.65, pe: 0.65, vulture: 0.50,
 };
-/** Builds out of its own pocket when the construction desk will not lend. */
-const OWN_MONEY_LTC = 0.40;
 export function buildLtcCap(style: RivalStyle): number { return BUILD_LTC_CAP[style] ?? 0.65; }
-export function buildsWithoutBank(style: RivalStyle): boolean { return buildLtcCap(style) <= OWN_MONEY_LTC; }
+/**
+ * BUILDS WITHOUT THE CONSTRUCTION DESK (step 7 PR 7.10, design D5): a firm
+ * whose mandate builds and whose capital runs unlevered at the bottom of its
+ * range (its capital row's ltv[0] = 0: a family office) can break ground
+ * when the desk will not lend — if what it can deploy covers the whole
+ * equity, which the caller asks. It was a style's leverage under OWN_MONEY_LTC
+ * (40%, unsourced).
+ */
+export function buildsWithoutBank(s: GameState, r: Rival): boolean {
+  const m = mindOf(s, r);
+  return m.build !== "none" && capitalRow(m.capital).ltv[0] === 0;
+}
 //
 // 2. WHAT THEY BELIEVE RENT WILL DO. Surveys of buyers and of developers find
 //    expectations that extrapolate recent growth (Case, Shiller & Thompson
@@ -462,7 +471,7 @@ export function firmHurdle(s: GameState, r: Rival, plan: StartPlan, use: DevUse,
   // A firm that builds on the desk's money needs its margin on more equity when
   // the desks write less (dev.ts equityStretch); a firm that builds on its own
   // money does not.
-  const stretch = buildsWithoutBank(r.style) ? 1 : stretchIn ?? equityStretch(s);
+  const stretch = buildsWithoutBank(s, r) ? 1 : stretchIn ?? equityStretch(s);
   // A plan's exitCap is a percent (the tax-loaded exit yield, dev.ts
   // planDevelopment); firmMargin reads a holder's spread against a decimal
   // cap, as every other caller passes it (capForSpread; land bid at
@@ -514,7 +523,7 @@ export function firmWouldBuild(s: GameState, r: Rival, plan: StartPlan, use: Dev
   // The firm's own Build number (its sheet), not its style's: a core fund
   // whose sheet says it builds is a builder.
   if (!(buildAppetite(r) > 0)) return false;
-  if (!financeable && !buildsWithoutBank(r.style)) return false;
+  if (!financeable && !buildsWithoutBank(s, r)) return false;
   if (!buildsUse(r, use)) return false;
   return firmHurdle(s, r, plan, use) >= 1;
 }
@@ -552,7 +561,7 @@ export function streetRead(
   let who: string | null = null;
   for (const r of livingRivals(s)) {
     if (!(buildAppetite(r) > 0)) continue;
-    if (!financeable && !buildsWithoutBank(r.style)) continue;
+    if (!financeable && !buildsWithoutBank(s, r)) continue;
     if (!buildsUse(r, use)) continue;
     // ONLY BUILDERS WHO CAN TAKE A JOB THIS MONTH (2026-10-10). This read
     // every living firm's margin, including firms at their live-job limit,
@@ -571,7 +580,7 @@ export function streetRead(
 }
 /** Whether any living firm can build without the construction desk. */
 export function streetHasOwnMoney(s: GameState): boolean {
-  return livingRivals(s).some((r) => buildAppetite(r) > 0 && buildsWithoutBank(r.style));
+  return livingRivals(s).some((r) => buildAppetite(r) > 0 && buildsWithoutBank(s, r));
 }
 
 const BUILD_APPETITE: Record<RivalStyle, number> = {
@@ -1185,11 +1194,17 @@ export function claimJob(
   // equity", which double-counted the site and left named firms at ~3% of
   // groundbreaks against median land of several million.
   const projectCost = cost + land;
-  // Each firm borrows the lesser of what the desk will lend and what its own
-  // style carries (`BUILD_LTC_CAP`); nothing at all when the desk is shut.
-  const ltcOf = (r: Rival) => financeable ? Math.min(ltc, buildLtcCap(r.style)) : 0;
+  // Each firm borrows the lesser of what the desk will lend and its mind's
+  // ceiling (mind.ltvMax, step 7 PR 7.10, design D5); nothing at all when the
+  // desk is shut. It was the style's BUILD_LTC_CAP.
+  const ltcOf = (r: Rival) => financeable ? Math.min(ltc, mindOf(s, r).ltvMax) : 0;
   const equityOf = (r: Rival) => Math.round(projectCost * (1 - ltcOf(r)));
-  const dayOneOf = (r: Rival) => Math.round(equityOf(r) * 0.40);
+  // EQUITY FIRST (design D5): the site is paid at the closing out of the
+  // equity, and the rest of the equity goes in as the work does (fundJobs
+  // draws equityLeft before the loan). It was a 40% first draw [K].
+  const fromOwner0 = !s.holdings[bbl] && !ownerOf(s, bbl) && s.streetDeedHolder?.[bbl] !== undefined;
+  const siteOwed = fromOwner0 ? Math.max(0, Math.round(land - deposit)) : 0;
+  const dayOneOf = (r: Rival) => Math.min(equityOf(r), siteOwed);
   // THE DEAL'S INVESTORS, read once per firm (dealPartners): who signs, and
   // the firm's own share of each cheque when they do not sign for all of it.
   let pitch: number | undefined;
@@ -1202,27 +1217,25 @@ export function claimJob(
   let poolBound = false;
 
   const runners = [only].filter((r) => {
-    if (!canCarryAnother(s, parcels, r)) return false;
-    // A firm with a sheet also runs no more jobs than its Capacity allows.
-    if (r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
+    // THE SCHEME HOLDS A PLACE IN ITS DEVELOPMENT TEAM from the commitment
+    // (step 7 PR 7.10): a firm with a team is not held to a jobs cap besides
+    // (paramsOf jobs); one without keeps its sheet's Capacity.
+    if (!teamFor(s, r) && r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
     // ...AND BUYS THE SITE WITH A FREE PLACE IN ITS TEAM, as it buys a lot on
     // the tape (propmarket.ts landBidRound): seed 12007, months 1-120, the
     // player idle, O'Hare & Daughters (two deals a year) took a third site
     // in twelve months this way at month 84.
     if (!r.bbls.includes(bbl) && dealRoom(s, r, bbl) <= 0) return false;
-    // A JOB HAS TO FIT THE FIRM. Nobody with twelve million of equity starts a
-    // sixty-million-dollar tower, and a shop that does it anyway is not a
-    // developer, it is a casualty.
-    if (projectCost > (r.aum ?? 0) * 0.9 + r.cash * 5) return false;
-    // The firm's own cheque: all of the day-one equity, or a deal-by-deal
-    // sponsor's co-invest with the deal's investors writing the rest — as
-    // much of it as they sign for (dealPartners).
+    // A JOB HAS TO FIT THE FIRM (design D5): its own share of the equity
+    // within what it can deploy (positionOf: its cash and line less its
+    // reserve and what it owes its live jobs), and the closing's cheque in
+    // its account or on its line now. It was aum x 0.9 + cash x 5 and a
+    // $400K / 4%-of-cash cushion [K]; the reserve is the firm's own.
+    const deployable = positionOf(s, parcels, r).deployable;
     const fits = (g: number) => {
-      const need = Math.round(dayOneOf(r) * g) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.04);
-      if (freeCash(s, parcels, r) + lineDrawFor(s, parcels, r, need) < need) return false;
-      // A firm building mostly with its own money has to HAVE it: the whole of
-      // its equity, called or callable, not only the first draw.
-      return !(ltcOf(r) < ltc && r.cash + (r.uncalled ?? 0) < equityOf(r) * g);
+      if (equityOf(r) * g > deployable) return false;
+      const need = Math.round(dayOneOf(r) * g);
+      return freeCash(s, parcels, r) + lineDrawFor(s, parcels, r, need) >= need;
     };
     const deal = dealOf(r);
     const funded = fits(deal.g);
@@ -1249,7 +1262,7 @@ export function claimJob(
   const dayOneEquity = dayOneOf(best);
   const bestLtc = ltcOf(best);
   const bestDeal = dealOf(best);
-  drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * bestDeal.g) + Math.max(400_000 * dollarLevel(s.econ), best.cash * 0.04)));
+  drawLine(s, best, lineDrawFor(s, parcels, best, Math.round(dayOneEquity * bestDeal.g)));
   // THE SITE IS BOUGHT AT THE CLOSING (2026-11-30). A site a private owner
   // holds (the deed register) is paid for on the day the firm takes it: the
   // land is the job's first draw, not a slice of every month's work, and the
@@ -1258,8 +1271,8 @@ export function claimJob(
   // builders ("x:build") and the register settled the owner at its appraisal
   // from nobody ("x:unrecorded:firm", $17.9M a seed over ten years,
   // test/money-audit.mjs): one sale, two halves that never met.
-  const fromOwner = !s.holdings[bbl] && !ownerOf(s, bbl) && s.streetDeedHolder?.[bbl] !== undefined;
-  const site = fromOwner ? Math.max(0, Math.round(land - deposit)) : 0;
+  const fromOwner = fromOwner0;
+  const site = siteOwed;
   const siteFromCheque = Math.min(site, dayOneEquity);
   {
     // The deal's investors sign for their share of the job's equity, and

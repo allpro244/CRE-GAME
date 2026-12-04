@@ -3744,6 +3744,8 @@ export interface Rival {
   devTeam?: { P: number; slots: number; L: number; D: number; E: number; sizedM: number };
   /** Sites that passed its own development test in the last twelve months, funded or not (devTeam.ts notePencil). */
   pencils?: { m: number; bbl: string }[];
+  /** Where its development canvass stopped in each district, lots walked (dev.ts canvass, step 7 PR 7.10). */
+  canvass?: Record<string, number>;
   /** Off-market calls this firm made: a building it will not ring again before the month given. */
   doors?: Record<string, number>;
   /**

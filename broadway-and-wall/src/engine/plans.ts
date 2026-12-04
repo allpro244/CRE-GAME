@@ -662,9 +662,15 @@ function schemeAt(
   const nonLand = costPsf * gsf * (1 - hardShare() * (1 - m.edge.buildCost));
   const now = mkt / (1 + margin) - nonLand - w.forgone;
   if (!(now > 0)) return null;
-  return { site: w.queue * now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM };
+  return { site: w.queue * now / (1 + w.carry), start: now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM };
 }
-type SchemeOnSite = { site: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number };
+/**
+ * `site`: the lot's worth to the firm as the land market prices it, waiting
+ * its turn in the build queue (value.ts queueFactor); `start`: the same
+ * scheme started by this firm now, with no queue to wait in — what a builder
+ * committing to the lot can pay for it (dev.ts firmDevReview, step 7 PR 7.10).
+ */
+type SchemeOnSite = { site: number; start: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number };
 
 /**
  * THE FIRM'S OWN SCHEME ON A LOT (step 7 PR 7.08, read only: nothing acts on

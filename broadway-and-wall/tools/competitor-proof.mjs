@@ -25,6 +25,11 @@
 //              first half's return against the second's. Long runs:
 //              SECTIONS=selection SIZES=town MONTHS=300,600,900,1200;
 //              MIND_FLAT=1 for the placebo of minds (firmMind.ts mindFlat);
+//              also learning (each firm-class's forecast weight λ against
+//              its next year's accuracy over the street's, forecastRecord.ts)
+//              and the record's safety-net closes (firmRecord.ts "net").
+//              VERDICT=path writes the items' verdicts as JSON for
+//              tools/selection-signoff.mjs (step 9.18, the century job);
 //   negotiation, exploits, discipline — steps 5 and 6.
 //
 // Read only: it advances the towns with the engine as it is and asks.
@@ -48,7 +53,31 @@ const ROOMS = SECTIONS.has("variety") || SECTIONS.has("headroom");
 const SEL = SECTIONS.has("selection");
 const RP = SEL ? await import(join(ROOT, "tools", "firm-record-proxy.mjs")) : null;
 if (process.env.MIND_FLAT === "1") E.mindFlat.on = true;
-const SPREADS = [], SELS = [];
+const SPREADS = [], SELS = [], LEARN = [], NETS = [];
+const VERDICT = process.env.VERDICT ?? "";
+
+/**
+ * LEARNING (design §11 item 9): each January, every living firm's weight λ on
+ * its own view in each class it is scored in, paired with the next year's
+ * accuracy of its own view over the street's — the squared errors scored in
+ * that year (the exponentially weighted sums less their decayed past, the
+ * decay read off the weight N: N1 = d·N0 + (1 − d)/α) [M] — street less own.
+ */
+function learnRead(g, prev) {
+  const A = E.BELIEF_ALPHA, now = new Map();
+  for (const r of E.livingRivals(g)) for (const k of E.BUILT_CLASSES ?? ["office", "retail", "multifamily", "industrial"]) {
+    const e = r.fc?.e?.[k];
+    if (!e || !(e[2] > 0)) continue;
+    const key = `${r.id}|${k}`;
+    now.set(key, { lam: E.forecastLambda(r, k), e: [...e] });
+    const p = prev.get(key);
+    if (!p) continue;
+    const d = Math.abs(p.e[2] - 1 / A) > 1e-9 ? (e[2] - 1 / A) / (p.e[2] - 1 / A) : 1;
+    const nOwn = e[0] - d * p.e[0], nSt = e[1] - d * p.e[1];
+    if (e[2] - d * p.e[2] > 0.5) LEARN.push({ lam: p.lam, gain: nSt - nOwn });
+  }
+  return now;
+}
 
 const q = (a, p) => { const b = [...a].filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor(p * (b.length - 1))] : NaN; };
 const f2 = (x) => Number.isFinite(x) ? x.toFixed(2) : "—";
@@ -119,12 +148,13 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   const P = c.parcels;
   const proxy = SEL ? RP.recordProxy(E) : null;
   let g = E.firstListings(E.newGame(7919 + ci, P, undefined, undefined, appWhere(c)), P, c.bbls);
-  let m = 0;
+  let m = 0, learnPrev = new Map();
   for (const until of MONTHS) {
     for (; m < until; m++) {
       proxy?.before(g);
       g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
       proxy?.after(g);
+      if (SEL && g.month % 12 === 0) learnPrev = learnRead(g, learnPrev);
       if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
       if (SECTIONS.has("month")) monthRead(g, P, m + 1 === until, `${size} #${ci}`);
       if (SECTIONS.has("build")) buildRead(g, P);
@@ -156,6 +186,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
     }
   }
   if (proxy) SELS.push(RP.selectionAt(proxy, `${size} #${ci}`));
+  if (SEL) NETS.push({ town: `${size} #${ci}`, net: (g.rivals ?? []).filter((r) => r.record?.end?.why === "net").length, records: (g.rivals ?? []).filter((r) => r.record).length });
 }
 
 const L = [];
@@ -211,7 +242,18 @@ if (SECTIONS.has("build")) {
   L.push("", `Town-months: looks a month today (one a living builder firm) ${trip(tw.looksNow, n0)} against the teams' sum of L_dev ${trip(tw.looksTeam, n0)}; firm-months holding more schemes than slots ${pc(tw.over / Math.max(1, tw.fm))} of ${tw.fm}; the largest owner's share of the street's book ${trip(tw.top, pc)}.`);
   L.push("", "Where D and E came from (firm-months): " + Object.entries(BU.src).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join("; ") + ".", "");
 }
-if (SEL) L.push(...RP.selectionReport(SPREADS, SELS, E.mindFlat.on));
+if (SEL) {
+  L.push(...RP.selectionReport(SPREADS, SELS, E.mindFlat.on));
+  const sp = RP.spearman(LEARN.map((x) => x.lam), LEARN.map((x) => x.gain));
+  L.push("### 9. Learning: λ against the next year's accuracy over the street's (squared errors, street less own)", "",
+    `${LEARN.length} firm-class-years: Spearman ${Number.isFinite(sp.rho) ? sp.rho.toFixed(2) : "—"}.`, "",
+    "### 10. The record's safety-net closes (should be none)", "", "| town | records | safety-net closes |", "|---|---|---|",
+    ...NETS.map((x) => `| ${x.town} | ${x.records} | ${x.net} |`), "");
+  if (VERDICT) {
+    mkdirSync(dirname(VERDICT), { recursive: true });
+    writeFileSync(VERDICT, JSON.stringify({ flat: E.mindFlat.on, ...RP.selectionVerdict(SPREADS, SELS), learning: { n: LEARN.length, rho: sp.rho }, safetyNet: NETS.reduce((a, x) => a + x.net, 0) }, null, 1));
+  }
+}
 const md = L.join("\n") + "\n";
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, md);

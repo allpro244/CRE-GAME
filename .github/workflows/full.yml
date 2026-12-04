@@ -24,3 +24,46 @@ jobs:
       - run: pnpm engine
       - run: pnpm check
       - run: pnpm --dir broadway-and-wall no-playtest
+
+  # THE CENTURY SIGN-OFF (competitor rebuild step 9.18): four towns run a
+  # hundred years with the minds as dealt and again with every mind at the
+  # median founding (MIND_FLAT), and tools/selection-signoff.mjs says item by
+  # item whether selection works (design step9-final §11). A report.
+  century:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install
+      - run: pnpm engine
+      - name: century, minds as dealt
+        working-directory: broadway-and-wall
+        run: node tools/competitor-proof.mjs
+        env:
+          SECTIONS: selection
+          SIZES: town
+          CITIES: "4"
+          MONTHS: "300,600,900,1200"
+          OUT: tools/out/selection.md
+          VERDICT: tools/out/selection.json
+      - name: century, flat minds
+        working-directory: broadway-and-wall
+        run: node tools/competitor-proof.mjs
+        env:
+          SECTIONS: selection
+          SIZES: town
+          CITIES: "4"
+          MONTHS: "300,600,900,1200"
+          MIND_FLAT: "1"
+          OUT: tools/out/selection-flat.md
+          VERDICT: tools/out/selection-flat.json
+      - name: sign-off
+        working-directory: broadway-and-wall
+        run: node tools/selection-signoff.mjs tools/out/selection.json tools/out/selection-flat.json

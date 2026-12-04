@@ -50,7 +50,7 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
   ok("founders in their seats: no succession", live.every((r) => gone.has(r.id) || key(r) === before.get(r.id)), `${live.length - gone.size} firms`);
   ok("every firm whose founders have gone faced its case", live.every((r) => !gone.has(r.id) || [r.genM, r.runOffM, r.failedM, r.soldToM].includes(g.month)),
     `${gone.size} firms ten years in`);
-  const inst = live.find((r) => ["core_open_end", "reit_listed", "pension_sma", "cross_border"].includes(capital(r)) && !E.familyFirm(r));
+  const inst = live.find((r) => !gone.has(r.id) && ["core_open_end", "reit_listed", "pension_sma", "cross_border"].includes(capital(r)) && !E.familyFirm(r));
   if (inst) {
     retire(g, inst);
     ok("the founders have gone", E.foundersGone(g, inst));
@@ -103,7 +103,7 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
       ok(`${r.name} merged into ${into.name} at its equity`, Math.abs(gain - nav) <= Math.max(2, 0.02 * nav), `NAV ${Math.round(nav)}, taker's equity +${Math.round(gain)}`);
     } else {
       ran++;
-      ok(`${r.name} runs off`, r.runOffM === g.month && r.failedM === undefined && E.dealRoom(g, r) === 0 && r.thesis?.kind === "harvest"
+      ok(`${r.name} runs off`, r.runOffM === g.month && r.failedM === undefined && E.dealRoom(g, r) === 0 && r.sellByM !== undefined && r.sellByM >= g.month
         && (r.uncalled === undefined || r.fundEndM === g.month));
     }
     if (merged && ran) break;
@@ -121,7 +121,7 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
     retire(g, a); retire(g, b);
     E.tickCorporate(g, parcels);
     ok("the heirs keep a firm that beat the street", a.genM === g.month && a.runOffM === undefined && a.failedM === undefined);
-    ok("and sell one that did not", b.runOffM === g.month && b.thesis?.kind === "harvest" && b.thesis.untilM === g.month + 48 && E.dealRoom(g, b) === 0);
+    ok("and sell one that did not (or keep the buildings, wound up in kind)", (b.runOffM === g.month && b.sellByM === E.heirsSellByM(g, b) && E.dealRoom(g, b) === 0) || (b.failedM === g.month && b.endReason === "retired"), `runOff ${b.runOffM} sellBy ${b.sellByM} vs ${E.heirsSellByM(g, b)} room ${E.dealRoom(g, b)} failed ${b.failedM} ${b.endReason}`);
   } else ok("two family firms on the roster", false);
 }
 

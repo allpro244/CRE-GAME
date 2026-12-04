@@ -42,7 +42,7 @@ for (const seed of seeds) {
       projectCosts.push(projectCost / 1e6); dayOnes.push(dayOne / 1e6);
       let any = false;
       for (const [id, r] of snap) {
-        if (!(E.buildAppetite(r.style) > 0)) continue;
+        if (!(E.buildsAtAll(g, r))) continue;
         const rv = (g.rivals ?? []).find((x) => x.id === id);
         if (!rv || rv.failedM !== undefined) continue;
         firmCash.push(r.cash / 1e6); firmAum.push(r.aum / 1e6);

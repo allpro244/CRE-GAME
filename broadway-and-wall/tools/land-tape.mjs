@@ -37,7 +37,7 @@ for (const seed of seeds) {
         // firms that build, allowed land by their style, able to fund half the price + reserve from cash + line
         let n = 0; const why = [];
         for (const r of g.rivals ?? []) {
-          if (r.failedM !== undefined || !(E.buildAppetite(r.style) > 0)) continue;
+          if (r.failedM !== undefined || !(E.buildsAtAll(g, r))) continue;
           const cls = E.STYLE_OF(r.style).classes; if (cls && !cls.includes("land")) continue;
           const room = Math.max(0, E.lineRoom(g, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
           const need = l.ask * 0.52 + Math.max(500_000, r.cash * 0.05);

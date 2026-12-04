@@ -292,20 +292,11 @@ export function hurdleAt(plan: { yieldOnCost: number; exitCap: number }, margin:
 // the same way. The street turned on and off as one. Real builders differ in
 // the two things that set WHEN they build, not only how much margin they ask:
 //
-// 1. HOW MUCH THEY BORROW. A merchant builder runs a construction loan at
-//    60-75% of cost (bank construction LTC); a REIT builds off a balance sheet
-//    carried at 35-45% debt to assets (Nareit); an open-end core fund runs
-//    ~20-30% (NCREIF ODCE); a family office or an owner-user builds largely
-//    with its own money. A firm that does not need the construction desk can
-//    break ground when the desk is shut — a credit crunch, when crews are idle
-//    and nobody else is building — and is the one counter-cyclical builder a
-//    real town has. The leverage below is each style's ceiling: a firm takes
-//    the lesser of it and what the desk will lend.
-const BUILD_LTC_CAP: Record<RivalStyle, number> = {
-  family: 0.25, owneruser: 0.35, core: 0.30, reit: 0.40, foreign: 0.40,
-  slumlord: 0.60, developer: 0.65, merchant: 0.70, opportunistic: 0.65, pe: 0.65, vulture: 0.50,
-};
-export function buildLtcCap(style: RivalStyle): number { return BUILD_LTC_CAP[style] ?? 0.65; }
+// 1. HOW MUCH THEY BORROW. A firm borrows the lesser of what the
+//    construction desk will lend on the scheme and its mandate's ceiling
+//    (mind.ltvMax, the CAPITAL row's sourced band: a merchant builder's bank
+//    construction LTC, a REIT's balance-sheet leverage, an open-end fund's
+//    ODCE cap). It was a style's BUILD_LTC_CAP (gone step 10.14b).
 /**
  * BUILDS WITHOUT THE CONSTRUCTION DESK (step 7 PR 7.10, design D5): a firm
  * whose mandate builds and whose capital runs unlevered at the bottom of its
@@ -427,9 +418,8 @@ export function buildsUse(s: Pick<GameState, "seed" | "month">, r: Rival, use: D
 }
 /** Whether this firm would break ground on the plan — financed its own way. */
 export function firmWouldBuild(s: GameState, r: Rival, plan: StartPlan, use: DevUse, financeable: boolean): boolean {
-  // The firm's own Build number (its sheet), not its style's: a core fund
-  // whose sheet says it builds is a builder.
-  if (!(buildAppetite(r) > 0)) return false;
+  // ITS MANDATE BUILDS (mind.build, the CAPITAL row: step 10.14b)
+  if (!buildsAtAll(s, r)) return false;
   if (!financeable && !buildsWithoutBank(s, r)) return false;
   if (!buildsUse(s, r, use)) return false;
   return firmHurdle(s, r, plan, use) >= 1;
@@ -467,7 +457,7 @@ export function streetRead(
   let best = -Infinity;
   let who: string | null = null;
   for (const r of livingRivals(s)) {
-    if (!(buildAppetite(r) > 0)) continue;
+    if (!buildsAtAll(s, r)) continue;
     if (!financeable && !buildsWithoutBank(s, r)) continue;
     if (!buildsUse(s, r, use)) continue;
     // ONLY BUILDERS WHO CAN TAKE A JOB THIS MONTH (2026-10-10). This read
@@ -487,20 +477,9 @@ export function streetRead(
 }
 /** Whether any living firm can build without the construction desk. */
 export function streetHasOwnMoney(s: GameState): boolean {
-  return livingRivals(s).some((r) => buildAppetite(r) > 0 && buildsWithoutBank(s, r));
+  return livingRivals(s).some((r) => buildsWithoutBank(s, r));
 }
 
-const BUILD_APPETITE: Record<RivalStyle, number> = {
-  // Named builders have to actually build. Appetite used to leave the street
-  // claiming ~3% of city jobs — noise, not "the rest" the docstring promised.
-  // Family landlords build to hold — the walk-ups that fill a young town.
-  developer: 1.15, opportunistic: 0.45, core: 0.08, family: 0.25,
-  // A merchant builder is MORE of a builder than a developer is — building is
-  // the entire business and the hold is an accident. Everybody else has a
-  // reason not to take construction risk, and the reason differs.
-  merchant: 1.35, pe: 0.50, reit: 0.14, vulture: 0.06,
-  owneruser: 0.22, foreign: 0, slumlord: 0,
-};
 /**
  * The parcel graph, handed over by the sim at the top of each month (sim.ts
  * tickMonth, setRivalAdjacency). It used to be handed over by
@@ -2461,7 +2440,8 @@ const BASE: Record<RivalStyle, Params> = Object.fromEntries(
   (Object.keys(STYLE) as RivalStyle[]).map((k) => [k, {
     ...STYLE[k],
     care: CARE[k],
-    build: BUILD_APPETITE[k],
+    // whether a firm builds is its mind's (mind.build, step 10.14b); unread here [M]
+    build: 0,
     // The legacy roster's job cap is its financial capacity (`canCarryAnother`);
     // the count only binds a firm with a sheet, through its Capacity trait.
     jobs: 99,
@@ -8650,7 +8630,7 @@ export function rivalBuys(
     // here at call time. It was a separate 0.2 — one quantity, two answers.
     // A lot that grows a site the builder already holds is bought for the site.
     if ((rec.class === "land" ? price / LAND_SHARE_TYPICAL : price) < ticketOf(s, parcels, r)
-      && !(rec.class === "land" && paramsOf(r).build > 0 && adjoinsOwnDirt(s, parcels, r, rec.bbl))) return false;
+      && !(rec.class === "land" && buildsAtAll(s, r) && adjoinsOwnDirt(s, parcels, r, rec.bbl))) return false;
     const held = contractedEquity(s, parcels, r);
     const { debt, need, draw, call, aum } = drawFor(r, held);
     if (r.cash - held + call + draw < need) return false;
@@ -8977,8 +8957,8 @@ export function disposalNet(s: GameState, r: Rival, bbl: string, rec: ParcelReco
   return gross - jvLpTake(r.jvs?.[bbl], gross, s.month);
 }
 
-/** The build appetite of a style (0 = never takes construction risk). */
-export function buildAppetite(r: Rival): number { return paramsOf(r).build; }
+/** Whether the firm's mandate takes construction risk at all (mind.build, the CAPITAL row; step 10.14b). */
+export function buildsAtAll(s: Pick<GameState, "seed" | "month">, r: Rival): boolean { return mindOf(s, r).build !== "none"; }
 
 
 /** What a firm on this street pays on its debt, % a year: the index plus the street spread. */

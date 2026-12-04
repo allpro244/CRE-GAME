@@ -174,7 +174,7 @@ export interface StyleRow {
 export interface Params extends StyleRow {
   /** CARE: leasing effort and capital plan, 1 = market standard. */
   care: { lease: number; capex: number };
-  /** BUILD_APPETITE. */
+  /** Unread since step 10.14b (mind.build decides); kept for the sheet path until the sheets go. */
   build: number;
   /** Concurrent live construction jobs. */
   jobs: number;
@@ -293,7 +293,8 @@ export function sheetFromStyle(base: Params): Sheet {
     office: cls("office"), residential: cls("multifamily"), retail: cls("retail"),
     industrial: cls("industrial"), land: cls("land"),
     scale: 50, quality: inv(base.care.capex, R.capex[0], R.capex[1]),
-    build: inv(base.build, R.build[0], R.build[1]),
+    // whether it builds is its mind's (mind.build, step 10.14b): the middle here
+    build: 50,
     hold: base.holdM === 0 ? 100 : inv(base.holdM, 12, 300),
     renovation: 30,
     distress: inv(base.distressBias, R.distressBias[0], R.distressBias[1]),

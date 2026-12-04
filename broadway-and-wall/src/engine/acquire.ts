@@ -417,7 +417,7 @@ function talkOn(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelReco
   }
   return {
     id, bbl: li.bbl, via: "listing", buyer: PLAYER, seller: sellerParty(s, parcels, li),
-    openedM: s.month, t0: s.month, T: lastMonthOf(s, li), clock: "listing", A0: li.ask,
+    openedM: s.month, t0: s.month, T: lastMonthOf(s, li), clock: li.clock ?? "listing", A0: li.ask,
     offers: [], state: "open",
     // its read of what the market pays: the appraisal the deed carries today
     priv: { F: 0, L: 0, G: 0, rho: Math.round(marketAppraisal(s, rec, li.bbl, gradeOf(s, rec), parcels)) },

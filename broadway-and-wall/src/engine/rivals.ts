@@ -49,7 +49,7 @@ import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLende
 import { streetRefiProceeds, stabViewFor } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
-import { CHASE_M, openQuiet } from "./firmDeals";
+import { CHASE_M, onSellerClock, openQuiet } from "./firmDeals";
 import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
 import { recordComp } from "./comps";
 import { programmeSf, queueSupplyProject, rescheduleSupplyProject, stallSupplyProject } from "./supply";
@@ -4375,11 +4375,11 @@ function tickLandBankSales(s: GameState, parcels: ParcelTable, r: Rival) {
       n: { ask, reserve, wait: Math.round(wait), builder: Math.round(top.max) },
       t: `${r.name} lists ${rec.address}: ${top.r.name} would pay ${money(top.max)} to build on it, more than the ${money(wait)} it is worth held`,
     });
-    s.listings.push({
+    s.listings.push(onSellerClock(s, {
       bbl, ask, reserve, whyId,
       listedM: s.month, expiresM: s.month + 9,
       sellerId: r.id, reason: "voluntary",
-    });
+    }));
     return; // one lot a month: a fund's desk is a few people
   }
 }
@@ -5268,10 +5268,10 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
   }
   if (!pick) return false;
   const round = (x: number) => Math.round(Math.max(0, x) / 1000) * 1000;
-  s.listings.push({
+  s.listings.push(onSellerClock(s, {
     bbl: pick.bbl, ask: round(Math.max(pick.floor, pick.v)), reserve: round(pick.floor),
     listedM: s.month, expiresM: s.month + 8, sellerId: r.id, reason: "deleverage", distress: true,
-  });
+  }));
   s.news.unshift({
     q: s.month, kind: "deal", bbl: pick.bbl,
     text: `${r.name} lists ${pick.rec.address} as a short sale — the loan is more than the building is worth, and its lender will take ${money(round(pick.floor))} rather than foreclose.`,
@@ -5368,14 +5368,14 @@ function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
     && !s.brokersOff) {
     const ask = quietAsk;
     r.dumped = (r.dumped ?? 0) + 1;
-    s.listings.push({
+    s.listings.push(onSellerClock(s, {
       bbl: sell.bbl, ask, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed,
       askFactor: 0.95 - 0.20 * desperate,
       earlyUntilM: s.month + 2, quietFrom: r.name,
       // ITS FLOOR IS ITS OTHER ROUTE (step 5 P1) [D]: listed priced to move
       // below, it takes the room's best bid, `heard`; privately it takes no less.
       reserve: Math.min(ask, Math.round(heard / 1000) * 1000),
-    });
+    }));
     logFirm(s, r, "event", `Under pressure — offered ${sell.rec.address} to you privately`, sell.bbl, ask);
     s.news.unshift({
       q: s.month, kind: "deal", bbl: sell.bbl,
@@ -5393,7 +5393,7 @@ function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   r.dumped = (r.dumped ?? 0) + 1;
   // The deed stays with them until somebody buys it — a firm selling under
   // pressure is still the owner, and that is the whole point of the trade.
-  s.listings.push({ bbl: sell.bbl, ask: px, reserve: 0, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed });
+  s.listings.push(onSellerClock(s, { bbl: sell.bbl, ask: px, reserve: 0, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed }));
   logFirm(s, r, "event", `Short of cash — listed ${sell.rec.address} under appraisal`, sell.bbl, px);
   // A FIRM SELLING UNDER PRESSURE IS ALWAYS RECORDED, AND INTERRUPTS WHEN IT IS
   // ABOUT YOU. This had no gate at all — every distress listing in the city
@@ -5892,13 +5892,13 @@ export function listForcedExit(
 ): void {
   if (s.listings.some((l) => l.bbl === bbl) || ownerOf(s, bbl) !== r) return;
   const terms = terms0 ?? sellerTerms(s, r, rec, bbl, conveyedValue(s, rec, bbl, false, assetGrade(r, rec)), "forced", assetGrade(r, rec));
-  s.listings.push({
+  s.listings.push(onSellerClock(s, {
     bbl,
     ask: terms.ask, reserve: terms.reserve, whyId,
     listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
     sellerId: r.id,
     reason,
-  });
+  }));
   // AND A ROUTINE LISTING IS NOT NEWS EITHER. A fund reaching the end of
   // its hold and putting a building up is the most ordinary thing on this
   // street; it was running at 3.1 items a year, every one of them about a
@@ -6592,12 +6592,12 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         }
         // a willing seller asks a willing seller's price — and puts their name
         // on the listing, the same as a fund-life exit does.
-        s.listings.push({
+        s.listings.push(onSellerClock(s, {
           bbl, ask: terms.ask, reserve: terms.reserve,
           listedM: s.month, expiresM: s.month + Math.round(rrange(s, 6, 12, "rivals")),
           sellerId: r.id,
           reason: compelled ? "deleverage" : "voluntary",
-        });
+        }));
       }
     }
 

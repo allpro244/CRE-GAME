@@ -1365,6 +1365,12 @@ export interface Listing {
    * holder's keep moves with the market.
    */
   holder?: string;
+  /**
+   * THE SELLER'S OWN CLOCK (step 5 12e; firmDeals.ts sellerDeadline): set when
+   * an estate's tax due date or a closed-end fund's end came before the
+   * listing's term and cut `expiresM` to it. Absent: the listing's term.
+   */
+  clock?: "estate" | "fund";
   /** The cause-ledger event that put it on the market (why.ts). */
   whyId?: number;
 }

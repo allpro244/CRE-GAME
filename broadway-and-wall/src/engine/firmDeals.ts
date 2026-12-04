@@ -37,6 +37,7 @@ import { ownerFirm } from "./firms";
 import { deskCalls, type DeskCall } from "./offmarket";
 import { streetRefiProceeds } from "./debt";
 import { money } from "./money";
+import { FUND_EXTENSION_M } from "./fund";
 
 // ------------------------------------------------------------------ the firm's horizon and the tape's pace
 
@@ -54,6 +55,46 @@ export function chaseEnds(s: GameState, r: Rival, t0: number): number {
   const hz = mindOf(s, r).horizon;
   const year = t0 + CHASE_M;
   return hz.kind === "closed_end" ? Math.max(t0, Math.min(year, hz.investEndM)) : year;
+}
+
+/**
+ * THE SELLER'S OWN CLOCK (step 5 12e). A listing's term is the broker's
+ * contract (sim.ts LISTING_LIFE_M, rivals.ts 6-16 months): exogenous, kept.
+ * Two sellers have a date of their own that comes first, and the talk's T is
+ * the earlier of the two, so its line reaches the seller's floor by then:
+ *  - an estate whose settlement has begun owes its estate tax at the due
+ *    date: ESTATE_DUE_M after the death, twelve more where the executor is
+ *    granted an extension for an illiquid estate [S: §6075(a), §6161(a)(1)].
+ *    holderFloor reads that date (its `estate.dueM`); the caller passes it.
+ *  - a closed-end fund sells by the end of its life (firmMind Horizon
+ *    endM) and, past it, by the end of its LPA's two one-year extensions
+ *    (FUND_EXTENSION_M [S per fund.ts], after which the book goes as one
+ *    package, portfoliosale.ts) [D].
+ * A date already behind the month is no clock any more (the tax is late and
+ * its interest is in the estate's floor; a fund past its extensions winds
+ * down as a package): the listing keeps its term [K]. Receivers run their
+ * own (reoWindow, the court's calendar). No RNG.
+ */
+export function sellerDeadline(s: GameState, li: Listing, estateDueM?: number): { m: number; clock: "estate" | "fund" } | null {
+  if (li.receiverFor) return null;
+  if (estateDueM !== undefined) return estateDueM >= s.month ? { m: estateDueM, clock: "estate" } : null;
+  if (!li.sellerId) return null;
+  const r = (s.rivals ?? []).find((x) => x.id === li.sellerId);
+  if (!r || r.failedM !== undefined) return null;
+  const hz = mindOf(s, r).horizon;
+  if (hz.kind !== "closed_end") return null;
+  const m = s.month <= hz.endM ? hz.endM : hz.endM + FUND_EXTENSION_M;
+  return m >= s.month ? { m, clock: "fund" } : null;
+}
+/** A creator's listing on its seller's clock: `expiresM` clamped to T + 1 (T its last month), the clock named. Mutates and returns `li`. */
+export function onSellerClock<L extends Listing>(s: GameState, li: L, estateDueM?: number): L {
+  const d = sellerDeadline(s, li, estateDueM);
+  if (!d) return li;
+  if (d.m + 1 < li.expiresM) {
+    li.expiresM = Math.max(s.month + 1, d.m + 1);
+    li.clock = d.clock;
+  }
+  return li;
 }
 
 /** h by class for the whole tape, in one pass over the listings (negotiation.ts tapeHazard). */
@@ -495,7 +536,7 @@ function nearYou(s: GameState, parcels: ParcelTable, district: string | undefine
  */
 function toListingTalk(s: GameState, n: Negotiation, li: Listing): void {
   n.via = "listing";
-  n.clock = "listing";
+  n.clock = li.clock ?? "listing";
   n.t0 = s.month;
   n.A0 = li.ask;
   n.T = lastMonthOf(s, li);
@@ -822,7 +863,7 @@ function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: numb
   if (!n || !ours || n.state !== "open") {
     n = {
       id, bbl: li.bbl, via: "listing", buyer: firmParty(r), seller: { k: "holder", id: "owner" },
-      openedM: t, t0: t, T: rm.T, clock: "listing", A0: li.ask, offers: [], state: "open",
+      openedM: t, t0: t, T: rm.T, clock: li.clock ?? "listing", A0: li.ask, offers: [], state: "open",
       priv: { F: rm.F, L: rm.F, G: rm.F, b0: b.bid },
     };
     if (li.sellerId) n.seller = { k: "firm", id: li.sellerId };

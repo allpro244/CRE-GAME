@@ -53,7 +53,7 @@ import { reconcileDemand } from "./demand";
 import { tickWorkouts, couponFundable, NOTICE_M } from "./workout";
 import { tickPortfolios } from "./portfoliosale";
 import { tickTakePrivateApproach, tickRivalTakeovers, poss } from "./takeprivate";
-import { tickOffTape } from "./firmDeals";
+import { onSellerClock, tickOffTape } from "./firmDeals";
 import { tickLedger } from "./ledger";
 import { tickNotes, maybeSellYourLoan, tickFirmHeldLoans } from "./notes";
 import { tickPrivateCredit, tickPrivateBorrow } from "./privateCredit";
@@ -321,14 +321,15 @@ export function newGame(
 function holderFloorOn(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, value: number, book?: string[],
   view?: ReturnType<typeof dealView>,
-): { reserve: number; holder: string } | null {
+): { reserve: number; holder: string; dueM?: number } | null {
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(value > 0)) return null;
   const h = holderOf(s, parcels, bbl);
   if (!h || h.kind === "lender") return null;
   const v = view ?? dealView(s, rec, bbl, value);
   if (!v) return null;
   const f = holderFloor(s, parcels, h, rec, bbl, v, value, book);
-  return f ? { reserve: Math.round(f.F / 1000) * 1000, holder: h.id } : null;
+  // an estate settling has a due date (step 5 12e: the seller's clock, firmDeals.ts sellerDeadline)
+  return f ? { reserve: Math.round(f.F / 1000) * 1000, holder: h.id, ...(f.estate ? { dueM: f.estate.dueM } : {}) } : null;
 }
 
 function listHolderExit(s: GameState, parcels: ParcelTable) {
@@ -367,6 +368,7 @@ function listHolderExit(s: GameState, parcels: ParcelTable) {
       // its exit takes the room's best bid, and the stamp says so — step 5 P1)
       ...(fl ? { reserve: fl.reserve, holder: fl.holder } : { reserve: 0 }),
     };
+    onSellerClock(s, listing, fl?.dueM);
     if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
     s.listings.push(listing);
     // An estate or a partnership selling out hires a shop like any other
@@ -670,6 +672,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       // `reason: "voluntary"` is reserved for rival mandate/trim exits that
       // carry a sellerId. Leaving reason unset keeps the two markets distinct.
     };
+    onSellerClock(s, listing, fl.dueM);
     stampListing(s, rec, listing);
     s.listings.push(listing);
     listed.add(bbl);

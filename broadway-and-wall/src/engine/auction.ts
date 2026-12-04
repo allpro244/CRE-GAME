@@ -688,9 +688,19 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           // the borrower may have listed it in the month between docket and
           // hammer — the REO desk replaces that ticket, it does not stack one
           s.listings = s.listings.filter((x) => x.bbl !== lot.bbl);
+          // ...AND THE TICKET IS THE DESK'S (2026-12-04), as every other REO
+          // listing says it is (rivals.ts deedInLieu, streetLoans.ts
+          // foreclose, conveyForeclosed): the deed has left the firm and the
+          // register never held it, so the listing is the only record of who
+          // sells it. Unnamed, a firm that bought it paid an owner nobody
+          // holds (rivals.ts sellerKey, streetLoans.ts ownerSells: "x:owner";
+          // test/money-audit.mjs, seed 11 month 78, $2.771M), and the
+          // register's next read would have handed the desk's building to a
+          // private holder (readHolders skips only a receiver's listing).
           s.listings.push({
             bbl: lot.bbl, ask: lst, listedM: s.month,
             expiresM: s.month + Math.round(rrange(s, 8, 14)), distress: true,
+            receiverFor: lot.holder, reason: "receiver",
           });
           s.lastTradeM = s.lastTradeM ?? {};
           s.lastTradeM[lot.bbl] = s.month;

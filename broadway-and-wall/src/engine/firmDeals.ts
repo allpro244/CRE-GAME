@@ -710,7 +710,7 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
       }
       // ρ, the seller's read of what the market pays: struck at its first review, the same for every buyer
       li.read ??= Math.round(appr > 0 ? appr : li.ask);
-      const rd = building ? bidRound(s, parcels, rec, li) : { ...landBidRound(s, parcels, rec, li), view: null };
+      const rd = building ? bidRound(s, parcels, rec, { ...li, tape: true }) : { ...landBidRound(s, parcels, rec, { ...li, tape: true }), view: null };
       const room: TapeRoom = { li, rec, building, bids: rd.bids, n: rd.n, view: rd.view, F: listingReserve(li), T: lastMonthOf(s, li) };
       rooms.set(li.bbl, room);
       const rhoF = appr > 0 ? appr : li.read;

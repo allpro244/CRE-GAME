@@ -3631,6 +3631,13 @@ export interface Rival {
    */
   team?: { acq: number; N: number; slots: number; L: number; sizedM: number };
   /**
+   * ITS TEAM'S LOOKS AT THE TAPE (propmarket.ts tapeLook, step 6.25): the
+   * month they were planned, the looks used, the listings planned and not yet
+   * looked at (napkin order), and every listing it has underwritten with the
+   * ask it saw (sticky until the ask is cut or the listing leaves).
+   */
+  looks?: { m: number; used: number; plan: string[]; seen: Record<string, number> };
+  /**
    * WHEN EACH OF ITS SITES WAS LAST BEFORE ITS COMMITTEE, by BBL (rivals.ts
    * reviewOwnSites, step 6.16): a lot or a building it could clear is
    * reviewed a year after it arrived or was last reviewed. A save without it

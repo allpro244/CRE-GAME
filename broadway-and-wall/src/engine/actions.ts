@@ -2922,7 +2922,7 @@ function roomForYourSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   const sale = h.sale;
   if (!sale || h.groundLeased) return null;
   const building = rec.class !== "land" && rec.bldgArea > 0;
-  const li = { bbl: h.bbl, ask: sale.ask, reserve: sale.instructions?.declineBelow, listedM: campaign ? undefined : sale.listedM, cond: h.condition, condIdx: h.condIdx };
+  const li = { bbl: h.bbl, ask: sale.ask, reserve: sale.instructions?.declineBelow, listedM: campaign ? undefined : sale.listedM, cond: h.condition, condIdx: h.condIdx, tape: true };
   const round = building ? bidRound(s, parcels, rec, li) : landBidRound(s, parcels, rec, li);
   const out: StreetBid[] = [];
   for (const b of round.bids) {

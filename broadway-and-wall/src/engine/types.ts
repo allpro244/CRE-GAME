@@ -3767,8 +3767,7 @@ export interface Rival {
   /** Buys this month (for the news line on a spree) and the year it last made the paper for one. */
   buysM?: { m: number; n: number };
   spreeY?: number;
-  /** This year's distress buys and its worst arrears run — what `driftYear` learns from. */
-  yrDistressBuys?: number;
+  /** This year's worst arrears run, in months: read into the firm's line on its year each January and reset (rivals.ts yearOnRecord). */
   yrStressMax?: number;
   /** The month it sold itself to an institution (corporate.ts). */
   soldToM?: number;

@@ -71,7 +71,7 @@ import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
-  PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
+  PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait,
   type Params, type StyleRow, type Profile, type ProfileId, type Sheet,
 } from "./competitorTraits";
 
@@ -2522,62 +2522,50 @@ export function spreadAdj(r: Rival): number {
 }
 
 /**
- * DRIFT (COMPETITORS_PLAN.md §4). A firm is changed by what happens to it. A
- * year that took a third of its equity makes it lever less, panic sooner and
- * pay less; a year that grew it by two-fifths makes it bolder. Bounded at a
- * dozen points a trait a year. When the numbers drift far enough that another
- * profile reads them better, the market notices.
+ * THE YEAR ON THE RECORD (competitor rebuild step 9.13). A firm used to learn
+ * from its year by nudging its own sheet (driftYear: a dozen points a trait,
+ * on thresholds nobody measured). What a firm learns now runs through its
+ * beliefs, scored against what happened (steps 9.04-9.06), and through what
+ * its investors do with its record (the raise law, recordWeight). What stays
+ * is the line every fund writes its investors each year: how a dollar did
+ * with it over the year against the street's median, and the worst run of
+ * months it fell behind on its loans. The raise outcome goes on the log when
+ * the fund comes off the road (closeSponsorFund). Display only: nothing reads
+ * the log back into a decision (firmLog.ts).
+ *
+ * The year's return reads the race chart (eqHist, each January), standing in
+ * for the firm record's time-weighted index (step 9.01), which takes LP money
+ * out of the growth; an equity under water is a total loss to the LPs, no
+ * worse [M: limited liability]. The street's median counts every firm with
+ * the year on its chart, a firm that failed during the year at nothing
+ * [S: survivorship bias, Brown, Goetzmann, Ibbotson & Ross 1992; the rule of
+ * corporate.ts streetTenYearReturn]. Called once each January, after every
+ * firm has put its year-end on the chart.
  */
-function driftYear(s: GameState, r: Rival) {
-  const h = r.eqHist ?? [];
-  if (!r.sheet || h.length < 2) return;
-  const e0 = h[h.length - 2][1], e1 = h[h.length - 1][1];
-  if (!(e0 > 0)) return;
-  const ch = e1 / e0 - 1;
-  const move = (d: Partial<Record<keyof Sheet, number>>) => {
-    for (const [k, v] of Object.entries(d)) {
-      const key = k as keyof Sheet;
-      r.sheet![key] = Math.max(1, Math.min(100, r.sheet![key] + v!));
+function yearOnRecord(s: GameState) {
+  const yr = s.month / 12;
+  const rets = new Map<Rival, number>();
+  for (const r of s.rivals) {
+    const h = r.eqHist ?? [];
+    if (r.failedM === undefined) {
+      const e1 = h[h.length - 1], e0 = h[h.length - 2];
+      if (e1?.[0] === yr && e0?.[0] === yr - 1 && e0[1] > 0) rets.set(r, Math.max(-1, e1[1] / e0[1] - 1));
+    } else if (r.endReason === "failed" && r.failedM > s.month - 12) {
+      const e0 = h.find((p) => p[0] === yr - 1);
+      if (e0 && e0[1] > 0) rets.set(r, -1);
     }
-  };
-  const before = nearestProfile(r.sheet).label;
-  // LESSONS FROM WHAT ACTUALLY HAPPENED. Drift used to read one number — the
-  // year's equity change — and nudge the same traits whatever caused it. A
-  // firm learns from the cause: a squeeze it walked into on borrowed money
-  // makes it lever less and think harder; a year made on distress makes it
-  // hunt distress; a building that paid off makes it build. Each lesson goes
-  // on its record, so its character has a history you can read.
-  const y = START_YEAR + Math.floor(s.month / 12) - 1;
-  const lev = (r.aum ?? 0) > 0 ? r.debt / r.aum! : 0;
-  const learn = (text: string) => { (r.lessons ??= []).push({ y, text }); if (r.lessons.length > 6) r.lessons.shift(); logFirm(s, r, "event", text); };
-  const delivered = Object.values(r.deliveredM ?? {}).some((m) => m > s.month - 12);
-  const burned = (r.yrStressMax ?? 0) >= 3 || ch < -0.25;
-  const distressYear = (r.yrDistressBuys ?? 0) >= 2;
-  r.yrStressMax = 0; r.yrDistressBuys = 0;
-  if (burned && (r.sheet.leverage >= 55 || lev > 0.65)) {
-    move({ leverage: -10, discipline: 8, panic: -4 });
-    learn(`Burned by leverage in ${y} — has run lighter since`);
-  } else if (ch > 0.25 && distressYear) {
-    move({ distress: 8, cycle: -4 });
-    learn(`Made its year on distress in ${y} — hunts it harder now`);
-  } else if (ch > 0.2 && delivered) {
-    move({ build: 6, capacity: 2 });
-    learn(`A building it put up in ${y} paid off — it builds more`);
-  } else if (ch < -0.33) {
-    move({ leverage: -12, panic: -8, discipline: 8, cycle: -6 });
-    learn(`Lost a third of its equity in ${y}`);
-  } else if (ch > 0.4) {
-    move({ leverage: 5, scale: 5, discipline: -5, capacity: 4 });
-    learn(`Had the year of its life in ${y} — and is acting like it`);
-  } else return;
-  const after = nearestProfile(r.sheet).label;
-  if (after !== before) {
-    s.news.unshift({
-      q: s.month, kind: "info",
-      text: ch < 0
-        ? `${r.name} lost a third of its equity last year; now classed as a ${after.toLowerCase()}.`
-        : `${r.name} had a record year; now classed as a ${after.toLowerCase()}.`,
-    });
+  }
+  const xs = [...rets.values()].sort((a, b) => a - b);
+  const med = xs.length ? xs[Math.floor(xs.length / 2)] : undefined;
+  const pc = (x: number) => { const v = Math.round(x * 100); return `${v >= 0 ? "+" : "\u2212"}${Math.abs(v)}%`; };
+  const y = START_YEAR + yr - 1;
+  for (const r of s.rivals) {
+    if (r.failedM !== undefined) continue;
+    const ret = rets.get(r), worst = r.yrStressMax ?? 0;
+    r.yrStressMax = 0;
+    if (ret === undefined || med === undefined) continue;
+    const behind = worst > 0 ? `; behind on its loans ${worst} month${worst === 1 ? "" : "s"} running at worst` : "";
+    logFirm(s, r, "year", `${y}: ${pc(ret)} on its equity against the street's ${pc(med)}${behind}`);
   }
 }
 
@@ -3948,6 +3936,7 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     for (const r of livingRivals(s)) {
       if (!r.fundRaise) continue;
       delete r.fundRaise;
+      logFirm(s, r, "event", `Shelved its Fund ${(r.funds ?? 1) + 1} raise: the street had stopped backing real estate funds`);
       s.news.unshift({ q: s.month, kind: "event", text: `${r.name} has shelved its fund raise: the street is not backing real estate funds right now.` });
     }
     return;
@@ -4046,6 +4035,7 @@ function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
   const prior = r.fundSize ?? Math.max(0, eqOf(r));
   const equity = ok ? Math.round(Math.min(target, ids.reduce((a, id) => a + poolLeft(s, id), 0))) : 0;
   if (!(equity > 0) || equity < 0.25 * prior) {
+    logFirm(s, r, "event", `Came off the road without its Fund ${(r.funds ?? 1) + 1}: ${ok ? "its investors had committed elsewhere" : "its investors would not close into a firm in trouble"}`);
     s.news.unshift({ q: s.month, kind: "event", text: `${r.name} came off the road without a fund: ${ok ? "its investors had committed elsewhere" : "its investors would not close into a firm in trouble"}.` });
     return;
   }
@@ -4064,6 +4054,7 @@ function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
   delete r.fundEndM;
   r.funds = (r.funds ?? 1) + 1;
   milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
+  logFirm(s, r, "event", `Closed Fund ${r.funds} at ${money(equity)}, ${Math.round(100 * equity / target)}% of its ${money(target)} target`);
   s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
 }
 /**
@@ -6401,7 +6392,6 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       }
       if (r.eqHist.length > 150) r.eqHist.shift();
       yearOfWatching(s, r, sheetOf(r));
-      driftYear(s, r);
       // THE PLAN, reviewed once a year (strategy.ts).
       {
         const pr = paramsOf(r);
@@ -7099,6 +7089,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       r.emptyMs = 0;
     }
   }
+  // THE YEAR ON THE RECORD, once every firm has its year-end on the chart.
+  if (s.month > 0 && s.month % 12 === 0) yearOnRecord(s);
 }
 
 /**
@@ -7950,7 +7942,6 @@ export function rivalBuys(
     // WHAT THEY JUST DID, IN A LINE. Three closings in a month is a firm
     // acting on a plan, and the news says which one (once a year a firm).
     won.buysM = won.buysM?.m === s.month ? { m: s.month, n: won.buysM.n + 1 } : { m: s.month, n: 1 };
-    if (isDistress) won.yrDistressBuys = (won.yrDistressBuys ?? 0) + 1;
     if (won.buysM.n === 3 && (won.spreeY ?? -1) !== Math.floor(s.month / 12)) {
       won.spreeY = Math.floor(s.month / 12);
       const ciNow = s.econ.creditIdx ?? 1;

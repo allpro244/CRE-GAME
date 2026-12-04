@@ -15,7 +15,8 @@ import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, f
 import { hash01 } from "./hash";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
-import { VALUATION_SD, BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
+import { BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
+import { OWNER_ROOM } from "./beliefs";
 import { firmLimit } from "./plans";
 import { mindOf, deedHeldM, deedEndM } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
@@ -2095,7 +2096,7 @@ const HOLDER_ASK: Record<string, number> = {
  * ask. It replaced three dice: a slope on how far under the ask you came,
  * soft-counter odds on rails, and a die on how much of the gap they gave.
  */
-export const OWNER_ROOM = Math.sqrt(3) * VALUATION_SD;
+export { OWNER_ROOM };
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const ownerRoom = (unadvised: number) => OWNER_ROOM * (1 + clamp01(unadvised));
 /** What an owner with a quoted ask will take: its stored floor, or — an ask from an older save, or one rung in by the owner — the ask less the narrowest room. */

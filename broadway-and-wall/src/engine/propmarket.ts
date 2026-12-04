@@ -108,9 +108,10 @@ export const GROWTH_DECAY = -Math.log(0.6);
  * cent of the cover bid). It was 0.10 asserted as "a shape parameter"; the
  * derivation lands at 0.104 from a sourced dispersion.
  */
-const SHADE = Math.sqrt(3) * VALUATION_SD;
+// A function, not a module constant: the worker bundles run this module before beliefs.ts.
+const shade = () => Math.sqrt(3) * VALUATION_SD;
 /** A firm's sealed bid in a room of `n`: its own number shaded for the competition (the derivation above). */
-export const shadedBid = (max: number, n: number) => max * (1 - SHADE / Math.max(1, n));
+export const shadedBid = (max: number, n: number) => max * (1 - shade() / Math.max(1, n));
 /** A bid with nobody else in the room: a private approach to an owner who has not listed. */
 export const loneBid = (max: number) => shadedBid(max, 1);
 
@@ -788,7 +789,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   if (!li.open && nb > 1) {
     let lo = Infinity, sum = 0;
     for (const b of bids) { lo = Math.min(lo, b.max); sum += b.max; }
-    const vL = Math.min(lo, (sum / nb) * (1 - SHADE));
+    const vL = Math.min(lo, (sum / nb) * (1 - shade()));
     for (const b of bids) {
       const want = b.max - Math.max(0, b.max - vL) / nb;
       const aff = b.afford ?? want;

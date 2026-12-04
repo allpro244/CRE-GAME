@@ -145,9 +145,9 @@ function engineCheck(deeds, pop, dl, builders0, T) {
   const n = E.cbpFirms(pop, builders0);
   const seats = E.apportion(n, Object.fromEntries(E.FIRM_KINDS.map((k) => [k, t.deeds[k]])));
   const same = n === T.n && KINDS.every((k) => seats[k] === T.seats[k])
-    && Math.abs(E.SYNDICATOR_SHARE - SYN) < 1e-12 && Math.abs(E.nesLessors(pop) - nesOf(pop)) < 1e-9;
+    && Math.abs(E.syndicatorShare() - SYN) < 1e-12 && Math.abs(E.nesLessors(pop) - nesOf(pop)) < 1e-9;
   return gap < 1e-9 && same ? `composition.ts agrees (largest gap ${(100 * gap).toExponential(1)} points; count, seats, syndicators and NES equal)`
-    : `MISMATCH: largest gap ${(100 * gap).toFixed(4)} points; composition.ts N ${n} seats ${JSON.stringify(seats)} syndicators ${E.SYNDICATOR_SHARE} NES ${E.nesLessors(pop)}`
+    : `MISMATCH: largest gap ${(100 * gap).toFixed(4)} points; composition.ts N ${n} seats ${JSON.stringify(seats)} syndicators ${E.syndicatorShare()} NES ${E.nesLessors(pop)}`
       + ` vs here N ${T.n} ${JSON.stringify(T.seats)} syndicators ${SYN} NES ${nesOf(pop)}`;
 }
 

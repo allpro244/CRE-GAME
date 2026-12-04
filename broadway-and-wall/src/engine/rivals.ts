@@ -4226,7 +4226,7 @@ function maybeNewFirm(s: GameState) {
   // pensions wrote into is a value-add fund, the commingled vehicle
   // institutional LPs commit to [K]; one raised from the town's savers and
   // family money alone is a syndicator, the private offering of local real
-  // estate money (composition.ts SYNDICATOR_SHARE, from SEC Form D [S~]).
+  // estate money (composition.ts syndicatorShare, from SEC Form D [S~]).
   // A successor fund stays its parent's kind (closeSponsorFund raises it on
   // the same firm). No draw.
   const kind: CapitalSource = founder ? "value_add_fund"

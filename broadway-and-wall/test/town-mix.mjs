@@ -52,7 +52,7 @@ const tiersOk = E.CBP_TIERS.length === TIERS.length && E.CBP_TIERS.every((t, i) 
   return Math.abs(mean / TIERS[i][0] - 1) < 0.005 && Math.abs(E.cbpRate(mean) - TIERS[i][1]) < 1e-9;
 });
 check(tiersOk, "the eight CBP tiers: mean population and rate per 100k as the design's table");
-check((100 * E.SYNDICATOR_SHARE).toFixed(2) === "3.21", `syndicators' share of the stock: ${(100 * E.SYNDICATOR_SHARE).toFixed(2)}% (design 3.21%; low end ${(100 * E.syndicatorShare(E.FORM_D_2025.medianSoldM)).toFixed(2)}%)`);
+check((100 * E.syndicatorShare()).toFixed(2) === "3.21", `syndicators' share of the stock: ${(100 * E.syndicatorShare()).toFixed(2)}% (design 3.21%; low end ${(100 * E.syndicatorShare(E.FORM_D_2025.medianSoldM)).toFixed(2)}%)`);
 
 // ---- four deeds worked by hand from the design's tables (to 6 places)
 const HAND = [
@@ -102,14 +102,14 @@ for (const b of c.bbls) {
 const T = E.townTarget(deeds, g.econ.population, E.dollarLevel(g.econ));
 check(T.rows.every((r) => near1(r.s)), `town: every deed's shares sum to 1 (${T.rows.length} deeds)`);
 const firm = E.FIRM_KINDS.reduce((a, k) => a + T.value[k], 0);
-check(Math.abs(T.value.syndicator - E.SYNDICATOR_SHARE * T.stock) < 1e-6 * T.stock,
+check(Math.abs(T.value.syndicator - E.syndicatorShare() * T.stock) < 1e-6 * T.stock,
   `town: syndicators hold ${(100 * T.value.syndicator / T.stock).toFixed(2)}% of the stock (firms ${(100 * firm / T.stock).toFixed(1)}%)`);
 
 const w = Object.fromEntries(E.FIRM_KINDS.map((k) => [k, T.deeds[k]]));
 let sums = true;
 for (let n = 0; n <= 150; n++) { const s = E.apportion(n, w); if (Object.values(s).reduce((a, x) => a + x, 0) !== n) sums = false; }
 check(sums, "largest-remainder seats sum to the count, for 0 to 150 seats");
-const N = E.cbpFirms(g.econ.population, E.builderTarget(E.openingTrade(g.econ)));
+const N = E.cbpFirms(g.econ.population, g.builderFirms ? E.openingBuilders(g.econ) : 0);
 const seats = E.apportion(N, w);
 const SEATS = { reit_listed: 2, reit_nontraded: 0, pension_sma: 2, core_open_end: 1, value_add_fund: 1, cross_border: 0, syndicator: 2, private_operator: 7 };
 check(N === 15 && E.FIRM_KINDS.every((k) => seats[k] === SEATS[k]),

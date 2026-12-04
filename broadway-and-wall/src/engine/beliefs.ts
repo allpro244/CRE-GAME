@@ -96,6 +96,10 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
  * over its own floor (actions.ts OWNER_ROOM) are all read from.
  */
 export const VALUATION_SD = 0.06;
+/** An owner's room over its own floor (see actions.ts). Defined here, beside
+ * the error it is read from, because the worker bundles' import cycle runs
+ * actions.ts before this module could be read from it. */
+export const OWNER_ROOM = Math.sqrt(3) * VALUATION_SD;
 
 /** The house shop a firm works with: stable for its life, no RNG. */
 export function shopOf(s: GameState, id: string): string {

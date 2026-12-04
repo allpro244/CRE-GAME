@@ -62,7 +62,8 @@ import { developmentProForma, marketConstructionQuote, underwritingEcon, constru
 import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { why } from "./why";
 import { beliefOf } from "./beliefs";
-import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE } from "./tax";
+import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } from "./tax";
+import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth } from "./holderFloor";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
@@ -924,7 +925,7 @@ export function canCarryAnother(s: GameState, parcels: ParcelTable, r: Rival): b
  * taken, a rescued frame added to the taker while the dead sponsor kept it.
  * Strip it from whoever has it, pay them if there is a price, then record it.
  */
-export function transferDeed(s: GameState, bbl: string, to: Rival, price: number, deal = true) {
+export function transferDeed(s: GameState, bbl: string, to: Rival, price: number, deal = true, rec?: ParcelRecord | null) {
   // THE HOLD CLOCK GOES WITH A COMPANY (`deal` false, no price): see below.
   let since: number | undefined;
   for (const r of s.rivals ?? []) {
@@ -932,7 +933,7 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
     if (!deal && price <= 0) since ??= r.heldSince?.[bbl] ?? r.bornM;
     // A deed that moves at a price is a sale like any other (firmSells: the
     // gain taxed, the loan paid, the costs and the partners settled).
-    if (price > 0) { firmSells(s, r, bbl, price, rk(to)); continue; }
+    if (price > 0) { firmSells(s, r, bbl, price, rk(to), rec); continue; }
     r.bbls = r.bbls.filter((b) => b !== bbl);
     takeJv(r, bbl);
     // The paper goes with the deed. Leaving a stale extension record behind
@@ -1179,7 +1180,7 @@ export function claimJob(
     noteDeployed(best, cash0 - best.cash);
   }
   best.basis = Math.round((best.basis ?? 0) + land);
-  transferDeed(s, bbl, best, land);
+  transferDeed(s, bbl, best, land, true, resolveRec(parcels, s, bbl));
   const job = (s.cityJobs ?? []).find((j) => j.bbl === bbl);
   if (job) {
     job.firmId = best.id;
@@ -1243,7 +1244,7 @@ export function claimJob(
       job.spent = (job.spent ?? 0) + rest;
     }
     const paid = siteFromCheque + fromEquity + own;
-    const to = ownerSells(s, bbl, paid + lent, rk(best), lent > 0 ? { cp: `bank:${job!.lender}`, amt: lent } : undefined);
+    const to = ownerSells(s, parcels, bbl, paid + lent, rk(best), lent > 0 ? { cp: `bank:${job!.lender}`, amt: lent } : undefined);
     mleg(s, rk(best), "cash", -paid, "purchase", to);
   }
   poachForBuildToSuit(s, parcels, best, rec, use === "mixed" ? "retail" : use, sf, deliverM);
@@ -4371,7 +4372,7 @@ function tickLandBankSales(s: GameState, parcels: ParcelTable, r: Rival) {
     const round = landBidRound(s, parcels, rec, { bbl, ask: Math.max(1, wait) });
     const top = round.bids.find((b) => paramsOf(b.r).build > 0);
     if (!top) continue;
-    const reserve = Math.round((wait + gainsTaxOn(r, wait) + streetSaleCost(wait, s)) / 1000) * 1000;
+    const reserve = Math.round((wait + gainsTaxOn(s, r, bbl, rec, wait) + streetSaleCost(wait, s)) / 1000) * 1000;
     if (!(top.max > reserve)) continue;
     const ask = Math.round(top.max / 1000) * 1000;
     const whyId = why(s, {
@@ -4417,21 +4418,51 @@ function basisShare(r: Rival): number {
  * $1,684.1M difference being exactly this tax — the modelled proceeds were 50%
  * high, and 224 of the 843 sales that "covered the hole" settled short of it.
  * That is one quantity with two answers, and this is the one answer.
+ *
+ * THE LAW A PRIVATE HOLDER SELLS UNDER (step 5 PR11; holderFloor.ts). It was a
+ * flat 25% of the price over the building's share of the book, whoever the
+ * firm was. Now the firm is taxed as what it is (holderFloor.ts
+ * firmTaxStatus, read off its kind of money): a pension account, a REIT and a
+ * closed-end fund pay nothing at the entity; a family's or an operator's LLC
+ * passes the gain to people, the depreciation it took at the recapture rate
+ * and the rest at the year's capital-gains rate, with the net investment
+ * income tax from 2013; a corporation pays its rate on all of it (35% to
+ * 2017, 21% from 2018). The gain is the price less the cost of selling
+ * (streetSaleCost) over the ADJUSTED basis: the building's share of the book
+ * (basisShare — the book is aggregate) less the depreciation taken on it,
+ * straight line on the building's share of that cost (tax.ts
+ * depreciableBasis) over the class's life [S: §168(c)], for the years since
+ * the deed last traded on the record (holderFloor.ts lastSale), or since the
+ * firm was founded if it never has. A deed with no record has no building to
+ * depreciate. No RNG.
  */
-export function gainsTaxOn(r: Rival, price: number): number {
-  return Math.round(Math.max(0, price - basisShare(r)) * 0.25);
+export function gainsTaxOn(s: GameState, r: Rival, bbl: string, rec: ParcelRecord | null | undefined, price: number): number {
+  const rates = gainRates(firmTaxStatus(r), yearOfMonth(s.month));
+  if (!(rates.a1 > 0) && !(rates.a2 > 0)) return 0;
+  const cost = basisShare(r);
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
+  const x = Math.max(0, price) * (1 - c);
+  let D = 0;
+  if (rec && rec.class !== "land" && rec.bldgArea > 0 && cost > 0) {
+    const sale = lastSale(s, bbl);
+    const fromM = sale ? sale.m : (r.mind?.foundedM ?? r.bornM ?? 0);
+    const years = Math.max(0, (s.month - fromM) / 12);
+    D = depreciableBasis(rec, s.econ, cost, Math.max(0, price)) * Math.min(1, years / deprLifeYrs(rec.class));
+  }
+  return Math.round(taxOnGain(x - (cost - D), D, rates));
 }
 
 /**
  * TAX ON A GAIN, the way the player pays it — and charged.
  *
  * The street used to compound capital gains tax-free for a hundred years while
- * the player paid on every disposal. Charged at the same rate the player pays.
+ * the player paid on every disposal. Charged at what `gainsTaxOn` predicts, to
+ * the dollar: the decision and the settlement read one number.
  * Call it BEFORE the deed comes off `r.bbls`; see basisShare.
  */
-export function gainsTax(r: Rival, price: number): number {
+export function gainsTax(s: GameState, r: Rival, bbl: string, rec: ParcelRecord | null | undefined, price: number): number {
   const share = basisShare(r);
-  const tax = gainsTaxOn(r, price);
+  const tax = gainsTaxOn(s, r, bbl, rec, price);
   r.basis = Math.max(0, Math.round((r.basis ?? 0) - share));
   r.taxPaid = (r.taxPaid ?? 0) + tax;
   return tax;
@@ -4488,17 +4519,25 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
   if (!taker) return;
   // at the ask when a builder meets it; the best bid once it has sat a year (or has no live listing)
   if (ask > 0 && top < ask && !longUnsold) return;
-  const price = Math.round((ask > 0 && top >= ask ? ask : top) / 1000) * 1000;
-  if (!(price > 0)) return;
-  {
+  // A FRAME ITS TAKER ALREADY HOLDS: it bought the deed off the receiver's
+  // list (a distress sale), and the job stayed orphaned under the dead
+  // sponsor. It paid for the site and the steel at that sale; it restarts
+  // what it owns. It used to pay the price again, to itself: transferDeed
+  // skips the buyer, so the cash left its account and reached nobody
+  // (test/money-audit.mjs NETTING, seed 11: rival:r13~rival:r13, $1,206,000
+  // on the step 5 PR10 tree, $444,000 on PR11's).
+  const owns = taker.bbls.includes(j.bbl);
+  const price = owns ? 0 : Math.round((ask > 0 && top >= ask ? ask : top) / 1000) * 1000;
+  if (!owns && !(price > 0)) return;
+  if (!owns) {
     let payTo = deedOwnerKey(s, j.bbl);
-    if (payTo === "x:owner") payTo = ownerSells(s, j.bbl, price, rk(taker));
+    if (payTo === "x:owner") payTo = ownerSells(s, parcels, j.bbl, price, rk(taker));
     mleg(s, rk(taker), "cash", -price, "purchase", payTo);
+    taker.cash -= price;
+    noteDeployed(taker, price);
+    taker.basis = Math.round((taker.basis ?? 0) + price);
+    transferDeed(s, j.bbl, taker, price, true, recJ);
   }
-  taker.cash -= price;
-  noteDeployed(taker, price);
-  taker.basis = Math.round((taker.basis ?? 0) + price);
-  transferDeed(s, j.bbl, taker, price);
   const was = (s.rivals ?? []).find((x) => x.id === j.firmId);
   j.orphaned = false;
   if (was) mleg(s, rk(was), "debt", -(j.debt ?? 0), "assumed", rk(taker));
@@ -4518,7 +4557,8 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
   const rec = resolveRec(parcels, s, j.bbl);
   s.news.unshift({
     q: s.month, kind: "event",
-    text: `${taker.name} bought the stalled project at ${rec?.address ?? j.bbl} for ${money(price)}. `
+    text: (owns ? `${taker.name} restarted the stalled project it holds at ${rec?.address ?? j.bbl}. `
+      : `${taker.name} bought the stalled project at ${rec?.address ?? j.bbl} for ${money(price)}. `)
       + `Construction resumes.`,
   });
 }
@@ -5269,7 +5309,7 @@ function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: 
     // agreement it reported (+0.01% over 291 sales) was the formula compared
     // against itself — a test that cannot fail.
     const px = forcedSalePrice(s, parcels, rec, bbl, markAsset(s, r, rec, true).v);
-    const net = disposalNet(s, r, bbl, px);
+    const net = disposalNet(s, r, bbl, rec, px);
     if (!biggest || net > biggest.net) biggest = { bbl, rec, net };
     if (net >= need && (!pick || net < pick.net)) pick = { bbl, rec, net };
   }
@@ -5760,7 +5800,7 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     const onTape = s.listings.some((l) => l.bbl === bbl);
     const held = r.balloonSale?.[bbl];
     if (onTape && (held !== undefined ? s.month < held + 8 : ext === undefined || s.month < ext + 8)) continue;   // on the market; the desk waits
-    if (!onTape && held === undefined && disposalNet(s, r, bbl, forcedSalePrice(s, parcels, rec, bbl, v)) > 0) {
+    if (!onTape && held === undefined && disposalNet(s, r, bbl, rec, forcedSalePrice(s, parcels, rec, bbl, v)) > 0) {
       listUnderDuress(s, parcels, r, bbl, rec);
       setExtended(r, bbl, s.month + 6);
       (r.balloonSale ??= {})[bbl] = s.month;
@@ -7398,14 +7438,14 @@ export function rivalBuys(
   // A PRIVATE OWNER IS PAID AT THE CLOSING (streetLoans.ts ownerSells): the
   // price reaches its account and its note is paid off out of it.
   let payeeKey = payee ?? sellerKey(s, rec.bbl, seller);
-  if (payeeKey === "x:owner") payeeKey = ownerSells(s, rec.bbl, price, rk(best));
+  if (payeeKey === "x:owner") payeeKey = ownerSells(s, parcels, rec.bbl, price, rk(best));
   if (seller) {
     // The tax is struck while the building is still one of theirs — see
     // basisShare. Taking the deed off first made the remaining book one
     // building smaller and the estimated basis in the building that just sold
     // correspondingly larger, so the street was under-taxed on every disposal
     // by exactly the amount that made the decision and the settlement disagree.
-    firmSells(s, seller, rec.bbl, price, rk(best));
+    firmSells(s, seller, rec.bbl, price, rk(best), rec);
   }
   const fin = drawFor(best);
   // The corporate line funds any equity the operating account cannot cover —
@@ -7493,8 +7533,10 @@ export function rivalBuys(
  * at a price through transferDeed paid no gains tax. Returns the seller's cash
  * from the sale.
  */
-export function firmSells(s: GameState, seller: Rival, bbl: string, price: number, buyer = "x:market"): number {
-  const tax = gainsTax(seller, price);
+export function firmSells(
+  s: GameState, seller: Rival, bbl: string, price: number, buyer = "x:market", rec?: ParcelRecord | null,
+): number {
+  const tax = gainsTax(s, seller, bbl, rec, price);
   seller.bbls = seller.bbls.filter((b) => b !== bbl);
   const jv = takeJv(seller, bbl);
   forgetDeed(seller, bbl);
@@ -7521,10 +7563,10 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
   return net - partnersOut;
 }
 
-export function sellToOutsider(s: GameState, bbl: string, price: number): boolean {
+export function sellToOutsider(s: GameState, bbl: string, price: number, rec?: ParcelRecord | null): boolean {
   const seller = (s.rivals ?? []).find((r) => r.bbls.includes(bbl));
   if (!seller) return false;
-  firmSells(s, seller, bbl, price, "x:outside");
+  firmSells(s, seller, bbl, price, "x:outside", rec);
   logFirm(s, seller, "sell", `Sold a building to money from out of town`, bbl, price);
   return true;
 }
@@ -7636,8 +7678,8 @@ export function streetSaleCost(price: number, s?: GameState): number {
   return Math.round(Math.max(0, price) * (STREET_SALE_COST + transferTaxRate(s)));
 }
 
-function disposalNet(s: GameState, r: Rival, bbl: string, px: number): number {
-  const gross = px - saleRelief(s, r, bbl, px) - gainsTaxOn(r, px) - streetSaleCost(px, s);
+function disposalNet(s: GameState, r: Rival, bbl: string, rec: ParcelRecord, px: number): number {
+  const gross = px - saleRelief(s, r, bbl, px) - gainsTaxOn(s, r, bbl, rec, px) - streetSaleCost(px, s);
   return gross - jvLpTake(r.jvs?.[bbl], gross, s.month);
 }
 

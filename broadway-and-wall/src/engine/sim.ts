@@ -1851,7 +1851,7 @@ function tickMonth(
   // month the gate reads.
   reconcileSupplyQueue(s, parcels);
   // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
-  retireFoldedLoans(s);
+  retireFoldedLoans(s, parcels);
   // THE MONTH CLOSES THE SAME WAY HOWEVER MANY MONTHS ARE RUN. Both used to
   // sit in advanceMonth only, so a Year or Skip click (advanceUntilAttention,
   // which ticks one copy in place month after month) closed its months

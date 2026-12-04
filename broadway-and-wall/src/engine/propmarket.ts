@@ -1112,7 +1112,7 @@ export function sellerTerms(
     const yrs = Math.max(0, ((row.maturityM ?? s.month) - s.month) / 12);
     if (bleed > 0 && yrs > 0) carryCost = rate > 0 ? bleed * (1 - Math.pow(1 + rate, -yrs)) / rate : bleed * yrs;
   }
-  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(r, inUse) + streetSaleCost(inUse, s);
+  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(s, r, bbl, rec, inUse) + streetSaleCost(inUse, s);
   const reserve = round(Math.max(clear, keep));
   // its patience is how far above its OWN number it chases, not above its loan
   return { reserve, ask: round(Math.max(reserve, keep * Math.max(1, paramsOf(r).patience))), inUse };

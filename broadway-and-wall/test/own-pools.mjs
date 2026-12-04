@@ -27,7 +27,8 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const M = (n) => `$${(n / 1e6).toFixed(2)}M`;
-const OWN = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
+// the engine's own table, keyed on the firm's kind of money (rivals.ts OWN_POOLS, firmMind.ts sourceOf)
+const ownOf = (r) => (r ? E.OWN_POOLS[E.sourceOf(r)] : undefined);
 const RAISE = /^(.+?) (closed its Fund \d+ at|took in|completed a share offering of|drew) \$([\d.]+)([MK])/;
 
 console.log("\nA FIRM RAISES FROM THE MONEY IT IS — core, REIT and family money, pro rata, whatever the band\n");
@@ -40,7 +41,7 @@ for (let m = 0; m < 11; m++) {
     if (n.q !== g.month || seen.has(n.text)) continue;
     seen.add(n.text);
     const x = RAISE.exec(n.text);
-    if (x) raises.push({ m: g.month, name: x[1], style: firm(x[1])?.style, amt: Number(x[3]) * (x[4] === "M" ? 1e6 : 1e3), text: n.text });
+    if (x) raises.push({ m: g.month, name: x[1], style: firm(x[1])?.style, own: ownOf(firm(x[1])), amt: Number(x[3]) * (x[4] === "M" ? 1e6 : 1e3), text: n.text });
   }
 }
 const pool = g.investorPool;
@@ -49,7 +50,7 @@ const used = (id) => pool.used?.[id] ?? 0, cap = (id) => pool.cap?.[id] ?? 0;
 console.log(`  ..    pools used in year 0: pension ${M(used("pension"))} of ${M(cap("pension"))}, endowment ${M(used("endowment"))} of ${M(cap("endowment"))}, family ${M(used("family"))} of ${M(cap("family"))}, local ${M(used("local"))} of ${M(cap("local"))}`);
 check(used("pension") + used("endowment") > 0, "the pensions' and endowments' money is raised in the opening year (it went unraised before)");
 for (const id of ["pension", "endowment", "family", "local"]) check(used(id) <= cap(id) + 1, `${id}: never more than the year's pool (${M(used(id))} of ${M(cap(id))})`);
-const own = raises.filter((r) => OWN[r.style]);
+const own = raises.filter((r) => r.own);
 check(own.length >= 3, `core, REIT and family firms raised (${own.length} raises, ${M(own.reduce((a, r) => a + r.amt, 0))})`);
 for (const r of own.slice(0, 4)) console.log(`  ..    month ${r.m}: ${r.text}`);
 check(own.every((r) => (r.style === "reit" && /share offering/.test(r.text)) || (r.style === "core" && /new commitments/.test(r.text)) || (r.style === "family" && /from the family/.test(r.text))),
@@ -59,8 +60,8 @@ const byFirm = {};
 for (const r of own) byFirm[r.name] = (byFirm[r.name] ?? 0) + r.amt;
 const instCap = cap("pension") + cap("endowment");
 const top = Object.entries(byFirm).sort((a, b) => b[1] - a[1])[0];
-check(!!top && top[1] < 0.5 * (OWN[firm(top[0])?.style]?.reduce((a, id) => a + cap(id), 0) ?? instCap) + cap("local"),
-  `pro rata: the largest raiser took ${top ? `${M(top[1])} (${top[0]})` : "nothing"}, under half of its own pools' ${M(OWN[firm(top?.[0])?.style]?.reduce((a, id) => a + cap(id), 0) ?? 0)}`);
+check(!!top && top[1] < 0.5 * (ownOf(firm(top[0]))?.reduce((a, id) => a + cap(id), 0) ?? instCap) + cap("local"),
+  `pro rata: the largest raiser took ${top ? `${M(top[1])} (${top[0]})` : "nothing"}, under half of its own pools' ${M(ownOf(firm(top?.[0]))?.reduce((a, id) => a + cap(id), 0) ?? 0)}`);
 check(Object.keys(byFirm).length >= 4, `the money is spread over the firms that are it (${Object.keys(byFirm).length} firms)`);
 const inv = E.checkInvariants(g, parcels);
 // One listing invariant fires at this month on this seed, and it is reported,

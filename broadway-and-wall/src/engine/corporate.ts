@@ -21,6 +21,7 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { hash01 } from "./competitorTraits";
+import { sourceOf } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
 import { firmSeats, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
 import { assumeBook, loanBookTouched, rowOn, syncDebt } from "./rivalDebt";
@@ -162,11 +163,13 @@ function salesToInstitutions(s: GameState) {
   }
 }
 
+/** A family firm hands over to the next generation (successions): family money, or a dynasty or preservationist profile. */
+export const familyFirm = (r: Rival) => sourceOf(r) === "family_office" || r.profile === "dynasty" || r.profile === "preservationist";
+
 function successions(s: GameState, parcels: ParcelTable) {
   for (const r of livingRivals(s)) {
     if (!r.sheet || r.stressMs || r.bbls.length < 2) continue;
-    const family = r.style === "family" || r.profile === "dynasty" || r.profile === "preservationist";
-    if (!family) continue;
+    if (!familyFirm(r)) continue;
     const since = r.genM ?? r.bornM ?? 0;
     // A GENERATION. Not a decision anybody takes and not a die: twenty-five
     // years and then up to seven more, staggered by a hash of the firm and the

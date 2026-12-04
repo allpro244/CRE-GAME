@@ -29,7 +29,7 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { ensureMinds, mindOf } from "./firmMind";
+import { ensureMinds, mindOf, sourceOf, type CapitalSource } from "./firmMind";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
@@ -3950,7 +3950,7 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     if (!(eq > 0)) continue;
     const dry = Math.max(0, freeCash(s, parcels, r)) + Math.max(0, r.uncalled ?? 0);
     if (dry >= SUCCESSOR_DRY_SHARE * (eq + Math.max(0, r.uncalled ?? 0))) continue;
-    const own = OWN_POOLS[r.style] ?? [];
+    const own = OWN_POOLS[sourceOf(r)] ?? [];
     const band = rivalBand(s, r);
     const ids = INVESTOR_TYPES.filter((t) => bandIdx(band) >= bandIdx(t.band) && !own.includes(t.id)).map((t) => t.id);
     // A FIRM THAT IS THE MONEY takes this year's allocation from every pool
@@ -4078,12 +4078,20 @@ type OwnPool = Exclude<InvestorSource, "ff">;
  * outside LPs on its record (the band ladder); a life company, a pension plan
  * or an open-end core fund is that institutional money, a listed REIT sells
  * its shares mostly to institutions, a family office invests the family's.
+ * A non-traded REIT sells its shares to individuals, not institutions, so it
+ * has no pool of its own and raises on its record like a sponsor.
+ * Keyed on the firm's kind of money (firmMind.ts sourceOf).
  * [D: investors.ts INVESTOR_TYPES labels; the roster's own descriptions,
  * rivals.ts FIRMS; S~: the NCREIF ODCE funds' investors are pension plans,
  * insurers and endowments; Nareit: listed REIT shares are mostly held by
- * institutions]
+ * institutions; S: Koijen, Shah and Van Nieuwerburgh, The Commercial Real
+ * Estate Ecosystem (CEPR DP 20053, 2025), class non-traded REITs with
+ * high-net-worth individuals as individual money]
  */
-const OWN_POOLS: Partial<Record<RivalStyle, OwnPool[]>> = { core: ["pension", "endowment"], reit: ["pension", "endowment"], family: ["family"] };
+export const OWN_POOLS: Partial<Record<CapitalSource, OwnPool[]>> = {
+  pension_sma: ["pension", "endowment"], core_open_end: ["pension", "endowment"], reit_listed: ["pension", "endowment"],
+  family_office: ["family"],
+};
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
 export const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */

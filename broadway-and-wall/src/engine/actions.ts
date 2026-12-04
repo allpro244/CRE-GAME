@@ -17,6 +17,7 @@ import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingR
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { VALUATION_SD, BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
 import { firmLimit } from "./plans";
+import { mindOf, deedHeldM, deedEndM } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
 import { buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
 import { chaseEnds, classHazard, reviewTape, standingTop } from "./firmDeals";
@@ -25,7 +26,7 @@ import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
 import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderTemper, type Holder } from "./owners";
 import { payOffDue, payOffLoan, loanLender, statedLtv, requiredDscr, noteResolved } from "./debt";
 import { originate, quote, productById, stabViewFor, recastPayment, capPremiumOn, stackPayoff, conditionOk, allInCostPct, productOpen, windowOpen, loanMin } from "./debt";
-import { takeoverDevelopment, takeoverEquityNeed, buildClimate, farMaxFor, replacementCost, MAX_FLOORS_BY_USE } from "./dev";
+import { takeoverDevelopment, takeoverEquityNeed, buildClimate, farMaxFor, replacementCost, MAX_FLOORS_BY_USE, demolitionCost } from "./dev";
 import { demandNow, isCivicLand } from "./demand";
 import { recordComp } from "./comps";
 import { cancelSupplyProject, queueSupplyProject } from "./supply";
@@ -3420,9 +3421,11 @@ export function acceptBid(
  * works from the other side of the table.
  */
 /**
- * WHO IS ASSEMBLING AROUND THIS DEED — a competitor with a real assembly drive
- * (or the ONLY-assembles rule) that owns two or more of the lots touching it.
- * The one holding the most of them.
+ * WHO IS ASSEMBLING AROUND THIS DEED — a firm whose mandate runs assemblies
+ * (mind.box.plans has "assemble": a merchant builder or a developer that
+ * holds, firmMind.ts CAPITAL) that owns two or more of the lots touching it.
+ * The one holding the most of them. (It was an Assembly trait of 70 or an
+ * ONLY-assembles rule on a trait sheet; step 10.19b.)
  */
 function holdoutAssembler(
   s: GameState, adjacency: Adjacency | null, _rec: ParcelRecord, bbl: string,
@@ -3430,14 +3433,38 @@ function holdoutAssembler(
   const nbrs = new Set(adjacency?.[bbl] ?? []);
   let best: { r: Rival; n: number } | null = null;
   for (const r of livingRivals(s)) {
-    if (!r.sheet || r.stressMs) continue;
-    if (r.sheet.assembly < 70 && !r.rules?.includes("onlyAssembles")) continue;
+    if (r.stressMs || !mindOf(s, r).box.plans.includes("assemble")) continue;
     let n = 0;
     for (const b of r.bbls) if (nbrs.has(b)) n++;
     if (n < 2) continue;
     if (!best || n > best.n) best = { r, n };
   }
   return best;
+}
+
+/**
+ * WHAT COMPLETING THE BLOCK IS WORTH TO THE ASSEMBLER (step 10.19b): its own
+ * number on the whole block with the holdout in it — the lots merged and
+ * cleared, priced on its own plans (plans.ts firmLimit), less the demolition
+ * of every building on it — less its own number on each lot it already
+ * holds there, as their owner (keep value) [D]. The assemblage gain is the
+ * most it can pay for the last lot and still be no worse off; it replaced
+ * 1.15 + 0.5 x (1 - Discipline) of appraisal [none sourced].
+ */
+function assemblageGain(s: GameState, parcels: ParcelTable, adjacency: Adjacency | null, r: Rival, rec: ParcelRecord): number {
+  const nbrs = new Set(adjacency?.[rec.bbl] ?? []);
+  let lot = rec.lotArea, demo = rec.bldgArea > 0 ? demolitionCost(rec, s) : 0, held = 0;
+  for (const b of r.bbls) {
+    if (!nbrs.has(b)) continue;
+    const p = resolveRec(parcels, s, b);
+    if (!p) continue;
+    lot += p.lotArea;
+    if (p.bldgArea > 0) demo += demolitionCost(p, s);
+    held += firmLimit(s, parcels, r, p, null, { owner: true, heldM: deedHeldM(s, r, b), endM: deedEndM(s, r, b) })?.max ?? 0;
+  }
+  const block = { ...rec, class: "land", bldgArea: 0, lotArea: lot } as ParcelRecord;
+  const whole = firmLimit(s, parcels, r, block, null)?.max ?? 0;
+  return whole - demo - held;
 }
 
 function unsolicitedBidder(
@@ -4394,23 +4421,25 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
         || (s.portfolioSale?.bbls.includes(h.bbl) ?? false);
       // THE HOLDOUT (COMPETITORS_PLAN.md §2.5). An assembler that owns lots
       // around yours is not pricing your deed — it is pricing the SITE your
-      // deed completes, and it will pay up to what its own discipline allows
-      // to finish it: 15% over appraisal for the tightest committee, 65% for
-      // one that wants the block at any price. It rings on its own clock
-      // (hashed, so no other buyer's call is moved), and if you say no it
-      // builds around you.
+      // deed completes, and it will pay up to what completing it is worth to
+      // it (assemblageGain, step 10.19b). It rings only when that is at least
+      // what your building is worth: an assembler whose block adds less than
+      // your lot's own value builds around you rather than overpay [D].
       if (rec0 && !anyLive && !s.noUnsolicited && s.month - h.boughtM > 6) {
-        const asm = holdoutAssembler(s, adjacency, rec0, h.bbl);
+        const asm0 = holdoutAssembler(s, adjacency, rec0, h.bbl);
+        const asm = asm0 && !(h.holdoutRung ?? []).includes(asm0.r.id) ? asm0 : null;
         const v = asm ? ownedHoldingValue(s, parcels, h) : 0;
-        const prem = asm ? 1.15 + 0.5 * (1 - asm.r.sheet!.discipline / 100) : 1;
-        const px = Math.round(v * prem);
+        const gain = asm ? assemblageGain(s, parcels, adjacency, asm.r, rec0) : 0;
+        // floored at the holdout's own value: below it, there is no offer
+        const px = Math.round(Math.max(v, gain));
+        const prem = v > 0 ? px / v : 1;
         // ...and it rings only if it could write the cheque it is offering.
         // ONCE, AND WHEN IT CAN PAY (2026-11-11). This was a hashed 5% coin
         // each month, so the same assembler rang again and again after a no.
         // Now it rings the first month its own cash and line clear the cheque
         // (rivalCanClose), and a firm you have turned down builds around you,
         // as the paragraph above says: it does not ring about this deed again.
-        if (asm && !(h.holdoutRung ?? []).includes(asm.r.id) && rivalCanClose(s, parcels, asm.r, rec0, px)) {
+        if (asm && gain >= v && v > 0 && rivalCanClose(s, parcels, asm.r, rec0, px)) {
           (h.holdoutRung ??= []).push(asm.r.id);
           s.lastUnsolicitedM = s.month;
           h.sale = { ask: px, listedM: s.month, unsolicited: true };

@@ -538,9 +538,42 @@ export function minEquity(s: GameState, parcels: ParcelTable | null | undefined,
 }
 /** The smallest price a firm will close on: minEquity grossed up by its target leverage. */
 export function ticketOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
+  const memo = TICKET_MEMO;
+  if (memo && memo.s === s && memo.parcels === parcels) {
+    const hit = memo.by.get(r);
+    if (hit !== undefined) return hit;
+  }
   const e = minEquity(s, parcels, r);
   const keep = 1 - mindOf(s, r).ltvTarget;
-  return e > 0 && keep > 0 ? e / keep : e;
+  const v = e > 0 && keep > 0 ? e / keep : e;
+  if (memo) {
+    if (memo.s === undefined) { memo.s = s; memo.parcels = parcels; }
+    if (memo.s === s && memo.parcels === parcels) memo.by.set(r, v);
+  }
+  return v;
+}
+
+/**
+ * EACH FIRM'S TICKET, READ ONCE WHILE THE STREET IS ONLY BEING ASKED (perf,
+ * 2026-12-04). The ticket reads the firm's whole position (positionOf: its
+ * cash, line, callable capital, held cheques and the year's bills, the
+ * lender's fresh appraisal of every balloon inside REFI_LEAD_M), and a
+ * position inside a month is worked out fresh at every ask — the month's
+ * review of the tape asked it once per listing per firm, a third of the
+ * month's time after the rebuild. Inside a pass that reads the books and
+ * writes none (propmarket.ts withRoomMemo: the tape's rooms are built before
+ * any deal closes; surveyClass: the cap survey only prices) the ticket is the
+ * same number at every listing, so it is read once per firm and remembered
+ * for the pass only, for the one state and parcel table the pass runs on;
+ * any other state is read fresh. Outside such a pass it is read fresh, as
+ * before. Nested passes share the outer memo.
+ */
+let TICKET_MEMO: { s?: GameState; parcels?: ParcelTable | null; by: Map<Rival, number> } | null = null;
+/** Run `fn` with each firm's ticket read once (TICKET_MEMO). Only for passes that write no books. */
+export function withTicketMemo<T>(fn: () => T): T {
+  const outer = TICKET_MEMO;
+  TICKET_MEMO = outer ?? { by: new Map() };
+  try { return fn(); } finally { TICKET_MEMO = outer; }
 }
 
 // ---------------------------------------------------------------- deal equity

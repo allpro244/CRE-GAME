@@ -71,7 +71,8 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
  *    town coins, the style a coined firm takes (rivals.ts maybeNewFirm,
  *    coinFirm, firmNameFromFounder). The opening town's own picks stay on
  *    "rivals".
- *  - "starts": a firm's own groundbreak (rivals.ts startOwnJob), and the
+ *  - "starts": a firm's own groundbreak (rivals.ts startOwnJob, which since step 6.16
+ *    decides starts without a draw), and the
  *    builder trade's draws in dev.ts (step 7 PR 7.01): which builder a job
  *    goes to (pickBuilderFirm, pickBuilder), the teardown survey
  *    (tickTeardowns), a look's lots and outlook (developerLook,

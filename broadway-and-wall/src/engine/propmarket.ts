@@ -41,7 +41,7 @@ import { noteApprCheck, rawMarketAppraisal } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival, RivalStyle } from "./types";
 import { CAP_PLAN_RATE } from "./types";
-import { underwrittenGrowthPct, dollarLevel, RENT_BASE, CAP_BASE, LEASE_TERM_M } from "./market";
+import { underwrittenGrowthPct, RENT_BASE, CAP_BASE, LEASE_TERM_M } from "./market";
 import {
   assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue,
   noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf,
@@ -56,12 +56,12 @@ import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
-  livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
+  livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort,
+  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker, reserveOf,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
-import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
-import { mindOf, type PlanKind } from "./firmMind";
+import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
+import { mindOf, deedEndM, deedHeldM, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -399,7 +399,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lean: firmOutlook(r),
     misShare: r.sheet ? misreadShare(r.sheet, `${r.id}:${rec.bbl}:${s.month}`) * local : 0,
     lease: st.care?.lease ?? 1,
-    ltvCap: dealLtvCap(r),
+    ltvCap: dealLtvCap(s, r),
     eqPrem,
     fileSpread: spreadAdj(r),
     builds: st.build > 0,
@@ -541,7 +541,7 @@ function roomOf(s: GameState, r: Rival): number {
 }
 
 export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: DealView, b: Pick<Bidder, "ltvCap">): number {
-  const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+  const reserve = reserveOf(s, parcels, r);
   const room = Math.max(0, roomOf(s, r));
   // a fund in its investment period calls its commitments to close (rivals.ts dealCallable)
   const avail = r.cash - contractedEquity(s, parcels, r, v.bbl) + dealCallable(s, r) + room - reserve;
@@ -844,7 +844,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
     if (!lim) continue;
     const { max, uw } = lim;
-    const b = { ltvCap: dealLtvCap(r) };
+    const b = { ltvCap: dealLtvCap(s, r) };
     const afford = affordable(s, parcels, r, view, b);
     // A FIRM BIDS ITS OWN NUMBER, OR WHAT IT CAN FUND AT A PRICE THE SELLER
     // TAKES — NEVER ITS BANK BALANCE (owner, 2026-11-27, playtest F7). The bid
@@ -876,7 +876,6 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // its paper, does not get a term sheet and does not bid (rivalBuys).
     const debt = Math.min(view.debtA, b.ltvCap) * bid;
     const aumAfter = (r.aum ?? 0) + bid;
-    const cushion = disciplineCushion(r);
     // WHAT IT DRAWS ON ITS LINE TO CLOSE IS DEBT TOO (2026-11-20). The equity
     // the account and a capital call do not cover comes off the corporate line
     // (`affordable`), and the closing counts that draw against the firm's own
@@ -886,10 +885,14 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // houses with a 20-27% target ended their first year at 55-65% on line
     // draws, and by month 24 nineteen of forty firms had shelved their plans
     // to pay debt down — selling, not buying.
-    const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+    const reserve = reserveOf(s, parcels, r);
     const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, parcels, r, rec.bbl)));
     const draw = Math.max(0, short - callForShort(s, r, short));
-    if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > paramsOf(r).maxLtv - cushion) continue;
+    // its mandate's ceiling (step 6.13: mind.ltvMax, no cushion under it), and
+    // no debt-financed bid while its book is over it
+    const ceiling = ltvCeiling(s, r);
+    if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > ceiling) continue;
+    if (debt + draw > 0 && (r.aum ?? 0) > 0 && r.debt / r.aum! > ceiling) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
     bids.push({ r, max, bid, uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
   } });
@@ -1079,16 +1082,27 @@ export type SaleWhy = "duress" | "forced" | "voluntary";
  *   voluntary  it sells only at what the building is worth to it to keep, plus
  *              the gains tax a sale crystallises and the cost of selling —
  *              and lists that at its own patience (how far above it it chases).
+ *
+ * `keeping` narrows what keeping means: a fund in its extension (rivals.ts
+ * windDown, step 6.11) keeps a building only on its income, until the
+ * extension's end, and then sells at a forced seller's price.
  */
 export function sellerTerms(
-  s: GameState, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition,
+  s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition, keeping?: PlanOpts,
 ): { reserve: number; ask: number; inUse: number } {
   const view = dealView(s, rec, bbl, Math.max(1, mark), grade);
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one
-  // number and hold at another.
-  const inUse = view ? firmLimit(s, undefined, r, rec, view, { owner: true })?.max ?? mark : mark;
+  // number and hold at another. On the town's parcels, so a mandate that
+  // converts prices converting what it owns, as it would a building it bid
+  // for (it was asked with no parcels, so an owner's number never carried
+  // the conversion; step 6.06, D5). On the owner's own clock (step 6.06,
+  // D4): the hold it has left, inside the term of the fund that bought the
+  // deed, not a fresh hold on its newest fund.
+  const inUse = view
+    ? firmLimit(s, parcels, r, rec, view, { heldM: deedHeldM(s, r, bbl), endM: deedEndM(s, r, bbl), ...keeping, owner: true })?.max ?? mark
+    : mark;
   const payoff = rowOn(s, r, bbl)?.balance ?? 0;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   // the loan's payoff, grossed up for the cost of selling — or, on a loan the
@@ -1240,6 +1254,23 @@ export function listingReserve(li: Pick<Listing, "ask" | "reserve" | "distress" 
   if (li.reserve !== undefined) return li.reserve;
   const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
   return li.ask * (lenderSale ? 0.88 : 0.92);
+}
+
+/**
+ * A VOLUNTARY SELLER AT ITS FLOOR (step 6.09). A firm's voluntary listing whose
+ * ask already stands at its reserve: the ask comes toward the room's best bid
+ * a round at a time and never under the reserve, so here it can come no
+ * further. When a round fails with the ask here, the market has answered and
+ * the seller withdraws (actions.ts tickListingAbsorption), as a willing seller
+ * whose broker brings nothing at its price does, rather than sitting out the
+ * rest of its LISTING_TERM_M. Compelled listings (fund life, merchant,
+ * deleverage, receivers) are not voluntary and run to their term. The ask is
+ * quoted to the $1,000, so at its floor it is the reserve or the reserve so
+ * rounded [M].
+ */
+export function voluntaryAtReserve(li: Pick<Listing, "ask" | "reserve" | "reason" | "sellerId">): boolean {
+  if (li.sellerId === undefined || li.reason !== "voluntary" || li.reserve === undefined) return false;
+  return li.ask <= Math.max(li.reserve, Math.round(li.reserve / 1000) * 1000);
 }
 
 // ---------------------------------------------------------------- the tape
@@ -2123,12 +2154,12 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
       const m = v ? firmLimit(s, parcels, r, recs[i], v, { room: rooms[i] })?.max ?? 0 : landMaxPrice(s, r, recs[i], rooms[i]);
       if (!(m > 0)) { ok = false; break; }
       max += m;
-      if (v) debtShare += Math.min(v.debtA, dealLtvCap(r)) * m;
+      if (v) debtShare += Math.min(v.debtA, dealLtvCap(s, r)) * m;
     }
     if (!ok || !(max > 0)) continue;
     const bid = Math.round(shadedBid(max, n) / 1000) * 1000;
     const debt = bid * (debtShare / max);
-    const reserve = Math.max(1_000_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+    const reserve = reserveOf(s, parcels, r);
     const room = Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0));
     if (bid * (1 + BUY_CLOSING) - debt > r.cash - contractedEquity(s, parcels, r) + dealCallable(s, r) + room - reserve) continue;
     out.push({ r, max, bid });
@@ -2392,7 +2423,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     if (!boxAdmits(s, parcels, r, rec)) continue;
     const max = landMaxPrice(s, r, rec, shared);
     if (!(max > 0)) continue;
-    const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+    const reserve = reserveOf(s, parcels, r);
     const room$ = Math.max(0, roomOf(s, r));
     const avail = r.cash - contractedEquity(s, parcels, r, rec.bbl) + room$ - reserve;
     if (!(avail > 0)) continue;

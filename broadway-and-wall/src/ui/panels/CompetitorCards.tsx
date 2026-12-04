@@ -446,7 +446,8 @@ export function FirmMindCard({ r }: { r: Rival }) {
       </div>
       {Number.isFinite(pos.teamRoom) && (
         <div>
-          The people its plan calls for: {pos.team.acq} in acquisitions ({+pos.team.N.toFixed(1)} closings a year, {pos.team.slots} deals at once, {pos.team.L} opportunities looked at a month) · {plural(pos.team.am, "asset manager")} <span className="dim">(a plan: its deals are still counted the old way, above)</span>
+          Its team: {pos.staff.acq} in acquisitions ({+pos.staff.N.toFixed(1)} closings a year, {pos.staff.slots} deals at once, {pos.staff.L} opportunities looked at a month), staffed {monthLabel(pos.staff.sizedM)} · {plural(pos.team.am, "asset manager")}
+          {pos.team.acq !== pos.staff.acq && <span className="dim"> · its plan now calls for {pos.team.acq} in acquisitions; it staffs in January or at a fund close</span>}
         </div>
       )}
       {pos.deadlines.filter((d) => d.kind !== "maturity" || (d.gap ?? 0) > 0).slice(0, 3).map((d, i) => <div key={i} className="dim">{deadlineText(d, parcels)}</div>)}

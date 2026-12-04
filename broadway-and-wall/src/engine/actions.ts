@@ -15,7 +15,7 @@ import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, f
 import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
-import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, affordable, landMaxPrice } from "./propmarket";
+import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, affordable, landMaxPrice, voluntaryAtReserve } from "./propmarket";
 import { firmLimit } from "./plans";
 import { mindOf } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
@@ -2977,7 +2977,7 @@ function walkAwayToday(
   if (!view) return null;
   // its best plan's value, re-run on today's market (plans.ts firmLimit) — the number its bid came from
   const max = firmLimit(s, parcels, r, rec, view)?.max ?? 0;
-  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(r) });
+  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(s, r) });
   return { walk: Math.round(Math.max(0, Math.min(max, afford)) / 1000) * 1000, canClose, purse: afford < max };
 }
 
@@ -4870,6 +4870,10 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
           // does not cut its ask on it.
           if (li.listedM !== undefined && s.month - li.listedM < PREMARKET_M) { survivors.push(li); continue; }
           noteRoundFailed(s, parcels, rec, li, round);
+          // THE MARKET HAS ANSWERED (step 6.09): a voluntary seller whose ask
+          // already stood at its reserve withdraws the listing (propmarket.ts
+          // voluntaryAtReserve). Not with you across the table or a final called.
+          if (!talk && !fin && voluntaryAtReserve(li)) continue;
           survivors.push(top && !talk && !fin
             ? { ...li, ask: Math.round(Math.max(listingReserve(li), li.ask * 0.95, top.bid * 1.04) / 1000) * 1000 }
             : li);
@@ -4885,6 +4889,7 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
         if (signed) { px = fin!.px!; winner = signed; }
         else if (!top || at < reserve) {
           noteLandRoundFailed(s, rec, li, lr);
+          if (!talk && !fin && voluntaryAtReserve(li)) continue;   // the market has answered (step 6.09)
           survivors.push(top && !talk && !fin
             ? { ...li, ask: Math.round(Math.max(listingReserve(li), li.ask * 0.95, top.bid * 1.04) / 1000) * 1000 }
             : li);

@@ -1286,7 +1286,7 @@ function startAdaptiveReuseUncapped(
   // not judge the deal; the firm does). This refused any conversion under the
   // merchant's 17% (hurdleRatio < 1) — a rule a ground-up start never had,
   // asked of nobody but the player. The rival converter (rivals.ts
-  // tickRivalConversions) keeps its own bar as its own decision; the money
+  // reviewOwnSites, step 6.17) keeps its own bar as its own decision: its plan library's convert value at its own margin; the money
   // tests below still apply to everyone.
   // THE PURSE THAT OWNS THE DEED pays for its conversion, the same rule as a
   // ground-up start: a fund deed draws on the vehicle (and only while it is

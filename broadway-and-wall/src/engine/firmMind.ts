@@ -274,7 +274,7 @@ const PROFILE_CLASSES: Partial<Record<string, BuiltClass[]>> = {
   slumlord: ["multifamily", "retail"],
 };
 /** An insurer or a pension fund by name is a separate account, not a commingled fund. */
-const SMA_NAME = /\b(Mutual|Life|Assurance|Pension|Insurance|Employees)\b/;
+export const SMA_NAME = /\b(Mutual|Life|Assurance|Pension|Insurance|Employees)\b/;
 
 // ---------------------------------------------------------------- founding
 

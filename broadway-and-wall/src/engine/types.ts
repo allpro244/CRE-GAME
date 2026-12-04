@@ -1274,7 +1274,13 @@ export interface Listing {
   askFactor?: number;
   distress?: boolean;  // motivated seller — priced under appraisal, goes fast
   /** Why ordinary product reached the tape; makes turnover legible. "maturity": a firm selling ahead of a balloon it cannot refinance or pay (rivals.ts maturityWindow). */
-  reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage" | "maturity";
+  reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage" | "maturity"
+    /** step 8 (holderEvents.ts): heirs or partners selling to fund a buyout, a partnership wound up, a trust ended */
+    | "buyout" | "windup" | "trust"
+    /** step 8: an owner's annual review cleared its reserve (8.05); a principal retiring (8.19); a divorce's equitable distribution (8.21) */
+    | "review" | "retire" | "divorce"
+    /** step 8 8.24: an institution brings its real-estate allocation back to its policy target (holderAlloc.ts) */
+    | "rebalance";
   // A SITE WITH A FRAME ON IT. The sponsor could not finish, the receiver is
   // clearing it, and whoever buys inherits the steel that is already up and
   // the bill for the rest. Buying one starts a development at that progress
@@ -4531,6 +4537,10 @@ export interface GameState {
   dryHist?: number[];
   /** The firms and builders living once the opening pipeline was seeded: the base of the street's firm ceiling (rivals.ts firmCeiling, noteFirmLive0). Absent on older saves (base 100). */
   firmLive0?: number;
+  /** The register's mix of holder kinds by tier, read at the opening's economy (owners.ts registerMix, step 8 8.23). Absent on older saves (read at the loaded economy, then frozen at the next month). */
+  registerMix?: Record<string, number[]>;
+  /** Each register institution's liquid book at its last allocation review: the equity index then, its size, and its deeds at their appraisals (holderAlloc.ts, step 8 8.24). */
+  holderAlloc?: Record<string, { eq: number; other: number; book: Record<string, number> }>;
   /**
    * Deeds the player sold to an anonymous buyer, keyed to the month they
    * changed hands. `holderOf` salts its draw with it so the register names a
@@ -4943,6 +4953,31 @@ export interface GameState {
    * twice. See tickHolders.
    */
   holderExit?: Record<string, number>;
+  /**
+   * THE PREMIUM A PURCHASE REVEALED (step 8 8.04, holderFloor.ts
+   * revealPremium): by deed, the holder that bought it, the premium its keep
+   * reads on it from then on, the month and price, and whether it overpaid.
+   */
+  holderPrem?: Record<string, import("./holderFloor").RevealedPremium>;
+  /**
+   * A STREET DEED'S CONDITION WHERE WORK SET ONE (step 8 8.20, value.ts
+   * streetCondIdx): the index left (`q`) and the month (`m`). Written by a
+   * holder's repositioning and by a firm's sale of a building it repositioned
+   * (step 6.19); read by gradeOf for any deed no live firm holds.
+   */
+  deedCond?: Record<string, { q: number; m: number }>;
+  /** A holder's repositioning under way, by deed: the index it delivers, the month it is done, its cost and whose (step 8 8.20). */
+  deedWorks?: Record<string, { q: number; doneM: number; cost: number; holderId: string }>;
+  /** The month the register's holdings were read for what holding them reveals (step 8 8.05, holderFloor.ts revealHolding): once, at the opening or an older save's first month. */
+  holdRevealM?: number;
+  /**
+   * THE ANCHOR OF THE HOLDERS' LIVES (step 8, holderLife.ts): the month every
+   * principal on the register is known alive at. 0 for a game begun since
+   * lives existed; the load month for an older save (no backlog of deaths).
+   */
+  lifeAnchorM?: number;
+  /** What events have changed on a holder's line (its generation, the events applied). Absent until one does (8.08 on). */
+  holderLife?: Record<string, import("./holderLife").HolderLifeState>;
   /**
    * Exits the street has heard about but the executors have not filed yet —
    * the rumor runs ahead of the listings by a few months, and a player who
@@ -6614,6 +6649,10 @@ export interface StreetLoan {
   whyId?: number;
   /** The share the named desk holds; the rest is participated out of town (see CityLoan.share). */
   share?: number;
+  /** The month its owner read the takeout in the maturity window (streetLoans.ts maturityReviews, step 8 8.13), once a term. */
+  leadM?: number;
+  /** The takeout gap that read found (balance less the most a desk with room would write), kept in the holder's reserve until the balloon. */
+  gap?: number;
 }
 
 export interface Workout {

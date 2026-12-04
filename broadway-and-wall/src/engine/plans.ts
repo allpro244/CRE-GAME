@@ -984,6 +984,31 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   return out.sort((a, b) => b.value - a.value);
 }
 
+/**
+ * A PRIVATE HOLDER'S OWN PLANS (competitor rebuild step 8, design D3): the
+ * same library a firm prices with, run on the holder's kind of money
+ * (firmMind.ts CAPITAL, mapped by holderLife.ts holderMind) and its own place
+ * in that row (its founded premium and leverage). A holder is an owner, so
+ * holding is always open to it (the owner clause), and its plans are its
+ * row's income plans and repositioning: a family or a fund that already owns
+ * a building keeps it let or puts it right; it does not buy sites or build.
+ * It reads the street's view of rents and caps (no forecast of its own, no
+ * outlook) and has no file of its own at the desk. Read only: nothing in the
+ * month calls it yet (8.03); K_h is its best plan's value.
+ */
+export interface HolderMindView { capital: FirmMind["capital"]; premiumPp: number; ltvTarget: number; ltvMax: number; plans: PlanKind[] }
+export function holderPlanValues(s: GameState, parcels: ParcelTable | undefined, holderId: string, hm: HolderMindView, rec: ParcelRecord, view?: DealView | null): PlanValue[] {
+  const row = capitalRow(hm.capital);
+  const mind: FirmMind = {
+    v: 1, capital: hm.capital, basis: row.basis, premiumPp: hm.premiumPp, ltvTarget: hm.ltvTarget, ltvMax: hm.ltvMax,
+    holdYears: null, horizon: { kind: "indefinite" }, build: "none",
+    box: { classes: null, land: "never", plans: hm.plans.slice(), worn: true },
+    edge: { buildCost: 1, leaseMonths: 1, leaseRent: 1 }, outlook: { optimism: 0, extrapolation: 0 }, people: [], foundedM: 0,
+  };
+  const r = { id: `holder:${holderId}`, name: holderId, mind, quirks: [] } as unknown as Rival;
+  return planValues(s, parcels, r, rec, view, { owner: true });
+}
+
 /** The firm's best plan for a building, or null when its mandate has none. */
 export function bestPlan(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, view?: DealView | null, o?: PlanOpts): PlanValue | null {
   return planValues(s, parcels, r, rec, view, o)[0] ?? null;

@@ -463,7 +463,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         if (r) {
           r.bbls = r.bbls.filter((b) => b !== n.bbl);
           noteLost(s, r, n.bbl);
-          forgetDeed(r, n.bbl);
+          forgetDeed(r, n.bbl, s);
           dropDeed(s, r, n.bbl, "foreclosed");       // the debt went with the deed
           r.cash += surplus;           // the law hands the wiped borrower the rest
           mleg(s, rk(r), "cash", surplus, "foreclosureSurplus", "x:auction");
@@ -633,7 +633,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       if (r) {
         r.bbls = r.bbls.filter((b) => b !== lot.bbl);
         noteLost(s, r, lot.bbl);
-        forgetDeed(r, lot.bbl);
+        forgetDeed(r, lot.bbl, s);
         dropDeed(s, r, lot.bbl, "foreclosed");
         r.cash += Math.max(0, paid - lot.debt);
         mleg(s, rk(r), "cash", Math.max(0, paid - lot.debt), "foreclosureSurplus", "x:auction");
@@ -659,7 +659,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       if (r) {
         r.bbls = r.bbls.filter((b) => b !== lot.bbl);
         noteLost(s, r, lot.bbl);
-        forgetDeed(r, lot.bbl);
+        forgetDeed(r, lot.bbl, s);
         dropDeed(s, r, lot.bbl, "foreclosed");
         r.cash += Math.max(0, paid - lot.debt);
         mleg(s, rk(r), "cash", Math.max(0, paid - lot.debt), "foreclosureSurplus", "x:auction");
@@ -682,7 +682,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         if (f && r) {
           r.bbls = r.bbls.filter((b) => b !== lot.bbl);
           noteLost(s, r, lot.bbl);
-          forgetDeed(r, lot.bbl);
+          forgetDeed(r, lot.bbl, s);
           dropDeed(s, r, lot.bbl, "foreclosed");
           s.bankFcls = s.bankFcls!.filter((x) => x.bbl !== lot.bbl);
           const lst = Math.round(lot.est * rrange(s, 0.78, 0.9) / 1000) * 1000;

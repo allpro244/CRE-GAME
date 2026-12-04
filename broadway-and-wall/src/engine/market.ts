@@ -87,9 +87,10 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
  *    (sim.ts tickHolders), so every change in how many calls firms made
  *    re-rolled which holders sold.
  *  - "reach": which door a firm's desk knocks on (offmarket.ts).
- *  - "holders" (step 8, 8.01): every draw a private register holder's
- *    selling still makes (tickHolders and the listing terms in sim.ts), so
- *    the holder rules step 8 brings in re-roll that stream alone.
+ *  - "holders" (step 8, 8.01): the private register holders' exit dice and
+ *    listing terms, moved here so step 8's holder rules re-rolled that
+ *    stream alone. Since 8.12 nothing draws on it (the dice are gone); it
+ *    stays in the list so a save's streams keep one shape.
  */
 export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov",
   "roster", "starts", "calls", "reach", "holders"];

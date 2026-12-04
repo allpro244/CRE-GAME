@@ -27,7 +27,7 @@ import { rivalEquity } from "@/engine/standing";
 import { distressTally } from "@/engine/history";
 import { movesOf, streetMoves } from "@/engine/firmLog";
 import { allOwners } from "@/engine/ownership";
-import { holdersLikelyToSell } from "@/engine/owners";
+import { holdersUnderPressure } from "@/engine/holderLife";
 import { labelOf } from "@/engine/storyline";
 import { capitalLabel } from "@/engine/firmMind";
 import { firmName, firmShort } from "@/engine/firm";
@@ -622,7 +622,7 @@ function CityPlayersList() {
   const [view, setView] = useState<PV>("firms");
   const firms = useMemo(() => firmRows(game, parcels), [game, parcels]);
   const owners = useMemo(() => derive(game, "next.city.owners", () => {
-    const likely = new Set(holdersLikelyToSell(game, parcels).map((x) => x.h.id));
+    const likely = new Set(holdersUnderPressure(game, parcels).map((x) => x.h.id));
     return allOwners(game, parcels).map((o): OwnerRow => {
       let area = 0;
       for (const b of o.book) area += resolveRec(parcels, game, b)?.bldgArea ?? 0;

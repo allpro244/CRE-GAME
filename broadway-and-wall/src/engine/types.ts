@@ -3553,7 +3553,7 @@ export interface Rival {
   retiredM?: number;
   /** The competitor that bought this firm whole (COMPETITORS_PLAN.md #25). */
   takenOverBy?: string;
-  /** The competitor this firm is feuding with (quirk). */
+  /** Old saves only: the competitor it was feuding with. Nothing reads it since step 10.18a; stripped on load with the old fields. */
   feud?: string;
   /**
    * LP CAPITAL COMMITTED AND NOT YET CALLED — the young fund's cushion.

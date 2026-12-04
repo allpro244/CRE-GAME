@@ -2239,15 +2239,6 @@ function kindNames(s: GameState, kind: FirmKind, n: number, used: Set<string>): 
  * Called once by `newGame`, after the map has reconciled its demand.
  */
 export function settleOpeningLeverage(s: GameState, parcels: ParcelTable) {
-  // Every feud needs somebody on the other side: the nearest firm of the same
-  // style, or failing that any other, by hash.
-  for (const r of s.rivals ?? []) {
-    if (!r.quirks?.includes("feuding") || r.feud) continue;
-    const others = (s.rivals ?? []).filter((x) => x !== r);
-    const same = others.filter((x) => x.style === r.style);
-    const pool = same.length ? same : others;
-    if (pool.length) r.feud = pool[Math.floor(hash01(`${s.seed}:feud:${r.id}`) * pool.length)].id;
-  }
   for (const r of s.rivals ?? []) {
     if (!r.sheet || !r.bbls.length) continue;
     const m = markRival(s, parcels, r);
@@ -2332,24 +2323,6 @@ export function gradeOf(s: GameState, rec: ParcelRecord): Condition {
  * there are only three things that ever happen between two principals: you
  * traded, they beat you, or you insulted them.
  */
-/**
- * WHAT THIS FIRM HOLDS AGAINST YOU (COMPETITORS_PLAN.md §5) — positive is a
- * grudge, negative is goodwill. Beats count double, insults once, closed deals
- * pay some of it back. It fades with time, slower for a firm with a long
- * memory (Grudge memory), and a firm with a short one barely keeps score.
- */
-export function grudgeOf(s: GameState, r: Rival): number {
-  const t = s.street?.[r.id];
-  if (!t) return 0;
-  const memory = sheetOf(r).grudge;
-  const raw = (t.beats * 2 + t.insults) * (memory / 50) - t.deals * 1.5;
-  const fade = Math.exp(-Math.max(0, s.month - t.lastM) / (12 + memory * 0.6));
-  return raw * fade;
-}
-
-/** A grudge deep enough that the firm will not sell to you at all (the earned rule). */
-export const NEVER_SELLS_TO_YOU = 6;
-
 export function tie(s: GameState, firmId: string) {
   s.street = s.street ?? {};
   s.street[firmId] = s.street[firmId] ?? { deals: 0, beats: 0, insults: 0, lastM: s.month };
@@ -2582,9 +2555,6 @@ export function fitOf(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelR
   if (!r.sheet) return 1;
   const book = bookOf(s, parcels, r);
   const land = rec.class === "land" || !rec.bldgArea;
-  // FEUDING (a quirk): it bids where the firm it is fighting already owns.
-  const foe = r.feud ? (s.rivals ?? []).find((x) => x.id === r.feud && x.failedM === undefined) : undefined;
-  const feud = foe && bookOf(s, parcels, foe).byDistrict.has(rec.district) ? 1.25 : 1;
   // COPYCAT (a quirk): capital follows visible success. A copycat leans into
   // the districts where your book is — two or more of your buildings, in a
   // year your net worth rose — because that is where somebody is making money.
@@ -2592,7 +2562,7 @@ export function fitOf(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelR
   // THE PLAN (strategy.ts): focus on its thesis's class and district, the
   // block an assembler is buying toward, or nothing while it pays down debt.
   const plan = thesisFit(r, { cls: land ? "land" : rec.class, district: rec.district, block: rec.block, distress });
-  return plan * feud * copy * siteFit(r.sheet, r.rules, r.quirks, {
+  return plan * copy * siteFit(r.sheet, r.rules, r.quirks, {
     cls: land ? "land" : rec.class,
     loc: Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100)),
     sf: land ? rec.lotArea : rec.bldgArea,
@@ -4460,8 +4430,6 @@ function maybeNewFirm(s: GameState) {
     if (founder) born.style = style;
     born.home = parentFirm?.home;
     if (heritage.length) born.heritage = heritage;
-    // A spinout knows its parent's book and bids against it (§3.1, #28).
-    if (parentFirm) { born.feud = parentFirm.id; if (!born.quirks?.includes("feuding")) (born.quirks ??= []).push("feuding"); }
     born.targetLtv = Math.min(born.targetLtv, +(paramsOf(born).maxLtv * 0.9).toFixed(2));
     const inst = equity - (from.local ?? 0);
     const savers = Math.round(from.savers);
@@ -8150,14 +8118,11 @@ export function rivalBuys(
     // A firm with a sheet reads location through its own Prime/Edge appetite
     // inside `fit`; the legacy roster keeps the shared pull toward demand.
     const locFit = r.sheet ? fit : 0.55 + 0.90 * loc;
-    // A GRUDGE (§5): a firm that holds one leans into a listing you are
-    // already talking about — inside its own price discipline, never past it.
-    const spite = s.talks?.[rec.bbl] && r.sheet ? 1 + Math.min(1, Math.max(0, grudgeOf(s, r)) * 0.12) : 1;
     const share = streetAum > 0 ? Math.max(0, r.aum ?? 0) / streetAum : 0;
     const mandate = 1 / (1 + (share / 0.15) ** 2);
     // THE LOT NEXT DOOR IS WORTH MORE TO THE BUILDER WHO OWNS THIS ONE.
     const assembling = builds && adjoinsOwnDirt(s, parcels, r, rec.bbl) ? 1.8 : 1;
-    const w = st.appetite * Math.max(0.05, cyc) * spite * deployPressure(s, r) * mandate * assembling
+    const w = st.appetite * Math.max(0.05, cyc) * deployPressure(s, r) * mandate * assembling
       // squared: a vulture is not a little keener on a receiver's ticket, it
       // is the room's first call (Distress 90: ~5x a firm at 30).
       * (isDistress ? st.distressBias * st.distressBias : 1)

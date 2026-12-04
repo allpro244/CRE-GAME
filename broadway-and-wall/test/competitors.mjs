@@ -460,7 +460,7 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
     const sum = (r) => Object.values(g.cityLoans ?? {}).filter((x) => x.obligorId === r.id).reduce((a, x) => a + x.balance, 0) + (r.lineBal ?? 0);
     ok("each branch owes exactly its own loans", Math.abs(sum(twin) - twin.debt) <= 2 && Math.abs(sum(fam) - fam.debt) <= 2
       && Object.values(g.cityLoans ?? {}).every((x) => x.obligorId !== twin.id || twin.bbls.includes(x.bbl)));
-    ok("and the two branches are feuding", twin.feud === fam.id && fam.feud === twin.id);
+    ok("and neither keeps a feud (step 10.18a)", twin.feud === undefined && fam.feud === undefined);
   }
 }
 

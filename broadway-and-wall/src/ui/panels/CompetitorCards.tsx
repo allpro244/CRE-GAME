@@ -198,7 +198,6 @@ export function FirmPage({ r }: { r: Rival }) {
     const k = rec && rec.bldgArea ? rec.class : "land";
     counts[k] = (counts[k] ?? 0) + 1;
   }
-  const feud = r.feud ? game.rivals.find((x) => x.id === r.feud) : undefined;
   const tie = game.street?.[r.id];
   return (
     <div style={{ marginBottom: 10 }}>
@@ -216,7 +215,6 @@ export function FirmPage({ r }: { r: Rival }) {
         <div style={{ flex: 1, minWidth: 260 }}>
           <div className="dim" style={{ fontSize: 12, marginBottom: 4 }}>
             Since {born}{r.home && parcels ? ` · home turf ${districtName(parcels, r.home)}` : ""}
-            {feud ? ` · feuding with ${feud.name}` : ""}
             {tie ? ` · with you: ${tie.deals} deal${tie.deals === 1 ? "" : "s"}${tie.beats ? `, beat you ${tie.beats}×` : ""}${tie.insults ? `, insulted ${tie.insults}×` : ""}` : ""}
           </div>
           <FirmMindCard r={r} />

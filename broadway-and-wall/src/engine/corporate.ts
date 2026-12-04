@@ -189,14 +189,13 @@ function successions(s: GameState, parcels: ParcelTable) {
       const twin: Rival = {
         id, name, style: r.style, cash, debt: 0, bbls: [], targetLtv: r.targetLtv, bornM: s.month, basis: 0,
         sheet: { ...sh, leverage: Math.min(100, sh.leverage + 8), discipline: Math.max(1, sh.discipline - 8) },
-        rules: [...(r.rules ?? [])], quirks: [...new Set([...(r.quirks ?? []), "feuding" as const])], profile: r.profile,
-        home: r.home, feud: r.id, spawnedFrom: { firmId: r.id, firmName: r.name }, genM: s.month,
+        rules: [...(r.rules ?? [])], quirks: [...(r.quirks ?? [])], profile: r.profile,
+        home: r.home, spawnedFrom: { firmId: r.id, firmName: r.name }, genM: s.month,
       };
       s.rivals.push(twin);
       r.cash -= cash;
       mleg(s, rk(r), "cash", -cash, "split", rk(twin));
       mleg(s, rk(twin), "cash", cash, "split", rk(r));
-      r.feud = id;
       for (const b of half) {
         const row = rowOn(s, r, b);
         if (row) {    // the mortgage goes with its building

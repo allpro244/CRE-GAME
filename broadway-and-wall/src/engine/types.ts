@@ -4875,6 +4875,15 @@ export interface GameState {
    * reads on it from then on, the month and price, and whether it overpaid.
    */
   holderPrem?: Record<string, import("./holderFloor").RevealedPremium>;
+  /**
+   * A STREET DEED'S CONDITION WHERE WORK SET ONE (step 8 8.20, value.ts
+   * streetCondIdx): the index left (`q`) and the month (`m`). Written by a
+   * holder's repositioning and by a firm's sale of a building it repositioned
+   * (step 6.19); read by gradeOf for any deed no live firm holds.
+   */
+  deedCond?: Record<string, { q: number; m: number }>;
+  /** A holder's repositioning under way, by deed: the index it delivers, the month it is done, its cost and whose (step 8 8.20). */
+  deedWorks?: Record<string, { q: number; doneM: number; cost: number; holderId: string }>;
   /** The month the register's holdings were read for what holding them reveals (step 8 8.05, holderFloor.ts revealHolding): once, at the opening or an older save's first month. */
   holdRevealM?: number;
   /**

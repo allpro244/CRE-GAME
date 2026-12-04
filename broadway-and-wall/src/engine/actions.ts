@@ -10,7 +10,7 @@ import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds } from "./ac
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { streetCondIdx, liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
@@ -465,6 +465,9 @@ function executePurchaseUncapped(
   // A DEAL IS A RELATIONSHIP. You closed with a name, they got paid, and both
   // of you will remember it the next time either of you picks up the phone.
   { const seller = ownerOf(s, bbl); if (seller) tie(next, seller.id).deals++; }
+  // the street's record of the deed's condition is yours now, on the holding (step 8 8.20)
+  if (next.deedCond?.[bbl]) delete next.deedCond[bbl];
+  if (next.deedWorks?.[bbl]) delete next.deedWorks[bbl];
   const holding: Holding = {
     bbl,
     boughtM: next.month,
@@ -474,7 +477,8 @@ function executePurchaseUncapped(
     condition: gradeOf(s, rec),
     // The bricks, as a number, from the day the deed moves — the age of the
     // building plus what the last owner did about it. From here it is on you.
-    condIdx: initialCondIdx(rec, next.month, gradeOf(s, rec)),
+    // (a street deed some work left in its grade carries that work's index: step 8 8.20)
+    condIdx: (() => { const q = ownerOf(s, bbl) ? null : streetCondIdx(s, rec); return q !== null && condGrade(q) === gradeOf(s, rec) ? q : initialCondIdx(rec, next.month, gradeOf(s, rec)); })(),
     // IT CLOSES ON THE HOUSE POLICY. A principal decides how they run buildings
     // once; a building that needs different treatment gets it on the panel.
     service: s.opsPolicy?.service ?? 0,

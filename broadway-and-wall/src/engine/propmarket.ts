@@ -37,7 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
-import { noteApprCheck, rawMarketAppraisal } from "./value";
+import { noteApprCheck, rawMarketAppraisal, streetCondition, streetCondIdx } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival, RivalStyle } from "./types";
 import { CAP_PLAN_RATE } from "./types";
@@ -278,9 +278,11 @@ export function dealView(
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(pRef > 0)) return null;
   const e = s.econ;
   const li = s.listings?.find((l) => l.bbl === bbl);
-  const c = li?.cond ?? cond ?? initialCondition(rec);
-  // the building as it stands — the same reading the appraiser takes (marketAppraisal)
-  const qSeen = li?.condIdx ?? condIdx ?? s.holdings?.[bbl]?.condIdx ?? initialCondIdx(rec, s.month, c);
+  const c = li?.cond ?? cond ?? streetCondition(s, rec);
+  // the building as it stands — the same reading the appraiser takes (marketAppraisal);
+  // a street deed some work left in this grade, on that work's index (step 8 8.20)
+  const qStreet = streetCondIdx(s, rec);
+  const qSeen = li?.condIdx ?? condIdx ?? s.holdings?.[bbl]?.condIdx ?? (qStreet !== null && condGrade(qStreet) === c ? qStreet : initialCondIdx(rec, s.month, c));
   // ON THE COURTHOUSE STEPS THE BUYER SEES ONLY THE OUTSIDE (2026-11-11). A
   // foreclosure sells as-is: no access to inspect, no estoppels, no rent roll,
   // cash at the hammer. So a bidder there underwrites the worst the building

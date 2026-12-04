@@ -451,7 +451,7 @@ export function takeDeed(s: GameState, parcels: ParcelTable, n: Note, how: "fore
   if (r) {
     r.bbls = r.bbls.filter((b) => b !== n.bbl);
     noteLost(s, r, n.bbl);
-    forgetDeed(r, n.bbl);
+    forgetDeed(r, n.bbl, s);
     dropDeed(s, r, n.bbl, "foreclosed");   // the debt went with the deed
   }
   clearRivalClaims(s, n.bbl);
@@ -644,7 +644,7 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
         const price = Math.round(Math.min(top.bid, Math.max(rn.face + 1000, room[1]?.bid ?? 0)));
         from.bbls = from.bbls.filter((b) => b !== rn.bbl);
         noteLost(s, from, rn.bbl);
-        forgetDeed(from, rn.bbl);
+        forgetDeed(from, rn.bbl, s);
         dropDeed(s, from, rn.bbl, "foreclosed");
         top.r.cash -= price;
         mleg(s, rk(top.r), "cash", -rn.face, "foreclosurePurchase", rk(to));
@@ -671,7 +671,7 @@ function takeRivalNotes(s: GameState, parcels: ParcelTable) {
     }
     from.bbls = from.bbls.filter((b) => b !== rn.bbl);
     noteLost(s, from, rn.bbl);
-    forgetDeed(from, rn.bbl);
+    forgetDeed(from, rn.bbl, s);
     dropDeed(s, from, rn.bbl, "foreclosed");
     to.bbls.push(rn.bbl);
     // Taking title through the paper is still taking title today — see the

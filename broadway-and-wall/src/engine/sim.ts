@@ -4,12 +4,12 @@
 // Historical name `advanceQuarter` is kept as an alias: the tick has always
 // been monthly; the name was a lie that trained the wrong instinct.
 import { ensureMinds } from "./firmMind";
-import { ensureHolderLives, livesOf } from "./holderLife";
+import { ensureHolderLives, livesOf, holderKeepPlan } from "./holderLife";
 import { distressTally } from "./history";
 import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
-import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn } from "./types";
+import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE } from "./market";
 import { assetValue, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
 import { recordComp, tickLandComps } from "./comps";
@@ -45,7 +45,7 @@ import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDeprecia
 import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
-import { forgetPlanViews } from "./plans";
+import { forgetPlanViews, repositionWork } from "./plans";
 import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, LISTING_TERM_M, CONTRACT_CLOSE_M, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, ensureTeams } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
@@ -682,6 +682,15 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // a death in the family, an LLC member's) or its maturity window
   // (streetLoans.ts maturityReviews) calls a review now, whatever the date.
   const evReview = eventReviews(s, parcels);
+  // A HOLDER'S WORKS DELIVER the month they are done (8.20): the deed's
+  // condition is the work's from then, on the street's record.
+  for (const bbl in s.deedWorks ?? {}) {
+    const w = s.deedWorks![bbl];
+    if (s.month < w.doneM) continue;
+    delete s.deedWorks![bbl];
+    const rec = resolveRec(parcels, s, bbl);
+    if (rec) (s.deedCond ??= {})[bbl] = { q: Math.min(condCeiling(rec, s.month), w.q), m: s.month };
+  }
   // ONCE, BEFORE THE FIRST REVIEW: what each private holder's holding of a
   // building reveals about its premium (holderFloor.ts revealHolding).
   if (s.holdRevealM === undefined) {
@@ -733,7 +742,11 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     // the street meets the listing at the next review of the tape. (A review
     // has no outside offer in hand, so the reserve is the floor, L* = F.)
     const fl = holderFloorOn(s, parcels, rec, bbl, value);
-    if (!fl || value < fl.reserve) continue;
+    if (!fl || value < fl.reserve) {
+      // ...AND AN OWNER THAT KEEPS IT DECIDES WHAT TO DO WITH IT (8.20)
+      if (age === 0) holderWorks(s, parcels, holder, rec, bbl, value);
+      continue;
+    }
     // THE ASK is the seller's anchor (anchoredAsk, propmarket.ts: loss
     // aversion on what it paid — Genesove & Mayer), never under its reserve.
     // It runs the listing agreement's term (step 8 8.02) from the month the
@@ -780,6 +793,40 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
  * (holderEvents.ts) list on their own dates and terms. The "land" channel
  * has no consumers left.
  */
+/**
+ * A KEEPER'S WORKS (step 8 8.20, design D20). An owner whose review keeps a
+ * building that has worn below standard (gradeOf worn or obsolete — the
+ * plant a property condition assessment flags) asks what its best plan for
+ * it is on its own mind (holderLife.ts holderKeepPlan, plans.ts through the
+ * holder adapter); where that is to reposition it, it commissions the work
+ * planValues priced: the deferred maintenance, then each programme the plant
+ * can take, at the programmes' own costs (plans.ts repositionWork, dev.ts
+ * programCost), one after another. Its proprietors put the money in (it
+ * keeps no war chest: 8.07's sweep) and the contractors are paid; the
+ * condition is the work's when it is done (s.deedCond), and it ages from
+ * there. A firm's own works are rivals.ts's (step 6.19); the record is the
+ * deed's, so it goes with a sale either way. No RNG.
+ */
+function holderWorks(s: GameState, parcels: ParcelTable, h: { id: string; name: string }, rec: ParcelRecord, bbl: string, value: number) {
+  if (s.deedWorks?.[bbl]) return;
+  const g = gradeOf(s, rec);
+  if (g !== "worn" && g !== "obsolete") return;
+  const view = dealView(s, rec, bbl, value, g);
+  if (!view) return;
+  const holder = holderOf(s, parcels, bbl);
+  if (!holder || holder.id !== h.id) return;
+  const best = holderKeepPlan(s, parcels, holder, rec, view, bbl);
+  if (!best || best.plan !== "reposition") return;
+  const w = repositionWork(s, rec, view.condIdx, view.catchUp);
+  const spend = Math.round(w.spend);
+  if (!(spend > 0) || !(w.q > view.condIdx)) return;
+  const k = `holder:${h.id}`;
+  mleg(s, k, "cash", spend, "ownerFunds", "x:proprietors");
+  mleg(s, k, "cash", -spend, "capex", "x:contractors");
+  (s.deedWorks ??= {})[bbl] = { q: w.q, doneM: s.month + Math.max(1, w.months), cost: spend, holderId: h.id };
+  s.news.unshift({ q: s.month, kind: "info", bbl, text: `${h.name} is repositioning ${rec.address}: ${money(spend)} of work, done in ${Math.max(1, w.months)} months.` });
+}
+
 /**
  * WHEN AN OWNER REVIEWS A DEED (a lot, 8.17; a building, 8.05): the anniversary of its basis month — the
  * month it last traded, else the month its holder's basis was set

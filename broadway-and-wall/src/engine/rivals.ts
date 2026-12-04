@@ -44,7 +44,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, type RngChannel } from "./market";
-import { mergedTouched, DEV_MARGIN, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal } from "./value";
+import { mergedTouched, DEV_MARGIN, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
@@ -693,7 +693,7 @@ export function tickRivalAssembly(s: GameState, parcels: ParcelTable, adjacency:
       mleg(s, rk(r), "cash", -cost, "assembly", "x:costs");
       r.bbls = r.bbls.filter((b) => !children.includes(b));
       for (const c of children) {
-        forgetDeed(r, c);
+        forgetDeed(r, c, s);
         const k = kids.get(parent) ?? [];
         k.push(c, ...(kids.get(c) ?? []));
         kids.set(parent, k);
@@ -943,7 +943,7 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
     // The paper goes with the deed. Leaving a stale extension record behind
     // meant that if the same firm ever bought the same corner back, its first
     // month of ownership arrived with an expired forbearance already on file.
-    forgetDeed(r, bbl);
+    forgetDeed(r, bbl, s);
     // A deed that moves for nothing still takes its loan off the old owner's
     // record (rivalDebt.settleSale) — the debt it secured stays owed, on the line.
     settleSale(s, r, bbl, 0);
@@ -2431,7 +2431,8 @@ function condNow(s: GameState, r: Rival, rec: ParcelRecord, own: { q: number; c0
  */
 export function gradeOf(s: GameState, rec: ParcelRecord): Condition {
   const r = ownerOf(s, rec.bbl);
-  return r && r.failedM === undefined ? assetGrade(r, rec) : initialCondition(rec);
+  // a deed no live firm runs is in the condition the last work on it left, aged since (step 8 8.20), else its age's
+  return r && r.failedM === undefined ? assetGrade(r, rec) : streetCondition(s, rec);
 }
 
 /**
@@ -2937,7 +2938,7 @@ export function tickRivalRetirements(s: GameState, _parcels: ParcelTable) {
     (s.retiredHolders ??= []).push(holder);
     for (const b of r.bbls) {
       (s.deedHolder ??= {})[b] = { id, m: s.month };
-      forgetDeed(r, b);
+      forgetDeed(r, b, s);
     }
     const n = r.bbls.length;
     mleg(s, rk(r), "cash", -r.debt, "repay", "bank:*");
@@ -5364,7 +5365,12 @@ const clearExtended = (r: Rival, bbl: string) => { if (r.extendedTo) delete r.ex
  * left the ninth to be written wrong later; this is the call all of them make
  * now.
  */
-export function forgetDeed(r: Rival, bbl: string) {
+export function forgetDeed(r: Rival, bbl: string, s?: GameState) {
+  // THE WORK GOES WITH THE DEED (step 8 8.20): a building the firm repositioned
+  // leaves in the condition its book kept it in, on the street's record
+  // (s.deedCond); one it did not leaves the record as it was.
+  const own = r.cond?.[bbl];
+  if (s && own) (s.deedCond ??= {})[bbl] = { q: Math.max(0.20, own.q + (r.condIdx ?? own.c0) - own.c0), m: s.month };
   // A deed that leaves without a sale paying the investors (foreclosure, a
   // deed in lieu, a receiver) takes their equity with it. The sale paths
   // settle them first — see takeJv.
@@ -5391,7 +5397,7 @@ export function clearRivalClaims(s: GameState, bbl: string): void {
   for (const r of s.rivals ?? []) {
     if (!r.bbls.includes(bbl)) continue;
     r.bbls = r.bbls.filter((b) => b !== bbl);
-    forgetDeed(r, bbl);
+    forgetDeed(r, bbl, s);
   }
 }
 
@@ -6205,7 +6211,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   milestone(s, r, surplus ? `Lost ${worst.rec.address} to foreclosure (${desk})` : `Handed ${worst.rec.address} back to ${desk}`);
 
   r.bbls = r.bbls.filter((b) => b !== worst!.bbl);
-  forgetDeed(r, worst.bbl);
+  forgetDeed(r, worst.bbl, s);
   // The book shrinks with it. Basis is aggregate, so it comes off by the share
   // this building was — the same estimate `gainsTax` makes on a sale.
   const basis = r.basis ?? 0;
@@ -8812,7 +8818,7 @@ export function firmSells(
   const tax = gainsTax(s, seller, bbl, rec, price);
   seller.bbls = seller.bbls.filter((b) => b !== bbl);
   const jv = takeJv(seller, bbl);
-  forgetDeed(seller, bbl);
+  forgetDeed(seller, bbl, s);
   const desk = moneyProbe.on ? s.cityLoans?.[bbl]?.lender ?? seller.lineBank : undefined;
   const relief = settleSale(s, seller, bbl, price);
   const costs = streetSaleCost(price, s);

@@ -1349,10 +1349,14 @@ export interface Listing {
   /** A bank-owned listing: what the desk booked the building at when it charged off the rest (its ask that day), the loss it charged, and its share of the note — the sale is trued up against them (lenders.ts settleReoSale). */
   reoBook?: number; reoLoss?: number; reoShare?: number;
   /**
-   * THE SELLER'S RESERVATION where the seller is a named firm (propmarket.ts
-   * sellerTerms): the least it takes, from its own situation — the loan it
-   * must clear, the tax a sale crystallises, what the building is worth to it
-   * to keep. Never shown; a bid under it does not close.
+   * THE SELLER'S RESERVATION: the least it takes, from its own situation —
+   * a named firm's terms (propmarket.ts sellerTerms: the loan it must clear,
+   * the tax a sale crystallises, what the building is worth to it to keep), a
+   * private holder's floor, a lender's recovery on its claim, 0 for a seller
+   * under duress. Every creator stamps it (step 5 P1; propmarket.ts
+   * listingReserve has no fallback); optional only for old saves, which
+   * save.ts migrateListingReserves stamps on load. Never shown; a bid under
+   * it does not close.
    */
   reserve?: number;
   /**
@@ -1361,6 +1365,12 @@ export interface Listing {
    * holder's keep moves with the market.
    */
   holder?: string;
+  /**
+   * THE SELLER'S OWN CLOCK (step 5 12e; firmDeals.ts sellerDeadline): set when
+   * an estate's tax due date or a closed-end fund's end came before the
+   * listing's term and cut `expiresM` to it. Absent: the listing's term.
+   */
+  clock?: "estate" | "fund";
   /** The cause-ledger event that put it on the market (why.ts). */
   whyId?: number;
 }
@@ -1776,6 +1786,12 @@ export interface Approach {
    * closed with `countered` and stays closed.
    */
   named?: boolean;
+  /**
+   * A private holder on the register pricing on its own floor (step 5 12d):
+   * it took the call with no refusal coin and never ends the talk for a low
+   * number — the firm's rule (ownerAnswersCall). Absent: the old path.
+   */
+  holds?: true;
   inbound?: boolean;   // they called you, not the other way round
   /** How this conversation opened. Absent on saves written before it existed. */
   mode?: "ask" | "offer";
@@ -3720,8 +3736,6 @@ export interface Rival {
   callAcc?: number;
   /** Month this fund rang the player unprompted for a slice of their book (portfolio.ts); it rings once. */
   rangPlayerM?: number;
-  /** Private holders who will not take this firm's call before the month given — a lowball they remember. */
-  coldHolders?: Record<string, number>;
   cash: number;
   debt: number;
   bbls: string[];        // what they own
@@ -6003,16 +6017,25 @@ export interface Negotiation {
   clock: "listing" | "estate" | "fund" | "receiver" | "owner";
   /** the posted opening ask */
   A0: number;
-  /** append-only */
+  /** a talk with the player on a side: append-only. A firm's talk: each side's standing offer only (§39; firmDeals.ts postStanding). */
   offers: NegOffer[];
   state: "open" | "psa" | "closed" | "sold-elsewhere" | "expired" | "walked";
+  /**
+   * PUBLIC: why a talk ended other than by sale or expiry: a firm's walk
+   * ("past-limit" at its horizon, "pursuit" when deals with more surplus took
+   * its places or its cash), or the seller's situation (the deed listed, an
+   * estate opened).
+   */
+  why?: "past-limit" | "pursuit" | "situation";
   psa?: { price: number; deposit: number; signedM: number; closeByM: number; consentByM?: number };
   /**
    * PRIVATE: the seller's floor, walk-away and target, and a firm buyer's
    * limit and horizon. Recomputed every month; kept only for the audit tests.
    * negotiation.ts negView never shows it.
    */
-  priv?: { F: number; L: number; G: number; W?: number; Tb?: number; rho?: number };
+  priv?: { F: number; L: number; G: number; W?: number; Tb?: number; rho?: number; /** a firm buyer's opening */ b0?: number };
+  /** a quiet firm-to-firm sale (via "quiet"): why the seller must sell, and its cause-ledger event, for the listing if the talk falls through (rivals.ts listForcedExit) */
+  exit?: { reason: Listing["reason"]; whyId?: number };
 }
 
 export interface Talks {

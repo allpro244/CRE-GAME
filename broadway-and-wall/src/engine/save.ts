@@ -5,6 +5,7 @@ import { moveFundCash } from "./types";
 import { ensureLeasingPlan, starterPlan } from "./leasing";
 import { describeSetup } from "./setup";
 import { shortIndexOf, ensureStreams } from "./market";
+import { migrateNegs } from "./acquire";
 import { packHouseholdsForSave, unpackHouseholds } from "./households";
 import { refreshHorizon } from "./firmMind";
 
@@ -282,6 +283,23 @@ function migrateLegacyMandateDials(state: GameState): void {
  * per-firm charter, the period answers, the firm books and the match history —
  * is dropped; those firms carry on as the scripted firms they always fell back to.
  */
+/**
+ * A LISTING IN FLIGHT KEEPS THE FLOOR IT WAS LISTED ON (step 5 P1). Every
+ * listing now stamps its seller's reserve when it is written, and the tape's
+ * fallback (92% of the ask, 88% on a lender's sale) is gone from
+ * propmarket.ts listingReserve. A save from before carries listings that
+ * stamped none; each is stamped once with the floor it was priced on that
+ * day, so a seller already on the tape is not turned into one that takes any
+ * bid by the upgrade [K: the old rule, applied only to old tickets].
+ */
+function migrateListingReserves(state: GameState): void {
+  for (const li of state.listings ?? []) {
+    if (li.reserve !== undefined) continue;
+    const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
+    li.reserve = Math.round(li.ask * (lenderSale ? 0.88 : 0.92));
+  }
+}
+
 function migrateDropJev(state: GameState): void {
   const raw = state as GameState & { jev?: unknown; jevBooks?: unknown; jevHistory?: unknown };
   delete raw.jev;
@@ -386,6 +404,8 @@ export function migrateSaveState(state: GameState): GameState {
   // ending the investment period read as the fund's end) reads right from
   // the first look, not from the first month played.
   for (const r of state.rivals ?? []) if (r.mind?.horizon.kind === "closed_end") refreshHorizon(state, r);
+  // a firm's talk with an owner has no deadline (T = Infinity), which JSON writes as null (step 5 PR12a)
+  migrateNegs(state);
   // Floorplate inventory (LEASING_OVERHAUL Phase 1): Tenant.floorLo/floorHi
   // and Holding.blocks are optional. Old saves stamp lazily on first
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by
@@ -395,6 +415,7 @@ export function migrateSaveState(state: GameState): GameState {
   migratePlanRows(state);
   migrateFloatingBench(state);
   migrateDropJev(state);
+  migrateListingReserves(state);
   migrateDropVacancyNorm(state);
   migrateFundPay(state);
   migrateFundDeployment(state);   // before the overdraft move, which reads `flows` as the save left it

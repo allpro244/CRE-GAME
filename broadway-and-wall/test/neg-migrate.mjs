@@ -74,5 +74,26 @@ check(t.negs?.[id(a)]?.state === "open" && t.talks[a.bbl].maxRounds === t.talks[
 const back = E.migrateSaveState ? E.migrateSaveState(structuredClone(s1)) : structuredClone(s1);
 check(JSON.stringify((back.s ?? back).negs) === JSON.stringify(s1.negs), "a saved negotiation loads as it was saved");
 
+// a firm's talk with an owner who was approached has no deadline (T =
+// Infinity, step 5 PR12a), which an exported save (JSON) writes as null; and
+// the firms' cold-holder memory is gone with the insult it remembered
+{
+  const j = structuredClone(g);
+  const firm = j.rivals[0];
+  const nid = E.negId(a.bbl, { k: "firm", id: firm.id });
+  const T = JSON.parse(JSON.stringify({ T: Infinity })).T;
+  j.negs = { [nid]: { id: nid, bbl: a.bbl, via: "approach", buyer: { k: "firm", id: firm.id }, seller: { k: "holder", id: "h" },
+    openedM: j.month, t0: j.month, T, clock: "owner", A0: 0, offers: [{ m: j.month, by: "buyer", price: 1000 }], state: "open" } };
+  firm.coldHolders = { h: j.month + 30 };
+  check(T === null, "JSON writes an open-ended clock as null");
+  const m1 = E.migrateSaveState(j);
+  const s2 = m1.s ?? m1;
+  check(s2.negs[nid].T === Infinity, "a firm's approach comes back with no deadline, not expired at its first month");
+  check(!("coldHolders" in s2.rivals[0]), "a firm's cold-holder memory is stripped on load");
+  const once = JSON.stringify(s2.negs);
+  const m2 = E.migrateSaveState(s2);
+  check(JSON.stringify((m2.s ?? m2).negs) === once, "migrating twice changes nothing");
+}
+
 if (bad) { console.log(`\nneg-migrate: ${bad} FAILED`); process.exit(1); }
 console.log("\nneg-migrate: all clear");

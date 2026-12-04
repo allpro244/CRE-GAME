@@ -183,7 +183,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   }
 
   // ------------------------------------------------- 4/5. plan and headroom
-  const rounds = pick.map((d) => ({ d, rd: E.bidRound(g, P, d.rec, { bbl: d.rec.bbl, ask: d.ask, raw: true }) }));
+  const rounds = pick.map((d) => ({ d, rd: E.bidRound(g, P, d.rec, { bbl: d.rec.bbl, ask: d.ask }) }));
   for (const { d, rd } of rounds) {
     if (!rd.bids.length) continue;
     ALL.plans.rooms++;
@@ -193,19 +193,19 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       const inc0 = E.valueTo(g.econ, d.v, { ...b, builds: false }, E.beliefSignals(g, bd.r)).V;
       const land = b.builds && d.v.land >= inc0;
       if (land) { ALL.plans.landFloor++; onLand++; } else ALL.plans.income++;
-      ALL.gaps.b.push({ gap: E.walkOf(bd) / bd.bid - 1, style: bd.r.style, n: rd.bids.length, kind: d.kind });
+      ALL.gaps.b.push({ gap: E.firmW(bd) / bd.bid - 1, style: bd.r.style, n: rd.bids.length, kind: d.kind });
     }
     if (onLand === rd.bids.length && rd.bids.length > 1) ALL.plans.allLand++;
     ALL.plans.distinct.push(new Set(rd.bids.map((b) => Math.round(b.bid / 1000))).size / rd.bids.length);
-    // after best and final (finalRound, the player's own sale): the leader's room left
+    // after best and final (deadlineRound, the player's own sale): the leader's room left
     if (rd.bids.length) {
-      const xs = rd.bids.map((b) => ({ b, price: b.bid, walk: E.walkOf(b), dropped: false }));
-      const lead = E.finalRound(xs, 3).find((x) => !x.dropped);
+      const xs = rd.bids.map((b) => ({ b, price: b.bid, walk: E.firmW(b), dropped: false }));
+      const lead = E.deadlineRound(xs, 3).find((x) => !x.dropped);
       if (lead) (ALL.postFinal ??= []).push(lead.walk / lead.price - 1);
     }
     // today's counter rule, on the top bid and on every bid
     rd.bids.forEach((bd, i) => {
-      const walk = E.walkOf(bd);
+      const walk = E.firmW(bd);
       for (const up of [0.01, 0.03, 0.05, 0.10, 0.20]) {
         const px = bd.bid * (1 + up), lim = Math.max(bd.bid, walk);
         for (const key of i === 0 ? ["top", "all"] : ["all"]) {
@@ -217,8 +217,8 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   }
   for (const d of lots) {
     let rd;
-    try { rd = E.landBidRound(g, P, d.rec, { bbl: d.rec.bbl, ask: d.ask }, true); } catch { continue; }
-    for (const bd of rd.bids) ALL.gaps.l.push({ gap: E.walkOf(bd) / bd.bid - 1, style: bd.r.style, n: rd.bids.length, kind: "lot" });
+    try { rd = E.landBidRound(g, P, d.rec, { bbl: d.rec.bbl, ask: d.ask }); } catch { continue; }
+    for (const bd of rd.bids) ALL.gaps.l.push({ gap: E.firmW(bd) / bd.bid - 1, style: bd.r.style, n: rd.bids.length, kind: "lot" });
   }
 
   // ------------------------------------------------------------ 6. holders
@@ -306,7 +306,7 @@ if (ALL.gaps.b.length) {
   for (const x of ALL.gaps.b) (byK[x.kind] ??= []).push(x.gap);
   say(`  buildings by kind: ${Object.entries(byK).map(([k, v]) => `${k} ${v.length} (med ${pct(q(v, 0.5))})`).join(" · ")}`);
 }
-say(`after best and final (finalRound) the leader's walk-away over its price: median ${pct(q(ALL.postFinal ?? [], 0.5))} · p75 ${pct(q(ALL.postFinal ?? [], 0.75))} · at 0: ${pct((ALL.postFinal ?? []).filter((x) => x <= 0.0005).length / Math.max(1, (ALL.postFinal ?? []).length))} of ${(ALL.postFinal ?? []).length} rooms`);
+say(`after best and final (deadlineRound) the leader's walk-away over its price: median ${pct(q(ALL.postFinal ?? [], 0.5))} · p75 ${pct(q(ALL.postFinal ?? [], 0.75))} · at 0: ${pct((ALL.postFinal ?? []).filter((x) => x <= 0.0005).length / Math.max(1, (ALL.postFinal ?? []).length))} of ${(ALL.postFinal ?? []).length} rooms`);
 say(`today's counter rule (counterBid) on the top bid of each room — share of answers:`);
 say(`| counter over the bid | top bid: accept / "final" / walk | any bid: accept / "final" / walk |`);
 say(`|---|---|---|`);

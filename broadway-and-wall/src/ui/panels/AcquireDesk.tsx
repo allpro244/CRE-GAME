@@ -21,6 +21,7 @@ import {
 } from "@/engine/actions";
 import { sellerOf, sellerProfile, closingBand, phaseShift, DEPOSIT_PCT } from "@/engine/acquire";
 import { negId } from "@/engine/negotiation";
+import { streetView } from "@/engine/firmDeals";
 import { situationCard } from "@/engine/holderFloor";
 import { ownerAt } from "@/engine/ownership";
 import { unitStatus, buyoutQuote, BUYOUT_PREMIUM } from "@/engine/leasing";
@@ -1117,6 +1118,20 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           )}
         </>
       )}
+      {/* THE STREET ON THIS DEED (step 5 PR12b): every firm in talks with the
+          seller, its standing offer and how long it has been at it. Its
+          walk-away is never shown, as it is not in life. */}
+      {(() => {
+        const st = streetView(game, bbl);
+        const live = st.firms.filter((f) => f.state === "open" || f.state === "walked");
+        if (!live.length) return null;
+        return (
+          <div className="hint dim">
+            Firms in talks: {live.map((f) => `${f.name} ${f.offer !== null ? usd(f.offer) : f.state === "walked" ? `walked (${f.why === "pursuit" ? "chasing other deals" : f.why === "past-limit" ? "past its limit" : "out"})` : "no offer this month"} · ${Math.max(0, game.month - f.sinceM)} mo`).join(" · ")}.
+            {" "}A standing offer of yours stands until you replace it; the seller can take it at its monthly review.
+          </div>
+        );
+      })()}
       {distress && !talks && (
         <div className="hint" style={{ marginTop: 4 }}>
           Distressed seller. It answers at once; one offer a month.

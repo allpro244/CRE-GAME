@@ -74,7 +74,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       else { A.rooms++; A.priced.push(best.length); if (best.length) { A.distinct.push(nd); A.spread.push(Math.max(...vals) / Math.min(...vals)); } }
       // today's room, beside its walk-away
       if (!land) {
-        const round = E.bidRound(g, P, rec, { ...li, raw: true });
+        const round = E.bidRound(g, P, rec, li);
         const inRoom = round.bids.map((b) => {
           const mine = best.find((x) => x.r.id === b.r.id);
           return mine ? { src: mine.src, ratio: mine.p.value / b.max, plan: mine.p.plan } : null;

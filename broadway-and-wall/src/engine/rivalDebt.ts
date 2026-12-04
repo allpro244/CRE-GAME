@@ -741,10 +741,11 @@ function repriceRows(s: GameState, rows: CityLoan[]) {
   }
 }
 
-export function monthlyService(s: GameState, r: Rival, amortShare: number): { interest: number; amort: number; byRow: Record<string, number> } {
+/** The month's interest and principal on the firm's debt. `reprice` false reads the rows at the rates the month's tick set, and writes nothing (a read off the card). */
+export function monthlyService(s: GameState, r: Rival, amortShare: number, reprice = true): { interest: number; amort: number; byRow: Record<string, number> } {
   // Repricing leaves the firm's rows the rows they were, so one read serves both.
   const rows = rowsOf(s, r);
-  repriceRows(s, rows);
+  if (reprice) repriceRows(s, rows);
   const adj = fileSpreadAdj(r);
   let interest = 0, amort = 0;
   const byRow: Record<string, number> = {};

@@ -17,24 +17,41 @@ const ok = (name, cond, detail = "") => {
 
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
-// The owner's answer: the player's refusal band, the player's price floor.
+// The owner's answer (step 5 PR12a): the player's rule. No coin: a holder on
+// the register with a floor always answers; only a lender's deed or a deed
+// with no floor says nothing. Its number is its floor times the caller's own
+// holdout, and its ask, when it names one, is over that number.
 {
   const g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
   const built = bbls.map((b) => E.resolveRec(parcels, g, b))
     .filter((r) => r && r.class !== "land" && r.bldgArea > 0 && !E.ownerOf(g, r.bbl) && E.holderOf(g, parcels, r.bbl));
-  let refused = 0, quoted = 0, n = 0, underFloor = 0;
-  for (let i = 0; i < 600; i++) {
-    const rec = built[i % built.length];
-    const a = E.ownerAnswersCall(g, rec, E.holderOf(g, parcels, rec.bbl), "owners");
+  const firm = (g.rivals ?? []).find((r) => r.failedM === undefined);
+  let noFloor = 0, lenders = 0, refusedWithFloor = 0, quoted = 0, n = 0, offBase = 0, askUnder = 0, floored = 0;
+  for (let i = 0; i < Math.min(300, built.length); i++) {
+    const rec = built[i];
+    const held = E.holderOf(g, parcels, rec.bbl);
+    // the base is the holder's own floor, on the paper that goes out with the call
+    const own = g.approaches[rec.bbl];
+    if (!own) g.approaches[rec.bbl] = E.stampApproach(g, rec, { q: g.month, refused: false });
+    const hv = E.holderView(g, rec, rec.bbl);
+    const hf = hv && held.kind !== "lender" ? E.holderFloor(g, parcels, held, rec, rec.bbl, hv.view, hv.value) : null;
+    if (!own) delete g.approaches[rec.bbl];
+    const a = E.ownerAnswersCall(g, parcels, adjacency, rec, held, firm, "calls");
     n++;
-    if (a.refused) { refused++; continue; }
+    if (a.refused) { noFloor++; if (held.kind === "lender") lenders++; else if (hf) refusedWithFloor++; continue; }
     if (a.quotes) quoted++;
-    if (a.reserve < a.value * 0.8 - 1000) underFloor++;
+    if (a.ask !== undefined && !(a.ask >= a.reserve)) askUnder++;
+    if (hf) {
+      floored++;
+      const p = E.assemblagePressure(g, adjacency, rec.bbl, firm);
+      const want = Math.round(hf.F * (1 + 0.22 * p + 0.55 * p ** 3) / 1000) * 1000;
+      if (Math.abs(a.reserve - want) > 1000) offBase++;
+    }
   }
-  const rp = refused / n;
-  ok("owners refuse a minority of firm calls, as they do the player's", rp > 0.1 && rp < 0.45, `${(rp * 100).toFixed(0)}%`);
-  ok("some owners name a number, some say make me an offer", quoted > 0 && quoted < n - refused, `${quoted} of ${n - refused}`);
-  ok("no owner prices under 80% of appraisal", underFloor === 0, `${underFloor}`);
+  ok("no holder with a floor refuses a firm's call; only lenders and floorless deeds say nothing", refusedWithFloor === 0, `${noFloor} no-floor (${lenders} lenders) of ${n}; ${refusedWithFloor} with a floor`);
+  ok("some owners name a number, some say make me an offer", quoted > 0 && quoted < n - noFloor, `${quoted} of ${n - noFloor}`);
+  ok("an owner's ask is never under its own number", askUnder === 0, `${askUnder}`);
+  ok("the owner's number is its floor times the caller's own holdout", offBase === 0 && floored > 0, `${offBase} of ${floored} off`);
 }
 
 // What a firm will pay: nothing for a class its style does not buy.

@@ -1,12 +1,14 @@
 /**
- * THE STREET'S ACQUISITIONS DESKS (2026-10-10).
+ * THE STREET'S ACQUISITIONS DESKS (2026-10-10; on the negotiation protocol
+ * since step 5 PR12a, firmDeals.ts).
  *
  * Firms bought what was listed and nothing else. The off-market call — ring
  * the owner of a building that is not for sale and ask — was the player's
  * alone, though it is how a large share of small and mid-market property
  * actually trades (a third to a half, on the brokerage industry's own
  * accounts), and the firms the player competes with are ringing the same
- * owners. So each month a firm's desk may make one call:
+ * owners. So each month a firm's desk may make one call. This module is who
+ * rings whom; what is said is firmDeals.ts:
  *
  *  - WHO CALLS. How hard a style hunts is its appetite (STYLE.appetite) moved
  *    by the credit window the way its listed buying is (procyclical, contra).
@@ -14,45 +16,41 @@
  *  - WHAT THEY RING ABOUT. A handful of privately held lots sampled from the
  *    map, kept to what the style buys and can afford, and the one the firm
  *    can pay most for against its appraisal (`firmMaxPrice`) gets the call.
+ *    A deed the firm is already in talks on is not rung again.
  *  - WHAT THE OWNER SAYS. Exactly what the owner says to the player
- *    (`ownerAnswersCall`): refusal, a named number, or "make me an offer",
- *    priced off a private valuation that may be years stale.
- *  - WHAT THE FIRM DOES. It pays a named number up to its own limit. Asked to
- *    make an offer, it opens a little under its limit and, if the owner comes
- *    back with a figure it can meet, meets it. Opportunistic, PE and vulture
- *    money fishes: when the number is far over its limit it counters low
- *    anyway, and an owner who is insulted does not take that firm's call
- *    again for years — the same memory the player is subject to.
+ *    (actions.ts `ownerAnswersCall`): its own floor and a named number, or
+ *    "make me an offer". No coin and no insult memory: a seller prices a
+ *    buyer, it does not refuse one.
+ *  - WHAT THE FIRM DOES. It opens a talk on the one rulebook (firmDeals.ts
+ *    openApproach, negotiation.ts): its opening against its read of the
+ *    owner's floor, conceding on its own line to its horizon; the owner takes
+ *    the best offer that reaches its floor and every other offer it holds.
  *  - REACH (COMPETITORS_PLAN.md §1). How far a firm's network runs: a firm
  *    with Reach 100 hears about owners nobody else does — it calls more
  *    often (×1.6) and knows more doors per call (12 lots, not 8); Reach 0
  *    only works the open tape (×0.4, 4 lots). Reach 50 is the old desk
  *    exactly, so a firm with no sheet is unchanged.
- *  - WHO FINDS OUT. A building bought from under a conversation the player
- *    had open is news to the player, and goes on the beaten list, so the
- *    firm rings the player first when it sells (`s.beaten`).
+ *  - A DOOR IT LEFT. A deed a firm walked from, or whose owner had nothing to
+ *    say, is not rung again before the firm's next planning year
+ *    (firmDeals.ts chaseEnds, CHASE_M [D]).
  *
  * Each has its own stream (market.ts RNG_CHANNELS): the doors a desk knocks
- * on are "reach", the owner's answer and how long an insulted owner stays
- * cold are "calls". They were "rivals" and "owners", and "owners" also
- * decides which private holders list (sim.ts tickHolders), so every change in
- * how many calls firms made re-rolled which holders sold. The player's own
- * approaches keep the "sales" stream they had.
+ * on are "reach", the owner's answer is "calls". They were "rivals" and
+ * "owners", and "owners" also decides which private holders list (sim.ts
+ * tickHolders), so every change in how many calls firms made re-rolled which
+ * holders sold. The player's own approaches keep the "sales" stream they had.
  */
-import { approachLive } from "./acquire";
 import { ownerFirm } from "./firms";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { GameState, Rival, RivalStyle } from "./types";
-import { rng, rrange } from "./market";
+import type { GameState, Rival } from "./types";
+import { rng } from "./market";
 import { assetValue, initialCondition, resolveRec } from "./value";
 import { isCivicLand } from "./demand";
-import { holderOf } from "./owners";
-import { ownerAnswersCall } from "./actions";
-import { livingRivals, rivalBuys, firmMaxPrice, styleHunt, fitOf, deployPressure, dealRoom } from "./rivals";
-import { money } from "./money";
+import { holderOf, type Holder } from "./owners";
+import { livingRivals, firmMaxPrice, styleHunt, fitOf, deployPressure, dealRoom } from "./rivals";
 import { tableVersion } from "./tableVersion";
 import { hash01 } from "./hash";
-import { loneBid } from "./propmarket";
+import { negId } from "./negotiation";
 
 /**
  * Calls a month for a firm of appetite 1 in an ordinary credit market. A
@@ -64,12 +62,8 @@ import { loneBid } from "./propmarket";
  * and nothing models those trades.
  */
 const CALLS_MO = 0.6;
-/** A building a firm walked away from is not rung again for this long. */
-const REDIAL_M = 12;
 /** Lots sampled per call. */
 const SAMPLE = 8;
-/** Styles that counter far under a number rather than walk away. */
-const FISHES: Partial<Record<RivalStyle, boolean>> = { opportunistic: true, pe: true, vulture: true };
 
 // per cut of the table (tableVersion.ts): a plat's lots and a split's pieces are deeds with owners to ring
 let keyCache: { p: ParcelTable; v: number; keys: string[]; byDistrict: Map<string, string[]> } | null = null;
@@ -86,9 +80,18 @@ function lotIndex(parcels: ParcelTable) {
   return keyCache;
 }
 
-export function tickOffMarketCalls(s: GameState, parcels: ParcelTable): void {
+/** One desk's call this month: the firm, the deed, its holder, and the firm's limit on it (firmMaxPrice). */
+export interface DeskCall { r: Rival; rec: ParcelRecord; held: Holder; max: number }
+
+/**
+ * THE CALLS THE DESKS MAKE THIS MONTH: who rings which owner (the "reach"
+ * draws). What is said is firmDeals.ts openApproach. Mutates each firm's
+ * call clock.
+ */
+export function deskCalls(s: GameState, parcels: ParcelTable): DeskCall[] {
+  const out: DeskCall[] = [];
   const keys = lotKeys(parcels);
-  if (!keys.length) return;
+  if (!keys.length) return out;
   const ci = s.econ.creditIdx ?? 1;
   for (const r of livingRivals(s)) {
     if (r.stressMs) continue;
@@ -119,7 +122,9 @@ export function tickOffMarketCalls(s: GameState, parcels: ParcelTable): void {
       if (s.developments[bbl] || (s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
       if (s.month - (s.lastTradeM?.[bbl] ?? -999) < 24) continue;
       const held = holderOf(s, parcels, bbl);
-      if (!held || (r.coldHolders?.[held.id] ?? 0) > s.month) continue;
+      if (!held) continue;
+      // a deed it is already in talks on is not rung twice (after the draw, so the stream does not move)
+      if (s.negs?.[negId(bbl, { k: "firm", id: r.id })]?.state === "open") continue;
       const rec = resolveRec(parcels, s, bbl);
       if (!rec || !(rec.lotArea > 0)) continue;
       // WHAT AND WHERE (COMPETITORS_PLAN.md §2) — the same fit the open tape
@@ -138,67 +143,7 @@ export function tickOffMarketCalls(s: GameState, parcels: ParcelTable): void {
     }
     // A desk whose team has no room for another deal (dealRoom) does not ring
     // an owner it could not close with; the doors it looked at stay open.
-    if (best && dealRoom(s, r, best.rec.bbl) > 0) callOwner(s, parcels, r, best.rec, best.held, best.max);
+    if (best && dealRoom(s, r, best.rec.bbl) > 0) out.push({ r, rec: best.rec, held: best.held, max: best.max });
   }
-}
-
-function callOwner(
-  s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord,
-  held: NonNullable<ReturnType<typeof holderOf>>, max: number,
-): void {
-  const bbl = rec.bbl;
-  const walk = () => { (r.doors ??= {})[bbl] = s.month + REDIAL_M; };
-  const ans = ownerAnswersCall(s, rec, held, "calls");
-  if (ans.refused) { walk(); return; }
-  let price = 0;
-  if (ans.quotes) {
-    if (ans.reserve <= max) price = ans.reserve;
-  } else {
-    // "Make me an offer": open under the limit; an owner whose number is
-    // within reach names it, and the firm meets it if it can.
-    // Nobody else is on the phone, so it shades as a lone bidder (propmarket.ts).
-    const bid = Math.round(loneBid(max) / 1000) * 1000;
-    if (bid >= ans.reserve) price = bid;
-    else if (bid >= ans.reserve * 0.9 && ans.reserve <= max) price = ans.reserve;
-  }
-  if (!price) {
-    if (FISHES[r.style] && max < ans.reserve * 0.8) {
-      // The low counter. An owner told their building is worth three
-      // quarters of what they think does not forget who said it.
-      (r.coldHolders ??= {})[held.id] = s.month + Math.round(rrange(s, 24, 60, "calls"));
-    }
-    walk();
-    return;
-  }
-  const playerTalk = s.approaches?.[bbl];
-  const buyer = rivalBuys(s, parcels, rec, price, r, held.name, true);
-  if (!buyer) { walk(); return; }
-  (s.lastTradeM ??= {})[bbl] = s.month;
-  if (playerTalk && approachLive(playerTalk, s.month)) {
-    // Somebody else was on the phone too.
-    delete s.approaches[bbl];
-    (s.beaten ??= []).push({
-      bbl, firmId: r.id, firm: r.name, m: s.month,
-      yours: playerTalk.lastBid ?? playerTalk.ask ?? 0, theirs: price,
-    });
-    s.news.unshift({
-      q: s.month, kind: "deal",
-      text: `${r.name} bought ${rec.address} from ${held.name} for ${money(price)} during your negotiation. `
-        + `Never listed. Your negotiation is closed.`,
-    });
-  } else if (nearYou(s, parcels, rec.district)) {
-    // WHO HEARS ABOUT IT: an unlisted sale is news to the player only on
-    // streets where they own something — the neighbours and the super talk.
-    s.news.unshift({
-      q: s.month, kind: "deal",
-      text: `${r.name} bought ${rec.address} off-market from ${held.name} for ${money(price)}. Nobody else saw it.`,
-    });
-  }
-}
-
-/** Does the player own a building in this district? */
-function nearYou(s: GameState, parcels: ParcelTable, district: string | undefined): boolean {
-  if (!district) return false;
-  for (const b of Object.keys(s.holdings)) if (resolveRec(parcels, s, b)?.district === district) return true;
-  return false;
+  return out;
 }

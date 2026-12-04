@@ -5,6 +5,7 @@ import { moveFundCash } from "./types";
 import { ensureLeasingPlan, starterPlan } from "./leasing";
 import { describeSetup } from "./setup";
 import { shortIndexOf, ensureStreams } from "./market";
+import { ensureHolderLives } from "./holderLife";
 import { packHouseholdsForSave, unpackHouseholds } from "./households";
 import { refreshHorizon } from "./firmMind";
 
@@ -386,6 +387,8 @@ export function migrateSaveState(state: GameState): GameState {
   // ending the investment period read as the fund's end) reads right from
   // the first look, not from the first month played.
   for (const r of state.rivals ?? []) if (r.mind?.horizon.kind === "closed_end") refreshHorizon(state, r);
+  // A save from before holders had lives anchors them at this load (holderLife.ts); a second load is a no-op.
+  ensureHolderLives(state);
   // Floorplate inventory (LEASING_OVERHAUL Phase 1): Tenant.floorLo/floorHi
   // and Holding.blocks are optional. Old saves stamp lazily on first
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by

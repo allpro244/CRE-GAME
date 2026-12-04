@@ -4,6 +4,7 @@
 // Historical name `advanceQuarter` is kept as an alias: the tick has always
 // been monthly; the name was a lie that trained the wrong instinct.
 import { ensureMinds } from "./firmMind";
+import { ensureHolderLives } from "./holderLife";
 import { distressTally } from "./history";
 import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -234,6 +235,8 @@ export function newGame(
   publishOpeningPrices(s);
   if (parcels) s.rivals = initRivals(s, parcels, Object.keys(parcels));
   ensureMinds(s);
+  // ...and every holder's people are known alive from today (holderLife.ts; read only in 8.03).
+  ensureHolderLives(s);
   // Cap rates open where the street's own bidders say (propmarket.ts).
   if (parcels) openingCapSurvey(s, parcels);
   // ...and so does the land level (the first survey used to arrive six

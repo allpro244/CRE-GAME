@@ -4814,6 +4814,14 @@ export interface GameState {
    */
   holderExit?: Record<string, number>;
   /**
+   * THE ANCHOR OF THE HOLDERS' LIVES (step 8, holderLife.ts): the month every
+   * principal on the register is known alive at. 0 for a game begun since
+   * lives existed; the load month for an older save (no backlog of deaths).
+   */
+  lifeAnchorM?: number;
+  /** What events have changed on a holder's line (its generation, the events applied). Absent until one does (8.08 on). */
+  holderLife?: Record<string, import("./holderLife").HolderLifeState>;
+  /**
    * Exits the street has heard about but the executors have not filed yet —
    * the rumor runs ahead of the listings by a few months, and a player who
    * acts on street talk gets the first look. One entry per holder, flushed by

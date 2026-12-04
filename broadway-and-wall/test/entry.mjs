@@ -36,6 +36,8 @@ export const MODULES = [
   "holderFloor",
   // devTeam: a building firm's development team, slots and looks (step 7 PR 7.02; read only, nothing calls it yet).
   "devTeam",
+  // life and holderLife: who a holder is and when its people die (step 8, 8.03; read only).
+  "life", "holderLife",
   // composition: who owns the town, from the sourced ownership tables (step 2b).
   "composition",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).

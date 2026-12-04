@@ -33,7 +33,7 @@ for (const f of readdirSync(ENGINE).filter((x) => x.endsWith(".ts"))) {
 // gumbel, marketRng), the stream step and the news coin (mulberry32Step,
 // newsChance) and the local gauss helpers; nor read the stream state
 // (`.rng`, `.streams`). A listed file that does not exist yet is skipped.
-const RNG_FREE = ["src/engine/negotiation.ts", "src/engine/holderFloor.ts"];
+const RNG_FREE = ["src/engine/negotiation.ts", "src/engine/holderFloor.ts", "src/engine/holderLife.ts"];
 const DRAWS = ["rng", "rrange", "hash01", "hashNormal", "gumbel", "marketRng", "mulberry32Step", "newsChance", "gauss", "gaussLeasing"];
 const CALL = new RegExp(`\\b(${DRAWS.join("|")})\\s*\\(|\\.\\s*(rng|streams)\\b`);
 for (const rel of RNG_FREE) {

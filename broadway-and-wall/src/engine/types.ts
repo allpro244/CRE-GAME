@@ -1273,8 +1273,8 @@ export interface Listing {
    */
   askFactor?: number;
   distress?: boolean;  // motivated seller — priced under appraisal, goes fast
-  /** Why ordinary product reached the tape; makes turnover legible. */
-  reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage";
+  /** Why ordinary product reached the tape; makes turnover legible. "maturity": a firm selling ahead of a balloon it cannot refinance or pay (rivals.ts maturityWindow). */
+  reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage" | "maturity";
   // A SITE WITH A FRAME ON IT. The sponsor could not finish, the receiver is
   // clearing it, and whoever buys inherits the steel that is already up and
   // the bill for the rest. Buying one starts a development at that progress
@@ -6669,7 +6669,7 @@ export interface CapPrint {
   nb?: number;
   /** the trade's cause-ledger event */
   why?: number;
-  /** the seller was under compulsion: a fund at the end of its life, a merchant builder's exit, a non-core trim, an estate, a receiver, a book over its covenant (Listing.reason) */
+  /** the seller was under compulsion: a fund at the end of its life, a merchant builder's exit, a non-core trim, an estate, a receiver, a book over its covenant, a balloon it cannot refinance or pay (Listing.reason) */
   f?: 1;
   /** the location risk premium the market charged this building when it printed, points (value.ts locRiskPremium): the appraiser takes it out before the print enters the grid; absent on prints from before 2026-11-29 (read as none) */
   lp?: number;

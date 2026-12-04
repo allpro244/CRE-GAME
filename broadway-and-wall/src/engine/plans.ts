@@ -100,7 +100,11 @@ export interface PlanOpts {
    * in place of a buyer at the cap it believes. A fund in its extension keeps
    * a building only until the extension ends, and what it sells for then is
    * what a forced seller fetches (propmarket.ts forcedSalePrice), not what a
-   * patient one would. Read only by the plans that sell.
+   * patient one would. An owner whose balloon it cannot refinance or pay
+   * keeps it only to the balloon, and sells then at the duress outcome (step
+   * 6.12, rivals.ts maturityWindow). With `endM`, the sale is at `endM` even
+   * for a mind with no planned exit (sellYears). Read only by the plans that
+   * sell.
    */
   exitPx?: number;
 }
@@ -435,8 +439,12 @@ function exitCapOf(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, v: De
  * six-year hold valued keeping a building as six more years of it [D]. At
  * least a year: the plan's step is the year.
  */
-function sellYears(s: GameState, m: FirmMind, heldM = 0, endM = m.horizon.kind === "closed_end" ? m.horizon.endM : undefined): number | null {
-  if (m.holdYears === null) return null;
+function sellYears(s: GameState, m: FirmMind, heldM = 0, endM = m.horizon.kind === "closed_end" ? m.horizon.endM : undefined, forced = false): number | null {
+  // A SALE IT CANNOT PUT OFF (PlanOpts.exitPx) at `endM` ends a hold that
+  // has no planned exit too: a balloon its owner cannot refinance or pay
+  // (rivals.ts maturityWindow, step 6.12) or money its investors called home
+  // (windDown, 6.11) sells the building then, whatever the mandate [D].
+  if (m.holdYears === null) return forced && endM !== undefined ? Math.max(1, Math.floor((endM - s.month) / 12)) : null;
   let y = Math.round(m.holdYears - Math.max(0, heldM) / 12);
   if (endM !== undefined) y = Math.min(y, Math.floor((endM - s.month) / 12));
   return Math.max(1, y);
@@ -736,7 +744,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
     }
     if (g.bank) {
       // the option to wait for a builder (Titman 1985) on this firm's own rate, growth view and horizon, net of what buying the lot costs
-      const N = sellYears(s, m, o?.heldM, o?.endM);
+      const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
       const v = holdValueFor(s, {
         id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0, fileSpread: spreadAdj(r),
         own: { rate: R.r, growth: (k) => growthBelief(s, r, m, k, 0), maxT: N },
@@ -762,7 +770,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
-  const N = sellYears(s, m, o?.heldM, o?.endM);
+  const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
   const sells = N !== null;
   const years = N ?? KEEP_YEARS;
   const saleCost = streetSaleCost(1_000_000, s) / 1_000_000;

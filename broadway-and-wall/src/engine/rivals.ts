@@ -6896,6 +6896,13 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // are its alone this month: no other sale path below touches them.
     const windsDown = mindOf(s, r).horizon.kind === "closed_end" || r.homeBy !== undefined;
     const wound = windsDown && !r.stressMs ? windDown(s, parcels, r) : new Set<string>();
+    // A BALLOON IT CANNOT MEET (step 6.12): a deed whose loan falls due within
+    // REFI_LEAD_M, where a refinance would leave a gap the firm cannot find,
+    // is reviewed every month against the balloon, and sold ahead of it when
+    // the market covers keeping or no sale's time is left (maturityWindow).
+    // Those deeds join `wound`: theirs alone this month, as a fund's at term.
+    // The ladder at the balloon itself (tickMaturities above) is unchanged.
+    if (!r.stressMs) maturityWindow(s, parcels, r, wound);
     if (stH.holdM > 0 && !windsDown && !r.stressMs) {
       let oldest = -1;
       for (const bbl of r.bbls) {
@@ -6920,7 +6927,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const mandateReady = r.style === "merchant" && delivered !== undefined
           ? merchantExitReady(r, bbl, s.month)
           : held >= stH.holdM;
-        if (mandateReady && held > oldest && !s.holdings[bbl] && !s.listings.some((l) => l.bbl === bbl)) {
+        if (mandateReady && held > oldest && !wound.has(bbl) && !s.holdings[bbl] && !s.listings.some((l) => l.bbl === bbl)) {
           oldest = held; forcedBbl = bbl;
         }
       }
@@ -7151,7 +7158,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // has decided to realise, and is marketing rather than waiting.
         const every = r.thesis?.kind === "harvest" ? 3 : 12;
         if (Math.floor(hash01(`${r.id}:review:${b}`) * every) !== s.month % every) continue;
-        // a deed past its fund's term is reviewed every month, by windDown
+        // a deed past its fund's term, or ahead of a balloon it cannot meet,
+        // is reviewed every month (windDown, maturityWindow)
         if (wound.has(b) || toSell.includes(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
         if (s.month - (r.heldSince?.[b] ?? r.bornM ?? 0) < 12) continue;
         const recB = resolveRec(parcels, s, b);
@@ -7837,7 +7845,7 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
  * file runs (the bundle would read it as undefined, and 4 as NaN).
  */
 export const execSellM = (): number => PREMARKET_M + 1 + CONTRACT_CLOSE_M;
-/** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. Here it marks the balloons whose gap the position shows; from step 6.12 it opens the maturity window. */
+/** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. It marks the balloons whose gap the position shows, and opens the maturity window (maturityWindow, step 6.12). */
 export const REFI_LEAD_M = 12;
 /** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months]. Read (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoWindow). */
 export const LISTING_TERM_M = 6;
@@ -7984,6 +7992,126 @@ function windDown(s: GameState, parcels: ParcelTable, r: Rival): Set<string> {
   return wound;
 }
 
+/**
+ * A BALLOON IT CANNOT REFINANCE OR PAY (step 6.12; COMPETITORS_STEP6 design
+ * §4.1 maturity and §6.5 "Maturity"). From REFI_LEAD_M before a loan falls
+ * due [S~: a borrower plans its refinancing 12-18 months out], the firm reads
+ * what a refinance at its mandate's ceiling would raise on a fresh appraisal
+ * (streetRefiProceeds at mind.ltvMax, the lender's own sizing; positionOf's
+ * gap) against what it owes. Taking its balloons in date order, a gap it can
+ * still find the money for is covered; one that runs past it makes the deed
+ * a review event. The money is what the ladder at maturity would reach for
+ * — cash, the line, the capital its partners can be called for
+ * (recallable) — less the equity promised to deals and what the year's other
+ * bills need (positionOf's reserve without these balloons) [D].
+ *
+ * Each such deed is reviewed every month until the balloon:
+ *  - WHAT KEEPING IT IS WORTH NOW: its income to the balloon, then the sale
+ *    the balloon forces, at the duress outcome — what a forced seller
+ *    fetches today (forcedSalePrice), and on a loan the building no longer
+ *    covers never less than what its lender recovers instead
+ *    (shortSaleFloor: the short sale it would consent to, or the court's
+ *    sale). Income plans only: a programme needs money it does not have. The
+ *    keep reserve on that is sellerTerms' voluntary one, against the
+ *    broker's opinion of value (conveyedValue), the same gross basis.
+ *  - WHAT IT DOES: while a sale's time is left before the balloon (slack =
+ *    maturity - month - execSellM > 0) it lists on those keep terms where
+ *    the market covers keeping; once it is not, on forced terms (anything
+ *    that clears its loan, or what its lender takes in a short sale), and a
+ *    listing of its own already up drops to them in place.
+ *  - EVERY SUCH LISTING EXPIRES CONTRACT_CLOSE_M BEFORE THE BALLOON, so a
+ *    contract signed in its last round closes before the loan is due [D].
+ *    One still unsold then is withdrawn and the ladder at maturity
+ *    (tickMaturities) runs as it always has. Where no round is left before
+ *    that (expiry this month or earlier) the deed is the ladder's alone.
+ *  - A LISTING ON KEEP TERMS STAYS UP for its term if the gap later closes:
+ *    a seller that has signed a broker's exclusive does not pull it month to
+ *    month, and the firm would only list again as the money moved.
+ * Reason "maturity": a seller under compulsion, and the tape files its
+ * prints as such. Adds every event deed to `own`: no other sale path touches
+ * it this month. No draw.
+ */
+export function maturityWindow(s: GameState, parcels: ParcelTable, r: Rival, own: Set<string>): void {
+  // The balloons inside the window, each on its own date as the ladder reads
+  // it: a row its desk re-papered falls due when the extension ends. Paper
+  // that left the banks matures on its holder's terms (notes.ts), and a sale
+  // the ladder already ordered (rung 5, balloonSale) is that sale's business.
+  type Due = { bbl: string; hardM: number; gap: number };
+  const dues: Due[] = [];
+  for (const x of rowsOf(s, r)) {
+    if (!(x.balance > 0) || x.heldBy || own.has(x.bbl) || !r.bbls.includes(x.bbl)) continue;
+    const hardM = extendedTo(r, x.bbl) ?? x.maturityM;
+    if (hardM <= s.month || hardM - s.month > REFI_LEAD_M || r.balloonSale?.[x.bbl] !== undefined) continue;
+    const rec = resolveRec(parcels, s, x.bbl);
+    if (!rec) continue;
+    const { v, noi } = markAsset(s, r, rec, true);   // the lender's fresh appraisal, as positionOf reads it
+    const gap = x.balance - streetRefiProceeds(s, v, noi, mindOf(s, r).ltvMax).principal;
+    if (gap > 0) dues.push({ bbl: x.bbl, hardM, gap });
+  }
+  if (!dues.length) return;
+  const pos = positionOf(s, parcels, r);
+  let allGaps = 0;
+  for (const d of pos.deadlines) if (d.kind === "maturity") allGaps += d.gap ?? 0;
+  const reserveEx = Math.max(0, pos.uses12 - allGaps - pos.noi12);
+  const avail = pos.cash + pos.line + recallable(r) - pos.committed - reserveEx;
+  dues.sort((a, b) => a.hardM - b.hardM || (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0));
+  let covered = 0;
+  const sell = execSellM();
+  for (const d of dues) {
+    if (covered + d.gap <= avail) { covered += d.gap; continue; }
+    const { bbl, hardM } = d;
+    if (s.holdings[bbl] || (s.portfolios ?? []).some((p) => p.bbls.includes(bbl))) continue;
+    // a building it is still putting up is its construction desk's business
+    if (s.developments?.[bbl] || (s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    const li = s.listings.find((l) => l.bbl === bbl);
+    if (li && li.sellerId !== r.id) continue;
+    own.add(bbl);
+    const expiresM = hardM - CONTRACT_CLOSE_M;
+    if (expiresM <= s.month) continue;
+    const grade = assetGrade(r, rec);
+    const v = conveyedValue(s, rec, bbl, false, grade);
+    const forced = sellerTerms(s, parcels, r, rec, bbl, v, "forced", grade);
+    const heldM = s.month - (r.heldSince?.[bbl] ?? r.bornM ?? 0);
+    const list = (ask: number, reserve: number, t: string) => {
+      const whyId = why(s, { k: "market.list", a: "rival", aid: r.id, name: r.name, bbl, n: { ask, heldM, gap: Math.round(d.gap) }, t });
+      s.listings.push({ bbl, ask, reserve, whyId, listedM: s.month, expiresM, sellerId: r.id, reason: "maturity" });
+      // A routine listing is news only where you have a stake (stakeIn).
+      if (stakeIn(s, parcels, rec, r.id)) {
+        s.news.unshift({
+          q: s.month, kind: "deal",
+          text: `${r.name} has put ${rec.address} on the market ahead of its loan's maturity in ${monthLabel(hardM)}: a refinance would leave ${money(d.gap)} it cannot find.`,
+        });
+      }
+    };
+    if (hardM - s.month - sell > 0) {
+      // A SALE'S TIME IS LEFT: it sells only where the market covers keeping it to the balloon
+      if (li || r.rules?.includes("neverSells") || !(v > 0) || forced.reserve > v) continue;
+      const built = rec.class !== "land" && rec.bldgArea > 0;
+      let exitPx: number | undefined;
+      if (built) {
+        const view = dealView(s, rec, bbl, Math.max(1, v), grade);
+        exitPx = Math.max(forcedSalePrice(s, parcels, rec, bbl, Math.max(1, v)), shortSaleFloor(s, r, rec, bbl, v, view?.noiPre) ?? 0);
+      }
+      const keep = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", grade, { income: true, endM: hardM, exitPx });
+      if (keep.reserve > v) continue;
+      list(keep.ask, keep.reserve, `${r.name} is selling ${rec.address} ahead of its loan's maturity in ${monthLabel(hardM)}: a refinance would leave ${money(d.gap)} it cannot find`);
+      continue;
+    }
+    // NO SALE'S TIME IS LEFT: it sells for anything that clears its loan
+    if (li) {
+      // a listing of its own drops to forced terms in place (a seller under duress keeps its own)
+      const at = s.listings.indexOf(li);
+      if (at >= 0 && !li.distress && (li.reserve === undefined || li.reserve > forced.reserve || li.reason !== "maturity")) {
+        s.listings[at] = { ...li, reserve: Math.min(li.reserve ?? forced.reserve, forced.reserve), ask: Math.min(li.ask, forced.ask), expiresM, reason: "maturity" };
+      }
+      continue;
+    }
+    list(forced.ask, forced.reserve, `${r.name} must sell ${rec.address}: its loan matures ${monthLabel(hardM)} and a refinance would leave ${money(d.gap)} it cannot find`);
+  }
+}
+
 /** A date the firm must meet, and the months it has to spare. */
 export interface Deadline {
   kind: "invest_end" | "fund_end" | "maturity" | "leverage" | "called_home";
@@ -8103,7 +8231,7 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     }
     if (!r.bbls.includes(x.bbl)) continue;
     const hardM = extendedTo(r, x.bbl) ?? x.maturityM;
-    const rec = parcels && hardM - s.month < REFI_LEAD_M ? resolveRec(parcels, s, x.bbl) : null;
+    const rec = parcels && hardM - s.month <= REFI_LEAD_M ? resolveRec(parcels, s, x.bbl) : null;
     if (!rec) { due("maturity", hardM, sell, { bbl: x.bbl }); continue; }
     const { v, noi } = markAsset(s, r, rec, true);   // the lender's fresh appraisal
     const gap = Math.max(0, x.balance - streetRefiProceeds(s, v, noi, m.ltvMax).principal);

@@ -41,7 +41,7 @@ import type { GameState, Rival, TakePrivateRecord } from "./types";
 import { cloneState, monthLabel, mleg, rk } from "./types";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
-import { assetGrade, livingRivals, markRival, paramsOf, tie, transferDeed, noteDeployed } from "./rivals";
+import { assetGrade, livingRivals, markRival, paramsOf, positionOf, streetSaleCost, fundCheque, tie, transferDeed, noteDeployed } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
 import { buyQuote, executePurchase } from "./actions";
 import { transferTaxRate } from "./citygov";
@@ -50,7 +50,8 @@ import { isCivicLand } from "./demand";
 import { PRODUCTS, allInCostPct, productById, onIncome } from "./debt";
 import { newsChance } from "./market";
 import { BUY_CLOSING, sellerTerms, type SaleWhy } from "./propmarket";
-import { sourceOf, type CapitalSource } from "./firmMind";
+import { mindOf, sourceOf, type CapitalSource } from "./firmMind";
+import { firmLimit } from "./plans";
 
 const money = (n: number) =>
   Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1000)}K`;
@@ -583,35 +584,74 @@ export function tickTakePrivateApproach(s: GameState, parcels: ParcelTable) {
 // are the 2% the street pays on any purchase. The target's owners are paid
 // out and the name comes off the street.
 //
+// WHO RAIDS, AND WHAT IT PAYS (step 10.12b): no trait sheet and no raider
+// profile — the same tests a buyer of a company would run on itself:
+//   · its mandate buys control through the capital structure (box.plans has
+//     buy_debt: the opportunity fund's loan-to-own and distressed-control
+//     business, firmMind.ts CAPITAL);
+//   · it can fund the cheque: deployable (positionOf) covers the price less
+//     the target's cash, plus the fees;
+//   · the company is worth the price TO IT: Σ its own number on each deed
+//     (plans.ts firmLimit; a deed its mandate has no plan for counts at what
+//     it would net on resale), less the target's debt, plus its cash, less
+//     the fees, at least the ask;
+//   · the combined book stays inside its own leverage ceiling (mind.ltvMax).
+// It values targets in cheap-score order (equity per dollar of ask, a board
+// in arrears first) and only as many as its team can look at in a month
+// (teamOf L, the same look budget as for buildings); the one with the most to
+// gain over the ask wins, ties by id. Fees stay 1% of the debt assumed (the
+// lender's assumption charge) and 2% of gross (the street's closing) [S~].
+//
 // Once a year, mid-year; a raider looks at most once, and only when it has
 // bought no building in the past year. No RNG stream is touched, so a raid
 // cannot re-roll anything it did not cause.
 
 export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
   if (s.month % 12 !== 6) return;
+  // firmLimit on a deed, once per raider and deed this month
+  const limits = new Map<string, number>();
+  const worthTo = (raider: Rival, d: TakePrivateDeed): number => {
+    const k = `${raider.id}|${d.bbl}|${s.month}`;
+    let v = limits.get(k);
+    if (v === undefined) {
+      const rec = resolveRec(parcels, s, d.bbl);
+      const lim = rec ? firmLimit(s, parcels, raider, rec) : null;
+      v = lim ? lim.max : d.value - streetSaleCost(d.value, s);
+      limits.set(k, v);
+    }
+    return v;
+  };
   for (const raider of livingRivals(s)) {
-    const sh = raider.sheet;
-    if (!sh || raider.stressMs) continue;
-    const raids = raider.profile === "raider" || (sh.capacity >= 85 && sh.reach >= 75 && sh.distress >= 60);
-    if (!raids) continue;
+    if (raider.builderProf || raider.stressMs) continue;
+    const mind = mindOf(s, raider);
+    if (!mind.box.plans.includes("buy_debt")) continue;
     // A RAIDER TURNS TO CORPORATE M&A WHEN THE TAPE HAS NOT FED IT. No die: a
     // desk that took a deed in the last twelve months is busy with buildings;
     // one that has not looks for a whole company instead.
     if (Object.values(raider.heldSince ?? {}).some((m) => s.month - m < 12)) continue;
+    const pos = positionOf(s, parcels, raider);
     const rm = markRival(s, parcels, raider);
-    let pick: { q: TakePrivateQuote; t: Rival; score: number } | null = null;
+    const cands: { q: TakePrivateQuote; t: Rival; score: number }[] = [];
     for (const t of livingRivals(s)) {
       if (t === raider) continue;
       const q = takePrivateQuote(s, parcels, t.id);
       if (!q?.available || q.ask <= 0) continue;
+      cands.push({ q, t, score: (q.situation === "distressed" ? 2 : 1) * Math.max(0, q.propertyEquity) / q.ask });
+    }
+    cands.sort((x, y) => y.score - x.score || (x.t.id < y.t.id ? -1 : x.t.id > y.t.id ? 1 : 0));
+    let pick: { q: TakePrivateQuote; t: Rival; gain: number } | null = null;
+    for (const c of cands.slice(0, Math.max(1, pos.team.L))) {
+      const { q } = c;
       const fees = Math.round(q.debt * 0.01 + q.gross * 0.02);
-      if (q.ask - q.cash + fees > raider.cash * 0.9) continue;
+      if (pos.deployable < q.ask - q.cash + fees) continue;
       const debtAfter = raider.debt + q.debt;
       const aumAfter = rm.aum + q.bookMark;
-      if (aumAfter <= 0 || debtAfter / aumAfter > paramsOf(raider).maxLtv) continue;
-      // Cheapest equity per dollar of property, and a board in trouble first.
-      const score = (q.situation === "distressed" ? 2 : 1) * Math.max(0, q.propertyEquity) / q.ask;
-      if (!pick || score > pick.score) pick = { q, t, score };
+      if (aumAfter <= 0 || debtAfter / aumAfter > mind.ltvMax) continue;
+      let worth = 0;
+      for (const d of q.deeds) worth += worthTo(raider, d);
+      const gain = worth - q.debt + q.cash - fees - q.ask;
+      if (gain < 0) continue;
+      if (!pick || gain > pick.gain) pick = { q, t: c.t, gain };
     }
     if (!pick) continue;
     const { q, t } = pick;
@@ -632,6 +672,8 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     }
     for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0, false);
     syncDebt(s, raider);
+    // the price less the cash that comes across, and the fees, out of its account, its partners' money and its line
+    fundCheque(s, parcels, raider, q.ask + fees - q.cash);
     raider.cash += q.cash - q.ask - fees;
     mleg(s, rk(raider), "cash", q.cash, "takeover", rk(t));
     mleg(s, rk(raider), "cash", -q.ask, "takeoverPrice", "x:lp");

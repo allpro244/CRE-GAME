@@ -112,11 +112,13 @@ console.log("\nTHE CAST\n");
 
 console.log("\nPHASE 5 — NEW MECHANICS\n");
 {
-  // A RAID: a raider with cash and a firm it can afford. The look is hashed,
-  // so walk the mid-years until it fires.
+  // A RAID (step 10.12b): an opportunity fund (its mandate buys control,
+  // buy_debt) with cash and a firm worth more to it than the ask. Walk the
+  // mid-years until it fires.
   let g = E.newGame(12007, parcels);
-  const raider = g.rivals.find((r) => r.sheet) ;
-  E.seatProfile(g, raider, E.PROFILE_OF.raider);
+  const raider = g.rivals.find((r) => !r.builderProf && r.bbls.length) ;
+  raider.capital = "opportunity_fund"; raider.mind = E.foundMind(g, raider);
+  raider.heldSince = {};
   raider.cash = 400_000_000;
   raider.stressMs = 0;
   let taken = null;

@@ -7549,6 +7549,22 @@ function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: num
 }
 
 /**
+ * FUND A CHEQUE THE OPERATING ACCOUNT CANNOT COVER, the way a closing does
+ * (closingFinance): the partners' money first (a capital call), then the
+ * corporate line. Moves only what is short; returns what it raised. A company
+ * bought whole (takeprivate.ts tickRivalTakeovers) is paid this way.
+ */
+export function fundCheque(s: GameState, parcels: ParcelTable, r: Rival, need: number): number {
+  const short = Math.max(0, Math.round(need - r.cash));
+  if (short <= 0) return 0;
+  const call = callForShort(s, r, short);
+  const got = call > 0 ? callCapital(s, r, call) : 0;
+  const draw = lineDrawFor(s, parcels, r, need);
+  if (draw > 0) drawLine(s, r, draw);
+  return got + draw;
+}
+
+/**
  * CAN THIS FIRM CLOSE ON THIS BUILDING AT THIS PRICE — the same test
  * `rivalBuys` puts a named bidder through at the closing: alive, not in
  * trouble, not the seller, the building inside its rules, and the equity in

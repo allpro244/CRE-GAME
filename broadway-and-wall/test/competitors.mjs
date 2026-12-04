@@ -317,7 +317,20 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
   ok("every firm with a book opens the game with a plan", planned.length === sheeted.length, `${planned.length}/${sheeted.length} — e.g. "${planned[0] && E.thesisLabel(planned[0].thesis)}"`);
 }
 {
-  // A FIRM UNDER PRESSURE RINGS YOU BEFORE THE TAPE.
+  // A FIRM UNDER PRESSURE RINGS YOU BEFORE THE TAPE — BY ITS RULE, NOT ON ONE
+  // SEED. A squeezed firm rings a buyer it can name when what it would ask you
+  // privately is at least what the room would pay on the tape today; when the
+  // room would pay more, it lists there (rivals.ts duressOffer, which
+  // listUnderDuress acts on and this check reads: one function, no second
+  // copy of the sum here). The check is the rule, both ways, on the decisions
+  // as they were taken and on a building where only the room changes.
+  // The squeeze stresses 38 of the town's income firms, a firm under stress
+  // does not bid (propmarket.ts bidRound) and builders no longer buy let
+  // buildings (60112ee), so the room bids nothing. marketAssetToRaise netted
+  // each sale at the room's price (0) and refused all of them, so (a) found
+  // no forced sale on seed 12007; it now nets the sale on the route it would
+  // take (duressOffer's price: here the call), and the firms ring you
+  // (test/empty-room.mjs checks the route on one building).
   let g = E.firstListings(E.newGame(12007, parcels, 40_000_000), parcels, bbls);
   for (const L of g.listings) {
     const rec = E.resolveRec(parcels, g, L.bbl);
@@ -325,29 +338,108 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
     const r = E.executePurchase(g, parcels, L.bbl, L.ask, "savings", false, 1);
     if (!r.err) { g = r.s; break; }
   }
-  let quiet = null;
-  for (let m = 0; m < 24 && !quiet; m++) {
-    for (const r of g.rivals) {
-      if (r.failedM !== undefined || r.bbls.length < 2 || !r.sheet) continue;
-      r.sheet.secrecy = 100;
-      if (m % 3 === 0) { r.cash = -Math.max(2_000_000, (r.aum ?? 0) * 0.05); r.uncalled = 0; r.distributed = 0; }
+  // the town before the squeeze, for the constructed cases below: two years of
+  // squeezing every income firm leaves none of them standing to sell or to bid
+  const g0 = structuredClone(g);
+  // (a) two years of squeezed firms: every decision as listUnderDuress took it,
+  // and the listing it put up that moment (the month's close restrikes a quiet
+  // ask on the closing appraisal, sim.ts, so the listing is read when it goes up)
+  const calls = [];
+  E.duressProbe.seen = (r, o, li) => calls.push({ firm: r.name, o: { ...o, deed: undefined }, li: { ...li, roll: undefined } });
+  try {
+    for (let m = 0; m < 24; m++) {
+      for (const r of g.rivals) {
+        if (r.failedM !== undefined || r.bbls.length < 2 || !r.sheet) continue;
+        r.sheet.secrecy = 100;
+        if (m % 3 === 0) { r.cash = -Math.max(2_000_000, (r.aum ?? 0) * 0.05); r.uncalled = 0; r.distributed = 0; }
+      }
+      g = E.advanceMonth(g, parcels, bbls, adjacency);
+      if (g.gameOver) g = { ...g, gameOver: null, cash: 40e6 };
     }
-    g = E.advanceMonth(g, parcels, bbls, adjacency);
-    if (g.gameOver) g = { ...g, gameOver: null, cash: 40e6 };
-    quiet = g.listings.find((l) => l.quietFrom && l.earlyUntilM > g.month);
+  } finally { E.duressProbe.seen = undefined; }
+  const rang = calls.filter((c) => c.o.rings);
+  const why = {};
+  for (const c of calls) if (!c.o.rings) why[c.o.why] = (why[c.o.why] ?? 0) + 1;
+  // rings: you alone for two months, at its private ask, which the room did not beat;
+  // lists: on the tape at what the room pays (the deed's value when nobody bids), any bid
+  // taken — and "the room pays more" means it did
+  const broke = calls.filter(({ o, li, firm }) => o.rings
+    ? !(li.quietFrom === firm && li.earlyUntilM === li.listedM + 2 && li.ask === o.quietAsk && o.quietAsk >= o.heard)
+    : !(o.why && !li.quietFrom && li.earlyUntilM === undefined && li.reserve === 0
+      && Math.abs(li.ask - (o.heard > 0 ? o.heard : o.v)) <= 500
+      && (o.why !== "the room pays more" || o.heard > o.quietAsk)));
+  const med = (xs) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : NaN; };
+  const room = med(calls.filter((c) => c.o.v > 0).map((c) => c.o.heard / c.o.v));
+  ok("two years of squeezed firms: each rang you or listed by the rule", calls.length > 0 && broke.length === 0,
+    `${calls.length} forced sales: ${rang.length} rang you, ${calls.length - rang.length} listed `
+    + `(${Object.entries(why).map(([k, n]) => `${n} ${k}`).join(", ") || "none"}); the room paid a median ${room.toFixed(2)} of the deed`
+    + (broke.length ? `; ${broke.length} broke it, e.g. ${JSON.stringify(broke[0])}` : ""));
+
+  // One building, one seller, two rooms. The seller: a firm that has not been
+  // insulted and sells to you, with a let building that is not on the tape.
+  const quietAskOf = (o) => `ask ${(o.quietAsk / o.v).toFixed(2)}, room ${(o.heard / o.v).toFixed(2)} of the deed`;
+  const flush = structuredClone(g0);
+  let pick = null;
+  for (const r of flush.rivals) {
+    if (pick) break;
+    if (r.failedM !== undefined || flush.street?.[r.id]?.insults || r.rules?.includes("neverSellsToPlayer")) continue;
+    for (const bbl of r.bbls.slice(0, 4)) {
+      const rec = E.resolveRec(parcels, flush, bbl);
+      if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || flush.holdings[bbl] || flush.listings.some((l) => l.bbl === bbl)) continue;
+      const o = E.duressOffer(flush, parcels, r, bbl, rec);
+      if (o.why === "the room pays more") { pick = { id: r.id, bbl, rec, o }; break; }
+    }
   }
-  ok("a firm under pressure offers you a building privately, before the tape", !!quiet,
-    quiet ? `${quiet.quietFrom}, ${quiet.earlyUntilM - g.month} months to decide` : "no quiet call in two years of squeezed firms");
-  if (quiet) {
-    const rec = E.resolveRec(parcels, g, quiet.bbl);
-    // the deed as it conveys: the roll, grade and condition the listing
-    // discloses (the roll the buyer will hold), on the standing assessment, as
-    // conveyedDeed strikes it. A fresh conveyedValue would draw another roll.
-    const vessel = { bbl: quiet.bbl, boughtM: g.month, costBasis: 0, assessed: E.assetValue(rec, g.econ, quiet.cond), loan: null,
-      condition: quiet.cond, condIdx: quiet.condIdx, tenants: quiet.roll ?? [], cfHistory: [],
-      ...(quiet.resRentPsf !== undefined ? { resRentPsf: quiet.resRentPsf } : {}), ...(quiet.occ !== undefined ? { occ: quiet.occ } : {}) };
-    const v = E.holdingValue(rec, g.econ, vessel, g.month);
-    ok("priced under what it would appraise at", quiet.ask < v * 1.0, `${Math.round(100 * quiet.ask / v)}% of the deed's value`);
+  // (c) the street as it stands: the room pays more than the firm would ask
+  // you, so it lists on the tape at what the room pays, and takes any bid
+  ok("a building the room pays more for than its private ask", !!pick,
+    pick ? `${pick.rec.address}: ${quietAskOf(pick.o)}` : "none among the town's firms");
+  if (pick) {
+    const r = flush.rivals.find((x) => x.id === pick.id);
+    E.listUnderDuress(flush, parcels, r, pick.bbl, pick.rec);
+    const li = flush.listings.find((l) => l.bbl === pick.bbl);
+    ok("...it lists on the tape at what the room pays, and rings nobody",
+      !!li && !li.quietFrom && li.earlyUntilM === undefined && li.reserve === 0 && Math.abs(li.ask - pick.o.heard) <= 500,
+      li ? `listed at ${(li.ask / pick.o.v).toFixed(2)} of the deed` : "not listed");
+
+    // (b) the same building when nobody else in town can fund a bid — no cash,
+    // no partners' money to call, its line drawn to its covenant (propmarket.ts
+    // affordable, bidRound): the room pays less than the private ask, so the
+    // firm rings you first, and you alone can take it for two months
+    const dry = structuredClone(g0);
+    for (const x of dry.rivals) if (x.id !== pick.id) { x.cash = 0; x.uncalled = 0; x.debt = Math.max(x.debt ?? 0, x.aum ?? 0); }
+    const seller = dry.rivals.find((x) => x.id === pick.id);
+    const o = E.duressOffer(dry, parcels, seller, pick.bbl, pick.rec);
+    ok("when the room would pay less than its private ask, it rings you", o.rings && o.heard < o.quietAsk
+      && o.v === pick.o.v && o.quietAsk === pick.o.quietAsk,
+      `${quietAskOf(o)} — the same deed and the same ask; only the room moved`);
+    let took = null;
+    E.duressProbe.seen = (_r, d, l) => { took = d; };
+    try { E.listUnderDuress(dry, parcels, seller, pick.bbl, pick.rec); } finally { E.duressProbe.seen = undefined; }
+    const quiet = dry.listings.find((l) => l.bbl === pick.bbl);
+    ok("...the listing it puts up is yours alone for two months, at its private ask",
+      !!quiet && quiet.quietFrom === seller.name && quiet.earlyUntilM === dry.month + 2 && quiet.ask === o.quietAsk
+      && !!took && took.rings && took.quietAsk === o.quietAsk && took.heard === o.heard,
+      quiet ? `${quiet.quietFrom}, ${quiet.earlyUntilM - dry.month} months to decide, ${(quiet.ask / o.v).toFixed(2)} of the deed` : "not listed");
+    if (quiet) {
+      // nobody else takes it while the window runs, even with the street's money back
+      const open = structuredClone(g0);
+      open.listings.push(structuredClone(quiet));
+      open.month = quiet.listedM + 1;
+      E.tickListingAbsorption(open, parcels);
+      const still = open.listings.find((l) => l.bbl === pick.bbl);
+      ok("...nobody else in town takes it while the window runs", !!still && still.quietFrom === seller.name && !open.holdings[pick.bbl]
+        && (open.rivals.find((x) => x.id === pick.id)?.bbls ?? []).includes(pick.bbl));
+      // (d) the deed as it conveys: the roll, grade and condition the listing
+      // discloses (the roll the buyer will hold), on the standing assessment,
+      // as conveyedDeed strikes it. A fresh conveyedValue would draw another roll.
+      const rec = E.resolveRec(parcels, dry, quiet.bbl);
+      const vessel = { bbl: quiet.bbl, boughtM: dry.month, costBasis: 0, assessed: E.assetValue(rec, dry.econ, quiet.cond), loan: null,
+        condition: quiet.cond, condIdx: quiet.condIdx, tenants: quiet.roll ?? [], cfHistory: [],
+        ...(quiet.resRentPsf !== undefined ? { resRentPsf: quiet.resRentPsf } : {}), ...(quiet.occ !== undefined ? { occ: quiet.occ } : {}) };
+      const v = E.holdingValue(rec, dry.econ, vessel, dry.month);
+      ok("priced under what it would appraise at", quiet.ask < v * 1.0, `${Math.round(100 * quiet.ask / v)}% of the deed's value`);
+    }
   }
 }
 {

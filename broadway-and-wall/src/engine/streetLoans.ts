@@ -51,7 +51,7 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, StreetLoan } from "./types";
 import { mleg, moneyProbe } from "./types";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
-import { gradeOf } from "./rivals";
+import { gradeOf, streetSaleCost } from "./rivals";
 import { holderOf } from "./owners";
 import { ownerFirm } from "./firms";
 import { isCivicLand } from "./demand";
@@ -62,7 +62,8 @@ import { bridgeDesk, productById, nameLimit, productSpread } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
-import { forcedSaleAsk } from "./propmarket";
+import { forcedSaleAsk, dealView } from "./propmarket";
+import { defaultFloor } from "./holderFloor";
 import { shortIndexOf } from "./market";
 import { money } from "./money";
 import { bankRatePct, liveSpread } from "./pricing";
@@ -153,8 +154,12 @@ function writeLoan(
   return loan;
 }
 
-/** The seller's broker and closing costs on a private sale: 3%, the same the desks net on an REO sale (lenders.ts SELL_COSTS) [S~]. */
-const OWNER_SELL_COSTS = 0.03;
+/**
+ * The seller's broker, legal and transfer tax on a private sale: what every
+ * seller on the street pays (rivals.ts streetSaleCost), the same the
+ * holder's floor nets (holderFloor.ts). It was its own 3% [S~], a second
+ * number for the same cost (step 5).
+ */
 
 /**
  * THE CLOSING, ON THE SELLER'S SIDE (2026-11-30). A private owner that sells
@@ -172,7 +177,7 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
   const cash = (s.holderCash ??= {});
   const k = `holder:${sellerId}`;
   const px = Math.max(0, Math.round(price));
-  const costs = Math.round(px * OWNER_SELL_COSTS);
+  const costs = streetSaleCost(px, s);
   let payoff = 0;
   if (x) {
     payoff = Math.min(x.balance, px - costs);
@@ -222,7 +227,7 @@ export function noteRegisterBuy(s: GameState, bbl: string, price: number, from: 
 
 /** A note on a deed with no holder on the record to settle it (a backstop): retired at the deed's value, and the debt leg says so. */
 function retire(s: GameState, x: StreetLoan, price: number) {
-  const net = price * (1 - OWNER_SELL_COSTS);
+  const net = price - streetSaleCost(price, s);
   if (net < x.balance) {
     chargeLenderLoss(s, x.lender, Math.round((x.balance - Math.max(0, net)) * (x.share ?? 1)), {
       borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "short sale",
@@ -627,7 +632,14 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
       // in a street that had spent its cash (invariants seed 4000, m6-m27).
       const heard = forcedSaleAsk(s, parcels, rec, x.bbl, x.value);
       if (heard * 0.97 > x.balance) {
-        s.listings.push({ bbl: x.bbl, ask: Math.round(heard / 1000) * 1000, listedM: s.month, expiresM: s.month + NOTICE_M + FORECLOSE_M, distress: true });
+        // not under what the court would leave it (holderFloor.ts defaultFloor)
+        const reserve = rec.class !== "land" && rec.bldgArea > 0
+          ? Math.round(defaultFloor(s, x, rec, x.value, dealView(s, rec, x.bbl, x.value)?.noiPre) / 1000) * 1000 : undefined;
+        const ask = Math.round(heard / 1000) * 1000;
+        s.listings.push({
+          bbl: x.bbl, ask: reserve !== undefined ? Math.max(ask, reserve) : ask, listedM: s.month, expiresM: s.month + NOTICE_M + FORECLOSE_M, distress: true,
+          ...(reserve !== undefined ? { reserve } : {}),
+        });
       }
     }
   }

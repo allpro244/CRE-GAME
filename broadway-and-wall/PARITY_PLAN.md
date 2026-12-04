@@ -106,5 +106,6 @@ The player gains the AI-only abilities where they make sense: claiming a conceiv
 | P3 | #614 | one extension rule for every borrower: a lender extends a loan whose building covers its coupon (`deskWillExtend` reads performance) |
 | P3 | #622 | private owners that lever re-lever at their balloon through the same desks (`holderRefiAdvance`, `rollBalloon`), not never |
 | P3 | #627 | firms re-lever at a covered balloon, a decision on the desk's quote; the cash-out coin (`cashOutRefi`) is deleted |
+| 7.11 | (step 7) | a firm's development partners sign out of the same money the player raises from: the sources its band opens (`openSources`, its own network first, then each pool, at its own reach), booked against the year's pool once at the formation; later cheques call on that commitment and an overrun past it is the sponsor's; the player's gate (`pitchAppeal` > 0) and the player's partial take (the sponsor writes what the investors do not). A firm's network runs on the player's rule (`networkAfterDeal`). Gap left: a firm's investors sign whole at the formation, while a raise the player launched (old saves only) circled over months on the "capital" stream |
 
 Still open in P1: rivals choosing a desk by relationship, and rivals haggling and countering.

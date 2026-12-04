@@ -49,10 +49,12 @@ for (const b of [-1e6, 0, NaN, Infinity, -Infinity]) {
   ok(`buyListing ${b}: "Name a real number.", listing up, nothing moved`,
     x.err === "Name a real number." && x.s === g && g.listings.some((l) => l.bbl === li0.bbl));
 }
-// the documented insult still is one: a real number nowhere near theirs
+// a real number nowhere near theirs is refused, not an insult: the listing
+// stays and the seller says what it would take (step 5 PR6)
 {
   const x = E.buyListing(g, parcels, li0.bbl, "cash", 1, 1);
-  ok("a $1 bid is still an insult (the listing is pulled)", !x.err && x.refused && !x.s.listings.some((l) => l.bbl === li0.bbl));
+  ok("a $1 bid is refused; the listing stays and the seller names its number",
+    !x.err && x.refused && x.s.listings.some((l) => l.bbl === li0.bbl) && /would take/.test(x.msg ?? "") && x.s.rng === g.rng);
 }
 // off-market: an owner with an ask, a counter, and the player's own sale's offer and bid list
 {

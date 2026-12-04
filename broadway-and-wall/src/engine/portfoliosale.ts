@@ -754,13 +754,23 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
  * deed's forced reserve, propmarket.ts sellerTerms). It runs to the fund's
  * hard end (`expiresM`).
  *
- * Three non-player packages on the street at a time, and one per seller: the
- * cap the old wind-down had [K: kept as it was; step 9 sources it]. False
- * when the street is full and the fund sells deed by deed.
+ * A SELLER LISTS A PACKAGE ONLY WHERE A BUYER CAN CLOSE IT (step 9.03): at
+ * least one living firm (packageCanClose: its box admits every deed, its
+ * equity covers the cheque at the ask, its leverage after stays under its
+ * ceiling) or the player (cash plus the undrawn line covers the ask and the
+ * closing costs, buyPortfolio's own test) [D: a seller's broker lists a book
+ * as one ticket only when the buyer list for it is not empty]. One package
+ * per seller. This replaces a cap of three non-player packages on the street
+ * [K]. False when nobody can close it and the fund sells deed by deed.
  */
+export function packageBuyers(s: GameState, parcels: ParcelTable, sellerId: string, bbls: string[], ask: number): number {
+  let n = fundableNow(s, parcels) >= ask * (1 + BUY_CLOSING) ? 1 : 0;
+  for (const x of s.rivals ?? []) if (x.id !== sellerId && packageCanClose(s, parcels, x, bbls, ask)) n++;
+  return n;
+}
 export function listWindDownPackage(s: GameState, parcels: ParcelTable, r: Rival, take: string[], expiresM: number, calledHome: boolean): boolean {
   s.portfolios ??= [];
-  if (take.length < 4 || s.portfolios.filter((p) => !p.player).length >= 3 || s.portfolios.some((p) => p.sellerId === r.id)) return false;
+  if (take.length < 4 || s.portfolios.some((p) => p.sellerId === r.id)) return false;
   const gross = grossOf(s, parcels, take);
   // A FUND AT THE END OF ITS LIFE must sell, but not for less than clears
   // the loans on the book (propmarket.ts sellerTerms, forced).
@@ -770,6 +780,7 @@ export function listWindDownPackage(s: GameState, parcels: ParcelTable, r: Rival
     if (rec) reserve += sellerTerms(s, parcels, r, rec, b, Math.max(1, assetValue(rec, s.econ, gradeOf(s, rec))), "forced").reserve;
   }
   const ask = Math.round(Math.max(gross, reserve) / 1000) * 1000;
+  if (packageBuyers(s, parcels, r.id, take, ask) < 1) return false;
   s.portfolios.push({
     id: `pf${s.nextPortfolioId = (s.nextPortfolioId ?? 1) + 1}`,
     bbls: take, ask, gross, reserve,

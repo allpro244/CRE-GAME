@@ -48,7 +48,7 @@ import { catchUpCapex } from "./dev";
 import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
-import { livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf } from "./rivals";
+import { livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
 import { misreadShare } from "./competitorTraits";
 import { tickDown } from "./negotiation";
 import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
@@ -372,6 +372,8 @@ export interface Bidder {
   ltvCap: number;
   /** its equity premium over the bent index, points, after dry powder and a contrarian's appetite */
   eqPrem: number;
+  /** what its credit record does to its coupon, points (rivals.ts spreadAdj: the expected-loss price of its record, step 9.08b) */
+  fileSpread: number;
   /** a builder can always tear down: the dirt is its floor */
   builds: boolean;
 }
@@ -391,6 +393,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lease: st.care?.lease ?? 1,
     ltvCap: dealLtvCap(s, r),
     eqPrem,
+    fileSpread: spreadAdj(s, r),
     builds: st.build > 0,
   };
 }
@@ -431,7 +434,7 @@ export function valueTo(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<ty
   const i = e.indexRate ?? 5;
   const rE = (bentIndex(i) + b.eqPrem) / 100;
   const a = Math.min(v.debtA, b.ltvCap);
-  const rd = v.debtA > 0 ? rdAt(v, a) / 100 : rE;
+  const rd = v.debtA > 0 ? (rdAt(v, a) + b.fileSpread) / 100 : rE;
   const gBase = underwrittenGrowthPct(e) / 100;
   // the class's record, and this submarket's own record against it (tickLocBeliefs)
   let belief = (e.growthExp?.[v.k] ?? 0) + v.locG;
@@ -2086,7 +2089,7 @@ const BANK_HORIZONS = [0, 1, 2, 3, 5, 7, 10, 15];
 
 /** What a land fund prices off: its rent view, its equity target, its leverage, its file. */
 export interface BankerView {
-  id: string; lean: number; eqPrem: number; ltvCap: number;
+  id: string; lean: number; eqPrem: number; ltvCap: number; fileSpread: number;
   /**
    * A FIRM PRICING THE WAIT ON ITS OWN NUMBERS (plans.ts land_bank): its rate
    * on the lot's own cash flows (decimal, nominal; no debt blended in — how it
@@ -2100,12 +2103,12 @@ export interface BankerView {
 
 export function bankerViewOf(s: GameState, r: Rival, rec: ParcelRecord): BankerView {
   const b = bidderOf(s, r, rec);
-  return { id: r.id, lean: b.lean, eqPrem: b.eqPrem, ltvCap: b.ltvCap };
+  return { id: r.id, lean: b.lean, eqPrem: b.eqPrem, ltvCap: b.ltvCap, fileSpread: b.fileSpread };
 }
 
 /** A fund being raised, before it has a sheet: the land banker's equity target, no lean, its leverage. */
 export function entrantBankerView(): BankerView {
-  return { id: "entrant", lean: 0, eqPrem: EQUITY_PREMIUM.pe, ltvCap: 0.15 };
+  return { id: "entrant", lean: 0, eqPrem: EQUITY_PREMIUM.pe, ltvCap: 0.15, fileSpread: 0 };
 }
 
 /**
@@ -2171,7 +2174,8 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   if (!(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) return 0;
   const e = s.econ;
   if (bankMemo.e !== e || bankMemo.m !== s.month) bankMemo = { e, m: s.month, scheme: new Map(), val: new Map(), vol: new Map() };
-  const vk = `${bv.id}|${rec.bbl}|${waitOnly ? 1 : 0}`;
+  // the record is in the key: a firm's moves inside the month (a loan closed, a default; steps 9.08a-b)
+  const vk = `${bv.id}|${bv.fileSpread}|${rec.bbl}|${waitOnly ? 1 : 0}`;
   const hit = bankMemo.val.get(vk);
   if (hit !== undefined) return hit;
   const schemeAt = (mult: number): { psf: number; use?: BuiltClass } => {
@@ -2203,7 +2207,7 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   else {
     const land = streetRefiProceeds(s, 1_000_000, 0, 0.95);
     const w = Math.min(bv.ltvCap, land.principal / 1_000_000);
-    const rd = land.ratePct / 100;
+    const rd = (land.ratePct + bv.fileSpread) / 100;
     k$ = w * rd + (1 - w) * rE;
   }
   const infl = e.nat?.inflExp ?? 0.02;

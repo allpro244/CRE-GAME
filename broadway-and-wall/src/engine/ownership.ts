@@ -384,6 +384,8 @@ export function holderBidder(s: GameState, h: Holder): Bidder {
     lease: 1,
     ltvCap: h.kind === "lender" ? 0 : holderMind(s, h).ltvTarget,
     eqPrem: EQUITY_PREMIUM[style] ?? 8,
+    // a private holder's file: the street's sheet (no record of its own on the desks' books)
+    fileSpread: 0,
     builds: h.kind === "developer",
   };
 }

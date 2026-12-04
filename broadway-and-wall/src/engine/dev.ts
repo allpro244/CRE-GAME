@@ -5,21 +5,18 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, RivalStyle, UseMix } from "./types";
 import { hash01 } from "./hash";
 import { creditOfSize } from "./tenantMarket";
-import { BUILT_CLASSES, cloneState, raiseAlert } from "./types";
+import { BUILT_CLASSES, cloneState, raiseAlert, coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual } from "./types";
 import { abatementAtStart } from "./citygov";
-import { coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual } from "./types";
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
-import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12 } from "./market";
+import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12, BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M } from "./market";
+import { closeRecord, openRecord } from "./firmRecord";
 import { firmShort } from "./firm";
-import { classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx,
-  developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
-  mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import { isHoaBbl } from "./landdev";
 import { productOf, ANCHOR_NAMES, type ProductKey, type ProductSite } from "./products";
 export { zoneUseBar };
@@ -29,7 +26,7 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd } from "./rivals";
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
 import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
@@ -37,12 +34,11 @@ import { deskWithRoom } from "./rivalDebt";
 import { ownerSells } from "./streetLoans";
 import { devScheme } from "./plans";
 import { schemeUpkeep, bankerHoldValue, type Upkeep } from "./propmarket";
-import { BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M } from "./market";
 import { logFirm } from "./firmLog";
 import { spendable, fundableNow, fundAndBook, fundCashNeed } from "./credit";
 import { mixOf, districtLabel } from "./mix";
 import { lenderAppetite, lenderByName, CONSTRUCTION_LENDER, reoAsk, chargeLenderLoss } from "./lenders";
-import { relCurve, bumpLenderRel, payOffDue, productById } from "./debt";
+import { creditDiscount, noteLoanClosed, bumpLenderRel, payOffDue, productById } from "./debt";
 import {
   cancelSupplyProject,
   programmeSf,
@@ -104,9 +100,27 @@ export {
 } from "./proforma";
 export type { ConstructionQuote } from "./proforma";
 import {
-  devMix, dominantOf, overMix, leaseUpMonths, grossLettingsMo, specShare, constructionDesks, deskQuote, clamp01, farMaxFor, maxFloorsFor,
-  withStreetRetail, capRetail, reserveFor,
-  developmentProForma, landCarryFactor, MAX_COVERAGE, MIN_COVERAGE, maxCoverageFor, wreckCost, marketConstructionQuote,
+  devMix,
+  dominantOf,
+  overMix,
+  leaseUpMonths,
+  grossLettingsMo,
+  specShare,
+  constructionDesks,
+  deskQuote,
+  clamp01,
+  farMaxFor,
+  maxFloorsFor,
+  withStreetRetail,
+  capRetail,
+  reserveFor,
+  developmentProForma,
+  landCarryFactor,
+  MAX_COVERAGE,
+  MIN_COVERAGE,
+  maxCoverageFor,
+  wreckCost,
+  marketConstructionQuote,
 } from "./proforma";
 import type { ConstructionQuote, LtcSizedBy } from "./proforma";
 import { money } from "./money";
@@ -504,6 +518,7 @@ function newBuilderFirm(s: GameState, b: Builder): Rival {
   mleg(s, rk(r), "cash", r.cash, "founding", "x:founders");
   // its development team, sized at founding (step 7 PR 7.09)
   sizeDevTeam(s, null, r);
+  openRecord(s, r);
   return r;
 }
 /**
@@ -545,6 +560,8 @@ function tickBuilderFirms(s: GameState, parcels: ParcelTable | null = null) {
     if ((r.lastPencilM ?? -Infinity) > s.month - 12) continue;
     if (r.bbls.length || (s.cityJobs ?? []).some((j) => j.firmId === r.id) || (s.cityPlans ?? []).some((p) => p.firmId === r.id)) continue;
     if ((r.debt ?? 0) > 0 || (r.lineBal ?? 0) > 0) continue;
+    closeRecord(s, r, r.cash, "woundUp");
+    spinOnEnd(s, r);
     mleg(s, rk(r), "cash", -r.cash, "windUp", "x:founders");
     mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:founders");
     r.cash = 0; r.uncalled = 0; r.aum = 0;
@@ -620,9 +637,10 @@ export function constructionQuotes(s: GameState, mix: UseMix, costTotal: number)
     const app = lenderAppetite(s, d.name);
     const bank = lenderByName(s, d.name);
     const maxCommit = d.holdShare && bank ? bank.book * d.holdShare : undefined;
-    // The file at this desk, on the same convex curve every other loan it
-    // writes reads (relCurve) — not a private linear one.
-    const rel = d.fund ? 0 : relCurve(s, d.name);
+    // Your record, priced the way every other loan reads it (debt.ts
+    // creditDiscount, step 9.08b): the same at every desk, the fund's too —
+    // it prices risk, and the record is the risk.
+    const rel = creditDiscount(s);
     const q = deskQuote(s.econ, d, mix, costTotal, app, rel, maxCommit);
     const why = bank?.failedM !== undefined ? `${d.name} is in receivership.`
       : app < 0.12 ? `${d.name} has stopped new lending (capital constrained).`
@@ -2491,7 +2509,10 @@ function startDevelopmentUncapped(
         + `at construction closing. Construction lender takes first lien.`,
     });
   }
-  if (plan.commitment > 0) bumpLenderRel(next, plan.lender, 2);   // a closed loan starts a file
+  if (plan.commitment > 0) {
+    bumpLenderRel(next, plan.lender, 2);   // a closed loan starts a file
+    next.creditRec = noteLoanClosed(next, next.creditRec, plan.months);   // ...and a line on the record (step 9.08b)
+  }
   noteRecordPlan(next, parcels, bbl, dominantOf(plan.mix), plan.sf, plan.floors, firmShort(next));
   // YOUR CRANE IS IN THE SAME SKY AS EVERYBODY ELSE'S. A city job enters
   // econ.cohorts the month the hole is dug (tickCityGrowth), and a rival's own

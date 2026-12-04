@@ -31,7 +31,7 @@ import { logBooks, logPrincipal, moveDeposit, monthLabel, nextJulyAfter, cloneSt
 import { firmShort } from "./firm";
 import { rrange } from "./market";
 import { ownedHoldingValue, resolveRec } from "./value";
-import { productById, bumpLenderRel, equityCureNeed, recastPayment } from "./debt";
+import { productById, bumpLenderRel, equityCureNeed, recastPayment, noteResolved } from "./debt";
 import { capitalRatio, chargeLenderLoss, lenderByName, targetCapital } from "./lenders";
 import type { Lender } from "./lenders";
 import { markSponsor } from "./sponsor";
@@ -349,6 +349,10 @@ function applyCurePayment(
   // deed unserviced (probe wo/mezzballoon.mjs, seed 12007: $733K of senior
   // erased for a $17K cheque).
   const L = fileLoan(h, w);
+  // A DEFAULT CURED IS A DEFAULT RESOLVED AT NO LOSS (step 9.08b): what was
+  // owed goes into the book's loss given default with nothing lost, and the
+  // loan's flag clears, so a second default counts again.
+  if (L?.dflt) s.creditRec = noteResolved(s, s.creditRec, L, L.balance, 0, true);
   // PRINCIPAL IS NOT AN EXPENSE (logPrincipal). A covenant cure is all
   // principal — it comes off the balance below. A balloon cure retires the
   // note: its balance is principal, and what the cure asks above it (the
@@ -674,6 +678,13 @@ export function deedInLieu(
     chargeLenderLoss(next, h.mezz?.holder ?? "Cordage Debt Partners", mezzLoss, { borrower: "You", id: "player", bbl: w.bbl, cls: "junior", how: "deed in lieu" });
   }
   if (loss === 0) chargeLenderLoss(next, w.lender, 0);
+  // THE RECORD (step 9.08b): keys handed back are a default resolved, each
+  // note at what it owed and what its holder lost.
+  {
+    const nh = next.holdings[bbl];
+    if (nh?.loan) next.creditRec = noteResolved(next, next.creditRec, nh.loan, seniorBal, seniorLoss);
+    if (nh?.mezz && nh.mezz.balance > 0) next.creditRec = noteResolved(next, next.creditRec, nh.mezz, nh.mezz.balance, mezzLoss);
+  }
   bumpLenderRel(next, w.lender, -12);
   if (h.mezz) bumpLenderRel(next, h.mezz.holder ?? "Cordage Debt Partners", -8);
   {

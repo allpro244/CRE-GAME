@@ -140,18 +140,17 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   }
 }
 {
-  // THE BRIDGE: an old, unlevered family firm that has stopped buying.
+  // THE BRIDGE: an unlevered family firm whose heirs will not run it
+  // (step 9.10: the event is the people's, corporate.ts succession).
   let g = E.newGame(12007, parcels);
   const fam = g.rivals.find((r) => r.bbls.length >= 2);
   E.seatProfile(g, fam, E.PROFILE_OF.dynasty);
-  fam.sheet.hold = 96; fam.sheet.capacity = 20;
-  fam.bornM = -400; fam.debt = 0; fam.cash = 1_000_000; fam.stressMs = 0;
-  fam.heldSince = Object.fromEntries(fam.bbls.map((b) => [b, -200]));
+  fam.debt = 0; fam.cash = 1_000_000; fam.stressMs = 0;
+  g.listings = g.listings.filter((l) => l.sellerId !== fam.id);
+  g.cityJobs = (g.cityJobs ?? []).filter((j) => j.firmId !== fam.id);
   const deeds = [...fam.bbls];
-  for (let y = 0; y < 60 && fam.failedM === undefined; y++) {
-    g.month = 9 + 12 * y;
-    E.tickRivalRetirements(g, parcels);
-  }
+  ok("a firm that owes nothing it cannot clear can retire in kind", E.canRetireInKind(g, fam));
+  E.retireInKind(g, fam);
   ok("an old family firm can wind up into a holder", fam.retiredM !== undefined);
   if (fam.retiredM !== undefined) {
     const h = E.holderOf(g, parcels, deeds[0]);
@@ -450,17 +449,8 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
     }
   }
 }
-{
-  // NO SUCCESSIONS (step 10.23): nobody ages, so a family firm decades old
-  // neither splits, nor hands over, nor sells up on a generation's clock.
-  let g = E.newGame(12007, parcels);
-  const fam = g.rivals.filter((r) => r.bbls.length >= 4).sort((a, b) => b.bbls.length - a.bbls.length)[0];
-  fam.style = "family"; fam.profile = "dynasty"; fam.capital = "family_office"; fam.mind = undefined; fam.bornM = -400; fam.stressMs = 0;
-  const n0 = g.rivals.length, b0 = fam.bbls.length;
-  for (let k = 0; k < 10; k++) { g.month = 8 + 12 * k; fam.stressMs = 0; E.tickCorporate(g, parcels); }
-  ok("a family firm is not split or handed over by a generation clock", g.rivals.length === n0 && fam.bbls.length === b0 && fam.thesis?.kind !== "harvest",
-    `${fam.name} ${fam.bbls.length} of ${b0} deeds, ${g.rivals.length - n0} new firms`);
-}
+// The family split on a grudge went with step 9.12: what heirs do is now
+// their record's, not their sheet's (test/succession.mjs).
 
 console.log(fails ? `\n${fails} FAILED` : "\nall clear");
 process.exit(fails ? 1 : 0);

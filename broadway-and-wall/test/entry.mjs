@@ -32,6 +32,16 @@ export const MODULES = [
   "firmMind", "plans",
   // mindMigrate: old minds re-papered against their record on load (step 10.03).
   "mindMigrate",
+  // firmRecord: each firm's partners' flows and its flow-adjusted return (step 9); fundSize: the next fund's size from it (9.02).
+  "firmRecord", "fundSize",
+  // credibility: Bühlmann-Straub credibility constants from the town's own data (step 9 PR 9.06).
+  "credibility",
+  // letRecord: each firm's leasing record and the edge it earns (step 9 PR 9.07).
+  "letRecord",
+  // rivalLedger: each firm's per-deed equity ledger, closed into its realised rows (step 9 PR 9.14).
+  "rivalLedger",
+  // forecastRecord: each firm's own growth forecasts against the street's, scored a year on (step 9 PR 9.04; read only).
+  "forecastRecord",
   // negotiation: one rulebook for every sale (step 5; the player's listing talks run on it from PR5).
   "negotiation",
   // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).

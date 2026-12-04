@@ -23,7 +23,7 @@ import { chaseEnds, classHazard, reviewTape, standingTop } from "./firmDeals";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
 import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderTemper, type Holder } from "./owners";
-import { payOffDue, payOffLoan, loanLender, statedLtv, requiredDscr } from "./debt";
+import { payOffDue, payOffLoan, loanLender, statedLtv, requiredDscr, noteResolved } from "./debt";
 import { originate, quote, productById, stabViewFor, recastPayment, capPremiumOn, stackPayoff, conditionOk, allInCostPct, productOpen, windowOpen, loanMin } from "./debt";
 import { takeoverDevelopment, takeoverEquityNeed, buildClimate, farMaxFor, replacementCost, MAX_FLOORS_BY_USE } from "./dev";
 import { demandNow, isCivicLand } from "./demand";
@@ -3683,6 +3683,9 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
   // A SHORT SALE: the lender released the rest of its loan (shortSaleRelief) and books the loss.
   if (px.forgiven > 0 && h.loan) {
     chargeLenderLoss(next, loanLender(h.loan), px.forgiven, { borrower: "You", id: "player", bbl, cls: "income", how: "short sale" });
+    // a sale the desk took a loss on is a default on the record (step 9.08b)
+    const nl = next.holdings[bbl]?.loan;
+    if (nl) next.creditRec = noteResolved(next, next.creditRec, nl, h.loan.balance, px.forgiven);
     next.news.unshift({
       q: next.month, kind: "warn",
       text: `Short sale · ${rec.address} · ${loanLender(h.loan)} took ${money(offer.price)} and released the remaining `

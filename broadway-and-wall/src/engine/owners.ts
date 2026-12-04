@@ -531,9 +531,9 @@ export function coldRefuseMsg(held: Holder): string {
 
 /** Named holder of this deed who is refusing you today, or null. */
 export function coldOnDeed(s: GameState, parcels: ParcelTable, bbl: string): Holder | null {
-  // A firm keeps no grudge score (step 10.18a): what it remembers of you is
-  // the per-counterparty record negotiation keeps (step 5, p_fail), which
-  // prices the next talk, not a door shut on every deed.
+  // A firm does not refuse you (step 9.09): what it remembers ranks offers
+  // (your closing record), it does not close a door. A private holder who has
+  // been insulted still hangs up (relOf, the holder's own memory).
   const held = holderOf(s, parcels, bbl);
   if (held && isCold(s, held.id)) return held;
   return null;

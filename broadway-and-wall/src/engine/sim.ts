@@ -45,9 +45,11 @@ import { inBuyBox } from "./buybox";
 import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDepreciation } from "./books";
 import { tickDemand, isCivicLand, reconcileDemand } from "./demand";
 import { tickBeliefs } from "./beliefs";
+import { tickForecasts } from "./forecastRecord";
+import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews, repositionWork } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
 import { tickStreetLoans, retireFoldedLoans, maturityReviews } from "./streetLoans";
@@ -1044,6 +1046,10 @@ function tickMonth(
   tickDemand(s, parcels);
   // ...and every firm revises what it believes from what it has seen this quarter (beliefs.ts).
   tickBeliefs(s, parcels);
+  // ...and scores the growth it forecast a year ago, its own against the street's (forecastRecord.ts; read only).
+  tickForecasts(s, parcels);
+  // ...and its leasing edge from its own lettings against everyone's (letRecord.ts, step 9.07).
+  tickLetEdges(s);
   tickFund(s);
   windDownFund(s, parcels);
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).
@@ -1062,7 +1068,6 @@ function tickMonth(
   tickRivals(s, parcels);
   tickRivalAssembly(s, parcels, adjacency);
   tickRivalTakeovers(s, parcels);
-  tickRivalRetirements(s, parcels);
   tickCorporate(s, parcels);
   tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
   // The mortgage record reconciles against the street the moment the street

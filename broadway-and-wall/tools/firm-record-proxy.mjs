@@ -340,3 +340,26 @@ export function selectionReport(spreads, sels, flat) {
   L.push("", "Items 8-10 (the MIND_FLAT comparison, learning, the safety-net close and the LP identity): run once with MIND_FLAT=1 and compare item 1 and 2; learning from 9.04; the identity from 9.01.", "");
   return L;
 }
+
+/**
+ * THE ITEMS' NUMBERS, for the century sign-off (tools/selection-signoff.mjs,
+ * step 9.18): the same quantities the report prints, pooled. Pure.
+ */
+export function selectionVerdict(spreads, sels) {
+  const last = new Map();
+  for (const s of spreads) if (s.r && Number.isFinite(s.r.sd)) last.set(s.town, s);
+  const spread = [...last.values()].map((s) => ({ town: s.town, m: s.m, sd: s.r.sd, sd95: s.r.sd95, iqr: s.r.iqr, iqr95: s.r.iqr95 }));
+  const pairs = sels.flatMap((s) => s.pairs);
+  const p = ols(pairs.map((q) => q.x), pairs.map((q) => q.y));
+  const Q = [0, 1, 2, 3].map((i) => sels.reduce((o, s) => ({ n: o.n + s.quart[i].n, raised: o.raised + s.quart[i].raised, ended: o.ended + s.quart[i].ended }), { n: 0, raised: 0, ended: 0 }));
+  const C = {};
+  for (const s of sels) for (const [d, c] of Object.entries(s.cohorts)) { const o = (C[d] ??= { alive: [], gone: [] }); o.alive.push(...c.alive); o.gone.push(...c.gone); }
+  return {
+    spread,
+    persistence: { n: p.n, b: p.b, se: p.se },
+    weights: sels.map((s) => ({ town: s.town, cw: s.cw, ew: s.ew })),
+    quartiles: Q.map((q) => ({ n: q.n, raise: q.n ? q.raised / q.n : null, end: q.n ? q.ended / q.n : null })),
+    cohorts: Object.entries(C).map(([d, c]) => ({ d: +d, alive: quant(c.alive, 0.5), gone: quant(c.gone, 0.5), nA: c.alive.length, nG: c.gone.length })),
+    oos: sels.map((s) => ({ town: s.town, n: s.oos.n, rho: s.oos.rho })),
+  };
+}

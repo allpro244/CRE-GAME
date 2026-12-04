@@ -62,12 +62,12 @@ console.log("\nC. a spinout carries part of its team's record");
   game.month = 112; E.noteRealised(game, parent, undefined, 8e6, 0, true);   // a deed lost to its lender
   game.month = 120;
   const pe = E.rivalEvidence(game, parent);
-  const her = E.inheritRecord(game, parent);
+  const her = E.inheritRecord(game, parent, 0.5);   // one of two principals (step 9.11)
   // Inside the thirty-year window the score reads; older evidence is already gone.
   const pos = pe.filter((e) => e.ev > 0 && game.month - e.m <= 360).reduce((a, e) => a + e.ev, 0);
   const got = her.reduce((a, h) => a + h.ev, 0);
   ok(her.length > 0 && her.every((h) => h.ev > 0), `only the positive evidence comes (${her.length} rows; the parent's loss stays behind)`);
-  ok(near(got, pos * E.HERITAGE_SHARE, 0.05), `at ${E.HERITAGE_SHARE * 100}% of it (${got.toFixed(1)} of ${pos.toFixed(1)})`);
+  ok(near(got, pos * 0.5, 0.05), `at 1/people (50%) of it (${got.toFixed(1)} of ${pos.toFixed(1)})`);
   const kid = mk({ id: "k", bornM: 120, heritage: her, spawnedFrom: { firmId: "p", firmName: "Parent & Co" } });
   const sk = E.scoreOf(E.rivalEvidence(game, kid), game.month);
   const fresh = E.scoreOf(E.rivalEvidence(game, mk({ id: "f", bornM: 120 })), game.month);

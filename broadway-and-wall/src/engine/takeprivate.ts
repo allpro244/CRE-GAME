@@ -39,9 +39,10 @@ import { NEVER_INSULTING_SHARE } from "./acquire";
 import type { ParcelTable } from "../data/types";
 import type { GameState, Rival, TakePrivateRecord } from "./types";
 import { cloneState, monthLabel, mleg, rk } from "./types";
+import { closeRecord } from "./firmRecord";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
-import { assetGrade, livingRivals, markRival, positionOf, streetSaleCost, fundCheque, tie, transferDeed, noteDeployed, ltvCeiling } from "./rivals";
+import { assetGrade, livingRivals, markRival, positionOf, streetSaleCost, fundCheque, tie, transferDeed, noteDeployed, ltvCeiling, spinOnEnd } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
 import { buyQuote, executePurchase } from "./actions";
 import { transferTaxRate } from "./citygov";
@@ -420,6 +421,8 @@ function runClose(
   mleg(cur, rk(r), "line", -(r.lineBal ?? 0), "repay", `bank:${r.lineBank ?? "?"}`);
   r.lineBal = 0;
   r.debt = 0;
+  closeRecord(cur, r, r.cash, "takenPrivate");
+  spinOnEnd(cur, r);
   mleg(cur, rk(r), "cash", -r.cash, "windUp", "x:lp");
   r.cash = 0;
   mleg(cur, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp");
@@ -677,6 +680,9 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     raider.cash += q.cash - q.ask - fees;
     mleg(s, rk(raider), "cash", q.cash, "takeover", rk(t));
     mleg(s, rk(raider), "cash", -q.ask, "takeoverPrice", "x:lp");
+    // The target's partners get the price; to the raider it is a purchase, not a flow (step 9 §1.4).
+    closeRecord(s, t, q.ask, "takeover");
+    spinOnEnd(s, t);
     mleg(s, rk(raider), "cash", -fees, "closing", "x:costs");
     mleg(s, rk(t), "cash", -t.cash, "takeover", rk(raider));
     mleg(s, rk(t), "uncalled", -(t.uncalled ?? 0), "release", "x:lp");

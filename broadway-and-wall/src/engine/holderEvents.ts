@@ -57,6 +57,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { mleg } from "./types";
+import { openRecord } from "./firmRecord";
 import { register, holdingsOf, type Holder } from "./owners";
 import {
   livesOf, lifeAnchorOf, foundHeirs, holderKeepPlan, holderMind, LETTERS_M, CREDITORS_M,
@@ -585,6 +586,9 @@ function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: strin
   seatProfile(s, firm, PROFILE_OF.dynasty);
   firm.style = "family";
   assumeStreetNotes(s, h.id, firm, kept);
+  // The record opens at NAV with the inherited book at the estate's value
+  // (an in-kind contribution enters at fair value; GIPS 2020) [S].
+  openRecord(s, firm, Math.round(basis) - firm.debt + firm.cash);
   st.firmId = id;
   return firm;
 }

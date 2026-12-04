@@ -39,6 +39,7 @@ export function cardLines(s: GameState, r: Rival): { mandate: string; fund?: str
   const edge = [
     m.edge.buildCost < 1 ? `its own crews (builds at ${Math.round(100 * m.edge.buildCost)}% of a contractor's price)` : "",
     m.edge.leaseMonths !== 1 ? `lets space in ${Math.round(100 * m.edge.leaseMonths)}% of the market's time` : "",
+    m.edge.leaseRent !== 1 ? `signs ${Math.round(100 * m.edge.leaseRent)}% of the market's rent` : "",
   ].filter(Boolean).join(" · ") || "no edge on its record yet";
   return {
     mandate: mandateLine(m, s.econ.indexRate),

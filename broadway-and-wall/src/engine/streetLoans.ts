@@ -61,7 +61,7 @@ import { holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
 import type { DeedUpkeep } from "./ownership";
 import { datedNeeds, holderMind, estateDeathM, holderBasisMonth } from "./holderLife";
 import { deskQuotes, loanBookTouched, syncDebt, streetLoanCost } from "./rivalDebt";
-import { bridgeDesk, productById, nameLimit, productSpread, streetPrepayPenalty } from "./debt";
+import { bridgeDesk, productById, nameLimit, productSpread, streetPrepayPenalty, noteLoanClosed, noteLoanDefault, noteResolved, DEFAULT_DPD_M } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -282,6 +282,10 @@ function ownerCloses(
         borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "short sale",
       });
       mleg(s, k, "debt", -(x.balance - payoff), "shortSale", `bank:${x.lender}`);
+      // a sale the desk took a loss on is a default in the town's book (step 9.08b)
+      noteResolved(s, undefined, x, x.balance * (x.share ?? 1), Math.round((x.balance - payoff) * (x.share ?? 1)));
+    } else if (x.dflt) {
+      noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // a default the sale paid in full
     }
     delete s.streetLoans![x.bbl];
   }
@@ -386,6 +390,7 @@ function foreclose(s: GameState, x: StreetLoan, addr: string, rec: ParcelRecord 
   chargeLenderLoss(s, x.lender, Math.round(loss * (x.share ?? 1)), {
     borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "foreclosure", why: x.whyId,
   });
+  noteResolved(s, undefined, x, x.balance * (x.share ?? 1), Math.round(loss * (x.share ?? 1)));   // the town's book (step 9.08b)
   const lossWhy = s.lenders?.find((l) => l.name === x.lender)?.lossWhy;
   // the deed and the note go to the desk together: the owner owes nothing more and holds nothing
   mleg(s, `holder:${x.holderId}`, "debt", -x.balance, "foreclosure", `bank:${x.lender}`);
@@ -540,6 +545,7 @@ function readHolders(s: GameState, parcels: ParcelTable) {
       if (!loan || !(loan.balance > 0)) continue;
       room.set(loan.lender, (room.get(loan.lender) ?? 0) - loan.balance);
       L[f.d.bbl] = loan;
+      noteLoanClosed(s, undefined, loan.maturityM - loan.originM);   // the town's book counts it (step 9.08b)
     }
   } else {
     const extra = new Map<string, number>();
@@ -549,7 +555,10 @@ function readHolders(s: GameState, parcels: ParcelTable) {
       // with the room to carry what it would write; with none, the buyer pays cash
       const loan = want > 0 ? buyerLoan(s, f.d, want, extra) : null;
       const debt = loan && loan.balance > 0 ? loan.balance : 0;
-      if (loan && debt > 0) { L[f.d.bbl] = loan; extra.set(loan.lender, (extra.get(loan.lender) ?? 0) + loan.balance); }
+      if (loan && debt > 0) {
+        L[f.d.bbl] = loan; extra.set(loan.lender, (extra.get(loan.lender) ?? 0) + loan.balance);
+        noteLoanClosed(s, undefined, loan.maturityM - loan.originM);   // the town's book counts it (step 9.08b)
+      }
       // THE NEW OWNER'S MORTGAGE FUNDS ITS PURCHASE (2026-11-30): the desk
       // advances the note to the seller at the closing and the owner's own
       // equity — its partners', its family's, from outside the city's books —
@@ -656,11 +665,14 @@ function payMonth(s: GameState, parcels: ParcelTable) {
           });
         }
         x.arrearsMs += 1;
+        // ninety days past due on its coupon: a default in the town's book (step 9.08b)
+        if (x.arrearsMs >= DEFAULT_DPD_M) noteLoanDefault(s, undefined, x);
         const owed = Math.round(x.balance + d.interest);   // unpaid interest is still owed
         mleg(s, `holder:${x.holderId}`, "debt", owed - x.balance, "interestAccrued", `bank:${x.lender}`);
         x.balance = owed;
       } else {
         x.arrearsMs = 0;
+        if (x.dflt) noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // cured: resolved at no loss
         x.balance = Math.max(0, Math.round(x.balance - d.amort));
       }
       const own = x.noiYr / 12 / Math.max(1, d.interest + d.amort);
@@ -744,6 +756,8 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
       if (!full) { mleg(s, `holder:${x.holderId}`, "cash", Math.round((cash[x.holderId] ?? 0) - gap) - (cash[x.holderId] ?? 0), "repay", `bank:${x.lender}`); cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) - gap); x.balance = Math.round(x.balance - gap); }
       const p = productById(take.product);
       x.lender = take.lender; x.product = take.product; x.ratePct = take.ratePct;
+      if (x.dflt) noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // a default refinanced away: no loss
+      noteLoanClosed(s, undefined, take.termM);   // new paper (step 9.08b)
       x.originM = s.month; x.maturityM = s.month + take.termM; x.extensions = 0;
       x.arrearsMs = 0; delete x.balloonM;
       if (share < 1) x.share = +share.toFixed(4); else delete x.share;

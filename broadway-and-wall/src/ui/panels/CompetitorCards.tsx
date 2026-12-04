@@ -109,7 +109,7 @@ export function RaceChart() {
 const CLASS_COLOR: Record<string, string> = {
   office: "#3b6fb6", multifamily: "#8a4fb0", retail: "#d9822b", industrial: "#6b7280", land: "#7a9a3a",
 };
-const MOVE_ICON: Record<string, string> = { buy: "＋", sell: "−", build: "▲", open: "■", plan: "◆", event: "•" };
+const MOVE_ICON: Record<string, string> = { buy: "＋", sell: "−", build: "▲", open: "■", plan: "◆", event: "•", year: "≡" };
 
 /** Every parcel's centroid and the town's bounds, computed once per parcel table. */
 const townCache = new WeakMap<object, { pts: [number, number][]; w: number; e: number; s: number; n: number }>();

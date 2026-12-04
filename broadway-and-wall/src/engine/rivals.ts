@@ -7678,7 +7678,7 @@ export function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, e
 export const execSellM = (): number => PREMARKET_M + 1 + CONTRACT_CLOSE_M;
 /** Months before a balloon that a borrower works on its refinancing [S~: practitioners plan a refinancing 12-18 months before maturity]. It marks the balloons whose gap the position shows, and opens the maturity window (maturityWindow, step 6.12). */
 export const REFI_LEAD_M = 12;
-/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months; the shorter end is the term a seller signs first]. Read by the register holders' listings (sim.ts, step 8 8.02) and (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoWindow). */
+/** Months a voluntary listing runs before it is withdrawn [S~: an exclusive listing agreement runs 6-12 months; the shorter end is the term a seller signs first]. Read by the register holders' listings (sim.ts, step 8 8.02) and (step 6.09) by a firm's voluntary listings and land-bank lots, the receiver's stalled frame (orphanToTape), a non-core disposal, and a lender's REO window (reoTerm). */
 export const LISTING_TERM_M = 6;
 
 /** The income tax base a firm pays on each January (tickRivals): income after interest and depreciation, interest on its cash, less the office. Depreciation is estimated off the book rather than tracked per building — improvements are roughly seven tenths of value over a blended life. Monthly figures in, a year's base out. */

@@ -77,10 +77,13 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
   check(st("institution", "Oak Investment Trust") === "reit" && st("institution", "North Life Assurance") === "corporate", "an investment trust is a REIT; a life office a corporation");
   check(st("local", "Smith & Sons") === "individual" && st("partnership", "X Partners") === "individual" && st("estate", "Y Estate") === "estate",
     "families and partnerships are taxed as people (§701); an estate holds on a stepped-up basis (§1014)");
-  check(E.holderCapital({ kind: "local", name: "" }) === "private_operator" && E.holderCapital({ kind: "partnership", name: "" }) === "syndicator"
-    && E.holderCapital({ kind: "estate", name: "" }) === "family_office" && E.holderCapital({ kind: "developer", name: "" }) === "developer_owner"
-    && E.holderCapital({ kind: "institution", name: "Z Mutual Trust" }) === "pension_sma" && E.holderCapital({ kind: "institution", name: "Z Investment Trust" }) === "reit_nontraded",
-    "each holder kind is a row of CAPITAL");
+  const hc = (kind, name, tier = "small") => E.holderCapital({}, { kind, name, tier });
+  check(hc("local", "Smith & Sons") === "private_operator" && hc("local", "Smith & Sons", "major") === "family_office"
+    && hc("local", "Ward Family Holdings") === "family_office" && hc("partnership", "X Partners") === "private_operator"
+    && hc("developer", "") === "developer_owner"
+    && hc("institution", "Z Mutual Trust") === "pension_sma" && hc("institution", "Elm Endowment") === "core_open_end"
+    && hc("institution", "Z Investment Trust") === "reit_nontraded",
+    "each holder kind is a row of CAPITAL (holderLife.ts holderCapital: a partnership of named partners is an owner-operator, an endowment core money)");
 }
 
 // ------------------------------------------------------------- a town
@@ -92,6 +95,7 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
   for (let m = 0; m < 6; m++) g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
   const before = JSON.stringify(g);
   let n = 0, finite = 0, exemptOk = true, exchOk = true, lockOk = true, cardOk = true, routes = new Set();
+  let oneRow = true, estates = 0;
   const deeds = [...(g.listings ?? []).map((l) => l.bbl), ...c.bbls.filter((_, i) => i % 15 === 0)];
   for (const bbl of deeds) {
     const rec = E.resolveRec(P, g, bbl);
@@ -102,9 +106,13 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
     if (!hv) continue;
     const f = E.holderFloor(g, P, h, rec, bbl, hv.view, hv.value);
     n++;
+    const cap = E.holderCapital(g, h);
+    if (E.holderKeep(g, h, hv.view).capital !== cap || E.holderMind(g, h).capital !== cap) oneRow = false;
+    if (h.kind === "estate") { estates++; if (cap !== (E.livesOf(g, h).form === "settled" ? "private_operator" : "family_office")) oneRow = false; }
     if ([f.F, f.K, f.Ftax, f.AB, f.D].every(Number.isFinite) && f.F >= 0 && f.AB >= 0) finite++;
     routes.add(f.route);
-    if ((f.status === "exempt" || f.status === "reit") && !near(f.F, f.K / (1 - f.c))) exemptOk = false;
+    // F = (K + prepay)/(1 − c): the note's prepayment penalty is a cost of selling (step 8 8.14)
+    if ((f.status === "exempt" || f.status === "reit") && !near(f.F, (f.K + f.prepay) / (1 - f.c))) exemptOk = false;
     // the tax floor sits at or above the untaxed floor; an exchange can only lower it
     if (f.status === "individual" || f.status === "corporate") {
       // N(K/(1-c)) = K - T(K) <= K - Tdef and N rises, so the tax floor is never under the untaxed one
@@ -119,10 +127,11 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
   }
   check(n > 10, `a town at month ${g.month}: ${n} holder deeds read`);
   check(finite === n, `every floor is finite, non-negative, on a non-negative adjusted basis (${finite}/${n})`);
-  check(exemptOk, "an exempt holder's floor is its keep grossed up for the cost of selling");
+  check(exemptOk, "an exempt holder's floor is its keep, plus any prepayment penalty, grossed up for the cost of selling");
   check(lockOk, "the deferred tax lies between none and the whole tax at the keep, and the tax floor is at or over the untaxed one");
   check(exchOk, "the floor is the lower of the tax route and an open exchange, never above either");
   check(cardOk, "the seller's card carries no private number (keep, floor, cash)");
+  check(oneRow, `the floor and the mind read one kind of money for every holder (estates by their form: ${estates} read)`);
   check(routes.size >= 2, `more than one route binds across the town (${[...routes].join(", ")})`);
   check(JSON.stringify(g) === before, "reading the floors writes nothing to the game");
 }

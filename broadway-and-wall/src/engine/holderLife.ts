@@ -41,7 +41,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState } from "./types";
 import { START_YEAR } from "./types";
-import { founding, capitalRow, holderPremiumPp, SMA_NAME, type CapitalSource, type PlanKind } from "./firmMind";
+import { founding, capitalRow, holderPremiumPp, institutionSource, type CapitalSource, type PlanKind } from "./firmMind";
 import { deathAgeAfter, deathAgeBetween, lifeU, annuity, survival, type Life, type Sex } from "./life";
 import { ASFR } from "./households";
 import { taxStatusOf, revealedPremium, ESTATE_DUE_M, type TaxStatus } from "./holderFloor";
@@ -416,20 +416,35 @@ export interface HolderMind {
 }
 
 /**
- * WHAT KIND OF MONEY A HOLDER IS (design §2.1). An insurer's or a pension
- * board's direct holding is a separate account; an investment trust is a
- * non-traded REIT; an endowment's is core money. An old family with a major
- * book is a family office; a smaller family, a partnership and settled heirs
- * are owner-operators. A trust's trustee and an executor run family money.
- * A builder that keeps what it built is a developer that holds.
+ * WHAT KIND OF MONEY A HOLDER IS (design §2.1; firmMind.ts CAPITAL) — the one
+ * reading, for its floor (holderFloor.ts holderKeep, revealPremium) and its
+ * mind (holderMind, selfManaged) alike, so the premium a holder sells on is
+ * the premium it borrows, plans and manages on.
+ *
+ * An investment trust is a non-traded REIT. Any other institution is read by
+ * its name as the firms' are (firmMind.ts institutionSource): an insurer's or
+ * a pension board's direct holding is a separate account; an endowment's or
+ * a fund's is core money. An old family with a major book (or a firm's
+ * family wound up into one, "Family Holdings") is a family office; a smaller
+ * family is a private owner-operator. A partnership or LLC of named partners
+ * holding indefinitely and managing its own buildings (selfManaged) is an
+ * owner-operator, not a syndicator: a syndicator raises LP money deal by deal
+ * on a 5-7 year hold and pays out at the sale (the CAPITAL row), and nothing
+ * in the register's partnerships does either [D: their form and principals,
+ * livesOf, founded from SOI partnership counts]. A trust's trustee and an
+ * executor run family money; heirs who have settled the estate are owners
+ * like any family. A builder that keeps what it built is a developer that
+ * holds. A lender's own book is not a holder's keep (its floor is
+ * holderFloor.ts recoveryFloor); its row is core money only where something
+ * reads one. No RNG.
  */
-export function holderCapitalOf(h: Pick<Holder, "kind" | "name" | "tier">, form: HolderForm): CapitalSource {
+export function holderCapital(s: GameState, h: Holder): CapitalSource {
   switch (h.kind) {
-    case "institution": return /Investment Trust/.test(h.name) ? "reit_nontraded" : SMA_NAME.test(h.name) ? "pension_sma" : "core_open_end";
+    case "institution": return /Investment Trust/.test(h.name) ? "reit_nontraded" : institutionSource(h.name);
     case "lender": return "core_open_end";
     case "developer": return "developer_owner";
     case "partnership": return "private_operator";
-    case "estate": return form === "settled" ? "private_operator" : "family_office";
+    case "estate": return livesOf(s, h).form === "settled" ? "private_operator" : "family_office";
     default: return h.tier === "major" || /Family Holdings$/.test(h.name) ? "family_office" : "private_operator";
   }
 }
@@ -460,7 +475,7 @@ export function holderBasisMonth(s: GameState, h: Holder, bbl: string): number {
 const r2 = (x: number) => Math.round(x * 100) / 100;
 /** The holder's mind: its row, its own place in the row (founded, [taste]), its plans and its tax status. */
 export function holderMind(s: GameState, h: Holder): HolderMind {
-  const capital = holderCapitalOf(h, livesOf(s, h).form);
+  const capital = holderCapital(s, h);
   const row = capitalRow(capital);
   return {
     capital,
@@ -592,7 +607,7 @@ export function selfManaged(s: GameState, h: Holder): boolean {
   if (h.tier === "major" || (h.kind !== "local" && h.kind !== "partnership")) return false;
   const L = livesOf(s, h);
   if (L.form !== "family" && L.form !== "general_partnership" && L.form !== "llc") return false;
-  return holderCapitalOf(h, L.form) === "private_operator";
+  return holderCapital(s, h) === "private_operator";
 }
 /** Which principals manage: a family's head [K: the head runs the book, the spouse does not], every partner or member. */
 export function managers(L: HolderLives): number[] {

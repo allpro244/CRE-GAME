@@ -590,7 +590,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
         }
         // one transaction, every building's diligence: the team works the book off (rivals.ts packageRoom)
-        notePackage(winner, p.bbls.filter((b) => winner.bbls.includes(b)), s.month);
+        notePackage(s, winner, p.bbls.filter((b) => winner.bbls.includes(b)), s.month);
         if (p.player) {
           s.news.unshift({
             q: s.month, kind: "deal",

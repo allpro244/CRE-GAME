@@ -3604,6 +3604,16 @@ export interface Rival {
    * (notePackage). A deed sold since still counts: the work was done.
    */
   deals?: { m: number; to: number; bbl: string }[];
+  /**
+   * THE ACQUISITION TEAM IT HAS (rivals.ts sizeTeam, step 6.08): what its
+   * plan called for (teamOf) when it was last staffed — at founding, each
+   * January and at a fund close. `acq` professionals, `N` closings a year,
+   * `slots` deals at once, `L` opportunities looked at a month, `sizedM` the
+   * month it was staffed. Growth between Januarys waits for January: the
+   * hiring lag. Sheeted firms only; a save without it is staffed at its next
+   * month's tick (ensureTeams) and read as its plan calls for until then.
+   */
+  team?: { acq: number; N: number; slots: number; L: number; sizedM: number };
   /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
   ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */

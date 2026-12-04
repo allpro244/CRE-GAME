@@ -73,7 +73,7 @@ import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
 import {
-  paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
+  paramsFrom, siteFit, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
   type Params, type StyleRow, type Profile, type ProfileId, type Sheet,
 } from "./competitorTraits";
@@ -2977,7 +2977,8 @@ export function boughtLastYear(r: Rival, month: number): number {
 
 /**
  * HOW MANY MORE DEALS THE FIRM CAN TAKE ON NOW (2026-11-29, F21 capital).
- * Its year's count (competitorTraits.ts dealsPerYear) was the only test, on
+ * Its year's count (then competitorTraits.ts dealsPerYear, a style's count;
+ * since step 6.08 the closings its own team can do, Rival.team) was the only test, on
  * a rolling twelve months, and a deal closed the month it was won — so a
  * team that digests six deals a year could close five in a quarter and then
  * sit out the rest of the year. Measured (seed 12007, the player idle,
@@ -3040,7 +3041,8 @@ function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string, inHand?:
 
 /**
  * WHAT THE ACQUISITION TEAM HAS ON in month `at` (dealRoom, packageRoom):
- * its year's count `n`, the deals it works at once (`slots`, a quarter of a
+ * its year's count `n` (the whole closings its team can do in a year,
+ * Rival.team N, step 6.08), the deals it works at once (`slots`, a quarter of a
  * year's), the deeds it took in the twelve months to `at` (`yr`) and the
  * deeds still in its hands then (`recent`): a single deal for DEAL_WORK_M
  * from its deed, a package's deeds until its work is done (notePackage).
@@ -3058,7 +3060,9 @@ function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string, inHand?:
  * `recent` whatever `at` is; `exceptBbl` is the deed being asked about.
  */
 function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month, inHandBy?: Map<string, number>): { n: number; slots: number; yr: number; recent: number } {
-  const n = dealsPerYear(r.sheet!);
+  // A deal is closed or not: N is the team's rate (6.5 a professional), its
+  // year's count the whole closings inside it [M].
+  const staff = staffOf(s, r), n = Math.floor(staff.N);
   let yr = 0, recent = 0;
   for (const d of dealLog(r)) {
     if (at - d.m < 12) yr++;
@@ -3069,7 +3073,7 @@ function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month, inHa
   if (inHandBy && memoCheck.on && inHand !== dealsInHand(s, r, exceptBbl).length) {
     throw new Error(`MEMO_CHECK inHandCounts ${r.id} month ${s.month}: room counted ${inHand}, the firm's own ${dealsInHand(s, r, exceptBbl).length}`);
   }
-  return { n, slots: Math.ceil(n * DEAL_WORK_M / 12), yr: yr + inHand, recent: recent + inHand };
+  return { n, slots: staff.slots, yr: yr + inHand, recent: recent + inHand };
 }
 /**
  * The places that free up in the firm's team between now and the month a
@@ -3166,9 +3170,9 @@ export function packageRoom(s: GameState, r: Rival, k: number): boolean {
 }
 
 /** A package's deeds stay in the team's hands until it has worked them all, `slots` at a time over DEAL_WORK_M each (packageRoom). Mutates the firm. */
-export function notePackage(r: Rival, bbls: string[], month: number): void {
+export function notePackage(s: GameState, r: Rival, bbls: string[], month: number): void {
   if (!r.sheet || !bbls.length) return;
-  const to = month + DEAL_WORK_M * Math.ceil(bbls.length / Math.ceil(dealsPerYear(r.sheet) * DEAL_WORK_M / 12));
+  const to = month + DEAL_WORK_M * Math.ceil(bbls.length / staffOf(s, r).slots);
   for (const d of (r.deals ??= dealLog(r))) if (d.m === month && bbls.includes(d.bbl)) d.to = to;
 }
 
@@ -3229,8 +3233,9 @@ export interface Team {
  * else its smallest ticket, each net of its target leverage. Sales: its book
  * over its hold, or over the years its fund has left.
  *
- * Read only in this step: nothing in the engine reads it yet (dealsPerYear
- * still sizes teamLoad), and builders keep their own rules until step 7.
+ * The engine staffs a sheeted firm with it (sizeTeam, step 6.08): its N
+ * and slots are the team's room (teamLoad). Builders keep their own rules
+ * until step 7.
  */
 export function teamOf(s: GameState, r: Rival): Team {
   const m = mindOf(s, r);
@@ -3262,6 +3267,44 @@ export function teamOf(s: GameState, r: Rival): Team {
     L: Math.ceil(N * LOOKS_PER_CLOSE / 12),
     am: Math.ceil(n / ASSETS_PER_AM),
   };
+}
+
+/** The team a firm has (Rival.team). */
+export type Staff = NonNullable<Rival["team"]>;
+const staffFrom = (s: GameState, t: Team): Staff => ({ acq: t.acq, N: t.N, slots: t.slots, L: t.L, sizedM: s.month });
+/**
+ * STAFF THE FIRM TO ITS PLAN (step 6.08): its team becomes what teamOf says
+ * the plan needs now. At founding, each January and at a fund close
+ * (ensureTeams, closeSponsorFund); between those the team it has is the one
+ * it hired, so a firm that grows mid-year stretches its people until
+ * January: the hiring lag, with no constant for it [D: firms set headcount
+ * in the annual budget, S~]. Mutates the firm.
+ */
+export function sizeTeam(s: GameState, r: Rival): Staff {
+  return (r.team = staffFrom(s, teamOf(s, r)));
+}
+/**
+ * THE TEAM A FIRM HAS: as staffed (Rival.team), else, for a firm not yet
+ * staffed (founded since its month's tick, or from a save before 6.08), the
+ * one its plan calls for now. Pure: a read never staffs it, so what a card
+ * shows cannot change what the month does.
+ */
+export function staffOf(s: GameState, r: Rival): Staff {
+  return r.team ?? staffFrom(s, teamOf(s, r));
+}
+/**
+ * EVERY SHEETED FIRM STAFFED: one with no team yet (founded this month, or a
+ * save from before 6.08), and every one in January (month 0 is January).
+ * On the book's latest mark (r.aum: the month's tick, or firstListings'
+ * opening marks), so the team is sized on what the book is worth. Builders without a sheet keep
+ * their own rules until step 7. Mutates the firms.
+ */
+export function ensureTeams(s: GameState): void {
+  const jan = s.month % 12 === 0;
+  for (const r of livingRivals(s)) {
+    if (!r.sheet) continue;
+    if (!r.team || (jan && r.team.sizedM !== s.month)) sizeTeam(s, r);
+  }
 }
 
 /**
@@ -4266,6 +4309,8 @@ function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
   r.fundDeployed = 0;
   delete r.fundEndM;
   r.funds = (r.funds ?? 1) + 1;
+  // A new fund staffs to its own plan (step 6.08): the money to put out is the new fund's.
+  if (r.sheet) sizeTeam(s, r);
   milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
   s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
 }
@@ -6463,6 +6508,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
   // every firm that came in this month (or from an older save) is founded with a mind (firmMind.ts; no RNG)
   ensureMinds(s);
   appraiseBooks(s, parcels);
+  // ...and staffed: new firms, old saves, and everyone in January (step 6.08)
+  ensureTeams(s);
   // fundJobs runs earlier in tickMonth — before tickEcon settles deliveries —
   // so schedule slips and orphans are visible to the space market. Cash draws
   // already landed; the solvency test below reads the same balances.
@@ -7881,7 +7928,7 @@ function windDown(s: GameState, parcels: ParcelTable, r: Rival): Set<string> {
   kept.sort((a, b) => b.cost - a.cost || (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0));
   listed.sort((a, b) => (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0));
   const order = [...kept, ...listed];
-  const slots = Math.max(1, teamOf(s, r).slots), sell = execSellM();
+  const slots = Math.max(1, staffOf(s, r).slots), sell = execSellM();
   const slack = (k: number) => order[k - 1].hardM - s.month - (sell + DEAL_WORK_M * Math.floor((k - 1) / slots));
   const called = r.homeBy !== undefined;
   // ONE TICKET FOR WHAT IS LEFT
@@ -7989,6 +8036,8 @@ export interface FirmPosition {
   deadlines: Deadline[];
   /** The team its plan needs (teamOf). */
   team: Team;
+  /** The team it has (Rival.team, staffOf): what binds its deals. */
+  staff: Staff;
 }
 
 /**
@@ -8037,7 +8086,8 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
   const m = mindOf(s, r);
   const h = m.horizon;
   const aum = r.aum ?? 0, noi12 = r.markNoi ?? 0, n = r.bbls.length;
-  const team = teamOf(s, r), sell = execSellM();
+  // the deadlines pace sales at the deals the team it has works at once (staffOf, step 6.08)
+  const team = teamOf(s, r), staff = staffOf(s, r), sell = execSellM();
   const deadlines: Deadline[] = [];
   const due = (kind: Deadline["kind"], hardM: number, exec: number, more?: Partial<Deadline>) =>
     deadlines.push({ kind, hardM, exec, slack: hardM - s.month - exec, ...more });
@@ -8065,7 +8115,7 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
   const investEndM = rivalPeriodEndM(s, r);
   if (h.kind === "closed_end" && investEndM !== undefined) due("invest_end", investEndM, DEAL_WORK_M);
   // A whole book to sell: the last deed goes `slots` deals behind the first.
-  const sellAll = sell + DEAL_WORK_M * Math.floor((n - 1) / team.slots);
+  const sellAll = sell + DEAL_WORK_M * Math.floor((n - 1) / Math.max(1, staff.slots));
   if (h.kind === "closed_end" && n) {
     // Each fund's deeds, its date after the extensions (FUND_EXTENSION_M), in
     // the order they fall due; the k-th deed in the queue sells `slots` deals
@@ -8076,7 +8126,7 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     for (const e of [...ends.keys()].sort((a, b) => a - b)) {
       const nf = ends.get(e)!;
       k += nf;
-      due("fund_end", e, sell + DEAL_WORK_M * Math.floor((k - 1) / team.slots), { n: nf });
+      due("fund_end", e, sell + DEAL_WORK_M * Math.floor((k - 1) / Math.max(1, staff.slots)), { n: nf });
     }
   }
     // money called home has the extension a fund at term has (windDown, step 6.11)
@@ -8117,7 +8167,7 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     noi12, uses12, reserve,
     deployable: Math.max(0, r.cash + line + uncalled - committed - reserve),
     lev, ltvTarget: m.ltvTarget, ltvMax: m.ltvMax,
-    deadlines, team,
+    deadlines, team, staff,
   };
 }
 

@@ -63,7 +63,7 @@ import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
-import { hasFreeSlot, teamFor, devRoom, sizeDevTeam } from "./devTeam";
+import { hasFreeSlot, teamFor, devRoom, sizeDevTeam, notePencil } from "./devTeam";
 import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { why } from "./why";
 import { beliefOf, PREMARKET_M } from "./beliefs";
@@ -637,7 +637,8 @@ export function tickRivalAssembly(s: GameState, parcels: ParcelTable, adjacency:
   const busy = new Set((s.cityJobs ?? []).map((j) => j.bbl));
   const listed = new Set(s.listings.map((l) => l.bbl));
   for (const r of livingRivals(s)) {
-    if (paramsOf(r).build <= 0 || r.stressMs) continue;
+    // a firm whose mind builds assembles its own lots (step 7 PR 7.15: mind.build, not the style's appetite)
+    if (mindOf(s, r).build === "none" || r.stressMs) continue;
     const dirt = r.bbls.filter((b) => {
       if (busy.has(b) || listed.has(b) || s.holdings[b] || s.developments[b] || s.merged?.[b] || s.cityLoans?.[b]) return false;
       const rec = resolveRec(parcels, s, b);
@@ -1929,7 +1930,7 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
     // times a random 45-70% band, staled over 90 months. Sunk cost is sunk:
     // what the steel is worth is what it saves the next builder.
     void rrange(s, 0.45, 0.7, "rivals");   // the old band's draw, kept so the stream does not re-roll
-    const bids = livingRivals(s).filter((r) => r.id !== j.firmId && !r.stressMs && paramsOf(r).build > 0)
+    const bids = livingRivals(s).filter((r) => r.id !== j.firmId && !r.stressMs && mindOf(s, r).build !== "none")
       .map((r) => frameBid(s, r, j, rec)).filter((b) => b > 0).sort((a, b) => b - a);
     const ask = Math.round(Math.max(landValue(rec, s.econ), bids[1] ?? bids[0] ?? 0) / 1000) * 1000;
     if (ask <= 0) continue;
@@ -5047,7 +5048,8 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
   // the cash test, not a dial.
   let taker: Rival | undefined, top = 0;
   for (const r of livingRivals(s)) {
-    if (r.id === j.firmId || paramsOf(r).build < 0.3) continue;
+    // a firm whose mind builds can take on a frame (step 7 PR 7.15: mind.build, not a 0.3 appetite)
+    if (r.id === j.firmId || mindOf(s, r).build === "none") continue;
     // NOBODY BUYS WHAT IT ALREADY OWNS. A firm that took the sponsor's book in
     // a merger (corporate.ts) holds the frame's deed while the stalled job
     // still names the old sponsor; as the taker it paid itself for its own
@@ -5139,8 +5141,9 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
  * firm's plans, not a once-a-year look at offices under two-thirds let (the
  * month % 12 == 3 clock, the 0.66 occupancy and the sheet gate are gone).
  *
- * KEPT UNTIL STEP 7 (builders' capacity): one start a firm a month and a
- * sheeted firm's jobs cap. REMOVED: the six draws on "starts", the monthly
+ * Since step 7 PR 7.15 it starts as many as its development team has places
+ * for (devTeam.ts devRoom), for every mind that builds. REMOVED: one start a
+ * firm a month and a sheeted firm's jobs cap; the six draws on "starts", the monthly
  * start hazard (0.055 on dirt, 0.12 on a teardown, times style build, the
  * credit index and the scheme's appetite), the concentration fade
  * 1/(1+(share/0.15)^2) — its brake is now the desk's single-name limit and the
@@ -5310,10 +5313,15 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     if (was[x.bbl] === undefined) delete r.lastReviewM![x.bbl];
     else r.lastReviewM![x.bbl] = was[x.bbl]!;
   };
-  const capped = !!r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs;
-  let done = capped;
+  // EVERY BUILDING FIRM STARTS BY ITS TEAM (step 7 PR 7.15): as many as its
+  // development team has places for (devTeam.ts devRoom), best first, each
+  // while it can fund it. It was one start a firm a month and a sheeted
+  // firm's jobs cap (paramsOf jobs); a firm whose mind does not build has no
+  // team and starts nothing.
   for (const x of starts) {
-    if (done) { wait(x); continue; }
+    // a scheme that beat waiting and selling is in its deal flow, started or not (devTeam.ts pencils12)
+    notePencil(s, r, x.bbl);
+    if (devRoom(s, r) <= 0) { wait(x); continue; }
     const plan = x.plan;
     // ...its construction lender has a house limit on one name, like every acquisition desk
     if (plan.commitment > 0 && !deskWithRoom(s, r.id, plan.commitment)) { wait(x); continue; }
@@ -5332,7 +5340,6 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     drawLine(s, r, draw);
     breakGround(s, parcels, r, x.bbl, x.rec, x.use, plan, x.redev, x.reuse, deal);
     if (x.reuse) observe(s, r, sheetOf(r), ["renovation", "office"], 0.15);
-    done = true;
   }
 }
 

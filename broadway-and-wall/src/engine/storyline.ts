@@ -189,14 +189,14 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
   const plan = firmPlanLine(s, parcels, r);
   if (plan) out.push(plan);
   // its deadline: a fund's term and extensions, or money called home
-  // (rivals.ts windDown, step 6.11), else its style's hold clock
+  // (rivals.ts windDown, step 6.11), else its mandate's planned hold (step 10.08b)
   const ex = exitClock(r);
   let endM: number | undefined = ex?.fromM, hardM: number | undefined = ex?.hardM;
   for (const b of r.bbls) {
     const e = deedEndM(s, r, b);
     if (e !== undefined) { endM = Math.min(endM ?? e, e); hardM = Math.min(hardM ?? e + FUND_EXTENSION_M, e + FUND_EXTENSION_M); }
   }
-  const hold = endM === undefined ? holdClockM(r) : 0;
+  const hold = endM === undefined ? holdClockM(s, r) : 0;
   if (endM !== undefined && hardM !== undefined && r.bbls.length && endM - s.month <= 24) {
     const n = r.bbls.length;
     const why = r.homeBy !== undefined ? "its investors have called their money home"
@@ -210,7 +210,8 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
       const since = r.heldSince?.[b];
       if (since !== undefined && since + hold - s.month <= 24 && since + hold - s.month > 0) due++;
     }
-    if (due) out.push(`Must exit ${due} building${due === 1 ? "" : "s"} by ${yr(s.month + 24)} on its hold clock`);
+    // a planned hold is a plan, not a deadline: the own-book review sells when the market beats keeping (step 6.10)
+    if (due) out.push(`Its planned hold ends on ${due} building${due === 1 ? "" : "s"} by ${yr(s.month + 24)}`);
   }
   // balloons
   let nB = 0;

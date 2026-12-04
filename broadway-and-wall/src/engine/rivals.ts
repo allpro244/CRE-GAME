@@ -8985,5 +8985,16 @@ export function buildAppetite(r: Rival): number { return paramsOf(r).build; }
 
 /** What a firm on this street pays on its debt, % a year: the index plus the street spread. */
 export const streetDebtRatePct = (s: GameState) => s.econ.indexRate + RATE_SPREAD;
-/** A style's hold clock in months (0 = none). */
-export const holdClockM = (r: Rival) => paramsOf(r).holdM;
+/**
+ * A FIRM'S HOLD CLOCK in months, from its mind (step 10.08b): a closed-end
+ * fund's clock is its fund's end (firmMind.ts horizon, deedEndM; the wind-down
+ * reads that), so it has none here; everyone else holds a building its
+ * mandate's planned hold (mind.holdYears, the CAPITAL row's band [S] at the
+ * firm's own place in it), and a mandate with no planned exit (null) has no
+ * clock (0). It was the trait sheet's Hold mapped to 12-300 months.
+ */
+export function holdClockM(s: Pick<GameState, "seed" | "month">, r: Rival): number {
+  const m = mindOf(s, r);
+  if (m.horizon.kind === "closed_end" || m.holdYears === null) return 0;
+  return 12 * m.holdYears;
+}

@@ -3614,6 +3614,15 @@ export interface Rival {
    * month's tick (ensureTeams) and read as its plan calls for until then.
    */
   team?: { acq: number; N: number; slots: number; L: number; sizedM: number };
+  /**
+   * WHEN EACH OF ITS SITES WAS LAST BEFORE ITS COMMITTEE, by BBL (rivals.ts
+   * reviewOwnSites, step 6.16): a lot or a building it could clear is
+   * reviewed a year after it arrived or was last reviewed. A save without it
+   * reads the arrival month (heldSince), or the firm's founding.
+   */
+  lastReviewM?: Record<string, number>;
+  /** The land market's scheme for each of its lots at the last review (siteKey): a new scheme is a review event. */
+  siteScheme?: Record<string, string>;
   /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
   ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */

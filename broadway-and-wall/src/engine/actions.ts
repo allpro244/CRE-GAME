@@ -4,7 +4,7 @@
 import { settleReoSale, chargeLenderLoss } from "./lenders";
 import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
-import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, RivalStyle, SaleInstructions } from "./types";
+import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, SaleInstructions } from "./types";
 import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
 import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, notePsa } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
@@ -1872,7 +1872,7 @@ export function tickGroundLeases(s: GameState, parcels: ParcelTable) {
 }
 
 /**
- * HOW OLD THE OWNER'S OPINION OF VALUE IS, in months, by who they are.
+ * HOW OLD THE OWNER'S OPINION OF VALUE IS, in months.
  *
  * One number, deciding both halves of an off-market conversation, and it is
  * one number on purpose. An owner who marks their book has a figure to give
@@ -1883,20 +1883,26 @@ export function tickGroundLeases(s: GameState, parcels: ParcelTable) {
  * hand you a crisp, current, defensible figure, which is the one thing that
  * kind of owner never does.
  *
- * The means are the real valuation cycles. An open-end core fund and a listed
- * REIT mark quarterly, because investors redeem at NAV and the auditors ask.
- * A closed-end fund and offshore capital carry an annual third-party
- * appraisal. Anyone whose business plan is an exit — opportunistic, merchant,
- * developer, vulture — runs the model continuously, because the model IS the
- * business. Against that: a family trust's last appraisal was written for an
- * estate tax return, an owner-occupier's for the mortgage, and a slumlord has
- * never commissioned one in his life.
+ * A FIRM ON THE DEED READS ITS OWN MARK (the competitor rebuild, step 10
+ * 10.11a). Every firm keeps a book (rivals.ts appraiseBooks): each deed's
+ * mark is struck the month it is bought, delivered or changed, and again
+ * every January — the annual third-party appraisal a fund's auditors and
+ * lenders ask for [S~ NCREIF/ODCE and closed-end LPAs: an external appraisal
+ * at least once a year]. So the age of its opinion is not a draw by
+ * temperament (it was a per-style mean, core 3 … family 168 months, with an
+ * exponential roll on top, none of it sourced): it is the months since that
+ * mark was struck [D], and a deed with no mark yet reads the months since the
+ * last January, when it would have been [D]. A firm in trouble is re-tested
+ * every quarter, because its lenders' covenant tests are quarterly and a
+ * breach brings a broker through the building whether it wants one or not
+ * [S~ quarterly DSCR/LTV covenant tests in CMBS and bank term loans]: its
+ * figure is never older than the quarter.
  */
-const VALUATION_AGE_M: Record<RivalStyle, number> = {
-  core: 3, reit: 3, pe: 12, foreign: 12,
-  opportunistic: 6, developer: 9, merchant: 6, vulture: 6,
-  family: 168, owneruser: 120, slumlord: 96,
-};
+function firmValuationAgeM(s: GameState, r: Rival, bbl: string, stressed: boolean): number {
+  const m = r.marks?.[bbl]?.m;
+  const age = m !== undefined ? Math.max(0, s.month - m) : s.month % 12;
+  return stressed ? Math.min(age, s.month % 3) : age;
+}
 /**
  * And the owner with no name on this street — which is most of the map. A
  * private holder of a small building is not an institution and does not behave
@@ -1918,12 +1924,9 @@ function gauss(s: GameState, ch: RngChannel = "sales"): number {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * rng(s, ch));
 }
 
-function valuationAgeM(s: GameState, style: RivalStyle | null, stressed: boolean, ch: RngChannel = "sales"): number {
-  // A firm in trouble has had a broker through the building THIS quarter,
-  // because that is what being in trouble looks like from the inside: you are
-  // getting opinions of value whether you want them or not.
-  const mean = stressed ? 2 : (style ? VALUATION_AGE_M[style] : PRIVATE_VALUATION_AGE_M);
-  return -mean * Math.log(Math.max(1e-9, rng(s, ch)));
+/** A holder off the register: an exponential draw about PRIVATE_VALUATION_AGE_M. */
+function holderValuationAgeM(s: GameState, ch: RngChannel = "sales"): number {
+  return -PRIVATE_VALUATION_AGE_M * Math.log(Math.max(1e-9, rng(s, ch)));
 }
 
 /**
@@ -2023,7 +2026,8 @@ function ownersView(s: GameState, rec: ParcelRecord, value: number, ageM: number
  *
  * It was a coin (2026-11-10): rng < 1 / (1 + (ageM / 60)^1.2), so two owners
  * with the same file answered differently. Now the owner's own file decides —
- * the age of its valuation, which is already its own draw (valuationAgeM).
+ * the age of its valuation: a firm's mark, or a private holder's own draw
+ * (firmValuationAgeM, holderValuationAgeM).
  */
 const QUOTE_HALF_M = 60;
 
@@ -2192,7 +2196,7 @@ export function ownerAnswersCall(
   ));
   if (rng(s, ch) < refuseP) return { refused: true };
   const value = assetValue(rec, s.econ, initialCondition(rec));
-  const ageM = valuationAgeM(s, null, false, ch);
+  const ageM = holderValuationAgeM(s, ch);
   const view = ownersView(s, rec, value, ageM, ch);
   // Empty dirt: the owner's one reservation (see vacantPrivateLot). The draws
   // the building path makes are still made, so the stream does not re-roll.
@@ -2361,7 +2365,9 @@ export function approachOwner(
   // drifted from the market, how far off any professional leash it has run,
   // and whether they have anything they are prepared to put a figure on.
   const value = assetValue(rec, next.econ, initialCondition(rec));
-  const ageM = valuationAgeM(next, owner?.style ?? null, stressed);
+  // A firm reads its own mark and draws nothing (player path: re-roll
+  // accepted, no keeper); anyone else keeps the private holder's draw.
+  const ageM = owner ? firmValuationAgeM(next, owner, bbl, stressed) : holderValuationAgeM(next);
   // A PRIVATE HOLDER'S NUMBER IS ITS OWN FLOOR (the competitor rebuild, step
   // 5 PR10; holderFloor.ts): what keeping the building is worth to it on its
   // own kind of money, grossed up for the tax a sale would owe on its basis,

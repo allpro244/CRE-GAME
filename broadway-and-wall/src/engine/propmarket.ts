@@ -57,7 +57,7 @@ import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./de
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
   livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
+  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker, buildsByMandate,
 } from "./rivals";
 import { misreadShare } from "./competitorTraits";
 import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
@@ -2743,7 +2743,7 @@ function landSurveyPrints(s: GameState, parcels: ParcelTable, slice?: number): {
   // cannot close this quarter still knows what the lot is worth, and says so.
   // Only a firm that has failed is off the panel. (Who can actually bid —
   // the land round, landBidRound — still leaves the stressed firm out.)
-  const firms = livingRivals(s).filter((r) => r.failedM === undefined && (paramsOf(r).build > 0 || landBanker(r)));
+  const firms = livingRivals(s).filter((r) => r.failedM === undefined && (buildsByMandate(s, r) || landBanker(s, r)));
   if (!firms.length) return null;
   const recs: ParcelRecord[] = [];
   for (const bbl of Object.keys(parcels)) {

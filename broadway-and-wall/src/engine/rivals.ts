@@ -1931,7 +1931,7 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
     // LAND BANK FIRST for shops that build — a few sites, not the whole fund.
     // Cap lots so dirt does not immobilise the equity needed to verticalize.
     // A LAND BANKER'S BOOK IS THE DIRT: most of its fund, a dozen lots.
-    const banker = landBanker(r);
+    const banker = landBanker(s, r);
     if (builder || banker || r.style === "merchant" || r.style === "developer") {
       const landBudget = Math.round(spend * (banker ? 0.85 : f.style === "merchant" ? 0.40 : 0.22));
       const maxLots = banker ? 12 : f.style === "merchant" ? 4 : 3;
@@ -4609,7 +4609,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
     if (holdValueFor(s, bv, rec) >= reservation * (1 + BUY_CLOSING)) { pipeline += reservation; lots++; }
   }
   if (lots < 2) return;
-  const banks = livingRivals(s).filter((r) => landBanker(r) && !(paramsOf(r).build > 0));
+  const banks = livingRivals(s).filter((r) => landBanker(s, r) && !buildsByMandate(s, r));
   const dry = banks.reduce((a, r) => a + Math.max(0, r.cash - contractedEquity(s, parcels, r)), 0);
   const unfunded = pipeline - dry;
   // A first close, like any new firm's: the first-timers' share of the
@@ -4652,7 +4652,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
 export function landFundBid(s: GameState, parcels: ParcelTable, rec: ParcelRecord): number {
   let best = 0;
   for (const r of livingRivals(s)) {
-    if (!landBanker(r) || paramsOf(r).build > 0 || r.stressMs) continue;
+    if (!landBanker(s, r) || buildsByMandate(s, r) || r.stressMs) continue;
     if (!(r.cash - contractedEquity(s, parcels, r) > 0)) continue;
     best = Math.max(best, bankerHoldValue(s, r, rec));
   }
@@ -4670,7 +4670,7 @@ export function landFundBid(s: GameState, parcels: ParcelTable, rec: ParcelRecor
  * gets its capital back for the next lot.
  */
 function tickLandBankSales(s: GameState, parcels: ParcelTable, r: Rival) {
-  if (!landBanker(r) || paramsOf(r).build > 0 || r.stressMs || r.rules?.includes("neverSells")) return;
+  if (!landBanker(s, r) || buildsByMandate(s, r) || r.stressMs || r.rules?.includes("neverSells")) return;
   for (const bbl of r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     if ((s.cityJobs ?? []).some((j) => j.bbl === bbl) || s.merged?.[bbl]) continue;
@@ -7458,7 +7458,14 @@ export function deployPressure(s: GameState, r: Rival): number {
   return 1 + 2 * deployRamp(s, r);
 }
 /** A firm whose sheet buys dirt to hold for the town to grow into. */
-export const landBanker = (r: Rival) => !!r.sheet && r.sheet.land >= 70;
+/**
+ * A LAND BANKER IS A FIRM WHOSE MANDATE BANKS DIRT FOR THE BUILDERS: its box
+ * takes land "to_bank" (the land_fund row, firmMind CAPITAL) [D]. It used to
+ * be read off a drawn sheet (land ≥ 70); it is now the mandate it raised on.
+ */
+export const landBanker = (s: Pick<GameState, "seed" | "month">, r: Rival) => mindOf(s, r).box.land === "to_bank";
+/** A firm that builds: its mandate has a build mode (firmMind CAPITAL `build`) [D]. */
+export const buildsByMandate = (s: Pick<GameState, "seed" | "month">, r: Rival) => mindOf(s, r).build !== "none";
 /** How hard a firm hunts, and how the credit window moves it — for the off-market desk. */
 export function styleHunt(r: Rival): { appetite: number; procyclical: number; contra: number } {
   const st = paramsOf(r);
@@ -8100,7 +8107,7 @@ export function rivalBuys(
   for (const r of prefer ? [] : candidates) {
     const st = paramsOf(r);
     const builds = land && paramsOf(r).build > 0;
-    const banks = land && !builds && landBanker(r);
+    const banks = land && !builds && landBanker(s, r);
     // A CONTRARIAN TAKES THINNER SPREADS WHEN THE WINDOW HAS SHUT — buying
     // what nobody else can finance is its whole strategy (up to ~1.4 points
     // at Cycle 0 in a credit crunch).

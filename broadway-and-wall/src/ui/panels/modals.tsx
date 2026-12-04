@@ -7,7 +7,7 @@ import { listSaves, type SaveMeta } from "@/engine/save";
 import { monthLabel, CREDIT_LABEL, START_YEAR } from "@/engine/types";
 import { ownedHoldingValue, ownedMonthlyNoi, resolveRec, collateralAsIs, capRateFor } from "@/engine/value";
 import { ordinal } from "@/engine/standing";
-import { groundLeaseFreeReversion, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
+import { counterFrom, groundLeaseFreeReversion, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { MILESTONES, opportunitiesStop } from "@/engine/sim";
 import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, planIsLive } from "@/engine/leasing";
 import { depositFor as auctionDepositFor } from "@/engine/auction";
@@ -1099,8 +1099,8 @@ function DecisionBody({
               1031 · defer {usd(proceeds.tax)}
             </button>
           )}
-          {!offer.countered && !saleCounter && (
-            <button className="btn" onClick={() => { setScPx(Math.round(offer.price * 1.06)); setSaleCounter(true); }}>
+          {!offer.countered && !offer.retrade && offer.counterM !== game.month && !saleCounter && (
+            <button className="btn" onClick={() => { setScPx(counterFrom(h.sale!.ask, offer.price)); setSaleCounter(true); }}>
               Counter…
             </button>
           )}
@@ -1110,13 +1110,13 @@ function DecisionBody({
           </button>
         </div>
         {offer.countered && (
-          <div className="modal-queue">Already countered · final.</div>
+          <div className="modal-queue">They took your number.</div>
         )}
         {saleCounter && !offer.countered && (
           <>
             <Slider
               label="Counter"
-              value={scPx || Math.round(offer.price * 1.06)}
+              value={scPx || counterFrom(h.sale!.ask, offer.price)}
               min={counterBounds.min}
               max={counterBounds.max}
               step={counterBounds.step}
@@ -1130,11 +1130,11 @@ function DecisionBody({
                 { at: Math.round(offer.price * 1.08), label: "+8%" },
                 { at: h.sale!.ask, label: "ask" },
               ]}
-              hint="Above their bid · far over appraisal and they may walk"
+              hint="Above their bid · they answer on their own numbers, once a month"
             />
             <div className="modal-actions">
-              <button className="btn" onClick={() => { counterSale(offerBbl!, scPx || Math.round(offer.price * 1.06)); setSaleCounter(false); }}>
-                Counter at {usd(scPx || Math.round(offer.price * 1.06))}
+              <button className="btn" onClick={() => { counterSale(offerBbl!, scPx || counterFrom(h.sale!.ask, offer.price)); setSaleCounter(false); }}>
+                Counter at {usd(scPx || counterFrom(h.sale!.ask, offer.price))}
               </button>
               <button className="btn" onClick={() => setSaleCounter(false)}>Back</button>
             </div>

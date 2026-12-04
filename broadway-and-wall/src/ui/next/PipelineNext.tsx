@@ -17,7 +17,6 @@ import { initialCondition, marketAppraisal, ownedHoldingValue, resolveRec } from
 import { occupancyRead } from "@/engine/leasing";
 import { committedTotal } from "@/engine/investors";
 import { APPROACH_LIFE_M } from "@/engine/sim";
-import { MAX_TALKS } from "@/engine/acquire";
 import { derive } from "@/ui/derive";
 import { usd } from "@/ui/format";
 import { DataTable, Stat, StatStrip, type Col } from "./DataTable";
@@ -211,7 +210,7 @@ export function PipelineBoard() {
   return (
     <div className="nx-place">
       <StatStrip>
-        <Stat label="Talks"><Figure value={live} fmt="n" text={`${live}/${MAX_TALKS}`} /></Stat>
+        <Stat label="Talks"><Figure value={live} fmt="n" text={`${live}`} /></Stat>
         <Stat label="Contracts"><Figure value={sum(agreed.map((r) => r.theirs))} fmt="usd" /></Stat>
         <Stat label="Deposits"><Figure value={sum(agreed.map((r) => r.deposit))} fmt="usd" /></Stat>
         <Stat label="Jobs"><Figure value={jobs.length} fmt="n" /></Stat>

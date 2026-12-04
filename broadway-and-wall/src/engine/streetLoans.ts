@@ -51,8 +51,9 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, StreetLoan } from "./types";
 import { mleg, moneyProbe } from "./types";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
-import { gradeOf } from "./rivals";
-import { holderOf } from "./owners";
+import { gradeOf, streetSaleCost } from "./rivals";
+import { holderOf, register } from "./owners";
+import { holderSaleTax } from "./holderFloor";
 import { ownerFirm } from "./firms";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
@@ -62,7 +63,8 @@ import { bridgeDesk, productById, nameLimit, productSpread } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
-import { forcedSaleAsk } from "./propmarket";
+import { forcedSaleAsk, dealView } from "./propmarket";
+import { defaultFloor } from "./holderFloor";
 import { shortIndexOf } from "./market";
 import { money } from "./money";
 import { bankRatePct, liveSpread } from "./pricing";
@@ -153,8 +155,12 @@ function writeLoan(
   return loan;
 }
 
-/** The seller's broker and closing costs on a private sale: 3%, the same the desks net on an REO sale (lenders.ts SELL_COSTS) [S~]. */
-const OWNER_SELL_COSTS = 0.03;
+/**
+ * The seller's broker, legal and transfer tax on a private sale: what every
+ * seller on the street pays (rivals.ts streetSaleCost), the same the
+ * holder's floor nets (holderFloor.ts). It was its own 3% [S~], a second
+ * number for the same cost (step 5).
+ */
 
 /**
  * THE CLOSING, ON THE SELLER'S SIDE (2026-11-30). A private owner that sells
@@ -168,11 +174,22 @@ const OWNER_SELL_COSTS = 0.03;
  * never credited, and its mortgage was deleted at the deed's appraisal with
  * nobody paying it.
  */
-function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number }): void {
+function ownerCloses(
+  s: GameState, parcels: ParcelTable, sellerId: string, x: StreetLoan | undefined, bbl: string, price: number, buyer: string,
+  lent?: { cp: string; amt: number },
+): void {
   const cash = (s.holderCash ??= {});
   const k = `holder:${sellerId}`;
   const px = Math.max(0, Math.round(price));
-  const costs = Math.round(px * OWNER_SELL_COSTS);
+  const costs = streetSaleCost(px, s);
+  // THE GAINS TAX, PAID AT THE CLOSING (step 5 PR11; holderFloor.ts
+  // holderSaleTax): the tax the holder's floor priced the sale on — its
+  // status, its basis (an estate's stepped up), the year's rates — or none
+  // where its floor goes through an exchange (§1031). It was never charged:
+  // a private owner kept the whole gain while every firm and the player paid.
+  const h = register(s, parcels).find((c) => c.id === sellerId);
+  const rec = h ? resolveRec(parcels, s, bbl) : null;
+  const tax = h && rec ? holderSaleTax(s, parcels, h, rec, bbl, px).tax : 0;
   let payoff = 0;
   if (x) {
     payoff = Math.min(x.balance, px - costs);
@@ -184,7 +201,7 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
     }
     delete s.streetLoans![x.bbl];
   }
-  cash[sellerId] = Math.round((cash[sellerId] ?? 0) + px - costs - payoff);
+  cash[sellerId] = Math.round((cash[sellerId] ?? 0) + px - costs - payoff - tax);
   // the part of the price the buyer's lender advanced straight to the closing
   // (a construction desk's land advance) is paid by that desk
   const viaDesk = lent ? Math.max(0, Math.min(px, Math.round(lent.amt))) : 0;
@@ -192,6 +209,7 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
   if (lent) mleg(s, k, "cash", viaDesk, "sale", lent.cp);
   mleg(s, k, "cash", -costs, "saleCosts", "x:costs");
   if (x) mleg(s, k, "cash", -payoff, "repay", `bank:${x.lender}`);
+  mleg(s, k, "cash", -tax, "tax", "x:tax");
   delete s.streetDeedHolder?.[bbl];
 }
 
@@ -203,7 +221,9 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
  * reached the register since its last read and so has no holder on the
  * record yet (counted by test/money-audit.mjs).
  */
-export function ownerSells(s: GameState, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number }): string {
+export function ownerSells(
+  s: GameState, parcels: ParcelTable, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number },
+): string {
   const id = s.streetDeedHolder?.[bbl];
   const pending = s.registerBuys?.[bbl];
   if (pending) delete s.registerBuys![bbl];
@@ -211,7 +231,7 @@ export function ownerSells(s: GameState, bbl: string, price: number, buyer: stri
   // on record yet: the market that bought it (noteRegisterBuy, booked against
   // x:market) is the one selling it on, so the leg names the market.
   if (id === undefined) return pending ? "x:market" : "x:owner";
-  ownerCloses(s, id, s.streetLoans?.[bbl], bbl, price, buyer, lent);
+  ownerCloses(s, parcels, id, s.streetLoans?.[bbl], bbl, price, buyer, lent);
   return `holder:${id}`;
 }
 
@@ -222,7 +242,7 @@ export function noteRegisterBuy(s: GameState, bbl: string, price: number, from: 
 
 /** A note on a deed with no holder on the record to settle it (a backstop): retired at the deed's value, and the debt leg says so. */
 function retire(s: GameState, x: StreetLoan, price: number) {
-  const net = price * (1 - OWNER_SELL_COSTS);
+  const net = price - streetSaleCost(price, s);
   if (net < x.balance) {
     chargeLenderLoss(s, x.lender, Math.round((x.balance - Math.max(0, net)) * (x.share ?? 1)), {
       borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "short sale",
@@ -317,7 +337,7 @@ function readHolders(s: GameState, parcels: ParcelTable) {
       // (a firm, the player or a desk that sold to the market booked its side
       // against the market; the price is the same number on both sides)
       const from = old !== undefined ? `holder:${old}` : "x:market";
-      if (old !== undefined) ownerCloses(s, old, x, bbl, px, `holder:${h.id}`);
+      if (old !== undefined) ownerCloses(s, parcels, old, x, bbl, px, `holder:${h.id}`);
       else if (x) retire(s, x, v);
       delete buys[bbl];
       const t = holderNoteTerms(s, h, bbl, dirt, `m${s.month}`);
@@ -340,7 +360,7 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     // taken by the city, the player's or a firm's by a road with no closing
     const by = s.merged?.[bbl] ? "x:assembly" : isCivicLand(s, bbl) ? "x:city"
       : s.holdings[bbl] ? "x:unrecorded:player" : ownerFirm(s, bbl) !== null ? "x:unrecorded:firm" : "x:unrecorded";
-    if (!receiver.has(bbl)) ownerCloses(s, seen[bbl], L[bbl], bbl, vals[bbl] ?? L[bbl]?.value ?? 0, by);
+    if (!receiver.has(bbl)) ownerCloses(s, parcels, seen[bbl], L[bbl], bbl, vals[bbl] ?? L[bbl]?.value ?? 0, by);
     delete seen[bbl];
   }
   for (const bbl of Object.keys(L)) if (!here.has(bbl)) retire(s, L[bbl], L[bbl].value);
@@ -627,7 +647,14 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
       // in a street that had spent its cash (invariants seed 4000, m6-m27).
       const heard = forcedSaleAsk(s, parcels, rec, x.bbl, x.value);
       if (heard * 0.97 > x.balance) {
-        s.listings.push({ bbl: x.bbl, ask: Math.round(heard / 1000) * 1000, listedM: s.month, expiresM: s.month + NOTICE_M + FORECLOSE_M, distress: true });
+        // not under what the court would leave it (holderFloor.ts defaultFloor)
+        const reserve = rec.class !== "land" && rec.bldgArea > 0
+          ? Math.round(defaultFloor(s, x, rec, x.value, dealView(s, rec, x.bbl, x.value)?.noiPre) / 1000) * 1000 : undefined;
+        const ask = Math.round(heard / 1000) * 1000;
+        s.listings.push({
+          bbl: x.bbl, ask: reserve !== undefined ? Math.max(ask, reserve) : ask, listedM: s.month, expiresM: s.month + NOTICE_M + FORECLOSE_M, distress: true,
+          ...(reserve !== undefined ? { reserve } : {}),
+        });
       }
     }
   }
@@ -640,7 +667,7 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
  * their books (tickLenders), so the statement counts this month's payments.
  */
 /** Pay off the private owners' notes on lots folded into a site this month (see tickStreetLoans). */
-export function retireFoldedLoans(s: GameState): void {
+export function retireFoldedLoans(s: GameState, parcels: ParcelTable): void {
   if (!s.streetLoans || !s.merged) return;
   for (const bbl of Object.keys(s.streetLoans)) {
     if (!s.merged[bbl]) continue;
@@ -649,7 +676,7 @@ export function retireFoldedLoans(s: GameState): void {
     // it; the builder's land cost (dev.ts assembledLandBasis) is not booked
     // as a payment to anybody, so the buyer is one the record does not name
     const id = s.streetDeedHolder?.[bbl];
-    if (id !== undefined) ownerCloses(s, id, x, bbl, s.streetDeedValue?.[bbl] ?? x.value, "x:assembly");
+    if (id !== undefined) ownerCloses(s, parcels, id, x, bbl, s.streetDeedValue?.[bbl] ?? x.value, "x:assembly");
     else retire(s, x, x.value);
   }
 }
@@ -666,7 +693,7 @@ export function tickStreetLoans(s: GameState, parcels: ParcelTable) {
   // $0 (deepplay seed 7919, month 31: "$1.28M owed, listed at $0").
   // Monthly, not with the quarterly read, so no payment falls due on it, and
   // again at the month's close (sim.ts) for a lot folded after this tick ran.
-  retireFoldedLoans(s);
+  retireFoldedLoans(s, parcels);
   if (!s.streetLoans || s.month % 3 === 0) readHolders(s, parcels);
   payMonth(s, parcels);
 }

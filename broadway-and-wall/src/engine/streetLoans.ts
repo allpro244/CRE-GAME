@@ -58,6 +58,7 @@ import { ownerFirm } from "./firms";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
 import { holderNoteTerms, holderCfads, holderRefiAdvance, HOLDER_AMORT_M } from "./ownership";
+import { datedNeeds } from "./holderLife";
 import { deskQuotes } from "./rivalDebt";
 import { bridgeDesk, productById, nameLimit, productSpread } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
@@ -434,8 +435,23 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   // What each holder's buildings pay before debt service, a year.
   const cf = (s.holderCfads = {} as Record<string, { cfads: number; cap: number }>);
   const cash = (s.holderCash ??= {});
+  // ITS RESERVE (step 8 8.07, ownership.ts holderReserve): a year's debt
+  // service against what the buildings pay, and what falls due inside the
+  // year (holderLife.ts datedNeeds: balloons its takeout will not cover, sums
+  // it owes on a date).
+  const svcYr = new Map<string, number>();
+  const maturing = new Map<string, { balance: number; value: number; maturityM: number }[]>();
+  for (const x of Object.values(L)) {
+    const d = streetDebtService(s, x);
+    svcYr.set(x.holderId, (svcYr.get(x.holderId) ?? 0) + 12 * (d.interest + d.amort));
+    if (x.maturityM - s.month <= 12) {
+      const a = maturing.get(x.holderId);
+      const row = { balance: x.balance, value: x.value, maturityM: x.maturityM };
+      if (a) a.push(row); else maturing.set(x.holderId, [row]);
+    }
+  }
   for (const [id, b] of books) {
-    const r = holderCfads(s, b.h, b.deeds);
+    const r = holderCfads(s, b.h, b.deeds, svcYr.get(id) ?? 0, datedNeeds(s, b.h, 12, maturing.get(id)));
     cf[id] = { cfads: r.cfads, cap: r.cashCap };
     // A HOLDER'S WORKING ACCOUNT is its owners' money: the opening book's
     // on the first read, and a holder new to the register brings its reserve
@@ -462,6 +478,12 @@ function payMonth(s: GameState, parcels: ParcelTable) {
   }
   const cash = (s.holderCash ??= {});
   const idx = shortIndexOf(s.econ);
+  // EVERY HOLDER WITH A BOOK runs its account (step 8 8.07): one with no
+  // mortgage is paid its buildings' cash flow and pays out what is over its
+  // reserve, as one with a mortgage does. It used to run only for holders
+  // with a note, so a clear book's account sat at its opening months of
+  // outgoings for ever.
+  for (const id in s.holderCfads ?? {}) if (!by.has(id)) by.set(id, []);
   for (const [id, loans] of by) {
     // Floating paper floats (rivalDebt.repriceFloating does the same for the firms').
     for (const x of loans) if (x.spread !== undefined) x.ratePct = +Math.max(0.05, idx + x.spread).toFixed(2);
@@ -523,7 +545,7 @@ function payMonth(s: GameState, parcels: ParcelTable) {
         mleg(s, k, "cash", -paidI, "interest", "bank:*");
         mleg(s, k, "cash", -paidA, "amort", "bank:*");
         // THE DISTRIBUTION: what a private owner keeps over its working
-        // reserve (ownership.ts CASH_MONTHS) is paid out to its owners —
+        // reserve (ownership.ts holderReserve) is paid out to its owners —
         // the family, the partners, the institution's own book — as income.
         //
         // OUT OF THE CITY, NOT INTO ITS HOUSEHOLDS (decided 2026-11-30). The

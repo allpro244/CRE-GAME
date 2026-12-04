@@ -322,17 +322,44 @@ export const HOLDER_AMORT_M = AMORT_M;
  * the leasing, the capital plan and the overhead — the statement below, with
  * the debt lines left off, because the debt is what this is measured against.
  * streetLoans.ts reads it to decide whether the payment gets made.
+ *
+ * `cashCap` is the holder's reserve (holderReserve): what its account keeps
+ * against the next twelve months, given its debt service a year (`debtYr`)
+ * and its dated needs inside the year (`needs`).
  */
 export function holderCfads(
-  s: GameState, h: Holder, deeds: { v: number; noi: number; dirt: boolean }[],
+  s: GameState, h: Holder, deeds: { v: number; noi: number; dirt: boolean }[], debtYr = 0, needs = 0,
 ): { cfads: number; noi: number; cashCap: number } {
   let assets = 0, noi = 0, land = 0;
   for (const d of deeds) { assets += d.v; noi += d.noi; if (d.dirt) land += d.v; }
   const care = HOLDER_CARE[h.kind] ?? HOLDER_CARE.local;
   const ga = care.admin * Math.pow(Math.max(1, deeds.length), 0.7) * s.econ.costIdx + 0.0028 * assets;
   const st = statement(assets, noi, { interest: 0, amort: 0 }, care, ga, land);
-  const months = CASH_MONTHS[h.kind] ?? 6;
-  return { cfads: st.net, noi, cashCap: Math.max(0, (st.net > 0 ? st.net : Math.max(0, noi) * 0.1) * months / 12) };
+  // uses12 − noi12 = (leasing + capex + overhead + debt service) − NOI = debtYr − cfads
+  return { cfads: st.net, noi, cashCap: holderReserve(debtYr + (noi - st.net), noi, needs) };
+}
+
+/**
+ * THE RESERVE A PRIVATE HOLDER KEEPS (step 8 8.07, design D7): what its
+ * buildings will not pay of the next twelve months' uses, plus the dated
+ * needs that fall inside them [D]:
+ *
+ *   reserve_h = max(0, uses12 − noi12) + needs12
+ *
+ * uses12 is the debt service, the leasing, the capital plan and the overhead
+ * over the next year (the property tax is already out of NOI, value.ts
+ * noiAfterTaxYr); needs12 is what holderLife.ts datedNeeds dates inside the
+ * year: a balloon its takeout will not cover, a buyout owed, an estate's tax.
+ * Everything over it is the owners' money and is paid out to them
+ * (streetLoans.ts payMonth). A book that carries itself with nothing falling
+ * due keeps next to nothing in the account, which is how a family or a
+ * partnership runs its buildings: the rent goes out to the owners monthly or
+ * quarterly, and an owner's other money (the rest of its net worth) is where
+ * a large bill is met (the estate's tax, design D10's apportionment). It
+ * replaces CASH_MONTHS, months of outgoings by kind [K].
+ */
+export function holderReserve(uses12: number, noi12: number, needs12 = 0): number {
+  return Math.max(0, uses12 - noi12) + Math.max(0, needs12);
 }
 
 // ---------------------------------------------------------------- the accounts
@@ -396,12 +423,10 @@ function statement(
 /**
  * A PRIVATE HOLDER'S ACCOUNTS, derived from the deeds and nothing else.
  *
- * Cash is the one line with no source to point at, so it is stated for what it
- * is: working capital, a few months of net income, sized by who they are. An
- * estate accumulates it because nobody will authorise spending it; a developer
- * runs thin because idle cash is the one thing a builder cannot justify. It is
- * not a war chest and it is not meant to be read as one — a private holder is
- * not bidding on anything, which is what `operator: false` says on the view.
+ * Cash is the holder's account (streetLoans.ts): its reserve against the
+ * year's uses and dated needs (holderReserve), the rest paid out to its
+ * owners. It is not a war chest — a private holder is not bidding on
+ * anything, which is what `operator: false` says on the view.
  */
 /**
  * A PRIVATE HOLDER AS ITS OWN BIDDER: the terms on which it values its own
@@ -429,19 +454,6 @@ export function holderBidder(h: Holder): Bidder {
     builds: h.kind === "developer",
   };
 }
-
-/**
- * THE WORKING RESERVE a private owner keeps, in months of its outgoings: the
- * only money that stays in its account (streetLoans.ts payMonth pays the rest
- * out to its owners, "ownerDraw x:proprietors"). [K] judgement anchored on
- * practice: lenders and tax-credit investors ask for operating reserves of
- * 3-6 months of operating costs and debt service; an owner with no ready
- * access to new money (an estate, a local family) holds longer, a developer
- * or a lender's own book shorter. Not tuned against any output.
- */
-const CASH_MONTHS: Record<SellerKind, number> = {
-  estate: 14, local: 9, institution: 7, partnership: 6, developer: 3, lender: 2,
-};
 
 export function holderAccounts(
   s: GameState, parcels: ParcelTable, h: Holder, book: string[],
@@ -484,15 +496,12 @@ export function holderAccounts(
   // to let, so charging a capital plan and a leasing budget against a land
   // bank invents two costs that nobody in the business pays.
   const income = statement(assets, noi, { interest, amort }, care, ga, land);
-  const months = CASH_MONTHS[h.kind] ?? 6;
-  // Working capital cannot be negative and cannot be a war chest: a book that
-  // loses money runs on an overdraft, which is a story the register does not
-  // tell, so the floor is a month of the property tax rather than a hole.
-  // ...and once the private mortgages are on the record, the cash is the
-  // holder's own account (streetLoans.ts), which is what pays them.
+  // The cash is the holder's own account (streetLoans.ts), which is what pays
+  // its notes; before the account is read, its reserve (holderReserve): what
+  // the buildings will not pay of the year's uses, debt included [D].
   const kept = s.holderCash?.[h.id];
   const cash = kept !== undefined ? Math.max(0, Math.round(kept))
-    : Math.max(0, Math.round((income.net > 0 ? income.net : Math.max(0, income.noi) * 0.1) * months / 12));
+    : Math.round(holderReserve(income.noi - income.net, income.noi));
   return {
     sheet: {
       assets: Math.round(assets), debt: Math.round(debt), cash,

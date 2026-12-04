@@ -115,8 +115,27 @@ export interface HolderLives {
   estate?: { diedM: number; lettersM: number; taxDueM: number; distM: number };
 }
 
-/** What a later PR writes when an event changes a holder (8.08 on): the generation and the events applied. */
-export interface HolderLifeState { gen: number; applied?: string[] }
+/** A sum the holder owes on a date (a co-heir's or a late partner's share, 8.10-8.11; an estate's tax, 8.09). */
+export interface DatedNeed {
+  dueM: number;
+  /** what is owed, before interest */
+  usd: number;
+  /** interest a year on what is unpaid past `sinceM` (CPLR 5004's 9% on a §73 payout) */
+  ratePct: number; sinceM: number;
+  /** "buyout": a share bought from co-owners or a late partner's estate; "estateTax" */
+  what: "buyout" | "estateTax";
+  /** whose: the estate or heirs being paid (for the news and the report) */
+  to: string;
+}
+
+/** What an event writes when it changes a holder (8.08 on). Absent for a holder nothing has happened to. */
+export interface HolderLifeState {
+  gen: number;
+  /** event ids applied, so a month replayed (the opening's back-dated turns) applies nothing twice */
+  applied?: string[];
+  /** sums falling due (the reserve, 8.07, keeps them; payMonth's sweep leaves them in the account) */
+  needs?: DatedNeed[];
+}
 
 // ------------------------------------------------------------------ founding
 
@@ -451,6 +470,32 @@ export function situationOf(s: GameState, h: Holder): Situation {
     if (x.holderId === h.id && x.maturityM - s.month <= REFI_LEAD_M) out.maturities.push({ bbl: x.bbl, maturityM: x.maturityM, balance: x.balance });
   }
   return out;
+}
+
+/**
+ * THE HOLDER'S DATED NEEDS INSIDE `horizonM` (design D7): what it owes on a
+ * date and has not paid (with the interest running on it), plus the gap a
+ * balloon falling due inside the horizon leaves over what its kind of money
+ * would borrow against the building (holderMind ltvMax × the deed's value) [D].
+ * `maturing` is the holder's notes, when the caller has them grouped.
+ */
+export function datedNeeds(
+  s: GameState, h: Holder, horizonM = 12, maturing?: { balance: number; value: number; maturityM: number }[],
+): number {
+  let usd = 0;
+  for (const n of s.holderLife?.[h.id]?.needs ?? []) {
+    if (n.dueM - s.month > horizonM) continue;
+    usd += n.usd * (1 + n.ratePct / 100 * Math.max(0, s.month - n.sinceM) / 12);
+  }
+  if (maturing?.length) {
+    let ltvMax = -1;
+    for (const x of maturing) {
+      if (x.maturityM - s.month > horizonM) continue;
+      if (ltvMax < 0) ltvMax = h.kind === "lender" ? 0 : holderMind(s, h).ltvMax;
+      usd += Math.max(0, x.balance - ltvMax * x.value);
+    }
+  }
+  return usd;
 }
 
 // ------------------------------------------------------------------ the state

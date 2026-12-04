@@ -3473,7 +3473,22 @@ export interface DeedLedger {
    * purchase. Copied onto the exit, where the investor reputation reads it.
    */
   plan?: { irr: number };
+  /**
+   * Opened at a mark, not at a cheque: a firm's deed held before its ledger
+   * existed (rivalLedger.ts stampRivalLedgers) starts at −(mark − its loan).
+   * Its multiple and IRR are shown; it is never trusted (step 9.14).
+   */
+  stamp?: 1;
 }
+
+/**
+ * A CLOSED DEED LEDGER, as a record keeps it: `in` every dollar the owner put
+ * in, `out` every dollar back, `irr` the annualised levered pre-tax IRR (null
+ * when it does not solve), `trusted` when an acquisition cheque opened the
+ * ledger at or before the deed was bought and no cash was pooled with
+ * another deed or stamped from a mark (closeDeedLedger's rule).
+ */
+export interface DeedResult { in: number; out: number; irr: number | null; trusted?: 1 }
 
 /**
  * A black mark on the sponsor's record. Real estate is a small business at the
@@ -3657,7 +3672,19 @@ export interface Rival {
    * was in trouble (rivals.ts noteRealised); on a syndicated deed, `irr` the
    * investors' realised IRR and `pitch` the net IRR they were offered.
    */
-  realised?: { m: number; eq: number; mult?: number; lp?: boolean; forced?: boolean; irr?: number; pitch?: number }[];
+  realised?: { m: number; eq: number; mult?: number; lp?: boolean; forced?: boolean; irr?: number; pitch?: number; deedCf?: DeedResult }[];
+  /**
+   * THE FIRM'S PER-DEED EQUITY LEDGER (competitor rebuild step 9.14): the same
+   * `DeedLedger` the player's deeds keep (`GameState.deedCf`), signed by the
+   * same `DEED_SIGN`, keyed by bbl. Tagged where the firm's money meets one
+   * building (rivalLedger.ts): the purchase, the month's NOI and debt
+   * service, its share of the capital plan and the leasing spend, loan draws
+   * and repayments, development equity, and the sale. Closed into the
+   * realised row when the deed leaves (`realised[].deedCf`). A deed the firm
+   * held before the ledger existed opens at the mark less its loan
+   * (`stamp`), and is never trusted.
+   */
+  deedCf?: Record<string, DeedLedger>;
   /**
    * THE TEAM'S RECORD, carried out of the parent by a spinout (reputation.ts
    * inheritRecord): part of the parent's positive evidence at the founding,
@@ -5405,7 +5432,7 @@ export function pnlAdd(s: GameState, key: keyof Omit<PnlYear, "yr" | "deprFinal"
  * firm-level by definition and never belong to one building.
  * [M: accounting signs, not quantities.]
  */
-const DEED_SIGN: Partial<Record<keyof Omit<BooksYear, "yr">, 1 | -1>> = {
+export const DEED_SIGN: Partial<Record<keyof Omit<BooksYear, "yr">, 1 | -1>> = {
   noi: 1, sold: 1, borrowed: 1, lpCalled: 1,
   debtSvc: -1, leasing: -1, capex: -1, dev: -1, bought: -1, lpDistributed: -1,
 };
@@ -5867,14 +5894,26 @@ export function closeDeedLedger(s: GameState, e: Exit): void {
   if (!l) return;
   delete s.deedCf![e.bbl];
   if (deedCfProbe.on) probeOf(s).closed += ledgerSum(l);
-  if (l.pooled || l.from === undefined || l.from > e.boughtM) return;
+  if (!ledgerTrusted(l, e.boughtM)) return;
+  const r = ledgerResult(l, e.boughtM);
+  if (!r) return;
+  e.equityIn = r.in;
+  e.equityOut = r.out;
+  e.irr = r.irr;
+  if (l.plan && Number.isFinite(l.plan.irr)) e.planIrr = l.plan.irr;
+}
+
+/** closeDeedLedger's trust rule: opened by an acquisition cheque at or before `boughtM`, nothing pooled, not stamped. */
+export function ledgerTrusted(l: DeedLedger, boughtM: number): boolean {
+  return !l.pooled && !l.stamp && l.from !== undefined && l.from <= boughtM;
+}
+
+/** A ledger's totals and IRR — one rule for the player's exits and the firms' realised rows (step 9.14). Null when nothing went in. */
+export function ledgerResult(l: DeedLedger, boughtM: number): DeedResult | null {
   let inn = 0, out = 0;
   for (let i = 1; i < l.cf.length; i += 2) { if (l.cf[i] < 0) inn -= l.cf[i]; else out += l.cf[i]; }
-  if (inn <= 0) return;
-  e.equityIn = Math.round(inn);
-  e.equityOut = Math.round(out);
-  e.irr = deedIrr(l.cf);
-  if (l.plan && Number.isFinite(l.plan.irr)) e.planIrr = l.plan.irr;
+  if (inn <= 0) return null;
+  return { in: Math.round(inn), out: Math.round(out), irr: deedIrr(l.cf), ...(ledgerTrusted(l, boughtM) ? { trusted: 1 as const } : {}) };
 }
 
 /** Mark a deed's ledger as not attributable to the deed alone. */
@@ -5888,8 +5927,12 @@ export function poolDeedLedger(s: GameState, bbl: string): void {
  * complete ledger of its own makes the site's ledger incomplete.
  */
 export function mergeDeedLedger(s: GameState, from: string, into: string, fromBoughtM: number): void {
-  const a = s.deedCf?.[from];
-  const dst = ((s.deedCf ??= {})[into] ??= { cf: [] });
+  foldDeedLedger((s.deedCf ??= {}), from, into, fromBoughtM);
+}
+/** mergeDeedLedger on any owner's ledger map (the player's, or a firm's: rivalLedger.ts). */
+export function foldDeedLedger(map: Record<string, DeedLedger>, from: string, into: string, fromBoughtM: number): void {
+  const a = map[from];
+  const dst = (map[into] ??= { cf: [] });
   if (!a || a.pooled || a.from === undefined || a.from > fromBoughtM) dst.pooled = 1;
   if (!a) return;
   if (a.from !== undefined && (dst.from === undefined || a.from < dst.from)) dst.from = a.from;
@@ -5898,7 +5941,8 @@ export function mergeDeedLedger(s: GameState, from: string, into: string, fromBo
   const out: number[] = [];
   for (const m of [...byM.keys()].sort((x, y) => x - y)) out.push(m, Math.round(byM.get(m)! * 100) / 100);
   dst.cf = out;
-  delete s.deedCf![from];
+  if (a.stamp) dst.stamp = 1;
+  delete map[from];
 }
 
 /**

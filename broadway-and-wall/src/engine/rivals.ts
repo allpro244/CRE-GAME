@@ -37,7 +37,7 @@ import { firstCloseMultiple, proRataFill, recordAndStreet, recordReturn, streetR
 import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle } from "./types";
+import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle, DeedResult } from "./types";
 import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey } from "./types";
 import { closeRecord, closeRecordMonth, deadRecordMonth, navOf, noteFlow, openRecord } from "./firmRecord";
 /** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
@@ -72,6 +72,7 @@ import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth } from "./ho
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
+import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
@@ -692,8 +693,10 @@ export function tickRivalAssembly(s: GameState, parcels: ParcelTable, adjacency:
       if (landValue(site, s.econ) < apart * 0.98) { s.merged = before; continue; }
       r.cash -= cost;
       mleg(s, rk(r), "cash", -cost, "assembly", "x:costs");
+      tagRivalDeed(s, r, "dev", cost, parent);
       r.bbls = r.bbls.filter((b) => !children.includes(b));
       for (const c of children) {
+        foldRivalLedger(r, c, parent, r.heldSince?.[c] ?? r.bornM ?? 0);
         forgetDeed(r, c);
         const k = kids.get(parent) ?? [];
         k.push(c, ...(kids.get(c) ?? []));
@@ -811,6 +814,8 @@ function jvFund(s: GameState, r: Rival, bbl: string, cheque: number, inKind = 0,
   const g = open ? (open.g ?? SPONSOR_COINVEST) : sponsorShareOf(s, r);
   if (g >= 1 || !(cheque > 0)) return 0;
   const lp = Math.round(cheque * (1 - g));
+  // Partners' money in the deed: its ledger is no longer the firm's alone (step 9.14).
+  if (lp > 0) poolRivalLedger(r, bbl);
   const jv = ((r.jvs ??= {})[bbl] ??= { lp: 0, gp: Math.max(0, Math.round(inKind)), m: s.month, g });
   // THE OFFERING. The job's own projection — the same one the player's
   // groundbreaking is judged on (dev.ts projectedDevIrr) — put to the deal's
@@ -841,8 +846,15 @@ function jvFund(s: GameState, r: Rival, bbl: string, cheque: number, inKind = 0,
  * the price at the firm's target leverage; that is an estimate, and only its
  * cube root is read.
  */
-export function noteRealised(s: GameState, r: Rival, jv: { lp: number; gp: number; m: number; mw?: number; pitch?: number } | undefined, price: number, lpOut: number, lost = false): void {
+export function noteRealised(s: GameState, r: Rival, jv: { lp: number; gp: number; m: number; mw?: number; pitch?: number } | undefined, price: number, lpOut: number, lost = false, deed?: DeedResult): void {
   const rows = (r.realised ??= []);
+  const n0 = rows.length;
+  noteRealisedRow(s, r, rows, jv, price, lpOut, lost);
+  // The deed's own ledger, closed (step 9.14), on the row it made.
+  if (deed && rows.length > n0) rows[rows.length - 1].deedCf = deed;
+  while (rows.length && s.month - rows[0].m > 360) rows.shift();
+}
+function noteRealisedRow(s: GameState, r: Rival, rows: NonNullable<Rival["realised"]>, jv: { lp: number; gp: number; m: number; mw?: number; pitch?: number } | undefined, price: number, lpOut: number, lost: boolean): void {
   if (jv && jv.lp > 0) {
     const mult = lost ? 0 : Math.max(0, lpOut) / jv.lp;
     // Their realised IRR: one cheque at the money-weighted month in, one out today.
@@ -856,7 +868,6 @@ export function noteRealised(s: GameState, r: Rival, jv: { lp: number; gp: numbe
     else if (r.stressMs) rows.push({ m: s.month, eq, forced: true });
     else rows.push({ m: s.month, eq });
   }
-  while (rows.length && s.month - rows[0].m > 360) rows.shift();
 }
 /**
  * A DEED LOST TO ITS LENDER (a handback, a foreclosure, a note's receiver), on
@@ -867,7 +878,9 @@ export function noteLost(s: GameState, r: Rival, bbl: string): void {
   const loan = s.cityLoans?.[bbl];
   const debt = loan && loan.obligorId === r.id ? loan.balance : 0;
   const value = debt / Math.max(0.05, Math.min(0.95, r.targetLtv));
-  noteRealised(s, r, r.jvs?.[bbl], value, 0, true);
+  // The deed's ledger closes with nothing back: the lender took the building.
+  const deed = closeRivalLedger(takeRivalLedger(r, bbl), r.heldSince?.[bbl]);
+  noteRealised(s, r, r.jvs?.[bbl], value, 0, true, deed);
 }
 /** The deal investors' interest in a deed, removed — read it before the deed moves. */
 function takeJv(r: Rival, bbl: string): { lp: number; gp: number; m: number } | undefined {
@@ -940,6 +953,8 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
     // A deed that moves at a price is a sale like any other (firmSells: the
     // gain taxed, the loan paid, the costs and the partners settled).
     if (price > 0) { firmSells(s, r, bbl, price, rk(to), rec); continue; }
+    // A deed that moves with a company keeps its ledger (step 9.14).
+    if (!deal) moveRivalLedger(r, to, bbl);
     r.bbls = r.bbls.filter((b) => b !== bbl);
     takeJv(r, bbl);
     // The paper goes with the deed. Leaving a stale extension record behind
@@ -1184,6 +1199,8 @@ export function claimJob(
     best.cash -= dayOneEquity - jvFund(s, best, bbl, dayOneEquity, 0, plan);
     mleg(s, rk(best), "cash", -(dayOneEquity - siteFromCheque), "build", "x:build");
     noteDeployed(best, cash0 - best.cash);
+    // The site and the first draw, on the firm's own cheque: it opens the ledger (step 9.14).
+    tagRivalDeed(s, best, "bought", cash0 - best.cash, bbl);
   }
   best.basis = Math.round((best.basis ?? 0) + land);
   transferDeed(s, bbl, best, land, true, resolveRec(parcels, s, bbl));
@@ -1241,6 +1258,7 @@ export function claimJob(
       const cash0 = best.cash;
       best.cash -= fromEquity + own - (best.jvs?.[bbl] && fromEquity > 0 ? jvFund(s, best, bbl, fromEquity) : 0);
       noteDeployed(best, cash0 - best.cash);
+      tagRivalDeed(s, best, "bought", cash0 - best.cash, bbl);
       job.equityLeft = Math.max(0, (job.equityLeft ?? 0) - fromEquity - own);
       if (lent > 0) {
         job.debt = (job.debt ?? 0) + lent;
@@ -1431,6 +1449,7 @@ export function fundJobs(s: GameState) {
       mleg(s, rk(r), "cash", -spend, "build", "x:build");
       mleg(s, rk(r), "cash", -carry, "interest", "x:receiver");
       noteDeployed(r, cash0 - r.cash);
+      tagRivalDeed(s, r, "dev", spend + carry, j.bbl);
       j.equityLeft = Math.max(0, (j.equityLeft ?? 0) - spend);
       j.spent = (j.spent ?? 0) + spend;
 
@@ -1497,6 +1516,7 @@ export function fundJobs(s: GameState) {
       r.cash -= cashNeed;
       mleg(s, rk(r), "cash", -cashNeed, "build", "x:build");
       noteDeployed(r, cash0 - r.cash);
+      tagRivalDeed(s, r, "dev", cashNeed, j.bbl);
       j.equityLeft = Math.max(0, (j.equityLeft ?? 0) - fromEquity);
       j.debt = (j.debt ?? 0) + fromDebt;
       mleg(s, rk(r), "debt", fromDebt, "constructionDraw", `bank:${j.lender ?? "?"}`);
@@ -1533,6 +1553,7 @@ export function fundJobs(s: GameState) {
       syncDebt(s, r);
       r.cash -= cashInterest;
       mleg(s, rk(r), "cash", -cashInterest, "interest", `bank:${j.lender ?? "?"}`);
+      tagRivalDeed(s, r, "dev", cashInterest, j.bbl);
     }
   }
 }
@@ -3444,7 +3465,7 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   const lag = (r.mktOcc ?? 0) - (r.occ ?? 0);
   if (lag > 0.03 && !r.stressMs && aum > 0) {
     const leaseSpend = Math.round((0.0018 * aum * care.lease * Math.min(1.2, lag / 0.08)) / 12);
-    if (leaseSpend > 0 && r.cash > leaseSpend * 4) { r.cash -= leaseSpend; mleg(s, rk(r), "cash", -leaseSpend, "leasing", "x:brokers"); }
+    if (leaseSpend > 0 && r.cash > leaseSpend * 4) { r.cash -= leaseSpend; mleg(s, rk(r), "cash", -leaseSpend, "leasing", "x:brokers"); noteRivalOpex(r, "leasing", leaseSpend); }
   }
   // a capital plan is roughly 30bps of gross assets a year, and it is the
   // first line cut when a firm is short
@@ -3452,6 +3473,7 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   if (want > 0 && r.cash > want * 6 && !r.stressMs) {
     r.cash -= want;
     mleg(s, rk(r), "cash", -want, "capex", "x:contractors");
+    noteRivalOpex(r, "capex", want);
     r.capexYr = (r.capexYr ?? 0) + want;
     r.condIdx += 0.0026 * care.capex;
   }
@@ -4994,6 +5016,7 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
     if (payTo === "x:owner") payTo = ownerSells(s, parcels, j.bbl, price, rk(taker));
     mleg(s, rk(taker), "cash", -price, "purchase", payTo);
     taker.cash -= price;
+    tagRivalDeed(s, taker, "bought", price, j.bbl);
     noteDeployed(taker, price);
     taker.basis = Math.round((taker.basis ?? 0) + price);
     transferDeed(s, j.bbl, taker, price, true, recJ);
@@ -5255,6 +5278,7 @@ export function breakGround(
   jvFund(s, r, bbl, dayOne, plan.landBasis, plan);
   r.cash -= dayOne;
   mleg(s, rk(r), "cash", -dayOne, "build", "x:build");
+  tagRivalDeed(s, r, "dev", dayOne, bbl);
   s.cityJobs.push({
     bbl, use, sf, floors, startM: s.month, deliverM, mix: prog,
     firmId: r.id, cost, spent: dayOne,
@@ -5385,6 +5409,7 @@ export function forgetDeed(r: Rival, bbl: string) {
   if (r.extendedTo) delete r.extendedTo[bbl];
   if (r.deliveredM) delete r.deliveredM[bbl];
   if (r.deedFundM) delete r.deedFundM[bbl];
+  if (r.deedCf) delete r.deedCf[bbl];
 }
 
 /**
@@ -6325,7 +6350,7 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
       const fee = renewRow(s, r, bbl, v, noi, { condition: assetGrade(r, rec) });
       // The table's costs come out of the account; on a dry account they are
       // added to the note, which is what a desk does when the borrower has no cash.
-      if (r.cash >= fee) { r.cash -= fee; mleg(s, rk(r), "cash", -fee, "loanFee", `bank:${rowOn(s, r, bbl)?.lender ?? "?"}`); }
+      if (r.cash >= fee) { r.cash -= fee; mleg(s, rk(r), "cash", -fee, "loanFee", `bank:${rowOn(s, r, bbl)?.lender ?? "?"}`); tagRivalDeed(s, r, "debtSvc", fee, bbl); }
       else { const row = rowOn(s, r, bbl); if (row) { row.balance += fee; mleg(s, rk(r), "debt", fee, "feeCapitalised", `bank:${row.lender}`); } syncDebt(s, r); }
       clearExtended(r, bbl);
     };
@@ -6357,6 +6382,8 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
           if (row) {
             const cost = streetLoanCost(row, take, row.balance);
             r.cash += take - cost;
+            tagRivalDeed(s, r, "borrowed", take, bbl);
+            tagRivalDeed(s, r, "debtSvc", cost, bbl);
             mleg(s, rk(r), "cash", take, "draw", `bank:${row.lender}`);
             mleg(s, rk(r), "cash", -cost, "loanFee", `bank:${row.lender}`);
           }
@@ -6366,7 +6393,7 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     }
 
     // 1. WRITE THE CHEQUE. A balloon is paid before a reserve is kept.
-    if (r.cash >= gap) { r.cash -= gap; mleg(s, rk(r), "cash", -gap, "repay", `bank:${x.lender}`); x.balance -= gap; syncDebt(s, r); renew(); continue; }
+    if (r.cash >= gap) { r.cash -= gap; mleg(s, rk(r), "cash", -gap, "repay", `bank:${x.lender}`); tagRivalDeed(s, r, "borrowed", -gap, bbl); x.balance -= gap; syncDebt(s, r); renew(); continue; }
 
     // 2. DRAW THE LINE. A corporate facility against the whole book is not the
     //    same money as a mortgage against one building: the desk that would not
@@ -6449,6 +6476,7 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
       if (got > 0 && r.cash >= gap) {
         r.cash -= gap;
         mleg(s, rk(r), "cash", -gap, "repay", `bank:${x.lender}`);
+        tagRivalDeed(s, r, "borrowed", -gap, bbl);
         x.balance -= gap;
         syncDebt(s, r);
         renew();
@@ -6688,6 +6716,12 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         mleg(s, rk(r), "cash", onDeposit, "depositInterest", "x:treasury");
         mleg(s, rk(r), "cash", noiYr / 12, "noi", "x:tenants");   // the statement's own line, not a residual
       }
+    }
+    // EACH DEED'S MONTH on its own ledger (step 9.14): its NOI, its row's
+    // service, its share of the book's capital plan and leasing spend.
+    {
+      const ox = takeRivalOpex(r);
+      tagRivalMonth(s, r, byBbl, svc.byRow, ox.capex, ox.leasing);
     }
     amortizeRows(s, r, AMORT_SHARE[r.style]);
 
@@ -8353,6 +8387,8 @@ export function rivalBuys(
   if (fin.call > 0) callCapital(s, best, fin.call);
   if (fin.draw > 0) drawLine(s, best, fin.draw);
   best.cash -= fin.equity + closing;
+  // The firm's own cheque at the table opens the deed's ledger (step 9.14).
+  tagRivalDeed(s, best, "bought", fin.equity + closing, rec.bbl);
   if (moneyProbe.on) {
     mleg(s, rk(best), "cash", -price, "purchase", payeeKey);
     mleg(s, rk(best), "cash", -closing, "closing", "x:costs");
@@ -8367,7 +8403,7 @@ export function rivalBuys(
     });
     mleg(s, rk(best), "cash", fin.debt, "draw", `bank:${row?.lender ?? "NONE"}`);
     // ...and pays for it at the table, as the player does (points, a cap).
-    if (row) { const cost = streetLoanCost(row, fin.debt); best.cash -= cost; mleg(s, rk(best), "cash", -cost, "loanFee", `bank:${row.lender}`); }
+    if (row) { const cost = streetLoanCost(row, fin.debt); best.cash -= cost; mleg(s, rk(best), "cash", -cost, "loanFee", `bank:${row.lender}`); tagRivalDeed(s, best, "bought", cost, rec.bbl); }
   }
   // ITS BASIS IN THE BUILDING IS WHAT IT PAID FOR IT, borrowed money and
   // all (cost basis, IRC s.1012; a mortgage is part of cost — Crane v.
@@ -8436,6 +8472,11 @@ export function firmSells(
   s: GameState, seller: Rival, bbl: string, price: number, buyer = "x:market", rec?: ParcelRecord | null,
 ): number {
   const tax = gainsTax(s, seller, bbl, rec, price);
+  // The deed's ledger and its hold clock, read before the deed's papers go (step 9.14).
+  const led = takeRivalLedger(seller, bbl);
+  const boughtM = seller.heldSince?.[bbl];
+  const rowLoan = s.cityLoans?.[bbl];
+  const rowDebt = rowLoan && rowLoan.obligorId === seller.id ? Math.max(0, rowLoan.balance) : 0;
   seller.bbls = seller.bbls.filter((b) => b !== bbl);
   const jv = takeJv(seller, bbl);
   forgetDeed(seller, bbl);
@@ -8456,7 +8497,12 @@ export function firmSells(
     mleg(s, k, "cash", -partnersOut, "jvPartners", "x:lp");
   }
   noteFlow(s, seller, -partnersOut);   // outside the probe's guard: the record keeps it always
-  noteRealised(s, seller, jv, price, partnersOut);
+  // PRE-TAX, as the player's: the price less the selling costs, and the deed's own loan retired out of it.
+  if (led) {
+    tagLedger(led, s.month, "sold", price - costs);
+    if (rowDebt > 0) tagLedger(led, s.month, "borrowed", -rowDebt);
+  }
+  noteRealised(s, seller, jv, price, partnersOut, false, closeRivalLedger(led, boughtM));
   settleEmptyBook(s, seller);
   // a receiver's sale: the estate pays its creditors out of it at the closing
   if (seller.failedM !== undefined) settleEstate(s, seller);

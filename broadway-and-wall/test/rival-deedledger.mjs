@@ -1,0 +1,58 @@
+// A FIRM'S PER-DEED LEDGER (competitor rebuild steps 9.14-9.15).
+//   pnpm engine && node test/rival-deedledger.mjs [years]
+//
+// A. The same ledger rule for player and firm: ledgerResult on a hand-made
+//    ledger, trusted only when a purchase cheque opened it at or before the
+//    deed was bought; a stamped ledger never is.
+// C. A real game: the firms' ledgers fill, close into realised rows, and the
+//    share of exits with a trusted ledger is printed.
+import { assertFreshBundle } from "./fresh.mjs";
+assertFreshBundle();
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const HERE = dirname(fileURLToPath(import.meta.url));
+const E = await import(join(HERE, ".engine.mjs"));
+let fails = 0;
+const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) fails++; };
+
+console.log("\nA. one ledger rule");
+{
+  const l = { cf: [10, -1_000_000, 12, 20_000, 70, 1_500_000], from: 10 };
+  const r = E.ledgerResult(l, 10);
+  ok(r && r.in === 1_000_000 && r.out === 1_520_000 && r.trusted === 1 && r.irr > 0.08 && r.irr < 0.10, `1.52x over five years: in ${r?.in}, out ${r?.out}, irr ${(100 * (r?.irr ?? 0)).toFixed(1)}%, trusted`);
+  ok(!E.ledgerResult({ ...l, from: 11 }, 10).trusted, "opened after the deed was bought: not trusted");
+  ok(!E.ledgerResult({ ...l, stamp: 1 }, 10).trusted, "stamped at a mark: not trusted");
+  ok(!E.ledgerResult({ ...l, pooled: 1 }, 10).trusted, "pooled with partners: not trusted");
+}
+
+
+const years = Number(process.argv[2] ?? 8);
+console.log(`\nC. a real game, ${years} years`);
+{
+  const { loadCity } = await import(join(HERE, "city.mjs"));
+  const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+  const parcels = JSON.parse(JSON.stringify(P0));
+  let g = E.firstListings(E.newGame(9501, parcels, 2_500_000), parcels, bbls);
+  for (let m = 0; m < years * 12; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+  let open = 0, stamped = 0, rows = 0, withL = 0, trusted = 0;
+  const cmp = [];
+  for (const r of g.rivals ?? []) {
+    for (const l of Object.values(r.deedCf ?? {})) { open++; if (l.stamp) stamped++; }
+    for (const d of r.realised ?? []) {
+      rows++;
+      if (d.deedCf) { withL++; if (d.deedCf.trusted) trusted++; if (d.lp && d.irr !== undefined && d.deedCf.irr !== null) cmp.push([d.irr, d.deedCf.irr]); }
+    }
+    for (const b of Object.keys(r.deedCf ?? {})) if (!r.bbls.includes(b)) { ok(false, `${r.name} keeps a ledger on ${b}, which it does not hold`); break; }
+  }
+  console.log(`  open ledgers ${open} (stamped ${stamped}); realised rows ${rows}, with a ledger ${withL}, trusted ${trusted} (${rows ? (100 * trusted / rows).toFixed(0) : 0}%)`);
+  if (cmp.length) console.log(`  LP rows: noteRealised irr vs deed-ledger irr, mean ${(100 * cmp.reduce((a, c) => a + c[0], 0) / cmp.length).toFixed(1)}% vs ${(100 * cmp.reduce((a, c) => a + c[1], 0) / cmp.length).toFixed(1)}% (n ${cmp.length})`);
+  ok(open > 0, "the firms keep per-deed ledgers");
+  ok(withL > 0, "realised rows carry their closed ledger");
+  const tr = (g.rivals ?? []).flatMap((r) => (r.realised ?? []).filter((d) => d.deedCf?.trusted));
+  if (tr.length) {
+    const mult = tr.map((d) => d.deedCf.out / d.deedCf.in).sort((a, b) => a - b);
+    console.log(`  trusted multiples: p10 ${mult[Math.floor(mult.length * 0.1)].toFixed(2)}x, median ${mult[Math.floor(mult.length / 2)].toFixed(2)}x, p90 ${mult[Math.floor(mult.length * 0.9)].toFixed(2)}x`);
+  }
+}
+console.log(fails ? `\n${fails} FAILED` : "\nall OK");
+process.exit(fails ? 1 : 0);

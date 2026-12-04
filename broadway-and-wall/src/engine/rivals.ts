@@ -75,7 +75,7 @@ import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } fr
 import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve } from "./holderFloor";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
-import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt } from "./rivalDebt";
+import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt, originationCost } from "./rivalDebt";
 import { paramsFrom, siteFit, drawSheet, profilesForStyle, GRADE_NUM, PROFILE_OF, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, type Params, type StyleRow, type Profile, type ProfileId, type Sheet } from "./competitorTraits";
 import { noteConcession, pFail, psaFailRate, sellerKeyOf } from "./acquire";
 import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
@@ -7780,8 +7780,19 @@ function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: strin
  * aside, so a test of `cash - held + call + draw >= need` is the firm's whole
  * purse against all of its deals. The closing itself passes none: it pays
  * from the account it has, and the held deal draws when it closes.
+ *
+ * `fee`: the loan's points and cap, which the closing also pays out of the
+ * account (rivalBuys, streetLoanCost). A test with money held for other
+ * deals counts it (closingFee), so the held money is never what pays it.
+ * Left out, a closing that passed with less than its fee to spare paid the
+ * fee out of another deal's cheque: seed 777 (test/bid-counter), Prosper
+ * Ridge Group put $725K on the player's quiet listing ($369,750 of its cash
+ * held for it), then bought a building on the tape the same month with $12
+ * to spare and paid $2,668 of points, and could no longer close the $725K it
+ * had offered. With nothing held the fee comes out of the working reserve,
+ * as before.
  */
-function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number, held = 0) {
+function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number, held = 0, fee = 0) {
   const closing = Math.round(price * BUY_CLOSING);
   const equity = price - debt;
   const reserve = reserveOf(s, parcels, r);
@@ -7793,12 +7804,24 @@ function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: num
     aum = m.aum; noiYr = m.noiYr; landV = m.landV;
   }
   const room = Math.max(0, lineRoom(s, r, aum, noiYr, landV));
-  const need = closingCheque(price, debt) + reserve;
+  const need = closingCheque(price, debt) + fee + reserve;
   // the LPs' money first (a capital call, at least a partnership's minimum), then the corporate line
   const free = r.cash - held;
   const short = Math.max(0, need - free);
   const call = callForShort(s, r, short);
   return { debt, equity, reserve, closing, need, call, draw: Math.max(0, Math.min(room, need - free - call)), aum };
+}
+/**
+ * What the acquisition loan on this deed at this price costs at the table
+ * (rivalDebt.ts originationCost): the desk rivalBuys's mortgage goes to, on
+ * the same income and stab view, and its points and cap.
+ */
+function closingFee(s: GameState, r: Rival, rec: ParcelRecord, price: number, debt: number): number {
+  if (!(debt > 0)) return 0;
+  const cond = initialCondition(rec);
+  return originationCost(s, r, rec.bbl, debt, price, inPlace(rec, s, rec.bbl, price).noi, {
+    klass: rec.class, condition: cond, stab: stabViewFor(rec, s.econ, cond, price),
+  });
 }
 
 /**
@@ -7839,7 +7862,8 @@ export function rivalCanClose(
   // a free place in its acquisition team, as rivalBuys asks at the closing
   if (dealRoom(s, r, rec.bbl) <= 0) return false;
   const held = contractedEquity(s, parcels, r, rec.bbl);
-  const fin = closingFinance(s, parcels, r, price, acquisitionLoan(s, rec, price)(r, closingCi(s)), held);
+  const debt = acquisitionLoan(s, rec, price)(r, closingCi(s));
+  const fin = closingFinance(s, parcels, r, price, debt, held, held > 0 ? closingFee(s, r, rec, price, debt) : 0);
   if (r.cash - held + fin.call + fin.draw < fin.need) return false;
   // ITS MANDATE HAS A PLAN WORTH THE PRICE (step 6.15): the gate its bid
   // passed (plans.ts firmLimit), not the trait sheet's fit
@@ -8566,7 +8590,11 @@ export function rivalBuys(
   const ci = closingCi(s);
   const loan = acquisitionLoan(s, rec, price);
   const closing = Math.round(price * BUY_CLOSING);
-  const drawFor = (r: Rival, held = 0) => closingFinance(s, parcels, r, price, loan(r, ci), held);
+  // a test with money held for other deals counts the loan's fee (closingFinance)
+  const drawFor = (r: Rival, held = 0) => {
+    const debt = loan(r, ci);
+    return closingFinance(s, parcels, r, price, debt, held, held > 0 ? closingFee(s, r, rec, price, debt) : 0);
+  };
   // A firm that bid closes on its own cheque: the yield hurdle and the
   // committee's appetite were passed when it bid. What it cannot skip is the
   // money — a bidder who cannot fund the close does not close, and the deed

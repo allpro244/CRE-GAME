@@ -2873,46 +2873,6 @@ export function poachForBuildToSuit(
 }
 
 /**
- * THE CONVERTER (COMPETITORS_PLAN.md §3.1 #9). Once a year a firm that buys
- * tired office to fix looks at its own office book for a shell the market has
- * given up on — under two-thirds let — that the zoning lets become housing,
- * and prices the conversion on the same desk the player's reuse uses
- * (`planReuseAt`), with the shell at its own mark as the opportunity cost. It
- * converts only what clears the hurdle and what it can fund: the first equity
- * draw out of cash and line, inside its own job limit. One a year at most.
- */
-export function tickRivalConversions(s: GameState, parcels: ParcelTable) {
-  if (s.month % 12 !== 3) return;
-  for (const r of livingRivals(s)) {
-    const sh = r.sheet;
-    if (!sh || r.stressMs) continue;
-    if (r.profile !== "converter" && !(sh.renovation >= 85 && sh.office >= 70)) continue;
-    const live = (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length;
-    if (live >= Math.max(1, paramsOf(r).jobs)) continue;
-    let pick: { bbl: string; rec: ParcelRecord; plan: DevPlan } | null = null;
-    for (const bbl of r.bbls) {
-      if ((s.cityJobs ?? []).some((j) => j.bbl === bbl) || s.landmarks?.[bbl] !== undefined) continue;
-      if (s.merged?.[bbl]) continue;   // folded into an assembled site (see startOwnJob)
-      const rec = resolveRec(parcels, s, bbl);
-      if (!rec || rec.class !== "office" || !rec.bldgArea) continue;
-      const m = markAsset(s, r, rec);
-      if ((m.occ ?? 1) >= 0.66) continue;
-      if (reuseZoneBar(s, parcels, bbl, "multifamily")) continue;
-      const plan = planReuseAt(s, parcels, bbl, m.v, "multifamily");
-      if (!plan || !(plan.hurdleRatio >= 1)) continue;
-      if (!pick || plan.hurdleRatio > pick.plan.hurdleRatio) pick = { bbl, rec, plan };
-    }
-    if (!pick) continue;
-    const need = Math.round(pick.plan.equity * 0.40 * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
-    const draw = lineDrawFor(s, parcels, r, need);
-    if (r.cash + draw < need) continue;
-    drawLine(s, r, draw);
-    breakGround(s, parcels, r, pick.bbl, pick.rec, "multifamily", pick.plan, true, true);
-    observe(s, r, sheetOf(r), ["renovation", "office"], 0.15);
-  }
-}
-
-/**
  * THE FAMILY KEEPS THE BUILDINGS (COMPETITORS_PLAN.md §5a, the bridge). An
  * old, patient, lightly-levered firm that has stopped buying is a family
  * office in all but name. Some of them stop pretending: the firm is wound up,
@@ -4976,6 +4936,12 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
  * dollar of the firm's equity. It lists a lot iff S > max(B, W), whoever the
  * owner, for one listing term.
  *
+ * A building whose best plan is converting the shell to flats (step 6.17)
+ * starts the same way, when its mandate converts, the zoning lets it become
+ * housing and it beats selling and keeping: the conversion is one of the
+ * firm's plans, not a once-a-year look at offices under two-thirds let (the
+ * month % 12 == 3 clock, the 0.66 occupancy and the sheet gate are gone).
+ *
  * KEPT UNTIL STEP 7 (builders' capacity): one start a firm a month and a
  * sheeted firm's jobs cap. REMOVED: the six draws on "starts", the monthly
  * start hazard (0.055 on dirt, 0.12 on a teardown, times style build, the
@@ -4998,7 +4964,7 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   const m = mindOf(s, r);
   const busy = new Set((s.cityJobs ?? []).map((j) => j.bbl));
   const listed = new Set(s.listings.map((l) => l.bbl));
-  const clears = m.box.plans.includes("redevelop");
+  const clears = m.box.plans.includes("redevelop") || m.box.plans.includes("convert");
   type Item = { bbl: string; rec: ParcelRecord; land: boolean; last: number; ev: boolean; key?: string };
   const queue: Item[] = [];
   for (const bbl of r.bbls) {
@@ -5082,10 +5048,22 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
       continue;
     }
     const best = pv[0];
-    if (!best || best.plan !== "redevelop") continue;
+    if (!best || (best.plan !== "redevelop" && best.plan !== "convert")) continue;
     const K = pv[1]?.value ?? 0;
-    const S = net(markAsset(s, r, rec).v);
+    const mark = markAsset(s, r, rec).v;
+    const S = net(mark);
     if (best.value < Math.max(K, S)) continue;
+    if (best.plan === "convert") {
+      // CONVERSION (step 6.17): the shell turned into flats on the desk the
+      // player's reuse uses, with the shell at its mark as the opportunity
+      // cost, where the zoning lets it become housing.
+      if (reuseZoneBar(s, parcels, bbl, "multifamily")) continue;
+      const plan = planReuseAt(s, parcels, bbl, mark, "multifamily");
+      if (!plan) continue;
+      const eq = plan.equity * sponsorShareOf(s, r);
+      starts.push({ bbl, rec, use: "multifamily", plan, redev: true, reuse: true, rank: (best.value - Math.max(K, S)) / Math.max(1, eq) });
+      continue;
+    }
     const o = ownerRedevelopment(s, parcels, r, bbl, rec);
     if (!o) continue;
     const eq = o.plan.equity * sponsorShareOf(s, r);
@@ -5113,6 +5091,7 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     if (r.cash + draw < need) { wait(x); continue; }
     drawLine(s, r, draw);
     breakGround(s, parcels, r, x.bbl, x.rec, x.use, plan, x.redev, x.reuse);
+    if (x.reuse) observe(s, r, sheetOf(r), ["renovation", "office"], 0.15);
     done = true;
   }
 }

@@ -2,12 +2,14 @@ import { Fragment, useMemo, useState } from "react";
 import { FirmPage } from "@/ui/panels/CompetitorCards";
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
-import { holdersLikelyToSell } from "@/engine/owners";
+import { holdersUnderPressure } from "@/engine/holderLife";
+const WHY = { estate: "in probate", buyout: "a buyout owed", maturity: "a balloon this year", dissolved: "partnership dissolved", retired: "its owner retiring", divorce: "a divorce" } as const;
 import { resolveRec } from "@/engine/value";
 import { allOwners } from "@/engine/ownership";
 import type { OwnerView } from "@/engine/ownership";
 import { usd, sf } from "@/ui/format";
-import { useLabel, Row, STYLE_WORD } from "@/ui/panels/shared";
+import { useLabel, Row } from "@/ui/panels/shared";
+import { capitalLabel } from "@/engine/firmMind";
 
 /**
  * THE REGISTER OF DEEDS — everybody who owns anything in this town, on one
@@ -58,7 +60,7 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
   const totAssets = rows.reduce((a, r) => a + r.o.sheet.assets, 0);
   const top10 = rows.slice(0, 10).reduce((a, r) => a + r.o.sheet.assets, 0);
   const firms = rows.filter((r) => r.o.operator).length;
-  const likely = useMemo(() => holdersLikelyToSell(game, parcels), [game, parcels]);
+  const likely = useMemo(() => holdersUnderPressure(game, parcels), [game, parcels]);
 
   return (
     <div>
@@ -68,16 +70,16 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
         <Row k="Property held" v={usd(totAssets)} />
         <Row k="Top 10 share" v={`${totAssets > 0 ? ((top10 / totAssets) * 100).toFixed(0) : 0}%`} />
       </div>
-      {/* WHO IS LIKELY TO COME TO MARKET (COMPETITORS_PLAN.md §5a). A holder
-          whose readiness has passed the tell — an estate in probate, a fund
-          near the end of its hold, partners who have stopped talking — puts
-          its whole book on the tape when it goes. Said before it happens. */}
+      {/* WHO IS UNDER PRESSURE (holderLife.ts holdersUnderPressure): an
+          estate in probate, a buyout owed, a balloon within the year, a
+          partnership dissolved — what the public record dates. Said before
+          it happens. */}
       {likely.length > 0 && (
         <div className="hint" style={{ borderLeft: "3px solid var(--accent, #8a6d1f)", paddingLeft: 8 }}
-          title="When a holder goes, its whole book lists at once.">
-          <b>Likely sellers:</b>{" "}
+          title="What the public record dates: probate, a buyout owed, a balloon within the year, a partnership dissolved.">
+          <b>Under pressure:</b>{" "}
           {likely.slice(0, 5).map((x, i) => (
-            <span key={x.h.id}>{i ? " · " : ""}{x.h.name} ({x.n} building{x.n === 1 ? "" : "s"})</span>
+            <span key={x.h.id}>{i ? " · " : ""}{x.h.name} ({x.n} building{x.n === 1 ? "" : "s"}; {x.why.map((w) => WHY[w]).join(", ")})</span>
           ))}
           {likely.length > 5 ? ` · +${likely.length - 5} more` : ""}
         </div>
@@ -115,7 +117,7 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
                       {dead
                         ? "in receivership"
                         : o.operator
-                          ? o.style ? STYLE_WORD[o.style] ?? o.style : "operator"
+                          ? o.capital ? capitalLabel(o.capital) : "operator"
                           : `${o.kind} · holder`}
                     </div>
                   </td>

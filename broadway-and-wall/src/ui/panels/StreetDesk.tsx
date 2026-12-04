@@ -10,10 +10,11 @@ import { ownerById } from "@/engine/ownership";
 import { OwnerStatement } from "@/ui/panels/OwnersDesk";
 import { firmName } from "@/engine/firm";
 import { usd, sf } from "@/ui/format";
-import { Row, STYLE_MAX, CONDITION_WORD, STYLE_WORD } from "@/ui/panels/shared";
+import { Row, CONDITION_WORD } from "@/ui/panels/shared";
 import { TakePrivateDesk, TakenPrivateRecord } from "@/ui/panels/TakePrivateDesk";
 import { HeadlinerStrip, RaceChart, FirmPage, StreetTicker } from "@/ui/panels/CompetitorCards";
 import { labelOf } from "@/engine/storyline";
+import { mindOf } from "@/engine/firmMind";
 import Fold from "@/ui/Fold";
 
 // THE STREET. Who else is buying, what they own, and how much rope they have
@@ -132,7 +133,8 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                     plan it can be short of the cash for, and partners it has
                     already paid. */}
                 <div className="grid" style={{ margin: "6px 0" }}>
-                  <Row k="Max LTV" v={`${(STYLE_MAX[r.style] * 100).toFixed(0)}% LTV`} bad={m.ltv > STYLE_MAX[r.style]} />
+                  <Row k="Max LTV" v={`${(mindOf(game, r).ltvMax * 100).toFixed(0)}% LTV`} bad={m.ltv > mindOf(game, r).ltvMax}
+                    title="The most its mandate lets it carry (its kind of money's ceiling)" />
                   {r.occ !== undefined && (
                     <Row k="Portfolio occupancy" v={`${(r.occ * 100).toFixed(0)}%`} bad={r.occ < 0.8} />
                   )}
@@ -201,14 +203,14 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   const rank = live.filter(({ r, m }) => rivalEquity(m, r) > playerEquity).length + 1;
   const rows: FirmRow[] = [
     {
-      id: YOU, name: firmName(game), you: true, dead: false, style: "Yours", bldgs: mine.buildings, gav: mine.gav,
+      id: YOU, name: firmName(game), you: true, dead: false, capital: "Yours", bldgs: mine.buildings, gav: mine.gav,
       debt: mine.debt, eq: playerEquity, ltv: mine.gav > 0 ? mine.ltv : null, cash: mine.cash, deals: yours,
       status: `${rank} of ${live.length + 1} by net equity`, from: "",
     },
     ...marked.map(({ r, m }): FirmRow => {
       const dead = r.failedM !== undefined;
       return {
-        id: r.id, name: r.name, you: false, dead, style: r.sheet ? labelOf(r) : STYLE_WORD[r.style],
+        id: r.id, name: r.name, you: false, dead, capital: labelOf(game, r),
         bldgs: r.bbls.length, gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : rivalEquity(m, r),
         ltv: dead || m.aum <= 0 ? null : m.ltv, cash: dead ? null : Math.max(0, r.cash), deals: deals.get(r.id) ?? 0,
         status: statusOf(r, m), from: r.spawnedFrom?.firmName ?? "",
@@ -302,7 +304,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
 const YOU = "__you";
 
 interface FirmRow {
-  id: string; name: string; you: boolean; dead: boolean; style: string; bldgs: number; gav: number | null;
+  id: string; name: string; you: boolean; dead: boolean; capital: string; bldgs: number; gav: number | null;
   debt: number | null; eq: number | null; ltv: number | null; cash: number | null; deals: number | null;
   status: string; from: string;
 }
@@ -317,7 +319,7 @@ const FIRM_COLS: Col<FirmRow>[] = [
       </span>
     ),
   },
-  { id: "style", label: "Style", get: (r) => r.style },
+  { id: "style", label: "Capital", get: (r) => r.capital },
   { id: "gav", label: "Assets", get: (r) => r.gav, fmt: "usd" },
   { id: "debt", label: "Debt", get: (r) => r.debt, fmt: "usd" },
   { id: "eq", label: "Net equity", get: (r) => r.eq, fmt: "usd", tone: (r) => ((r.eq ?? 0) < 0 ? "neg" : undefined) },
@@ -354,4 +356,4 @@ const FOUNDER_WINDOW_M = 18;
 // imports OwnerStatement from OwnersDesk, so OwnersDesk cannot import labels
 // back from here without a cycle. Re-exported because DebtPage re-exports them
 // from this file and half a dozen call sites read them through that door.
-export { STYLE_MAX, CONDITION_WORD, STYLE_WORD } from "@/ui/panels/shared";
+export { CONDITION_WORD } from "@/ui/panels/shared";

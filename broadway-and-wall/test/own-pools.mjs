@@ -27,8 +27,8 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const M = (n) => `$${(n / 1e6).toFixed(2)}M`;
-// the engine's own table, keyed on the firm's kind of money (rivals.ts OWN_POOLS, firmMind.ts sourceOf)
-const ownOf = (r) => (r ? E.OWN_POOLS[E.sourceOf(r)] : undefined);
+// the engine's own table, keyed on the firm's kind of money: its mind's capital (rivals.ts OWN_POOLS, step 6.21; firmMind.ts sourceOf founds it)
+const ownOf = (r) => (r ? E.OWN_POOLS[r.mind?.capital ?? E.sourceOf(r)] : undefined);
 const RAISE = /^(.+?) (closed its Fund \d+ at|took in|completed a share offering of|drew) \$([\d.]+)([MK])/;
 
 console.log("\nA FIRM RAISES FROM THE MONEY IT IS — core, REIT and family money, pro rata, whatever the band\n");
@@ -41,7 +41,7 @@ for (let m = 0; m < 11; m++) {
     if (n.q !== g.month || seen.has(n.text)) continue;
     seen.add(n.text);
     const x = RAISE.exec(n.text);
-    if (x) raises.push({ m: g.month, name: x[1], style: firm(x[1])?.style, own: ownOf(firm(x[1])), amt: Number(x[3]) * (x[4] === "M" ? 1e6 : 1e3), text: n.text });
+    if (x) raises.push({ m: g.month, name: x[1], capital: firm(x[1])?.capital, own: ownOf(firm(x[1])), amt: Number(x[3]) * (x[4] === "M" ? 1e6 : 1e3), text: n.text });
   }
 }
 const pool = g.investorPool;
@@ -53,7 +53,8 @@ for (const id of ["pension", "endowment", "family", "local"]) check(used(id) <= 
 const own = raises.filter((r) => r.own);
 check(own.length >= 3, `core, REIT and family firms raised (${own.length} raises, ${M(own.reduce((a, r) => a + r.amt, 0))})`);
 for (const r of own.slice(0, 4)) console.log(`  ..    month ${r.m}: ${r.text}`);
-check(own.every((r) => (r.style === "reit" && /share offering/.test(r.text)) || (r.style === "core" && /new commitments/.test(r.text)) || (r.style === "family" && /from the family/.test(r.text))),
+const REIT = (c) => c === "reit_listed" || c === "reit_nontraded", OPEN = (c) => c === "core_open_end" || c === "pension_sma";
+check(own.every((r) => (REIT(r.capital) && /share offering/.test(r.text)) || (OPEN(r.capital) && /new commitments/.test(r.text)) || (!REIT(r.capital) && !OPEN(r.capital) && /from the family/.test(r.text))),
   "each in the words of the money it is (a REIT's share offering, a core fund's commitments, the family's money)");
 // PRO RATA, NOT ROSTER ORDER: no one firm takes the year's institutional (or family) money
 const byFirm = {};
@@ -67,7 +68,7 @@ const inv = E.checkInvariants(g, parcels);
 // One listing invariant fires at this month on this seed, and it is reported,
 // not hidden: an estate prices its exit to the room (sim.ts listHolderExit,
 // forcedSaleAsk), and with the cheap-capital firms now funded, most of them
-// have closed their year's deals by month 11 (competitorTraits dealsPerYear)
+// have closed their year's deals by month 11 (their team, rivals.ts teamOf)
 // and are out of every room until the window rolls — so the room that prices
 // the estate is the developers' (seed 12007 month 11: 1000140001 asks $0.53M
 // on a $0.90M deed). Deal capacity, not this change's money, is that fault;

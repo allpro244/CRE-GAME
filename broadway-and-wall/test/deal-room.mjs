@@ -1,10 +1,10 @@
 // THE ACQUISITION TEAM'S ROOM (rivals.ts dealRoom, packageRoom; 2026-11-30).
 //
-// A firm digests N deals a year (competitorTraits.ts dealsPerYear) and works
-// a quarter of them at once (dealRoom, DEAL_WORK_M). Two holes let a firm
+// A firm's team closes N deals a year (Rival.team, staffed from teamOf; step
+// 6.08) and works a quarter of them at once (dealRoom, DEAL_WORK_M). Two holes let a firm
 // past that:
-//  - a SIGNED CONTRACT (a number that beat your best and final, li.final; your
-//    building under contract to it, sale.offer.contract) held no place in
+//  - a SIGNED CONTRACT (your building under contract to it,
+//    sale.offer.contract) held no place in
 //    the team until its deed was stamped, and the closing paths (rivalBuys'
 //    named buyer, rivalCanClose) did not ask, so a firm could fill the slot
 //    on the tape in between and close one deal over its quarter;
@@ -31,12 +31,25 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 const C = loadCity(0, E.normalizeParcels);
 const parcels = JSON.parse(JSON.stringify(C.parcels));
 const g = E.firstListings(E.newGame(12007, parcels), parcels, C.bbls);
-const r = E.livingRivals(g).find((x) => x.sheet && E.dealsPerYear(x.sheet) >= 5 && !x.stressMs);
-if (!r) throw new Error("FAIL  no firm of five deals a year or more on seed 12007");
-const N = E.dealsPerYear(r.sheet), slots = Math.ceil(N / 4);
+const r = E.livingRivals(g).find((x) => !x.builderProf && x.team && x.team.N >= 5 && !x.stressMs);
+if (!r) throw new Error("FAIL  no staffed firm of five deals a year or more on seed 12007");
+const N = Math.floor(r.team.N), slots = r.team.slots;
+console.log("\nTHE TEAM IS STAFFED TO ITS PLAN (step 6.08)\n");
+const plan = E.teamOf(g, r);
+check(r.team.acq === plan.acq && r.team.N === plan.N && r.team.slots === plan.slots && r.team.L === plan.L && r.team.sizedM === g.month,
+  `opened staffed to its plan: ${r.team.acq} in acquisitions, ${r.team.N} closings a year, ${r.team.slots} at once`);
+check(E.livingRivals(g).every((x) => x.builderProf || x.team), "every investing firm opens with a team");
+const staffed = { ...r.team };
+const mid = { ...g, month: g.month + 5 };
+E.ensureTeams(mid);
+check(JSON.stringify(r.team) === JSON.stringify(staffed), "mid-year, the team it has is kept (the hiring lag)");
+const jan = { ...g, month: g.month + 12 };
+E.ensureTeams(jan);
+check(r.team.sizedM === g.month + 12, `January staffs it afresh (sized month ${r.team.sizedM})`);
+r.team = staffed;
 r.cash = 1e9;                       // the test is the team, not the purse
 r.deals = [];
-console.log(`\nTHE TEAM — ${r.name} (${r.style}): ${N} deals a year, ${slots} at once\n`);
+console.log(`\nTHE TEAM — ${r.name} (${r.capital}): ${N} deals a year, ${slots} at once\n`);
 check(E.dealRoom(g, r) === slots, `an idle team has its quarter's room (${E.dealRoom(g, r)})`);
 
 // A listing the firm could close on today, chosen before its team is loaded.
@@ -46,12 +59,19 @@ if (pick.length < 2) throw new Error(`FAIL  need two listings ${r.name} can clos
 const [A, B] = pick;
 
 console.log("\nA SIGNED CONTRACT HOLDS ITS PLACE FROM THE SIGNATURE\n");
-A.li.final = { m: g.month, first: A.li.ask, lost: A.li.ask, firmId: r.id, px: A.li.ask };
-check(E.dealRoom(g, r) === slots - 1, `a number that beat your best and final takes a place (room ${slots} -> ${E.dealRoom(g, r)})`);
-check(E.dealRoom(g, r, A.li.bbl) === slots, "...but not against its own closing");
-g.holdings.__contract = { bbl: "__contract", sale: { ask: 1, listedM: 0, offer: { price: 1, expiresM: 2, firmId: r.id, contract: true } } };
-check(E.dealRoom(g, r) === slots - 2, `your building under contract to it takes one too (room ${E.dealRoom(g, r)})`);
-delete g.holdings.__contract;
+// A firm's standing offer on a listing holds no place (step 5 PR12b): the
+// seller answers it only at the month's review, whose settle keeps only the
+// accepts the firm's places and equity carry (firmDeals.ts settle).
+(g.negs ??= {})[E.negId(A.li.bbl, { k: "firm", id: r.id })] = {
+  id: E.negId(A.li.bbl, { k: "firm", id: r.id }), bbl: A.li.bbl, via: "listing", buyer: { k: "firm", id: r.id }, seller: { k: "holder", id: "owner" },
+  openedM: g.month, t0: g.month, T: g.month + 6, clock: "listing", A0: A.li.ask, offers: [{ m: g.month, by: "buyer", price: A.li.ask }], state: "open",
+};
+check(E.dealRoom(g, r) === slots, `a standing offer on a listing takes no place (room ${E.dealRoom(g, r)})`);
+delete g.negs;
+const contract = { bbl: "__contract", sale: { ask: 1, listedM: 0, offer: { price: 1, expiresM: 2, firmId: r.id, contract: true } } };
+g.holdings.__contract = contract;
+check(E.dealRoom(g, r) === slots - 1, `your building under contract to it takes a place (room ${slots} -> ${E.dealRoom(g, r)})`);
+check(E.dealRoom(g, r, "__contract") === slots, "...but not against its own closing");
 
 console.log("\nA FULL TEAM CLOSES NOTHING MORE, ON ANY PATH\n");
 for (let i = 0; i < slots - 1; i++) E.noteDeal(r, `__deed${i}`, g.month);
@@ -59,8 +79,8 @@ check(E.dealRoom(g, r, B.li.bbl) === 0, `a quarter's deals in hand, with the sig
 check(!E.rivalCanClose(g, parcels, r, B.rec, B.li.ask), "rivalCanClose: no free place in its team, no close");
 const before = JSON.stringify(r.bbls);
 check(E.rivalBuys(g, parcels, B.rec, B.li.ask, r) === null && JSON.stringify(r.bbls) === before, "rivalBuys with the firm named (a bid taken, a call, a signed final) refuses it too");
-check(E.dealRoom(g, r, A.li.bbl) === 1 && E.rivalCanClose(g, parcels, r, A.rec, A.li.ask), "the signed deal itself still closes: its place was held for it");
-delete A.li.final;
+check(E.dealRoom(g, r, "__contract") === 1, "the signed deal itself still closes: its place was held for it");
+delete g.holdings.__contract;
 
 console.log("\nA PORTFOLIO: ONE TRANSACTION, EVERY BUILDING'S DILIGENCE\n");
 r.deals = [];
@@ -71,7 +91,7 @@ r.deals = [];
 const k = slots * 2 + 1;
 const book = Array.from({ length: k }, (_, i) => `__pkg${i}`);
 for (const b of book) E.noteDeal(r, b, g.month);
-E.notePackage(r, book, g.month);
+E.notePackage(g, r, book, g.month);
 const done = g.month + 3 * Math.ceil(k / slots);
 check(r.deals.every((d) => d.to === done), `${k} buildings, ${slots} at a time over three months each: in hand to month ${done}`);
 const at = (m) => E.dealRoom({ ...g, month: m }, r);

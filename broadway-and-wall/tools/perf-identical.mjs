@@ -13,6 +13,15 @@
 //                                  out of the hash wherever they sit (the object's key
 //                                  count too), so new bookkeeping beside an unchanged
 //                                  game still passes. Name only keys the PR adds.
+//   OMIT=rivals.*.mind.v,news.*.text ...
+//                                  a PR that is identical except for named fields: each
+//                                  dotted path (from the game state; `*` is any one key or
+//                                  array index; `parcels.` starts at the parcel table) is
+//                                  left out of the hash, its parent's key count too. The
+//                                  omitted fields changed, so the saved baseline cannot
+//                                  be used: the omit set keys its own baseline. Run
+//                                  `OMIT=<paths> ... --save` on the base commit, then
+//                                  `OMIT=<paths> ...` on the PR (step10-final, 10.00).
 //
 // The baseline lives in tools/perf-identical.baseline.json. If a hash moves, a
 // number changed: the optimisation is wrong, whatever the timing says.
@@ -36,7 +45,27 @@ const BASE = join(HERE, "perf-identical.baseline.json");
 // (it decides iteration order downstream), so keys are NOT sorted.
 const IGNORE = new Set((process.env.PERF_IGNORE ?? "").split(",").map((k) => k.trim()).filter(Boolean));
 if (IGNORE.size) console.log(`PERF_IGNORE: ${[...IGNORE].join(", ")} left out of the hash`);
-function feed(h, v, seen) {
+// OMIT paths, split into segments. `omit` below is the list of path tails
+// still live at the current node (null when none, the fast path), so the
+// walk costs nothing extra when OMIT is unset.
+const OMIT = [...new Set((process.env.OMIT ?? "").split(",").map((k) => k.trim()).filter(Boolean))].sort();
+if (OMIT.length) console.log(`OMIT: ${OMIT.join(", ")} left out of the hash`);
+const omitPaths = OMIT.map((p) => p.split("."));
+const rootOmit = (root) => {
+  const tails = omitPaths.filter((p) => (root === "parcels") === (p[0] === "parcels")).map((p) => (root === "parcels" ? p.slice(1) : p));
+  return tails.length ? tails : null;
+};
+/** The tails live below child `k`, or true when `k` itself is omitted. */
+function stepOmit(omit, k) {
+  let next = null;
+  for (const p of omit) {
+    if (p[0] !== "*" && p[0] !== k) continue;
+    if (p.length === 1) return true;
+    (next ??= []).push(p.slice(1));
+  }
+  return next;
+}
+function feed(h, v, seen, omit = null) {
   if (v === null) return h.update("n");
   switch (typeof v) {
     case "number":
@@ -51,7 +80,30 @@ function feed(h, v, seen) {
   }
   if (seen.has(v)) { h.update("@"); }
   seen.add(v);
-  if (Array.isArray(v)) {
+  if (omit) {
+    // the same walk, with the omitted children dropped (and not counted)
+    if (Array.isArray(v) || ArrayBuffer.isView(v)) {
+      const kept = [];
+      for (let i = 0; i < v.length; i++) { const o = stepOmit(omit, String(i)); if (o !== true) kept.push([v[i], o]); }
+      h.update(Array.isArray(v) ? `[${kept.length}` : `A${v.constructor.name}${kept.length}`);
+      for (const [x, o] of kept) feed(h, x, seen, o);
+      if (Array.isArray(v)) h.update("]");
+    } else if (v instanceof Map) {
+      const kept = [];
+      for (const [k, x] of v) { const o = stepOmit(omit, String(k)); if (o !== true) kept.push([k, x, o]); }
+      h.update(`M${kept.length}`);
+      for (const [k, x, o] of kept) { feed(h, k, seen); feed(h, x, seen, o); }
+    } else if (v instanceof Set) {
+      h.update(`S${v.size}`);
+      for (const x of v) feed(h, x, seen);
+    } else {
+      const ks = [];
+      for (const k of Object.keys(v)) { if (IGNORE.has(k)) continue; const o = stepOmit(omit, k); if (o !== true) ks.push([k, o]); }
+      h.update(`{${ks.length}`);
+      for (const [k, o] of ks) { h.update(`k${k.length}:${k}`); feed(h, v[k], seen, o); }
+      h.update("}");
+    }
+  } else if (Array.isArray(v)) {
     h.update(`[${v.length}`);
     for (let i = 0; i < v.length; i++) feed(h, v[i], seen);
     h.update("]");
@@ -72,9 +124,11 @@ function feed(h, v, seen) {
   }
   seen.delete(v);
 }
+// the roots are (state, parcels): OMIT paths start at the state, `parcels.` at the parcel table
+const ROOT_OMIT = [rootOmit("state"), rootOmit("parcels")];
 const hashOf = (...vs) => {
   const h = createHash("sha256");
-  for (const v of vs) feed(h, v, new Set());
+  vs.forEach((v, i) => feed(h, v, new Set(), ROOT_OMIT[i] ?? null));
   return h.digest("hex").slice(0, 16);
 };
 
@@ -121,7 +175,7 @@ console.log(`${Object.keys(P0).length ?? "?"} parcels, ${SEEDS.length} seeds x $
 if (steady.length) console.log(`ms/month  median ${q(steady, 0.5).toFixed(1)}  p90 ${q(steady, 0.9).toFixed(1)}  mean ${(steady.reduce((a, b) => a + b, 0) / steady.length).toFixed(1)}  total ${(times.reduce((a, b) => a + b, 0) / 1000).toFixed(2)}s`);
 
 for (const st of starts) console.log(`start seed ${st.seed}: newGame ${st.newGame.toFixed(0)} ms, firstListings ${st.firstListings.toFixed(0)} ms, total ${(st.newGame + st.firstListings).toFixed(0)} ms`);
-const key = `${REGION_MODE ? `region${process.env.CITY_SEED ?? 1}:` : ""}${MONTHS}:${SEEDS.join(",")}`;
+const key = `${REGION_MODE ? `region${process.env.CITY_SEED ?? 1}:` : ""}${MONTHS}:${SEEDS.join(",")}${OMIT.length ? `|omit=${OMIT.join(",")}` : ""}`;
 if (SAVE) {
   const all = existsSync(BASE) ? JSON.parse(readFileSync(BASE, "utf8")) : {};
   all[key] = out;
@@ -130,7 +184,7 @@ if (SAVE) {
 } else {
   const all = existsSync(BASE) ? JSON.parse(readFileSync(BASE, "utf8")) : {};
   const want = all[key];
-  if (!want) { console.log(`no baseline for ${key}; run with --save on trusted code`); process.exit(2); }
+  if (!want) { console.log(`no baseline for ${key}; run with --save on trusted code${OMIT.length ? " (the same OMIT, on the base commit)" : ""}`); process.exit(2); }
   let bad = 0;
   for (const seed of SEEDS) {
     const i = out[seed].findIndex((h, j) => h !== want[seed]?.[j]);

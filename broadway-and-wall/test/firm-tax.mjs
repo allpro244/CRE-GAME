@@ -47,10 +47,10 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
   };
   const wrong = Object.entries(want).filter(([c, st]) => !E.capitalRow(c) || E.capitalTaxStatus(c) !== st);
   check(wrong.length === 0, `each of the ${Object.keys(want).length} kinds of money maps to its tax entity${wrong.length ? ` (wrong: ${wrong.map(([c]) => c).join(", ")})` : ""}`);
-  const r = { style: "core", name: "Harbor Realty", profile: undefined };
-  check(E.firmTaxStatus(r) === "reit" && E.firmTaxStatus({ ...r, name: "Harbor Mutual Life" }) === "exempt"
+  const r = { capital: E.legacySource({ style: "core", name: "Harbor Realty" }), name: "Harbor Realty" };
+  check(E.firmTaxStatus(r) === "reit" && E.firmTaxStatus({ capital: E.institutionSource("Harbor Mutual Life") }) === "exempt"
     && E.firmTaxStatus({ ...r, mind: { capital: "private_operator" } }) === "individual",
-    "a firm reads its mind's kind of money, else what it was cast as (an insurer's name is a separate account)");
+    "a firm reads its mind's kind of money, else the kind it was founded as (an insurer's name is a separate account)");
   const zero = ["exempt", "reit", "partnership"].every((st) => { const g = E.gainRates(st, 2020); return g.a1 === 0 && g.a2 === 0; });
   const est = E.gainRates("estate", 2020);
   check(zero && Math.abs(est.a1 - 0.288) < 1e-12 && Math.abs(est.a2 - 0.238) < 1e-12,

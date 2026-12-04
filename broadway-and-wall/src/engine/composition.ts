@@ -9,7 +9,7 @@
 // the kinds by largest remainder, and deeds are dealt by running quotas.
 //
 // Pure: no RNG, no state, no draws. The opening deals the town's firms from
-// it when the setup asks (rivals.ts dealtRivals; off until step 2b's PR3b).
+// it (rivals.ts initRivals).
 // tools/town-mix.mjs prints it per map size, and test/town-mix.mjs holds its
 // numbers.
 //
@@ -164,6 +164,10 @@ export const FOUR_CLASS_STOCK_T = 3.8 + 3.2 + 2.9 + 2.4;
  * middle of the syndicator row in firmMind.ts CAPITAL (hold 5-7 years, ltv
  * .60-.75) [E]. With the median target: 4,038 × 6 × $5.3M / (1 - .675) /
  * $12.3T = 3.21% [S~][D]; with the median sold, 1.52% (the low end).
+ *
+ * A function, not a module constant: it reads firmMind.ts CAPITAL, and the
+ * worker bundle's import cycle runs this module before firmMind's (a module-
+ * level call threw in the playable's town worker).
  */
 export function syndicatorShare(raiseM: number = FORM_D_2025.medianTargetM): number {
   const row = capitalRow("syndicator");
@@ -171,7 +175,6 @@ export function syndicatorShare(raiseM: number = FORM_D_2025.medianTargetM): num
   const ltv = (row.ltv[0] + row.ltv[1]) / 2;
   return FORM_D_2025.offerings * hold * raiseM / (1 - ltv) / (FOUR_CLASS_STOCK_T * 1e6);
 }
-export const SYNDICATOR_SHARE = syndicatorShare();
 
 /**
  * TOWN DOLLARS TO RCA DOLLARS: the engine's reference dollars are table
@@ -215,7 +218,7 @@ export const nesLessors = (pop: number): number => tierRead(pop, (t) => t.nes) *
 /**
  * HOW MANY INVESTOR FIRMS: CBP's count for the town, held under the street's
  * ceiling less the builders the town opens with (rivals.ts FIRM_CEILING_MAX
- * [E]; builders from dev.ts `builderTarget`, which CBP 5311 does not count).
+ * [E]; builders from dev.ts `openingBuilders`, which CBP 5311 does not count).
  */
 export function cbpFirms(pop: number, builders0: number): number {
   return Math.min(Math.round(cbpRate(pop) * pop / 1e5), FIRM_CEILING_MAX - builders0);
@@ -288,7 +291,7 @@ const zeros = (): Shares => Object.fromEntries(PARTIES.map((p) => [p, 0])) as Sh
 
 /**
  * THE TOWN'S TARGET: every deed's shares, then the syndicators' slice of
- * the stock (SYNDICATOR_SHARE, never more than the private operators hold)
+ * the stock (syndicatorShare(), never more than the private operators hold)
  * carved pro rata out of the private operators on every deed. `repe` as in
  * `shareOf`.
  */
@@ -297,7 +300,7 @@ export function townTarget(deeds: TownDeed[], pop: number, dollarLevel: number, 
   const rows: ShareRow[] = deeds.map((d) => ({ ...d, s: shareOf({ k: d.k, sf: d.sf, v12: rcaDollars(d.v, dollarLevel) }, emp, repe) }));
   let stock = 0, po = 0;
   for (const r of rows) { stock += r.v; po += r.v * r.s.private_operator; }
-  const synCut = po > 0 ? Math.min(po, SYNDICATOR_SHARE * stock) / po : 0;
+  const synCut = po > 0 ? Math.min(po, syndicatorShare() * stock) / po : 0;
   const value = zeros(), count = zeros();
   for (const r of rows) {
     r.s.syndicator = r.s.private_operator * synCut;

@@ -38,7 +38,7 @@ function run(seed) {
       const r = (g.rivals ?? []).find((x) => x.id === j.firmId);
       starts.push({
         seed, bbl: j.bbl, firmId: j.firmId, firm: r?.name ?? j.firmId,
-        style: r?.style ?? "?", use: j.use, sf: j.sf, floors: j.floors,
+        capital: r?.capital ?? "?", use: j.use, sf: j.sf, floors: j.floors,
         startM: j.startM, deliverM: j.deliverM,
       });
     }
@@ -52,7 +52,7 @@ function run(seed) {
         const floors = built?.floors || rec?.floors || 0;
         const use = built?.class || rec?.class || "?";
         seen.set(bbl, {
-          seed, bbl, firmId: r.id, firm: r.name, style: r.style,
+          seed, bbl, firmId: r.id, firm: r.name, capital: r.capital,
           month: dm, year: 2000 + Math.floor(dm / 12),
           sf, floors, use, address: rec?.address ?? bbl,
         });
@@ -71,7 +71,7 @@ function run(seed) {
     delivered: [...seen.values()].filter((d) => d.seed === seed),
     starts: starts.filter((s) => s.seed === seed),
     rivalsEnd: (g.rivals ?? []).map((r) => ({
-      name: r.name, style: r.style,
+      name: r.name, capital: r.capital,
       delivered: Object.keys(r.deliveredM ?? {}).length,
       owned: r.bbls?.length ?? 0,
       liveJobs: (g.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length,
@@ -142,9 +142,9 @@ for (const [u, n] of Object.entries(byUse).sort((a, b) => b[1] - a[1])) {
 console.log("\n— By rival style (delivered) —");
 const byStyle = {};
 for (const d of allDel) {
-  byStyle[d.style] ??= { n: 0, sf: [] };
-  byStyle[d.style].n++;
-  byStyle[d.style].sf.push(d.sf);
+  byStyle[d.capital] ??= { n: 0, sf: [] };
+  byStyle[d.capital].n++;
+  byStyle[d.capital].sf.push(d.sf);
 }
 for (const [st, v] of Object.entries(byStyle).sort((a, b) => b[1].n - a[1].n)) {
   console.log(
@@ -155,7 +155,7 @@ for (const [st, v] of Object.entries(byStyle).sort((a, b) => b[1].n - a[1].n)) {
 console.log("\n— Busiest rival firms (delivered, across seeds) —");
 const byFirm = {};
 for (const d of allDel) {
-  const k = `${d.firm} (${d.style})`;
+  const k = `${d.firm} (${d.capital})`;
   byFirm[k] ??= { n: 0, sf: [], seeds: new Set() };
   byFirm[k].n++;
   byFirm[k].sf.push(d.sf);
@@ -180,7 +180,7 @@ if (unfinished.length) {
 console.log("\n— Sample deliveries —");
 for (const d of allDel.slice(0, 15)) {
   console.log(
-    `  ${d.year}  ${d.sf.toLocaleString().padStart(8)} sf / ${String(d.floors).padStart(2)} fl  ${String(d.use).padEnd(12)}  ${d.firm} (${d.style})  · ${d.address}`,
+    `  ${d.year}  ${d.sf.toLocaleString().padStart(8)} sf / ${String(d.floors).padStart(2)} fl  ${String(d.use).padEnd(12)}  ${d.firm} (${d.capital})  · ${d.address}`,
   );
 }
 if (allDel.length > 15) console.log(`  … +${allDel.length - 15} more`);

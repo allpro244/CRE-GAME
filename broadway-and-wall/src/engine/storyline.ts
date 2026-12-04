@@ -9,11 +9,12 @@
 // except the annual equity mark the race chart needs (`markEquityYear`), so
 // choosing whom to SHOW can never move the economy.
 import type { ParcelTable } from "@/data/types";
-import { thesisLabel } from "./strategy";
 import type { GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
-import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM, sheetOf } from "./rivals";
-import { nearestProfile, PROFILE_OF, RULE_LABEL, PUBLIC_RULES } from "./competitorTraits";
+import { livingRivals, markRival, nextBalloonM, plannedHoldM, ltvCeiling, exitClock } from "./rivals";
+import { mindOf, capitalLabel, deedEndM } from "./firmMind";
+import { firmPlanLine } from "./plans";
+import { FUND_EXTENSION_M } from "./fund";
 import { money } from "./money";
 
 export type Role = "nemesis" | "neighbour" | "highFlyer" | "circling" | "upstart";
@@ -48,11 +49,11 @@ export function arcOf(s: GameState, r: Rival, ltv: number): Arc {
   if (r.failedM !== undefined) return r.takenPrivateM !== undefined || r.takenOverBy ? "takenOver" : r.retiredM !== undefined ? "steady" : "foreclosed";
   const stress = r.stressMs ?? 0;
   if (stress >= 6) return "crisis";
-  if (stress > 0) return r.backerUsedM !== undefined && s.month - r.backerUsedM < 12 ? "rescued" : "strained";
+  if (stress > 0) return "strained";
   const age = s.month - (r.bornM ?? 0);
   if (r.bornM > 0 && age < 6) return "raising";
   if ((r.uncalled ?? 0) > 0 && age < 36) return "deploying";
-  const max = paramsOf(r).maxLtv;
+  const max = ltvCeiling(s, r);   // its mandate's ceiling (step 6.13)
   if (max > 0 && ltv > max * 0.9) return "overreaching";
   return "steady";
 }
@@ -62,7 +63,7 @@ export interface Headliner {
   arc: Arc;
   why: string;
   coming: string[];
-  /** Profile label as the numbers read today (§4 drift). */
+  /** Its kind of money, from its mind (firmMind.ts). */
   label: string;
   /** The role it was picked for; absent for the giants that fill the strip. */
   role?: Role;
@@ -108,9 +109,10 @@ export function headliners(s: GameState, parcels: ParcelTable, max = 6): Headlin
     },
     highFlyer: (r) => (ci >= 1 ? (marks.get(r)!.ltv) * 10 : 0),
     circling: (r) => {
-      const p = paramsOf(r);
+      // distress capital: an opportunity fund's mandate buys distress and the
+      // debt on it (firmMind CAPITAL: plans include buy_debt) — not a drawn trait
       const distressOnTape = s.listings.filter((l) => l.distress).length;
-      return p.distressBias >= 1.8 && r.cash > 0 ? distressOnTape + (1 - ci) * 10 : 0;
+      return mindOf(s, r).box.plans.includes("buy_debt") && r.cash > 0 ? distressOnTape + (1 - ci) * 10 : 0;
     },
     upstart: (r) => (r.bornM > 0 && s.month - r.bornM < 120 ? 10 - (s.month - r.bornM) / 12 + r.bbls.length * 0.3 : 0),
   };
@@ -143,22 +145,18 @@ function headline(s: GameState, parcels: ParcelTable, r: Rival, role: Role | und
     r, role, arc: arcOf(s, r, ltv),
     why: why ?? (role ? whyLine(s, r, role) : ""),
     coming: comingFor(s, parcels, r, ltv),
-    label: labelOf(r),
+    label: labelOf(s, r),
   };
 }
 
 /**
- * WHAT A FIRM READS AS TODAY. The profile it was drawn from, until its
- * numbers drift far enough that another profile describes it better (§4).
+ * WHAT A FIRM IS, IN A WORD OR THREE: its kind of money (firmMind.ts CAPITAL
+ * row), the same record that sets its hurdle, leverage, hold and box. A label
+ * cannot drift away from what the firm does, because it is what the firm does.
  */
-export function labelOf(r: Rival): string {
-  if (!r.sheet) return PROFILE_OF[legacyProfile(r)].label;
-  return nearestProfile(r.sheet).label;
-}
-
-/** A legacy firm, read as the profile closest to its style row. */
-function legacyProfile(r: Rival) {
-  return nearestProfile(sheetOf(r)).id;
+export function labelOf(s: Pick<GameState, "seed" | "month">, r: Rival): string {
+  const l = capitalLabel(mindOf(s, r).capital);
+  return l.charAt(0).toUpperCase() + l.slice(1);
 }
 
 function whyLine(s: GameState, r: Rival, role: Role): string {
@@ -188,17 +186,33 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
       : `Holds your defaulted loan on ${addr}, and wants the building`);
   }
   const yr = (m: number) => START_YEAR + Math.floor(m / 12);
-  // its plan for the next few years (strategy.ts)
-  if (r.thesis) out.push(thesisLabel(r.thesis));
-  // hold clock
-  const hold = holdClockM(r);
+  // its own plan for the building that matters most to it (strategy.ts, step 6.22)
+  const plan = firmPlanLine(s, parcels, r);
+  if (plan) out.push(plan);
+  // its deadline: a fund's term and extensions, or money called home
+  // (rivals.ts windDown, step 6.11), else its mandate's planned hold (step 10.08b)
+  const ex = exitClock(r);
+  let endM: number | undefined = ex?.fromM, hardM: number | undefined = ex?.hardM;
+  for (const b of r.bbls) {
+    const e = deedEndM(s, r, b);
+    if (e !== undefined) { endM = Math.min(endM ?? e, e); hardM = Math.min(hardM ?? e + FUND_EXTENSION_M, e + FUND_EXTENSION_M); }
+  }
+  const hold = endM === undefined ? plannedHoldM(s, r) : 0;
+  if (endM !== undefined && hardM !== undefined && r.bbls.length && endM - s.month <= 24) {
+    const n = r.bbls.length;
+    const why = r.homeBy !== undefined ? "its investors have called their money home"
+      : r.sellByM !== undefined ? "its heirs are selling up"
+        : `its fund's term ${endM <= s.month ? "ended" : "ends"} ${yr(endM)}`;
+    out.push(`Must sell ${n} building${n === 1 ? "" : "s"} by ${yr(hardM)}: ${why}`);
+  }
   if (hold > 0) {
     let due = 0;
     for (const b of r.bbls) {
       const since = r.heldSince?.[b];
       if (since !== undefined && since + hold - s.month <= 24 && since + hold - s.month > 0) due++;
     }
-    if (due) out.push(`Must exit ${due} building${due === 1 ? "" : "s"} by ${yr(s.month + 24)} on its hold clock`);
+    // a planned hold is a plan, not a deadline: the own-book review sells when the market beats keeping (step 6.10)
+    if (due) out.push(`Its planned hold ends on ${due} building${due === 1 ? "" : "s"} by ${yr(s.month + 24)}`);
   }
   // balloons
   let nB = 0;
@@ -213,7 +227,7 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
   for (const [block, n] of byBlock) {
     if (n < 2) continue;
     const total = Object.values(parcels).filter((p) => p.block === block).length;
-    if (total > n && (r.sheet?.assembly ?? 0) >= 50) {
+    if (total > n && mindOf(s, r).box.plans.includes("assemble")) {
       const sample = Object.values(parcels).find((p) => p.block === block);
       out.push(`Holds ${n} of ${total} lots on the block at ${sample?.address ?? block}`);
       break;
@@ -233,15 +247,10 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
   return out.slice(0, 3);
 }
 
-/** Rules a viewer can see — the public ones, always; the rest once revealed. */
-export function shownRules(r: Rival): string[] {
-  return (r.rules ?? []).filter((x) => PUBLIC_RULES.has(x)).map((x) => RULE_LABEL[x]);
-}
-
 /**
  * THE BEATS BETWEEN TWO MONTHS — what a spectator would want the clock to
  * stop for (§6.4, §7). Only things that happened to a firm: it went under, it
- * fell into crisis, a backer saved it, a new firm raised, a tower topped out.
+ * fell into crisis, a new firm raised, a tower topped out.
  * Pure: compares the state before and after a month.
  */
 export function beatsBetween(prev: GameState, next: GameState): string[] {
@@ -257,7 +266,6 @@ export function beatsBetween(prev: GameState, next: GameState): string[] {
         : r.takenPrivateM !== undefined ? `${r.name} is yours` : `${r.name} has gone under — its book goes to the receivers`);
     }
     else if ((r.stressMs ?? 0) >= 6 && (p.stressMs ?? 0) < 6) out.push(`${r.name} is six months behind on its debt`);
-    if (r.backerUsedM !== undefined && p.backerUsedM === undefined) out.push(`A backer nobody knew about has rescued ${r.name}`);
   }
   for (const j of prev.cityJobs ?? []) {
     if (!j.firmId || j.orphaned || j.deliverM !== next.month) continue;

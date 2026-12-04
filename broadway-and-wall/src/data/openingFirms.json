@@ -1,0 +1,476 @@
+{
+ "_": "Written by node tools/town-mix.mjs --write=src/data/openingFirms.json (step 2b PR5): the opening each map size deals, read by rivals.ts competitorOpeningRange for the setup page. Seed 7919. Do not edit by hand.",
+ "hamlet": {
+  "pop": 25063,
+  "cbp": 6,
+  "builders0": 10,
+  "fields": {
+   "standard": {
+    "firms": 6,
+    "firmPctOfStock": 27.1,
+    "kinds": {
+     "reit_listed": {
+      "seats": 1,
+      "pct": 20.6,
+      "bookM": 37.5,
+      "equityM": 24.4
+     },
+     "pension_sma": {
+      "seats": 1,
+      "pct": 21.3,
+      "bookM": 38.7,
+      "equityM": 32.5
+     },
+     "syndicator": {
+      "seats": 1,
+      "pct": 12.7,
+      "bookM": 23,
+      "equityM": 7.5
+     },
+     "private_operator": {
+      "seats": 3,
+      "pct": 45.4,
+      "bookM": 27.5,
+      "equityM": 10.3
+     }
+    }
+   },
+   "prefunds": {
+    "firms": 6,
+    "firmPctOfStock": 27.3,
+    "kinds": {
+     "reit_listed": {
+      "seats": 1,
+      "pct": 20,
+      "bookM": 36.5,
+      "equityM": 23.7
+     },
+     "pension_sma": {
+      "seats": 1,
+      "pct": 21,
+      "bookM": 38.3,
+      "equityM": 32.2
+     },
+     "syndicator": {
+      "seats": 1,
+      "pct": 12,
+      "bookM": 22,
+      "equityM": 7.1
+     },
+     "private_operator": {
+      "seats": 3,
+      "pct": 47,
+      "bookM": 28.6,
+      "equityM": 10.7
+     }
+    }
+   }
+  }
+ },
+ "town": {
+  "pop": 56820,
+  "cbp": 15,
+  "builders0": 21,
+  "fields": {
+   "standard": {
+    "firms": 15,
+    "firmPctOfStock": 27.4,
+    "kinds": {
+     "reit_listed": {
+      "seats": 2,
+      "pct": 17.9,
+      "bookM": 48.6,
+      "equityM": 31.6
+     },
+     "pension_sma": {
+      "seats": 2,
+      "pct": 13.4,
+      "bookM": 36.4,
+      "equityM": 30.6
+     },
+     "core_open_end": {
+      "seats": 1,
+      "pct": 5.9,
+      "bookM": 32.2,
+      "equityM": 24.9
+     },
+     "value_add_fund": {
+      "seats": 1,
+      "pct": 5.8,
+      "bookM": 31.3,
+      "equityM": 14.1
+     },
+     "syndicator": {
+      "seats": 2,
+      "pct": 12.3,
+      "bookM": 33.4,
+      "equityM": 10.9
+     },
+     "private_operator": {
+      "seats": 7,
+      "pct": 44.7,
+      "bookM": 34.7,
+      "equityM": 13
+     }
+    }
+   },
+   "prefunds": {
+    "firms": 15,
+    "firmPctOfStock": 29.5,
+    "kinds": {
+     "reit_listed": {
+      "seats": 2,
+      "pct": 17.6,
+      "bookM": 51.5,
+      "equityM": 33.5
+     },
+     "pension_sma": {
+      "seats": 2,
+      "pct": 13.8,
+      "bookM": 40.3,
+      "equityM": 33.8
+     },
+     "core_open_end": {
+      "seats": 1,
+      "pct": 6.1,
+      "bookM": 35.5,
+      "equityM": 27.5
+     },
+     "cross_border": {
+      "seats": 1,
+      "pct": 4.7,
+      "bookM": 27.3,
+      "equityM": 21.8
+     },
+     "syndicator": {
+      "seats": 2,
+      "pct": 11.9,
+      "bookM": 34.7,
+      "equityM": 11.3
+     },
+     "private_operator": {
+      "seats": 7,
+      "pct": 46,
+      "bookM": 38.4,
+      "equityM": 14.4
+     }
+    }
+   }
+  }
+ },
+ "city": {
+  "pop": 94181,
+  "cbp": 29,
+  "builders0": 35,
+  "fields": {
+   "standard": {
+    "firms": 29,
+    "firmPctOfStock": 28.4,
+    "kinds": {
+     "reit_listed": {
+      "seats": 5,
+      "pct": 17,
+      "bookM": 31.6,
+      "equityM": 20.6
+     },
+     "pension_sma": {
+      "seats": 3,
+      "pct": 12.8,
+      "bookM": 39.7,
+      "equityM": 33.4
+     },
+     "core_open_end": {
+      "seats": 2,
+      "pct": 5.7,
+      "bookM": 26.3,
+      "equityM": 20.4
+     },
+     "value_add_fund": {
+      "seats": 1,
+      "pct": 5.4,
+      "bookM": 50.3,
+      "equityM": 22.6
+     },
+     "cross_border": {
+      "seats": 1,
+      "pct": 4.1,
+      "bookM": 38.4,
+      "equityM": 30.7
+     },
+     "syndicator": {
+      "seats": 4,
+      "pct": 11.8,
+      "bookM": 27.5,
+      "equityM": 8.9
+     },
+     "private_operator": {
+      "seats": 13,
+      "pct": 43.1,
+      "bookM": 30.8,
+      "equityM": 11.6
+     }
+    }
+   },
+   "prefunds": {
+    "firms": 29,
+    "firmPctOfStock": 27.5,
+    "kinds": {
+     "reit_listed": {
+      "seats": 5,
+      "pct": 17.2,
+      "bookM": 31,
+      "equityM": 20.1
+     },
+     "pension_sma": {
+      "seats": 4,
+      "pct": 13.4,
+      "bookM": 30,
+      "equityM": 25.2
+     },
+     "core_open_end": {
+      "seats": 1,
+      "pct": 5.9,
+      "bookM": 53.1,
+      "equityM": 41.2
+     },
+     "cross_border": {
+      "seats": 1,
+      "pct": 4.5,
+      "bookM": 40.3,
+      "equityM": 32.3
+     },
+     "syndicator": {
+      "seats": 4,
+      "pct": 12.1,
+      "bookM": 27.3,
+      "equityM": 8.9
+     },
+     "private_operator": {
+      "seats": 14,
+      "pct": 46.9,
+      "bookM": 30.1,
+      "equityM": 11.3
+     }
+    }
+   }
+  }
+ },
+ "metro": {
+  "pop": 204749,
+  "cbp": 55,
+  "builders0": 60,
+  "fields": {
+   "standard": {
+    "firms": 55,
+    "firmPctOfStock": 28.1,
+    "kinds": {
+     "reit_listed": {
+      "seats": 9,
+      "pct": 15.4,
+      "bookM": 36.6,
+      "equityM": 23.8
+     },
+     "reit_nontraded": {
+      "seats": 1,
+      "pct": 1.1,
+      "bookM": 23,
+      "equityM": 12.7
+     },
+     "pension_sma": {
+      "seats": 7,
+      "pct": 12.7,
+      "bookM": 38.9,
+      "equityM": 32.7
+     },
+     "core_open_end": {
+      "seats": 3,
+      "pct": 5.6,
+      "bookM": 40.1,
+      "equityM": 31
+     },
+     "value_add_fund": {
+      "seats": 2,
+      "pct": 5.7,
+      "bookM": 61,
+      "equityM": 27.4
+     },
+     "cross_border": {
+      "seats": 2,
+      "pct": 4.3,
+      "bookM": 45.5,
+      "equityM": 36.4
+     },
+     "syndicator": {
+      "seats": 6,
+      "pct": 11.4,
+      "bookM": 40.6,
+      "equityM": 13.2
+     },
+     "private_operator": {
+      "seats": 25,
+      "pct": 43.8,
+      "bookM": 37.4,
+      "equityM": 14
+     }
+    }
+   },
+   "prefunds": {
+    "firms": 55,
+    "firmPctOfStock": 27.6,
+    "kinds": {
+     "reit_listed": {
+      "seats": 9,
+      "pct": 15.7,
+      "bookM": 36.8,
+      "equityM": 23.9
+     },
+     "reit_nontraded": {
+      "seats": 1,
+      "pct": 1.1,
+      "bookM": 23.2,
+      "equityM": 12.8
+     },
+     "pension_sma": {
+      "seats": 7,
+      "pct": 13.4,
+      "bookM": 40.2,
+      "equityM": 33.7
+     },
+     "core_open_end": {
+      "seats": 3,
+      "pct": 5.9,
+      "bookM": 41.4,
+      "equityM": 32.1
+     },
+     "cross_border": {
+      "seats": 2,
+      "pct": 4.6,
+      "bookM": 48.6,
+      "equityM": 38.9
+     },
+     "syndicator": {
+      "seats": 6,
+      "pct": 11.6,
+      "bookM": 40.8,
+      "equityM": 13.3
+     },
+     "private_operator": {
+      "seats": 27,
+      "pct": 47.6,
+      "bookM": 37.1,
+      "equityM": 13.9
+     }
+    }
+   }
+  }
+ },
+ "giant": {
+  "pop": 401757,
+  "cbp": 109,
+  "builders0": 60,
+  "fields": {
+   "standard": {
+    "firms": 90,
+    "firmPctOfStock": 29.3,
+    "kinds": {
+     "reit_listed": {
+      "seats": 14,
+      "pct": 15.3,
+      "bookM": 54,
+      "equityM": 35.1
+     },
+     "reit_nontraded": {
+      "seats": 1,
+      "pct": 1.1,
+      "bookM": 52.7,
+      "equityM": 29
+     },
+     "pension_sma": {
+      "seats": 11,
+      "pct": 13.1,
+      "bookM": 58.6,
+      "equityM": 49.2
+     },
+     "core_open_end": {
+      "seats": 5,
+      "pct": 5.8,
+      "bookM": 56.9,
+      "equityM": 44.1
+     },
+     "value_add_fund": {
+      "seats": 4,
+      "pct": 6,
+      "bookM": 74.3,
+      "equityM": 33.4
+     },
+     "cross_border": {
+      "seats": 3,
+      "pct": 4.4,
+      "bookM": 73.1,
+      "equityM": 58.5
+     },
+     "syndicator": {
+      "seats": 10,
+      "pct": 10.9,
+      "bookM": 53.8,
+      "equityM": 17.5
+     },
+     "private_operator": {
+      "seats": 42,
+      "pct": 43.4,
+      "bookM": 51,
+      "equityM": 19.1
+     }
+    }
+   },
+   "prefunds": {
+    "firms": 90,
+    "firmPctOfStock": 28.7,
+    "kinds": {
+     "reit_listed": {
+      "seats": 15,
+      "pct": 15.6,
+      "bookM": 50.3,
+      "equityM": 32.7
+     },
+     "reit_nontraded": {
+      "seats": 1,
+      "pct": 1.1,
+      "bookM": 52.5,
+      "equityM": 28.9
+     },
+     "pension_sma": {
+      "seats": 11,
+      "pct": 13.7,
+      "bookM": 60.3,
+      "equityM": 50.7
+     },
+     "core_open_end": {
+      "seats": 5,
+      "pct": 6.1,
+      "bookM": 58.6,
+      "equityM": 45.4
+     },
+     "cross_border": {
+      "seats": 4,
+      "pct": 4.9,
+      "bookM": 58.9,
+      "equityM": 47.1
+     },
+     "syndicator": {
+      "seats": 10,
+      "pct": 11.1,
+      "bookM": 53.6,
+      "equityM": 17.4
+     },
+     "private_operator": {
+      "seats": 44,
+      "pct": 47.5,
+      "bookM": 52.1,
+      "equityM": 19.5
+     }
+    }
+   }
+  }
+ }
+}

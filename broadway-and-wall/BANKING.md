@@ -231,6 +231,55 @@ Also fixed on the way: the street's carry charged the coupon on construction
 balances that `fundJobs` already capitalises, so every crane's interest was
 paid twice.
 
+5. **One lender file (competitor rebuild step 9.08a).** A firm keeps the
+   player's file: `Rival.lenderRel`, 0-100 by desk, 20 for a stranger, moved
+   by `bumpFile` (debt.ts) on the player's events at the player's amounts —
+   a close +2 (`originateRow`), a performing year +0.6, a tripped covenant
+   −3 and +0.1 a clean quarter while tripped (`markPayments`, at the
+   quarter-end tests; the row's `covTrip`/`cleanQs` are the player's
+   `sweep`/`cleanQs`), a notice at three months in arrears −6, the arrears
+   cured after it +4, keys handed back −12, a foreclosure −10 for the filing
+   and −20 for the courthouse sale (`deedInLieu`). It prices through the same
+   curve (`relCurveAt`, `REL_MAX`): `pickDesk` takes the file's discount off
+   each desk's coupon before choosing, so it is in the row's `ratePct`, and
+   `spreadAdj` reads the curve at the firm's best desk for underwriting. The
+   desk's extension test reads the firm's file at that desk, as it reads
+   yours. The `latePayer`/`loyalBank` quirks no longer price anything. Not yet
+   mapped: the file's advance (`relAdvance`) and crunch ease, which the
+   street's quote does not take, and the events whose paths rivals do not
+   have (a servicing year closing a default file, a job delivered, a note
+   bought, a facility refinancing). Since 9.08b (below) the file no longer
+   prices the coupon; it earns advance, the crunch ease and the desk's
+   patience with an extension.
+
+6. **The record prices the name (competitor rebuild step 9.08b).** The
+   relationship curve (`REL_MAX`, a cap by desk kind set by eye) is gone. For
+   every borrower — the player and every firm, the same function —
+   `recordSpread` (debt.ts) prices the borrower's expected loss against the
+   book's, the standard expected-loss price (Basel II: EL = PD × LGD):
+   `(PD_b − PD̄)·LGD̂/T̄`, with `PD_b = (d + 2·PD̄)/(n + 2)` (Laplace, two
+   pseudo-loans at the book's rate). A borrower's record (`creditRec`: loans
+   closed `n`, loans that defaulted `d`) and the town's book (`creditBook`:
+   every named borrower's loans, the private owners' included, their terms at
+   closing, defaults, and the defaults resolved with what was owed and what
+   the desks lost) give PD̄ = defaults/loans, T̄ = mean term at closing, and
+   LGD̂ = loss/owed over resolved defaults (cures at no loss, Basel's workout
+   LGD), shrunk to 35% (Basel II ¶295, the F-IRB minimum LGD on CRE
+   collateral) by two pseudo-defaults. A default is ninety days past due on a
+   coupon (Basel II ¶452), or a loan resolved at a loss or by the deed — a
+   hand-back, a foreclosure, a short sale — whichever comes first; once per
+   loan until it cures (`dflt` on the loan). A stranger pays the sheet; a long
+   clean record earns back up to the book's own loss rate (about 30bp on a
+   7% book default rate, 31% LGD, 7-year terms); one default in three loans is
+   about 70bp over. The same at every desk, the conduit and the funds included
+   (every desk reads the same disclosure schedule of past defaults), and
+   nothing on window paper, the private sheet or mezz. `pickDesk` takes it off
+   (or adds it to) each desk's coupon for a firm as `quote` does for you;
+   `spreadAdj` is the firm's record for underwriting. Not yet: the sponsor
+   marks (`sponsorStanding`) still add their own spread and advance cut to the
+   player's quotes, a second price on the same defaults with a ten-year
+   memory, and firms carry none; the record has no look-back window.
+
 ## The playtest, and what it changed (2026-10-13)
 
 `tools/bankplay.mjs` plays long campaigns and reports every desk against the

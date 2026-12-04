@@ -2,9 +2,11 @@
 //
 // What must be true of an entity deal, each checked on a live city:
 //
-//   PRICE     the board's ask is (deeds as they convey − debt) × premium + cash,
-//             and the deeds are marked with the same `conveyedValue` the tape's
-//             asks use — one number for one quantity.
+//   PRICE     the board's ask is max(NAV, Σ sellerTerms reserve − debt + cash),
+//             the reserves on the terms its situation sells on, and the deeds
+//             are marked with the same `conveyedValue` the tape's asks use —
+//             one number for one quantity. The implied premium over property
+//             equity is reported against Goodwin's 13.3% median, not targeted.
 //   COSTS     the closing charges 2% of the real estate and transfer tax on the
 //             deeds' value, and nothing else.
 //   TRANSFER  every deed becomes a holding with the roll the quote read, the
@@ -12,9 +14,9 @@
 //   LEDGER    Dcash == books + Dloc + Ddeposits across the close and for a year
 //             after it; every acquired deed has its own equity ledger.
 //   REFUSALS  a lowball is refused and cools the board; an insult is
-//             remembered; an unaffordable offer changes nothing; firms that do
-//             not sell (owner-users, a family not in trouble, a book under
-//             water, a crane on site) say why.
+//             remembered; an offer under the ask is refused; an unaffordable
+//             offer changes nothing; firms that do not sell (owner-users, a
+//             book under water, a crane on site) say why.
 //   RNG       quoting draws nothing from the world's stream.
 //   APPROACH  a board in trouble rings a buyer who could close — as an inbox
 //             item routed to the Street desk — and never one who could not.
@@ -83,9 +85,29 @@ const q = pool[0];
   }
   check(gross === q.gross, `deeds marked as they convey: ${M(q.gross)} (conveyedValue sums to ${M(gross)})`);
   check(q.debt === Math.round(r.debt) && q.cash === Math.round(r.cash), `debt ${M(q.debt)} and cash ${M(q.cash)} read off the firm`);
-  const want = Math.round(((q.gross - q.debt) * q.premium + q.cash) / 1000) * 1000;
-  check(q.ask === want, `ask ${M(q.ask)} = (gross − debt) × ${q.premium.toFixed(3)} + cash (${M(want)}) — ${q.situation}`);
-  check(q.premium >= 0.85 && q.premium <= 1.30, `premium ${q.premium.toFixed(3)} inside the calibrated band`);
+  const SW = { distressed: "duress", strained: "forced", healthy: "voluntary" }[q.situation];
+  let reserve = 0;
+  for (const b of r.bbls) {
+    const rec = E.resolveRec(parcels, base, b);
+    const v = E.conveyedValue(base, rec, b, false, E.assetGrade(r, rec));
+    reserve += E.sellerTerms(base, r, rec, b, Math.max(1, Math.round(v)), SW, E.assetGrade(r, rec)).reserve;
+  }
+  const nav = q.gross - q.debt + q.cash;
+  const want = Math.round(Math.max(nav, reserve - q.debt + q.cash) / 1000) * 1000;
+  check(q.keep === reserve - q.debt + q.cash && q.nav === nav, `keep ${M(q.keep)} = Σ ${SW} reserves − debt + cash; NAV ${M(nav)}`);
+  check(q.ask === want, `ask ${M(q.ask)} = max(NAV, keep) (${M(want)}) — ${q.situation}, ${q.capital}`);
+  check(q.ask >= nav - 500, "never under NAV");
+  // THE MEASURE (reported, not targeted): the premium each quotable board's
+  // ask implies over its property equity, against Goodwin's REIT M&A review
+  // (2012-2017 median 13.3%, mean 16.4%).
+  const all = E.livingRivals(base).filter((x) => x.bbls.length >= 1)
+    .map((x) => E.takePrivateQuote(base, parcels, x.id)).filter((x) => x && x.propertyEquity > 0 && x.capital !== "owner_user");
+  const prem = all.map((x) => x.premium - 1).sort((a, b) => a - b);
+  const med = prem.length ? prem[Math.floor(prem.length / 2)] : NaN;
+  const by = {};
+  for (const x of all) (by[x.situation] ??= []).push(x.premium - 1);
+  console.log(`  ..    implied premium over property equity, ${prem.length} boards: median ${(med * 100).toFixed(1)}% (Goodwin 13.3%); `
+    + Object.entries(by).map(([k, v]) => `${k} ${v.length} median ${(v.sort((a, b) => a - b)[Math.floor(v.length / 2)] * 100).toFixed(1)}%`).join(" · "));
   E.takePrivateTerms(base, parcels, q, q.ask, "debt");
   check(JSON.stringify([base.rng, base.streams]) === streams, "quoting and pricing drew nothing from the world's random streams");
 }
@@ -190,9 +212,10 @@ let owned = null;   // the player after the close — a buyer with a record, for
   const again = E.takePrivateQuote(r.s, parcels, q.firmId);
   check(!again.available && /turned you down/.test(again.why), `the board will not take the call again (${again.why})`);
 
-  // just under the ask: inside the floor for some boards, never below 80% of premium
+  // just under the ask: the ask is the board's floor, so it is refused, but
+  // not as an insult (within NEVER_INSULTING_SHARE of the ask)
   const near = E.offerTakePrivate(g, parcels, q.firmId, q.ask - 1000, "cash");
-  check(!near.err, `an offer a hair under the ask is answered (${near.refused ? "refused" : "taken"})`);
+  check(!near.err && near.refused && (near.s.street?.[q.firmId]?.insults ?? 0) === before, `an offer a hair under the ask is refused, and not remembered as an insult`);
 
   // unaffordable: a clear reason, state untouched
   const poor = structuredClone(base);
@@ -202,37 +225,42 @@ let owned = null;   // the player after the close — a buyer with a record, for
 
   // firms that do not sell
   const h = structuredClone(base);
-  const [f1, f2, f3] = E.livingRivals(h).filter((x) => x.bbls.length >= 2 && noJob(h, x) && x.style !== "family" && x.style !== "owneruser").slice(0, 4);
-  f1.style = "owneruser";
-  f2.style = "family"; f2.stressMs = 0; f2.debt = 0; f2.occ = undefined;
+  const [f1, f3] = E.livingRivals(h).filter((x) => x.bbls.length >= 2 && noJob(h, x)
+    && (x.mind?.capital ?? x.capital) !== "owner_user").slice(0, 2);
+  f1.capital = "owner_user"; if (f1.mind) f1.mind.capital = "owner_user";
   f3.debt = 1e12;
-  const tests = [[f1, "owns its own premises"], [f2, "not for sale"], [f3, "no longer cover"]];
+  const tests = [[f1, "owns its own premises"], [f3, "no longer cover"]];
   for (const [f, word] of tests) {
     const x = E.takePrivateQuote(h, parcels, f.id);
-    check(!x.available && x.why.includes(word), `${f.style} firm ${f.name}: ${x.why?.slice(0, 70)}…`);
+    check(!x.available && x.why.includes(word), `${x.capital} firm ${f.name}: ${x.why?.slice(0, 70)}…`);
   }
   // The crane must be the ONLY reason: a firm whose quote is already open, so
   // an underwater book on this world's path cannot answer first.
-  const f4 = E.livingRivals(h).find((x) => ![f1, f2, f3].includes(x) && x.bbls.length >= 2 && noJob(h, x)
+  const f4 = E.livingRivals(h).find((x) => ![f1, f3].includes(x) && x.bbls.length >= 2 && noJob(h, x)
     && E.takePrivateQuote(h, parcels, x.id).available);
   if (f4) {
     (h.cityJobs ??= []).push({ bbl: f4.bbls[0], firmId: f4.id, startM: h.month, deliverM: h.month + 20, sf: 1, use: "office", floors: 1 });
     const x = E.takePrivateQuote(h, parcels, f4.id);
     check(!x.available && x.why.includes("under construction"), "a crane on site stops a change of control");
   }
-  // A FAMILY SELLS ONLY IN TROUBLE. There is no succession any more (nobody
-  // ages or dies — ECONOMY.md "No age, no mortality"): a family near its
-  // limits still will not sell, and a family in arrears will, under NAV.
+  // A FAMILY OFFICE IS PRICED LIKE ANY HOLDER: there is no family rule any
+  // more — its keep value already prices a patient holder. A healthy one is
+  // for sale at its own number, one in arrears at no less than NAV.
   {
-    const st = structuredClone(h);
-    const fs = E.livingRivals(st).find((x) => x.id === f2.id);
-    fs.occ = 0.10; fs.mktOcc = 0.95;       // losing the leasing war: strained, not distressed
-    const xs = E.takePrivateQuote(st, parcels, f2.id);
-    check(xs.situation === "strained" && !xs.available && xs.why.includes("not for sale"), `a strained family still does not sell (${xs.situation})`);
-    const sd = structuredClone(h);
-    E.livingRivals(sd).find((x) => x.id === f2.id).stressMs = 2;
-    const xd = E.takePrivateQuote(sd, parcels, f2.id);
-    check(xd.available && xd.situation === "distressed" && xd.premium <= 0.95, `a family in arrears sells at ${xd.premium.toFixed(3)}× property equity`);
+    const fam = E.livingRivals(h).find((x) => ![f1, f3].includes(x) && x.bbls.length >= 2 && noJob(h, x)
+      && E.takePrivateQuote(h, parcels, x.id).available);
+    if (fam) {
+      const st = structuredClone(h);
+      const fs = st.rivals.find((x) => x.id === fam.id);
+      fs.capital = "family_office"; if (fs.mind) fs.mind.capital = "family_office";
+      fs.stressMs = 0;
+      const xs = E.takePrivateQuote(st, parcels, fam.id);
+      check(xs.available && xs.ask >= xs.nav - 500, `a ${xs.situation} family office is for sale at ${M(xs.ask)} (NAV ${M(xs.nav)}, keep ${M(xs.keep)})`);
+      fs.stressMs = 2;
+      const xd = E.takePrivateQuote(st, parcels, fam.id);
+      check(xd.available && xd.situation === "distressed" && xd.ask === Math.round(Math.max(xd.nav, xd.keep) / 1000) * 1000 && xd.keep <= xd.cash,
+        `in arrears it sells on duress terms: keep ${M(xd.keep)} (reserves 0), ask ${M(xd.ask)} at NAV`);
+    }
   }
 }
 

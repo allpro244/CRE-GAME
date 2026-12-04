@@ -52,7 +52,7 @@ const costSpread = E.specCostMult(0.8) / E.specCostMult(0.2);
 // The cap a trophy trades at is what its bidders pay (propmarket.ts): the same
 // firm, underwriting both, pays a lower yield for the bones that need less
 // capital plan. (The appraiser's spec adjustment is learned from the prints.)
-const firm = (g.rivals ?? []).find((r) => r.style === "core") ?? g.rivals[0];
+const firm = (g.rivals ?? []).find((r) => r.capital === "core_open_end") ?? g.rivals[0];
 const bidYield = (r) => {
   const f = { ...r, bbl: "fixture" };   // nothing disclosed on a made-up deed; one key for the committee's misread
   const v = E.dealView(g, f, f.bbl, E.assetValue(f, g.econ, "good"), "good");

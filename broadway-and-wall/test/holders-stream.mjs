@@ -3,7 +3,8 @@
 // old save without them gets the same seeds at load (never a fork of econ's
 // state), and loading twice changes nothing. In play the register holders'
 // exits and listing terms draw on "holders" and firms' cold calls on
-// "calls": "owners" is left with nothing to draw for.
+// "calls": "owners" is left with nothing to draw for. Their listings run a
+// fixed term (8.02).
 //
 //   pnpm engine && node test/holders-stream.mjs
 import { assertFreshBundle } from "./fresh.mjs";
@@ -41,6 +42,12 @@ const owners0 = g.streams.owners, holders0 = g.streams.holders;
 for (let m = 0; m < 6; m++) g = E.advanceMonth(g, P, c.bbls, {});
 check(g.streams.holders !== holders0, "the holders' exits and terms draw on holders");
 check(g.streams.owners === owners0, "owners has no consumer left");
+
+// step 8 8.02: a register holder's listing runs the listing agreement's term,
+// not a 6-12 month roll (rivals.ts LISTING_TERM_M)
+const held = g.listings.filter((l) => l.holder && !l.sellerId);
+check(held.length > 0, `holders have listings on the tape (${held.length})`);
+check(held.every((l) => l.expiresM - l.listedM === E.LISTING_TERM_M), `each runs LISTING_TERM_M = ${E.LISTING_TERM_M} months`);
 
 if (bad) { console.log(`\n${bad} failed`); process.exit(1); }
 console.log("\nholders-stream: pass");

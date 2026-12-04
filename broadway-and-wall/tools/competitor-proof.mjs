@@ -10,7 +10,7 @@
 //   month      (step 6) every living firm every month: where it stands
 //              (rivals.ts positionOf: reserve, deployable, leverage against
 //              its mandate), its dates and the slack on each, and the team
-//              its plan needs (teamOf) against today's dealsPerYear;
+//              its plan needs (teamOf) against the old per-style deal count;
 //   build      (step 7) every living firm whose mind builds, every month: its
 //              development team (devTeam.ts devTeamOf: months a slot is held,
 //              one scheme's equity, what its money and its deal flow carry,
@@ -25,6 +25,11 @@
 //              first half's return against the second's. Long runs:
 //              SECTIONS=selection SIZES=town MONTHS=300,600,900,1200;
 //              MIND_FLAT=1 for the placebo of minds (firmMind.ts mindFlat);
+//              also learning (each firm-class's forecast weight λ against
+//              its next year's accuracy over the street's, forecastRecord.ts)
+//              and the record's safety-net closes (firmRecord.ts "net").
+//              VERDICT=path writes the items' verdicts as JSON for
+//              tools/selection-signoff.mjs (step 9.18, the century job);
 //   negotiation, exploits, discipline — steps 5 and 6.
 //
 // Read only: it advances the towns with the engine as it is and asks.
@@ -48,7 +53,31 @@ const ROOMS = SECTIONS.has("variety") || SECTIONS.has("headroom");
 const SEL = SECTIONS.has("selection");
 const RP = SEL ? await import(join(ROOT, "tools", "firm-record-proxy.mjs")) : null;
 if (process.env.MIND_FLAT === "1") E.mindFlat.on = true;
-const SPREADS = [], SELS = [];
+const SPREADS = [], SELS = [], LEARN = [], NETS = [];
+const VERDICT = process.env.VERDICT ?? "";
+
+/**
+ * LEARNING (design §11 item 9): each January, every living firm's weight λ on
+ * its own view in each class it is scored in, paired with the next year's
+ * accuracy of its own view over the street's — the squared errors scored in
+ * that year (the exponentially weighted sums less their decayed past, the
+ * decay read off the weight N: N1 = d·N0 + (1 − d)/α) [M] — street less own.
+ */
+function learnRead(g, prev) {
+  const A = E.BELIEF_ALPHA, now = new Map();
+  for (const r of E.livingRivals(g)) for (const k of E.BUILT_CLASSES ?? ["office", "retail", "multifamily", "industrial"]) {
+    const e = r.fc?.e?.[k];
+    if (!e || !(e[2] > 0)) continue;
+    const key = `${r.id}|${k}`;
+    now.set(key, { lam: E.forecastLambda(r, k), e: [...e] });
+    const p = prev.get(key);
+    if (!p) continue;
+    const d = Math.abs(p.e[2] - 1 / A) > 1e-9 ? (e[2] - 1 / A) / (p.e[2] - 1 / A) : 1;
+    const nOwn = e[0] - d * p.e[0], nSt = e[1] - d * p.e[1];
+    if (e[2] - d * p.e[2] > 0.5) LEARN.push({ lam: p.lam, gain: nSt - nOwn });
+  }
+  return now;
+}
 
 const q = (a, p) => { const b = [...a].filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor(p * (b.length - 1))] : NaN; };
 const f2 = (x) => Number.isFinite(x) ? x.toFixed(2) : "—";
@@ -74,7 +103,7 @@ function monthRead(g, P, checkpoint, town) {
     const o = (MO.byCap[cap] ??= { n: 0, acq: [], N: [], slots: [], L: [], am: [], dpy: [], oldSlots: [], lev: [], tgt: [], max: [], reserve: [], deploy: [], slack: [], noDates: 0 });
     o.n++;
     o.acq.push(t.acq); o.N.push(t.N); o.slots.push(t.slots); o.L.push(t.L); o.am.push(t.am);
-    if (r.sheet) { const d = E.dealsPerYear(r.sheet); o.dpy.push(d); o.oldSlots.push(Math.ceil(d * E.DEAL_WORK_M / 12)); }
+    
     o.lev.push(p.lev); o.tgt.push(p.ltvTarget); o.max.push(p.ltvMax);
     o.reserve.push(p.reserve); o.deploy.push(p.deployable);
     if (p.deadlines.length) o.slack.push(p.deadlines[0].slack); else o.noDates++;
@@ -90,8 +119,8 @@ function monthRead(g, P, checkpoint, town) {
 }
 
 // build: per kind of money, every firm-month of a firm that builds; per town-month, today's looks against the teams'
-const BU = { byCap: {}, town: { looksNow: [], looksTeam: [], over: 0, fm: 0, top: [] }, src: {} };
-function buildRead(g, P) {
+const BU = { byCap: {}, town: { looksNow: [], looksTeam: [], over: 0, fm: 0, top: [] }, src: {}, dev: { asked: 0, found: 0, agree: 0, indNotWinner: 0, assembled: 0, use: {} } };
+function buildRead(g, P, adj) {
   let looksTeam = 0, street = 0, top = 0;
   for (const r of E.livingRivals(g)) {
     street += Math.max(0, r.aum ?? 0); top = Math.max(top, Math.max(0, r.aum ?? 0));
@@ -104,6 +133,27 @@ function buildRead(g, P) {
     inc(BU.src, `D ${t.srcD} · E ${t.srcE}`);
     BU.town.fm++; if (t.used > t.slots) BU.town.over++;
     looksTeam += t.L;
+  }
+  // THE FIRM'S OWN SCHEME (plans.ts devScheme, step 7 PR 7.08, read only), once
+  // a year: on the first vacant lots the builder wins, what each building
+  // firm would build there against the market's winning use.
+  if (adj !== undefined && g.month % 12 === 0) {
+    const lots = Object.keys(P).sort().filter((b) => { const rec = E.resolveRec(P, g, b); return rec?.class === "land" && rec.lotArea > 0 && !g.holdings[b] && !E.ownerOf(g, b) && E.landRead(rec, g.econ).winner === "builder"; }).slice(0, 20);
+    for (const r of E.livingRivals(g)) {
+      if (E.mindOf(g, r).build === "none") continue;
+      for (const b of lots) {
+        const rec = E.resolveRec(P, g, b);
+        const d = E.devScheme(g, r, rec, { parcels: P, adjacency: adj });
+        const DS = BU.dev;
+        DS.asked++;
+        if (!d) continue;
+        DS.found++;
+        inc(DS.use, d.use);
+        if (d.use === d.winner) DS.agree++;
+        else if (d.use === "industrial") DS.indNotWinner++;
+        if (d.kids.length) DS.assembled++;
+      }
+    }
   }
   BU.town.looksNow.push(Math.max(1, (g.rivals ?? []).filter((r) => r.builderProf && r.failedM === undefined && r.retiredM === undefined).length));
   BU.town.looksTeam.push(looksTeam);
@@ -119,15 +169,16 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   const P = c.parcels;
   const proxy = SEL ? RP.recordProxy(E) : null;
   let g = E.firstListings(E.newGame(7919 + ci, P, undefined, undefined, appWhere(c)), P, c.bbls);
-  let m = 0;
+  let m = 0, learnPrev = new Map();
   for (const until of MONTHS) {
     for (; m < until; m++) {
       proxy?.before(g);
       g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
       proxy?.after(g);
+      if (SEL && g.month % 12 === 0) learnPrev = learnRead(g, learnPrev);
       if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
       if (SECTIONS.has("month")) monthRead(g, P, m + 1 === until, `${size} #${ci}`);
-      if (SECTIONS.has("build")) buildRead(g, P);
+      if (SECTIONS.has("build")) buildRead(g, P, c.adjacency);
     }
     const lis = (g.listings ?? []).filter((li) => li.ask > 0 && !li.halfBuilt);
     console.error(`${size} #${ci} month ${g.month}: ${E.livingRivals(g).length} firms, ${lis.length} listings`);
@@ -138,7 +189,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       if (!rec) continue;
       const land = rec.class === "land" || !(rec.bldgArea > 0);
       const kind = land ? "land" : "building";
-      const round = land ? E.landBidRound(g, P, rec, li, true) : E.bidRound(g, P, rec, { ...li, raw: true });
+      const round = land ? E.landBidRound(g, P, rec, li) : E.bidRound(g, P, rec, li);
       const bids = round.bids.filter((b) => b.max > 0);
       V.rooms[kind].push(bids.length);
       if (!bids.length) continue;
@@ -156,6 +207,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
     }
   }
   if (proxy) SELS.push(RP.selectionAt(proxy, `${size} #${ci}`));
+  if (SEL) NETS.push({ town: `${size} #${ci}`, net: (g.rivals ?? []).filter((r) => r.record?.end?.why === "net").length, records: (g.rivals ?? []).filter((r) => r.record).length });
 }
 
 const L = [];
@@ -178,7 +230,7 @@ L.push("");
 if (SECTIONS.has("month")) {
   const n0 = (x) => String(x ?? "—");
   L.push("## Month: the team each firm's plan needs (teamOf), every firm-month, p10 / median / p90", "",
-    "Read only in step 6.02: nothing in the engine reads these yet. Today's count is competitorTraits dealsPerYear (a firm with no sheet has none).", "",
+    "Since step 6.08 a sheeted firm's team (Rival.team, staffed from teamOf at founding, each January and at a fund close) sizes its deal room. The old count, the old per-style deal count, is shown for comparison (a firm with no sheet has none).", "",
     "| kind of money | firm-months | in acquisitions | closings a year (N) | at once (slots) | looks a month (L) | asset managers | today: deals a year | today: at once |", "|---|---|---|---|---|---|---|---|---|");
   const caps = Object.entries(MO.byCap).sort((a, b) => b[1].n - a[1].n);
   for (const [cap, o] of caps) L.push(`| ${cap} | ${o.n} | ${trip(o.acq, n0)} | ${trip(o.N, (x) => Number.isFinite(x) ? x.toFixed(1) : "—")} | ${trip(o.slots, n0)} | ${trip(o.L, n0)} | ${trip(o.am, n0)} | ${trip(o.dpy, n0)} | ${trip(o.oldSlots, n0)} |`);
@@ -195,7 +247,7 @@ if (SECTIONS.has("month")) {
       "| firm | kind | deeds | AUM $M | cash $M | line $M | reserve $M | deployable $M | leverage (target / ceiling) | plan: equity a year $M · one deal's equity $M · sales a year | team: acq · N · slots · L · am | today: deals a year | dates | tightest: kind, month, exec, slack |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for (const { r, p, cap } of smp.rows) {
       const t = p.team, d = p.deadlines[0];
-      L.push(`| ${r.name} | ${cap} | ${r.bbls.length} | ${$M(r.aum ?? 0)} | ${$M(p.cash)} | ${$M(p.line)} | ${$M(p.reserve)} | ${$M(p.deployable)} | ${pc(p.lev)} (${pc(p.ltvTarget)} / ${pc(p.ltvMax)}) | ${$M(t.equityYr)} · ${$M(t.dealEquity)} · ${t.sellsYr.toFixed(1)} | ${t.acq} · ${t.N.toFixed(1)} · ${t.slots} · ${t.L} · ${t.am} | ${r.sheet ? E.dealsPerYear(r.sheet) : "—"} | ${p.deadlines.length} | ${d ? `${d.kind}, ${d.hardM}, ${d.exec}, ${d.slack}${d.gap ? `, gap $${$M(d.gap)}M` : ""}` : "—"} |`);
+      L.push(`| ${r.name} | ${cap} | ${r.bbls.length} | ${$M(r.aum ?? 0)} | ${$M(p.cash)} | ${$M(p.line)} | ${$M(p.reserve)} | ${$M(p.deployable)} | ${pc(p.lev)} (${pc(p.ltvTarget)} / ${pc(p.ltvMax)}) | ${$M(t.equityYr)} · ${$M(t.dealEquity)} · ${t.sellsYr.toFixed(1)} | ${t.acq} · ${t.N.toFixed(1)} · ${t.slots} · ${t.L} · ${t.am} | — | ${p.deadlines.length} | ${d ? `${d.kind}, ${d.hardM}, ${d.exec}, ${d.slack}${d.gap ? `, gap $${$M(d.gap)}M` : ""}` : "—"} |`);
     }
   }
   L.push("");
@@ -210,8 +262,22 @@ if (SECTIONS.has("build")) {
   const tw = BU.town;
   L.push("", `Town-months: looks a month today (one a living builder firm) ${trip(tw.looksNow, n0)} against the teams' sum of L_dev ${trip(tw.looksTeam, n0)}; firm-months holding more schemes than slots ${pc(tw.over / Math.max(1, tw.fm))} of ${tw.fm}; the largest owner's share of the street's book ${trip(tw.top, pc)}.`);
   L.push("", "Where D and E came from (firm-months): " + Object.entries(BU.src).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join("; ") + ".", "");
+  const DS = BU.dev;
+  L.push("## Build: the firm's own scheme (devScheme, read only in 7.08) on the first 20 vacant lots the builder wins, once a year", "",
+    `Firm-lot asks ${DS.asked}; a scheme found ${DS.found} (${pc(DS.found / Math.max(1, DS.asked))}); the same use as the market's winner ${pc(DS.agree / Math.max(1, DS.found))}; industrial where another use won ${DS.indNotWinner}; with neighbours assembled ${DS.assembled}. Uses chosen: ` + Object.entries(DS.use).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") + ".", "");
 }
-if (SEL) L.push(...RP.selectionReport(SPREADS, SELS, E.mindFlat.on));
+if (SEL) {
+  L.push(...RP.selectionReport(SPREADS, SELS, E.mindFlat.on));
+  const sp = RP.spearman(LEARN.map((x) => x.lam), LEARN.map((x) => x.gain));
+  L.push("### 9. Learning: λ against the next year's accuracy over the street's (squared errors, street less own)", "",
+    `${LEARN.length} firm-class-years: Spearman ${Number.isFinite(sp.rho) ? sp.rho.toFixed(2) : "—"}.`, "",
+    "### 10. The record's safety-net closes (should be none)", "", "| town | records | safety-net closes |", "|---|---|---|",
+    ...NETS.map((x) => `| ${x.town} | ${x.records} | ${x.net} |`), "");
+  if (VERDICT) {
+    mkdirSync(dirname(VERDICT), { recursive: true });
+    writeFileSync(VERDICT, JSON.stringify({ flat: E.mindFlat.on, ...RP.selectionVerdict(SPREADS, SELS), learning: { n: LEARN.length, rho: sp.rho }, safetyNet: NETS.reduce((a, x) => a + x.net, 0) }, null, 1));
+  }
+}
 const md = L.join("\n") + "\n";
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, md);

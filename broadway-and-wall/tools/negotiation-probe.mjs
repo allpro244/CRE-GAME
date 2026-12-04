@@ -223,8 +223,9 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
     const reservation = Math.round(Math.max(floor, top + 1000) * E.repFloorMult(gb) + li.ask * soured);
     const seller = E.sellerOf(gb, P, li.bbl);
     const ls = !!li.distress && (seller.kind === "lender" || lenderSale(li));
-    // ...and the insult line under which it ends the talks (negotiate's insultAt)
-    const share = E.insultShareOfAsk(!!li.distress, ls), resShare = ls ? 0.82 : li.distress ? 0.84 : 0.80;
+    // ...and the old insult line under which it ended the talks (the per-kind
+    // share of the ask went in step 10.24b; the protocol has no insult line)
+    const share = 0, resShare = ls ? 0.82 : li.distress ? 0.84 : 0.80;
     const insultAt = Math.min(li.ask * E.NEVER_INSULTING_SHARE, Math.max(li.ask * share, reservation * resShare));
     const walkSrc = insultAt === li.ask * E.NEVER_INSULTING_SHARE ? `never-insulting cap ${E.NEVER_INSULTING_SHARE} x ask`
       : insultAt === li.ask * share ? `${share} x ask` : `${resShare} x reservation (${top + 1000 > floor ? "best bid" : reserveSource(li)})`;

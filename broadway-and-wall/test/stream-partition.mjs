@@ -14,8 +14,10 @@
 //       on a state that was never migrated starts at the same seed;
 //   (c) the moved sites draw from their own channel: firm calls move "reach"
 //       and "calls" and never "owners" or "rivals"; months of play move
-//       "starts"; and a firm founded by the anonymous raise is the same firm
-//       whatever the firms' behaviour streams hold.
+//       "starts"; the builder trade's draws are on "starts" too (step 7 PR
+//       7.01), so an idle player's "dev" stream never moves; and a firm
+//       founded by the anonymous raise is the same firm whatever the firms'
+//       behaviour streams hold.
 //
 // Run: pnpm engine && node test/stream-partition.mjs   (about half a minute)
 import { assertFreshBundle } from "./fresh.mjs";
@@ -87,7 +89,7 @@ g = E.advanceMonth(g, p0, bbls, adjacency);
   const c = structuredClone(g);
   const before = { ...c.streams };
   let tries = 0;
-  for (; tries < 12 && c.streams.calls === before.calls; tries++) E.tickOffMarketCalls(c, p0);
+  for (; tries < 12 && c.streams.calls === before.calls; tries++) E.tickOffTape(c, p0, adjacency);
   const moved = Object.keys(c.streams).filter((k) => c.streams[k] !== before[k]);
   ok(c.streams.reach !== before.reach, `firms' desks knock on doors on "reach" (${tries} desk rounds)`);
   ok(c.streams.calls !== before.calls, `owners answer firms' calls on "calls"`);
@@ -98,6 +100,12 @@ g = E.advanceMonth(g, p0, bbls, adjacency);
 // (c2) a firm's own groundbreak draws on "starts"
 for (let m = 0; m < 5; m++) g = E.advanceMonth(g, p0, bbls, adjacency);
 ok(g.streams.starts !== fnv(SEED, "starts"), `months of play move "starts" (${g.streams.starts})`);
+// (c2b) the builder trade's draws are on "starts" too (step 7 PR 7.01), so
+// "dev" holds only the player's own construction draws: with no development
+// of the player's, months of a building town leave it at its seed.
+ok(!(g.developments ?? []).length, "the player has no development of its own here");
+ok((g.cityJobs ?? []).length + (g.cityPlans ?? []).length > 0, `the town is building (${(g.cityJobs ?? []).length} jobs, ${(g.cityPlans ?? []).length} plans)`);
+ok(g.streams.dev === fnv(SEED, "dev"), `and "dev", the player's construction stream, has not moved (${g.streams.dev})`);
 
 // (c3) who is founded does not depend on the firms' behaviour streams: the
 // same anonymous raise founds the same firm when "rivals", "starts", "calls"

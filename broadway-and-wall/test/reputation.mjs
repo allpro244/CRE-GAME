@@ -104,7 +104,7 @@ console.log("\nC. a record moving the band, and the band setting the terms");
 // ── D ───────────────────────────────────────────────────────────────────────
 console.log("\nD. rivals on the same formula as the player");
 {
-  const mk = (over = {}) => ({ id: "t", name: "Test Co", style: "developer", cash: 0, debt: 0, bbls: [], targetLtv: 0.6, bornM: 24, aum: 10e6, ...over });
+  const mk = (over = {}) => ({ id: "t", name: "Test Co", capital: "developer_owner", cash: 0, debt: 0, bbls: [], targetLtv: 0.6, bornM: 24, aum: 10e6, ...over });
   const h = { ...g, month: 120 };
   const alive = mk();
   ok(E.scoreOf(E.rivalEvidence(h, alive), h.month).score === 0, "a firm founded in the game with nothing sold has no record — tenure is not a record");

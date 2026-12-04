@@ -25,21 +25,38 @@
 // own building is worth to it when it weighs a sale, the broker's surveys of
 // what the street would pay, and the margin it needs to build. One answer.
 // It draws nothing and writes nothing.
+import { forecastLambda } from "./forecastRecord";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, GameState, Rival, DevUse } from "./types";
 import { START_YEAR, memoCheck } from "./types";
 import { mindOf, planWord, capitalRow, type FirmMind, type PlanKind, type TargetBasis } from "./firmMind";
-import { dealView, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, type DealView, type Underwriting, type Upkeep } from "./propmarket";
+import { dealView, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, schemeUpkeep, type DealView, type Underwriting, type Upkeep } from "./propmarket";
 import {
-  capRateFor, condCeiling, condGrade, landRead, noiYr, rentableSf, stabilisedOccupancy, REVAL_YEARS,
-  SOFT_COST, CONTINGENCY, GAP_CLOSE_YR, marketAppraisal, assetValue, initialCondition,
+  landReadAsIf,
+  resolveRec,
+  type ResidualScheme,
+  capRateFor,
+  condCeiling,
+  condGrade,
+  landRead,
+  noiYr,
+  rentableSf,
+  stabilisedOccupancy,
+  REVAL_YEARS,
+  SOFT_COST,
+  CONTINGENCY,
+  GAP_CLOSE_YR,
+  marketAppraisal,
+  assetValue,
+  initialCondition,
 } from "./value";
 import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
-import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE } from "./dev";
+import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice } from "./dev";
 import { TI_ASK } from "./leasing";
 import { beliefOf } from "./beliefs";
-import { spreadAdj, streetSaleCost, dealLtvCap } from "./rivals";
+import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf } from "./rivals";
+import type { ProductKey } from "./products";
 
 // ------------------------------------------------------------------ types
 
@@ -85,8 +102,28 @@ export interface PlanValue {
  */
 export interface PlanOpts {
   owner?: boolean; room?: Room;
+  /**
+   * AN OWNER'S CLOCK ON THE DEED (step 6.06, D4): the months it has already
+   * held it (firmMind.ts deedHeldM) and the month its own fund's term ends
+   * (deedEndM; undefined for evergreen money). A plan that sells then sells
+   * at the end of what is LEFT of the hold, not a fresh one. A bid passes
+   * neither: a buyer starts its hold the day it buys, on its current fund.
+   */
+  heldM?: number; endM?: number;
   /** Income plans only (INCOME_PLANS): what the building is worth let, as a cap-rate survey asks it (propmarket.ts capSurvey). */
   income?: boolean;
+  /**
+   * A SALE IT CANNOT PUT OFF (step 6.11): the price its plan's exit fetches,
+   * in place of a buyer at the cap it believes. A fund in its extension keeps
+   * a building only until the extension ends, and what it sells for then is
+   * what a forced seller fetches (propmarket.ts forcedSalePrice), not what a
+   * patient one would. An owner whose balloon it cannot refinance or pay
+   * keeps it only to the balloon, and sells then at the duress outcome (step
+   * 6.12, rivals.ts maturityWindow). With `endM`, the sale is at `endM` even
+   * for a mind with no planned exit (sellYears). Read only by the plans that
+   * sell.
+   */
+  exitPx?: number;
 }
 
 /**
@@ -146,8 +183,8 @@ const pointsOf = (o?: PlanOpts) => (o?.owner ? 0 : LOAN_POINTS);
  *    one; MSCI's sale price against the last valuation, 7.6-9.7% (2023-25).
  *    7.6% of a 6.5% cap is half a point [D].
  */
-const FORECAST_SD_G = 0.01;
-const FORECAST_SD_CAP = 0.005;
+export const FORECAST_SD_G = 0.01;
+export const FORECAST_SD_CAP = 0.005;
 /** A firm that keeps a building underwrites ten years of explicit flows and a terminal value (the industry's standard DCF horizon) [S: PwC / RERC survey practice]. */
 const KEEP_YEARS = 10;
 
@@ -167,7 +204,11 @@ const relever = (rA: number, rd: number, a: number) => rA + (rA - rd) * a / (1 -
  * does not jump when a deal can carry no loan.
  */
 function assetRate(s: GameState, r: Rival, m: FirmMind, room?: Room): number {
-  return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => spreadAdj(r), room);
+  return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => spreadAdj(s, r), room);
+}
+/** The firm's own rate (assetRate) on its own mind: the off-market desk's napkin (offmarket.ts, step 6.14). */
+export function firmAssetRate(s: GameState, r: Rival): number {
+  return assetRate(s, r, mindOf(s, r));
 }
 /**
  * The same law for any owner with a kind of money (firmMind.ts CAPITAL): a
@@ -201,10 +242,23 @@ function ratesOf(s: GameState, r: Rival, m: FirmMind, v: Pick<DealView, "debtA" 
   const none: Rates = { r: rA, rE: rA, rd: rA, a: 0, debtCap: 0, target: rA };
   if (m.basis !== "levered_irr" || !v || !(v.debtA > 0)) return none;
   const a = Math.min(v.debtA, m.ltvTarget);
-  const rd = (rdAt(v, a) + spreadAdj(r)) / 100;
+  const rd = (rdAt(v, a) + spreadAdj(s, r)) / 100;
   if (!(a > 0 && a < 1) || !(rd < rA)) return none;
   const rE = relever(rA, rd, a);
   return { r: rA, rE, rd, a, debtCap: v.debtCap, target: rE };
+}
+
+/**
+ * THE FIRM'S OWN TILT on the class's growth, before its optimism and the
+ * range guard: how far its read of its own evidence moves it off the street's
+ * `cls`. Today's belief is cls + tilt, an equal-weight blend of the street's
+ * view and the firm's raw own view cls + 2·tilt (step 9 §4.1 scores both).
+ */
+export function ownTilt(m: FirmMind, own: { g: number; dev: number }, cls: number): number {
+  const x = m.outlook.extrapolation;
+  if (x > 0) return x * (own.g - cls);
+  if (x < 0) return -x * (1 / (1 + own.dev) - 1) * GAP_CLOSE_YR;
+  return 0;
 }
 
 /**
@@ -222,14 +276,14 @@ function ratesOf(s: GameState, r: Rival, m: FirmMind, v: Pick<DealView, "debtA" 
  * is none at all where a builder already clears (siteHurdle >= 1) — the
  * same law valueTo reads.
  */
-function growthBelief(s: GameState, r: Rival, m: FirmMind, k: BuiltClass, locG: number): number {
+export function growthBelief(s: GameState, r: Rival, m: FirmMind, k: BuiltClass, locG: number): number {
   const e = s.econ;
   const cls = e.growthExp?.[k] ?? 0;
-  const own = beliefOf(s, r, k);
-  const x = m.outlook.extrapolation;
   let b = cls + locG;
-  if (x > 0) b += x * (own.g - cls);
-  else if (x < 0) b += -x * (1 / (1 + own.dev) - 1) * GAP_CLOSE_YR;
+  // its own tilt, weighted by how its own reads have scored against the
+  // street's (forecastRecord.ts forecastLambda, step 9.05; 1 is the old
+  // equal-weight blend)
+  if (m.outlook.extrapolation !== 0) b += forecastLambda(r, k) * ownTilt(m, beliefOf(s, r, k), cls);
   b += m.outlook.optimism * FORECAST_SD_G;
   // the beliefs' own range (beliefs.ts G_RANGE), a bound on what a read can say
   b = Math.max(-0.06, Math.min(0.06, b));
@@ -261,10 +315,12 @@ interface Stream {
   gBase: number; b0: number;
 }
 
-function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }): Stream {
+function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }, leaseRent = 1): Stream {
   const stabPre = over?.stabPre ?? v.stabPre;
   const gF = v.roll?.flatGap ?? 0;
-  const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
+  // the empty space lets at the rent this firm's own lettings have signed
+  // against the market's (edge.leaseRent, its leasing record; step 9.07)
+  const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? leaseRent * Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
   const capNow = capRateFor(rec, s.econ, condGrade(q), q) / 100 + v.prod / 100;
   const per = 12 * REVAL_YEARS;
   return {
@@ -335,7 +391,7 @@ function gapYears(st: Stream, N: number): number {
  * propmarket valueTo's law) and the roll's remaining gaps — an above- or
  * below-market lease, space not yet let — for the years they really run.
  */
-function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap: number; cost: number } | { sell: false }, o?: PlanOpts): { P: number; tv: number } {
+function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap: number; cost: number; px?: number } | { sell: false }, o?: PlanOpts): { P: number; tv: number } {
   const H = gapYears(st, years);
   const { noi, G } = noiPath(st, years + 1 + H);
   const gLong = st.gBase + st.b0 * Math.exp(-GROWTH_DECAY * years);
@@ -345,7 +401,10 @@ function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap:
     return x;
   };
   let tv: number;
-  if (terminal.sell) {
+  if (terminal.sell && terminal.px !== undefined) {
+    // a sale it cannot put off fetches what a forced seller does (PlanOpts.exitPx), net of selling
+    tv = Math.max(0, terminal.px) * (1 - terminal.cost);
+  } else if (terminal.sell) {
     // a buyer then prices the stabilised income at the cap it believes, before property tax (propmarket surveyCap)
     tv = (st.stabPre * G[years + 1] / Math.max(0.01, terminal.cap + st.tau) + gapPV(Math.max(0.01, terminal.cap + gLong))) * (1 - terminal.cost);
   } else {
@@ -406,11 +465,24 @@ function exitCapOf(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, v: De
   return Math.max(0.01, capRateFor(rec, s.econ, condGrade(qExit), qExit) / 100 * ratio + v.prod / 100 - m.outlook.optimism * FORECAST_SD_CAP);
 }
 
-/** Years until a firm that sells must have sold: its planned hold, inside what is left of its fund's life. */
-function sellYears(s: GameState, m: FirmMind): number | null {
-  if (m.holdYears === null) return null;
-  let y = Math.round(m.holdYears);
-  if (m.horizon.kind === "closed_end") y = Math.min(y, Math.floor((m.horizon.endM - s.month) / 12));
+/**
+ * YEARS UNTIL A FIRM THAT SELLS MUST HAVE SOLD (step 6.06, D4): what is left
+ * of its planned hold — the hold less the years it has already held the deed
+ * (`heldM`; 0 on a deed it is bidding for) — inside what is left of the term
+ * of the fund that owns it (`endM`: the deed's own fund's end for an owner,
+ * firmMind.ts deedEndM; the current fund's for a buyer). It used to price
+ * every hold an owner weighed as a fresh one, so a fund five years into a
+ * six-year hold valued keeping a building as six more years of it [D]. At
+ * least a year: the plan's step is the year.
+ */
+function sellYears(s: GameState, m: FirmMind, heldM = 0, endM = m.horizon.kind === "closed_end" ? m.horizon.endM : undefined, forced = false): number | null {
+  // A SALE IT CANNOT PUT OFF (PlanOpts.exitPx) at `endM` ends a hold that
+  // has no planned exit too: a balloon its owner cannot refinance or pay
+  // (rivals.ts maturityWindow, step 6.12) or money its investors called home
+  // (windDown, 6.11) sells the building then, whatever the mandate [D].
+  if (m.holdYears === null) return forced && endM !== undefined ? Math.max(1, Math.floor((endM - s.month) / 12)) : null;
+  let y = Math.round(m.holdYears - Math.max(0, heldM) / 12);
+  if (endM !== undefined) y = Math.min(y, Math.floor((endM - s.month) / 12));
   return Math.max(1, y);
 }
 
@@ -429,7 +501,7 @@ function sellYears(s: GameState, m: FirmMind): number | null {
  */
 function buildMargin(s: GameState, r: Rival, m: FirmMind, rA: number, years: number): number {
   const ltc = Math.max(0, Math.min(m.ltvTarget, 0.9));
-  const rdC = (constructionRatePct(s.econ) + spreadAdj(r)) / 100;
+  const rdC = (constructionRatePct(s.econ) + spreadAdj(s, r)) / 100;
   const rE = ltc > 0 ? Math.max(0, relever(rA, rdC, ltc)) : rA;
   return (1 - ltc) * (Math.pow(1 + rE, Math.max(0, years)) - 1);
 }
@@ -606,17 +678,107 @@ function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: Parc
   if (!sc || !w?.upkeep || !(sc.psf > 0) || !(rec.lotArea > 0) || !(w.exitYieldPct > 0)) return null;
   const use = sc.use as BuiltClass;
   if (m.box.classes && !m.box.classes.includes(use)) return null;
-  // an occupier builds its own premises, not flats or shops (rivals.ts buildsUse)
+  // an occupier builds its own premises, not flats or shops (rivals.ts boxBuilds)
   if (m.build === "own_use" && use !== "office" && use !== "industrial") return null;
-  const gsf = sc.usable * rec.lotArea;
+  return schemeAt(s, r, m, rA, rec, use, sc.usable, sc.costPsf, w, w.upkeep);
+}
+
+/** One scheme's worth to this firm on the cleared site today (schemeOnSite's arithmetic, for any use's working). */
+function schemeAt(
+  s: GameState, r: Rival, m: FirmMind, rA: number, rec: ParcelRecord, use: BuiltClass,
+  usable: number, costPsf: number, w: NonNullable<ResidualScheme["work"]>, upkeep: Upkeep,
+): SchemeOnSite | null {
+  const gsf = usable * rec.lotArea;
   const mkt = w.stabNoi / (w.exitYieldPct / 100);
   const letM = leaseUpMonthsOf(s.econ, use, gsf, 0, s.econ.cityVac?.[use] ?? 0.08);
   const years = w.months / 12;
-  const margin = marginAt(s, r, m, rA, { use, years, exitYield: w.exitYieldPct / 100, tax: w.taxPct / 100, upkeep: w.upkeep });
-  const nonLand = sc.costPsf * gsf * (1 - hardShare() * (1 - m.edge.buildCost));
+  const margin = marginAt(s, r, m, rA, { use, years, exitYield: w.exitYieldPct / 100, tax: w.taxPct / 100, upkeep });
+  const nonLand = costPsf * gsf * (1 - hardShare() * (1 - m.edge.buildCost));
   const now = mkt / (1 + margin) - nonLand - w.forgone;
   if (!(now > 0)) return null;
-  return { site: w.queue * now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM };
+  return { site: w.queue * now / (1 + w.carry), start: now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM };
+}
+/**
+ * `site`: the lot's worth to the firm as the land market prices it, waiting
+ * its turn in the build queue (value.ts queueFactor); `start`: the same
+ * scheme started by this firm now, with no queue to wait in — what a builder
+ * committing to the lot can pay for it (dev.ts firmDevReview, step 7 PR 7.10).
+ */
+type SchemeOnSite = { site: number; start: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number };
+
+/**
+ * THE FIRM'S OWN SCHEME ON A LOT (step 7 PR 7.08, read only: nothing acts on
+ * it yet). `schemeOnSite` takes the market's winning use and gives up when
+ * that use is outside the firm's box; a developer asks instead what it
+ * would build here. For each use in its box that the zoning hosts, the
+ * residual's own best scheme for that use (value.ts ResidualScheme.all
+ * `scheme`, carried in the land memo) is priced on the firm's numbers — its
+ * margin (marginAt), its beliefs, its crews' cost (edge.buildCost) — and the
+ * best is its scheme. Heights are the residual's per-use envelope: no ladder
+ * search.
+ *
+ * ASSEMBLY AS A PLAN. With the map (`parcels`, `adjacency`), each vacant
+ * neighbour nobody holds is tried in bbl order: the merged site's own scheme
+ * (value.ts landReadAsIf on the merged envelope) less the neighbour's
+ * expected price (dev.ts expectedHolderPrice; the holders' floors once step 5
+ * PR4 is live) and its wreck cost. A neighbour joins while its marginal
+ * surplus is positive [D]; a bound skips it when the lot's own worth a foot
+ * times the neighbour's area cannot cover its price.
+ */
+export type DevScheme = SchemeOnSite & {
+  /** The market's winning use on the lot (landRead), for the agreement report. */
+  winner: BuiltClass | null;
+  floors: number;
+  product?: ProductKey;
+  /** Neighbours the scheme would assemble, and what each added net of its price and clearing, $. */
+  kids: { bbl: string; price: number; surplus: number }[];
+};
+export function devScheme(
+  s: GameState, r: Rival, rec: ParcelRecord,
+  map?: { parcels: ParcelTable; adjacency: Record<string, string[]> | null },
+): DevScheme | null {
+  const m = mindOf(s, r);
+  if (m.build === "none" || !(rec.lotArea > 0)) return null;
+  const rA = ratesOf(s, r, m, null).r;
+  const bestOn = (site: ParcelRecord, sc: ResidualScheme | null) => {
+    let best: (SchemeOnSite & { floors: number; product?: ProductKey }) | null = null;
+    for (const row of sc?.all ?? []) {
+      const u = row.scheme;
+      if (!u || !(u.work.exitYieldPct > 0)) continue;
+      if (m.box.classes && !m.box.classes.includes(row.use)) continue;
+      if (m.build === "own_use" && row.use !== "office" && row.use !== "industrial") continue;
+      const upkeep = schemeUpkeep(s.econ, u.built, u.work.stabNoi, s.econ.m ?? 0);
+      const b = schemeAt(s, r, m, rA, site, row.use, u.usable, u.costPsf, u.work, upkeep);
+      if (b && (!best || b.site > best.site)) best = { ...b, floors: u.floors, ...(u.product ? { product: u.product } : {}) };
+    }
+    return best;
+  };
+  const sc = landRead(rec, s.econ).scheme;
+  const own = bestOn(rec, sc);
+  if (!own) return null;
+  let cur: ParcelRecord = rec;
+  let best = own;
+  const kids: DevScheme["kids"] = [];
+  if (map?.adjacency) {
+    for (const n of [...(map.adjacency[rec.bbl] ?? [])].sort()) {
+      if (n === rec.bbl || s.holdings[n] || s.merged?.[n] || ownerOf(s, n) || s.developments[n]) continue;
+      if ((s.cityJobs ?? []).some((j) => j.bbl === n) || (s.cityPlans ?? []).some((p) => p.bbl === n || p.assemble?.includes(n))) continue;
+      const kr = resolveRec(map.parcels, s, n);
+      if (!kr || kr.class !== "land" || !(kr.lotArea > 0)) continue;
+      const price = expectedHolderPrice(s, kr);
+      const wreck = kr.bldgArea > 0 ? demolitionCost(kr, s) : 0;
+      // the bound: the site's own worth a foot over the neighbour's ground cannot pay for it
+      if (best.site / cur.lotArea * kr.lotArea - price - wreck < 0) continue;
+      const merged = { ...cur, lotArea: cur.lotArea + kr.lotArea } as ParcelRecord;
+      const b = bestOn(merged, landReadAsIf(merged, s.econ).scheme);
+      if (!b) continue;
+      const surplus = b.site - best.site - price - wreck;
+      if (!(surplus > 0)) continue;
+      kids.push({ bbl: n, price: Math.round(price), surplus: Math.round(surplus) });
+      cur = merged; best = b;
+    }
+  }
+  return { ...best, winner: sc?.use ?? null, kids };
 }
 
 /** The scheme as a plan: the site's worth to this firm, less clearing it and the demolition, net of what buying it costs. */
@@ -640,6 +802,28 @@ function landGate(m: FirmMind, o?: PlanOpts): { build: boolean; bank: boolean } 
   if (m.box.land === "never") return { build: false, bank: false };
   const has = hasPlan(m, o);
   return { build: m.box.land === "to_build" && (has("redevelop") || m.build === "own_use"), bank: m.box.land === "to_bank" || has("land_bank") };
+}
+/**
+ * THE REPOSITIONING WORK ON A BUILDING (planValues' reposition plan, and the
+ * work a firm then commissions, rivals.ts repositionDeed, step 6.19): catch up
+ * the deferred maintenance (`catchUp`, dealView's), then each programme the
+ * plant can still take under its ceiling (dev.ts PROGRAMS, PROGRAM_LIFT,
+ * condCeiling), at the programmes' own prices. The programmes run one after
+ * another, as a player's do (dev.ts startProgram: one capital programme at a
+ * time), so the work takes the sum of their months [D].
+ */
+export function repositionWork(s: GameState, rec: ParcelRecord, condIdx: number, catchUp: number): { q: number; spend: number; months: number } {
+  const ceil = condCeiling(rec, s.month);
+  let q = Math.max(condIdx, Math.min(CATCHUP_TO, ceil));
+  let spend = catchUp, months = 0;
+  for (const p of PROGRAMS) {
+    const lift = PROGRAM_LIFT[p.id] ?? 0;
+    if (!(lift > 0) || q + lift > ceil + 1e-9) continue;
+    q += lift;
+    spend += programCost(rec, s, p);
+    months += p.months;
+  }
+  return { q, spend, months };
 }
 /**
  * WHICH PLANS IT CAN HAVE ON A BUILDING, asked before anything is priced: a
@@ -708,9 +892,9 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
     }
     if (g.bank) {
       // the option to wait for a builder (Titman 1985) on this firm's own rate, growth view and horizon, net of what buying the lot costs
-      const N = sellYears(s, m);
+      const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
       const v = holdValueFor(s, {
-        id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0, fileSpread: spreadAdj(r),
+        id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0, fileSpread: spreadAdj(s, r),
         own: { rate: R.r, growth: (k) => growthBelief(s, r, m, k, 0), maxT: N },
       }, rec) / (1 + closingOf(o));
       if (v > 0) {
@@ -734,7 +918,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
-  const N = sellYears(s, m);
+  const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
   const sells = N !== null;
   const years = N ?? KEEP_YEARS;
   const saleCost = streetSaleCost(1_000_000, s) / 1_000_000;
@@ -745,9 +929,9 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   // redevelop it, an occupier only to occupy it; each still holds what it
   // owns (the owner clause in `has`).
   if (holds) {
-    const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx);
+    const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);
-    const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
+    const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
     const plan: PlanKind = sells ? (has("lease_up_sell") && (empty || !has("hold")) ? "lease_up_sell" : "hold") : (empty && has("lease_up_hold") ? "lease_up_hold" : "hold");
     if (P > 0) {
       const inputs = inputsOf(R, m, N, st, { exitCap: sells ? cap * 100 : undefined });
@@ -757,23 +941,15 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
 
   // REPOSITION: catch up the deferred maintenance, then the programmes the plant can still take, and re-let at the better grade
   if (repos) {
-    const ceil = condCeiling(rec, s.month);
-    let q = Math.max(v.condIdx, Math.min(CATCHUP_TO, ceil));
-    let spend = v.catchUp;
-    for (const p of PROGRAMS) {
-      const lift = PROGRAM_LIFT[p.id] ?? 0;
-      if (!(lift > 0) || q + lift > ceil + 1e-9) continue;
-      q += lift;
-      spend += programCost(rec, s, p);
-    }
+    const { q, spend } = repositionWork(s, rec, v.condIdx, v.catchUp);
     if (q > v.condIdx + 0.05) {
       const stabNew = noiYr(rec, s.econ, condGrade(q), true, q);
       if (stabNew > v.stabPre) {
         // the empty space is let at the new grade; the let space reaches it as its leases roll
         const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + (v.roll?.flatGap ?? 0))) : 0;
-        const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: vac0 * stabNew / Math.max(1, v.stabPre) });
+        const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: m.edge.leaseRent * vac0 * stabNew / Math.max(1, v.stabPre) });
         const cap = exitCapOf(s, r, m, rec, v, q, years);
-        const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost } : { sell: false }, o);
+        const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
         if (P > 0) {
           const inputs = inputsOf(R, m, N, st, { exitCap: sells ? cap * 100 : undefined });
           out.push({ plan: "reposition", value: P, label: label("reposition", s, inputs), inputs });
@@ -824,6 +1000,31 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   return out.sort((a, b) => b.value - a.value);
 }
 
+/**
+ * A PRIVATE HOLDER'S OWN PLANS (competitor rebuild step 8, design D3): the
+ * same library a firm prices with, run on the holder's kind of money
+ * (firmMind.ts CAPITAL, mapped by holderLife.ts holderMind) and its own place
+ * in that row (its founded premium and leverage). A holder is an owner, so
+ * holding is always open to it (the owner clause), and its plans are its
+ * row's income plans and repositioning: a family or a fund that already owns
+ * a building keeps it let or puts it right; it does not buy sites or build.
+ * It reads the street's view of rents and caps (no forecast of its own, no
+ * outlook) and has no file of its own at the desk. Read only: nothing in the
+ * month calls it yet (8.03); K_h is its best plan's value.
+ */
+export interface HolderMindView { capital: FirmMind["capital"]; premiumPp: number; ltvTarget: number; ltvMax: number; plans: PlanKind[] }
+export function holderPlanValues(s: GameState, parcels: ParcelTable | undefined, holderId: string, hm: HolderMindView, rec: ParcelRecord, view?: DealView | null): PlanValue[] {
+  const row = capitalRow(hm.capital);
+  const mind: FirmMind = {
+    v: 1, capital: hm.capital, basis: row.basis, premiumPp: hm.premiumPp, ltvTarget: hm.ltvTarget, ltvMax: hm.ltvMax,
+    holdYears: null, horizon: { kind: "indefinite" }, build: "none",
+    box: { classes: null, land: "never", plans: hm.plans.slice(), worn: true },
+    edge: { buildCost: 1, leaseMonths: 1, leaseRent: 1 }, outlook: { optimism: 0, extrapolation: 0 }, people: [], foundedM: 0,
+  };
+  const r = { id: `holder:${holderId}`, name: holderId, mind, quirks: [] } as unknown as Rival;
+  return planValues(s, parcels, r, rec, view, { owner: true });
+}
+
 /** The firm's best plan for a building, or null when its mandate has none. */
 export function bestPlan(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, view?: DealView | null, o?: PlanOpts): PlanValue | null {
   return planValues(s, parcels, r, rec, view, o)[0] ?? null;
@@ -852,7 +1053,29 @@ export function firmLimit(s: GameState, parcels: ParcelTable | undefined, r: Riv
   }
   const tgt = inp.target / 100;
   const v = view ?? null;
-  const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(r)) : 0;
-  const rd = v && w > 0 ? (rdAt(v, w) + spreadAdj(r)) / 100 : tgt;
+  const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(s, r)) : 0;
+  const rd = v && w > 0 ? (rdAt(v, w) + spreadAdj(s, r)) / 100 : tgt;
   return { max: p.value, plan: p, uw: { V: p.value * (1 + closingOf(o) + pointsOf(o) * w), r: tgt, rE: tgt, rd, w, g } };
+}
+
+/**
+ * WHAT A FIRM SAYS IT IS DOING, in a line (moved from strategy.ts in step
+ * 10.25, which deleted the old thesis): its best plan on the biggest building
+ * it owns that its mandate has a plan for (floor area; dirt by its lot), or
+ * null when it owns nothing it has a plan for — the business plan it reports
+ * to its investors for the asset that matters most to them. Read-only; no
+ * draw, no hash.
+ */
+export function firmPlanLine(s: GameState, parcels: ParcelTable, r: Rival): string | null {
+  if (r.failedM !== undefined || !r.bbls.length) return null;
+  // biggest first; a deed its mandate has no plan for (bought before a change of hands) is passed over
+  const order = r.bbls.filter((b) => parcels[b])
+    .map((b) => ({ b, sf: parcels[b].bldgArea > 0 ? parcels[b].bldgArea : parcels[b].lotArea ?? 0 }))
+    .sort((x, y) => y.sf - x.sf || (x.b < y.b ? -1 : x.b > y.b ? 1 : 0));
+  for (const { b } of order) {
+    const rec = resolveRec(parcels, s, b);
+    const p = rec ? bestPlan(s, parcels, r, rec) : null;
+    if (rec && p) return `At ${rec.address ?? b}: ${p.label}`;
+  }
+  return null;
 }

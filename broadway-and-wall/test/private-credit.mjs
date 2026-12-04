@@ -167,11 +167,14 @@ check(!funded2.err, `re-fund for sell — ${funded2.err ?? "ok"}`);
 g = funded2.s;
 const n2 = g.notes.find((n) => n.privateOriginated && n.bbl === bbl);
 const debtHeld = g.rivals.find((x) => x.id === rival.id).debt;
-// Force a bid: give an opportunistic rival cash
-const buyer = (g.rivals ?? []).find((x) => x.id !== rival.id && x.failedM === undefined
-  && (x.style === "opportunistic" || x.style === "core"));
+// Force a bid: give every debt buyer cash (step 10.15: a performing note's
+// buyers are firms whose mandate buys debt, and pension/insurance accounts)
+const isPaperBuyer = (x) => { const m = E.mindOf(g, x); return m.box.plans.includes("buy_debt") || m.capital === "pension_sma"; };
+for (const x of g.rivals ?? []) if (x.id !== rival.id && x.failedM === undefined && isPaperBuyer(x)) x.cash = Math.max(x.cash, (n2?.face ?? 0) * 2);
+const bid = n2 ? E.noteBid(g, parcels, n2) : { buyer: null };
+const buyer = bid.buyer ? g.rivals.find((x) => x.name === bid.buyer) : undefined;
+check(!!buyer && isPaperBuyer(buyer), `the note's bidder is a debt buyer (${bid.buyer})`);
 if (buyer && n2) {
-  buyer.cash = Math.max(buyer.cash, n2.face * 2);
   const sold = E.sellNote(g, parcels, n2.id);
   check(!sold.err, `sell private note — ${sold.err ?? "ok"}`);
   g = sold.s;

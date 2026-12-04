@@ -56,7 +56,7 @@ for (let m = 0; m < MONTHS; m++) {
   if (deadAfter > deadBefore) {
     for (const r of g.rivals ?? []) {
       if (r.failedM !== undefined && !rivalFailM.some((x) => x.name === r.name)) {
-        rivalFailM.push({ name: r.name, style: r.style, m: r.failedM });
+        rivalFailM.push({ name: r.name, capital: r.capital, m: r.failedM });
       }
     }
   }

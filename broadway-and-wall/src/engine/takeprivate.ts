@@ -8,10 +8,12 @@
 // portfolios in this business actually change hands (a fund buys a platform, a
 // REIT is taken private, a founder with no successor sells the company).
 //
-// THE PRICE is the firm's NAV — its deeds marked as they convey, less the debt
-// against them, plus the cash in the account — with a control premium on the
-// property equity that depends on why the board is selling (see premiumFor).
-// Cash trades at par: nobody pays a premium for a dollar.
+// THE PRICE is what the firm's owners would get by not selling it to you: the
+// board asks the higher of its NAV — its deeds marked as they convey, less the
+// debt against them, plus the cash in the account — and what its book is worth
+// to it to keep, deed by deed, on the terms it would sell each building on
+// (propmarket.ts sellerTerms, from its own situation), less the debt, plus the
+// cash. Cash trades at par: nobody pays a premium for a dollar.
 //
 // WHAT TRANSFERS: every deed, each through the ordinary closing
 // (`executePurchase`), so the roll, the grade, the deposits, the per-deed
@@ -29,19 +31,18 @@
 // underlying property, and this codebase already charges the buyer of an
 // interest the stamps (jv.ts `buyoutCost`).
 //
-// NOTHING HERE DRAWS ON THE WORLD'S RANDOM STREAM. The board's private floor
-// and the unsolicited approach are both hashed off the seed, the firm and the
-// month, so a city in which the player never picks up the phone is the same
-// city whether this file exists or not.
+// NOTHING HERE DRAWS ON THE WORLD'S RANDOM STREAM. The board's number is its
+// own arithmetic, and the unsolicited approach is hashed off the seed and the
+// month (market.ts newsChance), so a city in which the player never picks up
+// the phone is the same city whether this file exists or not.
 import { NEVER_INSULTING_SHARE } from "./acquire";
 import type { ParcelTable } from "../data/types";
-import type { GameState, Rival, RivalStyle, TakePrivateRecord } from "./types";
+import type { GameState, Rival, TakePrivateRecord } from "./types";
 import { cloneState, monthLabel, mleg, rk } from "./types";
+import { closeRecord } from "./firmRecord";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
-import { assetGrade, livingRivals, marketAppetite, markRival, paramsOf, tie, transferDeed, noteDeployed } from "./rivals";
-import { observe } from "./competitorReads";
-import { sheetOf } from "./rivals";
+import { assetGrade, livingRivals, markRival, positionOf, streetSaleCost, fundCheque, tie, transferDeed, noteDeployed, ltvCeiling, spinOnEnd } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
 import { buyQuote, executePurchase } from "./actions";
 import { transferTaxRate } from "./citygov";
@@ -49,7 +50,9 @@ import { fundableNow, fundAndBook } from "./credit";
 import { isCivicLand } from "./demand";
 import { PRODUCTS, allInCostPct, productById, onIncome } from "./debt";
 import { newsChance } from "./market";
-import { BUY_CLOSING } from "./propmarket";
+import { BUY_CLOSING, sellerTerms, type SaleWhy } from "./propmarket";
+import { mindOf, sourceOf, type CapitalSource } from "./firmMind";
+import { firmLimit } from "./plans";
 
 const money = (n: number) =>
   Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1000)}K`;
@@ -57,46 +60,8 @@ const money = (n: number) =>
 /** "Pell Street Holdings'" — not "Holdings's". */
 export const poss = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 
-/** Deterministic 0..1 — the board's number must not perturb the world's RNG. */
-function hash01(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return ((h >>> 0) % 100000) / 100000;
-}
-
-/**
- * THE CONTROL PREMIUM A HEALTHY BOARD ASKS, by kind of firm, over the equity in
- * its buildings. JUDGEMENT, CALIBRATED: private real-estate platform sales and
- * REIT take-privates clear in a band from about NAV to roughly a quarter over
- * it — public REIT buyouts have priced near 0-15% over consensus NAV (the
- * headline 20-30% "premium" is over a share price that sat below NAV), and a
- * private platform with a team, a pipeline and a name adds something for the
- * going concern. Where in the band depends on what the owners give up:
- *
- *  - core / REIT: institutional books with a management platform; they sell
- *    only for a full price because their capital is patient.
- *  - foreign: trophy-seeking capital with a low hurdle; it has to be paid to
- *    leave, because its reason for owning was never the yield.
- *  - developer: the pipeline and the entitlement machine are worth something.
- *  - PE / merchant: on a clock to sell anyway — an entity exit is their exit.
- *  - opportunistic / vulture: they know what a buyer of a book pays.
- *  - slumlord: nobody pays for that franchise.
- *  - family: holds for a generation and sells the company only in trouble
- *    (see below). Its base is kept for the record; the healthy path never
- *    reaches it, because a healthy family is not for sale.
- *  - owner-user: a company's own premises, not a real estate firm at all.
- *
- * [S≠ Goodwin's REIT M&A reviews: public-target premiums averaged 16.4%
- * (median 13.3%) over 2012-2017, ~27% over 2020-22 and ~35% over 2022-23;
- * Nareit 2026: take-privates run 13+ points above public-public mergers. The
- * core/REIT/family bases sit near the old median, the PE and merchant bases
- * well under it; to reconcile.]
- */
-const BASE_PREMIUM: Record<RivalStyle, number | null> = {
-  core: 1.12, reit: 1.12, foreign: 1.15, developer: 1.10,
-  pe: 1.06, merchant: 1.05, opportunistic: 1.08, vulture: 1.08,
-  slumlord: 1.02, family: 1.20, owneruser: null,
-};
+/** The kind of money a firm runs on — its mind's, else what it was dealt as. */
+const capitalOf = (r: Rival): CapitalSource => r.mind?.capital ?? sourceOf(r);
 
 // NO SUCCESSION SITUATION. A founder aged 70+ with nobody behind them used to
 // put a healthy firm in play at an orderly-wind-down price (premium capped at
@@ -104,7 +69,7 @@ const BASE_PREMIUM: Record<RivalStyle, number | null> = {
 // age, no mortality"), so that trigger is gone and nothing replaces it: a firm
 // is put in play by the non-age reasons that already existed — arrears
 // (distressed), leverage near its ceiling or losing the leasing war
-// (strained) — or it is healthy and asks its full control premium.
+// (strained) — or it is healthy and asks what keeping its book is worth.
 export type TakePrivateSituation = "distressed" | "strained" | "healthy";
 
 export interface TakePrivateDeed {
@@ -123,7 +88,8 @@ export interface TakePrivateDeed {
 export interface TakePrivateQuote {
   firmId: string;
   name: string;
-  style: RivalStyle;
+  /** Its kind of money (the mind's capital source). */
+  capital: CapitalSource;
   available: boolean;
   /** Why the board will not take the call, or why it cannot be done. */
   why?: string;
@@ -137,21 +103,34 @@ export interface TakePrivateQuote {
   cash: number;
   propertyEquity: number;
   nav: number;
+  /**
+   * What the equity is worth to its owners to keep: Σ over the deeds of the
+   * least each would sell for on the firm's own terms (sellerTerms reserve,
+   * from its situation), less the debt, plus the cash.
+   */
+  keep: number;
+  /**
+   * The premium the ask implies over property equity (cash at par) — a
+   * measure, not an input. Reported against Goodwin's REIT M&A reviews
+   * (public-target premiums 2012-2017: median 13.3%, mean 16.4%), never
+   * targeted (test/take-private.mjs prints the distribution).
+   */
   premium: number;
-  premiumWhy: string[];
-  /** What the board asks for the equity. */
+  /** How the board got to its number. */
+  askWhy: string[];
+  /** What the board asks for the equity — and the least it takes: max(NAV, keep). */
   ask: number;
   noi: number;
   deposits: number;
 }
 
-function situationOf(r: Rival, ltv: number): { sit: TakePrivateSituation; why: string } {
+function situationOf(s: GameState, r: Rival, ltv: number): { sit: TakePrivateSituation; why: string } {
   if ((r.stressMs ?? 0) > 0) {
     return { sit: "distressed", why: `${r.name} is ${r.stressMs} month${r.stressMs === 1 ? "" : "s"} behind on debt service. The board would rather sell the company than hand the lenders the keys one building at a time.` };
   }
-  const st = paramsOf(r);
-  if (ltv > st.maxLtv * 0.92) {
-    return { sit: "strained", why: `${r.name} is at ${(ltv * 100).toFixed(0)}% leverage against a ${(st.maxLtv * 100).toFixed(0)}% ceiling — one bad year from being a forced seller, and the board knows it.` };
+  const ceiling = ltvCeiling(s, r);   // its mandate's (step 6.13)
+  if (ltv > ceiling * 0.92) {
+    return { sit: "strained", why: `${r.name} is at ${(ltv * 100).toFixed(0)}% leverage against a ${(ceiling * 100).toFixed(0)}% ceiling — one bad year from being a forced seller, and the board knows it.` };
   }
   if (r.occ !== undefined && r.mktOcc !== undefined && r.occ < r.mktOcc - 0.08) {
     return { sit: "strained", why: `${poss(r.name)} book is ${(r.occ * 100).toFixed(0)}% let against a market running ${(r.mktOcc * 100).toFixed(0)}%. They are losing the leasing war.` };
@@ -160,51 +139,15 @@ function situationOf(r: Rival, ltv: number): { sit: TakePrivateSituation; why: s
 }
 
 /**
- * THE PREMIUM OVER PROPERTY EQUITY, AND WHY.
- *
- * Situation first, because it is what decides the board's alternative:
- *  - DISTRESSED (in arrears): 0.90. `rivalAsk` quotes a stressed firm's single
- *    buildings at 0.80-0.95 of their conveyed value; selling the company whole
- *    avoids the fire sale on each deed, so the book clears near the top of that
- *    band — still under NAV, because the alternative is the lenders.
- *  - STRAINED (near its covenant, or losing the leasing war): 1.00. It can wait
- *    a little, not long.
- *  - HEALTHY: the style's base (above), plus up to 4 points for a book leasing
- *    ahead of its market (a platform that outperforms is worth paying for), plus
- *    up to ±5 points for the room: with more competing money about, the board
- *    has other buyers to call — the same appetite the tape reads.
- * Then the relationship, on the same arithmetic `rivalAsk` uses: a firm you
- * have closed with is friendlier, one you have insulted remembers.
- * Clamped to [0.85, 1.30] — a guard at the edges of the calibrated band, not a
- * rail the ordinary case rests on.
+ * HOW A SITUATION SELLS. The board prices the company on the terms it would
+ * sell each building on (propmarket.ts sellerTerms), because that is its
+ * alternative to you: in arrears it is under duress (it would take the best
+ * bid in the room), near its limits it is a forced seller (not for less than
+ * clears each loan), and healthy it sells only at what keeping is worth to it,
+ * plus the tax a sale crystallises and the cost of selling. One rulebook: the
+ * same terms rivalAsk and the fund-life package sale quote.
  */
-function premiumFor(s: GameState, r: Rival, sit: TakePrivateSituation): { premium: number; why: string[] } {
-  const why: string[] = [];
-  const base = BASE_PREMIUM[r.style] ?? 1;
-  let p: number;
-  if (sit === "distressed") { p = 0.90; why.push("in arrears: sells under NAV rather than to its lenders"); }
-  else if (sit === "strained") { p = 1.00; why.push("near its limits: sells at NAV"); }
-  else {
-    p = base;
-    const kind = r.style === "reit" ? "REIT" : r.style === "pe" ? "PE shop" : `${r.style} firm`;
-    why.push(`control premium for ${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind}: ${((base - 1) * 100).toFixed(0)}%`);
-    if (r.occ !== undefined && r.mktOcc !== undefined) {
-      const op = Math.max(-1, Math.min(1, (r.occ - r.mktOcc) / 0.05)) * 0.04;
-      if (Math.abs(op) >= 0.005) { p += op; why.push(`${op > 0 ? "leasing ahead of" : "leasing behind"} its market: ${op > 0 ? "+" : ""}${(op * 100).toFixed(0)} pts`); }
-    }
-    const room = Math.max(-0.05, Math.min(0.05, (marketAppetite(s) - 1) * 0.10));
-    if (Math.abs(room) >= 0.005) { p += room; why.push(`${room > 0 ? "other buyers in the room" : "few other buyers about"}: ${room > 0 ? "+" : ""}${(room * 100).toFixed(0)} pts`); }
-  }
-  const t = s.street?.[r.id];
-  if (t) {
-    const known = Math.min(0.03, 0.01 * t.deals) - Math.min(0.06, 0.03 * t.insults);
-    if (Math.abs(known) >= 0.005) {
-      p -= known;
-      why.push(known > 0 ? `you have traded with them: −${(known * 100).toFixed(0)} pts` : `they remember your last number: +${(-known * 100).toFixed(0)} pts`);
-    }
-  }
-  return { premium: Math.max(0.85, Math.min(1.30, p)), why };
-}
+const SALE_WHY: Record<TakePrivateSituation, SaleWhy> = { distressed: "duress", strained: "forced", healthy: "voluntary" };
 
 /** Deeds the entity deal would have to move, and anything that stops one moving. */
 function blockers(s: GameState, parcels: ParcelTable, r: Rival): string | null {
@@ -228,8 +171,11 @@ function blockers(s: GameState, parcels: ParcelTable, r: Rival): string | null {
 export function takePrivateQuote(s: GameState, parcels: ParcelTable, firmId: string): TakePrivateQuote | null {
   const r = (s.rivals ?? []).find((x) => x.id === firmId);
   if (!r) return null;
+  const m = markRival(s, parcels, r);
+  const { sit, why: situationWhy } = situationOf(s, r, m.ltv);
+  const saleWhy = SALE_WHY[sit];
   const deeds: TakePrivateDeed[] = [];
-  let gross = 0, noi = 0, deposits = 0;
+  let gross = 0, noi = 0, deposits = 0, reserve = 0;
   for (const bbl of r.bbls) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
@@ -240,7 +186,8 @@ export function takePrivateQuote(s: GameState, parcels: ParcelTable, firmId: str
     // the street table's mark instead would pay for the firm's portfolio
     // occupancy and receive each building's own roll: two answers to one
     // quantity, and a pump whichever way they differed.
-    const { value, vessel } = conveyedDeed(s, rec, bbl, false, assetGrade(r, rec));
+    const grade = assetGrade(r, rec);
+    const { value, vessel } = conveyedDeed(s, rec, bbl, false, grade);
     const dn = land ? 0 : Math.round(holdingNOIYr(rec, s.econ, vessel, s.month));
     const dep = depositsOn(vessel);
     deeds.push({
@@ -248,29 +195,44 @@ export function takePrivateQuote(s: GameState, parcels: ParcelTable, firmId: str
       value: Math.round(value), noi: dn, occ: land ? 0 : heldOccupancy(rec, s.econ, vessel), deposits: dep,
     });
     gross += Math.round(value); noi += dn; deposits += dep;
+    // the least this building would sell for on the firm's own terms, at the
+    // same mark the deed conveys at (rivalAsk reads the same two numbers)
+    reserve += sellerTerms(s, parcels, r, rec, bbl, Math.max(1, value), saleWhy, grade).reserve;
   }
   deeds.sort((a, b) => b.value - a.value);
-  const m = markRival(s, parcels, r);
   const debt = Math.max(0, Math.round(r.debt));
   const cash = Math.round(r.cash);
   const propertyEquity = gross - debt;
-  const { sit, why: situationWhy } = situationOf(r, m.ltv);
-  const { premium, why: premiumWhy } = premiumFor(s, r, sit);
-  const ask = Math.round((Math.max(0, propertyEquity) * premium + cash) / 1000) * 1000;
+  const nav = propertyEquity + cash;
+  // THE ASK: the higher of the NAV (what the book lists at, deed by deed, at
+  // its marks — the floor every situation shares; portfoliosale.ts lists a
+  // package at the higher of its gross and its reserve the same way) and the
+  // keep value of the equity. The firm's cash is in both: it comes across.
+  const keep = reserve - debt + cash;
+  const ask = Math.round(Math.max(nav, keep) / 1000) * 1000;
+  const premium = propertyEquity > 0 ? (ask - cash) / propertyEquity : 1;
+  const askWhy: string[] = [];
+  const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
+  if (keep > nav && propertyEquity > 0) {
+    askWhy.push(`keeping the buildings is worth ${money(reserve)} to it — its own plans for them, the tax a sale would crystallise and the cost of selling — ${pct(premium - 1)} over the equity at the marks`);
+  } else if (sit === "distressed") {
+    askWhy.push("in arrears: it would take the best bid for each building, but not less for the company than its buildings list at");
+  } else if (sit === "strained") {
+    askWhy.push("near its limits: it must sell, and sells at NAV — the marks less the debt, plus the cash");
+  } else {
+    askWhy.push("its own plans for the buildings are worth no more than their marks: it sells at NAV");
+  }
   const q: TakePrivateQuote = {
-    firmId: r.id, name: r.name, style: r.style, available: true,
+    firmId: r.id, name: r.name, capital: capitalOf(r), available: true,
     situation: sit, situationWhy, deeds, gross, bookMark: Math.round(m.aum), debt, cash,
-    propertyEquity, nav: propertyEquity + cash, premium, premiumWhy, ask, noi, deposits,
+    propertyEquity, nav, keep, premium, askWhy, ask, noi, deposits,
   };
   const no = (why: string) => { q.available = false; q.why = why; return q; };
   if (r.failedM !== undefined) return no(r.takenPrivateM !== undefined ? "You already own this firm." : `${r.name} is gone. What is left is the receiver's.`);
   if (!deeds.length) return no(`${r.name} owns nothing. There is no book to buy.`);
-  if (BASE_PREMIUM[r.style] === null) return no(`${r.name} is a company that owns its own premises, not a real estate firm. There is no book for sale — only a business you do not want.`);
-  // A FAMILY SELLS THE COMPANY ONLY IN TROUBLE. It used to sell at succession
-  // too; with no ages and no deaths, distress is the one remaining reason.
-  if (r.style === "family" && sit !== "distressed") {
-    return no(`${r.name} has held for two generations and is not for sale. Families sell the company when they are in trouble, and they are not.`);
-  }
+  // AN OWNER-USER'S BUILDINGS ARE ITS PREMISES: what it built or bought, it
+  // occupies. There is no real estate firm to sell — only a business.
+  if (q.capital === "owner_user") return no(`${r.name} is a company that owns its own premises, not a real estate firm. There is no book for sale — only a business you do not want.`);
   if (propertyEquity <= 0) {
     return no(`${poss(r.name)} buildings no longer cover their paper. The equity is worth nothing and the board cannot sell what the lenders own — that conversation is with the receiver.`);
   }
@@ -459,6 +421,8 @@ function runClose(
   mleg(cur, rk(r), "line", -(r.lineBal ?? 0), "repay", `bank:${r.lineBank ?? "?"}`);
   r.lineBal = 0;
   r.debt = 0;
+  closeRecord(cur, r, r.cash, "takenPrivate");
+  spinOnEnd(cur, r);
   mleg(cur, rk(r), "cash", -r.cash, "windUp", "x:lp");
   r.cash = 0;
   mleg(cur, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp");
@@ -476,7 +440,7 @@ function runClose(
   // epilogue's scheduling draw is never taken either.
   r.epilogueM = -1;
   const rec: TakePrivateRecord = {
-    m: cur.month, firmId: q.firmId, name: q.name, style: q.style, deeds: q.deeds.length,
+    m: cur.month, firmId: q.firmId, name: q.name, capital: q.capital, deeds: q.deeds.length,
     gross: q.gross, debtRetired: q.debt, cashAcquired: q.cash, nav: q.nav, premium: terms.premium,
     equityPrice: px, realEstatePrice, closingCosts: closing,
     transferTax: tt, newLoans: loans, situation: q.situation,
@@ -508,20 +472,12 @@ export function takePrivateTerms(
 }
 
 /**
- * THE BOARD'S FLOOR — private, like every seller's. Two to six points under
- * the premium it asked, hashed off the seed, the firm and the year so asking
- * twice in a month gets the same answer and the world's RNG is untouched.
- */
-function boardFloor(s: GameState, q: TakePrivateQuote): number {
-  const slack = 0.02 + 0.04 * hash01(`${s.seed}:${q.firmId}:${Math.floor(s.month / 12)}:tp`);
-  const prem = Math.max(0.80, q.premium - slack);
-  return Math.round(Math.max(0, q.propertyEquity) * prem + q.cash);
-}
-
-/**
  * MAKE THE OFFER. At or over the ask the board takes the ask. Under it, the
- * board takes your number if it clears its private floor; otherwise it says no
- * and will not take the call for a year — two if the number was an insult.
+ * board says no and will not take the call for a year — two if the number was
+ * an insult. The ask IS its floor: it is built from the least each building
+ * would sell for and the NAV, so there is nothing under it the board would
+ * rather have than its alternative (the hashed two-to-six-point slack it used
+ * to keep under the ask is gone).
  * The money is checked BEFORE the board is asked, as `buyListing` does: an
  * offer you could not fund is not an offer.
  */
@@ -544,12 +500,11 @@ export function offerTakePrivate(
         : done.err,
     };
   }
-  const floor = boardFloor(s, q);
-  if (struck < floor) {
+  if (struck < q.ask) {
     const next = cloneState(s);
     next.takePrivate ??= {};
     // (never within ten per cent of the board's own ask: acquire.ts NEVER_INSULTING_SHARE)
-    const insult = struck < floor * 0.9 && struck < q.ask * NEVER_INSULTING_SHARE;
+    const insult = struck < q.ask * NEVER_INSULTING_SHARE;
     (next.takePrivate.cool ??= {})[firmId] = next.month + (insult ? 24 : 12);
     if (insult) tie(next, firmId).insults++;
     if (next.takePrivate.offer?.firmId === firmId) delete next.takePrivate.offer;
@@ -590,7 +545,7 @@ export function tickTakePrivateApproach(s: GameState, parcels: ParcelTable) {
   if (Object.keys(s.holdings).length < 2) return;
   let best: { r: Rival; q: TakePrivateQuote } | null = null;
   for (const r of livingRivals(s)) {
-    if (r.bbls.length < 2 || BASE_PREMIUM[r.style] === null) continue;
+    if (r.bbls.length < 2 || capitalOf(r) === "owner_user") continue;
     if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) continue;
     const cool = tp?.cool?.[r.id];
     if (cool !== undefined && s.month < cool) continue;
@@ -623,7 +578,7 @@ export function tickTakePrivateApproach(s: GameState, parcels: ParcelTable) {
 //
 // COMPETITORS_PLAN.md §3.1 #25. A raider buys a weakened competitor WHOLE, on
 // the same quote the take-private desk gives you: the board's own ask for
-// the equity (property equity at its situation's premium, plus the cash),
+// the equity (the higher of its NAV and its keep value, cash included),
 // and nothing the player is not also offered. The difference is the paper.
 // The player's closing repays it at par and writes new loans; a raider with
 // no appetite for that ASSUMES it — the lender's consent and a fee of 1% of
@@ -632,35 +587,74 @@ export function tickTakePrivateApproach(s: GameState, parcels: ParcelTable) {
 // are the 2% the street pays on any purchase. The target's owners are paid
 // out and the name comes off the street.
 //
+// WHO RAIDS, AND WHAT IT PAYS (step 10.12b): no trait sheet and no raider
+// profile — the same tests a buyer of a company would run on itself:
+//   · its mandate buys control through the capital structure (box.plans has
+//     buy_debt: the opportunity fund's loan-to-own and distressed-control
+//     business, firmMind.ts CAPITAL);
+//   · it can fund the cheque: deployable (positionOf) covers the price less
+//     the target's cash, plus the fees;
+//   · the company is worth the price TO IT: Σ its own number on each deed
+//     (plans.ts firmLimit; a deed its mandate has no plan for counts at what
+//     it would net on resale), less the target's debt, plus its cash, less
+//     the fees, at least the ask;
+//   · the combined book stays inside its own leverage ceiling (mind.ltvMax).
+// It values targets in cheap-score order (equity per dollar of ask, a board
+// in arrears first) and only as many as its team can look at in a month
+// (teamOf L, the same look budget as for buildings); the one with the most to
+// gain over the ask wins, ties by id. Fees stay 1% of the debt assumed (the
+// lender's assumption charge) and 2% of gross (the street's closing) [S~].
+//
 // Once a year, mid-year; a raider looks at most once, and only when it has
 // bought no building in the past year. No RNG stream is touched, so a raid
 // cannot re-roll anything it did not cause.
 
 export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
   if (s.month % 12 !== 6) return;
+  // firmLimit on a deed, once per raider and deed this month
+  const limits = new Map<string, number>();
+  const worthTo = (raider: Rival, d: TakePrivateDeed): number => {
+    const k = `${raider.id}|${d.bbl}|${s.month}`;
+    let v = limits.get(k);
+    if (v === undefined) {
+      const rec = resolveRec(parcels, s, d.bbl);
+      const lim = rec ? firmLimit(s, parcels, raider, rec) : null;
+      v = lim ? lim.max : d.value - streetSaleCost(d.value, s);
+      limits.set(k, v);
+    }
+    return v;
+  };
   for (const raider of livingRivals(s)) {
-    const sh = raider.sheet;
-    if (!sh || raider.stressMs) continue;
-    const raids = raider.profile === "raider" || (sh.capacity >= 85 && sh.reach >= 75 && sh.distress >= 60);
-    if (!raids) continue;
+    if (raider.builderProf || raider.stressMs) continue;
+    const mind = mindOf(s, raider);
+    if (!mind.box.plans.includes("buy_debt")) continue;
     // A RAIDER TURNS TO CORPORATE M&A WHEN THE TAPE HAS NOT FED IT. No die: a
     // desk that took a deed in the last twelve months is busy with buildings;
     // one that has not looks for a whole company instead.
     if (Object.values(raider.heldSince ?? {}).some((m) => s.month - m < 12)) continue;
+    const pos = positionOf(s, parcels, raider);
     const rm = markRival(s, parcels, raider);
-    let pick: { q: TakePrivateQuote; t: Rival; score: number } | null = null;
+    const cands: { q: TakePrivateQuote; t: Rival; score: number }[] = [];
     for (const t of livingRivals(s)) {
       if (t === raider) continue;
       const q = takePrivateQuote(s, parcels, t.id);
       if (!q?.available || q.ask <= 0) continue;
+      cands.push({ q, t, score: (q.situation === "distressed" ? 2 : 1) * Math.max(0, q.propertyEquity) / q.ask });
+    }
+    cands.sort((x, y) => y.score - x.score || (x.t.id < y.t.id ? -1 : x.t.id > y.t.id ? 1 : 0));
+    let pick: { q: TakePrivateQuote; t: Rival; gain: number } | null = null;
+    for (const c of cands.slice(0, Math.max(1, pos.team.L))) {
+      const { q } = c;
       const fees = Math.round(q.debt * 0.01 + q.gross * 0.02);
-      if (q.ask - q.cash + fees > raider.cash * 0.9) continue;
+      if (pos.deployable < q.ask - q.cash + fees) continue;
       const debtAfter = raider.debt + q.debt;
       const aumAfter = rm.aum + q.bookMark;
-      if (aumAfter <= 0 || debtAfter / aumAfter > paramsOf(raider).maxLtv) continue;
-      // Cheapest equity per dollar of property, and a board in trouble first.
-      const score = (q.situation === "distressed" ? 2 : 1) * Math.max(0, q.propertyEquity) / q.ask;
-      if (!pick || score > pick.score) pick = { q, t, score };
+      if (aumAfter <= 0 || debtAfter / aumAfter > mind.ltvMax) continue;
+      let worth = 0;
+      for (const d of q.deeds) worth += worthTo(raider, d);
+      const gain = worth - q.debt + q.cash - fees - q.ask;
+      if (gain < 0) continue;
+      if (!pick || gain > pick.gain) pick = { q, t: c.t, gain };
     }
     if (!pick) continue;
     const { q, t } = pick;
@@ -681,9 +675,14 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     }
     for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0, false);
     syncDebt(s, raider);
+    // the price less the cash that comes across, and the fees, out of its account, its partners' money and its line
+    fundCheque(s, parcels, raider, q.ask + fees - q.cash);
     raider.cash += q.cash - q.ask - fees;
     mleg(s, rk(raider), "cash", q.cash, "takeover", rk(t));
     mleg(s, rk(raider), "cash", -q.ask, "takeoverPrice", "x:lp");
+    // The target's partners get the price; to the raider it is a purchase, not a flow (step 9 §1.4).
+    closeRecord(s, t, q.ask, "takeover");
+    spinOnEnd(s, t);
     mleg(s, rk(raider), "cash", -fees, "closing", "x:costs");
     mleg(s, rk(t), "cash", -t.cash, "takeover", rk(raider));
     mleg(s, rk(t), "uncalled", -(t.uncalled ?? 0), "release", "x:lp");
@@ -697,8 +696,6 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
     t.endReason = "absorbed";
     t.takenOverBy = raider.id;
     t.epilogueM = -1;
-    // A takeover is public: what it paid says how the raider prices.
-    observe(s, raider, sheetOf(raider), ["discipline", "leverage", "distress"], 0.12);
     s.news.unshift({
       q: s.month, kind: "event",
       text: `${raider.name} has bought ${t.name} outright — ${q.deeds.length} building${q.deeds.length === 1 ? "" : "s"} marked at ${money(q.gross)}, `

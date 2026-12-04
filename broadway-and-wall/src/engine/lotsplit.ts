@@ -60,7 +60,7 @@ import { fundCashNeed } from "./credit";
 import { prepayPenalty } from "./debt";
 import { recastPayment } from "./amortize";
 import { RELEASE_PREMIUM } from "./facility";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { money } from "./money";
 import { bumpTable } from "./tableVersion";
 import { type SplitCut } from "./lotsplitGeom";

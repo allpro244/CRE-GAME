@@ -52,7 +52,7 @@ const tiersOk = E.CBP_TIERS.length === TIERS.length && E.CBP_TIERS.every((t, i) 
   return Math.abs(mean / TIERS[i][0] - 1) < 0.005 && Math.abs(E.cbpRate(mean) - TIERS[i][1]) < 1e-9;
 });
 check(tiersOk, "the eight CBP tiers: mean population and rate per 100k as the design's table");
-check((100 * E.SYNDICATOR_SHARE).toFixed(2) === "3.21", `syndicators' share of the stock: ${(100 * E.SYNDICATOR_SHARE).toFixed(2)}% (design 3.21%; low end ${(100 * E.syndicatorShare(E.FORM_D_2025.medianSoldM)).toFixed(2)}%)`);
+check((100 * E.syndicatorShare()).toFixed(2) === "3.21", `syndicators' share of the stock: ${(100 * E.syndicatorShare()).toFixed(2)}% (design 3.21%; low end ${(100 * E.syndicatorShare(E.FORM_D_2025.medianSoldM)).toFixed(2)}%)`);
 
 // ---- four deeds worked by hand from the design's tables (to 6 places)
 const HAND = [
@@ -102,14 +102,14 @@ for (const b of c.bbls) {
 const T = E.townTarget(deeds, g.econ.population, E.dollarLevel(g.econ));
 check(T.rows.every((r) => near1(r.s)), `town: every deed's shares sum to 1 (${T.rows.length} deeds)`);
 const firm = E.FIRM_KINDS.reduce((a, k) => a + T.value[k], 0);
-check(Math.abs(T.value.syndicator - E.SYNDICATOR_SHARE * T.stock) < 1e-6 * T.stock,
+check(Math.abs(T.value.syndicator - E.syndicatorShare() * T.stock) < 1e-6 * T.stock,
   `town: syndicators hold ${(100 * T.value.syndicator / T.stock).toFixed(2)}% of the stock (firms ${(100 * firm / T.stock).toFixed(1)}%)`);
 
 const w = Object.fromEntries(E.FIRM_KINDS.map((k) => [k, T.deeds[k]]));
 let sums = true;
 for (let n = 0; n <= 150; n++) { const s = E.apportion(n, w); if (Object.values(s).reduce((a, x) => a + x, 0) !== n) sums = false; }
 check(sums, "largest-remainder seats sum to the count, for 0 to 150 seats");
-const N = E.cbpFirms(g.econ.population, E.builderTarget(E.openingTrade(g.econ)));
+const N = E.cbpFirms(g.econ.population, g.builderFirms ? E.openingBuilders(g.econ) : 0);
 const seats = E.apportion(N, w);
 const SEATS = { reit_listed: 2, reit_nontraded: 0, pension_sma: 2, core_open_end: 1, value_add_fund: 1, cross_border: 0, syndicator: 2, private_operator: 7 };
 check(N === 15 && E.FIRM_KINDS.every((k) => seats[k] === SEATS[k]),
@@ -156,6 +156,41 @@ check(kworst <= 1, `each kind within one deed of its share of the firms' ${firmR
 const again = E.dealDeeds([...T.rows].reverse(), seats);
 check(T.rows.every((r) => again[r.id] === dealt[r.id]), "the deal does not depend on the order the deeds come in");
 check(!E.FIRM_KINDS.some((k) => !seats[k] && Object.values(dealt).includes(k)), "no deed goes to a kind without a seat");
+
+// ---- the setup page (step 2b PR5): rivals.ts competitorOpeningRange reads the measured table
+console.log("\nthe setup page:");
+const SZ = { hamlet: 6, town: 15, city: 29, metro: 55, giant: 90 };
+for (const [sz, n] of Object.entries(SZ)) {
+  const cr = E.competitorOpeningRange(sz), rich = E.competitorOpeningRange(sz, "standard", "vhigh");
+  const sum = cr.mix.reduce((a, m) => a + m.pct, 0), seatsOf = cr.mix.reduce((a, m) => a + m.seats, 0);
+  check(cr.firms === n && seatsOf === n, `${sz}: ${cr.firms} firms, ${seatsOf} seats in the mix (want ${n})`);
+  check(Math.abs(sum - 100) < 0.5, `${sz}: the mix sums to ${sum.toFixed(1)}%`);
+  check(cr.lo > 0 && cr.lo <= cr.typical && cr.typical <= cr.hi, `${sz}: a rival brings ${cr.lo}–${cr.hi}, typical ${cr.typical}`);
+  check(rich.firms === cr.firms && JSON.stringify(rich.mix) === JSON.stringify(cr.mix) && rich.lo === cr.lo && rich.hi > cr.hi,
+    `${sz}: the rivals' money moves the dry powder only (hi ${cr.hi} → ${rich.hi}; count, mix and lo unchanged)`);
+  check(cr.rankOf(0) === n + 1 && cr.rankOf(1e12) === 1, `${sz}: no money ranks last, all of it first`);
+  const pre = E.competitorOpeningRange(sz, "prefunds");
+  check(!pre.mix.some((m) => m.kind === "value_add_fund" || m.kind === "opportunity_fund"), `${sz}: before the opportunity funds, none are seated`);
+}
+check(E.competitorOpeningRange("no-such-size").firms === SZ.city, "a size the table does not name reads the measured size nearest it (the standard island: city)");
+const OF = JSON.parse((await import("node:fs")).readFileSync(new URL("../src/data/openingFirms.json", import.meta.url), "utf8"));
+for (const sz of Object.keys(SZ)) check(E.cbpFirms(OF[sz].pop, OF[sz].builders0) === SZ[sz], `${sz}: the table's count is cbpFirms at its population and builders (${OF[sz].pop}, ${OF[sz].builders0})`);
+
+// ---- the register (step 8 8.23): owners.ts registerMix is the holders' shares of this town's deeds
+console.log("\nthe register:");
+{
+  const mix = E.registerMix(g, c.parcels);
+  for (const t of ["major", "middle", "small"]) {
+    const sum = mix[t].reduce((a, x) => a + x, 0);
+    check(Math.abs(sum - 1) < 1e-4 && mix[t].every((x) => x >= 0), `${t}: the kinds sum to 1 (${mix[t].map((x) => (100 * x).toFixed(1)).join(" / ")} institution / local / estate / partnership)`);
+    check(mix[t][0] >= E.NP * 0.9, `${t}: nonprofits hold ${(100 * mix[t][0]).toFixed(1)}% of the register's deeds`);
+  }
+  const ih = E.inheritedShare();
+  check(ih > 0.1 && ih < 0.6, `heirs hold ${(100 * ih).toFixed(1)}% of individuals' buildings (a death against a sale)`);
+  const kinds = new Set(E.buildRegister(c.parcels, 7919, mix).map((h) => h.kind));
+  check(!kinds.has("developer"), "the register opens with no developer holders (builders are firms)");
+  check(JSON.stringify(E.registerMix(g, c.parcels)) === JSON.stringify(mix), "the mix is a pure read of the state");
+}
 
 console.log(fail ? `\ntown-mix: ${fail} FAILED` : "\ntown-mix: ok");
 process.exit(fail ? 1 : 0);

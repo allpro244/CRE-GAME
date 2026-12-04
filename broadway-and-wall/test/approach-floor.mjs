@@ -12,7 +12,10 @@
 //      of yours on these deeds, so nothing on top);
 //   2. an owner who quotes opens over it by its room, never under it;
 //   3. a blind bid a thousand under the floor is not taken; one at it is;
-//   4. a firm on the deed keeps its own reading (firm parity is PR12).
+//   4. a firm on the deed takes every call and names its own floor (step 10
+//      10.11b): sellerTerms' reserve, as it lists and answers a firm's call,
+//      with no style coin and no style premium; its opinion of value is as
+//      old as its own mark (10.11a), so it names a number.
 //
 // The floor is draw-free (holderFloor.ts is on rng-discipline's RNG_FREE
 // list), so (1) is also the proof that no draw decides the number.
@@ -84,17 +87,37 @@ check(opened === quoted, `an owner who quotes opens at or over its floor (${open
 check(tried === 0 || underRefused === tried, `a blind bid a thousand under the floor is not taken (${underRefused}/${tried})`);
 check(tried === 0 || atTaken === tried, `a blind bid at the floor is taken (${atTaken}/${tried})`);
 
-// a firm on the deed keeps its own reading until firm parity (PR12): it takes
-// the call or refuses it as before, and nothing here errors
+// a firm on the deed answers every call with its own floor (step 10.11b)
 {
   const firmDeeds = bbls.filter((b) => E.ownerOf(g, b) && !g.listings.some((l) => l.bbl === b)).slice(0, 40);
-  let answered = 0, refused = 0;
+  let answered = 0, refused = 0, named = 0, marked = 0, exactF = 0;
+  const off = [];
   for (const bbl of firmDeeds) {
+    const owner = E.ownerOf(g, bbl);
+    // marked at the month's appraisal (appraiseBooks), or bought after it this
+    // month, when the price it just paid is its mark until the next tick
+    if (owner?.marks?.[bbl] || (g.comps ?? []).some((c) => c.bbl === bbl && c.m === g.month && c.buyer === owner?.name)) marked++;
     const r = E.approachOwner(g, parcels, adjacency, bbl);
     if (r.refused) refused++;
-    else if (!r.err && r.s.approaches[bbl]?.reserve !== undefined) answered++;
+    else if (!r.err && r.s.approaches[bbl]?.reserve !== undefined) {
+      answered++;
+      const a = r.s.approaches[bbl];
+      if (a.ask !== undefined) named++;
+      const rec = E.resolveRec(parcels, g, bbl);
+      const c = JSON.parse(JSON.stringify(g));
+      const o = E.ownerOf(c, bbl), st = (o.stressMs ?? 0) > 4, gr = E.gradeOf(c, rec);
+      const t = E.sellerTerms(c, parcels, o, rec, bbl, Math.max(1, E.assetValue(rec, c.econ, gr)), st ? "duress" : "voluntary", gr);
+      const F = st ? Math.max(t.reserve, Math.min(t.ask, t.inUse)) : t.reserve;
+      const pressure = E.assemblagePressure(c, adjacency, bbl);
+      const want = Math.round(F * (1 + 0.22 * pressure + 0.55 * pressure ** 3) / 1000) * 1000;
+      if (a.reserve === want) exactF++; else off.push(`${bbl} ${a.reserve} vs ${want}`);
+    }
   }
-  check(firmDeeds.length === 0 || answered + refused === firmDeeds.length, `firm-held deeds answer on their own reading (${answered} quoted or took offers, ${refused} refused, of ${firmDeeds.length})`);
+  check(refused === 0, `no firm tosses a coin over the call (${refused} refused of ${firmDeeds.length})`);
+  check(answered === firmDeeds.length, `every firm-held deed answers (${answered}/${firmDeeds.length})`);
+  check(exactF === answered, `its number is its own floor (sellerTerms) to the dollar (${exactF}/${answered})${off.length ? ": " + off.slice(0, 3).join("; ") : ""}`);
+  check(marked === firmDeeds.length, `every firm-held deed carries the firm's mark (${marked}/${firmDeeds.length})`);
+  check(named === answered, `every firm that takes the call names a number off its mark (${named}/${answered})`);
 }
 
 console.log(bad ? `\napproach-floor: ${bad} FAILED` : "\napproach-floor: all clear");

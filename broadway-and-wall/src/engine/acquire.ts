@@ -23,121 +23,63 @@ import { resolveRec, marketAppraisal } from "./value";
 import { ownerOf, gradeOf } from "./rivals";
 import { describeFirm } from "./firm";
 import { holderOf, coldOnDeed, coldRefuseMsg } from "./owners";
-import { payrollGrowth12 } from "./market";
+import { firmSellerKind } from "./ownership";
 import { executePurchase } from "./actions";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
-import { bidRound, landBidRound, listingReserve } from "./propmarket";
+import { credibilityKSums } from "./credibility";
+import { listingReserve } from "./propmarket";
+import { firmOffersOn, standingTop } from "./firmDeals";
 import { askAt, negId, postOffer, sellerAnswer, sellerTarget, sellerWalkAway, standing, tickUp } from "./negotiation";
 import type { SellerBook, StandingBid } from "./negotiation";
 
 const clone = (s: GameState): GameState => cloneState(s);
 
 /**
- * Who is on the other side, and what they actually want.
- *
- *   certainty — how much they will discount for a clean, fast, unconditional
- *               close. An estate is desperate for it; a fund does not care.
- *   floor     — the share of appraised value below which they simply refuse.
- *   patience  — how far they will let a retrade go before telling you to leave.
- *   dawdle    — the chance in any month that they hold everything up.
+ * WHO IS ON THE OTHER SIDE, IN WORDS (step 10.24b). `label` names the kind of
+ * seller, `blurb` is written for the far side of a table, and `holds` is what
+ * a broker tells you before there is a deal to discuss. Nothing here prices
+ * anything: what a seller takes is its own floor (listingReserve: a firm's
+ * terms, a holder's floor, a lender's recovery) and its clock is its listing's
+ * (negotiation.ts). The table used to carry a floor, a certainty discount, a
+ * patience and a dawdle coin per kind, a +0.02 lift (RESERVE_KIND_LIFT) and a
+ * cycle shift (phaseShift) that drew a "typical close" band [none sourced].
  */
-// WHAT THEY WILL ACTUALLY TAKE, as a share of the ask.
-//
-// These floors were four to twenty per cent under the asking price, which made
-// the negotiation a formality: open at ninety-two and almost everybody said
-// yes, on almost every building, in almost every market. A real seller with a
-// building anybody else wants does not take eight per cent off because you
-// asked once. Every floor moved up between five and ten points, and the
-// institution — a committee with a number and no reason to like you — now
-// barely moves at all. The receiver is still the cheapest money in town at
-// eighty cents, because that is what a receiver is for.
-// AND WHAT THEY LOOK LIKE WHEN THEY ARE NOT SELLING.
-//
-// `blurb` is written for the far side of a table, which assumes there is a
-// table. Most of this city is not on the market and never will be, and the
-// record still has to answer the first question anybody asks about a building
-// they want: who has it. `holds` is that answer — what a broker tells you
-// before there is a deal to discuss, and, because the same six archetypes
-// carry the floors below, the first honest read on how hard the door will be.
-const SELLERS: Record<SellerKind, {
-  label: string; blurb: string; holds: string; certainty: number; floor: number; patience: number; dawdle: number;
-}> = {
+const SELLER_TEXT: Record<SellerKind, { label: string; blurb: string; holds: string }> = {
   estate: {
-    label: "an estate", certainty: 0.055, floor: 0.87, patience: 0.75, dawdle: 0.06,
+    label: "an estate",
     blurb: "Executors, three heirs and a deadline. They want it done more than they want the last dollar.",
     holds: "It sits in an estate — executors, heirs, and a clock nobody in the family controls. That is the easiest door in this town to get open.",
   },
   institution: {
-    label: "an institutional owner", certainty: 0.012, floor: 0.98, patience: 0.25, dawdle: 0.02,
+    label: "an institutional owner",
     blurb: "A fund rebalancing out of the sector. They have a committee, a number, and no reason to like you.",
     holds: "An institution holds it inside a fund. There is a committee, a mandate and a hold period, and none of the three has heard of you.",
   },
   partnership: {
-    label: "a partnership in dispute", certainty: 0.04, floor: 0.90, patience: 0.55, dawdle: 0.16,
+    label: "a partnership in dispute",
     blurb: "Two partners who no longer speak. Everything takes twice as long and nobody can say yes quickly.",
     holds: "It belongs to a partnership that no longer speaks. Nothing here gets agreed once — it has to be agreed twice, by people who will not be in the same room.",
   },
   developer: {
-    label: "a developer taking profits", certainty: 0.03, floor: 0.93, patience: 0.4, dawdle: 0.04,
+    label: "a developer taking profits",
     blurb: "They built it, they leased it, and they are recycling the equity into the next one.",
     holds: "Whoever built it still owns it. They sell when the profit is banked and the next site is under contract, which makes the timing theirs and not yours.",
   },
   local: {
-    label: "a local family owner", certainty: 0.035, floor: 0.92, patience: 0.6, dawdle: 0.08,
+    label: "a local family owner",
     blurb: "They have owned it since before you were born and they are in no hurry, but they are reasonable.",
     holds: "The same family has had it for decades. They will take your call and they will not be hurried — nobody here has to sell anything.",
   },
   lender: {
-    label: "a lender's receiver", certainty: 0.07, floor: 0.80, patience: 0.85, dawdle: 0.05,
+    label: "a lender's receiver",
     blurb: "A special servicer clearing a book. They will take a haircut to be rid of it and they will not warrant a thing.",
     holds: "A servicer is holding the file for a lender who wants it off the book. It will be sold, and it will be sold to whoever makes it easy.",
   },
 };
 
-export const sellerProfile = (k: SellerKind) => SELLERS[k];
-
-/**
- * THE TAPE AND THE DESK READ THE SAME FLOORS.
- *
- * `bidOdds` used one citywide mid (0.94 of ask) for every seller. The desk
- * already knew an estate sits at 0.87 and an institution at 0.98 — so the
- * same person accepted at 94% of ask as a coin flip on the tape and refused
- * it across the table. One quantity, two answers.
- *
- * +0.02 keeps a local (floor 0.92) on the 0.94 coin-flip commercial
- * sale-to-list is calibrated on. Kind moves the centre; distress still
- * notches it. Phase, street appetite and relationship stay on `bidOdds` —
- * they are this month, not this person.
- */
-export const RESERVE_KIND_LIFT = 0.02;
-
-export function reserveMidOf(
-  kind: SellerKind,
-  opts?: { distress?: boolean; lenderSale?: boolean },
-): number {
-  const motivated = opts?.distress ? (opts.lenderSale ? -0.10 : -0.075) : 0;
-  return Math.max(0.70, Math.min(1.06, SELLERS[kind].floor + RESERVE_KIND_LIFT + motivated));
-}
-
-/** The cycle's shift on every seller's reservation — one number for the tape and the negotiation. */
-export function phaseShift(s: GameState): number {
-  return Math.max(-0.035, Math.min(0.025, 1.75 * payrollGrowth12(s.econ)));
-}
-
-/** Typical close as a share of ask — kind + distress, not this month's cycle. */
-export function closingBand(
-  kind: SellerKind,
-  opts?: { distress?: boolean; lenderSale?: boolean },
-): { lo: number; hi: number; mid: number } {
-  const mid = reserveMidOf(kind, opts);
-  const sd = opts?.distress ? (opts.lenderSale ? 0.075 : 0.060) : 0.035;
-  return {
-    mid,
-    lo: Math.max(0.70, mid - 1.5 * sd),
-    hi: Math.min(1.08, mid + sd),
-  };
-}
+/** The words for a kind of seller (no numbers: step 10.24b). */
+export const sellerText = (k: SellerKind) => SELLER_TEXT[k];
 
 /**
  * WHO HOLDS THE NINE BUILDINGS IN TEN THAT BELONG TO NOBODY YOU HAVE HEARD OF.
@@ -203,7 +145,7 @@ export function sellerOf(s: GameState, parcels: ParcelTable, bbl: string): { kin
     const li0 = s.listings.find((l) => l.bbl === bbl), loan = s.cityLoans?.[bbl];
     const shortSale = !!(li0 && loan && loan.obligorId === rival.id && li0.reserve !== undefined && li0.reserve < loan.balance);
     return {
-      kind: (rival.stressMs && rival.stressMs > 4) || shortSale ? "lender" : rival.style === "family" ? "local" : rival.style === "developer" ? "developer" : "institution",
+      kind: (rival.stressMs && rival.stressMs > 4) || shortSale ? "lender" : firmSellerKind(rival),
       name: rival.name,
     };
   }
@@ -213,7 +155,11 @@ export function sellerOf(s: GameState, parcels: ParcelTable, bbl: string): { kin
   let h = 2166136261;
   for (const ch of bbl) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
   const r = ((h >>> 0) % 1000) / 1000;
-  if (li?.distress) return { kind: r < 0.45 ? "lender" : r < 0.8 ? "estate" : "partnership", name: SELLERS[r < 0.45 ? "lender" : r < 0.8 ? "estate" : "partnership"].label };
+  // A LENDER'S SALE IS THE LENDER'S (step 10.24b): a receiver's listing, or
+  // one on a loan's basis, is sold by whoever holds the paper. Any other
+  // distressed listing is its holder's, read off the register below. It was a
+  // hash between lender, estate and partnership on every distressed listing.
+  if (li?.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis)) return { kind: "lender", name: SELLER_TEXT.lender.label };
   // AND THE NINE BUILDINGS IN TEN HAVE NAMES NOW. `anonymousOwner` derived a
   // correct archetype off the record and left it anonymous, so the fifty
   // biggest buildings in town were owned by fifty copies of the same sentence.
@@ -231,7 +177,7 @@ export function sellerOf(s: GameState, parcels: ParcelTable, bbl: string): { kin
   // building starts printing "a local family owner" with nobody attached,
   // this is the line that is firing and something upstream has broken.
   const kind = anonymousOwner(resolveRec(parcels, s, bbl), s.month, r);
-  return { kind, name: SELLERS[kind].label };
+  return { kind, name: SELLER_TEXT[kind].label };
 }
 
 // ------------------------------------------------------------------ diligence
@@ -356,16 +302,13 @@ export function recentLowballs(s: GameState): number {
  * wouldn't be insulting" (2026-11-18).] Where offence starts below that
  * depends on who is selling and how they stand — a proud owner, a distressed
  * one, a lender, a firm whose floor a rival's bid has lifted over its own ask
- * (`insultShareOfAsk`, the reservation) — but an offer at ninety per cent of
+ * (the reservation) — but an offer at ninety per cent of
  * the published number or better is a negotiation, whoever it is put to: the
  * published ask is the seller's own opening, and an offer that close to it is
  * an answer, not a slight.
  */
 export const NEVER_INSULTING_SHARE = 0.90;
 
-export function insultShareOfAsk(distress: boolean, lenderSale: boolean): number {
-  return lenderSale ? 0.58 : distress ? 0.62 : 0.68;
-}
 
 // ------------------------------------------------------------- one rulebook
 //
@@ -394,14 +337,14 @@ export function insultShareOfAsk(distress: boolean, lenderSale: boolean): number
 const PLAYER: PartyRef = { k: "player" };
 
 /** Who is selling a listed deed, as a party (its name and kind are sellerOf's). */
-function sellerParty(s: GameState, parcels: ParcelTable, li: Listing): PartyRef {
+export function sellerParty(s: GameState, parcels: ParcelTable, li: Listing): PartyRef {
   if (li.sellerId) return { k: "firm", id: li.sellerId };
   if (li.receiverFor) return { k: "lender", id: li.receiverFor };
   return { k: "holder", id: li.holder ?? holderOf(s, parcels, li.bbl)?.id ?? "owner" };
 }
 
 /** The seller's last month on the tape: a listing lives while its expiry is ahead of the month (sim.ts refreshListings). */
-const lastMonthOf = (s: GameState, li: Listing) => Math.max(s.month, li.expiresM - 1);
+export const lastMonthOf = (s: GameState, li: Pick<Listing, "expiresM">) => Math.max(s.month, li.expiresM - 1);
 
 /**
  * The player's talk on this listing: the live one, the one it walked from
@@ -416,23 +359,20 @@ function talkOn(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelReco
   }
   return {
     id, bbl: li.bbl, via: "listing", buyer: PLAYER, seller: sellerParty(s, parcels, li),
-    openedM: s.month, t0: s.month, T: lastMonthOf(s, li), clock: "listing", A0: li.ask,
+    openedM: s.month, t0: s.month, T: lastMonthOf(s, li), clock: li.clock ?? "listing", A0: li.ask,
     offers: [], state: "open",
     // its read of what the market pays: the appraisal the deed carries today
     priv: { F: 0, L: 0, G: 0, rho: Math.round(marketAppraisal(s, rec, li.bbl, gradeOf(s, rec), parcels)) },
   };
 }
 
-/** The best bid a firm that can close would make on this listing this month: the seller's outside option. */
-function streetBid(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): number {
-  return streetTop(s, parcels, li, rec).bid;
-}
-/** ...and which firm makes it. */
-function streetTop(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): { bid: number; id?: string } {
-  const building = rec.class !== "land" && rec.bldgArea > 0;
-  const top = building ? bidRound(s, parcels, rec, li).bids[0]
-    : !li.halfBuilt ? landBidRound(s, parcels, rec, li).bids[0] : undefined;
-  return { bid: top?.bid ?? 0, id: top?.r.id };
+/**
+ * THE SELLER'S READ OF MARKET VALUE (ρ) for a listing: the appraisal it
+ * stamped at its first review of the street (Listing.read, firmDeals.ts
+ * reviewTape), the same for every buyer; before that, the appraisal today.
+ */
+function readOf(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): number {
+  return li.read ?? Math.round(marketAppraisal(s, rec, li.bbl, gradeOf(s, rec), parcels));
 }
 
 /** Store a negotiation and write the Talks the screens read from it (types.ts Talks). Mutates `s`. */
@@ -491,22 +431,37 @@ export function ensureNegs(s: GameState, parcels: ParcelTable): void {
 }
 
 /**
+ * A SAVE'S TALKS, MADE WHOLE (step 5 PR12a): JSON writes Infinity as null,
+ * so an approached owner's open-ended clock (T = Infinity) comes back from an
+ * exported save as null, and every talk would expire at its first month. The
+ * firms' cold-holder memory (`coldHolders`) went with the insult it
+ * remembered: the owner prices a buyer, it does not refuse one. Idempotent;
+ * saves.ts migrateSaveState calls it on every load. Mutates `s`.
+ */
+export function migrateNegs(s: GameState): void {
+  for (const n of Object.values(s.negs ?? {})) {
+    if ((n.T === null || n.T === undefined) && n.clock === "owner") n.T = Infinity;
+  }
+  for (const r of s.rivals ?? []) delete (r as { coldHolders?: unknown }).coldHolders;
+}
+
+/**
  * WHAT THE SELLER OF A LISTING WOULD TAKE FROM YOU THIS MONTH (step 5 PR6):
  * the next ask on its line to you — the talk you have open, or a new one from
  * today's posted ask — and in its last month its walk-away max(F, O + tick).
  * The same answer negotiate gives, read without making an offer: a sealed bid
- * at the ask (actions.ts buyListing) is decided on it. `O` is the best bid a
- * firm that can close makes this month, when the caller has run the round.
- * Read only.
+ * at the ask (actions.ts buyListing) is decided on it. `O` is the best
+ * standing offer a firm in talks on the deed has made this month
+ * (firmDeals.ts standingTop) unless the caller names it. Read only.
  */
 export function sellerNeeds(
   s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord, O?: number,
 ): { need: number; final: boolean } {
   const n = talkOn(s, parcels, li, rec);
   const F = listingReserve(li);
-  const o = O ?? streetBid(s, parcels, li, rec);
+  const o = O ?? standingTop(s, li.bbl).price;
   const L = sellerWalkAway(F, o > 0 ? o : null);
-  const rho = n.priv?.rho ?? n.A0;
+  const rho = readOf(s, parcels, li, rec);
   const G = sellerTarget(L, rho);
   const last = s.month >= n.T;
   if (last) return { need: tickUp(L), final: true };
@@ -549,18 +504,43 @@ export function negotiate(
   }
   n = posted.neg;
 
-  // THE SELLER'S ANSWER: its floor, the street's best bid, its read of value,
-  // and its line to its last month. Its line starts at the ask it had posted
-  // when you first rang, or at its walk-away if a firm has since bid over that;
-  // and it never asks you more than it asks everybody (the posted ask), unless
-  // a firm's bid has gone over it, nor more than it last asked you.
+  // THE SELLER'S ANSWER: its floor, the street's standing offers, its read of
+  // value, and its line to its last month. Its line starts at the ask it had
+  // posted when you first rang, or at its walk-away if a firm has since bid
+  // over that; and it never asks you more than it asks everybody (the posted
+  // ask), unless a firm's offer has gone over it, nor more than it last asked
+  // you.
   const F = listingReserve(li);
-  const top = streetTop(next, parcels, li, rec);
-  const O = top.bid;
+  // THE STREET IS THE FIRMS IN TALKS (step 5 PR12b): each firm's standing
+  // offer this month (firmDeals.ts reviewTape), each with its own record.
+  const street = firmOffersOn(next, bbl);
+  const O = street.reduce((m, b) => Math.max(m, b.price), 0);
   const L = sellerWalkAway(F, O > 0 ? O : null);
-  const rho = n.priv?.rho ?? n.A0;
+  // its read of value is the listing's, stamped at its first review (the same for every buyer)
+  const rho = readOf(next, parcels, li, rec);
+  li.read ??= rho;
   const book: SellerBook = { A0: Math.max(n.A0, L), t0: n.t0, T: n.T, F, rho };
-  const said = standing(n, "seller")?.price;
+  const saidM = standing(n, "seller");
+  const said = saidM?.price;
+  // ONE OFFER A SIDE A MONTH: the seller's review this month already
+  // answered your standing offer (firmDeals.ts reviewTape). Its number
+  // stands; it takes yours if it reaches it, and says nothing new.
+  if (saidM && saidM.m === next.month && saidM.by === "seller") {
+    n = { ...n, priv: { ...n.priv, F, L, G: sellerTarget(L, rho), rho } };
+    if (px >= saidM.price && px >= F && px > O) {
+      const struck = strikeDeal(next, parcels, bbl, px, seller, rec.address);
+      if (struck.err) return { s, err: struck.err };
+      const done = struck.s;
+      (done.negs ??= {})[n.id] = {
+        ...n, state: "psa",
+        psa: { price: px, deposit: done.talks?.[bbl]?.deposit ?? 0, signedM: done.month, closeByM: done.talks?.[bbl]?.closeByM ?? done.month + CLOSE_WINDOW_M },
+      };
+      return { s: done, msg: `Agreed at ${fmtM(px)}. Fund it to close.` };
+    }
+    keepNeg(next, n, seller, `${Cap(seller.name)}'s number this month stands at ${fmtM(saidM.price)}.`
+      + (street.length ? ` ${street.length} firm${street.length === 1 ? "" : "s"} in talks; best standing offer ${fmtM(O)}.` : ""));
+    return { s: next, msg: `Their number this month stands at ${fmtM(saidM.price)}.` };
+  }
   const counter = Math.min(said ?? Infinity, tickUp(Math.max(li.ask, L)));
   // WHO IS LIKELY TO CLOSE (step 5 PR8): each offer is weighed by its
   // buyer's record — the chance it fails, and the earnest money the seller
@@ -568,7 +548,7 @@ export function negotiate(
   // seller's floor, line and walk-away are its own.
   const bids: StandingBid[] = [
     { id: "player", price: px, counter, pFail: pFail(next, "player"), deposit: Math.round(px * DEPOSIT_PCT) },
-    ...(O > 0 ? [{ id: "street", price: O, pFail: top.id ? pFail(next, `firm:${top.id}`) : psaFailRate(next).rate }] : []),
+    ...street,
   ];
   const ans = sellerAnswer(book, next.month, bids);
   n = { ...n, priv: { ...n.priv, F, L, G: sellerTarget(L, rho), rho } };
@@ -619,7 +599,7 @@ export function negotiate(
   keepNeg(next, n, seller, final
     ? `${Cap(seller.name)} counters at ${fmtM(c)}: its final, for its last month on the market.`
     : `${Cap(seller.name)} counters at ${fmtM(c)}. You are ${fmtM(Math.max(0, c - px))} apart; ${left} month${left === 1 ? "" : "s"} left on its listing.`
-      + (O > 0 ? ` The best firm bid this month is ${fmtM(O)}.` : ""));
+      + (street.length ? ` ${street.length} firm${street.length === 1 ? "" : "s"} in talks; best standing offer ${fmtM(O)}.` : ""));
   next.news.unshift({
     q: next.month, kind: "info",
     text: `${rec.address}: you offered ${fmtM(px)}, ${seller.name} came back at ${fmtM(c)}${final ? ", final" : ""}.`,
@@ -744,6 +724,58 @@ export function notePsa(s: GameState, who: string, failed: boolean): void {
   const rec = ((s.buyerRecord ??= {})[who] ??= { signed: 0, failed: 0 });
   rec.signed++;
   if (failed) rec.failed++;
+}
+
+/**
+ * A SELLER'S CONCESSION, ON THE STREET'S MEMORY OF IT (step 9.09): a deal
+ * struck at `price` against the seller's opening ask `ask0` adds
+ * ln(ask0 / price) to the seller's record (its party key: "player",
+ * "firm:<id>", "holder:<id>"). Nothing for a price at or over the ask (no
+ * concession) or a missing ask. Mutates `s`.
+ */
+export function noteConcession(s: GameState, seller: string, ask0: number, price: number): void {
+  if (!(ask0 > 0) || !(price > 0)) return;
+  const c = Math.max(0, Math.log(ask0 / price));
+  const rec = ((s.buyerRecord ??= {})[seller] ??= { signed: 0, failed: 0 });
+  rec.cN = (rec.cN ?? 0) + 1;
+  rec.cSum = (rec.cSum ?? 0) + c;
+  rec.cSq = (rec.cSq ?? 0) + c * c;
+}
+
+/** Whose record a seller's concession goes on: the firm that holds the deed, else its named holder, else the street at large. */
+export function sellerKeyOf(s: GameState, parcels: ParcelTable, bbl: string): string {
+  const f = ownerOf(s, bbl);
+  if (f) return `firm:${f.id}`;
+  const h = holderOf(s, parcels, bbl);
+  return h ? `holder:${h.id}` : "street";
+}
+
+const CONC = new WeakMap<GameState, { m: number; k: number; mean: number; n: number }>();
+/**
+ * WHAT A BUYER READS OF A SELLER'S ROOM (step 9.09): the seller's mean
+ * concession ĉ = Z·c̄_seller + (1 − Z)·c̄_street, its credibility
+ * Z = n / (n + k̂) with k̂ the Bühlmann-Straub constant measured across every
+ * seller on the street's record (credibility.ts credibilityKSums) [S:
+ * Bühlmann & Straub 1970]. `c` is undefined while the street has no
+ * concession on record; Z is 0 for a seller with none of its own. Feeds only
+ * the buyer's opening (its read R̂ of the floor and the spread of that read);
+ * it never moves the buyer's own bound. Cached per month. Read only.
+ */
+export function concessionRead(s: GameState, seller: string): { c: number | undefined; Z: number } {
+  let st = CONC.get(s);
+  if (!st || st.m !== s.month) {
+    const gs: { n: number; sum: number; sq: number }[] = [];
+    for (const r of Object.values(s.buyerRecord ?? {})) if ((r.cN ?? 0) > 0) gs.push({ n: r.cN!, sum: r.cSum ?? 0, sq: r.cSq ?? 0 });
+    const e = credibilityKSums(gs);
+    st = { m: s.month, k: e.k, mean: e.mean, n: gs.length };
+    CONC.set(s, st);
+  }
+  if (!st.n || !Number.isFinite(st.mean)) return { c: undefined, Z: 0 };
+  const own = s.buyerRecord?.[seller];
+  const n = own?.cN ?? 0;
+  const Z = n > 0 && Number.isFinite(st.k) ? n / (n + st.k) : 0;
+  const c = Z > 0 ? Z * ((own!.cSum ?? 0) / n) + (1 - Z) * st.mean : st.mean;
+  return { c, Z };
 }
 
 /**
@@ -882,6 +914,9 @@ export function strikeDeal(
   // answer.
   fundAndBook(next, parcels, dep, "bought");
   const prev = next.talks?.[bbl];
+  // the seller's concession on your deal goes on its record (step 9.09)
+  noteConcession(next, sellerKeyOf(next, parcels, bbl),
+    next.negs?.[negId(bbl, { k: "player" })]?.A0 || next.listings.find((l) => l.bbl === bbl)?.ask || prev?.theirPrice || 0, px);
   next.talks = next.talks ?? {};
   next.talks[bbl] = {
     bbl, sellerKind: seller.kind, sellerName: seller.name,

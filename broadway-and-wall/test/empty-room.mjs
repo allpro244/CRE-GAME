@@ -55,7 +55,7 @@ const letWithLoan = (s, r, bbl) => {
 };
 let seller = null;
 for (const r of g.rivals) {
-  if (r.failedM !== undefined || !r.sheet || g.street?.[r.id]?.insults || r.rules?.includes("neverSellsToPlayer")) continue;
+  if (r.failedM !== undefined || r.builderProf || g.street?.[r.id]?.insults) continue;
   const two = r.bbls.filter((b) => letWithLoan(g, r, b)).slice(0, 2);
   if (two.length === 2) { seller = { id: r.id, a: two[0], b: two[1] }; break; }
 }

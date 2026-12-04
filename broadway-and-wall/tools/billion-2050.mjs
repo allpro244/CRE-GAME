@@ -45,10 +45,10 @@ function mulberry32(a) {
 function board(g, parcels) {
   const rows = (g.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => {
     const mk = E.markRival(g, parcels, r);
-    return { name: r.name, style: r.style, eq: mk.aum - r.debt + r.cash, bldgs: r.bbls.length };
+    return { name: r.name, capital: r.capital, eq: mk.aum - r.debt + r.cash, bldgs: r.bbls.length };
   });
   const nw = E.netWorth(g, parcels);
-  rows.push({ name: "You", style: "player", eq: nw, bldgs: Object.keys(g.holdings).length });
+  rows.push({ name: "You", capital: "player", eq: nw, bldgs: Object.keys(g.holdings).length });
   rows.sort((a, b) => b.eq - a.eq);
   return rows;
 }

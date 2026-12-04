@@ -76,7 +76,7 @@ for (const seed of seeds) {
       if (r.failedM === undefined || dead.has(r.id)) continue;
       dead.add(r.id);
       const p0 = pre.get(r.id);
-      exits.push({ seed, m, style: r.style, age: m - (r.bornM ?? 0), husk: (r.emptyMs ?? 0) > 24, spawned: !!r.spawnedFrom, heir: r.id.startsWith("h:"), orig: (r.bornM ?? 0) === 0, buys: track[r.id]?.buys ?? 0, max: track[r.id]?.max ?? 0, sinceBuy: track[r.id]?.lastBuyM == null ? null : m - track[r.id].lastBuyM, distributed: r.distributed ?? 0, cash: r.cash });
+      exits.push({ seed, m, capital: r.capital, age: m - (r.bornM ?? 0), husk: (r.emptyMs ?? 0) > 24, spawned: !!r.spawnedFrom, heir: r.id.startsWith("h:"), orig: (r.bornM ?? 0) === 0, buys: track[r.id]?.buys ?? 0, max: track[r.id]?.max ?? 0, sinceBuy: track[r.id]?.lastBuyM == null ? null : m - track[r.id].lastBuyM, distributed: r.distributed ?? 0, cash: r.cash });
       if (r.takenPrivateM !== undefined) cur.exTake++;
       else if ((r.emptyMs ?? 0) > 24) cur.exHusk++;
       else if (p0 && p0.bbls > 0) cur.exArrBook++; else cur.exArrEmpty++;

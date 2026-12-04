@@ -29,7 +29,8 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, freeCash, transferDeed, poolHeld, firmHurdle, noteDeployed } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, freeCash, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank } from "./rivals";
+import { mindOf } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
 import { hasFreeSlot } from "./devTeam";
 import { ownerSells } from "./streetLoans";
@@ -6280,12 +6281,18 @@ function breakCityGround(
 /**
  * A BUILDING THE TRADE AREA CALLS FOR (the region map's growth, towngrowth.ts):
  * a grocery-anchored centre where enough households live without one. The
- * site and the size are the trade area's; everything else is the city's own
- * groundbreak — underwritten at today's rents and costs, offered to the
- * street's firms, financed, put in the supply queue and delivered like every
- * other building in town. `decided`: the anchor's lease is the decision
- * (a grocer signs before the centre is financed), so the anonymous merchant's
- * margin test is not asked again; a firm still has to carry it.
+ * site, the size and the anchor are the trade area's; the building is a
+ * firm's (step 7 PR 7.20). The grocer's lease is the product's signed anchor
+ * paper (products.ts), so the pro forma lets it before the slab and the
+ * construction desk sizes its advance on it (proforma.ts: the anchors' credit
+ * advance). The scheme goes to the firm that would make the most of it: among
+ * firms with a free place in their development team (devTeam.ts hasFreeSlot)
+ * whose box holds retail and who can fund it their own way, the one whose
+ * limit for the land beats today's price by most, B - price = basis x
+ * (h / bar - 1) [D, as in developerLook] -- a scheme none of them clears is
+ * not built. If that firm's balance sheet cannot carry it, the next one's
+ * is asked; there is no contest and no anonymous builder. (The board's
+ * rezoning coin, towngrowth.ts C_ODDS, is the board's and stays.)
  */
 export function startTradeAreaBuilding(
   s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null,
@@ -6293,7 +6300,30 @@ export function startTradeAreaBuilding(
 ): boolean {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return false;
-  return breakCityGround(s, parcels, adjacency, bbl, rec, use, floors, plate, { decided: true, product });
+  const u = underwriteDevelopment(s, parcels, bbl, use, floors, plate, undefined, 0.5, undefined, product);
+  if (!u) return false;
+  const lead = dominantOf(devMix(use));
+  const stretch = equityStretch(s);
+  const bids: { r: Rival; surplus: number }[] = [];
+  for (const r of livingRivals(s)) {
+    if (!hasFreeSlot(s, r)) continue;
+    const box = mindOf(s, r).box.classes;
+    if (box && !box.includes(lead)) continue;
+    const prof = r.builderProf;
+    // funded its own way: on the desk's advance, or on its own money
+    if (!u.financeable && !(prof ? prof.ltc <= CASH_BUILDER_LTC : buildsWithoutBank(r.style))) continue;
+    let h = NaN, bar = 1;
+    if (prof) { const v = developerVerdict(s, u.plan, lead, prof, r, stretch); if (v.floorOk) { h = v.h; bar = prof.bar; } }
+    else if (buildsUse(r, use)) h = firmHurdle(s, r, u.plan, use);
+    if (!Number.isFinite(h)) continue;
+    const surplus = u.plan.basisTotal * (h / bar - 1);
+    if (surplus >= 0) bids.push({ r, surplus });
+  }
+  bids.sort((a, b) => b.surplus - a.surplus || (a.r.id < b.r.id ? -1 : 1));
+  for (const { r } of bids) {
+    if (breakCityGround(s, parcels, adjacency, bbl, rec, use, floors, plate, { decided: true, product, firmId: r.id })) return true;
+  }
+  return false;
 }
 
 /**

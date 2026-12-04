@@ -231,6 +231,26 @@ Also fixed on the way: the street's carry charged the coupon on construction
 balances that `fundJobs` already capitalises, so every crane's interest was
 paid twice.
 
+5. **One lender file (competitor rebuild step 9.08a).** A firm keeps the
+   player's file: `Rival.lenderRel`, 0-100 by desk, 20 for a stranger, moved
+   by `bumpFile` (debt.ts) on the player's events at the player's amounts —
+   a close +2 (`originateRow`), a performing year +0.6, a tripped covenant
+   −3 and +0.1 a clean quarter while tripped (`markPayments`, at the
+   quarter-end tests; the row's `covTrip`/`cleanQs` are the player's
+   `sweep`/`cleanQs`), a notice at three months in arrears −6, the arrears
+   cured after it +4, keys handed back −12, a foreclosure −10 for the filing
+   and −20 for the courthouse sale (`deedInLieu`). It prices through the same
+   curve (`relCurveAt`, `REL_MAX`): `pickDesk` takes the file's discount off
+   each desk's coupon before choosing, so it is in the row's `ratePct`, and
+   `spreadAdj` reads the curve at the firm's best desk for underwriting. The
+   desk's extension test reads the firm's file at that desk, as it reads
+   yours. The `latePayer`/`loyalBank` quirks no longer price anything. Not yet
+   mapped: the file's advance (`relAdvance`) and crunch ease, which the
+   street's quote does not take, and the events whose paths rivals do not
+   have (a servicing year closing a default file, a job delivered, a note
+   bought, a facility refinancing). 9.08b (expected-loss pricing for every
+   borrower) is the owner's decision.
+
 ## The playtest, and what it changed (2026-10-13)
 
 `tools/bankplay.mjs` plays long campaigns and reports every desk against the
@@ -272,6 +292,14 @@ What changed:
   - A firm whose maturing loan cannot be refinanced lists the building if a sale would cover the loan, and its lender gives it months to close.
   - Keys go back only on a building under water.
   - A maturity default hands back THAT building, not the firm's least-liked one.
+  - An empty room is not a building worth nothing (2026-12-04). A firm that must
+    sell prices the sale on the route it would really take (`rivals.ts duressOffer`:
+    the call to a buyer it can name at its private ask, the room's bid, or the tape
+    at the deed's value when nobody bids). Whether a sale raises cash
+    (`marketAssetToRaise`, the balloon's sale rung) and whether a building is under
+    water (`deedInLieu`: that price less the cost of selling) read that one number.
+    They read the room's bid alone, which is 0 when every firm that could bid is
+    under stress itself (`test/empty-room.mjs`).
 - **A purchase financed on a desk that will not lend is refused with the reason.** Before, it closed all cash without saying so.
 - **A rival's debt no longer outlives its loan.** When an auction's buyer took
   title before the borrower was settled, `dropDeed` returned early and the

@@ -34,7 +34,7 @@ export const MODULES = [
   "firmRecord",
   // forecastRecord: each firm's own growth forecasts against the street's, scored a year on (step 9 PR 9.04; read only).
   "forecastRecord",
-  // negotiation: one rulebook for every sale (step 5; pure, nothing calls it yet).
+  // negotiation: one rulebook for every sale (step 5; the player's listing talks run on it from PR5).
   "negotiation",
   // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).
   "holderFloor",

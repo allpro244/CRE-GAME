@@ -29,7 +29,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Listing } from "./types";
 import { START_YEAR } from "./types";
-import { valueTo, dealView, bentIndex, recoveryFloor, BUY_CLOSING, type DealView } from "./propmarket";
+import { valueTo, dealView, bentIndex, recoveryFloor, courtRecovery, BUY_CLOSING, type DealView } from "./propmarket";
 import { capitalRow, holderPremiumPp, type CapitalSource } from "./firmMind";
 import { assetRateOf } from "./plans";
 import { streetSaleCost } from "./rivals";
@@ -71,7 +71,8 @@ export function cpiAt(y: number): number {
   }
   return CPI_U[CPI_U.length - 1][1];
 }
-const CPI_START = cpiAt(START_YEAR);
+/** CPI-U at START_YEAR, read when asked (no work at module load). */
+const cpiStart = () => cpiAt(START_YEAR);
 
 /**
  * A STATUTORY DOLLAR AMOUNT IN THIS TOWN'S MONEY. The law sets it in the
@@ -82,7 +83,7 @@ const CPI_START = cpiAt(START_YEAR);
  * amended in 2025) are constant in real terms past the table's last year.
  */
 export function statutoryDollars(amount: number, lawYear: number, s: Pick<GameState, "econ">): number {
-  return amount * CPI_START / cpiAt(lawYear) * dollarLevel(s.econ);
+  return amount * cpiStart() / cpiAt(lawYear) * dollarLevel(s.econ);
 }
 
 // ------------------------------------------------------------- the tax code
@@ -249,7 +250,7 @@ export function holderBasis(
     inServiceY = yearOfMonth(sale.m);
   } else {
     inServiceY = Math.min(y, Math.max(h.since || 0, rec.yearBuilt || 0));
-    B = inServiceY >= START_YEAR ? value : value / dollarLevel(s.econ) * cpiAt(inServiceY) / CPI_START;
+    B = inServiceY >= START_YEAR ? value : value / dollarLevel(s.econ) * cpiAt(inServiceY) / cpiStart();
   }
   const yearsHeld = Math.max(0, y - inServiceY);
   const dep = rec.class === "land" || !(rec.bldgArea > 0) ? 0 : depreciableBasis(rec, s.econ, B, value);
@@ -379,6 +380,20 @@ export function holderView(s: GameState, rec: ParcelRecord, bbl: string): { view
 export function lenderFloor(s: GameState, rec: ParcelRecord, bbl: string, mark: number, noiYrPre?: number): number | undefined {
   const row = s.cityLoans?.[bbl] ?? s.streetLoans?.[bbl];
   return recoveryFloor(s, row, rec, mark, noiYrPre);
+}
+
+/**
+ * A PRIVATE OWNER IN DEFAULT (streetLoans.ts: a missed payment, a balloon it
+ * cannot refinance). Its alternative to a sale is the court's: the lender
+ * sells, takes its balance, and the owner keeps the surplus (courtRecovery).
+ * So the owner takes a price whose net beats what the court would leave it,
+ * and where the building no longer covers the loan its lender consents to a
+ * price whose net beats its own recovery. Either way the floor is the
+ * court's recovery, grossed up for the cost of selling. No new numbers.
+ */
+export function defaultFloor(s: GameState, row: { ratePct?: number }, rec: ParcelRecord, mark: number, noiYrPre?: number): number {
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
+  return Math.max(0, courtRecovery(s, row, rec, mark, noiYrPre)) / (1 - c);
 }
 
 // ------------------------------------------------------------- the card

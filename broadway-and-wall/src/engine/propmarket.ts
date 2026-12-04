@@ -401,7 +401,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lease: st.care?.lease ?? 1,
     ltvCap: dealLtvCap(r),
     eqPrem,
-    fileSpread: spreadAdj(r),
+    fileSpread: spreadAdj(s, r),
     builds: st.build > 0,
   };
 }
@@ -1154,11 +1154,22 @@ export function recoveryFloor(
   if (!row || !(row.balance > 0) || !(mark > 0)) return undefined;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   if (row.balance <= mark * (1 - sellCost)) return undefined;
+  return Math.max(0, Math.min(row.balance, courtRecovery(s, row, rec, mark, noiYrPre)));
+}
+/**
+ * WHAT THE COURT'S SALE RECOVERS, today: the building sold at its mark less
+ * the sale's and the receiver's costs, plus the income collected over the
+ * cure period and the court's calendar, discounted at the loan's coupon.
+ * The lender takes its balance from it and the owner keeps any surplus.
+ */
+export function courtRecovery(
+  s: GameState, row: { ratePct?: number }, rec: ParcelRecord, mark: number, noiYrPre?: number,
+): number {
+  const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   const T = (NOTICE_M + FORECLOSE_M) / 12;
   const rate = Math.max(0, row.ratePct ?? 0) / 100;
   const noi = rec.class !== "land" && rec.bldgArea > 0 ? noiYrPre ?? 0 : 0;
-  const recovery = (mark * (1 - sellCost - FORECLOSURE_COST) + noi * T) / Math.pow(1 + rate, T);
-  return Math.max(0, Math.min(row.balance, recovery));
+  return (mark * (1 - sellCost - FORECLOSURE_COST) + noi * T) / Math.pow(1 + rate, T);
 }
 
 /**
@@ -1204,12 +1215,27 @@ export function anchoredAsk(s: GameState, rec: ParcelRecord, value: number): num
  * purse. With the zero reserve read literally, a firm with $47K could still
  * bid $47K on a $5M building whose seller was under duress — the one place
  * the bank-balance bid survived. No new constant: the floor is the tape's own.
+ * A FIRM UNDER DURESS NAMES A RESERVE NOW (2026-12-04, rivals.ts
+ * duressReserve): the least price at which the sale raises it cash, over
+ * which it takes any bid. A purse is still never offered it under the tape's
+ * floor — the higher of the two. Its listing is the motivated seller's with
+ * no other reason given and no lender behind it; no other such listing
+ * carries a reserve.
  */
 export function purseFloor(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
-  return li.reserve ? listingReserve(li) : listingReserve({ ...li, reserve: undefined });
+  const tape = listingReserve({ ...li, reserve: undefined });
+  if (li.distress && li.reason === undefined && !li.receiverFor && !li.loanBasis) return Math.max(li.reserve ?? 0, tape);
+  return li.reserve ? listingReserve(li) : tape;
 }
 
-/** The least the seller of a listing takes: a named firm's own reservation, else the tape's 92% of ask (a lender's 88%). */
+/**
+ * The least the seller of a listing takes: its own reservation where it has
+ * stamped one — a named firm's (sellerTerms), a private holder's floor
+ * (holderFloor.ts, step 5), an owner in default's court floor — else the
+ * tape's 92% of ask (a lender's 88%). The fallback is left only to the
+ * sellers step 5 has not reached yet: a firm's own listings, a lender's REO
+ * and the land tape [K].
+ */
 export function listingReserve(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
   if (li.reserve !== undefined) return li.reserve;
   const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
@@ -2237,7 +2263,8 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   if (!(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) return 0;
   const e = s.econ;
   if (bankMemo.e !== e || bankMemo.m !== s.month) bankMemo = { e, m: s.month, scheme: new Map(), val: new Map(), vol: new Map() };
-  const vk = `${bv.id}|${rec.bbl}|${waitOnly ? 1 : 0}`;
+  // the file is in the key: a firm's moves inside the month (a loan closed, step 9.08a)
+  const vk = `${bv.id}|${bv.fileSpread}|${rec.bbl}|${waitOnly ? 1 : 0}`;
   const hit = bankMemo.val.get(vk);
   if (hit !== undefined) return hit;
   const schemeAt = (mult: number): { psf: number; use?: BuiltClass } => {

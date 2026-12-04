@@ -16,17 +16,19 @@ import {
 import { demolitionCost } from "@/engine/dev";
 import { bestPlan } from "@/engine/plans";
 import {
-  buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleProceedsToSeller, groundLeaseQuote,
+  buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleProceedsToSeller, groundLeaseQuote, counterFrom,
   GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
 } from "@/engine/actions";
-import { sellerOf, sellerProfile, closingBand, phaseShift, MAX_TALKS, DEPOSIT_PCT } from "@/engine/acquire";
+import { sellerOf, sellerProfile, closingBand, phaseShift, DEPOSIT_PCT } from "@/engine/acquire";
+import { negId } from "@/engine/negotiation";
+import { situationCard } from "@/engine/holderFloor";
 import { ownerAt } from "@/engine/ownership";
 import { unitStatus, buyoutQuote, BUYOUT_PREMIUM } from "@/engine/leasing";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
-import { coldOnDeed, coldRefuseMsg } from "@/engine/owners";
+import { coldOnDeed, coldRefuseMsg, holderOf } from "@/engine/owners";
 import { uses as usesOf, useSf } from "@/engine/mix";
 import { gradeOf } from "@/engine/rivals";
 import { spendable } from "@/engine/credit";
@@ -398,12 +400,12 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                           <button className="btn-mini" onClick={() => setAcceptConfirm({ bidIndex: i })}>take it</button>
                           {/* GOING BACK TO ONE BIDDER. Best-and-final puts the
                               whole list back in the room; this is the other
-                              move — the private call to the one number you
-                              would take five per cent more of. One per bid. */}
-                          {!b.countered && (
+                              move — the private call to one bidder. One a
+                              month to each; a best and final is final. */}
+                          {b.counterM !== game.month && (sale.round ?? 0) === 0 && (
                             <button className={"btn-mini" + (counterOn === i ? " on" : "")}
                               title={`Private counter to ${b.name}`}
-                              onClick={() => { setCounterOn(counterOn === i ? null : i); setCounterPx(Math.round(b.price * 1.06)); }}>
+                              onClick={() => { setCounterOn(counterOn === i ? null : i); setCounterPx(counterFrom(sale.ask, b.price)); }}>
                               counter
                             </button>
                           )}
@@ -435,7 +437,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                   editable="price"
                   onChange={setCounterPx}
                   format={(v: number) => usd(v)}
-                  hint={`Above ${usd(sale.bids![counterOn!].price)}. Higher counters risk the bidder walking.`}
+                  hint={`Above ${usd(sale.bids![counterOn!].price)}. They answer on their own numbers, once a month.`}
                 />
                 <div className="btn-row">
                   <button className="btn" onClick={() => { useStore.getState().counterBid(bbl, counterOn!, counterPx); setCounterOn(null); }}>
@@ -525,11 +527,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               )}
               {!(sale.offer.contract && !sale.offer.held) && <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>}
             </div>
-            {!sale.offer.countered && !(sale.offer.contract && !sale.offer.held) && counterBounds && (
+            {!sale.offer.countered && !sale.offer.retrade && sale.offer.counterM !== game.month && !(sale.offer.contract && !sale.offer.held) && counterBounds && (
               <>
                 <Slider
                   label="Counter"
-                  value={counter || Math.round(sale.offer.price * 1.06)}
+                  value={counter || counterFrom(sale.ask, sale.offer.price)}
                   min={counterBounds.min}
                   max={counterBounds.max}
                   step={counterBounds.step}
@@ -543,11 +545,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                     { at: Math.round(sale.offer.price * 1.08), label: "+8%" },
                     { at: sale.ask, label: "ask" },
                   ]}
-                  hint="Above their bid. Far over appraisal risks a walk."
+                  hint="Above their bid. They answer on their own numbers, once a month."
                 />
                 <div className="btn-row">
-                  <button className="btn" onClick={() => counterSale(bbl, counter || Math.round(sale.offer!.price * 1.06))}>
-                    Counter at {usd(counter || Math.round(sale.offer.price * 1.06))}
+                  <button className="btn" onClick={() => counterSale(bbl, counter || counterFrom(sale.ask, sale.offer!.price))}>
+                    Counter at {usd(counter || counterFrom(sale.ask, sale.offer.price))}
                   </button>
                 </div>
               </>
@@ -889,7 +891,10 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
  * the money against a deal you actually have.
  *
  * So this is the conversation, whole: their number, your number, how far apart
- * you are, how many rounds are left, and what kind of seller you are reading.
+ * you are, how long the seller has left on its listing, and what kind of
+ * seller you are reading. One offer a month each way (engine/negotiation.ts):
+ * its answers walk down to its deadline, and its last word is in its last
+ * month.
  * The capital stack does not appear until there is something to fund.
  */
 export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; price: number; distress?: boolean; loanBasis?: number }) {
@@ -939,7 +944,12 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // because knowing what else you are committed to is exactly what you need
   // when you decide how hard to push on this one.
   const others = Object.values(game.talks ?? {}).filter((t) => t.bbl !== bbl);
-  const atLimit = !talks && others.length >= MAX_TALKS;
+  // THE CONVERSATION ON THE RECORD: every offer each way, and whether yours
+  // for this month is in (one a month; negotiation.ts postOffer).
+  const neg = game.negs?.[negId(bbl, { k: "player" })];
+  const ladder = talks && !talks.agreed && neg ? neg.offers : [];
+  const offeredThisMonth = ladder.some((o) => o.by === "buyer" && o.m === game.month);
+  const monthsLeft = talks ? Math.max(0, talks.maxRounds - talks.round) : 0;
   // THE RESOLVED RECORD. `parcels[bbl]` is the lot as GENERATED — a delivered
   // tower reads as the dirt it used to be, which is the same fault buyQuote
   // fixed on the lender's side and left standing here.
@@ -949,6 +959,11 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   const goingInPct = offerPriceRounded > 0 && noi > 0 ? (noi / offerPriceRounded) * 100 : null;
   const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? initialCondition(rec), offerPriceRounded) : 0;
   const early = game.listings.find((l) => l.bbl === bbl);
+  // WHO IS SELLING, FROM THE PUBLIC RECORD (holderFloor.ts situationCard): the
+  // register's name, its tax status, the deed's last sale, an estate's due
+  // date, the listing's term. Its floor, keep and cash are its own.
+  const holder = rec && !early?.sellerId ? holderOf(game, parcels, bbl) : null;
+  const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
   const earlyLeft = early && early.earlyUntilM !== undefined && game.month < early.earlyUntilM
     ? early.earlyUntilM - game.month : 0;
   const earlyShop = early?.quietFrom ?? (early?.via ? game.brokerRel?.[early.via]?.name : undefined);
@@ -958,6 +973,15 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         <div className="hint" style={{ marginTop: 6 }}>
           <strong>First look.</strong> From {earlyShop ?? "broker"} · exclusive {earlyLeft} mo.
           {early?.quietFrom ? " Seller distressed; public listing after window." : " Lapsing hurts broker relationship."}
+        </div>
+      )}
+      {card && (
+        <div className="hint dim" style={{ marginTop: 6 }}>
+          {card.name} · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a REIT" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : "taxed as people"}
+          {card.yearsHeld > 0 ? ` · held ${card.yearsHeld} yr${card.yearsHeld === 1 ? "" : "s"}` : ""}
+          {card.lastSale ? ` · last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
+          {card.estate ? ` · estate tax due ${monthLabel(card.estate.dueM)} (extension to ${monthLabel(card.estate.extensionUpToM)})` : ""}
+          {card.listing ? ` · listed ${monthLabel(card.listing.listedM)}, runs to ${monthLabel(card.listing.expiresM - 1)}` : ""}
         </div>
       )}
       <Slider
@@ -975,7 +999,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         hint={talks
           ? (offerPriceRounded >= talks.theirPrice
             ? `At or above seller ${usd(talks.theirPrice)}: goes under contract.`
-            : `Seller ${usd(talks.theirPrice)} · gap ${usd(talks.theirPrice - offerPriceRounded)}${talks.final ? " · final" : ` · round ${talks.round}/${talks.maxRounds}`}`)
+            : `Seller ${usd(talks.theirPrice)} · gap ${usd(talks.theirPrice - offerPriceRounded)}${talks.final ? " · final" : ` · ${monthsLeft} mo left on its listing`}`)
           : distress
             ? `${((offerPriceRounded / Math.max(1, price) - 1) * 100).toFixed(1)}% vs ask ${usd(price)}.${loanBasis ? ` Loan basis ${usd(loanBasis)}.` : " Motivated seller."} ${sellerProfile(seller.kind).label}: typical close ${Math.round(band.lo * 100)}–${Math.round(band.hi * 100)}% of ask.`
             : `${((offerPriceRounded / Math.max(1, price) - 1) * 100).toFixed(1)}% vs ask ${usd(price)}. ${sellerProfile(seller.kind).label}: typical close ${Math.round(band.lo * 100)}–${Math.round(band.hi * 100)}% of ask.`}
@@ -1063,7 +1087,9 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
             <Row k="Your offer" v={usd(talks.yourPrice)} />
             <Row k="Gap" v={usd(Math.max(0, talks.theirPrice - talks.yourPrice))}
               bad={talks.theirPrice - talks.yourPrice > talks.yourPrice * 0.08} />
-            <Row k="Rounds" v={talks.final ? "Seller final" : `${talks.round} of ${talks.maxRounds}`} bad={talks.final} />
+            {!talks.agreed && (
+              <Row k="Seller's deadline" v={talks.final ? "Final: its last month" : `${monthsLeft} mo left on its listing`} bad={talks.final} />
+            )}
             <Row
               k="Status"
               v={(() => {
@@ -1074,31 +1100,31 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
                     ? "Fund now"
                     : `${left} mo to fund · open ${idleM} mo`;
                 }
-                if (idleM <= 0) return "Opened this month · reply on Advance";
-                if (idleM === 1) return "Open 1 mo · reply on Advance";
-                return `Open ${idleM} mo · reply on Advance`;
+                if (offeredThisMonth) return `Your offer is in · next one ${monthLabel(game.month + 1)}`;
+                return idleM <= 0 ? "Your move" : `Open ${idleM} mo · your move`;
               })()}
               strong={!!talks.agreed}
               bad={!!talks.agreed && (talks.closeByM ?? game.month) - game.month <= 1}
             />
           </div>
           <div className="hint">{talks.note}</div>
-          {distress && !talks.agreed && (
-            <div className="hint">
-              Seller replies on Advance.
+          {ladder.length > 0 && (
+            <div className="hint dim">
+              {ladder.map((o, i) => (
+                <span key={i}>{i > 0 ? " · " : ""}{monthLabel(o.m)} {o.by === "buyer" ? "you" : "them"} {usd(o.price)}{o.final ? " final" : ""}</span>
+              ))}
             </div>
           )}
         </>
       )}
       {distress && !talks && (
         <div className="hint" style={{ marginTop: 4 }}>
-          Distressed seller. Reply on Advance.
+          Distressed seller. It answers at once; one offer a month.
         </div>
       )}
       {others.length > 0 && (
         <div className="hint">
           Other negotiations: {others.map((t) => `${parcels[t.bbl]?.address ?? t.bbl} at ${usd(t.agreedPrice ?? t.theirPrice)}${t.agreed ? " (under contract)" : ""}`).join(" · ")}.
-          {atLimit && ` Limit ${MAX_TALKS} reached.`}
         </div>
       )}
       {/* THEIR LAST WORD LEAVES TWO MOVES. Once the seller is final a counter
@@ -1108,13 +1134,14 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       {!talks?.final && (
         <label className="hint" style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
           <input type="checkbox" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
-          Best and final (rejection ends talks)
+          Best and final (a no ends talks)
         </label>
       )}
       <div className="btn-row">
         {!talks?.final && <button
           className="btn btn-buy"
-          disabled={atLimit || (!!talks && talks.final && offerPriceRounded < talks.theirPrice)}
+          disabled={offeredThisMonth || (!!talks && talks.final && offerPriceRounded < talks.theirPrice)}
+          title={offeredThisMonth ? `One offer a month. The next goes in ${monthLabel(game.month + 1)}.` : undefined}
           onClick={() => { useStore.getState().offer(bbl, offerPriceRounded, isFinal); setIsFinal(false); }}
         >
           {talks ? `Counter at ${usd(offerPriceRounded)}` : `Offer ${usd(offerPriceRounded)}`}{isFinal ? " — final" : ""}

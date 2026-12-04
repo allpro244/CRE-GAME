@@ -899,7 +899,14 @@ export interface Holding {
      * (affordable). Set when the offer came out of the bid round; a counter
      * is read against it. `cover`: the next-best bid in the room that month.
      */
-    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number } };
+    /**
+     * `countered`: a counter the buyer took — the number is agreed and the
+     * room does not re-open it. `atM`/`open`/`counterM` as on a Bid: the
+     * firm's line, and your one counter a month (step 5 PR9).
+     */
+    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number };
+    /** The month each firm first bid on a quiet listing: the start of its line (step 5 PR9). */
+    firmT0?: Record<string, number>;
     /**
      * FIRMS WHOSE NUMBER YOU ALREADY SAW AND LET GO, and that number: a buyer
      * whose offer you declined or let lapse does not ring back with the same
@@ -1348,6 +1355,12 @@ export interface Listing {
    * to keep. Never shown; a bid under it does not close.
    */
   reserve?: number;
+  /**
+   * A PRIVATE HOLDER'S LISTING (step 5): the register id whose floor
+   * (holderFloor.ts) `reserve` is. The tape re-reads it every month, as the
+   * holder's keep moves with the market.
+   */
+  holder?: string;
   /** The cause-ledger event that put it on the market (why.ts). */
   whyId?: number;
 }
@@ -1692,7 +1705,16 @@ export interface Bid {
   plan?: string;
   /** the bidder's walk-away: the lower of its own value (maxPrice) and what it can fund — set when the bid came from the bid round */
   max?: number;
-  countered?: boolean;   // you have already been back to this one privately
+  countered?: boolean;   // you have been back to this one privately
+  /**
+   * THE FIRM'S LINE (step 5 PR9): the month its bid came in and the number it
+   * opened at, from which it concedes on its own line toward its limit
+   * (negotiation.ts bidAt), and the month you last countered it — one a month.
+   * Absent on an older save: the bid is its opening, the listing its month.
+   */
+  atM?: number;
+  open?: number;
+  counterM?: number;
 }
 
 /**
@@ -3761,6 +3783,14 @@ export interface Rival {
   /** The bank that writes this firm's line. */
   lineBank?: string;
   /**
+   * ITS FILE WITH EACH DESK, 0-100 by lender name (20 = a stranger): the
+   * player's `lenderRel`, moved by the same events and priced through the
+   * same curve (debt.ts relCurveAt; rivalDebt.ts rivalRelOf). Competitor
+   * rebuild step 9.08a. Absent on old saves and on a firm that has not yet
+   * borrowed: every desk reads 20.
+   */
+  lenderRel?: Record<string, number>;
+  /**
    * Genealogy — who walked out of where to found this shop. Absent on the
    * opening roster and on anonymous capital entry. See HANDOFF_PRINCIPAL.md §5.
    */
@@ -4422,6 +4452,10 @@ export interface GameState {
    * cent three times in two years is a story everybody has heard. Insults are
    * stamped with the month they happened and roll off after three years —
    * reputations heal, slowly, the way they do.
+   *
+   * Retired by the step-5 negotiation: no offer is an insult (PR5), and the
+   * street's memory of you is your record of closing (buyerRecord, PR8).
+   * Kept so an old save still loads; nothing writes or reads it.
    */
   lowballMs?: number[];
   developments: Record<string, Development>;
@@ -4705,6 +4739,23 @@ export interface GameState {
   street?: Record<string, StreetTie>;
   /** Corners the street took off you, newest first, capped at 24. */
   beaten?: Beat[];
+  /**
+   * THE STREET'S SIGNED CONTRACTS AND HOW THEY ENDED (step 5 PR7): every
+   * purchase contract signed and then closed or failed — yours under a
+   * handshake (acquire.ts strikeDeal), a firm's that beat your best and final
+   * (actions.ts buyListing). Trailing 60 months. A seller weighs a buyer's
+   * chance of failing to close against it (PR8); a contract the SELLER could
+   * not deliver is not a buyer's failure and is not counted.
+   */
+  psaTape?: { m: number; by: "player" | "firm"; who?: string; failed: boolean }[];
+  /**
+   * WHAT THE STREET REMEMBERS OF EACH BUYER (step 5 PR8): contracts signed
+   * and contracts failed, by party ("player", "firm:<id>"; negotiation.ts
+   * partyKey). Brokers talk: the record is the market's, not one seller's.
+   * A seller reads a buyer's chance of failing to close from it (acquire.ts
+   * pFail) and uses it only to rank competing offers.
+   */
+  buyerRecord?: Record<string, { signed: number; failed: number }>;
   /** The desks, with books you can open. See engine/lenders.ts. */
   lenders?: Lender[];
   /**
@@ -5935,7 +5986,7 @@ export interface Negotiation {
    * limit and horizon. Recomputed every month; kept only for the audit tests.
    * negotiation.ts negView never shows it.
    */
-  priv?: { F: number; L: number; G: number; W?: number; Tb?: number };
+  priv?: { F: number; L: number; G: number; W?: number; Tb?: number; rho?: number };
 }
 
 export interface Talks {
@@ -6405,6 +6456,15 @@ export interface CityLoan {
   cap?: { strike: number; expiresM: number };
   /** The cause-ledger event of its most recent default (why.ts). */
   whyId?: number;
+  /**
+   * THE DESK'S COVENANT FILE ON THIS LOAN, the player's `loan.sweep` and
+   * `cleanQs` (debt.ts tickLoan): tripped at a quarter-end test the row
+   * failed (on watch: its building short of its coupon, or living on an
+   * extension), lifted after two clean quarter-end tests. Read only by the
+   * borrower's lender file (rivalDebt.ts markPayments). Step 9.08a.
+   */
+  covTrip?: true;
+  cleanQs?: number;
   /**
    * THE SHARE THE NAMED DESK HOLDS. A loan bigger than any desk in town can
    * carry is syndicated: the lead keeps what its capital and single-name room

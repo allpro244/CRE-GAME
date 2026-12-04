@@ -69,7 +69,7 @@ import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE } from "./tax";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
-import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
+import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, bestFileDiscount, bumpRivalRel, rivalRelOf, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
@@ -1561,8 +1561,9 @@ function chargeSponsorFailure(s: GameState, parcels: ParcelTable, r: Rival): { d
   if (r.debt <= 0) return none;
   // THE ESTATE PAYS IN ORDER (2026-11-06). Each building is sold into the
   // market that killed the borrower — what the street would bid for it as a
-  // distress sale today (propmarket.ts forcedSalePrice), the same number the
-  // firm was weighing on its way down — and the proceeds go first to the
+  // distress sale today (propmarket.ts forcedSalePrice): a receiver sells
+  // into the room, where the firm on its way down weighed its own sales on
+  // the route they would take (duressOffer) — and the proceeds go first to the
   // loans secured on it: the mortgage on the deed and any construction loan
   // on the site, pro rata between them. The street's mortgages are
   // non-recourse (deedInLieu): what a building is short by is its lender's
@@ -2513,13 +2514,15 @@ export function nextBalloonM(s: GameState, r: Rival, bbl: string): number | unde
 }
 
 /**
- * WHAT ITS FILE DOES TO ITS COUPON (quirks). A firm known for paying late is
- * priced as the risk it is — half a point wider. A firm that has banked with
- * one desk for decades gets the relationship price, fifteen basis points
- * inside: the Access a long file buys (ATTR_CONTRACT.md), not a gift.
+ * WHAT ITS FILE DOES TO ITS COUPON, points (negative is inside the sheet):
+ * its file at its best desk on the player's relationship curve
+ * (rivalDebt.ts bestFileDiscount; competitor rebuild step 9.08a). It used to
+ * be two quirks — a "late payer" half a point wide for life, a "loyal" firm
+ * fifteen basis points inside — whatever the firm had actually done.
  */
-export function spreadAdj(r: Rival): number {
-  return fileSpread(r);
+export function spreadAdj(s: GameState, r: Rival): number {
+  const d = bestFileDiscount(s, r);
+  return d > 0 ? -d : 0;
 }
 
 /**
@@ -5448,14 +5451,15 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
   return true;
 }
 
-function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: number): boolean {
+export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: number): boolean {
   // Selling under duress gives away how much pain the firm will take.
   observe(s, r, sheetOf(r), ["panic"], 0.5);
   // No local leverage figure here on purpose: the debt a sale retires is
   // `debtReleasedOnSale`'s answer and nobody else's. A second copy is how the
   // decision and the closing came to disagree on 134 of 135 sales.
-  let pick: { bbl: string; rec: ParcelRecord; net: number } | null = null;
-  let biggest: { bbl: string; rec: ParcelRecord; net: number } | null = null;
+  let pick: { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number } | null = null;
+  let biggest: { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number } | null = null;
+  const weighed: { bbl: string; o: DuressOffer; net: number }[] | undefined = duressProbe.weighed ? [] : undefined;
   for (const bbl of r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
@@ -5479,69 +5483,203 @@ function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: 
     // disposal nets and both ends read it" while two expressions stood. The
     // agreement it reported (+0.01% over 291 sales) was the formula compared
     // against itself — a test that cannot fail.
-    const px = forcedSalePrice(s, parcels, rec, bbl, markAsset(s, r, rec, true).v);
-    const net = disposalNet(s, r, bbl, px);
-    if (!biggest || net > biggest.net) biggest = { bbl, rec, net };
-    if (net >= need && (!pick || net < pick.net)) pick = { bbl, rec, net };
+    //
+    // AND THE PRICE IS THE ONE THE LISTING WILL ASK (2026-12-04): the sale on
+    // the route it would really take (duressOffer) — the call at its private
+    // ask, the room's bid, or the tape at the deed's value when nobody bids —
+    // and the listing below is put up on that same offer. It read the room's
+    // bid alone, which is 0 when the town's other buyers are under stress
+    // themselves, so every sale netted less than nothing and was refused
+    // while the call that listUnderDuress would have made was never asked.
+    const o = duressOffer(s, parcels, r, bbl, rec);
+    const net = disposalNet(s, r, bbl, o.price);
+    weighed?.push({ bbl, o, net });
+    if (!biggest || net > biggest.net) biggest = { bbl, rec, o, net };
+    if (net >= need && (!pick || net < pick.net)) pick = { bbl, rec, o, net };
   }
   const sell = pick ?? biggest;
   // A closing the sponsor has to fund is not a source of cash. See the header.
-  if (!sell || sell.net <= 0) return false;
-  listUnderDuress(s, parcels, r, sell.bbl, sell.rec);
+  const listed = !!sell && sell.net > 0;
+  if (weighed) duressProbe.weighed?.(r, weighed, listed ? sell!.bbl : undefined);
+  if (!listed) return false;
+  listUnderDuress(s, parcels, r, sell!.bbl, sell!.rec, sell!.o);
   return true;
 }
 
-/** Put one named building on the tape at a motivated seller's price. */
-function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord) {
+/**
+ * WHETHER A FIRM UNDER PRESSURE RINGS YOU FIRST, AND AT WHAT. listUnderDuress
+ * acts on this and test/competitors.mjs checks it, so the decision and the
+ * check of it are one function, not two copies of a formula.
+ *
+ * PRICED ON THE DEED THAT CONVEYS, not the firm's class-model mark. The
+ * duress discount is off what a buyer gets — this roll, this grade, less the
+ * distress notch (conveyedValue) — and the class mark ran up to 2.6x the
+ * market appraisal on an emptied building, so a "motivated" seller asked
+ * over the tape (test/appraisal.mjs; the voluntary listing made this move
+ * long ago, HANDOFF 0f).
+ * ...AND ON THE ROLL THAT CONVEYS. The deed's value rests on a drawn rent
+ * roll; pricing on one draw and stamping the listing with another (sim.ts
+ * stampListing at month end) gave the buyer a different building from the
+ * one priced: a "motivated" quiet sale asked 105% of the deed it handed
+ * over. The vessel the ask is struck on is the roll the listing carries.
+ *
+ * THE QUIET CALL FIRST. A sponsor with a few weeks of road left would rather
+ * sell to one buyer it can name than put "motivated" on the tape and have
+ * every vulture in town price its failure. If you are a buyer it can name —
+ * you own buildings here, or you have traded with it — it rings you before
+ * the listing goes up, and you alone can take it for two months. How much it
+ * gives away is how desperate it is: months in arrears and how far over its
+ * own covenant it is take the price from 95 cents of the deed to 75. A firm
+ * you insulted is not calling you at all.
+ * WHETHER IT RINGS IS ITS OWN SUM (2026-11-10): it was a coin, 25-70% by
+ * the firm's Secrecy. The firm's broker tells it what the room would pay
+ * on the tape today (propmarket.ts forcedSalePrice: the best named bid, or
+ * nothing); it rings you when what it would ask you privately is at least
+ * that — when the room would pay more, it lists.
+ *
+ * AND WHAT THE SALE WOULD FETCH IS THE PRICE ON THE ROUTE IT TAKES
+ * (2026-12-04). An empty room today is not a building worth nothing. The
+ * route is the call when it rings you (its private ask), the room when the
+ * room pays more (its bid), and otherwise the tape at the deed's own value,
+ * where it takes any bid; `price` is what that listing asks. Every decision a
+ * firm takes on what selling the building would bring reads this one number:
+ * whether a sale raises cash (marketAssetToRaise, a balloon's sale rung) and
+ * whether the building is under water (deedInLieu). They read the room's bid
+ * alone, which is 0 when every firm that could bid is under stress itself
+ * (propmarket.ts bidRound): on seed 12007's squeeze (38 of 40 firms stressed
+ * at once) every sale was refused as raising nothing — 0 forced sales and 0
+ * calls in 24 months, where the call would have netted $222K-1.52M (p10-p90)
+ * after the loan and the cost of selling — and 127 buildings with loans at a
+ * median 50% of the deed's value (p10-p90 26-71%) were handed back as if they
+ * were under water. Now it rings you 19 times, and 11 go back with the keys,
+ * each at 73-88% of the deed: over what the call would net.
+ *
+ * Reads the state and writes none: the roll is drawn on the deed's private
+ * stream (leasing.ts conveyedDeed) and the room is asked, not sold to.
+ */
+export interface DuressOffer {
+  /** the record that conveys, and the deed as it conveys (roll, grade, condition) */
+  rec: ParcelRecord;
+  deed: ReturnType<typeof conveyedDeed>;
+  /** the deed's value as disclosed: what the buyer's appraisal reads */
+  v: number;
+  /** what the room would pay on the tape today (forcedSalePrice): the best named bid, at most v; 0 when nobody bids */
+  heard: number;
+  /** 0-1: months under stress and how far over its own covenant */
+  desperate: number;
+  /** what it would ask you privately: 95 cents of the deed, down to 75 as it gets desperate */
+  quietAsk: number;
+  /** you are a buyer it can name: you own a building here, or have dealt with it */
+  credible: boolean;
+  rings: boolean;
+  /** the gate that kept it from ringing you; absent when it rings */
+  why?: "no standing" | "insulted" | "never sells to you" | "the room pays more" | "brokers off";
+  /** the route the sale takes: it rings you ("call"), lists at the room's bid ("room"), or, nobody bidding, lists at the deed's value ("tape") */
+  route: "call" | "room" | "tape";
+  /** what the sale would fetch on that route, which is what its listing asks: quietAsk, the room's bid, or the deed's value */
+  price: number;
+}
+export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord): DuressOffer {
   // the deed that conveys is the canonical record, not the firm's copy of it
-  const sell = { bbl, rec: resolveRec(parcels, s, bbl) ?? rec };
-  // PRICED ON THE DEED THAT CONVEYS, not the firm's class-model mark. The
-  // duress discount is off what a buyer gets — this roll, this grade, less the
-  // distress notch (conveyedValue) — and the class mark ran up to 2.6x the
-  // market appraisal on an emptied building, so a "motivated" seller asked
-  // over the tape (test/appraisal.mjs; the voluntary listing made this move
-  // long ago, HANDOFF 0f).
-  // ...AND ON THE ROLL THAT CONVEYS. The deed's value rests on a drawn rent
-  // roll; pricing on one draw and stamping the listing with another (sim.ts
-  // stampListing at month end) gave the buyer a different building from the
-  // one priced: a "motivated" quiet sale asked 105% of the deed it handed
-  // over. The vessel the ask is struck on is the roll the listing carries.
-  const deed = conveyedDeed(s, sell.rec, sell.bbl, true, assetGrade(r, sell.rec));
+  const sellRec = resolveRec(parcels, s, bbl) ?? rec;
+  const deed = conveyedDeed(s, sellRec, bbl, true, assetGrade(r, sellRec));
   // priced on the deed as disclosed, which is what the buyer's appraisal
   // reads (asIfOwned over the listing's roll): the pricing vessel's space
   // blocks are not part of the disclosure, and they alone put it 16% over
-  const v = holdingValue(sell.rec, s.econ, { ...deed.vessel, blocks: undefined } as typeof deed.vessel, s.month);
-  const disclosed = { cond: deed.vessel.condition, condIdx: deed.vessel.condIdx, roll: deed.vessel.tenants, resRentPsf: deed.vessel.resRentPsf,
-    ...(deed.vessel.occ !== undefined ? { occ: deed.vessel.occ } : {}) };
-  // THE QUIET CALL FIRST. A sponsor with a few weeks of road left would rather
-  // sell to one buyer it can name than put "motivated" on the tape and have
-  // every vulture in town price its failure. If you are a buyer it can name —
-  // you own buildings here, or you have traded with it — it rings you before
-  // the listing goes up, and you alone can take it for two months. How much it
-  // gives away is how desperate it is: months in arrears and how far over its
-  // own covenant it is take the price from 95 cents of the deed to 75. A firm
-  // you insulted is not calling you at all.
-  // WHETHER IT RINGS IS ITS OWN SUM (2026-11-10): it was a coin, 25-70% by
-  // the firm's Secrecy. The firm's broker tells it what the room would pay
-  // on the tape today (propmarket.ts forcedSalePrice: the best named bid, or
-  // nothing); it rings you when what it would ask you privately is at least
-  // that — when the room would pay more, it lists.
+  const v = holdingValue(sellRec, s.econ, { ...deed.vessel, blocks: undefined } as typeof deed.vessel, s.month);
   const t = s.street?.[r.id];
   const credible = Object.keys(s.holdings).length > 0 || !!t?.deals;
-  const heard = forcedSalePrice(s, parcels, sell.rec, sell.bbl, v);
+  const heard = forcedSalePrice(s, parcels, sellRec, bbl, v);
   const lev = (r.aum ?? 0) > 0 ? r.debt / r.aum! : 1;
   const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - paramsOf(r).maxLtv) * 2));
   const quietAsk = Math.round(v * (0.95 - 0.20 * desperate) / 1000) * 1000;
-  if (credible && !(t?.insults) && !r.rules?.includes("neverSellsToPlayer")
-    && quietAsk >= heard
-    && !s.brokersOff) {
-    const ask = quietAsk;
+  const why: DuressOffer["why"] = !credible ? "no standing"
+    : t?.insults ? "insulted"
+    : r.rules?.includes("neverSellsToPlayer") ? "never sells to you"
+    : !(quietAsk >= heard) ? "the room pays more"
+    : s.brokersOff ? "brokers off"
+    : undefined;
+  const rings = why === undefined;
+  const route: DuressOffer["route"] = rings ? "call" : heard > 0 ? "room" : "tape";
+  const price = rings ? quietAsk : Math.round((heard > 0 ? heard : v) / 1000) * 1000;
+  return { rec: sellRec, deed, v, heard, desperate, quietAsk, credible, rings, ...(why ? { why } : {}), route, price };
+}
+
+/**
+ * TEST HOOKS (test/competitors.mjs, test/empty-room.mjs): each ring decision
+ * as listUnderDuress took it, with the listing it put up (`seen`), and each
+ * building marketAssetToRaise weighed, with the offer and what the sale would
+ * net (`weighed`, and the one it listed), so a check reads the decision the
+ * firm acted on rather than re-deriving it after the month has moved on. Off
+ * in the game: one branch on each, and they touch no number the game reads.
+ */
+export const duressProbe: {
+  seen?: (r: Rival, o: DuressOffer, li: Listing) => void;
+  weighed?: (r: Rival, c: { bbl: string; o: DuressOffer; net: number }[], listed?: string) => void;
+} = {};
+
+/**
+ * WHAT SELLING THE BUILDING WOULD LEAVE TO PAY ITS LOAN: the price on the
+ * route the sale would take (duressOffer) less the cost of selling
+ * (streetSaleCost). A loan at or over it is under water (deedInLieu).
+ */
+export function routeSaleNet(o: Pick<DuressOffer, "price">, s: GameState): number {
+  return o.price - streetSaleCost(o.price, s);
+}
+
+/**
+ * THE LEAST A SALE UNDER DURESS TAKES (2026-12-04): the lowest price, in
+ * thousands, at which the sale nets the firm more than nothing (disposalNet:
+ * the mortgage, the line, the tax and the cost of selling all paid). A firm
+ * lists a building to raise cash only when the sale on its route nets some
+ * (marketAssetToRaise, a balloon's sale rung), and the listing then took any
+ * bid (reserve 0), so a bid that came in once the room woke up closed under
+ * the price the sale was weighed at and the firm funded its own closing:
+ * seed 550991, firm-only, a tape listing at $4.559M sold for $2.181M, the
+ * line took everything over the mortgage, and the firm paid the selling cost
+ * and the tax out of an account already short. Under this floor no bid
+ * closes; over it the firm still takes any bid. It also keeps the mortgage
+ * whole: under the payoff no sale closes without the lender's consent, which
+ * is listShortSale's route. [D: disposalNet solved for its zero; no new
+ * number.] `price` nets cash (the callers' guard); where it does not, the
+ * floor is the price itself.
+ */
+export function duressReserve(s: GameState, r: Rival, bbl: string, price: number): number {
+  let hi = Math.ceil(Math.max(0, price) / 1000);
+  if (!(disposalNet(s, r, bbl, hi * 1000) > 0)) return hi * 1000;
+  // what a sale nets rises with its price (disposalNet: nothing until the
+  // debt it retires is paid, then the price less the tax and the selling
+  // cost), so the least price that nets cash is found by halving
+  let lo = 0;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (disposalNet(s, r, bbl, mid * 1000) > 0) hi = mid; else lo = mid;
+  }
+  return hi * 1000;
+}
+
+/** Put one named building on the tape at a motivated seller's price — or ring you with it first (duressOffer). `o` is the offer a caller already weighed the sale on. */
+export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord, o: DuressOffer = duressOffer(s, parcels, r, bbl, rec)) {
+  const { deed, v, desperate } = o;
+  const sell = { bbl, rec: o.rec };
+  const disclosed = { cond: deed.vessel.condition, condIdx: deed.vessel.condIdx, roll: deed.vessel.tenants, resRentPsf: deed.vessel.resRentPsf,
+    ...(deed.vessel.occ !== undefined ? { occ: deed.vessel.occ } : {}) };
+  // THE LEAST IT TAKES IS WHAT RAISES IT CASH (duressReserve): the sale was
+  // weighed at `o.price`, and a bid under this floor would have it fund its
+  // own closing. On the call the tape's own floor on the ask (listingReserve)
+  // stands unless this is higher.
+  const floor = duressReserve(s, r, bbl, o.price);
+  if (o.rings) {
+    const ask = o.price;
     r.dumped = (r.dumped ?? 0) + 1;
-    s.listings.push({
+    const li: Listing = {
       bbl: sell.bbl, ask, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed,
       askFactor: 0.95 - 0.20 * desperate,
       earlyUntilM: s.month + 2, quietFrom: r.name,
-    });
+      ...(floor > listingReserve({ ask, distress: true }) ? { reserve: floor } : {}),
+    };
+    s.listings.push(li);
+    duressProbe.seen?.(r, o, li);
     logFirm(s, r, "event", `Under pressure — offered ${sell.rec.address} to you privately`, sell.bbl, ask);
     s.news.unshift({
       q: s.month, kind: "deal", bbl: sell.bbl,
@@ -5554,12 +5692,16 @@ function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   }
   // PRICED TO MOVE: at what its broker says the room would pay today (the
   // best named bid on a distress listing — propmarket.ts forcedSalePrice), or
-  // at the deed's appraisal when nobody would bid; and it takes any bid.
-  const px = Math.round((heard > 0 ? heard : v) / 1000) * 1000;
+  // at the deed's appraisal when nobody would bid (duressOffer's price on the
+  // "room" or "tape" route); and it takes any bid that raises it cash — at or
+  // over `floor` (duressReserve). It took any bid at all (reserve 0).
+  const px = o.price;
   r.dumped = (r.dumped ?? 0) + 1;
   // The deed stays with them until somebody buys it — a firm selling under
   // pressure is still the owner, and that is the whole point of the trade.
-  s.listings.push({ bbl: sell.bbl, ask: px, reserve: 0, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed });
+  const li: Listing = { bbl: sell.bbl, ask: px, reserve: floor, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed };
+  s.listings.push(li);
+  duressProbe.seen?.(r, o, li);
   logFirm(s, r, "event", `Short of cash — listed ${sell.rec.address} under appraisal`, sell.bbl, px);
   // A FIRM SELLING UNDER PRESSURE IS ALWAYS RECORDED, AND INTERRUPTS WHEN IT IS
   // ABOUT YOU. This had no gate at all — every distress listing in the city
@@ -5658,6 +5800,15 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   // squeeze (no single loan at issue) still picks the weakest.
   for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl]) continue;
+    // NOT A BUILDING ITS OWNER IS SELLING (2026-12-04). Its sale pays the loan
+    // (the listing's reserve clears it: duressReserve, sellerTerms) or its
+    // lender agreed to take less (listShortSale), so the desk waits for the
+    // marketing period, as the desk on a balloon does (tickMaturities). The
+    // squeeze took it anyway and pulled the listing: on seed 12007, 15 of the
+    // 19 buildings a firm had just rung you with went to the foreclosure rung
+    // below inside their two-month window. A listing runs out (expiresM), and
+    // a maturity default (`only`) still takes the deed whose loan came due.
+    if (!only && s.listings.some((l) => l.bbl === bbl && l.sellerId === r.id)) continue;
     // Only a building with a mortgage on it can be handed to a lender.
     const row = rowOn(s, r, bbl);
     if (!row || row.heldBy || !(row.balance > 0)) continue;
@@ -5672,8 +5823,14 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
     // squeeze path used to hand back the building the desks liked least
     // whether or not it had equity in it — 20 of 27 handbacks in a thirty-
     // year playthrough read "the $0 it is short is the bank's problem".
+    // WHAT A SALE WOULD FETCH IS THE SALE ON ITS ROUTE (2026-12-04,
+    // duressOffer): the room's bid, the call to a buyer it can name, or the
+    // tape at the deed's value — less the cost of selling, which is what is
+    // left to pay the loan (routeSaleNet). It read the room's bid alone, and
+    // an empty room is 0: seed 12007's squeeze handed back 127 buildings in 24
+    // months whose loans were a median 50% of the deed's value.
     const ratio = streetRefiProceeds(s, v, noi, st.maxLtv).principal / v;
-    if (!only && row.balance < forcedSalePrice(s, parcels, rec, bbl, v)) {
+    if (!only && row.balance < routeSaleNet(duressOffer(s, parcels, r, bbl, rec), s)) {
       // Not under water: kept as the foreclosure candidate (below).
       const cov = noi / Math.max(1, row.balance);
       if (!fore || cov < fore.cov) fore = { bbl, rec, v, ratio, cov };
@@ -5700,6 +5857,11 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   }
   if (!worst) return false;
   const desk = deskFor(s, r, worst.bbl);
+  // THE FILE, BY THE PLAYER'S AMOUNTS (step 9.08a): keys handed back are −12
+  // (workout.ts deedInLieu); a foreclosure is the filing, −10 (workout.ts),
+  // and the courthouse sale, −20 (auction.ts) — here they are one event.
+  if (surplus) { bumpRivalRel(r, desk, -10); bumpRivalRel(r, desk, -20); }
+  else bumpRivalRel(r, desk, -12);
   noteLost(s, r, worst.bbl);
   const loanWhy = s.cityLoans?.[worst.bbl]?.whyId;   // the default behind it, for the cause ledger
   const held = s.cityLoans?.[worst.bbl]?.share ?? 1;  // a syndicated row: the desk's own share of the loss
@@ -5758,6 +5920,8 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   });
   return true;
 }
+/** The firm's hand-back, for the harnesses (test/empty-room.mjs): workout.ts's `deedInLieu` is the player's. */
+export { deedInLieu as firmDeedInLieu };
 
 /**
  * THE BALLOONS THAT LAND THIS MONTH.
@@ -5898,7 +6062,8 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     //    nobody extends twice. `ext !== undefined` means this paper has already
     //    been re-papered once and the desk is out of patience.
     const desk = deskFor(s, r, bbl);
-    if (ext === undefined && deskWillExtend(s, desk, 20, { noi, interest: due * x.ratePct / 100 })) {
+    // ...reading the firm's own file with that desk, as it reads the player's (step 9.08a).
+    if (ext === undefined && deskWillExtend(s, desk, rivalRelOf(r, desk), { noi, interest: due * x.ratePct / 100 })) {
       // Modification paper is not free, and the point the desk charges is the
       // point it charges the player — `extensionFeePct`, one answer for both
       // borrowers. It is capitalised, which is what a desk does when the
@@ -5971,8 +6136,12 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     const onTape = s.listings.some((l) => l.bbl === bbl);
     const held = r.balloonSale?.[bbl];
     if (onTape && (held !== undefined ? s.month < held + 8 : ext === undefined || s.month < ext + 8)) continue;   // on the market; the desk waits
-    if (!onTape && held === undefined && disposalNet(s, r, bbl, forcedSalePrice(s, parcels, rec, bbl, v)) > 0) {
-      listUnderDuress(s, parcels, r, bbl, rec);
+    //    What the sale nets is the sale on the route it would take (duressOffer,
+    //    the price its listing asks), not the room's bid alone: an empty room
+    //    is not a building worth nothing (2026-12-04, marketAssetToRaise).
+    const offer = !onTape && held === undefined ? duressOffer(s, parcels, r, bbl, rec) : undefined;
+    if (offer && disposalNet(s, r, bbl, offer.price) > 0) {
+      listUnderDuress(s, parcels, r, bbl, rec, offer);
       setExtended(r, bbl, s.month + 6);
       (r.balloonSale ??= {})[bbl] = s.month;
       continue;
@@ -8051,7 +8220,7 @@ export function streetSaleCost(price: number, s?: GameState): number {
   return Math.round(Math.max(0, price) * (STREET_SALE_COST + transferTaxRate(s)));
 }
 
-function disposalNet(s: GameState, r: Rival, bbl: string, px: number): number {
+export function disposalNet(s: GameState, r: Rival, bbl: string, px: number): number {
   const gross = px - saleRelief(s, r, bbl, px) - gainsTaxOn(r, px) - streetSaleCost(px, s);
   return gross - jvLpTake(r.jvs?.[bbl], gross, s.month);
 }

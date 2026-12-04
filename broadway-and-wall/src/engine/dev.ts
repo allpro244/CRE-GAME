@@ -6008,6 +6008,22 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
  * three years (LTC_MEMORY_M, a shape parameter): after a long squeeze the new
  * terms become the ones it is used to. The guard on the ratio is not meant
  * to bind.
+ *
+ * KEPT BY STEP 7 PR 7.21's GATE (2026-12-04). The design removes this second
+ * credit channel only if a credit crunch still cuts starts at least as far
+ * and as long through the desk's ltcMax alone (the advance the plan is sized
+ * on, and the equity cheque each firm must fit in its purse). Measured with
+ * tools/shocks.mjs capital-credit-crunch (SETTLE_M=36, HORIZON_M=36, seeds
+ * 11 and 22; starts in all classes, crunch against control, years 1/2/3):
+ *   with the stretch:    seed 11 -58% / -7% / -35%;  seed 22 -100% / -67% / -100%
+ *   ltcMax alone:        seed 11 -41% / -39% / -25%; seed 22 +25% / -100% / +149%
+ * Without it the fall is shallower and, on seed 22, starts rose in the
+ * crunch's first year: the desks' smaller advance alone does not stop
+ * schemes whose sponsors have the cash, because nothing then asks the extra
+ * equity for its return. Real sponsors price that return (a developer's
+ * equity target is a return on its own money, sticky through a cycle), so
+ * the channel stays and the owner is told. The run was two seeds of three
+ * years, not the design's five: a fuller sweep may revisit it.
  */
 const LTC_MEMORY_M = 36;
 const STRETCH_MIX = { office: 1 } as const;

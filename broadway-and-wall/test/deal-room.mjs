@@ -3,8 +3,8 @@
 // A firm's team closes N deals a year (Rival.team, staffed from teamOf; step
 // 6.08) and works a quarter of them at once (dealRoom, DEAL_WORK_M). Two holes let a firm
 // past that:
-//  - a SIGNED CONTRACT (a number that beat your best and final, li.final; your
-//    building under contract to it, sale.offer.contract) held no place in
+//  - a SIGNED CONTRACT (your building under contract to it,
+//    sale.offer.contract) held no place in
 //    the team until its deed was stamped, and the closing paths (rivalBuys'
 //    named buyer, rivalCanClose) did not ask, so a firm could fill the slot
 //    on the tape in between and close one deal over its quarter;
@@ -59,12 +59,19 @@ if (pick.length < 2) throw new Error(`FAIL  need two listings ${r.name} can clos
 const [A, B] = pick;
 
 console.log("\nA SIGNED CONTRACT HOLDS ITS PLACE FROM THE SIGNATURE\n");
-A.li.final = { m: g.month, first: A.li.ask, lost: A.li.ask, firmId: r.id, px: A.li.ask };
-check(E.dealRoom(g, r) === slots - 1, `a number that beat your best and final takes a place (room ${slots} -> ${E.dealRoom(g, r)})`);
-check(E.dealRoom(g, r, A.li.bbl) === slots, "...but not against its own closing");
-g.holdings.__contract = { bbl: "__contract", sale: { ask: 1, listedM: 0, offer: { price: 1, expiresM: 2, firmId: r.id, contract: true } } };
-check(E.dealRoom(g, r) === slots - 2, `your building under contract to it takes one too (room ${E.dealRoom(g, r)})`);
-delete g.holdings.__contract;
+// A firm's standing offer on a listing holds no place (step 5 PR12b): the
+// seller answers it only at the month's review, whose settle keeps only the
+// accepts the firm's places and equity carry (firmDeals.ts settle).
+(g.negs ??= {})[E.negId(A.li.bbl, { k: "firm", id: r.id })] = {
+  id: E.negId(A.li.bbl, { k: "firm", id: r.id }), bbl: A.li.bbl, via: "listing", buyer: { k: "firm", id: r.id }, seller: { k: "holder", id: "owner" },
+  openedM: g.month, t0: g.month, T: g.month + 6, clock: "listing", A0: A.li.ask, offers: [{ m: g.month, by: "buyer", price: A.li.ask }], state: "open",
+};
+check(E.dealRoom(g, r) === slots, `a standing offer on a listing takes no place (room ${E.dealRoom(g, r)})`);
+delete g.negs;
+const contract = { bbl: "__contract", sale: { ask: 1, listedM: 0, offer: { price: 1, expiresM: 2, firmId: r.id, contract: true } } };
+g.holdings.__contract = contract;
+check(E.dealRoom(g, r) === slots - 1, `your building under contract to it takes a place (room ${slots} -> ${E.dealRoom(g, r)})`);
+check(E.dealRoom(g, r, "__contract") === slots, "...but not against its own closing");
 
 console.log("\nA FULL TEAM CLOSES NOTHING MORE, ON ANY PATH\n");
 for (let i = 0; i < slots - 1; i++) E.noteDeal(r, `__deed${i}`, g.month);
@@ -72,8 +79,8 @@ check(E.dealRoom(g, r, B.li.bbl) === 0, `a quarter's deals in hand, with the sig
 check(!E.rivalCanClose(g, parcels, r, B.rec, B.li.ask), "rivalCanClose: no free place in its team, no close");
 const before = JSON.stringify(r.bbls);
 check(E.rivalBuys(g, parcels, B.rec, B.li.ask, r) === null && JSON.stringify(r.bbls) === before, "rivalBuys with the firm named (a bid taken, a call, a signed final) refuses it too");
-check(E.dealRoom(g, r, A.li.bbl) === 1 && E.rivalCanClose(g, parcels, r, A.rec, A.li.ask), "the signed deal itself still closes: its place was held for it");
-delete A.li.final;
+check(E.dealRoom(g, r, "__contract") === 1, "the signed deal itself still closes: its place was held for it");
+delete g.holdings.__contract;
 
 console.log("\nA PORTFOLIO: ONE TRANSACTION, EVERY BUILDING'S DILIGENCE\n");
 r.deals = [];

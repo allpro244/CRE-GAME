@@ -43,6 +43,8 @@ import { conveyedValue } from "./leasing";
 import { resolveRec } from "./value";
 import { tapeHazard } from "./negotiation";
 import { lockInShare, lambdaSale, estateDeathM } from "./holderLife";
+import { deskPxOf } from "./lenders";
+import { bankRatePct, liveSpread } from "./pricing";
 
 // ------------------------------------------------------------- the calendar
 
@@ -690,6 +692,43 @@ export function holderSaleTax(
 export function lenderFloor(s: GameState, rec: ParcelRecord, bbl: string, mark: number, noiYrPre?: number): number | undefined {
   const row = s.cityLoans?.[bbl] ?? s.streetLoans?.[bbl];
   return recoveryFloor(s, row, rec, mark, noiYrPre);
+}
+
+/**
+ * WHAT A LENDER SELLING A DEED TAKES (step 5 P1: every listing stamps its
+ * seller's floor). A desk clearing a loan in workout, or holding a deed it
+ * took for its debt (REO), takes a price whose net beats what the court's
+ * route recovers on its claim (recoveryFloor, the formula shortSaleFloor
+ * reads for a firm's row) and, where the building covers the claim, the
+ * claim itself grossed up for the cost of selling: the `clear` a forced
+ * seller's terms read (propmarket.ts sellerTerms) [D]. `claim.ratePct` is the
+ * loan's coupon; a deed held as REO has no loan left, so the desk's money is
+ * priced at the coupon it lends on such paper today (deskCouponPct) [D]: what
+ * it gives up by holding the building instead of the loan.
+ *
+ * Never over the desk's own ask [D]: a lender lists at its mark (lenders.ts
+ * reoAsk) and takes it. That is what listing at a price says.
+ */
+export function lenderReserve(
+  s: GameState, rec: ParcelRecord, bbl: string, claim: { balance: number; ratePct?: number }, mark: number, ask: number,
+): number {
+  if (!(claim.balance > 0) || !(mark > 0) || !(ask > 0)) return 0;
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
+  const noi = rec.class !== "land" && rec.bldgArea > 0 ? dealView(s, rec, bbl, mark)?.noiPre : undefined;
+  const court = recoveryFloor(s, claim, rec, mark, noi);
+  const clear = Math.min(claim.balance / Math.max(0.5, 1 - c), court ?? Infinity);
+  return Math.round(Math.max(0, Math.min(ask, clear)) / 1000) * 1000;
+}
+
+/** A desk's coupon today on paper of this class (pricing.ts liveSpread over the index): the rate a REO's money is priced at. */
+export function deskCouponPct(s: GameState, lender: string, land: boolean): number {
+  return bankRatePct(s.econ.indexRate, liveSpread(deskPxOf(s, lender), land ? "land" : "income"));
+}
+
+/** A desk holding a deed for its debt (REO): lenderReserve on the debt it took the deed for, at its own coupon today. */
+export function reoReserve(s: GameState, rec: ParcelRecord, bbl: string, lender: string, owed: number, mark: number, ask: number): number {
+  const land = rec.class === "land" || !(rec.bldgArea > 0);
+  return lenderReserve(s, rec, bbl, { balance: owed, ratePct: deskCouponPct(s, lender, land) }, mark, ask);
 }
 
 /**

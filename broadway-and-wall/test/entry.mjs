@@ -42,6 +42,8 @@ export const MODULES = [
   "holderEvents",
   // composition: who owns the town, from the sourced ownership tables (step 2b).
   "composition",
+  // firmDeals: the firm side of every talk (step 5 PR12; firm-to-holder approaches from 12a).
+  "firmDeals",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).
   "streetLoans",
   // absorption carries staleDiscount and leasingOdds — how an owner's ask falls

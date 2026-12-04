@@ -92,10 +92,17 @@ for (const seed of SEEDS) {
       }
       // A firm ringing the same owner.
       const held = E.holderOf(g, parcels, bbl);
-      const a = E.ownerAnswersCall(reseed(g, `${bbl}:${M}:firm`, ["owners"]), rec, held, "owners");
+      // (step 5 PR12a: the same owner, the same number, times only the
+      // holdout the calling firm's own neighbours earn — none, for most)
+      const firm = (g.rivals ?? []).find((r) => r.failedM === undefined);
+      if (!firm) continue;
+      const fp = E.assemblagePressure(g, adjacency, bbl, firm);
+      const fres = Math.round(E.ownerAskPsf(rec, g.econ) * rec.lotArea * (1 + 0.22 * fp + 0.55 * Math.pow(fp, 3)) / 1000) * 1000;
+      const a = E.ownerAnswersCall(reseed(g, `${bbl}:${M}:firm`, ["calls"]), parcels, adjacency, rec, held, firm, "calls");
       if (!a.refused) {
         firmTalked++;
-        if (a.reserve !== res) fail(`${where}: firm's call met floor ${a.reserve} vs owner's reservation ${res}`);
+        if (a.reserve !== fres) fail(`${where}: firm's call met floor ${a.reserve} vs owner's reservation ${fres}`);
+        if (fp === 0 && a.reserve !== res) fail(`${where}: a firm with no neighbours met ${a.reserve}, not the owner's reservation ${res}`);
       }
     }
   }

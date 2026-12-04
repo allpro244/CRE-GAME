@@ -47,7 +47,7 @@
 //
 // Nothing here draws on the RNG stream: every choice is a hash of the deed
 // or a quote, so adding a loan cannot re-roll anybody's century.
-import type { ParcelTable } from "@/data/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { CityLoan, GameState, Rival, StreetLoan } from "./types";
 import { mleg, moneyProbe, rk } from "./types";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
@@ -66,7 +66,7 @@ import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
 import { forcedSaleAsk, dealView } from "./propmarket";
-import { defaultFloor } from "./holderFloor";
+import { defaultFloor, reoReserve } from "./holderFloor";
 import { shortIndexOf } from "./market";
 import { money } from "./money";
 import { bankRatePct, liveSpread } from "./pricing";
@@ -334,7 +334,7 @@ function retire(s: GameState, x: StreetLoan, price: number) {
 }
 
 /** The desk takes the building and sells it; what it will not fetch is its charge-off, against the holder by name. */
-function foreclose(s: GameState, x: StreetLoan, addr: string) {
+function foreclose(s: GameState, x: StreetLoan, addr: string, rec: ParcelRecord | null | undefined) {
   const ask = reoAsk(s, x.value, x.balance, x.lender);
   const loss = Math.max(0, Math.round(x.balance - ask));
   chargeLenderLoss(s, x.lender, Math.round(loss * (x.share ?? 1)), {
@@ -354,6 +354,8 @@ function foreclose(s: GameState, x: StreetLoan, addr: string) {
     s.listings.push({
       bbl: x.bbl, ask, listedM: s.month, expiresM: s.month + 12, distress: true, receiverFor: x.lender, reason: "receiver",
       loanBasis: Math.min(x.value, x.balance), mark: Math.round(x.value), reoBook: ask, reoLoss: loss, reoShare: x.share ?? 1,
+      // the desk's floor on the loan it foreclosed (holderFloor.ts reoReserve)
+      reserve: rec ? reoReserve(s, rec, x.bbl, x.lender, x.balance, x.value, ask) : 0,
     });
   }
   s.news.unshift({
@@ -657,7 +659,8 @@ function payMonth(s: GameState, parcels: ParcelTable) {
   for (const x of Object.values(L)) {
     if (x.balance <= 0) { delete L[x.bbl]; continue; }
     if (x.arrearsMs >= NOTICE_M + FORECLOSE_M) {
-      foreclose(s, x, resolveRec(parcels, s, x.bbl)?.address ?? x.bbl);
+      const rec = resolveRec(parcels, s, x.bbl);
+      foreclose(s, x, rec?.address ?? x.bbl, rec);
       continue;
     }
     if (s.month >= x.maturityM) rollBalloon(s, x, parcels);
@@ -751,12 +754,13 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
       // same every seller on the street pays) clears the note: it was 0.97 [step 8 8.13]
       if (heard - streetSaleCost(heard, s) > x.balance) {
         // not under what the court would leave it (holderFloor.ts defaultFloor)
-        const reserve = rec.class !== "land" && rec.bldgArea > 0
-          ? Math.round(defaultFloor(s, x, rec, x.value, dealView(s, rec, x.bbl, x.value)?.noiPre) / 1000) * 1000 : undefined;
+        // (a lot earns nothing over the court's calendar: courtRecovery reads no income for land; step 5 P1)
+        const building = rec.class !== "land" && rec.bldgArea > 0;
+        const reserve = Math.round(defaultFloor(s, x, rec, x.value, building ? dealView(s, rec, x.bbl, x.value)?.noiPre : undefined) / 1000) * 1000;
         const ask = Math.round(heard / 1000) * 1000;
         s.listings.push({
-          bbl: x.bbl, ask: reserve !== undefined ? Math.max(ask, reserve) : ask, listedM: s.month, expiresM: s.month + NOTICE_M + FORECLOSE_M, distress: true,
-          ...(reserve !== undefined ? { reserve } : {}),
+          bbl: x.bbl, ask: Math.max(ask, reserve), listedM: s.month, expiresM: s.month + NOTICE_M + FORECLOSE_M, distress: true,
+          reserve,
         });
       }
     }

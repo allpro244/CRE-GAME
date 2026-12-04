@@ -77,7 +77,21 @@ export interface Person {
   born: number;   // calendar year
   /** One line: where they came from. Display only. */
   from: string;
+  /**
+   * The month they took the seat, when it was after the firm's founding: a
+   * successor (corporate.ts succession). Unset for a founding principal.
+   */
+  joinedM?: number;
 }
+
+/**
+ * THE AGE A PRINCIPAL LEAVES AT: 67 [S~: SSA full retirement age for people
+ * born 1960 or later; a proxy for a principal's exit, not a measured
+ * retirement age for real-estate principals]. When the last of a firm's
+ * founding principals reaches it, the firm faces its succession case
+ * (corporate.ts). Shared with step 8's people.
+ */
+export const RETIRE_AGE = 67;
 
 export interface FirmMind {
   v: 1;
@@ -413,21 +427,35 @@ const FROM: Record<CapitalSource, string[]> = {
   cross_border: ["sent from the home office to buy", "ran the fund's European buying", "came from a sovereign fund's direct team"],
 };
 
-function principals(s: Pick<GameState, "seed" | "month">, r: Rival, c: CapitalSource): Person[] {
-  const yr = START_YEAR + Math.floor(Math.max(0, r.bornM ?? s.month) / 12);
+/**
+ * The firm's two principals: its founders, or (`seatM` given) the team that
+ * takes the seats at a succession (corporate.ts), drawn the same way under
+ * their own key. A family's next generation carries the family's name.
+ */
+function principals(s: Pick<GameState, "seed" | "month">, r: Rival, c: CapitalSource, seatM?: number): Person[] {
+  const yr = START_YEAR + Math.floor(Math.max(0, seatM ?? r.bornM ?? s.month) / 12);
   const out: Person[] = [];
   const founderSur = r.founder?.split(" ").slice(-1)[0];
+  const heir = seatM !== undefined && c === "family_office";
   for (let i = 0; i < 2; i++) {
-    const u = (k: string) => founding(s, r.id, `p${i}:${k}`);
-    const given = r.founder && i === 0 ? r.founder.split(" ")[0] : GIVEN[Math.floor(u("g") * GIVEN.length)];
-    const sur = founderSur && i === 0 ? founderSur : SURNAME[Math.floor(u("s") * SURNAME.length)];
-    // display only: a principal in mid-career when the firm was founded [K]
+    const u = (k: string) => founding(s, r.id, seatM === undefined ? `p${i}:${k}` : `seat${seatM}:p${i}:${k}`);
+    const given = r.founder && i === 0 && seatM === undefined ? r.founder.split(" ")[0] : GIVEN[Math.floor(u("g") * GIVEN.length)];
+    const sur = founderSur && i === 0 && (seatM === undefined || heir) ? founderSur : SURNAME[Math.floor(u("s") * SURNAME.length)];
+    // a principal in mid-career when they take the seat [K]. It was display
+    // only; with RETIRE_AGE it now sets when a firm's succession comes
+    // (corporate.ts), until step 9.10 puts a sourced founding-age law here.
     const age = 38 + Math.floor(u("a") * 22);
     const fr = FROM[c];
-    out.push({ name: `${given} ${sur}`, role: ROLES[c][i], born: yr - age, from: fr[Math.floor(u("f") * fr.length)] });
+    out.push({
+      name: `${given} ${sur}`, role: ROLES[c][i], born: yr - age, from: fr[Math.floor(u("f") * fr.length)],
+      ...(seatM !== undefined ? { joinedM: seatM } : {}),
+    });
   }
   return out;
 }
+
+/** The team that takes over a firm's seats at its succession, this month (corporate.ts). No RNG. */
+export const successorTeam = (s: Pick<GameState, "seed" | "month">, r: Rival, c: CapitalSource): Person[] => principals(s, r, c, s.month);
 
 // ----------------------------------------------------------------- reading
 

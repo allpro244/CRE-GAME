@@ -3771,13 +3771,18 @@ export interface Rival {
   /** Buys this month (for the news line on a spree) and the year it last made the paper for one. */
   buysM?: { m: number; n: number };
   spreeY?: number;
-  /** This year's distress buys and its worst arrears run — what `driftYear` learns from. */
-  yrDistressBuys?: number;
+  /** This year's worst arrears run, in months: read into the firm's line on its year each January and reset (rivals.ts yearOnRecord). */
   yrStressMax?: number;
   /** The month it sold itself to an institution (corporate.ts). */
   soldToM?: number;
-  /** The month the current generation took over a family firm (corporate.ts). */
+  /** The month the current team took the seats: its last succession (corporate.ts). Unset: the founders still run it. */
   genM?: number;
+  /**
+   * The month it began to run off (corporate.ts succession): its founders
+   * left, nobody could raise on their record and nobody took the book. It
+   * works no new deals and raises no fund; its book goes out as its holds end.
+   */
+  runOffM?: number;
   /** What happened to it that changed it — its history, in its own lines. */
   lessons?: { y: number; text: string }[];
   /** The bank that writes this firm's line. */

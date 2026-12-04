@@ -33,7 +33,7 @@ import { capitalRow, ensureMinds, foundMind, founding, mindOf, retireAndLog, suc
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
-import { firstCloseMultiple, proRataFill, recordAndStreet, recordReturn, streetReturn, successorMultiple } from "./fundSize";
+import { coreFlowFactors, firstCloseMultiple, proRataFill, recordAndStreet, recordReturn, streetReturn, successorMultiple } from "./fundSize";
 import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -4182,6 +4182,14 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
   // SPONSORS' FUNDS ON THE ROAD close when their time is up, together
   // (closeSponsorFunds): the month's closes share the pools pro rata.
   const offRoad = closeSponsorFunds(s, livingRivals(s).filter((r) => r.fundRaise && s.month - r.fundRaise.m >= RAISE_M), raising);
+  const builtOf = (r: Rival) => Math.max(0, (r.aum ?? 0) - (r.markLand ?? 0));
+  // THE OPEN-END CORE FUNDS' FLOWS FOLLOW THEIR RANK (step 9.16, fundSize.ts
+  // coreFlowFactors): read once, over the open-end funds still taking money.
+  let coreFactor: Map<Rival, number> | undefined;
+  const coreFactorOf = (r: Rival): number => {
+    coreFactor ??= coreFlowFactors(livingRivals(s).filter((x) => sourceOf(x) === "core_open_end" && raising(x) && (OWN_POOLS[sourceOf(x)] ?? []).length > 0).map((x) => ({ r: x, built: builtOf(x) })));
+    return coreFactor.get(r) ?? 1;
+  };
   for (const r of livingRivals(s)) {
     if (r.fundRaise || offRoad.has(r)) continue;
     if (!raising(r)) continue;
@@ -4198,7 +4206,9 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     if (own.length) {
       if (r.ownYr === pool.yr) continue;
       const stock = poolStock(s, parcels, pool);
-      const built = Math.max(0, (r.aum ?? 0) - (r.markLand ?? 0));
+      // An open-end core fund's share tilts with its rank among them (Downs
+      // et al. 2016); REITs, pension accounts and family money stay pro rata.
+      const built = builtOf(r) * (sourceOf(r) === "core_open_end" ? coreFactorOf(r) : 1);
       let take = 0;
       for (const id of [...own, ...ids]) {
         const amt = Math.round(stock > 0 ? Math.min(Math.max(0, pool.cap[id] ?? 0) * built / stock, poolLeft(s, id)) : 0);

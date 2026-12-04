@@ -65,5 +65,21 @@ ok(st !== undefined && near(st, 0, 1e-9), `the street median counts the dead (-1
 s.rivals = [called, flat];
 ok(near(E.streetReturn(s, 0), r, 1e-12), "without the dead firm the median is the upper one");
 
+// THE OPEN-END FUNDS' RANK FLOW LAW (step 9.16, Downs et al. 2016 Table 4 (i)).
+ok(near(E.downsFlow(0), 0, 1e-12) && near(E.downsFlow(0.5), 0.018 * 0.3, 1e-12) && near(E.downsFlow(1), 0.018 * 0.6 + 0.043 * 0.2, 1e-12), "the piecewise rank flow: 0 at the bottom, 0.0054 at the median, 0.0194 at the top (monthly)");
+{
+  const fund = (id, idx) => firm(id, { openM: 0, nav: 100, cm: 36, fIn: 0, fOut: 0, idx, cf: [], yr: [0, 100, 1, 12, 100, 1, 24, 100, 1], yn: [0, 0, 0], np: 0, cn: 0 });
+  const a = fund("a", 1.10), b = fund("b", 1.05), c = fund("c", 0.98), d = firm("d", { openM: 30, nav: 100, cm: 36, fIn: 0, fOut: 0, idx: 1, cf: [], yr: [], yn: [], np: 0, cn: 0 });
+  ok(near(E.trailingReturn(a), 0.10, 1e-9), `trailing return off the record's index: ${(100 * E.trailingReturn(a)).toFixed(1)}%`);
+  const f = E.coreFlowFactors([{ r: a, built: 100 }, { r: b, built: 100 }, { r: c, built: 100 }, { r: d, built: 100 }]);
+  const tot = [a, b, c, d].reduce((t, x) => t + 100 * f.get(x), 0);
+  ok(near(tot, 400, 1e-9), `the funds' combined share is kept (${tot.toFixed(3)})`);
+  ok(f.get(a) > f.get(b) && f.get(b) > f.get(c), `ranked by return: ${[a, b, c].map((x) => f.get(x).toFixed(3)).join(" > ")}`);
+  const bbar = (E.downsFlow(1) + E.downsFlow(0.5) + E.downsFlow(0)) / 3;
+  ok(near(f.get(a) / f.get(d), 1 + 12 * (E.downsFlow(1) - bbar), 1e-9), `the top fund over an unranked one: 1 + 12(β − β̄) = ${(f.get(a) / f.get(d)).toFixed(3)}`);
+  const one = E.coreFlowFactors([{ r: a, built: 50 }, { r: d, built: 70 }]);
+  ok(one.get(a) === 1 && one.get(d) === 1, "fewer than two ranked: pro rata to built");
+}
+
 console.log(fails ? `\n${fails} FAILED` : "\nfund-size law: all checks pass");
 process.exit(fails ? 1 : 0);

@@ -198,3 +198,111 @@ export function proRataFill(wants: readonly number[], idsOf: readonly (readonly 
   }
   return out;
 }
+
+// ── THE OPEN-END CORE FUNDS' FLOWS FOLLOW THEIR RANK (step 9.16) ─────────────
+//
+// An open-end core fund does not raise vintages: it takes subscriptions and
+// pays redemptions all the time, and the institutions' new money goes to the
+// funds that did best lately. The town's open-end funds took this year's
+// allocation of their pools in proportion to the buildings they hold
+// (rivals.ts maybeSuccessorFunds, "a firm that IS the money"); now each
+// fund's share is tilted by where its trailing return ranks among them:
+//
+//   weight_i = built_i · max(0, L + 12 · (β_i − β̄))
+//
+//   β_i   the monthly net flow (a fraction of the fund's size) the paper's
+//         piecewise rank regression predicts from the fund's fractional rank
+//         on its previous twelve months' return, 0 worst to 1 best
+//         [S: Downs, Sebastian, Weistroffer & Woltering, "Real Estate Fund
+//         Flows and the Flow-Performance Relationship", JREFE 52(4), 2016,
+//         Table 4 model (i): monthly flow = net flow ÷ prior fund size (their
+//         eq. 1); Low = min(0.2, rank) −0.013 (t −1.15), Mid = min(0.6, rank −
+//         Low) 0.018 (t 5.05), High = rank − Low − Mid 0.043 (t 2.46); 25
+//         German open-end direct-property funds, 1990-2010, time fixed
+//         effects]. The units were read before coding: the flow is a monthly
+//         fraction and the rank a fraction, so 12·β is an annual flow
+//         fraction and the law is dimensionless, as the design's fix says.
+//   β̄     the mean of β over the funds ranked: the paper's month dummies take
+//         out the market's flow, so the rank only moves money between funds.
+//   12    months in a year [M]: the pools' allocation is yearly, the
+//         paper's flow monthly.
+//   L     the level, 1 [D]: the allocation is already struck on this year's
+//         pools (pool.cap), so their growth is in it — the same reason the
+//         first close's level is 1 (firstCloseMultiple).
+//
+// The open-end funds' combined share of the pools is kept: the weights are
+// normalised so Σ built·factor = Σ built over the funds (the time dummies
+// again). REITs, pension accounts and family money stay pro rata to built.
+
+/** The bottom quintile's slope: the paper's −0.013 is not different from zero (t −1.15; "no statistically significant relation"), so 0 [S: Downs et al. 2016 Table 4 (i)]. */
+export const DOWNS_LOW = 0;
+/** The middle three quintiles' slope, monthly flow per unit of rank [S: Downs et al. 2016 Table 4 (i), 0.018, t 5.05]. */
+export const DOWNS_MID = 0.018;
+/** The top quintile's slope [S: Downs et al. 2016 Table 4 (i), 0.043, t 2.46]. */
+export const DOWNS_HIGH = 0.043;
+/** The rank law's level [D: the allocation is struck on this year's pools — see above]. */
+export const DOWNS_LEVEL = 1;
+
+/** The paper's monthly flow from a fractional rank (its eq. 5-6, the rank terms only). */
+export function downsFlow(rank: number): number {
+  const x = Math.max(0, Math.min(1, rank));
+  const low = Math.min(0.2, x);
+  const mid = Math.min(0.6, x - low);
+  const high = x - low - mid;
+  return DOWNS_LOW * low + DOWNS_MID * mid + DOWNS_HIGH * high;
+}
+
+/**
+ * A FUND'S TRAILING RETURN, the paper's ranking variable: the record's
+ * chain-linked index (time-weighted, firmRecord.ts) from the last January row
+ * at least twelve months before its last close, annualised. The record keeps
+ * a row a year, so the window is twelve to twenty-three months [D].
+ * Undefined with no such row.
+ */
+export function trailingReturn(r: Rival): number | undefined {
+  const rec = r.record;
+  if (!rec || rec.end || rec.cm === undefined || !(rec.idx > 0)) return undefined;
+  const yr = rec.yr;
+  let k = -1;
+  for (let i = 0; i < yr.length; i += 3) if (yr[i] <= rec.cm - 12) k = i;
+  if (k < 0 || !(yr[k + 2] > 0)) return undefined;
+  const v = Math.pow(rec.idx / yr[k + 2], 12 / (rec.cm - yr[k])) - 1;
+  return Number.isFinite(v) ? v : undefined;
+}
+
+/**
+ * EACH OPEN-END FUND'S FACTOR on its built-weighted share of the pools:
+ * max(0, L + 12(β_i − β̄)), normalised so the funds' combined share is kept.
+ * A fund with no trailing return, or one of fewer than two ranked, reads at
+ * β̄ (factor 1 before normalising). Ties share their mean rank.
+ */
+export function coreFlowFactors(funds: readonly { r: Rival; built: number }[]): Map<Rival, number> {
+  const out = new Map<Rival, number>();
+  const ranked = funds.map((f) => ({ f, ret: trailingReturn(f.r) })).filter((x) => x.ret !== undefined) as { f: { r: Rival; built: number }; ret: number }[];
+  const beta = new Map<Rival, number>();
+  if (ranked.length >= 2) {
+    ranked.sort((a, b) => a.ret - b.ret);
+    const n = ranked.length;
+    for (let i = 0; i < n;) {
+      let j = i;
+      while (j + 1 < n && ranked[j + 1].ret === ranked[i].ret) j++;
+      const rank = ((i + j) / 2) / (n - 1);
+      for (let k = i; k <= j; k++) beta.set(ranked[k].f.r, downsFlow(rank));
+      i = j + 1;
+    }
+  }
+  let bbar = 0;
+  for (const b of beta.values()) bbar += b;
+  bbar = beta.size ? bbar / beta.size : 0;
+  let sumB = 0, sumW = 0;
+  for (const f of funds) {
+    const b = beta.get(f.r);
+    const w = Math.max(0, DOWNS_LEVEL + 12 * ((b ?? bbar) - bbar));
+    out.set(f.r, w);
+    sumB += Math.max(0, f.built);
+    sumW += Math.max(0, f.built) * w;
+  }
+  const norm = sumW > 0 ? sumB / sumW : 1;
+  for (const [r, w] of out) out.set(r, sumW > 0 ? w * norm : 1);
+  return out;
+}

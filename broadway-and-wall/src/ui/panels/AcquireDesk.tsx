@@ -19,7 +19,7 @@ import {
   buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleProceedsToSeller, groundLeaseQuote, counterFrom,
   GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
 } from "@/engine/actions";
-import { sellerOf, sellerProfile, closingBand, phaseShift, DEPOSIT_PCT } from "@/engine/acquire";
+import { sellerOf, sellerText, lastMonthOf, DEPOSIT_PCT } from "@/engine/acquire";
 import { negId } from "@/engine/negotiation";
 import { streetView } from "@/engine/firmDeals";
 import { situationCard } from "@/engine/holderFloor";
@@ -752,7 +752,7 @@ export function OffMarketCounter({ bbl, ask }: { bbl: string; ask: number }) {
         onChange={setFrac}
         format={() => `${usd(px)} · ${((frac - 1) * 100).toFixed(0)}%`}
         marks={[{ at: 0.88, label: "−12%" }, { at: 0.95, label: "−5%" }]}
-        hint={`One counter. Small cuts usually land; deep cuts end talks. ${(() => { const sk = sellerOf(game, parcels, bbl); const b = closingBand(sk.kind, {}); const lbl = sellerProfile(sk.kind).label; return `${lbl[0].toUpperCase()}${lbl.slice(1)} typically closes at ${(b.lo * 100).toFixed(0)}–${(b.hi * 100).toFixed(0)}% of the ask${phaseShift(game) ? ` (${phaseShift(game) > 0 ? "firmer" : "softer"} in this phase)` : ""}.`; })()}`}
+        hint={`One counter. ${(() => { const lbl = sellerText(sellerOf(game, parcels, bbl).kind).label; return `${lbl[0].toUpperCase()}${lbl.slice(1)} takes what clears its own floor; it never walks because an offer is low.`; })()}`}
       />
       <div className="btn-row">
         <button className="btn" onClick={() => useStore.getState().counterOff(bbl, px)}>
@@ -938,8 +938,6 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   }
   const offerPriceRounded = Math.round(offerPrice);
   const seller = sellerOf(game, parcels, bbl);
-  const lenderSale = !!distress && !!loanBasis;
-  const band = closingBand(seller.kind, { distress: !!distress, lenderSale });
   const talks = game.talks?.[bbl] ?? null;
   // Everything else you have on the table. Not a blocker any more — a list,
   // because knowing what else you are committed to is exactly what you need
@@ -960,6 +958,10 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   const goingInPct = offerPriceRounded > 0 && noi > 0 ? (noi / offerPriceRounded) * 100 : null;
   const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? initialCondition(rec), offerPriceRounded) : 0;
   const early = game.listings.find((l) => l.bbl === bbl);
+  // ITS CLOCK, NOT A BAND (step 10.24b): a seller's asks fall to its floor by
+  // its last month on the tape (negotiation.ts askAt), so what you are told is
+  // how long that is. A "typical close" band per kind of seller used to stand here.
+  const tapeLeft = early ? ` ${sellerText(seller.kind).label[0].toUpperCase()}${sellerText(seller.kind).label.slice(1)}: on the market to ${monthLabel(lastMonthOf(game, early))}.` : "";
   // WHO IS SELLING, FROM THE PUBLIC RECORD (holderFloor.ts situationCard): the
   // register's name, its tax status, the deed's last sale, an estate's due
   // date, the listing's term. Its floor, keep and cash are its own.
@@ -1002,8 +1004,8 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
             ? `At or above seller ${usd(talks.theirPrice)}: goes under contract.`
             : `Seller ${usd(talks.theirPrice)} · gap ${usd(talks.theirPrice - offerPriceRounded)}${talks.final ? " · final" : ` · ${monthsLeft} mo left on its listing`}`)
           : distress
-            ? `${((offerPriceRounded / Math.max(1, price) - 1) * 100).toFixed(1)}% vs ask ${usd(price)}.${loanBasis ? ` Loan basis ${usd(loanBasis)}.` : " Motivated seller."} ${sellerProfile(seller.kind).label}: typical close ${Math.round(band.lo * 100)}–${Math.round(band.hi * 100)}% of ask.`
-            : `${((offerPriceRounded / Math.max(1, price) - 1) * 100).toFixed(1)}% vs ask ${usd(price)}. ${sellerProfile(seller.kind).label}: typical close ${Math.round(band.lo * 100)}–${Math.round(band.hi * 100)}% of ask.`}
+            ? `${((offerPriceRounded / Math.max(1, price) - 1) * 100).toFixed(1)}% vs ask ${usd(price)}.${loanBasis ? ` Loan basis ${usd(loanBasis)}.` : " Motivated seller."}${tapeLeft}`
+            : `${((offerPriceRounded / Math.max(1, price) - 1) * 100).toFixed(1)}% vs ask ${usd(price)}.${tapeLeft}`}
       />
       {/* What the number MEANS, before anybody talks about debt. A going-in cap
           is the only thing you need to know to decide whether a price is a
@@ -1068,7 +1070,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           whether they need this deal. Both halves used to exist only for the
           dozen firms on the street. */}
       <div className="hint" style={{ marginTop: 6 }}>
-        Seller: <strong>{seller.name}</strong>{seller.name.endsWith(".") ? "" : "."} {sellerProfile(seller.kind).blurb}
+        Seller: <strong>{seller.name}</strong>{seller.name.endsWith(".") ? "" : "."} {sellerText(seller.kind).blurb}
         {(() => {
           const o = ownerAt(game, parcels, bbl);
           if (!o || o.publicOwner) return null;

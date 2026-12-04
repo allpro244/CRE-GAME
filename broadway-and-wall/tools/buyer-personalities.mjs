@@ -233,9 +233,9 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
   for (const h of reg) {
     const n = E.holdingsOf(g, P, h.id).length;
     const sh = E.holderTemper(h);
-    const prof = E.sellerProfile(h.kind);
     ALL.holderKeys ??= Object.keys(h);
-    ALL.holders.push({ town: `${size}#${ci}`, kind: h.kind, tier: h.tier, since: h.since, n, floor: prof.floor, patience: prof.patience, dawdle: prof.dawdle, ...sh });
+    // (a kind's floor, patience and dawdle went in step 10.24b)
+    ALL.holders.push({ town: `${size}#${ci}`, kind: h.kind, tier: h.tier, since: h.since, n, ...sh });
   }
   town.holders = reg.length;
 }
@@ -323,11 +323,11 @@ for (const up of Object.keys(ALL.counters.all ?? {})) say(`| +${(up * 100).toFix
 say(`\n## 6. Private holders`);
 const hk = {};
 for (const h of ALL.holders) (hk[`${h.kind}`] ??= []).push(h);
-say(`| kind | holders | major/middle/small | buildings med (max) | floor (share of ask) | patience | dawdle/mo | readiness p10-p90 | attachment p10-p90 |`);
-say(`|---|---|---|---|---|---|---|---|---|`);
+say(`| kind | holders | major/middle/small | buildings med (max) | readiness p10-p90 | attachment p10-p90 |`);
+say(`|---|---|---|---|---|---|`);
 for (const [k, hs] of Object.entries(hk).sort((a, b) => b[1].length - a[1].length)) {
   const tiers = ["major", "middle", "small"].map((t) => hs.filter((h) => h.tier === t).length).join("/");
-  say(`| ${k} | ${hs.length} | ${tiers} | ${q(hs.map((h) => h.n), 0.5)} (${Math.max(...hs.map((h) => h.n))}) | ${hs[0].floor} | ${hs[0].patience} | ${hs[0].dawdle} | ${q(hs.map((h) => h.readiness), 0.1)}–${q(hs.map((h) => h.readiness), 0.9)} | ${q(hs.map((h) => h.attachment), 0.1)}–${q(hs.map((h) => h.attachment), 0.9)} |`);
+  say(`| ${k} | ${hs.length} | ${tiers} | ${q(hs.map((h) => h.n), 0.5)} (${Math.max(...hs.map((h) => h.n))}) | ${q(hs.map((h) => h.readiness), 0.1)}–${q(hs.map((h) => h.readiness), 0.9)} | ${q(hs.map((h) => h.attachment), 0.1)}–${q(hs.map((h) => h.attachment), 0.9)} |`);
 }
 say(`A holder record carries: ${(ALL.holderKeys ?? []).join(", ")} — no basis, no debt, no heirs, no deadline, no income need. Its floor is its kind's row; readiness and attachment are hashes (±25 around the kind's centre).`);
 

@@ -7,20 +7,20 @@ import { approachLive } from "@/engine/acquire";
  * the contract that follows — is reduced here to one view: the numbers on the
  * ladder, the engine's odds at a price, the stage, and the one next move.
  *
- * The band and odds are the engine's own. On a listing the band is
- * `closingBand` (where this kind of seller's reservation sits, acquire.ts)
- * moved by `phaseShift`, the same centre and the same cycle the negotiation
- * reads; the reservation itself is never shown, so a listing has no odds
- * figure. An off-market counter is one roll against `counterTakeOdds`, so it
- * shows where that roll is even or better, and the odds at your price. A
- * "make me an offer" owner shows none, by design (types.ts Approach.reserve).
- * The insult line drawn is the public part of negotiate's (`insultShareOfAsk`).
+ * The odds are the engine's own. A listing shows no band and no odds: what
+ * its seller takes is its own floor (listingReserve), never shown, and its
+ * asks fall to it by its last month on the tape (negotiation.ts), so the
+ * view carries that month instead (step 10.24b: a per-kind closing band, a
+ * cycle shift and an insult line went). An off-market counter is one roll
+ * against `counterTakeOdds`, so it shows where that roll is even or better,
+ * and the odds at your price. A "make me an offer" owner shows none, by
+ * design (types.ts Approach.reserve).
  */
 import type { GameState, Talks } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import type { Adjacency } from "@/data/types";
 import { counterTakeOdds } from "@/engine/actions";
-import { closingBand, insultShareOfAsk, phaseShift, sellerOf, sellerProfile } from "@/engine/acquire";
+import { lastMonthOf, sellerOf, sellerText } from "@/engine/acquire";
 import { initialCondition, marketAppraisal, resolveRec } from "@/engine/value";
 import { useStore } from "@/state/store";
 import { useNext, type DealLine } from "./nextStore";
@@ -53,8 +53,10 @@ export interface DealView {
   sellerKind: string;
   /** odds a price is taken, from the engine; null where the game hides them */
   odds: ((px: number) => number) | null;
-  /** a listing: where this kind of seller usually closes; an off-market counter: where the odds are even or better */
+  /** an off-market counter: where the odds are even or better */
   band: { lo: number; hi: number } | null;
+  /** a listing: its seller's last month on the tape, by which its asks reach its floor */
+  untilM?: number;
   /** under this, the conversation ends */
   insult: number | null;
   /** an off-market counter is spent */
@@ -63,9 +65,6 @@ export interface DealView {
   shutUntil: number | null;
   defaultPx: number;
 }
-
-const lenderSaleOf = (l: { distress?: boolean; reason?: string; receiverFor?: string; loanBasis?: number } | undefined) =>
-  !!l?.distress && (l.reason === "receiver" || !!l.receiverFor || !!l.loanBasis);
 
 /** From where the odds first reach even, up to `ref` (their ask): the prices they more likely take than not. */
 function bandOf(odds: (px: number) => number, ref: number): { lo: number; hi: number } | null {
@@ -83,7 +82,7 @@ export function dealView(game: GameState, parcels: ParcelTable, adjacency: Adjac
   const who = sellerOf(game, parcels, bbl);
   const base: DealView = {
     stage: "approach", offMarket: !listing, ask: null, appraisal, theirs: null, yours: null, round: null, maxRounds: null,
-    agreed: null, closeByM: null, deposit: null, seller: who.name, sellerKind: sellerProfile(who.kind).label,
+    agreed: null, closeByM: null, deposit: null, seller: who.name, sellerKind: sellerText(who.kind).label,
     odds: null, band: null, insult: null, countered: false, shutUntil: null, defaultPx: Math.round(appraisal / 1000) * 1000,
   };
   if (t?.agreed) {
@@ -91,11 +90,8 @@ export function dealView(game: GameState, parcels: ParcelTable, adjacency: Adjac
     return { ...base, stage: "agreed", ask: listing?.ask ?? null, agreed: px, theirs: px, yours: px, closeByM: t.closeByM ?? null, deposit: t.deposit ?? null, seller: t.sellerName, defaultPx: px };
   }
   if (listing) {
-    const cb = closingBand(who.kind, { distress: !!listing.distress, lenderSale: lenderSaleOf(listing) });
-    const ph = phaseShift(game);
-    const insult = Math.round(listing.ask * insultShareOfAsk(!!listing.distress, lenderSaleOf(listing)));
     const shut = ap?.insultedUntilM !== undefined && game.month < ap.insultedUntilM ? ap.insultedUntilM : null;
-    const v: DealView = { ...base, stage: "listed", ask: listing.ask, band: { lo: listing.ask * (cb.lo + ph), hi: listing.ask * (cb.hi + ph) }, insult, shutUntil: shut,
+    const v: DealView = { ...base, stage: "listed", ask: listing.ask, untilM: lastMonthOf(game, listing), shutUntil: shut,
       defaultPx: Math.round((listing.ask * (listing.distress ? 0.9 : 0.96)) / 1000) * 1000 };
     if (shut !== null) return { ...v, stage: "refused" };
     if (t) {

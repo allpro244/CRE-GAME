@@ -66,9 +66,8 @@ function bar(g, li) {
     console.log("SKIP  cold-holder case (no named holder on sample listing)");
   }
 
-  // The negotiation desk still reads the kind table (acquire.ts reservationOf).
-  ok("estate reservation sits under a local", E.reserveMidOf("estate") < E.reserveMidOf("local"));
-  ok("institution reservation sits over a local", E.reserveMidOf("institution") > E.reserveMidOf("local"));
+  // (The kind table's reservation centres went in step 10.24b: a seller's
+  // floor is its own, listingReserve.)
 }
 
 // --- Report: what a player must pay, as a share of the ask ---

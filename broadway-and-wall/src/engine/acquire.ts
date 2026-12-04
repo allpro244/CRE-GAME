@@ -24,7 +24,6 @@ import { ownerOf, gradeOf } from "./rivals";
 import { describeFirm } from "./firm";
 import { holderOf, coldOnDeed, coldRefuseMsg } from "./owners";
 import { firmSellerKind } from "./ownership";
-import { payrollGrowth12 } from "./market";
 import { executePurchase } from "./actions";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
@@ -37,110 +36,50 @@ import type { SellerBook, StandingBid } from "./negotiation";
 const clone = (s: GameState): GameState => cloneState(s);
 
 /**
- * Who is on the other side, and what they actually want.
- *
- *   certainty — how much they will discount for a clean, fast, unconditional
- *               close. An estate is desperate for it; a fund does not care.
- *   floor     — the share of appraised value below which they simply refuse.
- *   patience  — how far they will let a retrade go before telling you to leave.
- *   dawdle    — the chance in any month that they hold everything up.
+ * WHO IS ON THE OTHER SIDE, IN WORDS (step 10.24b). `label` names the kind of
+ * seller, `blurb` is written for the far side of a table, and `holds` is what
+ * a broker tells you before there is a deal to discuss. Nothing here prices
+ * anything: what a seller takes is its own floor (listingReserve: a firm's
+ * terms, a holder's floor, a lender's recovery) and its clock is its listing's
+ * (negotiation.ts). The table used to carry a floor, a certainty discount, a
+ * patience and a dawdle coin per kind, a +0.02 lift (RESERVE_KIND_LIFT) and a
+ * cycle shift (phaseShift) that drew a "typical close" band [none sourced].
  */
-// WHAT THEY WILL ACTUALLY TAKE, as a share of the ask.
-//
-// These floors were four to twenty per cent under the asking price, which made
-// the negotiation a formality: open at ninety-two and almost everybody said
-// yes, on almost every building, in almost every market. A real seller with a
-// building anybody else wants does not take eight per cent off because you
-// asked once. Every floor moved up between five and ten points, and the
-// institution — a committee with a number and no reason to like you — now
-// barely moves at all. The receiver is still the cheapest money in town at
-// eighty cents, because that is what a receiver is for.
-// AND WHAT THEY LOOK LIKE WHEN THEY ARE NOT SELLING.
-//
-// `blurb` is written for the far side of a table, which assumes there is a
-// table. Most of this city is not on the market and never will be, and the
-// record still has to answer the first question anybody asks about a building
-// they want: who has it. `holds` is that answer — what a broker tells you
-// before there is a deal to discuss, and, because the same six archetypes
-// carry the floors below, the first honest read on how hard the door will be.
-const SELLERS: Record<SellerKind, {
-  label: string; blurb: string; holds: string; certainty: number; floor: number; patience: number; dawdle: number;
-}> = {
+const SELLER_TEXT: Record<SellerKind, { label: string; blurb: string; holds: string }> = {
   estate: {
-    label: "an estate", certainty: 0.055, floor: 0.87, patience: 0.75, dawdle: 0.06,
+    label: "an estate",
     blurb: "Executors, three heirs and a deadline. They want it done more than they want the last dollar.",
     holds: "It sits in an estate — executors, heirs, and a clock nobody in the family controls. That is the easiest door in this town to get open.",
   },
   institution: {
-    label: "an institutional owner", certainty: 0.012, floor: 0.98, patience: 0.25, dawdle: 0.02,
+    label: "an institutional owner",
     blurb: "A fund rebalancing out of the sector. They have a committee, a number, and no reason to like you.",
     holds: "An institution holds it inside a fund. There is a committee, a mandate and a hold period, and none of the three has heard of you.",
   },
   partnership: {
-    label: "a partnership in dispute", certainty: 0.04, floor: 0.90, patience: 0.55, dawdle: 0.16,
+    label: "a partnership in dispute",
     blurb: "Two partners who no longer speak. Everything takes twice as long and nobody can say yes quickly.",
     holds: "It belongs to a partnership that no longer speaks. Nothing here gets agreed once — it has to be agreed twice, by people who will not be in the same room.",
   },
   developer: {
-    label: "a developer taking profits", certainty: 0.03, floor: 0.93, patience: 0.4, dawdle: 0.04,
+    label: "a developer taking profits",
     blurb: "They built it, they leased it, and they are recycling the equity into the next one.",
     holds: "Whoever built it still owns it. They sell when the profit is banked and the next site is under contract, which makes the timing theirs and not yours.",
   },
   local: {
-    label: "a local family owner", certainty: 0.035, floor: 0.92, patience: 0.6, dawdle: 0.08,
+    label: "a local family owner",
     blurb: "They have owned it since before you were born and they are in no hurry, but they are reasonable.",
     holds: "The same family has had it for decades. They will take your call and they will not be hurried — nobody here has to sell anything.",
   },
   lender: {
-    label: "a lender's receiver", certainty: 0.07, floor: 0.80, patience: 0.85, dawdle: 0.05,
+    label: "a lender's receiver",
     blurb: "A special servicer clearing a book. They will take a haircut to be rid of it and they will not warrant a thing.",
     holds: "A servicer is holding the file for a lender who wants it off the book. It will be sold, and it will be sold to whoever makes it easy.",
   },
 };
 
-export const sellerProfile = (k: SellerKind) => SELLERS[k];
-
-/**
- * THE TAPE AND THE DESK READ THE SAME FLOORS.
- *
- * `bidOdds` used one citywide mid (0.94 of ask) for every seller. The desk
- * already knew an estate sits at 0.87 and an institution at 0.98 — so the
- * same person accepted at 94% of ask as a coin flip on the tape and refused
- * it across the table. One quantity, two answers.
- *
- * +0.02 keeps a local (floor 0.92) on the 0.94 coin-flip commercial
- * sale-to-list is calibrated on. Kind moves the centre; distress still
- * notches it. Phase, street appetite and relationship stay on `bidOdds` —
- * they are this month, not this person.
- */
-export const RESERVE_KIND_LIFT = 0.02;
-
-export function reserveMidOf(
-  kind: SellerKind,
-  opts?: { distress?: boolean; lenderSale?: boolean },
-): number {
-  const motivated = opts?.distress ? (opts.lenderSale ? -0.10 : -0.075) : 0;
-  return Math.max(0.70, Math.min(1.06, SELLERS[kind].floor + RESERVE_KIND_LIFT + motivated));
-}
-
-/** The cycle's shift on every seller's reservation — one number for the tape and the negotiation. */
-export function phaseShift(s: GameState): number {
-  return Math.max(-0.035, Math.min(0.025, 1.75 * payrollGrowth12(s.econ)));
-}
-
-/** Typical close as a share of ask — kind + distress, not this month's cycle. */
-export function closingBand(
-  kind: SellerKind,
-  opts?: { distress?: boolean; lenderSale?: boolean },
-): { lo: number; hi: number; mid: number } {
-  const mid = reserveMidOf(kind, opts);
-  const sd = opts?.distress ? (opts.lenderSale ? 0.075 : 0.060) : 0.035;
-  return {
-    mid,
-    lo: Math.max(0.70, mid - 1.5 * sd),
-    hi: Math.min(1.08, mid + sd),
-  };
-}
+/** The words for a kind of seller (no numbers: step 10.24b). */
+export const sellerText = (k: SellerKind) => SELLER_TEXT[k];
 
 /**
  * WHO HOLDS THE NINE BUILDINGS IN TEN THAT BELONG TO NOBODY YOU HAVE HEARD OF.
@@ -216,7 +155,11 @@ export function sellerOf(s: GameState, parcels: ParcelTable, bbl: string): { kin
   let h = 2166136261;
   for (const ch of bbl) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
   const r = ((h >>> 0) % 1000) / 1000;
-  if (li?.distress) return { kind: r < 0.45 ? "lender" : r < 0.8 ? "estate" : "partnership", name: SELLERS[r < 0.45 ? "lender" : r < 0.8 ? "estate" : "partnership"].label };
+  // A LENDER'S SALE IS THE LENDER'S (step 10.24b): a receiver's listing, or
+  // one on a loan's basis, is sold by whoever holds the paper. Any other
+  // distressed listing is its holder's, read off the register below. It was a
+  // hash between lender, estate and partnership on every distressed listing.
+  if (li?.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis)) return { kind: "lender", name: SELLER_TEXT.lender.label };
   // AND THE NINE BUILDINGS IN TEN HAVE NAMES NOW. `anonymousOwner` derived a
   // correct archetype off the record and left it anonymous, so the fifty
   // biggest buildings in town were owned by fifty copies of the same sentence.
@@ -234,7 +177,7 @@ export function sellerOf(s: GameState, parcels: ParcelTable, bbl: string): { kin
   // building starts printing "a local family owner" with nobody attached,
   // this is the line that is firing and something upstream has broken.
   const kind = anonymousOwner(resolveRec(parcels, s, bbl), s.month, r);
-  return { kind, name: SELLERS[kind].label };
+  return { kind, name: SELLER_TEXT[kind].label };
 }
 
 // ------------------------------------------------------------------ diligence
@@ -359,16 +302,13 @@ export function recentLowballs(s: GameState): number {
  * wouldn't be insulting" (2026-11-18).] Where offence starts below that
  * depends on who is selling and how they stand — a proud owner, a distressed
  * one, a lender, a firm whose floor a rival's bid has lifted over its own ask
- * (`insultShareOfAsk`, the reservation) — but an offer at ninety per cent of
+ * (the reservation) — but an offer at ninety per cent of
  * the published number or better is a negotiation, whoever it is put to: the
  * published ask is the seller's own opening, and an offer that close to it is
  * an answer, not a slight.
  */
 export const NEVER_INSULTING_SHARE = 0.90;
 
-export function insultShareOfAsk(distress: boolean, lenderSale: boolean): number {
-  return lenderSale ? 0.58 : distress ? 0.62 : 0.68;
-}
 
 // ------------------------------------------------------------- one rulebook
 //

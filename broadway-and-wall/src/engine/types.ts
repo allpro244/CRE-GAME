@@ -6526,6 +6526,10 @@ export interface StreetLoan {
   whyId?: number;
   /** The share the named desk holds; the rest is participated out of town (see CityLoan.share). */
   share?: number;
+  /** The month its owner read the takeout in the maturity window (streetLoans.ts maturityReviews, step 8 8.13), once a term. */
+  leadM?: number;
+  /** The takeout gap that read found (balance less the most a desk with room would write), kept in the holder's reserve until the balloon. */
+  gap?: number;
 }
 
 export interface Workout {

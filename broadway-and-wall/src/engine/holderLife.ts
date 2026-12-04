@@ -527,7 +527,7 @@ export function situationOf(s: GameState, h: Holder): Situation {
  * `maturing` is the holder's notes, when the caller has them grouped.
  */
 export function datedNeeds(
-  s: GameState, h: Holder, horizonM = 12, maturing?: { balance: number; value: number; maturityM: number }[],
+  s: GameState, h: Holder, horizonM = 12, maturing?: { balance: number; value: number; maturityM: number; gap?: number }[],
 ): number {
   let usd = 0;
   for (const n of s.holderLife?.[h.id]?.needs ?? []) {
@@ -539,7 +539,8 @@ export function datedNeeds(
     for (const x of maturing) {
       if (x.maturityM - s.month > horizonM) continue;
       if (ltvMax < 0) ltvMax = h.kind === "lender" ? 0 : holderMind(s, h).ltvMax;
-      usd += Math.max(0, x.balance - ltvMax * x.value);
+      // the gap over what its kind of money borrows, or the takeout gap its maturity window read (8.13), the larger
+      usd += Math.max(0, x.balance - ltvMax * x.value, x.gap ?? 0);
     }
   }
   return usd;

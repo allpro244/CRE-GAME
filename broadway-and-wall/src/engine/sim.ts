@@ -46,11 +46,11 @@ import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, LISTING_TERM_M, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, ensureTeams } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, LISTING_TERM_M, CONTRACT_CLOSE_M, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, ensureTeams } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView, forgetPursuits } from "./propmarket";
 import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
-import { tickStreetLoans, retireFoldedLoans } from "./streetLoans";
+import { tickStreetLoans, retireFoldedLoans, maturityReviews } from "./streetLoans";
 import { generateFirmName, tickFirm, firmShort } from "./firm";
 import { reconcileDemand } from "./demand";
 import { tickWorkouts, couponFundable, NOTICE_M } from "./workout";
@@ -636,6 +636,36 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const value = conveyedValue(s, rec, bbl, true);
     if (value > 0) distressList(bbl, rec, value);
   }
+  // THE MATURITY WINDOW (step 8 8.13, streetLoans.ts maturityReviews): a
+  // year before its balloon the owner reads its takeout. A gap it can fund
+  // is a review of the deed, below; one it cannot leaves it a default's
+  // outcome, so it sells ahead of the balloon, on its own terms while it
+  // still can: at what its broker hears, not under what the court would
+  // leave it (defaultFloor), and the listing runs until the contract must
+  // be signed to close by the balloon (CONTRACT_CLOSE_M before it).
+  const mat = maturityReviews(s, parcels);
+  for (const x of mat.duress) {
+    if (blocked(x.bbl) || ownerOf(s, x.bbl)) continue;
+    const rec = resolveRec(parcels, s, x.bbl);
+    if (!rec) continue;
+    const value = conveyedValue(s, rec, x.bbl, true);
+    if (!(value > 0)) continue;
+    const heard = forcedSaleAsk(s, parcels, rec, x.bbl, value);
+    const built = rec.class !== "land" && rec.bldgArea > 0;
+    const reserve = built ? Math.round(defaultFloor(s, x, rec, value, dealView(s, rec, x.bbl, value)?.noiPre) / 1000) * 1000 : undefined;
+    const ask = Math.round(Math.max(heard > 0 ? heard : value, reserve ?? 0) / 1000) * 1000;
+    const listing: Listing = {
+      bbl: x.bbl, ask, listedM: s.month,
+      expiresM: Math.max(s.month + 1, x.maturityM - CONTRACT_CLOSE_M),
+      distress: true, reason: "maturity", holder: x.holderId,
+      ...(reserve !== undefined ? { reserve } : {}),
+    };
+    if (built) stampListing(s, rec, listing);
+    s.listings.push(listing);
+    listed.add(x.bbl);
+    maybeEarlyLook(s, listing, rec.address);
+    s.news.unshift({ q: s.month, kind: "event", bbl: x.bbl, text: `${x.holder} has put ${rec.address} up for sale ahead of its balloon with ${x.lender}: no desk will refinance what it owes.` });
+  }
   // THE ANNUAL REVIEW.
   const turn = s.month % 12;
   // ...AND THE REVIEW AN EVENT CALLS (step 8 8.08, holderEvents.ts): a
@@ -646,7 +676,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     let h = 2166136261;
     for (let i = 0; i < bbl.length; i++) { h ^= bbl.charCodeAt(i); h = Math.imul(h, 16777619); }
     h >>>= 0;
-    const ev = evReview.has(bbl);
+    const ev = evReview.has(bbl) || mat.review.has(bbl);
     if ((!ev && h % 12 !== turn) || blocked(bbl)) continue;
     // A BUILDING THAT SOLD LAST YEAR IS NOT FOR SALE THIS YEAR. Real holds
     // run years, and they vary: a trader is out in three, an estate sits for

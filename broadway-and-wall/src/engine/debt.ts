@@ -6,7 +6,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { resolveRec, concentration, industryConcentration, netWorth, buildTier } from "./value";
 import { commercialShare } from "./mix";
 import type { Condition, Econ, GameState, Holding, Loan } from "./types";
-import { logBooks, logPrincipal, monthLabel, cloneState } from "./types";
+import { logBooks, logPrincipal, monthLabel, cloneState, memoCheck } from "./types";
 import { openWorkout, balloonCure } from "./workout";
 import { lenderAppetite, PRIOR_EL, deskPxOf } from "./lenders";
 import {
@@ -1182,6 +1182,10 @@ export function statedLtv(
   return { ltv: +ltv.toFixed(4), why, solved: true };
 }
 
+/** The desks the street walks for a building with income; a site goes to the land loan alone (streetRefiProceeds, streetInputs). */
+const INCOME_DESKS = ["savings", "harbor", "cordage"];
+const LAND_DESKS = ["land"];
+
 /**
  * WHAT THE MARKET WILL REFINANCE FOR A BORROWER WHO IS NOT YOU.
  *
@@ -1216,7 +1220,7 @@ export function streetRefiProceeds(
   // street used to call quote() without it, so a lease-up sized to nearly
   // nothing on in-place income while the player could finance the plan — an
   // asymmetry in the player's favour that nobody asked for.
-  const desks = noiYr > 0 ? (only ?? ["savings", "harbor", "cordage"]) : ["land"];
+  const desks = noiYr > 0 ? (only ?? INCOME_DESKS) : LAND_DESKS;
   let town: string | undefined;
   for (const p of desks.map(productById)) {
     if (!windowOpen(s, p)) continue;
@@ -1266,12 +1270,44 @@ function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number,
   const px = deskPxOf(s, p.lender);
   const land = lossClassOf(p) === "land" ? deskRiskView(s, "land") : undefined;
   const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.pull}|${px.chase}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
+  // the harness's check works the quote out again too, and leaves the memo as the game left it (types.ts memoCheck)
+  if (memoCheck.fresh) return quote(s, p, value, noiYr, undefined, true, stab);
   const hit = streetQuoteMemo.get(key);
   if (hit) return hit;
   const q = quote(s, p, value, noiYr, undefined, true, stab);
   if (streetQuoteMemo.size > 20_000) streetQuoteMemo.clear();
   streetQuoteMemo.set(key, q);
   return q;
+}
+
+/**
+ * WHAT `streetRefiProceeds` READS OFF THE STATE, BY VALUE (competitor rebuild
+ * step 6.01): for each desk it can walk — the three income desks and the land
+ * loan — whether its window is open and the numbers its quote reads (the
+ * streetQuote key above: the desk's appetite and price parts, the land view
+ * for the land loan), then the town's (streetTownKey's). Pushed onto `out`
+ * for a memo of a street read (rivals.ts lineRoom), which is exact when its
+ * key also holds the call's own numbers (value, income, covenant) and no
+ * `stab` or `only`. Numbers, not a string: building the string is most of
+ * what the memo saves. Not the hold size (holdMaxOf: the town's area and
+ * prices): quote skips it for the street.
+ */
+const STREET_DESKS = INCOME_DESKS.concat(LAND_DESKS).map(productById);
+export function streetInputs(s: GameState, out: unknown[]): void {
+  for (const p of STREET_DESKS) {
+    const open = windowOpen(s, p);
+    out.push(open);
+    if (!open) continue;
+    const px = deskPxOf(s, p.lender);
+    out.push(lenderAppetite(s, p.lender), px.fund, px.opex, px.pull, px.chase,
+      px.el.income, px.el.land, px.el.junior, px.cap.income, px.cap.land, px.cap.junior);
+    if (lossClassOf(p) === "land") { const v = deskRiskView(s, "land"); out.push(v.sigma, v.mu); }
+  }
+  const e = s.econ;
+  const caps = (e.capRate ?? CAP_BASE) as Record<string, number>;
+  let capSum = 0, capN = 0;
+  for (const k in caps) { capSum += caps[k]; capN++; }
+  out.push(e.indexRate, shortIndexOf(e), e.nat?.inflExp, capSum, capN, e.nat?.creditNat, e.creditIdx, underwritingStandards(s), s.loanScale);
 }
 
 /**

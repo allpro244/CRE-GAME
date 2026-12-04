@@ -200,6 +200,10 @@ function namesFor(sector: Sector): string[] {
 }
 /** The names firms in town go by this month — built once a month's state, then kept up as names are taken. */
 const NAMES_IN_USE = new WeakMap<object, Set<string>>();
+/** Forget the month's names: a copy ticked in place builds the new month's (sim.ts freshMonthViews). */
+export function forgetNamesInUse(s: GameState): void {
+  if (s.econ) NAMES_IN_USE.delete(s.econ);
+}
 function namesInUse(s: GameState): Set<string> {
   const key = s.econ as object | undefined;
   if (!key) return new Set(Object.values(s.holdings ?? {}).flatMap((h) => (h.tenants ?? []).map((t) => t.name)));

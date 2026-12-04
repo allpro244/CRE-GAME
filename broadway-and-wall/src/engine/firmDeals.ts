@@ -10,8 +10,8 @@
 // offmarket.ts deskCalls, on "reach".
 //
 // PR12a: a firm and a private holder who has not listed (an approach).
-// PR12b: every firm on the town's tape (reviewTape). Quiet firm-to-firm
-// sales (12c) follow on the same pieces.
+// PR12b: every firm on the town's tape (reviewTape). PR12c: a forced
+// seller's quiet sale to one firm (openQuiet, serviceQuiet).
 
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Listing, Negotiation, NegOffer, PartyRef, Rival } from "./types";
@@ -25,7 +25,7 @@ import {
   affordable, bidRound, dealView, equityNeed, equityRoom, impliedCap, landBidRound, listingReserve, noteLandRoundFailed, noteRoundClosed, noteRoundFailed,
   shortSaleFloor, withRoomMemo, type Bid, type DealView,
 } from "./propmarket";
-import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, ownerOf, rivalBuys, rivalCanClose, tie } from "./rivals";
+import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, listForcedExit, ownerOf, quietSoldNews, rivalBuys, rivalCanClose, tie } from "./rivals";
 import { ownerAnswersCall, OWNER_ROOM } from "./actions";
 import { approachLive, CLOSE_WINDOW_M, DEPOSIT_PCT, lastMonthOf, mirrorTalk, notePsa, pFail, sellerOf, strikeDeal } from "./acquire";
 import { spendable } from "./credit";
@@ -359,6 +359,12 @@ export function tickOffTape(s: GameState, parcels: ParcelTable, adjacency: Adjac
   for (const n of Object.values(s.negs ?? {}).filter((x) => x.via === "approach" && x.buyer.k === "firm" && x.state === "open" && x.openedM < t).sort((x, y) => (x.id < y.id ? -1 : 1))) {
     serviceApproach(s, parcels, n);
   }
+  // 1b. the quiet firm-to-firm talks (PR12c): the buyer's move, then the seller's answer
+  const quietAcc: Accept[] = [];
+  for (const n of Object.values(s.negs ?? {}).filter((x) => x.via === "quiet" && x.state === "open" && x.openedM < t).sort((x, y) => (x.id < y.id ? -1 : 1))) {
+    const a = serviceQuiet(s, parcels, n);
+    if (a) quietAcc.push(a);
+  }
   // 2. the new calls
   for (const c of deskCalls(s, parcels)) openApproach(s, parcels, adjacency, c);
   // 3. the owners' answers
@@ -389,7 +395,8 @@ export function tickOffTape(s: GameState, parcels: ParcelTable, adjacency: Adjac
     };
   };
   const rerun = (key: string, o: Set<string>) => { for (const x of o) out.add(x); return acceptOf(key); };
-  let pending: Accept[] = [];
+  let pending: Accept[] = [...quietAcc];
+  const quietKeys = new Set(quietAcc.map((a) => a.key));
   for (const bbl of deeds) { const a = acceptOf(bbl); if (a) pending.push(a); }
   const sold = new Set<string>();
   const walked: Accept[] = [];
@@ -398,6 +405,11 @@ export function tickOffTape(s: GameState, parcels: ParcelTable, adjacency: Adjac
     walked.push(...st.dropped);
     pending = [];
     for (const a of st.kept) {
+      if (quietKeys.has(a.key)) {
+        // a quiet sale has one buyer: one that cannot close this month stays in talks
+        if (closeQuiet(s, parcels, a)) sold.add(a.key);
+        continue;
+      }
       if (closeApproach(s, parcels, a)) { sold.add(a.key); continue; }
       out.add(`${a.firmId}|${a.key}`);
       const again = acceptOf(a.key);
@@ -407,7 +419,9 @@ export function tickOffTape(s: GameState, parcels: ParcelTable, adjacency: Adjac
   // a firm that let a deed go for a pursuit with more surplus walks from it
   for (const d of walked) {
     const n = s.negs?.[negId(d.key, { k: "firm", id: d.firmId })];
-    if (n && n.state === "open") endTalk(s, n, "walked", "pursuit", true);
+    if (!n || n.state !== "open") continue;
+    if (n.via === "quiet") { endTalk(s, n, "walked", "pursuit"); quietFallsThrough(s, parcels, n); continue; }
+    endTalk(s, n, "walked", "pursuit", true);
   }
   // 5. the owner's word on every deed not sold
   for (const bbl of deeds) {
@@ -964,4 +978,132 @@ function afterSale(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelR
       text: onBlock ? `${buyer.name} took ${rec.address} at ${money(px)} — on your block.` : `${buyer.name} took ${rec.address} at ${money(px)}. Prior counterparty.`,
     });
   }
+}
+
+// ------------------------------------------------------------------ quiet firm-to-firm sales (PR12c)
+
+/**
+ * A FORCED SELLER RINGS ONE BUYER PRIVATELY (step 5 PR12c; rivals.ts, the
+ * quiet treaty). The seller is a firm that must sell — a fund at the end of
+ * its life, a non-core disposal, money called home — and the buyer the firm
+ * whose own number for the deed is highest. They negotiate on the one
+ * rulebook:
+ *  - the seller's floor F is what the open tape would fetch, max(its reserve,
+ *    the second firm's number): it does not sell privately under its outside
+ *    option [K: full information, as the route test; step 6.10]; its line
+ *    runs from its ask (A0) to max(F, its read of value) by its deadline T
+ *    (rivals.ts: the fund's extension, a year for a non-core sale, this
+ *    month when the wait is over);
+ *  - the buyer's walk-away is its number and its cheque (firmW), its read
+ *    the appraisal, its opening the posted-price optimum against the lower of
+ *    the ask and that read (PR9 quietOffer), its horizon its planning year
+ *    but never past T; nobody else is offered the deed before T, so h = 0 [D].
+ * This month: the buyer moves, the seller answers. An accept closes now
+ * (rivals.ts rivalBuys, the named buyer). A counter opens the talk, which
+ * tickOffTape services monthly beside the approaches. A walk, or a last
+ * month with no deal, falls through to the open tape. Mutates `s`.
+ */
+export function openQuiet(
+  s: GameState, parcels: ParcelTable, seller: Rival, rec: ParcelRecord, bbl: string,
+  a: { F: number; A0: number; T: number; top: Bid; reason: Listing["reason"]; whyId?: number },
+): { kind: "sold"; buyer: Rival; price: number } | { kind: "open" } | { kind: "fell" } {
+  const t = s.month, r = a.top.r;
+  // its private ask is never under its floor: it does not open privately
+  // under what the open tape would fetch (a.F), whatever it would list at
+  const A0 = Math.max(a.A0, tickUp(a.F));
+  a = { ...a, A0 };
+  const rho = marketAppraisal(s, rec, bbl, gradeOf(s, rec), parcels);
+  const W = firmW(a.top);
+  if (!(W > 0) || !(rho > 0)) return { kind: "fell" };
+  const b0 = Math.min(a.A0, postedOpening(W, Math.min(a.A0, rho)));
+  const Tb = Math.min(chaseEnds(s, r, t), a.T);
+  const mv = firmMove(firmBook({ W, rhoF: rho, b0, t0: t, Tb, T: a.T, h: 0 }), t, a.A0, null, a.T);
+  if (mv.kind === "walk" || !(mv.price > 0)) return { kind: "fell" };
+  const id = negId(bbl, firmParty(r));
+  const book: SellerBook = { A0: a.A0, t0: t, T: a.T, F: a.F, rho };
+  const ans = sellerAnswer(book, t, [{ id, price: mv.price, pFail: pFail(s, partyKey(firmParty(r))), deposit: Math.round(mv.price * DEPOSIT_PCT) }]);
+  const m = ans.moves[0];
+  if (m?.kind === "accept") {
+    const buyer = rivalBuys(s, parcels, rec, m.price, r, undefined, true);
+    return buyer ? { kind: "sold", buyer, price: m.price } : { kind: "fell" };
+  }
+  if (!m) return { kind: "fell" };
+  const L = sellerWalkAway(a.F, null);
+  const n: Negotiation = {
+    id, bbl, via: "quiet", buyer: firmParty(r), seller: firmParty(seller),
+    openedM: t, t0: t, T: a.T, clock: "fund", A0: a.A0,
+    offers: [{ m: t, by: "buyer", price: mv.price }, { m: t, by: "seller", price: m.price, ...(m.final ? { final: true as const } : {}) }],
+    state: "open",
+    priv: { F: a.F, L, G: sellerTarget(L, rho), W, Tb, rho: Math.round(rho), b0 },
+    exit: { reason: a.reason, ...(a.whyId !== undefined ? { whyId: a.whyId } : {}) },
+  };
+  (s.negs ??= {})[id] = n;
+  return { kind: "open" };
+}
+
+/** A quiet talk that ended without a sale: the deed goes to the open tape (rivals.ts listForcedExit). Mutates `s`. */
+function quietFallsThrough(s: GameState, parcels: ParcelTable, n: Negotiation): void {
+  const seller = n.seller.k === "firm" ? rivalById(s, n.seller.id) : undefined;
+  const rec = resolveRec(parcels, s, n.bbl);
+  if (!seller || !rec || seller.failedM !== undefined) return;
+  listForcedExit(s, parcels, seller, rec, n.bbl, n.exit?.reason ?? "fund-life", n.exit?.whyId, false);
+}
+
+/**
+ * ONE MONTH OF A QUIET TALK (tickOffTape). It ends if the seller no longer
+ * holds the deed (it sold, or failed) or the buyer has gone; past the
+ * seller's deadline it expires and the deed lists. The buyer moves on its
+ * line (re-underwriting only when it would accept or is at its horizon,
+ * never under a number it has put in); the seller answers on its line. An
+ * accept goes to the month's settle. Mutates `s`.
+ */
+function serviceQuiet(s: GameState, parcels: ParcelTable, n: Negotiation): Accept | null {
+  const t = s.month, bbl = n.bbl;
+  const seller = n.seller.k === "firm" ? rivalById(s, n.seller.id) : undefined;
+  if (!seller || seller.failedM !== undefined || ownerOf(s, bbl) !== seller || s.listings.some((l) => l.bbl === bbl)) { endTalk(s, n, "expired", "situation"); return null; }
+  const r = rivalById(s, (n.buyer as { id: string }).id);
+  const rec = resolveRec(parcels, s, bbl);
+  if (!r || r.failedM !== undefined || !rec || !n.priv) { endTalk(s, n, "expired", "situation"); quietFallsThrough(s, parcels, n); return null; }
+  if (t > n.T) { endTalk(s, n, "expired"); quietFallsThrough(s, parcels, n); return null; }
+  if (dealRoom(s, r, bbl) <= 0) { endTalk(s, n, "walked", "pursuit"); quietFallsThrough(s, parcels, n); return null; }
+  const p = n.priv, b0 = p.b0 ?? 0;
+  const a = standing(n, "seller")?.price ?? n.A0;
+  const sb = standing(n, "buyer")?.price ?? null;
+  let bk = firmBook({ W: p.W ?? 0, rhoF: p.rho ?? 0, b0, t0: n.t0, Tb: p.Tb ?? t, T: n.T, h: 0 });
+  let mv = firmMove(bk, t, a, sb, n.T);
+  if ((mv.kind === "offer" && mv.accept) || t >= bk.Tb) {
+    const W2 = Math.max(walkToday(s, parcels, r, rec, bbl, firmMaxPrice(s, r, rec, parcels), a), b0, sb ?? 0);
+    p.W = W2;
+    bk = { ...bk, W: W2 };
+    mv = firmMove(bk, t, a, sb, n.T);
+  }
+  if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); quietFallsThrough(s, parcels, n); return null; }
+  postStanding(n, { m: t, by: "buyer", price: mv.price });
+  const price = standing(n, "buyer")!.price;
+  const book: SellerBook = { A0: n.A0, t0: n.t0, T: n.T, F: p.F, rho: p.rho ?? n.A0 };
+  const ans = sellerAnswer(book, t, [{ id: n.id, price, pFail: pFail(s, partyKey(n.buyer)), deposit: Math.round(price * DEPOSIT_PCT), counter: standing(n, "seller")?.price ?? null }]);
+  const m = ans.moves[0];
+  if (m?.kind === "accept") {
+    const v = chequeView(s, rec, bbl, m.price);
+    return { firmId: r.id, key: bbl, price: m.price, surplus: (p.W ?? m.price) - m.price, equity: v ? equityNeed(v, r, m.price) : m.price };
+  }
+  if (m?.kind === "counter") { postStanding(n, { m: t, by: "seller", price: m.price, ...(m.final ? { final: true as const } : {}) }); return null; }
+  // its last month and no deal: it lists
+  endTalk(s, n, "expired");
+  quietFallsThrough(s, parcels, n);
+  return null;
+}
+
+/** Close a settled quiet sale (rivals.ts rivalBuys, the named buyer). Mutates `s`. */
+function closeQuiet(s: GameState, parcels: ParcelTable, a: Accept): boolean {
+  const n = s.negs?.[negId(a.key, { k: "firm", id: a.firmId })];
+  const r = rivalById(s, a.firmId);
+  const rec = resolveRec(parcels, s, a.key);
+  const seller = n && n.seller.k === "firm" ? rivalById(s, n.seller.id) : undefined;
+  if (!n || !r || !rec || !seller) return false;
+  const buyer = rivalBuys(s, parcels, rec, a.price, r, undefined, true);
+  if (!buyer) return false;
+  endTalk(s, n, "closed");
+  quietSoldNews(s, parcels, seller, rec, buyer);
+  return true;
 }

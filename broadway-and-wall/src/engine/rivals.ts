@@ -49,6 +49,7 @@ import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLende
 import { streetRefiProceeds, stabViewFor } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
+import { CHASE_M, openQuiet } from "./firmDeals";
 import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
 import { recordComp } from "./comps";
 import { programmeSf, queueSupplyProject, rescheduleSupplyProject, stallSupplyProject } from "./supply";
@@ -5866,6 +5867,57 @@ function appraiseBooks(s: GameState, parcels: ParcelTable) {
   }
 }
 
+/** Is a deed in quiet talks with a buyer (step 5 PR12c)? */
+function quietTalkOn(s: GameState, bbl: string): boolean {
+  for (const n of Object.values(s.negs ?? {})) if (n.bbl === bbl && n.via === "quiet" && n.state === "open") return true;
+  return false;
+}
+
+/** A quiet sale near you is news whenever it happens (stakeIn). Mutates `s`. */
+export function quietSoldNews(s: GameState, parcels: ParcelTable, seller: Rival, rec: ParcelRecord, buyer: Rival): void {
+  if (!stakeIn(s, parcels, rec, seller.id)) return;
+  s.news.unshift({ q: s.month, kind: "deal", text: `${seller.name} sold ${rec.address} quietly to ${buyer.name} — never listed.` });
+}
+
+/**
+ * A FORCED EXIT GOES TO THE OPEN TAPE: the seller's terms read in the month
+ * it lists (propmarket.ts sellerTerms: never for less than clears the loan),
+ * on a listing term the broker's contract sets. `news`: a routine listing is
+ * news only where you have a stake (stakeIn); a quiet talk that fell through
+ * is not announced. Mutates `s`.
+ */
+export function listForcedExit(
+  s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, bbl: string,
+  reason: Listing["reason"], whyId: number | undefined, news: boolean, terms0?: { ask: number; reserve: number },
+): void {
+  if (s.listings.some((l) => l.bbl === bbl) || ownerOf(s, bbl) !== r) return;
+  const terms = terms0 ?? sellerTerms(s, r, rec, bbl, conveyedValue(s, rec, bbl, false, assetGrade(r, rec)), "forced", assetGrade(r, rec));
+  s.listings.push({
+    bbl,
+    ask: terms.ask, reserve: terms.reserve, whyId,
+    listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
+    sellerId: r.id,
+    reason,
+  });
+  // AND A ROUTINE LISTING IS NOT NEWS EITHER. A fund reaching the end of
+  // its hold and putting a building up is the most ordinary thing on this
+  // street; it was running at 3.1 items a year, every one of them about a
+  // corner the player had never looked at. Same rule as the trades — see
+  // stakeIn. The listing itself still appears on the tape, which is where
+  // a buyer looks for buildings.
+  // (It was printed on a 30% coin among those; the stake is the test.)
+  if (news && stakeIn(s, parcels, rec, r.id)) {
+    s.news.unshift({
+      q: s.month, kind: "deal",
+      text: `${r.name} has put ${rec.address} on the market. `
+        + (r.style === "merchant"
+          ? "Merchant builder exit."
+          : `Fund-life sale after ${Math.round((s.month - (r.heldSince?.[bbl] ?? 0)) / 12)} years`
+            + `${cycleDown(s.econ) > 0.5 ? ", into a weak market" : ""}.`),
+    });
+  }
+}
+
 export function tickRivals(s: GameState, parcels: ParcelTable) {
   if (!s.rivals?.length) return;
   const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
@@ -6337,12 +6389,18 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // its loan, seed 12007's tape printed a merchant's new 5,600 sf block of
     // flats (no debt, $819K cash) at $12,000 against an index of $963K, and
     // another's new 21,200 sf block at $1.37M against $4.01M (months 24-25).
+    // A DEED IN QUIET TALKS IS NOT RE-TIMED OR LISTED while its talk runs
+    // (step 5 PR12c, firmDeals.ts): the treaty has its own deadline.
+    if (forcedBbl && quietTalkOn(s, forcedBbl)) forcedBbl = null;
     const payoff = forcedBbl ? rowOn(s, r, forcedBbl)?.balance ?? 0 : 0;
     const merchantFree = r.style === "merchant" && r.cash >= payoff;
+    // when the sale first fell due, read before the wait's record is cleared (the quiet treaty's deadline)
+    let firstDueM: number | undefined;
     if (forcedBbl && !calledHome && (recycle || r.style !== "merchant" || merchantFree)) {
       const rec = resolveRec(parcels, s, forcedBbl);
       const due = (r.mandateDueM ??= {});
       const firstDue = due[forcedBbl] ??= s.month;
+      firstDueM = firstDue;
       const canWait = recycle || s.month - firstDue < FUND_EXTENSION_M;
       if (rec && canWait && rec.class !== "land" && rec.bldgArea > 0) {
         const k = rec.class as BuiltClass;
@@ -6376,68 +6434,42 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
           t: `${r.name} must sell ${rec.address}: ${recycle ? "non-core, too small for its book" : r.style === "merchant" ? "a merchant builder's exit" : `fund life — held ${Math.round((s.month - (r.heldSince?.[forcedBbl] ?? r.bornM ?? 0)) / 12)} years`}`,
         });
         // THE QUIET TREATY: one buyer, rung privately — the firm whose own
-        // number is highest — and the two split the difference between the
-        // seller's reservation and that number (a bargain struck by two
-        // sides who both know it is a deal). It was taken on a 40% coin by
-        // the quiet styles. The seller now prices the choice (2026-11-10): an
+        // number is highest. The seller prices the choice (2026-11-10): an
         // open sale to the same room goes at about the second-best number
         // (an English auction's price, never under its reserve), so it rings
-        // the top buyer when the split is worth at least that — the privacy
-        // costs it nothing — and lists when competition would pay more.
-        let quiet: { price: number; top: (ReturnType<typeof bidRound>)["bids"][number] } | null = null;
+        // the top buyer when a private deal is worth at least that — the
+        // privacy costs it nothing — and lists when competition would pay
+        // more. The route test reads the split the two used to strike,
+        // (reserve + top)/2 against max(reserve, second) [K: a full-
+        // information shortcut, owned by step 6.10].
+        //
+        // THE PRICE IS A TALK (step 5 PR12c). It was that split, struck at
+        // once. Now the two negotiate on the one rulebook (firmDeals.ts
+        // openQuiet): the seller does not sell privately under what listing
+        // would fetch (max(reserve, second), its outside option: Binmore,
+        // Shaked & Sutton), and holds out to its deadline — the end of its
+        // fund's extension, a year for a non-core sale, this month when the
+        // wait is over; the buyer concedes up its own line. If they do not
+        // agree by then, the deed goes to the open tape (listForcedExit).
+        const reason: Listing["reason"] = recycle ? "non-core" : r.style === "merchant" ? "merchant" : "fund-life";
+        let quiet: { F: number; top: (ReturnType<typeof bidRound>)["bids"][number] } | null = null;
         if (quietStyle) {
           // the seller's own reservation is the floor a firm short of its number must fund (bidRound)
           const round = bidRound(s, parcels, rec, { bbl: forcedBbl, ask: Math.max(1, v), reserve: terms.reserve });
           const [top, second] = [...round.bids].sort((a, b) => b.max - a.max);
           const price = top && top.max >= terms.reserve ? Math.round((terms.reserve + top.max) / 2 / 1000) * 1000 : 0;
-          if (price > 0 && price >= Math.max(terms.reserve, second?.max ?? 0)) quiet = { price, top };
+          if (price > 0 && price >= Math.max(terms.reserve, second?.max ?? 0)) quiet = { F: Math.max(terms.reserve, second?.max ?? 0), top };
         }
         if (quiet) {
-          const buyer = rivalBuys(s, parcels, rec, quiet.price, quiet.top.r, undefined, true);
-          if (buyer) {
-            // A private sale near you is news whenever it happens (stakeIn); it was a 25% coin.
-            if (stakeIn(s, parcels, rec, r.id)) {
-              s.news.unshift({
-                q: s.month, kind: "deal",
-                text: `${r.name} sold ${rec.address} quietly to ${buyer.name} — never listed.`,
-              });
-            }
-          } else {
-            // Nobody would take it privately; fall through to the open tape.
-            s.listings.push({
-              bbl: forcedBbl,
-              ask: terms.ask, reserve: terms.reserve, whyId,
-              listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
-              sellerId: r.id,
-              reason: recycle ? "non-core" : "fund-life",
-            });
-          }
+          const T = firstDueM === undefined ? s.month
+            : Math.max(s.month, firstDueM + (recycle ? CHASE_M : FUND_EXTENSION_M) - 1);
+          const q = openQuiet(s, parcels, r, rec, forcedBbl, { F: quiet.F, A0: terms.ask, T, top: quiet.top, reason, whyId });
+          if (q.kind === "sold") quietSoldNews(s, parcels, r, rec, q.buyer);
+          // Nobody would take it privately; fall through to the open tape.
+          else if (q.kind === "fell") listForcedExit(s, parcels, r, rec, forcedBbl, reason, whyId, false, terms);
         } else {
           // A seller against a deadline does not get to hold out for a number.
-          s.listings.push({
-            bbl: forcedBbl,
-            ask: terms.ask, reserve: terms.reserve, whyId,
-            listedM: s.month, expiresM: s.month + Math.round(rrange(s, 9, 16, "rivals")),
-            sellerId: r.id,
-            reason: recycle ? "non-core" : r.style === "merchant" ? "merchant" : "fund-life",
-          });
-          // AND A ROUTINE LISTING IS NOT NEWS EITHER. A fund reaching the end of
-          // its hold and putting a building up is the most ordinary thing on this
-          // street; it was running at 3.1 items a year, every one of them about a
-          // corner the player had never looked at. Same rule as the trades — see
-          // stakeIn. The listing itself still appears on the tape, which is where
-          // a buyer looks for buildings.
-          // (It was printed on a 30% coin among those; the stake is the test.)
-          if (stakeIn(s, parcels, rec, r.id)) {
-            s.news.unshift({
-              q: s.month, kind: "deal",
-              text: `${r.name} has put ${rec.address} on the market. `
-                + (r.style === "merchant"
-                  ? "Merchant builder exit."
-                  : `Fund-life sale after ${Math.round((s.month - (r.heldSince?.[forcedBbl] ?? 0)) / 12)} years`
-                    + `${cycleDown(s.econ) > 0.5 ? ", into a weak market" : ""}.`),
-            });
-          }
+          listForcedExit(s, parcels, r, rec, forcedBbl, reason, whyId, true, terms);
         }
       }
     }

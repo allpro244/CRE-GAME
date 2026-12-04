@@ -5953,6 +5953,8 @@ export interface Negotiation {
    * negotiation.ts negView never shows it.
    */
   priv?: { F: number; L: number; G: number; W?: number; Tb?: number; rho?: number; /** a firm buyer's opening */ b0?: number };
+  /** a quiet firm-to-firm sale (via "quiet"): why the seller must sell, and its cause-ledger event, for the listing if the talk falls through (rivals.ts listForcedExit) */
+  exit?: { reason: Listing["reason"]; whyId?: number };
 }
 
 export interface Talks {

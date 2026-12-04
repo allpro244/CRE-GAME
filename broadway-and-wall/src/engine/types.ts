@@ -4814,6 +4814,12 @@ export interface GameState {
    */
   holderExit?: Record<string, number>;
   /**
+   * THE PREMIUM A PURCHASE REVEALED (step 8 8.04, holderFloor.ts
+   * revealPremium): by deed, the holder that bought it, the premium its keep
+   * reads on it from then on, the month and price, and whether it overpaid.
+   */
+  holderPrem?: Record<string, import("./holderFloor").RevealedPremium>;
+  /**
    * THE ANCHOR OF THE HOLDERS' LIVES (step 8, holderLife.ts): the month every
    * principal on the register is known alive at. 0 for a game begun since
    * lives existed; the load month for an older save (no backlog of deaths).

@@ -53,7 +53,7 @@ import { mleg, moneyProbe } from "./types";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
 import { gradeOf, streetSaleCost } from "./rivals";
 import { holderOf, register } from "./owners";
-import { holderSaleTax } from "./holderFloor";
+import { holderSaleTax, holderView, revealPremium } from "./holderFloor";
 import { ownerFirm } from "./firms";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
@@ -340,6 +340,13 @@ function readHolders(s: GameState, parcels: ParcelTable) {
       if (old !== undefined) ownerCloses(s, parcels, old, x, bbl, px, `holder:${h.id}`);
       else if (x) retire(s, x, v);
       delete buys[bbl];
+      // WHAT THE PRICE REVEALS (step 8 8.04, holderFloor.ts revealPremium):
+      // the new holder's required return on this deed is what it just paid
+      // for; its keep, and so its floor, reads that premium from now on.
+      if (!dirt && h.kind !== "lender") {
+        const hv = holderView(s, rec, bbl);
+        if (hv) revealPremium(s, h, bbl, hv.view, px);
+      }
       const t = holderNoteTerms(s, h, bbl, dirt, `m${s.month}`);
       fresh.push({ d, ...(t && v > 0 ? t : { ltv: 0, into: 0 }), px, from });
     } else if (x) {
@@ -366,6 +373,7 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   for (const bbl of Object.keys(L)) if (!here.has(bbl)) retire(s, L[bbl], L[bbl].value);
   for (const bbl of Object.keys(buys)) if (!here.has(bbl)) delete buys[bbl];
   for (const bbl of Object.keys(vals)) if (!here.has(bbl)) delete vals[bbl];
+  if (s.holderPrem) for (const bbl of Object.keys(s.holderPrem)) if (!here.has(bbl)) delete s.holderPrem[bbl];
 
   if (seeding && fresh.length) {
     // THE OPENING BOOK, spread across the desks in the market's proportions:

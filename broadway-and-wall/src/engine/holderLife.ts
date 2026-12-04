@@ -42,7 +42,7 @@ import { START_YEAR } from "./types";
 import { founding, capitalRow, holderPremiumPp, SMA_NAME, type CapitalSource, type PlanKind } from "./firmMind";
 import { deathAgeAfter, deathAgeBetween, lifeU, type Sex } from "./life";
 import { ASFR } from "./households";
-import { taxStatusOf, ESTATE_DUE_M, type TaxStatus } from "./holderFloor";
+import { taxStatusOf, revealedPremium, ESTATE_DUE_M, type TaxStatus } from "./holderFloor";
 import { INCOME_PLANS, holderPlanValues, type PlanValue } from "./plans";
 import type { Holder } from "./owners";
 import { REFI_LEAD_M } from "./rivals";
@@ -358,9 +358,13 @@ export function holderMind(s: GameState, h: Holder): HolderMind {
 }
 
 /** K_h: the holder's best plan for a deed it holds, on its own mind (plans.ts holderPlanValues). Null for a lender's book. */
-export function holderKeepPlan(s: GameState, parcels: ParcelTable | undefined, h: Holder, rec: ParcelRecord, view?: DealView | null): PlanValue | null {
+export function holderKeepPlan(s: GameState, parcels: ParcelTable | undefined, h: Holder, rec: ParcelRecord, view?: DealView | null, bbl?: string): PlanValue | null {
   if (h.kind === "lender") return null;
-  return holderPlanValues(s, parcels, h.id, holderMind(s, h), rec, view)[0] ?? null;
+  const hm = holderMind(s, h);
+  // a premium it revealed by buying this deed (8.04) is its return on it
+  const rev = bbl !== undefined ? revealedPremium(s, h.id, bbl) : undefined;
+  if (rev !== undefined) hm.premiumPp = rev;
+  return holderPlanValues(s, parcels, h.id, hm, rec, view)[0] ?? null;
 }
 
 // ------------------------------------------------------------- the situation

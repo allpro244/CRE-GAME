@@ -260,14 +260,71 @@ export function holderCapital(h: Pick<Holder, "kind" | "name">): CapitalSource {
  * holderBidder); it reads no forecast of its own and makes no committee
  * error on a building it has owned for years.
  */
-export function holderKeep(s: GameState, h: Holder, view: DealView): { K: number; r: number; capital: CapitalSource; premiumPp: number } {
+export function holderKeep(
+  s: GameState, h: Holder, view: DealView, bbl?: string, premiumOverride?: number,
+): { K: number; r: number; capital: CapitalSource; premiumPp: number; revealed: boolean } {
   const capital = holderCapital(h);
   const row = capitalRow(capital);
-  const premiumPp = holderPremiumPp(s, h.id, capital);
+  // A premium the holder revealed by paying for this very deed (8.04) beats its founded place in the row.
+  const rev = bbl !== undefined ? revealedPremium(s, h.id, bbl) : undefined;
+  const premiumPp = premiumOverride ?? rev ?? holderPremiumPp(s, h.id, capital);
   const rA = assetRateOf(s, capital, row.basis, premiumPp, () => 0);
   const eqPrem = rA * 100 - bentIndex(s.econ.indexRate ?? 5);
   const uw = valueTo(s.econ, view, { ...holderBidder(h), ltvCap: 0, eqPrem, fileSpread: 0, lean: 0, misShare: 0 });
-  return { K: uw.V, r: uw.r, capital, premiumPp };
+  return { K: uw.V, r: uw.r, capital, premiumPp, revealed: premiumOverride === undefined && rev !== undefined };
+}
+
+// ------------------------------------------------- the premium a price reveals
+
+/**
+ * THE PREMIUM A PURCHASE REVEALS (competitor rebuild step 8, design D4, PR
+ * 8.04). A holder that has just paid P for a deed, plus its closing, has
+ * shown that keeping the deed is worth at least that to it: had it wanted a
+ * higher return, it would not have paid the price [D: revealed preference].
+ * Its required return on this deed is therefore the highest premium in its
+ * kind of money's range (firmMind.ts CAPITAL) at which its keep still covers
+ * what it paid: p* = max{p in [lo, hi] : K(p) ≥ P·(1 + BUY_CLOSING)}. K falls
+ * as p rises, so p* is found by bisection [M: 8 halvings of a one-point
+ * range is under half a basis point]. A holder whose keep at the row's
+ * lowest premium still does not cover the price overpaid: it is read at the
+ * lowest premium and the record says so (tools/holders-report.mjs).
+ *
+ * Why it matters: without it, a buyer that paid the top of the market holds
+ * the deed on the founded premium of whoever the register hashes to it, and
+ * its floor can sit under what it just paid; the review then relists the
+ * deed months after the purchase (relisting churn). With it, the floor of a
+ * deed bought within the year is never under the price paid grossed up for
+ * the round trip, F ≥ P(1+c_buy)/(1−c) (test/revealed-premium.mjs).
+ *
+ * Keyed by deed, not holder: a deed the register hands back to a hashed
+ * holder after a resale gets a fresh read at that resale (design §1.1).
+ * No RNG.
+ */
+export interface RevealedPremium { holderId: string; pp: number; m: number; px: number; overpaid?: boolean }
+/** Bisection steps on the row's premium range [M: 2^-8 of a 1-1.5 point range]. */
+const REVEAL_STEPS = 8;
+export function revealPremium(s: GameState, h: Holder, bbl: string, view: DealView, px: number): RevealedPremium | null {
+  if (h.kind === "lender" || !(px > 0)) return null;
+  const [lo, hi] = capitalRow(holderCapital(h)).premium;
+  const need = px * (1 + BUY_CLOSING);
+  const K = (p: number) => holderKeep(s, h, view, undefined, p).K;
+  let pp: number, overpaid = false;
+  if (K(lo) < need) { pp = lo; overpaid = true; }
+  else if (K(hi) >= need) pp = hi;
+  else {
+    let a = lo, b = hi; // K(a) >= need > K(b)
+    for (let i = 0; i < REVEAL_STEPS; i++) { const m = (a + b) / 2; if (K(m) >= need) a = m; else b = m; }
+    pp = a;
+  }
+  const rec: RevealedPremium = { holderId: h.id, pp: Math.round(pp * 1e4) / 1e4, m: s.month, px: Math.round(px) };
+  if (overpaid) rec.overpaid = true;
+  (s.holderPrem ??= {})[bbl] = rec;
+  return rec;
+}
+/** The premium a holder revealed on a deed by buying it, or undefined (another holder's purchase, or none on record). */
+export function revealedPremium(s: Pick<GameState, "holderPrem">, holderId: string, bbl: string): number | undefined {
+  const r = s.holderPrem?.[bbl];
+  return r && r.holderId === holderId ? r.pp : undefined;
 }
 
 // ------------------------------------------------------------- the basis
@@ -353,7 +410,7 @@ export function holderFloor(
   if (h.kind === "lender") return null;
   const y = yearOfMonth(s.month);
   const status = taxStatusOf(h);
-  const { K, r, capital } = holderKeep(s, h, view);
+  const { K, r, capital } = holderKeep(s, h, view, bbl);
   const c = streetSaleCost(1_000_000, s) / 1_000_000;
   const bas = holderBasis(s, rec, bbl, h, value);
   const rates = gainRates(status, y);

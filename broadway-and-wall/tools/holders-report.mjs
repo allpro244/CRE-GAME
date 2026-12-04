@@ -95,7 +95,7 @@ async function runTown(E, loadCity, ri, size, months) {
   out.openingBuilt = (g.listings ?? []).filter((l) => isBuilt(g, l.bbl)).length;
 
   const newYear = (y, st) => ({
-    y, stock: built(st).length, list: {}, sold: {}, expired: {}, relist24: 0, relistN: 0, zeroBid: 0, firmBuys: 0, firmSells: 0,
+    y, stock: built(st).length, list: {}, sold: {}, expired: {}, relist24: 0, relistN: 0, revealed: 0, overpaid: 0, zeroBid: 0, firmBuys: 0, firmSells: 0,
     hold: {}, exits: {}, sigmaQ: 0, deaths: 0, deathQ: 0, estateDur: [], buyouts: 0, windups: 0,
     maturity: {}, cashouts: 0, tellFlags: 0, tellHits: 0, bookListings: 0, bookFlagged: 0, ms: 0, n: 0,
   });
@@ -192,6 +192,8 @@ async function runTown(E, loadCity, ri, size, months) {
         if (meta.held !== undefined) (Y.hold[meta.seller] ??= []).push(meta.held);
       } else inc(Y.expired, key);
     }
+    // revealed premiums (8.04): purchases the register read this month, and how many overpaid
+    for (const r of Object.values(g.holderPrem ?? {})) if (r.m === g.month) { Y.revealed++; if (r.overpaid) Y.overpaid++; }
     // zero-bid rooms: the month's increments of capRead.noBid (which decays 0.92 a month)
     const noBid1 = Object.values(g.econ.capRead ?? {}).reduce((a, r) => a + (r?.noBid ?? 0), 0);
     Y.zeroBid += Math.max(0, Math.round(noBid1 - noBid0 * 0.92));
@@ -269,11 +271,11 @@ function townTables(t) {
   const L = [];
   L.push(`## ${t.size} #${t.ri} (city seed ${t.citySeed}, ${t.lots} lots, ${t.months} months)`, "");
   L.push(`Opening tape: ${t.opening} listings, ${t.openingBuilt} of them buildings.`, "");
-  L.push(`| year | built deeds | listings | per 1000 deeds | sales | per 1000 deeds | expired share | relists ≤24m | zero-bid rooms ≈ | firm buys | firm sales | ms/month |`);
-  L.push(`|---|---|---|---|---|---|---|---|---|---|---|---|`);
+  L.push(`| year | built deeds | listings | per 1000 deeds | sales | per 1000 deeds | expired share | relists ≤24m | premiums revealed (overpaid) | zero-bid rooms ≈ | firm buys | firm sales | ms/month |`);
+  L.push(`|---|---|---|---|---|---|---|---|---|---|---|---|---|`);
   for (const v of t.years) {
     const nl = sumv(v.list), ns = sumv(v.sold), ne = sumv(v.expired), yrs = v.n / 12 || 1;
-    L.push(`| ${v.y + 1} | ${v.stock} | ${nl} | ${f1(1000 * nl / Math.max(1, v.stock) / yrs)} | ${ns} | ${f1(1000 * ns / Math.max(1, v.stock) / yrs)} | ${pct(ne / Math.max(1, ns + ne))} | ${v.relist24}/${v.relistN} | ${v.zeroBid} | ${v.firmBuys} | ${v.firmSells} | ${(v.ms / Math.max(1, v.n)).toFixed(0)} |`);
+    L.push(`| ${v.y + 1} | ${v.stock} | ${nl} | ${f1(1000 * nl / Math.max(1, v.stock) / yrs)} | ${ns} | ${f1(1000 * ns / Math.max(1, v.stock) / yrs)} | ${pct(ne / Math.max(1, ns + ne))} | ${v.relist24}/${v.relistN} | ${v.revealed} (${v.overpaid}) | ${v.zeroBid} | ${v.firmBuys} | ${v.firmSells} | ${(v.ms / Math.max(1, v.n)).toFixed(0)} |`);
   }
   const keys = [...new Set(t.years.flatMap((v) => [...Object.keys(v.list), ...Object.keys(v.sold), ...Object.keys(v.expired)]))].sort();
   L.push("", `Listed / sold / expired by seller · reason, per year:`, "");

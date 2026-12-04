@@ -1195,10 +1195,10 @@ export function claimJob(
     // ...and a firm that would carry it on its band's terms, but whose
     // investors were not there to be had this year, is held by the pool.
     if (!funded && !(deal.short && fits(deal.g0))) return false;
-    // THE SITE HAS TO SUIT THE BUILDER: a trophy builder does not put a
-    // warehouse on the fringe because the city's pipeline offered one.
-    const suit = r.sheet ? Math.min(1.6, fitOf(s, parcels, r, { ...rec, class: use === "mixed" ? "retail" : use } as ParcelRecord)) : 1;
-    if (suit <= 0) return false;
+    // THE SITE HAS TO SUIT THE BUILDER: what it may put up is its mandate's
+    // box (buildsUse, step 10.13c), not the trait sheet's site taste; whether
+    // the site is worth it is the scheme's own number, already decided.
+    if (!buildsUse(s, r, use)) return false;
     if (!funded) { poolBound = true; return false; }
     return true;
   });

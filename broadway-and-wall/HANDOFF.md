@@ -185,6 +185,27 @@ another. Grep before you add another.
 
 ## 5. WHAT SHIPPED RECENTLY (last ten commits)
 
+- **Who owns the town, from the data** (step 2b of the competitor rebuild,
+  Dec 2026; record in COMPETITORS_REBUILD_PLAN.md §9 "Step 2b, as built").
+  The opening roster is no longer drawn. `composition.ts` holds the sourced
+  tables (CBECS 2018 owner type by size, KSV/RCA owner mix by value, Nareit
+  and Blue Vault REIT split, NCREIF core share, Form D syndicators, Census
+  CBP/NES lessors per head; each listed with its tag in FORMULA_LEDGER.md),
+  and `initRivals` deals each built deed to a kind of money by running
+  quotas: hamlet 6 investor firms, town 15, city 29, metro 55, giant 90
+  (builders counted apart). New firms take their kind from how they were
+  raised, and domestic entry stops at the CBP count (`investorSeats`).
+  The setup page shows the count and mix (`competitorOpeningRange` reads
+  `src/data/openingFirms.json`; regenerate it with
+  `node tools/town-mix.mjs --write=src/data/openingFirms.json` after any
+  change to the tables, the dealing or a map size). The street table shows
+  each firm's kind (Money). Traps: holders never buy yet, so the firms'
+  share drifts (`town-mix --drift`) until step 8; `firmLive0` is the
+  ceiling's base and older saves read 100; `rivalCapital` scales only the
+  opening firms' dry powder. Tests: `test/town-mix.mjs`,
+  `test/dealt-opening.mjs`, `test/entry-kind.mjs`. Draws: mechanism-audit
+  coins 24 → 22, draws 238 → 220; rng-audit rivals.ts 11/6.
+
 - **A deep playthrough, and what it found** (Sep 2026). Three seeds ×
   thirty years played through the engine's own actions (buy, letters, refi,
   appeal, renovate, build, sell, line, staff, facility, notes, off-market,

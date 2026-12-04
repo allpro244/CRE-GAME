@@ -2547,7 +2547,19 @@ function landSurveyPrints(s: GameState, parcels: ParcelTable, slice?: number): {
   // Only a firm that has failed is off the panel. (Who can actually bid —
   // the land round, landBidRound — still leaves the stressed firm out.)
   const firms = livingRivals(s).filter((r) => r.failedM === undefined && (buildsByMandate(s, r) || landBanker(s, r)));
-  if (!firms.length) return null;
+  // NO LAND FUND IN TOWN, AND THE SURVEY STILL ASKS WHAT PATIENT MONEY WOULD
+  // PAY (step 2b). The opening seats the building lessors Census counts and
+  // no land fund (rivals.ts initRivals); its builders bid only where a scheme
+  // pencils now, so on the dirt in between nobody had a number and the
+  // opening survey printed nothing (0 of 24 lots, seeds 99 and 20261): the
+  // land level opened at the formula, 2.2-2.3 against the street's 0.7-1.0.
+  // An appraiser values land held for later building at what its typical
+  // buyer, a patient holder, would pay for the wait; with no land fund on the
+  // street that is the fund a sponsor would raise to buy it, priced on the
+  // view maybeLandFund already raises on (entrantBankerView, holdValueFor).
+  // Once a land fund is here, it answers for itself.
+  const entrant = firms.some((r) => landBanker(s, r) && !buildsByMandate(s, r)) ? null : entrantBankerView();
+  if (!firms.length && !entrant) return null;
   const recs: ParcelRecord[] = [];
   for (const bbl of Object.keys(parcels)) {
     const rec = resolveRec(parcels, s, bbl);
@@ -2575,7 +2587,9 @@ function landSurveyPrints(s: GameState, parcels: ParcelTable, slice?: number): {
     const rec = recs[i];
     tried++;
     const shared = newRoom(rec.bbl);
-    const maxes = firms.map((r) => landMaxPrice(s, r, rec, shared)).filter((m) => m > 0).sort((a, b) => b - a);
+    const asked = firms.map((r) => landMaxPrice(s, r, rec, shared));
+    if (entrant) asked.push(holdValueFor(s, entrant, rec));
+    const maxes = asked.filter((m) => m > 0).sort((a, b) => b - a);
     if (!maxes.length) continue;
     // WHAT THE LOT WOULD CLEAR AT: the second-best number, as the cap survey
     // reads its room (capSurvey, `maxes[1] ?? maxes[0]`) — in an open round the

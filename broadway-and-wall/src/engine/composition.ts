@@ -9,7 +9,7 @@
 // the kinds by largest remainder, and deeds are dealt by running quotas.
 //
 // Pure: no RNG, no state, no draws. The opening deals the town's firms from
-// it when the setup asks (rivals.ts dealtRivals; off until step 2b's PR3b).
+// it (rivals.ts initRivals).
 // tools/town-mix.mjs prints it per map size, and test/town-mix.mjs holds its
 // numbers.
 //

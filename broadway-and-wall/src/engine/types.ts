@@ -4441,6 +4441,8 @@ export interface GameState {
   firmStock0?: number;
   /** The street's dry-powder ratio at each month's close since the game began (rivals.ts recordDryPowder); marketAppetite reads the latest over its median. */
   dryHist?: number[];
+  /** The firms and builders living once the opening pipeline was seeded: the base of the street's firm ceiling (rivals.ts firmCeiling, noteFirmLive0). Absent on older saves (base 100). */
+  firmLive0?: number;
   /**
    * Deeds the player sold to an anonymous buyer, keyed to the month they
    * changed hands. `holderOf` salts its draw with it so the register names a

@@ -44,7 +44,7 @@ import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0 } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView } from "./propmarket";
 import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
@@ -3211,6 +3211,8 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
   // deliveries in the first year. Decided on the rent the households found,
   // the same pro formas start 0.5-2.6% (RENT_COLLAPSE_HANDOFF.md, round 3).
   seedOpeningPipeline(next, parcels, bbls);
+  // The street as it opens, builders and all: the base of its firm ceiling (rivals.ts firmCeiling).
+  noteFirmLive0(next);
   // THE FIRMS' BOOKS ARE MARKED BEFORE THE OPENING TAPE IS WRITTEN
   // (2026-11-20). A firm bids only inside its own leverage limit, struck on
   // the mark of its book (propmarket.ts bidRound: debt over `aum`), and its

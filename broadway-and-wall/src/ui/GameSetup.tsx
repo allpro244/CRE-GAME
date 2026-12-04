@@ -257,7 +257,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
               </div>
               <div className="hs-note">
                 {d.sandbox ? `Sandbox: ${usd(SANDBOX_CASH)}.` : CASH_NOTE[d.cash0] ?? `${usd(d.cash0)}.`}
-                {" "}Opens about <b>{nth(rank)} of {cr.firms + 1}</b>; rivals bring {usd(cr.lo)}–{usd(cr.hi)}.
+                {" "}Opens about <b>{nth(rank)} of {cr.firms + 1}</b> investors by equity; a rival brings {usd(cr.lo)}–{usd(cr.hi)}, the typical one about {usd(cr.typical)}.
               </div>
               {!isWritten && (
                 <div className="hs-note" id="setup-prices">
@@ -287,6 +287,10 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 {seg(RIVAL_CAPITAL.map((c) => ({ id: c.id, label: c.label, note: c.note })), d.rivalCapital, (v) => up({ rivalCapital: v }), "Their money")}
               </div>
               <div className="hs-note">{FIELDS.find((f) => f.id === d.field)?.note} {RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.note}</div>
+              <div className="hs-note" id="setup-mix">
+                {/* who owns a town this size (rivals.ts competitorOpeningRange): CBP's count, the data's mix */}
+                A town this size has <b>{cr.firms} property firms</b> (Census CBP lessors per head), holding about {Math.round(cr.firmShare * 100)}% of its building value; the rest is held by owner-occupiers, landlords and nonprofits. By value: {cr.mix.map((m) => `${m.label} ${Math.round(m.pct)}% (${m.seats})`).join(" · ")}. The builders are counted apart.
+              </div>
             </div>
           </div>
 

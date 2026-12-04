@@ -425,16 +425,16 @@ export function firmHurdle(s: GameState, r: Rival, plan: StartPlan, use: DevUse,
  * classes builds any use; one whose mandate lists only standing classes
  * builds those. Mixed use leads with its flats, as the lean reads it.
  */
-export function buildsUse(r: Rival, use: DevUse): boolean {
+export function buildsUse(s: Pick<GameState, "seed" | "month">, r: Rival, use: DevUse): boolean {
   const k = use === "mixed" ? "multifamily" : use;
-  // An owner-user's premises are the classes a company occupies (its style
-  // row: office and industrial), whatever its trait sheet lets it BUY -- a
-  // sheet's class list is a buying mandate and usually carries land, which
-  // is how it gets a site for its own building, not a licence to put up flats.
-  if (r.style === "owneruser") return !!BASE.owneruser.classes?.includes(k);
-  const cl = paramsOf(r).classes;
-  if (!cl || cl.includes("land")) return true;
-  return cl.includes(k);
+  // THE MANDATE'S BOX (step 10.05; firmMind.ts CAPITAL `box`), not the trait
+  // sheet's class list. An occupier's premises are the classes a company
+  // occupies (its box), whatever dirt it buys for its own building — land is
+  // how it gets a site, not a licence to put up flats.
+  const box = mindOf(s, r).box;
+  if (mindOf(s, r).capital === "owner_user") return !box.classes || box.classes.includes(k);
+  if (!box.classes || box.land !== "never") return true;
+  return box.classes.includes(k);
 }
 /** Whether this firm would break ground on the plan — financed its own way. */
 export function firmWouldBuild(s: GameState, r: Rival, plan: StartPlan, use: DevUse, financeable: boolean): boolean {
@@ -442,7 +442,7 @@ export function firmWouldBuild(s: GameState, r: Rival, plan: StartPlan, use: Dev
   // whose sheet says it builds is a builder.
   if (!(buildAppetite(r) > 0)) return false;
   if (!financeable && !buildsWithoutBank(s, r)) return false;
-  if (!buildsUse(r, use)) return false;
+  if (!buildsUse(s, r, use)) return false;
   return firmHurdle(s, r, plan, use) >= 1;
 }
 /**
@@ -480,7 +480,7 @@ export function streetRead(
   for (const r of livingRivals(s)) {
     if (!(buildAppetite(r) > 0)) continue;
     if (!financeable && !buildsWithoutBank(s, r)) continue;
-    if (!buildsUse(r, use)) continue;
+    if (!buildsUse(s, r, use)) continue;
     // ONLY BUILDERS WHO CAN TAKE A JOB THIS MONTH (2026-10-10). This read
     // every living firm's margin, including firms at their live-job limit,
     // in arrears or out of cash. A site cleared on their numbers, nobody
@@ -1165,7 +1165,7 @@ export function claimJob(
     // THE SCHEME HOLDS A PLACE IN ITS DEVELOPMENT TEAM from the commitment
     // (step 7 PR 7.10): a firm with a team is not held to a jobs cap besides
     // (paramsOf jobs); one without keeps its sheet's Capacity.
-    if (!teamFor(s, r) && r.sheet && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
+    if (!teamFor(s, r) && !r.builderProf && (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length >= paramsOf(r).jobs) return false;
     // ...AND BUYS THE SITE WITH A FREE PLACE IN ITS TEAM, as it buys a lot on
     // the tape (propmarket.ts landBidRound): seed 12007, months 1-120, the
     // player idle, O'Hare & Daughters (two deals a year) took a third site
@@ -1838,7 +1838,7 @@ export function jobDelivered(s: GameState, parcels: ParcelTable, bbl: string, fi
 function frameBid(s: GameState, r: Rival, j: NonNullable<GameState["cityJobs"]>[number], rec: ParcelRecord): number {
   // Finishing a frame is building it: a firm bids only for one it would put up
   // itself (buildsUse), at the margin it builds that use at.
-  if (!buildsUse(r, j.use as DevUse)) return 0;
+  if (!buildsUse(s, r, j.use as DevUse)) return 0;
   const floors = Math.max(1, j.floors || 1);
   const pf = developmentProForma(rec, s.econ, {
     use: j.use as DevUse, floors, coverage: Math.min(1, j.sf / Math.max(1, rec.lotArea * floors)),
@@ -2084,7 +2084,8 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       const pick = (ok: (r: Rival) => boolean) => {
         let best: Rival | undefined, fit = -Infinity;
         for (const r of firms) {
-          const cl = r.classes ?? paramsOf(r).classes;
+          // the classes its mandate owns (its box: a REIT its sector, step 10.05)
+          const cl = mindOf(s, r).box.classes;
           if ((cl && !cl.includes(row.k)) || !ok(r)) continue;
           const f = fitOf(s, parcels, r, rec);
           if (f > fit) { fit = f; best = r; }
@@ -2867,7 +2868,7 @@ export function dealRoom(s: GameState, r: Rival, exceptBbl?: string, inHand?: Ma
   // A FIRM RUNNING OFF has no team for new deals: its principals have gone
   // and nobody took the seats (corporate.ts succession).
   if (r.runOffM !== undefined) return 0;
-  if (!r.sheet) return builderRoom(s, r, exceptBbl, inHand);
+  if (r.builderProf) return builderRoom(s, r, exceptBbl, inHand);
   return Math.max(0, roomAt(s, r, exceptBbl === undefined ? s.month : closesAt(s, exceptBbl), exceptBbl, inHand));
 }
 /**
@@ -2992,14 +2993,14 @@ export function inHandCounts(s: GameState, exceptBbl?: string): Map<string, numb
  * month 96.
  */
 export function packageRoom(s: GameState, r: Rival, k: number): boolean {
-  if (!r.sheet) return builderRoom(s, r) >= k;
+  if (r.builderProf) return builderRoom(s, r) >= k;
   const t = teamLoad(s, r);
   return t.n - t.yr >= k && t.slots - t.recent >= 1;
 }
 
 /** A package's deeds stay in the team's hands until it has worked them all, `slots` at a time over DEAL_WORK_M each (packageRoom). Mutates the firm. */
 export function notePackage(s: GameState, r: Rival, bbls: string[], month: number): void {
-  if (!r.sheet || !bbls.length) return;
+  if (r.builderProf || !bbls.length) return;
   const to = month + DEAL_WORK_M * Math.ceil(bbls.length / staffOf(s, r).slots);
   for (const d of (r.deals ??= dealLog(r))) if (d.m === month && bbls.includes(d.bbl)) d.to = to;
 }
@@ -3130,7 +3131,7 @@ export function staffOf(s: GameState, r: Rival): Staff {
 export function ensureTeams(s: GameState): void {
   const jan = s.month % 12 === 0;
   for (const r of livingRivals(s)) {
-    if (!r.sheet) continue;
+    if (r.builderProf) continue;
     if (!r.team || (jan && r.team.sizedM !== s.month)) sizeTeam(s, r);
   }
 }
@@ -4298,7 +4299,7 @@ function closeSponsorFund(s: GameState, r: Rival, equity: number, target: number
   retireAndLog(s, r);
   blockedJunior(s, r);
   // A new fund staffs to its own plan (step 6.08): the money to put out is the new fund's.
-  if (r.sheet) sizeTeam(s, r);
+  if (!r.builderProf) sizeTeam(s, r);
   milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
   logFirm(s, r, "event", `Closed Fund ${r.funds} at ${money(equity)}, ${Math.round(100 * equity / target)}% of its ${money(target)} target`);
   s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
@@ -8607,7 +8608,7 @@ export function rivalBuys(
     // shop does not close on a warehouse whoever rang it.
     // ...and its mandate must have a plan worth the price (hasPlanAt, step
     // 6.15) — except on a contract it has signed: that number was its own.
-    if (!signed && prefer.sheet && !hasPlanAt(s, parcels, prefer, rec, price)) return null;
+    if (!signed && !prefer.builderProf && !hasPlanAt(s, parcels, prefer, rec, price)) return null;
     // ...nor its acquisition team's capacity (dealRoom): a firm that bid, was
     // rung or signed still needs a free place in its team to close. This
     // path skipped it, and the firms an owner's call reached (offmarket.ts)
@@ -8640,8 +8641,9 @@ export function rivalBuys(
   }
   const candidates = prefer ? [prefer] : livingRivals(s).filter((r) => {
     if (r === seller || exiting(r)) return false;
-    const st = paramsOf(r);
-    if (st.classes && !st.classes.includes(rec.class)) return false;
+    // its mandate's box owns the class (step 10.05; propmarket.ts bidRound asks the same)
+    const box = mindOf(s, r).box;
+    if (rec.class === "land" || !(rec.bldgArea > 0) ? box.land === "never" : box.classes && !box.classes.includes(rec.class as BuiltClass)) return false;
     // CAPACITY: a small shop digests two deals a year, a platform eight.
     if (dealRoom(s, r, rec.bbl) <= 0) return false;
     // ...AND NOT BELOW ITS TICKET. A lot is sized by the job it carries: the

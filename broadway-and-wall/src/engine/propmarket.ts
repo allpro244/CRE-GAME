@@ -627,7 +627,7 @@ const incomeBid = (b: Bid) => !b.kind || INCOME_PLANS.has(b.kind);
  */
 export const tapeLooks = { on: false };
 export function tapeLook(s: GameState, parcels: ParcelTable, r: Rival, li: { bbl: string; ask: number }): boolean {
-  if (!r.sheet) return true;
+  if (r.builderProf) return true;
   const k = (r.looks ??= { m: -1, used: 0, plan: [], seen: {} });
   const seenAsk = k.seen[li.bbl];
   if (seenAsk !== undefined && li.ask >= seenAsk) return true;

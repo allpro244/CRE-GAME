@@ -410,7 +410,7 @@ export function acceptStreetBook(
  * no sheet; otherwise the mean fit, 0 if any deed fails.
  */
 export function packageFit(s: GameState, parcels: ParcelTable, r: Rival, recs: ParcelRecord[], distress = false): number {
-  if (!r.sheet) return 1;
+  if (r.builderProf) return 1;
   let tot = 0;
   for (const rec of recs) { const f = fitOf(s, parcels, r, rec, distress); if (!(f > 0)) return 0; tot += f; }
   return recs.length ? tot / recs.length : 0;

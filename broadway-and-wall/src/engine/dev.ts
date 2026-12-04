@@ -4402,7 +4402,7 @@ function replacementSearch(
   for (const k of BUILT_CLASSES) {
     if (!zonePermits(rec.zoneDist, k, rec.demandScore, e)) continue;
     // a firm rebuilds into a use it builds (buildsUse: an owner-user its premises), as it starts on vacant ground
-    if (!buildsUse(who, k)) continue;
+    if (!buildsUse(s, who, k)) continue;
     const plate = cityCoverage(k);
     const env = Math.max(1, Math.min(cityInfillCap(s, parcels, site, k), maxFloorsFor(site, plate, k)));
     // THE MARKET ORDERED SO MANY FEET, HERE TOO (2026-10-10). The start path
@@ -5757,7 +5757,7 @@ export function startTradeAreaBuilding(
     // funded its own way: on the desk's advance, or on its own money
     if (!u.financeable && !buildsWithoutBank(s, r)) continue;
     // every firm on its own mind (firmHurdle); a builder firm's habits are no longer read (7.22)
-    if (!buildsUse(r, use)) continue;
+    if (!buildsUse(s, r, use)) continue;
     const h = firmHurdle(s, r, u.plan, use);
     if (!Number.isFinite(h)) continue;
     const surplus = u.plan.basisTotal * (h - 1);

@@ -453,12 +453,12 @@ function executePurchaseUncapped(
   {
     const seller = ownerOf(next, bbl);
     // The seller's side of the closing is every buyer's (rivals.ts firmSells).
-    if (seller) { firmSells(next, seller, bbl, price, "player"); mleg(next, "player", "cash", -price, "purchase", rk(seller)); }
+    if (seller) { firmSells(next, seller, bbl, price, "player", rec); mleg(next, "player", "cash", -price, "purchase", rk(seller)); }
     // ...and a private owner is paid into its own account, its note paid off
     // out of the price (streetLoans.ts ownerSells). A desk's receiver sale is
     // the desk's (lenders.ts settleReoSale).
     else if (!next.listings.some((l) => l.bbl === bbl && l.receiverFor)) {
-      const to = ownerSells(next, bbl, price, "player");
+      const to = ownerSells(next, parcels, bbl, price, "player");
       mleg(next, "player", "cash", -price, "purchase", to);
     }
   }

@@ -38,6 +38,8 @@ export const MODULES = [
   "negotiation",
   // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).
   "holderFloor",
+  // devTeam: a building firm's development team, slots and looks (step 7 PR 7.02; read only, nothing calls it yet).
+  "devTeam",
   // composition: who owns the town, from the sourced ownership tables (step 2b).
   "composition",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).

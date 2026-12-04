@@ -1,0 +1,180 @@
+// THE DEVELOPMENT TEAM (step 7, PR 7.02; COMPETITORS_REBUILD_PLAN.md step 7,
+// design D1). Read only: nothing in the engine reads it yet. It sits beside
+// step 6's `teamOf` (rivals.ts), which staffs a firm's acquisitions; this one
+// staffs its development: how many schemes it can carry at once (slots), how
+// many it can start in a year (N_dev) and how many sites it can look at in a
+// month (L_dev), from its own money, its own deal flow and the months a scheme
+// ties its people up. Every term is read off what the engine already records
+// (positionOf, the jobs and plans, the cause ledger's dev.commit rows); it
+// writes nothing to the state and draws nothing. Step 7.09 stores it on the
+// firm (r.devTeam) and makes the builders' room read it.
+import type { ParcelTable } from "@/data/types";
+import type { BuiltClass, DevUse, GameState, Rival } from "./types";
+import { mindOf } from "./firmMind";
+import { positionOf, sponsorShareOf, streetSaleCost, LOOKS_PER_CLOSE } from "./rivals";
+import { BUILD_MONTHS } from "./market";
+import { devMix, dominantOf } from "./proforma";
+import { PLAN_LEAD_M } from "./dev";
+
+/**
+ * Concurrent projects one development manager carries [S~: practitioners
+ * quote 2-4 live projects per development manager, from pre-development
+ * through delivery (ULI / NAIOP job descriptions and development-manager
+ * staffing guides); D: the middle of that range].
+ */
+export const PROJECTS_PER_PM = 3;
+
+/** A firm's development team (design D1), and what it was sized from. */
+export interface DevTeam {
+  /** Months a slot is held: lead to the start plus the build (D). */
+  D: number;
+  /** The firm's own equity in one scheme (E_proj): cost less the desk's loan, times its share of the equity. */
+  E: number;
+  /** Money it could put out now (positionOf deployable) and equity coming back to it within D. */
+  deployable: number;
+  returning: number;
+  /** Schemes its money can carry: (deployable + returning) / E. Infinity when no scheme on record prices E. */
+  moneyCap: number;
+  /** Distinct sites that passed its own test in the last twelve months, funded or not. */
+  pencils12: number;
+  /** Schemes its deal flow keeps in hand at once: pencils12 x D / 12. */
+  pencilCap: number;
+  /** Development managers (P_dev), at least one for a living development firm. */
+  P: number;
+  /** Schemes it can hold at once, from commitment to delivery. */
+  slots: number;
+  /** Schemes it holds now: its plans not yet started and its jobs not yet delivered. */
+  used: number;
+  /** Starts a year the team can make (N_dev). */
+  N: number;
+  /** Sites it can look at in a month (L_dev). */
+  L: number;
+  /** Where D and E came from: its own record, the town's, or the default. */
+  srcD: "own" | "town" | "default";
+  srcE: "own" | "town" | "opening" | "none";
+}
+
+const median = (a: number[]): number => {
+  if (!a.length) return NaN;
+  const b = [...a].sort((x, y) => x - y);
+  return (b[(b.length - 1) >> 1] + b[b.length >> 1]) / 2;
+};
+const midBuild = (k: BuiltClass): number => (BUILD_MONTHS[k][0] + BUILD_MONTHS[k][1]) / 2;
+type Job = NonNullable<GameState["cityJobs"]>[number];
+const jobClass = (j: Job): BuiltClass => dominantOf(j.mix ?? devMix(j.use as DevUse));
+
+/**
+ * The month each firm committed to each site, as the cause ledger recorded it
+ * (dev.ts developerLook's "dev.commit" row). A job with no row was started the
+ * month it was decided (a teardown or the opening's history): lead 0.
+ */
+function commitMonths(s: GameState): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of s.why?.ev ?? []) if (e.k === "dev.commit" && e.aid && e.bbl) out.set(`${e.aid}|${e.bbl}`, e.m);
+  return out;
+}
+
+/**
+ * THE DEVELOPMENT TEAM A FIRM CAN FIELD (design D1). Every living firm whose
+ * mind builds (mind.build is not "none"); undefined otherwise.
+ *
+ *  - D [D]: months a slot is held, lead plus build. The median of its own last
+ *    three commitments; else the town's over 24 months in its box classes;
+ *    else today's lead to a start (dev.ts PLAN_LEAD_M) plus the middle of
+ *    BUILD_MONTHS, over its box classes.
+ *  - E [D]: (cost - the desk's sized loan) x sponsorShareOf. The median of its
+ *    own last three jobs; else the town's jobs started in 24 months; else the
+ *    opening's jobs.
+ *  - moneyCap [D]: (deployable + equity returning within D) / E. A seller
+ *    counts net sale proceeds less the loan on jobs delivering within D; a
+ *    holder counts the cash-out at its takeout, at its target leverage. Both
+ *    at its share of the equity. The building's value is its cost at the
+ *    yield on cost it broke ground on, over the class's cap rate.
+ *  - pencils12 [D]: distinct sites in the last twelve months that passed its
+ *    own test: its plans decided, its jobs started and its dev.commit rows;
+ *    at least one when its last pencil (lastPencilM, funded or not) or its
+ *    founding is inside the year.
+ *  - P [D] = max(1, ceil(min(moneyCap, pencils12 x D / 12) / PROJECTS_PER_PM));
+ *    slots = P x PROJECTS_PER_PM; N = slots x 12 / D;
+ *    L = ceil(N x LOOKS_PER_CLOSE / 12) [S: GKM 2016, rivals.ts].
+ */
+export function devTeamOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): DevTeam | undefined {
+  if (r.failedM !== undefined || r.retiredM !== undefined) return undefined;
+  const m = mindOf(s, r);
+  if (m.build === "none") return undefined;
+  const month = s.month;
+  const box = m.box.classes;
+  const inBox = (k: BuiltClass) => !box || box.includes(k);
+  const committedAt = commitMonths(s);
+  // Every commitment on record: its month, the months it holds a slot, and whose it is.
+  const held: { firm: string | undefined; at: number; D: number; k: BuiltClass }[] = [];
+  for (const p of s.cityPlans ?? []) {
+    const k = p.lead ?? dominantOf(devMix(p.use as DevUse));
+    held.push({ firm: p.firmId, at: p.decidedM, D: (p.breakM - p.decidedM) + midBuild(k), k });
+  }
+  for (const j of s.cityJobs ?? []) {
+    if (j.orphaned) continue;
+    const k = jobClass(j);
+    const at = committedAt.get(`${j.firmId}|${j.bbl}`) ?? j.startM;
+    held.push({ firm: j.firmId, at: Math.min(at, j.startM), D: Math.max(1, j.deliverM - Math.min(at, j.startM)), k });
+  }
+  const own = held.filter((h) => h.firm === r.id).sort((a, b) => b.at - a.at).slice(0, 3);
+  const town = held.filter((h) => h.at >= month - 24 && inBox(h.k));
+  let D: number, srcD: DevTeam["srcD"];
+  if (own.length) { D = median(own.map((h) => h.D)); srcD = "own"; }
+  else if (town.length) { D = median(town.map((h) => h.D)); srcD = "town"; }
+  else {
+    const ks = (box ?? ["multifamily"]) as BuiltClass[];
+    D = median(ks.map((k) => PLAN_LEAD_M[k] + midBuild(k))); srcD = "default";
+  }
+  D = Math.max(1, D);
+
+  // One scheme's equity: the firm's own cheque at its share of the equity.
+  const share = sponsorShareOf(s, r);
+  const eqOf = (j: Job) => Math.max(0, (j.cost ?? 0) - (j.commitment ?? 0)) * share;
+  const priced = (s.cityJobs ?? []).filter((j) => (j.cost ?? 0) > 0 && !j.orphaned);
+  const ownJ = priced.filter((j) => j.firmId === r.id).sort((a, b) => b.startM - a.startM).slice(0, 3);
+  const townJ = priced.filter((j) => j.startM >= month - 24 && inBox(jobClass(j)));
+  let E: number, srcE: DevTeam["srcE"];
+  if (ownJ.length) { E = median(ownJ.map(eqOf)); srcE = "own"; }
+  else if (townJ.length) { E = median(townJ.map(eqOf)); srcE = "town"; }
+  else if (priced.length) { E = median(priced.map(eqOf)); srcE = "opening"; }
+  else { E = NaN; srcE = "none"; }
+
+  const pos = positionOf(s, parcels, r);
+  // Equity coming back within D, at the firm's share.
+  let returning = 0;
+  for (const j of s.cityJobs ?? []) {
+    if (j.firmId !== r.id || j.orphaned || j.repudiatedM !== undefined || j.deliverM > month + D) continue;
+    const cost = j.cost ?? 0;
+    if (!(cost > 0)) continue;
+    const cap = s.econ.capRate?.[jobClass(j)] ?? 0;
+    const value = j.yoc && cap > 0 ? cost * (j.yoc / 100) / (cap / 100) : cost;
+    const loan = Math.max(j.debt ?? 0, j.commitment ?? 0);
+    const back = m.build === "to_sell" ? value - streetSaleCost(value, s) - loan : value * m.ltvTarget - loan;
+    returning += Math.max(0, back) * share;
+  }
+  const deployable = pos.deployable;
+  const moneyCap = E > 0 ? (deployable + returning) / E : Infinity;
+
+  // The firm's deal flow: sites that passed its own test in the year.
+  const since = month - 12;
+  const sites = new Set<string>();
+  for (const p of s.cityPlans ?? []) if (p.firmId === r.id && p.decidedM > since) sites.add(p.bbl);
+  for (const j of s.cityJobs ?? []) if (j.firmId === r.id && j.startM > since) sites.add(j.bbl);
+  for (const [key, at] of committedAt) if (at > since && key.startsWith(`${r.id}|`)) sites.add(key.slice(r.id.length + 1));
+  let pencils12 = sites.size;
+  if (!pencils12 && ((r.lastPencilM ?? -Infinity) > since || (r.bornM ?? -Infinity) > since)) pencils12 = 1;
+  const pencilCap = pencils12 * D / 12;
+
+  const P = Math.max(1, Math.ceil(Math.min(moneyCap, pencilCap) / PROJECTS_PER_PM));
+  const slots = P * PROJECTS_PER_PM;
+  const N = slots * 12 / D;
+  const used = (s.cityPlans ?? []).filter((p) => p.firmId === r.id).length
+    + (s.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length;
+  return {
+    D, E, deployable, returning, moneyCap, pencils12, pencilCap, P, slots, used, N,
+    L: Math.ceil(N * LOOKS_PER_CLOSE / 12),
+    srcD, srcE,
+  };
+}

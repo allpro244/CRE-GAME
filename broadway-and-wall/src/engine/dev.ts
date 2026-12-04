@@ -5734,7 +5734,7 @@ const SITES_PER_LOOK = 24;
 /** At or below this loan-to-cost a developer funds the job without the construction desk. */
 const CASH_BUILDER_LTC = 0.25;
 /** Months from a developer's commitment to the start on site, by lead use (see `developerLook`). */
-const PLAN_LEAD_M: Record<BuiltClass, number> = { office: 15, multifamily: 9, retail: 9, industrial: 6 };
+export const PLAN_LEAD_M: Record<BuiltClass, number> = { office: 15, multifamily: 9, retail: 9, industrial: 6 };
 
 /**
  * THE COMMITTED SCHEMES BREAK GROUND. A plan whose lead time is up starts

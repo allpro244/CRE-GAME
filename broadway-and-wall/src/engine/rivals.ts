@@ -5286,57 +5286,106 @@ function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival, need: 
   return true;
 }
 
-/** Put one named building on the tape at a motivated seller's price. */
-function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord) {
+/**
+ * WHETHER A FIRM UNDER PRESSURE RINGS YOU FIRST, AND AT WHAT. listUnderDuress
+ * acts on this and test/competitors.mjs checks it, so the decision and the
+ * check of it are one function, not two copies of a formula.
+ *
+ * PRICED ON THE DEED THAT CONVEYS, not the firm's class-model mark. The
+ * duress discount is off what a buyer gets — this roll, this grade, less the
+ * distress notch (conveyedValue) — and the class mark ran up to 2.6x the
+ * market appraisal on an emptied building, so a "motivated" seller asked
+ * over the tape (test/appraisal.mjs; the voluntary listing made this move
+ * long ago, HANDOFF 0f).
+ * ...AND ON THE ROLL THAT CONVEYS. The deed's value rests on a drawn rent
+ * roll; pricing on one draw and stamping the listing with another (sim.ts
+ * stampListing at month end) gave the buyer a different building from the
+ * one priced: a "motivated" quiet sale asked 105% of the deed it handed
+ * over. The vessel the ask is struck on is the roll the listing carries.
+ *
+ * THE QUIET CALL FIRST. A sponsor with a few weeks of road left would rather
+ * sell to one buyer it can name than put "motivated" on the tape and have
+ * every vulture in town price its failure. If you are a buyer it can name —
+ * you own buildings here, or you have traded with it — it rings you before
+ * the listing goes up, and you alone can take it for two months. How much it
+ * gives away is how desperate it is: months in arrears and how far over its
+ * own covenant it is take the price from 95 cents of the deed to 75. A firm
+ * you insulted is not calling you at all.
+ * WHETHER IT RINGS IS ITS OWN SUM (2026-11-10): it was a coin, 25-70% by
+ * the firm's Secrecy. The firm's broker tells it what the room would pay
+ * on the tape today (propmarket.ts forcedSalePrice: the best named bid, or
+ * nothing); it rings you when what it would ask you privately is at least
+ * that — when the room would pay more, it lists.
+ *
+ * Reads the state and writes none: the roll is drawn on the deed's private
+ * stream (leasing.ts conveyedDeed) and the room is asked, not sold to.
+ */
+export interface DuressOffer {
+  /** the record that conveys, and the deed as it conveys (roll, grade, condition) */
+  rec: ParcelRecord;
+  deed: ReturnType<typeof conveyedDeed>;
+  /** the deed's value as disclosed: what the buyer's appraisal reads */
+  v: number;
+  /** what the room would pay on the tape today (forcedSalePrice): the best named bid, at most v; 0 when nobody bids */
+  heard: number;
+  /** 0-1: months under stress and how far over its own covenant */
+  desperate: number;
+  /** what it would ask you privately: 95 cents of the deed, down to 75 as it gets desperate */
+  quietAsk: number;
+  /** you are a buyer it can name: you own a building here, or have dealt with it */
+  credible: boolean;
+  rings: boolean;
+  /** the gate that kept it from ringing you; absent when it rings */
+  why?: "no standing" | "insulted" | "never sells to you" | "the room pays more" | "brokers off";
+}
+export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord): DuressOffer {
   // the deed that conveys is the canonical record, not the firm's copy of it
-  const sell = { bbl, rec: resolveRec(parcels, s, bbl) ?? rec };
-  // PRICED ON THE DEED THAT CONVEYS, not the firm's class-model mark. The
-  // duress discount is off what a buyer gets — this roll, this grade, less the
-  // distress notch (conveyedValue) — and the class mark ran up to 2.6x the
-  // market appraisal on an emptied building, so a "motivated" seller asked
-  // over the tape (test/appraisal.mjs; the voluntary listing made this move
-  // long ago, HANDOFF 0f).
-  // ...AND ON THE ROLL THAT CONVEYS. The deed's value rests on a drawn rent
-  // roll; pricing on one draw and stamping the listing with another (sim.ts
-  // stampListing at month end) gave the buyer a different building from the
-  // one priced: a "motivated" quiet sale asked 105% of the deed it handed
-  // over. The vessel the ask is struck on is the roll the listing carries.
-  const deed = conveyedDeed(s, sell.rec, sell.bbl, true, assetGrade(r, sell.rec));
+  const sellRec = resolveRec(parcels, s, bbl) ?? rec;
+  const deed = conveyedDeed(s, sellRec, bbl, true, assetGrade(r, sellRec));
   // priced on the deed as disclosed, which is what the buyer's appraisal
   // reads (asIfOwned over the listing's roll): the pricing vessel's space
   // blocks are not part of the disclosure, and they alone put it 16% over
-  const v = holdingValue(sell.rec, s.econ, { ...deed.vessel, blocks: undefined } as typeof deed.vessel, s.month);
-  const disclosed = { cond: deed.vessel.condition, condIdx: deed.vessel.condIdx, roll: deed.vessel.tenants, resRentPsf: deed.vessel.resRentPsf,
-    ...(deed.vessel.occ !== undefined ? { occ: deed.vessel.occ } : {}) };
-  // THE QUIET CALL FIRST. A sponsor with a few weeks of road left would rather
-  // sell to one buyer it can name than put "motivated" on the tape and have
-  // every vulture in town price its failure. If you are a buyer it can name —
-  // you own buildings here, or you have traded with it — it rings you before
-  // the listing goes up, and you alone can take it for two months. How much it
-  // gives away is how desperate it is: months in arrears and how far over its
-  // own covenant it is take the price from 95 cents of the deed to 75. A firm
-  // you insulted is not calling you at all.
-  // WHETHER IT RINGS IS ITS OWN SUM (2026-11-10): it was a coin, 25-70% by
-  // the firm's Secrecy. The firm's broker tells it what the room would pay
-  // on the tape today (propmarket.ts forcedSalePrice: the best named bid, or
-  // nothing); it rings you when what it would ask you privately is at least
-  // that — when the room would pay more, it lists.
+  const v = holdingValue(sellRec, s.econ, { ...deed.vessel, blocks: undefined } as typeof deed.vessel, s.month);
   const t = s.street?.[r.id];
   const credible = Object.keys(s.holdings).length > 0 || !!t?.deals;
-  const heard = forcedSalePrice(s, parcels, sell.rec, sell.bbl, v);
+  const heard = forcedSalePrice(s, parcels, sellRec, bbl, v);
   const lev = (r.aum ?? 0) > 0 ? r.debt / r.aum! : 1;
   const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - paramsOf(r).maxLtv) * 2));
   const quietAsk = Math.round(v * (0.95 - 0.20 * desperate) / 1000) * 1000;
-  if (credible && !(t?.insults) && !r.rules?.includes("neverSellsToPlayer")
-    && quietAsk >= heard
-    && !s.brokersOff) {
+  const why: DuressOffer["why"] = !credible ? "no standing"
+    : t?.insults ? "insulted"
+    : r.rules?.includes("neverSellsToPlayer") ? "never sells to you"
+    : !(quietAsk >= heard) ? "the room pays more"
+    : s.brokersOff ? "brokers off"
+    : undefined;
+  return { rec: sellRec, deed, v, heard, desperate, quietAsk, credible, rings: why === undefined, ...(why ? { why } : {}) };
+}
+
+/**
+ * TEST HOOK (test/competitors.mjs): each ring decision as listUnderDuress took
+ * it, with the listing it put up, so a check reads the decision the firm acted
+ * on rather than re-deriving it after the month has moved on. Off in the game:
+ * one branch on `seen`, and it touches no number the game reads.
+ */
+export const duressProbe: { seen?: (r: Rival, o: DuressOffer, li: Listing) => void } = {};
+
+/** Put one named building on the tape at a motivated seller's price — or ring you with it first (duressOffer). */
+export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord) {
+  const o = duressOffer(s, parcels, r, bbl, rec);
+  const { deed, v, heard, desperate, quietAsk } = o;
+  const sell = { bbl, rec: o.rec };
+  const disclosed = { cond: deed.vessel.condition, condIdx: deed.vessel.condIdx, roll: deed.vessel.tenants, resRentPsf: deed.vessel.resRentPsf,
+    ...(deed.vessel.occ !== undefined ? { occ: deed.vessel.occ } : {}) };
+  if (o.rings) {
     const ask = quietAsk;
     r.dumped = (r.dumped ?? 0) + 1;
-    s.listings.push({
+    const li: Listing = {
       bbl: sell.bbl, ask, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed,
       askFactor: 0.95 - 0.20 * desperate,
       earlyUntilM: s.month + 2, quietFrom: r.name,
-    });
+    };
+    s.listings.push(li);
+    duressProbe.seen?.(r, o, li);
     logFirm(s, r, "event", `Under pressure — offered ${sell.rec.address} to you privately`, sell.bbl, ask);
     s.news.unshift({
       q: s.month, kind: "deal", bbl: sell.bbl,
@@ -5354,7 +5403,9 @@ function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   r.dumped = (r.dumped ?? 0) + 1;
   // The deed stays with them until somebody buys it — a firm selling under
   // pressure is still the owner, and that is the whole point of the trade.
-  s.listings.push({ bbl: sell.bbl, ask: px, reserve: 0, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed });
+  const li: Listing = { bbl: sell.bbl, ask: px, reserve: 0, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed };
+  s.listings.push(li);
+  duressProbe.seen?.(r, o, li);
   logFirm(s, r, "event", `Short of cash — listed ${sell.rec.address} under appraisal`, sell.bbl, px);
   // A FIRM SELLING UNDER PRESSURE IS ALWAYS RECORDED, AND INTERRUPTS WHEN IT IS
   // ABOUT YOU. This had no gate at all — every distress listing in the city

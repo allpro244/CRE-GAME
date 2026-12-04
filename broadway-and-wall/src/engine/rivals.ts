@@ -6570,6 +6570,11 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
   orphanToTape(s, parcels);
   rescueOrphan(s, parcels);
 
+  // WHAT EACH FIRM KEEPS BACK THIS MONTH, struck once for all of them on the
+  // month as it opens (reserveOf, step 6.20), so no firm's bids read another's
+  // reserve before or after that firm's own month by the order of the loop.
+  for (const r of livingRivals(s)) noteReserve(s, r, billsOf(s, parcels, r).reserve);
+
   for (const r of s.rivals) {
     // THE WORKOUT. A failed firm does not evaporate — a receiver holds the
     // book and sells it down over years, because dumping a hundred buildings
@@ -6810,7 +6815,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // Leverage as it stands after the maturities, which is what everything
     // below has to read — a firm that just paid down a balloon or handed a
     // building back is not the firm `markRival` marked at the top of the tick.
-    const lev = aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0;
+    let lev = aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0;
 
     // DISTRIBUTIONS. Every firm here answers to somebody — partners, a family,
     // a pension board — and none of them let a hundred years of free cash flow
@@ -6819,24 +6824,14 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // firm rather than an ever-growing number. Without it these balance sheets
     // compounded into tens of billions of idle cash, which made every firm
     // unkillable and every bidding war a foregone conclusion.
-    // A DEVELOPER HOLDS POWDER, because a developer's product is a hole in the
-    // ground that eats money for three years. Distributing down to a core
-    // fund's working reserve is how a builder ends up unable to break ground
-    // on anything — which is exactly what the street was doing.
-    // Powder is held for the next job or two, not as a share of a book that
-    // compounds forever — an unbounded ratio on a billion-dollar balance sheet
-    // is a war chest nobody can outbid, which is not dry powder, it is a bug.
-    // A CONTRARIAN KEEPS ITS POWDER DRY WHEN MONEY IS EASY (Cycle under 40):
-    // it distributes less in a boom so it is the cheque in the room when the
-    // window shuts — up to three times the ordinary reserve at Cycle 0.
-    const contrarianHold = r.sheet && r.sheet.cycle < 40 && (s.econ.creditIdx ?? 1) >= 0.95
-      ? 1 + (40 - r.sheet.cycle) / 20 : 1;
-    const reserve = contrarianHold * Math.min(
-      // The ceiling on dry powder is a real amount, carried at inflation.
-      (r.style === "developer" ? 45_000_000 : 30_000_000) * (s.econ.cpi ?? 1),
-      Math.max(2_000_000 * dollarLevel(s.econ), aum * (
-        r.style === "developer" ? 0.16 : r.style === "family" ? 0.09 : r.style === "core" ? 0.06 : 0.045)),
-    );
+    // WHAT IT KEEPS BACK IS WHAT ITS YEAR'S BILLS NEED (step 6.20): the
+    // reserve its own sources and uses call for (billsOf), read again here
+    // after its obligations for its own payout (its bids keep the month's
+    // opening read, reserveOf). This replaces a
+    // style's working reserve ($2M floor, 4.5-16% of AUM, a $30-45M ceiling)
+    // and a contrarian's boom multiple [none sourced].
+    const bills = billsOf(s, parcels, r);
+    const reserve = bills.reserve;
     const building = (s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
     // EXTENDED PAPER IS SWEPT PAPER, and it is swept here. The player's own
     // forbearance sets `loan.sweep = true` and the phrase in that news line is
@@ -6889,28 +6884,58 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     }
     const investing = rivalPeriodOpen(s, r);
     if (r.distRecent) r.distRecent = Math.round(r.distRecent * Math.exp(-1 / 24));
-    // A TENTH OF THE SURPLUS A MONTH, about 70% of it a year (2026-10-14).
-    // This paid 35% a month — 99% of everything above the reserve inside a
-    // year — so a small firm could never accumulate the next equity cheque
-    // and the lower half of the street shrank 2-6% a year in real terms
-    // while the incumbents compounded. Operating partnerships and REITs pay
-    // out most, not all, of their free cash and keep the rest to grow.
     // MONEY PUT UP FOR A DEAL IS NOT SURPLUS (2026-11-30). The cheques its
     // live bids and signed contracts hold (contractedEquity) stay in the
     // account until they close or lapse, as the equity for its live jobs does
-    // (`building`). Paying them out left the bids standing on money that was
-    // gone: seed 12007, a developer with no book and $4.6M bid on eight of the
-    // player's buildings at once, cheques of $3.3M held between them, then
-    // paid out a tenth of everything over its reserve each month — $250-340K
-    // a month — and from the third month every one of the eight was a bid it
-    // could not close.
-    const surplus = r.cash - reserve - contractedEquity(s, parcels, r);
-    if (surplus > 0 && !r.stressMs && !building && !swept && !investing) {
-      const out = Math.round(surplus * 0.10);
-      r.cash -= out;
-      mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
-      r.distributed = (r.distributed ?? 0) + out;
-      r.distRecent = (r.distRecent ?? 0) + out;
+    // (`building`): paying them out left bids standing on money that was gone.
+    //
+    // THE SURPLUS PAYS DOWN, THEN GOES WHERE ITS MANDATE SENDS IT (step 6.20).
+    //  - Over its leverage target (mind.ltvTarget), the surplus first pays the
+    //    debt down to the target (rivalDebt.ts payDown) [D].
+    //  - Then, at the quarter's end (month 0 is January), by its money:
+    //    a REIT pays out 90% of its taxable income [S: IRC §857(a)(1)]; an
+    //    open-end core fund or a pension's separate account pays the
+    //    quarter's income return, net of the reserve [S~: NCREIF ODCE funds
+    //    distribute their income quarterly]; a syndicator pays its LPs the
+    //    quarter's cash flow the same way [S~: syndication operating
+    //    agreements, quarterly distributions of available cash]; a closed-end
+    //    fund recycles in its investment period and pays out all of its
+    //    surplus after it [S~: ILPA Model LPA, distributions of proceeds after
+    //    the investment period]. A family, a private operator, an owner-user,
+    //    a developer, a merchant builder and cross-border money retain theirs
+    //    to put to work.
+    // The gates stay: nothing goes out while it builds, while its lender
+    // sweeps, or while it is behind. This replaces a tenth of the surplus a
+    // month for every firm [none sourced].
+    const committedEq = contractedEquity(s, parcels, r);
+    let surplus = r.cash - reserve - committedEq;
+    if (surplus > 0 && !r.stressMs && r.debt > 0 && aum > 0 && lev > ltvAim(s, r)) {
+      const paid = payDown(s, r, Math.min(surplus, Math.ceil(r.debt - ltvAim(s, r) * aum)));
+      if (paid > 0) {
+        r.cash -= paid;
+        mleg(s, rk(r), "cash", -paid, "repay", "bank:*");
+        surplus -= paid;
+        lev = r.debt / aum;
+      }
+    }
+    if (s.month % 3 === 2 && !r.stressMs && !building && !swept) {
+      const cap = mindOf(s, r).capital;
+      let out = 0;
+      if (cap === "reit_listed" || cap === "reit_nontraded") {
+        // the statute's payout is owed whatever the reserve: what the account holds beyond its live cheques
+        out = Math.min(Math.max(0, r.cash - committedEq), 0.90 * Math.max(0, bills.taxable) / 4);
+      } else if (cap === "core_open_end" || cap === "pension_sma" || cap === "syndicator") {
+        out = Math.min(surplus, 3 * Math.max(0, bills.incomeMo));
+      } else if (hz.kind === "closed_end") {
+        out = investing ? 0 : surplus;
+      }
+      out = Math.round(out);
+      if (out > 0) {
+        r.cash -= out;
+        mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
+        r.distributed = (r.distributed ?? 0) + out;
+        r.distRecent = (r.distRecent ?? 0) + out;
+      }
     }
 
     // --- the overreach ---------------------------------------------------
@@ -7779,7 +7804,7 @@ function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: strin
 function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number, held = 0) {
   const closing = Math.round(price * BUY_CLOSING);
   const equity = price - debt;
-  const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
+  const reserve = reserveOf(s, parcels, r);
   // Prefer this month's tickRivals mark. Remaking the whole book here was
   // the cost of every contested sale and the main spike inside a Year click.
   let aum = r.aum, noiYr = r.markNoi, landV = r.markLand;
@@ -8252,6 +8277,62 @@ export interface FirmPosition {
 const POSITION = new WeakMap<GameState, { m: number; parcels?: ParcelTable; by: Map<Rival, FirmPosition> }>();
 
 /**
+ * THE YEAR'S BILLS AND THE RESERVE THEY CALL FOR (positionOf; step 6.20). The
+ * debt at the rates the month set, the office, January's tax, the equity its
+ * own jobs still need, and what a refinance at the mandate's ceiling would
+ * leave to pay on the balloons inside REFI_LEAD_M (the lender's fresh
+ * appraisal); less the year's income: reserve = max(0, uses12 - noi12) [D;
+ * S~: a rating agency's twelve-month liquidity sources and uses]. `gapOf` is
+ * each balloon's shortfall, by row. `taxable` is the year's taxable income
+ * at this month's rates (rivalTaxable, January's base), `incomeMo` its cash
+ * income after interest and the office.
+ */
+function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
+  const m = mindOf(s, r);
+  const aum = r.aum ?? 0, noi12 = r.markNoi ?? 0;
+  const gapOf = new Map<object, number>();
+  let gaps = 0;
+  for (const x of rowsOf(s, r)) {
+    if (!(x.balance > 0) || !r.bbls.includes(x.bbl)) continue;
+    const hardM = extendedTo(r, x.bbl) ?? x.maturityM;
+    const rec = parcels && hardM - s.month <= REFI_LEAD_M ? resolveRec(parcels, s, x.bbl) : null;
+    if (!rec) continue;
+    const { v, noi } = markAsset(s, r, rec, true);   // the lender's fresh appraisal
+    const gap = Math.max(0, x.balance - streetRefiProceeds(s, v, noi, m.ltvMax).principal);
+    gaps += gap;
+    gapOf.set(x, gap);
+  }
+  const svc = monthlyService(s, r, AMORT_SHARE[r.style], false);
+  const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12);
+  const taxable = rivalTaxable(r, aum, noi12, svc.interest, r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0, gaMo);
+  const uses12 = 12 * (svc.interest + svc.amort + gaMo) + (taxable > 0 ? Math.round(taxable * INCOME_TAX_RATE) : 0) + committedEquity(s, r) + gaps;
+  return { noi12, uses12, reserve: Math.max(0, uses12 - noi12), taxable, incomeMo: noi12 / 12 - svc.interest - gaMo, gapOf };
+}
+
+/**
+ * WHAT A FIRM KEEPS BACK (step 6.20): the reserve its year's bills call for
+ * (billsOf), read once in its month at one fixed point — the opening of
+ * tickRivals' firm loop, for every living firm (noteReserve) — and
+ * remembered for the month, so every bid and closing keeps the same money
+ * back whatever the order of the loop. On a state the month has not run on
+ * (a clone, a save), it is read fresh. It replaces bidRound's
+ * max($500K, 5% of cash), closingFinance's and the land round's.
+ */
+const RESERVE = new WeakMap<GameState, { m: number; by: Map<Rival, number> }>();
+export function reserveOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
+  const memo = RESERVE.get(s);
+  if (memo && memo.m === s.month) { const v = memo.by.get(r); if (v !== undefined) return v; }
+  const pm = POSITION.get(s);
+  if (pm && pm.m === s.month && pm.parcels === parcels) { const p = pm.by.get(r); if (p) return p.reserve; }
+  return billsOf(s, parcels ?? null, r).reserve;
+}
+function noteReserve(s: GameState, r: Rival, v: number): void {
+  let memo = RESERVE.get(s);
+  if (!memo || memo.m !== s.month) RESERVE.set(s, (memo = { m: s.month, by: new Map() }));
+  memo.by.set(r, v);
+}
+
+/**
  * WHERE A FIRM STANDS (COMPETITORS_REBUILD_PLAN.md §5: "ranks options ...
  * against its position: cash and line, capacity, deadlines"). Its money, what
  * it must keep back, what it could deploy, its leverage against its mandate,
@@ -8279,7 +8360,7 @@ export function positionOf(s: GameState, parcels: ParcelTable | null | undefined
 function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): FirmPosition {
   const m = mindOf(s, r);
   const h = m.horizon;
-  const aum = r.aum ?? 0, noi12 = r.markNoi ?? 0, n = r.bbls.length;
+  const aum = r.aum ?? 0, n = r.bbls.length;
   // the deadlines pace sales at the deals the team it has works at once (staffOf, step 6.08)
   const team = teamOf(s, r), staff = staffOf(s, r), sell = execSellM();
   const deadlines: Deadline[] = [];
@@ -8288,7 +8369,9 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
   // Each balloon on its own date (tickMaturities: the row's maturity, or the
   // date its desk extended it to), and what a refinance at the mind's ceiling
   // would leave to pay on those inside the window.
-  let maturingN = 0, maturingBal = 0, firstM: number | undefined, gaps = 0;
+  const bills = billsOf(s, parcels, r);
+  const { noi12, uses12, reserve } = bills;
+  let maturingN = 0, maturingBal = 0, firstM: number | undefined;
   for (const x of rowsOf(s, r)) {
     if (!(x.balance > 0)) continue;
     if (x.maturityM - s.month <= 24) {
@@ -8297,11 +8380,8 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     }
     if (!r.bbls.includes(x.bbl)) continue;
     const hardM = extendedTo(r, x.bbl) ?? x.maturityM;
-    const rec = parcels && hardM - s.month <= REFI_LEAD_M ? resolveRec(parcels, s, x.bbl) : null;
-    if (!rec) { due("maturity", hardM, sell, { bbl: x.bbl }); continue; }
-    const { v, noi } = markAsset(s, r, rec, true);   // the lender's fresh appraisal
-    const gap = Math.max(0, x.balance - streetRefiProceeds(s, v, noi, m.ltvMax).principal);
-    gaps += gap;
+    const gap = bills.gapOf.get(x);
+    if (gap === undefined) { due("maturity", hardM, sell, { bbl: x.bbl }); continue; }
     due("maturity", hardM, sell, { bbl: x.bbl, gap });
   }
   // The investment period the engine runs (rivalPeriodEndM: the mind's
@@ -8332,11 +8412,6 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
   // THE YEAR'S BILLS, as tickRivals pays them: the debt at the rates the month
   // set, the office, January's tax, the equity its own jobs still need, and
   // the balloons above (REFI_LEAD_M is the same twelve months).
-  const svc = monthlyService(s, r, AMORT_SHARE[r.style], false);
-  const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12);
-  const taxable = rivalTaxable(r, aum, noi12, svc.interest, r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0, gaMo);
-  const uses12 = 12 * (svc.interest + svc.amort + gaMo) + (taxable > 0 ? Math.round(taxable * INCOME_TAX_RATE) : 0) + committedEquity(s, r) + gaps;
-  const reserve = Math.max(0, uses12 - noi12);
   const line = parcels ? Math.max(0, lineRoom(s, r, aum, noi12, r.markLand ?? 0)) : 0;
   const committed = parcels ? contractedEquity(s, parcels, r) : 0;
   const uncalled = dealCallable(s, r);

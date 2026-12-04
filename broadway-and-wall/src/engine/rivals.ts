@@ -73,6 +73,7 @@ import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } fr
 import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve } from "./holderFloor";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
+import { noteConcession, pFail, psaFailRate, sellerKeyOf } from "./acquire";
 import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt } from "./rivalDebt";
 import {
@@ -2350,15 +2351,6 @@ function kindNames(s: GameState, kind: FirmKind, n: number, used: Set<string>): 
  * Called once by `newGame`, after the map has reconciled its demand.
  */
 export function settleOpeningLeverage(s: GameState, parcels: ParcelTable) {
-  // Every feud needs somebody on the other side: the nearest firm of the same
-  // style, or failing that any other, by hash.
-  for (const r of s.rivals ?? []) {
-    if (!r.quirks?.includes("feuding") || r.feud) continue;
-    const others = (s.rivals ?? []).filter((x) => x !== r);
-    const same = others.filter((x) => x.style === r.style);
-    const pool = same.length ? same : others;
-    if (pool.length) r.feud = pool[Math.floor(hash01(`${s.seed}:feud:${r.id}`) * pool.length)].id;
-  }
   for (const r of s.rivals ?? []) {
     if (!r.sheet || !r.bbls.length) continue;
     const m = markRival(s, parcels, r);
@@ -2456,30 +2448,12 @@ export function gradeOf(s: GameState, rec: ParcelRecord): Condition {
 }
 
 /**
- * THE LEDGER BETWEEN YOU AND ONE FIRM, created on first contact.
- *
- * Every path that changes what a firm thinks of you goes through here, because
- * there are only three things that ever happen between two principals: you
- * traded, they beat you, or you insulted them.
+ * THE LEDGER BETWEEN YOU AND ONE FIRM, created on first contact: deals done,
+ * deeds it beat you to, numbers it took as an insult. History the player can
+ * read (step 9.09): it moves no price and refuses no door. A counterparty's
+ * memory that does move something is its closing record (acquire.ts pFail)
+ * and its concessions (acquire.ts concessionRead), the same for everyone.
  */
-/**
- * WHAT THIS FIRM HOLDS AGAINST YOU (COMPETITORS_PLAN.md §5) — positive is a
- * grudge, negative is goodwill. Beats count double, insults once, closed deals
- * pay some of it back. It fades with time, slower for a firm with a long
- * memory (Grudge memory), and a firm with a short one barely keeps score.
- */
-export function grudgeOf(s: GameState, r: Rival): number {
-  const t = s.street?.[r.id];
-  if (!t) return 0;
-  const memory = sheetOf(r).grudge;
-  const raw = (t.beats * 2 + t.insults) * (memory / 50) - t.deals * 1.5;
-  const fade = Math.exp(-Math.max(0, s.month - t.lastM) / (12 + memory * 0.6));
-  return raw * fade;
-}
-
-/** A grudge deep enough that the firm will not sell to you at all (the earned rule). */
-export const NEVER_SELLS_TO_YOU = 6;
-
 export function tie(s: GameState, firmId: string) {
   // Dealing with a firm is how you learn its price and its leverage.
   const who = (s.rivals ?? []).find((x) => x.id === firmId);
@@ -2720,14 +2694,13 @@ export function fitOf(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelR
   if (!r.sheet) return 1;
   const book = bookOf(s, parcels, r);
   const land = rec.class === "land" || !rec.bldgArea;
-  // FEUDING (a quirk): it bids where the firm it is fighting already owns.
-  const foe = r.feud ? (s.rivals ?? []).find((x) => x.id === r.feud && x.failedM === undefined) : undefined;
-  const feud = foe && bookOf(s, parcels, foe).byDistrict.has(rec.district) ? 1.25 : 1;
+  // (A feud no longer moves a bid, step 9.09: a firm prices a site on its own
+  // plan; who else owns the block is not a reason to pay more for it.)
   // COPYCAT (a quirk): capital follows visible success. A copycat leans into
   // the districts where your book is — two or more of your buildings, in a
   // year your net worth rose — because that is where somebody is making money.
   const copy = r.quirks?.includes("copycat") && playerHotDistricts(s, parcels).has(rec.district) ? 1.3 : 1;
-  return feud * copy * siteFit(r.sheet, r.rules, r.quirks, {
+  return copy * siteFit(r.sheet, r.rules, r.quirks, {
     cls: land ? "land" : rec.class,
     loc: Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100)),
     sf: land ? rec.lotArea : rec.bldgArea,
@@ -6051,7 +6024,7 @@ export interface DuressOffer {
   credible: boolean;
   rings: boolean;
   /** the gate that kept it from ringing you; absent when it rings */
-  why?: "no standing" | "insulted" | "never sells to you" | "the room pays more" | "brokers off";
+  why?: "no standing" | "the room pays more" | "brokers off";
   /** the route the sale takes: it rings you ("call"), lists at the room's bid ("room"), or, nobody bidding, lists at the deed's value ("tape") */
   route: "call" | "room" | "tape";
   /** what the sale would fetch on that route, which is what its listing asks: quietAsk, the room's bid, or the deed's value */
@@ -6071,10 +6044,14 @@ export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: s
   const lev = (r.aum ?? 0) > 0 ? r.debt / r.aum! : 1;
   const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - ltvCeiling(s, r)) * 2));
   const quietAsk = Math.round(v * (0.95 - 0.20 * desperate) / 1000) * 1000;
+  // THE CALL IS WORTH MAKING when your number, weighted by the chance you
+  // close it, beats the room's, weighted by the street's (step 9.09): the
+  // expected-value ranking every seller uses (step 5 PR8, acquire.ts pFail,
+  // Laplace's rule on your closing record) [D]. It used to refuse anybody who
+  // had insulted it once and every firm with a NEVER-sells-to-you rule.
+  const rbar = psaFailRate(s).rate;
   const why: DuressOffer["why"] = !credible ? "no standing"
-    : t?.insults ? "insulted"
-    : r.rules?.includes("neverSellsToPlayer") ? "never sells to you"
-    : !(quietAsk >= heard) ? "the room pays more"
+    : !((1 - pFail(s, "player")) * quietAsk >= (1 - rbar) * heard) ? "the room pays more"
     : s.brokersOff ? "brokers off"
     : undefined;
   const rings = why === undefined;
@@ -8651,6 +8628,7 @@ export function rivalBuys(
   // position, or a receiver clearing a failed one. Whoever holds the deed is
   // the seller, and they are obviously not also the buyer.
   const seller = ownerOf(s, rec.bbl);
+  const concedeKey = sellerKeyOf(s, parcels, rec.bbl);
   // THEY BUY WITH THEIR OWN MONEY, AND ONLY WHAT A LENDER WOULD FUND.
   //
   // The cash test was already here — a firm without the equity does not close.
@@ -8843,6 +8821,9 @@ export function rivalBuys(
   // teardown, a conversion or a company's own use is not a cap print
   // (propmarket.ts printTrade, INCOME_PLANS).
   const intent = rec.class !== "land" && rec.bldgArea > 0 ? firmLimit(s, parcels, best, rec)?.plan.plan : undefined;
+  // THE SELLER'S CONCESSION goes on its record (step 9.09): its opening in this
+  // firm's talk, else its listing's ask, against the price struck.
+  noteConcession(s, concedeKey, s.negs?.[`${rec.bbl}|firm:${best.id}`]?.A0 || s.listings.find((l) => l.bbl === rec.bbl)?.ask || 0, price);
   transferDeed(s, rec.bbl, best, 0);   // the seller was already paid above
   const wasDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
   recordComp(s, parcels, rec, price, best.name, seller?.name ?? sellerName ?? "a private owner",
@@ -8993,12 +8974,11 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   const rec = resolveRec(parcels, s, bbl);
   const v = rec ? conveyedValue(s, rec, bbl, false, assetGrade(r, rec)) : 0;
   const { ltv } = markRival(s, parcels, r);
-  // AND THEY QUOTE YOU, NOT A STRANGER. A principal who has closed with you
-  // twice prices the certainty of closing with you a third time; one you have
-  // insulted prices the memory of it; and one who took a corner out from under
-  // you knows exactly how badly you wanted that block.
+  // ONE PRICE FOR EVERYONE (step 9.09). Familiarity and insults used to move
+  // the quote (up to 5% off for two deals, 6% on for a lowball [none
+  // sourced]); a seller's number is its own situation, and what it knows of
+  // a buyer only ranks offers (its closing record, acquire.ts pFail).
   const t = s.street?.[r.id];
-  const known = t ? Math.min(0.05, 0.018 * t.deals) - Math.min(0.06, 0.03 * t.insults) : 0;
   // THEIR NUMBER, FROM THEIR OWN SITUATION (propmarket.ts sellerTerms): a firm
   // in arrears takes what clears its loan; anybody else what the building is
   // worth to it to keep, plus the tax a sale crystallises and the cost of
@@ -9007,7 +8987,7 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   if (!rec) return { ask: 0, note: `${r.name}: no deed to quote.` };
   if (r.stressMs && r.stressMs > 4) {
     const t = sellerTerms(s, parcels, r, rec, bbl, v, "duress", assetGrade(r, rec));
-    return { ask: Math.round(Math.max(t.reserve, Math.min(t.ask, t.inUse)) * (1 - known) / 1000) * 1000, note: `${r.name} needs liquidity; priced to clear its loan.` };
+    return { ask: Math.round(Math.max(t.reserve, Math.min(t.ask, t.inUse)) / 1000) * 1000, note: `${r.name} needs liquidity; priced to clear its loan.` };
   }
   const terms = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", assetGrade(r, rec));
   // A FIRM THAT DOES NOT NEED TO SELL prices like it: the old families, and
@@ -9019,12 +8999,10 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   // A patient seller lists high and waits (a quirk).
   const patientQ = r.quirks?.includes("patientSeller") ? 1.08 : 1;
   return {
-    ask: Math.round(Math.max(terms.reserve, terms.ask * (1 - known) * patientQ) / 1000) * 1000,
+    ask: Math.round(Math.max(terms.reserve, terms.ask * patientQ) / 1000) * 1000,
     note: (t?.deals ?? 0) >= 2
-      ? `${r.name}: ${t!.deals === 2 ? "two" : `${t!.deals}`} prior deals with you; friendlier price.`
-      : (t?.insults ?? 0) > 0
-        ? `${r.name}: priced up after your last lowball.`
-        : `${r.name}: will trade at the right price.`,
+      ? `${r.name}: ${t!.deals === 2 ? "two" : `${t!.deals}`} prior deals with you; they know you close.`
+      : `${r.name}: will trade at the right price.`,
   };
 }
 

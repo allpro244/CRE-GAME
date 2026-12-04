@@ -58,7 +58,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, SellerKind } from "./types";
 import { START_YEAR } from "./types";
 import { resolveRec } from "./value";
-import { ownerOf, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
+import { ownerOf } from "./rivals";
 import { isCivicLand } from "./demand";
 import { tableVersion } from "./tableVersion";
 
@@ -504,12 +504,9 @@ export function coldRefuseMsg(held: Holder): string {
 
 /** Named holder of this deed who is refusing you today, or null. */
 export function coldOnDeed(s: GameState, parcels: ParcelTable, bbl: string): Holder | null {
-  // A COMPETITOR CAN EARN "NEVER SELLS TO YOU" (COMPETITORS_PLAN.md §5): a
-  // grudge deep enough and the answer is no on every door, until it fades.
-  const firm = ownerOf(s, bbl);
-  if (firm && firm.failedM === undefined && grudgeOf(s, firm) >= NEVER_SELLS_TO_YOU) {
-    return { id: firm.id, name: firm.name, kind: "institution", tier: "major", since: 0, note: "" };
-  }
+  // A firm does not refuse you (step 9.09): what it remembers ranks offers
+  // (your closing record), it does not close a door. A private holder who has
+  // been insulted still hangs up (relOf, the holder's own memory).
   const held = holderOf(s, parcels, bbl);
   if (held && isCold(s, held.id)) return held;
   return null;

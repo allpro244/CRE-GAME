@@ -4898,7 +4898,16 @@ export interface GameState {
    * A seller reads a buyer's chance of failing to close from it (acquire.ts
    * pFail) and uses it only to rank competing offers.
    */
-  buyerRecord?: Record<string, { signed: number; failed: number }>;
+  buyerRecord?: Record<string, {
+    signed: number; failed: number;
+    /**
+     * AS A SELLER (step 9.09): its concessions on deals struck, each
+     * ln(opening ask / price), kept as a count, a sum and a sum of squares
+     * (acquire.ts noteConcession). A buyer reads them only for its opening
+     * read of this seller's floor (acquire.ts concessionRead).
+     */
+    cN?: number; cSum?: number; cSq?: number;
+  }>;
   /** The desks, with books you can open. See engine/lenders.ts. */
   lenders?: Lender[];
   /**

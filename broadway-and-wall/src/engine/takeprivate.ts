@@ -196,14 +196,8 @@ function premiumFor(s: GameState, r: Rival, sit: TakePrivateSituation): { premiu
     const room = Math.max(-0.05, Math.min(0.05, (marketAppetite(s) - 1) * 0.10));
     if (Math.abs(room) >= 0.005) { p += room; why.push(`${room > 0 ? "other buyers in the room" : "few other buyers about"}: ${room > 0 ? "+" : ""}${(room * 100).toFixed(0)} pts`); }
   }
-  const t = s.street?.[r.id];
-  if (t) {
-    const known = Math.min(0.03, 0.01 * t.deals) - Math.min(0.06, 0.03 * t.insults);
-    if (Math.abs(known) >= 0.005) {
-      p -= known;
-      why.push(known > 0 ? `you have traded with them: −${(known * 100).toFixed(0)} pts` : `they remember your last number: +${(-known * 100).toFixed(0)} pts`);
-    }
-  }
+  // (What the board remembers of you no longer moves the premium, step 9.09:
+  // your past deals and insults are history on the street file, not price.)
   return { premium: Math.max(0.85, Math.min(1.30, p)), why };
 }
 

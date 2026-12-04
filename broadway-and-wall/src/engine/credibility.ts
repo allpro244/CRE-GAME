@@ -66,6 +66,31 @@ export function credibilityK(groups: readonly CredGroup[]): CredEstimate {
 }
 
 /**
+ * The same Bühlmann-Straub k̂ (see the head) from each group's running sums,
+ * every observation at unit exposure: `n` observations, their sum and their
+ * sum of squares. What a record that keeps sums, not lists, can feed (the
+ * counterparty concessions, acquire.ts concessionRead). Returns k̂ and the
+ * exposure-weighted grand mean X̄.
+ */
+export function credibilityKSums(groups: readonly { n: number; sum: number; sq: number }[]): { k: number; mean: number } {
+  const gs = groups.filter((g) => g.n > 0);
+  let vNum = 0, vDen = 0, wTot = 0, wx = 0, w2 = 0;
+  for (const g of gs) {
+    vNum += Math.max(0, g.sq - (g.sum * g.sum) / g.n);
+    vDen += g.n - 1;
+    wTot += g.n; wx += g.sum; w2 += g.n * g.n;
+  }
+  const mean = wTot > 0 ? wx / wTot : NaN;
+  const v = vDen > 0 ? vNum / vDen : NaN;
+  if (gs.length < 2 || !(wTot > 0)) return { k: Infinity, mean };
+  let b = 0;
+  for (const g of gs) b += g.n * (g.sum / g.n - mean) ** 2;
+  const den = wTot - w2 / wTot;
+  const a = den > 0 ? Math.max(0, (b - (gs.length - 1) * (Number.isFinite(v) ? v : 0)) / den) : NaN;
+  return { k: Number.isFinite(v) && a > 0 ? v / a : Infinity, mean };
+}
+
+/**
  * The plain variance ratio k = σ² / τ² for a fresh sample against a stale
  * reading of a moving truth (Bühlmann's n / (n + σ²/τ²) with the stale
  * reading as the prior): `sigma2` the noise of one observation, `tau2` how far

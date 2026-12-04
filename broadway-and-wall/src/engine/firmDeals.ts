@@ -27,7 +27,7 @@ import {
 } from "./propmarket";
 import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, listForcedExit, ownerOf, quietSoldNews, rivalBuys, rivalCanClose, tie } from "./rivals";
 import { ownerAnswersCall, OWNER_ROOM } from "./actions";
-import { approachLive, CLOSE_WINDOW_M, DEPOSIT_PCT, lastMonthOf, mirrorTalk, notePsa, pFail, sellerOf, strikeDeal } from "./acquire";
+import { approachLive, CLOSE_WINDOW_M, concessionRead, DEPOSIT_PCT, lastMonthOf, mirrorTalk, notePsa, pFail, sellerOf, strikeDeal } from "./acquire";
 import { spendable } from "./credit";
 import { isCivicLand } from "./demand";
 import { settleReoSale } from "./lenders";
@@ -37,6 +37,7 @@ import { ownerFirm } from "./firms";
 import { deskCalls, type DeskCall } from "./offmarket";
 import { streetRefiProceeds } from "./debt";
 import { money } from "./money";
+import { VALUATION_SD } from "./competitorTraits";
 import { FUND_EXTENSION_M } from "./fund";
 
 // ------------------------------------------------------------------ the firm's horizon and the tape's pace
@@ -263,6 +264,17 @@ const rivalById = (s: GameState, id: string): Rival | undefined => (s.rivals ?? 
 const askM = (n: Negotiation): number => standing(n, "seller")?.m ?? n.openedM;
 
 /**
+ * THE OPENING ON A READ OF THE SELLER'S FLOOR R̂ held with credibility Z
+ * (step 9.09): the posted-price optimum with the spread of the read
+ * σ = VALUATION_SD·√(1 − Z) [D: the shrunk read's residual uncertainty]; a
+ * read held with full credibility is the floor itself, never over W.
+ */
+function readOpening(W: number, Rhat: number, Z: number): number {
+  const sigma = VALUATION_SD * Math.sqrt(Math.max(0, 1 - Z));
+  return sigma > 0 ? postedOpening(W, Rhat, sigma) : tickDown(Math.min(W, Rhat));
+}
+
+/**
  * A FIRM'S CALL OPENS A TALK (replaces offmarket.ts callOwner). The owner
  * answers it on the player's rule (actions.ts ownerAnswersCall); the firm's
  * book is its limit and what it can fund (W), its read of value (ρ_f, the
@@ -286,8 +298,13 @@ function openApproach(s: GameState, parcels: ParcelTable, adjacency: Adjacency, 
   if (!(W > 0) || !(rhoF > 0)) { door(); return; }
   const ask = ans.ask ?? null;
   const Tb = Math.min(chaseEnds(s, r, t), t + CLOSE_WINDOW_M - 1);
-  const Rhat = ask !== null ? Math.min(rhoF, ask / (1 + OWNER_ROOM)) : rhoF;
-  const open = postedOpening(W, Rhat);
+  // ITS READ OF THE OWNER'S ROOM (step 9.09): the owner's own concessions on
+  // the street's record, shrunk to the street's (acquire.ts concessionRead);
+  // with no record anywhere, the narrowest room an owner opens with
+  // (OWNER_ROOM). The better it knows the owner, the tighter its read.
+  const cr = concessionRead(s, `holder:${held.id}`);
+  const Rhat = ask !== null ? Math.min(rhoF, cr.c !== undefined ? ask * Math.exp(-cr.c) : ask / (1 + OWNER_ROOM)) : rhoF;
+  const open = readOpening(W, Rhat, cr.Z);
   const b0 = ask !== null ? Math.min(ask, open) : open;
   if (!(b0 > 0)) { door(); return; }
   const mv = firmMove(firmBook({ W, rhoF, b0, t0: t, Tb, T: Infinity, h: 0 }), t, ask, null, Infinity);
@@ -1077,7 +1094,9 @@ export function openQuiet(
   const rho = marketAppraisal(s, rec, bbl, gradeOf(s, rec), parcels);
   const W = firmW(a.top);
   if (!(W > 0) || !(rho > 0)) return { kind: "fell" };
-  const b0 = Math.min(a.A0, postedOpening(W, Math.min(a.A0, rho)));
+  // its read of the seller's floor: the ask less the seller's own concessions on record (step 9.09)
+  const cr = concessionRead(s, partyKey(firmParty(seller)));
+  const b0 = Math.min(a.A0, readOpening(W, Math.min(a.A0 * Math.exp(-(cr.c ?? 0)), rho), cr.Z));
   const Tb = Math.min(chaseEnds(s, r, t), a.T);
   const mv = firmMove(firmBook({ W, rhoF: rho, b0, t0: t, Tb, T: a.T, h: 0 }), t, a.A0, null, a.T);
   if (mv.kind === "walk" || !(mv.price > 0)) return { kind: "fell" };

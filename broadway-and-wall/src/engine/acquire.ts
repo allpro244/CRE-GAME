@@ -27,6 +27,7 @@ import { payrollGrowth12 } from "./market";
 import { executePurchase } from "./actions";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
+import { credibilityKSums } from "./credibility";
 import { listingReserve } from "./propmarket";
 import { firmOffersOn, standingTop } from "./firmDeals";
 import { askAt, negId, postOffer, sellerAnswer, sellerTarget, sellerWalkAway, standing, tickUp } from "./negotiation";
@@ -785,6 +786,58 @@ export function notePsa(s: GameState, who: string, failed: boolean): void {
 }
 
 /**
+ * A SELLER'S CONCESSION, ON THE STREET'S MEMORY OF IT (step 9.09): a deal
+ * struck at `price` against the seller's opening ask `ask0` adds
+ * ln(ask0 / price) to the seller's record (its party key: "player",
+ * "firm:<id>", "holder:<id>"). Nothing for a price at or over the ask (no
+ * concession) or a missing ask. Mutates `s`.
+ */
+export function noteConcession(s: GameState, seller: string, ask0: number, price: number): void {
+  if (!(ask0 > 0) || !(price > 0)) return;
+  const c = Math.max(0, Math.log(ask0 / price));
+  const rec = ((s.buyerRecord ??= {})[seller] ??= { signed: 0, failed: 0 });
+  rec.cN = (rec.cN ?? 0) + 1;
+  rec.cSum = (rec.cSum ?? 0) + c;
+  rec.cSq = (rec.cSq ?? 0) + c * c;
+}
+
+/** Whose record a seller's concession goes on: the firm that holds the deed, else its named holder, else the street at large. */
+export function sellerKeyOf(s: GameState, parcels: ParcelTable, bbl: string): string {
+  const f = ownerOf(s, bbl);
+  if (f) return `firm:${f.id}`;
+  const h = holderOf(s, parcels, bbl);
+  return h ? `holder:${h.id}` : "street";
+}
+
+const CONC = new WeakMap<GameState, { m: number; k: number; mean: number; n: number }>();
+/**
+ * WHAT A BUYER READS OF A SELLER'S ROOM (step 9.09): the seller's mean
+ * concession ĉ = Z·c̄_seller + (1 − Z)·c̄_street, its credibility
+ * Z = n / (n + k̂) with k̂ the Bühlmann-Straub constant measured across every
+ * seller on the street's record (credibility.ts credibilityKSums) [S:
+ * Bühlmann & Straub 1970]. `c` is undefined while the street has no
+ * concession on record; Z is 0 for a seller with none of its own. Feeds only
+ * the buyer's opening (its read R̂ of the floor and the spread of that read);
+ * it never moves the buyer's own bound. Cached per month. Read only.
+ */
+export function concessionRead(s: GameState, seller: string): { c: number | undefined; Z: number } {
+  let st = CONC.get(s);
+  if (!st || st.m !== s.month) {
+    const gs: { n: number; sum: number; sq: number }[] = [];
+    for (const r of Object.values(s.buyerRecord ?? {})) if ((r.cN ?? 0) > 0) gs.push({ n: r.cN!, sum: r.cSum ?? 0, sq: r.cSq ?? 0 });
+    const e = credibilityKSums(gs);
+    st = { m: s.month, k: e.k, mean: e.mean, n: gs.length };
+    CONC.set(s, st);
+  }
+  if (!st.n || !Number.isFinite(st.mean)) return { c: undefined, Z: 0 };
+  const own = s.buyerRecord?.[seller];
+  const n = own?.cN ?? 0;
+  const Z = n > 0 && Number.isFinite(st.k) ? n / (n + st.k) : 0;
+  const c = Z > 0 ? Z * ((own!.cSum ?? 0) / n) + (1 - Z) * st.mean : st.mean;
+  return { c, Z };
+}
+
+/**
  * A BUYER'S CHANCE OF FAILING TO CLOSE, AS THE STREET READS IT (step 5 PR8;
  * design §3.7): Laplace's rule of succession with a prior of two contracts
  * centred on the street's own fail rate r̄,
@@ -920,6 +973,9 @@ export function strikeDeal(
   // answer.
   fundAndBook(next, parcels, dep, "bought");
   const prev = next.talks?.[bbl];
+  // the seller's concession on your deal goes on its record (step 9.09)
+  noteConcession(next, sellerKeyOf(next, parcels, bbl),
+    next.negs?.[negId(bbl, { k: "player" })]?.A0 || next.listings.find((l) => l.bbl === bbl)?.ask || prev?.theirPrice || 0, px);
   next.talks = next.talks ?? {};
   next.talks[bbl] = {
     bbl, sellerKind: seller.kind, sellerName: seller.name,

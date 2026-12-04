@@ -4198,6 +4198,15 @@ function redevelopmentBasis(rec: NonNullable<ReturnType<typeof resolveRec>>, e: 
   const cleared = lr.psf * rec.lotArea - (rec.class !== "land" && rec.bldgArea > 0 ? wreckCost(rec.bldgArea, e.costIdx) : 0);
   return Math.max(asBuilding, cleared);
 }
+/**
+ * WHAT A HOLDER IS EXPECTED TO TAKE FOR A LOT A BUILDER WOULD ADD TO A SITE,
+ * $ (plans.ts devScheme's assembly, step 7 PR 7.08): its redevelopment basis,
+ * the better of its income as it stands and its own residual, until step 5's
+ * holders' floors are live (COMPETITORS_STEP5_NEGOTIATION.md PR4).
+ */
+export function expectedHolderPrice(s: GameState, rec: NonNullable<ReturnType<typeof resolveRec>>): number {
+  return redevelopmentBasis(rec, s.econ, gradeOf(s, rec));
+}
 
 function classPinnedOwed(e: Econ, k: BuiltClass, slack = 0.02): boolean {
   const vac = e.cityVac?.[k] ?? openingVac(k);

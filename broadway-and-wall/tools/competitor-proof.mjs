@@ -90,8 +90,8 @@ function monthRead(g, P, checkpoint, town) {
 }
 
 // build: per kind of money, every firm-month of a firm that builds; per town-month, today's looks against the teams'
-const BU = { byCap: {}, town: { looksNow: [], looksTeam: [], over: 0, fm: 0, top: [] }, src: {} };
-function buildRead(g, P) {
+const BU = { byCap: {}, town: { looksNow: [], looksTeam: [], over: 0, fm: 0, top: [] }, src: {}, dev: { asked: 0, found: 0, agree: 0, indNotWinner: 0, assembled: 0, use: {} } };
+function buildRead(g, P, adj) {
   let looksTeam = 0, street = 0, top = 0;
   for (const r of E.livingRivals(g)) {
     street += Math.max(0, r.aum ?? 0); top = Math.max(top, Math.max(0, r.aum ?? 0));
@@ -104,6 +104,27 @@ function buildRead(g, P) {
     inc(BU.src, `D ${t.srcD} · E ${t.srcE}`);
     BU.town.fm++; if (t.used > t.slots) BU.town.over++;
     looksTeam += t.L;
+  }
+  // THE FIRM'S OWN SCHEME (plans.ts devScheme, step 7 PR 7.08, read only), once
+  // a year: on the first vacant lots the builder wins, what each building
+  // firm would build there against the market's winning use.
+  if (adj !== undefined && g.month % 12 === 0) {
+    const lots = Object.keys(P).sort().filter((b) => { const rec = E.resolveRec(P, g, b); return rec?.class === "land" && rec.lotArea > 0 && !g.holdings[b] && !E.ownerOf(g, b) && E.landRead(rec, g.econ).winner === "builder"; }).slice(0, 20);
+    for (const r of E.livingRivals(g)) {
+      if (E.mindOf(g, r).build === "none") continue;
+      for (const b of lots) {
+        const rec = E.resolveRec(P, g, b);
+        const d = E.devScheme(g, r, rec, { parcels: P, adjacency: adj });
+        const DS = BU.dev;
+        DS.asked++;
+        if (!d) continue;
+        DS.found++;
+        inc(DS.use, d.use);
+        if (d.use === d.winner) DS.agree++;
+        else if (d.use === "industrial") DS.indNotWinner++;
+        if (d.kids.length) DS.assembled++;
+      }
+    }
   }
   BU.town.looksNow.push(Math.max(1, (g.rivals ?? []).filter((r) => r.builderProf && r.failedM === undefined && r.retiredM === undefined).length));
   BU.town.looksTeam.push(looksTeam);
@@ -127,7 +148,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       proxy?.after(g);
       if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
       if (SECTIONS.has("month")) monthRead(g, P, m + 1 === until, `${size} #${ci}`);
-      if (SECTIONS.has("build")) buildRead(g, P);
+      if (SECTIONS.has("build")) buildRead(g, P, c.adjacency);
     }
     const lis = (g.listings ?? []).filter((li) => li.ask > 0 && !li.halfBuilt);
     console.error(`${size} #${ci} month ${g.month}: ${E.livingRivals(g).length} firms, ${lis.length} listings`);
@@ -210,6 +231,9 @@ if (SECTIONS.has("build")) {
   const tw = BU.town;
   L.push("", `Town-months: looks a month today (one a living builder firm) ${trip(tw.looksNow, n0)} against the teams' sum of L_dev ${trip(tw.looksTeam, n0)}; firm-months holding more schemes than slots ${pc(tw.over / Math.max(1, tw.fm))} of ${tw.fm}; the largest owner's share of the street's book ${trip(tw.top, pc)}.`);
   L.push("", "Where D and E came from (firm-months): " + Object.entries(BU.src).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join("; ") + ".", "");
+  const DS = BU.dev;
+  L.push("## Build: the firm's own scheme (devScheme, read only in 7.08) on the first 20 vacant lots the builder wins, once a year", "",
+    `Firm-lot asks ${DS.asked}; a scheme found ${DS.found} (${pc(DS.found / Math.max(1, DS.asked))}); the same use as the market's winner ${pc(DS.agree / Math.max(1, DS.found))}; industrial where another use won ${DS.indNotWinner}; with neighbours assembled ${DS.assembled}. Uses chosen: ` + Object.entries(DS.use).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") + ".", "");
 }
 if (SEL) L.push(...RP.selectionReport(SPREADS, SELS, E.mindFlat.on));
 const md = L.join("\n") + "\n";

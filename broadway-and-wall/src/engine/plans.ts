@@ -29,17 +29,19 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, GameState, Rival, DevUse } from "./types";
 import { START_YEAR, memoCheck } from "./types";
 import { mindOf, planWord, capitalRow, type FirmMind, type PlanKind, type TargetBasis } from "./firmMind";
-import { dealView, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, type DealView, type Underwriting, type Upkeep } from "./propmarket";
+import { dealView, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, schemeUpkeep, type DealView, type Underwriting, type Upkeep } from "./propmarket";
 import {
+  landReadAsIf, resolveRec, type ResidualScheme,
   capRateFor, condCeiling, condGrade, landRead, noiYr, rentableSf, stabilisedOccupancy, REVAL_YEARS,
   SOFT_COST, CONTINGENCY, GAP_CLOSE_YR, marketAppraisal, assetValue, initialCondition,
 } from "./value";
 import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
-import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE } from "./dev";
+import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice } from "./dev";
 import { TI_ASK } from "./leasing";
 import { beliefOf } from "./beliefs";
-import { spreadAdj, streetSaleCost, dealLtvCap } from "./rivals";
+import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf } from "./rivals";
+import type { ProductKey } from "./products";
 
 // ------------------------------------------------------------------ types
 
@@ -608,15 +610,99 @@ function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: Parc
   if (m.box.classes && !m.box.classes.includes(use)) return null;
   // an occupier builds its own premises, not flats or shops (rivals.ts buildsUse)
   if (m.build === "own_use" && use !== "office" && use !== "industrial") return null;
-  const gsf = sc.usable * rec.lotArea;
+  return schemeAt(s, r, m, rA, rec, use, sc.usable, sc.costPsf, w, w.upkeep);
+}
+
+/** One scheme's worth to this firm on the cleared site today (schemeOnSite's arithmetic, for any use's working). */
+function schemeAt(
+  s: GameState, r: Rival, m: FirmMind, rA: number, rec: ParcelRecord, use: BuiltClass,
+  usable: number, costPsf: number, w: NonNullable<ResidualScheme["work"]>, upkeep: Upkeep,
+): SchemeOnSite | null {
+  const gsf = usable * rec.lotArea;
   const mkt = w.stabNoi / (w.exitYieldPct / 100);
   const letM = leaseUpMonthsOf(s.econ, use, gsf, 0, s.econ.cityVac?.[use] ?? 0.08);
   const years = w.months / 12;
-  const margin = marginAt(s, r, m, rA, { use, years, exitYield: w.exitYieldPct / 100, tax: w.taxPct / 100, upkeep: w.upkeep });
-  const nonLand = sc.costPsf * gsf * (1 - hardShare() * (1 - m.edge.buildCost));
+  const margin = marginAt(s, r, m, rA, { use, years, exitYield: w.exitYieldPct / 100, tax: w.taxPct / 100, upkeep });
+  const nonLand = costPsf * gsf * (1 - hardShare() * (1 - m.edge.buildCost));
   const now = mkt / (1 + margin) - nonLand - w.forgone;
   if (!(now > 0)) return null;
   return { site: w.queue * now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM };
+}
+type SchemeOnSite = { site: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number };
+
+/**
+ * THE FIRM'S OWN SCHEME ON A LOT (step 7 PR 7.08, read only: nothing acts on
+ * it yet). `schemeOnSite` takes the market's winning use and gives up when
+ * that use is outside the firm's box; a developer asks instead what it
+ * would build here. For each use in its box that the zoning hosts, the
+ * residual's own best scheme for that use (value.ts ResidualScheme.all
+ * `scheme`, carried in the land memo) is priced on the firm's numbers — its
+ * margin (marginAt), its beliefs, its crews' cost (edge.buildCost) — and the
+ * best is its scheme. Heights are the residual's per-use envelope: no ladder
+ * search.
+ *
+ * ASSEMBLY AS A PLAN. With the map (`parcels`, `adjacency`), each vacant
+ * neighbour nobody holds is tried in bbl order: the merged site's own scheme
+ * (value.ts landReadAsIf on the merged envelope) less the neighbour's
+ * expected price (dev.ts expectedHolderPrice; the holders' floors once step 5
+ * PR4 is live) and its wreck cost. A neighbour joins while its marginal
+ * surplus is positive [D]; a bound skips it when the lot's own worth a foot
+ * times the neighbour's area cannot cover its price.
+ */
+export type DevScheme = SchemeOnSite & {
+  /** The market's winning use on the lot (landRead), for the agreement report. */
+  winner: BuiltClass | null;
+  floors: number;
+  product?: ProductKey;
+  /** Neighbours the scheme would assemble, and what each added net of its price and clearing, $. */
+  kids: { bbl: string; price: number; surplus: number }[];
+};
+export function devScheme(
+  s: GameState, r: Rival, rec: ParcelRecord,
+  map?: { parcels: ParcelTable; adjacency: Record<string, string[]> | null },
+): DevScheme | null {
+  const m = mindOf(s, r);
+  if (m.build === "none" || !(rec.lotArea > 0)) return null;
+  const rA = ratesOf(s, r, m, null).r;
+  const bestOn = (site: ParcelRecord, sc: ResidualScheme | null) => {
+    let best: (SchemeOnSite & { floors: number; product?: ProductKey }) | null = null;
+    for (const row of sc?.all ?? []) {
+      const u = row.scheme;
+      if (!u || !(u.work.exitYieldPct > 0)) continue;
+      if (m.box.classes && !m.box.classes.includes(row.use)) continue;
+      if (m.build === "own_use" && row.use !== "office" && row.use !== "industrial") continue;
+      const upkeep = schemeUpkeep(s.econ, u.built, u.work.stabNoi, s.econ.m ?? 0);
+      const b = schemeAt(s, r, m, rA, site, row.use, u.usable, u.costPsf, u.work, upkeep);
+      if (b && (!best || b.site > best.site)) best = { ...b, floors: u.floors, ...(u.product ? { product: u.product } : {}) };
+    }
+    return best;
+  };
+  const sc = landRead(rec, s.econ).scheme;
+  const own = bestOn(rec, sc);
+  if (!own) return null;
+  let cur: ParcelRecord = rec;
+  let best = own;
+  const kids: DevScheme["kids"] = [];
+  if (map?.adjacency) {
+    for (const n of [...(map.adjacency[rec.bbl] ?? [])].sort()) {
+      if (n === rec.bbl || s.holdings[n] || s.merged?.[n] || ownerOf(s, n) || s.developments[n]) continue;
+      if ((s.cityJobs ?? []).some((j) => j.bbl === n) || (s.cityPlans ?? []).some((p) => p.bbl === n || p.assemble?.includes(n))) continue;
+      const kr = resolveRec(map.parcels, s, n);
+      if (!kr || kr.class !== "land" || !(kr.lotArea > 0)) continue;
+      const price = expectedHolderPrice(s, kr);
+      const wreck = kr.bldgArea > 0 ? demolitionCost(kr, s) : 0;
+      // the bound: the site's own worth a foot over the neighbour's ground cannot pay for it
+      if (best.site / cur.lotArea * kr.lotArea - price - wreck < 0) continue;
+      const merged = { ...cur, lotArea: cur.lotArea + kr.lotArea } as ParcelRecord;
+      const b = bestOn(merged, landReadAsIf(merged, s.econ).scheme);
+      if (!b) continue;
+      const surplus = b.site - best.site - price - wreck;
+      if (!(surplus > 0)) continue;
+      kids.push({ bbl: n, price: Math.round(price), surplus: Math.round(surplus) });
+      cur = merged; best = b;
+    }
+  }
+  return { ...best, winner: sc?.use ?? null, kids };
 }
 
 /** The scheme as a plan: the site's worth to this firm, less clearing it and the demolition, net of what buying it costs. */

@@ -831,7 +831,7 @@ export type ResidualScheme = {
    * The first time it was asked, the answer was that industrial was the high
    * bidder for nine lots in ten and office for none of them.
    */
-  all: { use: BuiltClass; psf: number }[];
+  all: { use: BuiltClass; psf: number; scheme?: UseScheme }[];
   /** When the best scheme is a product type (products.ts): which. The desk and the street build that. */
   product?: ProductKey;
   /**
@@ -929,6 +929,27 @@ function schemeAtRents(rec: ParcelRecord, econ: Econ, picks: ResidualPick[], ren
   return best;
 }
 
+/**
+ * EACH USE'S OWN BEST SCHEME ON THE LOT, KEPT BESIDE ITS BID (step 7 PR 7.08):
+ * the same working as the winner's (`work`), with its building, so a firm
+ * whose box is not the market's winning use can price the scheme it would
+ * build (plans.ts devScheme) instead of only the winner. Carried in the land
+ * memo; it changes no number the residual reports. The upkeep is read by the
+ * firm that asks (propmarket.ts schemeUpkeep on `built`).
+ */
+export type UseScheme = {
+  costPsf: number; usable: number; floors: number; coverage: number;
+  work: NonNullable<ResidualScheme["work"]>;
+  built: ParcelRecord;
+  product?: ProductKey;
+};
+function useSchemeOf(pf: NonNullable<ReturnType<typeof developmentProForma>>, rec: ParcelRecord, queue: number): UseScheme {
+  return {
+    costPsf: pf.nonLandBasis / pf.gsf, usable: pf.gsf / rec.lotArea, floors: pf.floors, coverage: pf.coverage,
+    work: workOf(pf, queue), built: pf.asBuilt,
+  };
+}
+
 /** A scheme's working (ResidualScheme.work), its upkeep read once it has won. */
 function workOf(pf: NonNullable<ReturnType<typeof developmentProForma>>, queue: number): NonNullable<ResidualScheme["work"]> {
   return {
@@ -1019,7 +1040,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       opt = { psf, intrinsicPsf: v - k, v, k, vStar: o.vStar, beta, sigma, delta, exercise: o.exercise, use, interimPsf };
     }
   };
-  const all: { use: BuiltClass; psf: number }[] = [];
+  const all: ResidualScheme["all"] = [];
   const picks: ResidualPick[] = [];
   const uw = ctx ? ctxUnderwriting(ctx, econ, rentMult) : underwritingEcon(econ, rentMult);
   const quote = ctx
@@ -1037,6 +1058,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
 
     let bestForUse = -Infinity;
     let pickForUse: ResidualPick | null = null;
+    let schemeForUse: UseScheme | undefined;
     for (const { floors, coverage } of choices) {
       // THE DESK'S OWN PRO FORMA, SOLVED FOR THE DIRT.
       //
@@ -1088,6 +1110,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       if (psf > bestForUse) {
         bestForUse = psf;
         pickForUse = { use, o: { use, floors, coverage, contract: "gmp", spec: 0.5, lean: true, envelopeFar: farUse, asIfVacant: true, custom, leadM: PLAN_LEAD_M[use] } };
+        schemeForUse = nowTotal > 0 ? useSchemeOf(pf, rec, landTotal / nowTotal) : undefined;
       }
       if (!(landTotal > 0)) continue;
       if (!best || psf > best.psf) {
@@ -1104,7 +1127,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
         bestBuilt = pf.asBuilt;
       }
     }
-    all.push({ use, psf: Number.isFinite(bestForUse) ? bestForUse : 0 });
+    all.push({ use, psf: Number.isFinite(bestForUse) ? bestForUse : 0, ...(schemeForUse ? { scheme: schemeForUse } : {}) });
     if (pickForUse) picks.push(pickForUse);
   }
   // AND THE PRODUCTS A BIG LOT CAN CARRY (products.ts). Off a downtown street
@@ -1138,7 +1161,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const landTotal = nowTotal > 0 ? nowTotal * queueFactor(econ, p.use, nowTotal / rec.lotArea) : nowTotal;
       const psf = landTotal / rec.lotArea;
       const row = all.find((x) => x.use === p.use);
-      if (row && psf > row.psf) row.psf = psf;
+      if (row && psf > row.psf) { row.psf = psf; row.scheme = nowTotal > 0 ? { ...useSchemeOf(pf, rec, landTotal / nowTotal), product: key } : undefined; }
       if (!(landTotal > 0)) continue;
       if (!best || psf > best.psf) {
         best = {

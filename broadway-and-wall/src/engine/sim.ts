@@ -34,7 +34,7 @@ import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeas
 import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
-import { tickHolders, holderOf } from "./owners";
+import { tickHolders, holderOf, registerMix } from "./owners";
 import { tickHolderLives, eventReviews } from "./holderEvents";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
 import { reoAsk } from "./lenders";
@@ -1997,6 +1997,8 @@ export function advanceMonth(
   if (prev.gameOver) return prev;
   const s: GameState = cloneState(prev);
   if (moneyProbe.on) moneyProbe.onMonth?.(s);   // test/money-audit.mjs only
+  // an older save's register mix, frozen at the economy it was loaded at (8.23)
+  s.registerMix ??= registerMix(s, parcels);
   tickMonth(s, parcels, bbls, adjacency);
   return s;
 }
@@ -3309,6 +3311,9 @@ export const advanceQuarter = advanceMonth;
 
 export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]): GameState {
   const next = cloneState(s);
+  // The register's mix of holder kinds, read at the opening's economy and
+  // kept (owners.ts registerMix, step 8 8.23).
+  next.registerMix ??= registerMix(next, parcels);
   // The desks' minimum cheques are written for the buildings in THIS town.
   next.loanScale = cityLoanScale(next, parcels);
   // The street's firms and households, grown before the first listing is

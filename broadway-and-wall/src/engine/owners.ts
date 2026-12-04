@@ -55,9 +55,12 @@
  */
 import { ownerFirm } from "./firms";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { GameState, SellerKind } from "./types";
+import type { BuiltClass, GameState, SellerKind } from "./types";
 import { START_YEAR } from "./types";
-import { resolveRec } from "./value";
+import { assetValue, initialCondition, resolveRec } from "./value";
+import { CBP_TIERS, CLASS_OCC, empShare, rcaDollars, shareOf } from "./composition";
+import { dollarLevel } from "./market";
+import { inheritedShare } from "./holderLife";
 import { ownerOf, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
 import { isCivicLand } from "./demand";
 import { tableVersion } from "./tableVersion";
@@ -112,44 +115,65 @@ const PLACE = [
 ];
 
 /**
- * WHAT KIND OF PEOPLE HOLD WHAT KIND OF BUILDING. The archetype logic that used
- * to live in `anonymousOwner` — which read it off the building every time — now
- * decides the composition of the REGISTER instead, once, so that the holder is
- * a person with a consistent nature rather than a property of whatever deed you
- * happen to be looking at.
- *
- * The mix by tier is the observed shape of who owns what. Towers belong to
- * institutions and to the two or three families that have been here longest;
- * the middle market is partnerships and local operators; the small stock is
- * families, estates, and the people who built it.
+ * WHAT KIND OF PEOPLE HOLD WHAT KIND OF BUILDING (step 8 8.23). The register's
+ * mix of holder kinds in each tier is who holds buildings of that size,
+ * class and value in the data (composition.ts shareOf: CBECS 2018 owner type
+ * by size, its occupancy, the nonprofits, and RCA's local owner-operators by
+ * value), over the holders' four parties, summed over the town's deeds in the
+ * tier [D]. Each party is a register kind [J]:
+ *  - nonprofit (religious, academic, charitable owners) -> institution;
+ *  - occupier (an owner in its own premises) and individual landlords ->
+ *    local, except the share of individuals' buildings held by heirs
+ *    (holderLife.ts inheritedShare, a death against a sale) -> estate;
+ *  - local_llc (RCA's local developer / owner-operators without employees,
+ *    the one-building LLC) -> partnership.
+ * The firms' share is dealt to the firms (rivals.ts initRivals); builders
+ * that keep buildings are the town's builder firms (dev.ts), so the register
+ * opens with no developer holders. It replaced TIER_MIX, a stated mix by tier
+ * [K]. The order is the order the kind hash cuts it in.
  */
-const TIER_MIX: Record<HolderTier, { kind: SellerKind; w: number }[]> = {
-  major: [
-    { kind: "institution", w: 0.46 },
-    { kind: "local", w: 0.22 },        // the old family that owns half the high street
-    { kind: "partnership", w: 0.20 },
-    { kind: "developer", w: 0.12 },
-  ],
-  middle: [
-    { kind: "partnership", w: 0.34 },
-    { kind: "local", w: 0.30 },
-    { kind: "institution", w: 0.16 },
-    { kind: "developer", w: 0.12 },
-    { kind: "estate", w: 0.08 },
-  ],
-  small: [
-    { kind: "local", w: 0.40 },
-    { kind: "estate", w: 0.24 },
-    { kind: "partnership", w: 0.22 },
-    { kind: "developer", w: 0.14 },
-  ],
-};
+const MIX_KINDS: SellerKind[] = ["institution", "local", "estate", "partnership"];
+const TIERS: HolderTier[] = ["major", "middle", "small"];
+/** The national employer share of lessors, population-weighted over CBP's tiers [D], for a state with no town population. */
+function nationalEmp(): number {
+  let pop = 0, x = 0;
+  for (const t of CBP_TIERS) { pop += t.popM; x += t.popM * empShare(t.popM * 1e6 / t.areas); }
+  return x / pop;
+}
+/**
+ * The mix, read once for a game: at the opening's economy (frozen in
+ * s.registerMix at firstListings, sim.ts), else at the state's own economy,
+ * else (a bare state) on RCA's first value band and the national employer
+ * share [J]. No RNG.
+ */
+export function registerMix(s: Pick<GameState, "registerMix"> & { econ?: GameState["econ"] }, parcels: ParcelTable): Record<string, number[]> {
+  if (s.registerMix) return s.registerMix;
+  const e = s.econ;
+  const emp = e?.population ? empShare(e.population) : nationalEmp();
+  const inh = inheritedShare();
+  const acc: Record<string, number[]> = Object.fromEntries(TIERS.map((t) => [t, MIX_KINDS.map(() => 0)]));
+  for (const bbl of Object.keys(parcels)) {
+    const rec = parcels[bbl];
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || !(rec.class in CLASS_OCC)) continue;
+    const v12 = e ? rcaDollars(assetValue(rec, e, initialCondition(rec)), dollarLevel(e)) : 0;
+    const sh = shareOf({ k: rec.class as BuiltClass, sf: rec.bldgArea, v12 }, emp);
+    const row = acc[tierOf(rec, hash01(bbl + ":t"))];
+    row[0] += sh.nonprofit;
+    row[1] += sh.occupier + sh.individual * (1 - inh);
+    row[2] += sh.individual * inh;
+    row[3] += sh.local_llc;
+  }
+  // a tier with no deeds takes the town's mix
+  const all = MIX_KINDS.map((_, i) => TIERS.reduce((a, t) => a + acc[t][i], 0));
+  const norm = (r: number[]) => { const t = r.reduce((a, x) => a + x, 0); return t > 0 ? r.map((x) => x / t) : null; };
+  const town = norm(all) ?? MIX_KINDS.map(() => 1 / MIX_KINDS.length);
+  return Object.fromEntries(TIERS.map((t) => [t, (norm(acc[t]) ?? town).map((x) => Math.round(x * 1e6) / 1e6)]));
+}
 
-function kindFor(tier: HolderTier, r: number): SellerKind {
-  const mix = TIER_MIX[tier];
+function kindFor(mix: number[], r: number): SellerKind {
   let acc = 0;
-  for (const m of mix) { acc += m.w; if (r < acc) return m.kind; }
-  return mix[mix.length - 1].kind;
+  for (let i = 0; i < MIX_KINDS.length; i++) { acc += mix[i]; if (r < acc) return MIX_KINDS[i]; }
+  return MIX_KINDS[MIX_KINDS.length - 1];
 }
 
 /**
@@ -236,7 +260,7 @@ function counts(built: number): { major: number; middle: number; small: number }
  * The register, built from the deed table. Pure, deterministic in (parcels,
  * seed) and therefore identical on every load of the same town.
  */
-export function buildRegister(parcels: ParcelTable, seed: number): Holder[] {
+export function buildRegister(parcels: ParcelTable, seed: number, mix: Record<string, number[]> = registerMix({}, parcels)): Holder[] {
   let built = 0;
   for (const p of Object.values(parcels)) if (p.class !== "land" && p.bldgArea > 0) built++;
   const n = counts(built);
@@ -248,7 +272,7 @@ export function buildRegister(parcels: ParcelTable, seed: number): Holder[] {
     const r2 = hash01(base + ":k");
     const r3 = hash01(base + ":y");
     const si = Math.floor(hash01(base + ":n") * SURNAMES.length);
-    const kind = kindFor(tier, r2);
+    const kind = kindFor(mix[tier], r2);
     const place = PLACE[Math.floor(hash01(base + ":p") * PLACE.length)];
     // A town does not have two firms with the same name on the door. Walk the
     // space rather than re-hashing, so the fallback is deterministic too.
@@ -317,7 +341,7 @@ function tierOf(rec: ParcelRecord, r: number): HolderTier {
 // produced measured 3.3–3.6 second main-thread stalls. A city's parcel table
 // is immutable and identity-stable for the run, so a WeakMap is the exact key
 // and lets abandoned towns be collected without a manual size cap.
-const REGISTRY = new WeakMap<ParcelTable, Map<number, Holder[]>>();
+const REGISTRY = new WeakMap<ParcelTable, Map<string, Holder[]>>();
 const REGISTRY_V = new WeakMap<ParcelTable, number>();
 const TIER_POOLS = new WeakMap<Holder[], { all: Record<HolderTier, Holder[]>; dirt: Record<HolderTier, Holder[]> }>();
 export function register(s: GameState, parcels: ParcelTable): Holder[] {
@@ -334,13 +358,16 @@ function baseRegister(s: GameState, parcels: ParcelTable): Holder[] {
   if (bySeed && REGISTRY_V.get(parcels) !== tableVersion(parcels)) bySeed = undefined;
   REGISTRY_V.set(parcels, tableVersion(parcels));
   if (!bySeed) {
-    bySeed = new Map<number, Holder[]>();
+    bySeed = new Map<string, Holder[]>();
     REGISTRY.set(parcels, bySeed);
   }
-  let reg = bySeed.get(s.seed);
+  // the register's kinds are its game's mix (registerMix), frozen at the opening
+  const mix = registerMix(s, parcels);
+  const key = `${s.seed}|${TIERS.map((t) => mix[t].join(",")).join("|")}`;
+  let reg = bySeed.get(key);
   if (!reg) {
-    reg = buildRegister(parcels, s.seed);
-    bySeed.set(s.seed, reg);
+    reg = buildRegister(parcels, s.seed, mix);
+    bySeed.set(key, reg);
   }
   return reg;
 }

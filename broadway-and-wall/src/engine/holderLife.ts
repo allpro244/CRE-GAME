@@ -42,7 +42,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState } from "./types";
 import { START_YEAR } from "./types";
 import { founding, capitalRow, holderPremiumPp, SMA_NAME, type CapitalSource, type PlanKind } from "./firmMind";
-import { deathAgeAfter, deathAgeBetween, lifeU, annuity, type Life, type Sex } from "./life";
+import { deathAgeAfter, deathAgeBetween, lifeU, annuity, survival, type Life, type Sex } from "./life";
 import { ASFR } from "./households";
 import { taxStatusOf, revealedPremium, ESTATE_DUE_M, type TaxStatus } from "./holderFloor";
 import { INCOME_PLANS, holderPlanValues, type PlanValue } from "./plans";
@@ -493,6 +493,34 @@ export function holderKeepPlan(s: GameState, parcels: ParcelTable | undefined, h
  */
 export const DIRECT_HOLD_Y = 12;
 export const lambdaSale = () => Math.LN2 / DIRECT_HOLD_Y;
+
+/**
+ * THE SHARE OF AN INDIVIDUAL'S BUILDINGS HELD BY HEIRS (step 8 8.23), in the
+ * steady state of two ways a building leaves an owner: a sale, at λs (the
+ * direct hold above), and a death, at λd. The last transfer of a deed was a
+ * death with probability λd / (λd + λs) [D]. λd is the constant hazard with
+ * the same expected wait: one over the owner's remaining lifetime, averaged
+ * over the owners' ages (OWNER_AGE, SCF), a couple's last survivor
+ * (COUPLE_SHARE, SPOUSE_GAP_Y) or a single head (SINGLE_FEMALE), on the
+ * table (life.ts survival) [D]. No RNG.
+ */
+let INHERITED: number | undefined;
+export function inheritedShare(): number {
+  if (INHERITED !== undefined) return INHERITED;
+  const ahead = (S: (t: number) => number) => { let e = 0; for (let t = 0; t < 80; t++) e += (S(t) + S(t + 1)) / 2; return e; };
+  const one = (sex: Sex, a: number) => (t: number) => survival(sex, a + t) / Math.max(1e-12, survival(sex, a));
+  let e = 0, w = 0;
+  for (const [a0, a1, share] of OWNER_AGE) {
+    const a = (a0 + a1) / 2;
+    const m = one("m", a), f = one("f", Math.max(18, a - SPOUSE_GAP_Y));
+    const last = ahead((t) => 1 - (1 - m(t)) * (1 - f(t)));
+    const single = SINGLE_FEMALE * ahead(one("f", a)) + (1 - SINGLE_FEMALE) * ahead(m);
+    e += share * (COUPLE_SHARE * last + (1 - COUPLE_SHARE) * single);
+    w += share;
+  }
+  const ld = w / e, ls = lambdaSale();
+  return (INHERITED = ld / (ld + ls));
+}
 
 /** One slice of the deferred gain: its share ω and the lives whose deaths step it up, with how (single, joint, last survivor). */
 export interface LockSlice { w: number; lives: Life[]; mode: "single" | "joint" | "last" }

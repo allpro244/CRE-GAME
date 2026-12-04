@@ -4477,6 +4477,8 @@ export interface GameState {
   firmStock0?: number;
   /** The firms and builders living once the opening pipeline was seeded: the base of the street's firm ceiling (rivals.ts firmCeiling, noteFirmLive0). Absent on older saves (base 100). */
   firmLive0?: number;
+  /** The register's mix of holder kinds by tier, read at the opening's economy (owners.ts registerMix, step 8 8.23). Absent on older saves (read at the loaded economy, then frozen at the next month). */
+  registerMix?: Record<string, number[]>;
   /**
    * Deeds the player sold to an anonymous buyer, keyed to the month they
    * changed hands. `holderOf` salts its draw with it so the register names a

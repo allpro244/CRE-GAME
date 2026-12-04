@@ -176,5 +176,21 @@ check(E.competitorOpeningRange("no-such-size").firms === SZ.city, "a size the ta
 const OF = JSON.parse((await import("node:fs")).readFileSync(new URL("../src/data/openingFirms.json", import.meta.url), "utf8"));
 for (const sz of Object.keys(SZ)) check(E.cbpFirms(OF[sz].pop, OF[sz].builders0) === SZ[sz], `${sz}: the table's count is cbpFirms at its population and builders (${OF[sz].pop}, ${OF[sz].builders0})`);
 
+// ---- the register (step 8 8.23): owners.ts registerMix is the holders' shares of this town's deeds
+console.log("\nthe register:");
+{
+  const mix = E.registerMix(g, c.parcels);
+  for (const t of ["major", "middle", "small"]) {
+    const sum = mix[t].reduce((a, x) => a + x, 0);
+    check(Math.abs(sum - 1) < 1e-4 && mix[t].every((x) => x >= 0), `${t}: the kinds sum to 1 (${mix[t].map((x) => (100 * x).toFixed(1)).join(" / ")} institution / local / estate / partnership)`);
+    check(mix[t][0] >= E.NP * 0.9, `${t}: nonprofits hold ${(100 * mix[t][0]).toFixed(1)}% of the register's deeds`);
+  }
+  const ih = E.inheritedShare();
+  check(ih > 0.1 && ih < 0.6, `heirs hold ${(100 * ih).toFixed(1)}% of individuals' buildings (a death against a sale)`);
+  const kinds = new Set(E.buildRegister(c.parcels, 7919, mix).map((h) => h.kind));
+  check(!kinds.has("developer"), "the register opens with no developer holders (builders are firms)");
+  check(JSON.stringify(E.registerMix(g, c.parcels)) === JSON.stringify(mix), "the mix is a pure read of the state");
+}
+
 console.log(fail ? `\ntown-mix: ${fail} FAILED` : "\ntown-mix: ok");
 process.exit(fail ? 1 : 0);

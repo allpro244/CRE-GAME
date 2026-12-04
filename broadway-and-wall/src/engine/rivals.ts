@@ -29,7 +29,7 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { ensureMinds, mindOf, sourceOf, capitalRow, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
+import { ensureMinds, mindOf, sourceOf, capitalRow, deedEndM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource } from "./firmMind";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
 import { fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
@@ -3996,7 +3996,7 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     // commitments or its investment period has ended [S: ILPA Principles 3.0
     // (2019); Proskauer, "Successor Funds" (2021)] — the same 25% the trigger
     // uses, read off the fund's own ledger (fundDeployed), and the same
-    // period the player's vehicle runs (fund.ts FUND_INVEST_M, ended early by
+    // period its own agreement writes (the mind's investEndM, ended early by
     // its LPs' review, rivalPeriodOpen). A firm with no ledger — the opening
     // roster, mid-life and fully invested — has only the firm's own test.
     if (r.uncalled !== undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0
@@ -6345,7 +6345,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     const swept = sweptNow(r);
     // A FUND IN ITS INVESTMENT PERIOD RECYCLES; IT DOES NOT HAND THE MONEY
     // BACK. Same LPA the player's own vehicle runs on (fund.ts,
-    // FUND_INVEST_M and scheduledDistribution): capital called for deals
+    // scheduledDistribution; its period is the mind's, rivalPeriodOpen): capital called for deals
     // stays in the vehicle until the investment period closes. This used to
     // send 35% of a new fund's called capital above the $2M floor back to its
     // LPs every month from the month it closed — the first close was gone
@@ -6370,10 +6370,13 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // calls for its jobs), as the player's does. A fund closed before the
     // ledger existed (fundDeployed unset) cannot say what it deployed and is
     // not reviewed, as an old save's player fund is not.
-    if (r.uncalled !== undefined && r.fundEndM === undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0) {
-      const f0 = r.fundM ?? r.bornM ?? 0;
+    // The period is the closed-end mind's (investEndM, step 6.07); evergreen
+    // money has none to end and is not reviewed (rivalPeriodOpen).
+    const hz = horizonOf(s, r);
+    if (hz.kind === "closed_end" && r.uncalled !== undefined && r.fundEndM === undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0) {
+      const f0 = hz.vintageM;
       const age = s.month - f0;
-      if (age > 0 && age % FUND_LP_REVIEW_M === 0 && lpWouldEndPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, s.month)) {
+      if (age > 0 && age % FUND_LP_REVIEW_M === 0 && lpWouldEndPace(f0, hz.investEndM, r.fundSize!, r.fundDeployed, s.month)) {
         r.fundEndM = s.month;
         const empty = !r.bbls.length && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
         if (empty) { mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp"); r.uncalled = 0; }
@@ -7061,25 +7064,46 @@ export function noteDeployed(r: Rival, amt: number): void {
 }
 /**
  * IS THE FUND'S INVESTMENT PERIOD STILL OPEN? A vehicle raised on this street
- * (`uncalled` set), inside FUND_INVEST_M of its latest close, and not voted
- * off by its LPs (fundEndM, the review in tickRivals). One predicate for the
- * three things the period governs: what it may call for a deal
- * (dealCallable), that it recycles rather than distributes (tickRivals), and
- * the pressure to deploy (deployRamp). The opening roster's funds are
- * mid-life and fully invested: never open.
+ * (`uncalled` set), not voted off by its LPs (fundEndM, the review in
+ * tickRivals), and inside its period: for closed-end money, its mind's
+ * investEndM — the fund's vintage plus life[0] years of its CAPITAL row
+ * (firmMind.ts horizonOf) [S: the row's sources; ILPA Model LPA (2020),
+ * "Investment Period": the term the agreement writes] (step 6.07). It used to
+ * be FUND_INVEST_M (fund.ts, 60 months, a shape), which stays the player's
+ * own LPA term. One predicate for the three things the period governs: what
+ * it may call for a deal (dealCallable), that it recycles rather than
+ * distributes (tickRivals), and the pressure to deploy (deployRamp, closed-end
+ * only). The opening roster's funds are mid-life and fully invested: never
+ * open.
+ *
+ * EVERGREEN MONEY HAS NO PERIOD CLOCK: no investment period in its agreement,
+ * so no LP review of a period, no date and no pace pressure (rivalPeriodEndM,
+ * deployRamp). What the engine still bounds is the window a raised evergreen
+ * vehicle may call its first close's commitments for deals and holds back its
+ * called cash: FUND_INVEST_M from its latest raise, the player's LPA term
+ * ([K], kept as it was). Open-ended, a blind pool that never buys would never
+ * run out of powder (the husk rule's dealCallable, settled 2026-11) and,
+ * distributing from its first month, a new vehicle would hand its first close
+ * back before it saw a listing (the 72-of-106 husks, tickRivals). Steps 6.20
+ * (distribution by mandate) and 6.21 (the uncalled share by capital) replace
+ * that window.
  */
 export function rivalPeriodOpen(s: GameState, r: Rival): boolean {
-  return r.uncalled !== undefined && r.fundEndM === undefined && s.month - (r.fundM ?? r.bornM ?? 0) < FUND_INVEST_M;
+  if (r.uncalled === undefined || r.fundEndM !== undefined) return false;
+  const h = horizonOf(s, r);
+  return s.month < (h.kind === "closed_end" ? h.investEndM : fundVintageM(s, r) + FUND_INVEST_M);
 }
 /**
- * The month its investment period ends, while one runs (rivalPeriodOpen):
- * FUND_INVEST_M from its latest fund. None once it is over or its LPs have
- * ended it. The card's date and the team's pace read this (positionOf,
- * teamOf), so they say what the engine does; step 6.07 settles whether the
- * period is FUND_INVEST_M or the mind's life[0], and both move with it.
+ * The month a closed-end fund's investment period ends, while one runs
+ * (rivalPeriodOpen): its mind's investEndM (step 6.07). None for evergreen
+ * money (no period), once it is over, or once its LPs have ended it. The
+ * card's date, the team's pace and the LPs' pressure read this (positionOf,
+ * teamOf, deployRamp), so they say what the engine does.
  */
 export function rivalPeriodEndM(s: GameState, r: Rival): number | undefined {
-  return rivalPeriodOpen(s, r) ? (r.fundM ?? r.bornM ?? 0) + FUND_INVEST_M : undefined;
+  if (!rivalPeriodOpen(s, r)) return undefined;
+  const h = horizonOf(s, r);
+  return h.kind === "closed_end" ? h.investEndM : undefined;
 }
 /**
  * DRY POWDER BURNS A HOLE — on the fund's own terms (2026-11-06). A fund
@@ -7092,7 +7116,8 @@ export function rivalPeriodEndM(s: GameState, r: Rival): number | undefined {
  * and 1 at the next, for a fund that would lose that review at today's pace
  * (fundDeployed), and 0 for one that would not — whether or not its book is
  * empty, since the LPs read the pace, not the deed count. Nothing once the
- * period is closed (rivalPeriodOpen).
+ * period is closed, and nothing for evergreen money, which has no period for
+ * its LPs to end (rivalPeriodEndM).
  *
  * This was the share of the five-year period spent with an empty book. With
  * the LPs' review in force no empty-book fund outlives its first review, so
@@ -7103,10 +7128,11 @@ export function rivalPeriodEndM(s: GameState, r: Rival): number | undefined {
  * or whose fund closed before the ledger existed.
  */
 export function deployRamp(s: GameState, r: Rival): number {
-  if (!rivalPeriodOpen(s, r) || r.fundDeployed === undefined || !((r.fundSize ?? 0) > 0)) return 0;
-  const f0 = r.fundM ?? r.bornM ?? 0;
-  const { nextReviewM } = deploymentPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, s.month);
-  if (!lpWouldEndPace(f0, f0 + FUND_INVEST_M, r.fundSize!, r.fundDeployed, nextReviewM)) return 0;
+  const end = rivalPeriodEndM(s, r);
+  if (end === undefined || r.fundDeployed === undefined || !((r.fundSize ?? 0) > 0)) return 0;
+  const f0 = fundVintageM(s, r);
+  const { nextReviewM } = deploymentPace(f0, end, r.fundSize!, r.fundDeployed, s.month);
+  if (!lpWouldEndPace(f0, end, r.fundSize!, r.fundDeployed, nextReviewM)) return 0;
   return Math.max(0, 1 - (nextReviewM - s.month) / FUND_LP_REVIEW_M);
 }
 /**
@@ -7139,7 +7165,7 @@ export function styleHunt(r: Rival): { appetite: number; procyclical: number; co
  */
 /**
  * WHAT A FUND MAY CALL FOR A NEW DEAL: its uncalled commitments, while its
- * investment period runs (FUND_INVEST_M from its latest fund). A closed-end
+ * investment period runs (rivalPeriodOpen: the mind's investEndM). A closed-end
  * fund calls capital to close each acquisition — that is what the commitments
  * are for — and what is uncalled when the period closes is gone. It was never
  * called for a purchase, only for a development's capital call or a rescue,
@@ -7469,8 +7495,8 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
     gaps += gap;
     due("maturity", hardM, sell, { bbl: x.bbl, gap });
   }
-  // The investment period the engine runs (rivalPeriodEndM), not yet the
-  // mind's life[0] (step 6.07), so the date agrees with what it can call.
+  // The investment period the engine runs (rivalPeriodEndM: the mind's
+  // investEndM, step 6.07), so the date agrees with what it can call.
   const investEndM = rivalPeriodEndM(s, r);
   if (h.kind === "closed_end" && investEndM !== undefined) due("invest_end", investEndM, DEAL_WORK_M);
   // A whole book to sell: the last deed goes `slots` deals behind the first.

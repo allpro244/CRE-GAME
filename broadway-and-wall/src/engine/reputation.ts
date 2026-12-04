@@ -356,20 +356,40 @@ export function rivalEvidence(s: GameState, r: Rival): Evidence[] {
     for (let i = 1; i <= implied; i++) out.push({ m: -36 * i, ev: 4 * size, size, kind: "derived", label: "realised before the game (derived)" });
   }
   const rows = r.realised ?? [];
+  // THE DEED'S OWN LEDGER, WHERE IT IS TRUSTED (competitor rebuild step
+  // 9.15): an own-money deed is judged as the player's is (playerEvidence) —
+  // on the multiple its ledger shows, equityOut ÷ equityIn
+  // (ownMoneyEvidence), weighed at the equity actually in it, and a sale in
+  // trouble or a deed lost to its lender capped at the table's "missed the
+  // plan" row, min(ev, −8), as the player's forced exit is. A deal with
+  // outside investors keeps the investors' multiple and IRR (noteRealised).
+  // Rows from before the ledger, or whose ledger is not trusted (stamped at a
+  // mark, pooled with partners), keep the street's view: a promise met, or
+  // −8 sold in trouble — a transition that ages out with the rows (360 months).
+  const ledgerOf = (d: (typeof rows)[number]) => (!d.lp && d.deedCf?.trusted ? d.deedCf : undefined);
+  const eqOf = (d: (typeof rows)[number]) => ledgerOf(d)?.in ?? d.eq;
   let managed = 0;
-  for (const d of rows) managed += d.eq;
+  for (const d of rows) managed += eqOf(d);
   for (const d of rows) {
-    const size = sizeWeight(d.eq, level);
-    let ev = d.mult !== undefined ? outcomeEvidence(d.irr, d.pitch, d.mult) : d.forced ? -8 : 4;
+    const led = ledgerOf(d);
+    const size = sizeWeight(eqOf(d), level);
+    let ev: number;
+    if (led) {
+      ev = ownMoneyEvidence(led.out / led.in);
+      if (d.forced || d.mult === 0) ev = Math.min(ev, -8);
+    } else ev = d.mult !== undefined ? outcomeEvidence(d.irr, d.pitch, d.mult) : d.forced ? -8 : 4;
     if (ev > 0) ev *= size;
     else {
       if (!d.lp) ev *= size;   // own money: no promise broken (see playerEvidence)
       ev *= faultMult(s, d.m - 36, d.m);
-      ev *= concentration(d.eq / Math.max(1, managed), !!d.lp);
-      if (d.lp) ev *= 0.85;   // the sponsor's co-invest suffered alongside
+      ev *= concentration(eqOf(d) / Math.max(1, managed), !!d.lp);
+      // the sponsor's co-invest suffered alongside — and on a trusted own-money
+      // ledger the money was all the firm's, which playerEvidence weighs the
+      // same way (its own-money gpShare is 1): one rule (step 9.15)
+      if (d.lp || led) ev *= 0.85;
     }
     ev *= d.lp ? 1 : OWN_WEIGHT;
-    out.push({ m: d.m, ev, size: ev > 0 ? size : 0, kind: d.lp ? "investor" : "own", label: d.mult === 0 ? "a deed lost" : d.mult !== undefined ? `investors got ${d.mult.toFixed(2)}x` : d.forced ? "sold in trouble" : "a deed sold" });
+    out.push({ m: d.m, ev, size: ev > 0 ? size : 0, kind: d.lp ? "investor" : "own", label: led ? `${(led.out / led.in).toFixed(2)}x on its own money${d.mult === 0 ? ", lost to its lender" : d.forced ? ", sold in trouble" : ""}` : d.mult === 0 ? "a deed lost" : d.mult !== undefined ? `investors got ${d.mult.toFixed(2)}x` : d.forced ? "sold in trouble" : "a deed sold" });
   }
   for (const h of r.heritage ?? []) out.push({ m: h.m, ev: h.ev, size: h.size, kind: "derived", label: `the team's record at ${r.spawnedFrom?.firmName ?? "its last firm"}` });
   if ((r.stressMs ?? 0) >= 6) out.push({ m: s.month, ev: -15 * faultMult(s, s.month - 36, s.month), size: 0, kind: "derived", label: "in stress" });

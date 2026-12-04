@@ -4,6 +4,8 @@
 // A. The same ledger rule for player and firm: ledgerResult on a hand-made
 //    ledger, trusted only when a purchase cheque opened it at or before the
 //    deed was bought; a stamped ledger never is.
+// B. The same deal gives the same reputation evidence for the player and a
+//    firm (9.15: ownMoneyEvidence on equityOut/equityIn, a forced sale capped at −8).
 // C. A real game: the firms' ledgers fill, close into realised rows, and the
 //    share of exits with a trusted ledger is printed.
 import { assertFreshBundle } from "./fresh.mjs";
@@ -26,7 +28,27 @@ console.log("\nA. one ledger rule");
 }
 
 
+console.log("\nB. the same deal, the same evidence");
+{
+  const { loadCity } = await import(join(HERE, "city.mjs"));
+  const { parcels: P0, bbls } = loadCity(0, E.normalizeParcels);
+  const g0 = E.firstListings(E.newGame(9501, JSON.parse(JSON.stringify(P0)), 2_500_000), P0, bbls);
+  const r0 = g0.rivals[0];
+  for (const [mult, forced] of [[1.8, false], [3.0, false], [0.6, false], [1.2, true], [0.4, true]]) {
+    const s = { ...g0, month: 36, exits: [{ bbl: "x", address: "x", boughtM: 0, soldM: 36, price: 1, basis: 1, gain: 0, equityIn: 1e6, equityOut: mult * 1e6, irr: 0.1, ...(forced ? { forced: true } : {}) }], synClosed: [], reputation: { ...(g0.reputation ?? {}), held: [] } };
+    const r = { ...r0, bornM: 1, heritage: [], stressMs: 0, realised: [{ m: 36, eq: 123, ...(forced ? { forced: true } : {}), deedCf: { in: 1e6, out: mult * 1e6, irr: 0.1, trusted: 1 } }] };
+    const pe = E.playerEvidence(s).find((e) => e.m === 36 && e.kind === "own");
+    const re = E.rivalEvidence(s, r).find((e) => e.m === 36 && e.kind === "own");
+    ok(pe && re && Math.abs(pe.ev - re.ev) < 1e-9 && pe.size === re.size, `${mult}x${forced ? " in trouble" : ""}: player ${pe?.ev.toFixed(3)}, firm ${re?.ev.toFixed(3)}`);
+  }
+  // A row with no trusted ledger keeps the street's view (the transition).
+  const r = { ...r0, bornM: 1, heritage: [], stressMs: 0, realised: [{ m: 36, eq: 1e6, deedCf: { in: 1e6, out: 3e6, irr: 0.3 } }] };
+  const re = E.rivalEvidence({ ...g0, month: 36 }, r).find((e) => e.m === 36);
+  ok(re && re.label === "a deed sold", `an untrusted ledger reads as before: ${re?.label}`);
+}
+
 const years = Number(process.argv[2] ?? 8);
+if (years > 0) {
 console.log(`\nC. a real game, ${years} years`);
 {
   const { loadCity } = await import(join(HERE, "city.mjs"));
@@ -53,6 +75,7 @@ console.log(`\nC. a real game, ${years} years`);
     const mult = tr.map((d) => d.deedCf.out / d.deedCf.in).sort((a, b) => a - b);
     console.log(`  trusted multiples: p10 ${mult[Math.floor(mult.length * 0.1)].toFixed(2)}x, median ${mult[Math.floor(mult.length / 2)].toFixed(2)}x, p90 ${mult[Math.floor(mult.length * 0.9)].toFixed(2)}x`);
   }
+}
 }
 console.log(fails ? `\n${fails} FAILED` : "\nall OK");
 process.exit(fails ? 1 : 0);

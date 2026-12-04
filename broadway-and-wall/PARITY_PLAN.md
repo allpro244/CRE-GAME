@@ -31,6 +31,7 @@ The owner's answers to the four design questions:
 | tenants | `Holding.tenants` | `econ.streetRolls[bbl]` |
 | funds | `s.fund`, `s.raises`, `s.syndications`, `Holding.jv` | `r.uncalled`, `r.jvs` |
 | standing | `s.reputation`, `s.lenderRel`, `s.creditRec`, `s.street` | `s.reputation.street[r.id]`, `r.lenderRel` (one file, step 9.08a), `r.creditRec` (one price, step 9.08b), `r.doors`, `r.feud` |
+| deal record | `s.deedCf` closed into `s.exits` (equityIn/Out, irr) | `r.deedCf` closed into `r.realised[].deedCf` (step 9.14); a trusted own-money row is judged as the player's exit is, ownMoneyEvidence on its multiple, min(ev, −8) when forced or lost (step 9.15) |
 
 ## The design
 

@@ -682,9 +682,22 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           r.bbls = r.bbls.filter((b) => b !== lot.bbl);
           noteLost(s, r, lot.bbl);
           forgetDeed(r, lot.bbl);
-          dropDeed(s, r, lot.bbl, "foreclosed");
+          // the desk's own paper (deedInLieu reads it the same way): its share
+          // of a syndicated row and the default behind it, before the row goes
+          const row = s.cityLoans?.[lot.bbl];
+          const own = !!row && !row.heldBy && row.lender === lot.holder;
+          const held = row?.share ?? 1, loanWhy = row?.whyId;
+          const owed = dropDeed(s, r, lot.bbl, "foreclosed");
           s.bankFcls = s.bankFcls!.filter((x) => x.bbl !== lot.bbl);
           const lst = Math.round(lot.est * rrange(s, 0.78, 0.9) / 1000) * 1000;
+          // THE DESK BOOKS ITS LOSS AT THE HAMMER (2026-12-04), as every other
+          // REO path does (rivals.ts deedInLieu, streetLoans.ts foreclose,
+          // dev.ts settleMerchant): the building at its ask, the rest of the
+          // loan charged off against the borrower by name, and the sale trued
+          // up against that book (lenders.ts settleReoSale). The row left the
+          // record through dropDeed with nothing charged anywhere.
+          const reoLoss = own ? Math.max(0, owed - lst) : 0;
+          if (reoLoss > 0) chargeLenderLoss(s, lot.holder, reoLoss * held, { borrower: r.name, id: r.id, bbl: lot.bbl, cls: rec.class === "land" ? "land" : "income", how: "foreclosure", why: loanWhy });
           // the borrower may have listed it in the month between docket and
           // hammer — the REO desk replaces that ticket, it does not stack one
           s.listings = s.listings.filter((x) => x.bbl !== lot.bbl);
@@ -701,6 +714,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
             bbl: lot.bbl, ask: lst, listedM: s.month,
             expiresM: s.month + Math.round(rrange(s, 8, 14)), distress: true,
             receiverFor: lot.holder, reason: "receiver",
+            ...(own ? { loanBasis: Math.min(lot.est, Math.max(0, owed)), mark: lot.est, reoBook: lst, reoLoss, reoShare: held } : {}),
           });
           s.lastTradeM = s.lastTradeM ?? {};
           s.lastTradeM[lot.bbl] = s.month;

@@ -1395,6 +1395,8 @@ export interface PortfolioListing {
   sellerLender?: string;
   reo?: boolean;
   reoBorrower?: string;
+  /** The desk's book on each deed it took into the package (its REO listing's reoBook/reoLoss/reoShare), so the package sale, or a break-up listing, trues the charge-off up (lenders.ts settleReoSale). */
+  reoBooks?: Record<string, { reoBook: number; reoLoss?: number; reoShare?: number }>;
   reason: string;
   /**
    * Talks on a street / REO book. A lender that just took the package wants

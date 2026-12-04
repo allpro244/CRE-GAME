@@ -61,6 +61,7 @@ import {
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
 import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
+import { teamFor } from "./devTeam";
 import { mindOf, deedEndM, deedHeldM, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
@@ -678,7 +679,8 @@ function pursuits(s: GameState, parcels: ParcelTable, opening = false): Map<stri
   const rooms: PursuitRoom[] = [];
   // set first: the rounds below ask for it again
   PURSUIT.set(s, { m: s.month, by, rooms });
-  const firms = livingRivals(s).filter((r) => r.sheet && !r.stressMs && r.failedM === undefined && r.homeBy === undefined);
+  // a builder's development team holds it to its places as a sheet holds a buyer (rivals.ts dealRoom, step 7 PR 7.09)
+  const firms = livingRivals(s).filter((r) => (r.sheet || teamFor(s, r)) && !r.stressMs && r.failedM === undefined && r.homeBy === undefined);
   for (const r of firms) by.set(r.id, { k: dealRoom(s, r), keep: [], out: new Set() });
   const outer = ROOM_MEMO;
   ROOM_MEMO = outer ?? new Map();
@@ -820,7 +822,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // under its own appraisal — invariants, seed 4000).
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
-    if (listed && r.sheet && chase!.get(r.id)?.out.has(li.bbl)) continue;
+    if (listed && chase!.get(r.id)?.out.has(li.bbl)) continue;
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
@@ -871,7 +873,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     bid = Math.round(bid / 1000) * 1000;
     if (!(bid > 0)) continue;
     // a deed not on the tape: only if the firm would keep it among the deals it is winning (`pursuits`)
-    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid, roomFreedByClose(s, r, rec.bbl))) continue;
+    if (chase && !listed && chase.has(r.id) && !wouldKeep(chase.get(r.id), max - bid, roomFreedByClose(s, r, rec.bbl))) continue;
     // A firm already at its covenant, or with no desk that will take more of
     // its paper, does not get a term sheet and does not bid (rivalBuys).
     const debt = Math.min(view.debtA, b.ltvCap) * bid;
@@ -2403,7 +2405,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   let inHand: Map<string, number> | undefined;
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || r.homeBy !== undefined) continue;
-    if (listed && r.sheet && chase!.get(r.id)?.out.has(li.bbl)) continue;
+    if (listed && chase!.get(r.id)?.out.has(li.bbl)) continue;
     // a firm whose mandate never buys dirt (a pension, a core fund, a
     // syndicator) is not in a land room; a builder or a land fund is, and its
     // number is its own plan for the lot (plans.ts: build now, or bank it)
@@ -2430,7 +2432,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;
     if (!(bid > 0)) continue;
-    if (chase && !listed && r.sheet && !wouldKeep(chase.get(r.id), max - bid, roomFreedByClose(s, r, rec.bbl))) continue;
+    if (chase && !listed && chase.has(r.id) && !wouldKeep(chase.get(r.id), max - bid, roomFreedByClose(s, r, rec.bbl))) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
   bids.sort((x, y) => y.bid - x.bid);

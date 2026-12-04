@@ -32,7 +32,7 @@ import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, p
 import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, freeCash, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, buildsUse, buildsWithoutBank } from "./rivals";
 import { mindOf } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
-import { hasFreeSlot } from "./devTeam";
+import { hasFreeSlot, sizeDevTeam, tickDevTeams } from "./devTeam";
 import { ownerSells } from "./streetLoans";
 import { builderMargin } from "./plans";
 import { schemeUpkeep, bankerHoldValue, type Upkeep } from "./propmarket";
@@ -378,6 +378,8 @@ function newBuilderFirm(s: GameState, founded?: Builder): Rival {
   };
   s.rivals.push(r);
   mleg(s, rk(r), "cash", r.cash, "founding", "x:founders");
+  // its development team, sized at founding (step 7 PR 7.09): its founding opening is its deal flow
+  sizeDevTeam(s, null, r);
   return r;
 }
 function tickBuilderFirms(s: GameState, looksF: number) {
@@ -5233,6 +5235,9 @@ export function tickCityGrowth(
   // pro forma at the owner's asking price for the dirt, with the pipeline and
   // the building itself in the vacancy it will lease into.
   tickBuilders(s, openingTrade(s.econ));
+  // every building firm's development team: sized each January, and a firm
+  // not yet sized now (step 7 PR 7.09, devTeam.ts)
+  tickDevTeams(s, parcels);
   breakCommittedPlans(s, parcels, adjacency);
   // EVERY DEVELOPER IN TOWN LOOKS, EVERY MONTH (2026-11-11). Each firm works
   // its broker's shortlist of sites (SITES_PER_LOOK) once a month and builds

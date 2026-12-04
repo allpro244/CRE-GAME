@@ -63,7 +63,7 @@ import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
-import { hasFreeSlot } from "./devTeam";
+import { hasFreeSlot, teamFor, devRoom, sizeDevTeam } from "./devTeam";
 import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, impliedCap, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { why } from "./why";
 import { beliefOf, PREMARKET_M } from "./beliefs";
@@ -1840,6 +1840,8 @@ export function jobDelivered(s: GameState, parcels: ParcelTable, bbl: string, fi
     originateRow(s, r, bbl, cdebt, Math.max(v0, cost), noi0, { klass: rec0?.class, condition: rec0 ? initialCondition(rec0) : undefined });
   }
   (r.deliveredM ??= {})[bbl] = s.month;
+  // the takeout closed: equity came back, and the team is sized again on it (step 7 PR 7.09)
+  sizeDevTeam(s, parcels, r);
   const rec = resolveRec(parcels, s, bbl);
   logFirm(s, r, "open", `Opened ${rec?.address ?? bbl}${rec && rec.bldgArea ? ` — ${Math.round(rec.bldgArea / 1000)}k sf of ${CLASS_NOUN[rec.class] ?? rec.class}` : ""}`, bbl, cost);
   // A ROUTINE OPENING IS NOT NEWS. "It is competing with you tomorrow" is only
@@ -3105,8 +3107,23 @@ export function boughtLastYear(r: Rival, month: number): number {
  * (inHandCounts), from a caller asking a whole room at once.
  */
 export function dealRoom(s: GameState, r: Rival, exceptBbl?: string, inHand?: Map<string, number>): number {
-  if (!r.sheet) return Infinity;
+  if (!r.sheet) return builderRoom(s, r, exceptBbl, inHand);
   return Math.max(0, roomAt(s, r, exceptBbl === undefined ? s.month : closesAt(s, exceptBbl), exceptBbl, inHand));
+}
+/**
+ * A FIRM WITH NO ACQUISITION SHEET — the town's builders — IS HELD TO ITS
+ * DEVELOPMENT TEAM (step 7 PR 7.09): a deed it buys is a site its people
+ * work from the contract to the delivery, so its room is the places free in
+ * that team (devTeam.ts devRoom, read in the month the deal would close)
+ * less the deals it has in hand. It was Infinity: a builder's tape buys were
+ * held only by its cash. A sheetless firm whose mind does not build is held
+ * to nothing, as before.
+ */
+function builderRoom(s: GameState, r: Rival, exceptBbl?: string, inHand?: Map<string, number>): number {
+  if (!teamFor(s, r)) return Infinity;
+  const at = exceptBbl === undefined ? s.month : closesAt(s, exceptBbl);
+  const held = inHand ? inHand.get(r.id) ?? 0 : dealsInHand(s, r, exceptBbl).length;
+  return Math.max(0, devRoom(s, r, at, exceptBbl) - held);
 }
 /** dealRoom's count in month `at`, unclamped. */
 function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string, inHand?: Map<string, number>): number {
@@ -3158,7 +3175,11 @@ function teamLoad(s: GameState, r: Rival, exceptBbl?: string, at = s.month, inHa
  * has that room and these places too.
  */
 export function roomFreedByClose(s: GameState, r: Rival, bbl: string): number {
-  if (!r.sheet) return 0;
+  if (!r.sheet) {
+    if (!teamFor(s, r)) return 0;
+    const at = closesAt(s, bbl);
+    return at > s.month ? Math.max(0, devRoom(s, r, at, bbl) - devRoom(s, r, s.month, bbl)) : 0;
+  }
   const at = closesAt(s, bbl);
   return at > s.month ? Math.max(0, roomAt(s, r, at, bbl) - roomAt(s, r, s.month, bbl)) : 0;
 }
@@ -3239,7 +3260,7 @@ export function inHandCounts(s: GameState, exceptBbl?: string): Map<string, numb
  * month 96.
  */
 export function packageRoom(s: GameState, r: Rival, k: number): boolean {
-  if (!r.sheet) return true;
+  if (!r.sheet) return builderRoom(s, r) >= k;
   const t = teamLoad(s, r);
   return t.n - t.yr >= k && t.slots - t.recent >= 1;
 }
@@ -8986,6 +9007,8 @@ export function firmSells(
   s: GameState, seller: Rival, bbl: string, price: number, buyer = "x:market", rec?: ParcelRecord | null,
 ): number {
   const tax = gainsTax(s, seller, bbl, rec, price);
+  // a building it put up, sold: its equity is back and the team is sized on it (step 7 PR 7.09)
+  const ownBuild = seller.deliveredM?.[bbl] !== undefined;
   seller.bbls = seller.bbls.filter((b) => b !== bbl);
   const jv = takeJv(seller, bbl);
   forgetDeed(seller, bbl);
@@ -9009,6 +9032,7 @@ export function firmSells(
   settleEmptyBook(s, seller);
   // a receiver's sale: the estate pays its creditors out of it at the closing
   if (seller.failedM !== undefined) settleEstate(s, seller);
+  else if (ownBuild) sizeDevTeam(s, null, seller);
   return net - partnersOut;
 }
 

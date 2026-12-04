@@ -3734,6 +3734,16 @@ export interface Rival {
   lastBuildM?: number;
   /** Month one of this builder's own looks last found a scheme clearing its bar, whether or not it could fund it (dev.ts). */
   lastPencilM?: number;
+  /**
+   * Its development team as last sized (step 7 PR 7.09; devTeam.ts
+   * sizeDevTeam): development managers, the schemes they hold at once, the
+   * sites they can look at in a month, the months a scheme holds a place and
+   * one scheme's equity. Sized at founding, each January and when one of its
+   * jobs is taken out or sold; a save without it is sized at the next month.
+   */
+  devTeam?: { P: number; slots: number; L: number; D: number; E: number; sizedM: number };
+  /** Sites that passed its own development test in the last twelve months, funded or not (devTeam.ts notePencil). */
+  pencils?: { m: number; bbl: string }[];
   /** Off-market calls this firm made: a building it will not ring again before the month given. */
   doors?: Record<string, number>;
   /**

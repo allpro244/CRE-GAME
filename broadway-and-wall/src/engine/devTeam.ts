@@ -10,6 +10,7 @@
 // firm (r.devTeam) and makes the builders' room read it.
 import type { ParcelTable } from "@/data/types";
 import type { BuiltClass, DevUse, GameState, Rival } from "./types";
+import { memoCheck } from "./types";
 import { mindOf } from "./firmMind";
 import { positionOf, sponsorShareOf, streetSaleCost, LOOKS_PER_CLOSE } from "./rivals";
 import { BUILD_MONTHS } from "./market";
@@ -141,7 +142,11 @@ export function devTeamOf(s: GameState, parcels: ParcelTable | null | undefined,
   else if (priced.length) { E = median(priced.map(eqOf)); srcE = "opening"; }
   else { E = NaN; srcE = "none"; }
 
-  const pos = positionOf(s, parcels, r);
+  // the position reads the team's room (rivals.ts dealRoom); while the team is
+  // being sized that read is the one before it (teamFor: none, as before 7.09)
+  sizing.add(r.id);
+  let pos: ReturnType<typeof positionOf>;
+  try { pos = positionOf(s, parcels, r); } finally { sizing.delete(r.id); }
   // Equity coming back within D, at the firm's share.
   let returning = 0;
   for (const j of s.cityJobs ?? []) {
@@ -163,6 +168,7 @@ export function devTeamOf(s: GameState, parcels: ParcelTable | null | undefined,
   for (const p of s.cityPlans ?? []) if (p.firmId === r.id && p.decidedM > since) sites.add(p.bbl);
   for (const j of s.cityJobs ?? []) if (j.firmId === r.id && j.startM > since) sites.add(j.bbl);
   for (const [key, at] of committedAt) if (at > since && key.startsWith(`${r.id}|`)) sites.add(key.slice(r.id.length + 1));
+  for (const x of r.pencils ?? []) if (x.m > since) sites.add(x.bbl);
   let pencils12 = sites.size;
   if (!pencils12 && ((r.lastPencilM ?? -Infinity) > since || (r.bornM ?? -Infinity) > since)) pencils12 = 1;
   const pencilCap = pencils12 * D / 12;
@@ -179,23 +185,94 @@ export function devTeamOf(s: GameState, parcels: ParcelTable | null | undefined,
   };
 }
 
+/** Firms whose team is being sized right now (devTeamOf reads their position, which asks their room). */
+const sizing = new Set<string>();
+/** The team as stored on the firm (Rival.devTeam). */
+export type StoredDevTeam = NonNullable<Rival["devTeam"]>;
+/**
+ * SIZE THE TEAM AND KEEP IT (step 7 PR 7.09): at founding, each January and
+ * when one of its jobs is taken out or sold — the hiring lag is the year,
+ * with no constant for it. Mutates the firm; draws nothing. A firm whose mind
+ * does not build has no team.
+ */
+export function sizeDevTeam(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): StoredDevTeam | undefined {
+  const t = devTeamOf(s, parcels, r);
+  if (!t) { delete r.devTeam; return undefined; }
+  slotMemo.m = -1;
+  r.devTeam = { P: t.P, slots: t.slots, L: t.L, D: Math.round(t.D * 10) / 10, E: Number.isFinite(t.E) ? Math.round(t.E) : 0, sizedM: s.month };
+  return r.devTeam;
+}
+/**
+ * The month's sizing for every building firm: each January, and any firm not
+ * yet sized (a save from before 7.09, a firm coined since). Called once a month
+ * before the firms review their sites (dev.ts tickCityGrowth).
+ */
+export function tickDevTeams(s: GameState, parcels: ParcelTable): void {
+  for (const r of s.rivals ?? []) {
+    if (r.failedM !== undefined || r.retiredM !== undefined) continue;
+    if (!r.devTeam || s.month % 12 === 0) sizeDevTeam(s, parcels, r);
+  }
+}
+/**
+ * THE TEAM A READER SEES: the stored one, or — for a firm not yet sized this
+ * session (a save, a firm founded since the month began) — the same sizing
+ * read off the record without storing it, so a read writes nothing.
+ */
+export function teamFor(s: GameState, r: Rival): StoredDevTeam | undefined {
+  if (r.failedM !== undefined || r.retiredM !== undefined || sizing.has(r.id)) return undefined;
+  if (mindOf(s, r).build === "none") return undefined;
+  if (r.devTeam) return r.devTeam;
+  const t = devTeamOf(s, null, r);
+  return t ? { P: t.P, slots: t.slots, L: t.L, D: t.D, E: Number.isFinite(t.E) ? t.E : 0, sizedM: s.month } : undefined;
+}
+/** A site passed the firm's own development test this month (funded or not): its deal flow (pencils12). Mutates the firm. */
+export function notePencil(s: GameState, r: Rival, bbl: string): void {
+  r.lastPencilM = s.month;
+  const ring = (r.pencils ??= []).filter((x) => x.m > s.month - 12 && x.bbl !== bbl);
+  ring.push({ m: s.month, bbl });
+  r.pencils = ring;
+}
+/**
+ * The schemes a firm's team holds in month `at` (D1: from commitment to
+ * delivery): its plans not yet started and its jobs not yet delivered by
+ * then. `exceptBbl` is the scheme being asked about.
+ */
+export function teamHeld(s: GameState, r: Rival, at = s.month, exceptBbl?: string): number {
+  let n = 0;
+  for (const p of s.cityPlans ?? []) if (p.firmId === r.id && p.bbl !== exceptBbl) n++;
+  for (const j of s.cityJobs ?? []) if (j.firmId === r.id && !j.orphaned && j.bbl !== exceptBbl && j.deliverM > at) n++;
+  return n;
+}
+/**
+ * PLACES FREE IN THE DEVELOPMENT TEAM in month `at` (step 7 PR 7.09): slots
+ * less the schemes it holds then. A builder's land room on the tape and its
+ * starts read this, as an acquisition team's deals read rivals.ts dealRoom.
+ * Infinity for a firm with no team is never returned: no team, no room.
+ */
+export function devRoom(s: GameState, r: Rival, at = s.month, exceptBbl?: string): number {
+  const t = teamFor(s, r);
+  if (!t) return 0;
+  return t.slots - teamHeld(s, r, at, exceptBbl);
+}
+
 /**
  * WHETHER A FIRM HAS A FREE PLACE IN ITS DEVELOPMENT TEAM (step 7 PR 7.13):
  * used < slots. A firm with no development team (its mind does not build)
  * has none. The street's read of a scheme (rivals.ts streetRead, dev.ts
  * townBuilderRead) asks it of every firm, so it is kept per firm for the
  * month while the plans and jobs on file are the same arrays; it writes
- * nothing to the state.
+ * nothing to the state. Since 7.09 the slots are the team as stored.
  */
-let slotMemo: { s: GameState | null; m: number; plans: unknown; jobs: unknown; at: Map<string, boolean> } = { s: null, m: -1, plans: null, jobs: null, at: new Map() };
+let slotMemo: { s: GameState | null; m: number; plans: unknown; jobs: unknown; np: number; nj: number; at: Map<string, boolean> } = { s: null, m: -1, plans: null, jobs: null, np: -1, nj: -1, at: new Map() };
 export function hasFreeSlot(s: GameState, r: Rival): boolean {
-  if (slotMemo.s !== s || slotMemo.m !== s.month || slotMemo.plans !== s.cityPlans || slotMemo.jobs !== s.cityJobs) {
-    slotMemo = { s, m: s.month, plans: s.cityPlans, jobs: s.cityJobs, at: new Map() };
+  const np = s.cityPlans?.length ?? 0, nj = s.cityJobs?.length ?? 0;
+  if (slotMemo.s !== s || slotMemo.m !== s.month || slotMemo.plans !== s.cityPlans || slotMemo.jobs !== s.cityJobs || slotMemo.np !== np || slotMemo.nj !== nj) {
+    slotMemo = { s, m: s.month, plans: s.cityPlans, jobs: s.cityJobs, np, nj, at: new Map() };
   }
   const hit = slotMemo.at.get(r.id);
-  if (hit !== undefined) return hit;
-  const t = devTeamOf(s, null, r);
-  const free = !!t && t.used < t.slots;
+  if (hit !== undefined && !memoCheck.on) return hit;
+  const free = devRoom(s, r) > 0;
+  if (hit !== undefined && hit !== free) throw new Error(`MEMO_CHECK hasFreeSlot ${r.id} month ${s.month}: memo ${hit}, fresh ${free}`);
   slotMemo.at.set(r.id, free);
   return free;
 }

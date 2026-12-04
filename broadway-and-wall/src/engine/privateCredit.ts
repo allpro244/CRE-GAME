@@ -15,7 +15,9 @@ import type { GameState, Loan, Note, PrivateBorrowQuote, PrivateCreditAsk, Rival
 import { cloneState, logBooks, logPrincipal, monthLabel, mleg, rk } from "./types";
 import { dollarLevel, rng, rrange } from "./market";
 import { assetValue, collateralAsIs, netWorth, resolveRec } from "./value";
-import { assetGrade } from "./rivals";
+import { assetGrade, fundCheque, positionOf } from "./rivals";
+import { lineRatePct } from "./rivalDebt";
+import { mindOf } from "./firmMind";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { firmShort } from "./firm";
 import { lenderByName } from "./lenders";
@@ -44,8 +46,6 @@ const ASK_LIFE_M = 2;
 const MAX_BORROW_QUOTES = 2;
 /** Cheap desks — if these clear the balloon, private money stays quiet. */
 const CHEAP_DESKS = new Set(["savings", "harbor", "pelican", "conduit"]);
-/** Rival styles that will write short, expensive bridges. */
-const PRIVATE_LENDER_STYLES = new Set(["opportunistic", "pe", "vulture", "merchant"]);
 
 /**
  * WHAT PRIVATE MONEY COSTS — priced off the market it is the alternative to.
@@ -408,11 +408,50 @@ export function declinePrivateAsk(s: GameState, id: string): { s: GameState; err
 // Phase B — YOU borrow private
 // ---------------------------------------------------------------------------
 
-function rivalCanLend(r: Rival, need: number): boolean {
-  if (r.failedM !== undefined) return false;
-  if (!PRIVATE_LENDER_STYLES.has(r.style)) return false;
-  // Keep a reserve so lending does not instantly insolvent them.
-  return r.cash >= need + Math.max(250_000, 0.05 * Math.max(1, r.aum ?? 0));
+/**
+ * THE RATE A FIRM WOULD LEND AT (step 10.16): the lowest coupon that earns it
+ * its own required return on its own basis. A firm whose mandate buys debt
+ * (box.plans has buy_debt) holds a bridge as it holds anything, with back
+ * leverage at its target (ltvTarget) on its own line (lineRatePct): its
+ * equity earns (rate − L·line)/(1 − L), and it wants index + premiumPp, so
+ * rate = (index + premiumPp)(1 − L) + L·line [D]. An unlevered firm (L = 0)
+ * would need its premium on the coupon itself. Never under the hard-money
+ * floor (privateBase + PRIVATE_PREMIUM[0], the band's [S~] floor): no private
+ * desk quotes under the band. Null when its mandate does not lend.
+ */
+export function rivalLendRatePct(s: GameState, r: Rival): number | null {
+  const m = mindOf(s, r);
+  if (!m.box.plans.includes("buy_debt")) return null;
+  const index = shortIndexOf(s.econ);
+  const L = m.basis === "levered_irr" ? Math.max(0, Math.min(0.95, m.ltvTarget)) : 0;
+  const own = (index + m.premiumPp) * (1 - L) + L * lineRatePct(s, r);
+  return Math.max(privateBase(s) + PRIVATE_PREMIUM[0], own);
+}
+
+/**
+ * WHETHER A FIRM WILL WRITE THIS BRIDGE (step 10.16). It may if its mandate
+ * buys debt; it will if the private market's price pays its own required
+ * return (its rate is inside the band: no more than privateBase plus the
+ * band's top [S~], the most a borrower pays for private money over the debt
+ * fund) and it can fund the advance from what it could deploy (positionOf:
+ * cash, line and callable capital, less its promises and its reserve) [D].
+ */
+function rivalCanLend(s: GameState, parcels: ParcelTable | null, r: Rival, need: number): boolean {
+  if (r.failedM !== undefined || r.stressMs) return false;
+  const rate = rivalLendRatePct(s, r);
+  if (rate === null || rate > privateBase(s) + PRIVATE_PREMIUM[1]) return false;
+  return positionOf(s, parcels, r).deployable >= need;
+}
+
+/** Of the firms that will write it, the cheapest (ties by id), and its rate. */
+function cheapestLender(s: GameState, parcels: ParcelTable, need: number): { lender: Rival; ratePct: number } | null {
+  let best: { lender: Rival; ratePct: number } | null = null;
+  for (const r of s.rivals ?? []) {
+    if (!rivalCanLend(s, parcels, r, need)) continue;
+    const ratePct = +rivalLendRatePct(s, r)!.toFixed(2);
+    if (!best || ratePct < best.ratePct || (ratePct === best.ratePct && r.id < best.lender.id)) best = { lender: r, ratePct };
+  }
+  return best;
 }
 
 /**
@@ -525,7 +564,7 @@ export function tickPrivateBorrow(s: GameState, parcels: ParcelTable) {
   // after a private bridge keep it from re-pitching the same building.
 
   const candidates: {
-    bbl: string; principal: number; asIs: number; why: string; lender: Rival;
+    bbl: string; principal: number; asIs: number; why: string; lender: Rival; ratePct: number;
   }[] = [];
 
   for (const h of Object.values(s.holdings)) {
@@ -533,16 +572,17 @@ export function tickPrivateBorrow(s: GameState, parcels: ParcelTable) {
     if ((s.privateQuoteCool?.[h.bbl] ?? -1) > s.month) continue;
     const need = playerNeedsPrivateBorrow(s, parcels, h.bbl);
     if (!need) continue;
-    const lenders = (s.rivals ?? []).filter((r) => rivalCanLend(r, need.principal));
-    if (!lenders.length) continue;
-    const lender = lenders[Math.floor(rng(s) * lenders.length)];
-    candidates.push({ bbl: h.bbl, ...need, lender });
+    // THE CHEAPEST LENDER QUOTES, at its own rate (it was a random name at a
+    // random point in the band).
+    const best = cheapestLender(s, parcels, need.principal);
+    if (!best) continue;
+    candidates.push({ bbl: h.bbl, ...need, ...best });
   }
   if (!candidates.length) return;
 
   const pick = candidates[Math.floor(rng(s) * candidates.length)];
   const rec = resolveRec(parcels, s, pick.bbl)!;
-  const ratePct = +(privateBase(s) + rrange(s, PRIVATE_PREMIUM[0], PRIVATE_PREMIUM[1])).toFixed(2);
+  const ratePct = pick.ratePct;
   const points = +rrange(s, 0.012, 0.028).toFixed(3);
   const termM = Math.round(rrange(s, 6, 18));
   const quote: PrivateBorrowQuote = {
@@ -619,7 +659,7 @@ export function acceptPrivateBorrowQuote(
   if (!lender || lender.failedM !== undefined) {
     return { s, err: "That lender is no longer lending." };
   }
-  if (!rivalCanLend(lender, quote.principal)) {
+  if (!rivalCanLend(s, parcels, lender, quote.principal)) {
     return { s, err: `${lender.name} lacks the capital to fund this.` };
   }
 
@@ -650,6 +690,7 @@ export function acceptPrivateBorrowQuote(
   const netDraw = quote.principal - oldBal;
 
   // Lender wires face; keeps points; borrower nets face − points before payoff maths.
+  fundCheque(next, parcels, rival, netToYou);   // cash first, then its partners' money and its line
   rival.cash -= netToYou;
   mleg(next, rk(rival), "cash", -netToYou, "privateLend", "player");
   next.cash += netDraw - fee;

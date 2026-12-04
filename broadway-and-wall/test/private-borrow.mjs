@@ -65,9 +65,8 @@ g.workouts = {
   },
 };
 
-const lender = (g.rivals ?? []).find((r) =>
-  r.failedM === undefined
-  && (r.style === "opportunistic" || r.style === "pe" || r.style === "vulture" || r.style === "merchant"));
+// A lender is a firm whose mandate buys debt (step 10.16: rivalLendRatePct).
+const lender = (g.rivals ?? []).find((r) => r.failedM === undefined && E.rivalLendRatePct(g, r) !== null);
 check(!!lender, `have a private lender rival (${lender?.name ?? "none"})`);
 lender.cash = Math.max(lender.cash, face * 2);
 

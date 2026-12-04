@@ -26,7 +26,7 @@ import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
 import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance } from "./rivals";
+import { gradeOf, ownerOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance, ltvCeiling } from "./rivals";
 export { packageFinance };
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
@@ -437,7 +437,7 @@ export function packageCanClose(
   const { debt, equity } = packageFinance(s, parcels, r, bbls, price);
   if (r.cash < equity + Math.max(1_000_000 * dollarLevel(s.econ), r.cash * 0.05)) return false;
   const aumAfter = (r.aum ?? 0) + price;
-  if (aumAfter > 0 && (r.debt + debt) / aumAfter > paramsOf(r).maxLtv) return false;
+  if (aumAfter > 0 && (r.debt + debt) / aumAfter > ltvCeiling(s, r)) return false;   // its mandate's ceiling (step 6.13)
   return true;
 }
 

@@ -56,7 +56,7 @@ import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
-  livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
+  livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort,
   minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
@@ -399,7 +399,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lean: firmOutlook(r),
     misShare: r.sheet ? misreadShare(r.sheet, `${r.id}:${rec.bbl}:${s.month}`) * local : 0,
     lease: st.care?.lease ?? 1,
-    ltvCap: dealLtvCap(r),
+    ltvCap: dealLtvCap(s, r),
     eqPrem,
     fileSpread: spreadAdj(r),
     builds: st.build > 0,
@@ -844,7 +844,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
     if (!lim) continue;
     const { max, uw } = lim;
-    const b = { ltvCap: dealLtvCap(r) };
+    const b = { ltvCap: dealLtvCap(s, r) };
     const afford = affordable(s, parcels, r, view, b);
     // A FIRM BIDS ITS OWN NUMBER, OR WHAT IT CAN FUND AT A PRICE THE SELLER
     // TAKES — NEVER ITS BANK BALANCE (owner, 2026-11-27, playtest F7). The bid
@@ -876,7 +876,6 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // its paper, does not get a term sheet and does not bid (rivalBuys).
     const debt = Math.min(view.debtA, b.ltvCap) * bid;
     const aumAfter = (r.aum ?? 0) + bid;
-    const cushion = disciplineCushion(r);
     // WHAT IT DRAWS ON ITS LINE TO CLOSE IS DEBT TOO (2026-11-20). The equity
     // the account and a capital call do not cover comes off the corporate line
     // (`affordable`), and the closing counts that draw against the firm's own
@@ -889,7 +888,11 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     const reserve = Math.max(500_000 * dollarLevel(s.econ), Math.max(0, r.cash) * 0.05);
     const short = Math.max(0, bid * (1 + BUY_CLOSING) - debt + reserve - (r.cash - contractedEquity(s, parcels, r, rec.bbl)));
     const draw = Math.max(0, short - callForShort(s, r, short));
-    if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > paramsOf(r).maxLtv - cushion) continue;
+    // its mandate's ceiling (step 6.13: mind.ltvMax, no cushion under it), and
+    // no debt-financed bid while its book is over it
+    const ceiling = ltvCeiling(s, r);
+    if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > ceiling) continue;
+    if (debt + draw > 0 && (r.aum ?? 0) > 0 && r.debt / r.aum! > ceiling) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
     bids.push({ r, max, bid, uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
   } });
@@ -2151,7 +2154,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
       const m = v ? firmLimit(s, parcels, r, recs[i], v, { room: rooms[i] })?.max ?? 0 : landMaxPrice(s, r, recs[i], rooms[i]);
       if (!(m > 0)) { ok = false; break; }
       max += m;
-      if (v) debtShare += Math.min(v.debtA, dealLtvCap(r)) * m;
+      if (v) debtShare += Math.min(v.debtA, dealLtvCap(s, r)) * m;
     }
     if (!ok || !(max > 0)) continue;
     const bid = Math.round(shadedBid(max, n) / 1000) * 1000;

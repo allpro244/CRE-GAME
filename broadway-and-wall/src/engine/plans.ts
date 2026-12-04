@@ -888,7 +888,7 @@ export function firmLimit(s: GameState, parcels: ParcelTable | undefined, r: Riv
   }
   const tgt = inp.target / 100;
   const v = view ?? null;
-  const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(r)) : 0;
+  const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(s, r)) : 0;
   const rd = v && w > 0 ? (rdAt(v, w) + spreadAdj(r)) / 100 : tgt;
   return { max: p.value, plan: p, uw: { V: p.value * (1 + closingOf(o) + pointsOf(o) * w), r: tgt, rE: tgt, rd, w, g } };
 }

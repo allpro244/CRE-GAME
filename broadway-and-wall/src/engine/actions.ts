@@ -2972,7 +2972,7 @@ function walkAwayToday(
   if (!view) return null;
   // its best plan's value, re-run on today's market (plans.ts firmLimit) — the number its bid came from
   const max = firmLimit(s, parcels, r, rec, view)?.max ?? 0;
-  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(r) });
+  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(s, r) });
   return { walk: Math.round(Math.max(0, Math.min(max, afford)) / 1000) * 1000, canClose, purse: afford < max };
 }
 

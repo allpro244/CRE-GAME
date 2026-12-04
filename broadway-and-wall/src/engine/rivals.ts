@@ -181,7 +181,6 @@ const STYLE: Record<RivalStyle, StyleRow & {
   appetite: number;       // how often they are in the market at all
   procyclical: number;    // how much the credit window moves that appetite
   maxLtv: number;         // where they stop, or refuse to
-  cashOut: number;        // how eagerly they refinance equity out in a boom
   classes: string[] | null;
   patience: number;       // how far above appraisal they will chase a deal
   /**
@@ -203,7 +202,7 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // Family money holds for a generation, not forever — estate planning, divorce, and
   // rebalancing put deeds on the tape. holdM: 0 used to mean "never sells",
   // and the century tape implied an 84-year average hold.
-  family:        { appetite: 0.30, procyclical: 0.5, maxLtv: 0.50, cashOut: 0.00, classes: null, patience: 1.02, holdM: 300, contra: 0.25, distressBias: 1.1 },
+  family:        { appetite: 0.30, procyclical: 0.5, maxLtv: 0.50, classes: null, patience: 1.02, holdM: 300, contra: 0.25, distressBias: 1.1 },
   // institutional money: steady, disciplined, buys stabilised income — in
   // every major class. Industrial is the largest single property type in the
   // core funds' own index, with apartments, office and retail behind it
@@ -212,11 +211,11 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // every let industrial building and shop to developers at their 10-14%
   // yields (F21, 2026-11-29: no core, REIT or foreign firm could enter the
   // room, so the best bid on a fully let building was ~60% of its appraisal).
-  core:          { appetite: 0.75, procyclical: 1.0, maxLtv: 0.65, cashOut: 0.20, classes: ["office", "multifamily", "industrial", "retail"], patience: 1.06, holdM: 168, contra: 0, distressBias: 0.7 },
+  core:          { appetite: 0.75, procyclical: 1.0, maxLtv: 0.65, classes: ["office", "multifamily", "industrial", "retail"], patience: 1.06, holdM: 168, contra: 0, distressBias: 0.7 },
   // the ones who win the last three years of every cycle and lose the next one
-  opportunistic: { appetite: 1.25, procyclical: 1.9, maxLtv: 0.88, cashOut: 0.85, classes: null, patience: 1.16, holdM: 72, contra: 0, distressBias: 1.4 },
+  opportunistic: { appetite: 1.25, procyclical: 1.9, maxLtv: 0.88, classes: null, patience: 1.16, holdM: 72, contra: 0, distressBias: 1.4 },
   // buys dirt and puts buildings on it; the city's growth is partly theirs
-  developer:     { appetite: 0.85, procyclical: 1.5, maxLtv: 0.78, cashOut: 0.55, classes: ["land", "industrial", "retail"], patience: 1.10, holdM: 120, contra: 0, distressBias: 0.9 },
+  developer:     { appetite: 0.85, procyclical: 1.5, maxLtv: 0.78, classes: ["land", "industrial", "retail"], patience: 1.10, holdM: 120, contra: 0, distressBias: 0.9 },
 
   // --- and the seven the street was missing ---------------------------------
 
@@ -224,35 +223,35 @@ const STYLE: Record<RivalStyle, StyleRow & {
   // hold, and a merchant who is still holding a building at year four has made
   // a mistake and knows it. Buys land, almost nothing else.
   // holdM trimmed from 42→36 / 60→48 so the tape is not an 84-year average hold.
-  merchant:      { appetite: 0.55, procyclical: 1.7, maxLtv: 0.80, cashOut: 0.30, classes: ["land"], patience: 1.08, holdM: 36, contra: 0, distressBias: 0.6 },
+  merchant:      { appetite: 0.55, procyclical: 1.7, maxLtv: 0.80, classes: ["land"], patience: 1.08, holdM: 36, contra: 0, distressBias: 0.6 },
   // LOCAL PRIVATE EQUITY, on an IRR clock. Buy something tired, fix it, exit by
   // year five, because an IRR is a function of TIME and the fund has a life.
   // The clock is the whole personality: they will sell a good building into a
   // bad market because the deadline does not care what the market is doing.
-  pe:            { appetite: 1.05, procyclical: 1.4, maxLtv: 0.75, cashOut: 0.70, classes: null, patience: 1.12, holdM: 48, contra: 0, distressBias: 1.2 },
+  pe:            { appetite: 1.05, procyclical: 1.4, maxLtv: 0.75, classes: null, patience: 1.12, holdM: 48, contra: 0, distressBias: 1.2 },
   // LISTED REIT. Has to keep paying the dividend, which means it is never
   // out of the market and never truly patient — it must keep the yield up and
   // it cannot cut distributions without being punished for it.
   // [S: Nareit sector classification: industrial, retail, residential and office REITs; industrial is among the largest listed sectors]
-  reit:          { appetite: 0.95, procyclical: 1.1, maxLtv: 0.58, cashOut: 0.45, classes: ["office", "retail", "multifamily", "industrial"], patience: 1.05, holdM: 240, contra: 0, distressBias: 0.8 },
+  reit:          { appetite: 0.95, procyclical: 1.1, maxLtv: 0.58, classes: ["office", "retail", "multifamily", "industrial"], patience: 1.05, holdM: 240, contra: 0, distressBias: 0.8 },
   // VULTURE. Dormant in a boom and ravenous in a bust — the only firm on this
   // street whose appetite RISES as credit closes, which is what makes a
   // receiver's book contested even in the worst year.
   // contra was -1.6: the sign every reader (`+ contra × (1 − ci)`) takes as
   // "buys less when credit shuts". A vulture is the other way round.
-  vulture:       { appetite: 0.65, procyclical: 0.4, maxLtv: 0.60, cashOut: 0.20, classes: null, patience: 1.03, holdM: 96, contra: 1.6, distressBias: 2.6 },
+  vulture:       { appetite: 0.65, procyclical: 0.4, maxLtv: 0.60, classes: null, patience: 1.03, holdM: 96, contra: 1.6, distressBias: 2.6 },
   // OWNER-OCCUPIER. A company buying its own premises. It does not price the
   // building off a cap rate and it never sells, so every deed it takes leaves
   // the market permanently — which is exactly what a corporate headquarters
   // purchase does to a submarket's available stock.
-  owneruser:     { appetite: 0.35, procyclical: 0.7, maxLtv: 0.55, cashOut: 0.00, classes: ["office", "industrial"], patience: 1.20, holdM: 0, contra: 0.2, distressBias: 0.5 },
+  owneruser:     { appetite: 0.35, procyclical: 0.7, maxLtv: 0.55, classes: ["office", "industrial"], patience: 1.20, holdM: 0, contra: 0.2, distressBias: 0.5 },
   // Offshore capital repatriates on a long clock — not never.
   // [S: AFIRE International Investor Survey: industrial and multifamily the most-favoured US types for cross-border capital]
-  foreign:       { appetite: 0.50, procyclical: 1.3, maxLtv: 0.35, cashOut: 0.05, classes: ["office", "multifamily", "industrial"], patience: 1.28, holdM: 216, contra: 0, distressBias: 0.4 },
+  foreign:       { appetite: 0.50, procyclical: 1.3, maxLtv: 0.35, classes: ["office", "multifamily", "industrial"], patience: 1.28, holdM: 216, contra: 0, distressBias: 0.4 },
   // THE MILKER. Buys the worst stock at the worst prices and spends nothing on
   // it, which works for years and then does not. When the milking stops they
   // dump — a twelve-year hold, not a forever husk.
-  slumlord:      { appetite: 0.70, procyclical: 0.9, maxLtv: 0.72, cashOut: 0.60, classes: ["multifamily", "retail", "industrial"], patience: 0.96, holdM: 144, contra: 0.3, distressBias: 1.8 },
+  slumlord:      { appetite: 0.70, procyclical: 0.9, maxLtv: 0.72, classes: ["multifamily", "retail", "industrial"], patience: 0.96, holdM: 144, contra: 0.3, distressBias: 1.8 },
 };
 
 /** The style table, for modules that need to read a firm's temperament. */
@@ -1957,6 +1956,7 @@ function rosterFor(s: GameState): typeof FIRMS {
       field.push({
         name: f.name, style: f.style,
         equity: Math.round(firstCloseOf(s) / 100_000) * 100_000,
+        // (the firm reseeds it at its own place in its kind's range: initRivals, foundingLtv)
         ltv: +(STYLE[f.style].maxLtv * 0.9).toFixed(3),
       });
     }
@@ -1994,9 +1994,14 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       cash: 0, bbls: [], debt: 0, targetLtv: f.ltv, bornM: 0, basis: 0,
     };
     seatProfile(s, r, cast[i]);
+    // ITS LEVERAGE IS ITS OWN PLACE IN ITS KIND OF MONEY'S RANGE (step 6.13,
+    // D11; foundingLtv), not the roster's hand-dealt figure: Harbor Point
+    // Partners, a core fund, was dealt 0.52 against an open-end core fund's
+    // 35% ceiling. The opening book is levered at it (openingLoan below).
+    r.targetLtv = foundingLtv(s, r);
     // Its leverage appetite covers the book it opens with: a firm seeded at
     // its own covenant would breach on the first mark.
-    r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, f.ltv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
+    r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, r.targetLtv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
     const builder = paramsOf(r).build >= 0.9;
     // Builders keep serious dry powder. A land bank without cash cannot break
     // ground — measured after the first land-bank pass: firms held 7–14 lots
@@ -2066,7 +2071,7 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       bookFit += Math.min(1, fitOf(s, parcels, r, rec) / 1.4);
       if (bookFit < 1) continue;
       bookFit -= 1;
-      const { debt: sized, noi } = openingLoan(s, rec, v, f.ltv);
+      const { debt: sized, noi } = openingLoan(s, rec, v, r.targetLtv);
       const equityIn = v - sized;
       if (equityIn > spend) { if (spend < f.equity * 0.08) break; else continue; }
       taken.add(bbl);
@@ -2191,8 +2196,7 @@ function dealtRivals(s: GameState, parcels: ParcelTable, bbls: string[]): Rival[
       seatProfile(s, r, PROFILE_OF[castProfile(s, r, kind, sectors[i], cast)]);
       if (kind === "reit_listed" || kind === "reit_nontraded") r.classes = [sectors[i]];
       // its leverage: its own place in its kind's range, as its mind reads it (firmMind.ts foundMind)
-      const ltv = capitalRow(kind).ltv;
-      r.targetLtv = +(ltv[0] + (ltv[1] - ltv[0]) * founding(s, r.id, "ltv")).toFixed(3);
+      r.targetLtv = foundingLtv(s, r);
       // ...and its appetite covers the book it opens with, as on today's opening (initRivals)
       r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, r.targetLtv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
       firms.push(r);
@@ -2335,7 +2339,7 @@ export function settleOpeningLeverage(s: GameState, parcels: ParcelTable) {
     r.sheet.leverage = Math.max(r.sheet.leverage, invTrait(Math.min(0.95, ltv + 0.05), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]) + 1);
     // Every firm opens the game with a plan.
     const pr = paramsOf(r);
-    reviewThesis(s, parcels, r, { maxLtv: pr.maxLtv, lev: ltv, classes: pr.classes, builds: pr.build > 0 });
+    reviewThesis(s, parcels, r, { maxLtv: ltvCeiling(s, r), lev: ltv, classes: pr.classes, builds: pr.build > 0 });
     r.rateYr = s.econ.indexRate;
   }
 }
@@ -2605,31 +2609,36 @@ export const styleParams = (style: RivalStyle): Params => BASE[style];
  * unchanged. Every decision site in this file goes through here.
  */
 /**
- * THE CUSHION A DISCIPLINED FIRM KEEPS UNDER ITS LEVERAGE LIMIT (Discipline
- * 100 -> ten points), for the year the marks fall: no deal takes the firm
- * past maxLtv less this (propmarket.ts bidRound, rivalBuys).
+ * THE LEVERAGE ITS MANDATE ALLOWS AND AIMS AT (step 6.13): its kind of
+ * money's ceiling (mind.ltvMax, the CAPITAL rows' top [S: NCREIF/ODCE
+ * leverage limits, REIT and fund LPA caps, firmMind.ts]) and its own target
+ * in the row (mind.ltvTarget). Every firm-debt read goes through these: the
+ * covenant a deal is tested against, the line's wall, the refinance's
+ * sizing, the quarter's mandate test. The style's maxLtv and the cushion a
+ * Discipline number kept under it are gone: an LPA states its leverage cap
+ * and its target, not a cushion under the cap.
  */
-export function disciplineCushion(r: Rival): number {
-  return r.sheet ? 0.10 * r.sheet.discipline / 100 : 0;
+export const ltvCeiling = (s: Pick<GameState, "seed" | "month">, r: Rival): number => mindOf(s, r).ltvMax;
+export const ltvAim = (s: Pick<GameState, "seed" | "month">, r: Rival): number => mindOf(s, r).ltvTarget;
+/**
+ * THE LEVERAGE A FIRM PUTS ON A DEAL: its mandate's target (step 6.13). A
+ * fund levers each acquisition to its target and runs the book under its cap
+ * [S~: fund documents state a target and a maximum loan-to-value; managers
+ * finance deals at the target]. It was min(target, style maxLtv less a
+ * Discipline cushion), on a target seeded at 0.9 x the style's cap.
+ */
+export function dealLtvCap(s: Pick<GameState, "seed" | "month">, r: Rival): number {
+  return Math.max(0, Math.min(ltvAim(s, r), ltvCeiling(s, r)));
 }
 /**
- * THE LEVERAGE A FIRM PUTS ON A DEAL (2026-11-30): its target, but never over
- * the ceiling its own discipline keeps (maxLtv less disciplineCushion). The
- * deal's loan was sized at min(target, maxLtv) while the same firm's
- * covenant test refused any deal that left it over maxLtv less the cushion,
- * two answers to how levered the firm runs. Twelve of 76 firms at month 12
- * of seed 12007 have a target over that ceiling (Harbor Point Partners, a
- * core fund, 0.52 against 0.49; Calloway & Reed, a family house, 0.32
- * against 0.314): a firm with a light book can never pass the test on a deal
- * levered at its target, so it valued the player's let buildings at or over
- * appraisal, could fund them, and never bid (seed 12007, the player's let
- * buildings marketed at month 6: at month 12, 27 core/REIT/family firm-
- * building pairs failed only this test; 14 after, each a firm whose own
- * book is already over its ceiling, which this does not change).
+ * WHERE A NEW FIRM'S LEVERAGE STARTS (step 6.13, D11): its own place in its
+ * kind of money's range, the founding draw its mind reads (firmMind.ts
+ * foundMind: hashed, no stream). It was 0.9 x its style's cap, so a core
+ * fund opened at 0.585 against an open-end core fund's 35% ceiling.
  */
-export function dealLtvCap(r: Rival): number {
-  const st = paramsOf(r);
-  return Math.max(0, Math.min(r.targetLtv ?? st.maxLtv, st.maxLtv - disciplineCushion(r)));
+export function foundingLtv(s: Pick<GameState, "seed">, r: Rival): number {
+  const ltv = capitalRow(sourceOf(r)).ltv;
+  return +(ltv[0] + (ltv[1] - ltv[0]) * founding(s, r.id, "ltv")).toFixed(3);
 }
 export function paramsOf(r: Rival): Params {
   return paramsFrom(r.sheet, r.rules, BASE[r.style]);
@@ -4564,7 +4573,8 @@ function maybeNewFirm(s: GameState) {
     if (heritage.length) born.heritage = heritage;
     // A spinout knows its parent's book and bids against it (§3.1, #28).
     if (parentFirm) { born.feud = parentFirm.id; if (!born.quirks?.includes("feuding")) (born.quirks ??= []).push("feuding"); }
-    born.targetLtv = Math.min(born.targetLtv, +(paramsOf(born).maxLtv * 0.9).toFixed(2));
+    // its own place in its kind of money's range (step 6.13, D11), not its peers' median under 0.9 x its style's cap
+    born.targetLtv = foundingLtv(s, born);
     const inst = equity - (from.local ?? 0);
     const savers = Math.round(from.savers);
     why(s, {
@@ -4643,7 +4653,7 @@ function tickForeignMoney(s: GameState) {
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
   const pool = profilesForStyle("foreign");
   seatProfile(s, born, pool[Math.floor(hash01(`${s.seed}:foreignprofile:${s.month}`) * pool.length)] ?? PROFILE_OF.foreignTrophy);
-  born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
+  born.targetLtv = foundingLtv(s, born);   // step 6.13, D11
   milestone(s, born, `Raised abroad in the capital wave, with ${money(equity)}`);
   why(s, {
     k: "firm.founded", a: "rival", aid: id, name,
@@ -4734,7 +4744,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
   seatProfile(s, born, PROFILE_OF.landBanker);
-  born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
+  born.targetLtv = foundingLtv(s, born);   // step 6.13, D11
   milestone(s, born, `Founded as a land fund, with ${money(equity)} raised`);
   why(s, {
     k: "firm.founded", a: "rival", aid: id, name,
@@ -5440,7 +5450,7 @@ export function lineRoom(s: GameState, r: Rival, aum: number, noiYr: number, lan
   // the key is written into one scratch list and copied only when it is kept
   const k = LINE_KEY;
   k.length = 0;
-  k.push(s.month, aum, noiYr, landV, paramsOf(r).maxLtv, r.cash, r.debt);
+  k.push(s.month, aum, noiYr, landV, ltvCeiling(s, r), r.cash, r.debt);
   lineDeskInputs(s, r, k);
   streetInputs(s, k);
   let mm = LINE_ROOM.get(s);
@@ -5485,7 +5495,8 @@ export function lineRoom(s: GameState, r: Rival, aum: number, noiYr: number, lan
 const LINE_ROOM = new WeakMap<GameState, Map<string, { k: unknown[]; v: number }>>();
 const LINE_KEY: unknown[] = [];
 function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: number): number {
-  const st = paramsOf(r);
+  // the walls are its mandate's ceiling (step 6.13): the LPA's cap, with no cushion under it
+  const ceiling = ltvCeiling(s, r);
   // GROSS ASSETS THE PLAYER'S WAY (credit.ts lineBase): the book at its mark,
   // plus construction in progress at money sunk — the work in place on the
   // firm's own jobs, whose construction balances are already in r.debt
@@ -5494,7 +5505,7 @@ function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: 
   let wip = 0;
   for (const j of s.cityJobs ?? []) if (j.firmId === r.id) wip += Math.max(0, j.spent ?? 0);
   const gav = aum + wip + Math.max(0, r.cash - (r.lineBal ?? 0));
-  const covenant = Math.round(Math.min((st.maxLtv - 0.02) * aum, LOC_LTV * gav));
+  const covenant = Math.round(Math.min(ceiling * aum, LOC_LTV * gav));
   // A BORROWING BASE ADVANCES AGAINST EACH KIND OF COLLATERAL ON ITS OWN
   // TERMS. Asking the income desks to underwrite a book with a land bank in it
   // charges the dirt with a coverage test it can never pass and reads the whole
@@ -5505,8 +5516,8 @@ function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: 
   // — which is the same two-way split `streetRefiProceeds` already makes when
   // it is handed a site.
   const income = Math.max(0, aum - landV);
-  const market = streetRefiProceeds(s, income, noiYr, st.maxLtv).principal
-    + (landV > 0 ? streetRefiProceeds(s, landV, 0, st.maxLtv).principal : 0);
+  const market = streetRefiProceeds(s, income, noiYr, ceiling).principal
+    + (landV > 0 ? streetRefiProceeds(s, landV, 0, ceiling).principal : 0);
   // ...AND THE BANK BEHIND THE LINE HAS A LEGAL LENDING LIMIT (2026-11-06).
   // A revolver is a loan to one borrower like any other, so it counts toward
   // the bank's single-name limit (nameLimit: 15% of capital for a bank). The
@@ -5888,7 +5899,7 @@ export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: s
   const credible = Object.keys(s.holdings).length > 0 || !!t?.deals;
   const heard = forcedSalePrice(s, parcels, sellRec, bbl, v);
   const lev = (r.aum ?? 0) > 0 ? r.debt / r.aum! : 1;
-  const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - paramsOf(r).maxLtv) * 2));
+  const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - ltvCeiling(s, r)) * 2));
   const quietAsk = Math.round(v * (0.95 - 0.20 * desperate) / 1000) * 1000;
   const why: DuressOffer["why"] = !credible ? "no standing"
     : t?.insults ? "insulted"
@@ -6093,7 +6104,6 @@ function reoWindow(s: GameState, lender: string): number {
  * negotiating with somebody who has nothing to sell.
  */
 function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, only?: string): boolean {
-  const st = paramsOf(r);
   let worst: { bbl: string; rec: ParcelRecord; v: number; ratio: number } | null = null;
   let fore: { bbl: string; rec: ParcelRecord; v: number; ratio: number; cov: number } | null = null;
   // A MATURITY DEFAULT HANDS BACK THE BUILDING THAT DEFAULTED. The desk that
@@ -6132,7 +6142,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
     // left to pay the loan (routeSaleNet). It read the room's bid alone, and
     // an empty room is 0: seed 12007's squeeze handed back 127 buildings in 24
     // months whose loans were a median 50% of the deed's value.
-    const ratio = streetRefiProceeds(s, v, noi, st.maxLtv).principal / v;
+    const ratio = streetRefiProceeds(s, v, noi, ltvCeiling(s, r)).principal / v;
     if (!only && row.balance < routeSaleNet(duressOffer(s, parcels, r, bbl, rec), s)) {
       // Not under water: kept as the foreclosure candidate (below).
       const cov = noi / Math.max(1, row.balance);
@@ -6255,7 +6265,6 @@ export { deedInLieu as firmDeedInLieu };
  */
 function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: number, noiYr: number, landV: number) {
   if (aum <= 0 || !r.bbls.length) return;
-  const st = paramsOf(r);
   // EACH LOAN ON ITS OWN DATE. The balloon is the row's maturity — the term
   // the desk that wrote it agreed — or, on extended paper, the date the desk
   // re-papered it to. It used to be a hashed term on a ladder from when the
@@ -6274,7 +6283,8 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     const { v, noi } = markAsset(s, r, rec, true);   // a deal: a fresh appraisal
     const due = x.balance;
     if (due <= 0) continue;
-    const refi = streetRefiProceeds(s, v, noi, st.maxLtv);
+    // sized at its mandate's ceiling (step 6.13: mind.ltvMax)
+    const refi = streetRefiProceeds(s, v, noi, ltvCeiling(s, r));
     const gap = due - refi.principal;
     const renew = () => {
       const fee = renewRow(s, r, bbl, v, noi, { condition: assetGrade(r, rec) });
@@ -6287,27 +6297,36 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     // Renewed at today's terms, and nobody hears about it. If this was
     // extended paper the file closes with it.
     //
-    // AND A FIRM THAT LEVERS RE-LEVERS (2026-11-06). The balloon is when a
-    // sponsor takes its gains out of a building without selling it: the new
-    // note is sized on today's value, up to the firm's own target — its
-    // style's limit less the cushion its Discipline keeps (rivalBuys reads the
-    // same cushion) — on a desk that will write it, while the whole book stays
-    // under that target. Renewing at the old balance and nothing else let the
-    // street's paper drift to a fifth of value over a generation (seed 11:
-    // median 17-19% on the firms' buildings by year twenty), so a 47% fall in
-    // values cost the lenders nothing. A style that does not take cash out of
-    // its buildings (`cashOut` 0: the family office, the owner-user) rolls
-    // what it owes. This replaces a monthly coin that did the same thing at
-    // random in a loose credit market.
+    // AND A FIRM THAT LEVERS RE-LEVERS AT RENEWAL (step 6.13). The balloon
+    // is when a sponsor takes its gains out of a building without selling it:
+    // the new note is sized on today's value up to its mandate's target
+    // (mind.ltvTarget), never over what the desk's refinance raises, and the
+    // whole book stays under that target. It takes the cash out only when
+    // that pays [D]:
+    //  - POSITIVE LEVERAGE: the new coupon is under the building's yield
+    //    (NOI / value), so the borrowed money earns more than it costs [S:
+    //    the textbook test, Geltner & Miller, Commercial Real Estate Analysis
+    //    and Investments, ch. 13];
+    //  - THE GAIN COVERS THE TABLE: what the spread earns on the cash over the
+    //    new note's term beats what taking it costs at the table (points, the
+    //    renewal fee, a floating note's cap: streetLoanCost).
+    // A mandate with no leverage target (pension separate accounts at 0, a
+    // family at its own) rolls what it owes. No early refinancing: a rival's
+    // loan has no prepayment terms, so a refinance before the balloon would be
+    // free and churn (it waits for prepay terms on rival rows, the lenders'
+    // step). This replaces the style's cashOut, a Discipline cushion and a
+    // $250K floor.
     if (gap <= 0) {
       renew();
-      if (st.cashOut > 0 && rec.class !== "land" && rec.bldgArea > 0) {
-        const cushion = Math.max(0.04, r.sheet ? 0.10 * r.sheet.discipline / 100 : 0);
-        const target = st.maxLtv - cushion;
-        const head = Math.round(Math.min(target * v, refi.principal) - due);
-        const bookRoom = Math.round(target * aum - (r.debt ?? 0));
+      if (rec.class !== "land" && rec.bldgArea > 0 && v > 0) {
+        const aim = ltvAim(s, r);
+        const head = Math.round(Math.min(aim * v, refi.principal) - due);
+        const bookRoom = Math.round(aim * aum - (r.debt ?? 0));
         const take = Math.min(head, bookRoom);
-        if (take > 250_000 && deskWithRoom(s, r.id, take)) {
+        const now = rowOn(s, r, bbl);
+        const termY = now ? Math.max(0, now.maturityM - s.month) / 12 : 0;
+        const spread = noi / v - (now?.ratePct ?? Infinity) / 100;
+        if (take > 0 && now && spread > 0 && spread * take * termY > streetLoanCost(now, take, now.balance + take) && deskWithRoom(s, r.id, take)) {
           const row = originateRow(s, r, bbl, take, v, noi, { klass: rec.class, condition: assetGrade(r, rec) });
           if (row) {
             const cost = streetLoanCost(row, take, row.balance);
@@ -6591,7 +6610,6 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       }
       continue;
     }
-    const st = paramsOf(r);
     tickAssetManagement(s, parcels, r);
     tickLandBankSales(s, parcels, r);
     // BUILD. The scripted site search.
@@ -6606,7 +6624,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       const k = r.thesis?.kind;
       if ((ciNow < 0.92 && k !== "contrarian" && k !== "deleverage") || (ciNow >= 1 && k === "contrarian")) {
         const pr = paramsOf(r);
-        const line = reviewThesis(s, parcels, r, { maxLtv: pr.maxLtv, lev: aum > 0 ? r.debt / aum : 0, classes: pr.classes, builds: pr.build > 0 });
+        const line = reviewThesis(s, parcels, r, { maxLtv: ltvCeiling(s, r), lev: aum > 0 ? r.debt / aum : 0, classes: pr.classes, builds: pr.build > 0 });
         if (line) s.news.unshift({ q: s.month, kind: "info", text: line });
         if (r.thesis && r.thesis.fromM === s.month) logFirm(s, r, "plan", `New plan: ${thesisLabel(r.thesis)}`);
       }
@@ -6710,7 +6728,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       {
         const pr = paramsOf(r);
         const line = reviewThesis(s, parcels, r, {
-          maxLtv: pr.maxLtv, lev: aum > 0 ? r.debt / aum : 0, classes: pr.classes, builds: pr.build > 0,
+          maxLtv: ltvCeiling(s, r), lev: aum > 0 ? r.debt / aum : 0, classes: pr.classes, builds: pr.build > 0,
         });
         if (line) s.news.unshift({ q: s.month, kind: "info", text: line });
         if (r.thesis && r.thesis.fromM === s.month) logFirm(s, r, "plan", `New plan: ${thesisLabel(r.thesis)}`);
@@ -7117,40 +7135,61 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // Selling into strength is no longer a coefficient: in a hot market the
     // bidders' numbers rise past the holder's, and the holder sells.
     //
-    // AND A DISCIPLINED FIRM SELLS BEFORE IT HAS TO. Leverage creeping toward
-    // the firm's own covenant is the moment a careful shop sells its weakest
-    // building — on its own timetable, at a full price — instead of waiting
-    // for the arrears clock to sell one for it at a receiver's. How early it
-    // moves is its Discipline: a 90 starts twelve points under its limit, a 10
-    // waits until it is nearly there. Rates up a point since its last annual
-    // review double the cushion. The board takes that decision quarterly.
-    const shS = r.sheet;
-    const rising = (s.econ.indexRate - (r.rateYr ?? s.econ.indexRate)) >= 1;
-    const prudent = !!shS && lev > st.maxLtv - (rising ? 0.24 : 0.12) * (shS.discipline / 100);
-    const mustSell = prudent || r.thesis?.kind === "deleverage";
+    // THE MANDATE'S LEVERAGE TEST, AT THE QUARTER'S END (step 6.13). A fund's
+    // documents cap its leverage (mind.ltvMax) and the manager reports against
+    // the cap quarterly [S~: LPA and fund-guideline leverage limits are tested
+    // on the quarterly valuation]. A book over it is cured, not fire-sold:
+    //  1. the surplus pays debt down first: cash beyond what the year's
+    //     obligations need (positionOf's reserve) goes to the dearest debt
+    //     (rivalDebt.ts payDown);
+    //  2. then it lists, on VOLUNTARY terms (what keeping each is worth to it),
+    //     the deeds that cost it least to sell — (keep reserve - broker's
+    //     value) over the net proceeds, as a fund at term ranks them
+    //     (windDown) — until the book after those sales is back at its target
+    //     (mind.ltvTarget) [D].
+    // Forced terms come only from the lender: the ladder at a balloon
+    // (tickMaturities), a balloon it cannot meet (maturityWindow), arrears.
+    // A breach of the mandate is a matter between the manager and its
+    // investors, who want it cured at a full price. This replaces a cushion
+    // under the style's cap scaled by Discipline (and doubled when rates
+    // rose), the thesis's deleverage, and a "compelled" seller over the
+    // style's cap who sold on forced terms.
     const toSell: string[] = [];
     if (!r.stressMs && !r.rules?.includes("neverSells")) {
-      if (mustSell && s.month % 3 === 0) {
-        // The WEAKEST ticket: lowest mark yield, off-mandate classes first.
-        // ...that a buyer can actually take: its reservation (the loan, or on
-        // an underwater one the lender's short-sale floor) at or under what it
-        // is worth. A floor over the building is a listing nobody meets.
-        const cands: { b: string; score: number }[] = [];
-        for (const b of r.bbls) {
-          if (wound.has(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
-          const recB = resolveRec(parcels, s, b);
-          if (!recB || recB.class === "land" || !recB.bldgArea) continue;
-          const vB = Math.max(1, assetValue(recB, s.econ, assetGrade(r, recB)));
-          const noiB = Math.max(0, noiAfterTaxYr(recB, s.econ, assetGrade(r, recB), vB));
-          const offMandate = st.classes && !st.classes.includes(recB.class) ? -0.04 : 0;
-          cands.push({ b, score: noiB / vB + offMandate });
+      const ceiling = ltvCeiling(s, r), aim = ltvAim(s, r);
+      if (s.month % 3 === 2 && lev > ceiling && aum > 0) {
+        const surplus = Math.floor(r.cash - positionOf(s, parcels, r).reserve);
+        if (surplus > 0 && r.debt > 0) {
+          const paid = payDown(s, r, Math.min(surplus, r.debt));
+          if (paid > 0) { r.cash -= paid; mleg(s, rk(r), "cash", -paid, "repay", "bank:*"); }
         }
-        cands.sort((a, b) => a.score - b.score);
+        // what the book is after the sales already on the market
+        let debtAfter = r.debt, aumAfter = aum;
+        for (const l of s.listings) {
+          if (l.sellerId !== r.id) continue;
+          debtAfter -= rowOn(s, r, l.bbl)?.balance ?? 0;
+          aumAfter -= Math.max(0, l.ask);
+        }
+        const cands: { b: string; v: number; cost: number }[] = [];
+        if (aumAfter > 0 && debtAfter / aumAfter > aim) {
+          for (const b of r.bbls) {
+            if (wound.has(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
+            if (s.developments?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b)) continue;
+            const recB = resolveRec(parcels, s, b);
+            if (!recB || recB.class === "land" || !recB.bldgArea) continue;
+            const vB = conveyedValue(s, recB, b, false, assetGrade(r, recB));
+            if (!(vB > 0)) continue;
+            const keep = sellerTerms(s, parcels, r, recB, b, vB, "voluntary", assetGrade(r, recB));
+            const proceeds = vB - streetSaleCost(vB, s) - (rowOn(s, r, b)?.balance ?? 0);
+            cands.push({ b, v: vB, cost: (keep.reserve - vB) / Math.max(1, proceeds) });
+          }
+          cands.sort((x, y) => x.cost - y.cost || (x.b < y.b ? -1 : x.b > y.b ? 1 : 0));
+        }
         for (const c of cands) {
-          const recB = resolveRec(parcels, s, c.b)!;
-          const vB = conveyedValue(s, recB, c.b, false, assetGrade(r, recB));
-          const t = sellerTerms(s, parcels, r, recB, c.b, vB, lev > st.maxLtv ? "forced" : "voluntary", assetGrade(r, recB));
-          if (vB > 0 && t.reserve <= vB) { toSell.push(c.b); break; }
+          if (!(aumAfter > 0 && debtAfter / aumAfter > aim)) break;
+          toSell.push(c.b);
+          debtAfter -= rowOn(s, r, c.b)?.balance ?? 0;
+          aumAfter -= c.v;
         }
       }
       for (const b of r.bbls) {
@@ -7174,20 +7213,14 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       const rec = resolveRec(parcels, s, bbl);
       if (rec && !s.holdings[bbl] && !s.listings.some((l) => l.bbl === bbl)) {
         const v = conveyedValue(s, rec, bbl, false, assetGrade(r, rec));
-        // A FIRM OVER ITS COVENANT must sell (sellerTerms "forced": anything
-        // that clears the loan). One selling BEFORE it has to — a careful shop
-        // keeping its cushion, or working a plan to pay debt down — sells on
-        // its own timetable at a full price (the block comment above), so its
-        // reservation is what the building is worth to it to keep, as any
-        // willing seller's is. Pricing those as forced let a lone buyer bidding
-        // its last dollar take a building at a quarter of its appraisal from a
-        // firm that was under no compulsion at all, and the tape printed it as
-        // a voluntary sale, so the appraisers' grid could not see the
-        // compulsion either (SHOCK_TESTS_PLAN.md finding 1, seed 11 from year
-        // 10: such sales were the office tape's 22-38% "voluntary" prints,
-        // against 7-8% implied by the street's own bidders).
-        const compelled = lev > st.maxLtv;
-        const terms = sellerTerms(s, parcels, r, rec, bbl, v, compelled ? "forced" : "voluntary", assetGrade(r, rec));
+        // EVERY SALE HERE IS ON VOLUNTARY TERMS: what the building is worth to
+        // it to keep, as any willing seller's reservation is — a review's sale
+        // and a mandate's cure alike (step 6.13; forced terms are the lender's,
+        // tickMaturities and maturityWindow). Pricing a seller under no
+        // lender's compulsion as forced let a lone buyer take a building at a
+        // quarter of its appraisal and printed it as a voluntary sale
+        // (SHOCK_TESTS_PLAN.md finding 1).
+        const terms = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", assetGrade(r, rec));
         // THE CORNER COMES BACK. If this is a building they took out from
         // under a live negotiation of yours, it does not hit the tape — they
         // ring you first, because a firm that knows you wanted it once knows
@@ -7227,7 +7260,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
           bbl, ask: terms.ask, reserve: terms.reserve,
           listedM: s.month, expiresM: s.month + LISTING_TERM_M,
           sellerId: r.id,
-          reason: compelled ? "deleverage" : "voluntary",
+          reason: "voluntary",
         });
       }
     }
@@ -7476,7 +7509,7 @@ export function qualifiedBuyers(s: GameState, rec: ParcelRecord, price: number):
     if (r.cash < equity + Math.max(500_000 * dollarLevel(s.econ), r.cash * 0.05)) continue;
     const aumAfter = (r.aum ?? 0) + price;
     const debtAfter = r.debt + (price - equity);
-    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv) continue;
+    if (aumAfter > 0 && debtAfter / aumAfter > ltvCeiling(s, r)) continue;
     n++;
   }
   return n;
@@ -7522,7 +7555,7 @@ function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Ri
     // which is exactly why a downturn is when a disciplined buyer with cash
     // gets to name their price.
     // (the leverage the firm puts on a deal: dealLtvCap)
-    const cap = dealLtvCap(r) * (ci < 0.8 ? 0.82 : 1);
+    const cap = dealLtvCap(s, r) * (ci < 0.8 ? 0.82 : 1);
     let p = byCap.get(cap);
     if (p === undefined) { p = streetRefiProceeds(s, price, noi, cap, stab).principal; byCap.set(cap, p); }
     return Math.min(price, p);
@@ -7770,8 +7803,7 @@ export function packageFinance(s: GameState, parcels: ParcelTable, r: Rival, bbl
     if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     noi += Math.max(0, inPlace(rec, s, b, price / Math.max(1, bbls.length)).noi);
   }
-  const st = paramsOf(r);
-  const cap = Math.min(r.targetLtv, st.maxLtv) * (ci < 0.8 ? 0.82 : 1);
+  const cap = dealLtvCap(s, r) * (ci < 0.8 ? 0.82 : 1);
   const debt = Math.min(price, streetRefiProceeds(s, price, noi, cap).principal);
   return { debt, equity: price - debt };
 }
@@ -8443,9 +8475,10 @@ export function rivalBuys(
     if (r.cash - held + call + draw < need) return false;
     const aumAfter = aum + price;
     const debtAfter = r.debt + debt + draw;
-    // A DISCIPLINED FIRM DOES NOT BUY TO ITS COVENANT: it keeps a cushion under
-    // its own limit (disciplineCushion) for the year the marks fall.
-    if (aumAfter > 0 && debtAfter / aumAfter > st.maxLtv - disciplineCushion(r)) return false;
+    // NO BUY PAST ITS MANDATE'S CEILING (step 6.13: mind.ltvMax, the LPA's
+    // cap), and no debt-financed buy at all while the book is over it.
+    if (aumAfter > 0 && debtAfter / aumAfter > ltvCeiling(s, r)) return false;
+    if (debt + draw > 0 && aum > 0 && r.debt / aum > ltvCeiling(s, r)) return false;
     // NO DESK, NO DEAL (2026-10-13). Every lender caps what it holds against
     // one name (`singleNameCap`: a bank's house limit inside the legal
     // lending limit, 12 CFR 32). pickDesk wrote the loan regardless when every
@@ -8801,7 +8834,6 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   // you knows exactly how badly you wanted that block.
   const t = s.street?.[r.id];
   const known = t ? Math.min(0.05, 0.018 * t.deals) - Math.min(0.06, 0.03 * t.insults) : 0;
-  const st = paramsOf(r);
   // THEIR NUMBER, FROM THEIR OWN SITUATION (propmarket.ts sellerTerms): a firm
   // in arrears takes what clears its loan; anybody else what the building is
   // worth to it to keep, plus the tax a sale crystallises and the cost of
@@ -8816,7 +8848,7 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   // A FIRM THAT DOES NOT NEED TO SELL prices like it: the old families, and
   // anybody whose sheet holds for a generation or carries NEVER sells.
   const patientHolder = r.sheet ? (r.sheet.hold >= 90 || !!r.rules?.includes("neverSells")) : r.style === "family";
-  if (ltv < st.maxLtv * 0.6 && patientHolder) {
+  if (ltv < ltvAim(s, r) && patientHolder) {
     return { ask: terms.ask, note: `${r.name}: family-held for two generations, no need to sell.` };
   }
   // A patient seller lists high and waits (a quirk).

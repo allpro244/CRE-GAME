@@ -12,7 +12,7 @@ import type { ParcelTable } from "@/data/types";
 import { thesisLabel } from "./strategy";
 import type { GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
-import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM, sheetOf } from "./rivals";
+import { livingRivals, ltvCeiling, markRival, paramsOf, nextBalloonM, holdClockM, sheetOf } from "./rivals";
 import { deedEndM } from "./firmMind";
 import { FUND_EXTENSION_M } from "./fund";
 import { nearestProfile, PROFILE_OF, RULE_LABEL, PUBLIC_RULES } from "./competitorTraits";
@@ -54,7 +54,7 @@ export function arcOf(s: GameState, r: Rival, ltv: number): Arc {
   const age = s.month - (r.bornM ?? 0);
   if (r.bornM > 0 && age < 6) return "raising";
   if ((r.uncalled ?? 0) > 0 && age < 36) return "deploying";
-  const max = paramsOf(r).maxLtv;
+  const max = ltvCeiling(s, r);   // its mandate's ceiling (step 6.13)
   if (max > 0 && ltv > max * 0.9) return "overreaching";
   return "steady";
 }

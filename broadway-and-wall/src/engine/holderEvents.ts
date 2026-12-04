@@ -60,7 +60,7 @@ import { mleg } from "./types";
 import { register, holdingsOf, type Holder } from "./owners";
 import {
   livesOf, lifeAnchorOf, foundHeirs, holderKeepPlan, holderMind, LETTERS_M, CREDITORS_M,
-  selfManaged, managers, retireMOf,
+  selfManaged, managers, retireMOf, divorceMOf,
   type HolderLifeState, type LifePerson, type HolderForm,
 } from "./holderLife";
 import { holderBasis, estateTaxLaw, yearOfMonth, statutoryDollars, holderView, ESTATE_DUE_M, ESTATE_EXTENSION_M, estateTaxOn, scpaCommission, underpaymentRatePct } from "./holderFloor";
@@ -114,6 +114,9 @@ function deathsAt(s: GameState, parcels: ParcelTable, m: number): { h: Holder; i
       const L = livesOf(s, h);
       const put = (m: number, i: number) => { const a = at.get(m); if (a) a.push({ id: h.id, i }); else at.set(m, [{ id: h.id, i }]); };
       L.principals.forEach((p, i) => { if (p.diedM > L.anchorM) put(p.diedM, i); });
+      // a couple's divorce (8.21), while both live (i = -5)
+      const dm = divorceMOf(s, h, L);
+      if (dm !== null && dm > L.anchorM) put(dm, -5);
       // a managing owner's retirement (8.19), while alive (i = -10 - j)
       if (selfManaged(s, h)) for (const j of managers(L)) {
         const rm = retireMOf(s, h, L, j);
@@ -177,7 +180,7 @@ export function stepUp(s: GameState, parcels: ParcelTable, h: Holder, book: stri
 
 export interface HolderEventListing {
   bbl: string;
-  reason: "estate" | "buyout" | "windup" | "trust";
+  reason: "estate" | "buyout" | "windup" | "trust" | "divorce";
   distress: boolean;
 }
 
@@ -215,6 +218,10 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
     }
     if (i <= -10) {
       out.push(...retires(s, parcels, h, book, L, -10 - i));
+      continue;
+    }
+    if (i === -5) {
+      out.push(...divorces(s, parcels, h, book, L));
       continue;
     }
     if (i < 0) {
@@ -484,6 +491,7 @@ function distribute(s: GameState, parcels: ParcelTable, h: Holder, book: string[
   };
   const turnOver = (people: LifePerson[], form: HolderForm) => {
     st.gen = gen;
+    delete st.left;   // a new generation: nobody in it has left (8.19, 8.21)
     st.people = people.map((p, j) => ({ ...p, role: j === 0 ? "head" as const : "partner" as const }));
     st.heirs = people.length ? foundHeirs(s, h.id, gen, s.month, people[0]) : [];
     st.anchorM = s.month;
@@ -612,7 +620,6 @@ function partnerLeaves(s: GameState, parcels: ParcelTable, h: Holder, book: stri
       return openEstate(s, parcels, h, book, p.diedM, "estate");
     }
   }
-  const c = streetSaleCost(1_000_000, s) / 1_000_000;
   const { V, D, cash } = navOf(s, parcels, h.id, book);
   const w = 1 / (others.length + 1);
   const payout = Math.max(0, w * (V - D + cash));
@@ -626,6 +633,44 @@ function partnerLeaves(s: GameState, parcels: ParcelTable, h: Holder, book: stri
   const payee = how === "death" ? "a late partner's estate" : "a retiring partner";
   // THE SURVIVORS' OWN BORROWING against the book, to their kind of money's leverage (raised outside this town's
   // books until 8.13 puts the desk rung on the ladder); the account then pays the rest when due.
+  const funded = fundBuyout(s, parcels, h, book, payout, ratePct, dueM, payee, "buyout", { V, D, cash });
+  if (funded.wound) {
+    s.news.unshift({ q: s.month, kind: "event", text: `${h.name} is being wound up: a partner has ${how === "death" ? "died" : "retired"} and the others cannot pay ${how === "death" ? "the estate" : "the share"} out of anything short of the whole book.` });
+    return funded.out;
+  }
+  const out = funded.out;
+  if (others.length === 1) {
+    // DOWN TO ONE PARTNER: a sole holder now, on that partner's own life
+    st.gen += 1;
+    delete st.left;   // a new generation: nobody in it has left (8.19, 8.21)
+    st.people = [{ ...others[0], role: "head" }];
+    st.heirs = foundHeirs(s, h.id, st.gen, s.month, others[0]);
+    st.anchorM = s.month;
+    st.form = "family";
+  }
+  s.news.unshift({
+    q: s.month, kind: "event",
+    text: `${h.name}: a partner has ${how === "death" ? "died, and the survivors are buying the estate out" : "retired, and the others are buying the share out"}${out.length ? ` — ${out.length === 1 ? "one building goes" : `${out.length} buildings go`} to market to pay for it` : ""}.`,
+  });
+  return out;
+}
+
+/**
+ * A BUYOUT OWED ON A DATE, FUNDED (8.11, 8.19, 8.21): the payers' own
+ * borrowing against the book to their kind of money's leverage (raised
+ * outside this town's books), then the account when due; what neither
+ * covers is met by the least-cost sales — the deeds whose sale gives up
+ * least of what keeping them is worth ((K − S)/S on the holder's own
+ * money) — until their net funds the gap; nothing short of the whole book
+ * winds it up (every deed listed, reason "windup", or the event's own).
+ */
+function fundBuyout(
+  s: GameState, parcels: ParcelTable, h: Holder, book: string[], payout: number, ratePct: number, dueM: number, to: string,
+  reason: "buyout" | "divorce", nav: { V: number; D: number; cash: number },
+): { out: HolderEventListing[]; wound: boolean } {
+  const st = lifeState(s, h.id);
+  const { V, D, cash } = nav;
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
   const row = capitalRow("private_operator");
   const ltv = row.ltv[0] + (row.ltv[2] - row.ltv[0]) * founding(s, `hmind:${h.id}`, "ltv");
   const capacity = Math.max(0, ltv * V - D);
@@ -633,13 +678,11 @@ function partnerLeaves(s: GameState, parcels: ParcelTable, h: Holder, book: stri
   const owed = payout - fromOutside;
   const out: HolderEventListing[] = [];
   if (owed > 0) {
-    (st.needs ??= []).push({ dueM, usd: Math.round(owed), ratePct, sinceM: s.month, what: "buyout", to: payee });
+    (st.needs ??= []).push({ dueM, usd: Math.round(owed), ratePct, sinceM: s.month, what: "buyout", to });
     const cf = s.holderCfads?.[h.id];
     if (cf) cf.cap += Math.round(owed);
     const gap = owed - cash;
     if (gap > 0) {
-      // LEAST-COST SALES: the deeds whose sale gives up least of what keeping them is worth ((K − S)/S, on the
-      // partnership's own money), until their net funds the gap; nothing short of the whole book: wind it up.
       const deeds = book.map((bbl) => {
         const rec = resolveRec(parcels, s, bbl);
         const Vd = rec ? deedValueNow(s, rec, bbl) : 0;
@@ -652,29 +695,50 @@ function partnerLeaves(s: GameState, parcels: ParcelTable, h: Holder, book: stri
       let net = 0;
       for (const d of deeds) {
         if (net >= gap) break;
-        out.push({ bbl: d.bbl, reason: "buyout", distress: false });
+        out.push({ bbl: d.bbl, reason, distress: false });
         net += Math.max(0, d.S - d.debt);
       }
       if (net < gap || out.length === book.length) {
-        s.news.unshift({ q: s.month, kind: "event", text: `${h.name} is being wound up: a partner has ${how === "death" ? "died" : "retired"} and the others cannot pay ${how === "death" ? "the estate" : "the share"} out of anything short of the whole book.` });
         (s.holderExit ??= {})[h.id] = s.month;
-        return book.map((bbl) => ({ bbl, reason: "windup" as const, distress: true }));
+        return { out: book.map((bbl) => ({ bbl, reason: reason === "buyout" ? "windup" as const : reason, distress: true })), wound: true };
       }
     }
   }
-  if (others.length === 1) {
-    // DOWN TO ONE PARTNER: a sole holder now, on that partner's own life
-    st.gen += 1;
-    st.people = [{ ...others[0], role: "head" }];
-    st.heirs = foundHeirs(s, h.id, st.gen, s.month, others[0]);
-    st.anchorM = s.month;
-    st.form = "family";
-  }
+  return { out, wound: false };
+}
+
+/**
+ * A DIVORCE (step 8 8.21, design D21), on the couple's founded clock
+ * (holderLife.ts divorceMOf). The book is marital property and is divided
+ * equitably [S: NY DRL §236(B)(5)]; half is the courts' usual division of a
+ * long marriage's property [K]. The head, who runs the book, keeps it and
+ * pays the spouse her half of its equity at the judgment, with the legal
+ * rate on what waits [S: CPLR 5004, 9%] — a transfer between spouses incident
+ * to a divorce recognises no gain and carries the basis over [S: §1041] —
+ * from borrowing against the book, then the account, else by the least-cost
+ * sales (reason "divorce"), else by selling the whole book. The spouse
+ * leaves the holding; the head reviews what is left.
+ */
+function divorces(s: GameState, parcels: ParcelTable, h: Holder, book: string[], L: ReturnType<typeof livesOf>): HolderEventListing[] {
+  const hi = L.principals.findIndex((p) => p.role === "head");
+  const si = L.principals.findIndex((p) => p.role === "spouse");
+  if (hi < 0 || si < 0 || !aliveAt(L.principals[hi], s.month) || !aliveAt(L.principals[si], s.month)) return [];
+  const st = lifeState(s, h.id);
+  if (!applyOnce(st, `v${L.gen}`)) return [];
+  (st.left ??= []).push(si);
+  st.reviewM = s.month;
+  st.reviewWhy = "divorce";
+  const nav = navOf(s, parcels, h.id, book);
+  const payout = Math.max(0, 0.5 * (nav.V - nav.D + nav.cash));
+  const funded = fundBuyout(s, parcels, h, book, payout, LEGAL_RATE_PCT, s.month, "a former spouse", "divorce", nav);
+  st.divorce = { m: s.month, how: funded.out.length ? "sale" : "buyout" };
   s.news.unshift({
     q: s.month, kind: "event",
-    text: `${h.name}: a partner has ${how === "death" ? "died, and the survivors are buying the estate out" : "retired, and the others are buying the share out"}${out.length ? ` — ${out.length === 1 ? "one building goes" : `${out.length} buildings go`} to market to pay for it` : ""}.`,
+    text: funded.wound
+      ? `${h.name}: a divorce settlement cannot be paid out of anything short of the whole book, and it is all going to market.`
+      : `${h.name}: a divorce, and the family is buying the spouse's half out${funded.out.length ? ` — ${funded.out.length === 1 ? "one building goes" : `${funded.out.length} buildings go`} to market to pay for it` : ""}.`,
   });
-  return out;
+  return funded.out;
 }
 
 /**

@@ -90,6 +90,13 @@ const BUILDER_FEMALE = 0.09;
  * wage earners, a median near 67-68 and a long tail past 75].
  */
 const RETIRE_AGE: [number, number, number][] = [[55, 62, 0.17], [62, 66, 0.25], [66, 70, 0.24], [70, 75, 0.18], [75, 85, 0.16]];
+/**
+ * Divorces a year per married woman, by her age [S~: ACS 2022 one-year
+ * estimates via NCFMR (Bowling Green), refined divorce rate by age — about
+ * 34, 21, 17, 14, 9 and 4 per 1,000 married women under 25, 25-34, 35-44,
+ * 45-54, 55-64 and 65 and over; the overall 14.6]. Rows: [age below, rate].
+ */
+const DIVORCE_RATE: [number, number][] = [[25, 0.034], [35, 0.021], [45, 0.017], [55, 0.014], [65, 0.009], [Infinity, 0.004]];
 /** Letters testamentary issue about three months after a death [S~: NY Surrogate's Court practice]. */
 export const LETTERS_M = 3;
 /** Distribution waits seven months after letters for creditors [S: SCPA 1802]. */
@@ -490,7 +497,9 @@ export function lockSlices(s: GameState, h: Holder): LockSlice[] {
   if (h.kind === "institution" || h.kind === "lender" || h.kind === "estate") return [];
   const L = livesOf(s, h);
   const lifeOf = (p: LifePerson): Life => ({ age: Math.max(0, (s.month - p.bornM) / 12), sex: p.sex });
-  const alive = L.principals.filter((p) => p.diedM > s.month && p.bornM <= s.month);
+  // a partner bought out at retirement or a spouse at a divorce (8.19, 8.21) holds none of it
+  const gone = new Set(s.holderLife?.[h.id]?.left ?? []);
+  const alive = L.principals.filter((p, j) => !gone.has(j) && p.diedM > s.month && p.bornM <= s.month);
   const couple = alive.length === 2 && alive.some((p) => p.role === "head") && alive.some((p) => p.role === "spouse");
   if (couple) {
     const lives = alive.map(lifeOf);
@@ -575,6 +584,37 @@ export function selfManagementPV(s: GameState, h: Holder, mgmtYr: number, r: num
   if (end === null || end <= s.month) return 0;
   const T = (end - s.month) / 12;
   return r > 1e-9 ? mgmtYr * (1 - Math.exp(-r * T)) / r : mgmtYr * T;
+}
+
+// ------------------------------------------------------------- divorce
+
+/**
+ * THE MONTH A COUPLE ON THE REGISTER DIVORCES, or null (step 8 8.21, design
+ * D21): the wife's age-specific divorce hazard (DIVORCE_RATE) from the
+ * anchor, read against one founded uniform as an exponential clock —
+ * the first month the hazard accumulated since the anchor reaches −ln(1 − u)
+ * [D: inverse of a piecewise-constant hazard] — and only while both live.
+ * The marriage's duration is not on the record; age carries it [S~].
+ */
+export function divorceMOf(s: GameState, h: Holder, L: HolderLives): number | null {
+  if (L.form !== "family" && L.form !== "developer") return null;
+  const head = L.principals.find((p) => p.role === "head");
+  const wife = L.principals.find((p) => p.role === "spouse");
+  if (!head || !wife) return null;
+  const end = Math.min(head.diedM, wife.diedM);
+  let need = -Math.log(Math.max(1e-12, 1 - fd(s, h.id, `g${L.gen}:divorce`)));
+  let m = L.anchorM;
+  for (const [below, rate] of DIVORCE_RATE) {
+    const bandEnd = Number.isFinite(below) ? wife.bornM + 12 * below : end;
+    if (bandEnd <= m) continue;
+    const to = Math.min(bandEnd, end);
+    const H = rate * (to - m) / 12;
+    if (need <= H) return m + Math.max(1, Math.ceil(12 * need / rate));
+    need -= H;
+    m = to;
+    if (m >= end) break;
+  }
+  return null;
 }
 
 // ------------------------------------------------------------- the situation

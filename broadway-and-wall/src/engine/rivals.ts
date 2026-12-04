@@ -29,7 +29,7 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { capitalRow, ensureMinds, founding, mindOf, sourceOf, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
+import { capitalRow, ensureMinds, founding, mindOf, retireAndLog, sourceOf, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
@@ -972,7 +972,7 @@ export function transferDeed(s: GameState, bbl: string, to: Rival, price: number
   // (takeprivate.ts, a deed in the last twelve months), a thesis read as
   // having bought (strategy.ts boughtSince), a fund-life or hold-period sale
   // clock restarted, a retiring family read as still buying
-  // (tickRivalRetirements). The deal log already left these out (`deal`);
+  // (corporate.ts succession). The deal log already left these out (`deal`);
   // the clock now agrees. A deed the old owner never dated carries the date
   // its hold clock read (the firm's founding, as every reader falls back).
   (to.heldSince ??= {})[bbl] = since ?? s.month;
@@ -2892,33 +2892,32 @@ export function tickRivalConversions(s: GameState, parcels: ParcelTable) {
 }
 
 /**
- * THE FAMILY KEEPS THE BUILDINGS (COMPETITORS_PLAN.md §5a, the bridge). An
- * old, patient, lightly-levered firm that has stopped buying is a family
- * office in all but name. Some of them stop pretending: the firm is wound up,
- * the paper is paid off out of its own cash, and the deeds stay with the
- * family — a holder now, with a name everybody knows, that sells on life
- * events and never bids again. This keeps the register alive across a
- * century; without it the private stock only ever shrinks into the firms.
+ * THE FAMILY KEEPS THE BUILDINGS (COMPETITORS_PLAN.md §5a, the bridge). A
+ * family, private operator or holding developer whose founders have all
+ * retired, and whose heirs will not carry the business on (corporate.ts
+ * succession, the heirs' case), can stop being a firm and keep the
+ * buildings: the firm is wound up, the paper is paid off out of its own
+ * cash, and the deeds stay with the family — a holder now, with a name
+ * everybody knows, that sells on life events and never bids again. This
+ * keeps the register alive across a century; without it the private stock
+ * only ever shrinks into the firms.
  *
- * Gates, all of them facts about the firm: twenty years old, a sheet that
- * holds (90+) at low capacity (35 or under), nothing bought in ten years,
- * no live job, no arrears, and cash enough to clear every dollar it owes.
- * Once a year. It was a hashed one-in-seven on top of those (2026-11-10): a
- * firm in that position has nothing left to do as a firm — no buying, no
- * building, no debt it cannot clear — so it winds up the first year it is
- * there, on its own books rather than a die.
+ * It can only when it owes nothing it cannot clear: no live job, no arrears,
+ * nothing listed, and cash enough for every dollar it owes (`canRetireInKind`).
+ * It used to be a September sweep over the firm's sheet (hold 90+, capacity
+ * 35 or under, twenty years old, nothing bought in ten); since competitor
+ * rebuild step 9.10 the event is the people's (the succession case), and the
+ * sheet is not read. Returns false when it cannot.
  */
-export function tickRivalRetirements(s: GameState, _parcels: ParcelTable) {
-  if (s.month % 12 !== 9) return;
-  for (const r of livingRivals(s)) {
-    const sh = r.sheet;
-    if (!sh || r.stressMs || !r.bbls.length) continue;
-    if (sh.hold < 90 || sh.capacity > 35 || s.month - (r.bornM ?? 0) < 240) continue;
-    const lastBuy = Math.max(-1, ...Object.values(r.heldSince ?? {}));
-    if (s.month - lastBuy < 120) continue;
-    if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) continue;
-    if (r.debt > r.cash) continue;
-    if (s.listings.some((l) => l.sellerId === r.id)) continue;
+export function canRetireInKind(s: GameState, r: Rival): boolean {
+  if (r.failedM !== undefined || r.stressMs || !r.bbls.length) return false;
+  if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return false;
+  if (r.debt > r.cash) return false;
+  return !s.listings.some((l) => l.sellerId === r.id);
+}
+export function retireInKind(s: GameState, r: Rival): boolean {
+  if (!canRetireInKind(s, r)) return false;
+  {
     const id = `x${r.id}`;
     const base = r.name.replace(/\s+(Co\.|Partners|Holdings|Capital|Group|Realty|Trust|Investments|Estate Co\.|Property Co\.|Development Co\.)$/i, "");
     const holder = {
@@ -2956,6 +2955,7 @@ export function tickRivalRetirements(s: GameState, _parcels: ParcelTable) {
         + `a long-term holder that no longer bids.`,
     });
   }
+  return true;
 }
 
 /** Deeds this firm took in the last twelve months — the capacity test. */
@@ -4284,6 +4284,9 @@ function closeSponsorFund(s: GameState, r: Rival, equity: number, target: number
   // THE RECORD'S FUND ROW (step 9 §2.2): where the next fund's window and
   // level start, and its place in the sequence the LPs read the slope at.
   if (r.record) r.record.fund = { m: s.month, idx: r.record.idx, poolCap, ids, n: (r.record.fund?.n ?? r.funds - 1) + 1 };
+  // a close is when the LPs read the key-person clause: a principal past
+  // RETIRE_AGE goes now, and a lead's going restarts the sequence (step 9.10)
+  retireAndLog(s, r);
   milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
   logFirm(s, r, "event", `Closed Fund ${r.funds} at ${money(equity)}, ${Math.round(100 * equity / target)}% of its ${money(target)} target`);
   s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });

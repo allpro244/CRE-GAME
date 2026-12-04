@@ -154,7 +154,7 @@ export function poolGrowth(s: GameState, r: Rival): number {
   return f.ids.reduce((t, id) => t + Math.max(0, cap[id] ?? 0), 0) / f.poolCap;
 }
 
-/** A SUCCESSOR FUND'S SIZE over the last one: max(0, P + b_n · (r − r̄)), n the funds the firm has run (until 9.10's key-person resets, r.funds). */
+/** A SUCCESSOR FUND'S SIZE over the last one: max(0, P + b_n · (r − r̄)), n the funds the current lead has run (reset at a key-person event, firmMind.ts retirePrincipals; r.funds before the record). */
 export function successorMultiple(s: GameState, r: Rival): number {
   const n = r.record?.fund?.n ?? r.funds ?? 1;
   const { own, street } = recordAndStreet(s, r);

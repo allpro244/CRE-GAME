@@ -46,7 +46,7 @@ import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, conveyForeclosed, landFundBid, forgetRivalViews } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView, forgetPursuits } from "./propmarket";
 import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
@@ -914,7 +914,6 @@ function tickMonth(
   tickRivalAssembly(s, parcels, adjacency);
   tickRivalTakeovers(s, parcels);
   tickRivalConversions(s, parcels);
-  tickRivalRetirements(s, parcels);
   tickCorporate(s, parcels);
   tickOffMarketCalls(s, parcels); // and their desks ring the owners who have not listed
   // The mortgage record reconciles against the street the moment the street

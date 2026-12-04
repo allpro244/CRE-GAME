@@ -74,7 +74,7 @@ export interface FirmRecord {
    * close): its month, the index then, the pools it closed on and their
    * year's money then (the next fund's level, fundSize.ts poolGrowth), and
    * its place in the funds the current principals have run (the fund-growth
-   * law's sequence number; until 9.10's key-person resets, the firm's funds).
+   * law's sequence number, back to 1 when the lead leaves: firmMind.ts retirePrincipals, step 9.10).
    */
   fund?: { m: number; idx: number; poolCap: number; ids: ("local" | "family" | "endowment" | "pension")[]; n: number };
 }

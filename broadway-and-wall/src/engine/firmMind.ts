@@ -26,6 +26,8 @@
 import type { BuiltClass, GameState, Rival, RivalStyle } from "./types";
 import { START_YEAR } from "./types";
 import { hash01 } from "./competitorTraits";
+import { normCdf } from "./negotiation";
+import { logFirm } from "./firmLog";
 
 // ------------------------------------------------------------------- types
 
@@ -92,6 +94,27 @@ export interface Person {
  * (corporate.ts). Shared with step 8's people.
  */
 export const RETIRE_AGE = 67;
+
+/**
+ * HOW OLD A FOUNDER IS (competitor rebuild step 9.10): the age at founding of
+ * the people who start US firms with employees, mean 41.9 [S: Azoulay, Jones,
+ * Kim & Miranda 2020, "Age and High-Growth Entrepreneurship", AER: Insights
+ * 2(1), the headline mean over 2.7 million founders, 2007-2014; the design's
+ * New York row, 41.4, was not verified and the national figure is used], with
+ * a spread of 11.6 years [S~: the design's reading of the same paper's age
+ * distribution, not verified here]. A normal law truncated below at 21, the
+ * youngest a principal of a firm that raises or borrows is taken to be
+ * [K: the age of majority plus a first job; the truncation cuts 3.6% of the
+ * law's mass and lifts its mean to 42.85], by inverse CDF from one founding draw [M].
+ */
+export const AGE_MEAN = 41.9;
+export const AGE_SD = 11.6;
+const AGE_MIN = 21;
+/** A founder's age at founding from a uniform u in [0, 1) (inverse CDF of the truncated law) [M]. */
+export function foundingAge(u: number): number {
+  const lo = normCdf((AGE_MIN - AGE_MEAN) / AGE_SD);
+  return AGE_MEAN + AGE_SD * z(lo + u * (1 - lo));
+}
 
 export interface FirmMind {
   v: 1;
@@ -499,6 +522,11 @@ const FROM: Record<CapitalSource, string[]> = {
  */
 function principals(s: Pick<GameState, "seed" | "month">, r: Rival, c: CapitalSource, seatM?: number): Person[] {
   const yr = START_YEAR + Math.floor(Math.max(0, seatM ?? r.bornM ?? s.month) / 12);
+  // THE OPENING ROSTER was founded before the game: in a stationary
+  // population the time since a principal founded is uniform over the career
+  // they will have, so today's age is the founding age plus a uniform share
+  // of the years to RETIRE_AGE [D: step 9 §7.1].
+  const opening = seatM === undefined && (r.bornM ?? 0) <= 0;
   const out: Person[] = [];
   const founderSur = r.founder?.split(" ").slice(-1)[0];
   const heir = seatM !== undefined && c === "family_office";
@@ -506,10 +534,10 @@ function principals(s: Pick<GameState, "seed" | "month">, r: Rival, c: CapitalSo
     const u = (k: string) => founding(s, r.id, seatM === undefined ? `p${i}:${k}` : `seat${seatM}:p${i}:${k}`);
     const given = r.founder && i === 0 && seatM === undefined ? r.founder.split(" ")[0] : GIVEN[Math.floor(u("g") * GIVEN.length)];
     const sur = founderSur && i === 0 && (seatM === undefined || heir) ? founderSur : SURNAME[Math.floor(u("s") * SURNAME.length)];
-    // a principal in mid-career when they take the seat [K]. It was display
-    // only; with RETIRE_AGE it now sets when a firm's succession comes
-    // (corporate.ts), until step 9.10 puts a sourced founding-age law here.
-    const age = 38 + Math.floor(u("a") * 22);
+    // the founding-age law (foundingAge, step 9.10); a hire who takes a seat
+    // later is drawn from the same law under the seat's own key
+    const af = foundingAge(u("a"));
+    const age = Math.round(opening && af < RETIRE_AGE ? af + u("t") * (RETIRE_AGE - af) : af);
     const fr = FROM[c];
     out.push({
       name: `${given} ${sur}`, role: ROLES[c][i], born: yr - age, from: fr[Math.floor(u("f") * fr.length)],
@@ -521,6 +549,51 @@ function principals(s: Pick<GameState, "seed" | "month">, r: Rival, c: CapitalSo
 
 /** The team that takes over a firm's seats at its succession, this month (corporate.ts). No RNG. */
 export const successorTeam = (s: Pick<GameState, "seed" | "month">, r: Rival, c: CapitalSource): Person[] => principals(s, r, c, s.month);
+
+/**
+ * RETIREMENTS (competitor rebuild step 9.10), each January and at each fund
+ * close: every principal who has reached RETIRE_AGE leaves. The second
+ * principal steps up to a departed lead's seat (and role); a hire fills each
+ * empty seat, drawn under the seat's own key this month (no RNG). When the
+ * lead leaves, the fund-growth law's sequence starts again: the next close is
+ * the new lead's first (`record.fund.n` = 1) [S: key-person clauses in LPAs;
+ * Chung, Sensoy, Stern & Weisbach 2012 count n under the same team]. Returns
+ * the people who left and whether the lead was one of them. Mutates the mind.
+ */
+export function retirePrincipals(s: Pick<GameState, "seed" | "month">, r: Rival): { left: Person[]; leadLeft: boolean } {
+  const m = (r.mind ??= foundMind(s, r));
+  const yr = START_YEAR + Math.floor(s.month / 12);
+  const left = m.people.filter((p) => yr - p.born >= RETIRE_AGE);
+  if (!left.length) return { left, leadLeft: false };
+  const leadLeft = !!m.people[0] && left.includes(m.people[0]);
+  const stay = m.people.filter((p) => !left.includes(p));
+  const hires = successorTeam(s, r, m.capital);
+  const people: Person[] = [];
+  for (let i = 0; i < Math.max(2, m.people.length); i++) {
+    const p = stay[i];
+    people.push(p ? (p.role === ROLES[m.capital][i] || !ROLES[m.capital][i] ? p : { ...p, role: ROLES[m.capital][i] }) : hires[i] ?? hires[hires.length - 1]);
+  }
+  r.mind = { ...m, people };
+  if (leadLeft && r.record?.fund) r.record.fund.n = 1;
+  return { left, leadLeft };
+}
+
+/**
+ * THIS YEAR'S RETIREMENTS AT ONE FIRM (step 9.10): who left, who stepped up,
+ * who was hired, written to its log; and the fund-growth law's sequence
+ * restarted when the lead left (firmMind.ts retirePrincipals).
+ */
+export function retireAndLog(s: GameState, r: Rival): void {
+  const before = (r.mind ??= foundMind(s, r)).people[0]?.name;
+  const { left, leadLeft } = retirePrincipals(s, r);
+  if (!left.length) return;
+  const now = r.mind!.people;
+  const names = left.map((p) => p.name).join(" and ");
+  const text = `${names} retired in ${START_YEAR + Math.floor(s.month / 12)}`
+    + (leadLeft && now[0] && now[0].name !== before ? `; ${now[0].name} now leads the firm` : "")
+    + (now.some((p) => p.joinedM === s.month) ? `; hired ${now.filter((p) => p.joinedM === s.month).map((p) => p.name).join(" and ")}` : "");
+  logFirm(s, r, "event", text);
+}
 
 // ----------------------------------------------------------------- reading
 

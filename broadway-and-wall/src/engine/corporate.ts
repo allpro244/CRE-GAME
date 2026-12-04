@@ -34,9 +34,9 @@ import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { chungSlope, excessOf, poolGrowth } from "./fundSize";
 import { closeRecord, navOf, noteFlow, openRecord } from "./firmRecord";
-import { RETIRE_AGE, foundMind, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
+import { RETIRE_AGE, foundMind, retireAndLog, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
-import { bookOf, eqOf, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
+import { bookOf, eqOf, livingRivals, markRival, paramsOf, retireInKind, transferDeed } from "./rivals";
 import { assumeBook, syncDebt } from "./rivalDebt";
 import { firmLimit } from "./plans";
 import { drawRivalRaise, poolLeft } from "./investors";
@@ -156,17 +156,27 @@ const pathOf = (r: Rival): Path => (familyFirm(r) ? "heirs" : PATH[sourceOf(r)])
  */
 export function foundersGone(s: GameState, r: Rival): boolean {
   const m = mind(s, r);
-  const gen = r.genM ?? m.foundedM;
+  return foundersGoneOf(s, m, r.genM ?? m.foundedM);
+}
+/** Every seat's holder joined after `gen` or has reached RETIRE_AGE (`anyAge`: every seat's holder has reached it, whenever they joined). */
+function foundersGoneOf(s: GameState, m: FirmMind, gen: number, anyAge = false): boolean {
   const yr = year(s);
-  return m.people.every((p) => (p.joinedM ?? m.foundedM) > gen || yr - p.born >= RETIRE_AGE);
+  return m.people.every((p) => (!anyAge && (p.joinedM ?? m.foundedM) > gen) || yr - p.born >= RETIRE_AGE);
 }
 
-/** New people take the seats: the firm's next generation. */
+
+
+/**
+ * The people in the seats now become the firm's next generation: the
+ * retirements (retirePrincipals, step 9.10) have already promoted the
+ * survivors and filled every seat with a hire. A firm with nobody in its
+ * seats (a save older than the retirements) takes a new team.
+ */
 function handOver(s: GameState, r: Rival, path: Path) {
   const m = mind(s, r);
-  r.mind = { ...m, people: successorTeam(s, r, m.capital) };
+  if (!m.people.length || foundersGoneOf(s, m, r.genM ?? m.foundedM, true)) r.mind = { ...m, people: successorTeam(s, r, m.capital) };
   r.genM = s.month;
-  const lead = r.mind.people[0]?.name ?? "a new team";
+  const lead = mind(s, r).people[0]?.name ?? "a new team";
   const text = path === "heirs" ? `A new generation took over in ${year(s)}, led by ${lead}`
     : path === "sponsor" ? `The founders retired in ${year(s)}; ${lead} and the next partners carry the firm on`
       : `New leadership in ${year(s)}: ${lead}`;
@@ -323,7 +333,13 @@ export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
     // that has none to read), and sell up one that did not.
     const own = tenYearReturn(s, r), street = streetTenYearReturn(s);
     if (own === undefined || street === undefined || own >= street) return handOver(s, r, path);
-    // over four years: today's heirs rule, kept until step 6.22's sellByM [K]
+    // The heirs will not run it. A family that owes nothing it cannot clear
+    // keeps the buildings and stops being a firm (rivals.ts retireInKind):
+    // what most families do with property they do not want to manage is hold
+    // it through a family holding company, not sell it [K]. Otherwise it
+    // sells up over four years: today's heirs rule, kept until step 6.22's
+    // sellByM [K].
+    if (retireInKind(s, r)) return;
     runOff(s, r, "heirs selling", s.month + 48);
     const text = `The heirs decided to sell, in ${year(s)}`;
     ((r.lessons ??= []).push({ y: year(s), text }), logFirm(s, r, "event", text));
@@ -357,5 +373,8 @@ export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
  */
 export function tickCorporate(s: GameState, parcels: ParcelTable) {
   if (s.month % 12 !== 0 || !s.rivals?.length) return;
-  for (const r of livingRivals(s)) if (r.runOffM === undefined && foundersGone(s, r)) succession(s, parcels, r);
+  for (const r of livingRivals(s)) {
+    retireAndLog(s, r);
+    if (r.runOffM === undefined && foundersGone(s, r)) succession(s, parcels, r);
+  }
 }

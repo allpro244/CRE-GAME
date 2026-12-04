@@ -132,18 +132,17 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   }
 }
 {
-  // THE BRIDGE: an old, unlevered family firm that has stopped buying.
+  // THE BRIDGE: an unlevered family firm whose heirs will not run it
+  // (step 9.10: the event is the people's, corporate.ts succession).
   let g = E.newGame(12007, parcels);
   const fam = g.rivals.find((r) => r.bbls.length >= 2);
   E.seatProfile(g, fam, E.PROFILE_OF.dynasty);
-  fam.sheet.hold = 96; fam.sheet.capacity = 20;
-  fam.bornM = -400; fam.debt = 0; fam.cash = 1_000_000; fam.stressMs = 0;
-  fam.heldSince = Object.fromEntries(fam.bbls.map((b) => [b, -200]));
+  fam.debt = 0; fam.cash = 1_000_000; fam.stressMs = 0;
+  g.listings = g.listings.filter((l) => l.sellerId !== fam.id);
+  g.cityJobs = (g.cityJobs ?? []).filter((j) => j.firmId !== fam.id);
   const deeds = [...fam.bbls];
-  for (let y = 0; y < 60 && fam.failedM === undefined; y++) {
-    g.month = 9 + 12 * y;
-    E.tickRivalRetirements(g, parcels);
-  }
+  ok("a firm that owes nothing it cannot clear can retire in kind", E.canRetireInKind(g, fam));
+  E.retireInKind(g, fam);
   ok("an old family firm can wind up into a holder", fam.retiredM !== undefined);
   if (fam.retiredM !== undefined) {
     const h = E.holderOf(g, parcels, deeds[0]);

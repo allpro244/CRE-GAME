@@ -39,6 +39,7 @@ decides who hears of what first.
 16. Speed, saves and risks
 17. The owner's decisions on record
 18. Step 7 (building) handoff
+19. Step 10 (remove the old), as built
 
 ---
 
@@ -470,7 +471,7 @@ best firm offer this month $8.4M."*
 | **7 · Building** | the anonymous builder trade and `developerLook` become firms' development plans; how many builders there are and how often they look follows their own businesses (capacity, money, pipeline), not one look per firm per month | apartments under construction back inside real ranges (~2-5% of the stock, more only in a genuine shortage); starts and supply cycles re-measured |
 | **8 · Holders decide** | §10 holders' own selling, refinancing, renovating from their situations; the exit hazard removed | exits follow situations; the tape's supply measured |
 | **9 · Learning and selection** | §8: beliefs and edges move with the record; memory of counterparties; selection through fundraising and failure | firms' realised returns spread; survivors outperform over a century |
-| **10 · Remove the old** | everything in §12; saves migrated (a firm becomes the nearest mandate its book and financing imply) | nothing reads a sheet, a style or a kind table |
+| **10 · Remove the old** | everything in §12; saves migrated (a firm becomes the nearest mandate its book and financing imply) | done 2026-12-04 (§19): `tools/old-readers.mjs --check` reads 0 outside the allow list; `competitorTraits.ts`, `competitorReads.ts` and `strategy.ts` are deleted |
 
 Every engine step: the five 50-year towns (`tools/rent-collapse.mjs`),
 `conserve` (seven seeds in parallel), `money-audit`, CI's smoke (including
@@ -599,3 +600,102 @@ interagency construction-concentration test (lenders); region and mainland
 supply; the old builder register and `Builder.prof` (step 10 save migration).
 The mechanism audit stands at coins 23 / draws 199 / unsourced 240 / ledger 4
 (the design's target was 23 / 198 / 238 / 4).
+
+---
+
+## 19. Step 10 (remove the old), as built (2026-12-04)
+
+Step 10 is built (design `step10-final`, PRs 10.00-10.27, one commit each).
+No firm reads a 1-100 sheet, a style table, a cast profile, a yearly thesis,
+a feud, a grudge score, a hidden backer or a kind-of-seller table any more.
+Every firm is founded from its kind of money (`foundMind(capital, facts)`)
+and decides from its mind, its book and the loan book. The files
+`competitorTraits.ts`, `competitorReads.ts` and `strategy.ts` are deleted.
+
+| PR | what |
+|---|---|
+| 10.00 | `tools/old-readers.mjs` (the ratchet, in the CI smoke) with its allow list of recorded false positives; perf-identical `OMIT=`; `test/sheet-builder.mjs`. S0 measured |
+| 10.01-10.02 | dead firm-margin code and the never-sells-to-you clause deleted (bit-identical); `hash01` to `hash.ts`, the valuation error to `beliefs.ts` |
+| 10.03 | mind v2; `migrateFirmMinds` re-papers an old mind only where a hard fact of its record contradicts it (RNG-free, idempotent, a career line) |
+| 10.04 | the card, the street and owner tables, the parcel line and the palette read the mind |
+| 10.05 | the guards read `builderProf`; what a firm builds is its mandate's box |
+| 10.06 | firm loans amortise on their own product's schedule (AMORT_SHARE gone) |
+| 10.07, 10.08a, 10.17a | recall, syndication and "is an investor vehicle" from how the firm's money is pooled (CAPITAL `pool`, [D]) |
+| 10.08b | the hold clock is the mandate's planned hold; the own-book review decides the sale |
+| 10.09 | the ticket from the team (TICKET_PCT, minTicket gone) |
+| 10.10 | market appetite is the street's dry powder over its expanding median (NEUTRAL_APPETITE gone) |
+| 10.11a-b | the valuation age is the age of the firm's own mark; the firm branch of `approachOwner` |
+| 10.12a-b | a take-private asks the book's keep value plus its cash; a raider is a firm whose mandate and numbers buy the company |
+| 10.13a-c | land banking, the bidder's inputs and the off-market approach read the mandate |
+| 10.14a-b | a builder's outlook is its mind's; whether and what it builds is its mandate's (BUILD_APPETITE, BUILD_LTC_CAP, OWN_MONEY_LTC gone) |
+| 10.15-10.16 | note buyers through one pick; private credit from the cheapest willing lender at its own rate |
+| 10.17b-c | retirement in kind, build-to-suit, the keenest buyer and the opening deal picks from the mandate's box |
+| 10.18a-c | no feuds, no grudge score, no hidden backer; a firm's coupon is its loan's |
+| 10.19a-b | a firm's ask is its own number; the holdout's price is the assembler's assemblage gain |
+| 10.20 | leasing weight and capacity from the edge and the team (CARE gone; the firm's leasing spend kept) |
+| 10.21-10.22 | mergers by box; platform sales by gain from trade |
+| 10.23 | no successions (firm principals have no age; ECONOMY.md "NO AGE") |
+| 10.24a-b | heirs keep as a family office only when they can carry it, else a value-add partnership; the seller-kind tables go and the desk reads the seller's clock |
+| 10.25 | firms are founded from their kind of money; `seatProfile`, `castProfile`, `entryProfile`, the foreign profile hash and the opening sheet-leverage lift are gone |
+| 10.26 | the old types, files and Rival fields are deleted; `migrateFirmsOnly` strips them from old saves (lessons become career, the take-private record style becomes capital); the tests and tools are ported |
+| 10.27 | this record; the final audit baselines; perf-identical re-saved |
+
+**Final counts against S0** (S0 = the merged main 3e5e7a8 before 10.00):
+
+| measure | S0 | step 10 | change | design expected |
+|---|---|---|---|---|
+| mechanism-audit coins | 23 | 13 | −10 | −4 / −5 |
+| draws | 232 | 156 | −76 | about −12 |
+| unsourced | 248 | 213 | −35 | about −17 |
+| ledger | 4 | 4 | 0 | 0 |
+| old readers (`tools/old-readers.mjs`) | 950 in 73 files | 0 in 0 files | −950 | 0 |
+
+The falls are larger than the design expected because steps 5-9 merged into
+the same base and the merged step-10 branches removed whole decision paths
+(successions, feuds, backers, casting), not one line each. The audit's
+`MECHANISM_BASELINE.json` and `tools/old-readers.baseline.json`
+hold these numbers; `--check` in the CI smoke keeps them from rising.
+
+**Month time against S0** (`tools/perf-identical.mjs`, 36 months, seeds
+550991 and 12007, the reference city, one machine, run back to back):
+median 878 ms → 1,173-1,175 ms a month (+34%), mean 921 → 1,164-1,195 ms
+(+26-30%), over the design's +15% budget. S0 here is main before step 10, so
+the delta also holds steps 5-9 merged into this branch after 10.00. A CPU
+profile of 12 months (seed 550991) names the gain: `ticketOf` → `minEquity` →
+`positionOf` → `readPosition` (10.09's ticket from the team) is about 4.7 s
+of 34 s, because the month's position memo (`POSITION`) is only opened at the
+month's close (`forgetRivalViews`), so every bid inside the tick reads each
+firm's position afresh; `reviewTape`, `billsOf`, `withRoomMemo`,
+`conveyedValue` / `markAsset` / `bookAppraisal` (conveyed deeds marked on
+the tape) and `tickOffTape` add most of the rest. The start is unchanged
+(about 10 s, `firstListings`). **Open:** a ticket memo that is still exact
+inside the tick (a firm's deployable equity keyed to its cash, line and book
+generation) is the first speed PR after step 10; until then the budget is
+not met. `tools/perf-identical.baseline.json` is re-saved on this head.
+
+**Money:** `test/money-audit.mjs` (2 seeds x 120 months): every balance moved by
+exactly the legs booked against it and every payment between agents netted
+(91,185 balance-months, 253,158 legs). `test/conserve.mjs` (seeds 11 and 22,
+240 months each): 480 months reconciled, nothing out of balance. The full
+seven-seed, fifty-year conserve is the lander's run.
+
+**Saves:** `migrateFirmsOnly` strips sheet, rules, quirks, profile, thesis,
+style, feud, backerUsedM and reads on every load; `migrateFirmMinds` re-papers
+a v1 mind only against hard facts. A save from this build loaded into an
+older build is unsupported (the old build crashes in `paramsOf`).
+
+**Decisions taken by realism (recorded in the PRs):** successions deleted
+(10.23; ECONOMY.md "NO AGE" governs firm principals); v1 minds re-papered
+only on hard facts (10.03); heirs as a family office or a value-add
+partnership by whether the estate can carry the book (10.24a); the firm's
+leasing spend kept until firms pay the player's commission schedule (10.20).
+
+**Left open (outside the done condition):**
+- leasing-cost parity: firms pay a modelled leasing spend, the player pays
+  commissions (PARITY_PLAN.md);
+- the stream keepers step 10 left (`void rng` where a removed draw stood,
+  e.g. the heir decision in `owners.ts`) hold firm-only seeds still; purging
+  them re-rolls every seed and waits for the next deliberate re-baseline;
+- the five 50-year towns and conserve over seven seeds for the whole of
+  step 10 are the lander's run (the build sessions ran the CI smoke and one
+  targeted test per PR).

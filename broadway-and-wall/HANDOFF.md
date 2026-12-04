@@ -185,6 +185,18 @@ another. Grep before you add another.
 
 ## 5. WHAT SHIPPED RECENTLY (last ten commits)
 
+- **The old firm is removed** (step 10 of the competitor rebuild, Dec 2026;
+  record in COMPETITORS_REBUILD_PLAN.md §19, economy in ECONOMY.md "NO
+  SHEETS, NO STYLES"). `competitorTraits.ts`, `competitorReads.ts` and
+  `strategy.ts` are deleted, and so are the Rival fields sheet, rules,
+  quirks, profile, thesis, style, feud, backerUsedM and reads. Firms are
+  founded from their kind of money (`foundMind`) and decide from the mind,
+  the book and the loan book. Traps: `tools/old-readers.mjs --check` (CI)
+  fails on any new read of an old name outside
+  `tools/old-readers.allow.json`; `migrateFirmsOnly` strips the old fields
+  on every load and `migrateFirmMinds` re-papers a v1 mind only on hard
+  facts; a new save in an old build is unsupported. Mechanism audit coins
+  13, draws 156, unsourced 213, ledger 4.
 - **Who owns the town, from the data** (step 2b of the competitor rebuild,
   Dec 2026; record in COMPETITORS_REBUILD_PLAN.md §9 "Step 2b, as built").
   The opening roster is no longer drawn. `composition.ts` holds the sourced

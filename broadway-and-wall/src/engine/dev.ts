@@ -5,8 +5,8 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState } from "./value";
-import type { ParcelTable } from "@/data/types";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, taxRate, taxBorneShare, noiYr, type LandMemoState } from "./value";
+import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, RivalStyle, UseMix } from "./types";
 import { hash01 } from "./competitorTraits";
@@ -29,7 +29,10 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, firmMargin, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed } from "./rivals";
+import { builderMargin } from "./plans";
+import { schemeUpkeep, type Upkeep } from "./propmarket";
+import { BUILD_MONTHS } from "./market";
 import { logFirm } from "./firmLog";
 import { spendable, fundableNow, fundAndBook, fundCashNeed } from "./credit";
 import { mixOf, districtLabel } from "./mix";
@@ -288,7 +291,9 @@ const BUILDER_SURNAMES = [
   "Lowenthal", "Moriarty", "Novak", "Orsini", "Pendleton", "Rourke", "Szabo", "Valentine",
 ];
 const BUILDER_FIRST = ["Ana", "Ben", "Carla", "Dev", "Elena", "Frank", "Grace", "Hugo", "Iris", "Jon", "Kai", "Lena", "Marco", "Nadia", "Omar", "Priya", "Ray", "Sofia", "Tom", "Vera"];
-const BUILDER_KIND = ["Development", "Builders", "Building Co.", "Development Group", "Construction", "Homes", "Properties", "& Partners"];
+// No "Homes": a builder here puts up offices, flats, shops and sheds, never a subdivision
+// (owner, 2026-12-02: "HOME BUILDER, key word Home, not apartment developer").
+const BUILDER_KIND = ["Development", "Builders", "Building Co.", "Development Group", "Construction", "Properties", "& Partners"];
 function builderName(s: GameState, n: number): { name: string; founder: string } {
   const used = new Set([...(s.builders ?? []).map((b) => b.name), ...(s.rivals ?? []).map((r) => r.name)]);
   for (let k = 0; k < 40; k++) {
@@ -624,6 +629,8 @@ export interface DevPlan {
   lenderNote?: string;
   /** A product scheme: its type, its site plan (parking and court land), and the tenants signed before the slab. */
   product?: { key: ProductKey; site: ProductSite; anchors: BtsCommitment[]; draw?: number };
+  /** What keeping the finished building costs beyond its tax (propmarket.ts schemeUpkeep): how a firm that keeps what it builds values it (plans.ts builderMargin). */
+  upkeep?: Upkeep;
 }
 
 /**
@@ -1011,6 +1018,8 @@ export function planDevelopment(
   const pf = developmentProForma(rec, s.econ, {
     use, floors, coverage, contract, spec, custom: customC, ltcWanted,
     quote: (mix, preReserve) => {
+      // a firm pricing a scheme for itself borrows on the market's terms, not on the player's standing with the desks
+      if (lender === MARKET_QUOTE) return marketConstructionQuote(s.econ, mix, preReserve);
       const cqs = constructionQuotes(s, mix, preReserve);
       return cqs.find((q) => q.lender === lender) ?? cqs.find((q) => q.lender === CONSTRUCTION_LENDER)!;
     },
@@ -1098,6 +1107,7 @@ export function planDevelopment(
     months, yieldOnCost, yieldOnCostExLand, exitCap: exitYieldPct, requiredYield, hurdleRatio, spec: clamp01(spec), bts, btsShare, lenderNote,
     rentable: pf.rentable,
     ...(pf.product ? { product: pf.product } : {}),
+    upkeep: schemeUpkeep(s.econ, pf.asBuilt, stabNoi, s.month),
   };
   // The second half of the NaN gate above. Bad inputs are one way to get a
   // plan full of nonsense; a divide by a zero lot, a mix that sums to nothing,
@@ -1178,10 +1188,14 @@ export function planAdaptiveReuse(
  * converter competitor calls it for its own (COMPETITORS_PLAN.md #9), so both
  * price a conversion on the same desk and the same exit.
  */
+/** planDevelopment's `lender` for a scheme priced on the market's construction terms (proforma.ts marketConstructionQuote) — a firm's, not the player's. */
+export const MARKET_QUOTE = "@market";
+
 export function planReuseAt(
   s: GameState, parcels: ParcelTable, bbl: string, opportunity: number,
   target: "multifamily" | "mixed" = "multifamily",
   customMix?: UseMix,
+  lender?: string,
 ): DevPlan | null {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec || !rec.bldgArea) return null;
@@ -1194,7 +1208,7 @@ export function planReuseAt(
   const planUse: DevUse = "mixed"; // custom programme must travel through devMix
   const base = planDevelopment(
     s, parcels, bbl, planUse, rec.floors, coverage, "gmp",
-    undefined, { mix: reuseMix, shell: true }, undefined, 0.5, opportunity,
+    undefined, { mix: reuseMix, shell: true }, lender, 0.5, opportunity,
   );
   if (!base) return null;
   // Reuse keeps structure and much of the envelope, but replaces interiors,
@@ -4313,13 +4327,24 @@ function replacementSearch(
  * (`drawDeveloper`: spec 0.5, 60% loan-to-cost, no tilt in outlook or
  * momentum, 2% of the class's stock in one building — the medians of the stated spreads there), at its own margin.
  */
+/** The margin this owner needs to rebuild on its own lot (plans.ts builderMargin): its building's class, its months to build, on the class's cap and the lot's tax. */
+function ownerBuildMargin(s: GameState, r: Rival, rec: ParcelRecord): number {
+  const k = rec.class as BuiltClass;
+  const [lo, hi] = BUILD_MONTHS[k] ?? [18, 24];
+  const tax = taxRate(s.econ) * taxBorneShare(rec);
+  return builderMargin(s, r, {
+    use: k, years: (lo + hi) / 2 / 12, exitYield: capForSpread(s.econ, k) + tax, tax,
+    upkeep: schemeUpkeep(s.econ, rec, noiYr(rec, s.econ, "good", true), s.month),
+  });
+}
+
 export function ownerRedevelopment(
   s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: NonNullable<ReturnType<typeof resolveRec>>,
 ): { use: BuiltClass; plan: DevPlan; h: number } | null {
   if (rec.class === "land" || !(rec.bldgArea > 0)) return null;
   const prof: DeveloperProfile = r.builderProf
     ? { ...r.builderProf, minDemand: 0 }
-    : { bar: (1 + firmMargin(r, s.month, capForSpread(s.econ, rec.class))) / (1 + DEV_MARGIN), minDemand: 0, spec: 0.5, maxFloors: Infinity, ltc: 0.6,
+    : { bar: (1 + ownerBuildMargin(s, r, rec)) / (1 + DEV_MARGIN), minDemand: 0, spec: 0.5, maxFloors: Infinity, ltc: 0.6,
         uses: ["office", "multifamily", "industrial", "retail"], outlook: 1, momentum: 0, maxShare: 0.02 };
   const oc = redevelopmentBasis(rec, s.econ, gradeOf(s, rec));
   const found = replacementSearch(s, parcels, bbl, rec, rec, rec.class, rec.bldgArea, oc, prof, r);

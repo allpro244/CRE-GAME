@@ -238,7 +238,18 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     c.workouts[mine].startM = c.month - 4;
     for (let m = 0; m < 24; m++) { c.month++; E.maybeSellYourLoan(c, parcels); }
     const p = E.lenderPressure(E.lenderByName(c, E.productById(c.holdings[mine].loan.product).lender));
-    ok("...a healthy bank keeps a defaulted loan its building covers", !c.holdings[mine].loan.holderFirmId, `pressure ${p.toFixed(2)}`);
+    // The control is the rule, not one building's numbers: a healthy bank
+    // sells only at or over what it would recover itself (notes.ts paperAsk).
+    // Whether a hunter's number clears that depends on its own plan for the
+    // building (plans.ts firmLimit since step 4): at 90% of the building the
+    // healthy bank's ask is ~89 cents, and a fund that would reposition it
+    // can pay that, near July, where the stressed bank below takes less.
+    const sold = c.firmHeldLoans?.find((y) => y.bbl === mine);
+    const val = E.ownedHoldingValue(c, parcels, c.holdings[mine]);
+    const ask = sold ? E.paperAsk(sold.bal, val, p) : 0;
+    ok("...a healthy bank keeps a defaulted loan its building covers unless paid its own recovery",
+      !c.holdings[mine].loan.holderFirmId || sold.paid >= ask * (1 - 1e-9) && p < 0.35,
+      sold ? `pressure ${p.toFixed(2)}, sold at ${(sold.paid / sold.bal * 100).toFixed(0)} cents against its ask ${(ask / sold.bal * 100).toFixed(0)}` : `pressure ${p.toFixed(2)}, kept`);
   }
   const bankL = E.lenderByName(g, E.productById(g.holdings[mine].loan.product).lender);
   bankL.capital = Math.round(bankL.book * E.targetCapital(bankL.name) * 0.3);

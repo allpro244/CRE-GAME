@@ -1682,6 +1682,8 @@ export interface Bid {
   credibility: number;   // 0-1
   note: string;
   dropped?: boolean;     // walked at best and final
+  /** what it means to do with the building, as it priced the bid (plans.ts): "lease up and sell in 2031 at 6.4% · 13.1% levered" */
+  plan?: string;
   /** the bidder's walk-away: the lower of its own value (maxPrice) and what it can fund — set when the bid came from the bid round */
   max?: number;
   countered?: boolean;   // you have already been back to this one privately

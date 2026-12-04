@@ -387,8 +387,10 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                     <td className="num">{usd(b.price)}</td>
                     <td className="num">{((b.price / apMid(bbl, value) - 1) * 100).toFixed(0)}%</td>
                     {/* WHAT THIS BUYER MEANS TO DO WITH IT (plans.ts, the firm's own
-                        numbers): the plan and what it is built on, never the walk-away. */}
-                    <td className="dim">{planOf(b.firmId)}</td>
+                        numbers): the plan it priced the bid on, and what that is built
+                        on, never the walk-away. A bid from before bids carried their
+                        plan reads the firm's best plan today. */}
+                    <td className="dim">{b.plan ?? planOf(b.firmId)}</td>
                     <td className="dim">{b.dropped ? "Dropped at best and final" : b.note}</td>
                     <td>
                       {!b.dropped && (

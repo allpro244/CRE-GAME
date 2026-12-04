@@ -50,8 +50,8 @@ import { rng, rrange } from "./market";
 import { assetValue, collateralAsIs, holdingValue, ownedHoldingValue, resolveRec } from "./value";
 import { lenderByName, lenderPressure, chargeLenderLoss } from "./lenders";
 import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom, noteDeployed, noteDeal } from "./rivals";
-import { dealView, maxPrice, bidderOf, forcedSalePrice, bidRound } from "./propmarket";
-import { beliefSignals } from "./beliefs";
+import { dealView, forcedSalePrice, bidRound } from "./propmarket";
+import { firmLimit, newRoom } from "./plans";
 import { addToLine, dropDeed, syncDebt } from "./rivalDebt";
 import { hash01 } from "./competitorTraits";
 import { genRentRoll } from "./leasing";
@@ -173,7 +173,10 @@ export function paperWorth(
 ): number {
   const view = dealView(s, rec, bbl, collateralAsIs(rec, s.econ, ownerOcc(obligor)));
   if (!view) return 0;
-  const { max: deed, uw } = maxPrice(s.econ, view, bidderOf(s, buyer, rec), beliefSignals(s, buyer));
+  // the deed behind the paper, worth what the buyer's own best plan for it says (plans.ts)
+  const lim = firmLimit(s, undefined, buyer, rec, view);
+  if (!lim) return 0;
+  const { max: deed, uw } = lim;
   if (!(deed > 0)) return 0;
   if (perf === "performing") {
     const n = Math.max(1, maturityM - s.month);
@@ -1141,6 +1144,16 @@ export function discountedPayoff(s: GameState, parcels: ParcelTable, bbl: string
  * Each candidate looks once a month on a hashed clock (no RNG stream). One
  * loan per firm per month.
  */
+/**
+ * WHAT A BANK TAKES FOR YOUR DEFAULTED LOAN: what it would recover itself —
+ * the building or the balance, fourteen months out — marked down by how
+ * badly it needs the capital (lenderPressure p). A bank under no pressure
+ * sells only at or over its own recovery.
+ */
+export function paperAsk(bal: number, value: number, p: number): number {
+  return Math.min(bal, value) * TIME_DISC * (1.06 - 0.20 * p);
+}
+
 function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
   if (!s.workouts) return;
   const hunters = (s.rivals ?? []).filter((r) =>
@@ -1177,16 +1190,18 @@ function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
     // the building or the balance, fourteen months out, marked down by how
     // badly it needs the capital (lenderPressure).
     let buyer: Rival | undefined; let px = 0;
+    const shared = newRoom(rec.bbl);
     for (const r of hunters) {
       if (used.has(r.id)) continue;
-      const { max, uw } = maxPrice(s.econ, view, bidderOf(s, r, rec), beliefSignals(s, r));
+      const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
+      if (!lim) continue;
+      const { max, uw } = lim;
       const offer = Math.round(Math.min(bal, max / Math.pow(1 + Math.max(0, uw.r), toJuly / 12)));
       if (!(offer > px)) continue;
       if ((r.aum ?? 0) > offer * 3 && r.debt / Math.max(1, r.aum ?? 1) < 0.75 && Math.max(0, r.cash) >= offer * 0.34) { buyer = r; px = offer; }
     }
     if (!buyer) continue;
-    const bankAsk = Math.min(bal, value) * TIME_DISC * (1.06 - 0.20 * p);
-    if (px < bankAsk) continue;
+    if (px < paperAsk(bal, value, p)) continue;
     const pct = px / Math.max(1, bal);
     used.add(buyer.id);
     const equity = Math.round(px * 0.34);

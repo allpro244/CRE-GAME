@@ -678,6 +678,28 @@ function landGate(m: FirmMind, o?: PlanOpts): { build: boolean; bank: boolean } 
   return { build: m.box.land === "to_build" && (has("redevelop") || m.build === "own_use"), bank: m.box.land === "to_bank" || has("land_bank") };
 }
 /**
+ * THE REPOSITIONING WORK ON A BUILDING (planValues' reposition plan, and the
+ * work a firm then commissions, rivals.ts repositionDeed, step 6.19): catch up
+ * the deferred maintenance (`catchUp`, dealView's), then each programme the
+ * plant can still take under its ceiling (dev.ts PROGRAMS, PROGRAM_LIFT,
+ * condCeiling), at the programmes' own prices. The programmes run one after
+ * another, as a player's do (dev.ts startProgram: one capital programme at a
+ * time), so the work takes the sum of their months [D].
+ */
+export function repositionWork(s: GameState, rec: ParcelRecord, condIdx: number, catchUp: number): { q: number; spend: number; months: number } {
+  const ceil = condCeiling(rec, s.month);
+  let q = Math.max(condIdx, Math.min(CATCHUP_TO, ceil));
+  let spend = catchUp, months = 0;
+  for (const p of PROGRAMS) {
+    const lift = PROGRAM_LIFT[p.id] ?? 0;
+    if (!(lift > 0) || q + lift > ceil + 1e-9) continue;
+    q += lift;
+    spend += programCost(rec, s, p);
+    months += p.months;
+  }
+  return { q, spend, months };
+}
+/**
  * WHICH PLANS IT CAN HAVE ON A BUILDING, asked before anything is priced: a
  * firm with none (a class or a condition its mandate does not buy, and
  * nothing it would build or convert) has no number.
@@ -793,15 +815,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
 
   // REPOSITION: catch up the deferred maintenance, then the programmes the plant can still take, and re-let at the better grade
   if (repos) {
-    const ceil = condCeiling(rec, s.month);
-    let q = Math.max(v.condIdx, Math.min(CATCHUP_TO, ceil));
-    let spend = v.catchUp;
-    for (const p of PROGRAMS) {
-      const lift = PROGRAM_LIFT[p.id] ?? 0;
-      if (!(lift > 0) || q + lift > ceil + 1e-9) continue;
-      q += lift;
-      spend += programCost(rec, s, p);
-    }
+    const { q, spend } = repositionWork(s, rec, v.condIdx, v.catchUp);
     if (q > v.condIdx + 0.05) {
       const stabNew = noiYr(rec, s.econ, condGrade(q), true, q);
       if (stabNew > v.stabPre) {

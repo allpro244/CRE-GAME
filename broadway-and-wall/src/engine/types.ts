@@ -3623,6 +3623,17 @@ export interface Rival {
   lastReviewM?: Record<string, number>;
   /** The land market's scheme for each of its lots at the last review (siteKey): a new scheme is a review event. */
   siteScheme?: Record<string, string>;
+  /**
+   * A BUILDING IT REPOSITIONED, by BBL (rivals.ts repositionDeed, step 6.19):
+   * the condition the work left it in (`q`, condIdx at completion `m`) and the
+   * book's condition then (`c0`), so the deed wears and is kept up with the
+   * book from there (q + condIdx - c0); `grade` is that read, refreshed each
+   * month (tickAssetManagement). assetGrade reads it before the firm-wide
+   * notch; a save without it uses the notch.
+   */
+  cond?: Record<string, { grade: Condition; m: number; q: number; c0: number }>;
+  /** Repositioning work under way, by BBL: the condIdx it delivers and the month it is done (the programmes run one after another, as the player's do). */
+  works?: Record<string, { q: number; doneM: number; cost: number }>;
   /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
   ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */

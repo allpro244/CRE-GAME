@@ -32,7 +32,7 @@
 import { capitalRow, ensureMinds, founding, mindOf, sourceOf, deedEndM, deedHeldM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource } from "./firmMind";
 import { listWindDownPackage } from "./portfoliosale";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
-import { firmLimit, builderMargin, planValues } from "./plans";
+import { firmLimit, builderMargin, planValues, repositionWork } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
 import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
@@ -44,7 +44,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, type RngChannel } from "./market";
-import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling } from "./value";
+import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
@@ -2373,6 +2373,11 @@ const GRADES: Condition[] = ["worn", "standard", "good"];
  * down one. Neither of them changes when it was built.
  */
 export function assetGrade(r: Rival, rec: ParcelRecord): Condition {
+  // A BUILDING IT REPOSITIONED carries the condition the work left it in,
+  // worn and kept up with the book since (step 6.19, r.cond); the notch below
+  // is for the rest of the book.
+  const own = r.cond?.[rec.bbl];
+  if (own) return own.grade;
   const base = initialCondition(rec);
   const c = r.condIdx ?? 0.8;
   // RECENTRED ON WHAT THE INDEX ACTUALLY DOES. Measured over a hundred and
@@ -2385,6 +2390,22 @@ export function assetGrade(r: Rival, rec: ParcelRecord): Condition {
   const notch = c > 0.88 ? 1 : c > 0.70 ? 0 : -1;
   const i = Math.max(0, Math.min(2, GRADES.indexOf(base) + notch));
   return GRADES[i];
+}
+
+/**
+ * THE CONDITION INDEX OF ONE OF ITS BUILDINGS, as its owner reads it (step
+ * 6.19): a repositioned building's own (r.cond: what the work left, moved
+ * since with the book's wear and upkeep), else the building's age read at the
+ * grade the firm's care gives it (initialCondIdx, as dealView reads a
+ * building whose grade is known) [D].
+ */
+export function deedCondIdx(s: GameState, r: Rival, rec: ParcelRecord): number {
+  const own = r.cond?.[rec.bbl];
+  if (own) return condNow(s, r, rec, own);
+  return initialCondIdx(rec, s.month, assetGrade(r, rec));
+}
+function condNow(s: GameState, r: Rival, rec: ParcelRecord, own: { q: number; c0: number }): number {
+  return Math.max(0.20, Math.min(condCeiling(rec, s.month), own.q + (r.condIdx ?? own.c0) - own.c0));
 }
 
 /**
@@ -3498,6 +3519,31 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
     r.condIdx = Math.max(0.20, Math.min(ceil, r.condIdx));
   }
   if (s.month % 12 === 0) r.capexYr = 0;
+  // REPOSITIONING DONE (step 6.19): the work it commissioned delivers its
+  // condition the month it completes (as a player's programme does, dev.ts
+  // tickPrograms), and from then the building wears and is kept up with the
+  // book; each repositioned building's grade is read afresh.
+  if (r.works) {
+    for (const bbl of Object.keys(r.works)) {
+      const w = r.works[bbl];
+      if (s.month < w.doneM) continue;
+      delete r.works[bbl];
+      const rec = resolveRec(parcels, s, bbl);
+      if (!rec || !r.bbls.includes(bbl)) continue;
+      const q = Math.min(condCeiling(rec, s.month), w.q);
+      (r.cond ??= {})[bbl] = { grade: condGrade(q), m: s.month, q, c0: r.condIdx ?? 0.72 };
+      logFirm(s, r, "build", `Finished repositioning ${rec.address}: now ${condGrade(q)}`, bbl, w.cost);
+    }
+  }
+  if (r.cond) {
+    for (const bbl of Object.keys(r.cond)) {
+      const rec = resolveRec(parcels, s, bbl);
+      if (!rec) { delete r.cond[bbl]; continue; }
+      const g = condGrade(condNow(s, r, rec, r.cond[bbl]));
+      // the notch's floor: a run-down building reads worn, as the notch reads it (GRADES)
+      r.cond[bbl].grade = g === "obsolete" ? "worn" : g;
+    }
+  }
 }
 
 /**
@@ -4987,16 +5033,18 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   const busy = new Set((s.cityJobs ?? []).map((j) => j.bbl));
   const listed = new Set(s.listings.map((l) => l.bbl));
   const clears = m.box.plans.includes("redevelop") || m.box.plans.includes("convert");
+  // a mandate that repositions reviews every building it owns for it (step 6.19)
+  const repos = m.box.plans.includes("reposition");
   type Item = { bbl: string; rec: ParcelRecord; land: boolean; last: number; ev: boolean; key?: string };
   const queue: Item[] = [];
   for (const bbl of r.bbls) {
-    if (busy.has(bbl) || listed.has(bbl) || s.developments[bbl] || s.holdings[bbl]) continue;
+    if (busy.has(bbl) || listed.has(bbl) || s.developments[bbl] || s.holdings[bbl] || r.works?.[bbl]) continue;
     // a lot folded into somebody's assembled site has no ground of its own: the site is built as one, by its builder
     if (s.merged?.[bbl]) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || !(rec.lotArea > 0)) continue;
     const land = rec.class === "land" || !(rec.bldgArea > 0);
-    if (!land && (!clears || s.landmarks?.[bbl] !== undefined || s.cityGroundLeases?.[bbl])) continue;
+    if (!land && (s.cityGroundLeases?.[bbl] || !(repos || (clears && s.landmarks?.[bbl] === undefined)))) continue;
     const last = r.lastReviewM?.[bbl] ?? r.heldSince?.[bbl] ?? r.bornM ?? 0;
     const key = land ? siteKey(s, rec) : undefined;
     const ev = land && r.siteScheme?.[bbl] !== undefined && r.siteScheme[bbl] !== key;
@@ -5010,6 +5058,7 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   const take = queue.slice(0, events + Math.ceil(nOwn / SITE_REVIEW_M));
   const sells = !r.stressMs && !r.rules?.includes("neverSells");
   const starts: SiteStart[] = [];
+  const reposQ: { bbl: string; rec: ParcelRecord; q: number; spend: number; months: number; rank: number }[] = [];
   const was: Record<string, number | undefined> = {};
   for (const it of take) {
     const { bbl, rec } = it;
@@ -5017,7 +5066,11 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     (r.lastReviewM ??= {})[bbl] = s.month;
     if (it.key !== undefined) (r.siteScheme ??= {})[bbl] = it.key;
     const own = { owner: true, heldM: deedHeldM(s, r, bbl), endM: deedEndM(s, r, bbl) };
-    const pv = planValues(s, parcels, r, rec, null, own);
+    // a building is valued as it stands in this firm's hands: its grade and
+    // condition (deedCondIdx), so work already done is not priced again
+    const grade = it.land ? undefined : assetGrade(r, rec);
+    const view = it.land ? null : dealView(s, rec, bbl, marketAppraisal(s, rec, bbl, grade, parcels), grade, deedCondIdx(s, r, rec));
+    const pv = planValues(s, parcels, r, rec, view, own);
     const net = (px: number) => px - streetSaleCost(px, s) - gainsTaxOn(s, r, bbl, rec, px);
     if (it.land) {
       const B = pv.find((p) => p.plan === "redevelop")?.value ?? 0;
@@ -5070,11 +5123,23 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
       continue;
     }
     const best = pv[0];
-    if (!best || (best.plan !== "redevelop" && best.plan !== "convert")) continue;
+    if (!best || (best.plan !== "redevelop" && best.plan !== "convert" && best.plan !== "reposition")) continue;
+    // a landmark or a clearing the mandate does not do is not cleared
+    if (best.plan !== "reposition" && (!clears || s.landmarks?.[bbl] !== undefined)) continue;
     const K = pv[1]?.value ?? 0;
     const mark = markAsset(s, r, rec).v;
     const S = net(mark);
     if (best.value < Math.max(K, S)) continue;
+    if (best.plan === "reposition") {
+      // REPOSITIONING (step 6.19): the plan it priced, commissioned — the
+      // catch-up and the programmes, paid to the contractors, the grade
+      // arriving when the work is done (tickAssetManagement)
+      if (!view) continue;
+      const w = repositionWork(s, rec, view.condIdx, view.catchUp);
+      if (!(w.spend > 0)) continue;
+      reposQ.push({ bbl, rec, ...w, rank: (best.value - Math.max(K, S)) / Math.max(1, w.spend) });
+      continue;
+    }
     if (best.plan === "convert") {
       // CONVERSION (step 6.17): the shell turned into flats on the desk the
       // player's reuse uses, with the shell at its mark as the opportunity
@@ -5090,6 +5155,24 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     if (!o) continue;
     const eq = o.plan.equity * sponsorShareOf(s, r);
     starts.push({ bbl, rec, use: o.use, plan: o.plan, redev: true, reuse: false, rank: (best.value - Math.max(K, S)) / Math.max(1, eq) });
+  }
+  // REPOSITIONS, best surplus per dollar of work first, each while the firm
+  // can fund it: the cheque within what it can deploy (positionOf) and the
+  // account and line able to pay it now. Not a construction job: no desk, no
+  // jobs cap. One it cannot fund waits for next month's committee.
+  reposQ.sort((a, b) => b.rank - a.rank || (a.bbl < b.bbl ? -1 : 1));
+  for (const x of reposQ) {
+    const back = () => { if (was[x.bbl] === undefined) delete r.lastReviewM![x.bbl]; else r.lastReviewM![x.bbl] = was[x.bbl]!; };
+    if (x.spend > positionOf(s, parcels, r).deployable) { back(); continue; }
+    const draw = lineDrawFor(s, parcels, r, x.spend);
+    if (r.cash + draw < x.spend) { back(); continue; }
+    drawLine(s, r, draw);
+    const cost = Math.round(x.spend);
+    r.cash -= cost;
+    mleg(s, rk(r), "cash", -cost, "capex", "x:contractors");
+    r.capexYr = (r.capexYr ?? 0) + cost;
+    (r.works ??= {})[x.bbl] = { q: x.q, doneM: s.month + Math.max(1, x.months), cost };
+    logFirm(s, r, "build", `Repositioning ${x.rec.address}: ${money(cost)} of work, done ${monthLabel(s.month + Math.max(1, x.months))}`, x.bbl, cost);
   }
   if (!starts.length) return;
   starts.sort((a, b) => b.rank - a.rank || (a.bbl < b.bbl ? -1 : 1));
@@ -5305,6 +5388,8 @@ export function forgetDeed(r: Rival, bbl: string) {
   if (r.deedFundM) delete r.deedFundM[bbl];
   if (r.lastReviewM) delete r.lastReviewM[bbl];
   if (r.siteScheme) delete r.siteScheme[bbl];
+  if (r.cond) delete r.cond[bbl];
+  if (r.works) delete r.works[bbl];
 }
 
 /**

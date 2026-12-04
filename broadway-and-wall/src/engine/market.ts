@@ -39,7 +39,7 @@ export function mulberry32Step(a: number): { state: number; value: number } {
  *
  * `econ` is the default and mirrors `s.rng` for save/harness compatibility.
  */
-export type RngChannel = "econ" | "leasing" | "rivals" | "sales" | "dev" | "lenders" | "owners" | "indust" | "exit" | "land" | "nation" | "shock" | "capital" | "homes" | "growth" | "citygov";
+export type RngChannel = "econ" | "leasing" | "rivals" | "sales" | "dev" | "lenders" | "owners" | "indust" | "exit" | "land" | "nation" | "shock" | "capital" | "homes" | "growth" | "citygov" | "holders" | "calls";
 /**
  * THE RENT GROWTH A BUYER UNDERWRITES, in percentage points a year.
  *
@@ -61,21 +61,45 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
   return CONTRACT_BUMP_PCT + inflationOverBumpPct(e);
 }
 
-export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov"];
+/**
+ * "holders" (step 8, 8.01) carries every draw a private register holder's
+ * selling still makes (tickHolders and the listing terms in sim.ts), so the
+ * holder rules step 8 brings in re-roll that stream alone and never the
+ * economy's or the firms'. "calls" carries an owner's answer to a firm's
+ * cold call (offmarket.ts), which used to share "owners" with tickHolders:
+ * one more call a month re-rolled which holders listed.
+ */
+export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov", "holders", "calls"];
+
+/** A channel's opening state: the FNV-1a hash of its name over the campaign seed. */
+export function streamSeed(seed: number, ch: string): number {
+  let h = (2166136261 ^ (seed >>> 0)) >>> 0;
+  for (let i = 0; i < ch.length; i++) { h ^= ch.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) || 1;
+}
 
 /** Seed independent streams from the campaign seed. Called from newGame. */
 export function initStreams(seed: number): Record<RngChannel, number> {
   const out = {} as Record<RngChannel, number>;
-  for (const ch of RNG_CHANNELS) {
-    let h = (2166136261 ^ (seed >>> 0)) >>> 0;
-    for (let i = 0; i < ch.length; i++) { h ^= ch.charCodeAt(i); h = Math.imul(h, 16777619); }
-    out[ch] = (h >>> 0) || 1;
-  }
+  for (const ch of RNG_CHANNELS) out[ch] = streamSeed(seed, ch);
   // econ channel starts as the historical single-stream seed so a fresh game
   // that only ever calls rng(s) still matches the old opening walk until
   // other channels are drawn.
   out.econ = seed || 1;
   return out;
+}
+
+/**
+ * An old save's streams lack "holders" and "calls" (step 8, 8.01). Seed each
+ * from the campaign seed exactly as initStreams would have (citygov.ts
+ * ensureStream is the same rule for its channel), never from `s.rng`, which
+ * would fork the economy's state into it. Idempotent; run at load. Channels
+ * older than these keep whatever an old save already did with them.
+ */
+export function ensureStreams(s: GameState): void {
+  if (!s.streams) return;
+  const st = s.streams as Record<string, number>;
+  for (const ch of ["holders", "calls"]) if (st[ch] === undefined) st[ch] = streamSeed(s.seed ?? 1, ch);
 }
 
 /**

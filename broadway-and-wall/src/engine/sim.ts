@@ -333,7 +333,8 @@ function holderFloorOn(
 }
 
 function listHolderExit(s: GameState, parcels: ParcelTable) {
-  const { bbls, distress, kind } = tickHolders(s, parcels, (gs) => rng(gs, "owners"));
+  // The holders' own stream (market.ts RNG_CHANNELS, step 8 8.01).
+  const { bbls, distress, kind } = tickHolders(s, parcels, (gs) => rng(gs, "holders"));
   for (const bbl of bbls) {
     if (s.listings.some((l) => l.bbl === bbl) || s.holdings[bbl] || isCivicLand(s, bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
@@ -344,9 +345,8 @@ function listHolderExit(s: GameState, parcels: ParcelTable) {
     const value = conveyedValue(s, rec, bbl, distress);
     if (value <= 0) continue;
     // An estate or split partnership prices to move (what the street would bid
-    // today); any other holder asks its anchor (propmarket.ts). The old bands'
-    // draws are kept so the stream does not re-roll. FORMULA_LEDGER #23.
-    void (distress ? rrange(s, 0.78, 0.93) : rrange(s, 0.96, 1.08));
+    // today); any other holder asks its anchor (propmarket.ts). FORMULA_LEDGER
+    // #23. The old bands' void econ draw went in step 8 8.01's one re-roll.
     const heard = distress ? forcedSaleAsk(s, parcels, rec, bbl, value) : 0;
     const ask = Math.round((distress ? (heard > 0 ? heard : value) : anchoredAsk(s, rec, value)) / 1000) * 1000;
     // Only a holder whose register kind IS an estate may stamp reason:"estate".
@@ -361,7 +361,7 @@ function listHolderExit(s: GameState, parcels: ParcelTable) {
     const fl = holderFloorOn(s, parcels, rec, bbl, value, bbls);
     const listing: Listing = {
       bbl, ask: fl ? Math.max(ask, fl.reserve) : ask, listedM: s.month,
-      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M)),
+      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M, "holders")),
       distress: distress || undefined,
       reason,
       ...(fl ? { reserve: fl.reserve, holder: fl.holder } : {}),
@@ -570,7 +570,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     }
     const listing: Listing = {
       bbl, ask, listedM: s.month,
-      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M)),
+      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M, "holders")),
       distress: true, reason, receiverFor, loanBasis,
       ...(reserve !== undefined ? { reserve } : {}),
     };
@@ -658,7 +658,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     // deed conveys (conveyedValue), and never under its floor.
     const listing: Listing = {
       bbl, ask: Math.max(ask, fl.reserve), listedM: s.month, reserve: fl.reserve, holder: fl.holder,
-      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M)),
+      expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M, "holders")),
       // Anonymous tape inventory is not a named firm's voluntary trim —
       // `reason: "voluntary"` is reserved for rival mandate/trim exits that
       // carry a sellerId. Leaving reason unset keeps the two markets distinct.

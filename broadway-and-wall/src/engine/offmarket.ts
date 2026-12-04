@@ -32,8 +32,10 @@
  *    had open is news to the player, and goes on the beaten list, so the
  *    firm rings the player first when it sells (`s.beaten`).
  *
- * The owner's draws come from the "owners" stream and the firm's from
- * "rivals"; the player's own approaches keep the "sales" stream they had.
+ * The owner's draws come from the "calls" stream (step 8 8.01: it shared
+ * "owners" with the register holders' exits, so one more call re-rolled who
+ * listed) and the firm's from "rivals"; the player's own approaches keep the
+ * "sales" stream they had.
  */
 import { approachLive } from "./acquire";
 import { ownerFirm } from "./firms";
@@ -144,7 +146,7 @@ function callOwner(
 ): void {
   const bbl = rec.bbl;
   const walk = () => { (r.doors ??= {})[bbl] = s.month + REDIAL_M; };
-  const ans = ownerAnswersCall(s, rec, held, "owners");
+  const ans = ownerAnswersCall(s, rec, held, "calls");
   if (ans.refused) { walk(); return; }
   let price = 0;
   if (ans.quotes) {

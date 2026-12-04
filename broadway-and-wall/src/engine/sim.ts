@@ -349,19 +349,18 @@ function listHolderExit(s: GameState, parcels: ParcelTable) {
     const g = groups.get(ev.reason) ?? [];
     g.push(ev.bbl); groups.set(ev.reason, g);
   }
-  for (const ev of events) listRegisterDeed(s, parcels, ev.bbl, ev.distress, ev.reason, groups.get(ev.reason)!, false);
-  // The holders' own stream (market.ts RNG_CHANNELS, step 8 8.01).
-  const { bbls, distress, kind } = tickHolders(s, parcels, (gs) => rng(gs, "holders"));
-  // Only a holder whose register kind IS an estate may stamp reason:"estate".
-  // Partnership/fund/developer exits used to wear that badge too —
-  // Marketplace then read every book sale as an estate. Voluntary is the
+  for (const ev of events) listRegisterDeed(s, parcels, ev.bbl, ev.distress, ev.reason, groups.get(ev.reason)!);
+  // An older save's pending exit rumours, on their month (owners.ts
+  // tickHolders; the exit dice went in step 8 8.12). Only a holder whose
+  // register kind IS an estate may stamp reason:"estate"; voluntary is the
   // honest residual.
-  for (const bbl of bbls) listRegisterDeed(s, parcels, bbl, distress, kind === "estate" ? "estate" : "voluntary", bbls, true);
+  const { bbls, distress, kind } = tickHolders(s, parcels);
+  for (const bbl of bbls) listRegisterDeed(s, parcels, bbl, distress, kind === "estate" ? "estate" : "voluntary", bbls);
 }
 
 /** One deed of a register holder's sale, listed on the seller's terms (listHolderExit). */
 function listRegisterDeed(
-  s: GameState, parcels: ParcelTable, bbl: string, distress: boolean, reason: Listing["reason"], bbls: string[], keeper: boolean,
+  s: GameState, parcels: ParcelTable, bbl: string, distress: boolean, reason: Listing["reason"], bbls: string[],
 ) {
   if (s.listings.some((l) => l.bbl === bbl) || s.holdings[bbl] || isCivicLand(s, bbl)) return;
   const rec = resolveRec(parcels, s, bbl);
@@ -382,9 +381,7 @@ function listRegisterDeed(
   // the street will not pay the floor for stays with its heirs or partners.
   const fl = holderFloorOn(s, parcels, rec, bbl, value, bbls);
   // ITS TERM IS THE LISTING AGREEMENT'S (step 8 8.02): LISTING_TERM_M, not a
-  // 6-12 month roll. The old term's draw stays as a keeper on "holders", so
-  // the register's exits after it do not re-roll (deleted with the dice, 8.12).
-  if (keeper) void rng(s, "holders");
+  // 6-12 month roll.
   const listing: Listing = {
     bbl, ask: fl ? Math.max(ask, fl.reserve) : ask, listedM: s.month,
     expiresM: s.month + LISTING_TERM_M,
@@ -408,8 +405,8 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // month is on the tape the player reads this month.
   listHolderExit(s, parcels);
   // AT THE OPENING THE TAPE HAS A PAST (2026-11-18). Holders leave the market
-  // at their own pace — estates, partnerships splitting, funds at the end of
-  // their life (tickHolders) — and what they list stays on the tape for a
+  // at their own pace — estates, partnerships splitting (holderEvents.ts; the
+  // exit dice went in step 8 8.12) — and what they list stays on the tape for a
   // listing's life (LISTING_LIFE_M). A tape opened in its first month carried
   // one month of those exits and nothing older, so some towns opened with not
   // one building for sale (seed 550991: 33 listings, every one a lot) where a
@@ -593,8 +590,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
         ask = Math.max(ask, reserve);
       }
     }
-    // The listing agreement's term (step 8 8.02); the old roll's draw is kept.
-    void rng(s, "holders");
+    // The listing agreement's term (step 8 8.02).
     const listing: Listing = {
       bbl, ask, listedM: s.month,
       expiresM: s.month + LISTING_TERM_M,
@@ -718,8 +714,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     // THE ASK is the seller's anchor (anchoredAsk, propmarket.ts: loss
     // aversion on what it paid — Genesove & Mayer), struck on the roll the
     // deed conveys (conveyedValue), and never under its floor. It runs the
-    // listing agreement's term (step 8 8.02); the old roll's draw is kept.
-    void rng(s, "holders");
+    // listing agreement's term (step 8 8.02).
     const listing: Listing = {
       bbl, ask: Math.max(ask, fl.reserve), listedM: s.month, reserve: fl.reserve, holder: fl.holder,
       expiresM: s.month + LISTING_TERM_M,

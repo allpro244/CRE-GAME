@@ -10,10 +10,8 @@
 //              per month (G2) and per thousand built deeds (G1);
 //   holding    years held at sale, by seller kind (holderBasis: the record's
 //              last trade, or the holder's arrival / the year built);
-//   exits      today's exit dice (holderExit) against Σq, the hazard the
-//              register carries that month (owners.ts tickHolders' rate,
-//              summed over the eligible names: the expectation the uniform
-//              pick estimates);
+//   exits      books put on the market whole (holderExit); Σq was the exit
+//              dice's hazard and is 0 since step 8 8.12;
 //   lives      deaths against Σq, estate durations, buyouts and windups:
 //              read from s.holderLife once 8.03+ writes it (blank before);
 //   maturity   every street loan whose balloon fell due: refinanced (and
@@ -151,7 +149,8 @@ async function runTown(E, loadCity, ri, size, months) {
     const noBid0 = Object.values(g.econ.capRead ?? {}).reduce((a, r) => a + (r?.noBid ?? 0), 0);
     const exited0 = new Set(Object.keys(g.holderExit ?? {}));
     const reg = E.register(g, P).filter((h) => h.tier !== "small" && g.holderExit?.[h.id] === undefined);
-    for (const h of reg) Y.sigmaQ += E.exitHazardYr(h.kind) / 12 * (h.tier === "major" ? 0.7 : 1) * (0.5 + E.holderSheet(g, h).readiness / 100);
+    // the exit dice went in step 8 8.12: no hazard left to sum (Σq stays 0; exits now come from holderEvents.ts)
+    void reg;
     if (m % TELL_EVERY === 0) for (const { h } of E.holdersLikelyToSell(g, P)) { flags.push({ id: h.id, m: g.month, y }); Y.tellFlags++; }
     const m0 = g.month;
 

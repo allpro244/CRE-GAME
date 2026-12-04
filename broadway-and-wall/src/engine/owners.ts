@@ -639,175 +639,48 @@ export function standingWith(s: GameState, id: string): string {
 
 // ------------------------------------------------------------ the life of a holder
 //
-// WHY A NAMED HOLDER HAS TO BE ABLE TO LEAVE.
+// WHY A NAMED HOLDER LEAVES THE MARKET.
 //
-// The register would be decoration if the names never did anything. The most
-// interesting stock in any real cycle does not arrive one building at a time
-// from nobody in particular — it arrives because SOMEBODY'S CIRCUMSTANCES
-// CHANGED: an estate was settled, a fund's hold period ended, a partnership
-// finally split, a family decided it was done. When that happens the whole book comes to
-// market at once, under a name everyone in town knows, and every buyer in the
-// city reads the same headline on the same morning.
-//
-// That is the event this produces, and it produces it out of who the holder IS.
-// A family that has been here since 1948 is not going to be liquidated by a
-// committee; an insurance company is not going to have an estate settled. Each
-// kind exits the way its kind exits, at a rate that puts a handful of these in
-// front of the player over a career rather than one a month.
-//
-// THE HAZARDS ARE ANNUAL RATES EXPRESSED MONTHLY, and they are demographic
-// rather than tuned. They are flat per-holder rates, not anybody's age. The
-// one exception to ECONOMY.md "No age, no mortality" is a holder's own
-// people (holderLife.ts, step 8): from 8.06 their lives on the SSA table set
-// how much of a deferred gain the floor expects to pay (holderFloor.ts); the
-// dice here still decide who exits until 8.12 removes them. An
-// "estate" holder is a legal form the deed is ALREADY held in on day one —
-// executors and beneficiaries — and settling it is a decision with a rate,
-// about 3% a year, the same order as a family's generational turnover. An institutional
-// hold period runs seven to twelve years and ends in a decision, so about 8% a
-// year once it is mature — funds ARE sellers, that is what a hold period is. A
-// partnership that has not spoken in twenty years splits eventually. A
-// developer recycles constantly and is the least newsworthy of the four.
-const EXIT_HAZARD: Record<string, number> = {
-  estate: 0.030 / 12,
-  local: 0.026 / 12,          // a family: a generation is thirty-odd years
-  institution: 0.080 / 12,    // a hold period ends and somebody decides
-  partnership: 0.045 / 12,
-  developer: 0.070 / 12,      // they recycle; it is the business
-  lender: 0,
-};
-
-/** A kind's exit hazard, a share a year (EXIT_HAZARD, annualised), for reports (tools/holders-report.mjs); the floor's sale hazard is holderLife.ts lambdaSale from 8.06. */
-export const exitHazardYr = (kind: string): number => (EXIT_HAZARD[kind] ?? 0) * 12;
-
-/** How the tape reports it, in the holder's own terms. */
-function exitStory(h: Holder, n: number): string {
-  const many = n > 1 ? `${n} buildings` : "the building";
-  switch (h.kind) {
-    case "estate":
-      return `${h.name} is being settled. The executors have instructed agents on ${many} — heirs in three places and none of them wants a shopping centre.`;
-    case "local":
-      return `${h.name} are getting out. After ${START_YEAR - h.since} years on this side of town the family has put ${many} up, which everybody in the business will read as the end of something.`;
-    case "institution":
-      return `${h.name} has taken the decision to exit the sector locally. ${many === "the building" ? "One building" : many} come to market, and a committee that has approved a sale does not change its mind.`;
-    case "partnership":
-      return `${h.name} has finally split. ${many === "the building" ? "The building goes" : many + " go"} to market because that is the only way two people who do not speak can divide anything.`;
-    default:
-      return `${h.name} is recycling. ${many === "the building" ? "One building" : many} to market — they built it, they leased it, and the equity is wanted elsewhere.`;
-  }
-}
+// The most interesting stock in a real cycle arrives because SOMEBODY'S
+// CIRCUMSTANCES CHANGED: an estate was settled, a partnership split on a
+// partner's death, a balloon could not be refinanced. Until step 8 those were
+// dice: a flat yearly exit hazard per kind of holder (EXIT_HAZARD: 3% an
+// estate, 8% an institution, ...), one holder picked a month and a coin.
+// Since step 8 8.12 there are no exit dice. A holder lists because of what
+// happens to it, by the rule its holding is in:
+//   - its people's lives (holderLife.ts, holderEvents.ts): a couple's first
+//     death, an LLC member's, an estate's bill and its distribution, heirs
+//     buying each other out, a partnership paying a late partner's estate or
+//     winding up (design D8-D11);
+//   - its review of each deed on its own floor (sim.ts refreshListings), and
+//     the review a maturity calls (streetLoans.ts maturityReviews, 8.13);
+//   - a default (the lender's calendar).
+// An institution's direct holdings are review-only: every kind of money it
+// maps to has no lives (firmMind.ts CAPITAL life: null); rebalancing is
+// design D24. A developer that holds exits through its principals' lives
+// and its reviews.
+// s.holderExit is history now: the exits the dice made in older saves (the
+// estate floor's clock for those), and the books a death put on the market
+// whole (holderEvents.ts). s.holderPend, a rumour an older save carries, is
+// drained below on its month; nothing new is pushed.
 
 /**
- * One month of the register's own life. Returns the buildings that should come
- * to market this month, which `refreshListings` lists on the seller's terms —
- * this file does not mint listings itself, because there is one place that
- * knows how to price an ask and it is not here.
- *
- * The RNG stream IS consumed here, and deliberately: an exit is an event in the
- * world with a date, not a property of a deed, and the alternative — hashing it
- * off the month — would make every town's estates settle in the same year.
+ * One month of the register's own exits, which `refreshListings` lists on
+ * the seller's terms. Only the pending rumours of an older save are left
+ * here (one a month, as they were); the holders' events are holderEvents.ts
+ * tickHolderLives. No RNG.
  */
 export function tickHolders(
-  s: GameState, parcels: ParcelTable, rng: (s: GameState) => number,
+  s: GameState, parcels: ParcelTable,
 ): { bbls: string[]; distress: boolean; kind?: string } {
-  // ONLY THE NAMES WITH BOOKS. A one-building owner selling their one building
-  // is not an event, it is a listing, and the tape already generates those
-  // from the same stock — dressing it up with a headline would be the news
-  // page filing routine business as news, which this repo has already fixed
-  // once. What is an event is a holder with a BOOK leaving the market, and
-  // there are about sixty of those in a town this size rather than two
-  // hundred.
-  // FIRST, ANY RUMOR THAT HAS COME DUE. The street heard about this exit
-  // months ago; today the executors actually file and the listings appear.
   if (s.holderPend?.length) {
     const due = s.holderPend.findIndex((p) => p.m <= s.month);
     if (due >= 0) {
       const p = s.holderPend.splice(due, 1)[0];
-      const stillFree = p.bbls.filter((b) => !s.listings.some((l) => l.bbl === b) && !s.holdings[b] && !ownerOf(s, b));
+      if (!s.holderPend.length) delete s.holderPend;
+      const stillFree = p.bbls.filter((b) => !s.listings.some((l) => l.bbl === b) && !s.holdings[b] && !ownerOf(s, b) && !!resolveRec(parcels, s, b));
       if (stillFree.length) return { bbls: stillFree, distress: p.distress, kind: p.kind };
     }
   }
-  const reg = register(s, parcels).filter((h) => h.tier !== "small");
-  if (!reg.length) return { bbls: [], distress: false };
-  // ONE CANDIDATE A MONTH, SCALED. Walking the whole register every month
-  // would consume the RNG stream in proportion to how many names a town
-  // happens to have, so city size would re-roll the century — the exact fault
-  // CLAUDE.md warns about. Testing one uniformly drawn holder against its own
-  // hazard TIMES the register size is an unbiased estimator of the same
-  // aggregate: E[h x N] over a uniform draw is the sum of the hazards, which
-  // is the number of exits a year the demography actually implies. Two draws a
-  // month, whatever the town's size.
-  // `rng` here is a CALLBACK the caller passes — usually `s => marketRng(s, "holders")`.
-  // It is not market.rng; do not add a channel argument.
-  const h = reg[Math.floor(rng(s) * reg.length)];
-  if (!h) return { bbls: [], distress: false };
-  // A holder who has already been through this does not do it twice.
-  if (s.holderExit?.[h.id] !== undefined) return { bbls: [], distress: false };
-  // READINESS (§5a) scales the kind's hazard: 0.5x for a holder nowhere near
-  // it, 1.5x for one already showing the tell. Mean 1, so the demography's
-  // aggregate rate is the same; who goes first is not.
-  const hz = (EXIT_HAZARD[h.kind] ?? 0.03 / 12) * (h.tier === "major" ? 0.7 : 1) * reg.length
-    * (0.5 + holderSheet(s, h).readiness / 100);
-  if (rng(s) > hz) return { bbls: [], distress: false };
-  // A FAMILY'S OR AN ESTATE'S EXIT IS ITS PEOPLE'S LIVES NOW (step 8 8.10,
-  // holderEvents.ts): a death opens an estate on its statutory clock and the
-  // heirs keep, buy each other out or sell. The pick and the coin above stay
-  // as keepers on the "holders" stream until 8.12 deletes the dice; what the
-  // coin decided for these kinds is ignored.
-  // A partnership's split is a partner's death now (8.11): §62(4)
-  // dissolution, a §73 payout, a buyout sale or a winding up.
-  if (h.kind === "local" || h.kind === "estate" || h.kind === "partnership") return { bbls: [], distress: false, kind: h.kind };
-  // BUILDINGS, NOT THE DIRT. The register covers vacant lots now — every deed
-  // in town has a name on it — and an exit event must not silently start
-  // counting them. Two reasons, and the second is the serious one.
-  //
-  // The story is about buildings: "the executors have instructed agents on
-  // four buildings" is a sentence about a book, and a car park in the middle
-  // of it makes the tape a liar.
-  //
-  // And the RNG stream is downstream of this line. Whether a holder has a book
-  // decides whether this function returns early or goes on to draw again, so
-  // widening what counts as a book would change how many draws a month costs
-  // and re-roll every campaign that has ever been saved — which is the exact
-  // fault the header of this file warns about for the register itself.
-  // Measured when it was first written this way: land values moved 66%,
-  // office rents 53% and the city lost 5% of its population, none of it an
-  // economic effect and all of it a re-rolled century.
-  const book = holdingsOf(s, parcels, h.id).filter((b) => {
-    if (s.listings.some((l) => l.bbl === b)) return false;
-    const rec = resolveRec(parcels, s, b);
-    return !!rec && rec.class !== "land" && rec.bldgArea > 0;
-  });
-  if (!book.length) return { bbls: [], distress: false, kind: h.kind };
-
-  // HEIRS WHO KEEP THE BOOK AS A FIRM come from the holders' lives now (step
-  // 8 8.10, holderEvents.ts distribute: a family office's book and a seat on
-  // the street); the old heir coin went with the kinds it served.
-  // Not the whole book at once in every case: a fund trims. What comes is
-  // enough to be a story.
-  const share = h.kind === "institution" ? 0.7 : 0.4;
-  // ...AND NOBODY DUMPS FOURTEEN BUILDINGS ON A TUESDAY. Executors instruct
-  // agents on a few at a time and a fund sells in tranches, because putting a
-  // whole book on the tape at once is the surest way to be paid the least for
-  // it — every buyer in town can see what you are doing. Six is the most that
-  // comes at once; the rest of the book stays where it is and comes to market
-  // through the ordinary listing flow like anything else.
-  const take = Math.max(1, Math.min(book.length, 6, Math.round(book.length * share)));
-  const bbls = book.slice(0, take);
-  if (!s.holderExit) s.holderExit = {};
-  s.holderExit[h.id] = s.month;
-  // THE RUMOR THAT RAN AHEAD OF THE FILING (holderPend) was an estate's
-  // probate or a partnership's dissolution suit; both are the holders' lives
-  // now (holderEvents.ts). A fund's committee and a developer's recycling
-  // are decided in private and reach the street as a headline. Pending
-  // rumors from an older save still come due above.
-  s.news.unshift({ q: s.month, kind: "event", text: exitStory(h, bbls.length) });
-  // WHO IS SELLING DECIDES WHETHER IT IS CHEAP. An estate and a split
-  // partnership want it DONE and price it that way; a fund with a committee
-  // and a developer recycling do not have to take a discount and will not.
-  return {
-    bbls,
-    distress: false,     // the estates and split partnerships went the courthouse way, above
-    kind: h.kind,
-  };
+  return { bbls: [], distress: false };
 }

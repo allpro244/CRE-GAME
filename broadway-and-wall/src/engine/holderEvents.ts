@@ -464,8 +464,11 @@ function distribute(s: GameState, parcels: ParcelTable, h: Holder, book: string[
   const Stot = deeds.reduce((a, d) => a + d.S, 0);
   const keep = minds.map((_, j) => deeds.reduce((a, d) => a + d.K[j], 0) >= Stot);
   const keepers = heirs.filter((_, j) => keep[j]);
-  const listAll = (why: HolderEventListing["reason"]) =>
-    book.map((bbl) => ({ bbl, reason: why, distress: why !== "trust" }));
+  const listAll = (why: HolderEventListing["reason"]) => {
+    // the book goes to market whole: on the exit history the map's tell reads (8.12)
+    (s.holderExit ??= {})[h.id] = s.month;
+    return book.map((bbl) => ({ bbl, reason: why, distress: why !== "trust" }));
+  };
   const turnOver = (people: LifePerson[], form: HolderForm) => {
     st.gen = gen;
     st.people = people.map((p, j) => ({ ...p, role: j === 0 ? "head" as const : "partner" as const }));
@@ -631,6 +634,7 @@ function partnerDies(s: GameState, parcels: ParcelTable, h: Holder, book: string
       }
       if (net < gap || out.length === book.length) {
         s.news.unshift({ q: s.month, kind: "event", text: `${h.name} is being wound up: a partner has died and the survivors cannot pay the estate out of anything short of the whole book.` });
+        (s.holderExit ??= {})[h.id] = s.month;
         return book.map((bbl) => ({ bbl, reason: "windup" as const, distress: true }));
       }
     }

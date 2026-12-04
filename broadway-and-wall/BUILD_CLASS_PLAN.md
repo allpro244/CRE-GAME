@@ -319,6 +319,107 @@ metrics moved (rent indexes −55% to −63%) — far outside anything this chan
 touches, and main's BASELINE.json predates ~300 commits; **not regenerated
 here**, left to the economy work.
 
+## 10. Audit, 2026-12-04 — do the four tiers work in every class?
+
+Owner's ask: *"Make sure the quality of buildings (value, standard, trophy,
+etc) all 4 are working properly for each asset class. Compare the build cost,
+the rent differences it achieves, the demand for it."*
+
+### Day one, same lots, same month (`test/_tier-probe.mjs`, scratch; seed 12007, month 48, 10 lots per class)
+
+Ratios are to Standard on the same lot. YoC = stabilised NOI / total cost.
+
+| class | tier | total cost | rent | NOI | YoC % | exit cap % | building score |
+|---|---|---|---|---|---|---|---|
+| office | Value | 0.81 | 0.89 | 0.87 | 7.01 | 6.55 | 58 (B) |
+| | Standard | 1 | 1 | 1 | 6.79 | 6.58 | 77 (A) |
+| | Premium | 1.14 | 1.09 | 1.09 | 6.67 | 6.81 | 88 (A) |
+| | Trophy | 1.25 | 1.16 | 1.17 | 6.58 | 6.82 | 96 (Trophy) |
+| flats | Value | 0.79 | 0.94 | 0.93 | 6.87 | 7.17 | 60 |
+| | Standard | 1 | 1 | 1 | 6.14 | 7.18 | 78 |
+| | Premium | 1.15 | 1.05 | 1.07 | 5.84 | 7.13 | 89 |
+| | Trophy | 1.27 | 1.10 | 1.13 | 5.69 | 7.16 | 98 |
+| retail | Value | 0.81 | 0.92 | 0.93 | 5.14 | 5.80 | 60 |
+| | Standard | 1 | 1 | 1 | 4.84 | 5.80 | 79 |
+| | Premium | 1.14 | 1.06 | 1.05 | 4.66 | 5.80 | 90 |
+| | Trophy | 1.24 | 1.11 | 1.09 | 4.55 | 5.80 | 98 |
+| industrial | Value | 0.84 | 0.92 | 0.94 | 2.05 | 6.05 | 59 |
+| | Standard | 1 | 1 | 1 | 2.11 | 6.05 | 78 |
+| | Premium | 1.11 | 1.03 | 1.01 | 2.09 | 6.05 | 89 |
+| | Trophy | 1.20 | 1.04 | 1.01 | 2.05 | 6.05 | 97 |
+
+Read: cost and rent move in every class, but the rent a tier buys is smaller
+than its cost in all four, so Value has the best yield on cost in office,
+flats and retail, and industrial is flat across tiers (Trophy: +20% cost,
++1% NOI). The exit cap does not move with the tier at all.
+
+### Why the exit never prices quality
+
+`econ.capFit[k][2]`, the cap grid's spec slope, was **exactly 0 in every
+class** after ten years (seed 12007): all 600 prints on the tape were spec
+0.5, because every firm built the market spec (dev.ts, "7.22") and the
+standing stock carries no spec. Buyers do price the tier when asked
+(`test/_tier-buyers.mjs`: a new Trophy office is worth 1.191x Standard to a
+generic bidder against 1.172x its NOI — lower reserve, longer-life plant;
+Value 0.838x against 0.866x), but no such sale ever happened, so the grid —
+and every pro forma's exit — never learned it.
+
+### Band rent read was noise in the top bands — fixed
+
+`tickBands` SET each band's swing to the raw six-month mean of its comps, so
+one deep-package lease in a thin top band repriced every building at that
+score. Now filtered with the class read's own gain (`filteredBandReadOut`).
+Annualised sd of the band swings, years 1-10, seed 12007 (`test/_band-vol.mjs`):
+
+| | before | after | worst band before → after |
+|---|---|---|---|
+| office | 12.4% | 8.5% | b8 16% → 6% |
+| retail | 15.4% | 5.6% | b8 43% → 7% (range 0.42-0.95 → 0.51-0.92) |
+| industrial | 9.2% | 5.0% | b7 15% → 6% |
+| flats | 1.0% | 1.1% | (own survey path, untouched) |
+
+What is left is a LEVEL, not noise: the top retail bands sit 10-50% under
+their static premium and flat band 7 at 0.57-0.89, for years. That flattens
+the tier gradient in those classes and is the next thing to explain.
+
+### City builders choose a tier — built
+
+A scheme that clears at the market spec is priced at all four tiers and the
+firm builds the one with the largest `tierProfit` (the build desk's profit
+line, now shared). The desk's Quality lever shows every tier's cost, NOI,
+yield on cost and profit. Ten years, seed 12007 (`test/_tier-choice.mjs`):
+the firms still chose Standard almost everywhere, ~1 in 10 flat schemes went
+Value, none Premium or Trophy; the tape still held only spec-0.5 prints; no
+change in speed (231 s against 235 s). So the choice was not what held
+quality back: on the firms' own numbers it rarely pays.
+
+### Where it pays — best tier by location (month 48, ~130 lots per use)
+
+| use | demand <40 | 40-55 | 55-70 | 70+ |
+|---|---|---|---|---|
+| office | Value 62/62 | Value 25/25 | Value 23, Trophy 1 | Value 13, Standard 3, Trophy 5 |
+| flats | Value 62/62 | Value 25/25 | Value 24/24 | Value 14, Trophy 7 |
+| retail | Value | Value | Value | Value 21/21 |
+| industrial | Value | Value | Value 23, Premium 1 | Value 21/21 |
+
+The direction is right for office and flats (§5: the best tier rises with
+location), but Value is far too dominant, and retail and industrial never
+reward quality. Leads, in order:
+
+1. **The capital plan is under the evidence.** `CAP_PLAN_RATE` 0.34% of value
+   is tagged [S≠] and was set to match the old automatic plan. Capex on
+   traditional property types runs ~20% of NOI (Green Street, via Nuveen
+   2026), about 1.2% of value at a 6% cap, of which leasing capital is
+   roughly half; the plan plus re-letting here is ~13% of NOI on a new
+   office. Every tier's wear multiplier scales this bill, so a short-life
+   plant is under-charged in proportion. Whole-economy change: needs the
+   owner's call and a baseline.
+2. **The top-band level discount** above (retail, flats).
+3. **Buyers' growth ignores the building's own ageing** (economic
+   depreciation, faster on lesser bones): `valueTo`'s g is the class's and
+   the submarket's, never the building's.
+4. **Standing stock has no spec**, so the tape only learns from new builds.
+
 ## Do not
 
 - Do not shave cheap rents or add a penalty multiplier. The cheap building is

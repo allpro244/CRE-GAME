@@ -42,7 +42,7 @@ import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoC
 export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
-import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, type RngChannel } from "./market";
+import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
 import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
@@ -73,7 +73,7 @@ import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
-  PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
+  PROFILE_OF, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
   type Params, type StyleRow, type Profile, type ProfileId, type Sheet,
 } from "./competitorTraits";
 
@@ -1988,8 +1988,7 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       seatProfile(s, r, PROFILE_OF[castProfile(s, r, kind, sectors[i], cast)]);
       if (kind === "reit_listed" || kind === "reit_nontraded") r.classes = [sectors[i]];
       // its leverage: its own place in its kind's range, as its mind reads it (firmMind.ts foundMind)
-      const ltv = capitalRow(kind).ltv;
-      r.targetLtv = +(ltv[0] + (ltv[1] - ltv[0]) * founding(s, r.id, "ltv")).toFixed(3);
+      r.targetLtv = foundedLtv(s, r.id, kind);
       // ...and its appetite covers the book it opens with, as on today's opening (initRivals)
       r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, r.targetLtv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
       firms.push(r);
@@ -2099,7 +2098,7 @@ const REIT_HOUSES = ["Realty Trust", "Property Trust", "Income Trust"];
  * (FIRMS), then the spare list's (NEW_FIRMS), each in this town's own order;
  * then names coined from the town's surnames.
  */
-function kindNames(s: GameState, kind: FirmKind, n: number, used: Set<string>): string[] {
+function kindNames(s: GameState, kind: CapitalSource, n: number, used: Set<string>): string[] {
   const ofKind = (xs: { name: string; style: RivalStyle; profile?: ProfileId }[]) => xs
     .filter((f) => !used.has(f.name) && sourceOf(f) === kind).map((f) => f.name)
     .sort((a, b) => founding(s, a, "seat") - founding(s, b, "seat"));
@@ -3273,8 +3272,8 @@ export function livingRivals(s: GameState): Rival[] {
  * and cap it at 100-150 depending on the size of the town"). A GAME-DESIGN
  * CEILING, stated as one: every living firm prices every listing every
  * month, so the street's size is the month's cost. It scales with the town:
- * 100 firms on the town's opening floor area, rising with the built stock to
- * 150. Entry of every kind (a first close, a spinout, a land fund, foreign
+ * the street it opened with (at least 100) on the town's opening floor area,
+ * rising with the built stock to 150. Entry of every kind (a first close, a spinout, a land fund, foreign
  * money, a new builder's shop, an heir who runs the book, a family split)
  * waits for a seat, and a firm that fails or retires frees one.
  */
@@ -3290,13 +3289,52 @@ export function firmCeiling(s: GameState): number {
   const now = builtStockSf(s);
   if (!(s.firmStock0 && s.firmStock0 > 0) && now > 0) s.firmStock0 = now;
   const grow = s.firmStock0 && s.firmStock0 > 0 ? now / s.firmStock0 : 1;
-  return Math.max(FIRM_CEILING_MIN, Math.min(FIRM_CEILING_MAX, Math.round(FIRM_CEILING_MIN * grow)));
+  // ITS BASE IS THE STREET THE TOWN OPENED WITH (step 2b PR4): the firms and
+  // builders living once the opening pipeline was seeded (firmLive0), inside
+  // the 100-150 band. A metro or a giant opens with more firms than 100 (the
+  // CBP count plus its builders), and a ceiling under the street it opened
+  // with would shut every door until a third of it had failed. A save from
+  // before reads the old base, 100.
+  const base = Math.max(FIRM_CEILING_MIN, Math.min(FIRM_CEILING_MAX, s.firmLive0 ?? FIRM_CEILING_MIN));
+  return Math.max(FIRM_CEILING_MIN, Math.min(FIRM_CEILING_MAX, Math.round(base * grow)));
 }
 /** Seats open on the street for a new firm (firmCeiling less the firms living). */
 export function firmSeats(s: GameState): number {
   let live = 0;
   for (const r of s.rivals ?? []) if (r.failedM === undefined && r.retiredM === undefined) live++;
   return firmCeiling(s) - live;
+}
+/** The firms and builders living on the street, counted once when the opening is set (sim.ts firstListings). */
+export function noteFirmLive0(s: GameState): void {
+  if (s.firmLive0 !== undefined) return;
+  let live = 0;
+  for (const r of s.rivals ?? []) if (r.failedM === undefined && r.retiredM === undefined) live++;
+  s.firmLive0 = live;
+}
+
+/**
+ * SEATS FOR A DOMESTIC INVESTOR (step 2b PR4): how many more of the town's
+ * building lessors can set up before the town holds as many as Census CBP
+ * counts for a town of its population now (composition.ts cbpFirms, NAICS
+ * 531110 + 531120 per head [S]), and never past the street's ceiling less
+ * the builders living (firmCeiling). The opening seats exactly that count
+ * (initRivals); a first close, a spinout, an heir who runs the book and a
+ * family that splits take a seat only when one is free, so the tape sets the
+ * pace of entry and the count is the town's. Counted against it: the living
+ * firms that are neither builders (CBP counts them under construction, NAICS
+ * 236) nor land funds (lessors of other real estate, NAICS 531190) nor the
+ * foreign wave's funds (managed from abroad, no establishment in the town),
+ * which keep the street's ceiling only (firmSeats). No draw.
+ */
+export function investorSeats(s: GameState): number {
+  let builders = 0, investors = 0;
+  for (const r of s.rivals ?? []) {
+    if (r.failedM !== undefined || r.retiredM !== undefined) continue;
+    if (r.builderProf) builders++;
+    else if (!r.wave && sourceOf(r) !== "land_fund") investors++;
+  }
+  const cap = Math.min(cbpFirms(s.econ.population ?? 0, builders), firmCeiling(s) - builders);
+  return Math.min(cap - investors, firmSeats(s));
 }
 
 export const MERCHANT_MIN_LEASE_M = 18;
@@ -3441,18 +3479,6 @@ const HOUSES = [
   "Partners", "Capital", "Holdings", "& Sons", "Realty",
   "Development Co.", "Trust", "Investors", "Property Group", "& Co.",
 ];
-
-// Its draws are on the stream the caller names: "roster" for a firm entering
-// the town (maybeNewFirm), "rivals" for the opening town's extra houses.
-function coinFirm(s: GameState, used: Set<string>, ch: RngChannel): { name: string; style: RivalStyle } | null {
-  for (let i = 0; i < 40; i++) {
-    const name = `${SURNAMES[Math.floor(rng(s, ch) * SURNAMES.length)]} ${HOUSES[Math.floor(rng(s, ch) * HOUSES.length)]}`;
-    if (used.has(name)) continue;
-    return { name, style: NEW_FIRMS[Math.floor(rng(s, ch) * NEW_FIRMS.length)].style };
-  }
-  const name = spareFirmName(used);
-  return name ? { name, style: NEW_FIRMS[Math.floor(rng(s, ch) * NEW_FIRMS.length)].style } : null;
-}
 
 /**
  * WHEN THE STREET HAS USED THE OBVIOUS NAMES (2026-10-13). 26 surnames x 10
@@ -4074,15 +4100,39 @@ export const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a successor fund held back uncalled. [S: 30-50% reserve practice for closed-end vehicles, as at a first close; the midpoint.] */
 const SUCCESSOR_RESERVE = 0.40;
 
-/** The median loan-to-value the living firms of a style carry, if three or more of them hold buildings. */
-function peerLtv(s: GameState, style: RivalStyle): number | undefined {
-  const xs = livingRivals(s).filter((r) => r.style === style && (r.aum ?? 0) > 0).map((r) => r.debt / (r.aum ?? 1)).sort((a, b) => a - b);
-  return xs.length >= 3 ? xs[Math.floor(xs.length / 2)] : undefined;
+/**
+ * THE LEVERAGE A FIRM IS FOUNDED WITH: its own place in its kind of money's
+ * range (firmMind.ts CAPITAL ltv, each row sourced there), read off the same
+ * hash its mind is founded on (founding "ltv"). One rule for the opening
+ * (initRivals) and for entry (maybeNewFirm, tickForeignMoney); no draw.
+ */
+function foundedLtv(s: GameState, id: string, kind: CapitalSource): number {
+  const ltv = capitalRow(kind).ltv;
+  return +(ltv[0] + (ltv[1] - ltv[0]) * founding(s, id, "ltv")).toFixed(3);
+}
+
+/** The profiles an opportunity fund is cast as (step 2b, design (d)): it buys the building or the loan on it. */
+const OPPORTUNITY_PROFILES: ProfileId[] = ["vulture", "loanToOwn"];
+
+/**
+ * THE PROFILE A RAISE IS CAST AS, by the kind of money that raised it
+ * (step 2b, design (d)): a value-add fund and a syndicator buy to reposition;
+ * an opportunity fund buys distress, as whichever of its two shapes the
+ * street has fewer of (ties by the firm's own hash, as castProfile). Never a
+ * builder's profile: the town's builders are dev.ts's.
+ */
+function entryProfile(s: GameState, id: string, kind: CapitalSource): ProfileId {
+  if (kind !== "opportunity_fund") return "valueAdd";
+  const n = (p: ProfileId) => livingRivals(s).filter((r) => r.profile === p).length;
+  const least = Math.min(...OPPORTUNITY_PROFILES.map(n));
+  const ties = OPPORTUNITY_PROFILES.filter((p) => n(p) === least);
+  return ties[Math.floor(founding(s, id, "cast") * ties.length)];
 }
 
 function maybeNewFirm(s: GameState) {
-  // no seat on the street (firmCeiling): nothing raises, nothing accrues
-  if (firmSeats(s) <= 0) { s.entryProgress = 0; return; }
+  // no seat for a domestic investor (investorSeats: the CBP count under the
+  // street's ceiling): nothing raises, nothing accrues
+  if (investorSeats(s) <= 0) { s.entryProgress = 0; return; }
   const { leverage, product, pitch, slots, distress } = firmEntryPitch(s);
   // Open to levered funds — founders' spinouts and anonymous raises alike —
   // or, with the coupon over the return, to distress capital only.
@@ -4172,13 +4222,9 @@ function maybeNewFirm(s: GameState) {
       firmName: founder.fromFirmName,
     };
   } else {
-    // Which name enters draws on "roster", so a change in how firms behave
-    // does not change who is founded (market.ts RNG_CHANNELS).
-    const pool = NEW_FIRMS.filter((f) => !used.has(f.name));
-    const f = pool.length ? pool[Math.floor(rng(s, "roster") * pool.length)] : coinFirm(s, used, "roster");
-    if (!f) return;
-    name = f.name;
-    style = f.style;
+    // its name and style are its kind's, once the raise has said what it is (below)
+    name = "";
+    style = "pe";
   }
 
   // A NEW FUND IS A NEW FUND. This used to scale the raise by aggregate street
@@ -4191,21 +4237,7 @@ function maybeNewFirm(s: GameState) {
   // Same band as before, then × island area — a Great City first close is not
   // a Hamlet first close. No extra rivals-stream draws. `style` is set for both
   // genealogy spinouts and anonymous raises.
-  // WHO RAISES IN THIS MARKET (COMPETITORS_PLAN.md §3.2). Hot money in a
-  // boom, vultures and contrarians when credit has shut, anybody between.
-  // Hash-picked, so the rivals stream draws exactly what it always did.
-  const ciNow = s.econ.creditIdx ?? 1;
   const parentFirm = founder ? (s.rivals ?? []).find((x) => x.id === founder.fromFirmId) : undefined;
-  const pool: ProfileId[] = founder ? ["spinout"]
-    // A distress window (DISTRESS_PITCH) is raised by money that buys at a
-    // discount and needs no positive leverage — not the converters and
-    // value-add shops a merely tight credit window also brings.
-    : distress ? ["vulture", "contrarian", "loanToOwn"]
-    : ciNow < 0.85 ? ["vulture", "contrarian", "loanToOwn", "valueAdd", "converter"]
-      : ciNow > 1.05 ? ["flipper", "merchant", "valueAdd", "ego", "industrialEdge", "rentalBuilder"]
-        : PROFILES.filter((p) => p.id !== "spinout").map((p) => p.id);
-  const profile = PROFILE_OF[pool[Math.floor(hash01(`${s.seed}:raise:${s.month}:${name}`) * pool.length)]];
-  if (!founder) style = profile.style;
   // WHAT IT RAISES IS WHAT SAVERS GIVE IT (FORMULA_LEDGER #21). The first
   // close was a draw of $4-10M a fund. Now it is the share of this year's
   // real-estate money — the town's savers over their goals and the
@@ -4226,10 +4258,30 @@ function maybeNewFirm(s: GameState) {
   // player raises from what the rivals leave — and the local part out of
   // the savers' own accounts.
   const from = drawRivalRaise(s, equity, raiseIds);
-  // ITS LEVERAGE IS WHAT ITS PEERS CARRY: the median loan-to-value of the
-  // living firms of its style (a draw of 68-88% of the style's cap before),
-  // under the profile's ceiling below.
-  const ltv = peerLtv(s, style) ?? STYLE[style].maxLtv;
+  // WHAT KIND OF MONEY IT IS, FROM HOW IT WAS RAISED (step 2b PR4). It was a
+  // hashed pick from a list of profiles keyed on the credit index, builders'
+  // shapes among them. Now the mechanism that made the firm says what it is:
+  // a team spinning out of a firm raises a closed-end value-add fund on its
+  // record [K]; a window shut to levered money is raised by distress capital,
+  // an opportunity fund (DISTRESS_PITCH) [K]; a first close the endowments or
+  // pensions wrote into is a value-add fund, the commingled vehicle
+  // institutional LPs commit to [K]; one raised from the town's savers and
+  // family money alone is a syndicator, the private offering of local real
+  // estate money (composition.ts SYNDICATOR_SHARE, from SEC Form D [S~]).
+  // A successor fund stays its parent's kind (closeSponsorFund raises it on
+  // the same firm). No draw.
+  const kind: CapitalSource = founder ? "value_add_fund"
+    : distress ? "opportunity_fund"
+    : (from.endowment ?? 0) > 0 || (from.pension ?? 0) > 0 ? "value_add_fund"
+    : "syndicator";
+  const id = `r${s.rivals.length}`;
+  const profile = PROFILE_OF[founder ? "spinout" : entryProfile(s, id, kind)];
+  // Its name: the first unused house of its kind in this town's order (kindNames), as the opening names its seats.
+  if (!founder) { name = kindNames(s, kind, 1, used)[0]; style = profile.style; }
+  // ITS LEVERAGE IS ITS KIND'S, at its own place in the range (foundedLtv).
+  // It was the median of the living firms of its style (peerLtv), under the
+  // profile's ceiling.
+  const ltv = foundedLtv(s, id, kind);
   /**
    * A FIRST CLOSE IS COMMITMENTS, NOT CASH. The LPs sign for the fund; the
    * GP calls it as it deploys, and what has not been called yet is the
@@ -4245,21 +4297,21 @@ function maybeNewFirm(s: GameState) {
    * killed, to a 2.0-year-old. Age was the whole difference, and the model
    * had the capital structure of a young fund exactly backwards.
    *
-   * The reserve share is a shape parameter calibrated to practice, stated as
-   * such: closed-end vehicles hold back 30-50% of commitments for follow-ons
-   * and contingencies. It is drawn once at the raise, so no two funds carry
-   * the same cushion, and it can only fall — capital calls burn it and
-   * nothing refills it. When it is gone the firm is exactly where every firm
-   * was before this existed.
+   * The reserve share is practice, stated as such: closed-end vehicles hold
+   * back 30-50% of commitments for follow-ons and contingencies [S: the
+   * SUCCESSOR_RESERVE range]. Each fund's own place in that range is read
+   * off its founding hash (founding "uncalled"; it was a draw on the rivals
+   * stream), so no two funds carry the same cushion, and it can only fall —
+   * capital calls burn it and nothing refills it. When it is gone the firm is
+   * exactly where every firm was before this existed.
    */
-  const uncalled = Math.round(equity * rrange(s, 0.30, 0.50, "rivals"));
+  const uncalled = Math.round(equity * (0.30 + (0.50 - 0.30) * founding(s, id, "uncalled")));
   // Cash is what has been CALLED. Uncalled is the reserve the LPs signed for —
   // it becomes cash only through callCapital. Handing both as spendable money
   // made every new fund 30–50% overcapitalised on day one.
-  const id = `r${s.rivals.length}`;
   s.rivals.push({
-    id, name, style,
-    cash: equity - uncalled, debt: 0, bbls: [], targetLtv: +ltv.toFixed(2), bornM: s.month,
+    id, name, style, capital: kind,
+    cash: equity - uncalled, debt: 0, bbls: [], targetLtv: ltv, bornM: s.month,
     uncalled, fundSize: equity, fundDeployed: 0,
     spawnedFrom,
   });
@@ -4274,7 +4326,6 @@ function maybeNewFirm(s: GameState) {
     if (heritage.length) born.heritage = heritage;
     // A spinout knows its parent's book and bids against it (§3.1, #28).
     if (parentFirm) { born.feud = parentFirm.id; if (!born.quirks?.includes("feuding")) (born.quirks ??= []).push("feuding"); }
-    born.targetLtv = Math.min(born.targetLtv, +(paramsOf(born).maxLtv * 0.9).toFixed(2));
     const inst = equity - (from.local ?? 0);
     const savers = Math.round(from.savers);
     why(s, {
@@ -4347,13 +4398,13 @@ function tickForeignMoney(s: GameState) {
   w.raised = (w.raised ?? 0) + equity;
   const uncalled = Math.round(equity * (0.30 + 0.20 * hash01(`${s.seed}:foreigncall:${s.month}`)));
   const id = `r${s.rivals.length}`;
-  s.rivals.push({ id, name, style: "foreign", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled, wave: true });
+  // money raised abroad to buy here is cross-border money (step 2b PR4), levered at its kind's founded place
+  s.rivals.push({ id, name, style: "foreign", capital: "cross_border", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: foundedLtv(s, id, "cross_border"), bornM: s.month, uncalled, wave: true });
   const born = s.rivals[s.rivals.length - 1];
   mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
   const pool = profilesForStyle("foreign");
   seatProfile(s, born, pool[Math.floor(hash01(`${s.seed}:foreignprofile:${s.month}`) * pool.length)] ?? PROFILE_OF.foreignTrophy);
-  born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
   milestone(s, born, `Raised abroad in the capital wave, with ${money(equity)}`);
   why(s, {
     k: "firm.founded", a: "rival", aid: id, name,

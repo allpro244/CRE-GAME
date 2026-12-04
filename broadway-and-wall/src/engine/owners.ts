@@ -58,7 +58,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Rival, SellerKind } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { resolveRec, holdingValue } from "./value";
-import { firmSeats, ownerOf, seatProfile, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
+import { investorSeats, ownerOf, seatProfile, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
 import { PROFILE_OF } from "./competitorTraits";
 import { isCivicLand } from "./demand";
 import { tableVersion } from "./tableVersion";
@@ -784,17 +784,14 @@ export function tickHolders(
   // holder's book transfers whole to a new firm under the family's name, run
   // by a beneficiary with a doctrine. Entry follows exit, as it does in
   // life — the street's deal flow supports roughly the population it opened
-  // with, so a seat only opens when failures have thinned the field below the
-  // founding roster. The probabilities are demographic guesses stated as
-  // such: about a third of estates have an heir who wants the business,
-  // fewer partnerships survive their split.
-  // The founding roster against the investors and operators living — the
-  // town's builders (GameState.builderFirms) are neither, and counted here
-  // they kept every seat filled.
-  const seats0 = (s.rivals ?? []).filter((r) => r.bornM === 0 && !r.builderProf).length;
-  const live = (s.rivals ?? []).filter((r) => r.failedM === undefined && !r.builderProf).length;
+  // with, so a seat only opens when the town has fewer of its building
+  // lessors than Census CBP counts for a town of its population now
+  // (rivals.ts investorSeats; step 2b PR4: it was the roster the save opened
+  // with, which a town that grew never outgrew). The probabilities are
+  // demographic guesses stated as such: about a third of estates have an
+  // heir who wants the business, fewer partnerships survive their split.
   const heirOdds = h.kind === "estate" ? 0.35 : h.kind === "partnership" ? 0.25 : 0;
-  if (heirOdds > 0 && live < seats0 && firmSeats(s) > 0 && rng(s) < heirOdds) {
+  if (heirOdds > 0 && investorSeats(s) > 0 && rng(s) < heirOdds) {
     const id = `h:${h.id}:${s.month}`;
     const heirStyle = h.kind === "estate" ? "family" as const : "opportunistic" as const;
     // Working capital, not a war chest: heirs inherit buildings, and the cash

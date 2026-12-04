@@ -38,13 +38,13 @@ import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setu
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle } from "./types";
-import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey } from "./types";
+import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, planSpec } from "./types";
 /** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
 export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, type RngChannel } from "./market";
-import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
+import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
@@ -3449,11 +3449,6 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
     }
   }
 
-  // the bricks
-  if (r.condIdx === undefined) r.condIdx = 0.72;
-  // Buildings age faster than anyone budgets for, which is why 'well kept'
-  // tops out just short of new rather than at it.
-  r.condIdx -= 0.0024;
   const aum = r.aum ?? 0;
   // LEASING BEFORE BRICKS when the book is behind the market. Capex alone
   // could not fill empty floors — Wrenfield's century tutorial was a giant
@@ -3465,16 +3460,43 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
     const leaseSpend = Math.round((0.0018 * aum * care.lease * Math.min(1.2, lag / 0.08)) / 12);
     if (leaseSpend > 0 && r.cash > leaseSpend * 4) { r.cash -= leaseSpend; mleg(s, rk(r), "cash", -leaseSpend, "leasing", "x:brokers"); }
   }
-  // a capital plan is roughly 30bps of gross assets a year, and it is the
-  // first line cut when a firm is short
-  const want = Math.round((0.003 * aum * care.capex) / 12);
-  if (want > 0 && r.cash > want * 6 && !r.stressMs) {
-    r.cash -= want;
-    mleg(s, rk(r), "cash", -want, "capex", "x:contractors");
-    r.capexYr = (r.capexYr ?? 0) + want;
-    r.condIdx += 0.0026 * care.capex;
+  // THE BRICKS: THE CAPITAL PLAN IT BID WITH (competitor rebuild step 6.18).
+  // Every building wears at the player's rate (value.ts condWear: its class,
+  // its age, how well it was built) and the plan that holds the line costs
+  // CAP_PLAN_RATE of its value a year scaled by that wear (capPlanBillMo,
+  // which is the `cx` upkeepOf deducts when a firm prices a building to buy:
+  // one rulebook, so it spends what it underwrote). The firm's book carries
+  // one condition, so the wear and the ceiling are its buildings', weighted by
+  // value. Funded, the plan lifts the book by the Fund plan's multiple of the
+  // wear (OPS_PLAN), as it does a player's building; it is the first line cut
+  // when neither the account nor the line can pay this month's bill (the
+  // player's rule, leasing.ts), and only then. It was a firm-wide 0.0024 a
+  // month, 0.003 of AUM a year times a style's CARE.capex, a 0.0026 lift and
+  // a six-months-of-bill cash test [none sourced].
+  if (r.condIdx === undefined) r.condIdx = 0.72;
+  const fund = planSpec(1);
+  let wV = 0, wear = 0, ceil = 0, bill = 0;
+  for (const bbl of r.bbls) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+    const v = Math.max(0, markAsset(s, r, rec).v);
+    const w = condWear(rec, s.month);
+    bill += capPlanBillMo(v, w, fund.mult);
+    wV += v; wear += v * w; ceil += v * condCeiling(rec, s.month);
   }
-  r.condIdx = Math.max(0.3, Math.min(0.97, r.condIdx));
+  if (wV > 0) {
+    wear /= wV; ceil /= wV;
+    r.condIdx -= wear;
+    const draw = bill > 0 ? lineDrawFor(s, parcels, r, bill) : 0;
+    if (bill > 0 && r.cash + draw >= bill) {
+      drawLine(s, r, draw);
+      r.cash -= bill;
+      mleg(s, rk(r), "cash", -bill, "capex", "x:contractors");
+      r.capexYr = (r.capexYr ?? 0) + bill;
+      r.condIdx += wear * fund.lift;
+    }
+    r.condIdx = Math.max(0.20, Math.min(ceil, r.condIdx));
+  }
   if (s.month % 12 === 0) r.capexYr = 0;
 }
 

@@ -294,7 +294,7 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
 {
   // Over a long run, how often each mechanic happens on its own (a report).
   let g = E.newGame(550991, parcels);
-  const count = { raid: 0, convert: 0, retire: 0, lto: 0, backer: 0 };
+  const count = { raid: 0, convert: 0, retire: 0, lto: 0 };
   for (let m = 0; m < 360; m++) {
     g = E.advanceMonth(g, parcels, bbls, adjacency);
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
@@ -303,10 +303,9 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
       if (/is converting/.test(n.text)) count.convert++;
       if (/has wound itself up/.test(n.text)) count.retire++;
       if (/before anyone else moved/.test(n.text)) count.lto++;
-      if (/somebody behind it wrote a cheque/.test(n.text)) count.backer++;
     }
   }
-  console.log(`  thirty years, seed 550991: ${count.raid} raids, ${count.convert} conversions, ${count.retire} retirements, ${count.lto} loan-to-own buys, ${count.backer} backer rescues`);
+  console.log(`  thirty years, seed 550991: ${count.raid} raids, ${count.convert} conversions, ${count.retire} retirements, ${count.lto} loan-to-own buys`);
   ok("thirty years run clean with every mechanic live", (g.rivals ?? []).length > 0);
 }
 

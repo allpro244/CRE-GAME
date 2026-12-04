@@ -47,7 +47,7 @@ export function arcOf(s: GameState, r: Rival, ltv: number): Arc {
   if (r.failedM !== undefined) return r.takenPrivateM !== undefined || r.takenOverBy ? "takenOver" : r.retiredM !== undefined ? "steady" : "foreclosed";
   const stress = r.stressMs ?? 0;
   if (stress >= 6) return "crisis";
-  if (stress > 0) return r.backerUsedM !== undefined && s.month - r.backerUsedM < 12 ? "rescued" : "strained";
+  if (stress > 0) return "strained";
   const age = s.month - (r.bornM ?? 0);
   if (r.bornM > 0 && age < 6) return "raising";
   if ((r.uncalled ?? 0) > 0 && age < 36) return "deploying";
@@ -237,7 +237,7 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
 /**
  * THE BEATS BETWEEN TWO MONTHS — what a spectator would want the clock to
  * stop for (§6.4, §7). Only things that happened to a firm: it went under, it
- * fell into crisis, a backer saved it, a new firm raised, a tower topped out.
+ * fell into crisis, a new firm raised, a tower topped out.
  * Pure: compares the state before and after a month.
  */
 export function beatsBetween(prev: GameState, next: GameState): string[] {
@@ -253,7 +253,6 @@ export function beatsBetween(prev: GameState, next: GameState): string[] {
         : r.takenPrivateM !== undefined ? `${r.name} is yours` : `${r.name} has gone under — its book goes to the receivers`);
     }
     else if ((r.stressMs ?? 0) >= 6 && (p.stressMs ?? 0) < 6) out.push(`${r.name} is six months behind on its debt`);
-    if (r.backerUsedM !== undefined && p.backerUsedM === undefined) out.push(`A backer nobody knew about has rescued ${r.name}`);
   }
   for (const j of prev.cityJobs ?? []) {
     if (!j.firmId || j.orphaned || j.deliverM !== next.month) continue;

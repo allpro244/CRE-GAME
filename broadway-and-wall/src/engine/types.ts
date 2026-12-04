@@ -3547,7 +3547,7 @@ export interface Rival {
   home?: string;
   /** Year-end net equity, [year index, equity] — the race chart's line. */
   eqHist?: [number, number][];
-  /** Month the hidden backer (quirk) committed equity; it does so once. */
+  /** Old saves only: month the hidden backer committed equity. Nothing reads it since step 10.18b; stripped on load with the old fields. */
   backerUsedM?: number;
   /** Month the firm stopped being a firm and its family kept the buildings. */
   retiredM?: number;

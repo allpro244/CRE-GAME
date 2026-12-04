@@ -7135,20 +7135,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     if (r.cash < 0 || calledShort) {
       r.stressMs = (r.stressMs ?? 0) + 1;
       if (r.stressMs === 1) milestone(s, r, `Fell behind on its debt with ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} on the book`);
-      // 0. THE DEEP-POCKETED BACKER (a quirk, hidden until used): a parent
-      //    company or an old fortune behind the firm commits fresh equity once,
-      //    the first time it misses a payment. It arrives as commitment the
-      //    firm can call, through the same well as its LPs — not as cash from
-      //    nowhere — and it is used up.
-      if (r.quirks?.includes("backer") && r.backerUsedM === undefined) {
-        r.backerUsedM = s.month;
-        mleg(s, rk(r), "uncalled", Math.round(Math.max(aum * 0.08, -r.cash * 2)), "commit", "x:backer");
-        r.uncalled = (r.uncalled ?? 0) + Math.round(Math.max(aum * 0.08, -r.cash * 2));
-        s.news.unshift({
-          q: s.month, kind: "event",
-          text: `${r.name} missed a payment — and somebody behind it wrote a cheque. A silent backer committed fresh equity.`,
-        });
-      }
+      // (There is no hidden backer, step 10.18b: a rescue is what the firm's
+      // own partners can be called for and what its lender will do.)
       // 1. RING THE INVESTORS FIRST, because a protective call is cheaper than
       //    anything else on this list and it is what actually happens. A
       //    sponsor with a record to trade on covers the arrears and a month or

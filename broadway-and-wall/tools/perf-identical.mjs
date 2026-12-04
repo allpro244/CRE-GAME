@@ -9,6 +9,10 @@
 //   pnpm engine && pnpm -s exec node tools/perf-identical.mjs            compare against the saved baseline
 //   pnpm engine && pnpm -s exec node tools/perf-identical.mjs --save     write the baseline (only from code you trust)
 //   MONTHS=36 SEEDS=550991,12007 ...                                     the defaults
+//   PERF_IGNORE=record,fc ...      a read-only PR's new state: these keys are left
+//                                  out of the hash wherever they sit (the object's key
+//                                  count too), so new bookkeeping beside an unchanged
+//                                  game still passes. Name only keys the PR adds.
 //
 // The baseline lives in tools/perf-identical.baseline.json. If a hash moves, a
 // number changed: the optimisation is wrong, whatever the timing says.
@@ -30,6 +34,8 @@ const BASE = join(HERE, "perf-identical.baseline.json");
 
 // Exact, order-preserving serialisation. Insertion order is part of the state
 // (it decides iteration order downstream), so keys are NOT sorted.
+const IGNORE = new Set((process.env.PERF_IGNORE ?? "").split(",").map((k) => k.trim()).filter(Boolean));
+if (IGNORE.size) console.log(`PERF_IGNORE: ${[...IGNORE].join(", ")} left out of the hash`);
 function feed(h, v, seen) {
   if (v === null) return h.update("n");
   switch (typeof v) {
@@ -59,7 +65,7 @@ function feed(h, v, seen) {
     h.update(`A${v.constructor.name}${v.length}`);
     for (let i = 0; i < v.length; i++) feed(h, v[i], seen);
   } else {
-    const ks = Object.keys(v);
+    const ks = IGNORE.size ? Object.keys(v).filter((k) => !IGNORE.has(k)) : Object.keys(v);
     h.update(`{${ks.length}`);
     for (const k of ks) { h.update(`k${k.length}:${k}`); feed(h, v[k], seen); }
     h.update("}");

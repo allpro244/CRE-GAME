@@ -350,7 +350,7 @@ export function holderKeep(
   const kx = premiumOverride === undefined && rev !== undefined ? s.holderPrem?.[bbl!]?.kx ?? 1 : 1;
   const rA = assetRateOf(s, capital, row.basis, premiumPp, () => 0);
   const eqPrem = rA * 100 - bentIndex(s.econ.indexRate ?? 5);
-  const uw = valueTo(s.econ, view, { ...holderBidder(h), ltvCap: 0, eqPrem, fileSpread: 0, lean: 0, misShare: 0 });
+  const uw = valueTo(s.econ, view, { ...holderBidder(s, h), ltvCap: 0, eqPrem, fileSpread: 0, lean: 0, misShare: 0 });
   // AN OWNER WHO MANAGES ITS OWN BUILDINGS keeps the manager's fee the
   // street's NOI pays, until it retires (step 8 8.19, holderLife.ts selfManagementPV).
   const mgmt = h.kind === "local" || h.kind === "partnership" ? noiLines(view.rec, s.econ, view.cond, false, view.condIdx).mgmt : 0;

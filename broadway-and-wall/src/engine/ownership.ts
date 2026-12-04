@@ -65,6 +65,8 @@ import type { Holder } from "./owners";
 import { holderOf, isCold, relOf, standingWith } from "./owners";
 import type { Bidder } from "./propmarket";
 import { EQUITY_PREMIUM, upkeepOf } from "./propmarket";
+import { openingNote } from "./streetLoans";
+import { holderMind } from "./holderLife";
 import type { ParcelRecord } from "@/data/types";
 import type { Condition } from "./types";
 
@@ -151,53 +153,27 @@ export interface OwnerView {
 
 // ------------------------------------------------------------------ the debt
 //
-// HOW MUCH A PRIVATE LANDLORD OWES, AND WHY IT IS NOT A GUESS.
+// HOW MUCH A PRIVATE LANDLORD OWES ON THE FIRST DAY (step 8 8.22, design
+// D22). The opening note on a deed is derived, not dealt: the holder bought
+// (or came into) the deed on its basis month and financed it the way a buyer
+// on this street finances (streetLoans.ts buyerAdvance: its kind of money's
+// leverage target, holderLife.ts holderMind, never over what a desk writes).
+// Paper rolls at each term; at each roll it is renewed at its balance, or
+// re-levered to the target when leverage pays for the table (the 8.13 rule,
+// streetLoans.ts cashOutAtRenewal). A family three generations into a
+// building has amortised it away; the same family's recent purchase has not;
+// and a book whose buildings yield under the desks' coupon has not re-levered
+// since it bought. streetLoans.ts openingNote. It replaced a kind's advance
+// and clear-odds table (HOLDER_ADVANCE [K]), a clear coin and the advance and
+// vintage hashes.
 //
-// Three facts about the world, and the number falls out of them.
-//
-// FIRST, WHO BORROWS. The advance a lender writes is a fact about the
-// borrower, not about the building: an insurance company's local book runs
-// conservative because the mandate says so, a partnership that bought in
-// together is levered because that is why partnerships exist, a builder who
-// kept a few carries the construction paper he rolled into a mortgage, and a
-// family that has owned the corner since the war has paid it off. These are
-// ordinary commercial advances — 40-65% — and they sit BELOW the 55% aggregate
-// in `lenders.ts` for the same reason that comment gives: "plenty of buildings
-// are owned free and clear".
-//
-// SECOND, HOW MANY ARE CLEAR. Free-and-clear ownership is the single biggest
-// thing that separates private commercial holdings from institutional ones,
-// and it is overwhelmingly a function of how long it has been held. A family
-// three generations into a building has no mortgage on it; the same family's
-// 1994 purchase does.
-//
-// THIRD, PAPER ROLLS. Commercial mortgages are five-to-ten-year notes on a
-// twenty-five-year amortisation schedule, refinanced at each maturity, so at
-// any moment a town's private paper is uniformly spread across its cycle —
-// some written last year at the full advance, some fifteen years into their
-// schedule and half paid down. That spread is what makes a register have
-// texture: two identical buildings on the same block, one of them financeable
-// and one of them not.
-const HOLDER_ADVANCE: Record<SellerKind, { ltv: number; clear: number }> = {
-  // Old family money pays its mortgages off and does not take new ones.
-  local: { ltv: 0.45, clear: 0.42 },
-  // An estate cannot refinance while probate runs, so what is on it is what
-  // was on it the day the owner died, and it has been amortising ever since.
-  estate: { ltv: 0.40, clear: 0.48 },
-  // A committee's mandate sets the advance, and it is disciplined.
-  institution: { ltv: 0.52, clear: 0.16 },
-  // Partnerships lever. It is generally why there is a partnership.
-  partnership: { ltv: 0.60, clear: 0.14 },
-  // A builder's mortgage is the construction loan he rolled into a term note.
-  developer: { ltv: 0.63, clear: 0.10 },
-  // A servicer holding a file has no mortgage on it; it IS the mortgage.
-  lender: { ltv: 0, clear: 1 },
-};
+// The finding the old table wrote down stands, re-measured each run by `pnpm
+// ownership`: what the register owes against what it is worth is not
+// SYSTEM_LTV (lenders.ts, 0.55); the desks' book shares cap what the opening
+// can write (streetLoans.ts, the opening book).
 
 /** Commercial amortisation, in months. Twenty-five years is the convention. [S~: CMBS 25-30 years, life companies 25 (lender term sheets).] */
 const AMORT_M = 300;
-/** How long a note runs before it rolls. Five to ten years is the market. [S~: CMBS terms 5, 7 or 10 years; life companies 10 and up (lender term sheets).] */
-const TERM_M = 96;
 
 /**
  * The note against one deed today: what is left of it, and what it costs.
@@ -209,7 +185,7 @@ const TERM_M = 96;
  * same quantity with two answers.
  */
 function deedNote(
-  s: GameState, h: Holder, bbl: string, value: number, dirt: boolean,
+  s: GameState, h: Holder, bbl: string, value: number, dirt: boolean, noi: number, klass: string, condition?: string,
 ): { balance: number; ratePct: number; amortYr: number } {
   const none = { balance: 0, ratePct: 0, amortYr: 0 };
   // THE NOTE IS ON THE RECORD NOW (streetLoans.ts, 2026-10-28). The desks
@@ -221,12 +197,12 @@ function deedNote(
     if (!x || x.holderId !== h.id) return none;
     return { balance: x.balance, ratePct: x.ratePct, amortYr: x.balance / Math.max(1, AMORT_M / 12) };
   }
-  const t = holderNoteTerms(s, h, bbl, dirt);
-  if (!t || value <= 0) return none;
-  const { ltv, into } = t;
+  const t = value > 0 ? openingNote(s, h, { bbl, v: value, noi, dirt, klass: dirt ? "land" : klass, condition }) : null;
+  if (!t) return none;
+  const into = t.into;
   const ratePct = +(s.econ.indexRate + 1.6 + 1.6 * hash01(bbl + ":cpn")).toFixed(2);
   const i = ratePct / 100 / 12;
-  const principal = value * ltv;
+  const principal = t.amount;
   const bal = (k: number) => {
     if (i <= 0) return principal * Math.max(0, 1 - k / AMORT_M);
     const g = Math.pow(1 + i, AMORT_M);
@@ -234,59 +210,6 @@ function deedNote(
   };
   const balance = Math.max(0, bal(into));
   return { balance, ratePct, amortYr: Math.max(0, balance - Math.max(0, bal(into + 12))) };
-}
-
-/**
- * THE HASHED FACTS BEHIND A PRIVATE DEED'S MORTGAGE: whether it carries one,
- * the advance it was written at, and how far into its term it is — the
- * opening book. Null when the deed is owned free and clear.
- */
-export function holderNoteTerms(
-  s: GameState, h: Holder, bbl: string, dirt: boolean,
-): { ltv: number; into: number } | null {
-  let adv = HOLDER_ADVANCE[h.kind] ?? HOLDER_ADVANCE.local;
-  if (adv.ltv <= 0) return null;
-  // A LENDER DOES NOT ADVANCE AGAINST A VACANT LOT ON AN INCOME TEST — the
-  // same sentence `markRival` carries about a developer's land bank, and it
-  // has to be true here for the same reason. Financing dirt at an income
-  // building's advance put a mortgage on 479 vacant lots that earn nothing to
-  // service it, and the register read as a city of land bankers quietly going
-  // broke. Land is bought for cash far more often than not, precisely BECAUSE
-  // it does not produce the income a loan is sized against; what paper there
-  // is, is short, small and personally guaranteed.
-  if (dirt) adv = { ltv: Math.min(adv.ltv, 0.35), clear: Math.max(adv.clear, 0.70) };
-  // Held longer than a generation and it is very likely clear; bought in the
-  // last cycle and it is very likely not. `since` is the holder's own vintage.
-  const held = Math.max(0, START_YEAR + Math.floor(s.month / 12) - h.since);
-  // Tenure pays a mortgage down; it does not make an owner stop borrowing. The
-  // first cut let it add 38 points, which took an old family to four buildings
-  // in five owned outright. Capped at 22, the private register measures a 20%
-  // aggregate advance and the whole city — operators included, and they run
-  // levered — measures 22.6%. That is the right ORDER for the quantity: what
-  // is written on a single commercial loan is 60-75%, and what the aggregate
-  // of a whole market's mortgage debt comes to against the value of the
-  // property behind it is a quarter of it, because a large minority of
-  // buildings carry no mortgage at all.
-  //
-  // AND IT DOES NOT AGREE WITH THE BANKS, which is a finding rather than a
-  // bug in this file, so it is written down instead of tuned away. `initLenders`
-  // sizes every desk in town off SYSTEM_LTV = 0.55 on exactly this reasoning —
-  // "individual loans are written at 60-75%, plenty of buildings are owned
-  // free and clear, and the two together land near here". Nothing in the world
-  // had to honour that until the deeds could be counted, and counted, they
-  // come to less than half of it. Moving SYSTEM_LTV would halve every bank in
-  // this city and is a decision about the credit system, not about a register;
-  // `pnpm ownership` prints both figures every run so that whoever takes that
-  // decision takes it on purpose.
-  // (A buyer's purchase note is its own leverage target since step 8 8.15,
-  // streetLoans.ts buyerAdvance; this is the opening book only.)
-  const clearOdds = Math.min(0.82, adv.clear + Math.min(0.22, held * 0.0055));
-  if (hash01(bbl + ":clr") < clearOdds) return null;
-  const ltv = adv.ltv * (0.86 + 0.28 * hash01(bbl + ":adv"));
-  // Where this note sits in its own term. Uniform across the roll cycle, which
-  // is what "the town's paper is spread across its cycle" means arithmetically.
-  const into = Math.round(TERM_M * hash01(bbl + ":vin"));
-  return { ltv, into };
 }
 
 // THE ADVANCE A HOLDER RE-LEVERS TO AT ITS BALLOON was a kind's table row
@@ -438,22 +361,22 @@ function statement(
  * pay" is one quantity on both sides. Its equity target is the street style
  * its kind invests like [K]: a pension or insurer is core money, an old family
  * or an estate is family money, a private partnership targets value-add
- * returns (pe), a builder is a developer. It borrows at the advance its kind
- * writes (HOLDER_ADVANCE), lets at the market's pace, reads no
+ * returns (pe), a builder is a developer. It borrows at its own leverage
+ * target (holderLife.ts holderMind ltvTarget, 8.22), lets at the market's pace, reads no
  * forecast of its own (lean 0) and makes no committee error on a building it
  * has owned for years (misShare 0); a builder can always tear down.
  */
 const HOLDER_STYLE: Record<SellerKind, RivalStyle> = {
   institution: "core", local: "family", estate: "family", partnership: "pe", developer: "developer", lender: "core",
 };
-export function holderBidder(h: Holder): Bidder {
+export function holderBidder(s: GameState, h: Holder): Bidder {
   const style = HOLDER_STYLE[h.kind] ?? "family";
   return {
     id: h.id, style, lean: 0, misShare: 0,
     // it lets through the market's brokers at the market's pace (8.16: a
     // kind's leasing "effort" was HOLDER_CARE [K])
     lease: 1,
-    ltvCap: (HOLDER_ADVANCE[h.kind] ?? HOLDER_ADVANCE.local).ltv,
+    ltvCap: h.kind === "lender" ? 0 : holderMind(s, h).ltvTarget,
     eqPrem: EQUITY_PREMIUM[style] ?? 8,
     fileSpread: 0,
     builds: h.kind === "developer",
@@ -470,11 +393,12 @@ export function holderAccounts(
     const grade = gradeOf(s, rec);
     const v = assetValue(rec, s.econ, grade);
     assets += v;
-    noi += noiAfterTaxYr(rec, s.econ, grade, v);
+    const n = noiAfterTaxYr(rec, s.econ, grade, v);
+    noi += n;
     const dirt = rec.class === "land" || !(rec.bldgArea > 0);
     const up = deedUpkeep(s, rec, v, dirt, grade);
     leasing += up.leasing; capex += up.capex;
-    const note = deedNote(s, h, bbl, v, dirt);
+    const note = deedNote(s, h, bbl, v, dirt, n, rec.class, dirt ? undefined : grade);
     debt += note.balance;
     interest += note.balance * note.ratePct / 100;
     amort += note.amortYr;

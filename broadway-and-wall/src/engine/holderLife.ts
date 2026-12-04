@@ -434,6 +434,29 @@ export function holderCapitalOf(h: Pick<Holder, "kind" | "name" | "tier">, form:
   }
 }
 
+/**
+ * THE MONTH A HOLDER'S BASIS IN A DEED WAS SET (step 8 8.05, 8.22): the month
+ * the deed last traded, else its holder's basis (livesOf basis.m). A basis set
+ * by a purchase in the year the register records (Holder.since) has no month
+ * on the record: the deed's own place in that year stands in for it, off a
+ * hash of the parcel (a scheduler with no decision in it), or every such deed
+ * would review in January [D]. Read by the review calendar (sim.ts
+ * deedBasisMonth, cached there) and the opening note (streetLoans.ts
+ * openingNote). No RNG.
+ */
+export function holderBasisMonth(s: GameState, h: Holder, bbl: string): number {
+  const traded = s.lastTradeM?.[bbl];
+  if (traded !== undefined) return traded;
+  const b = livesOf(s, h).basis;
+  let m = b.m;
+  if (b.how === "purchase") {
+    let x = 2166136261;
+    for (let i = 0; i < bbl.length; i++) { x ^= bbl.charCodeAt(i); x = Math.imul(x, 16777619); }
+    m += (x >>> 0) % 12;
+  }
+  return m;
+}
+
 const r2 = (x: number) => Math.round(x * 100) / 100;
 /** The holder's mind: its row, its own place in the row (founded, [taste]), its plans and its tax status. */
 export function holderMind(s: GameState, h: Holder): HolderMind {

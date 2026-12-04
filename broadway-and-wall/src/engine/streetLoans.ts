@@ -11,10 +11,10 @@
 // Now each of those mortgages is a loan on the record, to a named holder,
 // against a named building:
 //
-//   THE OPENING BOOK is seeded from the holders' own deeds, off the same
-//   hashed facts their statements were already built on (ownership.ts
-//   holderNoteTerms): whether the deed is clear, the advance its kind
-//   writes, how far into its term the note is. The desk on each note is the
+//   THE OPENING BOOK is seeded from the holders' own deeds: each note is
+//   derived from the holder's leverage target and the deed's basis month
+//   (openingNote, step 8 8.22): bought at the target, rolled at each term,
+//   re-levered when leverage paid, amortised since. The desk on each note is the
 //   cheapest sheet in town that would write it today, filled in the
 //   proportions the market's shape implies (lenders.ts bookShareOf) — a
 //   seasoned book is spread across the desks, not piled on the cheapest one.
@@ -57,9 +57,9 @@ import { holderSaleTax, holderView, revealPremium } from "./holderFloor";
 import { ownerFirm } from "./firms";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
-import { holderNoteTerms, holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
+import { holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
 import type { DeedUpkeep } from "./ownership";
-import { datedNeeds, holderMind, estateDeathM } from "./holderLife";
+import { datedNeeds, holderMind, estateDeathM, holderBasisMonth } from "./holderLife";
 import { deskQuotes, loanBookTouched, syncDebt, streetLoanCost } from "./rivalDebt";
 import { bridgeDesk, productById, nameLimit, productSpread, streetPrepayPenalty } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
@@ -143,6 +143,8 @@ function writeLoan(
     ?? qs.find((c) => !pick || pick(c))
     ?? (strict ? undefined : qs[0]);
   if (!q) return null;
+  // never over what the desk writes on the building [D]
+  amount = Math.min(amount, q.principal);
   const p = productById(q.product);
   const termM = q.termM;
   const k = into % Math.max(1, termM);
@@ -162,18 +164,62 @@ function writeLoan(
  * its kind of money's leverage target, ltvTarget_h (holderLife.ts holderMind,
  * founded inside its firmMind CAPITAL row) [D] — the same target the firms
  * finance a purchase to (rivals.ts ltvAim), one rulebook. It replaced
- * HOLDER_ADVANCE's kind ltv and the clear-odds hash on this path; the opening
- * book still reads them (ownership.ts holderNoteTerms) until 8.22.
- * A lender's book carries no mortgage (it IS the mortgage); dirt is held to
- * the land advance the opening book uses (ownership.ts holderNoteTerms).
+ * HOLDER_ADVANCE's kind ltv and the clear-odds hash; the opening book reads
+ * it too (openingNote, 8.22). A lender's book carries no mortgage (it IS the
+ * mortgage); dirt is held to the land advance.
  */
 function buyerAdvance(s: GameState, h: Holder, dirt: boolean): number {
   if (h.kind === "lender") return 0;
   const aim = holderMind(s, h).ltvTarget;
   return dirt ? Math.min(aim, LAND_ADVANCE) : aim;
 }
-/** The most a lender advances on a vacant lot (ownership.ts holderNoteTerms, the same cap). [S~ land loans 25-35% LTV, lender term sheets] */
+/** The most a lender advances on a vacant lot. [S~ land loans 25-35% LTV, lender term sheets] */
 const LAND_ADVANCE = 0.35;
+
+/**
+ * THE NOTE A PRIVATE DEED CARRIES ON THE FIRST DAY (step 8 8.22, design D22),
+ * derived from the holder's own leverage and the deed's history [D]:
+ *  - ON ITS BASIS MONTH (holderLife.ts holderBasisMonth) the holder financed
+ *    it as a buyer on this street does: min(ltvTarget_h x V, the desk's
+ *    principal) (buyerAdvance, 8.15);
+ *  - THE PAPER ROLLED at each of the desk's terms since. At each roll the
+ *    note was renewed at its balance, on the original schedule, or
+ *    re-levered to the target when leverage paid for the table, the rule a
+ *    holder renews under now (cashOutAtRenewal, 8.13: the building yields
+ *    over the coupon, and the spread over the term covers the cost). An
+ *    estate in administration does not re-lever.
+ *  - TODAY it is `into` months into the term it was last written on.
+ * Clear when the purchase note has amortised away (held a schedule or more
+ * without re-levering), or the target is nil. The town's history before the
+ * game has no rate or value series, so each roll is read at today's quote
+ * and today's value [K: the only series there is]. Null when clear. No RNG.
+ */
+export function openingNote(
+  s: GameState, h: Holder, d: { bbl: string; v: number; noi: number; dirt: boolean; klass: string; condition?: string },
+): { amount: number; into: number } | null {
+  const aim = buyerAdvance(s, h, d.dirt);
+  if (!(aim > 0) || !(d.v > 0)) return null;
+  const q = deskQuotes(s, d.v, d.noi, { klass: d.klass, condition: d.condition })[0];
+  if (!q) return null;
+  const p = productById(q.product);
+  const n = Math.max(12, (p?.amortYears ?? 25) * 12);
+  const termM = Math.max(1, q.termM);
+  const age = Math.max(0, s.month - holderBasisMonth(s, h, d.bbl));
+  const into = age % termM;
+  const rolledAt = age - into;
+  const first = Math.min(aim * d.v, q.principal);
+  // what the purchase note had come to at the last roll, never re-levered
+  const rolled = rolledAt > 0 ? amortised(first, q.ratePct, n, rolledAt) : first;
+  let amount = rolled;
+  const take = first - rolled;
+  if (rolledAt > 0 && take > 0 && !d.dirt && estateDeathM(s, h) === undefined) {
+    const spread = d.noi / d.v - q.ratePct / 100;
+    const cost = streetLoanCost({ product: q.product } as CityLoan, take, first);
+    if (spread > 0 && spread * take * termM / 12 > cost) amount = first;
+  }
+  amount = Math.round(amount);
+  return amount >= 1 ? { amount, into } : null;
+}
 
 /**
  * The buyer's note: down the quotes from the cheapest, each desk writes
@@ -407,8 +453,8 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     b.deeds.push(d); books.set(h.id, b);
     const x = L[bbl];
     if (seeding) {
-      const t = holderNoteTerms(s, h, bbl, dirt);
-      if (t && v > 0) fresh.push({ d, ...t });
+      const t = v > 0 ? openingNote(s, h, d) : null;
+      if (t) fresh.push({ d, ltv: t.amount / v, into: t.into });
     } else if (seen[bbl] !== h.id) {
       // A change of hands, or a deed the register has not carried before
       // (a delivery, a building the player or a firm sold to the market).

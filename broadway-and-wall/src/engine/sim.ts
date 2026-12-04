@@ -4,7 +4,7 @@
 // Historical name `advanceQuarter` is kept as an alias: the tick has always
 // been monthly; the name was a lie that trained the wrong instinct.
 import { ensureMinds } from "./firmMind";
-import { ensureHolderLives, livesOf, holderKeepPlan } from "./holderLife";
+import { ensureHolderLives, holderBasisMonth, holderKeepPlan } from "./holderLife";
 import { distressTally } from "./history";
 import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -845,17 +845,7 @@ function deedBasisMonth(s: GameState, parcels: ParcelTable, bbl: string): number
   if (got && (s.holderLife?.[got.hid]?.gen ?? 0) === got.gen) return got.m;
   const h = holderOf(s, parcels, bbl);
   if (!h) return null;
-  const b = livesOf(s, h).basis;
-  // A basis set by a purchase in the year the register records (Holder.since)
-  // has no month on the record: the deed's own place in that year stands in
-  // for it, off a hash of the parcel (a scheduler with no decision in it), or
-  // every such deed would review in January [D].
-  let m = b.m;
-  if (b.how === "purchase") {
-    let x = 2166136261;
-    for (let i = 0; i < bbl.length; i++) { x ^= bbl.charCodeAt(i); x = Math.imul(x, 16777619); }
-    m += (x >>> 0) % 12;
-  }
+  const m = holderBasisMonth(s, h, bbl);
   if (DEED_BASIS.size > 200_000) DEED_BASIS.clear();
   DEED_BASIS.set(key, { hid: h.id, gen: s.holderLife?.[h.id]?.gen ?? 0, m });
   return m;

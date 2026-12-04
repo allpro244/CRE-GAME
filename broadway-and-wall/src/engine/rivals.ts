@@ -33,6 +33,7 @@ import { capitalRow, ensureMinds, founding, mindOf, sourceOf, deedEndM, fundVint
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
+import { firstCloseMultiple, proRataFill, recordAndStreet, successorMultiple } from "./fundSize";
 import { FIELDS, fieldRoster, rivalCapitalMult, type RivalCapital } from "./setup";
 import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -4001,40 +4002,6 @@ export function firstCloseOf(s: GameState, ids: string[] = ["local", "family"]):
 /** A firm's net equity: its book at the mark less its debt, plus its cash. */
 export const eqOf = (r: Rival) => (r.aum ?? 0) - r.debt + r.cash;
 
-/**
- * HOW A DOLLAR DID WITH THIS FIRM: its net equity's growth a year over the
- * last five years of its race chart (eqHist, year-end), or over what it has
- * if two years or more. Undefined for a firm with less record than that.
- */
-export function fiveYearReturn(s: GameState, r: Rival): number | undefined {
-  const h = r.eqHist ?? [];
-  if (!h.length) return undefined;
-  const yrNow = s.month / 12;
-  const then = h.find((p) => yrNow - p[0] <= 5.01) ?? h[0];
-  const yrs = yrNow - then[0];
-  const now = eqOf(r);
-  if (yrs < 2 || !(then[1] > 0) || !(now > 0)) return undefined;
-  return Math.pow(now / then[1], 1 / yrs) - 1;
-}
-
-/** The street's median five-year return, over the living firms with a record. */
-function streetFiveYearReturn(s: GameState): number | undefined {
-  const xs = livingRivals(s).map((r) => fiveYearReturn(s, r)).filter((x): x is number => x !== undefined).sort((a, b) => a - b);
-  return xs.length ? xs[Math.floor(xs.length / 2)] : undefined;
-}
-
-/**
- * HOW A RAISE IS SIZED ON A TEAM'S RECORD: its five-year return against the
- * street's, ((1 + r)/(1 + street))^5, and 1 for a team with no record. One
- * law for every reader: a successor fund, a spinout's first close, and a
- * succession asking whether the next team could raise (corporate.ts).
- * `street` is passed by a caller that already has it for the month.
- */
-export function recordWeight(s: GameState, r: Rival | undefined, street = streetFiveYearReturn(s)): number {
-  const rec = r ? fiveYearReturn(s, r) : undefined;
-  return rec !== undefined && street !== undefined ? Math.pow((1 + rec) / (1 + street), 5) : 1;
-}
-
 /** The lower quartile of the living firms' net equity: where a new firm enters (the owner's rule). */
 function streetQuartileEquity(s: GameState): number | undefined {
   const xs = livingRivals(s).map(eqOf).filter((x) => x > 0).sort((a, b) => a - b);
@@ -4054,9 +4021,10 @@ function streetQuartileEquity(s: GameState): number | undefined {
  *
  * ONE RULEBOOK with the player's fund (fund.ts fundRaiseQuote): only while the
  * street takes a raise (firmEntryPitch), only from the pools the firm's band
- * opens, and sized by the last fund and the record since — how a dollar grew
- * with the firm against the street over five years, the same term a spinout's
- * first close carries — no larger than what the pools have left. A raise too
+ * opens, and sized by the last fund and the record since — how a dollar did
+ * with the firm's partners against the street since its last close, five
+ * years at most, on the fund-growth law a spinout's first close also reads
+ * (fundSize.ts) — no larger than what the pools have left. A raise too
  * small to be a fund is not a raise (the founders' quarter-of-a-close rule).
  *
  * A FIRM RAISES FROM THE MONEY IT IS (2026-11-28, playtest wave 2). The band
@@ -4142,16 +4110,14 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     }
     return;
   }
-  const street = streetFiveYearReturn(s);
   // a firm running off after its succession has no team to raise (corporate.ts)
   const raising = (r: Rival) => !(r.builderProf || r.wave || r.stressMs || r.failedM !== undefined || r.runOffM !== undefined);
   const pool = investorPool(s);
+  // SPONSORS' FUNDS ON THE ROAD close when their time is up, together
+  // (closeSponsorFunds): the month's closes share the pools pro rata.
+  const offRoad = closeSponsorFunds(s, livingRivals(s).filter((r) => r.fundRaise && s.month - r.fundRaise.m >= RAISE_M), raising);
   for (const r of livingRivals(s)) {
-    // A SPONSOR'S FUND ON THE ROAD closes when its time is up (below).
-    if (r.fundRaise) {
-      if (s.month - r.fundRaise.m >= RAISE_M) closeSponsorFund(s, r, raising(r));
-      continue;
-    }
+    if (r.fundRaise || offRoad.has(r)) continue;
     if (!raising(r)) continue;
     const eq = eqOf(r);
     if (!(eq > 0)) continue;
@@ -4203,9 +4169,16 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
     if (!ids.length) continue;
     const bandAvail = ids.reduce((a, id) => a + poolLeft(s, id), 0);
     const prior = r.fundSize ?? eq;
-    const want = Math.round(prior * recordWeight(s, r, street));
     // The LPs it would pitch have to be there to pitch (a raise too small to
-    // be a fund is not a raise: the founders' quarter-of-a-close rule).
+    // be a fund is not a raise: the founders' quarter-of-a-close rule) —
+    // tested first, as it needs no record read.
+    if (bandAvail < 0.25 * prior) continue;
+    // SIZED ON THE RECORD (step 9.02, fundSize.ts): the last fund times the
+    // pools' growth since it closed plus the paper's slope on how a dollar did
+    // with the firm against the street since then — Chung, Sensoy, Stern and
+    // Weisbach's real-estate fund-growth law, its slope falling with each fund
+    // in the sequence as the LPs learn the team.
+    const want = Math.round(prior * successorMultiple(s, r));
     if (!(want > 0) || Math.min(want, bandAvail) < 0.25 * prior) continue;
     // ON THE ROAD FOR AS LONG AS A FUND TAKES TO RAISE: RAISE_M, the time a
     // first close takes (maybeNewFirm) [S~: Preqin, closed-end real estate
@@ -4241,25 +4214,59 @@ export function startFundClock(s: GameState, r: Rival): void {
 }
 
 /**
- * A SPONSOR'S FUND COMES OFF THE ROAD (maybeSuccessorFunds): RAISE_M months
- * after launch it closes at what the pools its band opens hold now, up to the
- * target — nothing is drawn from them before the close, as with a
+ * SPONSORS' FUNDS COME OFF THE ROAD (maybeSuccessorFunds): RAISE_M months
+ * after launch each closes at what the pools its band opens hold now, up to
+ * its target — nothing is drawn from them before the close, as with a
  * deal-by-deal raise (raise.ts) — or it fails: the sponsor is in trouble
- * (`ok` false: its LPs do not close into a stressed firm), or the money left
- * is under a quarter of the last fund (the founders' rule).
+ * (`ok` false: its LPs do not close into a stressed firm), or the money it
+ * gets is under a quarter of its last fund (the founders' rule).
+ *
+ * THE MONTH'S CLOSES SHARE THE POOLS PRO RATA (step 9.02). Each fund closed
+ * at what was left when its turn came in the roster's order, so the firm
+ * earlier in the array took a shared pool first. Now every close of the
+ * month is allotted together, pool by pool, in proportion to what each fund
+ * still wants (fundSize.ts proRataFill) [D: pro rata allotment of an
+ * oversubscribed close]; a fund left under its quarter leaves the table and
+ * the rest share again. Returns every firm that came off the road.
  */
-function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
-  const target = r.fundRaise!.target;
-  delete r.fundRaise;
-  const ids = INVESTOR_TYPES.filter((t) => bandIdx(rivalBand(s, r)) >= bandIdx(t.band)).map((t) => t.id);
-  const prior = r.fundSize ?? Math.max(0, eqOf(r));
-  const equity = ok ? Math.round(Math.min(target, ids.reduce((a, id) => a + poolLeft(s, id), 0))) : 0;
-  if (!(equity > 0) || equity < 0.25 * prior) {
-    logFirm(s, r, "event", `Came off the road without its Fund ${(r.funds ?? 1) + 1}: ${ok ? "its investors had committed elsewhere" : "its investors would not close into a firm in trouble"}`);
-    s.news.unshift({ q: s.month, kind: "event", text: `${r.name} came off the road without a fund: ${ok ? "its investors had committed elsewhere" : "its investors would not close into a firm in trouble"}.` });
-    return;
+function closeSponsorFunds(s: GameState, rs: Rival[], raising: (r: Rival) => boolean): Set<Rival> {
+  if (!rs.length) return new Set();
+  const order = INVESTOR_TYPES.map((t) => t.id);
+  const cs = rs.map((r) => {
+    const target = r.fundRaise!.target;
+    delete r.fundRaise;
+    const ids = INVESTOR_TYPES.filter((t) => bandIdx(rivalBand(s, r)) >= bandIdx(t.band)).map((t) => t.id);
+    return { r, target, ids, prior: r.fundSize ?? Math.max(0, eqOf(r)), ok: raising(r), got: {} as Record<string, number>, equity: 0 };
+  });
+  const left: Record<string, number> = {};
+  for (const id of order) left[id] = poolLeft(s, id);
+  let table = cs.filter((c) => c.ok);
+  while (table.length) {
+    const fill = proRataFill(table.map((c) => c.target), table.map((c) => c.ids), left, order);
+    table.forEach((c, i) => { c.got = fill[i]; c.equity = Object.values(fill[i]).reduce((a, v) => a + v, 0); });
+    const keep = table.filter((c) => c.equity > 0 && c.equity >= 0.25 * c.prior);
+    if (keep.length === table.length) break;
+    for (const c of table) if (!keep.includes(c)) { c.got = {}; c.equity = 0; }
+    table = keep;
   }
-  drawRivalRaise(s, equity, ids);
+  const pool = investorPool(s);
+  for (const c of cs) {
+    if (!(c.equity > 0)) {
+      logFirm(s, c.r, "event", `Came off the road without its Fund ${(c.r.funds ?? 1) + 1}: ${c.ok ? "its investors had committed elsewhere" : "its investors would not close into a firm in trouble"}`);
+      s.news.unshift({ q: s.month, kind: "event", text: `${c.r.name} came off the road without a fund: ${c.ok ? "its investors had committed elsewhere" : "its investors would not close into a firm in trouble"}.` });
+      continue;
+    }
+    for (const id of c.ids) if (c.got[id] > 0) drawRivalRaise(s, c.got[id], [id]);
+    closeSponsorFund(s, c.r, c.equity, c.target, c.ids, c.ids.reduce((a, id) => a + Math.max(0, pool.cap[id] ?? 0), 0));
+  }
+  return new Set(rs);
+}
+
+/**
+ * A SPONSOR'S FUND CLOSES at `equity`, drawn from `ids` (closeSponsorFunds),
+ * whose year's money was `poolCap` — the level its next fund is sized from.
+ */
+function closeSponsorFund(s: GameState, r: Rival, equity: number, target: number, ids: Exclude<InvestorSource, "ff">[], poolCap: number) {
   // Commitments, not cash: the reserve is held back for follow-ons, the
   // middle of the 30-50% practice the founders' first close draws from.
   const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
@@ -4274,6 +4281,9 @@ function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
   r.fundDeployed = 0;
   delete r.fundEndM;
   r.funds = (r.funds ?? 1) + 1;
+  // THE RECORD'S FUND ROW (step 9 §2.2): where the next fund's window and
+  // level start, and its place in the sequence the LPs read the slope at.
+  if (r.record) r.record.fund = { m: s.month, idx: r.record.idx, poolCap, ids, n: (r.record.fund?.n ?? r.funds - 1) + 1 };
   milestone(s, r, `Closed Fund ${r.funds} at ${money(equity)}`);
   logFirm(s, r, "event", `Closed Fund ${r.funds} at ${money(equity)}, ${Math.round(100 * equity / target)}% of its ${money(target)} target`);
   s.news.unshift({ q: s.month, kind: "event", text: `${r.name} closed its Fund ${r.funds} at ${money(equity)}.` });
@@ -4464,14 +4474,16 @@ function maybeNewFirm(s: GameState) {
   // close was a draw of $4-10M a fund. Now it is the share of this year's
   // real-estate money — the town's savers over their goals and the
   // institutions its record opens (investors.ts) — that a first-time sponsor
-  // wins (FIRST_TIME_SHARE), times how a dollar grew with its team over five
-  // years against the street (a spinout carries its parent's record; a new
-  // name has none and raises the first-timers' share). No more than the city
+  // wins (FIRST_TIME_SHARE), times how a dollar did with its team against the
+  // street (a spinout carries its parent's record; a new name has none and
+  // raises the first-timers' share). No more than the city
   // has left to give, and — the owner's rule — a new firm enters small, low
   // on the list: never above the street's lower quartile.
-  const rec = parentFirm ? fiveYearReturn(s, parentFirm) : undefined;
-  const street = streetFiveYearReturn(s);
-  const w = recordWeight(s, parentFirm, street);
+  // The record (step 9.02, fundSize.ts): 1 + b_1 · (r_parent − r̄), the
+  // first fund's slope of the fund-growth law on the parent's record.
+  const rs = parentFirm ? recordAndStreet(s, parentFirm) : undefined;
+  const rec = rs?.own, street = rs?.street;
+  const w = firstCloseMultiple(rec, street);
   const lowQ = streetQuartileEquity(s);
   const equity = Math.round(Math.min(typicalRaise * w, poolOn ? Math.max(poolAvail, 0) : Infinity, lowQ ?? Infinity));
   // A first close too small to be a firm is not a first close.
@@ -4521,7 +4533,10 @@ function maybeNewFirm(s: GameState) {
     const born = s.rivals[s.rivals.length - 1];
     mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
     mleg(s, rk(born), "uncalled", born.uncalled ?? 0, "commit", "x:lp");
-    openRecord(s, born);
+    // A FIRST CLOSE IS A CLOSE (step 9.02): the record's fund row, from
+    // which the firm's next fund is sized — its pools' growth and its record.
+    const pc = investorPool(s).cap;
+    openRecord(s, born).fund = { m: s.month, idx: 1, poolCap: raiseIds.reduce((a, id) => a + Math.max(0, pc[id] ?? 0), 0), ids: [...raiseIds], n: 1 };
     milestone(s, born, `Founded${parentFirm ? ` by partners out of ${parentFirm.name}` : ""}, with ${money(equity)} raised`);
     seatProfile(s, born, profile, parentFirm?.sheet);
     if (founder) born.style = style;
@@ -4538,7 +4553,7 @@ function maybeNewFirm(s: GameState) {
       t: `${name} raised ${money(equity)}`
         + (savers > 0 ? ` from ${savers.toLocaleString()} local savers${inst > 0 ? ` and ${money(inst)} from institutions` : ""}` : " from institutions")
         + (rec !== undefined
-          ? `: its team's 5-year return ${Math.round(rec * 100)}% a year against the street's ${Math.round((street ?? 0) * 100)}%`
+          ? `: its team's record ${Math.round(rec * 100)}% a year to its partners against the street's ${Math.round((street ?? 0) * 100)}%`
           : ": a first fund, no record — the first-timers' share of the year's money"),
     });
   }

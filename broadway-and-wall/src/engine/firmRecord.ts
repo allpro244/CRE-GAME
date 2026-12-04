@@ -1,8 +1,8 @@
 // THE FIRM RECORD — what a dollar did with this firm, net of the money its
 // partners put in and took out (competitor rebuild step 9, PR 9.01; design
-// step9-final §1). READ ONLY in 9.01: nothing in the game reads it yet. 9.02
-// switches fundraising from the race chart (eqHist, which counts a capital
-// call as a gain and a distribution as a loss) to this record.
+// step9-final §1). Written from 9.01; from 9.02 fundraising reads it
+// (fundSize.ts) instead of the race chart (eqHist, which counts a capital
+// call as a gain and a distribution as a loss).
 //
 //   NAV        book at the firm's own mark less debt plus cash, floored at 0
 //              [D: limited liability; partners cannot lose more than their equity]
@@ -56,6 +56,27 @@ export interface FirmRecord {
   end?: { m: number; v: number; why: RecordEnd };
   /** The yr rows before the open were backfilled from eqHist (a save older than the record); their idx chains the race chart's growth. */
   approx?: boolean;
+  /** The month of the last close (closeRecordMonth, closeRecord): the month `nav` and `idx` stand at (step 9.02). */
+  cm?: number;
+  /**
+   * Pairs ever noted in `cf`, counted from the open (the first pair kept is
+   * number np − cf.length/2), and how many of them `nav` held at the last
+   * close. A flow noted after the month's close waits for the next one, so a
+   * return over the record (fundSize.ts recordReturn) reads the flows by
+   * this count, not by their month (step 9.02).
+   */
+  np?: number;
+  cn?: number;
+  /** `cn` at each yr row; −1 for a row written before the count was kept (not read). */
+  yn?: number[];
+  /**
+   * THE LAST FUND CLOSE (step 9.02, rivals.ts closeSponsorFunds and a first
+   * close): its month, the index then, the pools it closed on and their
+   * year's money then (the next fund's level, fundSize.ts poolGrowth), and
+   * its place in the funds the current principals have run (the fund-growth
+   * law's sequence number; until 9.10's key-person resets, the firm's funds).
+   */
+  fund?: { m: number; idx: number; poolCap: number; ids: ("local" | "family" | "endowment" | "pension")[]; n: number };
 }
 
 /** The firm's equity, unfloored: book at its own mark less debt, plus cash (rivals.ts eqOf). */
@@ -77,6 +98,7 @@ export function openRecord(s: GameState, r: Rival, nav = navOf(r), backfill = fa
     for (const [y, eq] of r.eqHist.slice(-RECORD_YR_ROWS)) {
       const v = Math.max(0, eq);
       rec.yr.push(Math.round(y * 12), v, rec.nav > 0 ? v / rec.nav : 0);
+      (rec.yn ??= []).push(0);
     }
     rec.approx = true;
   }
@@ -96,6 +118,7 @@ export function noteFlow(s: GameState, r: Rival, v: number, inKind = false): voi
   if (!r.record && r.failedM !== undefined) return;   // dead before the record existed
   const rec = r.record ?? openRecord(s, r, inKind ? navOf(r) : rawEq(r) - v);
   if (!rec.end) { if (v > 0) rec.fIn += v; else rec.fOut -= v; }
+  rec.np = (rec.np ?? rec.cf.length / 2) + 1;
   rec.cf.push(s.month, -v);
   if (inKind) (rec.ik ??= []).push(s.month, -v);
 }
@@ -122,10 +145,16 @@ export function closeRecordMonth(s: GameState, r: Rival): void {
   rec.idx = Math.max(0, rec.idx * (1 + R));
   rec.nav = nav;
   rec.fIn = 0; rec.fOut = 0;
+  rec.cm = s.month;
+  rec.cn = rec.np ?? rec.cf.length / 2;
   // January, the race chart's month
   if (s.month > 0 && s.month % 12 === 0) {
+    const yn = (rec.yn ??= []);
+    while (yn.length < rec.yr.length / 3) yn.unshift(-1);
     rec.yr.push(s.month, nav, rec.idx);
+    yn.push(rec.cn);
     if (rec.yr.length > 3 * RECORD_YR_ROWS) rec.yr.splice(0, rec.yr.length - 3 * RECORD_YR_ROWS);
+    if (yn.length > RECORD_YR_ROWS) yn.splice(0, yn.length - RECORD_YR_ROWS);
   }
   const m0 = s.month - RECORD_CF_M;
   if (rec.cf.length && rec.cf[0] < m0) { trim(rec.cf, m0); trim(rec.ik, m0); }
@@ -145,6 +174,8 @@ export function closeRecord(s: GameState, r: Rival, v: number, why: RecordEnd): 
   rec.idx = why === "failed" ? 0 : Math.max(0, rec.idx * (1 + R));
   rec.nav = Math.max(0, Math.round(v));
   rec.fIn = 0; rec.fOut = 0;
+  rec.cm = s.month;
+  rec.cn = rec.np ?? rec.cf.length / 2;
   rec.end = { m: s.month, v: Math.round(v), why };
 }
 

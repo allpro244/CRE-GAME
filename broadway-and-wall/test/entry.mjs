@@ -30,8 +30,8 @@ export const MODULES = [
   "privateCredit", "broker", "loanbook", "casualty", "amortize", "pricing", "ledger", "rivalDebt", "strategy", "corporate", "firmLog",
   // firmMind: what each firm is (COMPETITORS_DATA_MODEL.md, the competitor rebuild).
   "firmMind", "plans",
-  // firmRecord: each firm's partners' flows and its flow-adjusted return (step 9; read only until 9.02).
-  "firmRecord",
+  // firmRecord: each firm's partners' flows and its flow-adjusted return (step 9); fundSize: the next fund's size from it (9.02).
+  "firmRecord", "fundSize",
   // forecastRecord: each firm's own growth forecasts against the street's, scored a year on (step 9 PR 9.04; read only).
   "forecastRecord",
   // negotiation: one rulebook for every sale (step 5; the player's listing talks run on it from PR5).

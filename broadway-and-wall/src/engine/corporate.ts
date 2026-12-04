@@ -12,8 +12,8 @@
 //        pension or an insurer buys the platform at its equity: the name and
 //        the book stay; the mind is founded again as a pension account.
 //     2. THE NEXT PARTNERS CARRY ON, when they could raise on the record
-//        they inherit: the same law that sizes every raise (rivals.ts
-//        recordWeight) gives at least a quarter of a fund.
+//        they inherit: the same law that sizes every raise (fundSize.ts;
+//        nextTeamWeight, the fund-growth law) gives at least a quarter of a fund.
 //     3. A MERGER, offered by the firms whose books share its districts,
 //        most shared first: a firm whose mandate has a plan for every deed,
 //        that values the book at least at what its LPs hold, that can carry
@@ -32,10 +32,11 @@
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
+import { chungSlope, excessOf, poolGrowth } from "./fundSize";
 import { closeRecord, navOf, noteFlow, openRecord } from "./firmRecord";
 import { RETIRE_AGE, foundMind, sourceOf, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
-import { bookOf, eqOf, livingRivals, markRival, paramsOf, recordWeight, transferDeed } from "./rivals";
+import { bookOf, eqOf, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
 import { assumeBook, syncDebt } from "./rivalDebt";
 import { firmLimit } from "./plans";
 import { drawRivalRaise, poolLeft } from "./investors";
@@ -89,14 +90,28 @@ function absorb(s: GameState, from: Rival, into: Rival) {
 }
 
 /**
- * HOW A DOLLAR DID WITH THE FIRM over the ten years to now, a year: its net
- * equity's growth on the race chart (eqHist, each January) from the first
- * year-end inside the window to now, or for a firm that has ended to its
- * end: at nothing if it failed, else its last year-end. Undefined under two
- * years of record in the window. It stands in for the firm record's
- * time-weighted index (step 9.01), which takes LP money out of the growth.
+ * HOW A DOLLAR DID WITH THE FIRM over the ten years to now, a year: the firm
+ * record's time-weighted index (firmRecord.ts: Modified Dietz, chain-linked
+ * monthly, so a capital call is not a gain nor a distribution a loss) from
+ * its first January row inside the window to its last close, or to its end
+ * (a failure reads −1: the index went to nothing). A firm with no record rows
+ * in the window (a save or a test older than the record) reads its race chart
+ * (eqHist) the same way, as the record's own backfill does. Undefined under
+ * two years of record in the window.
  */
 function tenYearReturn(s: GameState, r: Rival): number | undefined {
+  const rec = r.record;
+  if (rec?.yr.length) {
+    const a = s.month - TWR_M;
+    for (let k = 0; k < rec.yr.length; k += 3) {
+      if (rec.yr[k] < a) continue;
+      const bM = rec.end ? rec.end.m : (rec.cm ?? s.month);
+      const idxA = rec.yr[k + 2];
+      if (bM - rec.yr[k] < MIN_RECORD_M || !(idxA > 0)) break;
+      if (!(rec.idx > 0)) return -1;
+      return Math.pow(rec.idx / idxA, 12 / (bM - rec.yr[k])) - 1;
+    }
+  }
   const h = r.eqHist ?? [];
   const first = h.find((p) => p[0] * 12 >= s.month - TWR_M);
   if (!first || !(first[1] > 0)) return undefined;
@@ -284,6 +299,17 @@ function runOff(s: GameState, r: Rival, why: string, untilM: number) {
 }
 
 /**
+ * WHAT THE NEXT PARTNERS COULD RAISE, over the last fund: the fund-growth
+ * law (fundSize.ts, step 9.02) at a new team's first fund, P + b_1 · (r −
+ * r̄), on the ten-year record they inherit against the street's [S: Chung,
+ * Sensoy, Stern & Weisbach 2012; the sequence restarts with the principals,
+ * design §2.1]. A firm or street with no record reads r := r̄.
+ */
+export function nextTeamWeight(s: GameState, r: Rival): number {
+  return Math.max(0, poolGrowth(s, r) + chungSlope(1) * excessOf(tenYearReturn(s, r), streetTenYearReturn(s)));
+}
+
+/**
  * THE SUCCESSION CASE, decided (see the header). Called when the last of a
  * generation's founding principals leaves; a firm already running off or
  * gone has nothing left to decide.
@@ -307,8 +333,9 @@ export function succession(s: GameState, parcels: ParcelTable, r: Rival): void {
   if (sellToInstitution(s, r)) return;
   // the next partners could raise: a quarter of a fund or more on the record
   // they inherit (the founders' quarter-of-a-close rule, the one every raise
-  // in rivals.ts is held to) [K]
-  if (recordWeight(s, r) >= 0.25) return handOver(s, r, path);
+  // in rivals.ts is held to) [K], sized by the fund-growth law at a first
+  // fund's slope: a new team's first fund (nextTeamWeight)
+  if (nextTeamWeight(s, r) >= 0.25) return handOver(s, r, path);
   if (merge(s, parcels, r)) return;
   const m = mind(s, r), h = m.horizon;
   const byHold = s.month + 12 * (m.holdYears ?? 0);

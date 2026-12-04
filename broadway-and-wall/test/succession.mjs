@@ -94,7 +94,7 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
     chart(g, r, 40);
     retire(g, r);
     const nav = Math.max(0, E.eqOf(r));
-    ok(`${r.name}: its successors could not raise`, E.recordWeight(g, r) < 0.25);
+    ok(`${r.name}: its successors could not raise`, E.nextTeamWeight(g, r) < 0.25);
     E.succession(g, parcels, r);
     if (r.endReason === "absorbed") {
       merged++;

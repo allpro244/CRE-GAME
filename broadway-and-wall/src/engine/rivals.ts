@@ -29,7 +29,7 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { capitalRow, ensureMinds, founding, mindOf, sourceOf, type CapitalSource } from "./firmMind";
+import { capitalRow, ensureMinds, founding, mindOf, sourceOf, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
@@ -58,7 +58,7 @@ import { programmeSf, queueSupplyProject, rescheduleSupplyProject, stallSupplyPr
 import { recordPropertyEvent, noteTenantMove } from "./history";
 import { sizeAreaScale } from "./cityscale";
 import { money } from "./money";
-import { FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
+import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
 import { observe, yearOfWatching } from "./competitorReads";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
@@ -2048,6 +2048,7 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
     // that reaches a whole building. The book takes the rate the fit coin
     // took, decided by the firm's own read of the street instead of a die.
     let bookFit = 0;
+    let firstLoanM = Infinity;
     while (spend > 0 && guard++ < 3000) {
       const bbl = built[Math.floor(rng(s, "rivals") * built.length)];
       if (!bbl || taken.has(bbl)) continue;
@@ -2067,9 +2068,20 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
       r.bbls.push(bbl);
       // A REAL MORTGAGE, ALREADY PART-WAY THROUGH ITS TERM, at the desk that
       // would write it — the opening record is the town's existing paper.
-      originateRow(s, r, bbl, sized, v, noi, { klass: rec.class, condition: initialCondition(rec), opening: true, backdate: true });
+      const row = originateRow(s, r, bbl, sized, v, noi, { klass: rec.class, condition: initialCondition(rec), opening: true, backdate: true });
+      if (row) firstLoanM = Math.min(firstLoanM, row.originM);
       r.basis = Math.round((r.basis ?? 0) + v);
       spend -= equityIn;
+    }
+    // THE OPENING FUND'S VINTAGE (step 6.05, D2). A closed-end fund on the
+    // opening street did not close the day you arrived: its book is part-way
+    // through its loans (backdated above), and a fund's first mortgage is
+    // written no earlier than the fund that signs it, so it closed no later
+    // than its oldest loan [D]. Every deed it opens with is that fund's. One
+    // with no loans has no such date, and reads as opened today (bornM).
+    if (Number.isFinite(firstLoanM) && capitalRow(sourceOf(r)).life) {
+      r.deedFundM = {};
+      for (const b of r.bbls) r.deedFundM[b] = firstLoanM;
     }
     // WHAT IT RAISED AND DID NOT DEPLOY IS IN THE ACCOUNT. It used to vanish:
     // a firm whose sheet would not buy what the opening draw offered (an
@@ -3232,7 +3244,10 @@ export function teamOf(s: GameState, r: Rival): Team {
     dealEquity = median((inBox.length ? inBox : recent).map((c) => c.price)) * keep;
   }
   if (!(dealEquity > 0)) dealEquity = minTicket(r) * keep;
-  const sellsYr = h.kind === "closed_end" ? n / Math.max(1, (h.endM - s.month) / 12) : n / holdY;
+  // A closed-end firm sells each deed by its own fund's end (deedEndM): a
+  // successor fund's clock does not move the old fund's buildings.
+  let sellsYr = n / holdY;
+  if (h.kind === "closed_end") { sellsYr = 0; for (const b of r.bbls) sellsYr += 1 / Math.max(1, ((deedEndM(s, r, b) ?? h.endM) - s.month) / 12); }
   const planned = (dealEquity > 0 ? equityYr / dealEquity : 0) + sellsYr;
   const acq = Math.max(1, Math.ceil(planned / CLOSES_PER_PRO));
   const N = acq * CLOSES_PER_PRO;
@@ -3775,12 +3790,6 @@ const DISTRESS_PITCH = 0.3;
 // finish the fund, does not earn the promote, and does not raise a second one —
 // and his investors work that out before the first one closes.
 const DEPLOY_YR = 2;
-/**
- * HOW LONG A FUND CAN PUT OFF A SALE AT THE END OF ITS HOLD: two one-year
- * extensions, the common term in a closed-end real estate fund's agreement
- * (ILPA; Preqin fund terms), each with the investors' consent.
- */
-const FUND_EXTENSION_M = 24;
 
 /**
  * NEW CAPITAL ENTERS BECAUSE THERE IS MONEY TO BE MADE — AND STOPS WHEN THERE
@@ -4203,6 +4212,24 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
 }
 
 /**
+ * A SUCCESSOR FUND'S CLOCK STARTS TODAY (closeSponsorFund; step 6.05, D1 and
+ * D2). The old fund keeps its buildings and its date: every deed the firm
+ * holds now was bought by the fund it ran until today and is sold by that
+ * fund's end, not the new one's, so each is pinned at the old vintage (a deed
+ * already pinned, an older fund's or the opening book's, keeps its pin). The
+ * firm's mind then reads the new fund's clock (firmMind.ts horizonOf) for
+ * what it buys from here. Mutates the firm.
+ */
+export function startFundClock(s: GameState, r: Rival): void {
+  if (capitalRow(mindOf(s, r).capital).life) {
+    const old = fundVintageM(s, r);
+    for (const b of r.bbls) (r.deedFundM ??= {})[b] ??= old;
+  }
+  r.fundM = s.month;
+  refreshHorizon(s, r);
+}
+
+/**
  * A SPONSOR'S FUND COMES OFF THE ROAD (maybeSuccessorFunds): RAISE_M months
  * after launch it closes at what the pools its band opens hold now, up to the
  * target — nothing is drawn from them before the close, as with a
@@ -4229,7 +4256,7 @@ function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
   mleg(s, rk(r), "uncalled", uncalled, "commit", "x:lp");
   r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
   r.fundSize = equity;
-  r.fundM = s.month;
+  startFundClock(s, r);
   // A new fund, a new ledger and a new investment period for its LPs to review.
   r.fundDeployed = 0;
   delete r.fundEndM;
@@ -5265,6 +5292,7 @@ export function forgetDeed(r: Rival, bbl: string) {
   if (r.heldSince) delete r.heldSince[bbl];
   if (r.extendedTo) delete r.extendedTo[bbl];
   if (r.deliveredM) delete r.deliveredM[bbl];
+  if (r.deedFundM) delete r.deedFundM[bbl];
 }
 
 /**
@@ -7790,11 +7818,12 @@ const POSITION = new WeakMap<GameState, { m: number; parcels?: ParcelTable; by: 
  * and nothing in the engine reads it yet. Remembered only on a closed month
  * (POSITION).
  *
- * The fund's end is one date for the whole book, off its mind's horizon: the
- * last deed sold, with the team selling `slots` at a time. Which deed goes
- * first waits for the plan values of a review (step 6.11); the last one's
- * slack does not. A date for each deed (its own fund's vintage) and a horizon
- * that follows a successor fund are step 6.05's (defects D1 and D2).
+ * The fund's end is a date for each fund the firm still holds deeds of: each
+ * deed is its own fund's (firmMind.ts deedEndM, step 6.05), so a successor
+ * fund does not move the old fund's date. The team sells `slots` at a time,
+ * the earliest-due deeds first, and each fund's date is read at its last deed
+ * in that queue. Which deed goes first inside a fund waits for the plan
+ * values of a review (step 6.11); the last one's slack does not.
  */
 export function positionOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): FirmPosition {
   const memo = POSITION.get(s);
@@ -7838,7 +7867,19 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
   if (h.kind === "closed_end" && investEndM !== undefined) due("invest_end", investEndM, DEAL_WORK_M);
   // A whole book to sell: the last deed goes `slots` deals behind the first.
   const sellAll = sell + DEAL_WORK_M * Math.floor((n - 1) / team.slots);
-  if (h.kind === "closed_end" && n) due("fund_end", h.endM + FUND_EXTENSION_M, sellAll, { n });
+  if (h.kind === "closed_end" && n) {
+    // Each fund's deeds, its date after the extensions (FUND_EXTENSION_M), in
+    // the order they fall due; the k-th deed in the queue sells `slots` deals
+    // at a time behind the first.
+    const ends = new Map<number, number>();
+    for (const b of r.bbls) { const e = (deedEndM(s, r, b) ?? h.endM) + FUND_EXTENSION_M; ends.set(e, (ends.get(e) ?? 0) + 1); }
+    let k = 0;
+    for (const e of [...ends.keys()].sort((a, b) => a - b)) {
+      const nf = ends.get(e)!;
+      k += nf;
+      due("fund_end", e, sell + DEAL_WORK_M * Math.floor((k - 1) / team.slots), { n: nf });
+    }
+  }
   if (r.homeBy !== undefined && n) due("called_home", r.homeBy, sellAll, { n });
   const lev = aum > 0 ? r.debt / aum : r.debt > 0 ? Infinity : 0;
   // Over its mandate's ceiling: tested at the quarter's end (month 0 is January).

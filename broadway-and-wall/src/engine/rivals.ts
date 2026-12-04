@@ -330,14 +330,11 @@ export function buildsWithoutBank(s: GameState, r: Rival): boolean {
 //    (beliefs.ts: its broker's comps, its own rolls and a survey two quarters
 //    old, remembered with half the weight on the last year) through
 //    delivery; -1 expects the gap to the ten-year average
-//    to close at the speed rent gaps close (REVERT_PER_YR below). Zero reads today's rent as the desk does. The style
-//    tilts the draw — merchant builders extrapolate, vultures and patient
-//    family money lean the other way — and the rest is the firm. Shape
-//    parameters, stated as such.
-const OUTLOOK_TILT: Partial<Record<RivalStyle, number>> = {
-  merchant: 0.35, developer: 0.25, opportunistic: 0.2, pe: 0.1,
-  family: -0.2, core: -0.1, vulture: -0.5,
-};
+//    to close at the speed rent gaps close (REVERT_PER_YR below). Zero reads
+//    today's rent as the desk does. The lean is the firm's own disposition,
+//    drawn once at its founding (firmMind.ts mind.outlook.extrapolation, its
+//    place in the spread of forecasters), not a style tilt plus an id hash
+//    (OUTLOOK_TILT, gone step 10.14a).
 /**
  * HOW FAST A RENT GAP CLOSES, share of the gap a year. [S~] The rent-gap
  * coefficient of the office rental-adjustment equation %dR = a(v* - v) +
@@ -348,21 +345,13 @@ const OUTLOOK_TILT: Partial<Record<RivalStyle, number>> = {
  * was 0.25, credited to Wheaton & Torto, which could not be found there.
  */
 const REVERT_PER_YR = 0.20;
-function idHash(id: string, salt: string): number {
-  let h = 2166136261;
-  const str = id + salt;
-  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
-  h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
-  return (h >>> 0) / 4294967296;
-}
-/** -1 contrarian .. +1 extrapolator. Fixed by the firm's id; no rng draw. */
-export function firmOutlook(r: { id: string; style: RivalStyle }): number {
-  const lean = (OUTLOOK_TILT[r.style] ?? 0) + (idHash(r.id, ":outlook") - 0.5) * 1.2;
-  return Math.max(-1, Math.min(1, lean));
+/** -1 contrarian .. +1 extrapolator: the firm's mind (step 10.14a). */
+export function firmOutlook(s: Pick<GameState, "seed" | "month">, r: Rival): number {
+  return mindOf(s, r).outlook.extrapolation;
 }
 /** What a builder with this lean thinks rent at stabilisation will be, as a multiple of today's. */
-export function outlookMult(s: GameState, r: { id: string; style: RivalStyle }, use: DevUse, months: number): number {
-  return leanMult(s, firmOutlook(r), use, months, r);
+export function outlookMult(s: GameState, r: Rival, use: DevUse, months: number): number {
+  return leanMult(s, firmOutlook(s, r), use, months, r);
 }
 /**
  * The momentum and level read through the builder's OWN forecast (beliefs.ts:

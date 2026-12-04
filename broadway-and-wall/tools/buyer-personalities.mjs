@@ -4,7 +4,7 @@
 //
 // For each town (CITIES seeds x SIZES sizes) it runs MONTHS months and reports:
 //   1. INVENTORY    every living firm: style, profile, sheet, the parameters a
-//                   bid reads (paramsOf, bidderOf, builderMargin, firmOutlook), its
+//                   bid reads (paramsOf, bidderOf, builderMargin, mind.outlook), its
 //                   money and its book; by style, and how much one style's
 //                   firms differ; whether a firm's sheet matches its own book
 //   2. TRAITS       on a fixed set of deals (let, half-empty, empty, worn

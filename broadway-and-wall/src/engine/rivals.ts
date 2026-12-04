@@ -37,6 +37,7 @@ import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Holding, Listing, Rival, RivalStyle } from "./types";
 import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey } from "./types";
+import { closeRecord, closeRecordMonth, deadRecordMonth, navOf, noteFlow, openRecord } from "./firmRecord";
 /** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
 export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
@@ -819,6 +820,7 @@ function jvFund(s: GameState, r: Rival, bbl: string, cheque: number, inKind = 0,
   jv.gp += cheque - lp;
   r.cash += lp;
   mleg(s, rk(r), "cash", lp, "jvPartners", "x:lp");
+  noteFlow(s, r, lp);
   return lp;
 }
 /**
@@ -2741,6 +2743,8 @@ export function tickRivalRetirements(s: GameState, _parcels: ParcelTable) {
       note: `Operated as ${r.name} until ${START_YEAR + Math.floor(s.month / 12)}; wound up and kept the buildings. Family office; does not bid.`,
     };
     (s.retiredHolders ??= []).push(holder);
+    // The record closes at NAV before the deeds go to the family in kind (step 9 §1.4).
+    closeRecord(s, r, navOf(r), "retired");
     for (const b of r.bbls) {
       (s.deedHolder ??= {})[b] = { id, m: s.month };
       forgetDeed(r, b);
@@ -3294,6 +3298,7 @@ function deedOwnerKey(s: GameState, bbl: string): string {
  * back and stays as it was.
  */
 function returnCapital(s: GameState, r: Rival): void {
+  closeRecord(s, r, Math.max(0, r.cash), "woundUp");   // a no-op on a record already closed (a failure's estate)
   if (r.cash > 0) {
     mleg(s, rk(r), "cash", -r.cash, "windUp", "x:lp");
     r.distributed = (r.distributed ?? 0) + r.cash;
@@ -3971,6 +3976,7 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
       if (!(take > 0)) continue;
       r.cash += take;
       mleg(s, rk(r), "cash", take, "raise", "x:lp");
+      noteFlow(s, r, take);
       const what = r.style === "reit" ? `completed a share offering of ${money(take)}`
         : r.style === "core" ? `took in ${money(take)} of new commitments`
         : `drew ${money(take)} more from the family`;
@@ -4041,6 +4047,7 @@ function closeSponsorFund(s: GameState, r: Rival, ok: boolean) {
   r.cash += equity - uncalled;
   mleg(s, rk(r), "cash", equity - uncalled, "raise", "x:lp");
   mleg(s, rk(r), "uncalled", uncalled, "commit", "x:lp");
+  noteFlow(s, r, equity - uncalled);
   r.uncalled = Math.max(0, r.uncalled ?? 0) + uncalled;
   r.fundSize = equity;
   r.fundM = s.month;
@@ -4288,6 +4295,7 @@ function maybeNewFirm(s: GameState) {
     const born = s.rivals[s.rivals.length - 1];
     mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
     mleg(s, rk(born), "uncalled", born.uncalled ?? 0, "commit", "x:lp");
+    openRecord(s, born);
     milestone(s, born, `Founded${parentFirm ? ` by partners out of ${parentFirm.name}` : ""}, with ${money(equity)} raised`);
     seatProfile(s, born, profile, parentFirm?.sheet);
     if (founder) born.style = style;
@@ -4372,6 +4380,7 @@ function tickForeignMoney(s: GameState) {
   const born = s.rivals[s.rivals.length - 1];
   mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
+  openRecord(s, born);
   const pool = profilesForStyle("foreign");
   seatProfile(s, born, pool[Math.floor(hash01(`${s.seed}:foreignprofile:${s.month}`) * pool.length)] ?? PROFILE_OF.foreignTrophy);
   born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
@@ -4464,6 +4473,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   const born = s.rivals[s.rivals.length - 1];
   mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
+  openRecord(s, born);
   seatProfile(s, born, PROFILE_OF.landBanker);
   born.targetLtv = +(paramsOf(born).maxLtv * 0.9).toFixed(2);
   milestone(s, born, `Founded as a land fund, with ${money(equity)} raised`);
@@ -5344,6 +5354,7 @@ function callCapital(s: GameState, r: Rival, want: number): number {
   if (got < 100_000) return 0;   // nobody convenes a partnership for pocket money
   r.cash += got;
   mleg(s, rk(r), "cash", got, "call", "x:lp");
+  noteFlow(s, r, got);
   // UNCALLED COMMITMENTS GO FIRST — calling capital the LPs signed for is a
   // capital call; clawing back money already distributed is a lawyer's letter,
   // and no GP sends the letter while the commitment line is open.
@@ -6047,6 +6058,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // sixty-cent buildings made the most reckless strategy in the audit the
     // best one again.
     if (r.failedM !== undefined) {
+      deadRecordMonth(s, r);   // the record's safety-net close, and its old flows dropped
       // THE NAME OUTLIVES THE FIRM. A receivership ends a balance sheet, not a
       // family — the people who ran the shop are still in town, still known,
       // and in every real market the interesting second act is the same one:
@@ -6119,6 +6131,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     startOwnJob(s, parcels, r, ci);
     const { aum, noiYr, landV, byBbl } = markRival(s, parcels, r);
     r.aum = Math.round(aum);
+    closeRecordMonth(s, r);
     // A CONTRARIAN WATCHES THE WINDOW EVERY MONTH, not on the annual review:
     // the moment credit shuts is the moment it has been waiting for, and the
     // moment it reopens is the moment to stop (strategy.ts).
@@ -6375,6 +6388,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       const out = Math.round(surplus * 0.10);
       r.cash -= out;
       mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
+      noteFlow(s, r, -out);
       r.distributed = (r.distributed ?? 0) + out;
       r.distRecent = (r.distRecent ?? 0) + out;
     }
@@ -6858,6 +6872,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       if (r.stressMs > NOTICE_M + FORECLOSE_M) {
         r.failedM = s.month;
         r.endReason = "failed";
+        closeRecord(s, r, 0, "failed");
         milestone(s, r, `Went under — ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} to the lenders`);
         chargeSponsorFailure(s, parcels, r);
         s.news.unshift({
@@ -7913,6 +7928,7 @@ export function firmSells(s: GameState, seller: Rival, bbl: string, price: numbe
     mleg(s, k, "cash", -costs, "saleCosts", "x:costs");
     mleg(s, k, "cash", -partnersOut, "jvPartners", "x:lp");
   }
+  noteFlow(s, seller, -partnersOut);   // outside the probe's guard: the record keeps it always
   noteRealised(s, seller, jv, price, partnersOut);
   settleEmptyBook(s, seller);
   // a receiver's sale: the estate pays its creditors out of it at the closing

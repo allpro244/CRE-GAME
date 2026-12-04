@@ -15,6 +15,7 @@ import { BUILT_CLASSES, cloneState, raiseAlert } from "./types";
 import { abatementAtStart } from "./citygov";
 import { coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, moneyProbe } from "./types";
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
+import { closeRecord, openRecord } from "./firmRecord";
 import { rng, rrange, openingVac, forwardVacancy, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, REF_PIPE_SHARE, residenceVac, housableStock, payrollGrowth12 } from "./market";
 import { firmShort } from "./firm";
 import { classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, assetValue, ownedHoldingValue, condGrade, condCeiling, openingCondIdx,
@@ -388,6 +389,7 @@ function newBuilderFirm(s: GameState, founded?: Builder): Rival {
   };
   s.rivals.push(r);
   mleg(s, rk(r), "cash", r.cash, "founding", "x:founders");
+  openRecord(s, r);
   return r;
 }
 function tickBuilderFirms(s: GameState, looksF: number) {
@@ -411,6 +413,7 @@ function tickBuilderFirms(s: GameState, looksF: number) {
     // back to its founder — and leaves the street, so it no longer sits in
     // every bid round or holds a seat (rivals.ts firmCeiling).
     if ((r.debt ?? 0) > 0 || (r.lineBal ?? 0) > 0) continue;
+    closeRecord(s, r, r.cash, "woundUp");
     mleg(s, rk(r), "cash", -r.cash, "windUp", "x:founders");
     mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:founders");
     r.cash = 0; r.uncalled = 0; r.aum = 0;

@@ -20,6 +20,7 @@
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
+import { closeRecord, navOf, noteFlow, openRecord } from "./firmRecord";
 import { hash01 } from "./competitorTraits";
 import { sourceOf } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
@@ -30,6 +31,12 @@ const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
 
 /** Everything the absorbed firm had in motion goes with the company. */
 function absorb(s: GameState, from: Rival, into: Rival) {
+  // THE RECORD (step 9 §1.3-1.4): the absorbed firm closes at NAV; the survivor
+  // takes it as an in-kind flow, so the equity it was handed is not its return.
+  openRecord(s, into);
+  const nav = navOf(from);
+  closeRecord(s, from, nav, "absorbed");
+  noteFlow(s, into, nav, true);
   milestone(s, into, `Absorbed ${from.name} and its ${from.bbls.length} building${from.bbls.length === 1 ? "" : "s"}`);
   milestone(s, from, `Absorbed into ${into.name}`);
   for (const li of s.listings) if (li.sellerId === from.id) li.sellerId = into.id;
@@ -186,6 +193,7 @@ function successions(s: GameState, parcels: ParcelTable) {
       const name = `${base} Brothers`;
       const half = r.bbls.filter((_, i) => i % 2 === 1);
       const cash = Math.round(Math.max(0, r.cash) * 0.45);
+      openRecord(s, r);   // before the book moves (a save older than the record)
       const twin: Rival = {
         id, name, style: r.style, cash, debt: 0, bbls: [], targetLtv: r.targetLtv, bornM: s.month, basis: 0,
         sheet: { ...sh, leverage: Math.min(100, sh.leverage + 8), discipline: Math.max(1, sh.discipline - 8) },
@@ -210,6 +218,9 @@ function successions(s: GameState, parcels: ParcelTable) {
       r.basis = Math.max(0, (r.basis ?? 0) - twin.basis);
       syncDebt(s, r); syncDebt(s, twin);
       twin.aum = Math.round(markRival(s, parcels, twin).aum);
+      // THE RECORD: the half goes out of the parent in kind and the other branch opens at it.
+      noteFlow(s, r, -navOf(twin), true);
+      openRecord(s, twin);
       ((r.lessons ??= []).push({ y: year(s), text: `Split between the heirs in ${year(s)} — the other half is ${name}` }), logFirm(s, r, "event", `Split between the heirs in ${year(s)} — the other half is ${name}`));
       s.news.unshift({
         q: s.month, kind: "event",

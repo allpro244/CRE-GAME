@@ -3525,6 +3525,8 @@ export interface Rival {
   home?: string;
   /** Year-end net equity, [year index, equity] — the race chart's line. */
   eqHist?: [number, number][];
+  /** THE FIRM RECORD (firmRecord.ts, step 9): its partners' flows and a chain-linked return net of them. Opened lazily; absent on older saves. */
+  record?: import("./firmRecord").FirmRecord;
   /** Month the hidden backer (quirk) committed equity; it does so once. */
   backerUsedM?: number;
   /** Month the firm stopped being a firm and its family kept the buildings. */

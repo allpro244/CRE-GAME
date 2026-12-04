@@ -57,6 +57,7 @@ import { ownerFirm } from "./firms";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Rival, SellerKind } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
+import { openRecord } from "./firmRecord";
 import { resolveRec, holdingValue } from "./value";
 import { firmSeats, ownerOf, seatProfile, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
 import { PROFILE_OF } from "./competitorTraits";
@@ -820,6 +821,9 @@ export function tickHolders(
     if (!s.rivals) s.rivals = [];
     s.rivals.push(firm);
     mleg(s, rk(firm), "cash", firm.cash, "founding", "x:heirs");
+    // The record opens at NAV with the inherited book at the estate's value
+    // (an in-kind contribution enters at fair value; GIPS 2020) [S].
+    openRecord(s, firm, Math.round(bookVal) + firm.cash);
     // An estate kept is a dynasty; a partnership bought out is a value-add shop.
     seatProfile(s, firm, PROFILE_OF[h.kind === "estate" ? "dynasty" : "valueAdd"]);
     firm.style = heirStyle;

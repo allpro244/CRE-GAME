@@ -353,9 +353,17 @@ function UseLever({ st }: { st: Studio }) {
 
 function QualityLever({ st }: { st: Studio }) {
   const tier = buildTier(st.d.spec);
+  const rows = st.d.tiers;
+  const best = rows?.reduce((a, r) => (Number.isFinite(r.profit) && (!a || r.profit > a.profit) ? r : a), null as (NonNullable<typeof rows>[number] | null));
   return (
     <div className="pf-choices">
-      {BUILD_TIERS.map((t) => <Choice key={t.key} on={tier.key === t.key} now={false} label={t.label} blurb={t.blurb} onPick={() => st.set({ spec: t.spec })} />)}
+      {BUILD_TIERS.map((t) => {
+        const r = rows?.find((x) => x.key === t.key);
+        const blurb = r && Number.isFinite(r.profit)
+          ? `${t.blurb} · costs ${usd(r.cost)}, earns ${usd(r.noi)} a year (${r.yoc.toFixed(2)}% on cost), makes ${usd(r.profit)}`
+          : t.blurb;
+        return <Choice key={t.key} on={tier.key === t.key} now={false} label={t.label} blurb={blurb} right={best && best.key === t.key ? "most profit" : undefined} onPick={() => st.set({ spec: t.spec })} />;
+      })}
     </div>
   );
 }

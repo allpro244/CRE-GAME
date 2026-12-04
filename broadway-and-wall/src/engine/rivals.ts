@@ -70,7 +70,7 @@ import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth } from "./ho
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
-import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
+import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, drawSheet, profilesForStyle, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, nearestProfile,
@@ -2595,16 +2595,6 @@ export function nextBalloonM(s: GameState, r: Rival, bbl: string): number | unde
   const ext = extendedTo(r, bbl);
   if (ext !== undefined) return ext;
   return rowOn(s, r, bbl)?.maturityM;
-}
-
-/**
- * WHAT ITS FILE DOES TO ITS COUPON (quirks). A firm known for paying late is
- * priced as the risk it is — half a point wider. A firm that has banked with
- * one desk for decades gets the relationship price, fifteen basis points
- * inside: the Access a long file buys (ATTR_CONTRACT.md), not a gift.
- */
-export function spreadAdj(r: Rival): number {
-  return fileSpread(r);
 }
 
 /**

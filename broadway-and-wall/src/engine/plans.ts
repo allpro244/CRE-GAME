@@ -39,7 +39,7 @@ import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proform
 import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE } from "./dev";
 import { TI_ASK } from "./leasing";
 import { beliefOf } from "./beliefs";
-import { spreadAdj, streetSaleCost, dealLtvCap } from "./rivals";
+import { streetSaleCost, dealLtvCap } from "./rivals";
 
 // ------------------------------------------------------------------ types
 
@@ -166,8 +166,8 @@ const relever = (rA: number, rd: number, a: number) => rA + (rA - rd) * a / (1 -
  * 1958, proposition II). One rate for the firm, whatever the building, and it
  * does not jump when a deal can carry no loan.
  */
-function assetRate(s: GameState, r: Rival, m: FirmMind, room?: Room): number {
-  return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => spreadAdj(r), room);
+function assetRate(s: GameState, m: FirmMind, room?: Room): number {
+  return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => 0, room);
 }
 /**
  * The same law for any owner with a kind of money (firmMind.ts CAPITAL): a
@@ -196,12 +196,12 @@ export function assetRateOf(s: GameState, capital: FirmMind["capital"], basis: T
  * above what the asset earns lowers value (negative leverage); a firm does
  * not take one.
  */
-function ratesOf(s: GameState, r: Rival, m: FirmMind, v: Pick<DealView, "debtA" | "debtCap" | "rd" | "rdCurve"> | null, room?: Room): Rates {
-  const rA = assetRate(s, r, m, room);
+function ratesOf(s: GameState, m: FirmMind, v: Pick<DealView, "debtA" | "debtCap" | "rd" | "rdCurve"> | null, room?: Room): Rates {
+  const rA = assetRate(s, m, room);
   const none: Rates = { r: rA, rE: rA, rd: rA, a: 0, debtCap: 0, target: rA };
   if (m.basis !== "levered_irr" || !v || !(v.debtA > 0)) return none;
   const a = Math.min(v.debtA, m.ltvTarget);
-  const rd = (rdAt(v, a) + spreadAdj(r)) / 100;
+  const rd = rdAt(v, a) / 100;
   if (!(a > 0 && a < 1) || !(rd < rA)) return none;
   const rE = relever(rA, rd, a);
   return { r: rA, rE, rd, a, debtCap: v.debtCap, target: rE };
@@ -427,9 +427,9 @@ function sellYears(s: GameState, m: FirmMind): number | null {
  * the cost of selling on top, the 15-25% profit on cost the trade quotes
  * (NAIOP). [D: the firm's own rate and leverage.]
  */
-function buildMargin(s: GameState, r: Rival, m: FirmMind, rA: number, years: number): number {
+function buildMargin(s: GameState, m: FirmMind, rA: number, years: number): number {
   const ltc = Math.max(0, Math.min(m.ltvTarget, 0.9));
-  const rdC = (constructionRatePct(s.econ) + spreadAdj(r)) / 100;
+  const rdC = constructionRatePct(s.econ) / 100;
   const rE = ltc > 0 ? Math.max(0, relever(rA, rdC, ltc)) : rA;
   return (1 - ltc) * (Math.pow(1 + rE, Math.max(0, years)) - 1);
 }
@@ -472,10 +472,10 @@ export interface Finished {
  */
 export function builderMargin(s: GameState, r: Rival, f: Finished): number {
   const m = mindOf(s, r);
-  return marginAt(s, r, m, assetRate(s, r, m), f);
+  return marginAt(s, r, m, assetRate(s, m), f);
 }
 function marginAt(s: GameState, r: Rival, m: FirmMind, rA: number, f: Finished): number {
-  const margin = buildMargin(s, r, m, rA, f.years);
+  const margin = buildMargin(s, m, rA, f.years);
   if (m.build === "to_sell") {
     const saleCost = streetSaleCost(1_000_000, s) / 1_000_000;
     return (1 + margin) / Math.max(0.01, 1 - saleCost) - 1;
@@ -701,7 +701,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   if (isLand) {
     const g = landGate(m, o);
     if (!g.build && !g.bank) return out;
-    const R = ratesOf(s, r, m, null, o?.room);
+    const R = ratesOf(s, m, null, o?.room);
     if (g.build) {
       const b = buildPlan(s, r, m, rec, R, null, 0, o);
       if (b) out.push(b);
@@ -710,7 +710,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
       // the option to wait for a builder (Titman 1985) on this firm's own rate, growth view and horizon, net of what buying the lot costs
       const N = sellYears(s, m);
       const v = holdValueFor(s, {
-        id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0, fileSpread: spreadAdj(r),
+        id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0,
         own: { rate: R.r, growth: (k) => growthBelief(s, r, m, k, 0), maxT: N },
       }, rec) / (1 + closingOf(o));
       if (v > 0) {
@@ -730,7 +730,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const { holds, repos, converts, builds, occupies, empty } = buildingGate(s, parcels, m, rec, v, o);
   if (!holds && !repos && !converts && !builds && !occupies) return out;
   const has = hasPlan(m, o);
-  const R = ratesOf(s, r, m, v, o?.room);
+  const R = ratesOf(s, m, v, o?.room);
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
@@ -853,6 +853,6 @@ export function firmLimit(s: GameState, parcels: ParcelTable | undefined, r: Riv
   const tgt = inp.target / 100;
   const v = view ?? null;
   const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(r)) : 0;
-  const rd = v && w > 0 ? (rdAt(v, w) + spreadAdj(r)) / 100 : tgt;
+  const rd = v && w > 0 ? rdAt(v, w) / 100 : tgt;
   return { max: p.value, plan: p, uw: { V: p.value * (1 + closingOf(o) + pointsOf(o) * w), r: tgt, rE: tgt, rd, w, g } };
 }

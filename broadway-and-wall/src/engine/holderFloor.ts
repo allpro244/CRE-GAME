@@ -266,7 +266,7 @@ export function holderKeep(s: GameState, h: Holder, view: DealView): { K: number
   const premiumPp = holderPremiumPp(s, h.id, capital);
   const rA = assetRateOf(s, capital, row.basis, premiumPp, () => 0);
   const eqPrem = rA * 100 - bentIndex(s.econ.indexRate ?? 5);
-  const uw = valueTo(s.econ, view, { ...holderBidder(h), ltvCap: 0, eqPrem, fileSpread: 0, lean: 0, misShare: 0 });
+  const uw = valueTo(s.econ, view, { ...holderBidder(h), ltvCap: 0, eqPrem, lean: 0, misShare: 0 });
   return { K: uw.V, r: uw.r, capital, premiumPp };
 }
 

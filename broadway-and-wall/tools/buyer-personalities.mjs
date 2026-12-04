@@ -81,7 +81,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       town: `${size}#${ci}`, id: r.id, name: r.name, style: r.style, profile: r.profile ?? "", sheet: !!r.sheet,
       build: p.build, classes: p.classes ? p.classes.join("/") : "all", maxLtv: p.maxLtv, holdM: p.holdM,
       lease: p.care?.lease ?? 1, capex: p.care?.capex ?? 1, hurdle: p.hurdle, patience: p.patience,
-      eqPrem: b.eqPrem, ltvCap: b.ltvCap, fileSpread: b.fileSpread, lean: b.lean, builds: b.builds,
+      eqPrem: b.eqPrem, ltvCap: b.ltvCap, lean: b.lean, builds: b.builds,
       margin: E.builderMargin(g, r, MARGIN_SCHEME(g)), deals: r.sheet ? E.dealsPerYear(r.sheet) : Infinity,
       cash: r.cash, aum: r.aum ?? 0, debt: r.debt, equity: Math.max(0, (r.aum ?? 0) - r.debt + r.cash),
       ticket: E.minTicket(r), nb, book, top, favourite,

@@ -48,15 +48,6 @@ function hash01(str: string): number {
   return ((h >>> 0) % 100000) / 100000;
 }
 
-/**
- * WHAT ITS FILE DOES TO ITS COUPON (quirks). A firm known for paying late is
- * priced as the risk it is — half a point wider. A firm that has banked with
- * one desk for decades gets the relationship price, fifteen basis points
- * inside: the Access a long file buys (ATTR_CONTRACT.md), not a gift.
- */
-export function fileSpreadAdj(r: Rival): number {
-  return (r.quirks?.includes("latePayer") ? 0.5 : 0) - (r.quirks?.includes("loyalBank") ? 0.15 : 0);
-}
 
 // ------------------------------------------------------------------ reading
 
@@ -548,8 +539,7 @@ export function lineRatePct(s: GameState, r: Rival): number {
   const bank = lineBankOf(s, r);
   // The bank's own costs and appetite (pricing.ts liveSpread); a receiver
   // holding a failed bank's line charges what the bank last did.
-  return bankRatePct(shortIndexOf(s.econ), liveSpread(deskPxOf(s, bank?.name ?? productById("harbor").lender), "junior"))
-    + fileSpreadAdj(r);
+  return bankRatePct(shortIndexOf(s.econ), liveSpread(deskPxOf(s, bank?.name ?? productById("harbor").lender), "junior"));
 }
 /** Draw the line: cash in, balance up, at the firm's bank. */
 export function drawLine(s: GameState, r: Rival, draw: number) {
@@ -767,12 +757,13 @@ export function monthlyService(s: GameState, r: Rival, reprice = true): { intere
   // Repricing leaves the firm's rows the rows they were, so one read serves both.
   const rows = rowsOf(s, r);
   if (reprice) repriceRows(s, rows);
-  const adj = fileSpreadAdj(r);
+  // the coupon is the row's own, priced by the loan book (BANKING.md); a firm's
+  // file has no spread of its own (step 10.18c)
   let interest = 0, amort = 0;
   const byRow: Record<string, number> = {};
   for (const x of rows) {
-    const i = (x.balance * (x.ratePct + adj)) / 100 / 12;
-    const a = rowPrincipal(x, s.month, x.ratePct + adj);
+    const i = (x.balance * x.ratePct) / 100 / 12;
+    const a = rowPrincipal(x, s.month, x.ratePct);
     interest += i; amort += a;
     byRow[x.bbl] = i + a;
   }
@@ -781,12 +772,11 @@ export function monthlyService(s: GameState, r: Rival, reprice = true): { intere
 }
 /** Book the scheduled principal: each row comes down by its own product's schedule. */
 export function amortizeRows(s: GameState, r: Rival) {
-  const adj = fileSpreadAdj(r);
   // The rows that remain are these rows in the same order, less the ones paid
   // to zero — which add nothing — so their sum is termDebtOf's, without a rescan.
   let term = 0;
   for (const x of rowsOf(s, r)) {
-    x.balance = Math.max(0, Math.round(x.balance - rowPrincipal(x, s.month, x.ratePct + adj)));
+    x.balance = Math.max(0, Math.round(x.balance - rowPrincipal(x, s.month, x.ratePct)));
     if (x.balance <= 0) { delete s.cityLoans![x.bbl]; loanBookTouched(); }
     else term += x.balance;
   }

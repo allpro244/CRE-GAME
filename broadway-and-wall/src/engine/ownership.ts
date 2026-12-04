@@ -431,7 +431,6 @@ export function holderBidder(h: Holder): Bidder {
     lease: (HOLDER_CARE[h.kind] ?? HOLDER_CARE.local).lease,
     ltvCap: (HOLDER_ADVANCE[h.kind] ?? HOLDER_ADVANCE.local).ltv,
     eqPrem: EQUITY_PREMIUM[style] ?? 8,
-    fileSpread: 0,
     builds: h.kind === "developer",
   };
 }

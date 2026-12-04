@@ -57,7 +57,7 @@ import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./de
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import {
   livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, roomFreedByClose, dealLtvCap, disciplineCushion, lineRoom, dealCallable, callForShort,
-  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker, buildsByMandate,
+  minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate,
 } from "./rivals";
 import { misreadShare } from "./competitorTraits";
 import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
@@ -380,8 +380,6 @@ export interface Bidder {
   ltvCap: number;
   /** its equity premium over the bent index, points, after dry powder and a contrarian's appetite */
   eqPrem: number;
-  /** what its file does to its coupon, points (spreadAdj) */
-  fileSpread: number;
   /** a builder can always tear down: the dirt is its floor */
   builds: boolean;
 }
@@ -401,7 +399,6 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lease: st.care?.lease ?? 1,
     ltvCap: dealLtvCap(r),
     eqPrem,
-    fileSpread: spreadAdj(r),
     builds: st.build > 0,
   };
 }
@@ -442,7 +439,7 @@ export function valueTo(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<ty
   const i = e.indexRate ?? 5;
   const rE = (bentIndex(i) + b.eqPrem) / 100;
   const a = Math.min(v.debtA, b.ltvCap);
-  const rd = v.debtA > 0 ? (rdAt(v, a) + b.fileSpread) / 100 : rE;
+  const rd = v.debtA > 0 ? rdAt(v, a) / 100 : rE;
   const gBase = underwrittenGrowthPct(e) / 100;
   // the class's record, and this submarket's own record against it (tickLocBeliefs)
   let belief = (e.growthExp?.[v.k] ?? 0) + v.locG;
@@ -2178,7 +2175,7 @@ const BANK_HORIZONS = [0, 1, 2, 3, 5, 7, 10, 15];
 
 /** What a land fund prices off: its rent view, its equity target, its leverage, its file. */
 export interface BankerView {
-  id: string; lean: number; eqPrem: number; ltvCap: number; fileSpread: number;
+  id: string; lean: number; eqPrem: number; ltvCap: number;
   /**
    * A FIRM PRICING THE WAIT ON ITS OWN NUMBERS (plans.ts land_bank): its rate
    * on the lot's own cash flows (decimal, nominal; no debt blended in — how it
@@ -2192,12 +2189,12 @@ export interface BankerView {
 
 export function bankerViewOf(s: GameState, r: Rival, rec: ParcelRecord): BankerView {
   const b = bidderOf(s, r, rec);
-  return { id: r.id, lean: b.lean, eqPrem: b.eqPrem, ltvCap: b.ltvCap, fileSpread: b.fileSpread };
+  return { id: r.id, lean: b.lean, eqPrem: b.eqPrem, ltvCap: b.ltvCap };
 }
 
 /** A fund being raised, before it has a sheet: the land banker's equity target, no lean, its leverage. */
 export function entrantBankerView(): BankerView {
-  return { id: "entrant", lean: 0, eqPrem: EQUITY_PREMIUM.pe, ltvCap: 0.15, fileSpread: 0 };
+  return { id: "entrant", lean: 0, eqPrem: EQUITY_PREMIUM.pe, ltvCap: 0.15 };
 }
 
 /**
@@ -2295,7 +2292,7 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   else {
     const land = streetRefiProceeds(s, 1_000_000, 0, 0.95);
     const w = Math.min(bv.ltvCap, land.principal / 1_000_000);
-    const rd = (land.ratePct + bv.fileSpread) / 100;
+    const rd = land.ratePct / 100;
     k$ = w * rd + (1 - w) * rE;
   }
   const infl = e.nat?.inflExp ?? 0.02;

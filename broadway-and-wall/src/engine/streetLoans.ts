@@ -57,7 +57,8 @@ import { holderSaleTax, holderView, revealPremium } from "./holderFloor";
 import { ownerFirm } from "./firms";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
-import { holderNoteTerms, holderCfads, HOLDER_AMORT_M } from "./ownership";
+import { holderNoteTerms, holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
+import type { DeedUpkeep } from "./ownership";
 import { datedNeeds, holderMind, estateDeathM } from "./holderLife";
 import { deskQuotes, loanBookTouched, syncDebt, streetLoanCost } from "./rivalDebt";
 import { bridgeDesk, productById, nameLimit, productSpread, streetPrepayPenalty } from "./debt";
@@ -129,7 +130,7 @@ export function deskHasRoom(s: GameState, lender: string, holderId: string, amou
   return Math.min(nameRoom, capRoom) >= amount;
 }
 
-type Deed = { bbl: string; h: Holder; v: number; noi: number; dirt: boolean; klass: string; condition?: string };
+type Deed = { bbl: string; h: Holder; v: number; noi: number; dirt: boolean; klass: string; condition?: string; up?: DeedUpkeep };
 
 /** Write a loan at the best quote this building can get today. Null if no desk will lend on it. */
 function writeLoan(
@@ -397,7 +398,8 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     vals[bbl] = Math.round(v);
     const dirt = rec.class === "land" || !(rec.bldgArea > 0);
     const noi = noiAfterTaxYr(rec, e, grade, v);
-    const d: Deed = { bbl, h, v, noi, dirt, klass: dirt ? "land" : rec.class, condition: dirt ? undefined : grade };
+    // what keeping it costs, the street's own reading (ownership.ts deedUpkeep, 8.16)
+    const d: Deed = { bbl, h, v, noi, dirt, klass: dirt ? "land" : rec.class, condition: dirt ? undefined : grade, up: deedUpkeep(s, rec, v, dirt, grade) };
     here.add(bbl);
     const b = books.get(h.id) ?? { h, deeds: [] };
     b.deeds.push(d); books.set(h.id, b);

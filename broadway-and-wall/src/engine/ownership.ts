@@ -64,7 +64,9 @@ import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
 import { holderOf, isCold, relOf, standingWith } from "./owners";
 import type { Bidder } from "./propmarket";
-import { EQUITY_PREMIUM } from "./propmarket";
+import { EQUITY_PREMIUM, upkeepOf } from "./propmarket";
+import type { ParcelRecord } from "@/data/types";
+import type { Condition } from "./types";
 
 /** Deterministic 0..1 from a string. Never touches the RNG stream. */
 function hash01(str: string): number {
@@ -307,13 +309,11 @@ export const HOLDER_AMORT_M = AMORT_M;
  * and its dated needs inside the year (`needs`).
  */
 export function holderCfads(
-  s: GameState, h: Holder, deeds: { v: number; noi: number; dirt: boolean }[], debtYr = 0, needs = 0,
+  s: GameState, _h: Holder, deeds: { v: number; noi: number; dirt: boolean; up?: DeedUpkeep }[], debtYr = 0, needs = 0,
 ): { cfads: number; noi: number; cashCap: number } {
-  let assets = 0, noi = 0, land = 0;
-  for (const d of deeds) { assets += d.v; noi += d.noi; if (d.dirt) land += d.v; }
-  const care = HOLDER_CARE[h.kind] ?? HOLDER_CARE.local;
-  const ga = care.admin * Math.pow(Math.max(1, deeds.length), 0.7) * s.econ.costIdx + 0.0028 * assets;
-  const st = statement(assets, noi, { interest: 0, amort: 0 }, care, ga, land);
+  let assets = 0, noi = 0, leasing = 0, capex = 0;
+  for (const d of deeds) { assets += d.v; noi += d.noi; leasing += d.up?.leasing ?? 0; capex += d.up?.capex ?? 0; }
+  const st = statement(assets, noi, { interest: 0, amort: 0 }, { leasing, capex }, holderOverhead(s, deeds.length, assets));
   // uses12 − noi12 = (leasing + capex + overhead + debt service) − NOI = debtYr − cfads
   return { cfads: st.net, noi, cashCap: holderReserve(debtYr + (noi - st.net), noi, needs) };
 }
@@ -352,24 +352,47 @@ export function holderReserve(uses12: number, noi12: number, needs12 = 0): numbe
 // dollar sign in front of it.
 
 /**
- * HOW HARD EACH KIND OF PRIVATE OWNER WORKS THEIR BUILDINGS — the register's
- * half of `CARE` in rivals.ts, which says the same thing about firms.
- *
- * An institution runs a leasing team and a capital plan because the mandate is
- * written that way. An estate in probate spends nothing on anything, because
- * no executor authorises a roof for a building the heirs are arguing about.
- * The rest sit between, and the reason it matters is that it is where the
- * value-add stock in any city comes from: an under-managed building in a good
- * location is a deal, and this is who owns it.
+ * WHAT KEEPING A PRIVATE OWNER'S BUILDING COSTS (step 8 8.16, design D16):
+ * the same reading every buyer on the street deducts (propmarket.ts upkeepOf)
+ * — the re-letting capital its leases need, $/yr, and the capital plan that
+ * holds the line, a share of value a year — so a holder's cash flow and a
+ * firm's underwriting of the same building cannot disagree [D]. It replaced
+ * HOLDER_CARE, a kind's leasing and capital "effort" and a kind's admin
+ * dollars [K]. Dirt carries neither: no roof on a vacant lot, no space in it
+ * to let.
  */
-const HOLDER_CARE: Record<SellerKind, { lease: number; capex: number; admin: number }> = {
-  institution: { lease: 1.15, capex: 1.20, admin: 6_000 },
-  developer: { lease: 1.0, capex: 0.85, admin: 3_000 },
-  partnership: { lease: 0.9, capex: 0.8, admin: 2_500 },
-  local: { lease: 0.85, capex: 0.95, admin: 1_200 },
-  estate: { lease: 0.6, capex: 0.45, admin: 2_000 },
-  lender: { lease: 0.5, capex: 0.3, admin: 3_500 },
-};
+export interface DeedUpkeep { leasing: number; capex: number }
+export function deedUpkeep(s: GameState, rec: ParcelRecord, v: number, dirt: boolean, grade: Condition): DeedUpkeep {
+  if (dirt) return { leasing: 0, capex: 0 };
+  const u = upkeepOf(rec, s.econ, grade, undefined, s.month);
+  return { leasing: u.leaseCap, capex: u.cx * v };
+}
+
+/**
+ * WHAT IT COSTS TO OWN A BUILDING THROUGH AN ENTITY, a year, above the
+ * building's own operating statement. The building's administration (the
+ * IREM / BOMA "administrative" line: the site office, its accounting, its
+ * legal) is already in its operating cost (value.ts opexPsf, out of NOI) and
+ * its manager's fee is MGMT_FEE, so what is left for the owner is the entity:
+ * its partnership return, its state filing, its books.
+ * [S~: a partnership return (Form 1065) prepared by a CPA averages about
+ * $1,500-2,500 (NSA Income & Fees of Accountants and Tax Preparers surveys);
+ * NY's LLC filing fee IT-204-LL runs $25-$4,500 by income; bookkeeping for a
+ * single-asset entity about $1,000/yr] — one entity per building, the way
+ * commercial deeds are held (single-purpose LLCs, lender SPE covenants) [S].
+ */
+const ENTITY_ADMIN_YR = 3_000;
+/**
+ * A private owner's overhead: the entity per building, sub-linear in the
+ * count because the tenth building's books are kept by the same accountant
+ * as the first (sim.ts's player overhead, the same exponent) [K], scaled by
+ * the cost index; and the proportional half the firms and the player pay on
+ * gross assets (types.ts firmOverheadAnnual's 0.0028), because at scale both
+ * kinds of owner are paying for the same thing — one rulebook.
+ */
+function holderOverhead(s: GameState, n: number, assets: number): number {
+  return ENTITY_ADMIN_YR * Math.pow(Math.max(1, n), 0.7) * s.econ.costIdx + 0.0028 * assets;
+}
 
 /**
  * The statement, from the three inputs every owner has: what the book is worth,
@@ -382,15 +405,16 @@ const HOLDER_CARE: Record<SellerKind, { lease: number; capex: number; admin: num
 function statement(
   assets: number, noi: number,
   debt: { interest: number; amort: number },
-  care: { lease: number; capex: number },
+  care: { lease: number; capex: number } | { leasing: number; capex: number },
   ga: number, land = 0,
 ): OwnerIncome {
+  // A private holder's two lines come per building (deedUpkeep). A firm's:
   // 18bps of gross assets a year on leasing and 30bps on the capital plan —
   // the same two rates the street pays itself in tickAssetManagement, and on
   // the same base: the part of the book that is buildings.
   const built = Math.max(0, assets - land);
-  const leasing = 0.0018 * built * care.lease;
-  const capex = 0.003 * built * care.capex;
+  const leasing = "leasing" in care ? care.leasing : 0.0018 * built * care.lease;
+  const capex = "leasing" in care ? care.capex : 0.003 * built * care.capex;
   const net = noi - leasing - capex - ga - debt.interest - debt.amort;
   return {
     noi: Math.round(noi), leasing: Math.round(leasing), capex: Math.round(capex),
@@ -415,7 +439,7 @@ function statement(
  * its kind invests like [K]: a pension or insurer is core money, an old family
  * or an estate is family money, a private partnership targets value-add
  * returns (pe), a builder is a developer. It borrows at the advance its kind
- * writes (HOLDER_ADVANCE), leases with its own effort (HOLDER_CARE), reads no
+ * writes (HOLDER_ADVANCE), lets at the market's pace, reads no
  * forecast of its own (lean 0) and makes no committee error on a building it
  * has owned for years (misShare 0); a builder can always tear down.
  */
@@ -426,7 +450,9 @@ export function holderBidder(h: Holder): Bidder {
   const style = HOLDER_STYLE[h.kind] ?? "family";
   return {
     id: h.id, style, lean: 0, misShare: 0,
-    lease: (HOLDER_CARE[h.kind] ?? HOLDER_CARE.local).lease,
+    // it lets through the market's brokers at the market's pace (8.16: a
+    // kind's leasing "effort" was HOLDER_CARE [K])
+    lease: 1,
     ltvCap: (HOLDER_ADVANCE[h.kind] ?? HOLDER_ADVANCE.local).ltv,
     eqPrem: EQUITY_PREMIUM[style] ?? 8,
     fileSpread: 0,
@@ -437,7 +463,7 @@ export function holderBidder(h: Holder): Bidder {
 export function holderAccounts(
   s: GameState, parcels: ParcelTable, h: Holder, book: string[],
 ): { sheet: OwnerBalance; income: OwnerIncome } {
-  let assets = 0, noi = 0, debt = 0, interest = 0, amort = 0, land = 0;
+  let assets = 0, noi = 0, debt = 0, interest = 0, amort = 0, leasing = 0, capex = 0;
   for (const bbl of book) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
@@ -446,35 +472,20 @@ export function holderAccounts(
     assets += v;
     noi += noiAfterTaxYr(rec, s.econ, grade, v);
     const dirt = rec.class === "land" || !(rec.bldgArea > 0);
-    if (dirt) land += v;
+    const up = deedUpkeep(s, rec, v, dirt, grade);
+    leasing += up.leasing; capex += up.capex;
     const note = deedNote(s, h, bbl, v, dirt);
     debt += note.balance;
     interest += note.balance * note.ratePct / 100;
     amort += note.amortYr;
   }
-  const care = HOLDER_CARE[h.kind] ?? HOLDER_CARE.local;
-  // WHAT IT COSTS TO ADMINISTER SOMEBODY ELSE'S BUILDINGS, and the shape of it
-  // is the whole argument. The first cut of this file charged every private
-  // owner a share of the player's $60,000 fixed base — "the audit, the
-  // lawyers, the insurance programme, the rent on the office itself" (sim.ts)
-  // — which is a description of a FIRM. Measured, it put 88 of 225 owners
-  // cash-flow negative and 44 of those held under a million and a half: that
-  // is not a market of failing landlords, it is an office charged to people
-  // who do not have one. A private owner's overhead is bookkeeping, and
-  // bookkeeping is per BUILDING — a Schedule E on a shopfront costs a few
-  // hundred dollars and an institution's local book is audited line by line.
-  //
-  // Sub-linear in the count for the reason sim.ts already gives about the
-  // player's: "the tenth building is cheaper to run than the first". The
-  // proportional half is the player's own rate, unchanged, because at scale
-  // both kinds of owner are paying for the same thing.
-  const ga = care.admin * Math.pow(Math.max(1, book.length), 0.7) * s.econ.costIdx
-    + 0.0028 * assets;
-  // THE DIRT IS CARRIED SEPARATELY, for the reason `markRival` carries it
-  // separately: there is no roof to replace on a vacant lot and no space in it
-  // to let, so charging a capital plan and a leasing budget against a land
-  // bank invents two costs that nobody in the business pays.
-  const income = statement(assets, noi, { interest, amort }, care, ga, land);
+  // The overhead is the entity's, per building (holderOverhead): a private
+  // owner has no office, and its bookkeeping is per BUILDING. (The first cut
+  // charged every private owner a share of the player's $60,000 fixed base
+  // and put 88 of 225 owners cash-flow negative.)
+  const ga = holderOverhead(s, book.length, assets);
+  // THE DIRT carries no leasing and no capital plan (deedUpkeep).
+  const income = statement(assets, noi, { interest, amort }, { leasing, capex }, ga);
   // The cash is the holder's own account (streetLoans.ts), which is what pays
   // its notes; before the account is read, its reserve (holderReserve): what
   // the buildings will not pay of the year's uses, debt included [D].

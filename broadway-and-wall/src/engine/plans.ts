@@ -90,21 +90,33 @@ export interface PlanOpts {
 }
 
 /**
- * THE PLANS THAT PRICE A BUILDING AS INCOME: keep it let, let its empty
- * space, or put it right and let it. A price set by any other plan — tearing
- * it down, converting it, a company moving its own staff in — is a price for
- * a different use, and is not evidence of what the building's rent is worth.
- * An appraiser does not use it as an income comparable, and a cap-rate survey
- * does not report it: a sale bought for redevelopment is a land comparable,
- * and an owner-user's purchase prices the cost of its own space (Appraisal
- * Institute, The Appraisal of Real Estate, 15th ed. — comparables must share
- * the highest and best use; MSCI RCA reports cap rates only on
- * income-producing sales, not development sites or vacant owner-user
- * buildings) [S~]. Measured before this (town, seed 7919, six years): trades
- * won on a teardown or conversion printed caps of 5.0-6.0% against 8.1-8.5%
- * for those won to hold, and the cap read averaged the two.
+ * THE PLANS THAT PRICE A BUILDING AS INCOME: keep it let, or let its empty
+ * space. A price set by any other plan — tearing it down, converting it, a
+ * company moving its own staff in, or putting it right first — is a price for
+ * a different building or a different use, and is not evidence of what this
+ * building's rent is worth. An appraiser does not use it as an income
+ * comparable, and a cap-rate survey does not report it: a sale bought for
+ * redevelopment is a land comparable, an owner-user's purchase prices the
+ * cost of its own space, and a buyer that will spend on the building prices
+ * the building as it will be — the comparable must share the highest and
+ * best use and the physical characteristics, and what a buyer spends right
+ * after buying is an element of comparison of its own (Appraisal Institute,
+ * The Appraisal of Real Estate, 15th ed.); investor surveys report going-in
+ * rates for stabilised buildings (PwC, RERC); MSCI RCA reports cap rates only
+ * on income-producing sales, not development sites or vacant owner-user
+ * buildings [S~]. Measured before this:
+ * - teardowns and conversions (town, seed 7919, six years): trades won on
+ *   them printed caps of 5.0-6.0% against 8.1-8.5% for those won to hold,
+ *   and the cap read averaged the two;
+ * - repositioning (city 4, 2026-12-03): from year four the value-add funds'
+ *   reposition numbers led the broker's survey of office, at 7.0-7.9% on the
+ *   building's income today against 8.0-8.7% for keeping it let. Each such
+ *   print lowered the read, the read is the cap those funds sell at, and a
+ *   lower exit cap raised their next number: the office read fell to
+ *   0.3-0.6 points over the long rate by years 13-26 (2.5 on main), under
+ *   every other class.
  */
-export const INCOME_PLANS: ReadonlySet<PlanKind> = new Set<PlanKind>(["hold", "lease_up_hold", "lease_up_sell", "reposition"]);
+export const INCOME_PLANS: ReadonlySet<PlanKind> = new Set<PlanKind>(["hold", "lease_up_hold", "lease_up_sell"]);
 
 /**
  * WHAT EVERY FIRM PRICING ONE DEED READS THE SAME (perf): the street's
@@ -659,8 +671,8 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const empty = (v.vacGap ?? 0) > 0;
   // WHICH PLANS IT CAN HAVE HERE, asked before anything is priced: a firm with none (a class or a condition its mandate does not buy, and nothing it would build or convert) has no number
   const holds = standing && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
-  const repos = standing && has("reposition");
   const use = !o?.income;
+  const repos = use && standing && has("reposition");
   const converts = use && has("convert") && !!parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)
     && (!m.box.classes || m.box.classes.includes("multifamily"));
   const builds = use && has("redevelop") && !locked(s, rec.bbl);
@@ -676,8 +688,10 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const saleCost = streetSaleCost(1_000_000, s) / 1_000_000;
 
   // HOLD / LEASE UP: the building as it is, let at this firm's pace. A
-  // mandate with no hold plan (a merchant builder, an opportunity fund) buys
-  // a building only for what it can change: empty space to let.
+  // mandate with no hold plan (an opportunity fund) buys a building only for
+  // what it can change: empty space to let. A builder buys a building only to
+  // redevelop it, an occupier only to occupy it; each still holds what it
+  // owns (the owner clause in `has`).
   if (holds) {
     const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);

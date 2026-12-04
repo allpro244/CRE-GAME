@@ -39,7 +39,7 @@ import type { BuiltClass, Condition, DevUse, FounderBid, GameState, Listing, Riv
 import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe } from "./types";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
-import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
+import { dollarLevel, rng, newsChance, rrange, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, type RngChannel } from "./market";
 import { mergedTouched, DEV_MARGIN, capRateFor, holdingValue, assetValue, demandLinear, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
@@ -1942,7 +1942,7 @@ function rosterFor(s: GameState): typeof FIRMS {
     const used = new Set(field.map((f) => f.name));
     for (let i = 0; i < extra; i++) {
       const fresh = NEW_FIRMS.filter((f) => !used.has(f.name));
-      const f = fresh.length ? fresh[Math.floor(rng(s, "rivals") * fresh.length)] : coinFirm(s, used);
+      const f = fresh.length ? fresh[Math.floor(rng(s, "rivals") * fresh.length)] : coinFirm(s, used, "rivals");
       if (!f) break;
       used.add(f.name);
       // A bigger island's extra houses are young ones: each opened with
@@ -3354,14 +3354,16 @@ const HOUSES = [
   "Development Co.", "Trust", "Investors", "Property Group", "& Co.",
 ];
 
-function coinFirm(s: GameState, used: Set<string>): { name: string; style: RivalStyle } | null {
+// Its draws are on the stream the caller names: "roster" for a firm entering
+// the town (maybeNewFirm), "rivals" for the opening town's extra houses.
+function coinFirm(s: GameState, used: Set<string>, ch: RngChannel): { name: string; style: RivalStyle } | null {
   for (let i = 0; i < 40; i++) {
-    const name = `${SURNAMES[Math.floor(rng(s, "rivals") * SURNAMES.length)]} ${HOUSES[Math.floor(rng(s, "rivals") * HOUSES.length)]}`;
+    const name = `${SURNAMES[Math.floor(rng(s, ch) * SURNAMES.length)]} ${HOUSES[Math.floor(rng(s, ch) * HOUSES.length)]}`;
     if (used.has(name)) continue;
-    return { name, style: NEW_FIRMS[Math.floor(rng(s, "rivals") * NEW_FIRMS.length)].style };
+    return { name, style: NEW_FIRMS[Math.floor(rng(s, ch) * NEW_FIRMS.length)].style };
   }
   const name = spareFirmName(used);
-  return name ? { name, style: NEW_FIRMS[Math.floor(rng(s, "rivals") * NEW_FIRMS.length)].style } : null;
+  return name ? { name, style: NEW_FIRMS[Math.floor(rng(s, ch) * NEW_FIRMS.length)].style } : null;
 }
 
 /**
@@ -3596,9 +3598,10 @@ function firmNameFromFounder(s: GameState, stem: string, used: Set<string>): str
     const name = `${last} ${house}`;
     if (!used.has(name)) return name;
   }
-  // Fallback coins through the same surname table so we never stall.
+  // Fallback coins through the same surname table so we never stall. Who is
+  // founded draws on "roster" (market.ts RNG_CHANNELS).
   for (let i = 0; i < 20; i++) {
-    const name = `${last} ${HOUSES[Math.floor(rng(s, "rivals") * HOUSES.length)]}`;
+    const name = `${last} ${HOUSES[Math.floor(rng(s, "roster") * HOUSES.length)]}`;
     if (!used.has(name)) return name;
   }
   return spareFirmName(used, last) ?? `${last} Capital ${s.month}`;
@@ -4056,8 +4059,10 @@ function maybeNewFirm(s: GameState) {
       firmName: founder.fromFirmName,
     };
   } else {
+    // Which name enters draws on "roster", so a change in how firms behave
+    // does not change who is founded (market.ts RNG_CHANNELS).
     const pool = NEW_FIRMS.filter((f) => !used.has(f.name));
-    const f = pool.length ? pool[Math.floor(rng(s, "rivals") * pool.length)] : coinFirm(s, used);
+    const f = pool.length ? pool[Math.floor(rng(s, "roster") * pool.length)] : coinFirm(s, used, "roster");
     if (!f) return;
     name = f.name;
     style = f.style;
@@ -4513,6 +4518,12 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
   let taker: Rival | undefined, top = 0;
   for (const r of livingRivals(s)) {
     if (r.id === j.firmId || paramsOf(r).build < 0.3) continue;
+    // NOBODY BUYS WHAT IT ALREADY OWNS. A firm that took the sponsor's book in
+    // a merger (corporate.ts) holds the frame's deed while the stalled job
+    // still names the old sponsor; as the taker it paid itself for its own
+    // deed (test/money-audit seed 11, months 48 and 63: $0.39M and $1.38M
+    // that netted against nobody). The deed's holder is the seller here.
+    if (r.bbls.includes(j.bbl)) continue;
     // A frame is a deed like any other: the taker needs a free place in its
     // acquisition team (dealRoom), as every other closing path asks.
     if (dealRoom(s, r, j.bbl) <= 0) continue;
@@ -4574,7 +4585,8 @@ function rescueOne(s: GameState, parcels: ParcelTable, j: NonNullable<GameState[
  * and always was. What they never did was build on it, so a developer's land
  * bank was a vacant lot that bled 1.2% of its value a year forever, which is
  * not a strategy, it is a slow death. Once a month a firm looks at what it is
- * sitting on and puts up the best of it.
+ * sitting on and puts up the best of it. Its draws are on their own stream,
+ * "starts" (market.ts RNG_CHANNELS).
  */
 function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   const assembled = assembledBlock(r, parcels);
@@ -4624,7 +4636,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
       const pencils = read.winner === "builder" && (read.scheme?.psf ?? 0) > 0;
       // AN ASSEMBLER BUILDS ON THE BLOCK IT ASSEMBLED, first (strategy.ts).
       const onBlock = assembled && rec.block === assembled ? 2e6 : 0;
-      const score = onBlock + (pencils ? 1e6 : 0) + rec.demandScore + rng(s, "rivals") * 20;
+      const score = onBlock + (pencils ? 1e6 : 0) + rec.demandScore + rng(s, "starts") * 20;
       if (!best || score > best.score) { best = { bbl, rec, score }; bestFirst = pencils || onBlock > 0; }
       continue;
     }
@@ -4639,7 +4651,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   // the site now pays for. Asked when none of its dirt pencils first.
   let redev: { bbl: string; rec: ParcelRecord; use: DevUse; plan: DevPlan; appetite: number } | null = null;
   if (!bestFirst && redevs.length) {
-    let roll = rng(s, "rivals") * redevW;
+    let roll = rng(s, "starts") * redevW;
     let pick = redevs[redevs.length - 1];
     for (const c of redevs) { roll -= c.w; if (roll <= 0) { pick = c; break; } }
     const o = ownerRedevelopment(s, parcels, r, pick.bbl, pick.rec);
@@ -4656,7 +4668,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
     use = redev.use;
     underwriting = { plan: redev.plan, appetite: redev.appetite };
   } else {
-    use = useForZone(rec.zoneDist, rec.demandScore, rng(s, "rivals"), s.econ);
+    use = useForZone(rec.zoneDist, rec.demandScore, rng(s, "starts"), s.econ);
     // Shops do not stack, and a corner that carries twenty floors does not get a
     // two-storey shop on it — it gets shops at grade with something above.
     if (use === "retail" && retailWantsMixed(rec)) use = "mixed";
@@ -4672,7 +4684,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
     if (hbu && hbu.psf > 0) use = hbu.use;
     const lead0 = dominantOf(devMix(use));
     const farMax = farMaxFor(rec);
-    const frac = Math.min(0.95, 0.4 + rng(s, "rivals") * 0.45);
+    const frac = Math.min(0.95, 0.4 + rng(s, "starts") * 0.45);
     const sf = Math.max(3000, Math.round((rec.lotArea * farMax * frac) / 100) * 100);
     const plate = hbu && hbu.psf > 0 ? hbu.coverage : cityCoverage(use);
     let floors = Math.max(1, Math.round(sf / (rec.lotArea * plate)));
@@ -4697,7 +4709,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   if (!underwriting) return;
   // Demand is in the pro forma: rent and lease-up at delivery vacancy, the
   // pipeline and this building included (`forwardVacancy`).
-  const startsRoll = rng(s, "rivals");
+  const startsRoll = rng(s, "starts");
   // Land-bank starts were ~1%/month even for a full-appetite developer — so a
   // firm sitting on dirt still almost never broke ground. Raise the monthly
   // hazard so a funded land bank becomes buildings, not a slow bleed.
@@ -4737,7 +4749,7 @@ function startOwnJob(s: GameState, parcels: ParcelTable, r: Rival, ci: number) {
   const needWithReserve = Math.round(dayOneNeed * sponsorShareOf(s, r)) + Math.max(400_000 * dollarLevel(s.econ), r.cash * 0.03);
   const draw = lineDrawFor(s, parcels, r, needWithReserve);
   if (r.cash + draw < needWithReserve) return;
-  const formerDurationRoll = rng(s, "rivals");
+  const formerDurationRoll = rng(s, "starts");
   void formerDurationRoll;
   drawLine(s, r, draw);
   breakGround(s, parcels, r, bbl, rec, use, plan, redevB);

@@ -127,7 +127,10 @@ check(tested > 0, "found a bidder who came up past the field and a signing to te
 
 // --- 3 & 4: stale index with a name, and a walk-away -----------------------
 {
-  const set = withBidList(4242);
+  // the first of these seeds whose sale draws two live bids within a year
+  // (which seed does moves with the street's numbers, not with this rule)
+  let set = null;
+  for (const seed of [4242, 1717, 9001, 31337]) if ((set = withBidList(seed))) break;
   check(!!set, "setup: a bid list");
   if (set) {
     const { g, bbl } = set;

@@ -1780,6 +1780,12 @@ export interface Approach {
    * closed with `countered` and stays closed.
    */
   named?: boolean;
+  /**
+   * A private holder on the register pricing on its own floor (step 5 12d):
+   * it took the call with no refusal coin and never ends the talk for a low
+   * number — the firm's rule (ownerAnswersCall). Absent: the old path.
+   */
+  holds?: true;
   inbound?: boolean;   // they called you, not the other way round
   /** How this conversation opened. Absent on saves written before it existed. */
   mode?: "ask" | "offer";

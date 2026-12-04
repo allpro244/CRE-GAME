@@ -2301,7 +2301,22 @@ export function approachOwner(
     // ATTACHMENT (§5a): how unwilling this holder is to sell at all.
     * (held ? 0.6 + holderSheet(next, held).attachment / 125 : 1),
   ));
-  if (rng(next) < refuseP) {
+  // A HOLDER WITH A FLOOR PRICES THE CALL, IT DOES NOT REFUSE IT (step 5 12d;
+  // the firm's rule, ownerAnswersCall). A private holder on the register
+  // (not a lender, no firm on the deed) has a floor of its own: a building's
+  // holderFloor on the roll that goes out with the call, a vacant lot's one
+  // reservation. A seller with a number does not hang up on a buyer; it names
+  // the number, and the holdout, the stale file and the relationship are in
+  // it. The coin is kept only for owners with no floor of their own (a firm
+  // on the deed, a deed the register cannot price), which keep the old path.
+  const paper = !owner && held && held.kind !== "lender" && rec.class !== "land" && rec.bldgArea > 0
+    ? stampApproach(next, rec, { q: next.month, refused: false }) : null;
+  if (paper) next.approaches[bbl] = paper;
+  const hv = paper ? holderView(next, rec, bbl) : null;
+  const hf = hv && held ? holderFloor(next, parcels, held, rec, bbl, hv.view, hv.value) : null;
+  const vacant = vacantPrivateLot(next, rec);
+  const holds = !!held && held.kind !== "lender" && !owner && (hf ? hf.F > 0 : vacant);
+  if (!holds && rng(next) < refuseP) {
     next.approaches[bbl] = { q: next.month, refused: true };
     next.news.unshift({
       q: next.month, kind: "info",
@@ -2336,11 +2351,7 @@ export function approachOwner(
   // floor of their own (PR12, firm parity); dirt keeps its one reservation.
   // It reads its own building: the roll that goes out with the call
   // (stampApproach), not the class average a stranger would assume.
-  const paper = !owner && held && held.kind !== "lender" && rec.class !== "land" && rec.bldgArea > 0
-    ? stampApproach(next, rec, { q: next.month, refused: false }) : null;
-  if (paper) next.approaches[bbl] = paper;
-  const hv = paper ? holderView(next, rec, bbl) : null;
-  const hf = hv && held ? holderFloor(next, parcels, held, rec, bbl, hv.view, hv.value) : null;
+  // (paper, hv and hf were read above, before the door: see 12d)
   const view = hf ? 0 : ownersView(next, rec, value, ageM);
   // What they want ON TOP for the trouble, and who they are is most of it. A
   // family firm that has finally decided to sell names a number that reflects
@@ -2368,7 +2379,6 @@ export function approachOwner(
   // much room it opens with. A ripe-dirt exemption (MDGA phase 3) used to
   // carry this, but "ripe" was the option trigger, which almost no lot meets;
   // it is kept for firm-held and civic dirt, which keep the old path.
-  const vacant = vacantPrivateLot(next, rec);
   const ripeLand = !vacant && rec.class === "land" && landRead(rec, next.econ).winner === "builder";
   // The LAST deed is the expensive one. A linear premium is a toll; a holdout
   // is a wall, and the difference is entirely in the tail. Cubed, this is
@@ -2399,7 +2409,7 @@ export function approachOwner(
     // THE PAPER GOES OUT WITH THE CONVERSATION. An owner who will not name a
     // price will still send the roll — refusing to anchor is a negotiating
     // position, not a refusal of diligence. See stampApproach.
-    next.approaches[bbl] = stampApproach(next, rec, { ...paper, q: next.month, refused: false, mode: "offer", reserve: number });
+    next.approaches[bbl] = stampApproach(next, rec, { ...paper, q: next.month, refused: false, mode: "offer", reserve: number, ...(holds ? { holds: true } : {}) });
     next.news.unshift({
       q: next.month, kind: "info",
       text: `${rec.address}: ${(owner?.name ?? held?.name ?? "the owner")} will take offers; no asking price. `
@@ -2413,7 +2423,7 @@ export function approachOwner(
   // (OWNER_ROOM). The floor is stored: it is what they will take, and every
   // answer to a bid or a counter is a comparison against it.
   const asked = Math.round(number * (1 + ownerRoom(unadvised)) / 1000) * 1000;
-  next.approaches[bbl] = stampApproach(next, rec, { ...paper, q: next.month, refused: false, mode: "ask", ask: asked, reserve: number });
+  next.approaches[bbl] = stampApproach(next, rec, { ...paper, q: next.month, refused: false, mode: "ask", ask: asked, reserve: number, ...(holds ? { holds: true } : {}) });
   next.news.unshift({
     q: next.month, kind: "info",
     text: `${rec.address}: ${(owner?.name ?? held?.name ?? "the owner")} asks ${money(asked)}`
@@ -2530,8 +2540,13 @@ function bidBlind(
   // you have stopped being a buyer and started being a process. Each was a
   // slope and a die (the naming odds 0.86 - 2.2 x gap, x0.55 a probe; the walk
   // 0.05 + 1.4 x gap; the named figure the floor x a die of 1.01-1.05).
-  const named = gap <= OWNER_ROOM && probes < 3;
-  const ends = gap > 2 * OWNER_ROOM || probes >= 3;
+  // A HOLDER PRICING ON ITS OWN FLOOR (na.holds, step 5 12d) never ends it
+  // for a low number: it names its figure to any bid within its room, however
+  // many came before, and declines the rest. The firm's rule (firmDeals.ts):
+  // a seller prices a buyer, it does not walk from one. The window is the
+  // clock (approachLive), and escalating blind still pays your own number.
+  const named = gap <= OWNER_ROOM && (na.holds || probes < 3);
+  const ends = !na.holds && (gap > 2 * OWNER_ROOM || probes >= 3);
   if (named) {
     // THEY NAME IT. Their opening over the floor is what showing your hand
     // costs — they are answering a bid, not a survey.
@@ -2605,7 +2620,9 @@ export function buyOffMarket(
     if (done.err) return { s, err: done.err };
     return { s: done.s, msg: `Done at ${money(price)}, off-market.` };
   }
-  if (under <= OWNER_ROOM) {
+  // A holder pricing on its own floor (12d) holds its ask however far under
+  // you came; it does not end the talk.
+  if (under <= OWNER_ROOM || a.holds) {
     next.news.unshift({ q: next.month, kind: "info", text: `${parcels[bbl]?.address}: owner held at ${money(a.ask)}.` });
     return { s: next, msg: "Owner held the ask." };
   }
@@ -2700,6 +2717,12 @@ export function counterOffMarket(
       return { s: next, msg: `Owner came down to ${money(softened)}.` };
     }
     next.news.unshift({ q: next.month, kind: "info", text: `${rec.address}: owner held at ${money(a.ask)}.` });
+    return { s: next, msg: "Owner held firm." };
+  }
+  // A holder pricing on its own floor (12d) holds its ask; the one counter
+  // is spent, and the ask stands for the window.
+  if (a.holds) {
+    next.news.unshift({ q: next.month, kind: "info", text: `${rec.address}: owner held at ${money(a.ask)}. Final.` });
     return { s: next, msg: "Owner held firm." };
   }
   // `cut` is how deep the counter went off their own ask. A shave they will
@@ -4230,7 +4253,7 @@ export function tickBrokerCalls(s: GameState, parcels: ParcelTable, bbls: string
   // generated, the pitch is judged on it, and a pitch that fails is withdrawn.
   // `genRentRoll` runs on a private stream keyed to the parcel, so writing and
   // withdrawing costs nothing and moves no other dice.
-  s.approaches[best.bbl] = stampApproach(s, best, { ...paper, q: s.month, refused: false, ask, inbound: true, ...(reserve !== undefined ? { reserve } : {}) });
+  s.approaches[best.bbl] = stampApproach(s, best, { ...paper, q: s.month, refused: false, ask, inbound: true, ...(reserve !== undefined ? { reserve, holds: true as const } : {}) });
   // IF IT IS OVER APPRAISAL IT HAS TO EARN THE CALL ON YIELD. The rule and the
   // reason are in `worthTheCall`; it is shared with the grudge payoff in
   // rivals.ts so the two channels that ring the player cannot drift apart.

@@ -178,8 +178,6 @@ export interface Params extends StyleRow {
   build: number;
   /** Concurrent live construction jobs. */
   jobs: number;
-  /** YIELD_OVER_COUPON: the spread its committee needs, in points. */
-  hurdle: number;
 }
 
 const lin = (t: number, a: number, b: number) => a + (b - a) * Math.max(0, Math.min(100, t)) / 100;
@@ -197,7 +195,6 @@ const R = {
   build: [0, 1.4],
   appetite: [0.25, 1.30],      // capacity — how often it is in the market at all
   procyclical: [0.2, 2.0],
-  hurdle: [-0.9, 1.7],         // discipline — what spread its committee needs
   capex: [0.05, 1.25],
   lease: [0.65, 1.35],
 } as const;
@@ -276,7 +273,6 @@ function paramsWorked(sheet: Sheet, rules: readonly Rule[] | undefined): Params 
     care: { lease: lin(sheet.upkeep, R.lease[0], R.lease[1]), capex: lin(sheet.upkeep, R.capex[0], R.capex[1]) },
     build,
     jobs: jobsOf(sheet.capacity, build),
-    hurdle: lin(sheet.discipline, R.hurdle[0], R.hurdle[1]),
   };
 }
 

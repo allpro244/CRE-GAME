@@ -2407,31 +2407,6 @@ export const CARE: Record<RivalStyle, { lease: number; capex: number }> = {
 };
 
 /**
- * MINIMUM SPREAD OVER THE STREET COUPON (index + RATE_SPREAD), in percentage
- * points. Closers used to fight over every ask by appetite alone — junk and
- * prime at the same weight. Core/family need a real spread; vultures and
- * distress buyers will cross below the coupon for a cheap ticket.
- *
- * THE SPREAD IS THE ONE THE FUND WAS RAISED ON: going-in yield plus the rent
- * growth the market underwrites (`underwrittenGrowthPct`), over the coupon —
- * the same number `firmEntryPitch` sells to the LPs. It used to be the
- * going-in yield alone, and on today's cap-rate level that is positive in
- * about 40% of months, so a family office needing +1.40 on it bought in
- * well under one month in ten. Measured, 6 seeds x 100 years, no player:
- * 94 of the 145 opening-roster firms that were wound up with an empty book
- * had not bought a single building all century (median 111 months since
- * their last purchase); they sold down on the hold clock and could not
- * reinvest, so the street's commonest death was a committee refusing every
- * building a pension fund would have bought. The hurdles themselves are the
- * styles' preferences and did not move; what they are measured against did.
- */
-const YIELD_OVER_COUPON: Record<RivalStyle, number> = {
-  family: 1.40, core: 1.10, reit: 0.95, foreign: 0.85, owneruser: 0.40,
-  pe: 0.70, opportunistic: 0.45, developer: 0.50, merchant: 0.30,
-  slumlord: 1.60, vulture: -0.80,
-};
-
-/**
  * THE STYLE ROWS, WHOLE. Every table above is keyed on the style; a firm's
  * parameters are one row of each. Built once — the bit-identical path hands
  * back exactly these objects.
@@ -2445,7 +2420,6 @@ const BASE: Record<RivalStyle, Params> = Object.fromEntries(
     // The legacy roster's job cap is its financial capacity (`canCarryAnother`);
     // the count only binds a firm with a sheet, through its Capacity trait.
     jobs: 99,
-    hurdle: YIELD_OVER_COUPON[k] ?? 0.8,
   }]),
 ) as Record<RivalStyle, Params>;
 
@@ -3742,7 +3716,7 @@ const DEPLOY_YR = 2;
  * quarters of all exits were empty-book wind-ups: entrants that handed their
  * first close back before buying anything, and incumbents that sold down on
  * the hold clock and whose committees then refused every building on the
- * same going-in test (see YIELD_OVER_COUPON). With the pitch, the committee
+ * same going-in test (the committee's spread is its mind's premiumPp). With the pitch, the committee
  * and the investment period each reading what the business reads, same six
  * seeds: 29.7 · 28.0 · 25.2 · 18.2 · 14.5 · 13.8 · 12.8 · 10.3 · 10.3 · 12.0,
  * no seed under 8 after year 30. Entry still answers to product: this is the
@@ -4994,7 +4968,8 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   const events = queue.filter((q) => q.ev).length;
   queue.sort((a, b) => (a.ev === b.ev ? a.last - b.last || (a.bbl < b.bbl ? -1 : a.bbl > b.bbl ? 1 : 0) : a.ev ? -1 : 1));
   const take = queue.slice(0, events + Math.ceil(nOwn / SITE_REVIEW_M));
-  const sells = !r.stressMs && !r.rules?.includes("neverSells");
+  // whether it sells is the review's own arithmetic, keep against the market (step 10.19a: a NEVER-sells rule went)
+  const sells = !r.stressMs;
   const starts: SiteStart[] = [];
   const reposQ: { bbl: string; rec: ParcelRecord; q: number; spend: number; months: number; rank: number }[] = [];
   const was: Record<string, number | undefined> = {};
@@ -7126,7 +7101,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // rose), the thesis's deleverage, and a "compelled" seller over the
     // style's cap who sold on forced terms.
     const toSell: string[] = [];
-    if (!r.stressMs && !r.rules?.includes("neverSells")) {
+    if (!r.stressMs) {
       const ceiling = ltvCeiling(s, r), aim = ltvAim(s, r);
       if (s.month % 3 === 2 && lev > ceiling && aum > 0) {
         const surplus = Math.floor(r.cash - positionOf(s, parcels, r).reserve);
@@ -8173,7 +8148,7 @@ export function maturityWindow(s: GameState, parcels: ParcelTable, r: Rival, own
     };
     if (hardM - s.month - sell > 0) {
       // A SALE'S TIME IS LEFT: it sells only where the market covers keeping it to the balloon
-      if (li || r.rules?.includes("neverSells") || !(v > 0) || forced.reserve > v) continue;
+      if (li || !(v > 0) || forced.reserve > v) continue;
       const built = rec.class !== "land" && rec.bldgArea > 0;
       let exitPx: number | undefined;
       if (built) {
@@ -8869,7 +8844,6 @@ function settleEmptyBook(s: GameState, r: Rival, startClock = true) {
 export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: string): { ask: number; note: string } {
   const rec = resolveRec(parcels, s, bbl);
   const v = rec ? conveyedValue(s, rec, bbl, false, assetGrade(r, rec)) : 0;
-  const { ltv } = markRival(s, parcels, r);
   // ONE PRICE FOR EVERYONE (step 9.09). Familiarity and insults used to move
   // the quote (up to 5% off for two deals, 6% on for a lowball [none
   // sourced]); a seller's number is its own situation, and what it knows of
@@ -8878,24 +8852,22 @@ export function rivalAsk(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
   // THEIR NUMBER, FROM THEIR OWN SITUATION (propmarket.ts sellerTerms): a firm
   // in arrears takes what clears its loan; anybody else what the building is
   // worth to it to keep, plus the tax a sale crystallises and the cost of
-  // selling, at its own patience. The asks used to be the appraisal times a
+  // selling. The asks used to be the appraisal times a
   // random band per style (FORMULA_LEDGER.md #21).
   if (!rec) return { ask: 0, note: `${r.name}: no deed to quote.` };
   if (r.stressMs && r.stressMs > 4) {
     const t = sellerTerms(s, parcels, r, rec, bbl, v, "duress", assetGrade(r, rec));
     return { ask: Math.round(Math.max(t.reserve, Math.min(t.ask, t.inUse)) / 1000) * 1000, note: `${r.name} needs liquidity; priced to clear its loan.` };
   }
+  // ITS OWN NUMBER, max(F, keep) (step 10.19a): the voluntary terms list at
+  // the higher of what clears its loan and what keeping is worth to it. A
+  // firm that does not need to sell is one whose keep is high, which the
+  // number already says; a patient-holder branch (hold >= 90 or NEVER sells
+  // on a trait sheet) and a "patient seller" quirk's 1.08 [none sourced]
+  // used to price over it.
   const terms = sellerTerms(s, parcels, r, rec, bbl, v, "voluntary", assetGrade(r, rec));
-  // A FIRM THAT DOES NOT NEED TO SELL prices like it: the old families, and
-  // anybody whose sheet holds for a generation or carries NEVER sells.
-  const patientHolder = r.sheet ? (r.sheet.hold >= 90 || !!r.rules?.includes("neverSells")) : r.style === "family";
-  if (ltv < ltvAim(s, r) && patientHolder) {
-    return { ask: terms.ask, note: `${r.name}: family-held for two generations, no need to sell.` };
-  }
-  // A patient seller lists high and waits (a quirk).
-  const patientQ = r.quirks?.includes("patientSeller") ? 1.08 : 1;
   return {
-    ask: Math.round(Math.max(terms.reserve, terms.ask * patientQ) / 1000) * 1000,
+    ask: Math.round(Math.max(terms.reserve, terms.ask) / 1000) * 1000,
     note: (t?.deals ?? 0) >= 2
       ? `${r.name}: ${t!.deals === 2 ? "two" : `${t!.deals}`} prior deals with you; they know you close.`
       : `${r.name}: will trade at the right price.`,

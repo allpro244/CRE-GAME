@@ -48,7 +48,7 @@ import { catchUpCapex } from "./dev";
 import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
-import { livingRivals, paramsOf, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
+import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
 import { tickDown } from "./negotiation";
 import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, type PlanKind } from "./firmMind";
@@ -950,7 +950,7 @@ export type SaleWhy = "duress" | "forced" | "voluntary";
  *              clears the loan on the building and the cost of selling.
  *   voluntary  it sells only at what the building is worth to it to keep, plus
  *              the gains tax a sale crystallises and the cost of selling —
- *              and lists that at its own patience (how far above it it chases).
+ *              and lists at that number (step 10.19a).
  *
  * `keeping` narrows what keeping means: a fund in its extension (rivals.ts
  * windDown, step 6.11) keeps a building only on its income, until the
@@ -1001,8 +1001,12 @@ export function sellerTerms(
   }
   const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(s, r, bbl, rec, inUse) + streetSaleCost(inUse, s);
   const reserve = round(Math.max(clear, keep));
-  // its patience is how far above its OWN number it chases, not above its loan
-  return { reserve, ask: round(Math.max(reserve, keep * Math.max(1, paramsOf(r).patience))), inUse };
+  // IT LISTS AT ITS OWN NUMBER (step 10.19a): the higher of what clears its
+  // loan and what keeping is worth to it. A style's patience (1.02-1.28 x
+  // keep [none sourced]) used to set how far above that it listed; the room
+  // over a firm's floor is now the negotiation's (negotiation.ts: a rival's
+  // bid lifts its walk-away, L* = max(F, O + tick)), as a holder's is [D].
+  return { reserve, ask: round(Math.max(reserve, keep)), inUse };
 }
 
 /**

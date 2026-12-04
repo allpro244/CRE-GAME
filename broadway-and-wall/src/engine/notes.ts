@@ -49,9 +49,10 @@ import { logBooks, logPrincipal, moveDeposit, monthLabel, nextJulyAfter, cloneSt
 import { rng, rrange } from "./market";
 import { assetValue, collateralAsIs, holdingValue, ownedHoldingValue, resolveRec } from "./value";
 import { lenderByName, lenderPressure, chargeLenderLoss } from "./lenders";
-import { assetGrade, clearRivalClaims, fitOf, forgetDeed, noteLost, markAsset, lineRoom, noteDeployed, noteDeal } from "./rivals";
+import { assetGrade, clearRivalClaims, forgetDeed, noteLost, markAsset, lineRoom, noteDeployed, noteDeal, positionOf, livingRivals, fundCheque } from "./rivals";
 import { dealView, forcedSalePrice, bidRound } from "./propmarket";
-import { firmLimit, newRoom } from "./plans";
+import { boxAdmits, firmLimit, newRoom } from "./plans";
+import { mindOf } from "./firmMind";
 import { addToLine, dropDeed, syncDebt } from "./rivalDebt";
 import { hash01 } from "./hash";
 import { genRentRoll } from "./leasing";
@@ -190,7 +191,41 @@ export function paperWorth(
   return recover / Math.pow(1 + Math.max(0, uw.r), 14 / 12);
 }
 
-/** Of the firms that would pay the ask for an offer, the one that values it most. */
+/**
+ * WHO BUYS PAPER (step 10.15), one rule for every desk that sells a loan.
+ *
+ * A firm whose mandate buys debt (box.plans has buy_debt: the opportunity
+ * fund's loan-to-own and distressed-control plan, firmMind CAPITAL) [D] buys
+ * paper in default. A performing loan is a bond, not a way into a building:
+ * its buyers are those same debt buyers and the pension and insurance
+ * separate accounts, the street's standing holders of whole commercial
+ * mortgages (life insurers hold about 15% of US commercial mortgage debt,
+ * MBA quarterly CRE debt outstanding, 2023) [S~]. Either way the firm must
+ * have the money (positionOf deployable ≥ the price: cash, line and callable
+ * capital less its reserve and promises) and room under its own ceiling
+ * (lev ≤ ltvMax) [D]. A loan-to-own buyer must also be one that would own the
+ * building (boxAdmits). Which of them buys is bestPaperBuyer's: the one that
+ * values the paper most.
+ */
+function paperBuyers(
+  s: GameState, parcels: ParcelTable, px: number, perf: "performing" | "nonperforming",
+  obligorId?: string, rec?: ParcelRecord | null,
+): Rival[] {
+  const out: Rival[] = [];
+  for (const r of livingRivals(s)) {
+    if (r.failedM !== undefined || r.stressMs || r.id === obligorId) continue;
+    const m = mindOf(s, r);
+    const debt = m.box.plans.includes("buy_debt");
+    if (!debt && !(perf === "performing" && m.capital === "pension_sma")) continue;
+    const pos = positionOf(s, parcels, r);
+    if (pos.lev > m.ltvMax || pos.deployable < px) continue;
+    if (perf === "nonperforming" && rec && !boxAdmits(s, parcels, r, rec)) continue;
+    out.push(r);
+  }
+  return out;
+}
+
+/** Of the firms that would pay the ask for an offer, the one that values it most (ties: the first by id). */
 function bestPaperBuyer(
   s: GameState, rec: ParcelRecord,
   o: { bbl: string; obligorId: string; face: number; perf: "performing" | "nonperforming"; ratePct: number; maturityM: number },
@@ -200,7 +235,7 @@ function bestPaperBuyer(
   const obligor = obligorOf(s, o.obligorId);
   for (const r of pool) {
     const w = paperWorth(s, rec, o.bbl, r, obligor, o.face, o.perf, o.ratePct, o.maturityM);
-    if (w >= bestW) { best = r; bestW = w; }
+    if (w > bestW || (w === bestW && (!best || r.id < best.id))) { best = r; bestW = w; }
   }
   return best;
 }
@@ -509,22 +544,18 @@ function wreckedRoll(s: GameState, rec: ParcelRecord, h: Holding, occ: number) {
  */
 function loanToOwnBids(s: GameState, parcels: ParcelTable) {
   if (!s.noteOffers?.length) return;
-  const hunters = (s.rivals ?? []).filter((r) =>
-    r.failedM === undefined && !r.stressMs && r.sheet && r.sheet.distress >= 85 && r.sheet.reach >= 60);
-  if (!hunters.length) return;
   for (let i = s.noteOffers.length - 1; i >= 0; i--) {
     const o = s.noteOffers[i];
     if (o.perf === "performing") continue;
     const px = Math.round(o.face * o.askPct);
     // It buys the loan to own the building, so the building has to be one it
-    // would own (its sheet's fit, hard rules included).
+    // would own (its box), and it must have the money (paperBuyers).
     const orec = resolveRec(parcels, s, o.bbl);
     if (!orec) continue;
     // It buys when the paper is worth the ask to it (paperWorth), not on an
     // 8% hashed clock; of the hunters who would, the desk sells to the one
     // that values it most.
-    const buyer = bestPaperBuyer(s, orec, o, px, hunters.filter((r) =>
-      r.id !== o.obligorId && fitOf(s, parcels, r, orec, true) > 0 && (r.aum ?? 0) > px * 3 && r.debt / Math.max(1, r.aum ?? 1) < 0.78));
+    const buyer = bestPaperBuyer(s, orec, o, px, paperBuyers(s, parcels, px, "nonperforming", o.obligorId, orec));
     if (!buyer) continue;
     s.noteOffers.splice(i, 1);
     const equity = Math.min(Math.max(0, buyer.cash), Math.round(px * 0.35));
@@ -564,15 +595,12 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
     // Phase C: performing paper can leave too — as a BOND. Core / PE / opportunistic
     // names take it; there is no deed chase, because the borrower is current.
     if (o.perf === "performing") {
-      const bondBuyers = (s.rivals ?? []).filter((r) =>
-        r.failedM === undefined && r.id !== o.obligorId
-        && (r.style === "opportunistic" || r.style === "core" || r.style === "pe")
-        && r.cash > px * 1.1);
       // A firm buys the bond when its yield at the ask beats a new loan on the
       // same building (paperWorth) — it was a 50% coin and a random name.
       const brec = resolveRec(parcels, s, o.bbl);
-      const bb = brec ? bestPaperBuyer(s, brec, o, px, bondBuyers) : undefined;
+      const bb = brec ? bestPaperBuyer(s, brec, o, px, paperBuyers(s, parcels, px, "performing", o.obligorId)) : undefined;
       if (!bb) continue;
+      fundCheque(s, parcels, bb, px);     // cash first, then its partners' money and its line
       bb.cash -= px;
       mleg(s, rk(bb), "cash", -px, "notePurchase", `bank:${o.lender}`);
       holdPaper(s, o.bbl, bb.id);
@@ -583,17 +611,10 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
       });
       continue;
     }
-    const able = (s.rivals ?? []).filter((r) =>
-      r.failedM === undefined && r.id !== o.obligorId
-      // A firm with a sheet is a paper buyer if it hunts distress; the legacy
-      // roster keeps its style test.
-      && (r.sheet ? r.sheet.distress >= 70 : r.style === "opportunistic")
-      && (() => { const rec = resolveRec(parcels, s, o.bbl); return !!rec && fitOf(s, parcels, r, rec, true) > 0; })()
-      && (r.aum ?? 0) > px * 3 && r.debt / Math.max(1, r.aum ?? 1) < 0.78);
     // Taken by the firm that values the paper most, if any values it at the
     // ask (paperWorth) — it was a 55% coin and a random name.
     const arec = resolveRec(parcels, s, o.bbl);
-    const buyer = arec ? bestPaperBuyer(s, arec, o, px, able) : undefined;
+    const buyer = arec ? bestPaperBuyer(s, arec, o, px, paperBuyers(s, parcels, px, "nonperforming", o.obligorId, arec)) : undefined;
     if (!buyer) continue;
     const equity = Math.min(Math.max(0, buyer.cash), Math.round(px * 0.35));
     buyer.cash -= equity;
@@ -985,9 +1006,8 @@ export function noteBid(s: GameState, parcels: ParcelTable, n: Note): { px: numb
   // A buyer pays fair less a spread, and only if they have the money. In a
   // crunch there is no bid at all, which is the correct lesson about paper.
   const px = Math.round(n.face * noteFairPct(s, rec, r, n.face, n.perf) * 0.94);
-  const buyer = (s.rivals ?? []).find((x) =>
-    x.failedM === undefined && x.id !== n.obligorId
-    && (x.style === "opportunistic" || x.style === "core") && x.cash > px * 1.4);
+  // The bid is the street's, through the same rule as every desk's paper.
+  const buyer = bestPaperBuyer(s, rec, n, px, paperBuyers(s, parcels, px, n.perf, n.obligorId, rec));
   return { px, buyer: buyer?.name ?? null };
 }
 
@@ -998,6 +1018,7 @@ export function sellNote(s: GameState, parcels: ParcelTable, id: string): { s: G
   if (!buyer) return { s, err: "No bid for the note this month." };
   const next = clone(s);
   const b = next.rivals!.find((x) => x.name === buyer)!;
+  fundCheque(next, parcels, b, px);
   b.cash -= px;
   mleg(next, rk(b), "cash", -px, "notePurchase", "player");
   next.cash += px; logBooks(next, "sold", px);
@@ -1156,8 +1177,8 @@ export function paperAsk(bal: number, value: number, p: number): number {
 
 function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
   if (!s.workouts) return;
-  const hunters = (s.rivals ?? []).filter((r) =>
-    r.failedM === undefined && !r.stressMs && r.sheet && r.sheet.distress >= 80 && r.sheet.reach >= 55);
+  // the debt buyers (paperBuyers), with what each has to deploy
+  const hunters = paperBuyers(s, parcels, 0, "nonperforming");
   if (!hunters.length) return;
   const used = new Set<string>();
   for (const w of Object.values(s.workouts)) {
@@ -1192,13 +1213,13 @@ function sellYourDefaultToACompetitor(s: GameState, parcels: ParcelTable) {
     let buyer: Rival | undefined; let px = 0;
     const shared = newRoom(rec.bbl);
     for (const r of hunters) {
-      if (used.has(r.id)) continue;
+      if (used.has(r.id) || !boxAdmits(s, parcels, r, rec, view)) continue;
       const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
       if (!lim) continue;
       const { max, uw } = lim;
       const offer = Math.round(Math.min(bal, max / Math.pow(1 + Math.max(0, uw.r), toJuly / 12)));
       if (!(offer > px)) continue;
-      if ((r.aum ?? 0) > offer * 3 && r.debt / Math.max(1, r.aum ?? 1) < 0.75 && Math.max(0, r.cash) >= offer * 0.34) { buyer = r; px = offer; }
+      if (positionOf(s, parcels, r).deployable >= offer) { buyer = r; px = offer; }
     }
     if (!buyer) continue;
     if (px < paperAsk(bal, value, p)) continue;

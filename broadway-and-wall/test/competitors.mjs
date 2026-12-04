@@ -324,12 +324,13 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
   // listUnderDuress acts on and this check reads: one function, no second
   // copy of the sum here). The check is the rule, both ways, on the decisions
   // as they were taken and on a building where only the room changes.
-  // OPEN (2026-12-04, step 4): (a) finds no forced sale at all on seed 12007.
   // The squeeze stresses 38 of the town's income firms, a firm under stress
   // does not bid (propmarket.ts bidRound) and builders no longer buy let
-  // buildings (60112ee), so the room bids nothing; marketAssetToRaise nets
-  // the sale at the room's price (0) and refuses it, and listUnderDuress,
-  // which would ring you (heard 0), is never asked.
+  // buildings (60112ee), so the room bids nothing. marketAssetToRaise netted
+  // each sale at the room's price (0) and refused all of them, so (a) found
+  // no forced sale on seed 12007; it now nets the sale on the route it would
+  // take (duressOffer's price: here the call), and the firms ring you
+  // (test/empty-room.mjs checks the route on one building).
   let g = E.firstListings(E.newGame(12007, parcels, 40_000_000), parcels, bbls);
   for (const L of g.listings) {
     const rec = E.resolveRec(parcels, g, L.bbl);

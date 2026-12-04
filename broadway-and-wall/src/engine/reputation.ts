@@ -23,6 +23,7 @@
  * has a big impact"), labelled as a shape parameter, to be measured.
  */
 import type { Econ, GameState, Rival } from "./types";
+import { mindOf, poolOf } from "./firmMind";
 
 export type Band = "Toxic" | "Questioned" | "Unknown" | "Emerging" | "Proven" | "Institutional" | "Blue-chip";
 export const BANDS: Band[] = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
@@ -508,8 +509,13 @@ export function nextBandNeeds(s: GameState): { next: Band; rows: { label: string
   return { next, rows };
 }
 
-/** Rivals' styles that run outside capital as a matter of course (count as a realised investor vehicle). */
-const INSTITUTIONAL_STYLES = new Set(["core", "pe", "reit", "opportunistic", "merchant", "foreign"]);
+/**
+ * A FIRM THAT RUNS OUTSIDE CAPITAL as a matter of course counts as a realised
+ * investor vehicle: any firm whose money is not the principal's own
+ * (firmMind CAPITAL `pool` ≠ "principal": a separate account, a pooled fund,
+ * a listed or non-traded REIT, a deal-by-deal syndicate) [D].
+ */
+const runsOutsideCapital = (s: GameState, r: Rival) => poolOf(mindOf(s, r).capital) !== "principal";
 
 export interface FirmStanding { id: string; name: string; score: number; n: number; rank: number; band: Band; sizeRank: number; eq: number }
 
@@ -548,7 +554,7 @@ export function rankStreet(s: GameState): FirmStanding[] {
   rows.push({ id: "you", name: "You", sc: scoreOf(pe, s.month), bornM: 0, fund: fundDone, inst: false, eq: firmEq(s) });
   for (const r of s.rivals ?? []) {
     if (r.failedM !== undefined || r.retiredM !== undefined) continue;
-    rows.push({ id: r.id, name: r.name, sc: scoreOf(rivalEvidence(s, r), s.month), bornM: r.bornM, fund: false, inst: INSTITUTIONAL_STYLES.has(r.style), eq: firmEq(s, r) });
+    rows.push({ id: r.id, name: r.name, sc: scoreOf(rivalEvidence(s, r), s.month), bornM: r.bornM, fund: false, inst: runsOutsideCapital(s, r), eq: firmEq(s, r) });
   }
   rows.sort((a, b) => b.sc.score - a.sc.score || b.sc.n - a.sc.n || a.bornM - b.bornM || (a.id < b.id ? -1 : 1));
   const of = rows.length;

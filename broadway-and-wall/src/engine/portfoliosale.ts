@@ -29,7 +29,7 @@ import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./v
 import { gradeOf, ownerOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance, ltvCeiling } from "./rivals";
 export { packageFinance };
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
-import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
+import { lenderByName, lenderPressure, raiseAlert, settleReoSale } from "./lenders";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
 import { cloneState, madopt, mleg, rk } from "./types";
@@ -324,6 +324,7 @@ export function buyPortfolio(
       };
     }
     cur = r.s;
+    { const bk = p.reoBooks?.[b]; if (bk && p.sellerLender) settleReoSale(cur, { bbl: b, receiverFor: p.sellerLender, ...bk }, share); }
     taken.push(b);
     conveyed.push({ b, price: share });
   }
@@ -584,6 +585,10 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
               mleg(s, rk(winner), "cash", -shareOf(b), "purchase", "x:receiver");
             }
           } else mleg(s, rk(winner), "cash", -shareOf(b), "purchase", "x:receiver");
+          // the desk's REO sale trues its charge-off up, deed by deed, as a
+          // single REO listing's sale does (lenders.ts settleReoSale)
+          const bk = p.reoBooks?.[b];
+          if (bk && p.sellerLender) settleReoSale(s, { bbl: b, receiverFor: p.sellerLender, ...bk }, shareOf(b));
           if (!winner.bbls.includes(b)) winner.bbls.push(b);
           (winner.heldSince ??= {})[b] = s.month;
           noteDeal(winner, b, s.month);
@@ -663,6 +668,12 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
               // ...and it takes the best bid: a book cut ten times and broken
               // up has no floor left, only the room (step 5 P1: the stamp says so)
               reserve: 0,
+              // STILL THE DESK'S (2026-12-04): each piece is its REO listing,
+              // named and booked as every other one is, so a sale pays the
+              // receiver and trues the charge-off up, and the register's read
+              // does not hand the desk's building to a private holder
+              receiverFor: p.sellerLender, reason: "receiver",
+              ...(p.reoBooks?.[b] ?? {}),
             });
           }
           s.portfolios = s.portfolios.filter((x) => x.id !== p.id);
@@ -842,12 +853,20 @@ export function openReoPortfolio(
   const open = basis !== undefined
     ? Math.max(1000, Math.round((gross * (1 - p) + Math.min(gross, Math.max(0, basis)) * p) / 1000) * 1000)
     : Math.round(gross * rrange(s, 0.80, 1.00) / 1000) * 1000;
+  // the desk's book on each deed travels with the package (settleReoSale at its sale)
+  const reoBooks: NonNullable<PortfolioListing["reoBooks"]> = {};
+  for (const l of s.listings) {
+    if (clean.includes(l.bbl) && l.receiverFor === lender && l.reoBook && l.reoBook > 0) {
+      reoBooks[l.bbl] = { reoBook: l.reoBook, reoLoss: l.reoLoss, reoShare: l.reoShare };
+    }
+  }
   s.listings = s.listings.filter((l) => !clean.includes(l.bbl));
   s.portfolios ??= [];
   s.portfolios.push({
     id: `pf${s.nextPortfolioId = (s.nextPortfolioId ?? 1) + 1}`,
     bbls: clean, ask: open, gross, listedM: s.month, expiresM: s.month + 12,
     cuts: 0, reo: true, sellerLender: lender, reoBorrower: borrower,
+    ...(Object.keys(reoBooks).length ? { reoBooks } : {}),
     reason: `${lender} took the whole relationship. They are not landlords and they are carrying it at a loss every month.`,
   });
   s.news.unshift({

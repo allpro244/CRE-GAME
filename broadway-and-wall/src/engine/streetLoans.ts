@@ -433,6 +433,9 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   // A deed a desk took back and is selling (a receiver listing) is the desk's
   // until it sells: no private owner holds it, earns on it or is paid for it.
   const receiver = new Set(s.listings.filter((l) => l.receiverFor).map((l) => l.bbl));
+  // ...and so is one in a desk's REO package (portfoliosale.ts openReoPortfolio),
+  // which took the deeds off their single listings while the book is on offer
+  for (const p of s.portfolios ?? []) if (p.reo && p.sellerLender) for (const b of p.bbls) receiver.add(b);
   const buys = (s.registerBuys ??= {});
   for (const bbl of Object.keys(parcels)) {
     // a lot folded into a site is not a deed of its own: its land is the parent's

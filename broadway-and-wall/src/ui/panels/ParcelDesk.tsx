@@ -41,7 +41,8 @@ import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, Assemble
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
 import { DevelopSection, DevelopGlance, ReuseSection } from "@/ui/panels/DevelopDesk";
-import { useLabel, occRead, occLabel, occTitle, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, STYLE_WORD, ShortBy } from "@/ui/panels/shared";
+import { useLabel, occRead, occLabel, occTitle, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy } from "@/ui/panels/shared";
+import { capitalLabel } from "@/engine/firmMind";
 import { Gloss } from "@/ui/Glossary";
 import { entitleQuote, platQuote, PLAT_LOT_SIZES, INDUSTRIAL_LOT_SIZES } from "@/engine/landdev";
 import { platHomesView, tractLotQuote, houseValue, sfrRentMo } from "@/engine/homes";
@@ -60,23 +61,6 @@ export {
 } from "@/ui/panels/AcquireDesk";
 export { RefiSection } from "@/ui/panels/RefiDesk";
 export { DevelopSection, ReuseSection } from "@/ui/panels/DevelopDesk";
-
-// WHAT EACH KIND OF SHOP WANTS, which is what decides whether they are your
-// competition on this building or your buyer for it next year. Lifted out of
-// the ownership block above when that block stopped having three branches.
-const DOCTRINE: Record<string, string> = {
-  family: "Long-term hold. Sells on succession, not market timing.",
-  core: "Stabilised assets only. Price-disciplined; exits in a downturn.",
-  opportunistic: "Aggressive late-cycle buyer.",
-  developer: "Buys land to build. Assembles sites.",
-  merchant: "Builds to sell. All assets for sale at a price.",
-  pe: "Fund-life driven. Must transact.",
-  reit: "Buys when share price is high; stops when it falls.",
-  vulture: "Distressed buyer.",
-  owneruser: "Owner-occupier. Less price-sensitive.",
-  foreign: "Offshore capital. Slow to buy and sell; inactive in a crisis.",
-  slumlord: "Minimal capex, maximum extraction.",
-};
 
 function ParcelPanelShell({ embedded = false, tab, memo = false }: { embedded?: boolean; tab?: PropTab; memo?: boolean } = {}) {
   // Closed card: do not subscribe to `game` at all — every LOI/cash write used
@@ -686,7 +670,7 @@ function ParcelPanelInner({
                 else useStore.getState().setPage("players");
               }}>
               Owned by <strong>{o.name}</strong>
-              <span className="dim"> · {o.operator && o.style ? STYLE_WORD[o.style] ?? o.style : o.kind}</span>
+              <span className="dim"> · {o.operator && o.capital ? capitalLabel(o.capital) : o.kind}</span>
               {o.book.length > 1 && <span> · {o.book.length} properties</span>}
               {o.failedM !== undefined
                 ? " · In receivership"
@@ -702,9 +686,9 @@ function ParcelPanelInner({
               {o.sheet.debt > 0 ? `${usd(o.sheet.debt)} debt · ${(o.sheet.ltv * 100).toFixed(0)}% LTV` : "unlevered"} ·{" "}
               <span className={o.income.net < 0 ? "neg" : ""}>{usd(o.income.net)}/yr after debt service</span>
             </div>
-            {(o.note || (o.operator && o.style && DOCTRINE[o.style])) && (
+            {(o.note || o.mandate) && (
               <div style={{ marginTop: 3 }}>
-                {o.operator && o.style ? DOCTRINE[o.style] ?? o.note : o.note}
+                {o.operator && o.mandate ? o.mandate : o.note}
               </div>
             )}
             <div style={{ marginTop: 3 }} className={o.cold ? "neg" : o.rel.deals > 0 ? "" : "dim"}>

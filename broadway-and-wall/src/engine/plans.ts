@@ -146,8 +146,8 @@ const pointsOf = (o?: PlanOpts) => (o?.owner ? 0 : LOAN_POINTS);
  *    one; MSCI's sale price against the last valuation, 7.6-9.7% (2023-25).
  *    7.6% of a 6.5% cap is half a point [D].
  */
-const FORECAST_SD_G = 0.01;
-const FORECAST_SD_CAP = 0.005;
+export const FORECAST_SD_G = 0.01;
+export const FORECAST_SD_CAP = 0.005;
 /** A firm that keeps a building underwrites ten years of explicit flows and a terminal value (the industry's standard DCF horizon) [S: PwC / RERC survey practice]. */
 const KEEP_YEARS = 10;
 

@@ -77,6 +77,9 @@ function migrateFirmsOnly(state: GameState) {
     "staff", "pendingHires", "hirePool", "nextStaffId", "staffRng", "hireReputation",
     "ownerStyle", "benchStyle", "teamLeasing",
     "leasingOddsMult", "pmRenewalMult", "leasingRentMult", "pmDeskSlip",
+    // the trait bands the old firm card showed (competitorReads.ts, removed in
+    // competitor rebuild step 10.04: the card reads the firm's mind instead)
+    "reads",
   ]) delete legacy[k];
   for (const h of Object.values(state.holdings ?? {})) {
     const o = h as unknown as Record<string, unknown>;

@@ -87,9 +87,8 @@ export const MODULES = [
   "firmCapital",
   // competitorTraits — the competitor's sheet, rules, quirks and profiles.
   "competitorTraits",
-  // competitorReads — what you know of each competitor's sheet; storyline —
-  // headliners, story stages and what's coming (display only).
-  "competitorReads", "storyline",
+  // storyline — headliners, story stages and what's coming (display only).
+  "storyline",
   // books carries the balance-sheet stamp and month→year view helpers the
   // Books page uses for monthly income and last year's close.
   "books",

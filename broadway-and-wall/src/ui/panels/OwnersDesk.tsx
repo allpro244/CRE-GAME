@@ -7,7 +7,8 @@ import { resolveRec } from "@/engine/value";
 import { allOwners } from "@/engine/ownership";
 import type { OwnerView } from "@/engine/ownership";
 import { usd, sf } from "@/ui/format";
-import { useLabel, Row, STYLE_WORD } from "@/ui/panels/shared";
+import { useLabel, Row } from "@/ui/panels/shared";
+import { capitalLabel } from "@/engine/firmMind";
 
 /**
  * THE REGISTER OF DEEDS — everybody who owns anything in this town, on one
@@ -115,7 +116,7 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
                       {dead
                         ? "in receivership"
                         : o.operator
-                          ? o.style ? STYLE_WORD[o.style] ?? o.style : "operator"
+                          ? o.capital ? capitalLabel(o.capital) : "operator"
                           : `${o.kind} · holder`}
                     </div>
                   </td>

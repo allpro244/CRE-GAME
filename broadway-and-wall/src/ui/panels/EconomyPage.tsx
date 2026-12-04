@@ -5,6 +5,7 @@ import { useMasonry } from "@/ui/useMasonry";
 import type { Econ } from "@/engine/types";
 import { useStore } from "@/state/store";
 import { monthLabel, START_YEAR } from "@/engine/types";
+import { mindOf } from "@/engine/firmMind";
 import { LEASE_BASIS, netEquivalentRent, classExpensePsf, grossRent, resolveRec, scoreParts, buildingGrade, marketRentPsfYr, initialCondition } from "@/engine/value";
 import { derive } from "@/ui/derive";
 import { classBuildCostPsfRentable } from "@/engine/dev";
@@ -1387,7 +1388,7 @@ export function EconomyPage() {
                       <div key={r.id} className="neighbor">
                         <span className="neighbor-addr">{r.name}</span>
                         <span className="neighbor-meta mono">
-                          {r.style === "developer" ? "build-to-hold" : "merchant builder"} · owns {r.bbls.length}{building ? ` · ${building} under way` : ""}
+                          {mindOf(game, r).build === "to_hold" ? "build-to-hold" : "merchant builder"} · owns {r.bbls.length}{building ? ` · ${building} under way` : ""}
                         </span>
                       </div>
                     );

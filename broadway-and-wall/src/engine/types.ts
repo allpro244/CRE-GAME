@@ -4373,11 +4373,6 @@ export interface GameState {
   retiredHolders?: import("./owners").Holder[];
   deedHolder?: Record<string, { id: string; m: number }>;
   /**
-   * WHAT YOU KNOW ABOUT EACH COMPETITOR — a band per trait, by firm id
-   * (engine/competitorReads.ts). Display only; nothing in the economy reads it.
-   */
-  reads?: Record<string, Partial<Record<import("./competitorTraits").TraitKey, [number, number]>>>;
-  /**
    * HOW MANY MONTHS RUNNING NOBODY HAS BEEN AT THE DOOR.
    *
    * Measured over six fifty-year runs of competent play, 69.8% of months had

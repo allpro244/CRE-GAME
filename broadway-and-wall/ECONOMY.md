@@ -2421,6 +2421,15 @@ this game, everyone doesn't die so age doesn't matter."* Nobody in the game
 has an age, a birth year, a death date, an estate or an heir. That covers the
 player, staff, and every rival principal.
 
+**Holders' principals excepted** (competitor rebuild step 8, PR 8.06): the
+people behind a private register holder — a family, its partners, its heirs
+— have lives on the SSA 2022 period table scaled to the mortality of the
+families that own investment property (Chetty et al. 2016), see
+`src/engine/life.ts` and `src/engine/holderLife.ts`. Their deaths step a
+deed's basis up (§1014), so they set how much of a deferred gain a holder's
+floor expects to pay (`holderFloor.ts`, the lock-in). The player, staff and
+firm principals still have no age.
+
 **Removed.**
 - `estate.ts` is deleted. That takes out the opening age paired with the
   bankroll (`START_LIFE_CHOICES` / `lifeForCash`), the player's 70–105 death

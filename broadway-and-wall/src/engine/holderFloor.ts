@@ -35,12 +35,13 @@ import { assetRateOf } from "./plans";
 import { streetSaleCost } from "./rivals";
 import { depreciableBasis, deprLifeYrs } from "./tax";
 import { dollarLevel, shortIndexOf } from "./market";
-import { exitHazardYr, holdingsOf, type Holder } from "./owners";
+import { holdingsOf, type Holder } from "./owners";
 import { holderAccounts, holderBidder } from "./ownership";
 import { propertyTimeline } from "./history";
 import { conveyedValue } from "./leasing";
 import { resolveRec } from "./value";
 import { tapeHazard } from "./negotiation";
+import { lockInShare, lambdaSale } from "./holderLife";
 
 // ------------------------------------------------------------- the calendar
 
@@ -456,15 +457,20 @@ export function holderFloor(
   }
 
   // A TAXED HOLDER. The tax a sale would owe is paid if and when it sells;
-  // a holder that is a person may die holding it first, and then nobody pays
-  // it (§1014). Present value of a tax paid at the first sale, with constant
-  // hazards of a sale (its kind's exit rate, owners.ts) and of death (the
-  // generational rate, which only a holder that is people has), at its own
-  // rate r [D]:  Tdef = T(K) λs / (λs + λd + r).
+  // a holder that is people may die holding it first, and then nobody pays
+  // it (§1014). Present value of a tax paid at the first sale, a sale coming
+  // at the hazard of a direct holder's twelve-year hold (λs = ln2/12, Ghent)
+  // and the deaths read off the holder's own people (holderLife.ts
+  // lockInShare, design D6, step 8 8.06), at its own rate r [D]:
+  //   Tdef = Σ_k ω_k · T(K) · λs · ā_k(r + λs).
+  // A holder with no lives to read (a corporate holder) pays at its sale:
+  // Tdef = T(K) λs / (λs + r). λd is reported as the constant death hazard
+  // that would give the same Tdef.
   const taxAtK = taxOnGain(K * (1 - c) - bas.AB, bas.D, rates);
-  const lambdaS = exitHazardYr(h.kind);
-  const lambdaD = status === "individual" ? exitHazardYr("local") : 0;
-  const Tdef = taxAtK * lambdaS / Math.max(1e-9, lambdaS + lambdaD + r);
+  const lambdaS = lambdaSale();
+  const share = status === "individual" ? lockInShare(s, h, r) : null;
+  const Tdef = taxAtK * (share ?? lambdaS / Math.max(1e-9, lambdaS + r));
+  const lambdaD = share !== null && share > 0 ? Math.max(0, lambdaS / share - lambdaS - r) : 0;
   const Ftax = priceForNet(K - Tdef, c, bas.AB, bas.D, rates);
   // AN EXCHANGE (§1031(a)(3): identify in 45 days, close in 180) defers the
   // whole gain into a replacement bought with all of the net proceeds [S:

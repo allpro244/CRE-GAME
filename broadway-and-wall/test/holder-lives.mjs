@@ -101,6 +101,32 @@ const P = loaded.parcels;
     "estates split into administration, trust and settled; most partnerships are LLCs (SOI)");
 }
 
+// ------------------------------------------------------------- the lock-in from lives (8.06)
+{
+  // The share of a deferred gain's tax a keeper expects to pay, λs·ā(r+λs):
+  // under the sale-only share λs/(λs+r) (a death can only wipe it), and lower
+  // for older families (their step-up is nearer), by head's age band.
+  const r = 0.07, ls = E.lambdaSale(), cap = ls / (ls + r);
+  const young = [], old = [];
+  let over = 0, n = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = { seed, month: 0, lifeAnchorM: 0, rivals: [] };
+    for (const h of E.buildRegister(P, seed)) {
+      if (h.kind !== "local") continue;
+      const x = E.lockInShare(s, h, r);
+      if (x === null) continue;
+      n++;
+      if (x > cap + 1e-9) over++;
+      const head = E.livesOf(s, h).principals[0];
+      const age = -head.bornM / 12;
+      if (age < 50) young.push(x); else if (age >= 75) old.push(x);
+    }
+  }
+  const mean = (a) => a.reduce((p, q) => p + q, 0) / Math.max(1, a.length);
+  check(n > 100 && over === 0, `lock-in share under the sale-only ${cap.toFixed(3)} for all ${n} families`);
+  check(mean(young) > mean(old), `older families expect to pay less of a deferred gain: under 50 ${mean(young).toFixed(3)}, 75 and over ${mean(old).toFixed(3)}`);
+}
+
 // ------------------------------------------------------------- a town: K_h against today's keep
 {
   let g = E.firstListings(E.newGame(7919, P), P, loaded.bbls);

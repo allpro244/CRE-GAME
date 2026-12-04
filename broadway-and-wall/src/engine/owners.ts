@@ -657,8 +657,11 @@ export function standingWith(s: GameState, id: string): string {
 // front of the player over a career rather than one a month.
 //
 // THE HAZARDS ARE ANNUAL RATES EXPRESSED MONTHLY, and they are demographic
-// rather than tuned. They are flat per-holder rates, not anybody's age: no
-// person in this game ages or dies (ECONOMY.md "No age, no mortality"). An
+// rather than tuned. They are flat per-holder rates, not anybody's age. The
+// one exception to ECONOMY.md "No age, no mortality" is a holder's own
+// people (holderLife.ts, step 8): from 8.06 their lives on the SSA table set
+// how much of a deferred gain the floor expects to pay (holderFloor.ts); the
+// dice here still decide who exits until 8.12 removes them. An
 // "estate" holder is a legal form the deed is ALREADY held in on day one —
 // executors and beneficiaries — and settling it is a decision with a rate,
 // about 3% a year, the same order as a family's generational turnover. An institutional
@@ -675,7 +678,7 @@ const EXIT_HAZARD: Record<string, number> = {
   lender: 0,
 };
 
-/** A kind's exit hazard, a share a year (EXIT_HAZARD, annualised): holderFloor.ts reads it as the rate the holder's tax would fall due. */
+/** A kind's exit hazard, a share a year (EXIT_HAZARD, annualised), for reports (tools/holders-report.mjs); the floor's sale hazard is holderLife.ts lambdaSale from 8.06. */
 export const exitHazardYr = (kind: string): number => (EXIT_HAZARD[kind] ?? 0) * 12;
 
 /** How the tape reports it, in the holder's own terms. */

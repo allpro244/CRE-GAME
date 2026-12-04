@@ -31,16 +31,18 @@
  * derivable goes on the state: s.lifeAnchorM, and s.holderLife for events
  * that later PRs apply (8.08 on).
  *
- * READ ONLY in 8.03: nothing in the month reads any of this. The exit dice
- * (owners.ts EXIT_HAZARD) still run the register. A principal's death first
- * changes play in 8.06, and only after the owner's answer to the step-8 gate
- * (ECONOMY.md "NO AGE, NO MORTALITY"; on a no, the hazard is 0).
+ * From 8.06 the floor reads it: the lock-in on a taxed holder's deferred
+ * gain is priced on its principals' lives (lockInShare). The exit dice
+ * (owners.ts EXIT_HAZARD) still run the register until 8.12. Holders'
+ * principals are the one exception to ECONOMY.md "NO AGE, NO MORTALITY"
+ * (decided by realism in step 8: a family's basis steps up when its people
+ * die, and no model of what a family will sell for is right without it).
  */
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState } from "./types";
 import { START_YEAR } from "./types";
 import { founding, capitalRow, holderPremiumPp, SMA_NAME, type CapitalSource, type PlanKind } from "./firmMind";
-import { deathAgeAfter, deathAgeBetween, lifeU, type Sex } from "./life";
+import { deathAgeAfter, deathAgeBetween, lifeU, annuity, type Life, type Sex } from "./life";
 import { ASFR } from "./households";
 import { taxStatusOf, revealedPremium, ESTATE_DUE_M, type TaxStatus } from "./holderFloor";
 import { INCOME_PLANS, holderPlanValues, type PlanValue } from "./plans";
@@ -365,6 +367,70 @@ export function holderKeepPlan(s: GameState, parcels: ParcelTable | undefined, h
   const rev = bbl !== undefined ? revealedPremium(s, h.id, bbl) : undefined;
   if (rev !== undefined) hm.premiumPp = rev;
   return holderPlanValues(s, parcels, h.id, hm, rec, view)[0] ?? null;
+}
+
+// ------------------------------------------------------------- the lock-in
+
+/**
+ * A DIRECT HOLDER'S EXPECTED HOLD: twelve years [S: Ghent, "What's Driving
+ * the Hold?", Real Estate Economics 2021 (NCREIF/RCA direct holdings; private
+ * owners hold longer than funds, a median near a decade and more)]. A sale
+ * arrives at the constant hazard with that median: λs = ln 2 / 12 [D].
+ */
+export const DIRECT_HOLD_Y = 12;
+export const lambdaSale = () => Math.LN2 / DIRECT_HOLD_Y;
+
+/** One slice of the deferred gain: its share ω and the lives whose deaths step it up, with how (single, joint, last survivor). */
+export interface LockSlice { w: number; lives: Life[]; mode: "single" | "joint" | "last" }
+
+/**
+ * WHOSE DEATHS STEP THE BASIS UP (§1014), slice by slice (design D6). The
+ * tax a holder defers on a sale it has not made is wiped at a death; who
+ * dies and how much that wipes depends on the form it holds in:
+ *
+ *  - a couple holding jointly: the first death steps up the decedent's half
+ *    [S: §2040(b)], the second the survivor's — half on the joint life, half
+ *    on the last survivor [K: spousal joint form];
+ *  - one person: the single life;
+ *  - a partnership or an LLC: each member's share steps up at that member's
+ *    death [S: §743(b), with the §754 election made, K; a general
+ *    partnership dissolves at a partner's death, §62(4) NY Partnership Law,
+ *    which reaches the same step-up], equal shares [K];
+ *  - nobody alive on the line (a death the month has not yet processed):
+ *    the heirs, equal shares in common [S: EPTL 4-1.1].
+ *
+ * Empty for a holder that is not people (an institution, a lender, an
+ * estate, which holds on its stepped-up basis already).
+ */
+export function lockSlices(s: GameState, h: Holder): LockSlice[] {
+  if (h.kind === "institution" || h.kind === "lender" || h.kind === "estate") return [];
+  const L = livesOf(s, h);
+  const lifeOf = (p: LifePerson): Life => ({ age: Math.max(0, (s.month - p.bornM) / 12), sex: p.sex });
+  const alive = L.principals.filter((p) => p.diedM > s.month && p.bornM <= s.month);
+  const couple = alive.length === 2 && alive.some((p) => p.role === "head") && alive.some((p) => p.role === "spouse");
+  if (couple) {
+    const lives = alive.map(lifeOf);
+    return [{ w: 0.5, lives, mode: "joint" }, { w: 0.5, lives, mode: "last" }];
+  }
+  const who = alive.length ? alive : L.heirs.filter((p) => p.diedM > s.month && p.bornM <= s.month);
+  return who.map((p) => ({ w: 1 / who.length, lives: [lifeOf(p)], mode: "single" as const }));
+}
+
+/**
+ * THE PRESENT VALUE OF THE TAX A KEEPER EXPECTS TO PAY (design D6), per
+ * dollar of tax a sale today would owe: a sale arrives at hazard λs and the
+ * tax is paid only if it comes before the death that steps the slice up, at
+ * the holder's own rate r: E[e^{−r τs} 1{τs < τd}] = λs · ā(r + λs) on the
+ * slice's lives [D: ∫ λs e^{−(λs + r) t} S(t) dt]. Null where there are no
+ * lives to read (the caller uses the sale-only form λs/(λs + r)).
+ */
+export function lockInShare(s: GameState, h: Holder, r: number): number | null {
+  const sl = lockSlices(s, h);
+  if (!sl.length) return null;
+  const ls = lambdaSale(), d = Math.max(1e-6, r + ls);
+  let x = 0;
+  for (const k of sl) x += k.w * ls * annuity(k.lives, d, k.mode);
+  return Math.min(1, Math.max(0, x));
 }
 
 // ------------------------------------------------------------- the situation

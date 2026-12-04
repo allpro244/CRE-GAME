@@ -35,6 +35,7 @@ import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf } from "./owners";
+import { tickHolderLives, eventReviews } from "./holderEvents";
 import { holderFloor, defaultFloor } from "./holderFloor";
 import { reoAsk } from "./lenders";
 import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
@@ -336,6 +337,10 @@ function holderFloorOn(
 }
 
 function listHolderExit(s: GameState, parcels: ParcelTable) {
+  // THE HOLDERS' PEOPLE FIRST (step 8, holderEvents.ts): the month's deaths
+  // on the register, applied by the law the holding is in. Idempotent in a
+  // month, so the opening's back-dated turns apply nothing twice.
+  tickHolderLives(s, parcels);
   // The holders' own stream (market.ts RNG_CHANNELS, step 8 8.01).
   const { bbls, distress, kind } = tickHolders(s, parcels, (gs) => rng(gs, "holders"));
   for (const bbl of bbls) {
@@ -620,16 +625,21 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   }
   // THE ANNUAL REVIEW.
   const turn = s.month % 12;
+  // ...AND THE REVIEW AN EVENT CALLS (step 8 8.08, holderEvents.ts): a
+  // holder whose people changed this month (a spouse's death, an LLC
+  // member's) reviews its whole book now, whatever its turn or hold clock.
+  const evReview = eventReviews(s, parcels);
   for (const bbl of bbls) {
     let h = 2166136261;
     for (let i = 0; i < bbl.length; i++) { h ^= bbl.charCodeAt(i); h = Math.imul(h, 16777619); }
     h >>>= 0;
-    if (h % 12 !== turn || blocked(bbl)) continue;
+    const ev = evReview.has(bbl);
+    if ((!ev && h % 12 !== turn) || blocked(bbl)) continue;
     // A BUILDING THAT SOLD LAST YEAR IS NOT FOR SALE THIS YEAR. Real holds
     // run years, and they vary: a trader is out in three, an estate sits for
     // twenty. Each building keeps its own tempo off the same hash.
     const traded = s.lastTradeM?.[bbl];
-    if (traded !== undefined && s.month - traded < 34 + (h % 122)) continue;   // 34 to 155 months
+    if (!ev && traded !== undefined && s.month - traded < 34 + (h % 122)) continue;   // 34 to 155 months
     // A named firm's building goes to market through its own disposals (rivals.ts).
     const holder = holderOf(s, parcels, bbl);
     if (!holder || holder.kind === "lender") continue;

@@ -135,6 +135,12 @@ export interface HolderLifeState {
   applied?: string[];
   /** sums falling due (the reserve, 8.07, keeps them; payMonth's sweep leaves them in the account) */
   needs?: DatedNeed[];
+  /** deeds whose basis stepped up at a death (§1014, §2040(b), §743(b)), holderEvents.ts stepUp */
+  stepped?: Record<string, import("./holderEvents").SteppedBasis>;
+  /** the exclusion a first-dying spouse left unused, ported to the survivor (§2010(c)(4)), in this town's dollars then */
+  dsue?: number;
+  /** the month an event put the holder's book under review (sim.ts refreshListings) */
+  reviewM?: number;
 }
 
 // ------------------------------------------------------------------ founding

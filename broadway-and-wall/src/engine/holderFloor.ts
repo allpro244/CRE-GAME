@@ -360,10 +360,22 @@ export function lastSale(s: GameState, bbl: string): { price: number; m: number 
  * (step 5 PR11, test/firm-tax.mjs).
  */
 export function holderBasis(
-  s: GameState, rec: ParcelRecord, bbl: string, h: Pick<Holder, "since">, value: number,
+  s: GameState, rec: ParcelRecord, bbl: string, h: Pick<Holder, "since"> & { id?: string }, value: number,
 ): { B: number; D: number; AB: number; boughtM: number | null; inServiceY: number; yearsHeld: number } {
   const y = yearOfMonth(s.month);
   const sale = lastSale(s, bbl);
+  // A BASIS STEPPED UP AT A DEATH since the holder came to it (holderEvents.ts
+  // stepUp, step 8 8.08: §1014, §2040(b), §743(b)): its new cost basis,
+  // depreciated from the death, and the depreciation still carried on any
+  // share that did not step up [D].
+  const st = h.id !== undefined ? s.holderLife?.[h.id]?.stepped?.[bbl] : undefined;
+  if (st && (!sale || sale.m <= st.m)) {
+    const sinceY = yearOfMonth(st.m);
+    const years = Math.max(0, y - sinceY);
+    const dep = rec.class === "land" || !(rec.bldgArea > 0) ? 0 : depreciableBasis(rec, s.econ, st.B, value);
+    const D = st.Dc + dep * Math.min(1, years / deprLifeYrs(rec.class));
+    return { B: st.B, D, AB: st.B - D, boughtM: sale ? sale.m : null, inServiceY: sinceY, yearsHeld: years };
+  }
   let B: number, inServiceY: number;
   if (sale) {
     B = sale.price;

@@ -346,10 +346,12 @@ export function holderKeep(
   // A premium the holder revealed by paying for this very deed (8.04) beats its founded place in the row.
   const rev = bbl !== undefined ? revealedPremium(s, h.id, bbl) : undefined;
   const premiumPp = premiumOverride ?? rev ?? holderPremiumPp(s, h.id, capital);
+  // the keep revealed over the model's, where the lowest premium could not cover it (revealPremium kx)
+  const kx = premiumOverride === undefined && rev !== undefined ? s.holderPrem?.[bbl!]?.kx ?? 1 : 1;
   const rA = assetRateOf(s, capital, row.basis, premiumPp, () => 0);
   const eqPrem = rA * 100 - bentIndex(s.econ.indexRate ?? 5);
   const uw = valueTo(s.econ, view, { ...holderBidder(h), ltvCap: 0, eqPrem, fileSpread: 0, lean: 0, misShare: 0 });
-  return { K: uw.V, r: uw.r, capital, premiumPp, revealed: premiumOverride === undefined && rev !== undefined };
+  return { K: uw.V * kx, r: uw.r, capital, premiumPp, revealed: premiumOverride === undefined && rev !== undefined };
 }
 
 // ------------------------------------------------- the premium a price reveals
@@ -378,7 +380,11 @@ export function holderKeep(
  * holder after a resale gets a fresh read at that resale (design §1.1).
  * No RNG.
  */
-export interface RevealedPremium { holderId: string; pp: number; m: number; px: number; overpaid?: boolean }
+export interface RevealedPremium {
+  holderId: string; pp: number; m: number; px: number; overpaid?: boolean; held?: boolean;
+  /** where even the row's lowest premium does not cover what it paid (or holds at): the keep it revealed over its model's, K(lo)·kx = P(1 + BUY_CLOSING) (8.05) */
+  kx?: number;
+}
 /** Bisection steps on the row's premium range [M: 2^-8 of a 1-1.5 point range]. */
 const REVEAL_STEPS = 8;
 export function revealPremium(s: GameState, h: Holder, bbl: string, view: DealView, px: number): RevealedPremium | null {
@@ -387,7 +393,8 @@ export function revealPremium(s: GameState, h: Holder, bbl: string, view: DealVi
   const need = px * (1 + BUY_CLOSING);
   const K = (p: number) => holderKeep(s, h, view, undefined, p).K;
   let pp: number, overpaid = false;
-  if (K(lo) < need) { pp = lo; overpaid = true; }
+  let kx: number | undefined;
+  if (K(lo) < need) { pp = lo; overpaid = true; const k0 = K(lo); if (k0 > 0) kx = Math.round(need / k0 * 1e4) / 1e4; }
   else if (K(hi) >= need) pp = hi;
   else {
     let a = lo, b = hi; // K(a) >= need > K(b)
@@ -396,8 +403,33 @@ export function revealPremium(s: GameState, h: Holder, bbl: string, view: DealVi
   }
   const rec: RevealedPremium = { holderId: h.id, pp: Math.round(pp * 1e4) / 1e4, m: s.month, px: Math.round(px) };
   if (overpaid) rec.overpaid = true;
+  // ...and the keep it revealed is at least what it paid: a buyer that paid P
+  // cannot hold the deed at less, whatever its row's model says [D: revealed
+  // preference; the rest is what the model does not see — its own knowledge
+  // of the block, its plans for it] (8.05).
+  if (kx !== undefined && kx > 1) rec.kx = kx;
   (s.holderPrem ??= {})[bbl] = rec;
   return rec;
+}
+/**
+ * WHAT HOLDING REVEALS (step 8 8.05). A holder found holding a deed when the
+ * record begins (the opening, or the month an older save is first loaded)
+ * bought it at the market at some point, and that purchase revealed what
+ * every purchase does (revealPremium): its keep covers the price and its
+ * closing. The record does not carry that price, so the deed's value today
+ * stands in for it [K: the market price is the best estimate of what a
+ * holder of record paid, in today's money]. Its floor then sits a round trip
+ * over the broker's value, F ≥ V(1 + c_buy)/(1 − c), as a buyer's does the
+ * day after it buys; the review lists it when the market runs past that.
+ * Without it the register's founded premiums put most of the opening's
+ * holders a fifth under the market (their keep against the broker's value)
+ * and the first year's reviews listed three deeds in four. No RNG.
+ */
+export function revealHolding(s: GameState, h: Holder, bbl: string, view: DealView, value: number): RevealedPremium | null {
+  if (revealedPremium(s, h.id, bbl) !== undefined || !(value > 0)) return null;
+  const r = revealPremium(s, h, bbl, view, value);
+  if (r) r.held = true;
+  return r;
 }
 /** The premium a holder revealed on a deed by buying it, or undefined (another holder's purchase, or none on record). */
 export function revealedPremium(s: Pick<GameState, "holderPrem">, holderId: string, bbl: string): number | undefined {

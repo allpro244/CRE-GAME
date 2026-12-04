@@ -1276,7 +1276,9 @@ export interface Listing {
   /** Why ordinary product reached the tape; makes turnover legible. "maturity": a firm selling ahead of a balloon it cannot refinance or pay (rivals.ts maturityWindow). */
   reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage" | "maturity"
     /** step 8 (holderEvents.ts): heirs or partners selling to fund a buyout, a partnership wound up, a trust ended */
-    | "buyout" | "windup" | "trust";
+    | "buyout" | "windup" | "trust"
+    /** step 8: an owner's annual review cleared its reserve (8.05); a principal retiring (8.19); a divorce's equitable distribution (8.21) */
+    | "review" | "retire" | "divorce";
   // A SITE WITH A FRAME ON IT. The sponsor could not finish, the receiver is
   // clearing it, and whoever buys inherits the steel that is already up and
   // the bill for the rest. Buying one starts a development at that progress
@@ -4873,6 +4875,8 @@ export interface GameState {
    * reads on it from then on, the month and price, and whether it overpaid.
    */
   holderPrem?: Record<string, import("./holderFloor").RevealedPremium>;
+  /** The month the register's holdings were read for what holding them reveals (step 8 8.05, holderFloor.ts revealHolding): once, at the opening or an older save's first month. */
+  holdRevealM?: number;
   /**
    * THE ANCHOR OF THE HOLDERS' LIVES (step 8, holderLife.ts): the month every
    * principal on the register is known alive at. 0 for a game begun since

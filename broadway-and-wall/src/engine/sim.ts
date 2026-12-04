@@ -49,7 +49,7 @@ import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews, repositionWork } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
 import { tickStreetLoans, retireFoldedLoans, maturityReviews } from "./streetLoans";
@@ -248,7 +248,7 @@ export function newGame(
   // on a block is part of what makes that block valuable, and the generator's
   // gravity score did not know that. See reconcileDemand.
   if (parcels) reconcileDemand(s, parcels);
-  if (parcels) settleOpeningLeverage(s, parcels);
+  if (parcels) settleOpeningRates(s);
   // The family's buildings, if any, after the rivals have taken theirs.
   if (parcels && setup?.inherit) {
     inheritPortfolio(s, parcels);

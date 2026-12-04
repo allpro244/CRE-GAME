@@ -76,7 +76,7 @@ import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve 
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
 import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt, originationCost } from "./rivalDebt";
-import { paramsFrom, drawSheet, profilesForStyle, PROFILE_OF, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, type Params, type StyleRow, type Profile, type ProfileId, type Sheet } from "./competitorTraits";
+import { paramsFrom, sheetFromStyle, type Params, type StyleRow, type ProfileId, type Sheet } from "./competitorTraits";
 import { noteConcession, pFail, psaFailRate, sellerKeyOf } from "./acquire";
 import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
 
@@ -2035,16 +2035,19 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
     const perClass = apportion(n, byClass);
     const sectors = (Object.keys(perClass) as BuiltClass[]).flatMap((k) => Array<BuiltClass>(perClass[k]).fill(k));
     const names = kindNames(s, kind, n, used);
-    const cast = new Map<ProfileId, number>();
     const firms: Rival[] = [];
     for (let i = 0; i < n; i++) {
-      const r: Rival = { id: `r${out.length + i}`, name: names[i], style: "core", capital: kind, cash: 0, bbls: [], debt: 0, targetLtv: 0, bornM: 0, basis: 0 };
-      seatProfile(s, r, PROFILE_OF[castProfile(s, r, kind, sectors[i], cast)]);
-      if (kind === "reit_listed" || kind === "reit_nontraded") r.classes = [sectors[i]];
+      // FOUNDED, NOT CAST (step 10.25): the firm is its kind of money and its
+      // mind is founded from that row (firmMind.ts foundMind). No profile, no
+      // trait sheet, no rules.
+      const r: Rival = { id: `r${out.length + i}`, name: names[i], style: legacyStyleOf(kind), capital: kind, cash: 0, bbls: [], debt: 0, targetLtv: 0, bornM: 0, basis: 0 };
+      // A REIT is its sector's REIT, and a private owner-operator runs its own
+      // line: the class it was dealt [S: Nareit's sector classification; the
+      // 2b design (d), "a private operator runs its line"]. Every other kind's
+      // box is its CAPITAL row's.
+      if (kind === "reit_listed" || kind === "reit_nontraded" || kind === "private_operator") r.classes = [sectors[i]];
       // its leverage: its own place in its kind's range, as its mind reads it (firmMind.ts foundMind)
       r.targetLtv = foundingLtv(s, r);
-      // ...and its appetite covers the book it opens with, as on today's opening (initRivals)
-      r.sheet!.leverage = Math.max(r.sheet!.leverage, invTrait(Math.min(0.95, r.targetLtv + 0.06), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]));
       firms.push(r);
     }
     // THE BOOKS (step 10.17c). The kind's deeds go largest first, each to a
@@ -2114,34 +2117,19 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
  */
 export const openingProbe: { on: boolean; last?: { target: TownTarget; seats: Record<FirmKind, number>; party: Record<string, string>; builders0: number } } = { on: false };
 
-const REIT_PROFILE: Record<BuiltClass, ProfileId> = { office: "officeReit", retail: "retailReit", multifamily: "residentialReit", industrial: "industrialReit" };
-const OPERATOR_PROFILE: Record<BuiltClass, ProfileId> = { multifamily: "neighbourhood", retail: "highStreet", office: "netLease", industrial: "netLease" };
-const CORE_PROFILES: ProfileId[] = ["core", "netLease", "highStreet", "contrarian"];
-
 /**
- * THE PROFILE A KIND OF MONEY IS CAST AS (step 2b, design (d)). A REIT is its
- * sector's REIT; a pension account is core; an open-end fund takes the core
- * fund's shapes in turn, the least used first; value-add funds and
- * syndicators buy to reposition; foreign money buys trophies; a private
- * operator runs its line (flats as a neighbourhood operator, shops on the
- * high street, offices and sheds on net lease). Never a slumlord.
+ * THE STYLE WORD A KIND OF MONEY CARRIES, for the readers that still key on
+ * Rival.style until step 10.26 deletes it: the inverse of the legacy
+ * style-to-capital reading (mindMigrate.ts LEGACY_STYLE) [D]. Behaviour reads
+ * the mind; nothing decides on this.
  */
-function castProfile(s: GameState, r: Rival, kind: FirmKind, sector: BuiltClass, used: Map<ProfileId, number>): ProfileId {
-  switch (kind) {
-    case "reit_listed": case "reit_nontraded": return REIT_PROFILE[sector];
-    case "pension_sma": return "core";
-    case "core_open_end": {
-      const least = Math.min(...CORE_PROFILES.map((p) => used.get(p) ?? 0));
-      const ties = CORE_PROFILES.filter((p) => (used.get(p) ?? 0) === least);
-      const p = ties[Math.floor(founding(s, r.id, "cast") * ties.length)];
-      used.set(p, least + 1);
-      return p;
-    }
-    case "value_add_fund": case "syndicator": return "valueAdd";
-    case "cross_border": return "foreignTrophy";
-    case "private_operator": return OPERATOR_PROFILE[sector];
-  }
-}
+const LEGACY_STYLE_OF: Record<CapitalSource, RivalStyle> = {
+  pension_sma: "core", core_open_end: "core", reit_listed: "reit", reit_nontraded: "reit",
+  value_add_fund: "pe", opportunity_fund: "opportunistic", family_office: "family", syndicator: "pe",
+  private_operator: "slumlord", owner_user: "owneruser", merchant_builder: "merchant", developer_owner: "developer",
+  land_fund: "pe", cross_border: "foreign",
+};
+export const legacyStyleOf = (c: CapitalSource): RivalStyle => LEGACY_STYLE_OF[c];
 
 /** A pension account or an insurer's is named as one (firmMind.ts SMA_NAME reads these). */
 const PENSION_HOUSES = ["Mutual Life", "Employees' Pension Fund", "Assurance"];
@@ -2172,21 +2160,15 @@ function kindNames(s: GameState, kind: CapitalSource, n: number, used: Set<strin
 }
 
 /**
- * ITS LEVERAGE APPETITE COVERS THE BOOK IT OPENS WITH, AS MARKED. The opening
- * book is bought at value and marked through occupancy and condition on the
- * town's settled demand, which reads a little lower — so the floor is taken
- * off that mark, with a five-point cushion, not off the price. A firm seeded
- * at its own covenant would be a forced seller in month one, and that would
- * be the init talking, not the market. A rule the book already breaks goes.
- * Called once by `newGame`, after the map has reconciled its demand.
+ * THE OPENING BOOK'S RATE: each firm that opens with buildings carries the
+ * index the town opened on. (Its leverage appetite used to be lifted here to
+ * cover its marked book — a trait-sheet number, gone with the sheet in step
+ * 10.25: the leverage a firm aims at and may carry is its mandate's,
+ * mind.ltvTarget and ltvMax.) Called once by `newGame`.
  */
-export function settleOpeningLeverage(s: GameState, parcels: ParcelTable) {
+export function settleOpeningRates(s: GameState) {
   for (const r of s.rivals ?? []) {
-    if (!r.sheet || !r.bbls.length) continue;
-    const m = markRival(s, parcels, r);
-    const ltv = m.aum > 0 ? r.debt / m.aum : 0;
-    if (ltv + 0.05 > 0.5) r.rules = (r.rules ?? []).filter((x) => x !== "neverAbove50");
-    r.sheet.leverage = Math.max(r.sheet.leverage, invTrait(Math.min(0.95, ltv + 0.05), LEVERAGE_RANGE[0], LEVERAGE_RANGE[1]) + 1);
+    if (!r.bbls.length) continue;
     r.rateYr = s.econ.indexRate;
   }
 }
@@ -3065,19 +3047,6 @@ export function closesAt(s: GameState, bbl: string): number {
   return sale.bids !== undefined || sale.callM !== undefined ? s.month + CONTRACT_CLOSE_M : s.month;
 }
 
-/**
- * A FIRM DRAWN FROM A PROFILE. Hash-only (no RNG stream), so adding a
- * profile cannot re-roll anything else. The firm keeps the legacy style its
- * profile runs on — syndication, merchant exits, the league table's style word.
- */
-export function seatProfile(s: GameState, r: Rival, profile: Profile, parent?: Sheet) {
-  const { sheet, rules, quirks } = drawSheet(profile, `${s.seed}:${r.id}:${r.name}`, parent);
-  r.profile = profile.id;
-  r.style = profile.style;
-  r.sheet = sheet;
-  r.rules = rules;
-  r.quirks = quirks;
-}
 
 /**
  * A YEAR IN THE LIFE OF A PORTFOLIO.
@@ -4050,10 +4019,15 @@ function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
       r.cash += take;
       mleg(s, rk(r), "cash", take, "raise", "x:lp");
       noteFlow(s, r, take);
-      const what = r.style === "reit" ? `completed a share offering of ${money(take)}`
-        : r.style === "core" ? `took in ${money(take)} of new commitments`
+      // the words are its kind of money's: a listed REIT sells shares, an
+      // open-end fund or an account takes commitments, a family draws more
+      const src = sourceOf(r);
+      const reit = src === "reit_listed" || src === "reit_nontraded";
+      const open = src === "core_open_end" || src === "pension_sma";
+      const what = reit ? `completed a share offering of ${money(take)}`
+        : open ? `took in ${money(take)} of new commitments`
         : `drew ${money(take)} more from the family`;
-      milestone(s, r, `Raised ${money(take)} (${r.style === "reit" ? "share offering" : r.style === "core" ? "new commitments" : "the family"})`);
+      milestone(s, r, `Raised ${money(take)} (${reit ? "share offering" : open ? "new commitments" : "the family"})`);
       s.news.unshift({ q: s.month, kind: "event", text: `${r.name} ${what}.` });
       continue;
     }
@@ -4250,24 +4224,6 @@ export const SUCCESSOR_DRY_SHARE = 0.25;
 const SUCCESSOR_RESERVE = 0.40;
 
 
-/** The profiles an opportunity fund is cast as (step 2b, design (d)): it buys the building or the loan on it. */
-const OPPORTUNITY_PROFILES: ProfileId[] = ["vulture", "loanToOwn"];
-
-/**
- * THE PROFILE A RAISE IS CAST AS, by the kind of money that raised it
- * (step 2b, design (d)): a value-add fund and a syndicator buy to reposition;
- * an opportunity fund buys distress, as whichever of its two shapes the
- * street has fewer of (ties by the firm's own hash, as castProfile). Never a
- * builder's profile: the town's builders are dev.ts's.
- */
-function entryProfile(s: GameState, id: string, kind: CapitalSource): ProfileId {
-  if (kind !== "opportunity_fund") return "valueAdd";
-  const n = (p: ProfileId) => livingRivals(s).filter((r) => r.profile === p).length;
-  const least = Math.min(...OPPORTUNITY_PROFILES.map(n));
-  const ties = OPPORTUNITY_PROFILES.filter((p) => n(p) === least);
-  return ties[Math.floor(founding(s, id, "cast") * ties.length)];
-}
-
 function maybeNewFirm(s: GameState) {
   // no seat for a domestic investor (investorSeats: the CBP count under the
   // street's ceiling): nothing raises, nothing accrues
@@ -4417,9 +4373,9 @@ function maybeNewFirm(s: GameState) {
     : (from.endowment ?? 0) > 0 || (from.pension ?? 0) > 0 ? "value_add_fund"
     : "syndicator";
   const id = `r${s.rivals.length}`;
-  const profile = PROFILE_OF[founder ? "spinout" : entryProfile(s, id, kind)];
   // Its name: the first unused house of its kind in this town's order (kindNames), as the opening names its seats.
-  if (!founder) { name = kindNames(s, kind, 1, used)[0]; style = profile.style; }
+  // Founded from its kind of money (step 10.25): no profile is cast.
+  if (!founder) { name = kindNames(s, kind, 1, used)[0]; style = legacyStyleOf(kind); }
   // ITS LEVERAGE IS ITS KIND'S, at its own place in the range (foundedLtv).
   // It was the median of the living firms of its style (peerLtv), under the
   // profile's ceiling.
@@ -4466,8 +4422,6 @@ function maybeNewFirm(s: GameState) {
     const pc = investorPool(s).cap;
     openRecord(s, born).fund = { m: s.month, idx: 1, poolCap: raiseIds.reduce((a, id) => a + Math.max(0, pc[id] ?? 0), 0), ids: [...raiseIds], n: 1 };
     milestone(s, born, `Founded${parentFirm ? ` by partners out of ${parentFirm.name}` : ""}, with ${money(equity)} raised`);
-    seatProfile(s, born, profile, parentFirm?.sheet);
-    if (founder) born.style = style;
     born.home = parentFirm?.home;
     if (heritage.length) born.heritage = heritage;
     // THE PERSON WHO LEFT (step 9.11) leads it: their name, their age, the
@@ -4563,9 +4517,6 @@ function tickForeignMoney(s: GameState) {
   mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
   openRecord(s, born);
-  const pool = profilesForStyle("foreign");
-  seatProfile(s, born, pool[Math.floor(hash01(`${s.seed}:foreignprofile:${s.month}`) * pool.length)] ?? PROFILE_OF.foreignTrophy);
-  born.targetLtv = foundingLtv(s, born);   // step 6.13, D11
   milestone(s, born, `Raised abroad in the capital wave, with ${money(equity)}`);
   why(s, {
     k: "firm.founded", a: "rival", aid: id, name,
@@ -4654,13 +4605,12 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   noteFirstClose(s, equity);
   const uncalled = Math.round(equity * SUCCESSOR_RESERVE);
   const id = `r${s.rivals.length}`;
-  s.rivals.push({ id, name, style: "pe", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: 0, bornM: s.month, uncalled });
+  // a land fund by mandate (firmMind CAPITAL land_fund), at its kind's founded leverage (step 10.25: no profile is cast)
+  s.rivals.push({ id, name, style: legacyStyleOf("land_fund"), capital: "land_fund", cash: equity - uncalled, debt: 0, bbls: [], targetLtv: foundedLtv(s, id, "land_fund"), bornM: s.month, uncalled });
   const born = s.rivals[s.rivals.length - 1];
   mleg(s, rk(born), "cash", born.cash, "raise", "x:lp");
   mleg(s, rk(born), "uncalled", uncalled, "commit", "x:lp");
   openRecord(s, born);
-  seatProfile(s, born, PROFILE_OF.landBanker);
-  born.targetLtv = foundingLtv(s, born);   // step 6.13, D11
   milestone(s, born, `Founded as a land fund, with ${money(equity)} raised`);
   why(s, {
     k: "firm.founded", a: "rival", aid: id, name,

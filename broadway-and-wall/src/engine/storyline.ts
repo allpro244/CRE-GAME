@@ -13,7 +13,7 @@ import type { GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
 import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM, ltvCeiling, exitClock } from "./rivals";
 import { mindOf, capitalLabel, deedEndM } from "./firmMind";
-import { firmPlanLine } from "./strategy";
+import { firmPlanLine } from "./plans";
 import { FUND_EXTENSION_M } from "./fund";
 import { money } from "./money";
 

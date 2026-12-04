@@ -3568,34 +3568,61 @@ export function merchantExitReady(r: Rival, bbl: string, month: number): boolean
  * powder than ideas; below 1 the phone has stopped ringing for everyone and a
  * disciplined buyer gets to name their price. This is the number that makes
  * waiting for the bottom a skill rather than a formality.
+ *
+ * THE STREET'S DRY POWDER OVER ITS OWN NORMAL (step 10.10). The month's close
+ * records the street's dry-powder ratio (recordDryPowder): what the firms
+ * could put into a deal now, over that plus what they already have invested
+ * [D: Preqin's convention, AUM = dry powder + unrealised value, the ratio the
+ * industry reads as "money waiting to be spent"]. Appetite is the latest
+ * ratio over the median of every month recorded since the game began (an
+ * expanding median, so a long boom does not become the new normal and a
+ * crisis is read against the whole record, not the last year). A street with
+ * no record yet, a new game or a save from before this record, reads 1.
+ * Nothing here is a style's temper or a calibrated reference: the old
+ * expression (each style's appetite and its tilt to the credit window, over a
+ * NEUTRAL_APPETITE of 0.43 measured from play) is gone; the credit window
+ * reaches the number through what the firms can actually deploy (their line
+ * room and reserve, positionOf).
  */
 export function marketAppetite(s: GameState): number {
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-  let a = 0, n = 0;
-  for (const r of livingRivals(s)) {
-    // How hard the street bids for BUILDINGS: the town's builders
-    // (GameState.builderFirms) bid for dirt through their own schemes.
-    if (r.builderProf) continue;
-    const st = paramsOf(r);
-    // a firm with no dry powder is not a bidder, however loudly it talks
-    const dry = Math.max(0, Math.min(1.5, r.cash / Math.max(1, 0.04 * Math.max(1, r.aum ?? r.debt))));
-    a += st.appetite * Math.max(0.05, 1 + st.procyclical * (ci - 1) + st.contra * (1 - ci))
-      * Math.min(1.15, 0.2 + dry);
-    n++;
-  }
-  if (!n) return Math.max(0.25, ci);
-  // normalised so a full street at a normal credit window reads 1.0 — the
-  // number is meant to be compared to one, not to itself
-  return Math.max(0.2, a / n / NEUTRAL_APPETITE);
+  const h = s.dryHist;
+  if (!h?.length) return 1;
+  const med = dryMedian(h);
+  return med > 0 ? h[h.length - 1] / med : 1;
 }
 
-// The reference a healthy street reads against, measured from play rather
-// than derived: six firms at a normal credit window with normal dry powder.
-// Getting this wrong is not cosmetic — appetite scales how fast listings are
-// absorbed, and a number that sits below one all century means every building
-// lingers on the tape and stale-reprices downward, which is a standing gift to
-// whoever buys the most. It cost the audit its entire risk frontier once.
-const NEUTRAL_APPETITE = 0.43;
+/** The median of the record, remembered per array and length (it is read many times a month and grows by one a month). */
+const DRY_MED = new WeakMap<number[], { n: number; med: number }>();
+function dryMedian(h: number[]): number {
+  const hit = DRY_MED.get(h);
+  if (hit && hit.n === h.length) return hit.med;
+  const a = [...h].sort((x, y) => x - y), n = a.length;
+  const med = (a[(n - 1) >> 1] + a[n >> 1]) / 2;
+  DRY_MED.set(h, { n, med });
+  return med;
+}
+
+/**
+ * THE MONTH'S DRY-POWDER RATIO (step 10.10), recorded once at the month's
+ * close (sim.ts tickMonth, after the views are forgotten, so each firm's
+ * position is the remembered one of the closed month): over the living firms
+ * that bid for buildings (the town's builders work their own schemes),
+ * Σ deployable / Σ (deployable + invested equity), invested equity being the
+ * book's mark less its debt [D: Preqin dry powder / AUM]. An empty street has
+ * no money in the room: it records 0. Kept in the save, so a resumed game
+ * reads against the same record [K: a market's sense of normal does not reset
+ * when someone reloads].
+ */
+export function recordDryPowder(s: GameState, parcels: ParcelTable): void {
+  let dry = 0, held = 0;
+  for (const r of livingRivals(s)) {
+    if (r.builderProf) continue;
+    dry += positionOf(s, parcels, r).deployable;
+    held += Math.max(0, (r.aum ?? 0) - r.debt);
+  }
+  // to four places [M: the ratio is a share; finer adds nothing but save size]
+  (s.dryHist ??= []).push(dry + held > 0 ? Math.round((dry / (dry + held)) * 1e4) / 1e4 : 0);
+}
 
 /** The firm that owns this parcel, if any. */
 export function ownerOf(s: GameState, bbl: string): Rival | null {
@@ -3847,13 +3874,12 @@ const DEPLOY_YR = 2;
  *   PRODUCT   — is there anything to deploy into, against what a fund needs to
  *               deploy. This is the term that closes behind the fund that
  *               raised on it, and it is monotone in firm count by construction.
- *   THIN      — is anybody bidding. `marketAppetite` normalised so an ordinary
- *               market reads 1.0; measured p10 0.79, p50 1.27, p90 1.68, so
- *               this runs about 0.6 in a hot market and 1.3 in a dead one. A
- *               thin market both makes the pitch and makes it true. The 1.5
- *               ceiling on it is a guard and not a rail — appetite would have
- *               to fall below 0.67 to touch it and its measured tenth
- *               percentile is 0.79.
+ *   THIN      — is anybody bidding. `marketAppetite` reads 1.0 at the
+ *               street's median dry powder (step 10.10; the p10 0.79, p50
+ *               1.27, p90 1.68 measured here were of the old style-temper
+ *               expression). A thin market both makes the pitch and makes it
+ *               true. The 1.5 ceiling on it is a guard: appetite has to fall
+ *               below 0.67 of the street's normal dry powder to touch it.
  *
  * The old expression carried a `Math.min(0.5, ...)` on the answer, which is
  * what a rail looks like: a hazard that has to be clamped is a hazard nobody

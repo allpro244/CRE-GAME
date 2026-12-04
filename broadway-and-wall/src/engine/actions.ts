@@ -13,7 +13,7 @@ import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown
 import { noiYr, liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./competitorTraits";
-import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, qualifiedBuyers, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
+import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { shortSaleFloor, VALUATION_SD, BUY_CLOSING, bidRound, listingReserve, loneBid, shadedBid, walkOf, finalRound, noteRoundFailed, noteRoundClosed, impliedCap, landBidRound, noteLandRoundFailed, dealView, affordable, landMaxPrice } from "./propmarket";
 import { firmLimit } from "./plans";
@@ -4666,9 +4666,10 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
     // expansion that led to it. And the cyclical swing was 3.92x, against a
     // business where transaction volume roughly halves in a downturn.
     //
-    // `marketAppetite` is the quantity this wanted all along: it aggregates who
-    // actually has dry powder, scaled by the credit window, normalised so a
-    // healthy street reads 1.0 — and `bidOdds` in this same file used (until the bid round replaced it)
+    // `marketAppetite` is the quantity this wanted all along: the street's dry
+    // powder over its own record (step 10.10: what the firms could deploy, as
+    // a share of their money, over the median since the game began), so a
+    // normal street reads 1.0 — and `bidOdds` in this same file used (until the bid round replaced it)
     // it for exactly this judgement, which is how much competition a seller
     // faces. Three hand-set constants become one number the engine already
     // computes, the peak stops being punished, and the swing lands at 2.14x.
@@ -4722,8 +4723,6 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
 export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
   // settle any private windows that closed with nothing to show for them
   tickEarlyLooks(s);
-  const hotL = cycleHot(s.econ), downL = cycleDown(s.econ);
-  const base = 0.02 + 0.08 * hotL + 0.03 * (1 - hotL) * (1 - downL);
   const survivors: typeof s.listings = [];
   for (const li of s.listings) {
     const rec = resolveRec(parcels, s, li.bbl);
@@ -4737,9 +4736,6 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
     if (talk?.agreed) { survivors.push(li); continue; }
     // A first look is yours alone: nobody else in town has heard the address yet.
     if (li.earlyUntilM !== undefined && s.month < li.earlyUntilM) { survivors.push(li); continue; }
-    const value = assetValue(rec, s.econ, gradeOf(s, rec));
-    const ratio = li.ask / Math.max(1, value);
-    const priceFactor = Math.max(0.3, Math.min(1.8, 1.9 - ratio)); // bargains go first
     // A LIVE CONVERSATION IS NOT A CLAIM ON THE BUILDING.
     //
     // Measured over three fifty-year runs with three deals on the table at
@@ -4749,32 +4745,18 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
     // Your number is on the street the day you make it, and a broker with a
     // live bid in hand rings everybody else in town — which is why an open
     // negotiation makes a building MORE likely to go, not less.
-    // A RECEIVER'S BOOK IS NOT A PRIVATE SALE — IT IS A PROCESS.
-    //
-    // A failed firm's buildings came onto the tape at a twenty-five per cent
-    // haircut and cleared at exactly that haircut, every time, no matter how
-    // many firms in town had the cash to turn up. That is not what happens to
-    // distressed paper: a receiver's job is to run a marketing period and take
-    // the best number in the room, and a building marked a quarter under fair
-    // value is precisely the thing every opportunistic shop with dry powder
-    // shows up for. So the discount is now a STARTING point that has to
-    // survive the depth of the bid.
-    //
-    // What this preserves is the thing that makes distress worth chasing: when
-    // credit is shut and nobody else can close, the depth is one or zero and
-    // the discount stands. The player's edge in a crisis is not that the
-    // receiver likes them; it is that they are the only cheque in the room.
-    const depth = li.distress ? qualifiedBuyers(s, rec, li.ask) : 0;
-    const contested = li.distress && depth > 1 ? 1 + 0.22 * Math.min(4, depth - 1) : 1;
     // EVERY LISTING GOES TO THE ROOM EVERY MONTH (2026-11-10). Whether it
     // met the street at all was a coin — (0.02 + 0.08·hot …) × how cheap the
     // ask looked × the depth of distressed bidders × appetite — so most
     // listings saw no bidder in a month whatever the bids would have been.
     // The broker canvasses the street every month, as it does for the
     // player's own listing (#693, roomForYourSale), and each firm decides on
-    // its own books whether it bids (bidRound). The old draw is kept so the
-    // stream does not re-roll.
-    void (rng(s, "sales") < base * priceFactor * contested * Math.max(0.25, marketAppetite(s)) * (talk ? 1.7 : 1));
+    // its own books whether it bids (bidRound); a receiver's book goes the
+    // same way, and the depth of the room is the bids themselves. The old
+    // draw is kept so the stream does not re-roll; what it was compared
+    // against (the turnout, the distressed depth, the appetite) fed nothing
+    // else and went with it (step 10.10).
+    void rng(s, "sales");
     {
       // THE PRICE IS THE BIDS (ONE_ECONOMY_PLAN.md step 7). Every firm on the
       // street that would and could buy it underwrites it on its own capital

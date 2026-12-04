@@ -15,7 +15,7 @@ import { BUILT_CLASSES, cloneState, raiseAlert } from "./types";
 import { abatementAtStart } from "./citygov";
 import { coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, moneyProbe } from "./types";
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
-import { rng, rrange, openingVac, forwardVacancy, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, REF_PIPE_SHARE, residenceVac, housableStock, payrollGrowth12 } from "./market";
+import { rng, rrange, openingVac, forwardVacancy, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12 } from "./market";
 import { firmShort } from "./firm";
 import { classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, assetValue, ownedHoldingValue, condGrade, condCeiling, openingCondIdx,
   developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
@@ -3945,12 +3945,13 @@ function crewCapacity(bbls: string[], e?: Econ): number {
   // the place, with no units and nothing real behind the divisor. The quantity
   // it is trying to name has a definition. A city has some floor area standing
   // and some share of it under construction at any moment, and that share is
-  // just how fast the stock turns over multiplied by how long a building takes:
-  // a growing US metro delivers on the order of 1.8% of its stock a year, and
-  // the stock-weighted build here runs about two and a half years (BUILD_MONTHS
-  // — office 30-44, retail 18-28, multifamily 22-34, industrial 12-20). So
-  // roughly four and a half per cent of a real city's floor area is in the air,
-  // and divided by what a building here weighs, that is the crew count.
+  // just how fast the stock turns over multiplied by how long a building takes,
+  // class by class: the US delivers 1.0-1.5% of each class's stock a year
+  // (Census COMPU5MUSA over ACS for flats; the brokers' deliveries over
+  // inventory for the rest), and a building takes BUILD_MONTHS to go up. So
+  // about two to two and a half per cent of a real city's floor area is in the
+  // air (`refPipeShare`, market.ts), and divided by what a building here
+  // weighs, that is the crew count.
   //
   // Measured, the difference is the whole of the fault: the lot-count base gave
   // this town 8-10 crews and it wanted 26. `crewIdx` then ran to its ceiling
@@ -3961,7 +3962,7 @@ function crewCapacity(bbls: string[], e?: Econ): number {
   for (const k of BUILT_CLASSES) stock += e?.stock?.[k] ?? 0;
   // The lot count is the fallback before the first tick has set a stock, and
   // the floor of 4 is a guard for the smallest island.
-  const base = stock > 0 ? (stock * normalPipeShare()) / TYPICAL_SF : bbls.length / 165;
+  const base = stock > 0 ? (stock * normalPipeShare(e)) / TYPICAL_SF : bbls.length / 165;
   // ...AND THE TRADES FOLLOW THE WORK — see `tickCrews`. `crewIdx` is how far
   // the town's construction workforce sits above or below ordinary because of
   // how busy it has been.
@@ -3974,15 +3975,14 @@ function crewCapacity(bbls: string[], e?: Econ): number {
 
 /**
  * Share of a city's floor area under construction in an ordinary year — the
- * delivery rate times the build duration, both measured above.
+ * delivery rate times the build duration, per class and weighted by this
+ * town's own stock (`refPipeShare` in market.ts, from Census completions and
+ * the brokers' deliveries since step 7 PR 7.04; it was a 0.045 judgement).
  *
- * The same quantity `market.ts` calls `REF_PIPE_SHARE`, and it is imported from
- * there rather than restated. These used to be two constants — 0.045 here from
- * the world, 0.018 there measured off this model while the old crew wall was
- * suppressing the pipeline — and the note that used to sit here explained the
- * gap as "the factor the wall was suppressing". The wall is gone; the gap was a
- * bug waiting for somebody to notice, and it was pinning the construction
- * employment term on its ceiling in 56.6% of all months.
+ * These used to be two constants — 0.045 here from the world, 0.018 in
+ * market.ts measured off this model while the old crew wall was suppressing
+ * the pipeline — and the gap was pinning the construction employment term on
+ * its ceiling in 56.6% of all months. One quantity, one definition.
  *
  * READ WHEN USED, NOT COPIED WHEN THIS FILE LOADS (2026-10-29): market.ts and
  * dev.ts import each other, and the sim worker's bundle (state/simWorker.ts)
@@ -3990,7 +3990,7 @@ function crewCapacity(bbls: string[], e?: Econ): number {
  * browser's town opened with no pipeline at all, and the first month ran on
  * NaNs (test/worker-determinism.mjs found it).
  */
-const normalPipeShare = () => REF_PIPE_SHARE;
+const normalPipeShare = (e?: Econ) => refPipeShare(e);
 
 /**
  * Repair, renovation and fit-out as a share of all construction work — the part

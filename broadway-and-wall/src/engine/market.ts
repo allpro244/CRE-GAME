@@ -1094,7 +1094,7 @@ export function noteTenantSfChange(s: GameState, use: BuiltClass, deltaSf: numbe
  *
  * Construction is about 5% of employment in a city of this kind and it is the
  * most cyclical 5% there is — it roughly halves in a real bust and it is the
- * first thing to come back. `REF_PIPE_SHARE` is the pipeline this town runs at
+ * first thing to come back. `refPipeShare` is the pipeline this town runs at
  * in an ordinary year, measured as square feet under construction over square
  * feet standing; it is the point where the employment term is exactly neutral,
  * so it moves nothing about the existing calibration and only prices the swing.
@@ -1103,30 +1103,61 @@ export function noteTenantSfChange(s: GameState, use: BuiltClass, deltaSf: numbe
  */
 export const CONSTRUCTION_JOB_SHARE = 0.050;
 /**
- * ...AND THE NEUTRAL POINT WAS MEASURED OFF A BROKEN MODEL, THEN THE MODEL WAS
- * FIXED AND THIS WAS NOT.
+ * THE SHARE OF A TOWN'S FLOOR AREA UNDER CONSTRUCTION IN AN ORDINARY YEAR,
+ * FROM WHAT THE COUNTRY DELIVERS (step 7 PR 7.04, 2026-12-04).
  *
- * This was 0.018, and `dev.ts` says in writing where that came from: "NOT the
- * same quantity as `REF_PIPE_SHARE` in market.ts, which is what THIS town's
- * pipeline ran at UNDER THE OLD CREW WALL... they differed by about the factor
- * the wall was suppressing." The crew wall was removed — `crewCapacity` is a
- * market now rather than a lot-count — so the pipeline runs at its true share
- * and the reference it is divided by is still the suppressed one.
+ * This was `REF_PIPE_SHARE = 0.045`, a judgement: "roughly 1.8% of stock
+ * delivered a year against a two-and-a-half year build" [K], and the 1.8%
+ * carried no source anywhere. Both halves of that product are measured, and
+ * per class: the share of the standing stock delivered in a year, times how
+ * long a building of that class takes to build (`BUILD_MONTHS` below, Census
+ * SOC). Little's law: what is in the air = arrivals a year x years in the air
+ * [D]. So it is a property of THIS town's stock mix, not one figure:
  *
- * The consequence was the loudest employment rail in the engine. With
- * pipeShare/REF at about 0.045/0.018 = 2.5, `trades` came out at 0.048 x 2.5 =
- * 0.12 against a 0.11 ceiling, so it sat ON that ceiling in 56.6% of all months
- * — a permanent +11.6% step on the city's job count, which is most of why the
- * city wanted more workers than it had people. `pnpm rails` found the ceiling;
- * `dev.ts` had written down the reason years before anybody looked.
+ *   refPipeShare(e) = sum over k of (stock_k / stock) x COMPLETION_SHARE_k x mid(BUILD_MONTHS_k) / 12
  *
- * So it is the anchor from the world now, and it is the SAME anchor `dev.ts`
- * already carried for the same quantity: roughly 1.8% of stock delivered a year
- * against a two-and-a-half year build is about 4.5% of the stock under
- * construction at any moment. One number, one file, two readers.
- * [K: 1.8%/yr x 2.5 years; the 1.8% carries no source in dev.ts either.]
+ * It sizes the town's ordinary crew count (`crewCapacity` in dev.ts), and so
+ * the crew index, the contractors' markup over it and the opening's frames.
+ * (The trades' employment term no longer reads it: its pivot is full
+ * employment by construction; see the cost block in `tickMarket`.)
  */
-export const REF_PIPE_SHARE = 0.045;
+/**
+ * Share of the standing stock DELIVERED in a year, by class, mean 2000-2024.
+ *
+ * - multifamily [S]: Census New Residential Construction, units completed in
+ *   buildings of 5+ units (FRED COMPU5MUSA, annual average of the SAAR),
+ *   2000-2024 mean 296k units a year (149k in 2011 to 590k in 2024), over the
+ *   ACS 5+ unit stock (B25024: about 22M units in 2005, 25M in 2019, 27M in
+ *   2023; about 24M over the window) = 1.23% a year.
+ * - office [S~]: CBRE and REIS (Moody's) US office completions as a share of
+ *   tracked inventory: about 2.5-3% at the 2000-01 peak, under 0.5% in
+ *   2011-13 and 2024, about 1% through 2014-2023; about 1.2% over 2000-2024.
+ * - retail [S~]: CoStar / ICSC US retail deliveries over inventory: about 2%
+ *   a year through 2000-2007, 0.3-0.6% from 2010 on; about 1.0% over the
+ *   window.
+ * - industrial [S~]: CBRE / Cushman & Wakefield / Prologis US industrial
+ *   completions over inventory: about 1-1.5% a year through the 2000s and
+ *   2010s, 2.5-3% in 2021-23; about 1.5% over 2000-2024.
+ *
+ * Measured from these, the ordinary share under construction lands at about
+ * 2.0-2.5% of stock, depending on the mix (flats 2.5%, office 2.1%, sheds
+ * 2.0%, shops 1.9%); the old [K] said 4.5%. The model's own long-run median
+ * pipeline share, measured in 2026-10 over 6 seeds x 50 years, was 1.75%.
+ */
+export const COMPLETION_SHARE: Record<BuiltClass, number> = { office: 0.012, retail: 0.010, multifamily: 0.0123, industrial: 0.015 };
+/** The town's ordinary share of stock under construction [D, Little's law]
+ *  from COMPLETION_SHARE and BUILD_MONTHS, weighted by its own stock. Read
+ *  when called (market.ts and dev.ts import each other; see turnover.ts). */
+export function refPipeShare(e?: { stock?: Partial<Record<BuiltClass, number>> }): number {
+  let tot = 0, acc = 0, flat = 0;
+  for (const k of BUILT_CLASSES) {
+    const inAir = COMPLETION_SHARE[k] * ((BUILD_MONTHS[k][0] + BUILD_MONTHS[k][1]) / 2) / 12;
+    const w = Math.max(0, e?.stock?.[k] ?? 0);
+    tot += w; acc += w * inAir; flat += inAir;
+  }
+  // No stock yet: the classes equally (the caller's lot-count fallback runs then).
+  return tot > 0 ? acc / tot : flat / BUILT_CLASSES.length;
+}
 // How long the rest of the market takes to build each class, in months. This
 // is the lag that makes the cycle a cycle: the decision to start is taken in
 // one market and the building arrives in a different one, and nobody can undo

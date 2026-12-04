@@ -68,10 +68,9 @@ import { holderBasis, estateTaxLaw, yearOfMonth, statutoryDollars, holderView, E
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
 import { deskQuotes } from "./rivalDebt";
 import type { DealView } from "./propmarket";
-import { gradeOf, streetSaleCost, investorSeats, seatProfile } from "./rivals";
-import { capitalRow, founding, holderPremiumPp } from "./firmMind";
+import { gradeOf, streetSaleCost, investorSeats, positionOf, forgetPosition } from "./rivals";
+import { capitalRow, founding, holderPremiumPp, foundMind } from "./firmMind";
 import { holderPlanValues, INCOME_PLANS } from "./plans";
-import { PROFILE_OF } from "./competitorTraits";
 import { assumeStreetNotes, holderBorrow, streetDebtService } from "./streetLoans";
 
 // ------------------------------------------------------------------ records
@@ -558,11 +557,22 @@ function distribute(s: GameState, parcels: ParcelTable, h: Holder, book: string[
 }
 
 /**
- * AN HEIR FAMILY OFFICE TAKES THE BOOK AS A FIRM, when the street has a seat
- * for one: the town has fewer building lessors than Census CBP counts for
- * its population now (rivals.ts investorSeats, step 2b PR4). The deeds go in kind, the notes are assumed and
- * the estate's account is its cash (streetLoans.ts assumeStreetNotes); its
- * leverage is a family office's (firmMind.ts CAPITAL family_office).
+ * THE HEIRS TAKE THE BOOK AS A FIRM, when the street has a seat for one: the
+ * town has fewer building lessors than Census CBP counts for its population
+ * now (rivals.ts investorSeats, step 2b PR4). The deeds go in kind, the notes
+ * are assumed and the estate's account is its cash (streetLoans.ts
+ * assumeStreetNotes).
+ *
+ * WHAT KIND OF MONEY IT IS (step 10.24a): the estate keeps the book as a
+ * family office when it can carry it as one — its cash covers the firm's
+ * reserve against the year's bills (rivals.ts positionOf) and its leverage
+ * is inside a family office's ceiling (firmMind.ts CAPITAL family_office) —
+ * and otherwise the heirs put it into a partnership with a value-add fund,
+ * which brings the cash and the leverage tolerance the estate lacks [D: an
+ * illiquid or over-levered estate recapitalises with an outside sponsor
+ * rather than run a family office it cannot fund]. Either is founded by
+ * foundMind. It was a dynasty profile's drawn trait sheet whatever the
+ * estate's position.
  */
 function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: string[]): Rival | null {
   if (!kept.length || investorSeats(s) <= 0) return null;
@@ -577,15 +587,25 @@ function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: strin
   const firm: Rival = {
     id, name: h.name.replace(/ Estate$| Trust$| Family Trust$/, "") + " & Heirs",
     style: "family", cash: 0, debt: 0, bbls: [...kept], targetLtv: fo.ltv[1],
-    bornM: s.month, basis: Math.round(basis),
+    bornM: s.month, basis: Math.round(basis), aum: Math.round(basis),
     heldSince: Object.fromEntries(kept.map((b) => [b, s.month])),
     // inherited, not bought: its team has done no deal yet (rivals.ts teamLoad)
     deals: [], capital: "family_office",
   };
   (s.rivals ??= []).push(firm);
-  seatProfile(s, firm, PROFILE_OF.dynasty);
-  firm.style = "family";
+  firm.mind = foundMind(s, firm);
   assumeStreetNotes(s, h.id, firm, kept);
+  const ltv = basis > 0 ? firm.debt / basis : firm.debt > 0 ? Infinity : 0;
+  const keeps = firm.cash >= positionOf(s, parcels, firm).reserve && ltv <= fo.ltv[2];
+  forgetPosition(s, firm);
+  if (!keeps) {
+    const va = capitalRow("value_add_fund");
+    firm.capital = "value_add_fund";
+    firm.style = "pe";
+    firm.targetLtv = Math.min(va.ltv[2], Math.max(va.ltv[1], ltv));
+    firm.name = h.name.replace(/ Estate$| Trust$| Family Trust$/, "") + " Heirs Partners";
+    firm.mind = foundMind(s, firm);
+  }
   // The record opens at NAV with the inherited book at the estate's value
   // (an in-kind contribution enters at fair value; GIPS 2020) [S].
   openRecord(s, firm, Math.round(basis) - firm.debt + firm.cash);

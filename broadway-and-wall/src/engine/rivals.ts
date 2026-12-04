@@ -8302,6 +8302,10 @@ function noteReserve(s: GameState, r: Rival, v: number): void {
  * in that queue. Which deed goes first inside a fund waits for the plan
  * values of a review (step 6.11); the last one's slack does not.
  */
+/** Drop a firm's position from this month's memo (a firm re-founded mid-month: holderEvents.ts seatHeirFirm). */
+export function forgetPosition(s: GameState, r: Rival): void {
+  POSITION.get(s)?.by.delete(r);
+}
 export function positionOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): FirmPosition {
   const memo = POSITION.get(s);
   if (!parcels || !memo || memo.m !== s.month) return readPosition(s, parcels ?? null, r);

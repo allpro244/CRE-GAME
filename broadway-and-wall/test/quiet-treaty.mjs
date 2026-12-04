@@ -10,7 +10,6 @@
 //  - the buyer never stands over its walk-away, its offers never fall, and
 //    the seller's never rise;
 //  - while a talk is open the deed is not on the tape;
-// The quiet styles' books are aged at the start so their hold clocks run out.
 //  - a talk that ends is a sale to its buyer at or over the seller's floor,
 //    or the deed goes on the tape at the seller's terms (or the seller lost
 //    the deed for another reason).
@@ -29,20 +28,20 @@ const check = (ok, msg) => { if (!ok) { console.log(`  FAIL  ${msg}`); bad++; } 
 const C = loadCity(0, E.normalizeParcels);
 const parcels = JSON.parse(JSON.stringify(C.parcels));
 let g = E.firstListings(E.newGame(Number(process.env.SEED ?? 12007), parcels), parcels, C.bbls);
-// The route (rivals.ts: the split against the second number, a full-
-// information shortcut owned by step 6.10) rarely opens on a young town, so
+// The route (rivals.ts: the split against the second number, on private
+// capital's voluntary sales, step 6.10) rarely opens on a young town, so
 // the talks are opened here as the forced block opens them: each quiet-style
 // firm's largest deed, rung to the firm with the best number, to a deadline
 // six months out.
 let rung = 0;
 for (const r of E.livingRivals(g)) {
-  if (r.style !== "family" && r.style !== "foreign" && r.style !== "core") continue;
+  if (!["family_office", "private_operator", "owner_user", "developer_owner", "cross_border"].includes(E.mindOf(g, r).capital)) continue;
   const bbl = r.bbls.find((b) => { const rec = E.resolveRec(parcels, g, b); return rec && rec.class !== "land" && rec.bldgArea > 0 && !g.listings.some((l) => l.bbl === b); });
   if (!bbl) continue;
   const rec = E.resolveRec(parcels, g, bbl);
   const grade = E.assetGrade(r, rec);
   const v = E.conveyedValue(g, rec, bbl, false, grade);
-  const terms = E.sellerTerms(g, r, rec, bbl, v, "forced", grade);
+  const terms = E.sellerTerms(g, parcels, r, rec, bbl, v, "forced", grade);
   const round = E.bidRound(g, parcels, rec, { bbl, ask: Math.max(1, v), reserve: terms.reserve });
   const [top, second] = [...round.bids].sort((x, y) => y.max - x.max);
   if (!top || top.max < terms.reserve) continue;

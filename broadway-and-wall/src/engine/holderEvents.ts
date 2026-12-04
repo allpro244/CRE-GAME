@@ -34,6 +34,17 @@
  *     The first keeper by birth order succeeds [K]. Heirs who keep a book big
  *     enough for a family office, while the street has a seat for a firm,
  *     become one: the deeds go in kind and the notes are assumed.
+ *   A GENERAL PARTNER'S DEATH (8.11) dissolves the partnership [S: NY
+ *     Partnership Law §62(4)]; the survivors carry on [K: continuation
+ *     agreement] and owe the estate the value of the interest at the
+ *     dissolution with the legal rate on it [S: §73; CPLR 5004, 9%], or the
+ *     profits attributable to it, at the estate's option — it takes the
+ *     larger [D]. Appreciation after the dissolution is not the estate's
+ *     [S: Breidbart v Wiesenthal]. It is due at the decedent's §6075 date, or
+ *     at once where the partnership's money costs less than 9%; it is met
+ *     from the account and the survivors' own borrowing, else by least-cost
+ *     sales ("buyout"), else by winding the partnership up ("windup"). A
+ *     partnership down to one partner is that partner's.
  *
  * Nothing here reads or advances an RNG stream (test/rng-discipline.mjs
  * RNG_FREE): a death is a pure function of the seed and the holder
@@ -44,11 +55,13 @@ import type { GameState, Rival } from "./types";
 import { mleg } from "./types";
 import { register, holdingsOf, type Holder } from "./owners";
 import {
-  livesOf, lifeAnchorOf, foundHeirs, LETTERS_M, CREDITORS_M,
+  livesOf, lifeAnchorOf, foundHeirs, holderKeepPlan, LETTERS_M, CREDITORS_M,
   type HolderLifeState, type LifePerson, type HolderForm,
 } from "./holderLife";
 import { holderBasis, estateTaxLaw, yearOfMonth, statutoryDollars, holderView, ESTATE_DUE_M } from "./holderFloor";
-import { resolveRec, assetValue } from "./value";
+import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
+import { deskQuotes } from "./rivalDebt";
+import type { DealView } from "./propmarket";
 import { gradeOf, streetSaleCost, firmSeats, seatProfile } from "./rivals";
 import { capitalRow, founding, holderPremiumPp } from "./firmMind";
 import { holderPlanValues, INCOME_PLANS } from "./plans";
@@ -214,6 +227,10 @@ export function tickHolderLives(s: GameState, parcels: ParcelTable): HolderEvent
       st.trust = { bShare };
       stepUp(s, parcels, h, book, 1 - bShare);
       openEstate(s, h, p.diedM, "trust");
+      continue;
+    }
+    if (L.form === "general_partnership") {
+      out.push(...partnerDies(s, parcels, h, book, p, others));
       continue;
     }
     if ((L.form === "family" || L.form === "developer" || L.form === "settled") && !others.length) {
@@ -414,6 +431,109 @@ function seatHeirFirm(s: GameState, parcels: ParcelTable, h: Holder, kept: strin
   assumeStreetNotes(s, h.id, firm, kept);
   st.firmId = id;
   return firm;
+}
+
+// ------------------------------------------------------------------ partnerships
+
+/** The legal rate on a §73 payout [S: NY CPLR 5004, 9% a year]. */
+const LEGAL_RATE_PCT = 9;
+
+/**
+ * A GENERAL PARTNER DIES (design D11). Equal shares among the partners
+ * living [K]. Returns the deeds the payout puts on the market.
+ */
+function partnerDies(s: GameState, parcels: ParcelTable, h: Holder, book: string[], p: LifePerson, others: LifePerson[]): HolderEventListing[] {
+  const st = lifeState(s, h.id);
+  st.dissolvedM = s.month;
+  st.reviewM = s.month;
+  // the decedent's share steps up (§743(b) with §754, or the dissolution's own distribution) [K: election made]
+  stepUp(s, parcels, h, book, 1 / (others.length + 1));
+  if (!others.length) {
+    // the last partner: the partnership is the estate's to wind up
+    openEstate(s, h, p.diedM, "estate");
+    return [];
+  }
+  const c = streetSaleCost(1_000_000, s) / 1_000_000;
+  const { V, D, cash } = navOf(s, parcels, h.id, book);
+  const w = 1 / (others.length + 1);
+  const payout = Math.max(0, w * (V - D + cash));
+  // THE ESTATE'S ELECTION: the legal rate on its share, or the profits it earns (the book's cash flow over its equity) [D]
+  const cfads = s.holderCfads?.[h.id]?.cfads ?? 0;
+  const profitPct = 100 * Math.max(0, cfads) / Math.max(1, V - D + cash);
+  const ratePct = Math.max(LEGAL_RATE_PCT, profitPct);
+  // WHEN: at once if the partnership's money is cheaper than the legal rate, else at the decedent's return (§6075(a))
+  const fund = fundingRatePct(s, parcels, book);
+  const dueM = fund < LEGAL_RATE_PCT ? s.month : p.diedM + ESTATE_DUE_M;
+  // THE SURVIVORS' OWN BORROWING against the book, to their kind of money's leverage (raised outside this town's
+  // books until 8.13 puts the desk rung on the ladder); the account then pays the rest when due.
+  const row = capitalRow("private_operator");
+  const ltv = row.ltv[0] + (row.ltv[2] - row.ltv[0]) * founding(s, `hmind:${h.id}`, "ltv");
+  const capacity = Math.max(0, ltv * V - D);
+  const fromOutside = Math.min(payout, capacity);
+  const owed = payout - fromOutside;
+  const out: HolderEventListing[] = [];
+  if (owed > 0) {
+    (st.needs ??= []).push({ dueM, usd: Math.round(owed), ratePct, sinceM: s.month, what: "buyout", to: "a late partner's estate" });
+    const cf = s.holderCfads?.[h.id];
+    if (cf) cf.cap += Math.round(owed);
+    const gap = owed - cash;
+    if (gap > 0) {
+      // LEAST-COST SALES: the deeds whose sale gives up least of what keeping them is worth ((K − S)/S, on the
+      // partnership's own money), until their net funds the gap; nothing short of the whole book: wind it up.
+      const deeds = book.map((bbl) => {
+        const rec = resolveRec(parcels, s, bbl);
+        const Vd = rec ? deedValueNow(s, rec, bbl) : 0;
+        const S = Vd * (1 - c);
+        const built = !!rec && rec.class !== "land" && rec.bldgArea > 0;
+        const hv = built && rec ? holderView(s, rec, bbl) : null;
+        const K = hv && rec ? keepOf(s, parcels, h, rec, hv.view, bbl) ?? S : S;
+        return { bbl, S, K, debt: s.streetLoans?.[bbl]?.balance ?? 0 };
+      }).sort((a, b) => (a.K - a.S) / Math.max(1, a.S) - (b.K - b.S) / Math.max(1, b.S));
+      let net = 0;
+      for (const d of deeds) {
+        if (net >= gap) break;
+        out.push({ bbl: d.bbl, reason: "buyout", distress: false });
+        net += Math.max(0, d.S - d.debt);
+      }
+      if (net < gap || out.length === book.length) {
+        s.news.unshift({ q: s.month, kind: "event", text: `${h.name} is being wound up: a partner has died and the survivors cannot pay the estate out of anything short of the whole book.` });
+        return book.map((bbl) => ({ bbl, reason: "windup" as const, distress: true }));
+      }
+    }
+  }
+  if (others.length === 1) {
+    // DOWN TO ONE PARTNER: a sole holder now, on that partner's own life
+    st.gen += 1;
+    st.people = [{ ...others[0], role: "head" }];
+    st.heirs = foundHeirs(s, h.id, st.gen, s.month, others[0]);
+    st.anchorM = s.month;
+    st.form = "family";
+  }
+  s.news.unshift({
+    q: s.month, kind: "event",
+    text: `${h.name}: a partner has died, and the survivors are buying the estate out${out.length ? ` — ${out.length === 1 ? "one building goes" : `${out.length} buildings go`} to market to pay for it` : ""}.`,
+  });
+  return out;
+}
+
+/** What the partnership's money costs: the cheapest desk in town on its biggest deed (rivalDebt.ts deskQuotes) [D]. */
+function fundingRatePct(s: GameState, parcels: ParcelTable, book: string[]): number {
+  let best: { V: number; rec: ParcelRecord } | null = null;
+  for (const bbl of book) {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+    const V = deedValueNow(s, rec, bbl);
+    if (!best || V > best.V) best = { V, rec };
+  }
+  if (!best) return Infinity;
+  const g = gradeOf(s, best.rec);
+  const q = deskQuotes(s, best.V, noiAfterTaxYr(best.rec, s.econ, g, best.V), { klass: best.rec.class, condition: g });
+  return q[0]?.ratePct ?? Infinity;
+}
+
+/** The holder's own keep on a deed (holderLife.ts holderKeepPlan's value), or null. */
+function keepOf(s: GameState, parcels: ParcelTable, h: Holder, rec: ParcelRecord, view: DealView, bbl: string): number | null {
+  return holderKeepPlan(s, parcels, h, rec, view, bbl)?.value ?? null;
 }
 
 /**

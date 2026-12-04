@@ -156,6 +156,8 @@ export interface HolderLifeState {
   trust?: { bShare: number };
   /** an heir family office seated as a firm (8.10): its id */
   firmId?: string;
+  /** a general partnership dissolved at a partner's death (§62(4)) and continued by the survivors (8.11) */
+  dissolvedM?: number;
 }
 
 // ------------------------------------------------------------------ founding

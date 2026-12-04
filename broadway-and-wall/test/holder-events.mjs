@@ -50,9 +50,12 @@ for (const id of ids) {
 }
 console.log(`  ${MONTHS} months at ${ms.toFixed(0)} ms/month: ${ids.length} holders with events, ${deaths} deaths applied, ${stepped} deeds stepped up, ${estates} estates (${done} distributed), ${gens} new generations, ${reviews} review events, ${dissolved} partnerships dissolved, ${needs} sums still owed`);
 console.log(`  event listings by reason: ${JSON.stringify(reasons)}`);
-check(deaths > 0, "deaths on the register are applied");
-check(stepped > 0, "a death steps deeds' basis up");
-check(estates > 0, "a last death opens an estate");
+// (city 0's register has two deaths in its first two years: the run checks need 24 months)
+if (MONTHS >= 24) {
+  check(deaths > 0, "deaths on the register are applied");
+  check(stepped > 0, "a death steps deeds' basis up");
+  check(estates > 0, "a last death opens an estate");
+}
 // every estate's clock is the statute's
 let clockBad = 0;
 for (const id of ids) {
@@ -82,5 +85,61 @@ check(clockBad === 0, "estates run letters +3, the §6075 return +9, distributio
 // the dice no longer exit families and estates
 check(!Object.keys(g.holderExit ?? {}).some((id) => { const h = E.register(g, P).find((x) => x.id === id); return h && (h.kind === "local" || h.kind === "estate") && g.holderExit[id] > 0; }),
   "no family or estate exits by the dice");
+// ------------------------------------------------------------- each law, at its month (the opening's town, jumped)
+{
+  const g0 = E.firstListings(E.newGame(7919, P), P, loaded.bbls);
+  const reg = E.register(g0, P);
+  const held = new Set();
+  for (const bbl of loaded.bbls) { const h = E.holderOf(g0, P, bbl); if (h) held.add(h.id); }
+  const at = (m) => { const x = JSON.parse(JSON.stringify(g0)); x.month = m; return x; };
+  const first = (form, pick) => {
+    let best = null;
+    for (const h of reg) {
+      if (!held.has(h.id)) continue;
+      const L = E.livesOf(g0, h);
+      if (L.form !== form) continue;
+      const m = pick(L);
+      if (m !== undefined && m > 0 && (!best || m < best.m)) best = { h, L, m };
+    }
+    return best;
+  };
+  // a general partner's death: §62(4) dissolution, a §73 payout due, sales or a windup to fund it
+  const gp = first("general_partnership", (L) => Math.min(...L.principals.map((p) => p.diedM)));
+  if (gp) {
+    const x = at(gp.m);
+    const ev = E.tickHolderLives(x, P);
+    const st = x.holderLife?.[gp.h.id];
+    const owed = (st?.needs ?? []).reduce((a, n) => a + n.usd, 0);
+    check(st?.dissolvedM === gp.m, `${gp.h.name}: a partner's death dissolves the partnership in month ${gp.m} (${gp.L.principals.length} partners); the estate is owed $${Math.round(owed / 1e3)}k, due m${st?.needs?.[0]?.dueM ?? "-"}; listings ${JSON.stringify(ev.map((e) => e.reason))}`);
+    check((st?.needs ?? []).every((n) => n.ratePct >= 9), "  the payout runs at least the 9% legal rate (CPLR 5004)");
+    check(ev.every((e) => e.reason === "buyout") || ev.every((e) => e.reason === "windup"), "  what it sells is a buyout's least-cost sale or the whole book wound up");
+  } else console.log("  (no general partnership with a book in this town)");
+  // a day-one trust ends at the life beneficiary's death: the B share does not step up
+  const tr = first("trust", (L) => L.principals.find((p) => p.role === "spouse")?.diedM);
+  if (tr) {
+    const x = at(tr.m);
+    E.tickHolderLives(x, P);
+    const st = x.holderLife?.[tr.h.id];
+    check(st?.estate?.reason === "trust" && !!st.trust && st.trust.bShare >= 0 && st.trust.bShare <= 1,
+      `${tr.h.name}: the trust ends in month ${tr.m}; bypass share ${(st?.trust?.bShare ?? NaN).toFixed(2)}, the rest steps up`);
+  }
+  // a family's last death: an estate, then the distribution in kind on its date
+  const fam = first("family", (L) => (L.principals.length === 1 ? L.principals[0].diedM : undefined));
+  if (fam) {
+    const x = at(fam.m);
+    E.tickHolderLives(x, P);
+    const e = x.holderLife?.[fam.h.id]?.estate;
+    check(!!e && e.diedM === fam.m, `${fam.h.name}: the last death opens an estate (distribution m${e?.distM})`);
+    if (e) {
+      x.month = e.distM;
+      const ev = E.tickHolderLives(x, P);
+      const st = x.holderLife[fam.h.id];
+      const L2 = E.livesOf(x, fam.h);
+      check(st.estate.doneM === e.distM && st.gen === 1 && L2.gen === 1,
+        `  distributed on its date to the next generation: ${L2.principals.length} heir(s) hold it, ${ev.length} deed(s) to market ${JSON.stringify([...new Set(ev.map((v) => v.reason))])}${st.firmId ? `, seated as firm ${st.firmId}` : ""}`);
+    }
+  }
+}
+
 console.log(bad ? `\nFAIL — ${bad}` : "\nPASS");
 process.exit(bad ? 1 : 0);

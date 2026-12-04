@@ -58,7 +58,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, SellerKind } from "./types";
 import { START_YEAR } from "./types";
 import { resolveRec } from "./value";
-import { firmSeats, ownerOf, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
+import { ownerOf, grudgeOf, NEVER_SELLS_TO_YOU } from "./rivals";
 import { isCivicLand } from "./demand";
 import { tableVersion } from "./tableVersion";
 
@@ -754,7 +754,9 @@ export function tickHolders(
   // heirs keep, buy each other out or sell. The pick and the coin above stay
   // as keepers on the "holders" stream until 8.12 deletes the dice; what the
   // coin decided for these kinds is ignored.
-  if (h.kind === "local" || h.kind === "estate") return { bbls: [], distress: false, kind: h.kind };
+  // A partnership's split is a partner's death now (8.11): §62(4)
+  // dissolution, a §73 payout, a buyout sale or a winding up.
+  if (h.kind === "local" || h.kind === "estate" || h.kind === "partnership") return { bbls: [], distress: false, kind: h.kind };
   // BUILDINGS, NOT THE DIRT. The register covers vacant lots now — every deed
   // in town has a name on it — and an exit event must not silently start
   // counting them. Two reasons, and the second is the serious one.
@@ -780,17 +782,10 @@ export function tickHolders(
 
   // HEIRS WHO KEEP THE BOOK AS A FIRM come from the holders' lives now (step
   // 8 8.10, holderEvents.ts distribute: a family office's book and a seat on
-  // the street). The old heir coin (a third of estates, a quarter of split
-  // partnerships) and its career draw stay as keepers on the stream until
-  // 8.12; what they decided is ignored, and the "x:heirs" founding cash with
-  // them — an heir firm's cash is the estate's own account.
-  const seats0 = (s.rivals ?? []).filter((r) => r.bornM === 0 && !r.builderProf).length;
-  const live = (s.rivals ?? []).filter((r) => r.failedM === undefined && !r.builderProf).length;
-  const heirOdds = h.kind === "partnership" ? 0.25 : 0;
-  if (heirOdds > 0 && live < seats0 && firmSeats(s) > 0 && rng(s) < heirOdds) void rng(s);
+  // the street); the old heir coin went with the kinds it served.
   // Not the whole book at once in every case: a fund trims. What comes is
   // enough to be a story.
-  const share = h.kind === "institution" ? 0.7 : h.kind === "developer" ? 0.4 : 0.8;
+  const share = h.kind === "institution" ? 0.7 : 0.4;
   // ...AND NOBODY DUMPS FOURTEEN BUILDINGS ON A TUESDAY. Executors instruct
   // agents on a few at a time and a fund sells in tranches, because putting a
   // whole book on the tape at once is the surest way to be paid the least for
@@ -801,26 +796,11 @@ export function tickHolders(
   const bbls = book.slice(0, take);
   if (!s.holderExit) s.holderExit = {};
   s.holderExit[h.id] = s.month;
-  // THE RUMOR RUNS AHEAD OF THE FILING, for some exits. Probate takes
-  // months and the street hears about a death long before the executors
-  // instruct agents. A player who reads the tape learns which book is
-  // coming and can make the first call — the actual edge street talk confers in
-  // this business. The rest arrive the way they used to:
-  // everyone reads the same headline on the same morning.
-  //
-  // WHICH EXITS THE STREET HEARS FIRST (2026-11-10). This was a coin, half of
-  // all exits. It is now the kind of exit: an estate goes through probate and
-  // a split partnership through a dissolution suit, and both are filed in
-  // court — public record months before the executors or the receiver
-  // instruct agents. A fund's committee and a developer's recycling are
-  // decided in private and reach the street as a headline.
-  if (h.kind === "partnership") {
-    if (!s.holderPend) s.holderPend = [];
-    s.holderPend.push({ id: h.id, m: s.month + 3 + Math.floor(rng(s) * 4), bbls, distress: true, kind: h.kind });
-    const whisper = `${h.name} are lawyered up against each other, and the only way that ends is with the buildings on the market.`;
-    s.news.unshift({ q: s.month, kind: "info", text: whisper });
-    return { bbls: [], distress: false, kind: h.kind };
-  }
+  // THE RUMOR THAT RAN AHEAD OF THE FILING (holderPend) was an estate's
+  // probate or a partnership's dissolution suit; both are the holders' lives
+  // now (holderEvents.ts). A fund's committee and a developer's recycling
+  // are decided in private and reach the street as a headline. Pending
+  // rumors from an older save still come due above.
   s.news.unshift({ q: s.month, kind: "event", text: exitStory(h, bbls.length) });
   // WHO IS SELLING DECIDES WHETHER IT IS CHEAP. An estate and a split
   // partnership want it DONE and price it that way; a fund with a committee

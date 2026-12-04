@@ -1348,6 +1348,12 @@ export interface Listing {
    * to keep. Never shown; a bid under it does not close.
    */
   reserve?: number;
+  /**
+   * A PRIVATE HOLDER'S LISTING (step 5): the register id whose floor
+   * (holderFloor.ts) `reserve` is. The tape re-reads it every month, as the
+   * holder's keep moves with the market.
+   */
+  holder?: string;
   /** The cause-ledger event that put it on the market (why.ts). */
   whyId?: number;
 }

@@ -67,6 +67,8 @@ real browser start.
 - Buyers all think alike / selling negotiation feels scripted / builder firms as buyers: `broadway-and-wall/BUYERS_HANDOFF.md`.
 - The competitor rebuild (what the new system does, what is removed, what is kept, the order): `broadway-and-wall/COMPETITORS_REBUILD_PLAN.md`.
 - Its step 1 data model (firm, plan library, negotiation, holders; for the owner to approve before engine code): `broadway-and-wall/COMPETITORS_DATA_MODEL.md`.
+- Its step 5 design (one negotiation rulebook: holders' floors, then alternating offers with deadlines and no dice; 13 small PRs): `broadway-and-wall/COMPETITORS_STEP5_NEGOTIATION.md`.
+- Its step 6 design (the firm's month: position, team, deadlines, reviews, capital; 25 PRs in order): `broadway-and-wall/COMPETITORS_STEP6_FIRM_MONTH.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.

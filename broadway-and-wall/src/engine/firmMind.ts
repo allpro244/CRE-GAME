@@ -182,6 +182,22 @@ const INCOME: PlanKind[] = ["hold", "lease_up_hold"];
  *    (land fund offering terms) [S~].
  *  - cross-border: buying safety in gateway markets below the core return,
  *    lightly levered (MSCI Real Capital Analytics cross-border reports) [S~].
+ *
+ * A BUY BOX HOLDS THE PLANS THAT ARE THIS MONEY'S BUSINESS. A builder buys
+ * sites, a site with an old building on it to clear included: the builders'
+ * returns above are profit on a scheme's cost and a yield on cost over the
+ * cap, development hurdles, and nothing in those sources prices a let
+ * building bought to hold or to resell in 1-3 years [D]. An occupier buys
+ * premises it will move into: SBA 504 money, the row's 90% LTV, lends only to
+ * a business occupying at least 51% of an existing building (13 CFR 120.131)
+ * [S]. A let building bought to hold or flip is value-add, core, family or
+ * operator money, and those rows carry it. Holding is what ANY owner does
+ * with what it already has (plans.ts planValues, the owner clause), so a
+ * builder still values its own delivered building, and an occupier its own
+ * premises, as a hold. (Step 4 measured the leak this closes: with hold and
+ * lease-up plans in their boxes, developers' development money was the
+ * cheapest bid on worn small stock, builders topped half of all building
+ * rooms and resold within two years, and trades ran 68% over main.)
  */
 const CAPITAL: Record<CapitalSource, CapitalRow> = {
   pension_sma:      { label: "pension and insurance separate account", basis: "unlevered", premium: [2.5, 3.5], ltv: [0.00, 0.32, 0.40], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
@@ -193,9 +209,9 @@ const CAPITAL: Record<CapitalSource, CapitalRow> = {
   family_office:    { label: "family office", basis: "unlevered", premium: [4.5, 7.0], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop", "land_bank"], land: "to_build", worn: true },
   syndicator:       { label: "syndicator", basis: "levered_irr", premium: [10.0, 14.0], ltv: [0.60, 0.75, 0.80], hold: [5, 7], life: null, build: "none", plans: ["lease_up_sell", "reposition", "hold"], land: "never", worn: true },
   private_operator: { label: "private owner-operator", basis: "levered_irr", premium: [7.0, 11.0], ltv: [0.50, 0.75, 0.80], hold: null, life: null, build: "none", plans: [...INCOME, "reposition"], land: "never", worn: true },
-  owner_user:       { label: "owner-occupier", basis: "cost_of_space", premium: [4.0, 6.0], ltv: [0.50, 0.90, 0.90], hold: null, life: null, build: "own_use", plans: ["occupy", "hold"], land: "to_build", worn: true },
-  merchant_builder: { label: "merchant builder", basis: "levered_irr", premium: [14.0, 20.0], ltv: [0.55, 0.70, 0.75], hold: [1, 3], life: null, build: "to_sell", plans: ["redevelop", "assemble", "lease_up_sell"], land: "to_build", worn: true },
-  developer_owner:  { label: "developer that holds", basis: "unlevered", premium: [4.0, 5.5], ltv: [0.55, 0.65, 0.70], hold: null, life: null, build: "to_hold", plans: ["redevelop", "assemble", "lease_up_hold", "hold"], land: "to_build", worn: true },
+  owner_user:       { label: "owner-occupier", basis: "cost_of_space", premium: [4.0, 6.0], ltv: [0.50, 0.90, 0.90], hold: null, life: null, build: "own_use", plans: ["occupy"], land: "to_build", worn: true },
+  merchant_builder: { label: "merchant builder", basis: "levered_irr", premium: [14.0, 20.0], ltv: [0.55, 0.70, 0.75], hold: [1, 3], life: null, build: "to_sell", plans: ["redevelop", "assemble"], land: "to_build", worn: true },
+  developer_owner:  { label: "developer that holds", basis: "unlevered", premium: [4.0, 5.5], ltv: [0.55, 0.65, 0.70], hold: null, life: null, build: "to_hold", plans: ["redevelop", "assemble"], land: "to_build", worn: true },
   land_fund:        { label: "land fund", basis: "levered_irr", premium: [12.0, 16.0], ltv: [0.00, 0.35, 0.40], hold: [4, 10], life: [4, 10], build: "none", plans: ["land_bank"], land: "to_bank", worn: false },
   cross_border:     { label: "cross-border investor", basis: "unlevered", premium: [2.0, 3.5], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
 };
@@ -331,6 +347,16 @@ export function ensureMinds(s: GameState): void {
 }
 
 export const mindOf = (s: Pick<GameState, "seed" | "month">, r: Rival): FirmMind => r.mind ?? foundMind(s, r);
+
+/**
+ * A PRIVATE HOLDER'S PLACE IN ITS KIND OF MONEY'S RANGE (step 5,
+ * holderFloor.ts): drawn once, as a firm's is at founding, off the holder's
+ * own register id — its character, not a decision. Namespaced so a holder
+ * never shares a firm's draw.
+ */
+export function holderPremiumPp(s: Pick<GameState, "seed">, holderId: string, c: CapitalSource): number {
+  return r2(lerp(founding(s, `holder:${holderId}`, "premium"), CAPITAL[c].premium));
+}
 
 // ------------------------------------------------------------------ people
 

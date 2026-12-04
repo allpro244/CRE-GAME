@@ -513,6 +513,36 @@ export function lineBankOf(s: GameState, r: Rival): Lender | undefined {
   for (const x of rowsOf(s, r)) by[x.lender] = (by[x.lender] ?? 0) + x.balance;
   return [...live].sort((a, b) => (by[b.name] ?? 0) - (by[a.name] ?? 0) || b.book - a.book)[0];
 }
+/**
+ * WHAT THE LINE'S BANK READS ABOUT THIS FIRM, BY VALUE (competitor rebuild
+ * step 6.01), pushed onto `out` for a memo of the line's room (rivals.ts
+ * lineRoom). Which bank (lineBankOf): the pinned bank and the drawn line, the
+ * firm's mortgages by desk, every bank's kind, state and book. That bank's
+ * room for it after the opening (deskRoom): its capital and book, and this
+ * firm's exposure to it — its mortgages (lender, balance, share, whether sold
+ * on), its line as the town's list of firms holds it, and its construction
+ * loans (lender and debt; and the work in place, which lineRoom reads too).
+ * The record's revision (LOAN_REV) too; it does not move when a balance
+ * does, which is why the balances are in the key. Not the desk's whole book:
+ * deskRoom reads that only at the opening, which lineRoom does not remember.
+ */
+export function lineDeskInputs(s: GameState, r: Rival, out: unknown[]): void {
+  // each list goes in after its length, so two different lists never read as one key
+  out.push(LOAN_REV, r.lineBank, r.lineBal);
+  const rows = obligorRows(s, r.id);
+  out.push(rows?.length ?? 0);
+  if (rows) for (const x of rows) out.push(x.lender, x.balance, x.share, x.heldBy);
+  let at = out.length, n = 0;
+  out.push(n);
+  for (const x of s.rivals ?? []) if (x.id === r.id) { out.push(x.lineBank, x.lineBal); n++; }
+  out[at] = n;
+  at = out.length; n = 0;
+  out.push(n);
+  for (const j of s.cityJobs ?? []) if (j.firmId === r.id) { out.push(j.lender, j.debt, j.spent); n++; }
+  out[at] = n;
+  out.push(s.lenders?.length ?? 0);
+  for (const l of s.lenders ?? []) out.push(l.name, l.kind, l.failedM, l.book, l.capital);
+}
 /** The line's coupon: the short index plus the line spread at its bank's appetite — the player's `locRate` arithmetic. */
 export function lineRatePct(s: GameState, r: Rival): number {
   const bank = lineBankOf(s, r);
@@ -711,10 +741,11 @@ function repriceRows(s: GameState, rows: CityLoan[]) {
   }
 }
 
-export function monthlyService(s: GameState, r: Rival, amortShare: number): { interest: number; amort: number; byRow: Record<string, number> } {
+/** The month's interest and principal on the firm's debt. `reprice` false reads the rows at the rates the month's tick set, and writes nothing (a read off the card). */
+export function monthlyService(s: GameState, r: Rival, amortShare: number, reprice = true): { interest: number; amort: number; byRow: Record<string, number> } {
   // Repricing leaves the firm's rows the rows they were, so one read serves both.
   const rows = rowsOf(s, r);
-  repriceRows(s, rows);
+  if (reprice) repriceRows(s, rows);
   const adj = fileSpreadAdj(r);
   let interest = 0, amort = 0;
   const byRow: Record<string, number> = {};

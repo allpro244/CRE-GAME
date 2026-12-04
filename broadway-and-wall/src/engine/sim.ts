@@ -23,7 +23,7 @@ import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals } from "./value";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
-import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -43,6 +43,7 @@ import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDeprecia
 import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
+import { forgetPlanViews } from "./plans";
 import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, streetSaleCost, forgetRivalViews } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, valueTo, forgetPursuits } from "./propmarket";
@@ -66,7 +67,7 @@ import { money } from "./money";
 import { tickBlackSwans } from "./blackswans";
 import { tickCityGov } from "./citygov";
 import { tickOilPrice, tickOpexInputs } from "./inputs";
-import { netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf } from "./value";
+import { netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline } from "./value";
 import { normalizeSetup, inheritPortfolio, shortFirmName, SANDBOX_CASH, type GameSetup } from "./setup";
 import { purseOf, partnerShare, routeProceeds, taxShare } from "./vehicles";
 import { settleSyndications, reviewSyndications } from "./syndicate";
@@ -796,6 +797,7 @@ function tickMonth(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
 ): void {
   if (s.gameOver) return;
+  freshMonthViews(s);
   // a save's finished plats are lots before anything reads the table (landdev.ts)
   restoreCuts(s, parcels, bbls);
   setRivalAdjacency(adjacency);
@@ -1827,8 +1829,10 @@ export function advanceMonth(
 
 /**
  * A READ AFTER THE MONTH SEES THE MONTH AS IT ENDED (2026-11-28). The street,
- * location, pursuit and firm-book views are memos keyed on the state object,
- * and the tick (like the opening) mutates that one object in place, so a view
+ * location, pursuit and firm-book views (and, since step 6.01 of the
+ * competitor rebuild, the firms' line room and the plan library's conversion
+ * schemes) are memos keyed on the state object, and the tick (like the
+ * opening) mutates that one object in place, so a view
  * first built partway through is a view of the half-finished month. Left on
  * the returned state, it answered every later read in the instance that ran
  * the month and in no other: a fresh instance (the page's thread, a reloaded
@@ -1846,6 +1850,26 @@ function forgetMonthViews(s: GameState): void {
   forgetLocCtx(s);
   forgetPursuits(s);
   forgetRivalViews(s);
+  forgetPlanViews(s);
+}
+
+/**
+ * A MONTH STARTS WITH NO VIEWS (competitor rebuild step 6.01). A Month click
+ * ticks a fresh copy of the state, so nothing kept on the last copy reaches
+ * the new month; a Year or Skip click (advanceUntilAttention) ticks one copy
+ * in place, where a view built after the last month closed (the stop rule
+ * reads the town) or kept on the copy for longer than its month would. Two
+ * were: the names firms in town go by (leasing.ts namesInUse, kept on the
+ * economy and only ever added to, so a span still counted the names of firms
+ * that had left: seed 12007, month 10, a new firm took another name than
+ * ten Month clicks gave it) and the blocks' skyline (value.ts corniceDatum,
+ * the first month's for the whole span). On a fresh copy each drop finds
+ * nothing, so a Month click is unchanged (test/span-months.mjs).
+ */
+function freshMonthViews(s: GameState): void {
+  forgetMonthViews(s);
+  forgetNamesInUse(s);
+  forgetSkyline(s);
 }
 
 // ---- milestones: the century needs chapter markers -------------------------

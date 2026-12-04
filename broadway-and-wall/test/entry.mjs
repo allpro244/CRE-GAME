@@ -30,6 +30,10 @@ export const MODULES = [
   "privateCredit", "broker", "loanbook", "casualty", "amortize", "pricing", "ledger", "rivalDebt", "strategy", "corporate", "firmLog",
   // firmMind: what each firm is (COMPETITORS_DATA_MODEL.md, the competitor rebuild).
   "firmMind", "plans",
+  // negotiation: one rulebook for every sale (step 5; pure, nothing calls it yet).
+  "negotiation",
+  // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).
+  "holderFloor",
   // composition: who owns the town, from the sourced ownership tables (step 2b).
   "composition",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).

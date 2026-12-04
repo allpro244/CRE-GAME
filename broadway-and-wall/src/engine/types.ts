@@ -4591,6 +4591,8 @@ export interface GameState {
     firmId?: string;
     /** Empty lots next door the firm will buy into the site at the start (dev.ts assemblyKids). */
     assemble?: string[];
+    /** A standing building bought to clear (step 7 PR 7.14): it stands, let, until the start, and comes down then. */
+    redev?: boolean;
     /**
      * THE LAND CONTRACT (step 7 PR 7.12): the firm's PSA with the lot's private
      * holder, closing at breakM. `price` the agreed price, `deposit` paid to the

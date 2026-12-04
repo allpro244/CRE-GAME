@@ -17,7 +17,7 @@ import { coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel,
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
 import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12 } from "./market";
 import { firmShort } from "./firm";
-import { classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, assetValue, ownedHoldingValue, condGrade, condCeiling, openingCondIdx,
+import { classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx,
   developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
   mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, demandIdx, buildTier, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import { isHoaBbl } from "./landdev";
@@ -4202,10 +4202,36 @@ export function expectedHolderPrice(s: GameState, rec: NonNullable<ReturnType<ty
   return redevelopmentBasis(rec, s.econ, gradeOf(s, rec));
 }
 
-function classPinnedOwed(e: Econ, k: BuiltClass, slack = 0.02): boolean {
-  const vac = e.cityVac?.[k] ?? openingVac(k);
-  if (vac > residenceVac(e, k) + slack) return false;
-  return (e.structTight?.[k] ?? 0) > 0.06;
+/**
+ * A STANDING BUILDING WORTH MORE CLEARED, AS A FACT (step 7 PR 7.14, design
+ * D2): the land market's read of the lot has a builder winning it, and the
+ * lot's residual less the wreck is more than the building earns as it
+ * stands. The screen a builder's canvass applies before it prices its own
+ * scheme on the site; no score and no draw.
+ */
+function worthClearing(s: GameState, rec: NonNullable<ReturnType<typeof resolveRec>>): boolean {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return false;
+  const lr = landRead(rec, s.econ);
+  if (lr.winner !== "builder") return false;
+  return lr.psf * rec.lotArea - wreckCost(rec.bldgArea, s.econ.costIdx) > incomeValueAsIs(rec, s.econ, gradeOf(s, rec));
+}
+/**
+ * THE BUILDING COMES DOWN AT THE START (step 7 PR 7.14): off the map and the
+ * stock, counted as a demolition and recorded, the day the firm that bought
+ * it breaks ground.
+ */
+function demolishFor(s: GameState, parcels: ParcelTable, bbl: string, rec: NonNullable<ReturnType<typeof resolveRec>>, firm: Rival, use: DevUse): void {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return;
+  s.built[bbl] = { class: "land" as unknown as BuiltClass, bldgArea: 0, floors: 0, yearBuilt: 0 };
+  if ((CITY_STOCK as Record<string, number>)[rec.class] !== undefined) retireStock(s.econ, rec);
+  s.demolished = (s.demolished ?? 0) + 1;
+  recordPropertyEvent(s, bbl, {
+    kind: "demolished", sf: rec.bldgArea, use: rec.class as BuiltClass,
+    outcome: `${rec.yearBuilt || "Older"} building bought by ${firm.name} under contract and cleared for ${use}`,
+  });
+  // every teardown is on the tape; it interrupts only on a block where the player owns something
+  const yours = Object.keys(s.holdings).some((b) => parcels[b]?.block === rec.block);
+  s.news.unshift({ q: s.month, kind: yours ? "event" : "info", bbl, text: `Teardown · ${rec.address} (built ${rec.yearBuilt || "earlier"}): ${firm.name} bought it under contract and is clearing it for ${use}.` });
 }
 
 /**
@@ -4221,7 +4247,12 @@ function classPinnedOwed(e: Econ, k: BuiltClass, slack = 0.02): boolean {
  * An island has none of them, so its scope is its whole table, the same list,
  * drawn the same way.
  */
-let SCOPE: { n: number; first: string | undefined; list: string[] } | null = null;
+let SCOPE: { n: number; first: string | undefined; list: string[]; set?: Set<string> } | null = null;
+/** teardownScope as a set, for a canvass asking one lot at a time. */
+function teardownSet(parcels: ParcelTable, bbls: string[]): Set<string> {
+  const list = teardownScope(parcels, bbls);
+  return (SCOPE!.set ??= new Set(list));
+}
 function teardownScope(parcels: ParcelTable, bbls: string[]): string[] {
   if (SCOPE && SCOPE.n === bbls.length && SCOPE.first === bbls[0]) return SCOPE.list;
   const list: string[] = [];
@@ -4284,20 +4315,11 @@ function replacementSearch(
       // into — stabilised occupancy at the forward vacancy, its own feet in,
       // and the lease-up clock on the market's own lettings
       // (proforma.ts `leaseUpMonths`) — so a glut prices itself out there.
-      // A redeveloper that borrows needs its margin on the equity the desks
-      // leave it (equityStretch), like a builder on vacant dirt.
-      const m = DEV_MARGIN * (rdev.ltc > CASH_BUILDER_LTC ? equityStretch(s) : 1);
-      // THE SAME SPREAD ON TODAY'S RENT AS ON VACANT DIRT (2026-11-19). The
-      // shop's bar is a belief and has no floor (drawDeveloper); on vacant
-      // dirt the scheme must first clear the development spread its lender
-      // and investment committee underwrite on current rents (`spreadFloor`,
-      // developerLook), and here it did not. Measured, seed 12007, the first
-      // three years: office replacements went ahead at a yield on cost of
-      // 7.3-8.2% against a 9.2-9.4% exit cap — buildings worth less than they
-      // cost the day they were decided — by the shops whose bars drew 0.69-
-      // 0.77, and teardowns were 797k of the 1.08M sf of office the town
-      // started in five years, into 23% vacancy. One rulebook for both paths.
-      if (hurdleAt(u.plan, DEV_MARGIN) * (1 + DEV_MARGIN) < 1 + (spreadFloor(rdev) - 1) * equityStretch(s)) continue;
+      // ITS OWN MARGIN, NOT A SPREAD FLOOR (step 7 PR 7.14): the owner's bar
+      // (ownerBuildMargin) is its money's required return, the same margin it
+      // bids and builds at; the shop's spread floor (spreadFloor) and the
+      // market's equity stretch on it were the old teardown desk's.
+      const m = DEV_MARGIN;
       const h = hurdleAt(u.plan, m) * rdev.outlook * momentumRead(s, k, rdev.momentum, who) * exitRead(s, who, k) / rdev.bar;
       maxH = Math.max(maxH, h);
       if (h < 1) continue;
@@ -4356,415 +4378,6 @@ export function ownerRedevelopment(
   const oc = redevelopmentBasis(rec, s.econ, gradeOf(s, rec));
   const found = replacementSearch(s, parcels, bbl, rec, rec, rec.class, rec.bldgArea, oc, prof, r);
   return found.best ? { use: found.best.use, plan: found.best.u.plan, h: found.best.h } : null;
-}
-
-function tickTeardowns(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null = null) {
-  // A slow clock. Roughly one candidate examined a month, and only the worst
-  // offender in a sample gets the notice — a city does not clear a block a
-  // month, it clears one building every year or two.
-  // Calibrated against the real rate of loss. A city demolishes something like
-  // half a per cent of its building stock a year; at the first cut of these
-  // numbers the mean building age still rose forty-one years over fifty, which
-  // is a town that replaces a tenth of itself in half a century and is still
-  // mostly a museum.
-  const e = s.econ;
-  // Chronic shortage: examine more often. Employment gap (`structTight`) OR
-  // a pinned class with unpaid orders — both mean the wrecking ball is how a
-  // built-out city answers. Not a vac-coefficient hike.
-  const chronicShort = BUILT_CLASSES.some((k) => {
-    const pinned = (e.cityVac?.[k] ?? openingVac(k)) <= residenceVac(e, k) + 0.015;
-    return pinned && ((e.structTight?.[k] ?? 0) > 0.08 || (e.startOwed?.[k] ?? 0) > 0);
-  });
-  // ONE CANDIDATE A MONTH, which is what the comment above has always said.
-  // The skip used to be 0.85 — 15% of months, ~1.8 looks a year — so a
-  // thousand-building town replaced ~0.1%/yr against a ~0.5% real-world
-  // anchor and mean age climbed with the calendar. The roll is the same
-  // draw as before (RNG-NOTE: more months now enter the sample below).
-  // RETIRED (2026-10-09): the monthly skip. Teardowns were examined in 15% of
-  // months (5% skipped in a shortage) and at most one went ahead — a clock,
-  // not a decision. Measured over 4 worlds x 50 years: 29-43 of ~865 opening
-  // buildings rebuilt (~0.1%/yr against the ~0.5% this block cites), and mean
-  // building age 65 -> 99-107. (A parallel fix on main found the comparison
-  // had also run backwards — skipping 85-95% of months, most in a shortage —
-  // and measured Manhattan's floor area +42-60% by year 100 once it examined
-  // 85-95% of months.) Every month now looks at its sample, and every site
-  // whose replacement beats what is standing goes ahead, until the crews are
-  // spoken for. RNG-NOTE: one fewer draw per month on "dev".
-  void chronicShort;
-  // A REPLACEMENT IS BUILT BY THE SAME CREWS AS EVERYTHING ELSE.
-  //
-  // This path is 96% of all the square footage this city builds, and it broke
-  // ground without ever asking whether there was a contractor free. The quota
-  // below it does ask — `Math.max(0, capacity - live)` — so teardowns were
-  // spending the town's construction capacity from OUTSIDE the budget that was
-  // supposed to ration it. The quota was therefore clipped to zero most
-  // months by jobs it had no say over, which is why the vacancy gate on
-  // starts — the line market.ts calls "the real control" — was measurably
-  // inert: halving its gain produced byte-identical output over three seeds
-  // and fifty years, because the thing it controlled was already pinned at
-  // zero and the building was happening somewhere else.
-  //
-  // There is one crane pool in a town this size and every job queues in it.
-  // Measured over 6 seeds x 50 years, this line plus the order-book fix below:
-  // the share of stock under construction goes from a 0.0214 median with a
-  // 0.126 maximum to a 0.0185 median with a 0.064 maximum — i.e. onto the
-  // 0.018 the rest of the engine says this town builds at — the construction
-  // employment term stops sitting on its clamp (31.5% of months -> 5.5%), and
-  // starts stop being a relay pinned at hard zero (45.2% of months -> 12.7%).
-  // Office sd(log) of real effective rent moves 0.356 -> 0.263 with it, and
-  // retail 0.497 -> 0.259.
-  // No crew wall on teardowns (2026-10-12): busy trades price the job through
-  // the cost index (`heat`, market.ts), which the redevelopment test reads.
-  // How MANY go in a month is the order book's, the same rule as new starts:
-  // the floor ordered, in typical buildings, and at least one when called.
-  // As many as developers are looking — one teardown look for each developer in town, as
-  // the vacant-lot search reads; each still has to clear its own pro forma.
-  const crewRoom = Math.max(1, livingBuilderFirms(s).length);
-  // Score by DENSIFICATION SURPLUS, not land/building alone. A cash-flowing
-  // worn walk-up on a FAR-rich corner is the real redevelopment candidate in
-  // a shortage; the old land/built ratio only found husks, and century nulls
-  // rebuilt ~zero lots while jobs outran floors (ECONOMY.md §F #2 / CENTURY #6).
-  type TearCand = {
-    bbl: string;
-    rec: NonNullable<ReturnType<typeof resolveRec>>;
-    ratio: number;
-    score: number;
-    probeUse: DevUse;
-    probeLead: BuiltClass;
-  };
-  const pool: TearCand[] = [];
-  const sampleN = chronicShort ? 40 : 26;
-  // After rentable, the single highest-score lot is the one that least
-  // pencils: unused FAR is a bigger gross box, hard cost is on gross, income
-  // is on rentable. Underwriting only that lot is why L fell to ~0.04%/yr.
-  // The sample is the candidate set — underwrite them in score order and
-  // take the first whose replacement actually clears.
-  const scout = teardownScope(parcels, bbls);
-  for (let i = 0; i < sampleN; i++) {
-    const bbl = scout[Math.floor(rng(s, "starts") * scout.length)];
-    const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
-    if (s.holdings[bbl] || s.developments[bbl]) continue;        // never yours
-    if (s.cityGroundLeases?.[bbl]) continue;                     // leased fee sold off-book — lessee still controls
-    if (s.landmarks?.[bbl] !== undefined) continue;              // and never a landmark
-    if (isCivicLand(s, bbl)) continue;                           // nor the city's (a park, a station, an HOA's common)
-    if ((s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
-    if (ownerOf(s, bbl)) continue;                               // named firm path is startOwnJob
-    // NO BIRTHDAY AND NO GRADE TEST (2026-10-09). `age < 45` and "worn or
-    // worse" were rules standing where a price belongs: a young or good
-    // building is spared because what it is worth AS IT STANDS — the
-    // opportunity cost the underwriting below now charges — is more than any
-    // replacement can earn over its cost. That is the teardown test, and it
-    // already says no to a sound building without being told to.
-    const cond = gradeOf(s, rec);
-    const land = landValue(rec, e);
-    const built = Math.max(1, assetValue(rec, e, cond));
-    const ratio = land / built;
-    const probeUse = useForZone(rec.zoneDist ?? "C", rec.demandScore, rng(s, "starts"), e);
-    const probeLead = dominantOf(devMix(probeUse));
-    const infill = cityInfillCap(s, parcels, rec, probeLead);
-    const targetSf = Math.max(3000, Math.round(rec.lotArea * cityCoverage(probeUse) * infill));
-    const densify = targetSf / Math.max(1, rec.bldgArea);
-    const st = e.structTight?.[probeLead] ?? 0;
-    const condW = cond === "obsolete" ? 1.35 : cond === "worn" ? 1.15 : 1.0;
-    // Land/built still matters (option value of dirt), but unused legal FAR
-    // under a chronic short is the densify pressure the century was missing.
-    // Structural manufacturing exit is NOT scored here — boosting soft sheds
-    // into this sample wasted densify months on fringe sites whose MF/office
-    // replacement does not pencil (measured: office pin and structTight
-    // regressed). Surplus empty sheds clear via tickIndustrialExit instead.
-    const score = (0.35 + Math.max(0, ratio)) * densify * condW * (1 + 2.2 * st);
-    if (!pool.some((p) => p.bbl === bbl)) pool.push({ bbl, rec, ratio, score, probeUse, probeLead });
-  }
-  if (!pool.length) return;
-  pool.sort((a, b) => b.score - a.score);
-  // RNG-NOTE: one shared stream for the month, not one per candidate. The
-  // second useForZone (a second answer for the same site) is gone — the
-  // programme is the probe already drawn in the sample. inKind / share /
-  // duration draws stay at one each, as before.
-  const teardownRoll = rng(s, "starts");
-  rng(s, "starts");   // was the in-kind roll (dead: replacementSearch picks the use); drawn so the stream is unchanged
-  const shareJitter = rng(s, "starts");
-  const formerBuildRoll = rng(s, "starts");
-  const formerDemoRoll = rng(s, "starts");
-  void formerBuildRoll; void formerDemoRoll;
-
-  // WHAT WOULD GO UP HERE IS DECIDED BEFORE THE BUILDING COMES DOWN, because
-  // the only question that licenses a teardown is whether the REPLACEMENT
-  // pencils, and that is a question about the replacement's class.
-  //
-  // This read `devPencils(e)` — and the signature is `devPencils(e, k =
-  // "office")`, so the whole city's wrecking ball was gated on office
-  // economics by an accident of a default argument. A glut in one class
-  // therefore froze the recycling of every other, which is the wire running
-  // backwards: a glut should raise the pressure to clear obsolete space, not
-  // switch off the only mechanism that can clear it. Measured by decade over
-  // five seeds, teardowns tracked office pencilling and nothing else —
-  //
-  //   teardowns          66.2  24.6  37.8  66.6  12.2
-  //   devPencils(office)  1.22  0.48  0.72  1.38  0.22
-  //
-  // — while industrial demand fell to 0.62x with its stock sitting at 1.04x,
-  // untouched, because office happened to be soft at the time.
-  const yr0 = START_YEAR + Math.floor(s.month / 12);
-
-  const chosen: {
-    rec: TearCand["rec"]; ratio: number; bbl: string; oldSf: number;
-    nextUse: DevUse; lead: BuiltClass; nsf: number; nfl: number;
-    opportunityCost: number; plan: DevPlan; ltc: number; kids: string[];
-  }[] = [];
-  // Lots spoken for this pass: a site, or a neighbour folded into one.
-  const taken = new Set<string>();
-
-  let examinedRedev = 0;
-  for (const cand of pool) {
-    const rec = cand.rec;
-    let nextUse = cand.probeUse;
-    let lead = cand.probeLead;
-    const bbl = rec.bbl;
-    // (tickTeardowns runs twice in a short month: a lot the first pass folded
-    // or broke ground on is no longer a candidate of its own)
-    if (s.merged?.[bbl] || (s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
-    const oldSf = rec.bldgArea;
-    const cls = rec.class;
-    // (An in-kind coin stood here — min(0.92, 0.70 + structTight x 1.2) to
-    // keep the standing class — and replacementSearch below overwrote its
-    // answer every time: it was dead, and the rail audit read it as a rail at
-    // its bound in 44.8% of calls. The search prices every use and keeps the
-    // one that pays.)
-    const stood = gradeOf(s, rec);
-    const stoodAge = START_YEAR + Math.floor(s.month / 12) - (rec.yearBuilt || 1900);
-    // US commercial economic life is 50–60 years (IRS depreciation is 39;
-    // appraisers and BOMA use the longer life). Anonymous fabric never
-    // starts obsolete, so "worn and 70" left the wrecking ball waiting on
-    // a grade that nobody can earn. Sixty is the birthday, not a volume dial.
-    // The order book and the age rule no longer gate this: a replacement that
-    // beats the standing building's value is worth building whether or not
-    // the space market has filed an order for it, and one that does not is
-    // not, at any age. Vacancy reaches it through rent, exit cap and lease-up.
-    void stood; void stoodAge;
-
-    // NOBODY DEMOLISHES A BUILDING AND LEAVES A HOLE.
-    //
-    // A wrecking ball is the first line item of a development budget, not an end
-    // in itself: you clear a site BECAUSE you have a project, financing and a
-    // contractor, and the hoarding goes up the same season. This used to clear
-    // the lot and trust that "the existing city and street builders will find it
-    // like any other site" — and measured over 50 years with no player, they did
-    // not. The city tore down 343 buildings and delivered 115, and the standing
-    // stock fell from 1,030 to 802. That is not a city recycling itself, it is a
-    // city being quietly dismantled.
-    //
-    // So the teardown IS the groundbreaking. The replacement is sized off the
-    // envelope the site can now reach rather than off what stood here — which is
-    // the entire reason the old building came down — and it is bound by the same
-    // cornice datum and per-use floor caps every other city job respects, so a
-    // three-storey town does not sprout a tower on one cleared lot.
-    void farMaxFor;
-    // HOW MUCH BIGGER IS A MARKET QUESTION. An unconditional 45-80% of the
-    // envelope once grew the city's floor area ~50% in fifty years whatever
-    // the vacancy (office rent at year 50 anywhere from $34 to $505 across
-    // seven seeds). A share read off vacancy replaced it; the replacement
-    // below answers the same question through the pro forma itself, which
-    // prices a glut in effective rent and lease-up, so a building into slack
-    // does not clear.
-    // THE REPLACEMENT IS THE BEST BUILDING THE SITE WILL TAKE (2026-10-10),
-    // not a use rolled off the zoning table's programme mix and sized as a
-    // share of the envelope. A redeveloper asks what pays most here — every
-    // use the zoning hosts, at every height on the shared ladder that adds at
-    // least 8% to what stands — and builds that, if anything clears.
-    //
-    // Measured on a 100-year Frontier town over its first 50 years: 6,897
-    // replacement plans examined, 2 approved, the rejected ones at a median
-    // hurdle of 0.43 — while vacant lots in the same ring cleared at 1.6-2.8
-    // on free land. The rolled use was often a class in glut and the share-
-    // of-envelope height was rarely the one that pays, so the two-storey
-    // fabric around the towers (141-168 buildings in the ring 300-450 m out,
-    // on land at $1,700-15,000/sf) stood for a century. Ten candidates a
-    // pass, in the order of the teardown score above.
-    void examinedRedev;
-    const opportunityCost = redevelopmentBasis(rec, e, gradeOf(s, rec));
-    // THE SAME DEVELOPERS AS ON VACANT DIRT (2026-10-12): each candidate is
-    // looked at by one shop drawn from the same population (`drawDeveloper`),
-    // on its own spec, leverage, outlook and bar. A built-out city grows
-    // through this path, so it cannot answer to one fixed hurdle while the
-    // vacant lots answer to the whole spread of appetites.
-    const rdev = drawDeveloper(s);
-    if (demandIdx(rec.demandScore) < rdev.minDemand) continue;
-    let bestU: ReturnType<typeof underwriteDevelopment> = null;
-    let bestH = -Infinity;
-    let bestKids: string[] = [];
-    let bestOc = opportunityCost;
-    // THE BUILDING NEXT DOOR TOO (owner, Oct 2026: rivals assemble lots). Where
-    // building pays, the neighbours are buildings: a real core tower stands on
-    // three or four old walk-ups bought together and cleared at once. A firm
-    // prices the site alone and the site with the cheap old fabric next door —
-    // each neighbour at what it is worth standing, with the holdout premium
-    // and its own demolition — and builds whichever pays more.
-    // Priced only when the lot alone comes close: measured, folding in the
-    // neighbours lifts a scheme's return by about 2% at the median and 7% at
-    // the 90th percentile, so a lot that misses by more than ASSEMBLY_NEAR does
-    // not get there by growing.
-    let nearH = 0;
-    for (const assemble of s.builderFirms ? [false, true] : [false]) {
-    const kids = assemble ? (nearH >= ASSEMBLY_NEAR ? teardownKids(s, parcels, adjacency, bbl, rec, opportunityCost, taken) : []) : [];
-    if (assemble && !kids.length) break;
-    const before = s.merged;
-    let oc = opportunityCost;
-    let oldAll = oldSf;
-    if (kids.length) {
-      for (const kk of kids) {
-        const kr = resolveRec(parcels, s, kk)!;
-        oc += (1 + ASSEMBLY_PREMIUM) * redevelopmentBasis(kr, e, gradeOf(s, kr)) + (kr.class !== "land" && kr.bldgArea > 0 ? demolitionCost(kr, s) : 0);
-        if (kr.class === cls) oldAll += kr.bldgArea;
-      }
-      oc = Math.round(oc + (45_000 + 30_000 * (kids.length + 1)) * e.costIdx);
-      s.merged = { ...(before ?? {}) };
-      for (const kk of kids) s.merged[kk] = bbl;
-      mergedTouched();
-    }
-    const site = kids.length ? resolveRec(parcels, s, bbl)! : rec;
-    const found = replacementSearch(s, parcels, bbl, rec, site, cls, oldAll, oc, rdev, null);
-    if (!kids.length) nearH = Math.max(nearH, found.maxH);
-    if (found.best && (!bestU || found.best.h > bestH)) { bestU = found.best.u; bestH = found.best.h; nextUse = found.best.use; lead = found.best.use; bestKids = kids; bestOc = oc; }
-    s.merged = before;
-    }
-    if (!bestU) continue;
-    taken.add(bbl);
-    for (const kk of bestKids) taken.add(kk);
-    void teardownRoll; void shareJitter; void stood; void stoodAge;
-    const plan = bestU.plan;
-    const nsf = plan.sf;
-    const nfl = plan.floors;
-    chosen.push({
-      rec, ratio: cand.ratio, bbl, oldSf, nextUse, lead, nsf, nfl,
-      opportunityCost: bestOc, plan, ltc: rdev.ltc, kids: bestKids,
-    });
-    if (chosen.length >= crewRoom) break;
-  }
-  for (const pick of chosen) {
-  const { rec, ratio, bbl, oldSf, nextUse, lead, nsf, nfl, opportunityCost, plan, kids } = pick;
-  // THE PICKS WERE MADE BEFORE ANY OF THEM RAN. One month chose 1000740001
-  // as a teardown of its own AND 1000740002 with 1000740001 folded into its
-  // site; both went ahead, and an eight-storey office was built on a lot of
-  // zero square feet (city-accept M, plan 14, seed 0, month 88). A pick whose
-  // lot, or any lot it would fold in, an earlier pick has since built on or
-  // folded is dropped.
-  const gone = (b: string) => !!s.merged?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b);
-  if (gone(bbl) || kids.some(gone)) continue;
-  const yr = yr0;
-  const tprog = plan.mix;
-  const months = plan.months;
-
-  // With the town's builders as firms, a teardown is a firm's scheme: one of
-  // the builders takes the site (or the street does) before anything comes
-  // down, and if nobody named can carry it the building stands.
-  // A redevelopment needs a balance sheet: it goes to the builder with the
-  // most free cash, not to whichever shop happened to be looking.
-  let teardownFirm: Rival | null = null;
-  // The neighbours are folded in before the claim, so the firm takes title to
-  // the whole site; if nobody can carry it, they come back out untouched.
-  const mergedBefore = s.merged;
-  const kidRecs = kids.map((kk) => resolveRec(parcels, s, kk)!);
-  if (kids.length) {
-    s.merged = { ...(mergedBefore ?? {}) };
-    for (const kk of kids) s.merged[kk] = bbl;
-    mergedTouched();
-  }
-  {
-    // NO CONTEST AND NO ANONYMOUS BUILDER (step 7 PR 7.13): the builders in
-    // order of free cash, the first whose balance sheet carries it (claimJob
-    // with that firm alone). Step 7 PR 7.14 makes the teardown a firm's own
-    // redevelopment plan.
-    const order = livingBuilderFirms(s).map((r) => ({ r, c: freeCash(s, parcels, r) })).sort((a, b) => b.c - a.c);
-    (s.cityJobs ??= []).push({ bbl, use: nextUse, sf: nsf, floors: nfl, startM: s.month, deliverM: s.month + months, mix: tprog, spec: plan.spec });
-    const held = { pool: false };
-    for (const { r } of order) {
-      teardownFirm = claimJob(s, parcels, bbl, nextUse as DevUse, nsf, nfl, s.month + months, false, plan, r, held);
-      if (teardownFirm) break;
-    }
-    if (!teardownFirm) { s.cityJobs = s.cityJobs.filter((j) => !(j.bbl === bbl && j.startM === s.month)); s.merged = mergedBefore; if (held.pool) poolHeld(s); continue; }
-  }
-  // ...and what stood on them comes down with the rest.
-  if (teardownFirm) for (let i = 0; i < kids.length; i++) {
-    const kr = kidRecs[i];
-    if (kr.class === "land" || !(kr.bldgArea > 0)) continue;
-    s.built[kids[i]] = { class: "land" as unknown as BuiltClass, bldgArea: 0, floors: 0, yearBuilt: 0 };
-    if ((CITY_STOCK as Record<string, number>)[kr.class] !== undefined) retireStock(e, kr);
-    s.demolished = (s.demolished ?? 0) + 1;
-    recordPropertyEvent(s, kids[i], {
-      kind: "demolished", sf: kr.bldgArea, use: kr.class as BuiltClass,
-      outcome: `${kr.yearBuilt || "Older"} building bought by ${teardownFirm.name} and cleared, with ${rec.address}, for one ${nextUse} site`,
-    });
-  }
-
-  // Off the record and off the stock only AFTER the replacement is funded.
-  s.built[bbl] = { class: "land" as unknown as BuiltClass, bldgArea: 0, floors: 0, yearBuilt: 0 };
-  const stoodAs = rec.class !== "land" ? (rec.class as BuiltClass) : null;
-  if (stoodAs && (CITY_STOCK as Record<string, number>)[stoodAs] !== undefined) retireStock(e, rec);
-  s.demolished = (s.demolished ?? 0) + 1;
-  recordPropertyEvent(s, bbl, {
-    kind: "demolished",
-    sf: oldSf,
-    use: stoodAs ?? undefined,
-    outcome: `${rec.yearBuilt || "Older"} building cleared for ${nextUse}`,
-  });
-
-  recordPropertyEvent(s, bbl, {
-    kind: "build-start",
-    use: nextUse,
-    sf: nsf,
-    floors: nfl,
-    party: teardownFirm.name,
-  });
-  // ...and the one delivery queue carries that same programme, whole.
-  const teardownProgramme = programmeSf(rentableFromSpec(nsf, nfl), tprog);
-  queueSupplyProject(s, {
-    bbl,
-    source: "teardown",
-    deliverM: s.month + months,
-    sfByUse: teardownProgramme,
-  });
-  // Public the day the wrecking ball swings: the next look this month sees it.
-  syncSupplyViews(e, true);
-
-  {
-    // A COIN FLIP IS NOT A RELEVANCE TEST, AND IT WAS STANDING IN FOR ONE.
-    //
-    // This read `rng(s, "dev") < 0.30`: file three teardowns in ten, chosen at random.
-    // That number is not a fact about the world — it is a volume dial, put here
-    // so the paper would not overflow, and it throttles the SIGNAL at exactly
-    // the same rate as the noise. The city tears down about 6.4 buildings a
-    // year and this printed a random 1.9 of them, which made it the single
-    // loudest line on the tape while still managing to miss two thirds of the
-    // demolitions on the player's own street.
-    //
-    // Every teardown is recorded now — the tape gets MORE complete, not less —
-    // and it interrupts only when the wrecking ball is on a block the player
-    // owns something on. Block, not district: the city has four districts, so
-    // "somewhere in your district" is true of half the parcels in town and gets
-    // truer as the player grows, which is why the paper was noisiest for the
-    // busiest players. A block is about 3% of the city and is what a person
-    // means by "near me".
-    const yoursHere = Object.keys(s.holdings).some((b) => parcels[b]?.block === rec.block);
-    const densifyX = nsf / Math.max(1, oldSf);
-    const why = densifyX >= 1.25
-      ? `${(densifyX).toFixed(1)}x densification, ${lead} shortage`
-      : ratio >= 0.85
-        ? `land worth ${ratio.toFixed(1)}x the building`
-        : `replacement clears hurdle after $${(opportunityCost / 1e6).toFixed(1)}M for the existing building`;
-    const yoursNext = kids.some((kk) => Object.keys(s.holdings).some((b) => parcels[b]?.block === parcels[kk]?.block));
-    s.news.unshift({
-      q: s.month, kind: yoursHere || yoursNext ? "event" : "info",
-      text: kids.length && teardownFirm
-        ? `${teardownFirm.name} bought ${rec.address} and ${kids.length} adjacent lot${kids.length > 1 ? "s" : ""}; clearing for one building. `
-          + `${(nsf / 1000).toFixed(0)}k sf of ${nextUse}, ${nfl} floors, opening ${monthLabel(s.month + months)}.`
-        : `Teardown · ${rec.address} (built ${rec.yearBuilt}): ${why}. `
-          + `${(nsf / 1000).toFixed(0)}k sf of ${nextUse} replaces it, opening ${monthLabel(s.month + months)}.`,
-    });
-  }
-  void yr;
-  }
 }
 
 /**
@@ -5096,17 +4709,12 @@ export function tickCityGrowth(
   tickIndustrialExit(s, parcels, bbls);
   tickSurplusExit(s, parcels, bbls);
   retireOffMapSurplus(s, parcels, bbls);
-  tickTeardowns(s, parcels, bbls, adjacency);
-  // Extra densify passes when the book is pinned short — one wrecking ball a
-  // month cannot catch a multi-decade capacity shortfall.
-  {
-    const e2 = s.econ;
-    const bookShort = BUILT_CLASSES.some((k) => classPinnedOwed(e2, k, 0.015));
-    const shortOf = (th: number) => BUILT_CLASSES.some((k) => (e2.structTight?.[k] ?? 0) > th
-      && (e2.cityVac?.[k] ?? openingVac(k)) <= residenceVac(e2, k) + 0.015);
-    if (bookShort || shortOf(0.08)) tickTeardowns(s, parcels, bbls, adjacency);
-    if (shortOf(0.16)) tickTeardowns(s, parcels, bbls, adjacency);
-  }
+  // A TEARDOWN IS A FIRM'S REDEVELOPMENT PLAN (step 7 PR 7.14): a standing
+  // building a builder's review finds worth more cleared goes under contract
+  // with its holder, stands until the plan's start, and comes down then
+  // (firmDevReview, breakCommittedPlans). The street's teardown desk — its
+  // drawn sample, probe use, score, crew room and the richest builder's claim —
+  // and the extra passes in a shortage are gone.
 
   // ---- deliveries first: today's opening was somebody's decision years ago --
   const still: NonNullable<GameState["cityJobs"]> = [];
@@ -5276,27 +4884,6 @@ export function tickCityGrowth(
  * (`projectCostMult`) and each lot its own land price; and each of the
  * developers there are in town, each looking once a month.
  */
-/**
- * ASSEMBLE BEFORE YOU BUILD (owner, Oct 2026: "I definitely do want rivals to
- * have the ability to assemble lots"). The builder firms buy the empty lots
- * next to a site they like and put up one building on the lot. Most real
- * mid-block towers stand on three or four old house lots bought together.
- *
- * The neighbours are empty dirt nobody holds: a lot with a building, an owner,
- * a job, a plan, or a civic use on it is not for sale as part of a site. At
- * most three are taken, the ones the parcel graph lists first.
- */
-function assemblyKids(s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, bbl: string): string[] {
-  if (!adjacency) return [];
-  const parents = new Set(Object.values(s.merged ?? {}));
-  const out: string[] = [];
-  for (const n of adjacency[bbl] ?? []) {
-    if (out.length >= ASSEMBLY_MAX_KIDS) break;
-    if (n === bbl || out.includes(n) || !assemblyFree(s, parcels, n) || parents.has(n)) continue;
-    out.push(n);
-  }
-  return out;
-}
 /** Empty dirt nobody holds, plans or builds on: a lot a builder can buy into a site. */
 function assemblyFree(s: GameState, parcels: ParcelTable, bbl: string): boolean {
   if (s.merged?.[bbl] || s.holdings[bbl] || s.developments[bbl] || ownerOf(s, bbl) || isCivicLand(s, bbl)) return false;
@@ -5306,64 +4893,33 @@ function assemblyFree(s: GameState, parcels: ParcelTable, bbl: string): boolean 
   const rec = resolveRec(parcels, s, bbl);
   return !!rec && rec.class === "land" && rec.lotArea > 0;
 }
-/**
- * THE OLD FABRIC NEXT DOOR A REDEVELOPER WOULD BUY WITH THE SITE: unowned
- * lots (the street's, not a firm's or yours), not landmarked, ground-leased,
- * listed or under a crane, and no dearer to clear per foot of dirt than the
- * site itself — a walk-up beside a walk-up, not the tower beside it. At most
- * three.
- */
-function teardownKids(
-  s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null,
-  bbl: string, rec: NonNullable<ReturnType<typeof resolveRec>>, siteCost: number, taken: Set<string>,
-): string[] {
-  if (!adjacency) return [];
-  const parents = new Set(Object.values(s.merged ?? {}));
-  const listed = new Set(s.listings.map((l) => l.bbl));
-  const perSf = siteCost / Math.max(1, rec.lotArea);
-  const out: string[] = [];
-  for (const n of adjacency[bbl] ?? []) {
-    if (out.length >= ASSEMBLY_MAX_KIDS) break;
-    if (n === bbl || out.includes(n) || taken.has(n) || parents.has(n) || listed.has(n)) continue;
-    if (s.merged?.[n] || s.holdings[n] || s.developments[n] || ownerOf(s, n) || isCivicLand(s, n)) continue;
-    if (s.landmarks?.[n] !== undefined || s.cityGroundLeases?.[n]) continue;
-    if ((s.cityJobs ?? []).some((j) => j.bbl === n) || (s.cityPlans ?? []).some((p) => p.bbl === n || p.assemble?.includes(n))) continue;
-    const kr = resolveRec(parcels, s, n);
-    if (!kr || !(kr.lotArea > 0)) continue;
-    const standing = kr.class === "land" ? ownerAskPsf(kr, s.econ) * kr.lotArea : redevelopmentBasis(kr, s.econ, gradeOf(s, kr));
-    if (standing / kr.lotArea > perSf) continue;
-    out.push(n);
-  }
-  return out;
-}
 
 /**
  * WHAT AN ASSEMBLED SITE COSTS, AND FOLDS THE LOTS IN (the caller puts
- * `s.merged` back). Each owner asks what their own lot is worth alone; the
- * neighbours add a holdout premium on top; then the filing. Whatever the
- * bigger site is worth beyond that (the plottage: one core, one plate, a
- * taller frame) is the builder's to earn, and the pro forma decides whether
- * there is any.
+ * `s.merged` back). The site's own owner asks what its lot is worth alone;
+ * each neighbour is priced at what its holder is expected to take
+ * (`expectedHolderPrice`, the price devScheme's assembly test charged: the
+ * better of its income as it stands and its own residual, until step 5's
+ * holders' floors are live); then the filing, the same survey, title and
+ * counsel the player pays (actions.ts mergeCost). Whatever the bigger site is
+ * worth beyond that (the plottage) is the builder's to earn.
  *
- * The premium is there because the last owners on a block know what a builder
- * is doing. Studies of urban assemblages put it at 10-40% over the lots'
- * separate value (Brooks & Lutz 2016; the holdout literature). One fifth is a
- * stated shape parameter, not a fitted one. The filing is the same survey,
- * title and counsel the player pays (actions.ts mergeCost).
+ * Step 7 PR 7.14 removed the holdout premium (ASSEMBLY_PREMIUM, a fifth on
+ * the neighbours' asks [K]): a holder's price is its own floor, and what the
+ * last owners on a block know is in it once the floors price the builder's
+ * scheme — not a constant on top. ASSEMBLY_MAX_KIDS and ASSEMBLY_NEAR went
+ * with the shop's look that read them: a neighbour joins a firm's scheme
+ * while its marginal surplus is positive (devScheme).
  */
 export function assembledLandBasis(s: GameState, parcels: ParcelTable, bbl: string, kids: string[]): number {
-  const ask = (b: string) => { const r = resolveRec(parcels, s, b)!; return ownerAskPsf(r, s.econ) * r.lotArea; };
-  const kidsAsk = kids.reduce((a, k) => a + ask(k), 0);
-  const total = ask(bbl) + (1 + ASSEMBLY_PREMIUM) * kidsAsk + (45_000 + 30_000 * (kids.length + 1)) * s.econ.costIdx;
+  const own = resolveRec(parcels, s, bbl)!;
+  const kidsPrice = kids.reduce((a, k) => a + expectedHolderPrice(s, resolveRec(parcels, s, k)!), 0);
+  const total = ownerAskPsf(own, s.econ) * own.lotArea + kidsPrice + (45_000 + 30_000 * (kids.length + 1)) * s.econ.costIdx;
   s.merged = { ...(s.merged ?? {}) };
   for (const k of kids) s.merged[k] = bbl;
   mergedTouched();
   return Math.round(total);
 }
-const ASSEMBLY_MAX_KIDS = 3;
-/** How close the lot alone must come to its bar before the assembled site is priced. */
-const ASSEMBLY_NEAR = 0.9;
-const ASSEMBLY_PREMIUM = 0.2;
 
 /**
  * THE FIRM'S DEVELOPMENT REVIEW (step 7 PR 7.10, design D1-D5): what replaced
@@ -5414,39 +4970,54 @@ function firmDevReview(
   const planAt = new Map((s.cityPlans ?? []).map((p) => [p.bbl, p] as const));
   const seen = new Set<string>();
   const sites: string[] = [];
+  const scope = teardownSet(parcels, bbls);
+  const standing = new Set<string>();
   const screen = (bbl: string): boolean => {
     if (seen.has(bbl)) return false;
     seen.add(bbl);
-    const over = s.built[bbl] as { class?: string } | undefined;
-    if (s.holdings[bbl] || (over && over.class !== "land") || s.developments[bbl]) return false;
+    if (s.holdings[bbl] || s.developments[bbl]) return false;
     if (parcels[bbl]?.homeLot || jobAt.has(bbl) || s.merged?.[bbl]) return false;
     const filed = planAt.get(bbl);
     // a rival's proposal this month is still open to a higher limit (7.12); any other is under contract
     if (filed && !(filed.firmId && filed.firmId !== r.id && filed.decidedM === s.month && filed.contract)) return false;
     if (isCivicLand(s, bbl) || ownerOf(s, bbl)) return false;
     const rec = resolveRec(parcels, s, bbl);
-    return !!rec && rec.class === "land" && rec.lotArea >= 1500 && !rec.homeLot;
+    if (!rec || rec.homeLot) return false;
+    if (rec.class === "land" || !(rec.bldgArea > 0)) return rec.lotArea >= 1500;
+    // A STANDING BUILDING (step 7 PR 7.14): in the teardown scope, its holder
+    // on record to sign with, not ground-leased or landmarked, and worth more
+    // cleared than as it stands (worthClearing)
+    if (!scope.has(bbl) || s.streetDeedHolder?.[bbl] === undefined) return false;
+    if (s.cityGroundLeases?.[bbl] || s.landmarks?.[bbl] !== undefined) return false;
+    if (!worthClearing(s, rec)) return false;
+    standing.add(bbl);
+    return true;
   };
-  // passive leads: the vacant lots next to its own
+  // passive leads: the lots next to its own, vacant or worth clearing
   if (adjacency) for (const own of r.bbls) for (const n of adjacency[own] ?? []) if (screen(n)) sites.push(n);
   // its canvass: L_dev doors over the districts it knows
   for (const bbl of canvass(s, parcels, bbls, r, team.L)) if (screen(bbl)) sites.push(bbl);
   if (!sites.length) return;
   type Cand = { bbl: string; rec: ParcelRecord; use: DevUse; floors: number; plate: number; product?: ProductKey; kids: string[];
-    land: number; limit: number; plan: DevPlan; deal: JvDeal; eq: number; surplus: number; contest?: NonNullable<GameState["cityPlans"]>[number] };
+    land: number; limit: number; plan: DevPlan; deal: JvDeal; eq: number; surplus: number; redev: boolean; contest?: NonNullable<GameState["cityPlans"]>[number] };
   const cands: Cand[] = [];
   const spec = r.builderProf?.spec ?? 0.5;
   const lone = buildsWithoutBank(s, r);
   for (const bbl of sites) {
     const rec = resolveRec(parcels, s, bbl)!;
-    const ds = devScheme(s, r, rec, { parcels, adjacency });
+    const redev = standing.has(bbl);
+    const ds = devScheme(s, r, rec, redev ? undefined : { parcels, adjacency });
     if (!ds) continue;
     const filed = planAt.get(bbl);
     const contest = filed && filed.firmId !== r.id ? filed : undefined;
     const kids = contest ? [] : ds.kids.map((k) => k.bbl);
     const before = s.merged;
     try {
-      const landOv = kids.length ? assembledLandBasis(s, parcels, bbl, kids) : undefined;
+      // a standing building is bought at what its holder is expected to take
+      // (dev.ts expectedHolderPrice: its income as it stands or its own
+      // residual net of the wreck, until step 5's floors are live); the plan's
+      // costs carry the demolition (planDevelopment's demo)
+      const landOv = redev ? expectedHolderPrice(s, rec) : kids.length ? assembledLandBasis(s, parcels, bbl, kids) : undefined;
       const site = kids.length ? resolveRec(parcels, s, bbl)! : rec;
       const use: DevUse = ds.use === "retail" && retailWantsMixed(site) ? "mixed" : ds.use;
       const lead = dominantOf(devMix(use));
@@ -5456,7 +5027,8 @@ function firmDevReview(
       if (!u) continue;
       // B: its residual for the ground it would assemble; P: the holders' prices today
       // (assembled: the merged site's worth against every lot's price in the basis)
-      const B = kids.length || !ds.kids.length ? ds.start : ownSiteOnly(s, r, rec) ?? ds.start;
+      // (a standing building: the scheme on the cleared site, less taking it down)
+      const B = redev ? ds.start - demolitionCost(rec, s) : kids.length || !ds.kids.length ? ds.start : ownSiteOnly(s, r, rec) ?? ds.start;
       const land = u.plan.landBasis;
       if (!(B - land >= 0)) continue;
       notePencil(s, r, bbl);
@@ -5465,7 +5037,7 @@ function firmDevReview(
       const deal = dealPartners(s, r, u.plan.equity, dealPitch(u.plan));
       const eq = u.plan.equity * deal.g;
       if (contest && !(B > (contest.contract?.limit ?? Infinity))) { raiseContract(s, contest, B); continue; }
-      cands.push({ bbl, rec, use, floors: ds.floors, plate, ...(ds.product ? { product: ds.product } : {}), kids, land, limit: B, plan: u.plan, deal, eq, surplus: B - land, ...(contest ? { contest } : {}) });
+      cands.push({ bbl, rec, use, floors: ds.floors, plate, ...(ds.product ? { product: ds.product } : {}), kids, land, limit: B, plan: u.plan, deal, eq, surplus: B - land, redev, ...(contest ? { contest } : {}) });
     } finally { s.merged = before; }
   }
   if (!cands.length) return;
@@ -5479,7 +5051,7 @@ function firmDevReview(
       noteOpening(s, c.bbl, c.plan.basisTotal, c.plan.ltc);
       continue;
     }
-    if (commitPlan(s, r, { bbl: c.bbl, rec: c.rec, use: c.use, floors: c.floors, plate: c.plate, spec, ltc: c.plan.ltc, kids: c.kids, land: c.land, limit: c.limit, sf: c.plan.sf * (c.plan.mix?.[dominantOf(devMix(c.use))] ?? 1), contest: c.contest }, r)) {
+    if (commitPlan(s, r, { bbl: c.bbl, rec: c.rec, use: c.use, floors: c.floors, plate: c.plate, spec, ltc: c.plan.ltc, kids: c.kids, land: c.land, limit: c.limit, sf: c.plan.sf * (c.plan.mix?.[dominantOf(devMix(c.use))] ?? 1), contest: c.contest, redev: c.redev }, r)) {
       deployable -= c.eq;
     }
   }
@@ -5538,7 +5110,7 @@ function canvass(s: GameState, parcels: ParcelTable, bbls: string[], r: Rival, n
 function commitPlan(
   s: GameState, firm: Rival | undefined,
   b: { bbl: string; rec: ParcelRecord; use: DevUse; floors: number; plate: number; spec: number; ltc: number; kids: string[]; land: number; limit: number; sf: number;
-    contest?: NonNullable<GameState["cityPlans"]>[number] },
+    contest?: NonNullable<GameState["cityPlans"]>[number]; redev?: boolean },
   owner: Rival, ago = 0, quiet = false, booked = true,
 ): boolean {
   const lead = dominantOf(devMix(b.use));
@@ -5565,6 +5137,7 @@ function commitPlan(
     bbl: b.bbl, use: b.use, floors: b.floors, plate: b.plate, spec: b.spec, ltc: b.ltc,
     decidedM: s.month - ago, breakM: s.month - ago + PLAN_LEAD_M[lead], firmId: owner.id,
     ...(b.kids.length ? { assemble: b.kids } : {}),
+    ...(b.redev ? { redev: true } : {}),
     ...(contract ? { contract } : {}),
     lead, sf: Math.round(b.sf),
   });
@@ -5630,10 +5203,9 @@ function developerLook(
     // prices both on the same pro forma; the assembled one carries the
     // neighbours' asks with the holdout premium and the filing on top, and
     // wins only when the bigger plate pays for them.
-    let nearV = 0;
-    for (const assemble of [false]) {
-    const kids = assemble ? (nearV >= ASSEMBLY_NEAR ? assemblyKids(s, parcels, adjacency, bbl) : []) : [];
-    if (assemble && !kids.length) break;
+    {
+    // (the lot alone: assembly is a firm's plan, priced in its review — plans.ts devScheme)
+    const kids: string[] = [];
     const before = s.merged;
     const landOv = kids.length ? assembledLandBasis(s, parcels, bbl, kids) : undefined;
     const site = kids.length ? resolveRec(parcels, s, bbl)! : rec;
@@ -5700,7 +5272,6 @@ function developerLook(
         // ...but only on a scheme that already clears its spread on today's
         // rent, whatever it believes about tomorrow's.
         const v = developerVerdict(s, u.plan, lead, dev, undefined, stretch);
-        if (!kids.length) nearV = Math.max(nearV, v.vc / (1 + (spreadFloor(dev) - 1) * stretch));
         if (!v.floorOk) continue;
         // ...and only what its own money can carry its share of.
         const coInvest = builderCoInvest(u.plan.basisTotal, ltcHere);
@@ -6067,7 +5638,8 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
     if (p.firmId && (!firm || firm.failedM !== undefined || firm.retiredM !== undefined)) { walked(p); continue; }
     if (s.month < p.breakM) { keep.push(p); continue; }
     const c = p.contract;
-    if (s.holdings[p.bbl] || (s.built[p.bbl]?.bldgArea ?? 0) > 0 || s.developments[p.bbl] || (s.cityJobs ?? []).some((j) => j.bbl === p.bbl) || ownerOf(s, p.bbl)) {
+    // (a building bought to clear stands until now: it is the plan, not a sign the lot went elsewhere)
+    if (s.holdings[p.bbl] || (!p.redev && (s.built[p.bbl]?.bldgArea ?? 0) > 0) || s.developments[p.bbl] || (s.cityJobs ?? []).some((j) => j.bbl === p.bbl) || ownerOf(s, p.bbl)) {
       // The holder sold a lot it had under contract: it hands the deposit back.
       if (firm && c?.holder && c.deposit) depositLeg(s, firm, c.holder, -c.deposit);
       walked(p); continue;
@@ -6080,13 +5652,16 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
     const landOv = kids.length ? assembledLandBasis(s, parcels, p.bbl, kids) : undefined;
     const rec = resolveRec(parcels, s, p.bbl);
     const fail = () => { s.merged = before; walked(p); };
-    if (!rec || rec.class !== "land") { fail(); continue; }
+    if (!rec || (!p.redev && rec.class !== "land")) { fail(); continue; }
+    const standing = !!p.redev && rec.class !== "land" && rec.bldgArea > 0;
     const use = p.use as DevUse;
     const lead = p.lead ?? dominantOf(devMix(use));
-    const uNow = underwriteDevelopment(s, parcels, p.bbl, use, p.floors, p.plate, landOv, p.spec, p.ltc);
+    // a standing building is priced at what its holder would take today
+    const uNow = underwriteDevelopment(s, parcels, p.bbl, use, p.floors, p.plate, standing ? expectedHolderPrice(s, rec) : landOv, p.spec, p.ltc);
     if (!uNow) { fail(); continue; }
     // S: the lot today. B: the firm's limit on today's numbers, read at the
-    // price it has agreed (what it will pay, not today's ask). W: the lot held.
+    // price it has agreed (what it will pay, not today's ask). W: the lot held
+    // (a standing building: kept as it stands, its income as is).
     const S = uNow.plan.landBasis;
     const u = c && !kids.length ? underwriteDevelopment(s, parcels, p.bbl, use, p.floors, p.plate, c.price, p.spec, p.ltc) ?? uNow : uNow;
     // funded its own way (design D5): on the desk's advance, or — a firm whose
@@ -6104,16 +5679,20 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
       else h = streetHurdle(s, parcels, u.plan, use, u.financeable);
       if (Number.isFinite(h)) B = u.plan.landBasis + u.plan.basisTotal * (h / bar - 1);
     }
-    const W = firm && !kids.length ? bankerHoldValue(s, firm, rec, true) : 0;
+    const W = standing ? incomeValueAsIs(rec, s.econ, gradeOf(s, rec)) : firm && !kids.length ? bankerHoldValue(s, firm, rec, true) : 0;
     if (c && !(Math.max(B, W, S) >= c.price - c.deposit)) {
       // WALKED: the rest of the price is worth more than the lot to it now.
       if (firm) logFirm(s, firm, "build", `Walked from the contract on ${rec.address}; the ${money(c.deposit)} deposit stays with the owner`, p.bbl, c.price);
       fail(); continue;
     }
+    // THE BUILDING COMES DOWN WITH THE START (step 7 PR 7.14), not before: it
+    // stood, let, under contract until today, and is cleared once the firm
+    // has taken the site and broken ground (demolishFor below).
     if (B >= Math.max(W, S) && breakCityGround(s, parcels, adjacency, p.bbl, rec, use, p.floors, p.plate, {
       spec: p.spec, ltc: p.ltc, decided: true, builderId: p.builderId, firmId: p.firmId,
       landBasis: c && !kids.length ? c.price : landOv, ...(c ? { deposit: c.deposit } : {}),
     })) {
+      if (standing && firm) demolishFor(s, parcels, p.bbl, rec, firm, use);
       syncSupplyViews(s.econ, true);
       outcomes.push({ m: s.month, k: lead, started: true });
       const owner = kids.length ? ownerOf(s, p.bbl) : null;

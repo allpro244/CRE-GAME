@@ -346,6 +346,31 @@ export function ensureMinds(s: GameState): void {
   for (const r of s.rivals ?? []) if (!r.mind) r.mind = foundMind(s, r);
 }
 
+// ---------------------------------------------------------- the fund's clock
+
+/**
+ * THE MONTH THE FIRM'S CURRENT FUND CLOSED: its latest close on this street
+ * (rivals.ts closeSponsorFund stamps `fundM`), else the month the firm opened,
+ * else the month its mind was founded. A vintage, in the industry's word: the
+ * month a closed-end fund closes and its term starts running [S~: the
+ * vintage-year convention of Preqin and Cambridge Associates].
+ */
+export const fundVintageM = (s: Pick<GameState, "month">, r: Rival): number => r.fundM ?? r.bornM ?? r.mind?.foundedM ?? s.month;
+
+/**
+ * THE MONTH THIS DEED'S FUND REACHES THE END OF ITS TERM, before extensions:
+ * the vintage plus the term, life[1] years (the CAPITAL rows [S]); undefined
+ * for evergreen money. Read by the fund-end sales (rivals.ts windDown, step
+ * 6.11). It never reads `fundEndM` (the month the LPs voted the investment
+ * period off, which the mind's horizon still takes for the fund's end, defect
+ * D1). Until step 6.05 pins each deed to the fund that bought it (D2), every
+ * deed is on the firm's current fund.
+ */
+export function deedEndM(s: Pick<GameState, "month">, r: Rival, _bbl: string): number | undefined {
+  const life = CAPITAL[r.mind?.capital ?? sourceOf(r)].life;
+  return life ? fundVintageM(s, r) + Math.round(12 * life[1]) : undefined;
+}
+
 export const mindOf = (s: Pick<GameState, "seed" | "month">, r: Rival): FirmMind => r.mind ?? foundMind(s, r);
 
 /**

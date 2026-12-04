@@ -60,7 +60,7 @@ import {
   minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, spreadAdj, firmMaxPrice, landBanker,
 } from "./rivals";
 import { misreadShare, VALUATION_SD } from "./competitorTraits";
-import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room } from "./plans";
+import { firmLimit, boxAdmits, newRoom, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
 import { mindOf, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
@@ -1079,16 +1079,20 @@ export type SaleWhy = "duress" | "forced" | "voluntary";
  *   voluntary  it sells only at what the building is worth to it to keep, plus
  *              the gains tax a sale crystallises and the cost of selling —
  *              and lists that at its own patience (how far above it it chases).
+ *
+ * `keeping` narrows what keeping means: a fund in its extension (rivals.ts
+ * windDown, step 6.11) keeps a building only on its income, until the
+ * extension's end, and then sells at a forced seller's price.
  */
 export function sellerTerms(
-  s: GameState, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition,
+  s: GameState, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition, keeping?: PlanOpts,
 ): { reserve: number; ask: number; inUse: number } {
   const view = dealView(s, rec, bbl, Math.max(1, mark), grade);
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one
   // number and hold at another.
-  const inUse = view ? firmLimit(s, undefined, r, rec, view, { owner: true })?.max ?? mark : mark;
+  const inUse = view ? firmLimit(s, undefined, r, rec, view, { ...keeping, owner: true })?.max ?? mark : mark;
   const payoff = rowOn(s, r, bbl)?.balance ?? 0;
   const sellCost = streetSaleCost(1_000_000, s) / 1_000_000;
   // the loan's payoff, grossed up for the cost of selling — or, on a loan the

@@ -3801,7 +3801,10 @@ export interface TakePrivateRecord {
   m: number;
   firmId: string;
   name: string;
-  style: RivalStyle;
+  /** The firm's kind of money (its mind's capital source). */
+  capital?: import("./firmMind").CapitalSource;
+  /** @deprecated records closed before step 10.12a; 10.26's strip turns it into `capital`. */
+  style?: RivalStyle;
   deeds: number;
   /** Deeds as they convey, at the market's mark. */
   gross: number;

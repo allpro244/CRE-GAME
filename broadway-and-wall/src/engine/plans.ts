@@ -167,14 +167,22 @@ const relever = (rA: number, rd: number, a: number) => rA + (rA - rd) * a / (1 -
  * does not jump when a deal can carry no loan.
  */
 function assetRate(s: GameState, r: Rival, m: FirmMind, room?: Room): number {
-  const target = (bentIndex(s.econ.indexRate ?? 5) + m.premiumPp) / 100;
-  if (m.basis !== "levered_irr") return target;
-  const row = capitalRow(m.capital);
+  return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => spreadAdj(r), room);
+}
+/**
+ * The same law for any owner with a kind of money (firmMind.ts CAPITAL): a
+ * private holder reads it too (holderFloor.ts), with no file of its own at
+ * the desk (`spreadPp` 0). `spreadPp` is asked only for a levered target.
+ */
+export function assetRateOf(s: GameState, capital: FirmMind["capital"], basis: TargetBasis, premiumPp: number, spreadPp: () => number, room?: Room): number {
+  const target = (bentIndex(s.econ.indexRate ?? 5) + premiumPp) / 100;
+  if (basis !== "levered_irr") return target;
+  const row = capitalRow(capital);
   const lRow = (row.ltv[0] + row.ltv[1]) / 2;
   if (!(lRow > 0 && lRow < 1)) return target;
   let perm = room?.perm.get(lRow);
   if (perm === undefined) { perm = streetPermRatePct(s, lRow); room?.perm.set(lRow, perm); }
-  const rdRow = (perm + spreadAdj(r)) / 100;
+  const rdRow = (perm + spreadPp()) / 100;
   return (1 - lRow) * target + lRow * rdRow;
 }
 

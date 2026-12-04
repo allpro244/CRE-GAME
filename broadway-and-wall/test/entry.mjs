@@ -34,6 +34,8 @@ export const MODULES = [
   "negotiation",
   // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).
   "holderFloor",
+  // composition: who owns the town, from the sourced ownership tables (step 2b).
+  "composition",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).
   "streetLoans",
   // absorption carries staleDiscount and leasingOdds — how an owner's ask falls

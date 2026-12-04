@@ -87,9 +87,9 @@ console.log("\nRIVAL SMART — credit was fixed; bidding and capital structure c
     if (live) {
       const mk = E.markRival(g, p, live);
       const lev = mk.aum > 0 ? live.debt / mk.aum : 0;
-      const st = E.STYLE_OF("opportunistic");
-      check(lev <= st.maxLtv + 0.02,
-        `opportunistic leverage ${(lev * 100).toFixed(0)}% stays near maxLtv ${(st.maxLtv * 100).toFixed(0)}% (desk-capped cash-out)`);
+      const cap = E.ltvCeiling(g, live);   // its mandate's ceiling (step 6.13)
+      check(lev <= cap + 0.02,
+        `opportunistic leverage ${(lev * 100).toFixed(0)}% stays near its mandate's ceiling ${(cap * 100).toFixed(0)}% (cash-out at renewal only to its target)`);
       void debt0; void mk0;
     } else {
       check(true, "opportunistic firm exited — cash-out discipline moot");

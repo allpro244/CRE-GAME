@@ -46,7 +46,7 @@ import { tickDemand, isCivicLand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, LISTING_TERM_M, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, LISTING_TERM_M, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, ensureTeams } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, noteListed, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView, forgetPursuits } from "./propmarket";
 import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
@@ -941,7 +941,6 @@ function tickMonth(
   tickRivals(s, parcels);
   tickRivalAssembly(s, parcels, adjacency);
   tickRivalTakeovers(s, parcels);
-  tickRivalConversions(s, parcels);
   tickRivalRetirements(s, parcels);
   tickCorporate(s, parcels);
   tickOffMarketCalls(s, parcels); // and their desks ring the owners who have not listed
@@ -3265,6 +3264,8 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
     }
     if (trimmed) { loanBookTouched(); syncDebt(next, r); }
   }
+  // ...and every firm staffed on its marked book, its founding team (rivals.ts ensureTeams, step 6.08)
+  ensureTeams(next);
   refreshListings(next, parcels, bbls, true);
   // the opening is built in place like a month, and read like one after it
   forgetMonthViews(next);

@@ -44,7 +44,7 @@ export const FUND_PREF = 0.08;
 /** Promote over pref — GP catch-up share of profits. [S: 20% is the industry-standard carried interest (Preqin Private Capital Fund Terms Advisor 2017: 6% of funds above it, 12% below; Altus Group, real estate fund structures).] */
 export const FUND_PROMOTE = 0.20;
 
-/** Investment period (months). Shape: typical closed-end CRE. */
+/** Investment period (months) of the player's own LPA. Shape: typical closed-end CRE. Competitors' closed-end funds run their mind's period instead (CAPITAL row life[0] [S], rivals.ts rivalPeriodOpen, step 6.07). */
 export const FUND_INVEST_M = 60;
 
 /** Fund life (months). [S~: closed-end real estate funds usually run about ten years (Altus Group, "How are real estate funds structured"); IREI sponsor report 2026 puts wind-down at 5-12 years.] */

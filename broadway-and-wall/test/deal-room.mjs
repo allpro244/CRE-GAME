@@ -1,7 +1,7 @@
 // THE ACQUISITION TEAM'S ROOM (rivals.ts dealRoom, packageRoom; 2026-11-30).
 //
-// A firm digests N deals a year (competitorTraits.ts dealsPerYear) and works
-// a quarter of them at once (dealRoom, DEAL_WORK_M). Two holes let a firm
+// A firm's team closes N deals a year (Rival.team, staffed from teamOf; step
+// 6.08) and works a quarter of them at once (dealRoom, DEAL_WORK_M). Two holes let a firm
 // past that:
 //  - a SIGNED CONTRACT (a number that beat your best and final, li.final; your
 //    building under contract to it, sale.offer.contract) held no place in
@@ -31,9 +31,22 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 const C = loadCity(0, E.normalizeParcels);
 const parcels = JSON.parse(JSON.stringify(C.parcels));
 const g = E.firstListings(E.newGame(12007, parcels), parcels, C.bbls);
-const r = E.livingRivals(g).find((x) => x.sheet && E.dealsPerYear(x.sheet) >= 5 && !x.stressMs);
-if (!r) throw new Error("FAIL  no firm of five deals a year or more on seed 12007");
-const N = E.dealsPerYear(r.sheet), slots = Math.ceil(N / 4);
+const r = E.livingRivals(g).find((x) => x.sheet && x.team && x.team.N >= 5 && !x.stressMs);
+if (!r) throw new Error("FAIL  no staffed firm of five deals a year or more on seed 12007");
+const N = Math.floor(r.team.N), slots = r.team.slots;
+console.log("\nTHE TEAM IS STAFFED TO ITS PLAN (step 6.08)\n");
+const plan = E.teamOf(g, r);
+check(r.team.acq === plan.acq && r.team.N === plan.N && r.team.slots === plan.slots && r.team.L === plan.L && r.team.sizedM === g.month,
+  `opened staffed to its plan: ${r.team.acq} in acquisitions, ${r.team.N} closings a year, ${r.team.slots} at once`);
+check(E.livingRivals(g).every((x) => !x.sheet || x.team), "every sheeted firm opens with a team");
+const staffed = { ...r.team };
+const mid = { ...g, month: g.month + 5 };
+E.ensureTeams(mid);
+check(JSON.stringify(r.team) === JSON.stringify(staffed), "mid-year, the team it has is kept (the hiring lag)");
+const jan = { ...g, month: g.month + 12 };
+E.ensureTeams(jan);
+check(r.team.sizedM === g.month + 12, `January staffs it afresh (sized month ${r.team.sizedM})`);
+r.team = staffed;
 r.cash = 1e9;                       // the test is the team, not the purse
 r.deals = [];
 console.log(`\nTHE TEAM — ${r.name} (${r.style}): ${N} deals a year, ${slots} at once\n`);
@@ -71,7 +84,7 @@ r.deals = [];
 const k = slots * 2 + 1;
 const book = Array.from({ length: k }, (_, i) => `__pkg${i}`);
 for (const b of book) E.noteDeal(r, b, g.month);
-E.notePackage(r, book, g.month);
+E.notePackage(g, r, book, g.month);
 const done = g.month + 3 * Math.ceil(k / slots);
 check(r.deals.every((d) => d.to === done), `${k} buildings, ${slots} at a time over three months each: in hand to month ${done}`);
 const at = (m) => E.dealRoom({ ...g, month: m }, r);

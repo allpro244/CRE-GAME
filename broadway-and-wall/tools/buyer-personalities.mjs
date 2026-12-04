@@ -175,7 +175,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
       const reserve = Math.max(500_000 * E.dollarLevel(g.econ), Math.max(0, r.cash) * 0.05);
       const short = Math.max(0, bid * 1.02 - debt + reserve - (r.cash - E.contractedEquity(g, P, r, d.rec.bbl)));
       const draw = Math.max(0, short - E.callForShort(g, r, short));
-      if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > st.maxLtv - E.disciplineCushion(r)) { out("over its leverage ceiling"); continue; }
+      if (aumAfter > 0 && (r.debt + debt + draw) / aumAfter > E.ltvCeiling(g, r)) { out("over its leverage ceiling"); continue; }
       if (debt > 0 && !E.deskWithRoom(g, r.id, debt, false)) { out("no lender desk with room"); continue; }
       // value under the ask is still a bid (evidence), but it will not win at the appraisal
       out(max < d.ask * 0.9 ? "bids, under 90% of ask" : "bids, near or over ask");

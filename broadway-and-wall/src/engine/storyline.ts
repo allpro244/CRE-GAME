@@ -12,7 +12,9 @@ import type { ParcelTable } from "@/data/types";
 import { thesisLabel } from "./strategy";
 import type { GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
-import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM, sheetOf } from "./rivals";
+import { livingRivals, ltvCeiling, markRival, paramsOf, nextBalloonM, holdClockM, sheetOf } from "./rivals";
+import { deedEndM } from "./firmMind";
+import { FUND_EXTENSION_M } from "./fund";
 import { nearestProfile, PROFILE_OF, RULE_LABEL, PUBLIC_RULES } from "./competitorTraits";
 import { money } from "./money";
 
@@ -52,7 +54,7 @@ export function arcOf(s: GameState, r: Rival, ltv: number): Arc {
   const age = s.month - (r.bornM ?? 0);
   if (r.bornM > 0 && age < 6) return "raising";
   if ((r.uncalled ?? 0) > 0 && age < 36) return "deploying";
-  const max = paramsOf(r).maxLtv;
+  const max = ltvCeiling(s, r);   // its mandate's ceiling (step 6.13)
   if (max > 0 && ltv > max * 0.9) return "overreaching";
   return "steady";
 }
@@ -190,8 +192,15 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
   const yr = (m: number) => START_YEAR + Math.floor(m / 12);
   // its plan for the next few years (strategy.ts)
   if (r.thesis) out.push(thesisLabel(r.thesis));
-  // hold clock
-  const hold = holdClockM(r);
+  // its deadline: a fund's term and extensions, or money called home
+  // (rivals.ts windDown, step 6.11), else its style's hold clock
+  let endM: number | undefined = r.homeBy;
+  for (const b of r.bbls) { const e = deedEndM(s, r, b); if (e !== undefined) endM = Math.min(endM ?? e, e); }
+  const hold = endM === undefined ? holdClockM(r) : 0;
+  if (endM !== undefined && r.bbls.length && endM - s.month <= 24) {
+    const n = r.bbls.length;
+    out.push(`Must sell ${n} building${n === 1 ? "" : "s"} by ${yr(endM + FUND_EXTENSION_M)}: ${r.homeBy !== undefined ? "its investors have called their money home" : `its fund's term ${endM <= s.month ? "ended" : "ends"} ${yr(endM)}`}`);
+  }
   if (hold > 0) {
     let due = 0;
     for (const b of r.bbls) {

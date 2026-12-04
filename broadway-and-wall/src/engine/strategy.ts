@@ -55,7 +55,7 @@ function districts(parcels: ParcelTable) {
 }
 
 export interface ThesisContext {
-  /** the firm's own covenant (paramsOf(r).maxLtv) */
+  /** the firm's own covenant (its mandate's ceiling, rivals.ts ltvCeiling, step 6.13) */
   maxLtv: number;
   /** debt over the book's mark today */
   lev: number;

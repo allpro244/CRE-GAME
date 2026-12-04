@@ -1273,8 +1273,8 @@ export interface Listing {
    */
   askFactor?: number;
   distress?: boolean;  // motivated seller — priced under appraisal, goes fast
-  /** Why ordinary product reached the tape; makes turnover legible. */
-  reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage"
+  /** Why ordinary product reached the tape; makes turnover legible. "maturity": a firm selling ahead of a balloon it cannot refinance or pay (rivals.ts maturityWindow). */
+  reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage" | "maturity"
     /** step 8 (holderEvents.ts): heirs or partners selling to fund a buyout, a partnership wound up, a trust ended */
     | "buyout" | "windup" | "trust";
   // A SITE WITH A FRAME ON IT. The sponsor could not finish, the receiver is
@@ -3606,6 +3606,25 @@ export interface Rival {
    * (notePackage). A deed sold since still counts: the work was done.
    */
   deals?: { m: number; to: number; bbl: string }[];
+  /**
+   * THE ACQUISITION TEAM IT HAS (rivals.ts sizeTeam, step 6.08): what its
+   * plan called for (teamOf) when it was last staffed — at founding, each
+   * January and at a fund close. `acq` professionals, `N` closings a year,
+   * `slots` deals at once, `L` opportunities looked at a month, `sizedM` the
+   * month it was staffed. Growth between Januarys waits for January: the
+   * hiring lag. Sheeted firms only; a save without it is staffed at its next
+   * month's tick (ensureTeams) and read as its plan calls for until then.
+   */
+  team?: { acq: number; N: number; slots: number; L: number; sizedM: number };
+  /**
+   * WHEN EACH OF ITS SITES WAS LAST BEFORE ITS COMMITTEE, by BBL (rivals.ts
+   * reviewOwnSites, step 6.16): a lot or a building it could clear is
+   * reviewed a year after it arrived or was last reviewed. A save without it
+   * reads the arrival month (heldSince), or the firm's founding.
+   */
+  lastReviewM?: Record<string, number>;
+  /** The land market's scheme for each of its lots at the last review (siteKey): a new scheme is a review event. */
+  siteScheme?: Record<string, string>;
   /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
   ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
@@ -6675,7 +6694,7 @@ export interface CapPrint {
   nb?: number;
   /** the trade's cause-ledger event */
   why?: number;
-  /** the seller was under compulsion: a fund at the end of its life, a merchant builder's exit, a non-core trim, an estate, a receiver, a book over its covenant (Listing.reason) */
+  /** the seller was under compulsion: a fund at the end of its life, a merchant builder's exit, a non-core trim, an estate, a receiver, a book over its covenant, a balloon it cannot refinance or pay (Listing.reason) */
   f?: 1;
   /** the location risk premium the market charged this building when it printed, points (value.ts locRiskPremium): the appraiser takes it out before the print enters the grid; absent on prints from before 2026-11-29 (read as none) */
   lp?: number;

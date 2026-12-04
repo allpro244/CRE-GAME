@@ -23,7 +23,7 @@ import { START_YEAR, mleg, rk } from "./types";
 import { hash01 } from "./competitorTraits";
 import { sourceOf } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
-import { firmSeats, livingRivals, markRival, paramsOf, transferDeed } from "./rivals";
+import { firmSeats, livingRivals, ltvCeiling, markRival, transferDeed } from "./rivals";
 import { assumeBook, loanBookTouched, rowOn, syncDebt } from "./rivalDebt";
 
 const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
@@ -105,7 +105,7 @@ function mergers(s: GameState, parcels: ParcelTable) {
   if (yrs >= 1 && growthOver(from, yrs) > growthOver(into, yrs)) return;
   // The combined book has to sit inside the survivor's own covenant.
   const aum = (into.aum ?? 0) + (from.aum ?? 0);
-  if (aum <= 0 || (into.debt + from.debt) / aum > paramsOf(into).maxLtv) return;
+  if (aum <= 0 || (into.debt + from.debt) / aum > ltvCeiling(s, into)) return;   // its mandate's ceiling (step 6.13)
   const n = from.bbls.length;
   for (const k of Object.keys(into.sheet!) as (keyof NonNullable<Rival["sheet"]>)[]) {
     into.sheet![k] = Math.round(into.sheet![k] * 0.7 + from.sheet![k] * 0.3);

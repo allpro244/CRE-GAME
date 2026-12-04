@@ -25,6 +25,7 @@
 // own building is worth to it when it weighs a sale, the broker's surveys of
 // what the street would pay, and the margin it needs to build. One answer.
 // It draws nothing and writes nothing.
+import { forecastLambda } from "./forecastRecord";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, GameState, Rival, DevUse } from "./types";
 import { START_YEAR, memoCheck } from "./types";
@@ -239,7 +240,10 @@ export function growthBelief(s: GameState, r: Rival, m: FirmMind, k: BuiltClass,
   const e = s.econ;
   const cls = e.growthExp?.[k] ?? 0;
   let b = cls + locG;
-  if (m.outlook.extrapolation !== 0) b += ownTilt(m, beliefOf(s, r, k), cls);
+  // its own tilt, weighted by how its own reads have scored against the
+  // street's (forecastRecord.ts forecastLambda, step 9.05; 1 is the old
+  // equal-weight blend)
+  if (m.outlook.extrapolation !== 0) b += forecastLambda(r, k) * ownTilt(m, beliefOf(s, r, k), cls);
   b += m.outlook.optimism * FORECAST_SD_G;
   // the beliefs' own range (beliefs.ts G_RANGE), a bound on what a read can say
   b = Math.max(-0.06, Math.min(0.06, b));

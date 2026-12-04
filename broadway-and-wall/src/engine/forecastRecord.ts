@@ -1,8 +1,8 @@
 // THE FIRM'S FORECAST RECORD — how good its own read of rent growth has been
 // against the street's (competitor rebuild step 9, PR 9.04; design
-// step9-final §4.1). READ ONLY in 9.04: nothing in the game reads it yet.
-// 9.05 weights the firm's own view by it (Bates & Granger 1969: each forecast
-// in inverse proportion to its mean squared error).
+// step9-final §4.1). Written from 9.04; from 9.05 the firm's own view is
+// weighted by it (forecastLambda, read by plans.ts growthBelief: Bates &
+// Granger 1969, each forecast in inverse proportion to its mean squared error).
 //
 //   when     once a quarter, right after every firm revises its beliefs
 //            (beliefs.ts tickBeliefs), for each class the firm holds
@@ -107,4 +107,34 @@ export function tickForecasts(s: GameState, parcels: Record<string, ParcelRecord
 export function forecastMse(r: { fc?: ForecastRecord }, k: BuiltClass): { own: number; st: number; n: number } | null {
   const t = r.fc?.e[k];
   return t && t[2] > 0 ? { own: t[0] / t[2], st: t[1] / t[2], n: t[2] } : null;
+}
+
+/**
+ * Pseudo-observations of the prior: a firm starts as if it had two scored
+ * years at the street's own skill [D: a Laplace prior, the smallest count
+ * that gives the prior a variance; design step9-final §4.2].
+ */
+export const FORECAST_PRIOR_N = 2;
+
+/**
+ * THE WEIGHT ON THE FIRM'S OWN TILT (step 9.05; design §4.2). Bates and
+ * Granger's combination weights each forecast by the inverse of its mean
+ * squared error [S: Bates & Granger, "The Combination of Forecasts", OR
+ * Quarterly 20(4), 1969]; the firm's own error is shrunk toward the street's
+ * by FORECAST_PRIOR_N pseudo-observations,
+ *   MSE_post = (2·MSE_st + S_own) / (2 + N),
+ * and the weight on its own view against the street's, scaled so today's
+ * equal-weight blend (cls + D) reads 1:
+ *   λ = 2·MSE_st / (MSE_post + MSE_st), in (0, 2).
+ * A firm whose own reads have beaten the street's leans on them up to twice
+ * today's tilt; one whose reads were worse leans toward the street. 1 before
+ * its first scored year, or where the street's error is nothing to weigh by.
+ */
+export function forecastLambda(r: { fc?: ForecastRecord }, k: BuiltClass): number {
+  const t = r.fc?.e[k];
+  if (!t || !(t[2] > 0)) return 1;
+  const mseSt = t[1] / t[2];
+  const post = (FORECAST_PRIOR_N * mseSt + t[0]) / (FORECAST_PRIOR_N + t[2]);
+  const den = post + mseSt;
+  return den > 0 && Number.isFinite(den) ? 2 * mseSt / den : 1;
 }

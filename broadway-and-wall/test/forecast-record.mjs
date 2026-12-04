@@ -2,8 +2,9 @@
 // §4.1). Each quarter every living firm writes, for each class it holds, its
 // raw own view of real rent growth (cls + 2·tilt) and the street's (cls), and
 // a year later scores both against what the class did (forecastRecord.ts).
-// Read only: the game it runs beside is unchanged (perf-identical with
-// PERF_IGNORE=record,fc).
+// From 9.05 the firm's own tilt is weighted by it (forecastLambda, Bates &
+// Granger with a two-observation prior): λ stays inside (0, 2) and is 1
+// before a firm's first scored year.
 //
 // Checks: the pending list stays within 4 quarters × the classes held; no
 // pending forecast is older than a year; scored weights stay under 1/ALPHA;
@@ -55,6 +56,10 @@ for (let i = 0; i < MONTHS; i++) {
       if (!t) continue;
       if (!(t[0] >= 0 && t[1] >= 0 && t[2] > 0 && t[2] <= NMAX + 1e-9)) fail(`${r.id} ${k} sums ${t}`);
     }
+    for (const k of K) {
+      const lam = E.forecastLambda(r, k);
+      if (!r.fc?.e?.[k] ? lam !== 1 : !(lam > 0 && lam < 2)) fail(`${r.id} ${k} lambda ${lam}`);
+    }
   }
   // the spread of what the firms say (their stated belief, optimism and guard included)
   for (const k of K) {
@@ -69,7 +74,8 @@ for (const k of K) {
   scoredFirms += rows.length;
   const rel = rows.map((x) => x.own / Math.max(1e-12, x.st));
   const beat = rows.filter((x) => x.own < x.st).length;
-  console.log(`  ${k.padEnd(12)} scored firms ${String(rows.length).padStart(3)}  RMSE own p50 ${(Math.sqrt(q(rows.map((x) => x.own), 0.5)) * 100).toFixed(2)} pp, street ${(Math.sqrt(q(rows.map((x) => x.st), 0.5)) * 100).toFixed(2)} pp  MSE own/street p10/p50/p90 ${[0.1, 0.5, 0.9].map((p) => q(rel, p).toFixed(2)).join("/")}  own beat street ${beat}/${rows.length}  stated SD p50 ${q(sds[k], 0.5).toFixed(2)} pp (band 0.3-1.7)`);
+  const lams = live.filter((r) => r.fc?.e?.[k]).map((r) => E.forecastLambda(r, k));
+  console.log(`  ${k.padEnd(12)} scored firms ${String(rows.length).padStart(3)}  RMSE own p50 ${(Math.sqrt(q(rows.map((x) => x.own), 0.5)) * 100).toFixed(2)} pp, street ${(Math.sqrt(q(rows.map((x) => x.st), 0.5)) * 100).toFixed(2)} pp  MSE own/street p10/p50/p90 ${[0.1, 0.5, 0.9].map((p) => q(rel, p).toFixed(2)).join("/")}  own beat street ${beat}/${rows.length}  λ p10/p50/p90 ${[0.1, 0.5, 0.9].map((p) => q(lams, p).toFixed(2)).join("/")}  stated SD p50 ${q(sds[k], 0.5).toFixed(2)} pp (band 0.3-1.7)`);
 }
 if (MONTHS >= 15 && !scoredFirms) fail("no firm had a scored year");
 if (!written) fail("no forecast written");

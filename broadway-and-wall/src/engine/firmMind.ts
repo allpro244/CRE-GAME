@@ -132,7 +132,24 @@ interface CapitalRow {
   plans: PlanKind[];
   land: Box["land"];
   worn: boolean;
+  /** How its money is pooled (CapitalPool). */
+  pool: CapitalPool;
 }
+
+/**
+ * HOW A KIND OF MONEY IS POOLED (step 10.07) [D: each row's vehicle
+ * definition, above]:
+ *   principal — the money is the principal's own (a family, an operator, an
+ *               occupier's company);
+ *   single    — one investor's mandate (a pension's or an insurer's separate
+ *               account, a sovereign's or an offshore pension's direct book);
+ *   pooled    — a commingled vehicle with many investors (an open-end fund, a
+ *               REIT's shareholders, a closed-end fund's LPs);
+ *   deal      — raised deal by deal from that deal's own investors and paid
+ *               out at its sale (a syndicator, a merchant builder's or a
+ *               developer's joint venture per job).
+ */
+export type CapitalPool = "principal" | "single" | "pooled" | "deal";
 
 const INCOME: PlanKind[] = ["hold", "lease_up_hold"];
 /**
@@ -201,22 +218,24 @@ const INCOME: PlanKind[] = ["hold", "lease_up_hold"];
  * rooms and resold within two years, and trades ran 68% over main.)
  */
 const CAPITAL: Record<CapitalSource, CapitalRow> = {
-  pension_sma:      { label: "pension and insurance separate account", basis: "unlevered", premium: [2.5, 3.5], ltv: [0.00, 0.32, 0.40], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
-  core_open_end:    { label: "open-end core fund", basis: "unlevered", premium: [2.7, 3.7], ltv: [0.15, 0.30, 0.35], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
-  reit_listed:      { label: "listed REIT", basis: "unlevered", premium: [3.0, 4.5], ltv: [0.30, 0.40, 0.60], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop"], land: "to_build", worn: false },
-  reit_nontraded:   { label: "non-traded REIT", basis: "unlevered", premium: [3.0, 4.5], ltv: [0.40, 0.50, 0.60], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
-  value_add_fund:   { label: "value-add fund", basis: "levered_irr", premium: [10.0, 13.0], ltv: [0.45, 0.65, 0.75], hold: [3, 5], life: [3, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "hold"], land: "to_build", worn: true },
-  opportunity_fund: { label: "opportunity fund", basis: "levered_irr", premium: [14.0, 17.0], ltv: [0.55, 0.75, 0.80], hold: [5, 7], life: [3, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "redevelop", "buy_debt"], land: "to_build", worn: true },
-  family_office:    { label: "family office", basis: "unlevered", premium: [4.5, 7.0], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop", "land_bank"], land: "to_build", worn: true },
-  syndicator:       { label: "syndicator", basis: "levered_irr", premium: [10.0, 14.0], ltv: [0.60, 0.75, 0.80], hold: [5, 7], life: null, build: "none", plans: ["lease_up_sell", "reposition", "hold"], land: "never", worn: true },
-  private_operator: { label: "private owner-operator", basis: "levered_irr", premium: [7.0, 11.0], ltv: [0.50, 0.75, 0.80], hold: null, life: null, build: "none", plans: [...INCOME, "reposition"], land: "never", worn: true },
-  owner_user:       { label: "owner-occupier", basis: "cost_of_space", premium: [4.0, 6.0], ltv: [0.50, 0.90, 0.90], hold: null, life: null, build: "own_use", plans: ["occupy"], land: "to_build", worn: true },
-  merchant_builder: { label: "merchant builder", basis: "levered_irr", premium: [14.0, 20.0], ltv: [0.55, 0.70, 0.75], hold: [1, 3], life: null, build: "to_sell", plans: ["redevelop", "assemble"], land: "to_build", worn: true },
-  developer_owner:  { label: "developer that holds", basis: "unlevered", premium: [4.0, 5.5], ltv: [0.55, 0.65, 0.70], hold: null, life: null, build: "to_hold", plans: ["redevelop", "assemble"], land: "to_build", worn: true },
-  land_fund:        { label: "land fund", basis: "levered_irr", premium: [12.0, 16.0], ltv: [0.00, 0.35, 0.40], hold: [4, 10], life: [4, 10], build: "none", plans: ["land_bank"], land: "to_bank", worn: false },
-  cross_border:     { label: "cross-border investor", basis: "unlevered", premium: [2.0, 3.5], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false },
+  pension_sma:      { label: "pension and insurance separate account", basis: "unlevered", premium: [2.5, 3.5], ltv: [0.00, 0.32, 0.40], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false, pool: "single" },
+  core_open_end:    { label: "open-end core fund", basis: "unlevered", premium: [2.7, 3.7], ltv: [0.15, 0.30, 0.35], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false, pool: "pooled" },
+  reit_listed:      { label: "listed REIT", basis: "unlevered", premium: [3.0, 4.5], ltv: [0.30, 0.40, 0.60], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop"], land: "to_build", worn: false, pool: "pooled" },
+  reit_nontraded:   { label: "non-traded REIT", basis: "unlevered", premium: [3.0, 4.5], ltv: [0.40, 0.50, 0.60], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false, pool: "pooled" },
+  value_add_fund:   { label: "value-add fund", basis: "levered_irr", premium: [10.0, 13.0], ltv: [0.45, 0.65, 0.75], hold: [3, 5], life: [3, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "hold"], land: "to_build", worn: true, pool: "pooled" },
+  opportunity_fund: { label: "opportunity fund", basis: "levered_irr", premium: [14.0, 17.0], ltv: [0.55, 0.75, 0.80], hold: [5, 7], life: [3, 9], build: "to_sell", plans: ["lease_up_sell", "reposition", "convert", "redevelop", "buy_debt"], land: "to_build", worn: true, pool: "pooled" },
+  family_office:    { label: "family office", basis: "unlevered", premium: [4.5, 7.0], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "to_hold", plans: [...INCOME, "reposition", "redevelop", "land_bank"], land: "to_build", worn: true, pool: "principal" },
+  syndicator:       { label: "syndicator", basis: "levered_irr", premium: [10.0, 14.0], ltv: [0.60, 0.75, 0.80], hold: [5, 7], life: null, build: "none", plans: ["lease_up_sell", "reposition", "hold"], land: "never", worn: true, pool: "deal" },
+  private_operator: { label: "private owner-operator", basis: "levered_irr", premium: [7.0, 11.0], ltv: [0.50, 0.75, 0.80], hold: null, life: null, build: "none", plans: [...INCOME, "reposition"], land: "never", worn: true, pool: "principal" },
+  owner_user:       { label: "owner-occupier", basis: "cost_of_space", premium: [4.0, 6.0], ltv: [0.50, 0.90, 0.90], hold: null, life: null, build: "own_use", plans: ["occupy"], land: "to_build", worn: true, pool: "principal" },
+  merchant_builder: { label: "merchant builder", basis: "levered_irr", premium: [14.0, 20.0], ltv: [0.55, 0.70, 0.75], hold: [1, 3], life: null, build: "to_sell", plans: ["redevelop", "assemble"], land: "to_build", worn: true, pool: "deal" },
+  developer_owner:  { label: "developer that holds", basis: "unlevered", premium: [4.0, 5.5], ltv: [0.55, 0.65, 0.70], hold: null, life: null, build: "to_hold", plans: ["redevelop", "assemble"], land: "to_build", worn: true, pool: "deal" },
+  land_fund:        { label: "land fund", basis: "levered_irr", premium: [12.0, 16.0], ltv: [0.00, 0.35, 0.40], hold: [4, 10], life: [4, 10], build: "none", plans: ["land_bank"], land: "to_bank", worn: false, pool: "pooled" },
+  cross_border:     { label: "cross-border investor", basis: "unlevered", premium: [2.0, 3.5], ltv: [0.00, 0.40, 0.50], hold: null, life: null, build: "none", plans: INCOME, land: "never", worn: false, pool: "single" },
 };
 export const capitalRow = (c: CapitalSource) => CAPITAL[c];
+/** How a kind of money is pooled (CapitalPool). */
+export const poolOf = (c: CapitalSource): CapitalPool => CAPITAL[c].pool;
 
 /**
  * A GENERAL CONTRACTOR'S FEE, which a builder with its own crews does not

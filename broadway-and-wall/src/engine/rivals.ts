@@ -29,7 +29,7 @@
 // now claims jobs out of the city's own pipeline: buys the dirt, writes the
 // equity, carries the loan through the cycle, and either owns a building at
 // the end of it or hands a frame to a receiver.
-import { capitalRow, ensureMinds, founding, mindOf, sourceOf, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
+import { capitalRow, poolOf, ensureMinds, founding, mindOf, sourceOf, deedEndM, fundVintageM, refreshHorizon, type CapitalSource } from "./firmMind";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
 import { firmLimit, builderMargin } from "./plans";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource } from "./investors";
@@ -655,7 +655,7 @@ export function minTicket(r: Rival): number {
 // ---------------------------------------------------------------- deal equity
 //
 // A DEAL-BY-DEAL SPONSOR SYNDICATES EACH JOB. That sentence was already in
-// this file (RECALL: "a merchant builder syndicates each job and dissolves it
+// this file (the old recall table: "a merchant builder syndicates each job and dissolves it
 // at the sale") and nothing acted on it: a merchant builder or a developer
 // had to write every dollar of a job's equity out of its own operating
 // account. Measured, 6 seeds x 100 years, no player: the three opening
@@ -696,9 +696,8 @@ export const SPONSOR_COINVEST = 0.10;
  * developer) and now reads the firm's kind of money, so a syndicator raises
  * on its deals too.
  */
-const DEAL_BY_DEAL: ReadonlySet<CapitalSource> = new Set<CapitalSource>(["merchant_builder", "developer_owner", "syndicator"]);
-/** The firm raises each deal's equity from that deal's own investors (DEAL_BY_DEAL). */
-export const raisesByDeal = (r: Rival): boolean => DEAL_BY_DEAL.has(r.mind?.capital ?? sourceOf(r));
+/** The firm raises each deal's equity from that deal's own investors: its money is pooled deal by deal (firmMind.ts CapitalPool). */
+export const raisesByDeal = (r: Rival): boolean => poolOf(r.mind?.capital ?? sourceOf(r)) === "deal";
 /**
  * THE SHARE A FIRM WRITES ITSELF ON ITS NEXT DEAL, ON ITS RECORD (§3.4,
  * "rival ratings gate rival raising"; GameState.rivalReputation). The deal's
@@ -5418,9 +5417,9 @@ function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: 
 }
 
 /** What the investor base could be asked for today — WITHOUT asking. */
-function recallable(r: Rival): number {
+function recallable(s: GameState, r: Rival): number {
   // Uncalled commitments first — money the LPs already signed for. Recalled
-  // distributions second, at the style's clause. The opening roster carries no
+  // distributions second, at the vehicle's clause (recallShare). The opening roster carries no
   // uncalled tranche (their vehicles are fully invested; that is what makes
   // them the incumbents), so for them this is exactly the old expression.
   // ...but only RECENT distributions. A recallable-distribution clause reaches
@@ -5430,7 +5429,7 @@ function recallable(r: Rival): number {
   // equity, a recall well several times the firm, and capital calls cured
   // 60-75% of every month in arrears. `distRecent` decays with a two-year
   // memory; old saves start with none.
-  return Math.floor((r.uncalled ?? 0) + Math.max(0, Math.min(r.distributed ?? 0, r.distRecent ?? 0)) * RECALL[r.style]);
+  return Math.floor((r.uncalled ?? 0) + Math.max(0, Math.min(r.distributed ?? 0, r.distRecent ?? 0)) * recallShare(s, r));
 }
 
 /**
@@ -5501,38 +5500,36 @@ export function receiverDeskFor(s: GameState, parcels: ParcelTable, r: Rival): {
  * is true and is why the youngest, most levered shops should be the ones that
  * die rather than the ones that get bailed out.
  *
- * The share is a fact about the VEHICLE, not a dial. At the top are the ones
- * with a standing pool and a partnership agreement that lets them recall it —
- * committed funds and family capital. At the bottom are the ones with no
- * vehicle at all: a merchant builder syndicates each job and dissolves it at
- * the sale, so there is no fund to call.
+ * The share is a fact about the VEHICLE, not a dial (step 10.07: it reads the
+ * firm's kind of money, firmMind.ts CapitalPool) [D]:
+ *   · principal and single-investor money recalls all of it: it is the
+ *     principal's own money, or one investor's mandate, and always was;
+ *   · a pooled vehicle recalls only while it is a closed-end fund inside its
+ *     investment period — that is when the LPA's recycling and recall clause
+ *     runs [S~: ILPA Model LPA (2020), "Recallable Distributions", limited to
+ *     the investment period]; an open-end fund or a listed company redeems
+ *     or issues shares, it does not recall what it paid out, and a closed-end
+ *     fund past its period has nothing it may recall;
+ *   · deal-by-deal money recalls nothing: each deal's investors were paid out
+ *     at its sale and the partnership wound up with them.
  *
  * Uncalled commitments live on `Rival.uncalled` and are drawn through
  * `callCapital` before recalled distributions.
  */
-const RECALL: Record<RivalStyle, number> = {
-  // it is their own money and always was; the point of the vehicle is to never
-  // be a forced seller
-  family: 1.0, owneruser: 1.0,
-  // offshore capital defending a trophy: it comes, and it comes slowly
-  foreign: 0.9,
-  // closed-end funds with the recall clause written into the LPA
-  opportunistic: 0.8, pe: 0.8, vulture: 0.75,
-  // an open-ended institutional vehicle goes back to a board, which protects an
-  // existing position but wants a paper on it first
-  core: 0.7,
-  // a listed company issues equity, which it can always do, never wants to, and
-  // is punished for
-  reit: 0.6,
-  // a deal-by-deal sponsor rings the investors who happen to be in THAT deal,
-  // and there is no fund behind them
-  developer: 0.45,
-  // built to sell: the investors were cashed out at the last delivery and the
-  // partnership was wound up with them
-  merchant: 0.25,
-  // the partners are the principal and his brother-in-law
-  slumlord: 0.2,
-};
+export function recallShare(s: GameState, r: Rival): number {
+  const m = mindOf(s, r);
+  switch (poolOf(m.capital)) {
+    case "principal": case "single": return 1;
+    case "deal": return 0;
+    case "pooled": {
+      const h = m.horizon;
+      if (h.kind !== "closed_end") return 0;
+      // the LPs voted the current fund's period off (tickRivals' review): it has ended
+      const votedOff = r.fundEndM !== undefined && r.fundEndM >= h.vintageM;
+      return s.month < h.investEndM && !votedOff ? 1 : 0;
+    }
+  }
+}
 
 /**
  * Ring the investors. Returns what actually arrived.
@@ -5549,7 +5546,7 @@ const RECALL: Record<RivalStyle, number> = {
  */
 function callCapital(s: GameState, r: Rival, want: number): number {
   if (want <= 0) return 0;
-  const got = Math.min(Math.round(want), recallable(r));
+  const got = Math.min(Math.round(want), recallable(s, r));
   if (got < 100_000) return 0;   // nobody convenes a partnership for pocket money
   r.cash += got;
   mleg(s, rk(r), "cash", got, "call", "x:lp");
@@ -6287,7 +6284,7 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     //    protective call is the one rescue a vehicle gets and it is recallable
     //    once; see callCapital for what drawing it into a hole it cannot fill
     //    was costing.
-    if (recallable(r) >= short) {
+    if (recallable(s, r) >= short) {
       const got = callCapital(s, r, short);
       if (got > 0 && r.cash >= gap) {
         r.cash -= gap;
@@ -7193,7 +7190,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       //    of nothing and spent the only rescue the vehicle had. So the test is
       //    the shortfall itself — cover the missed payment or do not convene.
       const need = -r.cash + Math.round(aum * 0.004);
-      const got = recallable(r) >= -r.cash ? callCapital(s, r, need) : 0;
+      const got = recallable(s, r) >= -r.cash ? callCapital(s, r, need) : 0;
       if (got > 0 && r.cash >= 0 && newsChance(s, "call:" + r.id, 0.2)) {
         s.news.unshift({
           q: s.month, kind: "event",

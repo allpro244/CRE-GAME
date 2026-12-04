@@ -34,7 +34,7 @@
 import type { CityLoan, GameState, Rival } from "./types";
 import { mleg, rk } from "./types";
 import { bridgeDesk, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView } from "./debt";
-import { capPremiumOn } from "./amortize";
+import { capPremiumOn, monthlyPayment } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
 import type { Lender } from "./lenders";
 import { bankRatePct, liveSpread } from "./pricing";
@@ -708,9 +708,10 @@ export function resyncAll(s: GameState) {
 
 /**
  * ONE MONTH OF DEBT SERVICE. Each mortgage at its own coupon, amortising on
- * the firm's schedule (`amortShare` of a thirty-year straight line — a
- * value-add shop runs interest-only, a family pays down); the line at its
- * floating coupon, interest only. Construction interest is not here: it is
+ * its own product's schedule (rowPrincipal: interest-only through the
+ * product's IO period, then the level payment over what is left of its
+ * amortisation — the player's rule, amortize.ts recastPayment); the line at
+ * its floating coupon, interest only. Construction interest is not here: it is
  * capitalised into the job (rivals.ts fundJobs), and charging it again on the
  * firm's account counted it twice. Returns what was owed by loan, for the
  * payment test.
@@ -742,7 +743,27 @@ function repriceRows(s: GameState, rows: CityLoan[]) {
 }
 
 /** The month's interest and principal on the firm's debt. `reprice` false reads the rows at the rates the month's tick set, and writes nothing (a read off the card). */
-export function monthlyService(s: GameState, r: Rival, amortShare: number, reprice = true): { interest: number; amort: number; byRow: Record<string, number> } {
+/**
+ * THIS MONTH'S PRINCIPAL ON ONE ROW, BY ITS PRODUCT'S SCHEDULE (step 10.06).
+ * A firm's mortgage is a desk's product like the player's (rows carry
+ * `product` and `originM`), so it amortises the way the player's does:
+ * nothing until `originM + ioM`, then the level annuity over the
+ * amortisation remaining since origination, never under a year (amortize.ts
+ * recastPayment; debt.ts PRODUCTS carry each desk's ioM and amortYears [S]).
+ * Principal is the level payment less the month's interest. One rulebook for
+ * firm and player: the style table that set a share of a thirty-year straight
+ * line (family 1, merchant 0.15, ...) is gone.
+ */
+export function rowPrincipal(x: CityLoan, month: number, ratePct: number): number {
+  if (!(x.balance > 0)) return 0;
+  const p = productById(x.product ?? "harbor");
+  if (month < x.originM + p.ioM) return 0;
+  const yearsLeft = Math.max(1, p.amortYears - (month - x.originM) / 12);
+  const i = (x.balance * ratePct) / 100 / 12;
+  return Math.min(x.balance, Math.max(0, monthlyPayment(x.balance, ratePct, yearsLeft) - i));
+}
+
+export function monthlyService(s: GameState, r: Rival, reprice = true): { interest: number; amort: number; byRow: Record<string, number> } {
   // Repricing leaves the firm's rows the rows they were, so one read serves both.
   const rows = rowsOf(s, r);
   if (reprice) repriceRows(s, rows);
@@ -751,20 +772,21 @@ export function monthlyService(s: GameState, r: Rival, amortShare: number, repri
   const byRow: Record<string, number> = {};
   for (const x of rows) {
     const i = (x.balance * (x.ratePct + adj)) / 100 / 12;
-    const a = (x.balance * amortShare) / (30 * 12);
+    const a = rowPrincipal(x, s.month, x.ratePct + adj);
     interest += i; amort += a;
     byRow[x.bbl] = i + a;
   }
   if ((r.lineBal ?? 0) > 0) interest += (r.lineBal! * lineRatePct(s, r)) / 100 / 12;
   return { interest, amort, byRow };
 }
-/** Book the scheduled principal: each row comes down by its own share. */
-export function amortizeRows(s: GameState, r: Rival, amortShare: number) {
+/** Book the scheduled principal: each row comes down by its own product's schedule. */
+export function amortizeRows(s: GameState, r: Rival) {
+  const adj = fileSpreadAdj(r);
   // The rows that remain are these rows in the same order, less the ones paid
   // to zero — which add nothing — so their sum is termDebtOf's, without a rescan.
   let term = 0;
   for (const x of rowsOf(s, r)) {
-    x.balance = Math.max(0, Math.round(x.balance - (x.balance * amortShare) / (30 * 12)));
+    x.balance = Math.max(0, Math.round(x.balance - rowPrincipal(x, s.month, x.ratePct + adj)));
     if (x.balance <= 0) { delete s.cityLoans![x.bbl]; loanBookTouched(); }
     else term += x.balance;
   }

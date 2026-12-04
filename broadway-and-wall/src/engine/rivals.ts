@@ -259,30 +259,9 @@ export const STYLE_OF = (k: RivalStyle) => BASE[k];
 
 const RATE_SPREAD = 1.9;   // what a firm of this size pays over the index
 
-// HOW MUCH OF THE BOOK IS ACTUALLY AMORTISING.
-//
-// Every firm used to pay down a thirtieth of its entire book every year, which
-// at eighty per cent leverage is 2.7% of gross asset value a year on top of
-// interest — enough on its own to make a levered shop structurally cash-flow
-// negative. Measured consequence: opportunistic firms lived 5.3 years and
-// developers 8.0, the street ran 0.61 living opportunistic shops and 0.77
-// developers against three of each at the start, and the entire rival news
-// feed became a rolling obituary.
-//
-// Family capital pays its buildings off, because that is what family capital
-// is for. A core fund amortises most of its book. An opportunistic shop and a
-// developer buy on interest-only paper, because the business plan is an exit
-// in five years and nobody amortises through a hold they intend to sell out of.
-const AMORT_SHARE: Record<RivalStyle, number> = {
-  family: 1, core: 0.85, opportunistic: 0.25, developer: 0.35,
-  // A merchant builder and a private-equity fund both intend to be gone before
-  // the first principal payment matters. A REIT amortises because its lenders
-  // and its rating make it. An owner-user pays its building off like a mortgage
-  // on a house. Offshore capital barely borrows. A slumlord services what it
-  // must and no more.
-  merchant: 0.15, pe: 0.20, reit: 0.75, vulture: 0.45,
-  owneruser: 1, foreign: 0.90, slumlord: 0.30,
-};
+// HOW MUCH OF THE BOOK IS ACTUALLY AMORTISING: each loan's own product
+// schedule (rivalDebt.ts rowPrincipal, step 10.06), the player's rule. The
+// style table that set a share of a thirty-year straight line went with it.
 
 // ---------------------------------------------------------------- building
 //
@@ -6531,7 +6510,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // firm this size amortises on a thirty-year schedule; nobody gets pure
     // interest-only forever. Construction interest is capitalised into the
     // job (fundJobs) and is not charged here a second time.
-    const svc = monthlyService(s, r, AMORT_SHARE[r.style]);
+    const svc = monthlyService(s, r);
     const interest = svc.interest;
     const amort = svc.amort;
     // Their dry powder sits in the same bank yours does, on the same terms:
@@ -6552,7 +6531,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         mleg(s, rk(r), "cash", noiYr / 12, "noi", "x:tenants");   // the statement's own line, not a residual
       }
     }
-    amortizeRows(s, r, AMORT_SHARE[r.style]);
+    amortizeRows(s, r);
 
     // THE SAME OVERHEAD THE PLAYER CARRIES. Asset management, accounting,
     // audit, legal, somebody to answer the phone. It is not billable to a
@@ -7854,7 +7833,7 @@ function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): Firm
   // THE YEAR'S BILLS, as tickRivals pays them: the debt at the rates the month
   // set, the office, January's tax, the equity its own jobs still need, and
   // the balloons above (REFI_LEAD_M is the same twelve months).
-  const svc = monthlyService(s, r, AMORT_SHARE[r.style], false);
+  const svc = monthlyService(s, r, false);
   const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12);
   const taxable = rivalTaxable(r, aum, noi12, svc.interest, r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0, gaMo);
   const uses12 = 12 * (svc.interest + svc.amort + gaMo) + (taxable > 0 ? Math.round(taxable * INCOME_TAX_RATE) : 0) + committedEquity(s, r) + gaps;

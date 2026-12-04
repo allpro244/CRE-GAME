@@ -622,28 +622,36 @@ export function tickRivalAssembly(s: GameState, parcels: ParcelTable, adjacency:
 }
 
 /**
- * A FIRM'S SMALLEST CHEQUE (owner, Oct 2026: "more rivals should develop high
- * quality buildings instead of acquiring a ton of them"). An investment
- * committee has a minimum deal size, and it grows with the fund: a platform
- * with $400M of equity does not underwrite a $900K walk-up, because the work
- * of closing it is the same as the work of closing a $20M tower and it moves
- * nothing. The deal-count capacity below counted deals, not dollars, so the
- * biggest firms filled their eight a year with whatever was on the tape and
- * held a hundred small buildings by mid-century while the player, building a
- * few good ones, held five. The ticket is a share of the firm's own equity, by
- * style: institutions and offshore money the largest, family offices and
- * small landlords the smallest, owner-users none (they buy premises, not a
- * portfolio). A small firm's ticket is under any building in town, so the
- * young firms still buy what young firms buy.
+ * A FIRM'S SMALLEST CHEQUE, FROM ITS TEAM (step 10.09; owner, Oct 2026: "more
+ * rivals should develop high quality buildings instead of acquiring a ton of
+ * them"). An investment committee will not spend a close on a deal that moves
+ * nothing: the work of closing a $900K walk-up is the work of closing a $20M
+ * tower. What "nothing" is follows from the firm's own plan, not a share by
+ * style: the equity it can deploy (positionOf) spread over the closes its team
+ * can still make before that money must be out [D]. A closed-end fund in its
+ * investment period plans its team's closes a year (staffOf N) over the years
+ * left to the period's end; an evergreen vehicle plans them over its hold
+ * (mind.holdYears, else DIRECT_HOLD_Y). Never over the team's concurrent deal
+ * slots (those are deals at once, not a count). An owner-user buys premises,
+ * not a portfolio: no ticket. The price ticket is that equity grossed up by the
+ * mind's target leverage (the cheque is equity; the tape shows prices).
  */
-const TICKET_PCT: Record<RivalStyle, number> = {
-  core: 0.02, reit: 0.02, foreign: 0.025, pe: 0.015,
-  opportunistic: 0.01, developer: 0.01, merchant: 0.01,
-  vulture: 0.006, family: 0.006, slumlord: 0.004, owneruser: 0,
-};
-export function minTicket(r: Rival): number {
-  const eq = Math.max(0, (r.aum ?? 0) - r.debt + r.cash);
-  return (TICKET_PCT[r.style] ?? 0) * eq;
+export function minEquity(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
+  const m = mindOf(s, r);
+  if (m.capital === "owner_user") return 0;
+  const deployable = positionOf(s, parcels, r).deployable;
+  if (!(deployable > 0)) return 0;
+  const N = staffOf(s, r).N;
+  const endM = m.horizon.kind === "closed_end" ? rivalPeriodEndM(s, r) : undefined;
+  const years = endM !== undefined ? Math.max(1 / 12, (endM - s.month) / 12) : (m.holdYears ?? DIRECT_HOLD_Y);
+  const closes = N * years;
+  return closes > 0 ? deployable / closes : 0;
+}
+/** The smallest price a firm will close on: minEquity grossed up by its target leverage. */
+export function ticketOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
+  const e = minEquity(s, parcels, r);
+  const keep = 1 - mindOf(s, r).ltvTarget;
+  return e > 0 && keep > 0 ? e / keep : e;
 }
 
 // ---------------------------------------------------------------- deal equity
@@ -3059,7 +3067,7 @@ export interface Team {
  * its book's equity over once a hold, plus what its partners can still be
  * called for. One deal's equity: its own closes of the last two years, else
  * an average deed of its book, else a typical sale in its classes in town,
- * else its smallest ticket, each net of its target leverage. Sales: its book
+ * else one professional's share of its year of equity (equityYr / CLOSES_PER_PRO), net of its target leverage. Sales: its book
  * over its hold, or over the years its fund has left.
  *
  * The engine staffs a sheeted firm with it (sizeTeam, step 6.08): its N
@@ -3082,7 +3090,8 @@ export function teamOf(s: GameState, r: Rival): Team {
     const inBox = recent.filter((c) => c.cls === "land" ? m.box.land !== "never" : !m.box.classes || m.box.classes.includes(c.cls as BuiltClass));
     dealEquity = median((inBox.length ? inBox : recent).map((c) => c.price)) * keep;
   }
-  if (!(dealEquity > 0)) dealEquity = minTicket(r) * keep;
+  // else one professional's year of the firm's equity per close (step 10.09: no longer the style ticket)
+  if (!(dealEquity > 0)) dealEquity = equityYr / CLOSES_PER_PRO;
   // A closed-end firm sells each deed by its own fund's end (deedEndM): a
   // successor fund's clock does not move the old fund's buildings.
   let sellsYr = n / holdY;
@@ -8651,7 +8660,7 @@ export function rivalBuys(
     // LAND_SHARE_TYPICAL, Case 2007: land 31% of US real estate value), read
     // here at call time. It was a separate 0.2 — one quantity, two answers.
     // A lot that grows a site the builder already holds is bought for the site.
-    if ((rec.class === "land" ? price / LAND_SHARE_TYPICAL : price) < minTicket(r)
+    if ((rec.class === "land" ? price / LAND_SHARE_TYPICAL : price) < ticketOf(s, parcels, r)
       && !(rec.class === "land" && paramsOf(r).build > 0 && adjoinsOwnDirt(s, parcels, r, rec.bbl))) return false;
     const held = contractedEquity(s, parcels, r);
     const { debt, need, draw, call, aum } = drawFor(r, held);

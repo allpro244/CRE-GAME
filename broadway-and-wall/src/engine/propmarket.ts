@@ -48,7 +48,7 @@ import { catchUpCapex } from "./dev";
 import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
-import { livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, minTicket, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
+import { livingRivals, paramsOf, ownerOf, firmOutlook, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
 import { misreadShare } from "./competitorTraits";
 import { tickDown } from "./negotiation";
 import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
@@ -638,7 +638,7 @@ export function tapeLook(s: GameState, parcels: ParcelTable, r: Rival, li: { bbl
     for (const l of s.listings) listed.add(l.bbl);
     for (const h of Object.values(s.holdings)) if (h.sale) listed.add(h.bbl);
     for (const b of Object.keys(k.seen)) if (!listed.has(b)) delete k.seen[b];
-    const m = mindOf(s, r), rate = firmAssetRate(s, r), ticket = minTicket(r);
+    const m = mindOf(s, r), rate = firmAssetRate(s, r), ticket = ticketOf(s, parcels, r);
     const cands: { b: string; fresh: boolean; nap: number }[] = [];
     const met = new Set<string>();
     const consider = (b: string, ask: number, listedM?: number) => {
@@ -693,7 +693,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
-    if (li.ask < minTicket(r)) continue;
+    if (li.ask < ticketOf(s, parcels, r)) continue;
     // ON THE COURTHOUSE STEPS (open outcry, as-is, no inspection, cash at the
     // hammer) only a mandate that buys physical risk as it stands bids: the
     // opportunity and value-add funds, the private operators, the builders.
@@ -1877,7 +1877,7 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
     // It asks what the building is worth let (INCOME_PLANS): a survey of cap
     // rates does not record what a builder would pay to knock it down.
     const shared = newRoom(rec.bbl);
-    const maxes = firms.filter((r) => mark >= minTicket(r)).map((r) => firmLimit(s, parcels, r, rec, view, { room: shared, income: true })?.max ?? 0)
+    const maxes = firms.filter((r) => mark >= ticketOf(s, parcels, r)).map((r) => firmLimit(s, parcels, r, rec, view, { room: shared, income: true })?.max ?? 0)
       .filter((m) => m > 0).sort((a, b) => b - a);
     const px = maxes[1] ?? maxes[0];
     if (!px) continue;

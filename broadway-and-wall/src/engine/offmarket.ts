@@ -60,7 +60,7 @@ import { rng } from "./market";
 import { assetValue, initialCondIdx, initialCondition, noiYr, resolveRec } from "./value";
 import { isCivicLand } from "./demand";
 import { holderOf, type Holder } from "./owners";
-import { livingRivals, dealRoom, dealLtvCap, minTicket, positionOf, staffOf, exiting, REFI_LEAD_M } from "./rivals";
+import { livingRivals, dealRoom, dealLtvCap, ticketOf, positionOf, staffOf, exiting, REFI_LEAD_M } from "./rivals";
 import { tableVersion } from "./tableVersion";
 import { negId } from "./negotiation";
 import { mindOf } from "./firmMind";
@@ -189,7 +189,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
     }
     const deployable = positionOf(s, parcels, r).deployable;
     const lev = dealLtvCap(s, r);
-    const ticket = minTicket(r);
+    const ticket = ticketOf(s, parcels, r);
     const rate = firmAssetRate(s, r);
     const letUp = m.box.plans.includes("lease_up_hold") || m.box.plans.includes("lease_up_sell");
     type Napkin = { d: DeedRead; nap: number };

@@ -231,6 +231,26 @@ Also fixed on the way: the street's carry charged the coupon on construction
 balances that `fundJobs` already capitalises, so every crane's interest was
 paid twice.
 
+5. **One lender file (competitor rebuild step 9.08a).** A firm keeps the
+   player's file: `Rival.lenderRel`, 0-100 by desk, 20 for a stranger, moved
+   by `bumpFile` (debt.ts) on the player's events at the player's amounts —
+   a close +2 (`originateRow`), a performing year +0.6, a tripped covenant
+   −3 and +0.1 a clean quarter while tripped (`markPayments`, at the
+   quarter-end tests; the row's `covTrip`/`cleanQs` are the player's
+   `sweep`/`cleanQs`), a notice at three months in arrears −6, the arrears
+   cured after it +4, keys handed back −12, a foreclosure −10 for the filing
+   and −20 for the courthouse sale (`deedInLieu`). It prices through the same
+   curve (`relCurveAt`, `REL_MAX`): `pickDesk` takes the file's discount off
+   each desk's coupon before choosing, so it is in the row's `ratePct`, and
+   `spreadAdj` reads the curve at the firm's best desk for underwriting. The
+   desk's extension test reads the firm's file at that desk, as it reads
+   yours. The `latePayer`/`loyalBank` quirks no longer price anything. Not yet
+   mapped: the file's advance (`relAdvance`) and crunch ease, which the
+   street's quote does not take, and the events whose paths rivals do not
+   have (a servicing year closing a default file, a job delivered, a note
+   bought, a facility refinancing). 9.08b (expected-loss pricing for every
+   borrower) is the owner's decision.
+
 ## The playtest, and what it changed (2026-10-13)
 
 `tools/bankplay.mjs` plays long campaigns and reports every desk against the

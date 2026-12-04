@@ -68,7 +68,7 @@ import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE } from "./tax";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
-import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, fileSpreadAdj as fileSpread, syncDebt } from "./rivalDebt";
+import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, bestFileDiscount, bumpRivalRel, rivalRelOf, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait, nearestProfile,
@@ -2512,13 +2512,15 @@ export function nextBalloonM(s: GameState, r: Rival, bbl: string): number | unde
 }
 
 /**
- * WHAT ITS FILE DOES TO ITS COUPON (quirks). A firm known for paying late is
- * priced as the risk it is — half a point wider. A firm that has banked with
- * one desk for decades gets the relationship price, fifteen basis points
- * inside: the Access a long file buys (ATTR_CONTRACT.md), not a gift.
+ * WHAT ITS FILE DOES TO ITS COUPON, points (negative is inside the sheet):
+ * its file at its best desk on the player's relationship curve
+ * (rivalDebt.ts bestFileDiscount; competitor rebuild step 9.08a). It used to
+ * be two quirks — a "late payer" half a point wide for life, a "loyal" firm
+ * fifteen basis points inside — whatever the firm had actually done.
  */
-export function spreadAdj(r: Rival): number {
-  return fileSpread(r);
+export function spreadAdj(s: GameState, r: Rival): number {
+  const d = bestFileDiscount(s, r);
+  return d > 0 ? -d : 0;
 }
 
 /**
@@ -5844,6 +5846,11 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   }
   if (!worst) return false;
   const desk = deskFor(s, r, worst.bbl);
+  // THE FILE, BY THE PLAYER'S AMOUNTS (step 9.08a): keys handed back are −12
+  // (workout.ts deedInLieu); a foreclosure is the filing, −10 (workout.ts),
+  // and the courthouse sale, −20 (auction.ts) — here they are one event.
+  if (surplus) { bumpRivalRel(r, desk, -10); bumpRivalRel(r, desk, -20); }
+  else bumpRivalRel(r, desk, -12);
   noteLost(s, r, worst.bbl);
   const loanWhy = s.cityLoans?.[worst.bbl]?.whyId;   // the default behind it, for the cause ledger
   const held = s.cityLoans?.[worst.bbl]?.share ?? 1;  // a syndicated row: the desk's own share of the loss
@@ -6044,7 +6051,8 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     //    nobody extends twice. `ext !== undefined` means this paper has already
     //    been re-papered once and the desk is out of patience.
     const desk = deskFor(s, r, bbl);
-    if (ext === undefined && deskWillExtend(s, desk, 20, { noi, interest: due * x.ratePct / 100 })) {
+    // ...reading the firm's own file with that desk, as it reads the player's (step 9.08a).
+    if (ext === undefined && deskWillExtend(s, desk, rivalRelOf(r, desk), { noi, interest: due * x.ratePct / 100 })) {
       // Modification paper is not free, and the point the desk charges is the
       // point it charges the player — `extensionFeePct`, one answer for both
       // borrowers. It is capitalised, which is what a desk does when the

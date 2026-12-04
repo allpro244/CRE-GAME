@@ -167,7 +167,7 @@ const relever = (rA: number, rd: number, a: number) => rA + (rA - rd) * a / (1 -
  * does not jump when a deal can carry no loan.
  */
 function assetRate(s: GameState, r: Rival, m: FirmMind, room?: Room): number {
-  return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => spreadAdj(r), room);
+  return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => spreadAdj(s, r), room);
 }
 /**
  * The same law for any owner with a kind of money (firmMind.ts CAPITAL): a
@@ -201,7 +201,7 @@ function ratesOf(s: GameState, r: Rival, m: FirmMind, v: Pick<DealView, "debtA" 
   const none: Rates = { r: rA, rE: rA, rd: rA, a: 0, debtCap: 0, target: rA };
   if (m.basis !== "levered_irr" || !v || !(v.debtA > 0)) return none;
   const a = Math.min(v.debtA, m.ltvTarget);
-  const rd = (rdAt(v, a) + spreadAdj(r)) / 100;
+  const rd = (rdAt(v, a) + spreadAdj(s, r)) / 100;
   if (!(a > 0 && a < 1) || !(rd < rA)) return none;
   const rE = relever(rA, rd, a);
   return { r: rA, rE, rd, a, debtCap: v.debtCap, target: rE };
@@ -429,7 +429,7 @@ function sellYears(s: GameState, m: FirmMind): number | null {
  */
 function buildMargin(s: GameState, r: Rival, m: FirmMind, rA: number, years: number): number {
   const ltc = Math.max(0, Math.min(m.ltvTarget, 0.9));
-  const rdC = (constructionRatePct(s.econ) + spreadAdj(r)) / 100;
+  const rdC = (constructionRatePct(s.econ) + spreadAdj(s, r)) / 100;
   const rE = ltc > 0 ? Math.max(0, relever(rA, rdC, ltc)) : rA;
   return (1 - ltc) * (Math.pow(1 + rE, Math.max(0, years)) - 1);
 }
@@ -710,7 +710,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
       // the option to wait for a builder (Titman 1985) on this firm's own rate, growth view and horizon, net of what buying the lot costs
       const N = sellYears(s, m);
       const v = holdValueFor(s, {
-        id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0, fileSpread: spreadAdj(r),
+        id: `${r.id}:mind`, lean: 0, eqPrem: m.premiumPp, ltvCap: 0, fileSpread: spreadAdj(s, r),
         own: { rate: R.r, growth: (k) => growthBelief(s, r, m, k, 0), maxT: N },
       }, rec) / (1 + closingOf(o));
       if (v > 0) {
@@ -853,6 +853,6 @@ export function firmLimit(s: GameState, parcels: ParcelTable | undefined, r: Riv
   const tgt = inp.target / 100;
   const v = view ?? null;
   const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(r)) : 0;
-  const rd = v && w > 0 ? (rdAt(v, w) + spreadAdj(r)) / 100 : tgt;
+  const rd = v && w > 0 ? (rdAt(v, w) + spreadAdj(s, r)) / 100 : tgt;
   return { max: p.value, plan: p, uw: { V: p.value * (1 + closingOf(o) + pointsOf(o) * w), r: tgt, rE: tgt, rd, w, g } };
 }

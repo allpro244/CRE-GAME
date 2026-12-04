@@ -401,7 +401,7 @@ export function bidderOf(s: GameState, r: Rival, rec: ParcelRecord): Bidder {
     lease: st.care?.lease ?? 1,
     ltvCap: dealLtvCap(r),
     eqPrem,
-    fileSpread: spreadAdj(r),
+    fileSpread: spreadAdj(s, r),
     builds: st.build > 0,
   };
 }
@@ -2263,7 +2263,8 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   if (!(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) return 0;
   const e = s.econ;
   if (bankMemo.e !== e || bankMemo.m !== s.month) bankMemo = { e, m: s.month, scheme: new Map(), val: new Map(), vol: new Map() };
-  const vk = `${bv.id}|${rec.bbl}|${waitOnly ? 1 : 0}`;
+  // the file is in the key: a firm's moves inside the month (a loan closed, step 9.08a)
+  const vk = `${bv.id}|${bv.fileSpread}|${rec.bbl}|${waitOnly ? 1 : 0}`;
   const hit = bankMemo.val.get(vk);
   if (hit !== undefined) return hit;
   const schemeAt = (mult: number): { psf: number; use?: BuiltClass } => {

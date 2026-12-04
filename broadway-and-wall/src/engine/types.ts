@@ -3779,6 +3779,14 @@ export interface Rival {
   /** The bank that writes this firm's line. */
   lineBank?: string;
   /**
+   * ITS FILE WITH EACH DESK, 0-100 by lender name (20 = a stranger): the
+   * player's `lenderRel`, moved by the same events and priced through the
+   * same curve (debt.ts relCurveAt; rivalDebt.ts rivalRelOf). Competitor
+   * rebuild step 9.08a. Absent on old saves and on a firm that has not yet
+   * borrowed: every desk reads 20.
+   */
+  lenderRel?: Record<string, number>;
+  /**
    * Genealogy — who walked out of where to found this shop. Absent on the
    * opening roster and on anonymous capital entry. See HANDOFF_PRINCIPAL.md §5.
    */
@@ -6444,6 +6452,15 @@ export interface CityLoan {
   cap?: { strike: number; expiresM: number };
   /** The cause-ledger event of its most recent default (why.ts). */
   whyId?: number;
+  /**
+   * THE DESK'S COVENANT FILE ON THIS LOAN, the player's `loan.sweep` and
+   * `cleanQs` (debt.ts tickLoan): tripped at a quarter-end test the row
+   * failed (on watch: its building short of its coupon, or living on an
+   * extension), lifted after two clean quarter-end tests. Read only by the
+   * borrower's lender file (rivalDebt.ts markPayments). Step 9.08a.
+   */
+  covTrip?: true;
+  cleanQs?: number;
   /**
    * THE SHARE THE NAMED DESK HOLDS. A loan bigger than any desk in town can
    * carry is syndicated: the lead keeps what its capital and single-name room

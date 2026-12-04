@@ -493,12 +493,31 @@ export function windowOpen(s: GameState, p: LoanProduct): boolean {
  * relationship-lending literature measures a discount, not these shares.]
  */
 const REL_MAX: Record<string, number> = { bank: 0.40, life: 0.30, fund: 0.25, conduit: 0 };
+/**
+ * ONE FILE, WHOEVER THE BORROWER (competitor rebuild step 9.08a). A file is a
+ * score by desk, 0-100, and a desk that has never seen the borrower reads 20.
+ * The player's lives on `s.lenderRel`, a firm's on `r.lenderRel`
+ * (rivalDebt.ts rivalRelOf); both are read and moved by the functions below,
+ * so the same file earns the same price at the same desk.
+ */
+export function relOn(file: Record<string, number> | undefined, lender: string): number {
+  return file?.[lender] ?? 20;
+}
 export function lenderRelOf(s: GameState, lender: string): number {
-  return s.lenderRel?.[lender] ?? 20;
+  return relOn(s.lenderRel, lender);
 }
 export function relDiscount(s: GameState, p: LoanProduct): number {
+  return relDiscountAt(s, p, lenderRelOf(s, p.lender));
+}
+/**
+ * The file's discount on one sheet, for a borrower whose file at the desk is
+ * `file`: nothing on window paper, the private sheet or mezz (which price the
+ * deal, not the name). `lender` is the desk writing it, the sheet's own by
+ * default.
+ */
+export function relDiscountAt(s: GameState, p: LoanProduct, file: number, lender = p.lender): number {
   if (p.window || p.id === "cordage" || p.id === "mezz") return 0;
-  return relCurve(s, p.lender);
+  return relCurveAt(s, lender, file);
 }
 /**
  * THE FILE, IN BASIS POINTS, at a named desk — the convex curve above, for any
@@ -508,16 +527,25 @@ export function relDiscount(s: GameState, p: LoanProduct): number {
  * construction loan and the takeout from the same bank.
  */
 export function relCurve(s: GameState, lender: string): number {
+  return relCurveAt(s, lender, lenderRelOf(s, lender));
+}
+/** The same curve for any borrower's file at that desk. */
+export function relCurveAt(s: GameState, lender: string, file: number): number {
   const kind = s.lenders?.find((l) => l.name === lender)?.kind ?? "bank";
   const max = REL_MAX[kind] ?? 0.30;
   if (max <= 0) return 0;
-  const t = Math.max(0, Math.min(1, (lenderRelOf(s, lender) - 20) / 80));
+  const t = Math.max(0, Math.min(1, (file - 20) / 80));
   return +(max * Math.pow(t, 1.35)).toFixed(4);
 }
 export function bumpLenderRel(s: GameState, lender: string | undefined, amt: number) {
   if (!lender) return;
-  if (!s.lenderRel) s.lenderRel = {};
-  s.lenderRel[lender] = Math.max(0, Math.min(100, (s.lenderRel[lender] ?? 20) + amt));
+  s.lenderRel = bumpFile(s.lenderRel, lender, amt);
+}
+/** Move one borrower's file at one desk, inside 0-100; returns the file (made if absent). */
+export function bumpFile(file: Record<string, number> | undefined, lender: string, amt: number): Record<string, number> {
+  const f = file ?? {};
+  f[lender] = Math.max(0, Math.min(100, relOn(f, lender) + amt));
+  return f;
 }
 
 /**

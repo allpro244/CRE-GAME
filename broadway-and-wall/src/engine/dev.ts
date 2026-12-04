@@ -38,7 +38,7 @@ import { logFirm } from "./firmLog";
 import { spendable, fundableNow, fundAndBook, fundCashNeed } from "./credit";
 import { mixOf, districtLabel } from "./mix";
 import { lenderAppetite, lenderByName, CONSTRUCTION_LENDER, reoAsk, chargeLenderLoss } from "./lenders";
-import { relCurve, bumpLenderRel, payOffDue, productById } from "./debt";
+import { creditDiscount, noteLoanClosed, bumpLenderRel, payOffDue, productById } from "./debt";
 import {
   cancelSupplyProject,
   programmeSf,
@@ -542,9 +542,10 @@ export function constructionQuotes(s: GameState, mix: UseMix, costTotal: number)
     const app = lenderAppetite(s, d.name);
     const bank = lenderByName(s, d.name);
     const maxCommit = d.holdShare && bank ? bank.book * d.holdShare : undefined;
-    // The file at this desk, on the same convex curve every other loan it
-    // writes reads (relCurve) — not a private linear one.
-    const rel = d.fund ? 0 : relCurve(s, d.name);
+    // Your record, priced the way every other loan reads it (debt.ts
+    // creditDiscount, step 9.08b): the same at every desk, the fund's too —
+    // it prices risk, and the record is the risk.
+    const rel = creditDiscount(s);
     const q = deskQuote(s.econ, d, mix, costTotal, app, rel, maxCommit);
     const why = bank?.failedM !== undefined ? `${d.name} is in receivership.`
       : app < 0.12 ? `${d.name} has stopped new lending (capital constrained).`
@@ -2409,7 +2410,10 @@ function startDevelopmentUncapped(
         + `at construction closing. Construction lender takes first lien.`,
     });
   }
-  if (plan.commitment > 0) bumpLenderRel(next, plan.lender, 2);   // a closed loan starts a file
+  if (plan.commitment > 0) {
+    bumpLenderRel(next, plan.lender, 2);   // a closed loan starts a file
+    next.creditRec = noteLoanClosed(next, next.creditRec, plan.months);   // ...and a line on the record (step 9.08b)
+  }
   noteRecordPlan(next, parcels, bbl, dominantOf(plan.mix), plan.sf, plan.floors, firmShort(next));
   // YOUR CRANE IS IN THE SAME SKY AS EVERYBODY ELSE'S. A city job enters
   // econ.cohorts the month the hole is dug (tickCityGrowth), and a rival's own

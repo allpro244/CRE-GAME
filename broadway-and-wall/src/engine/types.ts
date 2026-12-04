@@ -494,7 +494,17 @@ export interface Facility {
   noticedM?: number;
 }
 
+/** A borrower's credit record (debt.ts recordSpread; competitor rebuild step 9.08b). */
+export interface CreditRecord {
+  /** loans closed */
+  loans: number;
+  /** loans that defaulted: ninety days past due, or resolved at a loss (debt.ts DEFAULT_DPD_M) */
+  defaults: number;
+}
+
 export interface Loan {
+  /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
+  dflt?: true;
   /** The appraisal the desk lent against at closing — "LTV then" on the bank statement. */
   origValue?: number;
   product: string;
@@ -3799,12 +3809,19 @@ export interface Rival {
   lineBank?: string;
   /**
    * ITS FILE WITH EACH DESK, 0-100 by lender name (20 = a stranger): the
-   * player's `lenderRel`, moved by the same events and priced through the
-   * same curve (debt.ts relCurveAt; rivalDebt.ts rivalRelOf). Competitor
+   * player's `lenderRel`, moved by the same events and read the same way
+   * (rivalDebt.ts rivalRelOf; the price is `creditRec`'s, step 9.08b). Competitor
    * rebuild step 9.08a. Absent on old saves and on a firm that has not yet
    * borrowed: every desk reads 20.
    */
   lenderRel?: Record<string, number>;
+  /**
+   * ITS CREDIT RECORD: loans closed and loans that defaulted, the player's
+   * `creditRec`, priced the same way (debt.ts recordSpread). Competitor
+   * rebuild step 9.08b. Absent on old saves and on a firm that has not yet
+   * borrowed: a stranger pays the sheet.
+   */
+  creditRec?: CreditRecord;
   /**
    * Genealogy — who walked out of where to found this shop. Absent on the
    * opening roster and on anonymous capital entry. See HANDOFF_PRINCIPAL.md §5.
@@ -4934,7 +4951,16 @@ export interface GameState {
   firm?: FirmIdentity;
   /** Buildings you have put up. Drives the "builder" epithet. */
   delivered?: number;
-  lenderRel: Record<string, number>;         // lender name -> relationship 0-100; a trusted name is worth basis points
+  lenderRel: Record<string, number>;         // lender name -> relationship 0-100; earns advance and a desk's patience (debt.ts relAdvance)
+  /** Your credit record: loans closed, loans that defaulted (debt.ts recordSpread; step 9.08b). Absent until your first loan. */
+  creditRec?: CreditRecord;
+  /**
+   * THE TOWN'S LOAN BOOK, COUNTED (step 9.08b): every named borrower's loans
+   * closed (and their terms at closing, months), the loans that defaulted,
+   * and the defaults resolved — what was owed and what the desks lost. The
+   * average borrower a desk's sheet prices (debt.ts recordSpread).
+   */
+  creditBook?: { loans: number; termM: number; defaults: number; resolved: number; ead: number; loss: number };
   totalLots: number;
   builtAtStart: number;
   // a 1031 exchange in flight: sale gain rolled, tax deferred until the clock runs out.
@@ -6448,6 +6474,8 @@ export interface Thesis {
 }
 
 export interface CityLoan {
+  /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
+  dflt?: true;
   bbl: string;
   lender: string;
   obligorId: string;
@@ -6499,6 +6527,8 @@ export interface CityLoan {
 
 /** A private owner's mortgage (streetLoans.ts). */
 export interface StreetLoan {
+  /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
+  dflt?: true;
   bbl: string;
   lender: string;
   /** The register's holder id, and the name the Banks page prints. */

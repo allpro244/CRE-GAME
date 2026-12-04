@@ -2263,7 +2263,7 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   if (!(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) return 0;
   const e = s.econ;
   if (bankMemo.e !== e || bankMemo.m !== s.month) bankMemo = { e, m: s.month, scheme: new Map(), val: new Map(), vol: new Map() };
-  // the file is in the key: a firm's moves inside the month (a loan closed, step 9.08a)
+  // the record is in the key: a firm's moves inside the month (a loan closed, a default; steps 9.08a-b)
   const vk = `${bv.id}|${bv.fileSpread}|${rec.bbl}|${waitOnly ? 1 : 0}`;
   const hit = bankMemo.val.get(vk);
   if (hit !== undefined) return hit;

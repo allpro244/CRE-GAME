@@ -38,7 +38,7 @@ import { markSponsor } from "./sponsor";
 import { recordComp } from "./comps";
 import { firmShort } from "./firm";
 import { genRentRoll, depositsOn, settleDeedPayablesAtExit } from "./leasing";
-import { bumpLenderRel, loanLender } from "./debt";
+import { bumpLenderRel, loanLender, noteResolved } from "./debt";
 import { saleTaxQuote, transferGroundLeaseOffBook } from "./actions";
 import { takeDeed, FILE_COST } from "./notes";
 import { clearRivalClaims, forgetDeed, noteLost, markAsset, noteDeployed, noteDeal } from "./rivals";
@@ -541,6 +541,11 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       if (youPay > 0) { s.cash -= youPay; logBooks(s, "debtSvc", youPay, lot.bbl); }
       if (seniorHole > 0 && !h.loan?.recourse) chargeLenderLoss(s, seniorHolder, seniorHole, { borrower: "You", id: "player", bbl: lot.bbl, cls: "income", how: "auction" });
       if (mezzHole > 0 && !h.mezz?.recourse) chargeLenderLoss(s, mezzHolder, mezzHole, { borrower: "You", id: "player", bbl: lot.bbl, cls: "junior", how: "auction" });
+      // THE RECORD (step 9.08b): a foreclosure sale is a default resolved —
+      // each note at its claim, and what its holder lost (a guarantee paid is
+      // no loss to the desk).
+      if (h.loan) s.creditRec = noteResolved(s, s.creditRec, h.loan, seniorClaim, h.loan.recourse ? 0 : seniorHole);
+      if (h.mezz && mezzClaim > 0) s.creditRec = noteResolved(s, s.creditRec, h.mezz, mezzClaim, h.mezz.recourse ? 0 : mezzHole);
       // Who ate what, for the result card and the tape.
       const lenderLoss = [
         ...(seniorHole > 0 && !h.loan?.recourse ? [`${seniorHolder} ${money(seniorHole)}`] : []),

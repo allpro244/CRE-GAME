@@ -65,7 +65,7 @@ import { logBooks, logPrincipal, monthLabel, cloneState, poolDeedLedger, moveDep
 import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { transferGroundLeaseOffBook } from "./actions";
 import { ownedHoldingNoiYr, ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "./value";
-import { PRODUCTS, productById, bumpLenderRel, windowOpen, quote, statedLtv, stackPayoff } from "./debt";
+import { PRODUCTS, productById, bumpLenderRel, noteLoanClosed, windowOpen, quote, statedLtv, stackPayoff } from "./debt";
 import { shortIndexOf } from "./market";
 import { sponsorStanding, markSponsor } from "./sponsor";
 import { foreclosureSale } from "./propmarket";
@@ -570,6 +570,7 @@ function takeFacilityRoll(
   // The old desk is repaid in full and remembers it; the new one opens a file.
   bumpLenderRel(s, oldLender, 0.4);
   bumpLenderRel(s, qt.lender, 2);
+  s.creditRec = noteLoanClosed(s, s.creditRec, qt.termM);   // new paper is a loan closed (step 9.08b)
   // The new lender takes a lien on what is actually there. A deed that left the
   // book by any route cannot stand behind the new paper — the same sweep
   // `tickFacility` runs at the top of every month.

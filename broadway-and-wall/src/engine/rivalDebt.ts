@@ -31,9 +31,9 @@
 // what is left, because a revolver's borrowing base just lost a building.
 //
 // Nothing here draws on the RNG stream.
-import type { CityLoan, GameState, Rival } from "./types";
+import type { CityLoan, CreditRecord, GameState, Rival } from "./types";
 import { mleg, rk } from "./types";
-import { bridgeDesk, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relCurveAt, relDiscountAt, bumpFile, covenantTestMonth } from "./debt";
+import { bridgeDesk, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
 import { capPremiumOn } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
 import type { Lender } from "./lenders";
@@ -54,9 +54,9 @@ function hash01(str: string): number {
  * payer" half a point wider on every loan it ever took, a "loyal" firm fifteen
  * basis points inside — a label where a record belongs. Now a firm earns its
  * file at each desk on the events the player's is moved by, by the same
- * amounts (debt.ts bumpLenderRel's callers), and it is priced through the
- * same curve (debt.ts relCurveAt, REL_MAX): the same file at the same desk is
- * the same discount, whoever the borrower.
+ * amounts (debt.ts bumpLenderRel's callers). The file earns the desk's
+ * patience with an extension; the price is the firm's credit record, priced
+ * the way the player's is (debt.ts recordSpread, step 9.08b).
  */
 export function rivalRelOf(r: Rival, lender: string): number {
   return relOn(r.lenderRel, lender);
@@ -67,15 +67,13 @@ export function bumpRivalRel(r: Rival, lender: string | undefined, amt: number):
   r.lenderRel = bumpFile(r.lenderRel, lender, amt);
 }
 /**
- * WHAT ITS FILE IS WORTH ON A DEAL IT IS PRICING, points off the coupon: the
- * curve at the desk where its file is best — the desk a sponsor rings first
- * with a deal. A firm no desk knows yet reads nothing, as the player does.
+ * WHAT ITS RECORD DOES TO ITS COUPON, points (+ wider than the sheet, −
+ * inside it): the expected-loss price of its loans that defaulted against
+ * the book's (debt.ts recordSpread, step 9.08b), the same at every desk and
+ * the same law as the player's. A firm that has never borrowed pays the sheet.
  */
-export function bestFileDiscount(s: GameState, r: Rival): number {
-  let best = 0;
-  const f = r.lenderRel;
-  if (f) for (const k in f) best = Math.max(best, relCurveAt(s, k, f[k]));
-  return best;
+export function recordSpreadOf(s: GameState, r: Rival): number {
+  return recordSpread(s, r.creditRec);
 }
 
 // ------------------------------------------------------------------ reading
@@ -390,14 +388,15 @@ export function deskQuotes(
 
 export function pickDesk(
   s: GameState, obligorId: string, amount: number, value: number, noiYr: number,
-  o: { klass?: string; stab?: StabView; condition?: string; opening?: boolean; seed?: string; file?: Record<string, number> } = {},
+  o: { klass?: string; stab?: StabView; condition?: string; opening?: boolean; seed?: string; credit?: CreditRecord } = {},
 ): Origination {
   type C = Origination & { principal: number; room: number };
-  // ...LESS THE BORROWER'S FILE AT THAT DESK (step 9.08a): the discount the
-  // player's quote takes off the same sheet (debt.ts quote, relDiscount).
-  const fileOff = (lender: string, product: string) => {
+  // ...LESS WHAT THE BORROWER'S RECORD IS WORTH ON THAT SHEET (step 9.08b;
+  // negative is a surcharge): what the player's quote takes off the same
+  // sheet (debt.ts quote, relDiscount).
+  const fileOff = (_lender: string, product: string) => {
     const p = productById(product);
-    return p ? relDiscountAt(s, p, relOn(o.file, lender), lender) : 0;
+    return p ? relDiscountAt(s, p, o.credit) : 0;
   };
   // Every desk's `deskRoom` off one walk of the record, worked out the first
   // time one is asked for: nothing below writes a loan, a line or a book.
@@ -455,7 +454,7 @@ export function originateRow(
   // a loan on the deed against somebody else is written over: it leaves that borrower's books here
   if (old && old.obligorId !== r.id) mleg(s, `rival:${old.obligorId}`, "debt", -old.balance, "replacedOnDeed", rk(r));
   const total = prior + amount;
-  const d = pickDesk(s, r.id, total, Math.max(value, total), noiYr, { ...o, file: r.lenderRel });
+  const d = pickDesk(s, r.id, total, Math.max(value, total), noiYr, { ...o, credit: r.creditRec });
   const originM = o.backdate ? s.month - Math.round(hash01(bbl + ":" + r.id) * Math.max(1, d.termM - 6)) : s.month;
   const row: CityLoan = {
     bbl, lender: d.lender, obligorId: r.id, balance: total,
@@ -488,6 +487,7 @@ export function originateRow(
   loanPut(s.cityLoans, bbl, row);
   syncDebt(s, r);
   bumpRivalRel(r, row.lender, 2);   // a closed loan starts a file (the player's: debt.ts originate)
+  r.creditRec = noteLoanClosed(s, r.creditRec, d.termM);   // ...and a line on its record (step 9.08b)
   return row;
 }
 
@@ -578,7 +578,7 @@ export function lineRatePct(s: GameState, r: Rival): number {
   const bank = lineBankOf(s, r);
   // The bank's own costs and appetite (pricing.ts liveSpread); a receiver
   // holding a failed bank's line charges what the bank last did.
-  // No file discount: the player's line takes none either (credit.ts locRate).
+  // No record price: the player's line takes none either (credit.ts locRate).
   return bankRatePct(shortIndexOf(s.econ), liveSpread(deskPxOf(s, bank?.name ?? productById("harbor").lender), "junior"));
 }
 /** Draw the line: cash in, balance up, at the firm's bank. */
@@ -687,10 +687,13 @@ export function settleSale(s: GameState, r: Rival, bbl: string, price: number): 
     if (row.balance > price) {
       if (row.klass === "land") addToLine(s, r, row.balance - price);
       else {
-        chargeLenderLoss(s, row.lender, Math.round((row.balance - price) * (row.share ?? 1)), { borrower: r.name, id: r.id, bbl, cls: "income", how: "short sale" });
+        const loss = Math.round((row.balance - price) * (row.share ?? 1));
+        chargeLenderLoss(s, row.lender, loss, { borrower: r.name, id: r.id, bbl, cls: "income", how: "short sale" });
         mleg(s, rk(r), "debt", -(row.balance - price), "shortSaleLoss", `bank:${row.lender}`);
+        // a sale the desk took a loss on is a default on the record (step 9.08b)
+        r.creditRec = noteResolved(s, r.creditRec, row, row.balance * (row.share ?? 1), loss);
       }
-    }
+    } else if (row.dflt) r.creditRec = noteResolved(s, r.creditRec, row, row.balance * (row.share ?? 1), 0, true);   // a default the sale paid in full
   }
   const fromLine = relief - Math.min(price, row?.balance ?? 0);
   mleg(s, rk(r), "line", Math.max(0, (r.lineBal ?? 0) - fromLine) - (r.lineBal ?? 0), "repay", `bank:${r.lineBank ?? "?"}`);
@@ -776,8 +779,8 @@ export function monthlyService(s: GameState, r: Rival, amortShare: number, repri
   // Repricing leaves the firm's rows the rows they were, so one read serves both.
   const rows = rowsOf(s, r);
   if (reprice) repriceRows(s, rows);
-  // Each row at its own coupon: the file's discount is in the coupon the
-  // desk wrote (pickDesk), as it is in the player's (step 9.08a).
+  // Each row at its own coupon: the record's price is in the coupon the
+  // desk wrote (pickDesk), as it is in the player's (steps 9.08a-b).
   let interest = 0, amort = 0;
   const byRow: Record<string, number> = {};
   for (const x of rows) {
@@ -846,6 +849,11 @@ export function markPayments(
     else x.arrearsMs = 0;
     const watch = extended(x.bbl) || (x.klass !== "land" && !bridgeDesk(x.lender) && cover(x) < 1);
     x.status = (x.arrearsMs ?? 0) >= 1 ? "workout" : watch ? "watch" : "current";
+    // THE RECORD (step 9.08b) is the borrower's, whoever holds the note now:
+    // ninety days past due is a default; the arrears paid off after it, a
+    // default resolved at no loss.
+    if ((x.arrearsMs ?? 0) >= DEFAULT_DPD_M) r.creditRec = noteLoanDefault(s, r.creditRec, x);
+    else if (x.arrearsMs === 0 && x.dflt) r.creditRec = noteResolved(s, r.creditRec, x, x.balance * (x.share ?? 1), 0, true);
     if (!x.heldBy) fileEvents(s, r, x, was, watch);
   }
 }

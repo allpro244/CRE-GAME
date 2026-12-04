@@ -30,7 +30,7 @@ The owner's answers to the four design questions:
 | line | `s.loc` | `r.lineBal`, `r.lineBank` |
 | tenants | `Holding.tenants` | `econ.streetRolls[bbl]` |
 | funds | `s.fund`, `s.raises`, `s.syndications`, `Holding.jv` | `r.uncalled`, `r.jvs` |
-| standing | `s.reputation`, `s.lenderRel`, `s.street` | `s.reputation.street[r.id]`, `r.lenderRel` (one file, step 9.08a), `r.doors`, `r.feud` |
+| standing | `s.reputation`, `s.lenderRel`, `s.creditRec`, `s.street` | `s.reputation.street[r.id]`, `r.lenderRel` (one file, step 9.08a), `r.creditRec` (one price, step 9.08b), `r.doors`, `r.feud` |
 
 ## The design
 

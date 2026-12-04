@@ -14,7 +14,7 @@ import type { GameState } from "@/engine/types";
 import { monthLabel, START_YEAR } from "@/engine/types";
 import { capitalRatio, lenderConstitution, lenderHealth, lenderPressure, stayingPower, type Lender } from "@/engine/lenders";
 import {
-  PRODUCTS, advanceFactor, holdMaxOf, loanMin, relCurve, singleNameCap, statedLtv, underwritingStandards, standardsWord, windowOpen, productSpread, onIncome,
+  PRODUCTS, advanceFactor, holdMaxOf, loanMin, relDiscount, singleNameCap, statedLtv, underwritingStandards, standardsWord, windowOpen, productSpread, onIncome,
 } from "@/engine/debt";
 import { bankRatePct, type DeskPx, type LossClass } from "@/engine/pricing";
 import { shortIndexOf } from "@/engine/market";
@@ -124,7 +124,7 @@ function LenderTerms({ g, r }: { g: GameState; r: LRow }) {
   const rows: PRow[] = PRODUCTS.filter((p) => p.lender === l.name).map((p) => {
     const sheet = statedLtv(g, p, "office", "standard").ltv;
     const bench = p.floating ? shortIndexOf(e) : e.indexRate;
-    const rate = bankRatePct(bench, productSpread(g, p), { rel: relCurve(g, l.name) });
+    const rate = bankRatePct(bench, productSpread(g, p), { rel: relDiscount(g, p) });
     return {
       id: p.id, paper: p.label.split(" · ").slice(1).join(" · ") || p.label, sheet, after: sheet * adv, rate, spread: rate - bench, floating: !!p.floating,
       dscr: null, dy: onIncome(p) ? p.debtYield : null,

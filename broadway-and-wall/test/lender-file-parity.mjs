@@ -1,17 +1,20 @@
-// ONE LENDER FILE, WHOEVER THE BORROWER (competitor rebuild step 9.08a).
+// ONE RECORD, ONE PRICE, WHOEVER THE BORROWER (competitor rebuild steps
+// 9.08a and 9.08b).
 //
 //   pnpm engine && node test/lender-file-parity.mjs   (MONTHS to override; about a minute)
 //
-//   1. The same file at the same desk is the same discount for the player and
-//      for a firm (debt.ts relCurve / relCurveAt, REL_MAX), on every sheet.
-//   2. The same events move the two files the same way (bumpLenderRel and
-//      bumpRivalRel share debt.ts bumpFile).
-//   3. A firm's coupon carries its file: the desk a firm with a strong file
-//      gets writes it that much inside the sheet (rivalDebt.ts pickDesk), and
-//      the month's service charges each row at its own coupon, with no quirk
-//      on top (monthlyService).
-//   4. Played forward, firms build files (closes, performing years) inside
-//      0-100 and spreadAdj reads the curve at the best of them.
+//   1. The same credit record is the same price for the player and for a firm
+//      (debt.ts recordSpread / creditDiscount / relDiscountAt; rivals.ts
+//      spreadAdj), on every sheet, and it is the expected-loss law:
+//      (PD_b − PD̄)·LGD̂/T̄ with PD_b = (d + 2·PD̄)/(n + 2).
+//   2. The same events move the two desk files the same way (bumpLenderRel and
+//      bumpRivalRel share debt.ts bumpFile) — the file still earns advance and
+//      a desk's patience.
+//   3. A firm's coupon carries its record: the desk writes a clean record
+//      inside the sheet and a defaulted one over it (rivalDebt.ts pickDesk),
+//      and the month's service charges each row at its own coupon.
+//   4. Played forward, the town's book counts loans, defaults and resolved
+//      losses, and spreadAdj is each firm's record priced on it.
 import { assertFreshBundle } from "./fresh.mjs";
 assertFreshBundle();
 import { dirname, join } from "node:path";
@@ -26,40 +29,52 @@ const MONTHS = Number(process.env.MONTHS ?? 24);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
-console.log(`\nLENDER FILE PARITY — seed ${SEED}\n`);
+console.log(`\nLENDER RECORD PARITY — seed ${SEED}\n`);
 
 const parcels = structuredClone(P0);
 let g = E.firstListings(E.newGame(SEED, parcels), parcels, bbls);
 const r0 = g.rivals.find((r) => r.failedM === undefined);
+// a book: 400 loans closed at 7-year terms, 28 defaulted, 10 resolved owing $50M and losing $15M
+const BOOK = { loans: 400, termM: 400 * 84, defaults: 28, resolved: 10, ead: 50e6, loss: 15e6 };
 
-// 1. Same file, same discount.
+// 1. Same record, same price, and the law.
 {
-  let n = 0, miss = 0;
-  for (const l of g.lenders) {
-    for (const f of [0, 10, 20, 35, 50, 65, 80, 100]) {
-      const p = { ...g, lenderRel: { [l.name]: f } };
-      const r = { ...r0, lenderRel: { [l.name]: f } };
-      const player = E.relCurve(p, l.name);
-      const firm = E.relCurveAt(g, l.name, E.rivalRelOf(r, l.name));
-      const adj = E.spreadAdj(g, r);
+  const gb = { ...g, creditBook: BOOK };
+  const pdBar = 28 / 400, T = 7;
+  const avg = 5e6, lgd = (15e6 + 2 * E.LGD_PRIOR * avg) / (50e6 + 2 * avg);
+  check(Math.abs(E.bookLgd(gb) - lgd) < 1e-12, `book LGD ${(E.bookLgd(gb) * 100).toFixed(1)}% (realised 30% shrunk to ${E.LGD_PRIOR * 100}% by two pseudo-defaults)`);
+  let n = 0, miss = 0, law = 0;
+  for (const loans of [0, 1, 2, 5, 12, 40]) {
+    for (const defaults of [0, 1, 2, 3]) {
+      if (defaults > loans) continue;
+      const rec = { loans, defaults };
+      const player = E.creditDiscount({ ...gb, creditRec: rec });
+      const firm = -E.spreadAdj(gb, { ...r0, creditRec: rec });
+      const want = loans > 0 ? -100 * ((defaults + 2 * pdBar) / (loans + 2) - pdBar) * lgd / T : 0;
       n++;
-      if (player !== firm || adj !== (player > 0 ? -player : 0)) miss++;
+      if (player !== firm) miss++;
+      if (Math.abs(player - want) > 1e-3) law++;
     }
   }
-  check(miss === 0, `curve: ${n} desk x file pairs, player and firm discounts identical (${miss} differ)`);
+  check(miss === 0, `${n} records: player and firm prices identical (${miss} differ)`);
+  check(law === 0, `${n} records: the price is (PD_b − PD̄)·LGD̂/T̄ (${law} off)`);
   let m = 0, pm = 0;
   for (const prod of E.PRODUCTS) {
-    for (const f of [20, 60, 100]) {
-      const p = { ...g, lenderRel: { [prod.lender]: f } };
+    for (const rec of [undefined, { loans: 6, defaults: 0 }, { loans: 3, defaults: 1 }]) {
       m++;
-      if (E.relDiscount(p, prod) !== E.relDiscountAt(g, prod, f)) pm++;
+      if (E.relDiscount({ ...gb, creditRec: rec }, prod) !== E.relDiscountAt(gb, prod, rec)) pm++;
     }
   }
-  check(pm === 0, `sheets: ${m} sheet x file pairs, relDiscount equals relDiscountAt (${pm} differ)`);
-  check(E.spreadAdj(g, { ...r0, lenderRel: undefined }) === 0, "a firm no desk knows reads no file");
+  check(pm === 0, `sheets: ${m} sheet x record pairs, relDiscount equals relDiscountAt (${pm} differ)`);
+  const clean = E.creditDiscount({ ...gb, creditRec: { loans: 1000, defaults: 0 } });
+  const cap = 100 * pdBar * lgd / T;
+  check(clean > 0 && clean < cap, `a long clean record earns up to the book's loss rate: ${(clean * 100).toFixed(1)}bp of ${(cap * 100).toFixed(1)}bp`);
+  const one = E.creditDiscount({ ...gb, creditRec: { loans: 3, defaults: 1 } });
+  check(one < 0, `one default in three loans prices over the sheet: +${(-one * 100).toFixed(0)}bp`);
+  check(E.spreadAdj(gb, { ...r0, creditRec: undefined }) === 0 && E.creditDiscount({ ...gb, creditRec: undefined }) === 0, "a stranger pays the sheet");
 }
 
-// 2. Same events, same file.
+// 2. Same events, same desk file.
 {
   const events = [2, 0.6, 0.6, -3, 0.1, 0.1, -6, 4, -12, -10, -20, 6, 2, 2, 2, 50, 50, -200];
   const p = { lenderRel: {} };
@@ -74,18 +89,15 @@ const r0 = g.rivals.find((r) => r.failedM === undefined);
   check(same && r.lenderRel[L] >= 0 && r.lenderRel[L] <= 100, `bumps: ${events.length} events leave the two files equal (${r.lenderRel[L]})`);
 }
 
-// 3. The coupon carries the file.
+// 3. The coupon carries the record.
 {
-  const rec = bbls.map((b) => E.resolveRec(parcels, g, b)).find((x) => x && x.class === "office" && x.bldgArea > 50_000);
+  const gb = { ...g, creditBook: BOOK };
   const value = 20_000_000, noi = 1_400_000, amt = 10_000_000;
-  const plain = E.pickDesk(g, r0.id, amt, value, noi, { klass: rec?.class ?? "office" });
-  const strong = E.pickDesk(g, r0.id, amt, value, noi, { klass: rec?.class ?? "office", file: { [plain.lender]: 100 } });
-  const off = E.relDiscountAt(g, E.productById(plain.product), 100, plain.lender);
-  check(strong.ratePct <= plain.ratePct + 1e-9, `strong file: ${strong.lender} at ${strong.ratePct.toFixed(4)}% against ${plain.lender} at ${plain.ratePct.toFixed(4)}% with no file`);
-  if (strong.lender === plain.lender) {
-    check(Math.abs(plain.ratePct - strong.ratePct - off) < 1e-9, `same desk: inside the sheet by the file's discount, ${(off * 100).toFixed(1)}bp`);
-  }
-  // service at the rows' own coupons
+  const plain = E.pickDesk(gb, r0.id, amt, value, noi, { klass: "office" });
+  const strong = E.pickDesk(gb, r0.id, amt, value, noi, { klass: "office", credit: { loans: 30, defaults: 0 } });
+  const weak = E.pickDesk(gb, r0.id, amt, value, noi, { klass: "office", credit: { loans: 3, defaults: 1 } });
+  check(strong.ratePct <= plain.ratePct + 1e-9, `clean record: ${strong.lender} at ${strong.ratePct.toFixed(2)}% against ${plain.lender} at ${plain.ratePct.toFixed(2)}% for a stranger`);
+  check(weak.ratePct >= plain.ratePct - 1e-9, `defaulted record: ${weak.lender} at ${weak.ratePct.toFixed(2)}%`);
   let worst = 0, firms = 0;
   for (const r of g.rivals) {
     const rows = E.rowsOf(g, r);
@@ -101,24 +113,25 @@ const r0 = g.rivals.find((r) => r.failedM === undefined);
 
 // 4. Played forward.
 {
+  const b0 = { ...(g.creditBook ?? {}) };
   for (let m = 0; m < MONTHS; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+  const b = g.creditBook ?? {};
+  check(b.loans > (b0.loans ?? 0), `the book: ${b0.loans ?? 0} loans at the opening, ${b.loans} after ${MONTHS} months; ${b.defaults} defaulted, ${b.resolved} resolved (LGD ${(E.bookLgd(g) * 100).toFixed(1)}%, term ${(b.termM / Math.max(1, b.loans) / 12).toFixed(1)}y)`);
+  const recs = g.rivals.filter((r) => r.creditRec);
+  let ok = true;
+  const adj = [];
+  for (const r of recs) {
+    const want = E.recordSpread(g, r.creditRec);
+    if (E.spreadAdj(g, r) !== want) ok = false;
+    if (!(r.creditRec.defaults <= r.creditRec.loans)) ok = false;
+    adj.push(want);
+  }
+  adj.sort((a, z) => a - z);
+  const q = (p) => adj.length ? (adj[Math.floor(p * (adj.length - 1))] * 100).toFixed(1) : "-";
+  check(recs.length > 0 && ok, `${recs.length} of ${g.rivals.length} firms carry a record; spreadAdj is each priced on the book (bp p10/p50/p90 ${q(0.1)}/${q(0.5)}/${q(0.9)})`);
   const files = g.rivals.filter((r) => r.lenderRel && Object.keys(r.lenderRel).length);
   const vals = files.flatMap((r) => Object.values(r.lenderRel));
-  const inside = vals.every((v) => v >= 0 && v <= 100);
-  const built = vals.filter((v) => v > 20).length;
-  const below = vals.filter((v) => v < 20).length;
-  check(files.length > 0 && inside, `${files.length} of ${g.rivals.length} firms carry a file after ${MONTHS} months, ${vals.length} desk files, all inside 0-100`);
-  check(built > 0, `${built} desk files above a stranger's 20, ${below} below it`);
-  let ok = true, best = 0;
-  for (const r of files) {
-    const want = Math.max(0, ...Object.entries(r.lenderRel).map(([k, v]) => E.relCurveAt(g, k, v)));
-    const got = -E.spreadAdj(g, r);
-    if (Math.abs(got - want) > 1e-12) ok = false;
-    best = Math.max(best, got);
-  }
-  check(ok, `spreadAdj is the curve at each firm's best desk (largest discount ${(best * 100).toFixed(1)}bp)`);
-  const trips = Object.values(g.cityLoans ?? {}).filter((x) => x.covTrip).length;
-  console.log(`  ..    ${trips} street loans with a tripped covenant on the file`);
+  check(files.length > 0 && vals.every((v) => v >= 0 && v <= 100), `${files.length} firms carry desk files, ${vals.length} files, all inside 0-100`);
 }
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nall passed\n");

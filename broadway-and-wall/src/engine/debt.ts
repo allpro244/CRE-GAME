@@ -5,7 +5,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { resolveRec, concentration, industryConcentration, netWorth, buildTier } from "./value";
 import { commercialShare } from "./mix";
-import type { Condition, Econ, GameState, Holding, Loan } from "./types";
+import type { Condition, CreditRecord, Econ, GameState, Holding, Loan } from "./types";
 import { logBooks, logPrincipal, monthLabel, cloneState, memoCheck } from "./types";
 import { openWorkout, balloonCure } from "./workout";
 import { lenderAppetite, PRIOR_EL, deskPxOf } from "./lenders";
@@ -471,34 +471,16 @@ export function windowOpen(s: GameState, p: LoanProduct): boolean {
 
 // ------------------------------------------------------- lender relationships
 /**
- * A name they trust is worth basis points. Quiet, performing paper builds the
- * file; a closed loan opens it; a tripped covenant sours the coffee.
+ * THE FILE AT EACH DESK: a score by desk, 0-100, that quiet performing paper
+ * builds and a tripped covenant or a notice sours. A desk that has never seen
+ * the borrower reads 20. It no longer prices the coupon (competitor rebuild
+ * step 9.08b: the record below does, for every borrower); it still earns the
+ * advance (`relAdvance`), the hometown bank's slack in a crunch, and the
+ * desk's patience with an extension (`deskWillExtend`).
  *
- * WHAT IT IS WORTH DEPENDS ON WHO IS LENDING, and the spread between them is
- * the point. A commercial bank IS a relationship business — the whole reason
- * to keep deposits and a line with one desk is that the fourth loan prices
- * better than the first — so a great file there is worth a full forty basis
- * points. A life company is pricing off its own liabilities and its allocation
- * committee cares more about the asset than the sponsor, so the same file is
- * worth about thirty. A debt fund prices risk rather than friendship, and a
- * known sponsor gets twenty-five and no more. A conduit gives nothing at all:
- * the loan is going into a bond and the bond has never met you.
- *
- * And it is EARNED, not accrued. The curve is convex, so the first twenty
- * points of file barely move the quote and the last twenty move it a lot — a
- * borrower who has closed twice is not a relationship, and a borrower who has
- * closed eleven times and never missed a payment is.
- *
- * [K: judgement, no source found — the caps by desk are set by eye; the
- * relationship-lending literature measures a discount, not these shares.]
- */
-const REL_MAX: Record<string, number> = { bank: 0.40, life: 0.30, fund: 0.25, conduit: 0 };
-/**
- * ONE FILE, WHOEVER THE BORROWER (competitor rebuild step 9.08a). A file is a
- * score by desk, 0-100, and a desk that has never seen the borrower reads 20.
- * The player's lives on `s.lenderRel`, a firm's on `r.lenderRel`
- * (rivalDebt.ts rivalRelOf); both are read and moved by the functions below,
- * so the same file earns the same price at the same desk.
+ * ONE FILE, WHOEVER THE BORROWER (step 9.08a). The player's lives on
+ * `s.lenderRel`, a firm's on `r.lenderRel` (rivalDebt.ts rivalRelOf); both
+ * are read and moved by the functions below.
  */
 export function relOn(file: Record<string, number> | undefined, lender: string): number {
   return file?.[lender] ?? 20;
@@ -506,36 +488,126 @@ export function relOn(file: Record<string, number> | undefined, lender: string):
 export function lenderRelOf(s: GameState, lender: string): number {
   return relOn(s.lenderRel, lender);
 }
+
+// ------------------------------------------------- the borrower's credit record
+/**
+ * THE RECORD PRICES THE NAME (competitor rebuild step 9.08b; BANKING.md §5).
+ * A desk's sheet already carries the expected loss of its average borrower
+ * (lenders.ts deskPricing, `el`). What a borrower's name adds or takes off is
+ * the expected loss of THIS borrower against that average — the standard
+ * expected-loss price, a year's default probability times the loss given
+ * default (Basel II, BCBS 2006, the IRB expected loss: EL = PD × LGD) [S]:
+ *
+ *   adj  = (PD_b − PD̄) · LGD̂ / T̄          points a year, + is wider
+ *   PD_b = (d_b + 2·PD̄) / (n_b + 2)        the borrower's loans that defaulted,
+ *                                           shrunk to the book by two
+ *                                           pseudo-loans at its rate (Laplace) [D]
+ *
+ *  - PD̄ is the town's book: loans that defaulted over loans closed, every
+ *    named borrower's (the player's, the firms', the private owners'), so the
+ *    sheet's average borrower is the book's [D];
+ *  - LGD̂ is the book's realised loss given default: what the desks charged
+ *    off over what was owed when the defaults were resolved, the cures at no
+ *    loss (Basel's workout LGD), shrunk the same way to LGD_PRIOR [D];
+ *  - T̄ is the book's average term at closing, years: a loan's default
+ *    probability is over its life, the coupon is a year's [D].
+ *
+ * A stranger (no loans) pays the sheet; a long clean record earns up to the
+ * book's own expected loss a year back (n·PD̄/(n+2) → PD̄); a default prices
+ * as the loss it was. It replaces the relationship curve (REL_MAX, a cap by
+ * desk kind set by eye [K]): a name is priced for the losses it brings, the
+ * same at every desk, because every desk reads the same disclosures — the
+ * sponsor's schedule of past defaults, deeds in lieu and foreclosures that
+ * every commercial loan application asks for.
+ */
+/**
+ * The loss given default the book is shrunk to before it has resolved any:
+ * the Foundation IRB's minimum LGD for an exposure secured by commercial real
+ * estate, 35% (Basel II, BCBS 2006, ¶295; 20% after the 2017 revision) [S].
+ */
+export const LGD_PRIOR = 0.35;
+/** Laplace's two pseudo-observations at the prior (the rule of succession) [D]. */
+const PSEUDO = 2;
+/**
+ * WHAT COUNTS AS A DEFAULT: ninety days past due on a payment the loan owes
+ * (a coupon, or the balloon), or a loan the desk resolves at a loss — a deed
+ * handed back, a foreclosure, a short sale, a discounted payoff — whatever
+ * came first (Basel II ¶452-453: 90 days past due, or "unlikely to pay",
+ * which includes a sale of the credit at a material loss) [S]. A tripped
+ * covenant with the payments current is not one.
+ */
+export const DEFAULT_DPD_M = 3;
+export function creditBookOf(s: GameState): NonNullable<GameState["creditBook"]> {
+  return (s.creditBook ??= { loans: 0, termM: 0, defaults: 0, resolved: 0, ead: 0, loss: 0 });
+}
+/** A loan closed: on the borrower's record (made if absent; none for a borrower nobody prices) and the town's. */
+export function noteLoanClosed(s: GameState, rec: CreditRecord | undefined, termM: number): CreditRecord {
+  const r = rec ?? { loans: 0, defaults: 0 };
+  r.loans += 1;
+  const b = creditBookOf(s);
+  b.loans += 1;
+  b.termM += Math.max(1, termM);
+  return r;
+}
+/** A loan defaulted (once until it cures): the loan's flag, the borrower's record and the town's. */
+export function noteLoanDefault(s: GameState, rec: CreditRecord | undefined, loan: { dflt?: true }): CreditRecord | undefined {
+  if (loan.dflt) return rec;
+  loan.dflt = true;
+  const r = rec ?? { loans: 0, defaults: 0 };
+  r.defaults += 1;
+  creditBookOf(s).defaults += 1;
+  return r;
+}
+/**
+ * A default resolved: what was owed (the desk's share of it) and what the
+ * desk lost on it. A cure resolves at no loss and clears the loan's flag, so
+ * a loan that defaults again counts again; a loan resolved at a loss that
+ * had not yet counted as a default counts now.
+ */
+export function noteResolved(s: GameState, rec: CreditRecord | undefined, loan: { dflt?: true }, ead: number, loss: number, cure = false): CreditRecord | undefined {
+  let r = rec;
+  if (!cure) r = noteLoanDefault(s, rec, loan);
+  else if (!loan.dflt) return rec;
+  else delete loan.dflt;
+  if (!(ead > 0)) return r;
+  const b = creditBookOf(s);
+  b.resolved += 1;
+  b.ead += ead;
+  b.loss += Math.max(0, Math.min(ead, loss));
+  return r;
+}
+/** The book's realised loss given default, shrunk to LGD_PRIOR by two pseudo-defaults of its average size. */
+export function bookLgd(s: GameState): number {
+  const b = s.creditBook;
+  if (!b || !(b.resolved > 0) || !(b.ead > 0)) return LGD_PRIOR;
+  const avg = b.ead / b.resolved;
+  return (b.loss + PSEUDO * LGD_PRIOR * avg) / (b.ead + PSEUDO * avg);
+}
+/** The record's price, points a year: + is wider than the sheet, − inside it. */
+export function recordSpread(s: GameState, rec: CreditRecord | undefined): number {
+  const b = s.creditBook;
+  if (!rec || !(rec.loans > 0) || !b || !(b.loans > 0)) return 0;
+  const pdBar = b.defaults / b.loans;
+  const pd = (rec.defaults + PSEUDO * pdBar) / (rec.loans + PSEUDO);
+  const T = b.termM / b.loans / 12;
+  return +(100 * (pd - pdBar) * bookLgd(s) / Math.max(1 / 12, T)).toFixed(4);
+}
+/** The same, as a discount (points off the sheet; negative is a surcharge) — the player's by default. */
+export function creditDiscount(s: GameState, rec: CreditRecord | undefined = s.creditRec): number {
+  const v = recordSpread(s, rec);
+  return v === 0 ? 0 : -v;
+}
 export function relDiscount(s: GameState, p: LoanProduct): number {
-  return relDiscountAt(s, p, lenderRelOf(s, p.lender));
+  return relDiscountAt(s, p, s.creditRec);
 }
 /**
- * The file's discount on one sheet, for a borrower whose file at the desk is
- * `file`: nothing on window paper, the private sheet or mezz (which price the
- * deal, not the name). `lender` is the desk writing it, the sheet's own by
- * default.
+ * The record's discount on one sheet, for a borrower whose record is `rec`:
+ * nothing on window paper, the private sheet or mezz (which price the deal,
+ * not the name).
  */
-export function relDiscountAt(s: GameState, p: LoanProduct, file: number, lender = p.lender): number {
+export function relDiscountAt(s: GameState, p: LoanProduct, rec: CreditRecord | undefined): number {
   if (p.window || p.id === "cordage" || p.id === "mezz") return 0;
-  return relCurveAt(s, lender, file);
-}
-/**
- * THE FILE, IN BASIS POINTS, at a named desk — the convex curve above, for any
- * paper that desk writes. The construction desks used to run their own linear
- * version (half a basis point per point of file, to 40bp at any kind of desk),
- * so the same relationship was worth a different amount on the land loan, the
- * construction loan and the takeout from the same bank.
- */
-export function relCurve(s: GameState, lender: string): number {
-  return relCurveAt(s, lender, lenderRelOf(s, lender));
-}
-/** The same curve for any borrower's file at that desk. */
-export function relCurveAt(s: GameState, lender: string, file: number): number {
-  const kind = s.lenders?.find((l) => l.name === lender)?.kind ?? "bank";
-  const max = REL_MAX[kind] ?? 0.30;
-  if (max <= 0) return 0;
-  const t = Math.max(0, Math.min(1, (file - 20) / 80));
-  return +(max * Math.pow(t, 1.35)).toFixed(4);
+  return creditDiscount(s, rec);
 }
 export function bumpLenderRel(s: GameState, lender: string | undefined, amt: number) {
   if (!lender) return;
@@ -847,12 +919,10 @@ export function standardsWord(st: number): string {
 const REPAIRS_HOLDBACK = 0.03;
 
 /**
- * A FILE EARNS ADVANCE AS WELL AS SPREAD. Years of quiet, performing paper
- * with one desk are worth up to four points of proceeds there and nothing
- * anywhere else — the same relationship curve that earns the coupon discount
- * (`relDiscount`), on the same desks: not the conduit, which sells the loan
- * and has no memory, and not the debt fund, which prices you and does not
- * befriend you.
+ * A FILE EARNS ADVANCE. Years of quiet, performing paper with one desk are
+ * worth up to four points of proceeds there and nothing anywhere else, on a
+ * convex curve of the file. (The coupon is the record's price, the same at
+ * every desk: `relDiscount`, step 9.08b.)
  */
 export function relAdvance(s: GameState, p: LoanProduct): number {
   if (p.window || p.id === "cordage" || p.id === "mezz") return 0;
@@ -1732,10 +1802,12 @@ export function quote(s: GameState, product: LoanProduct, price: number, noiYr: 
   // crunch a crunch rather than a slightly worse quote.
   const ci = s.econ.creditIdx ?? 1;
   const tight = Math.max(0, 1 - ci);
-  // Your name moves the price twice: the market-wide record (a foreclosure
-  // follows you everywhere) and the file at THIS desk — quiet, performing
-  // paper with one lender is worth up to 40bps with that lender and nothing
-  // anywhere else, which is why real borrowers go back to the same banks.
+  // Your name moves the price twice: the marks on the sponsor's record (a
+  // foreclosure follows you everywhere, sponsor.ts) and the expected loss of
+  // your credit record against the book's (recordSpread, step 9.08b) — a
+  // long clean record is worth up to the book's own loss rate off the sheet,
+  // a default prices as the loss it was. The file at THIS desk earns advance
+  // (relAdvance) and the hometown bank's slack in a crunch, below.
   const st = street ? { advanceCut: 0, spreadAdd: 0 } : sponsorStanding(s);
   const rel = street ? 0 : relDiscount(s, product);
   // the hometown bank cuts its friends slack in a crunch instead of cutting them off
@@ -2093,6 +2165,7 @@ export function originate(
     origValue: Math.round(price),   // what it appraised for the day the desk signed — the statement's "LTV then"
   };
   bumpLenderRel(s, product.lender, 2);   // a closed loan starts a file
+  s.creditRec = noteLoanClosed(s, s.creditRec, product.termM);   // ...and a line on the record (step 9.08b)
   return loanOut;
 }
 
@@ -2506,6 +2579,8 @@ export function tickLoan(
         + `${loanLender(loan)} files at three months, then notice and auction.`,
     });
   }
+  // ninety days past due is a default on the record, whatever file is open (step 9.08b)
+  if ((loan.arrearsMs ?? 0) >= DEFAULT_DPD_M) s.creditRec = noteLoanDefault(s, s.creditRec, loan);
   if ((loan.arrearsMs ?? 0) >= 3 && !s.workouts?.[h.bbl]) {
     openWorkout(s, h.bbl, "arrears", Math.round(loan.monthlyPmt * (loan.arrearsMs ?? 3)));
     s.news.unshift({
@@ -2717,6 +2792,7 @@ function serviceMezz(
     m.arrearsMs = 0;
   } else {
     m.arrearsMs = (m.arrearsMs ?? 0) + 1;
+    if ((m.arrearsMs ?? 0) >= DEFAULT_DPD_M) s.creditRec = noteLoanDefault(s, s.creditRec, m);
     if ((m.arrearsMs ?? 0) >= 3 && !s.workouts?.[h.bbl]) {
       openWorkout(s, h.bbl, "arrears", pmt * (m.arrearsMs ?? 3), true);
       s.news.unshift({
@@ -2859,6 +2935,7 @@ function placeMezzUncapped(
     origValue: Math.round(ownedHoldingValueFromRec(next, rec, h, parcels)),
   };
   bumpLenderRel(next, "Cordage Debt Partners", 2);
+  next.creditRec = noteLoanClosed(next, next.creditRec, q.termM);
   next.news.unshift({
     q: next.month, kind: "deal",
     text: `Mezz closed · ${rec.address} · Cordage · ${money(q.principal)} — `

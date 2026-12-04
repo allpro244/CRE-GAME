@@ -51,7 +51,7 @@ import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, scoreOf, type Band } from "./reputation";
 import { builderTarget, openingTrade, cityCoverage, cityInfillCap, devMix, dominantOf, farMaxFor, MAX_FLOORS_BY_USE, retailWantsMixed, underwriteDevelopment, useForZone, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
-import { streetRefiProceeds, stabViewFor, streetInputs } from "./debt";
+import { streetRefiProceeds, stabViewFor, streetInputs, noteResolved } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
 import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
@@ -72,7 +72,7 @@ import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth } from "./ho
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
-import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, bestFileDiscount, bumpRivalRel, rivalRelOf, syncDebt } from "./rivalDebt";
+import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt } from "./rivalDebt";
 import {
   paramsFrom, siteFit, dealsPerYear, misreadPp, drawSheet, profilesForStyle, hash01, GRADE_NUM,
   PROFILE_OF, PROFILES, inv as invTrait, LEVERAGE_RANGE, sheetFromStyle, classTrait,
@@ -2708,15 +2708,15 @@ export function nextBalloonM(s: GameState, r: Rival, bbl: string): number | unde
 }
 
 /**
- * WHAT ITS FILE DOES TO ITS COUPON, points (negative is inside the sheet):
- * its file at its best desk on the player's relationship curve
- * (rivalDebt.ts bestFileDiscount; competitor rebuild step 9.08a). It used to
- * be two quirks — a "late payer" half a point wide for life, a "loyal" firm
- * fifteen basis points inside — whatever the firm had actually done.
+ * WHAT ITS RECORD DOES TO ITS COUPON, points (negative is inside the sheet):
+ * the expected-loss price of its credit record against the book's, the law
+ * the player's quote reads (rivalDebt.ts recordSpreadOf, debt.ts
+ * recordSpread; competitor rebuild step 9.08b). It used to be two quirks — a
+ * "late payer" half a point wide for life, a "loyal" firm fifteen basis
+ * points inside — whatever the firm had actually done.
  */
 export function spreadAdj(s: GameState, r: Rival): number {
-  const d = bestFileDiscount(s, r);
-  return d > 0 ? -d : 0;
+  return recordSpreadOf(s, r);
 }
 
 /**
@@ -6144,6 +6144,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   noteLost(s, r, worst.bbl);
   const loanWhy = s.cityLoans?.[worst.bbl]?.whyId;   // the default behind it, for the cause ledger
   const held = s.cityLoans?.[worst.bbl]?.share ?? 1;  // a syndicated row: the desk's own share of the loss
+  const worstRow = s.cityLoans?.[worst.bbl] ?? {};    // its default flag, for the record (step 9.08b)
   const owed = dropDeed(s, r, worst.bbl, "handedBack");
   logFirm(s, r, "event", `Handed ${worst.rec.address} back to ${desk}`, worst.bbl, owed);
   milestone(s, r, surplus ? `Lost ${worst.rec.address} to foreclosure (${desk})` : `Handed ${worst.rec.address} back to ${desk}`);
@@ -6178,6 +6179,9 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
     loanBasis, mark: Math.round(deedV), reoBook: ask, reoLoss: Math.max(0, owed - ask), reoShare: held,
   });
   chargeLenderLoss(s, desk, Math.max(0, owed - ask) * held, { borrower: r.name, id: r.id, bbl: worst.bbl, cls: worst.rec.class === "land" ? "land" : "income", how: "foreclosure", why: loanWhy });
+  // THE RECORD (step 9.08b): the deed gone to the desk is a default resolved,
+  // at what was owed and what the desk lost (the player's: workout.ts).
+  r.creditRec = noteResolved(s, r.creditRec, worstRow, Math.max(0, owed) * held, Math.max(0, owed - ask) * held);
   const off = Math.max(0, 1 - ask / Math.max(1, deedV));
   s.news.unshift({
     q: s.month, kind: "warn",

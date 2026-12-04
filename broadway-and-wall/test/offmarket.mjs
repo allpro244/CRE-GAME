@@ -69,13 +69,46 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
   if (core && shop) ok("a core/REIT firm puts a number on one", E.firmMaxPrice(g, core, shop) > 0);
 }
 
-// Twenty years, no player: firms buy off-market from private holders.
+// The desks' month (step 6.14): leads, knocks on "reach", screen, napkin, calls.
+{
+  let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
+  for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+  // a listing that ran out unsold is a public lead, first heard where firms are present
+  const lot = bbls.find((b) => { const r = E.resolveRec(parcels, g, b); return r && r.class !== "land" && r.bldgArea > 0 && !E.ownerOf(g, b) && !g.listings.some((l) => l.bbl === b); });
+  g.withdrawn = { ...(g.withdrawn ?? {}), [lot]: { m: g.month, ask: 1 } };
+  const leads = E.publicLeads(g);
+  ok("a withdrawn listing is a lead, stamped this month", leads.get(lot)?.kind === "withdrawn" && leads.get(lot).since === g.month);
+  g.withdrawn[lot].m = g.month - E.WITHDRAWN_LEAD_M - 1;
+  ok("and stops being one after WITHDRAWN_LEAD_M", !E.publicLeads(g).has(lot) && !g.leadSeen[lot]);
+  // a shut door is not rung
+  let s = structuredClone(g), calls = E.deskCalls(s, parcels, adjacency);
+  for (let m = 0; m < 12 && !calls.length; m++) {
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    s = structuredClone(g); calls = E.deskCalls(s, parcels, adjacency);
+  }
+  ok("the desks ring someone", calls.length > 0, `${calls.length} calls`);
+  const listed = new Set(s.listings.map((l) => l.bbl));
+  ok("every call is a privately held deed off the tape", calls.every((c) => !E.ownerOf(s, c.rec.bbl) && !listed.has(c.rec.bbl)));
+  ok("every call has headroom over its napkin price", calls.every((c) => c.max > 0));
+  const perFirm = new Map();
+  for (const c of calls) perFirm.set(c.r.id, (perFirm.get(c.r.id) ?? 0) + 1);
+  ok("no firm rings more owners than its team has room for", [...perFirm].every(([id, n]) => n <= E.dealRoom(g, g.rivals.find((r) => r.id === id))));
+  if (calls.length) {
+    const c = calls[0];
+    const s2 = structuredClone(g);
+    const r2 = s2.rivals.find((r) => r.id === c.r.id);
+    r2.doors = { ...(r2.doors ?? {}), [c.rec.bbl]: s2.month + 6 };
+    ok("a door it left stays shut", !E.deskCalls(s2, parcels, adjacency).some((x) => x.r.id === r2.id && x.rec.bbl === c.rec.bbl));
+  }
+}
+
+// Twenty years, no player (MONTHS to shorten): firms buy off-market from private holders.
 {
   let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
   const firmBuysOff = new Set();
   let firmBuys = 0;
   const seen = new Set();
-  for (let m = 0; m < 240; m++) {
+  for (let m = 0; m < Number(process.env.MONTHS ?? 240); m++) {
     g = E.advanceMonth(g, parcels, bbls, adjacency);
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
     const names = new Set((g.rivals ?? []).map((r) => r.name));

@@ -22,7 +22,7 @@ import {
   type BuyerBook, type OwnerBid, type SellerBook, type SellerMove, type StandingBid,
 } from "./negotiation";
 import {
-  affordable, bidRound, dealView, equityNeed, equityRoom, impliedCap, landBidRound, listingReserve, noteLandRoundFailed, noteRoundClosed, noteRoundFailed,
+  affordable, bidRound, dealView, equityNeed, equityRoom, impliedCap, landBidRound, listingReserve, voluntaryAtReserve, noteLandRoundFailed, noteRoundClosed, noteRoundFailed,
   shortSaleFloor, withRoomMemo, type Bid, type DealView,
 } from "./propmarket";
 import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, listForcedExit, ownerOf, quietSoldNews, rivalBuys, rivalCanClose, tie } from "./rivals";
@@ -73,7 +73,7 @@ export function chaseEnds(s: GameState, r: Rival, t0: number): number {
  * A date already behind the month is no clock any more (the tax is late and
  * its interest is in the estate's floor; a fund past its extensions winds
  * down as a package): the listing keeps its term [K]. Receivers run their
- * own (reoWindow, the court's calendar). No RNG.
+ * own (reoTerm, the court's calendar). No RNG.
  */
 export function sellerDeadline(s: GameState, li: Listing, estateDueM?: number): { m: number; clock: "estate" | "fund" } | null {
   if (li.receiverFor) return null;
@@ -246,7 +246,7 @@ function chequeView(s: GameState, rec: ParcelRecord, bbl: string, ref: number): 
 /** W today: the firm's limit on the deed (firmMaxPrice, as its desk read it) and what it can fund at it (affordable). */
 function walkToday(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, bbl: string, max: number, ref: number): number {
   const v = chequeView(s, rec, bbl, ref);
-  const afford = v ? affordable(s, parcels, r, v as DealView, { ltvCap: dealLtvCap(r) }) : 0;
+  const afford = v ? affordable(s, parcels, r, v as DealView, { ltvCap: dealLtvCap(s, r) }) : 0;
   return firmW({ max, afford });
 }
 
@@ -304,7 +304,12 @@ function endTalk(s: GameState, n: Negotiation, state: Negotiation["state"], why?
   else delete n.why;
   if (door) {
     const r = rivalById(s, (n.buyer as { id: string }).id);
-    if (r) (r.doors ??= {})[n.bbl] = chaseEnds(s, r, n.openedM);
+    if (r) {
+      (r.doors ??= {})[n.bbl] = chaseEnds(s, r, n.openedM);
+      // the owner's standing number, a fact the firm keeps: it rings again when its value reaches it (offmarket.ts)
+      const named = n.via === "approach" && n.seller.k === "holder" ? standing(n, "seller")?.price : undefined;
+      if (named !== undefined && named > 0) (r.namedAsk ??= {})[n.bbl] = named;
+    }
   }
 }
 
@@ -407,7 +412,7 @@ export function tickOffTape(s: GameState, parcels: ParcelTable, adjacency: Adjac
     if (a) quietAcc.push(a);
   }
   // 2. the new calls
-  for (const c of deskCalls(s, parcels)) openApproach(s, parcels, adjacency, c);
+  for (const c of deskCalls(s, parcels, adjacency)) openApproach(s, parcels, adjacency, c);
   // 3. the owners' answers
   const out = new Set<string>();
   const deeds = [...new Set(Object.values(s.negs ?? {}).filter((n) => n.via === "approach" && n.buyer.k === "firm" && n.state === "open").map((n) => n.bbl))].sort();
@@ -424,7 +429,7 @@ export function tickOffTape(s: GameState, parcels: ParcelTable, adjacency: Adjac
     const rec = resolveRec(parcels, s, bbl);
     if (!r || !rec) return null;
     const v = chequeView(s, rec, bbl, m.price);
-    return { firmId: r.id, key: bbl, price: m.price, surplus: (n.priv?.W ?? m.price) - m.price, equity: v ? equityNeed(v, r, m.price) : m.price };
+    return { firmId: r.id, key: bbl, price: m.price, surplus: (n.priv?.W ?? m.price) - m.price, equity: v ? equityNeed(s, v, r, m.price) : m.price };
   };
   // each settle reads a firm's places and equity once, before any of its closings
   const capsFor = () => {
@@ -705,7 +710,7 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
       }
       // ρ, the seller's read of what the market pays: struck at its first review, the same for every buyer
       li.read ??= Math.round(appr > 0 ? appr : li.ask);
-      const rd = building ? bidRound(s, parcels, rec, li) : { ...landBidRound(s, parcels, rec, li), view: null };
+      const rd = building ? bidRound(s, parcels, rec, { ...li, tape: true }) : { ...landBidRound(s, parcels, rec, { ...li, tape: true }), view: null };
       const room: TapeRoom = { li, rec, building, bids: rd.bids, n: rd.n, view: rd.view, F: listingReserve(li), T: lastMonthOf(s, li) };
       rooms.set(li.bbl, room);
       const rhoF = appr > 0 ? appr : li.read;
@@ -745,7 +750,7 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
     const rm = rooms.get(bbl)!;
     if (!r) return null;
     const v = rm.view ?? chequeView(s, rm.rec, bbl, m.price);
-    return { firmId: r.id, key: bbl, price: m.price, surplus: (n.priv?.W ?? m.price) - m.price, equity: v ? equityNeed(v, r, m.price) : m.price };
+    return { firmId: r.id, key: bbl, price: m.price, surplus: (n.priv?.W ?? m.price) - m.price, equity: v ? equityNeed(s, v, r, m.price) : m.price };
   };
   const playerAccept = (bbl: string): number | null => {
     const a = answers.get(bbl);
@@ -830,6 +835,17 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
     if (!room.bids.length) continue;
     if (rm.building) noteRoundFailed(s, parcels, rm.rec, rm.li, room);
     else noteLandRoundFailed(s, rm.rec, rm.li, room);
+  }
+
+  // ---- THE MARKET HAS ANSWERED (step 6.09): a firm's voluntary listing posted
+  // at its own reserve has a flat line — it can come no further — so a month
+  // past premarketing in which no accept met it ends the listing, as a willing
+  // seller whose broker brings nothing at its price withdraws rather than sit
+  // out its LISTING_TERM_M (propmarket.ts voluntaryAtReserve). Not with you in talks.
+  for (const [bbl, rm] of rooms) {
+    if (sold.has(bbl) || signed.has(bbl) || s.talks?.[bbl]) continue;
+    if (rm.li.listedM !== undefined && t - rm.li.listedM < PREMARKET_M) continue;
+    if (voluntaryAtReserve(rm.li)) { drop.add(bbl); (s.withdrawn ??= {})[bbl] = { m: t, ask: rm.li.ask }; }
   }
 
   // ---- half-built lots: today's path (the builders' residual at the ask)
@@ -1126,7 +1142,7 @@ function serviceQuiet(s: GameState, parcels: ParcelTable, n: Negotiation): Accep
   const m = ans.moves[0];
   if (m?.kind === "accept") {
     const v = chequeView(s, rec, bbl, m.price);
-    return { firmId: r.id, key: bbl, price: m.price, surplus: (p.W ?? m.price) - m.price, equity: v ? equityNeed(v, r, m.price) : m.price };
+    return { firmId: r.id, key: bbl, price: m.price, surplus: (p.W ?? m.price) - m.price, equity: v ? equityNeed(s, v, r, m.price) : m.price };
   }
   if (m?.kind === "counter") { postStanding(n, { m: t, by: "seller", price: m.price, ...(m.final ? { final: true as const } : {}) }); return null; }
   // its last month and no deal: it lists

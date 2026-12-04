@@ -446,6 +446,15 @@ export function deedEndM(s: Pick<GameState, "month">, r: Rival, bbl: string): nu
   return life ? deedVintageM(s, r, bbl) + Math.round(12 * life[1]) : undefined;
 }
 
+/**
+ * HOW LONG THE FIRM HAS HELD THIS DEED, months (step 6.06, D4): since it
+ * bought it (`heldSince`, which every purchase and transfer stamps), or, for
+ * a deed with no purchase on the record (the opening book), since the firm
+ * opened (bornM), as the engine's other hold clocks read it.
+ */
+export const deedHeldM = (s: Pick<GameState, "month">, r: Rival, bbl: string): number =>
+  Math.max(0, s.month - (r.heldSince?.[bbl] ?? r.bornM ?? s.month));
+
 export const mindOf = (s: Pick<GameState, "seed" | "month">, r: Rival): FirmMind => r.mind ?? foundMind(s, r);
 
 /**

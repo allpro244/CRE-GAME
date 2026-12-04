@@ -26,18 +26,15 @@ import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
 import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance } from "./rivals";
+import { gradeOf, ownerOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance, ltvCeiling } from "./rivals";
 export { packageFinance };
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
 import { cloneState, madopt, mleg, rk } from "./types";
-import { hash01 } from "./hash";
 import { sweepLocIdleCash, fundableNow } from "./credit";
 
-/** Months past its hold clock a fund runs before it liquidates as one ticket: two one-year extensions, the usual closed-end fund term ([K]). */
-const WIND_DOWN_EXT_M = 24;
 const money = (n: number) =>
   Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1000)}K`;
 
@@ -440,7 +437,7 @@ export function packageCanClose(
   const { debt, equity } = packageFinance(s, parcels, r, bbls, price);
   if (r.cash < equity + Math.max(1_000_000 * dollarLevel(s.econ), r.cash * 0.05)) return false;
   const aumAfter = (r.aum ?? 0) + price;
-  if (aumAfter > 0 && (r.debt + debt) / aumAfter > paramsOf(r).maxLtv) return false;
+  if (aumAfter > 0 && (r.debt + debt) / aumAfter > ltvCeiling(s, r)) return false;   // its mandate's ceiling (step 6.13)
   return true;
 }
 
@@ -593,7 +590,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
         }
         // one transaction, every building's diligence: the team works the book off (rivals.ts packageRoom)
-        notePackage(winner, p.bbls.filter((b) => winner.bbls.includes(b)), s.month);
+        notePackage(s, winner, p.bbls.filter((b) => winner.bbls.includes(b)), s.month);
         if (p.player) {
           s.news.unshift({
             q: s.month, kind: "deal",
@@ -739,52 +736,54 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
   }
 
   // --- 4. a rival winds a book down as one ticket --------------------------
-  // Rare, and it is the other side of the hold clock: a fund at the end of its
-  // life would rather do one closing than eleven.
-  //
-  // No die. A closed-end fund has a term and, usually, two one-year
-  // extensions; a firm still holding four or more buildings two years past
-  // its hold clock has run out of both, and at its annual review (a month
-  // staggered by a hash of its id) it puts up to eight of its longest-held
-  // buildings out as one ticket — unless it already has a package on the
-  // market. Three non-player packages at a time, most overdue first.
-  const open = () => (s.portfolios ?? []).filter((p) => !p.player).length;
-  const cands = open() < 3 ? livingRivals(s).filter((r) => r.bbls.length >= 4 && !r.stressMs
-    && paramsOf(r).holdM > 0 && s.month - (r.bornM ?? 0) > paramsOf(r).holdM + WIND_DOWN_EXT_M
-    && (s.month + Math.floor(hash01(`${s.seed}:windrev:${r.id}`) * 12)) % 12 === 0
-    && !(s.portfolios ?? []).some((p) => p.sellerId === r.id))
-    .sort((a, b) => (s.month - (b.bornM ?? 0) - paramsOf(b).holdM) - (s.month - (a.bornM ?? 0) - paramsOf(a).holdM))
-    : [];
-  for (const r of cands) {
-    if (open() >= 3) break;
-    {
-      const since = r.heldSince ?? {};
-      const take = r.bbls.filter((b) => !s.holdings[b] && !s.listings.some((l) => l.bbl === b))
-        .sort((a, b) => (since[a] ?? 0) - (since[b] ?? 0)).slice(0, 8);
-      if (take.length >= 3) {
-        const gross = grossOf(s, parcels, take);
-        // A FUND AT THE END OF ITS LIFE must sell, but not for less than
-        // clears the loans on the book (propmarket.ts sellerTerms, forced).
-        let reserve = 0;
-        for (const b of take) {
-          const rec = resolveRec(parcels, s, b);
-          if (rec) reserve += sellerTerms(s, r, rec, b, Math.max(1, assetValue(rec, s.econ, gradeOf(s, rec))), "forced").reserve;
-        }
-        const ask = Math.round(Math.max(gross, reserve) / 1000) * 1000;
-        s.portfolios.push({
-          id: `pf${s.nextPortfolioId = (s.nextPortfolioId ?? 1) + 1}`,
-          bbls: take, ask, gross, reserve,
-          listedM: s.month, expiresM: s.month + 18, cuts: 0, sellerId: r.id,
-          reason: `${r.name} is winding the fund down and would rather do one closing than ${take.length}.`,
-        });
-        s.news.unshift({
-          q: s.month, kind: "deal",
-          text: `${r.name} has put ${take.length} buildings on the market as one package at ${money(ask)}. `
-            + `Fund-life sale; it clears at what the firms that can fund the whole cheque bid.`,
-        });
-      }
-    }
+  // A fund at the end of its life would rather do one closing than eleven.
+  // That is now the fund's own decision at its deadline (rivals.ts windDown,
+  // step 6.11, which calls listWindDownPackage below), not an annual review
+  // on a month staggered by a hash of the firm's id two years past a style's
+  // hold clock.
+}
+
+/**
+ * A FUND'S LAST BUILDINGS AS ONE TICKET (step 6.11). Called by rivals.ts
+ * windDown when four or more of a fund's deeds are left at the point the
+ * fourth-last must go to market on forced terms: one closing instead of
+ * four or more, each with its own diligence, inside the time the extension
+ * has left. Four is the street's floor for a package (section 3b: two is a
+ * pair of deals). The book clears at what the firms that can fund the whole
+ * cheque bid (section 1), never under what clears the loans on it (each
+ * deed's forced reserve, propmarket.ts sellerTerms). It runs to the fund's
+ * hard end (`expiresM`).
+ *
+ * Three non-player packages on the street at a time, and one per seller: the
+ * cap the old wind-down had [K: kept as it was; step 9 sources it]. False
+ * when the street is full and the fund sells deed by deed.
+ */
+export function listWindDownPackage(s: GameState, parcels: ParcelTable, r: Rival, take: string[], expiresM: number, calledHome: boolean): boolean {
+  s.portfolios ??= [];
+  if (take.length < 4 || s.portfolios.filter((p) => !p.player).length >= 3 || s.portfolios.some((p) => p.sellerId === r.id)) return false;
+  const gross = grossOf(s, parcels, take);
+  // A FUND AT THE END OF ITS LIFE must sell, but not for less than clears
+  // the loans on the book (propmarket.ts sellerTerms, forced).
+  let reserve = 0;
+  for (const b of take) {
+    const rec = resolveRec(parcels, s, b);
+    if (rec) reserve += sellerTerms(s, parcels, r, rec, b, Math.max(1, assetValue(rec, s.econ, gradeOf(s, rec))), "forced").reserve;
   }
+  const ask = Math.round(Math.max(gross, reserve) / 1000) * 1000;
+  s.portfolios.push({
+    id: `pf${s.nextPortfolioId = (s.nextPortfolioId ?? 1) + 1}`,
+    bbls: take, ask, gross, reserve,
+    listedM: s.month, expiresM, cuts: 0, sellerId: r.id,
+    reason: calledHome
+      ? `${r.name}'s investors have called their money home, and it would rather do one closing than ${take.length}.`
+      : `${r.name} is winding the fund down and would rather do one closing than ${take.length}.`,
+  });
+  s.news.unshift({
+    q: s.month, kind: "deal",
+    text: `${r.name} has put ${take.length} buildings on the market as one package at ${money(ask)}. `
+      + `${calledHome ? "Money called home" : "Fund-life sale"}; it clears at what the firms that can fund the whole cheque bid.`,
+  });
+  return true;
 }
 
 /**

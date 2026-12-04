@@ -41,7 +41,7 @@ import type { GameState, Rival, TakePrivateRecord } from "./types";
 import { cloneState, monthLabel, mleg, rk } from "./types";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
-import { assetGrade, livingRivals, markRival, paramsOf, positionOf, streetSaleCost, fundCheque, tie, transferDeed, noteDeployed } from "./rivals";
+import { assetGrade, livingRivals, markRival, positionOf, streetSaleCost, fundCheque, tie, transferDeed, noteDeployed, ltvCeiling } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
 import { buyQuote, executePurchase } from "./actions";
 import { transferTaxRate } from "./citygov";
@@ -123,13 +123,13 @@ export interface TakePrivateQuote {
   deposits: number;
 }
 
-function situationOf(r: Rival, ltv: number): { sit: TakePrivateSituation; why: string } {
+function situationOf(s: GameState, r: Rival, ltv: number): { sit: TakePrivateSituation; why: string } {
   if ((r.stressMs ?? 0) > 0) {
     return { sit: "distressed", why: `${r.name} is ${r.stressMs} month${r.stressMs === 1 ? "" : "s"} behind on debt service. The board would rather sell the company than hand the lenders the keys one building at a time.` };
   }
-  const st = paramsOf(r);
-  if (ltv > st.maxLtv * 0.92) {
-    return { sit: "strained", why: `${r.name} is at ${(ltv * 100).toFixed(0)}% leverage against a ${(st.maxLtv * 100).toFixed(0)}% ceiling — one bad year from being a forced seller, and the board knows it.` };
+  const ceiling = ltvCeiling(s, r);   // its mandate's (step 6.13)
+  if (ltv > ceiling * 0.92) {
+    return { sit: "strained", why: `${r.name} is at ${(ltv * 100).toFixed(0)}% leverage against a ${(ceiling * 100).toFixed(0)}% ceiling — one bad year from being a forced seller, and the board knows it.` };
   }
   if (r.occ !== undefined && r.mktOcc !== undefined && r.occ < r.mktOcc - 0.08) {
     return { sit: "strained", why: `${poss(r.name)} book is ${(r.occ * 100).toFixed(0)}% let against a market running ${(r.mktOcc * 100).toFixed(0)}%. They are losing the leasing war.` };
@@ -171,7 +171,7 @@ export function takePrivateQuote(s: GameState, parcels: ParcelTable, firmId: str
   const r = (s.rivals ?? []).find((x) => x.id === firmId);
   if (!r) return null;
   const m = markRival(s, parcels, r);
-  const { sit, why: situationWhy } = situationOf(r, m.ltv);
+  const { sit, why: situationWhy } = situationOf(s, r, m.ltv);
   const saleWhy = SALE_WHY[sit];
   const deeds: TakePrivateDeed[] = [];
   let gross = 0, noi = 0, deposits = 0, reserve = 0;
@@ -196,7 +196,7 @@ export function takePrivateQuote(s: GameState, parcels: ParcelTable, firmId: str
     gross += Math.round(value); noi += dn; deposits += dep;
     // the least this building would sell for on the firm's own terms, at the
     // same mark the deed conveys at (rivalAsk reads the same two numbers)
-    reserve += sellerTerms(s, r, rec, bbl, Math.max(1, value), saleWhy, grade).reserve;
+    reserve += sellerTerms(s, parcels, r, rec, bbl, Math.max(1, value), saleWhy, grade).reserve;
   }
   deeds.sort((a, b) => b.value - a.value);
   const debt = Math.max(0, Math.round(r.debt));

@@ -10,7 +10,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn } from "./types";
 import { initEcon, initStreams, rng, newsChance, rrange, tickEcon, stockFromParcels, cycleDown, RENT_BASE } from "./market";
-import { assetValue, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale } from "./value";
+import { assetValue, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
 import { tickLandDev, materializePlats, materializePlat } from "./landdev";
@@ -20,7 +20,6 @@ import { tickGrowth } from "./growth";
 import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
 import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
-import { useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals } from "./value";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
 import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse } from "./leasing";
@@ -35,22 +34,20 @@ import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCa
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf } from "./owners";
 import { holderFloor, defaultFloor, lenderReserve } from "./holderFloor";
-import { reoAsk } from "./lenders";
+import { reoAsk, initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
 import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
 import { tickFund, tickFundRaise, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundAdvanceRoom } from "./fund";
 import { inBuyBox } from "./buybox";
 import { maybeStampYearEndBalance, stampPnlDeed, stampPnlMonth, closePnlDepreciation } from "./books";
-import { tickDemand, isCivicLand } from "./demand";
+import { tickDemand, isCivicLand, reconcileDemand } from "./demand";
 import { tickBeliefs } from "./beliefs";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalConversions, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0 } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningLeverage, tickRivalRetirements, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, bidRound, dealView } from "./propmarket";
-import { initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
 import { tickStreetLoans, retireFoldedLoans } from "./streetLoans";
 import { generateFirmName, tickFirm, firmShort } from "./firm";
-import { reconcileDemand } from "./demand";
 import { tickWorkouts, couponFundable, NOTICE_M } from "./workout";
 import { tickPortfolios } from "./portfoliosale";
 import { tickTakePrivateApproach, tickRivalTakeovers, poss } from "./takeprivate";
@@ -67,7 +64,6 @@ import { money } from "./money";
 import { tickBlackSwans } from "./blackswans";
 import { tickCityGov } from "./citygov";
 import { tickOilPrice, tickOpexInputs } from "./inputs";
-import { netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline } from "./value";
 import { normalizeSetup, inheritPortfolio, shortFirmName, SANDBOX_CASH, type GameSetup } from "./setup";
 import { purseOf, partnerShare, routeProceeds, taxShare } from "./vehicles";
 import { settleSyndications, reviewSyndications } from "./syndicate";
@@ -502,6 +498,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   }
   if (withdrawn.length) {
     const pulled = new Set(withdrawn);
+    for (const l of s.listings) if (pulled.has(l.bbl)) (s.withdrawn ??= {})[l.bbl] = { m: s.month, ask: l.ask };
     s.listings = s.listings.filter((l) => !pulled.has(l.bbl));
   }
   // A listing you are under contract on — or still negotiating over — does
@@ -509,8 +506,12 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // own clock; this one stops while it runs. Letting it lapse while a counter
   // was on the table let the buyer accept that counter the next morning and
   // go under contract on a building that was no longer for sale.
-  s.listings = s.listings.filter((l) =>
-    (l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl));
+  s.listings = s.listings.filter((l) => {
+    const keep = (l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl);
+    // a listing that ran out unsold is an off-market lead for a year (offmarket.ts, step 6.14)
+    if (!keep && !s.holdings[l.bbl] && l.expiresM <= s.month) (s.withdrawn ??= {})[l.bbl] = { m: s.month, ask: l.ask };
+    return keep;
+  });
   const listed = new Set(s.listings.map((l) => l.bbl));
   // OWNERS DECIDE WHAT COMES TO MARKET (2026-11-11, REAL_ECONOMY_PLAN phase 3).
   //
@@ -920,7 +921,6 @@ function tickMonth(
   tickRivals(s, parcels);
   tickRivalAssembly(s, parcels, adjacency);
   tickRivalTakeovers(s, parcels);
-  tickRivalConversions(s, parcels);
   tickRivalRetirements(s, parcels);
   tickCorporate(s, parcels);
   tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
@@ -3247,6 +3247,8 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
     }
     if (trimmed) { loanBookTouched(); syncDebt(next, r); }
   }
+  // ...and every firm staffed on its marked book, its founding team (rivals.ts ensureTeams, step 6.08)
+  ensureTeams(next);
   refreshListings(next, parcels, bbls, true);
   // the opening is built in place like a month, and read like one after it
   forgetMonthViews(next);

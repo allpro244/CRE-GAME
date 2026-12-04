@@ -163,7 +163,6 @@ export interface StyleRow {
   appetite: number;
   procyclical: number;
   maxLtv: number;
-  cashOut: number;
   classes: string[] | null;
   patience: number;
   holdM: number;
@@ -245,7 +244,7 @@ export function paramsFrom(sheet: Sheet | undefined, rules: readonly Rule[] | un
   return p;
 }
 /** Every trait paramsWorked reads. */
-const PARAM_READS: readonly TraitKey[] = ["build", "office", "residential", "retail", "industrial", "land", "capacity", "cycle", "leverage", "cashOut", "discipline", "hold", "distress", "upkeep"];
+const PARAM_READS: readonly TraitKey[] = ["build", "office", "residential", "retail", "industrial", "land", "capacity", "cycle", "leverage", "discipline", "hold", "distress", "upkeep"];
 const PARAMS_MEMO = new WeakMap<Sheet, { v: number[]; rules: Rule[] | undefined; p: Params }>();
 function sameReads(m: { v: number[]; rules: Rule[] | undefined }, sheet: Sheet, rules: readonly Rule[] | undefined): boolean {
   for (let i = 0; i < PARAM_READS.length; i++) if (!Object.is(m.v[i], sheet[PARAM_READS[i]])) return false;
@@ -269,7 +268,6 @@ function paramsWorked(sheet: Sheet, rules: readonly Rule[] | undefined): Params 
     appetite: lin(sheet.capacity, R.appetite[0], R.appetite[1]),
     procyclical: lin(sheet.cycle, R.procyclical[0], R.procyclical[1]),
     maxLtv: has("neverAbove50") ? Math.min(0.5, lin(sheet.leverage, R.maxLtv[0], R.maxLtv[1])) : lin(sheet.leverage, R.maxLtv[0], R.maxLtv[1]),
-    cashOut: lin(sheet.cashOut, R.cashOut[0], R.cashOut[1]),
     classes: classes.length === 5 ? null : classes,
     patience: lin(sheet.discipline, R.patience[0], R.patience[1]),
     holdM: has("neverSells") ? 0 : holdOf(sheet.hold),
@@ -303,7 +301,8 @@ export function sheetFromStyle(base: Params): Sheet {
     leverage: inv(base.maxLtv, R.maxLtv[0], R.maxLtv[1]),
     cycle: base.contra > 1 ? inv(30 - base.contra / 3.4 * 29, 0, 100) : inv(base.procyclical, R.procyclical[0], R.procyclical[1]),
     discipline: inv(base.patience, R.patience[0], R.patience[1]),
-    cashOut: inv(base.cashOut, R.cashOut[0], R.cashOut[1]),
+    // no style row says how it takes cash out any more (step 6.13: the mandate's target at renewal, rivals.ts tickMaturities): the middle
+    cashOut: 50,
     upkeep: inv(base.care.capex, R.capex[0], R.capex[1]),
     capacity: inv(base.appetite, R.appetite[0], R.appetite[1]),
     reach: 40, underwriting: 50, grudge: 50, secrecy: 50, panic: 50,
@@ -603,9 +602,9 @@ export const dealsPerYear = (sheet: Sheet) => 1 + Math.round(sheet.capacity / 13
  * firm, building and month, with a standard deviation of VALUATION_SD
  * (~6%, the valuation-variance studies) for a committee of
  * middling underwriting, twice that for the sloppiest and none for the
- * sharpest. The bid desk (propmarket.ts valueTo) reads this one; ±1.5 points
- * of yield (`misreadPp`) was about ±25% of value at a 6% yield, several times
- * what two valuers of one building measurably disagree by.
+ * sharpest. The bid desk (propmarket.ts valueTo) reads this one. (A second
+ * error in yield points, misreadPp, ±1.5 points or about ±25% of value at a
+ * 6% yield, read again in rivalBuys' pick, double-counted it; gone, step 6.15.)
  */
 export const misreadShare = (sheet: Sheet, key: string) =>
   (hash01(key) * 2 - 1) * Math.sqrt(3) * VALUATION_SD * 2 * (1 - sheet.underwriting / 100);

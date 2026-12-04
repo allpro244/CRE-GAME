@@ -2928,7 +2928,7 @@ function roomForYourSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   const sale = h.sale;
   if (!sale || h.groundLeased) return null;
   const building = rec.class !== "land" && rec.bldgArea > 0;
-  const li = { bbl: h.bbl, ask: sale.ask, reserve: sale.instructions?.declineBelow, listedM: campaign ? undefined : sale.listedM, cond: h.condition, condIdx: h.condIdx };
+  const li = { bbl: h.bbl, ask: sale.ask, reserve: sale.instructions?.declineBelow, listedM: campaign ? undefined : sale.listedM, cond: h.condition, condIdx: h.condIdx, tape: true };
   const round = building ? bidRound(s, parcels, rec, li) : landBidRound(s, parcels, rec, li);
   const out: StreetBid[] = [];
   for (const b of round.bids) {
@@ -2964,7 +2964,7 @@ function walkAwayToday(
   if (!view) return null;
   // its best plan's value, re-run on today's market (plans.ts firmLimit) — the number its bid came from
   const max = firmLimit(s, parcels, r, rec, view)?.max ?? 0;
-  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(r) });
+  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(s, r) });
   return { walk: Math.round(Math.max(0, Math.min(max, afford)) / 1000) * 1000, canClose, purse: afford < max };
 }
 
@@ -4667,9 +4667,7 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
       // else in the room, holding the leased fee's appraisal as its number
       // (less its closing, as maxPrice nets it): it bids the lone first-price
       // bid on that (loneBid, the Vickrey shade), never over the ask. Which
-      // firm rings is still drawn below (WHO). The old draw is kept so the
-      // stream does not re-roll.
-      void rng(s, "sales");
+      // firm rings is still drawn below (WHO).
       const bid = Math.round(Math.min(sale.ask, loneBid(value / (1 + BUY_CLOSING))));
       // THE CALLER IS A FIRM ON THE STREET, one that could close at the
       // number. A quiet listing with nobody in town able to pay for it gets

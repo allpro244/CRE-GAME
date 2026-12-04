@@ -11,8 +11,10 @@
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { START_YEAR } from "./types";
-import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM } from "./rivals";
-import { mindOf, capitalLabel } from "./firmMind";
+import { livingRivals, markRival, paramsOf, nextBalloonM, holdClockM, ltvCeiling, exitClock } from "./rivals";
+import { mindOf, capitalLabel, deedEndM } from "./firmMind";
+import { firmPlanLine } from "./strategy";
+import { FUND_EXTENSION_M } from "./fund";
 import { money } from "./money";
 
 export type Role = "nemesis" | "neighbour" | "highFlyer" | "circling" | "upstart";
@@ -51,7 +53,7 @@ export function arcOf(s: GameState, r: Rival, ltv: number): Arc {
   const age = s.month - (r.bornM ?? 0);
   if (r.bornM > 0 && age < 6) return "raising";
   if ((r.uncalled ?? 0) > 0 && age < 36) return "deploying";
-  const max = paramsOf(r).maxLtv;
+  const max = ltvCeiling(s, r);   // its mandate's ceiling (step 6.13)
   if (max > 0 && ltv > max * 0.9) return "overreaching";
   return "steady";
 }
@@ -183,16 +185,25 @@ export function comingFor(s: GameState, parcels: ParcelTable, r: Rival, ltv: num
       : `Holds your defaulted loan on ${addr}, and wants the building`);
   }
   const yr = (m: number) => START_YEAR + Math.floor(m / 12);
-  // its vehicle's clock (firmMind.ts horizon): a closed-end fund must have
-  // sold out by its end, and the market knows the date from the offering.
-  // Said inside the same two-year window as the hold-clock line below [K:
-  // display only, one foreshadowing window for every clock].
-  const hz = mindOf(s, r).horizon;
-  if (hz.kind === "closed_end" && hz.endM > s.month && hz.endM - s.month <= 24 && r.bbls.length) {
-    out.push(`Its fund ends ${yr(hz.endM)} — ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} to sell by then`);
+  // its own plan for the building that matters most to it (strategy.ts, step 6.22)
+  const plan = firmPlanLine(s, parcels, r);
+  if (plan) out.push(plan);
+  // its deadline: a fund's term and extensions, or money called home
+  // (rivals.ts windDown, step 6.11), else its style's hold clock
+  const ex = exitClock(r);
+  let endM: number | undefined = ex?.fromM, hardM: number | undefined = ex?.hardM;
+  for (const b of r.bbls) {
+    const e = deedEndM(s, r, b);
+    if (e !== undefined) { endM = Math.min(endM ?? e, e); hardM = Math.min(hardM ?? e + FUND_EXTENSION_M, e + FUND_EXTENSION_M); }
   }
-  // hold clock
-  const hold = holdClockM(r);
+  const hold = endM === undefined ? holdClockM(r) : 0;
+  if (endM !== undefined && hardM !== undefined && r.bbls.length && endM - s.month <= 24) {
+    const n = r.bbls.length;
+    const why = r.homeBy !== undefined ? "its investors have called their money home"
+      : r.sellByM !== undefined ? "its heirs are selling up"
+        : `its fund's term ${endM <= s.month ? "ended" : "ends"} ${yr(endM)}`;
+    out.push(`Must sell ${n} building${n === 1 ? "" : "s"} by ${yr(hardM)}: ${why}`);
+  }
   if (hold > 0) {
     let due = 0;
     for (const b of r.bbls) {

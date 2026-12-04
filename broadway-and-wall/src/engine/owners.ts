@@ -58,7 +58,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Rival, SellerKind } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { resolveRec, holdingValue } from "./value";
-import { investorSeats, ownerOf, seatProfile } from "./rivals";
+import { investorSeats, ownerOf, seatProfile, foundingLtv } from "./rivals";
 import { PROFILE_OF } from "./competitorTraits";
 import { isCivicLand } from "./demand";
 import { tableVersion } from "./tableVersion";
@@ -817,6 +817,8 @@ export function tickHolders(
     // An estate kept is a dynasty; a partnership bought out is a value-add shop.
     seatProfile(s, firm, PROFILE_OF[h.kind === "estate" ? "dynasty" : "valueAdd"]);
     firm.style = heirStyle;
+    // its leverage: its own place in its kind of money's range (rivals.ts foundingLtv, step 6.13), not a dealt 0.30 / 0.62
+    firm.targetLtv = foundingLtv(s, firm);
     // The draw stays (one step, so the stream is not re-rolled). It used to
     // seed the heir's career; there are no people now (ECONOMY.md "Firms only").
     void rng(s);

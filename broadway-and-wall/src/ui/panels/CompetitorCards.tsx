@@ -285,6 +285,7 @@ function deadlineText(d: Deadline, parcels: Record<string, { address?: string }>
   const what = d.kind === "invest_end" ? `its investment period ends ${when}`
     : d.kind === "fund_end" ? `its fund must have sold its ${plural(d.n ?? 0, "deed")} by ${when}, extensions and all`
     : d.kind === "called_home" ? `its investors call it home ${when}, with ${plural(d.n ?? 0, "deed")} to sell`
+    : d.kind === "heirs" ? `its heirs mean to have sold its ${plural(d.n ?? 0, "deed")} by ${when}`
     : d.kind === "leverage" ? `over its leverage ceiling at the quarter's test, ${when}`
     : `a balloon on ${parcels?.[d.bbl ?? ""]?.address ?? "a deed"} ${when}${d.gap ? `, ${usd(d.gap)} more than a refinance would raise` : ""}`;
   return `${what} — ${d.slack > 0 ? `${plural(d.slack, "month")} to spare` : d.slack === 0 ? "the work is due now" : `${plural(-d.slack, "month")} late to start`}`;
@@ -329,7 +330,8 @@ export function FirmMindCard({ r }: { r: Rival }) {
       </div>
       {Number.isFinite(pos.teamRoom) && (
         <div>
-          The people its plan calls for: {pos.team.acq} in acquisitions ({+pos.team.N.toFixed(1)} closings a year, {pos.team.slots} deals at once, {pos.team.L} opportunities looked at a month) · {plural(pos.team.am, "asset manager")} <span className="dim">(a plan: its deals are still counted the old way, above)</span>
+          Its team: {pos.staff.acq} in acquisitions ({+pos.staff.N.toFixed(1)} closings a year, {pos.staff.slots} deals at once, {pos.staff.L} opportunities looked at a month), staffed {monthLabel(pos.staff.sizedM)} · {plural(pos.team.am, "asset manager")}
+          {pos.team.acq !== pos.staff.acq && <span className="dim"> · its plan now calls for {pos.team.acq} in acquisitions; it staffs in January or at a fund close</span>}
         </div>
       )}
       {pos.deadlines.filter((d) => d.kind !== "maturity" || (d.gap ?? 0) > 0).slice(0, 3).map((d, i) => <div key={i} className="dim">{deadlineText(d, parcels)}</div>)}

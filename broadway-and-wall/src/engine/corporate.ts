@@ -22,10 +22,22 @@ import { transferTaxRate } from "./citygov";
 import { holderView } from "./holderFloor";
 import { resolveRec } from "./value";
 import { logFirm, milestone } from "./firmLog";
-import { livingRivals, markRival, transferDeed } from "./rivals";
+import { DEAL_WORK_M, execSellM, livingRivals, markRival, staffOf, transferDeed } from "./rivals";
+import { FUND_EXTENSION_M } from "./fund";
 import { assumeBook, syncDebt } from "./rivalDebt";
 
 const year = (s: GameState) => START_YEAR + Math.floor(s.month / 12);
+/**
+ * THE DATE HEIRS SELLING UP GIVE THEMSELVES [D]: the time the firm's own team
+ * needs to sell the book (execSellM for the last deal, DEAL_WORK_M for each
+ * batch of `slots` before it, as windDown paces a fund), plus the allowance
+ * a fund's investors grant for an orderly sale (FUND_EXTENSION_M [S: two
+ * one-year extensions, ILPA / Preqin fund terms]). No constant of its own.
+ */
+export function heirsSellByM(s: GameState, r: Rival): number {
+  const slots = Math.max(1, staffOf(s, r).slots);
+  return s.month + execSellM() + DEAL_WORK_M * Math.floor(Math.max(0, r.bbls.length - 1) / slots) + FUND_EXTENSION_M;
+}
 
 /** Everything the absorbed firm had in motion goes with the company. */
 function absorb(s: GameState, from: Rival, into: Rival) {
@@ -237,7 +249,6 @@ function salesToInstitutions(s: GameState, parcels: ParcelTable) {
     r.mind = { ...inst.mind, foundedM: s.month };
     r.targetLtv = r.mind.ltvTarget;
     r.rules = (r.rules ?? []).filter((x) => x !== "alwaysCourthouse");
-    r.thesis = undefined;   // the new owners set the plan at the next review
     ((r.lessons ??= []).push({ y: year(s), text: `Sold to ${buyer} in ${year(s)} — an institution's money now` }), logFirm(s, r, "event", `Sold to ${buyer} in ${year(s)} — an institution's money now`));
     s.news.unshift({
       q: s.month, kind: "event",

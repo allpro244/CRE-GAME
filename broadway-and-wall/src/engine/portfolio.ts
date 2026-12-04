@@ -785,7 +785,7 @@ export function acceptPortfolioBid(
       (winner.heldSince ??= {})[b] = next.month;
       noteDeal(winner, b, next.month);
     }
-    notePackage(winner, live, next.month);
+    notePackage(next, winner, live, next.month);
     logFirm(next, winner, "buy", `Bought ${live.length} buildings from ${firmShort(next)} as one portfolio`, live[0], bid.price);
   }
   delete next.portfolioSale;

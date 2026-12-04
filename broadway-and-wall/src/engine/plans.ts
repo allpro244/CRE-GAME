@@ -189,6 +189,10 @@ const relever = (rA: number, rd: number, a: number) => rA + (rA - rd) * a / (1 -
 function assetRate(s: GameState, r: Rival, m: FirmMind, room?: Room): number {
   return assetRateOf(s, m.capital, m.basis, m.premiumPp, () => spreadAdj(r), room);
 }
+/** The firm's own rate (assetRate) on its own mind: the off-market desk's napkin (offmarket.ts, step 6.14). */
+export function firmAssetRate(s: GameState, r: Rival): number {
+  return assetRate(s, r, mindOf(s, r));
+}
 /**
  * The same law for any owner with a kind of money (firmMind.ts CAPITAL): a
  * private holder reads it too (holderFloor.ts), with no file of its own at

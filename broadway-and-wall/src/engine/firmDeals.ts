@@ -304,7 +304,12 @@ function endTalk(s: GameState, n: Negotiation, state: Negotiation["state"], why?
   else delete n.why;
   if (door) {
     const r = rivalById(s, (n.buyer as { id: string }).id);
-    if (r) (r.doors ??= {})[n.bbl] = chaseEnds(s, r, n.openedM);
+    if (r) {
+      (r.doors ??= {})[n.bbl] = chaseEnds(s, r, n.openedM);
+      // the owner's standing number, a fact the firm keeps: it rings again when its value reaches it (offmarket.ts)
+      const named = n.via === "approach" && n.seller.k === "holder" ? standing(n, "seller")?.price : undefined;
+      if (named !== undefined && named > 0) (r.namedAsk ??= {})[n.bbl] = named;
+    }
   }
 }
 
@@ -407,7 +412,7 @@ export function tickOffTape(s: GameState, parcels: ParcelTable, adjacency: Adjac
     if (a) quietAcc.push(a);
   }
   // 2. the new calls
-  for (const c of deskCalls(s, parcels)) openApproach(s, parcels, adjacency, c);
+  for (const c of deskCalls(s, parcels, adjacency)) openApproach(s, parcels, adjacency, c);
   // 3. the owners' answers
   const out = new Set<string>();
   const deeds = [...new Set(Object.values(s.negs ?? {}).filter((n) => n.via === "approach" && n.buyer.k === "firm" && n.state === "open").map((n) => n.bbl))].sort();
@@ -840,7 +845,7 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
   for (const [bbl, rm] of rooms) {
     if (sold.has(bbl) || signed.has(bbl) || s.talks?.[bbl]) continue;
     if (rm.li.listedM !== undefined && t - rm.li.listedM < PREMARKET_M) continue;
-    if (voluntaryAtReserve(rm.li)) drop.add(bbl);
+    if (voluntaryAtReserve(rm.li)) { drop.add(bbl); (s.withdrawn ??= {})[bbl] = { m: t, ask: rm.li.ask }; }
   }
 
   // ---- half-built lots: today's path (the builders' residual at the ask)

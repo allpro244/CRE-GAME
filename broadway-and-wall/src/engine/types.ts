@@ -3729,11 +3729,11 @@ export interface Rival {
   /** Off-market calls this firm made: a building it will not ring again before the month given. */
   doors?: Record<string, number>;
   /**
-   * The off-market desk's call clock (offmarket.ts): each month it adds the
-   * desk's call rate (appetite × credit × reach × deploy pressure) and makes a
-   * call each time it passes one. Unset: starts at a phase hashed off the id.
+   * The number a private owner named on a call the firm walked from, by BBL
+   * (firmDeals.ts endTalk; offmarket.ts, step 6.14): a fact the firm keeps.
+   * The door reopens early when the firm's fresh value reaches it.
    */
-  callAcc?: number;
+  namedAsk?: Record<string, number>;
   /** Month this fund rang the player unprompted for a slice of their book (portfolio.ts); it rings once. */
   rangPlayerM?: number;
   cash: number;
@@ -4810,6 +4810,14 @@ export interface GameState {
    * the deed register. They used to be an anonymous book in lenders.ts.
    */
   streetLoans?: Record<string, StreetLoan>;
+  /**
+   * Listings that came off the tape unsold, by BBL: the month and the last
+   * ask (sim.ts at expiry, firmDeals.ts reviewTape at a withdrawal). An
+   * off-market lead for WITHDRAWN_LEAD_M (offmarket.ts, step 6.14).
+   */
+  withdrawn?: Record<string, { m: number; ask: number }>;
+  /** The month each public off-market lead was first a lead (offmarket.ts publicLeads): who hears first. */
+  leadSeen?: Record<string, number>;
   /** Each private holder's working cash, by holder id — what carries a building that does not carry itself. */
   holderCash?: Record<string, number>;
   /** Each private holder's cash flow before debt service, a year, at the last quarterly read. */

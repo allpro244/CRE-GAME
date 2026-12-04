@@ -7692,11 +7692,6 @@ export function deployPressure(s: GameState, r: Rival): number {
 }
 /** A firm whose sheet buys dirt to hold for the town to grow into. */
 export const landBanker = (r: Rival) => !!r.sheet && r.sheet.land >= 70;
-/** How hard a firm hunts, and how the credit window moves it — for the off-market desk. */
-export function styleHunt(r: Rival): { appetite: number; procyclical: number; contra: number } {
-  const st = paramsOf(r);
-  return { appetite: st.appetite, procyclical: st.procyclical, contra: st.contra };
-}
 
 /**
  * WHAT A FIRM NEEDS AT THE TABLE, AND WHERE IT COMES FROM. The equity over

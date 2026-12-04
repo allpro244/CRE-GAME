@@ -78,6 +78,10 @@ function classify(file, code) {
   if (ch && OUTSIDE_CHANNELS.has(ch[1])) return "outside";
   if (/\bvoid\s*\(?\s*(rng|rrange)\b/.test(code)) return "keeper";
   if (/\bgumbel\s*\(/.test(code)) return "taste";
+  // WHO HEARS OF WHAT (step 6.14): an off-market desk's cold knock picks a door
+  // weighted by where the firm is, on the "reach" stream (offmarket.ts) —
+  // which owner a firm happens to reach is the outside world, not a decision
+  if (file === "offmarket.ts" && ch && ch[1] === "reach") return "hears";
   // a firm's own character, drawn once when it is founded (firmMind.ts `founding`; CLAUDE.md allows it)
   if (/\bconst\s+founding\b/.test(code)) return "taste";
   // a draw set against a threshold: rng(s) < p, p > rng(s), rng(s) >= x …
@@ -190,8 +194,11 @@ const counts = {
   unsourced: consts.filter((c) => !c.sourced).length,
   ledger: ledger.open,
 };
-const allowed = { outside: by("outside").length, taste: by("taste").length, keepers: by("keeper").length, sourcedConstants: consts.filter((c) => c.sourced).length };
+const allowed = { outside: by("outside").length, taste: by("taste").length, hears: by("hears").length, keepers: by("keeper").length, sourcedConstants: consts.filter((c) => c.sourced).length };
 
+// THE "reach" STREAM IS THE DESK'S KNOCK AND NOTHING ELSE (step 6.14): a draw
+// on it anywhere but offmarket.ts would be filed as a hearing and hide a fault.
+const strayReach = dice.filter((x) => x.file !== "offmarket.ts" && /["']reach["']/.test(x.code));
 const args = process.argv.slice(2);
 if (args[0] === "--list") {
   const kind = args[1] ?? "coin";
@@ -220,7 +227,7 @@ lines.push(`| **unsourced constants** | ${counts.unsourced} | module-level numbe
 lines.push(`| **ledger rows open** | ${counts.ledger} | aggregates still set from the top (FORMULA_LEDGER.md: ${ledger.ids.map((x) => "#" + x).join(", ")}) |`);
 lines.push(`| load-bearing rails | ${rails ? rails.loadBearing : "—"} | from the last \`tools/rail-audit.mjs\` run (${rails ? rails.date : "never"}; a run takes ~15 min, so it is not re-counted here) |`);
 lines.push("");
-lines.push(`Allowed and counted: ${allowed.outside} draws of the outside world (nation, swans, weather), ${allowed.taste} taste draws (random utility), ${allowed.keepers} stream keepers (\`void rng\`), ${allowed.sourcedConstants} sourced constants. Of the unsourced constants, ${consts.filter((c) => c.judgement).length} are judgements stated as such ([K]) — honest, and still to be sourced or replaced by a mechanism.`);
+lines.push(`Allowed and counted: ${allowed.outside} draws of the outside world (nation, swans, weather), ${allowed.taste} taste draws (random utility), ${allowed.hears} hearing draws (which door an off-market desk reaches, offmarket.ts "reach"), ${allowed.keepers} stream keepers (\`void rng\`), ${allowed.sourcedConstants} sourced constants. Of the unsourced constants, ${consts.filter((c) => c.judgement).length} are judgements stated as such ([K]) — honest, and still to be sourced or replaced by a mechanism.`);
 lines.push("");
 lines.push("## Where they are (coins weighted ×3)");
 lines.push("");
@@ -231,6 +238,10 @@ lines.push("");
 lines.push("Every site: `node tools/mechanism-audit.mjs --list coin` (or `draw`, `unsourced`). The classification is by the shape of the code and can be wrong at the margin — check a site before acting on it.");
 const md = lines.join("\n") + "\n";
 
+if (strayReach.length) {
+  for (const x of strayReach) console.log(`  FAIL  src/engine/${x.file}:${x.line}  draws on "reach" outside offmarket.ts: ${x.code}`);
+  if (args[0] === "--check" || args[0] === "--update") process.exit(1);
+}
 if (args[0] === "--update") {
   writeFileSync(BASE, JSON.stringify(counts, null, 2) + "\n");
   console.log(`baseline written: ${JSON.stringify(counts)}`);

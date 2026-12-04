@@ -502,6 +502,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   }
   if (withdrawn.length) {
     const pulled = new Set(withdrawn);
+    for (const l of s.listings) if (pulled.has(l.bbl)) (s.withdrawn ??= {})[l.bbl] = { m: s.month, ask: l.ask };
     s.listings = s.listings.filter((l) => !pulled.has(l.bbl));
   }
   // A listing you are under contract on — or still negotiating over — does
@@ -509,8 +510,12 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // own clock; this one stops while it runs. Letting it lapse while a counter
   // was on the table let the buyer accept that counter the next morning and
   // go under contract on a building that was no longer for sale.
-  s.listings = s.listings.filter((l) =>
-    (l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl));
+  s.listings = s.listings.filter((l) => {
+    const keep = (l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl);
+    // a listing that ran out unsold is an off-market lead for a year (offmarket.ts, step 6.14)
+    if (!keep && !s.holdings[l.bbl] && l.expiresM <= s.month) (s.withdrawn ??= {})[l.bbl] = { m: s.month, ask: l.ask };
+    return keep;
+  });
   const listed = new Set(s.listings.map((l) => l.bbl));
   // OWNERS DECIDE WHAT COMES TO MARKET (2026-11-11, REAL_ECONOMY_PLAN phase 3).
   //

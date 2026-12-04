@@ -31,6 +31,6 @@ for (let m = 0; m < 24; m++) {
   g = E.advanceMonth(g, parcels, bbls, adjacency);
 }
 // Reported, not asserted: whether the filed plans start is the ground-break
-// re-test's (SHELVE_AT today, the land contract's in 7.12), not this seed's.
+// re-test's (the land contract, 7.12), not this seed's.
 console.log(`      year-1 low of flats under construction ${(100 * Math.min(...mf.slice(0, 12))).toFixed(2)}% against ${(100 * mf[0]).toFixed(2)}% at the opening`);
 process.exit(fails ? 1 : 0);

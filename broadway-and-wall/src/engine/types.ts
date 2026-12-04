@@ -4549,6 +4549,16 @@ export interface GameState {
     firmId?: string;
     /** Empty lots next door the firm will buy into the site at the start (dev.ts assemblyKids). */
     assemble?: string[];
+    /**
+     * THE LAND CONTRACT (step 7 PR 7.12): the firm's PSA with the lot's private
+     * holder, closing at breakM. `price` the agreed price, `deposit` paid to the
+     * holder at signing (credited at the closing, forfeit on a walk), `holder`
+     * the register id it was paid to, `limit` the most the firm would have paid
+     * (its residual at its own bar), read by a rival proposal in the same month.
+     * Absent on a plan from before 7.12 or on a lot with no holder on the record:
+     * a deposit-0 contract at today's land.
+     */
+    contract?: { price: number; deposit: number; holder?: string; limit: number };
   }[];
   cityJobs?: {
     bbl: string; use: string; sf: number; floors: number; startM: number; deliverM: number;

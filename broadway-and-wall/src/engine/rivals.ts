@@ -1159,6 +1159,12 @@ export function claimJob(
    * pool and may note it as an opening.
    */
   held?: { pool: boolean },
+  /**
+   * The deposit `only` already paid the lot's holder under its land contract
+   * (dev.ts developerLook, step 7 PR 7.12): credited against the price at the
+   * closing, so only the rest is paid now.
+   */
+  deposit = 0,
 ): Rival | null {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return null;
@@ -1287,7 +1293,7 @@ export function claimJob(
   // from nobody ("x:unrecorded:firm", $17.9M a seed over ten years,
   // test/money-audit.mjs): one sale, two halves that never met.
   const fromOwner = !s.holdings[bbl] && !ownerOf(s, bbl) && s.streetDeedHolder?.[bbl] !== undefined;
-  const site = fromOwner ? Math.max(0, Math.round(land)) : 0;
+  const site = fromOwner ? Math.max(0, Math.round(land - deposit)) : 0;
   const siteFromCheque = Math.min(site, dayOneEquity);
   {
     // The deal's investors sign for their share of the job's equity, and

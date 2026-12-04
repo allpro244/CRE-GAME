@@ -20,9 +20,9 @@ import type { ParcelTable } from "@/data/types";
 import {
   planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, maxRetailShare, zoneUseBar, devMix,
   devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes,
-  townBuilderRead, type DevPlan,
+  townBuilderRead, tierProfit, type DevPlan,
 } from "@/engine/dev";
-import { landRead, resolveRec, DEV_MARGIN } from "@/engine/value";
+import { landRead, resolveRec, DEV_MARGIN, BUILD_TIERS } from "@/engine/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
 import { productOf, productsForUse, layoutProduct, type ProductKey, type ProductType } from "@/engine/products";
 import { heldByRaises } from "@/engine/raise";
@@ -154,8 +154,14 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const short = Math.max(0, need.whole - have, need.dayOne - have);
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0;
-  // less the income it does not earn while it lets (the yield's own denominator)
-  const profit = plan ? worth - plan.basisTotal - (plan.leaseUpForgone ?? 0) : 0;
+  // less the income it does not earn while it lets (the yield's own denominator) — dev.ts tierProfit, the firms' test too
+  const profit = plan && plan.exitYield > 0 ? tierProfit(plan) : 0;
+  // THE SAME SCHEME AT EACH OF THE FOUR QUALITIES (the Quality lever): what
+  // each costs, earns, is worth and makes — the test a city firm picks its tier by
+  const tiers = plan && withStreet ? BUILD_TIERS.map((t) => {
+    const p = t.spec === spec ? plan : planDevelopment(game, parcels, bbl, use, floors, cov, contract, ltc, custom, bank, t.spec);
+    return { key: t.key, spec: t.spec, cost: p?.basisTotal ?? 0, noi: p?.stabNoi ?? 0, profit: p && p.exitYield > 0 ? tierProfit(p) : NaN, yoc: p?.yieldOnCost ?? NaN };
+  }) : null;
   // every desk's terms on this job, for the lender choice
   const quotes = planMax ? constructionQuotes(game, planMax.mix, planMax.costTotal) : [];
   const quote = plan ? quotes.find((q) => q.lender === plan.lender) : undefined;
@@ -171,7 +177,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const note = plan ? verdictNote(plan, street) : null;
   return {
     rec, draft, use, legal, prods, product, floors, top, cov, spec, ltcWant, design, plan, planMax, bar, prospect: bts,
-    siteDebt, takeout, hedge, need, have, short, worth, profit, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
+    siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
     street, verdictNote: note,
   };
 }

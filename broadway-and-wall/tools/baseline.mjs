@@ -82,6 +82,7 @@ const FILE = join(ROOT, "BASELINE.json");
 // same seeds are what tools/baseline-paired.mjs compares.
 const E = await import(pathToFileURL(process.env.ENGINE ?? join(ROOT, "test", ".engine.mjs")).href);   // file URLs: Windows paths are not import specifiers
 const { makeCity } = await import(pathToFileURL(join(ROOT, "src", "citygen", "index.mjs")).href);
+const { appWhere } = await import(pathToFileURL(join(ROOT, "test", "city.mjs")).href);
 
 const med = (a) => { const s = [...a].filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; };
 const pct = (a, p) => { const s = [...a].filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.floor(p * (s.length - 1))] : NaN; };
@@ -99,7 +100,7 @@ const SEEDS = process.env.SEEDS ? process.env.SEEDS.split(",").map(Number) : [55
 function freshCity() {
   const built = makeCity(CITY, CITY_SEED, PLAN ? { planV: PLAN } : {});
   E.normalizeParcels(built.parcels);
-  return { parcels: built.parcels, adjacency: built.adjacency, bbls: Object.keys(built.parcels) };
+  return { size: built.size, parcels: built.parcels, adjacency: built.adjacency, bbls: Object.keys(built.parcels) };
 }
 
 /**
@@ -363,7 +364,9 @@ function measure() {
   const out = {};
   for (const seed of SEEDS) {
     const base = freshCity();
-    let g = E.firstListings(E.newGame(seed, base.parcels), base.parcels, base.bbls);
+    // As the game opens a town (test/city.mjs appWhere). The reference town is
+    // the standard city, where passing its size changes nothing; WHERE=0 skips it.
+    let g = E.firstListings(E.newGame(seed, base.parcels, undefined, undefined, appWhere(base)), base.parcels, base.bbls);
     const samples = {};
     const railAcc = {};
     const start = { floor: city(g, base)["city.floorAreaM"], jobs: g.econ.jobs ?? 0 };

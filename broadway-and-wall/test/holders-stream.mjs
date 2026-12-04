@@ -24,7 +24,7 @@ const P = c.parcels;
 const SEED = 7919;
 let g = E.firstListings(E.newGame(SEED, P), P, c.bbls);
 const fresh = E.initStreams(SEED);
-check(fresh.holders === E.streamSeed(SEED, "holders") && fresh.calls === E.streamSeed(SEED, "calls"), "a new game seeds holders and calls from the campaign seed");
+check(fresh.holders === E.channelSeed(SEED, "holders") && fresh.calls === E.channelSeed(SEED, "calls"), "a new game seeds holders and calls from the campaign seed");
 check(new Set(Object.values(fresh)).size === Object.keys(fresh).length, "every channel's seed is distinct");
 
 // an old save: written before the two channels existed

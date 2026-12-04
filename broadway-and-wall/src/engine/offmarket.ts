@@ -32,10 +32,12 @@
  *    had open is news to the player, and goes on the beaten list, so the
  *    firm rings the player first when it sells (`s.beaten`).
  *
- * The owner's draws come from the "calls" stream (step 8 8.01: it shared
- * "owners" with the register holders' exits, so one more call re-rolled who
- * listed) and the firm's from "rivals"; the player's own approaches keep the
- * "sales" stream they had.
+ * Each has its own stream (market.ts RNG_CHANNELS): the doors a desk knocks
+ * on are "reach", the owner's answer and how long an insulted owner stays
+ * cold are "calls". They were "rivals" and "owners", and "owners" also
+ * decides which private holders list (sim.ts tickHolders), so every change in
+ * how many calls firms made re-rolled which holders sold. The player's own
+ * approaches keep the "sales" stream they had.
  */
 import { approachLive } from "./acquire";
 import { ownerFirm } from "./firms";
@@ -110,7 +112,7 @@ export function tickOffMarketCalls(s: GameState, parcels: ParcelTable): void {
     const homeDoors = Math.round(doors * homeShare);
     for (let i = 0; i < doors; i++) {
       const pool = i < homeDoors ? homeKeys! : keys;
-      const bbl = pool[Math.floor(rng(s, "rivals") * pool.length)];
+      const bbl = pool[Math.floor(rng(s, "reach") * pool.length)];
       if ((r.doors?.[bbl] ?? 0) > s.month) continue;
       if (ownerFirm(s, bbl) !== null || isCivicLand(s, bbl)) continue;
       if (s.listings.some((l) => l.bbl === bbl)) continue;
@@ -163,7 +165,7 @@ function callOwner(
     if (FISHES[r.style] && max < ans.reserve * 0.8) {
       // The low counter. An owner told their building is worth three
       // quarters of what they think does not forget who said it.
-      (r.coldHolders ??= {})[held.id] = s.month + Math.round(rrange(s, 24, 60, "rivals"));
+      (r.coldHolders ??= {})[held.id] = s.month + Math.round(rrange(s, 24, 60, "calls"));
     }
     walk();
     return;

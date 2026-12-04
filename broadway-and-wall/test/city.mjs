@@ -41,10 +41,25 @@ export function loadCity(runIndex = 0, normalizeParcels) {
     cache.set(key, {
       seed,
       city: DEFAULT_CITY,
+      size: built.size,
       parcels: built.parcels,
       adjacency: built.adjacency,
       bbls: Object.keys(built.parcels),
     });
   }
   return cache.get(key);
+}
+
+/**
+ * THE MAP'S SIZE, PASSED AS THE GAME PASSES IT. The setup page hands newGame
+ * the size preset and the lot count (src/state/townWorker.ts), and the rivals
+ * are dealt to that size (cityscale.ts sizeAreaScale). A harness that passes
+ * nothing gets the standard city's roster on every map. Pass this as newGame's
+ * fifth argument to open a town the way a player sees it.
+ *
+ * WHERE=0 gives the old harness path (nothing passed), so a run can still be
+ * set beside one made before. On the standard city the two are the same game.
+ */
+export function appWhere(c) {
+  return process.env.WHERE === "0" ? undefined : { citySize: c.size, cityLots: c.bbls.length };
 }

@@ -1116,7 +1116,7 @@ export function sellerTerms(
     const yrs = Math.max(0, ((row.maturityM ?? s.month) - s.month) / 12);
     if (bleed > 0 && yrs > 0) carryCost = rate > 0 ? bleed * (1 - Math.pow(1 + rate, -yrs)) / rate : bleed * yrs;
   }
-  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(r, inUse) + streetSaleCost(inUse, s);
+  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(s, r, bbl, rec, inUse) + streetSaleCost(inUse, s);
   const reserve = round(Math.max(clear, keep));
   // its patience is how far above its OWN number it chases, not above its loan
   return { reserve, ask: round(Math.max(reserve, keep * Math.max(1, paramsOf(r).patience))), inUse };
@@ -1215,9 +1215,17 @@ export function anchoredAsk(s: GameState, rec: ParcelRecord, value: number): num
  * purse. With the zero reserve read literally, a firm with $47K could still
  * bid $47K on a $5M building whose seller was under duress — the one place
  * the bank-balance bid survived. No new constant: the floor is the tape's own.
+ * A FIRM UNDER DURESS NAMES A RESERVE NOW (2026-12-04, rivals.ts
+ * duressReserve): the least price at which the sale raises it cash, over
+ * which it takes any bid. A purse is still never offered it under the tape's
+ * floor — the higher of the two. Its listing is the motivated seller's with
+ * no other reason given and no lender behind it; no other such listing
+ * carries a reserve.
  */
 export function purseFloor(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
-  return li.reserve ? listingReserve(li) : listingReserve({ ...li, reserve: undefined });
+  const tape = listingReserve({ ...li, reserve: undefined });
+  if (li.distress && li.reason === undefined && !li.receiverFor && !li.loanBasis) return Math.max(li.reserve ?? 0, tape);
+  return li.reserve ? listingReserve(li) : tape;
 }
 
 /**

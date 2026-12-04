@@ -32,6 +32,18 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 
 let g = E.firstListings(E.newGame(4242, parcels, 60_000_000), parcels, bbls);
 for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+// WHETHER AN OWNER TAKES THE CALL is one draw per state (actions.ts
+// approachOwner: every approach below clones the same month, so all of them
+// draw the same number against their own refusal odds). A month whose draw
+// is low has every holder refusing, which says nothing about the floor: move
+// to the first month from the third whose draw lets some holders answer.
+// (Step 5 PR11 re-rolled firm-only seeds: month 3's draw on seed 4242 went
+// from 0.176 to 0.109, under every holder's odds of refusing.)
+for (let tries = 0; tries < 6; tries++) {
+  const c = JSON.parse(JSON.stringify(g));
+  if (E.rng(c) >= 0.3) break;
+  g = E.advanceMonth(g, parcels, bbls, adjacency);
+}
 
 const held = bbls.filter((b) => {
   const rec = E.resolveRec(parcels, g, b);

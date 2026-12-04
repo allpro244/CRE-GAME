@@ -32,7 +32,7 @@ import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, p
 import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, capForSpread, streetHurdle, streetRead, streetHasOwnMoney, anonHurdle, hurdleAt, freeCash, transferDeed, poolHeld } from "./rivals";
 import { builderMargin } from "./plans";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
-import { BUILD_MONTHS } from "./market";
+import { BUILD_MONTHS, COMPLETION_SHARE } from "./market";
 import { logFirm } from "./firmLog";
 import { spendable, fundableNow, fundAndBook, fundCashNeed } from "./credit";
 import { mixOf, districtLabel } from "./mix";
@@ -5367,22 +5367,26 @@ const ASSEMBLY_PREMIUM = 0.2;
 
 function developerLook(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
-  opts?: { backdate?: number; quiet?: boolean; firm?: Rival | null },
+  opts?: { backdate?: number; quiet?: boolean; firm?: Rival | null; planAgo?: number; planClass?: BuiltClass },
 ): boolean {
   if (!s.cityJobs) s.cityJobs = [];
   const ownMoney = streetHasOwnMoney(s);
+  // A LOOK INTO THE PAST (the opening, seedOpeningPipeline): `backdate` asks
+  // for a frame some way into its build, `planAgo` for a scheme decided some
+  // way into its lead and not yet started (step 7 PR 7.05). Both are history.
+  const past = opts?.backdate !== undefined || opts?.planAgo !== undefined;
   const stretch = equityStretch(s);
   // ONE OF THE TOWN'S DEVELOPERS is looking — with its own habits, and its
   // rent read moving a little from one look to the next.
   // The frames already standing when the game opens (a backdated look) are
   // history and stay the city's; every look after that is one of the firms.
-  const firm = s.builderFirms && opts?.backdate === undefined
+  const firm = s.builderFirms && !past
     ? (opts && "firm" in opts ? opts.firm ?? undefined : pickBuilderFirm(s, true)) : undefined;
   // A LOOK BY SOMEBODY WITHOUT A SHOP (`pickBuilderFirm`): one of the trade
   // with no firm open — or nobody left at all — walks the sites; what pencils
   // for it is an opening a new shop sets up for (it has no shop yet, so no
   // purse to build with: `noteOpening` below).
-  const nobody = !!s.builderFirms && opts?.backdate === undefined && !firm;
+  const nobody = !!s.builderFirms && !past && !firm;
   const who = firm || nobody ? undefined : pickBuilder(s);
   const habits = firm?.builderProf ?? who?.prof;
   const dev: DeveloperProfile = habits ? { ...habits, outlook: habits.outlook * Math.exp(0.03 * (2 * rng(s, "starts") - 1)) } : drawDeveloper(s);
@@ -5426,7 +5430,9 @@ function developerLook(
     const before = s.merged;
     const landOv = kids.length ? assembledLandBasis(s, parcels, bbl, kids) : undefined;
     const site = kids.length ? resolveRec(parcels, s, bbl)! : rec;
-    for (const base of dev.uses) {
+    // A plan the opening owes in one class is one of that class's developers'
+    // (seedOpeningPipeline counts the plans pending class by class).
+    for (const base of opts?.planClass ? [opts.planClass] : dev.uses) {
       const use: DevUse = base === "retail" && retailWantsMixed(site) ? "mixed" : base;
       const lead = dominantOf(devMix(use));
       const plate = cityCoverage(use);
@@ -5438,9 +5444,12 @@ function developerLook(
         // the lead to its start. The build's length is the scheme's own, so
         // it is read off today's underwriting and the deal is then
         // underwritten again on the space market of that month.
+        // A PLAN NOT YET STARTED was decided `planAgo` of its own lead ago
+        // (seedOpeningPipeline), on the market of that month.
         let u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, landOv, dev.spec, dev.ltc);
         const undo = u && opts?.backdate !== undefined
           ? pastSpaceMarket(s.econ, Math.floor(opts.backdate * Math.max(0, u.plan.months - 1)) + PLAN_LEAD_M[lead])
+          : u && opts?.planAgo !== undefined ? pastSpaceMarket(s.econ, Math.floor(opts.planAgo * PLAN_LEAD_M[lead]))
           : null;
         try {
         if (undo) u = underwriteDevelopment(s, parcels, bbl, use, fl, plate, landOv, dev.spec, dev.ltc);
@@ -5504,7 +5513,7 @@ function developerLook(
   // could not fund — or one nobody named was there to take — is an opening a
   // new shop sets up for (`foundersFor`). Today's looks only: the opening
   // roster's backdated frames are history.
-  if (opts?.backdate === undefined) {
+  if (!past) {
     const sawWork = (best && best.h >= dev.bar) || (unfunded && unfunded.h >= dev.bar);
     if (sawWork && firm) firm.lastPencilM = s.month;
     if (sawWork && who) who.lastPencilM = s.month;
@@ -5540,17 +5549,20 @@ function developerLook(
   // parameter, stated as such: about 15 months for an office scheme, 9 for
   // flats and shops, 6 for a shed.
   // (The opening's backdated pipeline still starts at once: it is history.)
+  // A plan decided before the opening (`planAgo`) is dated the month it was
+  // decided and breaks ground a lead after that; it was not this month's order.
   if (!opts?.backdate) {
     const lead = dominantOf(devMix(best.use));
+    const ago = opts?.planAgo !== undefined ? Math.floor(opts.planAgo * PLAN_LEAD_M[lead]) : 0;
     (s.cityPlans ??= []).push({
       bbl: best.bbl, use: best.use, floors: best.floors, plate: best.plate, spec: dev.spec, ltc: dev.ltc,
-      decidedM: s.month, breakM: s.month + PLAN_LEAD_M[lead], ...(who ? { builderId: who.id } : {}), ...(firm ? { firmId: firm.id } : {}),
+      decidedM: s.month - ago, breakM: s.month - ago + PLAN_LEAD_M[lead], ...(who ? { builderId: who.id } : {}), ...(firm ? { firmId: firm.id } : {}),
       ...(best.kids.length ? { assemble: best.kids } : {}),
       lead, sf: Math.round(best.sf),
     });
     // ...and the order is this decision: the town's orders are the sum of them.
     const dm = (s.econ.decidedMonth ??= { office: 0, retail: 0, multifamily: 0, industrial: 0 });
-    dm[lead] += Math.round(best.sf);
+    if (opts?.planAgo === undefined) dm[lead] += Math.round(best.sf);
     if (who) who.committed += best.coInvest;
     return true;
   }
@@ -6147,7 +6159,9 @@ export function startTradeAreaBuilding(
  * dear-money opening most of it does not. Starts are backdated a random way
  * into their build with the ledger and the delivery queue stamped as of that
  * month, so the first deliveries land in the opening year or two the way
- * somebody else's decisions always do.
+ * somebody else's decisions always do. The schemes decided in the last lead
+ * and not yet started are on file too (`openingPlansDue`, step 7 PR 7.05),
+ * so the first months have ground to break.
  */
 /**
  * THE SPACE MARKET `lag` MONTHS BEFORE THE OPENING, from the pre-history
@@ -6180,6 +6194,29 @@ function pastSpaceMarket(e: Econ, lag: number): (() => void) | null {
     PAST_LAND_MEMOS?.set(then, past);
   };
 }
+/**
+ * THE PLANS ON FILE AT THE OPENING, by class (step 7 PR 7.05). `want` is the
+ * frames the town's trades carry in an ordinary year (`crewCapacity`). By
+ * Little's law a pipeline of `want` frames that each take B months to build
+ * is fed by want / B decisions a month [D]; B is the mean of each class's
+ * middle build time (BUILD_MONTHS) weighted by the class's share of the
+ * town's starts, which is its share of completions: stock x COMPLETION_SHARE
+ * [S, market.ts, the same shares `want` is sized from]. A decision is on file
+ * for its class's lead (PLAN_LEAD_M), so the plans pending in class k are
+ * that rate x k's share x k's lead [D]; rounded [M].
+ */
+function openingPlansDue(e: Econ, want: number): Record<BuiltClass, number> {
+  const due: Record<BuiltClass, number> = { office: 0, retail: 0, multifamily: 0, industrial: 0 };
+  const w: Record<BuiltClass, number> = { office: 0, retail: 0, multifamily: 0, industrial: 0 };
+  let tot = 0;
+  for (const k of BUILT_CLASSES) { w[k] = Math.max(0, e.stock?.[k] ?? 0) * COMPLETION_SHARE[k]; tot += w[k]; }
+  if (!(tot > 0) || !(want > 0)) return due;
+  let build = 0;
+  for (const k of BUILT_CLASSES) build += (w[k] / tot) * (BUILD_MONTHS[k][0] + BUILD_MONTHS[k][1]) / 2;
+  const rate = want / build;
+  for (const k of BUILT_CLASSES) due[k] = Math.round(rate * (w[k] / tot) * PLAN_LEAD_M[k]);
+  return due;
+}
 /** The land memos of the past markets the opening's backdated looks visit, by month; live only inside seedOpeningPipeline. */
 let PAST_LAND_MEMOS: Map<number, LandMemoState> | null = null;
 
@@ -6202,6 +6239,26 @@ export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: st
   try {
     for (let i = 0; i < want * 4 && started < want; i++) {
       if (developerLook(s, parcels, bbls, null, { backdate: rng(s, "starts"), quiet: true })) started++;
+    }
+    // ...AND THE SCHEMES DECIDED IN THE LAST LEAD AND NOT YET STARTED (step 7
+    // PR 7.05). The town opened with frames in the air and no plans on file,
+    // so nothing could break ground until a lead after the first decisions:
+    // measured (step7-1 probe, seed 12007), plans pending went 4 -> 31 over the
+    // first year and flats under construction fell from 2.63% of stock to
+    // 0.24% before the wave arrived. A real town has the last lead's decisions
+    // on file the day you arrive. Each is one backdated look, on the market of
+    // the month it was decided (`pastSpaceMarket`), dated then, breaking ground
+    // a lead later. The same pro forma decides it, so a dear-money opening
+    // files fewer; four looks a plan, as for the frames above.
+    const due = openingPlansDue(e, want);
+    for (const k of BUILT_CLASSES) {
+      // Staggered evenly over the lead: the j-th of n was decided
+      // (j + 1/2)/n of a lead ago, the middle of its slice [D]. The looks are
+      // pooled per class, four a plan, as for the frames above.
+      let filed = 0;
+      for (let t = 0; t < due[k] * 4 && filed < due[k]; t++) {
+        if (developerLook(s, parcels, bbls, null, { planAgo: (filed + 0.5) / due[k], planClass: k, quiet: true })) filed++;
+      }
     }
   } finally { PAST_LAND_MEMOS = null; }
   // The Research page reads `econ.pipeline`, which the queue only refreshes

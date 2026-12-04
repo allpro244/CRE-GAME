@@ -63,7 +63,7 @@ import { shortSaleFloor, dealView, sellerTerms, bidRound, forcedSalePrice, forec
 import { why } from "./why";
 import { beliefOf } from "./beliefs";
 import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } from "./tax";
-import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth } from "./holderFloor";
+import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve } from "./holderFloor";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { assembledBlock, reviewThesis, thesisFit, thesisLabel } from "./strategy";
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
@@ -1827,12 +1827,16 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
     void rrange(s, 0.45, 0.7, "rivals");   // the old band's draw, kept so the stream does not re-roll
     const bids = livingRivals(s).filter((r) => r.id !== j.firmId && !r.stressMs && paramsOf(r).build > 0)
       .map((r) => frameBid(s, r, j, rec)).filter((b) => b > 0).sort((a, b) => b - a);
-    const ask = Math.round(Math.max(landValue(rec, s.econ), bids[1] ?? bids[0] ?? 0) / 1000) * 1000;
+    const dirt = landValue(rec, s.econ);
+    const ask = Math.round(Math.max(dirt, bids[1] ?? bids[0] ?? 0) / 1000) * 1000;
     if (ask <= 0) continue;
     const relist = j.listedM !== undefined;
     j.listedM = s.month;
     s.listings.push({
       bbl: j.bbl, ask, listedM: s.month, expiresM: s.month + Math.round(rrange(s, 8, 16, "rivals")), distress: true,
+      // ITS FLOOR IS THE DIRT (step 5 P1) [D]: the site it can always sell as a
+      // lot, under which it relists rather than sells (the ask's own floor above)
+      reserve: Math.min(ask, Math.round(dirt / 1000) * 1000),
       halfBuilt: { use: j.use, sf: j.sf, floors: j.floors, progress, costToComplete: Math.max(0, (j.cost ?? 0) - sunk) },
     });
     s.news.unshift({
@@ -5370,6 +5374,9 @@ function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bbl: stri
       bbl: sell.bbl, ask, listedM: s.month, expiresM: s.month + 8, distress: true, sellerId: r.id, ...disclosed,
       askFactor: 0.95 - 0.20 * desperate,
       earlyUntilM: s.month + 2, quietFrom: r.name,
+      // ITS FLOOR IS ITS OTHER ROUTE (step 5 P1) [D]: listed priced to move
+      // below, it takes the room's best bid, `heard`; privately it takes no less.
+      reserve: Math.min(ask, Math.round(heard / 1000) * 1000),
     });
     logFirm(s, r, "event", `Under pressure — offered ${sell.rec.address} to you privately`, sell.bbl, ask);
     s.news.unshift({
@@ -5564,6 +5571,8 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
     bbl: worst.bbl, ask, listedM: s.month,
     expiresM: s.month + reoWindow(s, desk), distress: true, receiverFor: desk, reason: "receiver",
     loanBasis, mark: Math.round(deedV), reoBook: ask, reoLoss: Math.max(0, owed - ask), reoShare: held,
+    // the desk's floor on the debt it took the keys for (holderFloor.ts reoReserve)
+    reserve: reoReserve(s, worst.rec, worst.bbl, desk, owed, deedV, ask),
   });
   chargeLenderLoss(s, desk, Math.max(0, owed - ask) * held, { borrower: r.name, id: r.id, bbl: worst.bbl, cls: worst.rec.class === "land" ? "land" : "income", how: "foreclosure", why: loanWhy });
   const off = Math.max(0, 1 - ask / Math.max(1, deedV));
@@ -5942,12 +5951,15 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // book was summed on; only the price is the deed's.
         const basis = book > 0 ? Math.round(r.debt * (assetValue(rec, s.econ, initialCondition(rec)) / book)) : r.debt;
         const loanBasis = Math.min(v, Math.max(0, basis));
+        const ask = reoAsk(s, v, basis, desk);
         s.listings.push({
-          bbl, ask: reoAsk(s, v, basis, desk),
+          bbl, ask,
           listedM: s.month, expiresM: s.month + reoWindow(s, desk), distress: true,
           sellerId: r.id, receiverFor: r.name,
           reason: "receiver",
           loanBasis, mark: Math.round(v),
+          // the receiver sells for the desk: its floor on the debt allocated to the deed (holderFloor.ts reoReserve)
+          reserve: reoReserve(s, rec, bbl, desk, basis, v, ask),
         });
       }
       continue;
@@ -7153,7 +7165,11 @@ export function conveyForeclosed(
   s.listings = s.listings.filter((l) => l.bbl !== rec.bbl);
   const listing = (ask: number, extra: Partial<Listing> = {}): Listing => ({ bbl: rec.bbl, ask, listedM: s.month, expiresM: s.month + 12, distress: true, ...extra });
   if (sale.bid) {
-    const li = listing(sale.px);
+    // should nobody close, the creditors hold it at the court's price and take
+    // no less than the mortgagee's claim recovers (holderFloor.ts reoReserve);
+    // judgment creditors with no mortgage take the best bid, as an execution
+    // sale does (step 5 P1)
+    const li = listing(sale.px, { reserve: reo ? reoReserve(s, rec, rec.bbl, reo.lender, reo.loanBasis, mark, sale.px) : 0 });
     s.listings.push(li);
     const keen = (r: Rival) => (r.sheet ? r.sheet.distress : 50) * Math.max(0, r.cash);
     let took = sale.winner ? rivalBuys(s, parcels, rec, sale.px, sale.winner, sellerName) : null;
@@ -7165,11 +7181,13 @@ export function conveyForeclosed(
     recordComp(s, parcels, rec, sale.px, who.creditors, sellerName, true, who.cond);
     return null;
   }
-  s.listings.push(listing(reoAsk(s, mark, reo?.loanBasis ?? 0, reo?.lender ?? ""), reo ? {
+  const ask = reoAsk(s, mark, reo?.loanBasis ?? 0, reo?.lender ?? "");
+  s.listings.push(listing(ask, reo ? {
     receiverFor: reo.lender, reason: "receiver", loanBasis: Math.round(reo.loanBasis), mark: Math.round(mark),
+    reserve: reoReserve(s, rec, rec.bbl, reo.lender, reo.loanBasis, mark, ask),
     reoBook: Math.round(sale.px), reoLoss: Math.max(0, Math.round(reo.reoLoss)),
     ...(reo.share !== undefined && reo.share < 1 ? { reoShare: Math.max(0, reo.share) } : {}),
-  } : {}));
+  } : { reserve: 0 }));
   return null;
 }
 

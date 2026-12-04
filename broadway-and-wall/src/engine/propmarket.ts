@@ -1205,29 +1205,37 @@ export function anchoredAsk(s: GameState, rec: ParcelRecord, value: number): num
  * owner 2026-11-27, playtest F7: "no bid may be its bank balance"): the
  * seller's own reserve — or, when the seller names none or takes any bid
  * (reserve 0: a firm under duress, propmarket.ts sellerTerms, rivals.ts
- * listUnderDuress), the tape's floor on the ask (listingReserve's default).
- * A duress seller still takes a firm's OWN number however low, since that
- * is what the building is worth to the room; what it is never offered is a
- * purse. With the zero reserve read literally, a firm with $47K could still
- * bid $47K on a $5M building whose seller was under duress — the one place
- * the bank-balance bid survived. No new constant: the floor is the tape's own.
+ * listUnderDuress; a round struck for a deed that is not listed), 92% of the
+ * ask (88% on a lender's sale) [K: the tape's old floor, kept here only for
+ * the purse rule]. A duress seller still takes a firm's OWN number however
+ * low, since that is what the building is worth to the room; what it is
+ * never offered is a purse. With the zero reserve read literally, a firm with
+ * $47K could still bid $47K on a $5M building whose seller was under duress
+ * — the one place the bank-balance bid survived.
+ *
+ * (Step 5 P1 took this rule out of listingReserve, where it priced every
+ * listing that stamped no reserve; it bounds only purse bids now.)
  */
 export function purseFloor(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
-  return li.reserve ? listingReserve(li) : listingReserve({ ...li, reserve: undefined });
+  if (li.reserve) return li.reserve;
+  const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
+  return li.ask * (lenderSale ? 0.88 : 0.92);
 }
 
 /**
- * The least the seller of a listing takes: its own reservation where it has
- * stamped one — a named firm's (sellerTerms), a private holder's floor
- * (holderFloor.ts, step 5), an owner in default's court floor — else the
- * tape's 92% of ask (a lender's 88%). The fallback is left only to the
- * sellers step 5 has not reached yet: a firm's own listings, a lender's REO
- * and the land tape [K].
+ * The least the seller of a listing takes: the reservation every listing
+ * stamps from its seller's own situation (step 5 P1; tools/reserve-sources.mjs
+ * counts them by source) — a named firm's terms (sellerTerms), a private
+ * holder's floor (holderFloor.ts), an owner in default's court floor
+ * (defaultFloor), a lender's recovery on its claim (lenderReserve,
+ * reoReserve), a lot owner's own belief, or 0 for a seller under duress who
+ * takes the room's best bid. There is no fallback: the tape's 92% of the ask
+ * (a lender's 88%) [K] that priced every unstamped listing is gone; a save
+ * from before it stamps its listings in flight on load (save.ts
+ * migrateListingReserves).
  */
-export function listingReserve(li: Pick<Listing, "ask" | "reserve" | "distress" | "reason" | "receiverFor" | "loanBasis">): number {
-  if (li.reserve !== undefined) return li.reserve;
-  const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
-  return li.ask * (lenderSale ? 0.88 : 0.92);
+export function listingReserve(li: Pick<Listing, "reserve">): number {
+  return li.reserve ?? 0;
 }
 
 // ---------------------------------------------------------------- the tape

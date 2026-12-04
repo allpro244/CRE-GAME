@@ -47,6 +47,7 @@ import { reinstateFundedForeclosures } from "./workout";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
 import { routeProceeds } from "./vehicles";
+import { reoReserve } from "./holderFloor";
 
 const clone = (s: GameState): GameState => cloneState(s);
 
@@ -691,6 +692,8 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
           s.listings.push({
             bbl: lot.bbl, ask: lst, listedM: s.month,
             expiresM: s.month + Math.round(rrange(s, 8, 14)), distress: true,
+            // the desk's floor on the debt it bid in (holderFloor.ts reoReserve)
+            reserve: reoReserve(s, rec, lot.bbl, lot.holder, lot.debt, lot.est, lst),
           });
           s.lastTradeM = s.lastTradeM ?? {};
           s.lastTradeM[lot.bbl] = s.month;

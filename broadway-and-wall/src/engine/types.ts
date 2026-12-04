@@ -1349,10 +1349,14 @@ export interface Listing {
   /** A bank-owned listing: what the desk booked the building at when it charged off the rest (its ask that day), the loss it charged, and its share of the note — the sale is trued up against them (lenders.ts settleReoSale). */
   reoBook?: number; reoLoss?: number; reoShare?: number;
   /**
-   * THE SELLER'S RESERVATION where the seller is a named firm (propmarket.ts
-   * sellerTerms): the least it takes, from its own situation — the loan it
-   * must clear, the tax a sale crystallises, what the building is worth to it
-   * to keep. Never shown; a bid under it does not close.
+   * THE SELLER'S RESERVATION: the least it takes, from its own situation —
+   * a named firm's terms (propmarket.ts sellerTerms: the loan it must clear,
+   * the tax a sale crystallises, what the building is worth to it to keep), a
+   * private holder's floor, a lender's recovery on its claim, 0 for a seller
+   * under duress. Every creator stamps it (step 5 P1; propmarket.ts
+   * listingReserve has no fallback); optional only for old saves, which
+   * save.ts migrateListingReserves stamps on load. Never shown; a bid under
+   * it does not close.
    */
   reserve?: number;
   /**

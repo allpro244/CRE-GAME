@@ -663,6 +663,9 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
               // month's cash; a deal that cannot be funded still fails at the table)
               bbl: b, ask: Math.round((forcedSaleAsk(s, parcels, rec, b, v) || v) / 1000) * 1000,
               listedM: s.month, expiresM: s.month + 12, distress: true,
+              // ...and it takes the best bid: a book cut ten times and broken
+              // up has no floor left, only the room (step 5 P1: the stamp says so)
+              reserve: 0,
             });
           }
           s.portfolios = s.portfolios.filter((x) => x.id !== p.id);

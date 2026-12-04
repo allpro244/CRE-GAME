@@ -34,7 +34,7 @@ import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf } from "./owners";
-import { holderFloor, defaultFloor } from "./holderFloor";
+import { holderFloor, defaultFloor, lenderReserve } from "./holderFloor";
 import { reoAsk } from "./lenders";
 import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline } from "./dev";
 import { tickFund, tickFundRaise, settleFund, gpCapitalShare, applyDistribute, distributeInKind, tickTrustNote, TRUST_NOTE_M, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundAdvanceRoom } from "./fund";
@@ -363,7 +363,9 @@ function listHolderExit(s: GameState, parcels: ParcelTable) {
       expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M)),
       distress: distress || undefined,
       reason,
-      ...(fl ? { reserve: fl.reserve, holder: fl.holder } : {}),
+      // (a deed the register cannot name a holder for has no floor to read:
+      // its exit takes the room's best bid, and the stamp says so — step 5 P1)
+      ...(fl ? { reserve: fl.reserve, holder: fl.holder } : { reserve: 0 }),
     };
     if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
     s.listings.push(listing);
@@ -533,13 +535,17 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     let loanBasis: number | undefined;
     let receiverFor: string | undefined;
     let reason: Listing["reason"] | undefined;
-    let reserve: number | undefined;
+    let reserve: number;
     if (lender && balance !== undefined) {
       // A lender clearing troubled paper prices at loan basis, not appraisal.
       loanBasis = Math.min(value, Math.max(0, balance));
       ask = reoAsk(s, value, balance, lender);
       receiverFor = lender;
       reason = "receiver";
+      // ITS FLOOR IS ITS RECOVERY ON THE LOAN (holderFloor.ts lenderReserve):
+      // the court's route on the row's own balance and coupon, or the balance
+      // made whole where the building covers it (step 5 P1).
+      reserve = lenderReserve(s, rec, bbl, s.cityLoans?.[bbl] ?? { balance }, value, ask);
     } else {
       // AN OWNER WHO HAS RUN OUT OF ROAD prices to move: at what its broker
       // hears the street values it at today (propmarket.ts forcedSaleAsk), or
@@ -561,17 +567,19 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       ask = Math.round(Math.max(heard > 0 ? heard : value, value * ASK_FLOOR) / 1000) * 1000;
       // ITS FLOOR IS THE COURT'S (holderFloor.ts defaultFloor): what the
       // lender's sale would leave it, or its lender would recover.
+      // A lot has no income over the court's calendar (courtRecovery reads
+      // none for land), so the same floor serves it (step 5 P1).
       const loan = s.streetLoans?.[bbl];
-      if (loan && rec.class !== "land" && rec.bldgArea > 0) {
-        reserve = Math.round(defaultFloor(s, loan, rec, value, dealView(s, rec, bbl, value)?.noiPre) / 1000) * 1000;
+      const building = rec.class !== "land" && rec.bldgArea > 0;
+      if (loan) {
+        reserve = Math.round(defaultFloor(s, loan, rec, value, building ? dealView(s, rec, bbl, value)?.noiPre : undefined) / 1000) * 1000;
         ask = Math.max(ask, reserve);
-      }
+      } else reserve = 0;   // no loan behind the default: it takes the room's bid
     }
     const listing: Listing = {
       bbl, ask, listedM: s.month,
       expiresM: s.month + Math.round(rrange(s, ...LISTING_LIFE_M)),
-      distress: true, reason, receiverFor, loanBasis,
-      ...(reserve !== undefined ? { reserve } : {}),
+      distress: true, reason, receiverFor, loanBasis, reserve,
     };
     if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
     s.listings.push(listing);
@@ -758,7 +766,10 @@ function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: S
       // lots at 1-9% of appraisal to a builder bidding its thin residual, and
       // those prints took the land level from 1.12 to 0.10 in four years
       // (seed 4). An owner who will not get its number lets the listing lapse.
-      ...(distress ? {} : { reserve: Math.round(belief / 1000) * 1000 }),
+      // A forced seller of dirt (a lender, a receiver, an estate in a slump)
+      // takes the room's best bid: its reserve is stamped 0, not left to the
+      // tape's old 92% of the ask (step 5 P1).
+      reserve: distress ? 0 : Math.round(belief / 1000) * 1000,
     });
     listed.add(bbl);
     if (distress && newsChance(s, "motivated:" + bbl, 0.4)) {

@@ -113,6 +113,7 @@ import { heldByRaises, PITCH_MULT } from "./investors";
 import { lpNetIrr } from "./waterfall";
 // Circular (fund -> rivals -> ...); called only at runtime, after both modules load.
 import { withinAdvanceCap, recordAllocation, fundEntitlement, fundSplitOf } from "./fund";
+import { reoReserve } from "./holderFloor";
 
 /**
  * THE PLATE THE CITY DRAWS — the site coverage an autonomous start (the
@@ -252,6 +253,8 @@ function settleMerchant(s: GameState, parcels: ParcelTable, bbl: string, m: Merc
     s.listings.push({
       bbl, ask, listedM: s.month, expiresM: s.month + 12, distress: true, receiverFor: m.lender, reason: "receiver",
       loanBasis: Math.min(worth, m.loan), mark: Math.round(worth), reoBook: ask, reoLoss: Math.max(0, m.loan - ask), reoShare: 1,
+      // the desk's floor on the loan it took the keys for (holderFloor.ts reoReserve)
+      reserve: reoReserve(s, rec, bbl, m.lender, m.loan, worth, ask),
     });
   }
   s.news.unshift({

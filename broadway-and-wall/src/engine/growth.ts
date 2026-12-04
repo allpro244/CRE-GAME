@@ -44,7 +44,7 @@ import { rng } from "./market";
 import { ownerOf } from "./rivals";
 import { farmUsePsf } from "./value";
 import {
-  ENTITLE_FIXED, ENTITLE_PER_LOT, ENTITLE_MONTHS, INFRA_MONTHS, INFRA_PER_FRONT_FT, IMPACT_FEE,
+  ENTITLE_FIXED, ENTITLE_PER_LOT, PLAT_ENTITLE_MONTHS, INFRA_MONTHS, INFRA_PER_FRONT_FT, IMPACT_FEE,
   MAIN_PER_M, REZONE, PLAT_LOT_SIZES, entitleOdds, servedM,
 } from "./landdev";
 import { platLocation, homeTargetPsf, platQuoteNow } from "./homes";
@@ -269,7 +269,7 @@ export function readTract(s: GameState, parcels: ParcelTable, bbl: string, extra
     const lotsValue = Math.max(0, q.residual) * g.n * disc * lotsMult;
     const horizontal = (INFRA_PER_FRONT_FT * g.frontage + IMPACT_FEE * g.n) * e.costIdx * costMult;
     const entitle = zoned ? 0 : (ENTITLE_FIXED + ENTITLE_PER_LOT * g.n) * e.costIdx * costMult;
-    const tE = zoned ? 0 : ENTITLE_MONTHS(g.n), tI = INFRA_MONTHS(g.n);
+    const tE = zoned ? 0 : PLAT_ENTITLE_MONTHS(g.n), tI = INFRA_MONTHS(g.n);
     const dfE = Math.pow(1 + r, -tE / 12), dfI = Math.pow(1 + r, -(tE + tI) / 12);
     const bid = odds * (lotsValue * dfI - (horizontal + offsite) * dfE) + (1 - odds) * farm * dfE - entitle;
     if (!best || bid > best.bid) {
@@ -555,13 +555,13 @@ function buyTract(s: GameState, parcels: ParcelTable, g: GrowthState, bbl: strin
   s.listings = (s.listings ?? []).filter((x) => x.bbl !== bbl);
   g.projects[bbl] = {
     bbl, by, boughtM: s.month, price, lotSf: rd.lotSf, lots: rd.lots, stage: zoned ? "approved" : "entitle",
-    decideM: zoned ? s.month : s.month + ENTITLE_MONTHS(rd.lots), odds: +rd.odds.toFixed(2), own: Math.round(streetsOwn),
+    decideM: zoned ? s.month : s.month + PLAT_ENTITLE_MONTHS(rd.lots), odds: +rd.odds.toFixed(2), own: Math.round(streetsOwn),
   };
   (s.lastTradeM ??= {})[bbl] = s.month;
   s.news.unshift({
     q: s.month, kind: "deal", bbl,
     text: `${by} bought ${rec.address} for $${Math.round(price / Math.max(1, rec.lotArea / 43560)).toLocaleString()} an acre`
-      + (zoned ? `, already zoned for houses: ${rd.lots} lots once the streets pay.` : ` and filed to rezone it for ${rd.lots} house lots. The board sits ${monthLabel(s.month + ENTITLE_MONTHS(rd.lots))}.`),
+      + (zoned ? `, already zoned for houses: ${rd.lots} lots once the streets pay.` : ` and filed to rezone it for ${rd.lots} house lots. The board sits ${monthLabel(s.month + PLAT_ENTITLE_MONTHS(rd.lots))}.`),
   });
   return true;
 }

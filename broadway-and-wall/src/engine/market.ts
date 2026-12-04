@@ -927,7 +927,7 @@ export function forwardVacancy(
   // `monthsAhead`: 18 for a reader pricing the market in general; a developer
   // deciding whether to build reads to its own delivery date — the lead to its
   // start plus its build (step 7 PR 7.07: proforma.ts developmentProForma
-  // `leadM` + months, developerLook passing PLAN_LEAD_M; the land residual and
+  // `leadM` + months, a firm's review passing PLAN_LEAD_M; the land residual and
   // the class pencil read a builder's lead plus a typical build). Until 7.07
   // this said so and every caller read 18.
   //
@@ -1243,14 +1243,6 @@ export function refPipeShare(e?: { stock?: Partial<Record<BuiltClass, number>> }
 // months low-rise to ~24-30 for a tower. The old office [30, 44] had no
 // source and made office the slowest class, which is backwards.
 export const BUILD_MONTHS = { office: [12, 30], retail: [18, 28], multifamily: [15, 34], industrial: [12, 20] } as const;
-/**
- * Months from a developer's commitment to the start on site, by lead use
- * (dev.ts developerLook) [K] — a shape parameter, about 15 months for an
- * office scheme, 9 for flats and shops, 6 for a shed (step 7 PR 7.19 sources
- * it). Moved here from dev.ts in 7.07: a study reads to its delivery date,
- * the lead plus the build.
- */
-export const PLAN_LEAD_M: Record<BuiltClass, number> = { office: 15, multifamily: 9, retail: 9, industrial: 6 };
 // And how long it takes to be ALLOWED to dig, which is a different clock and
 // was missing entirely. Site control, design, entitlement and a construction
 // lender run six to eighteen months on a by-right commercial project in the
@@ -1265,6 +1257,18 @@ export const PLAN_LEAD_M: Record<BuiltClass, number> = { office: 15, multifamily
 export const ENTITLE_MONTHS = [10, 24] as const;
 /** Loan documents, final permits and mobilization after approvals are in hand. */
 export const CONSTRUCTION_CLOSE_M = 2;
+/**
+ * MONTHS FROM A DEVELOPER'S COMMITMENT TO THE START ON SITE (step 7 PR 7.19,
+ * design D11): the mean planning time (ENTITLE_MONTHS, [S] Oliner/FRB and
+ * Fairfax County) plus the construction close after approvals [D], the same
+ * for every class because the municipality, not the use, sets it: 17 + 2 =
+ * 19 months. It was a shape parameter [K] (office 15, flats and shops 9, a
+ * shed 6). Realistic only with the site under contract, not owned (design
+ * D8, 7.12). A study reads to its delivery date, the lead plus the build
+ * (7.07). The player's own starts do not take it (PARITY_PLAN.md, 7.19).
+ */
+export const PLAN_LEAD_ALL_M = Math.round((ENTITLE_MONTHS[0] + ENTITLE_MONTHS[1]) / 2) + CONSTRUCTION_CLOSE_M;
+export const PLAN_LEAD_M: Record<BuiltClass, number> = { office: PLAN_LEAD_ALL_M, multifamily: PLAN_LEAD_ALL_M, retail: PLAN_LEAD_ALL_M, industrial: PLAN_LEAD_ALL_M };
 
 /**
  * HOW MANY PEOPLE WORK IN THIS TOWN, from the buildings that are standing.

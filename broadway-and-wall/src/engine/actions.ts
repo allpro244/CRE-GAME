@@ -15,13 +15,13 @@ import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, f
 import { hash01 } from "./hash";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, forgetDeed, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
-import { BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
+import { BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable } from "./propmarket";
 import { OWNER_ROOM, VALUATION_SD } from "./beliefs";
-import { firmLimit } from "./plans";
+import { buildEquityOf, firmLimit } from "./plans";
 import { mindOf, deedHeldM, deedEndM } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
 import { buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
-import { chaseEnds, classHazard, forgoneOf, reviewTape, standingTop } from "./firmDeals";
+import { chaseEnds, classHazard, firmW, forgoneOf, limitToday, reviewTape, standingTop, walkToday } from "./firmDeals";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
 import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderTemper, type Holder } from "./owners";
@@ -2975,8 +2975,8 @@ function roomForYourSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
 /**
  * A BIDDER RE-RUNS ITS NUMBERS on today's market, the same underwriting its
  * bid came from (propmarket.ts bidRound): `walk` is the lower of what the
- * building is worth to it (maxPrice; a lot, landMaxPrice) and what it can
- * fund (affordable), and `canClose` is the test the closing applies
+ * building is worth to it (firmLimit, read with the map: a scheme it cannot fund is no plan) and what it can
+ * fund keeping its scheme's equity (affordable, buildEquityOf), and `canClose` is the test the closing applies
  * (rivalCanClose) at `price`. A firm that has failed walks at 0. null when
  * there is no firm to ask or the round cannot price the deed (a leased
  * fee): the caller keeps the walk-away the bid recorded.
@@ -2991,13 +2991,19 @@ function walkAwayToday(
   if (!r || r.failedM !== undefined) return { walk: 0, canClose: false, purse: false };
   const canClose = rivalCanClose(s, parcels, r, rec, price);
   if (rec.class === "land" || !(rec.bldgArea > 0)) {
-    return { walk: Math.round(landMaxPrice(s, r, rec) / 1000) * 1000, canClose, purse: false };
+    // its plan for the lot, read with the map (a scheme it cannot fund is no
+    // plan), and what it can fund at it keeping that scheme's equity (firmDeals.ts walkToday)
+    const lim = limitToday(s, parcels, r, rec);
+    const walk = walkToday(s, parcels, r, rec, bbl, lim, h.sale?.ask ?? price);
+    return { walk, canClose, purse: walk < firmW({ max: lim.max }) };
   }
   const view = dealView(s, rec, bbl, h.sale?.ask ?? price, h.condition, h.condIdx);
   if (!view) return null;
   // its best plan's value, re-run on today's market (plans.ts firmLimit) — the number its bid came from
-  const max = firmLimit(s, parcels, r, rec, view)?.max ?? 0;
-  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(s, r) });
+  const lim = firmLimit(s, parcels, r, rec, view);
+  const max = lim?.max ?? 0;
+  // a plan to clear and build keeps the scheme's equity in hand past the closing (plans.ts fundablePlan, buildEquityOf), as its bid did
+  const afford = affordable(s, parcels, r, view, { ltvCap: dealLtvCap(s, r) }, buildEquityOf(s, r, lim?.plan.inputs.build ?? 0));
   return { walk: Math.round(Math.max(0, Math.min(max, afford)) / 1000) * 1000, canClose, purse: afford < max };
 }
 

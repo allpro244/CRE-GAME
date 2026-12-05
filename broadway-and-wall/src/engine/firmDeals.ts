@@ -25,7 +25,8 @@ import {
   affordable, bidRound, dealView, equityNeed, equityRoom, impliedCap, landBidRound, listingReserve, voluntaryAtReserve, noteLandRoundFailed, noteRoundClosed, noteRoundFailed,
   shortSaleFloor, withRoomMemo, type Bid, type DealView,
 } from "./propmarket";
-import { dealLtvCap, dealRoom, firmMaxPrice, gradeOf, listForcedExit, OFFERS_PER_LOOK, ownerOf, quietSoldNews, rivalBuys, rivalCanClose, staffOf, tie, yearLeft } from "./rivals";
+import { dealLtvCap, dealRoom, gradeOf, listForcedExit, OFFERS_PER_LOOK, ownerOf, quietSoldNews, rivalBuys, rivalCanClose, staffOf, tie, yearLeft } from "./rivals";
+import { buildEquityOf, firmLimit } from "./plans";
 import { teamFor } from "./devTeam";
 import { ownerAnswersCall, OWNER_ROOM } from "./actions";
 import { approachLive, CLOSE_WINDOW_M, concessionRead, DEPOSIT_PCT, lastMonthOf, mirrorTalk, notePsa, pFail, sellerOf, strikeDeal } from "./acquire";
@@ -339,11 +340,24 @@ function chequeView(s: GameState, rec: ParcelRecord, bbl: string, ref: number): 
   return { bbl, debtA: land.principal / ref, debtCap: Infinity };
 }
 
-/** W today: the firm's limit on the deed (firmMaxPrice, as its desk read it) and what it can fund at it (affordable). */
-function walkToday(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, bbl: string, max: number, ref: number): number {
+/**
+ * A FIRM'S LIMIT ON A DEED TODAY (plans.ts firmLimit, as its desk reads it)
+ * and the equity its plan needs kept past the closing: a plan to clear and
+ * build stands only if the firm can put up the scheme's equity after the
+ * price (plans.ts fundablePlan), and that equity is not money for the price
+ * (buildEquityOf) — the rule its bids in a round are made on (propmarket.ts
+ * bidRound, landBidRound), so its walk-away in a talk is the same number.
+ */
+export function limitToday(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord): { max: number; keep: number } {
+  const lim = firmLimit(s, parcels, r, rec);
+  return { max: lim?.max ?? 0, keep: buildEquityOf(s, r, lim?.plan.inputs.build ?? 0) };
+}
+
+/** W today: the firm's limit on the deed (limitToday) and what it can fund at it (affordable), keeping its scheme's equity. */
+export function walkToday(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, bbl: string, lim: { max: number; keep?: number }, ref: number): number {
   const v = chequeView(s, rec, bbl, ref);
-  const afford = v ? affordable(s, parcels, r, v as DealView, { ltvCap: dealLtvCap(s, r) }) : 0;
-  return firmW({ max, afford });
+  const afford = v ? affordable(s, parcels, r, v as DealView, { ltvCap: dealLtvCap(s, r) }, lim.keep ?? 0) : 0;
+  return firmW({ max: lim.max, afford });
 }
 
 // ------------------------------------------------------------------ approaches: a firm and an owner who has not listed
@@ -401,7 +415,7 @@ function openApproach(s: GameState, parcels: ParcelTable, adjacency: Adjacency, 
   const door = () => { (r.doors ??= {})[bbl] = chaseEnds(s, r, t); };
   const ans = ownerAnswersCall(s, parcels, adjacency, rec, held, r, "calls");
   if (ans.refused) { door(); return; }
-  const W = walkToday(s, parcels, r, rec, bbl, max, ans.value);
+  const W = walkToday(s, parcels, r, rec, bbl, { max, keep: c.keep ?? 0 }, ans.value);
   const rhoF = marketAppraisal(s, rec, bbl, gradeOf(s, rec), parcels);
   if (!(W > 0) || !(rhoF > 0)) { door(); return; }
   const ask = ans.ask ?? null;
@@ -489,7 +503,7 @@ function serviceApproach(s: GameState, parcels: ParcelTable, n: Negotiation): vo
   // HONEST LIMITS (2026-12-05): its number and its cheque re-read every month
   // it makes an offer, as on the tape (firmOnListing), not only when it would
   // accept: an offer standing over today's number is re-traded (firmMove)
-  p.W = walkToday(s, parcels, r, rec, bbl, firmMaxPrice(s, r, rec, parcels), a ?? sb ?? b0);
+  p.W = walkToday(s, parcels, r, rec, bbl, limitToday(s, parcels, r, rec), a ?? sb ?? b0);
   const top = p.W > 0 && (p.rho ?? 0) > 0 ? ownerRead(s, held.id, p.W, a, p.rho!) : p.W;
   const mv = firmMove(firmBook({ W: p.W, rhoF: p.rho ?? 0, b0, t0: n.t0, Tb: p.Tb ?? t, T: n.T, h: 0, top }), t, a, sb, n.T);
   if (!(p.W > 0) || (mv.kind === "offer" && !(mv.price > 0))) { endTalk(s, n, "walked", "past-limit", true); return; }
@@ -932,7 +946,7 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
           // its cheque today (firmW), not the one it carried the last month it
           // could bid: a firm that has gone quiet for want of money walks with
           // the limit it has (2026-12-05)
-          if (n.priv) n.priv.W = walkToday(s, parcels, r, room.rec, bbl, firmMaxPrice(s, r, room.rec, parcels), room.li.ask);
+          if (n.priv) n.priv.W = walkToday(s, parcels, r, room.rec, bbl, limitToday(s, parcels, r, room.rec), room.li.ask);
           endTalk(s, n, "walked", "past-limit");
         }
       }
@@ -1442,7 +1456,7 @@ function serviceQuiet(s: GameState, parcels: ParcelTable, n: Negotiation): Accep
   const a = standing(n, "seller")?.price ?? n.A0;
   const sb = standing(n, "buyer")?.price ?? null;
   // HONEST LIMITS: its number and cheque re-read every month (serviceApproach)
-  p.W = walkToday(s, parcels, r, rec, bbl, firmMaxPrice(s, r, rec, parcels), a);
+  p.W = walkToday(s, parcels, r, rec, bbl, limitToday(s, parcels, r, rec), a);
   // its final offer against its read of the seller's floor, as it opened (openQuiet), off the seller's word today
   const cr = concessionRead(s, partyKey(n.seller));
   const top = p.W > 0 ? readOpening(p.W, Math.min(a * Math.exp(-(cr.c ?? 0)), p.rho ?? a), cr.Z) : p.W;

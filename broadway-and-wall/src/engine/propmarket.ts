@@ -2060,7 +2060,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
     for (let i = 0; i < recs.length; i++) {
       const v = views[i];
       // its own plan for each deed (plans.ts); a deed its mandate has no plan for sinks the package
-      const m = v ? firmLimit(s, parcels, r, recs[i], v, { room: rooms[i] })?.max ?? 0 : landMaxPrice(s, r, recs[i], rooms[i]);
+      const m = v ? firmLimit(s, parcels, r, recs[i], v, { room: rooms[i] })?.max ?? 0 : landMaxPrice(s, parcels, r, recs[i], rooms[i]);
       if (!(m > 0)) { ok = false; break; }
       max += m;
       if (v) debtShare += Math.min(v.debtA, dealLtvCap(s, r)) * m;
@@ -2094,7 +2094,7 @@ export function packageBids(s: GameState, parcels: ParcelTable, bbls: string[], 
  * Nobody here bids the map's texture: that number is the appraiser's, and it
  * is what the prints test.
  */
-export function landMaxPrice(s: GameState, r: Rival, rec: ParcelRecord, room?: Room): number {
+export function landMaxPrice(s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, room?: Room): number {
   if (!(rec.lotArea > 0)) return 0;
   // ITS OWN PLAN FOR THE LOT (plans.ts, competitor rebuild step 4): the scheme
   // the lot takes, built at the margin its own money needs (builderMargin) —
@@ -2102,8 +2102,10 @@ export function landMaxPrice(s: GameState, r: Rival, rec: ParcelRecord, room?: R
   // every bidder's cost: Titman 1985, Capozza & Helsley 1990) — or, for a
   // mandate that banks land, the option to wait for a builder, whichever is
   // worth more to it. A firm that does not build the lot's use and does not
-  // bank land has no number.
-  return firmLimit(s, undefined, r, rec, undefined, room ? { room } : undefined)?.max ?? 0;
+  // bank land has no number. Read with the map, so a plan to build the lot
+  // stands only if the firm can put up the scheme's equity after the price
+  // (plans.ts fundablePlan, buildEquityOf): the rule its land round bids on.
+  return firmLimit(s, parcels, r, rec, undefined, room ? { room } : undefined)?.max ?? 0;
 }
 
 // ---------------------------------------------------------------- the land banker's number
@@ -2725,7 +2727,7 @@ function landSurveyPrints(s: GameState, parcels: ParcelTable, slice?: number): {
     const rec = recs[i];
     tried++;
     const shared = newRoom(rec.bbl);
-    const asked = firms.map((r) => landMaxPrice(s, r, rec, shared));
+    const asked = firms.map((r) => landMaxPrice(s, parcels, r, rec, shared));
     if (entrant) asked.push(holdValueFor(s, entrant, rec));
     const maxes = asked.filter((m) => m > 0).sort((a, b) => b - a);
     if (!maxes.length) continue;

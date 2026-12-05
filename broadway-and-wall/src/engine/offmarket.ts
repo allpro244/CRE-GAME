@@ -64,7 +64,7 @@ import { livingRivals, dealRoom, dealLtvCap, ticketOf, positionOf, staffOf, exit
 import { tableVersion } from "./tableVersion";
 import { negId } from "./negotiation";
 import { mindOf } from "./firmMind";
-import { boxAdmits, firmLimit, firmAssetRate } from "./plans";
+import { boxAdmits, buildEquityOf, firmLimit, firmAssetRate } from "./plans";
 import { anchoredAsk, BUY_CLOSING, dealView, type DealView } from "./propmarket";
 import { catchUpCapex } from "./dev";
 import { streetRefiProceeds } from "./debt";
@@ -84,7 +84,8 @@ function lotIndex(parcels: ParcelTable) {
 }
 
 /** One desk's call this month: the firm, the deed, its holder, and the firm's limit on it (firmLimit). */
-export interface DeskCall { r: Rival; rec: ParcelRecord; held: Holder; max: number }
+/** `keep`: the equity its plan must keep past the closing (plans.ts buildEquityOf; firmDeals.ts limitToday). */
+export interface DeskCall { r: Rival; rec: ParcelRecord; held: Holder; max: number; keep?: number }
 
 /** Why a deed is in front of a firm this month. */
 export type LeadKind = "refi" | "default" | "withdrawn" | "adjacent" | "dealt" | "knock";
@@ -241,10 +242,11 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
     if (!napkins.length) continue;
     napkins.sort((a, b) => b.nap - a.nap || (a.d.rec.bbl < b.d.rec.bbl ? -1 : 1));
     // VALUED: its best plan's number, on at most L, in napkin order
-    const valued: { d: DeedRead; max: number }[] = [];
+    const valued: { d: DeedRead; max: number; keep: number }[] = [];
     for (const n of napkins.slice(0, L)) {
       const bbl = n.d.rec.bbl;
-      const max = firmLimit(s, parcels, r, n.d.rec)?.max ?? 0;
+      const lim = firmLimit(s, parcels, r, n.d.rec);
+      const max = lim?.max ?? 0;
       const named = r.namedAsk?.[bbl];
       if (named !== undefined) {
         // the owner's named number: re-called only once its fresh value reaches it
@@ -252,7 +254,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
         delete r.namedAsk![bbl];
         if (r.doors) delete r.doors[bbl];
       }
-      if (max > n.d.ask) valued.push({ d: n.d, max });
+      if (max > n.d.ask) valued.push({ d: n.d, max, keep: buildEquityOf(s, r, lim!.plan.inputs.build ?? 0) });
     }
     valued.sort((a, b) => (b.max - b.d.ask) - (a.max - a.d.ask) || (a.d.rec.bbl < b.d.rec.bbl ? -1 : 1));
     // THE CALLS: the best headroom first, while the team has room and the equity fits
@@ -261,7 +263,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
       if (!(room > 0)) break;
       const eq = v.d.ask * (1 + BUY_CLOSING - lev);
       if (eq > free) continue;
-      out.push({ r, rec: v.d.rec, held: v.d.held, max: v.max });
+      out.push({ r, rec: v.d.rec, held: v.d.held, max: v.max, keep: v.keep });
       free -= eq;
       room--;
     }

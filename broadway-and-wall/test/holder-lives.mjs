@@ -142,7 +142,7 @@ const P = loaded.parcels;
     const hv = E.holderView(g, rec, bbl);
     if (!hv) continue;
     const kp = E.holderKeepPlan(g, P, h, rec, hv.view);
-    const today = E.valueTo(g.econ, hv.view, E.holderBidder(h)).V;
+    const today = E.valueTo(g.econ, hv.view, E.holderBidder(g, h)).V;
     if (!kp || !(today > 0)) continue;
     n++;
     (by[h.kind] ??= []).push(kp.value / today);

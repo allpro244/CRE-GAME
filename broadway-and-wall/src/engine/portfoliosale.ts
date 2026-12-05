@@ -317,7 +317,8 @@ export function buyPortfolio(
     const share = Math.max(1000, Math.round(struck * (v / tot)));
     // Not deed by deed against a live 1031: the package is applied as one
     // replacement below, once every deed has conveyed.
-    const r = executePurchase(cur, parcels, b, share, "cash", true, 1, { noExchange: true });
+    // A desk's REO package: each deed is the desk's, paid to its receiver.
+    const r = executePurchase(cur, parcels, b, share, "cash", true, 1, { noExchange: true, ...(p.reo && p.sellerLender ? { receiverFor: p.sellerLender } : {}) });
     if (r.err) {
       return {
         s,

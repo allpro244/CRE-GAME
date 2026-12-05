@@ -48,7 +48,7 @@ import { catchUpCapex } from "./dev";
 import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare } from "./leasing";
-import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
+import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, withTicketMemo, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
 import { tickDown } from "./negotiation";
 import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, capitalRow, type PlanKind } from "./firmMind";
@@ -524,7 +524,8 @@ let ROOM_MEMO: Map<Rival, number> | null = null;
 export function withRoomMemo<T>(fn: () => T): T {
   const outer = ROOM_MEMO;
   ROOM_MEMO = outer ?? new Map();
-  try { return fn(); } finally { ROOM_MEMO = outer; }
+  // ...and its ticket, on the same ground (rivals.ts withTicketMemo)
+  try { return withTicketMemo(fn); } finally { ROOM_MEMO = outer; }
 }
 function roomOf(s: GameState, r: Rival): number {
   const hit = ROOM_MEMO?.get(r);
@@ -1835,7 +1836,8 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
   if (!recs.length) return [];
   const step = Math.max(1, Math.floor(recs.length / want));
   const out: { c: number; x: [number, number, number]; bbl: string; lp: number }[] = [];
-  for (let i = Math.floor(step / 2); i < recs.length; i += step) {
+  // the survey only prices: each firm's ticket is read once for it (rivals.ts withTicketMemo)
+  withTicketMemo(() => { for (let i = Math.floor(step / 2); i < recs.length; i += step) {
     const rec = recs[i];
     const cond = initialCondition(rec);
     const mark = assetValue(rec, e, cond);
@@ -1882,7 +1884,7 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
     if (!px) continue;
     const c = surveyCap(s, rec, view, px);
     if (c !== null) out.push({ c, x: features(s, rec, cond, view.condIdx), bbl: rec.bbl, lp: +view.locPrem.toFixed(3) });
-  }
+  } });
   return out;
 }
 

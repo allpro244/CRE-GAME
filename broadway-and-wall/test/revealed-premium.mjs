@@ -51,7 +51,7 @@ function invariant(g, h, bbl, px) {
       if (!r) continue;
       n++;
       if (r.overpaid) { over++; continue; }
-      const [lo, hi] = E.capitalRow(E.holderCapital(h)).premium;
+      const [lo, hi] = E.capitalRow(E.holderCapital(g, h)).premium;
       const K = (p) => E.holderKeep(g, h, hv.view, undefined, p).K;
       const want = px * (1 + E.BUY_CLOSING);
       if (r.pp >= hi) top++;
@@ -91,8 +91,9 @@ function invariant(g, h, bbl, px) {
     sold.push(bbl);
   }
   const m0 = g.month;
-  // stop at the month the register reads them (quarterly), so the floor is read at the purchase
-  while (g.month < m0 + 4 && !sold.some((b) => g.holderPrem?.[b])) g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
+  // stop at the month the register reads them, so the floor is read at the
+  // purchase (a premium the opening read for the old holder is not that read)
+  while (g.month < m0 + 4 && !sold.some((b) => (g.holderPrem?.[b]?.m ?? -1) >= m0)) g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
   let reads = 0, viol = 0, over = 0, est = 0;
   for (const bbl of sold) {
     const r = g.holderPrem?.[bbl];

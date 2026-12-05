@@ -1347,6 +1347,17 @@ const CORP_FLOAT = 0.35, CORP_LADDER_M = 72;
  */
 const SPREAD_U = 0.24, SPREAD_U_MEAN = 0.0586;
 /**
+ * WHAT A NEW FIXED-RATE CORPORATE BOND PAYS OVER THE TEN-YEAR TODAY, in
+ * points: the book's 1.5 base (Baa, the median rating) moved by national
+ * unemployment and any national swan — the spread the corporate ladder below
+ * rolls into. One quantity, read by the corporate sector's cost of debt and
+ * by the insurers' mortgage desks (lenders.ts deskPricing).
+ */
+export function corpSpreadNew(e: { nat?: { unemp?: number }; natSw?: { sp?: number } }): number {
+  const u = e.nat?.unemp ?? SPREAD_U_MEAN;
+  return 100 * (0.015 + (e.natSw?.sp ?? 0) + SPREAD_U * (u - SPREAD_U_MEAN));
+}
+/**
  * Okun's coefficient: points of output per point of unemployment. 1.2 is the
  * recession-era ratio (1990-92: CBO gap +0.6 to -2.6, unemployment +2.6).
  */
@@ -2831,7 +2842,7 @@ export function tickNation(s: GameState) {
   // and the debt rolled this month, not the whole book at once (its own
   // calibration, 1997-98 IG +80bp / HY +300bp, is about new issuance).
   const swSp = (e.natSw?.sp ?? 0) + SPREAD_U * (n.unemp - SPREAD_U_MEAN);
-  n.corpFixed += (longRate + 0.015 + swSp - n.corpFixed) / CORP_LADDER_M;
+  n.corpFixed += (longRate + corpSpreadNew({ nat: n, natSw: e.natSw }) / 100 - n.corpFixed) / CORP_LADDER_M;
   const corpRate = CORP_FLOAT * (shortRate + 0.02 + swSp) + (1 - CORP_FLOAT) * n.corpFixed;
   n.corpRate = corpRate;
   // Against what that book would cost at neutral money: r* plus expected

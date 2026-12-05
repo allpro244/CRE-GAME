@@ -197,6 +197,22 @@ its job). Each removal lowers the mechanism audit's unsourced count.
    unchanged within noise, because after step 1 the old margin sat near
    zero; what is gone is the machinery that could pump it.
 
+## The gap between the cheapest desk and the next (traced 2026-12-05)
+
+The 0.7-1.0-point gap was the life companies' funding: their desks were
+charged the ten-year less 0.3 (an unsourced "annuity credit"), so an insurer
+asked 0.5-0.6 over the ten-year on a 65% office loan against the banks'
+2.3-2.7, and took ~90% of private owners' paper. A life company's mortgage
+competes for the general account with a corporate bond of the same term, so
+its desk is now charged the engine's own new-issue corporate spread
+(`market.ts corpSpreadNew`: Baa 1.5 over the ten-year, moved by national
+unemployment and swans — the same number the corporate debt ladder rolls
+into). Measured at month 36, seed 1001: life asks 1.9-2.0 over the ten-year,
+banks 2.3-2.8, the conduit 1.65; the cheapest-to-next gap is ~0.25. Five-year
+street probe: owners' loans by kind life 313 → 205, banks 51 → 61, funds
+45 → 63; owners' debt $458M → $373M. Loans from insurers cost ~1.3 points
+more than before, so cap rates rise where insurers were the lenders.
+
 ## Next: national desks that can never lend again (found 2026-12-05)
 
 Two of the nine desks stop lending for good on the default city (seed 1001):

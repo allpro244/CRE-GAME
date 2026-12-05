@@ -914,7 +914,7 @@ export interface Holding {
      * room does not re-open it. `atM`/`open`/`counterM` as on a Bid: the
      * firm's line, and your one counter a month (step 5 PR9).
      */
-    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number; /** the other firms bidding when it was made (the broker's count; firmAnswer's room) */ rivals?: number; /** its final offer: the firm's deadline has come (negotiation.ts buyerAnswer) */ final?: boolean };
+    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number; /** the other firms bidding when it was made (the broker's count; firmAnswer's room) */ rivals?: number; /** its final offer: the firm's deadline has come (negotiation.ts buyerAnswer) */ final?: boolean; /** an assembler's walk-away: what completing its block is worth to it (actions.ts holdoutAssembler) */ asm?: number };
     /** The month each firm first bid on a quiet listing: the start of its line (step 5 PR9). */
     firmT0?: Record<string, number>;
     /**

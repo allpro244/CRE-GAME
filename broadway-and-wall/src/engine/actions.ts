@@ -3031,7 +3031,9 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   // number and cheque today. Its counter never falls under the number it has
   // put in unless that number is now over its walk-away: then it re-trades
   // at its walk-away (Restatement (Second) of Contracts §42).
-  const W = today.walk, open = Math.min(b0, W);
+  // an assembler's number is what completing its block is worth to it (offer.asm, tickSales)
+  const asmW = h.sale?.offer?.firmId === firmId ? h.sale.offer.asm ?? 0 : 0;
+  const W = Math.max(today.walk, asmW), open = Math.min(b0, W);
   const rhoF = ownedHoldingValue(s, parcels, h);
   // its final offer (negotiation.ts BuyerBook.top): the posted-price optimum
   // against its read of your floor — your number, or its read of value if lower
@@ -3469,23 +3471,34 @@ export function acceptBid(
  * works from the other side of the table.
  */
 /**
- * WHO IS ASSEMBLING AROUND THIS DEED — a firm whose mandate runs assemblies
- * (mind.box.plans has "assemble": a merchant builder or a developer that
- * holds, firmMind.ts CAPITAL) that owns two or more of the lots touching it.
- * The one holding the most of them. (It was an Assembly trait of 70 or an
- * ONLY-assembles rule on a trait sheet; step 10.19b.)
+ * WHO IS ASSEMBLING AROUND THIS DEED — every firm that holds a lot touching
+ * it and whose plan library can build on the merged site: an assembler
+ * ("assemble": a merchant builder, a developer that holds) or any firm that
+ * redevelops (a listed REIT, an opportunity fund, a family office: the same
+ * scheme on a bigger lot; firmMind.ts CAPITAL) [D]. Each prices completing
+ * the block on its own plans (assemblageGain), and the one to whom it is
+ * worth most is the caller, with what it is worth to it. It was only a
+ * firm with the "assemble" mandate holding two or more of the neighbours,
+ * the one holding the most: in the red team's runs (the holdout bot, 2026-
+ * 12-04) no firm ever rang about a holdout lot. Null when completing the
+ * block is worth nothing to any of them.
  */
 function holdoutAssembler(
-  s: GameState, adjacency: Adjacency | null, _rec: ParcelRecord, bbl: string,
-): { r: Rival; n: number } | null {
+  s: GameState, parcels: ParcelTable, adjacency: Adjacency | null, rec: ParcelRecord, bbl: string, skip: readonly string[] = [],
+): { r: Rival; n: number; gain: number } | null {
   const nbrs = new Set(adjacency?.[bbl] ?? []);
-  let best: { r: Rival; n: number } | null = null;
+  if (!nbrs.size) return null;
+  let best: { r: Rival; n: number; gain: number } | null = null;
   for (const r of livingRivals(s)) {
-    if (r.stressMs || !mindOf(s, r).box.plans.includes("assemble")) continue;
+    if (r.stressMs || skip.includes(r.id)) continue;
+    const plans = mindOf(s, r).box.plans;
+    if (!plans.includes("assemble") && !plans.includes("redevelop")) continue;
     let n = 0;
     for (const b of r.bbls) if (nbrs.has(b)) n++;
-    if (n < 2) continue;
-    if (!best || n > best.n) best = { r, n };
+    if (n < 1) continue;
+    const gain = assemblageGain(s, parcels, adjacency, r, rec);
+    if (!(gain > 0)) continue;
+    if (!best || gain > best.gain || (gain === best.gain && r.id < best.r.id)) best = { r, n, gain };
   }
   return best;
 }
@@ -4476,12 +4489,18 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
       // what your building is worth: an assembler whose block adds less than
       // your lot's own value builds around you rather than overpay [D].
       if (rec0 && !anyLive && !s.noUnsolicited && s.month - h.boughtM > 6) {
-        const asm0 = holdoutAssembler(s, adjacency, rec0, h.bbl);
-        const asm = asm0 && !(h.holdoutRung ?? []).includes(asm0.r.id) ? asm0 : null;
+        const asm = holdoutAssembler(s, parcels, adjacency, rec0, h.bbl, h.holdoutRung ?? []);
         const v = asm ? ownedHoldingValue(s, parcels, h) : 0;
-        const gain = asm ? assemblageGain(s, parcels, adjacency, asm.r, rec0) : 0;
-        // floored at the holdout's own value: below it, there is no offer
-        const px = Math.round(Math.max(v, gain));
+        const gain = asm?.gain ?? 0;
+        // ITS OPENING IS ITS OWN, ITS LIMIT THE BLOCK'S VALUE TO IT (2026-12-05).
+        // It offered the whole assemblage gain at once, every dollar of surplus
+        // on the first call. Now it opens at the posted-price optimum against
+        // its read of your floor, your building's value (negotiation.ts
+        // postedOpening; Riley & Zeckhauser 1983), under what completing the
+        // block is worth to it, and that is its walk-away when you counter
+        // (offer.asm: firmAnswer) — it pays up to the assembled plan's value
+        // and not beyond.
+        const px = asm && gain >= v && v > 0 ? Math.max(Math.round(v), postedOpening(tickDown(gain), v)) : 0;
         const prem = v > 0 ? px / v : 1;
         // ...and it rings only if it could write the cheque it is offering.
         // ONCE, AND WHEN IT CAN PAY (2026-11-11). This was a hashed 5% coin
@@ -4489,15 +4508,15 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
         // Now it rings the first month its own cash and line clear the cheque
         // (rivalCanClose), and a firm you have turned down builds around you,
         // as the paragraph above says: it does not ring about this deed again.
-        if (asm && gain >= v && v > 0 && rivalCanClose(s, parcels, asm.r, rec0, px)) {
+        if (asm && px > 0 && rivalCanClose(s, parcels, asm.r, rec0, px)) {
           (h.holdoutRung ??= []).push(asm.r.id);
           s.lastUnsolicitedM = s.month;
           h.sale = { ask: px, listedM: s.month, unsolicited: true };
-          h.sale.offer = { price: px, expiresM: s.month + 3, from: asm.r.name, firmId: asm.r.id, atM: s.month, open: px };
+          h.sale.offer = { price: px, expiresM: s.month + 3, from: asm.r.name, firmId: asm.r.id, atM: s.month, open: px, asm: tickDown(gain) };
           s.news.unshift({
             q: s.month, kind: "deal",
             text: `Assemblage offer · ${rec0.address} · ${asm.r.name} · ${money(px)} (${Math.round((prem - 1) * 100)}% over appraisal). `
-              + `They own ${asm.n} adjacent lots. Good for three months.`,
+              + `They own ${asm.n} adjacent lot${asm.n === 1 ? "" : "s"}. Good for three months.`,
           });
           continue;
         }

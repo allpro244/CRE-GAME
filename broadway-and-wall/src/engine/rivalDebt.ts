@@ -31,13 +31,13 @@
 // what is left, because a revolver's borrowing base just lost a building.
 //
 // Nothing here draws on the RNG stream.
-import type { CityLoan, CreditRecord, GameState, LoanCompete, Rival } from "./types";
+import type { CityLoan, CreditRecord, GameState, Rival } from "./types";
 import { mleg, rk } from "./types";
-import { bridgeDesk, loanEl, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
+import { bridgeDesk, noteCompetition, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
 import { capPremiumOn, monthlyPayment } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
 import type { Lender } from "./lenders";
-import { bankRatePct, economicCost, liveSpread, lossClassOf } from "./pricing";
+import { bankRatePct, liveSpread } from "./pricing";
 import { shortIndexOf } from "./market";
 import { why } from "./why";
 
@@ -353,49 +353,9 @@ function sheetsFor(noiYr: number): string[] {
   return noiYr > 0 ? ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage"] : ["land", "tideLand"];
 }
 
+export { noteCompetition };
+
 export interface Origination { lender: string; ratePct: number; termM: number; product: string }
-
-/**
- * WHO WRITES THIS LOAN. Every desk whose sheet is open and whose quote would
- * fund `amount` against this building, cheapest coupon first, among those
- * with room for this borrower. If nobody quotes the full amount (the amount
- * was sized at the street's own covenant and a desk with room sizes tighter),
- * the desk that quotes the most writes it. If no desk has room for it, it goes
- * to whichever has the most — a syndicate, which is what `placeLoan` did.
- */
-
-/**
- * WHAT THE COMPETITION FOR ONE NEW LOAN LOOKED LIKE (BANKING_COMPETITION_PLAN.md
- * step 2): the winning quote, the best quote from any OTHER desk that would
- * write the same amount, and the winner's own economic cost on the loan.
- * Spreads, not coupons — each over the benchmark its paper is written on — so
- * a floater beside a fixed loan does not read the yield curve as a margin.
- * Recorded on `s.loanCompete` by segment; changes nothing.
- */
-export function noteCompetition(
-  s: GameState, won: { lender: string; product: string; ratePct: number },
-  quotes: { lender: string; product: string; ratePct: number; principal: number }[],
-  amount: number, value: number, klass?: string,
-): void {
-  const p = productById(won.product);
-  if (!p || !(amount > 0)) return;
-  const sprOf = (q: { product: string; ratePct: number }) => {
-    const qp = productById(q.product);
-    return q.ratePct - (qp?.floating ? shortIndexOf(s.econ) : s.econ.indexRate);
-  };
-  const cls = lossClassOf(p);
-  const mine = sprOf(won);
-  let best = Infinity;
-  for (const q of quotes) if (q.lender !== won.lender && q.principal >= amount * 0.98) best = Math.min(best, sprOf(q));
-  const el = value > 0 ? loanEl(s, p, Math.max(0.05, Math.min(1, amount / value)), klass) : undefined;
-  const margin = mine - economicCost(deskPxOf(s, won.lender), cls, el);
-  const book = (s.loanCompete ??= {});
-  const c: LoanCompete = (book[cls] ??= { n: 0, sole: 0, gapSum: 0, marginSum: 0 });
-  c.n++;
-  c.marginSum = +(c.marginSum + margin).toFixed(4);
-  if (Number.isFinite(best)) c.gapSum = +(c.gapSum + (best - mine)).toFixed(4);
-  else c.sole++;
-}
 
 /**
  * EVERY DESK'S QUOTE ON THIS BUILDING TODAY — what a borrower who is not the
@@ -420,6 +380,49 @@ export function deskQuotes(
   return out.sort((a, b) => a.ratePct - b.ratePct);
 }
 
+/** What one borrower asks the town's desks for (shopLoan). */
+export interface LoanAsk {
+  value: number; noiYr: number; amount: number;
+  klass?: string; stab?: StabView; condition?: string;
+  /** What each desk still has room to lend THIS borrower; omitted, room is not asked. */
+  room?: (lender: string) => number;
+  /** The borrower's own coupon on a sheet (its file, paying for the risk it takes); omitted, the sheet's. */
+  price?: (q: Origination & { principal: number }) => number;
+}
+/** One desk's offer on the ask: its coupon to this borrower, the most it writes, its room, and whether it writes the whole amount. */
+export interface Offer extends Origination { principal: number; room: number; writes: boolean }
+
+/**
+ * ONE SHOP FOR EVERY BORROWER WHO IS NOT THE PLAYER (BANKING_COMPETITION_PLAN.md
+ * step 3). The borrower rings round every open sheet (deskQuotes); each desk
+ * offers its coupon to this borrower and the most it will write, and says
+ * whether it has the room. `writers` are the offers that would fund the whole
+ * amount with room for it, cheapest first; `best` is the first; `runnerUp` is
+ * the cheapest writer from ANOTHER desk — the term sheet the borrower takes
+ * back to the favourite. Firms (pickDesk) and private owners (streetLoans.ts)
+ * shop here; how each borrower chooses among the offers is still its own
+ * (step 3 keeps every decision as it was — the state hash says so).
+ */
+export function shopLoan(s: GameState, ask: LoanAsk): { offers: Offer[]; writers: Offer[]; best?: Offer; runnerUp?: Offer } {
+  const offers: Offer[] = deskQuotes(s, ask.value, ask.noiYr, { klass: ask.klass, stab: ask.stab, condition: ask.condition }).map((c) => {
+    const ratePct = ask.price ? ask.price(c) : c.ratePct;
+    const room = ask.room ? ask.room(c.lender) : Infinity;
+    return { ...c, ratePct, room, writes: c.principal >= ask.amount * 0.98 && room >= ask.amount };
+  });
+  const writers = offers.filter((c) => c.writes).sort((a, b) => a.ratePct - b.ratePct);
+  const best = writers[0];
+  const runnerUp = best ? writers.find((c) => c.lender !== best.lender) : undefined;
+  return { offers, writers, best, runnerUp };
+}
+
+/**
+ * WHO WRITES THIS LOAN. Every desk whose sheet is open and whose quote would
+ * fund `amount` against this building, cheapest coupon first, among those
+ * with room for this borrower. If nobody quotes the full amount (the amount
+ * was sized at the street's own covenant and a desk with room sizes tighter),
+ * the desk that quotes the most writes it. If no desk has room for it, it goes
+ * to whichever has the most — a syndicate, which is what `placeLoan` did.
+ */
 export function pickDesk(
   s: GameState, obligorId: string, amount: number, value: number, noiYr: number,
   o: { klass?: string; stab?: StabView; condition?: string; opening?: boolean; seed?: string; credit?: CreditRecord; record?: boolean } = {},
@@ -436,22 +439,24 @@ export function pickDesk(
   // time one is asked for: nothing below writes a loan, a line or a book.
   let rooms: Map<Lender, number> | null = null;
   const roomOf = (l: Lender) => (rooms ??= deskRooms(s, obligorId, o.opening ?? false)).get(l) ?? deskRoom(s, l, obligorId, o.opening);
-  // ...each at its coupon for THIS loan: a borrower taking less than a desk's
-  // most pays for the risk it takes (debt.ts streetRateAt, 2026-11-18).
-  const cands: C[] = deskQuotes(s, value, noiYr, o).map((c) => {
-    const l = (s.lenders ?? []).find((x) => x.name === c.lender)!;
-    const take = Math.min(amount, c.principal);
-    // (never under the floor bankRatePct holds every coupon to)
-    const ratePct = Math.max(0.05, (value > 0 && take < c.principal * 0.995
-      ? Math.min(c.ratePct, streetRateAt(s, productById(c.product), take / value, o.klass))
-      : c.ratePct) - fileOff(c.lender, c.product));
-    return { ...c, ratePct, room: roomOf(l) };
+  const byName = (name: string) => (s.lenders ?? []).find((x) => x.name === name)!;
+  const shop = shopLoan(s, {
+    value, noiYr, amount, klass: o.klass, stab: o.stab, condition: o.condition,
+    room: (name) => roomOf(byName(name)),
+    // ...each at its coupon for THIS loan: a borrower taking less than a desk's
+    // most pays for the risk it takes (debt.ts streetRateAt, 2026-11-18).
+    price: (c) => {
+      const take = Math.min(amount, c.principal);
+      // (never under the floor bankRatePct holds every coupon to)
+      return Math.max(0.05, (value > 0 && take < c.principal * 0.995
+        ? Math.min(c.ratePct, streetRateAt(s, productById(c.product), take / value, o.klass))
+        : c.ratePct) - fileOff(c.lender, c.product));
+    },
   });
-  const funds = cands.filter((c) => c.principal >= amount * 0.98 && c.room >= amount)
-    .sort((a, b) => a.ratePct - b.ratePct);
-  if (funds.length) {
-    if (o.record) noteCompetition(s, funds[0], funds, amount, value, o.klass);
-    return funds[0];
+  const cands: C[] = shop.offers;
+  if (shop.best) {
+    if (o.record) noteCompetition(s, shop.best, shop.writers, amount, value, o.klass);
+    return shop.best;
   }
   const roomy = cands.filter((c) => c.room >= amount).sort((a, b) => b.principal - a.principal);
   if (roomy.length) return roomy[0];

@@ -47,7 +47,7 @@ import { renewalAsk } from "./citygov";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, Tenant } from "./types";
 import { START_YEAR } from "./types";
-import { resolveRec, useRentableSf, overallScore, initialCondIdx, useRentPsfYr, useOccupancy, N_BANDS, scoreRentMult, locationRentMult } from "./value";
+import { resolveRec, useRentableSf, overallScore, initialCondIdx, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult } from "./value";
 import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
@@ -1164,7 +1164,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     noteRoll(roll);
     const effSigned = face * paidShare(termM, freeM);
     // the comp, normalised to an ordinary building — a shop's walk-ins taken out with its address
-    recordLease(e, k, m, face, effSigned, pick.mkt * pick.ff, pick.take, Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), scoreRentMult(e, k, sc));
+    recordLease(e, k, m, face, effSigned, pick.mkt * pick.ff, pick.take, Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), swingOf(e, b.rec, k, sc), false, locBandOf(b.rec, k));
     const since = roll.vac?.[k];
     const left = availOf(b, roll, k);
     const full = left < minSfOf(b, k);
@@ -2062,7 +2062,7 @@ function renewInPlace(s: GameState, b: Bld, roll: StreetRoll, t: Tenant, need: n
   t.deposit = depositFor(s, t.rentPsf, t.sf, t.credit);
   const sc = b.sc[k] ?? 50;
   recordLease(s.econ, k, m, face, face * paidShare(termM, freeM), mkt * (deal?.ff ?? 1), t.sf,
-    Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), scoreRentMult(s.econ, k, sc), true);
+    Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), swingOf(s.econ, b.rec, k, sc), true, locBandOf(b.rec, k));
   return Math.max(0, was - t.sf);
 }
 
@@ -2368,7 +2368,7 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
     e.jobsPrevYr = (e.jobsPrevYr ?? e.jobs ?? 1) + ((e.jobs ?? 1) - (e.jobsPrevYr ?? e.jobs ?? 1)) / 12;
     const owners = new Map<string, NonNullable<GameState["rivals"]>[number]>();
     for (const r of s.rivals ?? []) for (const b of r.bbls) owners.set(b, r);
-    type F = { roll: FlatRoll; cap: number; w: number; unit: number; intake: number; lim: number; mkt: number; sc: number; bbl?: string };
+    type F = { roll: FlatRoll; cap: number; w: number; unit: number; intake: number; lim: number; mkt: number; sc: number; ls: number; bbl?: string };
     const fs: F[] = [];
     let after = 0, flatOut = 0;
     for (const [bbl, roll] of Object.entries(e.flatRolls!)) {
@@ -2397,7 +2397,7 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
         // what a flat here lets for this month: its landlord's ask (an empty block's cut is in it: it saw its own thin traffic)
         roll.ask = +(mkt * own).toFixed(2);
         roll.lim = Math.round(Math.max(cap * MF_LEASEUP, unit * 2));
-        fs.push({ roll, cap, w: roll.w, unit, intake: 0, lim: roll.lim, mkt, sc });
+        fs.push({ roll, cap, w: roll.w, unit, intake: 0, lim: roll.lim, mkt, sc, ls: locScoreOf(rec, "multifamily") });
         continue;
       }
       // THE MONTH'S EXPIRIES (2026-10-16). Each lease ending this month either
@@ -2441,7 +2441,7 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
       const w = Math.exp((sc - 55) / 25) * Math.pow(1 / stale, 2) * care;
       const unit = Math.max(300, flatUnitSf(rec, cap));
       // A month's lettings: ~8% of the units of a big block, two flats of a small one.
-      fs.push({ roll, cap, w, unit, intake: 0, lim: Math.max(cap * MF_LEASEUP, unit * 2), mkt, sc, bbl });
+      fs.push({ roll, cap, w, unit, intake: 0, lim: Math.max(cap * MF_LEASEUP, unit * 2), mkt, sc, ls: locScoreOf(rec, "multifamily"), bbl });
       after += roll.occ;
     }
     if (!fs.length) return;
@@ -2548,7 +2548,7 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
     measureFlatBands(e, fs);
   });
 }
-function measureFlatBands(e: GameState["econ"], fs: { roll: FlatRoll; cap: number; sc: number }[]) {
+function measureFlatBands(e: GameState["econ"], fs: { roll: FlatRoll; cap: number; sc: number; ls: number }[]) {
   const byBand: NonNullable<GameState["econ"]["flatBands"]> = { stock: new Array(N_BANDS).fill(0), occ: new Array(N_BANDS).fill(0) };
   // ...and what each band's landlords ask over its market rent (the log of
   // ask / market, by rentable feet: a survey of asking rents by quality), the
@@ -2561,6 +2561,18 @@ function measureFlatBands(e: GameState["econ"], fs: { roll: FlatRoll; cap: numbe
     pxW[b] += f.cap * (f.roll.px ?? 0);
   }
   byBand.px = byBand.stock.map((st, b) => (st > 0 ? +(pxW[b] / st).toFixed(5) : 0));
+  // ...and by ADDRESS, what is left once each block's quality band is taken
+  // out (2026-12-05): the location swing (bands.ts `locBands`) follows it, so
+  // an address the table misprices is corrected at the address and not in
+  // the quality band its buildings mostly score into.
+  const wL = new Array(N_BANDS).fill(0), xL = new Array(N_BANDS).fill(0);
+  for (const f of fs) {
+    const b = Math.max(0, Math.min(N_BANDS - 1, Math.floor(f.sc / 10)));
+    const lb = Math.max(0, Math.min(N_BANDS - 1, Math.floor(f.ls / 10)));
+    wL[lb] += f.cap; xL[lb] += f.cap * ((f.roll.px ?? 0) - byBand.px[b]);
+  }
+  byBand.pxL = wL.map((w, b) => (w > 0 ? +(xL[b] / w).toFixed(5) : 0));
+  byBand.wL = wL.map((w) => Math.round(w));
   e.flatBands = byBand;
 }
 

@@ -11,7 +11,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE } from "./market";
-import { assetValue, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline } from "./value";
+import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
 import { tickLandDev, materializePlats, materializePlat } from "./landdev";
@@ -23,7 +23,7 @@ import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./econo
 import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
-import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -48,7 +48,7 @@ import { tickBeliefs } from "./beliefs";
 import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
-import { forgetPlanViews, repositionWork } from "./plans";
+import { forgetPlanViews, repositionWork, sellerReadOf } from "./plans";
 import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
@@ -324,6 +324,21 @@ export function newGame(
  * reserve the tape holds it to (holderFloor.ts). Buildings only: a lot's
  * value to its holder is the builder's residual the land tape reads.
  */
+/**
+ * A HOLDER ASKS FROM ITS OWN READ (owner, 2026-12-04: sellers' asks from
+ * their own situation, not the appraisal). Its own read decides whether it
+ * lists and sizes the floor's tax (refreshListings); the ask is its own
+ * read of what the market pays (plans.ts sellerReadOf: the
+ * income on the roll it has just disclosed, at the cap its survey, its shop's
+ * deals and its own trades say), anchored on what it paid (anchoredAsk: loss
+ * aversion, Genesove & Mayer 2001), never under its reserve. Buildings only.
+ */
+function holderAsk(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Listing): void {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return;
+  const read = sellerReadOf(s, parcels, rec, li.bbl, li.ask, li.holder);
+  if (read > 0) li.ask = Math.max(Math.round(anchoredAsk(s, rec, read) / 1000) * 1000, li.reserve ?? 0);
+}
+
 function holderFloorOn(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, value: number, book?: string[],
   view?: ReturnType<typeof dealView>,
@@ -331,7 +346,8 @@ function holderFloorOn(
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(value > 0)) return null;
   const h = holderOf(s, parcels, bbl);
   if (!h || h.kind === "lender") return null;
-  const v = view ?? dealView(s, rec, bbl, value);
+  // on the roll it holds (leasing.ts ownerDisclosure), as its read is
+  const v = view ?? dealView(s, rec, bbl, value, undefined, undefined, false, false, disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl));
   if (!v) return null;
   const f = holderFloor(s, parcels, h, rec, bbl, v, value, book);
   // an estate settling has a due date (step 5 12e: the seller's clock, firmDeals.ts sellerDeadline)
@@ -393,6 +409,7 @@ function listRegisterDeed(
   };
   onSellerClock(s, listing, fl?.dueM);
   if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
+  if (!distress) holderAsk(s, parcels, rec, listing);
   s.listings.push(listing);
   // An estate or a partnership selling out hires a shop like any other
   // owner, so its mandate lands on a broker's desk and a buyer the shop
@@ -703,7 +720,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       if (!h || h.kind === "lender") continue;
       const rec = resolveRec(parcels, s, bbl);
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-      const hv = holderView(s, rec, bbl);
+      const hv = holderView(s, rec, bbl, h.id);
       if (hv) revealHolding(s, h, bbl, hv.view, hv.value);
     }
   }
@@ -732,9 +749,13 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const rec = resolveRec(parcels, s, bbl);
     // Buildings only: vacant land comes to market at its own review (landSales, below).
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-    // THE BROKER'S OPINION OF VALUE: the roll the deed conveys (conveyedValue).
-    const value = conveyedValue(s, rec, bbl, false);
-    if (value <= 0) continue;
+    // ITS OWN READ OF WHAT THE MARKET PAYS (2026-12-05; plans.ts sellerReadOf: the income on the roll the
+    // deed conveys, at the cap its survey, its shop's deals and its own trades say), struck on the roll the
+    // deed conveys (conveyedValue sizes the read's loan and tax, nothing else). It was the appraisal itself:
+    // an owner that does not believe the market pays its floor does not list, whatever the appraiser says.
+    const conveyed = conveyedValue(s, rec, bbl, false);
+    if (conveyed <= 0) continue;
+    const value = sellerReadOf(s, parcels, rec, bbl, conveyed, holder.id) || conveyed;
     // IT LISTS WHEN THE BROKER'S NUMBER CLEARS ITS RESERVE (step 5 L*,
     // holderFloor.ts; step 6 6.10 "BOV ≥ reserve, no canvass"): the least
     // price whose money in hand — after the cost of selling and the tax the
@@ -762,6 +783,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     };
     onSellerClock(s, listing, fl.dueM);
     stampListing(s, rec, listing);
+    holderAsk(s, parcels, rec, listing);
     s.listings.push(listing);
     listed.add(bbl);
     // A shop that knows you rings before the tape prints. Seed-hashed, no draw.
@@ -775,8 +797,10 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     if (blocked(bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
-    const value = conveyedValue(s, rec, bbl, false);
-    if (!(value > 0)) continue;
+    const conveyed = conveyedValue(s, rec, bbl, false);
+    if (!(conveyed > 0)) continue;
+    // its own read, as at a review (above)
+    const value = sellerReadOf(s, parcels, rec, bbl, conveyed, holder) || conveyed;
     const fl = holderFloorOn(s, parcels, rec, bbl, value);
     const reserve = Math.round(Math.min(fl?.reserve ?? value, value) / 1000) * 1000;
     const ask = Math.round(anchoredAsk(s, rec, value) / 1000) * 1000;
@@ -785,6 +809,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       expiresM: s.month + LISTING_TERM_M, reason: "rebalance",
     };
     stampListing(s, rec, listing);
+    holderAsk(s, parcels, rec, listing);
     s.listings.push(listing);
     listed.add(bbl);
     maybeEarlyLook(s, listing, rec.address);
@@ -1013,7 +1038,7 @@ function tickMonth(
   // tickEcon does not re-roll the century. Reconcile after it so stalled /
   // slipped dates are what the economy settles.
   reconcileSupplyQueue(s, parcels);
-  fundJobs(s);
+  fundJobs(s, parcels);
   reconcileSupplyQueue(s, parcels);
   refreshDevelopmentFeasibility(s, parcels, bbls);
   refreshLandQueue(s, parcels, bbls);
@@ -1044,6 +1069,8 @@ function tickMonth(
   // deliveries and lettings are now standing, so the city, the tenants and
   // the appraisers all read the same block this month.
   tickDemand(s, parcels);
+  // ...and the appraisers carry their opinions forward by what the year's sales say (value.ts tickApprLag).
+  tickApprLag(s);
   // ...and every firm revises what it believes from what it has seen this quarter (beliefs.ts).
   tickBeliefs(s, parcels);
   // ...and scores the growth it forecast a year ago, its own against the street's (forecastRecord.ts; read only).
@@ -1471,7 +1498,7 @@ function tickMonth(
       // taxed on their appraisal [S: IAAO Standard on Mass Appraisal of Real
       // Property 2017, the income approach on market (economic) rent]. A
       // leased fee keeps its appraisal: the county assesses the fee.
-      const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assetValue(rec, s.econ, h.condition, h.condIdx);
+      const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assessedValue(s, rec, h.condition, h.condIdx);
       h.assessed = isRevaluation(s.month) ? Math.round(v) : (h.assessed ?? h.costBasis);
       // taxable income: NOI less interest less straight-line depreciation on
       // the improvement half of the basis.

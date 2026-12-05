@@ -134,7 +134,10 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
   const path = [];
   for (let t = 98; t <= 110; t++) path.push(E.bidAt(bk, t));
   check(path.every((x, i) => i === 0 || x >= path[i - 1]), "its bids never fall");
-  check(path.every((x) => x <= bk.W) && E.bidAt(bk, bk.Tb) === bk.rhoF, "its line tops out at its read of value at the horizon, under its limit");
+  check(path.every((x) => x <= bk.W) && E.bidAt(bk, bk.Tb) === bk.W, "with no final offer named its line tops out at its limit at the horizon (FSJ: to its reservation)");
+  const fin = { ...bk, top: 9_300_000 };
+  check(E.bidAt(fin, fin.Tb) === 9_300_000 && E.bidAt(fin, 104) < 9_300_000 && E.bidAt(fin, 104) > bk.b0, "with a final offer its line rises to it at the horizon, not to W (2026-12-05)");
+  check(E.bidAt({ ...bk, top: 11_000_000 }, bk.Tb) === bk.W, "a final offer is never over W");
   check(E.buyerAnswer(bk, bk.Tb, bk.W).kind === "accept" && E.buyerAnswer(bk, bk.Tb, bk.W + TICK).kind === "walk", "at its horizon it takes anything up to its limit and walks past it");
   const t = 103, next = E.bidAt(bk, t + 1);
   check(E.buyerAnswer(bk, t, next).kind === "accept", "it takes an ask inside its next bid");
@@ -192,9 +195,26 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
   const bk = E.firmBook({ W: 10_000_000, rhoF: 9_000_000, b0: 7_000_000, t0: 0, Tb: 12, T: 3, h: 0 });
   check(bk.Tb === 3, "a firm's horizon is never past the seller's last month (Tb_eff = min(Tb, T))");
   const mv = E.firmMove(bk, 3, 11_000_000, 8_000_000, 3);
-  check(mv.kind === "offer" && mv.price === 9_000_000, "past its limit in the seller's last month it stands at its line's top, not a walk");
+  check(mv.kind === "offer" && mv.price === 10_000_000, "past its limit in the seller's last month it stands at its limit (no final offer named), not a walk");
+  const re = E.firmMove(E.firmBook({ W: 7_500_000, rhoF: 9_000_000, b0: 7_000_000, t0: 0, Tb: 12, T: 6, h: 0 }), 2, 11_000_000, 8_000_000, 6);
+  check(re.kind === "offer" && re.price <= 7_500_000, "honest limits: an offer standing over the firm's number today is re-traded under it (2026-12-05)");
   const w = E.firmMove(E.firmBook({ W: 10_000_000, rhoF: 9_000_000, b0: 7_000_000, t0: 0, Tb: 3, T: Infinity, h: 0 }), 3, 11_000_000, 8_000_000, Infinity);
-  check(w.kind === "walk" && w.why === "past-limit", "past its limit at its own horizon it walks");
+  check(w.kind === "offer" && w.price === 10_000_000 && !w.accept, "past its limit at its own horizon it stands at its final offer: the seller's line may yet come to it (2026-12-05)");
+  // THE ROOM (2026-12-05): with a rival present a firm whose number clears the ask takes it
+  const alone = E.buyerAnswer({ W: 10_600_000, rhoF: 10_000_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0.05 }, 1, 10_000_000);
+  const crowd = E.buyerAnswer({ W: 10_600_000, rhoF: 10_000_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0.05, rivals: 1 }, 1, 10_000_000);
+  check(alone.kind === "counter" && crowd.kind === "accept", `alone it counters under an ask its number covers, with one rival in the room it takes it (${alone.kind}, ${crowd.kind})`);
+  check(Math.abs(E.roomStill(10_000_000, 10_000_000, 1) - 0.5) < 1e-6 && Math.abs(E.roomStill(10_000_000, 10_000_000, 2) - 0.25) < 1e-6 && E.roomStill(1, 1, 0) === 1,
+    "roomStill: a rival read at the firm's own number takes an ask at that number half the time; none in the room, the deed waits");
+  // ITS DEADLINE: a final offer, not its limit
+  const dl = E.buyerAnswer({ W: 10_000_000, rhoF: 9_500_000, b0: 8_000_000, t0: 0, Tb: 6, h: 0, top: 9_200_000 }, 6, 9_900_000);
+  check(dl.kind === "counter" && dl.price === 9_200_000 && dl.final, "at its horizon it stands at its final offer under an ask inside its limit, marked final");
+  const fin = E.buyerAnswer({ W: 10_000_000, rhoF: 9_500_000, b0: 8_000_000, t0: 0, Tb: 6, h: 0, top: 9_200_000, final: true }, 6, 9_900_000);
+  check(fin.kind === "accept", "...and takes a seller's final word inside its limit");
+  // THE PLACE'S OTHER USE: a stall over its number against a firm with a better pursuit waiting
+  const stl = E.buyerAnswer({ W: 10_000_000, rhoF: 9_500_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0, seller: { Rhat: 10_500_000, sigma: 0.03 }, alt: 300_000 }, 2, 10_500_000);
+  const st0 = E.buyerAnswer({ W: 10_000_000, rhoF: 9_500_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0, seller: { Rhat: 10_500_000, sigma: 0.03 } }, 2, 10_500_000);
+  check(stl.kind === "walk" && stl.why === "pursuit" && st0.kind === "counter", "a seller standing over its number: it walks when its pipeline has a better use for the place, counters when it has none");
   const c = E.firmMove(E.firmBook({ W: 10_000_000, rhoF: 9_000_000, b0: 7_000_000, t0: 0, Tb: 6, T: Infinity, h: 0 }), 1, 11_000_000, 8_500_000, Infinity);
   check(c.kind === "offer" && c.price === 8_500_000 && !c.accept, "a counter never falls under the offer it has standing");
   const acc = [
@@ -244,7 +264,14 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
   const bk = E.firmBook({ W: 9_000_000, rhoF: 8_500_000, b0: 7_000_000, t0: 0, Tb: 20, T: 6, h: 0 });
   check(bk.Tb === 6, "firmBook: the firm's horizon is never past the seller's last month (Tb_eff = min(Tb, T))");
   const mv = E.firmMove(bk, 6, 9_500_000, 8_000_000, 6);
-  check(mv.kind === "offer" && mv.price === 8_500_000, "firmMove: at the seller's last month over its limit it stands at its line's top, it does not walk");
+  check(mv.kind === "offer" && mv.price === 9_000_000, "firmMove: at the seller's last month over its limit it stands at its limit, it does not walk");
+  const fm = E.firmMove(E.firmBook({ W: 9_000_000, rhoF: 8_500_000, b0: 7_000_000, t0: 0, Tb: 20, T: 6, h: 0, top: 8_200_000 }), 6, 9_500_000, 8_000_000, 6);
+  check(fm.kind === "offer" && fm.price === 8_200_000, "firmMove: ...or at its final offer when it names one");
+  // honest limits for the seller: a standing counter under its floor is withdrawn
+  const lo = E.sellerAnswer({ A0: 10_000_000, t0: 0, T: 10, F: 9_000_000, rho: 9_500_000 }, 3, [{ id: "a", price: 8_800_000, counter: 8_700_000 }]);
+  check(lo.moves[0]?.kind === "counter" && lo.moves[0].price >= 9_000_000, "sellerAnswer: a stale counter under the seller's floor is withdrawn, never signed (2026-12-05)");
+  const dl = E.sellerAnswer({ A0: 10_000_000, t0: 0, T: 10, F: 9_000_000, rho: 9_500_000 }, 10, [{ id: "a", price: 8_990_000, pFail: 0.01, deposit: 5_000_000 }]);
+  check(!dl.moves.some((m) => m.kind === "accept"), "sellerAnswer: a buyer's record ranks offers, it never takes the seller under its floor");
 }
 
 console.log(bad ? `\nnegotiation: ${bad} FAIL` : "\nnegotiation: all clear");

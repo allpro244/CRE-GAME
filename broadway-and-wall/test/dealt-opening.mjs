@@ -60,7 +60,8 @@ for (const { size, app } of runs) {
   const N = KINDS.reduce((a, k) => a + P.seats[k], 0);
 
   // ---- the count and the seats
-  const b0 = E.builderTarget(E.openingTrade(g.econ));
+  // the opening's builders as the deal counts them (step 7.18: rivals.ts initRivals, dev.ts openingBuilders)
+  const b0 = g.builderFirms ? E.openingBuilders(g.econ) : 0;
   check(P.builders0 === b0 && N === E.cbpFirms(g.econ.population, b0) && firms.length === N,
     `${firms.length} firms: CBP ${E.cbpRate(g.econ.population).toFixed(2)} per 100k on ${g.econ.population.toLocaleString()} people, under the ceiling less ${b0} builders → ${E.cbpFirms(g.econ.population, b0)}`);
   const want = E.apportion(N, Object.fromEntries(KINDS.map((k) => [k, T.deeds[k]])));

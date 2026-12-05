@@ -830,7 +830,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
       </div>
       <div className="grid">
         <Row k="Asking price" v="Not disclosed" strong />
-        <Row k="Appraisal" v={band(bbl, value)} />
+        <Row k="Appraised value" v={band(bbl, value)} />
         <Row k="Open until" v={monthLabel((live.askM ?? live.q) + CLOSE_WINDOW_M - 1)} />
         {probes > 0 && (
           <Row
@@ -1121,15 +1121,17 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         </>
       )}
       {/* THE STREET ON THIS DEED (step 5 PR12b): every firm in talks with the
-          seller, its standing offer and how long it has been at it. Its
-          walk-away is never shown, as it is not in life. */}
+          seller, whether it has an offer in and how long it has been at it.
+          Not the amount (2026-12-05): a listing broker discloses that offers
+          exist, not their terms (NAR SoP 1-15), and the firms hear no more of
+          yours. Its walk-away is never shown, as it is not in life. */}
       {(() => {
         const st = streetView(game, bbl);
         const live = st.firms.filter((f) => f.state === "open" || f.state === "walked");
         if (!live.length) return null;
         return (
           <div className="hint dim">
-            Firms in talks: {live.map((f) => `${f.name} ${f.offer !== null ? usd(f.offer) : f.state === "walked" ? `walked (${f.why === "pursuit" ? "chasing other deals" : f.why === "past-limit" ? "past its limit" : "out"})` : "no offer this month"} · ${Math.max(0, game.month - f.sinceM)} mo`).join(" · ")}.
+            Firms in talks: {live.map((f) => `${f.name} ${f.offer ? "offer in" : f.state === "walked" ? `walked (${f.why === "pursuit" ? "chasing other deals" : f.why === "past-limit" ? "past its limit" : "out"})` : "no offer this month"} · ${Math.max(0, game.month - f.sinceM)} mo`).join(" · ")}.
             {" "}A standing offer of yours stands until you replace it; the seller can take it at its monthly review.
           </div>
         );

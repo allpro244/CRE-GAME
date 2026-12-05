@@ -374,7 +374,7 @@ function levyEstate(
         const Vd = rec ? deedValueNow(s, rec, bbl) : 0;
         const S = Vd * (1 - c);
         const built = !!rec && rec.class !== "land" && rec.bldgArea > 0;
-        const hv = built && rec ? holderView(s, rec, bbl) : null;
+        const hv = built && rec ? holderView(s, rec, bbl, h.id) : null;
         const K = hv && rec ? keepOf(s, parcels, h, rec, hv.view, bbl) ?? S : S;
         return { bbl, S, K, debt: s.streetLoans?.[bbl]?.balance ?? 0 };
       }).sort((a, b) => (a.K - a.S) / Math.max(1, a.S) - (b.K - b.S) / Math.max(1, b.S));
@@ -477,7 +477,7 @@ function distribute(s: GameState, parcels: ParcelTable, h: Holder, book: string[
     const S = V * (1 - c);
     const debt = s.streetLoans?.[bbl]?.balance ?? 0;
     const built = !!rec && rec.class !== "land" && rec.bldgArea > 0;
-    const hv = built && rec ? holderView(s, rec, bbl) : null;
+    const hv = built && rec ? holderView(s, rec, bbl, h.id) : null;
     const K = minds.map((m) => (hv && rec ? holderPlanValues(s, parcels, m.hid, m, rec, hv.view)[0]?.value ?? S : S));
     return { bbl, V, S, debt, K };
   });
@@ -708,7 +708,7 @@ function fundBuyout(
         const Vd = rec ? deedValueNow(s, rec, bbl) : 0;
         const S = Vd * (1 - c);
         const built = !!rec && rec.class !== "land" && rec.bldgArea > 0;
-        const hv = built && rec ? holderView(s, rec, bbl) : null;
+        const hv = built && rec ? holderView(s, rec, bbl, h.id) : null;
         const K = hv && rec ? keepOf(s, parcels, h, rec, hv.view, bbl) ?? S : S;
         return { bbl, S, K, debt: s.streetLoans?.[bbl]?.balance ?? 0 };
       }).sort((a, b) => (a.K - a.S) / Math.max(1, a.S) - (b.K - b.S) / Math.max(1, b.S));

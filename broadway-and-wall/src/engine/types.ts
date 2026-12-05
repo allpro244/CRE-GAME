@@ -914,7 +914,7 @@ export interface Holding {
      * room does not re-open it. `atM`/`open`/`counterM` as on a Bid: the
      * firm's line, and your one counter a month (step 5 PR9).
      */
-    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number };
+    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number; /** the other firms bidding when it was made (the broker's count; firmAnswer's room) */ rivals?: number; /** its final offer: the firm's deadline has come (negotiation.ts buyerAnswer) */ final?: boolean; /** an assembler's walk-away: what completing its block is worth to it (actions.ts holdoutAssembler) */ asm?: number };
     /** The month each firm first bid on a quiet listing: the start of its line (step 5 PR9). */
     firmT0?: Record<string, number>;
     /**
@@ -3519,6 +3519,24 @@ export interface DeedLedger {
    * Its multiple and IRR are shown; it is never trusted (step 9.14).
    */
   stamp?: 1;
+  /**
+   * THE DEED'S OPERATING LINES, AS RECEIVED (a firm's ledger; rivalLedger.ts
+   * tagLedger): the NOI collected (`ni`, $, after property tax), the months it
+   * was collected in (`nn`), and the capital and leasing spent on it (`ox`,
+   * $), running totals since the ledger opened. What the building actually
+   * paid its owner, unlevered: the post-acquisition review (dealReview.ts)
+   * and the firm-IQ yardstick read them, never a model of the building.
+   */
+  ni?: number;
+  nn?: number;
+  ox?: number;
+  /**
+   * WHAT THE BUYER UNDERWROTE at the closing (dealReview.ts): [month,
+   * first-year NOI after property tax, $/yr, on its own read, the class's
+   * index in BUILT_CLASSES], the number the look-back sets the realised year
+   * against; dropped once reviewed.
+   */
+  uw?: [number, number, number];
 }
 
 /**
@@ -3652,6 +3670,8 @@ export interface Rival {
    * month's tick (ensureTeams) and read as its plan calls for until then.
    */
   team?: { acq: number; N: number; slots: number; L: number; am?: number; sizedM: number };
+  /** the surplus, $, of the best tape pursuit it let go at review month `m` for want of a place (firmDeals.ts forgoneOf). Private. */
+  forgone?: { m: number; v: number };
   /**
    * ITS TEAM'S LOOKS AT THE TAPE (propmarket.ts tapeLook, step 6.25): the
    * month they were planned, the looks used, the listings planned and not yet
@@ -3739,6 +3759,8 @@ export interface Rival {
    * (`stamp`), and is never trusted.
    */
   deedCf?: Record<string, DeedLedger>;
+  /** Its post-acquisition look-backs: its deals' collected first-year NOI against its own underwriting (dealReview.ts). */
+  lb?: import("./dealReview").LookBack;
   /**
    * THE TEAM'S RECORD, carried out of the parent by a spinout (reputation.ts
    * inheritRecord): part of the parent's positive evidence at the founding,
@@ -4741,7 +4763,11 @@ export interface GameState {
     merchant?: MerchantBook;
     cost?: number;        // the budget, for a firm's job
     spent?: number;       // work in place to date
+    /** The site's price inside `cost` and `spent`, on a job whose budget carries the land it bought (rivals.ts claimJob); the book marks that dirt as the deed (markRival's construction in progress is the rest). */
+    site?: number;
     equityLeft?: number;  // their equity still to go in
+    /** The budget's contingency an overrun has not yet called on (contractors.ts awardFirm, as the player's awardPlayer). */
+    contingency?: number;
     debt?: number;        // construction balance, drawn plus capitalised interest
     commitment?: number;  // hard construction-loan ceiling
     /** The firm's cash the last month it could not meet a draw or the interest: the lender lets the job slip only while the sponsor is catching up (rivals.ts `cureOrStop`). Cleared when a draw is met. */
@@ -5398,6 +5424,8 @@ export interface GameState {
   capTape?: CapPrint[];
   /** What the market paid against the appraisal, by class: each listing's best buyer (or the trade) over the unadjusted appraisal, a year of them (value.ts marketAdj). */
   apprCheck?: Partial<Record<BuiltClass, { m: number; r: number }[]>>;
+  /** The appraisers' opinion by class, carried month to month (value.ts tickApprLag): the appraisal over the raw income figure, and the class index it was struck at. */
+  apprLag?: Partial<Record<BuiltClass, { z: number; i: number }>>;
   /**
    * THE LAND PRINTS (propmarket.ts): every lot whose appraisal rested on the
    * map's texture (no builder or holder bid above it) that sold, was bid on,

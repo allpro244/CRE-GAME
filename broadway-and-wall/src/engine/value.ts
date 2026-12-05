@@ -4757,11 +4757,50 @@ export function rawMarketAppraisal(s: GameState, rec: ParcelRecord, bbl: string,
  * market's own record; no constant]. It moves with the market both ways: over
  * 1 when buyers pay over the appraisal. Land is read off its own tape.
  */
-export function marketAdj(s: Pick<GameState, "apprCheck" | "month">, rec: Pick<ParcelRecord, "class" | "bldgArea">): number {
+export function marketAdj(s: Pick<GameState, "apprCheck" | "month" | "apprLag">, rec: Pick<ParcelRecord, "class" | "bldgArea">): number {
   if (rec.class === "land" || !(rec.bldgArea > 0)) return 1;
-  const xs = (s.apprCheck?.[rec.class as BuiltClass] ?? []).filter((x) => x.m > s.month - 12).map((x) => x.r).sort((a, b) => a - b);
+  const z = s.apprLag?.[rec.class as BuiltClass]?.z;
+  return z !== undefined && z > 0 ? z : salesEvidence(s, rec.class as BuiltClass);
+}
+/** The year's sales evidence for a class: the median of what the market paid over the raw appraisal, at least three (Fannie Mae B4-1.3-08); 1 with fewer. */
+function salesEvidence(s: Pick<GameState, "apprCheck" | "month">, k: BuiltClass): number {
+  const xs = (s.apprCheck?.[k] ?? []).filter((x) => x.m > s.month - 12).map((x) => x.r).sort((a, b) => a - b);
   if (xs.length < 3) return 1;
   return xs[Math.floor(xs.length / 2)];
+}
+
+/**
+ * THE APPRAISAL TRAILS THE SALES (owner, 2026-12-04: "the appraisal becomes a
+ * real appraisal"). An appraiser does not re-read the whole market every
+ * month: it updates last period's opinion by part of what the new sales say,
+ * V*_t = α V_t + (1 − α) V*_{t−1} (Quan & Quigley 1991; Geltner 1993, who
+ * puts the quarterly confidence factor of appraisal-based indices near 0.4;
+ * appraisal indices lag transaction indices by two to four quarters: Fisher,
+ * Geltner & Webb 1994) [S~]. Monthly, α = 1 − 0.6^(1/3) ≈ 0.157, a mean lag
+ * of (1 − α)/α ≈ 5.4 months, the survey lag beliefs.ts reads [D].
+ *
+ * Kept per class as the appraisal over the raw income figure, z: the raw
+ * figure moves with the class's market rent over its cap (the index
+ * i = rentIdx / capRate), so last month's appraisal carried to this month's
+ * raw figure is z·i_{t−1}/i_t, and this month's evidence (salesEvidence) gets
+ * weight α. In a market that moves fast the appraisal is stale both ways —
+ * over the sales in a fall, under them in a rise — which is what lenders, the
+ * assessor and the book marks read. No firm reads it as its own value (plans.ts
+ * ownRead). Once a month, before anyone deals (sim.ts). Mutates `s`.
+ */
+export const APPR_ALPHA_Q = 0.4;
+const APPR_ALPHA_M = 1 - Math.pow(1 - APPR_ALPHA_Q, 1 / 3);
+export function tickApprLag(s: GameState): void {
+  const e = s.econ;
+  for (const k of BUILT_CLASSES) {
+    const cap = e.capRate?.[k], rent = e.rentIdx?.[k];
+    if (!(cap !== undefined && cap > 0 && rent !== undefined && rent > 0)) continue;
+    const i = rent / cap;
+    const ev = salesEvidence(s, k);
+    const prev = s.apprLag?.[k];
+    const z = prev && prev.i > 0 && prev.z > 0 ? APPR_ALPHA_M * ev + (1 - APPR_ALPHA_M) * prev.z * prev.i / i : ev;
+    (s.apprLag ??= {})[k] = { z: +z.toFixed(5), i: +i.toPrecision(8) };
+  }
 }
 /** Record one round's evidence: what the market paid (or the best buyer would) over the raw appraisal. */
 export function noteApprCheck(s: GameState, rec: ParcelRecord, paid: number, raw: number): void {
@@ -4923,6 +4962,8 @@ export function worthTheCall(
 
 export function inPlace(
   rec: ParcelRecord, s: GameState, bbl: string, price: number,
+  /** the roll its owner holds (leasing.ts ownerDisclosure): an owner reads its own paper, listed or not */
+  ownPaper?: Disclosure | null,
 ): { noi: number; occ: number; disclosed: boolean; h: Holding | null } {
   const own = s.holdings?.[bbl];
   if (own) {
@@ -4941,7 +4982,7 @@ export function inPlace(
   if (rec.class === "land" || !rec.bldgArea) {
     return { noi: noiAfterTaxYr(rec, s.econ, "standard", price), occ: 0, disclosed: true, h: null };
   }
-  const d = disclosureFor(s, bbl);
+  const d = disclosureFor(s, bbl) ?? ownPaper ?? null;
   if (!d) {
     const cond = initialCondition(rec);
     return { noi: noiAfterTaxYr(rec, s.econ, cond, price), occ: occupancy(rec, s.econ), disclosed: false, h: null };
@@ -6139,6 +6180,22 @@ export function liveHoldingValue(
  * annual appraisal work [S: assessment dates are annual in every US state].
  * The street's buildings were re-valued every month for their tax bill alone.
  */
+/**
+ * THE ASSESSOR'S VALUE OF A BUILDING (2026-12-05): mass appraisal — the class
+ * model's market rent, vacancy and expenses at the condition its age shows,
+ * capitalised (assetValue: IAAO Standard on Mass Appraisal of Real Property
+ * 2017, the income approach on market rent) — brought to the sales by the
+ * appraisal's own trailing market-conditions factor (marketAdj: the year's
+ * sales, smoothed as appraisers smooth them). An assessor calibrates its model
+ * to the sales by ratio study, on sales of the year or two before the roll
+ * date [S: IAAO Standard on Ratio Studies 2013, §§ 3-4: the median ratio of
+ * assessments to sale prices is held to 0.90-1.10], so the roll lags the
+ * market and never sees the owner's leases. Built lots only.
+ */
+export function assessedValue(s: Pick<GameState, "econ" | "apprCheck" | "month" | "apprLag">, rec: ParcelRecord, cond?: Condition, condIdx?: number): number {
+  return assetValue(rec, s.econ, cond ?? initialCondition(rec), condIdx) * marketAdj(s, rec);
+}
+
 export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): void {
   const y = Math.floor(s.month / 12);
   for (const h of Object.values(s.holdings ?? {})) {
@@ -6151,7 +6208,7 @@ export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRec
   for (const bbl of Object.keys(s.econ.streetRolls ?? {})) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-    roll[bbl] = Math.round(assetValue(rec, s.econ, initialCondition(rec)));
+    roll[bbl] = Math.round(assessedValue(s, rec));
   }
   s.econ.assessRoll = roll;
 }

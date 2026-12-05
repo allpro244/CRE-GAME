@@ -49,7 +49,7 @@ import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locO
   condGrade, initialCondIdx, condCeiling, condWear, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
-import type { Recovery } from "./value";
+import type { Recovery, Disclosure } from "./value";
 import { overallScore, swingOf, locBandOf, N_BANDS, askPctOfStance } from "./value";
 import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
@@ -721,6 +721,56 @@ export function conveyedDeed(
     condition: cond, condIdx: idx, tenants: [], cfHistory: [] } as unknown as Holding;
   if (rec.class !== "land" && rec.bldgArea) genRentRoll(s, rec, vessel, distress, false);  // no closing, no settlement
   return { value: holdingValue(rec, s.econ, vessel, s.month), vessel };
+}
+
+/**
+ * WHAT AN OWNER KNOWS OF ITS OWN BUILDING: the paper the deed would convey
+ * (conveyedDeed's vessel: the street roll in it, the flats' occupancy) at the
+ * grade and index it keeps it at. A seller hands this over at listing
+ * (stampListing writes the same roll), so the owner reads it before it lists:
+ * its keep and its read of what buyers pay are struck on the same roll the
+ * buyers will read. Without it an owner valued its unlisted deed on the class
+ * model (value.ts inPlace with nothing disclosed: today's occupancy at market
+ * rent, no lease terms, no lease-up), measured at 0.84 of the conveyed value
+ * against 1.00 for the same buildings once listed (seed 550991, months 12-36).
+ * Null for dirt.
+ */
+export function ownerDisclosure(s: GameState, rec: ParcelRecord, bbl: string, grade?: Condition, condIdx?: number,
+  /** the conveyed vessel, where the caller has struck it already (conveyedDeed) */
+  vessel?: Holding): Disclosure | null {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return null;
+  const v = vessel ?? conveyedDeed(s, rec, bbl, false, grade).vessel;
+  return {
+    roll: v.tenants, cond: v.condition, condIdx: condIdx ?? v.condIdx, resRentPsf: v.resRentPsf,
+    ...(v.occ !== undefined ? { occ: v.occ } : {}),
+  };
+}
+
+/**
+ * A STREET OWNER'S BUILDING AS ITS BOOKS RUN IT (a firm's deed: rivals.ts
+ * markAsset): the vessel the player's own deeds are run on (value.ts
+ * operatingStatement), carrying the leases actually in the building — the
+ * street roll's own tenants, by reference, read and never written — and the
+ * flats at the occupancy the block's own roll holds, let at the flats' mark
+ * (as the deed conveys them: conveyedDeed). Taxed on `assessed`. So the
+ * owner collects each lease's contract rent, free rent and recoveries until
+ * it ends and the space re-lets at the market, as the player does: one
+ * rulebook. Null where the building keeps no street record (no roll to run:
+ * the class model stands in, as before).
+ */
+export function streetVessel(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: number, assessed: number): Holding | null {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return null;
+  const street = s.econ.streetRolls?.[rec.bbl];
+  const flats = s.econ.flatRolls?.[rec.bbl];
+  if (!street && !flats) return null;
+  const v = { bbl: rec.bbl, boughtM: s.month, costBasis: 0, assessed, loan: null,
+    condition: cond, condIdx, tenants: street?.t ?? [], cfHistory: [] } as unknown as Holding;
+  if ((mixOf(rec).multifamily ?? 0) > 0) {
+    // the block's own households where it keeps them; else the market's read of it (no draw)
+    v.occ = useOccupancy(rec, s.econ, "multifamily");
+    v.resRentPsf = flatsMarkPsf(rec, s.econ, v);
+  }
+  return v;
 }
 
 export function stampListing(

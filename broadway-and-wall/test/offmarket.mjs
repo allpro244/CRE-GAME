@@ -33,7 +33,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
     // the base is the holder's own floor, on the paper that goes out with the call
     const own = g.approaches[rec.bbl];
     if (!own) g.approaches[rec.bbl] = E.stampApproach(g, rec, { q: g.month, refused: false });
-    const hv = E.holderView(g, rec, rec.bbl);
+    const hv = E.holderView(g, rec, rec.bbl, held?.id);
     const hf = hv && held.kind !== "lender" ? E.holderFloor(g, parcels, held, rec, rec.bbl, hv.view, hv.value) : null;
     if (!own) delete g.approaches[rec.bbl];
     const a = E.ownerAnswersCall(g, parcels, adjacency, rec, held, firm, "calls");

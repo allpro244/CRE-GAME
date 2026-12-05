@@ -41,28 +41,37 @@ function ok(label, cond) {
 const SEED = 20261;
 const parcels = E.normalizeParcels(makeCity("somewhere", SEED, { size: "city" }).parcels);
 const bbls = Object.keys(parcels);
-const g = E.firstListings(E.newGame(SEED, parcels, 2_500_000, undefined, { citySize: "city", cityLots: bbls.length }), parcels, bbls);
+let g = E.firstListings(E.newGame(SEED, parcels, 2_500_000, undefined, { citySize: "city", cityLots: bbls.length }), parcels, bbls);
 
-// every opening listing whose seller's floor (its own reserve, or the best
-// street bid) is over the ask. The bid is the opening round as the tape
-// struck it (`opening`: the desks' room as the opening books it, sim.ts
-// firstListings), so a month-0 negotiation that saw less room than the tape
-// (rivalDebt.ts: month 0 is the opening for every caller) fails here. The
-// street is read the way negotiate reads it: on its own copy of the state
-// (acquire.ts works on a clone), where the month's chase lists are drawn
-// afresh over the whole tape (propmarket.ts pursuits is memoised per state
-// object, and the one on `g` was drawn while firstListings was still writing
-// the tape).
-const street = { ...g };
-const over = [];
-for (const li of g.listings) {
-  const rec = E.resolveRec(parcels, g, li.bbl);
-  if (li.halfBuilt) continue;
-  const building = rec.class !== "land" && rec.bldgArea > 0;
-  const top = (building ? E.bidRound(street, parcels, rec, { ...li, opening: true }) : E.landBidRound(street, parcels, rec, li)).bids[0]?.bid ?? 0;
-  const floor = Math.max(E.listingReserve(li), top + 1000);
-  if (floor > li.ask) over.push({ li, floor });
+// every live listing whose seller's floor is over its ask: its walk-away
+// max(F, O + tick), F its own reserve and O the best offer a firm in talks on
+// the deed has standing (step 5 PR12b: THE STREET IS THE FIRMS IN TALKS,
+// acquire.ts negotiate reads firmOffersOn). The sample read a fresh bid round
+// instead, which the seller has not heard since PR12b.
+//
+// THE OPENING TAPE IS THIN NOW (step 8, holders decide: an owner lists when
+// its own read says sell, so seed 20261's city opens with no listing at all,
+// on main as on this branch). The sample is the first month of the running
+// town with a listing whose floor is over its ask and another to test the
+// deadline on.
+const overAt = (g) => {
+  const over = [];
+  for (const li of g.listings) {
+    if (li.halfBuilt || li.expiresM - 1 <= g.month) continue;
+    const O = E.firmOffersOn(g, li.bbl).reduce((m, b) => Math.max(m, b.price), 0);
+    const floor = E.sellerWalkAway(E.listingReserve(li), O > 0 ? O : null);
+    if (floor > li.ask) over.push({ li, floor });
+  }
+  return over;
+};
+let over = overAt(g);
+const others = () => g.listings.some((l) => !l.halfBuilt && l.expiresM - 1 > g.month && !over.some((o) => o.li.bbl === l.bbl));
+for (let m = 0; m < 36 && !(over.length && others()); m++) {
+  g = E.advanceMonth(g, parcels, bbls, {});
+  g = { ...g, gameOver: null, cash: Math.max(g.cash, 2_500_000) };
+  over = overAt(g);
 }
+console.log(`month ${g.month}: ${g.listings.length} listings live`);
 ok(`listings whose floor is over the ask (${over.length})`, over.length >= 1);
 // NOTHING IS AN INSULT ANY MORE (step 5 PR5). The seller answers every offer
 // on one rulebook (negotiation.ts): it counters with the next point on its

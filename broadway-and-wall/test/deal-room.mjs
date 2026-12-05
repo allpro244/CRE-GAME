@@ -53,9 +53,28 @@ console.log(`\nTHE TEAM — ${r.name} (${r.capital}): ${N} deals a year, ${slots
 check(E.dealRoom(g, r) === slots, `an idle team has its quarter's room (${E.dealRoom(g, r)})`);
 
 // A listing the firm could close on today, chosen before its team is loaded.
-const pick = g.listings.map((li) => ({ li, rec: E.resolveRec(parcels, g, li.bbl) }))
-  .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0 && E.rivalCanClose(g, parcels, r, x.rec, x.li.ask));
-if (pick.length < 2) throw new Error(`FAIL  need two listings ${r.name} can close on at month 0 (found ${pick.length})`);
+// Owners list on their own read (step 8, holders decide), so the opening tape
+// can be thin: past its listings, a holder's building the firm's mandate has
+// a plan for stands in for one, asked at nine-tenths of the firm's own number
+// on it (the room is the test, not the tape or the price).
+const firmDeeds = new Set(E.livingRivals(g).flatMap((x) => x.bbls));
+const deeds = [
+  ...g.listings,
+  ...C.bbls.filter((b) => !firmDeeds.has(b) && !g.holdings[b] && !g.listings.some((l) => l.bbl === b)).map((bbl) => {
+    const rec = E.resolveRec(parcels, g, bbl);
+    if (!rec || !(rec.bldgArea > 0)) return { bbl, ask: 0 };
+    const v = E.assetValue(rec, g.econ, E.initialCondition(rec));
+    const max = E.firmLimit(g, parcels, r, rec, E.dealView(g, rec, bbl, Math.max(1, v)))?.max ?? 0;
+    return { bbl, ask: Math.floor(0.9 * max / 1000) * 1000 };
+  }),
+];
+const pick = [];
+for (const li of deeds) {
+  const rec = E.resolveRec(parcels, g, li.bbl);
+  if (rec && rec.class !== "land" && rec.bldgArea > 0 && li.ask > 0 && E.rivalCanClose(g, parcels, r, rec, li.ask)) pick.push({ li, rec });
+  if (pick.length >= 2) break;
+}
+if (pick.length < 2) throw new Error(`FAIL  need two deeds ${r.name} can close on at month 0 (found ${pick.length})`);
 const [A, B] = pick;
 
 console.log("\nA SIGNED CONTRACT HOLDS ITS PLACE FROM THE SIGNATURE\n");

@@ -26,11 +26,12 @@
 // what the street would pay, and the margin it needs to build. One answer.
 // It draws nothing and writes nothing.
 import { forecastLambda } from "./forecastRecord";
+import { lookbackAdj } from "./dealReview";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { BuiltClass, GameState, Rival, DevUse } from "./types";
+import type { BuiltClass, Condition, GameState, Rival, DevUse } from "./types";
 import { START_YEAR, memoCheck } from "./types";
 import { mindOf, planWord, capitalRow, type FirmMind, type PlanKind, type TargetBasis } from "./firmMind";
-import { dealView, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, schemeUpkeep, type DealView, type Underwriting, type Upkeep } from "./propmarket";
+import { dealView, CAP_REF_X, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, schemeUpkeep, equityRoom, type DealView, type Underwriting, type Upkeep } from "./propmarket";
 import {
   landReadAsIf,
   resolveRec,
@@ -49,13 +50,23 @@ import {
   marketAppraisal,
   assetValue,
   initialCondition,
+  demandLinear,
+  locRiskPremium,
+  landValue,
+  streetCondition,
+  initialCondIdx,
+  taxRate,
+  taxBorneShare,
+  disclosureFor,
+  type Disclosure,
 } from "./value";
 import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
-import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice } from "./dev";
-import { TI_ASK } from "./leasing";
-import { beliefOf } from "./beliefs";
-import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf } from "./rivals";
+import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice, openConstructionDesks } from "./dev";
+import { TI_ASK, ownerDisclosure } from "./leasing";
+import { beliefOf, capReversionLn, shopOf, SURVEY_LAG_M } from "./beliefs";
+import { brokerIdFor } from "./broker";
+import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf, sponsorShareOf, assetGrade, deedCondIdx } from "./rivals";
 import type { ProductKey } from "./products";
 
 // ------------------------------------------------------------------ types
@@ -82,6 +93,8 @@ export interface PlanInputs {
   /** A scheme it would build or convert to: use and size, and the margin on value its money needs over the months it is out. */
   scheme?: string;
   margin?: number;
+  /** A scheme's cost past the price, $: the clearing and the building, which the firm funds after it buys (firmLimit's funding test). */
+  build?: number;
 }
 
 export interface PlanValue {
@@ -315,8 +328,11 @@ interface Stream {
   gBase: number; b0: number;
 }
 
-function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }, leaseRent = 1): Stream {
-  const stabPre = over?.stabPre ?? v.stabPre;
+function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }, leaseRent = 1,
+  /** its look-backs' correction to the income it reads (dealReview.ts lookbackAdj; 1 = none) */
+  inc = 1): Stream {
+  const stab0 = over?.stabPre ?? v.stabPre;
+  const stabPre = stab0 * inc;
   const gF = v.roll?.flatGap ?? 0;
   // the empty space lets at the rent this firm's own lettings have signed
   // against the market's (edge.leaseRent, its leasing record; step 9.07)
@@ -324,11 +340,11 @@ function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b
   const capNow = capRateFor(rec, s.econ, condGrade(q), q) / 100 + v.prod / 100;
   const per = 12 * REVAL_YEARS;
   return {
-    noiPre: v.noiPre, stabPre,
-    vac: over?.vac ?? vac0, letY,
-    leases: v.roll?.leases?.length ? v.roll.leases : null, flatGap: gF, flatK: v.roll?.flatK ?? GAP_CLOSE_YR,
+    noiPre: v.noiPre * inc, stabPre,
+    vac: (over?.vac ?? vac0) * inc, letY,
+    leases: v.roll?.leases?.length ? v.roll.leases : null, flatGap: gF * inc, flatK: v.roll?.flatK ?? GAP_CLOSE_YR,
     leaseCap: v.leaseCap, bills: v.tau + v.cx, prem: v.prod / 100 + v.locPrem / 100, tau: v.tau,
-    vs: stabPre / Math.max(0.01, capNow + v.tau), tR: (Math.ceil((s.month + 1) / per) * per - s.month) / 12,
+    vs: stab0 / Math.max(0.01, capNow + v.tau), tR: (Math.ceil((s.month + 1) / per) * per - s.month) / 12,
     upfront: over?.upfront ?? v.catchUp,
     gBase, b0,
   };
@@ -443,26 +459,125 @@ function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap:
   return { P, tv };
 }
 
+// ------------------------------------------------ the comps it has seen
+//
+// FIRMS VALUE FOR THEMSELVES (owner, 2026-12-04: "firms should not give a
+// rat's ass about the game's appraisal system"). A firm's cap read is the
+// street's published grid as its own survey and broker read it (beliefs.ts),
+// updated by the closed sales it has actually seen: the trades its own house
+// shop brokered (beliefs.ts shopOf / broker.ts brokerIdFor: a shop knows the
+// income on its own deals) and the ones it was a party to. Each print is the
+// cap its price implies (propmarket.ts impliedCap), taken back to the class's
+// reference building on the published hedonic grid (econ.capFit; the location
+// premium the print carried, `lp`, taken out) — the appraiser's adjustment
+// grid, run by the firm on its own comps — then weighted by how recent it is
+// and by its own evidence weight (a distress or never-marketed print counts
+// half, propmarket.ts printTrade). The two reads are pooled in inverse
+// proportion to their variances (Bates & Granger 1969, as forecastRecord.ts
+// pools growth views): the published read at the spread of informed
+// valuations (FORECAST_SD_CAP, sourced above), the comps at their own scatter
+// over how many effective prints there are. A firm with a busy shop and a
+// long record reads the market off its own deals; a newcomer reads the survey.
+
+/** Months a comparable sale is read for [S: Fannie Mae Selling Guide B4-1.3-08, closed comparables within the last twelve months; value.ts marketAdj reads the same window]. */
+export const COMP_WINDOW_M = 12;
+/** Months for a print's weight to halve: the survey's own lag (beliefs.ts SURVEY_LAG_M), the months over which a read is taken to go stale [D]. */
+const compHalfM = (): number => SURVEY_LAG_M;
+
+interface CompsCap { n: number; mean: number; varMean: number }
+const compsMemo = new WeakMap<object, Map<string, CompsCap | null>>();
+
+/** The hedonic grid's adjustment for features x, off the class's reference building (value.ts capRateFor's own law). */
+function gridAdj(b: readonly [number, number, number] | undefined, x: readonly [number, number, number]): number {
+  if (!b) return 0;
+  return b[0] * (x[0] - CAP_REF_X[0]) + b[1] * (x[1] - CAP_REF_X[1]) + b[2] * (x[2] - CAP_REF_X[2]);
+}
+
+/**
+ * THE CLASS'S REFERENCE CAP ON THE COMPS THIS PARTY HAS SEEN, % — its mean,
+ * the effective number of prints and the variance of the mean; null with
+ * fewer than two effective prints. Once per party, class and month (memo on
+ * the state object and the tape's length).
+ */
+export function compsCapRead(s: GameState, who: Pick<Rival, "id"> & { name?: string }, k: BuiltClass): CompsCap | null {
+  const tape = s.capTape ?? [];
+  let memo = compsMemo.get(s);
+  if (!memo) { memo = new Map(); compsMemo.set(s, memo); }
+  const key = `${who.id}|${k}|${s.month}|${tape.length}|${tape.length ? tape[tape.length - 1].bbl : ""}`;
+  if (memo.has(key) && !memoCheck.on) return memo.get(key)!;
+  const shop = shopOf(s, who.id);
+  // its own trades: the comps sheet names the parties
+  const mine = new Set<string>();
+  if (who.name) for (const c of s.comps ?? []) if (c.m >= s.month - COMP_WINDOW_M && (c.buyer === who.name || c.seller === who.name)) mine.add(`${c.bbl}|${c.m}`);
+  const b = s.econ.capFit?.[k];
+  let W = 0, W2 = 0, S = 0, SS = 0;
+  for (let i = tape.length - 1; i >= 0; i--) {
+    const p = tape[i];
+    if (s.month - p.m > COMP_WINDOW_M) break;
+    if (p.k !== k || p.kind !== "t" || !(p.c > 0)) continue;
+    if (brokerIdFor(s, p.bbl) !== shop && !mine.has(`${p.bbl}|${p.m}`)) continue;
+    const base = (p.c - (p.lp ?? 0)) * Math.exp(-gridAdj(b, p.x));
+    if (!(base > 0)) continue;
+    const w = p.w * Math.pow(0.5, (s.month - p.m) / compHalfM());
+    W += w; W2 += w * w; S += w * base; SS += w * base * base;
+  }
+  let out: CompsCap | null = null;
+  const n = W2 > 0 ? (W * W) / W2 : 0;
+  if (n >= 2) {
+    const mean = S / W;
+    const v = Math.max(0, SS / W - mean * mean) * n / Math.max(1, n - 1);
+    out = { n, mean, varMean: v / n };
+  }
+  memo.set(key, out);
+  return out;
+}
+
+/**
+ * THIS PARTY'S CAP FOR THIS BUILDING AT GRADE q, decimal (on the income before
+ * property tax, as the broker's survey reads it). The published read moved by
+ * its own read of the class (its survey and broker, beliefs.ts) pooled with
+ * the comps it has seen, at the building's own place on the grid. No product
+ * premium and no optimism: those are the bidder's (exitCapOf).
+ */
+export function ownCapRead(s: GameState, who: Pick<Rival, "id"> & { name?: string }, rec: ParcelRecord, k: BuiltClass, q: number): number {
+  const street = beliefOf(s, null, k).cap;
+  const own = beliefOf(s, who, k).cap;
+  const ratio = street > 0 && own > 0 ? own / street : 1;
+  const prior = capRateFor(rec, s.econ, condGrade(q), q) * ratio;
+  const cc = compsCapRead(s, who, k);
+  if (!cc) return prior / 100;
+  const x: [number, number, number] = [
+    Math.max(0, Math.min(1, demandLinear(rec.demandScore) / 100)), Math.max(0, Math.min(1, q)), Math.max(0, Math.min(1, rec.buildSpec ?? 0.5)),
+  ];
+  const lp = locRiskPremium(s.econ, rec, k, q).prem;
+  const comps = Math.max(2, Math.min(20, cc.mean * Math.exp(gridAdj(s.econ.capFit?.[k], x)) + lp));
+  // the published read's variance: the spread of informed valuations of one building, in cap points (FORECAST_SD_CAP)
+  const vP = Math.pow(100 * FORECAST_SD_CAP, 2);
+  const vC = Math.max(1e-6, cc.varMean);
+  return ((prior / vP + comps / vC) / (1 / vP + 1 / vC)) / 100;
+}
+
 /**
  * THE CAP A BUYER WILL PAY WHEN THIS FIRM SELLS, as it believes it, decimal
- * (on the income before property tax, as the broker's survey reads it): today's
- * cap for this building, with the product's own buyer pool (proforma's exit,
- * dealView's `prod`), moved by how this firm's read of the class differs from
- * the street's — both read the same way, off the broker's survey of what has
- * traded (beliefs.ts), so a firm that has seen what the street has seen reads
- * the street's cap — at the condition the building can still reach by then:
- * the capital plan holds the line, but a building's ceiling falls with its age
- * (value.ts condCeiling). That is the residual cap's spread over the going-in
- * that surveys report, 40-50 bp (PwC 4Q2017: 43 bp; Situs RERC 1Q2024;
- * Nathanson 2026), here from the building's own age, not a constant.
+ * (on the income before property tax, as the broker's survey reads it): its
+ * own cap read for the building (ownCapRead: the street's grid as its survey
+ * and broker read it, pooled with the comps it has seen) with the product's
+ * own buyer pool (proforma's exit, dealView's `prod`), at the condition the
+ * building can still reach by then: the capital plan holds the line, but a
+ * building's ceiling falls with its age (value.ts condCeiling). That is the
+ * residual cap's spread over the going-in that surveys report, 40-50 bp (PwC
+ * 4Q2017: 43 bp; Situs RERC 1Q2024; Nathanson 2026), here from the
+ * building's own age, not a constant.
  */
 function exitCapOf(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, v: DealView, q: number, years: number): number {
-  const k = v.k;
-  const street = beliefOf(s, null, k).cap;
-  const own = beliefOf(s, r, k).cap;
-  const ratio = street > 0 && own > 0 ? own / street : 1;
   const qExit = Math.min(q, condCeiling(rec, s.month + Math.round(12 * years)));
-  return Math.max(0.01, capRateFor(rec, s.econ, condGrade(qExit), qExit) / 100 * ratio + v.prod / 100 - m.outlook.optimism * FORECAST_SD_CAP);
+  // ...pulled toward the survey's ten-year cap level as its own record says
+  // caps revert (beliefs.ts capCycle), so a firm leans in when caps are high
+  // against their history and pays less when they are tight (2026-12-05)
+  const own = ownCapRead(s, r, rec, v.k, qExit);
+  const bc = beliefOf(s, r, v.k).cap, sc = beliefOf(s, null, v.k).cap;
+  const cyc = Math.exp(capReversionLn(s, v.k, bc > 0 ? bc : sc, years));
+  return Math.max(0.01, own * cyc + v.prod / 100 - m.outlook.optimism * FORECAST_SD_CAP);
 }
 
 /**
@@ -670,7 +785,7 @@ function locked(s: GameState, bbl: string): boolean {
  * the schedule and waiting its turn in the queue. Null when the scheme is not
  * one this firm builds, or does not pay at its margin.
  */
-function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: ParcelRecord, room?: Room): { site: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number } | null {
+function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: ParcelRecord, room?: Room): SchemeOnSite | null {
   if (m.build === "none") return null;
   const shared = room?.bbl === rec.bbl ? room : undefined;
   const sc = shared ? (shared.scheme ??= { sc: landRead(rec, s.econ).scheme }).sc : landRead(rec, s.econ).scheme;
@@ -696,7 +811,7 @@ function schemeAt(
   const nonLand = costPsf * gsf * (1 - hardShare() * (1 - m.edge.buildCost));
   const now = mkt / (1 + margin) - nonLand - w.forgone;
   if (!(now > 0)) return null;
-  return { site: w.queue * now / (1 + w.carry), start: now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM };
+  return { site: w.queue * now / (1 + w.carry), start: now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM, nonLand };
 }
 /**
  * `site`: the lot's worth to the firm as the land market prices it, waiting
@@ -704,7 +819,7 @@ function schemeAt(
  * scheme started by this firm now, with no queue to wait in — what a builder
  * committing to the lot can pay for it (dev.ts firmDevReview, step 7 PR 7.10).
  */
-type SchemeOnSite = { site: number; start: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number };
+type SchemeOnSite = { site: number; start: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number; /** What building it costs past the ground, on its own crews, $. */ nonLand: number };
 
 /**
  * THE FIRM'S OWN SCHEME ON A LOT (step 7 PR 7.08, read only: nothing acts on
@@ -790,6 +905,7 @@ function buildPlan(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, R: Ra
   if (!(value > 0)) return null;
   const inputs = inputsOf(R, m, m.build === "to_sell" ? b.years : null, null, {
     scheme: `${b.use === "multifamily" ? "flats" : b.use}, ${Math.round(b.gsf / 1000)}k sf`, margin: b.margin, capex: demo + (v && v.occ > CLEAR_LET_MAX ? b.site - site : 0), letMonths: b.letM,
+    build: demo + b.nonLand,
     noi: b.noi,
   });
   return { plan: "redevelop", value, label: label("redevelop", s, inputs), inputs };
@@ -918,6 +1034,8 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
+  // what its own look-backs say its pro formas miss by in this class (dealReview.ts)
+  const inc = lookbackAdj(r, k, s.month);
   const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
   const sells = N !== null;
   const years = N ?? KEEP_YEARS;
@@ -929,7 +1047,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   // redevelop it, an occupier only to occupy it; each still holds what it
   // owns (the owner clause in `has`).
   if (holds) {
-    const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent);
+    const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent, inc);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);
     const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
     const plan: PlanKind = sells ? (has("lease_up_sell") && (empty || !has("hold")) ? "lease_up_sell" : "hold") : (empty && has("lease_up_hold") ? "lease_up_hold" : "hold");
@@ -947,7 +1065,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
       if (stabNew > v.stabPre) {
         // the empty space is let at the new grade; the let space reaches it as its leases roll
         const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + (v.roll?.flatGap ?? 0))) : 0;
-        const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: m.edge.leaseRent * vac0 * stabNew / Math.max(1, v.stabPre) });
+        const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: m.edge.leaseRent * vac0 * stabNew / Math.max(1, v.stabPre) }, 1, inc);
         const cap = exitCapOf(s, r, m, rec, v, q, years);
         const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
         if (P > 0) {
@@ -1030,6 +1148,41 @@ export function bestPlan(s: GameState, parcels: ParcelTable | undefined, r: Riva
   return planValues(s, parcels, r, rec, view, o)[0] ?? null;
 }
 
+/**
+ * A BUILDER DOES NOT BUY A SITE IT CANNOT BUILD (2026-12-05). A buyer's plan
+ * to clear and build (inputs.build) needs the scheme's equity after the
+ * price: the cost past the ground, less what a construction desk open today
+ * advances on it (dev.ts openConstructionDesks, the best desk's loan-to-cost;
+ * none open, none advanced), at the firm's own share of the equity
+ * (sponsorShareOf, as devTeam.ts prices a scheme's equity). A construction
+ * lender wants that equity in first and proven at the closing; a firm whose
+ * money (propmarket.ts equityRoom: cash, calls and line, less what its
+ * contracts and its year's bills hold) cannot show it has no such plan, and
+ * its number is its next plan's, if its mandate has one [D: the desks' own
+ * advance and the firm's own position; no new constant]. Measured before:
+ * merchant builders bought sites with all they had and then never broke
+ * ground (seed 550991: 22 deeds handed back in 20 years, every one bought,
+ * none built; the account run down on the office until the lender took
+ * them). An owner weighing its own deed is not buying: its plans stand.
+ */
+export function buildEquityOf(s: GameState, r: Rival, build: number): number {
+  if (!(build > 0)) return 0;
+  let ltc = 0;
+  for (const d of openConstructionDesks(s)) ltc = Math.max(ltc, d.cap);
+  return build * (1 - ltc) * sponsorShareOf(s, r);
+}
+function fundablePlan(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, view?: DealView | null, o?: PlanOpts): PlanValue | null {
+  const pv = planValues(s, parcels, r, rec, view, o);
+  if (o?.owner || !parcels) return pv[0] ?? null;
+  let room: number | undefined;
+  for (const p of pv) {
+    if (!((p.inputs.build ?? 0) > 0)) return p;
+    room ??= equityRoom(s, parcels, r, rec.bbl);
+    if (room >= buildEquityOf(s, r, p.inputs.build!)) return p;
+  }
+  return null;
+}
+
 /** A firm's number on a deed: its best plan's value, and the underwriting a bid carries (its debt, its rates). */
 export interface Limit { max: number; uw: Underwriting; plan: PlanValue }
 
@@ -1043,7 +1196,7 @@ export interface Limit { max: number; uw: Underwriting; plan: PlanValue }
  * its mandate has no plan for the deed.
  */
 export function firmLimit(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, view?: DealView | null, o?: PlanOpts): Limit | null {
-  const p = bestPlan(s, parcels, r, rec, view, o);
+  const p = fundablePlan(s, parcels, r, rec, view, o);
   if (!p || !(p.value > 0)) return null;
   const inp = p.inputs;
   const g = inp.growth / 100;
@@ -1056,6 +1209,112 @@ export function firmLimit(s: GameState, parcels: ParcelTable | undefined, r: Riv
   const w = v && v.debtA > 0 ? Math.min(v.debtA, dealLtvCap(s, r)) : 0;
   const rd = v && w > 0 ? (rdAt(v, w) + spreadAdj(s, r)) / 100 : tgt;
   return { max: p.value, plan: p, uw: { V: p.value * (1 + closingOf(o) + pointsOf(o) * w), r: tgt, rE: tgt, rd, w, g } };
+}
+
+/**
+ * WHAT THIS PARTY BELIEVES THE MARKET PAYS FOR A BUILDING, $ (ρ in the
+ * negotiation: negotiation.ts BuyerBook.rhoF, SellerBook.rho). Its own read,
+ * never the appraiser's: the income it can read off the building — the
+ * stabilised income, the roll the seller disclosed and how it closes, the
+ * empty space let at its own team's pace and rent (mind.edge), its own view
+ * of rent growth (growthBelief) — capitalised at its own cap read
+ * (ownCapRead: its survey and broker, pooled with the comps it has seen), the
+ * way a buyer's underwriter takes a price to the market: the stabilised
+ * income over the cap and the owner's tax (the survey's own definition,
+ * propmarket.ts surveyCap), plus the roll's gaps for the years they run,
+ * discounted at the cap plus growth (Gordon; plans.ts solve's own terminal
+ * law), less the deferred work the buyer inherits. Different firms read the
+ * same building differently because they have seen different deals, let at
+ * different paces and believe different rents; that is the market. What it
+ * would pay itself (its target return, its plan) is firmLimit, not this.
+ * A building with no view (dirt) has no income read: 0.
+ */
+export function ownRead(s: GameState, r: Rival, rec: ParcelRecord, v: DealView | null): number {
+  if (!v) return 0;
+  const m = mindOf(s, r);
+  const gBase = underwrittenGrowthPct(s.econ) / 100;
+  const b0 = growthBelief(s, r, m, v.k, v.locG);
+  const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
+  const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent, lookbackAdj(r, v.k, s.month));
+  const c = exitCapOf(s, r, m, rec, v, v.condIdx, 0);
+  const H = gapYears(st, 0);
+  const { noi, G } = noiPath(st, H + 1);
+  const y = Math.max(0.01, c + gBase + b0);
+  let gap = 0;
+  for (let t = 1; t <= H + 1; t++) gap += (noi[t] - st.stabPre * G[t]) / Math.pow(1 + y, t);
+  return Math.max(0, st.stabPre / Math.max(0.01, c + st.tau) + gap - st.upfront);
+}
+
+/**
+ * A PARTY'S READ OF ONE DEED, $: ownRead on the deal view at `pRef` (a price
+ * in hand — the ask, an offer, the last print — that sizes the view's loan and
+ * tax, never the read itself; a deed with no price in hand passes 0 and is
+ * viewed at its stabilised income over the party's own cap). Dirt, and a
+ * building whose income reads under its dirt, reads at the land tape's index
+ * (value.ts landValue: the town's own land prints) [D: highest and best use].
+ */
+export function ownReadOf(s: GameState, r: Rival, rec: ParcelRecord, bbl: string, pRef: number, cond?: Condition, condIdx?: number,
+  /** the roll an owner holds (leasing.ts ownerDisclosure): an owner reads its own paper, a stranger what was disclosed */
+  own?: Disclosure | null): number {
+  const land = landValue(rec, s.econ);
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return land;
+  let ref = pRef;
+  if (!(ref > 0)) {
+    const c = cond ?? streetCondition(s, rec);
+    const q = condIdx ?? initialCondIdx(rec, s.month, c);
+    ref = noiYr(rec, s.econ, c, true, q) / Math.max(0.01, ownCapRead(s, r, rec, rec.class as BuiltClass, q) + taxRate(s.econ) * taxBorneShare(rec));
+  }
+  const v = ref > 0 ? dealView(s, rec, bbl, ref, cond, condIdx, false, false, own) : null;
+  return Math.max(land, ownRead(s, r, rec, v));
+}
+
+/**
+ * WHAT A BUYER UNDERWRITES A DEED TO COLLECT IN ITS FIRST YEAR, $/yr after
+ * property tax (dealReview.ts: the number its look-back sets the collected
+ * year against): its own read's first-year income (ownRead's stream, at its
+ * own leasing pace and rent, on the roll the seller disclosed) before any
+ * look-back correction, less the owner's tax on the price it paid. 0 for dirt.
+ */
+export function underwrittenNoi1(s: GameState, r: Rival, rec: ParcelRecord, bbl: string, price: number, cond?: Condition, condIdx?: number): number {
+  if (rec.class === "land" || !(rec.bldgArea > 0) || !(price > 0)) return 0;
+  const v = dealView(s, rec, bbl, price, cond, condIdx);
+  if (!v) return 0;
+  const m = mindOf(s, r);
+  const gBase = underwrittenGrowthPct(s.econ) / 100;
+  const b0 = growthBelief(s, r, m, v.k, v.locG);
+  const st = streamOf(s, rec, v, gBase, b0, (v.toLetY ?? 0) * m.edge.leaseMonths, v.condIdx, undefined, m.edge.leaseRent);
+  return noiPath(st, 1).noi[1] - st.tau * price;
+}
+
+/**
+ * THE SELLER'S OWN READ OF ITS LISTING (ρ, Listing.read): a firm's own
+ * (ownRead on its own mind and comps), a private holder's or anyone else's
+ * the street's (streetReader, through its own shop). Never the appraisal.
+ */
+export function sellerReadOf(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, pRef: number, holder?: string): number {
+  const firm = ownerOf(s, bbl);
+  const who = firm ?? streetReader(holder ? `holder:${holder}` : "street");
+  const li = s.listings?.find((l) => l.bbl === bbl);
+  void parcels;
+  // the seller reads its own roll (ownerDisclosure) where nothing is on the table yet
+  const own = disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl, firm ? assetGrade(firm, rec) : undefined, firm ? deedCondIdx(s, firm, rec) : undefined);
+  return ownReadOf(s, who, rec, bbl, pRef, li?.cond ?? own?.cond, li?.condIdx ?? own?.condIdx, own);
+}
+
+/**
+ * A READER WHO IS NOT A FIRM: a private holder or the player's counterparty
+ * with no mind of its own. It reads the street's survey and growth view (no
+ * outlook, no edge), through the house shop its name hashes to, and the deals
+ * it was a party to by `name` (none for an anonymous holder).
+ */
+export function streetReader(id: string, name?: string): Rival {
+  const mind: FirmMind = {
+    v: 1, capital: "family_office", basis: "unlevered", premiumPp: 0, ltvTarget: 0, ltvMax: 0,
+    holdYears: null, horizon: { kind: "indefinite" }, build: "none",
+    box: { classes: null, land: "never", plans: ["hold"], worn: true },
+    edge: { buildCost: 1, leaseMonths: 1, leaseRent: 1 }, outlook: { optimism: 0, extrapolation: 0 }, people: [], foundedM: 0,
+  };
+  return { id, name: name ?? id, mind, quirks: [] } as unknown as Rival;
 }
 
 /**

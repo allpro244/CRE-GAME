@@ -320,6 +320,64 @@ export function beliefOf(s: GameState, r: { id: string } | null | undefined, k: 
   return b ?? fromSurvey(s, k);
 }
 
+/**
+ * WHERE A CLASS'S CAP SITS IN ITS OWN CYCLE, as the published survey shows it
+ * (2026-12-05). Cap rates forecast returns: a high cap is followed by higher
+ * returns and a low one by lower, because the cap mean-reverts (Plazzi,
+ * Torous & Valkanov 2010, RFS 23(9); Chervachidze, Costello & Wheaton 2009
+ * on the compression and its reversal) [S]. Real-estate vintages bought at
+ * the troughs earned the most (Cambridge Associates by vintage) [S~]. An
+ * underwriter who prices the exit at today's cap buys every cycle at
+ * whatever the market pays, so it reads the cap it will sell at from the
+ * survey's own record instead: the ten years it remembers (SEEN_Q quarters,
+ * the survey's lag behind, as `seen`), their mean in logs, and how much of a
+ * quarter's gap from that mean survives to the next — the AR(1) coefficient
+ * of the log cap on its own lag, least squares on that record, held in
+ * [0, 1] (a record that does not revert is read as a walk: no pull) [M]. Not
+ * a peek: the survey is published, and the same for every firm; the firm's
+ * own cap read (its broker's) is what it reverts. Null until the record has
+ * twelve quarters, as `dev`. Pure; memoised on the record's newest point.
+ */
+export interface CapCycle { meanLn: number; rho: number }
+const CAP_CYCLE = new WeakMap<object, Map<string, CapCycle | null>>();
+export function capCycle(s: GameState, k: BuiltClass): CapCycle | null {
+  const h = s.econ.history ?? [];
+  // keyed on the record's newest point: a new month is a new point (and the record is trimmed from the front past 1,260 months)
+  const last = h[h.length - 1] ?? CAP_CYCLE;
+  let memo = CAP_CYCLE.get(last);
+  if (!memo) { memo = new Map(); CAP_CYCLE.set(last, memo); }
+  const key = `${k}:${h.length}`;
+  if (memo.has(key)) return memo.get(key)!;
+  const L = lagOf(k);
+  const xs: number[] = [];
+  for (let q = SEEN_Q - 1; q >= 0; q--) {
+    if (h.length - 1 - L - 3 * q < 0) continue;
+    const c = surveyAt(h, L + 3 * q)?.cap?.[k];
+    if (c !== undefined && c > 0) xs.push(Math.log(c));
+  }
+  let out: CapCycle | null = null;
+  if (xs.length >= 12) {
+    const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+    let num = 0, den = 0;
+    for (let i = 1; i < xs.length; i++) { num += (xs[i] - mean) * (xs[i - 1] - mean); den += (xs[i - 1] - mean) ** 2; }
+    out = { meanLn: mean, rho: den > 0 ? clamp(num / den, 0, 1) : 1 };
+  }
+  memo.set(key, out);
+  return out;
+}
+
+/**
+ * THE SHARE OF TODAY'S CAP GAP THAT HAS CLOSED BY AN EXIT `years` AWAY, and
+ * the gap: the log of the cap the firm expects to sell at over the cap it
+ * reads today is (1 - rho^(4·years)) x (meanLn - ln capNow) [M: the AR(1)'s
+ * expected path]. 0 with no record. Pure.
+ */
+export function capReversionLn(s: GameState, k: BuiltClass, capNow: number, years: number): number {
+  const cc = capCycle(s, k);
+  if (!cc || !(capNow > 0) || !(years > 0)) return 0;
+  return (1 - Math.pow(cc.rho, 4 * years)) * (cc.meanLn - Math.log(capNow));
+}
+
 /** The rent signals a firm reads (the shape rivals.ts rentSignals had): its expected growth and its level against its memory. */
 export function beliefSignals(s: GameState, r: { id: string } | null | undefined): Record<BuiltClass, { g: number; dev: number }> {
   const out = {} as Record<BuiltClass, { g: number; dev: number }>;

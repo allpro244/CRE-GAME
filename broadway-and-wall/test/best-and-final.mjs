@@ -3,8 +3,9 @@
 // F13. An offer at the ask that a firm on the street outbid was refused with
 // "the ask stands" and no number. Since step 5 PR12b the firms are in talks
 // with the seller, each with a standing offer; an offer under the best of
-// them hears the seller's number (at least that offer and a tick) and the
-// firm's offer, and the seller's number takes the building. One offer a month.
+// them hears the seller's number (at least that offer and a tick) and how
+// many firms have offers in (since 2026-12-05 the broker says offers exist,
+// not what they are: NAR SoP 1-15), and the seller's number takes it. One offer a month.
 //
 // F3. A bid of zero, a negative, NaN or Infinity fell through to the insult
 // branch and the seller pulled the listing (or printed "$— of equity").
@@ -101,8 +102,11 @@ for (const li of G.listings) {
   const need = E.sellerNeeds(G, parcels, li, rec, top.price).need;
   ok(`${at}: the seller's number to you beats the street's by a tick (${money(need)})`, need >= top.price + E.PRICE_TICK);
   const first = E.buyListing(G, parcels, li.bbl, "cash", 1);
-  ok(`${at}: an offer at the ask is refused with the seller's number and the firm's offer named`,
-    first.refused && /would take/.test(first.msg ?? "") && /stands at/.test(first.msg ?? "")
+  // the broker says other offers exist, not what they are (2026-12-05: NAR
+  // Standards of Practice 1-15; actions.ts buyListing, firmDeals.ts streetView)
+  ok(`${at}: an offer at the ask is refused with the seller's number and the count of offers in, not their prices`,
+    first.refused && /would take/.test(first.msg ?? "") && new RegExp(`${top.n} firms? ha(s an offer|ve offers) in`).test(first.msg ?? "")
+    && !/stands at/.test(first.msg ?? "")
     && first.s.listings.find((l) => l.bbl === li.bbl)?.final === undefined);
   const again = E.buyListing(first.s, parcels, li.bbl, "cash", 1, need);
   ok(`${at}: a second number the same month gets the guard`, /has your offer for this month/.test(again.err ?? ""));
@@ -117,8 +121,15 @@ ok(`found listings where a firm stands at or over the ask (${found})`, found >= 
 // ---- the seller's best and final on your own sale: the competition sets the lift
 console.log("Best and final on your own sale — each finalist goes as far as the room forces, no further");
 {
-  const mine = g.listings.find((l) => isBuilding(l.bbl) && !l.halfBuilt);
-  const bought = E.executePurchase(structuredClone(g), parcels, mine.bbl, mine.ask, "cash", false, 1);
+  // the first building on the tape the player's purse can buy for cash (the
+  // tape's first building can be past it: seed 12007's is a $58M tower)
+  let mine = null, bought = null;
+  for (const l of g.listings) {
+    if (!isBuilding(l.bbl) || l.halfBuilt) continue;
+    const b = E.executePurchase(structuredClone(g), parcels, l.bbl, l.ask, "cash", false, 1);
+    if (!b.err) { mine = l; bought = b; break; }
+  }
+  if (!bought) throw new Error("FAIL  setup: a building on the tape the player can buy for cash");
   const base = bought.s;
   // bids with no firm on record keep the walk-away they carry (walkAwayToday: null)
   const run = (bids) => {

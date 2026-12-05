@@ -64,7 +64,7 @@ import { livingRivals, dealRoom, dealLtvCap, ticketOf, positionOf, staffOf, exit
 import { tableVersion } from "./tableVersion";
 import { negId } from "./negotiation";
 import { mindOf } from "./firmMind";
-import { boxAdmits, firmLimit, firmAssetRate } from "./plans";
+import { boxAdmits, buildEquityOf, firmLimit, firmAssetRate, ownReadOf, streetReader } from "./plans";
 import { anchoredAsk, BUY_CLOSING, dealView, type DealView } from "./propmarket";
 import { catchUpCapex } from "./dev";
 import { streetRefiProceeds } from "./debt";
@@ -84,7 +84,8 @@ function lotIndex(parcels: ParcelTable) {
 }
 
 /** One desk's call this month: the firm, the deed, its holder, and the firm's limit on it (firmLimit). */
-export interface DeskCall { r: Rival; rec: ParcelRecord; held: Holder; max: number }
+/** `keep`: the equity its plan must keep past the closing (plans.ts buildEquityOf; firmDeals.ts limitToday). */
+export interface DeskCall { r: Rival; rec: ParcelRecord; held: Holder; max: number; keep?: number }
 
 /** Why a deed is in front of a firm this month. */
 export type LeadKind = "refi" | "default" | "withdrawn" | "adjacent" | "dealt" | "knock";
@@ -114,8 +115,15 @@ export function publicLeads(s: GameState): Map<string, { kind: LeadKind; since: 
   return out;
 }
 
-/** What any desk reads of a deed this month: public facts, shared by every firm. */
-interface DeedRead { rec: ParcelRecord; held: Holder; grade: Condition; ask: number; view: DealView | null; land: boolean }
+/**
+ * What any desk reads of a deed this month: public facts, shared by every firm.
+ * The building's underwriting (`view`, dealView: the desks' loan sized twice)
+ * is read only for a firm whose ticket and purse the ask passes (perf,
+ * 2026-12-04): most deeds a desk knocks on fail those first, and nothing the
+ * view reads (the tape, your desks, the economy, the lenders) is written
+ * while the desks make their calls. `undefined` until read.
+ */
+interface DeedRead { rec: ParcelRecord; held: Holder; grade: Condition; ask: number; view?: DealView | null; land: boolean }
 
 /**
  * THE CALLS THE DESKS MAKE THIS MONTH: who rings which owner (step 6.14).
@@ -132,6 +140,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
   const building = new Set((s.cityJobs ?? []).map((j) => j.bbl));
   // the deed's public read, once a month for every desk
   const reads = new Map<string, DeedRead | null>();
+  const street = streetReader("street");
   const readOf = (bbl: string): DeedRead | null => {
     let d = reads.get(bbl);
     if (d !== undefined) return d;
@@ -142,9 +151,13 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
       const held = rec && rec.lotArea > 0 ? holderOf(s, parcels, bbl) : null;
       if (rec && held) {
         const grade = initialCondition(rec);
-        const ask = anchoredAsk(s, rec, assetValue(rec, s.econ, grade));
         const land = rec.class === "land" || !(rec.bldgArea > 0);
-        if (ask > 0) d = { rec, held, grade, ask, land, view: land ? null : dealView(s, rec, bbl, ask, grade) };
+        // WHAT THE DESK EXPECTS THE OWNER TO WANT (2026-12-05): the street's read of the deed (a broker's
+        // opinion: plans.ts streetReader, the survey through the house shop, at the condition its age shows
+        // from the kerb), anchored on what the owner paid; dirt at the land tape. The owner's own number is
+        // its own (firmDeals.ts openApproach); this was the appraisal (assetValue), which no caller reads.
+        const ask = anchoredAsk(s, rec, land ? assetValue(rec, s.econ, grade) : ownReadOf(s, street, rec, bbl, 0, grade));
+        if (ask > 0) d = { rec, held, grade, ask, land, view: land ? null : undefined };
       }
     }
     reads.set(bbl, d);
@@ -199,6 +212,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
       const d = readOf(bbl);
       if (!d || d.ask < ticket || d.ask * (1 + BUY_CLOSING - lev) > deployable) return null;
       if (s.negs?.[negId(bbl, { k: "firm", id: r.id })]?.state === "open") return null;
+      if (!d.land && d.view === undefined) d.view = dealView(s, d.rec, bbl, d.ask, d.grade);
       if (d.land ? !boxAdmits(s, parcels, r, d.rec) : !d.view || !boxAdmits(s, parcels, r, d.rec, d.view)) return null;
       // THE NAPKIN [D]: the building's income over the price, less the firm's own rate. Dirt
       // earns nothing until it is built on: a lot its mandate builds or banks goes to its number.
@@ -233,10 +247,11 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
     if (!napkins.length) continue;
     napkins.sort((a, b) => b.nap - a.nap || (a.d.rec.bbl < b.d.rec.bbl ? -1 : 1));
     // VALUED: its best plan's number, on at most L, in napkin order
-    const valued: { d: DeedRead; max: number }[] = [];
+    const valued: { d: DeedRead; max: number; keep: number }[] = [];
     for (const n of napkins.slice(0, L)) {
       const bbl = n.d.rec.bbl;
-      const max = firmLimit(s, parcels, r, n.d.rec)?.max ?? 0;
+      const lim = firmLimit(s, parcels, r, n.d.rec);
+      const max = lim?.max ?? 0;
       const named = r.namedAsk?.[bbl];
       if (named !== undefined) {
         // the owner's named number: re-called only once its fresh value reaches it
@@ -244,7 +259,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
         delete r.namedAsk![bbl];
         if (r.doors) delete r.doors[bbl];
       }
-      if (max > n.d.ask) valued.push({ d: n.d, max });
+      if (max > n.d.ask) valued.push({ d: n.d, max, keep: buildEquityOf(s, r, lim!.plan.inputs.build ?? 0) });
     }
     valued.sort((a, b) => (b.max - b.d.ask) - (a.max - a.d.ask) || (a.d.rec.bbl < b.d.rec.bbl ? -1 : 1));
     // THE CALLS: the best headroom first, while the team has room and the equity fits
@@ -253,7 +268,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
       if (!(room > 0)) break;
       const eq = v.d.ask * (1 + BUY_CLOSING - lev);
       if (eq > free) continue;
-      out.push({ r, rec: v.d.rec, held: v.d.held, max: v.max });
+      out.push({ r, rec: v.d.rec, held: v.d.held, max: v.max, keep: v.keep });
       free -= eq;
       room--;
     }

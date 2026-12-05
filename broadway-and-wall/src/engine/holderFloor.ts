@@ -31,7 +31,7 @@ import type { GameState, Listing, Rival } from "./types";
 import { START_YEAR } from "./types";
 import { valueTo, dealView, bentIndex, recoveryFloor, courtRecovery, BUY_CLOSING, type DealView } from "./propmarket";
 import { capitalRow, holderPremiumPp, sourceOf, type CapitalSource } from "./firmMind";
-import { assetRateOf } from "./plans";
+import { assetRateOf, ownRead, streetReader } from "./plans";
 import { streetSaleCost } from "./rivals";
 import { depreciableBasis, deprLifeYrs } from "./tax";
 import { dollarLevel, shortIndexOf } from "./market";
@@ -39,10 +39,10 @@ import { streetPrepayPenalty } from "./debt";
 import { holdingsOf, type Holder } from "./owners";
 import { holderAccounts, holderBidder } from "./ownership";
 import { propertyTimeline } from "./history";
-import { conveyedValue } from "./leasing";
-import { resolveRec, noiLines } from "./value";
+import { conveyedValue, conveyedDeed, ownerDisclosure } from "./leasing";
+import { resolveRec, noiLines, landValue, disclosureFor } from "./value";
 import { tapeHazard } from "./negotiation";
-import { lockInShare, lambdaSale, estateDeathM, selfManagementPV } from "./holderLife";
+import { lockInShare, lambdaSale, estateDeathM, selfManagementPV, holderCapital } from "./holderLife";
 import { deskPxOf } from "./lenders";
 import { bankRatePct, liveSpread } from "./pricing";
 
@@ -309,26 +309,6 @@ export const underpaymentRatePct = (s: Pick<GameState, "econ">) => shortIndexOf(
 // ---------------------------------------------------- the holder's own money
 
 /**
- * WHAT KIND OF MONEY A HOLDER IS (firmMind.ts CAPITAL): a pension board, an
- * endowment or an insurer owning direct is core money in a separate account;
- * an investment trust is a non-traded REIT; a local family is a private
- * owner-operator; an old estate is family money; a partnership raised from
- * private partners is a syndicator's deal; a builder that keeps what it
- * built is a developer that holds. A lender's own book is not a holder's
- * keep (its floor is recoveryFloor).
- */
-export function holderCapital(h: Pick<Holder, "kind" | "name">): CapitalSource {
-  switch (h.kind) {
-    case "institution": return /Investment Trust/.test(h.name) ? "reit_nontraded" : "pension_sma";
-    case "estate": return "family_office";
-    case "partnership": return "syndicator";
-    case "developer": return "developer_owner";
-    case "lender": return "core_open_end";
-    default: return "private_operator";
-  }
-}
-
-/**
  * A HOLDER AS ITS OWN BIDDER, ON THE FIRM MODEL: its kind's return (its own
  * place in the row's premium range, drawn once off its register id) carried
  * to a return on the building's own cash flows by the law the firms use
@@ -341,7 +321,7 @@ export function holderCapital(h: Pick<Holder, "kind" | "name">): CapitalSource {
 export function holderKeep(
   s: GameState, h: Holder, view: DealView, bbl?: string, premiumOverride?: number,
 ): { K: number; r: number; capital: CapitalSource; premiumPp: number; revealed: boolean } {
-  const capital = holderCapital(h);
+  const capital = holderCapital(s, h);
   const row = capitalRow(capital);
   // A premium the holder revealed by paying for this very deed (8.04) beats its founded place in the row.
   const rev = bbl !== undefined ? revealedPremium(s, h.id, bbl) : undefined;
@@ -393,7 +373,7 @@ export interface RevealedPremium {
 const REVEAL_STEPS = 8;
 export function revealPremium(s: GameState, h: Holder, bbl: string, view: DealView, px: number): RevealedPremium | null {
   if (h.kind === "lender" || !(px > 0)) return null;
-  const [lo, hi] = capitalRow(holderCapital(h)).premium;
+  const [lo, hi] = capitalRow(holderCapital(s, h)).premium;
   const need = px * (1 + BUY_CLOSING);
   const K = (p: number) => holderKeep(s, h, view, undefined, p).K;
   let pp: number, overpaid = false;
@@ -624,12 +604,26 @@ export function holderFloor(
   };
 }
 
-/** The street's read of a deed for its holder's floor: the deal at the value the deed conveys (leasing.ts conveyedValue). */
-export function holderView(s: GameState, rec: ParcelRecord, bbl: string): { view: DealView; value: number } | null {
-  const value = conveyedValue(s, rec, bbl, false);
-  if (!(value > 0)) return null;
-  const view = dealView(s, rec, bbl, value);
-  return view ? { view, value } : null;
+/**
+ * A HOLDER'S READ OF ITS OWN DEED, for its keep and its floor: the deal on the
+ * roll it holds (leasing.ts ownerDisclosure: the paper the deed conveys, which
+ * a listing would hand the buyers), struck at its own read of what the market
+ * pays (plans.ts ownRead, through the shop its id reads by: streetReader) —
+ * the price only sizes the view's tax and loan. It was the class model's
+ * building (nothing disclosed: today's occupancy at market rent, no leases)
+ * struck at the conveyed appraisal, so a holder's keep and its read of the
+ * market were two different buildings (owner, 2026-12-04: sellers decide on
+ * their own read, never the appraisal). `value` is that read.
+ */
+export function holderView(s: GameState, rec: ParcelRecord, bbl: string, holderId?: string): { view: DealView; value: number } | null {
+  const deed = conveyedDeed(s, rec, bbl, false);
+  if (!(deed.value > 0)) return null;
+  const own = disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl, undefined, undefined, deed.vessel);
+  const v0 = dealView(s, rec, bbl, deed.value, undefined, undefined, false, false, own);
+  if (!v0) return null;
+  const read = Math.max(landValue(rec, s.econ), ownRead(s, streetReader(holderId ? `holder:${holderId}` : "street"), rec, v0));
+  const view = read > 0 ? dealView(s, rec, bbl, read, undefined, undefined, false, false, own) ?? v0 : v0;
+  return { view, value: read > 0 ? read : deed.value };
 }
 
 // ------------------------------------------------------------- the closing

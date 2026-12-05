@@ -27,7 +27,7 @@ const P = c.parcels;
 /** Floor against the gross-up of what was paid, for one deed and its stored premium. */
 function invariant(g, h, bbl, px) {
   const rec = E.resolveRec(P, g, bbl);
-  const hv = E.holderView(g, rec, bbl);
+  const hv = E.holderView(g, rec, bbl, h?.id);
   const f = hv ? E.holderFloor(g, P, h, rec, bbl, hv.view, hv.value) : null;
   if (!f) return null;
   const cost = E.streetSaleCost(1_000_000, g) / 1_000_000;
@@ -43,7 +43,7 @@ function invariant(g, h, bbl, px) {
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
     const h = E.holderOf(g, P, bbl);
     if (!h || h.kind === "lender") continue;
-    const hv = E.holderView(g, rec, bbl);
+    const hv = E.holderView(g, rec, bbl, h.id);
     if (!hv) continue;
     for (const k of [0.8, 0.95, 1.05, 1.2]) {
       const px = Math.round(hv.value * k);
@@ -51,7 +51,7 @@ function invariant(g, h, bbl, px) {
       if (!r) continue;
       n++;
       if (r.overpaid) { over++; continue; }
-      const [lo, hi] = E.capitalRow(E.holderCapital(h)).premium;
+      const [lo, hi] = E.capitalRow(E.holderCapital(g, h)).premium;
       const K = (p) => E.holderKeep(g, h, hv.view, undefined, p).K;
       const want = px * (1 + E.BUY_CLOSING);
       if (r.pp >= hi) top++;
@@ -91,8 +91,9 @@ function invariant(g, h, bbl, px) {
     sold.push(bbl);
   }
   const m0 = g.month;
-  // stop at the month the register reads them (quarterly), so the floor is read at the purchase
-  while (g.month < m0 + 4 && !sold.some((b) => g.holderPrem?.[b])) g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
+  // stop at the month the register reads them, so the floor is read at the
+  // purchase (a premium the opening read for the old holder is not that read)
+  while (g.month < m0 + 4 && !sold.some((b) => (g.holderPrem?.[b]?.m ?? -1) >= m0)) g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
   let reads = 0, viol = 0, over = 0, est = 0;
   for (const bbl of sold) {
     const r = g.holderPrem?.[bbl];

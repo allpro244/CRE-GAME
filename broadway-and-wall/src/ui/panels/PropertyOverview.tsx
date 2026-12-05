@@ -28,6 +28,8 @@ import {
   useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, DEV_MARGIN, recoveryOf,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable, replacementCost } from "@/engine/dev";
+import { ownReadOf, streetReader } from "@/engine/plans";
+import { bidRound } from "@/engine/propmarket";
 import { dscr, ltv, ltvTested, loanLender } from "@/engine/debt";
 import { demandNow, blockReport } from "@/engine/demand";
 import { walt, unitStatus, avgUnitSf, unlettableRemainderSf } from "@/engine/leasing";
@@ -146,11 +148,30 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
   const drift = br?.drift ?? 0;
   const sp = scoreParts(rec, game.econ, undefined, m.condIdx);
   const occFull = r?.fullyLet;
+  // THREE READS OF VALUE, NOT ONE (owner, 2026-12-04). The appraiser's (lenders,
+  // the assessor and book marks use it; it trails the sales), your own
+  // underwriting (plans.ts ownReadOf: the roll, the market's leasing pace, the
+  // street's growth view and your cap read — the survey pooled with the comps
+  // your shop has closed, as a firm of your kind reads it), and the street's
+  // best bid (the firms' own numbers, propmarket.ts bidRound, at the ask or the
+  // appraisal).
+  const reads = useMemo(() => {
+    const you = streetReader("you", game.firm?.short);
+    const read = ownReadOf(game, you, rec, bbl, m.price, m.cond, m.condIdx);
+    let best = 0;
+    try {
+      const rd = bidRound(game, parcels, rec, { bbl, ask: m.price, reserve: 0, cond: m.cond, condIdx: m.condIdx });
+      best = rd.bids[0]?.bid ?? 0;
+    } catch { best = 0; }
+    return { read, best };
+  }, [game, parcels, rec, bbl, m.price, m.cond, m.condIdx]);
   return (
     <div className="stat-strip key-figs">
-      <KeyFig label="Value" value={usd(m.value)}
-        sub={<>{psf0(m.value / Math.max(1, m.rentable))}/sf{m.ask !== null ? <> · ask {usd(m.ask)}</> : <> · range {band(bbl, m.value)}</>}</>}
-        title={`Appraisal (the number every lender and desk prices): ${usd(m.value)}, ${psf0(m.value / Math.max(1, m.rentable))} per rentable sf.`
+      <KeyFig label="Appraised value" value={usd(m.value)}
+        sub={<>{reads.read > 0 ? <>your read {usd(reads.read)}</> : <>{psf0(m.value / Math.max(1, m.rentable))}/sf</>}{reads.best > 0 ? <> · best bid {usd(reads.best)}</> : null}{m.ask !== null ? <> · ask {usd(m.ask)}</> : null}</>}
+        title={`Appraised value (what lenders, the assessor and the books use; it trails the sales by about two quarters): ${usd(m.value)}, ${psf0(m.value / Math.max(1, m.rentable))} per rentable sf, range ${band(bbl, m.value)}.`
+          + (reads.read > 0 ? `\nYour own read: ${usd(reads.read)} — the income on the roll, let at the market's pace, at your cap read (the survey pooled with the comps your shop has closed).` : "")
+          + (reads.best > 0 ? `\nThe street's best bid: ${usd(reads.best)} — the best firm's own number today.` : "\nThe street's best bid: no firm has a number for it today.")
           + `\n${bridgeTitle(marketValueBridge(game, rec, bbl, m.cond, parcels))}`}
         why={<WhyButton id={capWhy(game, use)} lead={valueLead(game, use, m.value, m.noi)} />} />
       <KeyFig label="NOI / yr" value={usd(m.noi)} bad={m.noi < 0} est={m.estimate}
@@ -547,7 +568,7 @@ function ValuationSection({ game, m }: { game: GameState; m: MemoRead }) {
   return (
     <Section n={6} title="Valuation">
       <KV rows={[
-        ["Appraisal", usd(m.value), { strong: true, title: `Opinion range ${band(bbl, m.value)}` }],
+        ["Appraised value", usd(m.value), { strong: true, title: `Opinion range ${band(bbl, m.value)}` }],
         ["Value / sf", `${psf0(m.value / Math.max(1, m.rentable))} rentable · ${psf0(m.value / Math.max(1, rec.bldgArea))} gross`],
         ["Cap rate on value", pc1(cap), { title: "In-place NOI ÷ appraisal." }],
         m.ask !== null && ["Asking price", `${usd(m.ask)} · ${pc1(m.noi / m.ask)} cap · ${Math.abs(m.ask / m.value - 1) < 0.005 ? "at value" : `${pctSigned(m.ask / m.value - 1, 0)} vs value`}`, { strong: true }],

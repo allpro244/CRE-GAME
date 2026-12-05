@@ -3483,7 +3483,7 @@ export function acceptBid(
  * 12-04) no firm ever rang about a holdout lot. Null when completing the
  * block is worth nothing to any of them.
  */
-function holdoutAssembler(
+export function holdoutAssembler(
   s: GameState, parcels: ParcelTable, adjacency: Adjacency | null, rec: ParcelRecord, bbl: string, skip: readonly string[] = [],
 ): { r: Rival; n: number; gain: number } | null {
   const nbrs = new Set(adjacency?.[bbl] ?? []);
@@ -3512,7 +3512,7 @@ function holdoutAssembler(
  * most it can pay for the last lot and still be no worse off; it replaced
  * 1.15 + 0.5 x (1 - Discipline) of appraisal [none sourced].
  */
-function assemblageGain(s: GameState, parcels: ParcelTable, adjacency: Adjacency | null, r: Rival, rec: ParcelRecord): number {
+export function assemblageGain(s: GameState, parcels: ParcelTable, adjacency: Adjacency | null, r: Rival, rec: ParcelRecord): number {
   const nbrs = new Set(adjacency?.[rec.bbl] ?? []);
   let lot = rec.lotArea, demo = rec.bldgArea > 0 ? demolitionCost(rec, s) : 0, held = 0;
   for (const b of r.bbls) {

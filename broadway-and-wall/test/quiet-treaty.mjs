@@ -63,7 +63,11 @@ function scan() {
     const b = E.standing(n, "buyer"), a = E.standing(n, "seller");
     check(!b || b.price <= (n.priv?.W ?? Infinity), `${id}: the buyer stands at or under its walk-away`);
     const prev = seen.get(id);
-    if (prev && b && prev.b) check(b.price >= prev.b, `${id}: the buyer's offer never falls`);
+    // HONEST LIMITS (2026-12-05; firmDeals.ts firmMove): the buyer's offer
+    // never falls, unless its number or cheque re-read today (priv.W) is under
+    // the offer it stood at: then it re-trades down to its walk-away, no lower
+    const W = n.priv?.W ?? Infinity;
+    if (prev && b && prev.b) check(b.price >= prev.b || (prev.b > W && b.price <= W && b.price >= Math.min(prev.b, W) - 1000), `${id}: the buyer's offer never falls except back to its walk-away (${prev.b} -> ${b.price}, W ${W})`);
     if (prev && a && prev.a) check(a.price <= prev.a, `${id}: the seller's ask never rises`);
     check(!g.listings.some((l) => l.bbl === n.bbl), `${id}: a deed in quiet talks is not on the tape`);
     seen.set(id, { bbl: n.bbl, buyer: n.buyer.id, seller: n.seller.id, F: n.priv?.F ?? 0, W: n.priv?.W, T: n.T, b: b?.price, a: a?.price, done: false });

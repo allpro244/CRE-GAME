@@ -54,7 +54,7 @@ import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
 import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice } from "./dev";
 import { TI_ASK } from "./leasing";
-import { beliefOf } from "./beliefs";
+import { beliefOf, capReversionLn } from "./beliefs";
 import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf } from "./rivals";
 import type { ProductKey } from "./products";
 
@@ -462,7 +462,12 @@ function exitCapOf(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, v: De
   const own = beliefOf(s, r, k).cap;
   const ratio = street > 0 && own > 0 ? own / street : 1;
   const qExit = Math.min(q, condCeiling(rec, s.month + Math.round(12 * years)));
-  return Math.max(0.01, capRateFor(rec, s.econ, condGrade(qExit), qExit) / 100 * ratio + v.prod / 100 - m.outlook.optimism * FORECAST_SD_CAP);
+  // ...and where the class's cap will have gone by then: today's read pulled
+  // toward the survey's ten-year level as its own record says caps revert
+  // (beliefs.ts capCycle), so a firm leans in when caps are high against
+  // their history and pays less when they are tight (2026-12-05).
+  const cyc = Math.exp(capReversionLn(s, k, own > 0 ? own : street, years));
+  return Math.max(0.01, capRateFor(rec, s.econ, condGrade(qExit), qExit) / 100 * ratio * cyc + v.prod / 100 - m.outlook.optimism * FORECAST_SD_CAP);
 }
 
 /**

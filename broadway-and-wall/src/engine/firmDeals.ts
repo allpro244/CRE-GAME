@@ -169,7 +169,7 @@ export type FirmMove = { kind: "offer"; price: number; accept: boolean } | { kin
  * this is the seller's last month, where walking would only withdraw an
  * offer the seller may still take at max(F, O): it stands at its final offer.
  */
-export function firmMove(bk: BuyerBook, t: number, a: number | null, standingBid: number | null, T: number): FirmMove {
+export function firmMove(bk: BuyerBook, t: number, a: number | null, standingBid: number | null, T: number, rival?: { sealed: number; W: number }): FirmMove {
   // HONEST LIMITS (2026-12-05): bids never fall, but for one reason — the
   // firm's own number fell under the offer it has standing. Its committee
   // approved a maximum, and the deal team does not leave an offer over it on
@@ -177,6 +177,23 @@ export function firmMove(bk: BuyerBook, t: number, a: number | null, standingBid
   // number (Restatement (Second) of Contracts §42; a counter withdraws the
   // earlier offer, §39). The bid is never over W.
   const floor = Math.min(standingBid ?? 0, bk.W);
+  // OUTBID: the seller's word is over its posted ask, which it says only to
+  // a buyer it holds a better offer than (sellerWalkAway: max(F, O + tick)).
+  // Taking that word would only tie the rival again a tick up, a month at a
+  // time, until the seller's deadline (the measured median: every covered
+  // listing sold in its last month). Its rival is in the room now, so the
+  // firm puts in its sealed bid for the room as it stands this month
+  // (`rival.sealed`: propmarket.ts shadedBid, its own number shaded for the
+  // bidders in the room [D: Vickrey 1961]), or the counter where that is
+  // higher, and never over its number today (`rival.W`, firmW: not the
+  // number it carried in from an earlier month); the better number takes the
+  // deed [D: sellerAnswer accepts the best bid that reaches max(F, O + tick)].
+  // Past its number it is outbid: it stands on its line, as any counter it
+  // cannot take.
+  if (rival && a !== null && a <= rival.W) {
+    const px = Math.max(floor, Math.min(Math.max(a, rival.sealed), rival.W));
+    return { kind: "offer", price: tickDown(px) >= floor ? tickDown(px) : floor, accept: false };
+  }
   if (a === null) {
     const px = t <= bk.t0 ? bidAt(bk, t) : Math.max(floor, bidAt(bk, t + 1));
     return { kind: "offer", price: px, accept: false };
@@ -1099,10 +1116,14 @@ function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: numb
   const Tb = chaseEnds(s, r, n.openedM);
   p.W = W; p.Tb = Tb; p.rho = rhoF;
   if (standing(n, "buyer")?.m === t) return;
-  // the seller's word to this firm: its counter, never over the ask it posts to everybody
-  const a = Math.min(standing(n, "seller")?.price ?? Infinity, li.ask);
-  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h, top: finalOffer(s, n.seller, W, a, O) });
-  const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T);
+  // the seller's word to this firm: its counter, never over the ask it posts
+  // to everybody — unless that counter is over the ask because another buyer
+  // stands over it (sellerWalkAway): then it is outbid, and answers (firmMove)
+  const said = standing(n, "seller")?.price;
+  const outbid = said !== undefined && said > li.ask;
+  const a = outbid ? said : Math.min(said ?? Infinity, li.ask);
+  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h, top: finalOffer(s, n.seller, W, Math.min(a, li.ask), O) });
+  const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T, outbid ? { sealed: Math.min(b.bid, W), W } : undefined);
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); return; }
   postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
 }

@@ -953,8 +953,16 @@ export type SaleWhy = "duress" | "forced" | "voluntary";
  */
 export function sellerTerms(
   s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, mark: number, why: SaleWhy, grade?: Condition, keeping?: PlanOpts,
-): { reserve: number; ask: number; inUse: number } {
-  const view = dealView(s, rec, bbl, Math.max(1, mark), grade);
+): { reserve: number; ask: number; inUse: number; read: number } {
+  // THE OWNER'S VIEW IS STRUCK AT ITS OWN READ, NOT THE APPRAISAL (owner,
+  // 2026-12-04). The view's tax and loan scale with the price it is struck
+  // at, so a view at the appraisal moved the owner's keep whenever the
+  // appraisal moved — measured on iq-hold: the appraisal of a deed jumped to
+  // about 1.08x its price the month after the buy (the buyer's own grade),
+  // and the keep with it. `mark` only seeds the first view the read is taken on.
+  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade);
+  const read = view0 ? Math.max(landValue(rec, s.econ), ownRead(s, r, rec, view0)) : mark;
+  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade) ?? view0 : view0;
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one
@@ -974,11 +982,9 @@ export function sellerTerms(
   const clear = Math.min(payoff / Math.max(0.5, 1 - sellCost), shortSaleFloor(s, r, rec, bbl, mark, view?.noiPre) ?? Infinity);
   const round = (x: number) => Math.round(Math.max(0, x) / 1000) * 1000;
   // A SELLER THAT MUST SELL ASKS WHAT IT READS THE MARKET PAYING (plans.ts
-  // ownRead: its own comps and income), never the appraisal; `mark` only
-  // sizes the view (owner, 2026-12-04).
-  const read = view ? Math.max(landValue(rec, s.econ), ownRead(s, r, rec, view)) : mark;
-  if (why === "duress") return { reserve: 0, ask: round(Math.max(read, clear)), inUse };
-  if (why === "forced") return { reserve: round(clear), ask: round(Math.max(clear, read)), inUse };
+  // ownRead: its own comps and income), never the appraisal (owner, 2026-12-04).
+  if (why === "duress") return { reserve: 0, ask: round(Math.max(read, clear)), inUse, read };
+  if (why === "forced") return { reserve: round(clear), ask: round(Math.max(clear, read)), inUse, read };
   // WHAT THE REVENUE WOULD TAKE, WITHOUT TAKING IT (rivals.ts gainsTaxOn).
   // This called `gainsTax`, the half that settles: every quote of a
   // voluntary seller's terms took one building's share off the firm's basis
@@ -1005,7 +1011,7 @@ export function sellerTerms(
   // keep [none sourced]) used to set how far above that it listed; the room
   // over a firm's floor is now the negotiation's (negotiation.ts: a rival's
   // bid lifts its walk-away, L* = max(F, O + tick)), as a holder's is [D].
-  return { reserve, ask: round(Math.max(reserve, keep)), inUse };
+  return { reserve, ask: round(Math.max(reserve, keep)), inUse, read };
 }
 
 /**

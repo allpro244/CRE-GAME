@@ -6394,15 +6394,16 @@ export function sellerEvent(s: GameState, parcels: ParcelTable, r: Rival, m: Fir
 /**
  * A WILLING SELLER'S TERMS (step 6.10): its reserve is what keeping is worth
  * to it plus the tax and the cost of the sale (sellerTerms, voluntary), and
- * its ask is the broker's opinion of value, never under the reserve:
- * max(reserve, BOV) [S~: a listing is priced off the broker's opinion of
- * value]. The trait sheet's patience over the reserve is no longer the ask;
- * the seller's line from the ask down to its floor is the negotiation's
- * (step 5).
+ * its ask is its own read of what the market pays (plans.ts ownRead: its
+ * income on the roll at its own cap read and comps), never under the reserve
+ * (owner, 2026-12-04: asks from the seller's own situation, not the
+ * appraisal; the broker's opinion of value only seeds the view). The trait
+ * sheet's patience over the reserve is no longer the ask; the seller's line
+ * from the ask down to its floor is the negotiation's (step 5).
  */
 export function voluntaryTerms(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, bov: number): { reserve: number; ask: number } {
   const t = sellerTerms(s, parcels, r, rec, bbl, bov, "voluntary", assetGrade(r, rec));
-  return { reserve: t.reserve, ask: Math.round(Math.max(t.reserve, bov) / 1000) * 1000 };
+  return { reserve: t.reserve, ask: Math.round(Math.max(t.reserve, t.read > 0 ? t.read : bov) / 1000) * 1000 };
 }
 
 /** A willing seller's listing: its terms, its name, one listing term (LISTING_TERM_M, step 6.09) on its seller's line. Mutates `s`. */

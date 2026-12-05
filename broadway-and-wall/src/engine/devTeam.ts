@@ -71,7 +71,7 @@ export interface DevTeam {
   /** Money it could put out now (positionOf deployable) and equity coming back to it within D. */
   deployable: number;
   returning: number;
-  /** Schemes its money can carry: (deployable + returning) / E. Infinity when no scheme on record prices E. */
+  /** Schemes its money can carry: (deployable + returning) / E. Zero when no scheme on record prices E (the team is its one manager). */
   moneyCap: number;
   /** Distinct sites that passed its own test in the last twelve months, funded or not. */
   pencils12: number;
@@ -123,7 +123,7 @@ function commitMonths(s: GameState): Map<string, number> {
  *  - E [D]: (cost - the desk's sized loan) x sponsorShareOf. The median of its
  *    own last three jobs; else the town's jobs started in 24 months; else the
  *    opening's jobs.
- *  - moneyCap [D]: (deployable + equity returning within D) / E. A seller
+ *  - moneyCap [D]: (deployable + equity returning within D) / E; 0 when no job prices E. A seller
  *    counts net sale proceeds less the loan on jobs delivering within D; a
  *    holder counts the cash-out at its takeout, at its target leverage. Both
  *    at its share of the equity. The building's value is its cost at the
@@ -197,7 +197,16 @@ export function devTeamOf(s: GameState, parcels: ParcelTable | null | undefined,
     returning += Math.max(0, back) * share;
   }
   const deployable = pos.deployable;
-  const moneyCap = E > 0 ? (deployable + returning) / E : Infinity;
+  // NO PRICE, NO HIRING (2026-12-05). With no job anywhere to price a
+  // scheme's equity this read Infinity, and the team was then sized on its
+  // deal flow alone: sites that passed its test whether or not it could fund
+  // them. Seed 550991, months 125-159: Desmond & Partners, $365K raised and
+  // spent on two sites it never built, went from one manager to three to
+  // seven while its account ran from $151K to -$549K on the payroll, and
+  // handed both sites back. A shop that cannot say what a scheme will cost
+  // it does not staff for more schemes than the one manager it has [D: the
+  // floor of P below].
+  const moneyCap = E > 0 ? (deployable + returning) / E : 0;
 
   // The firm's deal flow: sites that passed its own test in the year.
   const since = month - 12;

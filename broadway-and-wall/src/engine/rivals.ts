@@ -1166,6 +1166,7 @@ export function claimJob(
     best.lastBuildM = s.month;
     logFirm(s, best, "build", `Took the site at ${rec.address} and broke ground: ${floors} floors of ${use}`, bbl, projectCost);
     job.cost = projectCost;
+    job.contingency = Math.round(plan.contingency);
     job.site = Math.round(land);
     // Day-one equity is in. Remaining work draws the construction facility —
     // leaving a multi-million equityLeft balance orphaned every claimed job
@@ -5106,7 +5107,7 @@ export function breakGround(
   tagRivalDeed(s, r, "dev", dayOne, bbl);
   s.cityJobs.push({
     bbl, use, sf, floors, startM: s.month, deliverM, mix: prog,
-    firmId: r.id, cost, spent: dayOne,
+    firmId: r.id, cost, spent: dayOne, contingency: Math.round(plan.contingency),
     // the desk's advance plus its interest reserve; the rest of the equity is
     // the firm's, drawn as the work goes in (see claimJob)
     equityLeft: Math.max(0, Math.round(plan.equity) - dayOne), debt: 0,

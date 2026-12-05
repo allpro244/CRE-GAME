@@ -328,13 +328,30 @@ function awardPlayer(s: GameState, d: PlayerJob, f: Contractor, bm: number, reTe
   });
 }
 
-/** A firm's job is priced at its own bid the same way: its budget moves by the hard-cost difference. */
-function awardFirm(j: Job & { cost?: number; spent?: number }, bm: number, idx: number, reTender: boolean, prevBid?: number) {
+/**
+ * A firm's job is priced at its own bid the same way: its budget moves by the
+ * hard-cost difference. AN OVERRUN CALLS ON THE CONTINGENCY FIRST, as the
+ * player's does (awardPlayer) (2026-12-05): the budget a firm broke ground
+ * on already carries its contingency (proforma.ts, inside costTotal), and an
+ * overrun inside it moves nothing. It raised the cost by the whole overrun,
+ * past the equity and the loan sized on the budget, so the excess came due
+ * as a capital call the sponsor had not planned (seed 73303: frames 11% over
+ * their budget orphaned with the facility unspent). A job with no
+ * contingency on record (one begun before this) takes it all, as before.
+ */
+function awardFirm(j: Job & { cost?: number; spent?: number; contingency?: number }, bm: number, idx: number, reTender: boolean, prevBid?: number) {
   if (!(j.cost ?? 0)) return;
   const ref = reTender ? (prevBid ?? idx) : idx;
   if (!Number.isFinite(ref)) return;
   const toFinish = Math.max(0, j.cost! - (j.spent ?? 0));
-  j.cost = Math.round((j.spent ?? 0) + toFinish * (1 + hardShare() * ((1 + bm) / (1 + ref) - 1)));
+  const delta = Math.round(toFinish * hardShare() * ((1 + bm) / (1 + ref) - 1));
+  if (delta > 0) {
+    const fromC = Math.min(Math.max(0, j.contingency ?? 0), delta);
+    if (j.contingency !== undefined) j.contingency -= fromC;
+    j.cost = Math.round(j.cost! + delta - fromC);
+  } else {
+    j.cost = Math.round(j.cost! + delta);
+  }
 }
 
 /** The trades' month as a cause: how booked they are and the index markup. */

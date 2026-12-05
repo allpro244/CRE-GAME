@@ -4742,6 +4742,8 @@ export interface GameState {
     /** The site's price inside `cost` and `spent`, on a job whose budget carries the land it bought (rivals.ts claimJob); the book marks that dirt as the deed (markRival's construction in progress is the rest). */
     site?: number;
     equityLeft?: number;  // their equity still to go in
+    /** The budget's contingency an overrun has not yet called on (contractors.ts awardFirm, as the player's awardPlayer). */
+    contingency?: number;
     debt?: number;        // construction balance, drawn plus capitalised interest
     commitment?: number;  // hard construction-loan ceiling
     /** The firm's cash the last month it could not meet a draw or the interest: the lender lets the job slip only while the sponsor is catching up (rivals.ts `cureOrStop`). Cleared when a draw is met. */

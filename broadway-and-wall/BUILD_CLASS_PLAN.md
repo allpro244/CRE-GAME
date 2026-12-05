@@ -449,20 +449,71 @@ and industrial, employment and floor area within 2%. `conserve` 2 seeds x 300
 months: every dollar reconciled, capex among the categories exercised.
 
 Still open:
-- **The quality bands carry location.** A band's rent swing and its risk
-  premium (`locRiskPremium`) are read on the overall score, which is mostly
-  the address, so they correct the location tables as much as they price
-  quality; a better building moves up a band and inherits that correction.
-  Measured: the office exit cap rises 7.45% → 7.78% from Standard to Trophy
-  on the same lot, and the top retail and flat bands let at 0.5-0.9 of their
-  static premium for years. Needs the swing and the risk read split into a
-  location part and a building part — a design change, not a coefficient.
+- ~~**The quality bands carry location.**~~ Split, §11.
 - **Lenders size on NOI before reserves** (debt.ts `stabViewFor`, the DSCR and
   debt-yield tests); real underwriting is on net cash flow after replacement
   reserves and, for commercial, TI/LC. BANKING.md's lane.
 - **Buyers' growth ignores the building's own ageing.** With the plan now
   carrying the cost of holding condition, the remaining drift is the ceiling
   and competitiveness; small in this model, not yet measured.
+
+## 11. The address and the building, read apart (2026-12-05)
+
+Owner: *"I think a trophy building should have much higher rents than 13%"*
+and *"yes do both"* — split the market's correction into a location part and
+a building part, and make the spec premium each class's own.
+
+**The split.** A comp's rent over its static premium (`nb / idx`) is now
+read as two swings multiplied: the address's (`econ.locBands`, ten bands of
+`locScoreOf` — the demand score, a shop's walk-in draw) and the quality
+band's (`econ.bands`, on `overallScore` as before). Each month the quality
+bands are filtered on the deals with their address's swing taken out, then
+the address bands on what the quality bands leave (one backfitting pass,
+the same Kalman gain as the class read). Each set is re-centred on its own
+evidence, so the level stays the class index's. Flats do the same off the
+blocks' asking survey: `measureFlatBands` now also reports each address
+band's ask over market net of its blocks' quality band (`pxL`). Every
+market rent reads both swings (`swingOf`), and every comp records both, so
+a lease's normalisation matches the rent it was priced at.
+
+The location risk premium (`locRiskPremium`) is read at the address with an
+ordinary building on it (building score 50), not at the building's own
+score: a better building no longer moves itself into another band's risk
+record.
+
+**The spec premium by class** (`SPEC_RENT_SLOPE`, value.ts, sources there),
+Trophy over Standard at one address: office +20%, flats +18%, industrial
++12%, retail +13.5% (unchanged: no source holding the trading area fixed).
+Value under Standard: −15%, −14%, −9.5%, −10.5%.
+
+**Measured** (seed 12007, month 120, `planDevelopment` on the same lots at
+Trophy and Standard; main → this):
+
+| class | exit cap, Trophy − Standard | Trophy NOI over Standard, by demand <40 / 40-55 / 55-70 / 70+ |
+|---|---|---|
+| office | +0.22 / +0.05 / −0.12 / +0.03 → 0.00 everywhere | 18 / 23 / 25 / 18% → 21 / 20 / 19 / 20% |
+| flats | +0.17 everywhere → 0.00 | 12 / 8 / −1 / 24% → 26 / 20 / 11 / 27% |
+| retail | 0.00 → 0.00 | 10 / 6 / 5 / 9% → 11 / 9 / 7 / 6% |
+| industrial | ~0 → 0.00 | 18 / 12 / 6 / 3% → 10 / 7 / 5 / −10% |
+
+The office quality bands now sit at 0.96-1.03 (main 0.69-1.06): what they
+carried was the address, and it is now in the address bands (0.94-1.02).
+Retail's address bands fall with the address (1.19 at band 2 to 0.70 at
+band 8) and its quality bands still fall with score too: where every good
+building sits on a good corner the two cannot be told apart, and the split
+between them is the data's, not a rule's.
+
+Best tier (the firm's choice, most profit): office 70+ Trophy 5 / 19, flats
+70+ Trophy 7 / 19, Value nearly everywhere else in every class — on these
+costs (+21-26% for Trophy) the extra rent pays only at the best addresses.
+
+Still open:
+- **The top industrial quality band lets cheap** (0.80 of its static
+  premium at year 10), so a Trophy shed on a 70+ address scores into it and
+  nets 10% less NOI than a Standard one. That is the band's own leases;
+  whether the shed tenants there are thin or the static premium is too
+  wide for the top of the scale is not yet measured.
+- Retail's spec slope has no location-controlled source.
 
 ## Do not
 

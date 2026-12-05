@@ -2297,9 +2297,29 @@ export const CONDITION_RENT_MULT: Record<Condition, number> = {
  * measured with `pnpm spec-arms`, every dollar of spec then bought 44¢ of
  * value and the cheapest building was always the right one.)
  */
-export function specRentMult(spec = 0.5): number {
-  return 1 + 0.30 * (spec - 0.5);
+export function specRentMult(spec = 0.5, use?: BuiltClass): number {
+  return 1 + (use ? SPEC_RENT_SLOPE[use] : 0.30) * (spec - 0.5);
 }
+/**
+ * ...AND IT IS NOT THE SAME IN EVERY CLASS (2026-12-05). One slope served
+ * all four, so a Trophy (spec 0.95) let for 13.5% over a Standard (0.5) at
+ * the same address whatever it was. The slope is now the class's own, set
+ * so Trophy over Standard at one address matches the class's
+ * location-controlled spread (Trophy over Standard = 0.45 x slope):
+ *  - office 0.44 (+20%): trophy runs 25-40% over Class A in the broker
+ *    surveys (Newmark; Colliers Q2 2024: Sacramento A+ +35%, Manhattan
+ *    post-2000 +33%), much of it address and height; Colliers' Chicago
+ *    trophy high floors run $6-10 over average Class A (13-22%) — about a
+ *    fifth is the building's [S~];
+ *  - flats 0.40 (+18%): Class A over B 28% nationally (RealPage 2024), a
+ *    median 13-22% inside one submarket by supply (RealPage Q3 2024) [S~];
+ *  - industrial 0.27 (+12%): Class A over B 10-15% (RENX 2025 GTA by clear
+ *    height, ~13%; GlobeSt 2018 10%); clear height 32'+ over 24' 15-25% [S~];
+ *  - retail 0.30 (+13.5%), the old slope: a shop's rent is its trading area
+ *    and its draw, and no source holding the trading area fixed was found
+ *    [K: unchanged pending a source].
+ */
+export const SPEC_RENT_SLOPE: Record<BuiltClass, number> = { office: 0.44, multifamily: 0.40, industrial: 0.27, retail: 0.30 };
 
 /**
  * THE FOUR WAYS TO BUILD. The spec number stays 0..1 underneath — saves,
@@ -2419,9 +2439,16 @@ export function overallScore(rec: ParcelRecord, econ: Econ, use?: BuiltClass, co
   const b = ctx && rec.class !== "land" && rec.bldgArea
     ? buildingScoreOf(rec, condIdx, ctx)
     : 50;
-  const dem = cls === "retail" ? retailDemandOf(rec) : rec.demandScore;
-  return Math.max(1, Math.min(100, w * Math.max(0, Math.min(100, dem ?? 50)) + (1 - w) * b));
+  return Math.max(1, Math.min(100, w * locScoreOf(rec, cls) + (1 - w) * b));
 }
+/** The address half of `overallScore`, 0-100: the lot's demand score (a shop's on its walk-in draw). */
+export function locScoreOf(rec: ParcelRecord, use?: BuiltClass): number {
+  const cls = (use ?? rec.class) as BuiltClass;
+  const dem = cls === "retail" ? retailDemandOf(rec) : rec.demandScore;
+  return Math.max(0, Math.min(100, dem ?? 50));
+}
+/** The location band a lot's address sits in (bands.ts `locBands`). */
+export const locBandOf = (rec: ParcelRecord, use?: BuiltClass) => Math.max(0, Math.min(N_BANDS - 1, Math.floor(locScoreOf(rec, use) / 10)));
 /**
  * THE ONE NUMBER, AND WHAT IT IS MADE OF (2026-11-18) — for the listing card.
  * `score` is `overallScore` itself, the number tenants shop on; the parts are
@@ -2510,6 +2537,28 @@ export function scoreRentMult(econ: Econ, use: BuiltClass, score: number): numbe
   const k = bandKernel(score);
   for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (bk.stock[b] > 0 ? 1 : 0); a += x * bk.rent[b]; w += x; }
   return w > 0 ? a / w : 1;
+}
+
+/**
+ * THE MARKET'S SWING ON RENT AT AN ADDRESS, net of the quality bands' (bands.ts,
+ * 2026-12-05): kernel over the location bands with evidence; 1 absent any.
+ * The quality bands are keyed on `overallScore`, which is mostly the address,
+ * so on their own they took up whatever the location table mispriced, and a
+ * building built better moved up a band and paid for it in its neighbours'
+ * mispricing. The address's correction now lives here, and the quality
+ * bands read what is left: the price of the building.
+ */
+export function locSwingOf(econ: Econ, use: BuiltClass, loc: number): number {
+  const lb = econ.locBands?.[use];
+  if (!lb) return 1;
+  let a = 0, w = 0;
+  const k = bandKernel(loc);
+  for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (lb.w[b] > 0 ? 1 : 0); a += x * lb.rent[b]; w += x; }
+  return w > 0 ? a / w : 1;
+}
+/** Both market swings on a building's rent: its address's and its quality's. */
+export function swingOf(econ: Econ, rec: ParcelRecord, use: BuiltClass, score: number): number {
+  return locSwingOf(econ, use, locScoreOf(rec, use)) * scoreRentMult(econ, use, score);
 }
 
 export function buildingGrade(score: number): BuildingGrade {
@@ -2827,8 +2876,8 @@ export function marketRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condit
   // plateRentMult: an office or a shed cares enormously about a big regular
   // floor, a flat does not care at all.
   // ...and each at its own place on that market's quality scale (TENANT_TIERS_PLAN.md).
-  return blendBy(rec, (u) => marketLegRent(rec, econ, u, condIdx))
-    * (condIdx !== undefined ? condMultAt(condIdx) : condMult(condition)) * specRentMult(rec.buildSpec);
+  return blendBy(rec, (u) => marketLegRent(rec, econ, u, condIdx) * specRentMult(rec.buildSpec, u))
+    * (condIdx !== undefined ? condMultAt(condIdx) : condMult(condition));
 }
 
 /**
@@ -2845,7 +2894,7 @@ export function marketRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condit
  * yet in its rent; that is a known gap, not a number made up to close it.
  */
 function marketLegRent(rec: ParcelRecord, econ: Econ, u: BuiltClass, condIdx?: number): number {
-  const leg = (econ.effRentIdx?.[u] ?? econ.rentIdx[u] ?? 0) * plateRentMult(rec, u) * locationRentMult(rec, econ, u) * scoreRentMult(econ, u, overallScore(rec, econ, u, condIdx));
+  const leg = (econ.effRentIdx?.[u] ?? econ.rentIdx[u] ?? 0) * plateRentMult(rec, u) * locationRentMult(rec, econ, u) * swingOf(econ, rec, u, overallScore(rec, econ, u, condIdx));
   return leg;
 }
 
@@ -2854,7 +2903,7 @@ export function useRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition
   // EFFECTIVE, not asking: everything that prices a deal or values an asset
   // reads what deals actually sign at. The Economy page shows both lines.
   return marketLegRent(rec, econ, use, condIdx)
-    * (condIdx !== undefined ? condMultAt(condIdx) : condMult(condition)) * specRentMult(rec.buildSpec);
+    * (condIdx !== undefined ? condMultAt(condIdx) : condMult(condition)) * specRentMult(rec.buildSpec, use);
 }
 
 /**
@@ -4414,7 +4463,17 @@ export function locRiskTable(e: Econ, k: BuiltClass): { prem: number[]; g: numbe
 export function locRiskPremium(e: Econ, rec: ParcelRecord, k: BuiltClass, condIdx?: number): { prem: number; g: number } {
   const t = e.locRisk?.[k];
   if (!t || rec.class === "land" || !(rec.bldgArea > 0)) return { prem: 0, g: 0 };
-  const b = Math.max(0, Math.min(N_BANDS - 1, Math.floor(overallScore(rec, e, k, condIdx) / 10)));
+  // READ AT THE ADDRESS (2026-12-05). The table is measured on the quality
+  // bands, which are mostly the address; reading it at the building's own
+  // score moved a building built better into the next band's record and
+  // charged it that band's swing — a Trophy office on a Standard one's lot
+  // was capped 0.3 points higher for its spec (BUILD_CLASS_PLAN.md §11).
+  // Location risk is the address's: it is read at the address with an
+  // ordinary building on it (`condIdx` no longer moves it).
+  // [K: 50, the middle of the building scale, as overallScore reads a lot with no building clock.]
+  void condIdx;
+  const w = SCORE_LOC_WEIGHT[k] ?? 0.5;
+  const b = Math.max(0, Math.min(N_BANDS - 1, Math.floor((w * locScoreOf(rec, k) + (1 - w) * 50) / 10)));
   return { prem: t.prem[b] ?? 0, g: t.g[b] ?? 0 };
 }
 

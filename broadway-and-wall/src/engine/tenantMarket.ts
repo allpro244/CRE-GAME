@@ -1011,19 +1011,19 @@ export function paidShare(termM: number, freeM: number): number {
  * rent over its building's market rent, times the effective index the month it
  * signed), its building's quality band and the band's swing then, and its feet.
  */
-export interface Comp { m: number; f: number; e: number; b: number; nb: number; sf: number; r?: 1 }
+export interface Comp { m: number; f: number; e: number; b: number; nb: number; sf: number; r?: 1; /** its address's band (`locScoreOf` / 10), for the location swing (bands.ts) */ lb?: number }
 
 /** How far back a signed lease counts as a comp, months. [K: judgement, no source found — no published standard look-back for commercial lease comps was found.] */
 export const COMP_WINDOW_M = 6;
 
 /** Record a commercial lease (the street's, a renewal, or the player's). */
-export function recordLease(e: Econ, k: BuiltClass, m: number, face: number, eff: number, mkt: number, sf: number, band: number, bandRent: number, renewal = false) {
+export function recordLease(e: Econ, k: BuiltClass, m: number, face: number, eff: number, mkt: number, sf: number, band: number, bandRent: number, renewal = false, locBand?: number) {
   if (k === "multifamily" || !(mkt > 0) || !(sf > 0) || !(face > 0) || !(eff > 0)) return;
   const idx = e.effRentIdx?.[k] ?? e.rentIdx?.[k] ?? 0;
   if (!(idx > 0)) return;
   const list = ((e.comps ??= {})[k] ??= []);
   const fx = face / mkt * idx, ex = eff / mkt * idx;
-  list.push({ m, f: +fx.toFixed(4), e: +ex.toFixed(4), b: band, nb: +(ex * Math.max(0.05, bandRent)).toFixed(4), sf: Math.round(sf), ...(renewal ? { r: 1 as const } : {}) });
+  list.push({ m, f: +fx.toFixed(4), e: +ex.toFixed(4), b: band, nb: +(ex * Math.max(0.05, bandRent)).toFixed(4), sf: Math.round(sf), ...(renewal ? { r: 1 as const } : {}), ...(locBand !== undefined ? { lb: locBand } : {}) });
   while (list.length && list[0].m < m - COMP_WINDOW_M) list.shift();
   while (list.length > 600) list.shift();
 }
@@ -1142,13 +1142,16 @@ const RENT_Q = (0.06 * 0.06) / 12;
  * the band had no new lease. Undefined for a band with no deal this month:
  * it keeps its swing. No new parameter — the class read's R and Q.
  */
-export function filteredBandReadOut(e: Econ, k: Comm, m: number, nBands: number, prev: number[]): (number | undefined)[] {
+export function filteredBandReadOut(e: Econ, k: Comm, m: number, nBands: number, prev: number[],
+  opt?: { key?: (c: Comp) => number | undefined; off?: (c: Comp) => number; P?: "bP" | "lP" }): (number | undefined)[] {
+  const key = opt?.key ?? ((c: Comp) => c.b);
+  const off = opt?.off ?? (() => 0);
   const out = new Array<number | undefined>(nBands).fill(undefined);
   const list = e.comps?.[k] ?? [];
   const idx = e.effRentIdx?.[k] ?? 0;
   if (!(idx > 0)) return out;
   const st = ((e.rentFilt ??= {})[k] ??= { P: RENT_Q });
-  const bP = (st.bP ??= new Array(nBands).fill(RENT_Q));
+  const bP = opt?.P === "lP" ? (st.lP ??= new Array(nBands).fill(RENT_Q)) : (st.bP ??= new Array(nBands).fill(RENT_Q));
   let Rv = 1e-4;
   if (list.length > 1) {
     const ys = list.map((c) => Math.log(c.e));
@@ -1157,11 +1160,11 @@ export function filteredBandReadOut(e: Econ, k: Comm, m: number, nBands: number,
   }
   for (let b = 0; b < nBands; b++) {
     bP[b] = (bP[b] ?? RENT_Q) + RENT_Q;
-    let obs = list.filter((c) => c.b === b && c.m === m && !c.r);
-    if (!obs.length) obs = list.filter((c) => c.b === b && c.m === m);
+    let obs = list.filter((c) => key(c) === b && c.m === m && !c.r);
+    if (!obs.length) obs = list.filter((c) => key(c) === b && c.m === m);
     if (!obs.length || !(prev[b] > 0)) continue;
     const n = obs.length;
-    const y = obs.reduce((a, c) => a + Math.log(Math.max(1e-9, c.nb) / idx), 0) / n;
+    const y = obs.reduce((a, c) => a + Math.log(Math.max(1e-9, c.nb) / idx) - off(c), 0) / n;
     const K = bP[b] / (bP[b] + Rv / n);
     bP[b] = (1 - K) * bP[b];
     out[b] = Math.exp(Math.log(prev[b]) + K * (y - Math.log(prev[b])));

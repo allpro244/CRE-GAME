@@ -6091,6 +6091,16 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   const held = s.cityLoans?.[worst.bbl]?.share ?? 1;  // a syndicated row: the desk's own share of the loss
   const worstRow = s.cityLoans?.[worst.bbl] ?? {};    // its default flag, for the record (step 9.08b)
   const owed = dropDeed(s, r, worst.bbl, "handedBack");
+  // THE FRAME GOES WITH THE SITE (2026-12-05). A sponsor that hands back a
+  // site it is building on has lost the collateral the job stands on: work
+  // stops and the receiver takes the frame (orphanCityJob; orphanToTape lists
+  // it once the desk's own listing is gone). The job ran on, and at delivery
+  // jobDelivered handed the finished deed back to the firm for nothing, out
+  // of the hands of whoever had bought the site from the desk (seed 11, the
+  // money audit: Jablonski Construction handed 7 Cortland St back at month
+  // 70 and was given it again at month 77; the register paid its holder from
+  // nobody when the firm sold it on).
+  for (const j of s.cityJobs ?? []) if (j.bbl === worst.bbl && j.firmId === r.id && !j.orphaned) orphanCityJob(s, j);
   logFirm(s, r, "event", `Handed ${worst.rec.address} back to ${desk}`, worst.bbl, owed);
   milestone(s, r, surplus ? `Lost ${worst.rec.address} to foreclosure (${desk})` : `Handed ${worst.rec.address} back to ${desk}`);
 

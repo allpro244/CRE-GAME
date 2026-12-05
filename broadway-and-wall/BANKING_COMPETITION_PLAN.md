@@ -82,8 +82,22 @@ its job). Each removal lowers the mechanism audit's unsourced count.
   a price fall alone widens spreads, which lowers prices. Real desks lend on
   an appraisal (which lags) and on coverage. Put both into `loanEl` so a
   price fall without an income fall cannot run away.
+  **Examined (2026-12-05), not changed:** coverage is already in the loss
+  model (`lossInputs`: the debt constant over the class's cap rate), so a fall
+  in value with the income unchanged LOWERS the loss on a new loan at a given
+  advance; and the desks' drift is credibility-weighted against the national
+  record and capped at inflation (`deskRiskView`), so a local fall cannot be
+  extrapolated into a runaway. No measurement shows the loop running.
 - **The floating quote in the owner's screenshot** priced ~6 points under the
   same desk's fixed paper; the save's curve never shows that gap. Find it.
+  **Found (2026-12-05):** it is the yield curve, not the desks. In the save
+  the ten-year ran 4.3-4.5 points over the short index in 2045-46 (policy
+  ~2%, ten-year 6.4-7.0%); a floater is priced off the short index and a
+  fixed loan off the ten-year with the same funding spread (matched-maturity
+  funds-transfer pricing), so the quotes sit that far apart plus the two
+  products' terms. A 4.5-point term spread is past the steepest US curve on
+  record (~3.8 points, 1992 and 2010): a question for the rates model
+  (market.ts), not for the banks.
 
 ## The PRs, in order
 
@@ -144,8 +158,74 @@ its job). Each removal lowers the mechanism audit's unsourced count.
 5. **Real capacity.** Banks: capital and CRE concentration. Life companies: a
    yearly mortgage allocation off their general account. The conduit: priced
    off the bond market it sells into.
+   **Found (2026-12-05):** most of this is already in the engine. A desk's
+   room is the book its capital carries at its own target ratio less what it
+   holds (`rivalDebt.deskRoom`), and one name's room is the legal lending
+   limit on the WHOLE bank's capital (`nameLimit`: 15% of capital and surplus,
+   12 CFR 32.3; the CRE desk is 27% of a community bank's assets, FDIC
+   Quarterly 2024, so the town's CRE books sit near 245% of whole-bank
+   capital, under the 2006 guidance's 300%). Every shop counts a desk only if
+   it has room for the borrower, so a crunch reaches price as fewer offers and
+   a dearer runner-up. The life companies' allocation is their capital at
+   target: their national general account is not carried, and nothing
+   measured says the town's slice binds before their capital does.
+   **5a done:** a private owner borrows under the firms' rules — its room at a
+   desk is the firms' `nameLimit` on the desk's book (the unsourced
+   $5M-a-price-level floor is gone), and a buying owner takes the cheapest
+   desk that writes the whole note with room for it, else the biggest cheque
+   a desk with room will write (`pickDesk`'s order). Measured below.
 6. **Delete the old machinery**, make `creditIdx` an output, update
    `BANKING.md`.
+   **Done (2026-12-05):** `Lender.chase`, `usual0`, `usualShare` and the
+   share-chasing rule in `priceDesks` are deleted; `liveSpread` is funding +
+   this loan's loss + running cost + capital + rationing. `wonShare` stays as
+   a reading on the bank's page. Why the winner is NOT priced up to the
+   runner-up (a second-price auction): the measured gap between the cheapest
+   writer and the next is 0.7-1.0 points on senior income paper, so second-
+   price would add most of a point to every contested loan; the town's nine
+   desks are not the whole market — a national lender can always write the
+   loan — so the contestable price is cost plus the normal return on
+   capital, which is what each desk asks. `creditIdx` is already an output
+   (0.4 + 0.6 × the desks' capital-weighted appetite, lenders.ts); it still
+   moves quote terms (advance, coverage) as the desks' collective reading,
+   and `pull` (0.8 × (1 − appetite), [K]) is the one rationing dial left —
+   the next candidate for a mechanism (a desk near its capital target pricing
+   its scarce capital), not removed here because nothing yet stands in for
+   it when every desk is short at once. Measured (seed 1001, 30 years,
+   before → after): senior income winners' margin over own cost by five-year
+   period 0.33/0.20/0.15/0.10/0.12/0.04 → 0.28/0.23/0.16/0.08/0.07/0.03 —
+   unchanged within noise, because after step 1 the old margin sat near
+   zero; what is gone is the machinery that could pump it.
+
+## Next: national desks that can never lend again (found 2026-12-05)
+
+Two of the nine desks stop lending for good on the default city (seed 1001):
+
+- **Bowline National Bank dies in month 1.** The first tick resizes every
+  desk's capital to keep its ratio on its NAMED book (lenders.ts, the
+  `namedOnly` block). Bowline's named loans are $5.9M against the $51.7M its
+  opening share sized, so its capital goes $6.2M → $1.0M; the dividend rule
+  then holds it at the floor buffer ($20M × price level × 12% × 1.15 =
+  $1.15M). That carries ~$9.7M of book, and every loan Bowline quotes is
+  $12-15M, so it never has room for one, never earns, and never grows. Book
+  $0 from month 36 to the end.
+- **Meridian (the conduit) fades out from year 16.** It loses the contest on
+  price (fair), its book runs off, its capital is paid down with the book,
+  and the bond-market recap refills only to `book × target` — zero on a
+  zero book. With $0.4M of capital it has room for $10M against a $16M
+  minimum cheque, so when it is competitive again it still cannot write.
+
+Both are the same fault: a national lender's limits are measured against
+its slice of THIS town (capital, and `nameLimit = book × singleNameCap` for
+the non-banks, which is zero on a zero book), so a small slice is an
+absorbing state. In life a money-centre bank, a life company or a conduit
+allocates capital to a market from a national balance sheet when the
+market's loans clear its hurdle. The honest fix is that allocation: a
+national desk's capital (and its single-name room) is drawn from a parent
+when its priced loans earn over its hurdle and it has no room, and returned
+when idle — a mechanism, with the parent's leg on the money audit.
+Rejected: raising the $20M desk floor until a loan fits (a number chosen
+for the outcome, CLAUDE.md fake #1).
 
 ## How we know it works
 

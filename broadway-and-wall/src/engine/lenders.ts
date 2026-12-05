@@ -22,7 +22,6 @@ import { PRODUCTS, underwritingStandards, windowOpen, BANK_CRE_SHARE } from "./d
 import { rng, rrange, RENT_BASE, OPENING_VAC, CAP_BASE, shortIndexOf, windowOfAppetite } from "./market";
 import type { DeskPx, LossClass } from "./pricing";
 import { why } from "./why";
-import { economicCost } from "./pricing";
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export type LenderKind = "bank" | "life" | "conduit" | "fund";
@@ -113,11 +112,8 @@ export interface Lender {
   lossLog?: LossEntry[];
   /** The book by loan type, last month: balance, in default, on watch, count. */
   typeBook?: Partial<Record<LossClass, { bal: number; def: number; watch: number; n: number }>>;
-  /** Its share of the opening book — the market's shape as this town opened (priceDesks). */
-  usual0?: number;
-  /** Its share of the town's new term lending over the last twelve months, and its usual share. */
+  /** Its share of the town's new term lending over the last twelve months (a reading, not a price input). */
   wonShare?: number;
-  usualShare?: number;
   /** This desk's live pricing, as published on econ.deskPx. */
   px?: DeskPx;
   /** The pitch (its price over its sheet) last written to the cause ledger, and that event. */
@@ -139,8 +135,6 @@ export interface Lender {
   netIncomeYr: number;
   /** How much they want to lend right now, 0-1. Everything above decides it. */
   appetite: number;
-  /** Points this desk adds to (or, negative, takes off) its sheet to manage its share of the town's book — see lenderChase. */
-  chase?: number;
   /** It has been reported as having stopped lending (appetite under 0.15), until it lends again. */
   shutNoted?: boolean;
   /** Out of the market entirely, and the month it happened. */
@@ -413,22 +407,6 @@ const BOOK_SHARE: Record<LenderKind | "firstharbor" | "tidewater", number> = {
 export function bookShareOf(name: string, kind: LenderKind): number {
   return BOOK_SHARE_BY_NAME[name] ?? (name === "First Harbor Bank" ? BOOK_SHARE.firstharbor
     : name === "Tidewater Community Bank" ? BOOK_SHARE.tidewater : BOOK_SHARE[kind]);
-}
-
-/**
- * DESKS COMPETE FOR THE BUSINESS (2026-10-14). Every desk quoted its own sheet
- * and the cheapest won the deal, but a desk that kept losing did nothing about
- * it and one that won everything did not notice it was full. A lending desk
- * has an origination budget: behind it, it sharpens its pencil to win the
- * next file; over its normal weight in a market, it widens to slow down. The
- * spread a desk gives away or adds, in points, glides with its share of the
- * town's book against its ordinary share — up to a quarter point sharper,
- * three tenths wider. Shape parameters, stated as such; the direction is the
- * one every origination desk runs on, and it is what compressed spreads in
- * 2005-07 when every desk was behind on volume at once.
- */
-export function lenderChase(s: GameState, name: string): number {
-  return lenderByName(s, name)?.chase ?? 0;
 }
 
 /**
@@ -1564,7 +1542,7 @@ export function tickLenders(s: GameState) {
           capVsTarget: +(cr / Math.max(0.01, target)).toFixed(3), book: Math.round(l.book), delinquent: +l.delinquent.toFixed(4),
           margin: Math.round(nii), losses: Math.round(lossAll), opex: Math.round(opexAll),
           nim: +((l.bookYield ?? 0) - (l.fundCost ?? 0) - (l.panicBps ?? 0)).toFixed(3), panicBps: l.panicBps ?? 0,
-          depositFlowYr: +(l.dep?.flowYr ?? 0).toFixed(3), chase: l.chase ?? 0, dividendsYr: l.divYr ?? 0,
+          depositFlowYr: +(l.dep?.flowYr ?? 0).toFixed(3), dividendsYr: l.divYr ?? 0,
         },
         t: `${l.name} closed at ${(cr / Math.max(0.01, target)).toFixed(2)}x its capital target · since last January: margin ${usdShort(nii)}, losses ${usdShort(lossAll)}, running costs ${usdShort(opexAll)}`
           + ` · ${(l.delinquent * 100).toFixed(1)}% of its book not paying`,
@@ -1993,7 +1971,7 @@ export function deskPricing(s: GameState, l: Lender): DeskPx {
   // liveSpread).
   return {
     fund: +fund.toFixed(3), dFund: +dFund.toFixed(3), el, dEl, cap,
-    opex: LENDING_OPEX_PCT[l.kind] ?? 0, pull: +(0.8 * Math.max(0, 1 - app)).toFixed(3), chase: +(l.chase ?? 0).toFixed(3),
+    opex: LENDING_OPEX_PCT[l.kind] ?? 0, pull: +(0.8 * Math.max(0, 1 - app)).toFixed(3),
   };
 }
 
@@ -2045,120 +2023,23 @@ export function publishOpeningPrices(s: GameState) {
 
 export function priceDesks(s: GameState) {
   const lenders = s.lenders ?? [];
-  if (lenders.some((l) => l.usual0 === undefined) && lenders.every((l) => l.namedOnly)) {
-    const tot = lenders.reduce((a, l) => a + Math.max(0, l.book), 0);
-    for (const l of lenders) l.usual0 = tot > 0 ? +(Math.max(0, l.book) / tot).toFixed(4) : bookShareOf(l.name, l.kind);
-  }
   const live = lenders.filter((l) => l.failedM === undefined);
+  // WHO IS WINNING THE TOWN'S LENDING — a reading for the bank's page and
+  // the cause ledger, no longer a price input. Each desk's price is its own
+  // cost and the normal return on its capital (deskPricing); what it wins it
+  // wins at the contest's price, deal by deal (debt.ts matchedRate). The
+  // desk-wide competitive margin that stood here (`chase`: a desk behind its
+  // share of the opening book priced a quarter-point step under its rivals,
+  // ahead of it a step over, gliding a sixth of the way each month) was a
+  // rule of thumb on [K] steps and thresholds; it pumped (owner's May-2054
+  // save: 1.5-3.5 points on the cheapest money in town) and is deleted
+  // (BANKING_COMPETITION_PLAN.md step 6).
   const won: Record<string, number> = {};
   let tot = 0;
   for (const t of s.loanTape ?? []) for (const [k, v] of Object.entries(t.by)) { won[k] = (won[k] ?? 0) + v; tot += v; }
-  // THE USUAL SHARE is the market's shape as this town opened: each desk's
-  // share of the opening book (set once, when the book became the named
-  // loans). A conduit whose minimum cheque is bigger than most buildings in
-  // town is not "behind" on a share of a market it was never in.
-  const usualOf = (l: Lender) => l.usual0 ?? bookShareOf(l.name, l.kind);
-  const shareSum = live.reduce((a, l) => a + usualOf(l), 0) || 1;
   const px = new Map<Lender, DeskPx>();
   for (const l of lenders) px.set(l, deskPricing(s, l));
-  // WHAT A DESK'S FLAGSHIP INCOME LOAN COSTS IT, over the benchmark the loan
-  // is written on: funding, expected loss, running cost, the return on the
-  // capital it ties up, and its rationing charge. Spreads, not coupons: with
-  // funding matched to the loan (pricing.ts liveSpread) a floater's spread
-  // and a fixed loan's are the same thing measured off different rates, and
-  // comparing coupons would read the yield curve as a rival's margin.
-  const own = (l: Lender) => { const q = px.get(l)!; return economicCost(q, "income") + q.pull; };
-  for (const l of live) {
-    const usual = usualOf(l) / shareSum;
-    l.usualShare = +usual.toFixed(4);
-    l.wonShare = tot > 0 ? +((won[l.name] ?? 0) / tot).toFixed(4) : undefined;
-    // Half a year of the tape before a desk reads a share off it: two
-    // months of a small town's lending is a coin toss, not a market.
-    if (!(tot > 0) || (s.loanTape?.length ?? 0) < 6) continue;
-    // WHERE ITS RIVALS ARE PITCHING IS WHERE THE LOANS ARE BEING WRITTEN
-    // (2026-11-08): each rival's pitch weighted by the term lending it won
-    // over the tape, not by the share it was built to write. Weighted by the
-    // usual share, a desk that had stopped lending still set the benchmark:
-    // Alden Savings, near failure, carried an expected loss of 19 points
-    // (dEl) over its sheet and wrote nothing, but its 19 points went into
-    // every rival's "rivals" at its usual share each month, while its own
-    // pitch held (the in-between branch) and never gave the step back. The
-    // average pitch pumped: every desk's competitive charge went from
-    // 0.0-0.5 to 10-13 points in two years and stayed for twenty — healthy
-    // desks with capital to spare (Pelican Life, $90M; Cordage, $110M)
-    // quoting 16-20% against a 4.5-5% index, cap rates 10.5-13% from year
-    // 37 to 60 (seed 11, 60-year century). A borrower compares the quotes it
-    // can get: a desk that writes nothing is not one of them. Before any
-    // rival has written a loan on the tape, the usual shares stand in.
-    let w = 0, r = 0, wu = 0, ru = 0;
-    for (const o of live) {
-      if (o === l) continue;
-      const p = own(o) + (o.chase ?? 0);
-      const wt = won[o.name] ?? 0;
-      w += wt; r += wt * p;
-      wu += usualOf(o); ru += usualOf(o) * p;
-    }
-    if (!(w > 0)) { w = wu; r = ru; }
-    // THE PRICE A BORROWER CAN WALK TO (2026-12-04): the cheapest rival that
-    // still has capital to write the loan. A desk's margin is limited by the
-    // best other quote, not by the average one (Bertrand with capacity), and
-    // the volume-weighted average let the bridge fund's paper — junior money
-    // at its own loss rate, a quarter of the town's volume — stand in as the
-    // going price of a senior loan. A desk with no headroom cannot take the
-    // borrower, so it does not bound anybody's price.
-    let best = Infinity;
-    for (const o of live) {
-      if (o === l) continue;
-      const room = o.capital / Math.max(0.01, targetCapital(o.name)) - Math.max(0, o.book);
-      if (room > 0) best = Math.min(best, own(o) + (o.chase ?? 0));
-    }
-    const rivals = Number.isFinite(best) ? best : w > 0 ? r / w : 0;
-    const share = (won[l.name] ?? 0) / tot;
-    const behind = share / Math.max(1e-6, usual) - 1;
-    const chase = l.chase ?? 0;
-    // What its capital will still carry, at its own target, against the
-    // year's volume it is short of (or over) its usual share.
-    const headroom = Math.max(0, l.capital / Math.max(0.01, targetCapital(l.name)) - Math.max(0, l.book));
-    const shortVol = Math.max(0, usual - share) * tot;
-    const canFund = shortVol > 0 ? Math.min(1, headroom / shortVol) : 1;
-    const filling = 1 - Math.min(1, headroom / Math.max(1, 0.1 * Math.max(l.book, 20_000_000 * (s.econ.priceLevel ?? 1))));
-    // A DESK WITH IDLE CAPITAL PITCHES FOR THE LOAN (2026-11-12). The hold
-    // branch let a desk at or over its usual share keep any margin forever,
-    // and the desks under it priced a quarter under the rivals' going price —
-    // relative, never anchored to cost — so the level was a fixed point at ANY
-    // height and drifted up: every desk's competitive charge went from 0 to
-    // 1.5-3 points over fifteen years (life companies and the agency arm, the
-    // cheapest money in town, at 2.8-3.0), loan coupons 9-10% against a 4%
-    // index and cap rates 9%+ (seed 31337). Capital earning nothing is what a
-    // lender competes to put out: a desk with headroom undercuts the rivals'
-    // price by the same quarter-point step, scaled by how idle its capital is
-    // (1 - filling), down to its own cost (below). Prices fall to the cost of
-    // the marginal desk that still has room — Bertrand with capacity — and
-    // stop where the cheap desks' capital fills.
-    const idle = 1 - filling;
-    // A desk losing share never answers by raising its price (2026-12-04):
-    // it read "the rivals' price" and moved its own up to just under it, so
-    // the life companies — the cheapest money in town, winning almost none of
-    // the volume — marked their margin up to 3-3.5 points in step with the
-    // others, and the level pumped (owner's May-2054 save: Pelican wins 0-2%
-    // of the tape against a usual 15%, its competitive charge climbing 2.7 to
-    // 3.3 points; coupons 4-8 points over the ten-year from 2037 to 2047).
-    let want = behind < -0.15 ? Math.min(chase, rivals - own(l) - 0.25 * Math.min(1, -behind) * canFund)
-      // a desk writing more than its share with its capital filling widens to
-      // slow its own lending, whatever the cheapest rival asks — that is a
-      // full balance sheet rationing, not a rival's price to sit under
-      : behind > 0.25 ? Math.max(chase, rivals - own(l)) + 0.25 * Math.min(1, behind - 0.25) * filling - 0.25 * idle
-      : idle > 0 ? Math.min(chase, rivals - own(l) - 0.25 * idle)
-      : chase;
-    // ...and never under its own economic cost on its flagship paper: the
-    // margin can go to zero, not below. A desk cutting its price stops
-    // cutting where its own cost is; it is not forced back up to it — that is
-    // the rationing charge's job, once the thin margin has reached its capital.
-    if (want < chase) want = Math.max(want, Math.min(chase, 0));
-    l.chase = +(chase + (want - chase) / 6).toFixed(4);
-    const q = px.get(l)!;
-    q.chase = +l.chase.toFixed(3);
-  }
+  for (const l of live) l.wonShare = tot > 0 ? +((won[l.name] ?? 0) / tot).toFixed(4) : undefined;
   const out: Record<string, DeskPx> = {};
   for (const l of lenders) { l.px = px.get(l)!; out[l.name] = l.px; }
   // THE CAUSE LEDGER: a desk whose price over its sheet has moved a quarter
@@ -2166,16 +2047,16 @@ export function priceDesks(s: GameState) {
   // the threshold; records only.
   for (const l of live) {
     const q = l.px!;
-    const pitch = q.dFund + (q.dEl.income ?? 0) + q.pull + q.chase;
+    const pitch = q.dFund + (q.dEl.income ?? 0) + q.pull;
     if (l.pitchNoted === undefined) { l.pitchNoted = +pitch.toFixed(3); continue; }
     const d = pitch - l.pitchNoted;
     if (Math.abs(d) < 0.25) continue;
-    const parts: [string, number][] = [["its funding", q.dFund], ["its losses", q.dEl.income ?? 0], ["rationing its capital", q.pull], ["pitching for share", q.chase]];
+    const parts: [string, number][] = [["its funding", q.dFund], ["its losses", q.dEl.income ?? 0], ["rationing its capital", q.pull]];
     const top = [...parts].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
     const id = why(s, {
       k: d > 0 ? "bank.widen" : "bank.sharpen", a: "bank", aid: l.id, name: l.name,
-      n: { delta: +d.toFixed(2), fund: q.dFund, loss: q.dEl.income ?? 0, ration: q.pull, compete: q.chase, won: l.wonShare ?? 0, usual: l.usualShare ?? 0 },
-      t: `${l.name} ${d > 0 ? "widens" : "sharpens"} its loan pricing ${Math.abs(d).toFixed(2)} pts · funding ${q.dFund >= 0 ? "+" : ""}${q.dFund.toFixed(2)} · losses ${(q.dEl.income ?? 0) >= 0 ? "+" : ""}${(q.dEl.income ?? 0).toFixed(2)} · rationing +${q.pull.toFixed(2)} · competition ${q.chase >= 0 ? "+" : ""}${q.chase.toFixed(2)}`,
+      n: { delta: +d.toFixed(2), fund: q.dFund, loss: q.dEl.income ?? 0, ration: q.pull, won: l.wonShare ?? 0 },
+      t: `${l.name} ${d > 0 ? "widens" : "sharpens"} its loan pricing ${Math.abs(d).toFixed(2)} pts · funding ${q.dFund >= 0 ? "+" : ""}${q.dFund.toFixed(2)} · losses ${(q.dEl.income ?? 0) >= 0 ? "+" : ""}${(q.dEl.income ?? 0).toFixed(2)} · rationing +${q.pull.toFixed(2)}`,
     }, [Math.abs(q.dEl.income ?? 0) > 0.05 ? l.lossWhy : undefined]);
     s.news.unshift({
       q: s.month, kind: "info", why: id,

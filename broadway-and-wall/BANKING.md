@@ -109,7 +109,7 @@ open list.
 
 ## Pricing — own costs and rivals (2026-10-28)
 
-`liveSpread = sheet + dFund + dEl[class] + pull + chase`, floored at
+`liveSpread = fund + el[class] + opex + cap[class] + pull`, floored at
 `fund + EL + opex` (a desk never lends under its own cost), coupon never under
 0.05%. Published on `econ.deskPx` by `priceDesks` each month:
 
@@ -119,7 +119,20 @@ open list.
 | `el` / `dEl` | expected loss by class (income, construction, land, junior): ⅔ own 36-month loss experience + ⅓ the industry's long-run rate (`PRIOR_EL`: 0.35 / 1.0 / 1.5 / 1.5 %/yr) |
 | `cap` | target capital × risk weight (1.0, HVCRE 1.5) × pre-tax hurdle — shown, constant |
 | `pull` | 0.8 × (1 − appetite): a desk short of capital, margin, deposits or with a long watch list pulls back |
-| `chase` | the competitive pitch: behind its usual share of the town's new term lending (`loanTape`, 12 months) it prices under its rivals, ahead it prices over; ±0.75 guard |
+
+**No competitive margin on the sheet (2026-12-05, BANKING_COMPETITION_PLAN.md).**
+A desk asks its full cost and the normal return on its capital. Every borrower
+(firm, private owner, the player) shops every open sheet in one place
+(`rivalDebt.shopLoan`), and on a loan another desk would also write (the
+whole amount, room for this borrower) the winner is held to just under the
+best other offer, never over its own ask and never under its own economic
+cost (`debt.ts matchedRate`; the player's coupon through `playerRate`, the
+same number on the card and at the closing). The old desk-wide `chase` —
+priced under or over the rivals by the desk's share of the town's lending
+against its share of the opening book — pumped to 1.5-3.5 points on the
+cheapest money in town in the owner's May-2054 save and is deleted. Each
+closing's contest (runner-up gap, margin over cost) is on `s.loanTape[].cmp`;
+`tools/loan-competition.mjs` prints it.
 
 Appetite = capital vs target × margin × watch list × deposit flow. The **credit
 window** (`econ.creditIdx`, same field and scale) is `0.4 + 0.6 ×` the

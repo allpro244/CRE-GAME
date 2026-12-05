@@ -994,7 +994,7 @@ export function sellerTerms(
     const yrs = Math.max(0, ((row.maturityM ?? s.month) - s.month) / 12);
     if (bleed > 0 && yrs > 0) carryCost = rate > 0 ? bleed * (1 - Math.pow(1 + rate, -yrs)) / rate : bleed * yrs;
   }
-  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(s, r, bbl, rec, inUse) + streetSaleCost(inUse, s);
+  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(s, r, bbl, rec, inUse) + streetSaleCost(inUse, s) + redeployCost(s, r, inUse);
   const reserve = round(Math.max(clear, keep));
   // IT LISTS AT ITS OWN NUMBER (step 10.19a): the higher of what clears its
   // loan and what keeping is worth to it. A style's patience (1.02-1.28 x
@@ -1002,6 +1002,32 @@ export function sellerTerms(
   // over a firm's floor is now the negotiation's (negotiation.ts: a rival's
   // bid lifts its walk-away, L* = max(F, O + tick)), as a holder's is [D].
   return { reserve, ask: round(Math.max(reserve, keep)), inUse };
+}
+
+/**
+ * WHAT PUTTING THE MONEY BACK TO WORK COSTS (2026-12-05). Money with no
+ * planned exit (mind.holdYears null: a pension's or insurer's account, an
+ * open-end fund, a REIT, a family, an operator, an occupier, a developer
+ * that holds, offshore money) does not hand a sale's proceeds back to
+ * anyone: it buys again, and the replacement costs it a buyer's closing
+ * (BUY_CLOSING: legal, title, diligence) and the new loan's points at its
+ * own leverage (LOAN_POINTS x mind.ltvTarget) on a building of the same
+ * size. A sale is worth that much less to it than its price net of the
+ * broker, the transfer tax and the revenue, so a long-hold owner does not
+ * sell on a small difference of opinion [D: the round trip; S: Ghent, JFE
+ * 2021 (RCA): direct and core owners hold a median ~12 years; Collett,
+ * Lizieri & Ward 2003: holding periods lengthen with transaction costs].
+ * Money that sells to pay its investors out (a closed-end fund, a
+ * syndicator's deal, a merchant builder) or is winding down (exiting) does
+ * not reinvest, and pays none of it. Measured before (tools/firm-iq.mjs,
+ * three towns, 20 years): private operators sold 62% of their buys inside
+ * three years and listed REITs 42%, each review listing a deed the month the
+ * appraisal ran a few points over its own number plus the sale's costs.
+ */
+export function redeployCost(s: GameState, r: Rival, gross: number): number {
+  const m = mindOf(s, r);
+  if (m.holdYears !== null || exiting(r) || !(gross > 0)) return 0;
+  return gross * (BUY_CLOSING + LOAN_POINTS * Math.max(0, m.ltvTarget));
 }
 
 /**

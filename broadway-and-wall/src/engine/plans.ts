@@ -30,7 +30,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, GameState, Rival, DevUse } from "./types";
 import { START_YEAR, memoCheck } from "./types";
 import { mindOf, planWord, capitalRow, type FirmMind, type PlanKind, type TargetBasis } from "./firmMind";
-import { dealView, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, schemeUpkeep, type DealView, type Underwriting, type Upkeep } from "./propmarket";
+import { dealView, rdAt, bentIndex, BUY_CLOSING, LOAN_POINTS, GROWTH_DECAY, holdValueFor, streetPermRatePct, schemeUpkeep, equityRoom, type DealView, type Underwriting, type Upkeep } from "./propmarket";
 import {
   landReadAsIf,
   resolveRec,
@@ -52,10 +52,10 @@ import {
 } from "./value";
 import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
-import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice } from "./dev";
+import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice, openConstructionDesks } from "./dev";
 import { TI_ASK } from "./leasing";
 import { beliefOf } from "./beliefs";
-import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf } from "./rivals";
+import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf, sponsorShareOf } from "./rivals";
 import type { ProductKey } from "./products";
 
 // ------------------------------------------------------------------ types
@@ -82,6 +82,8 @@ export interface PlanInputs {
   /** A scheme it would build or convert to: use and size, and the margin on value its money needs over the months it is out. */
   scheme?: string;
   margin?: number;
+  /** A scheme's cost past the price, $: the clearing and the building, which the firm funds after it buys (firmLimit's funding test). */
+  build?: number;
 }
 
 export interface PlanValue {
@@ -670,7 +672,7 @@ function locked(s: GameState, bbl: string): boolean {
  * the schedule and waiting its turn in the queue. Null when the scheme is not
  * one this firm builds, or does not pay at its margin.
  */
-function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: ParcelRecord, room?: Room): { site: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number } | null {
+function schemeOnSite(s: GameState, r: Rival, m: FirmMind, rA: number, rec: ParcelRecord, room?: Room): SchemeOnSite | null {
   if (m.build === "none") return null;
   const shared = room?.bbl === rec.bbl ? room : undefined;
   const sc = shared ? (shared.scheme ??= { sc: landRead(rec, s.econ).scheme }).sc : landRead(rec, s.econ).scheme;
@@ -696,7 +698,7 @@ function schemeAt(
   const nonLand = costPsf * gsf * (1 - hardShare() * (1 - m.edge.buildCost));
   const now = mkt / (1 + margin) - nonLand - w.forgone;
   if (!(now > 0)) return null;
-  return { site: w.queue * now / (1 + w.carry), start: now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM };
+  return { site: w.queue * now / (1 + w.carry), start: now / (1 + w.carry), margin, years, use, gsf, noi: w.stabNoi, letM, nonLand };
 }
 /**
  * `site`: the lot's worth to the firm as the land market prices it, waiting
@@ -704,7 +706,7 @@ function schemeAt(
  * scheme started by this firm now, with no queue to wait in — what a builder
  * committing to the lot can pay for it (dev.ts firmDevReview, step 7 PR 7.10).
  */
-type SchemeOnSite = { site: number; start: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number };
+type SchemeOnSite = { site: number; start: number; margin: number; years: number; use: BuiltClass; gsf: number; noi: number; letM: number; /** What building it costs past the ground, on its own crews, $. */ nonLand: number };
 
 /**
  * THE FIRM'S OWN SCHEME ON A LOT (step 7 PR 7.08, read only: nothing acts on
@@ -790,6 +792,7 @@ function buildPlan(s: GameState, r: Rival, m: FirmMind, rec: ParcelRecord, R: Ra
   if (!(value > 0)) return null;
   const inputs = inputsOf(R, m, m.build === "to_sell" ? b.years : null, null, {
     scheme: `${b.use === "multifamily" ? "flats" : b.use}, ${Math.round(b.gsf / 1000)}k sf`, margin: b.margin, capex: demo + (v && v.occ > CLEAR_LET_MAX ? b.site - site : 0), letMonths: b.letM,
+    build: demo + b.nonLand,
     noi: b.noi,
   });
   return { plan: "redevelop", value, label: label("redevelop", s, inputs), inputs };
@@ -1030,6 +1033,41 @@ export function bestPlan(s: GameState, parcels: ParcelTable | undefined, r: Riva
   return planValues(s, parcels, r, rec, view, o)[0] ?? null;
 }
 
+/**
+ * A BUILDER DOES NOT BUY A SITE IT CANNOT BUILD (2026-12-05). A buyer's plan
+ * to clear and build (inputs.build) needs the scheme's equity after the
+ * price: the cost past the ground, less what a construction desk open today
+ * advances on it (dev.ts openConstructionDesks, the best desk's loan-to-cost;
+ * none open, none advanced), at the firm's own share of the equity
+ * (sponsorShareOf, as devTeam.ts prices a scheme's equity). A construction
+ * lender wants that equity in first and proven at the closing; a firm whose
+ * money (propmarket.ts equityRoom: cash, calls and line, less what its
+ * contracts and its year's bills hold) cannot show it has no such plan, and
+ * its number is its next plan's, if its mandate has one [D: the desks' own
+ * advance and the firm's own position; no new constant]. Measured before:
+ * merchant builders bought sites with all they had and then never broke
+ * ground (seed 550991: 22 deeds handed back in 20 years, every one bought,
+ * none built; the account run down on the office until the lender took
+ * them). An owner weighing its own deed is not buying: its plans stand.
+ */
+export function buildEquityOf(s: GameState, r: Rival, build: number): number {
+  if (!(build > 0)) return 0;
+  let ltc = 0;
+  for (const d of openConstructionDesks(s)) ltc = Math.max(ltc, d.cap);
+  return build * (1 - ltc) * sponsorShareOf(s, r);
+}
+function fundablePlan(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, view?: DealView | null, o?: PlanOpts): PlanValue | null {
+  const pv = planValues(s, parcels, r, rec, view, o);
+  if (o?.owner || !parcels) return pv[0] ?? null;
+  let room: number | undefined;
+  for (const p of pv) {
+    if (!((p.inputs.build ?? 0) > 0)) return p;
+    room ??= equityRoom(s, parcels, r, rec.bbl);
+    if (room >= buildEquityOf(s, r, p.inputs.build!)) return p;
+  }
+  return null;
+}
+
 /** A firm's number on a deed: its best plan's value, and the underwriting a bid carries (its debt, its rates). */
 export interface Limit { max: number; uw: Underwriting; plan: PlanValue }
 
@@ -1043,7 +1081,7 @@ export interface Limit { max: number; uw: Underwriting; plan: PlanValue }
  * its mandate has no plan for the deed.
  */
 export function firmLimit(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, view?: DealView | null, o?: PlanOpts): Limit | null {
-  const p = bestPlan(s, parcels, r, rec, view, o);
+  const p = fundablePlan(s, parcels, r, rec, view, o);
   if (!p || !(p.value > 0)) return null;
   const inp = p.inputs;
   const g = inp.growth / 100;

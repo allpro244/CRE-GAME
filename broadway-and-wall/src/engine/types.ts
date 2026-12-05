@@ -5389,6 +5389,8 @@ export interface GameState {
   capTape?: CapPrint[];
   /** What the market paid against the appraisal, by class: each listing's best buyer (or the trade) over the unadjusted appraisal, a year of them (value.ts marketAdj). */
   apprCheck?: Partial<Record<BuiltClass, { m: number; r: number }[]>>;
+  /** The appraisers' opinion by class, carried month to month (value.ts tickApprLag): the appraisal over the raw income figure, and the class index it was struck at. */
+  apprLag?: Partial<Record<BuiltClass, { z: number; i: number }>>;
   /**
    * THE LAND PRINTS (propmarket.ts): every lot whose appraisal rested on the
    * map's texture (no builder or holder bid above it) that sold, was bid on,

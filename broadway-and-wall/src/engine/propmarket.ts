@@ -50,7 +50,7 @@ import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./de
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, withTicketMemo, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
 import { tickDown } from "./negotiation";
-import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
+import { firmLimit, buildEquityOf, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, capitalRow, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
@@ -535,8 +535,9 @@ function roomOf(s: GameState, r: Rival): number {
   return v;
 }
 
-export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: DealView, b: Pick<Bidder, "ltvCap">): number {
-  const avail = equityRoom(s, parcels, r, v.bbl);
+export function affordable(s: GameState, parcels: ParcelTable, r: Rival, v: DealView, b: Pick<Bidder, "ltvCap">, keep = 0): number {
+  // `keep`: equity it must still hold after the closing (a scheme's, plans.ts buildEquityOf)
+  const avail = equityRoom(s, parcels, r, v.bbl) - keep;
   if (!(avail > 0)) return 0;
   const a = Math.min(v.debtA, b.ltvCap);
   const p1 = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
@@ -712,7 +713,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (!lim) continue;
     const { max, uw } = lim;
     const b = { ltvCap: dealLtvCap(s, r) };
-    const afford = affordable(s, parcels, r, view, b);
+    // a site it means to build: the scheme's equity stays in hand past the closing (plans.ts fundablePlan)
+    const afford = affordable(s, parcels, r, view, b, buildEquityOf(s, r, lim.plan.inputs.build ?? 0));
     // A FIRM BIDS ITS OWN NUMBER, OR WHAT IT CAN FUND AT A PRICE THE SELLER
     // TAKES — NEVER ITS BANK BALANCE (owner, 2026-11-27, playtest F7). The bid
     // was min(its shaded number, what it can fund), so a firm whose purse was
@@ -995,7 +997,7 @@ export function sellerTerms(
     const yrs = Math.max(0, ((row.maturityM ?? s.month) - s.month) / 12);
     if (bleed > 0 && yrs > 0) carryCost = rate > 0 ? bleed * (1 - Math.pow(1 + rate, -yrs)) / rate : bleed * yrs;
   }
-  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(s, r, bbl, rec, inUse) + streetSaleCost(inUse, s);
+  const keep = Math.max(0, inUse - carryCost) + gainsTaxOn(s, r, bbl, rec, inUse) + streetSaleCost(inUse, s) + redeployCost(s, r, inUse);
   const reserve = round(Math.max(clear, keep));
   // IT LISTS AT ITS OWN NUMBER (step 10.19a): the higher of what clears its
   // loan and what keeping is worth to it. A style's patience (1.02-1.28 x
@@ -1003,6 +1005,32 @@ export function sellerTerms(
   // over a firm's floor is now the negotiation's (negotiation.ts: a rival's
   // bid lifts its walk-away, L* = max(F, O + tick)), as a holder's is [D].
   return { reserve, ask: round(Math.max(reserve, keep)), inUse };
+}
+
+/**
+ * WHAT PUTTING THE MONEY BACK TO WORK COSTS (2026-12-05). Money with no
+ * planned exit (mind.holdYears null: a pension's or insurer's account, an
+ * open-end fund, a REIT, a family, an operator, an occupier, a developer
+ * that holds, offshore money) does not hand a sale's proceeds back to
+ * anyone: it buys again, and the replacement costs it a buyer's closing
+ * (BUY_CLOSING: legal, title, diligence) and the new loan's points at its
+ * own leverage (LOAN_POINTS x mind.ltvTarget) on a building of the same
+ * size. A sale is worth that much less to it than its price net of the
+ * broker, the transfer tax and the revenue, so a long-hold owner does not
+ * sell on a small difference of opinion [D: the round trip; S: Ghent, JFE
+ * 2021 (RCA): direct and core owners hold a median ~12 years; Collett,
+ * Lizieri & Ward 2003: holding periods lengthen with transaction costs].
+ * Money that sells to pay its investors out (a closed-end fund, a
+ * syndicator's deal, a merchant builder) or is winding down (exiting) does
+ * not reinvest, and pays none of it. Measured before (tools/firm-iq.mjs,
+ * three towns, 20 years): private operators sold 62% of their buys inside
+ * three years and listed REITs 42%, each review listing a deed the month the
+ * appraisal ran a few points over its own number plus the sale's costs.
+ */
+export function redeployCost(s: GameState, r: Rival, gross: number): number {
+  const m = mindOf(s, r);
+  if (m.holdYears !== null || exiting(r) || !(gross > 0)) return 0;
+  return gross * (BUY_CLOSING + LOAN_POINTS * Math.max(0, m.ltvTarget));
 }
 
 /**
@@ -2301,11 +2329,14 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     // a mandate that neither builds the lot nor banks it has no number (plans.ts boxAdmits)
     if (!boxAdmits(s, parcels, r, rec)) continue;
     if (li.tape && tapeLooks.on && !tapeLook(s, parcels, r, li)) continue;
-    const max = landMaxPrice(s, r, rec, shared);
+    // landMaxPrice's number, read with the map so a lot it means to build must
+    // leave it the scheme's equity (plans.ts fundablePlan, buildEquityOf)
+    const lim = rec.lotArea > 0 ? firmLimit(s, parcels, r, rec, undefined, { room: shared }) : null;
+    const max = lim?.max ?? 0;
     if (!(max > 0)) continue;
     const reserve = reserveOf(s, parcels, r);
     const room$ = Math.max(0, roomOf(s, r));
-    const avail = r.cash - contractedEquity(s, parcels, r, rec.bbl) + room$ - reserve;
+    const avail = r.cash - contractedEquity(s, parcels, r, rec.bbl) + room$ - reserve - buildEquityOf(s, r, lim!.plan.inputs.build ?? 0);
     if (!(avail > 0)) continue;
     const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;

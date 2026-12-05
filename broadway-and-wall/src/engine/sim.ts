@@ -1013,7 +1013,7 @@ function tickMonth(
   // tickEcon does not re-roll the century. Reconcile after it so stalled /
   // slipped dates are what the economy settles.
   reconcileSupplyQueue(s, parcels);
-  fundJobs(s);
+  fundJobs(s, parcels);
   reconcileSupplyQueue(s, parcels);
   refreshDevelopmentFeasibility(s, parcels, bbls);
   refreshLandQueue(s, parcels, bbls);

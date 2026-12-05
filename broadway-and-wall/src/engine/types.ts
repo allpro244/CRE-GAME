@@ -3517,6 +3517,23 @@ export interface DeedLedger {
    * Its multiple and IRR are shown; it is never trusted (step 9.14).
    */
   stamp?: 1;
+  /**
+   * THE DEED'S OPERATING LINES, AS RECEIVED (a firm's ledger; rivalLedger.ts
+   * tagLedger): the NOI collected (`ni`, $, after property tax), the months it
+   * was collected in (`nn`), and the capital and leasing spent on it (`ox`,
+   * $), running totals since the ledger opened. What the building actually
+   * paid its owner, unlevered: the post-acquisition review (dealReview.ts)
+   * and the firm-IQ yardstick read them, never a model of the building.
+   */
+  ni?: number;
+  nn?: number;
+  ox?: number;
+  /**
+   * WHAT THE BUYER UNDERWROTE at the closing (dealReview.ts): [month,
+   * first-year NOI after property tax, $/yr, on its own read], the number the
+   * look-back sets the realised year against.
+   */
+  uw?: [number, number];
 }
 
 /**

@@ -56,6 +56,9 @@ export function tagLedger(l: DeedLedger, month: number, key: RivalLedgerKey, amt
   const sign = DEED_SIGN[key];
   if (!sign || !amt || !Number.isFinite(amt)) return;
   if (key === "bought" && amt > 0 && l.from === undefined && !l.stamp) l.from = month;
+  // the operating lines as received, running totals (DeedLedger.ni / nn / ox)
+  if (key === "noi") { l.ni = (l.ni ?? 0) + amt; l.nn = (l.nn ?? 0) + 1; }
+  else if (key === "capex" || key === "leasing") l.ox = (l.ox ?? 0) + amt;
   const m = QUARTERLY[key] ? quarterEnd(month) : month;
   const cf = l.cf;
   const n = cf.length;

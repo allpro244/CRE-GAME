@@ -340,3 +340,59 @@ Each PR merges main first and runs its targeted tests plus the probe.
 - Holder floors reprice every listing every month (valueTo per holder) and may cost start-probe time. A cache for each month is likely needed.
 - Higher sourced floors may cut holder turnover and interact with the rent-collapse investigation. PR4 must be read against the 50-year run before PR5 lands.
 - PR12 changes firm-only seeds by design (the FISHES rivals-stream draw). It must land alone so any drift has a single cause.
+
+## Amendments of 2026-12-05 (firm IQ: negotiation)
+
+Measured with tools/firm-iq.mjs (quick: town, 3 seeds x 20 years) against the
+negotiation test (scorecard 5) and bidding discipline (scorecard 2). Each
+change is a mechanism; none adds a tuned number.
+
+1. **Honest limits, both sides.** A firm's walk-away W is its number and its
+   cheque today (`firmW`), never floored at its opening or its standing
+   offer (the "PR9 convention" is gone). Bids still never fall, but for one
+   reason: the firm's own number fell under the offer it has standing; it then
+   re-trades under its number (`firmMove`; Restatement (Second) of Contracts
+   §42, an offer is revocable until accepted). Approaches and quiet talks
+   re-read W every month, not only at an accept or the horizon. A seller's
+   standing counter under its floor F is withdrawn (`sellerAnswer`); a
+   buyer's record only ranks offers, so the deadline accept also needs
+   price ≥ F (§3.7 said so; the EV test let a deposit carry a price under F).
+   A firm that goes quiet and walks at its horizon records the W it has that
+   day. The firm's own number at the close: 0 of the closings in a 36-month
+   probe were above firmLimit at the price on the state it closed on.
+2. **The market met the ask.** A voluntary listing at its reserve is not
+   withdrawn in a month in which a buyer's offer met it and only settle
+   dropped it for capacity (a pursuit, free to come back).
+3. **The buyer's line ends at its final offer, not at the appraisal**
+   (§3.6 amended). `bidAt` ran from b0 to min(W, ρ_f): every firm's line
+   stopped at the game's appraisal whatever its own number, and at the
+   seller's last month it stood there. Now the line runs to `top`, the
+   posted-price optimum (Riley–Zeckhauser 1983; Myerson 1981, the design's
+   own opening formula) against the firm's read R̂ of the seller's walk-away
+   to it. On a listing R̂ is the seller's word to it today, and never under
+   the best other standing offer O plus a tick (public; the seller's
+   walk-away is max(F, O + δ)); off the tape it is the opening's read (the
+   owner's number less its room; the quiet seller's ask less its record).
+   A firm well over the seller's word reaches it and takes it; one close to
+   it offers under it and the seller's last month decides; against a rival
+   it jumps over the rival's offer by what its surplus makes worth the risk,
+   so a contested price climbs toward the second-highest number instead of a
+   tick a month. Its acceptance (κ test) still reaches W. The player's sale
+   (firmAnswer, quietOffer) uses the same top. Tried first with R̂ = the
+   posted ask less the street's concession record: holders, whose line is
+   flat at their ask, were read as conceding like firm sellers and holder
+   listings sold 45% less often (firm-iq quick, 325 → 178 buys).
+
+Tried and dropped: a seller's breakdown-risk accept before T
+(b − L* ≥ κ_b (A(t+1) − L*), κ_b the street's monthly renewal rate of
+standing offers). Firm-iq quick: firm buys fell 5% more and talks lost with
+a zone rose 53% → 57%; more simultaneous accepts per firm only fed settle's
+capacity drops.
+
+Not changed, and why: the seller's posted line still ends at G = max(L*, ρ),
+so its floor is not readable from two asks (§3.3's choice; ending it at L*
+would hand a patient lone buyer the floor). No winner's-curse markdown of W
+by bidder count: the measured curse is about 0.1% per extra bidder, and a
+Milgrom–Weber correction at VALUATION_SD (6%) would be ten times that; the
+firms' valuation spread in the engine is mostly private (plans, capital), not
+common-value error. Left as an open item.

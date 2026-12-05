@@ -101,6 +101,23 @@ its job). Each removal lowers the mechanism audit's unsourced count.
    (`rivalDebt.pickDesk`, `deskQuotes`) and the private owners
    (`streetLoans`) all call — one rulebook (PARITY_PLAN.md). Reuse the street
    quote memo; quotes are asked ~10,000 times a month.
+   **Done (2026-12-05):** `rivalDebt.ts shopLoan` is the shop: every open
+   sheet's offer to this borrower, its room, whether it writes the whole
+   amount, the best writer and the runner-up from another desk. Firms
+   (`pickDesk`) and private owners (`writeLoan`, the buyer's note, a
+   refinanced balloon) shop there; the player's closing (`debt.ts
+   originate`) records its contest against every other desk's quote to the
+   player (`playerOffers`). Every borrower's choice is unchanged (state hash
+   identical, the contest record aside); the contest record now counts a
+   rival only if it has room for the borrower. Two rules still differ by
+   borrower and are left for step 5 (capacity), where they belong:
+   - **room for one name**: a firm's is `nameLimit(l)` on everything it owes
+     the desk (mortgages, line, construction); a private owner's is
+     `nameLimit(l, max(book, $5M × price level))` on its mortgages only;
+   - **who chooses**: a firm takes the cheapest writer, else the biggest
+     cheque with room; a private owner takes the cheapest that writes the
+     amount whatever its room (`writeLoan`; the buyer's note checks room
+     first). The player picks by hand from the Debt page.
 4. **Runner-up pricing.** The winner's coupon is the runner-up's quote less a
    basis point, floored at its own cost; replaces `chase` in the coupon.
 5. **Real capacity.** Banks: capital and CRE concentration. Life companies: a

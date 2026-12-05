@@ -17,7 +17,7 @@ import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingR
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
 import { OWNER_ROOM } from "./beliefs";
-import { firmLimit } from "./plans";
+import { firmLimit, ownReadOf } from "./plans";
 import { mindOf, deedHeldM, deedEndM } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
 import { buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
@@ -3026,7 +3026,8 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   if (!h || !r || !rec || !today) return null;
   if (r.failedM !== undefined) return { kind: "walk", why: "past-limit" };
   const bk: BuyerBook = {
-    W: Math.max(today.walk, b0), rhoF: ownedHoldingValue(s, parcels, h),
+    // its own read of what the market pays (plans.ts ownReadOf), never your book's mark
+    W: Math.max(today.walk, b0), rhoF: ownReadOf(s, r, rec, bbl, a, h.condition, h.condIdx),
     b0, t0, Tb: chaseEnds(s, r, t0), h: classHazard(s, parcels, rec.class),
   };
   const mv = buyerAnswer(bk, s.month, a);
@@ -3060,10 +3061,14 @@ function quietOffer(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: NonNullable<Holding["sale"]>, room: StreetBid[], value: number,
 ): { top: StreetBid; price: number; cover?: StreetBid; open: number; t0: number } | null {
   const ask = sale.ask, t = s.month, hz = classHazard(s, parcels, rec.class);
-  const Rhat = Math.min(ask, value);
+  void value;
+  const h = s.holdings[rec.bbl];
   const answers = room.map((b) => {
     const t0 = sale.firmT0?.[b.r.id] ?? t;
-    const bk: BuyerBook = { W: b.walk, rhoF: value, b0: Math.min(ask, postedOpening(b.walk, Rhat)), t0, Tb: chaseEnds(s, b.r, t0), h: hz };
+    // each firm's own read of what the market pays (plans.ts ownReadOf), never your book's mark
+    const own = ownReadOf(s, b.r, rec, rec.bbl, ask, h?.condition, h?.condIdx);
+    const rhoF = own > 0 ? own : ask;
+    const bk: BuyerBook = { W: b.walk, rhoF, b0: Math.min(ask, postedOpening(b.walk, Math.min(ask, rhoF))), t0, Tb: chaseEnds(s, b.r, t0), h: hz };
     const mv = buyerAnswer(bk, t, ask);
     return { b, bk, px: mv.kind === "accept" ? ask : mv.kind === "counter" ? mv.price : 0, takes: mv.kind === "accept" };
   }).filter((x) => x.px > 0)

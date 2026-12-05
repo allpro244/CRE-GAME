@@ -19,8 +19,9 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Listing, Negotiation, PartyRef, SellerKind, Talks } from "./types";
 import { logBooks, monthLabel, START_YEAR, cloneState, mleg, rk } from "./types";
-import { resolveRec, marketAppraisal } from "./value";
-import { ownerOf, gradeOf } from "./rivals";
+import { resolveRec } from "./value";
+import { sellerReadOf } from "./plans";
+import { ownerOf } from "./rivals";
 import { describeFirm } from "./firm";
 import { holderOf, coldOnDeed, coldRefuseMsg } from "./owners";
 import { firmSellerKind } from "./ownership";
@@ -361,18 +362,20 @@ function talkOn(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelReco
     id, bbl: li.bbl, via: "listing", buyer: PLAYER, seller: sellerParty(s, parcels, li),
     openedM: s.month, t0: s.month, T: lastMonthOf(s, li), clock: li.clock ?? "listing", A0: li.ask,
     offers: [], state: "open",
-    // its read of what the market pays: the appraisal the deed carries today
-    priv: { F: 0, L: 0, G: 0, rho: Math.round(marketAppraisal(s, rec, li.bbl, gradeOf(s, rec), parcels)) },
+    // its read of what the market pays: the seller's own (readOf), never the appraisal
+    priv: { F: 0, L: 0, G: 0, rho: readOf(s, parcels, li, rec) },
   };
 }
 
 /**
- * THE SELLER'S READ OF MARKET VALUE (ρ) for a listing: the appraisal it
- * stamped at its first review of the street (Listing.read, firmDeals.ts
- * reviewTape), the same for every buyer; before that, the appraisal today.
+ * THE SELLER'S READ OF MARKET VALUE (ρ) for a listing: its own read
+ * (plans.ts sellerReadOf: a firm's own comps and income, a holder's through
+ * its shop), stamped at its first review of the street (Listing.read,
+ * firmDeals.ts reviewTape), the same for every buyer; before that, today's.
+ * Never the appraisal (owner, 2026-12-04).
  */
 function readOf(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord): number {
-  return li.read ?? Math.round(marketAppraisal(s, rec, li.bbl, gradeOf(s, rec), parcels));
+  return li.read ?? Math.round(sellerReadOf(s, parcels, rec, li.bbl, li.ask, li.holder) || li.ask);
 }
 
 /** Store a negotiation and write the Talks the screens read from it (types.ts Talks). Mutates `s`. */

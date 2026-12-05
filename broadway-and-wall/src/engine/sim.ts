@@ -48,7 +48,7 @@ import { tickBeliefs } from "./beliefs";
 import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
-import { forgetPlanViews, repositionWork } from "./plans";
+import { forgetPlanViews, repositionWork, sellerReadOf } from "./plans";
 import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
@@ -324,6 +324,21 @@ export function newGame(
  * reserve the tape holds it to (holderFloor.ts). Buildings only: a lot's
  * value to its holder is the builder's residual the land tape reads.
  */
+/**
+ * A HOLDER ASKS FROM ITS OWN READ (owner, 2026-12-04: sellers' asks from
+ * their own situation, not the appraisal). Its broker's opinion of value
+ * (conveyedValue) decides whether it lists and sizes the floor's tax; the
+ * ask is its own read of what the market pays (plans.ts sellerReadOf: the
+ * income on the roll it has just disclosed, at the cap its survey, its shop's
+ * deals and its own trades say), anchored on what it paid (anchoredAsk: loss
+ * aversion, Genesove & Mayer 2001), never under its reserve. Buildings only.
+ */
+function holderAsk(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Listing): void {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return;
+  const read = sellerReadOf(s, parcels, rec, li.bbl, li.ask, li.holder);
+  if (read > 0) li.ask = Math.max(Math.round(anchoredAsk(s, rec, read) / 1000) * 1000, li.reserve ?? 0);
+}
+
 function holderFloorOn(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, value: number, book?: string[],
   view?: ReturnType<typeof dealView>,
@@ -393,6 +408,7 @@ function listRegisterDeed(
   };
   onSellerClock(s, listing, fl?.dueM);
   if (rec.class !== "land" && rec.bldgArea > 0) stampListing(s, rec, listing);
+  if (!distress) holderAsk(s, parcels, rec, listing);
   s.listings.push(listing);
   // An estate or a partnership selling out hires a shop like any other
   // owner, so its mandate lands on a broker's desk and a buyer the shop
@@ -762,6 +778,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     };
     onSellerClock(s, listing, fl.dueM);
     stampListing(s, rec, listing);
+    holderAsk(s, parcels, rec, listing);
     s.listings.push(listing);
     listed.add(bbl);
     // A shop that knows you rings before the tape prints. Seed-hashed, no draw.
@@ -785,6 +802,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       expiresM: s.month + LISTING_TERM_M, reason: "rebalance",
     };
     stampListing(s, rec, listing);
+    holderAsk(s, parcels, rec, listing);
     s.listings.push(listing);
     listed.add(bbl);
     maybeEarlyLook(s, listing, rec.address);

@@ -16,7 +16,8 @@
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Listing, Negotiation, NegOffer, PartyRef, Rival } from "./types";
 import { mindOf } from "./firmMind";
-import { marketAppraisal, noiYr, resolveRec } from "./value";
+import { landValue, noiYr, resolveRec, marketAppraisal } from "./value";
+import { ownRead, ownReadOf, sellerReadOf } from "./plans";
 import {
   bidAt, buyerAnswer, negId, ownerAnswer, partyKey, postedOpening, sellerAnswer, sellerTarget, sellerWalkAway, standing, tapeHazard, tickDown, tickUp,
   type BuyerBook, type OwnerBid, type SellerBook, type SellerMove, type StandingBid,
@@ -323,9 +324,10 @@ function openApproach(s: GameState, parcels: ParcelTable, adjacency: Adjacency, 
   const ans = ownerAnswersCall(s, parcels, adjacency, rec, held, r, "calls");
   if (ans.refused) { door(); return; }
   const W = walkToday(s, parcels, r, rec, bbl, max, ans.value);
-  const rhoF = marketAppraisal(s, rec, bbl, gradeOf(s, rec), parcels);
-  if (!(W > 0) || !(rhoF > 0)) { door(); return; }
   const ask = ans.ask ?? null;
+  // ITS OWN READ OF WHAT THE MARKET PAYS (plans.ts ownRead), never the appraisal
+  const rhoF = ownReadOf(s, r, rec, bbl, ask ?? ans.value, gradeOf(s, rec));
+  if (!(W > 0) || !(rhoF > 0)) { door(); return; }
   const Tb = Math.min(chaseEnds(s, r, t), t + CLOSE_WINDOW_M - 1);
   // ITS READ OF THE OWNER'S ROOM (step 9.09): the owner's own concessions on
   // the street's record, shrunk to the street's (acquire.ts concessionRead);
@@ -761,14 +763,19 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
         const floor = firm ? shortSaleFloor(s, firm, rec, li.bbl, appr, noiYr(rec, s.econ, gradeOf(s, rec))) : undefined;
         if (floor !== undefined && floor < li.reserve) li.reserve = Math.round(floor / 1000) * 1000;
       }
-      // ρ, the seller's read of what the market pays: struck at its first review, the same for every buyer
-      li.read ??= Math.round(appr > 0 ? appr : li.ask);
+      // ρ, the seller's own read of what the market pays (plans.ts sellerReadOf,
+      // never the appraisal): struck at its first review, the same for every buyer
+      li.read ??= Math.round(sellerReadOf(s, parcels, rec, li.bbl, li.ask, li.holder) || li.ask);
       const rd = building ? bidRound(s, parcels, rec, { ...li, tape: true }) : { ...landBidRound(s, parcels, rec, { ...li, tape: true }), view: null };
       const room: TapeRoom = { li, rec, building, bids: rd.bids, n: rd.n, view: rd.view, F: listingReserve(li), T: lastMonthOf(s, li) };
       rooms.set(li.bbl, room);
-      const rhoF = appr > 0 ? appr : li.read;
       const h = hz(rec.class);
-      for (const b of rd.bids) asks.push({ rm: room, b, rhoF, h });
+      // each firm's own read of what the market pays (plans.ts ownRead), on the room's view
+      const land = building ? 0 : landValue(rec, s.econ);
+      for (const b of rd.bids) {
+        const rhoF = building ? Math.max(landValue(rec, s.econ), ownRead(s, b.r, rec, rd.view)) : land;
+        asks.push({ rm: room, b, rhoF: rhoF > 0 ? rhoF : li.read, h });
+      }
     }
     // each firm keeps the pursuits its team can carry (talkRoom), struck once
     // over the whole tape, so no listing's place in the town's order decides it
@@ -1208,7 +1215,9 @@ export function openQuiet(
   // under what the open tape would fetch (a.F), whatever it would list at
   const A0 = Math.max(a.A0, tickUp(a.F));
   a = { ...a, A0 };
-  const rho = marketAppraisal(s, rec, bbl, gradeOf(s, rec), parcels);
+  // each side's own read of what the market pays (plans.ts ownRead), never the appraisal
+  const rho = ownReadOf(s, r, rec, bbl, a.A0, gradeOf(s, rec));
+  const rhoS = ownReadOf(s, seller, rec, bbl, a.A0, gradeOf(s, rec));
   const W = firmW(a.top);
   if (!(W > 0) || !(rho > 0)) return { kind: "fell" };
   // its read of the seller's floor: the ask less the seller's own concessions on record (step 9.09)
@@ -1218,7 +1227,7 @@ export function openQuiet(
   const mv = firmMove(firmBook({ W, rhoF: rho, b0, t0: t, Tb, T: a.T, h: 0 }), t, a.A0, null, a.T);
   if (mv.kind === "walk" || !(mv.price > 0)) return { kind: "fell" };
   const id = negId(bbl, firmParty(r));
-  const book: SellerBook = { A0: a.A0, t0: t, T: a.T, F: a.F, rho };
+  const book: SellerBook = { A0: a.A0, t0: t, T: a.T, F: a.F, rho: rhoS };
   const ans = sellerAnswer(book, t, [{ id, price: mv.price, pFail: pFail(s, partyKey(firmParty(r))), deposit: Math.round(mv.price * DEPOSIT_PCT) }]);
   const m = ans.moves[0];
   if (m?.kind === "accept") {
@@ -1232,7 +1241,7 @@ export function openQuiet(
     openedM: t, t0: t, T: a.T, clock: "fund", A0: a.A0,
     offers: [{ m: t, by: "buyer", price: mv.price }, { m: t, by: "seller", price: m.price, ...(m.final ? { final: true as const } : {}) }],
     state: "open",
-    priv: { F: a.F, L, G: sellerTarget(L, rho), W, Tb, rho: Math.round(rho), b0 },
+    priv: { F: a.F, L, G: sellerTarget(L, rhoS), W, Tb, rho: Math.round(rho), b0 },
     exit: { reason: a.reason, ...(a.whyId !== undefined ? { whyId: a.whyId } : {}) },
   };
   (s.negs ??= {})[id] = n;
@@ -1278,7 +1287,8 @@ function serviceQuiet(s: GameState, parcels: ParcelTable, n: Negotiation): Accep
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); quietFallsThrough(s, parcels, n); return null; }
   postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
   const price = standing(n, "buyer")!.price;
-  const book: SellerBook = { A0: n.A0, t0: n.t0, T: n.T, F: p.F, rho: p.rho ?? n.A0 };
+  // the seller's own read (openQuiet stored its target G = max(L, its read); p.rho is the buyer's)
+  const book: SellerBook = { A0: n.A0, t0: n.t0, T: n.T, F: p.F, rho: p.G > 0 ? p.G : p.rho ?? n.A0 };
   const ans = sellerAnswer(book, t, [{ id: n.id, price, pFail: pFail(s, partyKey(n.buyer)), deposit: Math.round(price * DEPOSIT_PCT), counter: standing(n, "seller")?.price ?? null }]);
   const m = ans.moves[0];
   if (m?.kind === "accept") {

@@ -50,7 +50,7 @@ import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./de
 import { TI_ASK, renewalRefreshShare } from "./leasing";
 import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, withTicketMemo, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
 import { tickDown } from "./negotiation";
-import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, type Room, type PlanOpts } from "./plans";
+import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, ownRead, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, capitalRow, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
@@ -973,8 +973,12 @@ export function sellerTerms(
   // building no longer covers, what its lender takes instead of foreclosing
   const clear = Math.min(payoff / Math.max(0.5, 1 - sellCost), shortSaleFloor(s, r, rec, bbl, mark, view?.noiPre) ?? Infinity);
   const round = (x: number) => Math.round(Math.max(0, x) / 1000) * 1000;
-  if (why === "duress") return { reserve: 0, ask: round(Math.max(mark, clear)), inUse };
-  if (why === "forced") return { reserve: round(clear), ask: round(Math.max(clear, mark)), inUse };
+  // A SELLER THAT MUST SELL ASKS WHAT IT READS THE MARKET PAYING (plans.ts
+  // ownRead: its own comps and income), never the appraisal; `mark` only
+  // sizes the view (owner, 2026-12-04).
+  const read = view ? Math.max(landValue(rec, s.econ), ownRead(s, r, rec, view)) : mark;
+  if (why === "duress") return { reserve: 0, ask: round(Math.max(read, clear)), inUse };
+  if (why === "forced") return { reserve: round(clear), ask: round(Math.max(clear, read)), inUse };
   // WHAT THE REVENUE WOULD TAKE, WITHOUT TAKING IT (rivals.ts gainsTaxOn).
   // This called `gainsTax`, the half that settles: every quote of a
   // voluntary seller's terms took one building's share off the firm's basis

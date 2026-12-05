@@ -414,3 +414,36 @@ plus a tick) belongs in `sellerAnswer`; the firm-side fix in iq-act (a firm
 that is outbid posts its sealed shaded bid, capped at its number) merges with
 this change (one textual conflict in firmMove/firmOnListing, resolved by
 keeping both: the honest re-trade floor and the outbid branch).
+
+## Amendments of 2026-12-05 (hard to play against: the red team's leaks)
+
+The red team's bots (tools/exploit-bots.mjs, tools/red-team-tape.mjs) read
+per-deal leaks; each is closed by a mechanism, not a constant.
+
+1. **The room, not the class.** buyerAnswer's κ is roomStill when anyone else
+   is in talks (the other firms in the room this month, the player's open
+   talk): each rival read as the firm's own W with spread σ√2, κ = (1−P)^m
+   [D; Riley-Zeckhauser 1983, Bulow-Klemperer 1996]. Alone, the class's tape
+   pace as before. The desk shows which firms have an offer in, not the amount;
+   firms no longer read other buyers' standing offers (finalOffer drops O)
+   [S: NAR Code of Ethics SoP 1-15].
+2. **Offers stand.** repriceListing no longer drops a standing offer or a bid
+   when the new ask passes its walk-away (Restatement (Second) §§36, 42).
+3. **Private deadlines, final offers.** chaseEnds is t0 + 12·left/N (the deals
+   left in the firm's rolling count over its closing rate; rivals.ts
+   yearLeft), clamped to [1, CHASE_M], re-read monthly, private. At its
+   horizon a firm offers `top` (its posted-price optimum), marked final; it
+   takes a seller's final word (the seller's last month) inside W. Past W at
+   its horizon it stands at its final offer instead of walking.
+4. **Stalling has a price.** On the player's sale the firm reads the player's
+   floor from the player's concession record (BuyerBook.seller), so waiting is
+   worth κ·p·(W − b(t+1)); when that is under the surplus of the best tape
+   pursuit it let go for want of a place (Rival.forgone, forgoneOf) it walks
+   ("pursuit").
+5. **Capacity.** Each firm moves in its rooms best-ranked first and says yes
+   only while dealRoom has places; accepts the settle cannot carry, full teams
+   on approaches/quiet sales and at the horizon leave the talk standing; idle
+   talks are dropped worst-first.
+6. **Assemblage.** Any firm holding a lot touching the player's deed whose plan
+   library redevelops prices the block (assemblageGain); the one to whom it is
+   worth most rings, opening at postedOpening(gain, value), walk-away = gain.

@@ -165,12 +165,15 @@ if (process.env.WORKER) {
       // THE FIRM'S OWN NUMBER, on the state it saw: the month's input state (prev)
       const rP = prev.rivals.find((x) => x.id === bR.id);
       const recP = E.resolveRec(P, prev, cp.bbl);
-      let lim = null, n = null, others = [], li = null;
+      let lim = null, n = null, others = [], li = null, read = null;
       if (rP && recP && isBuilt(recP)) {
         li = prev.listings.find((l) => l.bbl === cp.bbl) ?? null;
         // ITS NUMBER AS ITS OWN CLOSING GATE READS IT (rivals.ts hasPlanAt): the deal view at the price,
         // with the listing's disclosed condition
         try { const view = E.dealView(prev, recP, cp.bbl, cp.price, li?.cond, li?.condIdx); lim = view ? E.firmLimit(prev, P, rP, recP, view) : null; } catch { lim = null; }
+        // ITS OWN READ OF WHAT THE MARKET PAYS (plans.ts ownReadOf), where the engine has one: its forecast of
+        // market value, beside its limit (what it would pay itself, at its own required return)
+        if (E.ownReadOf) try { read = E.ownReadOf(prev, rP, recP, cp.bbl, cp.price, li?.cond, li?.condIdx); } catch { read = null; }
         if (li) {
           try {
             const rd = E.bidRound(prev, P, recP, { ...li, tape: true });
@@ -185,7 +188,7 @@ if (process.env.WORKER) {
       const d = {
         m: cp.m, bbl: cp.bbl, cls: cp.cls, firm: bR.id, kind: bk, age, prior: buys[bR.id] ?? 0, comps36,
         px: cp.price, mv: cp.mv ?? null, cap: cp.capRate, capAt: cp.capAt ?? null, sk, dis: !!cp.distress, off: !!cp.offMarket,
-        max: lim ? Math.round(lim.max) : null, uwR: lim ? round(lim.uw.r) : null, uwG: lim ? round(lim.uw.g) : null, uwW: lim ? round(lim.uw.w) : null,
+        max: lim ? Math.round(lim.max) : null, read: read > 0 ? Math.round(read) : null, uwR: lim ? round(lim.uw.r) : null, uwG: lim ? round(lim.uw.g) : null, uwW: lim ? round(lim.uw.w) : null,
         plan: lim?.plan?.plan ?? null, basis: inp?.basis ?? null, tgt: inp ? round(inp.target / 100) : null,
         n, others, ask: li?.ask ?? null, reserve: li?.reserve ?? null, listedM: li?.listedM ?? null,
         reason: li?.reason ?? null, receiver: !!li?.receiverFor,
@@ -493,12 +496,12 @@ say(`Each deed's realised value at purchase (Vr) is its realised NOI and exit di
 say();
 const err = (d, v) => v > 0 && d.Vr > 0 ? Math.log(v / d.Vr) : NaN;
 const roomMed = (d) => d.others?.length ? med(d.others) : NaN;
-const valRow = (rows) => {
-  const eF = rows.map((d) => err(d, d.max)), eH = rows.map((d) => err(d, d.mv)), eP = rows.map((d) => err(d, d.px));
+const valRow = (rows, key = "max") => {
+  const eF = rows.map((d) => err(d, d[key])), eH = rows.map((d) => err(d, d.mv)), eP = rows.map((d) => err(d, d.px));
   return { n: rows.length, biasF: mean(eF), sdF: sd(eF), rmseF: rmse(eF), biasH: mean(eH), sdH: sd(eH), rmseH: rmse(eH), sdP: sd(eP),
     // does the firm's departure from the mark predict the deed's departure from the mark?
-    rho: corr(rows.map((d) => Math.log(d.max / d.mv)), rows.map((d) => Math.log(d.Vr / d.mv))),
-    beta: slope(rows.map((d) => Math.log(d.max / d.mv)), rows.map((d) => Math.log(d.Vr / d.mv))) };
+    rho: corr(rows.map((d) => Math.log(d[key] / d.mv)), rows.map((d) => Math.log(d.Vr / d.mv))),
+    beta: slope(rows.map((d) => Math.log(d[key] / d.mv)), rows.map((d) => Math.log(d.Vr / d.mv))) };
 };
 const vs = scored.filter((d) => d.max > 0);
 say(`| group | n | firm bias | firm sd | firm RMSE | hidden bias | hidden sd | hidden RMSE | price sd | corr(firm−mark, outcome−mark) | slope ± se |`);
@@ -513,6 +516,29 @@ for (const [lab, f] of [[`experience: ≤${expT[0]} prior buys`, (d) => d.prior 
 const lo = valRow(vs.filter((d) => d.prior <= expT[0])), hi = valRow(vs.filter((d) => d.prior > expT[1]));
 say();
 say(`Learning: the firm's error sd over the mark's, least experienced third ${f2(lo.sdF / lo.sdH)}, most experienced third ${f2(hi.sdF / hi.sdH)} (below 1 = the firm forecasts better than the mark; falling = it learns).`);
+// THE FIRM'S OWN READ OF MARKET VALUE (plans.ts ownRead, where the engine has one): its forecast of what the
+// building is worth to the market, as against its limit (max), which is what it would pay itself at its own
+// required return. The predictive test asks the read; the limit also carries the firm's own cost of capital.
+const vr = scored.filter((d) => d.read > 0);
+let rAll = null, rLo = null, rHi = null;
+if (vr.length >= 30) {
+  say();
+  say(`The firm's own read of market value (ownRead: its income on the disclosed roll at its own leasing pace and growth view, capitalised at its own cap read pooled with the comps it has seen), against the same outcomes:`);
+  say();
+  say(`| group | n | read bias | read sd | read RMSE | hidden bias | hidden sd | hidden RMSE | price sd | corr(read−mark, outcome−mark) | slope ± se |`);
+  say(`|---|---|---|---|---|---|---|---|---|---|---|`);
+  const rrow = (label, rows) => { const v = valRow(rows, "read"); say(`| ${label} | ${v.n} | ${f3(v.biasF)} | ${f3(v.sdF)} | ${f3(v.rmseF)} | ${f3(v.biasH)} | ${f3(v.sdH)} | ${f3(v.rmseH)} | ${f3(v.sdP)} | ${f2(v.rho)} | ${f2(v.beta.b)} ± ${f2(v.beta.se)} |`); return v; };
+  rAll = rrow("all firms", vr);
+  for (const [k, rows] of Object.entries(groupBy(vr, (d) => d.kind)).sort(([a], [b]) => kindSort(a, b))) if (rows.length >= 5) rrow(k, rows);
+  const eT = [q(vr.map((d) => d.prior), 1 / 3), q(vr.map((d) => d.prior), 2 / 3)];
+  rLo = rrow(`experience: ≤${eT[0]} prior buys`, vr.filter((d) => d.prior <= eT[0]));
+  rrow(`experience: middle`, vr.filter((d) => d.prior > eT[0] && d.prior <= eT[1]));
+  rHi = rrow(`experience: >${eT[1]} prior buys`, vr.filter((d) => d.prior > eT[1]));
+  rrow("exit by sale only", vr.filter((d) => d.exit.how === "sale"));
+  rrow("held to the end", vr.filter((d) => d.exit.how !== "sale"));
+  say();
+  say(`Read/mark error sd ratio: all ${f2(rAll.sdF / rAll.sdH)} (RMSE ${f2(rAll.rmseF / rAll.rmseH)}); least experienced third ${f2(rLo.sdF / rLo.sdH)}, most experienced third ${f2(rHi.sdF / rHi.sdH)}.`);
+}
 const withRoom = vs.filter((d) => d.others?.length);
 if (withRoom.length >= 5) {
   const eR = withRoom.map((d) => err(d, roomMed(d))), eW = withRoom.map((d) => err(d, d.max));

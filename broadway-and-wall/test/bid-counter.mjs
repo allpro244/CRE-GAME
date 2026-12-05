@@ -18,8 +18,9 @@
 //   4. a bidder who walks drops to the bottom, so index 0 is always live;
 //   5. the single-offer counter closes at the countered number too;
 //   6. one rulebook (step 5 PR9, negotiation.ts): before its horizon a bidder
-//      pushed far over its number does not walk — it takes the number or comes
-//      back on its own line, never under its bid and never over yours; one
+//      pushed far over its number does not walk for being asked (only for a
+//      pursuit it let go for want of a place, 2026-12-05) — it takes the
+//      number or comes back on its own line, never under its bid and never over yours; one
 //      call a month; its line never falls; after a best and final its number
 //      is final.
 //
@@ -41,12 +42,17 @@ const usd = (n) => `$${Math.round(n).toLocaleString()}`;
 function withBidList(seed) {
   let g = E.firstListings(E.newGame(seed, parcels, 60_000_000), parcels, bbls);
   let bbl = null;
-  for (const li of g.listings) {
-    const r = E.resolveRec(parcels, g, li.bbl);
-    if (!r || r.class === "land" || !(r.bldgArea > 0)) continue;
-    const b = E.buyListing(g, parcels, li.bbl, "cash");
-    if (b.err) continue;
-    g = b.s; bbl = li.bbl; break;
+  // owners list on their own read (step 8, holders decide), so the opening
+  // tape can hold no building: buy the first one listed in the first year
+  for (let m = 0; m < 12 && !bbl; m++) {
+    if (m) g = E.advanceMonth(g, parcels, bbls, adjacency);
+    for (const li of g.listings) {
+      const r = E.resolveRec(parcels, g, li.bbl);
+      if (!r || r.class === "land" || !(r.bldgArea > 0)) continue;
+      const b = E.buyListing(g, parcels, li.bbl, "cash");
+      if (b.err) continue;
+      g = b.s; bbl = li.bbl; break;
+    }
   }
   if (!bbl) return null;
   for (let i = 0; i < 3; i++) g = E.advanceMonth(g, parcels, bbls, adjacency);
@@ -195,13 +201,26 @@ check(tested > 0, "found a bidder who came up past the field and a signing to te
     const set = withBidList(seed);
     if (!set) continue;
     let { g, bbl } = set;
-    const b = g.holdings[bbl].sale.bids[0];
-    const px = Math.round(b.price * 1.6);
-    const c = E.counterBid(g, parcels, bbl, 0, px);
-    check(!c.err, `a counter at +60% is answered${c.err ? `: ${c.err}` : ""}`);
-    if (c.err) continue;
-    const me = c.s.holdings[bbl].sale.bids.find((x) => x.name === b.name);
-    check(!me.dropped, `${b.name} does not walk for being asked before its horizon (${c.msg})`);
+    // WHEN WAITING IS WORTH LESS THAN THE PLACE (2026-12-05, negotiation.ts
+    // buyerAnswer): before its horizon a bidder never walks for being asked,
+    // but it may walk for the pursuit it let go for want of a place on its
+    // team (firmDeals.ts forgoneOf) when what waiting is worth is under that.
+    // Each bidder that walks must hold such a pursuit; the first that stays
+    // is the one the rest of the checks follow.
+    let b = null, c = null, me = null, px = 0;
+    for (const [k, bk] of g.holdings[bbl].sale.bids.entries()) {
+      if (bk.dropped) continue;
+      px = Math.round(bk.price * 1.6);
+      const ck = E.counterBid(g, parcels, bbl, k, px);
+      check(!ck.err, `a counter at +60% is answered${ck.err ? `: ${ck.err}` : ""}`);
+      if (ck.err) continue;
+      const mk = ck.s.holdings[bbl].sale.bids.find((x) => x.name === bk.name);
+      const alt = E.forgoneOf(g, g.rivals.find((x) => x.id === bk.firmId));
+      check(!mk.dropped || (alt !== undefined && alt > 0),
+        `${bk.name} does not walk for being asked before its horizon${mk.dropped ? `; it walked for the pursuit it let go (${usd(alt ?? 0)})` : ` (${ck.msg})`}`);
+      if (!mk.dropped) { b = bk; c = ck; me = mk; break; }
+    }
+    if (!b) continue;
     check(me.price >= b.price && me.price <= px, `it takes the number or comes back between its bid and yours (${usd(b.price)} → ${usd(me.price)}, asked ${usd(px)})`);
     const i = c.s.holdings[bbl].sale.bids.findIndex((x) => x.name === b.name);
     const again = E.counterBid(c.s, parcels, bbl, i, px);

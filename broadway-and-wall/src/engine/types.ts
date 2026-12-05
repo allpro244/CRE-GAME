@@ -914,7 +914,7 @@ export interface Holding {
      * room does not re-open it. `atM`/`open`/`counterM` as on a Bid: the
      * firm's line, and your one counter a month (step 5 PR9).
      */
-    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number };
+    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number; /** the other firms bidding when it was made (the broker's count; firmAnswer's room) */ rivals?: number; /** its final offer: the firm's deadline has come (negotiation.ts buyerAnswer) */ final?: boolean; /** an assembler's walk-away: what completing its block is worth to it (actions.ts holdoutAssembler) */ asm?: number };
     /** The month each firm first bid on a quiet listing: the start of its line (step 5 PR9). */
     firmT0?: Record<string, number>;
     /**
@@ -3652,6 +3652,8 @@ export interface Rival {
    * month's tick (ensureTeams) and read as its plan calls for until then.
    */
   team?: { acq: number; N: number; slots: number; L: number; am?: number; sizedM: number };
+  /** the surplus, $, of the best tape pursuit it let go at review month `m` for want of a place (firmDeals.ts forgoneOf). Private. */
+  forgone?: { m: number; v: number };
   /**
    * ITS TEAM'S LOOKS AT THE TAPE (propmarket.ts tapeLook, step 6.25): the
    * month they were planned, the looks used, the listings planned and not yet

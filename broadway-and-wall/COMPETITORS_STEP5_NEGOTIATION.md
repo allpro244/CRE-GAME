@@ -340,3 +340,110 @@ Each PR merges main first and runs its targeted tests plus the probe.
 - Holder floors reprice every listing every month (valueTo per holder) and may cost start-probe time. A cache for each month is likely needed.
 - Higher sourced floors may cut holder turnover and interact with the rent-collapse investigation. PR4 must be read against the 50-year run before PR5 lands.
 - PR12 changes firm-only seeds by design (the FISHES rivals-stream draw). It must land alone so any drift has a single cause.
+
+## Amendments of 2026-12-05 (firm IQ: negotiation)
+
+Measured with tools/firm-iq.mjs (quick: town, 3 seeds x 20 years) against the
+negotiation test (scorecard 5) and bidding discipline (scorecard 2). Each
+change is a mechanism; none adds a tuned number.
+
+1. **Honest limits, both sides.** A firm's walk-away W is its number and its
+   cheque today (`firmW`), never floored at its opening or its standing
+   offer (the "PR9 convention" is gone). Bids still never fall, but for one
+   reason: the firm's own number fell under the offer it has standing; it then
+   re-trades under its number (`firmMove`; Restatement (Second) of Contracts
+   §42, an offer is revocable until accepted). Approaches and quiet talks
+   re-read W every month, not only at an accept or the horizon. A seller's
+   standing counter under its floor F is withdrawn (`sellerAnswer`); a
+   buyer's record only ranks offers, so the deadline accept also needs
+   price ≥ F (§3.7 said so; the EV test let a deposit carry a price under F).
+   A firm that goes quiet and walks at its horizon records the W it has that
+   day. The firm's own number at the close: 0 of the closings in a 36-month
+   probe were above firmLimit at the price on the state it closed on.
+2. **The market met the ask.** A voluntary listing at its reserve is not
+   withdrawn in a month in which a buyer's offer met it and only settle
+   dropped it for capacity (a pursuit, free to come back).
+3. **The buyer's line ends at its final offer, not at the appraisal**
+   (§3.6 amended). `bidAt` ran from b0 to min(W, ρ_f): every firm's line
+   stopped at the game's appraisal whatever its own number, and at the
+   seller's last month it stood there. Now the line runs to `top`, the
+   posted-price optimum (Riley–Zeckhauser 1983; Myerson 1981, the design's
+   own opening formula) against the firm's read R̂ of the seller's walk-away
+   to it. On a listing R̂ is the seller's word to it today, and never under
+   the best other standing offer O plus a tick (public; the seller's
+   walk-away is max(F, O + δ)); off the tape it is the opening's read (the
+   owner's number less its room; the quiet seller's ask less its record).
+   A firm well over the seller's word reaches it and takes it; one close to
+   it offers under it and the seller's last month decides; against a rival
+   it jumps over the rival's offer by what its surplus makes worth the risk,
+   so a contested price climbs toward the second-highest number instead of a
+   tick a month. Its acceptance (κ test) still reaches W. The player's sale
+   (firmAnswer, quietOffer) uses the same top. Tried first with R̂ = the
+   posted ask less the street's concession record: holders, whose line is
+   flat at their ask, were read as conceding like firm sellers and holder
+   listings sold 45% less often (firm-iq quick, 325 → 178 buys).
+
+Tried and dropped: a seller's breakdown-risk accept before T
+(b − L* ≥ κ_b (A(t+1) − L*), κ_b the street's monthly renewal rate of
+standing offers). Firm-iq quick: firm buys fell 5% more and talks lost with
+a zone rose 53% → 57%; more simultaneous accepts per firm only fed settle's
+capacity drops.
+
+Not changed, and why: the seller's posted line still ends at G = max(L*, ρ),
+so its floor is not readable from two asks (§3.3's choice; ending it at L*
+would hand a patient lone buyer the floor). No winner's-curse markdown of W
+by bidder count: the measured curse is about 0.1% per extra bidder, and a
+Milgrom–Weber correction at VALUATION_SD (6%) would be ten times that; the
+firms' valuation spread in the engine is mostly private (plans, capital), not
+common-value error. Left as an open item.
+
+Measured (firm-iq quick, same seeds, iq-base → this change): seller's surplus
+share median 0.35 → 0.58 (holder listings 0.15 → 0.38, fund sales
+0.01 → 0.33); buys over the firm's own number beyond the month's drift
+9.1% → 5.6%; closed outside [F, W] 368 of 1829 → 210 of 1522; shading slope
+on bidder count −0.001 → +0.010; firm buys 2668 → 2513; median PME of buys
+1.020 → 0.995. Still failing: 20% of closes at the buyer's limit, and 56% of
+talks with a zone lost (the largest cause is now walked/pursuit, settle's
+capacity, not the protocol). firm-iq reads closed talks' F and W from the
+month before (closed talks are pruned the same tick), so part of "outside"
+is the instrument.
+
+Open: a crowded room still settles by alternating offers a month at a time.
+Clearing it within the month as an English auction (second-highest number
+plus a tick) belongs in `sellerAnswer`; the firm-side fix in iq-act (a firm
+that is outbid posts its sealed shaded bid, capped at its number) merges with
+this change (one textual conflict in firmMove/firmOnListing, resolved by
+keeping both: the honest re-trade floor and the outbid branch).
+
+## Amendments of 2026-12-05 (hard to play against: the red team's leaks)
+
+The red team's bots (tools/exploit-bots.mjs, tools/red-team-tape.mjs) read
+per-deal leaks; each is closed by a mechanism, not a constant.
+
+1. **The room, not the class.** buyerAnswer's κ is roomStill when anyone else
+   is in talks (the other firms in the room this month, the player's open
+   talk): each rival read as the firm's own W with spread σ√2, κ = (1−P)^m
+   [D; Riley-Zeckhauser 1983, Bulow-Klemperer 1996]. Alone, the class's tape
+   pace as before. The desk shows which firms have an offer in, not the amount;
+   firms no longer read other buyers' standing offers (finalOffer drops O)
+   [S: NAR Code of Ethics SoP 1-15].
+2. **Offers stand.** repriceListing no longer drops a standing offer or a bid
+   when the new ask passes its walk-away (Restatement (Second) §§36, 42).
+3. **Private deadlines, final offers.** chaseEnds is t0 + 12·left/N (the deals
+   left in the firm's rolling count over its closing rate; rivals.ts
+   yearLeft), clamped to [1, CHASE_M], re-read monthly, private. At its
+   horizon a firm offers `top` (its posted-price optimum), marked final; it
+   takes a seller's final word (the seller's last month) inside W. Past W at
+   its horizon it stands at its final offer instead of walking.
+4. **Stalling has a price.** On the player's sale the firm reads the player's
+   floor from the player's concession record (BuyerBook.seller), so waiting is
+   worth κ·p·(W − b(t+1)); when that is under the surplus of the best tape
+   pursuit it let go for want of a place (Rival.forgone, forgoneOf) it walks
+   ("pursuit").
+5. **Capacity.** Each firm moves in its rooms best-ranked first and says yes
+   only while dealRoom has places; accepts the settle cannot carry, full teams
+   on approaches/quiet sales and at the horizon leave the talk standing; idle
+   talks are dropped worst-first.
+6. **Assemblage.** Any firm holding a lot touching the player's deed whose plan
+   library redevelops prices the block (assemblageGain); the one to whom it is
+   worth most rings, opening at postedOpening(gain, value), walk-away = gain.

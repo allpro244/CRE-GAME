@@ -467,7 +467,8 @@ export function sellerNeeds(
   if (last) return { need: tickUp(L), final: true };
   const said = standing(n, "seller")?.price;
   const cap = Math.min(said ?? Infinity, tickUp(Math.max(li.ask, L)));
-  return { need: Math.min(cap, askAt(Math.max(n.A0, L), G, n.t0, n.T, s.month + 1)), final: s.month + 1 >= n.T };
+  // never under its floor: a stale counter under it is withdrawn (negotiation.ts sellerAnswer)
+  return { need: Math.max(tickUp(F), Math.min(cap, askAt(Math.max(n.A0, L), G, n.t0, n.T, s.month + 1))), final: s.month + 1 >= n.T };
 }
 
 export function negotiate(
@@ -538,7 +539,7 @@ export function negotiate(
       return { s: done, msg: `Agreed at ${fmtM(px)}. Fund it to close.` };
     }
     keepNeg(next, n, seller, `${Cap(seller.name)}'s number this month stands at ${fmtM(saidM.price)}.`
-      + (street.length ? ` ${street.length} firm${street.length === 1 ? "" : "s"} in talks; best standing offer ${fmtM(O)}.` : ""));
+      + (street.length ? ` ${street.length} firm${street.length === 1 ? "" : "s"} in talks with offers standing.` : ""));
     return { s: next, msg: `Their number this month stands at ${fmtM(saidM.price)}.` };
   }
   const counter = Math.min(said ?? Infinity, tickUp(Math.max(li.ask, L)));
@@ -599,7 +600,7 @@ export function negotiate(
   keepNeg(next, n, seller, final
     ? `${Cap(seller.name)} counters at ${fmtM(c)}: its final, for its last month on the market.`
     : `${Cap(seller.name)} counters at ${fmtM(c)}. You are ${fmtM(Math.max(0, c - px))} apart; ${left} month${left === 1 ? "" : "s"} left on its listing.`
-      + (street.length ? ` ${street.length} firm${street.length === 1 ? "" : "s"} in talks; best standing offer ${fmtM(O)}.` : ""));
+      + (street.length ? ` ${street.length} firm${street.length === 1 ? "" : "s"} in talks with offers standing.` : ""));
   next.news.unshift({
     q: next.month, kind: "info",
     text: `${rec.address}: you offered ${fmtM(px)}, ${seller.name} came back at ${fmtM(c)}${final ? ", final" : ""}.`,

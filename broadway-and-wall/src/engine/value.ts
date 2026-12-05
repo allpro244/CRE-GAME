@@ -2535,7 +2535,8 @@ export function scoreRentMult(econ: Econ, use: BuiltClass, score: number): numbe
   if (!bk) return 1;
   let a = 0, w = 0;
   const k = bandKernel(score);
-  for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (bk.stock[b] > 0 ? 1 : 0); a += x * bk.rent[b]; w += x; }
+  const r = bk.read ?? bk.rent;
+  for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (bk.stock[b] > 0 ? 1 : 0); a += x * r[b]; w += x; }
   return w > 0 ? a / w : 1;
 }
 
@@ -2553,7 +2554,8 @@ export function locSwingOf(econ: Econ, use: BuiltClass, loc: number): number {
   if (!lb) return 1;
   let a = 0, w = 0;
   const k = bandKernel(loc);
-  for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (lb.w[b] > 0 ? 1 : 0); a += x * lb.rent[b]; w += x; }
+  const r = lb.read ?? lb.rent;
+  for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (lb.w[b] > 0 ? 1 : 0); a += x * r[b]; w += x; }
   return w > 0 ? a / w : 1;
 }
 /** Both market swings on a building's rent: its address's and its quality's. */

@@ -362,6 +362,48 @@ export function tickBands(e: Econ, k: BuiltClass, month?: number) {
   const occW = bk.occ.reduce((a, v, b) => a + (fresh[b] ? v : 0), 0);
   const mean = occW > 0 ? bk.occ.reduce((a, o, b) => a + (fresh[b] ? o * bk!.rent[b] : 0), 0) / occW : 1;
   if (mean > 0) for (let b = 0; b < N_BANDS; b++) if (fresh[b]) bk.rent[b] /= mean;
+
+  // 5. WHAT THE RENTS READ: each swing as far as its evidence goes (believe).
+  const st = k !== "multifamily" ? e.rentFilt?.[k] : undefined;
+  if (st?.bP) bk.read = believe(bk.rent, st.bP, bk.stock); else delete bk.read;
+  const L = e.locBands?.[k];
+  if (L) { if (st?.lP) L.read = believe(L.rent, st.lP, L.w); else delete L.read; }
+}
+
+/**
+ * A SWING IS BELIEVED AS FAR AS ITS EVIDENCE GOES (2026-12-05). A band of
+ * three sheds lets on a deal or two a year, so its filtered swing wanders
+ * with them — measured on seed 12007, industrial's top quality band held
+ * 1.4% of the stock and 15 leases in eight years, drifted to 0.80, and every
+ * shed scoring near it (a new Trophy among them) was priced off that: a
+ * Trophy shed on a top address netted 10% less than a Standard one. The
+ * appraiser with a thin submarket leans on the market (the sales-comparison
+ * grid's reconciliation: weight to the comps by how many and how close).
+ * Here that is Buhlmann-Straub credibility in its empirical-Bayes form,
+ * exactly as the location risk table (value.ts credShrink): each band's log
+ * swing is moved toward the class's mean by Z = VHM / (VHM + P), where P is
+ * the band's own filter variance (how much the filter does not know its
+ * swing, tenantMarket.ts filteredBandReadOut) and VHM how far the bands
+ * really differ — their spread less what their own uncertainty explains
+ * (Buhlmann & Straub 1970; Klugman, Panjer & Willmot, Loss Models ch. 19).
+ * A band thick with deals is believed whole; one with none for years falls
+ * back to the class. The filter keeps its own state: only what is read is
+ * shrunk.
+ */
+function believe(rent: number[], P: number[], w: number[]): number[] {
+  const x = rent.map((r) => Math.log(Math.max(1e-9, r)));
+  let W = 0, mx = 0;
+  for (let b = 0; b < N_BANDS; b++) if (w[b] > 0) { W += w[b]; mx += w[b] * x[b]; }
+  if (!(W > 0)) return [...rent];
+  mx /= W;
+  let disp = 0, noise = 0;
+  for (let b = 0; b < N_BANDS; b++) if (w[b] > 0) { disp += w[b] * (x[b] - mx) ** 2; noise += w[b] * (P[b] ?? 0); }
+  const vhm = (disp - noise) / W;
+  return rent.map((r, b) => {
+    if (!(w[b] > 0)) return r;
+    const z = vhm > 0 ? vhm / (vhm + Math.max(0, P[b] ?? 0)) : 0;
+    return Math.exp(mx + z * (x[b] - mx));
+  });
 }
 
 /**

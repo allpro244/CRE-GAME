@@ -28,8 +28,11 @@ console.log("\nSPECIFICATION → RENT\n");
 
 check(typeof E.specRentMult === "function", "specRentMult is exported");
 check(Math.abs(E.specRentMult(0.5) - 1) < 1e-9, "mid-spec is 1.00× rent");
-check(Math.abs(E.specRentMult(1) - 1.10) < 1e-9, "trophy spec is +10% rent");
-check(Math.abs(E.specRentMult(0) - 0.90) < 1e-9, "budget spec is −10% rent");
+for (const k of ["office", "multifamily", "industrial", "retail"]) {
+  const t = E.specRentMult(0.95, k), v = E.specRentMult(0.15, k);
+  check(t > 1.1 && t < 1.25 && v < 1 && v > 0.8, `${k}: Trophy ${((t - 1) * 100).toFixed(1)}%, Value ${((v - 1) * 100).toFixed(1)}% over Standard`);
+}
+check(E.specRentMult(0.95, "office") > E.specRentMult(0.95, "industrial"), "an office's spec is worth more rent than a shed's");
 
 let rec = null;
 for (const b of bbls) {
@@ -64,7 +67,7 @@ const capCheap = bidYield(cheap);
 const capTrophy = bidYield(trophy);
 
 check(rTrophy > rMid && rMid > rCheap, `rent rises with spec  (${rCheap.toFixed(2)} → ${rMid.toFixed(2)} → ${rTrophy.toFixed(2)})`);
-check(rTrophy / rMid > 1.04 && rTrophy / rMid < 1.10, `trophy vs mid is a Class A/B rent band, not a doubling (${((rTrophy / rMid - 1) * 100).toFixed(1)}%)`);
+check(rTrophy / rMid > 1.04 && rTrophy / rMid < 1.25, `trophy vs mid is a Class A/B rent band, not a doubling (${((rTrophy / rMid - 1) * 100).toFixed(1)}%)`);
 check(costSpread > rentSpread, `cost still moves more than rent  (cost ×${costSpread.toFixed(3)} vs rent ×${rentSpread.toFixed(3)})`);
 check(capTrophy < capCheap && capCheap - capTrophy < 0.5,
   `a bidder's yield on trophy bones is a little tighter (${capTrophy.toFixed(2)} vs ${capCheap.toFixed(2)})`);

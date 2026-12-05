@@ -5,7 +5,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { resolveRec, concentration, industryConcentration, netWorth, buildTier } from "./value";
 import { commercialShare } from "./mix";
-import type { Condition, CreditRecord, Econ, GameState, Holding, Loan, StreetLoan } from "./types";
+import type { Condition, CreditRecord, Econ, GameState, Holding, Loan, LoanCompete, StreetLoan } from "./types";
 import { logBooks, logPrincipal, monthLabel, cloneState, memoCheck } from "./types";
 import { openWorkout, balloonCure } from "./workout";
 import { lenderAppetite, PRIOR_EL, deskPxOf } from "./lenders";
@@ -21,7 +21,7 @@ import { fundCashNeed, fundableNow, coverCashShortfall, sweepLocIdleCash, spenda
 import { sizeAreaScale } from "./cityscale";
 import { money } from "./money";
 import { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn } from "./amortize";
-import { appetiteAdvance, bankRatePct, costFloor, liveSpread, lossClassOf } from "./pricing";
+import { appetiteAdvance, bankRatePct, costFloor, economicCost, liveSpread, lossClassOf } from "./pricing";
 import { CONSTRUCTION_LENDER } from "./types";
 export { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn };
 import { releaseCost, FACILITY_MIN_ASSETS } from "./facility";
@@ -2127,6 +2127,70 @@ function sizeRest(s: GameState, product: LoanProduct, byLtv: number, price: numb
 export const STAB_LTV = 0.65;
 
 
+/**
+ * WHAT THE COMPETITION FOR ONE NEW LOAN LOOKED LIKE (BANKING_COMPETITION_PLAN.md
+ * step 2): the winning quote, the best quote from any OTHER desk that would
+ * write the same amount and has room for it, and the winner's own economic
+ * cost on the loan.
+ * Spreads, not coupons — each over the benchmark its paper is written on — so
+ * a floater beside a fixed loan does not read the yield curve as a margin.
+ * Recorded on `s.loanCompete` by segment; changes nothing.
+ */
+export function noteCompetition(
+  s: GameState, won: { lender: string; product: string; ratePct: number },
+  quotes: { lender: string; product: string; ratePct: number; principal: number; room?: number }[],
+  amount: number, value: number, klass?: string,
+): void {
+  const p = productById(won.product);
+  if (!p || !(amount > 0)) return;
+  const sprOf = (q: { product: string; ratePct: number }) => {
+    const qp = productById(q.product);
+    return q.ratePct - (qp?.floating ? shortIndexOf(s.econ) : s.econ.indexRate);
+  };
+  const cls = lossClassOf(p);
+  const mine = sprOf(won);
+  let best = Infinity;
+  // a rival is in the contest only if it would write the amount and has room
+  // for this borrower (shopLoan's `writes`) — a cheaper desk that is full is
+  // not an offer the borrower could have taken
+  for (const q of quotes) {
+    if (q.lender !== won.lender && q.principal >= amount * 0.98 && !(q.room !== undefined && q.room < amount)) best = Math.min(best, sprOf(q));
+  }
+  const el = value > 0 ? loanEl(s, p, Math.max(0.05, Math.min(1, amount / value)), klass) : undefined;
+  const margin = mine - economicCost(deskPxOf(s, won.lender), cls, el);
+  const book = (s.loanCompete ??= {});
+  const c: LoanCompete = (book[cls] ??= { n: 0, sole: 0, gapSum: 0, marginSum: 0 });
+  c.n++;
+  c.marginSum = +(c.marginSum + margin).toFixed(4);
+  if (Number.isFinite(best)) c.gapSum = +(c.gapSum + (best - mine)).toFixed(4);
+  else c.sole++;
+}
+
+
+
+/**
+ * EVERY OTHER DESK'S OFFER TO YOU ON THIS BUILDING TODAY: the sheets open to
+ * you that lend on what it is (income paper on a building with income, the
+ * land desks on dirt), each quoted at your file as `quote` prices it for the
+ * player. Only what a different desk would write — the contest a closing is
+ * recorded against (noteCompetition).
+ */
+export function playerOffers(
+  s: GameState, chosen: LoanProduct, price: number, noiYr: number,
+  condition?: string, klass?: string, stab?: StabView, guarantor?: Guarantor, spec?: number, appraisal?: number,
+): { lender: string; product: string; ratePct: number; principal: number }[] {
+  const land = !(noiYr > 0);
+  const out: { lender: string; product: string; ratePct: number; principal: number }[] = [];
+  for (const p of PRODUCTS) {
+    if (p.lender === chosen.lender) continue;
+    if ((lossClassOf(p) === "land") !== land) continue;
+    if (!productOpen(s, p) || !windowOpen(s, p) || !conditionOk(p, condition, spec)) continue;
+    const q = quote(s, p, price, noiYr, klass, false, p.bridge ? stab : undefined, condition, guarantor, appraisal);
+    if (q.principal > 0) out.push({ lender: p.lender, product: p.id, ratePct: q.ratePct, principal: q.principal });
+  }
+  return out;
+}
+
 // `lev` scales the loan down from the lender's maximum — the player's dial.
 // Pass the same `stab` the quote screen used — without it, bridge paper sizes
 // on in-place income at close after showing a stabilised takeout on the card.
@@ -2186,6 +2250,11 @@ export function originate(
     originM: s.month,
     origValue: Math.round(price),   // what it appraised for the day the desk signed — the statement's "LTV then"
   };
+  // YOUR LOAN IS IN THE SAME CONTEST AS THE STREET'S (BANKING_COMPETITION_PLAN.md
+  // step 3): what every other desk would have written you today on the same
+  // building, at your file, recorded beside the firms' and the owners' loans.
+  noteCompetition(s, { lender: product.lender, product: product.id, ratePct: qd.ratePct },
+    playerOffers(s, product, price, noiYr, condition, klass, stab, guarantor, spec, appraisal), qd.principal, price, klass);
   bumpLenderRel(s, product.lender, 2);   // a closed loan starts a file
   s.creditRec = noteLoanClosed(s, s.creditRec, product.termM);   // ...and a line on the record (step 9.08b)
   return loanOut;

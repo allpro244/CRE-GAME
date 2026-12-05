@@ -303,11 +303,23 @@ than seen. Not run: the 30-year seed that showed the fade.
    the credibility judgement already read undershoots against 2%. The rule
    now reads the same gap (market.ts). After: 0.79% of months at 4+, 0.35% at
    4.5+ (from 0.49%), worst 7.4; recessions (5.0 a century), inflation (2.15%)
-   and inversion (16%) unchanged. **Not closed:** the rest is a disbelieved
-   bank's 2.5-3-point term premium on top of an expected 1.5-point rebound in
-   policy. Both parts are calibrated (ACM, Kozicki-Tinsley); their sum in a
-   recession is what still runs past the record, and closing it means
-   modelling how the premium and the path co-move, not a cap.
+   and inversion (16%) unchanged.
+   **The rest is not a fault (examined 2026-12-05, `tools/econprobe/curve.mjs`,
+   ~10 s).** The months still past 3.8 come mostly just after a recession
+   (unemployment 7.1%, inflation 2.0%, target 2.2%, credibility ~0.5): a
+   2.9-point premium on a 1.5-point expected rebound, the shape of 1992-93
+   (ACM premium ~2.3-2.6, expected rise ~1.5, spread 3.8). The US record is
+   ONE 65-year draw, so it was compared with every 65-year stretch of the
+   game (1,440 of them): the largest gap in a stretch has a median of 3.61
+   (p25 3.16, p75 4.24, p90 4.77); the US's 3.80 sits at the middle, and 38%
+   of stretches pass it. And the game's curve is CALMER than the real one, not
+   wilder: ten-year monthly change sd 0.19 (US 1962-2026 0.27, since 1985
+   0.24), gap to policy sd 1.01 (1.61 / 1.29), its monthly change sd 0.23
+   (0.48 / 0.26) — FRED GS10, FEDFUNDS. Nothing to remove: no excess noise,
+   no premium-path link the data show the game missing. Capping the 17% of
+   stretches that pass 4.5 would fit the model to a single history, which is
+   the tuning CLAUDE.md forbids. The owner's 2045-46 episode (4.3-4.5) is one
+   of those stretches.
 
 ## How we know it works
 

@@ -60,7 +60,7 @@ import type { Holder } from "./owners";
 import { holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
 import type { DeedUpkeep } from "./ownership";
 import { datedNeeds, holderMind, estateDeathM, holderBasisMonth } from "./holderLife";
-import { deskQuotes, loanBookTouched, syncDebt, streetLoanCost } from "./rivalDebt";
+import { deskQuotes, loanBookTouched, noteCompetition, syncDebt, streetLoanCost } from "./rivalDebt";
 import { bridgeDesk, productById, nameLimit, productSpread, streetPrepayPenalty, noteLoanClosed, noteLoanDefault, noteResolved, DEFAULT_DPD_M } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
@@ -145,6 +145,7 @@ function writeLoan(
   if (!q) return null;
   // never over what the desk writes on the building [D]
   amount = Math.min(amount, q.principal);
+  noteCompetition(s, q, qs, amount, d.v, d.klass === "land" ? undefined : d.klass);
   const p = productById(q.product);
   const termM = q.termM;
   const k = into % Math.max(1, termM);
@@ -757,6 +758,7 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
     const regular = x.balloonM === undefined;
     if (take) {
       if (!full) { mleg(s, `holder:${x.holderId}`, "cash", Math.round((cash[x.holderId] ?? 0) - gap) - (cash[x.holderId] ?? 0), "repay", `bank:${x.lender}`); cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) - gap); x.balance = Math.round(x.balance - gap); }
+      noteCompetition(s, take, qs, x.balance, x.value, x.klass === "land" ? undefined : x.klass);
       const p = productById(take.product);
       x.lender = take.lender; x.product = take.product; x.ratePct = take.ratePct;
       if (x.dflt) noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // a default refinanced away: no loss

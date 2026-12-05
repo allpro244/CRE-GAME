@@ -4987,7 +4987,14 @@ export interface GameState {
    * New term loans each desk wrote, by month, trailing twelve — the share of
    * the town's new lending it is winning (lenders.ts, the competitive part).
    */
-  loanTape?: { m: number; by: Record<string, number> }[];
+  loanTape?: { m: number; by: Record<string, number>; cmp?: Record<string, LoanCompete> }[];
+  /**
+   * THIS MONTH'S CONTESTS FOR NEW LOANS, so far (rivalDebt.ts
+   * noteCompetition): folded into the month's loanTape row when the desks
+   * close their books, then cleared. A record only; nothing prices off it
+   * yet (BANKING_COMPETITION_PLAN.md step 2).
+   */
+  loanCompete?: Record<string, LoanCompete>;
   /** What each competitor did, in order (firmLog.ts). Display only. */
   firmLog?: import("./firmLog").FirmLogEntry[];
   /** Book-weighted appetite of the live desks — the banking system in one number. */
@@ -6456,13 +6463,23 @@ export function firmOverheadAnnual(costIdx: number, gav: number): number {
  * buys you time; the programmes in dev.ts buy you a grade. That is the whole
  * shape of the decision — the plan is the floor, the programme is the choice.
  *
- * [S≠: source disagrees — Fannie Mae Multifamily Selling & Servicing Guide,
- * Part III §105.01: minimum replacement reserve $250 per unit per year,
- * which is 0.125% of a $200,000 apartment, against 0.34% here. That is a
- * floor for apartments only; no all-class reserve rate as a share of value
- * was found.]
+ * SIZED TO WHAT OWNERS SPEND (2026-12-04). It was 0.34%, set to match what
+ * the old automatic plan cost, and on the town's standing stock that came to
+ * 3.0-3.4% of NOI (two seeds, opening). Building improvements on NCREIF
+ * properties run $0.91/sf a year, 12.0% of NOI, with leasing capital (TI and
+ * commissions) another 15.9% on top (He et al., "Economic Fundamentals,
+ * Capital Expenditures and Asset Dispositions", AEA 2018, NCREIF data); all
+ * capex runs 1.2-2.7% of market value by class (NMHC, "Explaining the Puzzle
+ * of High Apartment Returns", NCREIF 1987-2016). 1.2% of value a year puts the
+ * Fund plan on the opening stock at 12.0% (seed 12007) and 10.5% (550991) of
+ * NOI. Every tier's wear multiplier (specWearMult) scales this bill, so cheap
+ * plant was being under-charged in proportion — the main reason a Value box
+ * cost nothing to own (BUILD_CLASS_PLAN.md §10).
+ * [S~: the 12.0% includes discretionary renovation, so with the programmes
+ * on top this is the high end of honest; Fannie Mae's $250/unit/yr
+ * multifamily minimum (~0.125% of value) is a lender floor, not a spend.]
  */
-export const CAP_PLAN_RATE = 0.0034;
+export const CAP_PLAN_RATE = 0.012;
 
 /**
  * THE SERVICE LEVEL, and why it is a decision rather than a chore.
@@ -6976,3 +6993,13 @@ export interface CapRead {
   /** the cause-ledger event for this read */
   why?: number;
 }
+
+/**
+ * One month's contests for new term loans in one segment (income, junior,
+ * land), by count and sums in points a year: how far under the best other
+ * desk's quote the winner was (`gapSum`, over `n - sole` contests with a
+ * rival quote), and what the winner charged over its own economic cost on
+ * that loan (`marginSum`: funding, the loan's loss, running cost, capital).
+ * `sole` counts loans only one desk would write.
+ */
+export interface LoanCompete { n: number; sole: number; gapSum: number; marginSum: number; }

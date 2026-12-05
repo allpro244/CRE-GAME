@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, UseMix } from "./types";
@@ -5188,7 +5188,21 @@ function firmDevReview(
  * income it forgoes while it lets. A firm ranks one site's tiers on it.
  */
 export function tierProfit(p: DevPlan): number {
-  return p.exitYield > 0 ? p.stabNoi / (p.exitYield / 100) - p.basisTotal - (p.leaseUpForgone ?? 0) : -Infinity;
+  return p.exitYield > 0 ? p.stabNoi / (p.exitYield / 100 + reserveGap(p)) - p.basisTotal - (p.leaseUpForgone ?? 0) : -Infinity;
+}
+/**
+ * ...AT WHAT A BUYER PAYS FOR ITS PLANT (2026-12-04). The exit yield is the
+ * cap index's, read off trades of the market spec; a buyer of this building
+ * deducts its own capital plan (propmarket.ts valueTo, `cx`), which runs with
+ * how fast its plant wears (specWearMult). So the scheme is worth its NOI
+ * over the exit yield plus the plan it needs beyond the market spec's —
+ * dearer for a Value box, cheaper for Trophy bones — the same deduction
+ * every bidder makes, read once. Zero at the market spec.
+ */
+export function reserveGap(p: DevPlan): number {
+  const cx = p.upkeep?.cx;
+  if (!(cx !== undefined && cx > 0)) return 0;
+  return cx * (1 - specWearMult(0.5) / specWearMult(p.spec));
 }
 /** Its residual on the lot alone, when the scheme it priced assembles neighbours it will not buy now. */
 function ownSiteOnly(s: GameState, r: Rival, rec: ParcelRecord): number | undefined {

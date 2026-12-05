@@ -1110,7 +1110,10 @@ export function tickLenders(s: GameState) {
   {
     const by: Record<string, number> = {};
     for (const [k, t] of Object.entries(desks)) if (t.orig > 0) by[k] = Math.round(t.orig);
-    s.loanTape = [...(s.loanTape ?? []), { m: s.month - 1, by }].slice(-12);
+    const row: NonNullable<GameState["loanTape"]>[number] = { m: s.month - 1, by };
+    // ...and how contested last month's loans were (rivalDebt.ts noteCompetition)
+    if (s.loanCompete) { row.cmp = s.loanCompete; delete s.loanCompete; }
+    s.loanTape = [...(s.loanTape ?? []), row].slice(-12);
   }
   const e = s.econ;
 
@@ -2096,7 +2099,20 @@ export function priceDesks(s: GameState) {
       wu += usualOf(o); ru += usualOf(o) * p;
     }
     if (!(w > 0)) { w = wu; r = ru; }
-    const rivals = w > 0 ? r / w : 0;
+    // THE PRICE A BORROWER CAN WALK TO (2026-12-04): the cheapest rival that
+    // still has capital to write the loan. A desk's margin is limited by the
+    // best other quote, not by the average one (Bertrand with capacity), and
+    // the volume-weighted average let the bridge fund's paper — junior money
+    // at its own loss rate, a quarter of the town's volume — stand in as the
+    // going price of a senior loan. A desk with no headroom cannot take the
+    // borrower, so it does not bound anybody's price.
+    let best = Infinity;
+    for (const o of live) {
+      if (o === l) continue;
+      const room = o.capital / Math.max(0.01, targetCapital(o.name)) - Math.max(0, o.book);
+      if (room > 0) best = Math.min(best, own(o) + (o.chase ?? 0));
+    }
+    const rivals = Number.isFinite(best) ? best : w > 0 ? r / w : 0;
     const share = (won[l.name] ?? 0) / tot;
     const behind = share / Math.max(1e-6, usual) - 1;
     const chase = l.chase ?? 0;
@@ -2120,8 +2136,18 @@ export function priceDesks(s: GameState) {
     // the marginal desk that still has room — Bertrand with capacity — and
     // stop where the cheap desks' capital fills.
     const idle = 1 - filling;
-    let want = behind < -0.15 ? rivals - own(l) - 0.25 * Math.min(1, -behind) * canFund
-      : behind > 0.25 ? rivals - own(l) + 0.25 * Math.min(1, behind - 0.25) * filling - 0.25 * idle
+    // A desk losing share never answers by raising its price (2026-12-04):
+    // it read "the rivals' price" and moved its own up to just under it, so
+    // the life companies — the cheapest money in town, winning almost none of
+    // the volume — marked their margin up to 3-3.5 points in step with the
+    // others, and the level pumped (owner's May-2054 save: Pelican wins 0-2%
+    // of the tape against a usual 15%, its competitive charge climbing 2.7 to
+    // 3.3 points; coupons 4-8 points over the ten-year from 2037 to 2047).
+    let want = behind < -0.15 ? Math.min(chase, rivals - own(l) - 0.25 * Math.min(1, -behind) * canFund)
+      // a desk writing more than its share with its capital filling widens to
+      // slow its own lending, whatever the cheapest rival asks — that is a
+      // full balance sheet rationing, not a rival's price to sit under
+      : behind > 0.25 ? Math.max(chase, rivals - own(l)) + 0.25 * Math.min(1, behind - 0.25) * filling - 0.25 * idle
       : idle > 0 ? Math.min(chase, rivals - own(l) - 0.25 * idle)
       : chase;
     // ...and never under its own economic cost on its flagship paper: the

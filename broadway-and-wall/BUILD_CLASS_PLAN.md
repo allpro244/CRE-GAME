@@ -420,6 +420,50 @@ reward quality. Leads, in order:
    the submarket's, never the building's.
 4. **Standing stock has no spec**, so the tape only learns from new builds.
 
+### The capital plan, sized to the evidence — built (2026-12-04, second pass)
+
+`CAP_PLAN_RATE` 0.34% → 1.2% of value a year (types.ts, sourced there):
+the Fund plan on the opening stock went from 3.0-3.4% of NOI to 10.5-12.0%,
+against NCREIF building improvements at 12.0% (He et al., AEA 2018). And the
+desk's and firms' profit line (`tierProfit`) now capitalises the plan a
+scheme needs beyond the market spec's (`reserveGap`), the deduction every
+bidder already makes (`valueTo` `cx`).
+
+What a generic bidder pays, relative to Standard (month 48, seed 12007):
+
+| class | Trophy NOI → buyer value | Value NOI → buyer value |
+|---|---|---|
+| office | 1.184 → 1.227 | 0.857 → 0.854 |
+| flats | 1.165 → 1.198 | 0.910 → 0.798 |
+| retail | 1.110 → 1.185 | 0.920 → 0.875 |
+| industrial | 1.106 → 1.143 | 0.918 → 0.897 |
+
+Best tier by location after it: office, demand 70+: Trophy 17 / 21 (was 5),
+55-70: Trophy 3; flats, 70+: Trophy 8 / 21 (was 7). Retail and industrial:
+Value on every lot still.
+
+Paired against main (seeds 12007, 550991, 180 months, tools/baseline.mjs):
+bank charge-offs 0.04% → 0.09% of book a year (both seeds), land p90 −23%,
+land median +9%, industrial rent index +11%, vacancy down in office, flats
+and industrial, employment and floor area within 2%. `conserve` 2 seeds x 300
+months: every dollar reconciled, capex among the categories exercised.
+
+Still open:
+- **The quality bands carry location.** A band's rent swing and its risk
+  premium (`locRiskPremium`) are read on the overall score, which is mostly
+  the address, so they correct the location tables as much as they price
+  quality; a better building moves up a band and inherits that correction.
+  Measured: the office exit cap rises 7.45% → 7.78% from Standard to Trophy
+  on the same lot, and the top retail and flat bands let at 0.5-0.9 of their
+  static premium for years. Needs the swing and the risk read split into a
+  location part and a building part — a design change, not a coefficient.
+- **Lenders size on NOI before reserves** (debt.ts `stabViewFor`, the DSCR and
+  debt-yield tests); real underwriting is on net cash flow after replacement
+  reserves and, for commercial, TI/LC. BANKING.md's lane.
+- **Buyers' growth ignores the building's own ageing.** With the plan now
+  carrying the cost of holding condition, the remaining drift is the ceiling
+  and competitiveness; small in this model, not yet measured.
+
 ## Do not
 
 - Do not shave cheap rents or add a penalty multiplier. The cheap building is

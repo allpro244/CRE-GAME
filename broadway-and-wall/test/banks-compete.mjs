@@ -154,11 +154,23 @@ for (let m = 0; m < 8; m++) g = tick(g);
   // the best quote it QUALIFIES for: a desk without the capital or the
   // single-name room to carry the loan is not writing it, whatever it quotes
   const room = (q) => E.deskRoom(g, g.lenders.find((l) => l.name === q.lender), rival.id) >= amt;
-  const best = qs.find((q) => q.principal >= amt * 0.98 && room(q));
-  const pick = E.pickDesk(g, rival.id, amt, v, noi, { klass: "office", condition: "good" });
-  check(qs.length > 2 && best && pick.lender === best.lender && pick.ratePct <= best.ratePct + 1e-9,
+  // ...compared at what each desk charges THIS firm for THIS loan, not the
+  // sheet's coupon at the most it writes: a borrower taking less than a
+  // desk's most pays for the risk it takes (debt.ts streetRateAt) and its
+  // credit record comes off (relDiscountAt). Ranking by the sheet coupon made
+  // this check fail whenever a desk that is dearer at its maximum is cheaper
+  // at the firm's amount (seed 4242 month 8 after the margin fix, 2026-12-05:
+  // Ashford 5.91 at its most, 5.29 at the firm's $2M; Pelican 5.80).
+  const toFirm = (q) => {
+    const take = Math.min(amt, q.principal);
+    const r = take < q.principal * 0.995 ? Math.min(q.ratePct, E.streetRateAt(g, E.productById(q.product), take / v, "office")) : q.ratePct;
+    return Math.max(0.05, r - E.relDiscountAt(g, E.productById(q.product), rival.creditRec));
+  };
+  const best = qs.filter((q) => q.principal >= amt * 0.98 && room(q)).sort((a, b) => toFirm(a) - toFirm(b))[0];
+  const pick = E.pickDesk(g, rival.id, amt, v, noi, { klass: "office", condition: "good", credit: rival.creditRec });
+  check(qs.length > 2 && best && pick.lender === best.lender && Math.abs(pick.ratePct - toFirm(best)) < 1e-9,
     `a firm's mortgage goes to the cheapest desk with room to write it: ${pick.lender} at ${pick.ratePct.toFixed(2)}% `
-    + `(quotes: ${qs.slice(0, 5).map((q) => `${q.lender.split(" ")[0]} ${q.ratePct.toFixed(2)}${room(q) ? "" : " full"}`).join(", ")})`);
+    + `(to this firm: ${qs.slice(0, 5).map((q) => `${q.lender.split(" ")[0]} ${toFirm(q).toFixed(2)}${room(q) ? "" : " full"}`).join(", ")})`);
 
   // a private owner's balloon: refinanced at the best quote in town
   const s2 = clone(g);

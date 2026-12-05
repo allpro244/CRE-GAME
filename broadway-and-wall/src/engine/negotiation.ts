@@ -333,8 +333,32 @@ export interface BuyerBook {
    * surplus. Its acceptance still reaches up to W (buyerAnswer).
    */
   top?: number;
-  /** the monthly hazard that the deed is gone (tapeHazard) */
+  /** the monthly hazard that the deed is gone (tapeHazard): the class's pace, read when nobody else is in the room */
   h: number;
+  /**
+   * THE ROOM (2026-12-05): how many other buyers are in talks on the deed this
+   * month — the count the broker gives every bidder (the desk's "firms in
+   * talks", the player's talk counted), never their numbers. With a rival in
+   * the room the chance the deed is still there next month is the chance
+   * none of them takes the ask first (roomStill), not the class's pace.
+   */
+  rivals?: number;
+  /**
+   * ITS READ OF THE SELLER'S FLOOR (R̂, with the read's spread σ): with it,
+   * waiting is worth only the chance the seller takes its next bid (a seller
+   * who stands still is read as standing near its floor). Without it the
+   * seller's line is public (a listing's) and the read is not needed.
+   */
+  seller?: { Rhat: number; sigma: number };
+  /**
+   * THE PLACE'S OTHER USE (2026-12-05): the surplus, $, of the best pursuit
+   * the firm let go this month for want of a place on its team (its own
+   * pipeline). A talk whose expected gain from waiting is under it is worth
+   * less than the place it holds, and the firm walks for the pursuit.
+   */
+  alt?: number;
+  /** the seller's word is final (its own deadline): a credible floor, so a final offer under it only loses the deed */
+  final?: boolean;
 }
 
 /**
@@ -362,24 +386,72 @@ export function bidAt(bk: Pick<BuyerBook, "W" | "b0" | "t0" | "Tb" | "top">, t: 
 /** κ = e^{-h}: the chance the deed is still there next month. */
 export const stillThere = (h: number): number => Math.exp(-Math.max(0, h));
 
+/**
+ * κ IN A ROOM WITH m OTHER BUYERS against an ask a: the chance none of them
+ * takes it before next month. A buyer whose number clears a posted ask with
+ * rivals present takes it (Riley & Zeckhauser 1983: haggling pays only
+ * against a seller with no other buyer; Bulow & Klemperer 1996: one more
+ * bidder is worth more to a seller than any bargaining skill), so a rival
+ * takes the ask when its own number reaches it. The firm reads each rival's
+ * number as its own W with the spread of two independent valuations,
+ * σ√2 (VALUATION_SD each: the rival's error and its own) [D]:
+ * P(a rival's number ≥ a) = Φ(ln(W/a) / σ√2), and κ = (1 − P)^m.
+ */
+export function roomStill(W: number, a: number, m: number, sigma: number = VALUATION_SD): number {
+  if (!(m > 0)) return 1;
+  if (!(W > 0) || !(a > 0)) return 1;
+  const p = normCdf(Math.log(W / a) / (sigma * Math.SQRT2));
+  return Math.pow(1 - p, m);
+}
+
+/** κ for a book against an ask a: the room's own competition when there is any, else the class's tape pace. */
+export const keptFor = (bk: Pick<BuyerBook, "W" | "h" | "rivals">, a: number): number =>
+  bk.rivals && bk.rivals > 0 ? roomStill(bk.W, a, bk.rivals) : stillThere(bk.h);
+
 export type BuyerMove =
   | { kind: "accept"; price: number }
-  | { kind: "counter"; price: number }
+  | { kind: "counter"; price: number; final?: boolean }
   | { kind: "walk"; why: "past-limit" | "pursuit" };
 
 /**
  * THE FIRM'S ANSWER TO AN ASK a IN MONTH t. Accept when the ask is inside
- * its next bid, or when the surplus of taking it now is at least the surplus
- * of bidding b(t+1) next month times the chance the deed is still there:
- * W - a >= κ (W - b(t+1)). At its horizon it takes anything up to W and
- * walks past it. Before that it walks only for a named reason: a pursuit
- * with more surplus needs the same cash (`pursuit`, the caller's mechanism).
+ * its next bid, or when the surplus of taking it now is at least what
+ * waiting a month is worth: W - a >= κ p (W - b(t+1)), κ the chance the
+ * deed is still there next month (keptFor: the room's rivals, else the
+ * class's pace) and p the chance the seller takes b(t+1) then (its read of
+ * the seller's floor, when it holds one; 1 on a public line).
+ *
+ * WHEN WAITING IS WORTH LESS THAN THE PLACE (2026-12-05): a talk holds a
+ * place on the firm's team; when what waiting is worth, κ p (W - b(t+1)), is
+ * under the surplus of the pursuit it let go for want of that place
+ * (`alt`), it walks for that pursuit. Countering is not free to a seller
+ * whose buyer has somewhere better to be.
+ *
+ * AT ITS HORIZON IT MAKES ITS FINAL OFFER, NOT ITS LIMIT (2026-12-05): its
+ * deadline is its own and private, and on it the firm does not concede to
+ * W — that would hand a seller who reads the deadline the whole surplus
+ * (Raiffa 1982: a known deadline is the other side's lever; Roth, Murnighan
+ * & Schoumaker 1988: agreements bunch at the deadline, and so do
+ * disagreements). It takes an ask inside its final offer (`top`), or a
+ * seller's final word inside W (the seller's own deadline: its word is its
+ * floor, and refusing it only loses the deed); otherwise it stands at its
+ * final offer, marked final. Past W it walks.
  */
 export function buyerAnswer(bk: BuyerBook, t: number, a: number, pursuit?: boolean): BuyerMove {
   if (pursuit) return { kind: "walk", why: "pursuit" };
-  if (t >= bk.Tb) return a <= bk.W ? { kind: "accept", price: a } : { kind: "walk", why: "past-limit" };
+  const top = tickDown(Math.min(bk.W, bk.top ?? bk.W));
+  if (t >= bk.Tb) {
+    if (a <= top || (bk.final && a <= bk.W)) return { kind: "accept", price: a };
+    if (a > bk.W) return { kind: "walk", why: "past-limit" };
+    return { kind: "counter", price: top, final: true };
+  }
   const next = bidAt(bk, t + 1);
-  if (a <= next || (a <= bk.W && bk.W - a >= stillThere(bk.h) * (bk.W - next))) return { kind: "accept", price: a };
+  const p = bk.seller && bk.seller.Rhat > 0 && next > 0
+    ? (bk.seller.sigma > 0 ? normCdf((Math.log(next) - Math.log(bk.seller.Rhat)) / bk.seller.sigma) : next >= bk.seller.Rhat ? 1 : 0)
+    : 1;
+  const wait = keptFor(bk, a) * p * Math.max(0, bk.W - next);
+  if (a <= next || (a <= bk.W && bk.W - a >= wait)) return { kind: "accept", price: a };
+  if (bk.alt !== undefined && bk.alt > wait) return { kind: "walk", why: "pursuit" };
   return { kind: "counter", price: next };
 }
 

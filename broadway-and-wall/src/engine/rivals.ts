@@ -2657,6 +2657,24 @@ function builderRoom(s: GameState, r: Rival, exceptBbl?: string, inHand?: Map<st
   const held = inHand ? inHand.get(r.id) ?? 0 : dealsInHand(s, r, exceptBbl).length;
   return Math.max(0, devRoom(s, r, at, exceptBbl) - held);
 }
+/**
+ * WHAT IS LEFT OF THE FIRM'S YEAR, at its own pace (firmDeals.ts chaseEnds):
+ * the deals its team can still close in the rolling year (its count less the
+ * deeds it took in the twelve months before this one) and its closing rate N
+ * a year. Null for
+ * a firm held to no sheet (a builder: its development team sets its pace).
+ * Private: the player sees a firm's closings on the tape, not its count. Read only.
+ */
+export function yearLeft(s: GameState, r: Rival): { left: number; N: number } | null {
+  if (r.builderProf || r.runOffM !== undefined) return null;
+  const staff = staffOf(s, r);
+  if (!(staff.N > 0)) return null;
+  // the deeds it took in the twelve months before this one: the book as it
+  // stood when the month opened, so the horizon is one number all month
+  let yr = 0;
+  for (const d of dealLog(r)) if (d.m < s.month && s.month - d.m < 12) yr++;
+  return { left: Math.max(0, Math.floor(staff.N) - yr), N: staff.N };
+}
 /** dealRoom's count in month `at`, unclamped. */
 function roomAt(s: GameState, r: Rival, at: number, exceptBbl?: string, inHand?: Map<string, number>): number {
   const t = teamLoad(s, r, exceptBbl, at, inHand);

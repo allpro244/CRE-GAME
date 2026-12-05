@@ -6,7 +6,7 @@ import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, SaleInstructions } from "./types";
 import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
-import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds } from "./acquire";
+import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, concessionRead } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
@@ -16,12 +16,12 @@ import { hash01 } from "./hash";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, forgetDeed, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable, landMaxPrice } from "./propmarket";
-import { OWNER_ROOM } from "./beliefs";
+import { OWNER_ROOM, VALUATION_SD } from "./beliefs";
 import { firmLimit } from "./plans";
 import { mindOf, deedHeldM, deedEndM } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
 import { buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
-import { chaseEnds, classHazard, reviewTape, standingTop } from "./firmDeals";
+import { chaseEnds, classHazard, forgoneOf, reviewTape, standingTop } from "./firmDeals";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
 import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderTemper, type Holder } from "./owners";
@@ -777,7 +777,9 @@ export function buyListing(
   // NO NUMBER IS AN INSULT (step 5 PR5-6): a seller does not walk because an
   // offer is low, nor pull the listing; it says what it would take.
   const theirs = need > price ? ` The seller would take ${money(Math.max(need, floor))}.` : "";
-  const street = O > 0 ? ` A firm on the street stands at ${money(O)}.` : "";
+  // the broker says other offers exist, not what they are (NAR SoP 1-15; firmDeals.ts streetView)
+  const nIn = standingTop(next, bbl).n;
+  const street = nIn > 0 ? ` ${nIn} firm${nIn === 1 ? " has an offer" : "s have offers"} in.` : "";
   next.news.unshift({ q: next.month, kind: "info", text: `Offer refused · ${parcels[bbl]?.address} · ${money(price)}.${theirs}${street} Ask unchanged.` });
   return { s: next, msg: `Refused.${theirs}${street} The ask stands.`, refused: true };
 }
@@ -3033,15 +3035,26 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   const rhoF = ownedHoldingValue(s, parcels, h);
   // its final offer (negotiation.ts BuyerBook.top): the posted-price optimum
   // against its read of your floor — your number, or its read of value if lower
+  // THE ROOM, YOUR WORD AND ITS PIPELINE (2026-12-05): the other firms that
+  // bid on your listing with it (the offer's `rivals`, the count the broker
+  // gives); its read of your floor, your number less the concessions on your
+  // own record (concessionRead), so waiting is worth only the chance you take
+  // its next bid; and the surplus of the pursuit it let go for want of a place
+  // this month (forgoneOf), against which a stall is weighed
+  const o = h.sale?.offer;
+  const cr = concessionRead(s, "player");
   const bk: BuyerBook = {
     W, rhoF, b0: open, t0, Tb: chaseEnds(s, r, t0), h: classHazard(s, parcels, rec.class),
     top: postedOpening(W, Math.min(a, rhoF)),
+    ...(o?.rivals ? { rivals: o.rivals } : {}),
+    seller: { Rhat: Math.min(a * Math.exp(-(cr.c ?? 0)), rhoF), sigma: VALUATION_SD * Math.sqrt(Math.max(0, 1 - cr.Z)) },
+    ...(forgoneOf(s, r) !== undefined ? { alt: forgoneOf(s, r) } : {}),
   };
   const mv = buyerAnswer(bk, s.month, a);
   if (mv.kind === "walk") return mv;
   const px = mv.kind === "accept" ? a : Math.max(open, mv.price);
   const canClose = (p: number) => p === a ? today.canClose : rivalCanClose(s, parcels, r, rec, p);
-  if (canClose(px)) return mv.kind === "accept" ? mv : { kind: "counter", price: px };
+  if (canClose(px)) return mv.kind === "accept" ? mv : { kind: "counter", price: px, ...(mv.final ? { final: true } : {}) };
   return px !== open && canClose(open) ? { kind: "counter", price: open } : null;
 }
 
@@ -3066,13 +3079,18 @@ export function counterFrom(ask: number, price: number): number {
  */
 function quietOffer(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: NonNullable<Holding["sale"]>, room: StreetBid[], value: number,
-): { top: StreetBid; price: number; cover?: StreetBid; open: number; t0: number } | null {
+): { top: StreetBid; price: number; cover?: StreetBid; open: number; t0: number; rivals: number } | null {
   const ask = sale.ask, t = s.month, hz = classHazard(s, parcels, rec.class);
   const Rhat = Math.min(ask, value);
+  // each firm hears how many others are bidding (the room, less itself), and
+  // reads your floor as your ask less the concessions on your record
+  const rivals = Math.max(0, new Set(room.map((b) => b.r.id)).size - 1);
+  const cr = concessionRead(s, "player");
+  const seller = { Rhat: Math.min(ask * Math.exp(-(cr.c ?? 0)), value), sigma: VALUATION_SD * Math.sqrt(Math.max(0, 1 - cr.Z)) };
   const answers = room.map((b) => {
     const t0 = sale.firmT0?.[b.r.id] ?? t;
     const top = postedOpening(b.walk, Rhat);
-    const bk: BuyerBook = { W: b.walk, rhoF: value, b0: Math.min(ask, top), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top };
+    const bk: BuyerBook = { W: b.walk, rhoF: value, b0: Math.min(ask, top), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top, ...(rivals ? { rivals } : {}), seller };
     const mv = buyerAnswer(bk, t, ask);
     return { b, bk, px: mv.kind === "accept" ? ask : mv.kind === "counter" ? mv.price : 0, takes: mv.kind === "accept" };
   }).filter((x) => x.px > 0)
@@ -3081,7 +3099,7 @@ function quietOffer(
   if (!top) return null;
   const cover = answers.find((x) => x !== top && x.b.r.id !== top.b.r.id);
   const price = top.takes && cover?.takes ? Math.max(ask, Math.min(top.b.walk, cover.b.bid)) : top.px;
-  return { top: top.b, price: tickDown(price), open: top.bk.b0, t0: top.bk.t0, ...(cover ? { cover: { ...cover.b, bid: cover.px } } : {}) };
+  return { top: top.b, price: tickDown(price), open: top.bk.b0, t0: top.bk.t0, rivals, ...(cover ? { cover: { ...cover.b, bid: cover.px } } : {}) };
 }
 
 /**
@@ -4411,19 +4429,21 @@ export function counterSale(
     const was = offer.price;
     offer.price = mv.price;
     offer.expiresM = next.month + 2;
+    if (mv.final) offer.final = true;
     next.news.unshift({
       q: next.month, kind: "deal",
-      text: `${who} came back at ${money(mv.price)} · ${rec.address} · up from ${money(was)}. Good until ${monthLabel(offer.expiresM)}.`,
+      text: `${who} came back at ${money(mv.price)}${mv.final ? ", final" : ""} · ${rec.address} · up from ${money(was)}. Good until ${monthLabel(offer.expiresM)}.`,
     });
-    return { s: next, msg: `They came back at ${money(mv.price)}.` };
+    return { s: next, msg: `They came back at ${money(mv.price)}${mv.final ? ", final" : ""}.` };
   }
-  // at its horizon, and your number is past what the building is worth to it
+  // past what the building is worth to them, or a better use for the place your deal holds on their team
   const wasUnsolicited = sale.unsolicited;
   delete sale.offer;
   if (wasUnsolicited) delete h.sale;
   next.news.unshift({
     q: next.month, kind: "warn",
-    text: `${who} walked · ${rec.address} · your ${money(px)} is past what the building is worth to them.`
+    text: `${who} walked · ${rec.address} · `
+      + (mv.why === "pursuit" ? `they have better deals waiting than another month at your ${money(px)}.` : `your ${money(px)} is past what the building is worth to them.`)
       + (wasUnsolicited ? " Unsolicited offer withdrawn." : ""),
   });
   return { s: next, msg: "They walked." };
@@ -4626,7 +4646,7 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
         if (q && q.price > o.price) {
           const other = q.top.r.id !== o.firmId;
           sale.offer = {
-            price: q.price, expiresM: s.month + 2, from: q.top.r.name, firmId: q.top.r.id, max: q.top.walk, atM: q.t0, open: q.open,
+            price: q.price, expiresM: s.month + 2, from: q.top.r.name, firmId: q.top.r.id, max: q.top.walk, atM: q.t0, open: q.open, ...(q.rivals ? { rivals: q.rivals } : {}),
             ...(q.cover ? { cover: { from: q.cover.r.name, price: q.cover.bid } } : {}),
           };
           s.news.unshift({
@@ -4656,7 +4676,7 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
         : null;
       if (q && q.price > o.price) {
         sale.offer = {
-          price: q.price, expiresM: s.month + 2, from: q.top.r.name, firmId: q.top.r.id, max: q.top.walk, atM: q.t0, open: q.open,
+          price: q.price, expiresM: s.month + 2, from: q.top.r.name, firmId: q.top.r.id, max: q.top.walk, atM: q.t0, open: q.open, ...(q.rivals ? { rivals: q.rivals } : {}),
           ...(q.cover ? { cover: { from: q.cover.r.name, price: q.cover.bid } } : {}),
         };
         s.news.unshift({
@@ -4677,7 +4697,7 @@ export function tickSales(s: GameState, parcels: ParcelTable, adjacency: Adjacen
       const q = quietOffer(s, parcels, rec, sale, room, mark);
       if (q) {
         sale.offer = {
-          price: q.price, expiresM: s.month + 2, from: q.top.r.name, firmId: q.top.r.id, max: q.top.walk, atM: q.t0, open: q.open,
+          price: q.price, expiresM: s.month + 2, from: q.top.r.name, firmId: q.top.r.id, max: q.top.walk, atM: q.t0, open: q.open, ...(q.rivals ? { rivals: q.rivals } : {}),
           ...(q.cover ? { cover: { from: q.cover.r.name, price: q.cover.bid } } : {}),
         };
         s.news.unshift({
@@ -4984,26 +5004,17 @@ export function repriceListing(
   // A cut restarts the clock the market judges you on — a repriced listing is
   // a fresher listing, and that is most of why sellers cut.
   if (cut) sale.listedM = next.month;
-  // Raising mid-campaign costs you the bidders who were close to the old ask.
-  if (!cut && sale.bids?.length) {
-    // WHO LEAVES IS EACH BIDDER'S OWN WALK-AWAY (2026-11-10). This was a
-    // coin (rng < 0.5 for a bid under 90% of the new ask). A firm leaves when
-    // the new ask is past its walk-away (`max`, from the street's round): the
-    // seller now wants more than the building is worth to it or than it can
-    // fund. A bid with no walk-away on record keeps the old line, without the
-    // coin: more than a tenth under the new ask.
-    for (const b of sale.bids) {
-      if (b.dropped) continue;
-      if (b.max !== undefined ? px > b.max : b.price < px * 0.9) { b.dropped = true; b.note = "Left when the ask went up."; }
-    }
-    rankBids(sale.bids);
-  }
-  // ...and the standing offer the same way (it was rng < 0.45 under 92% of
-  // the new ask). A signed contract is not re-opened by a new sign.
-  const o = sale.offer;
-  if (!cut && o && !o.contract && (o.max !== undefined ? px > o.max : o.price < px * 0.92)) {
-    delete sale.offer;
-  }
+  // A NEW SIGN DOES NOT WITHDRAW A WRITTEN OFFER (2026-12-05). A bid on the
+  // list and the standing offer on your desk are the buyers' offers: each
+  // stands until it lapses, until you answer it, or until the buyer
+  // withdraws it for its own reasons (its number fell: the re-trade; a better
+  // pursuit; its deadline) — never because the seller changed its asking
+  // price (Restatement (Second) of Contracts §§36, 42: an offer ends by lapse,
+  // rejection or the offeror's revocation). They were dropped the month the
+  // new ask passed each firm's walk-away, which read that walk-away out to a
+  // seller who raised in steps (red team: the ratchet bot). A raise mid-
+  // campaign still costs what it costs in life: the next round prices the
+  // building at the new sign, and nobody's bid goes up because of it.
   next.news.unshift({
     q: next.month, kind: cut ? "info" : "warn",
     text: cut

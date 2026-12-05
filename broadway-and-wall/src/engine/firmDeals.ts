@@ -168,8 +168,22 @@ export type FirmMove = { kind: "offer"; price: number; accept: boolean } | { kin
  * this is the seller's last month, where walking would only withdraw an
  * offer the seller may still take at max(F, O): it stands at its line's top.
  */
-export function firmMove(bk: BuyerBook, t: number, a: number | null, standingBid: number | null, T: number): FirmMove {
+export function firmMove(bk: BuyerBook, t: number, a: number | null, standingBid: number | null, T: number, rival?: boolean): FirmMove {
   const floor = standingBid ?? 0;
+  // OUTBID: the seller's word is over its posted ask, which it says only to
+  // a buyer it holds a better offer than (sellerWalkAway: max(F, O + tick)).
+  // Taking that word would only tie the rival again a tick up, a month at a
+  // time, until the seller's deadline (the measured median: every covered
+  // listing sold in its last month). Its rival is in the room now, so the
+  // firm puts in its own number for the room as a sealed best-and-final, the
+  // first-price bid it already holds (its line, never over W), and the
+  // better number takes the deed [D: sellerAnswer accepts the best bid that
+  // reaches max(F, O + tick); Vickrey 1961, the shade is in b0]. Past its W
+  // it is outbid: it stands on its line, as any counter it cannot take.
+  if (rival && a !== null && a <= bk.W) {
+    const px = Math.max(floor, a, bidAt(bk, t + 1));
+    return { kind: "offer", price: Math.min(px, tickDown(bk.W)), accept: false };
+  }
   if (a === null) {
     const px = t <= bk.t0 ? bidAt(bk, t) : Math.max(floor, bidAt(bk, t + 1));
     return { kind: "offer", price: px, accept: false };
@@ -1036,10 +1050,26 @@ function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: numb
   const Tb = chaseEnds(s, r, n.openedM);
   p.W = W; p.Tb = Tb; p.rho = rhoF;
   if (standing(n, "buyer")?.m === t) return;
-  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h });
-  // the seller's word to this firm: its counter, never over the ask it posts to everybody
-  const a = Math.min(standing(n, "seller")?.price ?? Infinity, li.ask);
-  const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T);
+  // ITS LINE RUNS TO ITS OWN NUMBER, NOT TO THE APPRAISAL (2026-12-05). The
+  // line's top was min(W, ρ), ρ the town's appraisal of the deed (reviewTape:
+  // rhoF = marketAppraisal), so every firm in a room stood at the same
+  // appraisal or the ask, tied, and the seller — who takes a bid only a tick
+  // over every other (sellerWalkAway) — sold at its deadline to the tie's
+  // first id: 7% of listings whose ask the room's own numbers covered sold by
+  // the next month, the median in the listing's last month (tools/firm-iq.mjs
+  // §8, 614 listings). A firm's bid is its own underwriting (owner,
+  // 2026-12-04: a firm's value, bids and asks come from its own numbers; the
+  // appraisal is a lender's, an assessor's and the books'), so its line runs
+  // from its opening to W, its number and cheque [D]. ρ stays on the talk as
+  // the seller's read (sellerReview, the seller's G).
+  const bk = firmBook({ W, rhoF: W, b0, t0: n.openedM, Tb, T: n.T, h });
+  // the seller's word to this firm: its counter, never over the ask it posts
+  // to everybody — unless that counter is over the ask because another buyer
+  // stands over it (sellerWalkAway): then it is outbid, and answers (firmMove)
+  const said = standing(n, "seller")?.price;
+  const outbid = said !== undefined && said > li.ask;
+  const a = outbid ? said : Math.min(said ?? Infinity, li.ask);
+  const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T, outbid);
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); return; }
   postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
 }

@@ -65,7 +65,7 @@ for (const bbl of held.slice(0, 400)) {
   if (!a || a.reserve === undefined) continue;
   const rec = E.resolveRec(parcels, r.s, bbl);
   const h = E.holderOf(r.s, parcels, bbl);
-  const hv = E.holderView(r.s, rec, bbl);
+  const hv = E.holderView(r.s, rec, bbl, h?.id);
   const f = hv && E.holderFloor(r.s, parcels, h, rec, bbl, hv.view, hv.value);
   if (!f) continue;
   n++;

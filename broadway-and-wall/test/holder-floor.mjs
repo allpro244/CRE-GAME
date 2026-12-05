@@ -102,7 +102,7 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
     const h = E.holderOf(g, P, bbl);
     if (!h || h.kind === "lender") continue;
-    const hv = E.holderView(g, rec, bbl);
+    const hv = E.holderView(g, rec, bbl, h.id);
     if (!hv) continue;
     const f = E.holderFloor(g, P, h, rec, bbl, hv.view, hv.value);
     n++;

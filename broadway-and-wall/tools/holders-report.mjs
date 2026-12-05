@@ -235,7 +235,7 @@ async function runTown(E, loadCity, ri, size, months) {
         if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
         const h = E.holderOf(g, P, b);
         if (!h || h.kind === "lender" || E.ownerOf(g, b) || g.holdings?.[b]) { memo.struck.delete(b); continue; }
-        const hv = E.holderView(g, rec, b);
+        const hv = E.holderView(g, rec, b, h.id);
         if (!hv) continue;
         const t = performance.now();
         const f = E.holderFloor(g, P, h, rec, b, hv.view, hv.value, h.kind === "estate" ? E.holdingsOf(g, P, h.id) : undefined);

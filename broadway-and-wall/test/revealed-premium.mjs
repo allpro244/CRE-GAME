@@ -27,7 +27,7 @@ const P = c.parcels;
 /** Floor against the gross-up of what was paid, for one deed and its stored premium. */
 function invariant(g, h, bbl, px) {
   const rec = E.resolveRec(P, g, bbl);
-  const hv = E.holderView(g, rec, bbl);
+  const hv = E.holderView(g, rec, bbl, h?.id);
   const f = hv ? E.holderFloor(g, P, h, rec, bbl, hv.view, hv.value) : null;
   if (!f) return null;
   const cost = E.streetSaleCost(1_000_000, g) / 1_000_000;
@@ -43,7 +43,7 @@ function invariant(g, h, bbl, px) {
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
     const h = E.holderOf(g, P, bbl);
     if (!h || h.kind === "lender") continue;
-    const hv = E.holderView(g, rec, bbl);
+    const hv = E.holderView(g, rec, bbl, h.id);
     if (!hv) continue;
     for (const k of [0.8, 0.95, 1.05, 1.2]) {
       const px = Math.round(hv.value * k);

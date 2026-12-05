@@ -11,7 +11,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE } from "./market";
-import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue } from "./value";
+import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
 import { tickLandDev, materializePlats, materializePlat } from "./landdev";
@@ -347,7 +347,7 @@ function holderFloorOn(
   const h = holderOf(s, parcels, bbl);
   if (!h || h.kind === "lender") return null;
   // on the roll it holds (leasing.ts ownerDisclosure), as its read is
-  const v = view ?? dealView(s, rec, bbl, value, undefined, undefined, false, false, ownerDisclosure(s, rec, bbl));
+  const v = view ?? dealView(s, rec, bbl, value, undefined, undefined, false, false, disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl));
   if (!v) return null;
   const f = holderFloor(s, parcels, h, rec, bbl, v, value, book);
   // an estate settling has a due date (step 5 12e: the seller's clock, firmDeals.ts sellerDeadline)

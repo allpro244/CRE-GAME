@@ -40,7 +40,7 @@ import { holdingsOf, type Holder } from "./owners";
 import { holderAccounts, holderBidder } from "./ownership";
 import { propertyTimeline } from "./history";
 import { conveyedValue, conveyedDeed, ownerDisclosure } from "./leasing";
-import { resolveRec, noiLines, landValue } from "./value";
+import { resolveRec, noiLines, landValue, disclosureFor } from "./value";
 import { tapeHazard } from "./negotiation";
 import { lockInShare, lambdaSale, estateDeathM, selfManagementPV, holderCapital } from "./holderLife";
 import { deskPxOf } from "./lenders";
@@ -618,7 +618,7 @@ export function holderFloor(
 export function holderView(s: GameState, rec: ParcelRecord, bbl: string, holderId?: string): { view: DealView; value: number } | null {
   const deed = conveyedDeed(s, rec, bbl, false);
   if (!(deed.value > 0)) return null;
-  const own = ownerDisclosure(s, rec, bbl, undefined, undefined, deed.vessel);
+  const own = disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl, undefined, undefined, deed.vessel);
   const v0 = dealView(s, rec, bbl, deed.value, undefined, undefined, false, false, own);
   if (!v0) return null;
   const read = Math.max(landValue(rec, s.econ), ownRead(s, streetReader(holderId ? `holder:${holderId}` : "street"), rec, v0));

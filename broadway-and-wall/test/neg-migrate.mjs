@@ -22,7 +22,14 @@ const c = loadCity(0, E.normalizeParcels);
 const P = c.parcels;
 let g = E.firstListings(E.newGame(7919, P), P, c.bbls);
 g = { ...g, cash: 1e9 };
-const lis = g.listings.filter((l) => !l.halfBuilt && l.expiresM - 1 > g.month + 1).slice(0, 3);
+// owners list when their own read says sell (step 8, holders decide), so the
+// opening tape can be thin: run the town until three listings are live
+const live = () => g.listings.filter((l) => !l.halfBuilt && l.expiresM - 1 > g.month + 1);
+for (let m = 0; m < 12 && live().length < 3; m++) {
+  g = E.advanceMonth(g, P, c.bbls, {});
+  g = { ...g, gameOver: null, cash: 1e9 };
+}
+const lis = live().slice(0, 3);
 check(lis.length === 3, `three listings to talk on (${lis.length})`);
 const [a, b, d] = lis;
 const mk = (li, over) => ({

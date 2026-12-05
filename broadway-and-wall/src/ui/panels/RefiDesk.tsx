@@ -54,7 +54,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
     return (
       <div className="refi">
         <div className="deal-head">Refinance</div>
-        <div className="hint">Appraisal {usd(value)} · payoff {usd(payoff)} · no bank quotes, private only</div>
+        <div className="hint">Appraised value {usd(value)} · payoff {usd(payoff)} · no bank quotes, private only</div>
         {privateQuotes.map((pq) => {
           const pts = Math.round(pq.principal * pq.points);
           // payoff from refiQuotes is already senior + mezz balance
@@ -143,7 +143,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           )}
         </div>
       )}
-      <div className="hint">Appraisal {usd(value)} · payoff {usd(payoff)}</div>
+      <div className="hint">Appraised value {usd(value)} · payoff {usd(payoff)}</div>
       {existing > 0 && (
         <div className="hint">
           {existing > 0

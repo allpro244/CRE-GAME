@@ -176,7 +176,7 @@ export function PropertyPage() {
           against market, WALT, demand — and the working under Overview. Dirt
           and a leased fee keep the tiles below. */}
       {built ? <KeyFigures bbl={bbl} /> : <div className="stat-strip">
-        <Big label="Appraisal" value={band(bbl, value)}
+        <Big label="Appraised value" value={band(bbl, value)}
           title={built ? bridgeTitle(marketValueBridge(game, rec, bbl, cond, parcels)) : undefined}
           why={built ? <WhyButton id={capWhy(game, dominantUse(rec))} lead={valueLead(game, dominantUse(rec), value, noi)} /> : undefined} />
         <Big

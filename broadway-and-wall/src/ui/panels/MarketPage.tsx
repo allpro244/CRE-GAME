@@ -504,7 +504,7 @@ export function MarketPage() {
                         <th className="num">Area</th>
                         <th className="num">Occ</th>
                         <th className="num">NOI / yr</th>
-                        <th className="num">Appraisal</th>
+                        <th className="num">Appraised value</th>
                         <th className="num">Share of ask</th>
                         <th className="num">Cap on share</th>
                       </tr>

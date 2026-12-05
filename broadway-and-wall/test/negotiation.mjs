@@ -199,7 +199,22 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
   const re = E.firmMove(E.firmBook({ W: 7_500_000, rhoF: 9_000_000, b0: 7_000_000, t0: 0, Tb: 12, T: 6, h: 0 }), 2, 11_000_000, 8_000_000, 6);
   check(re.kind === "offer" && re.price <= 7_500_000, "honest limits: an offer standing over the firm's number today is re-traded under it (2026-12-05)");
   const w = E.firmMove(E.firmBook({ W: 10_000_000, rhoF: 9_000_000, b0: 7_000_000, t0: 0, Tb: 3, T: Infinity, h: 0 }), 3, 11_000_000, 8_000_000, Infinity);
-  check(w.kind === "walk" && w.why === "past-limit", "past its limit at its own horizon it walks");
+  check(w.kind === "offer" && w.price === 10_000_000 && !w.accept, "past its limit at its own horizon it stands at its final offer: the seller's line may yet come to it (2026-12-05)");
+  // THE ROOM (2026-12-05): with a rival present a firm whose number clears the ask takes it
+  const alone = E.buyerAnswer({ W: 10_600_000, rhoF: 10_000_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0.05 }, 1, 10_000_000);
+  const crowd = E.buyerAnswer({ W: 10_600_000, rhoF: 10_000_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0.05, rivals: 1 }, 1, 10_000_000);
+  check(alone.kind === "counter" && crowd.kind === "accept", `alone it counters under an ask its number covers, with one rival in the room it takes it (${alone.kind}, ${crowd.kind})`);
+  check(Math.abs(E.roomStill(10_000_000, 10_000_000, 1) - 0.5) < 1e-6 && Math.abs(E.roomStill(10_000_000, 10_000_000, 2) - 0.25) < 1e-6 && E.roomStill(1, 1, 0) === 1,
+    "roomStill: a rival read at the firm's own number takes an ask at that number half the time; none in the room, the deed waits");
+  // ITS DEADLINE: a final offer, not its limit
+  const dl = E.buyerAnswer({ W: 10_000_000, rhoF: 9_500_000, b0: 8_000_000, t0: 0, Tb: 6, h: 0, top: 9_200_000 }, 6, 9_900_000);
+  check(dl.kind === "counter" && dl.price === 9_200_000 && dl.final, "at its horizon it stands at its final offer under an ask inside its limit, marked final");
+  const fin = E.buyerAnswer({ W: 10_000_000, rhoF: 9_500_000, b0: 8_000_000, t0: 0, Tb: 6, h: 0, top: 9_200_000, final: true }, 6, 9_900_000);
+  check(fin.kind === "accept", "...and takes a seller's final word inside its limit");
+  // THE PLACE'S OTHER USE: a stall over its number against a firm with a better pursuit waiting
+  const stl = E.buyerAnswer({ W: 10_000_000, rhoF: 9_500_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0, seller: { Rhat: 10_500_000, sigma: 0.03 }, alt: 300_000 }, 2, 10_500_000);
+  const st0 = E.buyerAnswer({ W: 10_000_000, rhoF: 9_500_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0, seller: { Rhat: 10_500_000, sigma: 0.03 } }, 2, 10_500_000);
+  check(stl.kind === "walk" && stl.why === "pursuit" && st0.kind === "counter", "a seller standing over its number: it walks when its pipeline has a better use for the place, counters when it has none");
   const c = E.firmMove(E.firmBook({ W: 10_000_000, rhoF: 9_000_000, b0: 7_000_000, t0: 0, Tb: 6, T: Infinity, h: 0 }), 1, 11_000_000, 8_500_000, Infinity);
   check(c.kind === "offer" && c.price === 8_500_000 && !c.accept, "a counter never falls under the offer it has standing");
   const acc = [

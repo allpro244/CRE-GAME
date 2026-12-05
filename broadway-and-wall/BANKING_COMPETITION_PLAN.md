@@ -120,6 +120,27 @@ its job). Each removal lowers the mechanism audit's unsourced count.
      first). The player picks by hand from the Debt page.
 4. **Runner-up pricing.** The winner's coupon is the runner-up's quote less a
    basis point, floored at its own cost; replaces `chase` in the coupon.
+   **Done (2026-12-05):** `debt.ts matchedRate` — the winner writes at the
+   best other writer's spread less one quote tick (0.01 pt), never over its
+   own quote and never under its own economic cost on this loan (funding +
+   the loan's expected loss + running cost + capital × hurdle). A loan no
+   other desk would write pays the winner's own quote. Applied where every
+   borrower closes: firms (`rivalDebt.pickDesk`), private owners
+   (`streetLoans.writeLoan`, a refinanced balloon) and the player
+   (`debt.ts playerRate`, used by `originate`, `actions.buyQuote` and
+   `refiQuotes`, so the card's coupon is the coupon signed; the quote screens
+   say "matched; its sheet said X%" when another desk's offer held it down).
+   `chase` still sits in each desk's ASK until step 6; matching takes it out
+   of any loan another desk contests. Measured
+   (seed 1001, 30 years, `tools/loan-competition.mjs`, before → after):
+   senior income winners' margin over own cost 0.21/0.16/0.08/0.07/0.10 →
+   0.20/0.15/0.10/0.12/0.04 points by five-year period from year 5 — little
+   change, because after step 1 the winners were already pricing 0.7-1.0
+   points under the runner-up. The junior paper, where owners took a dearer
+   desk for the bigger cheque, was charged over the cheapest rival by
+   0.36-0.54 points in years 20-29; matching brings that to 0.26-0.31. In
+   the closing test 187 of 492 player closings were held under the desk's
+   own sheet. `pnpm conserve` (seeds 550991, 12007, 73303) reconciles.
 5. **Real capacity.** Banks: capital and CRE concentration. Life companies: a
    yearly mortgage allocation off their general account. The conduit: priced
    off the bond market it sells into.

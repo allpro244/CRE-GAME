@@ -1512,7 +1512,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             {rec && rec.class !== "land" && rec.bldgArea > 0 && (
               <>
                 <Row k="Going-in cap" v={`${goingInPct.toFixed(2)}%`} bad={negLev} />
-                <Row k="Coupon" v={`${max.ratePct.toFixed(2)}%${negLev ? " — negative leverage" : ""}`} bad={negLev}
+                <Row k="Coupon" v={`${max.ratePct.toFixed(2)}%${max.sheetPct !== undefined && max.sheetPct > max.ratePct + 0.005 ? ` — matched; its sheet said ${max.sheetPct.toFixed(2)}%` : ""}${negLev ? " — negative leverage" : ""}`} bad={negLev}
                   why={prodDef && max.principal > 0 ? <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, max.ratePct)} /> : undefined} />
                 {principal > 0 && <Row k={<Gloss term="debt yield">Debt yield</Gloss>} v={`${dy.toFixed(1)}%`} bad={dy < 8} />}
                 {principal > 0 && <Row k="Annual debt service" v={`−${usd(annualDs)}${prodDef && prodDef.ioM > 0 ? " (interest-only)" : ` (${prodDef?.amortYears ?? 30}-yr am)`}`} />}

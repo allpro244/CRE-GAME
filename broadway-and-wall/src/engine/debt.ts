@@ -2127,6 +2127,55 @@ function sizeRest(s: GameState, product: LoanProduct, byLtv: number, price: numb
 export const STAB_LTV = 0.65;
 
 
+type Contest = { lender: string; product: string; ratePct: number; principal: number; room?: number };
+
+/** A quote's spread over its own benchmark: the ten-year for fixed paper, the short index for floating. */
+function spreadOf(s: GameState, q: { product: string; ratePct: number }): number {
+  const qp = productById(q.product);
+  return q.ratePct - (qp?.floating ? shortIndexOf(s.econ) : s.econ.indexRate);
+}
+
+/**
+ * THE BEST OTHER OFFER the borrower holds against the winner: the cheapest
+ * spread among desks other than the winner's that would write the amount and
+ * have room for this borrower (shopLoan's `writes`) — a cheaper desk that is
+ * full is not an offer the borrower could have taken. Infinity when no other
+ * desk would do the loan.
+ */
+function runnerUpSpread(s: GameState, won: { lender: string }, quotes: Contest[], amount: number): number {
+  let best = Infinity;
+  for (const q of quotes) {
+    if (q.lender !== won.lender && q.principal >= amount * 0.98 && !(q.room !== undefined && q.room < amount)) best = Math.min(best, spreadOf(s, q));
+  }
+  return best;
+}
+
+/**
+ * THE WINNER IS HELD TO THE RUNNER-UP (BANKING_COMPETITION_PLAN.md step 4).
+ * A borrower with two term sheets takes the cheaper one back to the favourite
+ * and asks it to match: the winning desk writes at the runner-up's spread less
+ * one quote tick (0.01 pt, the precision every coupon is quoted to,
+ * bankRatePct), never over its own quote and never under its own economic cost
+ * on this loan (funding + this loan's expected loss + running cost + capital ×
+ * hurdle, pricing.ts economicCost) — a desk does not lend below what the loan
+ * costs it. A loan no other desk would write pays the winner's own quote. The
+ * margin is then set deal by deal by the contest, not by a desk-wide dial.
+ */
+export function matchedRate(
+  s: GameState, won: { lender: string; product: string; ratePct: number },
+  quotes: Contest[], amount: number, value: number, klass?: string,
+): number {
+  const p = productById(won.product);
+  if (!p || !(amount > 0)) return won.ratePct;
+  const runner = runnerUpSpread(s, won, quotes, amount);
+  const mine = spreadOf(s, won);
+  if (!Number.isFinite(runner) || runner - 0.01 >= mine) return won.ratePct;
+  const el = value > 0 ? loanEl(s, p, Math.max(0.05, Math.min(1, amount / value)), klass) : undefined;
+  const cost = economicCost(deskPxOf(s, won.lender), lossClassOf(p), el);
+  const spr = Math.min(mine, Math.max(cost, runner - 0.01));
+  return +Math.max(0.05, won.ratePct - mine + spr).toFixed(2);
+}
+
 /**
  * WHAT THE COMPETITION FOR ONE NEW LOAN LOOKED LIKE (BANKING_COMPETITION_PLAN.md
  * step 2): the winning quote, the best quote from any OTHER desk that would
@@ -2143,19 +2192,10 @@ export function noteCompetition(
 ): void {
   const p = productById(won.product);
   if (!p || !(amount > 0)) return;
-  const sprOf = (q: { product: string; ratePct: number }) => {
-    const qp = productById(q.product);
-    return q.ratePct - (qp?.floating ? shortIndexOf(s.econ) : s.econ.indexRate);
-  };
+  const sprOf = (q: { product: string; ratePct: number }) => spreadOf(s, q);
   const cls = lossClassOf(p);
   const mine = sprOf(won);
-  let best = Infinity;
-  // a rival is in the contest only if it would write the amount and has room
-  // for this borrower (shopLoan's `writes`) — a cheaper desk that is full is
-  // not an offer the borrower could have taken
-  for (const q of quotes) {
-    if (q.lender !== won.lender && q.principal >= amount * 0.98 && !(q.room !== undefined && q.room < amount)) best = Math.min(best, sprOf(q));
-  }
+  const best = runnerUpSpread(s, won, quotes, amount);
   const el = value > 0 ? loanEl(s, p, Math.max(0.05, Math.min(1, amount / value)), klass) : undefined;
   const margin = mine - economicCost(deskPxOf(s, won.lender), cls, el);
   const book = (s.loanCompete ??= {});
@@ -2191,6 +2231,22 @@ export function playerOffers(
   return out;
 }
 
+/**
+ * YOUR COUPON, MATCHED (BANKING_COMPETITION_PLAN.md step 4): the desk's sheet
+ * rate for this loan held to just under the best other desk's offer to you on
+ * the same building (matchedRate) — the term sheets a borrower circulates, the
+ * same rule the firms and the private owners close at. What the quote screens
+ * show and what `originate` signs; `sheetPct` is the desk's own ask.
+ */
+export function playerRate(
+  s: GameState, product: LoanProduct, sheetPct: number, amount: number, price: number, noiYr: number,
+  condition?: string, klass?: string, stab?: StabView, guarantor?: Guarantor, spec?: number, appraisal?: number,
+): { ratePct: number; sheetPct: number; offers: ReturnType<typeof playerOffers> } {
+  const offers = playerOffers(s, product, price, noiYr, condition, klass, stab, guarantor, spec, appraisal);
+  const ratePct = matchedRate(s, { lender: product.lender, product: product.id, ratePct: sheetPct }, offers, amount, price, klass);
+  return { ratePct, sheetPct, offers };
+}
+
 // `lev` scales the loan down from the lender's maximum — the player's dial.
 // Pass the same `stab` the quote screen used — without it, bridge paper sizes
 // on in-place income at close after showing a stabilised takeout on the card.
@@ -2207,6 +2263,9 @@ export function originate(
   const full = quote(s, product, price, noiYr, klass, false, stab, condition, guarantor, appraisal);
   const qd = { ...full, principal: Math.round(full.principal * Math.max(0, Math.min(1, lev))) };
   if (qd.principal < 100_000) return null;
+  // ...at the rate the other desks' offers hold it to (playerRate)
+  const matched = playerRate(s, product, full.ratePct, qd.principal, price, noiYr, condition, klass, stab, guarantor, spec, appraisal);
+  qd.ratePct = matched.ratePct;
   const pmt = scheduledPayment(qd.principal, qd.ratePct, product.ioM > 0, product.amortYears);
   // No lender writes floating paper without a cap in place at closing. The
   // premium is a real cost of choosing the cheaper coupon, and it comes out of
@@ -2253,8 +2312,7 @@ export function originate(
   // YOUR LOAN IS IN THE SAME CONTEST AS THE STREET'S (BANKING_COMPETITION_PLAN.md
   // step 3): what every other desk would have written you today on the same
   // building, at your file, recorded beside the firms' and the owners' loans.
-  noteCompetition(s, { lender: product.lender, product: product.id, ratePct: qd.ratePct },
-    playerOffers(s, product, price, noiYr, condition, klass, stab, guarantor, spec, appraisal), qd.principal, price, klass);
+  noteCompetition(s, { lender: product.lender, product: product.id, ratePct: qd.ratePct }, matched.offers, qd.principal, price, klass);
   bumpLenderRel(s, product.lender, 2);   // a closed loan starts a file
   s.creditRec = noteLoanClosed(s, s.creditRec, product.termM);   // ...and a line on the record (step 9.08b)
   return loanOut;
@@ -3084,6 +3142,8 @@ export interface RefiQuote {
   label: string;
   blurb: string;
   ratePct: number;
+  /** The desk's own ask before the other desks' offers held it down (playerRate); equal to ratePct when nobody undercut it. */
+  sheetPct?: number;
   maxProceeds: number;
   ltvAtMax: number;
   /** Coverage at the lender's maximum, on the payment the desk sized to (amortising where the product amortises inside its term). */
@@ -3470,6 +3530,10 @@ export function refiQuotes(s: GameState, parcels: ParcelTable, bbl: string): { q
   const quotes = PRODUCTS.map((p) => {
     const raw = quote(s, p, collateralFor(p, coll), noi, quoteClass, false, stab, h.condition, guarantor, coll.value);
     const q = { ...raw, principal: Math.round(raw.principal * hair.mult) };
+    // ...at the coupon `originate` signs: the sheet held to the other desks'
+    // offers on this building (playerRate, BANKING_COMPETITION_PLAN.md step 4)
+    const sheetPct = q.ratePct;
+    if (q.principal > 0) q.ratePct = playerRate(s, p, sheetPct, q.principal, collateralFor(p, coll), noi, h.condition, quoteClass, stab, guarantor, rec.buildSpec, coll.value).ratePct;
     // The same loan from the desk that holds it is no quote at all (noOpRefi).
     const noop = q.principal > 0 ? noOpRefi(s, parcels, h, p, q.principal, q.ratePct) : null;
     // COVERAGE ON THE PAYMENT THE DESK SIZED TO. The card printed coverage on
@@ -3491,7 +3555,7 @@ export function refiQuotes(s: GameState, parcels: ParcelTable, bbl: string): { q
       id: p.id,
       label: p.label,
       blurb: p.blurb,
-      ratePct: q.ratePct,
+      ratePct: q.ratePct, sheetPct,
       maxProceeds: q.principal,
       ltvAtMax: value > 0 ? q.principal / value : 0,
       dscrAtMax: annualDs > 0 ? noi / annualDs : 0,
@@ -3624,6 +3688,7 @@ function refinanceUncapped(s: GameState, parcels: ParcelTable, bbl: string, prod
   // Same quote the card showed — haircut, stabilised bridge leg, and all.
   const full = quote(next, product, value, noi, quoteClass, false, stab, h.condition, { nw: netWorth(next, parcels) }, coll.value);
   const qd = { ...full, principal: Math.round(full.principal * hair.mult * Math.max(0, Math.min(1, lev))) };
+  if (qd.principal > 0) qd.ratePct = playerRate(next, product, full.ratePct, qd.principal, value, noi, h.condition, quoteClass, stab, { nw: netWorth(next, parcels) }, rec.buildSpec, coll.value).ratePct;
   const seniorBal = h.loan?.balance ?? 0;
   const mezzBal = h.mezz?.balance ?? 0;
   const oldBal = seniorBal + mezzBal;

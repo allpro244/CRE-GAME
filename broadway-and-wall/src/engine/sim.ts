@@ -11,7 +11,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE } from "./market";
-import { assetValue, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag } from "./value";
+import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
 import { tickLandDev, materializePlats, materializePlat } from "./landdev";
@@ -326,9 +326,9 @@ export function newGame(
  */
 /**
  * A HOLDER ASKS FROM ITS OWN READ (owner, 2026-12-04: sellers' asks from
- * their own situation, not the appraisal). Its broker's opinion of value
- * (conveyedValue) decides whether it lists and sizes the floor's tax; the
- * ask is its own read of what the market pays (plans.ts sellerReadOf: the
+ * their own situation, not the appraisal). Its own read decides whether it
+ * lists and sizes the floor's tax (refreshListings); the ask is its own
+ * read of what the market pays (plans.ts sellerReadOf: the
  * income on the roll it has just disclosed, at the cap its survey, its shop's
  * deals and its own trades say), anchored on what it paid (anchoredAsk: loss
  * aversion, Genesove & Mayer 2001), never under its reserve. Buildings only.
@@ -748,9 +748,13 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const rec = resolveRec(parcels, s, bbl);
     // Buildings only: vacant land comes to market at its own review (landSales, below).
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-    // THE BROKER'S OPINION OF VALUE: the roll the deed conveys (conveyedValue).
-    const value = conveyedValue(s, rec, bbl, false);
-    if (value <= 0) continue;
+    // ITS OWN READ OF WHAT THE MARKET PAYS (2026-12-05; plans.ts sellerReadOf: the income on the roll the
+    // deed conveys, at the cap its survey, its shop's deals and its own trades say), struck on the roll the
+    // deed conveys (conveyedValue sizes the read's loan and tax, nothing else). It was the appraisal itself:
+    // an owner that does not believe the market pays its floor does not list, whatever the appraiser says.
+    const conveyed = conveyedValue(s, rec, bbl, false);
+    if (conveyed <= 0) continue;
+    const value = sellerReadOf(s, parcels, rec, bbl, conveyed, holder.id) || conveyed;
     // IT LISTS WHEN THE BROKER'S NUMBER CLEARS ITS RESERVE (step 5 L*,
     // holderFloor.ts; step 6 6.10 "BOV ≥ reserve, no canvass"): the least
     // price whose money in hand — after the cost of selling and the tax the
@@ -792,8 +796,10 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     if (blocked(bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
-    const value = conveyedValue(s, rec, bbl, false);
-    if (!(value > 0)) continue;
+    const conveyed = conveyedValue(s, rec, bbl, false);
+    if (!(conveyed > 0)) continue;
+    // its own read, as at a review (above)
+    const value = sellerReadOf(s, parcels, rec, bbl, conveyed, holder) || conveyed;
     const fl = holderFloorOn(s, parcels, rec, bbl, value);
     const reserve = Math.round(Math.min(fl?.reserve ?? value, value) / 1000) * 1000;
     const ask = Math.round(anchoredAsk(s, rec, value) / 1000) * 1000;
@@ -1491,7 +1497,7 @@ function tickMonth(
       // taxed on their appraisal [S: IAAO Standard on Mass Appraisal of Real
       // Property 2017, the income approach on market (economic) rent]. A
       // leased fee keeps its appraisal: the county assesses the fee.
-      const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assetValue(rec, s.econ, h.condition, h.condIdx);
+      const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assessedValue(s, rec, h.condition, h.condIdx);
       h.assessed = isRevaluation(s.month) ? Math.round(v) : (h.assessed ?? h.costBasis);
       // taxable income: NOI less interest less straight-line depreciation on
       // the improvement half of the basis.

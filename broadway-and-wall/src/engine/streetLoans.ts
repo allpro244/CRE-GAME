@@ -61,7 +61,7 @@ import { holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
 import type { DeedUpkeep } from "./ownership";
 import { datedNeeds, holderMind, estateDeathM, holderBasisMonth } from "./holderLife";
 import { deskQuotes, loanBookTouched, noteCompetition, shopLoan, syncDebt, streetLoanCost } from "./rivalDebt";
-import { bridgeDesk, productById, nameLimit, productSpread, streetPrepayPenalty, noteLoanClosed, noteLoanDefault, noteResolved, DEFAULT_DPD_M } from "./debt";
+import { bridgeDesk, matchedRate, productById, nameLimit, productSpread, streetPrepayPenalty, noteLoanClosed, noteLoanDefault, noteResolved, DEFAULT_DPD_M } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
@@ -142,12 +142,14 @@ function writeLoan(
   const qs = shopLoan(s, { value: d.v, noiYr: d.noi, amount, klass: d.klass, condition: d.condition, room: (lender) => roomOf(s, lender, d.h.id) }).offers;
   if (!qs.length) return null;
   // the cheapest that will write the amount (and has room for it)
-  const q = qs.find((c) => c.principal >= amount * 0.98 && (!pick || pick(c)))
+  let q = qs.find((c) => c.principal >= amount * 0.98 && (!pick || pick(c)))
     ?? qs.find((c) => !pick || pick(c))
     ?? (strict ? undefined : qs[0]);
   if (!q) return null;
   // never over what the desk writes on the building [D]
   amount = Math.min(amount, q.principal);
+  // ...held to the runner-up's term sheet (debt.ts matchedRate, plan step 4)
+  q = { ...q, ratePct: matchedRate(s, q, qs, amount, d.v, d.klass === "land" ? undefined : d.klass) };
   noteCompetition(s, q, qs, amount, d.v, d.klass === "land" ? undefined : d.klass);
   const p = productById(q.product);
   const termM = q.termM;
@@ -761,15 +763,18 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
     const regular = x.balloonM === undefined;
     if (take) {
       if (!full) { mleg(s, `holder:${x.holderId}`, "cash", Math.round((cash[x.holderId] ?? 0) - gap) - (cash[x.holderId] ?? 0), "repay", `bank:${x.lender}`); cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) - gap); x.balance = Math.round(x.balance - gap); }
-      noteCompetition(s, take, qs, x.balance, x.value, x.klass === "land" ? undefined : x.klass);
+      // the renewing desk is held to the runner-up's term sheet (debt.ts matchedRate, plan step 4)
+      const klassEl = x.klass === "land" ? undefined : x.klass;
+      const rate = matchedRate(s, take, qs, x.balance, x.value, klassEl);
+      noteCompetition(s, { ...take, ratePct: rate }, qs, x.balance, x.value, klassEl);
       const p = productById(take.product);
-      x.lender = take.lender; x.product = take.product; x.ratePct = take.ratePct;
+      x.lender = take.lender; x.product = take.product; x.ratePct = rate;
       if (x.dflt) noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // a default refinanced away: no loss
       noteLoanClosed(s, undefined, take.termM);   // new paper (step 9.08b)
       x.originM = s.month; x.maturityM = s.month + take.termM; x.extensions = 0;
       x.arrearsMs = 0; delete x.balloonM;
       if (share < 1) x.share = +share.toFixed(4); else delete x.share;
-      if (p?.floating) x.spread = +(take.ratePct - shortIndexOf(s.econ)).toFixed(2); else delete x.spread;
+      if (p?.floating) x.spread = +(rate - shortIndexOf(s.econ)).toFixed(2); else delete x.spread;
       x.status = "current";
       // AND AN OWNER THAT LEVERS RE-LEVERS AT RENEWAL (step 8 8.13): the
       // firms' rule (step 6.13) on the holder's own kind of money.

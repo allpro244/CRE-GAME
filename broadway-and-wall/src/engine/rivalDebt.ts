@@ -33,7 +33,7 @@
 // Nothing here draws on the RNG stream.
 import type { CityLoan, CreditRecord, GameState, Rival } from "./types";
 import { mleg, rk } from "./types";
-import { bridgeDesk, noteCompetition, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
+import { bridgeDesk, matchedRate, noteCompetition, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
 import { capPremiumOn, monthlyPayment } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
 import type { Lender } from "./lenders";
@@ -455,8 +455,10 @@ export function pickDesk(
   });
   const cands: C[] = shop.offers;
   if (shop.best) {
-    if (o.record) noteCompetition(s, shop.best, shop.writers, amount, value, o.klass);
-    return shop.best;
+    // ...AND IS HELD TO THE RUNNER-UP'S TERM SHEET (debt.ts matchedRate, plan step 4)
+    const won = { ...shop.best, ratePct: matchedRate(s, shop.best, shop.writers, amount, value, o.klass) };
+    if (o.record) noteCompetition(s, won, shop.writers, amount, value, o.klass);
+    return won;
   }
   const roomy = cands.filter((c) => c.room >= amount).sort((a, b) => b.principal - a.principal);
   if (roomy.length) return roomy[0];

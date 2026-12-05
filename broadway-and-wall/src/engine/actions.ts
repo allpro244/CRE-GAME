@@ -26,7 +26,7 @@ import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayable
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
 import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderTemper, type Holder } from "./owners";
 import { payOffDue, payOffLoan, loanLender, statedLtv, requiredDscr, noteResolved } from "./debt";
-import { originate, quote, productById, stabViewFor, recastPayment, capPremiumOn, stackPayoff, conditionOk, allInCostPct, productOpen, windowOpen, loanMin } from "./debt";
+import { originate, playerRate, quote, productById, stabViewFor, recastPayment, capPremiumOn, stackPayoff, conditionOk, allInCostPct, productOpen, windowOpen, loanMin } from "./debt";
 import { takeoverDevelopment, takeoverEquityNeed, buildClimate, farMaxFor, replacementCost, MAX_FLOORS_BY_USE, demolitionCost } from "./dev";
 import { demandNow, isCivicLand } from "./demand";
 import { recordComp } from "./comps";
@@ -116,7 +116,7 @@ export function conveyedGrade(s: GameState, rec: ParcelRecord, bbl: string): Con
 export const MIN_ACQ_LOAN = 100_000;
 
 /** The sizing pass-throughs of a quote that sized nothing (cash, or a desk that would not lend). */
-const noSizing = { uwNoi: 0, modelBound: false, reqDscr: 0, stabValue: 0, stabNoi: 0 };
+const noSizing = { uwNoi: 0, modelBound: false, reqDscr: 0, stabValue: 0, stabNoi: 0, sheetPct: undefined as number | undefined };
 
 export function buyQuote(s: GameState, parcels: ParcelTable, bbl: string, price: number, product: BuyProduct, lev = 1) {
   // THE RESOLVED RECORD, ALWAYS. The static table is what the lot looked like
@@ -193,6 +193,9 @@ export function buyQuote(s: GameState, parcels: ParcelTable, bbl: string, price:
   // loan below it, so the quote must not promise one.
   if (levered < MIN_ACQ_LOAN) return { ...noLoan(levered > 0 ? "minloan" : "income", q.ratePct), appraised, uwBasis, overpay };
   const principal = levered;
+  // ...AT THE RATE THE OTHER DESKS' OFFERS HOLD IT TO: the coupon `originate`
+  // signs (debt.ts playerRate, BANKING_COMPETITION_PLAN.md step 4)
+  const matched = playerRate(s, prod, q.ratePct, principal, uwBasis, uwNoi, grade, rec.class, stab, { nw: netWorth(s, parcels) }, rec.buildSpec, appraised);
   // WHAT ACTUALLY LIMITED THE LOAN. The desk sizes on three tests and takes
   // the smallest: the advance rate, the coverage ratio, and the debt yield.
   // The engine has always known which one bound and never told anybody, which
@@ -211,7 +214,7 @@ export function buyQuote(s: GameState, parcels: ParcelTable, bbl: string, price:
   // used to leave 0.6–2% of principal uncharged at the table.
   const pointsFee = Math.round(principal * prod2.points);
   return {
-    principal, ratePct: q.ratePct,
+    principal, ratePct: matched.ratePct, sheetPct: matched.sheetPct,
     equity: price - principal + closing + capPremium + pointsFee - deposits,
     deposits, capPremium, pointsFee,
     // APPRAISAL OUTRANKS THE THREE UNDERWRITING TESTS when it is what bound,
@@ -229,7 +232,7 @@ export function buyQuote(s: GameState, parcels: ParcelTable, bbl: string, price:
     /** How today's sheet was built, and why the loan is under it when it is. */
     sheetWhy: q.sheetWhy, advanceWhy: q.advanceWhy,
     /** What the money costs a year, all in — see allInCostPct. */
-    allInPct: allInCostPct(prod, q.ratePct),
+    allInPct: allInCostPct(prod, matched.ratePct),
     guarantorWhy: q.guarantorWhy,
     /** What the lender underwrote, and how far over it you are going. */
     appraised, uwBasis, overpay,

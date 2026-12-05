@@ -120,6 +120,18 @@ its job). Each removal lowers the mechanism audit's unsourced count.
      first). The player picks by hand from the Debt page.
 4. **Runner-up pricing.** The winner's coupon is the runner-up's quote less a
    basis point, floored at its own cost; replaces `chase` in the coupon.
+   **Done (2026-12-05):** `debt.ts matchedRate` — the winner writes at the
+   best other writer's spread less one quote tick (0.01 pt), never over its
+   own quote and never under its own economic cost on this loan (funding +
+   the loan's expected loss + running cost + capital × hurdle). A loan no
+   other desk would write pays the winner's own quote. Applied where every
+   borrower closes: firms (`rivalDebt.pickDesk`), private owners
+   (`streetLoans.writeLoan`, a refinanced balloon) and the player
+   (`debt.ts playerRate`, used by `originate`, `actions.buyQuote` and
+   `refiQuotes`, so the card's coupon is the coupon signed; the quote screens
+   say "matched; its sheet said X%" when another desk's offer held it down).
+   `chase` still sits in each desk's ASK until step 6; matching takes it out
+   of any loan another desk contests. Measured: RESULTS_PLACEHOLDER
 5. **Real capacity.** Banks: capital and CRE concentration. Life companies: a
    yearly mortgage allocation off their general account. The conduit: priced
    off the bond market it sells into.

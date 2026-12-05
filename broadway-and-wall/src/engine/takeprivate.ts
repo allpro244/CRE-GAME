@@ -42,7 +42,7 @@ import { cloneState, monthLabel, mleg, rk } from "./types";
 import { closeRecord } from "./firmRecord";
 import { resolveRec, holdingNOIYr, heldOccupancy } from "./value";
 import { conveyedDeed, depositsOn } from "./leasing";
-import { assetGrade, livingRivals, markRival, positionOf, streetSaleCost, fundCheque, tie, transferDeed, noteDeployed, ltvCeiling, spinOnEnd } from "./rivals";
+import { assetGrade, livingRivals, markRival, positionOf, streetSaleCost, fundCheque, tie, transferDeed, noteDeployed, ltvCeiling, spinOnEnd, conveyedCondIdx, takeConveyedCond } from "./rivals";
 import { assumeBook, loanBookTouched, syncDebt } from "./rivalDebt";
 import { buyQuote, executePurchase } from "./actions";
 import { transferTaxRate } from "./citygov";
@@ -673,7 +673,13 @@ export function tickRivalTakeovers(s: GameState, parcels: ParcelTable) {
       mleg(s, rk(raider), "debt", j.debt ?? 0, "assumed", rk(t));
       j.firmId = raider.id;
     }
-    for (const bbl of [...t.bbls]) transferDeed(s, bbl, raider, 0, false);
+    // each building comes across in the condition its old owner kept it in (rivals.ts takeConveyedCond)
+    for (const bbl of [...t.bbls]) {
+      const recB = resolveRec(parcels, s, bbl);
+      const q0 = recB && recB.class !== "land" && recB.bldgArea > 0 ? conveyedCondIdx(s, recB) : undefined;
+      transferDeed(s, bbl, raider, 0, false);
+      if (recB) takeConveyedCond(s, raider, recB, q0);
+    }
     syncDebt(s, raider);
     // the price less the cash that comes across, and the fees, out of its account, its partners' money and its line
     fundCheque(s, parcels, raider, q.ask + fees - q.cash);

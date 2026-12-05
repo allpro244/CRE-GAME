@@ -46,7 +46,7 @@ import { chungSlope, excessOf, poolGrowth } from "./fundSize";
 import { closeRecord, navOf, noteFlow, openRecord } from "./firmRecord";
 import { RETIRE_AGE, foundMind, mindOf, poolOf, principalDeaths, retireAndLog, sourceOf, institutionSource, successorTeam, type CapitalSource, type FirmMind } from "./firmMind";
 import { logFirm, milestone } from "./firmLog";
-import { DEAL_WORK_M, eqOf, execSellM, livingRivals, ltvCeiling, markRival, retireInKind, spinOnEnd, staffOf, transferDeed } from "./rivals";
+import { DEAL_WORK_M, eqOf, execSellM, livingRivals, ltvCeiling, markRival, retireInKind, spinOnEnd, staffOf, transferDeed, conveyedCondIdx, takeConveyedCond } from "./rivals";
 import { FUND_EXTENSION_M } from "./fund";
 import { assumeBook, syncDebt } from "./rivalDebt";
 import { boxAdmits, firmLimit } from "./plans";
@@ -76,7 +76,7 @@ const TWR_M = 120;
 const MIN_RECORD_M = 24;
 
 /** Everything the absorbed firm had in motion goes with the company. */
-function absorb(s: GameState, from: Rival, into: Rival) {
+function absorb(s: GameState, parcels: ParcelTable, from: Rival, into: Rival) {
   // THE RECORD (step 9 §1.3-1.4): the absorbed firm closes at NAV; the survivor
   // takes it as an in-kind flow, so the equity it was handed is not its return.
   openRecord(s, into);
@@ -95,7 +95,13 @@ function absorb(s: GameState, from: Rival, into: Rival) {
     mleg(s, rk(into), "debt", j.debt ?? 0, "assumed", rk(from));
     j.firmId = into.id;
   }
-  for (const bbl of [...from.bbls]) transferDeed(s, bbl, into, 0, false);
+  // each building comes across in the condition its old owner kept it in (rivals.ts takeConveyedCond)
+  for (const bbl of [...from.bbls]) {
+    const recB = resolveRec(parcels, s, bbl);
+    const q0 = recB && recB.class !== "land" && recB.bldgArea > 0 ? conveyedCondIdx(s, recB) : undefined;
+    transferDeed(s, bbl, into, 0, false);
+    if (recB) takeConveyedCond(s, into, recB, q0);
+  }
   into.cash += from.cash;
   mleg(s, rk(into), "cash", from.cash, "absorbed", rk(from));
   mleg(s, rk(from), "cash", -from.cash, "absorbed", rk(into));
@@ -287,7 +293,7 @@ function growthOver(r: Rival, yrs: number): number {
 /** The merger done: the survivor takes the book, its paper and partners, and keeps its own mind. */
 function completeMerger(s: GameState, parcels: ParcelTable, into: Rival, from: Rival, news: string) {
   const n = from.bbls.length;
-  absorb(s, from, into);
+  absorb(s, parcels, from, into);
   into.aum = Math.round(markRival(s, parcels, into).aum);
   const text = `Merged with ${from.name} in ${year(s)}`;
   ((into.career ??= []).push({ m: s.month, text }), logFirm(s, into, "event", text));

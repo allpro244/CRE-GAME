@@ -2210,6 +2210,22 @@ export function conveyedCondIdx(s: GameState, rec: ParcelRecord): number {
   return initialCondIdx(rec, s.month, d?.cond ?? streetCondition(s, rec));
 }
 
+/**
+ * THE BUYER TAKES THE BUILDING IN THE CONDITION IT WAS SOLD IN (2026-12-05):
+ * the conveyed index (conveyedCondIdx), held to the building's ceiling, as
+ * the buyer's own record of the deed, moved from here by its upkeep (condNow).
+ * `q0` is read before the deed leaves its seller (the seller's record goes with
+ * it). Every path a firm takes a standing building by — a purchase, a closing
+ * under a build contract, a merger, a take-private — writes it, so no buyer
+ * reads a building a notch better or worse the day it lands.
+ */
+export function takeConveyedCond(s: GameState, buyer: Rival, rec: ParcelRecord, q0: number | undefined): void {
+  if (q0 === undefined || rec.class === "land" || !(rec.bldgArea > 0)) return;
+  const q = Math.max(0.20, Math.min(condCeiling(rec, s.month), q0));
+  const g = condGrade(q);
+  (buyer.cond ??= {})[rec.bbl] = { grade: g === "obsolete" ? "worn" : g, m: s.month, q, c0: buyer.condIdx ?? 0.72 };
+}
+
 export function gradeOf(s: GameState, rec: ParcelRecord): Condition {
   const r = ownerOf(s, rec.bbl);
   // a deed no live firm runs is in the condition the last work on it left, aged since (step 8 8.20), else its age's
@@ -8594,11 +8610,7 @@ export function rivalBuys(
   // notch the day the deed lands: an appraiser sees the building, not the new owner's reputation. Before
   // this, a careful firm's purchase read a grade better (or a careless one's worse) the day it closed, and
   // a repositioned building lost its work at its resale (assetGrade read the age, not s.deedCond).
-  if (q0 !== undefined) {
-    const q = Math.max(0.20, Math.min(condCeiling(rec, s.month), q0));
-    const g = condGrade(q);
-    (best.cond ??= {})[rec.bbl] = { grade: g === "obsolete" ? "worn" : g, m: s.month, q, c0: best.condIdx ?? 0.72 };
-  }
+  takeConveyedCond(s, best, rec, q0);
   const wasDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
   recordComp(s, parcels, rec, price, best.name, seller?.name ?? sellerName ?? "a private owner",
     wasDistress, seller ? assetGrade(seller, rec) : undefined, offMarket, intent);

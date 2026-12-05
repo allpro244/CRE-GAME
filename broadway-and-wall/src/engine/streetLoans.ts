@@ -114,7 +114,7 @@ function roomOf(s: GameState, lender: string, holderId: string, replacing = 0): 
   const book = Math.max(0, l.book) - replacing;
   let exposure = -replacing;
   for (const x of Object.values(s.streetLoans ?? {})) if (x.lender === lender && x.holderId === holderId) exposure += x.balance * (x.share ?? 1);
-  const nameRoom = nameLimit(l, Math.max(book, 20_000_000 * (s.econ.priceLevel ?? 1) * 0.25)) - exposure;
+  const nameRoom = nameLimit(l, book) - exposure;
   return Math.min(nameRoom, l.capital / Math.max(0.01, targetCapital(l.name)) - book);
 }
 
@@ -125,7 +125,7 @@ export function deskHasRoom(s: GameState, lender: string, holderId: string, amou
   let exposure = 0;
   for (const x of Object.values(s.streetLoans ?? {})) if (x.lender === lender && x.holderId === holderId) exposure += x.balance * (x.share ?? 1);
   exposure -= replacing;
-  const nameRoom = nameLimit(l, Math.max(book, 20_000_000 * (s.econ.priceLevel ?? 1) * 0.25)) - exposure;
+  const nameRoom = nameLimit(l, book) - exposure;
   const capRoom = l.capital / Math.max(0.01, targetCapital(l.name)) - book;
   return Math.min(nameRoom, capRoom) >= amount;
 }
@@ -233,12 +233,18 @@ export function openingNote(
  * [D]. Null when no desk will.
  */
 function buyerLoan(s: GameState, d: Deed, want: number, extra: Map<string, number>): StreetLoan | null {
-  for (const q of shopLoan(s, { value: d.v, noiYr: d.noi, amount: want, klass: d.klass, condition: d.condition }).offers) {
-    const amt = Math.min(want, q.principal);
-    if (!(amt > 0) || !deskHasRoom(s, q.lender, d.h.id, amt, extra)) continue;
-    return writeLoan(s, d, amt, 0, (c) => c.product === q.product && c.lender === q.lender, true);
-  }
-  return null;
+  // THE FIRMS' RULE (rivalDebt.ts pickDesk, BANKING_COMPETITION_PLAN.md step
+  // 5): the cheapest desk that writes the whole note and has room for it;
+  // when none does, the biggest cheque a desk with room will write. It took
+  // the cheapest desk that would write anything, so a buyer wanting $10M took
+  // $6M at 6.40% over $10M at 6.45% and filled the rest with equity.
+  const shop = shopLoan(s, { value: d.v, noiYr: d.noi, amount: want, klass: d.klass, condition: d.condition });
+  const fits = (q: (typeof shop.offers)[number]) => { const amt = Math.min(want, q.principal); return amt > 0 && deskHasRoom(s, q.lender, d.h.id, amt, extra) ? amt : 0; };
+  const full = shop.offers.find((q) => q.principal >= want * 0.98 && fits(q) > 0);
+  const q = full ?? [...shop.offers].sort((a, b) => fits(b) - fits(a))[0];
+  const amt = q ? fits(q) : 0;
+  if (!q || !(amt > 0)) return null;
+  return writeLoan(s, d, amt, 0, (c) => c.product === q.product && c.lender === q.lender, true);
 }
 
 /**

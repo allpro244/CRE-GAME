@@ -396,3 +396,21 @@ by bidder count: the measured curse is about 0.1% per extra bidder, and a
 Milgrom–Weber correction at VALUATION_SD (6%) would be ten times that; the
 firms' valuation spread in the engine is mostly private (plans, capital), not
 common-value error. Left as an open item.
+
+Measured (firm-iq quick, same seeds, iq-base → this change): seller's surplus
+share median 0.35 → 0.58 (holder listings 0.15 → 0.38, fund sales
+0.01 → 0.33); buys over the firm's own number beyond the month's drift
+9.1% → 5.6%; closed outside [F, W] 368 of 1829 → 210 of 1522; shading slope
+on bidder count −0.001 → +0.010; firm buys 2668 → 2513; median PME of buys
+1.020 → 0.995. Still failing: 20% of closes at the buyer's limit, and 56% of
+talks with a zone lost (the largest cause is now walked/pursuit, settle's
+capacity, not the protocol). firm-iq reads closed talks' F and W from the
+month before (closed talks are pruned the same tick), so part of "outside"
+is the instrument.
+
+Open: a crowded room still settles by alternating offers a month at a time.
+Clearing it within the month as an English auction (second-highest number
+plus a tick) belongs in `sellerAnswer`; the firm-side fix in iq-act (a firm
+that is outbid posts its sealed shaded bid, capped at its number) merges with
+this change (one textual conflict in firmMove/firmOnListing, resolved by
+keeping both: the honest re-trade floor and the outbid branch).

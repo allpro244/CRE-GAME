@@ -447,3 +447,80 @@ per-deal leaks; each is closed by a mechanism, not a constant.
 6. **Assemblage.** Any firm holding a lot touching the player's deed whose plan
    library redevelops prices the block (assemblageGain); the one to whom it is
    worth most rings, opening at postedOpening(gain, value), walk-away = gain.
+
+## Amendments of 2026-12-05 (evening: talks with a zone, bargains seen late)
+
+The owner's read (2026-12-05): about 2.5% of buildings changing hands a year
+is realistic; the talks and the bargain spotting were not. Each fix is a
+mechanism, applied to the player's talks by the same functions.
+
+1. **The instrument first.** firm-iq read a firm's talk the month before it
+   ended (a talk that ends is pruned the tick it ends), and scored a walk for
+   a pursuit as lost the month it was seen, though most such talks resumed and
+   many closed. `talkProbe` (firmDeals.ts, test-only, read-only) hands the
+   audit each firm talk as it is let go, with that month's F and W. Section 5
+   now splits the talks lost with a zone into those where the buyer was still
+   at the table (it bid in the last live month) and those it left for an
+   outside option (a walk, a pursuit, no bid in the last month). It grades the
+   first: leaving for a better deal is the outside option of Binmore,
+   Rubinstein & Wolinsky (1986), not a failure of the protocol.
+2. **The buyer reads the seller's line.** buyerAnswer weighed waiting as
+   κ·p·(W − b(t+1)) with p = 1 on a public line: it never asked what the seller
+   would ask next month. A seller's asks are public and its line is linear from
+   A0 to G by T (§3.3), so two points read it: `readLine` solves the line
+   through A0 and the seller's word this month for G
+   (G = (c − A0(1 − f))/f, f = (m + 1 − t0)/(T − t0)) [D: the time-dependent
+   tactic, Faratin, Sierra & Jennings 1998; a seller's concessions as a signal,
+   Cramton 1992]; before any word, the street's concession record of the seller
+   (concessionRead) stands in. `waitOnLine` is the reservation rule of search
+   (McCall 1970; with a deadline, Ma & Manove 1993): the best over the months
+   left of the chance the deal is still there (roomStill against the room, the
+   tape hazard alone) times W − a(k). A flat line (a holder at its ask) is taken
+   now; a steep one in a quiet market is countered. Same function on your
+   sale and your purchase.
+3. **Best and final.** When two or more firms' offers in one month meet the
+   seller's word to them, the listing broker asks each for its highest and
+   best by the review instead of countering all a tick up and waiting a month
+   (NAR multiple-offer practice; the others' terms are not disclosed, SoP 1-15).
+   Each answers with its sealed shaded bid (Vickrey 1961, propmarket.ts),
+   never over its W and never under its standing offer: the bid it made a
+   month later before. `callForBest` (reviewTape A). It does not run while
+   your talk is open on the deed: you answer a seller once a month, so the
+   round waits for you.
+4. **No cap of one yes per place** (amends the red-team amendment 5). Firms
+   say yes to every ask they would take, as buyers put letters on more deals
+   than they close (3.7 offers a close [S: GKM 2016 Table 19; rivals.ts OFFERS_PER_LOOK]); the settle keeps the
+   accepts each firm's places and equity carry, by surplus, and every seller
+   it drops answers again without it (deferred acceptance, Gale & Shapley
+   1962). The cap made a firm spend its place on the deal it ranked first even
+   when a rival won that deal, and stand under the ask on the next. The count
+   it was set on (3,102 of 6,407 lost) was the instrument's (item 1).
+
+Tried and dropped: a posted-price seller target (G the seller's optimum
+against the buyers' spread, not max(L*, ρ)). With L* near ρ it put G over ρ
+and slowed sales that were already fast.
+
+Measured (firm-iq quick, town, 3 seeds x 20 years, the same tool on base and
+change): firm buys 1882 → 2177, firm sales 960 → 1212; seller's surplus
+share median 0.42 → 0.56 (holder listings 0.35 → 0.52); talks lost with a
+zone with the buyer still at the table 30% of 4507 → 29% of 5000 (all lost
+with a zone 42% → 42%; most are now expired/situation, the seller's clock
+running out with the buyer under its word); covered listings bought by the
+next month 17% → 46%, median 2 → 1 months, never sold off that listing
+45% → 41%; closed outside [F, W] 15 → 13. Cost: the winner's-curse slope
+(realised − underwritten return per extra bidder) −0.13% → −0.27% ± 0.05%,
+so scorecard 2 is weak, not pass: a crowded room now clears near the bids,
+and W carries no Milgrom–Weber markdown for the room (left open above); the
+mean realised − underwritten stays +2.3% and +1.3% in rooms of 7 or more.
+Firm failures 1.06% → 1.88% a firm-year (scorecard 7 still passes).
+Exploit bots (3 seeds x 6 years,
+town, before and after): none beats the comparator, the control (steady) or
+idle by more than 2 SE, before or after (frontRun −44.7% → −51.8%, ratchet
+18.4% → 28.3%, stallSell −49.1% → −23.3% over the run, against comparators
+of 64-77%).
+
+Open: capacity (dealRoom: N = 6.5 closings a professional a year binds; a
+concurrency cap did not); the opening year's listing flood (12 months of the
+tape priced at once, most of the slow bargains); holders' floors F that move
+month to month with their cost of capital, so a zone opens and shuts; the
+winner's curse in crowded rooms (no markdown of W by bidder count).

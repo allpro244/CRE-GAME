@@ -274,5 +274,27 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
   check(!dl.moves.some((m) => m.kind === "accept"), "sellerAnswer: a buyer's record ranks offers, it never takes the seller under its floor");
 }
 
+// ------------------------------------------------------------------ the buyer reads the seller's line (2026-12-05)
+{
+  // a seller on a line from 10.0M at month 0 to 9.0M at month 10: its counter in month 3 is the line at 4
+  const A0 = 10_000_000, G = 9_000_000, T = 10;
+  const c = E.askAt(A0, G, 0, T, 4);
+  const l = E.readLine(A0, 0, T, c, 3, 9_900_000);
+  check(Math.abs(l.G - G) <= 2 * TICK, `readLine: one word of the seller's fixes its target (read ${l.G}, line ${G})`);
+  check(E.readLine(A0, 0, T, A0, 3, 9_000_000).G === A0, "readLine: a seller that has not moved reads as at its target");
+  check(E.readLine(A0, 0, T, null, 0, 9_400_000).G === 9_400_000, "readLine: with no word yet, the street's record of the seller (the prior)");
+  check(E.lineAt(l, c, T) <= c && Math.abs(E.lineAt(l, c, T) - G) <= 2 * TICK, "lineAt: the projected ask reaches the target at the deadline, never over the word");
+  // a covered ask on a line that is not falling: waiting is worth less than taking now
+  const flat = { W: 10_500_000, rhoF: 10_000_000, b0: 9_000_000, t0: 0, Tb: 12, h: 0.05, line: E.readLine(A0, 0, T, A0, 3, A0) };
+  check(E.buyerAnswer(flat, 3, A0).kind === "accept", "buyerAnswer: an ask inside its number on a seller line that is not falling is taken now (the old p = 1 waited for its own next bid)");
+  check(E.buyerAnswer({ ...flat, line: undefined }, 3, A0).kind === "counter", "...where without the line read it countered on its own line");
+  // a steep line and a slow market: waiting is worth it
+  const steep = { W: 10_500_000, rhoF: 10_000_000, b0: 7_000_000, t0: 0, Tb: 12, h: 0.01, line: { A0, t0: 0, T, G: 8_000_000 } };
+  check(E.buyerAnswer(steep, 3, 9_400_000).kind === "counter", "buyerAnswer: a line falling fast in a quiet market is worth waiting on");
+  check(E.waitOnLine(steep, 3, 9_400_000) > 10_500_000 - 9_400_000, "waitOnLine: ...its best point ahead beats the surplus now");
+  // rivals in the room make the wait worth little
+  check(E.buyerAnswer({ ...steep, rivals: 3 }, 3, 9_400_000).kind === "accept", "buyerAnswer: with rivals whose numbers reach the falling ask, it takes the ask now");
+}
+
 console.log(bad ? `\nnegotiation: ${bad} FAIL` : "\nnegotiation: all clear");
 process.exit(bad ? 1 : 0);

@@ -20,7 +20,7 @@ import { landValue, noiYr, resolveRec, marketAppraisal } from "./value";
 import { ownRead, ownReadOf, sellerReadOf } from "./plans";
 import {
   bidAt, buyerAnswer, negId, ownerAnswer, partyKey, postedOpening, sellerAnswer, sellerTarget, sellerWalkAway, standing, tapeHazard, tickDown, tickUp,
-  type BuyerBook, type OwnerBid, type SellerBook, type SellerMove, type StandingBid,
+  type BuyerBook, type OwnerBid, type SellerBook, type SellerMove, type StandingBid, type SellerLineRead, readLine,
 } from "./negotiation";
 import {
   affordable, bidRound, dealView, equityNeed, equityRoom, impliedCap, landBidRound, listingReserve, voluntaryAtReserve, noteLandRoundFailed, noteRoundClosed, noteRoundFailed,
@@ -181,10 +181,10 @@ export const firmW = (b: { max: number; afford?: number }): number => tickDown(M
  * public last month T: after it the deed is not for sale on these terms
  * [D: Tb_eff = min(Tb, T)].
  */
-export function firmBook(a: { W: number; rhoF: number; b0: number; t0: number; Tb: number; T: number; h: number; top?: number; rivals?: number; final?: boolean }): BuyerBook {
+export function firmBook(a: { W: number; rhoF: number; b0: number; t0: number; Tb: number; T: number; h: number; top?: number; rivals?: number; final?: boolean; line?: SellerLineRead }): BuyerBook {
   return {
     W: a.W, rhoF: a.rhoF, b0: a.b0, t0: a.t0, Tb: Math.min(a.Tb, a.T), h: a.h, ...(a.top !== undefined ? { top: a.top } : {}),
-    ...(a.rivals ? { rivals: a.rivals } : {}), ...(a.final ? { final: true } : {}),
+    ...(a.rivals ? { rivals: a.rivals } : {}), ...(a.final ? { final: true } : {}), ...(a.line ? { line: a.line } : {}),
   };
 }
 
@@ -311,6 +311,14 @@ export function settle(
 }
 
 /**
+ * TEST-ONLY: a reader of each firm talk as it is let go, with the private
+ * reads of its last month (tools/firm-iq.mjs: a talk that ends is pruned in
+ * the month it ends, so without this the audit saw only the month before).
+ * Off unless a harness sets `on`; it reads and never writes the run.
+ */
+export const talkProbe: { on?: (n: Negotiation, m: number) => void } = {};
+
+/**
  * A firm's talks that are over are let go; an approach ends with its talk
  * (its door is on the firm). A firm that walked from a listing keeps its talk
  * while the same listing lives: past its limit it is out for the listing's
@@ -326,6 +334,7 @@ export function pruneFirmNegs(s: GameState): void {
       const li = s.listings.find((l) => l.bbl === n.bbl);
       if (li && li.listedM <= n.t0 && li.expiresM > s.month) continue;
     }
+    if (talkProbe.on) talkProbe.on(n, s.month);
     delete s.negs[id];
   }
   if (!Object.keys(s.negs).length) delete s.negs;
@@ -911,27 +920,27 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
       const a = byRoom.get(x.rm);
       if (a) a.push(x); else byRoom.set(x.rm, [x]);
     }
-    // ONE FIRM, ITS BEST PURSUITS FIRST, NO MORE YESES THAN IT CAN CARRY
-    // (2026-12-05): each firm moves in its rooms in the order it ranks them
-    // (tapePursuits' score), and takes asks only while its team has places
-    // for the deals (dealRoom); past that it stands on its line where it
-    // would have taken one. A team does not sign more letters than it can
-    // close: it signed them all and walked from the ones it could not carry,
-    // the deals nearest done (3,102 of 6,407 talks lost with a zone, firm-iq).
+    // ONE FIRM, ITS BEST PURSUITS FIRST: each firm moves in its rooms in the
+    // order it ranks them (tapePursuits' score). It says yes to every ask it
+    // would take, as a buyer puts letters out on more deals than it will
+    // close (3.7 offers a close, OFFERS_PER_LOOK); the settle (C) keeps for
+    // it the accepts its places and its equity carry, by surplus, and every
+    // seller whose buyer it drops answers again without it (deferred
+    // acceptance, Gale & Shapley 1962: the step-5 design). A cap of one yes
+    // per place (2026-12-05 morning) made a firm spend its place on the deal
+    // it ranked first even when a rival won that deal, and stand under the ask
+    // on the next: measured on firm-iq with the talks scored as they ended,
+    // taking it off raised the covered listings bought by the next month from
+    // 47% to 56% (seed 550991, 10 years) and moved the talks lost with a zone
+    // by nothing beyond the run's noise (39% / 41%). The count that cap was
+    // set on (3,102 of 6,407 lost) scored each walk for a pursuit the month it
+    // was seen, though most resumed and many closed.
     const others = new Map<TapeRoom, number>();
     for (const [bbl, room] of rooms) {
       const here = (byRoom.get(room) ?? []).filter((x) => kept.has(x)).length;
       others.set(room, here - 1 + (yourTalk(bbl) ? 1 : 0));
     }
-    const yeses = new Map<string, number>();
-    const mayTake = (r: Rival): boolean => {
-      let k = yeses.get(r.id);
-      if (k === undefined) k = dealRoom(s, r);
-      if (k <= 0) { yeses.set(r.id, 0); return false; }
-      yeses.set(r.id, k - 1);
-      return true;
-    };
-    for (const x of order) firmOnListing(s, x.rm, x.b, x.rhoF, x.h, others.get(x.rm) ?? 0, mayTake);
+    for (const x of order) firmOnListing(s, x.rm, x.b, x.rhoF, x.h, others.get(x.rm) ?? 0);
     for (const [bbl, room] of rooms) {
       const inRoom = new Set<string>(), over = new Set<string>();
       for (const x of byRoom.get(room) ?? []) {
@@ -958,6 +967,8 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
         }
       }
     }
+    // MORE THAN ONE BUYER MET THE ASK: BEST AND FINAL THIS MONTH (2026-12-05)
+    for (const [bbl, room] of rooms) if (!yourTalk(bbl)) callForBest(s, room);
   });
 
   // ---- B. each seller's answer
@@ -1091,6 +1102,44 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
   pruneFirmNegs(s);
 }
 
+/**
+ * A CALL FOR BEST AND FINAL (2026-12-05). When two or more firms' offers
+ * this month meet the seller's word to them (each took the ask), the
+ * listing broker does not counter them all a tick up and wait a month to
+ * hear again: it tells them there are other offers at the ask and asks for
+ * each one's highest and best by the review, the multiple-offer practice of
+ * the trade (NAR, "multiple offers": the seller may ask all buyers for their
+ * best and final; the terms of the others are not disclosed, SoP 1-15). Each
+ * answers with the bid it makes against the room — its sealed bid
+ * (propmarket.ts shadedBid, Vickrey 1961), never over its number today
+ * (firmW, carried as priv.W) and never under the offer it has standing: the
+ * same bid it made a month later before, when the counter a tick over the
+ * ask told it it was outbid (firmMove, outbid). The seller then takes the
+ * best, at its own price (sellerAnswer). Every firm here has a place for the
+ * deal already (its yes, reviewTape A). Not run while your talk is open on
+ * the deed: you answer a seller once a month, so the round waits for you
+ * (the counters go out and every buyer answers next month, as before).
+ * Mutates the firms' standing offers.
+ */
+function callForBest(s: GameState, rm: TapeRoom): void {
+  const t = s.month, li = rm.li;
+  const met: { n: Negotiation; o: NegOffer; b: Bid }[] = [];
+  for (const b of rm.bids) {
+    const n = s.negs?.[negId(li.bbl, firmParty(b.r))];
+    if (!n || n.state !== "open" || n.via !== "listing") continue;
+    const o = standing(n, "buyer");
+    if (!o || o.m !== t) continue;
+    const word = Math.min(standing(n, "seller")?.price ?? Infinity, li.ask);
+    if (o.price >= word) met.push({ n, o, b });
+  }
+  if (met.length < 2) return;
+  for (const { n, o, b } of met) {
+    const W = n.priv?.W ?? 0;
+    const px = tickDown(Math.min(Math.max(o.price, b.bid), Math.max(o.price, W)));
+    if (px > o.price) n.offers = n.offers.map((x) => (x === o ? { ...o, price: px } : x));
+  }
+}
+
 /** One firm's place in the room of one listing this month (reviewTape A): its bid, and the reads its move takes. */
 interface TapeAsk { rm: TapeRoom; b: Bid; rhoF: number; h: number }
 
@@ -1191,7 +1240,7 @@ export function forgoneOf(s: GameState, r: Rival): number | undefined {
  * (propmarket.ts shadedBid: the opening, design §3.6). Its walk-away is its
  * number and its cheque today: an offer over it is re-traded. Mutates `s`.
  */
-function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: number, rivals: number, mayTake: (r: Rival) => boolean = () => true): void {
+function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: number, rivals: number): void {
   const t = s.month, li = rm.li, r = b.r;
   const id = negId(li.bbl, firmParty(r));
   let n = s.negs?.[id];
@@ -1226,14 +1275,16 @@ function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: numb
   const said = standing(n, "seller")?.price;
   const outbid = said !== undefined && said > li.ask;
   const a = outbid ? said : Math.min(said ?? Infinity, li.ask);
-  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h, top: finalOffer(s, n.seller, W, Math.min(a, li.ask)), rivals, final: !!standing(n, "seller")?.final });
-  let mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T, outbid ? { sealed: Math.min(b.bid, W), W } : undefined);
+  // ITS READ OF THE SELLER'S LINE (negotiation.ts readLine): the seller's own
+  // last word to it on the line that runs from the ask it met (A0 at t0) to the
+  // seller's public last month; before any word, the street's record of this
+  // seller's concessions off that ask (acquire.ts concessionRead), or none
+  const sw = standing(n, "seller");
+  const cr = concessionRead(s, partyKey(n.seller));
+  const line = readLine(n.A0, n.t0, n.T, sw && !outbid ? sw.price : null, sw?.m ?? t, cr.c !== undefined ? n.A0 * Math.exp(-cr.c) : Math.min(a, li.ask));
+  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h, top: finalOffer(s, n.seller, W, Math.min(a, li.ask)), rivals, final: !!sw?.final, line });
+  const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T, outbid ? { sealed: Math.min(b.bid, W), W } : undefined);
   if (mv.kind === "walk") { endTalk(s, n, "walked", mv.why); return; }
-  // a yes it has no place to carry: it stands on its line instead (reviewTape A)
-  if (mv.accept && !mayTake(r)) {
-    const sb = standing(n, "buyer")?.price ?? 0;
-    mv = { kind: "offer", price: Math.max(Math.min(sb, W), tickDown(Math.min(bidAt(bk, t + 1), a - 1))), accept: false };
-  }
   postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
 }
 

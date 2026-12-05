@@ -359,6 +359,85 @@ export interface BuyerBook {
   alt?: number;
   /** the seller's word is final (its own deadline): a credible floor, so a final offer under it only loses the deed */
   final?: boolean;
+  /**
+   * ITS READ OF THE SELLER'S LINE (2026-12-05), on a listing: where the
+   * seller's asks are heading, read off the seller's own words (readLine).
+   * With it, waiting is worth the best point ahead on that line, not the
+   * chance the seller takes the buyer's own next bid (waitOnLine).
+   */
+  line?: SellerLineRead;
+}
+
+/**
+ * A BUYER'S READ OF A SELLER'S LINE: its start (A0 at t0), its public last
+ * month T, and the target Ĝ the buyer infers it is heading for.
+ */
+export interface SellerLineRead { A0: number; t0: number; T: number; G: number }
+
+/**
+ * READING THE SELLER FROM ITS CONCESSIONS (2026-12-05). The seller's asks
+ * fall on a straight line from its opening to its target by its deadline
+ * (askAt; Faratin, Sierra & Jennings 1998, β = 1), and the opening, the
+ * line's start and the deadline are public (negView: A0, t0, T). One word
+ * of the seller's, its counter `c` posted in month m for month m + 1, then
+ * fixes the target: c = Ĝ + (A0 − Ĝ)(1 − f), f = (m + 1 − t0)/(T − t0), so
+ * Ĝ = (c − A0 (1 − f)) / f [D: the line's own equation solved for its end].
+ * A seller who has not moved reads as at its target (Ĝ = c: Cramton 1992,
+ * delay and the size of concessions signal the seller's reservation). With
+ * no word yet, `prior`: the street's record of this seller's concessions
+ * (acquire.ts concessionRead). Never over the word itself, never under zero.
+ * Pure.
+ */
+export function readLine(A0: number, t0: number, T: number, c: number | null, m: number, prior: number): SellerLineRead {
+  const G = (() => {
+    if (c === null || !(c > 0)) return prior;
+    if (!Number.isFinite(T) || T <= t0) return c;
+    const f = (m + 1 - t0) / (T - t0);
+    if (!(f > 0)) return prior;
+    if (f >= 1) return c;
+    return (c - A0 * (1 - f)) / f;
+  })();
+  const top = c !== null && c > 0 ? c : A0;
+  return { A0, t0, T, G: Math.max(0, Math.min(top, G)) };
+}
+
+/** The seller's ask in month x as the buyer projects it on its read of the line, never over the word it stands on (`a`). */
+export function lineAt(l: SellerLineRead, a: number, x: number): number {
+  if (!Number.isFinite(l.T) || l.T <= l.t0) return a;
+  const f = Math.min(1, Math.max(0, (x - l.t0) / (l.T - l.t0)));
+  return Math.min(a, l.G + (l.A0 - l.G) * (1 - f));
+}
+
+/**
+ * WHAT WAITING IS WORTH ON THE SELLER'S LINE (2026-12-05). A buyer that
+ * does not take the ask today can take the seller's ask in a later month,
+ * if the deed is still there: the value of waiting is the best of
+ * S(k)·(W − a_k) over the months ahead to the seller's deadline, a_k the
+ * projected ask (lineAt) and S(k) the chance the deed is still there in k
+ * months — with rivals in the room the chance none of their numbers reaches
+ * a_k (roomStill: their numbers stay where they are, so the lower the ask
+ * the likelier one of them takes it), else the class's pace, e^{-hk}. Past
+ * the buyer's own horizon it takes only an ask inside its final offer. The
+ * optimal-stopping rule against a falling price with a hazard of losing the
+ * good (the reservation-price rule of search theory: McCall 1970; for a
+ * deadline, Ma & Manove 1993). It replaced κ p (W − b(t+1)) on a public
+ * line, which read p = 1 — the seller taking the buyer's own next bid, a
+ * bid under the seller's own line — so a buyer whose number covered the ask
+ * waited for a concession the seller was not going to make. Pure.
+ */
+export function waitOnLine(bk: Pick<BuyerBook, "W" | "h" | "rivals" | "Tb" | "top" | "line">, t: number, a: number): number {
+  const l = bk.line!;
+  if (!Number.isFinite(l.T)) return 0;
+  const top = Math.min(bk.W, bk.top ?? bk.W);
+  let best = 0;
+  // a listing runs a year or so; the loop is bounded by its own deadline [D]
+  for (let x = t + 1; x <= l.T && x <= t + 60; x++) {
+    const ak = lineAt(l, a, x);
+    if (x > bk.Tb && ak > top) continue;
+    const S = bk.rivals && bk.rivals > 0 ? roomStill(bk.W, ak, bk.rivals) : Math.exp(-Math.max(0, bk.h) * (x - t));
+    best = Math.max(best, S * Math.max(0, bk.W - ak));
+  }
+  return best;
 }
 
 /**
@@ -449,7 +528,7 @@ export function buyerAnswer(bk: BuyerBook, t: number, a: number, pursuit?: boole
   const p = bk.seller && bk.seller.Rhat > 0 && next > 0
     ? (bk.seller.sigma > 0 ? normCdf((Math.log(next) - Math.log(bk.seller.Rhat)) / bk.seller.sigma) : next >= bk.seller.Rhat ? 1 : 0)
     : 1;
-  const wait = keptFor(bk, a) * p * Math.max(0, bk.W - next);
+  const wait = bk.line ? waitOnLine(bk, t, a) : keptFor(bk, a) * p * Math.max(0, bk.W - next);
   if (a <= next || (a <= bk.W && bk.W - a >= wait)) return { kind: "accept", price: a };
   if (bk.alt !== undefined && bk.alt > wait) return { kind: "walk", why: "pursuit" };
   return { kind: "counter", price: next };

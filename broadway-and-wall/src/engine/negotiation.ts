@@ -194,7 +194,15 @@ export function sellerAnswer(book: SellerBook, t: number, bids: StandingBid[]): 
     const L = sellerWalkAway(book.F, bestOther(live, b.id));
     const G = sellerTarget(L, book.rho);
     const next = askAt(b.line?.A0 ?? book.A0, G, b.line?.t0 ?? book.t0, book.T, last ? book.T : t + 1);
-    const ask = b.counter !== undefined && b.counter !== null ? Math.min(b.counter, next) : next;
+    // HONEST LIMITS (2026-12-05): a standing counter is an offer, and an offer
+    // can be revoked until it is accepted (Restatement (Second) of Contracts
+    // §42). A counter that now sits under the seller's own floor (its keep
+    // value moved up with the market) is withdrawn, so the seller never signs
+    // below its floor. Nothing else lifts it: another buyer's higher bid wins
+    // on its own (the best is the one accepted), so a counter is never
+    // reneged on for the field.
+    const held = b.counter !== undefined && b.counter !== null ? Math.min(b.counter, next) : next;
+    const ask = Math.max(tickUp(book.F), held);
     return { b, L, G, ask, ev: b.ev };
   });
   if (!per.length) return { moves: [], expired: false };
@@ -205,7 +213,9 @@ export function sellerAnswer(book: SellerBook, t: number, bids: StandingBid[]): 
   // other bid: max(F, O). The tick in L* is what its counters ask the leader
   // to beat the others by; two equal bids at the deadline still sell, to the
   // better by the ranking.
-  const takes = best.b.price >= best.ask || (last && best.ev >= Math.max(book.F, bestOther(live, best.b.id) ?? 0));
+  // The buyer's record only ranks the offers (bidEV; design §3.7): it never
+  // takes the seller under its floor, so the price itself must clear F.
+  const takes = best.b.price >= best.ask || (last && best.b.price >= book.F && best.ev >= Math.max(book.F, bestOther(live, best.b.id) ?? 0));
   if (takes) moves.push({ kind: "accept", id: best.b.id, price: best.b.price });
   if (!last) {
     const final = t + 1 >= book.T;
@@ -311,21 +321,38 @@ export function deadlineRound<T extends { price: number; walk: number; dropped?:
 
 /** What a firm knows of itself as a buyer. Private. */
 export interface BuyerBook {
-  /** its limit: the best plan's value (plans.ts firmLimit), and its read of market value */
+  /** its limit: the best plan's value (plans.ts firmLimit), and its read of market value (a record; the line does not read it) */
   W: number; rhoF: number;
   /** its opening and the month it opened, and its private horizon (its next commitment, or its fund's end) */
   b0: number; t0: number; Tb: number;
+  /**
+   * its final offer: what it offers at its horizon (default W). The best
+   * take-it-or-leave-it offer against its read of the seller's walk-away is
+   * the posted-price optimum (postedOpening; Riley & Zeckhauser 1983, Myerson
+   * 1981), under W: a firm that offers W itself gives the seller all the
+   * surplus. Its acceptance still reaches up to W (buyerAnswer).
+   */
+  top?: number;
   /** the monthly hazard that the deed is gone (tapeHazard) */
   h: number;
 }
 
 /**
- * THE FIRM'S BID IN MONTH t: a straight line from b0 at t0 to min(W, ρ_f)
- * at Tb, on the tick, rounded down. Its own read of value caps what it
- * offers before the horizon; only its acceptance reaches up to W.
+ * THE FIRM'S BID IN MONTH t: a straight line from b0 at t0 to its final
+ * offer at its horizon Tb (`top`, never over W), on the tick, rounded down:
+ * the linear time-dependent tactic from the opening to the agent's limit by
+ * its deadline (Faratin, Sierra & Jennings 1998 §4.2.1), the limit being the
+ * best final offer it would make. Its patience is its horizon: a firm with
+ * longer to buy concedes more slowly and keeps more of the surplus, as in
+ * bargaining with deadlines (Fershtman & Seidmann 1993; Ma & Manove 1993).
+ * It is no longer capped at the appraisal (2026-12-05: a firm's offers come
+ * from its own underwriting and its read of the seller, never from the
+ * game's mark; the cap held every firm's line at the same appraisal whatever
+ * its number, so the price told nothing of the buyer). ρ_f stays on the book
+ * as a record.
  */
-export function bidAt(bk: Pick<BuyerBook, "W" | "rhoF" | "b0" | "t0" | "Tb">, t: number): number {
-  const top = Math.min(bk.W, bk.rhoF);
+export function bidAt(bk: Pick<BuyerBook, "W" | "b0" | "t0" | "Tb" | "top">, t: number): number {
+  const top = Math.min(bk.W, bk.top ?? bk.W);
   const b0 = Math.min(bk.b0, top);
   if (t <= bk.t0 || bk.Tb <= bk.t0) return tickDown(t <= bk.t0 ? b0 : top);
   if (t >= bk.Tb) return tickDown(top);

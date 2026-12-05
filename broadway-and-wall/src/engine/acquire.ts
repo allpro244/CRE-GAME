@@ -467,7 +467,8 @@ export function sellerNeeds(
   if (last) return { need: tickUp(L), final: true };
   const said = standing(n, "seller")?.price;
   const cap = Math.min(said ?? Infinity, tickUp(Math.max(li.ask, L)));
-  return { need: Math.min(cap, askAt(Math.max(n.A0, L), G, n.t0, n.T, s.month + 1)), final: s.month + 1 >= n.T };
+  // never under its floor: a stale counter under it is withdrawn (negotiation.ts sellerAnswer)
+  return { need: Math.max(tickUp(F), Math.min(cap, askAt(Math.max(n.A0, L), G, n.t0, n.T, s.month + 1))), final: s.month + 1 >= n.T };
 }
 
 export function negotiate(

@@ -191,7 +191,11 @@ its job). Each removal lowers the mechanism audit's unsourced count.
    and `pull` (0.8 × (1 − appetite), [K]) is the one rationing dial left —
    the next candidate for a mechanism (a desk near its capital target pricing
    its scarce capital), not removed here because nothing yet stands in for
-   it when every desk is short at once.
+   it when every desk is short at once. Measured (seed 1001, 30 years,
+   before → after): senior income winners' margin over own cost by five-year
+   period 0.33/0.20/0.15/0.10/0.12/0.04 → 0.28/0.23/0.16/0.08/0.07/0.03 —
+   unchanged within noise, because after step 1 the old margin sat near
+   zero; what is gone is the machinery that could pump it.
 
 ## How we know it works
 

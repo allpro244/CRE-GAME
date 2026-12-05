@@ -60,7 +60,7 @@ import type { Holder } from "./owners";
 import { holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
 import type { DeedUpkeep } from "./ownership";
 import { datedNeeds, holderMind, estateDeathM, holderBasisMonth } from "./holderLife";
-import { deskQuotes, loanBookTouched, noteCompetition, syncDebt, streetLoanCost } from "./rivalDebt";
+import { deskQuotes, loanBookTouched, noteCompetition, shopLoan, syncDebt, streetLoanCost } from "./rivalDebt";
 import { bridgeDesk, productById, nameLimit, productSpread, streetPrepayPenalty, noteLoanClosed, noteLoanDefault, noteResolved, DEFAULT_DPD_M } from "./debt";
 import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
@@ -136,7 +136,10 @@ type Deed = { bbl: string; h: Holder; v: number; noi: number; dirt: boolean; kla
 function writeLoan(
   s: GameState, d: Deed, amount: number, into: number, pick?: (q: ReturnType<typeof deskQuotes>[number]) => boolean, strict = false,
 ): StreetLoan | null {
-  const qs = deskQuotes(s, d.v, d.noi, { klass: d.klass, condition: d.condition });
+  // the one shop (rivalDebt.ts shopLoan): every open sheet, each desk's room
+  // for this owner read for the record of the contest; the owner's choice
+  // below is its own
+  const qs = shopLoan(s, { value: d.v, noiYr: d.noi, amount, klass: d.klass, condition: d.condition, room: (lender) => roomOf(s, lender, d.h.id) }).offers;
   if (!qs.length) return null;
   // the cheapest that will write the amount (and has room for it)
   const q = qs.find((c) => c.principal >= amount * 0.98 && (!pick || pick(c)))
@@ -228,7 +231,7 @@ export function openingNote(
  * [D]. Null when no desk will.
  */
 function buyerLoan(s: GameState, d: Deed, want: number, extra: Map<string, number>): StreetLoan | null {
-  for (const q of deskQuotes(s, d.v, d.noi, { klass: d.klass, condition: d.condition })) {
+  for (const q of shopLoan(s, { value: d.v, noiYr: d.noi, amount: want, klass: d.klass, condition: d.condition }).offers) {
     const amt = Math.min(want, q.principal);
     if (!(amt > 0) || !deskHasRoom(s, q.lender, d.h.id, amt, extra)) continue;
     return writeLoan(s, d, amt, 0, (c) => c.product === q.product && c.lender === q.lender, true);
@@ -738,7 +741,7 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
     // the borrower shops every desk with room for it (its own desk's room
     // counts the loan it would be replacing)
     const none = new Map<string, number>();
-    const all = deskQuotes(s, x.value, x.noiYr, { klass: x.klass });
+    const all = shopLoan(s, { value: x.value, noiYr: x.noiYr, amount: x.balance, klass: x.klass }).offers;
     const qs = all.filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0));
     // ...and if no desk in town can carry the whole balance, the cheapest
     // that will write it leads a syndicate and keeps what its room allows

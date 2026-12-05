@@ -3530,10 +3530,11 @@ export interface DeedLedger {
   ox?: number;
   /**
    * WHAT THE BUYER UNDERWROTE at the closing (dealReview.ts): [month,
-   * first-year NOI after property tax, $/yr, on its own read], the number the
-   * look-back sets the realised year against.
+   * first-year NOI after property tax, $/yr, on its own read, the class's
+   * index in BUILT_CLASSES], the number the look-back sets the realised year
+   * against; dropped once reviewed.
    */
-  uw?: [number, number];
+  uw?: [number, number, number];
 }
 
 /**
@@ -3754,6 +3755,8 @@ export interface Rival {
    * (`stamp`), and is never trusted.
    */
   deedCf?: Record<string, DeedLedger>;
+  /** Its post-acquisition look-backs: its deals' collected first-year NOI against its own underwriting (dealReview.ts). */
+  lb?: import("./dealReview").LookBack;
   /**
    * THE TEAM'S RECORD, carried out of the parent by a spinout (reputation.ts
    * inheritRecord): part of the parent's positive evidence at the founding,

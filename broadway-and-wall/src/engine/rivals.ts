@@ -32,7 +32,8 @@
 import { capitalRow, poolOf, ensureMinds, founding, mindOf, sourceOf, deedEndM, deedHeldM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource, type FirmMind, foundMind, retireAndLog, successorTeam, RETIRE_AGE, type Person } from "./firmMind";
 import { listWindDownPackage } from "./portfoliosale";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
-import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits } from "./plans";
+import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits, underwrittenNoi1 } from "./plans";
+import { noteUnderwriting } from "./dealReview";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource, openSources, pitchAppeal, commitDealPartners, networkAfterDeal } from "./investors";
 import { FIELDS, rivalCapitalMult, type FieldChoice, type RivalCapital } from "./setup";
 import { coreFlowFactors, firstCloseMultiple, proRataFill, recordAndStreet, recordReturn, streetReturn, successorMultiple } from "./fundSize";
@@ -47,7 +48,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
-import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition } from "./value";
+import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, disclosureFor, assessedValue } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
@@ -2193,6 +2194,22 @@ function condNow(s: GameState, r: Rival, rec: ParcelRecord, own: { q: number; c0
  * A dead firm's book is the receiver's problem and reverts to the building's
  * own age — nobody has been running it at all.
  */
+/**
+ * THE CONDITION A DEED CONVEYS AT ITS SALE, as an index: what was disclosed to
+ * the buyer (the listing's memorandum or an owner's paper: value.ts
+ * disclosureFor), else what its owner kept it in — a firm's (deedCondIdx), the
+ * player's holding's, or the street's record (streetCondition) [D].
+ */
+export function conveyedCondIdx(s: GameState, rec: ParcelRecord): number {
+  const d = disclosureFor(s, rec.bbl);
+  if (d?.condIdx !== undefined) return d.condIdx;
+  const r = ownerOf(s, rec.bbl);
+  if (r && r.failedM === undefined) return deedCondIdx(s, r, rec);
+  const h = s.holdings?.[rec.bbl];
+  if (h?.condIdx !== undefined) return h.condIdx;
+  return initialCondIdx(rec, s.month, d?.cond ?? streetCondition(s, rec));
+}
+
 export function gradeOf(s: GameState, rec: ParcelRecord): Condition {
   const r = ownerOf(s, rec.bbl);
   // a deed no live firm runs is in the condition the last work on it left, aged since (step 8 8.20), else its age's
@@ -2285,6 +2302,12 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   const held = r.marks?.[rec.bbl];
   const v = !fresh && held && held.k === markKey(rec, cond) ? held.v : bookAppraisal(s, rec, cond);
   if (rec.class === "land" || !rec.bldgArea) return { v, noi: noiAfterTaxYr(rec, s.econ, cond, v) };
+  // THE TAX BILL IS ON THE ASSESSOR'S VALUE (2026-12-05), not on the firm's book: the county's mass
+  // appraisal of the building at the condition on its record (the work permitted on it: the grade the
+  // firm keeps it at), trailing the sales (value.ts assessedValue), as the player's is. It was the firm's
+  // own book mark, a lender's appraisal of the roll. Measured, seed 550991, months 12-36: the firms'
+  // assessments run 0.86-0.95 of their books, the trailing sales factor (IAAO's 0.90-1.10 band).
+  const assessed = assessedValue(s, rec, cond);
   // Start with THIS building's modeled occupancy, then carry only the firm's
   // portfolio-wide operating delta onto it. A weak location stays weak even
   // when the rest of the book is full; a good operator can still outperform
@@ -2292,14 +2315,14 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   // A BUILDING ON THE STREET HAS ITS OWN ROLL (streetRolls.ts): the value
   // and the income above already read the tenants actually in it, and the
   // firm's leasing shows up as who signs where. Nothing to carry on top.
-  if (s.econ.streetRolls?.[rec.bbl]) return { v, noi: noiAfterTaxYr(rec, s.econ, cond, v), occ: occupancy(rec, s.econ) };
+  if (s.econ.streetRolls?.[rec.bbl]) return { v, noi: noiAfterTaxYr(rec, s.econ, cond, assessed), occ: occupancy(rec, s.econ) };
   const bookMkt = Math.max(0.35, r.mktOcc ?? 0.88);
   const localMkt = Math.max(0.20, occupancy(rec, s.econ));
   const actual = Math.max(0.15, Math.min(0.995, localMkt + (r.occ ?? bookMkt) - bookMkt));
   const ratio = Math.max(0.35, Math.min(1.2, actual / localMkt));
   return {
     v: v * (0.42 + 0.58 * ratio),
-    noi: noiAfterTaxYr(rec, s.econ, cond, v) * ratio,
+    noi: noiAfterTaxYr(rec, s.econ, cond, assessed) * ratio,
     occ: actual,
   };
 }
@@ -4797,7 +4820,14 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     if (!land && (s.cityGroundLeases?.[bbl] || !(repos || (clears && s.landmarks?.[bbl] === undefined)))) continue;
     const last = reviewSince(s, r, bbl);
     const key = land ? siteKey(s, rec) : undefined;
-    const ev = land && r.siteScheme?.[bbl] !== undefined && r.siteScheme[bbl] !== key;
+    // A BUILDING JUST BOUGHT IS REVIEWED AT ONCE (2026-12-05): its business plan was approved with the
+    // purchase, so a repositioning it was bought for starts at the closing, not at the first annual review
+    // a year on [S~: a value-add plan's capital programme is approved with the acquisition and starts on
+    // closing (Linneman, Real Estate Finance & Investments, ch. 14)]. Measured before: value-add funds sold
+    // after a median 19 months having started little of the work they had underwritten.
+    const since = r.heldSince?.[bbl];
+    const fresh = !land && r.lastReviewM?.[bbl] === undefined && since !== undefined && s.month - since < SITE_REVIEW_M;
+    const ev = fresh || (land && r.siteScheme?.[bbl] !== undefined && r.siteScheme[bbl] !== key);
     if (!ev && s.month - last < SITE_REVIEW_M) continue;
     queue.push({ bbl, rec, land, last, ev, key });
   }
@@ -4922,6 +4952,8 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     r.cash -= cost;
     mleg(s, rk(r), "cash", -cost, "capex", "x:contractors");
     r.capexYr = (r.capexYr ?? 0) + cost;
+    // the work is this building's capital: on its own ledger (step 9.14; it was the firm's alone)
+    tagRivalDeed(s, r, "capex", cost, x.bbl);
     (r.works ??= {})[x.bbl] = { q: x.q, doneM: s.month + Math.max(1, x.months), cost };
     logFirm(s, r, "build", `Repositioning ${x.rec.address}: ${money(cost)} of work, done ${monthLabel(s.month + Math.max(1, x.months))}`, x.bbl, cost);
   }
@@ -8430,7 +8462,8 @@ export function rivalBuys(
     return true;
   });
   if (!candidates.length) return null;
-  const isDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
+  const liAt = s.listings.find((l) => l.bbl === rec.bbl);
+  const isDistress = !!liAt?.distress;
   const goingInNoi = inPlace(rec, s, rec.bbl, price).noi;
   // THE FRAME GOES TO WHO VALUES IT MOST (step 6.15). With nobody named, the
   // only deed that reaches here is a half-built frame on the tape
@@ -8456,6 +8489,12 @@ export function rivalBuys(
     }
   }
   if (!best) return null;
+  // WHAT THE BUYER UNDERWROTE the deed to collect in its first year, on its own read of what was disclosed
+  // (dealReview.ts), and THE CONDITION THE DEED CONVEYS: what the seller disclosed (the memorandum or the
+  // owner's paper), else the condition it was kept in. Read before the deed leaves its seller.
+  const built = rec.class !== "land" && rec.bldgArea > 0;
+  const uwNoi1 = built ? underwrittenNoi1(s, best, rec, rec.bbl, price, liAt?.cond, liAt?.condIdx) : 0;
+  const q0 = built ? conveyedCondIdx(s, rec) : undefined;
   // EVERY PRINT IS EVIDENCE. The tape shows what they bought and where.
   {
     const won = prefer ?? best;
@@ -8495,6 +8534,8 @@ export function rivalBuys(
   best.cash -= fin.equity + closing;
   // The firm's own cheque at the table opens the deed's ledger (step 9.14).
   tagRivalDeed(s, best, "bought", fin.equity + closing, rec.bbl);
+  // ...and what it underwrote the deed to collect, for its look-back a year on (dealReview.ts)
+  if (built) noteUnderwriting(best.deedCf?.[rec.bbl], s.month, rec.class as BuiltClass, uwNoi1);
   if (moneyProbe.on) {
     mleg(s, rk(best), "cash", -price, "purchase", payeeKey);
     mleg(s, rk(best), "cash", -closing, "closing", "x:costs");
@@ -8531,6 +8572,16 @@ export function rivalBuys(
   // firm's talk, else its listing's ask, against the price struck.
   noteConcession(s, concedeKey, s.negs?.[`${rec.bbl}|firm:${best.id}`]?.A0 || s.listings.find((l) => l.bbl === rec.bbl)?.ask || 0, price);
   transferDeed(s, rec.bbl, best, 0);   // the seller was already paid above
+  // THE BUYER TAKES THE BUILDING IN THE CONDITION IT WAS SOLD IN (2026-12-05). Its care moves it from
+  // here, month by month with its upkeep (condNow: the book's condition index since the closing), not by a
+  // notch the day the deed lands: an appraiser sees the building, not the new owner's reputation. Before
+  // this, a careful firm's purchase read a grade better (or a careless one's worse) the day it closed, and
+  // a repositioned building lost its work at its resale (assetGrade read the age, not s.deedCond).
+  if (q0 !== undefined) {
+    const q = Math.max(0.20, Math.min(condCeiling(rec, s.month), q0));
+    const g = condGrade(q);
+    (best.cond ??= {})[rec.bbl] = { grade: g === "obsolete" ? "worn" : g, m: s.month, q, c0: best.condIdx ?? 0.72 };
+  }
   const wasDistress = !!s.listings.find((l) => l.bbl === rec.bbl)?.distress;
   recordComp(s, parcels, rec, price, best.name, seller?.name ?? sellerName ?? "a private owner",
     wasDistress, seller ? assetGrade(seller, rec) : undefined, offMarket, intent);

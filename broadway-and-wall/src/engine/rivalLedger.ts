@@ -42,6 +42,7 @@
  */
 import type { DeedLedger, DeedResult, GameState, Rival } from "./types";
 import { DEED_SIGN, foldDeedLedger, ledgerResult } from "./types";
+import { reviewDeed } from "./dealReview";
 
 export type RivalLedgerKey = "bought" | "noi" | "debtSvc" | "capex" | "borrowed" | "sold" | "leasing" | "dev";
 
@@ -132,6 +133,8 @@ export function tagRivalMonth(
       if (eq0 > 0) l.cf.push(s.month, -eq0);
     }
     tagLedger(l, s.month, "noi", mk.noi / 12);
+    // a year collected: the look-back against what it underwrote (dealReview.ts)
+    if (l.uw) reviewDeed(r, l, s.month);
     const svc = svcByRow[bbl];
     if (svc) tagLedger(l, s.month, "debtSvc", svc);
     if (book > 0 && mk.v > 0) {

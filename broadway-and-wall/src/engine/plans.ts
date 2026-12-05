@@ -26,6 +26,7 @@
 // what the street would pay, and the margin it needs to build. One answer.
 // It draws nothing and writes nothing.
 import { forecastLambda } from "./forecastRecord";
+import { lookbackAdj } from "./dealReview";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, GameState, Rival, DevUse } from "./types";
 import { START_YEAR, memoCheck } from "./types";
@@ -323,8 +324,11 @@ interface Stream {
   gBase: number; b0: number;
 }
 
-function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }, leaseRent = 1): Stream {
-  const stabPre = over?.stabPre ?? v.stabPre;
+function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }, leaseRent = 1,
+  /** its look-backs' correction to the income it reads (dealReview.ts lookbackAdj; 1 = none) */
+  inc = 1): Stream {
+  const stab0 = over?.stabPre ?? v.stabPre;
+  const stabPre = stab0 * inc;
   const gF = v.roll?.flatGap ?? 0;
   // the empty space lets at the rent this firm's own lettings have signed
   // against the market's (edge.leaseRent, its leasing record; step 9.07)
@@ -332,11 +336,11 @@ function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b
   const capNow = capRateFor(rec, s.econ, condGrade(q), q) / 100 + v.prod / 100;
   const per = 12 * REVAL_YEARS;
   return {
-    noiPre: v.noiPre, stabPre,
-    vac: over?.vac ?? vac0, letY,
-    leases: v.roll?.leases?.length ? v.roll.leases : null, flatGap: gF, flatK: v.roll?.flatK ?? GAP_CLOSE_YR,
+    noiPre: v.noiPre * inc, stabPre,
+    vac: (over?.vac ?? vac0) * inc, letY,
+    leases: v.roll?.leases?.length ? v.roll.leases : null, flatGap: gF * inc, flatK: v.roll?.flatK ?? GAP_CLOSE_YR,
     leaseCap: v.leaseCap, bills: v.tau + v.cx, prem: v.prod / 100 + v.locPrem / 100, tau: v.tau,
-    vs: stabPre / Math.max(0.01, capNow + v.tau), tR: (Math.ceil((s.month + 1) / per) * per - s.month) / 12,
+    vs: stab0 / Math.max(0.01, capNow + v.tau), tR: (Math.ceil((s.month + 1) / per) * per - s.month) / 12,
     upfront: over?.upfront ?? v.catchUp,
     gBase, b0,
   };
@@ -1019,6 +1023,8 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
+  // what its own look-backs say its pro formas miss by in this class (dealReview.ts)
+  const inc = lookbackAdj(r, k);
   const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
   const sells = N !== null;
   const years = N ?? KEEP_YEARS;
@@ -1030,7 +1036,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   // redevelop it, an occupier only to occupy it; each still holds what it
   // owns (the owner clause in `has`).
   if (holds) {
-    const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent);
+    const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent, inc);
     const cap = exitCapOf(s, r, m, rec, v, v.condIdx, years);
     const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
     const plan: PlanKind = sells ? (has("lease_up_sell") && (empty || !has("hold")) ? "lease_up_sell" : "hold") : (empty && has("lease_up_hold") ? "lease_up_hold" : "hold");
@@ -1048,7 +1054,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
       if (stabNew > v.stabPre) {
         // the empty space is let at the new grade; the let space reaches it as its leases roll
         const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + (v.roll?.flatGap ?? 0))) : 0;
-        const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: m.edge.leaseRent * vac0 * stabNew / Math.max(1, v.stabPre) });
+        const st = streamOf(s, rec, v, gBase, b0, letY, q, { stabPre: stabNew, upfront: spend, vac: m.edge.leaseRent * vac0 * stabNew / Math.max(1, v.stabPre) }, 1, inc);
         const cap = exitCapOf(s, r, m, rec, v, q, years);
         const { P } = solve(st, R, years, sells ? { sell: true, cap, cost: saleCost, px: o?.exitPx } : { sell: false }, o);
         if (P > 0) {
@@ -1183,7 +1189,7 @@ export function ownRead(s: GameState, r: Rival, rec: ParcelRecord, v: DealView |
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, v.k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
-  const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent);
+  const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent, lookbackAdj(r, v.k));
   const c = exitCapOf(s, r, m, rec, v, v.condIdx, 0);
   const H = gapYears(st, 0);
   const { noi, G } = noiPath(st, H + 1);
@@ -1212,6 +1218,24 @@ export function ownReadOf(s: GameState, r: Rival, rec: ParcelRecord, bbl: string
   }
   const v = ref > 0 ? dealView(s, rec, bbl, ref, cond, condIdx) : null;
   return Math.max(land, ownRead(s, r, rec, v));
+}
+
+/**
+ * WHAT A BUYER UNDERWRITES A DEED TO COLLECT IN ITS FIRST YEAR, $/yr after
+ * property tax (dealReview.ts: the number its look-back sets the collected
+ * year against): its own read's first-year income (ownRead's stream, at its
+ * own leasing pace and rent, on the roll the seller disclosed) before any
+ * look-back correction, less the owner's tax on the price it paid. 0 for dirt.
+ */
+export function underwrittenNoi1(s: GameState, r: Rival, rec: ParcelRecord, bbl: string, price: number, cond?: Condition, condIdx?: number): number {
+  if (rec.class === "land" || !(rec.bldgArea > 0) || !(price > 0)) return 0;
+  const v = dealView(s, rec, bbl, price, cond, condIdx);
+  if (!v) return 0;
+  const m = mindOf(s, r);
+  const gBase = underwrittenGrowthPct(s.econ) / 100;
+  const b0 = growthBelief(s, r, m, v.k, v.locG);
+  const st = streamOf(s, rec, v, gBase, b0, (v.toLetY ?? 0) * m.edge.leaseMonths, v.condIdx, undefined, m.edge.leaseRent);
+  return noiPath(st, 1).noi[1] - st.tau * price;
 }
 
 /**

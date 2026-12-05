@@ -6117,6 +6117,22 @@ export function liveHoldingValue(
  * annual appraisal work [S: assessment dates are annual in every US state].
  * The street's buildings were re-valued every month for their tax bill alone.
  */
+/**
+ * THE ASSESSOR'S VALUE OF A BUILDING (2026-12-05): mass appraisal — the class
+ * model's market rent, vacancy and expenses at the condition its age shows,
+ * capitalised (assetValue: IAAO Standard on Mass Appraisal of Real Property
+ * 2017, the income approach on market rent) — brought to the sales by the
+ * appraisal's own trailing market-conditions factor (marketAdj: the year's
+ * sales, smoothed as appraisers smooth them). An assessor calibrates its model
+ * to the sales by ratio study, on sales of the year or two before the roll
+ * date [S: IAAO Standard on Ratio Studies 2013, §§ 3-4: the median ratio of
+ * assessments to sale prices is held to 0.90-1.10], so the roll lags the
+ * market and never sees the owner's leases. Built lots only.
+ */
+export function assessedValue(s: Pick<GameState, "econ" | "apprCheck" | "month" | "apprLag">, rec: ParcelRecord, cond?: Condition, condIdx?: number): number {
+  return assetValue(rec, s.econ, cond ?? initialCondition(rec), condIdx) * marketAdj(s, rec);
+}
+
 export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): void {
   const y = Math.floor(s.month / 12);
   for (const h of Object.values(s.holdings ?? {})) {
@@ -6129,7 +6145,7 @@ export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRec
   for (const bbl of Object.keys(s.econ.streetRolls ?? {})) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-    roll[bbl] = Math.round(assetValue(rec, s.econ, initialCondition(rec)));
+    roll[bbl] = Math.round(assessedValue(s, rec));
   }
   s.econ.assessRoll = roll;
 }

@@ -19,7 +19,7 @@
 import type { GameState } from "./types";
 import { logBooks, BUILT_CLASSES, billYield, sweepApy, mleg } from "./types";
 import { PRODUCTS, underwritingStandards, windowOpen, BANK_CRE_SHARE } from "./debt";
-import { rng, rrange, RENT_BASE, OPENING_VAC, CAP_BASE, shortIndexOf, windowOfAppetite } from "./market";
+import { rng, rrange, RENT_BASE, OPENING_VAC, CAP_BASE, shortIndexOf, windowOfAppetite, corpSpreadNew } from "./market";
 import type { DeskPx, LossClass } from "./pricing";
 import { why } from "./why";
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -1946,7 +1946,21 @@ export function deskPricing(s: GameState, l: Lender): DeskPx {
     const then = e.history[e.history.length - 13]?.indexRate ?? e.indexRate;
     const hot = Math.max(0, e.indexRate - then - 0.6) * k.wholesale;
     // (a bank with no deposit book yet is charged the market's money, as above: FHLB/brokered over the short)
-    const ref = l.kind === "life" ? -0.3 : l.kind === "fund" ? 1.1 : l.kind === "conduit" ? 0.3 : WHOLESALE_SPREAD;
+    // AN INSURER'S MORTGAGE IS CHARGED THE BOND IT DISPLACES (2026-12-05). A
+    // life company's general account chooses between a commercial mortgage
+    // and a public corporate bond of the same term; the mortgage desk is
+    // charged what that bond would earn, and the mortgage must beat it after
+    // its own loss, running cost and capital (life-company portfolio practice:
+    // commercial mortgage spreads are quoted against, and track, investment-
+    // grade corporate spreads — ACLI / Giliberto-Levy CML index). It was
+    // charged the ten-year less 0.3 (the general account's annuity credit,
+    // unsourced), so an insurer's ask on a 65% office loan came to 0.5-0.6
+    // over the ten-year against the banks' 2.4-2.7: the insurers took ~90% of
+    // the private owners' paper by year 30 and the banks almost none (seed
+    // 1001), where banks hold about half of US commercial real estate debt.
+    // The general account's own cost (the P&L, `fundCost`) is still what it
+    // credits its annuitants; this is the price of the marginal dollar.
+    const ref = l.kind === "life" ? corpSpreadNew(e) : l.kind === "fund" ? 1.1 : l.kind === "conduit" ? 0.3 : WHOLESALE_SPREAD;
     const shut = l.kind === "conduit" && (e.nat?.creditNat ?? e.creditIdx ?? 1) < 0.6;
     fund = ref + (l.kind === "conduit" && !shut ? 0 : hot) + panic;
     dFund = fund - ref;

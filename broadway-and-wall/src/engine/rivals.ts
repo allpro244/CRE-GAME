@@ -4827,7 +4827,11 @@ function siteKey(s: GameState, rec: ParcelRecord): string {
   const sc = landRead(rec, s.econ).scheme;
   return sc && sc.psf > 0 ? `${sc.use}|${sc.floors}|${sc.product ?? ""}` : "-";
 }
-interface SiteStart { bbl: string; rec: ParcelRecord; use: DevUse; plan: DevPlan; redev: boolean; reuse: boolean; rank: number }
+interface SiteStart {
+  bbl: string; rec: ParcelRecord; use: DevUse; plan: DevPlan; redev: boolean; reuse: boolean; rank: number;
+  /** Without the scheme: its next plan's value (a building) or the banker's hold (dirt), and what a buyer nets it, $. */
+  alt: number; net: number; ask: number;
+}
 function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   if (!r.bbls.length) return;
   const m = mindOf(s, r);
@@ -4921,7 +4925,7 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
       const uw = underwriteDevelopment(s, parcels, bbl, use, floors, hbu.coverage, undefined, 0.5, undefined, hbu.product);
       if (!uw?.financeable) continue;
       const eq = uw.plan.equity * sponsorShareOf(s, r);
-      starts.push({ bbl, rec, use, plan: uw.plan, redev: false, reuse: false, rank: (B - Math.max(W, S)) / Math.max(1, eq) });
+      starts.push({ bbl, rec, use, plan: uw.plan, redev: false, reuse: false, rank: (B - Math.max(W, S)) / Math.max(1, eq), alt: W, net: S, ask: top });
       continue;
     }
     const best = pv[0];
@@ -4950,13 +4954,13 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
       const plan = planReuseAt(s, parcels, bbl, mark, "multifamily");
       if (!plan) continue;
       const eq = plan.equity * sponsorShareOf(s, r);
-      starts.push({ bbl, rec, use: "multifamily", plan, redev: true, reuse: true, rank: (best.value - Math.max(K, S)) / Math.max(1, eq) });
+      starts.push({ bbl, rec, use: "multifamily", plan, redev: true, reuse: true, rank: (best.value - Math.max(K, S)) / Math.max(1, eq), alt: K, net: S, ask: mark });
       continue;
     }
     const o = ownerRedevelopment(s, parcels, r, bbl, rec);
     if (!o) continue;
     const eq = o.plan.equity * sponsorShareOf(s, r);
-    starts.push({ bbl, rec, use: o.use, plan: o.plan, redev: true, reuse: false, rank: (best.value - Math.max(K, S)) / Math.max(1, eq) });
+    starts.push({ bbl, rec, use: o.use, plan: o.plan, redev: true, reuse: false, rank: (best.value - Math.max(K, S)) / Math.max(1, eq), alt: K, net: S, ask: mark });
   }
   // REPOSITIONS, best surplus per dollar of work first, each while the firm
   // can fund it: the cheque within what it can deploy (positionOf) and the
@@ -4999,7 +5003,35 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     // they will (dealPartners); a scheme they cannot sign for this year waits
     const deal = dealPartners(s, r, plan.equity, dealPitch(plan));
     const share = deal.g;
-    if (plan.equity * share > positionOf(s, parcels, r).deployable) { wait(x); continue; }
+    if (plan.equity * share > positionOf(s, parcels, r).deployable) {
+      // A SITE IT CANNOT FUND IS WORTH TO IT WHAT IT IS WORTH WITHOUT THE
+      // SCHEME (2026-12-05). A builder that cannot put up the scheme's equity
+      // does not hold the site on its plan: it is worth to it its next plan
+      // (a building's next best, dirt's banker's hold), and when a buyer
+      // nets more than that, it lists, as the dirt branch above lists. It
+      // waited instead, every review, on the carry: seed 12007, Kowalczyk &
+      // Partners held twelve deeds bought to rebuild with no money to start
+      // one, its interest over its rents, and handed nine back to their
+      // lenders in three years [D: the review's own values, no constant].
+      if (sells && x.net > x.alt && x.ask > 0 && !listed.has(x.bbl)) {
+        const keep = Math.max(0, x.alt);
+        const reserve = Math.round((keep + gainsTaxOn(s, r, x.bbl, x.rec, keep) + streetSaleCost(keep, s)) / 1000) * 1000;
+        const ask = Math.round(Math.max(x.ask, reserve) / 1000) * 1000;
+        const whyId = why(s, {
+          k: "market.list", a: "rival", aid: r.id, name: r.name, bbl: x.bbl,
+          n: { ask, reserve, keep: Math.round(keep), need: Math.round(plan.equity * share), top: Math.round(x.ask) },
+          t: `${r.name} lists ${x.rec.address}: it cannot fund the scheme it bought it for, and a buyer would pay more than the ${money(keep)} it is worth to it without one`,
+        });
+        s.listings.push(onSellerClock(s, {
+          bbl: x.bbl, ask, reserve, whyId,
+          listedM: s.month, expiresM: s.month + LISTING_TERM_M,
+          sellerId: r.id, reason: "voluntary",
+        }));
+        listed.add(x.bbl);
+        continue;
+      }
+      wait(x); continue;
+    }
     // the first equity draw is due at groundbreak (breakGround); the line covers a thin account
     const need = Math.round(plan.equity * 0.40 * share);
     const draw = lineDrawFor(s, parcels, r, need);

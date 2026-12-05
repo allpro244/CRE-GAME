@@ -1358,7 +1358,7 @@ function fundAnonymousCityJob(s: GameState, j: NonNullable<GameState["cityJobs"]
   }
 }
 
-export function fundJobs(s: GameState) {
+export function fundJobs(s: GameState, parcels?: ParcelTable) {
   // Near-delivery anonymous work takes the pool before greenfield claims can
   // starve it — otherwise a wave of starts orphans the frames closest to
   // adding stock, which is the opposite of how a thin capital pool behaves.
@@ -1387,6 +1387,11 @@ export function fundJobs(s: GameState) {
     if (j.repudiatedM !== undefined) {
       const carry = Math.round(((j.debt ?? 0) * (j.ratePct ?? 8)) / 100 / 12);
       const partnersIn = jvCall(r, j.bbl, spend + carry);
+      // the sponsor's line pays its share here too (the calls below)
+      if (parcels && r.cash + partnersIn < spend + carry) {
+        const draw = lineDrawFor(s, parcels, r, spend + carry - partnersIn);
+        if (draw > 0) drawLine(s, r, draw);
+      }
       if (r.cash + partnersIn < spend + carry) {
         orphanCityJob(s, j);
         s.news.unshift({
@@ -1448,6 +1453,19 @@ export function fundJobs(s: GameState) {
       // A syndicated job's investors meet their share of every call, up to
       // what they signed for (jvCall).
       const partnersIn = jvCall(r, j.bbl, cashNeed);
+      // THE SPONSOR'S SHARE COMES FROM WHERE THE START SAID IT WOULD (2026-12-05).
+      // The start counted the firm's line in what it could deploy (positionOf
+      // deployable, startOwnJob) and drew it for the groundbreak cheque; the
+      // calls after it read the account alone, so a builder that broke ground
+      // on its line with $31K in the bank could not meet the next month's call
+      // and walked off the frame four months in (seed 12007, Okonkwo Builders,
+      // month 95-99: line room $891K, five starts, five frames lost). The
+      // same line pays the calls, as a builder's revolver does [D: the
+      // start's own test, lineDrawFor].
+      if (parcels && r.cash + partnersIn < cashNeed) {
+        const draw = lineDrawFor(s, parcels, r, cashNeed - partnersIn);
+        if (draw > 0) drawLine(s, r, draw);
+      }
       if (r.cash + partnersIn < cashNeed) {
         // Prefer a month of schedule slip over a standing skeleton when the
         // sponsor is only short this draw — orphans were eating most named
@@ -1484,6 +1502,11 @@ export function fundJobs(s: GameState) {
       const commitment = Math.max(j.debt ?? 0, j.commitment ?? (j.cost ?? 0));
       const capitalised = Math.min(cap, Math.max(0, commitment - (j.debt ?? 0)));
       const cashInterest = cap - capitalised;
+      // ...and the interest past the commitment, the same way
+      if (parcels && cashInterest > r.cash) {
+        const draw = lineDrawFor(s, parcels, r, cashInterest);
+        if (draw > 0) drawLine(s, r, draw);
+      }
       if (cashInterest > r.cash && !cureOrStop(j, r, s.month)) {
         orphanCityJob(s, j);
         s.news.unshift({

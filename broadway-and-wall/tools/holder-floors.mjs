@@ -50,7 +50,7 @@ for (const size of SIZES) for (let ci = 0; ci < CITIES; ci++) {
     const books = new Map();
     const bookOf = (h) => { if (!books.has(h.id)) books.set(h.id, E.holdingsOf(g, P, h.id)); return books.get(h.id); };
     const read = (rec, bbl, h) => {
-      const hv = E.holderView(g, rec, bbl);
+      const hv = E.holderView(g, rec, bbl, h?.id);
       if (!hv) return null;
       const t0 = performance.now();
       const f = E.holderFloor(g, P, h, rec, bbl, hv.view, hv.value, h.kind === "estate" ? bookOf(h) : undefined);

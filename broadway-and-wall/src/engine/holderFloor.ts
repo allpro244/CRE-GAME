@@ -31,7 +31,7 @@ import type { GameState, Listing, Rival } from "./types";
 import { START_YEAR } from "./types";
 import { valueTo, dealView, bentIndex, recoveryFloor, courtRecovery, BUY_CLOSING, type DealView } from "./propmarket";
 import { capitalRow, holderPremiumPp, sourceOf, type CapitalSource } from "./firmMind";
-import { assetRateOf } from "./plans";
+import { assetRateOf, ownRead, streetReader } from "./plans";
 import { streetSaleCost } from "./rivals";
 import { depreciableBasis, deprLifeYrs } from "./tax";
 import { dollarLevel, shortIndexOf } from "./market";
@@ -39,8 +39,8 @@ import { streetPrepayPenalty } from "./debt";
 import { holdingsOf, type Holder } from "./owners";
 import { holderAccounts, holderBidder } from "./ownership";
 import { propertyTimeline } from "./history";
-import { conveyedValue } from "./leasing";
-import { resolveRec, noiLines } from "./value";
+import { conveyedValue, conveyedDeed, ownerDisclosure } from "./leasing";
+import { resolveRec, noiLines, landValue, disclosureFor } from "./value";
 import { tapeHazard } from "./negotiation";
 import { lockInShare, lambdaSale, estateDeathM, selfManagementPV, holderCapital } from "./holderLife";
 import { deskPxOf } from "./lenders";
@@ -604,12 +604,26 @@ export function holderFloor(
   };
 }
 
-/** The street's read of a deed for its holder's floor: the deal at the value the deed conveys (leasing.ts conveyedValue). */
-export function holderView(s: GameState, rec: ParcelRecord, bbl: string): { view: DealView; value: number } | null {
-  const value = conveyedValue(s, rec, bbl, false);
-  if (!(value > 0)) return null;
-  const view = dealView(s, rec, bbl, value);
-  return view ? { view, value } : null;
+/**
+ * A HOLDER'S READ OF ITS OWN DEED, for its keep and its floor: the deal on the
+ * roll it holds (leasing.ts ownerDisclosure: the paper the deed conveys, which
+ * a listing would hand the buyers), struck at its own read of what the market
+ * pays (plans.ts ownRead, through the shop its id reads by: streetReader) —
+ * the price only sizes the view's tax and loan. It was the class model's
+ * building (nothing disclosed: today's occupancy at market rent, no leases)
+ * struck at the conveyed appraisal, so a holder's keep and its read of the
+ * market were two different buildings (owner, 2026-12-04: sellers decide on
+ * their own read, never the appraisal). `value` is that read.
+ */
+export function holderView(s: GameState, rec: ParcelRecord, bbl: string, holderId?: string): { view: DealView; value: number } | null {
+  const deed = conveyedDeed(s, rec, bbl, false);
+  if (!(deed.value > 0)) return null;
+  const own = disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl, undefined, undefined, deed.vessel);
+  const v0 = dealView(s, rec, bbl, deed.value, undefined, undefined, false, false, own);
+  if (!v0) return null;
+  const read = Math.max(landValue(rec, s.econ), ownRead(s, streetReader(holderId ? `holder:${holderId}` : "street"), rec, v0));
+  const view = read > 0 ? dealView(s, rec, bbl, read, undefined, undefined, false, false, own) ?? v0 : v0;
+  return { view, value: read > 0 ? read : deed.value };
 }
 
 // ------------------------------------------------------------- the closing

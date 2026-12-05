@@ -494,7 +494,7 @@ function readHolders(s: GameState, parcels: ParcelTable) {
       // the new holder's required return on this deed is what it just paid
       // for; its keep, and so its floor, reads that premium from now on.
       if (!dirt && h.kind !== "lender") {
-        const hv = holderView(s, rec, bbl);
+        const hv = holderView(s, rec, bbl, h.id);
         if (hv) revealPremium(s, h, bbl, hv.view, px);
       }
       // THE BUYER FINANCES AT ITS OWN LEVERAGE (step 8 8.15, design D15): its

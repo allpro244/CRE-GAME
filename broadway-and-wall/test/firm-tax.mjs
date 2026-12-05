@@ -213,7 +213,7 @@ if (firm) {
     for (const b of pick("individual").concat(pick("corporate"))) {
       const s = clone(g);
       const rec = E.resolveRec(parcels, s, b), h = holderOfDeed(s, b);
-      const hv = E.holderView(s, rec, b);
+      const hv = E.holderView(s, rec, b, h?.id);
       if (!hv) continue;
       s.listings = [{ bbl: deeds.find((x) => x !== b), ask: 1e12, listedM: s.month, expiresM: s.month + 6 }];
       const f = E.holderFloor(s, parcels, h, rec, b, hv.view, hv.value);

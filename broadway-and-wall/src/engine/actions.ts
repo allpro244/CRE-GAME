@@ -17,7 +17,7 @@ import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingR
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { BUY_CLOSING, sellerTerms, bidRound, listingReserve, loneBid, shadedBid, landBidRound, dealView, affordable } from "./propmarket";
 import { OWNER_ROOM, VALUATION_SD } from "./beliefs";
-import { buildEquityOf, firmLimit } from "./plans";
+import { buildEquityOf, firmLimit, ownReadOf } from "./plans";
 import { mindOf, deedHeldM, deedEndM } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
 import { buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
@@ -2201,7 +2201,7 @@ export function ownerAnswersCall(
     const prior = s.approaches?.[bbl];
     const own = prior && (prior.roll !== undefined || prior.occ !== undefined);
     if (!own) s.approaches[bbl] = stampApproach(s, rec, { q: s.month, refused: false });
-    const hv = holderView(s, rec, bbl);
+    const hv = holderView(s, rec, bbl, held.id);
     const hf = hv ? holderFloor(s, parcels, held, rec, bbl, hv.view, hv.value) : null;
     if (!own) { if (prior) s.approaches[bbl] = prior; else delete s.approaches[bbl]; }
     if (!hf || !(hf.F > 0)) return no;
@@ -2346,7 +2346,7 @@ export function approachOwner(
   const paper = !owner && held && held.kind !== "lender" && rec.class !== "land" && rec.bldgArea > 0
     ? stampApproach(next, rec, { q: next.month, refused: false }) : null;
   if (paper) next.approaches[bbl] = paper;
-  const hv = paper ? holderView(next, rec, bbl) : null;
+  const hv = paper && held ? holderView(next, rec, bbl, held.id) : null;
   const hf = hv && held ? holderFloor(next, parcels, held, rec, bbl, hv.view, hv.value) : null;
   const vacant = vacantPrivateLot(next, rec);
   // A FIRM ON THE DEED NAMES ITS OWN FLOOR (step 10.11b): what keeping the
@@ -3043,7 +3043,8 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   // an assembler's number is what completing its block is worth to it (offer.asm, tickSales)
   const asmW = h.sale?.offer?.firmId === firmId ? h.sale.offer.asm ?? 0 : 0;
   const W = Math.max(today.walk, asmW), open = Math.min(b0, W);
-  const rhoF = ownedHoldingValue(s, parcels, h);
+  // its own read of what the market pays (plans.ts ownReadOf), never your book's mark
+  const rhoF = ownReadOf(s, r, rec, bbl, a, h.condition, h.condIdx);
   // its final offer (negotiation.ts BuyerBook.top): the posted-price optimum
   // against its read of your floor — your number, or its read of value if lower
   // THE ROOM, YOUR WORD AND ITS PIPELINE (2026-12-05): the other firms that
@@ -3092,16 +3093,19 @@ function quietOffer(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: NonNullable<Holding["sale"]>, room: StreetBid[], value: number,
 ): { top: StreetBid; price: number; cover?: StreetBid; open: number; t0: number; rivals: number } | null {
   const ask = sale.ask, t = s.month, hz = classHazard(s, parcels, rec.class);
-  const Rhat = Math.min(ask, value);
+  void value;
+  const hd = s.holdings[rec.bbl];
+  const ownOf = (r: Rival) => { const own = ownReadOf(s, r, rec, rec.bbl, ask, hd?.condition, hd?.condIdx); return own > 0 ? own : ask; };
   // each firm hears how many others are bidding (the room, less itself), and
   // reads your floor as your ask less the concessions on your record
   const rivals = Math.max(0, new Set(room.map((b) => b.r.id)).size - 1);
   const cr = concessionRead(s, "player");
-  const seller = { Rhat: Math.min(ask * Math.exp(-(cr.c ?? 0)), value), sigma: VALUATION_SD * Math.sqrt(Math.max(0, 1 - cr.Z)) };
+  const sellerOf = (rho: number) => ({ Rhat: Math.min(ask * Math.exp(-(cr.c ?? 0)), rho), sigma: VALUATION_SD * Math.sqrt(Math.max(0, 1 - cr.Z)) });
   const answers = room.map((b) => {
     const t0 = sale.firmT0?.[b.r.id] ?? t;
-    const top = postedOpening(b.walk, Rhat);
-    const bk: BuyerBook = { W: b.walk, rhoF: value, b0: Math.min(ask, top), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top, ...(rivals ? { rivals } : {}), seller };
+    const rhoF = ownOf(b.r), seller = sellerOf(rhoF);
+    const top = postedOpening(b.walk, Math.min(ask, rhoF));
+    const bk: BuyerBook = { W: b.walk, rhoF, b0: Math.min(ask, top), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top, ...(rivals ? { rivals } : {}), seller };
     const mv = buyerAnswer(bk, t, ask);
     return { b, bk, px: mv.kind === "accept" ? ask : mv.kind === "counter" ? mv.price : 0, takes: mv.kind === "accept" };
   }).filter((x) => x.px > 0)
@@ -4318,7 +4322,7 @@ export function tickBrokerCalls(s: GameState, parcels: ParcelTable, bbls: string
   // withdrawn below if the call is not made).
   const paper = held && held.kind !== "lender" ? stampApproach(s, best, { q: s.month, refused: false, inbound: true }) : null;
   if (paper) s.approaches[best.bbl] = paper;
-  const hv = paper ? holderView(s, best, best.bbl) : null;
+  const hv = paper && held ? holderView(s, best, best.bbl, held.id) : null;
   const hf = hv && held ? holderFloor(s, parcels, held, best, best.bbl, hv.view, hv.value) : null;
   if (owner) {
     const q = rivalAsk(s, parcels, owner, best.bbl);

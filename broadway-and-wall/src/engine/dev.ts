@@ -26,7 +26,7 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, boxBuilds, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, boxBuilds, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd, conveyedCondIdx, takeConveyedCond } from "./rivals";
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
 import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
@@ -5488,7 +5488,10 @@ function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Reco
       mleg(s, rk(firm), "cash", -rest, "purchase", to);
       noteDeployed(firm, cash0 - firm.cash);
       firm.basis = Math.round((firm.basis ?? 0) + c.price);
+      // a standing building is taken in the condition it was sold in (rivals.ts takeConveyedCond)
+      const q0 = rec.class !== "land" && rec.bldgArea > 0 ? conveyedCondIdx(s, rec) : undefined;
       transferDeed(s, p.bbl, firm, c.price, true, rec);
+      takeConveyedCond(s, firm, rec, q0);
       logFirm(s, firm, "buy", `Closed on ${rec.address} under its contract and holds it for a later start`, p.bbl, c.price);
     } else if (c && firm) logFirm(s, firm, "build", `Walked from the contract on ${rec.address}; the ${money(c.deposit)} deposit stays with the owner`, p.bbl, c.price);
     walked(p);

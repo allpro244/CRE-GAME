@@ -28,12 +28,18 @@
 //     Kaplan-Schoar public-market-equivalent, the profession's yardstick for
 //     private funds [S: Kaplan & Schoar, J. Finance 2005]).
 // THE HIDDEN NUMBER IS NOT THE CEILING: the valuation test is predictive. The
-// "realised value" of a deed at purchase is its realised income and its exit
-// (a sale's price, else its owner's own mark at the run's end) discounted at
-// what the market index actually returned over the same months [D: the PME
-// discount; a value that, paid, would have earned exactly the index]. Both the
-// firm's number and the hidden mark are forecasts of it; their errors are set
-// side by side. A firm whose number merely tracks the mark is average.
+// "realised value" of a deed at purchase is what actually happened to it: the
+// cash its own ledger received (NOI collected on its roll less the capital and
+// leasing spent on it: rivalLedger.ts DeedLedger.ni / ox) and the price a third
+// party paid for it, discounted at what a TRANSACTION index returned over the
+// same months (repeat sales and realised cash yields: txIndex) [D: the PME
+// discount; a value that, paid, would have earned exactly the index]. No
+// appraisal enters it: an index marked at the appraisal, income read off the
+// appraisal's own model, or an exit at a book mark would grade the appraisal
+// on itself (2026-12-05). A deed still held at the run's end has no third-party
+// price, so it is shown apart and never graded. Both the firm's number and the
+// appraisal are forecasts of Vr; their errors are set side by side. A firm
+// whose number merely tracks the mark is average.
 //
 // THE INDEX is NCREIF-like: every built lot in the town, value-weighted, marked
 // monthly at the engine's own appraisal (assetValue at the lot's grade, as an
@@ -130,6 +136,13 @@ if (process.env.WORKER) {
       const x = mk.get(b);
       if (!x) { d.exit = { m: s.month, px: d.lastV ?? 0, how: "gone" }; out.deals.push(d); open.delete(b); continue; }
       d.noi.push(Math.round(x.noi)); d.lastV = Math.round(x.v); d.lastM = s.month;
+      // WHAT THE DEED ACTUALLY PAID ITS OWNER (the firm's own deed ledger, rivalLedger.ts): the NOI collected
+      // less the capital and leasing spent on it, a running total read each month (DeedLedger.ni / ox). A
+      // ledger stamped at a mark, pooled with partners' money or never opened by a cheque is not this deed's alone.
+      const r = s.rivals.find((y) => y.id === x.id);
+      const l = r?.deedCf?.[b];
+      if (!l || l.stamp || l.pooled || l.from === undefined) d.ledOk = false;
+      d.opc.push(l ? Math.round((l.ni ?? 0) - (l.ox ?? 0)) : (d.opc[d.opc.length - 1] ?? 0));
     }
   }
 
@@ -143,7 +156,7 @@ if (process.env.WORKER) {
       const bR = names.get(cp.buyer), sR = names.get(cp.seller);
       const bk = bR ? kindOf(s, bR) : cp.buyer === player ? "player" : "other";
       const sk = sR ? kindOf(s, sR) : cp.seller === player ? "player" : cp.distress ? "distress" : "other";
-      out.comps.push({ m: cp.m, bbl: cp.bbl, cls: cp.cls, px: cp.price, mv: cp.mv ?? null, cap: cp.capRate, capAt: cp.capAt ?? null, bk, sk, b: bR?.id ?? null, s: sR?.id ?? null, dis: !!cp.distress, off: !!cp.offMarket });
+      out.comps.push({ m: cp.m, bbl: cp.bbl, cls: cp.cls, sf: cp.sf ?? null, px: cp.price, mv: cp.mv ?? null, cap: cp.capRate, capAt: cp.capAt ?? null, bk, sk, b: bR?.id ?? null, s: sR?.id ?? null, dis: !!cp.distress, off: !!cp.offMarket });
       // a deed being followed that trades is closed at the price (whoever sold it)
       const was = open.get(cp.bbl);
       if (was) { was.exit = { m: cp.m, px: cp.price, how: "sale", to: bk }; out.deals.push(was); open.delete(cp.bbl); }
@@ -165,12 +178,15 @@ if (process.env.WORKER) {
       // THE FIRM'S OWN NUMBER, on the state it saw: the month's input state (prev)
       const rP = prev.rivals.find((x) => x.id === bR.id);
       const recP = E.resolveRec(P, prev, cp.bbl);
-      let lim = null, n = null, others = [], li = null;
+      let lim = null, n = null, others = [], li = null, read = null;
       if (rP && recP && isBuilt(recP)) {
         li = prev.listings.find((l) => l.bbl === cp.bbl) ?? null;
         // ITS NUMBER AS ITS OWN CLOSING GATE READS IT (rivals.ts hasPlanAt): the deal view at the price,
         // with the listing's disclosed condition
         try { const view = E.dealView(prev, recP, cp.bbl, cp.price, li?.cond, li?.condIdx); lim = view ? E.firmLimit(prev, P, rP, recP, view) : null; } catch { lim = null; }
+        // ITS OWN READ OF WHAT THE MARKET PAYS (plans.ts ownReadOf), where the engine has one: its forecast of
+        // market value, beside its limit (what it would pay itself, at its own required return)
+        if (E.ownReadOf) try { read = E.ownReadOf(prev, rP, recP, cp.bbl, cp.price, li?.cond, li?.condIdx); } catch { read = null; }
         if (li) {
           try {
             const rd = E.bidRound(prev, P, recP, { ...li, tape: true });
@@ -185,11 +201,11 @@ if (process.env.WORKER) {
       const d = {
         m: cp.m, bbl: cp.bbl, cls: cp.cls, firm: bR.id, kind: bk, age, prior: buys[bR.id] ?? 0, comps36,
         px: cp.price, mv: cp.mv ?? null, cap: cp.capRate, capAt: cp.capAt ?? null, sk, dis: !!cp.distress, off: !!cp.offMarket,
-        max: lim ? Math.round(lim.max) : null, uwR: lim ? round(lim.uw.r) : null, uwG: lim ? round(lim.uw.g) : null, uwW: lim ? round(lim.uw.w) : null,
+        max: lim ? Math.round(lim.max) : null, read: read > 0 ? Math.round(read) : null, uwR: lim ? round(lim.uw.r) : null, uwG: lim ? round(lim.uw.g) : null, uwW: lim ? round(lim.uw.w) : null,
         plan: lim?.plan?.plan ?? null, basis: inp?.basis ?? null, tgt: inp ? round(inp.target / 100) : null,
         n, others, ask: li?.ask ?? null, reserve: li?.reserve ?? null, listedM: li?.listedM ?? null,
         reason: li?.reason ?? null, receiver: !!li?.receiverFor,
-        noi: [], lastV: null, lastM: cp.m,
+        noi: [], opc: [], ledOk: true, lastV: null, lastM: cp.m,
       };
       buys[bR.id] = (buys[bR.id] ?? 0) + 1;
       if (open.has(cp.bbl)) { const w = open.get(cp.bbl); w.exit = { m: cp.m, px: cp.price, how: "sale" }; out.deals.push(w); }
@@ -418,6 +434,69 @@ const groupBy = (a, f) => { const o = {}; for (const x of a) (o[f(x)] ??= []).pu
 const KIND_ORDER = ["pension_sma", "core_open_end", "cross_border", "reit_listed", "reit_nontraded", "family_office", "private_operator", "syndicator", "value_add_fund", "opportunity_fund", "owner_user", "developer_owner", "merchant_builder", "land_fund"];
 const kindSort = (a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b);
 
+/**
+ * A TRANSACTION-BASED INDEX for one run, the yardstick's discount: its capital return from the town's own
+ * repeat sales (every built deed that traded twice with the same floor area and class: Bailey, Muth & Nourse,
+ * JASA 1963, the method behind the RCA CPPI and the Case-Shiller indices [S]), annual periods, log-linear
+ * between mid-years; its income return the cash the followed firm deeds actually paid (their ledgers) over
+ * their prices marked forward on that index, value-weighted (NCREIF's income return on cash, not on a model)
+ * [D]. No appraisal enters it, so it is not the hidden mark's own model grading itself.
+ */
+function txIndex(R, mFirst, mLast, opOf) {
+  const byB = groupBy(R.comps.filter((c) => c.px > 0 && c.sf > 0), (c) => c.bbl);
+  const Y = Math.floor(mLast / 12) + 1;
+  const rows = [];
+  for (const cs of Object.values(byB)) {
+    cs.sort((a, b) => a.m - b.m);
+    for (let i = 1; i < cs.length; i++) {
+      const a = cs[i - 1], b = cs[i];
+      if (a.sf !== b.sf || a.cls !== b.cls || b.m - a.m < 3) continue;
+      const t1 = Math.floor(a.m / 12), t2 = Math.floor(b.m / 12);
+      if (t1 === t2) continue;
+      rows.push([t1, t2, Math.log(b.px / a.px)]);
+    }
+  }
+  // normal equations on the year dummies (year 0 is the base), solved by elimination
+  const k = Y - 1, A = Array.from({ length: k }, () => Array(k).fill(0)), bv = Array(k).fill(0);
+  for (const [t1, t2, y] of rows) {
+    const x = Array(k).fill(0); if (t2 > 0) x[t2 - 1] += 1; if (t1 > 0) x[t1 - 1] -= 1;
+    for (let p = 0; p < k; p++) { if (!x[p]) continue; bv[p] += x[p] * y; for (let q2 = 0; q2 < k; q2++) A[p][q2] += x[p] * x[q2]; }
+  }
+  for (let p = 0; p < k; p++) A[p][p] += 1e-6;      // a year with no pair reads flat [M: numerical guard]
+  for (let p = 0; p < k; p++) {
+    let mx = p; for (let r = p + 1; r < k; r++) if (Math.abs(A[r][p]) > Math.abs(A[mx][p])) mx = r;
+    [A[p], A[mx]] = [A[mx], A[p]]; [bv[p], bv[mx]] = [bv[mx], bv[p]];
+    for (let r = 0; r < k; r++) if (r !== p && A[p][p]) { const f = A[r][p] / A[p][p]; for (let c = p; c < k; c++) A[r][c] -= f * A[p][c]; bv[r] -= f * bv[p]; }
+  }
+  const lnY = [0, ...bv.map((v, p) => A[p][p] ? v / A[p][p] : 0)];
+  const lnAt = (m) => {
+    const t = (m - 6) / 12;
+    if (t <= 0) return lnY[0];
+    if (t >= Y - 1) return lnY[Y - 1];
+    const i = Math.floor(t), f = t - i;
+    return lnY[i] * (1 - f) + lnY[i + 1] * f;
+  };
+  // income: cash paid by the followed deeds over their prices marked forward on the capital index
+  const inc = {}, base = {};
+  for (const d of R.deals) {
+    if (!d.ledOk) continue;
+    const op = opOf(d);
+    op.forEach((v, i) => {
+      const m = d.m + i; if (m >= d.exit.m) return;
+      inc[m] = (inc[m] ?? 0) + v;
+      base[m] = (base[m] ?? 0) + d.px * Math.exp(lnAt(m) - lnAt(d.m));
+    });
+  }
+  const cum = {};
+  let c = 1;
+  for (let m = mFirst; m <= mLast; m++) {
+    if (m > mFirst && m > WARM_M) c *= Math.exp(lnAt(m) - lnAt(m - 1)) + (base[m] > 0 ? inc[m] / base[m] : 0);
+    cum[m] = c;
+  }
+  const yrs = Math.max(1, mLast - WARM_M) / 12;
+  return { cum, ann: c ** (1 / yrs) - 1, capAnn: Math.exp((lnAt(mLast) - lnAt(WARM_M)) / yrs) - 1, pairs: rows.length };
+}
+
 // ------------------------------------------------ per run: index, deals scored
 const ALL = { deals: [], comps: [], sales: [], sameMonth: [], negs: [], starts: [], fm: [], listings: [], realised: [], firms: [], runs: [] };
 for (const R of results) {
@@ -440,19 +519,31 @@ for (const R of results) {
   const caps = R.idx_.filter((x) => x.m > 0).map((x) => x.cap);
   const c1 = q(caps, 1 / 3), c2 = q(caps, 2 / 3);
   const capTer = (m) => { const x = info[m]?.cap; return !Number.isFinite(x) ? null : x <= c1 ? "rich (low cap)" : x >= c2 ? "cheap (high cap)" : "middle"; };
-  ALL.runs.push({ tag, seed: R.seed, months: R.months, lots: R.lots, idxAnnU, idxAnnL, firms: Object.keys(R.firms).length, deals: R.deals.length });
   const cumAt = (m) => cumU[m] ?? cumU[Math.max(mFirst, Math.min(mLast, m))];
+  // THE CASH EACH DEED PAID, month by month (its own deed ledger: NOI collected less capital and leasing
+  // spent); a deed with no ledger of its own keeps the modelled NOI and is left out of the valuation test
+  const opOf = (d) => (d.opc ?? []).map((c, i) => c - (i ? d.opc[i - 1] : 0));
+  // THE TRANSACTION INDEX the valuation test discounts at: prices, not appraisals (repeatSales below), with
+  // the cash yield the followed deeds actually paid on that marked-forward basis as its income return
+  const TX = txIndex(R, mFirst, mLast, opOf);
+  const cumTAt = (m) => TX.cum[Math.max(mFirst, Math.min(mLast, m))];
+  ALL.runs.push({ tag, seed: R.seed, months: R.months, lots: R.lots, idxAnnU, idxAnnL, txAnn: TX.ann, txCapAnn: TX.capAnn, txPairs: TX.pairs, firms: Object.keys(R.firms).length, deals: R.deals.length });
   for (const d of R.deals) {
     const T = d.exit.m, X = d.exit.px;
-    // realised flows: the price out, the deed's own NOI as its owner earned it, the exit
+    const op = opOf(d), cash = d.ledOk && op.length > 0;
+    // realised flows: the price out, the cash the deed paid its owner (its ledger; the modelled NOI where it
+    // has none), the exit
     const flows = [[d.m, -d.px]];
-    d.noi.forEach((n, i) => { const m = d.m + i; if (m < T) flows.push([m, n / 12]); });
+    if (cash) op.forEach((v, i) => { const m = d.m + i; if (m < T) flows.push([m, v]); });
+    else d.noi.forEach((n, i) => { const m = d.m + i; if (m < T) flows.push([m, n / 12]); });
     if (X > 0) flows.push([T, X]);
     const held = T - d.m;
     // realised value at purchase: the flows discounted at what the index returned (PME)
-    let Vr = 0;
-    for (const [m, v] of flows.slice(1)) Vr += v * cumAt(d.m) / cumAt(m);
-    const r = { ...d, run: tag, held, Vr, pme: Vr / d.px, irrU: held >= 12 ? irr(flows) : NaN, idxU: held >= 12 ? (cumAt(T) / cumAt(d.m)) ** (12 / held) - 1 : NaN, ter: capTer(d.m), capRun: info[d.m]?.cap ?? null, phase: info[d.m]?.phase ?? null };
+    let Vr = 0, Vx = 0;
+    for (const [m, v] of flows.slice(1)) { Vr += v * cumAt(d.m) / cumAt(m); Vx += v * cumTAt(d.m) / cumTAt(m); }
+    // THE YARDSTICK (section 1): cash received and a third party's price, discounted at the transaction index;
+    // a deed still held at the end exits at its owner's book mark, an appraisal, and is reported apart
+    const r = { ...d, run: tag, held, Vr: cash && d.exit.how === "sale" ? Vx : NaN, VrBook: cash ? Vx : NaN, VrIdx: Vr, cash, pme: Vr / d.px, irrU: held >= 12 ? irr(flows) : NaN, idxU: held >= 12 ? (cumAt(T) / cumAt(d.m)) ** (12 / held) - 1 : NaN, ter: capTer(d.m), capRun: info[d.m]?.cap ?? null, phase: info[d.m]?.phase ?? null };
     // what its own underwriting said it would earn at the price it paid (Gordon, inverted) [D]
     r.expU = d.max > 0 && Number.isFinite(d.uwR) && Number.isFinite(d.uwG) ? d.uwG + (d.uwR - d.uwG) * d.max / d.px : NaN;
     ALL.deals.push(r);
@@ -482,25 +573,40 @@ say();
 say(`Runs: ${ALL.runs.map((r) => `${r.tag} (seed ${r.seed}, ${r.months / 12}y, ${r.lots} lots, ${r.firms} firms seen, ${r.deals} firm building buys; index ${pc(r.idxAnnU, 1)} unlevered / ${pc(r.idxAnnL, 1)} levered a year; months by phase: ${r.phases})`).join("; ")}. ${((Date.now() - t0) / 60000).toFixed(1)} min.`);
 say();
 const D = ALL.deals;
-const scored = D.filter((d) => d.m >= WARM_M + 2 && d.held >= 24 && d.Vr > 0 && d.mv > 0);
+const scored = D.filter((d) => d.m >= WARM_M + 2 && d.held >= 24 && d.VrIdx > 0 && d.mv > 0);
+// THE VALUATION TEST'S SET: sold to a third party (a real price out) on the deed's own cash ledger
+const scoredX = scored.filter((d) => d.Vr > 0);
+// held to the end: the exit is its owner's book mark, an appraisal, so never the yardstick; shown apart
+const heldX = scored.filter((d) => d.exit.how !== "sale" && d.VrBook > 0).map((d) => ({ ...d, Vr: d.VrBook }));
+{
+  // TURNOVER: the share of the built stock that trades in a year, by value (prices over the stock's mark)
+  const to = results.map((R) => {
+    const yrs = Math.max(1, (R.months - 12) / 12);
+    const vol = R.comps.filter((c) => c.px > 0 && c.sf > 0 && c.m > 12).reduce((a, c) => a + c.px, 0);
+    const V = R.idx_.filter((x) => x.m > 12), Vm = V.reduce((a, x) => a + x.V, 0) / Math.max(1, V.length);
+    return `${R.size}#${R.idx} ${pc(vol / yrs / Math.max(1, Vm), 1)} (${(R.comps.filter((c) => c.sf > 0 && c.m > 12).length / yrs).toFixed(0)} buildings a year)`;
+  });
+  say(`Turnover after the first year, built stock by value a year: ${to.join("; ")}. Benchmark [S~]: US commercial property trades roughly 3-8% of its stock value a year (MSCI Real Capital Analytics volumes of $400-800bn a year against a stock of $10-20tn, depending on how much non-institutional stock is counted).`);
+  say();
+}
 say(`Firm building purchases followed: ${D.length} (sold ${D.filter((d) => d.exit.how === "sale").length}, held to the end ${D.filter((d) => d.exit.how === "held").length}, left without a print ${D.filter((d) => d.exit.how === "gone").length}); scored on outcomes (held 24+ months): ${scored.length}.`);
 say();
 
 // ---------------------------------------------------------------- 1. valuation
 say(`## 1. Valuation skill (predictive)`);
 say();
-say(`Each deed's realised value at purchase (Vr) is its realised NOI and exit discounted at the index's realised return. Errors are ln(forecast / Vr). The firm's forecast is its own number (firmLimit max, on the state it saw); the hidden mark's is the comp's mv at the closing; the room's is the median of the other bidders' numbers.`);
+say(`Each deed's realised value at purchase (Vr) is what actually happened: the cash its own ledger received (NOI collected on its roll, less the capital and leasing spent on it) and the price a third party paid for it, discounted at a transaction index (the town's repeat sales for the capital return, the followed deeds' cash yield for the income: no appraisal in it; ${ALL.runs.map((r) => `${r.tag} ${pc(r.txAnn, 1)} a year, capital ${pc(r.txCapAnn, 1)}, ${r.txPairs} repeat pairs`).join("; ")}). Only deeds sold on to a third party are scored; a deed still held at the end exits at its owner's book mark, an appraisal, so it is shown apart and never graded. Errors are ln(forecast / Vr). The firm's forecast is its own number (firmLimit max, on the state it saw); the appraisal's is the comp's mv at the closing; the room's is the median of the other bidders' numbers.`);
 say();
 const err = (d, v) => v > 0 && d.Vr > 0 ? Math.log(v / d.Vr) : NaN;
 const roomMed = (d) => d.others?.length ? med(d.others) : NaN;
-const valRow = (rows) => {
-  const eF = rows.map((d) => err(d, d.max)), eH = rows.map((d) => err(d, d.mv)), eP = rows.map((d) => err(d, d.px));
+const valRow = (rows, key = "max") => {
+  const eF = rows.map((d) => err(d, d[key])), eH = rows.map((d) => err(d, d.mv)), eP = rows.map((d) => err(d, d.px));
   return { n: rows.length, biasF: mean(eF), sdF: sd(eF), rmseF: rmse(eF), biasH: mean(eH), sdH: sd(eH), rmseH: rmse(eH), sdP: sd(eP),
     // does the firm's departure from the mark predict the deed's departure from the mark?
-    rho: corr(rows.map((d) => Math.log(d.max / d.mv)), rows.map((d) => Math.log(d.Vr / d.mv))),
-    beta: slope(rows.map((d) => Math.log(d.max / d.mv)), rows.map((d) => Math.log(d.Vr / d.mv))) };
+    rho: corr(rows.map((d) => Math.log(d[key] / d.mv)), rows.map((d) => Math.log(d.Vr / d.mv))),
+    beta: slope(rows.map((d) => Math.log(d[key] / d.mv)), rows.map((d) => Math.log(d.Vr / d.mv))) };
 };
-const vs = scored.filter((d) => d.max > 0);
+const vs = scoredX.filter((d) => d.max > 0);
 say(`| group | n | firm bias | firm sd | firm RMSE | hidden bias | hidden sd | hidden RMSE | price sd | corr(firm−mark, outcome−mark) | slope ± se |`);
 say(`|---|---|---|---|---|---|---|---|---|---|---|`);
 const vrow = (label, rows) => { const v = valRow(rows); say(`| ${label} | ${v.n} | ${f3(v.biasF)} | ${f3(v.sdF)} | ${f3(v.rmseF)} | ${f3(v.biasH)} | ${f3(v.sdH)} | ${f3(v.rmseH)} | ${f3(v.sdP)} | ${f2(v.rho)} | ${f2(v.beta.b)} ± ${f2(v.beta.se)} |`); return v; };
@@ -509,10 +615,35 @@ for (const [k, rows] of Object.entries(groupBy(vs, (d) => d.kind)).sort(([a], [b
 const expT = [q(vs.map((d) => d.prior), 1 / 3), q(vs.map((d) => d.prior), 2 / 3)];
 for (const [lab, f] of [[`experience: ≤${expT[0]} prior buys`, (d) => d.prior <= expT[0]], [`experience: >${expT[1]} prior buys`, (d) => d.prior > expT[1]],
   ["comps: few (≤ median class prints, 36 mo)", (d) => d.comps36 <= med(vs.map((x) => x.comps36))], ["comps: many", (d) => d.comps36 > med(vs.map((x) => x.comps36))],
-  ["exit by sale only (no end-of-run mark)", (d) => d.exit.how === "sale"], ["held to the end (exit at its owner's mark)", (d) => d.exit.how !== "sale"]]) vrow(lab, vs.filter(f));
+  ["held 24-59 months", (d) => d.held < 60], ["held 60+ months", (d) => d.held >= 60]]) vrow(lab, vs.filter(f));
+const vHeld = heldX.filter((d) => d.max > 0);
+if (vHeld.length >= 5) vrow("NOT GRADED: held to the end, exit at the book mark (an appraisal)", vHeld);
 const lo = valRow(vs.filter((d) => d.prior <= expT[0])), hi = valRow(vs.filter((d) => d.prior > expT[1]));
 say();
 say(`Learning: the firm's error sd over the mark's, least experienced third ${f2(lo.sdF / lo.sdH)}, most experienced third ${f2(hi.sdF / hi.sdH)} (below 1 = the firm forecasts better than the mark; falling = it learns).`);
+// THE FIRM'S OWN READ OF MARKET VALUE (plans.ts ownRead, where the engine has one): its forecast of what the
+// building is worth to the market, as against its limit (max), which is what it would pay itself at its own
+// required return. The predictive test asks the read; the limit also carries the firm's own cost of capital.
+const vr = scoredX.filter((d) => d.read > 0);
+let rAll = null, rLo = null, rHi = null;
+if (vr.length >= 30) {
+  say();
+  say(`The firm's own read of market value (ownRead: its income on the disclosed roll at its own leasing pace and growth view, capitalised at its own cap read pooled with the comps it has seen), against the same outcomes:`);
+  say();
+  say(`| group | n | read bias | read sd | read RMSE | hidden bias | hidden sd | hidden RMSE | price sd | corr(read−mark, outcome−mark) | slope ± se |`);
+  say(`|---|---|---|---|---|---|---|---|---|---|---|`);
+  const rrow = (label, rows) => { const v = valRow(rows, "read"); say(`| ${label} | ${v.n} | ${f3(v.biasF)} | ${f3(v.sdF)} | ${f3(v.rmseF)} | ${f3(v.biasH)} | ${f3(v.sdH)} | ${f3(v.rmseH)} | ${f3(v.sdP)} | ${f2(v.rho)} | ${f2(v.beta.b)} ± ${f2(v.beta.se)} |`); return v; };
+  rAll = rrow("all firms", vr);
+  for (const [k, rows] of Object.entries(groupBy(vr, (d) => d.kind)).sort(([a], [b]) => kindSort(a, b))) if (rows.length >= 5) rrow(k, rows);
+  const eT = [q(vr.map((d) => d.prior), 1 / 3), q(vr.map((d) => d.prior), 2 / 3)];
+  rLo = rrow(`experience: ≤${eT[0]} prior buys`, vr.filter((d) => d.prior <= eT[0]));
+  rrow(`experience: middle`, vr.filter((d) => d.prior > eT[0] && d.prior <= eT[1]));
+  rHi = rrow(`experience: >${eT[1]} prior buys`, vr.filter((d) => d.prior > eT[1]));
+  const rHeld = heldX.filter((d) => d.read > 0);
+  if (rHeld.length >= 5) rrow("NOT GRADED: held to the end, exit at the book mark", rHeld);
+  say();
+  say(`Read/mark error sd ratio: all ${f2(rAll.sdF / rAll.sdH)} (RMSE ${f2(rAll.rmseF / rAll.rmseH)}); least experienced third ${f2(rLo.sdF / rLo.sdH)}, most experienced third ${f2(rHi.sdF / rHi.sdH)}.`);
+}
 const withRoom = vs.filter((d) => d.others?.length);
 if (withRoom.length >= 5) {
   const eR = withRoom.map((d) => err(d, roomMed(d))), eW = withRoom.map((d) => err(d, d.max));
@@ -677,7 +808,7 @@ const byFirm = groupBy(scored, (d) => `${d.run}|${d.firm}`);
 const firmRows = Object.entries(byFirm).map(([k, rows]) => {
   const flows = [];
   for (const d of rows) { flows.push([d.m, -d.px]); d.noi.forEach((n, i) => { if (d.m + i < d.exit.m) flows.push([d.m + i, n / 12]); }); if (d.exit.px > 0) flows.push([d.exit.m, d.exit.px]); }
-  const pv = rows.reduce((a, d) => a + d.Vr, 0), cost = rows.reduce((a, d) => a + d.px, 0);
+  const pv = rows.reduce((a, d) => a + d.VrIdx, 0), cost = rows.reduce((a, d) => a + d.px, 0);
   return { k, kind: rows[0].kind, n: rows.length, pme: pv / cost, irr: irr(flows), idx: mean(rows.map((d) => d.idxU)) };
 }).filter((x) => x.n >= 3);
 say(`Per firm, pooled over its buys held 24+ months (unlevered, its own deed NOI and exits): firm KS-PME and IRR against the index.`);

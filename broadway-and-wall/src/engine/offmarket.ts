@@ -64,7 +64,7 @@ import { livingRivals, dealRoom, dealLtvCap, ticketOf, positionOf, staffOf, exit
 import { tableVersion } from "./tableVersion";
 import { negId } from "./negotiation";
 import { mindOf } from "./firmMind";
-import { boxAdmits, buildEquityOf, firmLimit, firmAssetRate } from "./plans";
+import { boxAdmits, buildEquityOf, firmLimit, firmAssetRate, ownReadOf, streetReader } from "./plans";
 import { anchoredAsk, BUY_CLOSING, dealView, type DealView } from "./propmarket";
 import { catchUpCapex } from "./dev";
 import { streetRefiProceeds } from "./debt";
@@ -140,6 +140,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
   const building = new Set((s.cityJobs ?? []).map((j) => j.bbl));
   // the deed's public read, once a month for every desk
   const reads = new Map<string, DeedRead | null>();
+  const street = streetReader("street");
   const readOf = (bbl: string): DeedRead | null => {
     let d = reads.get(bbl);
     if (d !== undefined) return d;
@@ -150,8 +151,12 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
       const held = rec && rec.lotArea > 0 ? holderOf(s, parcels, bbl) : null;
       if (rec && held) {
         const grade = initialCondition(rec);
-        const ask = anchoredAsk(s, rec, assetValue(rec, s.econ, grade));
         const land = rec.class === "land" || !(rec.bldgArea > 0);
+        // WHAT THE DESK EXPECTS THE OWNER TO WANT (2026-12-05): the street's read of the deed (a broker's
+        // opinion: plans.ts streetReader, the survey through the house shop, at the condition its age shows
+        // from the kerb), anchored on what the owner paid; dirt at the land tape. The owner's own number is
+        // its own (firmDeals.ts openApproach); this was the appraisal (assetValue), which no caller reads.
+        const ask = anchoredAsk(s, rec, land ? assetValue(rec, s.econ, grade) : ownReadOf(s, street, rec, bbl, 0, grade));
         if (ask > 0) d = { rec, held, grade, ask, land, view: land ? null : undefined };
       }
     }

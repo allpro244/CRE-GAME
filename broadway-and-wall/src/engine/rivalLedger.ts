@@ -42,6 +42,7 @@
  */
 import type { DeedLedger, DeedResult, GameState, Rival } from "./types";
 import { DEED_SIGN, foldDeedLedger, ledgerResult } from "./types";
+import { reviewDeed } from "./dealReview";
 
 export type RivalLedgerKey = "bought" | "noi" | "debtSvc" | "capex" | "borrowed" | "sold" | "leasing" | "dev";
 
@@ -56,6 +57,9 @@ export function tagLedger(l: DeedLedger, month: number, key: RivalLedgerKey, amt
   const sign = DEED_SIGN[key];
   if (!sign || !amt || !Number.isFinite(amt)) return;
   if (key === "bought" && amt > 0 && l.from === undefined && !l.stamp) l.from = month;
+  // the operating lines as received, running totals (DeedLedger.ni / nn / ox)
+  if (key === "noi") { l.ni = (l.ni ?? 0) + amt; l.nn = (l.nn ?? 0) + 1; }
+  else if (key === "capex" || key === "leasing") l.ox = (l.ox ?? 0) + amt;
   const m = QUARTERLY[key] ? quarterEnd(month) : month;
   const cf = l.cf;
   const n = cf.length;
@@ -107,7 +111,7 @@ export function closeRivalLedger(l: DeedLedger | undefined, boughtM: number | un
  */
 export function tagRivalMonth(
   s: GameState, r: Rival,
-  byBbl: Record<string, { v: number; noi: number }>,
+  byBbl: Record<string, { v: number; noi: number; cash?: number }>,
   svcByRow: Record<string, number>,
   capex: number, leasing: number,
 ): void {
@@ -128,7 +132,10 @@ export function tagRivalMonth(
       const eq0 = Math.round(Math.max(0, mk.v - debt));
       if (eq0 > 0) l.cf.push(s.month, -eq0);
     }
-    tagLedger(l, s.month, "noi", mk.noi / 12);
+    // what the deed collected this month (markAsset `cash`: its leases' rent, free months off)
+    tagLedger(l, s.month, "noi", (mk.cash ?? mk.noi) / 12);
+    // a year collected: the look-back against what it underwrote (dealReview.ts)
+    if (l.uw) reviewDeed(r, l, s.month);
     const svc = svcByRow[bbl];
     if (svc) tagLedger(l, s.month, "debtSvc", svc);
     if (book > 0 && mk.v > 0) {

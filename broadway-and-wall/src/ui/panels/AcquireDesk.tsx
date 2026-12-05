@@ -830,7 +830,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
       </div>
       <div className="grid">
         <Row k="Asking price" v="Not disclosed" strong />
-        <Row k="Appraisal" v={band(bbl, value)} />
+        <Row k="Appraised value" v={band(bbl, value)} />
         <Row k="Open until" v={monthLabel((live.askM ?? live.q) + CLOSE_WINDOW_M - 1)} />
         {probes > 0 && (
           <Row

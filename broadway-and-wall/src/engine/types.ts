@@ -3519,6 +3519,24 @@ export interface DeedLedger {
    * Its multiple and IRR are shown; it is never trusted (step 9.14).
    */
   stamp?: 1;
+  /**
+   * THE DEED'S OPERATING LINES, AS RECEIVED (a firm's ledger; rivalLedger.ts
+   * tagLedger): the NOI collected (`ni`, $, after property tax), the months it
+   * was collected in (`nn`), and the capital and leasing spent on it (`ox`,
+   * $), running totals since the ledger opened. What the building actually
+   * paid its owner, unlevered: the post-acquisition review (dealReview.ts)
+   * and the firm-IQ yardstick read them, never a model of the building.
+   */
+  ni?: number;
+  nn?: number;
+  ox?: number;
+  /**
+   * WHAT THE BUYER UNDERWROTE at the closing (dealReview.ts): [month,
+   * first-year NOI after property tax, $/yr, on its own read, the class's
+   * index in BUILT_CLASSES], the number the look-back sets the realised year
+   * against; dropped once reviewed.
+   */
+  uw?: [number, number, number];
 }
 
 /**
@@ -3741,6 +3759,8 @@ export interface Rival {
    * (`stamp`), and is never trusted.
    */
   deedCf?: Record<string, DeedLedger>;
+  /** Its post-acquisition look-backs: its deals' collected first-year NOI against its own underwriting (dealReview.ts). */
+  lb?: import("./dealReview").LookBack;
   /**
    * THE TEAM'S RECORD, carried out of the parent by a spinout (reputation.ts
    * inheritRecord): part of the parent's positive evidence at the founding,
@@ -5404,6 +5424,8 @@ export interface GameState {
   capTape?: CapPrint[];
   /** What the market paid against the appraisal, by class: each listing's best buyer (or the trade) over the unadjusted appraisal, a year of them (value.ts marketAdj). */
   apprCheck?: Partial<Record<BuiltClass, { m: number; r: number }[]>>;
+  /** The appraisers' opinion by class, carried month to month (value.ts tickApprLag): the appraisal over the raw income figure, and the class index it was struck at. */
+  apprLag?: Partial<Record<BuiltClass, { z: number; i: number }>>;
   /**
    * THE LAND PRINTS (propmarket.ts): every lot whose appraisal rested on the
    * map's texture (no builder or holder bid above it) that sold, was bid on,

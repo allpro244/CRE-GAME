@@ -18,7 +18,7 @@ import type { GameState, Listing, Negotiation, NegOffer, PartyRef, Rival } from 
 import { mindOf } from "./firmMind";
 import { marketAppraisal, noiYr, resolveRec } from "./value";
 import {
-  bidAt, buyerAnswer, negId, ownerAnswer, partyKey, postedOpening, sellerAnswer, sellerTarget, sellerWalkAway, standing, tapeHazard, tickDown, tickUp,
+  bidAt, buyerAnswer, negId, ownerAnswer, partyKey, postedOpening, PRICE_TICK, sellerAnswer, sellerTarget, sellerWalkAway, standing, tapeHazard, tickDown, tickUp,
   type BuyerBook, type OwnerBid, type SellerBook, type SellerMove, type StandingBid,
 } from "./negotiation";
 import {
@@ -152,8 +152,8 @@ export const firmW = (b: { max: number; afford?: number }): number => tickDown(M
  * public last month T: after it the deed is not for sale on these terms
  * [D: Tb_eff = min(Tb, T)].
  */
-export function firmBook(a: { W: number; rhoF: number; b0: number; t0: number; Tb: number; T: number; h: number }): BuyerBook {
-  return { W: a.W, rhoF: a.rhoF, b0: a.b0, t0: a.t0, Tb: Math.min(a.Tb, a.T), h: a.h };
+export function firmBook(a: { W: number; rhoF: number; b0: number; t0: number; Tb: number; T: number; h: number; top?: number }): BuyerBook {
+  return { W: a.W, rhoF: a.rhoF, b0: a.b0, t0: a.t0, Tb: Math.min(a.Tb, a.T), h: a.h, ...(a.top !== undefined ? { top: a.top } : {}) };
 }
 
 export type FirmMove = { kind: "offer"; price: number; accept: boolean } | { kind: "walk"; why: "past-limit" };
@@ -164,12 +164,19 @@ export type FirmMove = { kind: "offer"; price: number; accept: boolean } | { kin
  * its first month and its line's next point after (bidAt t+1, as a counter
  * is). Against an ask it answers on buyerAnswer: it takes the ask, or
  * counters on its line. Bids never fall: a counter is never under the offer
- * it already has standing. Past its limit at its horizon it walks — unless
+ * it already has standing, unless its own number has fallen under that offer
+ * (then it re-trades at its number). Past its limit at its horizon it walks — unless
  * this is the seller's last month, where walking would only withdraw an
- * offer the seller may still take at max(F, O): it stands at its line's top.
+ * offer the seller may still take at max(F, O): it stands at its final offer.
  */
 export function firmMove(bk: BuyerBook, t: number, a: number | null, standingBid: number | null, T: number): FirmMove {
-  const floor = standingBid ?? 0;
+  // HONEST LIMITS (2026-12-05): bids never fall, but for one reason — the
+  // firm's own number fell under the offer it has standing. Its committee
+  // approved a maximum, and the deal team does not leave an offer over it on
+  // the table: the offer is revoked and the counter re-traded under the new
+  // number (Restatement (Second) of Contracts §42; a counter withdraws the
+  // earlier offer, §39). The bid is never over W.
+  const floor = Math.min(standingBid ?? 0, bk.W);
   if (a === null) {
     const px = t <= bk.t0 ? bidAt(bk, t) : Math.max(floor, bidAt(bk, t + 1));
     return { kind: "offer", price: px, accept: false };
@@ -177,7 +184,7 @@ export function firmMove(bk: BuyerBook, t: number, a: number | null, standingBid
   const mv = buyerAnswer(bk, t, a);
   if (mv.kind === "accept") return { kind: "offer", price: a, accept: true };
   if (mv.kind === "counter") return { kind: "offer", price: Math.max(floor, mv.price), accept: false };
-  if (t >= T) return { kind: "offer", price: Math.max(floor, tickDown(Math.min(bk.W, bk.rhoF))), accept: false };
+  if (t >= T) return { kind: "offer", price: Math.max(floor, tickDown(Math.min(bk.W, bk.top ?? bk.W))), accept: false };
   return { kind: "walk", why: "past-limit" };
 }
 
@@ -304,6 +311,27 @@ function readOpening(W: number, Rhat: number, Z: number): number {
 }
 
 /**
+ * THE FIRM'S FINAL OFFER ON A LISTING (BuyerBook.top; 2026-12-05): the offer
+ * it makes at its horizon, the posted-price optimum against its read R̂ of
+ * the seller's walk-away to it (readOpening), never over W. R̂ is the
+ * seller's word to it today — the ask it stands on, its best public evidence
+ * of where it will sell — and never under the best standing offer another
+ * buyer has on the deed (`O`, public: the desk's competition row) plus a
+ * tick, since that is the seller's walk-away to it (sellerWalkAway:
+ * max(F, O + δ)). The spread of the read narrows with what the street knows
+ * of this seller (concessionRead's credibility Z). A firm whose number is
+ * well over the seller's word reaches it on its line and takes it; one whose
+ * number is close offers under it, and the seller's last month decides.
+ * Against a rival it jumps over the rival's offer by what its surplus makes
+ * worth the risk, so a contested price climbs toward the second-highest
+ * number instead of a tick a month. Its acceptance still reaches W. Read only.
+ */
+function finalOffer(s: GameState, seller: PartyRef, W: number, a: number, O: number): number {
+  const Rhat = Math.max(Number.isFinite(a) ? a : 0, O > 0 ? O + PRICE_TICK : 0);
+  return Rhat > 0 ? Math.min(W, readOpening(W, Rhat, concessionRead(s, partyKey(seller)).Z)) : W;
+}
+
+/**
  * A FIRM'S CALL OPENS A TALK (replaces offmarket.ts callOwner). The owner
  * answers it on the player's rule (actions.ts ownerAnswersCall); the firm's
  * book is its limit and what it can fund (W), its read of value (ρ_f, the
@@ -327,16 +355,11 @@ function openApproach(s: GameState, parcels: ParcelTable, adjacency: Adjacency, 
   if (!(W > 0) || !(rhoF > 0)) { door(); return; }
   const ask = ans.ask ?? null;
   const Tb = Math.min(chaseEnds(s, r, t), t + CLOSE_WINDOW_M - 1);
-  // ITS READ OF THE OWNER'S ROOM (step 9.09): the owner's own concessions on
-  // the street's record, shrunk to the street's (acquire.ts concessionRead);
-  // with no record anywhere, the narrowest room an owner opens with
-  // (OWNER_ROOM). The better it knows the owner, the tighter its read.
-  const cr = concessionRead(s, `holder:${held.id}`);
-  const Rhat = ask !== null ? Math.min(rhoF, cr.c !== undefined ? ask * Math.exp(-cr.c) : ask / (1 + OWNER_ROOM)) : rhoF;
-  const open = readOpening(W, Rhat, cr.Z);
+  // its read of the owner's room, and its offer on it (ownerRead): its opening and its final offer
+  const open = ownerRead(s, held.id, W, ask, rhoF);
   const b0 = ask !== null ? Math.min(ask, open) : open;
   if (!(b0 > 0)) { door(); return; }
-  const mv = firmMove(firmBook({ W, rhoF, b0, t0: t, Tb, T: Infinity, h: 0 }), t, ask, null, Infinity);
+  const mv = firmMove(firmBook({ W, rhoF, b0, t0: t, Tb, T: Infinity, h: 0, top: open }), t, ask, null, Infinity);
   if (mv.kind === "walk" || !(mv.price > 0)) { door(); return; }
   const n: Negotiation = {
     id: negId(bbl, firmParty(r)), bbl, via: "approach", buyer: firmParty(r), seller: { k: "holder", id: held.id },
@@ -346,6 +369,21 @@ function openApproach(s: GameState, parcels: ParcelTable, adjacency: Adjacency, 
     priv: { F: ans.reserve, L: ans.reserve, G: ans.reserve, W, Tb, rho: rhoF, b0 },
   };
   (s.negs ??= {})[n.id] = n;
+}
+
+/**
+ * THE POSTED-PRICE OPTIMUM AGAINST AN OWNER (step 9.09; the opening, and from
+ * 2026-12-05 the final offer each month as the owner's number moves): its
+ * read of the owner's floor is the owner's own concessions on the street's
+ * record, shrunk to the street's (acquire.ts concessionRead) off the owner's
+ * ask, or with no record anywhere the ask less the narrowest room an owner
+ * opens with (OWNER_ROOM); with no ask, its read of value. The better it
+ * knows the owner, the tighter its read. Read only.
+ */
+function ownerRead(s: GameState, holderId: string, W: number, ask: number | null, rhoF: number): number {
+  const cr = concessionRead(s, `holder:${holderId}`);
+  const Rhat = ask !== null ? Math.min(rhoF, cr.c !== undefined ? ask * Math.exp(-cr.c) : ask / (1 + OWNER_ROOM)) : rhoF;
+  return readOpening(W, Rhat, cr.Z);
 }
 
 /** End a firm's talk. Mutates `n` (and the firm's door, when it is the firm that leaves or the number lapses). */
@@ -369,8 +407,8 @@ function endTalk(s: GameState, n: Negotiation, state: Negotiation["state"], why?
  * deed lists (its seller's situation; 12b carries it onto the tape), when it
  * changes hands or its holder's estate opens, or when the owner's number
  * lapses (CLOSE_WINDOW_M from the month it was named). Otherwise the firm
- * moves on its line, re-underwriting (its limit and cheque today, never
- * under its opening) only when it would accept or has reached its horizon.
+ * moves on its line, re-underwriting its limit and cheque every month (an
+ * offer standing over today's number is re-traded, firmMove).
  * A firm whose team has no place left for it walks for the pursuits that
  * took them. Mutates `s`.
  */
@@ -393,15 +431,13 @@ function serviceApproach(s: GameState, parcels: ParcelTable, n: Negotiation): vo
   const p = n.priv, b0 = p.b0 ?? 0;
   const a = standing(n, "seller")?.price ?? null;
   const sb = standing(n, "buyer")?.price ?? null;
-  let bk = firmBook({ W: p.W ?? 0, rhoF: p.rho ?? 0, b0, t0: n.t0, Tb: p.Tb ?? t, T: n.T, h: 0 });
-  let mv = firmMove(bk, t, a, sb, n.T);
-  if ((mv.kind === "offer" && mv.accept) || t >= bk.Tb) {
-    // PR9's convention: W today, never under the number it opened with
-    const W2 = Math.max(walkToday(s, parcels, r, rec, bbl, firmMaxPrice(s, r, rec, parcels), a ?? sb ?? b0), b0);
-    p.W = W2;
-    bk = { ...bk, W: W2 };
-    mv = firmMove(bk, t, a, sb, n.T);
-  }
+  // HONEST LIMITS (2026-12-05): its number and its cheque re-read every month
+  // it makes an offer, as on the tape (firmOnListing), not only when it would
+  // accept: an offer standing over today's number is re-traded (firmMove)
+  p.W = walkToday(s, parcels, r, rec, bbl, firmMaxPrice(s, r, rec, parcels), a ?? sb ?? b0);
+  const top = p.W > 0 && (p.rho ?? 0) > 0 ? ownerRead(s, held.id, p.W, a, p.rho!) : p.W;
+  const mv = firmMove(firmBook({ W: p.W, rhoF: p.rho ?? 0, b0, t0: n.t0, Tb: p.Tb ?? t, T: n.T, h: 0, top }), t, a, sb, n.T);
+  if (!(p.W > 0) || (mv.kind === "offer" && !(mv.price > 0))) { endTalk(s, n, "walked", "past-limit", true); return; }
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit", true); return; }
   postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
 }
@@ -779,6 +815,22 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
       const a = onDeed.get(n.bbl);
       if (a) a.push(n); else onDeed.set(n.bbl, [n]);
     }
+    // the offers standing on each deed from before this month (each buyer's
+    // last, firms' and yours): what a firm sees of its competition when it moves
+    const before = new Map<string, { id: string; price: number }[]>();
+    for (const n of Object.values(s.negs ?? {})) {
+      if (n.via !== "listing" || n.state !== "open" || !rooms.has(n.bbl)) continue;
+      const o = standing(n, "buyer");
+      if (!o || o.m >= t) continue;
+      const a = before.get(n.bbl);
+      const x = { id: partyKey(n.buyer), price: o.price };
+      if (a) a.push(x); else before.set(n.bbl, [x]);
+    }
+    const othersBest = (bbl: string, r: Rival): number => {
+      let O = 0;
+      for (const x of before.get(bbl) ?? []) if (x.id !== `firm:${r.id}`) O = Math.max(O, x.price);
+      return O;
+    };
     const byRoom = new Map<TapeRoom, TapeAsk[]>();
     for (const x of asks) {
       const a = byRoom.get(x.rm);
@@ -789,7 +841,7 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
       for (const x of byRoom.get(room) ?? []) {
         if (!kept.has(x)) { over.add(x.b.r.id); continue; }
         inRoom.add(x.b.r.id);
-        firmOnListing(s, room, x.b, x.rhoF, x.h);
+        firmOnListing(s, room, x.b, x.rhoF, x.h, othersBest(bbl, x.b.r));
       }
       for (const n of onDeed.get(bbl) ?? []) {
         if (n.state !== "open" || inRoom.has((n.buyer as { id: string }).id)) continue;
@@ -799,7 +851,15 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
         // an absent firm makes no offer this month; at its horizon it walks
         const r = rivalById(s, id);
         if (!r) { endTalk(s, n, "expired", "situation"); continue; }
-        if (t >= Math.min(chaseEnds(s, r, n.openedM), n.T)) endTalk(s, n, "walked", dealRoom(s, r, bbl) <= 0 ? "pursuit" : "past-limit");
+        if (t >= Math.min(chaseEnds(s, r, n.openedM), n.T)) {
+          const busy = dealRoom(s, r, bbl) <= 0;
+          // HONEST LIMITS: its walk-away on the day it walks is its number and
+          // its cheque today (firmW), not the one it carried the last month it
+          // could bid: a firm that has gone quiet for want of money walks with
+          // the limit it has (2026-12-05)
+          if (!busy && n.priv) n.priv.W = walkToday(s, parcels, r, room.rec, bbl, firmMaxPrice(s, r, room.rec, parcels), room.li.ask);
+          endTalk(s, n, "walked", busy ? "pursuit" : "past-limit");
+        }
       }
     }
   });
@@ -916,8 +976,12 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
   // past premarketing in which no accept met it ends the listing, as a willing
   // seller whose broker brings nothing at its price withdraws rather than sit
   // out its LISTING_TERM_M (propmarket.ts voluntaryAtReserve). Not with you in talks.
+  // A month in which a buyer did meet its price, and only could not carry the
+  // deal this month (settle: a walk for a pursuit, free to come back), is not
+  // that answer: the market met the ask (2026-12-05).
+  const met = new Set(walked.map((d) => d.key));
   for (const [bbl, rm] of rooms) {
-    if (sold.has(bbl) || signed.has(bbl) || s.talks?.[bbl]) continue;
+    if (sold.has(bbl) || signed.has(bbl) || met.has(bbl) || s.talks?.[bbl]) continue;
     if (rm.li.listedM !== undefined && t - rm.li.listedM < PREMARKET_M) continue;
     if (voluntaryAtReserve(rm.li)) { drop.add(bbl); (s.withdrawn ??= {})[bbl] = { m: t, ask: rm.li.ask }; }
   }
@@ -944,8 +1008,8 @@ interface TapeAsk { rm: TapeRoom; b: Bid; rhoF: number; h: number }
  * under contract to you, one in its first look): those it is in already.
  * The rest it gives to the listings whose rooms it is in, best first: the
  * seller's word to it (its counter, never over the ask posted to everybody;
- * the ask where it has none) against the firm's walk-away there (firmW, never
- * under its opening or its standing offer, as firmOnListing reads it), as a
+ * the ask where it has none) against the firm's walk-away there (firmW, as
+ * firmOnListing reads it), as a
  * share of that word, (W - a) / a [D]: the deal nearest its number, and the
  * margin it keeps on it, in the same terms for a small deed and a large one,
  * since a team's place is one deal whatever its size. Ties by deed. Last come
@@ -976,8 +1040,7 @@ function tapePursuits(s: GameState, rooms: Map<string, TapeRoom>, asks: TapeAsk[
     const ours = n && n.via === "listing" && n.t0 >= (li.listedM ?? -Infinity) ? n : null;
     if (ours && ours.state === "walked" && ours.why === "past-limit") continue;
     const line = ours && (ours.state === "open" || ours.state === "walked") ? ours : null;
-    const mine = line ? standing(line, "buyer") : null;
-    const W = Math.max(firmW(x.b), line?.priv?.b0 ?? x.b.bid, mine?.price ?? 0);
+    const W = firmW(x.b);
     const a = Math.min(line ? standing(line, "seller")?.price ?? Infinity : Infinity, li.ask);
     const score = a > 0 ? (W - a) / a : -Infinity;
     const list = by.get(r.id);
@@ -1005,9 +1068,9 @@ function tapePursuits(s: GameState, rooms: Map<string, TapeRoom>, asks: TapeAsk[
  * it walked for a pursuit, none at all if it walked past its limit (out for
  * the listing's life) — or a new one opened today at the room's shaded bid
  * (propmarket.ts shadedBid: the opening, design §3.6). Its walk-away is its
- * number and its cheque today, never under its opening (PR9). Mutates `s`.
+ * number and its cheque today: an offer over it is re-traded. Mutates `s`.
  */
-function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: number): void {
+function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: number, O: number): void {
   const t = s.month, li = rm.li, r = b.r;
   const id = negId(li.bbl, firmParty(r));
   let n = s.negs?.[id];
@@ -1030,15 +1093,15 @@ function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: numb
   const p = (n.priv ??= { F: rm.F, L: rm.F, G: rm.F });
   const b0 = p.b0 ?? b.bid;
   p.b0 = b0;
-  // a firm never goes under a number it has put in (PR9): its walk-away is
-  // its number and cheque today, but never under its opening or its standing offer
-  const W = Math.max(firmW(b), b0, standing(n, "buyer")?.price ?? 0);
+  // its walk-away is its number and its cheque today (firmW): an offer it has
+  // standing over that is re-traded, not honoured past its own limit (firmMove)
+  const W = firmW(b);
   const Tb = chaseEnds(s, r, n.openedM);
   p.W = W; p.Tb = Tb; p.rho = rhoF;
   if (standing(n, "buyer")?.m === t) return;
-  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h });
   // the seller's word to this firm: its counter, never over the ask it posts to everybody
   const a = Math.min(standing(n, "seller")?.price ?? Infinity, li.ask);
+  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h, top: finalOffer(s, n.seller, W, a, O) });
   const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T);
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); return; }
   postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
@@ -1213,9 +1276,10 @@ export function openQuiet(
   if (!(W > 0) || !(rho > 0)) return { kind: "fell" };
   // its read of the seller's floor: the ask less the seller's own concessions on record (step 9.09)
   const cr = concessionRead(s, partyKey(firmParty(seller)));
-  const b0 = Math.min(a.A0, readOpening(W, Math.min(a.A0 * Math.exp(-(cr.c ?? 0)), rho), cr.Z));
+  const top = readOpening(W, Math.min(a.A0 * Math.exp(-(cr.c ?? 0)), rho), cr.Z);
+  const b0 = Math.min(a.A0, top);
   const Tb = Math.min(chaseEnds(s, r, t), a.T);
-  const mv = firmMove(firmBook({ W, rhoF: rho, b0, t0: t, Tb, T: a.T, h: 0 }), t, a.A0, null, a.T);
+  const mv = firmMove(firmBook({ W, rhoF: rho, b0, t0: t, Tb, T: a.T, h: 0, top }), t, a.A0, null, a.T);
   if (mv.kind === "walk" || !(mv.price > 0)) return { kind: "fell" };
   const id = negId(bbl, firmParty(r));
   const book: SellerBook = { A0: a.A0, t0: t, T: a.T, F: a.F, rho };
@@ -1251,8 +1315,8 @@ function quietFallsThrough(s: GameState, parcels: ParcelTable, n: Negotiation): 
  * ONE MONTH OF A QUIET TALK (tickOffTape). It ends if the seller no longer
  * holds the deed (it sold, or failed) or the buyer has gone; past the
  * seller's deadline it expires and the deed lists. The buyer moves on its
- * line (re-underwriting only when it would accept or is at its horizon,
- * never under a number it has put in); the seller answers on its line. An
+ * line (re-underwriting every month; an offer standing over today's number
+ * is re-traded); the seller answers on its line. An
  * accept goes to the month's settle. Mutates `s`.
  */
 function serviceQuiet(s: GameState, parcels: ParcelTable, n: Negotiation): Accept | null {
@@ -1267,14 +1331,13 @@ function serviceQuiet(s: GameState, parcels: ParcelTable, n: Negotiation): Accep
   const p = n.priv, b0 = p.b0 ?? 0;
   const a = standing(n, "seller")?.price ?? n.A0;
   const sb = standing(n, "buyer")?.price ?? null;
-  let bk = firmBook({ W: p.W ?? 0, rhoF: p.rho ?? 0, b0, t0: n.t0, Tb: p.Tb ?? t, T: n.T, h: 0 });
-  let mv = firmMove(bk, t, a, sb, n.T);
-  if ((mv.kind === "offer" && mv.accept) || t >= bk.Tb) {
-    const W2 = Math.max(walkToday(s, parcels, r, rec, bbl, firmMaxPrice(s, r, rec, parcels), a), b0, sb ?? 0);
-    p.W = W2;
-    bk = { ...bk, W: W2 };
-    mv = firmMove(bk, t, a, sb, n.T);
-  }
+  // HONEST LIMITS: its number and cheque re-read every month (serviceApproach)
+  p.W = walkToday(s, parcels, r, rec, bbl, firmMaxPrice(s, r, rec, parcels), a);
+  // its final offer against its read of the seller's floor, as it opened (openQuiet), off the seller's word today
+  const cr = concessionRead(s, partyKey(n.seller));
+  const top = p.W > 0 ? readOpening(p.W, Math.min(a * Math.exp(-(cr.c ?? 0)), p.rho ?? a), cr.Z) : p.W;
+  const mv = firmMove(firmBook({ W: p.W, rhoF: p.rho ?? 0, b0, t0: n.t0, Tb: p.Tb ?? t, T: n.T, h: 0, top }), t, a, sb, n.T);
+  if (!(p.W > 0) || (mv.kind === "offer" && !(mv.price > 0))) { endTalk(s, n, "walked", "past-limit"); quietFallsThrough(s, parcels, n); return null; }
   if (mv.kind === "walk") { endTalk(s, n, "walked", "past-limit"); quietFallsThrough(s, parcels, n); return null; }
   postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
   const price = standing(n, "buyer")!.price;

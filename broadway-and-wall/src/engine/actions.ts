@@ -2999,8 +2999,8 @@ function walkAwayToday(
 /**
  * A FIRM'S ANSWER TO YOUR NUMBER (step 5 PR9; negotiation.ts buyerAnswer).
  * Its book is its own: W, what the building is worth to it and what it can
- * fund, re-run on today's market (walkAwayToday) and never under the number
- * it already put in; ρ_f, its read of the value (the appraisal); its opening
+ * fund, re-run on today's market (walkAwayToday): an opening now over it is
+ * re-traded down to it (honest limits); ρ_f, its read of the value (the appraisal); its opening
  * b0 in month t0; its private horizon (chaseEnds); and the tape's pace h.
  * It takes your number when it is inside its next bid, or when the surplus
  * of taking it now beats the surplus of its next bid times the chance the
@@ -3024,17 +3024,25 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   const rec = h ? resolveRec(parcels, s, bbl) : null;
   const today = walkAwayToday(s, parcels, bbl, firmId, a);
   if (!h || !r || !rec || !today) return null;
-  if (r.failedM !== undefined) return { kind: "walk", why: "past-limit" };
+  if (r.failedM !== undefined || !(today.walk > 0)) return { kind: "walk", why: "past-limit" };
+  // HONEST LIMITS (2026-12-05; firmDeals.ts firmMove): its walk-away is its
+  // number and cheque today. Its counter never falls under the number it has
+  // put in unless that number is now over its walk-away: then it re-trades
+  // at its walk-away (Restatement (Second) of Contracts §42).
+  const W = today.walk, open = Math.min(b0, W);
+  const rhoF = ownedHoldingValue(s, parcels, h);
+  // its final offer (negotiation.ts BuyerBook.top): the posted-price optimum
+  // against its read of your floor — your number, or its read of value if lower
   const bk: BuyerBook = {
-    W: Math.max(today.walk, b0), rhoF: ownedHoldingValue(s, parcels, h),
-    b0, t0, Tb: chaseEnds(s, r, t0), h: classHazard(s, parcels, rec.class),
+    W, rhoF, b0: open, t0, Tb: chaseEnds(s, r, t0), h: classHazard(s, parcels, rec.class),
+    top: postedOpening(W, Math.min(a, rhoF)),
   };
   const mv = buyerAnswer(bk, s.month, a);
   if (mv.kind === "walk") return mv;
-  const px = mv.kind === "accept" ? a : Math.max(b0, mv.price);
+  const px = mv.kind === "accept" ? a : Math.max(open, mv.price);
   const canClose = (p: number) => p === a ? today.canClose : rivalCanClose(s, parcels, r, rec, p);
   if (canClose(px)) return mv.kind === "accept" ? mv : { kind: "counter", price: px };
-  return px !== b0 && canClose(b0) ? { kind: "counter", price: b0 } : null;
+  return px !== open && canClose(open) ? { kind: "counter", price: open } : null;
 }
 
 /** Your opening counter on the screen: your own ask when it is over their number, or one tick over it. */
@@ -3063,7 +3071,8 @@ function quietOffer(
   const Rhat = Math.min(ask, value);
   const answers = room.map((b) => {
     const t0 = sale.firmT0?.[b.r.id] ?? t;
-    const bk: BuyerBook = { W: b.walk, rhoF: value, b0: Math.min(ask, postedOpening(b.walk, Rhat)), t0, Tb: chaseEnds(s, b.r, t0), h: hz };
+    const top = postedOpening(b.walk, Rhat);
+    const bk: BuyerBook = { W: b.walk, rhoF: value, b0: Math.min(ask, top), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top };
     const mv = buyerAnswer(bk, t, ask);
     return { b, bk, px: mv.kind === "accept" ? ask : mv.kind === "counter" ? mv.price : 0, takes: mv.kind === "accept" };
   }).filter((x) => x.px > 0)

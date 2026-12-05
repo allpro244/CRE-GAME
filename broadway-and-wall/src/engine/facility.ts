@@ -1076,21 +1076,45 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
     // payment history is for" — could not print at all before this, because
     // solvency short-circuited it.
     const market = renewalMarket(s, parcels);
-    const renewal = market.best;
-    if (renewal) {
-      const rolled = f.balance;
+    // THE RENEWAL'S FEE IS PAID, ONE WAY OR THE OTHER. A desk whose advance
+    // covers the balance and its own fee and points writes them into the new
+    // loan (financed closing costs: the settlement nets them against the
+    // proceeds); otherwise the borrower wires the fee at closing. A borrower
+    // who can do neither does not close the renewal — it falls through to the
+    // ladder below. It used to close anyway and `fundCashNeed` paid what it
+    // could, so an unpaid fee was silently forgiven.
+    // The advance pays as much of the fee as it reaches (the loan written up
+    // to the balance plus its own fees, never past the desk's base); the
+    // borrower wires the rest.
+    let feeShort = 0;
+    const roll = (() => {
+      const best = market.best;
+      if (!best) return null;
+      const grossUp = Math.ceil(f.balance / Math.max(0.5, 1 - 0.01 - best.points));
+      const rolled = Math.max(f.balance, Math.min(grossUp, Math.floor(best.base)));
+      const wire = Math.max(0, facilityFees(rolled, best.points) - (rolled - f.balance));
+      if (wire <= 0 || fundableNow(s, parcels) >= wire) return { renewal: best, rolled };
+      feeShort = wire;
+      return null;
+    })();
+    if (roll) {
+      const { renewal, rolled } = roll;
       const wasCalled = f.noticedM !== undefined;
       const r = takeFacilityRoll(s, parcels, renewal, rolled);
       // The fee goes out on the same line as the rest of the month's facility
       // cash — `sim` books what this function returns to debtSvc, so booking it
       // here as well would charge the ledger twice for one cheque.
-      out += r.spent;
+      // Financed fees come out of the proceeds instead: the cheque moved is
+      // (rolled − old balance) − fees, booked as principal and fee.
+      const fees = rolled - r.oldBal - r.cashOut + r.spent;
+      if (rolled !== r.oldBal) logPrincipal(s, rolled - r.oldBal);
+      out += fees;
       const terms = facilityDrawTerms(rolled, renewal.ratePct, renewal.ioM, renewal.amortYears, renewal.quality.noi, renewal.quality.value);
       s.news.unshift({
         q, kind: "deal",
         text: `Facility renewed · ${renewal.lender} · ${dollars(rolled)} across `
           + `${f.bbls.length} buildings at ${renewal.ratePct.toFixed(2)}% for ${Math.round(renewal.termM / 12)} years `
-          + `(was ${r.oldRate.toFixed(2)}%), ${dollars(r.spent)} of fees and points. `
+          + `(was ${r.oldRate.toFixed(2)}%), ${dollars(fees)} of fees and points${r.spent > 0 ? "" : " financed in the loan"}. `
           + `${dollars(terms.monthlyPmt)}/month, ${terms.dscr.toFixed(2)}x DSCR vs `
           + `${renewal.minDSCR.toFixed(2)}x covenant, due ${monthLabel(f.maturityM)}. `
           + (wasCalled
@@ -1130,9 +1154,11 @@ export function tickFacility(s: GameState, parcels: ParcelTable): number {
       s.news.unshift({
         q, kind: "warn",
         text: `Facility matured · ${dollars(f.balance)} outstanding, no full refinance — `
-          + (base > 0
-            ? `market sizes ${dollars(base)}, ${dollars(gap)} short. `
-            : `no lender quoting. `)
+          + (feeShort > 0
+            ? `${market.best?.lender ?? "a desk"} would renew it, but its fees run ${dollars(feeShort)} past what its advance covers and the firm cannot pay them. `
+            : base > 0
+              ? `market sizes ${dollars(base)}, ${dollars(gap)} short. `
+              : `no lender quoting. `)
           + `${f.lender} called the maturity and is sweeping cash flow. ${FACILITY_CURE_M} months `
           + `to refinance, `
           + (base > 0 ? `pay down below ${dollars(base)}` : "repay")

@@ -48,7 +48,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
-import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, disclosureFor, assessedValue } from "./value";
+import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
@@ -56,7 +56,7 @@ import { openingBuilders, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_F
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor, streetInputs, noteResolved } from "./debt";
 import { LOC_LTV } from "./credit";
-import { stampApproach, conveyedValue, conveyedDeed, renewalIntent } from "./leasing";
+import { stampApproach, conveyedValue, conveyedDeed, renewalIntent, streetVessel } from "./leasing";
 import { onSellerClock, openQuiet } from "./firmDeals";
 import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
 import { recordComp } from "./comps";
@@ -2240,24 +2240,25 @@ export function tie(s: GameState, firmId: string) {
  * full one, and why a firm can be losing money and still look solvent for a
  * while — right up until the lender marks it.
  */
-export function markRival(s: GameState, parcels: ParcelTable, r: Rival): { aum: number; noiYr: number; ltv: number; landV: number; byBbl: Record<string, { v: number; noi: number }> } {
-  let aum = 0, noi = 0, landV = 0;
+export function markRival(s: GameState, parcels: ParcelTable, r: Rival): { aum: number; noiYr: number; cashYr: number; ltv: number; landV: number; byBbl: Record<string, { v: number; noi: number; cash: number }> } {
+  let aum = 0, noi = 0, cash = 0, landV = 0;
   // Each building's own mark, for the loan on it (the maturity, the payment test).
-  const byBbl: Record<string, { v: number; noi: number }> = {};
+  const byBbl: Record<string, { v: number; noi: number; cash: number }> = {};
   for (const bbl of r.bbls) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
     const a = markAsset(s, r, rec);
-    byBbl[bbl] = { v: a.v, noi: a.noi };
+    byBbl[bbl] = { v: a.v, noi: a.noi, cash: a.cash ?? a.noi };
     aum += a.v;
     noi += a.noi;
+    cash += a.cash ?? a.noi;
     // HOW MUCH OF THE BOOK IS DIRT. Carried out separately because a lender
     // does not advance against a vacant lot on an income test — see lineRoom,
     // where mixing the two made a developer's land bank look like an
     // income-property book that had stopped covering its debt service.
     if (rec.class === "land" || !rec.bldgArea) landV += a.v;
   }
-  return { aum, noiYr: noi, landV, ltv: aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0, byBbl };
+  return { aum, noiYr: noi, cashYr: cash, landV, ltv: aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0, byBbl };
 }
 
 /**
@@ -2295,7 +2296,7 @@ function bookAppraisal(s: GameState, rec: ParcelRecord, cond: Condition): number
   return conveyedValue(s, rec, rec.bbl, false, cond);
 }
 
-export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = false): { v: number; noi: number; occ?: number } {
+export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = false): { v: number; noi: number; occ?: number; cash?: number } {
   const cond = assetGrade(r, rec);
   // The book carries its last appraisal (appraiseBooks), not a monthly mark to
   // market; a deal orders a new one (`fresh`), as a lender does.
@@ -2315,7 +2316,15 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   // A BUILDING ON THE STREET HAS ITS OWN ROLL (streetRolls.ts): the value
   // and the income above already read the tenants actually in it, and the
   // firm's leasing shows up as who signs where. Nothing to carry on top.
-  if (s.econ.streetRolls?.[rec.bbl]) return { v, noi: noiAfterTaxYr(rec, s.econ, cond, assessed), occ: occupancy(rec, s.econ) };
+  // IT COLLECTS ITS LEASES (2026-12-05): each tenant's contract rent, its free months and its recoveries,
+  // until the lease ends and the space re-lets at the market — the player's operating statement on the
+  // roll in the building (leasing.ts streetVessel; value.ts operatingStatement), one rulebook. It was the
+  // roll's occupancy at this month's market rent (noiAfterTaxYr), so a lease signed above or below the
+  // market never reached the firm's cash and reading a roll could not be a skill. `noi` is the contract
+  // income a lender and the book read (abatements carried as the reserve they are: contractNoiYr); `cash`
+  // is what arrived this month, free rent off (holdingNOIYr), which the money and the deed ledger book.
+  const vessel = streetVessel(s, rec, cond, deedCondIdx(s, r, rec), assessed);
+  if (vessel) return { v, noi: contractNoiYr(rec, s.econ, vessel, s.month), cash: holdingNOIYr(rec, s.econ, vessel, s.month), occ: physicalOcc(rec, vessel) };
   const bookMkt = Math.max(0.35, r.mktOcc ?? 0.88);
   const localMkt = Math.max(0.20, occupancy(rec, s.econ));
   const actual = Math.max(0.15, Math.min(0.995, localMkt + (r.occ ?? bookMkt) - bookMkt));
@@ -6628,7 +6637,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     tickAssetManagement(s, parcels, r);
     // BUILD, OR SELL THE DIRT: the owner's review of its own sites (step 6.16).
     reviewOwnSites(s, parcels, r);
-    const { aum, noiYr, landV, byBbl } = markRival(s, parcels, r);
+    const { aum, noiYr, cashYr, landV, byBbl } = markRival(s, parcels, r);
     r.aum = Math.round(aum);
     closeRecordMonth(s, r);
     // Absorption / rivalBuys used to call markRival again for every bidder on
@@ -6655,13 +6664,14 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // balance, operating account and all: a better deal than the player got.
     const onDeposit = r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0;
     {
-      const moved = Math.round(noiYr / 12 - interest - amort + onDeposit);
+      // the rent that arrived this month (markAsset `cash`: free rent off), not the contract the lender reads
+      const moved = Math.round(cashYr / 12 - interest - amort + onDeposit);
       r.cash += moved;
       if (moneyProbe.on) {
         mleg(s, rk(r), "cash", -interest, "interest", "bank:*");
         mleg(s, rk(r), "cash", -amort, "amort", "bank:*");
         mleg(s, rk(r), "cash", onDeposit, "depositInterest", "x:treasury");
-        mleg(s, rk(r), "cash", noiYr / 12, "noi", "x:tenants");   // the statement's own line, not a residual
+        mleg(s, rk(r), "cash", cashYr / 12, "noi", "x:tenants");   // the statement's own line, not a residual
       }
     }
     // EACH DEED'S MONTH on its own ledger (step 9.14): its NOI, its row's

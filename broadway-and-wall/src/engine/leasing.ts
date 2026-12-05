@@ -746,6 +746,33 @@ export function ownerDisclosure(s: GameState, rec: ParcelRecord, bbl: string, gr
   };
 }
 
+/**
+ * A STREET OWNER'S BUILDING AS ITS BOOKS RUN IT (a firm's deed: rivals.ts
+ * markAsset): the vessel the player's own deeds are run on (value.ts
+ * operatingStatement), carrying the leases actually in the building — the
+ * street roll's own tenants, by reference, read and never written — and the
+ * flats at the occupancy the block's own roll holds, let at the flats' mark
+ * (as the deed conveys them: conveyedDeed). Taxed on `assessed`. So the
+ * owner collects each lease's contract rent, free rent and recoveries until
+ * it ends and the space re-lets at the market, as the player does: one
+ * rulebook. Null where the building keeps no street record (no roll to run:
+ * the class model stands in, as before).
+ */
+export function streetVessel(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: number, assessed: number): Holding | null {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return null;
+  const street = s.econ.streetRolls?.[rec.bbl];
+  const flats = s.econ.flatRolls?.[rec.bbl];
+  if (!street && !flats) return null;
+  const v = { bbl: rec.bbl, boughtM: s.month, costBasis: 0, assessed, loan: null,
+    condition: cond, condIdx, tenants: street?.t ?? [], cfHistory: [] } as unknown as Holding;
+  if ((mixOf(rec).multifamily ?? 0) > 0) {
+    // the block's own households where it keeps them; else the market's read of it (no draw)
+    v.occ = useOccupancy(rec, s.econ, "multifamily");
+    v.resRentPsf = flatsMarkPsf(rec, s.econ, v);
+  }
+  return v;
+}
+
 export function stampListing(
   s: GameState, rec: ParcelRecord, li: Listing,
   // A FIRM'S LISTING CONVEYS THE FIRM'S GRADE. A rival strikes its ask on

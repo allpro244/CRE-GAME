@@ -8,7 +8,7 @@ import { commercialShare } from "./mix";
 import type { Condition, CreditRecord, Econ, GameState, Holding, Loan, LoanCompete, StreetLoan } from "./types";
 import { logBooks, logPrincipal, monthLabel, cloneState, memoCheck } from "./types";
 import { openWorkout, balloonCure } from "./workout";
-import { lenderAppetite, PRIOR_EL, deskPxOf } from "./lenders";
+import { lenderAppetite, PRIOR_EL, deskPxOf, parentOf } from "./lenders";
 import {
   ownedHoldingNoiYrFromRec, ownedHoldingValue, ownedContractNoiYr,
   ownedHoldingValueFromRec, proFormaNOIYr, capRateFor,
@@ -688,7 +688,13 @@ export const LEGAL_LENDING_LIMIT = 0.15;
  * on the whole bank, ~245%. (Losses still fall on the CRE desk's capital.)
  */
 export const BANK_CRE_SHARE = 0.27;
-export function nameLimit(l: { kind?: string; book: number; capital: number }, book = l.book): number {
+export function nameLimit(l: { name?: string; kind?: string; book: number; capital: number }, book = l.book): number {
+  // A NATIONAL DESK'S LIMIT IS ITS PARENT'S (parentOf, 2026-12-05): the legal
+  // limit is 15% of the whole national bank's capital, and a CMBS pool's
+  // largest loans run to a tenth of a $1B pool — both far past any one
+  // borrower in this town. What binds such a desk here is the capital its
+  // parent allocates (lenders.ts), not its slice.
+  if (l.name && parentOf(l.name)) return Infinity;
   if (l.kind === "bank") return LEGAL_LENDING_LIMIT * Math.max(0, l.capital) / BANK_CRE_SHARE;
   return Math.max(0, book) * singleNameCap(l.kind);
 }
@@ -2186,6 +2192,24 @@ export function matchedRate(
  * a floater beside a fixed loan does not read the yield curve as a margin.
  * Recorded on `s.loanCompete` by segment; changes nothing.
  */
+/**
+ * A NATIONAL DESK SHUT OUT FOR ROOM (lenders.ts parentOf): every desk with a
+ * parent behind it that quoted the whole loan under the winner's coupon and
+ * had no room for it is a call on that parent for the shortfall.
+ */
+export function noteShutOut(
+  s: GameState, won: { lender: string; ratePct: number },
+  quotes: { lender: string; ratePct: number; principal: number; room?: number }[], amount: number,
+): void {
+  for (const q of quotes) {
+    if (q.lender === won.lender || q.room === undefined || q.room >= amount) continue;
+    if (q.principal < amount * 0.98 || !(q.ratePct < won.ratePct) || !parentOf(q.lender)) continue;
+    const l = (s.lenders ?? []).find((x) => x.name === q.lender);
+    if (!l || l.failedM !== undefined) continue;
+    l.parentCall = (l.parentCall ?? 0) + Math.round(amount - Math.max(0, q.room));
+  }
+}
+
 export function noteCompetition(
   s: GameState, won: { lender: string; product: string; ratePct: number },
   quotes: { lender: string; product: string; ratePct: number; principal: number; room?: number }[],
@@ -2201,6 +2225,7 @@ export function noteCompetition(
   const margin = mine - economicCost(deskPxOf(s, won.lender), cls, el);
   const book = (s.loanCompete ??= {});
   const c: LoanCompete = (book[cls] ??= { n: 0, sole: 0, gapSum: 0, marginSum: 0 });
+  noteShutOut(s, won, quotes, amount);
   c.n++;
   c.marginSum = +(c.marginSum + margin).toFixed(4);
   if (Number.isFinite(best)) c.gapSum = +(c.gapSum + (best - mine)).toFixed(4);

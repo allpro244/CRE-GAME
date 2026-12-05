@@ -61,8 +61,8 @@ import { holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
 import type { DeedUpkeep } from "./ownership";
 import { datedNeeds, holderMind, estateDeathM, holderBasisMonth } from "./holderLife";
 import { deskQuotes, loanBookTouched, noteCompetition, shopLoan, syncDebt, streetLoanCost } from "./rivalDebt";
-import { bridgeDesk, matchedRate, productById, nameLimit, productSpread, streetPrepayPenalty, noteLoanClosed, noteLoanDefault, noteResolved, DEFAULT_DPD_M } from "./debt";
-import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
+import { bridgeDesk, matchedRate, productById, nameLimit, productSpread, streetPrepayPenalty, noteLoanClosed, noteShutOut, noteLoanDefault, noteResolved, DEFAULT_DPD_M } from "./debt";
+import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf, parentOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
 import { forcedSaleAsk, dealView } from "./propmarket";
@@ -545,7 +545,7 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     for (const l of live) {
       const target = all * bookShareOf(l.name, l.kind) / shareSum;
       room.set(l.name, target - (named[l.name]?.named ?? 0));
-      nameCap.set(l.name, nameLimit({ kind: l.kind, book: target, capital: target * targetCapital(l.name) }));
+      nameCap.set(l.name, nameLimit({ name: l.name, kind: l.kind, book: target, capital: target * targetCapital(l.name) }));
     }
     // WHICH DEALS GET THE ROOM FIRST: the desks' own order, not a hash. A
     // lender with limited room writes its best credit first, and the measure
@@ -773,6 +773,9 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
       const klassEl = x.klass === "land" ? undefined : x.klass;
       const rate = matchedRate(s, take, qs, x.balance, x.value, klassEl);
       noteCompetition(s, { ...take, ratePct: rate }, qs, x.balance, x.value, klassEl);
+      // (a national desk this borrower could not use for want of room)
+      noteShutOut(s, { ...take, ratePct: rate }, all.filter((q) => !qs.includes(q) && parentOf(q.lender))
+        .map((q) => ({ ...q, room: roomOf(s, q.lender, x.holderId, q.lender === x.lender ? x.balance : 0) })), x.balance);
       const p = productById(take.product);
       x.lender = take.lender; x.product = take.product; x.ratePct = rate;
       if (x.dflt) noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // a default refinanced away: no loss

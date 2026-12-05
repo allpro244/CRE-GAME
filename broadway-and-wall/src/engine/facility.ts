@@ -395,10 +395,16 @@ export function openFacility(
   const points = Math.round(draw * qt.points);
   const fees = Math.round(draw * 0.01) + points;
   const cost = qt.payoff + qt.penalties + fees;
-  if (draw + s.cash < cost) {
+  // The proceeds pay the old loans, penalties and fees at the table; only a
+  // shortfall is the borrower's, and the revolver funds it like any cheque.
+  if (cost > draw && spendable(s, parcels).total < cost - draw) {
     return { s, err: `Proceeds do not repay existing loans: ${money((cost - draw))} short after ${money(qt.penalties)} prepayment penalties.` };
   }
   const next: GameState = cloneState(s);
+  // Settle the table before the pledges move, so the revolver's room is the
+  // room the refusal above was tested against.
+  if (draw >= cost) next.cash += draw - cost;
+  else fundCashNeed(next, parcels, cost - draw);
   const replacing = !!next.facility;
   if (next.facility) next.facility = undefined;
   // Clear the deeds. The mortgages are repaid at the closing table out of the
@@ -439,7 +445,6 @@ export function openFacility(
     recourse: qt.recourse,
     drawn: draw,
   };
-  next.cash += draw - cost;
   // A crossed pool's debt is not any one building's debt, so from here on no
   // deed in it can report its own equity multiple — see DeedLedger.pooled.
   for (const b of pool) poolDeedLedger(next, b);
@@ -560,13 +565,19 @@ function takeFacilityRoll(
   const q = s.month;
   const oldBal = f.balance, oldRate = f.ratePct, oldLender = f.lender;
   const fees = facilityFees(draw, qt.points);
-  const paydown = Math.max(0, oldBal - draw);
-  const spent = fundCashNeed(s, parcels, fees + paydown);
-  const cashOut = Math.max(0, draw - oldBal);
-  if (cashOut > 0) {
-    s.cash += cashOut;
-    logBooks(s, "borrowed", cashOut);
-  }
+  // CLOSING COSTS COME OUT OF THE PROCEEDS. At a real closing the settlement
+  // statement nets the new loan against the old payoff and the fees and points,
+  // and only the difference changes hands: the borrower wires in a shortfall or
+  // receives the surplus. Charging the fee to the operating account first, and
+  // crediting the cash-out after, refused a cash-out refinance to a firm with
+  // millions of new proceeds on the table because it could not front the fee
+  // (owner report, 2026-12-04). `spent` is the borrower's cheque, `cashOut`
+  // what lands in the account; at most one is non-zero. Booking is the
+  // caller's: fees to debtSvc, `draw - oldBal` to borrowed.
+  const net = draw - oldBal - fees;
+  const cashOut = Math.max(0, net);
+  const spent = net < 0 ? fundCashNeed(s, parcels, -net) : 0;
+  if (cashOut > 0) s.cash += cashOut;
   // The old desk is repaid in full and remembers it; the new one opens a file.
   bumpLenderRel(s, oldLender, 0.4);
   bumpLenderRel(s, qt.lender, 2);
@@ -633,23 +644,28 @@ export function refinanceFacility(
   const draw = Math.floor(qt.base * Math.max(0.1, Math.min(1, lev)));
   if (!(draw > 0)) return { s, err: "The pool supports no draw." };
   const fees = facilityFees(draw, qt.points);
-  const need = fees + Math.max(0, f.balance - draw);
+  // Only the shortfall after the new proceeds is the borrower's to fund
+  // (takeFacilityRoll nets the fees against the draw).
+  const need = Math.max(0, f.balance + fees - draw);
   const room = spendable(s, parcels);
   if (room.total < need) {
     return {
       s,
-      err: `Closing costs ${money(need)} — ${money(fees)} of fees and points`
-        + (f.balance > draw ? ` plus a ${money((f.balance - draw))} paydown (${qt.lender} sizes $${(draw / 1e6).toFixed(1)}M vs $${(f.balance / 1e6).toFixed(1)}M balance)` : "")
+      err: `Closing needs ${money(need)} from you — ${money(fees)} of fees and points`
+        + (f.balance > draw ? ` plus a ${money((f.balance - draw))} paydown (${qt.lender} sizes $${(draw / 1e6).toFixed(1)}M vs $${(f.balance / 1e6).toFixed(1)}M balance)` : ` less ${money(draw - f.balance)} of new proceeds`)
         + `. Available ${money(room.total)}.`,
     };
   }
   const terms = facilityDrawTerms(draw, qt.ratePct, qt.ioM, qt.amortYears, qt.quality.noi, qt.quality.value);
   const next: GameState = cloneState(s);
   const r = takeFacilityRoll(next, parcels, qt, draw);
-  // Fees are the cost; a smaller new base than the old balance is principal repaid.
-  const feePaid = Math.min(fees, r.spent);
-  if (feePaid > 0) logBooks(next, "debtSvc", feePaid);
-  logPrincipal(next, -(r.spent - feePaid));
+  // Fees are the cost; the change in the balance is principal (+ cash out,
+  // - paydown). Cash moved by r.cashOut - r.spent = draw - oldBal - fees when
+  // the shortfall cleared in full; any part that did not clear is fee unpaid.
+  const unfunded = Math.max(0, (r.oldBal + fees - draw) - r.spent);
+  const feeBooked = Math.max(0, fees - unfunded);
+  if (feeBooked > 0) logBooks(next, "debtSvc", feeBooked);
+  logPrincipal(next, draw - r.oldBal);
   next.news.unshift({
     q: next.month, kind: "deal",
     text: `Facility refinanced · ${qt.lender} · $${(draw / 1e6).toFixed(1)}M across ${pool.length} buildings at `

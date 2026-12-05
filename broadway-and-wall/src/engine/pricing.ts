@@ -45,8 +45,10 @@ export function appetiteAdvance(app: number): number {
 //           the class against the long-run industry rate;
 //   cap     the equity the loan ties up × its hurdle over the money the
 //           equity replaces;
-//   pull    what a desk short of capital, margin or deposits charges
-//           everybody: 0.8 × (1 − appetite).
+// (A desk short of capital charges no surcharge for it: it runs out of room
+// and writes less, and the loan goes to the next desk at its price —
+// rivalDebt.deskRoom, debt.ts matchedRate. The `pull` that stood here,
+// 0.8 × (1 − appetite) on [K], is deleted, 2026-12-05.)
 //
 // There is no competitive margin on the sheet (BANKING_COMPETITION_PLAN.md
 // step 6): a desk asks its full cost and the normal return on its capital,
@@ -77,8 +79,6 @@ export interface DeskPx {
   cap: Partial<Record<LossClass, number>>;
   /** Running cost, % of book a year. */
   opex: number;
-  /** 0.8 × (1 − appetite): the price of a desk rationing its balance sheet. */
-  pull: number;
 }
 
 /**
@@ -91,7 +91,6 @@ export interface DeskPx {
  *                loanEl — or the desk's loss experience on the class)
  *   + opex       its running cost
  *   + capital    the equity the loan ties up × the return its owners want
- *   + pull       rationing, when it is short of capital (× `ease`)
  *
  * NO COMPETITIVE MARGIN (2026-12-05, BANKING_COMPETITION_PLAN.md step 6).
  * The desk-wide `chase` — a margin each desk moved toward its rivals' price
@@ -110,9 +109,9 @@ export interface DeskPx {
  * maturity FTP as the standard method) [S]. So one funding spread serves
  * both benchmarks.
  */
-export function liveSpread(px: DeskPx, cls: LossClass, ease = 1, el?: number): number {
+export function liveSpread(px: DeskPx, cls: LossClass, el?: number): number {
   const loss = el ?? px.el[cls] ?? 0;
-  const raw = px.fund + loss + px.opex + (px.cap[cls] ?? 0) + px.pull * ease;
+  const raw = px.fund + loss + px.opex + (px.cap[cls] ?? 0);
   return Math.max(costFloor(px, cls, el), raw);
 }
 

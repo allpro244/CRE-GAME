@@ -175,7 +175,7 @@ export function TheBanks() {
                           : l.appetite < 0.12
                             ? "Not quoting"
                             : l.appetite < 0.6
-                              ? `Rationing · advance ~${(100 * appetiteAdvance(l.appetite)).toFixed(0)}% of sheet · +${Math.round((game.econ.deskPx?.[l.name]?.pull ?? Math.max(0, 1 - l.appetite) * 0.8) * 100)}bps spread`
+                              ? `Rationing · advance ~${(100 * appetiteAdvance(l.appetite)).toFixed(0)}% of sheet`
                               : "Lending at stated terms"}
                       </div>
                       {(() => {

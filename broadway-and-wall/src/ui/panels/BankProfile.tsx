@@ -170,7 +170,7 @@ function BankFile({ l }: { l: Lender }) {
   // flagship sheet against the same sheet's spread at the market's average pitch.
   const flagship = PRODUCTS.find((p) => p.lender === l.name && lossClassOf(p) === "income");
   const others = (game.lenders ?? []).filter((o) => o.name !== l.name && o.failedM === undefined && e.deskPx?.[o.name]);
-  const pitch = (q?: typeof px) => q ? q.dFund + (q.dEl.income ?? 0) + q.pull : 0;
+  const pitch = (q?: typeof px) => q ? q.dFund + (q.dEl.income ?? 0) : 0;
   const mktPitch = others.length ? others.reduce((a, o) => a + pitch(e.deskPx![o.name]), 0) / others.length : 0;
   const nim = (l.bookYield ?? 0) - Math.max(0, (l.fundCost ?? 0) + (l.panicBps ?? 0));
   const yourLine = lineLender(game)?.id === l.id;
@@ -344,7 +344,7 @@ function BankFile({ l }: { l: Lender }) {
           <div className="grid">
             <Row k="Funding" v={`${px.fund >= 0 ? "+" : ""}${px.fund.toFixed(2)} vs the market rate · ${px.dFund >= 0 ? "+" : ""}${px.dFund.toFixed(2)} vs its usual mix`} bad={px.dFund > 0.25} good={px.dFund < -0.1} />
             <Row k="Running cost" v={`${px.opex.toFixed(2)} of book a year`} />
-            <Row k="Rationing" v={px.pull > 0.005 ? `+${px.pull.toFixed(2)} · appetite ${l.appetite.toFixed(2)}` : "none · lending freely"} bad={px.pull > 0.3} />
+            <Row k="Rationing" v={l.appetite < 1 ? `appetite ${l.appetite.toFixed(2)} · writes less, not dearer` : "none · lending freely"} bad={l.appetite < 0.6} />
             <Row k="Competition" v={`won ${l.wonShare !== undefined ? pc(l.wonShare, 0) : "—"} of the town's new loans in the last year · each loan priced against the best other offer`} />
             <Row k="Quote vs market" v={`${pitch(px) - mktPitch >= 0 ? "+" : "−"}${Math.abs(pitch(px) - mktPitch).toFixed(2)} pts against the other desks' average pitch`}
               bad={pitch(px) - mktPitch > 0.25} good={pitch(px) - mktPitch < -0.1} />

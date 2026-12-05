@@ -43,7 +43,7 @@ const qFix = E.quote(g, harbor, price, noi, "office", false, undefined, "standar
 const qFlt = E.quote(g, hf, price, noi, "office", false, undefined, "standard");
 // SAME DESK, ONE PRICE LAW. The desk prices every loan off its own costs
 // (pricing.ts liveSpread: funding, this loan's expected loss, running cost,
-// capital, rationing pull), floored at its cost. There is no spread
+// capital), floored at its cost. There is no spread
 // sheet any more (badb235d, 2026-11-11, "Banks price every loan off their own
 // costs: no spread sheet"), so the gap between the floater's margin over the
 // short index and the fixed loan's margin over the loan index is exactly the
@@ -63,7 +63,7 @@ const qFlt = E.quote(g, hf, price, noi, "office", false, undefined, "standard");
   const sF = E.productSpread(g1, harbor, { ltv: at(f1), klass: "office" });
   const sV = E.productSpread(g1, hf, { ltv: at(v1), klass: "office" });
   const floored = !px || E.costFloor(px, cls) >= Math.min(sF, sV);
-  const adj = px ? px.dFund + (px.dEl[cls] ?? 0) + px.pull : 0;
+  const adj = px ? px.dFund + (px.dEl[cls] ?? 0) : 0;
   const gap = (v1.ratePct - E.shortIndexOf(e1)) - (f1.ratePct - e1.indexRate);
   ok(!floored && Math.abs(adj) > 0.01 && Number.isFinite(sV - sF) && Math.abs(gap - (sV - sF)) < 0.02,
     `floater ${v1.ratePct}% over the short index, fixed ${f1.ratePct}% over the loan index — margin gap ${gap.toFixed(3)} = live-spread gap ${(sV - sF).toFixed(3)} (desk adjustment ${adj.toFixed(2)})`);

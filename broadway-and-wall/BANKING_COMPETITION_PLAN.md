@@ -269,6 +269,46 @@ desks repriced (#959), the conduit grows ($105M → $224M book in 8 years)
 instead of fading, so the year-16 room trap is now guarded against rather
 than seen. Not run: the 30-year seed that showed the fade.
 
+## The last dials (2026-12-05, owner: "fix 1-4")
+
+1. **Bowline's funding mix.** It was 80% borrowed money; the two largest US
+   banks fund about two-thirds of liabilities with deposits (JPMorgan Chase,
+   Bank of America 2024 10-Ks), so 35%. Its 12% capital target is a G-SIB's
+   CET1 requirement and stays. Measured (seed 1001, month 36): its ask is
+   still the dearest bank's, 2.73 over the ten-year against 2.30-2.46,
+   because its own loss record on a small book (0.58 against 0.33-0.34) and
+   its capital target are higher, not because of a trap. It no longer dies:
+   with a parent it has no floor and no name limit to fall under, and a
+   desk with nothing on its book is not closed.
+2. **`pull` deleted.** Sized off what a bank pays to raise equity (gross
+   spread and issue discount, ~6% once, over a five-year loan at an 11%
+   capital ratio) a capital-short premium is about 0.01 points, not 0.8. A
+   short desk rations by quantity (room) and terms (appetite on advance and
+   coverage), and the borrower pays the next desk's ask (matchedRate). The
+   hometown bank's "slack in a crunch" was half of `pull` and went with it.
+3. **The $20M floor replaced.** Every desk except the town's three banks has
+   a parent that funds loans it can win (calls), refills its capital to target
+   after losses (banks and the fund only while the national window is open;
+   insurers and the agency always), and takes back idle capital (the
+   dividend). The local banks keep `capitalFloor`: a de novo bank's ~$20M of
+   required capital × the CRE desk's 27% share (BANK_CRE_SHARE), $5.4M in
+   today's money. `test/parent-capital.mjs` checks both.
+4. **The yield curve past the US record.** FRED T10YFF, monthly 1962-2026:
+   the ten-year never ran 4.0 points over fed funds (max 3.80, 1992-12). The
+   national block alone (40 seeds x 90 years): 0.95% of months at 4+ and a
+   worst month of 9.8. Every extreme month had a disbelieved bank (credibility
+   0.03-0.1) at a zero policy rate with inflation on target: the rule read its
+   inflation gap against the DRIFTED target (3-6% after an inflation), saw
+   the disinflation's 2% as a deep undershoot and cut to re-inflate — while
+   the credibility judgement already read undershoots against 2%. The rule
+   now reads the same gap (market.ts). After: 0.79% of months at 4+, 0.35% at
+   4.5+ (from 0.49%), worst 7.4; recessions (5.0 a century), inflation (2.15%)
+   and inversion (16%) unchanged. **Not closed:** the rest is a disbelieved
+   bank's 2.5-3-point term premium on top of an expected 1.5-point rebound in
+   policy. Both parts are calibrated (ACM, Kozicki-Tinsley); their sum in a
+   recession is what still runs past the record, and closing it means
+   modelling how the premium and the path co-move, not a cap.
+
 ## How we know it works
 
 6+ city seeds × 60 years, before and after each step: spread over the ten-year

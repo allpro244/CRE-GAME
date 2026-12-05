@@ -227,7 +227,7 @@ const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: nu
     blurb: "A regional with a regional's problem: big enough to have made every mistake in the cycle, small enough that three of them matter.",
   },
   "Pelican Life Insurance": {
-    kind: "life", capitalRatio: 0.07, brittle: 0.25, wholesale: 0.1, adc: 0,
+    kind: "life", capitalRatio: 0.07, brittle: 0.25, wholesale: 0.1, adc: 0, parent: "x:generalAccount",
     blurb: "Insurance float against long paper. The most patient money in the city and the most conservative — they are never the reason a crunch happens and never the ones who end it.",
   },
   "Meridian Street Capital": {
@@ -255,12 +255,19 @@ const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: nu
   //   tickets the local banks cannot hold, and is the first to pull back in
   //   a panic because its funding is the market's;
   "Bowline National Bank": {
-    kind: "bank", capitalRatio: 0.12, brittle: 0.9, wholesale: 0.8, adc: 0.10, uninsured: 0.55, parent: "x:parent",
+    // A MONEY-CENTRE BANK IS MOSTLY DEPOSITS (2026-12-05). Its borrowed-money
+    // share was 0.8, a wholesale-funded shell; the two largest US banks fund
+    // about two-thirds of their liabilities with deposits (JPMorgan Chase,
+    // deposits $2.41T of $3.66T of liabilities; Bank of America $1.97T of
+    // $2.97T; 2024 10-Ks) [S], so a third is borrowed. Its 12% target is a
+    // G-SIB's CET1 requirement (4.5% minimum + stress buffer + G-SIB
+    // surcharge, ~12% at the largest banks, Federal Reserve 2024) [S].
+    kind: "bank", capitalRatio: 0.12, brittle: 0.9, wholesale: 0.35, adc: 0.10, uninsured: 0.55, parent: "x:parent",
     blurb: "A money-centre bank lending into the city from out of town: the biggest checks a bank will write here, funded in the money markets — so when those markets seize, so does Bowline.",
   },
   //   a second life company, so the insurers are a market and not a mood;
   "Ashford Life & Annuity": {
-    kind: "life", capitalRatio: 0.07, brittle: 0.3, wholesale: 0.1, adc: 0,
+    kind: "life", capitalRatio: 0.07, brittle: 0.3, wholesale: 0.1, adc: 0, parent: "x:generalAccount",
     blurb: "A second insurer's general account: long fixed money for well-kept buildings, a little more leverage than Pelican and a little less patience.",
   },
   //   and the agency desk — the government-sponsored apartment lender, which
@@ -268,11 +275,11 @@ const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: nu
   //   paper in 2009-10). It cannot fail in this game for the reason it did
   //   not in that one: the guarantee behind its bonds is the Treasury's.
   "Keystone Agency Finance": {
-    kind: "life", capitalRatio: 0.05, brittle: 0.05, wholesale: 0, adc: 0,
+    kind: "life", capitalRatio: 0.05, brittle: 0.05, wholesale: 0, adc: 0, parent: "x:agencyMbs",
     blurb: "The agency apartment desk: fixed and floating money for flats only, non-recourse, and still writing in a crisis — that is what it is for.",
   },
   "Cordage Debt Partners": {
-    kind: "fund", capitalRatio: 0.22, brittle: 1.1, wholesale: 0.3, adc: 0,   // bridge and mezz; no sourced ADC share
+    kind: "fund", capitalRatio: 0.22, brittle: 1.1, wholesale: 0.3, adc: 0, parent: "x:lp",   // bridge and mezz; no sourced ADC share
     blurb: "A fund with committed capital and no depositors to answer to. They lend into a crisis at crisis prices, which is the entire business model.",
   },
 };
@@ -468,7 +475,7 @@ export function initLenders(stock?: Record<string, number>, priceLevel = 1): Len
   return lenderNames().map((name, i) => {
     const k = KIND[name] ?? { kind: "bank" as LenderKind, capitalRatio: 0.10, brittle: 1, adc: 0.08 };
     const share = bookShareOf(name, k.kind);
-    const book = Math.max(20_000_000 * priceLevel, Math.round(total * share));
+    const book = Math.max(capitalFloor(name, k.kind, priceLevel) / k.capitalRatio, Math.round(total * share));
     return {
       id: "L" + i, name, kind: k.kind,
       book, capital: Math.round(book * k.capitalRatio),
@@ -503,6 +510,28 @@ export function targetCapital(name: string): number {
  */
 export function parentOf(name: string): string | undefined {
   return KIND[name]?.parent;
+}
+// (The insurers' parent is their national general account, the agency desk's
+// the agency MBS market behind the Treasury's guarantee, the debt fund's its
+// limited partners, who commit to new vintages while the national credit
+// window is open, as the conduit's bond buyers do. Only the town's own three
+// banks stand on their own capital.)
+
+/**
+ * THE LEAST CAPITAL A DESK WITH NO PARENT KEEPS (2026-12-05). A local bank's
+ * CRE desk is 27% of a bank (BANK_CRE_SHARE), and a bank is not run below
+ * what it took to open one: regulators require about $20M of initial capital
+ * of a de novo bank (de novo advisers and charter approvals, 2018-2024:
+ * Cornerstone Community Bank, $20M required; "New Community Banks Face a $20
+ * Million Starting Line", PYMNTS 2024) [S]. So the desk keeps $20M x 27% of
+ * the bank's capital whatever its book, in today's money. This replaces a
+ * floor of $20M of BOOK at every desk, which had no source; a desk with a
+ * parent has none (its parent funds the loans it can win, below).
+ */
+const DE_NOVO_CAPITAL = 20_000_000;
+export function capitalFloor(name: string, kind: LenderKind, priceLevel: number): number {
+  if (parentOf(name) || kind !== "bank") return 0;
+  return DE_NOVO_CAPITAL * BANK_CRE_SHARE * priceLevel;
 }
 
 /**
@@ -1193,7 +1222,7 @@ export function tickLenders(s: GameState) {
         if (l.dep) l.dep.total = Math.round(l.dep.total * 0.55);  // the franchise's deposits, smaller
         l.book = desks[l.name]?.named ?? 0;
         {
-          const recap = Math.round(Math.max(l.book, 20_000_000 * (e.priceLevel ?? 1)) * k.capitalRatio * 1.15);   // a resolved bank opens overcapitalised
+          const recap = Math.round(Math.max(l.book * k.capitalRatio, capitalFloor(l.name, l.kind, e.priceLevel ?? 1)) * 1.15);   // a resolved bank opens overcapitalised
           mleg(s, `bank:${l.name}`, "capital", recap - l.capital, "recap", "x:newOwners");
           l.capital = recap;
         }
@@ -1229,7 +1258,7 @@ export function tickLenders(s: GameState) {
       // new game that is its own target; on an old save the ratio it had.
       const before = l.book;
       const after = named.named;
-      const floor = 20_000_000 * (e.priceLevel ?? 1) * k.capitalRatio;
+      const floor = capitalFloor(l.name, l.kind, e.priceLevel ?? 1);
       if (before > 0) {
         const resized = Math.round(Math.max(floor, l.capital * after / before));
         mleg(s, `bank:${l.name}`, "capital", resized - l.capital, "openingResize", "x:opening");
@@ -1411,10 +1440,22 @@ export function tickLenders(s: GameState) {
     // national window is open. What the line does not use goes back through
     // the dividend below (to the same parent), so capital follows the loans
     // and there is no standing allocation to choose.
+    //
+    // ...AND IT STANDS BEHIND THE LINE'S LOSSES. A charge-off bigger than the
+    // town slice's capital is the national balance sheet's loss, not the
+    // end of the line: the parent brings the slice back to its target ratio
+    // on its book. The money-centre bank and the debt fund's partners do it
+    // while the national credit window is open (in a national crunch the
+    // parent is short too, and the slice is closed by its own capital as
+    // before); an insurer's general account and the agency's guarantee
+    // always do. The conduit keeps its own recapitalisation above (the bond
+    // market's, a year to refill) and answers calls only.
     let funded = false;
     const par = parentOf(l.name);
-    if (par && (l.parentCall ?? 0) > 0 && (l.kind !== "conduit" || conduitOpen)) {
-      const want = Math.ceil(target * (Math.max(0, l.book) + l.parentCall!) - Math.max(0, l.capital));
+    const parentOpen = par !== undefined && (l.kind === "conduit" ? conduitOpen : l.kind === "life" ? true : natWin >= 0.6);
+    const under = par && l.kind !== "conduit" && l.capital < target * Math.max(0, l.book);
+    if (parentOpen && ((l.parentCall ?? 0) > 0 || under)) {
+      const want = Math.ceil(target * (Math.max(0, l.book) + (l.parentCall ?? 0)) - l.capital);
       if (want > 0) {
         mleg(s, `bank:${l.name}`, "capital", want, "parent", par);
         l.capital += want;
@@ -1423,10 +1464,10 @@ export function tickLenders(s: GameState) {
       }
     }
     l.parentCall = 0;
-    // (A desk with almost nothing on its book keeps the capital it opened
-    // with — the $20M floor initLenders sizes a desk at — rather than paying
-    // itself down to nothing and being closed for having no capital.)
-    const buffer = Math.max(l.book, 20_000_000 * (e.priceLevel ?? 1)) * target * 1.15;
+    // (A local bank with almost nothing on its book keeps its share of a
+    // bank's minimum capital, capitalFloor, rather than paying itself down to
+    // nothing and being closed for having no capital.)
+    const buffer = Math.max(l.book * target, capitalFloor(l.name, l.kind, e.priceLevel ?? 1)) * 1.15;
     // (not in the month the parent sent capital for a loan not yet written)
     if (l.capital > buffer && !funded) {
       const div = Math.round((l.capital - buffer) * 0.08);
@@ -1534,6 +1575,9 @@ export function tickLenders(s: GameState) {
       closes = l.capital <= 0 || (l.criticalM !== undefined && s.month - l.criticalM >= 3);
     } else if (l.kind === "life") closes = cr < target * 0.175;
     else if (l.kind !== "conduit") closes = l.capital <= 0;
+    // (a national desk with nothing on its book and nothing lost has nothing
+    // to close: its parent has simply put no capital in this town yet)
+    if (closes && parentOf(l.name) && l.book <= 0 && l.capital >= 0) closes = false;
     if (closes) {
       delete l.criticalM;
       // ASK WHOSE BANK THIS IS BEFORE YOU CLOSE IT. bankOf() only considers
@@ -2027,13 +2071,12 @@ export function deskPricing(s: GameState, l: Lender): DeskPx {
     dEl[c] = +(el[c]! - PRIOR_EL[c]).toFixed(3);
     cap[c] = +(capitalPerDollar(l, k) * RISK_WEIGHT[c] * Math.max(0, (HURDLE[l.kind] ?? 11) / (1 - tax) - money)).toFixed(3);
   }
-  const app = l.failedM !== undefined ? 0 : l.appetite;
   // One funding spread, charged against whichever benchmark the loan is
   // written on (matched-maturity funds-transfer pricing: pricing.ts
   // liveSpread).
   return {
     fund: +fund.toFixed(3), dFund: +dFund.toFixed(3), el, dEl, cap,
-    opex: LENDING_OPEX_PCT[l.kind] ?? 0, pull: +(0.8 * Math.max(0, 1 - app)).toFixed(3),
+    opex: LENDING_OPEX_PCT[l.kind] ?? 0,
   };
 }
 
@@ -2065,11 +2108,10 @@ export function deskPricing(s: GameState, l: Lender): DeskPx {
  * without the return on capital — is the harder limit underneath, for a
  * desk rationing its way out of trouble.)
  *
- * Its rationing charge (pull) is never competed away: a desk short of
- * capital or deposits pulls back whatever its rivals do. The glide is a
- * sixth a month (rate sheets are reset every few weeks). The quarter point
- * and the glide are shape parameters, stated as such; the limits are the
- * desk's own balance sheet and costs, not a band.
+ * A desk short of capital or deposits rations by QUANTITY, not by a price
+ * surcharge: its room (capital at target less its book) runs out, it writes
+ * nothing it has no room for, and the borrower pays the next desk's price
+ * (BANKING_COMPETITION_PLAN.md, "the last dial").
  */
 /**
  * THE OPENING PRICES: each desk's costs read off its books, no competitive
@@ -2109,16 +2151,16 @@ export function priceDesks(s: GameState) {
   // the threshold; records only.
   for (const l of live) {
     const q = l.px!;
-    const pitch = q.dFund + (q.dEl.income ?? 0) + q.pull;
+    const pitch = q.dFund + (q.dEl.income ?? 0);
     if (l.pitchNoted === undefined) { l.pitchNoted = +pitch.toFixed(3); continue; }
     const d = pitch - l.pitchNoted;
     if (Math.abs(d) < 0.25) continue;
-    const parts: [string, number][] = [["its funding", q.dFund], ["its losses", q.dEl.income ?? 0], ["rationing its capital", q.pull]];
+    const parts: [string, number][] = [["its funding", q.dFund], ["its losses", q.dEl.income ?? 0]];
     const top = [...parts].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
     const id = why(s, {
       k: d > 0 ? "bank.widen" : "bank.sharpen", a: "bank", aid: l.id, name: l.name,
-      n: { delta: +d.toFixed(2), fund: q.dFund, loss: q.dEl.income ?? 0, ration: q.pull, won: l.wonShare ?? 0 },
-      t: `${l.name} ${d > 0 ? "widens" : "sharpens"} its loan pricing ${Math.abs(d).toFixed(2)} pts · funding ${q.dFund >= 0 ? "+" : ""}${q.dFund.toFixed(2)} · losses ${(q.dEl.income ?? 0) >= 0 ? "+" : ""}${(q.dEl.income ?? 0).toFixed(2)} · rationing +${q.pull.toFixed(2)}`,
+      n: { delta: +d.toFixed(2), fund: q.dFund, loss: q.dEl.income ?? 0, won: l.wonShare ?? 0 },
+      t: `${l.name} ${d > 0 ? "widens" : "sharpens"} its loan pricing ${Math.abs(d).toFixed(2)} pts · funding ${q.dFund >= 0 ? "+" : ""}${q.dFund.toFixed(2)} · losses ${(q.dEl.income ?? 0) >= 0 ? "+" : ""}${(q.dEl.income ?? 0).toFixed(2)}`,
     }, [Math.abs(q.dEl.income ?? 0) > 0.05 ? l.lossWhy : undefined]);
     s.news.unshift({
       q: s.month, kind: "info", why: id,

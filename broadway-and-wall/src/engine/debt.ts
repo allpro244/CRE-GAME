@@ -1159,9 +1159,9 @@ export function balloonLeft(p: LoanProduct, ratePct: number): number {
  * written on: pricing.ts liveSpread with the loan's own expected loss. `ltv`
  * defaults to what the desk would advance on the class today.
  */
-export function productSpread(s: GameState, product: LoanProduct, opts: { ltv?: number; klass?: string; ease?: number; attach?: number } = {}): number {
+export function productSpread(s: GameState, product: LoanProduct, opts: { ltv?: number; klass?: string; attach?: number } = {}): number {
   const ltv = opts.ltv ?? statedLtv(s, product, opts.klass, undefined, true).ltv;
-  return liveSpread(deskPxOf(s, product.lender), lossClassOf(product), opts.ease ?? 1, loanEl(s, product, ltv, opts.klass, opts.attach));
+  return liveSpread(deskPxOf(s, product.lender), lossClassOf(product), loanEl(s, product, ltv, opts.klass, opts.attach));
 }
 
 /**
@@ -1374,7 +1374,7 @@ function streetTownKey(s: GameState): string {
 function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number, stab: StabView | undefined, town: string): Quote {
   const px = deskPxOf(s, p.lender);
   const land = lossClassOf(p) === "land" ? deskRiskView(s, "land") : undefined;
-  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.pull}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
+  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
   // the harness's check works the quote out again too, and leaves the memo as the game left it (types.ts memoCheck)
   if (memoCheck.fresh) return quote(s, p, value, noiYr, undefined, true, stab);
   const hit = streetQuoteMemo.get(key);
@@ -1404,7 +1404,7 @@ export function streetInputs(s: GameState, out: unknown[]): void {
     out.push(open);
     if (!open) continue;
     const px = deskPxOf(s, p.lender);
-    out.push(lenderAppetite(s, p.lender), px.fund, px.opex, px.pull,
+    out.push(lenderAppetite(s, p.lender), px.fund, px.opex,
       px.el.income, px.el.land, px.el.junior, px.cap.income, px.cap.land, px.cap.junior);
     if (lossClassOf(p) === "land") { const v = deskRiskView(s, "land"); out.push(v.sigma, v.mu); }
   }
@@ -1839,8 +1839,6 @@ export function quote(s: GameState, product: LoanProduct, price: number, noiYr: 
   // (relAdvance) and the hometown bank's slack in a crunch, below.
   const st = street ? { advanceCut: 0, spreadAdd: 0 } : sponsorStanding(s);
   const rel = street ? 0 : relDiscount(s, product);
-  // the hometown bank cuts its friends slack in a crunch instead of cutting them off
-  const crunchEase = !street && product.id === "harbor" && lenderRelOf(s, product.lender) >= 55 ? 0.5 : 1;
   // THIS DESK'S OWN BALANCE SHEET, not the city's. A lender that has just
   // charged off a year of bad property loans rations everybody — including
   // the borrower who did nothing wrong — and a flush one stretches. Read it
@@ -1872,7 +1870,7 @@ export function quote(s: GameState, product: LoanProduct, price: number, noiYr: 
   const ownYield = onIncome(product) && worth > 0 && noiYr > 0 ? { yieldPct: 100 * noiYr / worth } : {};
   const sheet = statedLtv(s, product, klass, condition, street, 0, ownYield, over);
   // Priced on the loss at the advance it writes (loanEl).
-  const ratePct = bankRatePct(bench, productSpread(s, product, { ltv: sheet.ltv, klass, ease: crunchEase }), {
+  const ratePct = bankRatePct(bench, productSpread(s, product, { ltv: sheet.ltv, klass }), {
     standingAdd: st.spreadAdd, rel, dealAdd: qualityAdd - strongNameAt(sheet.ltv),
   });
   // The desk's appetite is in its own advance already (deskAdvance's budget).
@@ -1965,7 +1963,7 @@ export function quote(s: GameState, product: LoanProduct, price: number, noiYr: 
   // (two passes settle it to a few basis points), and the final coupon is
   // the one at the advance actually written.
   let sized = sizeRest(s, product, byLtv, worth, noiYr, ratePct, tight, product.bridge ? stab : undefined, klass, condition);
-  const priceAt = (ltv: number) => bankRatePct(bench, productSpread(s, product, { ltv, klass, ease: crunchEase }), {
+  const priceAt = (ltv: number) => bankRatePct(bench, productSpread(s, product, { ltv, klass }), {
     standingAdd: st.spreadAdd, rel, dealAdd: qualityAdd - strongNameAt(ltv),
   });
   for (let pass = 0; pass < 2 && price > 0; pass++) {

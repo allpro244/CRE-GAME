@@ -2605,7 +2605,9 @@ export interface Econ {
    */
   comps?: Partial<Record<BuiltClass, import("./tenantMarket").Comp[]>>;
   /** The rent read's uncertainty (log variance) by class — tenantMarket.ts filteredReadOut — and each quality band's (`bP`, filteredBandReadOut). */
-  rentFilt?: Partial<Record<BuiltClass, { P: number; bP?: number[] }>>;
+  rentFilt?: Partial<Record<BuiltClass, { P: number; bP?: number[]; lP?: number[] }>>;
+  /** THE MARKET'S SWING BY ADDRESS (bands.ts, 2026-12-05): each ten-point band of location score's rent over its static premium, net of the quality bands' swing; `w` is the evidence behind it (feet signed in the window, or flats' rentable feet). */
+  locBands?: Partial<Record<BuiltClass, { rent: number[]; w: number[] }>>;
   /** The concession package on offer, by class: every landlord's book (street and player) weighted by its feet to let (streetRolls.ts). */
   postedPkg?: Partial<Record<BuiltClass, number>>;
   /**
@@ -2659,7 +2661,7 @@ export interface Econ {
   /** Every street block of flats and the flats let in it (streetRolls.ts). */
   flatRolls?: Record<string, import("./streetRolls").FlatRoll>;
   /** The street's flats by quality band, measured off the blocks each month (streetRolls.ts; bands.ts reads it). */
-  flatBands?: { stock: number[]; occ: number[]; /** each band's blocks' mean log ask over market (streetRolls.ts measureFlatBands) */ px?: number[] };
+  flatBands?: { stock: number[]; occ: number[]; /** each band's blocks' mean log ask over market (streetRolls.ts measureFlatBands) */ px?: number[]; /** by LOCATION band: the blocks' log ask over market net of their quality band's (`px`), and their rentable feet */ pxL?: number[]; wL?: number[] };
   /** The player's flats' occupancy last month, so a block sold carries its households. */
   heldFlats?: Record<string, number>;
   /** The space a worker takes, by class: its structural level after a swan (remote work; market.ts, swans.ts), and that level at the opening. Every firm's need moves with their ratio. */

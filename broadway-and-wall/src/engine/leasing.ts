@@ -50,7 +50,7 @@ import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locO
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery } from "./value";
-import { overallScore, scoreRentMult, N_BANDS, askPctOfStance } from "./value";
+import { overallScore, swingOf, locBandOf, N_BANDS, askPctOfStance } from "./value";
 import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
@@ -5272,7 +5272,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       else {
         const sc = overallScore(rec, s.econ, use, h.condIdx);
         recordLease(s.econ, use, s.month, l.rentPsf, l.rentPsf * paidShare(l.termM, l.freeM ?? 0), mktHere, sf,
-          Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), scoreRentMult(s.econ, use, sc), l.kind === "renewal");
+          Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), swingOf(s.econ, rec, use, sc), l.kind === "renewal", locBandOf(rec, use));
       }
     }
     useUpShell(h, use, sf);

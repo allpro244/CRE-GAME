@@ -61,7 +61,7 @@ export function stampBands(s: GameState, parcels: ParcelTable) {
     const idx = initialCondIdx(r, s.month);
     const sc = overallScore(r, e, k, idx);
     const b = Math.min(N_BANDS - 1, Math.floor(sc / 10));
-    const prem = locationRentMult(r, e, k) * plateRentMult(r, k) * condMultAt(idx) * specRentMult(r.buildSpec);
+    const prem = locationRentMult(r, e, k) * plateRentMult(r, k) * condMultAt(idx) * specRentMult(r.buildSpec, k);
     // A lot with no reading (a spec or plate the tables do not know) is left
     // out rather than poisoning the class's mean premium with a NaN.
     if (!Number.isFinite(prem) || !(r.bldgArea > 0)) continue;
@@ -124,8 +124,20 @@ export function dearnessOf(e: Econ, k: BuiltClass, score: number): number {
  * condition, spec — on the same footing as the bands' (`stampBands`).
  */
 export function staticPremOf(e: Econ, rec: ParcelRecord, k: BuiltClass, condIdx: number): number {
-  const raw = locationRentMult(rec, e, k) * plateRentMult(rec, k) * condMultAt(condIdx) * specRentMult(rec.buildSpec);
+  const raw = locationRentMult(rec, e, k) * plateRentMult(rec, k) * condMultAt(condIdx) * specRentMult(rec.buildSpec, k);
   return raw / Math.max(1e-9, e.bandStamp?.[k]?.mean ?? 1);
+}
+
+/** The class's location swings, opened at one. */
+function locBandsFor(e: Econ, k: BuiltClass): { rent: number[]; w: number[] } {
+  const all = (e.locBands ??= {});
+  return (all[k] ??= { rent: new Array(N_BANDS).fill(1), w: zeros() });
+}
+/** Re-centre the swings with evidence so their evidence-weighted mean is one (the level is the class index's). */
+function recentre(rent: number[], w: number[]) {
+  let a = 0, ws = 0;
+  for (let b = 0; b < N_BANDS; b++) if (w[b] > 0) { a += w[b] * rent[b]; ws += w[b]; }
+  if (ws > 0 && a > 0) { const mu = a / ws; for (let b = 0; b < N_BANDS; b++) if (w[b] > 0) rent[b] /= mu; }
 }
 
 /** Who leaves first when the class sheds tenants: the bottom of the scale (weak credits, worst floors). */
@@ -301,14 +313,31 @@ export function tickBands(e: Econ, k: BuiltClass, month?: number) {
     //    evidence they are (filteredBandReadOut, the class read's own gain);
     //    a band with deals in the window but none this month keeps its swing
     //    and is still re-centred with the rest.
+    // THE ADDRESS AND THE BUILDING, READ APART (2026-12-05). A comp's
+    //    rent over its static premium is the address's swing times the
+    //    quality band's; each is read net of the other (one backfitting pass
+    //    a month: the quality bands on the deals with their addresses' swing
+    //    taken out, then the addresses on what the quality bands leave).
+    const L = locBandsFor(e, k);
+    const lOff = (c: { lb?: number }) => (c.lb !== undefined ? Math.log(Math.max(1e-9, L.rent[c.lb] ?? 1)) : 0);
     const ro = bandReadOut(e, k, N_BANDS);
-    const fr = month !== undefined ? filteredBandReadOut(e, k, month, N_BANDS, bk.rent) : null;
+    const fr = month !== undefined ? filteredBandReadOut(e, k, month, N_BANDS, bk.rent, { off: lOff }) : null;
     for (let b = 0; b < N_BANDS; b++) {
       const v = ro[b];
       if (!(v !== undefined && v > 0)) continue;
       const f = fr ? fr[b] : v;
       if (f !== undefined && f > 0) bk.rent[b] = Math.max(0.2, f);
       fresh[b] = true;
+    }
+    if (month !== undefined) {
+      const fl = filteredBandReadOut(e, k, month, N_BANDS, L.rent, {
+        key: (c) => c.lb, off: (c) => Math.log(Math.max(1e-9, bk!.rent[c.b] ?? 1)), P: "lP",
+      });
+      for (let b = 0; b < N_BANDS; b++) { const v = fl[b]; if (v !== undefined && v > 0) L.rent[b] = Math.max(0.2, v); }
+      // the evidence behind each address band: the feet signed there in the window
+      L.w = new Array(N_BANDS).fill(0);
+      for (const c of e.comps?.[k] ?? []) if (c.lb !== undefined) L.w[c.lb] += c.sf;
+      recentre(L.rent, L.w);
     }
   } else {
     const px = k === "multifamily" ? e.flatBands?.px : undefined;
@@ -317,6 +346,17 @@ export function tickBands(e: Econ, k: BuiltClass, month?: number) {
       const want = Math.max(0.2, bk.rent[b] * Math.exp(px[b]));
       bk.rent[b] += (want - bk.rent[b]) / BAND_RENT_TAU;
       fresh[b] = true;
+    }
+    const fb = k === "multifamily" ? e.flatBands : undefined;
+    if (fb?.pxL && fb.wL) {
+      const L = locBandsFor(e, k);
+      for (let b = 0; b < N_BANDS; b++) {
+        if (!(fb.wL[b] > 0)) continue;
+        const want = Math.max(0.2, L.rent[b] * Math.exp(fb.pxL[b]));
+        L.rent[b] += (want - L.rent[b]) / BAND_RENT_TAU;
+      }
+      L.w = [...fb.wL];
+      recentre(L.rent, L.w);
     }
   }
   const occW = bk.occ.reduce((a, v, b) => a + (fresh[b] ? v : 0), 0);

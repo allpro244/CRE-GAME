@@ -1181,9 +1181,10 @@ export function productSpread(s: GameState, product: LoanProduct, opts: { ltv?: 
  * funding + this loan's loss + running cost + capital + rationing + the
  * competitive margin), so the limit is the marginal loan: the advance at
  * which this loan's priced loss uses up all the room the desk's going price
- * leaves over its full cost — its book's loss allowance plus its competitive
- * margin (px.el + px.chase). Past it the desk would be lending below the
- * return its own capital asks. Priced loss is the model's loss scaled by the
+ * leaves over its full cost — its book's loss allowance (px.el; the sheet
+ * carries no competitive margin since BANKING_COMPETITION_PLAN.md step 6).
+ * Past it the desk would be lending below the return its own capital asks.
+ * Priced loss is the model's loss scaled by the
  * desk's own experience against the industry's (exp, as loanEl prices it), so
  * a desk that has just written off a year of loans believes the model less
  * kindly and pulls in; a desk short of capital pulls in by its appetite.
@@ -1232,7 +1233,7 @@ export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, 
   const refEl = attach > 0 && policy > attach
     ? (lossOver(policy, product, refV, ref.kOverY, ref.left) - lossOver(attach, product, refV, ref.kOverY, ref.left)) / ((policy - attach) * T)
     : lossOver(policy, product, refV, ref.kOverY, ref.left) / (policy * T);
-  const budget = ((refEl + Math.max(0, px.chase) / 100) / exp) * appetite;
+  const budget = (refEl / exp) * appetite;
   const key = `${product.termM}|${attach}|${budget}|${v.sigma}|${v.mu}|${kOverY}|${left}`;
   const hit = deskAdvanceMemo.get(key);
   if (hit !== undefined) return hit;
@@ -1367,7 +1368,7 @@ function streetTownKey(s: GameState): string {
 function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number, stab: StabView | undefined, town: string): Quote {
   const px = deskPxOf(s, p.lender);
   const land = lossClassOf(p) === "land" ? deskRiskView(s, "land") : undefined;
-  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.pull}|${px.chase}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
+  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.pull}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
   // the harness's check works the quote out again too, and leaves the memo as the game left it (types.ts memoCheck)
   if (memoCheck.fresh) return quote(s, p, value, noiYr, undefined, true, stab);
   const hit = streetQuoteMemo.get(key);
@@ -1397,7 +1398,7 @@ export function streetInputs(s: GameState, out: unknown[]): void {
     out.push(open);
     if (!open) continue;
     const px = deskPxOf(s, p.lender);
-    out.push(lenderAppetite(s, p.lender), px.fund, px.opex, px.pull, px.chase,
+    out.push(lenderAppetite(s, p.lender), px.fund, px.opex, px.pull,
       px.el.income, px.el.land, px.el.junior, px.cap.income, px.cap.land, px.cap.junior);
     if (lossClassOf(p) === "land") { const v = deskRiskView(s, "land"); out.push(v.sigma, v.mu); }
   }

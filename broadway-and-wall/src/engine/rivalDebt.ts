@@ -31,13 +31,13 @@
 // what is left, because a revolver's borrowing base just lost a building.
 //
 // Nothing here draws on the RNG stream.
-import type { CityLoan, CreditRecord, GameState, Rival } from "./types";
+import type { CityLoan, CreditRecord, GameState, LoanCompete, Rival } from "./types";
 import { mleg, rk } from "./types";
-import { bridgeDesk, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
+import { bridgeDesk, loanEl, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
 import { capPremiumOn, monthlyPayment } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
 import type { Lender } from "./lenders";
-import { bankRatePct, liveSpread } from "./pricing";
+import { bankRatePct, economicCost, liveSpread, lossClassOf } from "./pricing";
 import { shortIndexOf } from "./market";
 import { why } from "./why";
 
@@ -363,6 +363,40 @@ export interface Origination { lender: string; ratePct: number; termM: number; p
  * the desk that quotes the most writes it. If no desk has room for it, it goes
  * to whichever has the most — a syndicate, which is what `placeLoan` did.
  */
+
+/**
+ * WHAT THE COMPETITION FOR ONE NEW LOAN LOOKED LIKE (BANKING_COMPETITION_PLAN.md
+ * step 2): the winning quote, the best quote from any OTHER desk that would
+ * write the same amount, and the winner's own economic cost on the loan.
+ * Spreads, not coupons — each over the benchmark its paper is written on — so
+ * a floater beside a fixed loan does not read the yield curve as a margin.
+ * Recorded on `s.loanCompete` by segment; changes nothing.
+ */
+export function noteCompetition(
+  s: GameState, won: { lender: string; product: string; ratePct: number },
+  quotes: { lender: string; product: string; ratePct: number; principal: number }[],
+  amount: number, value: number, klass?: string,
+): void {
+  const p = productById(won.product);
+  if (!p || !(amount > 0)) return;
+  const sprOf = (q: { product: string; ratePct: number }) => {
+    const qp = productById(q.product);
+    return q.ratePct - (qp?.floating ? shortIndexOf(s.econ) : s.econ.indexRate);
+  };
+  const cls = lossClassOf(p);
+  const mine = sprOf(won);
+  let best = Infinity;
+  for (const q of quotes) if (q.lender !== won.lender && q.principal >= amount * 0.98) best = Math.min(best, sprOf(q));
+  const el = value > 0 ? loanEl(s, p, Math.max(0.05, Math.min(1, amount / value)), klass) : undefined;
+  const margin = mine - economicCost(deskPxOf(s, won.lender), cls, el);
+  const book = (s.loanCompete ??= {});
+  const c: LoanCompete = (book[cls] ??= { n: 0, sole: 0, gapSum: 0, marginSum: 0 });
+  c.n++;
+  c.marginSum = +(c.marginSum + margin).toFixed(4);
+  if (Number.isFinite(best)) c.gapSum = +(c.gapSum + (best - mine)).toFixed(4);
+  else c.sole++;
+}
+
 /**
  * EVERY DESK'S QUOTE ON THIS BUILDING TODAY — what a borrower who is not the
  * player gets when it rings round: each open sheet's coupon and the most it
@@ -388,7 +422,7 @@ export function deskQuotes(
 
 export function pickDesk(
   s: GameState, obligorId: string, amount: number, value: number, noiYr: number,
-  o: { klass?: string; stab?: StabView; condition?: string; opening?: boolean; seed?: string; credit?: CreditRecord } = {},
+  o: { klass?: string; stab?: StabView; condition?: string; opening?: boolean; seed?: string; credit?: CreditRecord; record?: boolean } = {},
 ): Origination {
   type C = Origination & { principal: number; room: number };
   // ...LESS WHAT THE BORROWER'S RECORD IS WORTH ON THAT SHEET (step 9.08b;
@@ -415,7 +449,10 @@ export function pickDesk(
   });
   const funds = cands.filter((c) => c.principal >= amount * 0.98 && c.room >= amount)
     .sort((a, b) => a.ratePct - b.ratePct);
-  if (funds.length) return funds[0];
+  if (funds.length) {
+    if (o.record) noteCompetition(s, funds[0], funds, amount, value, o.klass);
+    return funds[0];
+  }
   const roomy = cands.filter((c) => c.room >= amount).sort((a, b) => b.principal - a.principal);
   if (roomy.length) return roomy[0];
   if (cands.length) return cands.sort((a, b) => b.room - a.room)[0];
@@ -454,7 +491,7 @@ export function originateRow(
   // a loan on the deed against somebody else is written over: it leaves that borrower's books here
   if (old && old.obligorId !== r.id) mleg(s, `rival:${old.obligorId}`, "debt", -old.balance, "replacedOnDeed", rk(r));
   const total = prior + amount;
-  const d = pickDesk(s, r.id, total, Math.max(value, total), noiYr, { ...o, credit: r.creditRec });
+  const d = pickDesk(s, r.id, total, Math.max(value, total), noiYr, { ...o, credit: r.creditRec, record: !o.opening && !o.backdate });
   const originM = o.backdate ? s.month - Math.round(hash01(bbl + ":" + r.id) * Math.max(1, d.termM - 6)) : s.month;
   const row: CityLoan = {
     bbl, lender: d.lender, obligorId: r.id, balance: total,

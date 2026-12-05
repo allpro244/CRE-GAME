@@ -32,7 +32,7 @@
 import { capitalRow, poolOf, ensureMinds, founding, mindOf, sourceOf, deedEndM, deedHeldM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource, type FirmMind, foundMind, retireAndLog, successorTeam, RETIRE_AGE, type Person } from "./firmMind";
 import { listWindDownPackage } from "./portfoliosale";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
-import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits, underwrittenNoi1 } from "./plans";
+import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits, underwrittenNoi1, ownReadOf } from "./plans";
 import { noteUnderwriting } from "./dealReview";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource, openSources, pitchAppeal, commitDealPartners, networkAfterDeal } from "./investors";
 import { FIELDS, rivalCapitalMult, type FieldChoice, type RivalCapital } from "./setup";
@@ -4808,7 +4808,7 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   const clears = m.box.plans.includes("redevelop") || m.box.plans.includes("convert");
   // a mandate that repositions reviews every building it owns for it (step 6.19)
   const repos = m.box.plans.includes("reposition");
-  type Item = { bbl: string; rec: ParcelRecord; land: boolean; last: number; ev: boolean; key?: string };
+  type Item = { bbl: string; rec: ParcelRecord; land: boolean; last: number; ev: boolean; key?: string; fresh?: number };
   const queue: Item[] = [];
   for (const bbl of r.bbls) {
     if (busy.has(bbl) || listed.has(bbl) || s.developments[bbl] || s.holdings[bbl] || r.works?.[bbl]) continue;
@@ -4829,7 +4829,7 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     const fresh = !land && r.lastReviewM?.[bbl] === undefined && since !== undefined && s.month - since < SITE_REVIEW_M;
     const ev = fresh || (land && r.siteScheme?.[bbl] !== undefined && r.siteScheme[bbl] !== key);
     if (!ev && s.month - last < SITE_REVIEW_M) continue;
-    queue.push({ bbl, rec, land, last, ev, key });
+    queue.push({ bbl, rec, land, last, ev, key, ...(fresh ? { fresh: since } : {}) });
   }
   if (!queue.length) return;
   const nOwn = r.bbls.length;
@@ -4844,7 +4844,9 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   for (const it of take) {
     const { bbl, rec } = it;
     was[bbl] = r.lastReviewM?.[bbl];
-    (r.lastReviewM ??= {})[bbl] = s.month;
+    // a fresh deed's review is its acquisition plan, dated at the closing: its first annual review (and the
+    // sale question the disposals ask of a deed reviewed this month) falls a year on, as before
+    (r.lastReviewM ??= {})[bbl] = it.fresh ?? s.month;
     if (it.key !== undefined) (r.siteScheme ??= {})[bbl] = it.key;
     const own = { owner: true, heldM: deedHeldM(s, r, bbl), endM: deedEndM(s, r, bbl) };
     // a building is valued as it stands in this firm's hands: its grade and
@@ -7032,7 +7034,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const recB = resolveRec(parcels, s, b);
         if (!recB || recB.class === "land" || !recB.bldgArea) continue;
         n++;
-        const stamped = r.lastReviewM?.[b] === s.month;
+        const stamped = r.lastReviewM?.[b] === s.month && r.heldSince?.[b] !== s.month;
         const last = stamped ? s.month : reviewSince(s, r, b);
         const ev = !stamped && m.build === "to_sell" && sellerEvent(s, parcels, r, m, recB, b);
         if (!stamped && !ev && s.month - last < OWN_REVIEW_M) continue;
@@ -7047,7 +7049,11 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         const recB = resolveRec(parcels, s, d.b)!;
         const vB = conveyedValue(s, recB, d.b, false, assetGrade(r, recB));
         const keep = sellerTerms(s, parcels, r, recB, d.b, vB, "voluntary", assetGrade(r, recB));
-        if (vB > 0 && keep.reserve <= vB) toSell.push(d.b);
+        // IT SELLS WHEN IT BELIEVES THE MARKET PAYS MORE THAN KEEPING IS WORTH TO IT (2026-12-05): its own
+        // read of what buyers pay for the deed as it keeps it (plans.ts ownReadOf, its comps and survey on
+        // the roll), not the appraisal; the appraisal only sizes the read's loan and tax.
+        const mkt = vB > 0 ? ownReadOf(s, r, recB, d.b, vB, assetGrade(r, recB), deedCondIdx(s, r, recB)) : 0;
+        if (mkt > 0 && keep.reserve <= mkt) toSell.push(d.b);
       }
     }
     for (const bbl of toSell) {

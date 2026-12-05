@@ -72,18 +72,31 @@ export function reviewDeed(r: Rival, l: DeedLedger, month: number): void {
 
 /**
  * THE CORRECTION A FIRM'S LOOK-BACKS SAY TO MAKE to the income it reads in a
- * class, as a multiplier (1 = none). The weighted mean miss, shrunk by the
- * positive-part James-Stein factor 1 − (var/n)/mean² toward no correction:
- * a mean that sits well outside its own sampling noise is taken nearly whole,
- * one inside it not at all. Fewer than two effective reviews: none.
+ * class, as a multiplier (1 = none). The class's weighted mean miss, its
+ * weight decayed to today by the beliefs' memory (old reviews count for less
+ * until new ones come), shrunk by the positive-part James-Stein factor
+ * 1 − (σ²/n)/mean² toward no correction, with σ² the firm's own scatter of
+ * misses pooled across every class it has reviewed (a deal-level variance
+ * read off two deals is no variance). A mean well outside its own sampling
+ * noise is taken nearly whole, one inside it not at all. Fewer than two
+ * effective reviews in the class: none.
  */
-export function lookbackAdj(r: { lb?: LookBack }, k: BuiltClass): number {
-  const t = r.lb?.e[k];
-  if (!t || !(t[2] >= 2)) return 1;
-  const n = t[2], mean = t[0] / n;
-  const v = Math.max(0, t[1] / n - mean * mean) * n / (n - 1);
-  if (!(mean !== 0)) return 1;
-  const shrink = Math.max(0, 1 - (v / n) / (mean * mean));
-  const c = mean * shrink;
+export function lookbackAdj(r: { lb?: LookBack }, k: BuiltClass, month: number): number {
+  const all = r.lb?.e;
+  const t = all?.[k];
+  if (!all || !t) return 1;
+  const n = t[2] * Math.pow(1 - BELIEF_ALPHA, Math.max(0, month - t[3]) / 3);
+  if (!(n >= 2)) return 1;
+  const mean = t[0] / t[2];
+  // the pooled within-class scatter (decay leaves each class's mean and scatter unchanged)
+  let ss = 0, N = 0, K = 0;
+  for (const x of Object.values(all)) {
+    if (!x || !(x[2] > 0)) continue;
+    ss += Math.max(0, x[1] - x[0] * x[0] / x[2]);
+    N += x[2]; K++;
+  }
+  if (!(N - K > 1) || !(mean !== 0)) return 1;
+  const v = ss / (N - K);
+  const c = mean * Math.max(0, 1 - (v / n) / (mean * mean));
   return Number.isFinite(c) ? Math.exp(c) : 1;
 }

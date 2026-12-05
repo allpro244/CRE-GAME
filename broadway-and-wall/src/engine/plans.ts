@@ -1024,7 +1024,7 @@ export function planValues(s: GameState, parcels: ParcelTable | undefined, r: Ri
   const b0 = growthBelief(s, r, m, k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
   // what its own look-backs say its pro formas miss by in this class (dealReview.ts)
-  const inc = lookbackAdj(r, k);
+  const inc = lookbackAdj(r, k, s.month);
   const N = sellYears(s, m, o?.heldM, o?.endM, o?.exitPx !== undefined);
   const sells = N !== null;
   const years = N ?? KEEP_YEARS;
@@ -1189,7 +1189,7 @@ export function ownRead(s: GameState, r: Rival, rec: ParcelRecord, v: DealView |
   const gBase = underwrittenGrowthPct(s.econ) / 100;
   const b0 = growthBelief(s, r, m, v.k, v.locG);
   const letY = (v.toLetY ?? 0) * m.edge.leaseMonths;
-  const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent, lookbackAdj(r, v.k));
+  const st = streamOf(s, rec, v, gBase, b0, letY, v.condIdx, undefined, m.edge.leaseRent, lookbackAdj(r, v.k, s.month));
   const c = exitCapOf(s, r, m, rec, v, v.condIdx, 0);
   const H = gapYears(st, 0);
   const { noi, G } = noiPath(st, H + 1);

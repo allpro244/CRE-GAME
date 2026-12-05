@@ -578,6 +578,17 @@ const scored = D.filter((d) => d.m >= WARM_M + 2 && d.held >= 24 && d.VrIdx > 0 
 const scoredX = scored.filter((d) => d.Vr > 0);
 // held to the end: the exit is its owner's book mark, an appraisal, so never the yardstick; shown apart
 const heldX = scored.filter((d) => d.exit.how !== "sale" && d.VrBook > 0).map((d) => ({ ...d, Vr: d.VrBook }));
+{
+  // TURNOVER: the share of the built stock that trades in a year, by value (prices over the stock's mark)
+  const to = results.map((R) => {
+    const yrs = Math.max(1, (R.months - 12) / 12);
+    const vol = R.comps.filter((c) => c.px > 0 && c.sf > 0 && c.m > 12).reduce((a, c) => a + c.px, 0);
+    const V = R.idx_.filter((x) => x.m > 12), Vm = V.reduce((a, x) => a + x.V, 0) / Math.max(1, V.length);
+    return `${R.size}#${R.idx} ${pc(vol / yrs / Math.max(1, Vm), 1)} (${(R.comps.filter((c) => c.sf > 0 && c.m > 12).length / yrs).toFixed(0)} buildings a year)`;
+  });
+  say(`Turnover after the first year, built stock by value a year: ${to.join("; ")}. Benchmark [S~]: US commercial property trades roughly 3-8% of its stock value a year (MSCI Real Capital Analytics volumes of $400-800bn a year against a stock of $10-20tn, depending on how much non-institutional stock is counted).`);
+  say();
+}
 say(`Firm building purchases followed: ${D.length} (sold ${D.filter((d) => d.exit.how === "sale").length}, held to the end ${D.filter((d) => d.exit.how === "held").length}, left without a print ${D.filter((d) => d.exit.how === "gone").length}); scored on outcomes (held 24+ months): ${scored.length}.`);
 say();
 

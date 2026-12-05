@@ -243,6 +243,32 @@ when idle — a mechanism, with the parent's leg on the money audit.
 Rejected: raising the $20M desk floor until a loan fits (a number chosen
 for the outcome, CLAUDE.md fake #1).
 
+**Done (2026-12-05): a parent behind each national desk** (`lenders.ts
+parentOf`: Bowline's is its national bank, `x:parent`; the conduit's the bond
+market, `x:bondMarket`). Every closing records, for each national desk that
+quoted the whole loan under the winner's coupon and lost only for want of
+room, the shortfall as a call on its parent (`debt.ts noteShutOut`). The next
+month the parent puts in the capital that carries the desk's book plus the
+calls at its target ratio (on the money audit against the parent; the
+conduit's only while the national window is open), and the dividend rule
+returns what goes unused. Because a desk's ask is its cost plus the hurdle on
+its capital, a loan it would have won clears the parent's hurdle by
+construction. A national desk's one-borrower limit is now its parent's
+(`nameLimit` → no town limit), not a share of its slice. Life companies are
+not given a parent yet: they never ran out of room.
+`test/parent-capital.mjs` checks the call, the leg, the room it buys and the
+return of idle capital.
+
+Measured, seed 1001, 8 years (no long runs, per the owner): the parent put in
+nothing, because neither desk was short of room for a loan it could win.
+Bowline is not starved; it is dear. Its capital sits at 40% of its book
+against a 12% target, and its ask (2.6 over the ten-year: wholesale funding
+plus the highest capital target of the banks) is the dearest bank's, so it
+wins almost nothing. That is a price question, not capacity. With the life
+desks repriced (#959), the conduit grows ($105M → $224M book in 8 years)
+instead of fading, so the year-16 room trap is now guarded against rather
+than seen. Not run: the 30-year seed that showed the fade.
+
 ## How we know it works
 
 6+ city seeds × 60 years, before and after each step: spread over the ten-year

@@ -161,6 +161,14 @@ export interface Lender {
   /** Capital returned to the owners this year — a bank manages to a ratio, not a pile. */
   divYr?: number;
   /**
+   * A NATIONAL DESK'S CALL ON ITS PARENT (parentOf): this month's loans it
+   * quoted under the winner's coupon for the whole amount and lost only for
+   * want of room, in dollars short. Cleared when the parent answers.
+   */
+  parentCall?: number;
+  /** Capital the parent put in this year. */
+  parentYr?: number;
+  /**
    * THE INCOME STATEMENT, line by line, this calendar year and the last full
    * one — what the Banks page prints. Net income alone said whether a desk
    * was earning; these say why: interest on the performing book, what the
@@ -209,7 +217,7 @@ export interface Lender {
 // ~4-7% of the loan — 0.07, the conservative end. The agency desk: FHFA's
 // Enterprise Regulatory Capital Framework (2020) risk-weights performing
 // multifamily near 4-6% of exposure — 0.05.]
-const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: number; wholesale: number; adc: number; uninsured?: number; blurb: string }> = {
+const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: number; wholesale: number; adc: number; uninsured?: number; parent?: string; blurb: string }> = {
   "First Harbor Bank": {
     kind: "bank", capitalRatio: 0.11, brittle: 0.5, wholesale: 0.2, adc: 0.08, uninsured: 0.30,
     blurb: "Deposits fund the book, so the losses have to be very bad before the lights go out. Small, local, and they remember who paid them in the bad years.",
@@ -223,7 +231,7 @@ const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: nu
     blurb: "Insurance float against long paper. The most patient money in the city and the most conservative — they are never the reason a crunch happens and never the ones who end it.",
   },
   "Meridian Street Capital": {
-    kind: "conduit", capitalRatio: 0.04, brittle: 2.4, wholesale: 1.0, adc: 0,
+    kind: "conduit", capitalRatio: 0.04, brittle: 2.4, wholesale: 1.0, adc: 0, parent: "x:bondMarket",
     blurb: "They do not hold the loan; they sell it. Which is fine until nobody is buying, and then this desk is not tightening — it is closed.",
   },
   // THE BANK THAT GREW ON CRANES (2026-10-13). A small community bank whose
@@ -247,7 +255,7 @@ const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: nu
   //   tickets the local banks cannot hold, and is the first to pull back in
   //   a panic because its funding is the market's;
   "Bowline National Bank": {
-    kind: "bank", capitalRatio: 0.12, brittle: 0.9, wholesale: 0.8, adc: 0.10, uninsured: 0.55,
+    kind: "bank", capitalRatio: 0.12, brittle: 0.9, wholesale: 0.8, adc: 0.10, uninsured: 0.55, parent: "x:parent",
     blurb: "A money-centre bank lending into the city from out of town: the biggest checks a bank will write here, funded in the money markets — so when those markets seize, so does Bowline.",
   },
   //   a second life company, so the insurers are a market and not a mood;
@@ -477,6 +485,24 @@ export function initLenders(stock?: Record<string, number>, priceLevel = 1): Len
  */
 export function targetCapital(name: string): number {
   return KIND[name]?.capitalRatio ?? 0.1;
+}
+
+/**
+ * WHO STANDS BEHIND A NATIONAL DESK (2026-12-05), or undefined for a desk
+ * whose capital is all there is. The money-centre bank's town desk is one
+ * line of a national bank, and the conduit's is a shelf the bond market
+ * funds; the game carries only their slice of this town. A slice measured on
+ * its own fell into a state it could never leave — its capital paid down with
+ * a running-off book until it had no room for one loan, so it wrote none, so
+ * its book ran off further (Bowline from month 1, the conduit from year 16,
+ * BANKING_COMPETITION_PLAN.md). A parent does not run a line that way: it
+ * allocates capital to the loans the line can write at its hurdle and takes
+ * back what the line is not using (risk-based capital allocation, RAROC
+ * practice at US money-centre banks; CMBS shelves are funded deal by deal).
+ * The money-audit counterparty for that capital.
+ */
+export function parentOf(name: string): string | undefined {
+  return KIND[name]?.parent;
 }
 
 /**
@@ -1376,11 +1402,33 @@ export function tickLenders(s: GameState) {
       mleg(s, `bank:${l.name}`, "capital", cap1 - l.capital, "recap", "x:bondMarket");
       l.capital = cap1;
     }
+    // THE PARENT FUNDS THE LOANS ITS LINE CAN WIN (parentOf). Each loan a
+    // national desk would have written at its own ask — which is its cost
+    // plus the hurdle on its capital, so the loan clears the parent's hurdle —
+    // and lost only for want of room is a call on the parent, answered the
+    // next month with the capital that carries it at the desk's target ratio.
+    // The conduit's parent is the bond market, so it answers only while the
+    // national window is open. What the line does not use goes back through
+    // the dividend below (to the same parent), so capital follows the loans
+    // and there is no standing allocation to choose.
+    let funded = false;
+    const par = parentOf(l.name);
+    if (par && (l.parentCall ?? 0) > 0 && (l.kind !== "conduit" || conduitOpen)) {
+      const want = Math.ceil(target * (Math.max(0, l.book) + l.parentCall!) - Math.max(0, l.capital));
+      if (want > 0) {
+        mleg(s, `bank:${l.name}`, "capital", want, "parent", par);
+        l.capital += want;
+        l.parentYr = (l.parentYr ?? 0) + want;
+        funded = true;
+      }
+    }
+    l.parentCall = 0;
     // (A desk with almost nothing on its book keeps the capital it opened
     // with — the $20M floor initLenders sizes a desk at — rather than paying
     // itself down to nothing and being closed for having no capital.)
     const buffer = Math.max(l.book, 20_000_000 * (e.priceLevel ?? 1)) * target * 1.15;
-    if (l.capital > buffer) {
+    // (not in the month the parent sent capital for a loan not yet written)
+    if (l.capital > buffer && !funded) {
       const div = Math.round((l.capital - buffer) * 0.08);
       l.capital -= div;
       mleg(s, `bank:${l.name}`, "capital", -div, "dividend", "x:owners");
@@ -1450,7 +1498,7 @@ export function tickLenders(s: GameState) {
     if (s.month % 12 === 0 && s.month > 0) {
       if (l.incYr) l.incPrevYr = { ...l.incYr, netIncome: l.netIncomeYr, dividends: l.divYr ?? 0, chargeOffs: l.chargeOffsYr };
       l.incYr = { interest: 0, funding: 0, losses: 0, opex: 0, tax: 0 };
-      l.chargeOffsYr = 0; l.netIncomeYr = 0; l.divYr = 0;
+      l.chargeOffsYr = 0; l.netIncomeYr = 0; l.divYr = 0; l.parentYr = 0;
     }
 
     // --- and sometimes it ends, ON A FRIDAY ----------------------------------

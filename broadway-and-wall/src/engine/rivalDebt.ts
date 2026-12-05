@@ -457,7 +457,7 @@ export function pickDesk(
   if (shop.best) {
     // ...AND IS HELD TO THE RUNNER-UP'S TERM SHEET (debt.ts matchedRate, plan step 4)
     const won = { ...shop.best, ratePct: matchedRate(s, shop.best, shop.writers, amount, value, o.klass) };
-    if (o.record) noteCompetition(s, won, shop.writers, amount, value, o.klass);
+    if (o.record) noteCompetition(s, won, shop.offers, amount, value, o.klass);
     return won;
   }
   const roomy = cands.filter((c) => c.room >= amount).sort((a, b) => b.principal - a.principal);

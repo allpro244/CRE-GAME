@@ -153,7 +153,11 @@ for (let m = 0; m < 8; m++) g = tick(g);
   };
   const best = qs.filter((q) => q.principal >= amt * 0.98 && room(q)).sort((a, b) => toFirm(a) - toFirm(b))[0];
   const pick = E.pickDesk(g, rival.id, amt, v, noi, { klass: "office", condition: "good", credit: rival.creditRec });
-  check(qs.length > 2 && best && pick.lender === best.lender && Math.abs(pick.ratePct - toFirm(best)) < 1e-9,
+  // (the winner, or a desk tied with it at the same price to this firm; and
+  // its coupon is its own price or under it — held to the runner-up's,
+  // debt.ts matchedRate — never over)
+  const pickQ = qs.find((q) => q.lender === pick.lender && q.principal >= amt * 0.98 && room(q));
+  check(qs.length > 2 && best && pickQ && Math.abs(toFirm(pickQ) - toFirm(best)) < 1e-9 && pick.ratePct <= toFirm(best) + 1e-9,
     `a firm's mortgage goes to the cheapest desk with room to write it: ${pick.lender} at ${pick.ratePct.toFixed(2)}% `
     + `(to this firm: ${qs.slice(0, 5).map((q) => `${q.lender.split(" ")[0]} ${toFirm(q).toFixed(2)}${room(q) ? "" : " full"}`).join(", ")})`);
 

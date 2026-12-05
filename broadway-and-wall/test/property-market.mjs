@@ -51,7 +51,7 @@ function crunch() {
   const at = (ci) => {
     const shut = ci < 1;
     const deskPx = Object.fromEntries(Object.entries(g.econ.deskPx ?? {}).map(([k, px]) => [k, shut
-      ? { ...px, dFund: px.dFund + 1.0, dEl: { ...px.dEl, income: (px.dEl.income ?? 0) + 0.5 }, pull: Math.max(px.pull, 0.8 * 0.35) }
+      ? { ...px, fund: px.fund + 1.0, dFund: px.dFund + 1.0, el: { ...px.el, income: (px.el.income ?? 0) + 0.5 }, dEl: { ...px.dEl, income: (px.dEl.income ?? 0) + 0.5 } }
       : px]));
     const s = { ...g, bankApp: shut ? 0.65 : g.bankApp, econ: { ...g.econ, creditIdx: ci, deskPx } };
     const v = E.dealView(s, rec, rec.bbl, E.assetValue(rec, s.econ, E.initialCondition(rec)));

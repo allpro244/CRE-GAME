@@ -3190,7 +3190,24 @@ export function tickNation(s: GameState) {
   // the overshoot of a rule fed late data, not a hawk. The wider swings the
   // 2.0 was reaching for come from the wandering neutral rate above (policy
   // under 1% in 3-6% of months, against 1.6% before that walk widened).
-  const want = 100 * (n.neutralReal + seen + 0.5 * (seen - tgt) + 0.5 * okunGap) + restore;
+  // AN UNDERSHOOT IS READ AGAINST PRICE STABILITY, AS THE PUBLIC READS IT
+  // (2026-12-05). The target drifts up toward realised inflation while the
+  // bank is disbelieved (regime.ts driftInflTarget), so after an inflation it
+  // sits at 3-6%. The rule read the gap against that drifted target, so once
+  // the disinflation brought inflation back to 2% it saw a two-to-four-point
+  // undershoot and cut toward zero to push inflation back UP to the drift —
+  // the same miss the credibility judgement above stopped counting
+  // (2026-10-28: "an undershoot against price stability"). One quantity, one
+  // answer: over the drifted target is an overshoot, under 2% is an
+  // undershoot, in between is no gap. No central bank has eased to re-inflate
+  // after winning a disinflation (the Fed held real rates at 3-5 points
+  // through 1983-89 with inflation back at 2-4%). Measured on the national
+  // block alone (20 seeds x 90 years, curve probe): a disbelieved bank at a
+  // zero policy rate with inflation on target was where the ten-year ran
+  // 4-10 points over policy, past the US record of 3.8 (FRED T10YFF monthly,
+  // 1962-2026, max 3.80 in 1992-12, never 4.0).
+  const ruleGap = seen >= tgt ? seen - tgt : Math.min(0, seen - Math.min(tgt, 0.02));
+  const want = 100 * (n.neutralReal + seen + 0.5 * ruleGap + 0.5 * okunGap) + restore;
   n.ruleRate = +want.toFixed(3);
   // Gradualism, except when it is not: a bank moves in quarter points at
   // eight meetings a year, and in three-quarter points when it is frightened.

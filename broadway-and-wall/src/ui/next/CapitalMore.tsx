@@ -51,7 +51,7 @@ function lenderRows(g: GameState): LRow[] {
     // Where each desk is pitching: its price over its own sheet (funding,
     // losses, rationing) against the other open desks' average.
     const px = g.econ.deskPx ?? {};
-    const pitch = (q?: DeskPx) => (q ? q.dFund + (q.dEl.income ?? 0) + q.pull : null);
+    const pitch = (q?: DeskPx) => (q ? q.dFund + (q.dEl.income ?? 0) : null);
     const live = (g.lenders ?? []).filter((x) => x.failedM === undefined && px[x.name]);
     return (g.lenders ?? []).map((l) => {
       const mine = pitch(px[l.name]);

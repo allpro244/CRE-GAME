@@ -109,7 +109,7 @@ open list.
 
 ## Pricing — own costs and rivals (2026-10-28)
 
-`liveSpread = fund + el[class] + opex + cap[class] + pull`, floored at
+`liveSpread = fund + el[class] + opex + cap[class]`, floored at
 `fund + EL + opex` (a desk never lends under its own cost), coupon never under
 0.05%. Published on `econ.deskPx` by `priceDesks` each month:
 
@@ -118,7 +118,17 @@ open list.
 | `fund` / `dFund` | the desk's marginal funding over the market rate, and against its own usual mix: deposits it pays up for, borrowed money it leans on (wholesale spread widens with the national credit window), a panic surcharge |
 | `el` / `dEl` | expected loss by class (income, construction, land, junior): ⅔ own 36-month loss experience + ⅓ the industry's long-run rate (`PRIOR_EL`: 0.35 / 1.0 / 1.5 / 1.5 %/yr) |
 | `cap` | target capital × risk weight (1.0, HVCRE 1.5) × pre-tax hurdle — shown, constant |
-| `pull` | 0.8 × (1 − appetite): a desk short of capital, margin, deposits or with a long watch list pulls back |
+
+**A desk short of capital rations by quantity, not price (2026-12-05).** The
+`pull` surcharge (0.8 × (1 − appetite), [K]) is deleted: a desk's room is its
+capital at target less its book, it writes nothing it has no room for, and
+the borrower pays the next desk's price. Appetite still moves the advance and
+coverage. Every desk but the town's three banks has a parent (`parentOf`: the
+money-centre bank's national bank, the insurers' general accounts, the
+agency's MBS market, the fund's partners, the conduit's bond buyers) that
+funds the loans it can win and its losses past its slice's capital; the local
+banks keep a sourced floor (`capitalFloor`: a de novo bank's ~$20M × the CRE
+desk's 27%).
 
 **No competitive margin on the sheet (2026-12-05, BANKING_COMPETITION_PLAN.md).**
 A desk asks its full cost and the normal return on its capital. Every borrower

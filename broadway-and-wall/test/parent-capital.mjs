@@ -66,8 +66,24 @@ check(!(n1.parentCall > 0), "the call is answered and cleared");
 const capF = n1.capital;
 for (let m = 0; m < 18; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 const n2 = desk(g, NAT);
-const buffer = Math.max(n2.book, 20e6 * (g.econ.priceLevel ?? 1)) * E.targetCapital(NAT) * 1.15;
+const buffer = Math.max(n2.book * E.targetCapital(NAT), E.capitalFloor(NAT, "bank", g.econ.priceLevel ?? 1)) * 1.15;
 check(n2.capital < capF || n2.capital <= buffer * 1.05, `unused, the capital goes back: ${M(capF)} -> ${M(n2.capital)} (buffer ${M(buffer)})`);
+
+// A loss past the slice's capital is the parent's: an insurer's town desk
+// wiped out by a charge-off is brought back to target, not closed.
+{
+  const LIFE = "Pelican Life Insurance";
+  const p0 = desk(g, LIFE);
+  check(E.parentOf(LIFE) === "x:generalAccount", "an insurer's parent is its general account");
+  p0.capital = -Math.round(0.02 * p0.book);
+  g = E.advanceMonth(g, parcels, bbls, adjacency);
+  const p1 = desk(g, LIFE);
+  check(p1.failedM === undefined && p1.capital >= E.targetCapital(LIFE) * p1.book * 0.999,
+    `a slice that lost more than its capital is refilled to target, not closed (capital ${M(p1.capital)} on ${M(p1.book)})`);
+}
+// A local bank keeps its share of a new bank's minimum capital, in today's money.
+check(Math.abs(E.capitalFloor(LOCAL, "bank", 1) - 20e6 * 0.27) < 1 && E.capitalFloor(NAT, "bank", 1) === 0,
+  `a local bank's floor is $20M x 27% = ${M(E.capitalFloor(LOCAL, "bank", 1))}; a national desk has none`);
 
 console.log(bad ? `\n  ${bad} failed` : "\n  all passed");
 process.exit(bad ? 1 : 0);

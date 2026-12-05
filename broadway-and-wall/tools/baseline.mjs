@@ -320,7 +320,7 @@ function rails(g, acc) {
 }
 
 /**
- * A desk's live spread on income paper. liveSpread(px, cls, ease, el) since
+ * A desk's live spread on income paper. liveSpread(px, cls, el) since
  * badb235d (no spread sheet); calling it with the old (px, sheet, cls) shape
  * put the sheet in `cls` and "income" in `ease`, so every spread read NaN —
  * bank.seniorSpread sat at null in BASELINE.json and rail.bank.floor (which

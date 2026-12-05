@@ -1166,6 +1166,7 @@ export function claimJob(
     best.lastBuildM = s.month;
     logFirm(s, best, "build", `Took the site at ${rec.address} and broke ground: ${floors} floors of ${use}`, bbl, projectCost);
     job.cost = projectCost;
+    job.site = Math.round(land);
     // Day-one equity is in. Remaining work draws the construction facility —
     // leaving a multi-million equityLeft balance orphaned every claimed job
     // once sponsor cash ran dry before the loan ever advanced (debt stayed 0).
@@ -2240,7 +2241,34 @@ export function markRival(s: GameState, parcels: ParcelTable, r: Rival): { aum: 
     // income-property book that had stopped covering its debt service.
     if (rec.class === "land" || !rec.bldgArea) landV += a.v;
   }
+  // CONSTRUCTION IN PROGRESS IS CARRIED AT COST (2026-12-05). A building
+  // going up is an asset on its owner's balance sheet at what has gone into
+  // it, the work in place on top of the dirt marked above [S: US GAAP, ASC
+  // 970-340 and ASC 360-10, real estate under development is carried at
+  // cost; a fund's NAV and its LPA leverage test read gross assets with it].
+  // The book carried the lot at its land value alone while the construction
+  // loan against the work sat in `r.debt` (syncDebt adds jobDebtOf), so a
+  // builder's leverage read as debt over dirt: developers that hold spent
+  // 17% of their months over their mandate's ceiling and merchant builders
+  // 6% (tools/firm-iq.mjs section 7) on loans each sized inside its own
+  // loan-to-cost, the quarter's mandate test sold let buildings to cure a
+  // breach no lender or LP would see, and the equity sunk in a job vanished
+  // from the firm's NAV until delivery. It is carried with the dirt (`landV`):
+  // not income property, so no income desk advances on it (lineRoomNow, which
+  // already counted it in gross assets, takes it back out). Not in `byBbl`:
+  // that is the per-building mark a mortgage is tested against; the
+  // construction loan is tested on cost by its own desk (fundJobs).
+  const wip = wipOf(s, r);
+  aum += wip; landV += wip;
   return { aum, noiYr: noi, landV, ltv: aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0, byBbl };
+}
+
+/** Work in place on the firm's own jobs, at cost (markRival's construction in progress). */
+export function wipOf(s: Pick<GameState, "cityJobs">, r: Rival): number {
+  let wip = 0;
+  // the site a job's budget carries is marked once, as the deed (markAsset)
+  for (const j of s.cityJobs ?? []) if (j.firmId === r.id) wip += Math.max(0, (j.spent ?? 0) - (j.site ?? 0));
+  return wip;
 }
 
 /**
@@ -5309,9 +5337,11 @@ function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: 
   // firm's own jobs, whose construction balances are already in r.debt
   // (rivalDebt.ts syncDebt) while the site is marked as dirt — plus cash net
   // of what is drawn on the line.
-  let wip = 0;
-  for (const j of s.cityJobs ?? []) if (j.firmId === r.id) wip += Math.max(0, j.spent ?? 0);
-  const gav = aum + wip + Math.max(0, r.cash - (r.lineBal ?? 0));
+  // (markRival carries that work in `aum` and in `landV`, the non-income
+  // book; the walls below read the income-and-dirt book without it, as before)
+  const wip = wipOf(s, r);
+  const gav = aum + Math.max(0, r.cash - (r.lineBal ?? 0));
+  aum = Math.max(0, aum - wip); landV = Math.max(0, landV - wip);
   const covenant = Math.round(Math.min(ceiling * aum, LOC_LTV * gav));
   // A BORROWING BASE ADVANCES AGAINST EACH KIND OF COLLATERAL ON ITS OWN
   // TERMS. Asking the income desks to underwrite a book with a land bank in it

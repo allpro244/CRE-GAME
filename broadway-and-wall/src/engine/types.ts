@@ -4739,6 +4739,8 @@ export interface GameState {
     merchant?: MerchantBook;
     cost?: number;        // the budget, for a firm's job
     spent?: number;       // work in place to date
+    /** The site's price inside `cost` and `spent`, on a job whose budget carries the land it bought (rivals.ts claimJob); the book marks that dirt as the deed (markRival's construction in progress is the rest). */
+    site?: number;
     equityLeft?: number;  // their equity still to go in
     debt?: number;        // construction balance, drawn plus capitalised interest
     commitment?: number;  // hard construction-loan ceiling

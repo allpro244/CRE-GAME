@@ -195,13 +195,17 @@ if (process.env.WORKER) {
           } catch { n = null; }
         }
       }
+      // ITS NUMBER ON THE DAY IT SIGNED: a talk it closed this month carries the W it read that month
+      // (its number and cheque, firmDeals.ts firmOnListing), not the start-of-month state's
+      const signedT = pruned.find((p) => p.n.state === "closed" && p.n.bbl === cp.bbl && p.n.buyer?.id === bR.id);
+      const wAt = signedT?.n.priv?.W > 0 ? Math.round(signedT.n.priv.W) : null;
       const age = s.month - (bR.bornM ?? 0);
       const comps36 = (prev.comps ?? []).filter((x) => x.cls === cp.cls && x.sf > 0 && x.m >= s.month - 36).length;
       const inp = lim?.plan?.inputs;
       const d = {
         m: cp.m, bbl: cp.bbl, cls: cp.cls, firm: bR.id, kind: bk, age, prior: buys[bR.id] ?? 0, comps36,
         px: cp.price, mv: cp.mv ?? null, cap: cp.capRate, capAt: cp.capAt ?? null, sk, dis: !!cp.distress, off: !!cp.offMarket,
-        max: lim ? Math.round(lim.max) : null, read: read > 0 ? Math.round(read) : null, uwR: lim ? round(lim.uw.r) : null, uwG: lim ? round(lim.uw.g) : null, uwW: lim ? round(lim.uw.w) : null,
+        max: lim ? Math.round(lim.max) : null, wAt, read: read > 0 ? Math.round(read) : null, uwR: lim ? round(lim.uw.r) : null, uwG: lim ? round(lim.uw.g) : null, uwW: lim ? round(lim.uw.w) : null,
         plan: lim?.plan?.plan ?? null, basis: inp?.basis ?? null, tgt: inp ? round(inp.target / 100) : null,
         n, others, ask: li?.ask ?? null, reserve: li?.reserve ?? null, listedM: li?.listedM ?? null,
         reason: li?.reason ?? null, receiver: !!li?.receiverFor,
@@ -244,11 +248,17 @@ if (process.env.WORKER) {
     }
   }
 
-  // ---- negotiations a firm is buying in: the last private read before each ended. A talk that ends
-  // is usually pruned in the month it ends (firmDeals.ts pruneFirmNegs), so its end is read off the
-  // month's prints: the deed sold to this firm (closed), to someone else (sold elsewhere), or not at all.
+  // ---- negotiations a firm is buying in. A talk that ends is pruned in the month it ends
+  // (firmDeals.ts pruneFirmNegs), so the engine's test hook (talkProbe) hands each one over as it is
+  // let go, with the private reads (F, W) of the month it ended: a closed talk's are the reads it was
+  // signed on, not the month before's. A walk on a listing stays in the book while the listing lives
+  // (a walk for a pursuit resumes on the same line), so a walk is scored when it is let go, as what
+  // it was then. A talk that vanishes unseen (none should) falls back to its last snapshot.
   const negSeen = new Map();
   const TERMINAL = new Set(["closed", "sold-elsewhere", "expired", "walked"]);
+  const pruned = [];
+  if (PROBE && E.talkProbe) E.talkProbe.on = (n, m) => { if (n.buyer?.k === "firm") pruned.push({ n: JSON.parse(JSON.stringify(n)), m }); };
+  const privOf = (p) => p ? { F: p.F, L: p.L, G: p.G, W: p.W, Tb: p.Tb } : null;
   function negsRead(s, newComps) {
     const live = new Set();
     const sold = new Map(newComps.map((cp) => [cp.bbl, cp]));
@@ -257,29 +267,42 @@ if (process.env.WORKER) {
       const r = s.rivals.find((x) => x.id === snap.firm);
       out.negs.push({ ...snap, state, why: why ?? snap.why ?? null, px: px ?? null, endM: s.month, kind: r ? kindOf(s, r) : null });
     };
+    const snapOf = (n, prevSnap) => {
+      const priv = n.priv ?? prevSnap?.priv ?? null;
+      const signed = n.state === "psa" || n.state === "closed";
+      return { id: n.id, bbl: n.bbl, via: n.via, firm: n.buyer.id, seller: n.seller?.k, clock: n.clock, t0: n.t0, T: Number.isFinite(n.T) ? n.T : null, openedM: n.openedM, A0: n.A0, why: n.why ?? null,
+        priv: n.priv ? privOf(n.priv) : prevSnap?.priv ?? null,
+        offers: n.offers.length, psa: n.psa?.price ?? prevSnap?.psa ?? null,
+        // the month of the buyer's last offer: a buyer with none in the talk's last live month had left the room
+        bidM: [...n.offers].reverse().find((o) => o.by === "buyer")?.m ?? null,
+        // the read the price was agreed on: the month the contract is first seen signed (privAt) and the read before (privPre)
+        privAt: prevSnap?.privAt ?? (signed && priv ? privOf(priv) : null),
+        privPre: prevSnap?.privPre ?? (signed ? prevSnap?.priv ?? null : null) };
+    };
+    // the talks let go this month, as they ended
+    const gone = new Map();
+    for (const { n } of pruned.splice(0)) if (isBuilt(E.resolveRec(P, s, n.bbl))) gone.set(`${n.id}|${n.openedM}`, n);
     for (const n of Object.values(s.negs ?? {})) {
       if (n.buyer?.k !== "firm") continue;
       // buildings only, as every other test here (a lot's floor and limit are another market's)
       if (!isBuilt(E.resolveRec(P, s, n.bbl))) continue;
       const key = `${n.id}|${n.openedM}`;
-      const prevSnap = negSeen.get(key);
-      if (prevSnap?.done) { live.add(key); continue; }
-      const priv = n.priv ?? prevSnap?.priv ?? null;
-      const snap = { id: n.id, bbl: n.bbl, via: n.via, firm: n.buyer.id, seller: n.seller?.k, clock: n.clock, t0: n.t0, T: Number.isFinite(n.T) ? n.T : null, openedM: n.openedM, A0: n.A0, why: n.why ?? null,
-        // its private read while the talk was open: F and W are recomputed every month and a closed talk may drop them
-        priv: TERMINAL.has(n.state) && prevSnap?.priv ? prevSnap.priv : priv ? { F: priv.F, L: priv.L, G: priv.G, W: priv.W, Tb: priv.Tb } : null,
-        offers: n.offers.length, psa: n.psa?.price ?? prevSnap?.psa ?? null,
-        // the reads the price was agreed on: the month the contract is first seen signed (privAt) and the read before (privPre)
-        privAt: prevSnap?.privAt ?? (n.state === "psa" || TERMINAL.has(n.state) ? (priv ? { F: priv.F, L: priv.L, G: priv.G, W: priv.W, Tb: priv.Tb } : null) : null),
-        privPre: prevSnap?.privPre ?? (n.state === "psa" || TERMINAL.has(n.state) ? prevSnap?.priv ?? null : null) };
+      const snap = snapOf(n, negSeen.get(key));
       live.add(key);
-      if (TERMINAL.has(n.state)) { finish(snap, n.state, n.state === "closed" ? (snap.psa ?? sold.get(n.bbl)?.price) : sold.get(n.bbl)?.price, n.why); negSeen.set(key, { done: true }); }
+      // a walk on a live listing is kept in the book (it may resume): scored when it is let go
+      if (TERMINAL.has(n.state) && n.state !== "walked") { finish(snap, n.state, n.state === "closed" ? (snap.psa ?? sold.get(n.bbl)?.price) : sold.get(n.bbl)?.price, n.why); negSeen.delete(key); live.delete(key); gone.delete(key); }
       else negSeen.set(key, snap);
+    }
+    for (const [key, n] of gone) {
+      const snap = snapOf(n, negSeen.get(key));
+      negSeen.delete(key);
+      live.add(key);
+      const cp = sold.get(n.bbl);
+      finish(snap, n.state, n.state === "closed" ? (n.psa?.price ?? cp?.price) : cp?.price, n.why);
     }
     for (const [key, x] of negSeen) {
       if (live.has(key)) continue;
       negSeen.delete(key);
-      if (x.done) continue;
       const cp = sold.get(x.bbl);
       const r = names.get(cp?.buyer);
       if (cp && r?.id === x.firm) finish(x, "closed", cp.price);
@@ -685,9 +708,12 @@ const dd = D.filter((d) => d.max > 0);
 // beyond two of them [D: a two-sigma band on the index's own monthly moves, measured in these runs]
 const mSd = sd(results.flatMap((R) => R.idx_.filter((x) => x.m > WARM_M).map((x) => x.rU)));
 const TOL = 2 * mSd;
-const over = dd.filter((d) => d.px > d.max * (1 + TOL));
-const overAny = dd.filter((d) => d.px > d.max * 1.005);
-say(`Price against the buyer's own number (max: firmLimit on the deal view at the price, as its own closing gate rivals.ts hasPlanAt reads it, struck on the state at the start of the month): median ${f3(med(dd.map((d) => d.px / d.max)))}, p90 ${f3(q(dd.map((d) => d.px / d.max), 0.9))}; ${overAny.length} of ${dd.length} (${pc(overAny.length / dd.length)}) paid more than its number at all, ${over.length} (${pc(over.length / dd.length)}) by more than the month's drift (${pc(TOL, 1)}: two monthly sds of the index).`);
+// ITS OWN NUMBER AS IT STOOD WHEN IT SIGNED: for a talk closed on the tape, the W it carried that month
+// (wAt); otherwise firmLimit struck on the state at the start of the month (the drift band covers the month)
+const ownOf = (d) => d.wAt > 0 ? d.wAt : d.max;
+const over = dd.filter((d) => d.px > ownOf(d) * (1 + TOL));
+const overAny = dd.filter((d) => d.px > ownOf(d) * 1.005);
+say(`Price against the buyer's own number (for a talk it signed on the tape, the limit it carried in the talk that month — ${dd.filter((d) => d.wAt > 0).length} of ${dd.length} buys; otherwise max: firmLimit on the deal view at the price, as its own closing gate rivals.ts hasPlanAt reads it, struck on the state at the start of the month): median ${f3(med(dd.map((d) => d.px / ownOf(d))))}, p90 ${f3(q(dd.map((d) => d.px / ownOf(d)), 0.9))}; ${overAny.length} of ${dd.length} (${pc(overAny.length / dd.length)}) paid more than its number at all, ${over.length} (${pc(over.length / dd.length)}) by more than the month's drift (${pc(TOL, 1)}: two monthly sds of the index).`);
 say();
 say(`| bidders in the room | n | median price/own max | median price/2nd-best max | realised − underwritten unlevered return (mean, held 24+ mo) | realised / index (PME) |`);
 say(`|---|---|---|---|---|---|`);
@@ -716,8 +742,8 @@ say();
 // THE OLD 333/448 FLAG, RE-DERIVED. It counted buys priced over the holder's keep (the seller's floor).
 const withKeep = dd.filter((d) => d.reserve > 0);
 const overKeep = withKeep.filter((d) => d.px > d.reserve);
-const split = { withinOwn: overKeep.filter((d) => d.px <= d.max * (1 + TOL)).length, overOwn: overKeep.filter((d) => d.px > d.max * (1 + TOL)).length,
-  overNext: overKeep.filter((d) => d.others?.length && d.px > d.others[0] && d.px <= d.max * (1 + TOL)).length };
+const split = { withinOwn: overKeep.filter((d) => d.px <= ownOf(d) * (1 + TOL)).length, overOwn: overKeep.filter((d) => d.px > ownOf(d) * (1 + TOL)).length,
+  overNext: overKeep.filter((d) => d.others?.length && d.px > d.others[0] && d.px <= ownOf(d) * (1 + TOL)).length };
 say(`**The old "overpaid" flag, re-derived.** It compared price with the holder's keep (the listing's reserve). Of ${withKeep.length} firm buys with a reserve on the listing, ${overKeep.length} (${pc(overKeep.length / Math.max(1, withKeep.length))}) closed above it. Above the seller's floor is how the surplus is split, not overpayment. Judged on the buyer's own number instead: ${split.withinOwn} of those were within the buyer's own number and the month's drift (normal), ${split.overNext} of them above the next bidder's number but within its own (a rational outbid: a different plan, cost of capital or hold), and ${split.overOwn} above its own number beyond the drift (the only ones a firm's investors would call undisciplined).`);
 say();
 {
@@ -881,11 +907,21 @@ const compsBy = groupBy(ALL.comps, (x) => `${x.run}|${x.bbl}`);
 const later = (x) => (compsBy[`${x.run}|${x.bbl}`] ?? []).find((c) => c.m >= x.endM && c.m <= x.endM + 12);
 const failedZ = NG.filter((x) => ENDED.has(x.state) && zone(x));
 const lostZ = failedZ.filter((x) => !later(x));
+// WHO LEFT THE TABLE. A buyer with no offer in the talk's last live month (the seller's last month, or the
+// month before the listing went) had left the room before the end: its team's places went to deals it ranked
+// higher (the settle's drops, and the walks for a pursuit), or its cheque or covenant no longer cleared
+// (propmarket.ts bidRound). That is the buyer's outside option, not a failure of the bargaining: a buyer whose
+// place is worth more elsewhere has no zone with this seller once that is counted (Binmore, Rubinstein & Wolinsky
+// 1986: an outside option binds when it beats the bargain). A talk lost with the buyer still at the table in its
+// last month is a bargaining failure; that is the share the benchmark reads.
+const lastLive = (x) => Math.min(x.T != null ? x.T : Infinity, x.endM - 1);
+const leftRoom = (x) => (x.state === "walked" && x.why === "pursuit") || x.bidM == null || x.bidM < lastLive(x);
 const doneNoZone = closed.filter((x) => x.px < pv(x).F * (1 - TOL) || x.px > pv(x).W * (1 + TOL));
 const shareOf = (x) => (x.px - pv(x).F) / (pv(x).W - pv(x).F);
 const shares = closed.filter(zone).filter((x) => pv(x).W > pv(x).F).map(shareOf);
 say(`Firm-buyer talks ended: ${ALL.negs.length} (with a private read ${NG.length}): closed ${closed.length}, sold elsewhere ${NG.filter((x) => x.state === "sold-elsewhere").length}, expired ${NG.filter((x) => x.state === "expired").length}, walked ${NG.filter((x) => x.state === "walked").length}, ended unsold before the seller's deadline ${NG.filter((x) => x.state === "ended").length}. F is the seller's floor and W the buyer's limit, as the engine carried them privately (Negotiation.priv): at signing for a closed talk, at the last read for one that ended.`);
 say(`Talks that ended with no deal although W ≥ F: ${failedZ.length}, by why ${JSON.stringify(Object.fromEntries(Object.entries(groupBy(failedZ, (x) => `${x.state}/${x.why ?? "-"}`)).map(([k, v]) => [k, v.length])))}. Of those, ${lostZ.length} (${pc(lostZ.length / Math.max(1, failedZ.length))}) saw the deed sell to nobody in the next twelve months (gains from trade lost to the market, not just to this buyer); the rest sold at a median ${f3(med(failedZ.filter(later).map((x) => later(x).px / pv(x).W)))} of this buyer's W.`);
+say(`Of the ${lostZ.length} lost with a zone and nobody buying for a year, ${lostZ.filter(leftRoom).length} were lost after the buyer had left the room (no offer in the talk's last live month, or a walk for a pursuit: its places went to deals it ranked higher, or its cheque or covenant stopped clearing), and ${lostZ.filter((x) => !leftRoom(x)).length} with the buyer still at the table at the end (bargaining failures), by why ${JSON.stringify(Object.fromEntries(Object.entries(groupBy(lostZ.filter((x) => !leftRoom(x)), (x) => `${x.state}/${x.why ?? "-"}`)).map(([k, v]) => [k, v.length])))}.`);
 say(`Closed outside [F, W] read the month the contract was signed, beyond the month's drift: ${doneNoZone.length} of ${closed.length}.`);
 say(`Seller's share of the surplus (P − F)/(W − F) on closed talks: median ${f2(med(shares))}, p25 ${f2(q(shares, 0.25))}, p75 ${f2(q(shares, 0.75))} (n ${shares.length}); at exactly the buyer's limit (share ≥ 0.99): ${pc(shares.filter((x) => x >= 0.99).length / Math.max(1, shares.length))}.`);
 say();
@@ -895,16 +931,17 @@ for (const [k, rows] of Object.entries(groupBy(closed.filter(zone).filter((x) =>
 say();
 {
   const zoneTalks = NG.filter(zone).filter((x) => x.state !== "sold-elsewhere");
-  const failRate = lostZ.length / Math.max(1, zoneTalks.length);
+  const allRate = lostZ.length / Math.max(1, zoneTalks.length);
+  const failRate = lostZ.filter((x) => !leftRoom(x)).length / Math.max(1, zoneTalks.length);
   const s0 = med(shares);
-  grade("5 negotiation", "seller's surplus share; talks with a zone that ended with the deed unsold for a year; deals signed outside the zone",
-    `share ${f2(s0)} (${pc(shares.filter((x) => x >= 0.99).length / Math.max(1, shares.length))} at the buyer's limit); lost with a zone ${pc(failRate)} of ${zoneTalks.length}; outside [F,W] ${doneNoZone.length}`,
+  grade("5 negotiation", "seller's surplus share; talks with a zone that ended with the deed unsold for a year while the buyer was still at the table; deals signed outside the zone",
+    `share ${f2(s0)} (${pc(shares.filter((x) => x >= 0.99).length / Math.max(1, shares.length))} at the buyer's limit); lost with a zone at the table ${pc(failRate)} of ${zoneTalks.length} (all lost with a zone ${pc(allRate)}, the rest after the buyer left the room for deals it ranked higher or for want of a cheque); outside [F,W] ${doneNoZone.length}`,
     `[S] Nash bargaining / Rubinstein 1982 with equal patience: ~0.5 (Binmore, Rubinstein & Wolinsky 1986); some failures with a zone are unavoidable with private values (Myerson & Satterthwaite 1983), so ≤20%; none signed outside the zone`,
     Number.isFinite(s0) && s0 > 0.3 && s0 < 0.7 && failRate <= 0.2 && doneNoZone.length <= 0.01 * closed.length ? "pass" : Number.isFinite(s0) && failRate <= 0.4 ? "weak" : "fail");
   if (failRate > 0.2) {
     const ex = [...lostZ].sort((a, b) => (pv(b).W - pv(b).F) / pv(b).F - (pv(a).W - pv(a).F) / pv(a).F)[0];
     WK.push({ key: "talks-fail-with-zone", severity: failRate > 0.4 ? "high" : "medium",
-      behaviour: `${pc(failRate)} of firm-buyer talks that had a zone of agreement (W ≥ F) ended without a deal and the deed then sold to nobody for a year.`,
+      behaviour: `${pc(failRate)} of firm-buyer talks that had a zone of agreement (W ≥ F) ended without a deal, with the buyer still at the table, and the deed then sold to nobody for a year (${pc(allRate)} counting the talks the buyer had left for deals it ranked higher).`,
       evidence: `${lostZ.length} of ${zoneTalks.length}; by why ${JSON.stringify(Object.fromEntries(Object.entries(groupBy(lostZ, (x) => `${x.state}/${x.why ?? "-"}`)).map(([k, v]) => [k, v.length])))}; widest: ${ex ? `${ex.run} bbl ${ex.bbl}, firm ${ex.firm} (${ex.kind}), via ${ex.via}, ${ex.state}/${ex.why ?? "-"} at month ${ex.endM}: F ${$M(pv(ex).F)}, W ${$M(pv(ex).W)}, opening ask ${$M(ex.A0)}, ${ex.offers} standing offers` : "—"}.`,
       repro: ex ? `SIZES=${ex.run.split("#")[0]} SEEDS=${Number(ex.run.split("#")[1]) + 1} node tools/firm-iq.mjs   (bbl ${ex.bbl}, talk ${ex.id}, opened month ${ex.openedM})` : "node tools/firm-iq.mjs",
       smart_behaviour: "A buyer who values a deed above the seller's floor gets it done: the broker surfaces the seller's number and the last offers come before the deadline (Ståhl 1972; Ma & Manove 1993, bargaining with deadlines); a pursuit is dropped only for a better one, and the drop is temporary (a firm re-engages when its pipeline frees).",

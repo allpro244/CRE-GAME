@@ -147,6 +147,36 @@ its job). Each removal lowers the mechanism audit's unsourced count.
 6. **Delete the old machinery**, make `creditIdx` an output, update
    `BANKING.md`.
 
+## Next: national desks that can never lend again (found 2026-12-05)
+
+Two of the nine desks stop lending for good on the default city (seed 1001):
+
+- **Bowline National Bank dies in month 1.** The first tick resizes every
+  desk's capital to keep its ratio on its NAMED book (lenders.ts, the
+  `namedOnly` block). Bowline's named loans are $5.9M against the $51.7M its
+  opening share sized, so its capital goes $6.2M → $1.0M; the dividend rule
+  then holds it at the floor buffer ($20M × price level × 12% × 1.15 =
+  $1.15M). That carries ~$9.7M of book, and every loan Bowline quotes is
+  $12-15M, so it never has room for one, never earns, and never grows. Book
+  $0 from month 36 to the end.
+- **Meridian (the conduit) fades out from year 16.** It loses the contest on
+  price (fair), its book runs off, its capital is paid down with the book,
+  and the bond-market recap refills only to `book × target` — zero on a
+  zero book. With $0.4M of capital it has room for $10M against a $16M
+  minimum cheque, so when it is competitive again it still cannot write.
+
+Both are the same fault: a national lender's limits are measured against
+its slice of THIS town (capital, and `nameLimit = book × singleNameCap` for
+the non-banks, which is zero on a zero book), so a small slice is an
+absorbing state. In life a money-centre bank, a life company or a conduit
+allocates capital to a market from a national balance sheet when the
+market's loans clear its hurdle. The honest fix is that allocation: a
+national desk's capital (and its single-name room) is drawn from a parent
+when its priced loans earn over its hurdle and it has no room, and returned
+when idle — a mechanism, with the parent's leg on the money audit.
+Rejected: raising the $20M desk floor until a loan fits (a number chosen
+for the outcome, CLAUDE.md fake #1).
+
 ## How we know it works
 
 6+ city seeds × 60 years, before and after each step: spread over the ten-year

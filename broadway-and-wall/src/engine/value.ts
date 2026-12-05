@@ -4901,6 +4901,8 @@ export function worthTheCall(
 
 export function inPlace(
   rec: ParcelRecord, s: GameState, bbl: string, price: number,
+  /** the roll its owner holds (leasing.ts ownerDisclosure): an owner reads its own paper, listed or not */
+  ownPaper?: Disclosure | null,
 ): { noi: number; occ: number; disclosed: boolean; h: Holding | null } {
   const own = s.holdings?.[bbl];
   if (own) {
@@ -4919,7 +4921,7 @@ export function inPlace(
   if (rec.class === "land" || !rec.bldgArea) {
     return { noi: noiAfterTaxYr(rec, s.econ, "standard", price), occ: 0, disclosed: true, h: null };
   }
-  const d = disclosureFor(s, bbl);
+  const d = disclosureFor(s, bbl) ?? ownPaper ?? null;
   if (!d) {
     const cond = initialCondition(rec);
     return { noi: noiAfterTaxYr(rec, s.econ, cond, price), occ: occupancy(rec, s.econ), disclosed: false, h: null };

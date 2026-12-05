@@ -57,14 +57,16 @@ import {
   initialCondIdx,
   taxRate,
   taxBorneShare,
+  disclosureFor,
+  type Disclosure,
 } from "./value";
 import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
 import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice } from "./dev";
-import { TI_ASK } from "./leasing";
+import { TI_ASK, ownerDisclosure } from "./leasing";
 import { beliefOf, shopOf, SURVEY_LAG_M } from "./beliefs";
 import { brokerIdFor } from "./broker";
-import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf } from "./rivals";
+import { spreadAdj, streetSaleCost, dealLtvCap, ownerOf, assetGrade, deedCondIdx } from "./rivals";
 import type { ProductKey } from "./products";
 
 // ------------------------------------------------------------------ types
@@ -1207,7 +1209,9 @@ export function ownRead(s: GameState, r: Rival, rec: ParcelRecord, v: DealView |
  * building whose income reads under its dirt, reads at the land tape's index
  * (value.ts landValue: the town's own land prints) [D: highest and best use].
  */
-export function ownReadOf(s: GameState, r: Rival, rec: ParcelRecord, bbl: string, pRef: number, cond?: Condition, condIdx?: number): number {
+export function ownReadOf(s: GameState, r: Rival, rec: ParcelRecord, bbl: string, pRef: number, cond?: Condition, condIdx?: number,
+  /** the roll an owner holds (leasing.ts ownerDisclosure): an owner reads its own paper, a stranger what was disclosed */
+  own?: Disclosure | null): number {
   const land = landValue(rec, s.econ);
   if (rec.class === "land" || !(rec.bldgArea > 0)) return land;
   let ref = pRef;
@@ -1216,7 +1220,7 @@ export function ownReadOf(s: GameState, r: Rival, rec: ParcelRecord, bbl: string
     const q = condIdx ?? initialCondIdx(rec, s.month, c);
     ref = noiYr(rec, s.econ, c, true, q) / Math.max(0.01, ownCapRead(s, r, rec, rec.class as BuiltClass, q) + taxRate(s.econ) * taxBorneShare(rec));
   }
-  const v = ref > 0 ? dealView(s, rec, bbl, ref, cond, condIdx) : null;
+  const v = ref > 0 ? dealView(s, rec, bbl, ref, cond, condIdx, false, false, own) : null;
   return Math.max(land, ownRead(s, r, rec, v));
 }
 
@@ -1248,7 +1252,9 @@ export function sellerReadOf(s: GameState, parcels: ParcelTable, rec: ParcelReco
   const who = firm ?? streetReader(holder ? `holder:${holder}` : "street");
   const li = s.listings?.find((l) => l.bbl === bbl);
   void parcels;
-  return ownReadOf(s, who, rec, bbl, pRef, li?.cond, li?.condIdx);
+  // the seller reads its own roll (ownerDisclosure) where nothing is on the table yet
+  const own = disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl, firm ? assetGrade(firm, rec) : undefined, firm ? deedCondIdx(s, firm, rec) : undefined);
+  return ownReadOf(s, who, rec, bbl, pRef, li?.cond ?? own?.cond, li?.condIdx ?? own?.condIdx, own);
 }
 
 /**

@@ -49,7 +49,7 @@ import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locO
   condGrade, initialCondIdx, condCeiling, condWear, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
-import type { Recovery } from "./value";
+import type { Recovery, Disclosure } from "./value";
 import { overallScore, scoreRentMult, N_BANDS, askPctOfStance } from "./value";
 import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
@@ -721,6 +721,29 @@ export function conveyedDeed(
     condition: cond, condIdx: idx, tenants: [], cfHistory: [] } as unknown as Holding;
   if (rec.class !== "land" && rec.bldgArea) genRentRoll(s, rec, vessel, distress, false);  // no closing, no settlement
   return { value: holdingValue(rec, s.econ, vessel, s.month), vessel };
+}
+
+/**
+ * WHAT AN OWNER KNOWS OF ITS OWN BUILDING: the paper the deed would convey
+ * (conveyedDeed's vessel: the street roll in it, the flats' occupancy) at the
+ * grade and index it keeps it at. A seller hands this over at listing
+ * (stampListing writes the same roll), so the owner reads it before it lists:
+ * its keep and its read of what buyers pay are struck on the same roll the
+ * buyers will read. Without it an owner valued its unlisted deed on the class
+ * model (value.ts inPlace with nothing disclosed: today's occupancy at market
+ * rent, no lease terms, no lease-up), measured at 0.84 of the conveyed value
+ * against 1.00 for the same buildings once listed (seed 550991, months 12-36).
+ * Null for dirt.
+ */
+export function ownerDisclosure(s: GameState, rec: ParcelRecord, bbl: string, grade?: Condition, condIdx?: number,
+  /** the conveyed vessel, where the caller has struck it already (conveyedDeed) */
+  vessel?: Holding): Disclosure | null {
+  if (rec.class === "land" || !(rec.bldgArea > 0)) return null;
+  const v = vessel ?? conveyedDeed(s, rec, bbl, false, grade).vessel;
+  return {
+    roll: v.tenants, cond: v.condition, condIdx: condIdx ?? v.condIdx, resRentPsf: v.resRentPsf,
+    ...(v.occ !== undefined ? { occ: v.occ } : {}),
+  };
 }
 
 export function stampListing(

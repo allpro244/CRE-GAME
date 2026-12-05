@@ -32,7 +32,7 @@
 import { capitalRow, poolOf, ensureMinds, founding, mindOf, sourceOf, deedEndM, deedHeldM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource, type FirmMind, foundMind, retireAndLog, successorTeam, RETIRE_AGE, type Person } from "./firmMind";
 import { listWindDownPackage } from "./portfoliosale";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
-import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits, underwrittenNoi1, ownReadOf } from "./plans";
+import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits, underwrittenNoi1 } from "./plans";
 import { noteUnderwriting } from "./dealReview";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource, openSources, pitchAppeal, commitDealPartners, networkAfterDeal } from "./investors";
 import { FIELDS, rivalCapitalMult, type FieldChoice, type RivalCapital } from "./setup";
@@ -7052,7 +7052,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
         // IT SELLS WHEN IT BELIEVES THE MARKET PAYS MORE THAN KEEPING IS WORTH TO IT (2026-12-05): its own
         // read of what buyers pay for the deed as it keeps it (plans.ts ownReadOf, its comps and survey on
         // the roll), not the appraisal; the appraisal only sizes the read's loan and tax.
-        const mkt = vB > 0 ? ownReadOf(s, r, recB, d.b, vB, assetGrade(r, recB), deedCondIdx(s, r, recB)) : 0;
+        // (sellerTerms' read: ownRead on the owner's own roll, the paper a listing would hand the buyers)
+        const mkt = vB > 0 ? keep.read : 0;
         if (mkt > 0 && keep.reserve <= mkt) toSell.push(d.b);
       }
     }

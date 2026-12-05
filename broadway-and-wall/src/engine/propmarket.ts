@@ -37,7 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
-import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdx } from "./value";
+import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdx, type Disclosure } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival } from "./types";
 import { CAP_PLAN_RATE, START_YEAR } from "./types";
@@ -47,8 +47,8 @@ import { uses } from "./mix";
 import { catchUpCapex } from "./dev";
 import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
-import { TI_ASK, renewalRefreshShare } from "./leasing";
-import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, withTicketMemo, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj } from "./rivals";
+import { TI_ASK, renewalRefreshShare, ownerDisclosure } from "./leasing";
+import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, withTicketMemo, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj, deedCondIdx } from "./rivals";
 import { tickDown } from "./negotiation";
 import { firmLimit, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, ownRead, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, capitalRow, type PlanKind } from "./firmMind";
@@ -256,6 +256,8 @@ export function streetPermRatePct(s: GameState, ltv: number): number {
 export function dealView(
   s: GameState, rec: ParcelRecord, bbl: string, pRef: number, cond?: Condition, condIdx?: number, steps = false,
   stabilised = false,
+  /** the roll its owner holds (leasing.ts ownerDisclosure): an owner reads its own paper where nothing is disclosed */
+  own?: Disclosure | null,
 ): DealView | null {
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(pRef > 0)) return null;
   const e = s.econ;
@@ -278,7 +280,7 @@ export function dealView(
   const q = steps ? Math.min(qSeen, COND_BANDS.find(([, lo]) => qSeen >= lo)?.[1] ?? qSeen) : qSeen;
   const k = rec.class as BuiltClass;
   const tau = taxRate(e) * taxBorneShare(rec);
-  const inP = steps ? { noi: noiAfterTaxYr(rec, e, condGrade(q), pRef) } : inPlace(rec, s, bbl, pRef);
+  const inP = steps ? { noi: noiAfterTaxYr(rec, e, condGrade(q), pRef) } : inPlace(rec, s, bbl, pRef, own);
   const stabPre = noiYr(rec, e, c, true, q);
   // THE REFERENCE BUILDING, STABILISED (`stabilised`, the broker's survey,
   // 2026-11-29): its in-place income IS its stabilised income — no roll, no
@@ -960,9 +962,14 @@ export function sellerTerms(
   // appraisal moved — measured on iq-hold: the appraisal of a deed jumped to
   // about 1.08x its price the month after the buy (the buyer's own grade),
   // and the keep with it. `mark` only seeds the first view the read is taken on.
-  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade);
+  // ...AND ON ITS OWN ROLL (leasing.ts ownerDisclosure): an owner knows its tenants before it lists them,
+  // so its keep and its read are struck on the paper the buyers will be handed, not the class model.
+  const listed = s.listings?.some((l) => l.bbl === bbl);
+  const qOwn = ownerOf(s, bbl)?.id === r.id ? deedCondIdx(s, r, rec) : undefined;
+  const own = listed ? null : ownerDisclosure(s, rec, bbl, grade, qOwn);
+  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own);
   const read = view0 ? Math.max(landValue(rec, s.econ), ownRead(s, r, rec, view0)) : mark;
-  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade) ?? view0 : view0;
+  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade, qOwn, false, false, own) ?? view0 : view0;
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one

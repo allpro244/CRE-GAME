@@ -2196,7 +2196,7 @@ export function ownerAnswersCall(
     const prior = s.approaches?.[bbl];
     const own = prior && (prior.roll !== undefined || prior.occ !== undefined);
     if (!own) s.approaches[bbl] = stampApproach(s, rec, { q: s.month, refused: false });
-    const hv = holderView(s, rec, bbl);
+    const hv = holderView(s, rec, bbl, held.id);
     const hf = hv ? holderFloor(s, parcels, held, rec, bbl, hv.view, hv.value) : null;
     if (!own) { if (prior) s.approaches[bbl] = prior; else delete s.approaches[bbl]; }
     if (!hf || !(hf.F > 0)) return no;
@@ -2341,7 +2341,7 @@ export function approachOwner(
   const paper = !owner && held && held.kind !== "lender" && rec.class !== "land" && rec.bldgArea > 0
     ? stampApproach(next, rec, { q: next.month, refused: false }) : null;
   if (paper) next.approaches[bbl] = paper;
-  const hv = paper ? holderView(next, rec, bbl) : null;
+  const hv = paper && held ? holderView(next, rec, bbl, held.id) : null;
   const hf = hv && held ? holderFloor(next, parcels, held, rec, bbl, hv.view, hv.value) : null;
   const vacant = vacantPrivateLot(next, rec);
   // A FIRM ON THE DEED NAMES ITS OWN FLOOR (step 10.11b): what keeping the
@@ -4274,7 +4274,7 @@ export function tickBrokerCalls(s: GameState, parcels: ParcelTable, bbls: string
   // withdrawn below if the call is not made).
   const paper = held && held.kind !== "lender" ? stampApproach(s, best, { q: s.month, refused: false, inbound: true }) : null;
   if (paper) s.approaches[best.bbl] = paper;
-  const hv = paper ? holderView(s, best, best.bbl) : null;
+  const hv = paper && held ? holderView(s, best, best.bbl, held.id) : null;
   const hf = hv && held ? holderFloor(s, parcels, held, best, best.bbl, hv.view, hv.value) : null;
   if (owner) {
     const q = rivalAsk(s, parcels, owner, best.bbl);

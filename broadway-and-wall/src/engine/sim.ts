@@ -23,7 +23,7 @@ import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./econo
 import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
-import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -346,7 +346,8 @@ function holderFloorOn(
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(value > 0)) return null;
   const h = holderOf(s, parcels, bbl);
   if (!h || h.kind === "lender") return null;
-  const v = view ?? dealView(s, rec, bbl, value);
+  // on the roll it holds (leasing.ts ownerDisclosure), as its read is
+  const v = view ?? dealView(s, rec, bbl, value, undefined, undefined, false, false, ownerDisclosure(s, rec, bbl));
   if (!v) return null;
   const f = holderFloor(s, parcels, h, rec, bbl, v, value, book);
   // an estate settling has a due date (step 5 12e: the seller's clock, firmDeals.ts sellerDeadline)
@@ -719,7 +720,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       if (!h || h.kind === "lender") continue;
       const rec = resolveRec(parcels, s, bbl);
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-      const hv = holderView(s, rec, bbl);
+      const hv = holderView(s, rec, bbl, h.id);
       if (hv) revealHolding(s, h, bbl, hv.view, hv.value);
     }
   }

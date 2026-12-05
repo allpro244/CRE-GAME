@@ -508,12 +508,45 @@ Best tier (the firm's choice, most profit): office 70+ Trophy 5 / 19, flats
 costs (+21-26% for Trophy) the extra rent pays only at the best addresses.
 
 Still open:
-- **The top industrial quality band lets cheap** (0.80 of its static
-  premium at year 10), so a Trophy shed on a 70+ address scores into it and
-  nets 10% less NOI than a Standard one. That is the band's own leases;
-  whether the shed tenants there are thin or the static premium is too
-  wide for the top of the scale is not yet measured.
+- ~~**The top industrial quality band lets cheap.**~~ It was thin, §12.
 - Retail's spec slope has no location-controlled source.
+
+## 12. A thin band is believed as far as its evidence (2026-12-05)
+
+**Measured first** (seed 12007, `test/_ind-band.mjs`): industrial's top
+quality band (score 80-90) held **3 sheds, 1.4% of the class's stock**, and
+15 leases in eight years (band 5: 336). At year 10 one of its three was let,
+19% of the band. Its swing (0.80) was a deal or two wandering, and the
+kernel read it whole for every shed scoring near it, a new Trophy among
+them. Its static premium was not the fault: its leases signed −7% under it
+on average with renewals at +22%, about the scatter of its neighbours.
+
+**Fix** (bands.ts `believe`): what rents read (`bands[k].read`,
+`locBands[k].read`) is each swing moved toward the class's mean by
+Bühlmann-Straub credibility, Z = VHM / (VHM + P), with P the band's own
+filter variance and VHM the bands' spread less what their uncertainty
+explains — the same estimator the location risk table uses. The filter's
+own state is untouched; tenants' moves still read the raw swing.
+
+**After** (seed 12007, year 10, Trophy over Standard NOI on the same lots):
+
+| class | <40 | 40-55 | 55-70 | 70+ |
+|---|---|---|---|---|
+| industrial | 10 → 12% | 7 → 12% | 5 → 12% | **−10 → +11%** |
+| office | 21 → 28% | 20 → 28% | 19 → 25% | 20 → 22% |
+| retail | 11 → 12% | 9 → 11% | 7 → 12% | 6 → 13% |
+
+The office and industrial quality bands read 1.00 at every score: the
+spread between them is smaller than the filter's own uncertainty about
+them, so nothing is believed until the bands really part (a glut of new
+towers, a flight to quality). Office Trophy runs above its +20% spec
+premium because a new Trophy also opens at a better condition.
+
+Still open:
+- **Flats' bands are not shrunk**: their swing chases the blocks' asking
+  survey and carries no variance. Band 7 reads 0.55 at year 10 (main 0.53),
+  so a Trophy block at a 55-70 address nets only +9%. Needs the survey's
+  sampling variance per band to feed the same credibility.
 
 ## Do not
 

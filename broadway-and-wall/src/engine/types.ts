@@ -2607,7 +2607,7 @@ export interface Econ {
   /** The rent read's uncertainty (log variance) by class — tenantMarket.ts filteredReadOut — and each quality band's (`bP`, filteredBandReadOut). */
   rentFilt?: Partial<Record<BuiltClass, { P: number; bP?: number[]; lP?: number[] }>>;
   /** THE MARKET'S SWING BY ADDRESS (bands.ts, 2026-12-05): each ten-point band of location score's rent over its static premium, net of the quality bands' swing; `w` is the evidence behind it (feet signed in the window, or flats' rentable feet). */
-  locBands?: Partial<Record<BuiltClass, { rent: number[]; w: number[] }>>;
+  locBands?: Partial<Record<BuiltClass, { rent: number[]; w: number[]; read?: number[] }>>;
   /** The concession package on offer, by class: every landlord's book (street and player) weighted by its feet to let (streetRolls.ts). */
   postedPkg?: Partial<Record<BuiltClass, number>>;
   /**
@@ -3274,7 +3274,7 @@ export interface Econ {
    * the class, measured off its buildings once a year. Bookkeeping: tenants
    * and buildings carry exact scores and every reader interpolates.
    */
-  bands?: Record<BuiltClass, { stock: number[]; occ: number[]; rent: number[]; prem: number[]; m?: number }>;
+  bands?: Record<BuiltClass, { stock: number[]; occ: number[]; rent: number[]; prem: number[]; m?: number; /** each swing as far as its evidence is believed (bands.ts `believe`); what rents read. Absent: `rent`. */ read?: number[] }>;
   /** Each band's share of the street's stock, and its static premium, measured off the buildings once a year. */
   bandStamp?: Record<BuiltClass, { share: number[]; prem: number[]; mean?: number }>;
   tierCtx?: { month: number; vintage: Partial<Record<BuiltClass, number>> };

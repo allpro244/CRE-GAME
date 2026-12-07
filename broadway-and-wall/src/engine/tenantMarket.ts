@@ -628,15 +628,21 @@ export function locCtx(s: GameState, recOf: (bbl: string) => ParcelRecord | null
   if (hit && hit.m === s.month) return hit;
   const at = new Map<number, [number, number]>();
   const heads = new Map<number, number>();
-  const place = (t: Tenant, bbl: string) => {
-    if (t.fid === undefined || t.use === "multifamily") return;
-    const rec = recOf(bbl);
-    const p = rec ? posOf(rec) : null;
-    if (p) at.set(t.fid, p);
-    heads.set(t.fid, tenantHeads(t));
+  // (a building's place is read once, at its first firm, and shared by the
+  // firms in it: it was resolved and measured again for every tenant, though
+  // only the record's centroid is read and the readers only read the point —
+  // pure performance; changes no number)
+  const placeAll = (ts: readonly Tenant[], bbl: string) => {
+    let p: [number, number] | null | undefined;
+    for (const t of ts) {
+      if (t.fid === undefined || t.use === "multifamily") continue;
+      if (p === undefined) { const rec = recOf(bbl); p = rec ? posOf(rec) : null; }
+      if (p) at.set(t.fid, p);
+      heads.set(t.fid, tenantHeads(t));
+    }
   };
-  for (const [bbl, roll] of Object.entries(s.econ.streetRolls ?? {})) for (const t of roll.t) place(t, bbl);
-  for (const [bbl, h] of Object.entries(s.holdings)) for (const t of h.tenants ?? []) place(t, bbl);
+  for (const [bbl, roll] of Object.entries(s.econ.streetRolls ?? {})) placeAll(roll.t, bbl);
+  for (const [bbl, h] of Object.entries(s.holdings)) placeAll(h.tenants ?? [], bbl);
   const pts = new Map<number, number[]>();
   const add = (fid: number, p: [number, number], hPerM: number, kind: number) => {
     let a = pts.get(fid);

@@ -248,6 +248,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     setPick((cur) => (samePick(cur, p) ? null : p));
   };
 
+  // a bench that draws its own picture has the stage (Stage.tsx)
+  const staged = STAGED.has(bench) && !pick;
   // with the early-renewal lever open the calendar sketches each lease out to where it would run
   const showGhosts = bench === "rent" && lever === "renew" && !pick;
   const ghosts = useMemo(() => {
@@ -285,10 +287,13 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
       <div className="pf-main">
-        <div className={"pf-stage" + (STAGED.has(bench) && !pick ? " pf-stage-benched" : "")} onClick={onClick}>
-          {STAGED.has(bench) && !pick ? (
-            <div className="pf-stage-slot" ref={setSlot} />
-          ) : bench === "site" ? (
+        <div className={"pf-stage" + (staged ? " pf-stage-benched" : "")} onClick={onClick}>
+          {/* A STAGED BENCH DRAWS IN THE SLOT, and the building stays mounted
+              under it, hidden: coming back to it shows the last frame at once
+              instead of "Raising the building…" while three.js rebuilds it
+              (UI_IMPROVEMENTS_PLAN §6). */}
+          {staged && <div className="pf-stage-slot" ref={setSlot} />}
+          {staged && !f.built ? null : bench === "site" ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">The block</span><SiteLensCtl /></div>
               <SiteStage bbl={f.bbl} game={game} parcels={parcels} />
@@ -310,7 +315,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
               {model ? <SchemeViewer height={420} /> : <BuildStage game={game} parcels={parcels} bbl={bbl} />}
             </>
           ) : f.built ? (
-            <>
+            <div className={"pf-stage-keep" + (staged ? " pf-stage-hid" : "")} aria-hidden={staged || undefined}>
               <div className="pf-stage-bar">
                 <div className="pf-seg-ctl" role="tablist" aria-label="Colour the building by">
                   {LENSES.map((l) => (
@@ -339,7 +344,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
                 {f.flats && <span><i className="pf-lg-flat" />empty flat</span>}
                 {asOf !== null && <span><i className="pf-lg-gone" />lease ended by then</span>}
               </div>
-            </>
+            </div>
           ) : (
             <LotView f={f}
               dev={dev ? { floors: dev.floors, sf: dev.sf, use: dev.use, progress: (game.month - dev.startM) / Math.max(1, dev.deliverM - dev.startM) } : null}
@@ -623,13 +628,16 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
   if (bench !== "todo") {
     return (
       <div className="pf-card pf-next pf-next-bench">
-        <button type="button" className="pf-link" onClick={() => onBench("todo")}>‹ To do{urgent > 0 ? ` (${urgent})` : ""}</button>
+        <button type="button" className={"pf-link pf-todo-back" + (urgent > 0 ? " pf-todo-urgent" : "")} onClick={() => onBench("todo")}
+          title={f.moves.length ? `${f.moves.length} thing${f.moves.length === 1 ? "" : "s"} to do here${urgent ? `, ${urgent} this month` : ""}` : "Nothing here needs you this month"}>
+          ‹ To do{f.moves.length > 0 && <span className={"pf-count" + (urgent > 0 ? "" : " pf-count-calm")}>{f.moves.length}</span>}
+        </button>
         <div className="pf-h pf-bench-h">{BENCH_Q[bench]}{bench !== "history" && bench !== "site" && <span className="pf-h-note">levers</span>}</div>
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
           : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"
           ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} onSite={siteFits(f.rec) ? () => onBench("site", "assemble") : undefined} />
-          : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} />}
+          : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} onBench={onBench} />}
       </div>
     );
   }

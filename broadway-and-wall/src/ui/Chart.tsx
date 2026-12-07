@@ -255,7 +255,11 @@ export function LineChart({
 export interface BarGroup { label: string; bars: { v: number; color: string }[] }
 
 /** Grouped bars around a real zero line — for flows, which can go negative. */
-export function BarChart({ groups, height = 120, yFmt = fmtNum }: { groups: BarGroup[]; height?: number; yFmt?: (v: number) => string }) {
+export function BarChart({ groups, height = 120, yFmt = fmtNum, onPick, picked, pickTitle }: {
+  groups: BarGroup[]; height?: number; yFmt?: (v: number) => string;
+  /** a group is a door: click picks it (hover only lights it) */
+  onPick?: (gi: number) => void; picked?: number; pickTitle?: (gi: number) => string;
+}) {
   const [wrapRef, W] = useWidth();
   if (!groups.length) return <div className="hint">Nothing to show yet.</div>;
   const PAD_L = 52, PAD_R = 8, PAD_T = 8, PAD_B = 20;
@@ -310,7 +314,13 @@ export function BarChart({ groups, height = 120, yFmt = fmtNum }: { groups: BarG
               />
             );
           })}
-          <text x={PAD_L + gw * gi + gw / 2} y={height - 4} fontSize={10} fill="#8b8370" textAnchor="middle">{g.label}</text>
+          <text x={PAD_L + gw * gi + gw / 2} y={height - 4} fontSize={10} fill={picked === gi ? "var(--ink)" : "#8b8370"} fontWeight={picked === gi ? 700 : undefined} textAnchor="middle">{g.label}</text>
+          {onPick && (
+            <rect className={"chart-pick" + (picked === gi ? " on" : "")} x={PAD_L + gw * gi} y={PAD_T} width={gw} height={height - PAD_T}
+              onClick={(e) => { e.stopPropagation(); onPick(gi); }}>
+              {pickTitle && <title>{pickTitle(gi)}</title>}
+            </rect>
+          )}
         </g>
       ))}
     </svg>

@@ -884,6 +884,8 @@
 
 /* THE STAGE DRAWN BY A BENCH (Stage.tsx): Value, NOI and Debt draw their own picture here */
 .pf-stage-slot { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pf-stage-keep { display: contents; }
+.pf-stage-keep.pf-stage-hid { display: none; }
 .pf-staged { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 2px 6px 6px; }
 .pf-staged .pf-stage-bar { margin-bottom: 2px; }
 .pf-staged .pf-ask-top b { font-size: 22px; }
@@ -899,3 +901,33 @@
 .pf-stage-fig em { display: block; font-style: normal; font-size: 11.5px; color: var(--ink-dim); margin-top: 2px; }
 .pf-stage-fig.bad b { color: var(--danger); }
 .pf-stage-sub { font-size: 12.5px; font-weight: 600; margin-top: 4px; }
+
+/* STAGE FIGURES ARE DOORS (ui-revamp/UI_IMPROVEMENTS_PLAN.md §6) */
+.pf-stage-door { font: inherit; text-align: left; color: inherit; cursor: pointer; position: relative; }
+.pf-stage-door:hover { border-color: var(--gold); }
+.pf-stage-door.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.pf-door-verb { display: block; font-style: normal; font-size: 11px; color: var(--gold); margin-top: 3px; opacity: 0.75; }
+.pf-stage-door:hover .pf-door-verb, .pf-stage-door.on .pf-door-verb { opacity: 1; }
+.chart-pick { fill: transparent; cursor: pointer; }
+.chart-pick:hover { fill: rgba(146,110,40,0.10); }
+.chart-pick.on { fill: rgba(47,122,114,0.12); }
+.pf-ending { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--pf-line); border-radius: var(--r-md); background: var(--pf-card); }
+.pf-ending-h { font-size: 11.5px; color: var(--ink-dim); margin-bottom: 4px; }
+.pf-ending-t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.pf-ending-t td { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--pf-line); }
+.pf-ending-t td.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+.pf-count-calm { background: transparent; color: var(--ink-dim); border: 1px solid var(--pf-line); }
+.pf-todo-back .pf-count { margin-left: 6px; }
+
+/* BUY FILE: what the deal leaves you (§6) */
+.pf-buy-after { margin-top: 10px; font-size: 12px; }
+.pf-buy-after-h { display: flex; justify-content: space-between; color: var(--ink-dim); font-size: 11.5px; margin-bottom: 4px; }
+.pf-buy-after-row { display: grid; grid-template-columns: 78px minmax(60px, 1fr) auto; gap: 2px 10px; align-items: center; padding: 3px 0; }
+.pf-buy-after-row em { grid-column: 2 / -1; font-style: normal; color: var(--ink-dim); font-size: 11px; }
+.pf-buy-after-k { color: var(--ink-dim); }
+.pf-buy-after-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--pf-line); gap: 1px; }
+.pf-buy-after-bar .ac-cash, .pf-buy-after-key .ac-cash { background: var(--ink-dim); }
+.pf-buy-after-bar .ac-line, .pf-buy-after-key .ac-line { background: var(--gold); }
+.pf-buy-after-bar .ac-left, .pf-buy-after-key .ac-left { background: var(--teal); }
+.pf-buy-after-key { margin-left: 8px; font-size: 10.5px; }
+.pf-buy-after-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }

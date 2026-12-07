@@ -51,7 +51,7 @@ import { coldOnDeed, coldRefuseMsg, holderOf } from "@/engine/owners";
 import { assemblagePressure, buyQuote } from "@/engine/actions";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
-import { spendable } from "@/engine/credit";
+import { spendable, locDrawFor } from "@/engine/credit";
 import { cashToClose } from "@/ui/afford";
 import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
@@ -505,6 +505,39 @@ function Readout({ game, parcels, rec, built, px, ip, stab, mktCap }: {
         </div>
         <div className="pf-buy-cash-k"><span>{ctc.loan !== null ? <>{usd(levered)} with a loan</> : "no lender quotes"}</span><span>{usd(outright)} all cash</span></div>
       </div>
+      <AfterClose game={game} parcels={parcels} ways={[...(ctc.loan !== null ? [{ k: "With a loan", need: levered }] : []), { k: "All cash", need: outright }]} />
+    </div>
+  );
+}
+
+/**
+ * WHAT THE DEAL LEAVES YOU (UI_IMPROVEMENTS_PLAN §6, the counterpart of the
+ * sale file's cash-to-you): the cheque split as the close would split it
+ * (locDrawFor: cash first, then the line), and what is left of each after.
+ */
+function AfterClose({ game, parcels, ways }: { game: GameState; parcels: ParcelTable; ways: { k: string; need: number }[] }) {
+  const sp = spendable(game, parcels);
+  const cap = Math.max(1, sp.total);
+  return (
+    <div className="pf-buy-after" aria-label="After closing">
+      <div className="pf-buy-after-h"><span>After closing <span className="pf-buy-after-key"><i className="ac-cash" />paid from cash <i className="ac-line" />drawn on the line <i className="ac-left" />cash left</span></span><span className="pf-dim">cash {usd(sp.cash)} · line free {usd(sp.line)}</span></div>
+      {ways.map((w) => {
+        const d = locDrawFor(game, parcels, w.need);
+        const left = sp.cash - d.cash;
+        const pct = (v: number) => `${((Math.max(0, v) / cap) * 100).toFixed(1)}%`;
+        return (
+          <div key={w.k} className="pf-buy-after-row" title={`${w.k}: ${usd(d.cash)} from cash${d.draw > 0 ? `, ${usd(d.draw)} drawn on the line at ${d.rate.toFixed(2)}%` : ""}${d.short > 0 ? `, ${usd(d.short)} short` : ""}.`}>
+            <span className="pf-buy-after-k">{w.k}</span>
+            <span className="pf-buy-after-bar" aria-hidden>
+              <i className="ac-cash" style={{ width: pct(d.cash) }} />
+              <i className="ac-line" style={{ width: pct(d.draw) }} />
+              <i className="ac-left" style={{ width: pct(left) }} />
+            </span>
+            <b className={"pf-mono" + (d.short > 0 ? " pf-bad" : "")}>{d.short > 0 ? `${usd(d.short)} short` : `${usd(left)} cash left`}</b>
+            <em>{d.draw > 0 ? `${usd(d.draw)} on the line` : "line untouched"}</em>
+          </div>
+        );
+      })}
     </div>
   );
 }

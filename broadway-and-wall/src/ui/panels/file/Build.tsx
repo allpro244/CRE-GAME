@@ -8,7 +8,9 @@
  * its uses' map colours. Drag its roof to go taller, its side to go wider; it
  * stays inside the outline. Beside it, on the same floor scale, is the profit
  * at every height: read across from a floor to what stopping there makes.
- * Point at a bar to try that height; click it to keep it.
+ * Point at a bar to read that height (nothing moves); click it to take it.
+ * The height changes only on a click or a drag (owner, 2026-12-07: passing the
+ * mouse over the chart on the way to something else kept moving the building).
  *
  * The card beside the stage holds the rest of the scheme as levers (use,
  * quality, loan, look, tenants and partners, the pro forma) under the verdict,
@@ -248,8 +250,8 @@ export function BuildStage({ game, parcels, bbl }: { game: GameState; parcels: P
               const on = r.floors === d.floors, x0 = Math.min(zero, px(r.profit)), w = Math.max(1, Math.abs(px(r.profit) - zero));
               return (
                 <g key={r.floors} className={"pf-st-bar" + (on ? " on" : "") + (hover === r.floors ? " hot" : "")}
-                  onPointerEnter={() => { if (drag) return; setHover(r.floors); st.tryOut({ floors: r.floors, cov: coverFor(rec, use, r.floors) }); }}
-                  onPointerLeave={() => { if (drag) return; setHover(null); st.tryOut(null); }}
+                  onPointerEnter={() => { if (!drag) setHover(r.floors); }}
+                  onPointerLeave={() => { if (!drag) setHover(null); }}
                   onClick={() => { setHover(null); st.set({ floors: r.floors, cov: coverFor(rec, use, r.floors) }); }}>
                   <rect x={PX0 - 4} y={y(r.floors) - per / 2 - 1} width={PX1 - PX0 + 8} height={Math.max(per, 6)} className="pf-st-hit" />
                   <rect x={x0} y={y(r.floors) - barH / 2} width={w} height={barH} rx={Math.min(2, barH / 2)} className={(r.profit >= 0 ? "pf-st-pos" : "pf-st-neg") + (r.short > 0 ? " pf-st-short" : "")} />
@@ -274,9 +276,9 @@ export function BuildStage({ game, parcels, bbl }: { game: GameState; parcels: P
         )}
       </svg>
       <div className="pf-studio-read">
-        {hv ? <>At <b>{hv.floors} floors</b>: profit <b className={hv.profit < 0 ? "pf-bad" : "pf-good"}>{hv.profit < 0 ? "−" : ""}{usd(Math.abs(hv.profit))}</b> · {hv.hurdle.toFixed(2)}× the hurdle · your cheque <b>{usd(hv.need)}</b>{hv.short > 0 ? <> · <b className="pf-bad">short {usd(hv.short)}</b></> : " · you can pay it"} · click to keep</>
+        {hv ? <>At <b>{hv.floors} floors</b>: profit <b className={hv.profit < 0 ? "pf-bad" : "pf-good"}>{hv.profit < 0 ? "−" : ""}{usd(Math.abs(hv.profit))}</b> · {hv.hurdle.toFixed(2)}× the hurdle · your cheque <b>{usd(hv.need)}</b>{hv.short > 0 ? <> · <b className="pf-bad">short {usd(hv.short)}</b></> : " · you can pay it"} · click to take it</>
           : prod ? <>A product on its own site plan. Pick a street building to shape it.</>
-          : <>Drag the roof or the side. Point at a bar to try that height.{st.trying ? " (trying)" : ""}</>}
+          : <>Drag the roof or the side, or click a bar to take that height.{st.trying ? " (trying)" : ""}</>}
       </div>
       <div className="pf-legend">
         {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}

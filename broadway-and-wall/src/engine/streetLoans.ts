@@ -122,21 +122,40 @@ function holderExposure(s: GameState, lender: string, holderId: string, from: nu
   return exposure;
 }
 
+/**
+ * What every desk has lent this holder on the street register, by desk: one
+ * walk for a shop that asks each desk's room for the same holder while the
+ * register stands still. Each desk's sum starts at 0 and adds in the
+ * register's order, the same arithmetic, to the bit, as holderExposure from 0
+ * (SPEED 2026-12-07: maturityReviews and rollBalloon walked the whole
+ * register once per quote).
+ */
+function holderExposures(s: GameState, holderId: string): Map<string, number> {
+  const out = new Map<string, number>();
+  const L = s.streetLoans;
+  if (L) for (const k in L) {
+    const x = L[k];
+    if (x.holderId === holderId) out.set(x.lender, (out.get(x.lender) ?? 0) + x.balance * (x.share ?? 1));
+  }
+  return out;
+}
+
 /** The room a desk has for one more loan to this holder: the lesser of its single-name and capital limits. */
-function roomOf(s: GameState, lender: string, holderId: string, replacing = 0): number {
+function roomOf(s: GameState, lender: string, holderId: string, replacing = 0, held?: Map<string, number>): number {
   const l = (s.lenders ?? []).find((x) => x.name === lender);
   if (!l || l.failedM !== undefined) return 0;
   const book = Math.max(0, l.book) - replacing;
-  const exposure = holderExposure(s, lender, holderId, -replacing);
+  // (`held` only stands in for a sum from 0: with `replacing` the walk starts at -replacing)
+  const exposure = held && replacing === 0 ? held.get(lender) ?? 0 : holderExposure(s, lender, holderId, -replacing);
   const nameRoom = nameLimit(l, book) - exposure;
   return Math.min(nameRoom, l.capital / Math.max(0.01, targetCapital(l.name)) - book);
 }
 
-export function deskHasRoom(s: GameState, lender: string, holderId: string, amount: number, extra: Map<string, number>, replacing = 0): boolean {
+export function deskHasRoom(s: GameState, lender: string, holderId: string, amount: number, extra: Map<string, number>, replacing = 0, held?: Map<string, number>): boolean {
   const l = (s.lenders ?? []).find((x) => x.name === lender);
   if (!l || l.failedM !== undefined) return false;
   const book = Math.max(0, l.book) + (extra.get(lender) ?? 0) - replacing;
-  const exposure = holderExposure(s, lender, holderId, 0) - replacing;
+  const exposure = (held ? held.get(lender) ?? 0 : holderExposure(s, lender, holderId, 0)) - replacing;
   const nameRoom = nameLimit(l, book) - exposure;
   const capRoom = l.capital / Math.max(0.01, targetCapital(l.name)) - book;
   return Math.min(nameRoom, capRoom) >= amount;
@@ -151,7 +170,8 @@ function writeLoan(
   // the one shop (rivalDebt.ts shopLoan): every open sheet, each desk's room
   // for this owner read for the record of the contest; the owner's choice
   // below is its own
-  const qs = shopLoan(s, { value: d.v, noiYr: d.noi, amount, klass: d.klass, condition: d.condition, room: (lender) => roomOf(s, lender, d.h.id) }).offers;
+  let held: Map<string, number> | undefined;
+  const qs = shopLoan(s, { value: d.v, noiYr: d.noi, amount, klass: d.klass, condition: d.condition, room: (lender) => roomOf(s, lender, d.h.id, 0, held ??= holderExposures(s, d.h.id)) }).offers;
   if (!qs.length) return null;
   // the cheapest that will write the amount (and has room for it)
   let q = qs.find((c) => c.principal >= amount * 0.98 && (!pick || pick(c)))
@@ -762,7 +782,8 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
     // counts the loan it would be replacing)
     const none = new Map<string, number>();
     const all = shopLoan(s, { value: x.value, noiYr: x.noiYr, amount: x.balance, klass: x.klass }).offers;
-    const qs = all.filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0));
+    let held: Map<string, number> | undefined;
+    const qs = all.filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0, held ??= holderExposures(s, x.holderId)));
     // ...and if no desk in town can carry the whole balance, the cheapest
     // that will write it leads a syndicate and keeps what its room allows
     // (CityLoan.share): the rest is sold to banks out of town.
@@ -1011,8 +1032,9 @@ export function maturityReviews(s: GameState, parcels: ParcelTable): { review: S
     if (x.leadM !== undefined && x.leadM >= x.originM) continue;
     x.leadM = s.month;
     if (s.listings.some((l) => l.bbl === bbl) || s.holdings[bbl]) continue;
+    let held: Map<string, number> | undefined;
     const takeout = deskQuotes(s, x.value, x.noiYr, { klass: x.klass })
-      .filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0))
+      .filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0, held ??= holderExposures(s, x.holderId)))
       .reduce((a, q) => Math.max(a, q.principal), 0);
     const gap = Math.round(x.balance - takeout);
     if (gap <= 0) { delete x.gap; out.review.add(bbl); continue; }

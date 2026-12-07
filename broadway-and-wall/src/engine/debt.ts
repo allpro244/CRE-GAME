@@ -1126,6 +1126,12 @@ function lossCurve(product: LoanProduct, v: { sigma: number; mu: number }, kOver
   };
 }
 
+/** The town's average going-in cap rate: the classes' sum, in their order, over their count (Object.values' sum, without the copies). */
+function capAvgOf(caps: Record<string, number>): number {
+  let sum = 0, n = 0;
+  for (const k in caps) { sum += caps[k]; n++; }
+  return sum / Math.max(1, n);
+}
 /** The desk's inputs for one loan: its view of the asset, the coverage barrier, the balance left at the balloon. */
 /** What the loss model may be told about one building: its own income yield (NOI ÷ value) and the coupon the loan is underwritten at. */
 export interface LossAt { yieldPct?: number; ratePct?: number }
@@ -1137,7 +1143,7 @@ function lossInputs(s: GameState, product: LoanProduct, klass?: string, at: Loss
   const k = product.termM <= product.ioM ? coupon / 100 : (12 * monthlyPayment(1, coupon, product.amortYears));
   // The class's going-in cap rate today; with no class named, the town's average.
   const caps = (s.econ.capRate ?? CAP_BASE) as Record<string, number>;
-  const capPct = at.yieldPct ?? (klass && caps[klass] ? caps[klass] : Object.values(caps).reduce((a, b) => a + b, 0) / Math.max(1, Object.values(caps).length));
+  const capPct = at.yieldPct ?? (klass && caps[klass] ? caps[klass] : capAvgOf(caps));
   const kOverY = land ? Infinity : k / Math.max(0.01, capPct / 100);
   return { v, left, kOverY, k };
 }
@@ -1260,8 +1266,9 @@ export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, 
   const budget = (refEl / exp) * appetite;
   const key = DA_KEY;
   key[0] = product.termM; key[1] = attach; key[2] = budget; key[3] = v.sigma; key[4] = v.mu; key[5] = kOverY; key[6] = left;
-  const hit = deskAdvanceMemo.get(key);
-  if (hit !== undefined) return hit;
+  // (a caller with `enough` nearly always stops in a few steps, and a
+  // remembered answer is rare for one: it does not look)
+  if (!enough) { const hit = deskAdvanceMemo.get(key); if (hit !== undefined) return hit; }
   const loss = lossCurve(product, v, kOverY, left);
   const lo0 = attach > 0 ? loss(attach) : 0;
   // trancheEl, with its inputs computed once
@@ -1302,7 +1309,7 @@ function deskRefEl(s: GameState, product: LoanProduct, klass: string | undefined
   const land = lossClassOf(product) === "land";
   const coupon = s.econ.indexRate + costFloor(deskPxOf(s, product.lender), "income");
   const caps = (s.econ.capRate ?? CAP_BASE) as Record<string, number>;
-  const capPct = klass && caps[klass] ? caps[klass] : Object.values(caps).reduce((a, b) => a + b, 0) / Math.max(1, Object.values(caps).length);
+  const capPct = klass && caps[klass] ? caps[klass] : capAvgOf(caps);
   const mu = Math.log(1 + (s.econ.nat?.inflExp ?? 0.02));
   const key = REF_KEY;
   key[0] = product.termM; key[1] = product.ioM; key[2] = product.amortYears; key[3] = land; key[4] = attach;
@@ -1433,8 +1440,7 @@ const streetQuoteMemo = new NumMemo<Quote>();
 function streetTownKey(s: GameState): unknown[] {
   const e = s.econ;
   const caps = (e.capRate ?? CAP_BASE) as Record<string, number>;
-  const vals = Object.values(caps);
-  const capAvg = vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
+  const capAvg = capAvgOf(caps);
   return [e.indexRate, shortIndexOf(e), e.nat?.inflExp, capAvg, e.nat?.creditNat, e.creditIdx, underwritingStandards(s), s.loanScale];
 }
 function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number, stab: StabView | undefined, town: unknown[]): Quote {

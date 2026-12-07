@@ -1,6 +1,6 @@
 import { marketAppraisal } from "@/engine/value";
 import { demandNow } from "@/engine/demand";
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/engine/types";
 import { walt } from "@/engine/leasing";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -19,6 +19,7 @@ import { usd, sf, pct } from "@/ui/format";
 import { BrokerCalls, liveBrokerCalls } from "@/ui/panels/broker";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { cashToClose } from "@/ui/afford";
+import { readMemo } from "@/ui/panels/PropertyOverview";
 import { buyQuote } from "@/engine/actions";
 import { districtLabel } from "@/engine/mix";
 import { SiteFinder } from "@/ui/panels/SiteFinder";
@@ -935,8 +936,8 @@ function reasonText(r: string): string {
 type Mine = { bbl: string; ask: number; mine: true; distress: boolean; reason: undefined; sale: NonNullable<Holding["sale"]> };
 type Li = GameState["listings"][number] | Mine;
 type Reach = "any" | "loan" | "cash";
-interface Filters { only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number; forced: boolean }
-const NO_FILTERS: Filters = { only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, forced: false };
+interface Filters { watched: boolean; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number; forced: boolean }
+const NO_FILTERS: Filters = { watched: false, only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, forced: false };
 const FILTER_KEY = "bw.market.filters";
 const ROW_H = 30;
 // KEPT ACROSS SESSIONS (owner's decision, UI_IMPROVEMENTS_PLAN): a per-player
@@ -1006,6 +1007,9 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
   // ONLY THE ROWS IN VIEW ARE DRAWN (rule 8): every row is ROW_H tall, so the
   // scroll offset says which ones show; padding rows keep the scrollbar honest.
   const [top, setTop] = useState(0);
+  const [hover, setHover] = useState<string | null>(null);
+  const [cmp, setCmp] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewH, setViewH] = useState(700);
   // WHAT YOU CAN CLOSE WITH: the lenders' own quotes (ui/afford.ts), read only while the filter is on
   const reach = useMemo(() => {
@@ -1025,7 +1029,8 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
   const counts: Record<string, number> = {};
   for (const r of rows) counts[r.rec.class] = (counts[r.rec.class] ?? 0) + 1;
   const shown = rows.filter((r) =>
-    (F.only === "all" || r.rec.class === F.only)
+    (!F.watched || !!game.watch?.includes(r.li.bbl))
+    && (F.only === "all" || r.rec.class === F.only)
     && (!reach || reach.m.get(r.li.bbl) === true)
     && (F.lo === null || r.li.ask >= F.lo) && (F.hi === null || r.li.ask <= F.hi)
     && (F.cap <= 0 || (r.built && r.cap * 100 >= F.cap))
@@ -1045,11 +1050,27 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
   const from = Math.max(0, Math.floor(top / ROW_H) - 8);
   const to = Math.min(shown.length, from + Math.ceil(viewH / ROW_H) + 16);
   const pad = from * ROW_H, padEnd = (shown.length - to) * ROW_H;
-  const filtered = F.only !== "all" || F.reach !== "any" || F.lo !== null || F.hi !== null || F.cap > 0 || !!F.hood || F.sfMin > 0 || F.forced;
+  const watchedOn = rows.filter((r) => !r.yours && game.watch?.includes(r.li.bbl));
+  // CLICK A DOT, FIND ITS ROW: scroll the tape to it and light it
+  const pick = (bbl: string) => {
+    const i = shown.findIndex((r) => r.li.bbl === bbl);
+    if (i >= 0 && scrollRef.current) scrollRef.current.scrollTop = Math.max(0, i * ROW_H - 3 * ROW_H);
+    setHover(bbl);
+  };
+  const filtered = F.watched || F.only !== "all" || F.reach !== "any" || F.lo !== null || F.hi !== null || F.cap > 0 || !!F.hood || F.sfMin > 0 || F.forced;
   const opts: [string, string][] = [["all", "All"], ["office", "Office"], ["retail", "Retail"], ["multifamily", "Apartments"], ["industrial", "Industrial"], ["mixed", "Mixed use"], ["land", "Land"]];
   return (
     <>
+      <div className="mkt-head">
       <div className="mkt-filters">
+        <div className="mkt-chips" role="group" aria-label="Shortlist">
+          <button type="button" className={"mkt-chip" + (F.watched ? " on" : "")} aria-pressed={F.watched} onClick={() => setF({ watched: !F.watched })}
+            title="Only the buildings you have starred">★ Shortlist <span className="mono">{watchedOn.length}</span></button>
+          {watchedOn.length >= 2 && (
+            <button type="button" className={"mkt-chip mkt-cmp-btn" + (cmp ? " on" : "")} aria-pressed={cmp} onClick={() => setCmp(!cmp)}
+              title="Lay the starred buildings side by side">Compare {Math.min(3, watchedOn.length)}</button>
+          )}
+        </div>
         <div className="mkt-chips" role="group" aria-label="Type">
           {opts.filter(([k]) => k === "all" || counts[k]).map(([k, label]) => (
             <button key={k} type="button" className={"mkt-chip" + (F.only === k ? " on" : "")} aria-pressed={F.only === k} onClick={() => setF({ only: k })}>
@@ -1093,7 +1114,10 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
           {filtered && <button type="button" className="pf-link mkt-clear" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>Clear</button>}
         </span>
       </div>
-      <div className="mkt-scroll" ref={(el) => { if (el && el.clientHeight && el.clientHeight !== viewH) setViewH(el.clientHeight); }}
+      <MiniMap parcels={parcels} shown={shown} hover={hover} onHover={setHover} onPick={pick} />
+      </div>
+      {cmp && watchedOn.length >= 2 && <Compare game={game} parcels={parcels} rows={watchedOn.slice(0, 3)} go={go} close={() => setCmp(false)} />}
+      <div className="mkt-scroll" ref={(el) => { scrollRef.current = el; if (el && el.clientHeight && el.clientHeight !== viewH) setViewH(el.clientHeight); }}
         onScroll={(e) => setTop((e.target as HTMLElement).scrollTop)}>
         <table className="tbl mkt-tape">
           <thead>
@@ -1111,7 +1135,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
           </thead>
           <tbody>
             {pad > 0 && <tr className="mkt-pad" aria-hidden style={{ height: pad }} />}
-            {shown.slice(from, to).map((r) => <TapeRow key={r.li.bbl} r={r} game={game} parcels={parcels} go={go} />)}
+            {shown.slice(from, to).map((r) => <TapeRow key={r.li.bbl} r={r} game={game} parcels={parcels} go={go} onHover={setHover} lit={hover === r.li.bbl} />)}
             {padEnd > 0 && <tr className="mkt-pad" aria-hidden style={{ height: padEnd }} />}
             {shown.length === 0 && <tr><td colSpan={MARKET_COLS.length} className="dim mkt-none">None match{filtered ? " · " : ""}{filtered && <button type="button" className="pf-link" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>clear the filters</button>}</td></tr>}
           </tbody>
@@ -1125,20 +1149,30 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
 type TapeRead = ReturnType<typeof readTape>[number];
 /** One line of the tape. Memoised on its read and the month, so a filter that
  *  keeps a row on screen does not draw it again. */
-const TapeRow = memo(function TapeRow({ r, game, parcels, go }: { r: TapeRead; game: GameState; parcels: ParcelTable; go: (bbl: string) => void }) {
+const TapeRow = memo(function TapeRow({ r, game, parcels, go, onHover, lit }: { r: TapeRead; game: GameState; parcels: ParcelTable; go: (bbl: string) => void; onHover: (bbl: string | null) => void; lit: boolean }) {
         const { li, rec, built, ip, noi, goingIn, yours } = r;
         const h = yours ? game.holdings[li.bbl] : null;
         const held = r.held;
         const notToYou = !!held && held.cold;
         return (
-          <tr key={li.bbl} onClick={() => go(li.bbl)}
+          <tr key={li.bbl} onClick={() => go(li.bbl)} data-bbl={li.bbl}
+              onMouseEnter={() => onHover(li.bbl)} onMouseLeave={() => onHover(null)}
               onKeyDown={(e) => { if (e.key === "Enter") go(li.bbl); }}
               tabIndex={0}
               title={notToYou
                 ? `${rec.address} · ${held!.name} will not sell to you`
                 : `${rec.address}${li.reason && !FORCED_REASONS.has(li.reason) ? ` · ${reasonText(li.reason)}` : ""} · open the property file`}
-              className={yours ? "row-mine" : notToYou ? "row-cold" : undefined}>
+              className={(yours ? "row-mine" : notToYou ? "row-cold" : "") + (lit ? " mkt-lit" : "") || undefined}>
               <td>
+                {!yours && (() => {
+                  const on = !!game.watch?.includes(li.bbl);
+                  return (
+                    <button type="button" className={"mkt-star" + (on ? " on" : "")} aria-pressed={on}
+                      title={on ? "On your shortlist · click to drop" : "Add to your shortlist (watch)"}
+                      onClick={(e) => { e.stopPropagation(); useStore.getState().toggleWatch(li.bbl); }}
+                      onKeyDown={(e) => e.stopPropagation()}>{on ? "★" : "☆"}</button>
+                  );
+                })()}
                 {"earlyUntilM" in li && li.earlyUntilM !== undefined && game.month < li.earlyUntilM && (
                   <span className="chip chip-distress" style={{ marginRight: 6 }}
                     title={`Off-market from ${li.quietFrom ?? game.brokerRel?.[li.via ?? ""]?.name ?? "a house broker"} · exclusive ${li.earlyUntilM - game.month} more month${li.earlyUntilM - game.month === 1 ? "" : "s"}`}>
@@ -1169,7 +1203,7 @@ const TapeRow = memo(function TapeRow({ r, game, parcels, go }: { r: TapeRead; g
                   </span>
                 )}
                 {yours && <span className="chip" style={{ marginRight: 6 }}>YOURS</span>}
-                {!yours && game.watch?.includes(li.bbl) && <span className="chip chip-watch" style={{ marginRight: 6 }} title="Watchlist">★</span>}
+                
                 {!yours && buyBoxSet(game.buyBox) && inBuyBox(game, parcels, li.bbl, li.ask) && (
                   <span className="chip chip-pencils" style={{ marginRight: 6 }} title="Matches your buy box">IN YOUR BOX</span>
                 )}
@@ -1293,4 +1327,117 @@ const TapeRow = memo(function TapeRow({ r, game, parcels, go }: { r: TapeRead; g
               })()}
             </tr>
         );
-}, (a, b) => a.r === b.r && a.game === b.game);
+}, (a, b) => a.r === b.r && a.game === b.game && a.lit === b.lit);
+
+/**
+ * WHERE THE TAPE IS (UI_IMPROVEMENTS_PLAN §1c). Every parcel as a faint dot,
+ * the listings the filters keep in teal, the row under the cursor in gold.
+ * Hover only lights; a click on a dot scrolls the tape to its row (rule 5).
+ */
+const MAP_W = 220, MAP_H = 124;
+function MiniMap({ parcels, shown, hover, onHover, onPick }: {
+  parcels: ParcelTable; shown: TapeRead[]; hover: string | null; onHover: (b: string | null) => void; onPick: (b: string) => void;
+}) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  // the town's extent and its faint ground, once per parcel table
+  const base = useMemo(() => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const all = Object.values(parcels);
+    for (const r of all) { const [x, y] = r.centroid; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const pad = 6, k = Math.min((MAP_W - 2 * pad) / Math.max(1e-9, x1 - x0), (MAP_H - 2 * pad) / Math.max(1e-9, y1 - y0));
+    const ox = (MAP_W - k * (x1 - x0)) / 2, oy = (MAP_H - k * (y1 - y0)) / 2;
+    // north up: screen y runs the other way to latitude
+    const at = (c: [number, number]): [number, number] => [ox + (c[0] - x0) * k, MAP_H - (oy + (c[1] - y0) * k)];
+    return { at, pts: all.map((r) => at(r.centroid)) };
+  }, [parcels]);
+  const dots = useMemo(() => shown.map((r) => ({ bbl: r.li.bbl, p: base.at(r.rec.centroid) })), [shown, base]);
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = MAP_W * dpr; c.height = MAP_H * dpr;
+    const g = c.getContext("2d"); if (!g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const css = getComputedStyle(c);
+    const ink = css.getPropertyValue("--ink-dim").trim() || "#888";
+    const teal = css.getPropertyValue("--teal").trim() || "#2f7a72";
+    const gold = css.getPropertyValue("--gold").trim() || "#b8892c";
+    g.clearRect(0, 0, MAP_W, MAP_H);
+    g.globalAlpha = 0.22; g.fillStyle = ink;
+    for (const [x, y] of base.pts) g.fillRect(x - 0.5, y - 0.5, 1, 1);
+    g.globalAlpha = 0.9; g.fillStyle = teal;
+    for (const d of dots) { g.beginPath(); g.arc(d.p[0], d.p[1], 2, 0, Math.PI * 2); g.fill(); }
+    const h = hover ? dots.find((d) => d.bbl === hover) : null;
+    if (h) {
+      g.globalAlpha = 1; g.fillStyle = gold; g.strokeStyle = css.getPropertyValue("--surface-1").trim() || "#fff"; g.lineWidth = 2;
+      g.beginPath(); g.arc(h.p[0], h.p[1], 5, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+  }, [base, dots, hover]);
+  const near = (e: React.MouseEvent) => {
+    const b = (e.target as HTMLElement).getBoundingClientRect();
+    const x = e.clientX - b.left, y = e.clientY - b.top;
+    let best: string | null = null, bd = 64;
+    for (const d of dots) { const q = (d.p[0] - x) ** 2 + (d.p[1] - y) ** 2; if (q < bd) { bd = q; best = d.bbl; } }
+    return best;
+  };
+  return (
+    <canvas ref={ref} className="mkt-map" style={{ width: MAP_W, height: MAP_H }} role="img"
+      aria-label={`Map of the ${shown.length} listings shown`}
+      title="Where they are · click a dot to find its row"
+      onMouseMove={(e) => onHover(near(e))} onMouseLeave={() => onHover(null)}
+      onClick={(e) => { const b = near(e); if (b) onPick(b); }} />
+  );
+}
+
+/**
+ * SIDE BY SIDE (§1c). Two or three starred buildings in columns, the better
+ * figure in each row marked. Every number is the memo's own (readMemo) or the
+ * lenders' (cashToClose), the same ones the buy file shows.
+ */
+function Compare({ game, parcels, rows, go, close }: { game: GameState; parcels: ParcelTable; rows: TapeRead[]; go: (b: string) => void; close: () => void }) {
+  const cols = useMemo(() => rows.map((r) => {
+    const m = readMemo(game, parcels, r.rec, r.li.bbl);
+    const c = cashToClose(game, parcels, r.li.bbl, r.li.ask);
+    return { r, m, c };
+  }), [rows, game, parcels]);
+  type Line = { k: string; v: (x: typeof cols[number]) => number | null; f: (n: number) => string; best: 1 | -1 | 0; title?: string };
+  const lines: Line[] = [
+    { k: "Ask", v: (x) => x.r.li.ask, f: usd, best: -1 },
+    { k: "Cap at ask", v: (x) => (x.r.built && x.r.li.ask > 0 ? x.m.noi / x.r.li.ask : null), f: (n) => `${(n * 100).toFixed(2)}%`, best: 1, title: "In-place NOI over the ask" },
+    { k: "NOI / yr", v: (x) => (x.r.built ? x.m.noi : null), f: usd, best: 1 },
+    { k: "Occupancy", v: (x) => (x.r.built ? x.m.occ : null), f: (n) => `${Math.round(n * 100)}%`, best: 1 },
+    { k: "WALT", v: (x) => x.m.waltYrs, f: (n) => `${n.toFixed(1)} y`, best: 1, title: "Weighted average lease term left" },
+    { k: "Rent vs market", v: (x) => (x.m.inPlaceRent !== null && x.m.marketOnLet ? x.m.inPlaceRent / x.m.marketOnLet - 1 : null), f: (n) => `${n >= 0 ? "+" : "−"}${Math.abs(Math.round(n * 100))}%`, best: 0, title: "In-place rent against the market on the same feet: below market is room to grow, above is rent at risk" },
+    { k: "Cash to close", v: (x) => x.c.loan ?? x.c.cash, f: usd, best: -1, title: "The least equity any lender's quote needs, or all cash" },
+    { k: "Location", v: (x) => (x.r.sp ? x.r.sp.score : null), f: (n) => `${Math.round(n)}`, best: 1, title: "The location score on the tape" },
+  ];
+  return (
+    <section className="mkt-cmp" aria-label="Compare the shortlist">
+      <div className="mkt-cmp-grid" style={{ gridTemplateColumns: `140px repeat(${cols.length}, minmax(0, 1fr))` }}>
+        <div className="mkt-cmp-corner"><button type="button" className="pf-link" onClick={close}>Close</button></div>
+        {cols.map((x) => (
+          <div key={x.r.li.bbl} className="mkt-cmp-h">
+            <b title={x.r.rec.address}>{x.r.rec.address}</b>
+            <span className="dim">{useLabel(x.r.rec)} · {x.r.hood}</span>
+          </div>
+        ))}
+        {lines.map((l) => {
+          const vals = cols.map(l.v);
+          const ok = vals.filter((v): v is number => v !== null);
+          // the better figure is marked only where the buildings differ
+          const b0 = l.best && ok.length > 1 ? (l.best > 0 ? Math.max(...ok) : Math.min(...ok)) : null;
+          const best = b0 !== null && ok.some((v) => l.f(v) !== l.f(b0)) && ok.filter((v) => l.f(v) === l.f(b0)).length === 1 ? b0 : null;
+          return [
+            <div key={l.k} className="mkt-cmp-k" title={l.title}>{l.k}</div>,
+            ...vals.map((v, i) => (
+              <div key={l.k + i} className={"mkt-cmp-v mono" + (best !== null && v === best ? " best" : "")}>{v === null ? "—" : l.f(v)}</div>
+            )),
+          ];
+        })}
+        <div />
+        {cols.map((x) => (
+          <div key={"go" + x.r.li.bbl} className="mkt-cmp-go"><button type="button" className="btn btn-sm" onClick={() => go(x.r.li.bbl)}>Make an offer →</button></div>
+        ))}
+      </div>
+    </section>
+  );
+}

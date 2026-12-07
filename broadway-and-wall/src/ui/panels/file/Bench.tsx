@@ -43,6 +43,7 @@ import { usd, sf } from "@/ui/format";
 import type { FileRead, BenchMode, LeverKey, Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
+import { IncomeStage } from "./Income";
 
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
 const pctWord = (p: number) => (p === 0 ? "Market" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`);
@@ -703,6 +704,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens }: P & 
   const sc = mode === "building" && rec.bldgArea ? buildingScore(rec, h, game) : null;
   return (
     <div className="pf-bench">
+      {mode === "earn" && <IncomeStage f={f} game={game} />}
       {renovating && <div className="pf-lever-text pf-bench-note">Renovating to {monthLabel(h.renovatingUntilM!)}. Leasing and operations resume when the crews leave.</div>}
       {rows}
       {rows.length === 0 && !renovating && <div className="pf-dim pf-quiet">Nothing to set here.</div>}

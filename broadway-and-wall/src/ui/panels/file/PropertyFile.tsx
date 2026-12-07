@@ -62,6 +62,7 @@ import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
 import { Calendar } from "./Calendar";
+import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
 
@@ -117,6 +118,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const [desk, setDesk] = useState<DeskTab | null>(null);
   // the card beside the building: things to do, or a bench with one lever open
   const [bench, setBench] = useState<BenchMode>("todo");
+  // the stage element a bench draws its picture into (Stage.tsx)
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [lever, setLever] = useState<LeverKey | null>(null);
   const openBench = useCallback<OpenBench>((mode, lv) => {
     setPick(null); setBench(mode); setLever(lv ?? null);
@@ -275,14 +278,17 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     <StudioCtx.Provider value={studio}>
     <HistCtx.Provider value={histSel}>
     <SiteCtx.Provider value={siteSel}>
+    <StageSlot.Provider value={slot}>
     <div className="pf" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
       <IdentityM f={f} game={game} />
       <WorkoutDesk bbl={bbl} />
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
       <div className="pf-main">
-        <div className="pf-stage" onClick={onClick}>
-          {bench === "site" ? (
+        <div className={"pf-stage" + (STAGED.has(bench) && !pick ? " pf-stage-benched" : "")} onClick={onClick}>
+          {STAGED.has(bench) && !pick ? (
+            <div className="pf-stage-slot" ref={setSlot} />
+          ) : bench === "site" ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">The block</span><SiteLensCtl /></div>
               <SiteStage bbl={f.bbl} game={game} parcels={parcels} />
@@ -364,6 +370,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <div className="pf-tip" ref={tip}><b /><span /><em /></div>
       {desk && <DeskDrawer bbl={bbl} tab={desk} game={game} onClose={() => setDesk(null)} onTab={setDesk} f={f} />}
     </div>
+    </StageSlot.Provider>
     </SiteCtx.Provider>
     </HistCtx.Provider>
     </StudioCtx.Provider>

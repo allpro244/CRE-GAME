@@ -26,6 +26,8 @@ import { loanWhy } from "@/ui/whyLinks";
 import { usd } from "@/ui/format";
 import type { LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type Fx, type P } from "./Bench";
+import { OnStage } from "./Stage";
+import { LineChart } from "@/ui/Chart";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const x2 = (x: number | null) => (x === null ? "—" : `${x.toFixed(2)}×`);
@@ -372,6 +374,78 @@ function SecondLever({ f, game, parcels }: P) {
 
 // ---------------------------------------------------------------- the panel
 
+/**
+ * THE LOAN, ON THE STAGE. The balance month by month to the balloon, by the
+ * engine's own rule (recastPayment, then interest at today's coupon and the
+ * rest to principal, as tickLoan does), against what the lender thinks the
+ * building is worth and the loan-to-value limit; and the cover covenant read
+ * quarter by quarter off the building's own track record (Holding.hist NOI)
+ * on today's payment, against the line it is tested at.
+ */
+function DebtStage({ f, game, value, then, lever }: { f: P["f"]; game: P["game"]; value: number; then: Stack | null; lever: LeverKey | null }) {
+  const { h } = f;
+  const l = h.loan;
+  const path = useMemo(() => {
+    if (!l) return [] as number[];
+    const x = { ...l };
+    const out: number[] = [x.balance];
+    for (let m = game.month; m < l.maturityM && out.length < 480; m++) {
+      recastPayment(x, m);
+      const interest = (x.balance * x.ratePct) / 100 / 12;
+      const prin = m < x.ioUntilM ? 0 : Math.max(0, Math.min(x.balance, x.monthlyPmt - interest));
+      x.balance = Math.max(0, x.balance - prin);
+      out.push(x.balance);
+    }
+    return out;
+  }, [l, game.month]);
+  const ds = l ? l.monthlyPmt * 12 : 0;
+  const hist = (h.hist ?? []).filter((r) => r[0] <= game.month);
+  // what the test reads: the trailing year (the last four quarters' NOI), and where this quarter's pace is taking it
+  const cover = ds > 0 ? hist.map((_, i) => { const w = hist.slice(Math.max(0, i - 3), i + 1); return w.reduce((a, r) => a + r[3], 0) / w.length / ds; }) : [];
+  const pace = ds > 0 ? hist.map((r) => r[3] / ds) : [];
+  const cov = covenantRead(f, game);
+  const d = f.debt;
+  const fig = (k: string, v: string, sub?: string, bad?: boolean) => (
+    <div key={k} className={"pf-stage-fig" + (bad ? " bad" : "")}><span>{k}</span><b>{v}</b>{sub && <em>{sub}</em>}</div>
+  );
+  const limitAmt = l && ltvTested(l) ? l.maxLTV * value : null;
+  const bands = [
+    { at: value, label: `lender's value ${usd(value)}` },
+    ...(limitAmt !== null ? [{ at: limitAmt, label: `LTV limit ${pc(l!.maxLTV)}` }] : []),
+    ...(then && (lever === "paydown" || lever === "refi") && Math.abs(then.senior - (l?.balance ?? 0)) > 1 ? [{ at: then.senior, label: `after: ${usd(then.senior)}` }] : []),
+  ];
+  return (
+    <OnStage title="The loan">
+      <div className="pf-stage-figs">
+        {l ? <>
+          {fig("Balance", usd(l.balance), `${l.ratePct.toFixed(2)}% ${floating(l) ? "floating" : "fixed"}`)}
+          {fig("Debt service", `${usd(ds)}/yr`, game.month < l.ioUntilM ? `interest-only to ${monthLabel(l.ioUntilM)}` : "principal and interest")}
+          {fig("Loan to value", d.ltv !== null ? pc(d.ltv) : "—", ltvTested(l) ? `limit ${pc(l.maxLTV)}` : "tested at closing only", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV)}
+          {fig("Cover, last 12 months", d.dscr !== null ? x2(d.dscr) : "—", `needs ${x2(l.minDSCR)}`, d.dscr !== null && d.dscr < l.minDSCR)}
+          {fig("Balloon", monthLabel(l.maturityM), `${usd(path[path.length - 1] ?? l.balance)} due`, (d.monthsToMaturity ?? 99) <= 12)}
+        </> : <>
+          {fig("Loan", "none", "the building is unencumbered")}
+          {fig("Lender's value", usd(value), "what a lender would lend against")}
+        </>}
+      </div>
+      {cov && <div className={"pf-lever-text" + (cov.bad ? " pf-bad" : "")}>{cov.text}</div>}
+      {l && path.length > 1 && <>
+        <div className="pf-stage-sub">The balance to the balloon, against the building's value</div>
+        <LineChart height={170} zeroBase series={[{ label: "Balance", color: "var(--danger)", pts: path }]} bands={bands}
+          yFmt={(v) => usd(v)} xLabels={[monthLabel(game.month), monthLabel(l.maturityM)]} xAt={(i) => monthLabel(game.month + i)} />
+        <div className="pf-dim pf-lever-text">At today's {l.ratePct.toFixed(2)}% coupon{floating(l) ? " (it floats: a move in the base rate moves the payment)" : ""}. Whatever is left at the balloon is paid off or refinanced then.</div>
+      </>}
+      {l && cover.length > 1 && <>
+        <div className="pf-stage-sub">Cover the lender tests (last 12 months of NOI over today's payment), quarter by quarter</div>
+        <LineChart height={150} series={[{ label: "Last 12 months (tested)", color: "var(--teal)", pts: cover }, { label: "This quarter's pace", color: "var(--gold)", pts: pace, dashed: true }]}
+          bands={l.minDSCR > 0 ? [{ at: l.minDSCR, label: `covenant ${x2(l.minDSCR)}` }] : []}
+          yFmt={(v) => `${v.toFixed(2)}×`} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
+      </>}
+      {!l && <div className="pf-lever-text pf-dim">Borrowing against it opens on the right: every lender's quote, with the cover and LTV each one tests.</div>}
+    </OnStage>
+  );
+}
+
 export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void }) {
   const { h, rec } = f;
   const l = h.loan;
@@ -400,6 +474,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   }
   return (
     <div className="pf-bench">
+      <DebtStage f={f} game={game} value={value} then={then} lever={lever} />
       {value > 0 && <CapitalStack now={now} then={shown} />}
       {rows}
     </div>

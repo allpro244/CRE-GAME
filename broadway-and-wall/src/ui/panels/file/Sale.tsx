@@ -42,6 +42,8 @@ import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 import { usd } from "@/ui/format";
 import type { LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type Fx, type P } from "./Bench";
+import { OnStage } from "./Stage";
+import { LineChart } from "@/ui/Chart";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const vsAp = (v: number, mid: number) => {
@@ -178,6 +180,31 @@ function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
   );
 }
 
+// ---------------------------------------------------------------- what reaches you, at every price
+
+/**
+ * CASH TO YOU AT EACH PRICE, on the stage: sellerCashAtClose swept across the
+ * price line's own range, so the line above and the curve below read the same
+ * prices left to right. Below zero the closing asks you for a cheque.
+ */
+function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; parcels: ParcelTable; h: Holding; lo: number; hi: number; at: number; atLabel: string }) {
+  const N = 41;
+  const prices = useMemo(() => Array.from({ length: N }, (_, i) => lo + ((hi - lo) * i) / (N - 1)), [lo, hi]);
+  const nets = useMemo(() => prices.map((px) => sellerCashAtClose(game, parcels, h, px)), [game, parcels, h, prices]);
+  const here = sellerCashAtClose(game, parcels, h, at);
+  return (
+    <div className="pf-net">
+      <div className="pf-net-h">
+        <span>Cash to you at closing, at each price</span>
+        <span>{atLabel} {usd(at)} → <b className={here < 0 ? "pf-bad" : ""}>{here < 0 ? `you pay in ${usd(-here)}` : usd(here)}</b></span>
+      </div>
+      <LineChart height={170} series={[{ label: "Cash to you", color: "var(--teal)", pts: nets }]}
+        bands={nets.some((v) => v < 0) ? [{ at: 0, label: "you pay in below" }] : []}
+        yFmt={(v) => usd(v)} xLabels={[usd(lo), usd(hi)]} xAt={(i) => `at ${usd(prices[i])}`} />
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- where the price goes
 
 /** The price as one bar: costs of sale, the lender, the tax, partners, and what reaches you. */
@@ -272,13 +299,18 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const hm = asMode(h, mode);
   return (
     <>
-      <div className="pf-ask-top"><span>Your ask</span><b>{usd(ask)}<em className={ask > mid * 1.12 ? "pf-over" : ask < mid * 0.95 ? "pf-under" : ""}>{vsAp(ask, mid)}</em></b></div>
-      <PriceLine min={lo} max={hi} step={step} band={ap} cheque={cheque} pins={[]}
-        handles={[{ id: "ask", v: ask, set: setAsk, label: `ask ${usd(ask)}`, kind: "ask" }, ...I.handles]}
-        marks={[
-          { at: mid * 0.92, k: "Quick" }, { at: mid, k: "Fair" }, { at: mid * 1.15, k: "Reach" },
-          ...(incomeVal > mid * 1.2 ? [{ at: incomeVal, k: "Market cap" }] : []),
-        ]} />
+      <OnStage title="The price">
+        <div className="pf-ask-top"><span>Your ask · drag it</span><b>{usd(ask)}<em className={ask > mid * 1.12 ? "pf-over" : ask < mid * 0.95 ? "pf-under" : ""}>{vsAp(ask, mid)}</em></b></div>
+        <PriceLine min={lo} max={hi} step={step} band={ap} cheque={cheque} pins={[]}
+          handles={[{ id: "ask", v: ask, set: setAsk, label: `ask ${usd(ask)}`, kind: "ask" }, ...I.handles]}
+          marks={[
+            { at: mid * 0.92, k: "Quick" }, { at: mid, k: "Fair" }, { at: mid * 1.15, k: "Reach" },
+            ...(incomeVal > mid * 1.2 ? [{ at: incomeVal, k: "Market cap" }] : []),
+          ]} />
+        <NetCurve game={game} parcels={parcels} h={hm} lo={lo} hi={hi} at={ask} atLabel="At your ask" />
+      </OnStage>
+      <PriceInput label="Your asking price" value={ask} onChange={setAsk} min={lo} max={hi} step={step} />
+      <div className="pf-dim pf-lever-text">{vsAp(ask, mid)} · drag it on the price line, or type it</div>
       {c && (
         <div className="pf-lever-text pf-dim" title="What a buyer converts the ask to: your leases, the tax bill re-struck at this price.">
           A buyer reads <b className="pf-mono">{c.cap.toFixed(2)}%</b> on {usd(c.noi)} {isLeasedFee(h) ? "ground rent" : "NOI"}
@@ -376,11 +408,20 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
             }} />
         );
       })()}
+      <OnStage title="The price">
+        <div className="pf-ask-top">
+          <span>{sale.mode === "marketed" ? "Marketed" : sale.unsolicited ? "Unsolicited" : "Off-market"} since {monthLabel(sale.listedM)}{sale.callM !== undefined && !live.length ? ` · offers due ${monthLabel(sale.callM)}` : ""}</span>
+          <b>{usd(sale.ask)}<em>{vsAp(sale.ask, mid)}</em></b>
+        </div>
+        <PriceLine min={lo} max={hi} step={step} band={ap} cheque={cheque} pins={pins} handles={handles} />
+        {bids.length + (offer ? 1 : 0) > 0 && <div className="pf-dim pf-lever-text">Pins are the bids and offers: click one to study it. Act on it on the right.</div>}
+        <NetCurve game={game} parcels={parcels} h={h} lo={lo} hi={hi} at={focus}
+          atLabel={counterPx !== null ? "At your counter" : sel !== null && bids[sel] ? `At ${bids[sel].name}'s bid` : offer ? "At the offer" : "At your ask"} />
+      </OnStage>
       <div className="pf-ask-top">
-        <span>{sale.mode === "marketed" ? "Marketed" : sale.unsolicited ? "Unsolicited" : "Off-market"} since {monthLabel(sale.listedM)}{sale.callM !== undefined && !live.length ? ` · offers due ${monthLabel(sale.callM)}` : ""}</span>
+        <span>Asking</span>
         <b>{usd(sale.ask)}<em>{vsAp(sale.ask, mid)}</em></b>
       </div>
-      <PriceLine min={lo} max={hi} step={step} band={ap} cheque={cheque} pins={pins} handles={handles} />
 
       {/* THE BIDS: everybody who turned up, at once. Pick one to study it on the line and in the bar. */}
       {bids.length > 0 && (

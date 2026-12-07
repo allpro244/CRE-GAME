@@ -15,6 +15,8 @@
 
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Listing, Negotiation, NegOffer, PartyRef, Rival } from "./types";
+import { memoCheck } from "./types";
+import { withLoanIndexHeld } from "./rivalDebt";
 import { mindOf } from "./firmMind";
 import { landValue, noiYr, resolveRec, marketAppraisal } from "./value";
 import { ownRead, ownReadOf, sellerReadOf } from "./plans";
@@ -712,11 +714,37 @@ function toListingTalk(s: GameState, n: Negotiation, li: Listing): void {
   n.offers = n.offers.filter((o) => o.by === "buyer");
 }
 
+/**
+ * THE TALKS BY DEED, while the sellers answer (perf, 2026-12-07): reviewTape's
+ * answers (B to E) ask each room's talks again at every settle pass, and every
+ * ask walked the town's whole book of talks. No talk is opened from there on
+ * (a talk that ends keeps its place: the filters below are read on it live),
+ * so the book is indexed by deed once. The harness's check (types.ts
+ * memoCheck) compares every read with the walk.
+ */
+let TALKS_BY_DEED: { negs: GameState["negs"]; by: Map<string, Negotiation[]> } | null = null;
+function talksByDeed(s: GameState): Map<string, Negotiation[]> {
+  const by = new Map<string, Negotiation[]>();
+  for (const n of Object.values(s.negs ?? {})) {
+    const a = by.get(n.bbl);
+    if (a) a.push(n); else by.set(n.bbl, [n]);
+  }
+  return by;
+}
 /** The open firm talks on a listing with a standing offer made this month (the street the seller holds). */
 function firmTalksOn(s: GameState, bbl: string): Negotiation[] {
+  const ix = TALKS_BY_DEED && TALKS_BY_DEED.negs === s.negs ? TALKS_BY_DEED.by : null;
+  const out = firmTalksIn(s, bbl, ix ? ix.get(bbl) ?? [] : Object.values(s.negs ?? {}));
+  if (ix && memoCheck.on) {
+    const fresh = firmTalksIn(s, bbl, Object.values(s.negs ?? {}));
+    if (fresh.length !== out.length || fresh.some((n, i) => n !== out[i])) throw new Error(`MEMO_CHECK firmTalksOn ${bbl} month ${s.month}: the index missed a talk`);
+  }
+  return out;
+}
+function firmTalksIn(s: GameState, bbl: string, xs: Negotiation[]): Negotiation[] {
   const t = s.month;
   const out: Negotiation[] = [];
-  for (const n of Object.values(s.negs ?? {})) {
+  for (const n of xs) {
     if (n.bbl !== bbl || n.via !== "listing" || n.buyer.k !== "firm" || n.state !== "open") continue;
     const b = standing(n, "buyer");
     if (b && b.m === t) out.push(n);
@@ -859,8 +887,8 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
   const rooms = new Map<string, TapeRoom>();
   const asks: TapeAsk[] = [];
 
-  // ---- A. the rooms, and each firm's move
-  withRoomMemo(() => {
+  // ---- A. the rooms, and each firm's move (no loan is written here: the record summed once, rivalDebt.ts withLoanIndexHeld)
+  withLoanIndexHeld(s, () => withRoomMemo(() => {
     for (const li of s.listings) {
       const rec = resolveRec(parcels, s, li.bbl);
       if (!rec || isCivicLand(s, li.bbl)) { drop.add(li.bbl); continue; }
@@ -969,9 +997,17 @@ export function reviewTape(s: GameState, parcels: ParcelTable): void {
     }
     // MORE THAN ONE BUYER MET THE ASK: BEST AND FINAL THIS MONTH (2026-12-05)
     for (const [bbl, room] of rooms) if (!yourTalk(bbl)) callForBest(s, room);
-  });
+  }));
 
-  // ---- B. each seller's answer
+  // ---- B. each seller's answer (the talks indexed by deed from here: firmTalksOn)
+  const outerTalks = TALKS_BY_DEED;
+  TALKS_BY_DEED = { negs: s.negs, by: talksByDeed(s) };
+  try { answerTape(s, parcels, rooms, drop, halfBuilt); } finally { TALKS_BY_DEED = outerTalks; }
+}
+
+/** reviewTape B to the end: the sellers answer, the deals close, the tape is pruned. Mutates `s`. */
+function answerTape(s: GameState, parcels: ParcelTable, rooms: Map<string, TapeRoom>, drop: Set<string>, halfBuilt: { li: Listing; rec: ParcelRecord }[]): void {
+  const t = s.month;
   const out = new Set<string>();
   const answers = new Map<string, TapeAnswer>();
   const answer = (bbl: string): TapeAnswer | null => {

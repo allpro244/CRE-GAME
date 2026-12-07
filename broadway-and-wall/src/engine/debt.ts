@@ -1201,7 +1201,7 @@ export function productSpread(s: GameState, product: LoanProduct, opts: { ltv?: 
  * ceiling (75-80%) in good credit (owner's market read). Regulation and
  * policy are the ceiling above it (product.maxLTV, statedLtv).
  */
-export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, attach = 0, at: LossAt = {}): number {
+export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, attach = 0, at: LossAt = {}, enough?: (lo: number) => boolean): number {
   const cls = lossClassOf(product);
   const px = deskPxOf(s, product.lender);
   const own = px.el[cls] ?? PRIOR_EL[cls];
@@ -1249,8 +1249,18 @@ export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, 
     ? (lossOver(L, product, v, kOverY, left) - lo0) / ((L - attach) * T)
     : L > 0 ? lossOver(L, product, v, kOverY, left) / (L * T) : 0;
   let lo = Math.max(0.2, attach + 0.01), hi = 0.99;
+  // SPEED (2026-12-07): the search only ever raises `lo`, so the answer is
+  // never under any `lo` it has passed. A caller that only needs to know the
+  // advance is at least some level (`enough`: sizeRest, where coverage binds
+  // below the model; quote's street sheet, where the policy ceiling binds)
+  // gets the first `lo` that clears it, which decides its min() exactly as
+  // the full answer would. A partial answer is not remembered.
+  if (enough?.(lo)) return lo;
   if (!(lo >= hi || el(lo) > budget)) {
-    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (el(m) < budget) lo = m; else hi = m; }
+    for (let i = 0; i < 40; i++) {
+      const m = (lo + hi) / 2;
+      if (el(m) < budget) { lo = m; if (enough?.(lo)) return lo; } else hi = m;
+    }
   }
   if (deskAdvanceMemo.size > 20_000) deskAdvanceMemo.clear();
   deskAdvanceMemo.set(key, lo);
@@ -1266,17 +1276,22 @@ function erf(x: number): number {
 
 export function statedLtv(
   s: GameState, product: LoanProduct, klass?: string, condition?: string, street = false, attach = 0, at: LossAt = {}, over = 1,
+  /** only `ltv` is read (quote for the street): the model's search stops once the policy ceiling binds, and `why` may name that partial advance */
+  ltvOnly = false,
 ): { ltv: number; why: string[]; solved?: boolean } {
   // THE DESK'S OWN ADVANCE (deskAdvance), on every kind of paper — on the
   // building's own income yield when the quote has one (`at`). `over` is the
   // appraisal over the basis the advance is quoted on (quote): the model
   // lends against the appraisal, so its advance on a basis under it is that
   // much more of the basis, up to the desk's policy ceiling.
-  const model = deskAdvance(s, product, klass, attach, at);
-  const own = model * Math.max(1, over);
   const income = onIncome(product);
   const worn = income && (condition === "worn" || condition === "obsolete") ? -REPAIRS_HOLDBACK : 0;
   const rel = street ? 0 : relAdvance(s, product);
+  // `ltv` is min(ceiling, own + worn + rel): once the search's lower bound
+  // reaches the ceiling, so has the answer (deskAdvance `enough`).
+  const model = deskAdvance(s, product, klass, attach, at,
+    ltvOnly ? (lo) => lo * Math.max(1, over) + worn + rel >= product.maxLTV - 0.03 : undefined);
+  const own = model * Math.max(1, over);
   const ltv = Math.max(0.20, Math.min(product.maxLTV - 0.03, own + worn + rel));
   const on = lossClassOf(product) === "land" ? "dirt" : klass ?? "property";
   const why = [product.mezz ? `their own risk model: the stack to ${Math.round(model * 100)}% on ${on} here`
@@ -1868,7 +1883,7 @@ export function quote(s: GameState, product: LoanProduct, price: number, noiYr: 
   // building's own yield (lossInputs `at`); coverage sizing used it, the
   // advance did not.
   const ownYield = onIncome(product) && worth > 0 && noiYr > 0 ? { yieldPct: 100 * noiYr / worth } : {};
-  const sheet = statedLtv(s, product, klass, condition, street, 0, ownYield, over);
+  const sheet = statedLtv(s, product, klass, condition, street, 0, ownYield, over, street);
   // Priced on the loss at the advance it writes (loanEl).
   const ratePct = bankRatePct(bench, productSpread(s, product, { ltv: sheet.ltv, klass }), {
     standingAdd: st.spreadAdd, rel, dealAdd: qualityAdd - strongNameAt(sheet.ltv),
@@ -2059,12 +2074,17 @@ function sizeRest(s: GameState, product: LoanProduct, byLtv: number, price: numb
   // Bridge money lends on the plan, not the rent roll, and is exempt.
   const yieldPct = price > 0 ? 100 * Math.max(0, noiYr) / price : 0;
   const kUw = product.termM <= product.ioM ? uwRate / 100 : 12 * monthlyPayment(1, uwRate, product.amortYears);
-  const byModel = noiYr > 0 && price > 0 ? deskAdvance(s, product, klass, 0, { yieldPct, ratePct: uwRate }) * price : 0;
   // Coverage is sized AT THE LOAN'S OWN COVENANT (minDSCR): a desk does not
   // write a loan that is in breach of the coverage test the day it closes. It
   // sized to 1.00x and tested the covenant only afterwards — hidden while the
   // advance was held low, exposed once desks lent to their ceilings.
   const byCover = Math.max(0, noiYr) / Math.max(1e-6, kUw * requiredDscr(s, product, condition));
+  // Off a bridge desk byModel is read only through min(byModel, byCover) and
+  // byModel < byCover, so the search stops once the model is past coverage
+  // (deskAdvance `enough`): both read the same as on the exact advance.
+  const byModel = noiYr > 0 && price > 0
+    ? deskAdvance(s, product, klass, 0, { yieldPct, ratePct: uwRate }, product.bridge ? undefined : (lo) => lo * price >= byCover) * price
+    : 0;
   const byDscr = product.bridge ? byModel : Math.min(byModel, byCover);
   // DEBT YIELD. Coverage flatters a loan when rates are low and cap rates are
   // lower — you can cover 1.25x on a building yielding four points, and the

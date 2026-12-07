@@ -1245,3 +1245,41 @@ The Zoning tile on a lot (and "Build" under the card) opens the studio (`src/ui/
 | Adjoining lots (select) | The plan; "Open its file" on any lot picked |
 | (new) Who owns each lot next door | The Owner colouring and the readout (you, a firm, a private owner, the city) |
 | Facts grid, Position, tax appeal, lessee improvement, someone else's construction, Lots and Land development cards | "Facts, position and tax" opens the classic land desk drawer, kept whole |
+
+## Redone 2026-12-03: Buying → the buying file (8b)
+
+A building or lot you do not own (not a house) now opens `src/ui/panels/file/Buy.tsx`
+(routed by `PropertyFileSwitch.tsx`); houses keep PropertyPage. No 3D (owner). Every
+entry in 8b, and where it went:
+
+- On the market / under contract block → the header chip (Listed · ask / Under contract /
+  Not on the market), the Price tile (ask, % vs appraisal band), the price line (ask, loan
+  basis as a dashed mark, the seller's closing band), the steps card (agreed price, fund by,
+  deposit posted, contract note). In-place NOI, occupancy, going-in, stabilised: the tiles
+  (with a Known/Estimate tag) and the readout under the price line. Land $/sf: the readout.
+  Partial construction: a notice on the steps card.
+- Offer desk → the price line's handle (drag, arrow keys, or type the price) replaces the
+  slider; its −15%/−5% marks are replaced by the ask and the seller's usual closing range.
+  Best and final, Offer/Counter, Pay ask, Take, Walk away: the steps card. Value fold →
+  "Why this price" waterfall (same `marketValueBridge` lines). Market cap rate and verdict →
+  the Cap rate tile, the readout and the waterfall's heading. Cash to close → the cash bar.
+  Leasing outlook → the Re-let future (vacant sf by leg, flats by occupancy; firms looking).
+  Seller line and owner sheet → the Seller tile and the Seller lever (with "Open their file").
+  Talks rows → the talk box (rounds as dots). Cold, first look, distress, other negotiations,
+  seller final, deposit line: notices and lines on the steps card.
+  Dropped: the glossary links on "Going-in cap" and "Stabilised pro-forma" (the readout says
+  what each is on its own line).
+- Funding the close → "The money": the stack as a bar (loan, deposit posted, your cheque),
+  lenders as chips (those that won't quote folded behind a toggle), leverage dial, the
+  binding-test sentence, advice, negative-leverage and no-loan notes, the commit figures,
+  coupon with its Why?, fund split, Close / Buy at, Terminate, short-by. The Thesis /
+  Structure / Commit tabs are dropped: all three now sit in one card, in that order.
+- Off-market block → steps card: Approach, Approach again (disabled until the reopen month),
+  the one counter (handle limited to 70-98% of the ask), the blind bid (handle 0.5-4×
+  appraisal; probes; outcomes; expired). The seller's reserve is never drawn.
+- Disclosed rent roll → the Rent roll lever (`DisclosedRoll`, unchanged).
+- Owner block → the Seller lever. Facts and deed history → the header's Facts and History
+  buttons (a drawer with the memo, the parcel facts, and the timeline). Watch and Map: header.
+- New: three futures at your price (hold / re-let / rebuild from the land read's builder bid
+  less clearing), the comparison scatter against your own buildings, the steps rail, the Site
+  plan on land (no assembly until you own it). No IRR: the engine computes none here.

@@ -23,7 +23,7 @@ import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./econo
 import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
-import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -49,7 +49,7 @@ import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews, repositionWork, sellerReadOf } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M, withFirmWindow } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
 import { tickStreetLoans, retireFoldedLoans, maturityReviews } from "./streetLoans";
@@ -347,7 +347,8 @@ function holderFloorOn(
   const h = holderOf(s, parcels, bbl);
   if (!h || h.kind === "lender") return null;
   // on the roll it holds (leasing.ts ownerDisclosure), as its read is
-  const v = view ?? dealView(s, rec, bbl, value, undefined, undefined, false, false, disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl));
+  // the holder's keep reads it with no loan (holderKeep: ltvCap 0), so no desk is asked (dealView noLoan)
+  const v = view ?? dealView(s, rec, bbl, value, undefined, undefined, false, false, disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl), true);
   if (!v) return null;
   const f = holderFloor(s, parcels, h, rec, bbl, v, value, book);
   // an estate settling has a due date (step 5 12e: the seller's clock, firmDeals.ts sellerDeadline)
@@ -616,7 +617,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       const loan = s.streetLoans?.[bbl];
       const building = rec.class !== "land" && rec.bldgArea > 0;
       if (loan) {
-        reserve = Math.round(defaultFloor(s, loan, rec, value, building ? dealView(s, rec, bbl, value)?.noiPre : undefined) / 1000) * 1000;
+        reserve = Math.round(defaultFloor(s, loan, rec, value, building ? dealView(s, rec, bbl, value, undefined, undefined, false, false, undefined, true)?.noiPre : undefined) / 1000) * 1000;
         ask = Math.max(ask, reserve);
       } else reserve = 0;   // no loan behind the default: it takes the room's bid
     }
@@ -678,7 +679,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const heard = forcedSaleAsk(s, parcels, rec, x.bbl, value);
     const built = rec.class !== "land" && rec.bldgArea > 0;
     // (a lot earns nothing over the court's calendar: courtRecovery reads no income for land; step 5 P1)
-    const reserve = Math.round(defaultFloor(s, x, rec, value, built ? dealView(s, rec, x.bbl, value)?.noiPre : undefined) / 1000) * 1000;
+    const reserve = Math.round(defaultFloor(s, x, rec, value, built ? dealView(s, rec, x.bbl, value, undefined, undefined, false, false, undefined, true)?.noiPre : undefined) / 1000) * 1000;
     const ask = Math.round(Math.max(heard > 0 ? heard : value, reserve) / 1000) * 1000;
     const listing: Listing = {
       bbl: x.bbl, ask, listedM: s.month,
@@ -1092,11 +1093,14 @@ function tickMonth(
   // same month the cure cheque would have cleared.
   tickPortfolio(s, parcels);
   tickFirm(s, parcels);
-  tickRivals(s, parcels);
-  tickRivalAssembly(s, parcels, adjacency);
-  tickRivalTakeovers(s, parcels);
-  tickCorporate(s, parcels);
-  tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
+  // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow)
+  withFirmWindow(s, () => withConveyedMemo(s, () => {
+    tickRivals(s, parcels);
+    tickRivalAssembly(s, parcels, adjacency);
+    tickRivalTakeovers(s, parcels);
+    tickCorporate(s, parcels);
+    tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
+  }));
   // The mortgage record reconciles against the street the moment the street
   // has finished moving, so the statement the note desk sells out of below is
   // never a month stale.
@@ -1995,7 +1999,7 @@ function tickMonth(
     });
   }
 
-  refreshListings(s, parcels, bbls);
+  withConveyedMemo(s, () => refreshListings(s, parcels, bbls));
   // Any route that took a listing out from under a live contract this month
   // voids it and returns the earnest money (acquire.ts reconcileContracts).
   reconcileContracts(s, parcels);

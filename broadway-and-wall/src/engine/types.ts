@@ -5893,6 +5893,28 @@ function probeUntagged(s: GameState, key: string, amt: number) {
  * the game reads.
  */
 export const memoCheck: { on: boolean; fresh: boolean; hits: number; misses: number } = { on: false, fresh: false, hits: 0, misses: 0 };
+/**
+ * Two plain-data values are the same read (perf memos keyed on a record a
+ * caller copies afresh, value.ts resolveRec): the same keys in the same order
+ * and every value the same (Object.is), objects and arrays compared the same
+ * way all the way down. Shared references short-cut.
+ */
+export function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameData(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b) || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i] || !sameData((a as Record<string, unknown>)[ka[i]], (b as Record<string, unknown>)[ka[i]])) return false;
+  }
+  return true;
+}
 /** Two memo keys are the same read: equal length, and every entry the same value (Object.is: -0 is not 0). */
 export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
   if (a.length !== b.length) return false;
@@ -6152,6 +6174,8 @@ export function cloneState<T>(s: T): T {
   if (moneyProbe.on) { const c = cloneStateRaw(s); mlineage(c as object, s as object); return c; }
   return cloneStateRaw(s);
 }
+/** cloneState without the money probe's lineage: a plain deep copy (structuredClone's result on plain data). */
+export function clonePlain<T>(s: T): T { return cloneStateRaw(s); }
 function cloneStateRaw<T>(s: T): T {
   if (typeof structuredClone === "function") {
     // The state is plain data — objects, arrays, primitives — and a plain

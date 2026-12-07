@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel, type Holding, type Loan } from "@/engine/types";
 import {
-  dscr, ltv, lenderValue, equityCureNeed, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote,
+  dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, covenantTestMonth, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote,
   capPremiumOn, ltvTested, type RefiQuote,
 } from "@/engine/debt";
 import { recastPayment } from "@/engine/amortize";
@@ -96,6 +96,43 @@ function AmountSlider({ v, max, set, label, marks }: { v: number; max: number; s
 
 // ---------------------------------------------------------------- the levers
 
+/**
+ * THE CASH TRAP, READ BEFORE IT SPRINGS (owner, 2026-12-07: keep the sweep,
+ * make it visible). The engine's own test (debt.ts tickLoan): trailing-twelve
+ * NOI over a year of debt service against minDSCR, at each quarter end; on a
+ * breach the surplus after the payment goes to principal until two quarter-end
+ * tests pass in a row. This line says how much income can fall before that,
+ * when the next test is, and while swept, what it is taking.
+ */
+export function covenantRead(f: P["f"], game: P["game"]): { text: string; bad: boolean; close: boolean } | null {
+  const { rec, h } = f;
+  const l = h.loan;
+  if (!l || !(l.minDSCR > 0) || !(l.monthlyPmt > 0)) return null;
+  const noi = covenantNoiYr(game, rec, h);
+  const need = l.minDSCR * l.monthlyPmt * 12;
+  let next = game.month;
+  while (!covenantTestMonth(next)) next++;
+  const when = monthLabel(next);
+  if (l.sweep) {
+    const last = h.noi12?.length ? h.noi12[h.noi12.length - 1] : noi / 12;
+    const take = Math.max(0, Math.min(l.balance, last - l.monthlyPmt));
+    const passed = l.cleanQs ?? 0;
+    return {
+      text: `Cash trapped: the income left after the payment (${usd(Math.round(take))} last month) pays down the loan instead of reaching you. `
+        + `Lifts after two passing quarter-end tests in a row (${passed} of 2; next ${when})${noi < need ? `; income must rise ${usd(Math.round(need - noi))} a year to pass` : ""}. A pay-down that restores cover lifts it at once.`,
+      bad: true, close: true,
+    };
+  }
+  if (noi < need) {
+    return { text: `Below the covenant: at the ${when} test the lender traps cash flow unless income rises ${usd(Math.round(need - noi))} a year or the loan is paid down.`, bad: true, close: true };
+  }
+  const room = noi > 0 ? 1 - need / noi : 0;
+  return {
+    text: `Income can fall ${Math.round(room * 100)}% (${usd(Math.round(noi - need))} a year) before the cover test trips; next test ${when}. On a breach the income left after the payment pays down the loan until two quarters pass.`,
+    bad: false, close: room < 0.1,
+  };
+}
+
 /** The loan as it stands: every term the old Debt box printed. */
 function LoanLever({ f, game }: P) {
   const { h } = f;
@@ -111,6 +148,7 @@ function LoanLever({ f, game }: P) {
     ["Balloon", monthLabel(l.maturityM), (d.monthsToMaturity ?? 99) <= 12],
     ...(h.mezz && h.mezz.balance > 0 ? [["Second loan", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}% · ${h.mezz.holder ?? "Cordage"} · due ${monthLabel(h.mezz.maturityM)}`, true] as [string, ReactNode, boolean]] : []),
     ["Cover, last 12 months", d.dscr !== null ? `${x2(d.dscr)} · needs ${x2(l.minDSCR)}, tested each quarter end` : "—", d.dscr !== null && d.dscr < l.minDSCR],
+    ...((() => { const c = covenantRead(f, game); return c ? [["Covenant", c.text, c.bad || c.close] as [string, ReactNode, boolean]] : []; })()),
     ["LTV", d.ltv !== null ? (ltvTested(l) ? `${pc(d.ltv)} · limit ${pc(l.maxLTV)}` : `${pc(d.ltv)} · not tested`) : "—", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV],
     ...(l.cap ? [["Rate cap", `base rate held at ${l.cap.strike.toFixed(2)}% until ${monthLabel(l.cap.expiresM)}`] as [string, ReactNode]] : []),
   ];
@@ -350,7 +388,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   const shown = lever === "paydown" || lever === "refi" ? then : null;
   if (l) {
     const breach = f.debt.dscr !== null && f.debt.dscr < l.minDSCR;
-    rows.push(L("loan", "The loan", `${usd(l.balance)} · ${l.ratePct.toFixed(2)}%`, <LoanLever {...p} />, { sub: `due ${monthLabel(l.maturityM)}${breach ? " · cover below the covenant" : ""}`, tone: breach || f.debt.sweep ? "bad" : undefined }));
+    rows.push(L("loan", "The loan", `${usd(l.balance)} · ${l.ratePct.toFixed(2)}%`, <LoanLever {...p} />, { sub: `due ${monthLabel(l.maturityM)}${f.debt.sweep ? " · cash trapped" : breach ? " · cover below the covenant" : covenantRead(f, game)?.close ? " · close to the covenant" : ""}`, tone: breach || f.debt.sweep || covenantRead(f, game)?.close ? "bad" : undefined }));
     const cure = Math.max(0, Math.round(equityCureNeed(rec, game, h, parcels)));
     rows.push(L("paydown", "Pay down", cure > 0 ? `cure ${usd(cure)}` : `payoff ${usd(payOffDue(l, game.month, game.econ).due)}`, <PaydownLever {...p} setThen={setThen} />, { tone: cure > 0 ? "warn" : undefined }));
     rows.push(L("refi", "Refinance", "lender quotes", <RefiLever {...p} setThen={setThen} />));

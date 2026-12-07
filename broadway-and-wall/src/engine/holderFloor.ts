@@ -745,7 +745,7 @@ export function lenderReserve(
 ): number {
   if (!(claim.balance > 0) || !(mark > 0) || !(ask > 0)) return 0;
   const c = streetSaleCost(1_000_000, s) / 1_000_000;
-  const noi = rec.class !== "land" && rec.bldgArea > 0 ? dealView(s, rec, bbl, mark)?.noiPre : undefined;
+  const noi = rec.class !== "land" && rec.bldgArea > 0 ? dealView(s, rec, bbl, mark, undefined, undefined, false, false, undefined, true)?.noiPre : undefined;
   const court = recoveryFloor(s, claim, rec, mark, noi);
   const clear = Math.min(claim.balance / Math.max(0.5, 1 - c), court ?? Infinity);
   return Math.round(Math.max(0, Math.min(ask, clear)) / 1000) * 1000;

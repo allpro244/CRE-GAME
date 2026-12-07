@@ -980,9 +980,11 @@ export function sellerTerms(
   const listed = s.listings?.some((l) => l.bbl === bbl);
   const qOwn = ownerOf(s, bbl)?.id === r.id ? deedCondIdx(s, r, rec) : undefined;
   const own = listed ? null : ownerDisclosure(s, rec, bbl, grade, qOwn);
-  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own);
+  // the first view is read for its income only (ownRead), so no desk is asked (dealView noLoan); where
+  // it is kept (no read), it is struck again with its loan
+  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own, true);
   const read = view0 ? Math.max(landValue(rec, s.econ), ownRead(s, r, rec, view0)) : mark;
-  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade, qOwn, false, false, own) ?? view0 : view0;
+  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade, qOwn, false, false, own) : view0 && dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own);
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one

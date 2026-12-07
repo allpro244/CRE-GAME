@@ -6614,7 +6614,8 @@ export function sellerEvent(s: GameState, parcels: ParcelTable, r: Rival, m: Fir
   const del = r.deliveredM?.[bbl];
   if (del === undefined || last >= del) return false;
   const grade = assetGrade(r, rec);
-  const view = dealView(s, rec, bbl, Math.max(1, marketAppraisal(s, rec, bbl, grade, parcels)), grade, deedCondIdx(s, r, rec));
+  // read for its letting gap only: no desk is asked (dealView noLoan)
+  const view = dealView(s, rec, bbl, Math.max(1, marketAppraisal(s, rec, bbl, grade, parcels)), grade, deedCondIdx(s, r, rec), false, false, undefined, true);
   return !!view && !((view.vacGap ?? 0) > 0);
 }
 

@@ -347,7 +347,8 @@ function holderFloorOn(
   const h = holderOf(s, parcels, bbl);
   if (!h || h.kind === "lender") return null;
   // on the roll it holds (leasing.ts ownerDisclosure), as its read is
-  const v = view ?? dealView(s, rec, bbl, value, undefined, undefined, false, false, disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl));
+  // the holder's keep reads it with no loan (holderKeep: ltvCap 0), so no desk is asked (dealView noLoan)
+  const v = view ?? dealView(s, rec, bbl, value, undefined, undefined, false, false, disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl), true);
   if (!v) return null;
   const f = holderFloor(s, parcels, h, rec, bbl, v, value, book);
   // an estate settling has a due date (step 5 12e: the seller's clock, firmDeals.ts sellerDeadline)
@@ -616,7 +617,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       const loan = s.streetLoans?.[bbl];
       const building = rec.class !== "land" && rec.bldgArea > 0;
       if (loan) {
-        reserve = Math.round(defaultFloor(s, loan, rec, value, building ? dealView(s, rec, bbl, value)?.noiPre : undefined) / 1000) * 1000;
+        reserve = Math.round(defaultFloor(s, loan, rec, value, building ? dealView(s, rec, bbl, value, undefined, undefined, false, false, undefined, true)?.noiPre : undefined) / 1000) * 1000;
         ask = Math.max(ask, reserve);
       } else reserve = 0;   // no loan behind the default: it takes the room's bid
     }
@@ -678,7 +679,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const heard = forcedSaleAsk(s, parcels, rec, x.bbl, value);
     const built = rec.class !== "land" && rec.bldgArea > 0;
     // (a lot earns nothing over the court's calendar: courtRecovery reads no income for land; step 5 P1)
-    const reserve = Math.round(defaultFloor(s, x, rec, value, built ? dealView(s, rec, x.bbl, value)?.noiPre : undefined) / 1000) * 1000;
+    const reserve = Math.round(defaultFloor(s, x, rec, value, built ? dealView(s, rec, x.bbl, value, undefined, undefined, false, false, undefined, true)?.noiPre : undefined) / 1000) * 1000;
     const ask = Math.round(Math.max(heard > 0 ? heard : value, reserve) / 1000) * 1000;
     const listing: Listing = {
       bbl: x.bbl, ask, listedM: s.month,

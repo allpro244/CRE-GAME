@@ -872,14 +872,14 @@ export function residualSchemeLive(rec: ParcelRecord, econ: Econ, rentMult = 1):
   if (rentMult === 1) {
     const m = landMemoFor(rec, econ);
     if (m.now !== undefined && residualGateHolds(m.nowAt!, econ)) return m.now.best;
-    const core = residualCore(rec, econ, 1, LAND_CTX);
+    const core = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec));
     m.now = core; m.nowAt = residualGate(econ);
     return core.best;
   }
   // a holder's rents: the lot's schemes at today's rents, re-run at those rents (schemeAtRents)
   const m = landMemoFor(rec, econ);
   if (m.now === undefined || !residualGateHolds(m.nowAt!, econ)) {
-    m.now = residualCore(rec, econ, 1, LAND_CTX); m.nowAt = residualGate(econ);
+    m.now = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec)); m.nowAt = residualGate(econ);
   }
   return inResidualScope(rec, econ, () => schemeAtRents(rec, econ, m.now!.picks ?? [], rentMult, LAND_CTX));
 }
@@ -972,8 +972,8 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
   const none: ResidualCore = { best: null, opt: null };
   if (!rec.lotArea) return none;
   // the lot's pro formas, reused across the land queue's moves (SCHEME_MEMO):
-  // only at today's rents on the live market, where the memo is kept in step
-  const schemes = schemesIn ?? (rentMult === 1 && ctx !== null && ctx === LAND_CTX && ctx.econ === econ ? schemeMemoFor(rec) : undefined);
+  // only for the lot's own record at today's rents, as the land memo is
+  const schemes = rentMult === 1 ? schemesIn : undefined;
   let pfAt = 0;
   // The envelope you can actually reach, not the one the zoning text allows.
   // This is what siteQualityMult was reaching for and could not express as a
@@ -2157,7 +2157,7 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
   // (`memo` is the lot's memo entry: the residual is run at most once a market.)
   let core: ResidualCore;
   if (memo && memo.now !== undefined && residualGateHolds(memo.nowAt!, econ)) core = memo.now;
-  else { core = residualCore(rec, econ, 1, ctx); if (memo) { memo.now = core; memo.nowAt = residualGate(econ); } }
+  else { core = residualCore(rec, econ, 1, ctx, memo ? schemeMemoFor(rec) : undefined); if (memo) { memo.now = core; memo.nowAt = residualGate(econ); } }
   const scheme = core.best;
   const option = core.opt;
   const builder = scheme?.psf ?? 0;

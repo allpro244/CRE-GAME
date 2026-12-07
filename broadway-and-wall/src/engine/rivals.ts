@@ -41,7 +41,7 @@ import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, GameState, Holding, Listing, Rival, DeedResult } from "./types";
 import { legacySource, type LegacyStyle } from "./mindMigrate";
-import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, planSpec } from "./types";
+import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, sameData, planSpec } from "./types";
 import { closeRecord, closeRecordMonth, deadRecordMonth, navOf, noteFlow, openRecord } from "./firmRecord";
 /** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
 export { memoCheck };
@@ -2377,7 +2377,7 @@ function bookAppraisal(s: GameState, rec: ParcelRecord, cond: Condition): number
  * every hit out again and throws on any difference.
  */
 type MarkOut = { v: number; noi: number; occ?: number; cash?: number };
-type MarkHit = { rec: ParcelRecord; cls: string; area: number; cond: Condition; ci: number; held: number; mo: number; oc: number; out: MarkOut };
+type MarkHit = { rec: ParcelRecord; cond: Condition; ci: number; held: number; mo: number; oc: number; out: MarkOut };
 let FIRM_WINDOW: { s: GameState; mark: Map<Rival, Map<string, MarkHit>> } | null = null;
 /** Run the firms' window of the month (sim.ts tickMonth) with its marks remembered (FIRM_WINDOW). */
 export function withFirmWindow<T>(s: GameState, fn: () => T): T {
@@ -2404,8 +2404,7 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   if (!by) w.mark.set(r, (by = new Map()));
   const key = fresh ? "f" + rec.bbl : rec.bbl;
   const hit = by.get(key);
-  if (hit && hit.rec === rec && hit.cls === rec.class && hit.area === rec.bldgArea && hit.cond === cond && Object.is(hit.ci, ci)
-    && Object.is(hit.held, held) && Object.is(hit.mo, mo) && Object.is(hit.oc, oc)) {
+  if (hit && hit.cond === cond && Object.is(hit.ci, ci) && Object.is(hit.held, held) && Object.is(hit.mo, mo) && Object.is(hit.oc, oc) && sameData(hit.rec, rec)) {
     memoCheck.hits++;
     if (memoCheck.on) {
       const again = markAssetNow(s, r, rec, fresh);
@@ -2415,7 +2414,7 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   }
   memoCheck.misses++;
   const out = markAssetNow(s, r, rec, fresh);
-  by.set(key, { rec, cls: rec.class, area: rec.bldgArea, cond, ci, held, mo, oc, out: copyMark(out) });
+  by.set(key, { rec: { ...rec }, cond, ci, held, mo, oc, out: copyMark(out) });
   return out;
 }
 function markAssetNow(s: GameState, r: Rival, rec: ParcelRecord, fresh: boolean): MarkOut {

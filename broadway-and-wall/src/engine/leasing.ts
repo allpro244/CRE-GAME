@@ -8,7 +8,7 @@ import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoConcessions, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
-import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt, memoCheck } from "./types";
+import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt, memoCheck, sameData } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
 
@@ -693,7 +693,7 @@ export function conveyedValue(
   if (!w || w.s !== s) return conveyedDeed(s, rec, bbl, distress, grade).value;
   const key = `${bbl}|${distress ? 1 : 0}|${grade ?? ""}`;
   const hit = w.by.get(key);
-  if (hit && hit.rec === rec && hit.cls === rec.class && hit.area === rec.bldgArea && hit.yb === rec.yearBuilt) {
+  if (hit && sameData(hit.rec, rec)) {
     if (memoCheck.on) {
       const again = conveyedDeed(s, rec, bbl, distress, grade).value;
       if (!Object.is(again, hit.v)) throw new Error(`MEMO_CHECK conveyedValue ${bbl} month ${s.month}: ${hit.v} remembered, ${again} fresh`);
@@ -701,7 +701,7 @@ export function conveyedValue(
     return hit.v;
   }
   const v = conveyedDeed(s, rec, bbl, distress, grade).value;
-  w.by.set(key, { rec, cls: rec.class, area: rec.bldgArea, yb: rec.yearBuilt, v });
+  w.by.set(key, { rec: { ...rec }, v });
   return v;
 }
 /**
@@ -712,7 +712,7 @@ export function conveyedValue(
  * record and its grade; read fresh outside the pass. The harness's check
  * (types.ts memoCheck) works every hit out again and throws on any difference.
  */
-let CONVEYED: { s: GameState; by: Map<string, { rec: ParcelRecord; cls: string; area: number; yb: number; v: number }> } | null = null;
+let CONVEYED: { s: GameState; by: Map<string, { rec: ParcelRecord; v: number }> } | null = null;
 export function withConveyedMemo<T>(s: GameState, fn: () => T): T {
   const outer = CONVEYED;
   CONVEYED = outer && outer.s === s ? outer : { s, by: new Map() };

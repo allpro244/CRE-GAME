@@ -699,16 +699,18 @@ export function PortfolioPage() {
               )}
               {ranked && <td className="num dim">{i + 1}</td>}
               <td className="book-prop" title={propTitle || undefined}>
-                {rec?.address ?? h.bbl}
-                {bits.length > 0 && <span className={wk ? "neg" : "dim"}> · {bits.join(" · ")}</span>}
+                <div className="book-prop-in">
+                <span className="book-addr">{rec?.address ?? h.bbl}
+                {bits.length > 0 && <span className={wk ? "neg" : "dim"}> · {bits.join(" · ")}</span>}</span>
                 {/* NEEDS YOU (§5): the docket's rows for this building, a chip each */}
                 <span className="book-needs">
-                {(needs.get(h.bbl) ?? []).slice(0, 2).map((n) => (
+                {(needs.get(h.bbl) ?? []).slice(0, 1).map((n) => (
                   <button key={n.key} type="button" className={"chip book-need" + (n.red ? " book-need-red" : "")} title={n.title}
                     onClick={(e) => { e.stopPropagation(); useStore.getState().openProperty(h.bbl, n.tab); }}>{n.label}</button>
                 ))}
-                {(needs.get(h.bbl)?.length ?? 0) > 2 && <span className="dim"> +{needs.get(h.bbl)!.length - 2}</span>}
+                {(needs.get(h.bbl)?.length ?? 0) > 1 && <span className="dim book-need-more" title={needs.get(h.bbl)!.slice(1).map((n) => n.title).join("\n")}>+{needs.get(h.bbl)!.length - 1}</span>}
                 </span>
+                </div>
               </td>
               <td className="book-type">{h.groundLeased ? "Leased fee" : rec ? useLabel(rec) : "—"}</td>
               <td className="num" title={h.groundLeased

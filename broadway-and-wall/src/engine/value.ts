@@ -3,7 +3,7 @@
 // the parcel record and the market state — no hidden multipliers.
 import type { ParcelRecord } from "@/data/types";
 import type { Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
-import { serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
+import { sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
 export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
@@ -873,13 +873,13 @@ export function residualSchemeLive(rec: ParcelRecord, econ: Econ, rentMult = 1):
     const m = landMemoFor(rec, econ);
     if (m.now !== undefined && residualGateHolds(m.nowAt!, econ)) return m.now.best;
     const core = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec));
-    m.now = core; m.nowAt = residualGate(econ);
+    m.now = core; m.nowAt = LAND_GATE!;
     return core.best;
   }
   // a holder's rents: the lot's schemes at today's rents, re-run at those rents (schemeAtRents)
   const m = landMemoFor(rec, econ);
   if (m.now === undefined || !residualGateHolds(m.nowAt!, econ)) {
-    m.now = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec)); m.nowAt = residualGate(econ);
+    m.now = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec)); m.nowAt = LAND_GATE!;
   }
   return inResidualScope(rec, econ, () => schemeAtRents(rec, econ, m.now!.picks ?? [], rentMult, LAND_CTX));
 }
@@ -1057,9 +1057,13 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
     if (!schemes) return run(uwOf());
     const i = pfAt++;
     const hit = schemes.pfs[i];
-    if (hit && hit.use === use && Object.is(hit.floors, floors) && Object.is(hit.coverage, coverage) && Object.is(hit.far, envelopeFar) && hit.product === product && Object.is(hit.costMult, costMult)) return hit.pf;
+    if (hit && hit.use === use && Object.is(hit.floors, floors) && Object.is(hit.coverage, coverage) && Object.is(hit.far, envelopeFar) && hit.product === product && Object.is(hit.costMult, costMult)) {
+      if (!hit.pf || hit.on === rec) return hit.pf;
+      const again = restampPf(hit.pf, hit.on, rec);
+      if (again) { if (again !== hit.pf) { hit.pf = again; hit.on = rec; } return again; }
+    }
     const pf = run(uwOf());
-    schemes.pfs[i] = { use, floors, coverage, far: envelopeFar, product, costMult, pf };
+    schemes.pfs[i] = { use, floors, coverage, far: envelopeFar, product, costMult, pf, on: rec };
     return pf;
   };
   for (const use of RESIDUAL_USES) {
@@ -1781,16 +1785,58 @@ let LAND_MEMO = new Map<string, LandMemoEntry>();
  */
 type SchemeMemoEntry = {
   key: LandMemoEntry;
-  pfs: { use: BuiltClass; floors: number; coverage: number; far: number; product: string | undefined; costMult: number | undefined; pf: ReturnType<typeof developmentProForma> }[];
+  /** the record the pro formas were run on (see `sameButClock`) */
+  rec: ParcelRecord;
+  pfs: { use: BuiltClass; floors: number; coverage: number; far: number; product: string | undefined; costMult: number | undefined; pf: ReturnType<typeof developmentProForma>; on: ParcelRecord }[];
 };
 let SCHEME_MEMO = new Map<string, SchemeMemoEntry>();
 /** The scheme memo entry for this lot (call only right after syncLandMemos on the live econ). */
 function schemeMemoFor(rec: ParcelRecord): SchemeMemoEntry {
   const hit = SCHEME_MEMO.get(rec.bbl);
   if (hit && landLotMatches(hit.key, rec)) return hit;
-  const m: SchemeMemoEntry = { key: lotKey(rec), pfs: [] };
+  // a new month's stamp on the same lot: the pro formas stand (`sameButClock`)
+  if (hit && sameButClock(hit.rec, rec)) { hit.key = lotKey(rec); hit.rec = rec; return hit; }
+  const m: SchemeMemoEntry = { key: lotKey(rec), rec, pfs: [] };
   SCHEME_MEMO.set(rec.bbl, m);
   return m;
+}
+/**
+ * THE SAME LOT, RESTAMPED FOR A NEW MONTH (perf, 2026-12-07). `resolveRec`
+ * stamps every record with the town's maturity, the block's cornice and the
+ * month its site cost is drawn at (`siteAt`), and the maturity moves every
+ * month: every lot's pro formas were run again on the first read of the
+ * month, the market unchanged. No pro forma reads any of the three: the
+ * cornice and the maturity reach a residual only through the height cap (the
+ * envelope each scheme is checked on) and `siteAt` only through the site's
+ * cost (`costMult`, checked too). They do reach the pro forma's `asBuilt`,
+ * a copy of the record, which `proForma` re-stamps from the new record
+ * (`restampPf`). Every other field must be the very same, in the same order.
+ */
+function sameButClock(a: ParcelRecord, b: ParcelRecord): boolean {
+  const ra = a as unknown as Record<string, unknown>, rb = b as unknown as Record<string, unknown>;
+  const ka = Object.keys(ra), kb = Object.keys(rb);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    const k = ka[i];
+    if (k !== kb[i]) return false;
+    if (k === "cornice" || k === "maturity" || k === "siteAt") continue;
+    if (!Object.is(ra[k], rb[k])) return false;
+  }
+  return true;
+}
+/**
+ * A kept pro forma for the record `rec`: the same object when it was run on a
+ * record with the same stamp, else the same numbers on `asBuilt` made from
+ * `rec` exactly as `asBuiltRec` makes it (the record, then the scheme's
+ * class, mix, area, floors and spec), so the copy is what a fresh run gives.
+ * null when it cannot be (a product, which adds fields of its own): run it.
+ */
+function restampPf(pf: NonNullable<ReturnType<typeof developmentProForma>>, on: ParcelRecord, rec: ParcelRecord): ReturnType<typeof developmentProForma> | undefined {
+  if (Object.is(on.cornice, rec.cornice) && Object.is(on.maturity, rec.maturity)
+    && (on.siteAt === rec.siteAt || (!!on.siteAt && !!rec.siteAt && Object.is(on.siteAt.m, rec.siteAt.m) && Object.is(on.siteAt.seed, rec.siteAt.seed)))) return pf;
+  if (pf.product) return undefined;
+  const a = pf.asBuilt;
+  return { ...pf, asBuilt: { ...rec, class: a.class, mix: a.mix, bldgArea: a.bldgArea, floors: a.floors, buildSpec: a.buildSpec } as ParcelRecord };
 }
 /** The entry for this lot under the current market, made fresh if its lot fields have moved. */
 function landMemoFor(rec: ParcelRecord, econ: Econ): LandMemoEntry {
@@ -1857,10 +1903,22 @@ export function swapLandMemo(next: LandMemoState | null): LandMemoState {
 function syncLandMemos(econ: Econ): void {
   LAND_MKT_QUEUE_ONLY = false;
   const sameMarket = landMarketMatches(econ);
+  // A COPY OF THE STATE IS THE SAME GATE (perf, 2026-12-07): every action
+  // clones the state (cloneState), which hands the econ fresh objects for the
+  // bands, their clock and last year's queue with the very same contents. The
+  // gate is moved onto the copies, in place, when every one of them holds the
+  // same data; the entries keep this gate object (`nowAt`), so they follow it.
+  if (sameMarket && LAND_GATE && !residualGateHolds(LAND_GATE, econ)
+    && Object.is(LAND_GATE.queueW, econ.landQueueW)
+    && sameData(LAND_GATE.tierCtx, econ.tierCtx) && sameData(LAND_GATE.bandStamp, econ.bandStamp)
+    && sameData(LAND_GATE.queuePrev, econ.landQueuePrev)) {
+    LAND_GATE.tierCtx = econ.tierCtx; LAND_GATE.bandStamp = econ.bandStamp; LAND_GATE.queuePrev = econ.landQueuePrev;
+  }
   if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {
     // only the queue (its curve, or the gate's glide) or the comps moved: the pro formas stand
     const queueOnly = (sameMarket || LAND_MKT_QUEUE_ONLY) && !!LAND_GATE
-      && LAND_GATE.tierCtx === econ.tierCtx && LAND_GATE.bandStamp === econ.bandStamp;
+      && (LAND_GATE.tierCtx === econ.tierCtx || sameData(LAND_GATE.tierCtx, econ.tierCtx))
+      && (LAND_GATE.bandStamp === econ.bandStamp || sameData(LAND_GATE.bandStamp, econ.bandStamp));
     if (!queueOnly) SCHEME_MEMO.clear();
     LAND_MEMO.clear(); LAND_CTX = null; LAND_GATE = residualGate(econ);
   }
@@ -1926,7 +1984,8 @@ function landMarketRead(econ: Econ, snap: unknown[], same: boolean): boolean {
   let qOnly = same;
   for (const k of LAND_SCALARS) {
     const v = e[k];
-    if (!Object.is(snap[i], v)) { same = false; if (i !== LAND_COMPS_AT && i !== LAND_SEEDW_AT) qOnly = false; }
+    // a copy of the same data (the state cloned, see syncLandMemos) is not a move
+    if (!Object.is(snap[i], v) && !sameData(snap[i], v)) { same = false; if (i !== LAND_COMPS_AT && i !== LAND_SEEDW_AT) qOnly = false; }
     snap[i++] = v;
   }
   for (const k of LAND_DICTS) {
@@ -1937,7 +1996,7 @@ function landMarketRead(econ: Econ, snap: unknown[], same: boolean): boolean {
     snap[i++] = present;
     for (const u of LAND_CLASSES) {
       const v = d?.[u];
-      if (!Object.is(snap[i], v)) { same = false; if (!q) qOnly = false; }
+      if (!Object.is(snap[i], v) && !sameData(snap[i], v)) { same = false; if (!q) qOnly = false; }
       snap[i++] = v;
     }
   }
@@ -2157,7 +2216,7 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
   // (`memo` is the lot's memo entry: the residual is run at most once a market.)
   let core: ResidualCore;
   if (memo && memo.now !== undefined && residualGateHolds(memo.nowAt!, econ)) core = memo.now;
-  else { core = residualCore(rec, econ, 1, ctx, memo ? schemeMemoFor(rec) : undefined); if (memo) { memo.now = core; memo.nowAt = residualGate(econ); } }
+  else { core = residualCore(rec, econ, 1, ctx, memo ? schemeMemoFor(rec) : undefined); if (memo) { memo.now = core; memo.nowAt = LAND_GATE!; } }
   const scheme = core.best;
   const option = core.opt;
   const builder = scheme?.psf ?? 0;

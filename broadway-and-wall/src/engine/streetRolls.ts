@@ -1086,7 +1086,11 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   const m = s.month;
   e.seekers ??= [];
   const V = marketView(s, parcels);
-  const { owners, blds, bld, letOf, availOf, catchOf, ctx, recOf, bookOf, termOf, value, shop, noteRoll } = V;
+  const { owners, blds, bld, letOf, availOf, catchOf, ctx, recOf, bookOf, termOf, value, shop, noteRoll, rollList } = V;
+  // (`rollList` is `Object.entries(R)` as the view was built: no roll joins or leaves the street
+  // inside the month's tick (syncStreetRolls does that, between months), so every pass below
+  // walks the same rolls in the same order without listing them again — pure performance;
+  // changes no number.)
   const seeking = new Map<number, Seeker>();
   for (const k of e.seekers) seeking.set(k.fid, k);
   const ratio = (k: Comm) => e.streetSpace?.[k] && (e.streetSpace[k] as { ratio?: number }).ratio || 1;
@@ -1210,7 +1214,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     return lease;
   };
   // ---- 1. the firms in the street's buildings: books, failures, expiries
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = bld(bbl);
     if (!b) continue;
     if (roll.ready) { roll.ready = roll.ready.filter((r) => r.readyM > m); if (!roll.ready.length) delete roll.ready; }
@@ -1455,7 +1459,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   const space: NonNullable<GameState["econ"]["streetSpace"]> = {};
   const scores: Record<Comm, { sc: number; cap: number }[]> = { office: [], retail: [], industrial: [] };
   for (const k of COMM) space[k] = { let: 0, cap: 0, seek: 0, byBand: { stock: new Array(N_BANDS).fill(0), occ: new Array(N_BANDS).fill(0) } };
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = bld(bbl);
     if (!b) continue;
     for (const k of COMM) {
@@ -1515,14 +1519,14 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     const d = heads - (t.hdNote ?? 0), mv = movers[k as Comm];
     if (!mv || Math.abs(d) > Math.abs(mv.d)) movers[k as Comm] = { t, d };
   };
-  for (const roll of Object.values(R)) for (const t of roll.t) tradeAdd(t, true);
+  for (const [, roll] of rollList) for (const t of roll.t) tradeAdd(t, true);
   for (const h of Object.values(s.holdings)) for (const t of h.tenants ?? []) tradeAdd(t, true);
   for (const sk of e.seekers) if (sk.t) tradeAdd(sk.t, false);
   e.firmJobs = Math.round(jobs);
   if (!opening && !growing) for (const k of COMM) {
     if (!noteDemand(s, k, needSf[k], named[k], movers[k])) continue;
     const mark = (t: Tenant) => { if (useOf(t) === k) t.hdNote = +tenantHeads(t).toFixed(2); };
-    for (const roll of Object.values(R)) roll.t.forEach(mark);
+    for (const [, roll] of rollList) roll.t.forEach(mark);
     for (const h of Object.values(s.holdings)) (h.tenants ?? []).forEach(mark);
     for (const sk of e.seekers) if (sk.t) mark(sk.t);
   }
@@ -1570,7 +1574,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   if (tgt) e.islandFill = fill;
   // The suites on the market now, for firms sized by what is on offer.
   const suites: Record<Comm, { avail: number; sc: number }[]> = { office: [], retail: [], industrial: [] };
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = blds.get(bbl);
     if (!b) continue;
     for (const k of COMM) {
@@ -1621,7 +1625,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     if (!opening && k === "industrial" && offWant !== undefined) {
       const pCap = e.playerNow?.sf?.[k] ?? 0, pLet = e.playerNow?.occ?.[k] ?? 0;
       let letMap = 0;
-      for (const roll of Object.values(R)) for (const t of roll.t) if (useOf(t) === k) letMap += t.sf;
+      for (const [, roll] of rollList) for (const t of roll.t) if (useOf(t) === k) letMap += t.sf;
       const mapCap = sp.cap + pCap, occAll = e.occupied?.[k] ?? 0;
       const offCap = Math.max(0, (e.stock?.[k] ?? 0) - mapCap), offOcc = Math.max(0, occAll - letMap - pLet);
       const avMap = Math.max(0, mapCap - letMap - pLet), avOff = Math.max(0, offCap - offOcc);
@@ -1871,7 +1875,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   }
   if (signed.size) e.seekers = e.seekers.filter((k) => !signed.has(k.fid));
   // Where the street's empty space began, for the markdown it signs at.
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = blds.get(bbl);
     if (!b) continue;
     for (const k of COMM) {
@@ -1912,7 +1916,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     // THE PACKAGES ON OFFER, over every landlord with space to let, by its
     // available feet (market.ts reads the effective rent through it).
     const pkgW: Record<Comm, number> = { office: 0, retail: 0, industrial: 0 }, pkgX: Record<Comm, number> = { office: 0, retail: 0, industrial: 0 };
-    for (const [bbl, roll] of Object.entries(R)) {
+    for (const [bbl, roll] of rollList) {
       const b = blds.get(bbl);
       if (!b) continue;
       for (const k of COMM) {
@@ -1966,7 +1970,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     sp.let = 0; sp.seek = 0;
     sp.byBand!.occ.fill(0);
   }
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = blds.get(bbl);
     if (!b) continue;
     for (const k of COMM) {
@@ -2524,15 +2528,32 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
     for (const f of fs) {
       // Same-month cohorts at one rent are one lease line; tiny remnants fold in.
       if (f.roll.l) {
-        const byKey = new Map<string, { sf: number; rent: number; endM: number }>();
+        // (keyed on the end month, then the rent among that month's lines, in
+        // first-seen order: the same lines, sums and order as a string key
+        // `${endM}|${rent}` — two numbers print alike exactly when they are
+        // equal, NaN with NaN and -0 with 0 — without building a string per
+        // line; each line copied once and its feet rounded in place. Pure
+        // performance; changes no number.)
+        type Line = { sf: number; rent: number; endM: number };
+        const byEnd = new Map<number, Line[]>();
+        const out: Line[] = [];
         for (const x of f.roll.l) {
           if (!(x.sf > 0.5)) continue;
-          const key = `${x.endM}|${x.rent}`;
-          const y = byKey.get(key);
-          if (y) y.sf += x.sf; else byKey.set(key, { ...x });
+          const same = byEnd.get(x.endM);
+          let y: Line | undefined;
+          if (same) for (let i = 0; i < same.length; i++) {
+            const r = same[i].rent;
+            if (r === x.rent || (r !== r && x.rent !== x.rent)) { y = same[i]; break; }
+          }
+          if (y) { y.sf += x.sf; continue; }
+          y = { ...x };
+          out.push(y);
+          if (same) same.push(y); else byEnd.set(x.endM, [y]);
         }
-        f.roll.l = [...byKey.values()].map((x) => ({ ...x, sf: Math.round(x.sf) }));
-        f.roll.occ = f.roll.l.reduce((a, x) => a + x.sf, 0);
+        let occ = 0;
+        for (let i = 0; i < out.length; i++) { const y = out[i]; y.sf = Math.round(y.sf); occ += y.sf; }
+        f.roll.l = out;
+        f.roll.occ = occ;
       }
       f.roll.occ = Math.round(f.roll.occ);
       const vacant = f.cap - f.roll.occ > f.unit;

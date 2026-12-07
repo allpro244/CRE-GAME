@@ -140,7 +140,19 @@ export function uses(rec: ParcelRecord): BuiltClass[] {
   let only: BuiltClass | undefined, n = 0;
   for (const k in m) { if (n++) break; only = k as BuiltClass; }
   if (n === 1) return [only!];
-  return (Object.keys(m) as BuiltClass[]).sort((a, b) => (m[b] ?? 0) - (m[a] ?? 0));
+  // Biggest first, ties in key order: a stable insertion sort, which on a few
+  // uses gives exactly the order Array.prototype.sort (stable) gave, without
+  // the sort's own work arrays — this runs in every income read.
+  const out: BuiltClass[] = [];
+  for (const k in m) {
+    const v = m[k as BuiltClass] ?? 0;
+    let j = out.length;
+    out.push(k as BuiltClass);
+    // move left past every key the comparator ranks after this one ((m[b] ?? 0) - (m[a] ?? 0) < 0 with a = k)
+    while (j > 0 && v - (m[out[j - 1]] ?? 0) > 0) { out[j] = out[j - 1]; j--; }
+    out[j] = k as BuiltClass;
+  }
+  return out;
 }
 
 /** The leg the building is filed under. */

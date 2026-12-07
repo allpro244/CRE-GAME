@@ -3,7 +3,7 @@
 // the parcel record and the market state — no hidden multipliers.
 import type { ParcelRecord } from "@/data/types";
 import type { Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
-import { serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
+import { sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
 export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
@@ -873,13 +873,13 @@ export function residualSchemeLive(rec: ParcelRecord, econ: Econ, rentMult = 1):
     const m = landMemoFor(rec, econ);
     if (m.now !== undefined && residualGateHolds(m.nowAt!, econ)) return m.now.best;
     const core = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec));
-    m.now = core; m.nowAt = residualGate(econ);
+    m.now = core; m.nowAt = LAND_GATE!;
     return core.best;
   }
   // a holder's rents: the lot's schemes at today's rents, re-run at those rents (schemeAtRents)
   const m = landMemoFor(rec, econ);
   if (m.now === undefined || !residualGateHolds(m.nowAt!, econ)) {
-    m.now = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec)); m.nowAt = residualGate(econ);
+    m.now = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec)); m.nowAt = LAND_GATE!;
   }
   return inResidualScope(rec, econ, () => schemeAtRents(rec, econ, m.now!.picks ?? [], rentMult, LAND_CTX));
 }
@@ -1857,6 +1857,17 @@ export function swapLandMemo(next: LandMemoState | null): LandMemoState {
 function syncLandMemos(econ: Econ): void {
   LAND_MKT_QUEUE_ONLY = false;
   const sameMarket = landMarketMatches(econ);
+  // A COPY OF THE STATE IS THE SAME GATE (perf, 2026-12-07): every action
+  // clones the state (cloneState), which hands the econ fresh objects for the
+  // bands, their clock and last year's queue with the very same contents. The
+  // gate is moved onto the copies, in place, when every one of them holds the
+  // same data; the entries keep this gate object (`nowAt`), so they follow it.
+  if (sameMarket && LAND_GATE && !residualGateHolds(LAND_GATE, econ)
+    && Object.is(LAND_GATE.queueW, econ.landQueueW)
+    && sameData(LAND_GATE.tierCtx, econ.tierCtx) && sameData(LAND_GATE.bandStamp, econ.bandStamp)
+    && sameData(LAND_GATE.queuePrev, econ.landQueuePrev)) {
+    LAND_GATE.tierCtx = econ.tierCtx; LAND_GATE.bandStamp = econ.bandStamp; LAND_GATE.queuePrev = econ.landQueuePrev;
+  }
   if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {
     // only the queue (its curve, or the gate's glide) or the comps moved: the pro formas stand
     const queueOnly = (sameMarket || LAND_MKT_QUEUE_ONLY) && !!LAND_GATE
@@ -1926,7 +1937,8 @@ function landMarketRead(econ: Econ, snap: unknown[], same: boolean): boolean {
   let qOnly = same;
   for (const k of LAND_SCALARS) {
     const v = e[k];
-    if (!Object.is(snap[i], v)) { same = false; if (i !== LAND_COMPS_AT && i !== LAND_SEEDW_AT) qOnly = false; }
+    // a copy of the same data (the state cloned, see syncLandMemos) is not a move
+    if (!Object.is(snap[i], v) && !sameData(snap[i], v)) { same = false; if (i !== LAND_COMPS_AT && i !== LAND_SEEDW_AT) qOnly = false; }
     snap[i++] = v;
   }
   for (const k of LAND_DICTS) {
@@ -1937,7 +1949,7 @@ function landMarketRead(econ: Econ, snap: unknown[], same: boolean): boolean {
     snap[i++] = present;
     for (const u of LAND_CLASSES) {
       const v = d?.[u];
-      if (!Object.is(snap[i], v)) { same = false; if (!q) qOnly = false; }
+      if (!Object.is(snap[i], v) && !sameData(snap[i], v)) { same = false; if (!q) qOnly = false; }
       snap[i++] = v;
     }
   }
@@ -2157,7 +2169,7 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
   // (`memo` is the lot's memo entry: the residual is run at most once a market.)
   let core: ResidualCore;
   if (memo && memo.now !== undefined && residualGateHolds(memo.nowAt!, econ)) core = memo.now;
-  else { core = residualCore(rec, econ, 1, ctx, memo ? schemeMemoFor(rec) : undefined); if (memo) { memo.now = core; memo.nowAt = residualGate(econ); } }
+  else { core = residualCore(rec, econ, 1, ctx, memo ? schemeMemoFor(rec) : undefined); if (memo) { memo.now = core; memo.nowAt = LAND_GATE!; } }
   const scheme = core.best;
   const option = core.opt;
   const builder = scheme?.psf ?? 0;

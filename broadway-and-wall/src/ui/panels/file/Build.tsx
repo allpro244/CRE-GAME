@@ -27,7 +27,7 @@ import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf } from "@/engine/proforma";
 import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/engine/dev";
-import { BUILD_TIERS, buildTier } from "@/engine/value";
+import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
 import { LookPicker } from "@/ui/next/LookPicker";
@@ -58,7 +58,8 @@ export const useStudioCtx = () => useContext(StudioCtx);
 /** Can this lot take the studio: a lot you hold, not farmland, nothing building, not ground-leased out. */
 export function studioFits(game: GameState, parcels: ParcelTable, bbl: string): boolean {
   const h = game.holdings[bbl];
-  const rec = parcels[bbl];
+  // the game's record, not the map's: a building you knocked down is land now (game.built)
+  const rec = resolveRec(parcels, game, bbl);
   if (!h || !rec || game.developments[bbl]) return false;
   if (rec.class !== "land" || rec.ag || rec.zoneDist === "AG") return false;
   return !h.groundLeased && !game.groundLeases?.[bbl];

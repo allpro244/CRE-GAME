@@ -2,9 +2,15 @@
  * THE SALE PANEL. What opens from the Value tile: the old Sell desk, on the page.
  *
  * One price line carries the whole sale. On it: the appraiser's range, the
- * price below which the sale leaves you writing a cheque, your ask (drag it),
- * the broker's standing instructions (drag those too), and once the sign is up
- * every bid and offer as a pin where it landed. Under it, one bar shows where
+ * price below which the sale leaves you writing a cheque, your ask (drag it
+ * before you list), the broker's standing instructions, and once the sign is up
+ * every bid and offer as a pin where it landed.
+ *
+ * ONCE LISTED, THE ASK AND THE COUNTER ARE APART (owner, 2026-12-07: "it's easy
+ * to move your listing price and you have to scroll down to click counter").
+ * The line only shows them; the ask changes in its own box, behind its own
+ * button, and a counter is written in a box right under the offer or bid it
+ * answers, with its own number, quick picks and Send. Under it, one bar shows where
  * the price goes: costs, the lender, the tax man, partners, you.
  *
  * Four steps across the top say where the sale stands: Price, On the market,
@@ -76,7 +82,31 @@ function chequeLine(game: GameState, parcels: ParcelTable, h: Holding, hi: numbe
 // ---------------------------------------------------------------- the price line
 
 interface Handle { id: string; v: number; set: (n: number) => void; label: string; kind: "ask" | "take" | "pass" | "counter" }
-interface Pin { id: string; v: number; label: string; kind: "bid" | "offer" | "dropped"; on?: boolean; onPick?: () => void }
+interface Pin { id: string; v: number; label: string; kind: "bid" | "offer" | "dropped" | "ask" | "counter"; on?: boolean; onPick?: () => void }
+
+/** "4.25m", "850k", "$4,250,000" → dollars; NaN when it is not a price. */
+function parsePrice(t: string): number {
+  const m = t.trim().toLowerCase().replace(/[$,\s]/g, "").match(/^(\d*\.?\d+)([km]?)$/);
+  if (!m) return NaN;
+  return Math.round(+m[1] * (m[2] === "m" ? 1e6 : m[2] === "k" ? 1e3 : 1));
+}
+
+/** A price typed or stepped: minus, the figure, plus. Never dragged. */
+function PriceInput({ value, onChange, min, max, step, label }: { value: number; onChange: (n: number) => void; min: number; max: number; step: number; label: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const clamp = (n: number) => Math.max(min, Math.min(max, Math.round(n / step) * step));
+  const commit = () => { if (text !== null) { const n = parsePrice(text); if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n))); setText(null); } };
+  return (
+    <div className="pf-pin-in">
+      <button type="button" className="btn btn-sm" aria-label={`${label}: lower`} disabled={value <= min} onClick={() => onChange(clamp(value - step))}>−</button>
+      <input type="text" inputMode="decimal" aria-label={label} value={text ?? `$${value.toLocaleString("en-US")}`}
+        onFocus={(e) => { setText(String(value)); requestAnimationFrame(() => e.target.select()); }}
+        onChange={(e) => setText(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setText(null); }} />
+      <button type="button" className="btn btn-sm" aria-label={`${label}: higher`} disabled={value >= max} onClick={() => onChange(clamp(value + step))}>+</button>
+    </div>
+  );
+}
 
 /**
  * THE PRICE LINE. A scale of prices with everything about this sale placed on
@@ -283,6 +313,8 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const ap = appraise(bbl, value);
   const mid = ap.mid;
   const step = nicePriceStep(mid);
+  // the ask is changed only in its own box (AskBox), never from the line
+  const [askOpen, setAskOpen] = useState(false);
   const [ask, setAsk] = useState(sale.ask);
   const I = useInstructions(sale.instructions, sale.ask, mid);
   const bids = sale.bids ?? [];
@@ -301,11 +333,13 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
     const r = firmId ? game.rivals?.find((x) => x.id === firmId) : undefined;
     return r ? (bestPlan(game, parcels, r, f.rec)?.label ?? "") : "";
   };
-  // the price under study: the picked bid, else the offer, else the ask
-  const focus = sel !== null && bids[sel] ? bids[sel].price : offer ? offer.price : ask;
+  // the price under study: the counter being written, else the picked bid, else the offer, else the ask
+  const focus = counterPx !== null ? counterPx : sel !== null && bids[sel] ? bids[sel].price : offer ? offer.price : sale.ask;
   const pins: Pin[] = [
-    ...bids.map((b, i) => ({ id: `b${i}`, v: b.price, label: b.name, kind: (b.dropped ? "dropped" : "bid") as Pin["kind"], on: sel === i, onPick: () => { setSel(sel === i ? null : i); setCounterPx(null); } })),
-    ...(offer ? [{ id: "offer", v: offer.price, label: offer.from ?? "Offer", kind: "offer" as const, on: sel === null }] : []),
+    { id: "ask", v: askOpen ? ask : sale.ask, label: askOpen && ask !== sale.ask ? `new ask ${usd(ask)}` : `your ask ${usd(sale.ask)}`, kind: "ask", on: askOpen },
+    ...(counterPx !== null ? [{ id: "counter", v: counterPx, label: `counter ${usd(counterPx)}`, kind: "counter" as const, on: true }] : []),
+    ...bids.map((b, i) => ({ id: `b${i}`, v: b.price, label: b.name, kind: (b.dropped ? "dropped" : "bid") as Pin["kind"], on: sel === i && counterPx === null, onPick: () => { setSel(sel === i ? null : i); setCounterPx(null); } })),
+    ...(offer ? [{ id: "offer", v: offer.price, label: offer.from ?? "Offer", kind: "offer" as const, on: sel === null && counterPx === null }] : []),
   ];
   const stage = contract ? 3 : offer || live.length ? 2 : 1;
   const closeNet = (px: number, ex = false) => sellerCashAtClose(game, parcels, h, px, ex);
@@ -315,16 +349,17 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const occ = offer && f.built ? physicalOcc(f.rec, h) : null;
   // a counter sits above the number it answers
   const cb = (px: number) => { const b = counterPriceBounds(px, mid); return { ...b, min: Math.max(b.min, px + b.step) }; };
-  const counterOf = sel !== null ? bids[sel]?.price : offer?.price;
   // one counter a month to each buyer; a best and final is final, and a retrade or an agreed number stands
   const canCounter = sel !== null
     ? !!bids[sel] && !bids[sel].dropped && bids[sel].counterM !== game.month && (sale.round ?? 0) === 0
     : !!offer && !offer.countered && !contract && !offer.retrade && offer.counterM !== game.month;
-  const handles: Handle[] = [
-    ...(stage < 3 ? [{ id: "ask", v: ask, set: setAsk, label: ask === sale.ask ? `ask ${usd(ask)}` : `new ask ${usd(ask)}`, kind: "ask" as const }] : []),
-    ...(counterPx !== null && counterOf !== undefined ? [{ id: "counter", v: counterPx, set: (n: number) => setCounterPx(Math.max(cb(counterOf).min, n)), label: `counter ${usd(counterPx)}`, kind: "counter" as const }] : []),
-    ...(sale.unsolicited ? [] : I.handles),
-  ];
+  // only the broker's instructions drag on the line once listed: no ask handle, so a click on the line moves nothing
+  const handles: Handle[] = sale.unsolicited ? [] : I.handles;
+  const counterBox = (to: string, their: number) => counterPx !== null && canCounter && (
+    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} value={counterPx} bounds={cb(their)} net={closeNet(counterPx)}
+      onChange={setCounterPx} onCancel={() => setCounterPx(null)}
+      onSend={() => { if (sel !== null) st.counterBid(bbl, sel, counterPx); else st.counterSale(bbl, counterPx); setCounterPx(null); }} />
+  );
   return (
     <>
       <Steps at={stage} />
@@ -361,9 +396,10 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
                 <div className="pf-bid-acts">
                   <FirmLink name={b.name} id={b.firmId} />
                   <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: i })}>Take it · net {usd(closeNet(b.price))}</button>
-                  {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, b.price) : null)}>Counter</button>}
+                  {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, b.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
                 </div>
               )}
+              {sel === i && !b.dropped && counterBox(b.name, b.price)}
             </div>
           ))}
           {(sale.round ?? 0) === 0 && live.length > 1 && (
@@ -392,12 +428,6 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         </div>
       )}
 
-      <div className="pf-sub-h">Where {usd(focus)} goes</div>
-      <WhereItGoes game={game} parcels={parcels} h={h} price={focus} />
-
-      {counterPx !== null && counterOf !== undefined && canCounter && (
-        <div className="pf-fx-note">Drag the counter on the line. One a month; they answer on their own numbers.</div>
-      )}
       {offer && sel === null && (
         <Acts>
           <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{contract ? "Close now" : "Accept"} · net {usd(closeNet(offer.price))}</button>
@@ -408,29 +438,37 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
             </button>
           )}
           {!contract && <button type="button" className="btn btn-sm" onClick={() => st.declineOffer(bbl)}>Decline</button>}
-          {canCounter && counterPx === null && <button type="button" className="btn btn-sm" onClick={() => setCounterPx(counterFrom(sale.ask, offer.price))}>Counter</button>}
+          {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, offer.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
         </Acts>
       )}
-      {counterPx !== null && counterOf !== undefined && canCounter && (
-        <Acts>
-          <button type="button" className="btn btn-sm btn-buy" onClick={() => {
-            if (sel !== null) st.counterBid(bbl, sel, counterPx); else st.counterSale(bbl, counterPx);
-            setCounterPx(null);
-          }}>Send counter · {usd(counterPx)} <span className="pf-dim">(+{((counterPx / counterOf - 1) * 100).toFixed(1)}%)</span></button>
-          <button type="button" className="btn btn-sm" onClick={() => setCounterPx(null)}>Cancel</button>
-        </Acts>
-      )}
+      {offer && sel === null && counterBox(offer.from ?? "the buyer", offer.price)}
+
+      <div className="pf-sub-h">Where {usd(focus)} goes{counterPx !== null ? " (at your counter)" : ""}</div>
+      <WhereItGoes game={game} parcels={parcels} h={h} price={focus} />
 
       {stage < 3 && (
         <div className="pf-listing-acts">
           {!sale.unsolicited && I.toggles}
+          {askOpen && (
+            <div className="pf-askbox">
+              <div className="pf-askbox-h"><b>Your asking price</b><span className="pf-dim">now {usd(sale.ask)} · {vsAp(sale.ask, mid).trim()}</span></div>
+              <PriceInput label="New asking price" value={ask} onChange={setAsk} min={Math.round(mid * 0.5)} max={Math.round(mid * 2)} step={step} />
+              <div className="pf-amt-marks">
+                {[{ k: "appraisal", v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
+                  <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask - Math.round(m.v / step) * step) < step / 2 ? " on" : "")} onClick={() => setAsk(Math.round(m.v / step) * step)}>{m.k}</button>
+                ))}
+              </div>
+              <div className="pf-fx-note">{ask < sale.ask ? "A cut draws offers, and tells buyers you are motivated." : ask > sale.ask ? "Raising the ask mid-campaign loses buyers." : "Pick a new price."} This does not answer any offer: counters are sent from the offer itself.</div>
+              <Acts>
+                <button type="button" className="btn btn-sm btn-buy" disabled={ask === sale.ask} onClick={() => { st.reprice(bbl, ask); setAskOpen(false); }}>
+                  {ask === sale.ask ? "Change the ask" : `${ask < sale.ask ? "Cut" : "Raise"} the ask to ${usd(ask)}`}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => { setAsk(sale.ask); setAskOpen(false); }}>Cancel</button>
+              </Acts>
+            </div>
+          )}
           <Acts>
-            {ask !== sale.ask && (
-              <button type="button" className="btn btn-sm" title={ask < sale.ask ? "Cuts draw offers, and say you are motivated." : "Raising mid-campaign loses buyers."}
-                onClick={() => st.reprice(bbl, ask)}>
-                {ask < sale.ask ? "Cut" : "Raise"} the ask to {usd(ask)}
-              </button>
-            )}
+            {!askOpen && <button type="button" className="btn btn-sm" onClick={() => { setAsk(sale.ask); setAskOpen(true); }}>Change the asking price…</button>}
             {!sale.unsolicited && !I.same && (
               <button type="button" className="btn btn-sm" disabled={I.bad} onClick={() => st.setSaleInstructions(bbl, I.ins)}>
                 {I.ins ? "Give the broker these" : "Withdraw instructions"}
@@ -441,6 +479,40 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * A COUNTER, WRITTEN WHERE THE OFFER IS. Its own number (typed or stepped),
+ * quick picks between their price and your ask, what it nets you, and Send.
+ * Your asking price is not touched.
+ */
+function CounterBox({ to, their, ask, mid, value, bounds, net, onChange, onSend, onCancel }: {
+  to: string; their: number; ask: number; mid: number; value: number; bounds: { min: number; max: number; typedMax: number; step: number }; net: number;
+  onChange: (n: number) => void; onSend: () => void; onCancel: () => void;
+}) {
+  const step = bounds.step;
+  const snap = (v: number) => Math.max(bounds.min, v === ask ? ask : Math.round(v / step) * step);
+  const picks = [
+    ...(ask > their ? [{ k: `your ask ${usd(ask)}`, v: ask }, { k: "halfway", v: (ask + their) / 2 }] : []),
+    { k: "+2% on theirs", v: their * 1.02 }, { k: "+5% on theirs", v: their * 1.05 },
+    ...(mid > their ? [{ k: `appraisal ${usd(mid)}`, v: mid }] : []),
+  ];
+  return (
+    <div className="pf-counterbox">
+      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">they offer {usd(their)} · your ask {usd(ask)} stays</span></div>
+      <PriceInput label="Counter price" value={value} onChange={onChange} min={bounds.min} max={bounds.typedMax} step={step} />
+      <div className="pf-amt-marks">
+        {picks.map((m) => (
+          <button key={m.k} type="button" className={"pf-amt-mark" + (value === snap(m.v) ? " on" : "")} onClick={() => onChange(snap(m.v))}>{m.k}</button>
+        ))}
+      </div>
+      <div className="pf-fx-note">{`+${((value / their - 1) * 100).toFixed(1)}% on their offer · ${value === ask ? "at" : value > ask ? `${((value / ask - 1) * 100).toFixed(1)}% over` : `${((1 - value / ask) * 100).toFixed(1)}% under`} your ask · you net ${usd(net)} at close. One counter a month; they answer on their own numbers.`}</div>
+      <Acts>
+        <button type="button" className="btn btn-sm btn-buy" onClick={onSend}>Send counter · {usd(value)}</button>
+        <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>
+      </Acts>
+    </div>
   );
 }
 

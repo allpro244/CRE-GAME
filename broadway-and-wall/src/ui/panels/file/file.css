@@ -854,3 +854,14 @@
 .pf-lend-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #c98f78; }
 .pf-lend-bar b { position: absolute; right: 4px; top: 0; font-family: var(--mono); font-size: 10px; line-height: 14px; }
 .pf-lend-need { font-family: var(--mono); font-size: 11.5px; text-align: right; }
+
+/* the sale, once listed: the ask and a counter each in their own box (Sale.tsx) */
+.pf-pl-pin.pf-pl-ask { background: var(--ink); cursor: default; }
+.pf-pl-pin.pf-pl-counter { background: var(--gold); box-shadow: 0 0 0 2px var(--gold); cursor: default; z-index: 3; }
+.pf-askbox, .pf-counterbox { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--pf-line); border-radius: 8px; background: var(--pf-soft); }
+.pf-counterbox { border-color: var(--gold); border-left: 3px solid var(--gold); margin: 4px 0 2px; }
+.pf-askbox-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+.pf-pin-in { display: flex; align-items: stretch; gap: 6px; }
+.pf-pin-in input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 15px; font-weight: 650; text-align: center; padding: 5px 8px; border: 1px solid var(--pf-line); border-radius: 6px; background: var(--pf-card); color: var(--ink); }
+.pf-pin-in input:focus { outline: none; border-color: var(--ink); }
+.pf-pin-in .btn { min-width: 34px; font-size: 16px; }

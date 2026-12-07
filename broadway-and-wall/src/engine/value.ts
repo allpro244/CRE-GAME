@@ -3553,8 +3553,8 @@ export function askPremium(h: Pick<Holding, "stance" | "stanceBy" | "landmarked"
  * still +8%. [M: a unit, not a quantity.]
  */
 export const ASK_STEP = 0.08;
-/** The lowest ask an owner can post, in points against the market: a tenth of it. [M: a guard — an ask is a positive rent; nothing rests on it.] */
-const ASK_MIN_PCT = -90;
+/** The lowest ask an owner can post, in points against the market: −99, all but free (owner, 2026-12-07: "100% on each side"). Not −100: a tenant bids as a share of the post (leasing.ts offerForPlayer/tourOpen), so a $0 post draws no letter at all — a lease is a rent. [M: a definition, not a rail: nothing rests on it.] */
+export const ASK_MIN_PCT = -99;
 /** A stance as whole points of ask against the market (+3 = 3% over). */
 export function askPctOfStance(stance: number | undefined): number {
   return Math.round((stance ?? 0) * ASK_STEP * 100);

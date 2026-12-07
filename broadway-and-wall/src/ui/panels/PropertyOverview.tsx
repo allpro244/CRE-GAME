@@ -37,7 +37,7 @@ import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline } from "@/engine/history";
 import { syndicateView } from "@/engine/syndicate";
 import { submarkets, legVacancy, legRent, availability } from "@/engine/space";
-import { uses as usesOf, isMixedUse, mixLabel, USE_WORD, dominantUse, districtLabel } from "@/engine/mix";
+import { uses as usesOf, isMixedUse, mixName, USE_WORD, dominantUse, districtLabel } from "@/engine/mix";
 import { stacksOf } from "@/engine/plates";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { bridgeTitle } from "@/ui/panels/ValueBridge";
@@ -295,7 +295,7 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
   return (
     <Section n={1} title="The building">
       <KV rows={[
-        ["Use", isMixedUse(rec) ? `${useLabel(rec)} · ${mixLabel(rec)}` : useLabel(rec)],
+        ["Use", isMixedUse(rec) ? `${useLabel(rec)} · ${mixName(rec)}` : useLabel(rec)],
         ["Rentable area", rem > 0 ? `${sf(m.rentable)} · ${sf(rem)} unlettable` : `${sf(m.rentable)} · ${pc0(rentableRatio(plateOf(rec), rec.floors))} of gross`,
           { strong: true, title: isMixedUse(rec) ? usesOf(rec).map((u) => `${sf(Math.round(useRentableSf(rec, u)))} ${USE_WORD[u]}`).join(" · ") : "BOMA rentable (net of core). Basis for rent, NOI and cap rate." }],
         ["Gross area", sf(rec.bldgArea), { title: "GFA incl. core; basis for zoning and cost." }],

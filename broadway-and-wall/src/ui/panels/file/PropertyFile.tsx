@@ -47,7 +47,7 @@ import { supportableOcc } from "@/engine/absorption";
 import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline, describePropertyEvent } from "@/engine/history";
 import { submarkets, legVacancy, legRent, availability } from "@/engine/space";
-import { uses as usesOf, isMixedUse, mixLabel, districtLabel, useSf } from "@/engine/mix";
+import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/engine/mix";
 import { usd, sf } from "@/ui/format";
 import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
@@ -398,7 +398,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
   const year = START_YEAR + Math.floor(game.month / 12);
   const facts: string[] = [];
   if (f.built) {
-    facts.push(isMixedUse(rec) ? mixLabel(rec) : useLabel(rec));
+    facts.push(isMixedUse(rec) ? mixName(rec) : useLabel(rec));
     facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${sf(rec.bldgArea)} gross`, year > rec.yearBuilt ? `built ${rec.yearBuilt} (${year - rec.yearBuilt} yrs)` : `built ${rec.yearBuilt}`);
   } else {
     facts.push(f.leasedFee ? "Leased fee" : "Vacant land", `${sf(rec.lotArea)} lot`);

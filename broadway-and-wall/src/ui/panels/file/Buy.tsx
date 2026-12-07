@@ -55,7 +55,7 @@ import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
 import { useVacantSf } from "@/engine/leasing";
 import { useRentableSf } from "@/engine/value";
-import { districtLabel, isMixedUse, mixLabel, uses as usesOf } from "@/engine/mix";
+import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/engine/mix";
 import { describePropertyEvent, propertyTimeline } from "@/engine/history";
 import { usd, sf } from "@/ui/format";
 import { parsePriceInput, nicePriceStep } from "@/ui/priceBounds";
@@ -148,7 +148,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
   const year = START_YEAR + Math.floor(game.month / 12);
   const facts: string[] = [];
   if (rec.class !== "land" && rec.bldgArea > 0) {
-    facts.push(isMixedUse(rec) ? mixLabel(rec) : useLabel(rec));
+    facts.push(isMixedUse(rec) ? mixName(rec) : useLabel(rec));
     facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${sf(rec.bldgArea)} gross`, year > rec.yearBuilt ? `built ${rec.yearBuilt} (${year - rec.yearBuilt} yrs)` : `built ${rec.yearBuilt}`);
   } else facts.push("Vacant land", `${sf(rec.lotArea)} lot`);
   facts.push(`${districtLabel(rec)} · ${rec.zoneDist}`);

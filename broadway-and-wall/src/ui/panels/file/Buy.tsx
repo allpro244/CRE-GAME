@@ -901,7 +901,7 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, adjacency, ap }: {
 function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; off: boolean; closeLabel?: string }) {
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
-  const isLand = parcels[bbl]?.class === "land";
+  const isLand = (resolveRec(parcels, game, bbl) ?? parcels[bbl])?.class === "land";
   const [product, setProduct] = useState<string | null>(null);
   const [lev, setLev] = useState(1);
   const [showAll, setShowAll] = useState(false);

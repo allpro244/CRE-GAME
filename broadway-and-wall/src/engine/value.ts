@@ -1057,9 +1057,13 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
     if (!schemes) return run(uwOf());
     const i = pfAt++;
     const hit = schemes.pfs[i];
-    if (hit && hit.use === use && Object.is(hit.floors, floors) && Object.is(hit.coverage, coverage) && Object.is(hit.far, envelopeFar) && hit.product === product && Object.is(hit.costMult, costMult)) return hit.pf;
+    if (hit && hit.use === use && Object.is(hit.floors, floors) && Object.is(hit.coverage, coverage) && Object.is(hit.far, envelopeFar) && hit.product === product && Object.is(hit.costMult, costMult)) {
+      if (!hit.pf || hit.on === rec) return hit.pf;
+      const again = restampPf(hit.pf, hit.on, rec);
+      if (again) { if (again !== hit.pf) { hit.pf = again; hit.on = rec; } return again; }
+    }
     const pf = run(uwOf());
-    schemes.pfs[i] = { use, floors, coverage, far: envelopeFar, product, costMult, pf };
+    schemes.pfs[i] = { use, floors, coverage, far: envelopeFar, product, costMult, pf, on: rec };
     return pf;
   };
   for (const use of RESIDUAL_USES) {
@@ -1781,16 +1785,58 @@ let LAND_MEMO = new Map<string, LandMemoEntry>();
  */
 type SchemeMemoEntry = {
   key: LandMemoEntry;
-  pfs: { use: BuiltClass; floors: number; coverage: number; far: number; product: string | undefined; costMult: number | undefined; pf: ReturnType<typeof developmentProForma> }[];
+  /** the record the pro formas were run on (see `sameButClock`) */
+  rec: ParcelRecord;
+  pfs: { use: BuiltClass; floors: number; coverage: number; far: number; product: string | undefined; costMult: number | undefined; pf: ReturnType<typeof developmentProForma>; on: ParcelRecord }[];
 };
 let SCHEME_MEMO = new Map<string, SchemeMemoEntry>();
 /** The scheme memo entry for this lot (call only right after syncLandMemos on the live econ). */
 function schemeMemoFor(rec: ParcelRecord): SchemeMemoEntry {
   const hit = SCHEME_MEMO.get(rec.bbl);
   if (hit && landLotMatches(hit.key, rec)) return hit;
-  const m: SchemeMemoEntry = { key: lotKey(rec), pfs: [] };
+  // a new month's stamp on the same lot: the pro formas stand (`sameButClock`)
+  if (hit && sameButClock(hit.rec, rec)) { hit.key = lotKey(rec); hit.rec = rec; return hit; }
+  const m: SchemeMemoEntry = { key: lotKey(rec), rec, pfs: [] };
   SCHEME_MEMO.set(rec.bbl, m);
   return m;
+}
+/**
+ * THE SAME LOT, RESTAMPED FOR A NEW MONTH (perf, 2026-12-07). `resolveRec`
+ * stamps every record with the town's maturity, the block's cornice and the
+ * month its site cost is drawn at (`siteAt`), and the maturity moves every
+ * month: every lot's pro formas were run again on the first read of the
+ * month, the market unchanged. No pro forma reads any of the three: the
+ * cornice and the maturity reach a residual only through the height cap (the
+ * envelope each scheme is checked on) and `siteAt` only through the site's
+ * cost (`costMult`, checked too). They do reach the pro forma's `asBuilt`,
+ * a copy of the record, which `proForma` re-stamps from the new record
+ * (`restampPf`). Every other field must be the very same, in the same order.
+ */
+function sameButClock(a: ParcelRecord, b: ParcelRecord): boolean {
+  const ra = a as unknown as Record<string, unknown>, rb = b as unknown as Record<string, unknown>;
+  const ka = Object.keys(ra), kb = Object.keys(rb);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    const k = ka[i];
+    if (k !== kb[i]) return false;
+    if (k === "cornice" || k === "maturity" || k === "siteAt") continue;
+    if (!Object.is(ra[k], rb[k])) return false;
+  }
+  return true;
+}
+/**
+ * A kept pro forma for the record `rec`: the same object when it was run on a
+ * record with the same stamp, else the same numbers on `asBuilt` made from
+ * `rec` exactly as `asBuiltRec` makes it (the record, then the scheme's
+ * class, mix, area, floors and spec), so the copy is what a fresh run gives.
+ * null when it cannot be (a product, which adds fields of its own): run it.
+ */
+function restampPf(pf: NonNullable<ReturnType<typeof developmentProForma>>, on: ParcelRecord, rec: ParcelRecord): ReturnType<typeof developmentProForma> | undefined {
+  if (Object.is(on.cornice, rec.cornice) && Object.is(on.maturity, rec.maturity)
+    && (on.siteAt === rec.siteAt || (!!on.siteAt && !!rec.siteAt && Object.is(on.siteAt.m, rec.siteAt.m) && Object.is(on.siteAt.seed, rec.siteAt.seed)))) return pf;
+  if (pf.product) return undefined;
+  const a = pf.asBuilt;
+  return { ...pf, asBuilt: { ...rec, class: a.class, mix: a.mix, bldgArea: a.bldgArea, floors: a.floors, buildSpec: a.buildSpec } as ParcelRecord };
 }
 /** The entry for this lot under the current market, made fresh if its lot fields have moved. */
 function landMemoFor(rec: ParcelRecord, econ: Econ): LandMemoEntry {
@@ -1871,7 +1917,8 @@ function syncLandMemos(econ: Econ): void {
   if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {
     // only the queue (its curve, or the gate's glide) or the comps moved: the pro formas stand
     const queueOnly = (sameMarket || LAND_MKT_QUEUE_ONLY) && !!LAND_GATE
-      && LAND_GATE.tierCtx === econ.tierCtx && LAND_GATE.bandStamp === econ.bandStamp;
+      && (LAND_GATE.tierCtx === econ.tierCtx || sameData(LAND_GATE.tierCtx, econ.tierCtx))
+      && (LAND_GATE.bandStamp === econ.bandStamp || sameData(LAND_GATE.bandStamp, econ.bandStamp));
     if (!queueOnly) SCHEME_MEMO.clear();
     LAND_MEMO.clear(); LAND_CTX = null; LAND_GATE = residualGate(econ);
   }

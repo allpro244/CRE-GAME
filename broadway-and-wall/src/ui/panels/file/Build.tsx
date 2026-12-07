@@ -81,12 +81,13 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
 
 // ---------------------------------------------------------------- profit at every height
 
-const SWEEP = new Map<string, { floors: number; profit: number; hurdle: number }[]>();
+type SweepRow = { floors: number; profit: number; hurdle: number; need: number; short: number };
+const SWEEP = new Map<string, SweepRow[]>();
 
 /** The scheme at a spread of heights, each at the widest footprint that height allows. Once per scheme per month, after paint. */
 function useSweep(game: GameState, parcels: ParcelTable, bbl: string, d: DeskScheme) {
   const base: Draft = { use: d.use, spec: d.spec, ltcWant: d.ltcWant, design: d.design, product: undefined, split: d.draft.split, groundRetail: d.groundRetail, contract: d.contract, bank: d.bank };
-  const key = JSON.stringify([game.seed, game.month, bbl, game.holdings[bbl]?.costBasis, d.top, base]);
+  const key = JSON.stringify([game.seed, game.month, bbl, game.holdings[bbl]?.costBasis, d.top, base, Math.round(d.have)]);
   const [rows, setRows] = useState(() => SWEEP.get(key) ?? null);
   useEffect(() => {
     if (d.product) { setRows(null); return; }
@@ -99,7 +100,7 @@ function useSweep(game: GameState, parcels: ParcelTable, bbl: string, d: DeskSch
       const fl = [...new Set(Array.from({ length: n }, (_, i) => Math.max(1, Math.round(((i + 1) / n) * top))))];
       const out = fl.map((f) => {
         const x = deskScheme(game, parcels, bbl, { ...base, floors: f, cov: coverFor(d.rec, d.use, f) }, false);
-        return { floors: f, profit: x.plan ? x.profit : NaN, hurdle: x.plan ? x.plan.hurdleRatio : NaN };
+        return { floors: f, profit: x.plan ? x.profit : NaN, hurdle: x.plan ? x.plan.hurdleRatio : NaN, need: x.need.whole, short: x.short };
       });
       if (SWEEP.size > 30) SWEEP.clear();
       SWEEP.set(key, out);
@@ -198,6 +199,9 @@ export function BuildStage({ game, parcels, bbl }: { game: GameState; parcels: P
   const best = ok.reduce<{ floors: number; profit: number } | null>((a, r) => (!a || r.profit > a.profit ? r : a), null);
   const hv = hover !== null ? ok.find((r) => r.floors === hover) : null;
   const barH = Math.max(2, Math.min(per * 0.8, per * (d.top / Math.max(1, ok.length)) * 0.8));
+  // HOW HIGH YOUR MONEY REACHES: the tallest priced height whose whole cheque you can write today
+  const reach = ok.filter((r) => r.short <= 0).reduce((a, r) => Math.max(a, r.floors), 0);
+  const anyShort = ok.some((r) => r.short > 0);
   return (
     <div className="pf-studio">
       <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="img"
@@ -246,7 +250,7 @@ export function BuildStage({ game, parcels, bbl }: { game: GameState; parcels: P
                   onPointerLeave={() => { if (drag) return; setHover(null); st.tryOut(null); }}
                   onClick={() => { setHover(null); st.set({ floors: r.floors, cov: coverFor(rec, use, r.floors) }); }}>
                   <rect x={PX0 - 4} y={y(r.floors) - per / 2 - 1} width={PX1 - PX0 + 8} height={Math.max(per, 6)} className="pf-st-hit" />
-                  <rect x={x0} y={y(r.floors) - barH / 2} width={w} height={barH} rx={Math.min(2, barH / 2)} className={r.profit >= 0 ? "pf-st-pos" : "pf-st-neg"} />
+                  <rect x={x0} y={y(r.floors) - barH / 2} width={w} height={barH} rx={Math.min(2, barH / 2)} className={(r.profit >= 0 ? "pf-st-pos" : "pf-st-neg") + (r.short > 0 ? " pf-st-short" : "")} />
                 </g>
               );
             })}
@@ -254,19 +258,113 @@ export function BuildStage({ game, parcels, bbl }: { game: GameState; parcels: P
             {ok.length > 0 && <text x={zero} y={G + 14} textAnchor="middle" className="pf-st-note">$0</text>}
             {ok.some((r) => r.profit > 0) && <text x={PX1} y={G + 14} textAnchor="end" className="pf-st-note">{usd(maxAbs)}</text>}
             {ok.some((r) => r.profit < 0) && <text x={PX0} y={G + 14} textAnchor="start" className="pf-st-note">−{usd(maxAbs)}</text>}
+            {/* the money line: above it, you cannot write the cheque today */}
+            {anyShort && reach > 0 && (
+              <g className="pf-st-reach">
+                <line x1={CX - HALF - 6} x2={PX1} y1={y(reach) - per / 2} y2={y(reach) - per / 2} />
+                <text x={PX0} y={y(reach) - per / 2 - 4} textAnchor="start">your money reaches {reach} {reach === 1 ? "floor" : "floors"}</text>
+              </g>
+            )}
+            {anyShort && reach === 0 && ok.length > 0 && <text x={(PX0 + PX1) / 2} y={36} textAnchor="middle" className="pf-st-note pf-st-reach-t">no height here is within your money today</text>}
             {/* the guide line from the roof across to its bar */}
             <line x1={CX + bw} x2={PX1} y1={y(d.floors)} y2={y(d.floors)} className="pf-st-guide" />
           </g>
         )}
       </svg>
       <div className="pf-studio-read">
-        {hv ? <>At <b>{hv.floors} floors</b>: profit <b className={hv.profit < 0 ? "pf-bad" : "pf-good"}>{hv.profit < 0 ? "−" : ""}{usd(Math.abs(hv.profit))}</b> · {hv.hurdle.toFixed(2)}× the hurdle · click to keep</>
+        {hv ? <>At <b>{hv.floors} floors</b>: profit <b className={hv.profit < 0 ? "pf-bad" : "pf-good"}>{hv.profit < 0 ? "−" : ""}{usd(Math.abs(hv.profit))}</b> · {hv.hurdle.toFixed(2)}× the hurdle · your cheque <b>{usd(hv.need)}</b>{hv.short > 0 ? <> · <b className="pf-bad">short {usd(hv.short)}</b></> : " · you can pay it"} · click to keep</>
           : prod ? <>A product on its own site plan. Pick a street building to shape it.</>
           : <>Drag the roof or the side. Point at a bar to try that height.{st.trying ? " (trying)" : ""}</>}
       </div>
       <div className="pf-legend">
         {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
         {!prod && <span><i className="pf-lg-env" />zoning allows</span>}
+        {!prod && anyShort && <span><i className="pf-lg-short" />profit you cannot fund today</span>}
+      </div>
+      {!prod && <AffordGrid game={game} parcels={parcels} bbl={bbl} st={st} reach={sweep && anyShort ? reach : 0} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- what your money builds: height against quality
+
+type Cell = { floors: number; spec: number; need: number; short: number; profit: number; priced: boolean };
+const GRID = new Map<string, Cell[]>();
+
+/**
+ * THE SAME SCHEME AT A SPREAD OF HEIGHTS AND AT EACH OF THE FOUR QUALITIES,
+ * each read through deskScheme (the desk's own cheque: equity, points, the
+ * hedge, the change-order margin and any land loan repaid) against the money
+ * you can put in today (groundbreakPurseForDesk). On your current use, lender
+ * and loan size. Priced once per scheme per month, after paint.
+ */
+function useAfford(game: GameState, parcels: ParcelTable, bbl: string, d: DeskScheme, reach: number) {
+  const base: Draft = { use: d.use, ltcWant: d.ltcWant, design: d.design, product: undefined, split: d.draft.split, groundRetail: d.groundRetail, contract: d.contract, bank: d.bank, takeout: d.takeout };
+  const top = d.top;
+  const n = Math.min(top, 8);
+  const heights = [...new Set([...Array.from({ length: n }, (_, i) => Math.max(1, Math.round(((i + 1) / n) * top))), d.floors, ...(reach > 0 ? [reach] : [])])].sort((a, b) => a - b);
+  const key = JSON.stringify([game.seed, game.month, bbl, game.holdings[bbl]?.costBasis, heights, base, Math.round(d.have)]);
+  const [cells, setCells] = useState(() => GRID.get(key) ?? null);
+  useEffect(() => {
+    if (d.product) { setCells(null); return; }
+    const hit = GRID.get(key);
+    if (hit) { setCells(hit); return; }
+    setCells(null);
+    const id = window.setTimeout(() => {
+      const out: Cell[] = [];
+      for (const t of BUILD_TIERS) for (const f of heights) {
+        const x = deskScheme(game, parcels, bbl, { ...base, floors: f, cov: coverFor(d.rec, d.use, f), spec: t.spec }, false);
+        out.push({ floors: f, spec: t.spec, need: x.need.whole, short: x.short, profit: x.profit, priced: !!x.plan });
+      }
+      if (GRID.size > 30) GRID.clear();
+      GRID.set(key, out);
+      setCells(out);
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { cells, heights };
+}
+
+const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : `$${Math.round(v / 1000)}K`;
+
+function AffordGrid({ game, parcels, bbl, st, reach }: { game: GameState; parcels: ParcelTable; bbl: string; st: Studio; reach: number }) {
+  const { d } = st;
+  const { cells, heights } = useAfford(game, parcels, bbl, d, reach);
+  const tier = buildTier(d.spec);
+  return (
+    <div className="pf-afford">
+      <div className="pf-afford-h">
+        <span className="pf-stage-t">What your money builds</span>
+        <span className="pf-dim">you can put in <b className="pf-mono">{usd(d.have)}</b>{d.purse.fund ? " (the fund's)" : ""} · with {d.plan && d.plan.commitment > 0 ? `${d.plan.lender}'s loan at ${Math.round(d.plan.ltc * 100)}% of cost` : "no loan"}</span>
+      </div>
+      {!cells ? <div className="pf-dim pf-afford-wait">pricing every height at every quality…</div> : (
+        <div className="pf-afford-grid" style={{ gridTemplateColumns: `76px repeat(${heights.length}, minmax(0, 1fr))` }} role="grid" aria-label="Height against quality: the cheque each needs">
+          <span />
+          {heights.map((f) => <span key={f} className={"pf-afford-col" + (f === d.floors ? " on" : "")}>{f} fl</span>)}
+          {[...BUILD_TIERS].reverse().map((t) => (
+            <div key={t.key} className="pf-afford-row" role="row">
+              <span className={"pf-afford-tier" + (t.key === tier.key ? " on" : "")}>{t.label}</span>
+              {heights.map((f) => {
+                const c = cells.find((x) => x.floors === f && x.spec === t.spec);
+                if (!c || !c.priced) return <span key={f} className="pf-afford-cell none">—</span>;
+                const cls = c.short > 0 ? "short" : c.profit > 0 ? "ok" : "loss";
+                const on = f === d.floors && t.key === tier.key;
+                return (
+                  <button key={f} type="button" className={`pf-afford-cell ${cls}` + (on ? " on" : "")}
+                    title={`${t.label}, ${f} floors · your cheque ${usd(c.need)}${c.short > 0 ? ` · short ${usd(c.short)}` : " · you can pay it"} · ${c.profit < 0 ? "loses" : "makes"} ${usd(Math.abs(c.profit))}`}
+                    onClick={() => st.set({ floors: f, cov: coverFor(d.rec, d.use, f), spec: t.spec })}>
+                    {c.short > 0 ? <>−{compact(c.short)}</> : compact(c.need)}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="pf-legend">
+        <span><i className="pf-lg-aok" />you can pay, it makes money (the cheque)</span>
+        <span><i className="pf-lg-aloss" />you can pay, it loses money</span>
+        <span><i className="pf-lg-ashort" />you are short (by this much)</span>
       </div>
     </div>
   );
@@ -293,6 +391,33 @@ function Verdict({ d }: { d: DeskScheme }) {
       </div>
       <div className="pf-bv-scale"><span>yield on cost <b>{pct2(p.yieldOnCost)}</b></span><span>needs {pct2(p.requiredYield)}</span></div>
       {d.verdictNote && <div className="pf-fx-note">{d.verdictNote}</div>}
+      <Cheque d={d} />
+    </div>
+  );
+}
+
+/** YOUR CHEQUE: what you can put in today against what this scheme needs (devFundingNeed + the land loan), on one bar. */
+function Cheque({ d }: { d: DeskScheme }) {
+  if (!d.plan) return null;
+  const need = d.need.whole, have = d.have;
+  const top = Math.max(need, have, 1) * 1.04;
+  const w = (v: number) => `${((Math.max(0, v) / top) * 100).toFixed(1)}%`;
+  const loan = d.plan.commitment;
+  return (
+    <div className="pf-cheque" title={`The whole cheque: equity ${usd(d.plan.equity)}, lender fee ${usd(d.plan.pointsCost)}, a 6% change-order margin ${usd(d.need.margin)}${d.hedge > 0 ? `, rate hedge ${usd(d.hedge)}` : ""}${d.siteDebt > 0 ? `, land loan repaid ${usd(d.siteDebt)}` : ""}. Day one: ${usd(d.need.dayOne)}.`}>
+      <div className="pf-cheque-h">
+        <span>Your cheque <b className="pf-mono">{usd(need)}</b></span>
+        {d.purse.closed ? <span className="pf-bad">{d.purse.closed}</span>
+          : d.short > 0 ? <span className="pf-bad">short {usd(d.short)}</span>
+          : <span className="pf-good">{usd(have - need)} to spare</span>}
+      </div>
+      <div className="pf-cheque-bar">
+        <i className="pf-cheque-have" style={{ width: w(have) }} />
+        <b className={"pf-cheque-need" + (d.short > 0 ? " short" : "")} style={{ left: w(need) }} />
+        <b className="pf-cheque-day" style={{ left: w(d.need.dayOne) }} />
+      </div>
+      <div className="pf-cheque-k"><span>you have {usd(have)}</span><span>{loan > 0 ? `the loan covers ${usd(loan)} of ${usd(d.plan.costTotal)}` : "no loan: all equity"}</span></div>
+      <div className="pf-cheque-k"><span>{usd(d.plan.equity + d.plan.pointsCost + d.siteDebt)} to break ground{d.hedge > 0 ? ` + ${usd(d.hedge)} rate hedge` : ""} + {usd(d.need.margin)} held back for overruns</span></div>
     </div>
   );
 }
@@ -352,8 +477,17 @@ function UseLever({ st }: { st: Studio }) {
 }
 
 function QualityLever({ st }: { st: Studio }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
   const tier = buildTier(st.d.spec);
   const rows = st.d.tiers;
+  const { d } = st;
+  // the cheque at each quality, on this height, use and loan (deskScheme, the desk's own)
+  const needs = useMemo(() => BUILD_TIERS.map((t) => {
+    if (t.spec === d.spec) return { key: t.key, need: d.need.whole, short: d.short };
+    const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
+    return { key: t.key, need: x.need.whole, short: x.short };
+  }), [game, parcels, d]);
   const best = rows?.reduce((a, r) => (Number.isFinite(r.profit) && (!a || r.profit > a.profit) ? r : a), null as (NonNullable<typeof rows>[number] | null));
   return (
     <div className="pf-choices">
@@ -362,7 +496,10 @@ function QualityLever({ st }: { st: Studio }) {
         const blurb = r && Number.isFinite(r.profit)
           ? `${t.blurb} · costs ${usd(r.cost)}, earns ${usd(r.noi)} a year (${r.yoc.toFixed(2)}% on cost), makes ${usd(r.profit)}`
           : t.blurb;
-        return <Choice key={t.key} on={tier.key === t.key} now={false} label={t.label} blurb={blurb} right={best && best.key === t.key ? "most profit" : undefined} onPick={() => st.set({ spec: t.spec })} />;
+        const m = needs.find((x) => x.key === t.key);
+        const money = m ? (m.short > 0 ? `short ${usd(m.short)}` : `cheque ${usd(m.need)}`) : undefined;
+        return <Choice key={t.key} on={tier.key === t.key} now={false} label={t.label} blurb={blurb}
+          right={<>{best && best.key === t.key ? <span>{best.profit < 0 ? "loses least" : "most profit"} · </span> : null}<span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec })} />;
       })}
     </div>
   );
@@ -377,16 +514,7 @@ function LoanLever({ st }: { st: Studio }) {
         <Choice on={d.contract === "gmp"} now={false} label="Fixed price (GMP)" blurb="The builder carries overruns" onPick={() => st.set({ contract: "gmp" })} />
         <Choice on={d.contract === "costplus"} now={false} label="Cost-plus" blurb="Cheaper; overruns are yours" onPick={() => st.set({ contract: "costplus" })} />
       </div>
-      {d.quotes.length > 0 && (
-        <div className="pf-choices pf-lenders">
-          {d.quotes.map((q) => {
-            const ok = q.open && q.ltcMax > 0;
-            return <Choice key={q.lender} on={(plan?.lender ?? d.bank) === q.lender} now={false} label={q.lender}
-              blurb={ok ? `${pct2(q.ratePct)} · ${(q.points * 100).toFixed(1)} pts` : (q.why ?? "will not lend on this job")}
-              onPick={() => { if (ok) st.set({ bank: q.lender }); }} />;
-          })}
-        </div>
-      )}
+      {d.quotes.length > 0 && <LenderLadder st={st} />}
       {plan && plan.ltcMax > 0 && (
         <>
           <div className="pf-ask-top"><span>Construction loan</span><b>{Math.round(plan.ltcMax * d.ltcWant * 100)}% of cost · {usd(plan.commitment)}</b></div>
@@ -407,6 +535,43 @@ function LoanLever({ st }: { st: Studio }) {
       )}
       {plan && !(plan.ltcMax > 0) && <div className="pf-lever-text pf-dim">{plan.lenderNote ?? "No construction desk lends on this job."}</div>}
     </>
+  );
+}
+
+/**
+ * EVERY CONSTRUCTION DESK ON THIS JOB, AT ITS FULL ADVANCE: the share of cost
+ * it will lend (its own test, which can be the rent or its appraisal rather
+ * than cost: planDevelopment's ltcSizedBy), the loan, its rate, and the cheque
+ * it leaves you against what you have. Each row is the desk's own scheme
+ * (deskScheme with that bank), so it is the number Break ground would ask.
+ */
+function LenderLadder({ st }: { st: Studio }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const { d } = st;
+  const rows = useMemo(() => d.quotes.map((q) => {
+    const open = q.open && q.ltcMax > 0.02;
+    if (!open) return { q, open, ltc: 0, loan: 0, need: 0, short: 0, sized: undefined as string | undefined };
+    const x = d.bank === q.lender && d.ltcWant >= 0.999 ? d : deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ltcWant: 1, bank: q.lender, contract: d.contract, product: d.product?.key }, false);
+    const p = x.plan;
+    return { q, open: !!p && p.ltcMax > 0, ltc: p?.ltcMax ?? 0, loan: p?.commitment ?? 0, need: x.need.whole, short: x.short, sized: p?.ltcSizedBy?.test };
+  }).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || b.ltc - a.ltc), [game, parcels, d]);
+  const picked = d.plan?.lender ?? d.bank;
+  const SIZED: Record<string, string> = { takeout: "held by the rent it expects", value: "held by its appraisal", lease: "held by the signed lease" };
+  return (
+    <div className="pf-lend">
+      <div className="pf-lend-h"><span>Lender</span><span>lends, as a share of cost</span><span>your cheque</span></div>
+      {rows.map((r) => (
+        <button key={r.q.lender} type="button" className={"pf-lend-row" + (r.q.lender === picked ? " on" : "") + (r.open ? "" : " off")} disabled={!r.open}
+          title={r.open ? `${r.q.lender}: up to ${Math.round(r.ltc * 100)}% of cost (${usd(r.loan)}) at ${pct2(r.q.ratePct)} and ${(r.q.points * 100).toFixed(1)} points${r.sized && r.sized !== "cost" ? `, ${SIZED[r.sized] ?? ""}` : ""}. Your cheque at its full loan: ${usd(r.need)}.` : (r.q.why ?? "Will not lend on this job.")}
+          onClick={() => { if (r.open) st.set({ bank: r.q.lender }); }}>
+          <span className="pf-lend-name">{r.q.lender}<em>{r.open ? `${pct2(r.q.ratePct)} · ${(r.q.points * 100).toFixed(1)} pts` : (r.q.why ?? "will not lend")}</em></span>
+          <span className="pf-lend-bar">{r.open && <><i style={{ width: `${Math.round(r.ltc * 100)}%` }} /><b>{Math.round(r.ltc * 100)}%{r.sized && r.sized !== "cost" ? "*" : ""}</b></>}</span>
+          <span className={"pf-lend-need" + (r.open && r.short > 0 ? " pf-bad" : "")}>{r.open ? (r.short > 0 ? `short ${compact(r.short)}` : compact(r.need)) : "—"}</span>
+        </button>
+      ))}
+      {rows.some((r) => r.sized && r.sized !== "cost") && <div className="pf-fx-note">* held below its cost limit by the rent it expects, its appraisal or the signed lease.</div>}
+    </div>
   );
 }
 

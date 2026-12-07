@@ -285,7 +285,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
           {bench === "site" ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">The block</span><SiteLensCtl /></div>
-              <SiteStage f={f} game={game} parcels={parcels} />
+              <SiteStage bbl={f.bbl} game={game} parcels={parcels} />
             </>
           ) : bench === "history" ? (
             <>
@@ -453,8 +453,8 @@ function Spark({ pts }: { pts: number[] }) {
   return <svg className="pf-spark" viewBox="0 0 60 18" aria-hidden><polyline points={d} /></svg>;
 }
 
-function Vital({ q, k, v, sub, bad, title, children, onClick, door, on }: {
-  q: string; k: string; v: ReactNode; sub?: ReactNode; bad?: boolean; title?: string; children?: ReactNode; onClick?: () => void;
+export function Vital({ q, k, v, sub, bad, title, children, onClick, door, on }: {
+  q: string; k: ReactNode; v: ReactNode; sub?: ReactNode; bad?: boolean; title?: string; children?: ReactNode; onClick?: () => void;
   /** what a click opens, in a word */
   door?: string; on?: boolean;
 }) {

@@ -23,7 +23,7 @@ import { OPS_SERVICE, OPS_PLAN, SVC_START, monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
-  askPctOfStance, askStanceOfPct, stanceOf, flatsMarkPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo,
+  askPctOfStance, askStanceOfPct, ASK_MIN_PCT, stanceOf, flatsMarkPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo,
   renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
 } from "@/engine/value";
 import { taxAppealQuote } from "@/engine/tax";
@@ -43,6 +43,7 @@ import { usd, sf } from "@/ui/format";
 import type { FileRead, BenchMode, LeverKey, Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
+import { IncomeStage } from "./Income";
 
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
 const pctWord = (p: number) => (p === 0 ? "Market" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`);
@@ -131,8 +132,9 @@ export function Choice({ on, now, label, blurb, right, onPick }: { on: boolean; 
 
 /** Points over or under the market, one use. */
 function PctSlider({ v, set, label }: { v: number; set: (n: number) => void; label: string }) {
-  const lo = Math.min(-30, v), hi = Math.max(30, v);
-  const clamp = (n: number) => Math.max(-90, Math.round(n));
+  // any ask from all but free (ASK_MIN_PCT, −99) to double the market (owner, 2026-12-07: "100% on each side")
+  const lo = Math.min(ASK_MIN_PCT, v), hi = Math.max(100, v);
+  const clamp = (n: number) => Math.max(ASK_MIN_PCT, Math.round(n));
   return (
     <div className="pf-ask-ctl">
       <button type="button" className="pf-step" aria-label={`${label}: one point less`} onClick={() => set(clamp(v - 1))}>−</button>
@@ -702,6 +704,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens }: P & 
   const sc = mode === "building" && rec.bldgArea ? buildingScore(rec, h, game) : null;
   return (
     <div className="pf-bench">
+      {mode === "earn" && <IncomeStage f={f} game={game} />}
       {renovating && <div className="pf-lever-text pf-bench-note">Renovating to {monthLabel(h.renovatingUntilM!)}. Leasing and operations resume when the crews leave.</div>}
       {rows}
       {rows.length === 0 && !renovating && <div className="pf-dim pf-quiet">Nothing to set here.</div>}

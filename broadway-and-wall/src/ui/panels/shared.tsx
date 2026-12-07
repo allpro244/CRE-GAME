@@ -11,7 +11,7 @@ import { resolveRec, appraise, physicalOcc as physicalOccupancy, inPlace } from 
 import { occupancyRead } from "@/engine/leasing";
 import type { OccRead } from "@/engine/leasing";
 import { blockReport } from "@/engine/demand";
-import { isMixedUse, uses as usesOf } from "@/engine/mix";
+import { overShops, readsMixed, uses as usesOf } from "@/engine/mix";
 import { usd, sf } from "@/ui/format";
 import { locDrawFor } from "@/engine/credit";
 import type { LoanProduct } from "@/engine/debt";
@@ -19,7 +19,10 @@ import type { LoanProduct } from "@/engine/debt";
 /** What to call a building: its dominant use, or "Mixed-Use" when it has none. */
 export function useLabel(rec: { class: string; bbl: string; floors: number; unitsRes: number; bldgArea: number; mix?: Record<string, number> }): string {
   if (rec.class === "land") return CLASS_LABEL.land;
-  return isMixedUse(rec as never) ? "Mixed-Use" : CLASS_LABEL[dominantOf(rec as never)];
+  // offices or flats over shops at grade are offices or flats (mix.ts overShops)
+  const up = overShops(rec as never);
+  if (up) return CLASS_LABEL[up];
+  return readsMixed(rec as never) ? "Mixed-Use" : CLASS_LABEL[dominantOf(rec as never)];
 }
 export function dominantOf(rec: never): "office" | "retail" | "multifamily" | "industrial" {
   return usesOf(rec)[0] ?? "office";

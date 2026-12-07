@@ -47,7 +47,7 @@ import { supportableOcc } from "@/engine/absorption";
 import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline, describePropertyEvent } from "@/engine/history";
 import { submarkets, legVacancy, legRent, availability } from "@/engine/space";
-import { uses as usesOf, isMixedUse, mixLabel, districtLabel, useSf } from "@/engine/mix";
+import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/engine/mix";
 import { usd, sf } from "@/ui/format";
 import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
@@ -62,6 +62,7 @@ import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
 import { Calendar } from "./Calendar";
+import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
 
@@ -117,6 +118,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const [desk, setDesk] = useState<DeskTab | null>(null);
   // the card beside the building: things to do, or a bench with one lever open
   const [bench, setBench] = useState<BenchMode>("todo");
+  // the stage element a bench draws its picture into (Stage.tsx)
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [lever, setLever] = useState<LeverKey | null>(null);
   const openBench = useCallback<OpenBench>((mode, lv) => {
     setPick(null); setBench(mode); setLever(lv ?? null);
@@ -275,14 +278,17 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     <StudioCtx.Provider value={studio}>
     <HistCtx.Provider value={histSel}>
     <SiteCtx.Provider value={siteSel}>
+    <StageSlot.Provider value={slot}>
     <div className="pf" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
       <IdentityM f={f} game={game} />
       <WorkoutDesk bbl={bbl} />
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
       <div className="pf-main">
-        <div className="pf-stage" onClick={onClick}>
-          {bench === "site" ? (
+        <div className={"pf-stage" + (STAGED.has(bench) && !pick ? " pf-stage-benched" : "")} onClick={onClick}>
+          {STAGED.has(bench) && !pick ? (
+            <div className="pf-stage-slot" ref={setSlot} />
+          ) : bench === "site" ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">The block</span><SiteLensCtl /></div>
               <SiteStage bbl={f.bbl} game={game} parcels={parcels} />
@@ -345,7 +351,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
             bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
             <button type="button" className={"btn btn-sm" + (bench === "build" ? " on" : "")} onClick={() => openBench(bench === "build" ? "todo" : "build")}>{f.built ? "Convert" : "Build"}</button>
-            {siteFits(f.rec) ? <button type="button" className={"btn btn-sm" + (bench === "site" ? " on" : "")} onClick={() => openBench(bench === "site" ? "todo" : "site")}>Site</button>
+            {siteFits(f.rec) ? <button type="button" className={"btn btn-sm" + (bench === "site" ? " on" : "")} onClick={() => openBench(bench === "site" ? "todo" : "site")}>Site &amp; assembly</button>
               : <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>Land desk</button>}
             <button type="button" className={"btn btn-sm" + (bench === "history" ? " on" : "")} onClick={() => openBench(bench === "history" ? "todo" : "history")}>History</button>
           </div>
@@ -364,6 +370,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <div className="pf-tip" ref={tip}><b /><span /><em /></div>
       {desk && <DeskDrawer bbl={bbl} tab={desk} game={game} onClose={() => setDesk(null)} onTab={setDesk} f={f} />}
     </div>
+    </StageSlot.Provider>
     </SiteCtx.Provider>
     </HistCtx.Provider>
     </StudioCtx.Provider>
@@ -398,7 +405,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
   const year = START_YEAR + Math.floor(game.month / 12);
   const facts: string[] = [];
   if (f.built) {
-    facts.push(isMixedUse(rec) ? mixLabel(rec) : useLabel(rec));
+    facts.push(isMixedUse(rec) ? mixName(rec) : useLabel(rec));
     facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${sf(rec.bldgArea)} gross`, year > rec.yearBuilt ? `built ${rec.yearBuilt} (${year - rec.yearBuilt} yrs)` : `built ${rec.yearBuilt}`);
   } else {
     facts.push(f.leasedFee ? "Leased fee" : "Vacant land", `${sf(rec.lotArea)} lot`);
@@ -597,7 +604,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
 });
 
 const BENCH_Q: Record<BenchMode, string> = {
-  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build", history: "History", site: "Site",
+  todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build", history: "History", site: "Site & assembly",
 };
 
 function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens, onDesk }: {
@@ -621,7 +628,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
           : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"
-          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} />
+          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} onSite={siteFits(f.rec) ? () => onBench("site", "assemble") : undefined} />
           : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} />}
       </div>
     );

@@ -1147,7 +1147,7 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
             </div>
             <div className="btn-row">
               {!inbound && (
-                <Slider min={Math.round(q.indicative * 0.8)} max={Math.round(q.sumOfParts * 1.05)} step={250_000}
+                <Slider min={Math.round(q.indicative * 0.8)} max={Math.round(Math.max(q.sumOfParts * 1.05, q.indicative * 2))} step={250_000}
                   value={live.ask} onChange={(v: number) => repricePortfolioSale(v)} label="Ask" format={(v: number) => usd(v)} />
               )}
               <button className="btn" onClick={() => { pullPortfolio(); clear(); }}>
@@ -1204,7 +1204,8 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
                 ? "Typical bundle discount."
                 : "Minimal discount."}
           </div>
-          <Slider min={80} max={112} step={1} value={askPct} onChange={setAskPct}
+          {/* up to double the indication (owner, 2026-12-07: "list for 100% more if you want"); the market, not the slider, says no */}
+          <Slider min={80} max={200} step={1} value={askPct} onChange={setAskPct}
             label="Ask vs indication" format={(v: number) => `${v}% · ${usd(Math.round(q.indicative * (v / 100)))}`} />
           <div className="hint">Listing goes stale at 9 months.</div>
           <div className="btn-row">

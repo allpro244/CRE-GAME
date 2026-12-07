@@ -28,7 +28,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
-import { useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -40,7 +40,8 @@ import {
   ownedHoldingValue, ownedHoldingNoiYr, type ValueBridge,
 } from "@/engine/value";
 import { farMaxFor, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
-import { gradeOf } from "@/engine/rivals";
+import { gradeOf, ownerOf } from "@/engine/rivals";
+import { FirmLink } from "@/ui/FirmLink";
 import { sellerOf, sellerText, lastMonthOf, approachLive, DEPOSIT_PCT, CLOSE_WINDOW_M } from "@/engine/acquire";
 import { negId } from "@/engine/negotiation";
 import { streetView } from "@/engine/firmDeals";
@@ -55,7 +56,7 @@ import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
 import { useVacantSf } from "@/engine/leasing";
 import { useRentableSf } from "@/engine/value";
-import { districtLabel, isMixedUse, mixLabel, uses as usesOf } from "@/engine/mix";
+import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/engine/mix";
 import { describePropertyEvent, propertyTimeline } from "@/engine/history";
 import { usd, sf } from "@/ui/format";
 import { parsePriceInput, nicePriceStep } from "@/ui/priceBounds";
@@ -148,7 +149,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
   const year = START_YEAR + Math.floor(game.month / 12);
   const facts: string[] = [];
   if (rec.class !== "land" && rec.bldgArea > 0) {
-    facts.push(isMixedUse(rec) ? mixLabel(rec) : useLabel(rec));
+    facts.push(isMixedUse(rec) ? mixName(rec) : useLabel(rec));
     facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${sf(rec.bldgArea)} gross`, year > rec.yearBuilt ? `built ${rec.yearBuilt} (${year - rec.yearBuilt} yrs)` : `built ${rec.yearBuilt}`);
   } else facts.push("Vacant land", `${sf(rec.lotArea)} lot`);
   facts.push(`${districtLabel(rec)} · ${rec.zoneDist}`);
@@ -182,6 +183,21 @@ function anchorOf(phase: Phase, listingAsk: number | undefined, apMidV: number):
   return apMidV;
 }
 
+/** WHO OWNS IT, CLICKABLE (owner, 2026-12-07): a firm opens its page; a private owner, who has none, opens the Seller lever here. */
+const SellerOpen = createContext<() => void>(() => {});
+type BuyLeverKey = "seller" | "roll" | null;
+
+function OwnerName({ seller, game, bbl }: { seller: Seller; game: GameState; bbl: string }) {
+  const openSeller = useContext(SellerOpen);
+  const firm = ownerOf(game, bbl);
+  if (firm && firm.failedM === undefined) {
+    return <button type="button" className="pf-owner-link" title={`Open ${firm.name}'s page`}
+      onClick={(e) => { e.stopPropagation(); useStore.getState().openFirm(firm.id); }}>{seller.name}</button>;
+  }
+  return <button type="button" className="pf-owner-link" title="Who they are, what they own, and how they sell"
+    onClick={(e) => { e.stopPropagation(); openSeller(); }}>{seller.name}</button>;
+}
+
 function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   rec: ParcelRecord; bbl: string; game: GameState; parcels: ParcelTable; built: boolean; phase: Phase;
   adjacency: ReturnType<typeof useStore.getState>["adjacency"];
@@ -194,6 +210,11 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const grade = gradeOf(game, rec);
   const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [game, rec, bbl, grade, parcels, built]);
   const seller = sellerOf(game, parcels, bbl);
+  const [lever, setLever] = useState<BuyLeverKey>(null);
+  const openSeller = useCallback(() => {
+    setLever("seller");
+    requestAnimationFrame(() => document.querySelector(".pf-buy-levers")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }, []);
 
   // YOUR PRICE. One number for the whole page: the handle, the futures, the
   // scatter and the offer button all read it. It follows the conversation:
@@ -232,7 +253,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const lr = useMemo(() => landRead(rec, game.econ), [rec, game.econ]);
 
   return (
-    <>
+    <SellerOpen.Provider value={openSeller}>
       {built ? <BuiltTiles memo={memo} ip={ip} px={px} mktCap={mktCap} seller={seller} anchor={anchor} phase={phase} listingAsk={listing?.ask} ap={ap} rec={rec} />
         : <LandTiles rec={rec} lr={lr} anchor={anchor} phase={phase} listingAsk={listing?.ask} ap={ap} seller={seller} />}
       <div className="pf-main">
@@ -261,10 +282,10 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
         </div>
         <div className="pf-side-col">
           <StepsCard bbl={bbl} game={game} parcels={parcels} rec={rec} built={built} phase={phase} px={px} anchor={anchor}
-            listing={listing} seller={seller} adjacency={adjacency} ip={ip} ap={ap} />
+            listing={listing} seller={seller} adjacency={adjacency} ip={ip} ap={ap} lever={lever} setLever={setLever} />
         </div>
       </div>
-    </>
+    </SellerOpen.Provider>
   );
 }
 
@@ -297,7 +318,7 @@ function SellerTile({ seller, game, bbl }: { seller: Seller; game: GameState; bb
   const o = ownerAt(game, parcels, bbl);
   const prof = sellerText(seller.kind);
   return (
-    <Vital q="Who is selling?" k={prof.label} v={<span className="pf-buy-seller">{seller.name}</span>}
+    <Vital q="Who is selling?" k={prof.label} v={<span className="pf-buy-seller"><OwnerName seller={seller} game={game} bbl={bbl} /></span>}
       sub={o && !o.publicOwner ? <>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"} · <span className={o.income.net < 0 ? "pf-bad" : ""}>{usd(o.income.net)}/yr after debt</span></> : prof.blurb}
       bad={!!o && (o.stressed || o.failedM !== undefined)} title={prof.blurb} />
   );
@@ -648,13 +669,13 @@ function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: Pa
 
 // ---------------------------------------------------------------- the steps
 
-function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, seller, adjacency, ip, ap }: {
+function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, seller, adjacency, ip, ap, lever, setLever }: {
+  lever: BuyLeverKey; setLever: (k: BuyLeverKey) => void;
   bbl: string; game: GameState; parcels: ParcelTable; rec: ParcelRecord; built: boolean; phase: Phase; px: number; anchor: number;
   listing: GameState["listings"][number] | undefined; seller: Seller;
   adjacency: ReturnType<typeof useStore.getState>["adjacency"]; ip: ReturnType<typeof inPlace>; ap: Ap;
 }) {
   const at = STEP_OF[phase.k];
-  const [lever, setLever] = useState<"seller" | "roll" | null>(null);
   const others = Object.values(game.talks ?? {}).filter((t) => t.bbl !== bbl);
   return (
     <div className="pf-card pf-next pf-buy-steps">
@@ -697,7 +718,7 @@ function SellerBlock({ bbl, game, parcels, seller }: { bbl: string; game: GameSt
   if (o?.publicOwner) return <div className="pf-lever-text">{o.note}</div>;
   return (
     <>
-      <div className="pf-lever-text"><b>{seller.name}</b>{seller.name.endsWith(".") ? "" : "."} {prof.blurb}</div>
+      <div className="pf-lever-text"><b>{ownerOf(game, bbl) ? <FirmLink name={seller.name} id={ownerOf(game, bbl)!.id} /> : seller.name}</b>{seller.name.endsWith(".") ? "" : "."} {prof.blurb}</div>
       {o && <>
         <div className="pf-lever-facts">
           <span>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"}</span>
@@ -747,6 +768,17 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
     {card.listing ? ` · listed ${monthLabel(card.listing.listedM)}, runs to ${monthLabel(card.listing.expiresM - 1)}` : ""}</span>);
   const live = streetView(game, bbl).firms.filter((f) => f.state === "open" || f.state === "walked");
   if (live.length) out.push(<>Firms in talks: {live.map((f) => `${f.name} ${f.offer ? "offer in" : f.state === "walked" ? `walked (${f.why === "pursuit" ? "chasing other deals" : f.why === "past-limit" ? "past its limit" : "out"})` : "no offer this month"} · ${Math.max(0, game.month - f.sinceM)} mo`).join(" · ")}.</>);
+  // IT TOUCHES ONE OF YOURS (owner, 2026-12-07: assembly was hard to find): buy it, and once it is empty it can join that site
+  {
+    const adj = useStore.getState().adjacency;
+    const mine = [...new Set((adj?.[bbl] ?? []).map((n) => game.merged?.[n] ?? n))].filter((n) => game.holdings[n] && n !== bbl);
+    if (mine.length) {
+      const r0 = resolveRec(parcels, game, mine[0]);
+      const here = resolveRec(parcels, game, bbl);
+      const empty = !!here && (here.class === "land" || !(here.bldgArea > 0));
+      out.push(<><b>Next to your {r0 ? r0.address : "lot"}{mine.length > 1 ? ` and ${mine.length - 1} more of yours` : ""}.</b> Buy it{empty ? "" : " and clear it"}, and it can be joined to your site as one bigger lot ({here ? `${sf(here.lotArea)} more land` : "more land"}): Site &amp; assembly on your lot's file.</>);
+    }
+  }
   if (out.length === 0) return null;
   return <div className="pf-buy-notes">{out.map((x, i) => <div key={i} className="pf-buy-note">{x}</div>)}</div>;
 }

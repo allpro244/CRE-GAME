@@ -865,3 +865,37 @@
 .pf-pin-in input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 15px; font-weight: 650; text-align: center; padding: 5px 8px; border: 1px solid var(--pf-line); border-radius: 6px; background: var(--pf-card); color: var(--ink); }
 .pf-pin-in input:focus { outline: none; border-color: var(--ink); }
 .pf-pin-in .btn { min-width: 34px; font-size: 16px; }
+
+/* assembly, found (Site.tsx AssembleHint, AssembleLever) */
+.pf-asm-hint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; padding: 8px 10px; border: 1px dashed var(--teal); border-radius: 8px; background: color-mix(in srgb, var(--teal) 7%, transparent); font-size: 12.5px; line-height: 1.4; }
+.pf-asm-hint > span { flex: 1 1 260px; min-width: 0; }
+.pf-asm-steps { margin: 0 0 4px; padding: 0; list-style: none; counter-reset: asm; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.35; color: var(--ink-dim); }
+.pf-asm-steps li { counter-increment: asm; display: grid; grid-template-columns: 20px 1fr; gap: 6px; }
+.pf-asm-steps li::before { content: counter(asm); width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; background: var(--pf-soft); color: var(--ink); }
+.pf-asm-steps li.done::before { content: "✓"; background: var(--teal); color: #fff; }
+.pf-asm-steps li.on::before { background: var(--ink); color: var(--pf-inv); }
+.pf-asm-steps b { color: var(--ink); font-weight: 650; }
+.pf-site-row.ext i { color: var(--ink-dim); }
+
+/* who owns it, clickable: a firm opens its page, a private owner opens the Seller lever */
+.pf-owner-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: left;
+  text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; text-decoration-color: var(--text-3, currentColor); }
+.pf-owner-link:hover { text-decoration-style: solid; color: var(--accent, inherit); }
+
+/* THE STAGE DRAWN BY A BENCH (Stage.tsx): Value, NOI and Debt draw their own picture here */
+.pf-stage-slot { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pf-staged { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 2px 6px 6px; }
+.pf-staged .pf-stage-bar { margin-bottom: 2px; }
+.pf-staged .pf-ask-top b { font-size: 22px; }
+.pf-staged .pf-pl-track { height: 18px; border-radius: 9px; }
+.pf-net { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--pf-line); padding-top: 10px; }
+.pf-net-h { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-dim); }
+.pf-net-h b { font-family: var(--mono); color: var(--ink); font-weight: 650; }
+.pf-stage-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+@media (max-width: 1280px) { .pf-stage-figs { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } }
+.pf-stage-fig { border: 1px solid var(--pf-line); border-radius: var(--r-md); padding: 8px 10px; background: var(--pf-card); }
+.pf-stage-fig span { display: block; font-size: 11.5px; color: var(--ink-dim); }
+.pf-stage-fig b { display: block; font-family: var(--mono); font-size: 17px; font-weight: 650; margin-top: 2px; }
+.pf-stage-fig em { display: block; font-style: normal; font-size: 11.5px; color: var(--ink-dim); margin-top: 2px; }
+.pf-stage-fig.bad b { color: var(--danger); }
+.pf-stage-sub { font-size: 12.5px; font-weight: 600; margin-top: 4px; }

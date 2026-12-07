@@ -20,6 +20,7 @@ import { dscr } from "@/engine/debt";
 import { walt } from "@/engine/leasing";
 import { ownerAt } from "@/engine/ownership";
 import { useStore } from "@/state/store";
+import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";
 import { band, useLabel, occRead, occLabel, occTitle } from "@/ui/panels/shared";
 
@@ -74,7 +75,6 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   if (avgRent !== null) facts.push(`rent $${avgRent.toFixed(2)}/sf avg · market $${mktRent.toFixed(2)}`);
   if (h && h.tenants.length) facts.push(`WALT ${walt(h, game.month).toFixed(1)} y`);
   if (dirt) facts.push(`buildable ${sf(maxBuildable(rec).gsf)}`);
-  if (owner) facts.push(owner.name);
   // what the building trades at a foot: the ask when it is listed, else the mark
   const pricePsf = !dirt ? (listing && !h ? listing.ask : value) / rec.bldgArea : null;
 
@@ -115,7 +115,10 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
           </>
         )}
       </div>
-      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}</div>
+      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}{owner && <> · {owner.operator
+        ? <FirmLink name={owner.name} id={owner.id} />
+        : <button type="button" className="glance-owner" title="Who they are and how they sell: on the property's file"
+            onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>}</>}</div>
       {alert && (
         <button type="button" className="glance-alert" onClick={() => open(alert.tab)}>{alert.text} →</button>
       )}

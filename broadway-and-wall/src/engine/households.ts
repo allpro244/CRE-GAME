@@ -732,7 +732,8 @@ export function deathM(age: number): number {
   const L = LIFE_Q;
   if (age <= 0) return L[0][1] / 12;
   for (let k = 1; k < L.length; k++) {
-    const [a1, q1] = L[k], [a0, q0] = L[k - 1];
+    const r1 = L[k], r0 = L[k - 1];
+    const a1 = r1[0], q1 = r1[1], a0 = r0[0], q0 = r0[1];
     if (age <= a1) return q0 * Math.pow(q1 / q0, (age - a0) / (a1 - a0)) / 12;
   }
   return Math.min(0.6, L[L.length - 1][1] * Math.exp(0.08 * (age - 100))) / 12;
@@ -3128,7 +3129,19 @@ function matchJobs(s: GameState, R: Rand, r: HouseholdRegister, D: Demand, e: Ec
   const N = new Float64Array(N_IND);
   const members: number[][] = Array.from({ length: N_IND }, () => []);
   // a slot is agent i's first earner (3i), second (3i+1) or other adult (3i+2)
-  const EMP = () => [r.a!.emp1, r.a!.emp2, r.a!.emp3], IND = () => [r.a!.ind1, r.a!.ind2, r.a!.ind3], WAGE = () => [r.a!.wage1, r.a!.wage2, r.a!.wage3], UN = () => [r.a!.un1, r.a!.un2, r.a!.un3];
+  // the three slots' columns, as one triple per column set: rebuilt only when the register's arrays are
+  // (a household added grows them), not on every read — it was an array a read, millions a month
+  type Reg = NonNullable<typeof r.a>;
+  const cols = <T>(x: (A: Reg) => T, y: (A: Reg) => T, z: (A: Reg) => T) => {
+    let t: T[] | null = null;
+    return () => {
+      const A = r.a!;
+      if (!t || t[0] !== x(A) || t[1] !== y(A) || t[2] !== z(A)) t = [x(A), y(A), z(A)];
+      return t;
+    };
+  };
+  const EMP = cols((A) => A.emp1, (A) => A.emp2, (A) => A.emp3), IND = cols((A) => A.ind1, (A) => A.ind2, (A) => A.ind3);
+  const WAGE = cols((A) => A.wage1, (A) => A.wage2, (A) => A.wage3), UN = cols((A) => A.un1, (A) => A.un2, (A) => A.un3);
   // 0. EVERY HOUSEHOLD RE-CHOOSES WHERE TO LIVE at the movers' rate (MOVE_M,
   // FORMULA_LEDGER #33): this town is a sliver of the places it weighs, so
   // what draws movers here works on arrivals (`draw`, after the market), and

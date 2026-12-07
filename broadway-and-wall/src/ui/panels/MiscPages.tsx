@@ -1,8 +1,8 @@
-import { exportSaveText, importSaveText } from "@/engine/save";
+import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/engine/save";
 import { useEffect, useState } from "react";
 import "@/ui/cleanup-leasing.css";
 import { BuyingPreset } from "@/ui/next/InterfaceSwitch";
-import { useStore } from "@/state/store";
+import { useStore, rewindPrefix } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import type { GameState } from "@/engine/types";
 import { usd } from "@/ui/format";
@@ -373,6 +373,53 @@ export function SavesPage() {
   );
 }
 
+/**
+ * ONCE A YEAR, KEPT (owner, 2026-12-07: "create an autosave mechanic, once a
+ * year"). The store already keeps the first autosave of each of this run's
+ * last five calendar years (writeRewind); they were only offered on the
+ * game-over card. Here they can be loaded mid-game. Loading one discards
+ * everything since, so it asks first.
+ */
+function YearlySaves() {
+  const game = useStore((s) => s.game);
+  const seed = game?.seed;
+  const month = game?.month ?? 0;
+  const [points, setPoints] = useState<SaveMeta[]>([]);
+  const [ask, setAsk] = useState<string | null>(null);
+  useEffect(() => {
+    if (seed === undefined) return;
+    let live = true;
+    void listSaves().then((all) => {
+      if (!live) return;
+      const pre = rewindPrefix(seed);
+      setPoints(all.filter((m) => m.slot.startsWith(pre)).sort((a, b) => b.month - a.month));
+    }).catch(() => { /* no save store */ });
+    return () => { live = false; };
+  }, [seed, month]);
+  if (seed === undefined) return null;
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="page-section-head" title="The game keeps a copy of this campaign from the start of each of its last five years. Load one to go back; everything after it is lost unless you saved it under a name.">Yearly autosaves</div>
+      {!points.length && <div className="dim">None yet: the first is written as this year begins.</div>}
+      {points.map((m) => (
+        <div key={m.slot} className="slot-row">
+          <div>
+            <div className="slot-name">{monthLabel(m.month)}</div>
+            <div className="slot-meta mono">{usd(m.cash)} cash · saved {new Date(m.savedAt).toLocaleDateString()}</div>
+          </div>
+          <div className="btn-row" style={{ margin: 0 }}>
+            {ask === m.slot ? <>
+              <span className="dim" style={{ alignSelf: "center" }}>Everything after {monthLabel(m.month)} is lost.</span>
+              <button className="btn btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Go back</button>
+              <button className="btn" onClick={() => setAsk(null)}>Cancel</button>
+            </> : <button className="btn btn-buy" disabled={m.month >= month} title={m.month >= month ? "This is where you are" : undefined} onClick={() => setAsk(m.slot)}>Load</button>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // Named saves are deliberate snapshots; the live campaign is also protected by
 // a debounced idle autosave that stays out of this list.
 export function SaveSlots() {
@@ -450,6 +497,7 @@ export function SaveSlots() {
           </div>
         ))}
         {!slots.length && <div className="dim">None</div>}
+        <YearlySaves />
         {(() => {
           const doomed = killSlot === null ? undefined : slots.find((s2) => s2.slot === killSlot);
           if (!doomed) return null;

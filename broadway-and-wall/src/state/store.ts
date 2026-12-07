@@ -834,7 +834,8 @@ const AUTO_SLOT = "auto";
  * earlier save" found the corpse. The first autosave of each calendar year is
  * also kept, the last REWIND_KEEP of them, under a slot named for this run's
  * seed so a new run in the same town cannot pick up another run's past.
- * Hidden from the Saves list (isAutoSlot); offered on the game-over card.
+ * Hidden from the named-saves list (isAutoSlot); offered on the game-over card
+ * and, mid-game, under "Yearly autosaves" on the Saves page (MiscPages YearlySaves).
  */
 const REWIND_KEEP = 5;
 export const rewindPrefix = (seed: number) => `Auto · rewind ${seed} · `;

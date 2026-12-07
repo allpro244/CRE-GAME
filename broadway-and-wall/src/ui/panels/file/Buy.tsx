@@ -52,6 +52,7 @@ import { assemblagePressure, buyQuote } from "@/engine/actions";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
 import { spendable } from "@/engine/credit";
+import { cashToClose } from "@/ui/afford";
 import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
 import { useVacantSf } from "@/engine/leasing";
@@ -477,8 +478,10 @@ function Readout({ game, parcels, rec, built, px, ip, stab, mktCap }: {
   game: GameState; parcels: ParcelTable; rec: ParcelRecord; built: boolean; px: number; ip: ReturnType<typeof inPlace>; stab: number; mktCap: number;
 }) {
   const purse = spendable(game, parcels).total;
-  const outright = Math.round(px * 1.02);
-  const levered = Math.round(px * 0.37);
+  // the lenders' own quotes at this price (ui/afford.ts), not a flat share of it
+  const ctc = useMemo(() => cashToClose(game, parcels, rec.bbl, px), [game, parcels, rec.bbl, px]);
+  const outright = ctc.cash;
+  const levered = ctc.loan ?? outright;
   const goingIn = px > 0 ? ip.noi / px : 0;
   const stabY = px > 0 ? stab / px : 0;
   const max = Math.max(outright, purse) * 1.02;
@@ -493,14 +496,14 @@ function Readout({ game, parcels, rec, built, px, ip, stab, mktCap }: {
       {!built && <div className="pf-buy-read-k">
         <div><span>Price per lot sf</span><b>${(px / Math.max(1, rec.lotArea)).toFixed(0)}</b><em>{sf(rec.lotArea)} lot</em></div>
       </div>}
-      <div className="pf-buy-cash" title={`All cash: price plus 2% closing. At 65% loan-to-value: about 37% of the price. Available: cash plus line capacity.`}>
+      <div className="pf-buy-cash" title={`All cash: price plus closing. ${ctc.loan !== null ? `With a loan: the least equity any lender's quote at this price needs (${ctc.lender} · ${ctc.label}), closing, points and fees included.` : "No lender will quote this purchase."} Available: cash plus line capacity.`}>
         <div className="pf-buy-cash-h"><span>Cash to close</span><span className={purse < levered ? "pf-bad" : "pf-dim"}>available {usd(purse)}</span></div>
         <div className="pf-buy-bar">
           <div className="pf-buy-bar-have" style={{ width: w(purse) }} />
-          <i className="pf-buy-bar-mark" style={{ left: w(levered) }} title={`~${usd(levered)} at 65% LTV`} />
+          {ctc.loan !== null && <i className="pf-buy-bar-mark" style={{ left: w(levered) }} title={`${usd(levered)} with ${ctc.lender}`} />}
           <i className="pf-buy-bar-mark pf-buy-bar-mark2" style={{ left: w(outright) }} title={`${usd(outright)} all cash`} />
         </div>
-        <div className="pf-buy-cash-k"><span>~{usd(levered)} at 65% LTV</span><span>{usd(outright)} all cash</span></div>
+        <div className="pf-buy-cash-k"><span>{ctc.loan !== null ? <>{usd(levered)} with a loan</> : "no lender quotes"}</span><span>{usd(outright)} all cash</span></div>
       </div>
     </div>
   );

@@ -17,3 +17,29 @@
 /* a live off-market call, pointing at the Brokers tab (the phone moved there, Nov 2026) */
 .mkt-callout { display: block; width: 100%; text-align: left; margin: 8px 0 4px; padding: 7px 10px; border: 1px solid var(--warn, #b7791f); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .mkt-callout:hover { background: rgba(183, 121, 31, 0.08); }
+
+/* ---- For sale as a search (UI_IMPROVEMENTS_PLAN §1): one filter row, the
+   tape in its own scroll with the header pinned, rows one line each. */
+.mkt-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 0 10px; padding: 8px 10px; border: 1px solid rgba(146,110,40,0.25); border-radius: 8px; }
+.mkt-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.mkt-chip { font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(146,110,40,0.35); background: transparent; color: var(--ink-dim); cursor: pointer; white-space: nowrap; }
+.mkt-chip .mono { font-size: 11px; opacity: 0.8; }
+.mkt-chip:hover { color: var(--ink); }
+.mkt-chip.on { background: var(--teal); border-color: var(--teal); color: var(--paper); }
+.mkt-chip:focus-visible, .mkt-field select:focus-visible, .mkt-money:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.mkt-flabel { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-dim); margin-right: 4px; white-space: nowrap; }
+.mkt-field { display: inline-flex; align-items: center; gap: 4px; }
+.mkt-field select, .mkt-money { font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid rgba(146,110,40,0.35); border-radius: 6px; background: transparent; color: var(--ink); }
+.mkt-field select option { background: var(--paper); color: var(--ink); }
+.mkt-money { width: 64px; }
+.mkt-fcount { margin-left: auto; font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
+.mkt-fcount b { color: var(--ink); }
+.mkt-clear { margin-left: 8px; }
+.mkt-scroll { max-height: calc(100vh - 230px); min-height: 240px; overflow: auto; border-top: 1px solid rgba(146,110,40,0.2); }
+.app .tbl.mkt-tape thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
+.app .tbl.mkt-tape td { white-space: nowrap; height: 30px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; line-height: 29px; overflow: hidden; }
+.mkt-tape td .chip { line-height: 1.4; vertical-align: middle; }
+.app .tbl.mkt-tape tr.mkt-pad td, .app .tbl.mkt-tape tr.mkt-pad { padding: 0; border: 0; background: none; cursor: default; }
+.app .tbl.mkt-tape td:first-child { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.mkt-none { text-align: center; padding: 18px 0 !important; cursor: default; }
+.app .page .tbl.mkt-tape, .app .tbl.mkt-tape { overflow: visible; }

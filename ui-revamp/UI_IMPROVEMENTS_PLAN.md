@@ -108,6 +108,19 @@ you cannot compare two buildings without opening each one.
 
 - 1a: the table on `DataTable`, keeping today's columns.
 - 1b: the filter strip and Within reach.
+
+  *Done together (2026-12-07).* The tape kept its own columns and cells but
+  is now drawn in a windowed scroll: rows are 30 px, the header is pinned,
+  and only the rows in view are drawn. Each row is read once a month
+  (`readTape`). `ownerAt` (~2 ms a parcel) moved out of the draw. Filters are
+  type, Within reach (Any / With a loan / All cash), price, cap, neighbourhood,
+  size, and hot & forced. They are kept in browser storage and have a Clear
+  button. Within reach and the buy file's cash-to-close bar both read
+  `ui/afford.ts` `cashToClose`, the lenders' own `buyQuote`s, which replaces
+  the old flat "37% at 65% LTV". Measured at 1440×900: a filter change takes
+  ~20–30 ms. "With a loan" takes ~75 ms the first time, because it asks every
+  lender for a quote. `DataTable` was not used: the tape's cells (chips, buy
+  box, feasibility) did not fit its column model.
 - 1c: the map inset, shortlist and compare.
 
 **Done when**

@@ -1,0 +1,230 @@
+/**
+ * THE LOOK, EVERY PART (owner, 2026-12-07: "you still can't edit the facade and
+ * looks with the same freedom you used to"). One picker, used by the full Build
+ * desk (BuildDesk.tsx) and the property file's Look lever (panels/file/Build.tsx):
+ *
+ *   Form           the setback forms the lot takes at this height (priced: they change the floor area)
+ *   Facade         "fits the street", or the whole pattern book by family, with colourways
+ *   Ground floor   lobby, stone base, columns, arcade, or the facade to the pavement
+ *   Roof and crown a roof up to its height, a crown on a tower
+ *   Landmark       a signature form from its year, on a tall tower
+ *   Trim           a paint over the facade's own
+ *
+ * Every option is shown; one this building cannot take is greyed with the reason.
+ * Apart from the form, nothing priced reads the look: the 3D model draws it.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, CROWN_MIN_FLOORS, type FacadeGroup } from "@/map/real/RealCity";
+import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
+import type { BuildingDesign } from "@/engine/types";
+import "./desks.css";
+
+/** The ground storey (BuildingDesign.base). A trading ground floor keeps its shops: arcade only. */
+export const BASES: { key: NonNullable<BuildingDesign["base"]>; name: string; blurb: string; minFloors: number; shops: boolean }[] = [
+  { key: "lobby", name: "Glass lobby", blurb: "Double-height glass lobby", minFloors: 3, shops: false },
+  { key: "stone", name: "Stone base", blurb: "Rusticated stone ground storey, round-headed openings", minFloors: 3, shops: false },
+  { key: "columns", name: "Columns", blurb: "Building on columns, lobby set back", minFloors: 3, shops: false },
+  { key: "arcade", name: "Arcade", blurb: "Round arches along the street", minFloors: 2, shops: true },
+  { key: "plain", name: "Same as facade", blurb: "Facade runs to the pavement", minFloors: 1, shops: false },
+];
+
+/** A form the lot takes at this height (RealCity formsOn). */
+export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number };
+
+export function Chip({ on, onClick, children, title, disabled, tab }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string; disabled?: boolean; tab?: boolean }) {
+  return (
+    <button type="button" className={"bd-chip" + (tab ? " tab" : "") + (on ? " on" : "")} onClick={onClick} title={title} disabled={disabled} aria-pressed={on}>
+      {children}
+    </button>
+  );
+}
+
+/** One part of a step: a heading, what is chosen now, and its choices. */
+export function Sec({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="bd-sec">
+      <div className="bd-sec-h"><span className="bd-sec-t">{title}</span>{note && <span className="bd-sec-n">{note}</span>}</div>
+      {children}
+    </section>
+  );
+}
+
+/** A facade's picture from the map's own pattern book (RealCity.facadeThumb); null with no map. */
+function thumbOf(key: string): string | null {
+  try { return (window as unknown as { __three?: { facadeThumb?: (k: string) => string | null } }).__three?.facadeThumb?.(key) ?? null; } catch { return null; }
+}
+/** A trim paint as the swatch shows it: the paint's tint over a stone base. */
+const paintCss = (rgb: number[]) => `rgb(${[214, 206, 190].map((b, i) => Math.round(Math.min(255, b * (rgb[i] ?? 1)))).join(",")})`;
+
+/** The forms this lot takes at this height (the 3D city solves them on the lot's ring), kept in step with the design. */
+export function useLotForms(bbl: string, floors: number, cov: number, cls: string, year: number, product: boolean,
+  design: BuildingDesign, setDesign: (d: BuildingDesign) => void, active = true) {
+  const forms = useMemo((): LotForm[] => (product || !active ? []
+    : (() => { try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => LotForm[] } }).__three?.formsOn?.(bbl, floors, cov, cls, year) ?? []; } catch { return []; } })()),
+    [bbl, floors, cov, cls, year, product, active]);
+  const formNow = design.form ? forms.find((f) => f.key === design.form) : undefined;
+  useEffect(() => {
+    // a form the lot no longer takes goes; one it still takes is re-measured
+    if (!active || !design.form) return;
+    if (!formNow) setDesign({ ...design, form: undefined, formRetained: undefined, formSkin: undefined });
+    else if (Math.abs((design.formRetained ?? 1) - formNow.retained) > 0.005 || Math.abs((design.formSkin ?? 1) - formNow.skin) > 0.005)
+      setDesign({ ...design, formRetained: formNow.retained, formSkin: formNow.skin });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forms, design.form, active]);
+  return forms;
+}
+
+/** The setback forms as chips. */
+export function FormChips({ design, forms, floors, setDesign }: { design: BuildingDesign; forms: LotForm[]; floors: number; setDesign: (d: BuildingDesign) => void }) {
+  return <>
+    <Chip on={!design.form} onClick={() => setDesign({ ...design, form: undefined, formRetained: undefined, formSkin: undefined })}>Plain block</Chip>
+    {forms.map((f) => (
+      <Chip key={f.key} on={design.form === f.key} title={f.blurb}
+        onClick={() => setDesign({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin })}>
+        {f.name}<span className="bd-sub"> {f.retained >= 1 ? "+" : ""}{Math.round((f.retained - 1) * 100)}% floor area</span>
+      </Chip>
+    ))}
+    {forms.length === 0 && <span className="bd-terms bd-inline">Only this form: {floors} floors</span>}
+  </>;
+}
+
+export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product, onDesign, withForm = false }: {
+  bbl: string; design: BuildingDesign; floors: number; cov: number; cls: string; shops: boolean; year: number;
+  /** a product (warehouse, strip centre…) takes a facade only */
+  product: boolean;
+  onDesign: (d: BuildingDesign) => void;
+  /** show the setback forms here (the full desk shows them under Size) */
+  withForm?: boolean;
+}) {
+  const setDesign = (patch: Partial<BuildingDesign>) => {
+    const nd = { ...design, ...patch } as BuildingDesign;
+    for (const k of Object.keys(nd) as (keyof BuildingDesign)[]) if (nd[k] === undefined) delete nd[k];
+    onDesign(nd);
+  };
+  // a new facade drops the kit and its parts, which belong to the old one
+  const pickFacade = (facade: string | undefined) => {
+    const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design;
+    onDesign(facade ? { ...rest, facade } : rest);
+  };
+  const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
+
+  // the web catalogue is ~100 facades: one family at a time (owner, Oct 2026: "right now its crazy")
+  const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors);
+  const groups = FACADE_GROUPS.filter((g) => styles.some((f) => f.group === g.key));
+  const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => FACADE_STYLES.find((f) => f.key === design.facade?.split("#")[0])?.group ?? "street");
+  const groupNow = groups.some((g) => g.key === lookGroup) ? lookGroup : groups[0]?.key;
+  const styleNow = FACADE_STYLES.find((f) => f.key === design.facade?.split("#")[0]);
+  const variantNow = +(design.facade?.split("#")[1] ?? 0);
+  // THE CATALOGUE OPENS ON ASKING (owner, 2026-12-02): "Fits the street" keeps it shut
+  const [picking, setPicking] = useState(() => !!design.facade);
+  const showCatalogue = picking || !!design.facade;
+  const baseWhy = (b: (typeof BASES)[number]) => floors < b.minFloors ? `Needs ${b.minFloors}+ floors` : shops && !b.shops ? "Shops at grade keep their shopfronts: only the arcade goes over them" : undefined;
+  const tops = [
+    ...ROOF_CHOICES.map((r) => ({ id: `roof:${r.key}`, name: r.name, patch: { roof: r.key, crown: undefined, signature: undefined } as Partial<BuildingDesign>,
+      why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors` : r.key === "flat" && floors >= CROWN_MIN_FLOORS ? "A tower's flat top is the crown “Flat top”" : undefined })),
+    ...CROWN_CHOICES.map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: undefined, signature: undefined } as Partial<BuildingDesign>,
+      why: floors < CROWN_MIN_FLOORS ? `Towers of ${CROWN_MIN_FLOORS}+ floors` : undefined })),
+  ];
+  const topNow = design.signature ? "signature" : design.crown ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
+  const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
+  const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
+
+  return (
+    <div className="build-desk bd-look">
+      {withForm && !product && (
+        <Sec title="Form" note={design.form ? "changes the floor area, so the price" : "the setback the lot takes"}>
+          <div className="bd-opts"><FormChips design={design} forms={forms} floors={floors} setDesign={onDesign} /></div>
+        </Sec>
+      )}
+      <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Chosen by the period and the block"}>
+        <div className="bd-seg" role="radiogroup" aria-label="Facade">
+          <button type="button" role="radio" aria-checked={!showCatalogue} className={"bd-seg-b" + (!showCatalogue ? " on" : "")}
+            title="Period and block" onClick={() => { setPicking(false); pickFacade(undefined); }}>Fits the street</button>
+          <button type="button" role="radio" aria-checked={showCatalogue} className={"bd-seg-b" + (showCatalogue ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
+        </div>
+        {showCatalogue && <>
+          <div className="bd-tabs" role="tablist" aria-label="Family">
+            {FACADE_GROUPS.map((g) => {
+              const n = styles.filter((f) => f.group === g.key).length;
+              return (
+                <button key={g.key} type="button" role="tab" aria-selected={groupNow === g.key} className={"bd-tab" + (groupNow === g.key ? " on" : "")}
+                  disabled={!n} title={n ? undefined : `None of these go to ${floors} floors`} onClick={() => setLookGroup(g.key)}>
+                  {g.name}<span className="bd-tab-n">{n}</span>
+                </button>);
+            })}
+          </div>
+          <div className="bd-cards">
+            {allStyles.map((f) => {
+              const on = design.facade?.split("#")[0] === f.key, tall = f.maxFloors < floors, th = thumbOf(f.key);
+              return (
+                <button key={f.key} type="button" className={"bd-card" + (on ? " on" : "")} aria-pressed={on} disabled={tall}
+                  title={tall ? `${f.era} · up to ${f.maxFloors} floors` : f.era} onClick={() => pickFacade(f.key)}>
+                  <span className={"bd-card-img" + (th ? "" : " none")} style={th ? { backgroundImage: `url(${th})` } : undefined} aria-hidden />
+                  <span className="bd-card-name">{f.name}</span>
+                  <span className="bd-card-era">{tall ? `Up to ${f.maxFloors} floors` : f.era}</span>
+                </button>);
+            })}
+          </div>
+          {styleNow && !product && styleNow.variants.length > 1 && <>
+            <div className="bd-sub-h">Colourway</div>
+            <div className="bd-swatches">
+              {styleNow.variants.map((v, i) => {
+                const k = i ? `${styleNow.key}#${i}` : styleNow.key, th = thumbOf(k);
+                return (
+                  <button key={v} type="button" className={"bd-sw" + (variantNow === i ? " on" : "")} aria-pressed={variantNow === i} title={v}
+                    onClick={() => setDesign({ facade: i ? k : styleNow.key })}>
+                    <span className={"bd-sw-img" + (th ? "" : " none")} style={th ? { backgroundImage: `url(${th})` } : undefined} aria-hidden />
+                    <span className="bd-sw-name">{v}</span>
+                  </button>);
+              })}
+            </div>
+          </>}
+        </>}
+      </Sec>
+      {!product && <>
+        <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "What the street does at this height"}>
+          <div className="bd-opts">
+            <Chip on={!design.base} onClick={() => setDesign({ base: undefined })}>{shops ? "Shopfronts" : "Auto"}</Chip>
+            {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
+          </div>
+        </Sec>
+        <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>
+          <div className="bd-pair">
+            <span className="bd-pair-k">Roof</span>
+            <div className="bd-opts">
+              <Chip on={topNow === "auto"} onClick={() => setDesign({ roof: undefined, crown: undefined, signature: undefined })}>Auto</Chip>
+              {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+            </div>
+          </div>
+          <div className="bd-pair">
+            <span className="bd-pair-k">Tower crown</span>
+            <div className="bd-opts">
+              {tops.filter((o) => o.id.startsWith("crown:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+            </div>
+          </div>
+        </Sec>
+        <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
+          {floors >= SIGNATURE_MIN_FLOORS ? (
+            <div className="bd-opts">
+              <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
+              {landmarks.map((f) => <Chip key={f.key} on={design.signature === f.key} disabled={floors < f.minFloors}
+                title={floors < f.minFloors ? `${f.blurb} · needs ${f.minFloors}+ floors` : f.blurb}
+                onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>)}
+            </div>
+          ) : <div className="bd-empty">{`Needs ${SIGNATURE_MIN_FLOORS}+ floors`}</div>}
+        </Sec>
+        <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
+          <div className="bd-paints" role="radiogroup" aria-label="Trim">
+            <button type="button" role="radio" aria-checked={design.trim === undefined} className={"bd-paint auto" + (design.trim === undefined ? " on" : "")} title="Matches the facade" onClick={() => setDesign({ trim: undefined })}>
+              <span className="bd-paint-dot" aria-hidden /><span className="bd-paint-name">Auto</span>
+            </button>
+            {TRIM_PAINTS.map((p, i) => (
+              <button key={p.name} type="button" role="radio" aria-checked={design.trim === i} className={"bd-paint" + (design.trim === i ? " on" : "")} title={p.name} onClick={() => setDesign({ trim: i })}>
+                <span className="bd-paint-dot" style={{ background: paintCss(p.rgb) }} aria-hidden /><span className="bd-paint-name">{p.name}</span>
+              </button>))}
+          </div>
+        </Sec>
+      </>}
+    </div>
+  );
+}

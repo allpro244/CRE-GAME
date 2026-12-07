@@ -28,6 +28,8 @@ import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_T
 import { BUILD_TIERS, buildTier } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
+import { LookPicker } from "@/ui/next/LookPicker";
+import { FACADE_STYLES } from "@/map/real/RealCity";
 import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "@/ui/next/scheme";
 import { breakGround, ProForma, BuildSplit } from "@/ui/next/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
@@ -422,10 +424,6 @@ function Cheque({ d }: { d: DeskScheme }) {
   );
 }
 
-const LOOKS: { id: string; label: string; facade?: string }[] = [
-  { id: "street", label: "Fits the street" }, { id: "brick", label: "Brick", facade: "brick" }, { id: "stone", label: "Limestone", facade: "stone" },
-  { id: "deco", label: "Deco", facade: "deco" }, { id: "grid", label: "Concrete", facade: "grid" }, { id: "glass", label: "Glass", facade: "glass" }, { id: "dark", label: "Dark glass", facade: "blackglass" },
-];
 
 function UseLever({ st }: { st: Studio }) {
   const { d } = st;
@@ -575,21 +573,15 @@ function LenderLadder({ st }: { st: Studio }) {
   );
 }
 
-function LookLever({ st, onDesk }: { st: Studio; onDesk: () => void }) {
+function LookLever({ st, bbl, month }: { st: Studio; bbl: string; month: number }) {
   const { d } = st;
-  const cur = d.design.facade?.split("#")[0];
+  const pv = previewOf(d, bbl, month);
+  const cls = pv?.cls ?? (d.use === "mixed" ? "office" : d.use);
   return (
     <>
-      <div className="pf-amt-marks">
-        {LOOKS.map((l) => (
-          <button key={l.id} type="button" className={"pf-amt-mark" + ((l.facade ?? undefined) === cur ? " on" : "")} onClick={() => {
-            const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = d.design;
-            st.set({ design: l.facade ? { ...rest, facade: l.facade } : rest });
-          }}>{l.label}</button>
-        ))}
-      </div>
-      <div className="pf-fx-note">Looks only: nothing priced reads it. The 3D model on the stage shows it.</div>
-      <Acts><button type="button" className="btn btn-sm" onClick={onDesk}>Every facade, ground floor, roof and crown</button></Acts>
+      <LookPicker bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
+        year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={!!d.product} onDesign={(design) => st.set({ design })} withForm />
+      <div className="pf-fx-note">Only the form changes the price (it changes the floor area). The rest is looks: switch the stage to 3D model to see it.</div>
     </>
   );
 }
@@ -696,7 +688,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk }: P & { 
       {L("use", "Use", d.product ? d.product.short : devUseLabel(d.use), <UseLever st={st} />)}
       {L("tier", "Quality", tier.label, <QualityLever st={st} />)}
       {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <LoanLever st={st} />)}
-      {L("look", "Look", LOOKS.find((l) => l.facade === d.design.facade?.split("#")[0])?.label ?? (d.design.facade ? "chosen" : "fits the street"), <LookLever st={st} onDesk={onDesk} />)}
+      {L("look", "Look", FACADE_STYLES.find((x) => x.key === d.design.facade?.split("#")[0])?.name ?? "fits the street", <LookLever st={st} bbl={f.bbl} month={game.month} />)}
       {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <PartnersLever st={st} bbl={bbl} game={game} />)}
       {plan && L("proforma", "Pro forma", `${usd(plan.stabNoi)} NOI`, <div className="pf-proforma"><ProForma plan={plan} /></div>)}
       {plan && <BuildSplit bbl={bbl} equity={plan.equity} />}

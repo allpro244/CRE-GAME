@@ -1858,7 +1858,7 @@ function syncLandMemos(econ: Econ): void {
   LAND_MKT_QUEUE_ONLY = false;
   const sameMarket = landMarketMatches(econ);
   if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {
-    // only the queue moved (its curve, or the gate's glide): the pro formas stand
+    // only the queue (its curve, or the gate's glide) or the comps moved: the pro formas stand
     const queueOnly = (sameMarket || LAND_MKT_QUEUE_ONLY) && !!LAND_GATE
       && LAND_GATE.tierCtx === econ.tierCtx && LAND_GATE.bandStamp === econ.bandStamp;
     if (!queueOnly) SCHEME_MEMO.clear();
@@ -1909,18 +1909,24 @@ function landMarketMatches(econ: Econ): boolean {
   if (!LAND_MKT) { landMarketRead(econ, LAND_MKT = new Array(LAND_MKT_LEN), false); return false; }
   return landMarketRead(econ, LAND_MKT, true);
 }
-/** Set by landMarketRead: every field that moved was in the land queue (`landQueue`). */
+/**
+ * Set by landMarketRead: every field that moved is one no pro forma reads —
+ * the land queue (read only by `queueFactor`, on a scheme's result) and the
+ * comparable sales and the opening seed's weight (read only by `readLand`,
+ * beside the residual) — so the lots' pro formas (SCHEME_MEMO) stand.
+ */
 let LAND_MKT_QUEUE_ONLY = false;
 const LAND_QUEUE_AT = LAND_SCALARS.length + LAND_DICTS.indexOf("landQueue") * (1 + LAND_CLASSES.length);
+const LAND_COMPS_AT = LAND_SCALARS.indexOf("landComps"), LAND_SEEDW_AT = LAND_SCALARS.indexOf("landSeedW");
 /** Read the market into `snap`; true when it was `same` and every field matched what `snap` held. */
 function landMarketRead(econ: Econ, snap: unknown[], same: boolean): boolean {
   const e = econ as unknown as Record<string, unknown>;
   let i = 0;
-  // `qOnly`: compared, and every field that moved is the queue's
+  // `qOnly`: compared, and every field that moved is one no pro forma reads (LAND_MKT_QUEUE_ONLY)
   let qOnly = same;
   for (const k of LAND_SCALARS) {
     const v = e[k];
-    if (same && !Object.is(snap[i], v)) same = false, qOnly = false;
+    if (!Object.is(snap[i], v)) { same = false; if (i !== LAND_COMPS_AT && i !== LAND_SEEDW_AT) qOnly = false; }
     snap[i++] = v;
   }
   for (const k of LAND_DICTS) {

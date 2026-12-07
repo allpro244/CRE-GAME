@@ -2570,16 +2570,25 @@ function bandW(score: number, b: number): number {
   const d = (score - bandCenter(b)) / 7;
   return Math.exp(-0.5 * d * d);
 }
-/** All ten `bandW(score, b)`, for the last score asked — the readers below ask the same score in runs. */
-const KERNEL = new Float64Array(N_BANDS);
-let KERNEL_AT: number = NaN;
-let KERNEL_SET = false;
+/**
+ * All ten `bandW(score, b)`, for the last few scores asked — the readers below
+ * ask the same scores in runs, and a rent read alternates two of them (the
+ * address's, `locSwingOf`, and the building's, `scoreRentMult`), which a single
+ * cell missed every time (perf, 2026-12-07; the same numbers). A returned
+ * kernel is valid until KERNEL_N more scores have been asked.
+ */
+const KERNEL_N = 4;
+const KERNELS: Float64Array[] = Array.from({ length: KERNEL_N }, () => new Float64Array(N_BANDS));
+const KERNEL_AT: number[] = new Array(KERNEL_N).fill(NaN);
+const KERNEL_SET: boolean[] = new Array(KERNEL_N).fill(false);
+let KERNEL_NEXT = 0;
 function bandKernel(score: number): Float64Array {
-  if (!KERNEL_SET || !Object.is(KERNEL_AT, score)) {
-    for (let b = 0; b < N_BANDS; b++) KERNEL[b] = bandW(score, b);
-    KERNEL_AT = score; KERNEL_SET = true;
-  }
-  return KERNEL;
+  for (let i = 0; i < KERNEL_N; i++) if (KERNEL_SET[i] && Object.is(KERNEL_AT[i], score)) return KERNELS[i];
+  const i = KERNEL_NEXT; KERNEL_NEXT = (i + 1) % KERNEL_N;
+  const k = KERNELS[i];
+  for (let b = 0; b < N_BANDS; b++) k[b] = bandW(score, b);
+  KERNEL_AT[i] = score; KERNEL_SET[i] = true;
+  return k;
 }
 /** The street's vacancy around a score (kernel over the bands); absent bands, the street's or the city's. */
 export function scoreVacOf(econ: Econ, use: BuiltClass, score: number): number {

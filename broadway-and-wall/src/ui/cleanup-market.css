@@ -43,3 +43,26 @@
 .app .tbl.mkt-tape td:first-child { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 .mkt-none { text-align: center; padding: 18px 0 !important; cursor: default; }
 .app .page .tbl.mkt-tape, .app .tbl.mkt-tape { overflow: visible; }
+
+/* §1c: the map inset beside the filters, the shortlist star, compare */
+.mkt-head { display: flex; gap: 12px; align-items: stretch; margin: 4px 0 10px; }
+.mkt-head .mkt-filters { flex: 1 1 auto; margin: 0; }
+.mkt-map { flex: 0 0 auto; border: 1px solid rgba(146,110,40,0.25); border-radius: 8px; cursor: crosshair; background: var(--surface-2, transparent); }
+.mkt-star { font: inherit; font-size: 14px; line-height: 1; padding: 0 6px 0 0; border: 0; background: none; color: var(--ink-dim); cursor: pointer; vertical-align: middle; }
+.mkt-star:hover { color: var(--gold); }
+.mkt-star.on { color: var(--gold); }
+.mkt-star:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: 3px; }
+.app .tbl.mkt-tape tr.mkt-lit td { background: var(--accent-soft, rgba(184,137,44,0.12)); }
+.mkt-cmp { margin: 0 0 10px; padding: 10px 12px; border: 1px solid rgba(146,110,40,0.3); border-radius: 8px; }
+.mkt-cmp-grid { display: grid; gap: 0 14px; align-items: baseline; }
+.mkt-cmp-h { display: flex; flex-direction: column; min-width: 0; padding-bottom: 6px; border-bottom: 1px solid rgba(146,110,40,0.2); }
+.mkt-cmp-h b { font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkt-cmp-h .dim { font-size: 11px; }
+.mkt-cmp-corner { padding-bottom: 6px; border-bottom: 1px solid rgba(146,110,40,0.2); align-self: end; }
+.mkt-cmp-k { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-dim); padding: 5px 0; }
+.mkt-cmp-v { font-size: 13px; color: var(--ink); padding: 5px 0; }
+.mkt-cmp-v.best { font-weight: 700; }
+.mkt-cmp-v.best::after { content: " ●"; color: var(--teal); font-size: 9px; vertical-align: middle; }
+.mkt-cmp-go { padding-top: 8px; }
+@media (max-width: 1100px) { .mkt-map { display: none; } }
+.app .tbl.mkt-tape .row-open { display: none; }

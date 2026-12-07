@@ -67,6 +67,7 @@ import {
   HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
   rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor,
   taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, locationRentMult, DEV_MARGIN, idleLandCarryRate,
+  legMemoOpen, legMemoClose, legMemoNow,
 } from "./value";
 
 const clampP = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -1102,6 +1103,11 @@ const TAKEOUT_LEASE_M = 24;
 /** The coverage a mini-perm converts on, on income in place (1.20-1.30x on construction and mini-perm term sheets) [S~]. */
 const DSCR_TAKEOUT = 1.25;
 export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaInput): ProForma | null {
+  // (the rent legs of this pro forma's own building are read once: value.ts legMemoOpen)
+  const outer = legMemoNow();
+  try { return developmentProFormaOf(rec, econ, o); } finally { legMemoClose(outer); }
+}
+function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput): ProForma | null {
   if (!rec || !rec.lotArea) return null;
   const spec = o.spec ?? 0.5;
   const contract: Contract = o.contract ?? "gmp";
@@ -1194,6 +1200,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   const asBuilt = prod
     ? ({ ...asBuilt0, product: prod.key, ...(draw !== undefined ? { retailDraw: draw } : {}) } as ParcelRecord)
     : asBuilt0;
+  legMemoOpen(asBuilt);
 
   // THE LEASE-UP RESERVE.
   //

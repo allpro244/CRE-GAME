@@ -699,16 +699,18 @@ export function PortfolioPage() {
               )}
               {ranked && <td className="num dim">{i + 1}</td>}
               <td className="book-prop" title={propTitle || undefined}>
-                {rec?.address ?? h.bbl}
-                {bits.length > 0 && <span className={wk ? "neg" : "dim"}> · {bits.join(" · ")}</span>}
+                <div className="book-prop-in">
+                <span className="book-addr">{rec?.address ?? h.bbl}
+                {bits.length > 0 && <span className={wk ? "neg" : "dim"}> · {bits.join(" · ")}</span>}</span>
                 {/* NEEDS YOU (§5): the docket's rows for this building, a chip each */}
                 <span className="book-needs">
-                {(needs.get(h.bbl) ?? []).slice(0, 2).map((n) => (
+                {(needs.get(h.bbl) ?? []).slice(0, 1).map((n) => (
                   <button key={n.key} type="button" className={"chip book-need" + (n.red ? " book-need-red" : "")} title={n.title}
                     onClick={(e) => { e.stopPropagation(); useStore.getState().openProperty(h.bbl, n.tab); }}>{n.label}</button>
                 ))}
-                {(needs.get(h.bbl)?.length ?? 0) > 2 && <span className="dim"> +{needs.get(h.bbl)!.length - 2}</span>}
+                {(needs.get(h.bbl)?.length ?? 0) > 1 && <span className="dim book-need-more" title={needs.get(h.bbl)!.slice(1).map((n) => n.title).join("\n")}>+{needs.get(h.bbl)!.length - 1}</span>}
                 </span>
+                </div>
               </td>
               <td className="book-type">{h.groundLeased ? "Leased fee" : rec ? useLabel(rec) : "—"}</td>
               <td className="num" title={h.groundLeased
@@ -716,7 +718,7 @@ export function PortfolioPage() {
                 : rec && rec.bldgArea
                   ? `${usd(v / rec.bldgArea)}/sf of value · ${usd(noi / rec.bldgArea)}/sf of NOI${avgUnitSf(rec) > 0 ? ` · ${sf(avgUnitSf(rec))}/flat` : ""}`
                   : "vacant land"}>
-                {h.groundLeased || !rec || !rec.bldgArea ? "—" : sf(rec.bldgArea)}
+                {h.groundLeased || !rec || !rec.bldgArea ? "—" : Math.round(rec.bldgArea).toLocaleString()}
               </td>
               <td
                 className="num book-occ"
@@ -817,7 +819,7 @@ export function PortfolioPage() {
                 {parcels[dv.bbl]?.address ?? dv.bbl}
                 <span className="dim"> · building · {monthLabel(dv.deliverM)}</span>
               </td>
-              <td className="num dim">{sf(dv.sf)}</td>
+              <td className="num dim">{Math.round(dv.sf).toLocaleString()}</td>
               <td className="num dim">{(dv.signed?.length ?? 0)
                 ? `${((dv.signed!.reduce((a, x) => a + x.sf, 0) / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre`
                 : "—"}</td>
@@ -848,7 +850,7 @@ export function PortfolioPage() {
                 {ranked && <td></td>}
                 <td>Total · {shown.length}</td>
                 <td></td>
-                <td className="num">{sf(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea)))}</td>
+                <td className="num">{Math.round(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea))).toLocaleString()}</td>
                 <td className="num">{occT === null ? "—" : `${Math.round(occT * 100)}%`}</td>
                 <td></td>
                 <td className={"num" + (T((r) => r.noi) < 0 ? " neg" : "")}>{usd(T((r) => r.noi))}</td>

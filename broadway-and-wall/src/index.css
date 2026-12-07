@@ -1094,6 +1094,10 @@ html, body, #root { overflow-x: hidden; }
 .scroll-x { overflow-x: hidden; max-width: 100%; }
 .page-portfolio .tbl-book { margin-top: 8px; }
 .tbl-book td { vertical-align: top; }
+/* Seven buildings in 250 px (UI_IMPROVEMENTS_PLAN §5): the row's height was
+   the ⋯ menu (26 px) plus 8 px above and below; 4 px and a centred line give
+   35 px rows with every figure on one baseline. */
+.app .tbl-book tbody td { padding-top: 4px; padding-bottom: 4px; vertical-align: middle; }
 /* numeric columns were set edge to edge ("DEBT CF / MO"); the row's action
    buttons stay on one line rather than stacking Pay off under Delist */
 .tbl-book th + th, .tbl-book td + td { padding-left: 12px; }

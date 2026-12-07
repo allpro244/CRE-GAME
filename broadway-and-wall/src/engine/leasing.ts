@@ -8,7 +8,7 @@ import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoConcessions, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
-import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt } from "./types";
+import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt, memoCheck, sameData, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
 
@@ -689,7 +689,34 @@ export function conveyedValue(
   s: GameState, rec: ParcelRecord, bbl: string, distress = false,
   grade?: Condition,
 ): number {
-  return conveyedDeed(s, rec, bbl, distress, grade).value;
+  const w = CONVEYED;
+  if (!w || w.s !== s) return conveyedDeed(s, rec, bbl, distress, grade).value;
+  const key = `${bbl}|${distress ? 1 : 0}|${grade ?? ""}`;
+  const hit = w.by.get(key);
+  if (hit && sameData(hit.rec, rec)) {
+    if (memoCheck.on) {
+      const again = conveyedDeed(s, rec, bbl, distress, grade).value;
+      if (!Object.is(again, hit.v)) throw new Error(`MEMO_CHECK conveyedValue ${bbl} month ${s.month}: ${hit.v} remembered, ${again} fresh`);
+    }
+    return hit.v;
+  }
+  const v = conveyedDeed(s, rec, bbl, distress, grade).value;
+  w.by.set(key, { rec: { ...rec }, v });
+  return v;
+}
+/**
+ * THE CONVEYED VALUE, REMEMBERED FOR A PASS (perf, 2026-12-07). Inside the
+ * firms' window of the month and the month's listings (sim.ts tickMonth) the
+ * same deed's conveyed value is asked by every firm's book, every pool and
+ * every listing, on markets the month has already set. Keyed on the deed's
+ * record and its grade; read fresh outside the pass. The harness's check
+ * (types.ts memoCheck) works every hit out again and throws on any difference.
+ */
+let CONVEYED: { s: GameState; by: Map<string, { rec: ParcelRecord; v: number }> } | null = null;
+export function withConveyedMemo<T>(s: GameState, fn: () => T): T {
+  const outer = CONVEYED;
+  CONVEYED = outer && outer.s === s ? outer : { s, by: new Map() };
+  try { return fn(); } finally { CONVEYED = outer; }
 }
 
 /**
@@ -933,7 +960,8 @@ function buildRentRoll(s: GameState, rec: ParcelRecord, holding: Holding, distre
   const street = s.econ.streetRolls?.[rec.bbl];
   if (street) {
     for (const t of street.t) {
-      const c = structuredClone(t);
+      // a plain copy (types.ts clonePlain: structuredClone's result on plain data, about twice as fast)
+      const c = clonePlain(t);
       holding.tenants.push(c);
       if (settle) moveDeposit(s, holding, c.deposit ?? 0);
     }

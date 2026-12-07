@@ -258,7 +258,8 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const cap0 = capAt(game, parcels, f, mid);
   // the line reaches what the income is worth at this building's market cap, not just 1.4x a deliberately low appraisal
   const incomeVal = cap0 && cap0.mkt ? cap0.noi / (cap0.mkt / 100) : 0;
-  const hi = Math.round(Math.max(mid * 1.4, incomeVal * 1.3));
+  // up to double the appraisal (owner, 2026-12-07): an ask is the seller's to name; buyers answer it
+  const hi = Math.round(Math.max(mid * 2, incomeVal * 1.3));
   const lo = Math.round(mid * 0.6);
   const step = nicePriceStep(mid);
   const [ask, setAsk] = useState(Math.round(mid / step) * step);
@@ -326,7 +327,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const [confirm, setConfirm] = useState<null | { exchange?: boolean; bid?: number }>(null);
   const exBusy = !!game.exchange;
   const top = Math.max(sale.ask, ...bids.map((b) => b.price), offer?.price ?? 0);
-  const hi = Math.round(Math.max(mid * 1.4, top * 1.12));
+  const hi = Math.round(Math.max(mid * 2, top * 1.12));
   const lo = Math.round(Math.min(mid * 0.6, ...bids.map((b) => b.price * 0.95), (offer?.price ?? mid) * 0.95));
   const cheque = useMemo(() => chequeLine(game, parcels, h, hi), [game, parcels, h, hi]);
   const planOf = (firmId?: string) => {

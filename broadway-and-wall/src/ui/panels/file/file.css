@@ -876,3 +876,8 @@
 .pf-asm-steps li.on::before { background: var(--ink); color: var(--pf-inv); }
 .pf-asm-steps b { color: var(--ink); font-weight: 650; }
 .pf-site-row.ext i { color: var(--ink-dim); }
+
+/* who owns it, clickable: a firm opens its page, a private owner opens the Seller lever */
+.pf-owner-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: left;
+  text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; text-decoration-color: var(--text-3, currentColor); }
+.pf-owner-link:hover { text-decoration-style: solid; color: var(--accent, inherit); }

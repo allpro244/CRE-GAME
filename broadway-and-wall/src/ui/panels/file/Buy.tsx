@@ -28,7 +28,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
-import { useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -40,7 +40,8 @@ import {
   ownedHoldingValue, ownedHoldingNoiYr, type ValueBridge,
 } from "@/engine/value";
 import { farMaxFor, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
-import { gradeOf } from "@/engine/rivals";
+import { gradeOf, ownerOf } from "@/engine/rivals";
+import { FirmLink } from "@/ui/FirmLink";
 import { sellerOf, sellerText, lastMonthOf, approachLive, DEPOSIT_PCT, CLOSE_WINDOW_M } from "@/engine/acquire";
 import { negId } from "@/engine/negotiation";
 import { streetView } from "@/engine/firmDeals";
@@ -182,6 +183,21 @@ function anchorOf(phase: Phase, listingAsk: number | undefined, apMidV: number):
   return apMidV;
 }
 
+/** WHO OWNS IT, CLICKABLE (owner, 2026-12-07): a firm opens its page; a private owner, who has none, opens the Seller lever here. */
+const SellerOpen = createContext<() => void>(() => {});
+type BuyLeverKey = "seller" | "roll" | null;
+
+function OwnerName({ seller, game, bbl }: { seller: Seller; game: GameState; bbl: string }) {
+  const openSeller = useContext(SellerOpen);
+  const firm = ownerOf(game, bbl);
+  if (firm && firm.failedM === undefined) {
+    return <button type="button" className="pf-owner-link" title={`Open ${firm.name}'s page`}
+      onClick={(e) => { e.stopPropagation(); useStore.getState().openFirm(firm.id); }}>{seller.name}</button>;
+  }
+  return <button type="button" className="pf-owner-link" title="Who they are, what they own, and how they sell"
+    onClick={(e) => { e.stopPropagation(); openSeller(); }}>{seller.name}</button>;
+}
+
 function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   rec: ParcelRecord; bbl: string; game: GameState; parcels: ParcelTable; built: boolean; phase: Phase;
   adjacency: ReturnType<typeof useStore.getState>["adjacency"];
@@ -194,6 +210,11 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const grade = gradeOf(game, rec);
   const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [game, rec, bbl, grade, parcels, built]);
   const seller = sellerOf(game, parcels, bbl);
+  const [lever, setLever] = useState<BuyLeverKey>(null);
+  const openSeller = useCallback(() => {
+    setLever("seller");
+    requestAnimationFrame(() => document.querySelector(".pf-buy-levers")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }, []);
 
   // YOUR PRICE. One number for the whole page: the handle, the futures, the
   // scatter and the offer button all read it. It follows the conversation:
@@ -232,7 +253,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const lr = useMemo(() => landRead(rec, game.econ), [rec, game.econ]);
 
   return (
-    <>
+    <SellerOpen.Provider value={openSeller}>
       {built ? <BuiltTiles memo={memo} ip={ip} px={px} mktCap={mktCap} seller={seller} anchor={anchor} phase={phase} listingAsk={listing?.ask} ap={ap} rec={rec} />
         : <LandTiles rec={rec} lr={lr} anchor={anchor} phase={phase} listingAsk={listing?.ask} ap={ap} seller={seller} />}
       <div className="pf-main">
@@ -261,10 +282,10 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
         </div>
         <div className="pf-side-col">
           <StepsCard bbl={bbl} game={game} parcels={parcels} rec={rec} built={built} phase={phase} px={px} anchor={anchor}
-            listing={listing} seller={seller} adjacency={adjacency} ip={ip} ap={ap} />
+            listing={listing} seller={seller} adjacency={adjacency} ip={ip} ap={ap} lever={lever} setLever={setLever} />
         </div>
       </div>
-    </>
+    </SellerOpen.Provider>
   );
 }
 
@@ -297,7 +318,7 @@ function SellerTile({ seller, game, bbl }: { seller: Seller; game: GameState; bb
   const o = ownerAt(game, parcels, bbl);
   const prof = sellerText(seller.kind);
   return (
-    <Vital q="Who is selling?" k={prof.label} v={<span className="pf-buy-seller">{seller.name}</span>}
+    <Vital q="Who is selling?" k={prof.label} v={<span className="pf-buy-seller"><OwnerName seller={seller} game={game} bbl={bbl} /></span>}
       sub={o && !o.publicOwner ? <>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"} · <span className={o.income.net < 0 ? "pf-bad" : ""}>{usd(o.income.net)}/yr after debt</span></> : prof.blurb}
       bad={!!o && (o.stressed || o.failedM !== undefined)} title={prof.blurb} />
   );
@@ -648,13 +669,13 @@ function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: Pa
 
 // ---------------------------------------------------------------- the steps
 
-function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, seller, adjacency, ip, ap }: {
+function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, seller, adjacency, ip, ap, lever, setLever }: {
+  lever: BuyLeverKey; setLever: (k: BuyLeverKey) => void;
   bbl: string; game: GameState; parcels: ParcelTable; rec: ParcelRecord; built: boolean; phase: Phase; px: number; anchor: number;
   listing: GameState["listings"][number] | undefined; seller: Seller;
   adjacency: ReturnType<typeof useStore.getState>["adjacency"]; ip: ReturnType<typeof inPlace>; ap: Ap;
 }) {
   const at = STEP_OF[phase.k];
-  const [lever, setLever] = useState<"seller" | "roll" | null>(null);
   const others = Object.values(game.talks ?? {}).filter((t) => t.bbl !== bbl);
   return (
     <div className="pf-card pf-next pf-buy-steps">
@@ -697,7 +718,7 @@ function SellerBlock({ bbl, game, parcels, seller }: { bbl: string; game: GameSt
   if (o?.publicOwner) return <div className="pf-lever-text">{o.note}</div>;
   return (
     <>
-      <div className="pf-lever-text"><b>{seller.name}</b>{seller.name.endsWith(".") ? "" : "."} {prof.blurb}</div>
+      <div className="pf-lever-text"><b>{ownerOf(game, bbl) ? <FirmLink name={seller.name} id={ownerOf(game, bbl)!.id} /> : seller.name}</b>{seller.name.endsWith(".") ? "" : "."} {prof.blurb}</div>
       {o && <>
         <div className="pf-lever-facts">
           <span>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"}</span>

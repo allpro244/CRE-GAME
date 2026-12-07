@@ -8,7 +8,7 @@ import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoConcessions, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
-import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt, memoCheck, sameData } from "./types";
+import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt, memoCheck, sameData, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
 
@@ -960,7 +960,8 @@ function buildRentRoll(s: GameState, rec: ParcelRecord, holding: Holding, distre
   const street = s.econ.streetRolls?.[rec.bbl];
   if (street) {
     for (const t of street.t) {
-      const c = structuredClone(t);
+      // a plain copy (types.ts clonePlain: structuredClone's result on plain data, about twice as fast)
+      const c = clonePlain(t);
       holding.tenants.push(c);
       if (settle) moveDeposit(s, holding, c.deposit ?? 0);
     }

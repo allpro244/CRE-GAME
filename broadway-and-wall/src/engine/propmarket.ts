@@ -702,12 +702,13 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
-    if (li.ask < ticketOf(s, parcels, r)) continue;
     // ON THE COURTHOUSE STEPS (open outcry, as-is, no inspection, cash at the
     // hammer) only a mandate that buys physical risk as it stands bids: the
     // opportunity and value-add funds, the private operators, the builders.
     // A fiduciary core vehicle buys nothing it cannot inspect (box.worn false).
+    // (Asked before the ticket, which reads the firm's whole position: both only read.)
     if (li.open && !mindOf(s, r).box.worn) continue;
+    if (li.ask < ticketOf(s, parcels, r)) continue;
     room.push(r);
   }
   const n = room.length;

@@ -6174,6 +6174,8 @@ export function cloneState<T>(s: T): T {
   if (moneyProbe.on) { const c = cloneStateRaw(s); mlineage(c as object, s as object); return c; }
   return cloneStateRaw(s);
 }
+/** cloneState without the money probe's lineage: a plain deep copy (structuredClone's result on plain data). */
+export function clonePlain<T>(s: T): T { return cloneStateRaw(s); }
 function cloneStateRaw<T>(s: T): T {
   if (typeof structuredClone === "function") {
     // The state is plain data — objects, arrays, primitives — and a plain

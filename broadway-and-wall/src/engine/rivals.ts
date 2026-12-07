@@ -7224,11 +7224,11 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       const due: Due[] = [];
       let n = 0;
       // the deeds in quiet talks, read once for the walk (quietTalkBbls; nothing below opens or ends a talk)
-      const quiet = quietTalkBbls(s);
+      let quiet: Set<string> | undefined;
       const listed = new Set(s.listings.map((l) => l.bbl)), jobs = new Set((s.cityJobs ?? []).map((j) => j.bbl));
       for (const b of r.bbls) {
         if (wound.has(b) || toSell.includes(b) || s.holdings[b] || listed.has(b)) continue;
-        if (s.developments?.[b] || jobs.has(b) || r.works?.[b] || quiet.has(b)) continue;
+        if (s.developments?.[b] || jobs.has(b) || r.works?.[b] || (quiet ??= quietTalkBbls(s)).has(b)) continue;
         const recB = resolveRec(parcels, s, b);
         if (!recB || recB.class === "land" || !recB.bldgArea) continue;
         n++;

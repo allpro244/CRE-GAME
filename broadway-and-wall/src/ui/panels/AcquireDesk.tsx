@@ -508,7 +508,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                     title="This building's cap rate (the class cap for its location, condition and spec) on its stabilised NOI. The verdict is the price against the appraisal."
                   />
                   <Row k="Underwritten NOI" v={usd(noi)} />
-                  <Row k="Occupancy" v={`${(occ * 100).toFixed(0)}% · ${u.leased} of ${u.total} spaces`} bad={occ < 0.75} />
+                  <Row k="Occupancy" v={`${(occ * 100).toFixed(0)}% · ${u.leased} of ${u.total} spaces`} warn={occ < 0.75} />
                   <Row k="vs. ask" v={`${((sale.offer!.price / sale.ask - 1) * 100).toFixed(1)}%`} bad={sale.offer!.price < sale.ask * 0.92} />
                 </div>
               );
@@ -1371,7 +1371,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             {rec && rec.class !== "land" && rec.bldgArea > 0 ? (
               <>
                 <Row k={ip?.disclosed ? "In-place NOI / yr" : "NOI / yr (mkt est.)"} v={usd(noi)} bad={noi < 0} />
-                {ip?.disclosed && <Row k="Occupancy (in place)" v={`${(ip.occ * 100).toFixed(0)}%`} bad={ip.occ < 0.75} />}
+                {ip?.disclosed && <Row k="Occupancy (in place)" v={`${(ip.occ * 100).toFixed(0)}%`} warn={ip.occ < 0.75} />}
                 <Row k="Going-in cap" v={`${goingInPct.toFixed(2)}%`} strong />
                 <Row k={<Gloss term="stabilised pro-forma">Stabilised pro-forma</Gloss>} v={`${usd(stab)} · ${stabPct.toFixed(2)}%`} />
               </>

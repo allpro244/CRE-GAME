@@ -320,7 +320,7 @@ function SellerTile({ seller, game, bbl }: { seller: Seller; game: GameState; bb
   const prof = sellerText(seller.kind);
   return (
     <Vital q="Who is selling?" k={prof.label} v={<span className="pf-buy-seller"><OwnerName seller={seller} game={game} bbl={bbl} /></span>}
-      sub={o && !o.publicOwner ? <>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"} · <span className={o.income.net < 0 ? "pf-bad" : ""}>{usd(o.income.net)}/yr after debt</span></> : prof.blurb}
+      sub={o && !o.publicOwner ? <>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"} · <span className={o.income.net < 0 ? "pf-warn" : ""}>{usd(o.income.net)}/yr after debt</span></> : prof.blurb}
       bad={!!o && (o.stressed || o.failedM !== undefined)} title={prof.blurb} />
   );
 }
@@ -489,7 +489,7 @@ function Readout({ game, parcels, rec, built, px, ip, stab, mktCap }: {
   return (
     <div className="pf-buy-read">
       {built && <div className="pf-buy-read-k">
-        <div><span>Going-in cap</span><b className={goingIn * 100 < mktCap - 1 ? "pf-bad" : ""}>{ip.noi > 0 ? pc(goingIn) : "no income"}</b><em>{ip.disclosed ? "in-place NOI" : "market estimate"}</em></div>
+        <div><span>Going-in cap</span><b className={goingIn * 100 < mktCap - 1 ? "pf-warn" : ""}>{ip.noi > 0 ? pc(goingIn) : "no income"}</b><em>{ip.disclosed ? "in-place NOI" : "market estimate"}</em></div>
         <div><span>Stabilised yield</span><b>{pc(stabY)}</b><em>pro-forma {usd(stab)}/yr</em></div>
         <div><span>Market cap</span><b>{mktCap.toFixed(2)}%</b><em>this building</em></div>
       </div>}
@@ -727,8 +727,8 @@ function SellerBlock({ bbl, game, parcels, seller }: { bbl: string; game: GameSt
           <span>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"}</span>
           <span>{usd(o.sheet.assets)} assets</span>
           <span>{o.sheet.debt > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}% LTV` : "no debt"}</span>
-          <span className={o.income.net < 0 ? "pf-bad" : ""}>{usd(o.income.net)}/yr after debt service</span>
-          {o.failedM !== undefined ? <span className="pf-bad">in receivership</span> : o.stressed ? <span className="pf-bad">distressed</span> : null}
+          <span className={o.income.net < 0 ? "pf-warn" : ""}>{usd(o.income.net)}/yr after debt service</span>
+          {o.failedM !== undefined ? <span className="pf-warn">in receivership</span> : o.stressed ? <span className="pf-warn">distressed</span> : null}
           <span>{o.standing}</span>
         </div>
         <div className="pf-lever-text pf-dim">{o.note}</div>
@@ -813,7 +813,7 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, adjacency, ap }: {
             <div className="pf-buy-talk">
               <div className="pf-buy-talk-row"><span>They say</span><b>{usd(t.theirPrice)}</b></div>
               <div className="pf-buy-talk-row"><span>You said</span><b>{usd(t.yourPrice)}</b></div>
-              <div className="pf-buy-talk-row"><span>Gap</span><b className={t.theirPrice - t.yourPrice > t.yourPrice * 0.08 ? "pf-bad" : ""}>{usd(Math.max(0, t.theirPrice - t.yourPrice))}</b></div>
+              <div className="pf-buy-talk-row"><span>Gap</span><b className={t.theirPrice - t.yourPrice > t.yourPrice * 0.08 ? "pf-warn" : ""}>{usd(Math.max(0, t.theirPrice - t.yourPrice))}</b></div>
               <div className="pf-buy-talk-row"><span>Seller's deadline</span><b className={t.final ? "pf-bad" : ""}>{t.final ? "Final: its last month" : `${monthsLeft} mo left on its listing`}</b></div>
               <div className="pf-buy-say">“{t.note}”</div>
               {ladder.length > 0 && <div className="pf-dim pf-buy-small">{ladder.map((o, i) => <span key={i}>{i > 0 ? " · " : ""}{monthLabel(o.m)} {o.by === "buyer" ? "you" : "them"} {usd(o.price)}{o.final ? " final" : ""}</span>)}</div>}
@@ -889,7 +889,7 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, adjacency, ap }: {
           <div className="pf-buy-talk">
             <div className="pf-buy-talk-row"><span>Asking price</span><b>Not disclosed</b></div>
             <div className="pf-buy-talk-row"><span>Open until</span><b>{monthLabel((a.askM ?? a.q) + CLOSE_WINDOW_M - 1)}</b></div>
-            {probes > 0 && <div className="pf-buy-talk-row"><span>Bids made</span><b className={probes >= 3 ? "pf-bad" : ""}>{probes}{a.lastBid ? ` · last ${usd(a.lastBid)}` : ""}</b></div>}
+            {probes > 0 && <div className="pf-buy-talk-row"><span>Bids made</span><b className={probes >= 3 ? "pf-warn" : ""}>{probes}{a.lastBid ? ` · last ${usd(a.lastBid)}` : ""}</b></div>}
           </div>
           <div className="pf-dim pf-buy-small">Above their reserve: a deal at your bid. Just below: they may name an ask. Well below: declined. Far below: talks end.{probes >= 2 ? ` ${probes} bids so far; their patience is limited.` : ""}</div>
           <div className="pf-lever-acts"><button type="button" className="btn btn-buy" onClick={() => st().bidBlind(bbl, bid)}>Bid {usd(bid)}</button></div>
@@ -1064,7 +1064,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
         <div className="pf-fin-grid">
           <div><span>Going-in cap</span><b className={negLev ? "pf-bad" : ""}>{goingInPct.toFixed(2)}%</b></div>
           {principal > 0 && <div><span>Coupon {prodDef && <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, max.ratePct)} />}</span><b className={negLev ? "pf-bad" : ""}>{max.ratePct.toFixed(2)}% · {max.allInPct.toFixed(2)}% all in{negLev ? " · negative leverage" : ""}</b></div>}
-          {principal > 0 && <div><span>Debt yield</span><b className={dy < 8 ? "pf-bad" : ""}>{dy.toFixed(1)}%</b></div>}
+          {principal > 0 && <div><span>Debt yield</span><b className={dy < 8 ? "pf-warn" : ""}>{dy.toFixed(1)}%</b></div>}
           {principal > 0 && <div><span>Debt service</span><b>−{usd(annualDs)}{prodDef && prodDef.ioM > 0 ? " IO" : ""}</b></div>}
           <div><span>Year-1 cash flow</span><b className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</b></div>
           <div><span>Cash-on-cash</span><b className={coc < 0 ? "pf-bad" : dscrNow !== null && dscrNow < 1.25 ? "pf-warn" : ""}>{coc.toFixed(1)}%</b></div>

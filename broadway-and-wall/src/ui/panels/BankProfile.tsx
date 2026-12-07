@@ -59,8 +59,8 @@ const KIND_WORD: Record<string, string> = {
   fund: "Debt fund · committed capital from investors",
 };
 
-function Row({ k, v, bad, good }: { k: string; v: React.ReactNode; bad?: boolean; good?: boolean }) {
-  return (<><div className="k">{k}</div><div className={"v mono v-long" + (bad ? " v-bad" : good ? " v-good" : "")}>{v}</div></>);
+function Row({ k, v, bad, warn, good }: { k: string; v: React.ReactNode; bad?: boolean; warn?: boolean; good?: boolean }) {
+  return (<><div className="k">{k}</div><div className={"v mono v-long" + (bad ? " v-bad" : warn ? " v-warn" : good ? " v-good" : "")}>{v}</div></>);
 }
 function Section({ title, children, note, tip }: { title: string; children: React.ReactNode; note?: React.ReactNode; tip?: string }) {
   return (
@@ -249,10 +249,10 @@ function BankFile({ l }: { l: Lender }) {
               <>
                 <Row k="Deposits" v={`${usd(d.total)} · ${pc(d.uninsuredShare, 0)} uninsured`
                   + (d.flowYr !== undefined ? ` · ${d.flowYr >= 0 ? "+" : ""}${pc(d.flowYr, 0)} / yr` : "")}
-                  bad={(d.flowYr ?? 0) < -0.1} good={(d.flowYr ?? 0) > 0.1} />
+                  warn={(d.flowYr ?? 0) < -0.1} good={(d.flowYr ?? 0) > 0.1} />
                 <Row k="Deposit rate" v={`${d.rate!.toFixed(2)}%`
                   + (mkt !== undefined ? ` · ${Math.abs(gap) < 0.05 ? "at market" : `${gap > 0 ? "+" : "−"}${Math.abs(gap).toFixed(2)}pt vs market ${mkt.toFixed(2)}%`}` : "")}
-                  bad={gap > 0.4} />
+                  warn={gap > 0.4} />
                 <Row k="Wholesale funding" v={`${usd(d.wholesale ?? 0)} · advances, brokered CDs, repo · ${pc(l.book > 0 ? (d.wholesale ?? 0) / l.book : 0, 0)} of book`}
                   bad={l.book > 0 && (d.wholesale ?? 0) / l.book > c.wholesale + 0.1} />
                 <Row k="Cash & securities" v={usd(d.liquid ?? 0)} />
@@ -344,10 +344,10 @@ function BankFile({ l }: { l: Lender }) {
           <div className="grid">
             <Row k="Funding" v={`${px.fund >= 0 ? "+" : ""}${px.fund.toFixed(2)} vs the market rate · ${px.dFund >= 0 ? "+" : ""}${px.dFund.toFixed(2)} vs its usual mix`} bad={px.dFund > 0.25} good={px.dFund < -0.1} />
             <Row k="Running cost" v={`${px.opex.toFixed(2)} of book a year`} />
-            <Row k="Rationing" v={l.appetite < 1 ? `appetite ${l.appetite.toFixed(2)} · writes less, not dearer` : "none · lending freely"} bad={l.appetite < 0.6} />
+            <Row k="Rationing" v={l.appetite < 1 ? `appetite ${l.appetite.toFixed(2)} · writes less, not dearer` : "none · lending freely"} warn={l.appetite < 0.6} />
             <Row k="Competition" v={`won ${l.wonShare !== undefined ? pc(l.wonShare, 0) : "—"} of the town's new loans in the last year · each loan priced against the best other offer`} />
             <Row k="Quote vs market" v={`${pitch(px) - mktPitch >= 0 ? "+" : "−"}${Math.abs(pitch(px) - mktPitch).toFixed(2)} pts against the other desks' average pitch`}
-              bad={pitch(px) - mktPitch > 0.25} good={pitch(px) - mktPitch < -0.1} />
+              warn={pitch(px) - mktPitch > 0.25} good={pitch(px) - mktPitch < -0.1} />
           </div>
           <table className="tbl" style={{ marginTop: 6 }}>
             <thead><tr><th>Loan type</th><th className="num">Expected loss</th><th className="num">Capital</th><th className="num">Floor</th>{flagship && <th className="num">{flagship.label.split(" · ").slice(1).join(" · ") || "Sheet"} today</th>}</tr></thead>

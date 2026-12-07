@@ -191,7 +191,7 @@ export function PropertyPage() {
           (() => {
             const r = ipHdr.h ? occRead(rec, ipHdr.h) : null;
             const v = r ? r.lettableOcc : occ;
-            return <Big label="Occupancy" value={!built ? "—" : r ? occLabel(r) : (v * 100).toFixed(0) + "%"} bad={built && v < 0.75} title={r ? occTitle(r) : undefined} />;
+            return <Big label="Occupancy" value={!built ? "—" : r ? occLabel(r) : (v * 100).toFixed(0) + "%"} warn={built && v < 0.75} title={r ? occTitle(r) : undefined} />;
           })()
         )}
         {h && <Big label="Cash flow / yr" value={usd(noi - dsYr)} bad={noi - dsYr < 0} />}

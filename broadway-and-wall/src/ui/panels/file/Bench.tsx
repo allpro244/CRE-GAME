@@ -381,7 +381,7 @@ function RenewLever({ f, game }: P) {
                 <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().extendLease(bbl, x.idx)}>Extend {Math.round(e.addM / 12)} yrs</button>
               </div>
               <div className="pf-fx pf-fx-tight">
-                <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>→</i><b className={e.newRent < e.current ? "pf-bad" : "pf-good"}>{psf2(e.newRent)}</b></div>
+                <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>→</i><b className={e.newRent < e.current ? "pf-warn" : "pf-good"}>{psf2(e.newRent)}</b></div>
                 <div className="pf-fx-row"><span>Ends</span><em>{monthLabel(x.t.endM)}</em><i aria-hidden>→</i><b>{monthLabel(e.newEndM)}</b></div>
               </div>
               <div className="pf-renew-sub" title="WALT is the weighted average lease term of the whole roll.">WALT {w0.toFixed(1)} → {w1.toFixed(1)} yrs · {sf(Math.round(x.t.sf))} · market {psf2(e.market)} · gives up {usd(e.giveUp)} · broker {usd(e.cost)}</div>
@@ -412,7 +412,7 @@ function EmptyLever({ f, game, parcels }: P) {
   return (
     <>
       <div className="pf-kv">
-        <div className="pf-kv-row"><span className="pf-kv-k">Leasing</span><span className={"pf-kv-v" + (h.leasingHold ? " pf-bad" : "")}>{h.leasingHold ? "Stopped · no new leases or renewals" : "Open"}</span></div>
+        <div className="pf-kv-row"><span className="pf-kv-k">Leasing</span><span className={"pf-kv-v" + (h.leasingHold ? " pf-warn" : "")}>{h.leasingHold ? "Stopped · no new leases or renewals" : "Open"}</span></div>
         <div className="pf-kv-row"><span className="pf-kv-k">Occupied</span><span className="pf-kv-v">{(occNow * 100).toFixed(0)}%</span></div>
         {occupied && <div className="pf-kv-row"><span className="pf-kv-k">In place</span><span className="pf-kv-v">{bq?.tenants ?? 0} lease{(bq?.tenants ?? 0) === 1 ? "" : "s"}{resSf > 900 ? ` · ${sf(Math.round(resSf))} of let flats` : ""}</span></div>}
         {occupied && h.tenants.length > 0 && <div className="pf-kv-row"><span className="pf-kv-k">Last lease ends</span><span className="pf-kv-v">{monthLabel(Math.max(...h.tenants.map((t) => t.endM)))}</span></div>}

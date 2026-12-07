@@ -340,7 +340,7 @@ export function PortfolioPage() {
           const po = portfolioOccupancy(game, parcels);
           return (
             <Big label="Occupancy" value={po ? (100 * po.occ).toFixed(1) + "%" : "—"}
-              bad={!!po && po.occ < 0.8}
+              warn={!!po && po.occ < 0.8}
               title={po
                 ? `${sf(po.leasedSf)} let of ${sf(po.lettableSf)} lettable`
                 : "No operated buildings"} />
@@ -389,31 +389,31 @@ export function PortfolioPage() {
               <Row
                 k="Largest tenant"
                 v={`${exposure.topTenant.name} · ${(exposure.topTenant.share * 100).toFixed(0)}% of rent`}
-                bad={exposure.topTenant.share > 0.2}
+                warn={exposure.topTenant.share > 0.2}
               />
             )}
             {exposure.topSector && (
               <Row
                 k="Largest sector"
                 v={`${exposure.topSector.name} · ${(exposure.topSector.share * 100).toFixed(0)}% of rent`}
-                bad={exposure.topSector.share > 0.4}
+                warn={exposure.topSector.share > 0.4}
               />
             )}
             <Row
               k="Rolling within 2 yrs"
               v={`${(exposure.rollShare * 100).toFixed(0)}% of rent`}
-              bad={exposure.rollShare > 0.3}
+              warn={exposure.rollShare > 0.3}
             />
             <Row
               k="Floating-rate debt"
               v={`${(exposure.floatShare * 100).toFixed(0)}% of debt`}
-              bad={exposure.floatShare > 0.5}
+              warn={exposure.floatShare > 0.5}
             />
-            <Row k="Weighted avg maturity" v={`${exposure.wam.toFixed(1)} yrs`} bad={exposure.wam < 3} />
+            <Row k="Weighted avg maturity" v={`${exposure.wam.toFixed(1)} yrs`} warn={exposure.wam < 3} />
             <Row
               k="Maturing within 3 yrs"
               v={`${usd(exposure.matWall)} · ${(exposure.wallShare * 100).toFixed(0)}% of debt`}
-              bad={exposure.wallShare > 0.4}
+              warn={exposure.wallShare > 0.4}
             />
           </div>
           {/* The year-by-year shape of the roll and the wall lives on the
@@ -730,7 +730,7 @@ export function PortfolioPage() {
                     (a, t) => a + t.sf * managedRentPsfYr(rec, game.econ, h, t.use ?? (rec.class as BuiltClass)), 0) / leased;
                   const gap = ((roll / leased) / Math.max(1, mkt) - 1) * 100;
                   return (
-                    <td className={"num" + ((roll / leased) < mkt * 0.92 ? " neg" : "")}
+                    <td className={"num" + ((roll / leased) < mkt * 0.92 ? " warn" : "")}
                       title={`Market ~$${mkt.toFixed(2)}/sf for this space · ${gap >= 0 ? "+" : ""}${gap.toFixed(0)}% vs market`}>
                       ${(roll / leased).toFixed(2)}
                     </td>
@@ -750,7 +750,7 @@ export function PortfolioPage() {
               <td className="num" title={debt > 0 ? `Equity ${usd(v - debt)} · debt service ${usd(ds)}/mo` : "Unencumbered"}>
                 {debt > 0 ? usd(debt) : "—"}
               </td>
-              <td className={"num" + (cover !== null && cover < 1.2 ? " neg" : "")}>
+              <td className={"num" + (cover !== null && cover < 1.2 ? " warn" : "")}>
                 {cover === null ? "—" : cover.toFixed(2) + "x"}
               </td>
               <td className={"num nowrap" + (cf < 0 ? " neg" : "")}>{usd(cf)}</td>

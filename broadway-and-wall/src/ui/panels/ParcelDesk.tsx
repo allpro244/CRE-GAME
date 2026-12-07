@@ -815,7 +815,7 @@ function ParcelPanelInner({
           const r = ip.h ? occRead(rec, ip.h) : null;
           return <Row k={ip.disclosed ? "Occupancy (in place)" : "Occupancy (mkt est.)"}
             v={r ? occLabel(r) : (ip.occ * 100).toFixed(0) + "%"}
-            bad={ip.disclosed && (r ? r.lettableOcc : ip.occ) < 0.75}
+            warn={ip.disclosed && (r ? r.lettableOcc : ip.occ) < 0.75}
             title={r ? occTitle(r) : undefined} />;
         })()}
         {/* HOW BIG IT IS — two quantities, because they are two facts.

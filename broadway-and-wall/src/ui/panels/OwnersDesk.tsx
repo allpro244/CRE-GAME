@@ -188,14 +188,14 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
       <div className="grid" style={{ margin: "6px 0" }}>
         <Row k="Gross assets" v={usd(o.sheet.assets)}
           title="Their book, marked at the same appraisal your own parcel cards show." />
-        <Row k="Debt" v={o.sheet.debt > 0 ? usd(o.sheet.debt) : "owned free and clear"} bad={o.sheet.ltv > 0.8} />
+        <Row k="Debt" v={o.sheet.debt > 0 ? usd(o.sheet.debt) : "owned free and clear"} warn={o.sheet.ltv > 0.8} />
         <Row k="Cash" v={usd(o.sheet.cash)}
           title={o.operator
             ? "Dry powder. A firm sitting on cash is a firm that will outbid you."
             : "Working capital — a few months of net income. A private holder is not bidding on anything."} />
         <Row k="Net worth" v={usd(o.sheet.equity)} strong bad={o.sheet.equity < 0} />
         <Row k="Leverage" v={o.sheet.assets > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}% LTV` : o.sheet.debt > 0 ? "no assets" : "—"}
-          bad={o.sheet.ltv > 0.8} />
+          warn={o.sheet.ltv > 0.8} />
       </div>
       {/* THE PART NOBODY COULD SEE BEFORE. What a book earns is what decides
           whether its owner is a seller — and for nine buildings in ten in this

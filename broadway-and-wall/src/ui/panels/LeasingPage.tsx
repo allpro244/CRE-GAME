@@ -9,9 +9,10 @@ import { monthLabel, CREDIT_LABEL, autoLeaseOnClose, serviceSpec, planSpec } fro
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/engine/value";
 import {
   isCommercial, walt, notReadySf, vacantSf, exclusiveFeeRate, loiSigningCash,
-  deskHoldsPen, deskMonthNow, loiNeedsPrincipal, portfolioOccupancy, autoTiCapToday, autoLeaseRule,
-  AUTO_CONCESSIONS, autoConcessionsOf, autoLeaseYear,
+  deskHoldsPen, deskMonthNow, loiNeedsPrincipal, portfolioOccupancy, autoTiCapToday,
+  AUTO_CONCESSIONS, autoConcessionsOf, autoLeaseYear, whoSigns, SIGNER_LABEL,
 } from "@/engine/leasing";
+import { SignerChip, WhoSignsControl } from "@/ui/panels/WhoSigns";
 import { PlanEditor, PlanDigest } from "@/ui/panels/PlanSheet";
 import { useSf } from "@/engine/mix";
 import { portfolioIndustries } from "@/engine/comps";
@@ -218,6 +219,11 @@ function RentRoll({ leases, game, q, go, counter, empty }: {
     },
     { id: "end", label: "Expires", get: (r) => r.t.endM, cell: (r) => <span className="mono">{monthLabel(r.t.endM)}</span>, tone: (r) => (r.t.endM - q <= 12 ? "neg" : undefined) },
     { id: "left", label: "Months", get: (r) => r.t.endM - q, fmt: "n" },
+    {
+      id: "by", label: "Signed by",
+      get: (r) => (r.t.signedBy ? SIGNER_LABEL[r.t.signedBy] : null),
+      cell: (r) => (r.t.signedBy ? SIGNER_LABEL[r.t.signedBy] : <span className="dim">—</span>),
+    },
   ];
   return (
     <DataTable id="leasing-book" cols={cols} rows={leases} rowKey={(r) => r.key}
@@ -298,10 +304,14 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     { id: "walt", label: "WALT", get: (r) => (r.commercial ? walt(r.h, q) : null), num: true, cell: (r) => (r.commercial ? walt(r.h, q).toFixed(1) + "y" : "—") },
     { id: "rolling", label: "Rolling 12m", get: (r) => r.rolling || null, fmt: "n", hidden: true, tone: (r) => (r.rolling > r.leased * 0.3 ? "neg" : undefined) },
     {
+      // WHO SIGNS HERE, one word per building (leasing.ts whoSigns)
+      id: "signs", label: "Signs", get: (r) => whoSigns(game, r.rec, r.h).label,
+      cell: (r) => <SignerChip game={game} rec={r.rec} h={r.h} />,
+    },
+    {
       id: "status", label: "Status",
       get: (r) => [
         r.h.broker ? "broker" : "",
-        r.h.autoLease ? "auto" : "",
         r.notReady ? "turning" : "",
         r.h.deliveredM !== undefined && q - r.h.deliveredM <= 30 ? "lease-up" : "",
       ].filter(Boolean).join(" · ") || null,
@@ -435,8 +445,20 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
           against a new lease's 4%). Hidden while the agent has the book. */}
       <div className="page-section">
         <div className="page-section-head">Who signs</div>
-        <Opt label="Leasing" title={game.agent
-          ? `Outside agent: 6% fee. Signs to plan, counters, declines weak LOIs, refers exceptions${referred ? ` · ${referred} LOI${referred === 1 ? "" : "s"} referred` : ""}.`
+        {/* THE BOOK, BY WHO HOLDS THE PEN: one count per signer, read off the
+            same rule the tick runs (leasing.ts whoSigns). Each building's own
+            choice is its "Signs" chip on Buildings, and its property file. */}
+        <Opt label="Your buildings" title="Who answers the letters at each building. Change one on its property file (Who signs) or under Overrides.">
+          <span className="ops-choice-read">
+            {(() => {
+              const n = new Map<string, number>();
+              for (const r of rows) { const l = whoSigns(game, r.rec, r.h).label; n.set(l, (n.get(l) ?? 0) + 1); }
+              return [...n].map(([l, c]) => `${l} ${c}`).join(" · ") || "none";
+            })()}
+          </span>
+        </Opt>
+        <Opt label="Leasing agent" title={game.agent
+          ? `Outside agent: 6% fee. Signs at every building not set to Auto-lease or Me; counters, declines weak LOIs, refers exceptions${referred ? ` · ${referred} LOI${referred === 1 ? "" : "s"} referred` : ""}.`
           : "In-house: all LOIs come to you. Listing brokers source but do not sign. Options: renewals to management or outside agent at 6%."}>
           <span className="seg" role="group" aria-label="Who signs leases">
             <button type="button" className={"btn btn-sm" + (!game.agent ? " btn-on" : "")} aria-pressed={!game.agent}
@@ -518,8 +540,7 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
                 (r.h.stance ?? 0) !== (house.stance ?? 0) ? `rents ${stanceWord(r.h.stance ?? 0).toLowerCase()}` : "",
                 (r.h.service ?? 0) !== house.service ? `service ${serviceSpec(r.h.service).label.toLowerCase()}` : "",
                 (r.h.plan ?? 1) !== house.plan ? `capex ${planSpec(r.h.plan).label.toLowerCase()}` : "",
-                r.commercial && !!r.h.autoLease !== newOn ? `auto ${r.h.autoLease ? "on" : "off"}` : "",
-                r.h.principalSigns ? "you sign" : "",
+                r.commercial && (!!r.h.autoLease !== newOn || r.h.principalSigns) ? `signs: ${whoSigns(game, r.rec, r.h).label.toLowerCase()}` : "",
               ].filter(Boolean).join(" · ") || "as house"}{cap !== undefined ? ` · TI ≤ $${cap.toFixed(2)}/yr` : ""}</span>
               {differs(r) && (
                 <button type="button" className="btn btn-mini" title="Back to the house policy" onClick={() => reset(r)}>House</button>
@@ -528,17 +549,13 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
             <div className="ops-choice">
               <span className="ops-choice-k">Asking</span>
               <AskNudge small label={`Asking rents at ${r.rec.address}`} stance={r.h.stance ?? 0} set={(v) => useStore.getState().stance(r.h.bbl, v)} />
-              <button type="button" className={"btn btn-sm" + (r.h.autoLease ? " btn-on" : "")} aria-pressed={!!r.h.autoLease}
-                title={r.h.autoLease ? `${autoLeaseRule(game, r.h)} Click to disable.` : "Auto-respond to LOIs at rent setting and concession limit."}
-                onClick={() => useStore.getState().autoLease(r.h.bbl, !r.h.autoLease)}>Auto</button>
-              {r.commercial && (
-                <button type="button" className={"btn btn-sm" + (r.h.principalSigns ? " btn-on" : "")} aria-pressed={!!r.h.principalSigns}
-                  title={r.h.principalSigns
-                    ? "All LOIs here come to you. Click to return to agent."
-                    : "Route this building's LOIs to you regardless of agent."}
-                  onClick={() => useStore.getState().setPrincipalSigns(r.h.bbl, !r.h.principalSigns)}>I sign</button>
-              )}
             </div>
+            {r.commercial && (
+              <div className="ops-choice">
+                <span className="ops-choice-k">Who signs</span>
+                <WhoSignsControl game={game} rec={r.rec} h={r.h} small />
+              </div>
+            )}
             <OpsChoices bbl={r.h.bbl} h={r.h} compact />
           </div>
         );

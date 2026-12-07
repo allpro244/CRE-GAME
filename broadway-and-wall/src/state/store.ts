@@ -14,7 +14,7 @@ import { openViewOn } from "@/ui/deskView";
 import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/engine/acquire";
 import {
-  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoTiCap, setAutoConcessions, setAutoRentFloor, workLeasingDesk,
+  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setSigner as writeSigner, setAutoTiCap, setAutoConcessions, setAutoRentFloor, workLeasingDesk,
   patchPlanRow, setPlanAuthority as writePlanAuthority, patchPlanOptions, setPrincipalSigns as writePrincipalSigns, clearTrayAgainstPlan, type LOIAction,
 } from "@/engine/leasing";
 import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/engine/workout";
@@ -479,6 +479,8 @@ interface AppState {
   autoRentFloor: (on: boolean) => void;
   /** Buildings you buy from here close on auto-lease (on) or off it. */
   autoLeaseNew: (on: boolean) => void;
+  /** Who signs at a building: you, its auto-lease, or the firm's agent (leasing.ts setSigner). */
+  setSigner: (bbl: string, who: "you" | "auto" | "agent") => void;
   setNoUnsolicited: (on: boolean) => void;
   /** Covenant cures: true = the firm pays a broken covenant down out of cash by itself (the default); false = it asks nothing and pays nothing, you decide. */
   setAutoCure: (on: boolean) => void;
@@ -2146,6 +2148,20 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     toast(on
       ? "Auto-lease on. Letters there are answered by the rent posture and the team's concession limit — nothing will pop up."
       : "Auto-lease off. Those letters come to you again.");
+    void persist(next);
+  },
+
+  setSigner: (bbl, who) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const next = writeSigner(game, parcels, bbl, who);
+    if (next === game) return;
+    set({ game: next });
+    toast(who === "auto"
+      ? "Auto-lease signs here now, at the rent setting and the concession limit. Major leases still come to you."
+      : who === "agent"
+        ? "The firm's agent signs here now, at 6%."
+        : "You sign here now: every letter comes to your desk.");
     void persist(next);
   },
 

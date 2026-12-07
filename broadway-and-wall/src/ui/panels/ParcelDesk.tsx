@@ -59,6 +59,7 @@ export {
   VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk,
   OfferDesk, BuyButtons, GroundLeaseSection, ListSection,
 } from "@/ui/panels/AcquireDesk";
+import { WhoSignsControl } from "@/ui/panels/WhoSigns";
 export { RefiSection } from "@/ui/panels/RefiDesk";
 export { DevelopSection, ReuseSection } from "@/ui/panels/DevelopDesk";
 
@@ -1570,16 +1571,10 @@ function ParcelPanelInner({
           <div className="ops-choice">
             <span className="ops-choice-k">Asking</span>
             <AskNudge label="Asking rents" stance={holding.stance ?? 0} set={(v) => useStore.getState().stance(selectedBBL, v)} />
-            <button
-              type="button"
-              className={"btn" + (holding.autoLease ? " btn-on" : "")}
-              onClick={() => useStore.getState().autoLease(selectedBBL, !holding.autoLease)}
-              title={holding.autoLease
-                ? "Auto-responding to LOIs at the asking setting. Click to disable."
-                : "Auto-respond to LOIs at the asking setting. Same commissions."}
-            >
-              {holding.autoLease ? "Auto-answer ✓" : "Auto-answer"}
-            </button>
+          </div>
+          <div className="ops-choice">
+            <span className="ops-choice-k">Who signs</span>
+            <WhoSignsControl game={game} rec={rec} h={holding} />
           </div>
           {/* A MIXED-USE BUILDING ASKS BY USE (owner, 2026-12-01): the shops and
               the offices upstairs are different markets. The row above sets every

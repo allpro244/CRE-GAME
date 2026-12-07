@@ -29,7 +29,7 @@ import {
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr } from "@/engine/absorption";
 import {
-  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, planIsLive, autoLeaseRule, autoTiCapToday, walt,
+  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, planIsLive, autoLeaseRule, autoTiCapToday, walt, whoSigns,
 } from "@/engine/leasing";
 import { PROGRAMS, programCost, demolitionCost } from "@/engine/dev";
 import { spendable } from "@/engine/credit";
@@ -39,6 +39,7 @@ import { rentExposure, shortInd } from "@/ui/econView";
 import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
+import { WhoSignsControl } from "@/ui/panels/WhoSigns";
 import { usd, sf } from "@/ui/format";
 import type { FileRead, BenchMode, LeverKey, Lens } from "./read";
 import { DebtBench } from "./Debt";
@@ -218,22 +219,14 @@ function LettersLever({ f, game }: P) {
   const cap = autoTiCapToday(game, h);
   return (
     <>
-      <div className="pf-lever-text">
-        {h.autoLease
-          ? <>{autoLeaseRule(game, h)} <span className="pf-dim">Concession limit: Leasing page.</span></>
-          : "Each letter waits on your desk for an answer. Auto-answer replies at the asking setting, for the same commissions."}
-      </div>
+      <WhoSignsControl game={game} rec={f.rec} h={h} />
+      {h.autoLease && <div className="pf-lever-text">{autoLeaseRule(game, h)} <span className="pf-dim">Concession limit: Leasing page.</span></div>}
       {h.autoLease && cap !== undefined && (
         <div className="pf-lever-line">
           <span>Building fit-out cap {psf2(cap)}/sf per lease year, on top of the firm limit</span>
           <button type="button" className="btn btn-sm" onClick={() => useStore.getState().autoTiCap(bbl, undefined)}>Clear</button>
         </div>
       )}
-      <Acts>
-        <button type="button" className={"btn btn-sm" + (h.autoLease ? "" : " btn-buy")} onClick={() => useStore.getState().autoLease(bbl, !h.autoLease)}>
-          {h.autoLease ? "Answer by hand" : "Turn on auto-answer"}
-        </button>
-      </Acts>
     </>
   );
 }
@@ -641,7 +634,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens }: P & 
   if (mode === "full") {
     if (!renovating) {
       askRow();
-      rows.push(L("letters", "Letters of intent", h.autoLease ? "Auto-answer" : "By hand", <LettersLever {...p} />));
+      rows.push(L("letters", "Who signs", whoSigns(game, rec, h).label, <LettersLever {...p} />));
       const ms = minSizeRead(f);
       if (ms) rows.push(L("minsize", "Smallest lease", (h.minLeaseSf ?? 0) > 0 ? `${sf(h.minLeaseSf!)} and up` : "Any size", <MinSizeLever {...p} />));
       if (commercial && vacantSf(rec, h) > 500) rows.push(L("broker", "Listing broker", h.broker ? "Hired · 6% at signing" : "In-house", <BrokerLever {...p} />));

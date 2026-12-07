@@ -6,6 +6,8 @@
 //   - delivery puts the reserve on the takeout as undrawn room, not in cash
 //   - a new commercial building opens on auto-lease when the house says so
 //     (autoLeaseNew), and by hand when it does not
+//   - who signs reads one answer (whoSigns), the one control sets it
+//     (setSigner), and a lease records who signed it
 //   - a signing's fit-out and commission come from the room first: the loan
 //     balance rises by exactly what the room fell, and the firm's cash moves
 //     only by what the room could not cover
@@ -73,6 +75,37 @@ check(h.autoLease === true, "the delivered building opened on auto-lease (house:
     "with new buildings off, the delivered building opened by hand");
 }
 
+// WHO SIGNS: one answer, and the one control writes it (leasing.ts whoSigns, setSigner)
+{
+  const recB = E.resolveRec(parcels, g, b);
+  check(E.whoSigns(g, recB, h).who === "auto", "the chip reads Auto-lease on a building on auto");
+  const byHand = E.setSigner(g, parcels, b, "you");
+  check(byHand.holdings[b].autoLease === false && E.whoSigns(byHand, recB, byHand.holdings[b]).who === "you", "Me takes it off auto, and the chip reads You");
+  const hired = { ...structuredClone(byHand), agent: true };
+  check(E.whoSigns(hired, recB, hired.holdings[b]).who === "agent", "with an agent hired, a building off auto reads Agent (it was shown as by hand)");
+  const pinned = E.setSigner(hired, parcels, b, "you");
+  const letter = { id: 1, bbl: b, kind: "new", sf: 2000 };
+  check(pinned.holdings[b].principalSigns === true && E.whoSigns(pinned, recB, pinned.holdings[b]).who === "you"
+    && E.loiNeedsPrincipal(pinned, letter), "with an agent hired, Me pins the building to you, and its letters come to you");
+  const back = E.setSigner(pinned, parcels, b, "agent");
+  check(!back.holdings[b].principalSigns && !back.holdings[b].autoLease && !E.loiNeedsPrincipal(back, letter), "Agent hands it back to the agent");
+}
+
+// ...and a lease auto-lease signs says so
+{
+  const ga = structuredClone(g);
+  const recA = E.resolveRec(parcels, ga, b);
+  const mk = E.managedRentPsfYr(recA, ga.econ, ga.holdings[b], "office");
+  ga.lois = [{
+    id: 9002, bbl: b, kind: "new", use: "office", name: "Auto Tenant", sector: "tech", credit: 1,
+    sf: 3000, rentPsf: +(mk * 1.05).toFixed(2), termM: 120, tiPsf: 0, freeM: 0, net: true, expiresM: ga.month + 3, arrivedM: ga.month,
+  }];
+  E.autoLeaseDesk(ga, parcels);
+  const t = ga.holdings[b].tenants.find((x) => x.name === "Auto Tenant");
+  check(t?.signedBy === "auto", `a letter auto-lease signs is recorded as Auto-lease${t ? "" : " (it did not sign)"}`);
+  check(!ga.news.slice(0, 5).some((n) => /^Signed by you/.test(n.text)), "and the news does not call it yours");
+}
+
 // a signing draws the room: plant one letter, sign it by hand
 h.autoLease = false;
 const rec = E.resolveRec(parcels, g, b);
@@ -87,6 +120,7 @@ const cost = E.loiSigningCost(g.lois[0], 0.04);
 const x = E.respondLOI(g, parcels, 9001, "accept", true);
 check(!x.err, `the letter signs${x.err ? ` (${x.err})` : ""}`);
 const h2 = x.s.holdings[b];
+check(h2.tenants.some((t) => t.name === "Test Tenant" && t.signedBy === "you"), "the lease records that you signed it");
 const drew = room0 - (h2.loan.leaseUpRoom ?? 0);
 check(drew > 0 && Math.abs(drew - Math.min(room0, cost)) <= cost * 0.5 + 1, `the room paid the fit-out and commission (${Math.round(drew).toLocaleString()} of ~${Math.round(cost).toLocaleString()})`);
 check(Math.abs((h2.loan.balance - bal0) - drew) <= 1, "the loan balance rose by exactly what the room fell");

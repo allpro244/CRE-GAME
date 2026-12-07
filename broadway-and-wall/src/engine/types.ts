@@ -134,7 +134,20 @@ export interface FirmBook {
   cover: number; margin: number;
 }
 
+/**
+ * WHO SIGNED A LEASE ON YOUR BOOK: you, the building's auto-lease, the firm's
+ * leasing agent, property management (renewals), or a pre-lease signed while
+ * the building was going up that moved in at delivery.
+ */
+export type LeaseSigner = "you" | "auto" | "agent" | "mgmt" | "prelease";
+
 export interface Tenant {
+  /**
+   * Who signed this lease, or its latest renewal or expansion, on your book
+   * (leasing.ts signLoi). Absent: the lease came with the building, or was
+   * signed before this was recorded.
+   */
+  signedBy?: LeaseSigner;
   /**
    * Its taste for the suite it signed (a standard Gumbel draw, streetRolls.ts
    * `value`), kept for the life of the match: what made it choose this

@@ -9,7 +9,7 @@ import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoConcessions, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
 import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt } from "./types";
-import type { Econ, Tenant } from "./types";
+import type { Econ, LeaseSigner, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
 
 const clampL = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -1090,6 +1090,8 @@ export function genAnchorTenant(
     // the term its covenant and its trade choose (chosenTermM, the street's
     // rule); this was a draw of ten to fifteen years whoever signed
     endM: s.month + Math.round(chosenTermM(s.econ, credit, sector)),
+    // signed while the building was going up (dev.ts, the only caller)
+    signedBy: "prelease",
   };
   if (stack && !placeOnStack(rec, h.tenants, t, stack)) return false;
   h.tenants.push(t);
@@ -2839,7 +2841,7 @@ function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Hold
   const deal = autoScore(s, rec, h, loi);
   const before = h.tenants.length;
   delete (s as GameState & { _signFailed?: string })._signFailed;
-  signLoi(s, rec, h, loi, fee);
+  signLoi(s, rec, h, loi, fee, "auto");
   const failed = (s as GameState & { _signFailed?: string })._signFailed
     || (loi.kind === "new" && h.tenants.length <= before);
   delete (s as GameState & { _signFailed?: string })._signFailed;
@@ -3147,6 +3149,78 @@ export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
   if (deskCoverage(s, l.bbl)) return false;
   if (s.renewalMgmt && l.kind === "renewal") return false;
   return true;
+}
+
+/**
+ * WHO SIGNS AT THIS BUILDING — one answer, read off the same rules
+ * `loiNeedsPrincipal` and the desks run on, so what the screen says is what
+ * the tick does. Five things could sign a lease (you, the building's
+ * auto-lease, the firm's agent, management for renewals, a pre-lease at
+ * delivery) and no screen said which one held the pen here (owner,
+ * 2026-12-07: "confused on how to see what is signing leases").
+ */
+export interface WhoSigns {
+  /** who answers a new-lease letter here */
+  who: "you" | "auto" | "agent" | "lessee" | "market";
+  /** who answers a renewal here, when it differs from `who` */
+  renewals?: "mgmt";
+  /** one or two words, for a column or a badge */
+  label: string;
+  /** a sentence: who signs, and what still comes to you */
+  why: string;
+}
+
+export const SIGNER_LABEL: Record<LeaseSigner, string> = {
+  you: "You", auto: "Auto-lease", agent: "Agent", mgmt: "Management", prelease: "Pre-lease",
+};
+
+export function whoSigns(s: GameState, rec: ParcelRecord, h: Holding): WhoSigns {
+  if (h.groundLeased) {
+    return { who: "lessee", label: "Lessee", why: "Ground-leased: the lessee runs the building and signs its leases." };
+  }
+  if (!isCommercial(rec)) {
+    return { who: "market", label: "Flats · market", why: "Flats take no letters: they let from the market every month at your asking rent." };
+  }
+  const flats = (mixOf(rec).multifamily ?? 0) > 0 ? " The flats let from the market, without letters." : "";
+  const big = s.signOwnAll
+    ? " The firm's signing limit sends every letter to you."
+    : s.deskMaxSf ? ` Letters over ${s.deskMaxSf.toLocaleString()} sf come to you.` : "";
+  if (h.autoLease) {
+    return {
+      who: "auto", label: "Auto-lease",
+      why: "Auto-lease answers its letters at the building's rent setting and the firm's concession limit."
+        + " Major leases (a quarter of the building and 10,000 sf+) come to you." + flats,
+    };
+  }
+  const mine = h.principalSigns || s.signOwnAll;
+  if (!mine && s.agent) {
+    return { who: "agent", label: "Agent", why: "The firm's leasing agent signs letters here at a 6% commission." + big + flats };
+  }
+  if (!mine && s.renewalMgmt) {
+    return {
+      who: "you", renewals: "mgmt", label: "You · mgmt renews",
+      why: "You answer new letters here; property management signs the renewals at 2%." + big + flats,
+    };
+  }
+  return { who: "you", label: "You", why: "Every letter here waits on your desk." + flats };
+}
+
+/**
+ * THE ONE CONTROL: put a building's pen with you, its auto-lease, or the
+ * firm's agent. It writes the two per-building flags the desks read
+ * (`autoLease`, `principalSigns`) so they can never disagree. "agent" needs
+ * an agent hired (Leasing page); without one, "you" and "agent" are the same.
+ */
+export function setSigner(s: GameState, parcels: ParcelTable, bbl: string, who: "you" | "auto" | "agent"): GameState {
+  const h = s.holdings[bbl];
+  if (!h) return s;
+  const wantAuto = who === "auto";
+  const wantPin = who === "you" && !!s.agent;
+  if (!!h.autoLease === wantAuto && !!h.principalSigns === wantPin) return s;
+  let next = setAutoLease(s, parcels, bbl, wantAuto);
+  if (next === s) next = cloneState(s);
+  setPrincipalSigns(next, bbl, wantPin);
+  return next;
 }
 
 // The leasing agent works the whole book for you: every LOI that clears a
@@ -4463,7 +4537,7 @@ function planTrySign(
     const row = planRowFor(s.leasingPlan!, loi);
     return row ? planTargets(s, loi, row, rec, h).ask : undefined;
   })() : undefined;
-  signLoi(s, rec, h, loi, feeRate);
+  signLoi(s, rec, h, loi, feeRate, who === PRINCIPAL_PEN ? "you" : who === "Management" ? "mgmt" : "agent");
   const failed = (s as GameState & { _signFailed?: string })._signFailed
     || (loi.kind === "new" && h.tenants.length <= before);
   delete (s as GameState & { _signFailed?: string })._signFailed;
@@ -5103,7 +5177,7 @@ export function depositsHeld(s: GameState): number {
   return n;
 }
 
-export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, feeRate?: number) {
+export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, feeRate?: number, by: LeaseSigner = "you") {
   // THE SIGNING IS PAID FOR WHAT SIGNS, AND ONLY IF IT SIGNS. The fit-out,
   // commission and demising were charged before the space was checked, so a
   // letter that lost its suite to the other live one still cost its full TI,
@@ -5177,6 +5251,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
     t.staff = Math.min(t.staff ?? 1, 1.05);
     // Expansion keeps one escalator on the blended lease — the letter's rate.
     t.bumpPct = bumpOf(l);
+    t.signedBy = by;
     noteTenantSfChange(s, use, -add);
     const top = depositFor(s, t.rentPsf, t.sf, t.credit) - (t.deposit ?? 0);
     moveDeposit(s, h, top);
@@ -5238,6 +5313,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
     t.rentPsf = l.rentPsf;
     t.endM = s.month + l.termM + Math.max(0, l.freeM ?? 0);   // the free months on top of the term
     t.bumpPct = bumpOf(l);
+    t.signedBy = by;
     // FREE MONTHS ON A RENEWAL ARE REAL. Letters were generating them and the
     // signing path only stamped freeUntilM on new leases, so a renewal that
     // "won" three months of free rent paid from day one. Same clock as a new
@@ -5311,6 +5387,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       deposit,
       // ...on the taste that chose this suite (its renewal reads it, as the street's does)
       ...(l.tasteU !== undefined ? { tasteU: l.tasteU } : {}),
+      signedBy: by,
     };
     const stack = stackForUse(rec, use);
     if (stack) placeOnStack(rec, h.tenants, signed, stack);
@@ -5354,9 +5431,15 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
   const freeNote = l.freeM
     ? ` Free rent through ${monthLabel(s.month + l.freeM)}; not yet in NOI.`
     : "";
-  s.news.unshift({
-    q: s.month, kind: "deal",
-    text: `Signed${feeRate === AGENT_FEE ? " by your agent" : ""}: ${l.name} — ${Math.round(signedSf).toLocaleString()} sf at ${rec.address}, $${l.rentPsf.toFixed(0)}/sf, ${(l.termM / 12).toFixed(0)} yrs, ${bumpOf(l).toFixed(2)}%/yr${l.kind === "renewal" ? " (renewal)" : ""}. `
+  // THE LINE SAYS WHO SIGNED. It read "by your agent" off the fee rate, so
+  // management's renewals read as yours; auto-lease writes its own fuller
+  // line (autoSign), and a second one here doubled it.
+  const BY_LINE: Record<LeaseSigner, string> = {
+    you: "Signed by you", auto: "", agent: "Signed by your agent", mgmt: "Signed by property management", prelease: "Pre-lease moved in",
+  };
+  if (by !== "auto") s.news.unshift({
+    q: s.month, kind: "deal", bbl: h.bbl,
+    text: `${BY_LINE[by]}: ${l.name} — ${Math.round(signedSf).toLocaleString()} sf at ${rec.address}, $${l.rentPsf.toFixed(0)}/sf, ${(l.termM / 12).toFixed(0)} yrs, ${bumpOf(l).toFixed(2)}%/yr${l.kind === "renewal" ? " (renewal)" : ""}. `
       + `Building is ${occPct.toFixed(0)}% let. Upfront TI and commission: ${money(paid)}.${freeNote}`,
   });
   if (l.sf >= Math.max(25_000, rec.bldgArea * 0.15)) {

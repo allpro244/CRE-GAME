@@ -19,3 +19,11 @@
 .app .setting-row.st-compact { align-items: center; padding-top: 6px; padding-bottom: 6px; }
 .app .st-compact .setting-text { cursor: help; }
 .app .st-keys .grid { row-gap: 2px; }
+
+/* WHO SIGNS (panels/WhoSigns.tsx): one chip, one control, everywhere a building shows */
+.signer-chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line, #ccc); white-space: nowrap; }
+.signer-chip.signer-you { border-color: var(--ink-dim, #888); }
+.signer-chip.signer-auto { border-color: var(--gold, #b8902a); color: var(--gold, #b8902a); }
+.signer-chip.signer-agent { border-color: var(--accent, #3a6ea5); color: var(--accent, #3a6ea5); }
+.who-signs { display: flex; flex-direction: column; gap: 4px; }
+.who-signs-why { font-size: 11px; }

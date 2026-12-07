@@ -42,7 +42,8 @@ import {
 import { farMaxFor, maxBuildable } from "@/engine/dev";
 import { loanLender } from "@/engine/debt";
 import { blockReport } from "@/engine/demand";
-import { renewalIntent, bumpOf, useVacantSf, minLettableSf } from "@/engine/leasing";
+import { renewalIntent, bumpOf, useVacantSf, minLettableSf, SIGNER_LABEL } from "@/engine/leasing";
+import { SignerChip } from "@/ui/panels/WhoSigns";
 import { supportableOcc } from "@/engine/absorption";
 import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline, describePropertyEvent } from "@/engine/history";
@@ -100,7 +101,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
   const held = g.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks?.map((x) => `${x.floorLo}-${x.floorHi}`).join(",") ?? "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, h.autoTiCapPsfYr ?? "", by, held, sp].join("|");
+  return [h.autoLease ? 1 : 0, h.principalSigns ? 1 : 0, g.agent ? 1 : 0, g.renewalMgmt ? 1 : 0, h.autoTiCapPsfYr ?? "", by, held, sp].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {
@@ -412,6 +413,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
         {game.developments[bbl] && <span className="pf-chip pf-chip-work">Under construction</span>}
         {h.loan?.sweep && <span className="pf-chip pf-chip-bad">Cash sweep</span>}
         {game.landmarks?.[bbl] !== undefined && <span className="pf-chip">Landmark</span>}
+        {f.built && !game.developments[bbl] && <SignerChip game={game} rec={rec} h={h} />}
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
       <div className="pf-id-btns">
@@ -682,6 +684,8 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
       <KV rows={[
         ["Space", `${sf(Math.round(t.sf))} · ${pc0(t.sf / Math.max(1, f.memo?.rentable ?? t.sf))} of the building`],
         ["Rent a year", `${usd(x.rentYr)} · ${pc0(x.rentShare)} of the roll`, { strong: true }],
+        ["Signed by", t.signedBy ? SIGNER_LABEL[t.signedBy] : t.startM < f.h.boughtM ? "came with the building" : "not recorded (older save)",
+          { title: "Who signed this lease or its latest renewal: you, the building's auto-lease, the firm's agent, management (renewals), or a pre-lease signed during construction." }],
         ["Yearly step", `${bumpOf(t).toFixed(1)}%`],
         ["Free rent", x.free ? `running to ${monthLabel(t.freeUntilM!)}` : "none running", { bad: x.free }],
         ["Fit-out", `last fitted out ${monthLabel(t.fitM ?? t.startM)}`, { title: "When the suite was last fitted out: the start of the lease, or a renewal that carried an allowance." }],

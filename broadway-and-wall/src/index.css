@@ -2743,3 +2743,12 @@ html, body, #root { overflow-x: hidden; }
 .proforma-bar i.done { background: #3a7d46; }
 .proforma-note { font-size: 11px; }
 .proforma-total td { border-top: 1px solid var(--line, #ddd3bd); font-weight: 600; }
+
+/* RED MEANS ACT, GOLD MEANS WATCH (ui-revamp/UI_IMPROVEMENTS_PLAN.md §4).
+   --danger / .neg / .pf-bad: a breach or cash trap, cash short, a deadline
+   this month or overdue, a loss on a sale, money you owe.
+   --warning / .warn / .pf-warn: within reach of a covenant, a big share of
+   rent rolling, one tenant carrying the building, a gap to market.
+   Everything else is ink. A red that remains carries a word as well. */
+.tbl .warn, .warn { color: var(--warning); }
+.v-warn { color: var(--warning); font-weight: 600; }

@@ -308,7 +308,7 @@ function MainlandFigures() {
       <div className="grid">
         <Row k="Rental homes" v={n(m.homes)} strong
           title={`${n(m.homesStd)} standard · ${n(m.homesOlder)} older (filtered down) · households' worth`} />
-        <Row k="Occupied" v={`${n(m.occupied)} · ${pct(m.vacancy)} empty`} bad={m.vacancy < 0.03}
+        <Row k="Occupied" v={`${n(m.occupied)} · ${pct(m.vacancy)} empty`} warn={m.vacancy < 0.03}
           title={`Includes ${n(m.idle)} turning over between tenants`} />
         <Row k="Going rent" v={`$${n(m.rent)}/mo`} strong
           title={`Opening $${n(m.rentOpen)}/mo`} />
@@ -329,11 +329,11 @@ function MainlandFigures() {
         <Row k="Own their home" v={n(m.owners) + share(m.owners)} />
         <Row k="Rent on the mainland" v={n(m.mainlandRenters) + share(m.mainlandRenters)} />
         <Row k="Rent on the island" v={n(m.islandRenters) + share(m.islandRenters)} />
-        <Row k="Doubled up" v={n(m.doubledUp) + share(m.doubledUp)} bad={m.doubledUp / Math.max(1, m.households) > 0.08}
+        <Row k="Doubled up" v={n(m.doubledUp) + share(m.doubledUp)} warn={m.doubledUp / Math.max(1, m.households) > 0.08}
           title={`Living with family or friends, no home of their own · ${n(m.doubledReady)} have work and a deposit and are looking`} />
-        <Row k="Rent, share of pay · mainland" v={burdenLine(m.avgBurden, m.medianBurden, m.overBurden)} bad={m.avgBurden > 0.3}
+        <Row k="Rent, share of pay · mainland" v={burdenLine(m.avgBurden, m.medianBurden, m.overBurden)} warn={m.avgBurden > 0.3}
           title="Rent over household income (wages, pensions, unemployment pay), mainland renters: the average (all rent over all income), the median household, and the share paying over 30% (HUD's cost-burdened line) · US renters: median ~25% in 2000, ~31% today; ~38% over 30% in 2000, ~50% today" />
-        <Row k="Rent, share of pay · island" v={burdenLine(m.islandAvgBurden, m.islandBurden, m.islandOverBurden)} bad={m.islandAvgBurden > 0.3}
+        <Row k="Rent, share of pay · island" v={burdenLine(m.islandAvgBurden, m.islandBurden, m.islandOverBurden)} warn={m.islandAvgBurden > 0.3}
           title="Rent over household income, island renters: the average, the median household, and the share paying over 30% · US renters: median ~25% in 2000, ~31% today" />
         <Row k="This month" v={`+${n(m.flow.arrived)} arrived · −${n(m.flow.left)} left · ${n(m.flow.formed)} formed · ${n(m.flow.bought)} bought`}
           title={`Evictions ${n(m.flow.evictions)} · foreclosures ${n(m.flow.foreclosures)}`} />
@@ -1238,7 +1238,7 @@ export function EconomyPage() {
           return <Row k="Concessions"
             v={c < 0.05 ? "none"
               : `~${off.toFixed(0)}% under asking (free rent + TI)${c > 0.7 ? " · deep" : ""}`}
-            bad={c > 0.7} />;
+            warn={c > 0.7} />;
         })()}
       </div>
 

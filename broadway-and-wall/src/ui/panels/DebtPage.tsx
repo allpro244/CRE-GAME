@@ -253,10 +253,10 @@ export function DebtPage() {
       <div className="stat-strip">
         <Big label="Total debt" value={usd(agg.total)} />
         <Big label="Weighted coupon" value={agg.rate > 0 ? agg.rate.toFixed(2) + "%" : "—"} />
-        <Big label="Portfolio LTV" value={(agg.ltv * 100).toFixed(0) + "%"} bad={agg.ltv > 0.75} />
+        <Big label="Portfolio LTV" value={(agg.ltv * 100).toFixed(0) + "%"} warn={agg.ltv > 0.75} />
         <Big label="Coverage" title="DSCR: NOI / annual debt service. Lenders want ≥ 1.25x." value={agg.dscr !== null ? agg.dscr.toFixed(2) + "x" : "—"} bad={agg.dscr !== null && agg.dscr < 1.25} />
         <Big label="Debt yield" title="NOI / loan balance. Lenders want ≥ 8%." value={agg.dy !== null ? (agg.dy * 100).toFixed(1) + "%" : "—"} bad={agg.dy !== null && agg.dy < 0.08} />
-        <Big label="WAM" title="Weighted average maturity (years, by balance)." value={agg.wam > 0 ? agg.wam.toFixed(1) + " yrs" : "—"} bad={agg.wam > 0 && agg.wam < 3} />
+        <Big label="WAM" title="Weighted average maturity (years, by balance)." value={agg.wam > 0 ? agg.wam.toFixed(1) + " yrs" : "—"} warn={agg.wam > 0 && agg.wam < 3} />
       </div>
 
       {/* ---- every loan, one row each ---------------------------------- */}
@@ -510,10 +510,10 @@ export function DebtPage() {
           and how much of it you signed for personally. */}
       <div className="page-section">Risk</div>
       <div className="grid">
-        <Row k="Floating" v={`${(agg.floShare * 100).toFixed(0)}% of mortgages`} bad={agg.floShare > 0.4} />
-        <Row k="Interest-only today" v={`${(agg.ioShare * 100).toFixed(0)}% · payment steps up at amortisation`} bad={agg.ioShare > 0.6} />
-        <Row k="Recourse" v={`${(agg.recourseShare * 100).toFixed(0)}%`} bad={agg.recourseShare > 0.5} />
-        <Row k="Maturing within 3 yrs" v={`${usd(agg.wall36)} · ${agg.bal > 0 ? ((agg.wall36 / agg.bal) * 100).toFixed(0) : 0}% of debt`} bad={agg.bal > 0 && agg.wall36 / agg.bal > 0.35} />
+        <Row k="Floating" v={`${(agg.floShare * 100).toFixed(0)}% of mortgages`} warn={agg.floShare > 0.4} />
+        <Row k="Interest-only today" v={`${(agg.ioShare * 100).toFixed(0)}% · payment steps up at amortisation`} warn={agg.ioShare > 0.6} />
+        <Row k="Recourse" v={`${(agg.recourseShare * 100).toFixed(0)}%`} warn={agg.recourseShare > 0.5} />
+        <Row k="Maturing within 3 yrs" v={`${usd(agg.wall36)} · ${agg.bal > 0 ? ((agg.wall36 / agg.bal) * 100).toFixed(0) : 0}% of debt`} warn={agg.bal > 0 && agg.wall36 / agg.bal > 0.35} />
       </div>
 
 

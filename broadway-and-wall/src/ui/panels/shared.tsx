@@ -233,14 +233,14 @@ export function ViewSwitch<T extends string>({ views, on, set, label }: {
   );
 }
 
-export function Big({ label, value, bad, title, why }: { label: string; value: string; bad?: boolean; title?: string; why?: ReactNode }) {
+export function Big({ label, value, bad, warn, title, why }: { label: string; value: string; bad?: boolean; warn?: boolean; title?: string; why?: ReactNode }) {
   const gloss = title ? undefined : glossFor(label);
   return (
     <div className="big-stat" title={title ?? gloss}>
       <div className={"big-label" + (gloss ? " has-gloss" : "")}>{label}{why && <> {why}</>}</div>
       {/* A long reading (a band, a label, "3.8 yrs avg") steps down a size
           rather than breaking across two or three lines of a tile. */}
-      <div className={"big-value mono" + (bad ? " v-bad" : "") + (value.length > 14 ? " big-value-xl" : value.length > 9 ? " big-value-long" : "")}>{value}</div>
+      <div className={"big-value mono" + (bad ? " v-bad" : warn ? " v-warn" : "") + (value.length > 14 ? " big-value-xl" : value.length > 9 ? " big-value-long" : "")}>{value}</div>
     </div>
   );
 }
@@ -280,13 +280,13 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
           k="Since 2000"
           v={moved ? `${r.drift > 0 ? "+" : ""}${r.drift.toFixed(0)} demand` : "unchanged"}
           strong={r.drift > 0.5}
-          bad={r.drift < -0.5}
+          warn={r.drift < -0.5}
         />
         <Row
           k="Hiring"
           v={Math.abs(r.hiring) < 0.5 ? "in line with city" : `${r.hiring > 0 ? "+" : ""}${r.hiring.toFixed(0)} demand`}
           strong={r.hiring > 0.5}
-          bad={r.hiring < -0.5}
+          warn={r.hiring < -0.5}
         />
         <Row k="Employment mix" v={r.trades.map((t) => `${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`).join(", ")} />
         {r.line ? (() => {
@@ -318,8 +318,8 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   );
 }
 
-export function Row({ k, v, strong, bad, title, why }: {
-  k: ReactNode; v: string; strong?: boolean; bad?: boolean; title?: string;
+export function Row({ k, v, strong, bad, warn, title, why }: {
+  k: ReactNode; v: string; strong?: boolean; bad?: boolean; warn?: boolean; title?: string;
   /** a WhyButton: the chain behind the number, beside its label */
   why?: ReactNode;
 }) {
@@ -332,7 +332,7 @@ export function Row({ k, v, strong, bad, title, why }: {
   return (
     <>
       <div className={"k" + (gloss ? " has-gloss" : "")} title={title ?? gloss}>{k}{why && <> {why}</>}</div>
-      <div className={"v mono" + (strong ? " v-strong" : "") + (bad ? " v-bad" : "") + (long ? " v-long" : "")} title={title}>{v}</div>
+      <div className={"v mono" + (strong ? " v-strong" : "") + (bad ? " v-bad" : warn ? " v-warn" : "") + (long ? " v-long" : "")} title={title}>{v}</div>
     </>
   );
 }

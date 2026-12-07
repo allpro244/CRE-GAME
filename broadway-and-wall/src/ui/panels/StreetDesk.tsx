@@ -136,11 +136,11 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                   <Row k="Max LTV" v={`${(mindOf(game, r).ltvMax * 100).toFixed(0)}% LTV`} bad={m.ltv > mindOf(game, r).ltvMax}
                     title="The most its mandate lets it carry (its kind of money's ceiling)" />
                   {r.occ !== undefined && (
-                    <Row k="Portfolio occupancy" v={`${(r.occ * 100).toFixed(0)}%`} bad={r.occ < 0.8} />
+                    <Row k="Portfolio occupancy" v={`${(r.occ * 100).toFixed(0)}%`} warn={r.occ < 0.8} />
                   )}
                   <Row k="Portfolio condition"
                     v={`${CONDITION_WORD[rivalCondition(r)]} · ${usd(r.capexYr ?? 0)} capex YTD`}
-                    bad={(r.condIdx ?? 1) < 0.55} />
+                    warn={(r.condIdx ?? 1) < 0.55} />
                   <Row k="Distributed to date" v={usd(r.distributed ?? 0)}
                     title="Paid out · not on balance sheet" />
                   <Row k="Founded" v={r.bornM > 0 ? monthLabel(r.bornM) : "pre-start"} />

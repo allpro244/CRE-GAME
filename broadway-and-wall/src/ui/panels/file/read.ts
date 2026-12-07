@@ -415,7 +415,9 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   // letters on the desk for this building
   for (const l of game.lois.filter((x) => x.bbl === bbl).slice(0, 3)) {
     out.push({
-      key: `loi:${l.id}`, tone: "urgent",
+      // RED MEANS ACT NOW (UI_IMPROVEMENTS_PLAN §4): a letter is red in the
+      // month it lapses; before that it is a thing to watch.
+      key: `loi:${l.id}`, tone: l.expiresM - 1 - game.month <= 1 ? "urgent" : "watch",
       verb: l.kind === "renewal" ? "Answer the renewal" : l.kind === "expansion" ? "Answer the expansion" : "Sign a tenant",
       line: `${l.name} · ${sf(l.sf)} at $${l.rentPsf.toFixed(2)} for ${(l.termM / 12).toFixed(l.termM % 12 ? 1 : 0)} yrs`,
       why: `Letter expires ${monthLabel(l.expiresM)}${l.tiPsf > 0 ? ` · asks $${l.tiPsf.toFixed(0)}/sf fit-out` : ""}${l.freeM > 0 ? ` · ${l.freeM} mo free` : ""}`,
@@ -424,7 +426,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   if (debt.monthsToMaturity !== null && debt.monthsToMaturity <= 18 && !game.workouts?.[bbl]) {
     out.push({
-      key: "balloon", tone: debt.monthsToMaturity <= 9 ? "urgent" : "watch", verb: "Refinance",
+      key: "balloon", tone: debt.monthsToMaturity <= 3 ? "urgent" : "watch", verb: "Refinance",
       line: `${usd(debt.balance)} falls due ${monthLabel(debt.maturityM!)} (${debt.monthsToMaturity} mo)`,
       why: debt.ltv !== null ? `Today: ${Math.round(debt.ltv * 100)}% loan to value${debt.dscr !== null ? ` · ${debt.dscr.toFixed(2)}× coverage` : ""}` : undefined,
       act: { kind: "desk", tab: "money", label: "See the lenders" },
@@ -435,7 +437,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   for (const x of soon.slice(0, 2)) {
     const gone = x.t.nonRenewM !== undefined || !!x.t.leavingFor;
     out.push({
-      key: `end:${x.idx}`, tone: x.monthsLeft <= 6 || gone ? "urgent" : "watch",
+      key: `end:${x.idx}`, tone: x.monthsLeft <= 1 ? "urgent" : "watch",
       verb: gone ? "Backfill" : "Renew",
       line: `${x.t.name} ${gone ? "is leaving" : "ends"} ${monthLabel(x.t.endM)} · ${sf(x.t.sf)} · ${Math.round(x.rentShare * 100)}% of rent`,
       why: gone ? (x.t.leavingFor ? `Committed to ${x.t.leavingFor}` : x.t.nonRenewWhy ?? "Notice given") : x.extend ? `They would take $${x.extend.newRent.toFixed(2)} for ${Math.round(x.extend.addM / 12)} more yrs` : undefined,

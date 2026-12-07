@@ -16,6 +16,7 @@
 .app .hint i, .app .hint em { font-style: italic; }
 .app .dim { color: var(--text-3); }
 .app .neg, .app .v-bad, .app .tbl .neg, .app .tstat-value.neg, .app .big-value.neg { color: var(--neg); }
+.app .warn, .app .v-warn, .app .tbl .warn { color: var(--warn); }
 .app .pos { color: var(--pos); }
 .app .v-strong { font-weight: 650; }
 .app .lnk { color: var(--accent); cursor: pointer; text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 2px; }

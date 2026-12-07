@@ -120,14 +120,14 @@ export function LeasingPage() {
         <Big
           label="Occupancy"
           value={totSf ? ((100 * Math.min(totLeased, totSf)) / totSf).toFixed(1) + "%" : "—"}
-          bad={totSf > 0 && totLeased / totSf < 0.8}
+          warn={totSf > 0 && totLeased / totSf < 0.8}
           title={totRemainder
             ? `Leasable basis. ${sf(totRemainder)} below minimum suite size excluded.`
             : "Leased sf / leasable sf."}
         />
         <Big label="Leased" value={sf(totLeased) + " of " + sf(totSf)} />
         <Big label="Rent roll / yr" value={usd(totRoll)} />
-        <Big label="Rolling in 12 mo" value={sf(totRolling)} bad={totRolling > totLeased * 0.25} />
+        <Big label="Rolling in 12 mo" value={sf(totRolling)} warn={totRolling > totLeased * 0.25} />
         <Big label="Letters" value={String(desk.length)} title="Awaiting your decision (also on Deals)" />
       </div>
       <ViewSwitch<View>

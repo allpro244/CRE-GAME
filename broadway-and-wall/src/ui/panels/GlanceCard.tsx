@@ -24,11 +24,11 @@ import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";
 import { band, useLabel, occRead, occLabel, occTitle } from "@/ui/panels/shared";
 
-function Fig({ k, v, bad, title }: { k: string; v: string; bad?: boolean; title?: string }) {
+function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; warn?: boolean; title?: string }) {
   return (
     <div className="glance-fig" title={title}>
       <div className="glance-k">{k}</div>
-      <div className={"glance-v mono" + (bad ? " neg" : "")}>{v}</div>
+      <div className={"glance-v mono" + (bad ? " neg" : warn ? " warn" : "")}>{v}</div>
     </div>
   );
 }
@@ -104,7 +104,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               title={listing && !h ? `In-place NOI ${usd(inPlace(rec, game, bbl, listing.ask).noi)} / yr` : undefined}
               bad={noiYr < 0} />
             <Fig k="Occupancy" v={occ ? occLabel(occ) : `${(ip.occ * 100).toFixed(0)}%`} title={occ ? occTitle(occ) : undefined}
-              bad={(occ ? occ.lettableOcc : ip.occ) < 0.75} />
+              warn={(occ ? occ.lettableOcc : ip.occ) < 0.75} />
             {pricePsf !== null && <Fig k={listing && !h ? "Ask / sf" : "Value / sf"} v={`$${pricePsf.toFixed(0)}`}
               title={`${listing && !h ? "Ask" : "Appraisal"} ÷ ${sf(rec.bldgArea)} gross`} />}
             {h

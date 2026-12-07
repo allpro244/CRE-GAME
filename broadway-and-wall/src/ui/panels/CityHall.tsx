@@ -65,7 +65,7 @@ export function CityHallBox({ open = false, record = true }: { open?: boolean; r
         <Row k="Debt / revenue" v={`${(debt / Math.max(1, g.rev12)).toFixed(2)}×`} />
         <Row k="Bond spread" v={`${g.spread.toFixed(2)} pts`} bad={g.spread > 1.5} title="Over the tax-exempt curve. Market closes near 3 pts" />
         <Row k="Market" v={g.control ? "state agency borrows" : g.open ? "open" : "closed to the city"} bad={!g.open} />
-        <Row k="Pension funded" v={P(g.pension.assets / Math.max(1, g.pension.liab), 0)} bad={g.pension.assets < 0.6 * g.pension.liab}
+        <Row k="Pension funded" v={P(g.pension.assets / Math.max(1, g.pension.liab), 0)} warn={g.pension.assets < 0.6 * g.pension.liab}
           title={`Liability ${M(g.pension.liab)}, assets ${M(g.pension.assets)}`} />
         <Row k="Fiscal crises" v={g.crises.length ? g.crises.map((c) => yr(c.m)).join(", ") : "none"} bad={g.crises.length > 0} />
       </div>
@@ -77,7 +77,7 @@ export function CityHallBox({ open = false, record = true }: { open?: boolean; r
         <Row k="Transfer tax" v={P(pol.transferRate, 1)} title="Paid by the seller at closing" />
         <Row k="New-building abatement" v={pol.abate ? `${Math.round(pol.abate.pct * 100)}% for ${pol.abate.years} yrs` : "none"} />
         <Row k="Rent rules" v={pol.rentCap ? `stabilised, built by ${pol.rentCap.sinceYr}` : "none"} title={pol.rentCap ? "Renewals capped near 70% of inflation" : undefined} />
-        <Row k="Service level" v={`${(pol.service * 100).toFixed(0)}% of normal`} bad={pol.service < 0.95} />
+        <Row k="Service level" v={`${(pol.service * 100).toFixed(0)}% of normal`} warn={pol.service < 0.95} />
       </div>
       {record && g.log.length > 0 && (
         <>

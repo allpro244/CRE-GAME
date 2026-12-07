@@ -468,7 +468,7 @@ export function MarketPage() {
                   <Row
                     k="Occupancy"
                     v={st.occ !== null ? `${(st.occ * 100).toFixed(0)}% · ${sf(st.leasedSf)} of ${sf(st.totSf)}` : "—"}
-                    bad={st.occ !== null && st.occ < 0.7}
+                    warn={st.occ !== null && st.occ < 0.7}
                   />
                   <Row
                     k="NOI / yr"

@@ -41,7 +41,7 @@ import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, GameState, Holding, Listing, Rival, DeedResult } from "./types";
 import { legacySource, type LegacyStyle } from "./mindMigrate";
-import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, sameData, clonePlain, planSpec } from "./types";
+import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain, planSpec } from "./types";
 import { closeRecord, closeRecordMonth, deadRecordMonth, navOf, noteFlow, openRecord } from "./firmRecord";
 /** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
 export { memoCheck };
@@ -2377,7 +2377,7 @@ function bookAppraisal(s: GameState, rec: ParcelRecord, cond: Condition): number
  * every hit out again and throws on any difference.
  */
 type MarkOut = { v: number; noi: number; occ?: number; cash?: number };
-type MarkHit = { rec: ParcelRecord; cond: Condition; ci: number; held: number; mo: number; oc: number; out: MarkOut };
+type MarkHit = { rec: ParcelRecord; cond: Condition; ci: number; held: number; mo: number; oc: number; sup: SupplyStamp; out: MarkOut };
 let FIRM_WINDOW: { s: GameState; mark: Map<Rival, Map<string, MarkHit>>; pos: Map<Rival, PosHit> } | null = null;
 /** Run the firms' window of the month (sim.ts tickMonth) with its marks remembered (FIRM_WINDOW). */
 export function withFirmWindow<T>(s: GameState, fn: () => T): T {
@@ -2404,7 +2404,7 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   if (!by) w.mark.set(r, (by = new Map()));
   const key = fresh ? "f" + rec.bbl : rec.bbl;
   const hit = by.get(key);
-  if (hit && hit.cond === cond && Object.is(hit.ci, ci) && Object.is(hit.held, held) && Object.is(hit.mo, mo) && Object.is(hit.oc, oc) && sameData(hit.rec, rec)) {
+  if (hit && hit.cond === cond && Object.is(hit.ci, ci) && Object.is(hit.held, held) && Object.is(hit.mo, mo) && Object.is(hit.oc, oc) && sameSupply(hit.sup, s.econ) && sameData(hit.rec, rec)) {
     memoCheck.hits++;
     if (memoCheck.on) {
       const again = markAssetNow(s, r, rec, fresh);
@@ -2414,7 +2414,7 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   }
   memoCheck.misses++;
   const out = markAssetNow(s, r, rec, fresh);
-  by.set(key, { rec: { ...rec }, cond, ci, held, mo, oc, out: copyMark(out) });
+  by.set(key, { rec: { ...rec }, cond, ci, held, mo, oc, sup: supplyStamp(s.econ), out: copyMark(out) });
   return out;
 }
 function markAssetNow(s: GameState, r: Rival, rec: ParcelRecord, fresh: boolean): MarkOut {
@@ -8415,7 +8415,7 @@ export function positionOf(s: GameState, parcels: ParcelTable | null | undefined
  * resolved. Any difference reads it fresh. The harness's check (types.ts
  * memoCheck) works every hit out again and throws on any difference.
  */
-type PosHit = { parcels: ParcelTable; k: unknown[]; r: Rival; rows: unknown; recs: unknown; p: FirmPosition };
+type PosHit = { parcels: ParcelTable; k: unknown[]; r: Rival; rows: unknown; recs: unknown; p: FirmPosition; sup: SupplyStamp };
 const POS_KEY: unknown[] = [];
 function windowPosition(w: NonNullable<typeof FIRM_WINDOW>, s: GameState, parcels: ParcelTable, r: Rival): FirmPosition {
   const k = POS_KEY;
@@ -8435,7 +8435,7 @@ function windowPosition(w: NonNullable<typeof FIRM_WINDOW>, s: GameState, parcel
     if (hardM - s.month <= REFI_LEAD_M) recs.push(resolveRec(parcels, s, x.bbl));
   }
   const hit = w.pos.get(r);
-  if (hit && hit.parcels === parcels && sameKey(hit.k, k) && sameData(hit.r, r) && sameData(hit.rows, rows) && sameData(hit.recs, recs)) {
+  if (hit && hit.parcels === parcels && sameSupply(hit.sup, s.econ) && sameKey(hit.k, k) && sameData(hit.r, r) && sameData(hit.rows, rows) && sameData(hit.recs, recs)) {
     memoCheck.hits++;
     if (memoCheck.on) {
       const again = readPosition(s, parcels, r);
@@ -8445,7 +8445,7 @@ function windowPosition(w: NonNullable<typeof FIRM_WINDOW>, s: GameState, parcel
   }
   memoCheck.misses++;
   const p = readPosition(s, parcels, r);
-  w.pos.set(r, { parcels, k: k.slice(), r: clonePlain(r), rows: clonePlain(rows), recs: clonePlain(recs), p });
+  w.pos.set(r, { parcels, k: k.slice(), r: clonePlain(r), rows: clonePlain(rows), recs: clonePlain(recs), p, sup: supplyStamp(s.econ) });
   return p;
 }
 

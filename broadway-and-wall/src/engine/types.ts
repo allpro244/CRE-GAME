@@ -5899,6 +5899,30 @@ export const memoCheck: { on: boolean; fresh: boolean; hits: number; misses: num
  * and every value the same (Object.is), objects and arrays compared the same
  * way all the way down. Shared references short-cut.
  */
+/**
+ * THE CITY'S SUPPLY AS A MONTH'S MEMOS READ IT (perf memos, 2026-12-07). A
+ * firm that breaks ground or tears down inside the firms' window moves the
+ * stock, the starts and the queue, and every value that reads vacancy moves
+ * with it. The window's memos (leasing.ts conveyedValue, rivals.ts markAsset
+ * and positionOf) keep this stamp beside each entry and miss when it differs.
+ * Found by MEMO_CHECK: a remembered conveyed value 0.17 dollars off a fresh
+ * one after a rival's start in the window (seed 12007, month 35).
+ */
+const SUPPLY_CLASSES = ["office", "retail", "multifamily", "industrial"] as const;
+export type SupplyStamp = unknown[];
+export function supplyStamp(e: Econ): SupplyStamp {
+  const o: unknown[] = [e.cohorts, e.pipeline, e.deliveryQueue, e.deliveryQueue?.length];
+  for (const k of SUPPLY_CLASSES) o.push(e.stock?.[k], e.darkSf?.[k], e.brokeMonth?.[k]);
+  return o;
+}
+export function sameSupply(a: SupplyStamp, e: Econ): boolean {
+  if (a[0] !== e.cohorts || a[1] !== e.pipeline || a[2] !== e.deliveryQueue || a[3] !== e.deliveryQueue?.length) return false;
+  let i = 4;
+  for (const k of SUPPLY_CLASSES) {
+    if (!Object.is(a[i++], e.stock?.[k]) || !Object.is(a[i++], e.darkSf?.[k]) || !Object.is(a[i++], e.brokeMonth?.[k])) return false;
+  }
+  return true;
+}
 export function sameData(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;

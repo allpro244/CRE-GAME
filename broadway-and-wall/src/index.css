@@ -2781,3 +2781,20 @@ html, body, #root { overflow-x: hidden; }
 .loi-grid .loi .btn-row { margin-top: 6px; }
 .app .loi-grid .loi .btn-row .btn { padding: 3px 10px; min-height: 28px; font-size: 12.5px; }
 .loi-grid .loi .btn-row { flex-wrap: nowrap; gap: 6px; }
+
+/* PORTFOLIO: trends, needs you, totals, exposure (ui-revamp/UI_IMPROVEMENTS_PLAN.md §5) */
+.book-spark { vertical-align: middle; margin-right: 4px; overflow: visible; }
+.book-spark polyline { fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.book-spark.down polyline { stroke: var(--warning); }
+.book-needs { white-space: nowrap; margin-left: 8px; }
+.book-need { font: inherit; font-size: 11px; padding: 1px 7px; margin-right: 4px; cursor: pointer; border: 1px solid rgba(146,110,40,0.35); background: transparent; color: var(--ink); border-radius: 999px; }
+.book-need:hover { border-color: var(--ink); }
+.book-need-red { color: var(--danger); border-color: rgba(168,64,46,0.5); font-weight: 600; }
+.app .tbl tfoot .book-total td { font-weight: 700; border-top: 2px solid rgba(146,110,40,0.35); border-bottom: 0; cursor: default; }
+.book-expo { margin: 6px 0 10px; }
+.book-expo-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; }
+.book-expo-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; font-size: 11.5px; color: var(--ink-dim); }
+.book-expo-key b { color: var(--ink); font-weight: 600; }
+.book-expo-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.book-expo-s.s0 { background: #2f7a72; } .book-expo-s.s1 { background: #b8892c; } .book-expo-s.s2 { background: #5b6fa8; }
+.book-expo-s.s3 { background: #9a5a7a; } .book-expo-s.s4 { background: #6f8f3a; } .book-expo-s.s5 { background: #8a8270; }

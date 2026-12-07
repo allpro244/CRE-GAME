@@ -31,6 +31,7 @@ import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
 import { LookPicker } from "@/ui/next/LookPicker";
+import { AssembleHint } from "./Site";
 import { FACADE_STYLES } from "@/map/real/RealCity";
 import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "@/ui/next/scheme";
 import { breakGround, ProForma, BuildSplit } from "@/ui/next/BuildDesk";
@@ -630,7 +631,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
   );
 }
 
-export function BuildBench({ f, game, parcels, lever, setLever, onDesk }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void }) {
+export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void; onSite?: () => void }) {
   const st = useStudioCtx();
   const { bbl, rec } = f;
   const dev = game.developments[bbl];
@@ -674,6 +675,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk }: P & { 
   return (
     <div className="pf-bench pf-build">
       <Verdict d={d} />
+      {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
       {starts && starts.length > 0 && (
         <div className="pf-ins">
           <span>Best here</span>

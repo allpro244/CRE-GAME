@@ -747,6 +747,17 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
     {card.listing ? ` · listed ${monthLabel(card.listing.listedM)}, runs to ${monthLabel(card.listing.expiresM - 1)}` : ""}</span>);
   const live = streetView(game, bbl).firms.filter((f) => f.state === "open" || f.state === "walked");
   if (live.length) out.push(<>Firms in talks: {live.map((f) => `${f.name} ${f.offer ? "offer in" : f.state === "walked" ? `walked (${f.why === "pursuit" ? "chasing other deals" : f.why === "past-limit" ? "past its limit" : "out"})` : "no offer this month"} · ${Math.max(0, game.month - f.sinceM)} mo`).join(" · ")}.</>);
+  // IT TOUCHES ONE OF YOURS (owner, 2026-12-07: assembly was hard to find): buy it, and once it is empty it can join that site
+  {
+    const adj = useStore.getState().adjacency;
+    const mine = [...new Set((adj?.[bbl] ?? []).map((n) => game.merged?.[n] ?? n))].filter((n) => game.holdings[n] && n !== bbl);
+    if (mine.length) {
+      const r0 = resolveRec(parcels, game, mine[0]);
+      const here = resolveRec(parcels, game, bbl);
+      const empty = !!here && (here.class === "land" || !(here.bldgArea > 0));
+      out.push(<><b>Next to your {r0 ? r0.address : "lot"}{mine.length > 1 ? ` and ${mine.length - 1} more of yours` : ""}.</b> Buy it{empty ? "" : " and clear it"}, and it can be joined to your site as one bigger lot ({here ? `${sf(here.lotArea)} more land` : "more land"}): Site &amp; assembly on your lot's file.</>);
+    }
+  }
   if (out.length === 0) return null;
   return <div className="pf-buy-notes">{out.map((x, i) => <div key={i} className="pf-buy-note">{x}</div>)}</div>;
 }

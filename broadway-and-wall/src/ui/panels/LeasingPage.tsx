@@ -387,13 +387,17 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
           </div>
           <Opt label="All buildings" title={allOn
             ? "All buildings on auto-lease. Click to disable."
-            : "Auto-lease all buildings at their Fill / Market / Push setting and the concession limit."}>
-            <button type="button" className={"btn btn-sm" + (allOn ? " btn-on" : "")} aria-pressed={allOn}
+            : on > 0
+              // SOME is not OFF: "Off" here while buildings were still on auto
+              // read as "auto-lease is off" (owner, 2026-12-07)
+              ? `${on} of ${book.length} buildings on auto-lease (Overrides lists them). Click to put all on auto.`
+              : "Auto-lease all buildings at their Fill / Market / Push setting and the concession limit."}>
+            <button type="button" className={"btn btn-sm" + (allOn ? " btn-on" : "")} aria-pressed={allOn ? true : on > 0 ? "mixed" : false}
               onClick={() => {
                 // the whole book on (or off) is the instruction for the next deed too
                 useStore.getState().autoLease(book.map((r) => r.h.bbl), !allOn);
                 useStore.getState().autoLeaseNew(!allOn);
-              }}>{allOn ? "On" : "Off"}</button>
+              }}>{allOn ? "On" : on > 0 ? `Some · ${on}` : "Off"}</button>
           </Opt>
           <Opt label="Concessions" title="The most TI and free rent the team may give, against the market package for each space.">
             <span className="seg" role="group" aria-label="Max TI and free rent">
@@ -411,8 +415,8 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
               onClick={() => useStore.getState().autoRentFloor(!game.autoRentFloor)}>{game.autoRentFloor ? "Market" : "Off"}</button>
           </Opt>
           <Opt label="New buildings" title={newOn
-            ? "Acquisitions start on auto-lease at house setting. Click to disable."
-            : "Start acquisitions on auto-lease."}>
+            ? "Buildings you buy or build start on auto-lease at house setting. Click to disable."
+            : "Start buildings you buy or build on auto-lease."}>
             <button type="button" className={"btn btn-sm" + (newOn ? " btn-on" : "")} aria-pressed={newOn}
               onClick={() => useStore.getState().autoLeaseNew(!newOn)}>{newOn ? "Join" : "Off"}</button>
           </Opt>

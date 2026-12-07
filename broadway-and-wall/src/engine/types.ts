@@ -5256,9 +5256,9 @@ export interface GameState {
   autoRentFloor?: boolean;
   /**
    * NEW BUILDINGS JOIN AUTO-LEASE: a building you buy (off the tape, off
-   * market, at auction or by taking a note's collateral) closes on auto-lease.
-   * Absent reads from the book: on when any building you own is on auto
-   * (`autoLeaseOnClose`). Built buildings already open on auto at delivery.
+   * market, at auction or by taking a note's collateral) closes on auto-lease,
+   * and a building you build opens on it at delivery (dev.ts). Absent reads
+   * from the book: on when any building you own is on auto (`autoLeaseOnClose`).
    */
   autoLeaseNew?: boolean;
   /** NO UNSOLICITED OFFERS: rivals do not ring to buy your buildings (Deals page). */

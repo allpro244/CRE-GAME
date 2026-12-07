@@ -6,6 +6,7 @@
 // beat but should not wait a season.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/state/store";
+import { monthLabel } from "@/engine/types";
 import { buildDocket, SNOOZE_MONTHS, type DocketCat, type DocketItem } from "@/ui/docket/build";
 import "./docket.css";
 
@@ -55,11 +56,15 @@ export default function Docket() {
 
   if (!game || game.gameOver || items.length === 0) return null;
 
-  const total = items.reduce((n, it) => n + (it.more ?? 1), 0);
+  // TWO GROUPS (UI_IMPROVEMENTS_PLAN §2): what wants an answer, by when; and
+  // what is worth knowing. buildDocket already put the answers first.
+  const answer = items.filter((it) => it.more === undefined && (it.urgent || it.due !== undefined));
+  const know = items.filter((it) => !answer.includes(it));
+  const knowN = know.reduce((n, it) => n + (it.more ?? 1), 0);
+  const counts = [answer.length ? `${answer.length} to answer` : "", knowN ? `${knowN} to know` : ""].filter(Boolean).join(" · ");
   const yearOne = game.month < 12;
-  const kicker = yearOne
-    ? `Year one · ${12 - game.month} mo left`
-    : `On your desk · ${total}`;
+  // folded, the rail is one line that still says what is waiting
+  const kicker = !open ? counts : yearOne ? `Year one · ${12 - game.month} mo left` : `On your desk · ${answer.length + knowN}`;
 
   const toggle = () => {
     const v = !open;
@@ -98,11 +103,15 @@ export default function Docket() {
 
       {open && (
         <div className="docket-list">
-          {items.map((it) =>
+          {[["Answer by", answer], ["Worth knowing", know]].map(([label, list]) => (list as DocketItem[]).length > 0 && (
+            <div key={label as string} className="docket-group">
+              {answer.length > 0 && <div className="docket-group-h">{label as string}</div>}
+              {(list as DocketItem[]).map((it) =>
             it.more !== undefined ? (
               <button key={it.key} type="button" className="docket-row docket-more docket-more-btn" onClick={() => setShowAll(true)}>{it.title}</button>
             ) : (
               <div key={it.key} className={"docket-row" + (it.urgent ? " docket-urgent" : "") + (it.nudge ? " docket-nudge" : "")}>
+                {answer.length > 0 && (answer.includes(it) ? <DueChip due={it.due} month={game.month} /> : <span />)}
                 <span className={"docket-tag docket-tag-" + (it.nudge ? "next" : it.cat)} title={it.nudge ? "Your next step" : CAT_TITLE[it.cat]}>
                   {/* the triangle carries urgency alongside the red, never instead of it */}
                   {it.urgent ? "▲ " : ""}{it.nudge ? "NEXT" : CAT_TAG[it.cat]}
@@ -119,8 +128,8 @@ export default function Docket() {
                     title={it.sub ? `${it.title} — ${it.sub}` : it.title}
                     onClick={() => openItem(it)}
                   >
-                    {it.title}
-                    {it.sub && <span className="docket-sub mono"> · {it.sub}</span>}
+                    <span className="docket-line">{said(it)}</span>
+                    {it.sub && <span className="docket-sub mono">{it.sub}</span>}
                     <span className="docket-go" aria-hidden="true"> →</span>
                   </button>
                 ) : (
@@ -128,8 +137,8 @@ export default function Docket() {
                     className="docket-title"
                     title={it.sub ? `${it.title} — ${it.sub}` : it.title}
                   >
-                    {it.title}
-                    {it.sub && <span className="docket-sub mono"> · {it.sub}</span>}
+                    <span className="docket-line">{said(it)}</span>
+                    {it.sub && <span className="docket-sub mono">{it.sub}</span>}
                   </span>
                 )}
                 {it.leaseId !== undefined ? (
@@ -145,8 +154,15 @@ export default function Docket() {
                     <button type="button" className="year-rail-go" title="Turn the letter away"
                       onClick={() => useStore.getState().respondLoi(it.leaseId!, "decline")}>Decline</button>
                   </span>
+                ) : it.askId !== undefined ? (
+                  <span className="docket-lease-actions">
+                    <button type="button" className="year-rail-go" title="Grant what the tenant asks"
+                      onClick={() => useStore.getState().answerAsk(it.askId!, "grant")}>Grant</button>
+                    <button type="button" className="year-rail-go" title="Say no; the lease stands as written"
+                      onClick={() => useStore.getState().answerAsk(it.askId!, "decline")}>Decline</button>
+                  </span>
                 ) : it.apply ? (
-                  <button type="button" className="year-rail-go" title={it.sub}
+                  <button type="button" className="year-rail-go docket-apply" title={it.sub}
                     onClick={() => {
                       if (it.apply?.buyBox) useStore.getState().setBuyBox(it.apply.buyBox);
                       for (const r of it.apply?.planRows ?? []) useStore.getState().setPlanRow(r.use, { targetNePct: r.targetNePct });
@@ -182,8 +198,23 @@ export default function Docket() {
               </div>
             ),
           )}
+            </div>
+          ))}
         </div>
       )}
     </div>
   );
+}
+
+/** Months left to answer. Red only at a month or less (rule 6: red means act now). */
+function DueChip({ due, month }: { due?: number; month: number }) {
+  if (due === undefined) return <span className="docket-due docket-due-now" title="Now: this is already costing money">now</span>;
+  const left = due - month;
+  const word = left <= 0 ? "now" : `${left} mo`;
+  return <span className={"docket-due mono" + (left <= 1 ? " docket-due-now" : "")} title={`Answer by ${monthLabel(due)}`}>{word}</span>;
+}
+
+/** The engine's sentence, less the "— answer by Oct 2000" the chip beside it already says. */
+function said(it: DocketItem): string {
+  return it.due !== undefined ? it.title.replace(/\s*[—-]\s*(answer|reply) by [A-Z][a-z]{2} \d{4}$/, "") : it.title;
 }

@@ -147,3 +147,25 @@
   color: var(--ink-dim);
   padding-top: 2px;
 }
+
+/* §2: two groups, a months-left chip on every row that wants an answer */
+.docket-group + .docket-group { margin-top: 6px; }
+.docket-group { display: flex; flex-direction: column; gap: 5px; }
+.docket-group-h { font-size: 9.5px; text-transform: uppercase; letter-spacing: 1.1px; color: var(--ink-dim); margin-top: 2px; }
+/* the sentence gets the width; its verbs sit on the line under it */
+.docket-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.docket-list:has(.docket-due) .docket-row { grid-template-columns: 40px auto minmax(0, 1fr) auto; }
+.docket-row > span:empty { display: none; }
+.docket-row > .docket-lease-actions, .docket-row > .docket-apply { grid-column: -3 / -2; grid-row: 2; justify-self: start; }
+.docket-list:has(.docket-due) .docket-row > .docket-lease-actions, .docket-list:has(.docket-due) .docket-row > .docket-apply { grid-column: 3 / 4; }
+.docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; }
+.docket-due { font-size: 10px; text-align: center; padding: 1px 0; border-radius: var(--r-sm); border: 1px solid var(--card-line); color: var(--ink); white-space: nowrap; }
+.docket-due-now { color: var(--danger); border-color: rgba(168, 64, 46, 0.45); font-weight: 700; }
+.docket-sub { display: block; }
+/* the sentence is clamped to two lines (whole on hover); the figures are their own line under it */
+.app .docket .docket-title { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.app .docket-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.app .docket-sub { margin-top: 2px; line-height: 1.4; }
+.app .docket-row .docket-lease-actions .year-rail-go { min-height: 22px; padding: 1px 8px; }
+.app .docket .docket-lease-actions { flex-wrap: nowrap; }
+.app .docket .docket-row { row-gap: 2px; align-items: start; }

@@ -16,7 +16,7 @@ import type { GameState, Loan } from "@/engine/types";
 import { monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/engine/sim";
-import { planIsLive, loiSigningCost, sheetReview } from "@/engine/leasing";
+import { loiSigningCost, sheetReview } from "@/engine/leasing";
 import { loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { buyBoxSet, suggestBuyBox } from "@/engine/buybox";
 import { usd } from "@/ui/format";
@@ -41,6 +41,10 @@ export interface DocketItem {
   leaseId?: number;
   /** The year-one nudge: the next rung, first on the desk under its own tag. */
   nudge?: boolean;
+  /** The last month to answer (the engine's `lastM`): the row sits under "Answer by". */
+  due?: number;
+  /** A tenant's relief or give-back letter: Grant / Decline on the row (store answerAsk). */
+  askId?: number;
   /** A one-click fix the row offers — the rail's Apply button. */
   apply?: { label: string; buyBox?: import("@/engine/buybox").BuyBox; planRows?: { use: import("@/engine/types").BuiltClass; targetNePct: number }[] };
 }
@@ -151,7 +155,11 @@ export function buildDocket(
       // to sign it, in one line; the leasing desk's reason after it.
       sub: letter ? [letterTerms(letter), letter.docketReason].filter(Boolean).join(" · ") : undefined,
       attnKey: a.key,
-      leaseId: planIsLive(game) && letter ? leaseId : undefined,
+      // THE VERBS ON THE ROW (UI_IMPROVEMENTS_PLAN §2): a letter is answered
+      // from the map, plan or no plan; Counter still opens its own box on Deals.
+      leaseId: letter ? leaseId : undefined,
+      due: a.lastM,
+      askId: a.key.startsWith("tenant-ask:") ? Number(a.key.split(":")[1]) : undefined,
       bbl: letter?.bbl,
       page: letter ? "deals" : undefined,
     });
@@ -343,7 +351,12 @@ export function buildDocket(
   // The year-one nudge leads: it is only offered when nothing is urgent, and
   // for a first-time player it is the one row that says what to do. It sat
   // last, under a CITY tag, below the weather.
-  live.sort((a, b) => (b.nudge ? 1 : 0) - (a.nudge ? 1 : 0) || CAT_ORDER[a.cat] - CAT_ORDER[b.cat]);
+  // WHAT WANTS AN ANSWER COMES FIRST (UI_IMPROVEMENTS_PLAN §2): anything
+  // urgent, then anything with a deadline, soonest first; the rest after, in
+  // the causal order. The rail draws the two groups from this order.
+  const owed = (it: DocketItem) => (it.urgent ? 0 : it.due !== undefined ? 1 : 2);
+  live.sort((a, b) => (b.nudge ? 1 : 0) - (a.nudge ? 1 : 0) || owed(a) - owed(b)
+    || (a.due !== undefined && b.due !== undefined ? a.due - b.due : 0) || CAT_ORDER[a.cat] - CAT_ORDER[b.cat]);
 
   if (!all && live.length > DOCKET_CAP) {
     const folded = live.length - DOCKET_CAP;

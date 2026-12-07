@@ -38,3 +38,10 @@
 .book-exposure-links { display: flex; justify-content: flex-end; gap: 14px; margin-top: 4px; font-size: 12px; }
 .app .book-wrap { max-width: 100%; overflow-x: auto; }
 .book-need-more { font-size: 11px; margin-left: -2px; }
+/* The figures sit 8 px apart, not 12 (the base table pads the right), and the sf column drops the unit its
+   header already gives: together they keep the book inside its card at
+   1280 px, where it used to scroll sideways. */
+.app .tbl.tbl-book-one th:not(:last-child), .app .tbl.tbl-book-one td:not(:last-child) { padding-right: 8px; }
+/* Below 1366 px the book is set in 12 px so all thirteen figures fit beside
+   the address without a sideways scroll. */
+@media (max-width: 1366px) { .app .tbl.tbl-book-one { font-size: 12px; } }

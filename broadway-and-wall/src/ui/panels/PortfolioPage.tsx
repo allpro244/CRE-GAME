@@ -718,7 +718,7 @@ export function PortfolioPage() {
                 : rec && rec.bldgArea
                   ? `${usd(v / rec.bldgArea)}/sf of value · ${usd(noi / rec.bldgArea)}/sf of NOI${avgUnitSf(rec) > 0 ? ` · ${sf(avgUnitSf(rec))}/flat` : ""}`
                   : "vacant land"}>
-                {h.groundLeased || !rec || !rec.bldgArea ? "—" : sf(rec.bldgArea)}
+                {h.groundLeased || !rec || !rec.bldgArea ? "—" : Math.round(rec.bldgArea).toLocaleString()}
               </td>
               <td
                 className="num book-occ"
@@ -819,7 +819,7 @@ export function PortfolioPage() {
                 {parcels[dv.bbl]?.address ?? dv.bbl}
                 <span className="dim"> · building · {monthLabel(dv.deliverM)}</span>
               </td>
-              <td className="num dim">{sf(dv.sf)}</td>
+              <td className="num dim">{Math.round(dv.sf).toLocaleString()}</td>
               <td className="num dim">{(dv.signed?.length ?? 0)
                 ? `${((dv.signed!.reduce((a, x) => a + x.sf, 0) / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre`
                 : "—"}</td>
@@ -850,7 +850,7 @@ export function PortfolioPage() {
                 {ranked && <td></td>}
                 <td>Total · {shown.length}</td>
                 <td></td>
-                <td className="num">{sf(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea)))}</td>
+                <td className="num">{Math.round(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea))).toLocaleString()}</td>
                 <td className="num">{occT === null ? "—" : `${Math.round(occT * 100)}%`}</td>
                 <td></td>
                 <td className={"num" + (T((r) => r.noi) < 0 ? " neg" : "")}>{usd(T((r) => r.noi))}</td>

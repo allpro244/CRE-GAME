@@ -2364,7 +2364,61 @@ function bookAppraisal(s: GameState, rec: ParcelRecord, cond: Condition): number
   return conveyedValue(s, rec, rec.bbl, false, cond);
 }
 
-export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = false): { v: number; noi: number; occ?: number; cash?: number } {
+/**
+ * THE FIRMS' WINDOW OF THE MONTH (perf, 2026-12-07): from the firms' own month
+ * (tickRivals) to their desks' calls (tickOffTape), each firm's mark of a deed
+ * is asked again and again — every read of its position (positionOf: the
+ * lender's fresh appraisal of each balloon), every bid round's ticket, the
+ * asset manager's month — on the same state of the street. Inside the window
+ * a mark is remembered, keyed on every input it reads off the firm and the
+ * deed (the record, its grade and index, the mark the book holds, the firm's
+ * occupancy), and read fresh outside it. The street's markets (econ, the
+ * rolls) are the month's: the harness's check (types.ts memoCheck) works
+ * every hit out again and throws on any difference.
+ */
+type MarkOut = { v: number; noi: number; occ?: number; cash?: number };
+type MarkHit = { rec: ParcelRecord; cls: string; area: number; cond: Condition; ci: number; held: number; mo: number; oc: number; out: MarkOut };
+let FIRM_WINDOW: { s: GameState; mark: Map<Rival, Map<string, MarkHit>> } | null = null;
+/** Run the firms' window of the month (sim.ts tickMonth) with its marks remembered (FIRM_WINDOW). */
+export function withFirmWindow<T>(s: GameState, fn: () => T): T {
+  const outer = FIRM_WINDOW;
+  FIRM_WINDOW = { s, mark: new Map() };
+  try { return fn(); } finally { FIRM_WINDOW = outer; }
+}
+const copyMark = (o: MarkOut): MarkOut => ({ ...o });
+function sameMark(a: MarkOut, b: MarkOut): boolean {
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i] || !Object.is((a as Record<string, unknown>)[ka[i]], (b as Record<string, unknown>)[kb[i]])) return false;
+  return true;
+}
+export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = false): MarkOut {
+  const w = FIRM_WINDOW;
+  if (!w || w.s !== s) return markAssetNow(s, r, rec, fresh);
+  const cond = assetGrade(r, rec);
+  const ci = rec.class === "land" || !rec.bldgArea ? -1 : deedCondIdx(s, r, rec);
+  const hm = r.marks?.[rec.bbl];
+  const held = !fresh && hm && hm.k === markKey(rec, cond) ? hm.v : NaN;
+  const mo = r.mktOcc ?? NaN, oc = r.occ ?? NaN;
+  let by = w.mark.get(r);
+  if (!by) w.mark.set(r, (by = new Map()));
+  const key = fresh ? "f" + rec.bbl : rec.bbl;
+  const hit = by.get(key);
+  if (hit && hit.rec === rec && hit.cls === rec.class && hit.area === rec.bldgArea && hit.cond === cond && Object.is(hit.ci, ci)
+    && Object.is(hit.held, held) && Object.is(hit.mo, mo) && Object.is(hit.oc, oc)) {
+    memoCheck.hits++;
+    if (memoCheck.on) {
+      const again = markAssetNow(s, r, rec, fresh);
+      if (!sameMark(again, hit.out)) throw new Error(`MEMO_CHECK markAsset ${r.id} ${rec.bbl} month ${s.month}: ${JSON.stringify(hit.out)} remembered, ${JSON.stringify(again)} fresh`);
+    }
+    return copyMark(hit.out);
+  }
+  memoCheck.misses++;
+  const out = markAssetNow(s, r, rec, fresh);
+  by.set(key, { rec, cls: rec.class, area: rec.bldgArea, cond, ci, held, mo, oc, out: copyMark(out) });
+  return out;
+}
+function markAssetNow(s: GameState, r: Rival, rec: ParcelRecord, fresh: boolean): MarkOut {
   const cond = assetGrade(r, rec);
   // The book carries its last appraisal (appraiseBooks), not a monthly mark to
   // market; a deal orders a new one (`fresh`), as a lender does.
@@ -6511,10 +6565,11 @@ function appraiseBooks(s: GameState, parcels: ParcelTable) {
   }
 }
 
-/** Is a deed in quiet talks with a buyer (step 5 PR12c)? */
-function quietTalkOn(s: GameState, bbl: string): boolean {
-  for (const n of Object.values(s.negs ?? {})) if (n.bbl === bbl && n.via === "quiet" && n.state === "open") return true;
-  return false;
+/** The deeds in quiet talks with a buyer (step 5 PR12c). */
+function quietTalkBbls(s: GameState): Set<string> {
+  const out = new Set<string>();
+  for (const n of Object.values(s.negs ?? {})) if (n.via === "quiet" && n.state === "open") out.add(n.bbl);
+  return out;
 }
 
 /** A quiet sale near you is news whenever it happens (stakeIn). Mutates `s`. */
@@ -7168,9 +7223,12 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       type Due = { b: string; last: number; ev: boolean; stamped: boolean };
       const due: Due[] = [];
       let n = 0;
+      // the deeds in quiet talks, read once for the walk (quietTalkBbls; nothing below opens or ends a talk)
+      const quiet = quietTalkBbls(s);
+      const listed = new Set(s.listings.map((l) => l.bbl)), jobs = new Set((s.cityJobs ?? []).map((j) => j.bbl));
       for (const b of r.bbls) {
-        if (wound.has(b) || toSell.includes(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
-        if (s.developments?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b) || r.works?.[b] || quietTalkOn(s, b)) continue;
+        if (wound.has(b) || toSell.includes(b) || s.holdings[b] || listed.has(b)) continue;
+        if (s.developments?.[b] || jobs.has(b) || r.works?.[b] || quiet.has(b)) continue;
         const recB = resolveRec(parcels, s, b);
         if (!recB || recB.class === "land" || !recB.bldgArea) continue;
         n++;

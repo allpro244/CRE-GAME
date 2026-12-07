@@ -222,7 +222,8 @@ function RentRoll({ leases, game, q, go, counter, empty }: {
     {
       id: "by", label: "Signed by",
       get: (r) => (r.t.signedBy ? SIGNER_LABEL[r.t.signedBy] : null),
-      cell: (r) => (r.t.signedBy ? SIGNER_LABEL[r.t.signedBy] : <span className="dim">—</span>),
+      cell: (r) => (r.t.signedBy ? SIGNER_LABEL[r.t.signedBy]
+        : <span className="dim">{r.t.startM < (game.holdings[r.bbl]?.boughtM ?? 0) ? "came with bldg" : "not recorded"}</span>),
     },
   ];
   return (
@@ -306,7 +307,7 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     {
       // WHO SIGNS HERE, one word per building (leasing.ts whoSigns)
       id: "signs", label: "Signs", get: (r) => whoSigns(game, r.rec, r.h).label,
-      cell: (r) => <SignerChip game={game} rec={r.rec} h={r.h} />,
+      cell: (r) => <SignerChip game={game} rec={r.rec} h={r.h} bare />,
     },
     {
       id: "status", label: "Status",

@@ -12,9 +12,9 @@ import { whoSigns } from "@/engine/leasing";
 import { useStore } from "@/state/store";
 import "@/ui/cleanup-leasing.css";
 
-export function SignerChip({ game, rec, h }: { game: GameState; rec: ParcelRecord; h: Holding }) {
+export function SignerChip({ game, rec, h, bare }: { game: GameState; rec: ParcelRecord; h: Holding; bare?: boolean }) {
   const w = whoSigns(game, rec, h);
-  return <span className={`signer-chip signer-${w.who}`} title={w.why}>Signs: {w.label}</span>;
+  return <span className={`signer-chip signer-${w.who}`} title={w.why}>{bare ? "" : "Signs: "}{w.label}</span>;
 }
 
 export function WhoSignsControl({ game, rec, h, small }: { game: GameState; rec: ParcelRecord; h: Holding; small?: boolean }) {

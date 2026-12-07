@@ -23,6 +23,7 @@ import { money } from "./money";
 import { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn } from "./amortize";
 import { appetiteAdvance, bankRatePct, costFloor, economicCost, liveSpread, lossClassOf } from "./pricing";
 import { CONSTRUCTION_LENDER } from "./types";
+import { NumMemo } from "./numMemo";
 export { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn };
 import { releaseCost, FACILITY_MIN_ASSETS } from "./facility";
 import { consentFor, purseOf, partnerShare } from "./vehicles";
@@ -1089,19 +1090,40 @@ export function balloonEl(L: number, T: number, sigma: number, mu: number): numb
  * is not conditioned on surviving the term, which overstates it slightly.]
  */
 function lossOver(L: number, product: LoanProduct, v: { sigma: number; mu: number }, kOverY: number, left: number): number {
-  if (!(L > 0)) return 0;
+  return lossCurve(product, v, kOverY, left)(L);
+}
+const normCdf = (x: number) => 0.5 * (1 + erf(x / Math.SQRT2));
+/**
+ * lossOver at every advance L for one loan's fixed inputs (deskAdvance's
+ * search reads it at up to 42 advances): the same arithmetic, operation for
+ * operation, with what does not depend on L worked out once — so every value
+ * is lossOver's to the last bit. The balloon leg is balloonEl's, inlined.
+ */
+function lossCurve(product: LoanProduct, v: { sigma: number; mu: number }, kOverY: number, left: number): (L: number) => number {
   const T = Math.max(1, product.termM / 12);
-  const N = (x: number) => 0.5 * (1 + erf(x / Math.SQRT2));
-  const bar = L * Math.min(1, kOverY);
-  const nu = v.mu - v.sigma * v.sigma / 2, sd = v.sigma * Math.sqrt(T);
-  const hit = bar > 0 && bar < 1
-    ? Math.min(1, N((Math.log(bar) - nu * T) / sd) + Math.pow(bar, 2 * nu / (v.sigma * v.sigma)) * N((Math.log(bar) + nu * T) / sd))
-    : bar >= 1 ? 1 : 0;
-  const owedMid = L * (1 + left) / 2;
-  const termLoss = Math.max(0, owedMid - RECOVERY * bar);
-  const Lb = L * left;
-  const balloonLoss = Lb * balloonEl(Lb, T, v.sigma, v.mu) * T;
-  return hit * termLoss + (1 - hit) * balloonLoss;
+  const kk = Math.min(1, kOverY);
+  const sigma = v.sigma, mu = v.mu;
+  const nu = mu - sigma * sigma / 2, sd = sigma * Math.sqrt(T);
+  const nuT = nu * T, pw = 2 * nu / (sigma * sigma);
+  const owedK = 1 + left;
+  const d1c = (mu + sigma * sigma / 2) * T, recE = RECOVERY * Math.exp(mu * T);
+  return (L: number) => {
+    if (!(L > 0)) return 0;
+    const bar = L * kk;
+    const hit = bar > 0 && bar < 1
+      ? Math.min(1, normCdf((Math.log(bar) - nuT) / sd) + Math.pow(bar, pw) * normCdf((Math.log(bar) + nuT) / sd))
+      : bar >= 1 ? 1 : 0;
+    const owedMid = L * owedK / 2;
+    const termLoss = Math.max(0, owedMid - RECOVERY * bar);
+    const Lb = L * left;
+    let bEl = 0;
+    if (Lb > 0) {
+      const d1 = (Math.log(RECOVERY / Lb) + d1c) / sd, d2 = d1 - sd;
+      bEl = Math.max(0, (Lb * normCdf(-d2) - recE * normCdf(-d1)) / (Lb * T));
+    }
+    const balloonLoss = Lb * bEl * T;
+    return hit * termLoss + (1 - hit) * balloonLoss;
+  };
 }
 
 /** The desk's inputs for one loan: its view of the asset, the coverage barrier, the balance left at the balloon. */
@@ -1234,20 +1256,18 @@ export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, 
   // (deskRiskView's prior), so a town that moves more than the nation reads a
   // higher loss than the reference at every advance and is lent less, as
   // desks do in a volatile market.
-  const ref = lossInputs(s, product, klass, {});
-  const refV = { sigma: assetVol(NATIONAL_PROPERTY_VOL), mu: Math.log(1 + (s.econ.nat?.inflExp ?? 0.02)), local: false };
-  const refEl = attach > 0 && policy > attach
-    ? (lossOver(policy, product, refV, ref.kOverY, ref.left) - lossOver(attach, product, refV, ref.kOverY, ref.left)) / ((policy - attach) * T)
-    : lossOver(policy, product, refV, ref.kOverY, ref.left) / (policy * T);
+  const refEl = deskRefEl(s, product, klass, attach, policy, T);
   const budget = (refEl / exp) * appetite;
-  const key = `${product.termM}|${attach}|${budget}|${v.sigma}|${v.mu}|${kOverY}|${left}`;
+  const key = DA_KEY;
+  key[0] = product.termM; key[1] = attach; key[2] = budget; key[3] = v.sigma; key[4] = v.mu; key[5] = kOverY; key[6] = left;
   const hit = deskAdvanceMemo.get(key);
   if (hit !== undefined) return hit;
-  const lo0 = attach > 0 ? lossOver(attach, product, v, kOverY, left) : 0;
+  const loss = lossCurve(product, v, kOverY, left);
+  const lo0 = attach > 0 ? loss(attach) : 0;
   // trancheEl, with its inputs computed once
   const el = (L: number) => attach > 0 && L > attach
-    ? (lossOver(L, product, v, kOverY, left) - lo0) / ((L - attach) * T)
-    : L > 0 ? lossOver(L, product, v, kOverY, left) / (L * T) : 0;
+    ? (loss(L) - lo0) / ((L - attach) * T)
+    : L > 0 ? loss(L) / (L * T) : 0;
   let lo = Math.max(0.2, attach + 0.01), hi = 0.99;
   // SPEED (2026-12-07): the search only ever raises `lo`, so the answer is
   // never under any `lo` it has passed. A caller that only needs to know the
@@ -1262,11 +1282,41 @@ export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, 
       if (el(m) < budget) { lo = m; if (enough?.(lo)) return lo; } else hi = m;
     }
   }
-  if (deskAdvanceMemo.size > 20_000) deskAdvanceMemo.clear();
   deskAdvanceMemo.set(key, lo);
   return lo;
 }
-const deskAdvanceMemo = new Map<string, number>();
+const deskAdvanceMemo = new NumMemo<number>();
+const DA_KEY: number[] = [0, 0, 0, 0, 0, 0, 0];
+/**
+ * deskAdvance's budget before the desk's own record and appetite: the model's
+ * loss on the reference loan at the policy ceiling, in an ordinary market.
+ * It reads the product's schedule, the reference coupon (the index plus the
+ * desk's cost floor), the class's cap rate and expected inflation — nothing
+ * else (lossInputs with no `at`; its risk view is not read) — so it is
+ * remembered on exactly those numbers (SPEED 2026-12-07: it was worked out
+ * again on every one of ~17,000 calls a month, for a few dozen answers).
+ */
+const refElMemo = new NumMemo<number>(2_000);
+const REF_KEY: unknown[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+function deskRefEl(s: GameState, product: LoanProduct, klass: string | undefined, attach: number, policy: number, T: number): number {
+  const land = lossClassOf(product) === "land";
+  const coupon = s.econ.indexRate + costFloor(deskPxOf(s, product.lender), "income");
+  const caps = (s.econ.capRate ?? CAP_BASE) as Record<string, number>;
+  const capPct = klass && caps[klass] ? caps[klass] : Object.values(caps).reduce((a, b) => a + b, 0) / Math.max(1, Object.values(caps).length);
+  const mu = Math.log(1 + (s.econ.nat?.inflExp ?? 0.02));
+  const key = REF_KEY;
+  key[0] = product.termM; key[1] = product.ioM; key[2] = product.amortYears; key[3] = land; key[4] = attach;
+  key[5] = policy; key[6] = coupon; key[7] = capPct; key[8] = mu;
+  const fresh = memoCheck.fresh;
+  if (!fresh) { const hit = refElMemo.get(key); if (hit !== undefined) return hit; }
+  const ref = lossInputs(s, product, klass, {});
+  const refV = { sigma: assetVol(NATIONAL_PROPERTY_VOL), mu, local: false };
+  const refEl = attach > 0 && policy > attach
+    ? (lossOver(policy, product, refV, ref.kOverY, ref.left) - lossOver(attach, product, refV, ref.kOverY, ref.left)) / ((policy - attach) * T)
+    : lossOver(policy, product, refV, ref.kOverY, ref.left) / (policy * T);
+  if (!fresh) refElMemo.set(key, refEl);
+  return refEl;
+}
 /** Abramowitz & Stegun 7.1.26 (max error 1.5e-7) [M]. */
 function erf(x: number): number {
   const t = 1 / (1 + 0.3275911 * Math.abs(x));
@@ -1341,7 +1391,7 @@ export function streetRefiProceeds(
   // nothing on in-place income while the player could finance the plan — an
   // asymmetry in the player's favour that nobody asked for.
   const desks = noiYr > 0 ? (only ?? INCOME_DESKS) : LAND_DESKS;
-  let town: string | undefined;
+  let town: unknown[] | undefined;
   for (const p of desks.map(productById)) {
     if (!windowOpen(s, p)) continue;
     town ??= streetTownKey(s);
@@ -1378,24 +1428,27 @@ export function streetRefiProceeds(
  * same arithmetic would have produced. Asked ~10,000 times a month, mostly the
  * same firms' books (lineRoom from every bid round) at the same terms.
  */
-const streetQuoteMemo = new Map<string, Quote>();
-function streetTownKey(s: GameState): string {
+// The key is the numbers themselves (numMemo.ts), not a string of them.
+const streetQuoteMemo = new NumMemo<Quote>();
+function streetTownKey(s: GameState): unknown[] {
   const e = s.econ;
   const caps = (e.capRate ?? CAP_BASE) as Record<string, number>;
   const vals = Object.values(caps);
   const capAvg = vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
-  return `${e.indexRate}|${shortIndexOf(e)}|${e.nat?.inflExp}|${capAvg}|${e.nat?.creditNat}|${e.creditIdx}|${underwritingStandards(s)}|${s.loanScale}`;
+  return [e.indexRate, shortIndexOf(e), e.nat?.inflExp, capAvg, e.nat?.creditNat, e.creditIdx, underwritingStandards(s), s.loanScale];
 }
-function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number, stab: StabView | undefined, town: string): Quote {
-  const px = deskPxOf(s, p.lender);
-  const land = lossClassOf(p) === "land" ? deskRiskView(s, "land") : undefined;
-  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
+function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number, stab: StabView | undefined, town: unknown[]): Quote {
   // the harness's check works the quote out again too, and leaves the memo as the game left it (types.ts memoCheck)
   if (memoCheck.fresh) return quote(s, p, value, noiYr, undefined, true, stab);
+  const px = deskPxOf(s, p.lender);
+  const land = lossClassOf(p) === "land" ? deskRiskView(s, "land") : undefined;
+  // a fresh array: quote may ask the street again before this key is stored
+  const key: unknown[] = [p.id, value, noiYr, !!stab, stab?.noiYr, stab?.value, lenderAppetite(s, p.lender), !!land, land?.sigma, land?.mu];
+  for (const x of town) key.push(x);
+  key.push(px.fund, px.opex, px.el.income, px.el.land, px.el.junior, px.cap.income, px.cap.land, px.cap.junior);
   const hit = streetQuoteMemo.get(key);
   if (hit) return hit;
   const q = quote(s, p, value, noiYr, undefined, true, stab);
-  if (streetQuoteMemo.size > 20_000) streetQuoteMemo.clear();
   streetQuoteMemo.set(key, q);
   return q;
 }

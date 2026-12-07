@@ -504,7 +504,7 @@ export function MarketPage() {
                         <th className="num">Area</th>
                         <th className="num">Occ</th>
                         <th className="num">NOI / yr</th>
-                        <th className="num">Appraisal</th>
+                        <th className="num">Appraised value</th>
                         <th className="num">Share of ask</th>
                         <th className="num">Cap on share</th>
                       </tr>
@@ -828,13 +828,15 @@ export function MarketPage() {
                                 : li.reason === "non-core" ? "Large firm selling a non-core asset"
                                 : li.reason === "deleverage" ? "Firm over its loan covenant · must sell"
                                 : li.reason === "receiver" ? "Lender-owned · receiver sale"
+                                : li.reason === "maturity" ? "Loan maturing that the firm cannot refinance or pay · must sell"
                                   : "Voluntary sale"}>
                           {li.reason === "merchant" ? "MERCHANT EXIT"
                             : li.reason === "fund-life" ? "FUND CLOCK"
                               : li.reason === "estate" ? "ESTATE"
                                 : li.reason === "non-core" ? "NON-CORE"
                                 : li.reason === "deleverage" ? "OVER COVENANT"
-                                : li.reason === "receiver" ? "BANK-OWNED" : "VOLUNTARY"}
+                                : li.reason === "receiver" ? "BANK-OWNED"
+                                : li.reason === "maturity" ? "BALLOON DUE" : "VOLUNTARY"}
                         </span>
                       )}
                       {yours && <span className="chip" style={{ marginRight: 6 }}>YOURS</span>}
@@ -1183,7 +1185,7 @@ function BuyBoxEditor() {
 }
 
 /** Sales nobody chose to make: the only reasons that earn a chip on the tape. */
-const FORCED_REASONS = new Set(["deleverage", "receiver", "fund-life"]);
+const FORCED_REASONS = new Set(["deleverage", "receiver", "fund-life", "maturity"]);
 function reasonText(r: string): string {
   return r === "merchant" ? "Merchant builder selling on completion"
     : r === "fund-life" ? "Closed-end fund at end of life · must sell"
@@ -1191,5 +1193,6 @@ function reasonText(r: string): string {
         : r === "non-core" ? "Large firm selling a non-core asset"
           : r === "deleverage" ? "Firm over its loan covenant · must sell"
             : r === "receiver" ? "Lender-owned · receiver sale"
-              : "Voluntary sale";
+              : r === "maturity" ? "Loan maturing that the firm cannot refinance or pay · must sell"
+                : "Voluntary sale";
 }

@@ -53,15 +53,23 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
   const rich = { ...g, cash: 5e8 };
   const tm = g.econ.taxMult ?? 1;
   const plans = [];
-  for (const li of g.listings) {
-    const rec = E.resolveRec(parcels, g, li.bbl);
+  // Every land listing at month 0, priced at its ask; and when the opening
+  // left too few lots on the tape for a sample, vacant urban lots at their
+  // land value — the desk's arithmetic is the same on any lot.
+  const lots = g.listings.map((li) => ({ bbl: li.bbl, price: li.ask }));
+  const vacant = bbls.filter((b) => !g.listings.some((li) => li.bbl === b)).map((b) => E.resolveRec(parcels, g, b))
+    .filter((r) => r && r.class === "land" && r.lotArea > 0 && !r.ag && !r.homeLot && !r.tract)
+    .map((r) => ({ bbl: r.bbl, price: E.landValue(r, g.econ) })).filter((x) => x.price > 0);
+  for (const lot of [...lots, ...vacant]) {
+    if (plans.length >= 60 && lots.indexOf(lot) < 0) break;
+    const rec = E.resolveRec(parcels, g, lot.bbl);
     if (!rec || rec.class !== "land") continue;
     for (const use of USES) {
       if (E.zoneUseBar(rec, use, g.econ)) continue;
       const top = E.maxFloorsFor(rec, 0.6, use);
       for (const fl of [1, 2, 3, 4, 6, 8].filter((x) => x <= top)) {
-        const p = E.planDevelopment(rich, parcels, li.bbl, use, fl, 0.6, "gmp", undefined, undefined, undefined, 0.5, li.ask);
-        if (p) plans.push({ p, use, bbl: li.bbl });
+        const p = E.planDevelopment(rich, parcels, lot.bbl, use, fl, 0.6, "gmp", undefined, undefined, undefined, 0.5, lot.price);
+        if (p) plans.push({ p, use, bbl: lot.bbl });
       }
     }
   }
@@ -80,7 +88,7 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
     if (Math.abs(p.marketCap - g.econ.capRate[use]) < 1e-9) capIdx++;
   }
   const mf = plans.find((x) => x.use === "multifamily" && (x.p.mix?.multifamily ?? 0) > 1 - 1e-12)?.p;
-  console.log(`  ${plans.length} plans on ${new Set(plans.map((x) => x.bbl)).size} listings; ${pure} single-use, ${abated} abated; levy ${tm.toFixed(3)}`);
+  console.log(`  ${plans.length} plans on ${new Set(plans.map((x) => x.bbl)).size} lots (${lots.length} listed); ${pure} single-use, ${abated} abated; levy ${tm.toFixed(3)}`);
   if (mf) console.log(`  e.g. flats: worth = NOI before tax / (${mf.marketCap.toFixed(2)}% cap + ${mf.taxLoadPct.toFixed(2)}% tax = ${mf.exitYield.toFixed(2)}%); today's cap ${mf.capToday.toFixed(2)}%, Markets ${g.econ.capRate.multifamily.toFixed(2)}%`);
   check(plans.length >= 40, `the listings plan (${plans.length} plans)`);
   check(sumErr < 1e-9, `exit yield = market cap + tax load on every plan (worst ${sumErr.toExponential(1)})`);

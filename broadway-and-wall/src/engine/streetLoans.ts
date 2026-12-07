@@ -11,10 +11,10 @@
 // Now each of those mortgages is a loan on the record, to a named holder,
 // against a named building:
 //
-//   THE OPENING BOOK is seeded from the holders' own deeds, off the same
-//   hashed facts their statements were already built on (ownership.ts
-//   holderNoteTerms): whether the deed is clear, the advance its kind
-//   writes, how far into its term the note is. The desk on each note is the
+//   THE OPENING BOOK is seeded from the holders' own deeds: each note is
+//   derived from the holder's leverage target and the deed's basis month
+//   (openingNote, step 8 8.22): bought at the target, rolled at each term,
+//   re-levered when leverage paid, amortised since. The desk on each note is the
 //   cheapest sheet in town that would write it today, filled in the
 //   proportions the market's shape implies (lenders.ts bookShareOf) — a
 //   seasoned book is spread across the desks, not piled on the cheapest one.
@@ -42,27 +42,31 @@
 //   charge-off, booked against the holder by name.
 //
 //   A CHANGE OF HANDS retires the old loan out of the sale (a short sale is a
-//   loss) and the new owner finances its purchase at the advance its kind
-//   writes, at the best quote.
+//   loss) and the new owner finances its purchase at its own leverage target,
+//   never over what the desk writes (step 8 8.15), at the best quote.
 //
 // Nothing here draws on the RNG stream: every choice is a hash of the deed
 // or a quote, so adding a loan cannot re-roll anybody's century.
-import type { ParcelTable } from "@/data/types";
-import type { GameState, StreetLoan } from "./types";
-import { mleg, moneyProbe } from "./types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
+import type { CityLoan, GameState, Rival, StreetLoan } from "./types";
+import { mleg, moneyProbe, rk } from "./types";
 import { resolveRec, assetValue, noiAfterTaxYr } from "./value";
-import { gradeOf } from "./rivals";
-import { holderOf } from "./owners";
+import { gradeOf, streetSaleCost, REFI_LEAD_M } from "./rivals";
+import { holderOf, register } from "./owners";
+import { holderSaleTax, holderView, revealPremium } from "./holderFloor";
 import { ownerFirm } from "./firms";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
-import { holderNoteTerms, holderCfads, holderRefiAdvance, HOLDER_AMORT_M } from "./ownership";
-import { deskQuotes } from "./rivalDebt";
-import { bridgeDesk, productById, nameLimit, productSpread } from "./debt";
-import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf } from "./lenders";
+import { holderCfads, deedUpkeep, HOLDER_AMORT_M } from "./ownership";
+import type { DeedUpkeep } from "./ownership";
+import { datedNeeds, holderMind, estateDeathM, holderBasisMonth } from "./holderLife";
+import { deskQuotes, loanBookTouched, noteCompetition, shopLoan, syncDebt, streetLoanCost } from "./rivalDebt";
+import { bridgeDesk, matchedRate, productById, nameLimit, productSpread, streetPrepayPenalty, noteLoanClosed, noteShutOut, noteLoanDefault, noteResolved, DEFAULT_DPD_M } from "./debt";
+import { chargeLenderLoss, reoAsk, bookShareOf, targetCapital, deskPxOf, parentOf } from "./lenders";
 import { cityLoanBook, deskTotals } from "./loanbook";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
-import { forcedSaleAsk } from "./propmarket";
+import { forcedSaleAsk, dealView } from "./propmarket";
+import { defaultFloor, reoReserve } from "./holderFloor";
 import { shortIndexOf } from "./market";
 import { money } from "./money";
 import { bankRatePct, liveSpread } from "./pricing";
@@ -110,7 +114,7 @@ function roomOf(s: GameState, lender: string, holderId: string, replacing = 0): 
   const book = Math.max(0, l.book) - replacing;
   let exposure = -replacing;
   for (const x of Object.values(s.streetLoans ?? {})) if (x.lender === lender && x.holderId === holderId) exposure += x.balance * (x.share ?? 1);
-  const nameRoom = nameLimit(l, Math.max(book, 20_000_000 * (s.econ.priceLevel ?? 1) * 0.25)) - exposure;
+  const nameRoom = nameLimit(l, book) - exposure;
   return Math.min(nameRoom, l.capital / Math.max(0.01, targetCapital(l.name)) - book);
 }
 
@@ -121,24 +125,32 @@ export function deskHasRoom(s: GameState, lender: string, holderId: string, amou
   let exposure = 0;
   for (const x of Object.values(s.streetLoans ?? {})) if (x.lender === lender && x.holderId === holderId) exposure += x.balance * (x.share ?? 1);
   exposure -= replacing;
-  const nameRoom = nameLimit(l, Math.max(book, 20_000_000 * (s.econ.priceLevel ?? 1) * 0.25)) - exposure;
+  const nameRoom = nameLimit(l, book) - exposure;
   const capRoom = l.capital / Math.max(0.01, targetCapital(l.name)) - book;
   return Math.min(nameRoom, capRoom) >= amount;
 }
 
-type Deed = { bbl: string; h: Holder; v: number; noi: number; dirt: boolean; klass: string; condition?: string };
+type Deed = { bbl: string; h: Holder; v: number; noi: number; dirt: boolean; klass: string; condition?: string; up?: DeedUpkeep };
 
 /** Write a loan at the best quote this building can get today. Null if no desk will lend on it. */
 function writeLoan(
   s: GameState, d: Deed, amount: number, into: number, pick?: (q: ReturnType<typeof deskQuotes>[number]) => boolean, strict = false,
 ): StreetLoan | null {
-  const qs = deskQuotes(s, d.v, d.noi, { klass: d.klass, condition: d.condition });
+  // the one shop (rivalDebt.ts shopLoan): every open sheet, each desk's room
+  // for this owner read for the record of the contest; the owner's choice
+  // below is its own
+  const qs = shopLoan(s, { value: d.v, noiYr: d.noi, amount, klass: d.klass, condition: d.condition, room: (lender) => roomOf(s, lender, d.h.id) }).offers;
   if (!qs.length) return null;
   // the cheapest that will write the amount (and has room for it)
-  const q = qs.find((c) => c.principal >= amount * 0.98 && (!pick || pick(c)))
+  let q = qs.find((c) => c.principal >= amount * 0.98 && (!pick || pick(c)))
     ?? qs.find((c) => !pick || pick(c))
     ?? (strict ? undefined : qs[0]);
   if (!q) return null;
+  // never over what the desk writes on the building [D]
+  amount = Math.min(amount, q.principal);
+  // ...held to the runner-up's term sheet (debt.ts matchedRate, plan step 4)
+  q = { ...q, ratePct: matchedRate(s, q, qs, amount, d.v, d.klass === "land" ? undefined : d.klass) };
+  noteCompetition(s, q, qs, amount, d.v, d.klass === "land" ? undefined : d.klass);
   const p = productById(q.product);
   const termM = q.termM;
   const k = into % Math.max(1, termM);
@@ -153,8 +165,94 @@ function writeLoan(
   return loan;
 }
 
-/** The seller's broker and closing costs on a private sale: 3%, the same the desks net on an REO sale (lenders.ts SELL_COSTS) [S~]. */
-const OWNER_SELL_COSTS = 0.03;
+/**
+ * THE ADVANCE A PRIVATE BUYER TAKES ON A PURCHASE (step 8 8.15, design D15):
+ * its kind of money's leverage target, ltvTarget_h (holderLife.ts holderMind,
+ * founded inside its firmMind CAPITAL row) [D] — the same target the firms
+ * finance a purchase to (rivals.ts ltvAim), one rulebook. It replaced
+ * HOLDER_ADVANCE's kind ltv and the clear-odds hash; the opening book reads
+ * it too (openingNote, 8.22). A lender's book carries no mortgage (it IS the
+ * mortgage); dirt is held to the land advance.
+ */
+function buyerAdvance(s: GameState, h: Holder, dirt: boolean): number {
+  if (h.kind === "lender") return 0;
+  const aim = holderMind(s, h).ltvTarget;
+  return dirt ? Math.min(aim, LAND_ADVANCE) : aim;
+}
+/** The most a lender advances on a vacant lot. [S~ land loans 25-35% LTV, lender term sheets] */
+const LAND_ADVANCE = 0.35;
+
+/**
+ * THE NOTE A PRIVATE DEED CARRIES ON THE FIRST DAY (step 8 8.22, design D22),
+ * derived from the holder's own leverage and the deed's history [D]:
+ *  - ON ITS BASIS MONTH (holderLife.ts holderBasisMonth) the holder financed
+ *    it as a buyer on this street does: min(ltvTarget_h x V, the desk's
+ *    principal) (buyerAdvance, 8.15);
+ *  - THE PAPER ROLLED at each of the desk's terms since. At each roll the
+ *    note was renewed at its balance, on the original schedule, or
+ *    re-levered to the target when leverage paid for the table, the rule a
+ *    holder renews under now (cashOutAtRenewal, 8.13: the building yields
+ *    over the coupon, and the spread over the term covers the cost). An
+ *    estate in administration does not re-lever.
+ *  - TODAY it is `into` months into the term it was last written on.
+ * Clear when the purchase note has amortised away (held a schedule or more
+ * without re-levering), or the target is nil. The town's history before the
+ * game has no rate or value series, so each roll is read at today's quote
+ * and today's value [K: the only series there is]. Null when clear. No RNG.
+ */
+export function openingNote(
+  s: GameState, h: Holder, d: { bbl: string; v: number; noi: number; dirt: boolean; klass: string; condition?: string },
+): { amount: number; into: number } | null {
+  const aim = buyerAdvance(s, h, d.dirt);
+  if (!(aim > 0) || !(d.v > 0)) return null;
+  const q = deskQuotes(s, d.v, d.noi, { klass: d.klass, condition: d.condition })[0];
+  if (!q) return null;
+  const p = productById(q.product);
+  const n = Math.max(12, (p?.amortYears ?? 25) * 12);
+  const termM = Math.max(1, q.termM);
+  const age = Math.max(0, s.month - holderBasisMonth(s, h, d.bbl));
+  const into = age % termM;
+  const rolledAt = age - into;
+  const first = Math.min(aim * d.v, q.principal);
+  // what the purchase note had come to at the last roll, never re-levered
+  const rolled = rolledAt > 0 ? amortised(first, q.ratePct, n, rolledAt) : first;
+  let amount = rolled;
+  const take = first - rolled;
+  if (rolledAt > 0 && take > 0 && !d.dirt && estateDeathM(s, h) === undefined) {
+    const spread = d.noi / d.v - q.ratePct / 100;
+    const cost = streetLoanCost({ product: q.product } as CityLoan, take, first);
+    if (spread > 0 && spread * take * termM / 12 > cost) amount = first;
+  }
+  amount = Math.round(amount);
+  return amount >= 1 ? { amount, into } : null;
+}
+
+/**
+ * The buyer's note: down the quotes from the cheapest, each desk writes
+ * min(want, its own principal on the building) when it has the room for it
+ * [D]. Null when no desk will.
+ */
+function buyerLoan(s: GameState, d: Deed, want: number, extra: Map<string, number>): StreetLoan | null {
+  // THE FIRMS' RULE (rivalDebt.ts pickDesk, BANKING_COMPETITION_PLAN.md step
+  // 5): the cheapest desk that writes the whole note and has room for it;
+  // when none does, the biggest cheque a desk with room will write. It took
+  // the cheapest desk that would write anything, so a buyer wanting $10M took
+  // $6M at 6.40% over $10M at 6.45% and filled the rest with equity.
+  const shop = shopLoan(s, { value: d.v, noiYr: d.noi, amount: want, klass: d.klass, condition: d.condition });
+  const fits = (q: (typeof shop.offers)[number]) => { const amt = Math.min(want, q.principal); return amt > 0 && deskHasRoom(s, q.lender, d.h.id, amt, extra) ? amt : 0; };
+  const full = shop.offers.find((q) => q.principal >= want * 0.98 && fits(q) > 0);
+  const q = full ?? [...shop.offers].sort((a, b) => fits(b) - fits(a))[0];
+  const amt = q ? fits(q) : 0;
+  if (!q || !(amt > 0)) return null;
+  return writeLoan(s, d, amt, 0, (c) => c.product === q.product && c.lender === q.lender, true);
+}
+
+/**
+ * The seller's broker, legal and transfer tax on a private sale: what every
+ * seller on the street pays (rivals.ts streetSaleCost), the same the
+ * holder's floor nets (holderFloor.ts). It was its own 3% [S~], a second
+ * number for the same cost (step 5).
+ */
 
 /**
  * THE CLOSING, ON THE SELLER'S SIDE (2026-11-30). A private owner that sells
@@ -168,23 +266,42 @@ const OWNER_SELL_COSTS = 0.03;
  * never credited, and its mortgage was deleted at the deed's appraisal with
  * nobody paying it.
  */
-function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number }): void {
+function ownerCloses(
+  s: GameState, parcels: ParcelTable, sellerId: string, x: StreetLoan | undefined, bbl: string, price: number, buyer: string,
+  lent?: { cp: string; amt: number },
+): void {
   const cash = (s.holderCash ??= {});
   const k = `holder:${sellerId}`;
   const px = Math.max(0, Math.round(price));
-  const costs = Math.round(px * OWNER_SELL_COSTS);
-  let payoff = 0;
+  const costs = streetSaleCost(px, s);
+  // THE GAINS TAX, PAID AT THE CLOSING (step 5 PR11; holderFloor.ts
+  // holderSaleTax): the tax the holder's floor priced the sale on — its
+  // status, its basis (an estate's stepped up), the year's rates — or none
+  // where its floor goes through an exchange (§1031). It was never charged:
+  // a private owner kept the whole gain while every firm and the player paid.
+  const h = register(s, parcels).find((c) => c.id === sellerId);
+  const rec = h ? resolveRec(parcels, s, bbl) : null;
+  const tax = h && rec ? holderSaleTax(s, parcels, h, rec, bbl, px).tax : 0;
+  let payoff = 0, penalty = 0;
   if (x) {
     payoff = Math.min(x.balance, px - costs);
+    // THE PREPAYMENT PENALTY (step 8 8.14): a note paid off inside its
+    // product's window pays its terms to the desk at the table, out of what
+    // the sale nets after the note [S: the product's terms; debt.ts].
+    if (payoff >= x.balance) penalty = Math.min(streetPrepayPenalty(x, s.month, s.econ), Math.max(0, px - costs - payoff));
     if (payoff < x.balance) {
       chargeLenderLoss(s, x.lender, Math.round((x.balance - payoff) * (x.share ?? 1)), {
         borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "short sale",
       });
       mleg(s, k, "debt", -(x.balance - payoff), "shortSale", `bank:${x.lender}`);
+      // a sale the desk took a loss on is a default in the town's book (step 9.08b)
+      noteResolved(s, undefined, x, x.balance * (x.share ?? 1), Math.round((x.balance - payoff) * (x.share ?? 1)));
+    } else if (x.dflt) {
+      noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // a default the sale paid in full
     }
     delete s.streetLoans![x.bbl];
   }
-  cash[sellerId] = Math.round((cash[sellerId] ?? 0) + px - costs - payoff);
+  cash[sellerId] = Math.round((cash[sellerId] ?? 0) + px - costs - payoff - penalty - tax);
   // the part of the price the buyer's lender advanced straight to the closing
   // (a construction desk's land advance) is paid by that desk
   const viaDesk = lent ? Math.max(0, Math.min(px, Math.round(lent.amt))) : 0;
@@ -192,6 +309,8 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
   if (lent) mleg(s, k, "cash", viaDesk, "sale", lent.cp);
   mleg(s, k, "cash", -costs, "saleCosts", "x:costs");
   if (x) mleg(s, k, "cash", -payoff, "repay", `bank:${x.lender}`);
+  if (x && penalty > 0) mleg(s, k, "cash", -penalty, "prepayPenalty", `bank:${x.lender}`);
+  mleg(s, k, "cash", -tax, "tax", "x:tax");
   delete s.streetDeedHolder?.[bbl];
 }
 
@@ -203,7 +322,9 @@ function ownerCloses(s: GameState, sellerId: string, x: StreetLoan | undefined, 
  * reached the register since its last read and so has no holder on the
  * record yet (counted by test/money-audit.mjs).
  */
-export function ownerSells(s: GameState, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number }): string {
+export function ownerSells(
+  s: GameState, parcels: ParcelTable, bbl: string, price: number, buyer: string, lent?: { cp: string; amt: number },
+): string {
   const id = s.streetDeedHolder?.[bbl];
   const pending = s.registerBuys?.[bbl];
   if (pending) delete s.registerBuys![bbl];
@@ -211,8 +332,50 @@ export function ownerSells(s: GameState, bbl: string, price: number, buyer: stri
   // on record yet: the market that bought it (noteRegisterBuy, booked against
   // x:market) is the one selling it on, so the leg names the market.
   if (id === undefined) return pending ? "x:market" : "x:owner";
-  ownerCloses(s, id, s.streetLoans?.[bbl], bbl, price, buyer, lent);
+  ownerCloses(s, parcels, id, s.streetLoans?.[bbl], bbl, price, buyer, lent);
   return `holder:${id}`;
+}
+
+/**
+ * HEIRS WHO KEEP THE BOOK AS A FIRM (step 8 8.10, holderEvents.ts) take it in
+ * kind: no sale, no proceeds. Each deed's note goes with it — the firm
+ * assumes it on the same desk, balance, coupon and maturity (a CityLoan row,
+ * rivalDebt.ts) — and the holder's account goes to the firm as its cash. The
+ * register's next read finds nothing to settle on these deeds.
+ */
+export function assumeStreetNotes(s: GameState, holderId: string, firm: Rival, bbls: string[]): number {
+  const k = `holder:${holderId}`;
+  let assumed = 0;
+  for (const bbl of bbls) {
+    const x = s.streetLoans?.[bbl];
+    if (x && x.holderId === holderId && x.balance > 0) {
+      const row: CityLoan = {
+        bbl, lender: x.lender, obligorId: firm.id, balance: x.balance, ratePct: x.ratePct,
+        originM: x.originM, maturityM: x.maturityM, origValue: Math.max(1, x.value), klass: x.klass,
+        status: x.status === "default" ? "workout" : x.status, product: x.product,
+        ...(x.arrearsMs ? { arrearsMs: x.arrearsMs } : {}),
+        ...(x.spread !== undefined ? { spread: x.spread } : {}),
+        ...(x.share !== undefined ? { share: x.share } : {}),
+      };
+      (s.cityLoans ??= {})[bbl] = row;
+      mleg(s, k, "debt", -x.balance, "assumed", rk(firm));
+      mleg(s, rk(firm), "debt", x.balance, "assumed", k);
+      assumed += x.balance;
+      delete s.streetLoans![bbl];
+    }
+    delete s.streetDeedHolder?.[bbl];
+    delete s.registerBuys?.[bbl];
+  }
+  loanBookTouched();
+  syncDebt(s, firm);
+  const cash = Math.max(0, Math.round(s.holderCash?.[holderId] ?? 0));
+  if (cash > 0) {
+    mleg(s, k, "cash", -cash, "inheritance", rk(firm));
+    mleg(s, rk(firm), "cash", cash, "inheritance", k);
+    firm.cash += cash;
+    s.holderCash![holderId] = 0;
+  }
+  return assumed;
 }
 
 /** A deed sold to the private market: the register's new holder pays this price at the next read. */
@@ -222,7 +385,7 @@ export function noteRegisterBuy(s: GameState, bbl: string, price: number, from: 
 
 /** A note on a deed with no holder on the record to settle it (a backstop): retired at the deed's value, and the debt leg says so. */
 function retire(s: GameState, x: StreetLoan, price: number) {
-  const net = price * (1 - OWNER_SELL_COSTS);
+  const net = price - streetSaleCost(price, s);
   if (net < x.balance) {
     chargeLenderLoss(s, x.lender, Math.round((x.balance - Math.max(0, net)) * (x.share ?? 1)), {
       borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "short sale",
@@ -233,12 +396,13 @@ function retire(s: GameState, x: StreetLoan, price: number) {
 }
 
 /** The desk takes the building and sells it; what it will not fetch is its charge-off, against the holder by name. */
-function foreclose(s: GameState, x: StreetLoan, addr: string) {
+function foreclose(s: GameState, x: StreetLoan, addr: string, rec: ParcelRecord | null | undefined) {
   const ask = reoAsk(s, x.value, x.balance, x.lender);
   const loss = Math.max(0, Math.round(x.balance - ask));
   chargeLenderLoss(s, x.lender, Math.round(loss * (x.share ?? 1)), {
     borrower: x.holder, id: "h:" + x.holderId, bbl: x.bbl, cls: x.klass === "land" ? "land" : "income", how: "foreclosure", why: x.whyId,
   });
+  noteResolved(s, undefined, x, x.balance * (x.share ?? 1), Math.round(loss * (x.share ?? 1)));   // the town's book (step 9.08b)
   const lossWhy = s.lenders?.find((l) => l.name === x.lender)?.lossWhy;
   // the deed and the note go to the desk together: the owner owes nothing more and holds nothing
   mleg(s, `holder:${x.holderId}`, "debt", -x.balance, "foreclosure", `bank:${x.lender}`);
@@ -253,6 +417,8 @@ function foreclose(s: GameState, x: StreetLoan, addr: string) {
     s.listings.push({
       bbl: x.bbl, ask, listedM: s.month, expiresM: s.month + 12, distress: true, receiverFor: x.lender, reason: "receiver",
       loanBasis: Math.min(x.value, x.balance), mark: Math.round(x.value), reoBook: ask, reoLoss: loss, reoShare: x.share ?? 1,
+      // the desk's floor on the loan it foreclosed (holderFloor.ts reoReserve)
+      reserve: rec ? reoReserve(s, rec, x.bbl, x.lender, x.balance, x.value, ask) : 0,
     });
   }
   s.news.unshift({
@@ -279,6 +445,9 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   // A deed a desk took back and is selling (a receiver listing) is the desk's
   // until it sells: no private owner holds it, earns on it or is paid for it.
   const receiver = new Set(s.listings.filter((l) => l.receiverFor).map((l) => l.bbl));
+  // ...and so is one in a desk's REO package (portfoliosale.ts openReoPortfolio),
+  // which took the deeds off their single listings while the book is on offer
+  for (const p of s.portfolios ?? []) if (p.reo && p.sellerLender) for (const b of p.bbls) receiver.add(b);
   const buys = (s.registerBuys ??= {});
   for (const bbl of Object.keys(parcels)) {
     // a lot folded into a site is not a deed of its own: its land is the parent's
@@ -297,14 +466,15 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     vals[bbl] = Math.round(v);
     const dirt = rec.class === "land" || !(rec.bldgArea > 0);
     const noi = noiAfterTaxYr(rec, e, grade, v);
-    const d: Deed = { bbl, h, v, noi, dirt, klass: dirt ? "land" : rec.class, condition: dirt ? undefined : grade };
+    // what keeping it costs, the street's own reading (ownership.ts deedUpkeep, 8.16)
+    const d: Deed = { bbl, h, v, noi, dirt, klass: dirt ? "land" : rec.class, condition: dirt ? undefined : grade, up: deedUpkeep(s, rec, v, dirt, grade) };
     here.add(bbl);
     const b = books.get(h.id) ?? { h, deeds: [] };
     b.deeds.push(d); books.set(h.id, b);
     const x = L[bbl];
     if (seeding) {
-      const t = holderNoteTerms(s, h, bbl, dirt);
-      if (t && v > 0) fresh.push({ d, ...t });
+      const t = v > 0 ? openingNote(s, h, d) : null;
+      if (t) fresh.push({ d, ltv: t.amount / v, into: t.into });
     } else if (seen[bbl] !== h.id) {
       // A change of hands, or a deed the register has not carried before
       // (a delivery, a building the player or a firm sold to the market).
@@ -317,11 +487,21 @@ function readHolders(s: GameState, parcels: ParcelTable) {
       // (a firm, the player or a desk that sold to the market booked its side
       // against the market; the price is the same number on both sides)
       const from = old !== undefined ? `holder:${old}` : "x:market";
-      if (old !== undefined) ownerCloses(s, old, x, bbl, px, `holder:${h.id}`);
+      if (old !== undefined) ownerCloses(s, parcels, old, x, bbl, px, `holder:${h.id}`);
       else if (x) retire(s, x, v);
       delete buys[bbl];
-      const t = holderNoteTerms(s, h, bbl, dirt, `m${s.month}`);
-      fresh.push({ d, ...(t && v > 0 ? t : { ltv: 0, into: 0 }), px, from });
+      // WHAT THE PRICE REVEALS (step 8 8.04, holderFloor.ts revealPremium):
+      // the new holder's required return on this deed is what it just paid
+      // for; its keep, and so its floor, reads that premium from now on.
+      if (!dirt && h.kind !== "lender") {
+        const hv = holderView(s, rec, bbl, h.id);
+        if (hv) revealPremium(s, h, bbl, hv.view, px);
+      }
+      // THE BUYER FINANCES AT ITS OWN LEVERAGE (step 8 8.15, design D15): its
+      // kind of money's target (holderLife.ts holderMind ltvTarget_h), never
+      // over what a desk writes on the building (sized below, per quote) [D].
+      const ltv = buyerAdvance(s, h, dirt);
+      fresh.push({ d, ltv: v > 0 ? ltv : 0, into: 0, px, from });
     } else if (x) {
       x.value = Math.round(v);
       x.noiYr = Math.round(noi);
@@ -340,12 +520,13 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     // taken by the city, the player's or a firm's by a road with no closing
     const by = s.merged?.[bbl] ? "x:assembly" : isCivicLand(s, bbl) ? "x:city"
       : s.holdings[bbl] ? "x:unrecorded:player" : ownerFirm(s, bbl) !== null ? "x:unrecorded:firm" : "x:unrecorded";
-    if (!receiver.has(bbl)) ownerCloses(s, seen[bbl], L[bbl], bbl, vals[bbl] ?? L[bbl]?.value ?? 0, by);
+    if (!receiver.has(bbl)) ownerCloses(s, parcels, seen[bbl], L[bbl], bbl, vals[bbl] ?? L[bbl]?.value ?? 0, by);
     delete seen[bbl];
   }
   for (const bbl of Object.keys(L)) if (!here.has(bbl)) retire(s, L[bbl], L[bbl].value);
   for (const bbl of Object.keys(buys)) if (!here.has(bbl)) delete buys[bbl];
   for (const bbl of Object.keys(vals)) if (!here.has(bbl)) delete vals[bbl];
+  if (s.holderPrem) for (const bbl of Object.keys(s.holderPrem)) if (!here.has(bbl)) delete s.holderPrem[bbl];
 
   if (seeding && fresh.length) {
     // THE OPENING BOOK, spread across the desks in the market's proportions:
@@ -364,7 +545,7 @@ function readHolders(s: GameState, parcels: ParcelTable) {
     for (const l of live) {
       const target = all * bookShareOf(l.name, l.kind) / shareSum;
       room.set(l.name, target - (named[l.name]?.named ?? 0));
-      nameCap.set(l.name, nameLimit({ kind: l.kind, book: target, capital: target * targetCapital(l.name) }));
+      nameCap.set(l.name, nameLimit({ name: l.name, kind: l.kind, book: target, capital: target * targetCapital(l.name) }));
     }
     // WHICH DEALS GET THE ROOM FIRST: the desks' own order, not a hash. A
     // lender with limited room writes its best credit first, and the measure
@@ -379,15 +560,20 @@ function readHolders(s: GameState, parcels: ParcelTable) {
       if (!loan || !(loan.balance > 0)) continue;
       room.set(loan.lender, (room.get(loan.lender) ?? 0) - loan.balance);
       L[f.d.bbl] = loan;
+      noteLoanClosed(s, undefined, loan.maturityM - loan.originM);   // the town's book counts it (step 9.08b)
     }
   } else {
     const extra = new Map<string, number>();
     for (const f of fresh) {
-      const amt = f.d.v * f.ltv;
-      // only desks with the room to carry it; with none, the buyer pays cash
-      const loan = amt > 0 ? writeLoan(s, f.d, amt, 0, (q) => deskHasRoom(s, q.lender, f.d.h.id, amt, extra), true) : null;
+      const want = f.d.v * f.ltv;
+      // principal = min(ltvTarget_h·V, desk principal) [D]: the cheapest desk
+      // with the room to carry what it would write; with none, the buyer pays cash
+      const loan = want > 0 ? buyerLoan(s, f.d, want, extra) : null;
       const debt = loan && loan.balance > 0 ? loan.balance : 0;
-      if (loan && debt > 0) { L[f.d.bbl] = loan; extra.set(loan.lender, (extra.get(loan.lender) ?? 0) + loan.balance); }
+      if (loan && debt > 0) {
+        L[f.d.bbl] = loan; extra.set(loan.lender, (extra.get(loan.lender) ?? 0) + loan.balance);
+        noteLoanClosed(s, undefined, loan.maturityM - loan.originM);   // the town's book counts it (step 9.08b)
+      }
       // THE NEW OWNER'S MORTGAGE FUNDS ITS PURCHASE (2026-11-30): the desk
       // advances the note to the seller at the closing and the owner's own
       // equity — its partners', its family's, from outside the city's books —
@@ -406,8 +592,23 @@ function readHolders(s: GameState, parcels: ParcelTable) {
   // What each holder's buildings pay before debt service, a year.
   const cf = (s.holderCfads = {} as Record<string, { cfads: number; cap: number }>);
   const cash = (s.holderCash ??= {});
+  // ITS RESERVE (step 8 8.07, ownership.ts holderReserve): a year's debt
+  // service against what the buildings pay, and what falls due inside the
+  // year (holderLife.ts datedNeeds: balloons its takeout will not cover, sums
+  // it owes on a date).
+  const svcYr = new Map<string, number>();
+  const maturing = new Map<string, { balance: number; value: number; maturityM: number; gap?: number }[]>();
+  for (const x of Object.values(L)) {
+    const d = streetDebtService(s, x);
+    svcYr.set(x.holderId, (svcYr.get(x.holderId) ?? 0) + 12 * (d.interest + d.amort));
+    if (x.maturityM - s.month <= 12) {
+      const a = maturing.get(x.holderId);
+      const row = { balance: x.balance, value: x.value, maturityM: x.maturityM, gap: x.gap };
+      if (a) a.push(row); else maturing.set(x.holderId, [row]);
+    }
+  }
   for (const [id, b] of books) {
-    const r = holderCfads(s, b.h, b.deeds);
+    const r = holderCfads(s, b.h, b.deeds, svcYr.get(id) ?? 0, datedNeeds(s, b.h, 12, maturing.get(id)));
     cf[id] = { cfads: r.cfads, cap: r.cashCap };
     // A HOLDER'S WORKING ACCOUNT is its owners' money: the opening book's
     // on the first read, and a holder new to the register brings its reserve
@@ -434,6 +635,12 @@ function payMonth(s: GameState, parcels: ParcelTable) {
   }
   const cash = (s.holderCash ??= {});
   const idx = shortIndexOf(s.econ);
+  // EVERY HOLDER WITH A BOOK runs its account (step 8 8.07): one with no
+  // mortgage is paid its buildings' cash flow and pays out what is over its
+  // reserve, as one with a mortgage does. It used to run only for holders
+  // with a note, so a clear book's account sat at its opening months of
+  // outgoings for ever.
+  for (const id in s.holderCfads ?? {}) if (!by.has(id)) by.set(id, []);
   for (const [id, loans] of by) {
     // Floating paper floats (rivalDebt.repriceFloating does the same for the firms').
     for (const x of loans) if (x.spread !== undefined) x.ratePct = +Math.max(0.05, idx + x.spread).toFixed(2);
@@ -473,11 +680,14 @@ function payMonth(s: GameState, parcels: ParcelTable) {
           });
         }
         x.arrearsMs += 1;
+        // ninety days past due on its coupon: a default in the town's book (step 9.08b)
+        if (x.arrearsMs >= DEFAULT_DPD_M) noteLoanDefault(s, undefined, x);
         const owed = Math.round(x.balance + d.interest);   // unpaid interest is still owed
         mleg(s, `holder:${x.holderId}`, "debt", owed - x.balance, "interestAccrued", `bank:${x.lender}`);
         x.balance = owed;
       } else {
         x.arrearsMs = 0;
+        if (x.dflt) noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // cured: resolved at no loss
         x.balance = Math.max(0, Math.round(x.balance - d.amort));
       }
       const own = x.noiYr / 12 / Math.max(1, d.interest + d.amort);
@@ -495,7 +705,7 @@ function payMonth(s: GameState, parcels: ParcelTable) {
         mleg(s, k, "cash", -paidI, "interest", "bank:*");
         mleg(s, k, "cash", -paidA, "amort", "bank:*");
         // THE DISTRIBUTION: what a private owner keeps over its working
-        // reserve (ownership.ts CASH_MONTHS) is paid out to its owners —
+        // reserve (ownership.ts holderReserve) is paid out to its owners —
         // the family, the partners, the institution's own book — as income.
         //
         // OUT OF THE CITY, NOT INTO ITS HOUSEHOLDS (decided 2026-11-30). The
@@ -522,7 +732,8 @@ function payMonth(s: GameState, parcels: ParcelTable) {
   for (const x of Object.values(L)) {
     if (x.balance <= 0) { delete L[x.bbl]; continue; }
     if (x.arrearsMs >= NOTICE_M + FORECLOSE_M) {
-      foreclose(s, x, resolveRec(parcels, s, x.bbl)?.address ?? x.bbl);
+      const rec = resolveRec(parcels, s, x.bbl);
+      foreclose(s, x, rec?.address ?? x.bbl, rec);
       continue;
     }
     if (s.month >= x.maturityM) rollBalloon(s, x, parcels);
@@ -538,29 +749,11 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
     // the borrower shops every desk with room for it (its own desk's room
     // counts the loan it would be replacing)
     const none = new Map<string, number>();
-    const all = deskQuotes(s, x.value, x.noiYr, { klass: x.klass });
+    const all = shopLoan(s, { value: x.value, noiYr: x.noiYr, amount: x.balance, klass: x.klass }).offers;
     const qs = all.filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0));
     // ...and if no desk in town can carry the whole balance, the cheapest
     // that will write it leads a syndicate and keeps what its room allows
     // (CityLoan.share): the rest is sold to banks out of town.
-    // AN OWNER THAT LEVERS RE-LEVERS (ownership.ts holderRefiAdvance): a
-    // performing note is refinanced to its kind's advance on today's value,
-    // and the difference is the owner's cash-out — on a desk that will write
-    // the whole of it and has the room. Short of that it rolls what it owes.
-    if (x.arrearsMs === 0 && x.balloonM === undefined) {
-      const h = holderOf(s, parcels, x.bbl);
-      const adv = h && h.id === x.holderId ? holderRefiAdvance(h, x.bbl, x.klass === "land", `r${s.month}`) : 0;
-      const want = Math.round(x.value * adv);
-      if (want > x.balance) {
-        const co = all.find((q) => q.principal >= want * 0.98
-          && deskHasRoom(s, q.lender, x.holderId, want, none, q.lender === x.lender ? x.balance : 0));
-        if (co) {
-          mleg(s, `holder:${x.holderId}`, "cash", Math.round((cash[x.holderId] ?? 0) + (want - x.balance)) - (cash[x.holderId] ?? 0), "draw", `bank:${co.lender}`);
-          cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) + (want - x.balance));
-          x.balance = want;
-        }
-      }
-    }
     let full = qs.find((q) => q.principal >= x.balance * 0.98);
     let share = 1;
     if (!full) {
@@ -573,15 +766,28 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
     const most = [...qs].sort((a, b) => b.principal - a.principal)[0];
     const gap = most ? x.balance - most.principal : Infinity;
     const take = full ?? (most && (cash[x.holderId] ?? 0) >= gap ? most : undefined);
+    const regular = x.balloonM === undefined;
     if (take) {
       if (!full) { mleg(s, `holder:${x.holderId}`, "cash", Math.round((cash[x.holderId] ?? 0) - gap) - (cash[x.holderId] ?? 0), "repay", `bank:${x.lender}`); cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) - gap); x.balance = Math.round(x.balance - gap); }
+      // the renewing desk is held to the runner-up's term sheet (debt.ts matchedRate, plan step 4)
+      const klassEl = x.klass === "land" ? undefined : x.klass;
+      const rate = matchedRate(s, take, qs, x.balance, x.value, klassEl);
+      noteCompetition(s, { ...take, ratePct: rate }, qs, x.balance, x.value, klassEl);
+      // (a national desk this borrower could not use for want of room)
+      noteShutOut(s, { ...take, ratePct: rate }, all.filter((q) => !qs.includes(q) && parentOf(q.lender))
+        .map((q) => ({ ...q, room: roomOf(s, q.lender, x.holderId, q.lender === x.lender ? x.balance : 0) })), x.balance);
       const p = productById(take.product);
-      x.lender = take.lender; x.product = take.product; x.ratePct = take.ratePct;
+      x.lender = take.lender; x.product = take.product; x.ratePct = rate;
+      if (x.dflt) noteResolved(s, undefined, x, x.balance * (x.share ?? 1), 0, true);   // a default refinanced away: no loss
+      noteLoanClosed(s, undefined, take.termM);   // new paper (step 9.08b)
       x.originM = s.month; x.maturityM = s.month + take.termM; x.extensions = 0;
       x.arrearsMs = 0; delete x.balloonM;
       if (share < 1) x.share = +share.toFixed(4); else delete x.share;
-      if (p?.floating) x.spread = +(take.ratePct - shortIndexOf(s.econ)).toFixed(2); else delete x.spread;
+      if (p?.floating) x.spread = +(rate - shortIndexOf(s.econ)).toFixed(2); else delete x.spread;
       x.status = "current";
+      // AND AN OWNER THAT LEVERS RE-LEVERS AT RENEWAL (step 8 8.13): the
+      // firms' rule (step 6.13) on the holder's own kind of money.
+      if (full && regular) cashOutAtRenewal(s, parcels, x);
       return;
     }
     // A desk extends paper whose building still pays its coupon rather than
@@ -626,8 +832,18 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
       // cash-limited bid), these asked 42-45% under the deed's own appraisal
       // in a street that had spent its cash (invariants seed 4000, m6-m27).
       const heard = forcedSaleAsk(s, parcels, rec, x.bbl, x.value);
-      if (heard * 0.97 > x.balance) {
-        s.listings.push({ bbl: x.bbl, ask: Math.round(heard / 1000) * 1000, listedM: s.month, expiresM: s.month + NOTICE_M + FORECLOSE_M, distress: true });
+      // what the sale nets after the seller's costs (rivals.ts streetSaleCost, the
+      // same every seller on the street pays) clears the note: it was 0.97 [step 8 8.13]
+      if (heard - streetSaleCost(heard, s) > x.balance) {
+        // not under what the court would leave it (holderFloor.ts defaultFloor)
+        // (a lot earns nothing over the court's calendar: courtRecovery reads no income for land; step 5 P1)
+        const building = rec.class !== "land" && rec.bldgArea > 0;
+        const reserve = Math.round(defaultFloor(s, x, rec, x.value, building ? dealView(s, rec, x.bbl, x.value)?.noiPre : undefined) / 1000) * 1000;
+        const ask = Math.round(heard / 1000) * 1000;
+        s.listings.push({
+          bbl: x.bbl, ask: Math.max(ask, reserve), listedM: s.month, expiresM: s.month + NOTICE_M + FORECLOSE_M, distress: true,
+          reserve,
+        });
       }
     }
   }
@@ -636,11 +852,195 @@ function rollBalloon(s: GameState, x: StreetLoan, parcels: ParcelTable) {
 }
 
 /**
+ * A HOLDER TAKES CASH OUT AT RENEWAL (step 8 8.13) by the rule the firms
+ * renew under (rivals.ts, step 6.13): the new note is sized on today's value
+ * up to its kind of money's leverage target (holderLife.ts holderMind
+ * ltvTarget_h), never over what the desk writes, and only when it pays [D]:
+ *  - POSITIVE LEVERAGE: the coupon is under the building's yield (NOI over
+ *    value) [S: Geltner & Miller, Commercial Real Estate Analysis and
+ *    Investments, ch. 13];
+ *  - THE SPREAD OVER THE TERM COVERS THE TABLE: points, the renewal fee, a
+ *    floater's cap (rivalDebt.ts streetLoanCost);
+ *  - THE DESK HAS ROOM (deskHasRoom).
+ * Never for an estate in administration: an executor raises money to pay
+ * the estate's bills (the Graegin rung, holderBorrow), not to distribute.
+ * It replaced RELEVERS and a hashed advance (ownership.ts holderRefiAdvance).
+ */
+function cashOutAtRenewal(s: GameState, parcels: ParcelTable, x: StreetLoan): void {
+  if (x.klass === "land" || !(x.value > 0) || x.share !== undefined) return;
+  const h = holderOf(s, parcels, x.bbl);
+  if (!h || h.id !== x.holderId || h.kind === "lender" || estateDeathM(s, h) !== undefined) return;
+  const aim = holderMind(s, h).ltvTarget;
+  const q = deskQuotes(s, x.value, x.noiYr, { klass: x.klass }).find((c) => c.lender === x.lender && c.product === x.product);
+  if (!q) return;
+  const take = Math.round(Math.min(aim * x.value, q.principal) - x.balance);
+  if (!(take > 0)) return;
+  const termY = Math.max(0, x.maturityM - s.month) / 12;
+  const spread = x.noiYr / x.value - x.ratePct / 100;
+  const cost = streetLoanCost({ product: x.product } as CityLoan, take, x.balance + take);
+  if (!(spread > 0) || spread * take * termY <= cost) return;
+  if (!deskHasRoom(s, x.lender, x.holderId, x.balance + take, new Map(), x.balance)) return;
+  const cash = (s.holderCash ??= {});
+  const k = `holder:${x.holderId}`;
+  x.balance += take;
+  cash[x.holderId] = Math.round((cash[x.holderId] ?? 0) + take - cost);
+  mleg(s, k, "cash", take, "draw", `bank:${x.lender}`);
+  mleg(s, k, "cash", -cost, "loanFee", `bank:${x.lender}`);
+  loanBookTouched();
+}
+
+/**
+ * A HOLDER BORROWS AGAINST ITS BOOK FOR A DATED NEED (step 8 8.13): an
+ * estate's tax and commission (the Graegin rung, design D9/D13), heirs' or
+ * survivors' buyouts. Deed by deed, biggest first, it re-papers a building's
+ * note at the cheapest desk that will write more and has the room for it, up
+ * to `ltvCap` of the building's value, and only at a coupon under `maxRatePct`
+ * (the holder's own required return: money dearer than what keeping the
+ * building earns it is better raised by selling) [D]. The old note is paid
+ * off from the new one; the increase and the table's cost (points, the
+ * renewal fee: streetLoanCost) go through the holder's account. A note in
+ * default or past its balloon is nobody's collateral. Returns what it raised,
+ * net of the table, and the dearest coupon it paid.
+ */
+export function holderBorrow(
+  s: GameState, parcels: ParcelTable, holderId: string, bbls: string[], want: number, maxRatePct: number, ltvCap: number,
+): { raised: number; ratePct: number } {
+  const L = (s.streetLoans ??= {});
+  const cash = (s.holderCash ??= {});
+  const h = register(s, parcels).find((c) => c.id === holderId);
+  if (!h || !(want > 0)) return { raised: 0, ratePct: 0 };
+  const k = `holder:${holderId}`;
+  const extra = new Map<string, number>();
+  const deeds = bbls.map((bbl) => {
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) return null;
+    const grade = gradeOf(s, rec);
+    const v = s.streetDeedValue?.[bbl] ?? assetValue(rec, s.econ, grade);
+    return { bbl, v, noi: noiAfterTaxYr(rec, s.econ, grade, v), klass: rec.class, condition: grade };
+  }).filter((d): d is NonNullable<typeof d> => !!d && d.v > 0).sort((a, b) => b.v - a.v);
+  let raised = 0, rate = 0;
+  for (const d of deeds) {
+    if (raised >= want) break;
+    const x = L[d.bbl];
+    if (x && (x.status === "default" || x.balloonM !== undefined || x.holderId !== holderId || x.share !== undefined)) continue;
+    const bal = x?.balance ?? 0;
+    const qs = deskQuotes(s, d.v, d.noi, { klass: d.klass, condition: d.condition }).filter((q) => q.ratePct < maxRatePct);
+    for (const q of qs) {
+      const head = Math.min(q.principal, ltvCap * d.v) - bal;
+      if (!(head > 0)) continue;
+      const cost0 = streetLoanCost({ product: q.product } as CityLoan, 1, 0);
+      const add = Math.round(Math.min(head, (want - raised) / Math.max(0.5, 1 - cost0)));
+      if (!(add > 0)) continue;
+      if (!deskHasRoom(s, q.lender, holderId, bal + add, extra, x && x.lender === q.lender ? bal : 0)) continue;
+      // the old note paid off inside its window pays its penalty (8.14)
+      const pen = x ? streetPrepayPenalty(x, s.month, s.econ) : 0;
+      const cost = streetLoanCost({ product: q.product } as CityLoan, add, bal) + pen;
+      if (!(add > cost)) continue;
+      const p = productById(q.product);
+      if (x && pen > 0) mleg(s, k, "cash", -pen, "prepayPenalty", `bank:${x.lender}`);
+      if (x) {
+        if (x.lender !== q.lender) {
+          // the new desk pays the old one off at the table
+          mleg(s, k, "cash", bal, "draw", `bank:${q.lender}`);
+          mleg(s, k, "cash", -bal, "repay", `bank:${x.lender}`);
+        }
+        x.lender = q.lender; x.product = q.product; x.ratePct = q.ratePct;
+        x.originM = s.month; x.maturityM = s.month + q.termM; x.extensions = 0;
+        x.balance = bal + add;
+        if (p?.floating) x.spread = +(q.ratePct - shortIndexOf(s.econ)).toFixed(2); else delete x.spread;
+        x.status = "current";
+      } else {
+        const loan: StreetLoan = {
+          bbl: d.bbl, lender: q.lender, holderId, holder: h.name, balance: add,
+          ratePct: q.ratePct, product: q.product, originM: s.month, maturityM: s.month + q.termM,
+          klass: d.klass, status: "current", arrearsMs: 0, noiYr: Math.round(d.noi), value: Math.round(d.v),
+        };
+        if (p?.floating) loan.spread = +(q.ratePct - shortIndexOf(s.econ)).toFixed(2);
+        L[d.bbl] = loan;
+      }
+      extra.set(q.lender, (extra.get(q.lender) ?? 0) + add);
+      cash[holderId] = Math.round((cash[holderId] ?? 0) + add - cost);
+      mleg(s, k, "cash", add, "draw", `bank:${q.lender}`);
+      mleg(s, k, "cash", -(cost - pen), "loanFee", `bank:${q.lender}`);
+      raised += add - cost;
+      rate = Math.max(rate, q.ratePct);
+      break;
+    }
+  }
+  if (raised > 0) loanBookTouched();
+  return { raised: Math.round(raised), ratePct: rate };
+}
+
+/**
+ * THE MATURITY WINDOW (step 8 8.13, design D13). REFI_LEAD_M (12) months
+ * before a balloon its owner works on the refinancing [S~: practitioners
+ * plan a refinancing 12-18 months out]. Once per note term, the holder reads
+ * its takeout at today's terms (the most any desk with room would write,
+ * deskQuotes) against what it owes. A gap its account can fund by the
+ * balloon (its cash now and what its book clears after debt service until
+ * then) is an ordinary review of the deed — the review lists it iff the
+ * street pays its floor. A gap it cannot fund leaves it the outcome of a
+ * default: it sells ahead of the balloon ("duress", reason "maturity") rather
+ * than hand the building to the court. Returns both sets; the note is marked
+ * (leadM) so the window opens once a term.
+ */
+export function maturityReviews(s: GameState, parcels: ParcelTable): { review: Set<string>; duress: StreetLoan[] } {
+  const out = { review: new Set<string>(), duress: [] as StreetLoan[] };
+  const L = s.streetLoans;
+  if (!L) return out;
+  let svc: Map<string, number> | null = null;
+  let deedsOf: Map<string, string[]> | null = null;
+  const none = new Map<string, number>();
+  for (const bbl of Object.keys(L)) {
+    const x = L[bbl];
+    if (!x) continue;
+    const left = x.maturityM - s.month;
+    if (left <= 0 || left > REFI_LEAD_M || x.status === "default" || x.balloonM !== undefined) continue;
+    if (x.leadM !== undefined && x.leadM >= x.originM) continue;
+    x.leadM = s.month;
+    if (s.listings.some((l) => l.bbl === bbl) || s.holdings[bbl]) continue;
+    const takeout = deskQuotes(s, x.value, x.noiYr, { klass: x.klass })
+      .filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0))
+      .reduce((a, q) => Math.max(a, q.principal), 0);
+    const gap = Math.round(x.balance - takeout);
+    if (gap <= 0) { delete x.gap; out.review.add(bbl); continue; }
+    // the reserve keeps the gap from now to the balloon (holderLife.ts datedNeeds)
+    x.gap = gap;
+    if (!svc) {
+      svc = new Map();
+      for (const k in L) { const d = streetDebtService(s, L[k]); svc.set(L[k].holderId, (svc.get(L[k].holderId) ?? 0) + d.interest + d.amort); }
+    }
+    const net = (s.holderCfads?.[x.holderId]?.cfads ?? 0) / 12 - (svc.get(x.holderId) ?? 0);
+    let fund = Math.max(0, s.holderCash?.[x.holderId] ?? 0) + left * Math.max(0, net);
+    if (fund < gap) {
+      // THE LADDER'S NEXT RUNG: borrowing against its other buildings, at a
+      // coupon under its own required return (holderBorrow) and to its own
+      // kind of money's leverage target.
+      const h = register(s, parcels).find((c) => c.id === x.holderId);
+      if (h && h.kind !== "lender" && estateDeathM(s, h) === undefined) {
+        if (!deedsOf) {
+          deedsOf = new Map();
+          for (const b in s.streetDeedHolder ?? {}) {
+            const id = s.streetDeedHolder![b];
+            const a = deedsOf.get(id); if (a) a.push(b); else deedsOf.set(id, [b]);
+          }
+        }
+        const hm = holderMind(s, h);
+        const others = (deedsOf.get(h.id) ?? []).filter((b) => b !== bbl && !s.holdings[b]);
+        fund += holderBorrow(s, parcels, h.id, others, gap - fund, s.econ.indexRate + hm.premiumPp, hm.ltvTarget).raised;
+      }
+    }
+    if (fund >= gap) out.review.add(bbl); else out.duress.push(x);
+  }
+  return out;
+}
+
+/**
  * One month of the private owners' mortgages. Runs before the desks close
  * their books (tickLenders), so the statement counts this month's payments.
  */
 /** Pay off the private owners' notes on lots folded into a site this month (see tickStreetLoans). */
-export function retireFoldedLoans(s: GameState): void {
+export function retireFoldedLoans(s: GameState, parcels: ParcelTable): void {
   if (!s.streetLoans || !s.merged) return;
   for (const bbl of Object.keys(s.streetLoans)) {
     if (!s.merged[bbl]) continue;
@@ -649,7 +1049,7 @@ export function retireFoldedLoans(s: GameState): void {
     // it; the builder's land cost (dev.ts assembledLandBasis) is not booked
     // as a payment to anybody, so the buyer is one the record does not name
     const id = s.streetDeedHolder?.[bbl];
-    if (id !== undefined) ownerCloses(s, id, x, bbl, s.streetDeedValue?.[bbl] ?? x.value, "x:assembly");
+    if (id !== undefined) ownerCloses(s, parcels, id, x, bbl, s.streetDeedValue?.[bbl] ?? x.value, "x:assembly");
     else retire(s, x, x.value);
   }
 }
@@ -666,7 +1066,7 @@ export function tickStreetLoans(s: GameState, parcels: ParcelTable) {
   // $0 (deepplay seed 7919, month 31: "$1.28M owed, listed at $0").
   // Monthly, not with the quarterly read, so no payment falls due on it, and
   // again at the month's close (sim.ts) for a lot folded after this tick ran.
-  retireFoldedLoans(s);
+  retireFoldedLoans(s, parcels);
   if (!s.streetLoans || s.month % 3 === 0) readHolders(s, parcels);
   payMonth(s, parcels);
 }

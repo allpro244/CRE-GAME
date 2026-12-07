@@ -5,10 +5,10 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { resolveRec, concentration, industryConcentration, netWorth, buildTier } from "./value";
 import { commercialShare } from "./mix";
-import type { Condition, Econ, GameState, Holding, Loan } from "./types";
-import { logBooks, logPrincipal, monthLabel, cloneState } from "./types";
+import type { Condition, CreditRecord, Econ, GameState, Holding, Loan, LoanCompete, StreetLoan } from "./types";
+import { logBooks, logPrincipal, monthLabel, cloneState, memoCheck } from "./types";
 import { openWorkout, balloonCure } from "./workout";
-import { lenderAppetite, PRIOR_EL, deskPxOf } from "./lenders";
+import { lenderAppetite, PRIOR_EL, deskPxOf, parentOf } from "./lenders";
 import {
   ownedHoldingNoiYrFromRec, ownedHoldingValue, ownedContractNoiYr,
   ownedHoldingValueFromRec, proFormaNOIYr, capRateFor,
@@ -21,7 +21,7 @@ import { fundCashNeed, fundableNow, coverCashShortfall, sweepLocIdleCash, spenda
 import { sizeAreaScale } from "./cityscale";
 import { money } from "./money";
 import { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn } from "./amortize";
-import { appetiteAdvance, bankRatePct, costFloor, liveSpread, lossClassOf } from "./pricing";
+import { appetiteAdvance, bankRatePct, costFloor, economicCost, liveSpread, lossClassOf } from "./pricing";
 import { CONSTRUCTION_LENDER } from "./types";
 export { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn };
 import { releaseCost, FACILITY_MIN_ASSETS } from "./facility";
@@ -471,53 +471,153 @@ export function windowOpen(s: GameState, p: LoanProduct): boolean {
 
 // ------------------------------------------------------- lender relationships
 /**
- * A name they trust is worth basis points. Quiet, performing paper builds the
- * file; a closed loan opens it; a tripped covenant sours the coffee.
+ * THE FILE AT EACH DESK: a score by desk, 0-100, that quiet performing paper
+ * builds and a tripped covenant or a notice sours. A desk that has never seen
+ * the borrower reads 20. It no longer prices the coupon (competitor rebuild
+ * step 9.08b: the record below does, for every borrower); it still earns the
+ * advance (`relAdvance`), the hometown bank's slack in a crunch, and the
+ * desk's patience with an extension (`deskWillExtend`).
  *
- * WHAT IT IS WORTH DEPENDS ON WHO IS LENDING, and the spread between them is
- * the point. A commercial bank IS a relationship business — the whole reason
- * to keep deposits and a line with one desk is that the fourth loan prices
- * better than the first — so a great file there is worth a full forty basis
- * points. A life company is pricing off its own liabilities and its allocation
- * committee cares more about the asset than the sponsor, so the same file is
- * worth about thirty. A debt fund prices risk rather than friendship, and a
- * known sponsor gets twenty-five and no more. A conduit gives nothing at all:
- * the loan is going into a bond and the bond has never met you.
- *
- * And it is EARNED, not accrued. The curve is convex, so the first twenty
- * points of file barely move the quote and the last twenty move it a lot — a
- * borrower who has closed twice is not a relationship, and a borrower who has
- * closed eleven times and never missed a payment is.
- *
- * [K: judgement, no source found — the caps by desk are set by eye; the
- * relationship-lending literature measures a discount, not these shares.]
+ * ONE FILE, WHOEVER THE BORROWER (step 9.08a). The player's lives on
+ * `s.lenderRel`, a firm's on `r.lenderRel` (rivalDebt.ts rivalRelOf); both
+ * are read and moved by the functions below.
  */
-const REL_MAX: Record<string, number> = { bank: 0.40, life: 0.30, fund: 0.25, conduit: 0 };
-export function lenderRelOf(s: GameState, lender: string): number {
-  return s.lenderRel?.[lender] ?? 20;
+export function relOn(file: Record<string, number> | undefined, lender: string): number {
+  return file?.[lender] ?? 20;
 }
-export function relDiscount(s: GameState, p: LoanProduct): number {
-  if (p.window || p.id === "cordage" || p.id === "mezz") return 0;
-  return relCurve(s, p.lender);
+export function lenderRelOf(s: GameState, lender: string): number {
+  return relOn(s.lenderRel, lender);
+}
+
+// ------------------------------------------------- the borrower's credit record
+/**
+ * THE RECORD PRICES THE NAME (competitor rebuild step 9.08b; BANKING.md §5).
+ * A desk's sheet already carries the expected loss of its average borrower
+ * (lenders.ts deskPricing, `el`). What a borrower's name adds or takes off is
+ * the expected loss of THIS borrower against that average — the standard
+ * expected-loss price, a year's default probability times the loss given
+ * default (Basel II, BCBS 2006, the IRB expected loss: EL = PD × LGD) [S]:
+ *
+ *   adj  = (PD_b − PD̄) · LGD̂ / T̄          points a year, + is wider
+ *   PD_b = (d_b + 2·PD̄) / (n_b + 2)        the borrower's loans that defaulted,
+ *                                           shrunk to the book by two
+ *                                           pseudo-loans at its rate (Laplace) [D]
+ *
+ *  - PD̄ is the town's book: loans that defaulted over loans closed, every
+ *    named borrower's (the player's, the firms', the private owners'), so the
+ *    sheet's average borrower is the book's [D];
+ *  - LGD̂ is the book's realised loss given default: what the desks charged
+ *    off over what was owed when the defaults were resolved, the cures at no
+ *    loss (Basel's workout LGD), shrunk the same way to LGD_PRIOR [D];
+ *  - T̄ is the book's average term at closing, years: a loan's default
+ *    probability is over its life, the coupon is a year's [D].
+ *
+ * A stranger (no loans) pays the sheet; a long clean record earns up to the
+ * book's own expected loss a year back (n·PD̄/(n+2) → PD̄); a default prices
+ * as the loss it was. It replaces the relationship curve (REL_MAX, a cap by
+ * desk kind set by eye [K]): a name is priced for the losses it brings, the
+ * same at every desk, because every desk reads the same disclosures — the
+ * sponsor's schedule of past defaults, deeds in lieu and foreclosures that
+ * every commercial loan application asks for.
+ */
+/**
+ * The loss given default the book is shrunk to before it has resolved any:
+ * the Foundation IRB's minimum LGD for an exposure secured by commercial real
+ * estate, 35% (Basel II, BCBS 2006, ¶295; 20% after the 2017 revision) [S].
+ */
+export const LGD_PRIOR = 0.35;
+/** Laplace's two pseudo-observations at the prior (the rule of succession) [D]. */
+const PSEUDO = 2;
+/**
+ * WHAT COUNTS AS A DEFAULT: ninety days past due on a payment the loan owes
+ * (a coupon, or the balloon), or a loan the desk resolves at a loss — a deed
+ * handed back, a foreclosure, a short sale, a discounted payoff — whatever
+ * came first (Basel II ¶452-453: 90 days past due, or "unlikely to pay",
+ * which includes a sale of the credit at a material loss) [S]. A tripped
+ * covenant with the payments current is not one.
+ */
+export const DEFAULT_DPD_M = 3;
+export function creditBookOf(s: GameState): NonNullable<GameState["creditBook"]> {
+  return (s.creditBook ??= { loans: 0, termM: 0, defaults: 0, resolved: 0, ead: 0, loss: 0 });
+}
+/** A loan closed: on the borrower's record (made if absent; none for a borrower nobody prices) and the town's. */
+export function noteLoanClosed(s: GameState, rec: CreditRecord | undefined, termM: number): CreditRecord {
+  const r = rec ?? { loans: 0, defaults: 0 };
+  r.loans += 1;
+  const b = creditBookOf(s);
+  b.loans += 1;
+  b.termM += Math.max(1, termM);
+  return r;
+}
+/** A loan defaulted (once until it cures): the loan's flag, the borrower's record and the town's. */
+export function noteLoanDefault(s: GameState, rec: CreditRecord | undefined, loan: { dflt?: true }): CreditRecord | undefined {
+  if (loan.dflt) return rec;
+  loan.dflt = true;
+  const r = rec ?? { loans: 0, defaults: 0 };
+  r.defaults += 1;
+  creditBookOf(s).defaults += 1;
+  return r;
 }
 /**
- * THE FILE, IN BASIS POINTS, at a named desk — the convex curve above, for any
- * paper that desk writes. The construction desks used to run their own linear
- * version (half a basis point per point of file, to 40bp at any kind of desk),
- * so the same relationship was worth a different amount on the land loan, the
- * construction loan and the takeout from the same bank.
+ * A default resolved: what was owed (the desk's share of it) and what the
+ * desk lost on it. A cure resolves at no loss and clears the loan's flag, so
+ * a loan that defaults again counts again; a loan resolved at a loss that
+ * had not yet counted as a default counts now.
  */
-export function relCurve(s: GameState, lender: string): number {
-  const kind = s.lenders?.find((l) => l.name === lender)?.kind ?? "bank";
-  const max = REL_MAX[kind] ?? 0.30;
-  if (max <= 0) return 0;
-  const t = Math.max(0, Math.min(1, (lenderRelOf(s, lender) - 20) / 80));
-  return +(max * Math.pow(t, 1.35)).toFixed(4);
+export function noteResolved(s: GameState, rec: CreditRecord | undefined, loan: { dflt?: true }, ead: number, loss: number, cure = false): CreditRecord | undefined {
+  let r = rec;
+  if (!cure) r = noteLoanDefault(s, rec, loan);
+  else if (!loan.dflt) return rec;
+  else delete loan.dflt;
+  if (!(ead > 0)) return r;
+  const b = creditBookOf(s);
+  b.resolved += 1;
+  b.ead += ead;
+  b.loss += Math.max(0, Math.min(ead, loss));
+  return r;
+}
+/** The book's realised loss given default, shrunk to LGD_PRIOR by two pseudo-defaults of its average size. */
+export function bookLgd(s: GameState): number {
+  const b = s.creditBook;
+  if (!b || !(b.resolved > 0) || !(b.ead > 0)) return LGD_PRIOR;
+  const avg = b.ead / b.resolved;
+  return (b.loss + PSEUDO * LGD_PRIOR * avg) / (b.ead + PSEUDO * avg);
+}
+/** The record's price, points a year: + is wider than the sheet, − inside it. */
+export function recordSpread(s: GameState, rec: CreditRecord | undefined): number {
+  const b = s.creditBook;
+  if (!rec || !(rec.loans > 0) || !b || !(b.loans > 0)) return 0;
+  const pdBar = b.defaults / b.loans;
+  const pd = (rec.defaults + PSEUDO * pdBar) / (rec.loans + PSEUDO);
+  const T = b.termM / b.loans / 12;
+  return +(100 * (pd - pdBar) * bookLgd(s) / Math.max(1 / 12, T)).toFixed(4);
+}
+/** The same, as a discount (points off the sheet; negative is a surcharge) — the player's by default. */
+export function creditDiscount(s: GameState, rec: CreditRecord | undefined = s.creditRec): number {
+  const v = recordSpread(s, rec);
+  return v === 0 ? 0 : -v;
+}
+export function relDiscount(s: GameState, p: LoanProduct): number {
+  return relDiscountAt(s, p, s.creditRec);
+}
+/**
+ * The record's discount on one sheet, for a borrower whose record is `rec`:
+ * nothing on window paper, the private sheet or mezz (which price the deal,
+ * not the name).
+ */
+export function relDiscountAt(s: GameState, p: LoanProduct, rec: CreditRecord | undefined): number {
+  if (p.window || p.id === "cordage" || p.id === "mezz") return 0;
+  return creditDiscount(s, rec);
 }
 export function bumpLenderRel(s: GameState, lender: string | undefined, amt: number) {
   if (!lender) return;
-  if (!s.lenderRel) s.lenderRel = {};
-  s.lenderRel[lender] = Math.max(0, Math.min(100, (s.lenderRel[lender] ?? 20) + amt));
+  s.lenderRel = bumpFile(s.lenderRel, lender, amt);
+}
+/** Move one borrower's file at one desk, inside 0-100; returns the file (made if absent). */
+export function bumpFile(file: Record<string, number> | undefined, lender: string, amt: number): Record<string, number> {
+  const f = file ?? {};
+  f[lender] = Math.max(0, Math.min(100, relOn(f, lender) + amt));
+  return f;
 }
 
 /**
@@ -588,7 +688,13 @@ export const LEGAL_LENDING_LIMIT = 0.15;
  * on the whole bank, ~245%. (Losses still fall on the CRE desk's capital.)
  */
 export const BANK_CRE_SHARE = 0.27;
-export function nameLimit(l: { kind?: string; book: number; capital: number }, book = l.book): number {
+export function nameLimit(l: { name?: string; kind?: string; book: number; capital: number }, book = l.book): number {
+  // A NATIONAL DESK'S LIMIT IS ITS PARENT'S (parentOf, 2026-12-05): the legal
+  // limit is 15% of the whole national bank's capital, and a CMBS pool's
+  // largest loans run to a tenth of a $1B pool — both far past any one
+  // borrower in this town. What binds such a desk here is the capital its
+  // parent allocates (lenders.ts), not its slice.
+  if (l.name && parentOf(l.name)) return Infinity;
   if (l.kind === "bank") return LEGAL_LENDING_LIMIT * Math.max(0, l.capital) / BANK_CRE_SHARE;
   return Math.max(0, book) * singleNameCap(l.kind);
 }
@@ -819,12 +925,10 @@ export function standardsWord(st: number): string {
 const REPAIRS_HOLDBACK = 0.03;
 
 /**
- * A FILE EARNS ADVANCE AS WELL AS SPREAD. Years of quiet, performing paper
- * with one desk are worth up to four points of proceeds there and nothing
- * anywhere else — the same relationship curve that earns the coupon discount
- * (`relDiscount`), on the same desks: not the conduit, which sells the loan
- * and has no memory, and not the debt fund, which prices you and does not
- * befriend you.
+ * A FILE EARNS ADVANCE. Years of quiet, performing paper with one desk are
+ * worth up to four points of proceeds there and nothing anywhere else, on a
+ * convex curve of the file. (The coupon is the record's price, the same at
+ * every desk: `relDiscount`, step 9.08b.)
  */
 export function relAdvance(s: GameState, p: LoanProduct): number {
   if (p.window || p.id === "cordage" || p.id === "mezz") return 0;
@@ -1055,9 +1159,9 @@ export function balloonLeft(p: LoanProduct, ratePct: number): number {
  * written on: pricing.ts liveSpread with the loan's own expected loss. `ltv`
  * defaults to what the desk would advance on the class today.
  */
-export function productSpread(s: GameState, product: LoanProduct, opts: { ltv?: number; klass?: string; ease?: number; attach?: number } = {}): number {
+export function productSpread(s: GameState, product: LoanProduct, opts: { ltv?: number; klass?: string; attach?: number } = {}): number {
   const ltv = opts.ltv ?? statedLtv(s, product, opts.klass, undefined, true).ltv;
-  return liveSpread(deskPxOf(s, product.lender), lossClassOf(product), opts.ease ?? 1, loanEl(s, product, ltv, opts.klass, opts.attach));
+  return liveSpread(deskPxOf(s, product.lender), lossClassOf(product), loanEl(s, product, ltv, opts.klass, opts.attach));
 }
 
 /**
@@ -1083,9 +1187,10 @@ export function productSpread(s: GameState, product: LoanProduct, opts: { ltv?: 
  * funding + this loan's loss + running cost + capital + rationing + the
  * competitive margin), so the limit is the marginal loan: the advance at
  * which this loan's priced loss uses up all the room the desk's going price
- * leaves over its full cost — its book's loss allowance plus its competitive
- * margin (px.el + px.chase). Past it the desk would be lending below the
- * return its own capital asks. Priced loss is the model's loss scaled by the
+ * leaves over its full cost — its book's loss allowance (px.el; the sheet
+ * carries no competitive margin since BANKING_COMPETITION_PLAN.md step 6).
+ * Past it the desk would be lending below the return its own capital asks.
+ * Priced loss is the model's loss scaled by the
  * desk's own experience against the industry's (exp, as loanEl prices it), so
  * a desk that has just written off a year of loans believes the model less
  * kindly and pulls in; a desk short of capital pulls in by its appetite.
@@ -1134,7 +1239,7 @@ export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, 
   const refEl = attach > 0 && policy > attach
     ? (lossOver(policy, product, refV, ref.kOverY, ref.left) - lossOver(attach, product, refV, ref.kOverY, ref.left)) / ((policy - attach) * T)
     : lossOver(policy, product, refV, ref.kOverY, ref.left) / (policy * T);
-  const budget = ((refEl + Math.max(0, px.chase) / 100) / exp) * appetite;
+  const budget = (refEl / exp) * appetite;
   const key = `${product.termM}|${attach}|${budget}|${v.sigma}|${v.mu}|${kOverY}|${left}`;
   const hit = deskAdvanceMemo.get(key);
   if (hit !== undefined) return hit;
@@ -1182,6 +1287,10 @@ export function statedLtv(
   return { ltv: +ltv.toFixed(4), why, solved: true };
 }
 
+/** The desks the street walks for a building with income; a site goes to the land loan alone (streetRefiProceeds, streetInputs). */
+const INCOME_DESKS = ["savings", "harbor", "cordage"];
+const LAND_DESKS = ["land"];
+
 /**
  * WHAT THE MARKET WILL REFINANCE FOR A BORROWER WHO IS NOT YOU.
  *
@@ -1216,7 +1325,7 @@ export function streetRefiProceeds(
   // street used to call quote() without it, so a lease-up sized to nearly
   // nothing on in-place income while the player could finance the plan — an
   // asymmetry in the player's favour that nobody asked for.
-  const desks = noiYr > 0 ? (only ?? ["savings", "harbor", "cordage"]) : ["land"];
+  const desks = noiYr > 0 ? (only ?? INCOME_DESKS) : LAND_DESKS;
   let town: string | undefined;
   for (const p of desks.map(productById)) {
     if (!windowOpen(s, p)) continue;
@@ -1265,13 +1374,45 @@ function streetTownKey(s: GameState): string {
 function streetQuote(s: GameState, p: LoanProduct, value: number, noiYr: number, stab: StabView | undefined, town: string): Quote {
   const px = deskPxOf(s, p.lender);
   const land = lossClassOf(p) === "land" ? deskRiskView(s, "land") : undefined;
-  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.pull}|${px.chase}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
+  const key = `${p.id}|${value}|${noiYr}|${stab ? `${stab.noiYr}|${stab.value}` : "-"}|${lenderAppetite(s, p.lender)}|${land ? `${land.sigma}|${land.mu}` : "-"}|${town}|${px.fund}|${px.opex}|${px.el.income}|${px.el.land}|${px.el.junior}|${px.cap.income}|${px.cap.land}|${px.cap.junior}`;
+  // the harness's check works the quote out again too, and leaves the memo as the game left it (types.ts memoCheck)
+  if (memoCheck.fresh) return quote(s, p, value, noiYr, undefined, true, stab);
   const hit = streetQuoteMemo.get(key);
   if (hit) return hit;
   const q = quote(s, p, value, noiYr, undefined, true, stab);
   if (streetQuoteMemo.size > 20_000) streetQuoteMemo.clear();
   streetQuoteMemo.set(key, q);
   return q;
+}
+
+/**
+ * WHAT `streetRefiProceeds` READS OFF THE STATE, BY VALUE (competitor rebuild
+ * step 6.01): for each desk it can walk — the three income desks and the land
+ * loan — whether its window is open and the numbers its quote reads (the
+ * streetQuote key above: the desk's appetite and price parts, the land view
+ * for the land loan), then the town's (streetTownKey's). Pushed onto `out`
+ * for a memo of a street read (rivals.ts lineRoom), which is exact when its
+ * key also holds the call's own numbers (value, income, covenant) and no
+ * `stab` or `only`. Numbers, not a string: building the string is most of
+ * what the memo saves. Not the hold size (holdMaxOf: the town's area and
+ * prices): quote skips it for the street.
+ */
+const STREET_DESKS = INCOME_DESKS.concat(LAND_DESKS).map(productById);
+export function streetInputs(s: GameState, out: unknown[]): void {
+  for (const p of STREET_DESKS) {
+    const open = windowOpen(s, p);
+    out.push(open);
+    if (!open) continue;
+    const px = deskPxOf(s, p.lender);
+    out.push(lenderAppetite(s, p.lender), px.fund, px.opex,
+      px.el.income, px.el.land, px.el.junior, px.cap.income, px.cap.land, px.cap.junior);
+    if (lossClassOf(p) === "land") { const v = deskRiskView(s, "land"); out.push(v.sigma, v.mu); }
+  }
+  const e = s.econ;
+  const caps = (e.capRate ?? CAP_BASE) as Record<string, number>;
+  let capSum = 0, capN = 0;
+  for (const k in caps) { capSum += caps[k]; capN++; }
+  out.push(e.indexRate, shortIndexOf(e), e.nat?.inflExp, capSum, capN, e.nat?.creditNat, e.creditIdx, underwritingStandards(s), s.loanScale);
 }
 
 /**
@@ -1326,6 +1467,28 @@ export function prepayPenalty(loan: Loan, month: number, econ: Pick<Econ, "index
   const r = reinvest / 12;
   const annuity = r > 0 ? (1 - Math.pow(1 + r, -left)) / r : left;
   return Math.round(Math.max(loan.balance * YM_FLOOR, lostMo * annuity));
+}
+
+/**
+ * A PRIVATE HOLDER'S NOTE PAID OFF BEFORE ITS TIME (step 8 8.14): the
+ * penalty its product's terms charge (prepay kind and window from the
+ * product, counted from the note's origination), by the same law as the
+ * player's (prepayPenalty) [S: the product's terms]. A note the register's
+ * opening book seeded part-way into its term carries the window from its
+ * back-dated origination. The last three months before the balloon are
+ * open whatever the window [S~: a CMBS or life-company note's open period,
+ * the final three to six months of the term].
+ */
+const OPEN_BEFORE_MATURITY_M = 3;
+export function streetPrepayPenalty(
+  x: Pick<StreetLoan, "product" | "originM" | "maturityM" | "balance" | "ratePct" | "spread">, month: number, econ: Pick<Econ, "indexRate" | "shortIndex">,
+): number {
+  const p = productById(x.product);
+  if (!p || p.prepay === "open" || !(p.prepayM > 0) || !(x.balance > 0)) return 0;
+  return prepayPenalty({
+    prepay: p.prepay, prepayUntilM: Math.min(x.originM + p.prepayM, x.maturityM - OPEN_BEFORE_MATURITY_M), balance: x.balance, ratePct: x.ratePct,
+    floating: x.spread !== undefined || !!p.floating,
+  } as Loan, month, econ);
 }
 
 /** Balance + break cost to retire a mortgage today. */
@@ -1668,14 +1831,14 @@ export function quote(s: GameState, product: LoanProduct, price: number, noiYr: 
   // crunch a crunch rather than a slightly worse quote.
   const ci = s.econ.creditIdx ?? 1;
   const tight = Math.max(0, 1 - ci);
-  // Your name moves the price twice: the market-wide record (a foreclosure
-  // follows you everywhere) and the file at THIS desk — quiet, performing
-  // paper with one lender is worth up to 40bps with that lender and nothing
-  // anywhere else, which is why real borrowers go back to the same banks.
+  // Your name moves the price twice: the marks on the sponsor's record (a
+  // foreclosure follows you everywhere, sponsor.ts) and the expected loss of
+  // your credit record against the book's (recordSpread, step 9.08b) — a
+  // long clean record is worth up to the book's own loss rate off the sheet,
+  // a default prices as the loss it was. The file at THIS desk earns advance
+  // (relAdvance) and the hometown bank's slack in a crunch, below.
   const st = street ? { advanceCut: 0, spreadAdd: 0 } : sponsorStanding(s);
   const rel = street ? 0 : relDiscount(s, product);
-  // the hometown bank cuts its friends slack in a crunch instead of cutting them off
-  const crunchEase = !street && product.id === "harbor" && lenderRelOf(s, product.lender) >= 55 ? 0.5 : 1;
   // THIS DESK'S OWN BALANCE SHEET, not the city's. A lender that has just
   // charged off a year of bad property loans rations everybody — including
   // the borrower who did nothing wrong — and a flush one stretches. Read it
@@ -1707,7 +1870,7 @@ export function quote(s: GameState, product: LoanProduct, price: number, noiYr: 
   const ownYield = onIncome(product) && worth > 0 && noiYr > 0 ? { yieldPct: 100 * noiYr / worth } : {};
   const sheet = statedLtv(s, product, klass, condition, street, 0, ownYield, over);
   // Priced on the loss at the advance it writes (loanEl).
-  const ratePct = bankRatePct(bench, productSpread(s, product, { ltv: sheet.ltv, klass, ease: crunchEase }), {
+  const ratePct = bankRatePct(bench, productSpread(s, product, { ltv: sheet.ltv, klass }), {
     standingAdd: st.spreadAdd, rel, dealAdd: qualityAdd - strongNameAt(sheet.ltv),
   });
   // The desk's appetite is in its own advance already (deskAdvance's budget).
@@ -1800,7 +1963,7 @@ export function quote(s: GameState, product: LoanProduct, price: number, noiYr: 
   // (two passes settle it to a few basis points), and the final coupon is
   // the one at the advance actually written.
   let sized = sizeRest(s, product, byLtv, worth, noiYr, ratePct, tight, product.bridge ? stab : undefined, klass, condition);
-  const priceAt = (ltv: number) => bankRatePct(bench, productSpread(s, product, { ltv, klass, ease: crunchEase }), {
+  const priceAt = (ltv: number) => bankRatePct(bench, productSpread(s, product, { ltv, klass }), {
     standingAdd: st.spreadAdd, rel, dealAdd: qualityAdd - strongNameAt(ltv),
   });
   for (let pass = 0; pass < 2 && price > 0; pass++) {
@@ -1969,6 +2132,145 @@ function sizeRest(s: GameState, product: LoanProduct, byLtv: number, price: numb
 export const STAB_LTV = 0.65;
 
 
+type Contest = { lender: string; product: string; ratePct: number; principal: number; room?: number };
+
+/** A quote's spread over its own benchmark: the ten-year for fixed paper, the short index for floating. */
+function spreadOf(s: GameState, q: { product: string; ratePct: number }): number {
+  const qp = productById(q.product);
+  return q.ratePct - (qp?.floating ? shortIndexOf(s.econ) : s.econ.indexRate);
+}
+
+/**
+ * THE BEST OTHER OFFER the borrower holds against the winner: the cheapest
+ * spread among desks other than the winner's that would write the amount and
+ * have room for this borrower (shopLoan's `writes`) — a cheaper desk that is
+ * full is not an offer the borrower could have taken. Infinity when no other
+ * desk would do the loan.
+ */
+function runnerUpSpread(s: GameState, won: { lender: string }, quotes: Contest[], amount: number): number {
+  let best = Infinity;
+  for (const q of quotes) {
+    if (q.lender !== won.lender && q.principal >= amount * 0.98 && !(q.room !== undefined && q.room < amount)) best = Math.min(best, spreadOf(s, q));
+  }
+  return best;
+}
+
+/**
+ * THE WINNER IS HELD TO THE RUNNER-UP (BANKING_COMPETITION_PLAN.md step 4).
+ * A borrower with two term sheets takes the cheaper one back to the favourite
+ * and asks it to match: the winning desk writes at the runner-up's spread less
+ * one quote tick (0.01 pt, the precision every coupon is quoted to,
+ * bankRatePct), never over its own quote and never under its own economic cost
+ * on this loan (funding + this loan's expected loss + running cost + capital ×
+ * hurdle, pricing.ts economicCost) — a desk does not lend below what the loan
+ * costs it. A loan no other desk would write pays the winner's own quote. The
+ * margin is then set deal by deal by the contest, not by a desk-wide dial.
+ */
+export function matchedRate(
+  s: GameState, won: { lender: string; product: string; ratePct: number },
+  quotes: Contest[], amount: number, value: number, klass?: string,
+): number {
+  const p = productById(won.product);
+  if (!p || !(amount > 0)) return won.ratePct;
+  const runner = runnerUpSpread(s, won, quotes, amount);
+  const mine = spreadOf(s, won);
+  if (!Number.isFinite(runner) || runner - 0.01 >= mine) return won.ratePct;
+  const el = value > 0 ? loanEl(s, p, Math.max(0.05, Math.min(1, amount / value)), klass) : undefined;
+  const cost = economicCost(deskPxOf(s, won.lender), lossClassOf(p), el);
+  const spr = Math.min(mine, Math.max(cost, runner - 0.01));
+  return +Math.max(0.05, won.ratePct - mine + spr).toFixed(2);
+}
+
+/**
+ * WHAT THE COMPETITION FOR ONE NEW LOAN LOOKED LIKE (BANKING_COMPETITION_PLAN.md
+ * step 2): the winning quote, the best quote from any OTHER desk that would
+ * write the same amount and has room for it, and the winner's own economic
+ * cost on the loan.
+ * Spreads, not coupons — each over the benchmark its paper is written on — so
+ * a floater beside a fixed loan does not read the yield curve as a margin.
+ * Recorded on `s.loanCompete` by segment; changes nothing.
+ */
+/**
+ * A NATIONAL DESK SHUT OUT FOR ROOM (lenders.ts parentOf): every desk with a
+ * parent behind it that quoted the whole loan under the winner's coupon and
+ * had no room for it is a call on that parent for the shortfall.
+ */
+export function noteShutOut(
+  s: GameState, won: { lender: string; ratePct: number },
+  quotes: { lender: string; ratePct: number; principal: number; room?: number }[], amount: number,
+): void {
+  for (const q of quotes) {
+    if (q.lender === won.lender || q.room === undefined || q.room >= amount) continue;
+    if (q.principal < amount * 0.98 || !(q.ratePct < won.ratePct) || !parentOf(q.lender)) continue;
+    const l = (s.lenders ?? []).find((x) => x.name === q.lender);
+    if (!l || l.failedM !== undefined) continue;
+    l.parentCall = (l.parentCall ?? 0) + Math.round(amount - Math.max(0, q.room));
+  }
+}
+
+export function noteCompetition(
+  s: GameState, won: { lender: string; product: string; ratePct: number },
+  quotes: { lender: string; product: string; ratePct: number; principal: number; room?: number }[],
+  amount: number, value: number, klass?: string,
+): void {
+  const p = productById(won.product);
+  if (!p || !(amount > 0)) return;
+  const sprOf = (q: { product: string; ratePct: number }) => spreadOf(s, q);
+  const cls = lossClassOf(p);
+  const mine = sprOf(won);
+  const best = runnerUpSpread(s, won, quotes, amount);
+  const el = value > 0 ? loanEl(s, p, Math.max(0.05, Math.min(1, amount / value)), klass) : undefined;
+  const margin = mine - economicCost(deskPxOf(s, won.lender), cls, el);
+  const book = (s.loanCompete ??= {});
+  const c: LoanCompete = (book[cls] ??= { n: 0, sole: 0, gapSum: 0, marginSum: 0 });
+  noteShutOut(s, won, quotes, amount);
+  c.n++;
+  c.marginSum = +(c.marginSum + margin).toFixed(4);
+  if (Number.isFinite(best)) c.gapSum = +(c.gapSum + (best - mine)).toFixed(4);
+  else c.sole++;
+}
+
+
+
+/**
+ * EVERY OTHER DESK'S OFFER TO YOU ON THIS BUILDING TODAY: the sheets open to
+ * you that lend on what it is (income paper on a building with income, the
+ * land desks on dirt), each quoted at your file as `quote` prices it for the
+ * player. Only what a different desk would write — the contest a closing is
+ * recorded against (noteCompetition).
+ */
+export function playerOffers(
+  s: GameState, chosen: LoanProduct, price: number, noiYr: number,
+  condition?: string, klass?: string, stab?: StabView, guarantor?: Guarantor, spec?: number, appraisal?: number,
+): { lender: string; product: string; ratePct: number; principal: number }[] {
+  const land = !(noiYr > 0);
+  const out: { lender: string; product: string; ratePct: number; principal: number }[] = [];
+  for (const p of PRODUCTS) {
+    if (p.lender === chosen.lender) continue;
+    if ((lossClassOf(p) === "land") !== land) continue;
+    if (!productOpen(s, p) || !windowOpen(s, p) || !conditionOk(p, condition, spec)) continue;
+    const q = quote(s, p, price, noiYr, klass, false, p.bridge ? stab : undefined, condition, guarantor, appraisal);
+    if (q.principal > 0) out.push({ lender: p.lender, product: p.id, ratePct: q.ratePct, principal: q.principal });
+  }
+  return out;
+}
+
+/**
+ * YOUR COUPON, MATCHED (BANKING_COMPETITION_PLAN.md step 4): the desk's sheet
+ * rate for this loan held to just under the best other desk's offer to you on
+ * the same building (matchedRate) — the term sheets a borrower circulates, the
+ * same rule the firms and the private owners close at. What the quote screens
+ * show and what `originate` signs; `sheetPct` is the desk's own ask.
+ */
+export function playerRate(
+  s: GameState, product: LoanProduct, sheetPct: number, amount: number, price: number, noiYr: number,
+  condition?: string, klass?: string, stab?: StabView, guarantor?: Guarantor, spec?: number, appraisal?: number,
+): { ratePct: number; sheetPct: number; offers: ReturnType<typeof playerOffers> } {
+  const offers = playerOffers(s, product, price, noiYr, condition, klass, stab, guarantor, spec, appraisal);
+  const ratePct = matchedRate(s, { lender: product.lender, product: product.id, ratePct: sheetPct }, offers, amount, price, klass);
+  return { ratePct, sheetPct, offers };
+}
+
 // `lev` scales the loan down from the lender's maximum — the player's dial.
 // Pass the same `stab` the quote screen used — without it, bridge paper sizes
 // on in-place income at close after showing a stabilised takeout on the card.
@@ -1985,6 +2287,9 @@ export function originate(
   const full = quote(s, product, price, noiYr, klass, false, stab, condition, guarantor, appraisal);
   const qd = { ...full, principal: Math.round(full.principal * Math.max(0, Math.min(1, lev))) };
   if (qd.principal < 100_000) return null;
+  // ...at the rate the other desks' offers hold it to (playerRate)
+  const matched = playerRate(s, product, full.ratePct, qd.principal, price, noiYr, condition, klass, stab, guarantor, spec, appraisal);
+  qd.ratePct = matched.ratePct;
   const pmt = scheduledPayment(qd.principal, qd.ratePct, product.ioM > 0, product.amortYears);
   // No lender writes floating paper without a cap in place at closing. The
   // premium is a real cost of choosing the cheaper coupon, and it comes out of
@@ -2028,7 +2333,12 @@ export function originate(
     originM: s.month,
     origValue: Math.round(price),   // what it appraised for the day the desk signed — the statement's "LTV then"
   };
+  // YOUR LOAN IS IN THE SAME CONTEST AS THE STREET'S (BANKING_COMPETITION_PLAN.md
+  // step 3): what every other desk would have written you today on the same
+  // building, at your file, recorded beside the firms' and the owners' loans.
+  noteCompetition(s, { lender: product.lender, product: product.id, ratePct: qd.ratePct }, matched.offers, qd.principal, price, klass);
   bumpLenderRel(s, product.lender, 2);   // a closed loan starts a file
+  s.creditRec = noteLoanClosed(s, s.creditRec, product.termM);   // ...and a line on the record (step 9.08b)
   return loanOut;
 }
 
@@ -2442,6 +2752,8 @@ export function tickLoan(
         + `${loanLender(loan)} files at three months, then notice and auction.`,
     });
   }
+  // ninety days past due is a default on the record, whatever file is open (step 9.08b)
+  if ((loan.arrearsMs ?? 0) >= DEFAULT_DPD_M) s.creditRec = noteLoanDefault(s, s.creditRec, loan);
   if ((loan.arrearsMs ?? 0) >= 3 && !s.workouts?.[h.bbl]) {
     openWorkout(s, h.bbl, "arrears", Math.round(loan.monthlyPmt * (loan.arrearsMs ?? 3)));
     s.news.unshift({
@@ -2653,6 +2965,7 @@ function serviceMezz(
     m.arrearsMs = 0;
   } else {
     m.arrearsMs = (m.arrearsMs ?? 0) + 1;
+    if ((m.arrearsMs ?? 0) >= DEFAULT_DPD_M) s.creditRec = noteLoanDefault(s, s.creditRec, m);
     if ((m.arrearsMs ?? 0) >= 3 && !s.workouts?.[h.bbl]) {
       openWorkout(s, h.bbl, "arrears", pmt * (m.arrearsMs ?? 3), true);
       s.news.unshift({
@@ -2795,6 +3108,7 @@ function placeMezzUncapped(
     origValue: Math.round(ownedHoldingValueFromRec(next, rec, h, parcels)),
   };
   bumpLenderRel(next, "Cordage Debt Partners", 2);
+  next.creditRec = noteLoanClosed(next, next.creditRec, q.termM);
   next.news.unshift({
     q: next.month, kind: "deal",
     text: `Mezz closed · ${rec.address} · Cordage · ${money(q.principal)} — `
@@ -2852,6 +3166,8 @@ export interface RefiQuote {
   label: string;
   blurb: string;
   ratePct: number;
+  /** The desk's own ask before the other desks' offers held it down (playerRate); equal to ratePct when nobody undercut it. */
+  sheetPct?: number;
   maxProceeds: number;
   ltvAtMax: number;
   /** Coverage at the lender's maximum, on the payment the desk sized to (amortising where the product amortises inside its term). */
@@ -3238,6 +3554,10 @@ export function refiQuotes(s: GameState, parcels: ParcelTable, bbl: string): { q
   const quotes = PRODUCTS.map((p) => {
     const raw = quote(s, p, collateralFor(p, coll), noi, quoteClass, false, stab, h.condition, guarantor, coll.value);
     const q = { ...raw, principal: Math.round(raw.principal * hair.mult) };
+    // ...at the coupon `originate` signs: the sheet held to the other desks'
+    // offers on this building (playerRate, BANKING_COMPETITION_PLAN.md step 4)
+    const sheetPct = q.ratePct;
+    if (q.principal > 0) q.ratePct = playerRate(s, p, sheetPct, q.principal, collateralFor(p, coll), noi, h.condition, quoteClass, stab, guarantor, rec.buildSpec, coll.value).ratePct;
     // The same loan from the desk that holds it is no quote at all (noOpRefi).
     const noop = q.principal > 0 ? noOpRefi(s, parcels, h, p, q.principal, q.ratePct) : null;
     // COVERAGE ON THE PAYMENT THE DESK SIZED TO. The card printed coverage on
@@ -3259,7 +3579,7 @@ export function refiQuotes(s: GameState, parcels: ParcelTable, bbl: string): { q
       id: p.id,
       label: p.label,
       blurb: p.blurb,
-      ratePct: q.ratePct,
+      ratePct: q.ratePct, sheetPct,
       maxProceeds: q.principal,
       ltvAtMax: value > 0 ? q.principal / value : 0,
       dscrAtMax: annualDs > 0 ? noi / annualDs : 0,
@@ -3392,6 +3712,7 @@ function refinanceUncapped(s: GameState, parcels: ParcelTable, bbl: string, prod
   // Same quote the card showed — haircut, stabilised bridge leg, and all.
   const full = quote(next, product, value, noi, quoteClass, false, stab, h.condition, { nw: netWorth(next, parcels) }, coll.value);
   const qd = { ...full, principal: Math.round(full.principal * hair.mult * Math.max(0, Math.min(1, lev))) };
+  if (qd.principal > 0) qd.ratePct = playerRate(next, product, full.ratePct, qd.principal, value, noi, h.condition, quoteClass, stab, { nw: netWorth(next, parcels) }, rec.buildSpec, coll.value).ratePct;
   const seniorBal = h.loan?.balance ?? 0;
   const mezzBal = h.mezz?.balance ?? 0;
   const oldBal = seniorBal + mezzBal;

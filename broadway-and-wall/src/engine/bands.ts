@@ -28,7 +28,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Econ, GameState } from "./types";
 import { BUILT_CLASSES } from "./types";
-import { bandReadOut } from "./tenantMarket";
+import { bandReadOut, filteredBandReadOut } from "./tenantMarket";
 import { GROSS_TURNOVER } from "./turnover";
 import {
   N_BANDS, bandCenter, overallScore, locationRentMult, plateRentMult,
@@ -61,7 +61,7 @@ export function stampBands(s: GameState, parcels: ParcelTable) {
     const idx = initialCondIdx(r, s.month);
     const sc = overallScore(r, e, k, idx);
     const b = Math.min(N_BANDS - 1, Math.floor(sc / 10));
-    const prem = locationRentMult(r, e, k) * plateRentMult(r, k) * condMultAt(idx) * specRentMult(r.buildSpec);
+    const prem = locationRentMult(r, e, k) * plateRentMult(r, k) * condMultAt(idx) * specRentMult(r.buildSpec, k);
     // A lot with no reading (a spec or plate the tables do not know) is left
     // out rather than poisoning the class's mean premium with a NaN.
     if (!Number.isFinite(prem) || !(r.bldgArea > 0)) continue;
@@ -124,8 +124,20 @@ export function dearnessOf(e: Econ, k: BuiltClass, score: number): number {
  * condition, spec — on the same footing as the bands' (`stampBands`).
  */
 export function staticPremOf(e: Econ, rec: ParcelRecord, k: BuiltClass, condIdx: number): number {
-  const raw = locationRentMult(rec, e, k) * plateRentMult(rec, k) * condMultAt(condIdx) * specRentMult(rec.buildSpec);
+  const raw = locationRentMult(rec, e, k) * plateRentMult(rec, k) * condMultAt(condIdx) * specRentMult(rec.buildSpec, k);
   return raw / Math.max(1e-9, e.bandStamp?.[k]?.mean ?? 1);
+}
+
+/** The class's location swings, opened at one. */
+function locBandsFor(e: Econ, k: BuiltClass): { rent: number[]; w: number[] } {
+  const all = (e.locBands ??= {});
+  return (all[k] ??= { rent: new Array(N_BANDS).fill(1), w: zeros() });
+}
+/** Re-centre the swings with evidence so their evidence-weighted mean is one (the level is the class index's). */
+function recentre(rent: number[], w: number[]) {
+  let a = 0, ws = 0;
+  for (let b = 0; b < N_BANDS; b++) if (w[b] > 0) { a += w[b] * rent[b]; ws += w[b]; }
+  if (ws > 0 && a > 0) { const mu = a / ws; for (let b = 0; b < N_BANDS; b++) if (w[b] > 0) rent[b] /= mu; }
 }
 
 /** Who leaves first when the class sheds tenants: the bottom of the scale (weak credits, worst floors). */
@@ -141,7 +153,7 @@ export const bandRent = (bk: { prem: number[]; rent: number[] }, b: number) => b
  * occupied and vacancy are set (market.ts). Conserves: the bands' stock and
  * occupied always sum to the street's.
  */
-export function tickBands(e: Econ, k: BuiltClass) {
+export function tickBands(e: Econ, k: BuiltClass, month?: number) {
   const pSf = e.playerNow?.sf?.[k] ?? 0, pOcc = e.playerNow?.occ?.[k] ?? 0;
   const streetStock = Math.max(1, e.stock[k] - pSf);
   const streetOcc = Math.max(0, Math.min(streetStock, e.occupied[k] - pOcc));
@@ -290,8 +302,43 @@ export function tickBands(e: Econ, k: BuiltClass) {
   //    econ went to NaN. A stale swing now stays where it was set.
   const fresh = new Array<boolean>(N_BANDS).fill(false);
   if (k !== "multifamily" && e.streetRolls) {
+    // A BAND'S READ IS FILTERED LIKE THE CLASS'S (2026-12-04). It used to be
+    //    SET to the six-month mean of the band's comps — one deal in a thin
+    //    top band was the band's whole market, so a single lease-up signed
+    //    at a deep package marked every building at that score down with it:
+    //    measured, seed 12007 at year 10, the top shop band read 0.32 of its
+    //    premium and the top flat-adjacent office bands 0.83, and a Trophy
+    //    shed let for 4% more than a Standard one where its premium says 13%.
+    //    Now each month's signings in a band move its swing by how much
+    //    evidence they are (filteredBandReadOut, the class read's own gain);
+    //    a band with deals in the window but none this month keeps its swing
+    //    and is still re-centred with the rest.
+    // THE ADDRESS AND THE BUILDING, READ APART (2026-12-05). A comp's
+    //    rent over its static premium is the address's swing times the
+    //    quality band's; each is read net of the other (one backfitting pass
+    //    a month: the quality bands on the deals with their addresses' swing
+    //    taken out, then the addresses on what the quality bands leave).
+    const L = locBandsFor(e, k);
+    const lOff = (c: { lb?: number }) => (c.lb !== undefined ? Math.log(Math.max(1e-9, L.rent[c.lb] ?? 1)) : 0);
     const ro = bandReadOut(e, k, N_BANDS);
-    for (let b = 0; b < N_BANDS; b++) { const v = ro[b]; if (v !== undefined && v > 0) { bk.rent[b] = Math.max(0.2, v); fresh[b] = true; } }
+    const fr = month !== undefined ? filteredBandReadOut(e, k, month, N_BANDS, bk.rent, { off: lOff }) : null;
+    for (let b = 0; b < N_BANDS; b++) {
+      const v = ro[b];
+      if (!(v !== undefined && v > 0)) continue;
+      const f = fr ? fr[b] : v;
+      if (f !== undefined && f > 0) bk.rent[b] = Math.max(0.2, f);
+      fresh[b] = true;
+    }
+    if (month !== undefined) {
+      const fl = filteredBandReadOut(e, k, month, N_BANDS, L.rent, {
+        key: (c) => c.lb, off: (c) => Math.log(Math.max(1e-9, bk!.rent[c.b] ?? 1)), P: "lP",
+      });
+      for (let b = 0; b < N_BANDS; b++) { const v = fl[b]; if (v !== undefined && v > 0) L.rent[b] = Math.max(0.2, v); }
+      // the evidence behind each address band: the feet signed there in the window
+      L.w = new Array(N_BANDS).fill(0);
+      for (const c of e.comps?.[k] ?? []) if (c.lb !== undefined) L.w[c.lb] += c.sf;
+      recentre(L.rent, L.w);
+    }
   } else {
     const px = k === "multifamily" ? e.flatBands?.px : undefined;
     for (let b = 0; b < N_BANDS; b++) {
@@ -300,10 +347,63 @@ export function tickBands(e: Econ, k: BuiltClass) {
       bk.rent[b] += (want - bk.rent[b]) / BAND_RENT_TAU;
       fresh[b] = true;
     }
+    const fb = k === "multifamily" ? e.flatBands : undefined;
+    if (fb?.pxL && fb.wL) {
+      const L = locBandsFor(e, k);
+      for (let b = 0; b < N_BANDS; b++) {
+        if (!(fb.wL[b] > 0)) continue;
+        const want = Math.max(0.2, L.rent[b] * Math.exp(fb.pxL[b]));
+        L.rent[b] += (want - L.rent[b]) / BAND_RENT_TAU;
+      }
+      L.w = [...fb.wL];
+      recentre(L.rent, L.w);
+    }
   }
   const occW = bk.occ.reduce((a, v, b) => a + (fresh[b] ? v : 0), 0);
   const mean = occW > 0 ? bk.occ.reduce((a, o, b) => a + (fresh[b] ? o * bk!.rent[b] : 0), 0) / occW : 1;
   if (mean > 0) for (let b = 0; b < N_BANDS; b++) if (fresh[b]) bk.rent[b] /= mean;
+
+  // 5. WHAT THE RENTS READ: each swing as far as its evidence goes (believe).
+  const st = k !== "multifamily" ? e.rentFilt?.[k] : undefined;
+  if (st?.bP) bk.read = believe(bk.rent, st.bP, bk.stock); else delete bk.read;
+  const L = e.locBands?.[k];
+  if (L) { if (st?.lP) L.read = believe(L.rent, st.lP, L.w); else delete L.read; }
+}
+
+/**
+ * A SWING IS BELIEVED AS FAR AS ITS EVIDENCE GOES (2026-12-05). A band of
+ * three sheds lets on a deal or two a year, so its filtered swing wanders
+ * with them — measured on seed 12007, industrial's top quality band held
+ * 1.4% of the stock and 15 leases in eight years, drifted to 0.80, and every
+ * shed scoring near it (a new Trophy among them) was priced off that: a
+ * Trophy shed on a top address netted 10% less than a Standard one. The
+ * appraiser with a thin submarket leans on the market (the sales-comparison
+ * grid's reconciliation: weight to the comps by how many and how close).
+ * Here that is Buhlmann-Straub credibility in its empirical-Bayes form,
+ * exactly as the location risk table (value.ts credShrink): each band's log
+ * swing is moved toward the class's mean by Z = VHM / (VHM + P), where P is
+ * the band's own filter variance (how much the filter does not know its
+ * swing, tenantMarket.ts filteredBandReadOut) and VHM how far the bands
+ * really differ — their spread less what their own uncertainty explains
+ * (Buhlmann & Straub 1970; Klugman, Panjer & Willmot, Loss Models ch. 19).
+ * A band thick with deals is believed whole; one with none for years falls
+ * back to the class. The filter keeps its own state: only what is read is
+ * shrunk.
+ */
+function believe(rent: number[], P: number[], w: number[]): number[] {
+  const x = rent.map((r) => Math.log(Math.max(1e-9, r)));
+  let W = 0, mx = 0;
+  for (let b = 0; b < N_BANDS; b++) if (w[b] > 0) { W += w[b]; mx += w[b] * x[b]; }
+  if (!(W > 0)) return [...rent];
+  mx /= W;
+  let disp = 0, noise = 0;
+  for (let b = 0; b < N_BANDS; b++) if (w[b] > 0) { disp += w[b] * (x[b] - mx) ** 2; noise += w[b] * (P[b] ?? 0); }
+  const vhm = (disp - noise) / W;
+  return rent.map((r, b) => {
+    if (!(w[b] > 0)) return r;
+    const z = vhm > 0 ? vhm / (vhm + Math.max(0, P[b] ?? 0)) : 0;
+    return Math.exp(mx + z * (x[b] - mx));
+  });
 }
 
 /**

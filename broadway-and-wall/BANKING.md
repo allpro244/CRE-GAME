@@ -109,7 +109,7 @@ open list.
 
 ## Pricing — own costs and rivals (2026-10-28)
 
-`liveSpread = sheet + dFund + dEl[class] + pull + chase`, floored at
+`liveSpread = fund + el[class] + opex + cap[class]`, floored at
 `fund + EL + opex` (a desk never lends under its own cost), coupon never under
 0.05%. Published on `econ.deskPx` by `priceDesks` each month:
 
@@ -118,8 +118,31 @@ open list.
 | `fund` / `dFund` | the desk's marginal funding over the market rate, and against its own usual mix: deposits it pays up for, borrowed money it leans on (wholesale spread widens with the national credit window), a panic surcharge |
 | `el` / `dEl` | expected loss by class (income, construction, land, junior): ⅔ own 36-month loss experience + ⅓ the industry's long-run rate (`PRIOR_EL`: 0.35 / 1.0 / 1.5 / 1.5 %/yr) |
 | `cap` | target capital × risk weight (1.0, HVCRE 1.5) × pre-tax hurdle — shown, constant |
-| `pull` | 0.8 × (1 − appetite): a desk short of capital, margin, deposits or with a long watch list pulls back |
-| `chase` | the competitive pitch: behind its usual share of the town's new term lending (`loanTape`, 12 months) it prices under its rivals, ahead it prices over; ±0.75 guard |
+
+**A desk short of capital rations by quantity, not price (2026-12-05).** The
+`pull` surcharge (0.8 × (1 − appetite), [K]) is deleted: a desk's room is its
+capital at target less its book, it writes nothing it has no room for, and
+the borrower pays the next desk's price. Appetite still moves the advance and
+coverage. Every desk but the town's three banks has a parent (`parentOf`: the
+money-centre bank's national bank, the insurers' general accounts, the
+agency's MBS market, the fund's partners, the conduit's bond buyers) that
+funds the loans it can win and its losses past its slice's capital; the local
+banks keep a sourced floor (`capitalFloor`: a de novo bank's ~$20M × the CRE
+desk's 27%).
+
+**No competitive margin on the sheet (2026-12-05, BANKING_COMPETITION_PLAN.md).**
+A desk asks its full cost and the normal return on its capital. Every borrower
+(firm, private owner, the player) shops every open sheet in one place
+(`rivalDebt.shopLoan`), and on a loan another desk would also write (the
+whole amount, room for this borrower) the winner is held to just under the
+best other offer, never over its own ask and never under its own economic
+cost (`debt.ts matchedRate`; the player's coupon through `playerRate`, the
+same number on the card and at the closing). The old desk-wide `chase` —
+priced under or over the rivals by the desk's share of the town's lending
+against its share of the opening book — pumped to 1.5-3.5 points on the
+cheapest money in town in the owner's May-2054 save and is deleted. Each
+closing's contest (runner-up gap, margin over cost) is on `s.loanTape[].cmp`;
+`tools/loan-competition.mjs` prints it.
 
 Appetite = capital vs target × margin × watch list × deposit flow. The **credit
 window** (`econ.creditIdx`, same field and scale) is `0.4 + 0.6 ×` the
@@ -231,6 +254,55 @@ Also fixed on the way: the street's carry charged the coupon on construction
 balances that `fundJobs` already capitalises, so every crane's interest was
 paid twice.
 
+5. **One lender file (competitor rebuild step 9.08a).** A firm keeps the
+   player's file: `Rival.lenderRel`, 0-100 by desk, 20 for a stranger, moved
+   by `bumpFile` (debt.ts) on the player's events at the player's amounts —
+   a close +2 (`originateRow`), a performing year +0.6, a tripped covenant
+   −3 and +0.1 a clean quarter while tripped (`markPayments`, at the
+   quarter-end tests; the row's `covTrip`/`cleanQs` are the player's
+   `sweep`/`cleanQs`), a notice at three months in arrears −6, the arrears
+   cured after it +4, keys handed back −12, a foreclosure −10 for the filing
+   and −20 for the courthouse sale (`deedInLieu`). It prices through the same
+   curve (`relCurveAt`, `REL_MAX`): `pickDesk` takes the file's discount off
+   each desk's coupon before choosing, so it is in the row's `ratePct`, and
+   `spreadAdj` reads the curve at the firm's best desk for underwriting. The
+   desk's extension test reads the firm's file at that desk, as it reads
+   yours. The `latePayer`/`loyalBank` quirks no longer price anything. Not yet
+   mapped: the file's advance (`relAdvance`) and crunch ease, which the
+   street's quote does not take, and the events whose paths rivals do not
+   have (a servicing year closing a default file, a job delivered, a note
+   bought, a facility refinancing). Since 9.08b (below) the file no longer
+   prices the coupon; it earns advance, the crunch ease and the desk's
+   patience with an extension.
+
+6. **The record prices the name (competitor rebuild step 9.08b).** The
+   relationship curve (`REL_MAX`, a cap by desk kind set by eye) is gone. For
+   every borrower — the player and every firm, the same function —
+   `recordSpread` (debt.ts) prices the borrower's expected loss against the
+   book's, the standard expected-loss price (Basel II: EL = PD × LGD):
+   `(PD_b − PD̄)·LGD̂/T̄`, with `PD_b = (d + 2·PD̄)/(n + 2)` (Laplace, two
+   pseudo-loans at the book's rate). A borrower's record (`creditRec`: loans
+   closed `n`, loans that defaulted `d`) and the town's book (`creditBook`:
+   every named borrower's loans, the private owners' included, their terms at
+   closing, defaults, and the defaults resolved with what was owed and what
+   the desks lost) give PD̄ = defaults/loans, T̄ = mean term at closing, and
+   LGD̂ = loss/owed over resolved defaults (cures at no loss, Basel's workout
+   LGD), shrunk to 35% (Basel II ¶295, the F-IRB minimum LGD on CRE
+   collateral) by two pseudo-defaults. A default is ninety days past due on a
+   coupon (Basel II ¶452), or a loan resolved at a loss or by the deed — a
+   hand-back, a foreclosure, a short sale — whichever comes first; once per
+   loan until it cures (`dflt` on the loan). A stranger pays the sheet; a long
+   clean record earns back up to the book's own loss rate (about 30bp on a
+   7% book default rate, 31% LGD, 7-year terms); one default in three loans is
+   about 70bp over. The same at every desk, the conduit and the funds included
+   (every desk reads the same disclosure schedule of past defaults), and
+   nothing on window paper, the private sheet or mezz. `pickDesk` takes it off
+   (or adds it to) each desk's coupon for a firm as `quote` does for you;
+   `spreadAdj` is the firm's record for underwriting. Not yet: the sponsor
+   marks (`sponsorStanding`) still add their own spread and advance cut to the
+   player's quotes, a second price on the same defaults with a ten-year
+   memory, and firms carry none; the record has no look-back window.
+
 ## The playtest, and what it changed (2026-10-13)
 
 `tools/bankplay.mjs` plays long campaigns and reports every desk against the
@@ -272,6 +344,14 @@ What changed:
   - A firm whose maturing loan cannot be refinanced lists the building if a sale would cover the loan, and its lender gives it months to close.
   - Keys go back only on a building under water.
   - A maturity default hands back THAT building, not the firm's least-liked one.
+  - An empty room is not a building worth nothing (2026-12-04). A firm that must
+    sell prices the sale on the route it would really take (`rivals.ts duressOffer`:
+    the call to a buyer it can name at its private ask, the room's bid, or the tape
+    at the deed's value when nobody bids). Whether a sale raises cash
+    (`marketAssetToRaise`, the balloon's sale rung) and whether a building is under
+    water (`deedInLieu`: that price less the cost of selling) read that one number.
+    They read the room's bid alone, which is 0 when every firm that could bid is
+    under stress itself (`test/empty-room.mjs`).
 - **A purchase financed on a desk that will not lend is refused with the reason.** Before, it closed all cash without saying so.
 - **A rival's debt no longer outlives its loan.** When an auction's buyer took
   title before the borrower was settled, `dropDeed` returned early and the

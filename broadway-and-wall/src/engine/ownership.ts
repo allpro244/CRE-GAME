@@ -56,15 +56,20 @@
  * anybody's century.
  */
 import type { ParcelTable } from "@/data/types";
-import type { GameState, Rival, RivalStyle, SellerKind } from "./types";
+import type { GameState, Rival, SellerKind } from "./types";
 import { START_YEAR, firmOverheadAnnual } from "./types";
 import { assetValue, noiAfterTaxYr, resolveRec } from "./value";
-import { gradeOf, markRival, ownerOf, paramsOf } from "./rivals";
+import { gradeOf, markRival, ownerOf } from "./rivals";
 import { isCivicLand } from "./demand";
 import type { Holder } from "./owners";
 import { holderOf, isCold, relOf, standingWith } from "./owners";
+import { mindOf, mandateLine, sourceOf, type CapitalSource } from "./firmMind";
 import type { Bidder } from "./propmarket";
-import { EQUITY_PREMIUM } from "./propmarket";
+import { upkeepOf } from "./propmarket";
+import { openingNote } from "./streetLoans";
+import { holderMind } from "./holderLife";
+import type { ParcelRecord } from "@/data/types";
+import type { Condition } from "./types";
 
 /** Deterministic 0..1 from a string. Never touches the RNG stream. */
 function hash01(str: string): number {
@@ -114,8 +119,13 @@ export interface OwnerView {
   name: string;
   /** How they behave at a table — the same kind the negotiation reads. */
   kind: SellerKind;
-  /** Present only for an operating firm. */
-  style?: RivalStyle;
+  /**
+   * Present only for an operating firm: its kind of money and its mandate in
+   * a line, read off its mind (firmMind.ts) — the same record that decides
+   * what it buys, so the card and the firm cannot disagree.
+   */
+  capital?: CapitalSource;
+  mandate?: string;
   /**
    * Do they work the tape? An operator bids, borrows to buy, and can fail; a
    * holder owns. It is a fact about the name, not a different species — both
@@ -149,53 +159,27 @@ export interface OwnerView {
 
 // ------------------------------------------------------------------ the debt
 //
-// HOW MUCH A PRIVATE LANDLORD OWES, AND WHY IT IS NOT A GUESS.
+// HOW MUCH A PRIVATE LANDLORD OWES ON THE FIRST DAY (step 8 8.22, design
+// D22). The opening note on a deed is derived, not dealt: the holder bought
+// (or came into) the deed on its basis month and financed it the way a buyer
+// on this street finances (streetLoans.ts buyerAdvance: its kind of money's
+// leverage target, holderLife.ts holderMind, never over what a desk writes).
+// Paper rolls at each term; at each roll it is renewed at its balance, or
+// re-levered to the target when leverage pays for the table (the 8.13 rule,
+// streetLoans.ts cashOutAtRenewal). A family three generations into a
+// building has amortised it away; the same family's recent purchase has not;
+// and a book whose buildings yield under the desks' coupon has not re-levered
+// since it bought. streetLoans.ts openingNote. It replaced a kind's advance
+// and clear-odds table (HOLDER_ADVANCE [K]), a clear coin and the advance and
+// vintage hashes.
 //
-// Three facts about the world, and the number falls out of them.
-//
-// FIRST, WHO BORROWS. The advance a lender writes is a fact about the
-// borrower, not about the building: an insurance company's local book runs
-// conservative because the mandate says so, a partnership that bought in
-// together is levered because that is why partnerships exist, a builder who
-// kept a few carries the construction paper he rolled into a mortgage, and a
-// family that has owned the corner since the war has paid it off. These are
-// ordinary commercial advances — 40-65% — and they sit BELOW the 55% aggregate
-// in `lenders.ts` for the same reason that comment gives: "plenty of buildings
-// are owned free and clear".
-//
-// SECOND, HOW MANY ARE CLEAR. Free-and-clear ownership is the single biggest
-// thing that separates private commercial holdings from institutional ones,
-// and it is overwhelmingly a function of how long it has been held. A family
-// three generations into a building has no mortgage on it; the same family's
-// 1994 purchase does.
-//
-// THIRD, PAPER ROLLS. Commercial mortgages are five-to-ten-year notes on a
-// twenty-five-year amortisation schedule, refinanced at each maturity, so at
-// any moment a town's private paper is uniformly spread across its cycle —
-// some written last year at the full advance, some fifteen years into their
-// schedule and half paid down. That spread is what makes a register have
-// texture: two identical buildings on the same block, one of them financeable
-// and one of them not.
-const HOLDER_ADVANCE: Record<SellerKind, { ltv: number; clear: number }> = {
-  // Old family money pays its mortgages off and does not take new ones.
-  local: { ltv: 0.45, clear: 0.42 },
-  // An estate cannot refinance while probate runs, so what is on it is what
-  // was on it the day the owner died, and it has been amortising ever since.
-  estate: { ltv: 0.40, clear: 0.48 },
-  // A committee's mandate sets the advance, and it is disciplined.
-  institution: { ltv: 0.52, clear: 0.16 },
-  // Partnerships lever. It is generally why there is a partnership.
-  partnership: { ltv: 0.60, clear: 0.14 },
-  // A builder's mortgage is the construction loan he rolled into a term note.
-  developer: { ltv: 0.63, clear: 0.10 },
-  // A servicer holding a file has no mortgage on it; it IS the mortgage.
-  lender: { ltv: 0, clear: 1 },
-};
+// The finding the old table wrote down stands, re-measured each run by `pnpm
+// ownership`: what the register owes against what it is worth is not
+// SYSTEM_LTV (lenders.ts, 0.55); the desks' book shares cap what the opening
+// can write (streetLoans.ts, the opening book).
 
 /** Commercial amortisation, in months. Twenty-five years is the convention. [S~: CMBS 25-30 years, life companies 25 (lender term sheets).] */
 const AMORT_M = 300;
-/** How long a note runs before it rolls. Five to ten years is the market. [S~: CMBS terms 5, 7 or 10 years; life companies 10 and up (lender term sheets).] */
-const TERM_M = 96;
 
 /**
  * The note against one deed today: what is left of it, and what it costs.
@@ -207,7 +191,7 @@ const TERM_M = 96;
  * same quantity with two answers.
  */
 function deedNote(
-  s: GameState, h: Holder, bbl: string, value: number, dirt: boolean,
+  s: GameState, h: Holder, bbl: string, value: number, dirt: boolean, noi: number, klass: string, condition?: string,
 ): { balance: number; ratePct: number; amortYr: number } {
   const none = { balance: 0, ratePct: 0, amortYr: 0 };
   // THE NOTE IS ON THE RECORD NOW (streetLoans.ts, 2026-10-28). The desks
@@ -219,12 +203,12 @@ function deedNote(
     if (!x || x.holderId !== h.id) return none;
     return { balance: x.balance, ratePct: x.ratePct, amortYr: x.balance / Math.max(1, AMORT_M / 12) };
   }
-  const t = holderNoteTerms(s, h, bbl, dirt);
-  if (!t || value <= 0) return none;
-  const { ltv, into } = t;
+  const t = value > 0 ? openingNote(s, h, { bbl, v: value, noi, dirt, klass: dirt ? "land" : klass, condition }) : null;
+  if (!t) return none;
+  const into = t.into;
   const ratePct = +(s.econ.indexRate + 1.6 + 1.6 * hash01(bbl + ":cpn")).toFixed(2);
   const i = ratePct / 100 / 12;
-  const principal = value * ltv;
+  const principal = t.amount;
   const bal = (k: number) => {
     if (i <= 0) return principal * Math.max(0, 1 - k / AMORT_M);
     const g = Math.pow(1 + i, AMORT_M);
@@ -234,85 +218,11 @@ function deedNote(
   return { balance, ratePct, amortYr: Math.max(0, balance - Math.max(0, bal(into + 12))) };
 }
 
-/**
- * THE HASHED FACTS BEHIND A PRIVATE DEED'S MORTGAGE: whether it carries one,
- * the advance it was written at, and how far into its term it is. `salt` is a
- * change of hands (a new owner finances a purchase: no tenure, a fresh note).
- * Null when the deed is owned free and clear.
- */
-export function holderNoteTerms(
-  s: GameState, h: Holder, bbl: string, dirt: boolean, salt?: string,
-): { ltv: number; into: number } | null {
-  let adv = HOLDER_ADVANCE[h.kind] ?? HOLDER_ADVANCE.local;
-  if (adv.ltv <= 0) return null;
-  // A LENDER DOES NOT ADVANCE AGAINST A VACANT LOT ON AN INCOME TEST — the
-  // same sentence `markRival` carries about a developer's land bank, and it
-  // has to be true here for the same reason. Financing dirt at an income
-  // building's advance put a mortgage on 479 vacant lots that earn nothing to
-  // service it, and the register read as a city of land bankers quietly going
-  // broke. Land is bought for cash far more often than not, precisely BECAUSE
-  // it does not produce the income a loan is sized against; what paper there
-  // is, is short, small and personally guaranteed.
-  if (dirt) adv = { ltv: Math.min(adv.ltv, 0.35), clear: Math.max(adv.clear, 0.70) };
-  // Held longer than a generation and it is very likely clear; bought in the
-  // last cycle and it is very likely not. `since` is the holder's own vintage.
-  const held = Math.max(0, START_YEAR + Math.floor(s.month / 12) - h.since);
-  // Tenure pays a mortgage down; it does not make an owner stop borrowing. The
-  // first cut let it add 38 points, which took an old family to four buildings
-  // in five owned outright. Capped at 22, the private register measures a 20%
-  // aggregate advance and the whole city — operators included, and they run
-  // levered — measures 22.6%. That is the right ORDER for the quantity: what
-  // is written on a single commercial loan is 60-75%, and what the aggregate
-  // of a whole market's mortgage debt comes to against the value of the
-  // property behind it is a quarter of it, because a large minority of
-  // buildings carry no mortgage at all.
-  //
-  // AND IT DOES NOT AGREE WITH THE BANKS, which is a finding rather than a
-  // bug in this file, so it is written down instead of tuned away. `initLenders`
-  // sizes every desk in town off SYSTEM_LTV = 0.55 on exactly this reasoning —
-  // "individual loans are written at 60-75%, plenty of buildings are owned
-  // free and clear, and the two together land near here". Nothing in the world
-  // had to honour that until the deeds could be counted, and counted, they
-  // come to less than half of it. Moving SYSTEM_LTV would halve every bank in
-  // this city and is a decision about the credit system, not about a register;
-  // `pnpm ownership` prints both figures every run so that whoever takes that
-  // decision takes it on purpose.
-  // A buyer finances the purchase at the advance its kind writes: tenure has
-  // not paid anything down yet, and the note is new.
-  const key = salt ? `${bbl}:${salt}` : bbl;
-  const clearOdds = salt ? adv.clear : Math.min(0.82, adv.clear + Math.min(0.22, held * 0.0055));
-  if (hash01(key + ":clr") < clearOdds) return null;
-  const ltv = adv.ltv * (0.86 + 0.28 * hash01(key + ":adv"));
-  // Where this note sits in its own term. Uniform across the roll cycle, which
-  // is what "the town's paper is spread across its cycle" means arithmetically.
-  const into = salt ? 0 : Math.round(TERM_M * hash01(bbl + ":vin"));
-  return { ltv, into };
-}
-
-/**
- * THE ADVANCE A HOLDER RE-LEVERS TO AT ITS BALLOON (2026-11-06), as a share of
- * the building's value; 0 for a holder that only rolls what it owes.
- *
- * The private book's refinancing used to carry the old balance forward and
- * nothing else: a note only ever amortised, and nobody borrowed again until
- * the deed changed hands. With values growing with the price level the book
- * drifted to a median 16% of value by year twenty (seed 11; 13-25% on the
- * notes being rolled), which no market's paper looks like, and lenders could
- * not lose money in a 47% fall. An owner that levers re-levers at maturity:
- * the cash-out refinancing is the ordinary way a partnership or a fund takes
- * its gains out of a building without selling it (and the 2005-07 vintage of
- * them is what went under water in 2009). The advance is the one its kind
- * writes at a purchase (HOLDER_ADVANCE). Old family money pays its mortgages
- * off and does not take new ones; an estate cannot refinance while probate
- * runs. Those two roll the balance, as before.
- */
-const RELEVERS: Partial<Record<SellerKind, true>> = { institution: true, partnership: true, developer: true };
-export function holderRefiAdvance(h: Holder, bbl: string, dirt: boolean, salt: string): number {
-  if (!RELEVERS[h.kind]) return 0;
-  const adv = HOLDER_ADVANCE[h.kind];
-  const ltv = dirt ? Math.min(adv.ltv, 0.35) : adv.ltv;
-  return ltv * (0.86 + 0.28 * hash01(`${bbl}:${salt}:adv`));
-}
+// THE ADVANCE A HOLDER RE-LEVERS TO AT ITS BALLOON was a kind's table row
+// and a hash (RELEVERS, holderRefiAdvance). From step 8 8.13 a holder takes
+// cash out at renewal by the rule the firms use (step 6.13): up to its own
+// kind of money's leverage target, when positive leverage pays for the
+// table (streetLoans.ts rollBalloon, cashOutAtRenewal).
 
 /** Commercial amortisation, in months — the convention the private notes run on. */
 export const HOLDER_AMORT_M = AMORT_M;
@@ -322,17 +232,42 @@ export const HOLDER_AMORT_M = AMORT_M;
  * the leasing, the capital plan and the overhead — the statement below, with
  * the debt lines left off, because the debt is what this is measured against.
  * streetLoans.ts reads it to decide whether the payment gets made.
+ *
+ * `cashCap` is the holder's reserve (holderReserve): what its account keeps
+ * against the next twelve months, given its debt service a year (`debtYr`)
+ * and its dated needs inside the year (`needs`).
  */
 export function holderCfads(
-  s: GameState, h: Holder, deeds: { v: number; noi: number; dirt: boolean }[],
+  s: GameState, _h: Holder, deeds: { v: number; noi: number; dirt: boolean; up?: DeedUpkeep }[], debtYr = 0, needs = 0,
 ): { cfads: number; noi: number; cashCap: number } {
-  let assets = 0, noi = 0, land = 0;
-  for (const d of deeds) { assets += d.v; noi += d.noi; if (d.dirt) land += d.v; }
-  const care = HOLDER_CARE[h.kind] ?? HOLDER_CARE.local;
-  const ga = care.admin * Math.pow(Math.max(1, deeds.length), 0.7) * s.econ.costIdx + 0.0028 * assets;
-  const st = statement(assets, noi, { interest: 0, amort: 0 }, care, ga, land);
-  const months = CASH_MONTHS[h.kind] ?? 6;
-  return { cfads: st.net, noi, cashCap: Math.max(0, (st.net > 0 ? st.net : Math.max(0, noi) * 0.1) * months / 12) };
+  let assets = 0, noi = 0, leasing = 0, capex = 0;
+  for (const d of deeds) { assets += d.v; noi += d.noi; leasing += d.up?.leasing ?? 0; capex += d.up?.capex ?? 0; }
+  const st = statement(assets, noi, { interest: 0, amort: 0 }, { leasing, capex }, holderOverhead(s, deeds.length, assets));
+  // uses12 − noi12 = (leasing + capex + overhead + debt service) − NOI = debtYr − cfads
+  return { cfads: st.net, noi, cashCap: holderReserve(debtYr + (noi - st.net), noi, needs) };
+}
+
+/**
+ * THE RESERVE A PRIVATE HOLDER KEEPS (step 8 8.07, design D7): what its
+ * buildings will not pay of the next twelve months' uses, plus the dated
+ * needs that fall inside them [D]:
+ *
+ *   reserve_h = max(0, uses12 − noi12) + needs12
+ *
+ * uses12 is the debt service, the leasing, the capital plan and the overhead
+ * over the next year (the property tax is already out of NOI, value.ts
+ * noiAfterTaxYr); needs12 is what holderLife.ts datedNeeds dates inside the
+ * year: a balloon its takeout will not cover, a buyout owed, an estate's tax.
+ * Everything over it is the owners' money and is paid out to them
+ * (streetLoans.ts payMonth). A book that carries itself with nothing falling
+ * due keeps next to nothing in the account, which is how a family or a
+ * partnership runs its buildings: the rent goes out to the owners monthly or
+ * quarterly, and an owner's other money (the rest of its net worth) is where
+ * a large bill is met (the estate's tax, design D10's apportionment). It
+ * replaces CASH_MONTHS, months of outgoings by kind [K].
+ */
+export function holderReserve(uses12: number, noi12: number, needs12 = 0): number {
+  return Math.max(0, uses12 - noi12) + Math.max(0, needs12);
 }
 
 // ---------------------------------------------------------------- the accounts
@@ -346,24 +281,47 @@ export function holderCfads(
 // dollar sign in front of it.
 
 /**
- * HOW HARD EACH KIND OF PRIVATE OWNER WORKS THEIR BUILDINGS — the register's
- * half of `CARE` in rivals.ts, which says the same thing about firms.
- *
- * An institution runs a leasing team and a capital plan because the mandate is
- * written that way. An estate in probate spends nothing on anything, because
- * no executor authorises a roof for a building the heirs are arguing about.
- * The rest sit between, and the reason it matters is that it is where the
- * value-add stock in any city comes from: an under-managed building in a good
- * location is a deal, and this is who owns it.
+ * WHAT KEEPING A PRIVATE OWNER'S BUILDING COSTS (step 8 8.16, design D16):
+ * the same reading every buyer on the street deducts (propmarket.ts upkeepOf)
+ * — the re-letting capital its leases need, $/yr, and the capital plan that
+ * holds the line, a share of value a year — so a holder's cash flow and a
+ * firm's underwriting of the same building cannot disagree [D]. It replaced
+ * HOLDER_CARE, a kind's leasing and capital "effort" and a kind's admin
+ * dollars [K]. Dirt carries neither: no roof on a vacant lot, no space in it
+ * to let.
  */
-const HOLDER_CARE: Record<SellerKind, { lease: number; capex: number; admin: number }> = {
-  institution: { lease: 1.15, capex: 1.20, admin: 6_000 },
-  developer: { lease: 1.0, capex: 0.85, admin: 3_000 },
-  partnership: { lease: 0.9, capex: 0.8, admin: 2_500 },
-  local: { lease: 0.85, capex: 0.95, admin: 1_200 },
-  estate: { lease: 0.6, capex: 0.45, admin: 2_000 },
-  lender: { lease: 0.5, capex: 0.3, admin: 3_500 },
-};
+export interface DeedUpkeep { leasing: number; capex: number }
+export function deedUpkeep(s: GameState, rec: ParcelRecord, v: number, dirt: boolean, grade: Condition): DeedUpkeep {
+  if (dirt) return { leasing: 0, capex: 0 };
+  const u = upkeepOf(rec, s.econ, grade, undefined, s.month);
+  return { leasing: u.leaseCap, capex: u.cx * v };
+}
+
+/**
+ * WHAT IT COSTS TO OWN A BUILDING THROUGH AN ENTITY, a year, above the
+ * building's own operating statement. The building's administration (the
+ * IREM / BOMA "administrative" line: the site office, its accounting, its
+ * legal) is already in its operating cost (value.ts opexPsf, out of NOI) and
+ * its manager's fee is MGMT_FEE, so what is left for the owner is the entity:
+ * its partnership return, its state filing, its books.
+ * [S~: a partnership return (Form 1065) prepared by a CPA averages about
+ * $1,500-2,500 (NSA Income & Fees of Accountants and Tax Preparers surveys);
+ * NY's LLC filing fee IT-204-LL runs $25-$4,500 by income; bookkeeping for a
+ * single-asset entity about $1,000/yr] — one entity per building, the way
+ * commercial deeds are held (single-purpose LLCs, lender SPE covenants) [S].
+ */
+const ENTITY_ADMIN_YR = 3_000;
+/**
+ * A private owner's overhead: the entity per building, sub-linear in the
+ * count because the tenth building's books are kept by the same accountant
+ * as the first (sim.ts's player overhead, the same exponent) [K], scaled by
+ * the cost index; and the proportional half the firms and the player pay on
+ * gross assets (types.ts firmOverheadAnnual's 0.0028), because at scale both
+ * kinds of owner are paying for the same thing — one rulebook.
+ */
+function holderOverhead(s: GameState, n: number, assets: number): number {
+  return ENTITY_ADMIN_YR * Math.pow(Math.max(1, n), 0.7) * s.econ.costIdx + 0.0028 * assets;
+}
 
 /**
  * The statement, from the three inputs every owner has: what the book is worth,
@@ -376,15 +334,16 @@ const HOLDER_CARE: Record<SellerKind, { lease: number; capex: number; admin: num
 function statement(
   assets: number, noi: number,
   debt: { interest: number; amort: number },
-  care: { lease: number; capex: number },
+  care: { lease: number; capex: number } | { leasing: number; capex: number },
   ga: number, land = 0,
 ): OwnerIncome {
+  // A private holder's two lines come per building (deedUpkeep). A firm's:
   // 18bps of gross assets a year on leasing and 30bps on the capital plan —
   // the same two rates the street pays itself in tickAssetManagement, and on
   // the same base: the part of the book that is buildings.
   const built = Math.max(0, assets - land);
-  const leasing = 0.0018 * built * care.lease;
-  const capex = 0.003 * built * care.capex;
+  const leasing = "leasing" in care ? care.leasing : 0.0018 * built * care.lease;
+  const capex = "leasing" in care ? care.capex : 0.003 * built * care.capex;
   const net = noi - leasing - capex - ga - debt.interest - debt.amort;
   return {
     noi: Math.round(noi), leasing: Math.round(leasing), capex: Math.round(capex),
@@ -396,12 +355,10 @@ function statement(
 /**
  * A PRIVATE HOLDER'S ACCOUNTS, derived from the deeds and nothing else.
  *
- * Cash is the one line with no source to point at, so it is stated for what it
- * is: working capital, a few months of net income, sized by who they are. An
- * estate accumulates it because nobody will authorise spending it; a developer
- * runs thin because idle cash is the one thing a builder cannot justify. It is
- * not a war chest and it is not meant to be read as one — a private holder is
- * not bidding on anything, which is what `operator: false` says on the view.
+ * Cash is the holder's account (streetLoans.ts): its reserve against the
+ * year's uses and dated needs (holderReserve), the rest paid out to its
+ * owners. It is not a war chest — a private holder is not bidding on
+ * anything, which is what `operator: false` says on the view.
  */
 /**
  * A PRIVATE HOLDER AS ITS OWN BIDDER: the terms on which it values its own
@@ -410,89 +367,61 @@ function statement(
  * pay" is one quantity on both sides. Its equity target is the street style
  * its kind invests like [K]: a pension or insurer is core money, an old family
  * or an estate is family money, a private partnership targets value-add
- * returns (pe), a builder is a developer. It borrows at the advance its kind
- * writes (HOLDER_ADVANCE), leases with its own effort (HOLDER_CARE), reads no
- * forecast of its own (lean 0) and makes no committee error on a building it
- * has owned for years (misShare 0); a builder can always tear down.
+ * returns (pe), a builder is a developer. It borrows at its own leverage
+ * target (holderLife.ts holderMind ltvTarget, 8.22), lets at the market's pace, reads no
+ * forecast of its own (lean 0); a builder can always tear down.
  */
-const HOLDER_STYLE: Record<SellerKind, RivalStyle> = {
-  institution: "core", local: "family", estate: "family", partnership: "pe", developer: "developer", lender: "core",
-};
-export function holderBidder(h: Holder): Bidder {
-  const style = HOLDER_STYLE[h.kind] ?? "family";
+export function holderBidder(s: GameState, h: Holder): Bidder {
+  const hm = holderMind(s, h);
   return {
-    id: h.id, style, lean: 0, misShare: 0,
-    lease: (HOLDER_CARE[h.kind] ?? HOLDER_CARE.local).lease,
-    ltvCap: (HOLDER_ADVANCE[h.kind] ?? HOLDER_ADVANCE.local).ltv,
-    eqPrem: EQUITY_PREMIUM[style] ?? 8,
+    id: h.id, lean: 0,
+    // it lets through the market's brokers at the market's pace (8.16: a
+    // kind's leasing "effort" was HOLDER_CARE [K])
+    lease: 1,
+    ltvCap: h.kind === "lender" ? 0 : hm.ltvTarget,
+    // its own required return, the founded premium of its kind of money
+    // (holderLife.ts holderMind, the CAPITAL rows [S]) — the law a firm's
+    // bid reads (mind.premiumPp), not a style table (step 10.26)
+    eqPrem: hm.premiumPp,
+    // a private holder's file: the street's sheet (no record of its own on the desks' books)
     fileSpread: 0,
     builds: h.kind === "developer",
   };
 }
 
-/**
- * THE WORKING RESERVE a private owner keeps, in months of its outgoings: the
- * only money that stays in its account (streetLoans.ts payMonth pays the rest
- * out to its owners, "ownerDraw x:proprietors"). [K] judgement anchored on
- * practice: lenders and tax-credit investors ask for operating reserves of
- * 3-6 months of operating costs and debt service; an owner with no ready
- * access to new money (an estate, a local family) holds longer, a developer
- * or a lender's own book shorter. Not tuned against any output.
- */
-const CASH_MONTHS: Record<SellerKind, number> = {
-  estate: 14, local: 9, institution: 7, partnership: 6, developer: 3, lender: 2,
-};
-
 export function holderAccounts(
   s: GameState, parcels: ParcelTable, h: Holder, book: string[],
 ): { sheet: OwnerBalance; income: OwnerIncome } {
-  let assets = 0, noi = 0, debt = 0, interest = 0, amort = 0, land = 0;
+  let assets = 0, noi = 0, debt = 0, interest = 0, amort = 0, leasing = 0, capex = 0;
   for (const bbl of book) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
     const grade = gradeOf(s, rec);
     const v = assetValue(rec, s.econ, grade);
     assets += v;
-    noi += noiAfterTaxYr(rec, s.econ, grade, v);
+    const n = noiAfterTaxYr(rec, s.econ, grade, v);
+    noi += n;
     const dirt = rec.class === "land" || !(rec.bldgArea > 0);
-    if (dirt) land += v;
-    const note = deedNote(s, h, bbl, v, dirt);
+    const up = deedUpkeep(s, rec, v, dirt, grade);
+    leasing += up.leasing; capex += up.capex;
+    const note = deedNote(s, h, bbl, v, dirt, n, rec.class, dirt ? undefined : grade);
     debt += note.balance;
     interest += note.balance * note.ratePct / 100;
     amort += note.amortYr;
   }
-  const care = HOLDER_CARE[h.kind] ?? HOLDER_CARE.local;
-  // WHAT IT COSTS TO ADMINISTER SOMEBODY ELSE'S BUILDINGS, and the shape of it
-  // is the whole argument. The first cut of this file charged every private
-  // owner a share of the player's $60,000 fixed base — "the audit, the
-  // lawyers, the insurance programme, the rent on the office itself" (sim.ts)
-  // — which is a description of a FIRM. Measured, it put 88 of 225 owners
-  // cash-flow negative and 44 of those held under a million and a half: that
-  // is not a market of failing landlords, it is an office charged to people
-  // who do not have one. A private owner's overhead is bookkeeping, and
-  // bookkeeping is per BUILDING — a Schedule E on a shopfront costs a few
-  // hundred dollars and an institution's local book is audited line by line.
-  //
-  // Sub-linear in the count for the reason sim.ts already gives about the
-  // player's: "the tenth building is cheaper to run than the first". The
-  // proportional half is the player's own rate, unchanged, because at scale
-  // both kinds of owner are paying for the same thing.
-  const ga = care.admin * Math.pow(Math.max(1, book.length), 0.7) * s.econ.costIdx
-    + 0.0028 * assets;
-  // THE DIRT IS CARRIED SEPARATELY, for the reason `markRival` carries it
-  // separately: there is no roof to replace on a vacant lot and no space in it
-  // to let, so charging a capital plan and a leasing budget against a land
-  // bank invents two costs that nobody in the business pays.
-  const income = statement(assets, noi, { interest, amort }, care, ga, land);
-  const months = CASH_MONTHS[h.kind] ?? 6;
-  // Working capital cannot be negative and cannot be a war chest: a book that
-  // loses money runs on an overdraft, which is a story the register does not
-  // tell, so the floor is a month of the property tax rather than a hole.
-  // ...and once the private mortgages are on the record, the cash is the
-  // holder's own account (streetLoans.ts), which is what pays them.
+  // The overhead is the entity's, per building (holderOverhead): a private
+  // owner has no office, and its bookkeeping is per BUILDING. (The first cut
+  // charged every private owner a share of the player's $60,000 fixed base
+  // and put 88 of 225 owners cash-flow negative.)
+  const ga = holderOverhead(s, book.length, assets);
+  // THE DIRT carries no leasing and no capital plan (deedUpkeep).
+  const income = statement(assets, noi, { interest, amort }, { leasing, capex }, ga);
+  // The cash is the holder's own account (streetLoans.ts), which is what pays
+  // its notes; before the account is read, its reserve (holderReserve): what
+  // the buildings will not pay of the year's uses, debt included [D].
   const kept = s.holderCash?.[h.id];
   const cash = kept !== undefined ? Math.max(0, Math.round(kept))
-    : Math.max(0, Math.round((income.net > 0 ? income.net : Math.max(0, income.noi) * 0.1) * months / 12));
+    : Math.round(holderReserve(income.noi - income.net, income.noi));
   return {
     sheet: {
       assets: Math.round(assets), debt: Math.round(debt), cash,
@@ -508,7 +437,8 @@ export function rivalAccounts(
   s: GameState, parcels: ParcelTable, r: Rival,
 ): { sheet: OwnerBalance; income: OwnerIncome } {
   const m = markRival(s, parcels, r);
-  const care = paramsOf(r).care;
+  // the market's standard leasing and capital plan (a style's CARE went in step 10.20)
+  const care = { lease: 1, capex: 1 };
   // A firm's debt service is the one line it does not derive: the balance and
   // the rate are on its own record. Priced the way the street table prices it
   // — index plus 1.9 on a thirty-year schedule — so the drawer and the
@@ -607,6 +537,17 @@ export function ownerIndex(s: GameState, parcels: ParcelTable): OwnerIndex {
 const PUBLIC_NOTE = "Taken by the city. Public land is owned, recorded and not for sale — "
   + "there is no counterparty here to negotiate with.";
 
+/**
+ * HOW A FIRM SITS ACROSS THE TABLE AS A SELLER — the kind the negotiation
+ * reads (acquire.ts sellerOf) and the owner card shows: one rule in one place.
+ * It still reads the firm's legacy style row; competitor rebuild step 10.24b
+ * moves the seller's side onto the negotiation rulebook and deletes it.
+ */
+export function firmSellerKind(r: Rival): SellerKind {
+  const c = sourceOf(r);
+  return c === "family_office" ? "local" : c === "developer_owner" || c === "merchant_builder" ? "developer" : "institution";
+}
+
 function viewOfRival(s: GameState, parcels: ParcelTable, r: Rival, book: string[]): OwnerView {
   const { sheet, income } = rivalAccounts(s, parcels, r);
   const t = s.street?.[r.id];
@@ -615,10 +556,10 @@ function viewOfRival(s: GameState, parcels: ParcelTable, r: Rival, book: string[
     t?.beats ? `they have beaten you to ${t.beats}` : null,
     t?.insults ? `${t.insults} conversation${t.insults === 1 ? "" : "s"} you ended badly` : null,
   ].filter(Boolean);
+  const mind = mindOf(s, r);
   return {
-    id: r.id, name: r.name, style: r.style, operator: true,
-    kind: r.failedM !== undefined ? "lender"
-      : r.style === "family" ? "local" : r.style === "developer" ? "developer" : "institution",
+    id: r.id, name: r.name, capital: mind.capital, mandate: mandateLine(mind, s.econ.indexRate), operator: true,
+    kind: r.failedM !== undefined ? "lender" : firmSellerKind(r),
     note: r.spawnedFrom ? `Raised out of ${r.spawnedFrom.firmName}.` : "",
     since: START_YEAR + Math.floor(r.bornM / 12),
     book, sheet, income,

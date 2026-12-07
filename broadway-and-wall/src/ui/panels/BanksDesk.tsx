@@ -6,7 +6,7 @@ import { resolveRec } from "@/engine/value";
 import { lenderHealth, capitalRatio, lenderBlurb, targetCapital, cashSplit, depositApy, insuredLimit, stayingPower } from "@/engine/lenders";
 import { bankRatePct } from "@/engine/pricing";
 import { shortIndexOf } from "@/engine/market";
-import { relCurve, lenderRelOf, productSpread, onIncome } from "@/engine/debt";
+import { relDiscount, lenderRelOf, productSpread, onIncome } from "@/engine/debt";
 import { sweepApy, MMF_EXPENSE_PCT } from "@/engine/types";
 import { INCOME_TAX_RATE } from "@/engine/tax";
 import { PRODUCTS, statedLtv, underwritingStandards, standardsWord } from "@/engine/debt";
@@ -175,7 +175,7 @@ export function TheBanks() {
                           : l.appetite < 0.12
                             ? "Not quoting"
                             : l.appetite < 0.6
-                              ? `Rationing · advance ~${(100 * appetiteAdvance(l.appetite)).toFixed(0)}% of sheet · +${Math.round((game.econ.deskPx?.[l.name]?.pull ?? Math.max(0, 1 - l.appetite) * 0.8) * 100)}bps spread`
+                              ? `Rationing · advance ~${(100 * appetiteAdvance(l.appetite)).toFixed(0)}% of sheet`
                               : "Lending at stated terms"}
                       </div>
                       {(() => {
@@ -350,7 +350,7 @@ export function LenderCards() {
       ?? PRODUCTS.find((x) => x.lender === l.name && !x.mezz);
     const sp = stayingPower(game, l);
     const open = sp.word !== "closed";
-    const rate = p ? bankRatePct(p.floating ? shortIndexOf(game.econ) : game.econ.indexRate, productSpread(game, p), { rel: relCurve(game, l.name) }) : null;
+    const rate = p ? bankRatePct(p.floating ? shortIndexOf(game.econ) : game.econ.indexRate, productSpread(game, p), { rel: relDiscount(game, p) }) : null;
     const reach = p ? statedLtv(game, p).ltv : null;
     return { l, p, sp, open, rate, reach };
   });

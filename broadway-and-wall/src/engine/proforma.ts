@@ -60,7 +60,7 @@ import type { ParcelRecord } from "@/data/types";
 import type { BtsCommitment, BuiltClass, Contract, DevUse, Econ, UseMix } from "./types";
 import { BUILT_CLASSES, CONSTRUCTION_LENDER } from "./types";
 import { productOf, productCapSpread, layoutProduct, productHardCostBase, productBuildMonths, anchorShare, type ProductKey, type ProductSite } from "./products";
-import { openingVac, CITY_STOCK, BUILD_MONTHS, forwardVacancy, turnoverYr, reletMonths, betweenTenantsSf, LEASE_TERM_M } from "./market";
+import { openingVac, CITY_STOCK, BUILD_MONTHS, PLAN_LEAD_M, forwardVacancy, turnoverYr, reletMonths, betweenTenantsSf, LEASE_TERM_M } from "./market";
 import { packageOf } from "./space";
 import { AGENT_FEE } from "./leasing";
 import {
@@ -589,7 +589,9 @@ export function inResidualScope<T>(rec: ParcelRecord, econ: Econ, fn: () => T): 
 }
 function groundFloorValuePsfOf(rec: ParcelRecord, econ: Econ, u: BuiltClass): number {
   const rent = (econ.effRentIdx?.[u] ?? econ.rentIdx?.[u] ?? 0) * locationRentMult(rec, econ, u);
-  const fwd = forwardVacancy(econ, u);
+  // A builder buying this ground reads the market at its delivery: its lead to
+  // the start and a typical build (step 7 PR 7.07).
+  const fwd = forwardVacancy(econ, u, 0, PLAN_LEAD_M[u] + (BUILD_MONTHS[u][0] + BUILD_MONTHS[u][1]) / 2, undefined, rec.bbl);
   const noi = rent * (1 - stabilisedVacancy(econ, u, fwd));
   const cap = Math.max(0.5, econ.capRate?.[u] ?? 7) / 100;
   const tau = econ.stock?.[u] ? leaseUpMonthsOf(econ, u, 0, 0, fwd) : 0;
@@ -1001,6 +1003,13 @@ export interface ProFormaInput {
   ltcWanted?: number;
   /** Land is priced as if vacant (appraisal practice): the residual skips demolition. */
   asIfVacant?: boolean;
+  /**
+   * Months from the decision to the start on site: a city developer's lead
+   * (market.ts PLAN_LEAD_M), the land residual's buyer's; 0 (default) for a
+   * start now. The market study reads to delivery, this plus the build
+   * (step 7 PR 7.07).
+   */
+  leadM?: number;
   /** The holder's peak-rent scenario; 1 everywhere else. */
   rentMult?: number;
   /** underwritingEcon(econ, rentMult), when the caller prices many schemes on one lot. */
@@ -1275,6 +1284,20 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // scheme's study starts from its tier's vacancy today (at the score the
   // finished building will carry) and moves it by what the class study says
   // the pipeline and its own feet do between now and delivery.
+  // Foundations, core, facade and fit-out: use the same class schedule the
+  // market's delivery controls are calibrated to, then move toward its slow
+  // end as height rises. The old player-only `10 + floors*0.85` made a
+  // fourteen-storey office a 22-month job while every other office builder
+  // took 30–44; after unifying the hurdle that split showed up immediately as
+  // a 21-month breaks→deliveries cycle.
+  const scheduleClass = dominantOf(mix);
+  // (indexed, not destructured: array destructuring walks the iterator — pure performance; changes no number)
+  const buildM = BUILD_MONTHS[scheduleClass];
+  const monthsLo = buildM[0], monthsHi = buildM[1];
+  const heightShare = Math.max(0, Math.min(1, (fl - 1) / 20));
+  // (A product keeps its own schedule [BUILD]: a tilt-up box is not a tower.)
+  const months = prod ? productBuildMonths(prod, gsf) : Math.round(monthsLo + (monthsHi - monthsLo) * heightShare);
+
   const tierVacOf = (u: BuiltClass) => {
     if (!econ.bands?.[u]) return undefined;
     return scoreVacOf(econ, u, overallScore(asBuilt, econ, u));
@@ -1282,7 +1305,10 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   const fwdMemo: Partial<Record<BuiltClass, number>> = {};
   const fwdOf = (u: BuiltClass) => (fwdMemo[u] ??= fwdOfRaw(u));
   const fwdOfRaw = (u: BuiltClass) => {
-    const fwd = forwardVacancy(econ, u, rentable * (mix[u] ?? 0));
+    // TO ITS OWN DELIVERY DATE (step 7 PR 7.07): the lead to the start plus
+    // the build, as market.ts forwardVacancy's note says a developer reads.
+    // Until 7.07 every caller read the default 18 months.
+    const fwd = forwardVacancy(econ, u, rentable * (mix[u] ?? 0), (o.leadM ?? 0) + months, undefined, rec.bbl);
     const tier = tierVacOf(u);
     if (tier === undefined) return fwd;
     const now = econ.cityVac?.[u] ?? openingVac(u);
@@ -1639,19 +1665,6 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   const leaseUpForgone = Math.round(Math.max(0, forgoneNoi - carry - deficit) * (1 - btsShare));
   const costTotal = hardCost + softCost + demo + contingency + leaseUp + anchorCost;
 
-  // Foundations, core, facade and fit-out: use the same class schedule the
-  // market's delivery controls are calibrated to, then move toward its slow
-  // end as height rises. The old player-only `10 + floors*0.85` made a
-  // fourteen-storey office a 22-month job while every other office builder
-  // took 30–44; after unifying the hurdle that split showed up immediately as
-  // a 21-month breaks→deliveries cycle.
-  const scheduleClass = dominantOf(mix);
-  // (indexed, not destructured: array destructuring walks the iterator — pure performance; changes no number)
-  const buildM = BUILD_MONTHS[scheduleClass];
-  const monthsLo = buildM[0], monthsHi = buildM[1];
-  const heightShare = Math.max(0, Math.min(1, (fl - 1) / 20));
-  // (A product keeps its own schedule [BUILD]: a tilt-up box is not a tower.)
-  const months = prod ? productBuildMonths(prod, gsf) : Math.round(monthsLo + (monthsHi - monthsLo) * heightShare);
 
   // THE INTEREST RESERVE, SIZED TO ACTUALLY DO ITS JOB.
   //

@@ -319,6 +319,235 @@ metrics moved (rent indexes −55% to −63%) — far outside anything this chan
 touches, and main's BASELINE.json predates ~300 commits; **not regenerated
 here**, left to the economy work.
 
+## 10. Audit, 2026-12-04 — do the four tiers work in every class?
+
+Owner's ask: *"Make sure the quality of buildings (value, standard, trophy,
+etc) all 4 are working properly for each asset class. Compare the build cost,
+the rent differences it achieves, the demand for it."*
+
+### Day one, same lots, same month (`test/_tier-probe.mjs`, scratch; seed 12007, month 48, 10 lots per class)
+
+Ratios are to Standard on the same lot. YoC = stabilised NOI / total cost.
+
+| class | tier | total cost | rent | NOI | YoC % | exit cap % | building score |
+|---|---|---|---|---|---|---|---|
+| office | Value | 0.81 | 0.89 | 0.87 | 7.01 | 6.55 | 58 (B) |
+| | Standard | 1 | 1 | 1 | 6.79 | 6.58 | 77 (A) |
+| | Premium | 1.14 | 1.09 | 1.09 | 6.67 | 6.81 | 88 (A) |
+| | Trophy | 1.25 | 1.16 | 1.17 | 6.58 | 6.82 | 96 (Trophy) |
+| flats | Value | 0.79 | 0.94 | 0.93 | 6.87 | 7.17 | 60 |
+| | Standard | 1 | 1 | 1 | 6.14 | 7.18 | 78 |
+| | Premium | 1.15 | 1.05 | 1.07 | 5.84 | 7.13 | 89 |
+| | Trophy | 1.27 | 1.10 | 1.13 | 5.69 | 7.16 | 98 |
+| retail | Value | 0.81 | 0.92 | 0.93 | 5.14 | 5.80 | 60 |
+| | Standard | 1 | 1 | 1 | 4.84 | 5.80 | 79 |
+| | Premium | 1.14 | 1.06 | 1.05 | 4.66 | 5.80 | 90 |
+| | Trophy | 1.24 | 1.11 | 1.09 | 4.55 | 5.80 | 98 |
+| industrial | Value | 0.84 | 0.92 | 0.94 | 2.05 | 6.05 | 59 |
+| | Standard | 1 | 1 | 1 | 2.11 | 6.05 | 78 |
+| | Premium | 1.11 | 1.03 | 1.01 | 2.09 | 6.05 | 89 |
+| | Trophy | 1.20 | 1.04 | 1.01 | 2.05 | 6.05 | 97 |
+
+Read: cost and rent move in every class, but the rent a tier buys is smaller
+than its cost in all four, so Value has the best yield on cost in office,
+flats and retail, and industrial is flat across tiers (Trophy: +20% cost,
++1% NOI). The exit cap does not move with the tier at all.
+
+### Why the exit never prices quality
+
+`econ.capFit[k][2]`, the cap grid's spec slope, was **exactly 0 in every
+class** after ten years (seed 12007): all 600 prints on the tape were spec
+0.5, because every firm built the market spec (dev.ts, "7.22") and the
+standing stock carries no spec. Buyers do price the tier when asked
+(`test/_tier-buyers.mjs`: a new Trophy office is worth 1.191x Standard to a
+generic bidder against 1.172x its NOI — lower reserve, longer-life plant;
+Value 0.838x against 0.866x), but no such sale ever happened, so the grid —
+and every pro forma's exit — never learned it.
+
+### Band rent read was noise in the top bands — fixed
+
+`tickBands` SET each band's swing to the raw six-month mean of its comps, so
+one deep-package lease in a thin top band repriced every building at that
+score. Now filtered with the class read's own gain (`filteredBandReadOut`).
+Annualised sd of the band swings, years 1-10, seed 12007 (`test/_band-vol.mjs`):
+
+| | before | after | worst band before → after |
+|---|---|---|---|
+| office | 12.4% | 8.5% | b8 16% → 6% |
+| retail | 15.4% | 5.6% | b8 43% → 7% (range 0.42-0.95 → 0.51-0.92) |
+| industrial | 9.2% | 5.0% | b7 15% → 6% |
+| flats | 1.0% | 1.1% | (own survey path, untouched) |
+
+What is left is a LEVEL, not noise: the top retail bands sit 10-50% under
+their static premium and flat band 7 at 0.57-0.89, for years. That flattens
+the tier gradient in those classes and is the next thing to explain.
+
+### City builders choose a tier — built
+
+A scheme that clears at the market spec is priced at all four tiers and the
+firm builds the one with the largest `tierProfit` (the build desk's profit
+line, now shared). The desk's Quality lever shows every tier's cost, NOI,
+yield on cost and profit. Ten years, seed 12007 (`test/_tier-choice.mjs`):
+the firms still chose Standard almost everywhere, ~1 in 10 flat schemes went
+Value, none Premium or Trophy; the tape still held only spec-0.5 prints; no
+change in speed (231 s against 235 s). So the choice was not what held
+quality back: on the firms' own numbers it rarely pays.
+
+### Where it pays — best tier by location (month 48, ~130 lots per use)
+
+| use | demand <40 | 40-55 | 55-70 | 70+ |
+|---|---|---|---|---|
+| office | Value 62/62 | Value 25/25 | Value 23, Trophy 1 | Value 13, Standard 3, Trophy 5 |
+| flats | Value 62/62 | Value 25/25 | Value 24/24 | Value 14, Trophy 7 |
+| retail | Value | Value | Value | Value 21/21 |
+| industrial | Value | Value | Value 23, Premium 1 | Value 21/21 |
+
+The direction is right for office and flats (§5: the best tier rises with
+location), but Value is far too dominant, and retail and industrial never
+reward quality. Leads, in order:
+
+1. **The capital plan is under the evidence.** `CAP_PLAN_RATE` 0.34% of value
+   is tagged [S≠] and was set to match the old automatic plan. Capex on
+   traditional property types runs ~20% of NOI (Green Street, via Nuveen
+   2026), about 1.2% of value at a 6% cap, of which leasing capital is
+   roughly half; the plan plus re-letting here is ~13% of NOI on a new
+   office. Every tier's wear multiplier scales this bill, so a short-life
+   plant is under-charged in proportion. Whole-economy change: needs the
+   owner's call and a baseline.
+2. **The top-band level discount** above (retail, flats).
+3. **Buyers' growth ignores the building's own ageing** (economic
+   depreciation, faster on lesser bones): `valueTo`'s g is the class's and
+   the submarket's, never the building's.
+4. **Standing stock has no spec**, so the tape only learns from new builds.
+
+### The capital plan, sized to the evidence — built (2026-12-04, second pass)
+
+`CAP_PLAN_RATE` 0.34% → 1.2% of value a year (types.ts, sourced there):
+the Fund plan on the opening stock went from 3.0-3.4% of NOI to 10.5-12.0%,
+against NCREIF building improvements at 12.0% (He et al., AEA 2018). And the
+desk's and firms' profit line (`tierProfit`) now capitalises the plan a
+scheme needs beyond the market spec's (`reserveGap`), the deduction every
+bidder already makes (`valueTo` `cx`).
+
+What a generic bidder pays, relative to Standard (month 48, seed 12007):
+
+| class | Trophy NOI → buyer value | Value NOI → buyer value |
+|---|---|---|
+| office | 1.184 → 1.227 | 0.857 → 0.854 |
+| flats | 1.165 → 1.198 | 0.910 → 0.798 |
+| retail | 1.110 → 1.185 | 0.920 → 0.875 |
+| industrial | 1.106 → 1.143 | 0.918 → 0.897 |
+
+Best tier by location after it: office, demand 70+: Trophy 17 / 21 (was 5),
+55-70: Trophy 3; flats, 70+: Trophy 8 / 21 (was 7). Retail and industrial:
+Value on every lot still.
+
+Paired against main (seeds 12007, 550991, 180 months, tools/baseline.mjs):
+bank charge-offs 0.04% → 0.09% of book a year (both seeds), land p90 −23%,
+land median +9%, industrial rent index +11%, vacancy down in office, flats
+and industrial, employment and floor area within 2%. `conserve` 2 seeds x 300
+months: every dollar reconciled, capex among the categories exercised.
+
+Still open:
+- ~~**The quality bands carry location.**~~ Split, §11.
+- **Lenders size on NOI before reserves** (debt.ts `stabViewFor`, the DSCR and
+  debt-yield tests); real underwriting is on net cash flow after replacement
+  reserves and, for commercial, TI/LC. BANKING.md's lane.
+- **Buyers' growth ignores the building's own ageing.** With the plan now
+  carrying the cost of holding condition, the remaining drift is the ceiling
+  and competitiveness; small in this model, not yet measured.
+
+## 11. The address and the building, read apart (2026-12-05)
+
+Owner: *"I think a trophy building should have much higher rents than 13%"*
+and *"yes do both"* — split the market's correction into a location part and
+a building part, and make the spec premium each class's own.
+
+**The split.** A comp's rent over its static premium (`nb / idx`) is now
+read as two swings multiplied: the address's (`econ.locBands`, ten bands of
+`locScoreOf` — the demand score, a shop's walk-in draw) and the quality
+band's (`econ.bands`, on `overallScore` as before). Each month the quality
+bands are filtered on the deals with their address's swing taken out, then
+the address bands on what the quality bands leave (one backfitting pass,
+the same Kalman gain as the class read). Each set is re-centred on its own
+evidence, so the level stays the class index's. Flats do the same off the
+blocks' asking survey: `measureFlatBands` now also reports each address
+band's ask over market net of its blocks' quality band (`pxL`). Every
+market rent reads both swings (`swingOf`), and every comp records both, so
+a lease's normalisation matches the rent it was priced at.
+
+The location risk premium (`locRiskPremium`) is read at the address with an
+ordinary building on it (building score 50), not at the building's own
+score: a better building no longer moves itself into another band's risk
+record.
+
+**The spec premium by class** (`SPEC_RENT_SLOPE`, value.ts, sources there),
+Trophy over Standard at one address: office +20%, flats +18%, industrial
++12%, retail +13.5% (unchanged: no source holding the trading area fixed).
+Value under Standard: −15%, −14%, −9.5%, −10.5%.
+
+**Measured** (seed 12007, month 120, `planDevelopment` on the same lots at
+Trophy and Standard; main → this):
+
+| class | exit cap, Trophy − Standard | Trophy NOI over Standard, by demand <40 / 40-55 / 55-70 / 70+ |
+|---|---|---|
+| office | +0.22 / +0.05 / −0.12 / +0.03 → 0.00 everywhere | 18 / 23 / 25 / 18% → 21 / 20 / 19 / 20% |
+| flats | +0.17 everywhere → 0.00 | 12 / 8 / −1 / 24% → 26 / 20 / 11 / 27% |
+| retail | 0.00 → 0.00 | 10 / 6 / 5 / 9% → 11 / 9 / 7 / 6% |
+| industrial | ~0 → 0.00 | 18 / 12 / 6 / 3% → 10 / 7 / 5 / −10% |
+
+The office quality bands now sit at 0.96-1.03 (main 0.69-1.06): what they
+carried was the address, and it is now in the address bands (0.94-1.02).
+Retail's address bands fall with the address (1.19 at band 2 to 0.70 at
+band 8) and its quality bands still fall with score too: where every good
+building sits on a good corner the two cannot be told apart, and the split
+between them is the data's, not a rule's.
+
+Best tier (the firm's choice, most profit): office 70+ Trophy 5 / 19, flats
+70+ Trophy 7 / 19, Value nearly everywhere else in every class — on these
+costs (+21-26% for Trophy) the extra rent pays only at the best addresses.
+
+Still open:
+- ~~**The top industrial quality band lets cheap.**~~ It was thin, §12.
+- Retail's spec slope has no location-controlled source.
+
+## 12. A thin band is believed as far as its evidence (2026-12-05)
+
+**Measured first** (seed 12007, `test/_ind-band.mjs`): industrial's top
+quality band (score 80-90) held **3 sheds, 1.4% of the class's stock**, and
+15 leases in eight years (band 5: 336). At year 10 one of its three was let,
+19% of the band. Its swing (0.80) was a deal or two wandering, and the
+kernel read it whole for every shed scoring near it, a new Trophy among
+them. Its static premium was not the fault: its leases signed −7% under it
+on average with renewals at +22%, about the scatter of its neighbours.
+
+**Fix** (bands.ts `believe`): what rents read (`bands[k].read`,
+`locBands[k].read`) is each swing moved toward the class's mean by
+Bühlmann-Straub credibility, Z = VHM / (VHM + P), with P the band's own
+filter variance and VHM the bands' spread less what their uncertainty
+explains — the same estimator the location risk table uses. The filter's
+own state is untouched; tenants' moves still read the raw swing.
+
+**After** (seed 12007, year 10, Trophy over Standard NOI on the same lots):
+
+| class | <40 | 40-55 | 55-70 | 70+ |
+|---|---|---|---|---|
+| industrial | 10 → 12% | 7 → 12% | 5 → 12% | **−10 → +11%** |
+| office | 21 → 28% | 20 → 28% | 19 → 25% | 20 → 22% |
+| retail | 11 → 12% | 9 → 11% | 7 → 12% | 6 → 13% |
+
+The office and industrial quality bands read 1.00 at every score: the
+spread between them is smaller than the filter's own uncertainty about
+them, so nothing is believed until the bands really part (a glut of new
+towers, a flight to quality). Office Trophy runs above its +20% spec
+premium because a new Trophy also opens at a better condition.
+
+Still open:
+- **Flats' bands are not shrunk**: their swing chases the blocks' asking
+  survey and carries no variance. Band 7 reads 0.55 at year 10 (main 0.53),
+  so a Trophy block at a 55-70 address nets only +9%. Needs the survey's
+  sampling variance per band to feed the same credibility.
+
 ## Do not
 
 - Do not shave cheap rents or add a penalty multiplier. The cheap building is

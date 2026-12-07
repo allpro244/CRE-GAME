@@ -9,7 +9,7 @@
  *     seller). Income and occupancy say whether they are the seller's
  *     disclosed roll ("Known") or the market model ("Estimate"); disclosure
  *     is per building, so the tag is a yes or a no, never a meter;
- *   - the price line: the appraisal band, the seller's usual closing range,
+ *   - the price line: the appraisal band,
  *     the ask, the talks so far, and your price as a handle to drag. Under
  *     it what the price buys: going-in cap, stabilised yield, cash to close,
  *     and whether you can pay it;
@@ -41,9 +41,12 @@ import {
 } from "@/engine/value";
 import { farMaxFor, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
 import { gradeOf } from "@/engine/rivals";
-import { sellerOf, sellerProfile, closingBand, phaseShift, approachLive, MAX_TALKS, DEPOSIT_PCT, CLOSE_WINDOW_M } from "@/engine/acquire";
+import { sellerOf, sellerText, lastMonthOf, approachLive, DEPOSIT_PCT, CLOSE_WINDOW_M } from "@/engine/acquire";
+import { negId } from "@/engine/negotiation";
+import { streetView } from "@/engine/firmDeals";
+import { situationCard } from "@/engine/holderFloor";
 import { ownerAt } from "@/engine/ownership";
-import { coldOnDeed, coldRefuseMsg } from "@/engine/owners";
+import { coldOnDeed, coldRefuseMsg, holderOf } from "@/engine/owners";
 import { assemblagePressure, buyQuote } from "@/engine/actions";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
@@ -191,8 +194,6 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const grade = gradeOf(game, rec);
   const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [game, rec, bbl, grade, parcels, built]);
   const seller = sellerOf(game, parcels, bbl);
-  const lenderSale = !!listing?.distress && !!listing?.loanBasis;
-  const cb = closingBand(seller.kind, { distress: !!listing?.distress, lenderSale });
 
   // YOUR PRICE. One number for the whole page: the handle, the futures, the
   // scatter and the offer button all read it. It follows the conversation:
@@ -208,15 +209,10 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const [bid, setBid] = useState(start);
   const syncKey = `${phase.k}:${talks ? `${talks.round}:${talks.yourPrice}` : ""}`;
   const [synced, setSynced] = useState(syncKey);
-  // the conversation's trail, this session only (the engine keeps the last round, not the history)
-  const [trail, setTrail] = useState<{ you: number; them: number }[]>(() => (talks ? [{ you: talks.yourPrice, them: talks.theirPrice }] : []));
-  if (syncKey !== synced) {
-    setSynced(syncKey);
-    setBid(start);
-    if (talks && !trail.some((x) => x.you === talks.yourPrice && x.them === talks.theirPrice)) {
-      setTrail([...trail, { you: talks.yourPrice, them: talks.theirPrice }]);
-    }
-  }
+  if (syncKey !== synced) { setSynced(syncKey); setBid(start); }
+  // the conversation so far, as the engine records it (negotiation.ts)
+  const neg = game.negs?.[negId(bbl, { k: "player" })];
+  const trail = talks && neg ? neg.offers.map((o) => ({ by: o.by, price: o.price })) : [];
   // THE HANDLE'S REACH, by the conversation it is in:
   //  - a listing: around the ask (priceBounds' rule: an offer lives around the ask);
   //  - a named ask: the one counter, 70-98% of it (counterOffMarket's range);
@@ -246,7 +242,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           </div>
           <PriceLine
             lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "cold" || phase.k === "refused" || phase.k === "blindCold"}
-            ap={ap} closing={listing || namedMode ? { lo: anchor * cb.lo, hi: anchor * cb.hi } : null}
+            ap={ap}
             ask={listing ? listing.ask : namedMode ? anchor : null}
             their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis}
             blind={blindMode} lastBid={blindMode ? phase.a.lastBid : undefined}
@@ -265,7 +261,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
         </div>
         <div className="pf-side-col">
           <StepsCard bbl={bbl} game={game} parcels={parcels} rec={rec} built={built} phase={phase} px={px} anchor={anchor}
-            listing={listing} seller={seller} cb={cb} adjacency={adjacency} ip={ip} ap={ap} />
+            listing={listing} seller={seller} adjacency={adjacency} ip={ip} ap={ap} />
         </div>
       </div>
     </>
@@ -299,7 +295,7 @@ function Tag({ known }: { known: boolean }) {
 function SellerTile({ seller, game, bbl }: { seller: Seller; game: GameState; bbl: string }) {
   const parcels = useStore((s) => s.parcels)!;
   const o = ownerAt(game, parcels, bbl);
-  const prof = sellerProfile(seller.kind);
+  const prof = sellerText(seller.kind);
   return (
     <Vital q="Who is selling?" k={prof.label} v={<span className="pf-buy-seller">{seller.name}</span>}
       sub={o && !o.publicOwner ? <>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"} · <span className={o.income.net < 0 ? "pf-bad" : ""}>{usd(o.income.net)}/yr after debt</span></> : prof.blurb}
@@ -361,15 +357,15 @@ function LandTiles({ rec, lr, anchor, phase, listingAsk, ap, seller }: {
 
 const W = 640, H = 128, PADX = 22, AXIS_Y = 70;
 
-function PriceLine({ lo, hi, step, value, onChange, locked, ap, closing, ask, their, trail, loanBasis, blind, lastBid }: {
+function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trail, loanBasis, blind, lastBid }: {
   lo: number; hi: number; step: number; value: number; onChange: (v: number) => void; locked: boolean;
-  ap: Ap; closing: { lo: number; hi: number } | null; ask: number | null; their: number | null;
-  trail: { you: number; them: number }[]; loanBasis?: number; blind: boolean; lastBid?: number;
+  ap: Ap; ask: number | null; their: number | null;
+  trail: { by: string; price: number }[]; loanBasis?: number; blind: boolean; lastBid?: number;
 }) {
   const svg = useRef<SVGSVGElement | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   // the scale shows everything on the table, not only the handle's reach
-  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(their ? [their] : []), ...(closing ? [closing.lo, closing.hi] : []), ...trail.flatMap((t) => [t.you, t.them]), ...(lastBid ? [lastBid] : [])]
+  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : [])]
     .filter((x) => Number.isFinite(x) && x > 0);
   const dLo = Math.min(...marks) * 0.97, dHi = Math.max(...marks) * 1.02;
   const xOf = (v: number) => PADX + ((v - dLo) / Math.max(1, dHi - dLo)) * (W - 2 * PADX);
@@ -413,10 +409,6 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, closing, ask, th
         <text x={(xOf(ap.lo) + xOf(ap.hi)) / 2} y={AXIS_Y - 30} className="pf-bpl-lbl" textAnchor="middle">appraisal</text>
         <line x1={xOf(ap.mid)} x2={xOf(ap.mid)} y1={AXIS_Y - 26} y2={AXIS_Y - 12} className="pf-bpl-apmid" />
         {/* the seller's usual close */}
-        {closing && <>
-          <rect x={xOf(closing.lo)} y={AXIS_Y + 10} width={Math.max(2, xOf(closing.hi) - xOf(closing.lo))} height={10} rx={3} className="pf-bpl-close" />
-          <text x={(xOf(closing.lo) + xOf(closing.hi)) / 2} y={AXIS_Y + 32} className="pf-bpl-lbl" textAnchor="middle">where this seller usually closes</text>
-        </>}
         {loanBasis !== undefined && loanBasis > 0 && loanBasis >= dLo && loanBasis <= dHi && (
           <g><line x1={xOf(loanBasis)} x2={xOf(loanBasis)} y1={AXIS_Y - 8} y2={AXIS_Y + 8} className="pf-bpl-basis" />
             <text x={xOf(loanBasis)} y={AXIS_Y + 46} className="pf-bpl-lbl" textAnchor="middle">loan {usd(loanBasis)}</text></g>
@@ -426,11 +418,8 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, closing, ask, th
           <text x={xOf(ask)} y={AXIS_Y - 46} className="pf-bpl-lbl pf-bpl-lbl-ask" textAnchor="middle">ask {usd(ask)}</text></g>}
         {/* the talks so far: you below the line, them above it */}
         {trail.map((t, i) => (
-          <g key={i} className="pf-bpl-round" opacity={0.35 + (0.65 * (i + 1)) / trail.length}>
-            <line x1={xOf(t.you)} x2={xOf(t.them)} y1={AXIS_Y} y2={AXIS_Y} className="pf-bpl-gap" />
-            <circle cx={xOf(t.them)} cy={AXIS_Y} r={4} className="pf-bpl-them" />
-            <circle cx={xOf(t.you)} cy={AXIS_Y} r={4} className="pf-bpl-you" />
-          </g>
+          <circle key={i} cx={xOf(t.price)} cy={AXIS_Y} r={4} opacity={0.35 + (0.65 * (i + 1)) / trail.length}
+            className={t.by === "buyer" ? "pf-bpl-you" : "pf-bpl-them"}><title>{t.by === "buyer" ? "you" : "them"} {usd(t.price)}</title></circle>
         ))}
         {their !== null && <text x={xOf(their)} y={AXIS_Y - 46 + (ask !== null && Math.abs(xOf(their) - xOf(ask)) < 70 ? -12 : 0)} className="pf-bpl-lbl pf-bpl-lbl-them" textAnchor="middle">they say {usd(their)}</text>}
         {blind && lastBid ? <g><circle cx={xOf(lastBid)} cy={AXIS_Y} r={4} className="pf-bpl-you" opacity={0.5} />
@@ -659,9 +648,9 @@ function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: Pa
 
 // ---------------------------------------------------------------- the steps
 
-function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, seller, cb, adjacency, ip, ap }: {
+function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, seller, adjacency, ip, ap }: {
   bbl: string; game: GameState; parcels: ParcelTable; rec: ParcelRecord; built: boolean; phase: Phase; px: number; anchor: number;
-  listing: GameState["listings"][number] | undefined; seller: Seller; cb: { lo: number; hi: number; mid: number };
+  listing: GameState["listings"][number] | undefined; seller: Seller;
   adjacency: ReturnType<typeof useStore.getState>["adjacency"]; ip: ReturnType<typeof inPlace>; ap: Ap;
 }) {
   const at = STEP_OF[phase.k];
@@ -674,8 +663,8 @@ function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, sell
       </ol>
       <Notices bbl={bbl} game={game} parcels={parcels} listing={listing} phase={phase} others={others} />
       <div className="pf-buy-act">
-        <Act bbl={bbl} game={game} parcels={parcels} phase={phase} px={px} anchor={anchor} listing={listing} seller={seller} cb={cb}
-          adjacency={adjacency} ap={ap} othersN={others.length} />
+        <Act bbl={bbl} game={game} parcels={parcels} phase={phase} px={px} anchor={anchor} listing={listing} seller={seller}
+          adjacency={adjacency} ap={ap} />
       </div>
       <div className="pf-levers pf-buy-levers">
         <BuyLever k="seller" on={lever === "seller"} set={setLever} title="Seller" v={seller.name}>
@@ -704,7 +693,7 @@ function BuyLever({ k, on, set, title, v, children }: { k: "seller" | "roll"; on
 
 function SellerBlock({ bbl, game, parcels, seller }: { bbl: string; game: GameState; parcels: ParcelTable; seller: Seller }) {
   const o = ownerAt(game, parcels, bbl);
-  const prof = sellerProfile(seller.kind);
+  const prof = sellerText(seller.kind);
   if (o?.publicOwner) return <div className="pf-lever-text">{o.note}</div>;
   return (
     <>
@@ -739,28 +728,39 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
     const shop = listing.quietFrom ?? (listing.via ? game.brokerRel?.[listing.via]?.name : undefined);
     out.push(<><b>First look.</b> From {shop ?? "broker"} · exclusive {earlyLeft} mo.{listing.quietFrom ? " Seller distressed; public listing after window." : " Lapsing hurts broker relationship."}</>);
   }
-  if (listing?.distress && phase.k !== "contract") out.push(<>Distressed seller{listing.loanBasis ? `: the ask is anchored to ${usd(listing.loanBasis)} of debt, not the appraisal` : ""}. They reply on Advance.</>);
+  if (listing?.distress && phase.k !== "contract") out.push(<>Distressed seller{listing.loanBasis ? `: the ask is anchored to ${usd(listing.loanBasis)} of debt, not the appraisal` : ""}. It answers at once; one offer a month.</>);
   if (listing?.halfBuilt) {
     const hb = listing.halfBuilt;
     const need = takeoverEquityNeed(game, parcels, bbl, hb);
     out.push(<span className="pf-bad">Partial construction: {Math.round(hb.progress * 100)}% built, {hb.floors}-floor {hb.use}. You take the job on at closing: {usd(need)} of equity to complete, and the purchase is refused unless you can fund it.</span>);
   }
   if (others.length > 0) {
-    out.push(<>Other negotiations: {others.map((t) => `${parcels[t.bbl]?.address ?? t.bbl} at ${usd(t.agreedPrice ?? t.theirPrice)}${t.agreed ? " (under contract)" : ""}`).join(" · ")}.{others.length >= MAX_TALKS && !game.talks?.[bbl] ? ` Limit ${MAX_TALKS} reached.` : ""}</>);
+    out.push(<>Other negotiations: {others.map((t) => `${parcels[t.bbl]?.address ?? t.bbl} at ${usd(t.agreedPrice ?? t.theirPrice)}${t.agreed ? " (under contract)" : ""}`).join(" · ")}.</>);
   }
+  const rec = resolveRec(parcels, game, bbl);
+  const holder = rec && !listing?.sellerId ? holderOf(game, parcels, bbl) : null;
+  const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
+  if (card) out.push(<span className="pf-dim">{card.name} · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a REIT" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : card.status === "partnership" ? "a fund partnership" : "taxed as people"}
+    {card.yearsHeld > 0 ? ` · held ${card.yearsHeld} yr${card.yearsHeld === 1 ? "" : "s"}` : ""}
+    {card.lastSale ? ` · last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
+    {card.estate ? ` · estate tax due ${monthLabel(card.estate.dueM)} (extension to ${monthLabel(card.estate.extensionUpToM)})` : ""}
+    {card.listing ? ` · listed ${monthLabel(card.listing.listedM)}, runs to ${monthLabel(card.listing.expiresM - 1)}` : ""}</span>);
+  const live = streetView(game, bbl).firms.filter((f) => f.state === "open" || f.state === "walked");
+  if (live.length) out.push(<>Firms in talks: {live.map((f) => `${f.name} ${f.offer ? "offer in" : f.state === "walked" ? `walked (${f.why === "pursuit" ? "chasing other deals" : f.why === "past-limit" ? "past its limit" : "out"})` : "no offer this month"} · ${Math.max(0, game.month - f.sinceM)} mo`).join(" · ")}.</>);
   if (out.length === 0) return null;
   return <div className="pf-buy-notes">{out.map((x, i) => <div key={i} className="pf-buy-note">{x}</div>)}</div>;
 }
 
-function Act({ bbl, game, phase, px, anchor, listing, seller, cb, adjacency, ap, othersN }: {
+function Act({ bbl, game, phase, px, anchor, listing, seller, adjacency, ap }: {
   bbl: string; game: GameState; parcels: ParcelTable; phase: Phase; px: number; anchor: number;
-  listing: GameState["listings"][number] | undefined; seller: Seller; cb: { lo: number; hi: number };
-  adjacency: ReturnType<typeof useStore.getState>["adjacency"]; ap: Ap; othersN: number;
+  listing: GameState["listings"][number] | undefined; seller: Seller;
+  adjacency: ReturnType<typeof useStore.getState>["adjacency"]; ap: Ap;
 }) {
   const st = useStore.getState;
   const [isFinal, setIsFinal] = useState(false);
-  const prof = sellerProfile(seller.kind);
-  const typical = `${prof.label[0].toUpperCase()}${prof.label.slice(1)} typically closes at ${Math.round(cb.lo * 100)}–${Math.round(cb.hi * 100)}% of the ask${phaseShift(game) ? ` (${phaseShift(game) > 0 ? "firmer" : "softer"} in this phase)` : ""}.`;
+  const prof = sellerText(seller.kind);
+  const lbl = `${prof.label[0].toUpperCase()}${prof.label.slice(1)}`;
+  const typical = `${lbl} takes what clears its own floor; it never walks because an offer is low.${listing ? ` On the market to ${monthLabel(lastMonthOf(game, listing))}.` : ""}`;
   const p = Math.round(px);
   switch (phase.k) {
     case "cold":
@@ -768,7 +768,9 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, cb, adjacency, ap,
     case "listed":
     case "talks": {
       const t = phase.k === "talks" ? phase.t : null;
-      const atLimit = !t && othersN >= MAX_TALKS;
+      const ladder = t && game.negs?.[negId(bbl, { k: "player" })]?.offers || [];
+      const offeredThisMonth = ladder.some((o) => o.by === "buyer" && o.m === game.month);
+      const monthsLeft = t ? Math.max(0, t.maxRounds - t.round) : 0;
       const idleM = t ? Math.max(0, game.month - t.openedM) : 0;
       return (
         <>
@@ -777,12 +779,10 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, cb, adjacency, ap,
               <div className="pf-buy-talk-row"><span>They say</span><b>{usd(t.theirPrice)}</b></div>
               <div className="pf-buy-talk-row"><span>You said</span><b>{usd(t.yourPrice)}</b></div>
               <div className="pf-buy-talk-row"><span>Gap</span><b className={t.theirPrice - t.yourPrice > t.yourPrice * 0.08 ? "pf-bad" : ""}>{usd(Math.max(0, t.theirPrice - t.yourPrice))}</b></div>
-              <div className="pf-buy-talk-row"><span>Rounds</span>
-                {t.final ? <b className="pf-bad">Seller final</b> : <span className="pf-dots" title={`Round ${t.round} of ${t.maxRounds}`}>
-                  {Array.from({ length: t.maxRounds }, (_, i) => <i key={i} className={i < t.round ? "used" : ""} />)}</span>}
-              </div>
+              <div className="pf-buy-talk-row"><span>Seller's deadline</span><b className={t.final ? "pf-bad" : ""}>{t.final ? "Final: its last month" : `${monthsLeft} mo left on its listing`}</b></div>
               <div className="pf-buy-say">“{t.note}”</div>
-              <div className="pf-dim pf-buy-small">{idleM <= 0 ? "Opened this month" : `Open ${idleM} mo`} · they reply on Advance.</div>
+              {ladder.length > 0 && <div className="pf-dim pf-buy-small">{ladder.map((o, i) => <span key={i}>{i > 0 ? " · " : ""}{monthLabel(o.m)} {o.by === "buyer" ? "you" : "them"} {usd(o.price)}{o.final ? " final" : ""}</span>)}</div>}
+              <div className="pf-dim pf-buy-small">{offeredThisMonth ? `Your offer is in · next one ${monthLabel(game.month + 1)}` : idleM <= 0 ? "Your move" : `Open ${idleM} mo · your move`}. A standing offer stays until you replace it; the seller can take it at its monthly review.</div>
             </div>
           ) : (
             <div className="pf-buy-say">{typical}</div>
@@ -794,7 +794,7 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, cb, adjacency, ap,
             </label>
           )}
           <div className="pf-lever-acts">
-            {!t?.final && <button type="button" className="btn btn-buy" disabled={atLimit}
+            {!t?.final && <button type="button" className="btn btn-buy" disabled={offeredThisMonth} title={offeredThisMonth ? `One offer a month. The next goes in ${monthLabel(game.month + 1)}.` : undefined}
               onClick={() => { st().offer(bbl, p, isFinal); setIsFinal(false); }}>
               {t ? (p >= t.theirPrice ? `Meet them at ${usd(p)}` : `Counter at ${usd(p)}`) : `Offer ${usd(p)}`}{isFinal ? " · final" : ""}
             </button>}
@@ -834,7 +834,7 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, cb, adjacency, ap,
           </div>
           {!a.countered ? (
             <>
-              <div className="pf-buy-say">{a.named ? "Ask near the seller's floor. Small counters only." : "One counter allowed."} Small cuts usually land; deep cuts end talks. {typical}</div>
+              <div className="pf-buy-say">{a.named ? "Ask near the seller's floor. Small counters only." : "One counter allowed."} {typical}</div>
               <div className="pf-lever-acts">
                 <button type="button" className="btn" onClick={() => st().counterOff(bbl, p)}>Counter · {usd(p)} ({signedPc(p / a.ask! - 1, 0)})</button>
               </div>

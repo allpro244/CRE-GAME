@@ -54,7 +54,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
     return (
       <div className="refi">
         <div className="deal-head">Refinance</div>
-        <div className="hint">Appraisal {usd(value)} · payoff {usd(payoff)} · no bank quotes, private only</div>
+        <div className="hint">Appraised value {usd(value)} · payoff {usd(payoff)} · no bank quotes, private only</div>
         {privateQuotes.map((pq) => {
           const pts = Math.round(pq.principal * pq.points);
           // payoff from refiQuotes is already senior + mezz balance
@@ -143,7 +143,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           )}
         </div>
       )}
-      <div className="hint">Appraisal {usd(value)} · payoff {usd(payoff)}</div>
+      <div className="hint">Appraised value {usd(value)} · payoff {usd(payoff)}</div>
       {existing > 0 && (
         <div className="hint">
           {existing > 0
@@ -284,7 +284,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           return adv ? <div className="hint" style={{ marginTop: 6 }}>{adv}</div> : null;
         })()}
       <div className="grid" style={{ marginTop: 12 }}>
-        <Row k="Lender" v={`${q.label} · ${pct(q.ratePct)}`} strong
+        <Row k="Lender" v={`${q.label} · ${pct(q.ratePct)}${q.sheetPct !== undefined && q.sheetPct > q.ratePct + 0.005 ? ` (matched; its sheet said ${pct(q.sheetPct)})` : ""}`} strong
           why={<WhyButton id={loanWhy(game, q.lender)} lead={loanLead(game, q.lender, q.ratePct)} />} />
         <Row k="Max loan" v={`${usd(q.maxProceeds)} · ${(q.ltvAtMax * 100).toFixed(0)}% LTV · ${((q.advanceLtv ?? q.maxLTV) * 100).toFixed(0)}% advance · ${ltvCeilingWord(q)}`} />
         {/* THE THREE NUMBERS THE COVERAGE RATIO IS MADE OF, at the amount the

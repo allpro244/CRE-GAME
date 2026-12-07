@@ -17,10 +17,10 @@ const errs = {}; const noteErr = (k, r) => { if (r?.err) { const key = k + ": " 
 function board(g) {
   const rows = (g.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => {
     const mk = E.markRival(g, parcels, r);
-    return { name: r.name, style: r.style, eq: mk.aum - r.debt + r.cash, aum: mk.aum, bldgs: r.bbls.length };
+    return { name: r.name, capital: r.capital, eq: mk.aum - r.debt + r.cash, aum: mk.aum, bldgs: r.bbls.length };
   });
   const nw = E.netWorth(g, parcels);
-  rows.push({ name: "You", style: "player", eq: nw, aum: nw, bldgs: Object.keys(g.holdings).length });
+  rows.push({ name: "You", capital: "player", eq: nw, aum: nw, bldgs: Object.keys(g.holdings).length });
   rows.sort((a, b) => b.eq - a.eq);
   return rows;
 }
@@ -168,7 +168,7 @@ for (let m = 0; m < MONTHS; m++) {
     const p = portfolio(g);
     const mk = {}; for (const c of CL) mk[c] = { ask: e.rentIdx[c], eff: e.effRentIdx?.[c], vac: e.cityVac?.[c], cap: e.capRate?.[c], stock: e.stock?.[c], pipeline: e.pipeline?.[c] };
     years.push({ y: 2000 + Math.floor(g.month / 12), m: g.month, nw, cash: g.cash, loc: g.loc?.balance ?? 0, phase: e.phase, index: e.indexRate, cpi: e.cpi,
-      landIdx: e.landIdx, pop: e.population, jobs: e.jobs, unemp: e.unemployment, rank, field: rows.length, top3: rows.slice(0, 3).map((r) => [r.name, r.style, Math.round(r.eq), r.bldgs]),
+      landIdx: e.landIdx, pop: e.population, jobs: e.jobs, unemp: e.unemployment, rank, field: rows.length, top3: rows.slice(0, 3).map((r) => [r.name, r.capital, Math.round(r.eq), r.bldgs]),
       you: rows.find((r) => r.name === "You"), mk, p, holdings: Object.keys(g.holdings).length, jobsLive: Object.keys(g.developments ?? {}).length, st: { ...st },
       rivalsAlive: rows.length - 1, rivalsDead: (g.rivals ?? []).filter((r) => r.failedM !== undefined).length });
   }

@@ -45,9 +45,15 @@ export function appetiteAdvance(app: number): number {
 //           the class against the long-run industry rate;
 //   cap     the equity the loan ties up × its hurdle over the money the
 //           equity replaces;
-//   pull    what a desk short of capital, margin or deposits charges
-//           everybody: 0.8 × (1 − appetite);
-//   chase   the competitive margin over its own cost (lenders.ts).
+// (A desk short of capital charges no surcharge for it: it runs out of room
+// and writes less, and the loan goes to the next desk at its price —
+// rivalDebt.deskRoom, debt.ts matchedRate. The `pull` that stood here,
+// 0.8 × (1 − appetite) on [K], is deleted, 2026-12-05.)
+//
+// There is no competitive margin on the sheet (BANKING_COMPETITION_PLAN.md
+// step 6): a desk asks its full cost and the normal return on its capital,
+// and the contest on each loan holds the winner to the best other offer
+// (debt.ts matchedRate).
 //
 // The floor: no desk lends below what the money, the losses and the running
 // cost come to — margin and the return on capital can go to zero, not below.
@@ -73,10 +79,6 @@ export interface DeskPx {
   cap: Partial<Record<LossClass, number>>;
   /** Running cost, % of book a year. */
   opex: number;
-  /** 0.8 × (1 − appetite): the price of a desk rationing its balance sheet. */
-  pull: number;
-  /** The competitive adjustment — negative is sharper. */
-  chase: number;
 }
 
 /**
@@ -89,9 +91,15 @@ export interface DeskPx {
  *                loanEl — or the desk's loss experience on the class)
  *   + opex       its running cost
  *   + capital    the equity the loan ties up × the return its owners want
- *   + pull       rationing, when it is short of capital (× `ease`)
- *   + chase      the competitive margin: what its rivals' prices let it
- *                charge over its own cost, or what it gives up to win share
+ *
+ * NO COMPETITIVE MARGIN (2026-12-05, BANKING_COMPETITION_PLAN.md step 6).
+ * The desk-wide `chase` — a margin each desk moved toward its rivals' price
+ * by its share of the town's lending against its share of the opening book,
+ * in [K] quarter-point steps — is gone. What a desk asks is its cost and the
+ * normal return on the capital the loan ties up: the price of a contestable
+ * national market, where a margin over that draws the next lender in. On a
+ * loan another desk would write, the winner is held to just under the best
+ * other offer (debt.ts matchedRate), never over its own ask.
  *
  * FUNDING IS MATCHED TO THE LOAN (funds-transfer pricing): a desk prices a
  * fixed loan off the term rate and a floater off the short rate, and charges
@@ -101,9 +109,9 @@ export interface DeskPx {
  * maturity FTP as the standard method) [S]. So one funding spread serves
  * both benchmarks.
  */
-export function liveSpread(px: DeskPx, cls: LossClass, ease = 1, el?: number): number {
+export function liveSpread(px: DeskPx, cls: LossClass, el?: number): number {
   const loss = el ?? px.el[cls] ?? 0;
-  const raw = px.fund + loss + px.opex + (px.cap[cls] ?? 0) + px.pull * ease + px.chase;
+  const raw = px.fund + loss + px.opex + (px.cap[cls] ?? 0);
   return Math.max(costFloor(px, cls, el), raw);
 }
 

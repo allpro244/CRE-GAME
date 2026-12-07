@@ -1011,19 +1011,19 @@ export function paidShare(termM: number, freeM: number): number {
  * rent over its building's market rent, times the effective index the month it
  * signed), its building's quality band and the band's swing then, and its feet.
  */
-export interface Comp { m: number; f: number; e: number; b: number; nb: number; sf: number; r?: 1 }
+export interface Comp { m: number; f: number; e: number; b: number; nb: number; sf: number; r?: 1; /** its address's band (`locScoreOf` / 10), for the location swing (bands.ts) */ lb?: number }
 
 /** How far back a signed lease counts as a comp, months. [K: judgement, no source found — no published standard look-back for commercial lease comps was found.] */
 export const COMP_WINDOW_M = 6;
 
 /** Record a commercial lease (the street's, a renewal, or the player's). */
-export function recordLease(e: Econ, k: BuiltClass, m: number, face: number, eff: number, mkt: number, sf: number, band: number, bandRent: number, renewal = false) {
+export function recordLease(e: Econ, k: BuiltClass, m: number, face: number, eff: number, mkt: number, sf: number, band: number, bandRent: number, renewal = false, locBand?: number) {
   if (k === "multifamily" || !(mkt > 0) || !(sf > 0) || !(face > 0) || !(eff > 0)) return;
   const idx = e.effRentIdx?.[k] ?? e.rentIdx?.[k] ?? 0;
   if (!(idx > 0)) return;
   const list = ((e.comps ??= {})[k] ??= []);
   const fx = face / mkt * idx, ex = eff / mkt * idx;
-  list.push({ m, f: +fx.toFixed(4), e: +ex.toFixed(4), b: band, nb: +(ex * Math.max(0.05, bandRent)).toFixed(4), sf: Math.round(sf), ...(renewal ? { r: 1 as const } : {}) });
+  list.push({ m, f: +fx.toFixed(4), e: +ex.toFixed(4), b: band, nb: +(ex * Math.max(0.05, bandRent)).toFixed(4), sf: Math.round(sf), ...(renewal ? { r: 1 as const } : {}), ...(locBand !== undefined ? { lb: locBand } : {}) });
   while (list.length && list[0].m < m - COMP_WINDOW_M) list.shift();
   while (list.length > 600) list.shift();
 }
@@ -1130,6 +1130,47 @@ export function filteredReadOut(e: Econ, k: Comm, m: number): { face: number; ef
  * ~5-7%] — the prior on how far the market can move between deals.
  */
 const RENT_Q = (0.06 * 0.06) / 12;
+
+/**
+ * EACH QUALITY BAND'S RENT, FILTERED (2026-12-04): `filteredReadOut`'s method
+ * one level down. A band's swing (`prev`, what it stands at) moves toward
+ * what this month's new leases in the band signed at — the swing taken back
+ * out (`nb`), over the effective index — by the gain K = P / (P + R/n): R
+ * the class's comps' own log dispersion over the window, n the band's
+ * leases this month, P the band read's uncertainty, which grows between
+ * deals by the rent's month of variance (RENT_Q). Renewals count only where
+ * the band had no new lease. Undefined for a band with no deal this month:
+ * it keeps its swing. No new parameter — the class read's R and Q.
+ */
+export function filteredBandReadOut(e: Econ, k: Comm, m: number, nBands: number, prev: number[],
+  opt?: { key?: (c: Comp) => number | undefined; off?: (c: Comp) => number; P?: "bP" | "lP" }): (number | undefined)[] {
+  const key = opt?.key ?? ((c: Comp) => c.b);
+  const off = opt?.off ?? (() => 0);
+  const out = new Array<number | undefined>(nBands).fill(undefined);
+  const list = e.comps?.[k] ?? [];
+  const idx = e.effRentIdx?.[k] ?? 0;
+  if (!(idx > 0)) return out;
+  const st = ((e.rentFilt ??= {})[k] ??= { P: RENT_Q });
+  const bP = opt?.P === "lP" ? (st.lP ??= new Array(nBands).fill(RENT_Q)) : (st.bP ??= new Array(nBands).fill(RENT_Q));
+  let Rv = 1e-4;
+  if (list.length > 1) {
+    const ys = list.map((c) => Math.log(c.e));
+    const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+    Rv = Math.max(1e-4, ys.reduce((a, b) => a + (b - my) * (b - my), 0) / (ys.length - 1));
+  }
+  for (let b = 0; b < nBands; b++) {
+    bP[b] = (bP[b] ?? RENT_Q) + RENT_Q;
+    let obs = list.filter((c) => key(c) === b && c.m === m && !c.r);
+    if (!obs.length) obs = list.filter((c) => key(c) === b && c.m === m);
+    if (!obs.length || !(prev[b] > 0)) continue;
+    const n = obs.length;
+    const y = obs.reduce((a, c) => a + Math.log(Math.max(1e-9, c.nb) / idx) - off(c), 0) / n;
+    const K = bP[b] / (bP[b] + Rv / n);
+    bP[b] = (1 - K) * bP[b];
+    out[b] = Math.exp(Math.log(prev[b]) + K * (y - Math.log(prev[b])));
+  }
+  return out;
+}
 
 /**
  * EACH QUALITY BAND'S RENT AGAINST THE CLASS, read off the same comps: a band

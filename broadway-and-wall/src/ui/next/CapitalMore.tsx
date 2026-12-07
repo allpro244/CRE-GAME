@@ -14,7 +14,7 @@ import type { GameState } from "@/engine/types";
 import { monthLabel, START_YEAR } from "@/engine/types";
 import { capitalRatio, lenderConstitution, lenderHealth, lenderPressure, stayingPower, type Lender } from "@/engine/lenders";
 import {
-  PRODUCTS, advanceFactor, holdMaxOf, loanMin, relCurve, singleNameCap, statedLtv, underwritingStandards, standardsWord, windowOpen, productSpread, onIncome,
+  PRODUCTS, advanceFactor, holdMaxOf, loanMin, relDiscount, singleNameCap, statedLtv, underwritingStandards, standardsWord, windowOpen, productSpread, onIncome,
 } from "@/engine/debt";
 import { bankRatePct, type DeskPx, type LossClass } from "@/engine/pricing";
 import { shortIndexOf } from "@/engine/market";
@@ -43,15 +43,15 @@ const Box = ({ head, children }: { head: string; children: ReactNode }) => (
 const TYPE_WORD: Record<LossClass, string> = {
   income: "Mortgages on income property", construction: "Construction", land: "Land", junior: "Bridge and mezzanine",
 };
-interface LRow { l: Lender; kind: string; open: boolean; ratio: number; vsTarget: number; book: number; capital: number; delinq: number; nim: number | null; net: number; appetite: number; pressure: number; yours: number; room: number; state: string; line: boolean; depRate: number | null; vsMkt: number | null; won: number | null; usual: number | null }
+interface LRow { l: Lender; kind: string; open: boolean; ratio: number; vsTarget: number; book: number; capital: number; delinq: number; nim: number | null; net: number; appetite: number; pressure: number; yours: number; room: number; state: string; line: boolean; depRate: number | null; vsMkt: number | null; won: number | null }
 
 function lenderRows(g: GameState): LRow[] {
   return derive(g, "next.lenders", () => {
     const yourLine = lineLender(g)?.id;
     // Where each desk is pitching: its price over its own sheet (funding,
-    // losses, rationing, competition) against the other open desks' average.
+    // losses, rationing) against the other open desks' average.
     const px = g.econ.deskPx ?? {};
-    const pitch = (q?: DeskPx) => (q ? q.dFund + (q.dEl.income ?? 0) + q.pull + q.chase : null);
+    const pitch = (q?: DeskPx) => (q ? q.dFund + (q.dEl.income ?? 0) : null);
     const live = (g.lenders ?? []).filter((x) => x.failedM === undefined && px[x.name]);
     return (g.lenders ?? []).map((l) => {
       const mine = pitch(px[l.name]);
@@ -66,7 +66,7 @@ function lenderRows(g: GameState): LRow[] {
         net: l.netIncomeYr, appetite: failed ? 0 : l.appetite, pressure: lenderPressure(l), yours: l.yours,
         room: Math.max(0, l.book * singleNameCap(l.kind) - l.yours), state: failed ? "closed" : stayingPower(g, l).word, line: yourLine === l.id,
         depRate: l.dep?.rate ?? null, vsMkt: mine !== null && mkt !== null && !failed ? mine - mkt : null,
-        won: l.wonShare ?? null, usual: l.usualShare ?? null,
+        won: l.wonShare ?? null,
       };
     });
   }, []);
@@ -91,8 +91,7 @@ export function CapitalLenders() {
     { id: "net", label: "Net YTD", get: (r) => r.net, fmt: "usd", tone: (r) => (r.net < 0 ? "neg" : undefined) },
     { id: "dep", label: "Deposit rate", get: (r) => r.depRate, fmt: "pctv" },
     { id: "vsmkt", label: "Quote vs mkt", get: (r) => r.vsMkt, fmt: "pctv", tone: (r) => (r.vsMkt !== null && r.vsMkt > 0.25 ? "neg" : r.vsMkt !== null && r.vsMkt < -0.1 ? "pos" : undefined) },
-    { id: "won", label: "Won (12m)", get: (r) => r.won, fmt: "pct", tone: (r) => (r.won !== null && r.usual !== null && r.won < r.usual * 0.5 ? "neg" : undefined) },
-    { id: "usual", label: "Usual share", get: (r) => r.usual, fmt: "pct", hidden: true },
+    { id: "won", label: "Won (12m)", get: (r) => r.won, fmt: "pct" },
     { id: "app", label: "Appetite", get: (r) => r.appetite, fmt: "x" },
     { id: "press", label: "Pressure", get: (r) => r.pressure, fmt: "pct", tone: (r) => (r.pressure > 0.4 ? "neg" : undefined), hidden: true },
     { id: "yours", label: "You owe", get: (r) => r.yours, fmt: "usd" },
@@ -124,7 +123,7 @@ function LenderTerms({ g, r }: { g: GameState; r: LRow }) {
   const rows: PRow[] = PRODUCTS.filter((p) => p.lender === l.name).map((p) => {
     const sheet = statedLtv(g, p, "office", "standard").ltv;
     const bench = p.floating ? shortIndexOf(e) : e.indexRate;
-    const rate = bankRatePct(bench, productSpread(g, p), { rel: relCurve(g, l.name) });
+    const rate = bankRatePct(bench, productSpread(g, p), { rel: relDiscount(g, p) });
     return {
       id: p.id, paper: p.label.split(" · ").slice(1).join(" · ") || p.label, sheet, after: sheet * adv, rate, spread: rate - bench, floating: !!p.floating,
       dscr: null, dy: onIncome(p) ? p.debtYield : null,

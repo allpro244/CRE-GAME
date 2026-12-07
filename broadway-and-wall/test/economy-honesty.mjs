@@ -68,13 +68,15 @@ console.log("\nECONOMY HONESTY — husks, depression, sublet, turnover, off-mark
 }
 
 // ---------------------------------------------------------------------------
-// 2. Style table: patient capital has hold clocks; owner-user still never sells.
+// 2. Kinds of money: patient capital has no planned exit; closed-end money does.
+//    (step 10.26: the style table's holdM went; a firm's hold is its mandate's,
+//    firmMind.ts CAPITAL `hold`, and its own-book review decides each sale.)
 // ---------------------------------------------------------------------------
 {
-  check(E.STYLE_OF("family").holdM >= 240, `family holdM ${E.STYLE_OF("family").holdM} ≥ 20y`);
-  check(E.STYLE_OF("foreign").holdM >= 180, `foreign holdM ${E.STYLE_OF("foreign").holdM} ≥ 15y`);
-  check(E.STYLE_OF("slumlord").holdM >= 120, `slumlord holdM ${E.STYLE_OF("slumlord").holdM} ≥ 10y`);
-  check(E.STYLE_OF("owneruser").holdM === 0, "owner-user still never sells (holdM 0)");
+  for (const c of ["family_office", "cross_border", "private_operator", "owner_user"]) {
+    check(E.capitalRow(c).hold === null, `${c} has no planned exit (it sells when its own-book review says so)`);
+  }
+  check(E.capitalRow("value_add_fund").hold?.[1] <= 7, `a value-add fund plans its exit (${E.capitalRow("value_add_fund").hold})`);
 }
 
 // ---------------------------------------------------------------------------
@@ -135,7 +137,7 @@ console.log("\nECONOMY HONESTY — husks, depression, sublet, turnover, off-mark
   // Plant a husk that has already deployed (basis > 0) and sits empty.
   g.rivals = g.rivals ?? [];
   g.rivals.push({
-    id: "husk-test", name: "Husk Capital", style: "family",
+    id: "husk-test", name: "Husk Capital", capital: "family_office",
     cash: 2_000_000, debt: 0, bbls: [], targetLtv: 0.5, bornM: 0,
     basis: 5_000_000, aum: 0, emptyMs: 24, uncalled: 0,
   });

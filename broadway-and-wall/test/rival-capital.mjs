@@ -37,7 +37,7 @@ console.log("\nA. the pitch is the investors' own, net of the promote");
 
 // ── B ───────────────────────────────────────────────────────────────────────
 console.log("\nB. a rival's syndicated deal is judged against its pitch");
-const mk = (over = {}) => ({ id: "t", name: "Test Co", style: "merchant", cash: 0, debt: 0, bbls: [], targetLtv: 0.6, bornM: 24, aum: 10e6, ...over });
+const mk = (over = {}) => ({ id: "t", name: "Test Co", capital: "merchant_builder", cash: 0, debt: 0, bbls: [], targetLtv: 0.6, bornM: 24, aum: 10e6, ...over });
 const game = { month: 120, econ: { priceLevel: 1, cpi: 1, history: [] }, rivals: [], news: [] };
 {
   const r = mk();
@@ -57,17 +57,17 @@ const game = { month: 120, econ: { priceLevel: 1, cpi: 1, history: [] }, rivals:
 // ── C ───────────────────────────────────────────────────────────────────────
 console.log("\nC. a spinout carries part of its team's record");
 {
-  const parent = mk({ id: "p", name: "Parent & Co", style: "pe", bornM: 0, eqHist: [[0, 30e6]] });
+  const parent = mk({ id: "p", name: "Parent & Co", capital: "value_add_fund", bornM: 0, eqHist: [[0, 30e6]] });
   for (let i = 0; i < 5; i++) { game.month = 70 + 10 * i; E.noteRealised(game, parent, undefined, 8e6, 0); }
   game.month = 112; E.noteRealised(game, parent, undefined, 8e6, 0, true);   // a deed lost to its lender
   game.month = 120;
   const pe = E.rivalEvidence(game, parent);
-  const her = E.inheritRecord(game, parent);
+  const her = E.inheritRecord(game, parent, 0.5);   // one of two principals (step 9.11)
   // Inside the thirty-year window the score reads; older evidence is already gone.
   const pos = pe.filter((e) => e.ev > 0 && game.month - e.m <= 360).reduce((a, e) => a + e.ev, 0);
   const got = her.reduce((a, h) => a + h.ev, 0);
   ok(her.length > 0 && her.every((h) => h.ev > 0), `only the positive evidence comes (${her.length} rows; the parent's loss stays behind)`);
-  ok(near(got, pos * E.HERITAGE_SHARE, 0.05), `at ${E.HERITAGE_SHARE * 100}% of it (${got.toFixed(1)} of ${pos.toFixed(1)})`);
+  ok(near(got, pos * 0.5, 0.05), `at 1/people (50%) of it (${got.toFixed(1)} of ${pos.toFixed(1)})`);
   const kid = mk({ id: "k", bornM: 120, heritage: her, spawnedFrom: { firmId: "p", firmName: "Parent & Co" } });
   const sk = E.scoreOf(E.rivalEvidence(game, kid), game.month);
   const fresh = E.scoreOf(E.rivalEvidence(game, mk({ id: "f", bornM: 120 })), game.month);
@@ -78,13 +78,17 @@ console.log("\nC. a spinout carries part of its team's record");
 console.log("\nD. a deal-by-deal builder raises on the player's terms for its band");
 {
   const g = { ...game, rivalDealTerms: true, reputation: { band: "Unknown", score: 0, rank: 1, of: 1, m: 120, street: { a: "Institutional", b: "Unknown", c: "Questioned", d: "Toxic", e: "Blue-chip" } } };
-  const share = (id, style = "merchant") => E.sponsorShareOf(g, mk({ id, style }));
+  const share = (id, capital = "merchant_builder") => E.sponsorShareOf(g, mk({ id, capital }));
   ok(near(share("a"), 0.10, 1e-9), "Institutional: $9 per $1 — the 90/10 JV");
   ok(near(share("b"), 0.50, 1e-9), "Unknown: $1 per $1");
   ok(near(share("c"), 1 / 1.5, 1e-9), "Questioned: fifty cents per $1");
   ok(share("d") === 1, "Toxic: nobody — the firm writes the whole cheque");
   ok(near(share("e"), 0.05, 1e-9), "Blue-chip: $19 per $1");
-  ok(share("a", "pe") === 1, "a fund vehicle raised at the fund and writes its own cheques, whatever its band");
+  ok(share("a", "value_add_fund") === 1, "a fund vehicle raised at the fund and writes its own cheques, whatever its band");
+  // step 10.08a: who raises deal by deal is the firm's kind of money (step 10.26: there is no style)
+  const byCap = (id, capital) => E.sponsorShareOf(g, mk({ id, capital }));
+  ok(near(byCap("a", "syndicator"), 0.10, 1e-9), "a syndicator raises each deal from its own investors");
+  ok(near(byCap("b", "developer_owner"), 0.50, 1e-9) && near(byCap("a", "merchant_builder"), 0.10, 1e-9), "so do a developer and a merchant builder");
   ok(E.sponsorShareOf({ ...g, rivalDealTerms: false }, mk({ id: "d" })) === 0.10, "off, every builder raises 90/10 as before");
 }
 

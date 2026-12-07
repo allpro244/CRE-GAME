@@ -23,7 +23,7 @@ for (const seed of seeds) {
   const projectCosts = [], dayOnes = [], firmCash = [], firmAum = [];
   for (let m = 0; m < MONTHS; m++) {
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
-    const snap = new Map((g.rivals ?? []).map((r) => [r.id, { cash: r.cash, aum: r.aum ?? 0, style: r.style, live: (g.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length }]));
+    const snap = new Map((g.rivals ?? []).map((r) => [r.id, { cash: r.cash, aum: r.aum ?? 0, capital: r.capital, live: (g.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length }]));
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     for (const j of g.cityJobs ?? []) {
       const k = j.bbl + ":" + j.startM;
@@ -42,7 +42,7 @@ for (const seed of seeds) {
       projectCosts.push(projectCost / 1e6); dayOnes.push(dayOne / 1e6);
       let any = false;
       for (const [id, r] of snap) {
-        if (!(E.buildAppetite(r.style) > 0)) continue;
+        if (!(E.buildsAtAll(g, r))) continue;
         const rv = (g.rivals ?? []).find((x) => x.id === id);
         if (!rv || rv.failedM !== undefined) continue;
         firmCash.push(r.cash / 1e6); firmAum.push(r.aum / 1e6);
@@ -55,7 +55,7 @@ for (const seed of seeds) {
           if (r.cash + room >= dayOne + 400_000) fail.lineWould = (fail.lineWould ?? 0) + 1;
           continue;
         }
-        fail.eligible++; any = true; (fail.by ??= {})[r.style] = (fail.by[r.style] ?? 0) + 1;
+        fail.eligible++; any = true; (fail.by ??= {})[r.capital] = (fail.by[r.capital] ?? 0) + 1;
       }
       if (any) withEligible++;
     }

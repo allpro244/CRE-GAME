@@ -45,3 +45,6 @@ jobs:
       - name: mechanism audit (no new coins, draws, unsourced constants or ledger rows)
         working-directory: broadway-and-wall
         run: node tools/mechanism-audit.mjs --check
+      - name: old readers (step 10 ratchet, no file reads the old firm traits more than it did)
+        working-directory: broadway-and-wall
+        run: node tools/old-readers.mjs --check

@@ -39,7 +39,8 @@ export function mulberry32Step(a: number): { state: number; value: number } {
  *
  * `econ` is the default and mirrors `s.rng` for save/harness compatibility.
  */
-export type RngChannel = "econ" | "leasing" | "rivals" | "sales" | "dev" | "lenders" | "owners" | "indust" | "exit" | "land" | "nation" | "shock" | "capital" | "homes" | "growth" | "citygov";
+export type RngChannel = "econ" | "leasing" | "rivals" | "sales" | "dev" | "lenders" | "owners" | "indust" | "exit" | "land" | "nation" | "shock" | "capital" | "homes" | "growth" | "citygov"
+  | "roster" | "starts" | "calls" | "reach" | "holders";
 /**
  * THE RENT GROWTH A BUYER UNDERWRITES, in percentage points a year.
  *
@@ -61,16 +62,66 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
   return CONTRACT_BUMP_PCT + inflationOverBumpPct(e);
 }
 
-export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov"];
+/**
+ * THE STREAMS A NEW GAME SEEDS. The last four split the firms' draws by what
+ * they decide (competitor rebuild, step 6 PR 6.03), so a change to how a firm
+ * behaves no longer re-rolls who exists or which private holders sell:
+ *
+ *  - "roster": who is founded — which name enters, the name a spinout or the
+ *    town coins, the style a coined firm takes (rivals.ts maybeNewFirm,
+ *    coinFirm, firmNameFromFounder). The opening town's own picks stay on
+ *    "rivals".
+ *  - "starts": a firm's own groundbreak (rivals.ts startOwnJob, which since step 6.16
+ *    decides starts without a draw), and the
+ *    builder trade's draws in dev.ts (step 7 PR 7.01): which builder a job
+ *    goes to (pickBuilderFirm, pickBuilder), the teardown survey
+ *    (tickTeardowns), a look's lots and outlook (developerLook,
+ *    drawDeveloper), the groundbreak's duration roll (breakCityGround) and
+ *    the opening's backdated looks (seedOpeningPipeline). "dev" keeps only
+ *    the player's own construction draws (tickDevelopments: cost drift,
+ *    overruns, delays), so the town's building no longer re-rolls the
+ *    player's job and the player's job no longer re-rolls the town's.
+ *  - "calls": a private owner's answer to a firm's off-market call, and the
+ *    years an insulted owner will not take that firm's call again
+ *    (offmarket.ts). It was "owners", which also decides which holders list
+ *    (sim.ts tickHolders), so every change in how many calls firms made
+ *    re-rolled which holders sold.
+ *  - "reach": which door a firm's desk knocks on (offmarket.ts).
+ *  - "holders" (step 8, 8.01): the private register holders' exit dice and
+ *    listing terms, moved here so step 8's holder rules re-rolled that
+ *    stream alone. Since 8.12 nothing draws on it (the dice are gone); it
+ *    stays in the list so a save's streams keep one shape.
+ */
+export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov",
+  "roster", "starts", "calls", "reach", "holders"];
+const SEEDED_CHANNELS: ReadonlySet<string> = new Set(RNG_CHANNELS.filter((ch) => ch !== "econ"));
+
+/**
+ * A channel's opening state: the campaign seed hashed with the channel's name
+ * (FNV-1a). initStreams seeds every channel this way, and a save written
+ * before a channel existed is given it the same way on load (save.ts) and at
+ * its first draw (`rng`) — never from another stream's state, which would make
+ * the new channel replay that stream's numbers.
+ */
+export function channelSeed(seed: number, ch: string): number {
+  let h = (2166136261 ^ (seed >>> 0)) >>> 0;
+  for (let i = 0; i < ch.length; i++) { h ^= ch.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) || 1;
+}
+
+/**
+ * Seed every channel `initStreams` seeds that a save's streams lack, from the
+ * campaign seed. A save with no streams keeps its single `s.rng` walk.
+ */
+export function ensureStreams(s: { seed?: number; streams?: Partial<Record<string, number>> }): void {
+  if (!s.streams) return;
+  for (const ch of SEEDED_CHANNELS) if (s.streams[ch] === undefined) s.streams[ch] = channelSeed(s.seed ?? 1, ch);
+}
 
 /** Seed independent streams from the campaign seed. Called from newGame. */
 export function initStreams(seed: number): Record<RngChannel, number> {
   const out = {} as Record<RngChannel, number>;
-  for (const ch of RNG_CHANNELS) {
-    let h = (2166136261 ^ (seed >>> 0)) >>> 0;
-    for (let i = 0; i < ch.length; i++) { h ^= ch.charCodeAt(i); h = Math.imul(h, 16777619); }
-    out[ch] = (h >>> 0) || 1;
-  }
+  for (const ch of RNG_CHANNELS) out[ch] = channelSeed(seed, ch);
   // econ channel starts as the historical single-stream seed so a fresh game
   // that only ever calls rng(s) still matches the old opening walk until
   // other channels are drawn.
@@ -90,7 +141,10 @@ export function rng(s: GameState, channel: RngChannel = "econ"): number {
     s.rng = r.state;
     return r.value;
   }
-  const cur = s.streams[channel] ?? s.rng;
+  let cur = s.streams[channel];
+  // A channel this save predates starts where a new game's would have; one
+  // initStreams does not seed (or econ) reads the single walk, as it always has.
+  if (cur === undefined) cur = SEEDED_CHANNELS.has(channel) ? channelSeed(s.seed ?? 1, channel) : s.rng;
   const r = mulberry32Step(cur);
   s.streams[channel] = r.state;
   if (channel === "econ") s.rng = r.state;
@@ -840,11 +894,23 @@ export function forwardVacancy(
    * public (the assessor's roll, the permits) and stay the town's.
    */
   view?: { vac: number; dg: number },
+  /** The asker's own lot: its own filed scheme is `extraSf`, not somebody else's plan. */
+  ownBbl?: string,
 ): number {
   const vacNow = view ? view.vac : e.cityVac?.[k] ?? openingVac(k);
   if (!e.stock?.[k]) return vacNow;
   const stkNow = Math.max(1, e.stock[k]);
-  const pipe = Math.max(0, e.pipeline?.[k] ?? 0) + Math.max(0, extraSf);
+  // PLANS ON FILE ARE PUBLIC (step 7 PR 7.06). The schemes decided and not
+  // yet started are on the record a market study reads: proposed projects
+  // are in Dodge's planning reports (the data behind ENTITLE_MONTHS' 17
+  // months) and in the Census building-permit survey, and every study a
+  // lender reads counts "proposed" beside "under construction". Each is
+  // counted at the share of the town's recent filings that actually broke
+  // ground (`planRho`, dev.ts syncFiledPlans) [D], the asker's own lot left
+  // out (its feet are `extraSf`).
+  const own = ownBbl ? e.filedAt?.[ownBbl]?.[k] ?? 0 : 0;
+  const filed = Math.max(0, (e.filed?.[k] ?? 0) - own) * (e.planRho?.[k] ?? 1);
+  const pipe = Math.max(0, e.pipeline?.[k] ?? 0) + filed + Math.max(0, extraSf);
   const occNow = stkNow * (1 - vacNow);
   // NO QUEUE SUBTRACTED (2026-11-07). `structTight` is the tenants looking
   // that the empty space did not take: for the flats `flatSpace.seek`, every
@@ -860,7 +926,11 @@ export function forwardVacancy(
   // `leaseUpMonths`); counting the queue here too would count that
   // absorption twice. Net demand growth is the trend term below.
   // `monthsAhead`: 18 for a reader pricing the market in general; a developer
-  // deciding whether to build reads to its own delivery date (`developerLook`).
+  // deciding whether to build reads to its own delivery date — the lead to its
+  // start plus its build (step 7 PR 7.07: proforma.ts developmentProForma
+  // `leadM` + months, a firm's review passing PLAN_LEAD_M; the land residual and
+  // the class pencil read a builder's lead plus a typical build). Until 7.07
+  // this said so and every caller read 18.
   //
   // DEMAND CAN SHRINK IN THE STUDY AS IT DOES ON THE STREET (2026-11-07). The
   // projection was floored at zero, so no market study ever counted tenants
@@ -1094,7 +1164,7 @@ export function noteTenantSfChange(s: GameState, use: BuiltClass, deltaSf: numbe
  *
  * Construction is about 5% of employment in a city of this kind and it is the
  * most cyclical 5% there is — it roughly halves in a real bust and it is the
- * first thing to come back. `REF_PIPE_SHARE` is the pipeline this town runs at
+ * first thing to come back. `refPipeShare` is the pipeline this town runs at
  * in an ordinary year, measured as square feet under construction over square
  * feet standing; it is the point where the employment term is exactly neutral,
  * so it moves nothing about the existing calibration and only prices the swing.
@@ -1103,30 +1173,61 @@ export function noteTenantSfChange(s: GameState, use: BuiltClass, deltaSf: numbe
  */
 export const CONSTRUCTION_JOB_SHARE = 0.050;
 /**
- * ...AND THE NEUTRAL POINT WAS MEASURED OFF A BROKEN MODEL, THEN THE MODEL WAS
- * FIXED AND THIS WAS NOT.
+ * THE SHARE OF A TOWN'S FLOOR AREA UNDER CONSTRUCTION IN AN ORDINARY YEAR,
+ * FROM WHAT THE COUNTRY DELIVERS (step 7 PR 7.04, 2026-12-04).
  *
- * This was 0.018, and `dev.ts` says in writing where that came from: "NOT the
- * same quantity as `REF_PIPE_SHARE` in market.ts, which is what THIS town's
- * pipeline ran at UNDER THE OLD CREW WALL... they differed by about the factor
- * the wall was suppressing." The crew wall was removed — `crewCapacity` is a
- * market now rather than a lot-count — so the pipeline runs at its true share
- * and the reference it is divided by is still the suppressed one.
+ * This was `REF_PIPE_SHARE = 0.045`, a judgement: "roughly 1.8% of stock
+ * delivered a year against a two-and-a-half year build" [K], and the 1.8%
+ * carried no source anywhere. Both halves of that product are measured, and
+ * per class: the share of the standing stock delivered in a year, times how
+ * long a building of that class takes to build (`BUILD_MONTHS` below, Census
+ * SOC). Little's law: what is in the air = arrivals a year x years in the air
+ * [D]. So it is a property of THIS town's stock mix, not one figure:
  *
- * The consequence was the loudest employment rail in the engine. With
- * pipeShare/REF at about 0.045/0.018 = 2.5, `trades` came out at 0.048 x 2.5 =
- * 0.12 against a 0.11 ceiling, so it sat ON that ceiling in 56.6% of all months
- * — a permanent +11.6% step on the city's job count, which is most of why the
- * city wanted more workers than it had people. `pnpm rails` found the ceiling;
- * `dev.ts` had written down the reason years before anybody looked.
+ *   refPipeShare(e) = sum over k of (stock_k / stock) x COMPLETION_SHARE_k x mid(BUILD_MONTHS_k) / 12
  *
- * So it is the anchor from the world now, and it is the SAME anchor `dev.ts`
- * already carried for the same quantity: roughly 1.8% of stock delivered a year
- * against a two-and-a-half year build is about 4.5% of the stock under
- * construction at any moment. One number, one file, two readers.
- * [K: 1.8%/yr x 2.5 years; the 1.8% carries no source in dev.ts either.]
+ * It sizes the town's ordinary crew count (`crewCapacity` in dev.ts), and so
+ * the crew index, the contractors' markup over it and the opening's frames.
+ * (The trades' employment term no longer reads it: its pivot is full
+ * employment by construction; see the cost block in `tickMarket`.)
  */
-export const REF_PIPE_SHARE = 0.045;
+/**
+ * Share of the standing stock DELIVERED in a year, by class, mean 2000-2024.
+ *
+ * - multifamily [S]: Census New Residential Construction, units completed in
+ *   buildings of 5+ units (FRED COMPU5MUSA, annual average of the SAAR),
+ *   2000-2024 mean 296k units a year (149k in 2011 to 590k in 2024), over the
+ *   ACS 5+ unit stock (B25024: about 22M units in 2005, 25M in 2019, 27M in
+ *   2023; about 24M over the window) = 1.23% a year.
+ * - office [S~]: CBRE and REIS (Moody's) US office completions as a share of
+ *   tracked inventory: about 2.5-3% at the 2000-01 peak, under 0.5% in
+ *   2011-13 and 2024, about 1% through 2014-2023; about 1.2% over 2000-2024.
+ * - retail [S~]: CoStar / ICSC US retail deliveries over inventory: about 2%
+ *   a year through 2000-2007, 0.3-0.6% from 2010 on; about 1.0% over the
+ *   window.
+ * - industrial [S~]: CBRE / Cushman & Wakefield / Prologis US industrial
+ *   completions over inventory: about 1-1.5% a year through the 2000s and
+ *   2010s, 2.5-3% in 2021-23; about 1.5% over 2000-2024.
+ *
+ * Measured from these, the ordinary share under construction lands at about
+ * 2.0-2.5% of stock, depending on the mix (flats 2.5%, office 2.1%, sheds
+ * 2.0%, shops 1.9%); the old [K] said 4.5%. The model's own long-run median
+ * pipeline share, measured in 2026-10 over 6 seeds x 50 years, was 1.75%.
+ */
+export const COMPLETION_SHARE: Record<BuiltClass, number> = { office: 0.012, retail: 0.010, multifamily: 0.0123, industrial: 0.015 };
+/** The town's ordinary share of stock under construction [D, Little's law]
+ *  from COMPLETION_SHARE and BUILD_MONTHS, weighted by its own stock. Read
+ *  when called (market.ts and dev.ts import each other; see turnover.ts). */
+export function refPipeShare(e?: { stock?: Partial<Record<BuiltClass, number>> }): number {
+  let tot = 0, acc = 0, flat = 0;
+  for (const k of BUILT_CLASSES) {
+    const inAir = COMPLETION_SHARE[k] * ((BUILD_MONTHS[k][0] + BUILD_MONTHS[k][1]) / 2) / 12;
+    const w = Math.max(0, e?.stock?.[k] ?? 0);
+    tot += w; acc += w * inAir; flat += inAir;
+  }
+  // No stock yet: the classes equally (the caller's lot-count fallback runs then).
+  return tot > 0 ? acc / tot : flat / BUILT_CLASSES.length;
+}
 // How long the rest of the market takes to build each class, in months. This
 // is the lag that makes the cycle a cycle: the decision to start is taken in
 // one market and the building arrives in a different one, and nobody can undo
@@ -1157,6 +1258,18 @@ export const BUILD_MONTHS = { office: [12, 30], retail: [18, 28], multifamily: [
 export const ENTITLE_MONTHS = [10, 24] as const;
 /** Loan documents, final permits and mobilization after approvals are in hand. */
 export const CONSTRUCTION_CLOSE_M = 2;
+/**
+ * MONTHS FROM A DEVELOPER'S COMMITMENT TO THE START ON SITE (step 7 PR 7.19,
+ * design D11): the mean planning time (ENTITLE_MONTHS, [S] Oliner/FRB and
+ * Fairfax County) plus the construction close after approvals [D], the same
+ * for every class because the municipality, not the use, sets it: 17 + 2 =
+ * 19 months. It was a shape parameter [K] (office 15, flats and shops 9, a
+ * shed 6). Realistic only with the site under contract, not owned (design
+ * D8, 7.12). A study reads to its delivery date, the lead plus the build
+ * (7.07). The player's own starts do not take it (PARITY_PLAN.md, 7.19).
+ */
+export const PLAN_LEAD_ALL_M = Math.round((ENTITLE_MONTHS[0] + ENTITLE_MONTHS[1]) / 2) + CONSTRUCTION_CLOSE_M;
+export const PLAN_LEAD_M: Record<BuiltClass, number> = { office: PLAN_LEAD_ALL_M, multifamily: PLAN_LEAD_ALL_M, retail: PLAN_LEAD_ALL_M, industrial: PLAN_LEAD_ALL_M };
 
 /**
  * HOW MANY PEOPLE WORK IN THIS TOWN, from the buildings that are standing.
@@ -1233,6 +1346,17 @@ const CORP_FLOAT = 0.35, CORP_LADDER_M = 72;
  * 2012, AER: credit spreads lead and amplify the cycle).
  */
 const SPREAD_U = 0.24, SPREAD_U_MEAN = 0.0586;
+/**
+ * WHAT A NEW FIXED-RATE CORPORATE BOND PAYS OVER THE TEN-YEAR TODAY, in
+ * points: the book's 1.5 base (Baa, the median rating) moved by national
+ * unemployment and any national swan — the spread the corporate ladder below
+ * rolls into. One quantity, read by the corporate sector's cost of debt and
+ * by the insurers' mortgage desks (lenders.ts deskPricing).
+ */
+export function corpSpreadNew(e: { nat?: { unemp?: number }; natSw?: { sp?: number } }): number {
+  const u = e.nat?.unemp ?? SPREAD_U_MEAN;
+  return 100 * (0.015 + (e.natSw?.sp ?? 0) + SPREAD_U * (u - SPREAD_U_MEAN));
+}
 /**
  * Okun's coefficient: points of output per point of unemployment. 1.2 is the
  * recession-era ratio (1990-92: CBO gap +0.6 to -2.6, unemployment +2.6).
@@ -2718,7 +2842,7 @@ export function tickNation(s: GameState) {
   // and the debt rolled this month, not the whole book at once (its own
   // calibration, 1997-98 IG +80bp / HY +300bp, is about new issuance).
   const swSp = (e.natSw?.sp ?? 0) + SPREAD_U * (n.unemp - SPREAD_U_MEAN);
-  n.corpFixed += (longRate + 0.015 + swSp - n.corpFixed) / CORP_LADDER_M;
+  n.corpFixed += (longRate + corpSpreadNew({ nat: n, natSw: e.natSw }) / 100 - n.corpFixed) / CORP_LADDER_M;
   const corpRate = CORP_FLOAT * (shortRate + 0.02 + swSp) + (1 - CORP_FLOAT) * n.corpFixed;
   n.corpRate = corpRate;
   // Against what that book would cost at neutral money: r* plus expected
@@ -3066,7 +3190,24 @@ export function tickNation(s: GameState) {
   // the overshoot of a rule fed late data, not a hawk. The wider swings the
   // 2.0 was reaching for come from the wandering neutral rate above (policy
   // under 1% in 3-6% of months, against 1.6% before that walk widened).
-  const want = 100 * (n.neutralReal + seen + 0.5 * (seen - tgt) + 0.5 * okunGap) + restore;
+  // AN UNDERSHOOT IS READ AGAINST PRICE STABILITY, AS THE PUBLIC READS IT
+  // (2026-12-05). The target drifts up toward realised inflation while the
+  // bank is disbelieved (regime.ts driftInflTarget), so after an inflation it
+  // sits at 3-6%. The rule read the gap against that drifted target, so once
+  // the disinflation brought inflation back to 2% it saw a two-to-four-point
+  // undershoot and cut toward zero to push inflation back UP to the drift —
+  // the same miss the credibility judgement above stopped counting
+  // (2026-10-28: "an undershoot against price stability"). One quantity, one
+  // answer: over the drifted target is an overshoot, under 2% is an
+  // undershoot, in between is no gap. No central bank has eased to re-inflate
+  // after winning a disinflation (the Fed held real rates at 3-5 points
+  // through 1983-89 with inflation back at 2-4%). Measured on the national
+  // block alone (20 seeds x 90 years, curve probe): a disbelieved bank at a
+  // zero policy rate with inflation on target was where the ten-year ran
+  // 4-10 points over policy, past the US record of 3.8 (FRED T10YFF monthly,
+  // 1962-2026, max 3.80 in 1992-12, never 4.0).
+  const ruleGap = seen >= tgt ? seen - tgt : Math.min(0, seen - Math.min(tgt, 0.02));
+  const want = 100 * (n.neutralReal + seen + 0.5 * ruleGap + 0.5 * okunGap) + restore;
   n.ruleRate = +want.toFixed(3);
   // Gradualism, except when it is not: a bank moves in quarter points at
   // eight meetings a year, and in three-quarter points when it is frightened.
@@ -4893,7 +5034,7 @@ export function tickEcon(s: GameState) {
         : e.cityVac[k];
     }
     // ...and the street by quality (bands.ts): which of its floors the vacancy is in.
-    tickBands(e, k);
+    tickBands(e, k, s.month);
     // NEW SPACE LETS AT THE MARKET'S OWN PACE (2026-11-09). Dark feet leave
     // lease-up at the rate the market lets space — its gross lettings over the
     // space on offer (proforma.ts leaseUpMonthsOf, the clock builders and

@@ -19,10 +19,9 @@
 import type { GameState } from "./types";
 import { logBooks, BUILT_CLASSES, billYield, sweepApy, mleg } from "./types";
 import { PRODUCTS, underwritingStandards, windowOpen, BANK_CRE_SHARE } from "./debt";
-import { rng, rrange, RENT_BASE, OPENING_VAC, CAP_BASE, shortIndexOf, windowOfAppetite } from "./market";
+import { rng, rrange, RENT_BASE, OPENING_VAC, CAP_BASE, shortIndexOf, windowOfAppetite, corpSpreadNew } from "./market";
 import type { DeskPx, LossClass } from "./pricing";
 import { why } from "./why";
-import { economicCost } from "./pricing";
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export type LenderKind = "bank" | "life" | "conduit" | "fund";
@@ -113,11 +112,8 @@ export interface Lender {
   lossLog?: LossEntry[];
   /** The book by loan type, last month: balance, in default, on watch, count. */
   typeBook?: Partial<Record<LossClass, { bal: number; def: number; watch: number; n: number }>>;
-  /** Its share of the opening book — the market's shape as this town opened (priceDesks). */
-  usual0?: number;
-  /** Its share of the town's new term lending over the last twelve months, and its usual share. */
+  /** Its share of the town's new term lending over the last twelve months (a reading, not a price input). */
   wonShare?: number;
-  usualShare?: number;
   /** This desk's live pricing, as published on econ.deskPx. */
   px?: DeskPx;
   /** The pitch (its price over its sheet) last written to the cause ledger, and that event. */
@@ -139,8 +135,6 @@ export interface Lender {
   netIncomeYr: number;
   /** How much they want to lend right now, 0-1. Everything above decides it. */
   appetite: number;
-  /** Points this desk adds to (or, negative, takes off) its sheet to manage its share of the town's book — see lenderChase. */
-  chase?: number;
   /** It has been reported as having stopped lending (appetite under 0.15), until it lends again. */
   shutNoted?: boolean;
   /** Out of the market entirely, and the month it happened. */
@@ -166,6 +160,14 @@ export interface Lender {
   fundCost?: number;
   /** Capital returned to the owners this year — a bank manages to a ratio, not a pile. */
   divYr?: number;
+  /**
+   * A NATIONAL DESK'S CALL ON ITS PARENT (parentOf): this month's loans it
+   * quoted under the winner's coupon for the whole amount and lost only for
+   * want of room, in dollars short. Cleared when the parent answers.
+   */
+  parentCall?: number;
+  /** Capital the parent put in this year. */
+  parentYr?: number;
   /**
    * THE INCOME STATEMENT, line by line, this calendar year and the last full
    * one — what the Banks page prints. Net income alone said whether a desk
@@ -215,7 +217,7 @@ export interface Lender {
 // ~4-7% of the loan — 0.07, the conservative end. The agency desk: FHFA's
 // Enterprise Regulatory Capital Framework (2020) risk-weights performing
 // multifamily near 4-6% of exposure — 0.05.]
-const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: number; wholesale: number; adc: number; uninsured?: number; blurb: string }> = {
+const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: number; wholesale: number; adc: number; uninsured?: number; parent?: string; blurb: string }> = {
   "First Harbor Bank": {
     kind: "bank", capitalRatio: 0.11, brittle: 0.5, wholesale: 0.2, adc: 0.08, uninsured: 0.30,
     blurb: "Deposits fund the book, so the losses have to be very bad before the lights go out. Small, local, and they remember who paid them in the bad years.",
@@ -225,11 +227,11 @@ const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: nu
     blurb: "A regional with a regional's problem: big enough to have made every mistake in the cycle, small enough that three of them matter.",
   },
   "Pelican Life Insurance": {
-    kind: "life", capitalRatio: 0.07, brittle: 0.25, wholesale: 0.1, adc: 0,
+    kind: "life", capitalRatio: 0.07, brittle: 0.25, wholesale: 0.1, adc: 0, parent: "x:generalAccount",
     blurb: "Insurance float against long paper. The most patient money in the city and the most conservative — they are never the reason a crunch happens and never the ones who end it.",
   },
   "Meridian Street Capital": {
-    kind: "conduit", capitalRatio: 0.04, brittle: 2.4, wholesale: 1.0, adc: 0,
+    kind: "conduit", capitalRatio: 0.04, brittle: 2.4, wholesale: 1.0, adc: 0, parent: "x:bondMarket",
     blurb: "They do not hold the loan; they sell it. Which is fine until nobody is buying, and then this desk is not tightening — it is closed.",
   },
   // THE BANK THAT GREW ON CRANES (2026-10-13). A small community bank whose
@@ -253,12 +255,19 @@ const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: nu
   //   tickets the local banks cannot hold, and is the first to pull back in
   //   a panic because its funding is the market's;
   "Bowline National Bank": {
-    kind: "bank", capitalRatio: 0.12, brittle: 0.9, wholesale: 0.8, adc: 0.10, uninsured: 0.55,
+    // A MONEY-CENTRE BANK IS MOSTLY DEPOSITS (2026-12-05). Its borrowed-money
+    // share was 0.8, a wholesale-funded shell; the two largest US banks fund
+    // about two-thirds of their liabilities with deposits (JPMorgan Chase,
+    // deposits $2.41T of $3.66T of liabilities; Bank of America $1.97T of
+    // $2.97T; 2024 10-Ks) [S], so a third is borrowed. Its 12% target is a
+    // G-SIB's CET1 requirement (4.5% minimum + stress buffer + G-SIB
+    // surcharge, ~12% at the largest banks, Federal Reserve 2024) [S].
+    kind: "bank", capitalRatio: 0.12, brittle: 0.9, wholesale: 0.35, adc: 0.10, uninsured: 0.55, parent: "x:parent",
     blurb: "A money-centre bank lending into the city from out of town: the biggest checks a bank will write here, funded in the money markets — so when those markets seize, so does Bowline.",
   },
   //   a second life company, so the insurers are a market and not a mood;
   "Ashford Life & Annuity": {
-    kind: "life", capitalRatio: 0.07, brittle: 0.3, wholesale: 0.1, adc: 0,
+    kind: "life", capitalRatio: 0.07, brittle: 0.3, wholesale: 0.1, adc: 0, parent: "x:generalAccount",
     blurb: "A second insurer's general account: long fixed money for well-kept buildings, a little more leverage than Pelican and a little less patience.",
   },
   //   and the agency desk — the government-sponsored apartment lender, which
@@ -266,11 +275,11 @@ const KIND: Record<string, { kind: LenderKind; capitalRatio: number; brittle: nu
   //   paper in 2009-10). It cannot fail in this game for the reason it did
   //   not in that one: the guarantee behind its bonds is the Treasury's.
   "Keystone Agency Finance": {
-    kind: "life", capitalRatio: 0.05, brittle: 0.05, wholesale: 0, adc: 0,
+    kind: "life", capitalRatio: 0.05, brittle: 0.05, wholesale: 0, adc: 0, parent: "x:agencyMbs",
     blurb: "The agency apartment desk: fixed and floating money for flats only, non-recourse, and still writing in a crisis — that is what it is for.",
   },
   "Cordage Debt Partners": {
-    kind: "fund", capitalRatio: 0.22, brittle: 1.1, wholesale: 0.3, adc: 0,   // bridge and mezz; no sourced ADC share
+    kind: "fund", capitalRatio: 0.22, brittle: 1.1, wholesale: 0.3, adc: 0, parent: "x:lp",   // bridge and mezz; no sourced ADC share
     blurb: "A fund with committed capital and no depositors to answer to. They lend into a crisis at crisis prices, which is the entire business model.",
   },
 };
@@ -416,22 +425,6 @@ export function bookShareOf(name: string, kind: LenderKind): number {
 }
 
 /**
- * DESKS COMPETE FOR THE BUSINESS (2026-10-14). Every desk quoted its own sheet
- * and the cheapest won the deal, but a desk that kept losing did nothing about
- * it and one that won everything did not notice it was full. A lending desk
- * has an origination budget: behind it, it sharpens its pencil to win the
- * next file; over its normal weight in a market, it widens to slow down. The
- * spread a desk gives away or adds, in points, glides with its share of the
- * town's book against its ordinary share — up to a quarter point sharper,
- * three tenths wider. Shape parameters, stated as such; the direction is the
- * one every origination desk runs on, and it is what compressed spreads in
- * 2005-07 when every desk was behind on volume at once.
- */
-export function lenderChase(s: GameState, name: string): number {
-  return lenderByName(s, name)?.chase ?? 0;
-}
-
-/**
  * WHAT THE PROPERTY IN THIS TOWN IS WORTH, roughly, from its own rents.
  *
  * Income capitalised — the same way every other price in this engine is
@@ -482,7 +475,7 @@ export function initLenders(stock?: Record<string, number>, priceLevel = 1): Len
   return lenderNames().map((name, i) => {
     const k = KIND[name] ?? { kind: "bank" as LenderKind, capitalRatio: 0.10, brittle: 1, adc: 0.08 };
     const share = bookShareOf(name, k.kind);
-    const book = Math.max(20_000_000 * priceLevel, Math.round(total * share));
+    const book = Math.max(capitalFloor(name, k.kind, priceLevel) / k.capitalRatio, Math.round(total * share));
     return {
       id: "L" + i, name, kind: k.kind,
       book, capital: Math.round(book * k.capitalRatio),
@@ -499,6 +492,46 @@ export function initLenders(stock?: Record<string, number>, priceLevel = 1): Len
  */
 export function targetCapital(name: string): number {
   return KIND[name]?.capitalRatio ?? 0.1;
+}
+
+/**
+ * WHO STANDS BEHIND A NATIONAL DESK (2026-12-05), or undefined for a desk
+ * whose capital is all there is. The money-centre bank's town desk is one
+ * line of a national bank, and the conduit's is a shelf the bond market
+ * funds; the game carries only their slice of this town. A slice measured on
+ * its own fell into a state it could never leave — its capital paid down with
+ * a running-off book until it had no room for one loan, so it wrote none, so
+ * its book ran off further (Bowline from month 1, the conduit from year 16,
+ * BANKING_COMPETITION_PLAN.md). A parent does not run a line that way: it
+ * allocates capital to the loans the line can write at its hurdle and takes
+ * back what the line is not using (risk-based capital allocation, RAROC
+ * practice at US money-centre banks; CMBS shelves are funded deal by deal).
+ * The money-audit counterparty for that capital.
+ */
+export function parentOf(name: string): string | undefined {
+  return KIND[name]?.parent;
+}
+// (The insurers' parent is their national general account, the agency desk's
+// the agency MBS market behind the Treasury's guarantee, the debt fund's its
+// limited partners, who commit to new vintages while the national credit
+// window is open, as the conduit's bond buyers do. Only the town's own three
+// banks stand on their own capital.)
+
+/**
+ * THE LEAST CAPITAL A DESK WITH NO PARENT KEEPS (2026-12-05). A local bank's
+ * CRE desk is 27% of a bank (BANK_CRE_SHARE), and a bank is not run below
+ * what it took to open one: regulators require about $20M of initial capital
+ * of a de novo bank (de novo advisers and charter approvals, 2018-2024:
+ * Cornerstone Community Bank, $20M required; "New Community Banks Face a $20
+ * Million Starting Line", PYMNTS 2024) [S]. So the desk keeps $20M x 27% of
+ * the bank's capital whatever its book, in today's money. This replaces a
+ * floor of $20M of BOOK at every desk, which had no source; a desk with a
+ * parent has none (its parent funds the loans it can win, below).
+ */
+const DE_NOVO_CAPITAL = 20_000_000;
+export function capitalFloor(name: string, kind: LenderKind, priceLevel: number): number {
+  if (parentOf(name) || kind !== "bank") return 0;
+  return DE_NOVO_CAPITAL * BANK_CRE_SHARE * priceLevel;
 }
 
 /**
@@ -1110,7 +1143,10 @@ export function tickLenders(s: GameState) {
   {
     const by: Record<string, number> = {};
     for (const [k, t] of Object.entries(desks)) if (t.orig > 0) by[k] = Math.round(t.orig);
-    s.loanTape = [...(s.loanTape ?? []), { m: s.month - 1, by }].slice(-12);
+    const row: NonNullable<GameState["loanTape"]>[number] = { m: s.month - 1, by };
+    // ...and how contested last month's loans were (rivalDebt.ts noteCompetition)
+    if (s.loanCompete) { row.cmp = s.loanCompete; delete s.loanCompete; }
+    s.loanTape = [...(s.loanTape ?? []), row].slice(-12);
   }
   const e = s.econ;
 
@@ -1186,7 +1222,7 @@ export function tickLenders(s: GameState) {
         if (l.dep) l.dep.total = Math.round(l.dep.total * 0.55);  // the franchise's deposits, smaller
         l.book = desks[l.name]?.named ?? 0;
         {
-          const recap = Math.round(Math.max(l.book, 20_000_000 * (e.priceLevel ?? 1)) * k.capitalRatio * 1.15);   // a resolved bank opens overcapitalised
+          const recap = Math.round(Math.max(l.book * k.capitalRatio, capitalFloor(l.name, l.kind, e.priceLevel ?? 1)) * 1.15);   // a resolved bank opens overcapitalised
           mleg(s, `bank:${l.name}`, "capital", recap - l.capital, "recap", "x:newOwners");
           l.capital = recap;
         }
@@ -1222,7 +1258,7 @@ export function tickLenders(s: GameState) {
       // new game that is its own target; on an old save the ratio it had.
       const before = l.book;
       const after = named.named;
-      const floor = 20_000_000 * (e.priceLevel ?? 1) * k.capitalRatio;
+      const floor = capitalFloor(l.name, l.kind, e.priceLevel ?? 1);
       if (before > 0) {
         const resized = Math.round(Math.max(floor, l.capital * after / before));
         mleg(s, `bank:${l.name}`, "capital", resized - l.capital, "openingResize", "x:opening");
@@ -1395,11 +1431,45 @@ export function tickLenders(s: GameState) {
       mleg(s, `bank:${l.name}`, "capital", cap1 - l.capital, "recap", "x:bondMarket");
       l.capital = cap1;
     }
-    // (A desk with almost nothing on its book keeps the capital it opened
-    // with — the $20M floor initLenders sizes a desk at — rather than paying
-    // itself down to nothing and being closed for having no capital.)
-    const buffer = Math.max(l.book, 20_000_000 * (e.priceLevel ?? 1)) * target * 1.15;
-    if (l.capital > buffer) {
+    // THE PARENT FUNDS THE LOANS ITS LINE CAN WIN (parentOf). Each loan a
+    // national desk would have written at its own ask — which is its cost
+    // plus the hurdle on its capital, so the loan clears the parent's hurdle —
+    // and lost only for want of room is a call on the parent, answered the
+    // next month with the capital that carries it at the desk's target ratio.
+    // The conduit's parent is the bond market, so it answers only while the
+    // national window is open. What the line does not use goes back through
+    // the dividend below (to the same parent), so capital follows the loans
+    // and there is no standing allocation to choose.
+    //
+    // ...AND IT STANDS BEHIND THE LINE'S LOSSES. A charge-off bigger than the
+    // town slice's capital is the national balance sheet's loss, not the
+    // end of the line: the parent brings the slice back to its target ratio
+    // on its book. The money-centre bank and the debt fund's partners do it
+    // while the national credit window is open (in a national crunch the
+    // parent is short too, and the slice is closed by its own capital as
+    // before); an insurer's general account and the agency's guarantee
+    // always do. The conduit keeps its own recapitalisation above (the bond
+    // market's, a year to refill) and answers calls only.
+    let funded = false;
+    const par = parentOf(l.name);
+    const parentOpen = par !== undefined && (l.kind === "conduit" ? conduitOpen : l.kind === "life" ? true : natWin >= 0.6);
+    const under = par && l.kind !== "conduit" && l.capital < target * Math.max(0, l.book);
+    if (parentOpen && ((l.parentCall ?? 0) > 0 || under)) {
+      const want = Math.ceil(target * (Math.max(0, l.book) + (l.parentCall ?? 0)) - l.capital);
+      if (want > 0) {
+        mleg(s, `bank:${l.name}`, "capital", want, "parent", par);
+        l.capital += want;
+        l.parentYr = (l.parentYr ?? 0) + want;
+        funded = true;
+      }
+    }
+    l.parentCall = 0;
+    // (A local bank with almost nothing on its book keeps its share of a
+    // bank's minimum capital, capitalFloor, rather than paying itself down to
+    // nothing and being closed for having no capital.)
+    const buffer = Math.max(l.book * target, capitalFloor(l.name, l.kind, e.priceLevel ?? 1)) * 1.15;
+    // (not in the month the parent sent capital for a loan not yet written)
+    if (l.capital > buffer && !funded) {
       const div = Math.round((l.capital - buffer) * 0.08);
       l.capital -= div;
       mleg(s, `bank:${l.name}`, "capital", -div, "dividend", "x:owners");
@@ -1469,7 +1539,7 @@ export function tickLenders(s: GameState) {
     if (s.month % 12 === 0 && s.month > 0) {
       if (l.incYr) l.incPrevYr = { ...l.incYr, netIncome: l.netIncomeYr, dividends: l.divYr ?? 0, chargeOffs: l.chargeOffsYr };
       l.incYr = { interest: 0, funding: 0, losses: 0, opex: 0, tax: 0 };
-      l.chargeOffsYr = 0; l.netIncomeYr = 0; l.divYr = 0;
+      l.chargeOffsYr = 0; l.netIncomeYr = 0; l.divYr = 0; l.parentYr = 0;
     }
 
     // --- and sometimes it ends, ON A FRIDAY ----------------------------------
@@ -1505,6 +1575,9 @@ export function tickLenders(s: GameState) {
       closes = l.capital <= 0 || (l.criticalM !== undefined && s.month - l.criticalM >= 3);
     } else if (l.kind === "life") closes = cr < target * 0.175;
     else if (l.kind !== "conduit") closes = l.capital <= 0;
+    // (a national desk with nothing on its book and nothing lost has nothing
+    // to close: its parent has simply put no capital in this town yet)
+    if (closes && parentOf(l.name) && l.book <= 0 && l.capital >= 0) closes = false;
     if (closes) {
       delete l.criticalM;
       // ASK WHOSE BANK THIS IS BEFORE YOU CLOSE IT. bankOf() only considers
@@ -1561,7 +1634,7 @@ export function tickLenders(s: GameState) {
           capVsTarget: +(cr / Math.max(0.01, target)).toFixed(3), book: Math.round(l.book), delinquent: +l.delinquent.toFixed(4),
           margin: Math.round(nii), losses: Math.round(lossAll), opex: Math.round(opexAll),
           nim: +((l.bookYield ?? 0) - (l.fundCost ?? 0) - (l.panicBps ?? 0)).toFixed(3), panicBps: l.panicBps ?? 0,
-          depositFlowYr: +(l.dep?.flowYr ?? 0).toFixed(3), chase: l.chase ?? 0, dividendsYr: l.divYr ?? 0,
+          depositFlowYr: +(l.dep?.flowYr ?? 0).toFixed(3), dividendsYr: l.divYr ?? 0,
         },
         t: `${l.name} closed at ${(cr / Math.max(0.01, target)).toFixed(2)}x its capital target · since last January: margin ${usdShort(nii)}, losses ${usdShort(lossAll)}, running costs ${usdShort(opexAll)}`
           + ` · ${(l.delinquent * 100).toFixed(1)}% of its book not paying`,
@@ -1965,7 +2038,21 @@ export function deskPricing(s: GameState, l: Lender): DeskPx {
     const then = e.history[e.history.length - 13]?.indexRate ?? e.indexRate;
     const hot = Math.max(0, e.indexRate - then - 0.6) * k.wholesale;
     // (a bank with no deposit book yet is charged the market's money, as above: FHLB/brokered over the short)
-    const ref = l.kind === "life" ? -0.3 : l.kind === "fund" ? 1.1 : l.kind === "conduit" ? 0.3 : WHOLESALE_SPREAD;
+    // AN INSURER'S MORTGAGE IS CHARGED THE BOND IT DISPLACES (2026-12-05). A
+    // life company's general account chooses between a commercial mortgage
+    // and a public corporate bond of the same term; the mortgage desk is
+    // charged what that bond would earn, and the mortgage must beat it after
+    // its own loss, running cost and capital (life-company portfolio practice:
+    // commercial mortgage spreads are quoted against, and track, investment-
+    // grade corporate spreads — ACLI / Giliberto-Levy CML index). It was
+    // charged the ten-year less 0.3 (the general account's annuity credit,
+    // unsourced), so an insurer's ask on a 65% office loan came to 0.5-0.6
+    // over the ten-year against the banks' 2.4-2.7: the insurers took ~90% of
+    // the private owners' paper by year 30 and the banks almost none (seed
+    // 1001), where banks hold about half of US commercial real estate debt.
+    // The general account's own cost (the P&L, `fundCost`) is still what it
+    // credits its annuitants; this is the price of the marginal dollar.
+    const ref = l.kind === "life" ? corpSpreadNew(e) : l.kind === "fund" ? 1.1 : l.kind === "conduit" ? 0.3 : WHOLESALE_SPREAD;
     const shut = l.kind === "conduit" && (e.nat?.creditNat ?? e.creditIdx ?? 1) < 0.6;
     fund = ref + (l.kind === "conduit" && !shut ? 0 : hot) + panic;
     dFund = fund - ref;
@@ -1984,13 +2071,12 @@ export function deskPricing(s: GameState, l: Lender): DeskPx {
     dEl[c] = +(el[c]! - PRIOR_EL[c]).toFixed(3);
     cap[c] = +(capitalPerDollar(l, k) * RISK_WEIGHT[c] * Math.max(0, (HURDLE[l.kind] ?? 11) / (1 - tax) - money)).toFixed(3);
   }
-  const app = l.failedM !== undefined ? 0 : l.appetite;
   // One funding spread, charged against whichever benchmark the loan is
   // written on (matched-maturity funds-transfer pricing: pricing.ts
   // liveSpread).
   return {
     fund: +fund.toFixed(3), dFund: +dFund.toFixed(3), el, dEl, cap,
-    opex: LENDING_OPEX_PCT[l.kind] ?? 0, pull: +(0.8 * Math.max(0, 1 - app)).toFixed(3), chase: +(l.chase ?? 0).toFixed(3),
+    opex: LENDING_OPEX_PCT[l.kind] ?? 0,
   };
 }
 
@@ -2022,11 +2108,10 @@ export function deskPricing(s: GameState, l: Lender): DeskPx {
  * without the return on capital — is the harder limit underneath, for a
  * desk rationing its way out of trouble.)
  *
- * Its rationing charge (pull) is never competed away: a desk short of
- * capital or deposits pulls back whatever its rivals do. The glide is a
- * sixth a month (rate sheets are reset every few weeks). The quarter point
- * and the glide are shape parameters, stated as such; the limits are the
- * desk's own balance sheet and costs, not a band.
+ * A desk short of capital or deposits rations by QUANTITY, not by a price
+ * surcharge: its room (capital at target less its book) runs out, it writes
+ * nothing it has no room for, and the borrower pays the next desk's price
+ * (BANKING_COMPETITION_PLAN.md, "the last dial").
  */
 /**
  * THE OPENING PRICES: each desk's costs read off its books, no competitive
@@ -2042,97 +2127,23 @@ export function publishOpeningPrices(s: GameState) {
 
 export function priceDesks(s: GameState) {
   const lenders = s.lenders ?? [];
-  if (lenders.some((l) => l.usual0 === undefined) && lenders.every((l) => l.namedOnly)) {
-    const tot = lenders.reduce((a, l) => a + Math.max(0, l.book), 0);
-    for (const l of lenders) l.usual0 = tot > 0 ? +(Math.max(0, l.book) / tot).toFixed(4) : bookShareOf(l.name, l.kind);
-  }
   const live = lenders.filter((l) => l.failedM === undefined);
+  // WHO IS WINNING THE TOWN'S LENDING — a reading for the bank's page and
+  // the cause ledger, no longer a price input. Each desk's price is its own
+  // cost and the normal return on its capital (deskPricing); what it wins it
+  // wins at the contest's price, deal by deal (debt.ts matchedRate). The
+  // desk-wide competitive margin that stood here (`chase`: a desk behind its
+  // share of the opening book priced a quarter-point step under its rivals,
+  // ahead of it a step over, gliding a sixth of the way each month) was a
+  // rule of thumb on [K] steps and thresholds; it pumped (owner's May-2054
+  // save: 1.5-3.5 points on the cheapest money in town) and is deleted
+  // (BANKING_COMPETITION_PLAN.md step 6).
   const won: Record<string, number> = {};
   let tot = 0;
   for (const t of s.loanTape ?? []) for (const [k, v] of Object.entries(t.by)) { won[k] = (won[k] ?? 0) + v; tot += v; }
-  // THE USUAL SHARE is the market's shape as this town opened: each desk's
-  // share of the opening book (set once, when the book became the named
-  // loans). A conduit whose minimum cheque is bigger than most buildings in
-  // town is not "behind" on a share of a market it was never in.
-  const usualOf = (l: Lender) => l.usual0 ?? bookShareOf(l.name, l.kind);
-  const shareSum = live.reduce((a, l) => a + usualOf(l), 0) || 1;
   const px = new Map<Lender, DeskPx>();
   for (const l of lenders) px.set(l, deskPricing(s, l));
-  // WHAT A DESK'S FLAGSHIP INCOME LOAN COSTS IT, over the benchmark the loan
-  // is written on: funding, expected loss, running cost, the return on the
-  // capital it ties up, and its rationing charge. Spreads, not coupons: with
-  // funding matched to the loan (pricing.ts liveSpread) a floater's spread
-  // and a fixed loan's are the same thing measured off different rates, and
-  // comparing coupons would read the yield curve as a rival's margin.
-  const own = (l: Lender) => { const q = px.get(l)!; return economicCost(q, "income") + q.pull; };
-  for (const l of live) {
-    const usual = usualOf(l) / shareSum;
-    l.usualShare = +usual.toFixed(4);
-    l.wonShare = tot > 0 ? +((won[l.name] ?? 0) / tot).toFixed(4) : undefined;
-    // Half a year of the tape before a desk reads a share off it: two
-    // months of a small town's lending is a coin toss, not a market.
-    if (!(tot > 0) || (s.loanTape?.length ?? 0) < 6) continue;
-    // WHERE ITS RIVALS ARE PITCHING IS WHERE THE LOANS ARE BEING WRITTEN
-    // (2026-11-08): each rival's pitch weighted by the term lending it won
-    // over the tape, not by the share it was built to write. Weighted by the
-    // usual share, a desk that had stopped lending still set the benchmark:
-    // Alden Savings, near failure, carried an expected loss of 19 points
-    // (dEl) over its sheet and wrote nothing, but its 19 points went into
-    // every rival's "rivals" at its usual share each month, while its own
-    // pitch held (the in-between branch) and never gave the step back. The
-    // average pitch pumped: every desk's competitive charge went from
-    // 0.0-0.5 to 10-13 points in two years and stayed for twenty — healthy
-    // desks with capital to spare (Pelican Life, $90M; Cordage, $110M)
-    // quoting 16-20% against a 4.5-5% index, cap rates 10.5-13% from year
-    // 37 to 60 (seed 11, 60-year century). A borrower compares the quotes it
-    // can get: a desk that writes nothing is not one of them. Before any
-    // rival has written a loan on the tape, the usual shares stand in.
-    let w = 0, r = 0, wu = 0, ru = 0;
-    for (const o of live) {
-      if (o === l) continue;
-      const p = own(o) + (o.chase ?? 0);
-      const wt = won[o.name] ?? 0;
-      w += wt; r += wt * p;
-      wu += usualOf(o); ru += usualOf(o) * p;
-    }
-    if (!(w > 0)) { w = wu; r = ru; }
-    const rivals = w > 0 ? r / w : 0;
-    const share = (won[l.name] ?? 0) / tot;
-    const behind = share / Math.max(1e-6, usual) - 1;
-    const chase = l.chase ?? 0;
-    // What its capital will still carry, at its own target, against the
-    // year's volume it is short of (or over) its usual share.
-    const headroom = Math.max(0, l.capital / Math.max(0.01, targetCapital(l.name)) - Math.max(0, l.book));
-    const shortVol = Math.max(0, usual - share) * tot;
-    const canFund = shortVol > 0 ? Math.min(1, headroom / shortVol) : 1;
-    const filling = 1 - Math.min(1, headroom / Math.max(1, 0.1 * Math.max(l.book, 20_000_000 * (s.econ.priceLevel ?? 1))));
-    // A DESK WITH IDLE CAPITAL PITCHES FOR THE LOAN (2026-11-12). The hold
-    // branch let a desk at or over its usual share keep any margin forever,
-    // and the desks under it priced a quarter under the rivals' going price —
-    // relative, never anchored to cost — so the level was a fixed point at ANY
-    // height and drifted up: every desk's competitive charge went from 0 to
-    // 1.5-3 points over fifteen years (life companies and the agency arm, the
-    // cheapest money in town, at 2.8-3.0), loan coupons 9-10% against a 4%
-    // index and cap rates 9%+ (seed 31337). Capital earning nothing is what a
-    // lender competes to put out: a desk with headroom undercuts the rivals'
-    // price by the same quarter-point step, scaled by how idle its capital is
-    // (1 - filling), down to its own cost (below). Prices fall to the cost of
-    // the marginal desk that still has room — Bertrand with capacity — and
-    // stop where the cheap desks' capital fills.
-    const idle = 1 - filling;
-    let want = behind < -0.15 ? rivals - own(l) - 0.25 * Math.min(1, -behind) * canFund
-      : behind > 0.25 ? rivals - own(l) + 0.25 * Math.min(1, behind - 0.25) * filling - 0.25 * idle
-      : idle > 0 ? Math.min(chase, rivals - own(l) - 0.25 * idle)
-      : chase;
-    // ...and never under its own economic cost on its flagship paper: the
-    // margin can go to zero, not below. A desk cutting its price stops
-    // cutting where its own cost is; it is not forced back up to it — that is
-    // the rationing charge's job, once the thin margin has reached its capital.
-    if (want < chase) want = Math.max(want, Math.min(chase, 0));
-    l.chase = +(chase + (want - chase) / 6).toFixed(4);
-    const q = px.get(l)!;
-    q.chase = +l.chase.toFixed(3);
-  }
+  for (const l of live) l.wonShare = tot > 0 ? +((won[l.name] ?? 0) / tot).toFixed(4) : undefined;
   const out: Record<string, DeskPx> = {};
   for (const l of lenders) { l.px = px.get(l)!; out[l.name] = l.px; }
   // THE CAUSE LEDGER: a desk whose price over its sheet has moved a quarter
@@ -2140,16 +2151,16 @@ export function priceDesks(s: GameState) {
   // the threshold; records only.
   for (const l of live) {
     const q = l.px!;
-    const pitch = q.dFund + (q.dEl.income ?? 0) + q.pull + q.chase;
+    const pitch = q.dFund + (q.dEl.income ?? 0);
     if (l.pitchNoted === undefined) { l.pitchNoted = +pitch.toFixed(3); continue; }
     const d = pitch - l.pitchNoted;
     if (Math.abs(d) < 0.25) continue;
-    const parts: [string, number][] = [["its funding", q.dFund], ["its losses", q.dEl.income ?? 0], ["rationing its capital", q.pull], ["pitching for share", q.chase]];
+    const parts: [string, number][] = [["its funding", q.dFund], ["its losses", q.dEl.income ?? 0]];
     const top = [...parts].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
     const id = why(s, {
       k: d > 0 ? "bank.widen" : "bank.sharpen", a: "bank", aid: l.id, name: l.name,
-      n: { delta: +d.toFixed(2), fund: q.dFund, loss: q.dEl.income ?? 0, ration: q.pull, compete: q.chase, won: l.wonShare ?? 0, usual: l.usualShare ?? 0 },
-      t: `${l.name} ${d > 0 ? "widens" : "sharpens"} its loan pricing ${Math.abs(d).toFixed(2)} pts · funding ${q.dFund >= 0 ? "+" : ""}${q.dFund.toFixed(2)} · losses ${(q.dEl.income ?? 0) >= 0 ? "+" : ""}${(q.dEl.income ?? 0).toFixed(2)} · rationing +${q.pull.toFixed(2)} · competition ${q.chase >= 0 ? "+" : ""}${q.chase.toFixed(2)}`,
+      n: { delta: +d.toFixed(2), fund: q.dFund, loss: q.dEl.income ?? 0, won: l.wonShare ?? 0 },
+      t: `${l.name} ${d > 0 ? "widens" : "sharpens"} its loan pricing ${Math.abs(d).toFixed(2)} pts · funding ${q.dFund >= 0 ? "+" : ""}${q.dFund.toFixed(2)} · losses ${(q.dEl.income ?? 0) >= 0 ? "+" : ""}${(q.dEl.income ?? 0).toFixed(2)}`,
     }, [Math.abs(q.dEl.income ?? 0) > 0.05 ? l.lossWhy : undefined]);
     s.news.unshift({
       q: s.month, kind: "info", why: id,

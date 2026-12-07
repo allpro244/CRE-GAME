@@ -1,11 +1,15 @@
 // IndexedDB saves: named snapshots plus one debounced `auto` crash-protection
 // slot. A save is just GameState — parcels/adjacency are deterministic city data.
+import { migrateFirmMinds, legacySource } from "./mindMigrate";
 import type { Credit, GameState, PlanRow } from "./types";
-import { moveFundCash } from "./types";
+import { moveFundCash, START_YEAR } from "./types";
 import { ensureLeasingPlan, starterPlan } from "./leasing";
 import { describeSetup } from "./setup";
-import { shortIndexOf } from "./market";
+import { shortIndexOf, ensureStreams } from "./market";
+import { ensureHolderLives } from "./holderLife";
+import { migrateNegs } from "./acquire";
 import { packHouseholdsForSave, unpackHouseholds } from "./households";
+import { refreshHorizon } from "./firmMind";
 
 const DB = "broadway-and-wall";
 const STORE = "saves";
@@ -76,6 +80,9 @@ function migrateFirmsOnly(state: GameState) {
     "staff", "pendingHires", "hirePool", "nextStaffId", "staffRng", "hireReputation",
     "ownerStyle", "benchStyle", "teamLeasing",
     "leasingOddsMult", "pmRenewalMult", "leasingRentMult", "pmDeskSlip",
+    // the trait bands the old firm card showed (competitorReads.ts, removed in
+    // competitor rebuild step 10.04: the card reads the firm's mind instead)
+    "reads",
   ]) delete legacy[k];
   for (const h of Object.values(state.holdings ?? {})) {
     const o = h as unknown as Record<string, unknown>;
@@ -93,6 +100,38 @@ function migrateFirmsOnly(state: GameState) {
   }
   for (const r of state.rivals ?? []) {
     if (r.spawnedFrom) delete (r.spawnedFrom as unknown as Record<string, unknown>).personName;
+  }
+}
+
+/**
+ * THE OLD FIRM'S FIELDS GO (competitor rebuild step 10.26, design §3 phase
+ * 2). Runs on every load AFTER migrateFirmMinds has read the old cast. A
+ * firm's kind of money is written down first (its mind's, else what its
+ * profile or style read as: mindMigrate.ts legacySource, the frozen reading),
+ * then the trait sheet, rules, quirks, profile, thesis, feud, style, the
+ * backer clock and the old counters are deleted (the player's trait reads
+ * went in migrateFirmsOnly, step 10.04). Its old `lessons` become career lines. A take-private
+ * record closed before step 10.12a keeps its seller's kind of money in
+ * `capital`. Pure and idempotent; SAVE_VERSION does not move (a field strip,
+ * like migrateFirmsOnly).
+ */
+export function stripOldFirmFields(state: GameState) {
+  const OLD = ["sheet", "rules", "quirks", "profile", "thesis", "feud", "style", "backerUsedM", "yrDistressBuys", "callAcc"];
+  for (const r of state.rivals ?? []) {
+    const o = r as unknown as Record<string, unknown>;
+    if (!r.capital) r.capital = r.mind?.capital ?? legacySource(o);
+    const lessons = o.lessons as { y: number; text: string }[] | undefined;
+    if (Array.isArray(lessons) && lessons.length) {
+      // a lesson carried its year; a career line its month (January of that year) [D]
+      for (const l of lessons) (r.career ??= []).push({ m: Math.max(0, 12 * (l.y - START_YEAR)), text: l.text });
+    }
+    delete o.lessons;
+    for (const k of OLD) delete o[k];
+  }
+  for (const d of state.takePrivate?.done ?? []) {
+    const o = d as unknown as Record<string, unknown>;
+    if (!d.capital && typeof o.style === "string") d.capital = legacySource({ style: o.style, name: d.name });
+    delete o.style;
   }
 }
 
@@ -281,6 +320,23 @@ function migrateLegacyMandateDials(state: GameState): void {
  * per-firm charter, the period answers, the firm books and the match history —
  * is dropped; those firms carry on as the scripted firms they always fell back to.
  */
+/**
+ * A LISTING IN FLIGHT KEEPS THE FLOOR IT WAS LISTED ON (step 5 P1). Every
+ * listing now stamps its seller's reserve when it is written, and the tape's
+ * fallback (92% of the ask, 88% on a lender's sale) is gone from
+ * propmarket.ts listingReserve. A save from before carries listings that
+ * stamped none; each is stamped once with the floor it was priced on that
+ * day, so a seller already on the tape is not turned into one that takes any
+ * bid by the upgrade [K: the old rule, applied only to old tickets].
+ */
+function migrateListingReserves(state: GameState): void {
+  for (const li of state.listings ?? []) {
+    if (li.reserve !== undefined) continue;
+    const lenderSale = !!li.distress && (li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
+    li.reserve = Math.round(li.ask * (lenderSale ? 0.88 : 0.92));
+  }
+}
+
 function migrateDropJev(state: GameState): void {
   const raw = state as GameState & { jev?: unknown; jevBooks?: unknown; jevHistory?: unknown };
   delete raw.jev;
@@ -374,6 +430,26 @@ export function migrateSaveState(state: GameState): GameState {
     delete state.varianceApp;
   }
   migrateFirmsOnly(state);
+  // Minds founded before step 10 (v1), and firms saved with none, are checked
+  // once against the hard facts of their own record and re-papered only where
+  // a fact contradicts their money (mindMigrate.ts). Pure, no RNG, idempotent.
+  migrateFirmMinds(state);
+  stripOldFirmFields(state);
+  // A random stream this save predates (the firms' "roster", "starts",
+  // "calls" and "reach", step 6 PR 6.03) is seeded from the campaign seed the
+  // way a new game seeds it — never from another stream's state, so econ and
+  // the owners' stream walk on exactly as they were saved. A pure shape fill;
+  // SAVE_VERSION does not move for it.
+  ensureStreams(state);
+  // A closed-end firm's clock is its current fund's term (firmMind.ts
+  // horizonOf, step 6.05): a mind saved with the old horizon (the LPs' vote
+  // ending the investment period read as the fund's end) reads right from
+  // the first look, not from the first month played.
+  for (const r of state.rivals ?? []) if (r.mind?.horizon.kind === "closed_end") refreshHorizon(state, r);
+  // A save from before holders had lives anchors them at this load (holderLife.ts); a second load is a no-op.
+  ensureHolderLives(state);
+  // a firm's talk with an owner has no deadline (T = Infinity), which JSON writes as null (step 5 PR12a)
+  migrateNegs(state);
   // Floorplate inventory (LEASING_OVERHAUL Phase 1): Tenant.floorLo/floorHi
   // and Holding.blocks are optional. Old saves stamp lazily on first
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by
@@ -383,6 +459,7 @@ export function migrateSaveState(state: GameState): GameState {
   migratePlanRows(state);
   migrateFloatingBench(state);
   migrateDropJev(state);
+  migrateListingReserves(state);
   migrateDropVacancyNorm(state);
   migrateFundPay(state);
   migrateFundDeployment(state);   // before the overdraft move, which reads `flows` as the save left it

@@ -490,8 +490,8 @@ function recordExits() {
 
 // ---------------------------------------------------------------- economics snapshot
 function board() {
-  const rows = (g.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => ({ name: r.name, style: r.style, eq: E.rivalEquity(E.markRival(g, parcels, r), r), bldgs: r.bbls.length }));
-  rows.push({ name: "You", style: "player", eq: E.netWorth(g, parcels), bldgs: Object.keys(g.holdings).length });
+  const rows = (g.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => ({ name: r.name, capital: r.capital, eq: E.rivalEquity(E.markRival(g, parcels, r), r), bldgs: r.bbls.length }));
+  rows.push({ name: "You", capital: "player", eq: E.netWorth(g, parcels), bldgs: Object.keys(g.holdings).length });
   return rows.sort((a, b) => b.eq - a.eq);
 }
 function snapshot() {
@@ -516,7 +516,7 @@ function snapshot() {
     buildings, vacantLots: vacant, floorSf: Math.round(floor), landPsfMedian: +(landPsf[Math.floor(landPsf.length / 2)] ?? 0).toFixed(0), landPsfP90: +(landPsf[Math.floor(landPsf.length * 0.9)] ?? 0).toFixed(0),
     nw: Math.round(nw), cash: Math.round(g.cash), line: Math.round(g.loc?.balance ?? 0), deeds: hs.length, liveJobs: Object.keys(g.developments).length,
     bookValue: Math.round(value), debt: Math.round(debt), noi: Math.round(noi),
-    rank: bd.findIndex((r) => r.name === "You") + 1, field: bd.length, top5: bd.slice(0, 5).map((r) => ({ name: r.name, style: r.style, eq: Math.round(r.eq), bldgs: r.bldgs })),
+    rank: bd.findIndex((r) => r.name === "You") + 1, field: bd.length, top5: bd.slice(0, 5).map((r) => ({ name: r.name, capital: r.capital, eq: Math.round(r.eq), bldgs: r.bldgs })),
     rivalsFailed: (g.rivals ?? []).filter((r) => r.failedM !== undefined).length,
     started: jobLog.length, sold: sales.length,
   };
@@ -572,7 +572,7 @@ function trackDownturn() {
   w.jobs = Math.min(w.jobs, now.jobs); w.credit = Math.min(w.credit, now.credit); w.landIdx = Math.min(w.landIdx, now.landIdx);
   for (const u of BUILT) { w.rent[u] = Math.min(w.rent[u], now.rent[u]); w.vac[u] = Math.max(w.vac[u], now.vac[u]); w.cap[u] = Math.max(w.cap[u], now.cap[u]); }
   dt.nwMin = Math.min(dt.nwMin, Math.round(nw)); dt.cashMin = Math.min(dt.cashMin, Math.round(g.cash));
-  for (const r of g.rivals ?? []) if (r.failedM !== undefined && !dt.failedSeen.has(r.name)) { dt.failedSeen.add(r.name); dt.rivalsFailed.push(`${r.name} (${r.style})`); }
+  for (const r of g.rivals ?? []) if (r.failedM !== undefined && !dt.failedSeen.has(r.name)) { dt.failedSeen.add(r.name); dt.rivalsFailed.push(`${r.name} (${r.capital})`); }
   const sl = g.swanLog ?? [];
   for (; dt.swanSeen < sl.length; dt.swanSeen++) { const x = sl[dt.swanSeen]; dt.swans.push(`${x.dir < 0 ? "BLACK" : "white"} ${x.family}/${x.key} ×${(+x.mult).toFixed(2)}: ${x.title}`); }
   for (const n of (g.news ?? []).slice(0, 12)) {

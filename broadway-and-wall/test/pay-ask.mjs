@@ -1,4 +1,8 @@
-// PAYING THE ASK IS NEVER A LOWBALL. A seller's floor can sit above its own
+// PAYING THE ASK IS NEVER A LOWBALL, AND SINCE STEP 5 PR5 NOTHING IS: the
+// seller answers every offer on one rulebook (negotiation.ts), month by month
+// to its deadline. The history below is why this file exists.
+//
+// A seller's floor can sit above its own
 // ask (a firm on the street has bid over it), and the insult line took 80% of
 // that floor: the full listed price was "refused as a lowball, 0% under ask"
 // and the door shut for a year. At or over the ask the seller answers with
@@ -37,90 +41,106 @@ function ok(label, cond) {
 const SEED = 20261;
 const parcels = E.normalizeParcels(makeCity("somewhere", SEED, { size: "city" }).parcels);
 const bbls = Object.keys(parcels);
-const g = E.firstListings(E.newGame(SEED, parcels, 2_500_000, undefined, { citySize: "city", cityLots: bbls.length }), parcels, bbls);
+let g = E.firstListings(E.newGame(SEED, parcels, 2_500_000, undefined, { citySize: "city", cityLots: bbls.length }), parcels, bbls);
 
-// every opening listing whose seller's floor (its own reserve, or the best
-// street bid) is over the ask. The bid is the opening round as the tape
-// struck it (`opening`: the desks' room as the opening books it, sim.ts
-// firstListings), so a month-0 negotiation that saw less room than the tape
-// (rivalDebt.ts: month 0 is the opening for every caller) fails here. The
-// street is read the way negotiate reads it: on its own copy of the state
-// (acquire.ts works on a clone), where the month's chase lists are drawn
-// afresh over the whole tape (propmarket.ts pursuits is memoised per state
-// object, and the one on `g` was drawn while firstListings was still writing
-// the tape).
-const street = { ...g };
-const over = [];
-for (const li of g.listings) {
-  const rec = E.resolveRec(parcels, g, li.bbl);
-  if (li.halfBuilt) continue;
-  const building = rec.class !== "land" && rec.bldgArea > 0;
-  const top = (building ? E.bidRound(street, parcels, rec, { ...li, opening: true }) : E.landBidRound(street, parcels, rec, li)).bids[0]?.bid ?? 0;
-  const floor = Math.max(E.listingReserve(li), top + 1000);
-  if (floor > li.ask) over.push({ li, floor });
-}
-ok(`listings whose floor is over the ask (${over.length})`, over.length >= 1);
-// The insult line past ten per cent under (acquire.ts negotiate): an offer
-// under the ask and under min(90% of the ask, max(the seller's share of the
-// ask, its share of the floor)). With no lowballs on record and nothing
-// soured, the floor is the seller's reservation.
-const insultAt = (li, floor) => {
-  const seller = E.sellerOf(g, parcels, li.bbl);
-  const lenderSale = !!li.distress && (seller.kind === "lender" || li.reason === "receiver" || !!li.receiverFor || !!li.loanBasis);
-  return Math.min(li.ask * E.NEVER_INSULTING_SHARE, Math.max(li.ask * E.insultShareOfAsk(!!li.distress, lenderSale),
-    floor * (lenderSale ? 0.82 : li.distress ? 0.84 : 0.80)));
+// every live listing whose seller's floor is over its ask: its walk-away
+// max(F, O + tick), F its own reserve and O the best offer a firm in talks on
+// the deed has standing (step 5 PR12b: THE STREET IS THE FIRMS IN TALKS,
+// acquire.ts negotiate reads firmOffersOn). The sample read a fresh bid round
+// instead, which the seller has not heard since PR12b.
+//
+// THE OPENING TAPE IS THIN NOW (step 8, holders decide: an owner lists when
+// its own read says sell, so seed 20261's city opens with no listing at all,
+// on main as on this branch). The sample is the first month of the running
+// town with a listing whose floor is over its ask and another to test the
+// deadline on.
+const overAt = (g) => {
+  const over = [];
+  for (const li of g.listings) {
+    if (li.halfBuilt || li.expiresM - 1 <= g.month) continue;
+    const O = E.firmOffersOn(g, li.bbl).reduce((m, b) => Math.max(m, b.price), 0);
+    const floor = E.sellerWalkAway(E.listingReserve(li), O > 0 ? O : null);
+    if (floor > li.ask) over.push({ li, floor });
+  }
+  return over;
 };
-const px89 = (li) => Math.floor(li.ask * 0.89);
-const fires = over.filter(({ li, floor }) => px89(li) < insultAt(li, floor)).length;
-ok(`listings whose floor is far enough over the ask that eleven per cent under is an insult (${fires})`, fires >= 1);
-
+let over = overAt(g);
+const others = () => g.listings.some((l) => !l.halfBuilt && l.expiresM - 1 > g.month && !over.some((o) => o.li.bbl === l.bbl));
+for (let m = 0; m < 36 && !(over.length && others()); m++) {
+  g = E.advanceMonth(g, parcels, bbls, {});
+  g = { ...g, gameOver: null, cash: Math.max(g.cash, 2_500_000) };
+  over = overAt(g);
+}
+console.log(`month ${g.month}: ${g.listings.length} listings live`);
+ok(`listings whose floor is over the ask (${over.length})`, over.length >= 1);
+// NOTHING IS AN INSULT ANY MORE (step 5 PR5). The seller answers every offer
+// on one rulebook (negotiation.ts): it counters with the next point on its
+// line, never above its posted ask unless a firm has bid over that, never
+// above what it last said to you, and it never walks because an offer is low.
+// One offer a month.
+const shift = (s, dm) => ({ ...s, month: s.month + dm });
 for (const { li, floor } of over) {
   const at = parcels[li.bbl].address;
+  const want = E.tickUp(floor);
   const r = E.negotiate(g, parcels, li.bbl, li.ask);
   ok(`${at}: the ask is not a lowball`, !r.err && !/too low/i.test(r.msg ?? "") && r.s.approaches[li.bbl]?.insultedUntilM === undefined);
   ok(`${at}: no reputation hit`, (r.s.lowballMs ?? []).length === (g.lowballMs ?? []).length);
   const t = r.s.talks?.[li.bbl];
-  ok(`${at}: the seller counters at its floor, over the ask`, !!t && !t.agreed && !t.final && t.theirPrice === Math.round(floor) && t.theirPrice > li.ask);
+  ok(`${at}: the seller counters at its floor, over the ask (${t?.theirPrice} vs ${want})`, !!t && !t.agreed && !t.final && t.theirPrice === want && t.theirPrice > li.ask);
   ok(`${at}: no draw`, r.s.rng === g.rng);
-  // five per cent over the ask: short of the floor, the same answer; at or
-  // over it, a handshake at the offer. Never a lowball.
+  // one offer a month: a second in the same month is turned away, nothing written
+  const twice = E.negotiate(r.s, parcels, li.bbl, li.ask);
+  ok(`${at}: a second offer the same month waits for the next`, !!twice.err && /next month/.test(twice.err) && twice.s === r.s);
+  // five per cent over the ask: short of the floor, the same answer; at or over it, a handshake at the offer
   const px5 = Math.round(li.ask * 1.05);
   const r2 = E.negotiate(g, parcels, li.bbl, px5);
-  ok(`${at}: 5% over the ask is not a lowball either`, r2.s.approaches[li.bbl]?.insultedUntilM === undefined
-    && (px5 < Math.round(floor) ? r2.s.talks?.[li.bbl]?.theirPrice === Math.round(floor) : /agreed/i.test(r2.msg ?? "")));
-  // standing on the full ask, round after round, never sours them or ends the talks
-  // (the talks can run out — their last round is a final, and declining a final
-  // ends that conversation — but nothing is held against you and you may open again)
-  let gs = r.s;
-  for (let i = 0; i < 4; i++) gs = E.negotiate(gs, parcels, li.bbl, li.ask).s;
-  ok(`${at}: the ask offered five times running: not soured, no shut door, no reputation hit, no draw`,
-    !(gs.approaches[li.bbl]?.soured > 0) && gs.approaches[li.bbl]?.insultedUntilM === undefined && !gs.approaches[li.bbl]?.refused
-    && (gs.lowballMs ?? []).length === (g.lowballMs ?? []).length && gs.rng === g.rng);
-  // A seller that has named its last number takes standing on the ask as the
-  // end of that conversation (no penalty); the next call opens a new one at
-  // once. Which call that is depends on how many rounds this seller runs.
-  let again = E.negotiate(gs, parcels, li.bbl, li.ask);
-  if (!again.err && !again.s.talks?.[li.bbl]) {
-    ok(`${at}: talks that run out end clean: no shut door, no reputation hit, no draw`,
-      again.s.approaches[li.bbl]?.insultedUntilM === undefined && !again.s.approaches[li.bbl]?.refused
-      && (again.s.lowballMs ?? []).length === (g.lowballMs ?? []).length && again.s.rng === g.rng);
-    again = E.negotiate(again.s, parcels, li.bbl, li.ask);
+  ok(`${at}: 5% over the ask: ${px5 < want ? "countered at the floor" : "agreed"}`,
+    px5 < want ? r2.s.talks?.[li.bbl]?.theirPrice === want : /agreed/i.test(r2.msg ?? ""));
+  // standing on the ask month after month: the seller's number never rises
+  // (it may take the ask, once the street's best bid falls under it), talks
+  // stay open, nothing is held against you, nothing is drawn
+  let gs = r.s, last = t.theirPrice, rising = false;
+  for (let m = 1; m <= 3; m++) {
+    const rr = E.negotiate(shift(gs, 1), parcels, li.bbl, li.ask);
+    if (rr.err || !rr.s.talks?.[li.bbl]) break;
+    gs = rr.s;
+    if (gs.talks[li.bbl].agreed) { if (gs.talks[li.bbl].agreedPrice > last) rising = true; break; }
+    if (gs.talks[li.bbl].theirPrice > last) rising = true;
+    last = gs.talks[li.bbl].theirPrice;
   }
-  ok(`${at}: and the seller takes the call again at once`, !again.err && !!again.s.talks?.[li.bbl] && again.s.talks[li.bbl].theirPrice === Math.round(floor));
-  // WITHIN TEN PER CENT OF THE ASK IS NEVER AN INSULT (owner, 2026-11-18),
-  // however high the seller's floor: a dollar under, and ten per cent under.
-  for (const k of [1, 0.90]) {
+  ok(`${at}: the ask offered month after month: the seller's number never rises, no shut door, no reputation hit, no draw`,
+    !rising && gs.approaches[li.bbl]?.insultedUntilM === undefined && !gs.approaches[li.bbl]?.refused
+    && (gs.lowballMs ?? []).length === (g.lowballMs ?? []).length && gs.rng === g.rng);
+  // a walk and a return keep the seller's line: same opening and start, and
+  // nothing over what it last said
+  const id = E.negId(li.bbl, { k: "player" });
+  const w = E.walkAway(r.s, parcels, li.bbl).s;
+  ok(`${at}: a walk leaves no talks and keeps the line`, !w.talks?.[li.bbl] && w.negs?.[id]?.state === "walked");
+  const back = E.negotiate(shift(w, 1), parcels, li.bbl, Math.round(li.ask * 0.7));
+  ok(`${at}: and the seller takes the call again, on the same line`, !back.err && !!back.s.talks?.[li.bbl]
+    && back.s.negs[id].A0 === r.s.negs[id].A0 && back.s.negs[id].t0 === r.s.negs[id].t0 && back.s.talks[li.bbl].theirPrice <= t.theirPrice);
+  // far under the ask is a number, not an offence: a dollar, ten, eleven and forty per cent under
+  for (const k of [1, 0.90, 0.89, 0.60]) {
     const px = k === 1 ? li.ask - 1 : Math.ceil(li.ask * k);
     const rr = E.negotiate(g, parcels, li.bbl, px);
-    ok(`${at}: ${k === 1 ? "a dollar" : "ten per cent"} under the ask is not an insult`,
-      !/too low/i.test(rr.msg ?? "") && rr.s.approaches[li.bbl]?.insultedUntilM === undefined && (rr.s.lowballMs ?? []).length === (g.lowballMs ?? []).length);
+    ok(`${at}: ${k === 1 ? "a dollar" : `${Math.round((1 - k) * 100)} per cent`} under the ask: countered, not an insult`,
+      !rr.err && !/too low/i.test(rr.msg ?? "") && rr.s.approaches[li.bbl]?.insultedUntilM === undefined
+      && (rr.s.lowballMs ?? []).length === (g.lowballMs ?? []).length && !!rr.s.talks?.[li.bbl] && !rr.s.talks[li.bbl].agreed && rr.s.rng === g.rng);
   }
-  // past that, the seller's standing decides: offence exactly when eleven per
-  // cent under falls below the insult line
-  const want = px89(li) < insultAt(li, floor);
-  const r3 = E.negotiate(g, parcels, li.bbl, px89(li));
-  const insulted = r3.s.approaches[li.bbl]?.insultedUntilM !== undefined;
-  ok(`${at}: eleven per cent under, floor ${(floor / li.ask).toFixed(3)}x the ask, ${want ? "is" : "is not"} an insult`,
-    insulted === want && /too low/i.test(r3.msg ?? "") === want);
+}
+
+// THE DEADLINE. In its last month the seller's counter is its final, and it
+// takes any offer at or over its walk-away; past it the talks are over.
+{
+  const li = g.listings.find((l) => !l.halfBuilt && l.expiresM - 1 > g.month && !over.some((o) => o.li.bbl === l.bbl));
+  const T = li.expiresM - 1;
+  const r = E.negotiate(g, parcels, li.bbl, Math.round(li.ask * 0.7));
+  ok(`a talk opens with the listing's last month as the seller's deadline (T ${T})`, r.s.negs?.[E.negId(li.bbl, { k: "player" })]?.T === T);
+  let gs = { ...r.s, month: T - 1 };
+  const pen = E.negotiate(gs, parcels, li.bbl, Math.round(li.ask * 0.7));
+  ok(`the month before its deadline its counter is its final`, !pen.err && pen.s.talks?.[li.bbl]?.final === true);
+  const past = structuredClone({ ...pen.s, month: T + 1 });
+  E.tickTalks(past, parcels);
+  ok(`past its deadline the talks are over`, !past.talks?.[li.bbl] && !past.negs?.[E.negId(li.bbl, { k: "player" })]);
 }
 console.log("pay-ask: ok");

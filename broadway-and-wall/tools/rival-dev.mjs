@@ -45,7 +45,7 @@ for (const seed of seeds) {
           const own = !!firm && (g.news ?? []).some((n) => n.q === g.month && n.text.startsWith(firm.name)
             && /own land|tearing down/.test(n.text) && n.text.includes(addr));
           if (!j.firmId) t.anon++;
-          else if (own) { t.own++; t.ownByStyle[firm.style] = (t.ownByStyle[firm.style] ?? 0) + 1; }
+          else if (own) { t.own++; t.ownByStyle[firm.capital] = (t.ownByStyle[firm.capital] ?? 0) + 1; }
           else t.claim++;
           if (j.firmId && boughtLand.has(j.bbl)) t.landBuilt++;
         }
@@ -65,7 +65,7 @@ for (const seed of seeds) {
       const before = pre.get(r.id) ?? new Set();
       for (const b of r.bbls) {
         if (before.has(b) || !landListed.has(b)) continue;
-        t.landBuys++; t.landByStyle[r.style] = (t.landByStyle[r.style] ?? 0) + 1; boughtLand.add(b);
+        t.landBuys++; t.landByStyle[r.capital] = (t.landByStyle[r.capital] ?? 0) + 1; boughtLand.add(b);
       }
     }
   }

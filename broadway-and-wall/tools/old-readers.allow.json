@@ -1,0 +1,63 @@
+{
+ "_": "Recorded false positives of tools/old-readers.mjs (step 10 ratchet, design PR 10.00). Each rule: the banned name it covers, optionally the files (path or folder), and a regex on the text just before (`before`, must end there) or just after (`after`, must start there) the hit on its line. Every rule says why the hit is not a read of the old firm traits. `node tools/old-readers.mjs --allowed` lists what each rule swallowed.",
+ "allow": [
+  {
+   "name": ".sheet",
+   "after": "\\??\\.(assets|debt|equity|cash|ltv)\\b",
+   "reason": "An owner's balance sheet (ownership.ts OwnerView.sheet / OwnerBalance: assets, debt, cash, equity, ltv; OwnersDesk, ParcelDesk, AcquireDesk, CityNext, test/ownership). A firm's trait sheet has none of these keys (competitorTraits TraitKey)."
+  },
+  {
+   "name": ".sheet",
+   "files": ["test/ownership.mjs"],
+   "before": "(?<![\\w$.])o",
+   "reason": "`o` is an OwnerView from allOwners; `!o.sheet` checks the balance sheet exists."
+  },
+  {
+   "name": ".sheet",
+   "before": "(?:\\bleasingPlan|(?<![\\w$])plan|(?<![\\w$])syn|(?<![\\w$])seeded)\\??|\\bLeasingPlan",
+   "reason": "The leasing desk's plan sheet (types.ts LeasingPlan.sheet, typed as LeasingPlan[\"sheet\"]: per-class PlanRow, byBbl; leasing.ts, save.ts, PlanSheet, StackingList, the property file, the plan tests). sheetQuote* does not match `.sheet` at all."
+  },
+  {
+   "name": [".sheet", "sheetOf"],
+   "files": ["src/ui/panels/BanksDesk.tsx"],
+   "reason": "The bank's own rate sheet: BanksDesk defines a local sheetOf(name) over the lender's quote, and reads sh.sheet.why / sh.sheet.ltv from it."
+  },
+  {
+   "name": "sheetOf",
+   "files": ["test/plan-desk.mjs"],
+   "reason": "A local helper in the test that builds a leasing plan sheet from a PlanRow; not rivals.ts sheetOf."
+  },
+  {
+   "name": ".sheet",
+   "files": ["src/ui/next/CapitalMore.tsx"],
+   "before": "(?<![\\w$.])x",
+   "reason": "CapitalMore's lender table: x.sheet is the sheet LTV column of a lender quote."
+  },
+  {
+   "name": ["STYLE_OF", ".style"],
+   "files": ["src/map/real/"],
+   "reason": "The map's architecture: facades.ts STYLE_OF and patternbook entries' style are a building family's architectural style, not a firm's style."
+  },
+  {
+   "name": ".style",
+   "after": "\\??\\.[A-Za-z_$]|\\[",
+   "reason": "A style object: CSS on a DOM element (el.style.cursor, root.style.setProperty, style[...]) or MapLibre's map style (perf-years window.__map.style._layers). A Rival's style is a string and is compared, not dereferenced."
+  },
+  {
+   "name": ".style",
+   "before": "Object\\.assign\\(\\s*[\\w$.]+",
+   "reason": "CSS: Object.assign(el.style, {...}) sets a DOM element's style object (SchemeViewer)."
+  },
+  {
+   "name": ".style",
+   "files": ["src/map/MapView.tsx"],
+   "before": "\\)",
+   "reason": "MapLibre's map.style (the loaded map style, null after destroy), read through a cast."
+  },
+  {
+   "name": [".profile", ".style"],
+   "files": ["src/engine/mindMigrate.ts", "test/save-firm-minds.mjs", "src/engine/save.ts"],
+   "reason": "The save migration's frozen legacy read (step 10.03): an OLD SAVE's raw profile/style strings, read once on load to know what the record was cast as before its mind is checked against its facts, and the fixture that writes them. Kept by design until the strip (10.26) deletes the fields; the live code never reads them here. The strip itself (save.ts stripOldFirmFields, 10.26) reads a pre-strip take-private record's raw style once, to keep its kind of money, and deletes it."
+  }
+ ]
+}

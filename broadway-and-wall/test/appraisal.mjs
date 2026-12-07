@@ -152,26 +152,51 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
   }
   const clean = rows.filter((r) => !r.distress).map((r) => r.r), dis = rows.filter((r) => r.distress).map((r) => r.r);
   ok(clean.length > 200 && pct(clean, .5) >= 0.94 && pct(clean, .5) <= 1.12 && pct(clean, .9) <= 1.40, `${clean.length} asks: p10 ${pct(clean, .1).toFixed(2)} p50 ${pct(clean, .5).toFixed(2)} p90 ${pct(clean, .9).toFixed(2)} of the market value before the appraiser's discount`);
-  ok(dis.length > 10 && pct(dis, .5) < 0.97, `${dis.length} motivated sellers ask under it: p50 ${pct(dis, .5).toFixed(2)}`);
+  // A SELLER WHO MUST SELL ASKS WHAT THE STREET WILL PAY, NEVER OVER THE
+  // MARK (sim.ts distressList: min(mark, the best shaded worth in the room),
+  // propmarket.ts forcedSaleAsk; a lender's REO at the mark). Before the
+  // competitor rebuild's step 4 the street's numbers for these buildings sat
+  // under the mark, so the median motivated ask did too (p50 0.93, 90 asks on
+  // these four seeds). With every firm bidding its own best plan's value the
+  // best number in the room reaches the mark on most of them, so the ask is
+  // the mark (p50 1.00), and the listing clears in a month (2026-12-03, seed
+  // 550991 over six years: forced listings 66 on main, 23 here, months on the
+  // tape p50 2 and 1; mortgage defaults 12 and 10, months in default 25 and
+  // 11) — far fewer of them are standing on the tape at a quarter's end (18).
+  // The rule is the check: at the median a forced seller does not ask over
+  // what the market pays. The tail is not checked: the mark is the deed's own
+  // roll (leasing.ts conveyedValue) and this reads the ask against the comps
+  // (rawMarketAppraisal), two readings of one building.
+  ok(dis.length > 10 && pct(dis, .5) <= 1.0, `${dis.length} motivated sellers ask at or under it: p50 ${pct(dis, .5).toFixed(2)} p90 ${pct(dis, .9).toFixed(2)}`);
   for (const ph of ["expansion", "recession", "recovery"]) { const a = rows.filter((r) => !r.distress && r.phase === ph).map((r) => r.r); if (a.length > 30) console.log(`    ${ph.padEnd(10)} n ${a.length} p50 ${pct(a, .5).toFixed(2)} p90 ${pct(a, .9).toFixed(2)}`); }
 }
 
 // --- 4. the flats' income turns over, it does not jump ----------------------
 {
-  // the first seed (from 12007) whose opening market has a well-let block of
-  // flats on it: the test is about how that income turns over, not about
-  // which lots one particular opening happens to list
-  let g, pick;
-  for (let seed = 12007; seed < 12007 + 40 && !pick; seed++) {
-    g = E.firstListings(E.newGame(seed, parcels, 400_000_000), parcels, bbls);
-    pick = g.listings.map((li) => ({ li, rec: E.resolveRec(parcels, g, li.bbl) })).find((x) => x.rec && x.rec.class === "multifamily" && x.rec.bldgArea > 0 && !x.li.distress && (x.li.occ ?? 0) > 0.9);
+  // the first well-let block of flats on an opening tape (seeds from 12007)
+  // whose roll, a month after the shock, still has a gap to its mark worth
+  // measuring (over 1% of the rent): the test is about how that income turns
+  // over, not about which lots one particular opening happens to list, nor
+  // about a block whose comps happened to put its mark back on its roll
+  // (2026-12-03: on the step-4 tape the first block's gap was 0.9%)
+  let g, pick, noi0, noiSpot, next;
+  for (let seed = 12007; seed < 12007 + 40 && !next; seed++) {
+    const g0 = E.firstListings(E.newGame(seed, parcels, 400_000_000), parcels, bbls);
+    for (const x of g0.listings.map((li) => ({ li, rec: E.resolveRec(parcels, g0, li.bbl) }))) {
+      if (!(x.rec && x.rec.class === "multifamily" && x.rec.bldgArea > 0 && !x.li.distress && (x.li.occ ?? 0) > 0.9)) continue;
+      const r = E.executePurchase(g0, parcels, x.li.bbl, x.li.ask, "cash", false, 1);
+      if (r.err) continue;
+      const gb = r.s;
+      const n0 = E.holdingNOIYr(x.rec, gb.econ, gb.holdings[x.li.bbl], gb.month);
+      // a 10% market shock, then one month: the roll turns a twelfth
+      const shocked = structuredClone(gb); for (const k of Object.keys(shocked.econ.rentIdx)) { shocked.econ.rentIdx[k] *= 0.9; if (shocked.econ.effRentIdx) shocked.econ.effRentIdx[k] *= 0.9; }
+      const ns = E.holdingNOIYr(x.rec, shocked.econ, shocked.holdings[x.li.bbl], shocked.month);
+      const nx = E.advanceMonth(shocked, parcels, bbls, adjacency);
+      const r0 = gb.holdings[x.li.bbl].resRentPsf;
+      if (r0 === undefined || !nx.holdings[x.li.bbl] || Math.abs(E.flatsMarkPsf(x.rec, nx.econ, nx.holdings[x.li.bbl]) - r0) <= 0.01 * r0) continue;
+      g = gb; pick = x; noi0 = n0; noiSpot = ns; next = nx; break;
+    }
   }
-  const r = E.executePurchase(g, parcels, pick.li.bbl, pick.li.ask, "cash", false, 1); g = r.s;
-  const noi0 = E.holdingNOIYr(pick.rec, g.econ, g.holdings[pick.li.bbl], g.month);
-  // a 10% market shock, then one month: the roll turns a twelfth
-  const shocked = structuredClone(g); for (const k of Object.keys(shocked.econ.rentIdx)) { shocked.econ.rentIdx[k] *= 0.9; if (shocked.econ.effRentIdx) shocked.econ.effRentIdx[k] *= 0.9; }
-  const noiSpot = E.holdingNOIYr(pick.rec, shocked.econ, shocked.holdings[pick.li.bbl], shocked.month);
-  const next = E.advanceMonth(shocked, parcels, bbls, adjacency);
   const noi1 = E.holdingNOIYr(pick.rec, next.econ, next.holdings[pick.li.bbl], next.month);
   const h1 = next.holdings[pick.li.bbl];
   // The roll walks toward the flats' own mark (flatsMarkPsf: net of the

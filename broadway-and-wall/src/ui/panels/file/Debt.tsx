@@ -232,7 +232,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
           const ok = x.available && x.maxProceeds > 0;
           return (
             <Choice key={x.id} on={ok && x.id === q?.id} now={false} label={x.label}
-              blurb={ok ? `up to ${usd(x.maxProceeds)} · ${pc(x.ltvAtMax)} LTV · ${x.ratePct.toFixed(2)}% ${x.floating ? "floating" : "fixed"}` : (x.why ?? "will not quote")}
+              blurb={ok ? `up to ${usd(x.maxProceeds)} · ${pc(x.ltvAtMax)} LTV · ${x.ratePct.toFixed(2)}% ${x.floating ? "floating" : "fixed"}${x.sheetPct !== undefined && x.sheetPct > x.ratePct + 0.005 ? ` (matched; sheet ${x.sheetPct.toFixed(2)}%)` : ""}` : (x.why ?? "will not quote")}
               right={ok ? `${x.allInPct.toFixed(2)}% all-in` : undefined}
               onPick={() => { if (ok) { setPick(x.id); setLev(1); } }} />
           );

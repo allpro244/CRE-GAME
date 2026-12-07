@@ -16,9 +16,9 @@ import { Row } from "@/ui/panels/shared";
 // happens when you ask for it rather than on every keystroke.
 
 const SIT_WORD = {
-  distressed: "Distressed · below NAV",
-  strained: "Strained · at NAV",
-  healthy: "Healthy · premium to NAV",
+  distressed: "Distressed · in arrears",
+  strained: "Strained · a forced seller",
+  healthy: "Healthy · asks what keeping is worth",
 } as const;
 
 export function TakePrivateDesk({ firmId }: { firmId: string }) {
@@ -52,7 +52,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
         <div onClick={(e) => e.stopPropagation()}>
           <div className="grid" style={{ margin: "6px 0" }}>
             <Row k="Situation" v={SIT_WORD[q.situation]} bad={q.situation === "distressed"}
-              title={`${q.situationWhy} Debt repaid at par (due-on-sale) · new loans per deed · cash at par · premium on property equity only`} />
+              title={`${q.situationWhy} Debt repaid at par (due-on-sale) · new loans per deed · cash at par · the ask is the higher of NAV and what the book is worth to keep`} />
             <Row k="Properties" v={`${q.deeds.length} · ${usd(q.gross)}`}
               title="Valued on each rent roll and condition" />
             {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && (
@@ -63,11 +63,12 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
             <Row k="Debt (repaid at close)" v={usd(q.debt)} />
             <Row k="Cash acquired" v={usd(q.cash)} />
             <Row k="Net asset value" v={usd(q.nav)} strong bad={q.nav <= 0} />
-            <Row k="Premium on property equity" v={`${((q.premium - 1) * 100).toFixed(0)}%`}
-              title={q.premiumWhy.join(" · ")} />
-            <Row k="Ask" v={usd(q.ask)} strong />
+            <Row k="Worth to them to keep" v={usd(q.keep)}
+              title="Each building at the least the firm would sell it for on its own terms, less the debt, plus the cash" />
+            <Row k="Ask (their floor)" v={usd(q.ask)} strong title={q.askWhy.join(" · ")} />
+            <Row k="Implied premium on property equity" v={`${((q.premium - 1) * 100).toFixed(0)}%`} />
           </div>
-          {q.premiumWhy.length > 0 && <div className="hint">Premium: {q.premiumWhy.join(" · ")}.</div>}
+          {q.askWhy.length > 0 && <div className="hint">Ask: {q.askWhy.join(" · ")}.</div>}
 
           <table className="tbl" style={{ margin: "6px 0" }}>
             <thead>
@@ -114,7 +115,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               {t && (
                 <div className="btn-row" style={{ marginTop: 8 }}>
                   <button className="btn btn-buy" disabled={t.short > 0}
-                    title={t.short > 0 ? `Short ${usd(t.short)}` : "Below the board's floor: refused, 1-year lockout"}
+                    title={t.short > 0 ? `Short ${usd(t.short)}` : "Under the ask: refused, 1-year lockout"}
                     onClick={() => takePrivate(firmId, price, financing)}>
                     Offer {usd(price)} for {q.name}
                   </button>

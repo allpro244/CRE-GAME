@@ -218,7 +218,7 @@ for (let seed = 0; seed < N; seed++) {
           diedTotal++;
           const yrs = (m - born.get(r.id)) / 12;
           bump(hazAge, ageKey(yrs), "died");
-          bump(hazStyle, r.style, "died");
+          bump(hazStyle, r.capital, "died");
           const ep = openEp.get(r.id);
           // The death is booked against the phase the ARREARS began in — see
           // the note on hazPhase. Without an open episode there is nothing to
@@ -246,7 +246,7 @@ for (let seed = 0; seed < N; seed++) {
       const yrs = (m - born.get(r.id)) / 12;
       bump(hazAge, ageKey(yrs), "exposure");
       bump(hazPhase, phase, "exposure");
-      bump(hazStyle, r.style, "exposure");
+      bump(hazStyle, r.capital, "exposure");
 
       // ---- did a rescue fire between last month and this one
       if (p) {
@@ -258,9 +258,9 @@ for (let seed = 0; seed < N; seed++) {
 
       // ---- arrears episodes, opened on the 0 -> 1 transition
       if (snap.stress > 0 && (!p || p.stress === 0)) {
-        openEp.set(r.id, { style: r.style, phase, yrs });
+        openEp.set(r.id, { style: r.capital, phase, yrs });
         bump(hazPhase, phase, "onsets");
-        atOnset.push({ lev: snap.lev, n: snap.n, aum, style: r.style, phase,
+        atOnset.push({ lev: snap.lev, n: snap.n, aum, style: r.capital, phase,
                        cashToAum: aum > 0 ? snap.cash / aum : 0, yrs });
         if (snap.well <= 0) onsetWithNoWell++;
       } else if (snap.stress === 0 && p && p.stress > 0) {
@@ -343,7 +343,7 @@ console.log(`    capital called (well down)    ${fired.call}`);
 console.log(`    a building left the book      ${fired.assetGone}   (in arrears — a rescue)`);
 console.log(`    ordinary disposals            ${ordinarySales}   (not in arrears — just trade)`);
 console.log(`    arrears that began with an EMPTY WELL — nothing to call: ${onsetWithNoWell} of ${atOnset.length} (${pct(onsetWithNoWell / Math.max(1, atOnset.length))})`);
-console.log(`    recallable() is distributed x RECALL[style], so a firm that has\n    never distributed cannot ring anybody.\n`);
+console.log(`    recallable() is what it has distributed, so a firm that has\n    never distributed cannot ring anybody.\n`);
 
 const q = (a, f) => a.length ? med(a.map(f)) : NaN;
 console.log("  HOW OFTEN IT REACHES THE PLAYER AS A HEADLINE");

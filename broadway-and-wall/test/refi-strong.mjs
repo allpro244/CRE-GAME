@@ -118,6 +118,12 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
   // town later. Ten seeds read eight: 4, 1, 1 and 2 from 12007, 20603, 22, 33.
   for (const seed of [12007, 4242, 11, 550991, 7919, 91117, 20603, 22, 33, 44]) {
     let g = E.firstListings(E.newGame(seed, parcels, 400_000_000), parcels, bbls);
+    // SHOP ONCE THE MARKET HAS LISTED. The opening tape is now empty or nearly
+    // (seeds 12007, 4242, 11: 0, 0 and 3 listings, none a building), the
+    // town's sellers listing through the first months; by month 6 each of
+    // those seeds carries 27-57 stabilised buildings over $1.5M. Read off the
+    // opening tape this check sampled nothing and failed on n = 0.
+    for (let m = 0; m < 6; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
     const cands = g.listings.map((li) => { const r = E.resolveRec(parcels, g, li.bbl); if (!r || r.class === "land" || !r.bldgArea || li.halfBuilt) return null; const ip = E.inPlace(r, g, li.bbl, li.ask); return { bbl: li.bbl, ask: li.ask, noi: ip.noi, occ: ip.occ, y: ip.noi / li.ask }; })
       .filter((x) => x && x.noi > 0 && x.ask > 1.5e6 && x.occ >= 0.85).sort((a, b) => b.y - a.y).slice(0, 5);
     for (const c of cands) { const r = E.executePurchase(g, parcels, c.bbl, c.ask, "cash", false, 1); if (!r.err) g = r.s; }

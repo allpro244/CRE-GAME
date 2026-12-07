@@ -11,16 +11,30 @@
 // the entry pitch's terms averaged over the decade (leverage, product, thin,
 // pitch), trades a year, mean cap, mean index, % of months leverage and
 // product read zero. Exits are classified by the state the month they fail.
+//
+// THE GAP (step 9.00): firm by firm, the race chart's growth a year (eqHist,
+// which fiveYearReturn reads, so LP money counts as performance) against the
+// flow-adjusted return over the same years (tools/firm-record-proxy.mjs),
+// p50/p75/p90 of the gap and the rank correlation, all firms and firms with
+// outside flows. Non-finite rows are dropped before sorting or ranking.
+//   GAP=0             skip it (the money probe stays off)
+//   GAP_ROWS=1        print every firm's row
+//   MIND_FLAT=1       every mind founded at the median (firmMind.ts mindFlat), the placebo
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await import(process.env.ENGINE ? (process.env.ENGINE.startsWith("/") ? process.env.ENGINE : join(HERE, "..", process.env.ENGINE)) : join(HERE, "..", "test", ".engine.mjs"));
 const { loadCity } = await import(join(HERE, "..", "test", "city.mjs"));
+const { recordProxy, gapRows, gapSummary } = await import(join(HERE, "firm-record-proxy.mjs"));
+const GAP = process.env.GAP !== "0";
+if (process.env.MIND_FLAT === "1") E.mindFlat.on = true;
+const gapAll = [];
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 const seeds = (process.env.SEEDS ?? "7777,4242").split(",").map(Number);
 const MONTHS = +(process.env.MONTHS ?? 1200);
 const monthly = []; const exits = []; const jobsOut = [];
 for (const seed of seeds) {
+  const proxy = GAP ? recordProxy(E) : null;
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   const dec = [];
   let cur = null;
@@ -46,7 +60,9 @@ for (const seed of seeds) {
     if (p.product === 0) cur.prodZero++;
     const prevBids = new Set((g.founderBids ?? []).map((b) => b.name));
     const pre = new Map((g.rivals ?? []).map((r) => [r.id, { bbls: r.bbls.length }]));
+    proxy?.before(g);
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
+    proxy?.after(g);
     for (const j of g.cityJobs ?? []) { const k = j.bbl + ":" + j.startM; if (seenJobs.has(k)) continue; seenJobs.add(k); if (j.firmId) cur.rivalJobs++; else cur.anonJobs++; }
     for (const r of g.rivals ?? []) { if (r.failedM !== undefined) continue; const t = (track[r.id] ??= { max: 0, buys: 0, last: r.bbls.length, lastBuyM: null, entered: m });
       if (r.bbls.length > t.last) { t.buys += r.bbls.length - t.last; t.lastBuyM = m; } t.max = Math.max(t.max, r.bbls.length); t.last = r.bbls.length; }
@@ -60,7 +76,7 @@ for (const seed of seeds) {
       if (r.failedM === undefined || dead.has(r.id)) continue;
       dead.add(r.id);
       const p0 = pre.get(r.id);
-      exits.push({ seed, m, style: r.style, age: m - (r.bornM ?? 0), husk: (r.emptyMs ?? 0) > 24, spawned: !!r.spawnedFrom, heir: r.id.startsWith("h:"), orig: (r.bornM ?? 0) === 0, buys: track[r.id]?.buys ?? 0, max: track[r.id]?.max ?? 0, sinceBuy: track[r.id]?.lastBuyM == null ? null : m - track[r.id].lastBuyM, distributed: r.distributed ?? 0, cash: r.cash });
+      exits.push({ seed, m, capital: r.capital, age: m - (r.bornM ?? 0), husk: (r.emptyMs ?? 0) > 24, spawned: !!r.spawnedFrom, heir: r.id.startsWith("h:"), orig: (r.bornM ?? 0) === 0, buys: track[r.id]?.buys ?? 0, max: track[r.id]?.max ?? 0, sinceBuy: track[r.id]?.lastBuyM == null ? null : m - track[r.id].lastBuyM, distributed: r.distributed ?? 0, cash: r.cash });
       if (r.takenPrivateM !== undefined) cur.exTake++;
       else if ((r.emptyMs ?? 0) > 24) cur.exHusk++;
       else if (p0 && p0.bbls > 0) cur.exArrBook++; else cur.exArrEmpty++;
@@ -71,8 +87,21 @@ for (const seed of seeds) {
   for (const c of dec) console.log(`${c.d} ${String(c.start).padStart(3)} | ${c.entA} ${c.entF} ${c.entH} | ${c.exArrBook} ${c.exArrEmpty} ${c.exHusk} ${c.exTake} | ${c.bidsQ} ${c.refused} | ${(c.lev / c.n).toFixed(2)} ${(c.prod / c.n).toFixed(2)} ${(c.thin / c.n).toFixed(2)} ${(c.pitch / c.n).toFixed(3)} ${(c.traded / c.n).toFixed(1)} ${(c.cap / c.n).toFixed(2)} ${(c.idx / c.n).toFixed(2)} ${(100 * c.levZero / c.n).toFixed(0)} ${(100 * c.prodZero / c.n).toFixed(0)}`);
   console.log("end", (g.rivals ?? []).filter((r) => r.failedM === undefined).length);
   console.log("jobs rival/anon by decade:", dec.map((c) => `${c.rivalJobs}/${c.anonJobs}`).join(" "));
+  if (proxy) {
+    const rows = gapRows(proxy);
+    gapAll.push(...rows);
+    console.log(`gap, seed ${seed}${E.mindFlat.on ? " (MIND_FLAT)" : ""}:`);
+    for (const l of gapSummary(rows)) console.log("  " + l);
+    if (process.env.GAP_ROWS === "1") {
+      const pct = (x) => (100 * x).toFixed(1) + "%";
+      console.log("  firm | kind | years | chart growth/yr | flow-adjusted/yr | gross outside flow $M | alive");
+      for (const r of [...rows].sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))) console.log(`  ${r.name} | ${r.kind} | ${r.yrs} | ${pct(r.raw)} | ${pct(r.twr)} | ${(r.flow / 1e6).toFixed(1)} | ${r.alive}`);
+    }
+  }
   jobsOut.push({ seed, rival: dec.map((c) => c.rivalJobs), anon: dec.map((c) => c.anonJobs), buys: Object.values(track).reduce((a, t) => a + t.buys, 0) });
 }
+
+if (GAP && seeds.length > 1) { console.log("gap, all seeds pooled:"); for (const l of gapSummary(gapAll)) console.log("  " + l); }
 
 import { writeFileSync } from "node:fs";
 if (process.env.DUMP) writeFileSync(process.env.DUMP, JSON.stringify({ monthly, exits, jobsOut }));

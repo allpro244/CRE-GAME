@@ -37,6 +37,8 @@
 // more month from the same state, and the two states must be byte-identical
 // (a save reloaded into a fresh instance continues as the game would have).
 //
+// MEMO_CHECK=1 runs a second check instead: the month's exact memos (below).
+//
 // STANDING FACT: no playtest in this repo is based on Manhattan. Every
 // harness run and number here is a GENERATED city.
 import { assertFreshBundle } from "./fresh.mjs";
@@ -56,6 +58,44 @@ let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`); if (!cond) fails++; };
 let k = 0;
 
+// MEMO_CHECK=1 — THE MONTH'S EXACT MEMOS, CHECKED (competitor rebuild step
+// 6.01). A firm's line room is remembered for the month on every number it
+// reads (rivals.ts lineRoom); a missed input would be a stale read that no
+// identity test sees. In this mode every hit is worked out again, with the
+// street's quote memo under it skipped (debt.ts streetQuote, keyed the same
+// way, so it could hand back the same stale quote), and a difference throws,
+// naming the firm and the month (types.ts memoCheck). The
+// bid rounds' two short cuts are checked too: each room's count of deals in
+// hand (rivals.ts inHandCounts) against the firm's own count, and every firm
+// the mandate screen turns away (plans.ts boxAdmits) against its priced plans.
+//
+//   pnpm engine && MEMO_CHECK=1 node test/memo-purity.mjs   (SEEDS=550991,12007 MONTHS=36 by default)
+//
+// Each town plays MONTHS months from the opening, month by month as the game
+// does (advanceMonth). It passes when no hit differed and the memo was hit at
+// all (a check that never met a hit would pass on nothing).
+if (process.env.MEMO_CHECK === "1") {
+  const seeds = (process.env.SEED ?? process.env.SEEDS ?? "550991,12007").split(",").map(Number);
+  const MONTHS = Number(process.env.MONTHS ?? 36);
+  A.memoCheck.on = true;
+  for (const seed of seeds) {
+    const h0 = A.memoCheck.hits, m0 = A.memoCheck.misses;
+    let g = A.firstListings(A.newGame(seed, parcels), parcels, bbls);
+    let err = null, m = 0;
+    try {
+      for (; m < MONTHS; m++) {
+        if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
+        g = A.advanceMonth(g, parcels, bbls, adjacency);
+      }
+    } catch (e) { err = e; }
+    const hits = A.memoCheck.hits - h0, misses = A.memoCheck.misses - m0;
+    ok(!err, `seed ${seed}: ${m} months, every memo hit worked out again equal (${hits} hits, ${misses} misses)${err ? `: ${err.message}` : ""}`);
+    ok(hits > 0, `seed ${seed}: the memo was hit (${hits} times)`);
+  }
+  console.log(fails ? `\n${fails} FAILED` : "\nall equal");
+  process.exit(fails ? 1 : 0);
+}
+
 async function run(SEED) {
   let g = A.firstListings(A.newGame(SEED, parcels), parcels, bbls);
   g = A.advanceQuarter(g, parcels, bbls, adjacency);
@@ -71,6 +111,22 @@ async function run(SEED) {
     if (nb >= NB) break;
     const x = A.buyListing(g, parcels, l.bbl, "cash", 1);
     if (!x.err && !x.refused && x.s.holdings[l.bbl]) { g = x.s; nb++; }
+  }
+  // NOT LEFT TO THE SEED: a book with no commercial lease inside twelve months
+  // never marks the rollover reserve, and which deeds the tape offers is the
+  // seed's luck (seed 12007's eight bought none, before and after the firms'
+  // streams were split, step 6 PR 6.03). The cheapest built listing that
+  // carries one then joins the book.
+  const nearRoll = (st, b) => {
+    const h = st.holdings[b], rec = A.resolveRec(parcels, st, b);
+    return !!h && !!rec && (h.tenants ?? []).some((t) => !t.defaulted && (t.use ?? rec.class) !== "multifamily" && t.endM > st.month && t.endM - st.month <= 12);
+  };
+  if (!Object.keys(g.holdings).some((b) => nearRoll(g, b))) {
+    for (const { l } of built) {
+      if (g.holdings[l.bbl]) continue;
+      const x = A.buyListing(g, parcels, l.bbl, "cash", 1);
+      if (!x.err && !x.refused && x.s.holdings[l.bbl] && nearRoll(x.s, l.bbl)) { g = x.s; nb++; break; }
+    }
   }
   for (const { l } of listed.filter((x) => x.r.class === "land" || !(x.r.bldgArea > 0)).sort((a, b) => a.l.ask - b.l.ask)) {
     if (l.ask > g.cash * 0.5) break;

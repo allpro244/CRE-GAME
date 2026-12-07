@@ -25,19 +25,17 @@ import { NEVER_INSULTING_SHARE } from "./acquire";
 import type { GameState, Holding, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "../data/types";
 import { dollarLevel, rrange } from "./market";
-import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec } from "./value";
-import { livingRivals, gradeOf, ownerOf, paramsOf, receiverDeskFor, forgetDeed, fitOf, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal } from "./rivals";
-import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING } from "./propmarket";
-import { lenderByName, lenderPressure, raiseAlert } from "./lenders";
-import { streetRefiProceeds } from "./debt";
+import { assetValue, capRateFor, collateralAsIs, inPlace, resolveRec, marketAppraisal } from "./value";
+import { boxAdmits } from "./plans";
+import { gradeOf, ownerOf, receiverDeskFor, forgetDeed, streetSaleCost, noteDeployed, packageRoom, notePackage, noteDeal, packageFinance, ltvCeiling } from "./rivals";
+export { packageFinance };
+import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING, dealView, type DealView } from "./propmarket";
+import { lenderByName, lenderPressure, raiseAlert, settleReoSale } from "./lenders";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
 import { cloneState, madopt, mleg, rk } from "./types";
-import { hash01 } from "./competitorTraits";
 import { sweepLocIdleCash, fundableNow } from "./credit";
 
-/** Months past its hold clock a fund runs before it liquidates as one ticket: two one-year extensions, the usual closed-end fund term ([K]). */
-const WIND_DOWN_EXT_M = 24;
 const money = (n: number) =>
   Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1000)}K`;
 
@@ -319,7 +317,8 @@ export function buyPortfolio(
     const share = Math.max(1000, Math.round(struck * (v / tot)));
     // Not deed by deed against a live 1031: the package is applied as one
     // replacement below, once every deed has conveyed.
-    const r = executePurchase(cur, parcels, b, share, "cash", true, 1, { noExchange: true });
+    // A desk's REO package: each deed is the desk's, paid to its receiver.
+    const r = executePurchase(cur, parcels, b, share, "cash", true, 1, { noExchange: true, ...(p.reo && p.sellerLender ? { receiverFor: p.sellerLender } : {}) });
     if (r.err) {
       return {
         s,
@@ -327,6 +326,7 @@ export function buyPortfolio(
       };
     }
     cur = r.s;
+    { const bk = p.reoBooks?.[b]; if (bk && p.sellerLender) settleReoSale(cur, { bbl: b, receiverFor: p.sellerLender, ...bk }, share); }
     taken.push(b);
     conveyed.push({ b, price: share });
   }
@@ -406,37 +406,30 @@ export function acceptStreetBook(
 // ---------------------------------------------------------------------------
 // WHO CAN CLOSE A WHOLE BOOK
 // ---------------------------------------------------------------------------
+/** Each deed's view at its appraisal, read once a month for every firm that asks (dealView). */
+const viewCache = new WeakMap<GameState, { m: number; v: Map<string, DealView | null> }>();
+function packageView(s: GameState, parcels: ParcelTable, rec: ParcelRecord): DealView | null {
+  let c = viewCache.get(s);
+  if (!c || c.m !== s.month) { c = { m: s.month, v: new Map() }; viewCache.set(s, c); }
+  let v = c.v.get(rec.bbl);
+  if (v === undefined) { v = dealView(s, rec, rec.bbl, marketAppraisal(s, rec, rec.bbl, undefined, parcels)); c.v.set(rec.bbl, v); }
+  return v;
+}
 /**
- * A PACKAGE HAS TO SUIT THE BUYER, deed by deed: a firm whose sheet or rules
- * would refuse any building in it does not bid for the lot. 1 for a firm with
- * no sheet; otherwise the mean fit, 0 if any deed fails.
+ * A PACKAGE HAS TO SUIT THE BUYER, deed by deed (step 10.17c): every deed in
+ * it must be one its mandate has a plan for (plans.ts boxAdmits), or it does
+ * not bid for the lot — 1 if all pass, else 0. What the lot is worth to it is
+ * firmLimit's job, not a fit score.
  */
-export function packageFit(s: GameState, parcels: ParcelTable, r: Rival, recs: ParcelRecord[], distress = false): number {
-  if (!r.sheet) return 1;
-  let tot = 0;
-  for (const rec of recs) { const f = fitOf(s, parcels, r, rec, distress); if (!(f > 0)) return 0; tot += f; }
-  return recs.length ? tot / recs.length : 0;
+export function packageFit(s: GameState, parcels: ParcelTable, r: Rival, recs: ParcelRecord[]): number {
+  if (!recs.length) return 0;
+  for (const rec of recs) {
+    const land = rec.class === "land" || !(rec.bldgArea > 0);
+    if (!boxAdmits(s, parcels, r, rec, land ? null : packageView(s, parcels, rec))) return 0;
+  }
+  return 1;
 }
 
-/**
- * THE DEBT AND EQUITY ON ONE CHEQUE FOR A WHOLE BOOK. The debt is what a desk
- * would underwrite against the package's own in-place income at this firm's
- * leverage, not a personality LTV — the same hole acquisitionLoan closed for
- * single assets.
- */
-export function packageFinance(s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number) {
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-  let noi = 0;
-  for (const b of bbls) {
-    const rec = resolveRec(parcels, s, b);
-    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
-    noi += Math.max(0, inPlace(rec, s, b, price / Math.max(1, bbls.length)).noi);
-  }
-  const st = paramsOf(r);
-  const cap = Math.min(r.targetLtv, st.maxLtv) * (ci < 0.8 ? 0.82 : 1);
-  const debt = Math.min(price, streetRefiProceeds(s, price, noi, cap).principal);
-  return { debt, equity: price - debt };
-}
 
 /**
  * CAN THIS FIRM WRITE THE CHEQUE FOR THE WHOLE BOOK. The whole reason a
@@ -448,18 +441,18 @@ export function packageFinance(s: GameState, parcels: ParcelTable, r: Rival, bbl
  * no bid.
  */
 export function packageCanClose(
-  s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number, distress = false,
+  s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number,
 ): boolean {
   if (r.failedM !== undefined || r.stressMs) return false;
   if (bbls.some((b) => ownerOf(s, b) === r)) return false;
   // ...and its acquisition team can take the book on (rivals.ts packageRoom).
   if (!packageRoom(s, r, bbls.length)) return false;
   const recs = bbls.map((b) => resolveRec(parcels, s, b)).filter(Boolean) as ParcelRecord[];
-  if (!(packageFit(s, parcels, r, recs, distress) > 0)) return false;
+  if (!(packageFit(s, parcels, r, recs) > 0)) return false;
   const { debt, equity } = packageFinance(s, parcels, r, bbls, price);
   if (r.cash < equity + Math.max(1_000_000 * dollarLevel(s.econ), r.cash * 0.05)) return false;
   const aumAfter = (r.aum ?? 0) + price;
-  if (aumAfter > 0 && (r.debt + debt) / aumAfter > paramsOf(r).maxLtv) return false;
+  if (aumAfter > 0 && (r.debt + debt) / aumAfter > ltvCeiling(s, r)) return false;   // its mandate's ceiling (step 6.13)
   return true;
 }
 
@@ -593,7 +586,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           if (!rec) continue;
           const prev = ownerOf(s, b);
           if (prev) {
-            prev.bbls = prev.bbls.filter((x) => x !== b); forgetDeed(prev, b);
+            prev.bbls = prev.bbls.filter((x) => x !== b); forgetDeed(prev, b, s);
             if (prev.failedM === undefined) {
               const share = shareOf(b);
               const relief = settleSale(s, prev, b, share), cost = streetSaleCost(share, s);
@@ -606,13 +599,17 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
               mleg(s, rk(winner), "cash", -shareOf(b), "purchase", "x:receiver");
             }
           } else mleg(s, rk(winner), "cash", -shareOf(b), "purchase", "x:receiver");
+          // the desk's REO sale trues its charge-off up, deed by deed, as a
+          // single REO listing's sale does (lenders.ts settleReoSale)
+          const bk = p.reoBooks?.[b];
+          if (bk && p.sellerLender) settleReoSale(s, { bbl: b, receiverFor: p.sellerLender, ...bk }, shareOf(b));
           if (!winner.bbls.includes(b)) winner.bbls.push(b);
           (winner.heldSince ??= {})[b] = s.month;
           noteDeal(winner, b, s.month);
           s.lastTradeM ??= {}; s.lastTradeM[b] = s.month;
         }
         // one transaction, every building's diligence: the team works the book off (rivals.ts packageRoom)
-        notePackage(winner, p.bbls.filter((b) => winner.bbls.includes(b)), s.month);
+        notePackage(s, winner, p.bbls.filter((b) => winner.bbls.includes(b)), s.month);
         if (p.player) {
           s.news.unshift({
             q: s.month, kind: "deal",
@@ -682,6 +679,15 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
               // month's cash; a deal that cannot be funded still fails at the table)
               bbl: b, ask: Math.round((forcedSaleAsk(s, parcels, rec, b, v) || v) / 1000) * 1000,
               listedM: s.month, expiresM: s.month + 12, distress: true,
+              // ...and it takes the best bid: a book cut ten times and broken
+              // up has no floor left, only the room (step 5 P1: the stamp says so)
+              reserve: 0,
+              // STILL THE DESK'S (2026-12-04): each piece is its REO listing,
+              // named and booked as every other one is, so a sale pays the
+              // receiver and trues the charge-off up, and the register's read
+              // does not hand the desk's building to a private holder
+              receiverFor: p.sellerLender, reason: "receiver",
+              ...(p.reoBooks?.[b] ?? {}),
             });
           }
           s.portfolios = s.portfolios.filter((x) => x.id !== p.id);
@@ -755,52 +761,65 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
   }
 
   // --- 4. a rival winds a book down as one ticket --------------------------
-  // Rare, and it is the other side of the hold clock: a fund at the end of its
-  // life would rather do one closing than eleven.
-  //
-  // No die. A closed-end fund has a term and, usually, two one-year
-  // extensions; a firm still holding four or more buildings two years past
-  // its hold clock has run out of both, and at its annual review (a month
-  // staggered by a hash of its id) it puts up to eight of its longest-held
-  // buildings out as one ticket — unless it already has a package on the
-  // market. Three non-player packages at a time, most overdue first.
-  const open = () => (s.portfolios ?? []).filter((p) => !p.player).length;
-  const cands = open() < 3 ? livingRivals(s).filter((r) => r.bbls.length >= 4 && !r.stressMs
-    && paramsOf(r).holdM > 0 && s.month - (r.bornM ?? 0) > paramsOf(r).holdM + WIND_DOWN_EXT_M
-    && (s.month + Math.floor(hash01(`${s.seed}:windrev:${r.id}`) * 12)) % 12 === 0
-    && !(s.portfolios ?? []).some((p) => p.sellerId === r.id))
-    .sort((a, b) => (s.month - (b.bornM ?? 0) - paramsOf(b).holdM) - (s.month - (a.bornM ?? 0) - paramsOf(a).holdM))
-    : [];
-  for (const r of cands) {
-    if (open() >= 3) break;
-    {
-      const since = r.heldSince ?? {};
-      const take = r.bbls.filter((b) => !s.holdings[b] && !s.listings.some((l) => l.bbl === b))
-        .sort((a, b) => (since[a] ?? 0) - (since[b] ?? 0)).slice(0, 8);
-      if (take.length >= 3) {
-        const gross = grossOf(s, parcels, take);
-        // A FUND AT THE END OF ITS LIFE must sell, but not for less than
-        // clears the loans on the book (propmarket.ts sellerTerms, forced).
-        let reserve = 0;
-        for (const b of take) {
-          const rec = resolveRec(parcels, s, b);
-          if (rec) reserve += sellerTerms(s, r, rec, b, Math.max(1, assetValue(rec, s.econ, gradeOf(s, rec))), "forced").reserve;
-        }
-        const ask = Math.round(Math.max(gross, reserve) / 1000) * 1000;
-        s.portfolios.push({
-          id: `pf${s.nextPortfolioId = (s.nextPortfolioId ?? 1) + 1}`,
-          bbls: take, ask, gross, reserve,
-          listedM: s.month, expiresM: s.month + 18, cuts: 0, sellerId: r.id,
-          reason: `${r.name} is winding the fund down and would rather do one closing than ${take.length}.`,
-        });
-        s.news.unshift({
-          q: s.month, kind: "deal",
-          text: `${r.name} has put ${take.length} buildings on the market as one package at ${money(ask)}. `
-            + `Fund-life sale; it clears at what the firms that can fund the whole cheque bid.`,
-        });
-      }
-    }
+  // A fund at the end of its life would rather do one closing than eleven.
+  // That is now the fund's own decision at its deadline (rivals.ts windDown,
+  // step 6.11, which calls listWindDownPackage below), not an annual review
+  // on a month staggered by a hash of the firm's id two years past a style's
+  // hold clock.
+}
+
+/**
+ * A FUND'S LAST BUILDINGS AS ONE TICKET (step 6.11). Called by rivals.ts
+ * windDown when four or more of a fund's deeds are left at the point the
+ * fourth-last must go to market on forced terms: one closing instead of
+ * four or more, each with its own diligence, inside the time the extension
+ * has left. Four is the street's floor for a package (section 3b: two is a
+ * pair of deals). The book clears at what the firms that can fund the whole
+ * cheque bid (section 1), never under what clears the loans on it (each
+ * deed's forced reserve, propmarket.ts sellerTerms). It runs to the fund's
+ * hard end (`expiresM`).
+ *
+ * A SELLER LISTS A PACKAGE ONLY WHERE A BUYER CAN CLOSE IT (step 9.03): at
+ * least one living firm (packageCanClose: its box admits every deed, its
+ * equity covers the cheque at the ask, its leverage after stays under its
+ * ceiling) or the player (cash plus the undrawn line covers the ask and the
+ * closing costs, buyPortfolio's own test) [D: a seller's broker lists a book
+ * as one ticket only when the buyer list for it is not empty]. One package
+ * per seller. This replaces a cap of three non-player packages on the street
+ * [K]. False when nobody can close it and the fund sells deed by deed.
+ */
+export function packageBuyers(s: GameState, parcels: ParcelTable, sellerId: string, bbls: string[], ask: number): number {
+  let n = fundableNow(s, parcels) >= ask * (1 + BUY_CLOSING) ? 1 : 0;
+  for (const x of s.rivals ?? []) if (x.id !== sellerId && packageCanClose(s, parcels, x, bbls, ask)) n++;
+  return n;
+}
+export function listWindDownPackage(s: GameState, parcels: ParcelTable, r: Rival, take: string[], expiresM: number, calledHome: boolean): boolean {
+  s.portfolios ??= [];
+  if (take.length < 4 || s.portfolios.some((p) => p.sellerId === r.id)) return false;
+  const gross = grossOf(s, parcels, take);
+  // A FUND AT THE END OF ITS LIFE must sell, but not for less than clears
+  // the loans on the book (propmarket.ts sellerTerms, forced).
+  let reserve = 0;
+  for (const b of take) {
+    const rec = resolveRec(parcels, s, b);
+    if (rec) reserve += sellerTerms(s, parcels, r, rec, b, Math.max(1, assetValue(rec, s.econ, gradeOf(s, rec))), "forced").reserve;
   }
+  const ask = Math.round(Math.max(gross, reserve) / 1000) * 1000;
+  if (packageBuyers(s, parcels, r.id, take, ask) < 1) return false;
+  s.portfolios.push({
+    id: `pf${s.nextPortfolioId = (s.nextPortfolioId ?? 1) + 1}`,
+    bbls: take, ask, gross, reserve,
+    listedM: s.month, expiresM, cuts: 0, sellerId: r.id,
+    reason: calledHome
+      ? `${r.name}'s investors have called their money home, and it would rather do one closing than ${take.length}.`
+      : `${r.name} is winding the fund down and would rather do one closing than ${take.length}.`,
+  });
+  s.news.unshift({
+    q: s.month, kind: "deal",
+    text: `${r.name} has put ${take.length} buildings on the market as one package at ${money(ask)}. `
+      + `${calledHome ? "Money called home" : "Fund-life sale"}; it clears at what the firms that can fund the whole cheque bid.`,
+  });
+  return true;
 }
 
 /**
@@ -848,12 +867,20 @@ export function openReoPortfolio(
   const open = basis !== undefined
     ? Math.max(1000, Math.round((gross * (1 - p) + Math.min(gross, Math.max(0, basis)) * p) / 1000) * 1000)
     : Math.round(gross * rrange(s, 0.80, 1.00) / 1000) * 1000;
+  // the desk's book on each deed travels with the package (settleReoSale at its sale)
+  const reoBooks: NonNullable<PortfolioListing["reoBooks"]> = {};
+  for (const l of s.listings) {
+    if (clean.includes(l.bbl) && l.receiverFor === lender && l.reoBook && l.reoBook > 0) {
+      reoBooks[l.bbl] = { reoBook: l.reoBook, reoLoss: l.reoLoss, reoShare: l.reoShare };
+    }
+  }
   s.listings = s.listings.filter((l) => !clean.includes(l.bbl));
   s.portfolios ??= [];
   s.portfolios.push({
     id: `pf${s.nextPortfolioId = (s.nextPortfolioId ?? 1) + 1}`,
     bbls: clean, ask: open, gross, listedM: s.month, expiresM: s.month + 12,
     cuts: 0, reo: true, sellerLender: lender, reoBorrower: borrower,
+    ...(Object.keys(reoBooks).length ? { reoBooks } : {}),
     reason: `${lender} took the whole relationship. They are not landlords and they are carrying it at a loss every month.`,
   });
   s.news.unshift({

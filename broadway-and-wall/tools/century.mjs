@@ -215,7 +215,7 @@ function runCentury(marketSeed, botName, cityId = CITY, citySeed = CITY_SEED) {
     const live = new Set();
     for (const r of g.rivals ?? []) {
       live.add(r.id);
-      if (!firmSeen.has(r.id)) firmSeen.set(r.id, { id: r.id, name: r.name, style: r.style, bornM: r.bornM ?? m, diedM: null, peakAum: 0, peakM: 0 });
+      if (!firmSeen.has(r.id)) firmSeen.set(r.id, { id: r.id, name: r.name, capital: r.capital, bornM: r.bornM ?? m, diedM: null, peakAum: 0, peakM: 0 });
       const f = firmSeen.get(r.id);
       const aum = r.aum ?? 0;
       if (aum > f.peakAum) { f.peakAum = aum; f.peakM = m; }
@@ -250,7 +250,7 @@ function runCentury(marketSeed, botName, cityId = CITY, citySeed = CITY_SEED) {
       firmSeries.push({
         yr: Math.round((m + 1) / 12),
         firms: (g.rivals ?? []).filter((r) => r.failedM === undefined && !r.dead)
-          .map((r) => ({ id: r.id, name: r.name, style: r.style, aum: Math.round(r.aum ?? 0), n: (r.bbls ?? []).length, cash: Math.round(r.cash ?? 0), debt: Math.round(r.debt ?? 0), bornM: r.bornM ?? 0 }))
+          .map((r) => ({ id: r.id, name: r.name, capital: r.capital, aum: Math.round(r.aum ?? 0), n: (r.bbls ?? []).length, cash: Math.round(r.cash ?? 0), debt: Math.round(r.debt ?? 0), bornM: r.bornM ?? 0 }))
           .sort((a, b) => b.aum - a.aum),
       });
     }

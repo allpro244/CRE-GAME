@@ -7,72 +7,18 @@
 //
 // The one thing never shown is the firm's walk-away on a deal
 // (COMPETITORS_DATA_MODEL.md, decision 3): everything it is made of is.
-import type { ParcelRecord } from "@/data/types";
 import type { BuiltClass, GameState, Rival } from "./types";
 import { BUILT_CLASSES, START_YEAR } from "./types";
 import { mindOf, mandateLine, capitalLabel, planWord, type FirmMind } from "./firmMind";
-import { lineRoom, contractedEquity, dealCallable, dealRoom } from "./rivals";
-import { rowsOf } from "./rivalDebt";
 import { beliefOf } from "./beliefs";
+import { bestPlan, FORECAST_SD_G, FORECAST_SD_CAP } from "./plans";
+import { movesOf } from "./firmLog";
+import type { ParcelTable } from "@/data/types";
 
-type Parcels = Record<string, ParcelRecord>;
-
-export interface FirmPosition {
-  cash: number;
-  /** What it could still draw on its corporate line. */
-  line: number;
-  /** Equity already promised to deals under contract. */
-  committed: number;
-  /** Capital its investors have promised and it has not yet called. */
-  uncalled: number;
-  debt: number;
-  /** Loans maturing in the next two years: how many and how much. */
-  maturing: { n: number; balance: number; firstM?: number };
-  /** Deals its team can still take on now (Infinity for a firm the old roster held to no count). */
-  teamRoom: number;
-  /** The largest share of its book in one district, and the district. */
-  topDistrict?: { key: string; share: number };
-  /** Its book by class, deeds. */
-  book: Partial<Record<BuiltClass | "land", number>>;
-  /** Months to the end of the investment period and of the fund (closed-end vehicles). */
-  clock?: { investLeftM: number; lifeLeftM: number };
-}
-
-export function positionOf(s: GameState, parcels: Parcels | null | undefined, r: Rival): FirmPosition {
-  const m = mindOf(s, r);
-  const rows = rowsOf(s, r);
-  let n = 0, bal = 0, firstM: number | undefined;
-  for (const x of rows) {
-    if (x.maturityM - s.month > 24 || !(x.balance > 0)) continue;
-    n++; bal += x.balance;
-    firstM = firstM === undefined ? x.maturityM : Math.min(firstM, x.maturityM);
-  }
-  const book: FirmPosition["book"] = {};
-  const byD = new Map<string, number>();
-  for (const b of r.bbls) {
-    const rec = parcels?.[b];
-    if (!rec) continue;
-    const k = rec.class === "land" || !rec.bldgArea ? "land" : (rec.class as BuiltClass);
-    book[k] = (book[k] ?? 0) + 1;
-    if (rec.district) byD.set(rec.district, (byD.get(rec.district) ?? 0) + 1);
-  }
-  let topDistrict: FirmPosition["topDistrict"];
-  for (const [key, c] of byD) if (!topDistrict || c > topDistrict.share) topDistrict = { key, share: c };
-  if (topDistrict) topDistrict.share = topDistrict.share / Math.max(1, r.bbls.length);
-  const clock = m.horizon.kind === "closed_end"
-    ? { investLeftM: m.horizon.investEndM - s.month, lifeLeftM: m.horizon.endM - s.month }
-    : undefined;
-  return {
-    cash: r.cash,
-    line: parcels ? Math.max(0, lineRoom(s, r, r.aum ?? 0, r.markNoi ?? 0, r.markLand ?? 0)) : 0,
-    committed: parcels ? contractedEquity(s, parcels, r) : 0,
-    uncalled: dealCallable(s, r),
-    debt: r.debt,
-    maturing: { n, balance: bal, firstM },
-    teamRoom: dealRoom(s, r),
-    topDistrict, book, clock,
-  };
-}
+// Where a firm stands lives beside the deal room and the line it reads
+// (rivals.ts), so the engine and the card read one position; re-exported here
+// for the card.
+export { positionOf, type FirmPosition, type Deadline, type Team } from "./rivals";
 
 /** What the firm believes of each class against what the published survey says (the town's anonymous trade). */
 export function beliefRows(s: GameState, r: Rival): { k: BuiltClass; g: number; gStreet: number; vac: number; vacStreet: number; cap: number; capStreet: number; comps: number }[] {
@@ -83,7 +29,7 @@ export function beliefRows(s: GameState, r: Rival): { k: BuiltClass; g: number; 
 }
 
 /** The card's headline lines, in plain words. */
-export function cardLines(s: GameState, r: Rival): { mandate: string; fund?: string; edge: string; plans: string; people: string[] } {
+export function cardLines(s: GameState, r: Rival): { mandate: string; fund?: string; edge: string; plans: string; box: string; outlook: string; people: string[] } {
   const m: FirmMind = mindOf(s, r);
   const fund = r.fundSize
     ? `Fund ${r.funds ?? 1}, $${(r.fundSize / 1e6).toFixed(0)}M, ${START_YEAR + Math.floor((r.fundM ?? r.bornM) / 12)} vintage`
@@ -93,14 +39,61 @@ export function cardLines(s: GameState, r: Rival): { mandate: string; fund?: str
   const edge = [
     m.edge.buildCost < 1 ? `its own crews (builds at ${Math.round(100 * m.edge.buildCost)}% of a contractor's price)` : "",
     m.edge.leaseMonths !== 1 ? `lets space in ${Math.round(100 * m.edge.leaseMonths)}% of the market's time` : "",
+    m.edge.leaseRent !== 1 ? `signs ${Math.round(100 * m.edge.leaseRent)}% of the market's rent` : "",
   ].filter(Boolean).join(" · ") || "no edge on its record yet";
   return {
     mandate: mandateLine(m, s.econ.indexRate),
     fund,
     edge,
     plans: m.box.plans.map(planWord).join(", "),
+    box: boxLine(m),
+    outlook: outlookLine(m),
     people: m.people.map((p) => `${p.name}, ${p.role.toLowerCase()} — ${p.from}`),
   };
 }
 
 export { capitalLabel };
+
+/** What its mandate lets it own, past the classes the mandate line names. */
+function boxLine(m: FirmMind): string {
+  const land = m.box.land === "never" ? "no land" : m.box.land === "to_build" ? "land only to build on" : "land to bank for the builders";
+  const worn = m.box.worn ? "worn and obsolete buildings too" : "standard buildings and better, nothing worn";
+  const build = m.build === "to_sell" ? "builds to sell" : m.build === "to_hold" ? "builds to hold" : m.build === "own_use" ? "builds for its own use" : "does not build";
+  return `${land} · ${worn} · ${build}`;
+}
+
+/**
+ * HOW IT READS THE MARKET (plans.ts growthBelief / exit cap): its place in the
+ * spread of published forecasters, in the units the plan arithmetic moves —
+ * points of real rent growth a year and points on the exit cap — and how much
+ * of the trend it has seen it carries forward.
+ */
+function outlookLine(m: FirmMind): string {
+  const o = m.outlook;
+  const g = o.optimism * FORECAST_SD_G * 100, c = o.optimism * FORECAST_SD_CAP * 100;
+  const sgn = (x: number) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(2);
+  const lean = `reads rent growth ${sgn(g)} points a year against the survey and exit caps ${sgn(-c)} points`;
+  // extrapolation runs -1 .. +1; the words split it in thirds [M: display only]
+  const trend = o.extrapolation > 1 / 3 ? "follows the trend it has seen" : o.extrapolation < -1 / 3 ? "leans against the trend, expecting it to revert"
+    : "carries little of the recent trend forward";
+  return `${lean} · ${trend}`;
+}
+
+/**
+ * WHAT IT MEANS TO DO WITH ITS LATEST BUY: the plan its own arithmetic picks
+ * for that building today (plans.ts bestPlan), on the latest deed it bought
+ * and still owns. Null when it has bought nothing it still holds.
+ */
+export function latestPlan(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): { bbl: string; address: string; plan: string } | null {
+  if (!parcels) return null;
+  const own = new Set(r.bbls);
+  for (const x of movesOf(s, r.id, Infinity)) {
+    if (x.kind !== "buy" || !x.bbl || !own.has(x.bbl)) continue;
+    const rec = parcels[x.bbl];
+    if (!rec) return null;
+    let p: ReturnType<typeof bestPlan> = null;
+    try { p = bestPlan(s, parcels, r, rec); } catch { p = null; }
+    return p ? { bbl: x.bbl, address: rec.address ?? x.bbl, plan: planWord(p.plan) } : null;
+  }
+  return null;
+}

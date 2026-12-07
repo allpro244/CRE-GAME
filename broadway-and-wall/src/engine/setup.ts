@@ -33,7 +33,7 @@
  *    one; see FIELDS.
  */
 import type { ParcelTable } from "@/data/types";
-import type { GameState, Holding, RivalStyle } from "./types";
+import type { GameState, Holding } from "./types";
 import { SVC_START } from "./types";
 import { ownerOf, gradeOf } from "./rivals";
 import { isCivicLand } from "./demand";
@@ -42,6 +42,7 @@ import { genRentRoll } from "./leasing";
 import { syncStreetRolls } from "./streetRolls";
 import { originate, quote, productById, stabViewFor } from "./debt";
 import { money } from "./money";
+import { sourceOf, type CapitalSource } from "./firmMind";
 
 export type FieldChoice = "standard" | "prefunds";
 export type HomeChoice = "any" | "core" | "middle" | "edge";
@@ -71,7 +72,7 @@ export interface GameSetup {
   rivalReputation?: boolean;
   /** Deal-by-deal rivals raise each job on their band's terms (GameState.rivalDealTerms). On unless turned off (owner, Oct 2026: a realistic street is the default). */
   rivalDealTerms?: boolean;
-  /** The town's builders are competitor firms (GameState.builderFirms). On unless turned off. */
+  /** Ignored since step 7 PR 7.13: the town's builders are always competitor firms (GameState.builderFirms). Kept so old setups still parse. */
   builderFirms?: boolean;
   spectator?: boolean;
   /** How much the town's competitors raised before you arrived (RIVAL_CAPITAL). Absent = medium. */
@@ -84,17 +85,21 @@ export interface GameSetup {
 
 /**
  * HOW MUCH THE COMPETITORS START WITH. Which town you play in: one whose
- * incumbents raised a fraction of the usual, or one full of deep pockets.
- * It scales each opening firm's raise (and so its opening book and cash) and
- * nothing else — funds raised later are raised from the market as it is.
+ * incumbents keep a sliver of cash beside their books, or one full of dry
+ * powder. It scales each opening firm's cash reserve (rivals.ts initRivals:
+ * its own place under SUCCESSOR_DRY_SHARE of its equity, times this) and
+ * nothing else. It scales dry powder, not who owns what: how many firms the
+ * town has, their kinds and their books come from the ownership data
+ * (composition.ts), and funds raised later are raised from the market as it is.
+ * The multipliers are the setup's range, a judgement [K].
  */
 export type RivalCapital = "vlow" | "low" | "medium" | "high" | "vhigh";
 export const RIVAL_CAPITAL: { id: RivalCapital; label: string; mult: number; note: string }[] = [
-  { id: "vlow", label: "Very low", mult: 0.35, note: "Small local shops. A good bankroll is a top-five firm on day one." },
-  { id: "low", label: "Low", mult: 0.6, note: "Thinly capitalised incumbents." },
-  { id: "medium", label: "Medium", mult: 1, note: "The usual town." },
-  { id: "high", label: "High", mult: 1.6, note: "Well-funded firms with real books." },
-  { id: "vhigh", label: "Very high", mult: 2.5, note: "Deep pockets everywhere. You start small and stay small for a while." },
+  { id: "vlow", label: "Very low", mult: 0.35, note: "Their dry powder: very little cash beside their books. Who owns what is the same." },
+  { id: "low", label: "Low", mult: 0.6, note: "Their dry powder: thin cash reserves. Who owns what is the same." },
+  { id: "medium", label: "Medium", mult: 1, note: "Their dry powder: the usual cash beside their books." },
+  { id: "high", label: "High", mult: 1.6, note: "Their dry powder: well-stocked reserves to buy with. Who owns what is the same." },
+  { id: "vhigh", label: "Very high", mult: 2.5, note: "Their dry powder: deep reserves; they outbid you for a while. Who owns what is the same." },
 ];
 export const rivalCapitalMult = (c?: RivalCapital) => RIVAL_CAPITAL.find((x) => x.id === c)?.mult ?? 1;
 
@@ -112,24 +117,27 @@ export const CASH_MAX = 20_000_000;
 /**
  * WHICH GENERATION OF CAPITAL OWNS THE TOWN.
  *
- * "prefunds" removes the three styles that did not exist as a class before
- * the Resolution Trust Corporation sold the S&L books in 1989-95: the
- * opportunity fund ("opportunistic"), local private equity on an IRR clock
- * ("pe") and the distressed specialist ("vulture"). Blackstone's first real
- * estate fund, Starwood's and Colony's opportunity funds and Lone Star were
- * all born of those sales. Before them the street was families, insurers and
- * pensions (core), REITs (listed since 1960), developers, merchant builders,
- * owner-users and foreign capital — which is exactly what remains.
+ * "prefunds" removes the two kinds of money that did not exist as a class
+ * before the Resolution Trust Corporation sold the S&L books in 1989-95: the
+ * opportunity fund (today's "opportunistic" and "vulture" styles) and the
+ * closed-end value-add fund on an IRR clock (the "pe" style). A land fund
+ * stays, though its land banker is cast as "pe": maybeLandFund opens one
+ * under either field. Blackstone's first real estate fund, Starwood's and
+ * Colony's opportunity funds and Lone Star were all born of those sales.
+ * Before them the street was families, insurers and pensions (core), REITs
+ * (listed since 1960), developers, merchant builders, owner-users, syndicated
+ * partnerships and foreign capital — which is exactly what remains. Keyed on
+ * the firm's kind of money (firmMind.ts sourceOf).
  */
-export const FIELDS: { id: FieldChoice; label: string; note: string; drop: RivalStyle[] }[] = [
+export const FIELDS: { id: FieldChoice; label: string; note: string; drop: CapitalSource[] }[] = [
   { id: "standard", label: "Today's street", note: "The whole roster: families, institutions, builders, funds on an IRR clock and the distressed specialists.", drop: [] },
-  { id: "prefunds", label: "Before the opportunity funds", note: "The street before the RTC sales of 1989-95 created the opportunity fund: no PE, no opportunistic or vulture capital at the start.", drop: ["pe", "opportunistic", "vulture"] },
+  { id: "prefunds", label: "Before the opportunity funds", note: "The street before the RTC sales of 1989-95 created the opportunity fund: no PE, no opportunistic or vulture capital at the start.", drop: ["value_add_fund", "opportunity_fund"] },
 ];
 
-export function fieldRoster<T extends { style: RivalStyle }>(field: FieldChoice | undefined, firms: T[]): T[] {
+export function fieldRoster<T extends Parameters<typeof sourceOf>[0]>(field: FieldChoice | undefined, firms: T[]): T[] {
   const f = FIELDS.find((x) => x.id === field);
   if (!f || !f.drop.length) return firms;
-  return firms.filter((x) => !f.drop.includes(x.style));
+  return firms.filter((x) => !f.drop.includes(sourceOf(x)));
 }
 
 export const HOME_OPTIONS: { id: HomeChoice; label: string; note: string }[] = [

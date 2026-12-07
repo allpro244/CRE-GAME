@@ -1,15 +1,11 @@
 // BEST AND FINAL, AND A TYPO IS NOT AN OFFER (playtest 2026-11-27, F13 and F3).
 //
 // F13. An offer at the ask that a firm on the street outbid was refused with
-// "the ask stands", and a second number the same month, even 25% over the
-// ask, got "the seller has your offer for this month". A seller holding a
-// competing bid who is offered more does not refuse to read it: it calls best
-// and final. Now the first refusal calls one (`listing.final`), and the player
-// has one more number that month, which must beat the first; it wins when it
-// beats every firm's walk-away (the lower of its own number and what it can
-// fund — each firm in a best and final puts in its last number), read here
-// from the round itself, never hard-coded. A third number the same month is
-// the old guard; next month is a fresh offer.
+// "the ask stands" and no number. Since step 5 PR12b the firms are in talks
+// with the seller, each with a standing offer; an offer under the best of
+// them hears the seller's number (at least that offer and a tick) and how
+// many firms have offers in (since 2026-12-05 the broker says offers exist,
+// not what they are: NAR SoP 1-15), and the seller's number takes it. One offer a month.
 //
 // F3. A bid of zero, a negative, NaN or Infinity fell through to the insult
 // branch and the seller pulled the listing (or printed "$— of equity").
@@ -49,10 +45,12 @@ for (const b of [-1e6, 0, NaN, Infinity, -Infinity]) {
   ok(`buyListing ${b}: "Name a real number.", listing up, nothing moved`,
     x.err === "Name a real number." && x.s === g && g.listings.some((l) => l.bbl === li0.bbl));
 }
-// the documented insult still is one: a real number nowhere near theirs
+// a real number nowhere near theirs is refused, not an insult: the listing
+// stays and the seller says what it would take (step 5 PR6)
 {
   const x = E.buyListing(g, parcels, li0.bbl, "cash", 1, 1);
-  ok("a $1 bid is still an insult (the listing is pulled)", !x.err && x.refused && !x.s.listings.some((l) => l.bbl === li0.bbl));
+  ok("a $1 bid is refused; the listing stays and the seller names its number",
+    !x.err && x.refused && x.s.listings.some((l) => l.bbl === li0.bbl) && /would take/.test(x.msg ?? "") && x.s.rng === g.rng);
 }
 // off-market: an owner with an ask, a counter, and the player's own sale's offer and bid list
 {
@@ -84,83 +82,54 @@ for (const b of [-1e6, 0, NaN, Infinity, -Infinity]) {
   }
 }
 
-// ---- F13: best and final -----------------------------------------------------
-console.log("F13 — the seller calls best and final");
-let found = 0, tapeChecked = false;
-// A month's tape can hold few listings a firm outbids you on at the ask: a
-// firm leading more deals than its team has room for keeps its best and
-// withdraws from the rest (propmarket.ts pursuits), so month 1 of seed 12007
-// has one. Read the next months' tapes until three are found and a lost final
-// has been followed to its round.
+// ---- F13: the street's standing offers (step 5 PR12b) ----------------------
+console.log("F13 — an offer under a firm's standing offer hears the seller's number");
+// The firms bid on the tape in talks of their own (firmDeals.ts reviewTape):
+// the best standing offer this month is O, and an offer must beat it by a
+// tick wherever it binds (acquire.ts sellerNeeds). There is no best and final
+// on a listing any more and nothing is written to Listing.final.
+let found = 0;
 let G = g;
-for (let k = 0; k < 6 && (found < 3 || !tapeChecked); k++) {
+for (let k = 0; k < 6 && found < 3; k++) {
 if (k) G = { ...E.advanceQuarter(G, parcels, C.bbls, C.adjacency), cash: G.cash };
 const rngG = rngOf(G);
 for (const li of G.listings) {
-  const recG = E.resolveRec(parcels, G, li.bbl);
-  if (!recG || recG.class === "land" || !(recG.bldgArea > 0) || li.halfBuilt) continue;
-  const rec = recG;
+  const rec = E.resolveRec(parcels, G, li.bbl);
+  if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || li.halfBuilt || G.talks?.[li.bbl]) continue;
+  const top = E.standingTop(G, li.bbl);
+  if (!(top.price >= li.ask)) continue;
+  const at = `${parcels[li.bbl].address} (ask ${money(li.ask)}, best standing ${money(top.price)})`;
+  const need = E.sellerNeeds(G, parcels, li, rec, top.price).need;
+  ok(`${at}: the seller's number to you beats the street's by a tick (${money(need)})`, need >= top.price + E.PRICE_TICK);
   const first = E.buyListing(G, parcels, li.bbl, "cash", 1);
-  if (!first.refused) continue;
-  const at = `${parcels[li.bbl].address} (ask ${money(li.ask)})`;
-  ok(`${at}: an offer at the ask outbid by a firm calls best and final`,
-    /best and final/i.test(first.msg) && first.s.listings.find((l) => l.bbl === li.bbl)?.final?.first === li.ask
-    && first.s.listings.find((l) => l.bbl === li.bbl)?.ask === li.ask);
-  const s1 = first.s;
-  // the bar is the room's best walk-away, read off the round on the same state
-  const round = E.bidRound(s1, parcels, rec, s1.listings.find((l) => l.bbl === li.bbl));
-  const bar = Math.max(...round.bids.map((b) => Math.round(Math.min(b.max, b.afford ?? b.max) / 1000) * 1000));
-  ok(`${at}: the bar (${money(bar)}) is at or over the best sealed bid (${money(round.bids[0].bid)}) and the ask`,
-    bar >= round.bids[0].bid && bar >= li.ask);
-  // the seller that refused your number for a firm's does not sell under it at the month's round
-  {
-    const after = E.advanceQuarter(s1, parcels, C.bbls, C.adjacency);
-    const trade = (after.comps ?? []).find((c) => c.bbl === li.bbl && c.m === after.month);
-    ok(`${at}: at the month's round it does not go under your refused ${money(li.ask)}${trade ? ` (traded ${money(trade.price)})` : " (did not trade)"}`,
-      !trade || trade.price >= li.ask);
-  }
-  // a final that does not beat the first is not a final
-  const same = E.buyListing(s1, parcels, li.bbl, "cash", 1, li.ask);
-  ok(`${at}: a final at the first offer is an error, nothing changes`, /has to beat/.test(same.err ?? "") && same.s === s1);
-  // a final at the bar loses (a tie goes to the firm), and then the month is closed
-  const lose = E.buyListing(s1, parcels, li.bbl, "cash", 1, bar);
-  ok(`${at}: a final at the bar is refused, the ask stands, the losing number is on record`,
-    lose.refused && /Best and final went to a firm/.test(lose.msg) && !lose.s.holdings[li.bbl]
-    && lose.s.listings.find((l) => l.bbl === li.bbl)?.final?.lost === bar);
-  const third = E.buyListing(lose.s, parcels, li.bbl, "cash", 1, bar * 2);
-  ok(`${at}: a third number the same month gets the old guard`, /has your offer for this month/.test(third.err ?? ""));
-  // the firm that beat your final does not take it at a sealed bid under it
-  if (!tapeChecked) {
-    const after = E.advanceQuarter(lose.s, parcels, C.bbls, C.adjacency);
-    const trade = (after.comps ?? []).find((c) => c.bbl === li.bbl && c.m === after.month);
-    if (trade) {
-      tapeChecked = true;
-      ok(`${at}: at the month's round the firm that beat your final pays at least it (${money(trade.price)} >= ${money(bar)})`, trade.price >= bar);
-    } else console.log(`  ..   ${at}: did not trade at the month's round (state moved); tape check tried on the next one`);
-  }
-  // a final over the bar takes it
-  const win = E.buyListing(s1, parcels, li.bbl, "cash", 1, bar + 1000);
-  ok(`${at}: a final over the bar (${money(bar + 1000)}) takes it`, !win.err && !win.refused && !!win.s.holdings[li.bbl]
-    && !win.s.listings.some((l) => l.bbl === li.bbl));
-  // a best and final called last month does not carry over: next month is a fresh offer
-  const s2 = structuredClone(s1);
-  const l2 = s2.listings.find((l) => l.bbl === li.bbl);
-  l2.offeredM = s2.month - 1; l2.final = { m: s2.month - 1, first: li.ask * 2 };
-  const fresh = E.buyListing(s2, parcels, li.bbl, "cash", 1, li.ask);
-  ok(`${at}: next month a normal offer is read (last month's final does not bind)`,
-    !fresh.err && /best and final/i.test(fresh.msg ?? "") && fresh.s.listings.find((l) => l.bbl === li.bbl)?.final?.m === s2.month);
-  ok(`${at}: no draw in any of it`, [first, same, lose, third, win, fresh].every((x) => rngOf(x.s) === rngG));
-  if (++found >= 3 && tapeChecked) break;
+  // the broker says other offers exist, not what they are (2026-12-05: NAR
+  // Standards of Practice 1-15; actions.ts buyListing, firmDeals.ts streetView)
+  ok(`${at}: an offer at the ask is refused with the seller's number and the count of offers in, not their prices`,
+    first.refused && /would take/.test(first.msg ?? "") && new RegExp(`${top.n} firms? ha(s an offer|ve offers) in`).test(first.msg ?? "")
+    && !/stands at/.test(first.msg ?? "")
+    && first.s.listings.find((l) => l.bbl === li.bbl)?.final === undefined);
+  const again = E.buyListing(first.s, parcels, li.bbl, "cash", 1, need);
+  ok(`${at}: a second number the same month gets the guard`, /has your offer for this month/.test(again.err ?? ""));
+  const win = E.buyListing(G, parcels, li.bbl, "cash", 1, need);
+  ok(`${at}: the seller's number takes it`, !win.err && !win.refused && !!win.s.holdings[li.bbl]);
+  ok(`${at}: no draw in any of it`, [first, again, win].every((x) => rngOf(x.s) === rngG));
+  if (++found >= 3) break;
 }
 }
-ok(`found listings outbid at the ask to test (${found})`, found >= 1);
-ok("a lost final was followed to the month's round at least once", tapeChecked);
+ok(`found listings where a firm stands at or over the ask (${found})`, found >= 1);
 
 // ---- the seller's best and final on your own sale: the competition sets the lift
 console.log("Best and final on your own sale — each finalist goes as far as the room forces, no further");
 {
-  const mine = g.listings.find((l) => isBuilding(l.bbl) && !l.halfBuilt);
-  const bought = E.executePurchase(structuredClone(g), parcels, mine.bbl, mine.ask, "cash", false, 1);
+  // the first building on the tape the player's purse can buy for cash (the
+  // tape's first building can be past it: seed 12007's is a $58M tower)
+  let mine = null, bought = null;
+  for (const l of g.listings) {
+    if (!isBuilding(l.bbl) || l.halfBuilt) continue;
+    const b = E.executePurchase(structuredClone(g), parcels, l.bbl, l.ask, "cash", false, 1);
+    if (!b.err) { mine = l; bought = b; break; }
+  }
+  if (!bought) throw new Error("FAIL  setup: a building on the tape the player can buy for cash");
   const base = bought.s;
   // bids with no firm on record keep the walk-away they carry (walkAwayToday: null)
   const run = (bids) => {
@@ -182,7 +151,7 @@ console.log("Best and final on your own sale — each finalist goes as far as th
   // whose numbers still close at its bid says "that was our best" and stays
   // in; only one that can no longer close at it withdraws. (ec472132 had it
   // walk, which no real bidder does, and which on the town's tape — now on
-  // the same law, propmarket.ts finalRound — would drop the leader in 5 of
+  // the same law, negotiation.ts deadlineRound — would drop the leader in 5 of
   // 14 contested rooms at seed 12007 month 8 and lower the price.)
   ok("a finalist already at its walk-away stands at it; the rest go to what the room forces",
     !by.D.dropped && by.D.price === 890_000 && by.A.price === 950_000 && by.B.price === 950_000 && four.bids[0].name === "A" && !by.C.dropped);

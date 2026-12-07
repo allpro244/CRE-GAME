@@ -32,7 +32,7 @@
 import type { ParcelTable } from "@/data/types";
 import type { GameState, VarianceApplication } from "./types";
 import { monthLabel, cloneState} from "./types";
-import { hash01 } from "./competitorTraits";
+import { hash01 } from "./hash";
 import { resolveRec, landValue, demandLinear, landRead, landReadAsIf, envelopeRealisation, marketAppraisal, initialCondition } from "./value";
 import { recordPropertyEvent } from "./history";
 import { spendable, fundAndBook } from "./credit";

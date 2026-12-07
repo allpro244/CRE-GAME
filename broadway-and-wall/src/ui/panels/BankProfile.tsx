@@ -6,7 +6,7 @@ import {
 } from "@/engine/lenders";
 import type { Lender } from "@/engine/lenders";
 import {
-  PRODUCTS, statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, singleNameCap, lenderRelOf, relCurve, relAdvance,
+  PRODUCTS, statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, singleNameCap, lenderRelOf, relDiscount, creditDiscount, relAdvance,
   underwritingStandards, standardsWord, productSpread, onIncome,
 } from "@/engine/debt";
 import { bankRatePct, lossClassOf, costFloor } from "@/engine/pricing";
@@ -108,7 +108,7 @@ export function BanksPage() {
             const mult = capitalRatio(x) / Math.max(0.01, lenderConstitution(x).target);
             const rates = failed ? [] : PRODUCTS.filter((p) => p.lender === x.name && windowOpen(game, p)).map((p) => {
               const bench = p.floating ? shortIndexOf(e) : e.indexRate;
-              return bankRatePct(bench, productSpread(game, p), { rel: relCurve(game, x.name) });
+              return bankRatePct(bench, productSpread(game, p), { rel: relDiscount(game, p) });
             });
             const best = rates.length ? Math.min(...rates) : null;
             const on = l?.name === x.name;
@@ -170,7 +170,7 @@ function BankFile({ l }: { l: Lender }) {
   // flagship sheet against the same sheet's spread at the market's average pitch.
   const flagship = PRODUCTS.find((p) => p.lender === l.name && lossClassOf(p) === "income");
   const others = (game.lenders ?? []).filter((o) => o.name !== l.name && o.failedM === undefined && e.deskPx?.[o.name]);
-  const pitch = (q?: typeof px) => q ? q.dFund + (q.dEl.income ?? 0) + q.pull + q.chase : 0;
+  const pitch = (q?: typeof px) => q ? q.dFund + (q.dEl.income ?? 0) : 0;
   const mktPitch = others.length ? others.reduce((a, o) => a + pitch(e.deskPx![o.name]), 0) / others.length : 0;
   const nim = (l.bookYield ?? 0) - Math.max(0, (l.fundCost ?? 0) + (l.panicBps ?? 0));
   const yourLine = lineLender(game)?.id === l.id;
@@ -344,9 +344,8 @@ function BankFile({ l }: { l: Lender }) {
           <div className="grid">
             <Row k="Funding" v={`${px.fund >= 0 ? "+" : ""}${px.fund.toFixed(2)} vs the market rate · ${px.dFund >= 0 ? "+" : ""}${px.dFund.toFixed(2)} vs its usual mix`} bad={px.dFund > 0.25} good={px.dFund < -0.1} />
             <Row k="Running cost" v={`${px.opex.toFixed(2)} of book a year`} />
-            <Row k="Rationing" v={px.pull > 0.005 ? `+${px.pull.toFixed(2)} · appetite ${l.appetite.toFixed(2)}` : "none · lending freely"} bad={px.pull > 0.3} />
-            <Row k="Competition" v={`${px.chase >= 0 ? "+" : ""}${px.chase.toFixed(2)} · won ${l.wonShare !== undefined ? pc(l.wonShare, 0) : "—"} of the town's new loans in the last year vs ${l.usualShare !== undefined ? pc(l.usualShare, 0) : "—"} usual`}
-              good={px.chase < -0.05} bad={px.chase > 0.05} />
+            <Row k="Rationing" v={l.appetite < 1 ? `appetite ${l.appetite.toFixed(2)} · writes less, not dearer` : "none · lending freely"} bad={l.appetite < 0.6} />
+            <Row k="Competition" v={`won ${l.wonShare !== undefined ? pc(l.wonShare, 0) : "—"} of the town's new loans in the last year · each loan priced against the best other offer`} />
             <Row k="Quote vs market" v={`${pitch(px) - mktPitch >= 0 ? "+" : "−"}${Math.abs(pitch(px) - mktPitch).toFixed(2)} pts against the other desks' average pitch`}
               bad={pitch(px) - mktPitch > 0.25} good={pitch(px) - mktPitch < -0.1} />
           </div>
@@ -383,7 +382,7 @@ function BankFile({ l }: { l: Lender }) {
               {products.map((p) => {
                 const sheet = statedLtv(game, p, "office", "standard").ltv;
                 const bench = p.floating ? shortIndexOf(e) : e.indexRate;
-                const rate = bankRatePct(bench, productSpread(game, p), { rel: relCurve(game, l.name) });
+                const rate = bankRatePct(bench, productSpread(game, p), { rel: relDiscount(game, p) });
                 const open = !failed && windowOpen(game, p);
                 const min = loanMin(game, p);
                 const max = holdMaxOf(game, p) ?? 0;
@@ -438,7 +437,7 @@ function BankFile({ l }: { l: Lender }) {
       <Section title="Relationship" tip="Builds with on-time payment; lost on covenant breach, workout or deed in lieu.">
         <div className="grid">
           <Row k="Relationship score" v={`${rel.toFixed(0)} / 100`} good={rel >= 55} bad={rel < 15} />
-          <Row k="Rate benefit" v={relCurve(game, l.name) > 0 ? `−${(relCurve(game, l.name) * 100).toFixed(0)}bp` : (l.kind === "conduit" ? "none (conduit)" : "none")} />
+          <Row k="Your record" v={(() => { const d = creditDiscount(game); return d > 0 ? `−${(d * 100).toFixed(0)}bp` : d < 0 ? `+${(-d * 100).toFixed(0)}bp` : "none"; })()} good={creditDiscount(game) > 0} bad={creditDiscount(game) < 0} />
           {products[0] && <Row k="LTV benefit" v={relAdvance(game, products[0]) > 0 ? `+${(relAdvance(game, products[0]) * 100).toFixed(1)} pts` : "none"} />}
           <Row k="On default today" v={`${mood.willExtend ? "would extend" : "would not extend"} · ${mood.why}`} bad={!mood.willExtend} />
           {mood.willExtend && <Row k="Extension terms" v={`${pc(mood.feePct, 0)} fee · +${mood.bumpPct.toFixed(1)} coupon · ${pc(mood.paydownPct, 0)} paydown · cash sweep`} />}

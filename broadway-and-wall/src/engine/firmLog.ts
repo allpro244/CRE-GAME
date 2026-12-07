@@ -6,7 +6,8 @@
 // only: nothing reads it back into a decision. Capped, oldest out first.
 import type { GameState, Rival } from "./types";
 
-export type FirmMove = "buy" | "sell" | "build" | "open" | "plan" | "event";
+/** "year": the firm's line on its year, each January (rivals.ts yearOnRecord) — on its own page, not the street's ticker. */
+export type FirmMove = "buy" | "sell" | "build" | "open" | "plan" | "event" | "year";
 export interface FirmLogEntry { m: number; firmId: string; kind: FirmMove; text: string; bbl?: string; px?: number }
 
 const CAP = 600;
@@ -26,13 +27,13 @@ export function movesOf(s: GameState, id: string, n = 12): FirmLogEntry[] {
   return out;
 }
 
-/** The whole street's moves since `fromM`, newest first. */
+/** The whole street's moves since `fromM`, newest first (each firm's line on its year is its own, not a move). */
 export function streetMoves(s: GameState, fromM: number, n = 10): FirmLogEntry[] {
   const out: FirmLogEntry[] = [];
   const log = s.firmLog ?? [];
   for (let i = log.length - 1; i >= 0 && out.length < n; i--) {
     if (log[i].m < fromM) break;
-    out.push(log[i]);
+    if (log[i].kind !== "year") out.push(log[i]);
   }
   return out;
 }

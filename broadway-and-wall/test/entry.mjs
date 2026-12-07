@@ -27,9 +27,37 @@ export const MODULES = [
   "sim", "leasing", "actions", "credit", "value", "dev", "debt", "demand",
   "invariants", "rivals", "sponsor", "mix", "acquire", "comps", "propmarket", "market",
   "zoning", "landdev", "lotcode", "lotsplit", "lotsplitGeom", "products", "platdesign", "homes", "homeprice", "growth", "roads", "towngrowth", "unpack", "lenders", "proforma", "workout", "portfolio", "portfoliosale", "auction", "notes",
-  "privateCredit", "broker", "loanbook", "casualty", "amortize", "pricing", "ledger", "rivalDebt", "strategy", "corporate", "firmLog",
+  "privateCredit", "broker", "loanbook", "casualty", "amortize", "pricing", "ledger", "rivalDebt", "corporate", "firmLog",
   // firmMind: what each firm is (COMPETITORS_DATA_MODEL.md, the competitor rebuild).
   "firmMind", "plans",
+  // mindMigrate: old minds re-papered against their record on load (step 10.03).
+  "mindMigrate",
+  // firmRecord: each firm's partners' flows and its flow-adjusted return (step 9); fundSize: the next fund's size from it (9.02).
+  "firmRecord", "fundSize",
+  // credibility: Bühlmann-Straub credibility constants from the town's own data (step 9 PR 9.06).
+  "credibility",
+  // letRecord: each firm's leasing record and the edge it earns (step 9 PR 9.07).
+  "letRecord",
+  // rivalLedger: each firm's per-deed equity ledger, closed into its realised rows (step 9 PR 9.14).
+  "rivalLedger",
+  // forecastRecord: each firm's own growth forecasts against the street's, scored a year on (step 9 PR 9.04; read only).
+  "forecastRecord",
+  // negotiation: one rulebook for every sale (step 5; the player's listing talks run on it from PR5).
+  "negotiation",
+  // holderFloor: what a private holder sells for (step 5 PR2; read only, nothing calls it yet).
+  "holderFloor",
+  // devTeam: a building firm's development team, slots and looks (step 7 PR 7.02; read only, nothing calls it yet).
+  "devTeam",
+  // life and holderLife: who a holder is and when its people die (step 8, 8.03; read only).
+  "life", "holderLife",
+  // holderEvents: what a holder's people's deaths do to it (step 8, 8.08 on).
+  "holderEvents",
+  // holderAlloc: an institution rebalancing its real-estate allocation (step 8, 8.24).
+  "holderAlloc",
+  // composition: who owns the town, from the sourced ownership tables (step 2b).
+  "composition",
+  // firmDeals: the firm side of every talk (step 5 PR12; firm-to-holder approaches from 12a).
+  "firmDeals",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).
   "streetLoans",
   // absorption carries staleDiscount and leasingOdds — how an owner's ask falls
@@ -77,11 +105,8 @@ export const MODULES = [
   "setup",
   // firmCapital — institutional standing readout (ATTR_CONTRACT Phases 5–6).
   "firmCapital",
-  // competitorTraits — the competitor's sheet, rules, quirks and profiles.
-  "competitorTraits",
-  // competitorReads — what you know of each competitor's sheet; storyline —
-  // headliners, story stages and what's coming (display only).
-  "competitorReads", "storyline",
+  // storyline — headliners, story stages and what's coming (display only).
+  "storyline",
   // books carries the balance-sheet stamp and month→year view helpers the
   // Books page uses for monthly income and last year's close.
   "books",

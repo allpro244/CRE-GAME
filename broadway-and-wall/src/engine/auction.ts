@@ -38,7 +38,7 @@ import { markSponsor } from "./sponsor";
 import { recordComp } from "./comps";
 import { firmShort } from "./firm";
 import { genRentRoll, depositsOn, settleDeedPayablesAtExit } from "./leasing";
-import { bumpLenderRel, loanLender } from "./debt";
+import { bumpLenderRel, loanLender, noteResolved } from "./debt";
 import { saleTaxQuote, transferGroundLeaseOffBook } from "./actions";
 import { takeDeed, FILE_COST } from "./notes";
 import { clearRivalClaims, forgetDeed, noteLost, markAsset, noteDeployed, noteDeal } from "./rivals";
@@ -47,6 +47,7 @@ import { reinstateFundedForeclosures } from "./workout";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
 import { routeProceeds } from "./vehicles";
+import { reoReserve } from "./holderFloor";
 
 const clone = (s: GameState): GameState => cloneState(s);
 
@@ -462,7 +463,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         if (r) {
           r.bbls = r.bbls.filter((b) => b !== n.bbl);
           noteLost(s, r, n.bbl);
-          forgetDeed(r, n.bbl);
+          forgetDeed(r, n.bbl, s);
           dropDeed(s, r, n.bbl, "foreclosed");       // the debt went with the deed
           r.cash += surplus;           // the law hands the wiped borrower the rest
           mleg(s, rk(r), "cash", surplus, "foreclosureSurplus", "x:auction");
@@ -541,6 +542,11 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       if (youPay > 0) { s.cash -= youPay; logBooks(s, "debtSvc", youPay, lot.bbl); }
       if (seniorHole > 0 && !h.loan?.recourse) chargeLenderLoss(s, seniorHolder, seniorHole, { borrower: "You", id: "player", bbl: lot.bbl, cls: "income", how: "auction" });
       if (mezzHole > 0 && !h.mezz?.recourse) chargeLenderLoss(s, mezzHolder, mezzHole, { borrower: "You", id: "player", bbl: lot.bbl, cls: "junior", how: "auction" });
+      // THE RECORD (step 9.08b): a foreclosure sale is a default resolved —
+      // each note at its claim, and what its holder lost (a guarantee paid is
+      // no loss to the desk).
+      if (h.loan) s.creditRec = noteResolved(s, s.creditRec, h.loan, seniorClaim, h.loan.recourse ? 0 : seniorHole);
+      if (h.mezz && mezzClaim > 0) s.creditRec = noteResolved(s, s.creditRec, h.mezz, mezzClaim, h.mezz.recourse ? 0 : mezzHole);
       // Who ate what, for the result card and the tape.
       const lenderLoss = [
         ...(seniorHole > 0 && !h.loan?.recourse ? [`${seniorHolder} ${money(seniorHole)}`] : []),
@@ -632,7 +638,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       if (r) {
         r.bbls = r.bbls.filter((b) => b !== lot.bbl);
         noteLost(s, r, lot.bbl);
-        forgetDeed(r, lot.bbl);
+        forgetDeed(r, lot.bbl, s);
         dropDeed(s, r, lot.bbl, "foreclosed");
         r.cash += Math.max(0, paid - lot.debt);
         mleg(s, rk(r), "cash", Math.max(0, paid - lot.debt), "foreclosureSurplus", "x:auction");
@@ -658,7 +664,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       if (r) {
         r.bbls = r.bbls.filter((b) => b !== lot.bbl);
         noteLost(s, r, lot.bbl);
-        forgetDeed(r, lot.bbl);
+        forgetDeed(r, lot.bbl, s);
         dropDeed(s, r, lot.bbl, "foreclosed");
         r.cash += Math.max(0, paid - lot.debt);
         mleg(s, rk(r), "cash", Math.max(0, paid - lot.debt), "foreclosureSurplus", "x:auction");
@@ -681,16 +687,42 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
         if (f && r) {
           r.bbls = r.bbls.filter((b) => b !== lot.bbl);
           noteLost(s, r, lot.bbl);
-          forgetDeed(r, lot.bbl);
-          dropDeed(s, r, lot.bbl, "foreclosed");
+          forgetDeed(r, lot.bbl, s);
+          // the desk's own paper (deedInLieu reads it the same way): its share
+          // of a syndicated row and the default behind it, before the row goes
+          const row = s.cityLoans?.[lot.bbl];
+          const own = !!row && !row.heldBy && row.lender === lot.holder;
+          const held = row?.share ?? 1, loanWhy = row?.whyId;
+          const owed = dropDeed(s, r, lot.bbl, "foreclosed");
           s.bankFcls = s.bankFcls!.filter((x) => x.bbl !== lot.bbl);
           const lst = Math.round(lot.est * rrange(s, 0.78, 0.9) / 1000) * 1000;
+          // THE DESK BOOKS ITS LOSS AT THE HAMMER (2026-12-04), as every other
+          // REO path does (rivals.ts deedInLieu, streetLoans.ts foreclose,
+          // dev.ts settleMerchant): the building at its ask, the rest of the
+          // loan charged off against the borrower by name, and the sale trued
+          // up against that book (lenders.ts settleReoSale). The row left the
+          // record through dropDeed with nothing charged anywhere.
+          const reoLoss = own ? Math.max(0, owed - lst) : 0;
+          if (reoLoss > 0) chargeLenderLoss(s, lot.holder, reoLoss * held, { borrower: r.name, id: r.id, bbl: lot.bbl, cls: rec.class === "land" ? "land" : "income", how: "foreclosure", why: loanWhy });
           // the borrower may have listed it in the month between docket and
           // hammer — the REO desk replaces that ticket, it does not stack one
           s.listings = s.listings.filter((x) => x.bbl !== lot.bbl);
+          // ...AND THE TICKET IS THE DESK'S (2026-12-04), as every other REO
+          // listing says it is (rivals.ts deedInLieu, streetLoans.ts
+          // foreclose, conveyForeclosed): the deed has left the firm and the
+          // register never held it, so the listing is the only record of who
+          // sells it. Unnamed, a firm that bought it paid an owner nobody
+          // holds (rivals.ts sellerKey, streetLoans.ts ownerSells: "x:owner";
+          // test/money-audit.mjs, seed 11 month 78, $2.771M), and the
+          // register's next read would have handed the desk's building to a
+          // private holder (readHolders skips only a receiver's listing).
           s.listings.push({
             bbl: lot.bbl, ask: lst, listedM: s.month,
             expiresM: s.month + Math.round(rrange(s, 8, 14)), distress: true,
+            // the desk's floor on the debt it bid in (holderFloor.ts reoReserve)
+            reserve: reoReserve(s, rec, lot.bbl, lot.holder, lot.debt, lot.est, lst),
+            receiverFor: lot.holder, reason: "receiver",
+            ...(own ? { loanBasis: Math.min(lot.est, Math.max(0, owed)), mark: lot.est, reoBook: lst, reoLoss, reoShare: held } : {}),
           });
           s.lastTradeM = s.lastTradeM ?? {};
           s.lastTradeM[lot.bbl] = s.month;

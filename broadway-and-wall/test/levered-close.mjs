@@ -51,7 +51,7 @@ check(!E.sponsorStanding(marked).institutional, "the marked sponsor is shut out 
 
 const products = E.PRODUCTS.filter((p) => !p.mezz);
 for (const [label, s0] of [["clean sponsor", g], ["shut-out sponsor", marked]]) {
-  let closes = 0, levered = 0, mismatched = 0, pumped = 0, refusedAfterQuote = 0, worst = 0, zeroQuoteClosed = 0;
+  let closes = 0, levered = 0, mismatched = 0, rateOff = 0, matched = 0, pumped = 0, refusedAfterQuote = 0, worst = 0, zeroQuoteClosed = 0;
   const listings = s0.listings.slice(0, 40);
   for (const l of listings) {
     const rec = E.resolveRec(parcels, s0, l.bbl);
@@ -68,6 +68,15 @@ for (const [label, s0] of [["clean sponsor", g], ["shut-out sponsor", marked]]) 
         closes++;
         const written = r.s.holdings[l.bbl]?.loan?.principal ?? 0;
         if (written > 0) levered++;
+        // THE COUPON ON THE CARD IS THE COUPON SIGNED — the sheet held to the
+        // other desks' offers (debt.ts playerRate, BANKING_COMPETITION_PLAN.md
+        // step 4) on both sides.
+        const wrote = r.s.holdings[l.bbl]?.loan?.ratePct;
+        if (wrote !== undefined && Math.abs(wrote - q.ratePct) > 0.001) {
+          rateOff++;
+          if (rateOff <= 4) console.log(`    ${rec.address} ${p.id} lev ${lev}: quoted ${q.ratePct}%, deed carries ${wrote}%`);
+        }
+        if (q.sheetPct !== undefined && q.sheetPct > q.ratePct + 0.005) matched++;
         if (written !== q.principal) {
           mismatched++;
           if (mismatched <= 4) console.log(`    ${rec.address} ${p.id} lev ${lev}: quoted ${M(q.principal)}, deed carries ${M(written)}`);
@@ -98,6 +107,7 @@ for (const [label, s0] of [["clean sponsor", g], ["shut-out sponsor", marked]]) 
   check(zeroQuoteClosed === 0, `${label}: no desk that quoted nothing closed the deal all cash under its name (${zeroQuoteClosed})`);
   check(levered > 0, `${label}: some closings were levered (${levered})`);
   check(mismatched === 0, `${label}: every quoted principal is the principal written at close (${mismatched} mismatches)`);
+  check(rateOff === 0, `${label}: every quoted coupon is the coupon written at close (${rateOff} mismatches; ${matched} of ${closes} closings matched down from the sheet by another desk's offer)`);
   check(pumped === 0, `${label}: no closing raised net worth by more than 2% of price (${pumped}; worst ${M(worst)})`);
   check(refusedAfterQuote === 0, `${label}: no desk quoted a loan it then refused at the closing (${refusedAfterQuote})`);
 }

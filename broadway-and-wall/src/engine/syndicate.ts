@@ -39,7 +39,7 @@ import { logBooks, pnlAdd } from "./types";
 import { accrueMonth, contribute, settlePeriod, seriesIrr, sponsorPosition, lpCapShare } from "./waterfall";
 import { resolveRec, ownedHoldingValue, cipEquity, ownedHoldingNoiYr } from "./value";
 import { playerTerms } from "./reputation";
-import { openSources, investorPool, commitLocal, SOURCE_LABEL, type InvestorSource } from "./investors";
+import { openSources, investorPool, commitLocal, networkAfterDeal, SOURCE_LABEL, type InvestorSource } from "./investors";
 
 /** The investors a first-time sponsor can call. */
 export const FF_INVESTOR = "Friends and family";
@@ -327,8 +327,7 @@ export function closeSyndication(s: GameState, parcels: ParcelTable, w: Syndicat
   // The network keeps what it made and loses most of who lost (see ffNetwork)
   // — its own share of the deal, not the institutions'.
   const ffShare = w.sources ? (w.sources.ff ?? 0) / Math.max(1, w.lpCommit) : 1;
-  if (lpOut >= lpIn) net.cap += Math.round(ffShare * (lpOut - lpIn));
-  else net.cap = Math.max(0, net.cap - Math.round(0.7 * ffShare * lpIn));
+  net.cap = networkAfterDeal(net.cap, ffShare, lpIn, lpOut);
   const multiple = lpIn > 0 ? lpOut / lpIn : 1;
   s.news.unshift({
     q: s.month, kind: lpOut >= lpIn ? "deal" : "warn",

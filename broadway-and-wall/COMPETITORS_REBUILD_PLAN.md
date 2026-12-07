@@ -38,6 +38,8 @@ decides who hears of what first.
 15. How we prove they are smart and hard to beat
 16. Speed, saves and risks
 17. The owner's decisions on record
+18. Step 7 (building) handoff
+19. Step 10 (remove the old), as built
 
 ---
 
@@ -312,6 +314,57 @@ reprice, by how much its plan's value actually changed.
 - Entry and exit follow selection (§8): new firms are raised on track records
   and on people leaving; failures and wind-downs remove firms.
 
+### Step 2b, as built (2026-12-04): who owns the town
+
+Step 2b answered the first bullet above with sourced tables, not a roster.
+Code: `src/engine/composition.ts` (tables and pure arithmetic, every number
+tagged and sourced; listed in FORMULA_LEDGER.md "Initial conditions from
+sourced tables"), `rivals.ts` `initRivals` (the dealt opening) and the
+entry path (`investorSeats`, `entryProfile`, `foundedLtv`, `kindNames`). Report: `tools/town-mix.mjs`
+(opening against target by kind, band and class; `--drift` for years
+10/30/50; `--write` for the setup page). Tests: `test/town-mix.mjs`,
+`test/dealt-opening.mjs`, `test/entry-kind.mjs`.
+
+- **How many firms.** Census CBP 2023 apartment plus nonresidential lessor
+  establishments per head, by size of place (24.8-30.99 per 100k), held
+  under the street's ceiling less the builders: hamlet 6, town 15, city 29,
+  metro 55, giant 90 (CBP says 109; the 150-record ceiling less 60 builders
+  holds it). Builders are counted apart (dev.ts `builderTarget`).
+- **Which kinds.** Each built deed's owner shares come from CBECS 2018
+  table 4b (owner type by floor area), less nonprofits and occupiers, the
+  private part split by the KSV/RCA slide-9 owner mix by value band, REITs
+  split listed / non-traded / private (Nareit, Blue Vault), institutions
+  split core vs separate account (ODCE over NPI), syndicators carved from
+  the private operators by Form D. Seats go to the kinds by largest
+  remainder; deeds by running quotas per size-class cell, no dice. Firms
+  hold about 27-29% of the stock by value at the opening; holders the rest.
+- **Each firm.** Its kind is its `capital`; its leverage its own place in
+  its kind's CAPITAL range (`foundedLtv`); its debt what the desks would
+  write; its cash its own place under `SUCCESSOR_DRY_SHARE` of its equity,
+  times the setup's rivals' money (which scales dry powder only).
+- **Entry.** A new firm's kind follows the mechanism that raised it
+  (spinout or endowment/pension first close: value-add; distress window:
+  opportunity; local savers only: syndicator; successor: its parent's;
+  the foreign wave: cross-border). Domestic entry needs a seat under the
+  CBP count for the town's population now. The ceiling's base is the
+  street the town opened with (`firmLive0`, 100-150) times stock growth.
+  `coinFirm` and `peerLtv` are deleted.
+- **What the player sees.** The setup page shows the count, the firms'
+  share and the mix by kind for the chosen size, and ranks the bankroll
+  among the investors (`competitorOpeningRange`, reading
+  `src/data/openingFirms.json`, written by `town-mix --write`). The street
+  table has a Money column (each firm's kind).
+- **Draws removed.** mechanism-audit coins 24 → 22, draws 238 → 220;
+  rng-audit rivals.ts 36/25 → 11/6.
+- **Open.** Holders never buy yet, so the firms' share drifts up (about 9.5%
+  → 79% by year 30 on the old opening) until step 8 rebuilds holders;
+  `town-mix --drift` reports it. No family offices or opportunity funds at
+  the opening (they arrive through heirs, splits and distress windows).
+  Multifamily ownership leans on CBECS, which does not survey apartments;
+  KSV is transactions, not standing stock; below RCA's $2.5M floor the first
+  value band is carried down. Legacy style readers keep the cast style until
+  step 10.
+
 ## 10. Private holders
 
 Holders own most of the city (~900 buildings in a City). Today they never
@@ -410,6 +463,7 @@ best firm offer this month $8.4M."*
 | **0 · Probe** | `tools/buyer-personalities.mjs`, read only: every firm and trait today; what each trait does to a bid; who is filtered out of each room and where; which plan each bidder prices; bid against limit; holders' floors against their situation | results written into BUYERS_HANDOFF.md |
 | **1 · Data model** | the types for §3 and §10, the sourced ranges, the plan library's formulas, the negotiation state machine | owner approves |
 | **2 · The new firm record** | every firm founded with a mandate, edge, beliefs, people and position; town composition from the real ownership mix; the new card beside the old (flag); behaviour unchanged | a town's roster reads as real firms; composition matches its sources |
+| **2b · Who owns the town** | firm count from Census CBP, the kind mix from CBECS + KSV + Nareit + Form D, dealt deed by deed with no dice; entry by mechanism under the CBP count; the setup page shows count and mix (§9, "Step 2b, as built") | done 2026-12-04: opening within one deed of target per cell; draws 238 → 220 |
 | **3 · Plan library, read only** | each firm values each plan on any building; shown on bids beside today's number | rooms show different plans and spreads; no behaviour changed |
 | **4 · Bidding** | `bidRound`, `landBidRound`, `roomForYourSale` take limits and openings from the mind; builders to land and teardowns; no home builders | rooms hold a real mix of firms; bids differ for readable reasons; 50-year towns, `conserve`, cap read sane |
 | **5 · Negotiation** | the §7 protocol, first on **buying from private holders** (owner's biggest gripe), then selling to firms, then firm to firm; holders' floors from §10 | the owner plays it: counters, splits, term trades, walks by position, delays with causes |
@@ -417,7 +471,7 @@ best firm offer this month $8.4M."*
 | **7 · Building** | the anonymous builder trade and `developerLook` become firms' development plans; how many builders there are and how often they look follows their own businesses (capacity, money, pipeline), not one look per firm per month | apartments under construction back inside real ranges (~2-5% of the stock, more only in a genuine shortage); starts and supply cycles re-measured |
 | **8 · Holders decide** | §10 holders' own selling, refinancing, renovating from their situations; the exit hazard removed | exits follow situations; the tape's supply measured |
 | **9 · Learning and selection** | §8: beliefs and edges move with the record; memory of counterparties; selection through fundraising and failure | firms' realised returns spread; survivors outperform over a century |
-| **10 · Remove the old** | everything in §12; saves migrated (a firm becomes the nearest mandate its book and financing imply) | nothing reads a sheet, a style or a kind table |
+| **10 · Remove the old** | everything in §12; saves migrated (a firm becomes the nearest mandate its book and financing imply) | done 2026-12-04 (§19): `tools/old-readers.mjs --check` reads 0 outside the allow list; `competitorTraits.ts`, `competitorReads.ts` and `strategy.ts` are deleted |
 
 Every engine step: the five 50-year towns (`tools/rent-collapse.mjs`),
 `conserve` (seven seeds in parallel), `money-audit`, CI's smoke (including
@@ -449,6 +503,12 @@ Measured, not asserted. A harness (`tools/competitor-proof.mjs`) reports:
   - buy where builders cluster and sell them the land.
   Each scripted as a bot strategy in `pnpm stress`'s dominant-strategy test;
   none may beat the street's median firm over 25 years.
+  Step 5's bots are in `pnpm exploits` (tools/exploit-bots.mjs): a lowball,
+  same-step counters, walk-and-return, relist reset, an estate flip, a
+  deposit farm, fishing, bidding against yourself, the x1.06 counter, buying
+  at the ask, and an honest control. The rule there: no bot beats the median
+  firm of the player's CAPITAL row (a private owner-operator) by more than
+  two standard errors across seeds, on Modified Dietz returns over the run.
 - **Selection:** over a century, firms in the top quartile of returns raise
   larger next funds and outlive the bottom quartile.
 
@@ -482,3 +542,160 @@ Measured, not asserted. A harness (`tools/competitor-proof.mjs`) reports:
 5. **Competitors very smart, hard to beat and unique.**
 6. **Start from scratch** on how competitors think; keep the books and
    plumbing.
+
+---
+
+## 18. Step 7 (building) handoff (2026-12-04)
+
+Step 7 is built: every construction start in the city is a building firm's
+decision (PRs 7.01-7.22, one commit each, design `step7-final`). What changed,
+in order:
+
+| PR | what |
+|---|---|
+| 7.01 | the builders' draws move to the "starts" stream; "dev" is the player's construction alone |
+| 7.02 | `devTeam.ts`: a firm's development team (managers, slots, looks; PROJECTS_PER_PM 3 [S~]) and `tools/build-cycle.mjs` (read only) |
+| 7.03 | casualty rebuilds wait REPLACE_M less the build [S Comerio & Blecher] |
+| 7.04 | the ordinary pipeline share is Census completions x build time (Little's law) |
+| 7.05-7.07 | the opening has the last lead's plans on file; plans on file are public (`syncFiledPlans`, planRho); the study reads to the delivery date |
+| 7.08 | `plans.ts devScheme`: a firm's own scheme on a lot, assembly as a plan |
+| 7.09-7.10 | builders have slots, not Infinity; the development review (`firmDevReview`) replaces the drawn look |
+| 7.11 | deal partners sign out of the town's investor pool (the player's sources) |
+| 7.12-7.13 | commitment is a land contract (deposit, Vickrey lift, close/start at breakM); the anonymous trade and the claim contest are gone |
+| 7.14 | teardowns are redevelopment plans: the building stands, let, until the start |
+| 7.15-7.16 | every building firm starts by its team; the team has a payroll (BLS OES 11-9021 / ECEC), the player's too |
+| 7.17-7.18 | builders enter on an opening they can raise for and leave on a year with no work; the opening roster is pipeline sf / sf per establishment (UNDCON5, CBP 236116) |
+| 7.19 | PLAN_LEAD_M = ENTITLE_MONTHS mean + construction close = 19 months [S] |
+| 7.20 | trade-area centres go to the firm with the best B - price |
+| 7.21 | equityStretch kept: without it a credit crunch cuts starts less (measured, seeds 11/22) |
+| 7.22 | the sweep: builder firms decide on their own mind (`firmHurdle`) everywhere. Gone: `DeveloperProfile`, `developerVerdict`, `spreadFloor`, `momentumRead`, `exitRead`, `ownerBuildMargin`, `streetMargin`, the builder-shop screens in `townBuilderRead`, and every read of `Rival.builderProf`'s habits (spec, bar, floor, outlook, momentum, ltc, maxShare, maxFloors). `builderProf` stays as the builder marker; the old register (`s.builders`, `settleBuilder`, `merchantBook`) stays for saved jobs until step 10. `tools/rng-baseline.json` tightened to the measured counts. |
+
+**Owner decisions taken by realism (recorded in the PRs):** lead parity 7.19
+option (b) for now (firms carry the planning period; the player's starts do
+not, gap in PARITY_PLAN.md); the player pays the team (7.16); the roster
+from the square-feet rule (7.18); plans public (7.06).
+
+**Not yet measured (the lander's run, too long for the build sessions):** the
+done-when of `step7-final` section 2 on the five 50-year towns
+(`tools/rent-collapse.mjs`, `tools/build-cycle.mjs`): flats under
+construction / stock median 2-5%, p90 <= ~8%, above-5% months outside a
+shortage <= 25%; the Little's-law ratio against build time; the
+start-to-completion lag 15-34 months; starts down >= 50% within 24 months of
+four falling quarters; office and industrial reports; demolitions ~0.5% a
+year with age stable; builder count against the square-feet rule and CBP;
+no firm over its slots; no x:lp leg outside the pool. Then BASELINE.json and
+perf-identical are regenerated once with an RNG-NOTE.
+
+**The households question (for the owner, before the band is claimed or
+failed):** occupied flats grow 2.4-3.7% a year in the metros at flat
+population, because renters and `islandWant` grow with the stock. If the
+flats share fails only where net absorption runs at 2%+ a year at flat
+population, the cause is demand, not the builders; it is never tuned away
+and no starts / stock number becomes an engine gate.
+
+**Left for later steps:** BUILD_APPETITE's buying readers and PRELET (firms
+never pre-let: `tickConstructionLeasing` is player-only) — step 10 / the
+lenders' step; the board coins; exits with no replacement (step 8); the
+interagency construction-concentration test (lenders); region and mainland
+supply; the old builder register and `Builder.prof` (step 10 save migration).
+The mechanism audit stands at coins 23 / draws 199 / unsourced 240 / ledger 4
+(the design's target was 23 / 198 / 238 / 4).
+
+---
+
+## 19. Step 10 (remove the old), as built (2026-12-04)
+
+Step 10 is built (design `step10-final`, PRs 10.00-10.27, one commit each).
+No firm reads a 1-100 sheet, a style table, a cast profile, a yearly thesis,
+a feud, a grudge score, a hidden backer or a kind-of-seller table any more.
+Every firm is founded from its kind of money (`foundMind(capital, facts)`)
+and decides from its mind, its book and the loan book. The files
+`competitorTraits.ts`, `competitorReads.ts` and `strategy.ts` are deleted.
+
+| PR | what |
+|---|---|
+| 10.00 | `tools/old-readers.mjs` (the ratchet, in the CI smoke) with its allow list of recorded false positives; perf-identical `OMIT=`; `test/sheet-builder.mjs`. S0 measured |
+| 10.01-10.02 | dead firm-margin code and the never-sells-to-you clause deleted (bit-identical); `hash01` to `hash.ts`, the valuation error to `beliefs.ts` |
+| 10.03 | mind v2; `migrateFirmMinds` re-papers an old mind only where a hard fact of its record contradicts it (RNG-free, idempotent, a career line) |
+| 10.04 | the card, the street and owner tables, the parcel line and the palette read the mind |
+| 10.05 | the guards read `builderProf`; what a firm builds is its mandate's box |
+| 10.06 | firm loans amortise on their own product's schedule (AMORT_SHARE gone) |
+| 10.07, 10.08a, 10.17a | recall, syndication and "is an investor vehicle" from how the firm's money is pooled (CAPITAL `pool`, [D]) |
+| 10.08b | the hold clock is the mandate's planned hold; the own-book review decides the sale |
+| 10.09 | the ticket from the team (TICKET_PCT, minTicket gone) |
+| 10.10 | market appetite is the street's dry powder over its expanding median (NEUTRAL_APPETITE gone) |
+| 10.11a-b | the valuation age is the age of the firm's own mark; the firm branch of `approachOwner` |
+| 10.12a-b | a take-private asks the book's keep value plus its cash; a raider is a firm whose mandate and numbers buy the company |
+| 10.13a-c | land banking, the bidder's inputs and the off-market approach read the mandate |
+| 10.14a-b | a builder's outlook is its mind's; whether and what it builds is its mandate's (BUILD_APPETITE, BUILD_LTC_CAP, OWN_MONEY_LTC gone) |
+| 10.15-10.16 | note buyers through one pick; private credit from the cheapest willing lender at its own rate |
+| 10.17b-c | retirement in kind, build-to-suit, the keenest buyer and the opening deal picks from the mandate's box |
+| 10.18a-c | no feuds, no grudge score, no hidden backer; a firm's coupon is its loan's |
+| 10.19a-b | a firm's ask is its own number; the holdout's price is the assembler's assemblage gain |
+| 10.20 | leasing weight and capacity from the edge and the team (CARE gone; the firm's leasing spend kept) |
+| 10.21-10.22 | mergers by box; platform sales by gain from trade |
+| 10.23 | no successions (firm principals have no age; ECONOMY.md "NO AGE") |
+| 10.24a-b | heirs keep as a family office only when they can carry it, else a value-add partnership; the seller-kind tables go and the desk reads the seller's clock |
+| 10.25 | firms are founded from their kind of money; `seatProfile`, `castProfile`, `entryProfile`, the foreign profile hash and the opening sheet-leverage lift are gone |
+| 10.26 | the old types, files and Rival fields are deleted; `migrateFirmsOnly` strips them from old saves (lessons become career, the take-private record style becomes capital); the tests and tools are ported |
+| 10.27 | this record; the final audit baselines; perf-identical re-saved |
+
+**Final counts against S0** (S0 = the merged main 3e5e7a8 before 10.00):
+
+| measure | S0 | step 10 | change | design expected |
+|---|---|---|---|---|
+| mechanism-audit coins | 23 | 13 | −10 | −4 / −5 |
+| draws | 232 | 156 | −76 | about −12 |
+| unsourced | 248 | 213 | −35 | about −17 |
+| ledger | 4 | 4 | 0 | 0 |
+| old readers (`tools/old-readers.mjs`) | 950 in 73 files | 0 in 0 files | −950 | 0 |
+
+The falls are larger than the design expected because steps 5-9 merged into
+the same base and the merged step-10 branches removed whole decision paths
+(successions, feuds, backers, casting), not one line each. The audit's
+`MECHANISM_BASELINE.json` and `tools/old-readers.baseline.json`
+hold these numbers; `--check` in the CI smoke keeps them from rising.
+
+**Month time against S0** (`tools/perf-identical.mjs`, 36 months, seeds
+550991 and 12007, the reference city, one machine, run back to back):
+median 878 ms → 1,173-1,175 ms a month (+34%), mean 921 → 1,164-1,195 ms
+(+26-30%), over the design's +15% budget. S0 here is main before step 10, so
+the delta also holds steps 5-9 merged into this branch after 10.00. A CPU
+profile of 12 months (seed 550991) names the gain: `ticketOf` → `minEquity` →
+`positionOf` → `readPosition` (10.09's ticket from the team) is about 4.7 s
+of 34 s, because the month's position memo (`POSITION`) is only opened at the
+month's close (`forgetRivalViews`), so every bid inside the tick reads each
+firm's position afresh; `reviewTape`, `billsOf`, `withRoomMemo`,
+`conveyedValue` / `markAsset` / `bookAppraisal` (conveyed deeds marked on
+the tape) and `tickOffTape` add most of the rest. The start is unchanged
+(about 10 s, `firstListings`). **Open:** a ticket memo that is still exact
+inside the tick (a firm's deployable equity keyed to its cash, line and book
+generation) is the first speed PR after step 10; until then the budget is
+not met. `tools/perf-identical.baseline.json` is re-saved on this head.
+
+**Money:** `test/money-audit.mjs` (2 seeds x 120 months): every balance moved by
+exactly the legs booked against it and every payment between agents netted
+(91,185 balance-months, 253,158 legs). `test/conserve.mjs` (seeds 11 and 22,
+240 months each): 480 months reconciled, nothing out of balance. The full
+seven-seed, fifty-year conserve is the lander's run.
+
+**Saves:** `migrateFirmsOnly` strips sheet, rules, quirks, profile, thesis,
+style, feud, backerUsedM and reads on every load; `migrateFirmMinds` re-papers
+a v1 mind only against hard facts. A save from this build loaded into an
+older build is unsupported (the old build crashes in `paramsOf`).
+
+**Decisions taken by realism (recorded in the PRs):** successions deleted
+(10.23; ECONOMY.md "NO AGE" governs firm principals); v1 minds re-papered
+only on hard facts (10.03); heirs as a family office or a value-add
+partnership by whether the estate can carry the book (10.24a); the firm's
+leasing spend kept until firms pay the player's commission schedule (10.20).
+
+**Left open (outside the done condition):**
+- leasing-cost parity: firms pay a modelled leasing spend, the player pays
+  commissions (PARITY_PLAN.md);
+- the stream keepers step 10 left (`void rng` where a removed draw stood,
+  e.g. the heir decision in `owners.ts`) hold firm-only seeds still; purging
+  them re-rolls every seed and waits for the next deliberate re-baseline;
+- the five 50-year towns and conserve over seven seeds for the whole of
+  step 10 are the lander's run (the build sessions ran the CI smoke and one
+  targeted test per PR).

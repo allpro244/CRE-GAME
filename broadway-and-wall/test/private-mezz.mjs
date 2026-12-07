@@ -82,7 +82,7 @@ check(Number.isFinite(book) && Number.isFinite(room), `credit book ${book} room 
 // Private borrow takeout must clear mezz (no orphaned junior)
 const lender = (g.rivals ?? []).find((r) =>
   r.failedM === undefined
-  && (r.style === "opportunistic" || r.style === "pe" || r.style === "merchant"));
+  && ["opportunity_fund", "value_add_fund", "merchant_builder"].includes(r.capital));
 check(!!lender, "lender for takeout");
 lender.cash = Math.max(lender.cash, senior * 3);
 const takeFace = Math.round((asIs * 0.65) / 25_000) * 25_000;

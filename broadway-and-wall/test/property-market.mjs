@@ -42,7 +42,7 @@ function crunch() {
   const rec = bbls.map((b) => E.resolveRec(parcels, g, b))
     .filter((r) => r && r.class === "office" && r.bldgArea > 0 && !E.ownerOf(g, r.bbl))
     .sort((a, b) => b.bldgArea - a.bldgArea)[5];
-  const firm = (g.rivals ?? []).find((r) => !r.stressMs && (!E.paramsOf(r).classes || E.paramsOf(r).classes.includes("office")) && r.targetLtv > 0.5);
+  const firm = (g.rivals ?? []).find((r) => !r.stressMs && (!E.mindOf(g, r).box.classes || E.mindOf(g, r).box.classes.includes("office")) && r.targetLtv > 0.5);
   // A CRUNCH IS THE BANKS' OWN BOOKS (since step 5 a desk prices off its own
   // costs, pricing.ts): the window shuts, the street's appetite falls, and
   // each desk pays up for its money, books losses on its income loans and
@@ -51,7 +51,7 @@ function crunch() {
   const at = (ci) => {
     const shut = ci < 1;
     const deskPx = Object.fromEntries(Object.entries(g.econ.deskPx ?? {}).map(([k, px]) => [k, shut
-      ? { ...px, dFund: px.dFund + 1.0, dEl: { ...px.dEl, income: (px.dEl.income ?? 0) + 0.5 }, pull: Math.max(px.pull, 0.8 * 0.35) }
+      ? { ...px, fund: px.fund + 1.0, dFund: px.dFund + 1.0, el: { ...px.el, income: (px.el.income ?? 0) + 0.5 }, dEl: { ...px.dEl, income: (px.dEl.income ?? 0) + 0.5 } }
       : px]));
     const s = { ...g, bankApp: shut ? 0.65 : g.bankApp, econ: { ...g.econ, creditIdx: ci, deskPx } };
     const v = E.dealView(s, rec, rec.bbl, E.assetValue(rec, s.econ, E.initialCondition(rec)));
@@ -72,9 +72,9 @@ function crunch() {
   const rec = E.resolveRec(parcels, g, bbl);
   const mark = E.assetValue(rec, g.econ, E.initialCondition(rec));
   const owed = E.rowOn(g, r, bbl)?.balance ?? 0;
-  const forced = E.sellerTerms(g, r, rec, bbl, mark, "forced");
-  const duress = E.sellerTerms(g, r, rec, bbl, mark, "duress");
-  const vol = E.sellerTerms(g, r, rec, bbl, mark, "voluntary");
+  const forced = E.sellerTerms(g, parcels, r, rec, bbl, mark, "forced");
+  const duress = E.sellerTerms(g, parcels, r, rec, bbl, mark, "duress");
+  const vol = E.sellerTerms(g, parcels, r, rec, bbl, mark, "voluntary");
   ok("a forced seller will not sell under the loan it must clear", forced.reserve >= owed - 1000, `reserve ${Math.round(forced.reserve)} vs loan ${Math.round(owed)}`);
   ok("a firm in arrears takes the best bid in the room", duress.reserve === 0);
   ok("a voluntary seller wants at least its value in use", vol.reserve >= vol.inUse - 1000 && vol.ask >= vol.reserve);

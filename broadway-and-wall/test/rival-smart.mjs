@@ -73,7 +73,7 @@ console.log("\nRIVAL SMART — credit was fixed; bidding and capital structure c
   // Find a levered opportunistic firm and push credit hot.
   g.econ.creditIdx = 1.15;
   g.econ.phase = "expansion";
-  const opp = (g.rivals ?? []).find((r) => r.style === "opportunistic" && r.bbls.length > 2);
+  const opp = (g.rivals ?? []).find((r) => r.capital === "opportunity_fund" && r.bbls.length > 2);
   check(!!opp, "have an opportunistic firm to watch");
   if (opp) {
     const mk0 = E.markRival(g, p, opp);
@@ -87,9 +87,9 @@ console.log("\nRIVAL SMART — credit was fixed; bidding and capital structure c
     if (live) {
       const mk = E.markRival(g, p, live);
       const lev = mk.aum > 0 ? live.debt / mk.aum : 0;
-      const st = E.STYLE_OF("opportunistic");
-      check(lev <= st.maxLtv + 0.02,
-        `opportunistic leverage ${(lev * 100).toFixed(0)}% stays near maxLtv ${(st.maxLtv * 100).toFixed(0)}% (desk-capped cash-out)`);
+      const cap = E.ltvCeiling(g, live);   // its mandate's ceiling (step 6.13)
+      check(lev <= cap + 0.02,
+        `opportunistic leverage ${(lev * 100).toFixed(0)}% stays near its mandate's ceiling ${(cap * 100).toFixed(0)}% (cash-out at renewal only to its target)`);
       void debt0; void mk0;
     } else {
       check(true, "opportunistic firm exited — cash-out discipline moot");
@@ -113,7 +113,7 @@ console.log("\nRIVAL SMART — credit was fixed; bidding and capital structure c
   if (site) {
     // Ensure at least one core firm has cash.
     for (const r of g.rivals ?? []) {
-      if (r.style === "core" || r.style === "family") r.cash = Math.max(r.cash, 40_000_000);
+      if (["core_open_end", "pension_sma", "family_office"].includes(r.capital)) r.cash = Math.max(r.cash, 40_000_000);
     }
     let richHits = 0, thinHits = 0;
     for (let i = 0; i < 40; i++) {
@@ -123,8 +123,8 @@ console.log("\nRIVAL SMART — credit was fixed; bidding and capital structure c
       const v = E.assetValue(site, g.econ, E.initialCondition(site));
       const buyerR = E.rivalBuys(gRich, p, site, Math.round(v * 0.72));
       const buyerT = E.rivalBuys(gThin, p, site, Math.round(v * 1.35));
-      if (buyerR && (buyerR.style === "core" || buyerR.style === "family" || buyerR.style === "reit")) richHits++;
-      if (buyerT && (buyerT.style === "core" || buyerT.style === "family" || buyerT.style === "reit")) thinHits++;
+      if (buyerR && ["core_open_end", "pension_sma", "family_office", "reit_listed", "reit_nontraded"].includes(buyerR.capital)) richHits++;
+      if (buyerT && ["core_open_end", "pension_sma", "family_office", "reit_listed", "reit_nontraded"].includes(buyerT.capital)) thinHits++;
     }
     check(richHits > thinHits,
       `disciplined styles take high-yield tickets more than thin ones (${richHits} vs ${thinHits} of 40)`);

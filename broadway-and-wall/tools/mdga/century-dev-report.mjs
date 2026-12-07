@@ -49,7 +49,7 @@ L(`## Final league table`);
 L();
 L(`| Rank | Firm | Style | Equity | Deeds |`);
 L(`|--:|---|---|--:|--:|`);
-r.finalBoard.forEach((b, i) => L(`| ${i + 1} | ${b.name === "You" ? "**You**" : b.name} | ${b.style} | ${K(b.eq)} | ${b.bldgs} |`));
+r.finalBoard.forEach((b, i) => L(`| ${i + 1} | ${b.name === "You" ? "**You**" : b.name} | ${b.capital} | ${K(b.eq)} | ${b.bldgs} |`));
 L();
 L(`Counters: \`${JSON.stringify(r.counters)}\``);
 L();

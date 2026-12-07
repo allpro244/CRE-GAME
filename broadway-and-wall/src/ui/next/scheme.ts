@@ -20,9 +20,9 @@ import type { ParcelTable } from "@/data/types";
 import {
   planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, maxRetailShare, zoneUseBar, devMix,
   devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes,
-  townBuilderRead, type DevPlan,
+  townBuilderRead, tierProfit, type DevPlan,
 } from "@/engine/dev";
-import { landRead, resolveRec, DEV_MARGIN } from "@/engine/value";
+import { landRead, resolveRec, DEV_MARGIN, BUILD_TIERS } from "@/engine/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
 import { productOf, productsForUse, layoutProduct, type ProductKey, type ProductType } from "@/engine/products";
 import { heldByRaises } from "@/engine/raise";
@@ -84,23 +84,16 @@ export function verdictNote(plan: DevPlan, street: { h: number; who: string | nu
   const pct = Math.round(Math.abs(vc - 1) * 100);
   // not asked of the town (a conversion): the merchant's line alone
   if (!street) return vc >= 1 ? `Worth ${pct}% more than it costs, short of a merchant builder's ${m}% margin.` : "It would be worth less than it costs.";
-  if (street.h >= 1) {
-    // The anonymous merchants ask the merchant's own margin (rivals.ts
-    // anonHurdle), so when they are the ones who build, it is their read of
-    // rent (the leans) or easier credit than usual (equityStretch) that
-    // carries it, not a thinner margin. A named firm reads the plan
-    // at its own margin and through its own rent outlook (firmHurdle).
-    if (!street.who) {
-      return vc >= 1
-        ? `Worth ${pct}% more than it costs, under a merchant's ${m}% on today's rent, but the town's merchant builders would build it on where they think rent is going and what the desks lend now.`
-        : `Worth ${pct}% less than it costs on today's rent, but the town's merchant builders would build it on where they think rent is going and what the desks lend now.`;
-    }
+  if (street.h >= 1 && street.who) {
+    // A named firm reads the plan at its own margin and through its own rent
+    // outlook (firmHurdle, or a builder's own bar). Every start is a firm's
+    // (step 7 PR 7.13): there are no anonymous merchants to name.
     return vc >= 1
       ? `Worth ${pct}% more than it costs, under a merchant's ${m}%, but ${street.who} would build it on its own margin and rent outlook.`
       : `Worth ${pct}% less than it costs on today's rent, but ${street.who} would build it on where it thinks rent is going.`;
   }
-  // -Infinity: no construction desk lends on it and no builder here builds on its own money (streetRead)
-  if (!Number.isFinite(street.h)) return "No builder in town could start this today: no construction desk lends on it, and nobody here builds on their own money.";
+  // -Infinity: no builder here with a free team place would take it, or none could fund it (streetRead)
+  if (!Number.isFinite(street.h)) return "No builder in town would take this on today: none with room in its team could fund it.";
   return vc >= 1
     ? `No builder in town would start this today: worth ${pct}% more than it costs, short of every builder's margin.`
     : "No builder in town would start this today: it would be worth less than it costs.";
@@ -161,8 +154,14 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const short = Math.max(0, need.whole - have, need.dayOne - have);
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0;
-  // less the income it does not earn while it lets (the yield's own denominator)
-  const profit = plan ? worth - plan.basisTotal - (plan.leaseUpForgone ?? 0) : 0;
+  // less the income it does not earn while it lets (the yield's own denominator) — dev.ts tierProfit, the firms' test too
+  const profit = plan && plan.exitYield > 0 ? tierProfit(plan) : 0;
+  // THE SAME SCHEME AT EACH OF THE FOUR QUALITIES (the Quality lever): what
+  // each costs, earns, is worth and makes — the test a city firm picks its tier by
+  const tiers = plan && withStreet ? BUILD_TIERS.map((t) => {
+    const p = t.spec === spec ? plan : planDevelopment(game, parcels, bbl, use, floors, cov, contract, ltc, custom, bank, t.spec);
+    return { key: t.key, spec: t.spec, cost: p?.basisTotal ?? 0, noi: p?.stabNoi ?? 0, profit: p && p.exitYield > 0 ? tierProfit(p) : NaN, yoc: p?.yieldOnCost ?? NaN };
+  }) : null;
   // every desk's terms on this job, for the lender choice
   const quotes = planMax ? constructionQuotes(game, planMax.mix, planMax.costTotal) : [];
   const quote = plan ? quotes.find((q) => q.lender === plan.lender) : undefined;
@@ -178,7 +177,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const note = plan ? verdictNote(plan, street) : null;
   return {
     rec, draft, use, legal, prods, product, floors, top, cov, spec, ltcWant, design, plan, planMax, bar, prospect: bts,
-    siteDebt, takeout, hedge, need, have, short, worth, profit, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
+    siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
     street, verdictNote: note,
   };
 }

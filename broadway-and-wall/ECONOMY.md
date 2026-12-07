@@ -2381,6 +2381,35 @@ dev.affordableLotShare −9.8% ± 10.4%, land.p90 −9.9% ± 14.8% and land.med
 39 metrics moved by more than 0.5%) because the rivals stream now draws in
 months it used to skip. `BASELINE.json` is regenerated.
 
+# NO SHEETS, NO STYLES — the old firm removed (competitor rebuild step 10, Dec 2026)
+
+Every firm on the street is a business with its own money and its own mind,
+and nothing else. The record is COMPETITORS_REBUILD_PLAN.md §19; what it
+means for the economy:
+
+- **Founding.** A firm is founded from its kind of money and its capital
+  (`foundMind`), at the opening, at a raise, in the foreign wave and for a
+  land fund. Nothing is cast: no 1-100 sheet, no profile, no style, no
+  thesis. A REIT and a private owner-operator hold the class they were dealt.
+- **Its money decides its clock and its partners.** Recall, syndication and
+  "is an investor vehicle" read how the money is pooled (CAPITAL `pool`
+  [D]); the hold clock is the mandate's planned hold; the ticket comes from
+  the team; firm loans amortise on their product's schedule.
+- **Its numbers decide its price.** A firm's ask is its own number; a
+  take-private asks the book's keep value plus its cash; a raider is a firm
+  whose mandate and numbers buy the company; a platform sale happens on gain
+  from trade; mergers happen by box; the holdout's price is the assembler's
+  assemblage gain; private credit comes from the cheapest willing lender at
+  its own rate; a firm's coupon is its loan's.
+- **The market reads the street.** Market appetite is the street's dry powder
+  over its expanding median, not a neutral constant.
+- **Gone with no replacement:** feuds, the grudge score, the hidden backer,
+  successions (firm principals have no age, see "NO AGE" below) and the
+  seller-kind tables (a private seller's floor is its own situation,
+  `holderFloor.ts`).
+- **Measured:** mechanism audit coins 23 → 13, draws 232 → 156, unsourced
+  248 → 213, ledger 4 (against S0, the main before step 10).
+
 # FIRMS ONLY — no people, by owner decision (supersedes the section below)
 
 The owner's call: there are no people in this game, only firms. The staff
@@ -2407,8 +2436,11 @@ Spinouts stay, as firm events: a team leaves a competitor and raises.
   owner and competitor statements (`ownership.ts`) print the same rate the
   cash pays.
 - *Competitor bidding.* The principal temperament weight on contested tape
-  sales is gone. Firm-level differences come from the trait sheet instead
-  (COMPETITORS_PLAN.md).
+  sales is gone. Firm-level differences come from each firm's own mind
+  (its kind of money, mandate, edge, beliefs, team and book), founded from
+  its capital with no trait sheet (competitor rebuild step 10,
+  COMPETITORS_REBUILD_PLAN.md §19; the 1-100 sheet of COMPETITORS_PLAN.md
+  is deleted).
 
 Old saves strip every removed field on load (`migrateFirmsOnly`).
 
@@ -2420,6 +2452,15 @@ The owner's call, explicit and final: *"remove the age from everything … in
 this game, everyone doesn't die so age doesn't matter."* Nobody in the game
 has an age, a birth year, a death date, an estate or an heir. That covers the
 player, staff, and every rival principal.
+
+**Holders' principals excepted** (competitor rebuild step 8, PR 8.06): the
+people behind a private register holder — a family, its partners, its heirs
+— have lives on the SSA 2022 period table scaled to the mortality of the
+families that own investment property (Chetty et al. 2016), see
+`src/engine/life.ts` and `src/engine/holderLife.ts`. Their deaths step a
+deed's basis up (§1014), so they set how much of a deferred gain a holder's
+floor expects to pay (`holderFloor.ts`, the lock-in). The player, staff and
+firm principals still have no age.
 
 **Removed.**
 - `estate.ts` is deleted. That takes out the opening age paired with the

@@ -494,7 +494,17 @@ export interface Facility {
   noticedM?: number;
 }
 
+/** A borrower's credit record (debt.ts recordSpread; competitor rebuild step 9.08b). */
+export interface CreditRecord {
+  /** loans closed */
+  loans: number;
+  /** loans that defaulted: ninety days past due, or resolved at a loss (debt.ts DEFAULT_DPD_M) */
+  defaults: number;
+}
+
 export interface Loan {
+  /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
+  dflt?: true;
   /** The appraisal the desk lent against at closing — "LTV then" on the bank statement. */
   origValue?: number;
   product: string;
@@ -899,7 +909,14 @@ export interface Holding {
      * (affordable). Set when the offer came out of the bid round; a counter
      * is read against it. `cover`: the next-best bid in the room that month.
      */
-    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number } };
+    /**
+     * `countered`: a counter the buyer took — the number is agreed and the
+     * room does not re-open it. `atM`/`open`/`counterM` as on a Bid: the
+     * firm's line, and your one counter a month (step 5 PR9).
+     */
+    offer?: { price: number; expiresM: number; countered?: boolean; from?: string; firmId?: string; retrade?: string; held?: boolean; contract?: boolean; pkg?: boolean; max?: number; cover?: { from: string; price: number }; atM?: number; open?: number; counterM?: number; /** the other firms bidding when it was made (the broker's count; firmAnswer's room) */ rivals?: number; /** its final offer: the firm's deadline has come (negotiation.ts buyerAnswer) */ final?: boolean; /** an assembler's walk-away: what completing its block is worth to it (actions.ts holdoutAssembler) */ asm?: number };
+    /** The month each firm first bid on a quiet listing: the start of its line (step 5 PR9). */
+    firmT0?: Record<string, number>;
     /**
      * FIRMS WHOSE NUMBER YOU ALREADY SAW AND LET GO, and that number: a buyer
      * whose offer you declined or let lapse does not ring back with the same
@@ -1266,8 +1283,14 @@ export interface Listing {
    */
   askFactor?: number;
   distress?: boolean;  // motivated seller — priced under appraisal, goes fast
-  /** Why ordinary product reached the tape; makes turnover legible. */
-  reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage";
+  /** Why ordinary product reached the tape; makes turnover legible. "maturity": a firm selling ahead of a balloon it cannot refinance or pay (rivals.ts maturityWindow). */
+  reason?: "fund-life" | "merchant" | "estate" | "voluntary" | "receiver" | "non-core" | "deleverage" | "maturity"
+    /** step 8 (holderEvents.ts): heirs or partners selling to fund a buyout, a partnership wound up, a trust ended */
+    | "buyout" | "windup" | "trust"
+    /** step 8: an owner's annual review cleared its reserve (8.05); a principal retiring (8.19); a divorce's equitable distribution (8.21) */
+    | "review" | "retire" | "divorce"
+    /** step 8 8.24: an institution brings its real-estate allocation back to its policy target (holderAlloc.ts) */
+    | "rebalance";
   // A SITE WITH A FRAME ON IT. The sponsor could not finish, the receiver is
   // clearing it, and whoever buys inherits the steel that is already up and
   // the bill for the rest. Buying one starts a development at that progress
@@ -1286,6 +1309,12 @@ export interface Listing {
    * walk-away) — the number it signed at, which binds it to the round.
    */
   final?: { m: number; first: number; lost?: number; firmId?: string; px?: number };
+  /**
+   * ρ, THE SELLER'S READ OF MARKET VALUE, struck when it lists (negotiation.ts
+   * sellerTarget: its asks do not fall below it). Optional: nothing writes it
+   * until step 5 wires listings onto the protocol.
+   */
+  read?: number;
   /**
    * THE RENT ROLL, DISCLOSED BEFORE YOU BID — which is what due diligence IS.
    *
@@ -1336,12 +1365,28 @@ export interface Listing {
   /** A bank-owned listing: what the desk booked the building at when it charged off the rest (its ask that day), the loss it charged, and its share of the note — the sale is trued up against them (lenders.ts settleReoSale). */
   reoBook?: number; reoLoss?: number; reoShare?: number;
   /**
-   * THE SELLER'S RESERVATION where the seller is a named firm (propmarket.ts
-   * sellerTerms): the least it takes, from its own situation — the loan it
-   * must clear, the tax a sale crystallises, what the building is worth to it
-   * to keep. Never shown; a bid under it does not close.
+   * THE SELLER'S RESERVATION: the least it takes, from its own situation —
+   * a named firm's terms (propmarket.ts sellerTerms: the loan it must clear,
+   * the tax a sale crystallises, what the building is worth to it to keep), a
+   * private holder's floor, a lender's recovery on its claim, 0 for a seller
+   * under duress. Every creator stamps it (step 5 P1; propmarket.ts
+   * listingReserve has no fallback); optional only for old saves, which
+   * save.ts migrateListingReserves stamps on load. Never shown; a bid under
+   * it does not close.
    */
   reserve?: number;
+  /**
+   * A PRIVATE HOLDER'S LISTING (step 5): the register id whose floor
+   * (holderFloor.ts) `reserve` is. The tape re-reads it every month, as the
+   * holder's keep moves with the market.
+   */
+  holder?: string;
+  /**
+   * THE SELLER'S OWN CLOCK (step 5 12e; firmDeals.ts sellerDeadline): set when
+   * an estate's tax due date or a closed-end fund's end came before the
+   * listing's term and cut `expiresM` to it. Absent: the listing's term.
+   */
+  clock?: "estate" | "fund";
   /** The cause-ledger event that put it on the market (why.ts). */
   whyId?: number;
 }
@@ -1376,6 +1421,8 @@ export interface PortfolioListing {
   sellerLender?: string;
   reo?: boolean;
   reoBorrower?: string;
+  /** The desk's book on each deed it took into the package (its REO listing's reoBook/reoLoss/reoShare), so the package sale, or a break-up listing, trues the charge-off up (lenders.ts settleReoSale). */
+  reoBooks?: Record<string, { reoBook: number; reoLoss?: number; reoShare?: number }>;
   reason: string;
   /**
    * Talks on a street / REO book. A lender that just took the package wants
@@ -1682,9 +1729,20 @@ export interface Bid {
   credibility: number;   // 0-1
   note: string;
   dropped?: boolean;     // walked at best and final
+  /** what it means to do with the building, as it priced the bid (plans.ts): "lease up and sell in 2031 at 6.4% · 13.1% levered" */
+  plan?: string;
   /** the bidder's walk-away: the lower of its own value (maxPrice) and what it can fund — set when the bid came from the bid round */
   max?: number;
-  countered?: boolean;   // you have already been back to this one privately
+  countered?: boolean;   // you have been back to this one privately
+  /**
+   * THE FIRM'S LINE (step 5 PR9): the month its bid came in and the number it
+   * opened at, from which it concedes on its own line toward its limit
+   * (negotiation.ts bidAt), and the month you last countered it — one a month.
+   * Absent on an older save: the bid is its opening, the listing its month.
+   */
+  atM?: number;
+  open?: number;
+  counterM?: number;
 }
 
 /**
@@ -1746,6 +1804,12 @@ export interface Approach {
    * closed with `countered` and stays closed.
    */
   named?: boolean;
+  /**
+   * A private holder on the register pricing on its own floor (step 5 12d):
+   * it took the call with no refusal coin and never ends the talk for a low
+   * number — the firm's rule (ownerAnswersCall). Absent: the old path.
+   */
+  holds?: true;
   inbound?: boolean;   // they called you, not the other way round
   /** How this conversation opened. Absent on saves written before it existed. */
   mode?: "ask" | "offer";
@@ -1930,7 +1994,7 @@ export interface Builder {
   name: string;
   founder: string;
   bornM: number;
-  /** Habits, fixed for life — the same traits the anonymous draw produced (dev.ts DeveloperProfile). */
+  /** Habits drawn at its founding (an old save's register). Since step 7 PR 7.22 none is read to decide a start: only `ltc` places it in a kind of money when it becomes a firm (dev.ts). */
   prof: {
     bar: number; minDemand: number; spec: number; maxFloors: number; ltc: number; uses: DevUse[];
     floor?: number; outlook: number; momentum: number; maxShare: number;
@@ -2540,8 +2604,10 @@ export interface Econ {
    * indices are read off.
    */
   comps?: Partial<Record<BuiltClass, import("./tenantMarket").Comp[]>>;
-  /** The rent read's uncertainty (log variance) by class — tenantMarket.ts filteredReadOut. */
-  rentFilt?: Partial<Record<BuiltClass, { P: number }>>;
+  /** The rent read's uncertainty (log variance) by class — tenantMarket.ts filteredReadOut — and each quality band's (`bP`, filteredBandReadOut). */
+  rentFilt?: Partial<Record<BuiltClass, { P: number; bP?: number[]; lP?: number[] }>>;
+  /** THE MARKET'S SWING BY ADDRESS (bands.ts, 2026-12-05): each ten-point band of location score's rent over its static premium, net of the quality bands' swing; `w` is the evidence behind it (feet signed in the window, or flats' rentable feet). */
+  locBands?: Partial<Record<BuiltClass, { rent: number[]; w: number[]; read?: number[] }>>;
   /** The concession package on offer, by class: every landlord's book (street and player) weighted by its feet to let (streetRolls.ts). */
   postedPkg?: Partial<Record<BuiltClass, number>>;
   /**
@@ -2595,7 +2661,7 @@ export interface Econ {
   /** Every street block of flats and the flats let in it (streetRolls.ts). */
   flatRolls?: Record<string, import("./streetRolls").FlatRoll>;
   /** The street's flats by quality band, measured off the blocks each month (streetRolls.ts; bands.ts reads it). */
-  flatBands?: { stock: number[]; occ: number[]; /** each band's blocks' mean log ask over market (streetRolls.ts measureFlatBands) */ px?: number[] };
+  flatBands?: { stock: number[]; occ: number[]; /** each band's blocks' mean log ask over market (streetRolls.ts measureFlatBands) */ px?: number[]; /** by LOCATION band: the blocks' log ask over market net of their quality band's (`px`), and their rentable feet */ pxL?: number[]; wL?: number[] };
   /** The player's flats' occupancy last month, so a block sold carries its households. */
   heldFlats?: Record<string, number>;
   /** The space a worker takes, by class: its structural level after a swan (remote work; market.ts, swans.ts), and that level at the opening. Every firm's need moves with their ratio. */
@@ -3144,6 +3210,20 @@ export interface Econ {
   brokeMonth?: Record<BuiltClass, number>;
   /** Square feet the town's developers committed to since the last tick (dev.ts developerLook). */
   decidedMonth?: Record<BuiltClass, number>;
+  /**
+   * THE PLANS ON FILE (step 7 PR 7.06): square feet of schemes decided and
+   * not yet started, by lead class, as the month's public record shows them
+   * (dev.ts syncFiledPlans: the town's `cityPlans` plus an open offering of
+   * the player's). `filedAt` the same by lot, so a study can leave its own
+   * scheme out; `planRho` the share of resolved plans that started over the
+   * trailing lead window (1 before any resolved); `planOutcomes` that window.
+   */
+  filed?: Record<BuiltClass, number>;
+  filedAt?: Record<string, Partial<Record<BuiltClass, number>>>;
+  /** Bumped whenever `filedAt` is rewritten, so a land memo keyed on the market sees a lot's own filing change. */
+  filedStamp?: number;
+  planRho?: Record<BuiltClass, number>;
+  planOutcomes?: { m: number; k: BuiltClass; started: boolean }[];
   /** Last month's committed square feet by class — the order series a report reads. */
   decided?: Record<BuiltClass, number>;
   completions12?: Record<BuiltClass, number>;   // trailing 12-month deliveries
@@ -3194,7 +3274,7 @@ export interface Econ {
    * the class, measured off its buildings once a year. Bookkeeping: tenants
    * and buildings carry exact scores and every reader interpolates.
    */
-  bands?: Record<BuiltClass, { stock: number[]; occ: number[]; rent: number[]; prem: number[]; m?: number }>;
+  bands?: Record<BuiltClass, { stock: number[]; occ: number[]; rent: number[]; prem: number[]; m?: number; /** each swing as far as its evidence is believed (bands.ts `believe`); what rents read. Absent: `rent`. */ read?: number[] }>;
   /** Each band's share of the street's stock, and its static premium, measured off the buildings once a year. */
   bandStamp?: Record<BuiltClass, { share: number[]; prem: number[]; mean?: number }>;
   tierCtx?: { month: number; vintage: Partial<Record<BuiltClass, number>> };
@@ -3433,7 +3513,40 @@ export interface DeedLedger {
    * purchase. Copied onto the exit, where the investor reputation reads it.
    */
   plan?: { irr: number };
+  /**
+   * Opened at a mark, not at a cheque: a firm's deed held before its ledger
+   * existed (rivalLedger.ts stampRivalLedgers) starts at −(mark − its loan).
+   * Its multiple and IRR are shown; it is never trusted (step 9.14).
+   */
+  stamp?: 1;
+  /**
+   * THE DEED'S OPERATING LINES, AS RECEIVED (a firm's ledger; rivalLedger.ts
+   * tagLedger): the NOI collected (`ni`, $, after property tax), the months it
+   * was collected in (`nn`), and the capital and leasing spent on it (`ox`,
+   * $), running totals since the ledger opened. What the building actually
+   * paid its owner, unlevered: the post-acquisition review (dealReview.ts)
+   * and the firm-IQ yardstick read them, never a model of the building.
+   */
+  ni?: number;
+  nn?: number;
+  ox?: number;
+  /**
+   * WHAT THE BUYER UNDERWROTE at the closing (dealReview.ts): [month,
+   * first-year NOI after property tax, $/yr, on its own read, the class's
+   * index in BUILT_CLASSES], the number the look-back sets the realised year
+   * against; dropped once reviewed.
+   */
+  uw?: [number, number, number];
 }
+
+/**
+ * A CLOSED DEED LEDGER, as a record keeps it: `in` every dollar the owner put
+ * in, `out` every dollar back, `irr` the annualised levered pre-tax IRR (null
+ * when it does not solve), `trusted` when an acquisition cheque opened the
+ * ledger at or before the deed was bought and no cash was pooled with
+ * another deed or stamped from a mark (closeDeedLedger's rule).
+ */
+export interface DeedResult { in: number; out: number; irr: number | null; trusted?: 1 }
 
 /**
  * A black mark on the sponsor's record. Real estate is a small business at the
@@ -3448,30 +3561,6 @@ export interface SponsorEvent {
   address: string;
   amount: number;      // the hole left behind, if any
 }
-
-/**
- * WHAT KIND OF FIRM THIS IS — and it is a personality, not a difficulty dial.
- *
- * Four archetypes described a street where every firm wanted the same thing at
- * the same time and differed only in how much leverage it used to get it. That
- * is not a market; a market is a room where the reason one bidder is in it is
- * the reason another one is not. These eleven each answer a different question
- * — do I hold or sell, do I buy when money is cheap or when it is gone, do I
- * spend on the building or milk it, am I here for the yield or the exit — and
- * the answers put them on opposite sides of the same trade.
- */
-export type RivalStyle =
-  | "core"           // institutional: stabilised income, disciplined, patient
-  | "opportunistic"  // wins the last three years of every cycle, loses the next
-  | "developer"      // buys dirt and puts buildings on it
-  | "family"         // holds forever, no debt, will not sell to you at any price
-  | "merchant"       // merchant builder: builds to SELL, never holds the finish
-  | "pe"             // local private equity on an IRR clock: buy, fix, exit by year five
-  | "reit"           // listed: must keep paying the dividend, in the market always
-  | "vulture"        // distressed specialist: dormant in a boom, ravenous in a bust
-  | "owneruser"      // a company buying its own premises: never sells, never prices
-  | "foreign"        // offshore capital buying safety: trophy assets, low yield, no debt
-  | "slumlord";      // buys the worst stock cheap and spends nothing on it
 
 /**
  * A competing firm. Aggregate balance sheet, real portfolio — enough to bid
@@ -3501,23 +3590,27 @@ export interface Rival {
    * is seen; absent on saves written before it (ensureMinds founds it).
    */
   mind?: import("./firmMind").FirmMind;
-  sheet?: import("./competitorTraits").Sheet;
-  rules?: import("./competitorTraits").Rule[];
-  quirks?: import("./competitorTraits").Quirk[];
-  /** The profile the firm was drawn from. What it reads as today is recomputed. */
-  profile?: import("./competitorTraits").ProfileId;
+  /**
+   * WHOSE MONEY IT RUNS ON: the kind of money it was founded as (step 10.25).
+   * An old save's is set on load from what it was cast as (save.ts stripOldFirmFields).
+   */
+  capital?: import("./firmMind").CapitalSource;
+  /** The classes its mandate may own, when the opening set them (a REIT's sector, an operator's line). Absent: its kind of money's plans decide. */
+  classes?: BuiltClass[];
   /** The district its book is thickest in — home turf. */
   home?: string;
   /** Year-end net equity, [year index, equity] — the race chart's line. */
   eqHist?: [number, number][];
-  /** Month the hidden backer (quirk) committed equity; it does so once. */
-  backerUsedM?: number;
+  /** THE FIRM RECORD (firmRecord.ts, step 9): its partners' flows and a chain-linked return net of them. Opened lazily; absent on older saves. */
+  record?: import("./firmRecord").FirmRecord;
+  /** ITS FORECAST RECORD (forecastRecord.ts, step 9 PR 9.04): its raw own growth views and the street's, scored a year on. Read only; opened when it first holds a class. */
+  fc?: import("./forecastRecord").ForecastRecord;
+  /** ITS LEASING RECORD (letRecord.ts, step 9 PR 9.07): its own lettings' months dark, rent and flats' pace against the market's, the source of its leasing edge. */
+  letRec?: import("./letRecord").LetRecord;
   /** Month the firm stopped being a firm and its family kept the buildings. */
   retiredM?: number;
   /** The competitor that bought this firm whole (COMPETITORS_PLAN.md #25). */
   takenOverBy?: string;
-  /** The competitor this firm is feuding with (quirk). */
-  feud?: string;
   /**
    * LP CAPITAL COMMITTED AND NOT YET CALLED — the young fund's cushion.
    * Set once at the raise (30-50% of the first close, drawn per fund),
@@ -3543,6 +3636,14 @@ export interface Rival {
   fundDeployed?: number;
   /** The month the LPs voted the latest fund's investment period off (FUND_LP_REVIEW_M); unset while it runs its course. */
   fundEndM?: number;
+  /**
+   * THE FUND THAT BOUGHT EACH DEED, by its vintage (firmMind.ts deedVintageM,
+   * step 6.05): pinned on the old fund's deeds when a successor fund closes
+   * (rivals.ts closeSponsorFund), and on the opening roster's book at its
+   * backdated vintage. A deed with no entry is the current fund's. Cleared
+   * when the deed leaves (forgetDeed).
+   */
+  deedFundM?: Record<string, number>;
   /** How many funds the firm has raised on this street (1 when unset). */
   funds?: number;
   /**
@@ -3559,6 +3660,45 @@ export interface Rival {
    * (notePackage). A deed sold since still counts: the work was done.
    */
   deals?: { m: number; to: number; bbl: string }[];
+  /**
+   * THE ACQUISITION TEAM IT HAS (rivals.ts sizeTeam, step 6.08): what its
+   * plan called for (teamOf) when it was last staffed — at founding, each
+   * January and at a fund close. `acq` professionals, `N` closings a year,
+   * `slots` deals at once, `L` opportunities looked at a month, `sizedM` the
+   * month it was staffed. Growth between Januarys waits for January: the
+   * hiring lag. Sheeted firms only; a save without it is staffed at its next
+   * month's tick (ensureTeams) and read as its plan calls for until then.
+   */
+  team?: { acq: number; N: number; slots: number; L: number; am?: number; sizedM: number };
+  /** the surplus, $, of the best tape pursuit it let go at review month `m` for want of a place (firmDeals.ts forgoneOf). Private. */
+  forgone?: { m: number; v: number };
+  /**
+   * ITS TEAM'S LOOKS AT THE TAPE (propmarket.ts tapeLook, step 6.25): the
+   * month they were planned, the looks used, the listings planned and not yet
+   * looked at (napkin order), and every listing it has underwritten with the
+   * ask it saw (sticky until the ask is cut or the listing leaves).
+   */
+  looks?: { m: number; used: number; plan: string[]; seen: Record<string, number> };
+  /**
+   * WHEN EACH OF ITS SITES WAS LAST BEFORE ITS COMMITTEE, by BBL (rivals.ts
+   * reviewOwnSites, step 6.16): a lot or a building it could clear is
+   * reviewed a year after it arrived or was last reviewed. A save without it
+   * reads the arrival month (heldSince), or the firm's founding.
+   */
+  lastReviewM?: Record<string, number>;
+  /** The land market's scheme for each of its lots at the last review (siteKey): a new scheme is a review event. */
+  siteScheme?: Record<string, string>;
+  /**
+   * A BUILDING IT REPOSITIONED, by BBL (rivals.ts repositionDeed, step 6.19):
+   * the condition the work left it in (`q`, condIdx at completion `m`) and the
+   * book's condition then (`c0`), so the deed wears and is kept up with the
+   * book from there (q + condIdx - c0); `grade` is that read, refreshed each
+   * month (tickAssetManagement). assetGrade reads it before the firm-wide
+   * notch; a save without it uses the notch.
+   */
+  cond?: Record<string, { grade: Condition; m: number; q: number; c0: number }>;
+  /** Repositioning work under way, by BBL: the condIdx it delivers and the month it is done (the programmes run one after another, as the player's do). */
+  works?: Record<string, { q: number; doneM: number; cost: number }>;
   /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
   ownYr?: number;
   /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
@@ -3584,8 +3724,18 @@ export interface Rival {
    * investors' money went in, weighted by the cheques (later draws move it);
    * `pitch` the net IRR the offering promised them, `g` the sponsor's share
    * of each cheque, fixed at the deal's formation (rivals.ts jvFund).
+   * `committed` is what the investors signed for at the formation, out of the
+   * town's investor pool and the firm's own network (rivals.ts formJv), and
+   * `src` who signed it, by source; later cheques call on it and stop there.
+   * Both are absent on a deal formed before the pool was read (uncapped).
    */
-  jvs?: Record<string, { lp: number; gp: number; m: number; mw?: number; pitch?: number; g?: number }>;
+  jvs?: Record<string, { lp: number; gp: number; m: number; mw?: number; pitch?: number; g?: number; committed?: number; src?: Partial<Record<import("./investors").InvestorSource, number>> }>;
+  /**
+   * THE FIRM'S OWN NETWORK — the people who know its founders, what they
+   * would put into its deals in total (the player's `ffNetwork`, the same
+   * rule: rivals.ts firmNetwork). Sized at first use.
+   */
+  ffNet?: { cap: number };
   /**
    * THE FIRM'S REALISED DEALS, the last thirty years of them (reputation.ts
    * reads them as the firm's record; CAPITAL_RAISING_PLAN.md §3.4 "same
@@ -3596,7 +3746,21 @@ export interface Rival {
    * was in trouble (rivals.ts noteRealised); on a syndicated deed, `irr` the
    * investors' realised IRR and `pitch` the net IRR they were offered.
    */
-  realised?: { m: number; eq: number; mult?: number; lp?: boolean; forced?: boolean; irr?: number; pitch?: number }[];
+  realised?: { m: number; eq: number; mult?: number; lp?: boolean; forced?: boolean; irr?: number; pitch?: number; deedCf?: DeedResult }[];
+  /**
+   * THE FIRM'S PER-DEED EQUITY LEDGER (competitor rebuild step 9.14): the same
+   * `DeedLedger` the player's deeds keep (`GameState.deedCf`), signed by the
+   * same `DEED_SIGN`, keyed by bbl. Tagged where the firm's money meets one
+   * building (rivalLedger.ts): the purchase, the month's NOI and debt
+   * service, its share of the capital plan and the leasing spend, loan draws
+   * and repayments, development equity, and the sale. Closed into the
+   * realised row when the deed leaves (`realised[].deedCf`). A deed the firm
+   * held before the ledger existed opens at the mark less its loan
+   * (`stamp`), and is never trusted.
+   */
+  deedCf?: Record<string, DeedLedger>;
+  /** Its post-acquisition look-backs: its deals' collected first-year NOI against its own underwriting (dealReview.ts). */
+  lb?: import("./dealReview").LookBack;
   /**
    * THE TEAM'S RECORD, carried out of the parent by a spinout (reputation.ts
    * inheritRecord): part of the parent's positive evidence at the founding,
@@ -3604,10 +3768,11 @@ export interface Rival {
    */
   heritage?: { m: number; ev: number; size: number }[];
   /**
-   * A FIRM THAT WAS ONE OF THE TOWN'S BUILDERS (GameState.builderFirms): the
-   * habits its developer looks run on — where it builds, what, how tall, how
-   * much it borrows, the margin it needs — fixed for life, the same draw the
-   * builder register makes (dev.ts DeveloperProfile). Its founder's name.
+   * A BUILDER FIRM (GameState.builderFirms): its presence marks the firm as
+   * one of the town's builders (dev.ts builderProfOf, its kind of money's
+   * record). Since step 7 PR 7.22 no field of it is read to decide a start:
+   * a builder firm decides on its own mind (rivals.ts firmHurdle), the same
+   * test as every firm. Its founder's name follows.
    */
   builderProf?: Builder["prof"];
   founder?: string;
@@ -3630,23 +3795,36 @@ export interface Rival {
   balloonSale?: Record<string, number>;
   id: string;
   name: string;
-  style: RivalStyle;
-  /** Month this firm last broke ground on a city job — builders get hungry when idle (firmMargin). */
+  /** Month this firm last broke ground on a city job — builders get hungry when idle (the old firmMargin). */
   lastBuildM?: number;
   /** Month one of this builder's own looks last found a scheme clearing its bar, whether or not it could fund it (dev.ts). */
   lastPencilM?: number;
+  /**
+   * Its development team as last sized (step 7 PR 7.09; devTeam.ts
+   * sizeDevTeam): development managers, the schemes they hold at once, the
+   * sites they can look at in a month, the months a scheme holds a place and
+   * one scheme's equity. Sized at founding, each January and when one of its
+   * jobs is taken out or sold; a save without it is sized at the next month.
+   */
+  devTeam?: { P: number; slots: number; L: number; D: number; E: number; sizedM: number };
+  /** Sites its development team looked at since the last January sizing (dev.ts firmDevReview; the exit test, step 7 PR 7.17). */
+  devLooks?: number;
+  /** The site a builder founder set up for (an opening, step 7 PR 7.17): a lead in its own review for its first year. */
+  foundingSite?: string;
+  /** Sites that passed its own development test in the last twelve months, funded or not (devTeam.ts notePencil). */
+  pencils?: { m: number; bbl: string }[];
+  /** Where its development canvass stopped in each district, lots walked (dev.ts canvass, step 7 PR 7.10). */
+  canvass?: Record<string, number>;
   /** Off-market calls this firm made: a building it will not ring again before the month given. */
   doors?: Record<string, number>;
   /**
-   * The off-market desk's call clock (offmarket.ts): each month it adds the
-   * desk's call rate (appetite × credit × reach × deploy pressure) and makes a
-   * call each time it passes one. Unset: starts at a phase hashed off the id.
+   * The number a private owner named on a call the firm walked from, by BBL
+   * (firmDeals.ts endTalk; offmarket.ts, step 6.14): a fact the firm keeps.
+   * The door reopens early when the firm's fresh value reaches it.
    */
-  callAcc?: number;
+  namedAsk?: Record<string, number>;
   /** Month this fund rang the player unprompted for a slice of their book (portfolio.ts); it rings once. */
   rangPlayerM?: number;
-  /** Private holders who will not take this firm's call before the month given — a lowball they remember. */
-  coldHolders?: Record<string, number>;
   cash: number;
   debt: number;
   bbls: string[];        // what they own
@@ -3671,6 +3849,12 @@ export interface Rival {
    * clock retires them once they have had a fair window to redeploy.
    */
   emptyMs?: number;
+  /**
+   * The month the firm last put an offer to a seller as a buyer (firmDeals.ts
+   * postStanding on a firm's side): an evergreen vehicle with an empty book
+   * that has made none across a review cycle winds up (rivals.ts, step 9.03).
+   */
+  lastBidM?: number;
   // Cost basis of the book, in aggregate. Not per building — that is the one
   // thing about a rival's accounts nobody needs to see — but enough to tax a
   // gain honestly when they sell, which is a cost the player has always paid
@@ -3723,24 +3907,48 @@ export interface Rival {
    * lifetime tally of draws.
    */
   lineBal?: number;
-  /** The plan it is running (strategy.ts). Absent on firms without a sheet. */
-  thesis?: Thesis;
+  /**
+   * HEIRS SELLING UP (corporate.ts heirsSellByM, step 6.22): the month by
+   * which the book must be sold. A deadline, paced like a fund at term (rivals.ts windDown,
+   * exitClock); the firm buys nothing more.
+   */
+  sellByM?: number;
   /** The loan index at its last annual review — a careful firm notices rates rising. */
   rateYr?: number;
   /** Buys this month (for the news line on a spree) and the year it last made the paper for one. */
   buysM?: { m: number; n: number };
   spreeY?: number;
-  /** This year's distress buys and its worst arrears run — what `driftYear` learns from. */
-  yrDistressBuys?: number;
+  /** This year's worst arrears run, in months: read into the firm's line on its year each January and reset (rivals.ts yearOnRecord). */
   yrStressMax?: number;
   /** The month it sold itself to an institution (corporate.ts). */
   soldToM?: number;
-  /** The month the current generation took over a family firm (corporate.ts). */
+  /** The month the current team took the seats: its last succession (corporate.ts). Unset: the founders still run it. */
   genM?: number;
-  /** What happened to it that changed it — its history, in its own lines. */
-  lessons?: { y: number; text: string }[];
+  /**
+   * The month it began to run off (corporate.ts succession): its founders
+   * left, nobody could raise on their record and nobody took the book. It
+   * works no new deals and raises no fund; its book goes out as its holds end.
+   */
+  runOffM?: number;
   /** The bank that writes this firm's line. */
   lineBank?: string;
+  /**
+   * ITS FILE WITH EACH DESK, 0-100 by lender name (20 = a stranger): the
+   * player's `lenderRel`, moved by the same events and read the same way
+   * (rivalDebt.ts rivalRelOf; the price is `creditRec`'s, step 9.08b). Competitor
+   * rebuild step 9.08a. Absent on old saves and on a firm that has not yet
+   * borrowed: every desk reads 20.
+   */
+  lenderRel?: Record<string, number>;
+  /**
+   * ITS CREDIT RECORD: loans closed and loans that defaulted, the player's
+   * `creditRec`, priced the same way (debt.ts recordSpread). Competitor
+   * rebuild step 9.08b. Absent on old saves and on a firm that has not yet
+   * borrowed: a stranger pays the sheet.
+   */
+  creditRec?: CreditRecord;
+  /** The month its people were offered their chance to go out on its end (rivals.ts spinOnEnd, step 9.11): once per end. */
+  endSpunM?: number;
   /**
    * Genealogy — who walked out of where to found this shop. Absent on the
    * opening roster and on anonymous capital entry. See HANDOFF_PRINCIPAL.md §5.
@@ -3756,7 +3964,8 @@ export interface TakePrivateRecord {
   m: number;
   firmId: string;
   name: string;
-  style: RivalStyle;
+  /** The firm's kind of money (its mind's capital source). */
+  capital?: import("./firmMind").CapitalSource;
   deeds: number;
   /** Deeds as they convey, at the market's mark. */
   gross: number;
@@ -3788,6 +3997,23 @@ export interface FounderBid {
   fromFirmName: string;
   /** Months the street was open for a raise while this bid was ready (not calendar wait). */
   openMs?: number;
+  /**
+   * WHO IS LEAVING (competitor rebuild step 9.11): the principal, by name and
+   * birth year; why (`blocked`: a second principal with no seat to rise to
+   * during the new fund; `parentEnd`: the parent failed, wound up, was
+   * absorbed or sold); and what the person takes — a share of the parent's
+   * record and lender file, 1/people [D], its outlook and forecast record.
+   * Absent on old saves' bids.
+   */
+  person?: { name: string; born: number };
+  why?: "blocked" | "parentEnd";
+  share?: number;
+  carry?: {
+    outlook?: { optimism: number; extrapolation: number };
+    fc?: import("./forecastRecord").ForecastRecord;
+    lenderRel?: Record<string, number>;
+    creditRec?: CreditRecord;
+  };
 }
 
 /**
@@ -4217,6 +4443,10 @@ export interface GameState {
    * type will put to work here this year, and what has been raised from it.
    */
   investorPool?: { yr: number; cap: Record<string, number>; used: Record<string, number>; rivals: number; attract: number;
+    /** This year's commitments by firms' deal investors (rivals.ts formJv), the town's money only. */
+    jv?: number;
+    /** Starts this year no firm could fund because its deal investors were not there to be had (rivals.ts poolHeld). */
+    held?: number;
     /** The town's built stock at its appraisal, struck once a pool year (rivals.ts poolStock): what the year's institutional allocation is spread over. */
     stock?: number };
   /** Wound-up funds, as their LPs remember them (fund.ts settleFund; reputation.ts reads them). */
@@ -4276,6 +4506,8 @@ export interface GameState {
     held?: { bbl: string; eqIn: number; mult: number; years: number }[];
     /** Every living rival's band at the last quarterly ranking, by firm id — what investors read when a rival raises (reputation.ts rivalBand). */
     street?: Record<string, import("./reputation").Band>;
+    /** Every living rival's place on the street by equity at the last quarterly ranking, by firm id (reputation.ts rivalScaleMult). */
+    streetSize?: Record<string, number>;
   };
   /**
    * RETIRED (coinvest, 2026-12) — replaced by `fundSplit`. Read only on a
@@ -4303,6 +4535,8 @@ export interface GameState {
    * `cool` is the month each board will take a call again after refusing one;
    * `offer` is a board that has come to you; `done` is the record of closings.
    */
+  /** Firms sold as platforms to an institution so far (corporate.ts salesToInstitutions): the buyer's name goes round-robin on it. */
+  platformSales?: number;
   takePrivate?: {
     cool?: Record<string, number>;
     lastApproachM?: number;
@@ -4327,11 +4561,6 @@ export interface GameState {
    */
   retiredHolders?: import("./owners").Holder[];
   deedHolder?: Record<string, { id: string; m: number }>;
-  /**
-   * WHAT YOU KNOW ABOUT EACH COMPETITOR — a band per trait, by firm id
-   * (engine/competitorReads.ts). Display only; nothing in the economy reads it.
-   */
-  reads?: Record<string, Partial<Record<import("./competitorTraits").TraitKey, [number, number]>>>;
   /**
    * HOW MANY MONTHS RUNNING NOBODY HAS BEEN AT THE DOOR.
    *
@@ -4382,6 +4611,14 @@ export interface GameState {
   lastTradeM?: Record<string, number>;
   /** The town's built floor area when the street's firm ceiling was first read (rivals.ts firmCeiling). */
   firmStock0?: number;
+  /** The street's dry-powder ratio at each month's close since the game began (rivals.ts recordDryPowder); marketAppetite reads the latest over its median. */
+  dryHist?: number[];
+  /** The firms and builders living once the opening pipeline was seeded: the base of the street's firm ceiling (rivals.ts firmCeiling, noteFirmLive0). Absent on older saves (base 100). */
+  firmLive0?: number;
+  /** The register's mix of holder kinds by tier, read at the opening's economy (owners.ts registerMix, step 8 8.23). Absent on older saves (read at the loaded economy, then frozen at the next month). */
+  registerMix?: Record<string, number[]>;
+  /** Each register institution's liquid book at its last allocation review: the equity index then, its size, and its deeds at their appraisals (holderAlloc.ts, step 8 8.24). */
+  holderAlloc?: Record<string, { eq: number; other: number; book: Record<string, number> }>;
   /**
    * Deeds the player sold to an anonymous buyer, keyed to the month they
    * changed hands. `holderOf` salts its draw with it so the register names a
@@ -4403,6 +4640,10 @@ export interface GameState {
    * cent three times in two years is a story everybody has heard. Insults are
    * stamped with the month they happened and roll off after three years —
    * reputations heal, slowly, the way they do.
+   *
+   * Retired by the step-5 negotiation: no offer is an insult (PR5), and the
+   * street's memory of you is your record of closing (buyerRecord, PR8).
+   * Kept so an old save still loads; nothing writes or reads it.
    */
   lowballMs?: number[];
   developments: Record<string, Development>;
@@ -4424,6 +4665,12 @@ export interface GameState {
    * old model deleted it by only ever offering one option.
    */
   talks?: Record<string, Talks>;
+  /**
+   * EVERY NEGOTIATION ON THE ONE RULEBOOK (negotiation.ts), by
+   * `${bbl}|${party}`. Optional: nothing writes it until step 5 wires the
+   * talks onto the protocol; `talks` stays the screen's mirror.
+   */
+  negs?: Record<string, Negotiation>;
   // THE CITY'S OWN SITES. Other people's buildings used to appear finished,
   // the month they were decided, adding their square feet to the market on the
   // spot. Nothing in a city works that way: the decision to build is taken in
@@ -4453,7 +4700,11 @@ export interface GameState {
    * or that nobody looked at because no builder was left. What a new shop
    * sets up for; read and cleared by the roster tick.
    */
-  builderOpenings?: { bbl: string; basis: number; ltc: number; m: number }[];
+  builderOpenings?: { bbl: string; basis: number; ltc: number; m: number;
+    /** The price of the ground the scheme was priced on (its land basis, or a withdrawn listing's last ask), when known (7.17). */
+    land?: number }[];
+  /** What first-time sponsors raised this calendar year (rivals.ts noteFirstClose): the room left under firstCloseOf. */
+  firstCloseYr?: { y: number; amt: number };
   cityPlans?: {
     bbl: string; use: string; floors: number; plate: number; spec: number; ltc: number; decidedM: number; breakM: number;
     /** The scheme's lead class and its square feet in that class, as decided (the order book counts them). */
@@ -4464,6 +4715,18 @@ export interface GameState {
     firmId?: string;
     /** Empty lots next door the firm will buy into the site at the start (dev.ts assemblyKids). */
     assemble?: string[];
+    /** A standing building bought to clear (step 7 PR 7.14): it stands, let, until the start, and comes down then. */
+    redev?: boolean;
+    /**
+     * THE LAND CONTRACT (step 7 PR 7.12): the firm's PSA with the lot's private
+     * holder, closing at breakM. `price` the agreed price, `deposit` paid to the
+     * holder at signing (credited at the closing, forfeit on a walk), `holder`
+     * the register id it was paid to, `limit` the most the firm would have paid
+     * (its residual at its own bar), read by a rival proposal in the same month.
+     * Absent on a plan from before 7.12 or on a lot with no holder on the record:
+     * a deposit-0 contract at today's land.
+     */
+    contract?: { price: number; deposit: number; holder?: string; limit: number };
   }[];
   cityJobs?: {
     bbl: string; use: string; sf: number; floors: number; startM: number; deliverM: number;
@@ -4500,7 +4763,11 @@ export interface GameState {
     merchant?: MerchantBook;
     cost?: number;        // the budget, for a firm's job
     spent?: number;       // work in place to date
+    /** The site's price inside `cost` and `spent`, on a job whose budget carries the land it bought (rivals.ts claimJob); the book marks that dirt as the deed (markRival's construction in progress is the rest). */
+    site?: number;
     equityLeft?: number;  // their equity still to go in
+    /** The budget's contingency an overrun has not yet called on (contractors.ts awardFirm, as the player's awardPlayer). */
+    contingency?: number;
     debt?: number;        // construction balance, drawn plus capitalised interest
     commitment?: number;  // hard construction-loan ceiling
     /** The firm's cash the last month it could not meet a draw or the interest: the lender lets the job slip only while the sponsor is catching up (rivals.ts `cureOrStop`). Cleared when a draw is met. */
@@ -4680,6 +4947,32 @@ export interface GameState {
   street?: Record<string, StreetTie>;
   /** Corners the street took off you, newest first, capped at 24. */
   beaten?: Beat[];
+  /**
+   * THE STREET'S SIGNED CONTRACTS AND HOW THEY ENDED (step 5 PR7): every
+   * purchase contract signed and then closed or failed — yours under a
+   * handshake (acquire.ts strikeDeal), a firm's that beat your best and final
+   * (actions.ts buyListing). Trailing 60 months. A seller weighs a buyer's
+   * chance of failing to close against it (PR8); a contract the SELLER could
+   * not deliver is not a buyer's failure and is not counted.
+   */
+  psaTape?: { m: number; by: "player" | "firm"; who?: string; failed: boolean }[];
+  /**
+   * WHAT THE STREET REMEMBERS OF EACH BUYER (step 5 PR8): contracts signed
+   * and contracts failed, by party ("player", "firm:<id>"; negotiation.ts
+   * partyKey). Brokers talk: the record is the market's, not one seller's.
+   * A seller reads a buyer's chance of failing to close from it (acquire.ts
+   * pFail) and uses it only to rank competing offers.
+   */
+  buyerRecord?: Record<string, {
+    signed: number; failed: number;
+    /**
+     * AS A SELLER (step 9.09): its concessions on deals struck, each
+     * ln(opening ask / price), kept as a count, a sum and a sum of squares
+     * (acquire.ts noteConcession). A buyer reads them only for its opening
+     * read of this seller's floor (acquire.ts concessionRead).
+     */
+    cN?: number; cSum?: number; cSq?: number;
+  }>;
   /** The desks, with books you can open. See engine/lenders.ts. */
   lenders?: Lender[];
   /**
@@ -4694,6 +4987,16 @@ export interface GameState {
    * the deed register. They used to be an anonymous book in lenders.ts.
    */
   streetLoans?: Record<string, StreetLoan>;
+  /**
+   * Listings that came off the tape unsold, by BBL: the month and the last
+   * ask (sim.ts at expiry, firmDeals.ts reviewTape at a withdrawal). An
+   * off-market lead for WITHDRAWN_LEAD_M (offmarket.ts, step 6.14), and a
+   * would-be builder's public opening the month after (dev.ts
+   * publicOpenings, step 7 PR 7.17).
+   */
+  withdrawn?: Record<string, { m: number; ask: number }>;
+  /** The month each public off-market lead was first a lead (offmarket.ts publicLeads): who hears first. */
+  leadSeen?: Record<string, number>;
   /** Each private holder's working cash, by holder id — what carries a building that does not carry itself. */
   holderCash?: Record<string, number>;
   /** Each private holder's cash flow before debt service, a year, at the last quarterly read. */
@@ -4712,7 +5015,14 @@ export interface GameState {
    * New term loans each desk wrote, by month, trailing twelve — the share of
    * the town's new lending it is winning (lenders.ts, the competitive part).
    */
-  loanTape?: { m: number; by: Record<string, number> }[];
+  loanTape?: { m: number; by: Record<string, number>; cmp?: Record<string, LoanCompete> }[];
+  /**
+   * THIS MONTH'S CONTESTS FOR NEW LOANS, so far (rivalDebt.ts
+   * noteCompetition): folded into the month's loanTape row when the desks
+   * close their books, then cleared. A record only; nothing prices off it
+   * yet (BANKING_COMPETITION_PLAN.md step 2).
+   */
+  loanCompete?: Record<string, LoanCompete>;
   /** What each competitor did, in order (firmLog.ts). Display only. */
   firmLog?: import("./firmLog").FirmLogEntry[];
   /** Book-weighted appetite of the live desks — the banking system in one number. */
@@ -4741,6 +5051,31 @@ export interface GameState {
    * twice. See tickHolders.
    */
   holderExit?: Record<string, number>;
+  /**
+   * THE PREMIUM A PURCHASE REVEALED (step 8 8.04, holderFloor.ts
+   * revealPremium): by deed, the holder that bought it, the premium its keep
+   * reads on it from then on, the month and price, and whether it overpaid.
+   */
+  holderPrem?: Record<string, import("./holderFloor").RevealedPremium>;
+  /**
+   * A STREET DEED'S CONDITION WHERE WORK SET ONE (step 8 8.20, value.ts
+   * streetCondIdx): the index left (`q`) and the month (`m`). Written by a
+   * holder's repositioning and by a firm's sale of a building it repositioned
+   * (step 6.19); read by gradeOf for any deed no live firm holds.
+   */
+  deedCond?: Record<string, { q: number; m: number }>;
+  /** A holder's repositioning under way, by deed: the index it delivers, the month it is done, its cost and whose (step 8 8.20). */
+  deedWorks?: Record<string, { q: number; doneM: number; cost: number; holderId: string }>;
+  /** The month the register's holdings were read for what holding them reveals (step 8 8.05, holderFloor.ts revealHolding): once, at the opening or an older save's first month. */
+  holdRevealM?: number;
+  /**
+   * THE ANCHOR OF THE HOLDERS' LIVES (step 8, holderLife.ts): the month every
+   * principal on the register is known alive at. 0 for a game begun since
+   * lives existed; the load month for an older save (no backlog of deaths).
+   */
+  lifeAnchorM?: number;
+  /** What events have changed on a holder's line (its generation, the events applied). Absent until one does (8.08 on). */
+  holderLife?: Record<string, import("./holderLife").HolderLifeState>;
   /**
    * Exits the street has heard about but the executors have not filed yet —
    * the rumor runs ahead of the listings by a few months, and a player who
@@ -4843,7 +5178,16 @@ export interface GameState {
   firm?: FirmIdentity;
   /** Buildings you have put up. Drives the "builder" epithet. */
   delivered?: number;
-  lenderRel: Record<string, number>;         // lender name -> relationship 0-100; a trusted name is worth basis points
+  lenderRel: Record<string, number>;         // lender name -> relationship 0-100; earns advance and a desk's patience (debt.ts relAdvance)
+  /** Your credit record: loans closed, loans that defaulted (debt.ts recordSpread; step 9.08b). Absent until your first loan. */
+  creditRec?: CreditRecord;
+  /**
+   * THE TOWN'S LOAN BOOK, COUNTED (step 9.08b): every named borrower's loans
+   * closed (and their terms at closing, months), the loans that defaulted,
+   * and the defaults resolved — what was owed and what the desks lost. The
+   * average borrower a desk's sheet prices (debt.ts recordSpread).
+   */
+  creditBook?: { loans: number; termM: number; defaults: number; resolved: number; ead: number; loss: number };
   totalLots: number;
   builtAtStart: number;
   // a 1031 exchange in flight: sale gain rolled, tax deferred until the clock runs out.
@@ -5003,6 +5347,14 @@ export interface GameState {
    */
   beliefs?: Record<string, AgentBelief>;
   /**
+   * THE TOWN'S CREDIBILITY CONSTANTS, struck each quarter (beliefs.ts
+   * credTable; step 9.06): per class, `comp` the broker's leases that weigh
+   * as much as the survey (σ² of a lease / τ² of the survey's lag) and `own`
+   * the rentable feet of its own floors that weigh as much as the market's
+   * vacancy (Bühlmann-Straub across the firms). null: infinite (no weight).
+   */
+  credK?: { m: number; c: Partial<Record<BuiltClass, { comp: number | null; own: number | null }>> };
+  /**
    * The player does not want the July docket thrown in their face. The auction
    * still happens, on the same day, with the same lots — this only stops the
    * card. The docket is on Marketplace either way, and so is the switch.
@@ -5072,6 +5424,8 @@ export interface GameState {
   capTape?: CapPrint[];
   /** What the market paid against the appraisal, by class: each listing's best buyer (or the trade) over the unadjusted appraisal, a year of them (value.ts marketAdj). */
   apprCheck?: Partial<Record<BuiltClass, { m: number; r: number }[]>>;
+  /** The appraisers' opinion by class, carried month to month (value.ts tickApprLag): the appraisal over the raw income figure, and the class index it was struck at. */
+  apprLag?: Partial<Record<BuiltClass, { z: number; i: number }>>;
   /**
    * THE LAND PRINTS (propmarket.ts): every lot whose appraisal rested on the
    * map's texture (no builder or holder bid above it) that sold, was bid on,
@@ -5261,7 +5615,7 @@ export function pnlAdd(s: GameState, key: keyof Omit<PnlYear, "yr" | "deprFinal"
  * firm-level by definition and never belong to one building.
  * [M: accounting signs, not quantities.]
  */
-const DEED_SIGN: Partial<Record<keyof Omit<BooksYear, "yr">, 1 | -1>> = {
+export const DEED_SIGN: Partial<Record<keyof Omit<BooksYear, "yr">, 1 | -1>> = {
   noi: 1, sold: 1, borrowed: 1, lpCalled: 1,
   debtSvc: -1, leasing: -1, capex: -1, dev: -1, bought: -1, lpDistributed: -1,
 };
@@ -5523,6 +5877,30 @@ function probeUntagged(s: GameState, key: string, amt: number) {
 }
 
 /**
+ * TEST HOOK — THE MONTH'S EXACT MEMOS, CHECKED (test/memo-purity.mjs
+ * MEMO_CHECK=1; competitor rebuild step 6.01). A memo that remembers a value
+ * for the month (rivals.ts lineRoom) keys it on every number it reads, so a
+ * hit is the value the work would give. With `on`, every hit does the work
+ * again and throws on any difference, so a missed input is an error in the
+ * harness, not a stale read in the game. The two short cuts in the bid rounds
+ * are checked the same way: a room's count of deals in hand (rivals.ts
+ * inHandCounts) against each firm's own, and a firm the mandate screen turns
+ * away (plans.ts boxAdmits) against its priced plans. `hits` and `misses`
+ * count the memo's reads. `fresh` is set while a hit is worked out again:
+ * the street's own quote memo (debt.ts streetQuote) is not read then, so the
+ * street's part really is worked out again, not read back from a memo keyed
+ * the same way. Off in the game. Nothing here touches the RNG or any number
+ * the game reads.
+ */
+export const memoCheck: { on: boolean; fresh: boolean; hits: number; misses: number } = { on: false, fresh: false, hits: 0, misses: 0 };
+/** Two memo keys are the same read: equal length, and every entry the same value (Object.is: -0 is not 0). */
+export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+/**
  * TEST HOOK — THE CITY'S MONEY, LEG BY LEG (test/money-audit.mjs). Off in the
  * game: every call below is one branch on `on` and returns. `conserve`
  * reconciles the player's cash against `logBooks`; nothing did the same for
@@ -5699,14 +6077,26 @@ export function closeDeedLedger(s: GameState, e: Exit): void {
   if (!l) return;
   delete s.deedCf![e.bbl];
   if (deedCfProbe.on) probeOf(s).closed += ledgerSum(l);
-  if (l.pooled || l.from === undefined || l.from > e.boughtM) return;
+  if (!ledgerTrusted(l, e.boughtM)) return;
+  const r = ledgerResult(l, e.boughtM);
+  if (!r) return;
+  e.equityIn = r.in;
+  e.equityOut = r.out;
+  e.irr = r.irr;
+  if (l.plan && Number.isFinite(l.plan.irr)) e.planIrr = l.plan.irr;
+}
+
+/** closeDeedLedger's trust rule: opened by an acquisition cheque at or before `boughtM`, nothing pooled, not stamped. */
+export function ledgerTrusted(l: DeedLedger, boughtM: number): boolean {
+  return !l.pooled && !l.stamp && l.from !== undefined && l.from <= boughtM;
+}
+
+/** A ledger's totals and IRR — one rule for the player's exits and the firms' realised rows (step 9.14). Null when nothing went in. */
+export function ledgerResult(l: DeedLedger, boughtM: number): DeedResult | null {
   let inn = 0, out = 0;
   for (let i = 1; i < l.cf.length; i += 2) { if (l.cf[i] < 0) inn -= l.cf[i]; else out += l.cf[i]; }
-  if (inn <= 0) return;
-  e.equityIn = Math.round(inn);
-  e.equityOut = Math.round(out);
-  e.irr = deedIrr(l.cf);
-  if (l.plan && Number.isFinite(l.plan.irr)) e.planIrr = l.plan.irr;
+  if (inn <= 0) return null;
+  return { in: Math.round(inn), out: Math.round(out), irr: deedIrr(l.cf), ...(ledgerTrusted(l, boughtM) ? { trusted: 1 as const } : {}) };
 }
 
 /** Mark a deed's ledger as not attributable to the deed alone. */
@@ -5720,8 +6110,12 @@ export function poolDeedLedger(s: GameState, bbl: string): void {
  * complete ledger of its own makes the site's ledger incomplete.
  */
 export function mergeDeedLedger(s: GameState, from: string, into: string, fromBoughtM: number): void {
-  const a = s.deedCf?.[from];
-  const dst = ((s.deedCf ??= {})[into] ??= { cf: [] });
+  foldDeedLedger((s.deedCf ??= {}), from, into, fromBoughtM);
+}
+/** mergeDeedLedger on any owner's ledger map (the player's, or a firm's: rivalLedger.ts). */
+export function foldDeedLedger(map: Record<string, DeedLedger>, from: string, into: string, fromBoughtM: number): void {
+  const a = map[from];
+  const dst = (map[into] ??= { cf: [] });
   if (!a || a.pooled || a.from === undefined || a.from > fromBoughtM) dst.pooled = 1;
   if (!a) return;
   if (a.from !== undefined && (dst.from === undefined || a.from < dst.from)) dst.from = a.from;
@@ -5730,7 +6124,8 @@ export function mergeDeedLedger(s: GameState, from: string, into: string, fromBo
   const out: number[] = [];
   for (const m of [...byM.keys()].sort((x, y) => x - y)) out.push(m, Math.round(byM.get(m)! * 100) / 100);
   dst.cf = out;
-  delete s.deedCf![from];
+  if (a.stamp) dst.stamp = 1;
+  delete map[from];
 }
 
 /**
@@ -5836,6 +6231,68 @@ function plainClone<T>(root: T): T {
  * many times you have been round, and how much patience is left. You can see
  * the gap closing or not closing, which is the whole skill.
  */
+/**
+ * ONE NEGOTIATION, ON THE ONE RULEBOOK (negotiation.ts; the step-5 design,
+ * COMPETITORS_STEP5_NEGOTIATION.md §1). Who is on each side: the player, a
+ * firm (Rival.id), a private holder (owners.ts Holder.id) or a lender selling
+ * what it took back.
+ */
+export type PartyRef =
+  | { k: "player" }
+  | { k: "firm"; id: string }
+  | { k: "holder"; id: string }
+  | { k: "lender"; id: string };
+
+/** One offer, by one side, in one month. The last offer of each side is the one that stands (Restatement §39). */
+export interface NegOffer {
+  /** the month it was made */
+  m: number;
+  by: "buyer" | "seller";
+  /** whole dollars, on the price tick */
+  price: number;
+  /** the seller's offer for its last month, or the firm buyer's at its horizon */
+  final?: true;
+  /** the buyer's terms (step 5 PR7) */
+  terms?: { deposit: number; closeByM: number };
+}
+
+export interface Negotiation {
+  /** `${bbl}|${partyKey(buyer)}`: one live talk per buyer per deed */
+  id: string;
+  bbl: string;
+  via: "listing" | "approach" | "sale" | "quiet";
+  buyer: PartyRef;
+  seller: PartyRef;
+  openedM: number;
+  /** the month the seller's line starts: the listing's month, not the month this buyer turned up */
+  t0: number;
+  /** the seller's last month (Infinity: an owner who was approached, with no deadline) */
+  T: number;
+  /** what sets T: a listing's term, an executor's due date, a fund's end, a court, or none */
+  clock: "listing" | "estate" | "fund" | "receiver" | "owner";
+  /** the posted opening ask */
+  A0: number;
+  /** a talk with the player on a side: append-only. A firm's talk: each side's standing offer only (§39; firmDeals.ts postStanding). */
+  offers: NegOffer[];
+  state: "open" | "psa" | "closed" | "sold-elsewhere" | "expired" | "walked";
+  /**
+   * PUBLIC: why a talk ended other than by sale or expiry: a firm's walk
+   * ("past-limit" at its horizon, "pursuit" when deals with more surplus took
+   * its places or its cash), or the seller's situation (the deed listed, an
+   * estate opened).
+   */
+  why?: "past-limit" | "pursuit" | "situation";
+  psa?: { price: number; deposit: number; signedM: number; closeByM: number; consentByM?: number };
+  /**
+   * PRIVATE: the seller's floor, walk-away and target, and a firm buyer's
+   * limit and horizon. Recomputed every month; kept only for the audit tests.
+   * negotiation.ts negView never shows it.
+   */
+  priv?: { F: number; L: number; G: number; W?: number; Tb?: number; rho?: number; /** a firm buyer's opening */ b0?: number };
+  /** a quiet firm-to-firm sale (via "quiet"): why the seller must sell, and its cause-ledger event, for the listing if the talk falls through (rivals.ts listForcedExit) */
+  exit?: { reason: Listing["reason"]; whyId?: number };
+}
+
 export interface Talks {
   bbl: string;
   sellerKind: SellerKind;
@@ -6036,13 +6493,23 @@ export function firmOverheadAnnual(costIdx: number, gav: number): number {
  * buys you time; the programmes in dev.ts buy you a grade. That is the whole
  * shape of the decision — the plan is the floor, the programme is the choice.
  *
- * [S≠: source disagrees — Fannie Mae Multifamily Selling & Servicing Guide,
- * Part III §105.01: minimum replacement reserve $250 per unit per year,
- * which is 0.125% of a $200,000 apartment, against 0.34% here. That is a
- * floor for apartments only; no all-class reserve rate as a share of value
- * was found.]
+ * SIZED TO WHAT OWNERS SPEND (2026-12-04). It was 0.34%, set to match what
+ * the old automatic plan cost, and on the town's standing stock that came to
+ * 3.0-3.4% of NOI (two seeds, opening). Building improvements on NCREIF
+ * properties run $0.91/sf a year, 12.0% of NOI, with leasing capital (TI and
+ * commissions) another 15.9% on top (He et al., "Economic Fundamentals,
+ * Capital Expenditures and Asset Dispositions", AEA 2018, NCREIF data); all
+ * capex runs 1.2-2.7% of market value by class (NMHC, "Explaining the Puzzle
+ * of High Apartment Returns", NCREIF 1987-2016). 1.2% of value a year puts the
+ * Fund plan on the opening stock at 12.0% (seed 12007) and 10.5% (550991) of
+ * NOI. Every tier's wear multiplier (specWearMult) scales this bill, so cheap
+ * plant was being under-charged in proportion — the main reason a Value box
+ * cost nothing to own (BUILD_CLASS_PLAN.md §10).
+ * [S~: the 12.0% includes discretionary renovation, so with the programmes
+ * on top this is the high end of honest; Fannie Mae's $250/unit/yr
+ * multifamily minimum (~0.125% of value) is a lender floor, not a spend.]
  */
-export const CAP_PLAN_RATE = 0.0034;
+export const CAP_PLAN_RATE = 0.012;
 
 /**
  * THE SERVICE LEVEL, and why it is a decision rather than a chore.
@@ -6255,23 +6722,9 @@ export interface PrivateBorrowQuote {
  * against the borrower's aggregate debt, so the record and the street table
  * cannot disagree. See engine/ledger.ts.
  */
-/** A firm's plan for the next few years (strategy.ts). */
-export interface Thesis {
-  kind: "accumulate" | "build" | "assemble" | "distress" | "harvest" | "deleverage" | "contrarian";
-  /** the class it is concentrating on (accumulate / build) */
-  cls?: string;
-  /** the district it is concentrating on, and its name for the card */
-  district?: string;
-  districtName?: string;
-  /** the block an assembler is buying toward */
-  block?: string;
-  fromM: number;
-  untilM: number;
-  /** why the last plan was replaced: "first", "ran its course", "not working", ... */
-  why: string;
-}
-
 export interface CityLoan {
+  /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
+  dflt?: true;
   bbl: string;
   lender: string;
   obligorId: string;
@@ -6304,6 +6757,15 @@ export interface CityLoan {
   /** The cause-ledger event of its most recent default (why.ts). */
   whyId?: number;
   /**
+   * THE DESK'S COVENANT FILE ON THIS LOAN, the player's `loan.sweep` and
+   * `cleanQs` (debt.ts tickLoan): tripped at a quarter-end test the row
+   * failed (on watch: its building short of its coupon, or living on an
+   * extension), lifted after two clean quarter-end tests. Read only by the
+   * borrower's lender file (rivalDebt.ts markPayments). Step 9.08a.
+   */
+  covTrip?: true;
+  cleanQs?: number;
+  /**
    * THE SHARE THE NAMED DESK HOLDS. A loan bigger than any desk in town can
    * carry is syndicated: the lead keeps what its capital and single-name room
    * allow and sells the rest to banks out of town, which take their share of
@@ -6314,6 +6776,8 @@ export interface CityLoan {
 
 /** A private owner's mortgage (streetLoans.ts). */
 export interface StreetLoan {
+  /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
+  dflt?: true;
   bbl: string;
   lender: string;
   /** The register's holder id, and the name the Banks page prints. */
@@ -6342,6 +6806,10 @@ export interface StreetLoan {
   whyId?: number;
   /** The share the named desk holds; the rest is participated out of town (see CityLoan.share). */
   share?: number;
+  /** The month its owner read the takeout in the maturity window (streetLoans.ts maturityReviews, step 8 8.13), once a term. */
+  leadM?: number;
+  /** The takeout gap that read found (balance less the most a desk with room would write), kept in the holder's reserve until the balloon. */
+  gap?: number;
 }
 
 export interface Workout {
@@ -6510,7 +6978,7 @@ export interface CapPrint {
   nb?: number;
   /** the trade's cause-ledger event */
   why?: number;
-  /** the seller was under compulsion: a fund at the end of its life, a merchant builder's exit, a non-core trim, an estate, a receiver, a book over its covenant (Listing.reason) */
+  /** the seller was under compulsion: a fund at the end of its life, a merchant builder's exit, a non-core trim, an estate, a receiver, a book over its covenant, a balloon it cannot refinance or pay (Listing.reason) */
   f?: 1;
   /** the location risk premium the market charged this building when it printed, points (value.ts locRiskPremium): the appraiser takes it out before the print enters the grid; absent on prints from before 2026-11-29 (read as none) */
   lp?: number;
@@ -6555,3 +7023,13 @@ export interface CapRead {
   /** the cause-ledger event for this read */
   why?: number;
 }
+
+/**
+ * One month's contests for new term loans in one segment (income, junior,
+ * land), by count and sums in points a year: how far under the best other
+ * desk's quote the winner was (`gapSum`, over `n - sole` contests with a
+ * rival quote), and what the winner charged over its own economic cost on
+ * that loan (`marginSum`: funding, the loan's loss, running cost, capital).
+ * `sole` counts loans only one desk would write.
+ */
+export interface LoanCompete { n: number; sole: number; gapSum: number; marginSum: number; }

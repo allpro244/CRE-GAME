@@ -94,52 +94,37 @@ for (let m = 0; m < 8; m++) g = tick(g);
   check(Math.abs(o1 - o2) < 1e-9, `...and ${other.lender}'s quote does not move (${o1.toFixed(2)}%)`);
 }
 
-// ---- a desk losing share sharpens; a desk winning too much widens ---------
+// ---- a desk asks its cost; the contest sets the margin, loan by loan ------
+// (BANKING_COMPETITION_PLAN.md steps 4 and 6). The desk-wide competitive
+// margin (`chase`) is gone: twelve months in which one desk wrote every loan
+// in town move nobody's sheet. On a loan, the winner is held to just under
+// the best other offer, never over its own ask and never under its own cost.
 {
   const s2 = clone(g);
   const live = s2.lenders.filter((l) => l.failedM === undefined);
-  const loser = live.find((l) => l.kind === "bank" && (l.usual0 ?? 0) > 0.03);
-  const winner = live.find((l) => l !== loser && (l.usual0 ?? 0) > 0.03);
-  // twelve months in which the winner wrote every new loan in town
+  const winner = live.find((l) => l.kind === "bank");
+  const before = Object.fromEntries(live.map((l) => [l.name, E.liveSpread(E.deskPricing(s2, l), "income")]));
   s2.loanTape = Array.from({ length: 12 }, (_, i) => ({ m: s2.month - 12 + i, by: { [winner.name]: 5_000_000 } }));
-  // The loser comes in with a margin over its own cost to give back (the
-  // pitch is a margin over economic cost since badb235d, never below it); the
-  // winner comes in with its capital at its target, so writing everything is
-  // filling its balance sheet (bc008300: a desk with idle capital keeps pitching).
-  loser.chase = 0.5; s2.econ.deskPx[loser.name] = E.deskPricing(s2, loser);
-  winner.chase = 0; winner.capital = Math.round(Math.max(0, winner.book) * E.targetCapital(winner.name));
-  const seeded = clone(s2);
-  const c0 = { lose: loser.chase ?? 0, win: winner.chase ?? 0 };
   for (let i = 0; i < 12; i++) E.priceDesks(s2);
-  // where each pitches against the other desks: its price over its sheet less theirs
-  const pitch = (q) => q.dFund + (q.dEl.income ?? 0) + q.chase;
-  const vsRivals = (l) => {
-    const o = live.filter((x) => x !== l);
-    return pitch(s2.econ.deskPx[l.name]) - o.reduce((a, x) => a + pitch(s2.econ.deskPx[x.name]), 0) / o.length;
-  };
-  check(loser.chase < c0.lose - 0.05 && loser.chase >= 0,
-    `${loser.name}, behind its share, gives back its margin down to its own cost: ${c0.lose.toFixed(2)} -> ${loser.chase.toFixed(2)} pts (${vsRivals(loser).toFixed(2)} vs the others)`);
-  check(winner.chase > c0.win + 0.1,
-    `${winner.name}, writing everything with its capital full, prices over its cost: ${c0.win.toFixed(2)} -> ${winner.chase.toFixed(2)} pts (${vsRivals(winner) >= 0 ? "+" : ""}${vsRivals(winner).toFixed(2)} vs the others)`);
-  {
-    // the control: the same tape, but the winner has three times the capital
-    // its book needs. Capital earning nothing is what a lender competes to put
-    // out, so it keeps pitching instead of widening (bc008300).
-    const idle = clone(seeded);
-    const w2 = idle.lenders.find((x) => x.name === winner.name);
-    w2.capital = Math.round(3 * Math.max(0, w2.book) * E.targetCapital(w2.name));
-    for (let i = 0; i < 12; i++) E.priceDesks(idle);
-    check((w2.chase ?? 0) < 0.05,
-      `...the same desk with idle capital keeps pitching: ${c0.win.toFixed(2)} -> ${(w2.chase ?? 0).toFixed(2)} pts`);
-  }
-  check(E.liveSpread(s2.econ.deskPx[loser.name], "income") < E.liveSpread(seeded.econ.deskPx[loser.name], "income"),
-    `...and its quote comes down (${E.liveSpread(seeded.econ.deskPx[loser.name], "income").toFixed(2)} -> ${E.liveSpread(s2.econ.deskPx[loser.name], "income").toFixed(2)} over the index)`);
-  // the floor: no desk prices below its funding, its losses and its running
-  // cost. liveSpread clamps at costFloor, so the margin itself is checked too:
-  // it can fall to zero, never below (lenders.ts priceDesks)
-  for (let i = 0; i < 60; i++) E.priceDesks(s2);
-  const px = s2.econ.deskPx[loser.name];
-  check(loser.chase >= 0 && E.liveSpread(px, "income") >= E.costFloor(px, "income") - 1e-9, `the floor holds: ${E.liveSpread(px, "income").toFixed(2)} ≥ cost ${E.costFloor(px, "income").toFixed(2)}`);
+  const moved = live.filter((l) => Math.abs(E.liveSpread(s2.econ.deskPx[l.name], "income") - before[l.name]) > 1e-9).map((l) => l.name);
+  check(moved.length === 0, `a year of one desk writing everything moves no desk's ask (${moved.length ? moved.join(", ") : "none moved"})`);
+  check(Math.abs(winner.wonShare - 1) < 1e-9, `...and the bank's page reads who won it (${winner.name}: ${(winner.wonShare * 100).toFixed(0)}% of the tape)`);
+  // the contest on one loan
+  const prod = E.PRODUCTS.find((x) => x.lender === winner.name && !x.floating && x.minDSCR > 0);
+  const px = s2.econ.deskPx[winner.name];
+  const cost = E.economicCost(px, "income", E.loanEl(s2, prod, 0.6, "office"));
+  const idx = s2.econ.indexRate;
+  const won = { lender: winner.name, product: prod.id, ratePct: +(idx + cost + 1.5).toFixed(2) };
+  const rivalProd = E.PRODUCTS.find((x) => x.lender !== winner.name && !x.floating && x.minDSCR > 0);
+  const offer = (spr, extra = {}) => [{ lender: rivalProd.lender, product: rivalProd.id, ratePct: +(idx + spr).toFixed(2), principal: 6e6, ...extra }];
+  const mid = E.matchedRate(s2, won, offer(cost + 0.8), 6e6, 10e6, "office");
+  check(Math.abs(mid - (idx + cost + 0.79)) < 0.011, `a rival 0.70 under the winner's ask holds it a tick under the rival (${won.ratePct.toFixed(2)}% -> ${mid.toFixed(2)}%)`);
+  const deep = E.matchedRate(s2, won, offer(cost - 1), 6e6, 10e6, "office");
+  check(Math.abs(deep - (idx + cost)) < 0.011, `a rival under the winner's own cost holds it at its cost, not below (${deep.toFixed(2)}% vs cost ${(idx + cost).toFixed(2)}%)`);
+  check(E.matchedRate(s2, won, offer(cost + 3), 6e6, 10e6, "office") === won.ratePct, `a dearer rival never raises the winner over its own ask (${won.ratePct.toFixed(2)}%)`);
+  check(E.matchedRate(s2, won, offer(cost + 0.8, { room: 1e6 }), 6e6, 10e6, "office") === won.ratePct, `a rival with no room for the borrower is no offer (the winner keeps its ask)`);
+  check(E.matchedRate(s2, won, offer(cost + 0.8, { principal: 3e6 }), 6e6, 10e6, "office") === won.ratePct, `nor is a rival that writes half the loan`);
+  check(E.matchedRate(s2, won, [], 6e6, 10e6, "office") === won.ratePct, `a loan no other desk would write pays the winner's ask`);
 }
 
 // ---- borrowers take the best quote --------------------------------------
@@ -154,11 +139,27 @@ for (let m = 0; m < 8; m++) g = tick(g);
   // the best quote it QUALIFIES for: a desk without the capital or the
   // single-name room to carry the loan is not writing it, whatever it quotes
   const room = (q) => E.deskRoom(g, g.lenders.find((l) => l.name === q.lender), rival.id) >= amt;
-  const best = qs.find((q) => q.principal >= amt * 0.98 && room(q));
-  const pick = E.pickDesk(g, rival.id, amt, v, noi, { klass: "office", condition: "good" });
-  check(qs.length > 2 && best && pick.lender === best.lender && pick.ratePct <= best.ratePct + 1e-9,
+  // ...compared at what each desk charges THIS firm for THIS loan, not the
+  // sheet's coupon at the most it writes: a borrower taking less than a
+  // desk's most pays for the risk it takes (debt.ts streetRateAt) and its
+  // credit record comes off (relDiscountAt). Ranking by the sheet coupon made
+  // this check fail whenever a desk that is dearer at its maximum is cheaper
+  // at the firm's amount (seed 4242 month 8 after the margin fix, 2026-12-05:
+  // Ashford 5.91 at its most, 5.29 at the firm's $2M; Pelican 5.80).
+  const toFirm = (q) => {
+    const take = Math.min(amt, q.principal);
+    const r = take < q.principal * 0.995 ? Math.min(q.ratePct, E.streetRateAt(g, E.productById(q.product), take / v, "office")) : q.ratePct;
+    return Math.max(0.05, r - E.relDiscountAt(g, E.productById(q.product), rival.creditRec));
+  };
+  const best = qs.filter((q) => q.principal >= amt * 0.98 && room(q)).sort((a, b) => toFirm(a) - toFirm(b))[0];
+  const pick = E.pickDesk(g, rival.id, amt, v, noi, { klass: "office", condition: "good", credit: rival.creditRec });
+  // (the winner, or a desk tied with it at the same price to this firm; and
+  // its coupon is its own price or under it — held to the runner-up's,
+  // debt.ts matchedRate — never over)
+  const pickQ = qs.find((q) => q.lender === pick.lender && q.principal >= amt * 0.98 && room(q));
+  check(qs.length > 2 && best && pickQ && Math.abs(toFirm(pickQ) - toFirm(best)) < 1e-9 && pick.ratePct <= toFirm(best) + 1e-9,
     `a firm's mortgage goes to the cheapest desk with room to write it: ${pick.lender} at ${pick.ratePct.toFixed(2)}% `
-    + `(quotes: ${qs.slice(0, 5).map((q) => `${q.lender.split(" ")[0]} ${q.ratePct.toFixed(2)}${room(q) ? "" : " full"}`).join(", ")})`);
+    + `(to this firm: ${qs.slice(0, 5).map((q) => `${q.lender.split(" ")[0]} ${toFirm(q).toFixed(2)}${room(q) ? "" : " full"}`).join(", ")})`);
 
   // a private owner's balloon: refinanced at the best quote in town
   const s2 = clone(g);

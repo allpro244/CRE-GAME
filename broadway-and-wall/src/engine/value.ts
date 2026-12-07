@@ -8,7 +8,7 @@ export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
 import { blend, blendBy, commercialShare, uses, useSf } from "./mix";
-import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct } from "./market";
+import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct, PLAN_LEAD_M, BUILD_MONTHS } from "./market";
 import { gpInterestInFund } from "./fund";
 import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope } from "./proforma";
 import { productOf, PRODUCT_TYPES, PRODUCT_KEYS, layoutProduct, type ProductKey } from "./products";
@@ -199,6 +199,7 @@ import { physicalMaxFloors } from "./structure";
 import { purseOf, partnerShare } from "./vehicles";
 import { sponsorPosition } from "./waterfall";
 import { tableVersion } from "./tableVersion";
+import { schemeUpkeep, type Upkeep } from "./propmarket";
 
 /**
  * The plate a median NEW building in this city actually carries — measured at
@@ -830,9 +831,23 @@ export type ResidualScheme = {
    * The first time it was asked, the answer was that industrial was the high
    * bidder for nine lots in ten and office for none of them.
    */
-  all: { use: BuiltClass; psf: number }[];
+  all: { use: BuiltClass; psf: number; scheme?: UseScheme }[];
   /** When the best scheme is a product type (products.ts): which. The desk and the street build that. */
   product?: ProductKey;
+  /**
+   * THE SCHEME'S OWN WORKING, so a firm can price the same building on its own
+   * numbers (plans.ts buildPlan) without backing it out of the land price:
+   * its stabilised income before tax, $/yr; its exit yield (the market's cap
+   * with the product's spread and the owner's tax, %) and the tax alone, %;
+   * the income given up while it lets, $; the land rate's carry over the
+   * schedule, a share; the lot's place in the queue (queueFactor); the months
+   * to build; and what keeping it costs beyond the tax (propmarket.ts
+   * schemeUpkeep).
+   */
+  work?: {
+    stabNoi: number; exitYieldPct: number; taxPct: number; forgone: number; carry: number; queue: number; months: number;
+    upkeep?: Upkeep;
+  };
 };
 
 export function residualLandPsf(rec: ParcelRecord, econ: Econ, rentMult = 1): number {
@@ -907,10 +922,40 @@ function schemeAtRents(rec: ParcelRecord, econ: Econ, picks: ResidualPick[], ren
         psf, use: p.use, ...(p.product ? { product: p.product } : {}),
         valuePsf: value / pf.gsf, costPsf: pf.nonLandBasis / pf.gsf,
         usable: pf.gsf / rec.lotArea, floors: pf.floors, coverage: pf.coverage, all: [],
+        work: workOf(pf, landTotal / nowTotal),
       };
     }
   }
   return best;
+}
+
+/**
+ * EACH USE'S OWN BEST SCHEME ON THE LOT, KEPT BESIDE ITS BID (step 7 PR 7.08):
+ * the same working as the winner's (`work`), with its building, so a firm
+ * whose box is not the market's winning use can price the scheme it would
+ * build (plans.ts devScheme) instead of only the winner. Carried in the land
+ * memo; it changes no number the residual reports. The upkeep is read by the
+ * firm that asks (propmarket.ts schemeUpkeep on `built`).
+ */
+export type UseScheme = {
+  costPsf: number; usable: number; floors: number; coverage: number;
+  work: NonNullable<ResidualScheme["work"]>;
+  built: ParcelRecord;
+  product?: ProductKey;
+};
+function useSchemeOf(pf: NonNullable<ReturnType<typeof developmentProForma>>, rec: ParcelRecord, queue: number): UseScheme {
+  return {
+    costPsf: pf.nonLandBasis / pf.gsf, usable: pf.gsf / rec.lotArea, floors: pf.floors, coverage: pf.coverage,
+    work: workOf(pf, queue), built: pf.asBuilt,
+  };
+}
+
+/** A scheme's working (ResidualScheme.work), its upkeep read once it has won. */
+function workOf(pf: NonNullable<ReturnType<typeof developmentProForma>>, queue: number): NonNullable<ResidualScheme["work"]> {
+  return {
+    stabNoi: pf.stabNoi, exitYieldPct: pf.exitYieldPct, taxPct: pf.exitYieldPct - pf.exitCap,
+    forgone: pf.leaseUpForgone, carry: pf.landCarryRate, queue, months: pf.months,
+  };
 }
 
 /**
@@ -967,6 +1012,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
   if (!(far > 0)) return none;
 
   let best: ResidualScheme | null = null;
+  let bestBuilt: ParcelRecord | null = null;
   let opt: LandOption | null = null;
   // r is the RISK-FREE rate, not a developer's hurdle: the option is priced
   // risk-neutrally (McDonald & Siegel 1986), and the risk lives in sigma.
@@ -994,7 +1040,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       opt = { psf, intrinsicPsf: v - k, v, k, vStar: o.vStar, beta, sigma, delta, exercise: o.exercise, use, interimPsf };
     }
   };
-  const all: { use: BuiltClass; psf: number }[] = [];
+  const all: ResidualScheme["all"] = [];
   const picks: ResidualPick[] = [];
   const uw = ctx ? ctxUnderwriting(ctx, econ, rentMult) : underwritingEcon(econ, rentMult);
   const quote = ctx
@@ -1012,6 +1058,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
 
     let bestForUse = -Infinity;
     let pickForUse: ResidualPick | null = null;
+    let schemeForUse: UseScheme | undefined;
     for (const { floors, coverage } of choices) {
       // THE DESK'S OWN PRO FORMA, SOLVED FOR THE DIRT.
       //
@@ -1050,7 +1097,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const pf = developmentProForma(rec, econ, {
         use, floors, coverage, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: farUse, asIfVacant: true, rentMult, uw,
-        quote, custom,
+        quote, custom, leadM: PLAN_LEAD_M[use],
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
@@ -1062,7 +1109,8 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const psf = landTotal / rec.lotArea;
       if (psf > bestForUse) {
         bestForUse = psf;
-        pickForUse = { use, o: { use, floors, coverage, contract: "gmp", spec: 0.5, lean: true, envelopeFar: farUse, asIfVacant: true, custom } };
+        pickForUse = { use, o: { use, floors, coverage, contract: "gmp", spec: 0.5, lean: true, envelopeFar: farUse, asIfVacant: true, custom, leadM: PLAN_LEAD_M[use] } };
+        schemeForUse = nowTotal > 0 ? useSchemeOf(pf, rec, landTotal / nowTotal) : undefined;
       }
       if (!(landTotal > 0)) continue;
       if (!best || psf > best.psf) {
@@ -1074,10 +1122,12 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
           floors: pf.floors,
           coverage: pf.coverage,
           all,
+          work: workOf(pf, landTotal / nowTotal),
         };
+        bestBuilt = pf.asBuilt;
       }
     }
-    all.push({ use, psf: Number.isFinite(bestForUse) ? bestForUse : 0 });
+    all.push({ use, psf: Number.isFinite(bestForUse) ? bestForUse : 0, ...(schemeForUse ? { scheme: schemeForUse } : {}) });
     if (pickForUse) picks.push(pickForUse);
   }
   // AND THE PRODUCTS A BIG LOT CAN CARRY (products.ts). Off a downtown street
@@ -1096,13 +1146,13 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const draw = p.tradeRadiusM && p.anchors.length ? rec.tradeDraw?.[p.tradeRadiusM] : undefined;
       const pf = developmentProForma(rec, econ, {
         use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
-        envelopeFar: far, asIfVacant: true, rentMult, uw, quote,
+        envelopeFar: far, asIfVacant: true, rentMult, uw, quote, leadM: PLAN_LEAD_M[p.use],
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       });
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       picks.push({ use: p.use, product: key, o: {
         use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
-        envelopeFar: far, asIfVacant: true,
+        envelopeFar: far, asIfVacant: true, leadM: PLAN_LEAD_M[p.use],
         custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
       } });
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
@@ -1111,18 +1161,22 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       const landTotal = nowTotal > 0 ? nowTotal * queueFactor(econ, p.use, nowTotal / rec.lotArea) : nowTotal;
       const psf = landTotal / rec.lotArea;
       const row = all.find((x) => x.use === p.use);
-      if (row && psf > row.psf) row.psf = psf;
+      if (row && psf > row.psf) { row.psf = psf; row.scheme = nowTotal > 0 ? { ...useSchemeOf(pf, rec, landTotal / nowTotal), product: key } : undefined; }
       if (!(landTotal > 0)) continue;
       if (!best || psf > best.psf) {
         best = {
           psf, use: p.use, product: key,
           valuePsf: value / pf.gsf, costPsf: pf.nonLandBasis / pf.gsf,
           usable: pf.gsf / rec.lotArea, floors: 1, coverage: pf.coverage, all,
+          work: workOf(pf, landTotal / nowTotal),
         };
+        bestBuilt = pf.asBuilt;
       }
     }
   }
   const b = best as ResidualScheme | null;
+  const built = bestBuilt as ParcelRecord | null;
+  if (b?.work && built) b.work.upkeep = schemeUpkeep(econ, built, b.work.stabNoi, econ.m ?? 0);
   return { best: b && { ...b, all }, opt, picks };
 }
 /** The smallest site any product comes on: a pad's half-acre outparcel, less the 20% layoutProduct allows. */
@@ -1579,7 +1633,10 @@ export function devPencils(
   // (`leaseUp` false): charged there, opening rents rose 6-52% (seeds
   // 11/22/33: office +33/+9/+6%, sheds +52/+11/+31%) to pay for it.
   const ownSf = rentableFromSpec(45_000, 3);
-  const fwd = forwardVacancy(e, k, ownSf);
+  // TO ITS DELIVERY DATE (step 7 PR 7.07): the lead to the start plus this
+  // three-storey scheme's own build on the class schedule (proforma.ts: the
+  // slow end of BUILD_MONTHS reached at twenty-one storeys).
+  const fwd = forwardVacancy(e, k, ownSf, PLAN_LEAD_M[k] + Math.round(BUILD_MONTHS[k][0] + (BUILD_MONTHS[k][1] - BUILD_MONTHS[k][0]) * (3 - 1) / 20));
   const occ = 1 - stabilisedVacancy(e, k, fwd);
   // the P90 site's opex, not the mean's — same station as its rent
   const opex = opexPsf(k, e, false) * Math.pow(locMult, OPEX_LOC_ELASTICITY);
@@ -1774,6 +1831,9 @@ const LAND_DICTS = [
   "occupied", "absorb12", "turnMeas", "pool", "darkSf",
   // the land option's sigma (market.ts measurePropertyVol), re-measured yearly
   "landSigma",
+  // the plans on file and the share of them that start (dev.ts syncFiledPlans,
+  // monthly; step 7 PR 7.06): forwardVacancy counts them
+  "filed", "planRho",
 ] as const;
 const LAND_SCALARS = [
   "locIdxMean", "landIdx", "cpi", "infillShare", "costIdx", "indexRate",
@@ -1789,6 +1849,8 @@ const LAND_SCALARS = [
   // the property-tax rate the council set (citygov.ts), and its policy stamp
   // (abatements reach the residual through the pro forma)
   "taxMult", "govStamp",
+  // the plans on file by lot (dev.ts syncFiledPlans bumps it when `filedAt` is rewritten)
+  "filedStamp",
 ] as const;
 const LAND_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const LAND_MKT_LEN = LAND_SCALARS.length + LAND_DICTS.length * (1 + LAND_CLASSES.length);
@@ -1853,48 +1915,53 @@ function landMarketSame(econ: Econ, s: unknown[]): boolean {
     && is(s[17], e.priceLevel)
     && is(s[18], e.growthStamp)
     && is(s[19], e.taxMult)
-    && is(s[20], e.govStamp))) return false;
+    && is(s[20], e.govStamp)
+    && is(s[21], e.filedStamp))) return false;
   let d: Record<string, unknown> | undefined | null;
   d = e.locIdxMeanBy;
-  if (s[21] !== (d ? 1 : 0) || !(is(s[22], d?.office) && is(s[23], d?.retail) && is(s[24], d?.multifamily) && is(s[25], d?.industrial))) return false;
+  if (s[22] !== (d ? 1 : 0) || !(is(s[23], d?.office) && is(s[24], d?.retail) && is(s[25], d?.multifamily) && is(s[26], d?.industrial))) return false;
   d = e.cityVac;
-  if (s[26] !== (d ? 1 : 0) || !(is(s[27], d?.office) && is(s[28], d?.retail) && is(s[29], d?.multifamily) && is(s[30], d?.industrial))) return false;
+  if (s[27] !== (d ? 1 : 0) || !(is(s[28], d?.office) && is(s[29], d?.retail) && is(s[30], d?.multifamily) && is(s[31], d?.industrial))) return false;
   d = e.structTight;
-  if (s[31] !== (d ? 1 : 0) || !(is(s[32], d?.office) && is(s[33], d?.retail) && is(s[34], d?.multifamily) && is(s[35], d?.industrial))) return false;
+  if (s[32] !== (d ? 1 : 0) || !(is(s[33], d?.office) && is(s[34], d?.retail) && is(s[35], d?.multifamily) && is(s[36], d?.industrial))) return false;
   d = e.sublet;
-  if (s[36] !== (d ? 1 : 0) || !(is(s[37], d?.office) && is(s[38], d?.retail) && is(s[39], d?.multifamily) && is(s[40], d?.industrial))) return false;
+  if (s[37] !== (d ? 1 : 0) || !(is(s[38], d?.office) && is(s[39], d?.retail) && is(s[40], d?.multifamily) && is(s[41], d?.industrial))) return false;
   d = e.stock;
-  if (s[41] !== (d ? 1 : 0) || !(is(s[42], d?.office) && is(s[43], d?.retail) && is(s[44], d?.multifamily) && is(s[45], d?.industrial))) return false;
+  if (s[42] !== (d ? 1 : 0) || !(is(s[43], d?.office) && is(s[44], d?.retail) && is(s[45], d?.multifamily) && is(s[46], d?.industrial))) return false;
   d = e.pipeline;
-  if (s[46] !== (d ? 1 : 0) || !(is(s[47], d?.office) && is(s[48], d?.retail) && is(s[49], d?.multifamily) && is(s[50], d?.industrial))) return false;
+  if (s[47] !== (d ? 1 : 0) || !(is(s[48], d?.office) && is(s[49], d?.retail) && is(s[50], d?.multifamily) && is(s[51], d?.industrial))) return false;
   d = e.classDrvTrend;
-  if (s[51] !== (d ? 1 : 0) || !(is(s[52], d?.office) && is(s[53], d?.retail) && is(s[54], d?.multifamily) && is(s[55], d?.industrial))) return false;
+  if (s[52] !== (d ? 1 : 0) || !(is(s[53], d?.office) && is(s[54], d?.retail) && is(s[55], d?.multifamily) && is(s[56], d?.industrial))) return false;
   d = e.landQueue;
-  if (s[56] !== (d ? 1 : 0) || !(is(s[57], d?.office) && is(s[58], d?.retail) && is(s[59], d?.multifamily) && is(s[60], d?.industrial))) return false;
+  if (s[57] !== (d ? 1 : 0) || !(is(s[58], d?.office) && is(s[59], d?.retail) && is(s[60], d?.multifamily) && is(s[61], d?.industrial))) return false;
   d = e.rentIdx;
-  if (s[61] !== (d ? 1 : 0) || !(is(s[62], d?.office) && is(s[63], d?.retail) && is(s[64], d?.multifamily) && is(s[65], d?.industrial))) return false;
+  if (s[62] !== (d ? 1 : 0) || !(is(s[63], d?.office) && is(s[64], d?.retail) && is(s[65], d?.multifamily) && is(s[66], d?.industrial))) return false;
   d = e.effRentIdx;
-  if (s[66] !== (d ? 1 : 0) || !(is(s[67], d?.office) && is(s[68], d?.retail) && is(s[69], d?.multifamily) && is(s[70], d?.industrial))) return false;
+  if (s[67] !== (d ? 1 : 0) || !(is(s[68], d?.office) && is(s[69], d?.retail) && is(s[70], d?.multifamily) && is(s[71], d?.industrial))) return false;
   d = e.rentExp;
-  if (s[71] !== (d ? 1 : 0) || !(is(s[72], d?.office) && is(s[73], d?.retail) && is(s[74], d?.multifamily) && is(s[75], d?.industrial))) return false;
+  if (s[72] !== (d ? 1 : 0) || !(is(s[73], d?.office) && is(s[74], d?.retail) && is(s[75], d?.multifamily) && is(s[76], d?.industrial))) return false;
   d = e.capRate;
-  if (s[76] !== (d ? 1 : 0) || !(is(s[77], d?.office) && is(s[78], d?.retail) && is(s[79], d?.multifamily) && is(s[80], d?.industrial))) return false;
+  if (s[77] !== (d ? 1 : 0) || !(is(s[78], d?.office) && is(s[79], d?.retail) && is(s[80], d?.multifamily) && is(s[81], d?.industrial))) return false;
   d = e.capFit;
-  if (s[81] !== (d ? 1 : 0) || !(is(s[82], d?.office) && is(s[83], d?.retail) && is(s[84], d?.multifamily) && is(s[85], d?.industrial))) return false;
+  if (s[82] !== (d ? 1 : 0) || !(is(s[83], d?.office) && is(s[84], d?.retail) && is(s[85], d?.multifamily) && is(s[86], d?.industrial))) return false;
   d = e.locRisk;
-  if (s[86] !== (d ? 1 : 0) || !(is(s[87], d?.office) && is(s[88], d?.retail) && is(s[89], d?.multifamily) && is(s[90], d?.industrial))) return false;
+  if (s[87] !== (d ? 1 : 0) || !(is(s[88], d?.office) && is(s[89], d?.retail) && is(s[90], d?.multifamily) && is(s[91], d?.industrial))) return false;
   d = e.occupied;
-  if (s[91] !== (d ? 1 : 0) || !(is(s[92], d?.office) && is(s[93], d?.retail) && is(s[94], d?.multifamily) && is(s[95], d?.industrial))) return false;
+  if (s[92] !== (d ? 1 : 0) || !(is(s[93], d?.office) && is(s[94], d?.retail) && is(s[95], d?.multifamily) && is(s[96], d?.industrial))) return false;
   d = e.absorb12;
-  if (s[96] !== (d ? 1 : 0) || !(is(s[97], d?.office) && is(s[98], d?.retail) && is(s[99], d?.multifamily) && is(s[100], d?.industrial))) return false;
+  if (s[97] !== (d ? 1 : 0) || !(is(s[98], d?.office) && is(s[99], d?.retail) && is(s[100], d?.multifamily) && is(s[101], d?.industrial))) return false;
   d = e.turnMeas;
-  if (s[101] !== (d ? 1 : 0) || !(is(s[102], d?.office) && is(s[103], d?.retail) && is(s[104], d?.multifamily) && is(s[105], d?.industrial))) return false;
+  if (s[102] !== (d ? 1 : 0) || !(is(s[103], d?.office) && is(s[104], d?.retail) && is(s[105], d?.multifamily) && is(s[106], d?.industrial))) return false;
   d = e.pool;
-  if (s[106] !== (d ? 1 : 0) || !(is(s[107], d?.office) && is(s[108], d?.retail) && is(s[109], d?.multifamily) && is(s[110], d?.industrial))) return false;
+  if (s[107] !== (d ? 1 : 0) || !(is(s[108], d?.office) && is(s[109], d?.retail) && is(s[110], d?.multifamily) && is(s[111], d?.industrial))) return false;
   d = e.darkSf;
-  if (s[111] !== (d ? 1 : 0) || !(is(s[112], d?.office) && is(s[113], d?.retail) && is(s[114], d?.multifamily) && is(s[115], d?.industrial))) return false;
+  if (s[112] !== (d ? 1 : 0) || !(is(s[113], d?.office) && is(s[114], d?.retail) && is(s[115], d?.multifamily) && is(s[116], d?.industrial))) return false;
   d = e.landSigma;
-  if (s[116] !== (d ? 1 : 0) || !(is(s[117], d?.office) && is(s[118], d?.retail) && is(s[119], d?.multifamily) && is(s[120], d?.industrial))) return false;
+  if (s[117] !== (d ? 1 : 0) || !(is(s[118], d?.office) && is(s[119], d?.retail) && is(s[120], d?.multifamily) && is(s[121], d?.industrial))) return false;
+  d = e.filed;
+  if (s[122] !== (d ? 1 : 0) || !(is(s[123], d?.office) && is(s[124], d?.retail) && is(s[125], d?.multifamily) && is(s[126], d?.industrial))) return false;
+  d = e.planRho;
+  if (s[127] !== (d ? 1 : 0) || !(is(s[128], d?.office) && is(s[129], d?.retail) && is(s[130], d?.multifamily) && is(s[131], d?.industrial))) return false;
   return true;
 }
 const LAND_FAST: boolean = (() => {
@@ -2230,9 +2297,29 @@ export const CONDITION_RENT_MULT: Record<Condition, number> = {
  * measured with `pnpm spec-arms`, every dollar of spec then bought 44¢ of
  * value and the cheapest building was always the right one.)
  */
-export function specRentMult(spec = 0.5): number {
-  return 1 + 0.30 * (spec - 0.5);
+export function specRentMult(spec = 0.5, use?: BuiltClass): number {
+  return 1 + (use ? SPEC_RENT_SLOPE[use] : 0.30) * (spec - 0.5);
 }
+/**
+ * ...AND IT IS NOT THE SAME IN EVERY CLASS (2026-12-05). One slope served
+ * all four, so a Trophy (spec 0.95) let for 13.5% over a Standard (0.5) at
+ * the same address whatever it was. The slope is now the class's own, set
+ * so Trophy over Standard at one address matches the class's
+ * location-controlled spread (Trophy over Standard = 0.45 x slope):
+ *  - office 0.44 (+20%): trophy runs 25-40% over Class A in the broker
+ *    surveys (Newmark; Colliers Q2 2024: Sacramento A+ +35%, Manhattan
+ *    post-2000 +33%), much of it address and height; Colliers' Chicago
+ *    trophy high floors run $6-10 over average Class A (13-22%) — about a
+ *    fifth is the building's [S~];
+ *  - flats 0.40 (+18%): Class A over B 28% nationally (RealPage 2024), a
+ *    median 13-22% inside one submarket by supply (RealPage Q3 2024) [S~];
+ *  - industrial 0.27 (+12%): Class A over B 10-15% (RENX 2025 GTA by clear
+ *    height, ~13%; GlobeSt 2018 10%); clear height 32'+ over 24' 15-25% [S~];
+ *  - retail 0.30 (+13.5%), the old slope: a shop's rent is its trading area
+ *    and its draw, and no source holding the trading area fixed was found
+ *    [K: unchanged pending a source].
+ */
+export const SPEC_RENT_SLOPE: Record<BuiltClass, number> = { office: 0.44, multifamily: 0.40, industrial: 0.27, retail: 0.30 };
 
 /**
  * THE FOUR WAYS TO BUILD. The spec number stays 0..1 underneath — saves,
@@ -2352,9 +2439,16 @@ export function overallScore(rec: ParcelRecord, econ: Econ, use?: BuiltClass, co
   const b = ctx && rec.class !== "land" && rec.bldgArea
     ? buildingScoreOf(rec, condIdx, ctx)
     : 50;
-  const dem = cls === "retail" ? retailDemandOf(rec) : rec.demandScore;
-  return Math.max(1, Math.min(100, w * Math.max(0, Math.min(100, dem ?? 50)) + (1 - w) * b));
+  return Math.max(1, Math.min(100, w * locScoreOf(rec, cls) + (1 - w) * b));
 }
+/** The address half of `overallScore`, 0-100: the lot's demand score (a shop's on its walk-in draw). */
+export function locScoreOf(rec: ParcelRecord, use?: BuiltClass): number {
+  const cls = (use ?? rec.class) as BuiltClass;
+  const dem = cls === "retail" ? retailDemandOf(rec) : rec.demandScore;
+  return Math.max(0, Math.min(100, dem ?? 50));
+}
+/** The location band a lot's address sits in (bands.ts `locBands`). */
+export const locBandOf = (rec: ParcelRecord, use?: BuiltClass) => Math.max(0, Math.min(N_BANDS - 1, Math.floor(locScoreOf(rec, use) / 10)));
 /**
  * THE ONE NUMBER, AND WHAT IT IS MADE OF (2026-11-18) — for the listing card.
  * `score` is `overallScore` itself, the number tenants shop on; the parts are
@@ -2441,8 +2535,32 @@ export function scoreRentMult(econ: Econ, use: BuiltClass, score: number): numbe
   if (!bk) return 1;
   let a = 0, w = 0;
   const k = bandKernel(score);
-  for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (bk.stock[b] > 0 ? 1 : 0); a += x * bk.rent[b]; w += x; }
+  const r = bk.read ?? bk.rent;
+  for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (bk.stock[b] > 0 ? 1 : 0); a += x * r[b]; w += x; }
   return w > 0 ? a / w : 1;
+}
+
+/**
+ * THE MARKET'S SWING ON RENT AT AN ADDRESS, net of the quality bands' (bands.ts,
+ * 2026-12-05): kernel over the location bands with evidence; 1 absent any.
+ * The quality bands are keyed on `overallScore`, which is mostly the address,
+ * so on their own they took up whatever the location table mispriced, and a
+ * building built better moved up a band and paid for it in its neighbours'
+ * mispricing. The address's correction now lives here, and the quality
+ * bands read what is left: the price of the building.
+ */
+export function locSwingOf(econ: Econ, use: BuiltClass, loc: number): number {
+  const lb = econ.locBands?.[use];
+  if (!lb) return 1;
+  let a = 0, w = 0;
+  const k = bandKernel(loc);
+  const r = lb.read ?? lb.rent;
+  for (let b = 0; b < N_BANDS; b++) { const x = k[b] * (lb.w[b] > 0 ? 1 : 0); a += x * r[b]; w += x; }
+  return w > 0 ? a / w : 1;
+}
+/** Both market swings on a building's rent: its address's and its quality's. */
+export function swingOf(econ: Econ, rec: ParcelRecord, use: BuiltClass, score: number): number {
+  return locSwingOf(econ, use, locScoreOf(rec, use)) * scoreRentMult(econ, use, score);
 }
 
 export function buildingGrade(score: number): BuildingGrade {
@@ -2601,6 +2719,23 @@ export function condIdxOf(rec: ParcelRecord, month: number, condition?: Conditio
   return initialCondIdx(rec, month);
 }
 
+/**
+ * A STREET DEED'S CONDITION WHERE WORK SET ONE (step 8 8.20, s.deedCond): the
+ * index the work left (a holder's repositioning, or a firm's book's at its
+ * sale, step 6.19's r.cond), aged from then on the stock's own curve — the
+ * same fall initialCondIdx reads between those two months — under the
+ * plant's ceiling [D]. Null where nothing has been done to it on the record.
+ */
+export function streetCondIdx(s: { month: number; deedCond?: Record<string, { q: number; m: number }> }, rec: ParcelRecord): number | null {
+  const d = s.deedCond?.[rec.bbl];
+  if (!d) return null;
+  return clamp(d.q + initialCondIdx(rec, s.month) - initialCondIdx(rec, d.m), 0.2, condCeiling(rec, s.month));
+}
+/** The grade a street deed is in: its work's (streetCondIdx), else its age's. */
+export function streetCondition(s: { month: number; deedCond?: Record<string, { q: number; m: number }> }, rec: ParcelRecord): Condition {
+  const q = streetCondIdx(s, rec);
+  return q === null ? initialCondition(rec) : condGrade(q);
+}
 export function initialCondition(rec: ParcelRecord): Condition {
   if (rec.yearBuilt >= 2000) return "good";
   if (rec.yearBuilt >= 1965) return "standard";
@@ -2743,8 +2878,8 @@ export function marketRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condit
   // plateRentMult: an office or a shed cares enormously about a big regular
   // floor, a flat does not care at all.
   // ...and each at its own place on that market's quality scale (TENANT_TIERS_PLAN.md).
-  return blendBy(rec, (u) => marketLegRent(rec, econ, u, condIdx))
-    * (condIdx !== undefined ? condMultAt(condIdx) : condMult(condition)) * specRentMult(rec.buildSpec);
+  return blendBy(rec, (u) => marketLegRent(rec, econ, u, condIdx) * specRentMult(rec.buildSpec, u))
+    * (condIdx !== undefined ? condMultAt(condIdx) : condMult(condition));
 }
 
 /**
@@ -2761,7 +2896,7 @@ export function marketRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condit
  * yet in its rent; that is a known gap, not a number made up to close it.
  */
 function marketLegRent(rec: ParcelRecord, econ: Econ, u: BuiltClass, condIdx?: number): number {
-  const leg = (econ.effRentIdx?.[u] ?? econ.rentIdx[u] ?? 0) * plateRentMult(rec, u) * locationRentMult(rec, econ, u) * scoreRentMult(econ, u, overallScore(rec, econ, u, condIdx));
+  const leg = (econ.effRentIdx?.[u] ?? econ.rentIdx[u] ?? 0) * plateRentMult(rec, u) * locationRentMult(rec, econ, u) * swingOf(econ, rec, u, overallScore(rec, econ, u, condIdx));
   return leg;
 }
 
@@ -2770,7 +2905,7 @@ export function useRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition
   // EFFECTIVE, not asking: everything that prices a deal or values an asset
   // reads what deals actually sign at. The Economy page shows both lines.
   return marketLegRent(rec, econ, use, condIdx)
-    * (condIdx !== undefined ? condMultAt(condIdx) : condMult(condition)) * specRentMult(rec.buildSpec);
+    * (condIdx !== undefined ? condMultAt(condIdx) : condMult(condition)) * specRentMult(rec.buildSpec, use);
 }
 
 /**
@@ -2921,6 +3056,10 @@ export function townMaturity(s: { month: number }): number {
  * tick. A tick clones the state, so each month reads that month's skyline.
  */
 const CORNICE = new WeakMap<object, Map<string, number>>();
+/** Forget this state's skyline: a copy ticked in place reads the new month's (sim.ts freshMonthViews). */
+export function forgetSkyline(s: GameState): void {
+  CORNICE.delete(s);
+}
 export function corniceDatum(s: GameState, parcels: Record<string, ParcelRecord>, block: string): number {
   let memo = CORNICE.get(s);
   if (!memo) { memo = new Map(); CORNICE.set(s, memo); }
@@ -4326,7 +4465,17 @@ export function locRiskTable(e: Econ, k: BuiltClass): { prem: number[]; g: numbe
 export function locRiskPremium(e: Econ, rec: ParcelRecord, k: BuiltClass, condIdx?: number): { prem: number; g: number } {
   const t = e.locRisk?.[k];
   if (!t || rec.class === "land" || !(rec.bldgArea > 0)) return { prem: 0, g: 0 };
-  const b = Math.max(0, Math.min(N_BANDS - 1, Math.floor(overallScore(rec, e, k, condIdx) / 10)));
+  // READ AT THE ADDRESS (2026-12-05). The table is measured on the quality
+  // bands, which are mostly the address; reading it at the building's own
+  // score moved a building built better into the next band's record and
+  // charged it that band's swing — a Trophy office on a Standard one's lot
+  // was capped 0.3 points higher for its spec (BUILD_CLASS_PLAN.md §11).
+  // Location risk is the address's: it is read at the address with an
+  // ordinary building on it (`condIdx` no longer moves it).
+  // [K: 50, the middle of the building scale, as overallScore reads a lot with no building clock.]
+  void condIdx;
+  const w = SCORE_LOC_WEIGHT[k] ?? 0.5;
+  const b = Math.max(0, Math.min(N_BANDS - 1, Math.floor((w * locScoreOf(rec, k) + (1 - w) * 50) / 10)));
   return { prem: t.prem[b] ?? 0, g: t.g[b] ?? 0 };
 }
 
@@ -4608,11 +4757,50 @@ export function rawMarketAppraisal(s: GameState, rec: ParcelRecord, bbl: string,
  * market's own record; no constant]. It moves with the market both ways: over
  * 1 when buyers pay over the appraisal. Land is read off its own tape.
  */
-export function marketAdj(s: Pick<GameState, "apprCheck" | "month">, rec: Pick<ParcelRecord, "class" | "bldgArea">): number {
+export function marketAdj(s: Pick<GameState, "apprCheck" | "month" | "apprLag">, rec: Pick<ParcelRecord, "class" | "bldgArea">): number {
   if (rec.class === "land" || !(rec.bldgArea > 0)) return 1;
-  const xs = (s.apprCheck?.[rec.class as BuiltClass] ?? []).filter((x) => x.m > s.month - 12).map((x) => x.r).sort((a, b) => a - b);
+  const z = s.apprLag?.[rec.class as BuiltClass]?.z;
+  return z !== undefined && z > 0 ? z : salesEvidence(s, rec.class as BuiltClass);
+}
+/** The year's sales evidence for a class: the median of what the market paid over the raw appraisal, at least three (Fannie Mae B4-1.3-08); 1 with fewer. */
+function salesEvidence(s: Pick<GameState, "apprCheck" | "month">, k: BuiltClass): number {
+  const xs = (s.apprCheck?.[k] ?? []).filter((x) => x.m > s.month - 12).map((x) => x.r).sort((a, b) => a - b);
   if (xs.length < 3) return 1;
   return xs[Math.floor(xs.length / 2)];
+}
+
+/**
+ * THE APPRAISAL TRAILS THE SALES (owner, 2026-12-04: "the appraisal becomes a
+ * real appraisal"). An appraiser does not re-read the whole market every
+ * month: it updates last period's opinion by part of what the new sales say,
+ * V*_t = α V_t + (1 − α) V*_{t−1} (Quan & Quigley 1991; Geltner 1993, who
+ * puts the quarterly confidence factor of appraisal-based indices near 0.4;
+ * appraisal indices lag transaction indices by two to four quarters: Fisher,
+ * Geltner & Webb 1994) [S~]. Monthly, α = 1 − 0.6^(1/3) ≈ 0.157, a mean lag
+ * of (1 − α)/α ≈ 5.4 months, the survey lag beliefs.ts reads [D].
+ *
+ * Kept per class as the appraisal over the raw income figure, z: the raw
+ * figure moves with the class's market rent over its cap (the index
+ * i = rentIdx / capRate), so last month's appraisal carried to this month's
+ * raw figure is z·i_{t−1}/i_t, and this month's evidence (salesEvidence) gets
+ * weight α. In a market that moves fast the appraisal is stale both ways —
+ * over the sales in a fall, under them in a rise — which is what lenders, the
+ * assessor and the book marks read. No firm reads it as its own value (plans.ts
+ * ownRead). Once a month, before anyone deals (sim.ts). Mutates `s`.
+ */
+export const APPR_ALPHA_Q = 0.4;
+const APPR_ALPHA_M = 1 - Math.pow(1 - APPR_ALPHA_Q, 1 / 3);
+export function tickApprLag(s: GameState): void {
+  const e = s.econ;
+  for (const k of BUILT_CLASSES) {
+    const cap = e.capRate?.[k], rent = e.rentIdx?.[k];
+    if (!(cap !== undefined && cap > 0 && rent !== undefined && rent > 0)) continue;
+    const i = rent / cap;
+    const ev = salesEvidence(s, k);
+    const prev = s.apprLag?.[k];
+    const z = prev && prev.i > 0 && prev.z > 0 ? APPR_ALPHA_M * ev + (1 - APPR_ALPHA_M) * prev.z * prev.i / i : ev;
+    (s.apprLag ??= {})[k] = { z: +z.toFixed(5), i: +i.toPrecision(8) };
+  }
 }
 /** Record one round's evidence: what the market paid (or the best buyer would) over the raw appraisal. */
 export function noteApprCheck(s: GameState, rec: ParcelRecord, paid: number, raw: number): void {
@@ -4774,6 +4962,8 @@ export function worthTheCall(
 
 export function inPlace(
   rec: ParcelRecord, s: GameState, bbl: string, price: number,
+  /** the roll its owner holds (leasing.ts ownerDisclosure): an owner reads its own paper, listed or not */
+  ownPaper?: Disclosure | null,
 ): { noi: number; occ: number; disclosed: boolean; h: Holding | null } {
   const own = s.holdings?.[bbl];
   if (own) {
@@ -4792,7 +4982,7 @@ export function inPlace(
   if (rec.class === "land" || !rec.bldgArea) {
     return { noi: noiAfterTaxYr(rec, s.econ, "standard", price), occ: 0, disclosed: true, h: null };
   }
-  const d = disclosureFor(s, bbl);
+  const d = disclosureFor(s, bbl) ?? ownPaper ?? null;
   if (!d) {
     const cond = initialCondition(rec);
     return { noi: noiAfterTaxYr(rec, s.econ, cond, price), occ: occupancy(rec, s.econ), disclosed: false, h: null };
@@ -5990,6 +6180,22 @@ export function liveHoldingValue(
  * annual appraisal work [S: assessment dates are annual in every US state].
  * The street's buildings were re-valued every month for their tax bill alone.
  */
+/**
+ * THE ASSESSOR'S VALUE OF A BUILDING (2026-12-05): mass appraisal — the class
+ * model's market rent, vacancy and expenses at the condition its age shows,
+ * capitalised (assetValue: IAAO Standard on Mass Appraisal of Real Property
+ * 2017, the income approach on market rent) — brought to the sales by the
+ * appraisal's own trailing market-conditions factor (marketAdj: the year's
+ * sales, smoothed as appraisers smooth them). An assessor calibrates its model
+ * to the sales by ratio study, on sales of the year or two before the roll
+ * date [S: IAAO Standard on Ratio Studies 2013, §§ 3-4: the median ratio of
+ * assessments to sale prices is held to 0.90-1.10], so the roll lags the
+ * market and never sees the owner's leases. Built lots only.
+ */
+export function assessedValue(s: Pick<GameState, "econ" | "apprCheck" | "month" | "apprLag">, rec: ParcelRecord, cond?: Condition, condIdx?: number): number {
+  return assetValue(rec, s.econ, cond ?? initialCondition(rec), condIdx) * marketAdj(s, rec);
+}
+
 export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): void {
   const y = Math.floor(s.month / 12);
   for (const h of Object.values(s.holdings ?? {})) {
@@ -6002,7 +6208,7 @@ export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRec
   for (const bbl of Object.keys(s.econ.streetRolls ?? {})) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-    roll[bbl] = Math.round(assetValue(rec, s.econ, initialCondition(rec)));
+    roll[bbl] = Math.round(assessedValue(s, rec));
   }
   s.econ.assessRoll = roll;
 }

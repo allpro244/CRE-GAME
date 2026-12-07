@@ -2752,3 +2752,32 @@ html, body, #root { overflow-x: hidden; }
    Everything else is ink. A red that remains carries a word as well. */
 .tbl .warn, .warn { color: var(--warning); }
 .v-warn { color: var(--warning); font-weight: 600; }
+
+/* LOI CARD AS FIGURES (ui-revamp/UI_IMPROVEMENTS_PLAN.md §3) */
+.loi-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; margin: 8px 0 2px; }
+.loi-fig { display: flex; flex-direction: column; min-width: 0; padding: 4px 6px; border-radius: 6px; }
+.loi-fig-k { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.9px; color: var(--ink-dim); white-space: nowrap; }
+.loi-fig b { font-size: 15px; color: var(--ink); font-weight: 600; white-space: nowrap; }
+.loi-fig b.warn { color: var(--warning); }
+.loi-fig b.neg, .loi-fig em.neg { color: var(--danger); }
+.loi-fig em { font-style: normal; font-size: 10.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loi-fig-lead b { font-size: 18px; }
+.loi-bar { position: relative; display: block; height: 4px; margin-top: 3px; border-radius: 2px; background: rgba(146,110,40,0.15); }
+.loi-bar > i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--teal); }
+.loi-bar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--ink-dim); }
+.loi-best { background: rgba(47,122,114,0.10); }
+.loi-best b::after, .loi-best-key { color: var(--teal); }
+.loi-best b::after { content: " ●"; font-size: 9px; vertical-align: middle; }
+.loi-credit { font-size: 10px; padding: 0 5px; margin: 0 4px; }
+.loi-same { grid-column: 1 / -1; border: 1px dashed rgba(146,110,40,0.35); border-radius: 10px; padding: 8px; }
+.loi-same-h { font-size: 11px; color: var(--ink-dim); margin: 0 0 6px 2px; }
+.loi-same-row { display: grid; gap: 12px; }
+.loi-grid .loi-hero { font-size: 17px; margin: 2px 0; }
+.loi-grid .loi { padding-top: 10px; padding-bottom: 10px; }
+.loi-figs { gap: 2px 8px; margin: 6px 0 0; }
+.loi-fig { padding: 3px 6px; }
+.loi-fig b { font-size: 14px; }
+.loi-fig-lead b { font-size: 16px; }
+.loi-grid .loi .btn-row { margin-top: 6px; }
+.app .loi-grid .loi .btn-row .btn { padding: 3px 10px; min-height: 28px; font-size: 12.5px; }
+.loi-grid .loi .btn-row { flex-wrap: nowrap; gap: 6px; }

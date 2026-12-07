@@ -18,7 +18,7 @@ import { portfolioIndustries } from "@/engine/comps";
 import { INDUSTRY_LABEL } from "@/engine/market";
 import { usd, sf } from "@/ui/format";
 import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
-import { LoiCard, TrayClear } from "@/ui/panels/DealsPage";
+import { LoiGrid, TrayClear } from "@/ui/panels/DealsPage";
 import { useLabel, occRead, occLabel, occTitle, Big, ViewSwitch, useDeskView } from "@/ui/panels/shared";
 import Fold from "@/ui/Fold";
 import { Rollover } from "@/ui/rollups/Rollover";
@@ -340,12 +340,7 @@ function Letters({ desk, go }: { desk: LOI[]; go: (bbl: string) => void }) {
       {!desk.length ? <div className="dim lz-none">None</div> : (
         <>
           <TrayClear />
-          <div className="loi-grid">
-            {[...desk]
-              .sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
-                || (a.tourId ?? -a.id) - (b.tourId ?? -b.id) || a.id - b.id)
-              .map((loi) => <LoiCard key={loi.id} loi={loi} go={go} />)}
-          </div>
+          <LoiGrid lois={desk} go={go} />
         </>
       )}
     </>

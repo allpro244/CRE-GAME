@@ -5925,3 +5925,26 @@ export function rolloverReserve(s: GameState, rec: ParcelRecord, h: Holding, par
   return Math.round(reserve);
 }
 registerRolloverReader(rolloverReserve);
+
+/**
+ * WHAT A LETTER IS WORTH, AND WHAT IT LEAVES (ui-revamp/UI_IMPROVEMENTS_PLAN.md
+ * §3). Arithmetic on the letter's own terms and the holding's roll, no new
+ * model, so the Deals card and anything else read one answer:
+ * - `contract`: the rent the paper pays over its term, face rent stepping by
+ *   its bump each lease year (bumpOf), nothing in the free months;
+ * - `occAfter` / `waltAfter`: the building's lettable occupancy
+ *   (occupancyRead) and WALT (walt) with the letter signed. A renewal moves
+ *   its tenant's end date; an expansion adds feet to the tenant's lease and
+ *   ends with it (coterminous); a new letter adds a lease from this month.
+ */
+export function loiOutcome(rec: ParcelRecord, h: Holding, loi: LOI, month: number): { contract: number; occAfter: number; waltAfter: number } {
+  const bump = bumpOf(loi) / 100;
+  let contract = 0;
+  for (let m = Math.max(0, loi.freeM); m < loi.termM; m++) contract += (loi.rentPsf * Math.pow(1 + bump, Math.floor(m / 12)) / 12) * loi.sf;
+  const tenants = h.tenants.map((t) => ({ ...t }));
+  const own = loi.tenantIdx !== undefined ? tenants[loi.tenantIdx] : undefined;
+  if (loi.kind === "renewal" && own) own.endM = month + loi.termM;
+  else tenants.push({ ...(own ?? tenants[0] ?? {}), name: loi.name, sf: loi.sf, rentPsf: loi.rentPsf, use: loi.use ?? own?.use, endM: loi.kind === "expansion" && own ? own.endM : month + loi.termM } as Holding["tenants"][number]);
+  const h2: Holding = { ...h, tenants };
+  return { contract, occAfter: occupancyRead(rec, h2).lettableOcc, waltAfter: walt(h2, month) };
+}

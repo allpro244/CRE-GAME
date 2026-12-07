@@ -1,11 +1,13 @@
 import { FirmLink } from "@/ui/FirmLink";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { GameState, LOI } from "@/engine/types";
+import type { ParcelTable } from "@/data/types";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue } from "@/engine/value";
 import { APPROACH_LIFE_M } from "@/engine/sim";
-import { bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, deskHoldsPen, deskMonthNow, previewTray } from "@/engine/leasing";
+import { bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, deskHoldsPen, deskMonthNow, previewTray, loiOutcome } from "@/engine/leasing";
 import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
@@ -83,7 +85,59 @@ export function TrayClear() {
   );
 }
 
-export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (bbl: string) => void }) {
+/** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
+export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
+  const market = loiMarketPsf(game, parcels, loi);
+  const ne = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
+  const h = game.holdings[loi.bbl];
+  const rec = parcels[loi.bbl];
+  const out = h && rec ? loiOutcome(rec, h, loi, game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
+  return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCash(loi, exclusiveFeeRate(h)), ...out };
+}
+
+/**
+ * THE LETTERS, with TWO OFFERS FOR THE SAME SPACE side by side (§3b): a tour
+ * is one suite and only one of its letters can sign, so they share a row and
+ * the better figure in each is marked (more rent, worth and occupancy, less
+ * cost to sign), only where the letters differ.
+ */
+export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const sorted = [...lois].sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
+    || (a.tourId ?? -a.id) - (b.tourId ?? -b.id) || a.id - b.id);
+  const groups: LOI[][] = [];
+  for (const l of sorted) {
+    const g = l.tourId !== undefined ? groups.find((x) => x[0].tourId === l.tourId) : undefined;
+    if (g) g.push(l); else groups.push([l]);
+  }
+  return (
+    <div className="loi-grid">
+      {groups.map((g) => {
+        if (g.length === 1) return <LoiCard key={g[0].id} loi={g[0]} go={go} />;
+        const figs = g.map((l) => loiFigures(game, parcels, l));
+        const best = g.map(() => new Set<string>());
+        const keys: ["vsMkt" | "ne" | "contract" | "cost" | "occAfter", 1 | -1][] = [["vsMkt", 1], ["ne", 1], ["contract", 1], ["cost", -1], ["occAfter", 1]];
+        for (const [k, dir] of keys) {
+          const v = figs.map((f) => f[k]);
+          const top = dir > 0 ? Math.max(...v) : Math.min(...v);
+          const at = v.filter((x) => Math.abs(x - top) < 1e-6);
+          if (at.length === 1) best[v.findIndex((x) => Math.abs(x - top) < 1e-6)].add(k);
+        }
+        return (
+          <div key={"tour" + g[0].tourId} className="loi-same">
+            <div className="loi-same-h">{g.length} letters for the same space · only one can sign · <span className="loi-best-key">●</span> the better figure</div>
+            <div className="loi-same-row" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0, 1fr))` }}>
+              {g.map((l, i) => <LoiCard key={l.id} loi={l} go={go} best={best[i]} />)}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; go: (bbl: string) => void; best?: Set<string> }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const loiFocusId = useStore((s) => s.loiFocusId);
@@ -109,6 +163,7 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
   const theirNe = openingNe(loi);
   const bump = bumpOf(loi);
   const nowNe = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bump);
+  const F = useMemo(() => loiFigures(game, parcels, loi), [game, parcels, loi]);
   // WHO ELSE IS CHASING THIS SPACE. The entire point of a tour is that you can
   // only have one of them, so the card has to say so before you press Accept.
   const rivalsOnTour = loi.tourId === undefined ? 0
@@ -127,7 +182,7 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
       <button className="loi-addr" onClick={() => go(loi.bbl)}>{rec?.address ?? loi.bbl}</button>
       <LoiHero loi={loi} />
       <div className="loi-line">
-        <b>{loi.name}</b> <span className="mono">{CREDIT_LABEL[loi.credit]}</span> · {loi.sector}
+        <b>{loi.name}</b> <span className="chip loi-credit mono" title="Tenant credit">{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{loi.sector}</span>
         {loi.kind === "renewal" && <span className="chip chip-renewal">RENEWAL</span>}
         {loi.kind === "expansion" && <span className="chip chip-expansion">EXPANSION</span>}
         {loi.referred && <span className="chip" title="Referred by your desk · outside plan limits">REFERRED</span>}
@@ -139,13 +194,42 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
           Existing tenant · <Gloss term="coterminous">coterminous</Gloss> with current lease
         </div>
       )}
-      <div className="loi-line mono">
-        ${loi.rentPsf.toFixed(2)}/sf {recoveryOf(loi) === "nnn" ? "NNN" : recoveryOf(loi) === "base" ? "base-year" : "gross"} · {bump.toFixed(2)}%/yr
-        {loi.tiPsf > 0 ? ` · TI $${loi.tiPsf}` : " · no TI"}
-        {` · ${loi.freeM > 0 ? `${loi.freeM}\u00a0mo\u00a0free` : "no free rent"}`}
-      </div>
+      {/* THE CARD IS FIGURES (UI_IMPROVEMENTS_PLAN §3): what it pays against
+          the market, what it is worth, what it costs, what it leaves. Every
+          number is the engine's: netEffectivePsf, loiMarketPsf, loiOutcome,
+          loiSigningCash. The desk's sentence rides on the first figure's hover. */}
+      {(() => {
+        const read = loiRead(game, parcels, loi);
+        const mark = (k: string) => (best?.has(k) ? " loi-best" : "");
+        const vs = F.vsMkt;
+        return (
+          <div className="loi-figs">
+            <div className={"loi-fig loi-fig-lead" + mark("vsMkt")} title={read ? `${read} · ${leasingDeskName(game, loi.bbl)}` : `Net effective $${F.ne.toFixed(2)}/sf against the market's ~$${market.toFixed(2)}`}>
+              <span className="loi-fig-k">Rent vs market</span>
+              <b className={"mono" + (vs < -0.1 ? " warn" : "")}>{pctSigned(vs, 0)}</b>
+              <i className="loi-bar" aria-hidden><i style={{ left: "50%", width: `${Math.min(50, Math.abs(vs) * 250)}%`, transform: vs < 0 ? "translateX(-100%)" : undefined }} /></i>
+            </div>
+            <div className={"loi-fig" + mark("ne")} title={`Face $${loi.rentPsf.toFixed(2)}/sf ${recoveryOf(loi) === "nnn" ? "NNN" : recoveryOf(loi) === "base" ? "base-year" : "gross"} · ${bump.toFixed(2)}%/yr · ${loi.tiPsf > 0 ? `TI $${loi.tiPsf}/sf` : "no TI"} · ${loi.freeM > 0 ? `${loi.freeM} mo free` : "no free rent"}${!final && Math.abs(theirNe - nowNe) > 0.05 ? ` · opened $${theirNe.toFixed(2)}` : ""}`}>
+              <span className="loi-fig-k">Effective /sf</span><b className="mono">${F.ne.toFixed(2)}</b>
+            </div>
+            <div className={"loi-fig" + mark("contract")} title="Contract rent over the term: face rent stepping by its bump, nothing in the free months">
+              <span className="loi-fig-k">Worth over term</span><b className="mono">{usd(F.contract)}</b>
+            </div>
+            <div className={"loi-fig" + mark("cost")} title={`Fit-out and demising less the deposit, on the day · ${h?.broker ? "6% exclusive broker fee" : "broker commission"} deferred`}>
+              <span className="loi-fig-k">To sign</span><b className={"mono" + (short ? " neg" : "")}>{usd(cost)}</b>{short && <em className="neg">cash short</em>}
+            </div>
+            <div className={"loi-fig" + mark("occAfter")} title="Lettable occupancy and WALT of the building with this lease signed">
+              <span className="loi-fig-k">Building after</span><b className="mono">{Math.round(F.occAfter * 100)}% · {F.waltAfter.toFixed(1)}y</b>
+            </div>
+            <div className="loi-fig">
+              <span className="loi-fig-k">Answer by</span>
+              <b className={"mono" + (loi.expiresM - 1 - game.month <= 1 ? " neg" : "")}>{monthLabel(loi.expiresM - 1)}</b>
+            </div>
+          </div>
+        );
+      })()}
       {prevRent !== undefined && (
-        <div className="loi-line mono" style={{ color: (loi.openRentPsf ?? loi.rentPsf) >= prevRent ? "#3a7d46" : "#a8402e" }}>
+        <div className="loi-line mono dim">
           current ${prevRent.toFixed(2)} → offer ${(loi.openRentPsf ?? loi.rentPsf).toFixed(2)}
           {" "}({(loi.openRentPsf ?? loi.rentPsf) >= prevRent ? "+" : ""}{((((loi.openRentPsf ?? loi.rentPsf) / prevRent) - 1) * 100).toFixed(1)}%)
         </div>
@@ -166,24 +250,6 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
           {loi.counterBumpPct !== undefined ? ` · ${loi.counterBumpPct.toFixed(2)}%/yr` : ""}
         </div>
       )}
-      {/* NE on the card BEFORE you open Counter — otherwise Accept is a blind
-          click against a face rent the tenant is not even judging. */}
-      {/* The desk's read on the letter rides on the NE line's hover (UI
-          clean-up, 2026-11): numbers on the card, the sentence on demand. */}
-      {(() => {
-        const read = loiRead(game, parcels, loi);
-        return (
-          <div className={"loi-line mono" + (read ? " has-gloss" : "")}
-            title={read ? `${read} · ${leasingDeskName(game, loi.bbl)}` : undefined}>
-            NE ${nowNe.toFixed(2)}/sf
-            {" "}({pctSigned(nowNe / market - 1, 0)} vs market ~${market.toFixed(2)})
-            {!final && Math.abs(theirNe - nowNe) > 0.05 ? ` · opened $${theirNe.toFixed(2)}` : ""}
-          </div>
-        );
-      })()}
-      <div className="loi-line mono dim" title={`Net of deposit · ${h?.broker ? "6% exclusive broker fee" : "broker commission"} deferred`}>
-        to sign {usd(cost)} · expires {monthLabel(loi.expiresM - 1)}
-      </div>
       {countering && !final && !loi.countered && (
         <LoiCounterDraft
           loi={loi}
@@ -613,12 +679,7 @@ export function DealsPage() {
           {quiet ? " · referred" : ""}
         </div>
         <TrayClear />
-        <div className="loi-grid">
-          {[...desk]
-            .sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
-              || (a.tourId ?? -a.id) - (b.tourId ?? -b.id) || a.id - b.id)
-            .map((loi) => <LoiCard key={loi.id} loi={loi} go={go} />)}
-        </div>
+        <LoiGrid lois={desk} go={go} />
             </>
           );
         })()}

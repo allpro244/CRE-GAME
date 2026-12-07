@@ -2524,15 +2524,32 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
     for (const f of fs) {
       // Same-month cohorts at one rent are one lease line; tiny remnants fold in.
       if (f.roll.l) {
-        const byKey = new Map<string, { sf: number; rent: number; endM: number }>();
+        // (keyed on the end month, then the rent among that month's lines, in
+        // first-seen order: the same lines, sums and order as a string key
+        // `${endM}|${rent}` — two numbers print alike exactly when they are
+        // equal, NaN with NaN and -0 with 0 — without building a string per
+        // line; each line copied once and its feet rounded in place. Pure
+        // performance; changes no number.)
+        type Line = { sf: number; rent: number; endM: number };
+        const byEnd = new Map<number, Line[]>();
+        const out: Line[] = [];
         for (const x of f.roll.l) {
           if (!(x.sf > 0.5)) continue;
-          const key = `${x.endM}|${x.rent}`;
-          const y = byKey.get(key);
-          if (y) y.sf += x.sf; else byKey.set(key, { ...x });
+          const same = byEnd.get(x.endM);
+          let y: Line | undefined;
+          if (same) for (let i = 0; i < same.length; i++) {
+            const r = same[i].rent;
+            if (r === x.rent || (r !== r && x.rent !== x.rent)) { y = same[i]; break; }
+          }
+          if (y) { y.sf += x.sf; continue; }
+          y = { ...x };
+          out.push(y);
+          if (same) same.push(y); else byEnd.set(x.endM, [y]);
         }
-        f.roll.l = [...byKey.values()].map((x) => ({ ...x, sf: Math.round(x.sf) }));
-        f.roll.occ = f.roll.l.reduce((a, x) => a + x.sf, 0);
+        let occ = 0;
+        for (let i = 0; i < out.length; i++) { const y = out[i]; y.sf = Math.round(y.sf); occ += y.sf; }
+        f.roll.l = out;
+        f.roll.occ = occ;
       }
       f.roll.occ = Math.round(f.roll.occ);
       const vacant = f.cap - f.roll.occ > f.unit;

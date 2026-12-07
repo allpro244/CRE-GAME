@@ -1264,7 +1264,8 @@ export function ownReadOf(s: GameState, r: Rival, rec: ParcelRecord, bbl: string
     const q = condIdx ?? initialCondIdx(rec, s.month, c);
     ref = noiYr(rec, s.econ, c, true, q) / Math.max(0.01, ownCapRead(s, r, rec, rec.class as BuiltClass, q) + taxRate(s.econ) * taxBorneShare(rec));
   }
-  const v = ref > 0 ? dealView(s, rec, bbl, ref, cond, condIdx, false, false, own) : null;
+  // the view is read for its income only (ownRead): no desk is asked (dealView noLoan)
+  const v = ref > 0 ? dealView(s, rec, bbl, ref, cond, condIdx, false, false, own, true) : null;
   return Math.max(land, ownRead(s, r, rec, v));
 }
 

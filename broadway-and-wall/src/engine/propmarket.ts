@@ -187,6 +187,8 @@ export interface DealView {
  * biggest cheque priced every stabilised building on hard money.
  */
 const BANK_DESKS = ["savings", "harbor"], BRIDGE_DESKS = ["cordage"];
+/** dealView's loan when it asks no desk (noLoan). */
+const NO_LOAN: { principal: number; ratePct: number; product?: string } = { principal: 0, ratePct: 0 };
 function streetLoan(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: number, price: number, noi: number, desks: string[]) {
   const stab = stabViewFor(rec, s.econ, cond, price, condIdx);
   return streetRefiProceeds(s, price, noi, 0.95, stab, desks);
@@ -259,6 +261,14 @@ export function dealView(
   stabilised = false,
   /** the roll its owner holds (leasing.ts ownerDisclosure): an owner reads its own paper where nothing is disclosed */
   own?: Disclosure | null,
+  /**
+   * A READ THAT NEVER LOOKS AT THE LOAN (perf, 2026-12-07): a party's own read
+   * of value (plans.ts ownRead) reads the income, the roll and the plant, never
+   * the desks' loan, so a view struck only for it asks no desk: debtA, debtCap
+   * and rd are 0 and there is no rdCurve. Never for a view a bid, a cheque or a
+   * plan reads.
+   */
+  noLoan = false,
 ): DealView | null {
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(pRef > 0)) return null;
   const e = s.econ;
@@ -306,8 +316,8 @@ export function dealView(
   // refinanced onto permanent paper later. `steps` sizes the bid on the bridge
   // sheet only.
   let desks = steps ? BRIDGE_DESKS : BANK_DESKS;
-  let q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks);
-  if (!(q1.principal > 0)) { desks = BRIDGE_DESKS; q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks); }
+  let q1 = noLoan ? NO_LOAN : streetLoan(s, rec, c, q, pRef, noiAT, desks);
+  if (!noLoan && !(q1.principal > 0)) { desks = BRIDGE_DESKS; q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks); }
   let debtA = 0, debtCap = 0;
   if (q1.principal > 0) {
     debtA = q1.principal / pRef;

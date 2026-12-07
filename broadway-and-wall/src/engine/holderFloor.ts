@@ -619,7 +619,8 @@ export function holderView(s: GameState, rec: ParcelRecord, bbl: string, holderI
   const deed = conveyedDeed(s, rec, bbl, false);
   if (!(deed.value > 0)) return null;
   const own = disclosureFor(s, bbl) ? null : ownerDisclosure(s, rec, bbl, undefined, undefined, deed.vessel);
-  const v0 = dealView(s, rec, bbl, deed.value, undefined, undefined, false, false, own);
+  // v0 is read for its income only (ownRead): no desk is asked (dealView noLoan)
+  const v0 = dealView(s, rec, bbl, deed.value, undefined, undefined, false, false, own, true);
   if (!v0) return null;
   const read = Math.max(landValue(rec, s.econ), ownRead(s, streetReader(holderId ? `holder:${holderId}` : "street"), rec, v0));
   const view = read > 0 ? dealView(s, rec, bbl, read, undefined, undefined, false, false, own) ?? v0 : v0;

@@ -2967,6 +2967,36 @@ export function marketRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condit
  * yet in its rent; that is a known gap, not a number made up to close it.
  */
 function marketLegRent(rec: ParcelRecord, econ: Econ, u: BuiltClass, condIdx?: number): number {
+  const lm = LEG_MEMO;
+  if (lm && lm.rec === rec && condIdx === undefined) {
+    for (let i = 0; i < lm.us.length; i++) if (lm.us[i] === u && lm.es[i] === econ) return lm.vs[i];
+    const v = marketLegRentOf(rec, econ, u, undefined);
+    lm.es.push(econ); lm.us.push(u); lm.vs.push(v);
+    return v;
+  }
+  return marketLegRentOf(rec, econ, u, condIdx);
+}
+/**
+ * ONE PRO FORMA'S RENT LEGS, READ ONCE (perf, 2026-12-07). A development pro
+ * forma reads its paper building's market rent leg by leg three times — the
+ * rent the lease-up and commissions are struck on, and the underwritten and
+ * the bank's NOI (devNoiTriple) — two of them on the same underwritten market.
+ * Nothing in a pro forma writes the building, the market or the underwriting,
+ * so while it runs (`legMemoOpen` on its own as-built record, which nothing
+ * outside it holds yet) a leg is worked out once per market object and use:
+ * the same number from the same code.
+ */
+export type LegMemo = { rec: ParcelRecord; es: Econ[]; us: BuiltClass[]; vs: number[] } | null;
+let LEG_MEMO: LegMemo = null;
+/** Open the leg memo on `rec`; returns the memo it replaces, for `legMemoClose`. */
+export function legMemoOpen(rec: ParcelRecord): LegMemo {
+  const outer = LEG_MEMO;
+  LEG_MEMO = { rec, es: [], us: [], vs: [] };
+  return outer;
+}
+export function legMemoClose(outer: LegMemo): void { LEG_MEMO = outer; }
+export function legMemoNow(): LegMemo { return LEG_MEMO; }
+function marketLegRentOf(rec: ParcelRecord, econ: Econ, u: BuiltClass, condIdx?: number): number {
   const leg = (econ.effRentIdx?.[u] ?? econ.rentIdx[u] ?? 0) * plateRentMult(rec, u) * locationRentMult(rec, econ, u) * swingOf(econ, rec, u, overallScore(rec, econ, u, condIdx));
   return leg;
 }

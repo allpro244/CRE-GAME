@@ -606,8 +606,9 @@ function TaxLever({ f, game, parcels }: P) {
 
 // ---------------------------------------------------------------- the bench
 
-export function Bench({ f, game, parcels, mode, lever, setLever, setLens }: P & {
+export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBench }: P & {
   mode: Exclude<BenchMode, "todo">; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; setLens: (l: Lens) => void;
+  onBench?: (mode: BenchMode, lever?: LeverKey) => void;
 }) {
   if (mode === "debt") return <DebtBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
   if (mode === "sale") return <SaleBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
@@ -704,7 +705,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens }: P & 
   const sc = mode === "building" && rec.bldgArea ? buildingScore(rec, h, game) : null;
   return (
     <div className="pf-bench">
-      {mode === "earn" && <IncomeStage f={f} game={game} />}
+      {mode === "earn" && <IncomeStage f={f} game={game} onRenew={onBench ? () => onBench("rent", "renew") : undefined} />}
       {renovating && <div className="pf-lever-text pf-bench-note">Renovating to {monthLabel(h.renovatingUntilM!)}. Leasing and operations resume when the crews leave.</div>}
       {rows}
       {rows.length === 0 && !renovating && <div className="pf-dim pf-quiet">Nothing to set here.</div>}

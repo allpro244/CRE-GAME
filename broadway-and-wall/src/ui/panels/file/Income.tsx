@@ -6,15 +6,17 @@
  * quarterly report (Holding.hist: [month, occ×1000, rent ×100, NOI/yr]); the
  * expiries are the roll's own leases, year by year, at their contract rent.
  */
+import { useState } from "react";
 import { START_YEAR, monthLabel, type GameState } from "@/engine/types";
 import { LineChart, BarChart } from "@/ui/Chart";
-import { usd } from "@/ui/format";
+import { usd, sf } from "@/ui/format";
 import type { FileRead } from "./read";
 import { OnStage } from "./Stage";
 
 const psf2 = (v: number) => `$${v.toFixed(2)}`;
 
-export function IncomeStage({ f, game }: { f: FileRead; game: GameState }) {
+export function IncomeStage({ f, game, onRenew }: { f: FileRead; game: GameState; onRenew?: () => void }) {
+  const [yr, setYr] = useState<number | null>(null);
   const m = f.memo;
   const hist = (f.h.hist ?? []).filter((r) => r[0] <= game.month);
   const fig = (k: string, v: string, sub?: string, bad?: boolean) => (
@@ -54,9 +56,39 @@ export function IncomeStage({ f, game }: { f: FileRead; game: GameState }) {
       </> : <div className="pf-lever-text pf-dim">The track record starts at the first quarter end after you bought it.</div>}
       {rollYr > 0 && <>
         <div className="pf-stage-sub">Rent a year coming up for renewal, by the year the lease ends{later > 0 ? ` (and ${usd(later)} after ${y0 + YEARS - 1})` : ""}</div>
-        <BarChart height={130} yFmt={(v) => usd(v)} groups={byYear.map((v, i) => ({ label: `${y0 + i}`, bars: [{ v, color: i < 2 ? "var(--gold)" : "var(--teal)" }] }))} />
+        <BarChart height={130} yFmt={(v) => usd(v)} picked={yr ?? undefined}
+          onPick={(i) => setYr(yr === i || byYear[i] <= 0 ? null : i)} pickTitle={(i) => byYear[i] > 0 ? `${y0 + i}: ${usd(byYear[i])} a year ends · click for the leases` : `${y0 + i}: nothing ends`}
+          groups={byYear.map((v, i) => ({ label: `${y0 + i}`, bars: [{ v, color: i < 2 ? "var(--gold)" : "var(--teal)" }] }))} />
+        {yr !== null && <Ending f={f} game={game} y={y0 + yr} onRenew={onRenew} />}
       </>}
       {f.flats && <div className="pf-lever-text pf-dim">Flats let for a year at a time and turn over monthly, so they are not in the expiry bars.</div>}
     </OnStage>
+  );
+}
+
+/** The leases a bar is made of: who, how much, when, and the door to talk renewals. */
+function Ending({ f, game, y, onRenew }: { f: FileRead; game: GameState; y: number; onRenew?: () => void }) {
+  const rows = f.tenants
+    .filter((t) => START_YEAR + Math.floor((game.month + t.monthsLeft) / 12) === y)
+    .sort((a, b) => b.rentYr - a.rentYr);
+  const ext = rows.filter((t) => t.extend).length;
+  return (
+    <div className="pf-ending">
+      <div className="pf-ending-h">Leases ending in {y} · {rows.length}</div>
+      <table className="pf-ending-t">
+        <tbody>
+          {rows.map((t) => (
+            <tr key={t.idx}>
+              <td>{t.t.name}</td>
+              <td className="num">{sf(Math.round(t.t.sf))}</td>
+              <td className="num">{usd(t.rentYr)}/yr</td>
+              <td className="num">{monthLabel(t.t.endM)}</td>
+              <td className="pf-dim">{t.extend ? "would extend" : ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {onRenew && <button type="button" className="pf-link" onClick={onRenew}>{ext ? `Early renewals · ${ext} would extend →` : "Rents and renewals →"}</button>}
+    </div>
   );
 }

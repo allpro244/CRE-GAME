@@ -382,7 +382,7 @@ function SecondLever({ f, game, parcels }: P) {
  * quarter by quarter off the building's own track record (Holding.hist NOI)
  * on today's payment, against the line it is tested at.
  */
-function DebtStage({ f, game, value, then, lever }: { f: P["f"]; game: P["game"]; value: number; then: Stack | null; lever: LeverKey | null }) {
+function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["game"]; value: number; then: Stack | null; lever: LeverKey | null; go: (k: LeverKey) => void }) {
   const { h } = f;
   const l = h.loan;
   const path = useMemo(() => {
@@ -405,7 +405,14 @@ function DebtStage({ f, game, value, then, lever }: { f: P["f"]; game: P["game"]
   const pace = ds > 0 ? hist.map((r) => r[3] / ds) : [];
   const cov = covenantRead(f, game);
   const d = f.debt;
-  const fig = (k: string, v: string, sub?: string, bad?: boolean) => (
+  // A FIGURE WITH A LEVER IS A DOOR (UI_IMPROVEMENTS_PLAN §6): a click opens
+  // the lever that moves it on the right; hover only lights it.
+  const fig = (k: string, v: string, sub?: string, bad?: boolean, door?: { to: LeverKey; verb: string }) => door ? (
+    <button key={k} type="button" className={"pf-stage-fig pf-stage-door" + (bad ? " bad" : "") + (lever === door.to ? " on" : "")}
+      title={`${door.verb} →`} onClick={(e) => { e.stopPropagation(); go(door.to); }}>
+      <span>{k}</span><b>{v}</b>{sub && <em>{sub}</em>}<i className="pf-door-verb">{door.verb} →</i>
+    </button>
+  ) : (
     <div key={k} className={"pf-stage-fig" + (bad ? " bad" : "")}><span>{k}</span><b>{v}</b>{sub && <em>{sub}</em>}</div>
   );
   const limitAmt = l && ltvTested(l) ? l.maxLTV * value : null;
@@ -420,12 +427,12 @@ function DebtStage({ f, game, value, then, lever }: { f: P["f"]; game: P["game"]
         {l ? <>
           {fig("Balance", usd(l.balance), `${l.ratePct.toFixed(2)}% ${floating(l) ? "floating" : "fixed"}`)}
           {fig("Debt service", `${usd(ds)}/yr`, game.month < l.ioUntilM ? `interest-only to ${monthLabel(l.ioUntilM)}` : "principal and interest")}
-          {fig("Loan to value", d.ltv !== null ? pc(d.ltv) : "—", ltvTested(l) ? `limit ${pc(l.maxLTV)}` : "tested at closing only", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV)}
-          {fig("Cover, last 12 months", d.dscr !== null ? x2(d.dscr) : "—", `needs ${x2(l.minDSCR)}`, d.dscr !== null && d.dscr < l.minDSCR)}
-          {fig("Balloon", monthLabel(l.maturityM), `${usd(path[path.length - 1] ?? l.balance)} due`, (d.monthsToMaturity ?? 99) <= 12)}
+          {fig("Loan to value", d.ltv !== null ? pc(d.ltv) : "—", ltvTested(l) ? `limit ${pc(l.maxLTV)}` : "tested at closing only", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV, { to: "paydown", verb: "Pay down" })}
+          {fig("Cover, last 12 months", d.dscr !== null ? x2(d.dscr) : "—", `needs ${x2(l.minDSCR)}`, d.dscr !== null && d.dscr < l.minDSCR, { to: "paydown", verb: "Pay down" })}
+          {fig("Balloon", monthLabel(l.maturityM), `${usd(path[path.length - 1] ?? l.balance)} due`, (d.monthsToMaturity ?? 99) <= 12, { to: "refi", verb: "Refinance" })}
         </> : <>
           {fig("Loan", "none", "the building is unencumbered")}
-          {fig("Lender's value", usd(value), "what a lender would lend against")}
+          {fig("Lender's value", usd(value), "what a lender would lend against", false, { to: "refi", verb: "Borrow" })}
         </>}
       </div>
       {cov && <div className={"pf-lever-text" + (cov.bad ? " pf-bad" : "")}>{cov.text}</div>}
@@ -474,7 +481,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   }
   return (
     <div className="pf-bench">
-      <DebtStage f={f} game={game} value={value} then={then} lever={lever} />
+      <DebtStage f={f} game={game} value={value} then={then} lever={lever} go={(k) => { if (lever !== k) toggle(k); }} />
       {value > 0 && <CapitalStack now={now} then={shown} />}
       {rows}
     </div>

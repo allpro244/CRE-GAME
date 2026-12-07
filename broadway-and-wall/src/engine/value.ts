@@ -872,14 +872,14 @@ export function residualSchemeLive(rec: ParcelRecord, econ: Econ, rentMult = 1):
   if (rentMult === 1) {
     const m = landMemoFor(rec, econ);
     if (m.now !== undefined && residualGateHolds(m.nowAt!, econ)) return m.now.best;
-    const core = residualCore(rec, econ, 1, LAND_CTX);
+    const core = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec));
     m.now = core; m.nowAt = residualGate(econ);
     return core.best;
   }
   // a holder's rents: the lot's schemes at today's rents, re-run at those rents (schemeAtRents)
   const m = landMemoFor(rec, econ);
   if (m.now === undefined || !residualGateHolds(m.nowAt!, econ)) {
-    m.now = residualCore(rec, econ, 1, LAND_CTX); m.nowAt = residualGate(econ);
+    m.now = residualCore(rec, econ, 1, LAND_CTX, schemeMemoFor(rec)); m.nowAt = residualGate(econ);
   }
   return inResidualScope(rec, econ, () => schemeAtRents(rec, econ, m.now!.picks ?? [], rentMult, LAND_CTX));
 }
@@ -965,12 +965,16 @@ function workOf(pf: NonNullable<ReturnType<typeof developmentProForma>>, queue: 
  * (`opt`, the best option over EVERY scheme: one that cannot pay today
  * still carries the right to wait for the day it can).
  */
-function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null): ResidualCore {
-  return inResidualScope(rec, econ, () => residualCoreOf(rec, econ, rentMult, ctx));
+function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null, schemes?: SchemeMemoEntry): ResidualCore {
+  return inResidualScope(rec, econ, () => residualCoreOf(rec, econ, rentMult, ctx, schemes));
 }
-function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null): ResidualCore {
+function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null, schemesIn?: SchemeMemoEntry): ResidualCore {
   const none: ResidualCore = { best: null, opt: null };
   if (!rec.lotArea) return none;
+  // the lot's pro formas, reused across the land queue's moves (SCHEME_MEMO):
+  // only for the lot's own record at today's rents, as the land memo is
+  const schemes = rentMult === 1 ? schemesIn : undefined;
+  let pfAt = 0;
   // The envelope you can actually reach, not the one the zoning text allows.
   // This is what siteQualityMult was reaching for and could not express as a
   // price multiplier: a narrow lot that cannot fit an efficient floor plate
@@ -1042,10 +1046,22 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
   };
   const all: ResidualScheme["all"] = [];
   const picks: ResidualPick[] = [];
-  const uw = ctx ? ctxUnderwriting(ctx, econ, rentMult) : underwritingEcon(econ, rentMult);
+  let uwLazy: Econ | undefined;
+  const uwOf = (): Econ => (uwLazy ??= ctx ? ctxUnderwriting(ctx, econ, rentMult) : underwritingEcon(econ, rentMult));
   const quote = ctx
     ? (mix: UseMix) => ctxQuote(ctx, econ, mix)
     : (mix: UseMix, preReserve: number) => marketConstructionQuote(econ, mix, preReserve);
+  // One pro forma, from the lot's scheme memo when it holds this very scheme (same use,
+  // height, coverage, envelope and product), else run and kept. Same calls, same order.
+  const proForma = (use: BuiltClass, floors: number, coverage: number, envelopeFar: number, product: string | undefined, costMult: number, run: (uw: Econ) => ReturnType<typeof developmentProForma>): ReturnType<typeof developmentProForma> => {
+    if (!schemes) return run(uwOf());
+    const i = pfAt++;
+    const hit = schemes.pfs[i];
+    if (hit && hit.use === use && Object.is(hit.floors, floors) && Object.is(hit.coverage, coverage) && Object.is(hit.far, envelopeFar) && hit.product === product && Object.is(hit.costMult, costMult)) return hit.pf;
+    const pf = run(uwOf());
+    schemes.pfs[i] = { use, floors, coverage, far: envelopeFar, product, costMult, pf };
+    return pf;
+  };
   for (const use of RESIDUAL_USES) {
     if (!zonePermits(rec.zoneDist, use, rec.demandScore, econ)) continue;
     const farUse = known
@@ -1094,11 +1110,11 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       // ran on into 20-25% vacancy, a quarter more office in five years.
       // A site's advantages are capitalised into what it sells for (Ricardo):
       // the same cost on both sides of the trade.
-      const pf = developmentProForma(rec, econ, {
+      const pf = proForma(use, floors, coverage, farUse, undefined, custom.costMult, (uw) => developmentProForma(rec, econ, {
         use, floors, coverage, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: farUse, asIfVacant: true, rentMult, uw,
         quote, custom, leadM: PLAN_LEAD_M[use],
-      });
+      }));
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       const value = pf.stabNoi / (pf.exitYieldPct / 100);
       // (the income the lease-up gives up is a cost of the scheme the land is priced on: proforma.ts leaseUpForgone)
@@ -1144,11 +1160,12 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       if (!zonePermits(rec.zoneDist, p.use, rec.demandScore, econ)) continue;
       if (!layoutProduct(p, rec.lotArea)) continue;
       const draw = p.tradeRadiusM && p.anchors.length ? rec.tradeDraw?.[p.tradeRadiusM] : undefined;
-      const pf = developmentProForma(rec, econ, {
+      const pcm = recCostMult(rec, p.use);
+      const pf = proForma(p.use, 1, 1, far, draw !== undefined ? `${key}|${draw}` : key, pcm, (uw) => developmentProForma(rec, econ, {
         use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: far, asIfVacant: true, rentMult, uw, quote, leadM: PLAN_LEAD_M[p.use],
-        custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: recCostMult(rec, p.use) },
-      });
+        custom: { product: { key, ...(draw !== undefined ? { draw } : {}) }, costMult: pcm },
+      }));
       if (!pf || !(pf.exitYieldPct > 0)) continue;
       picks.push({ use: p.use, product: key, o: {
         use: p.use, floors: 1, coverage: 1, contract: "gmp", spec: 0.5, lean: true,
@@ -1342,7 +1359,9 @@ export function refreshLandQueue(s: GameState, parcels: Record<string, ParcelRec
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || !(rec.lotArea > 0)) continue;
     { const p = landPsfNow(rec, e); if (p > 0) { mktSum += Math.log(p); mktN++; } }
-    const sch = residualScheme(rec, bare);
+    // (bare is the live market less its queue, which no pro forma reads: the lot's pro formas just run for landPsfNow serve it)
+    landMemoFor(rec, e);
+    const sch = rec.lotArea ? residualCore(rec, bare, 1, null, schemeMemoFor(rec)).best : null;
     if (!sch || !(sch.psf > 0)) continue;
     let sf = sch.usable * rec.lotArea;
     if (rec.class !== "land" && rec.bldgArea > 0) {
@@ -1749,6 +1768,30 @@ function residualGateHolds(g: ResidualGate, econ: Econ): boolean {
     && g.queuePrev === econ.landQueuePrev && Object.is(g.queueW, econ.landQueueW);
 }
 let LAND_MEMO = new Map<string, LandMemoEntry>();
+/**
+ * EACH LOT'S PRO FORMAS, KEPT WHILE ONLY THE LAND QUEUE MOVES (perf, 2026-12-07).
+ * The land memo is cleared whenever any field a land read depends on moves,
+ * and the land queue (`landQueue`, and the gate's `landQueuePrev`/`landQueueW`)
+ * is one of them: refreshLandQueue rewrites it every month, after its own panel
+ * has been priced. But the queue enters a residual only through `queueFactor`,
+ * applied to each scheme after its pro forma: no pro forma reads it. So the
+ * pro formas a residual ran (`residualCoreOf`, in its own order, each checked
+ * against its scheme) are kept here per lot and cleared with the land memo on
+ * every other move — the same numbers, without running them again.
+ */
+type SchemeMemoEntry = {
+  key: LandMemoEntry;
+  pfs: { use: BuiltClass; floors: number; coverage: number; far: number; product: string | undefined; costMult: number | undefined; pf: ReturnType<typeof developmentProForma> }[];
+};
+let SCHEME_MEMO = new Map<string, SchemeMemoEntry>();
+/** The scheme memo entry for this lot (call only right after syncLandMemos on the live econ). */
+function schemeMemoFor(rec: ParcelRecord): SchemeMemoEntry {
+  const hit = SCHEME_MEMO.get(rec.bbl);
+  if (hit && landLotMatches(hit.key, rec)) return hit;
+  const m: SchemeMemoEntry = { key: lotKey(rec), pfs: [] };
+  SCHEME_MEMO.set(rec.bbl, m);
+  return m;
+}
 /** The entry for this lot under the current market, made fresh if its lot fields have moved. */
 function landMemoFor(rec: ParcelRecord, econ: Econ): LandMemoEntry {
   syncLandMemos(econ);
@@ -1803,16 +1846,22 @@ let LAND_GATE: ResidualGate | null = null;
  * market. Each state keeps its own market snapshot, so a state handed back on
  * a market that has moved is cleared on its next read exactly as before.
  */
-export type LandMemoState = { memo: Map<string, LandMemoEntry>; mkt: unknown[] | null; ctx: LandCtx | null; gate: ResidualGate | null };
+export type LandMemoState = { memo: Map<string, LandMemoEntry>; mkt: unknown[] | null; ctx: LandCtx | null; gate: ResidualGate | null; schemes: Map<string, SchemeMemoEntry> };
 /** Install `next` (a fresh, empty memo when null) and return the one it replaces. */
 export function swapLandMemo(next: LandMemoState | null): LandMemoState {
-  const prev: LandMemoState = { memo: LAND_MEMO, mkt: LAND_MKT, ctx: LAND_CTX, gate: LAND_GATE };
+  const prev: LandMemoState = { memo: LAND_MEMO, mkt: LAND_MKT, ctx: LAND_CTX, gate: LAND_GATE, schemes: SCHEME_MEMO };
   LAND_MEMO = next?.memo ?? new Map(); LAND_MKT = next?.mkt ?? null; LAND_CTX = next?.ctx ?? null; LAND_GATE = next?.gate ?? null;
+  SCHEME_MEMO = next?.schemes ?? new Map();
   return prev;
 }
 function syncLandMemos(econ: Econ): void {
+  LAND_MKT_QUEUE_ONLY = false;
   const sameMarket = landMarketMatches(econ);
   if (!sameMarket || !LAND_GATE || !residualGateHolds(LAND_GATE, econ)) {
+    // only the queue (its curve, or the gate's glide) or the comps moved: the pro formas stand
+    const queueOnly = (sameMarket || LAND_MKT_QUEUE_ONLY) && !!LAND_GATE
+      && LAND_GATE.tierCtx === econ.tierCtx && LAND_GATE.bandStamp === econ.bandStamp;
+    if (!queueOnly) SCHEME_MEMO.clear();
     LAND_MEMO.clear(); LAND_CTX = null; LAND_GATE = residualGate(econ);
   }
   if (LAND_CTX?.econ !== econ) LAND_CTX = { econ, uw: new Map(), quotes: [] };
@@ -1860,26 +1909,39 @@ function landMarketMatches(econ: Econ): boolean {
   if (!LAND_MKT) { landMarketRead(econ, LAND_MKT = new Array(LAND_MKT_LEN), false); return false; }
   return landMarketRead(econ, LAND_MKT, true);
 }
+/**
+ * Set by landMarketRead: every field that moved is one no pro forma reads —
+ * the land queue (read only by `queueFactor`, on a scheme's result) and the
+ * comparable sales and the opening seed's weight (read only by `readLand`,
+ * beside the residual) — so the lots' pro formas (SCHEME_MEMO) stand.
+ */
+let LAND_MKT_QUEUE_ONLY = false;
+const LAND_QUEUE_AT = LAND_SCALARS.length + LAND_DICTS.indexOf("landQueue") * (1 + LAND_CLASSES.length);
+const LAND_COMPS_AT = LAND_SCALARS.indexOf("landComps"), LAND_SEEDW_AT = LAND_SCALARS.indexOf("landSeedW");
 /** Read the market into `snap`; true when it was `same` and every field matched what `snap` held. */
 function landMarketRead(econ: Econ, snap: unknown[], same: boolean): boolean {
   const e = econ as unknown as Record<string, unknown>;
   let i = 0;
+  // `qOnly`: compared, and every field that moved is one no pro forma reads (LAND_MKT_QUEUE_ONLY)
+  let qOnly = same;
   for (const k of LAND_SCALARS) {
     const v = e[k];
-    if (same && !Object.is(snap[i], v)) same = false;
+    if (!Object.is(snap[i], v)) { same = false; if (i !== LAND_COMPS_AT && i !== LAND_SEEDW_AT) qOnly = false; }
     snap[i++] = v;
   }
   for (const k of LAND_DICTS) {
     const d = e[k] as Record<string, unknown> | undefined | null;
     const present = d ? 1 : 0;
-    if (same && snap[i] !== present) same = false;
+    const q = i === LAND_QUEUE_AT;
+    if (snap[i] !== present) { same = false; if (!q) qOnly = false; }
     snap[i++] = present;
     for (const u of LAND_CLASSES) {
       const v = d?.[u];
-      if (same && !Object.is(snap[i], v)) same = false;
+      if (!Object.is(snap[i], v)) { same = false; if (!q) qOnly = false; }
       snap[i++] = v;
     }
   }
+  LAND_MKT_QUEUE_ONLY = qOnly;
   return same;
 }
 /**
@@ -2095,7 +2157,7 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
   // (`memo` is the lot's memo entry: the residual is run at most once a market.)
   let core: ResidualCore;
   if (memo && memo.now !== undefined && residualGateHolds(memo.nowAt!, econ)) core = memo.now;
-  else { core = residualCore(rec, econ, 1, ctx); if (memo) { memo.now = core; memo.nowAt = residualGate(econ); } }
+  else { core = residualCore(rec, econ, 1, ctx, memo ? schemeMemoFor(rec) : undefined); if (memo) { memo.now = core; memo.nowAt = residualGate(econ); } }
   const scheme = core.best;
   const option = core.opt;
   const builder = scheme?.psf ?? 0;
@@ -2508,16 +2570,25 @@ function bandW(score: number, b: number): number {
   const d = (score - bandCenter(b)) / 7;
   return Math.exp(-0.5 * d * d);
 }
-/** All ten `bandW(score, b)`, for the last score asked — the readers below ask the same score in runs. */
-const KERNEL = new Float64Array(N_BANDS);
-let KERNEL_AT: number = NaN;
-let KERNEL_SET = false;
+/**
+ * All ten `bandW(score, b)`, for the last few scores asked — the readers below
+ * ask the same scores in runs, and a rent read alternates two of them (the
+ * address's, `locSwingOf`, and the building's, `scoreRentMult`), which a single
+ * cell missed every time (perf, 2026-12-07; the same numbers). A returned
+ * kernel is valid until KERNEL_N more scores have been asked.
+ */
+const KERNEL_N = 4; // [M] cache slots: rent reads alternate between two scores, four covers both with room
+const KERNELS: Float64Array[] = Array.from({ length: KERNEL_N }, () => new Float64Array(N_BANDS));
+const KERNEL_AT: number[] = new Array(KERNEL_N).fill(NaN);
+const KERNEL_SET: boolean[] = new Array(KERNEL_N).fill(false);
+let KERNEL_NEXT = 0;
 function bandKernel(score: number): Float64Array {
-  if (!KERNEL_SET || !Object.is(KERNEL_AT, score)) {
-    for (let b = 0; b < N_BANDS; b++) KERNEL[b] = bandW(score, b);
-    KERNEL_AT = score; KERNEL_SET = true;
-  }
-  return KERNEL;
+  for (let i = 0; i < KERNEL_N; i++) if (KERNEL_SET[i] && Object.is(KERNEL_AT[i], score)) return KERNELS[i];
+  const i = KERNEL_NEXT; KERNEL_NEXT = (i + 1) % KERNEL_N;
+  const k = KERNELS[i];
+  for (let b = 0; b < N_BANDS; b++) k[b] = bandW(score, b);
+  KERNEL_AT[i] = score; KERNEL_SET[i] = true;
+  return k;
 }
 /** The street's vacancy around a score (kernel over the bands); absent bands, the street's or the city's. */
 export function scoreVacOf(econ: Econ, use: BuiltClass, score: number): number {
@@ -2896,6 +2967,36 @@ export function marketRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condit
  * yet in its rent; that is a known gap, not a number made up to close it.
  */
 function marketLegRent(rec: ParcelRecord, econ: Econ, u: BuiltClass, condIdx?: number): number {
+  const lm = LEG_MEMO;
+  if (lm && lm.rec === rec && condIdx === undefined) {
+    for (let i = 0; i < lm.us.length; i++) if (lm.us[i] === u && lm.es[i] === econ) return lm.vs[i];
+    const v = marketLegRentOf(rec, econ, u, undefined);
+    lm.es.push(econ); lm.us.push(u); lm.vs.push(v);
+    return v;
+  }
+  return marketLegRentOf(rec, econ, u, condIdx);
+}
+/**
+ * ONE PRO FORMA'S RENT LEGS, READ ONCE (perf, 2026-12-07). A development pro
+ * forma reads its paper building's market rent leg by leg three times — the
+ * rent the lease-up and commissions are struck on, and the underwritten and
+ * the bank's NOI (devNoiTriple) — two of them on the same underwritten market.
+ * Nothing in a pro forma writes the building, the market or the underwriting,
+ * so while it runs (`legMemoOpen` on its own as-built record, which nothing
+ * outside it holds yet) a leg is worked out once per market object and use:
+ * the same number from the same code.
+ */
+export type LegMemo = { rec: ParcelRecord; es: Econ[]; us: BuiltClass[]; vs: number[] } | null;
+let LEG_MEMO: LegMemo = null;
+/** Open the leg memo on `rec`; returns the memo it replaces, for `legMemoClose`. */
+export function legMemoOpen(rec: ParcelRecord): LegMemo {
+  const outer = LEG_MEMO;
+  LEG_MEMO = { rec, es: [], us: [], vs: [] };
+  return outer;
+}
+export function legMemoClose(outer: LegMemo): void { LEG_MEMO = outer; }
+export function legMemoNow(): LegMemo { return LEG_MEMO; }
+function marketLegRentOf(rec: ParcelRecord, econ: Econ, u: BuiltClass, condIdx?: number): number {
   const leg = (econ.effRentIdx?.[u] ?? econ.rentIdx[u] ?? 0) * plateRentMult(rec, u) * locationRentMult(rec, econ, u) * swingOf(econ, rec, u, overallScore(rec, econ, u, condIdx));
   return leg;
 }

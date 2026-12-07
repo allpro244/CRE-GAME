@@ -107,13 +107,27 @@ export function streetDebtService(s: GameState, x: StreetLoan): { interest: numb
  * closed it (seed 73303, year 21). `extra` is what the desk has already
  * written this month, which its book does not show yet.
  */
+/**
+ * `from` plus what this desk has lent this holder on the street register, in
+ * the register's order (the same sum, to the bit, as walking
+ * Object.values: SPEED 2026-12-07, without copying the register each ask).
+ */
+function holderExposure(s: GameState, lender: string, holderId: string, from: number): number {
+  let exposure = from;
+  const L = s.streetLoans;
+  if (L) for (const k in L) {
+    const x = L[k];
+    if (x.lender === lender && x.holderId === holderId) exposure += x.balance * (x.share ?? 1);
+  }
+  return exposure;
+}
+
 /** The room a desk has for one more loan to this holder: the lesser of its single-name and capital limits. */
 function roomOf(s: GameState, lender: string, holderId: string, replacing = 0): number {
   const l = (s.lenders ?? []).find((x) => x.name === lender);
   if (!l || l.failedM !== undefined) return 0;
   const book = Math.max(0, l.book) - replacing;
-  let exposure = -replacing;
-  for (const x of Object.values(s.streetLoans ?? {})) if (x.lender === lender && x.holderId === holderId) exposure += x.balance * (x.share ?? 1);
+  const exposure = holderExposure(s, lender, holderId, -replacing);
   const nameRoom = nameLimit(l, book) - exposure;
   return Math.min(nameRoom, l.capital / Math.max(0.01, targetCapital(l.name)) - book);
 }
@@ -122,9 +136,7 @@ export function deskHasRoom(s: GameState, lender: string, holderId: string, amou
   const l = (s.lenders ?? []).find((x) => x.name === lender);
   if (!l || l.failedM !== undefined) return false;
   const book = Math.max(0, l.book) + (extra.get(lender) ?? 0) - replacing;
-  let exposure = 0;
-  for (const x of Object.values(s.streetLoans ?? {})) if (x.lender === lender && x.holderId === holderId) exposure += x.balance * (x.share ?? 1);
-  exposure -= replacing;
+  const exposure = holderExposure(s, lender, holderId, 0) - replacing;
   const nameRoom = nameLimit(l, book) - exposure;
   const capRoom = l.capital / Math.max(0.01, targetCapital(l.name)) - book;
   return Math.min(nameRoom, capRoom) >= amount;

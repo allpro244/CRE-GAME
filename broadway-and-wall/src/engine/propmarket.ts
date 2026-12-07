@@ -187,6 +187,8 @@ export interface DealView {
  * biggest cheque priced every stabilised building on hard money.
  */
 const BANK_DESKS = ["savings", "harbor"], BRIDGE_DESKS = ["cordage"];
+/** dealView's loan when it asks no desk (noLoan). */
+const NO_LOAN: { principal: number; ratePct: number; product?: string } = { principal: 0, ratePct: 0 }; // [M] the no-loan case: nothing borrowed
 function streetLoan(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: number, price: number, noi: number, desks: string[]) {
   const stab = stabViewFor(rec, s.econ, cond, price, condIdx);
   return streetRefiProceeds(s, price, noi, 0.95, stab, desks);
@@ -259,6 +261,14 @@ export function dealView(
   stabilised = false,
   /** the roll its owner holds (leasing.ts ownerDisclosure): an owner reads its own paper where nothing is disclosed */
   own?: Disclosure | null,
+  /**
+   * A READ THAT NEVER LOOKS AT THE LOAN (perf, 2026-12-07): a party's own read
+   * of value (plans.ts ownRead) reads the income, the roll and the plant, never
+   * the desks' loan, so a view struck only for it asks no desk: debtA, debtCap
+   * and rd are 0 and there is no rdCurve. Never for a view a bid, a cheque or a
+   * plan reads.
+   */
+  noLoan = false,
 ): DealView | null {
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(pRef > 0)) return null;
   const e = s.econ;
@@ -306,8 +316,8 @@ export function dealView(
   // refinanced onto permanent paper later. `steps` sizes the bid on the bridge
   // sheet only.
   let desks = steps ? BRIDGE_DESKS : BANK_DESKS;
-  let q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks);
-  if (!(q1.principal > 0)) { desks = BRIDGE_DESKS; q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks); }
+  let q1 = noLoan ? NO_LOAN : streetLoan(s, rec, c, q, pRef, noiAT, desks);
+  if (!noLoan && !(q1.principal > 0)) { desks = BRIDGE_DESKS; q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks); }
   let debtA = 0, debtCap = 0;
   if (q1.principal > 0) {
     debtA = q1.principal / pRef;
@@ -692,12 +702,13 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
-    if (li.ask < ticketOf(s, parcels, r)) continue;
     // ON THE COURTHOUSE STEPS (open outcry, as-is, no inspection, cash at the
     // hammer) only a mandate that buys physical risk as it stands bids: the
     // opportunity and value-add funds, the private operators, the builders.
     // A fiduciary core vehicle buys nothing it cannot inspect (box.worn false).
+    // (Asked before the ticket, which reads the firm's whole position: both only read.)
     if (li.open && !mindOf(s, r).box.worn) continue;
+    if (li.ask < ticketOf(s, parcels, r)) continue;
     room.push(r);
   }
   const n = room.length;
@@ -970,9 +981,11 @@ export function sellerTerms(
   const listed = s.listings?.some((l) => l.bbl === bbl);
   const qOwn = ownerOf(s, bbl)?.id === r.id ? deedCondIdx(s, r, rec) : undefined;
   const own = listed ? null : ownerDisclosure(s, rec, bbl, grade, qOwn);
-  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own);
+  // the first view is read for its income only (ownRead), so no desk is asked (dealView noLoan); where
+  // it is kept (no read), it is struck again with its loan
+  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own, true);
   const read = view0 ? Math.max(landValue(rec, s.econ), ownRead(s, r, rec, view0)) : mark;
-  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade, qOwn, false, false, own) ?? view0 : view0;
+  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade, qOwn, false, false, own) : view0 && dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own);
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one

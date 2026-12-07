@@ -32,7 +32,7 @@
 //
 // Nothing here draws on the RNG stream.
 import type { CityLoan, CreditRecord, GameState, Rival } from "./types";
-import { mleg, rk } from "./types";
+import { memoCheck, mleg, rk } from "./types";
 import { bridgeDesk, matchedRate, noteCompetition, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
 import { capPremiumOn, monthlyPayment } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
@@ -190,10 +190,40 @@ export function syncDebt(s: GameState, r: Rival) {
  * sum is the one the walk would give, to the last bit. Only for passes that
  * write no loan (propmarket.ts bidRound's bids).
  */
-type LoanIdx = { L: unknown; desk: Map<string, { onDesk: number; byObl: Map<string, number> }> };
+type LoanIdx = { L: unknown; desk: Map<string, { onDesk: number; byObl: Map<string, number> }>; held?: boolean };
 let loanIdx: LoanIdx | null = null;
 export function withLoanIndex<T>(s: GameState, fn: () => T): T {
   const prev = loanIdx;
+  // inside a held pass (withLoanIndexHeld) the record is summed once for every round in it
+  if (prev?.held && prev.L === s.cityLoans) {
+    if (memoCheck.on && !sameIdx(prev, loanIndexOf(s))) throw new Error(`MEMO_CHECK withLoanIndex month ${s.month}: the loan record moved inside a held pass`);
+    return fn();
+  }
+  loanIdx = loanIndexOf(s);
+  try { return fn(); } finally { loanIdx = prev; }
+}
+/**
+ * A PASS THAT WRITES NO LOAN AT ALL (perf, 2026-12-07): the month's review of
+ * the tape builds every listing's room (firmDeals.ts reviewTape A) before any
+ * deal closes, and each room summed the whole record again. Inside this the
+ * record is summed once and every bid round reads that sum. The harness's
+ * check (types.ts memoCheck) sums it again at each round and throws if it moved.
+ */
+export function withLoanIndexHeld<T>(s: GameState, fn: () => T): T {
+  const prev = loanIdx;
+  loanIdx = { ...loanIndexOf(s), held: true };
+  try { return fn(); } finally { loanIdx = prev; }
+}
+function sameIdx(a: LoanIdx, b: LoanIdx): boolean {
+  if (a.desk.size !== b.desk.size) return false;
+  for (const [k, d] of a.desk) {
+    const e = b.desk.get(k);
+    if (!e || !Object.is(d.onDesk, e.onDesk) || d.byObl.size !== e.byObl.size) return false;
+    for (const [o, v] of d.byObl) if (!Object.is(e.byObl.get(o), v)) return false;
+  }
+  return true;
+}
+function loanIndexOf(s: GameState): LoanIdx {
   const desk: LoanIdx["desk"] = new Map();
   const L = s.cityLoans;
   if (L) for (const k in L) {
@@ -205,8 +235,7 @@ export function withLoanIndex<T>(s: GameState, fn: () => T): T {
     d.onDesk += v;
     if (x.obligorId !== undefined) d.byObl.set(x.obligorId, (d.byObl.get(x.obligorId) ?? 0) + v);
   }
-  loanIdx = { L, desk };
-  try { return fn(); } finally { loanIdx = prev; }
+  return { L, desk };
 }
 /** The street loans' part of a desk's book and of one borrower's exposure to it: from the pass's index when there is one. */
 function loansOn(s: GameState, lender: string, obligorId: string): { onDesk: number; exposure: number } | null {

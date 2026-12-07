@@ -2577,7 +2577,7 @@ function bandW(score: number, b: number): number {
  * cell missed every time (perf, 2026-12-07; the same numbers). A returned
  * kernel is valid until KERNEL_N more scores have been asked.
  */
-const KERNEL_N = 4;
+const KERNEL_N = 4; // [M] cache slots: rent reads alternate between two scores, four covers both with room
 const KERNELS: Float64Array[] = Array.from({ length: KERNEL_N }, () => new Float64Array(N_BANDS));
 const KERNEL_AT: number[] = new Array(KERNEL_N).fill(NaN);
 const KERNEL_SET: boolean[] = new Array(KERNEL_N).fill(false);

@@ -1293,7 +1293,7 @@ export function deskAdvance(s: GameState, product: LoanProduct, klass?: string, 
   return lo;
 }
 const deskAdvanceMemo = new NumMemo<number>();
-const DA_KEY: number[] = [0, 0, 0, 0, 0, 0, 0];
+const DA_KEY: number[] = [0, 0, 0, 0, 0, 0, 0]; // [M] a reused key buffer, one slot per input
 /**
  * deskAdvance's budget before the desk's own record and appetite: the model's
  * loss on the reference loan at the policy ceiling, in an ordinary market.
@@ -1304,7 +1304,7 @@ const DA_KEY: number[] = [0, 0, 0, 0, 0, 0, 0];
  * again on every one of ~17,000 calls a month, for a few dozen answers).
  */
 const refElMemo = new NumMemo<number>(2_000);
-const REF_KEY: unknown[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+const REF_KEY: unknown[] = [0, 0, 0, 0, 0, 0, 0, 0, 0]; // [M] a reused key buffer, one slot per input
 function deskRefEl(s: GameState, product: LoanProduct, klass: string | undefined, attach: number, policy: number, T: number): number {
   const land = lossClassOf(product) === "land";
   const coupon = s.econ.indexRate + costFloor(deskPxOf(s, product.lender), "income");

@@ -188,7 +188,7 @@ export interface DealView {
  */
 const BANK_DESKS = ["savings", "harbor"], BRIDGE_DESKS = ["cordage"];
 /** dealView's loan when it asks no desk (noLoan). */
-const NO_LOAN: { principal: number; ratePct: number; product?: string } = { principal: 0, ratePct: 0 };
+const NO_LOAN: { principal: number; ratePct: number; product?: string } = { principal: 0, ratePct: 0 }; // [M] the no-loan case: nothing borrowed
 function streetLoan(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: number, price: number, noi: number, desks: string[]) {
   const stab = stabViewFor(rec, s.econ, cond, price, condIdx);
   return streetRefiProceeds(s, price, noi, 0.95, stab, desks);

@@ -262,13 +262,11 @@ action is spread across pages.
 
 ---
 
-## For the owner to decide
+## Decided (owner, 2026-12-07: "answer the questions on your own")
 
-1. **Act from the docket.** May a lease offer be accepted from the map
-   without opening the building? *Recommendation:* yes for leases, renewals
-   and rent relief. Sales always open their file and their confirmation.
-2. **Remembered filters.** Market filters: per session, or kept across
-   sessions? *Recommendation:* kept, with a visible "Clear".
-3. **Gold for watch.** Gold already means the ask handle and the Hot tag.
-   Using it for "watch" as well: acceptable, or should watch get its own
-   colour? *Recommendation:* gold, since it is the same meaning (look here).
+1. **Act from the docket: yes** for lease offers, renewals and rent relief.
+   A sale always opens its file and its confirmation.
+2. **Market filters are kept across sessions** (browser storage, a per-player
+   convenience), with a visible "Clear".
+3. **Gold means watch.** It is the same meaning gold already has (look
+   here); red stays for act now.

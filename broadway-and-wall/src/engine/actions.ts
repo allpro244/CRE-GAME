@@ -10,7 +10,7 @@ import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, concessionR
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { streetCondIdx, liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { streetCondIdx, liveHoldingValue, restrikeAppraisal, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./hash";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, forgetDeed, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
@@ -343,8 +343,6 @@ function executePurchaseUncapped(
     return { s, err: "That land is under a ground lease. Not for sale as freehold." };
   }
   if (isCivicLand(s, bbl)) {
-    const dev = s.growth?.held?.[bbl];
-    if (dev) return { s, err: `${dev} owns that farm and is seeking approvals. Not for sale.` };
     return { s, err: "The city took that lot for a public project. Not for sale." };
   }
   const rec = resolveRec(parcels, s, bbl);
@@ -1591,6 +1589,9 @@ export function defaultGroundLease(
         : "No completed building. Vacant land.",
     });
   }
+  // The fee is a different property once the leasehold is gone: appraised on
+  // the day (value.ts restrikeAppraisal), not at January's leased-fee figure.
+  restrikeAppraisal(s, parcels, bbl);
   return true;
 }
 
@@ -1797,6 +1798,8 @@ export function tickGroundLeases(s: GameState, parcels: ParcelTable) {
           text: `Ground lease expired · ${rec?.address ?? bbl}. Land reverts; no building was completed.`,
         });
       }
+      // The fee comes back a different property: appraised on the day.
+      restrikeAppraisal(s, parcels, bbl);
       continue;
     }
 
@@ -2800,7 +2803,6 @@ export function listForSale(
   if (h.renovatingUntilM !== undefined && s.month < h.renovatingUntilM) {
     return { s, err: "Cannot list during a renovation. Finish the work first." };
   }
-  if (s.homes?.units[bbl]) return { s, err: "A house is under construction. Sell it with the house on the Homes desk." };
   if (s.developments[bbl]) return { s, err: "Cannot sell during construction. Deliver the building first." };
   // It cannot be in two processes at once. A building shown to the market both
   // on its own and inside a bundle is a building whose seller does not know

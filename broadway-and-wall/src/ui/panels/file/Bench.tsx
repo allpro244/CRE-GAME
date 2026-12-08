@@ -24,15 +24,17 @@ import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
   askPctOfStance, askStanceOfPct, ASK_MIN_PCT, stanceOf, flatsMarkPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo,
-  renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
+  renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, marketRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
 } from "@/engine/value";
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr } from "@/engine/absorption";
 import {
-  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, planIsLive, autoLeaseRule, autoTiCapToday, walt,
+  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt,
 } from "@/engine/leasing";
 import { PROGRAMS, programCost, demolitionCost } from "@/engine/dev";
 import { spendable } from "@/engine/credit";
+import type { AutoCaps } from "@/engine/leasing";
+import { FreeCapStepper, TiCapStepper } from "../AutoCapStepper";
 import { dscr } from "@/engine/debt";
 import { uses as usesOf, useSf, USE_WORD } from "@/engine/mix";
 import { rentExposure, shortInd } from "@/ui/econView";
@@ -46,7 +48,12 @@ import { SaleBench } from "./Sale";
 import { IncomeStage } from "./Income";
 
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
-const pctWord = (p: number) => (p === 0 ? "Market" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`);
+// ONE MARKET RENT (playtest 2026-12-07: the card said "market $19.80" and this
+// lever "Market = $23.48"). The lever's zero is the street's asking rent — the
+// landlord book every owner asks from (absorption.ts currentAskPsfYr,
+// streetRolls.ts) — not the rent leases sign at, so it is called that, and the
+// market rent is printed beside it.
+const pctWord = (p: number) => (p === 0 ? "street ask" : `${p > 0 ? "+" : "−"}${Math.abs(p)}% on the street`);
 const useName = (u: string) => CLASS_LABEL[u as BuiltClass] ?? u;
 
 export interface P { f: FileRead; game: GameState; parcels: ParcelTable }
@@ -130,19 +137,38 @@ export function Choice({ on, now, label, blurb, right, onPick }: { on: boolean; 
 
 // ---------------------------------------------------------------- leasing levers
 
-/** Points over or under the market, one use. */
+/**
+ * Points over or under the market, one use. Playtest 2026-12-07: one point a
+ * click took sixteen clicks to reach the market. Now ±1 and ±5, "Mkt" back to
+ * the market, the slider, and the figure itself can be typed.
+ */
 function PctSlider({ v, set, label }: { v: number; set: (n: number) => void; label: string }) {
   // any ask from all but free (ASK_MIN_PCT, −99) to double the market (owner, 2026-12-07: "100% on each side")
   const lo = Math.min(ASK_MIN_PCT, v), hi = Math.max(100, v);
   const clamp = (n: number) => Math.max(ASK_MIN_PCT, Math.round(n));
+  const [typed, setTyped] = useState<string | null>(null);
+  const done = () => {
+    if (typed === null) return;
+    const n = Number(typed.replace(/[%+\s]/g, "").replace("−", "-"));
+    if (Number.isFinite(n)) set(clamp(n));
+    setTyped(null);
+  };
   return (
     <div className="pf-ask-ctl">
+      <button type="button" className="pf-step pf-step5" aria-label={`${label}: five points less`} onClick={() => set(clamp(v - 5))}>−5</button>
       <button type="button" className="pf-step" aria-label={`${label}: one point less`} onClick={() => set(clamp(v - 1))}>−</button>
       <div className="pf-range-wrap" style={{ ["--mk" as string]: `${((0 - lo) / (hi - lo)) * 100}%` }}>
         <input type="range" className="pf-range" min={lo} max={hi} step={1} value={v} aria-label={label}
           onChange={(e) => set(clamp(Number(e.target.value)))} />
       </div>
       <button type="button" className="pf-step" aria-label={`${label}: one point more`} onClick={() => set(clamp(v + 1))}>+</button>
+      <button type="button" className="pf-step pf-step5" aria-label={`${label}: five points more`} onClick={() => set(clamp(v + 5))}>+5</button>
+      <input className="pf-ask-type" inputMode="numeric" aria-label={`${label}: points against the market, typed`}
+        title="Type the ask against the market, in percent (−20, 0, 7)"
+        value={typed ?? String(v)} onChange={(e) => setTyped(e.target.value)} onBlur={done}
+        onKeyDown={(e) => { if (e.key === "Enter") done(); if (e.key === "Escape") setTyped(null); }} />
+      <button type="button" className={"btn btn-sm" + (v === 0 ? " btn-on" : "")} aria-pressed={v === 0}
+        title="Ask what the street's landlords are asking" onClick={() => set(0)}>Street</button>
     </div>
   );
 }
@@ -197,6 +223,11 @@ function AskLever({ f, game, parcels }: P) {
             <span>{uses.length > 1 ? useName(u) : u === "multifamily" ? "Flats, on turnover" : "New leases"}</span>
             <b>{psf2(askOf(h2, u))}/sf <em className={d[i] > 0 ? "pf-over" : d[i] < 0 ? "pf-under" : ""}>{pctWord(d[i])}</em></b>
           </div>
+          {u !== "multifamily" && (
+            <div className="pf-dim" title="The rent leases in town sign at, for this building's grade and use, before free rent and fit-out: the figure the property card calls market.">
+              Market rent (where leases sign) {psf2(uses.length > 1 ? useRentPsfYr(rec, game.econ, h.condition, u, h.condIdx) : marketRentPsfYr(rec, game.econ, h.condition, h.condIdx))}/sf
+            </div>
+          )}
           <PctSlider v={d[i]} set={(n) => setOne(i, n)} label={`Asking rent, ${useName(u)}`} />
         </div>
       ))}
@@ -212,7 +243,7 @@ function AskLever({ f, game, parcels }: P) {
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={!dirty} onClick={commit}>Set the ask</button>
         {dirty && <button type="button" className="btn btn-sm" onClick={() => setDraft(saved)}>Reset</button>}
-        {!dirty && d.some((p) => p !== 0) && <button type="button" className="btn btn-sm" onClick={() => setAll(0)}>Back to market</button>}
+        {!dirty && d.some((p) => p !== 0) && <button type="button" className="btn btn-sm" onClick={() => setAll(0)}>Back to the street ask</button>}
       </Acts>
     </>
   );
@@ -220,19 +251,27 @@ function AskLever({ f, game, parcels }: P) {
 
 function LettersLever({ f, game }: P) {
   const { h, bbl } = f;
-  const cap = autoTiCapToday(game, h);
+  const own = h.autoCaps ?? {};
+  const firm = game.autoCaps ?? {};
+  const setOwn = (c: AutoCaps) => useStore.getState().buildingAutoCaps(bbl, c);
   return (
     <>
       <div className="pf-lever-text">
         {h.autoLease
-          ? <>{autoLeaseRule(game, h)} <span className="pf-dim">Concession limit: Leasing page.</span></>
+          ? autoLeaseRule(game, h, f.rec)
           : "Each letter waits on your desk for an answer. Auto-answer replies at the asking setting, for the same commissions."}
       </div>
-      {h.autoLease && cap !== undefined && (
-        <div className="pf-lever-line">
-          <span>Building fit-out cap {psf2(cap)}/sf per lease year, on top of the firm limit</span>
-          <button type="button" className="btn btn-sm" onClick={() => useStore.getState().autoTiCap(bbl, undefined)}>Clear</button>
-        </div>
+      {h.autoLease && (
+        <>
+          <div className="pf-lever-line">
+            <span>Free rent here{own.free === undefined ? <span className="pf-dim"> (firm: {firm.free === undefined ? "no cap" : `${firm.free.toFixed(1)} mo/yr`})</span> : null}</span>
+            <FreeCapStepper caps={own} set={setOwn} />
+          </div>
+          <div className="pf-lever-line">
+            <span>Fit-out here{own.ti === undefined ? <span className="pf-dim"> (firm: {firm.ti === undefined ? "no cap" : `${firm.ti.toFixed(1)} mo rent/yr`})</span> : null}</span>
+            <TiCapStepper caps={own} set={setOwn} />
+          </div>
+        </>
       )}
       <Acts>
         <button type="button" className={"btn btn-sm" + (h.autoLease ? "" : " btn-buy")} onClick={() => useStore.getState().autoLease(bbl, !h.autoLease)}>
@@ -336,33 +375,22 @@ function SpecLever({ f, game }: P) {
   );
 }
 
-function FloorsLever({ f, game }: P) {
-  const { h, bbl } = f;
-  const canHold = planIsLive(game);
-  const held = game.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks ?? [];
+function FloorsLever({ f }: P) {
+  const { h } = f;
   const blocks = f.vac.flatMap((v) => v.blocks).sort((a, b) => a.floorLo - b.floorLo || a.floorHi - b.floorHi);
   const dark = h.darkMs ?? 0;
-  const toggle = (lo: number, hi: number) => {
-    const already = held.some((x) => x.floorLo === lo && x.floorHi === hi);
-    const holdBlocks = already ? held.filter((x) => !(x.floorLo === lo && x.floorHi === hi)) : [...held, { floorLo: lo, floorHi: hi }];
-    useStore.getState().setPlanRow({ bbl }, { holdBlocks });
-  };
   return (
     <>
       <div className="pf-rows">
         {blocks.map((b) => {
-          const pinned = held.some((x) => b.floorLo <= x.floorHi && b.floorHi >= x.floorLo && (x.untilM == null || game.month < x.untilM));
-          const exact = held.some((x) => x.floorLo === b.floorLo && x.floorHi === b.floorHi);
           return (
             <div className="pf-row" key={b.id} data-k={`v:${b.use}`}>
               <span className="pf-row-k">{b.floorLo === b.floorHi ? `Floor ${b.floorLo}` : `Floors ${b.floorLo}–${b.floorHi}`}</span>
-              <span className="pf-row-v">{sf(Math.round(b.sf))} · {b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "remnant" : "part floor"}{dark ? ` · ${dark} mo dark` : ""}{pinned ? " · held" : ""}</span>
-              {canHold && <button type="button" className="btn btn-sm" title="Keep these floors whole for a block user" onClick={() => toggle(b.floorLo, b.floorHi)}>{exact ? "Release" : "Hold"}</button>}
+              <span className="pf-row-v">{sf(Math.round(b.sf))} · {b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "remnant" : "part floor"}{dark ? ` · ${dark} mo dark` : ""}</span>
             </div>
           );
         })}
       </div>
-      <div className="pf-lever-text pf-dim">{canHold ? "A held block is kept whole for one large tenant." : "Holding a block whole for one large tenant opens with the leasing plan."}</div>
     </>
   );
 }
@@ -658,10 +686,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     }
     const blocks = commercial ? f.vac.flatMap((v) => v.blocks) : [];
     if (blocks.length) {
-      const held = game.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks ?? [];
-      rows.push(L("floors", "Empty floors", `${blocks.length} block${blocks.length === 1 ? "" : "s"} · ${sf(Math.round(blocks.reduce((a, b) => a + b.sf, 0)))}`, <FloorsLever {...p} />, {
-        sub: held.length ? `${held.length} held for a block user` : undefined,
-      }));
+      rows.push(L("floors", "Empty floors", `${blocks.length} block${blocks.length === 1 ? "" : "s"} · ${sf(Math.round(blocks.reduce((a, b) => a + b.sf, 0)))}`, <FloorsLever {...p} />));
     }
     if (!renovating) {
       const occ = physicalOcc(rec, h);

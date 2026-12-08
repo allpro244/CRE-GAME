@@ -19,8 +19,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Condition, GameState, Sector } from "./types";
 import type { Disclosure } from "./value";
 import type { PlanKind } from "./firmMind";
-import { initialCondition, noiAfterTaxYr, holdingNOIYr, asIfOwned, disclosureFor, landPsfNow, resolveRec, assetValue, envelopeRealisation, LAND_CREDIBILITY } from "./value";
-import { farMaxFor } from "./proforma";
+import { initialCondition, noiAfterTaxYr, holdingNOIYr, asIfOwned, disclosureFor, landPsfNow, landRead, resolveRec, assetValue, LAND_CREDIBILITY } from "./value";
 import { industryStress } from "./market";
 import { recordPropertyEvent } from "./history";
 import { printTrade, printLandTrade } from "./propmarket";
@@ -61,6 +60,14 @@ export interface Comp {
    * down-weighted by what the tape shows such sales do (landForcedRead).
    */
   forced?: boolean;
+  /**
+   * WHAT THE INCOME APPROACH SAID THIS LOT WAS WORTH ON THE DAY IT CLOSED,
+   * $/sf of land — dirt only (2026-12-08): the builder's residual where it
+   * would build, else the holder's car park and option (value.ts readLand,
+   * LandRead.income). The comps desk reads a land print as its price over
+   * this; see `tickLandComps`.
+   */
+  inc?: number;
   /**
    * WHAT THE INDEX SAID IT WAS WORTH, AND THE INDEX, on the day it closed —
    * buildings only (2026-10-16). The cap-rate index follows where the
@@ -139,6 +146,7 @@ export function recordComp(
     // bit-for-bit the number `tickLandComps` would have computed for this lot
     // this month — and unlike that one, it does not keep moving afterwards.
     mark: built ? undefined : landPsfNow(rec, s.econ) || undefined,
+    inc: built ? undefined : +landRead(rec, s.econ).income.toPrecision(6) || undefined,
     ...(built ? { mv: Math.round(assetValue(rec, s.econ, cond)), capAt: +(s.econ.capRate?.[rec.class as "office"] ?? 0).toFixed(3) } : {}),
   });
   // Rolling sheet vs century volume. The buffer stays short for the UI; the
@@ -297,13 +305,26 @@ export function portfolioIndustries(s: GameState) {
  * appraiser reads a land comp sheet, published for value.ts readLand to
  * reconcile with the residual (LAND_CREDIBILITY).
  *
- *   - THE UNIT IS THE ZONED ENVELOPE. Urban land is compared per square foot
- *     of floor area the zoning lets it carry ("price per buildable foot"):
- *     a lot that may carry 12 FAR is not a comp for one that may carry 2 at
- *     its price per foot of dirt. The envelope is the physical one the
- *     residual reads (farMaxFor x envelopeRealisation).
- *   - TIME IS ADJUSTED, AND OLD PRINTS FADE. A print is restated to today's
- *     dollars (the CPI on its closing month) and weighted by its age at a
+ *   - THE UNIT IS THE LOT'S OWN INCOME APPROACH (2026-12-08). A print is
+ *     read as its price over what the income approach said that lot was
+ *     worth the day it closed (Comp.inc: the builder's residual where it
+ *     would build, else the car park and the option), and a lot is priced at
+ *     the district's ratio times its own income approach (value.ts readLand).
+ *     So the sales say how the street's money stands against the residual,
+ *     and the residual says which lots are like which: an appraiser adjusts a
+ *     comparable for its highest and best use before carrying it to the
+ *     subject (The Appraisal of Real Estate, 15th ed., ch. 17-18: land sales
+ *     comparison, adjustments for use and development potential). It was
+ *     price per foot of zoned envelope, which adjusts for density and not for
+ *     whether anything pencils: the lots that sell are the ones a builder can
+ *     use, and their price per buildable foot was carried to every lot in
+ *     the district. Measured on a Great City / Frontier career (seed 20051,
+ *     years 1-6): by year four 119-125 of ~120 sampled vacant lots were
+ *     priced off the sales, at a median 2.6-3.0x the most the keenest firm in
+ *     each lot's own land room would pay and 5-12x its builder's residual,
+ *     off fifteen marketed sales in six years.
+ *   - THE RATIO NEEDS NO CPI: price and income are of the same day.
+ *     Old prints fade: each is weighted by its age at a
  *     one-year half-life: lenders' appraisal rules want comparables closed
  *     inside twelve months and older ones explained (Fannie Mae Selling
  *     Guide B4-1.3-08). Past five years a print carries 3% of its weight and
@@ -316,8 +337,7 @@ export function portfolioIndustries(s: GameState) {
  *     compulsion). An off-market
  *     deed counts at reduced weight — most of it when it paid over the
  *     appraisal (an assembler's premium leaks), a third when it paid under
- *     (a favour, an estate). A farm, a plat lot or a subdivision tract trades
- *     to its own buyer and its own comps.
+ *     (a favour, an estate).
  *
  * The median, weighted, so one assemblage premium or one wild print cannot set
  * a district's price; no clamp on it. It draws no random numbers.
@@ -346,9 +366,6 @@ export function tickLandComps(s: GameState, parcels: Record<string, ParcelRecord
   e.landSeedW = seedAge > LAND_MAX_AGE_M ? 0 : +(LAND_CREDIBILITY * Math.pow(0.5, seedAge / LAND_HALF_LIFE_M)).toPrecision(6);
 
   e.landForced = landForcedRead(s);
-  const cpiNow = e.cpi ?? 1;
-  const cpiAt = new Map<number, number>();
-  for (const p of e.history ?? []) if (p.cpi !== undefined) cpiAt.set(p.q, p.cpi);
   const byDist = new Map<string, { v: number; w: number }[]>();
   for (const c of s.comps ?? []) {
     const age = s.month - c.m;
@@ -356,23 +373,22 @@ export function tickLandComps(s: GameState, parcels: Record<string, ParcelRecord
     const kind = landEvidenceWeight(c, e);
     if (!(kind > 0)) continue;
     const rec = resolveRec(parcels, s, c.bbl);
-    if (!rec || !(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) continue;
-    const env = rec.lotArea * farMaxFor(rec) * envelopeRealisation(rec);
-    if (!(env > 0)) continue;
-    const then = cpiAt.get(c.m) ?? cpiNow;
-    const ppb = (c.price * landEvidenceAdj(c, e) / env) * (cpiNow / Math.max(1e-9, then));
-    if (!(ppb > 0) || !Number.isFinite(ppb)) continue;
+    if (!rec || !(rec.lotArea > 0)) continue;
+    // a print from before the comps desk stamped the income approach is not read
+    if (!(c.inc !== undefined && c.inc > 0)) continue;
+    const r = c.price * landEvidenceAdj(c, e) / (c.inc * rec.lotArea);
+    if (!(r > 0) || !Number.isFinite(r)) continue;
     const w = kind * Math.pow(0.5, age / LAND_HALF_LIFE_M);
     const d = rec.district ?? "—";
     let g = byDist.get(d);
     if (!g) { g = []; byDist.set(d, g); }
-    g.push({ v: ppb, w });
+    g.push({ v: r, w });
   }
   const out: NonNullable<typeof e.landComps> = {};
   for (const [d, g] of byDist) {
     const w = g.reduce((a, x) => a + x.w, 0);
     if (!(w > 0)) continue;
-    out[d] = { ppb: +weightedMedian(g).toPrecision(6), w: +w.toPrecision(4), n: g.length, cpi: cpiNow };
+    out[d] = { r: +weightedMedian(g).toPrecision(6), w: +w.toPrecision(4), n: g.length };
   }
   e.landComps = out;
 }

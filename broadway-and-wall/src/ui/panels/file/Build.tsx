@@ -23,7 +23,7 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel, START_YEAR, type BuiltClass, type DevDraft, type DevUse, type GameState } from "@/engine/types";
-import { yourProForma, studyMissing, usesOf, type YourStudy } from "@/engine/yourStudy";
+import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/engine/yourStudy";
 import { leaseComps } from "./comps";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
@@ -59,13 +59,13 @@ export interface Studio {
 export const StudioCtx = createContext<Studio | null>(null);
 export const useStudioCtx = () => useContext(StudioCtx);
 
-/** Can this lot take the studio: a lot you hold, not farmland, nothing building, not ground-leased out. */
+/** Can this lot take the studio: a lot you hold, nothing building, not ground-leased out. */
 export function studioFits(game: GameState, parcels: ParcelTable, bbl: string): boolean {
   const h = game.holdings[bbl];
   // the game's record, not the map's: a building you knocked down is land now (game.built)
   const rec = resolveRec(parcels, game, bbl);
   if (!h || !rec || game.developments[bbl]) return false;
-  if (rec.class !== "land" || rec.ag || rec.zoneDist === "AG") return false;
+  if (rec.class !== "land") return false;
   return !h.groundLeased && !game.groundLeases?.[bbl];
 }
 
@@ -219,7 +219,7 @@ const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1
 /**
  * YOUR PRO FORMA, THE FORM. The game writes in what it knows — the builder's
  * price, the operating budget, the tax, the bank's terms and your cheque —
- * and you write in the market: rent and vacancy for each use, the months to
+ * and you write in the market: rent and the share leased for each use (95% to start), the months to
  * let it and the cap it sells at. The returns are worked out on your figures
  * (engine/yourStudy.ts) and on nothing else; the studio passes no judgement.
  * The loan is the bank's own reading and does not move with yours.
@@ -242,7 +242,7 @@ function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studi
 }
 
 /**
- * YOUR MARKET STUDY, THE FORM: rent and vacancy for each use (with the leases
+ * YOUR MARKET STUDY, THE FORM: rent and the share leased for each use (95% to start) (with the leases
  * signed nearby), the months to let and the exit cap; and, once every figure
  * is in, the returns on them. Shared by a new building and a conversion.
  */
@@ -252,13 +252,17 @@ function StudyForm({ p, g, put, game, parcels, bbl }: { p: DevPlan; g: YourStudy
   const missing = studyMissing(p, g);
   return (
     <>
-      <div className="pf-yours-h">Your market study</div>
+      <div className="pf-yours-h">Your market study
+        <button type="button" className="btn btn-sm pf-yours-street" title="Write today's asking rent for each use, in a new building of this quality here, into the rent boxes. Change any of them after."
+          onClick={() => put({ rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100]).filter(([, v]) => (v as number) > 0)) } })}>
+          Use today's street rents</button>
+      </div>
       {uses.map((u) => (
         <div key={u} className="pf-yours-use">
           <div className="pf-yours-row">
             <span>{uses.length > 1 ? devUseLabel(u) : "Rent"}</span>
             <NumIn label={`Rent, ${devUseLabel(u)}`} unit="$/sf a year" ok={(x) => x > 0} v={g.rent?.[u]} onSet={(v) => put({ rent: { ...(g.rent ?? {}), [u]: v } })} />
-            <NumIn label={`Vacancy, ${devUseLabel(u)}`} unit="% vacant" ok={(x) => x <= 100} v={g.vac?.[u]} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v } })} />
+            <NumIn label={`Leased, ${devUseLabel(u)}`} unit="% leased" ok={(x) => x <= 100} v={100 - vacOf(g, u)} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v === undefined ? undefined : 100 - v } })} />
           </div>
           <Comps game={game} parcels={parcels} bbl={bbl} use={u} />
         </div>
@@ -354,7 +358,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
           <Fragment key={l.use}>
             {y.lines.length > 1 && <tr><td colSpan={2} className="pf-sub">{devUseLabel(l.use)} · {sf(Math.round(l.sf))} rentable</td></tr>}
             {row("Rent at full occupancy", l.gpr, { sub: y.lines.length > 1 ? undefined : `${sf(Math.round(l.sf))} rentable` })}
-            {row("Less vacancy", l.vacancy, { neg: true })}
+            {row("Less vacancy", l.vacancy, { neg: true, sub: l.gpr > 0 ? `${(100 - (l.vacancy / l.gpr) * 100).toFixed(1).replace(/\.0$/, "")}% leased` : undefined })}
             {l.recovered > 0 && row("Plus costs tenants pay back", l.recovered)}
             {row("Operating costs", l.opex, { neg: true, sub: `$${(l.sf > 0 ? l.opex / l.sf : 0).toFixed(2)}/sf, as budgeted` })}
             {row("Management", l.mgmt, { neg: true, sub: "4% of income" })}
@@ -605,7 +609,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
 
 export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void; onSite?: () => void }) {
   const st = useStudioCtx();
-  const { bbl, rec } = f;
+  const { bbl } = f;
   const dev = game.developments[bbl];
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
   if (dev) {
@@ -627,7 +631,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
   if (!st) {
     return (
       <div className="pf-bench">
-        <div className="pf-lever-text">{rec.ag || rec.zoneDist === "AG" ? "Farmland has no building envelope: rezone and plat it on the land desk." : "This lot cannot take a building today."}</div>
+        <div className="pf-lever-text">This lot cannot take a building today.</div>
         <Acts><button type="button" className="btn btn-sm" onClick={onDesk}>Open the land desk</button></Acts>
       </div>
     );

@@ -500,7 +500,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   if (!f.built && !f.leasedFee && !dev) {
     out.push({ key: "build", tone: "open", verb: "Build", line: "Design a building for this lot and see what it earns.", act: { kind: "bench", mode: "build", label: "Open the studio" } });
-    out.push({ key: "land", tone: "open", verb: "Ground lease or assemble", line: "Lease the dirt for a coupon, or fold in the lots next door.", act: f.rec.ag || f.rec.zoneDist === "AG" || f.rec.homeLot || f.rec.tract ? { kind: "desk", tab: "summary", label: "Open the land desk" } : { kind: "bench", mode: "site", label: "Open the site" } });
+    out.push({ key: "land", tone: "open", verb: "Ground lease or assemble", line: "Lease the dirt for a coupon, or fold in the lots next door.", act: { kind: "bench", mode: "site", label: "Open the site" } });
   }
   if (!h.loan && !leasedFeeOnly(f) && !dev) {
     out.push({ key: "borrow", tone: "open", verb: "Borrow against it", line: "Owned free and clear. Lenders will quote on it.", act: { kind: "desk", tab: "money", label: "See the lenders" } });

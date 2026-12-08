@@ -20,8 +20,8 @@
  * and the card beside the building shows the levers that move it (Bench.tsx),
  * each opening in place with what the change does before it is made. Every
  * desk works this way now (debt Debt.tsx, sale Sale.tsx, build Build.tsx,
- * history History.tsx, site Site.tsx); the classic drawer stays for the facts,
- * the farm and plat desks, and the full build desk.
+ * history History.tsx, site Site.tsx); the classic drawer stays for the facts
+ * and the full build desk.
  *
  * Display only. Every figure is the engine's (read.ts says which accessor),
  * and every action is the store's own, so nothing here can disagree with
@@ -36,8 +36,8 @@ import { CREDIT_LABEL, START_YEAR, monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
-  resolveRec, marketAppraisal, operatingStatement, scoreParts, buildingScore, recoveryOf, useRentPsfYr, propertyTaxYr,
-  ownedHoldingNoiYr, landValue, rentableRatio, plateOf,
+  resolveRec, marketAppraisal, operatingStatement, scoreParts, buildingScore, recoveryOf, useRentPsfYr,
+  ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable } from "@/engine/dev";
 import { loanLender } from "@/engine/debt";
@@ -57,7 +57,7 @@ import { readFile, samePick, outlookLine, outlookWhy, type FileRead, type Lens, 
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
-import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl, siteFits } from "./Site";
+import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
@@ -99,9 +99,8 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   const h = g?.holdings[bbl];
   if (!g || !h) return "";
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
-  const held = g.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks?.map((x) => `${x.floorLo}-${x.floorHi}`).join(",") ?? "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, h.autoTiCapPsfYr ?? "", by, held, sp].join("|");
+  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {
@@ -170,7 +169,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     else if (asked === "deal") openBench("sale");
     else if (asked === "build") openBench("build");
     else if (asked === "history") openBench("history");
-    else if (asked === "summary" && f && siteFits(f.rec)) openBench("site");
+    else if (asked === "summary" && f) openBench("site");
     else if (asked !== "summary") setDesk(asked);
     useStore.setState({ propertyTab: null });
   }, [asked, openBench]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -356,8 +355,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
             bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
             <button type="button" className={"btn btn-sm" + (bench === "build" ? " on" : "")} onClick={() => openBench(bench === "build" ? "todo" : "build")}>{f.built ? "Convert" : "Build"}</button>
-            {siteFits(f.rec) ? <button type="button" className={"btn btn-sm" + (bench === "site" ? " on" : "")} onClick={() => openBench(bench === "site" ? "todo" : "site")}>Site &amp; assembly</button>
-              : <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>Land desk</button>}
+            <button type="button" className={"btn btn-sm" + (bench === "site" ? " on" : "")} onClick={() => openBench(bench === "site" ? "todo" : "site")}>Site &amp; assembly</button>
             <button type="button" className={"btn btn-sm" + (bench === "history" ? " on" : "")} onClick={() => openBench(bench === "history" ? "todo" : "history")}>History</button>
           </div>
           {f.tenants.length > 0 && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
@@ -499,7 +497,8 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage })) : null;
   const hist = h.hist ?? [];
-  const noi = m ? m.noi : f.leasedFee ? ownedHoldingNoiYr(game, parcels, h) : -propertyTaxYr(rec, h, game.econ);
+  // a lot's NOI is the one the ledger books every month (holdingNOIYr): the car park's takings less the tax and insurance
+  const noi = m ? m.noi : ownedHoldingNoiYr(game, parcels, h);
   const cf = noi - debt.dsYr;
   const debtAll = debt.balance + debt.mezz;
   const equity = (value - debtAll) * (1 - (h.jv?.share ?? 0));
@@ -511,9 +510,9 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
         v={usd(value)} title={`Appraisal, the number every lender and desk prices. Opinion range ${band(bbl, value)}.`}
         sub={gain !== null ? <>{signed(gain)} on {usd(h.costBasis)} cost · equity {usd(equity)}</> : <>equity {usd(equity)}</>} />
-      <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : "a year to carry"}
+      <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : "a year, as a car park"}
         v={usd(noi)} bad={noi < 0}
-        title={m ? "In-place NOI: contract rent, after operating costs and property tax." : f.leasedFee ? "The ground lease coupon. The lessee pays the tax and runs the building." : "Property tax on the lot. Dirt earns nothing until it is built on or leased."}
+        title={m ? "In-place NOI: contract rent, after operating costs and property tax." : f.leasedFee ? "The ground lease coupon. The lessee pays the tax and runs the building." : "The lot runs as a surface car park while it waits: its takings, less the property tax and insurance on the lot."}
         sub={debt.dsYr > 0 ? <><span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span> after {usd(debt.dsYr)} of debt service</> : m ? "no debt service: all of it is yours" : undefined}>
         {m && <Spark pts={hist.slice(-20).map((x) => x[3])} />}
       </Vital>
@@ -541,7 +540,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       ) : (
-        <Vital q="Land value" door="Site" on={bench === "site"} onClick={siteFits(rec) ? door("site") : () => onDesk("summary")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
+        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
           sub={`$${Math.round(landValue(rec, game.econ) / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}
       <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
@@ -636,7 +635,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
           : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"
-          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} onSite={siteFits(f.rec) ? () => onBench("site", "assemble") : undefined} />
+          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} onSite={() => onBench("site", "assemble")} />
           : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} onBench={onBench} />}
       </div>
     );
@@ -815,20 +814,22 @@ function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; b
 function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
   const { rec, h, memo: m, debt } = f;
   if (!m) {
-    const tax = propertyTaxYr(rec, h, game.econ);
     const gl = game.groundLeases?.[f.bbl];
-    const noi = f.leasedFee ? ownedHoldingNoiYr(game, parcels, h) : -tax;
+    const noi = ownedHoldingNoiYr(game, parcels, h);
+    // the same statement holdingNOIYr books for the lot every month
+    const lot = f.leasedFee ? null : lotStatementYr(rec, game.econ);
     return (
       <div className="pf-card">
         <div className="pf-h">The money<span className="pf-h-note">a year</span></div>
         <KV rows={[
           f.leasedFee && gl && ["Ground rent", usd(gl.rentYr), { strong: true }],
           f.leasedFee && gl && ["Lessee", `${gl.tenant} · to ${monthLabel(gl.endM)}`],
-          !f.leasedFee && ["Property tax", usd(-tax)],
+          lot && ["Car park takings", usd(lot.park), { title: "Net of running the lot: paving and upkeep." }],
+          lot && ["Tax and insurance", usd(-lot.carry)],
           debt.dsYr > 0 && ["Debt service", usd(-debt.dsYr)],
           ["Cash flow", usd(noi - debt.dsYr), { strong: true, bad: noi - debt.dsYr < 0 }],
         ]} />
-        {!f.leasedFee && <div className="pf-dim pf-tipline">A lot earns nothing until it is built on or ground-leased.</div>}
+        {lot && <div className="pf-dim pf-tipline">{lot.park > 0 ? "The lot runs as a pay car park until it is built on or ground-leased." : "Nobody would pay to park here: the lot only carries its tax until it is built on or ground-leased."}</div>}
       </div>
     );
   }

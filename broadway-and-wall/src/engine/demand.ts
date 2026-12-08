@@ -49,8 +49,6 @@
 //   which trades a block's own tenants are in and whether those trades are
 //   hiring; and whether the transit authority has funded a station within a
 //   five-minute walk. None of the three asks the player for anything.
-import { isHomeOffMarket } from "./homes";
-import { isHoaBbl } from "./landdev";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Econ, GameState } from "./types";
 import { liveDemand, useOccupancy, resolveRec } from "./value";
@@ -949,12 +947,7 @@ function claimCivicLot(
 }
 
 export function isCivicLand(s: GameState, bbl: string): boolean {
-  // ...and, on the region map, a lot a homebuilder has a house going up on or
-  // a family has bought (homes.ts isHomeOffMarket): off the market like the
-  // town's neighbourhoods, which every loop that asks this already respects.
-  // ...and a plat's common land, deeded to its homeowners' association (landdev.ts isHoaBbl),
-  // and a farm a land developer has bought to subdivide (growth.ts): off the market while the board hears it.
-  return !!s.civicLand?.[bbl] || isHomeOffMarket(s, bbl) || isHoaBbl(bbl) || !!s.growth?.held?.[bbl];
+  return !!s.civicLand?.[bbl];
 }
 
 function takeCivicLots(s: GameState, model: DemandModel, parcels: ParcelTable) {
@@ -1246,11 +1239,7 @@ export function tickDemand(s: GameState, parcels: ParcelTable) {
 
     const anchor = s.blockA?.[b.id] ?? 0;
     const now = s.blockD[b.id] ?? 0;
-    // ...and the households that moved within reach since the first count
-    // (towngrowth.ts tickRooftops): access is anchor-like, not relative to
-    // the neighbours, so it sits beside the centred drift rather than in it.
-    const roof = s.blockR?.[b.id] ?? 0;
-    const next = +clamp(anchor + e + roof, -TOTAL_CAP, TOTAL_CAP).toFixed(2);
+    const next = +clamp(anchor + e, -TOTAL_CAP, TOTAL_CAP).toFixed(2);
     if (next === 0) delete s.blockD[b.id];
     else s.blockD[b.id] = next;
 

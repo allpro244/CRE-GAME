@@ -5,7 +5,7 @@
  * `jump` scrolls the hosted page to a section by its heading.
  */
 import type { GameState } from "@/engine/types";
-import { useStore, type Page } from "@/state/store";
+import type { Page } from "@/state/store";
 
 export type PlaceId = "inbox" | "holdings" | "pipeline" | "leasing" | "market" | "capital" | "markets" | "city";
 export interface PlaceTab { id: string; label: string; page: Page; jump?: string; width: "std" | "wide"; when?: (g: GameState) => boolean;
@@ -13,9 +13,6 @@ export interface PlaceTab { id: string; label: string; page: Page; jump?: string
   view?: string }
 export interface Place { id: PlaceId; label: string; key: string; icon: string; tabs: PlaceTab[] }
 
-/** The region's land game: a tract held, at the board, platted, or lots on the book. */
-const hasLand = (g: GameState) => !!(g.entitlementApps || g.plats || g.rezoned || g.homes?.offers || g.homes?.contracts)
-  || Object.keys(g.holdings).some((b) => !!useStore.getState().parcels?.[b]?.tract);
 const hasNotes = (g: GameState) => (g.noteOffers?.length ?? 0) + (g.privateAsks?.length ?? 0) + (g.notes?.length ?? 0) > 0;
 
 export const PLACES: Place[] = [
@@ -31,7 +28,6 @@ export const PLACES: Place[] = [
     id: "holdings", label: "Holdings", key: "1", icon: "▦",
     tabs: [
       { id: "buildings", label: "Buildings", page: "portfolio", view: "holdings", width: "wide" },
-      { id: "land", label: "Land", page: "portfolio", view: "land", width: "wide", when: hasLand },
       { id: "returns", label: "Returns", page: "portfolio", jump: "Returns to date", width: "wide" },
     ],
   },
@@ -42,7 +38,6 @@ export const PLACES: Place[] = [
       { id: "buying", label: "Buying", page: "deals", view: "pipe-buy", width: "wide" },
       { id: "building", label: "Building", page: "deals", view: "pipe-build", width: "wide" },
       { id: "selling", label: "Selling", page: "deals", view: "pipe-sell", width: "wide" },
-      { id: "land", label: "Land", page: "deals", view: "land", width: "wide", when: hasLand },
     ],
   },
   {

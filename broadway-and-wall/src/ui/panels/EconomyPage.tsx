@@ -11,12 +11,9 @@ import { derive } from "@/ui/derive";
 import { classBuildCostPsfRentable } from "@/engine/dev";
 import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
 import { capitalRatio, targetCapital } from "@/engine/lenders";
-import { openingVac, RENT_BASE, SECTOR_LABEL, CITY_STOCK, residenceVac, housableStock, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
-import { submarkets, legVacancy, legRent, legDemand, deliverySchedule, projectVacancy, marketBalance, monthsOfSupply, availability } from "@/engine/space";
-import { LineChart, BarChart } from "@/ui/Chart";
-import { bandTable } from "@/engine/bands";
-import { sizeMean } from "@/engine/plates";
-import type { BarGroup } from "@/ui/Chart";
+import { SECTOR_LABEL, CITY_STOCK, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
+import { submarkets, legVacancy, legRent, legDemand, marketBalance, availability } from "@/engine/space";
+import { LineChart } from "@/ui/Chart";
 import { pctSigned } from "@/ui/format";
 import { TheBanks } from "@/ui/panels/BanksDesk";
 import { LandValueChart } from "@/ui/panels/MarketPage";
@@ -30,7 +27,8 @@ import { capReadLine } from "@/engine/propmarket";
 import { CityHallBox, CityHallRecord } from "@/ui/panels/CityHall";
 import { WhyButton } from "@/ui/WhyChain";
 import { MarketsToday } from "@/ui/panels/markets/Today";
-import { capWhy, rentWhy, vacWhy, landWhy, wageWhy, rateWhy, taxWhy, costWhy } from "@/ui/whyLinks";
+import { MarketTab } from "@/ui/panels/markets/MarketTab";
+import { landWhy, wageWhy, rateWhy, taxWhy, costWhy } from "@/ui/whyLinks";
 
 /** The cycle in a sentence. Read by City → Pulse, which leads with it. */
 export const PHASE_BLURB: Record<string, string> = {
@@ -595,24 +593,8 @@ export function EconomyPage() {
   // grid is up — nothing they produce is rendered then.
   const focus: BuiltClass = isClass ? (sel as BuiltClass) : "office";
   const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
-  const COLOR: Record<BuiltClass, string> = {
-    office: "#3d6f9e", retail: "#a8562e", multifamily: "#4a7d5a", industrial: "#7a6a45",
-  };
 
-  const bal = marketBalance(e, focus);
-  // Availability is the vacancy the rest of this page already uses for
-  // balance, months-of-supply and the projection. Direct cityVac is the
-  // landlord empty-floor rate and sits on its frictional clamp for years
-  // in a shortage — plotting that is how each class looked like a ruler
-  // for twenty years while the market (sublet + empty) was the one that
-  // moved, or failed to.
-  const directNow = e.cityVac?.[focus] ?? openingVac(focus);
-  const vacNow = availability(e, focus);
-  const stock = e.stock?.[focus] ?? CITY_STOCK[focus];
-  const mos = monthsOfSupply(e, focus);
-  const sched = deliverySchedule(e, game.month, 4)[focus];
-  const proj = projectVacancy(e, focus, game.month, 36);
-  const subs = submarkets(game, parcels, bbls);
+    const subs = submarkets(game, parcels, bbls);
   // The map's fly-to action, under a name that does not collide with the
   // class this page is focused on.
   const flyTo = useStore((s) => s.focus);
@@ -675,38 +657,6 @@ export function EconomyPage() {
   const xFrom = `${START_YEAR + Math.floor((tail[0]?.q ?? game.month) / 12)}`;
   const xTo = `${START_YEAR + Math.floor(game.month / 12)}`;
   const spanYrs = Math.max(1, Math.round(((tail[tail.length - 1]?.q ?? game.month) - (tail[0]?.q ?? game.month)) / 12));
-  const vacSeries = tail.map((h) => (h.avail?.[focus] ?? h.vac?.[focus] ?? openingVac(focus)) * 100);
-  const directSeries = tail.map((h) => (h.vac?.[focus] ?? openingVac(focus)) * 100);
-  const rentSeries = tail.map((h) => h.rent?.[focus] ?? e.rentIdx[focus]);
-  // pre-v30 history has no effective series; fall back to asking so the two
-  // lines simply overlap until the concession machinery has lived a month
-  const effSeries = tail.map((h) => h.effRent?.[focus] ?? h.rent?.[focus] ?? e.rentIdx[focus]);
-  const capSeries = tail.map((h) => h.cap?.[focus] ?? e.capRate[focus]);
-  // the past twenty years of vacancy, then the next three of projection, on
-  // one axis — the join is where the pipeline takes over from the record
-  const vacWithProj = [...vacSeries, ...proj.map((v) => v * 100)];
-
-  // annual flows: completions against net absorption, last eight years
-  const flowYears: BarGroup[] = (() => {
-    const byYear = new Map<number, { abs: number; comp: number }>();
-    for (const h of hist) {
-      const yr = Math.floor(h.q / 12);
-      const cur = byYear.get(yr) ?? { abs: 0, comp: 0 };
-      cur.abs += h.abs?.[focus] ?? 0;
-      cur.comp += h.comp?.[focus] ?? 0;
-      byYear.set(yr, cur);
-    }
-    return [...byYear.entries()].slice(-8).map(([yr, v]) => ({
-      label: String((START_YEAR + yr) % 100).padStart(2, "0"),
-      bars: [{ v: v.abs, color: "#4a7d5a" }, { v: -v.comp, color: "#a8562e" }],
-    }));
-  })();
-
-  const pipeGroups: BarGroup[] = sched.map((sf, i) => ({
-    label: i === 0 ? "next 12m" : `yr ${i + 1}`,
-    bars: [{ v: sf, color: COLOR[focus] }],
-  }));
-
   // THE WINDOW SWITCH, and it only exists when it can do something.
   // Below month 240 the whole record IS the last twenty years, and a
   // control that redraws the identical chart is worse than no control —
@@ -728,7 +678,6 @@ export function EconomyPage() {
     </div>
   );
 
-  const pctFmt = (v: number) => `${v.toFixed(1)}%`;
   // square feet at whatever magnitude the data actually is — a 40,000 sf
   // pipeline printed as "0.0M" four times is not a chart, it is a blank
   const sfFmt = (v: number) => {
@@ -1128,201 +1077,17 @@ export function EconomyPage() {
       {sel === "industries" && <Industries />}
       {sel === "districts" && <Districts />}
       {isClass && <>
-      <div className="page-section" title={bal.note}>{SECTOR_LABEL[focus]} · {bal.state}</div>
-      <div className="grid" style={{ marginTop: 6 }}>
-        <Row k="Inventory" v={`${(stock / 1e6).toFixed(1)}M sf`} />
-        <Row k="Vacant space" v={`${((stock * vacNow) / 1e6).toFixed(2)}M sf · ${(vacNow * 100).toFixed(1)}% available · ${bal.availCh >= 0 ? "+" : "−"}${Math.abs(bal.availCh * 100).toFixed(1)} pts on a year · package ${(bal.pkg * 100).toFixed(1)}% of face`} bad={bal.soft} strong
-          why={<WhyButton id={vacWhy(game, focus)} />} />
-        {Math.abs(vacNow - directNow) > 0.003 && (
-          <Row
-            k="Direct vacancy"
-            v={`${(directNow * 100).toFixed(1)}% · frictional floor ${(residenceVac(e, focus) * 100).toFixed(1)}%`}
-            strong={directNow <= residenceVac(e, focus) + 1e-6}
-          />
-        )}
-        {(() => {
-          // Same YoY tell as the top bar — for the focused class on this page.
-          if (hist.length <= 12) return null;
-          const then = hist[hist.length - 13]?.avail?.[focus]
-            ?? hist[hist.length - 13]?.vac?.[focus]
-            ?? vacNow;
-          const dpp = (vacNow - then) * 100;
-          return (
-            <Row
-              k="Vacancy Δ / yr"
-              v={`${dpp >= 0 ? "+" : ""}${dpp.toFixed(1)} pp`}
-              bad={dpp >= 2}
-              strong={Math.abs(dpp) >= 1}
-            />
-          );
-        })()}
-        {(() => {
-          // THE SHORTAGE (MDGA phase 6). Requirement looking for space the
-          // city has no suite for — the looking book over housable stock.
-          // When this is positive the market is short of floor, rents carry
-          // the queue, and the next cranes belong in this class.
-          const unmet = Math.max(0, (e.pool?.[focus] ?? 0) - housableStock(e, focus));
-          if (!(unmet > stock * 0.002)) return null;
-          return (
-            <Row
-              k="Unhoused demand"
-              v={`${(unmet / 1e6).toFixed(2)}M sf · ${((unmet / Math.max(1, stock)) * 100).toFixed(1)}% of stock`}
-              bad
-              strong
-              title="Tenant demand with no suitable space"
-            />
-          );
-        })()}
-        {/* THE DEMAND LEDGER. Letters still come from a finite looking book,
-            not from empty floors: a tour is a firm in the looking pool whose
-            broker put the building first (streetRolls.ts shop).
-            They are no longer PRINTED here — two intermediate stocks the
-            player cannot act on directly, on a page whose job is the tells
-            they can. The tells they can act on stay: what is let, and whether
-            the city wants more floors than it has. */}
-        {(() => {
-          const occ = e.occupied?.[focus] ?? stock * (1 - directNow);
-          const struct = e.structTight?.[focus] ?? 0;
-          return (
-            <>
-              <Row k="Occupied" v={`${(occ / 1e6).toFixed(2)}M sf`} />
-              {struct > 0.02 && (
-                <Row
-                  k="Unmet structural demand"
-                  v={`${(struct * 100).toFixed(1)}% of stock`}
-                  bad
-                />
-              )}
-            </>
-          );
-        })()}
-        <Row k="Under construction" v={`${((e.pipeline?.[focus] ?? 0) / 1e6).toFixed(2)}M sf · ${(((e.pipeline?.[focus] ?? 0) / stock) * 100).toFixed(1)}% of stock`} bad={(e.pipeline?.[focus] ?? 0) / stock > 0.05} />
-        <Row k="Net absorption (12m)" v={`${(e.absorb12?.[focus] ?? 0) >= 0 ? "+" : ""}${((e.absorb12?.[focus] ?? 0) / 1e6).toFixed(2)}M sf`} bad={(e.absorb12?.[focus] ?? 0) < 0} />
-        <Row k="Completions (12m)" v={`${((e.completions12?.[focus] ?? 0) / 1e6).toFixed(2)}M sf`} />
-        <Row
-          k="Months of supply"
-          v={mos === null
-            ? "n/a · negative absorption"
-            : `${mos.toFixed(0)} months (vacancy + pipeline)`}
-          bad={mos === null || mos > 60}
-        />
-        {/* "93% off its long-run base" reads as a discount when the rent is
-            nearly double it. Say which way it has gone. */}
-        <Row k="Rent" v={(() => {
-          const d = ((e.rentIdx[focus] / RENT_BASE[focus]) - 1) * 100;
-          return `$${e.rentIdx[focus].toFixed(2)}/sf · ${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(0)}% vs long-run base`;
-        })()} why={<WhyButton id={rentWhy(game, focus)} />} />
-        <Row k="Cap rate" v={capReadLine(e, focus) ?? `${e.capRate[focus].toFixed(2)}%`} why={<WhyButton id={capWhy(game, focus)} />}
-          title="Yield on NOI after property tax. The Build desk divides NOI before tax by this cap plus the tax rate: the same value." />
-        {/* THE CAP AGAINST THE BASE RATE (owner, 2026-11-12: "people using the
-            10 year to price cap rates"): the spread buyers are getting over
-            the rate, and what their loans cost. The cap is still the market's
-            read; this only says it the way a buyer thinks it. */}
-        <Row k="Cap vs base rate" v={(() => {
-          const cap = e.capRate[focus], base = e.indexRate, debt = e.capRead?.[focus]?.debt;
-          return `${cap.toFixed(2)}% = base ${base.toFixed(2)}% + ${(cap - base).toFixed(2)} pts${debt !== undefined ? ` · buyers' loans ${debt.toFixed(1)}%` : ""}`;
-        })()}
-          title="The spread over the base rate is what buyers want for owning the building over lending at the rate: the return their own money asks, less the rent growth they expect, plus the building's running capital" />
-        {(() => {
-          const history = e.history ?? [];
-          const yearAgo = history.length > 12 ? history[history.length - 13] : undefined;
-          const now = (e.effRentIdx?.[focus] ?? e.rentIdx[focus]) / Math.max(0.01, e.cpi ?? 1);
-          const then = yearAgo
-            ? (yearAgo.effRent?.[focus] ?? yearAgo.rent?.[focus] ?? e.rentIdx[focus]) / Math.max(0.01, yearAgo.cpi ?? 1)
-            : now;
-          const move = now / Math.max(0.01, then) - 1;
-          return <Row
-            k="Effective rent trend"
-            v={`${move >= 0 ? "+" : ""}${(move * 100).toFixed(1)}% real / 12 mo · `
-              + (move > 0.025 ? "rising" : move < -0.025 ? "falling" : "flat")}
-            bad={move < -0.025}
-            strong
-          />;
-        })()}
-        {/* The concession dial, read out loud. Face rates are sticky by design
-            (ECONOMY.md §2c) — this row is where the market tells the truth
-            before asking admits it. */}
-        {(() => {
-          const c = e.concIdx?.[focus] ?? 0;
-          const off = c * 14;
-          return <Row k="Concessions"
-            v={c < 0.05 ? "none"
-              : `~${off.toFixed(0)}% under asking (free rent + TI)${c > 0.7 ? " · deep" : ""}`}
-            warn={c > 0.7} />;
-        })()}
-      </div>
-
+      <MarketTab k={focus} all={span === "all"}
+        openIndustries={() => useStore.getState().setPage("industries")}
+        openPortfolio={() => useStore.getState().setPage("portfolio")}
+        openBanks={() => setSel("banks")} />
+      {/* The lists behind the figures: who is building what, the permits
+          filed, the developers, the submarkets and the tenants. Folded so the
+          page itself stays two screens (MARKETS_PLAN M4). */}
+      <details className="mq-fold">
+        <summary>Construction pipeline, permits, developers, submarkets, largest tenants</summary>
       <div className="chart-grid chart-masonry" ref={masonry}>
         <div className="chart-cell">
-          <div className="chart-title">Vacancy · {spanYrs} yr{spanYrs === 1 ? "" : "s"} history, 3 yr projection</div>
-          {/* The projection is appended to whatever history is selected, and
-              `split` is where the record stops — so it stays the length of
-              vacSeries and the dotted join lands on the right month in both
-              windows. The left x-label is the first point's own month rather
-              than `game.month - 240`, which only agreed with the data while
-              the window was exactly 240 long. */}
-          <LineChart
-            series={[
-              { label: "availability", color: COLOR[focus], pts: vacWithProj },
-              ...(vacSeries.some((v, i) => Math.abs(v - directSeries[i]) > 0.35)
-                ? [{
-                    label: "direct vacancy",
-                    color: "#8b8370",
-                    dashed: true as const,
-                    pts: [...directSeries, ...Array.from({ length: proj.length }, () => directSeries[directSeries.length - 1] ?? 0)],
-                  }]
-                : []),
-            ]}
-            yFmt={pctFmt}
-            split={vacSeries.length}
-            xLabels={[xFrom, `${START_YEAR + Math.floor((game.month + 36) / 12)}`]}
-          />
-          <div className="chart-note">
-            Projection: current pipeline at current absorption, no new starts. Availability = vacant + sublet. Dashed: direct vacancy.
-          </div>
-          {/* THE MARKET BY QUALITY (TENANT_TIERS_PLAN.md): which floors the vacancy is in. */}
-          {(() => {
-            const rows = bandTable(game.econ, focus).filter((r) => r.stock > 0);
-            if (!rows.length) return null;
-            return (
-              <>
-                <div className="hint" style={{ marginTop: 8 }}>By building score · market stock</div>
-                {focus !== "multifamily" && (() => {
-                  // How many firms that floor is: occupied over the average lease (plates.ts sizeMean).
-                  const avg = sizeMean(focus);
-                  const n = Math.round((game.econ.occupied?.[focus] ?? 0) / avg);
-                  const pop = Math.max(1, game.econ.population ?? 1);
-                  return (
-                    <div className="hint">
-                      ~{n.toLocaleString()} {focus === "retail" ? "shops" : "firms"} · avg {Math.round(avg).toLocaleString()} sf
-                      {" "}· {(1000 * n / pop).toFixed(1)} per 1,000 residents
-                    </div>
-                  );
-                })()}
-                <table className="mini-table mono" style={{ width: "100%", fontSize: 12 }}>
-                  <thead><tr><th style={{ textAlign: "left" }}>Score</th><th>Floor</th><th>Vacant</th><th>Rent vs class</th></tr></thead>
-                  <tbody>
-                    {rows.map((r) => (
-                      <tr key={r.lo}>
-                        <td style={{ textAlign: "left" }}>{r.lo}–{r.lo + 10}</td>
-                        <td style={{ textAlign: "right" }}>{sfFmt(r.stock)}</td>
-                        <td style={{ textAlign: "right" }} className={r.vac > (game.econ.cityVac?.[focus] ?? 0) + 0.03 ? "neg" : ""}>{(r.vac * 100).toFixed(1)}%</td>
-                        <td style={{ textAlign: "right" }}>{pctSigned(r.rent - 1)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div className="chart-note">Score 1-100: location + building quality</div>
-              </>
-            );
-          })()}
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Pipeline by delivery year</div>
-          {sched.some((v) => v > 0)
-            ? <BarChart groups={pipeGroups} yFmt={sfFmt} />
-            : <div className="dim" style={{ padding: "26px 0" }}>None</div>}
-          <div className="chart-note">SF under construction by delivery year</div>
           {/* THE CRANES BEHIND THE BARS. "400k sf is coming" is a different
               fact when one tower is most of it than when twenty infills are —
               one delivery date to watch against twenty you can ignore. These
@@ -1449,76 +1214,6 @@ export function EconomyPage() {
             );
           })()}
         </div>
-        <div className="chart-cell">
-          <div className="chart-title">Absorption vs completions, per year</div>
-          <BarChart groups={flowYears} yFmt={sfFmt} />
-          <div className="chart-note">Green: net absorption · orange: completions</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Asking rent, effective rent, cap rate</div>
-          <LineChart series={[
-            { label: "asking", color: COLOR[focus], pts: rentSeries },
-            { label: "effective", color: "#7d8a96", pts: effSeries, dashed: true },
-          ]} yFmt={(v) => `$${v.toFixed(0)}`} height={92}
-            xLabels={[xFrom, xTo]} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <LineChart series={[{ label: "cap", color: "#8a5620", pts: capSeries, dashed: true }]} yFmt={pctFmt} height={92}
-            xLabels={[xFrom, xTo]} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Effective = asking less free rent and TI · cap rate below</div>
-        </div>
-        <>
-          {/* TWO CHARTS, TWO CAPTIONS — and now two cells, so the masonry can
-              put the concession gap in whichever column has room for it.
-              This cell had one title and one note covering both, and the note
-              gave the bottom chart a single compressed sentence. The owner
-              screenshotted the cell asking what it was — and what they had
-              screenshotted was the CONCESSION GAP, the line that sits at 14%,
-              collapses to nothing for twenty years and climbs back. Nothing on
-              the page said what a concession gap is. Each chart now carries its
-              own heading and its own note, directly above and below itself. */}
-          {(() => {
-            // The annual bars in the cell to the left show the FLOWS; this
-            // pair shows the stocks. Running totals of the same abs/comp
-            // series — when the delivered line pulls away from the absorbed
-            // line, the widening wedge between them is the vacancy the market
-            // has to eat, and you can see which blade of the scissors cut.
-            let a = 0, c = 0;
-            const absCum: number[] = [], compCum: number[] = [];
-            for (const h of tail) {
-              a += h.abs?.[focus] ?? 0; c += h.comp?.[focus] ?? 0;
-              absCum.push(a); compCum.push(c);
-            }
-            // The effective-vs-asking gap as ONE line, in per cent off asking.
-            // The cell above charts the same pair, but the gap is the signal
-            // and reading it off the distance between two lines hides its shape.
-            const gap = tail.map((h) => {
-              const ask = h.rent?.[focus] ?? 0;
-              return ask > 0 ? Math.max(0, 1 - (h.effRent?.[focus] ?? ask) / ask) * 100 : 0;
-            });
-            const xl: [string, string] = [xFrom, xTo];
-            return (<>
-              <div className="chart-cell">
-              <div className="chart-title">Cumulative absorption vs completions</div>
-              <LineChart height={92} series={[
-                { label: "absorbed", color: "#4a7d5a", pts: absCum },
-                { label: "delivered", color: "#a8562e", pts: compCum, dashed: true },
-              ]} yFmt={sfFmt} zeroBase xLabels={xl} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-              <div className="chart-note">Solid: absorbed · dashed: delivered · dashed above solid = oversupply</div>
-              </div>
-              <div className="chart-cell">
-              <div className="chart-title">Concessions</div>
-              <LineChart height={92} series={[{ label: "concession gap", color: "#7d8a96", pts: gap }]}
-                yFmt={pctFmt} zeroBase xLabels={xl} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-              {/* WHAT THE OWNER WAS LOOKING AT. This is the line that opens to
-                  about a third, falls to nothing, and climbs back — and until
-                  now the page assumed the reader already knew what a concession
-                  is. It used to top out at 14% because the index said so and
-                  the index had not been measured against the leasing desk; see
-                  CONC_DEPTH in engine/market.ts. */}
-              <div className="chart-note">% off asking from free rent and TI · 0% landlord market, 30% max · leads asking rent</div>
-              </div>
-            </>);
-          })()}
-        </>
       </div>
 
       {/* ---- submarkets ---- */}
@@ -1536,7 +1231,7 @@ export function EconomyPage() {
             const leg = m.legs[focus];
             if (leg.sf < 20000) return null;
             const v = legVacancy(leg);
-            const d = v - vacNow;
+            const d = v - availability(e, focus);
             return (
               <tr key={m.district} style={{ cursor: "default" }}>
                 <td>{m.name}</td>
@@ -1556,7 +1251,8 @@ export function EconomyPage() {
           })}
         </tbody>
       </table>
-      {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} />}
+      {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} n={5} />}
+      </details>
       </>}
 
       {/* Block-level drift and the civic works are geography, so they ride

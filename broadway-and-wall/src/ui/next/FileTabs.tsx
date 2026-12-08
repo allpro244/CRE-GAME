@@ -144,14 +144,10 @@ export function LeasingPlan({ h, bbl }: { h: Holding; bbl: string }) {
         <span className="nx-lp-k">Asking</span>
         <AskNudge label="Asking" stance={h.stance ?? 0} set={(v) => st.stance(bbl, v)} />
       </div>
-      {seg("Letters", h.autoLease ? "auto" : h.principalSigns ? "me" : "desk", [
-        { v: "me", label: "I sign", tip: "Every letter of intent pops up for you to sign, counter or decline" },
-        { v: "desk", label: "Leasing desk", tip: "Your leasing desk or agent answers what it covers; the rest come to you" },
-        { v: "auto", label: "Auto-answer", tip: "The building answers its own letters by the asking posture — same commission as signing yourself" },
-      ], (v) => {
-        if (!!h.autoLease !== (v === "auto")) st.autoLease(bbl, v === "auto");
-        if (!!h.principalSigns !== (v === "me")) st.setPrincipalSigns(bbl, v === "me");
-      })}
+      {seg("Letters", !!h.autoLease, [
+        { v: false, label: "I sign", tip: "Every letter of intent comes to you to sign, counter or decline" },
+        { v: true, label: "Auto-lease", tip: "The building answers its own letters by one rule inside your caps; a major lease still comes to you — same commission as signing yourself" },
+      ], (v) => st.autoLease(bbl, v))}
       {seg("Broker", !!h.broker, [
         { v: false, label: "In-house", tip: "Your own people: 4% on a new lease, 2% on a renewal" },
         { v: true, label: "Listing exclusive", tip: "~45% more tenant traffic on vacant space; 6% of base rent over the term when a lease signs" },

@@ -1772,7 +1772,15 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       // with a fresh taste for the suite — one average draw against the
       // street's best of SHORTLIST, so the firm forgot why it came and five
       // letters in twelve opened at 0.45-0.53 of the post (seed 12007).
-      const o = opts[0], a = opts[1];
+      // ...AND ITS RUNNER-UP IS ANOTHER LANDLORD'S (2026-12-08). The runner-up
+      // is the firm's outside option, read as that landlord going to its own
+      // reservation to win it (tenantMarket.ts firmWalkAway). A second
+      // building of the player's is no such option: the player does not bid
+      // against itself. Measured (tools/ask-response.mjs, seeds 0-1, a
+      // portfolio emptied and posted 25-50% under market): 26-54% of tours
+      // named another of the player's buildings as the runner-up, and an
+      // office firm's most came out under a half-price post (0.93x it).
+      const o = opts[0], a = opts.slice(1).find((x) => !x.player);
       e.playerTours!.push({
         fid: sk.fid, bbl: o.bbl, use: sk.use, want: o.take, m,
         opt: { joint: o.joint, post: o.post, res: o.res, ...(o.u !== undefined ? { u: o.u } : {}) },

@@ -14,16 +14,12 @@ import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BAS
 import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
-import { tickLandDev, materializePlats, materializePlat } from "./landdev";
 import { tickSplits, materializeSplits, materializeSplit } from "./lotsplit";
-import { tickHomes } from "./homes";
-import { tickGrowth } from "./growth";
 import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
-import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
-import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -31,7 +27,7 @@ import { splitMonthCf } from "./jv";
 import { tickTalks, reconcileContracts } from "./acquire";
 import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom, BALLOON_NOTICE_M, COVENANT_TRAIL_M } from "./debt";
 import { markSponsor } from "./sponsor";
-import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
+import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService, operatingReserve } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf, registerMix } from "./owners";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
@@ -201,7 +197,6 @@ export function newGame(
     builtAtStart: parcels ? Object.values(parcels).filter((p) => p.class !== "land").length : 0,
     exchange: null,
     taxesPaid: 0,
-    agent: false,
     loc: { balance: 0, drawnTotal: 0, interestPaid: 0 },
     books: [],
     nwHistory: [cash0],
@@ -632,7 +627,12 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     listed.add(bbl);
     maybeEarlyLook(s, listing, rec.address);
     if (newsChance(s, "motivated:" + bbl, 0.6)) {
-      s.news.unshift({ q: s.month, kind: "event", text: `Motivated seller: ${rec.address} listed at ${money(ask)}, well under appraisal.` });
+      // THE DISCOUNT AS IT IS (playtest 2026-12-07: "well under appraisal" was
+      // printed on a lot listed 2.4% under, and on asks lifted to the seller's
+      // reserve above it). The ask against the appraisal it was struck from.
+      const gap = value > 0 ? (ask - value) / value : 0;
+      const vs = Math.abs(gap) < 0.005 ? "at appraisal" : `${Math.round(Math.abs(gap) * 100)}% ${gap < 0 ? "under" : "over"} appraisal (${money(value)})`;
+      s.news.unshift({ q: s.month, kind: "event", text: `Motivated seller: ${rec.address} listed at ${money(ask)}, ${vs}.` });
     }
   };
   const blocked = (bbl: string) =>
@@ -982,18 +982,17 @@ function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: S
 }
 
 /**
- * PUT THE CUT LOTS BACK: every finished plat, recorded split and unpacked
- * neighbourhood into the parcel table and the BBL list, in place, IN THE ORDER
+ * PUT THE CUT LOTS BACK: every recorded split into the parcel table and the BBL list, in place, IN THE ORDER
  * THEY WERE CUT (s.cutOrder). Idempotent and a pure function of the state.
  *
  * The order is the point. The BBL list is the order every loop in the engine
  * walks the town, and for a BBL past 2^32 (all cut lots) the parcel table's
  * own key order is its insertion order too. A live game appends each plat's
  * lots the month its streets finish; the per-kind materializers walk their
- * records in the order they were FILED. Measured on the 100-year region runs
- * (test/region-longrun.mjs): seeds 1-3 at year 25 rebuilt the same parcels in a
- * different order, and twelve months on the reloaded game had diverged from
- * the one that was saved. Saves from before the log replay by kind, as before.
+ * records in the order they were FILED. (Measured on the 100-year runs of the
+ * removed region map: a reload that rebuilt the same parcels in a different
+ * order diverged within twelve months.) Saves from before the log replay by
+ * kind, as before.
  */
 export function restoreCuts(s: GameState, parcels: ParcelTable, bbls?: string[]): string[] {
   const added: string[] = [];
@@ -1001,14 +1000,10 @@ export function restoreCuts(s: GameState, parcels: ParcelTable, bbls?: string[])
     const splits = new Map((s.splits ?? []).map((sp) => [String(sp.id), sp]));
     for (const c of s.cutOrder) {
       const k = c.slice(2);
-      if (c[0] === "p") materializePlat(s, parcels, bbls, s.plats?.[k], added);
-      else if (c[0] === "s") materializeSplit(parcels, bbls, splits.get(k), added);
-      else if (c[0] === "u") materializeNeighbourhood(s, parcels, bbls, Number(k), added);
+      if (c[0] === "s") materializeSplit(parcels, bbls, splits.get(k), added);
     }
   }
-  if (s.plats) added.push(...materializePlats(s, parcels, bbls));
   if (s.splits) added.push(...materializeSplits(s, parcels, bbls));
-  if (s.growth?.unpacked) added.push(...materializeNeighbourhoods(s, parcels, bbls));
   return added;
 }
 
@@ -1023,7 +1018,7 @@ function tickMonth(
 ): void {
   if (s.gameOver) return;
   freshMonthViews(s);
-  // a save's finished plats are lots before anything reads the table (landdev.ts)
+  // a save's recorded splits are lots before anything reads the table (lotsplit.ts)
   restoreCuts(s, parcels, bbls);
   setRivalAdjacency(adjacency);
   // a save from before the 68 industries reopens its books on them (economy.ts)
@@ -1121,13 +1116,8 @@ function tickMonth(
   maybeSellYourLoan(s, parcels);
   tickFirmHeldLoans(s);
   tickPlanning(s, parcels, bbls);
-  tickLandDev(s, parcels, bbls);
   // lot splits already filed in an older save finish here (lotsplit.ts); new ones are no longer filed
   tickSplits(s, parcels, bbls);
-  // the plats' houses: draws, buyers, closings, the builders (homes.ts)
-  tickHomes(s, parcels);
-  // the region growing: land developers, the roads, the town (growth.ts; region only)
-  tickGrowth(s, parcels, bbls, adjacency);
   // The rare thing that dates a city (blackswans.ts) — before the builders
   // look, so a district that burned this month is dirt they can see.
   tickBlackSwans(s, parcels, bbls, adjacency);
@@ -1162,7 +1152,6 @@ function tickMonth(
   }
   tickPrograms(s, parcels);
   tickLeasing(s, parcels);
-  applyReliefRule(s, parcels);
   tickGroundLeases(s, parcels);
   tickLeaseholds(s, parcels);
   tickBuildToSuit(s, parcels);
@@ -2295,9 +2284,8 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
         + `The receiver expects to return ${m(r.amount)} by ${monthLabel(r.payM)}; ${m(r.lost ?? 0)} is lost`,
     });
   }
-  // Only letters the principal still owns — firm agent, exclusive or renewal
-  // management already worked the rest. Counting every LOI here is
-  // why Year/Skip kept stopping for paper somebody else was hired to handle.
+  // Only letters the owner still answers — auto-lease works the rest of its
+  // buildings' letters and refers only a major lease.
   for (const l of s.lois) {
     if (!loiNeedsPrincipal(s, l)) continue;
     // "Answer by" is the last month the letter is still on the desk: the
@@ -2894,7 +2882,7 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
       });
     }
   }
-  // Open LOI signing costs vs the treasury reserve the agent itself respects.
+  // Open LOI signing costs vs the firm's operating reserve.
   // A fund deed's letters are the vehicle's cheque, tested against the
   // vehicle's reserve — not the GP's account.
   {
@@ -2910,34 +2898,21 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
         label: `Open lease signing costs ${money(vehicle)} on the fund's buildings would breach the fund's reserve`,
       });
     }
-    if (committed > 0 && s.cash + (parcels ? lineDeskMayDraw(s, parcels) : 0) - committed < agentCashReserve(s)) {
+    // The firm's own cash swept onto the line counts: redrawing it borrows nothing.
+    const parkedCash = parcels ? Math.min(parkedOnLine(s), locAvailable(s, parcels)) : 0;
+    if (committed > 0 && s.cash + parkedCash - committed < operatingReserve(s)) {
       const n = committed >= 1_000_000
         ? `$${(committed / 1_000_000).toFixed(2)}M`
         : `$${Math.round(committed / 1000)}K`;
       // A SUMMARY OF LETTERS ALREADY ON THE DESK IS NOT A SECOND DECISION.
-      // Every letter it counts either needs the principal (and stopped the
-      // clock on its own) or is a desk's, which refers anything that would
-      // breach this same reserve. It stays on the docket as a warning; it
+      // Every letter it counts either needs the owner (and stopped the
+      // clock on its own) or is auto-lease's, which passes anything the cash
+      // and the line cannot fund. It stays on the docket as a warning; it
       // stopped the clock 23 times in a fifty-year replay for nothing new.
       out.push({
         soft: true,
         key: "ti-book",
         label: `Open lease signing costs ${n} would breach the cash reserve`,
-      });
-    }
-  }
-  // THE QUARTER'S LEASING REVIEW, once a quarter, when the sheet and the street
-  // have come apart — the one leasing decision a large book should still stop
-  // the clock for (leasing.ts sheetReview).
-  if (parcels && s.leasingPlan && s.month > 0 && s.month % 3 === 0) {
-    const rev = sheetReview(s, parcels);
-    if (rev.length) {
-      const d = s.deskDigestPrev;
-      out.push({
-        key: `sheet-review:${s.month}`,
-        lastM: s.month + 2,
-        label: `Leasing review: ${rev.map((r) => `${r.use} at ${(r.target * 100).toFixed(0)}% vs market ${(r.street * 100).toFixed(0)}%`).join(", ")}`
-          + (d ? ` — last quarter ${d.signed} signed, ${d.vacMonths} vacant-months` : ""),
       });
     }
   }

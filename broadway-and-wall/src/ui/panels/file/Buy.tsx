@@ -36,13 +36,16 @@ import type { GameState, BuiltClass, Approach, Talks } from "@/engine/types";
 import { START_YEAR, monthLabel } from "@/engine/types";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import {
-  resolveRec, marketValueBridge, capRateFor, proFormaNOIYr, inPlace, appraise, landRead,
+  resolveRec, marketValueBridge, capRateFor, inPlace, appraise,
   ownedHoldingValue, ownedHoldingNoiYr, type ValueBridge,
 } from "@/engine/value";
-import { farMaxFor, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
+import { farMaxFor, takeoverEquityNeed } from "@/engine/dev";
+import { landSaleComps } from "./comps";
+import { LandComps } from "./LandComps";
 import { gradeOf, ownerOf } from "@/engine/rivals";
 import { FirmLink } from "@/ui/FirmLink";
-import { sellerOf, sellerText, lastMonthOf, approachLive, DEPOSIT_PCT, CLOSE_WINDOW_M } from "@/engine/acquire";
+import { sellerOf, sellerText, lastMonthOf, approachLive, DEPOSIT_PCT, CLOSE_WINDOW_M, settleRead } from "@/engine/acquire";
+type SettleRead = ReturnType<typeof settleRead>;
 import { negId } from "@/engine/negotiation";
 import { streetView } from "@/engine/firmDeals";
 import { situationCard } from "@/engine/holderFloor";
@@ -73,7 +76,7 @@ import { PropertyMemo } from "@/ui/panels/PropertyOverview";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { AssetHistory } from "@/ui/panels/PropertyDesks";
 import { Vital } from "./PropertyFile";
-import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl, siteFits } from "./Site";
+import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl } from "./Site";
 import "./file.css";
 
 const pc = (x: number, d = 2) => `${(x * 100).toFixed(d)}%`;
@@ -221,12 +224,17 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   // scatter and the offer button all read it. It follows the conversation:
   // each time a round lands it starts from what you last said.
   const talks = phase.k === "talks" ? phase.t : null;
+  const settle = useMemo(() => (listing && phase.k !== "contract" ? settleRead(game, parcels, bbl) : null), [game, parcels, bbl, listing, phase.k]);
   const blindMode = phase.k === "blind";
   const namedMode = phase.k === "named";
   const start = talks ? Math.round(talks.yourPrice)
     : blindMode ? Math.round(ap.mid / 1000) * 1000
-    : namedMode ? Math.round(anchor * 0.88)
-    : listing ? Math.round(listing.ask * (listing.distress ? 0.88 : 0.94))
+    // AT THE ASK (playtest 2026-12-07: it opened at the ask less 6%, or 12% for
+    // a distressed seller — numbers no model chose — while every seller in town
+    // countered at full ask). Where the seller is read to settle is the tick on
+    // the line (acquire.ts settleRead); the price is yours to move.
+    : namedMode ? Math.round(anchor)
+    : listing ? Math.round(listing.ask)
     : Math.round(anchor);
   const [bid, setBid] = useState(start);
   const syncKey = `${phase.k}:${talks ? `${talks.round}:${talks.yourPrice}` : ""}`;
@@ -248,15 +256,12 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid));
 
   const ip = useMemo(() => inPlace(rec, game, bbl, px), [rec, game, bbl, px]);
-  const cond = ip.h?.condition ?? memo.cond;
-  const stab = built ? proFormaNOIYr(rec, game.econ, cond, px) : 0;
   const mktCap = built ? capRateFor(rec, game.econ, ip.h?.condition ?? grade, ip.h?.condIdx) : 0;
-  const lr = useMemo(() => landRead(rec, game.econ), [rec, game.econ]);
 
   return (
     <SellerOpen.Provider value={openSeller}>
       {built ? <BuiltTiles memo={memo} ip={ip} px={px} mktCap={mktCap} seller={seller} anchor={anchor} phase={phase} listingAsk={listing?.ask} ap={ap} rec={rec} />
-        : <LandTiles rec={rec} lr={lr} anchor={anchor} phase={phase} listingAsk={listing?.ask} ap={ap} seller={seller} />}
+        : <LandTiles rec={rec} anchor={anchor} phase={phase} listingAsk={listing?.ask} ap={ap} seller={seller} />}
       <div className="pf-main">
         <div className="pf-stage pf-buy-stage">
           <div className="pf-stage-bar"><span className="pf-stage-t">The price</span>
@@ -266,15 +271,15 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
             lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "cold" || phase.k === "refused" || phase.k === "blindCold"}
             ap={ap}
             ask={listing ? listing.ask : namedMode ? anchor : null}
-            their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis}
+            their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
             blind={blindMode} lastBid={blindMode ? phase.a.lastBid : undefined}
           />
-          <Readout game={game} parcels={parcels} rec={rec} built={built} px={px} ip={ip} stab={stab} mktCap={mktCap} />
-          {built && <Futures rec={rec} game={game} px={px} ip={ip} stab={stab} lr={lr} />}
-          {!built && <LandFuture rec={rec} px={px} lr={lr} />}
+          <Readout game={game} parcels={parcels} rec={rec} built={built} px={px} ip={ip} mktCap={mktCap} />
+          {built && <Futures rec={rec} game={game} px={px} ip={ip} />}
+          {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
           {built && br && <Waterfall br={br} px={px} />}
           {built && <Scatter game={game} parcels={parcels} rec={rec} px={px} noi={ip.noi} />}
-          {!built && siteFits(rec) && (
+          {!built && (
             <div className="pf-buy-site">
               <div className="pf-stage-bar"><span className="pf-stage-t">The block</span><SiteLensCtl /></div>
               <SiteStage bbl={bbl} game={game} parcels={parcels} mine={false} />
@@ -356,20 +361,22 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
   );
 }
 
-function LandTiles({ rec, lr, anchor, phase, listingAsk, ap, seller }: {
-  rec: ParcelRecord; lr: ReturnType<typeof landRead>; anchor: number; phase: Phase; listingAsk?: number; ap: Ap; seller: Seller;
+function LandTiles({ rec, anchor, phase, listingAsk, ap, seller }: {
+  rec: ParcelRecord; anchor: number; phase: Phase; listingAsk?: number; ap: Ap; seller: Seller;
 }) {
   const game = useHeldGame(rec.bbl);
   const far = farMaxFor(rec);
   const at = anchor / Math.max(1, rec.lotArea);
+  const parcels = useStore((s) => s.parcels);
+  const near = useMemo(() => (parcels ? landSaleComps(game, parcels, rec.bbl, 1)[0] : undefined), [game.month, game.comps?.length, rec.bbl, parcels]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pf-vitals pf-vitals-4">
       <PriceTile phase={phase} listingAsk={listingAsk} ap={ap} anchor={anchor} />
-      <Vital q="What is the dirt worth?" k="land, $/sf of lot" v={`$${lr.psf.toFixed(0)}`}
-        sub={`${listingAsk !== undefined || phase.k === "named" ? `asking $${at.toFixed(0)}/sf · ` : ""}builder bids $${lr.builder.toFixed(0)}`}
-        title="The land price the market reads today, and what a builder's residual bids for it." />
+      <Vital q="What have lots sold for?" k={near ? `nearest sale, ${monthLabel(near.soldM)}` : "nearest lot sale"} v={near ? `$${near.psf.toFixed(0)}/sf` : "—"}
+        sub={`${listingAsk !== undefined || phase.k === "named" ? `asking $${at.toFixed(0)}/sf · ` : ""}${near ? `${near.address}, ${near.km < 1 ? `${Math.round(near.km * 1000)} m` : `${near.km.toFixed(1)} km`} away` : "no lot near here sold lately"}`}
+        title="What was actually paid a foot of lot at the nearest recent sale. The rest are under the price line." />
       <Vital q="What may go here?" k={`zoning ${rec.zoneDist}`} v={`FAR ${far.toFixed(1)}`}
-        sub={lr.scheme ? `best use: ${lr.scheme.floors}-floor ${lr.scheme.use}` : "Nothing pencils here today"} />
+        sub={`${sf(Math.round(far * rec.lotArea))} on a ${sf(rec.lotArea)} lot`} />
       <SellerTile seller={seller} game={game} bbl={rec.bbl} />
     </div>
   );
@@ -379,15 +386,16 @@ function LandTiles({ rec, lr, anchor, phase, listingAsk, ap, seller }: {
 
 const W = 640, H = 128, PADX = 22, AXIS_Y = 70;
 
-function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trail, loanBasis, blind, lastBid }: {
+function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trail, loanBasis, blind, lastBid, settle }: {
   lo: number; hi: number; step: number; value: number; onChange: (v: number) => void; locked: boolean;
-  ap: Ap; ask: number | null; their: number | null;
+  ap: Ap; ask: number | null; their: number | null; settle?: SettleRead | null;
   trail: { by: string; price: number }[]; loanBasis?: number; blind: boolean; lastBid?: number;
 }) {
   const svg = useRef<SVGSVGElement | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   // the scale shows everything on the table, not only the handle's reach
-  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : [])]
+  const sG = settle && ask !== null && settle.G > 0 && settle.G < ask - 0.5 ? settle.G : null;
+  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(sG ? [sG] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : [])]
     .filter((x) => Number.isFinite(x) && x > 0);
   const dLo = Math.min(...marks) * 0.97, dHi = Math.max(...marks) * 1.02;
   const xOf = (v: number) => PADX + ((v - dLo) / Math.max(1, dHi - dLo)) * (W - 2 * PADX);
@@ -438,6 +446,16 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trai
         {/* ask and their last number */}
         {ask !== null && <g><line x1={xOf(ask)} x2={xOf(ask)} y1={AXIS_Y - 10} y2={AXIS_Y + 8} className="pf-bpl-ask" />
           <text x={xOf(ask)} y={AXIS_Y - 46} className="pf-bpl-lbl pf-bpl-lbl-ask" textAnchor="middle">ask {usd(ask)}</text></g>}
+        {/* WHERE THE SELLER IS READ TO SETTLE (acquire.ts settleRead): its line
+            from the ask to its target by its last month, as a firm on the
+            street reads it. At the ask when nothing on record says otherwise. */}
+        {sG !== null && settle && (
+          <g><line x1={xOf(sG)} x2={xOf(sG)} y1={AXIS_Y - 8} y2={AXIS_Y + 8} className="pf-bpl-settle" />
+            <text x={xOf(sG)} y={AXIS_Y + 34} className="pf-bpl-lbl pf-bpl-lbl-settle" textAnchor="middle">settles ~{usd(sG)}</text>
+            <title>{settle.fromWord
+              ? `Read from the seller's last counter: its asks run down to about ${usd(sG)} by its last month.`
+              : `The street's record: sellers like this one have come off their asks about ${((1 - Math.exp(-(settle.c ?? 0))) * 100).toFixed(1)}% (credibility ${(settle.Z * 100).toFixed(0)}% on this seller's own record). Its line reaches about ${usd(sG)} by its last month — if nobody else takes it first.`}</title></g>
+        )}
         {/* the talks so far: you below the line, them above it */}
         {trail.map((t, i) => (
           <circle key={i} cx={xOf(t.price)} cy={AXIS_Y} r={4} opacity={0.35 + (0.65 * (i + 1)) / trail.length}
@@ -474,8 +492,8 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trai
 
 // ---------------------------------------------------------------- what the price buys
 
-function Readout({ game, parcels, rec, built, px, ip, stab, mktCap }: {
-  game: GameState; parcels: ParcelTable; rec: ParcelRecord; built: boolean; px: number; ip: ReturnType<typeof inPlace>; stab: number; mktCap: number;
+function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
+  game: GameState; parcels: ParcelTable; rec: ParcelRecord; built: boolean; px: number; ip: ReturnType<typeof inPlace>; mktCap: number;
 }) {
   const purse = spendable(game, parcels).total;
   // the lenders' own quotes at this price (ui/afford.ts), not a flat share of it
@@ -483,15 +501,13 @@ function Readout({ game, parcels, rec, built, px, ip, stab, mktCap }: {
   const outright = ctc.cash;
   const levered = ctc.loan ?? outright;
   const goingIn = px > 0 ? ip.noi / px : 0;
-  const stabY = px > 0 ? stab / px : 0;
   const max = Math.max(outright, purse) * 1.02;
   const w = (v: number) => `${(Math.max(0, Math.min(1, v / max)) * 100).toFixed(1)}%`;
   return (
     <div className="pf-buy-read">
       {built && <div className="pf-buy-read-k">
-        <div><span>Going-in cap</span><b className={goingIn * 100 < mktCap - 1 ? "pf-warn" : ""}>{ip.noi > 0 ? pc(goingIn) : "no income"}</b><em>{ip.disclosed ? "in-place NOI" : "market estimate"}</em></div>
-        <div><span>Stabilised yield</span><b>{pc(stabY)}</b><em>pro-forma {usd(stab)}/yr</em></div>
-        <div><span>Market cap</span><b>{mktCap.toFixed(2)}%</b><em>this building</em></div>
+        <div><span>Going-in cap</span><b>{ip.noi > 0 ? pc(goingIn) : "no income"}</b><em>{ip.disclosed ? "in-place NOI" : "market estimate"}</em></div>
+        <div><span>Market cap</span><b>{mktCap.toFixed(2)}%</b><em>the street's, for this class</em></div>
       </div>}
       {!built && <div className="pf-buy-read-k">
         <div><span>Price per lot sf</span><b>${(px / Math.max(1, rec.lotArea)).toFixed(0)}</b><em>{sf(rec.lotArea)} lot</em></div>
@@ -542,11 +558,10 @@ function AfterClose({ game, parcels, ways }: { game: GameState; parcels: ParcelT
   );
 }
 
-function Futures({ rec, game, px, ip, stab, lr }: {
-  rec: ParcelRecord; game: GameState; px: number; ip: ReturnType<typeof inPlace>; stab: number; lr: ReturnType<typeof landRead>;
+function Futures({ rec, game, px, ip }: {
+  rec: ParcelRecord; game: GameState; px: number; ip: ReturnType<typeof inPlace>;
 }) {
   const hold = px > 0 ? ip.noi / px : 0;
-  const relet = px > 0 ? stab / px : 0;
   // EMPTY SPACE, BY LEG. Shops and offices are empty where no lease covers
   // them (useVacantSf); flats are let by occupancy, not by lease, so their
   // empty share is the roll's own `occ` (the tile's occupancy reads the same).
@@ -562,59 +577,28 @@ function Futures({ rec, game, px, ip, stab, lr }: {
     }
     if (comm) look = lookingFor(game, comm);
   }
-  // REBUILD: what a builder bids for the cleared lot (the land read's income
-  // approach), less the cost to clear it, against your price.
-  const builderLand = lr.builder * rec.lotArea;
-  const clear = demolitionCost(rec, game);
-  const surplus = builderLand - clear - px;
-  const win = surplus > 0 ? "rebuild" : relet - hold > 0.005 ? "relet" : "hold";
   return (
     <div className="pf-buy-sec">
-      <div className="pf-h">Three futures at {usd(px)}</div>
-      <div className="pf-fut">
-        <div className={"pf-fut-c" + (win === "hold" ? " on" : "")}>
-          <div className="pf-fut-t">Hold it as it is</div>
+      <div className="pf-h">What you would be buying, at {usd(px)}</div>
+      <div className="pf-fut pf-fut-2">
+        <div className="pf-fut-c">
+          <div className="pf-fut-t">The income in place</div>
           <div className="pf-fut-v">{ip.noi > 0 ? pc(hold) : "—"}</div>
-          <div className="pf-fut-k">yield on today's income</div>
-          <div className="pf-fut-s">{usd(ip.noi)}/yr {ip.disclosed ? "in place" : "(estimate)"}</div>
+          <div className="pf-fut-k">yield on today's income at your price</div>
+          <div className="pf-fut-s">{usd(ip.noi)}/yr {ip.disclosed ? "in place" : "(an estimate: the roll is not disclosed)"}</div>
         </div>
-        <div className={"pf-fut-c" + (win === "relet" ? " on" : "")}>
-          <div className="pf-fut-t">Re-let it</div>
-          <div className="pf-fut-v">{pc(relet)}</div>
-          <div className="pf-fut-k">yield once stabilised</div>
-          <div className="pf-fut-s">{!ip.h ? "Roll not disclosed: the yield is the market's stabilised read" : vac > 0.5 ? `${sf(Math.round(vac))} empty${comm ? ` · ${look.firms} firm${look.firms === 1 ? "" : "s"} looking for ${comm} space (${Math.round(look.sf / 1000).toLocaleString()}k sf)` : ""}` : "Nothing empty to let"}</div>
-        </div>
-        <div className={"pf-fut-c" + (win === "rebuild" ? " on" : "")}>
-          <div className="pf-fut-t">Rebuild</div>
-          <div className={"pf-fut-v" + (surplus < 0 ? " pf-bad" : "")}>{lr.scheme ? usdSigned(surplus) : "—"}</div>
-          <div className="pf-fut-k">cleared lot to a builder, less price</div>
-          <div className="pf-fut-s">{lr.scheme ? `${lr.scheme.floors}-floor ${lr.scheme.use} · lot ${usd(builderLand)} − clearing ${usd(clear)}` : "Nothing pencils on this lot today"}</div>
+        <div className="pf-fut-c">
+          <div className="pf-fut-t">The space to let</div>
+          <div className="pf-fut-v">{!ip.h ? "—" : vac > 0.5 ? sf(Math.round(vac)) : "none"}</div>
+          <div className="pf-fut-k">empty today</div>
+          <div className="pf-fut-s">{!ip.h ? "Roll not disclosed" : vac > 0.5 && comm ? `${look.firms} firm${look.firms === 1 ? "" : "s"} in town looking for ${comm} space (${Math.round(look.sf / 1000).toLocaleString()}k sf)` : vac > 0.5 ? "Flats to let" : "Fully let"}</div>
         </div>
       </div>
-      <div className="pf-fx-note">The highlighted one pays best at your price. Re-let counts only once it beats holding by half a point; rebuild only when the cleared lot is worth more than you pay.</div>
+      <div className="pf-fx-note">What it lets for once full, or what the lot is worth cleared, is your call.</div>
     </div>
   );
 }
 
-function LandFuture({ rec, px, lr }: { rec: ParcelRecord; px: number; lr: ReturnType<typeof landRead> }) {
-  const builderLand = lr.builder * rec.lotArea;
-  const surplus = builderLand - px;
-  return (
-    <div className="pf-buy-sec">
-      <div className="pf-h">What it is worth to a builder</div>
-      <div className="pf-fut pf-fut-1">
-        <div className={"pf-fut-c" + (surplus > 0 ? " on" : "")}>
-          <div className="pf-fut-t">Build</div>
-          <div className={"pf-fut-v" + (surplus < 0 ? " pf-bad" : "")}>{lr.scheme ? usdSigned(surplus) : "—"}</div>
-          <div className="pf-fut-k">builder's bid for the lot, less your price</div>
-          <div className="pf-fut-s">{lr.scheme
-            ? `${lr.scheme.floors}-floor ${lr.scheme.use} · worth $${lr.scheme.valuePsf.toFixed(0)}/sf built, costs $${lr.scheme.costPsf.toFixed(0)}/sf · lot ${usd(builderLand)}`
-            : "Nothing pencils on this lot today"}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function Waterfall({ br, px }: { br: ValueBridge; px: number }) {
   const [hot, setHot] = useState<number | null>(null);
@@ -785,7 +769,12 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
     const shop = listing.quietFrom ?? (listing.via ? game.brokerRel?.[listing.via]?.name : undefined);
     out.push(<><b>First look.</b> From {shop ?? "broker"} · exclusive {earlyLeft} mo.{listing.quietFrom ? " Seller distressed; public listing after window." : " Lapsing hurts broker relationship."}</>);
   }
-  if (listing?.distress && phase.k !== "contract") out.push(<>Distressed seller{listing.loanBasis ? `: the ask is anchored to ${usd(listing.loanBasis)} of debt, not the appraisal` : ""}. It answers at once; one offer a month.</>);
+  // A LENDER ASKS ITS MARK OF THE BUILDING (lenders.ts reoAsk); the debt it is
+  // owed sets only its floor (holderFloor.ts lenderReserve: what the courts
+  // would recover). "Anchored to $111K of debt" printed on a $382K ask.
+  if (listing?.distress && phase.k !== "contract") out.push(<>Distressed seller{listing.receiverFor
+    ? `: ${listing.receiverFor} took this building back from a borrower and asks its own mark of it; the debt it is owed sets only how low it will go`
+    : ""}. It answers at once; one offer a month.</>);
   if (listing?.halfBuilt) {
     const hb = listing.halfBuilt;
     const need = takeoverEquityNeed(game, parcels, bbl, hb);

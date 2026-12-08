@@ -8,7 +8,6 @@ import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
-import LandDesk from "@/ui/panels/LandDesk";
 import { resolveRec } from "@/engine/value";
 import { heldByRaises } from "@/engine/raise";
 import { adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/engine/dev";
@@ -85,23 +84,7 @@ export function ReuseSection({ bbl }: { bbl: string }) {
   );
 }
 
-// FARMLAND HAS NO ENVELOPE. An agricultural tract (zone AG, FAR 0) is not a
-// building site: the minimum-coverage floor used to draw a 447,000 sf plate on
-// seventeen acres of corn. Its path is the Land development card — rezone, plat.
 export function DevelopSection({ bbl }: { bbl: string }) {
-  const game = useHeldGame(bbl);
-  const parcels = useStore((s) => s.parcels)!;
-  const rec = resolveRec(parcels, game, bbl) ?? parcels[bbl];
-  // ...its desk is the land development desk: lay out the subdivision, entitle it, build its streets
-  if (rec && rec.ag && rec.tract) return <LandDesk bbl={bbl} />;
-  if (rec && (rec.ag || rec.zoneDist === "AG")) {
-    return (
-      <div className="deal">
-        <div className="deal-head">Develop this lot</div>
-        <div className="hint">Zoned AG · no building envelope. Rezone and plat it on the Overview tab (Land development).</div>
-      </div>
-    );
-  }
   return <DevelopSectionLive bbl={bbl} />;
 }
 

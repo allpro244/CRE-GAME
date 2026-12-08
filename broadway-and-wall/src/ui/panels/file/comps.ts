@@ -8,6 +8,7 @@
 import type { BuiltClass, GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { buildingScore, resolveRec, type BuildingGrade } from "@/engine/value";
+import { farMaxFor } from "@/engine/proforma";
 
 export interface LeaseComp {
   bbl: string;
@@ -67,4 +68,53 @@ export function leaseComps(s: GameState, parcels: ParcelTable, bbl: string, use:
   out.sort((a, b) => a.km - b.km || b.signedM - a.signedM);
   const per = new Map<string, number>();
   return out.filter((c) => { const k = (per.get(c.bbl) ?? 0) + 1; per.set(c.bbl, k); return k <= 2; }).slice(0, n);
+}
+
+export interface LandSaleComp {
+  bbl: string;
+  address: string;
+  /** $ a foot of lot */
+  psf: number;
+  price: number;
+  lotSf: number;
+  zone: string;
+  far: number;
+  soldM: number;
+  demand: number;
+  km: number;
+  /** sold by a receiver, or by a seller against a deadline: a real price, under compulsion */
+  forced: boolean;
+  /** never marketed: the price was not tested by a second bidder */
+  offMarket: boolean;
+}
+
+/** Lot sales count as comps for three years: land trades thinly, and an appraiser reaches back further for it. */
+export const LAND_COMP_WINDOW_M = 36;
+
+/**
+ * LOTS SOLD NEARBY: the deeds that closed on dirt in the last three years,
+ * nearest first, from the street's comps sheet (engine/comps.ts recordComp).
+ * Each with what was paid a foot of lot, the lot's zoning and FAR, the month
+ * and the location's demand. Raw: no average, no suggested price.
+ */
+export function landSaleComps(s: GameState, parcels: ParcelTable, bbl: string, n = 6): LandSaleComp[] {
+  const here = resolveRec(parcels, s, bbl) ?? parcels[bbl];
+  if (!here) return [];
+  const from = s.month - LAND_COMP_WINDOW_M;
+  const out: LandSaleComp[] = [];
+  const seen = new Set<string>();
+  // newest first, so a lot sold twice shows its latest price
+  for (let i = (s.comps ?? []).length - 1; i >= 0; i--) {
+    const c = s.comps![i];
+    if (c.cls !== "land" || c.bbl === bbl || c.m < from || !(c.psf > 0) || seen.has(c.bbl)) continue;
+    const rec = resolveRec(parcels, s, c.bbl) ?? parcels[c.bbl];
+    if (!rec) continue;
+    seen.add(c.bbl);
+    out.push({
+      bbl: c.bbl, address: c.address, psf: c.psf, price: c.price, lotSf: rec.lotArea, zone: rec.zoneDist ?? "",
+      far: farMaxFor(rec), soldM: c.m, demand: Math.round(rec.demandScore ?? 0), km: kmBetween(here.centroid, rec.centroid),
+      forced: !!(c.distress || c.forced), offMarket: !!c.offMarket,
+    });
+  }
+  return out.sort((a, b) => a.km - b.km || b.soldM - a.soldM).slice(0, n);
 }

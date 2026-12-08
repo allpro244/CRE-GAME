@@ -4144,6 +4144,9 @@ export function generateCity(cfg) {
     const x = best.c[0] * (1 - t) + s.xy[0] * t;
     const y = best.c[1] * (1 - t) + s.xy[1] * t;
     if (!inRing([x, y], best.ring) || inWater([x, y])) continue;
+    // not on an ordinary green: a 16 m stone block a third of the way in sat
+    // on the park's hub, through its column and across its walks
+    if ((cfg.parks?.[PARKS_M.indexOf(best.ring)]?.flavour ?? "park") === "park") continue;
     const ang = cfg.districts[Object.keys(cfg.districts)[0]]?.bearingDeg ?? 0;
     addDeco(rect(x, y, 16, 10, ang), 6.4, 0, "civic");
     addDeco(rect(x, y, 17.4, 11.2, ang), 8.6, 6.4, "civicroof");
@@ -4343,30 +4346,10 @@ export function generateCity(cfg) {
     pathFeatures.push(...out);
   }
 
-  // the bandstand on the town's principal green — not on a cemetery or battery
-  const biggestFlavour = cfg.parks[PARKS_M.findIndex((r) => r === biggestPark)]?.flavour ?? "park";
-  if (biggestPark && biggestFlavour === "park") {
-    const c = centroid(biggestPark);
-    // deck, a ring of posts read as a narrow drum, then a roof that oversails
-    // it — the silhouette everybody recognises. The old version put a cap the
-    // same width as the base and it read as an oil tank.
-    const ring8 = (r2, sc = 1) => {
-      const out = [];
-      for (let k = 0; k < 8; k++) {
-        const a2 = (k / 8) * Math.PI * 2 + 0.39;
-        out.push([bx + r2 * sc * Math.cos(a2), by + r2 * sc * Math.sin(a2)]);
-      }
-      return out;
-    };
-    const bx = c[0] + 15, by = c[1];
-    if (!inWater([bx, by])) {
-      addDeco(ring8(5.4), 0.9, 0, "banddeck");        // the deck, a step up
-      addDeco(ring8(4.1), 3.6, 0.9, "bandpost");      // the open bay between posts
-      addDeco(ring8(6.2), 4.6, 3.6, "bandroof");      // the oversailing roof
-      addDeco(ring8(3.0), 5.6, 4.6, "bandroof");      // and its little cupola
-      addDeco(ring8(0.9), 6.6, 5.6, "bandroof");
-    }
-  }
+  // (no bandstand here: the renderer stands its own open one — a plinth,
+  // eight iron columns and an ogee roof — on the principal green. Built from
+  // stacked deco prisms it could only ever be a solid drum, which read as a
+  // tower or an oil tank by the pond.)
   // Trees on the promenade's landward side — the harbor-front everybody
   // actually strolls. The walk itself was already laid (and split at creek
   // mouths) before the dry-land pass above.

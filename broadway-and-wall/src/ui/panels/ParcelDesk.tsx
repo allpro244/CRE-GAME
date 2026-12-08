@@ -22,7 +22,7 @@ import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsMarkP
 import { PROGRAMS, programCost, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/engine/actions";
 import { currentAskPsfYr } from "@/engine/absorption";
-import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, planIsLive, autoLeaseRule } from "@/engine/leasing";
+import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule } from "@/engine/leasing";
 import { StackingList } from "@/ui/panels/StackingList";
 import { assignTenantFloors, stacksOf } from "@/engine/plates";
 import { supportableOcc } from "@/engine/absorption";
@@ -684,7 +684,7 @@ function ParcelPanelInner({
       })()}
 
       {on("leasing") && holding && commercial && (
-        <StackingList rec={rec} holding={holding} game={game} canHold={planIsLive(game)} vacantOnly />
+        <StackingList rec={rec} holding={holding} game={game} vacantOnly />
       )}
       {on("leasing") && holding && commercial && holding.tenants.length > 0 && (
         <div className="deal">

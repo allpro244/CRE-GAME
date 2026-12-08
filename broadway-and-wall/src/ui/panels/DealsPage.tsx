@@ -7,7 +7,7 @@ import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue } from "@/engine/value";
 import { APPROACH_LIFE_M } from "@/engine/sim";
-import { bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, deskHoldsPen, deskMonthNow, previewTray, loiOutcome } from "@/engine/leasing";
+import { bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome } from "@/engine/leasing";
 import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
@@ -18,72 +18,6 @@ import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { leasingDeskName, loiRead, saleOfferRead } from "@/ui/advisor";
-
-/**
- * CLEAR THE TRAY AGAINST MY TERMS. With more than a couple of letters on the
- * desk, one pass reads all of them against your own number — what signs as
- * written, what gets countered, what cannot reach it, and what is yours to
- * decide (competing tours, expansions, the treasury) — and shows the three
- * piles before anything happens. Untick anything you want to answer by hand.
- * You still hold the pen; this is your Accept / Counter / Pass, in bulk.
- */
-export function TrayClear() {
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels)!;
-  const [open, setOpen] = useState(false);
-  const [skip, setSkip] = useState<number[]>([]);
-  const rows = previewTray(game, parcels);
-  if (rows.length < 2) return null;
-  // RENEWALS BY BUILDING. A building's rolling year is one negotiation
-  // pretending to be several; answer the lot against your terms in one go.
-  const byBldg = new Map<string, number[]>();
-  for (const r of rows) if (r.loi.kind === "renewal") byBldg.set(r.loi.bbl, [...(byBldg.get(r.loi.bbl) ?? []), r.loi.id]);
-  const batches = [...byBldg.entries()].filter(([, ids]) => ids.length >= 2);
-  const pile = (p: string) => rows.filter((r) => r.pile === p);
-  const label: Record<string, string> = { sign: "Sign", counter: "Counter", pass: "Pass", yours: "Your call" };
-  const counts = (["sign", "counter", "pass", "yours"] as const).map((p) => `${pile(p).length} ${label[p].toLowerCase()}`).join(" · ");
-  return (
-    <div className="agent-bar" style={{ display: "block", marginBottom: 8 }}>
-      <div className="btn-row" style={{ justifyContent: "space-between" }}>
-        <div>
-          <div className="agent-title">{rows.length} LOIs</div>
-          <div className="agent-sub">{counts}</div>
-        </div>
-        <div className="btn-row">
-          <button className="btn" onClick={() => setOpen((o) => !o)}>{open ? "Hide" : "Preview"}</button>
-          <button className="btn btn-buy" onClick={() => { useStore.getState().clearTray(skip); setSkip([]); setOpen(false); }}>
-            Apply leasing plan to all
-          </button>
-        </div>
-      </div>
-      {batches.map(([bbl, ids]) => (
-        <div key={bbl} className="btn-row" style={{ marginTop: 6, justifyContent: "space-between" }}>
-          <span className="agent-sub">{parcels[bbl]?.address ?? bbl} · {ids.length} renewals</span>
-          <button className="btn" onClick={() => useStore.getState().clearTray(rows.map((r) => r.loi.id).filter((id) => !ids.includes(id)))}>
-            Apply plan to all {ids.length}
-          </button>
-        </div>
-      ))}
-      {open && (["sign", "counter", "pass", "yours"] as const).map((p) => pile(p).length ? (
-        <div key={p} style={{ marginTop: 8 }}>
-          <div className="page-section-head">{label[p]}</div>
-          {pile(p).map((r) => (
-            <label key={r.loi.id} className="loi-line" style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
-              {p !== "yours" && (
-                <input type="checkbox" checked={!skip.includes(r.loi.id)}
-                  onChange={(e) => setSkip((sk) => e.target.checked ? sk.filter((x) => x !== r.loi.id) : [...sk, r.loi.id])} />
-              )}
-              <span><b>{r.loi.name}</b> · {parcels[r.loi.bbl]?.address ?? r.loi.bbl} · {Math.round(r.loi.sf).toLocaleString()} sf
-                {r.neScore !== undefined ? ` · nets ${(r.neScore * 100).toFixed(0)}%` : ""}
-                {r.counter ? ` → $${r.counter.rentPsf.toFixed(2)}/sf, same package` : ""}
-                {r.why ? <span className="dim"> · {r.why}</span> : null}</span>
-            </label>
-          ))}
-        </div>
-      ) : null)}
-    </div>
-  );
-}
 
 /** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
 export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
@@ -168,15 +102,6 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
   // only have one of them, so the card has to say so before you press Accept.
   const rivalsOnTour = loi.tourId === undefined ? 0
     : game.lois.filter((l) => l.tourId === loi.tourId && l.id !== loi.id).length;
-  // YOUR TERMS ON THIS LETTER — the counter the clearing engine would put,
-  // read from your posted sheet or, without one, from what you have signed.
-  const [initial, setInitial] = useState<undefined | { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number }>(undefined);
-  const myTerms = () => {
-    const row = previewTray(game, parcels).find((r) => r.loi.id === loi.id);
-    if (row?.counter) { setInitial(row.counter); setCountering(true); }
-    else if (row?.pile === "sign") useStore.getState().respondLoi(loi.id, "accept", short);
-    else { setInitial(undefined); setCountering(true); }
-  };
   return (
     <div className="loi">
       <button className="loi-addr" onClick={() => go(loi.bbl)}>{rec?.address ?? loi.bbl}</button>
@@ -260,7 +185,6 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
           market={market}
           feeRate={fee}
           fundShort={short}
-          initial={initial}
           onSend={(c) => { respondLoi(loi.id, "counter", short, c); setCountering(false); }}
           onBack={() => setCountering(false)}
         />
@@ -285,12 +209,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
             {final ? "Accept final" : "Accept"}
           </button>
           {!loi.countered && !final && (
-            <button className="btn" onClick={() => { setInitial(undefined); setCountering(true); }}>Counter…</button>
-          )}
-          {!loi.countered && !final && (
-            <button className="btn" title="Counter at your leasing plan's rent · signs if already met" onClick={myTerms}>
-              My terms
-            </button>
+            <button className="btn" onClick={() => setCountering(true)}>Counter…</button>
           )}
           <button className="btn" onClick={() => respondLoi(loi.id, "decline")}>Pass</button>
         </div>
@@ -567,14 +486,10 @@ export function DealsPage() {
             <div><b>Acquisitions:</b> offer on a listing or approach any owner · each handshake posts earnest money</div>
             <div><b>Leasing:</b> tenant LOIs for your vacant space</div>
             <div><b>Off-market:</b> broker calls on Marketplace</div>
-            {deskHoldsPen(game) && (() => {
-              const t = deskMonthNow(game);
-              return <div className="dim">Leasing desk signing{t ? ` · this month ${t.signed} signed, ${t.passed} passed, ${t.referred} referred, ${t.walked} walked` : ""}</div>;
-            })()}
           </div>
           <div className="btn-row">
             <button className="btn btn-buy" onClick={() => setPage("market")}>Marketplace →</button>
-            {Object.keys(game.holdings).length > 0 && <button className="btn" onClick={() => setPage("leasing")}>Leasing plan →</button>}
+            {Object.keys(game.holdings).length > 0 && <button className="btn" onClick={() => setPage("leasing")}>Leasing →</button>}
           </div>
         </section>
       )}
@@ -671,18 +586,14 @@ export function DealsPage() {
           );
         })()}
         {(() => {
-          // Only letters the principal still owns — covered / leased-fee paper is quiet.
+          // Only letters the owner answers — auto-lease and leased-fee paper is quiet.
           const desk = game.lois.filter((l) => loiNeedsPrincipal(game, l));
-          const quiet = deskHoldsPen(game);
-          // No letters, no section (the desk's own tally is on the empty-desk card).
           if (!desk.length) return null;
           return (
             <>
         <div className="page-section">
           LOIs · {desk.length}
-          {quiet ? " · referred" : ""}
         </div>
-        <TrayClear />
         <LoiGrid lois={desk} go={go} />
             </>
           );

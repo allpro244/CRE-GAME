@@ -238,15 +238,6 @@ function build() {
 
 // ---------------------------------------------------------------- leasing
 function lease() {
-  if (!g.leasingPlan) {
-    g = structuredClone(g);
-    for (const u of ["office", "retail", "industrial"]) E.patchPlanRow(g, u, { targetNePct: 0.95, patienceM: 12 });
-    J("POSTED leasing sheet: 95% NE, 12 months' patience");
-  }
-  if (g.lois.some((l) => E.loiNeedsPrincipal(g, l))) {
-    const r = E.clearTrayAgainstPlan(g, parcels);
-    g = r.s; bump("decisions"); bump("trayPasses"); bump("lettersSigned", r.signed); bump("lettersCountered", r.countered);
-  }
   let guard = 0;
   while (guard++ < 60) {
     const mine = g.lois.filter((l) => E.loiNeedsPrincipal(g, l) && !l._seen);
@@ -380,7 +371,6 @@ while (g.month < YEARS * 12 && !g.gameOver) {
     stopsByHead[hd] = (stopsByHead[hd] ?? 0) + 1;
     (stopEx[hd] ??= []).length < 3 && stopEx[hd].push(`m${g.month}: ${stopped.label}`);
     for (const it2 of E.attentionItems(g, parcels)) { const h2 = it2.key.split(":")[0]; DK[h2] = (DK[h2] ?? 0) + 1; }
-    if (hd === "sheet-review") { for (const r of E.sheetReview(g, parcels)) E.patchPlanRow(g, r.use, { targetNePct: r.suggest }); bump("decisions"); }
   }
 }
 

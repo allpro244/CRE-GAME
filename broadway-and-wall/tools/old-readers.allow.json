@@ -13,19 +13,9 @@
    "reason": "`o` is an OwnerView from allOwners; `!o.sheet` checks the balance sheet exists."
   },
   {
-   "name": ".sheet",
-   "before": "(?:\\bleasingPlan|(?<![\\w$])plan|(?<![\\w$])syn|(?<![\\w$])seeded)\\??|\\bLeasingPlan",
-   "reason": "The leasing desk's plan sheet (types.ts LeasingPlan.sheet, typed as LeasingPlan[\"sheet\"]: per-class PlanRow, byBbl; leasing.ts, save.ts, PlanSheet, StackingList, the property file, the plan tests). sheetQuote* does not match `.sheet` at all."
-  },
-  {
    "name": [".sheet", "sheetOf"],
    "files": ["src/ui/panels/BanksDesk.tsx"],
    "reason": "The bank's own rate sheet: BanksDesk defines a local sheetOf(name) over the lender's quote, and reads sh.sheet.why / sh.sheet.ltv from it."
-  },
-  {
-   "name": "sheetOf",
-   "files": ["test/plan-desk.mjs"],
-   "reason": "A local helper in the test that builds a leasing plan sheet from a PlanRow; not rivals.ts sheetOf."
   },
   {
    "name": ".sheet",

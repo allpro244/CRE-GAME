@@ -6,8 +6,8 @@ import { TRADE_TO_INDUSTRY, INDUSTRY_INDEX, type Floor } from "./industries";
 import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
-import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
+import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, GameState, Holding, Listing, LOI, Sector } from "./types";
+import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
 
@@ -54,9 +54,8 @@ import { leaseUpMonthsOf } from "./proforma";
 import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
-import { drawLoc, locRate, locAvailable, spendable, fundableNow, fundAndBook, operatingReserve, drawLineInPlace, parkedOnLine } from "./credit";
+import { drawLoc, locRate, locAvailable, spendable, fundableNow, fundAndBook, drawLineInPlace } from "./credit";
 import { drawLeaseUpReserve, leaseUpRoom } from "./debt";
-import { fundReserve } from "./fund";
 import { partnerFunds } from "./jv";
 import { recordPropertyEvent, noteTenantMove } from "./history";
 import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds } from "./streetRolls";
@@ -1381,7 +1380,6 @@ export function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Te
 
 export function tickLeasing(s: GameState, parcels: ParcelTable) {
   const q = s.month;
-  if (planIsLive(s)) rollDeskDigest(s);
   // The paper goes out on every open off-market conversation, including the
   // ones tickRivals opened earlier in this same tick. See stampApproaches.
   stampApproaches(s, parcels);
@@ -2311,7 +2309,6 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
     // a tenant leaving does not tell you when the FLOOR came free.
     if (vac >= minLettableSf(rec, dominantUse(rec)) && !h.leasingHold && !renovating) {
       h.darkMs = (h.darkMs ?? 0) + 1;
-      if (planIsLive(s)) digestOf(s).vacMonths += 1;
     } else if (h.darkMs) {
       h.darkMs = 0;
     }
@@ -2590,9 +2587,6 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         });
         stampReservation(s.lois[s.lois.length - 1], offerEff, res, { patienceM: hb.patience, altBbl: tour?.alt?.bbl });
         }
-        const cover = s.agent
-          ? { who: "Your agent" as const }
-          : deskCoverage(s, h.bbl);
         // On auto-lease the team's own line (signed / passed / walked) is
         // the news; "check the Deals desk" there sent the owner to a desk
         // the letter never reaches.
@@ -2600,22 +2594,15 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         s.news.unshift({
           q, kind: "info",
           text: nTour > 1
-            ? (cover
-              ? `${nTour} LOIs for the same ${(sf / 1000).toFixed(1)}k sf at ${rec.address}; ${cover.who.toLowerCase()} will pick one.`
-              : `${nTour} LOIs for the same ${(sf / 1000).toFixed(1)}k sf at ${rec.address}; only one can sign.`)
-            : (cover
-              ? `LOI received · ${rec.address} · handled by ${cover.who.toLowerCase()}.`
-              : `LOI received · ${rec.address}. See Deals.`),
+            ? `${nTour} LOIs for the same ${(sf / 1000).toFixed(1)}k sf at ${rec.address}; only one can sign.`
+            : `LOI received · ${rec.address}. See Deals.`,
         });
       }
     }
   }
 
-  // Firm agent takes the whole book at 6%. Renewal management is the
-  // narrow middle option for renewals. A listing exclusive works the phones
-  // and does not sign. "Take leasing back" means the principal owns every
-  // letter that is not on the renewal desk.
-  if (ensureLeasingPlan(s)) runPlanDesk(s, parcels);
+  // Two hands answer a letter: the building's auto-lease, or the owner's. A
+  // listing exclusive works the phones and does not sign.
   autoLeaseDesk(s, parcels);
 }
 
@@ -2931,7 +2918,6 @@ function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Hold
   delete (s as GameState & { _signFailed?: string })._signFailed;
   if (failed) return false;
   s.lois = s.lois.filter((l) => l.id !== loi.id);
-  digestOf(s).signed += 1;
   logAuto(s, { m: s.month, bbl: h.bbl, v: "signed", ne, deal, floor: rule.askNE > 0 ? rule.acceptNE / rule.askNE : undefined, sf: loi.sf });
   s.news.unshift({
     q: s.month, kind: "deal", bbl: h.bbl,
@@ -2945,7 +2931,6 @@ function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Hold
   return true;
 }
 function autoPass(s: GameState, loi: LOI, rec: ParcelRecord, why: string) {
-  digestOf(s).declined += 1;
   logAuto(s, { m: s.month, bbl: loi.bbl, v: "passed", sf: loi.sf });
   s.lois = s.lois.filter((l) => l.id !== loi.id);
   s.news.unshift({ q: s.month, kind: "info", text: `${AUTO_WHO} passed on ${loi.name} at ${rec.address} — ${why}.` });
@@ -3017,7 +3002,6 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
       rentPsf, tiPsf, freeM, bumpPct: bumpOf(mine),
     });
     if (outcome === "walked") {
-      digestOf(s).walked += 1;
       logAuto(s, { m: s.month, bbl: h.bbl, v: "walked", sf: mine.sf });
       s.lois = s.lois.filter((l) => l.id !== mine.id);
       s.news.unshift({
@@ -3045,8 +3029,7 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     const res = answerAsk(s, parcels, a.id, grant ? "grant" : "decline");
     if (res.err) continue;
     // answerAsk drops `asks` when the last one is answered, and Object.assign
-    // copies keys without dropping any — hand the state over key by key
-    // (the same hand-over applyReliefRule uses).
+    // copies keys without dropping any — hand the state over key by key.
     for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in res.s)) delete (s as Partial<GameState>)[k];
     Object.assign(s, res.s);
     madopt(s, res.s);
@@ -3122,96 +3105,30 @@ export function autoLeaseYear(s: GameState): {
 }
 
 /**
- * THIS MONTH'S DESK TALLY — see GameState.deskMonth.
- * Opens a fresh card when the month rolls so last month's quiet activity is not
- * mistaken for this month's silence.
- */
-export function bumpDeskMonth(
-  s: GameState,
-  key: "signed" | "passed" | "referred" | "walked" | "countered",
-) {
-  if (!s.deskMonth || s.deskMonth.m !== s.month) {
-    s.deskMonth = { m: s.month, signed: 0, passed: 0, referred: 0, walked: 0, countered: 0 };
-  }
-  s.deskMonth[key]++;
-}
-
-/** Live scorecard for the current month, or null if the desk has not acted yet. */
-export function deskMonthNow(s: GameState): NonNullable<GameState["deskMonth"]> | null {
-  if (!s.deskMonth || s.deskMonth.m !== s.month) return null;
-  return s.deskMonth;
-}
-
-/**
- * Somebody else holds the pen on at least part of the book — firm agent
- * or renewal management.
- * A listing exclusive is not on this list: they work the phones.
- * Drives mandate UI and the quiet-desk scorecard.
- */
-export function deskHoldsPen(s: GameState): boolean {
-  return !!(s.agent || s.renewalMgmt);
-}
-
-/**
- * SIGNING AUTHORITY — how big a deal the firm's delegations may close.
+ * Does this letter still need the owner — popup, Deals queue, Skip stop?
  *
- * A leasing mandate in life is bounded by the SIZE of the transaction as well
- * as its price: under the limit the desk signs, over it the letter goes to the
- * principal whatever the mandate says about the rent. This is an authority
- * limit on the FIRM, not a setting on one channel, so it sits above every
- * delegation — the firm agent, the team desk, the renewal desk — and it is
- * the same test whether the question is "who signs this" or "does this
- * interrupt me".
- *
- * It moves the pen and nothing else. The commission still follows the mandate
- * that is marketing the space (see `exclusiveFeeRate`): an authority limit that
- * also cut the fee would be a way to buy an exclusive's traffic and decline to
- * pay for it, which is a dominant strategy rather than a control.
- */
-export function overDeskAuthority(s: GameState, l: LOI): boolean {
-  if (s.signOwnAll) return true;
-  const lim = s.deskMaxSf;
-  return lim !== undefined && lim > 0 && l.sf > lim;
-}
-
-/**
- * Does this letter still need the principal — popup, Deals queue, Skip stop?
- *
- * Referred paper always does, and so does anything over the firm's signing
- * authority. Otherwise the firm agent or (for renewals) management already
- * owns the decision. A listing exclusive
- * does not.
+ * Two hands answer a letter: the building's auto-lease, or the owner. On
+ * auto-lease only the letters it refers (a major lease, `isMajorLease`) come
+ * up; otherwise every letter does. A listing exclusive markets the space and
+ * does not sign. The fee owner of a ground-leased lot is not the landlord.
  */
 export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
-  // Fee owner is not the landlord — never interrupt for the lessee's paper.
-  if (s.holdings[l.bbl]?.groundLeased) return false;
-  // standing instructions: answered in the tick, never put in front of you
-  // …except a major lease, which auto-lease refers to the owner (autoLeaseDesk)
-  if (s.holdings[l.bbl]?.autoLease) return !!l.referred;
-  if (l.referred) return true;
-  // Above the three delegations, because it overrides all three.
-  if (overDeskAuthority(s, l)) return true;
-  if (s.holdings[l.bbl]?.principalSigns) return true;
-  if (s.agent) return false;
-  if (deskCoverage(s, l.bbl)) return false;
-  if (s.renewalMgmt && l.kind === "renewal") return false;
+  const h = s.holdings[l.bbl];
+  if (h?.groundLeased) return false;
+  if (h?.autoLease) return !!l.referred;
   return true;
 }
 
-// The leasing agent works the whole book for you: every LOI that clears a
-// sane rent bar gets signed, at a 6% commission instead of the 4%/2% you'd
-// pay negotiating it yourself. Lowballs still get passed on.
+// What a listing exclusive is paid on every lease signed while it holds the file.
 // [S~] Leasing commissions run ~4-6% of aggregate base rent over the term
 // (A.CRE glossary "Leasing Commissions"; cove.is glossary, citing CBRE); an
 // exclusive agent at 6% is the top of that range.
-export const AGENT_FEE = 0.06;
+export const EXCLUSIVE_FEE = 0.06;
 
 /**
  * WHAT A LEASING EXCLUSIVE COSTS, AND WHEN.
  *
- * A house that takes a building on exclusively is paid the same way the
- * firm-wide agent is paid, because it is the same job done by the same
- * people: six percent of the base rent over the whole term — rentPsf × sf ×
+ * A house that takes a building on exclusively is paid six percent of the base rent over the whole term — rentPsf × sf ×
  * termM/12 — handed over at the signing alongside the fit-out, and nothing
  * whatsoever in the months when the space does not move.
  *
@@ -3226,21 +3143,14 @@ export const AGENT_FEE = 0.06;
  *
  * IT IS KEYED ON THE MANDATE, NOT ON WHOSE HAND SIGNS, and that is the whole
  * of what an exclusive right to lease says: six points on every lease signed
- * while they hold the file (Holding.broker). Taking the pen back on one letter
- * — because it is over the desk's signing authority, or because you signed the
- * whole book yourself — does not make the fee 4%. If it did, an owner could
- * buy the 45% traffic lift, take every letter to their own desk, and never pay
- * for it: a strictly dominant configuration rather than a control. The letter
- * card says so out loud beside the cash-to-sign line, because a fee you owe
- * whoever signs is only fair if it is not a surprise.
- *
- * The FIRM-WIDE agent is the other shape and is deliberately not the same: it
- * is retained to do deals, it lifts no building's traffic on its own, and it is
- * paid 6% "instead of the 4%/2% you'd pay negotiating it yourself" — so a
- * letter it refers back and you close is an in-house deal at the in-house rate.
+ * while they hold the file (Holding.broker). Signing the letter yourself does
+ * not make the fee 4%. If it did, an owner could buy the 45% traffic lift and
+ * never pay for it: a strictly dominant configuration rather than a control.
+ * The letter card says so out loud beside the cash-to-sign line, because a fee
+ * you owe whoever signs is only fair if it is not a surprise.
  */
 export function exclusiveFeeRate(h: Holding | undefined): number | undefined {
-  return h?.broker ? AGENT_FEE : undefined;
+  return h?.broker ? EXCLUSIVE_FEE : undefined;
 }
 
 // ------------------------------------------------------------- pre-built space
@@ -3428,40 +3338,6 @@ export function answerAsk(
   return { s: next, msg: "Relief granted." };
 }
 
-/**
- * THE RELIEF RULE ANSWERS THE LETTERS IT COVERS, the month they arrive,
- * through `answerAsk` — the same legal fee, the same rent cut and term, the
- * same news line as the principal's own Grant / Decline. Draws nothing.
- * A letter the rule will not grant is declined or left on the desk, as the
- * rule says; a grant the firm cannot fund the legal fee for is left.
- */
-export function applyReliefRule(s: GameState, parcels: ParcelTable): void {
-  const rule = s.leasingPlan?.reliefRule;
-  if (!rule || !s.asks?.length) return;
-  for (const a of [...s.asks]) {
-    if (a.kind === "giveback" || a.arrivedM !== s.month) continue;
-    const h = s.holdings[a.bbl];
-    const t = h?.tenants.find((x) => x.name === a.name && x.startM === a.tenantStartM);
-    if (!h || !t || h.groundLeased) continue;
-    const rec = resolveRec(parcels, s, a.bbl);
-    const use = (t.use ?? rec?.class ?? "office") as keyof NonNullable<GameState["econ"]["cityVac"]>;
-    const vac = s.econ.cityVac?.[use] ?? 0;
-    const cut = 1 - a.askPsf / Math.max(0.01, a.currentPsf);
-    const grant = vac >= rule.grantIfVacOver && t.credit >= rule.minCredit && cut <= rule.maxCutPct + 1e-9;
-    if (!grant && rule.otherwise === "mine") continue;
-    const r = answerAsk(s, parcels, a.id, grant ? "grant" : "decline");
-    if (r.err) continue;
-    for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in r.s)) delete (s as Partial<GameState>)[k];
-    Object.assign(s, r.s);
-    madopt(s, r.s);
-    s.news.unshift({
-      q: s.month, kind: "info",
-      text: `Relief rule ${grant ? "granted" : "declined"} ${a.name}'s request`
-        + ` (${use} vacancy ${(vac * 100).toFixed(0)}%, ${CREDIT_LABEL[t.credit]} credit, a ${(cut * 100).toFixed(0)}% cut).`,
-    });
-  }
-}
-
 export function blendExtendQuote(s: GameState, rec: ParcelRecord, h: Holding, idx: number) {
   const t = h.tenants[idx];
   if (!t) return null;
@@ -3519,22 +3395,6 @@ export function blendExtend(
   });
   return { s: next, msg: "Extended." };
 }
-/**
- * THE MANDATE. What share of the market rent the desk may sign at without
- * coming back to you — the one instruction a principal actually gives a
- * leasing agent, and the one this game was giving on the player's behalf.
- *
- * It was a hardcoded 0.82 in two places, which is a real number for a real
- * instruction (an agent with a broad mandate signs a few points under asking
- * and refers anything materially worse) but it is not the PLAYER'S number, and
- * the whole point of hiring the desk is that you set the terms of the mandate
- * and they exercise judgement inside it. The default is now 0.90 on net
- * effective economics; older saves inherit that policy when the field is absent.
- *
- * The band is what a mandate can sensibly be. Above par the desk would refuse
- * everything the market offers and the mandate would be a way of not leasing;
- * below 0.65 you are not setting a floor, you are removing one.
- */
 /**
  * WHAT A DOLLAR OF FIT-OUT ALLOWANCE IS WORTH TO THE TENANT, as a fraction of
  * a dollar of rent. Exported because the counter panel quotes the net
@@ -3859,16 +3719,6 @@ export function loiSigningMonths(loi: LOI, feeRate: number): number {
 }
 
 /**
- * Cash the delegated desk may not spend. Six months of contractual debt
- * service, with a $250k operating floor. This is not a concession rule; it is
- * the elementary treasury control that stops a leasing agent from signing a
- * good lease and bankrupting the firm that owns it.
- */
-export function agentCashReserve(s: GameState): number {
-  return operatingReserve(s);
-}
-
-/**
  * WHAT A DOLLAR OF FIT-OUT COSTS THE LANDLORD: a dollar. TI_VALUE is the
  * TENANT'S half of the trade — the 75 cents of rent a tenant will give up for
  * a dollar of allowance — and the landlord's score used to read it too, so
@@ -3946,63 +3796,6 @@ export function loiMarket(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI)
   return currentAskPsfYr(rec, s.econ, h, loi.use ?? leasableUses(rec)[0]) * blockShapeMult(s, rec, h, loi);
 }
 
-/**
- * IS THIS LETTER A MUST-TAKE — the dead remnant going into the neighbour's
- * lease, rather than an incumbent asking for a suite?
- *
- * The difference decides who signs it. A real expansion is a programming
- * decision (take the covenant coterminously, or hold the suite back for a
- * full-term tenant at a better number) and the principal makes it. A remnant
- * under the demise floor has no alternative use — nobody else can ever lease it
- * — so there is no decision to refer, only housekeeping.
- */
-function isMustTake(loi: LOI, rec: ParcelRecord | undefined): boolean {
-  if (loi.kind !== "expansion" || !rec) return false;
-  return loi.sf < minLettableSf(rec, loi.use ?? dominantUse(rec));
-}
-
-/**
- * CASH ONLY, DELIBERATELY, AND IT STAYS THAT WAY.
- *
- * Everything else in this file learned to see the line. This did not, because
- * it is not a funding test — it is a DELEGATION test. A managing agent holding
- * a signing mandate does not get to lever the firm to close their own deal;
- * drawing a corporate revolver is a principal's decision and always has been.
- * The desk's answer when the money is not sitting there is `refer`, not
- * `refuse`, so nothing is lost: the letter lands on the player's desk and the
- * player may sign it on the line in `respondLOI` the same afternoon. Teaching
- * this the revolver would delete the treasury control the doc above describes
- * and let an agent sign the firm into an over-advance nobody authorised.
- */
-function agentCanFund(s: GameState, loi: LOI, feeRate: number = AGENT_FEE, parcels?: ParcelTable): boolean {
-  const cost = loiSigningCash(loi, feeRate);
-  // A VEHICLE DEED'S LEASE IS THE VEHICLE'S CHEQUE, against the vehicle's
-  // reserve: the fit-out and commission settle from `fund.cash` and, short,
-  // from a call on uncalled commitments (settleVehicleDeedFlow). Testing it
-  // against the GP's own account docketed every fund lease the month the GP
-  // ran thin while the vehicle sat on the money.
-  if (vehicleSigns(s, s.holdings[loi.bbl])) return vehiclePurse(s) - cost >= fundReserve(s);
-  const own = Math.max(0, cost - leaseUpRoom(s.holdings[loi.bbl]));
-  return s.cash + lineDeskMayDraw(s, parcels) - own >= agentCashReserve(s);
-}
-
-/**
- * THE PART OF THE LINE THE PRINCIPAL HAS PUT IN THE MANDATE. Zero unless the
- * sheet says otherwise (`LeasingPlan.lineForFitOut`) — the comment above is
- * still the rule: drawing the revolver is the principal's decision. Writing
- * it into the mandate once IS that decision.
- */
-export function lineDeskMayDraw(s: GameState, parcels?: ParcelTable): number {
-  // PLUS THE FIRM'S OWN CASH THAT WAS SWEPT ONTO THE LINE. Surplus cash pays
-  // the revolver down the month it arrives (sweepLocIdleCash), so the money
-  // this desk used to sign from now sits on the line as headroom. Redrawing
-  // that much borrows nothing the firm did not have — the delegation rule
-  // above is about an agent levering the firm, and this is not that.
-  const auth = (s.leasingPlan?.lineForFitOut ?? 0) + parkedOnLine(s);
-  if (!(auth > 0) || !parcels) return 0;
-  return Math.min(auth, locAvailable(s, parcels));
-}
-
 /** Does the vehicle, not the sponsor, pay this deed's signing costs? */
 export function vehicleSigns(s: GameState, h: Holding | undefined): boolean {
   return purseOf(s, h) === "fund";
@@ -4013,841 +3806,9 @@ export function vehiclePurse(s: GameState): number {
   return s.fund && !s.fund.settled ? Math.max(0, s.fund.cash) + Math.max(0, s.fund.uncalled) : 0;
 }
 
-/** The reserve a signing on this letter's deed is tested against, and whose it is. */
-export function signingReserve(s: GameState, loi: LOI): { reserve: number; whose: string } {
-  return vehicleSigns(s, s.holdings[loi.bbl])
-    ? { reserve: fundReserve(s), whose: "the fund's" }
-    : { reserve: agentCashReserve(s), whose: "the treasury" };
-}
-
-/**
- * PLAYER-EQUIVALENT PLAN — the sheet a patient principal would post: sign
- * nothing under 95% of market net effective, and hold that for eighteen
- * months of vacancy before meeting the street. Authority is unbounded so the
- * desk-vs-principal residual is fees, not a dollar clamp.
- */
-export const PLAYER_EQUIVALENT_ROW: PlanRow = { targetNePct: 0.95, patienceM: 18 };
-
-export function playerEquivalentPlan(): LeasingPlan {
-  const row = { ...PLAYER_EQUIVALENT_ROW };
-  return {
-    sheet: { office: row, retail: row, industrial: row },
-    authority: 1e15,
-  };
-}
-
-export const COMMERCIAL_PLAN_USES: BuiltClass[] = ["office", "retail", "industrial"];
-
-/**
- * THE DEFAULT BRIEF, for a desk with no sheet and no record to read: sign
- * within eight points of market net effective and hold it a year before
- * meeting the street. Shape choice, not calibration — it is the ordinary
- * brief a landlord gives an agent who has not been told otherwise, and it is
- * used only when the principal has signed nothing to learn from
- * (`seedPlanFromRecord`).
- */
-export const STARTER_PLAN_ROW: PlanRow = { targetNePct: 0.92, patienceM: 12 };
-
-export function starterPlan(row: PlanRow = STARTER_PLAN_ROW): LeasingPlan {
-  const sheet: LeasingPlan["sheet"] = {};
-  for (const u of COMMERCIAL_PLAN_USES) sheet[u] = { ...row };
-  return { sheet, authority: 1e15, seededFrom: "default" };
-}
-
-/** How far back the principal's own signings are read, and how many it takes. */
-const SEED_LOOKBACK_M = 24;
-const SEED_MIN_DEALS = 3;
-
-/**
- * WRITE THE DESK'S SHEET FROM WHAT THE PRINCIPAL HAS BEEN SIGNING.
- *
- * Handing a desk the pen used to hand it the old default mandate — quote 90%,
- * floor 82% — silently. A principal who had been signing at 97% and
- * countering to 102% cut their own rents five to fifteen points the day they
- * hired help, and nothing said so (PLAYTHROUGH_2026-10-06.md). A broker
- * taking over a building asks what the owner has been doing; so does this.
- * Per asset type, the median net effective of the principal's own signings
- * over two years, with three deals the least that says "this is my number".
- * Types with no record keep the default brief.
- */
-export function seedPlanFromRecord(s: GameState): LeasingPlan {
-  const plan = starterPlan();
-  const recent = (s.principalSigned ?? []).filter((x) => s.month - x.m <= SEED_LOOKBACK_M);
-  let used = 0;
-  for (const u of COMMERCIAL_PLAN_USES) {
-    const nes = recent.filter((x) => x.use === u).map((x) => x.ne).sort((a, b) => a - b);
-    if (nes.length < SEED_MIN_DEALS) continue;
-    const med = nes[Math.floor(nes.length / 2)];
-    plan.sheet[u] = { ...STARTER_PLAN_ROW, targetNePct: Math.round(clamp(med, 0.6, 1.2) * 100) / 100 };
-    used += nes.length;
-  }
-  if (used) plan.seededFrom = { m: s.month, deals: used };
-  return plan;
-}
-
-/** Remember a lease the principal signed, for `seedPlanFromRecord`. */
-export function notePrincipalSigned(s: GameState, use: BuiltClass, ne: number) {
-  if (!Number.isFinite(ne)) return;
-  s.principalSigned = [...(s.principalSigned ?? []), { m: s.month, use, ne }]
-    .filter((x) => s.month - x.m <= SEED_LOOKBACK_M)
-    .slice(-60);
-}
-
-/**
- * Attach a plan when a desk holds the pen and the save has none — written
- * from the principal's own record where there is one.
- * No desk → no plan; letters land on the player as today.
- */
-export function ensureLeasingPlan(s: GameState): LeasingPlan | undefined {
-  if (s.leasingPlan) return s.leasingPlan;
-  if (!deskHoldsPen(s)) return undefined;
-  s.leasingPlan = seedPlanFromRecord(s);
-  return s.leasingPlan;
-}
-
-/** A posted plan is executing — desk holds the pen and a sheet exists. */
-export function planIsLive(s: GameState): boolean {
-  return !!(s.leasingPlan && deskHoldsPen(s));
-}
-
-export function emptyDeskDigest(startM: number): DeskDigest {
-  return {
-    startM, signed: 0, signedNeSum: 0, walked: 0, declined: 0, referred: 0,
-    vacMonths: 0, capitalOut: 0, sheetQuoteSum: 0, sheetQuoteN: 0,
-  };
-}
-
-export function rollDeskDigest(s: GameState): void {
-  const cur = s.deskDigest;
-  if (!cur) {
-    s.deskDigest = emptyDeskDigest(s.month);
-    return;
-  }
-  if (s.month > 0 && s.month % 3 === 0 && cur.startM < s.month) {
-    s.deskDigestPrev = cur;
-    s.deskDigest = emptyDeskDigest(s.month);
-  }
-}
-
-function digestOf(s: GameState): DeskDigest {
-  if (!s.deskDigest || s.deskDigest.startM > s.month) s.deskDigest = emptyDeskDigest(s.month);
-  return s.deskDigest;
-}
-
-export function patchPlanRow(
-  s: GameState,
-  key: BuiltClass | { bbl: string },
-  patch: Partial<PlanRow>,
-): void {
-  const plan = ensureLeasingPlan(s) ?? (s.leasingPlan = seedPlanFromRecord(s));
-  if (typeof key === "string") {
-    const row = plan.sheet[key] ?? { ...STARTER_PLAN_ROW };
-    plan.sheet[key] = { ...row, ...patch };
-    return;
-  }
-  const use = "office" as BuiltClass;
-  const fallback = plan.sheet.byBbl?.[key.bbl] ?? plan.sheet[use] ?? plan.sheet.office
-    ?? { ...STARTER_PLAN_ROW };
-  plan.sheet.byBbl = { ...(plan.sheet.byBbl ?? {}), [key.bbl]: { ...fallback, ...patch } };
-}
-
-/**
- * THE QUARTER'S LEASING REVIEW — the decision that replaces a hundred letters.
- *
- * A head of leasing does not re-price every letter; they look at the quarter
- * and move the number. For each asset type the firm holds, the sheet's
- * number against what the street is signing (`marketClearingPct`) and what
- * the quarter cost in empty months (the digest). Suggested only where they
- * are three points or more apart: over the street with space sitting is
- * buying vacancy with that gap; under it is leaving rent on the table.
- * Pure; the docket shows it with an Apply.
- */
-export function sheetReview(s: GameState, parcels: ParcelTable): {
-  use: BuiltClass; target: number; street: number; suggest: number;
-}[] {
-  const plan = s.leasingPlan;
-  if (!plan) return [];
-  const held = new Set<BuiltClass>();
-  for (const h of Object.values(s.holdings)) {
-    const rec = resolveRec(parcels, s, h.bbl);
-    if (!rec || h.groundLeased || !(rec.bldgArea > 0)) continue;
-    for (const u of leasableUses(rec)) if (COMMERCIAL_PLAN_USES.includes(u)) held.add(u);
-  }
-  const d = s.deskDigestPrev;
-  const out: { use: BuiltClass; target: number; street: number; suggest: number }[] = [];
-  for (const u of held) {
-    const row = plan.sheet[u];
-    if (!row) continue;
-    const street = marketClearingPct(s, u);
-    const gap = row.targetNePct - street;
-    if (gap >= 0.03 && (d?.vacMonths ?? 0) > 0) out.push({ use: u, target: row.targetNePct, street, suggest: Math.round(street * 100) / 100 });
-    else if (gap <= -0.03) out.push({ use: u, target: row.targetNePct, street, suggest: Math.round(street * 100) / 100 });
-  }
-  return out;
-}
-
-/** Sheet-wide options: the line the desk may draw, and who picks tour winners. */
-export function patchPlanOptions(
-  s: GameState, patch: Partial<Pick<LeasingPlan, "lineForFitOut" | "tourRule" | "reliefRule">>,
-): void {
-  const plan = ensureLeasingPlan(s) ?? (s.leasingPlan = seedPlanFromRecord(s));
-  Object.assign(plan, patch);
-  if (!(plan.lineForFitOut! > 0)) delete plan.lineForFitOut;
-  if (plan.tourRule !== "mine") delete plan.tourRule;
-  if ("reliefRule" in patch && !patch.reliefRule) delete plan.reliefRule;
-}
-
-/** "I sign here" — pin or unpin a building to the principal's pen. */
-export function setPrincipalSigns(s: GameState, bbl: string, on: boolean): void {
-  const h = s.holdings[bbl];
-  if (!h) return;
-  if (on) h.principalSigns = true; else delete h.principalSigns;
-  // Letters a desk had already referred stay referred; letters it had not
-  // touched are the principal's now (loiNeedsPrincipal reads the pin).
-}
-
-export function setPlanAuthority(s: GameState, authority: number): void {
-  const plan = ensureLeasingPlan(s) ?? (s.leasingPlan = seedPlanFromRecord(s));
-  plan.authority = Math.max(0, authority);
-}
-
-/** Referred / docketed letters the principal still owns under a live plan. */
-export function leaseDocketLois(s: GameState): LOI[] {
-  if (!planIsLive(s)) return [];
-  return s.lois.filter((l) => l.referred || !!l.docketReason);
-}
-
-export function planRowFor(plan: LeasingPlan, loi: LOI): PlanRow | undefined {
-  const byBbl = plan.sheet.byBbl?.[loi.bbl];
-  if (byBbl) return byBbl;
-  const use = loi.use ?? "office";
-  return plan.sheet[use] ?? plan.sheet.office;
-}
-
-/**
- * WHAT THE STREET IS SIGNING, as a share of asking: the effective/face index
- * for the class, which the market tick keeps (concessions widen it in a glut
- * and close it in a squeeze). After the sheet's patience runs out this is
- * where the desk meets the market. One quantity the Economy tab and the
- * appraisals already read — not a second opinion about the market.
- */
-export function marketClearingPct(s: GameState, use: BuiltClass | undefined): number {
-  const u = (use ?? "office") as keyof NonNullable<GameState["econ"]["rentIdx"]>;
-  const face = s.econ.rentIdx?.[u] ?? 0;
-  const eff = s.econ.effRentIdx?.[u] ?? face;
-  return face > 0 ? clamp(eff / face, 0.5, 1) : 1;
-}
-
-/**
- * THE SHEET'S TWO NUMBERS FOR THIS LETTER, as shares of the letter's market:
- * what the desk ASKS and the
- * FLOOR it signs down to (the target). The ask is what the street is signing
- * or the target, whichever is higher. Once the space has been dark longer
- * than the row's patience, both meet the street (`marketClearingPct`) if the
- * street is under the target. Reads `Holding.darkMs` — no second vacancy clock.
- */
-export function planTargets(
-  s: GameState, loi: LOI, row: PlanRow, rec: ParcelRecord, h: Holding,
-): { ask: number; floor: number; metMarket: boolean } {
-  let floor = row.targetNePct;
-  const blocks = h.blocks ?? blocksOf(rec, h);
-  const block = loi.blockId != null ? blocks.find((b) => b.id === loi.blockId) : undefined;
-  if (block?.kind === "floors" && row.bandAdj?.fullFloor) floor += row.bandAdj.fullFloor;
-  else if (block?.kind === "remnant" && row.bandAdj?.remnant) floor += row.bandAdj.remnant;
-  // The desk asks what the street is signing, or your number if that is
-  // higher. Asking face (par) when the street is signing under it would make
-  // a low number fill no faster than a high one — the tenant walks away from
-  // a counter at face whatever floor the desk would have taken.
-  const street = marketClearingPct(s, loi.use);
-  if ((h.darkMs ?? 0) > row.patienceM) {
-    // Patience spent: meet the street, and sign down to it if the number is
-    // over it. A number under the street stays the floor.
-    return { ask: street, floor: Math.min(floor, street), metMarket: true };
-  }
-  return { ask: Math.max(street, floor), floor, metMarket: false };
-}
-
-/** The face rent the desk's counter would carry, $/sf/yr — for the cards and the digest. */
-export function planQuotePsf(
-  s: GameState, loi: LOI, row: PlanRow, rec: ParcelRecord, h: Holding,
-): number {
-  const market = loiMarket(s, rec, h, loi);
-  return planCounterTerms(loi, row, market, planTargets(s, loi, row, rec, h).ask, AGENT_FEE).rentPsf;
-}
-
-function planDealValue(loi: LOI, quotePsf: number): number {
-  return quotePsf * loi.sf * (Math.max(12, loi.termM) / 12);
-}
-
-function holdBlocksConflict(
-  s: GameState, loi: LOI, row: PlanRow, rec: ParcelRecord, h: Holding,
-): boolean {
-  if (!row.holdBlocks?.length) return false;
-  const blocks = h.blocks ?? blocksOf(rec, h);
-  const block = loi.blockId != null ? blocks.find((b) => b.id === loi.blockId) : undefined;
-  if (!block) return false;
-  return row.holdBlocks.some((hold) =>
-    block.floorLo <= hold.floorHi
-    && block.floorHi >= hold.floorLo
-    && (hold.untilM == null || s.month < hold.untilM));
-}
-
-export type PlanClear = "sign" | "docket" | "decline";
-
-/**
- * ONE CLEARING ENGINE. Desk and principal face the same gates. Does not
- * mutate the letter — the caller signs, dockets, or declines.
- *
- * What it refers is judgement, not arithmetic: an incumbent's expansion, a
- * contiguity hold, a deal over the authority, the treasury reserve. What it
- * does NOT do any more is turn a tenant away for the shape of the package —
- * a long allowance, a short term, more free months than some cap. The tenant
- * prices all of that through net effective, and so does the desk: it keeps
- * the tenant's package and asks for the rent that reaches the sheet.
- *
- * pAccept stays on `rng(s)` (world stream) inside `tenantCounterOutcome`,
- * same as the player path in `respondLOI`. Do not switch that draw to
- * `"leasing"` — it would drop a world roll and re-roll the century.
- */
-export function clearAgainstPlan(
-  s: GameState,
-  loi: LOI,
-  plan: LeasingPlan,
-  ctx: { rec: ParcelRecord; h: Holding; ignoreTour?: boolean; feeRate?: number; parcels?: ParcelTable;
-    /** The principal clearing their own tray: no desk authority applies. */
-    principal?: boolean },
-): {
-  verdict: PlanClear; why?: string; quotePsf: number; row?: PlanRow;
-  /** The letter as written, net effective over market. */
-  neScore?: number;
-  /** The row's signing floor for this letter (after patience). */
-  neFloor?: number;
-  /** What the desk asks, as a share of market. */
-  neAsk?: number;
-  /** Whether the letter as written may be signed without a counter. */
-  signAsIs?: boolean;
-  /** The counter the desk would put: the tenant's package, at the rent that reaches the ask. */
-  counter?: CounterTerms;
-} {
-  const { rec, h } = ctx;
-  const row = planRowFor(plan, loi);
-  if (!row) return { verdict: "decline", why: "no leasing guidelines for this use", quotePsf: 0 };
-
-  const feeRate = ctx.feeRate ?? AGENT_FEE;
-  const market = loiMarket(s, rec, h, loi);
-  const { ask, floor } = planTargets(s, loi, row, rec, h);
-  const counter = planCounterTerms(loi, row, market, ask, feeRate);
-  const quotePsf = counter.rentPsf;
-  const neScore = loiMandateScore(loi, market);
-  const base = { quotePsf, row, neScore, neFloor: floor, neAsk: ask };
-
-  if (loi.kind === "expansion" && !isMustTake(loi, rec)) {
-    return { verdict: "docket", why: "incumbent expansion needs owner approval", ...base };
-  }
-  if (
-    !ctx.ignoreTour
-    && loi.tourId !== undefined
-    && s.lois.filter((x) => x.tourId === loi.tourId).length > 1
-  ) {
-    return { verdict: "docket", why: "multiple tenants are competing for the same space; you choose the winner", ...base };
-  }
-  if (holdBlocksConflict(s, loi, row, rec, h)) {
-    return { verdict: "docket", why: "LOI breaks a contiguity hold", ...base };
-  }
-  if (!ctx.principal && overDeskAuthority(s, loi)) {
-    return { verdict: "docket", why: authorityWhy(s, loi), ...base };
-  }
-  if (!ctx.principal && planDealValue(loi, quotePsf) > plan.authority + 0.5) {
-    return { verdict: "docket", why: `lease value exceeds the ${money(plan.authority)} approval limit`, ...base };
-  }
-  if ((row.minCredit ?? 0) > 0 && loi.credit < (row.minCredit ?? 0) && !((row.minCreditSf ?? 0) > 0 && loi.sf < (row.minCreditSf ?? 0))) {
-    return { verdict: "decline", why: `credit below the ${CREDIT_LABEL[row.minCredit ?? 0]} minimum`, ...base };
-  }
-  const signAsIs = neScore + 0.005 >= ask
-    && !((row.maxCashPerDeal ?? 0) > 0 && loiSigningCash(loi, feeRate) > (row.maxCashPerDeal ?? 0) + 0.5);
-  const funded = signAsIs ? loi : { ...loi, ...counter };
-  if (!agentCanFund(s, funded, feeRate, ctx.parcels)) {
-    return {
-      verdict: "docket",
-      why: `signing would leave less than ${signingReserve(s, loi).whose} ${money(signingReserve(s, loi).reserve)} reserve`
-        + ((plan.lineForFitOut ?? 0) > 0 ? "" : " — allow line draws for fit-out in the leasing guidelines to auto-sign these"),
-      ...base,
-    };
-  }
-  return { verdict: "sign", ...base, signAsIs, counter: signAsIs ? undefined : counter };
-}
-
-type CounterTerms = { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number };
-
-/** Commission + fit-out + demising for a set of terms — the cash one signing takes. */
-function termsCash(loi: LOI, t: CounterTerms, feeRate: number): number {
-  return loiSigningCash({ ...loi, ...t }, feeRate);
-}
-
-/**
- * THE RENT THAT REACHES A NET EFFECTIVE, with the rest of the package fixed.
- * `loiMandateScore` is monotone in rent (paid share and bump premium are both
- * positive in it), so a bisection is exact to the cent.
- */
-export function rentForNe(loi: LOI, t: Omit<CounterTerms, "rentPsf">, market: number, target: number): number {
-  const at = (r: number) => loiMandateScore({ ...loi, ...t, rentPsf: r }, market);
-  let lo = 0, hi = Math.max(1, market) * 4;
-  if (at(hi) < target) return hi;
-  for (let i = 0; i < 50; i++) {
-    const mid = (lo + hi) / 2;
-    if (at(mid) >= target) hi = mid; else lo = mid;
-  }
-  return Math.ceil(hi * 100) / 100;
-}
-
-/**
- * THE DESK'S COUNTER: THE TENANT'S PACKAGE, AT THE RENT THAT REACHES THE ASK.
- *
- * Free months, fit-out, bump and term stay what the tenant asked for — they
- * are what the tenant needs, and the tenant prices them through net
- * effective anyway (`tenantCounterOutcome`), so trimming them buys no better
- * odds than asking the equivalent rent. Rent goes up to reach the ask, and
- * never down: a letter already over the ask is not countered under it.
- *
- * The one exception is cash. If the row caps what one signing may take, the
- * allowance comes down to fit and the rent carries the difference — "they
- * build it" — so a big fit-out is restructured, not refused.
- */
-export function planCounterTerms(
-  loi: LOI, row: PlanRow, market: number, ask: number, feeRate: number,
-): CounterTerms {
-  const t: CounterTerms = {
-    rentPsf: loi.rentPsf,
-    tiPsf: loi.tiPsf ?? 0,
-    freeM: loi.freeM ?? 0,
-    bumpPct: bumpOf(loi),
-    termM: loi.termM,
-  };
-  const solve = () => { t.rentPsf = +Math.max(loi.rentPsf, rentForNe(loi, t, market, ask)).toFixed(2); };
-  solve();
-  const cap = row.maxCashPerDeal ?? 0;
-  if (cap > 0 && loi.sf > 0) {
-    for (let i = 0; i < 4 && termsCash(loi, t, feeRate) > cap + 0.5 && t.tiPsf > 0; i++) {
-      const over = termsCash(loi, t, feeRate) - cap;
-      t.tiPsf = Math.max(0, Math.floor(t.tiPsf - over / loi.sf - 0.5));
-      solve();
-    }
-  }
-  return t;
-}
-
-/** The signing floor a row carries, before patience. */
-export function neFloorOf(row: PlanRow): number {
-  return row.targetNePct;
-}
-/** The landlord's net effective a set of terms would net, as a share of market. */
-export function neScoreAt(loi: LOI, terms: Partial<CounterTerms>, market: number): number {
-  return loiMandateScore({
-    ...loi,
-    rentPsf: terms.rentPsf ?? loi.rentPsf,
-    tiPsf: terms.tiPsf ?? loi.tiPsf,
-    freeM: terms.freeM ?? loi.freeM,
-    bumpPct: terms.bumpPct ?? loi.bumpPct,
-    termM: terms.termM ?? loi.termM,
-  }, market);
-}
-
-/**
- * WHO HOLDS THE PEN ON THIS PASS. The clearing engine is one engine whoever
- * runs it; when the principal runs it over their own tray
- * (`clearTrayAgainstPlan`) an exception is not "referred" — it simply stays
- * on their desk with the reason — and the desk's monthly scorecard is not
- * touched, because no desk acted.
- */
-export const PRINCIPAL_PEN = "You";
-const deskTally = (s: GameState, who: string, key: Parameters<typeof bumpDeskMonth>[1]) => {
-  if (who !== PRINCIPAL_PEN) bumpDeskMonth(s, key);
-};
-
-function planDocketLoi(
-  s: GameState, loi: LOI, rec: { address?: string }, why: string, who: string,
-) {
-  loi.docketReason = why;
-  if (who === PRINCIPAL_PEN) return;
-  digestOf(s).referred += 1;
-  agentReferLoi(s, loi, rec, why, who);
-}
-
-function planDeclineLoi(
-  s: GameState, loi: LOI, rec: { address?: string }, who: string,
-) {
-  deskTally(s, who, "passed");
-  digestOf(s).declined += 1;
-  s.lois = s.lois.filter((l) => l.id !== loi.id);
-  s.news.unshift({
-    q: s.month, kind: "info",
-    text: who === PRINCIPAL_PEN
-      ? `You passed on ${loi.name} at ${rec.address} — below your terms.`
-      : `${who} declined ${loi.name} at ${rec.address} — below the leasing guidelines.`,
-  });
-}
-
-function planTrySign(
-  s: GameState, rec: ParcelRecord, h: Holding, loi: LOI, feeRate: number, who: string, parcels?: ParcelTable,
-): boolean {
-  if (!agentCanFund(s, loi, feeRate, parcels)) {
-    planDocketLoi(s, loi, rec,
-      `signing needs ${money(loiSigningCost(loi, feeRate))} against ${signingReserve(s, loi).whose} ${money(signingReserve(s, loi).reserve)} reserve`,
-      who);
-    return false;
-  }
-  delete (s as GameState & { _signFailed?: string })._signFailed;
-  // The line the mandate authorised, drawn only for what the cheque needs
-  // to keep the treasury reserve whole — never more.
-  if (parcels && !vehicleSigns(s, h)) {
-    const need = loiSigningCash(loi, feeRate) + agentCashReserve(s) - s.cash;
-    const draw = Math.min(Math.max(0, Math.ceil(need)), lineDeskMayDraw(s, parcels));
-    if (draw > 0) drawLineInPlace(s, parcels, draw);
-  }
-  const before = h.tenants.length;
-  // Scored against the market the letter was decided on — signLoi restarts
-  // the vacancy clock, which lifts the stale-space markdown off the ask.
-  const marketAtDecision = loiMarket(s, rec, h, loi);
-  const sheetAskAtDecision = s.leasingPlan ? (() => {
-    const row = planRowFor(s.leasingPlan!, loi);
-    return row ? planTargets(s, loi, row, rec, h).ask : undefined;
-  })() : undefined;
-  signLoi(s, rec, h, loi, feeRate);
-  const failed = (s as GameState & { _signFailed?: string })._signFailed
-    || (loi.kind === "new" && h.tenants.length <= before);
-  delete (s as GameState & { _signFailed?: string })._signFailed;
-  if (failed) {
-    planDocketLoi(s, loi, rec, "the desk tried to sign and could not demise the space", who);
-    return false;
-  }
-  deskTally(s, who, "signed");
-  {
-    const d = digestOf(s);
-    d.signed += 1;
-    d.signedNeSum += loiMandateScore(loi, marketAtDecision);
-    if (who === PRINCIPAL_PEN && loi.kind === "new") notePrincipalSigned(s, (loi.use ?? rec.class) as BuiltClass, loiMandateScore(loi, marketAtDecision));
-    if (sheetAskAtDecision !== undefined) {
-      d.sheetQuoteSum += sheetAskAtDecision;
-      d.sheetQuoteN += 1;
-    }
-    d.capitalOut += loiSigningCost(loi, feeRate) + Math.max(0, Math.round(loi.demiseCost ?? 0));
-  }
-  s.lois = s.lois.filter((l) => l.id !== loi.id);
-  return true;
-}
-
-/**
- * Counter to the sheet through the same tenant reaction the player uses,
- * then sign / docket / decline from the outcome.
- */
-function executePlanLetter(
-  s: GameState, rec: ParcelRecord, h: Holding, loi: LOI,
-  plan: LeasingPlan, feeRate: number, who: string,
-  ignoreTour?: boolean, parcels?: ParcelTable,
-): void {
-  const cleared = clearAgainstPlan(s, loi, plan, { rec, h, feeRate, ignoreTour, parcels, principal: who === PRINCIPAL_PEN });
-  if (cleared.verdict === "decline") {
-    planDeclineLoi(s, loi, rec, who);
-    return;
-  }
-  if (cleared.verdict === "docket" || !cleared.row) {
-    planDocketLoi(s, loi, rec, cleared.why ?? "outside the leasing guidelines", who);
-    return;
-  }
-  if (cleared.signAsIs || !cleared.counter) {
-    planTrySign(s, rec, h, loi, feeRate, who, parcels);
-    return;
-  }
-  deskTally(s, who, "countered");
-  const outcome = tenantCounterOutcome(s, rec, h, loi, cleared.counter);
-  if (outcome === "took") {
-    planTrySign(s, rec, h, loi, feeRate, who, parcels);
-    if (!s.lois.some((l) => l.id === loi.id)) {
-      s.news.unshift({
-        q: s.month, kind: "deal",
-        text: `${who} countered ${loi.name} at ${rec.address} at guideline rent ($${loi.rentPsf.toFixed(2)}/sf); they took it.`,
-      });
-    }
-    return;
-  }
-  if (outcome === "walked") {
-    deskTally(s, who, "walked");
-    digestOf(s).walked += 1;
-    s.lois = s.lois.filter((l) => l.id !== loi.id);
-    s.news.unshift({
-      q: s.month, kind: "info",
-      text: `${who} held guideline rent at ${rec.address}; ${loi.name} walked.`,
-    });
-    return;
-  }
-  // Tenant's final: take it at or above the floor; otherwise it cannot reach
-  // the sheet. Docketing every counter-back would hand the book back to the
-  // principal and recreate the old referral desk.
-  const market = loiMarket(s, rec, h, loi);
-  const score = loiMandateScore(loi, market);
-  const floor = cleared.neFloor ?? neFloorOf(cleared.row);
-  if (score + 0.005 >= floor && agentCanFund(s, loi, feeRate, parcels)) {
-    if (planTrySign(s, rec, h, loi, feeRate, who, parcels)) {
-      s.news.unshift({
-        q: s.month, kind: "deal",
-        text: `${who} took ${loi.name}'s final at ${rec.address}: $${loi.rentPsf.toFixed(2)}/sf `
-          + `(${(score * 100).toFixed(0)}% of market net effective; floor ${(floor * 100).toFixed(0)}%).`,
-      });
-    }
-    return;
-  }
-  if (who === PRINCIPAL_PEN) {
-    // Your own pass: a final under your number is still a final you may
-    // take — it stays on your desk, with what it nets, rather than vanishing.
-    loi.docketReason = `final offer nets ${(score * 100).toFixed(0)}% of market, under your ${(floor * 100).toFixed(0)}% floor; accept or pass`;
-    return;
-  }
-  planDeclineLoi(s, loi, rec, who);
-}
-
-/** One letter in the principal's tray, as the sheet reads it — for the preview. */
-export interface TrayRow {
-  loi: LOI;
-  /** "sign" as written · "counter" to the sheet · "yours" an exception that stays · "pass" cannot reach it */
-  pile: "sign" | "counter" | "yours" | "pass";
-  why?: string;
-  counter?: { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number };
-  neScore?: number;
-  neFloor?: number;
-}
-
 /** The fee the principal pays on their own signing: an exclusive's, else the in-house 4%/2%. */
 function principalFee(h: Holding | undefined, loi: LOI): number {
-  return exclusiveFeeRate(h) ?? (loi.kind === "new" ? 0.04 : 0.02);
-}
-
-/**
- * The sheet the principal's own terms are read from: the posted one, else
- * the default brief. NOT the principal's record — terms read from your own
- * tray passes would feed back into themselves and ratchet with the street.
- * The record briefs a desk once, when it takes the pen; your number is
- * whatever you post.
- */
-export function principalPlan(s: GameState): LeasingPlan {
-  return s.leasingPlan ?? starterPlan();
-}
-
-/**
- * WHAT "CLEAR THE TRAY" WOULD DO, without doing it. Every letter that needs
- * the principal, read against their own terms by the one clearing engine.
- * A competing tour is read the way the sheet's tour rule reads it. Pure.
- */
-export function previewTray(s: GameState, parcels: ParcelTable): TrayRow[] {
-  const plan = principalPlan(s);
-  const out: TrayRow[] = [];
-  const mine = s.lois.filter((l) => loiNeedsPrincipal(s, l) && !s.holdings[l.bbl]?.groundLeased);
-  const tours = new Map<number, LOI[]>();
-  for (const l of mine) if (l.tourId !== undefined) tours.set(l.tourId, [...(tours.get(l.tourId) ?? []), l]);
-  for (const l of mine) {
-    const h = s.holdings[l.bbl];
-    const rec = resolveRec(parcels, s, l.bbl);
-    if (!h || !rec) continue;
-    if (l.stage === "countered") {
-      const market = loiMarket(s, rec, h, l);
-      const row = planRowFor(plan, l);
-      const sc = loiMandateScore(l, market);
-      const fl = row ? planTargets(s, l, row, rec, h).floor : 1;
-      out.push({ loi: l, pile: sc + 0.005 >= fl ? "sign" : "yours", why: sc + 0.005 >= fl ? undefined : "final offer below your floor", neScore: sc, neFloor: fl });
-      continue;
-    }
-    const party = l.tourId !== undefined ? tours.get(l.tourId) ?? [] : [];
-    if (party.length > 1) {
-      const ranked = party.map((x) => ({ x, ne: loiMandateScore(x, loiMarket(s, rec, h, x)) })).sort((a, b) => b.ne - a.ne);
-      const deadHeat = ranked[0].ne - ranked[1].ne < 0.02 && ranked[0].x.credit !== ranked[1].x.credit;
-      if (plan.tourRule === "mine" || deadHeat) {
-        out.push({ loi: l, pile: "yours", why: "competing tenants — you choose" });
-        continue;
-      }
-      if (ranked[0].x.id !== l.id) {
-        out.push({ loi: l, pile: "pass", why: `loses the space to ${ranked[0].x.name}` });
-        continue;
-      }
-    }
-    const c = clearAgainstPlan(s, l, plan, { rec, h, feeRate: principalFee(h, l), ignoreTour: true, parcels, principal: true });
-    out.push({
-      loi: l,
-      pile: c.verdict === "decline" ? "pass" : c.verdict === "docket" ? "yours" : c.signAsIs ? "sign" : "counter",
-      why: c.why, counter: c.counter, neScore: c.neScore, neFloor: c.neFloor,
-    });
-  }
-  return out;
-}
-
-/**
- * CLEAR THE TRAY AGAINST MY TERMS — the principal's own pen, in one pass.
- *
- * Every letter waiting on the principal is run through the same clearing
- * engine a desk runs, at the principal's own 4%/2% (or the exclusive's rate),
- * with the same tenant reactions (`tenantCounterOutcome`, the draw the Accept
- * and Counter buttons make). What clears is signed or countered; a tenant's
- * counter-back that meets the number is taken; everything else stays on the
- * desk with its reason. Nothing here is a new economic rule — it is the
- * Accept / Counter / Pass a principal would have clicked, letter by letter,
- * against a number they wrote down once. `skip` holds letters the player
- * unticked in the preview.
- */
-export function clearTrayAgainstPlan(
-  s0: GameState, parcels: ParcelTable, skip: number[] = [],
-): { s: GameState; signed: number; countered: number; walked: number; passed: number; left: number } {
-  const s = cloneState(s0);
-  const plan = principalPlan(s);
-  const preview = previewTray(s, parcels);
-  const before = { signed: digestOf(s).signed, walked: digestOf(s).walked, declined: digestOf(s).declined };
-  let countered = 0;
-  const lostTour = new Set<number>();
-  for (const row of preview) {
-    if (skip.includes(row.loi.id)) continue;
-    const loi = s.lois.find((l) => l.id === row.loi.id);
-    if (!loi || lostTour.has(loi.id)) continue;
-    const h = s.holdings[loi.bbl];
-    const rec = resolveRec(parcels, s, loi.bbl);
-    if (!h || !rec) continue;
-    if (row.pile === "yours") { loi.docketReason = row.why ?? loi.docketReason; continue; }
-    if (row.pile === "pass") {
-      // A tour loser goes when the winner signs (below); a letter that cannot
-      // reach the number is passed now.
-      if (/loses the space/.test(row.why ?? "")) continue;
-      planDeclineLoi(s, loi, rec, PRINCIPAL_PEN);
-      continue;
-    }
-    if (loi.stage === "countered") {
-      planTrySign(s, rec, h, loi, principalFee(h, loi), PRINCIPAL_PEN, parcels);
-    } else {
-      if (row.pile === "counter") countered++;
-      executePlanLetter(s, rec, h, loi, plan, principalFee(h, loi), PRINCIPAL_PEN, true, parcels);
-    }
-    // Signed on a tour: the others lost the space.
-    if (!s.lois.some((l) => l.id === loi.id) && loi.tourId !== undefined
-      && h.tenants.some((t) => t.name === loi.name && t.startM === s.month)) {
-      const others = s.lois.filter((l) => l.tourId === loi.tourId && l.id !== loi.id);
-      for (const o of others) lostTour.add(o.id);
-      s.lois = s.lois.filter((l) => !(l.tourId === loi.tourId && l.id !== loi.id));
-    }
-  }
-  const d = digestOf(s);
-  return {
-    s,
-    signed: d.signed - before.signed,
-    countered,
-    walked: d.walked - before.walked,
-    passed: d.declined - before.declined,
-    left: s.lois.filter((l) => loiNeedsPrincipal(s, l)).length,
-  };
-}
-
-function planCoverOf(
-  s: GameState, bbl: string, loi: LOI, onlyDelegated: boolean,
-): { kind: "agent" | "exclusive"; who: string } | null {
-  if (s.holdings[bbl]?.principalSigns) return null;
-  // auto-lease answers its own building's letters (autoLeaseDesk)
-  if (s.holdings[bbl]?.autoLease) return null;
-  if (!onlyDelegated && s.agent) return { kind: "agent", who: "Your agent" };
-  const c = deskCoverage(s, bbl);
-  if (c) return c;
-  if (s.renewalMgmt && loi.kind === "renewal") return { kind: "exclusive", who: "Management" };
-  return null;
-}
-
-/**
- * Execute the posted plan on every letter a desk covers. Multi-party tours
- * docket as a group — the principal picks. Renewal management folds in via `planCoverOf` (a cover, not a second engine).
- */
-function runPlanDesk(
-  s: GameState, parcels: ParcelTable, opts?: { onlyDelegated?: boolean },
-) {
-  const plan = s.leasingPlan;
-  if (!plan) return;
-  const onlyDelegated = !!opts?.onlyDelegated;
-
-  const tourIds = [...new Set(
-    s.lois.filter((l) => !l.referred && l.tourId !== undefined).map((l) => l.tourId!),
-  )];
-  for (const tid of tourIds) {
-    const party = s.lois.filter((l) => l.tourId === tid && !l.referred);
-    if (party.length <= 1) continue;
-    const cover = planCoverOf(s, party[0].bbl, party[0], onlyDelegated);
-    if (!cover) continue;
-    const h = s.holdings[party[0].bbl];
-    const rec = resolveRec(parcels, s, party[0].bbl);
-    if (!h || !rec) continue;
-    // WHO GETS THE SPACE. Competing tours were 46% of everything a desk
-    // referred in the fifty-year playthrough, and almost all of them had an
-    // obvious answer: the letter that nets more. The desk takes that one. A
-    // genuine dead heat — within two points of each other and on different
-    // covenants, i.e. rent against credit — is judgement, and stays yours,
-    // as does every tour if the sheet says "mine".
-    const ranked = party
-      .map((l) => ({ l, ne: loiMandateScore(l, loiMarket(s, rec, h, l)) }))
-      .sort((a, b) => b.ne - a.ne);
-    const deadHeat = ranked[0].ne - ranked[1].ne < 0.02 && ranked[0].l.credit !== ranked[1].l.credit;
-    if (plan.tourRule === "mine" || deadHeat) {
-      const why = plan.tourRule === "mine"
-        ? "multiple tenants are competing for the same space; you choose the winner"
-        : `two tenants want the same space within two points of each other — ${CREDIT_LABEL[ranked[0].l.credit]} credit at `
-          + `${(ranked[0].ne * 100).toFixed(0)}% against ${CREDIT_LABEL[ranked[1].l.credit]} at ${(ranked[1].ne * 100).toFixed(0)}%; you choose`;
-      for (const { l } of ranked) planDocketLoi(s, l, rec, why, cover.who);
-      continue;
-    }
-    const best = ranked[0].l;
-    const signedBefore = digestOf(s).signed;
-    const feeRate = cover.kind === "exclusive" && best.kind === "renewal"
-      ? RENEWAL_SELF_FEE + RENEWAL_MGMT_FEE
-      : deskFee(cover.kind, best);
-    executePlanLetter(s, rec, h, best, plan, feeRate, cover.who, true, parcels);
-    if (digestOf(s).signed > signedBefore) {
-      // The space is let; the others lost it.
-      const lost = ranked.slice(1).map((x) => x.l.id);
-      s.lois = s.lois.filter((l) => !lost.includes(l.id));
-      s.news.unshift({
-        q: s.month, kind: "info",
-        text: `${cover.who} chose ${best.name} at ${rec.address} over ${ranked.slice(1).map((x) => x.l.name).join(" and ")} on net effective rent.`,
-      });
-    }
-  }
-
-  for (const loi of [...s.lois]) {
-    if (loi.referred) continue;
-    if (
-      loi.tourId !== undefined
-      && s.lois.filter((x) => x.tourId === loi.tourId).length > 1
-    ) continue;
-    const cover = planCoverOf(s, loi.bbl, loi, onlyDelegated);
-    if (!cover) continue;
-    const h = s.holdings[loi.bbl];
-    const rec = resolveRec(parcels, s, loi.bbl);
-    if (!h || !rec) continue;
-    const feeRate = cover.kind === "exclusive" && loi.kind === "renewal"
-      ? RENEWAL_SELF_FEE + RENEWAL_MGMT_FEE
-      : deskFee(cover.kind, loi);
-    executePlanLetter(s, rec, h, loi, plan, feeRate, cover.who, false, parcels);
-  }
-}
-
-/**
- * Who holds the pen on this deed.
- *
- * Two covers, one model:
- *   1. You (null) — default. Every letter is yours.
- *   2. Firm agent — only after an explicit hire (`agent`)
- *
- * A listing exclusive (`Holding.broker`) works the phones and takes 6% of
- * what you sign. It does not negotiate or sign. Owning a lot of feet, or
- * putting the house on the file, does not take the pen.
- */
-export function deskCoverage(
-  s: GameState, _bbl: string,
-): { kind: "agent" | "exclusive"; who: string } | null {
-  if (s.agent) return { kind: "agent", who: "Your agent" };
-  return null;
-}
-
-function deskFee(_kind: "agent" | "exclusive", _loi?: LOI): number {
-  return AGENT_FEE;
+  return exclusiveFeeRate(h) ?? (loi.kind === "new" ? 0.04 : RENEWAL_SELF_FEE);
 }
 
 /**
@@ -4933,86 +3894,13 @@ function counterBack(loi: LOI, target: number, ask: { rentPsf: number; tiPsf: nu
   loi.bumpPct = loi.counterBumpPct;
 }
 
-/** Why a letter came back untouched — the authority limit, in the player's own numbers. */
-function authorityWhy(s: GameState, l: LOI): string {
-  return s.signOwnAll
-    ? "you sign every LOI yourself"
-    : `${Math.round(l.sf).toLocaleString()} sf is over the `
-      + `${Math.round(s.deskMaxSf ?? 0).toLocaleString()} sf agent signing limit`;
-}
-
-function agentReferLoi(
-  s: GameState, loi: LOI, rec: { address?: string }, why: string, who = "Your agent",
-) {
-  bumpDeskMonth(s, "referred");
-  loi.referred = true;
-  s.news.unshift({
-    q: s.month, kind: "warn",
-    text: `${who} referred ${loi.name} at ${rec.address} back to you — ${why}.`,
-  });
-}
-
-/**
- * Work live letters under the player's mandate. Exported so hiring the desk
- * clears the open pile immediately — waiting until next month left every
- * existing LOI still popping.
- *
- * `onlyDelegated`: skip the firm agent and run only the narrower covers
- * (renewal management). A listing exclusive is not a cover — they work the
- * phones.
- */
-export function runLeasingAgent(
-  s: GameState, parcels: ParcelTable, opts?: { onlyDelegated?: boolean },
-) {
-  if (ensureLeasingPlan(s)) runPlanDesk(s, parcels, opts);
-}
-
-/**
- * Clear live letters under whoever currently holds the pen — hire path.
- * Same logic as the end of tickLeasing, so flipping agent / renewal
- * management does not leave a month of popups on the open pile. Listing a
- * building exclusively does not clear the pile.
- */
-export function workLeasingDesk(s: GameState, parcels: ParcelTable) {
-  if (ensureLeasingPlan(s)) runPlanDesk(s, parcels);
-}
-
-/**
- * PROPERTY MANAGEMENT SIGNS THE RENEWALS — see GameState.renewalMgmt.
- *
- * Only `kind: "renewal"`. A new-lease letter still lands on the player's desk,
- * because that is the decision worth having.
- *
- * WHAT IT COSTS, AND THE REASON THAT IS NOT ZERO. This handed the mandate over
- * at `loiSigningCost(loi)` — the plain in-house rate — and the comment that
- * used to be here said so approvingly: "at whatever leaseCosts already charges
- * for one, which is 2%." So did the button in the UI: "the same 2% a renewal
- * has always cost." Both were describing a service that was FREE. A desk that
- * signs your at-market renewals for you at no incremental cost is not a choice,
- * it is a strictly dominant one, and a dominant strategy is a thing this repo
- * has a harness looking for.
- *
- * A manager is a SECOND party and gets paid like one. The letter still carries
- * the ordinary renewal commission it has always carried, and the manager's
- * mandate is `RENEWAL_MGMT_FEE` of total lease value on top — so handing them
- * over costs exactly the 2% of lease value it says on the tin, and doing it
- * yourself still costs what it always did. Same shape as `AGENT_FEE`: an
- * exclusive that stacked six points on top of four would charge you twice for
- * one transaction, and this does not, because there are two people here.
- *
- * Renewals they cover run through the posted plan (`planCoverOf`), not a
- * second engine. A letter off the sheet still comes back to the principal.
- */
-/** The manager's cut of a renewal they sign, on total lease value.
+/** What a renewal letter has always cost to sign — see leaseCosts.
  *  [S~] Renewal commissions are commonly half the new-lease rate (apers.app,
  *  "Leasing commission structures"), i.e. ~2-3% on a 4-6% new-lease scale. */
-export const RENEWAL_MGMT_FEE = 0.02;
-/** What a renewal letter has always cost to sign — see leaseCosts.
- *  [S~] half the new-lease commission, as RENEWAL_MGMT_FEE. */
 const RENEWAL_SELF_FEE = 0.02;
 function leaseCosts(loi: LOI, feeRate?: number): { ti: number; lc: number } {
   const ti = loi.tiPsf * loi.sf;
-  const rate = feeRate ?? (loi.kind === "new" ? 0.04 : 0.02);
+  const rate = feeRate ?? (loi.kind === "new" ? 0.04 : RENEWAL_SELF_FEE);
   const lc = loi.rentPsf * loi.sf * (loi.termM / 12) * rate;
   return { ti: Math.round(ti), lc: Math.round(lc) };
 }
@@ -5112,7 +4000,7 @@ export function settleDeedPayablesAtExit(s: GameState, parcels: ParcelTable, bbl
 }
 
 // Put a signed lease on the rent roll. Mutates — both the player's own
-// response and the agent's automatic signing come through here.
+// response and auto-lease's signing come through here.
 /**
  * WHAT A LANDLORD HOLDS AGAINST THE SPACE.
  *
@@ -5405,7 +4293,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
     : "";
   s.news.unshift({
     q: s.month, kind: "deal",
-    text: `Signed${feeRate === AGENT_FEE ? " by your agent" : ""}: ${l.name} — ${Math.round(signedSf).toLocaleString()} sf at ${rec.address}, $${l.rentPsf.toFixed(0)}/sf, ${(l.termM / 12).toFixed(0)} yrs, ${bumpOf(l).toFixed(2)}%/yr${l.kind === "renewal" ? " (renewal)" : ""}. `
+    text: `Signed: ${l.name} — ${Math.round(signedSf).toLocaleString()} sf at ${rec.address}, $${l.rentPsf.toFixed(0)}/sf, ${(l.termM / 12).toFixed(0)} yrs, ${bumpOf(l).toFixed(2)}%/yr${l.kind === "renewal" ? " (renewal)" : ""}. `
       + `Building is ${occPct.toFixed(0)}% let. Upfront TI and commission: ${money(paid)}.${freeNote}`,
   });
   if (l.sf >= Math.max(25_000, rec.bldgArea * 0.15)) {
@@ -5503,7 +4391,6 @@ export function respondLOI(
     if (!holding) return "You no longer control that building.";
     const flagged = next as GameState & { _signFailed?: string };
     delete flagged._signFailed;
-    const neSigned = l.kind === "new" ? loiMandateScore(l, loiMarket(next, rec, holding, l)) : NaN;
     signLoi(next, rec, holding, l, fee);
     // signLoi has one path that legitimately signs nothing — the space it was
     // written against went while the letter sat on the desk. That has to come
@@ -5514,7 +4401,6 @@ export function respondLOI(
       return why;
     }
     // What the principal actually signs is what a desk will be briefed with.
-    if (l.kind === "new") notePrincipalSigned(next, (l.use ?? rec.class) as BuiltClass, neSigned);
     return null;
   };
   const drawNote = () => (drawn ? ` Drew ${money(drawn)} on the line to fund it.` : "");

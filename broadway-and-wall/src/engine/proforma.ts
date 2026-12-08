@@ -62,7 +62,7 @@ import { BUILT_CLASSES, CONSTRUCTION_LENDER } from "./types";
 import { productOf, productCapSpread, layoutProduct, productHardCostBase, productBuildMonths, anchorShare, type ProductKey, type ProductSite } from "./products";
 import { openingVac, CITY_STOCK, BUILD_MONTHS, PLAN_LEAD_M, forwardVacancy, turnoverYr, reletMonths, betweenTenantsSf, LEASE_TERM_M } from "./market";
 import { packageOf } from "./space";
-import { AGENT_FEE } from "./leasing";
+import { EXCLUSIVE_FEE } from "./leasing";
 import {
   HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
   rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor, useRentableSf,
@@ -1256,7 +1256,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   const rentPsf0 = marketRentPsfYr(asBuilt, uw, "good");
   // A product's spec space pays its own commission on its own term (products.ts lcPct x termY).
   // THE COMMISSION IS THE STREET'S (2026-11-22): a new building is let by a
-  // leasing exclusive, paid AGENT_FEE (6%, the top of the 4-6% of aggregate
+  // leasing exclusive, paid EXCLUSIVE_FEE (6%, the top of the 4-6% of aggregate
   // base rent the trade charges; leasing.ts, sourced there) on the FACE rent
   // over the market's lease term for the use (LEASE_TERM_M, sourced in
   // market.ts) — the same law the player's exclusive pays. The face is the
@@ -1266,7 +1266,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   const lcPsf = prod
     ? rentPsf0 * prod.lease.termY * prod.lcPct
     : rentPsf0 * overMix(mix, (u) => (u === "multifamily" ? 0
-      : (LEASE_TERM_M[u] / 12) * AGENT_FEE / Math.max(0.05, 1 - packageOf(econ, u))));
+      : (LEASE_TERM_M[u] / 12) * EXCLUSIVE_FEE / Math.max(0.05, 1 - packageOf(econ, u))));
   // LEASE-UP DURATION IS WHAT THE MARKET LETS (2026-11-07). A new building
   // lets from every tenant shopping — growth and every tenant whose lease is
   // up (flight to quality) — and wins them in proportion to its share of the

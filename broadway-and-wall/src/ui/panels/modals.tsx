@@ -9,7 +9,7 @@ import { ownedHoldingValue, ownedMonthlyNoi, resolveRec, collateralAsIs, capRate
 import { ordinal } from "@/engine/standing";
 import { counterFrom, groundLeaseFreeReversion, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { MILESTONES, opportunitiesStop } from "@/engine/sim";
-import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, planIsLive } from "@/engine/leasing";
+import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal } from "@/engine/leasing";
 import { depositFor as auctionDepositFor } from "@/engine/auction";
 import { portfolioQuote, portfolioSettlement } from "@/engine/portfolio";
 import { fundableNow, locAvailable } from "@/engine/credit";
@@ -696,11 +696,9 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
   // on Portfolio unless the player asked for opportunities to interrupt.
   const opp = opportunitiesStop(g);
   if (g.portfolioSale?.bids?.[0] && (opp || !g.portfolioSale.unsolicited)) return true;
-  // Desk-covered letters stay quiet (agent / exclusive / renewals).
+  // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
-  // A live plan works exceptions on the docket, not a per-letter modal stream.
-  // …except a building set to "I sign": its letters always come up (owner)
-  if (g.lois.some((l) => loiNeedsPrincipal(g, l) && (!planIsLive(g) || !!g.holdings[l.bbl]?.principalSigns))) return true;
+  if (g.lois.some((l) => loiNeedsPrincipal(g, l))) return true;
   for (const h of Object.values(g.holdings)) {
     if (offerWantsAnswer(h.sale?.offer) && (opp || !h.sale!.unsolicited)) return true;
     // Live bids only — a best-and-final where everyone walked left bids.length

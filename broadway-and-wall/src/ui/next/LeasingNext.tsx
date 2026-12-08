@@ -6,7 +6,7 @@
  * the market, the term and the concessions, what signing costs — with Sign,
  * Counter (the same dials as the pop-up, LoiCounterDraft) and Decline on the
  * card. Expiring: the roll across the book, soonest first. Vacancy: each
- * building's empty space with its leasing plan beside it.
+ * building's empty space with its auto-lease rule beside it.
  */
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";

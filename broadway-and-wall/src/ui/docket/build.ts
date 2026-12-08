@@ -16,7 +16,7 @@ import type { GameState, Loan } from "@/engine/types";
 import { monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/engine/sim";
-import { loiSigningCost, sheetReview } from "@/engine/leasing";
+import { loiSigningCost } from "@/engine/leasing";
 import { loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { buyBoxSet, suggestBuyBox } from "@/engine/buybox";
 import { usd } from "@/ui/format";
@@ -46,7 +46,7 @@ export interface DocketItem {
   /** A tenant's relief or give-back letter: Grant / Decline on the row (store answerAsk). */
   askId?: number;
   /** A one-click fix the row offers — the rail's Apply button. */
-  apply?: { label: string; buyBox?: import("@/engine/buybox").BuyBox; planRows?: { use: import("@/engine/types").BuiltClass; targetNePct: number }[] };
+  apply?: { label: string; buyBox?: import("@/engine/buybox").BuyBox };
 }
 
 /** How many rows the rail shows before folding the rest into a tail line. */
@@ -131,15 +131,6 @@ export function buildDocket(
     const head = a.key.split(":")[0];
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
-    if (head === "sheet-review" && parcels) {
-      const rev = sheetReview(game, parcels);
-      items.push({
-        key: a.key, cat: "assets", title: a.label, attnKey: a.key, page: "leasing",
-        sub: rev.map((r) => `move ${r.use} to ${(r.suggest * 100).toFixed(0)}%`).join(" · ") + " — or Later to hold",
-        apply: { label: "Move to the street", planRows: rev.map((r) => ({ use: r.use, targetNePct: r.suggest })) },
-      });
-      continue;
-    }
     const leaseId = a.key.startsWith("loi:") ? Number(a.key.slice(4)) : undefined;
     const letter = leaseId !== undefined ? game.lois.find((l) => l.id === leaseId) : undefined;
     items.push({
@@ -153,7 +144,7 @@ export function buildDocket(
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque
       // to sign it, in one line; the leasing desk's reason after it.
-      sub: letter ? [letterTerms(letter), letter.docketReason].filter(Boolean).join(" · ") : undefined,
+      sub: letter ? letterTerms(letter) : undefined,
       attnKey: a.key,
       // THE VERBS ON THE ROW (UI_IMPROVEMENTS_PLAN §2): a letter is answered
       // from the map, plan or no plan; Counter still opens its own box on Deals.

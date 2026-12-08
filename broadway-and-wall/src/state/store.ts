@@ -14,8 +14,8 @@ import { openViewOn } from "@/ui/deskView";
 import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/engine/acquire";
 import {
-  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps, workLeasingDesk,
-  patchPlanRow, setPlanAuthority as writePlanAuthority, patchPlanOptions, setPrincipalSigns as writePrincipalSigns, clearTrayAgainstPlan, type LOIAction,
+  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps,
+  type LOIAction,
 } from "@/engine/leasing";
 import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/engine/workout";
 import { fileTaxAppeal } from "@/engine/tax";
@@ -254,8 +254,6 @@ interface AppState {
   bidBlind: (bbl: string, bid: number) => void;
   approach: (bbl: string) => void;
   respondLoi: (id: number, action: LOIAction, fund?: boolean, counter?: { rentPsf?: number; tiPsf?: number; freeM?: number; bumpPct?: number; termM?: number; bestFinal?: boolean }) => { ok: boolean; msg: string };
-  /** Run every letter on your desk against your own terms in one pass. */
-  clearTray: (skip?: number[]) => void;
   /** Answer a tenant's mid-lease relief letter. */
   answerAsk: (id: number, action: "grant" | "decline") => void;
   /**
@@ -487,22 +485,6 @@ interface AppState {
   renovate: (bbl: string) => void;
   broker: (bbl: string, on: boolean) => void;
   rateCap: (bbl: string) => void;
-  setAgent: (on: boolean) => void;
-  setRenewalMgmt: (on: boolean) => void;
-  /** Auto-sign at or above this share of market (net effective). */
-  /**
-   * Signing authority by size: the desk may sign a letter this big or smaller,
-   * anything larger comes to you. 0 clears the limit.
-   */
-  setDeskMaxSf: (sf: number) => void;
-  /** Take the pen back entirely — no delegation signs anything. */
-  setSignOwnAll: (on: boolean) => void;
-  setPlanRow: (key: import("@/engine/types").BuiltClass | { bbl: string }, patch: Partial<import("@/engine/types").PlanRow>) => void;
-  setPlanAuthority: (n: number) => void;
-  /** Sheet-wide options: revolver authority for fit-out, tour rule. */
-  setPlanOptions: (patch: Partial<Pick<import("@/engine/types").LeasingPlan, "lineForFitOut" | "tourRule" | "reliefRule">>) => void;
-  /** "I sign here" on one building. */
-  setPrincipalSigns: (bbl: string, on: boolean) => void;
   setLoiFocus: (id: number | null) => void;
   loiFocusId: number | null;
   /** Paper a cross-collateralised facility over a pool of buildings. */
@@ -1454,20 +1436,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // notification somewhere else to learn the outcome of the thing you had just
   // clicked. The toast stays for every other caller; the modal now reads the
   // result and shows it in place.
-  clearTray: (skip) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = clearTrayAgainstPlan(game, parcels, skip ?? []);
-    set({ game: r.s });
-    const bits = [
-      r.signed ? `${r.signed} signed` : "",
-      r.countered ? `${r.countered} countered` : "",
-      r.walked ? `${r.walked} walked` : "",
-      r.passed ? `${r.passed} passed` : "",
-    ].filter(Boolean);
-    toast(`Tray cleared against your terms — ${bits.join(", ") || "nothing moved"}.${r.left ? ` ${r.left} still on your desk, each with its reason.` : ""}`);
-    void persist(r.s);
-  },
   respondLoi: (id, action, fund, counter) => {
     const { game, parcels } = get();
     if (!game || !parcels) return { ok: false, msg: "" };
@@ -1885,11 +1853,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = setBrokerAll(game, parcels, on);
     if (r.err) { toast(r.err, "err"); return; }
-    let next = r.s;
-    if (on && !next.agent) {
-      next = structuredClone(next);
-      workLeasingDesk(next, parcels);
-    }
+    const next = r.s;
     set({ game: next });
     if (r.msg) toast(r.msg);
     else toast(on ? "Exclusives across the book." : "Exclusives ended.");
@@ -2433,15 +2397,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = setBroker(game, parcels, bbl, on);
     if (r.err) { toast(r.err, "err"); return; }
-    let next = r.s;
-    // Hiring clears live letters the same month — otherwise the exclusive is
-    // on the building and the popups still fire until the next tick.
-    if (on && !next.agent) {
-      next = structuredClone(next);
-      workLeasingDesk(next, parcels);
-    }
+    const next = r.s;
     set({ game: next });
-    toast(on ? "Exclusive signed — they work that building quietly inside your mandate." : "Broker dismissed.");
+    toast(on ? "Exclusive signed — they market the space; the letters still come to you (or to auto-lease)." : "Broker dismissed.");
     void persist(next);
   },
 
@@ -2453,21 +2411,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     toast("Capped. Sleep better.");
     void persist(r.s);
-  },
-
-  setRenewalMgmt: (on) => {
-    const { game, parcels } = get();
-    if (!game) return;
-    let next: GameState = { ...game, renewalMgmt: on };
-    if (on && parcels && !next.agent) {
-      next = structuredClone(next);
-      workLeasingDesk(next, parcels);
-    }
-    set({ game: next });
-    toast(on
-      ? "Management has the renewals. 2% of lease value on what they sign; new leases still come to you."
-      : "You're handling your own renewals again.");
-    void persist(next);
   },
 
   openFacility: (bbls, productId, lev) => {
@@ -2548,84 +2491,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  setDeskMaxSf: (sf) => {
-    const { game } = get();
-    if (!game) return;
-    // Zero means "no limit" rather than "nobody may sign anything" — the
-    // second reading is what setSignOwnAll is for, and a dial that silently
-    // became a master switch at one end would be two controls in one.
-    const lim = sf > 0 ? Math.round(sf) : undefined;
-    const next = { ...game, deskMaxSf: lim };
-    set({ game: next });
-    void persist(next);
-  },
-  setSignOwnAll: (on) => {
-    const { game } = get();
-    if (!game) return;
-    const next = { ...game, signOwnAll: on || undefined };
-    set({ game: next });
-    void persist(next);
-  },
-  setPlanRow: (key, patch) => {
-    const { game } = get();
-    if (!game) return;
-    const next = structuredClone(game);
-    patchPlanRow(next, key, patch);
-    set({ game: next });
-    void persist(next);
-  },
-  setPlanAuthority: (n) => {
-    const { game } = get();
-    if (!game) return;
-    const next = structuredClone(game);
-    writePlanAuthority(next, n);
-    set({ game: next });
-    void persist(next);
-  },
-  setPlanOptions: (patch) => {
-    const { game } = get();
-    if (!game) return;
-    const next = structuredClone(game);
-    patchPlanOptions(next, patch);
-    set({ game: next });
-    void persist(next);
-  },
-  setPrincipalSigns: (bbl, on) => {
-    const { game } = get();
-    if (!game) return;
-    const next = structuredClone(game);
-    writePrincipalSigns(next, bbl, on);
-    set({ game: next });
-    toast(on ? "You sign every letter on this building — the desk leaves it to you." : "The desk works this building again.");
-    void persist(next);
-  },
   setLoiFocus: (id) => set({ loiFocusId: id }),
-
-  setAgent: (on) => {
-    const { game, parcels } = get();
-    if (!game) return;
-    // Hiring used to flip a flag and leave every live letter on the interrupt
-    // stack until the next month tick — so "hand it to the agent" still meant
-    // working the whole desk yourself for the rest of the month.
-    let next: GameState = { ...game, agent: on };
-    if (on) {
-      if (parcels) {
-        next = structuredClone(next);
-        workLeasingDesk(next, parcels);
-        const referred = next.lois.filter((l) => l.referred).length;
-        const tally = next.deskMonth?.m === next.month ? next.deskMonth : null;
-        toast(referred
-          ? `Your agent has the book — ${referred} letter${referred === 1 ? "" : "s"} referred back; the rest are signed or passed. Routine LOIs no longer interrupt.`
-          : tally
-            ? `Your agent has the book — ${tally.signed} signed, ${tally.passed} passed this month. Routine LOIs no longer interrupt.`
-            : "Your agent has the book. They work the posted plan — 6% on what they sign. Routine LOIs no longer interrupt.");
-      }
-    } else {
-      toast("You're handling leasing yourself again.");
-    }
-    set({ game: next });
-    void persist(next);
-  },
 
   drawCredit: (amt) => {
     const { game, parcels } = get();

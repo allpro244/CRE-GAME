@@ -110,8 +110,6 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
   // drawing spends the parked cash first
   const d = E.drawLoc(g, parcels, 30_000);
   check(!d.err && E.parkedOnLine(d.s) === 50_000, `a draw spends parked cash first (${d.err ?? E.parkedOnLine(d.s)}, avail ${E.locAvailable(g, parcels)})`);
-  // the leasing desk may redraw parked cash, and no more than the line has room for
-  check(E.lineDeskMayDraw(g, parcels) === Math.min(80_000, E.locAvailable(g, parcels)), "the desk may draw back exactly the parked cash");
 }
 
 if (bad) {

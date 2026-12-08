@@ -981,14 +981,6 @@ body {
   margin-top: 14px; font-size: 12px; line-height: 1.5; color: var(--ink-dim); font-style: italic;
 }
 
-/* ---- the agent bar on the leasing page ---- */
-.agent-bar {
-  display: flex; justify-content: space-between; align-items: center; gap: 18px;
-  background: rgba(47, 122, 114, 0.09); border: 1px solid rgba(47, 122, 114, 0.35);
-  border-radius: 6px; padding: 12px 16px; margin-bottom: 16px;
-}
-.agent-title { font-family: var(--serif); font-size: 16px; color: var(--ink); }
-.agent-sub { font-size: 12px; color: var(--ink-dim); margin-top: 3px; max-width: 640px; }
 .btn-mini {
   font-size: 10px; padding: 2px 7px; margin-left: 6px;
   background: rgba(43,37,26,0.06); border: 1px solid rgba(43,37,26,0.2);

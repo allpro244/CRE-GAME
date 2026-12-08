@@ -799,6 +799,34 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     msk.g.fillStyle = mk; draw(msk.g);
   };
   const style = spec.winStyle ?? "rect";
+  const reveal = spec.glass ? 0 : revealDepth(spec);
+  // RAIN STREAKS. Every sill sheds the water that lands on it off its two
+  // ends, and the water carries the soot down the wall: two dark streaks
+  // under every window, the longer where the sill is longer, the darker the
+  // paler the wall (dirt on limestone and white brick shows; on dark brick it
+  // hardly does; precast and board-formed concrete streak worst of all). Not
+  // on a curtain wall, and not on a blank wall. Lengths from a hash
+  // of the family, not the painter's draws, so the rest of the texture is as
+  // it was; wrapped round the tile's foot so the floor below carries them on.
+  const streaky = !spec.glass && !spec.noWin;
+  let keyH = 2166136261;
+  for (const ch of spec.key) keyH = Math.imul(keyH ^ ch.charCodeAt(0), 16777619);
+  const hu = (i: number) => { let h = Math.imul(keyH ^ (i * 0x9e3779b1), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const streaks = (a: number, b: number, sillY: number, cell: number) => {
+    const g = alb.g, dark = 0.09 + 0.22 * wallLum;
+    const ends = [a + 2 + hu(cell * 7) * 3, b - 2 - hu(cell * 7 + 1) * 3];
+    if (b - a > 40) ends.push(a + (b - a) * (0.35 + 0.3 * hu(cell * 7 + 2)));
+    ends.forEach((x, i) => {
+      const L = 14 + hu(cell * 7 + 3 + i) * (18 + (b - a) * 0.3), w = 1.6 + hu(cell * 7 + 5 + i) * 2.2, y = sillY + 5;
+      for (const yy of [y, y - 2 * TILE]) {
+        const gr = g.createLinearGradient(0, yy, 0, yy + L);
+        gr.addColorStop(0, `rgba(30,26,22,${dark})`); gr.addColorStop(1, "rgba(30,26,22,0)");
+        // a wash: full width under the sill, thinning to a thread
+        g.fillStyle = gr; g.beginPath();
+        g.moveTo(x - w / 2, yy); g.lineTo(x + w / 2, yy); g.lineTo(x + w * 0.15, yy + L); g.lineTo(x - w * 0.15, yy + L); g.closePath(); g.fill();
+      }
+    });
+  };
   // A masonry wall's windows are joinery, not holes: a family that names no
   // glazing bars gets the sash of its walls' own era — a one-over-one
   // double-hung with its meeting rail; under a round head, a transom where
@@ -897,6 +925,22 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     for (const [a, b] of ops) {
       alb.g.globalAlpha = 1; alb.g.fillStyle = grad; shape(alb.g, a, b); alb.g.fill();
       alb.g.fillStyle = `rgba(255,255,255,${(k - 0.85) * 0.25})`; alb.g.fill();
+      // THE REVEAL'S SHADOW. Glass set back in a wall is in its own shade
+      // under the head and down one jamb, as deep as the wall is thick —
+      // clipped to the opening, so an arch or a Gothic point is shaded in
+      // its own shape (formerly a rectangle for the original families only)
+      if (reveal > 0.08) {
+        alb.g.save(); shape(alb.g, a, b); alb.g.clip();
+        const hh = 4 + reveal * 30, top = y0 + rise(a, b) * 0.5;
+        const hg = alb.g.createLinearGradient(0, y0, 0, top + hh);
+        hg.addColorStop(0, `rgba(0,0,0,${Math.min(0.45, reveal * 1.4)})`); hg.addColorStop(1, "rgba(0,0,0,0)");
+        alb.g.fillStyle = hg; alb.g.fillRect(a, y0, b - a, top + hh - y0);
+        const jw = 2 + reveal * 14;
+        const jg = alb.g.createLinearGradient(b - jw, 0, b, 0);
+        jg.addColorStop(0, "rgba(0,0,0,0)"); jg.addColorStop(1, `rgba(0,0,0,${Math.min(0.3, reveal * 0.9)})`);
+        alb.g.fillStyle = jg; alb.g.fillRect(b - jw, y0, jw, y1 - y0);
+        alb.g.restore();
+      }
       msk.g.fillStyle = "#000000"; shape(msk.g, a, b); msk.g.fill();
       // frame and glazing bars, in the accent
       for (const g of [alb.g, msk.g]) {
@@ -914,6 +958,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
       shape(orm.g, a, b, 2); orm.g.fill();
       // the reveal: glass sits back in the wall
       hgt.g.fillStyle = "#3a3a3a"; shape(hgt.g, a, b); hgt.g.fill();
+      if (streaky) streaks(a, b, y1, bx + 2 * by);
     }
   }
   // the joinery round each opening: sill, head, casing

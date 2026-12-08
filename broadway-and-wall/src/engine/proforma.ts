@@ -65,7 +65,7 @@ import { packageOf } from "./space";
 import { EXCLUSIVE_FEE } from "./leasing";
 import {
   HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
-  rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor, useRentableSf,
+  rentableRatio, marketRentPsfYr, useRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor, useRentableSf,
   taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, locationRentMult, DEV_MARGIN, idleLandCarryRate,
   legMemoOpen, legMemoClose, legMemoNow,
 } from "./value";
@@ -1038,7 +1038,7 @@ export interface ProForma {
    * feet, its operating cost a year and the share of it tenants pay back.
    * The same stack `noiLines` reads. Absent on a lean pricing.
    */
-  useLines?: Partial<Record<BuiltClass, { sf: number; opex: number; recovery: number }>>;
+  useLines?: Partial<Record<BuiltClass, { sf: number; opex: number; recovery: number; street: number }>>;
   /** The share of the building whose income is the market's (the rest is a signed build-to-suit or anchor lease). */
   marketShare: number;
   /** The empty floors' running cost and the unpaid coupon, already in the lease-up budget (`leaseUp`): not counted again in the income forgone. */
@@ -1105,7 +1105,11 @@ function useLinesOf(asBuilt: ParcelRecord, econ: Econ, mix: UseMix): NonNullable
     const u = k as BuiltClass;
     if (!((mix[u] ?? 0) > 0)) continue;
     const sf = useRentableSf(asBuilt, u);
-    out[u] = { sf, opex: sf * opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u), recovery: RECOVERY_RATE[u] };
+    // `street`: today's asking rent for this use in a building like this one
+    // (new, its quality, its location; value.ts useRentPsfYr at today's
+    // rents, not the underwritten forward ones): what the "street rents"
+    // button writes into the player's study, to change as it likes.
+    out[u] = { sf, opex: sf * opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u), recovery: RECOVERY_RATE[u], street: useRentPsfYr(asBuilt, econ, "good", u) };
   }
   return out;
 }

@@ -147,6 +147,9 @@ interface Family {
   pop?: [number, number]; jit: number; frameCol: string;
 }
 
+/** Ground storeys that bring their own foot: shopfronts (their stallrisers), lobbies, arcades, a rusticated base. */
+const NO_BASE = new Set(["shop", "lobby", "arcade", "rustic"]);
+
 /** Props too small to read from far off; Low and Medium drop the garden-scale ones too. */
 /** Families whose apartment fronts carry balconies (by the original family they behave like). */
 const BALC_FAMS = new Set(["modern", "fibercement", "metalpanel", "whitebrick", "precast", "stackbrick", "rainscreen", "timber", "newstone"]);
@@ -4635,6 +4638,16 @@ export class RealCityLayer {
     // opening, so each storey throws a row of little shadows. Collected while
     // the walls are laid and drawn with the trim once its paint is chosen.
     const relief: { a: P2; u: P2; n: P2; t0: number; t1: number; z: number; h: number; out: number; v?: boolean; col?: number[] }[] = [];
+    // THE BASE COURSE. Where a wall meets the pavement it stands on a course
+    // of something harder than itself: granite or limestone under a masonry
+    // front, a concrete upstand under a panel or a frame house. A darker or
+    // paler band a few centimetres proud, the run's whole length, so the
+    // building sits on the street instead of growing out of it.
+    const baseCol = (() => {
+      const r = hash01(seedK ^ 0xba5e, 3);
+      const lin = famKey === "brownstone" ? [0.2, 0.12, 0.09] : fam.masonry ? (r < 0.55 ? [0.3, 0.3, 0.29] : [0.58, 0.54, 0.47]) : [0.46, 0.45, 0.42];
+      return lin.map((c, i) => c / TRIM_LIN[i]);
+    })();
         const walls = (fk0: string, za: number, zb: number, vOff: number, tn: number[], rr: P2[] = ring) => {
       const fk = fk0.includes("#") || fk0.includes("@") ? fk0 : fk0 === famKey && ov?.variant ? ov.variant : this.variantOf(fk0, seedK);
       const f = this.families[fk];
@@ -4752,6 +4765,13 @@ export class RealCityLayer {
             W.quad(P(tR, out, za), P(tR, 0, za), P(tR, 0, zb), P(tR, out, zb), [ux, uy, 0], [[uR - dU, v0], [uR, v0], [uR, v1], [uR - dU, v1]], tE);
             W.quad(P(tL, out, zb), P(tR, out, zb), P(tR, 0, zb), P(tL, 0, zb), [0, 0, 1], [[uL, v1 - dV], [uR, v1 - dV], [uR, v1], [uL, v1]], tE);
           }
+        }
+        if (za < 0.5 && bbl && !f.glass && !NO_BASE.has(f.key.split(/[#@]/)[0]) && zb - za > 2) {
+          const out = f.masonry ? 0.06 : 0.04, u: P2 = [dx / L, dy / L];
+          // no higher than the ground storey's sills
+          const sill = vOff + (Math.floor(v0) + 1 - f.win.y1) * f.floorH - za - 0.06;
+          const h = Math.min(f.masonry ? 0.8 : 0.45, sill);
+          if (h > 0.2) relief.push({ a, u, n: [n[0], n[1]], t0: -out, t1: L + out, z: za, h, out, col: baseCol });
         }
         // THE SUNSHADE. A streamline eyebrow or a 1950s brise-soleil: a thin
         // ledge just over each storey's windows, the run's whole length,

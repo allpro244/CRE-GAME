@@ -400,6 +400,12 @@ fixed in #231; the sweep is clean since.
   its frame's dark metal, white, or weathering steel. It is drawn with the sills
   (Low leaves it out). About 3.5% more triangles (1.116 M to 1.156 M), the
   most of any depth step, because every frame is eight quads.
+- **Base course (December 2026)** — every wall that meets the pavement
+  stands on a course of something harder than itself: granite or limestone
+  under a masonry front (80 cm), a brownstone's own dark stone, or a concrete
+  upstand under panel and frame walls (45 cm). It stands a few centimetres
+  proud and never rises above the ground storey's sills. Shopfronts, lobbies,
+  arcades and rusticated bases bring their own foot. About 0.8% more triangles.
 
 ## Where it stands, and what is left
 

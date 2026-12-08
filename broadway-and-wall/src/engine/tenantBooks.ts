@@ -103,6 +103,8 @@ export interface TenantFin {
   z?: number; zM?: number;
   /** months of fortunes drawn since the books opened (absent on an old save: a firm long in business) */
   zN?: number;
+  /** the part of the firm's headcount its own fortunes hired or shed (streetRolls.ts staffMonth): its sales already carry it */
+  staffZ?: number;
 }
 
 /**
@@ -296,7 +298,16 @@ export function tickTenantFin(e: Econ, t: Tenant, rentDueYr: number, creditOpen:
   const sig = Z_SIG * Z_GRADE[t.credit];
   const zn = f.zN ?? Infinity;
   const own = Math.exp((f.z ?? 0) - 0.5 * sig * sig * (1 - Math.pow(Z_RHO, 2 * zn)) / (1 - Z_RHO * Z_RHO));
-  const rev = f.rev0 * (t.staff ?? 1) * (tradeProd(e, t) / Math.max(1e-6, f.prod0)) * priceLevel * own;
+  // ONE FORTUNE, COUNTED ONCE (2026-12-08). `own` is the firm's sales
+  // against its trade's, sized to the spread of small firms' sales growth
+  // (Z_SIG). Its headcount also follows that fortune (streetRolls.ts
+  // staffMonth, 0.7 of each month's change), and sales were staff x sales a
+  // head x own, so the fortune reached sales twice: 1.7 times the spread
+  // Z_SIG was sized to, ~42% a year for a small firm against the 20-35% the
+  // Census measures. Sales are its people times its trade's sales a head,
+  // times its own fortune — and the people its fortune hired or shed are
+  // already in that fortune, so they are taken back out (`staffZ`).
+  const rev = f.rev0 * (t.staff ?? 1) / Math.max(1e-6, f.staffZ ?? 1) * (tradeProd(e, t) / Math.max(1e-6, f.prod0)) * priceLevel * own;
   // Costs are sticky — 40% were set for last year's revenue — so a revenue
   // drop goes straight to the bottom line before the business can adjust.
   f.revRef = (f.revRef ?? rev) + (rev - (f.revRef ?? rev)) / 12;

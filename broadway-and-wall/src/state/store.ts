@@ -55,7 +55,7 @@ export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "res
 export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" | "vacancy" | "pencils" | "listings";
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
-export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme";
+export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
 /** A scheme being designed: drawn finished, on its lot, in the 3D city. */
 export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
@@ -1084,7 +1084,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   graphics: (() => {
     try {
       const g = localStorage.getItem("bw:graphics");
-      if (g === "low" || g === "medium" || g === "high" || g === "max" || g === "extreme") return g;
+      if (g === "low" || g === "medium" || g === "high" || g === "max" || g === "extreme" || g === "ultra") return g;
       return localStorage.getItem("bw:prefer-fps") === "on" ? "medium" : "high";
     } catch { return "high"; }
   })() as GraphicsQuality,

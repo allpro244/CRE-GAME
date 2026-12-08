@@ -23,6 +23,9 @@ import type { BuildingDesign } from "@/engine/types";
 import type { CityCtx, PlayerItem } from "./ctx";
 import { siteOutline, ringCentroid } from "./siteRing";
 import { PostFX } from "./post";
+import { HdrFrame, displayToScene, extendFar } from "./frame";
+import type { SkyState } from "./sky";
+import { NearShadow, installNearShadowChunk } from "./nearShadow";
 import { FlatBuf, GRASS_U, TURF_U, bloomTex, grassMaterial, inRing as inRingPk, longGrassTex, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
@@ -602,10 +605,12 @@ roughnessFactor = mix(roughnessFactor, mix(clamp(roughnessFactor + (wh2 - 0.5) *
  */
 const GLASS_U = {
   gProbe: { value: 0 },
+  // how far out a front keeps its relief, rooms and mirror (1: fades from 320 m; Ultra, drawn at 2x the pixels, holds it twice as far)
+  gFar: { value: 1 },
   gEye: CLOUD.cloudEye, gOff: CLOUD.cloudOff, gCover: CLOUD.cloudCover, gCloudK: CLOUD.cloudK, gSun: CLOUD.cloudSun,
 };
 const GLASS_PARS = `
-uniform float gProbe, gCover, gCloudK;
+uniform float gProbe, gCover, gCloudK, gFar;
 uniform vec3 gEye, gSun;
 uniform vec2 gOff;
 float gHash(vec2 p) { p = 50.0 * fract(p * 0.3183099 + vec2(0.71, 0.113)); return fract(p.x * p.y * (p.x + p.y)); }
@@ -922,7 +927,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
       // and its relief and mirror-glass reflection alias into shimmering
       // stripes. Fade the normal map out and rough the glass up with
       // distance — what a camera sees of a far tower anyway.
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0, 1300.0, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\n" + WINDOW_VARIATION + REVEAL_FRAG)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0 * gFar, 1300.0 * gFar, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\n" + WINDOW_VARIATION + REVEAL_FRAG)
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - farK * 0.6;\nmetalnessFactor *= 1.0 - winShade * winM;")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, farK));\n" +
         // OIL-CANNING. No curtain wall is one flat mirror: every pane is set
@@ -1079,6 +1084,10 @@ function addSway(mat: THREE.Material) {
 //   ?notraffic  cars and people still  (?post=off already drops the finishing pass)
 const PROBE = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const NO_CLOUDS = PROBE.has("noclouds"), NO_SHADOWS = PROBE.has("noshadows"), NO_TRAFFIC = PROBE.has("notraffic");
+// ?nohdr: Ultra without its own frame (before/after review shots)
+const HDR_OFF = PROBE.has("nohdr");
+// every lit material learns the near shadow map before the first one is compiled (nearShadow.ts)
+const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
 const hazed = new WeakSet<THREE.Material>();
 function addHaze(mat: THREE.Material) {
   if (hazed.has(mat)) return;
@@ -1739,6 +1748,8 @@ export class RealCityLayer {
   private maxQ = false;
   /** Extreme: Max, plus 2x supersampling (MapView), 16x texture filtering, a 1024 reflection probe and a longer draw distance. */
   private extremeQ = false;
+  /** Ultra: Extreme, drawn into the city's own frame (frame.ts). */
+  private ultraQ = false;
   private catcher: THREE.Mesh | null = null;
   private lotRingLL: Record<string, P2[]>;
   private visibleOn = true;
@@ -1921,6 +1932,9 @@ export class RealCityLayer {
       .makeTranslation(this.origin.x, this.origin.y, this.origin.z)
       .scale(new THREE.Vector3(this.origin.s, -this.origin.s, this.origin.s));
     const proj = m.multiply(l).multiply(new THREE.Matrix4().makeTranslation(eye.x, eye.y, eye.z));
+    // Ultra: the city is drawn into its own frame (frame.ts), out to the horizon
+    const hdr = this.ultraQ && !HDR_OFF && this.frame.ok(this.renderer);
+    if (hdr) extendFar(proj, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), distM, 45000);
     this.camera.projectionMatrix.copy(proj);
     this.camera.projectionMatrixInverse.copy(proj).invert();
     this.camera.matrix.makeTranslation(eye.x, eye.y, eye.z);
@@ -1989,7 +2003,34 @@ export class RealCityLayer {
       const gl = this.renderer.getContext(), pr = this.renderer.getPixelRatio();
       this.renderer.setViewport(0, 0, gl.drawingBufferWidth / pr, gl.drawingBufferHeight / pr);
     }
+    // Ultra: the near shadow map follows the view; only it is redrawn for a
+    // move (the island's map stands until the sun or the city changes)
+    let nearOnly = false;
+    if (this.near.on) {
+      const due = this.near.fit(this.sunDir, fx, fy, distM, [Math.sin(bearing), Math.cos(bearing)]);
+      if (this.renderer.shadowMap.needsUpdate) this.near.light.shadow.needsUpdate = true;
+      else if (due) { nearOnly = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = false; this.renderer.shadowMap.needsUpdate = true; }
+    }
+    if (hdr) {
+      // the haze colour is a display colour; in this frame the tone curve comes last
+      const hz = HAZE.hazeCol.value, shown = this.hazeShown.copy(hz), exp = this.renderer.toneMappingExposure;
+      displayToScene(shown, exp, hz);
+      this.frame.toy = this.toy ? 1 : 0;
+      const sk = this.skyState;
+      sk.sunDir.copy(this.sunDir); sk.haze.set(shown.r, shown.g, shown.b); sk.seed = (this.seed || 1) % 1000;
+      sk.season = this.month >= 4 && this.month <= 8 ? 0 : this.month === 3 || this.month === 9 ? 0.5 : 1;
+      sk.snow = this.snowGround; sk.time = performance.now() / 1000; sk.overcast = this.overcast;
+      sk.shore = this.seed ? 1 : 0.3;
+      this.frame.sky = sk;
+      this.frame.begin(this.renderer);
+      this.renderer.render(this.scene, this.camera);
+      if (nearOnly) this.sun.shadow.autoUpdate = true;
+      this.frame.end(this.renderer, this.camera, pitch, distM, eye.z, exp);
+      hz.copy(shown);
+      return;
+    }
     this.renderer.render(this.scene, this.camera);
+    if (nearOnly) this.sun.shadow.autoUpdate = true;
     // the finishing pass over the whole frame: grade, bloom, tilt-shift (post.ts)
     this.post.apply(this.renderer, pitch, distM, this.scene, this.camera, [this.hazeSheet, this.precip]);
   }
@@ -2001,6 +2042,12 @@ export class RealCityLayer {
   private hazeSheet: THREE.Mesh | null = null;
   private skyEnv: THREE.Texture | null = null;
   private post = new PostFX();
+  /** Ultra: the city's own frame, finished from light values and depth (frame.ts). */
+  private frame = new HdrFrame();
+  /** Ultra: a second, close map of the sun's shadow over what the camera is looking at (nearShadow.ts). */
+  private near = new NearShadow();
+  private hazeShown = new THREE.Color();
+  private skyState: SkyState = { sunDir: new THREE.Vector3(), haze: new THREE.Vector3(), seed: 1, season: 0, snow: 0, time: 0, overcast: 0, shore: 1 };
   /**
    * WHAT THE GLASS TOWERS SEE (SKYLINE_LOOK_PLAN step 5). The curtain walls
    * reflected a painted sky and nothing else. Once the city is built, a
@@ -2103,7 +2150,18 @@ export class RealCityLayer {
     this.sun.shadow.normalBias = 0.6;
     this.sun.shadow.radius = 3.6;
     this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.placeNear();
     this.applyMonth();
+  }
+  /**
+   * The near shadow's light joins the scene AFTER the sun, always: the
+   * shaders take the first directional light to be the sun and the second to
+   * be its near map (nearShadow.ts), and three.js numbers them in scene order.
+   */
+  private placeNear() {
+    const l = this.near.light;
+    this.scene.remove(l, l.target);
+    if (this.near.on && this.sun.parent === this.scene) { this.scene.add(l, l.target); this.near.stale(); }
   }
 
   /** The shadow box follows the view, sized to what the camera can see. */
@@ -9142,18 +9200,24 @@ export class RealCityLayer {
    * shadows and the falling rain and snow. Looks only — nothing here reads the
    * game state, and the city underneath is the same city.
    */
-  setQuality(q0: "low" | "medium" | "high" | "max" | "extreme") {
+  setQuality(q0: "low" | "medium" | "high" | "max" | "extreme" | "ultra") {
     if (this.defer("setQuality", () => this.setQuality(q0))) return;
-    const q = q0 === "max" || q0 === "extreme" ? "high" : q0;
+    const q = q0 === "max" || q0 === "extreme" || q0 === "ultra" ? "high" : q0;
     const wasMax = this.maxQ, wasExtreme = this.extremeQ;
-    this.maxQ = q0 === "max" || q0 === "extreme";
-    this.extremeQ = q0 === "extreme";
+    this.maxQ = q0 === "max" || q0 === "extreme" || q0 === "ultra";
+    this.extremeQ = q0 === "extreme" || q0 === "ultra";
+    this.ultraQ = q0 === "ultra";
+    GLASS_U.gFar.value = this.ultraQ ? 2 : 1;
     if (wasExtreme !== this.extremeQ) this.applyAnisotropy();
     this.quality = q;
     this.setPreferFps(q !== "high");
     this.crowdK = q === "high" ? 1 : q === "medium" ? 0.6 : 0.3;
     this.cullM = this.extremeQ ? 6000 : this.maxQ ? 4200 : q === "high" ? 2600 : q === "medium" ? 1800 : 1100;
     this.sun.castShadow = q !== "low" && !NO_SHADOWS;
+    {
+      const want = this.ultraQ && NEAR_SHADOW_OK && this.sun.castShadow;
+      if (want !== this.near.on) { this.near.on = want; this.placeNear(); }
+    }
     // the finishing pass: all of it on High, the grade alone on Medium, none on Low
     this.post.level = q === "high" ? "full" : q === "medium" ? "grade" : "off";
     this.post.liveAO = this.maxQ;

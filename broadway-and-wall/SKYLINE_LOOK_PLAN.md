@@ -347,3 +347,31 @@ The next tier of work, in order of payoff:
    style, not only the ones that have them now.
 4. Volumetric clouds for the island view (raymarched, High only), if wanted —
    flat sprites were tried and dropped (round 17).
+
+## Ultra (December 2026)
+
+A sixth graphics setting above Extreme, for an RTX 5070 Ti class card. Lower
+settings draw exactly as before. On Ultra:
+
+- **The city's own frame** (`src/map/real/frame.ts`). The city is drawn into a
+  half-float, 4-sample buffer with its depth kept, laid over the map's ground
+  by coverage, and finished from that: occlusion from real depth (no second
+  drawing of the city), bloom only from light brighter than white, the tone
+  curve last, and depth of field by distance from the focus in place of the
+  blur band across the screen. The map's depth range is read, not overridden:
+  widening it emptied the sun's shadow maps.
+- **The near shadow** (`nearShadow.ts`). A second 4096 map of the same sun
+  over the few hundred metres the camera is looking at (10-25 cm a texel),
+  fading to the island's map at its edge. It rides a second directional light
+  that gives no light; that light must come after the sun in the scene
+  (`placeNear`).
+- **The sky and the far shore** (`sky.ts`). The camera may tip to 82 degrees
+  (70 elsewhere); behind the city there is a graded sky, cumulus banked along
+  the horizon and a mainland across the water, and the far plane reaches the
+  horizon (`extendFar`).
+- **Detail held further out**: fronts keep their relief, rooms and mirror
+  glass to twice the distance (`gFar`), since Ultra draws at twice the pixels.
+
+Review flags: `?nohdr` (Ultra without its frame), `?nonear` (without the near
+shadow), `?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
+frame rate on a real card is not measured here.

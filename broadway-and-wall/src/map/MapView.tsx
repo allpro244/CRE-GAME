@@ -120,8 +120,8 @@ function mapPaintSig(g: GameState | null | undefined): string {
 /** Canvas pixel density per graphics setting: Extreme supersamples at 2x native
  *  (to 4x), Max at 1.5x (to 3x), High is native, Medium caps a retina screen at
  *  1.25x, Low draws at 1x. */
-const ratioFor = (q: "low" | "medium" | "high" | "max" | "extreme", dpr: number) =>
-  q === "low" ? 1 : q === "medium" ? Math.min(dpr, 1.25) : q === "extreme" ? Math.min(4, dpr * 2) : q === "max" ? Math.min(3, dpr * 1.5) : dpr;
+const ratioFor = (q: "low" | "medium" | "high" | "max" | "extreme" | "ultra", dpr: number) =>
+  q === "low" ? 1 : q === "medium" ? Math.min(dpr, 1.25) : q === "extreme" || q === "ultra" ? Math.min(4, dpr * 2) : q === "max" ? Math.min(3, dpr * 1.5) : dpr;
 
 const CITY_CENTER: [number, number] = [-70.9, 41.1];
 
@@ -393,7 +393,8 @@ export default function MapView() {
         style: composeStyle(base, city),
         ...shot.wide,
         minZoom: shot.wide.zoom - 0.9, // whole city stays in frame; tiles never vanish
-        maxPitch: 70,
+        // Ultra draws the sky and the far shore (real/sky.ts), so its camera may tip up to them
+        maxPitch: graphics === "ultra" ? 82 : 70,
         attributionControl: { compact: true },
         canvasContextAttributes: { antialias: true },
         pixelRatio: ratioFor(graphics, dpr),
@@ -1926,6 +1927,8 @@ export default function MapView() {
       const dpr = window.devicePixelRatio || 1;
       const want = ratioFor(graphics, dpr);
       if (map && map.getPixelRatio() !== want) map.setPixelRatio(want);
+      const tip = graphics === "ultra" ? 82 : 70;
+      if (map && map.getMaxPitch() !== tip) map.setMaxPitch(tip);
       mq?.removeEventListener("change", apply);
       mq = window.matchMedia(`(resolution: ${dpr}dppx)`);
       mq.addEventListener("change", apply);

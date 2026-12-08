@@ -799,6 +799,35 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     msk.g.fillStyle = mk; draw(msk.g);
   };
   const style = spec.winStyle ?? "rect";
+  // A masonry wall's windows are joinery, not holes: a family that names no
+  // glazing bars gets the sash of its walls' own era — a one-over-one
+  // double-hung with its meeting rail; under a round head, a transom where
+  // the arch springs and a fanlight's three bars; under a Gothic point, the
+  // mullion that forks into Y tracery. (Glass walls and the wide Chicago
+  // light keep their own; a family with `mullions` set keeps those.)
+  const sash = !spec.mullions && spec.masonry && !spec.glass && style !== "chicago";
+  const sashBars = (g: CanvasRenderingContext2D, a: number, b: number, r: number, y0w: number, y1w: number) => {
+    const top = y0w + r, cx = (a + b) / 2, half = (b - a) / 2;
+    g.lineWidth = 2;
+    // the meeting rail: half way down the sash below the head
+    const rail = top + (y1w - top) * 0.48;
+    g.beginPath(); g.moveTo(a, rail); g.lineTo(b, rail); g.stroke();
+    if (r <= 0) return;
+    // the spring line, under any head that rises
+    g.beginPath(); g.moveTo(a, top); g.lineTo(b, top); g.stroke();
+    g.lineWidth = 1.5;
+    if (style === "arch") {
+      // a fanlight: three bars from the centre of the spring line
+      for (const t of [0.25, 0.5, 0.75]) {
+        const th = Math.PI + t * Math.PI;
+        g.beginPath(); g.moveTo(cx, top); g.lineTo(cx + Math.cos(th) * half, top + Math.sin(th) * half); g.stroke();
+      }
+    } else if (style === "pointed") {
+      // Y tracery: the mullion up to the spring, forking into the point
+      g.beginPath(); g.moveTo(cx, y1w); g.lineTo(cx, top); g.stroke();
+      g.beginPath(); g.moveTo(cx, top); g.lineTo(cx - half * 0.55, y0w + r * 0.3); g.moveTo(cx, top); g.lineTo(cx + half * 0.55, y0w + r * 0.3); g.stroke();
+    }
+  };
   for (let by = 0; by < 2; by++) for (let bx = 0; bx < 2 && !spec.noWin; bx++) {
     // canvas y runs down; v runs up — the tile is drawn upside down so the
     // sill sits at the bottom of the floor in world space
@@ -878,7 +907,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
           g.lineWidth = 2;
           for (let i = 1; i < spec.mullions[0]; i++) { const x = a + (w2 * i) / spec.mullions[0]; g.beginPath(); g.moveTo(x, y0 + rise(a, b)); g.lineTo(x, y1); g.stroke(); }
           for (let i = 1; i < spec.mullions[1]; i++) { const y = y0 + (wh * i) / spec.mullions[1]; g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); }
-        }
+        } else if (sash) sashBars(g, a, b, rise(a, b), y0, y1);
       }
       // red marks the pane, for the per-window variation in the shader
       orm.g.fillStyle = `rgb(255,${Math.round(spec.glassRough * 255)},${Math.round(spec.glassMetal * 255)})`;

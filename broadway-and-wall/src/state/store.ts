@@ -386,6 +386,9 @@ interface AppState {
   /** The landmark forms the previewed lot can hold, as the 3D city drew it (null until it has). */
   designSigFits: string[] | null;
   setDesignPreview: (p: DesignPreview | null) => void;
+  /** The tier picked in the step editor, as fractions of its height, lit in the desk's 3D model. */
+  designTier: { f0: number; f1: number } | null;
+  setDesignTier: (t: { f0: number; f1: number } | null) => void;
   /** Stepped out of the Build desk to look at the scheme on the map (DesignPeekBar). */
   designPeek: boolean;
   setDesignPeek: (v: boolean) => void;
@@ -1097,6 +1100,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   designPreview: null,
   designSigFits: null,
   setDesignPreview: (p) => set(p ? { designPreview: p } : { designPreview: p, designSigFits: null }),
+  designTier: null,
+  setDesignTier: (t) => set({ designTier: t }),
   designPeek: false,
   setDesignPeek: (v) => set(v ? { designPeek: true } : { designPeek: false, designSpin: false }),
   designCam: null,

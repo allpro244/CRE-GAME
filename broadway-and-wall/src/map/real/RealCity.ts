@@ -11,7 +11,7 @@
  * and every panel are MapView's. Nothing here is read by the engine; nothing
  * here writes state.
  */
-import { formsFor, formTiers } from "@/citygen/forms.mjs";
+import { formsFor, formTiers, formMetrics, applyStack, floorSpans, stackBands, miterIn, STACK_MIN_SF, CUSTOM_FORM, type StackTier } from "@/citygen/forms.mjs";
 import * as THREE from "three";
 import { CLOUD, CLOUD_GLSL, CLOUD_BASE } from "./clouds";
 import { curtainOf, glassReflOf, paintCurtain } from "./curtain";
@@ -1661,6 +1661,9 @@ function yieldThread(): Promise<void> {
   return new Promise((r) => setTimeout(r, 0));
 }
 
+/** A landmark as the desk measures it (signatureTower capture): its footprint and its plan at any height, in the lot's frame. */
+type SigCapture = { local: P2[]; ringsAt: (z: number) => P2[][] };
+
 export class RealCityLayer {
   id = "bw-three-buildings";
   type = "custom" as const;
@@ -2745,7 +2748,7 @@ export class RealCityLayer {
    * is the form's: it takes no period crown on top. Looks only.
    */
   private signatureTower(ring0: P2[], H: number, fam0: string, t: number[], bbl: string, k: number, shop: boolean, cls: string,
-    key: SignatureKey, ov?: VolumeOv, dry = false): boolean {
+    key: SignatureKey, ov?: VolumeOv, dry = false, stack?: StackTier[], capture?: (c: SigCapture) => void): boolean {
     const form = SIGNATURE_BY_KEY.get(key);
     if (!form || ring0.length < 3 || H < 20) return false;
     if (ringArea(ring0) < 0) ring0 = ring0.slice().reverse();
@@ -3291,6 +3294,78 @@ export class RealCityLayer {
       // exception and not a shape a lot this size takes. Refused, so the
       // desk greys it and the city picks another form.
       if (H / (2 * Math.min(mu, mv)) > 9) return false;
+      // THE PLAYER'S OWN STEPS ON A LANDMARK (BuildingDesign.stack; owner,
+      // 2026-12-08: "make sure this works with the applicable signature
+      // buildings"). Every volume is cut where a step falls and each piece
+      // moved in by the setback of its band; a taper gets two sections at
+      // each step line, so the step is a ledge in its skin; a pinnacle or a
+      // mast comes in with its floor. A step that would leave a usable floor
+      // smaller than a core (STACK_MIN_SF) is refused, and so is the form
+      // with it: the desk greys the landmark for these steps.
+      if (stack && stack.length > 1) {
+        const bands = stackBands(H, stack);
+        const bandAt = (z: number) => bands.find((b) => z < b.z1 - 1e-6) ?? bands[bands.length - 1];
+        const sfm = (r: P2[]) => Math.abs(ringArea(r)) / 0.092903;
+        // a plate keeps its point count; a small or decorative ring shrinks toward its centre instead
+        const shrink = (r: P2[], d: number) => {
+          let qx = 0, qy = 0;
+          for (const [x, y] of r) { qx += x / r.length; qy += y / r.length; }
+          return r.map(([x, y]) => { const l = Math.hypot(x - qx, y - qy); const kk = l > 1e-6 ? Math.max(0.1, 1 - d / l) : 1; return [qx + (x - qx) * kk, qy + (y - qy) * kk] as P2; });
+        };
+        const pull = (r: P2[], d: number, plate: boolean): P2[] | null => {
+          if (d <= 0.01) return r;
+          if (!plate) return shrink(r, d);
+          const q = miterIn(r, d);
+          const big = sfm(r) >= STACK_MIN_SF;
+          if (q && (!big || sfm(q) >= STACK_MIN_SF)) return q;
+          return big ? null : shrink(r, d);
+        };
+        const lerpR = (a: P2[], b: P2[], f: number) => a.map((p, i) => [p[0] + (b[i][0] - p[0]) * f, p[1] + (b[i][1] - p[1]) * f] as P2);
+        const out: Op[] = [];
+        let ok = true;
+        for (const o of ops) {
+          if (!ok) break;
+          if (o.t === "vol") {
+            for (const b of bands) {
+              const z0 = Math.max(o.z0, b.z0), z1 = Math.min(o.z1, b.z1);
+              if (z1 - z0 < 0.05) continue;
+              const r = pull(o.r, b.d, true);
+              if (!r) { ok = false; break; }
+              const last = z1 >= o.z1 - 1e-6;
+              out.push({ ...o, r, z0: o.z0 >= z0 - 1e-6 ? o.z0 : z0, z1, crown: o.crown && last, plant: o.plant && last });
+            }
+          } else if (o.t === "loft") {
+            const plate = o.log && !o.col;
+            const secs: Sec[] = [];
+            const n = o.secs.length;
+            for (let i = 0; i < n; i++) {
+              const A = o.secs[i];
+              const bA = bandAt(i === n - 1 ? A.z - 1e-3 : A.z + 1e-3);
+              const rA = pull(A.r, bA.d, plate);
+              if (!rA) { ok = false; break; }
+              secs.push({ r: rA, z: A.z });
+              if (i === n - 1) break;
+              const B = o.secs[i + 1];
+              for (const b of bands) {
+                if (b.z1 <= A.z + 1e-3 || b.z1 >= B.z - 1e-3) continue;
+                // the step line inside this span: the lower band's ring, then the upper's
+                const mid = lerpR(A.r, B.r, (b.z1 - A.z) / (B.z - A.z));
+                const up = bandAt(b.z1 + 1e-3);
+                const lo = pull(mid, b.d, plate), hi = pull(mid, up.d, plate);
+                if (!lo || !hi) { ok = false; break; }
+                secs.push({ r: lo, z: b.z1 }, { r: hi, z: b.z1 });
+              }
+              if (!ok) break;
+            }
+            if (ok) out.push({ ...o, secs });
+          } else {
+            const d = bandAt(o.z).d, l = Math.hypot(o.u, o.v), kk = l > 1e-6 ? Math.max(0.1, 1 - d / l) : 1;
+            out.push({ ...o, u: o.u * kk, v: o.v * kk });
+          }
+        }
+        if (!ok) return false;
+        ops.length = 0; ops.push(...out);
+      }
       if (outside(ops)) continue;
       if (dry) return true;
       // A LANDMARK STANDS ON ITS LOT, NOT IN THE MIDDLE OF IT (owner,
@@ -3312,8 +3387,26 @@ export class RealCityLayer {
         if (foot < 0.8 * Math.abs(ringArea(ring0))) {
           const zPod = Math.min(H * 0.15, Math.max(zL, fh * 3));
           ops.unshift({ t: "vol", r: local, z0: 0, z1: zPod, fam, crown: true, plant: false });
-          this.feat("sig-base", bbl);
+          if (!capture) this.feat("sig-base", bbl);
         }
+      }
+      if (capture) {
+        // the desk's measure (stackOn): the plan at any height, in the lot's own frame
+        const ringsAt = (z: number): P2[][] => {
+          const rs: P2[][] = [];
+          for (const o of ops) {
+            if (o.t === "vol") { if ((o.z0 < 0.5 ? 0 : o.z0) <= z && z < o.z1) rs.push(o.r); }
+            else if (o.t === "loft" && o.log && !o.col) {
+              for (let i = 0; i + 1 < o.secs.length; i++) {
+                const A = o.secs[i], B = o.secs[i + 1];
+                if (A.z <= z && z < B.z && B.z - A.z > 1e-6) { const f = (z - A.z) / (B.z - A.z); rs.push(A.r.map((p, j) => [p[0] + (B.r[j][0] - p[0]) * f, p[1] + (B.r[j][1] - p[1]) * f] as P2)); break; }
+              }
+            }
+          }
+          return rs;
+        };
+        capture({ local: ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2), ringsAt });
+        return true;
       }
       let top = H;
       for (const o of ops) {
@@ -8740,6 +8833,68 @@ export class RealCityLayer {
       .map((f: { key: string; name: string; blurb: string; retained: number; skin: number }) => ({ key: f.key, name: f.name, blurb: f.blurb, retained: f.retained, skin: f.skin }));
   }
 
+  /**
+   * THE BUILDING AS THE BUILD DESK DRAWS IT (StackEditor.tsx), with the
+   * player's own steps on whatever it is: the plain block, a form, or a
+   * landmark. Floor by floor its width, depth and plate; the first step that
+   * leaves no floor (bad, -1 for none); and where it stands, the floor area
+   * kept and the facade per sf for the pro forma — measured on the same
+   * footprint and tiers the map draws (buildItem). A form's and the block's
+   * are against the plain block; a landmark's against the same landmark
+   * without steps, since a landmark is priced as the block (BuildingDesign).
+   */
+  stackOn(bbl: string, floors: number, cov: number, stack: StackTier[], o: { form?: string; signature?: string; year?: number; cls?: string } = {}) {
+    const lot = this.siteRing(bbl, this.deeds);
+    if (!lot) return null;
+    let cx = 0, cy = 0;
+    for (const [x, y] of lot) { cx += x; cy += y; }
+    cx /= lot.length; cy /= lot.length;
+    if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
+    const B = cov > 0 ? Math.min(0.97, Math.sqrt(cov)) : 0.82;
+    const footprint = lot.map(([x, y]) => [cx + (x - cx) * B, cy + (y - cy) * B] as P2);
+    const hM = Math.max(3, floors * 3.55);
+    const per = (r: P2[]) => r.reduce((t, p, i) => t + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0);
+    const head = (fp: P2[], spans: ReturnType<typeof floorSpans>) => {
+      const base = floorSpans(fp, [{ ring: fp, base: 0, top: hM }], hM, 1)[0];
+      return { wFt: base.wFt, dFt: base.dFt, sf: base.sf, hFt: hM / 0.3048, floors: spans };
+    };
+    const sig = o.signature ? SIGNATURE_BY_KEY.get(o.signature as SignatureKey) : undefined;
+    if (sig) {
+      // the landmark drawn dry twice, with the steps and without, and read floor by floor
+      const fam = sig.fams[0];
+      const take = (st?: StackTier[]) => {
+        let got: SigCapture | null = null;
+        const ok = this.signatureTower(footprint, hM, fam, [1, 1, 1], "", keyOf(bbl), false, "", sig.key, undefined, false, st, (c) => { got = c; });
+        return ok ? got as SigCapture | null : null;
+      };
+      const plain = take(), steps = stack.length > 1 ? take(stack) : plain;
+      const c = steps ?? plain;
+      if (!c) return null;
+      const spans = floorSpans(c.local, c.ringsAt, hM, floors);
+      let metrics: { retained: number; skin: number } | null = null;
+      if (steps && plain) {
+        let a0 = 0, p0 = 0, a1 = 0, p1 = 0;
+        for (let f = 0; f < floors; f++) {
+          const z = ((f + 0.5) * hM) / floors;
+          for (const r of plain.ringsAt(z)) { a0 += Math.abs(ringArea(r)); p0 += per(r); }
+          for (const r of steps.ringsAt(z)) { a1 += Math.abs(ringArea(r)); p1 += per(r); }
+        }
+        metrics = a0 > 0 && a1 > 0 ? { retained: a1 / a0, skin: (p1 / a1) / (p0 / a0) } : null;
+      }
+      return { ...head(c.local, spans), bad: steps ? -1 : 0, metrics };
+    }
+    let base: { ring: P2[]; base: number; top: number }[] = [{ ring: footprint, base: 0, top: hM }];
+    if (o.form && o.form !== CUSTOM_FORM) {
+      const t = formTiers({ bbl, footprint, lotRing: lot, hM, year: o.year ?? 2000, klass: o.cls ?? "office", form: o.form }) as typeof base | null;
+      if (!t) return null;
+      base = t;
+    }
+    const r = stack.length > 1 ? applyStack(base, hM, stack) : { tiers: base, bad: -1 };
+    const spans = floorSpans(footprint, r.tiers ?? base, hM, floors);
+    const metrics = r.tiers ? formMetrics(footprint, r.tiers, hM) : null;
+    return { ...head(footprint, spans), bad: r.bad, metrics };
+  }
+
   setPreview(item: PlayerItem | null) {
     if (this.defer("setPreview", () => this.setPreview(item))) return;
     const sig = item ? JSON.stringify(item) : "";
@@ -8803,11 +8958,11 @@ export class RealCityLayer {
     // still showed the form as chosen. The preview now runs every form dry on
     // the lot as drawn and tells the desk which fit, so it can say so.
     if (this.preview && it.bbl === this.preview.bbl && this.onPreviewFits) {
-      const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true)).map((f) => f.key);
+      const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true, d?.stack)).map((f) => f.key);
       // ...and whether it can carry a pitched roof: the gable and hip are cut
       // on a four-cornered footprint and anything else is drawn flat.
       // On a form, that is its top tier's outline.
-      const topNow = d?.form ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
+      const topNow = d?.form ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form, stack: d.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
       if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
       this.onPreviewFits(fitsNow);
     }
@@ -8815,13 +8970,13 @@ export class RealCityLayer {
     const sigKey = named && formFits(named, h) ? named.key
       : !ov && !d?.crown && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
         ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
-    if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov)) {
+    if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
       this.dynHeight.set(it.bbl, h);
       return;
     }
     // THE PLAYER'S FORM (citygen/forms.mjs): a setback, a court, a tower on a
     // base — the same tiers the desk measured for the pro forma.
-    const tiers = d?.form && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form }) as { ring: P2[]; base: number; top: number }[] | null : null;
+    const tiers = d?.form && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form, stack: d.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
     if (tiers) {
       tiers.forEach((tr, i) => {
         const last = i === tiers.length - 1;

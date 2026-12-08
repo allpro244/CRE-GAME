@@ -156,6 +156,15 @@ import { reoReserve } from "./holderFloor";
  * what gets built on this lot — now has one answer. The player's desk is
  * untouched: it chooses its own footprint up to the same limit.
  */
+/**
+ * Whether a design's shape is priced (BuildingDesign.formRetained / formSkin):
+ * a form, or the player's own steps on a landmark (a landmark alone is priced
+ * as the block; its steps are measured against it, RealCity.stackOn).
+ */
+export function designShaped(d: BuildingDesign): boolean {
+  return !!d.form || (!!d.signature && (d.stack?.length ?? 0) > 1);
+}
+
 export function cityCoverage(use: DevUse): number {
   return maxCoverageFor(use);
 }
@@ -2341,7 +2350,7 @@ function startDevelopmentUncapped(
     custom = { ...custom, bts: signed && signed.name === custom.bts.name && signed.signedM === custom.bts.signedM ? signed : undefined };
   }
   // the design's form is priced as the desk priced it
-  if (custom?.design?.form && !(custom as { form?: unknown }).form)
+  if (custom?.design && designShaped(custom.design) && !(custom as { form?: unknown }).form)
     custom = { ...custom, form: { retained: custom.design.formRetained ?? 1, skin: custom.design.formSkin ?? 1 } } as typeof custom;
   const plan = planDevelopment(s, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec);
   if (!plan) return { s, err: "Too small to build. Add floors or lot coverage." };

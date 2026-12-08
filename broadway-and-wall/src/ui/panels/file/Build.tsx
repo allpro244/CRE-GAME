@@ -415,7 +415,7 @@ function UseLever({ st }: { st: Studio }) {
   const officeShare = Math.round((split.office / nonRetail) * 100);
   const setUse = (u: DevUse) => {
     const fl = Math.max(1, d.floors);
-    const { form: _f, formRetained: _r, formSkin: _s, ...look } = d.design;
+    const { form: _f, formRetained: _r, formSkin: _s, stack: _st, ...look } = d.design;
     st.set({ use: u, product: undefined, floors: fl, cov: coverFor(d.rec, u, fl), design: look });
   };
   return (

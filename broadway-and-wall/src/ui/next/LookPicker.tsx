@@ -18,6 +18,8 @@ import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES,
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import type { BuildingDesign } from "@/engine/types";
+import { CUSTOM_FORM } from "@/citygen/forms.mjs";
+import { StackEditor, withStack, firstSteps, restack, type StackSite } from "./StackEditor";
 import "./desks.css";
 
 /** The ground storey (BuildingDesign.base). A trading ground floor keeps its shops: arcade only. */
@@ -64,21 +66,36 @@ export function useLotForms(bbl: string, floors: number, cov: number, cls: strin
     : (() => { try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => LotForm[] } }).__three?.formsOn?.(bbl, floors, cov, cls, year) ?? []; } catch { return []; } })()),
     [bbl, floors, cov, cls, year, product, active]);
   const formNow = design.form ? forms.find((f) => f.key === design.form) : undefined;
+  const stepped = !product && (design.stack?.length ?? 0) > 1;
   useEffect(() => {
+    if (!active) return;
+    // THE PLAYER'S OWN STEPS ride on whatever the building is (the block, a
+    // form, a landmark): re-fitted to the floors and the lot and re-measured
+    // on the building they step, and gone only where it cannot take them
+    if (stepped) { const nd = restack({ bbl, floors, cov, year, cls }, design); if (nd) setDesign(nd); return; }
+    if (!design.form) return;
+    // the block with its steps taken away is the block
+    if (design.form === CUSTOM_FORM) { setDesign(withStack(design, [], null)); return; }
     // a form the lot no longer takes goes; one it still takes is re-measured
-    if (!active || !design.form) return;
     if (!formNow) setDesign({ ...design, form: undefined, formRetained: undefined, formSkin: undefined });
     else if (Math.abs((design.formRetained ?? 1) - formNow.retained) > 0.005 || Math.abs((design.formSkin ?? 1) - formNow.skin) > 0.005)
       setDesign({ ...design, formRetained: formNow.retained, formSkin: formNow.skin });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [forms, design.form, active]);
+  }, [forms, design.form, design.signature, active, stepped, stepped ? JSON.stringify(design.stack) : "", stepped ? floors : 0, stepped ? cov : 0]);
   return forms;
 }
 
-/** The setback forms as chips. */
+/** The design with no form (its steps, if any, stay: on the block they are the form). */
+const plain = (design: BuildingDesign): BuildingDesign => {
+  const { form: _f, formRetained: _r, formSkin: _s, ...rest } = design;
+  return rest.stack && rest.stack.length > 1 ? { ...rest, form: CUSTOM_FORM } : rest;
+};
+
+/** The setback forms as chips (the block stepped by the player is still the block here: its steps are their own row). */
 export function FormChips({ design, forms, floors, setDesign }: { design: BuildingDesign; forms: LotForm[]; floors: number; setDesign: (d: BuildingDesign) => void }) {
+  const block = !design.form || design.form === CUSTOM_FORM;
   return <>
-    <Chip on={!design.form} onClick={() => setDesign({ ...design, form: undefined, formRetained: undefined, formSkin: undefined })}>Plain block</Chip>
+    <Chip on={block} onClick={() => setDesign(plain(design))}>Plain block</Chip>
     {forms.map((f) => (
       <Chip key={f.key} on={design.form === f.key} title={f.blurb}
         onClick={() => setDesign({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin })}>
@@ -87,6 +104,34 @@ export function FormChips({ design, forms, floors, setDesign }: { design: Buildi
     ))}
     {forms.length === 0 && <span className="bd-terms bd-inline">Only this form: {floors} floors</span>}
   </>;
+}
+
+/**
+ * THE STEPS ROW (StackEditor.tsx): straight up, or stepped by the player, on
+ * whatever the building is — the block, the form chosen, or the landmark.
+ * Stepped opens the building in elevation with its grips.
+ */
+export function StepsRow({ site, design, setDesign, product }: { site: StackSite; design: BuildingDesign; setDesign: (d: BuildingDesign) => void; product: boolean }) {
+  const [why, setWhy] = useState<string | null>(null);
+  if (product || site.floors < 2) return null;
+  const stepped = (design.stack?.length ?? 0) > 1;
+  const kept = stepped && design.formRetained !== undefined ? design.formRetained : null;
+  return (
+    <div className="bd-steps-row">
+      <div className="bd-row">
+        <div className="bd-k">Steps</div>
+        <div className="bd-v">
+          <Chip on={!stepped} onClick={() => { setWhy(null); setDesign(withStack(design, [], null)); }}>Straight up</Chip>
+          <Chip on={stepped} title="Draw the steps yourself: how many floors each tier is and how far it steps back"
+            onClick={() => { if (stepped) return; const nd = firstSteps(site, design); if (nd) { setWhy(null); setDesign(nd); } else setWhy(design.signature ? "This landmark cannot step back on this lot" : "This building has no room to step back"); }}>
+            Your own steps{kept !== null && <span className="bd-sub"> {Math.round(kept * 100)}% of {design.signature ? "the landmark" : "the block"}</span>}
+          </Chip>
+          {why && <span className="bd-terms bd-inline">{why}</span>}
+        </div>
+      </div>
+      {stepped && <StackEditor site={site} design={design} setDesign={setDesign} />}
+    </div>
+  );
 }
 
 export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product, onDesign, withForm = false }: {
@@ -141,6 +186,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
       {withForm && !product && (
         <Sec title="Form" note={design.form ? "changes the floor area, so the price" : "the setback the lot takes"}>
           <div className="bd-opts"><FormChips design={design} forms={forms} floors={floors} setDesign={onDesign} /></div>
+          <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={onDesign} product={product} />
         </Sec>
       )}
       <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Chosen by the period and the block"}>
@@ -214,7 +260,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
           {floors >= SIGNATURE_MIN_FLOORS ? (
             <div className="bd-opts">
               <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
-              {landmarks.map((f) => { const why = floors < f.minFloors ? `needs ${f.minFloors}+ floors` : fits && !fits.includes(f.key) ? "doesn't fit this lot's footprint" : undefined;
+              {landmarks.map((f) => { const why = floors < f.minFloors ? `needs ${f.minFloors}+ floors` : fits && !fits.includes(f.key) ? ((design.stack?.length ?? 0) > 1 ? "can't take your steps on this lot" : "doesn't fit this lot's footprint") : undefined;
                 return <Chip key={f.key} on={design.signature === f.key} disabled={!!why}
                 title={why ? `${f.blurb} · ${why}` : f.blurb}
                 onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>; })}

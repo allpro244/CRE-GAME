@@ -153,3 +153,21 @@
 .mq-fold { margin-top: 14px; border-top: 1px solid var(--rule, rgba(128,120,100,.25)); padding-top: 8px; }
 .mq-fold > summary { cursor: pointer; font-size: var(--fs-sm, 12.5px); color: var(--ink-dim); padding: 4px 0; }
 .mq-fold > summary:hover { color: var(--gold); }
+
+/* ---- Money (M6) ----------------------------------------------------------- */
+.mn { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.mn-figs { padding: 8px 0 12px; border-bottom: 1px solid var(--rule, rgba(128,120,100,.25)); }
+.mn-chart { margin: 12px 0 4px; }
+.mn-h { margin: 14px 0 6px; }
+.mn-table td, .mn-table th { white-space: nowrap; }
+.mn-closed { opacity: .55; }
+.mn-watch { color: var(--gold); }
+.mn-wall { display: block; max-height: 150px; }
+.mn-w-you { fill: var(--gold); }
+.mn-w-firms { fill: var(--cls-office); }
+.mn-w-private { fill: var(--ink-dim); opacity: .55; }
+.mn-leg { margin-right: 14px; white-space: nowrap; }
+.mn-sw { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.mn-sw.mn-w-you { background: var(--gold); }
+.mn-sw.mn-w-firms { background: var(--cls-office); }
+.mn-sw.mn-w-private { background: var(--ink-dim); opacity: .55; }

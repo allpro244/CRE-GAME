@@ -489,7 +489,11 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    Employers, Districts and City Hall's record sit under folds on Town until
    M7/M8; the four stock-vs-leased charts are cut.
 6. **M6 · Money.** The lending table, the maturity wall, distress, caps
-   against base.
+   against base. As built (2026-12-08): BookLoan carries `maturityM`; one chart
+   holds base rate, long-run rate and the four caps, and a click on a legend
+   entry hides that line (owner, 2026-12-08); the lender cards are replaced
+   by the table; lender financials, the credit window and construction cost
+   sit under a fold.
 7. **M7 · Places.** The districts map.
 8. **M8 · Town and Land.** Six rows, real units, the chart fixes, the
    housing tables to Apartments.

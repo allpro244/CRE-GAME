@@ -101,6 +101,8 @@ export interface TenantFin {
   cover: number; liqM: number; margin: number;
   /** the firm's own fortunes: log sales against its trade's, and the month last drawn */
   z?: number; zM?: number;
+  /** months of fortunes drawn since the books opened (absent on an old save: a firm long in business) */
+  zN?: number;
 }
 
 /**
@@ -250,7 +252,7 @@ export function tenantFin(e: Econ, t: Tenant): TenantFin {
     cash: g.cashM * rev0 / 12,
     debt: lev * Math.max(0, margin) * rev0,
     fixed: long + P.spread + g.spread, spread: P.spread + g.spread, float: P.float, lev,
-    cover: 99, liqM: g.cashM, margin,
+    cover: 99, liqM: g.cashM, margin, zN: 0,
   };
   void n;
   t.fin = fin;
@@ -279,9 +281,21 @@ export function tickTenantFin(e: Econ, t: Tenant, rentDueYr: number, creditOpen:
     const link = t.fid !== undefined ? (e.eco?.linkDz?.[t.fid] ?? 0) : 0;
     f.z = Z_RHO * (f.z ?? 0) + Z_SIG * Z_GRADE[t.credit] * hashNormal(`${t.name}|${t.sector}|${Math.round(f.rev0)}|z|${mth}`) + link;
     f.zM = mth;
+    if (f.zN !== undefined) f.zN++;
   }
+  // THE LOGNORMAL'S MEAN IS TAKEN BACK FOR THE SPREAD THE FIRM HAS ACTUALLY
+  // RUN UP (2026-12-08), so its sales are, on average, what its books were
+  // sized to sell. It was taken back for the long-run spread, sigma^2 /
+  // (1 - rho^2), from the first month — but a new firm's fortune starts at
+  // zero and has no spread yet, so every signing sold exp(-0.5 x that) of
+  // what it was sized for from its first month: 9% under for a small unrated
+  // firm, 4% for a mid-market one, 3% for a national name, against margins of
+  // 8-15%. The spread after n monthly draws of an AR(1) is
+  // sigma^2 (1 - rho^(2n)) / (1 - rho^2) [D]; a save without the count is a
+  // firm long in business, at the long-run spread.
   const sig = Z_SIG * Z_GRADE[t.credit];
-  const own = Math.exp((f.z ?? 0) - 0.5 * sig * sig / (1 - Z_RHO * Z_RHO));
+  const zn = f.zN ?? Infinity;
+  const own = Math.exp((f.z ?? 0) - 0.5 * sig * sig * (1 - Math.pow(Z_RHO, 2 * zn)) / (1 - Z_RHO * Z_RHO));
   const rev = f.rev0 * (t.staff ?? 1) * (tradeProd(e, t) / Math.max(1e-6, f.prod0)) * priceLevel * own;
   // Costs are sticky — 40% were set for last year's revenue — so a revenue
   // drop goes straight to the bottom line before the business can adjust.

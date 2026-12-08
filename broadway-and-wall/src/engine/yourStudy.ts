@@ -25,8 +25,23 @@ import type { BuiltClass } from "./types";
 import { BUILT_CLASSES } from "./types";
 import { MGMT_FEE } from "./value";
 import { reserveGap, type DevPlan } from "./dev";
+import { LENDER_MIN_UW_VACANCY } from "./proforma";
 
-/** The player's market view for one scheme. Rent $/sf a year; vacancy and cap in %; months until about 95% let. */
+/**
+ * THE LEASED SHARE THE FORM STARTS AT, for every use: 95%, the 5% vacancy
+ * line every underwriting pro forma carries until the developer writes its
+ * own (the same floor the agencies size a loan on, proforma.ts
+ * LENDER_MIN_UW_VACANCY). The player changes it; clearing the box goes back
+ * to it. One less figure to write, and still the player's to move.
+ */
+export const defaultLeasedPct = () => Math.round((1 - LENDER_MIN_UW_VACANCY) * 1000) / 10;
+/** The vacancy the study reads for a use, %: yours, or the form's 5% until you write one. */
+export const vacOf = (g: YourStudy | undefined, u: BuiltClass): number => {
+  const v = g?.vac?.[u];
+  return v !== undefined && v >= 0 ? v : 100 - defaultLeasedPct();
+};
+
+/** The player's market view for one scheme. Rent $/sf a year; vacancy (unset: the form's 5%) and cap in %; months until about 95% let. */
 export interface YourStudy {
   rent?: Partial<Record<BuiltClass, number>>;
   vac?: Partial<Record<BuiltClass, number>>;
@@ -56,7 +71,6 @@ export function studyMissing(plan: DevPlan, g: YourStudy | undefined): string[] 
   const out: string[] = [];
   for (const u of usesOf(plan)) {
     if (!(g?.rent?.[u]! > 0)) out.push(`rent (${u})`);
-    if (!(g?.vac?.[u]! >= 0)) out.push(`vacancy (${u})`);
   }
   if (!(g?.leaseUpM! >= 0)) out.push("months to let");
   if (!(g?.cap! > 0)) out.push("exit cap");
@@ -73,7 +87,7 @@ export function yourProForma(plan: DevPlan, g: YourStudy | undefined): YourProFo
   let mkt = 0, lostYr = 0;
   for (const u of usesOf(plan)) {
     const L = plan.useLines[u]!;
-    const occ = Math.max(0, Math.min(1, 1 - g.vac![u]! / 100));
+    const occ = Math.max(0, Math.min(1, 1 - vacOf(g, u) / 100));
     const gpr = L.sf * g.rent![u]!;
     const rent = gpr * occ;
     const recovered = L.opex * occ * L.recovery;

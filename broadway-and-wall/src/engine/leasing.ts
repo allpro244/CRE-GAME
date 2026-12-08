@@ -1980,7 +1980,11 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         s.news.unshift({
           q, kind: "warn",
           text: `${t.name}${yrsIn >= 8 ? `, your tenant of ${yrsIn} years at ${rec.address},` : ` at ${rec.address}`} `
-            + `requests rent relief (${INDUSTRY_LABEL[t.sector].toLowerCase()} downturn). `
+            // the reason it gives is the true one (2026-12-08): its trade's bust
+          // when there is one, else its own business — most letters come from
+          // a firm whose own sales fell while its trade did fine, and every one
+          // used to blame a downturn that was not happening
+          + `requests rent relief (${stress > 0.3 ? `${INDUSTRY_LABEL[t.sector].toLowerCase()} downturn` : "its business is losing money"}). `
             // to the cent: a 10% cut on a $7 warehouse rent read "$7 vs $7 ... offers $7"
             + `Paying $${t.rentPsf.toFixed(2)}/sf vs $${market.toFixed(2)} market. `
             + `Offers $${askPsf.toFixed(2)}/sf for ${Math.round(addM / 12)} more years of term. `

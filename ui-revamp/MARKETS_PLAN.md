@@ -46,11 +46,11 @@ everything given equal weight. Instead:
   vacancy, under construction, deliveries, starts, asking and effective
   rent, cap rate, spread, maturities. No invented names: the decision links
   are called "Act on this". Labels and hover text use the formal terms
-  and abbreviations a broker's report uses (inventory, TTM, NER, TI, GSF,
+  and abbreviations a broker's report uses (inventory, NER, TI, GSF,
   BSF, RSF, YOC, residual land value, risk premium, watch list,
   delinquent, lease expirations, in-place rent) and say only the
   definition: no "what builders can pay", "the town", "desks", "pencils",
-  "a borrowed dollar earns more than it costs" (owner, 2026-12-08).
+  "a borrowed dollar earns more than it costs" (owner, 2026-12-08). Twelve-month totals read "last 12 mo", not TTM; "under construction" is spelled out, never UC, which a broker reads as under contract (owner, 2026-12-08).
 - **Every figure carries its unit and period.** "8.16% · +40 bp Y/Y", never
   "8.16% ▲". Rates are given in basis points of change; square feet as
   1.2M sf; money as $1.4M.
@@ -287,12 +287,14 @@ dots carry their figures on hover.
 The same order a broker's report uses. Each head is a figure row and at
 most one chart.
 
+**Owner, 2026-12-08:** leasing first, then development, in one head; supply
+and demand in one head; no land price or residual land value on a market's
+tab (they are on Markets › Land; land still enters the spread).
+
 | Head | Figures | Chart |
 |---|---|---|
-| **Development** | land $/buildable sf: what it trades at (district comps) and what builders can pay (residual) · build $/sf · value $/sf at today's rent and cap · spread with land in the cost · what schemes under way started at | none: the stack, drawn as two bars (value against land + build) |
-| **Supply** | stock · under construction · starts 12m · deliveries 12m · months of supply | pipeline by delivery year, with the 3-year availability projection |
-| **Demand** | net absorption 12m · occupied · tenants searching for space (`econ.seekers`) · the trades that fill it (link to Industries) | net absorption against deliveries, by year (the cumulative chart is cut) |
-| **Leasing** | asking · effective · concessions: free rent and TI (`marketTiPsfYr`) · rent by grade | asking and effective rent, the gap shaded as concessions (the separate concessions chart is cut) |
+| **Leasing and development** | asking · effective · net effective · TI (`marketTiPsfYr`) · rent by grade · development cost $/GSF · stabilized value $/GSF · development spread (land in the cost) · pipeline YOC | asking and effective rent; under the figures, asking rent against construction cost, both indexed to 100 |
+| **Supply and demand** | inventory · occupied · availability · net absorption 12m · deliveries 12m · under construction · scheduled deliveries · months of supply · tenants in market · Industries link | inventory against occupied inventory, sf (owner, 2026-12-08, in place of the availability line); net absorption against deliveries, by year |
 | **Sales** | trades · volume · median $/sf · cap rate · spread to base · buyers and sellers by kind (comps) | cap rate against the base rate, two lines on one % axis |
 | **Debt** | the lenders' terms for this class (their LTV adjustment by class) · this class's loans maturing by year · delinquency on them (`loanbook.ts`) | none: one row of figures |
 | **You** | your sf · your availability · your rent against market · your leases ending by year | none: the figures link to Portfolio |
@@ -485,12 +487,36 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    vacancy word; the cap-rate stack; the cuts.
 5. **M5 · The sub-tabs.** Today · markets · Land · Money · Town replace the
    views switch and the nine cards; Banks becomes Money; cash moves to
-   Capital.
+   Capital. As built (2026-12-08): the cash box is on Capital › Debt;
+   Employers, Districts and City Hall's record sit under folds on Town until
+   M7/M8; the four stock-vs-leased charts are cut.
 6. **M6 · Money.** The lending table, the maturity wall, distress, caps
-   against base.
-7. **M7 · Places.** The districts map.
+   against base. As built (2026-12-08): BookLoan carries `maturityM`; one chart
+   holds base rate, long-run rate and the four caps, and a click on a legend
+   entry hides that line (owner, 2026-12-08); the lender cards are replaced
+   by the table; lender financials, the credit window and construction cost
+   sit under a fold.
+7. **M7 · Places.** The districts map. As built (2026-12-08): on each
+   market's tab, in the fold, in place of the submarket table. With four
+   districts and one of them holding most of the town, a district map was one
+   tone, so it shades each block (space.ts `submarkets(…, "block")`) by direct
+   vacancy against the town's (summed from the same legs: like for like; the
+   old table set district vacancy against town availability). Hover or click
+   a block for inventory, direct vacancy, average rent, demand score, vacant
+   lots.
 8. **M8 · Town and Land.** Six rows, real units, the chart fixes, the
-   housing tables to Apartments.
+   housing tables to Apartments. As built (2026-12-08): Town shows six
+   figures (jobs, unemployment, region population, average pay $/yr with real
+   Y/Y, cost of living vs. national, property tax rate with the assessment
+   roll's Y/Y: City Hall's yearly record now keeps the roll's total,
+   `gov.hist[].roll`), the jobs and unemployment charts, and folds for real
+   wage, real output, price level and population; employers; districts and
+   civic works; central bank and City Hall. The 17-row "City today" is gone.
+   Land shows land price 12 mo, land trades (last 12 mo) and median $/sf of lot (the
+   sales tape now records lots, k "land"; salesYear with no class still reads
+   buildings only), rezonings (5 yr), vacant lots, a lots-that-pencil table
+   per class linked to the land listings, and one chart (nominal and real)
+   from month 1. The mainland housing tables are a fold on Apartments.
 
 ## Done when
 

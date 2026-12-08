@@ -165,10 +165,11 @@ export function recordComp(
   s.compsVolume = (s.compsVolume ?? 0) + px;
   // THE SALES YEAR (Markets › Today, 2026-12-08): every building that closed
   // in the last two years, kept by AGE, never by count, so a twelve-month
-  // read of the market (salesYear) cannot report the comps sheet's cap.
-  if (built) {
+  // read of the market (salesYear) cannot report the comps sheet's cap. Land
+  // trades too, as k "land" with sf the LOT (Markets › Land, M8).
+  if (built || rec.lotArea > 0) {
     const t = (s.salesTape ??= []);
-    t.push({ m: s.month, k: rec.class, price: px, sf: rec.bldgArea, ...(distress ? { d: 1 as const } : {}) });
+    t.push({ m: s.month, k: built ? rec.class : "land", price: px, sf: built ? rec.bldgArea : rec.lotArea, ...(distress ? { d: 1 as const } : {}) });
     const cut = s.month - SALES_TAPE_M;
     let i = 0;
     while (i < t.length && t[i].m <= cut) i++;
@@ -214,7 +215,8 @@ export function compStats(s: GameState, cls: string, months = 36) {
  * reported as partial by the caller.
  */
 export function salesYear(s: GameState, k?: string): { n: number; vol: number; medPsf: number; medPsfPrev: number | null; distShare: number; since: number } {
-  const t = (s.salesTape ?? []).filter((c) => !k || c.k === k);
+  // with no class asked for, buildings only: land is read as k "land"
+  const t = (s.salesTape ?? []).filter((c) => (k ? c.k === k : c.k !== "land"));
   const now = t.filter((c) => c.m > s.month - 12), prev = t.filter((c) => c.m <= s.month - 12);
   const med = (xs: typeof t) => {
     const a = xs.filter((c) => c.sf > 0).map((c) => c.price / c.sf).sort((x, y) => x - y);

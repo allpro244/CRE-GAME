@@ -509,32 +509,6 @@ const stripped = (c: RGB, win: Win = W_STR): Painter => (g, _w, _h, rnd, pc) => 
   speckle(g, rnd, 500, rgb(c, 0.78), rgb(c, 1.12));
 };
 
-/** BANK TEMPLE, 1895-1930: the main-street savings bank as a Roman temple — granite, a giant order of fluted columns two storeys tall, and between them one tall opening of bronze sash broken only by a bronze spandrel. */
-const W_BANK: Win = { x0: 0.27, x1: 0.73, y0: 0.02, y1: 0.86 };
-const bank = (c: RGB, bronze: RGB, win: Win = W_BANK): Painter => (g, _w, _h, rnd, pc) => {
-  ashlar(g, pc, c, 20, 80, rnd, 0.05, 0.86);
-  const [top, bot] = [bays(win)[0], bays(win)[2]];
-  for (const b of [top]) for (const ox of [0, T]) {
-    // the bronze spandrel between the two lights of the opening
-    const x0 = ox + win.x0 * T, x1 = ox + win.x1 * T;
-    box(g, pc, rgb(bronze), x0, b.y1, x1 - x0, bot.y0 - b.y1, MK_ACC, 180);
-    g.fillStyle = rgb(bronze, 1.3); for (let x = x0 + 4; x < x1 - 3; x += (x1 - x0 - 8) / 4) g.fillRect(x, b.y1 + 3, 1, bot.y0 - b.y1 - 6);
-    g.fillStyle = rgb(bronze, 0.6); g.fillRect(x0, b.y1 + 1, x1 - x0, 1.5);
-  }
-  // the entablature over the order, with dentils
-  box(g, pc, rgb(c, 1.08), 0, 0, 2 * T, 12, null, 255);
-  g.fillStyle = rgb(c, 0.7); for (let x = 0; x < 2 * T; x += 5) g.fillRect(x, 6, 3, 3);
-  box(g, pc, rgb(c, 0.64), 0, 12, 2 * T, 1.6, null, 120);
-  // the giant columns
-  for (const lx of LINES) {
-    shaft(g, pc, c, lx - 12, 24, 26, 2 * T - 9, 7);
-    capital(g, pc, c, lx, 24, 14);
-    g.fillStyle = rgb(c, 0.9); g.fillRect(lx - 14, 22, 28, 4);
-    box(g, pc, rgb(c, 1.05), lx - 15, 2 * T - 9, 30, 4, null, 255);
-    box(g, pc, rgb(c, 0.95), lx - 16, 2 * T - 5, 32, 5, null, 255);
-  }
-};
-
 /** GEORGIAN SCHOOL, 1910-1950: the city's public school and branch library — red brick with limestone belt courses at every head and sill, a soldier course over the windows, big triple sash for the classroom light, a stone diamond set in each spandrel. */
 const W_SCH: Win = { x0: 0.15, x1: 0.85, y0: 0.24, y1: 0.76 };
 const schoolBrick = (brick: RGB, stone: RGB, win: Win = W_SCH): Painter => (g, _w, _h, rnd, pc) => {
@@ -926,23 +900,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
       { parent: "modern", share: 0.05, from: 1945, to: 1955, maxH: 72, cls: ["office"] },
     ],
   },
-  {
-    key: "bank", like: "stone",
-    spec: { bayW: 3.6, floorH: 5.6, masonry: true, glass: false, win: W_BANK, wall: bank([196, 192, 182], [92, 72, 50]),
-      glassCol: "#2e3a40", frameCol: "#5a4630", wallRough: 0.62, glassRough: 0.06, glassMetal: 0.3, mullions: [3, 4], reveal: 4.8 },
-    variants: [
-      { wall: bank([232, 228, 220], [86, 70, 50]), frameCol: "#4a3a28" },
-      { wall: bank([200, 166, 152], [70, 58, 46]) },
-      { wall: bank([156, 158, 154], [86, 116, 100]), frameCol: "#3e5a4c" },
-    ],
-    tints: [[1, 1, 1], [0.97, 0.96, 0.94], [1.02, 1.0, 0.97]],
-    palette: P(0, [], 0, [], 0.8, [BRONZE, BLACK, CHARCOAL, VERDIGRIS]),
-    picker: { group: "civic", name: "Bank temple", era: "1895-1930", maxFloors: 6, variants: ["Granite, giant columns", "White marble", "Pink granite", "Grey, verdigris"] },
-    city: [
-      { share: 0.18, from: 1895, to: 1930, minH: 14, maxH: 23, cls: ["office"] },
-      { parent: "brick", share: 0.03, from: 1895, to: 1930, minH: 9, maxH: 15, cls: ["office", "retail"] },
-    ],
-  },
+
   {
     key: "schoolbrick", like: "georgian",
     spec: { bayW: 3.6, floorH: 4.0, masonry: true, glass: false, win: W_SCH, wall: schoolBrick([164, 76, 56], [222, 214, 194]), winStyle: "triple",

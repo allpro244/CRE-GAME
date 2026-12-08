@@ -48,12 +48,13 @@ const emptyLegs = (): Record<BuiltClass, SubmarketLeg> => ({
  * O(parcels) — about 1,600 records, so it is cheap enough to compute on
  * render and always current, which matters more than caching would.
  */
-export function submarkets(s: GameState, parcels: ParcelTable, bbls: string[]): Submarket[] {
+export function submarkets(s: GameState, parcels: ParcelTable, bbls: string[], grain: "district" | "block" = "district"): Submarket[] {
   const by = new Map<string, Submarket>();
   for (const bbl of bbls) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
-    const d = rec.district || "—";
+    // by block, the key is the district and the block together (block numbers repeat across districts)
+    const d = grain === "block" ? blockKey(rec) : rec.district || "—";
     let m = by.get(d);
     if (!m) { m = { district: d, name: districtLabel(rec), legs: emptyLegs(), totalSf: 0, vacantLots: 0, landSf: 0 }; by.set(d, m); }
     if (rec.class === "land" || !rec.bldgArea) {
@@ -76,6 +77,9 @@ export function submarkets(s: GameState, parcels: ParcelTable, bbls: string[]): 
   }
   return [...by.values()].sort((a, b) => b.totalSf - a.totalSf);
 }
+
+/** A parcel's block, unique across the town: its district and its block number. */
+export const blockKey = (rec: { district?: string; block: string }) => `${rec.district || "—"}|${rec.block}`;
 
 export const legVacancy = (l: SubmarketLeg) => (l.sf > 0 ? 1 - l.occSf / l.sf : 0);
 export const legRent = (l: SubmarketLeg) => (l.sf > 0 ? l.rentSum / l.sf : 0);

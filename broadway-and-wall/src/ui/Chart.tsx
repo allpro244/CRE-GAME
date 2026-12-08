@@ -63,9 +63,11 @@ function ticks(lo: number, hi: number, want = 4): number[] {
 }
 
 export function LineChart({
-  series, height = 132, yFmt = fmtNum, bands = [], xLabels, zeroBase = false, split, xAt,
+  series: allSeries, height = 132, yFmt = fmtNum, bands = [], xLabels, zeroBase = false, split, xAt, toggle = false,
 }: {
   series: Series[];
+  /** Click a legend entry to hide or show that series; the axis rescales to what is shown. */
+  toggle?: boolean;
   height?: number;
   yFmt?: (v: number) => string;
   bands?: RefBand[];
@@ -79,6 +81,14 @@ export function LineChart({
   // Gradient ids have to be unique per mounted chart or the economy page's
   // second chart paints itself with the first one's fill.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const series = toggle ? allSeries.filter((s) => !hidden.has(s.label)) : allSeries;
+  const flip = (label: string) => setHidden((h) => {
+    const n = new Set(h);
+    if (n.has(label)) n.delete(label);
+    else if (allSeries.length - n.size > 1) n.add(label);   // always leave one line drawn
+    return n;
+  });
   const [wrapRef, W] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
   const n = Math.max(...series.map((s) => s.pts.length), 0);
@@ -236,10 +246,16 @@ export function LineChart({
         Rendered as HTML beneath the SVG rather than as <text> inside it — the
         chart scales to the panel through its viewBox, and type inside a scaled
         viewBox does not stay the size you asked for. */}
-    {series.length > 1 && (
+    {allSeries.length > 1 && (
       <div className="chart-legend">
-        {series.map((s) => (
-          <span key={s.label} className="chart-legend-item">
+        {allSeries.map((s) => (
+          <span key={s.label} className={"chart-legend-item" + (toggle ? " chart-legend-toggle" : "") + (hidden.has(s.label) ? " off" : "")}
+            {...(toggle ? {
+              role: "button", tabIndex: 0, "aria-pressed": !hidden.has(s.label),
+              title: hidden.has(s.label) ? "Show" : "Hide",
+              onClick: () => flip(s.label),
+              onKeyDown: (ev: React.KeyboardEvent) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); flip(s.label); } },
+            } : {})}>
             <span
               className="chart-legend-swatch"
               style={s.dashed

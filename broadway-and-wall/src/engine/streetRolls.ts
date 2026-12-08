@@ -399,7 +399,10 @@ export function staffMonth(s: GameState, t: Tenant, k: BuiltClass, c?: number, i
   const r = emp / Math.max(1e-6, prev);
   const over = ind !== undefined ? Math.max(1, e.islandFill?.[ind] ?? 1) : 1;
   const shed = over > 1 && COMM.includes(k as Comm) ? Math.pow(over, -1 / FORM_M[k as Comm]) : 1;
-  t.staff = Math.max(0.05, Math.min(60, (t.staff ?? 1) * Math.sqrt(r) * shed * catchR * Math.exp(0.7 * (dz - (e.dzBar?.[t.sector] ?? 0)))));
+  const fz = Math.exp(0.7 * (dz - (e.dzBar?.[t.sector] ?? 0)));
+  t.staff = Math.max(0.05, Math.min(60, (t.staff ?? 1) * Math.sqrt(r) * shed * catchR * fz));
+  // the heads its own fortune hired or shed, which its sales already carry (tenantBooks.ts `staffZ`)
+  if (t.fin) t.fin.staffZ = (t.fin.staffZ ?? 1) * fz;
   return dz;
 }
 

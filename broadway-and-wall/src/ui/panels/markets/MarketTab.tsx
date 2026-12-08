@@ -5,19 +5,19 @@
  * everywhere; direct vacancy is the dashed line on the Supply chart.
  *
  * EVERY FIGURE, AND WHERE IT COMES FROM:
- *   Development  land and the builders' residual per sf of building (value.ts
- *                landRead over the vacant lots, as Today), build cost
+ *   Leasing and  econ.rentIdx, effRentIdx, value.ts netEquivalentRent,
+ *   development  leasing.ts marketTiPsfYr, rent by grade (value.ts
+ *                marketRentPsfYr over the standing stock); build cost
  *                (dev.ts classBuildCostPsf), value and spread (Today's
- *                spreadOf), what the schemes under way started at (cityJobs yoc)
- *   Supply       econ.stock, econ.pipeline, econ.completions12, space.ts
- *                monthsOfSupply and deliverySchedule; chart: history.avail and
- *                history.vac with space.ts projectVacancy
- *   Demand       econ.absorb12, econ.occupied, econ.seekers (the firms looking
- *                for space of the class); chart: history.abs against history.comp
- *   Leasing      econ.rentIdx, effRentIdx, value.ts netEquivalentRent,
- *                leasing.ts marketTiPsfYr, rent by grade (value.ts
- *                marketRentPsfYr over the standing stock); chart: history.rent
- *                and history.effRent
+ *                spreadOf; land enters the spread but is shown on Markets ›
+ *                Land), what the schemes under way started at (cityJobs yoc);
+ *                charts: history.rent and history.effRent; history.rent
+ *                against history.costIdx, both rebased to 100
+ *   Supply and   econ.stock, econ.occupied, econ.absorb12, econ.pipeline,
+ *   demand       econ.completions12, space.ts monthsOfSupply and
+ *                deliverySchedule, econ.seekers; charts: history.stock against
+ *                history.occupied; history.abs
+ *                against history.comp
  *   Capital mkts comps.ts salesYear(k), econ.capRate, econ.indexRate,
  *                econ.capRead.debt; chart: history.cap against history.indexRate
  *   Debt         each open desk's income loan for the class (debt.ts statedLtv
@@ -30,9 +30,9 @@ import { useStore } from "@/state/store";
 import type { BuiltClass, GameState } from "@/engine/types";
 import { monthLabel, START_YEAR } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
-import { SECTOR_LABEL, CITY_STOCK, openingVac } from "@/engine/market";
-import { availability, deliverySchedule, monthsOfSupply, projectVacancy, marketBalance } from "@/engine/space";
-import { LEASE_BASIS, resolveRec, landRead, marketRentPsfYr, initialCondition, scoreParts, buildingGrade } from "@/engine/value";
+import { SECTOR_LABEL, CITY_STOCK } from "@/engine/market";
+import { availability, deliverySchedule, monthsOfSupply, marketBalance } from "@/engine/space";
+import { LEASE_BASIS, resolveRec, marketRentPsfYr, initialCondition, scoreParts, buildingGrade } from "@/engine/value";
 import { marketTiPsfYr } from "@/engine/leasing";
 import { salesYear } from "@/engine/comps";
 import { cityLoanBook } from "@/engine/loanbook";
@@ -64,29 +64,19 @@ function Fig({ k, v, sub, title, good }: { k: string; v: ReactNode; sub?: ReactN
   );
 }
 
-function Head({ name, children, chart, note }: { name: string; children: ReactNode; chart?: ReactNode; note?: ReactNode }) {
+function Head({ name, children, chart, note, charts }: { name: string; children: ReactNode; chart?: ReactNode; note?: ReactNode; charts?: { chart: ReactNode; note: ReactNode }[] }) {
+  const all = charts ?? (chart ? [{ chart, note }] : []);
   return (
-    <section className={"mq-head" + (chart ? " mq-head-chart" : "")}>
+    <section className={"mq-head" + (all.length ? " mq-head-chart" : "")}>
       <h3 className="mq-h">{name}</h3>
       <div className="mq-figs">{children}</div>
-      {chart && <div className="mq-chart">{chart}{note && <div className="mt-ch mq-note">{note}</div>}</div>}
+      {all.length > 0 && (
+        <div className="mq-chart">
+          {all.map((c, i) => <div key={i} className={i ? "mq-chart-next" : undefined}>{c.chart}{c.note && <div className="mt-ch mq-note">{c.note}</div>}</div>)}
+        </div>
+      )}
     </section>
   );
-}
-
-/** What builders can pay per sf of building: each vacant lot's residual for this class over the floor area its scheme reaches. */
-function residualByClass(game: GameState, parcels: ParcelTable, bbls: readonly string[], k: BuiltClass) {
-  return derive(game, `mk-resid-${k}`, () => {
-    const xs: number[] = [];
-    for (const b of bbls) {
-      const rec = resolveRec(parcels, game, b);
-      if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
-      const u = landRead(rec, game.econ).scheme?.all.find((x) => x.use === k);
-      if (u?.scheme && u.scheme.usable > 0 && u.psf > 0) xs.push(u.psf / u.scheme.usable);
-    }
-    xs.sort((a, b) => a - b);
-    return xs.length ? xs[xs.length >> 1] : null;
-  }, [parcels, bbls]);
 }
 
 /** Market rent by building grade over the standing stock of the class, $/sf/yr. */
@@ -115,12 +105,13 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   const tail = all ? hist : hist.slice(-SPAN_M);
   const xl: [string, string] = [`${START_YEAR + Math.floor((tail[0]?.q ?? game.month) / 12)}`, `${START_YEAR + Math.floor(game.month / 12)}`];
   const xAt = (i: number) => monthLabel(tail[i]?.q ?? 0);
+  // the indexed chart starts at month 1: month 0 is the generator's opening stamp
+  const tail1 = tail[0]?.q === 0 ? tail.slice(1) : tail;
   const label = SECTOR_LABEL[k];
   const lc = label.toLowerCase();
 
   // ---- development
   const land = landByClass(game, parcels, bbls)[k];
-  const resid = residualByClass(game, parcels, bbls, k);
   const sp = spreadOf(e, k, land?.psf ?? null);
   const starts = startsAtFigure(game, k);
 
@@ -131,9 +122,6 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   const bal = marketBalance(e, k);
   const mos = monthsOfSupply(e, k);
   const sched = deliverySchedule(e, game.month, 3)[k];
-  const proj = projectVacancy(e, k, game.month, 36);
-  const availS = tail.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? openingVac(k)) * 100);
-  const directS = tail.map((h) => (h.vac?.[k] ?? openingVac(k)) * 100);
 
   // ---- demand
   const abs12 = e.absorb12?.[k] ?? 0;
@@ -198,58 +186,58 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <span className="mt-ch"> · {bal.state}</span>
       </div>
 
-      <Head name="Development"
-        chart={land ? <ValueStack value={sp.value} land={land.psf} build={sp.build} /> : undefined}
-        note="Stabilized value vs. total development cost, $/GSF">
-        <Fig k="Land cost" v={land ? `$${land.psf.toFixed(0)}` : "—"} sub={land ? `$/BSF · ${land.n} sites` : "no feasible sites"}
-          title="Median vacant-site value per buildable sf (sales comparison reconciled with residual)." />
-        <Fig k="Residual land value" v={resid !== null ? `$${resid.toFixed(0)}` : "—"} sub="$/BSF"
-          title="Stabilized value less development cost and developer's profit, per buildable sf. Median of sites with a positive residual." />
-        <Fig k="Development cost" v={`$${sp.build.toFixed(0)}`} sub="$/GSF ex. land" title="Hard and soft costs incl. contingency, low-rise." />
-        <Fig k="Stabilized value" v={`$${sp.value.toFixed(0)}`} sub="$/GSF"
-          title={`NER $${net.toFixed(2)} × ${((1 - avail) * 100).toFixed(1)}% occupancy × rentable/gross ÷ ${cap.toFixed(2)}% cap rate.`} />
-        <Fig k="Development spread" v={sp.spread === null ? "—" : bp(sp.spread)} good={sp.spread !== null && Math.round(sp.spread * 100) > 0}
-          sub={sp.yoc !== null ? `YOC ${sp.yoc.toFixed(2)}%` : undefined} title="Untrended yield on cost (incl. land) less market cap rate." />
-        {starts !== null && <Fig k="Pipeline YOC" v={`${starts.toFixed(2)}%`} sub="at construction start" title="Underwritten yield on cost (incl. land) of projects under construction, SF-weighted." />}
-      </Head>
-
-      <Head name="Supply"
-        chart={<LineChart height={110} series={[
-          { label: "availability", color: `var(--cls-${k})`, pts: [...availS, ...proj.map((v) => v * 100)] },
-          { label: "direct vacancy", color: "#8b8370", dashed: true, pts: [...directS, ...proj.map(() => NaN)] },
-        ]} yFmt={(v) => `${v.toFixed(1)}%`} split={availS.length} xLabels={[xl[0], `${START_YEAR + Math.floor((game.month + 36) / 12)}`]} />}
-        note="Availability rate; dashed: direct vacancy. Forecast: scheduled deliveries at TTM absorption, no new starts.">
-        <Fig k="Inventory" v={`${sf(stock)} sf`} />
-        <Fig k="Availability" v={`${(avail * 100).toFixed(1)}%`} sub={`${bp(bal.availCh * 100)} Y/Y`}
-          title={`Direct vacant plus sublease space. Direct vacancy ${((e.cityVac?.[k] ?? 0) * 100).toFixed(1)}%.`} />
-        <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
-        <Fig k="Deliveries (TTM)" v={`${sf(e.completions12?.[k] ?? 0)} sf`} />
-        <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(" · ")} sub={sched3} />
-        <Fig k="Months of supply" v={mos === null ? "—" : mos.toFixed(0)} sub={mos === null ? "negative absorption" : "(available + UC) ÷ monthly absorption"} />
-      </Head>
-
-      <Head name="Demand"
-        chart={<BarChart groups={flows} yFmt={(v) => sf(v)} height={100} />}
-        note="Annual net absorption (+) vs. deliveries (−), sf">
-        <Fig k="Net absorption (TTM)" v={`${signed(abs12 / 1e3, 0)}k sf`} />
-        <Fig k="Occupied inventory" v={`${sf(occ)} sf`} />
-        {k !== "multifamily" && <Fig k="Tenants in market" v={seekers.length.toLocaleString()} sub={`${sf(seekSf)} sf of requirements`}
-          title="Active tenant requirements: new, expanding and relocating firms." />}
-        <Fig k="Demand by industry" v={<button type="button" className="mt-link mq-inline" onClick={openIndustries}>Industries →</button>} />
-      </Head>
-
-      <Head name="Leasing"
-        chart={<LineChart height={100} series={[
-          { label: "asking", color: `var(--cls-${k})`, pts: tail.map((h) => h.rent?.[k] ?? ask) },
-          { label: "effective", color: "#7d8a96", dashed: true, pts: tail.map((h) => h.effRent?.[k] ?? h.rent?.[k] ?? ask) },
-        ]} yFmt={(v) => `$${v.toFixed(0)}`} xLabels={xl} xAt={xAt} />}
-        note="Asking vs. effective rent, $/sf/yr">
+      <Head name="Leasing and development"
+        charts={[
+          { chart: <LineChart height={96} series={[
+              { label: "asking", color: `var(--cls-${k})`, pts: tail.map((h) => h.rent?.[k] ?? ask) },
+              { label: "effective", color: "#7d8a96", dashed: true, pts: tail.map((h) => h.effRent?.[k] ?? h.rent?.[k] ?? ask) },
+            ]} yFmt={(v) => `$${v.toFixed(0)}`} xLabels={xl} xAt={xAt} />,
+            note: "Asking vs. effective rent, $/sf/yr" },
+        ]}>
         <Fig k="Asking rent" v={`$${ask.toFixed(2)}`} sub={LEASE_BASIS[k].short} title={`$/sf/yr, ${LEASE_BASIS[k].long}.${e.rentWhy?.[k] ? `\n${e.rentWhy[k]}` : ""}`} />
         <Fig k="Effective rent" v={`$${eff.toFixed(2)}`} sub={`concessions ${((1 - eff / ask) * 100).toFixed(1)}%`} title="Asking rent net of free rent and TI, amortized over the term." />
         <Fig k="Net effective rent" v={`$${net.toFixed(2)}`} title="Effective rent less landlord-paid operating expenses and taxes." />
         {k !== "multifamily" && <Fig k="TI allowance" v={`$${tiLo.toFixed(2)}–${tiHi.toFixed(2)}`} sub="$/sf per lease year" />}
         {grades.length > 0 && <Fig k="Rent by building class" v={grades.map((g) => `${g.g} $${g.r.toFixed(0)}`).join(" · ")}
           title="Market rent by building class, SF-weighted over existing inventory." />}
+        <Fig k="Development cost" v={`$${sp.build.toFixed(0)}`} sub="$/GSF ex. land" title="Hard and soft costs incl. contingency, low-rise." />
+        <Fig k="Stabilized value" v={`$${sp.value.toFixed(0)}`} sub="$/GSF"
+          title={`NER $${net.toFixed(2)} × ${((1 - avail) * 100).toFixed(1)}% occupancy × rentable/gross ÷ ${cap.toFixed(2)}% cap rate.`} />
+        <Fig k="Development spread" v={sp.spread === null ? "—" : bp(sp.spread)} good={sp.spread !== null && Math.round(sp.spread * 100) > 0}
+          sub={sp.yoc !== null ? `YOC ${sp.yoc.toFixed(2)}%` : undefined} title="Untrended yield on cost (incl. land) less market cap rate. Land prices are on Markets › Land." />
+        {starts !== null && <Fig k="Pipeline YOC" v={`${starts.toFixed(2)}%`} sub="at construction start" title="Underwritten yield on cost (incl. land) of projects under construction, SF-weighted." />}
+        <div className="mq-inline-chart">
+          <span className="mt-k">Asking rent vs. construction cost</span>
+          <LineChart height={110} toggle series={[
+              { label: "asking rent", color: `var(--cls-${k})`, pts: rebase(tail1.map((h) => h.rent?.[k] ?? NaN)) },
+              { label: "construction cost", color: "#b07f1e", dashed: true, pts: rebase(tail1.map((h) => h.costIdx ?? NaN)) },
+            ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(tail1[0]?.q ?? 0), xl[1]]} xAt={(i) => monthLabel(tail1[i]?.q ?? 0)} />
+          <div className="mt-ch mq-note">Indexed: 100 = first month shown. Rent outrunning cost widens the development spread.</div>
+        </div>
+      </Head>
+
+      <Head name="Supply and demand"
+        charts={[
+          { chart: <LineChart height={96} toggle series={[
+              { label: "inventory", color: "#8b8370", pts: tail.map((h) => h.stock?.[k] ?? NaN) },
+              { label: "occupied", color: `var(--cls-${k})`, pts: tail.map((h) => h.occupied?.[k] ?? NaN) },
+            ]} yFmt={(v) => sf(v)} xLabels={xl} xAt={xAt} />,
+            note: "Inventory vs. occupied inventory, sf. The gap is vacant space." },
+          { chart: <BarChart groups={flows} yFmt={(v) => sf(v)} height={90} />,
+            note: "Annual net absorption (+) vs. deliveries (−), sf" },
+        ]}>
+        <Fig k="Inventory" v={`${sf(stock)} sf`} />
+        <Fig k="Occupied inventory" v={`${sf(occ)} sf`} />
+        <Fig k="Availability" v={`${(avail * 100).toFixed(1)}%`} sub={`${bp(bal.availCh * 100)} Y/Y`}
+          title={`Direct vacant plus sublease space. Direct vacancy ${((e.cityVac?.[k] ?? 0) * 100).toFixed(1)}%.`} />
+        <Fig k="Net absorption, last 12 mo" v={`${signed(abs12 / 1e3, 0)}k sf`} />
+        <Fig k="Deliveries, last 12 mo" v={`${sf(e.completions12?.[k] ?? 0)} sf`} />
+        <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
+        <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(" · ")} sub={sched3} />
+        <Fig k="Months of supply" v={mos === null ? "—" : mos.toFixed(0)} sub={mos === null ? "negative absorption" : "(available + under construction) ÷ monthly absorption"} />
+        {k !== "multifamily" && <Fig k="Tenants in market" v={seekers.length.toLocaleString()} sub={`${sf(seekSf)} sf of requirements`}
+          title="Active tenant requirements: new, expanding and relocating firms." />}
+        <Fig k="Demand by industry" v={<button type="button" className="mt-link mq-inline" onClick={openIndustries}>Industries →</button>} />
       </Head>
 
       <Head name="Capital markets"
@@ -258,7 +246,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
           { label: "base rate", color: "#8a4b2a", dashed: true, pts: tail.map((h) => h.indexRate) },
         ]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={xl} xAt={xAt} />}
         note="Cap rate vs. base rate">
-        <Fig k="Sales (TTM)" v={sales.n} sub={sales.n ? money(sales.vol) : undefined} />
+        <Fig k="Sales, last 12 mo" v={sales.n} sub={sales.n ? money(sales.vol) : undefined} />
         <Fig k="Median price" v={sales.n ? `$${sales.medPsf.toFixed(0)}/sf` : "—"} sub={sales.medPsfPrev ? `${signed((sales.medPsf / sales.medPsfPrev - 1) * 100, 0)}% Y/Y` : undefined} />
         <Fig k="Distressed sales" v={`${(sales.distShare * 100).toFixed(0)}%`} sub="of count" />
         <Fig k="Cap rate" v={`${cap.toFixed(2)}%`} title={capReadLine(e, k) ?? undefined} />
@@ -287,21 +275,10 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   );
 }
 
-/** Stabilized value against land plus development cost, $/GSF. */
-function ValueStack({ value, land, build }: { value: number; land: number; build: number }) {
-  const max = Math.max(value, land + build, 1);
-  const W = 260, x = (v: number) => (v / max) * (W - 50);
-  return (
-    <svg width="100%" height="52" viewBox={`0 0 ${W} 52`} preserveAspectRatio="xMinYMid meet" role="img" aria-label="Stabilized value vs. total development cost">
-      <text className="mt-ax-t" x={0} y={15}>value</text>
-      <rect x={40} y={6} width={x(value)} height={12} className="mq-val" />
-      <text className="mt-ax-t" x={44 + x(value)} y={15}>${value.toFixed(0)}</text>
-      <text className="mt-ax-t" x={0} y={39}>cost</text>
-      <rect x={40} y={30} width={x(land)} height={12} className="mq-land"><title>{`Land $${land.toFixed(0)}`}</title></rect>
-      <rect x={40 + x(land)} y={30} width={x(build)} height={12} className="mq-build"><title>{`Hard + soft $${build.toFixed(0)}`}</title></rect>
-      <text className="mt-ax-t" x={44 + x(land + build)} y={39}>${(land + build).toFixed(0)}</text>
-    </svg>
-  );
+/** A series over its first finite value, ×100. */
+function rebase(v: number[]): number[] {
+  const b = v.find((x) => Number.isFinite(x) && x > 0);
+  return b ? v.map((x) => (Number.isFinite(x) ? (x / b) * 100 : NaN)) : v.map(() => NaN);
 }
 
 /** Cap rate as base rate plus risk premium; tick at the acquisition loan rate. */

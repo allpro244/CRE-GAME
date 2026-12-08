@@ -5020,7 +5020,7 @@ export interface GameState {
   compsTotal?: number;
   /** Lifetime closed consideration (nominal $). Same reason as `compsTotal`. */
   compsVolume?: number;
-  /** Every building that closed in the last 24 months, kept by age (comps.ts recordComp, salesYear): the twelve-month sales read Markets shows. */
+  /** Every building and lot that closed in the last 24 months, kept by age (comps.ts recordComp, salesYear): the twelve-month sales read Markets shows. A lot is k "land" with sf its lot area. */
   salesTape?: { m: number; k: string; price: number; sf: number; d?: 1 }[];
   /** The month `salesTape` began (a save from before it starts it at load); undefined is month 0. */
   salesTapeFrom?: number;

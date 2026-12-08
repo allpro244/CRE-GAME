@@ -1292,6 +1292,7 @@ function JobRow({ k, v, of, sub, part, bad, title }: { k: string; v: ReactNode; 
  */
 const months = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
 const SETBACK_WORD: Record<DevSetback["kind"], string> = {
+  bid: "The contract came in over the estimate", retender: "Re-let above the first contract",
   change: "Change order", delay: "Weather and inspections", sub: "A subcontractor failed", gc: "The contractor failed",
 };
 /** What one setback did, in the engine's own figures: the cost, who paid it, and the months it added. */
@@ -1340,7 +1341,7 @@ function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTabl
         <JobRow k="Ground broke" v={monthLabel(j.startM)} />
         <JobRow k="Delivers" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
           sub={j.slipM > 0 ? `first promised ${monthLabel(j.promisedM)}: ${months(j.slipM)} late` : "on the programme set at the groundbreak"} />
-        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="Change orders, delays and contractors that failed." />
+        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="A contract let above the estimate, change orders, delays and contractors that failed." />
         {j.setbackList && j.setbackList.length > 0 && (
           <ul className="pf-job-log">
             {j.setbackList.map((x, i) => (

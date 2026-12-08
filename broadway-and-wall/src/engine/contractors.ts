@@ -312,6 +312,9 @@ function awardPlayer(s: GameState, d: PlayerJob, f: Contractor, bm: number, reTe
     d.contingencyUsed += fromC;
     const over = delta - fromC;
     d.costTotal += over; d.hardCost += over; d.equityBudget += over;
+    // on the job's own record, dated, with the other things that cost it (types.ts DevSetback)
+    d.events = (d.events ?? 0) + 1;
+    d.setbackLog?.push({ m: s.month, kind: reTender ? "retender" : "bid", cost: delta, overrun: over });
   } else if (delta < 0) {
     d.contingency += -delta;
   }

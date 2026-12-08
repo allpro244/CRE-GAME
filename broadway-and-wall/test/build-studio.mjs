@@ -333,6 +333,7 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
   eq("a delay", setbackLine(log[1] as never), "2 months later");
   eq("a failed subcontractor", setbackLine(log[2] as never), "$500K: $200K of it added to the budget · 2 months later");
   eq("a change order past the contingency", setbackLine(log[3] as never), "$250K, added to the budget");
+  eq("a contract let over the estimate", setbackLine({ m: 10, kind: "bid", cost: 805000, overrun: 0 } as never), "$805K, paid from the contingency");
 
   // A BUILDING SITE IS NOT A CAR PARK: the lot's statement drops the takings once ground breaks, for whoever owns it
   const lot = lots.map((r) => ({ r, st: lotStatementYr(r, g.econ) })).find((x) => x.st.park > 0);

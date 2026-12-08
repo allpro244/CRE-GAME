@@ -1245,10 +1245,10 @@ export interface Development {
   setbackLog?: DevSetback[];
 }
 
-/** One thing that went wrong on a job: a change order, a delay, a subcontractor that failed, or the general contractor itself failing. */
+/** One thing that went wrong on a job: the contract let (or re-let) above the estimate, a change order, a delay, a subcontractor that failed, or the general contractor itself failing. */
 export interface DevSetback {
   m: number;
-  kind: "change" | "delay" | "sub" | "gc";
+  kind: "bid" | "retender" | "change" | "delay" | "sub" | "gc";
   /** What it cost, $ (a delay costs time only). */
   cost?: number;
   /** The part of the cost the contingency did not cover, $, funded by the sponsor. */

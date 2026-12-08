@@ -320,7 +320,15 @@ one PR; the PR says which rows it covers.
     places a setback already happened (three in `dev.ts`, the contractor's
     failure in `contractors.ts`). A record only: no money, no draw, no firm
     reads it; `pnpm mechanism --check` unchanged. The bench lists them newest
-    first under Time. A job begun before this has the count alone.
+    first under Time. A job begun before this has the count alone. A contract
+    let above the estimate is on the list too (`contractors.ts awardPlayer`),
+    and that showed a fault for the owner to rule on: the studio prices a job
+    at the town's average contractor markup, the contract is then let at the
+    job's own bid, and on a large job the gap is large (a 16-floor office
+    priced near $23.5M was let $6.24M over the estimate, $5.19M of it onto the
+    player's equity, in the first month). A developer has the contractor's
+    price before the loan closes; the plan should quote the bid the job will
+    win. Not changed here: it is an engine change to the budget and the loan.
   - [x] a building site is not a car park. A lot kept its full car park income
     through the whole build, for the player and for a rival firm alike. Now a
     lot with ground broken on it books the tax and the insurance on the land

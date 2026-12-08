@@ -22,14 +22,10 @@ import { landingPoint, coastBearingAt } from "./natural.mjs";
 import { buildCityData } from "./build.mjs";
 import { SIZES, DEFAULT_SIZE, scaleCity } from "./cities.mjs";
 import { islandConfig, islandName } from "./island.mjs";
-import { makeRegion, regionName, REGION, platTractLots, regionRoadPlan, neighbourhoodLots } from "./region/index.mjs";
 import { MANHATTAN, manhattanConfig, manhattanName, EXTENTS, DEFAULT_EXTENT, extentList, loadManhattanPlat, setManhattanPlat } from "./manhattan.mjs";
 
 export { SIZES, DEFAULT_SIZE };
 export { MANHATTAN, EXTENTS, DEFAULT_EXTENT, extentList };
-export { REGION, platTractLots, regionRoadPlan, neighbourhoodLots };
-export { platTractDesign, platDesignLL } from "./region/index.mjs";
-export { DESIGN_LAYOUTS, DESIGN_SIZES, LOT_DIM_FT, SPLIT_MIN, canSplit, designSummary } from "./region/platdesign.mjs";
 // for the town worker, which cannot fetch the plat itself from the single-file build
 export { loadManhattanPlat, setManhattanPlat };
 
@@ -107,13 +103,6 @@ export function cityList() {
       /** A written-down city takes an EXTENT rather than a size — see manhattan.mjs. */
       extents: true,
     },
-    {
-      id: REGION,
-      name: "Region (6 km)",
-      tagline: "A small river city and six kilometres of country round it: neighbourhoods, farms, a strip centre or two, a grain elevator and the interstate. The city's market plays as on the island; the homes and the farms are drawn, but not for sale yet.",
-      /** One size: the region is a fixed 6 x 6 km window (region/land.mjs). */
-      fixedSize: true,
-    },
   ];
 }
 
@@ -128,7 +117,6 @@ export function cityList() {
 export function cityName(cityId, seed, opts) {
   if (cityId === PROCEDURAL) return islandName(seed);
   if (cityId === MANHATTAN) return manhattanName(opts?.size);
-  if (cityId === REGION) return regionName(seed);
   return cityId;
 }
 
@@ -253,16 +241,9 @@ const LEGACY_DRAWN = new Set(["newalden", "kestrel"]);
  * down to ~30%: a thin shaft on an empty lot, which New York's base and
  * street-wall rules do not build. Plan 13 saves rebuild their own town.
  *
- * Plan 15 adds the REGION map (region/index.mjs): six kilometres of country
- * round a small river city whose plats the island generator cuts. No island
- * rule reads plan 15, so plan-14 island saves rebuild their own town byte for
- * byte; a region campaign records plan 15.
- *
- * Plan 16: the REGION's demand surface reads CAR ACCESS (region/access.mjs)
- * where an island reads transit and a second centre — the 44 accessibility
- * points of the blend, which on a map with no stations read zero everywhere.
- * Only the region reads plan 16; islands are byte-identical to plan 15, and a
- * plan-15 region save rebuilds its own map.
+ * Plans 15-17 were the region map's (a 6 km country map, removed from the
+ * game 2026-12-08). No island rule reads them: islands are byte-identical
+ * across plans 14-17.
  */
 /**
  * HOW MUCH OF THE TOWN IS PARK, from the setup page. A generated town draws a
@@ -293,7 +274,7 @@ export const STREET_PLANS = [
 // cut on it rebuilds the same town (a save without `streets` is Classic).
 export const DEFAULT_STREETS = "natural";
 
-export const CITY_PLAN = 19;   // 19: each town's own mix of traded industries (specialty.mjs); 18: each building's use set by the region's demand (demand.mjs); 17: the region town tapers into its suburbs, no floodplain, small strips (region/*)
+export const CITY_PLAN = 19;   // 19: each town's own mix of traded industries (specialty.mjs); 18: each building's use set by its metro's demand (demand.mjs); 15-17: the removed region map's
 
 /**
  * THE NATURAL TOWN'S CONFIG: the classic island minus its survey seams, plus
@@ -334,9 +315,6 @@ export function makeCity(cityId, seed, opts) {
   if (LEGACY_DRAWN.has(cityId)) {
     throw new Error(`removed city: ${cityId} — all islands are generated from a seed now`);
   }
-  // THE REGION is its own pipeline (region/index.mjs) ending in the same contract, plus `reserved`: the
-  // homes, farms and parish the commercial market does not reach in Phase 1.
-  if (cityId === REGION) return makeRegion(seed, { density: opts?.density, planV: opts?.planV ?? CITY_PLAN });
   if (cityId !== PROCEDURAL && cityId !== MANHATTAN) throw new Error(`unknown city: ${cityId}`);
   // A WRITTEN-DOWN CITY DOES NOT TAKE A SIZE, it takes an extent. `scaleCity`
   // multiplies every position and extent, and doing that to a traced Manhattan

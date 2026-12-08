@@ -468,7 +468,14 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    M5.
 2. **M2 · Today: the clock and the pipeline.** The clock with trails on click;
    pipeline as % of stock in the table (Ahead chart dropped, owner 2026-12-08).
-3. **M3 · Today: Since you last looked, and Act on this.**
+3. **M3 · Today: Since you last looked, and Act on this.** As built
+   (2026-12-08): a move is listed when it is at least one standard deviation
+   of that figure's own moves over windows of the same length (the natural
+   unit of "unusual"; the box says when nothing is). "New developers
+   entering a class" is not a candidate yet. The positive-leverage line is one
+   line naming every class where cap > the median quoted rate. The
+   lots-pencil line opens the Land desk; the Market tape has no pencils-only
+   filter outside the player's buy box, which a link should not change.
 4. **M4 · A market's tab.** Supply, Demand, Leasing, Sales, Debt, You; one
    vacancy word; the cap-rate stack; the cuts.
 5. **M5 · The sub-tabs.** Today · markets · Land · Money · Town replace the

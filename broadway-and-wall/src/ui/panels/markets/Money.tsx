@@ -68,7 +68,7 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
   const tail = all ? hist : hist.slice(-240);
   const ago = hist.length > 12 ? hist[hist.length - 13] : undefined;
   const book = bookRead(game, parcels);
-  const dist = (game.salesTape ?? []).filter((c) => c.d && c.m > game.month - 12);
+  const dist = (game.salesTape ?? []).filter((c) => c.d && c.k !== "land" && c.m > game.month - 12);
   const distVol = dist.reduce((a, c) => a + c.price, 0);
 
   const rows = (game.lenders ?? []).map((l) => {

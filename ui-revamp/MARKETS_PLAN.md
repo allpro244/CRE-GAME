@@ -503,7 +503,18 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    a block for inventory, direct vacancy, average rent, demand score, vacant
    lots.
 8. **M8 · Town and Land.** Six rows, real units, the chart fixes, the
-   housing tables to Apartments.
+   housing tables to Apartments. As built (2026-12-08): Town shows six
+   figures (jobs, unemployment, region population, average pay $/yr with real
+   Y/Y, cost of living vs. national, property tax rate with the assessment
+   roll's Y/Y: City Hall's yearly record now keeps the roll's total,
+   `gov.hist[].roll`), the jobs and unemployment charts, and folds for real
+   wage, real output, price level and population; employers; districts and
+   civic works; central bank and City Hall. The 17-row "City today" is gone.
+   Land shows land price 12 mo, land trades (TTM) and median $/sf of lot (the
+   sales tape now records lots, k "land"; salesYear with no class still reads
+   buildings only), rezonings (5 yr), vacant lots, a lots-that-pencil table
+   per class linked to the land listings, and one chart (nominal and real)
+   from month 1. The mainland housing tables are a fold on Apartments.
 
 ## Done when
 

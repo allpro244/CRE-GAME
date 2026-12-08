@@ -406,6 +406,13 @@ fixed in #231; the sweep is clean since.
   upstand under panel and frame walls (45 cm). It stands a few centimetres
   proud and never rises above the ground storey's sills. Shopfronts, lobbies,
   arcades and rusticated bases bring their own foot. About 0.8% more triangles.
+- **The parapet is the wall going on up (December 2026)** — the parapet's
+  outside face was the trim's cream, so every flat roof wore the same thick
+  pale rim and the city read as a card model. Now the outside face is the
+  wall's own material and paint, cut from the plain band between one storey's
+  window heads and the next storey's sills (squeezed where the parapet is
+  taller). The inside face is the roofing turned up it, and only the coping on
+  top keeps the trim. Curtain walls keep their dark cap. No extra triangles.
 
 ## Where it stands, and what is left
 

@@ -5144,6 +5144,21 @@ export class RealCityLayer {
       const ph = fam.masonry ? 1.0 : fam.glass ? 0.5 : 0.75;
       const po = fam.masonry ? 0.18 : 0.1;
       const q = [[0, 0], [1, 0], [1, 1], [0, 1]], zt = z1 + ph;
+      // THE PARAPET IS THE WALL GOING ON UP. Its outside face was the trim's
+      // cream, so every roof wore the same thick pale rim and the city read as
+      // a card model. A brick front's parapet is brick, a panel front's is
+      // panel: the outside face is the wall's own material, cut from the plain
+      // band between one storey's heads and the next one's sills (squeezed into
+      // it where the parapet is taller). Only the coping on top keeps the trim,
+      // and the inside face is the roofing turned up it. Curtain walls keep
+      // their dark cap.
+      const own = !fam.glass;
+      const fkP = ov?.variant ?? this.variantOf(famKey, seedK), fP = this.families[fkP];
+      const WP = own ? this.buf("w:" + fkP) : null, w0P = WP ? WP.count : 0;
+      const R3 = this.buf("roof"), r0P = R3.count;
+      const vA = 1 - fP.win.y0 + 0.08, span = Math.max(0.05, fP.win.y0 + 1 - fP.win.y1 - 0.14);
+      const vB = vA + Math.min(span, ph / fP.floorH);
+      let uRunP = 0;
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i], b = ring[(i + 1) % ring.length];
         const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -5152,10 +5167,19 @@ export class RealCityLayer {
         const nx = dy / L, ny = -dx / L;
         const A = [a[0] + nx * po, a[1] + ny * po], B = [b[0] + nx * po, b[1] + ny * po];
         // outside, coping, inside — its underside sits on the wall and is never seen
-        T.quad([A[0], A[1], z1], [B[0], B[1], z1], [B[0], B[1], zt], [A[0], A[1], zt], [nx, ny, 0], q, white);
+        if (WP) {
+          const bays = Math.max(1, Math.round(L / fP.bayW)), u0 = uRunP; uRunP += bays;
+          WP.aoH = 3.5;
+          WP.painted(livery, () => WP.quad([A[0], A[1], z1], [B[0], B[1], z1], [B[0], B[1], zt], [A[0], A[1], zt], [nx, ny, 0],
+            [[u0, vA], [u0 + bays, vA], [u0 + bays, vB], [u0, vB]], tint));
+        } else T.quad([A[0], A[1], z1], [B[0], B[1], z1], [B[0], B[1], zt], [A[0], A[1], zt], [nx, ny, 0], q, white);
         T.quad([a[0], a[1], zt], [A[0], A[1], zt], [B[0], B[1], zt], [b[0], b[1], zt], [0, 0, 1], q, white);
-        T.quad([b[0], b[1], z1], [a[0], a[1], z1], [a[0], a[1], zt], [b[0], b[1], zt], [-nx, -ny, 0], q, [0.82, 0.82, 0.82]);
+        if (own) R3.quad([b[0], b[1], z1], [a[0], a[1], z1], [a[0], a[1], zt], [b[0], b[1], zt], [-nx, -ny, 0],
+          [[0, 0], [L * 0.25, 0], [L * 0.25, ph * 0.25], [0, ph * 0.25]], rc.map((c) => c * 0.9));
+        else T.quad([b[0], b[1], z1], [a[0], a[1], z1], [a[0], a[1], zt], [b[0], b[1], zt], [-nx, -ny, 0], q, [0.82, 0.82, 0.82]);
       }
+      if (WP) this.note(bbl, "w:" + fkP, w0P);
+      this.note(bbl, "roof", r0P);
     }
     this.note(bbl, fam.glass ? "dark" : "trim", t0);
     if (bbl && z0 < 0.5 && crown && !pitched && !mans) {

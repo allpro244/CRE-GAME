@@ -337,8 +337,7 @@ export function portfolioIndustries(s: GameState) {
  *     compulsion). An off-market
  *     deed counts at reduced weight — most of it when it paid over the
  *     appraisal (an assembler's premium leaks), a third when it paid under
- *     (a favour, an estate). A farm, a plat lot or a subdivision tract trades
- *     to its own buyer and its own comps.
+ *     (a favour, an estate).
  *
  * The median, weighted, so one assemblage premium or one wild print cannot set
  * a district's price; no clamp on it. It draws no random numbers.
@@ -374,7 +373,7 @@ export function tickLandComps(s: GameState, parcels: Record<string, ParcelRecord
     const kind = landEvidenceWeight(c, e);
     if (!(kind > 0)) continue;
     const rec = resolveRec(parcels, s, c.bbl);
-    if (!rec || !(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) continue;
+    if (!rec || !(rec.lotArea > 0)) continue;
     // a print from before the comps desk stamped the income approach is not read
     if (!(c.inc !== undefined && c.inc > 0)) continue;
     const r = c.price * landEvidenceAdj(c, e) / (c.inc * rec.lotArea);

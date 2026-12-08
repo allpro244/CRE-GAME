@@ -24,6 +24,7 @@
 // boulevard — each of which draws its own surface. A rasterized coverage
 // metric is computed at the end and printed, so a regression shows up as a
 // number instead of as a screenshot somebody has to notice.
+import { OPENING_YEAR } from "./opening.mjs";
 import {
   mulberry32, makeProjection, polygonArea, ringArea, centroid,
   insetRing, insetRingPerp, clipRingHalfPlane, bboxOfRing,
@@ -401,11 +402,11 @@ const TOWER_H_CORE = 29;
 export const FLAVOR = {
   // `assemble` is how hard the twentieth century bought this district up and
   // threw the lots together. Downtown hardest, row housing barely at all.
-  core:       { lot: [380, 1050, 170, 32, 7],  far: 15, vac: 0.26, towerGate: 1.0,  maxFloors: 99, assemble: 1.30, matGain: 1.00, yr: [1925, 1960, 0.30, 1960, 2018], massAspect: 0.88, heightSpread: 1.05 },
+  core:       { lot: [380, 1050, 170, 32, 7],  far: 15, vac: 0.26, towerGate: 1.0,  maxFloors: 99, assemble: 1.30, matGain: 1.00, yr: [1925, 1960, 0.30, 1960, OPENING_YEAR], massAspect: 0.88, heightSpread: 1.05 },
   old:        { lot: [320, 1050, 150, 27, 14], far: 12, vac: 0.26, towerGate: 0.5,  maxFloors: 14, assemble: 0.85, matGain: 0.72, yr: [1885, 1945, 0.70, 1950, 1990], massAspect: 0.95, heightSpread: 0.85 },
   resi:       { lot: [400, 900, 180, 26, 6],   far: 7,  vac: 0.32, towerGate: 0.03, maxFloors: 7,  assemble: 0.40, matGain: 0.26, yr: [1900, 1950, 0.60, 1955, 1995], massAspect: 1.0, heightSpread: 0.75 },
   industrial: { lot: [800, 2300, 340, 46, 5],  far: 6,  vac: 0.40, towerGate: 0.0,  maxFloors: 5,  assemble: 1.05, matGain: 0.10, yr: [1915, 1978, 1.00, 1915, 1978], massAspect: 1.38, heightSpread: 0.45 },
-  modern:     { lot: [430, 1250, 195, 36, 6],  far: 13, vac: 0.42, towerGate: 0.12, maxFloors: 40, assemble: 1.00, matGain: 0.88, yr: [1972, 2024, 1.00, 1972, 2024], massAspect: 0.92, heightSpread: 1.0 },
+  modern:     { lot: [430, 1250, 195, 36, 6],  far: 13, vac: 0.42, towerGate: 0.12, maxFloors: 40, assemble: 1.00, matGain: 0.88, yr: [1972, OPENING_YEAR, 1.00, 1972, OPENING_YEAR], massAspect: 0.92, heightSpread: 1.0 },
 };
 
 // WHAT GETS BUILT WHERE.

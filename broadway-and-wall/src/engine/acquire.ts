@@ -31,7 +31,7 @@ import { money } from "./money";
 import { credibilityKSums } from "./credibility";
 import { listingReserve } from "./propmarket";
 import { firmOffersOn, standingTop } from "./firmDeals";
-import { askAt, negId, postOffer, sellerAnswer, sellerTarget, sellerWalkAway, standing, tickUp } from "./negotiation";
+import { askAt, negId, postOffer, readLine, sellerAnswer, sellerTarget, sellerWalkAway, standing, tickUp } from "./negotiation";
 import type { SellerBook, StandingBid } from "./negotiation";
 
 const clone = (s: GameState): GameState => cloneState(s);
@@ -644,8 +644,8 @@ export const CLOSE_WINDOW_M = 3;
  * 2026-12-01: "if you don't execute that deal within 3 months it should go
  * away, currently it's like you tie it up for 2 years"). The owner's number
  * stood six months from the first call, and the conversation itself never
- * ended: any approach, however old, kept the land off the developers' list
- * (growth.ts) and the building out of the inbound pitches. A number named or
+ * ended: any approach, however old, kept the building out of the inbound
+ * pitches. A number named or
  * agreed is good for the contract's own window (CLOSE_WINDOW_M) from the month
  * it was named; after that the building is anybody's again. A refusal keeps
  * its own memory (coldUntilM), which only stops you calling again.
@@ -780,6 +780,40 @@ export function concessionRead(s: GameState, seller: string): { c: number | unde
   const Z = n > 0 && Number.isFinite(st.k) ? n / (n + st.k) : 0;
   const c = Z > 0 ? Z * ((own!.cSum ?? 0) / n) + (1 - Z) * st.mean : st.mean;
   return { c, Z };
+}
+
+/**
+ * WHERE THIS SELLER IS HEADING, AS THE STREET READS IT (playtest 2026-12-07:
+ * the buy file opened at the ask less 6%, a number no model chose, while every
+ * seller in town countered at full ask). The same read a firm on the street
+ * makes before it bids (firmDeals.ts, its read of the seller's line): the
+ * seller's asks fall on a straight line from its opening to its target by its
+ * deadline (negotiation.ts askAt, readLine); before the seller has said a
+ * word, the target is the opening less the concession this seller (and, by
+ * credibility, the street) has given off its asks before (concessionRead:
+ * Bühlmann-Straub). With no concession on record anywhere, the ask itself.
+ * Your own talk's last counter fixes the line once there is one. Read only.
+ */
+export function settleRead(s: GameState, parcels: ParcelTable, bbl: string): {
+  /** the price the seller's line is read to reach by its last month */
+  G: number; A0: number; T: number;
+  /** the concession read off the record (log of ask over price) and its credibility; undefined with no record */
+  c: number | undefined; Z: number;
+  /** the seller has spoken in your talk: G is solved from its counter */
+  fromWord: boolean;
+} | null {
+  const li = s.listings.find((l) => l.bbl === bbl);
+  if (!li) return null;
+  const n = s.negs?.[negId(bbl, PLAYER)];
+  const live = n && n.via === "listing" && n.openedM >= li.listedM && (n.state === "open" || n.state === "walked") ? n : null;
+  const A0 = live ? live.A0 : li.ask;
+  const t0 = live ? live.t0 : s.month;
+  const T = live ? Math.max(live.T, li.expiresM - 1) : lastMonthOf(s, li);
+  const cr = concessionRead(s, sellerKeyOf(s, parcels, bbl));
+  const prior = cr.c !== undefined ? A0 * Math.exp(-cr.c) : A0;
+  const word = live ? standing(live, "seller") : null;
+  const line = readLine(A0, t0, T, word ? word.price : null, word?.m ?? s.month, prior);
+  return { G: Math.round(line.G), A0, T, c: cr.c, Z: cr.Z, fromWord: !!word };
 }
 
 /**

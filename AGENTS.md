@@ -35,7 +35,7 @@ pages in `src/ui/panels/`; a deed you own opens the property file in
 `src/ui/panels/file/Buy.tsx`, and only houses keep `PropertyPage`); the new shell in `src/ui/next/` is shelved (owner,
 2026-10-23) and opens only with `?ui=next` — its tables are reused inside Classic.
 UI rules and the clean-up record: `ui-revamp/CLEANUP_PLAN.md`. The engine (`src/engine/`), the city
-generator (`src/citygen/`, including the region map) and the UI are all
+generator (`src/citygen/`; the region map was removed 2026-12-08) and the UI are all
 actively developed. Land work as small PRs to main. The CI gate is a ~35 s smoke test
 (.github/workflows/check.yml: tsc, fresh bundle, rng discipline, playable,
 rng audit); the full suite (`pnpm check`, 1-2 h) runs nightly as a report
@@ -80,7 +80,9 @@ real browser start.
   delegate into `broadway-and-wall/`.
 - Cloud Agent bootstrap from repo root: `pnpm install` then `pnpm engine`
   (rebuilds `broadway-and-wall/test/.engine.mjs`). Dev server:
-  `pnpm dev --host 0.0.0.0 --port 5173`. Smoke: `pnpm check`.
+  `pnpm dev --host 0.0.0.0 --port 5173`. `pnpm check` is the full 1-2 h
+  suite (nightly), not a smoke test; after a money change run `pnpm conserve`
+  (~7 min; `pnpm conserve:full` is the 50-year run).
 
 If your checkout does not contain `broadway-and-wall/`, you are on the wrong
 ref. Stop and check out `main` before making changes.

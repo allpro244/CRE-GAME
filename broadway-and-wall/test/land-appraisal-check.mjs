@@ -39,7 +39,7 @@ const parcels = E.normalizeParcels(makeCity("somewhere", SEED, { size: "city", d
 const bbls = Object.keys(parcels);
 const g = E.firstListings(E.newGame(SEED, parcels, 1_000_000, undefined, { citySize: "city", cityLots: bbls.length }), parcels, bbls);
 const urbanVacant = (s) => bbls.map((b) => E.resolveRec(parcels, s, b))
-  .filter((r) => r && (r.class === "land" || !(r.bldgArea > 0)) && r.lotArea > 0 && !r.ag && !r.homeLot && !r.tract && !s.holdings?.[r.bbl]);
+  .filter((r) => r && (r.class === "land" || !(r.bldgArea > 0)) && r.lotArea > 0 && !s.holdings?.[r.bbl]);
 
 // ---- 1. the comps carry a ratio, through each lot's own income approach
 {

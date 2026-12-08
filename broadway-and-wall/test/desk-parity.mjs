@@ -58,7 +58,7 @@ const share = (u) => 1 - (u === "multifamily" ? 0 : E.RECOVERY_RATE[u]);
   // land value — the desk's arithmetic is the same on any lot.
   const lots = g.listings.map((li) => ({ bbl: li.bbl, price: li.ask }));
   const vacant = bbls.filter((b) => !g.listings.some((li) => li.bbl === b)).map((b) => E.resolveRec(parcels, g, b))
-    .filter((r) => r && r.class === "land" && r.lotArea > 0 && !r.ag && !r.homeLot && !r.tract)
+    .filter((r) => r && r.class === "land" && r.lotArea > 0)
     .map((r) => ({ bbl: r.bbl, price: E.landValue(r, g.econ) })).filter((x) => x.price > 0);
   for (const lot of [...lots, ...vacant]) {
     if (plans.length >= 60 && lots.indexOf(lot) < 0) break;

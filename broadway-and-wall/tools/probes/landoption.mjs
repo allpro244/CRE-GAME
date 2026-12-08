@@ -22,7 +22,7 @@ for (let m = 1; m <= YEARS * 12; m++) {
   let n = 0, ripe = 0, optWins = 0, inTheMoney = 0;
   for (const bbl of bbls) {
     const rec = E.resolveRec(parcels, g, bbl);
-    if (!rec || rec.class !== "land" || rec.ag || rec.homeLot) continue;
+    if (!rec || rec.class !== "land") continue;
     const r = E.landRead(rec, g.econ);
     const o = r.option;
     if (!o || !(o.psf > 0)) continue;

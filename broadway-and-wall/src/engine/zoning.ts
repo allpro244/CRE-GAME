@@ -13,12 +13,10 @@
 //
 // Three mechanisms, and they are deliberately different in who drives them:
 //
-//   REZONING   — the CITY acts, on districts, over years: the plan commission
-//                upzones a district whose recent buildings are built out to
-//                the code (towngrowth.ts tickPlanning, PLAN). You do not
-//                control it, you read it, and if you own the dirt when it
-//                lands you did very well without doing anything. The district
-//                walk that used to live in this file is gone.
+//   REZONING   — the CITY acts, on districts, over years. Not modelled on
+//                the island: the plan commission that upzoned districts was
+//                the region map's (removed from the game 2026-12-08), and the
+//                district walk that used to live in this file is gone too.
 //   VARIANCE   — YOU act, on one site. Lawyers, hearings, months of waiting
 //                and a board that refuses unless the findings are made (need,
 //                character, minimum relief — decideVariance, no dice). This is the natural partner to
@@ -60,11 +58,11 @@ export const FAR_CEIL = 3.8;
 
 /**
  * NOTHING TO DO HERE. Use is unzoned (value.ts zonePermits); density is not —
- * every lot carries an FAR limit. District rezoning moved to towngrowth.ts
- * (tickPlanning, PLAN); the walk, the manufacturing map and its reverse that
- * lived here are gone. This no-op stays because the planning tick below calls
- * it. resolveRec still applies `zoneAdj` (written now by towngrowth's plan
- * commission) and an old save's `zoneUse`.
+ * every lot carries an FAR limit. District rezoning is not modelled (it was
+ * the removed region map's plan commission); the walk, the manufacturing map
+ * and its reverse that lived here are gone. This no-op stays because the
+ * planning tick below calls it. resolveRec still applies an old save's
+ * `zoneAdj` and `zoneUse`.
  */
 export function tickZoning(s: GameState, parcels: ParcelTable, bbls: string[]) {
   void s; void parcels; void bbls;
@@ -259,7 +257,7 @@ function findingsOf(
  *  - minimum relief (e): the board grants what the best scheme at the asked
  *    envelope builds, which may be less than the ask.
  * Politics is not modelled here, and on purpose: the political channel is the
- * plan commission's district rezoning (towngrowth.ts tickPlanning), not the
+ * plan commission's district rezoning (not modelled on the island), not the
  * quasi-judicial board. No residual draw remains — nothing the board weighs is
  * something the model must leave to chance. Counsel's read at filing is the
  * same computation on today's record; the hearing recomputes it on the record

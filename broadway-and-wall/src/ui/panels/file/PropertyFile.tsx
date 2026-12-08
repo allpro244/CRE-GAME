@@ -20,8 +20,8 @@
  * and the card beside the building shows the levers that move it (Bench.tsx),
  * each opening in place with what the change does before it is made. Every
  * desk works this way now (debt Debt.tsx, sale Sale.tsx, build Build.tsx,
- * history History.tsx, site Site.tsx); the classic drawer stays for the facts,
- * the farm and plat desks, and the full build desk.
+ * history History.tsx, site Site.tsx); the classic drawer stays for the facts
+ * and the full build desk.
  *
  * Display only. Every figure is the engine's (read.ts says which accessor),
  * and every action is the store's own, so nothing here can disagree with
@@ -57,7 +57,7 @@ import { readFile, samePick, type FileRead, type Lens, type Move, type Pick, typ
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
-import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl, siteFits } from "./Site";
+import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
@@ -101,7 +101,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
   const held = g.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks?.map((x) => `${x.floorLo}-${x.floorHi}`).join(",") ?? "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, h.autoTiCapPsfYr ?? "", by, held, sp].join("|");
+  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, held, sp].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {
@@ -170,7 +170,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     else if (asked === "deal") openBench("sale");
     else if (asked === "build") openBench("build");
     else if (asked === "history") openBench("history");
-    else if (asked === "summary" && f && siteFits(f.rec)) openBench("site");
+    else if (asked === "summary" && f) openBench("site");
     else if (asked !== "summary") setDesk(asked);
     useStore.setState({ propertyTab: null });
   }, [asked, openBench]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -356,8 +356,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
             bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
           <div className="pf-desks pf-desks-bar">
             <button type="button" className={"btn btn-sm" + (bench === "build" ? " on" : "")} onClick={() => openBench(bench === "build" ? "todo" : "build")}>{f.built ? "Convert" : "Build"}</button>
-            {siteFits(f.rec) ? <button type="button" className={"btn btn-sm" + (bench === "site" ? " on" : "")} onClick={() => openBench(bench === "site" ? "todo" : "site")}>Site &amp; assembly</button>
-              : <button type="button" className="btn btn-sm" onClick={() => setDesk("summary")}>Land desk</button>}
+            <button type="button" className={"btn btn-sm" + (bench === "site" ? " on" : "")} onClick={() => openBench(bench === "site" ? "todo" : "site")}>Site &amp; assembly</button>
             <button type="button" className={"btn btn-sm" + (bench === "history" ? " on" : "")} onClick={() => openBench(bench === "history" ? "todo" : "history")}>History</button>
           </div>
           {f.tenants.length > 0 && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
@@ -542,7 +541,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       ) : (
-        <Vital q="Land value" door="Site" on={bench === "site"} onClick={siteFits(rec) ? door("site") : () => onDesk("summary")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
+        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
           sub={`$${Math.round(landValue(rec, game.econ) / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}
       <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
@@ -637,7 +636,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
           : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"
-          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} onSite={siteFits(f.rec) ? () => onBench("site", "assemble") : undefined} />
+          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("build")} onSite={() => onBench("site", "assemble")} />
           : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} onBench={onBench} />}
       </div>
     );

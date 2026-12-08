@@ -7,7 +7,7 @@ import { LandDesk } from "@/ui/panels/PropertyDesks";
 import { useEffect, useState } from "react";
 import { useStore, type PropertyTab } from "@/state/store";
 import type { GameState, Holding } from "@/engine/types";
-import type { ParcelTable, ReservedParcel } from "@/data/types";
+import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/engine/types";
 import {
   initialCondition, inPlace, landRead, marketAppraisal, marketRentPsfYr, ownedHoldingNoiYrFromRec, resolveRec,
@@ -17,14 +17,9 @@ import { occupancyRead, walt } from "@/engine/leasing";
 import { dscr as dscrOf, ltv as ltvOf, loanLender } from "@/engine/debt";
 import { demandNow } from "@/engine/demand";
 import { describePropertyEvent, propertyTimeline } from "@/engine/history";
-import { entitleQuote, platQuote } from "@/engine/landdev";
-import { tractLotQuote } from "@/engine/homes";
-import { tractYield, plannedLots } from "@/engine/platdesign";
-import { HomesCard, ParcelPanel } from "@/ui/panels/ParcelDesk";
+import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { BuildDesk, breakGround, schemeName } from "./BuildDesk";
 import { deskScheme } from "./scheme";
-import PlatDesk, { platVerb } from "./PlatDesk";
-import { platScheme, platCommit, usePlatDrafts } from "./platScheme";
 import { ownerName } from "@/ui/derive";
 import { usd, sf } from "@/ui/format";
 import { ActionFooter, Drawer, type Verb } from "./Drawer";
@@ -42,40 +37,8 @@ const FROM_PROP: Partial<Record<PropertyTab, FileTab>> = {
 
 export function BuildingFile() {
   const bbl = useStore((s) => (s.selectedBBL ? s.game?.merged?.[s.selectedBBL] ?? s.selectedBBL : null));
-  const reserved = useStore((s) => (bbl ? s.city?.reserved?.[bbl] : undefined));
   if (!bbl) return null;
-  if (reserved) return <ReservedFile key={bbl} rec={reserved} />;
   return <FileFor key={bbl} bbl={bbl} />;
-}
-
-/**
- * A SUBDIVISION, AT A GLANCE (owner: "average home appraisal, number of lots,
- * maybe one more thing"): homes, the average house at the town's going
- * new-house $/sf (engine/homeprice.ts, econ.homes — the price the builders sell
- * at, read off the same market), when it was built, and its land. Farms, rural
- * homes and the parish get the same four lines where they apply.
- */
-function ReservedFile({ rec }: { rec: ReservedParcel }) {
-  const game = useStore((s) => s.game);
-  const close = () => useStore.getState().select(null);
-  const acres = rec.acres ?? rec.lotArea / 43560;
-  const psf = game?.econ.homes?.psf;
-  const avg = rec.homes && rec.avgHouseSf && psf ? psf * rec.avgHouseSf : 0;
-  const built = rec.eraYears ? `${rec.eraYears[0]}–${rec.eraYears[1]}` : rec.yearBuilt > 0 ? String(rec.yearBuilt) : "—";
-  const kind = rec.kind === "neighbourhood" ? "subdivision" : rec.kind === "rural" ? "rural home" : rec.kind === "civic" ? "church and school" : rec.kind ?? "land";
-  const rows: [string, string][] = [
-    ...(rec.homes ? [["Homes", rec.homes.toLocaleString()] as [string, string]] : []),
-    ...(avg ? [["Avg home appraisal", usd(avg)] as [string, string]] : []),
-    ["Built", built],
-    ["Land", `${acres >= 20 ? acres.toFixed(0) : acres.toFixed(1)} ac`],
-  ];
-  return (
-    <Drawer width="std" title={rec.address || rec.bbl} meta={`${kind} · not for sale`} onClose={close} onGoto={() => useStore.getState().focus(rec.bbl)}>
-      <table className="nx-table"><tbody>
-        {rows.map(([k, v]) => <tr key={k}><td>{k}</td><td className="mono" style={{ textAlign: "right" }}>{v}</td></tr>)}
-      </tbody></table>
-    </Drawer>
-  );
 }
 
 function FileFor({ bbl }: { bbl: string }) {
@@ -149,11 +112,8 @@ function FileFor({ bbl }: { bbl: string }) {
       {active === "leasing" && h && <RentRollTab game={game} parcels={parcels} bbl={bbl} h={h} />}
       {active === "money" && h && <MoneyTab game={game} parcels={parcels} bbl={bbl} h={h} />}
       {active === "build" && <BuildTab game={game} parcels={parcels} bbl={bbl} />}
-      {/* A PLAT'S LOT: the builders' bids, their offers, and listing the plat to them. The classic
-          card lives on the summary tab, which this file does not host, so the new UI had no way to
-          list lots at all (tools/playtest.mjs, 2026-10-22). */}
       {active === "deal" && !h && <NegotiationPanel game={game} parcels={parcels} bbl={bbl} />}
-      {active === "deal" && h && <div className="nx-hosted">{rec.homeLot && <HomesCard bbl={bbl} />}<ParcelPanel embedded tab="deal" /></div>}
+      {active === "deal" && h && <div className="nx-hosted"><ParcelPanel embedded tab="deal" /></div>}
       {active === "history" && (
         <table className="nx-table">
           <thead><tr><th>When</th><th>Event</th><th>Detail</th></tr></thead>
@@ -230,7 +190,6 @@ function Overview({ game, parcels, bbl, h }: { game: GameState; parcels: ParcelT
     <div className="nx-overview">
       <div className="nx-strip">{strip}</div>
       <div className="nx-cols">
-        {parcels[bbl]?.tract && <TractBox game={game} parcels={parcels} bbl={bbl} />}
         {built && (
           <div className="nx-box">
             <div className="nx-box-head">Rent</div>
@@ -291,51 +250,13 @@ function Overview({ game, parcels, bbl, h }: { game: GameState; parcels: ParcelT
   );
 }
 
-/**
- * THE TRACT, IN NUMBERS (region). Where it stands — farm, at the board,
- * entitled, streets going in — and what each next step costs and returns, from
- * the engine's own quotes (landdev.ts entitleQuote / platQuote, homes.ts
- * tractLotQuote) on the plat the desk draws by default (platdesign.ts tractYield), as the
- * classic land card reads them.
- */
-function TractBox({ game, parcels, bbl }: { game: GameState; parcels: ParcelTable; bbl: string }) {
-  const rec = parcels[bbl]!;
-  const tr = rec.tract!;
-  const app = game.entitlementApps?.[bbl], rz = game.rezoned?.[bbl], plat = game.plats?.[bbl];
-  const { n: nLots, lotSf } = plannedLots(game, parcels, bbl);
-  const lots = plat ? plat.lots : tractYield(rec, lotSf).lots;
-  const eq = !app && !rz && game.holdings[bbl] ? entitleQuote(game, parcels, bbl, lotSf, nLots) : null;
-  const pq = rz && !plat ? platQuote(game, lots.map(({ a, f, d }) => ({ a, f, d }))) : null;
-  const t = !plat && nLots >= 4 ? tractLotQuote(game, parcels, bbl, lotSf, nLots) : null;
-  const stage = plat ? (plat.done ? "Lots" : "Streets") : app ? "Board" : rz ? "Entitled" : "Farm";
-  const rows: [string, React.ReactNode][] = [
-    ["Stage", <span key="s" className={"nx-stage nx-stage-" + stage.toLowerCase()}>{stage}</span>],
-    ["Acres", <span key="a" className="nx-fig">{(rec.lotArea / 43_560).toFixed(1)}</span>],
-    ["Edge", <span key="e" className="nx-fig">{(tr.edgeM / 1000).toFixed(1)} km</span>],
-    ["Lots", <span key="l" className="nx-fig">{nLots >= 4 ? `${nLots} × ${lotSf.toLocaleString()} sf` : "none fit"}</span>],
-  ];
-  if (eq) rows.push(["Rezone cost", <span key="rc" className="nx-fig">{usd(eq.cost)}</span>], ["Board", <span key="bm" className="nx-fig">{eq.months} mo · {Math.round(eq.odds * 100)}%</span>]);
-  if (app) rows.push(["Board", <span key="bd" className="nx-fig">{monthLabel(app.decideM)} · {Math.round(app.odds * 100)}%</span>]);
-  if (pq) rows.push(["Streets", <span key="pc" className="nx-fig">{usd(pq.cost)} · {usd(pq.perLot)}/lot</span>], ["Built in", <span key="pm" className="nx-fig">{pq.months} mo</span>]);
-  if (plat && !plat.done) rows.push(["Streets done", <span key="pd" className="nx-fig">{monthLabel(plat.doneM)}</span>]);
-  if (t) rows.push(["House", <span key="h" className="nx-fig">{usd(t.quote.price)}</span>], ["Lot residual", <span key="r" className="nx-fig">{usd(t.quote.residual)}</span>], ["Sell-out", <span key="so" className="nx-fig">{t.pace.toFixed(1)}/mo · ×{t.disc.toFixed(2)}</span>], ["Lot value", <span key="lv" className="nx-fig">{usd(t.lotValue)}</span>]);
-  return (
-    <div className="nx-box">
-      <div className="nx-box-head">Tract</div>
-      <KV rows={rows} />
-    </div>
-  );
-}
-
 function BuildTab({ game, parcels, bbl }: { game: GameState; parcels: ParcelTable; bbl: string }) {
   const rec = resolveRec(parcels, game, bbl);
   const h = game.holdings[bbl];
   // a vacant lot you own, not yet building: the simple Build desk (its commit is the footer's)
-  if (h && !game.developments[bbl] && rec?.class === "land" && !rec.tract && !rec.ag && rec.zoneDist !== "AG" && !h.groundLeased && !game.groundLeases?.[bbl]) {
+  if (h && !game.developments[bbl] && rec?.class === "land" && !h.groundLeased && !game.groundLeases?.[bbl]) {
     return <div className="nx-hosted"><BuildDesk bbl={bbl} /></div>;
   }
-  // a farm tract: the land desk (its commit is the footer's too)
-  if (h && rec?.tract && rec.ag) return <div className="nx-hosted"><PlatDesk bbl={bbl} /></div>;
   return (
     <div className="nx-hosted">
       <ParcelPanel embedded tab="build" />
@@ -347,7 +268,6 @@ function FileFooter({ game, parcels, bbl, h, tab, setTab }: {
   game: GameState; parcels: ParcelTable; bbl: string; h?: Holding; tab: FileTab; setTab: (t: FileTab) => void;
 }) {
   const st = useStore.getState();
-  usePlatDrafts();
   const rec = resolveRec(parcels, game, bbl);
   const [amt, setAmt] = useState<number | null>(null);
   const [refiOpen, setRefiOpen] = useState(false);
@@ -372,16 +292,6 @@ function FileFooter({ game, parcels, bbl, h, tab, setTab }: {
       );
     }
     if (h.loan) verbs.push({ label: "Refinance", run: () => setRefiOpen(true) });
-    // A FARM TRACT (region): rezone it, then build the streets (landdev.ts via the store)
-    const tr = parcels[bbl]?.tract;
-    if (tr) {
-      // THE DESK'S PLAT, filed or built as the desk shows it (platScheme)
-      const ps = platScheme(game, parcels, bbl);
-      const verb = platVerb(ps);
-      const step: Verb[] = verb ? [{ label: verb, primary: true, disabled: ps.why ?? undefined, run: () => platCommit(ps, bbl, st) }] : [];
-      const out: Verb[] = [{ label: "List", run: () => { st.listSale(bbl, n(value), "quiet"); setAmt(null); } }, ...verbs, ...step];
-      return <ActionFooter input={amount(value)} verbs={out} inputAt={0} />;
-    }
     if (rec.class === "land" || !rec.bldgArea) {
       if (game.developments[bbl]) return <ActionFooter verbs={[{ label: "Job file", run: () => setTab("build") }]} />;
       // the sweep is dozens of pro formas: run it only once the Build tab is asked for

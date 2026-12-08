@@ -106,12 +106,12 @@ for (const seed of SEEDS) {
     const last = snaps.at(-1).bi[i];
     console.log(`  ${IDS[i].padEnd(13)} ` + snaps.map((s) => `| ${pc(s.bi[i].margin, 1).padStart(13)}  `).join("") + `| ${pc(last.marginBEA, 1).padStart(6)}  | ${pc(last.oilBill, 1)}`);
   }
-  console.log(`\n  CONSTRUCTION BOUGHT, a month ($k): pipeline / houses / repairs: commercial, flats, owners / public works`);
+  console.log(`\n  CONSTRUCTION BOUGHT, a month ($k): pipeline / repairs: commercial, flats, owners / public works`);
   for (const s of snaps) {
     const c = s.l.con, k = (v) => (v / 1e3).toFixed(0);
-    const tot = c.pipeline + c.homes + c.repairCommercial + c.repairFlats + c.repairOwners + c.publicWorks;
+    const tot = c.pipeline + c.repairCommercial + c.repairFlats + c.repairOwners + c.publicWorks;
     const r = s.bi[IDS.indexOf("construction")];
-    console.log(`  yr ${String(s.yr).padStart(2)}  ${k(c.pipeline)} / ${k(c.homes)} / ${k(c.repairCommercial)}, ${k(c.repairFlats)}, ${k(c.repairOwners)} / ${k(c.publicWorks)}  = ${k(tot)}   repairs ${pc((c.repairCommercial + c.repairFlats + c.repairOwners) / Math.max(1, tot))}  exported ${pc(r.exportShare)}  heads ${f0(r.heads)} implied ${f0(r.impliedHeads)}  margin ${pc(r.margin, 1)} (BEA ${pc(r.marginBEA, 1)})`);
+    console.log(`  yr ${String(s.yr).padStart(2)}  ${k(c.pipeline)} / ${k(c.repairCommercial)}, ${k(c.repairFlats)}, ${k(c.repairOwners)} / ${k(c.publicWorks)}  = ${k(tot)}   repairs ${pc((c.repairCommercial + c.repairFlats + c.repairOwners) / Math.max(1, tot))}  exported ${pc(r.exportShare)}  heads ${f0(r.heads)} implied ${f0(r.impliedHeads)}  margin ${pc(r.margin, 1)} (BEA ${pc(r.marginBEA, 1)})`);
   }
 }
 

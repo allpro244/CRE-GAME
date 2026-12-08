@@ -3,7 +3,7 @@
 // page until it is playing. Catches a start that hangs in the browser but
 // not in Node (the town is cut in a Web Worker there).
 //
-//   node tools/start-probe.mjs http://localhost:8780/broadway-and-wall.html [--city "Region (6 km)"] [--limit 60]
+//   node tools/start-probe.mjs http://localhost:8780/broadway-and-wall.html [--city "Somewhere else"] [--limit 60]
 import { spawn } from "node:child_process";
 import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";

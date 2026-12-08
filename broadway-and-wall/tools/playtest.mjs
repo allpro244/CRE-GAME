@@ -8,23 +8,24 @@
 //
 //   pnpm playtest                       # build a fresh one-file playable from src, then play it
 //   node tools/playtest.mjs --playable  # the committed playable/ instead of a fresh build
-//   node tools/playtest.mjs --only land,island   # some flows
+//   node tools/playtest.mjs --only pages,island  # some flows
 //   node tools/playtest.mjs --url http://127.0.0.1:8780/broadway-and-wall.html   # a server you run
 //
-// Flows: start (region start < 10 s), land (buy a farm, plat it through the
-// desk, sell the lots; net worth honest every month), picker (the Build desk's
-// product picker on a commercial lot), pages (every place and building-file
-// tab), island (Pay ask on a building, take a counter if one comes, run a year).
+// Flows: start (a town starts in < 10 s), picker (the Build desk's product
+// picker on a commercial lot), pages (every place and building-file tab),
+// island (Pay ask on a building, take a counter if one comes, run a year).
+// (The land flow — a farm bought, platted and sold as lots — went with the
+// region map, removed from the game 2026-12-08.)
 //
 // Every month it plays, the money is checked: the ledger balances (conserve's
 // identity: Δcash == books + Δline + Δdeposits), nothing is NaN, and net worth
-// does not jump by more than a tenth of the lots' builder bids with no cash in.
+// does not jump with no cash in.
 // A click that takes over 5 s to paint fails; a hung page reports its stack.
 //
 // The browser uses the machine's GPU: under software GL (--swiftshader, for a
 // box without one) the 3D map makes every frame take seconds and the timings
 // mean nothing. Developer tools: --profile-steps profiles the slow steps,
-// --eval FILE runs a script in the page after the region starts (--profile FILE
+// --eval FILE runs a script in the page after the town starts (--profile FILE
 // then profiles a second one). --budget S (300) skips flows once over time.
 //
 // Exit 0 when every flow passes, 1 when any assertion fails, 2 when the bot
@@ -43,12 +44,11 @@ const OUT = join(APP, "shots", "playtest");
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; };
 const has = (n) => argv.includes("--" + n);
-const ALL = ["start", "land", "picker", "pages", "island"];
+const ALL = ["start", "picker", "pages", "island"];
 const ONLY = (flag("only", "") || ALL.join(",")).split(",").filter(Boolean);
 const SEED = Number(flag("seed", 7));
-// the land loop needs the streets' equity: a plat runs $1-5M of horizontal, and the economy is dealt
-// fresh every game, so the region opens with $10M (the setup page's Custom cash) rather than $2.5M
-const REGION_CASH_M = Number(flag("cash", 10));
+// the picker buys a large lot, so the town opens with $10M (the setup page's Custom cash) rather than $2.5M
+const CASH_M = Number(flag("cash", 10));
 const W = 1600, H = 1000;
 const BUDGET_S = Number(flag("budget", 300));
 const T0 = Date.now();
@@ -265,8 +265,7 @@ function report() {
 
 // ---------------------------------------------------------------- the game
 const st = (expr) => js(`const s = window.__store.getState(), g = s.game; return (${expr});`);
-// `maps=all`: the region map is no longer playable (owner, 2026-11-27; state/city.ts), so the region and land flows here no longer run — use `--only island`
-async function load(q = "?ui=next&maps=all") {
+async function load(q = "?ui=next") {
   pageErrors = [];
   await send("Page.navigate", { url: url + q });
   for (let i = 0; i < 120; i++) {
@@ -354,18 +353,19 @@ async function profiled(label, fn) {
 const stepProfile = (label, fn) => (has("profile-steps") ? profiled(label, fn) : fn());
 
 // ---------------------------------------------------------------- flows
-let regionUp = false;
+const TOWN = "Somewhere else";
+let townUp = false;
 await flow("start", async () => {
-  const ms = await newGame("Region (6 km)", SEED, REGION_CASH_M);
-  regionUp = true;
-  note(`region started in ${(ms / 1000).toFixed(1)} s · ${await st(`Object.keys(s.parcels).length`)} lots`);
-  check(ms < 10000, "region start under 10 s", `${(ms / 1000).toFixed(1)} s`);
+  const ms = await newGame(TOWN, SEED, CASH_M);
+  townUp = true;
+  note(`town started in ${(ms / 1000).toFixed(1)} s · ${await st(`Object.keys(s.parcels).length`)} lots`);
+  check(ms < 10000, "town start under 10 s", `${(ms / 1000).toFixed(1)} s`);
   await screen("playing");
   const hud = await js(`return __pt.norm(document.querySelector(".nx-hud, .topbar, header")?.innerText ?? "").slice(0, 400);`);
   check(/\bNW\b|Net worth/i.test(hud ?? ""), "HUD shows net worth", hud);
 });
 
-// ------------------------------------------------ land: a farm to lots, through the desk
+// ------------------------------------------------ helpers: clicks, the file, the money
 /** A real mouse click at a page point. */
 // A SCREEN THAT TAKES SECONDS TO ANSWER A CLICK IS BROKEN for a player, if not for a test.
 const SLOW_MS = 5000;
@@ -374,7 +374,7 @@ function timed(what, ms) {
   else if (ms > 1500) note(`slow: "${what}" took ${(ms / 1000).toFixed(1)} s`);
 }
 const FRAME = "await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));";
-async function mouseClick(x, y, what = "a click on the plat") {
+async function mouseClick(x, y, what = "a click on the map") {
   const t = Date.now();
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
     await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mouseMoved" ? 0 : 1, clickCount: 1 }, 90000);
@@ -408,17 +408,11 @@ const LEDGER = `
   const nums = [g.cash, g.nwHistory?.at(-1), flows, g.loc?.balance ?? 0, dep, sunk, debt];`;
 // The tape's net worth is struck at month end; after a deal mid-month it is stale against live cash.
 // `live` reads the HUD's own NW readout instead (the same netWorth, to its three figures).
-const snap = (live = false, parent = null) => js(`const s = window.__store.getState(), g = s.game; ${LEDGER}
+const snap = (live = false) => js(`const s = window.__store.getState(), g = s.game; ${LEDGER}
   const hud = __pt.norm([...document.querySelectorAll(".nx-ro")].find((e) => /^NW/i.test(__pt.norm(e.querySelector(".nx-ro-label")?.textContent)))?.querySelector(".nx-fig")?.textContent);
   const m = /^([−-])?\\$?([\\d.,]+)([KMB])?/.exec(hud.replace(/\\u2060/g, ""));
   const hudNw = m ? (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, "")) * ({ K: 1e3, M: 1e6, B: 1e9 }[m[3]] ?? 1) : null;
-  return { m: g.month, cash: g.cash + (g.fund?.cash ?? 0), nw: ${live} && hudNw !== null ? hudNw : g.nwHistory?.at(-1) ?? null, flows, sunk, debt, platDone: !!g.plats?.[${S(parent)}]?.done, loc: g.loc?.balance ?? 0, dep, finite: nums.every(Number.isFinite), hud };`);
-/** The lots' builder bids on this plat, in dollars: offers, contracts, else the desk's lot-sales line. */
-const lotBids = (parent) => js(`const s = window.__store.getState(), g = s.game, P = s.parcels;
-  const mine = Object.values(P).filter((r) => r.homeLot && r.block === ${S(parent)} && g.holdings[r.bbl]);
-  const sf = mine.reduce((t, r) => t + r.lotArea, 0);
-  const o = g.homes?.offers?.[${S(parent)}], c = g.homes?.contracts?.[${S(parent)}];
-  return { lots: mine.length, bid: Math.max(o ? o.psf * sf : 0, c ? c.psf * sf : 0) };`);
+  return { m: g.month, cash: g.cash + (g.fund?.cash ?? 0), nw: ${live} && hudNw !== null ? hudNw : g.nwHistory?.at(-1) ?? null, flows, sunk, debt, loc: g.loc?.balance ?? 0, dep, finite: nums.every(Number.isFinite), hud };`);
 
 /** One month on, and the money checked: the ledger balances, net worth moves with cash and an honest value change. */
 async function monthChecked(ctx) {
@@ -426,221 +420,26 @@ async function monthChecked(ctx) {
   const t0 = Date.now();
   await advance(1);
   ctx.advMs = (ctx.advMs ?? 0) + (Date.now() - t0); ctx.months = (ctx.months ?? 0) + 1;
-  const b = await snap(false, ctx.parent);
+  const b = await snap(false);
   ctx.last = b;
   if (ctx.months % 6 === 0) log(`   month ${b.m} · ${((ctx.advMs) / ctx.months / 1000).toFixed(2)} s a month · NW ${(b.nw / 1e6).toFixed(2)}M · cash ${(b.cash / 1e6).toFixed(2)}M`);
   const dCash = b.cash - a.cash, dNw = b.nw - a.nw;
   const resid = dCash - (b.flows - a.flows) - (b.loc - a.loc) - (b.dep - a.dep);
   check(b.finite, `month ${b.m}: cash, net worth and books are finite`, JSON.stringify(b));
   check(Math.abs(resid) < 5, `month ${b.m}: the ledger balances (Δcash == books + Δline + Δdeposits)`, `residual ${resid.toFixed(0)} · Δcash ${dCash.toFixed(0)}`);
-  const bids = ctx.parent ? (await lotBids(ctx.parent)).bid : 0;
-  const ref = Math.max(bids || 0, Number.isFinite(ctx.lotSales) ? ctx.lotSales : 0);
   // THE HONEST CHANGE: cash, less what is owed, plus what was paid for property and works (carried at
-  // cost). What is left is a re-mark: a building's month, a plat finishing — or a pump.
+  // cost). What is left is a re-mark: a building's month — or a pump.
   const nonCash = dNw - (dCash - (b.debt - a.debt)) - (b.sunk - a.sunk);
-  // the works the plat sank into the ground (carried at cost until the lots stand)
-  if (!b.platDone) ctx.works = (ctx.works ?? 0) + Math.max(0, b.sunk - a.sunk);
-  // THE MONTH A PLAT FINISHES the lots take their appraised marks in place of the works at cost: a real
-  // gain or loss, which may differ from the desk's estimate at filing (the market moves in the years the
-  // board and the streets take). It is allowed now and tested against the builders' own bids the first
-  // month they bid: the lots may not be marked above what the builders will pay for them, less the
-  // land and the works they cost (with the same 10% slack).
-  const finishing = b.platDone && !a.platDone;
-  const allow = finishing ? Math.max(0, ctx.deskProfit ?? 0, nonCash) : 0;
-  if (finishing) ctx.finishGain = nonCash;
-  if (ctx.finishGain !== undefined && !finishing && bids > 0) {
-    const room = bids - (ctx.land ?? 0) - (ctx.works ?? 0) + 0.10 * bids;
-    check(ctx.finishGain <= Math.max(room, Math.max(0, ctx.deskProfit ?? 0)), `month ${b.m}: the plat's completion mark is within the builders' bids`,
-      `marked up ${(ctx.finishGain / 1e6).toFixed(2)}M at completion; builders bid ${(bids / 1e6).toFixed(2)}M against land ${((ctx.land ?? 0) / 1e6).toFixed(2)}M and works ${((ctx.works ?? 0) / 1e6).toFixed(2)}M`);
-    ctx.finishGain = undefined;
-  }
-  ctx.tape.push({ m: b.m, dNw: Math.round(dNw), dCash: Math.round(dCash), dDebt: Math.round(b.debt - a.debt), sunk: Math.round(b.sunk - a.sunk), nonCash: Math.round(nonCash), ref: Math.round(ref) });
-  // THE MONEY PUMP: net worth up by more than a tenth of what the builders bid for the lots, with no cash in
-  const cap = allow + Math.max(0.10 * ref, 50000, (ctx.nwShare ?? 0) * Math.abs(b.nw));
-  check(!(nonCash > cap), `month ${b.m}: net worth does not jump without cash (≤ 10% of the lots' builder bids)`,
-    `ΔNW ${(dNw / 1e6).toFixed(2)}M · Δcash ${(dCash / 1e6).toFixed(2)}M · Δdebt ${((b.debt - a.debt) / 1e6).toFixed(2)}M · into property ${((b.sunk - a.sunk) / 1e6).toFixed(2)}M · re-mark ${(nonCash / 1e6).toFixed(2)}M against bids ${(ref / 1e6).toFixed(2)}M${allow ? ` and the desk's profit ${(allow / 1e6).toFixed(2)}M` : ""}`);
+  ctx.tape.push({ m: b.m, dNw: Math.round(dNw), dCash: Math.round(dCash), dDebt: Math.round(b.debt - a.debt), sunk: Math.round(b.sunk - a.sunk), nonCash: Math.round(nonCash) });
+  // THE MONEY PUMP: net worth up with no cash in, past the month's ordinary re-mark
+  const cap = Math.max(50000, (ctx.nwShare ?? 0) * Math.abs(b.nw));
+  check(!(nonCash > cap), `month ${b.m}: net worth does not jump without cash`,
+    `ΔNW ${(dNw / 1e6).toFixed(2)}M · Δcash ${(dCash / 1e6).toFixed(2)}M · Δdebt ${((b.debt - a.debt) / 1e6).toFixed(2)}M · into property ${((b.sunk - a.sunk) / 1e6).toFixed(2)}M · re-mark ${(nonCash / 1e6).toFixed(2)}M`);
   const bad = await js(`return __pt.bad(document.querySelector(".nx-hud"));`);
   check(!bad.length, `month ${b.m}: no NaN in the HUD`, bad.join(" ‖ "));
   if (pageErrors.length) { check(false, `month ${b.m}: no page exceptions`, pageErrors.join(" ‖ ")); pageErrors = []; }
   return b;
 }
-
-await flow("land", async () => {
-  if (!regionUp) { await newGame("Region (6 km)", SEED, REGION_CASH_M); regionUp = true; }
-  // NEAR-TOWN TRACTS THAT ARE MOSTLY DRY LAND, nearest first; the file's Overview says whether a plat pencils
-  const cands = await st(`Object.entries(s.parcels).filter(([b, r]) => r.ag && r.tract && !g.holdings[b] && (r.buildableSf ?? r.lotArea) / r.lotArea > 0.6)
-    .sort((a, b) => a[1].tract.edgeM - b[1].tract.edgeM).slice(0, 25)
-    .sort((a, b) => (b[1].buildableSf ?? b[1].lotArea) - (a[1].buildableSf ?? a[1].lotArea)).map(([b]) => b)`);   // plan 17's suburbs take the nearest farms' edges: the 25 nearest, biggest first
-  check(cands.length > 0, "the region has dry farm tracts by town");
-  let bbl = null;
-  let tries = 0;
-  for (const b of cands) {
-    tries++;
-    // The first owner is rung from the file's Approach button. After a no, the rest are screened by
-    // the same store action (seconds instead of a file opened per farm) and only a yes is opened.
-    if (tries > 1) {
-      await js(`window.__store.getState().approach(${S(b)}); return true;`);
-      const ap = await st(`g.approaches[${S(b)}] ?? null`);
-      if (!ap || ap.refused || ap.ask === undefined) { note(`${b}: ${!ap || ap.refused ? "the owner would not talk" : "the owner wants a blind bid"}`); continue; }
-    }
-    // the map click (a WebGL canvas) is the store's select; everything after is the file's own buttons
-    await js(`window.__store.getState().select(${S(b)}); return true;`);
-    await sleep(700);
-    const ov = await js(`const d = ${fileDrawer}; return d ? __pt.norm(d.innerText) : "";`);
-    const lots = Number(/Lots\s+(\d+)\s*×/.exec(ov)?.[1] ?? 0), resid = /Lot residual\s+\$?([\d.]+)K/.exec(ov);
-    // a 3-acre neighbourhood park (platdesign.ts) takes about seventeen 7,500-sf lots' land: the
-    // flow puts one down, so it wants a tract with room for the park and a plat around it
-    if (lots < 40 || !resid) { note(`${b}: passed over (${lots} lots, residual ${resid?.[1] ?? "none"})`); continue; }
-    await screen("tract-file");
-    const since = Date.now();
-    if (tries === 1) {
-      await tap(`/^Approach$/`, fileDrawer);
-      await sleep(400);
-    }
-    const ap = await st(`g.approaches[${S(b)}] ?? null`);
-    if (!ap || ap.refused) { note(`${b}: the owner would not talk${ap ? "" : " (" + (await errToast(since)) + ")"}`); continue; }
-    if (ap.ask === undefined) { note(`${b}: the owner wants a blind bid`); continue; }
-    // THE NEGOTIATION PANEL (ui/next/Negotiation.tsx): the file is on Deal with their ask on the
-    // ladder; "Buy at" puts the dial on it and the footer turns to the financing
-    await screen("owner-ask");
-    await tap(`/^Buy at /`, fileDrawer);
-    await sleep(300);
-    // all cash: the A&D lender will want the first lien when the streets go in (platdesign.ts)
-    await pickPreset("cash");
-    await screen("commit");
-    const bought = await tap(`/^Buy at /`, fileDrawer);
-    await pickPreset("cheapest");
-    await sleep(600);
-    if (!bought || !(await st(`!!g.holdings[${S(b)}]`))) { note(`${b}: could not close (${bought ? await errToast(since) : "Buy button disabled or missing"})`); continue; }
-    note(`bought ${b} at the owner's ask ${(ap.ask / 1e3).toFixed(0)}K (${lots} lots on its default plat)`);
-    // the file's Build tab opens the land desk, and the desk must agree with the Overview that a plat fits
-    await tap(`/^Build$/`, fileDrawer);
-    await sleep(1200);
-    const nd = await js(`const d = document.querySelector(".land-desk"); return d ? (/no plat fits/.test(d.textContent) ? __pt.norm(d.textContent).slice(0, 160) : "") : null;`);
-    if (nd === null) { await screen("no-desk"); check(false, "the Build tab opens the land development desk"); return; }
-    if (nd) { await screen("not-developable"); check(false, "the land desk agrees with the file's Overview that a plat fits", `Overview: ${lots} lots × 7,500 sf; desk: ${nd}`); continue; }
-    bbl = b; break;
-  }
-  if (!check(!!bbl, "bought a plattable farm tract through the file")) return;
-  const ctx = { tape: [], parent: null, lotSales: 0, land: await st(`g.holdings[${S(bbl)}]?.costBasis ?? 0`) };
-  await sleep(400);
-  ctx.last = await snap(true);
-
-  // THE LAND DEVELOPMENT DESK, open on the file's Build tab
-  const desk = `document.querySelector(".land-desk")`;
-  await screen("desk", ".land-desk");
-  // a park: a toggle on the desk; the geometry sets it down where it serves most lots
-  await tap(`/^Park/`, desk); await sleep(500);
-  const park = await js(`const b = [...${desk}.querySelectorAll("button")].find((x) => /^Park/.test(__pt.norm(x.textContent))); return { on: b?.getAttribute("aria-pressed") === "true", land: ${desk}.querySelectorAll(".plat-park").length };`);
-  await screen("park", ".land-desk");
-  check(park.on && park.land > 0, "the park went down on the plat", JSON.stringify(park));
-  // the A&D loan, all the desk offers
-  await tap(`/^A&D loan$/`, desk); await sleep(200);
-  await js(`${desk}.querySelector("details")?.setAttribute("open", ""); return true;`); await sleep(150);
-  const strip = await js(`const o = {}; for (const r of ${desk}.querySelectorAll(".bd-kv tr")) o[__pt.norm(r.cells[0].textContent)] = __pt.norm(r.cells[1].textContent); return o;`);
-  const M = (t) => { const m = /(−|-)?\$?([\d.,]+)\s*([KMBkmb])?/.exec(t ?? ""); return m ? (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, "")) * ({ K: 1e3, M: 1e6, B: 1e9 }[m[3]?.toUpperCase()] ?? 1) : NaN; };
-  ctx.lotSales = M(strip["Lot sales"]);
-  ctx.deskProfit = M(await js(`return ${desk}.querySelector(".bd-big")?.textContent ?? "";`));
-  note(`desk P&L: ${Object.entries(strip).map(([k, v]) => k + " " + v).join(" · ")}`);
-  check(Object.keys(strip).length >= 6 && Object.values(strip).every((v) => v && !/NaN|undefined|Infinity/.test(v)), "the desk's P&L is all numbers", JSON.stringify(strip));
-  await screen("financing", ".land-desk");
-  let since = Date.now();
-  const filed = await tap(`/^Rezone/`, `${fileDrawer}?.querySelector(".nx-actions")`);
-  await sleep(500);
-  if (!check(!!filed && await st(`!!g.entitlementApps?.[${S(bbl)}]`), "filed the rezoning from the desk", (await errToast(since)) ?? "no application on the books")) { await screen("not-filed"); return; }
-  await screen("filed");
-
-  // BEFORE THE BOARD: month by month, the money checked every month
-  let rz = null, refusals = 0;
-  for (let i = 0; i < 60 && !rz; i++) {
-    if (i === 2) await stepProfile("a month before the board", () => monthChecked(ctx)); else
-    await monthChecked(ctx);
-    rz = await st(`g.rezoned?.[${S(bbl)}] ?? null`);
-    const app = await st(`g.entitlementApps?.[${S(bbl)}] ?? null`);
-    if (!rz && !app) {
-      const refusedM = await st(`g.rezoneRefusedM?.[${S(bbl)}]`);
-      if (refusedM === undefined) { check(false, "the board decided (granted or refused)"); break; }
-      if (i === 0 || ctx.lastRefusal !== refusedM) { refusals++; ctx.lastRefusal = refusedM; note(`refused at month ${refusedM}; waiting out the bar`); await screen("refused"); }
-      // the desk refuses a refile inside the bar; try it once the bar is out
-      const m = await st(`g.month`);
-      if (m - refusedM >= 12) {
-        since = Date.now();
-        await tap(`/^Rezone/`, `${fileDrawer}?.querySelector(".nx-actions")`); await sleep(400);
-        check(await st(`!!g.entitlementApps?.[${S(bbl)}]`), "refiled once the refile bar was out", await errToast(since));
-        await screen("refiled");
-      }
-    }
-  }
-  if (!check(!!rz, "the rezoning was granted within five years", `${refusals} refusal(s)`)) return;
-  note(`rezoned ${rz.zone}${rz.lots ? ` · ${rz.lots} lots` : ""} after ${ctx.months} months, ${refusals} refusal(s)`);
-  await screen("rezoned", ".land-desk");
-
-  // THE STREETS
-  since = Date.now();
-  const built = await tap(`/^Build streets/`, `${fileDrawer}?.querySelector(".nx-actions")`);
-  await sleep(500);
-  const plat = await st(`g.plats?.[${S(bbl)}] ?? null`);
-  if (!check(!!built && !!plat, "started the streets from the desk", (await errToast(since)) ?? (built ? "no plat on the books" : "Build streets missing or disabled: " + await js(`return __pt.norm(${fileDrawer}?.querySelector(".nx-actions")?.innerText ?? "");`)))) { await screen("streets-refused", ".land-desk"); return; }
-  await screen("streets", ".land-desk");
-  ctx.parent = bbl;
-  for (let i = 0; i < 36; i++) {
-    await monthChecked(ctx);
-    if (await st(`!!g.plats?.[${S(bbl)}]?.done`)) break;
-  }
-  check(await st(`!!g.plats?.[${S(bbl)}]?.done`), "the streets finished within three years");
-  const lb = await lotBids(bbl);
-  note(`platted after ${ctx.months} months: ${lb.lots} lots are deeds`);
-  check(lb.lots > 0, "the plat's lots are deeds on the books");
-
-  // A LOT'S FILE: the lots desk (the builders' bids, their offers, listing the plat) on its Sell tab
-  const lot = await st(`Object.values(s.parcels).find((r) => r.homeLot && r.block === ${S(bbl)} && g.holdings[r.bbl])?.bbl`);
-  await js(`window.__store.getState().select(${S(lot)}); return true;`); await sleep(700);
-  await tap(`/^Sell$/`, fileDrawer); await sleep(500);
-  await screen("lot-file-sell");
-  const lotsDesk = await js(`return /Bid · whole plat/.test(__pt.norm(${fileDrawer}?.innerText));`);
-  check(lotsDesk, "a lot's file shows the lots desk (the builders' bids, offers, List) on its Sell tab");
-  await js(`window.__store.getState().select(null); return true;`);
-
-  // SELL: a builder's offer from Holdings › Land, else list the plat whole from a lot's card
-  let sold = false, listTried = !lotsDesk;
-  for (let i = 0; i < 8 && !sold; i++) {
-    await js(`return __pt.click(/Holdings$/, document.querySelector(".nx-rail"));`); await sleep(400);
-    await tap(`/^Land$/`, drawer("Holdings")); await sleep(500);
-    if (i === 0) await screen("holdings-land");
-    since = Date.now();
-    if (await tap(`/^Take$/`, drawer("Holdings"))) {
-      await sleep(300);
-      await tap(`/^(Sure|Confirm|Take)/`, drawer("Holdings"));
-      await sleep(400);
-      sold = await st(`!!g.homes?.contracts?.[${S(bbl)}] || (g.homes?.pl?.[${S(bbl)}]?.lotsSold ?? 0) > 0`);
-      note(sold ? "took a builder's offer from Holdings › Land" : `Take did nothing (${await errToast(since)})`);
-      await screen("took-offer");
-    } else if (i >= 2 && !listTried) {
-      listTried = true;
-      // no offer yet: list the plat whole, from a lot's own file
-      await js(`window.__store.getState().select(${S(lot)}); return true;`); await sleep(700);
-      await tap(`/^Sell$/`, fileDrawer); await sleep(500);
-      const listed = await tap(`/^List whole/`, fileDrawer);
-      await sleep(300);
-      await screen("listed");
-      if (listed) note(`no offer after ${i} months: listed the plat whole (${listed})`);
-      check(!!listed && await st(`!!g.homes?.listings?.[${S(bbl)}]`), "listed the plat to the builders from a lot's file", listed ? await errToast(since) : "no List whole button (no bid today?)");
-      await js(`window.__store.getState().select(null); return true;`);
-      sold = !!listed;
-    }
-    if (!sold) await monthChecked(ctx);
-  }
-  check(sold, "sold or listed the lots within eight months of the plat");
-  // and the months after: cash should come in as the lots close
-  const cash0 = ctx.last.cash, sold0 = await st(`g.homes?.pl?.[${S(bbl)}]?.lotsSold ?? 0`);
-  for (let i = 0; i < 6; i++) await monthChecked(ctx);
-  const sold1 = await st(`g.homes?.pl?.[${S(bbl)}]?.lotsSold ?? 0`);
-  note(`lots sold: ${sold0} → ${sold1}; cash ${(cash0 / 1e6).toFixed(2)}M → ${(ctx.last.cash / 1e6).toFixed(2)}M`);
-  await screen("after-sales");
-  const worst = [...ctx.tape].sort((a, b) => b.nonCash - a.nonCash)[0];
-  note(`${ctx.months} months checked, ${(ctx.advMs / ctx.months / 1000).toFixed(2)} s a month; largest non-cash NW move ${(worst.nonCash / 1e6).toFixed(2)}M at month ${worst.m}`);
-  writeFileSync(join(OUT, "land-tape.txt"), JSON.stringify(ctx.tape));
-});
 
 // ------------------------------------------------ the building file and the places
 /** Every tab of the open building file, each checked. */
@@ -675,12 +474,12 @@ async function places() {
 }
 
 await flow("picker", async () => {
-  if (!regionUp) { await newGame("Region (6 km)", SEED, REGION_CASH_M); regionUp = true; }
+  if (!townUp) { await newGame(TOWN, SEED, CASH_M); townUp = true; }
   // THE HIGHEST-DEMAND LARGE VACANT COMMERCIAL LOT the player can buy: large enough for the smallest
-  // product (a pad, 0.4 ac; products.ts); the region's commercial dirt runs to about half an acre
-  const lots = await st(`Object.values(s.parcels).filter((r) => r.class === "land" && !r.ag && /^C-/.test(r.zoneDist) && r.lotArea >= 17424 && !g.holdings[r.bbl])
+  // product (a pad, 0.4 ac; products.ts)
+  const lots = await st(`Object.values(s.parcels).filter((r) => r.class === "land" && /^C/.test(r.zoneDist ?? "") && r.lotArea >= 17424 && !g.holdings[r.bbl])
     .map((r) => ({ b: r.bbl, d: r.demandScore + (g.blockD?.[r.block] ?? 0), ac: r.lotArea / 43560 })).sort((a, b) => b.d - a.d).slice(0, 8)`);
-  check(lots.length > 0, "the region has vacant commercial lots big enough for a product (0.4 ac, a pad)");
+  check(lots.length > 0, "the town has vacant commercial lots big enough for a product (0.4 ac, a pad)");
   let bbl = null;
   for (const l of lots) {
     await js(`window.__store.getState().approach(${S(l.b)}); return true;`);
@@ -721,13 +520,10 @@ await flow("picker", async () => {
 });
 
 await flow("pages", async () => {
-  if (!regionUp) { await newGame("Region (6 km)", SEED, REGION_CASH_M); regionUp = true; }
+  if (!townUp) { await newGame(TOWN, SEED, CASH_M); townUp = true; }
   const seen = await places();
   note(`${seen.length} screens: ${seen.join(", ")}`);
-  // Holdings › Land appears with the land game (places.ts hasLand): a tract, an application, a plat, lots
-  const landGame = await st(`!!(g.entitlementApps || g.plats || g.rezoned || g.homes?.offers || g.homes?.contracts) || Object.keys(g.holdings).some((b) => !!s.parcels[b]?.tract)`);
-  check(!landGame || seen.some((x) => /^Holdings › Land/.test(x)), "Holdings has a Land tab once the firm is in the land game");
-  // the building file on a deed you own (a lot, a tract, the picker's lot) and on one you do not
+  // the building file on a deed you own (the picker's lot) and on one you do not
   const mine = await st(`Object.keys(g.holdings)[0] ?? null`);
   if (mine) { await js(`window.__store.getState().select(${S(mine)}); return true;`); await sleep(600); note(`own deed ${mine}: ${(await fileTabs("own")).join(", ")}`); }
   const other = await st(`Object.values(s.parcels).find((r) => r.bldgArea > 20000 && !g.holdings[r.bbl])?.bbl ?? null`);
@@ -736,8 +532,8 @@ await flow("pages", async () => {
 });
 
 await flow("island", async () => {
-  regionUp = false;
-  const ms = await newGame("Somewhere else", SEED);
+  townUp = false;
+  const ms = await newGame(TOWN, SEED);
   note(`island started in ${(ms / 1000).toFixed(1)} s · ${await st(`Object.keys(s.parcels).length`)} lots`);
   await screen("playing");
   // BUY A BUILDING AT ASK: Market, Pay ask on the row, Confirm
@@ -782,7 +578,7 @@ await flow("island", async () => {
 });
 
 if (has("eval")) {
-  if (!regionUp) { await newGame("Region (6 km)", SEED, REGION_CASH_M); regionUp = true; }
+  if (!townUp) { await newGame(TOWN, SEED, CASH_M); townUp = true; }
   const { readFileSync } = await import("node:fs");
   console.log(JSON.stringify(await js(readFileSync(flag("eval"), "utf8"), 120000), null, 1));
   await shot("eval");

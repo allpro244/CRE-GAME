@@ -86,7 +86,7 @@
 .mt-you, .mt-you-h { width: 36px; text-align: center !important; }
 .mt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 
-.mt-key { font-size: var(--fs-xs, 11.5px); color: var(--ink-dim); margin: 6px 0 14px; line-height: 1.45; }
+.mt-key { font-size: var(--fs-xs, 11.5px); color: var(--ink-dim); margin: 6px 0 10px; line-height: 1.45; }
 
 /* the sales line */
 .mt-sales {
@@ -103,3 +103,28 @@
 }
 .mt-sales .mt-k { font-family: var(--font-ui, inherit); margin-right: 4px; }
 .mt-sales b { font-weight: 600; }
+
+/* M2: the clock, under the sales line (M3 puts Since you last looked beside it) */
+.mt-row { display: grid; grid-template-columns: 272px minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; margin-top: 10px; }
+.mt-clock { min-width: 0; }
+.mt-clock svg { display: block; margin-top: 6px; overflow: visible; }
+.mt-empty { color: var(--ink-dim); font-size: var(--fs-sm, 12.5px); margin-top: 8px; }
+.mt-axis { stroke: var(--ink-dim); stroke-width: 1; opacity: 0.5; }
+.mt-ax-t { fill: var(--ink-dim); font-size: 9.5px; font-family: var(--mono); }
+.mt-trail { fill: none; stroke-width: 1.6; opacity: 0.75; stroke-linejoin: round; }
+.mt-trail-start { opacity: 0.75; }
+.mt-swan-b { fill: var(--ink); stroke: var(--ink); stroke-width: 1.1; }
+.mt-swan-w { fill: var(--card); stroke: var(--ink); stroke-width: 1.1; }
+.mt-seized { fill: var(--card); stroke: var(--danger); stroke-width: 1.2; }
+.mt-clock-dot.on circle:last-child { stroke: var(--ink); stroke-width: 1.5; }
+.mt-clock-dot:hover circle:last-child { stroke: var(--ink); stroke-width: 1; }
+.mt-clock-cap { font-size: var(--fs-xs, 11.5px); white-space: nowrap; margin-top: 2px; }
+
+/* M3: since you last looked, and act on this */
+.mt-since, .mt-act { min-width: 0; }
+.mt-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.mt-list li { border-bottom: 1px solid var(--card-line); }
+.mt-link { all: unset; cursor: pointer; display: block; padding: 6px 0; font-size: var(--fs-sm, 12.5px); color: var(--ink); line-height: 1.35; }
+.mt-link:hover { color: var(--gold); }
+.mt-link:focus-visible { outline: 2px solid var(--focus, var(--gold)); outline-offset: 1px; }
+.mt-link b { font-weight: 600; }

@@ -1094,6 +1094,10 @@ html, body, #root { overflow-x: hidden; }
 .scroll-x { overflow-x: hidden; max-width: 100%; }
 .page-portfolio .tbl-book { margin-top: 8px; }
 .tbl-book td { vertical-align: top; }
+/* Seven buildings in 250 px (UI_IMPROVEMENTS_PLAN §5): the row's height was
+   the ⋯ menu (26 px) plus 8 px above and below; 4 px and a centred line give
+   35 px rows with every figure on one baseline. */
+.app .tbl-book tbody td { padding-top: 4px; padding-bottom: 4px; vertical-align: middle; }
 /* numeric columns were set edge to edge ("DEBT CF / MO"); the row's action
    buttons stay on one line rather than stacking Pay off under Delist */
 .tbl-book th + th, .tbl-book td + td { padding-left: 12px; }
@@ -2754,7 +2758,7 @@ html, body, #root { overflow-x: hidden; }
 .v-warn { color: var(--warning); font-weight: 600; }
 
 /* LOI CARD AS FIGURES (ui-revamp/UI_IMPROVEMENTS_PLAN.md §3) */
-.loi-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; margin: 8px 0 2px; }
+.loi-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; margin: 6px 0 2px; }
 .loi-fig { display: flex; flex-direction: column; min-width: 0; padding: 4px 6px; border-radius: 6px; }
 .loi-fig-k { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.9px; color: var(--ink-dim); white-space: nowrap; }
 .loi-fig b { font-size: 15px; color: var(--ink); font-weight: 600; white-space: nowrap; }
@@ -2773,6 +2777,14 @@ html, body, #root { overflow-x: hidden; }
 .loi-same-h { font-size: 11px; color: var(--ink-dim); margin: 0 0 6px 2px; }
 .loi-same-row { display: grid; gap: 12px; }
 .loi-grid .loi-hero { font-size: 17px; margin: 2px 0; }
+/* At most 220 px a card (UI_IMPROVEMENTS_PLAN §3): the tenant's line stays one
+   line (a long name ends in "…", the chips keep their place) and the figures
+   sit at a tighter leading. */
+.loi-who { display: flex; align-items: center; gap: 4px; white-space: nowrap; min-width: 0; }
+.loi-who > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.loi-who > :not(b) { flex: none; }
+.loi-who .chip { margin: 0; }
+.loi-fig { line-height: 1.2; }
 .loi-grid .loi { padding-top: 10px; padding-bottom: 10px; }
 .loi-figs { gap: 2px 8px; margin: 6px 0 0; }
 .loi-fig { padding: 3px 6px; }

@@ -181,9 +181,19 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
     <div className="loi">
       <button className="loi-addr" onClick={() => go(loi.bbl)}>{rec?.address ?? loi.bbl}</button>
       <LoiHero loi={loi} />
-      <div className="loi-line">
-        <b>{loi.name}</b> <span className="chip loi-credit mono" title="Tenant credit">{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{loi.sector}</span>
-        {loi.kind === "renewal" && <span className="chip chip-renewal">RENEWAL</span>}
+      <div className="loi-line loi-who">
+        <b title={loi.name}>{loi.name}</b> <span className="chip loi-credit mono" title="Tenant credit">{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{loi.sector}</span>
+        {/* the renewal's move against the rent it pays now rides on its chip
+            (it was a line of its own, and the card ran past 220 px) */}
+        {loi.kind === "renewal" && (() => {
+          const offer = loi.openRentPsf ?? loi.rentPsf;
+          const d = prevRent !== undefined && prevRent > 0 ? offer / prevRent - 1 : undefined;
+          return (
+            <span className="chip chip-renewal" title={prevRent !== undefined ? `Pays $${prevRent.toFixed(2)}/sf now · offered $${offer.toFixed(2)}` : undefined}>
+              RENEWAL{d !== undefined && <span className="mono"> {d >= 0 ? "+" : "−"}{Math.abs(d * 100).toFixed(1)}%</span>}
+            </span>
+          );
+        })()}
         {loi.kind === "expansion" && <span className="chip chip-expansion">EXPANSION</span>}
         {loi.referred && <span className="chip" title="Referred by your desk · outside plan limits">REFERRED</span>}
         {rivalsOnTour > 0 && <span className="chip" title="Competing for the same space · only one can sign">{rivalsOnTour + 1} FOR SAME SPACE</span>}
@@ -228,12 +238,6 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
           </div>
         );
       })()}
-      {prevRent !== undefined && (
-        <div className="loi-line mono dim">
-          current ${prevRent.toFixed(2)} → offer ${(loi.openRentPsf ?? loi.rentPsf).toFixed(2)}
-          {" "}({(loi.openRentPsf ?? loi.rentPsf) >= prevRent ? "+" : ""}{((((loi.openRentPsf ?? loi.rentPsf) / prevRent) - 1) * 100).toFixed(1)}%)
-        </div>
-      )}
       {/* THE CONVERSATION, on the card. When they come back at you the card
           used to silently overwrite the terms with the new ones, so there was
           no way to see what your counter had actually achieved. */}

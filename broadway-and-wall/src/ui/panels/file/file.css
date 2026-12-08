@@ -528,13 +528,6 @@
 .pf-st-h:hover rect:not(.pf-st-hit), .pf-st-h.on rect:not(.pf-st-hit) { fill: var(--gold); }
 .pf-st-hit { fill: transparent; }
 .pf-st-h .pf-st-hit:hover { fill: color-mix(in srgb, var(--gold) 35%, transparent); }
-.pf-st-zero { stroke: var(--ink-dim); stroke-width: 1; }
-.pf-st-guide { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.55; pointer-events: none; }
-.pf-st-bar { cursor: pointer; }
-.pf-st-pos { fill: var(--teal); opacity: 0.55; }
-.pf-st-neg { fill: var(--danger); opacity: 0.55; }
-.pf-st-bar.on .pf-st-pos, .pf-st-bar.on .pf-st-neg, .pf-st-bar.hot .pf-st-pos, .pf-st-bar.hot .pf-st-neg { opacity: 1; }
-.pf-st-bar.on rect:last-child { stroke: var(--ink); stroke-width: 1.2; }
 .pf-studio-read { font-size: 12px; color: var(--ink-dim); min-height: 18px; }
 .pf-studio-read b { color: var(--ink); font-family: var(--mono); }
 .pf-lg-env { border: 1.4px dashed var(--teal); background: transparent !important; }
@@ -809,28 +802,6 @@
 }
 
 /* ---------------------------------------------------------------- the build desk: what your money builds */
-.pf-st-short { fill-opacity: 0.35; stroke: var(--ink-dim); stroke-width: 0.8; stroke-dasharray: 2 2; }
-.pf-st-reach line { stroke: var(--gold); stroke-width: 1.5; stroke-dasharray: 6 4; }
-.pf-st-reach text, .pf-st-reach-t { font-size: 11px; fill: var(--gold); font-weight: 650; paint-order: stroke; stroke: var(--pf-bg, var(--paper)); stroke-width: 3px; stroke-linejoin: round; }
-.pf-lg-short { background: repeating-linear-gradient(135deg, var(--pf-bar) 0 2px, transparent 2px 4px); border-style: dashed !important; }
-.pf-afford { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--pf-line); padding-top: 8px; margin-top: 4px; }
-.pf-afford-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; }
-.pf-afford-wait { font-size: 11.5px; padding: 10px 0; }
-.pf-afford-grid { display: grid; gap: 3px; align-items: stretch; }
-.pf-afford-row { display: contents; }
-.pf-afford-col { font-size: 10.5px; color: var(--ink-dim); text-align: center; font-family: var(--mono); }
-.pf-afford-col.on, .pf-afford-tier.on { color: var(--ink); font-weight: 700; }
-.pf-afford-tier { font-size: 11.5px; color: var(--ink-dim); display: flex; align-items: center; }
-.pf-afford-cell { font: inherit; font-family: var(--mono); font-size: 10.5px; padding: 6px 2px; border-radius: 5px; border: 1px solid transparent; cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.pf-afford-cell.ok { background: color-mix(in srgb, var(--teal) 30%, transparent); color: var(--ink); }
-.pf-afford-cell.loss { background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--ink); }
-.pf-afford-cell.short { background: repeating-linear-gradient(135deg, var(--pf-soft) 0 4px, transparent 4px 8px); color: var(--danger); border-color: var(--pf-line); }
-.pf-afford-cell.none { color: var(--ink-dim); cursor: default; }
-.pf-afford-cell:hover:not(.none) { border-color: var(--gold); }
-.pf-afford-cell.on { border: 2px solid var(--ink); font-weight: 700; }
-.pf-lg-aok { background: color-mix(in srgb, var(--teal) 30%, transparent); }
-.pf-lg-aloss { background: color-mix(in srgb, var(--gold) 20%, transparent); }
-.pf-lg-ashort { background: repeating-linear-gradient(135deg, var(--pf-bar) 0 2px, transparent 2px 4px); }
 .pf-cheque { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--pf-line); padding-top: 6px; font-size: 11.5px; }
 .pf-cheque-h, .pf-cheque-k { display: flex; justify-content: space-between; gap: 8px; }
 .pf-cheque-k { color: var(--ink-dim); font-size: 10.5px; }

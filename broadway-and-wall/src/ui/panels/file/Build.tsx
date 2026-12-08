@@ -6,11 +6,11 @@
  * lets this use stand: tall and slim, or wide and low (maxFloorsFor at every
  * footprint the use may cover). Inside it stands the scheme, floor by floor in
  * its uses' map colours. Drag its roof to go taller, its side to go wider; it
- * stays inside the outline. Beside it, on the same floor scale, is the profit
- * at every height: read across from a floor to what stopping there makes.
- * Point at a bar to read that height (nothing moves); click it to take it.
- * The height changes only on a click or a drag (owner, 2026-12-07: passing the
- * mouse over the chart on the way to something else kept moving the building).
+ * stays inside the outline. Under it, one line reads the scheme as drawn: its
+ * profit, its yield on cost and your cheque, live while you drag. The studio
+ * does not price the heights you have not drawn (owner, 2026-12-08: a
+ * developer has one market study for the scheme it is drawing and finds the
+ * best height itself). The height changes only on a drag (owner, 2026-12-07).
  *
  * The card beside the stage holds the rest of the scheme as levers (use,
  * quality, loan, look, tenants and partners, the pro forma) under the verdict,
@@ -33,7 +33,7 @@ import { heldByRaises } from "@/engine/raise";
 import { LookPicker } from "@/ui/next/LookPicker";
 import { AssembleHint } from "./Site";
 import { FACADE_STYLES } from "@/map/real/RealCity";
-import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "@/ui/next/scheme";
+import { deskScheme, coverFor, verdictTone, type DeskScheme } from "@/ui/next/scheme";
 import { breakGround, ProForma, BuildSplit } from "@/ui/next/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
@@ -85,43 +85,10 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
   };
 }
 
-// ---------------------------------------------------------------- profit at every height
-
-type SweepRow = { floors: number; profit: number; hurdle: number; need: number; short: number };
-const SWEEP = new Map<string, SweepRow[]>();
-
-/** The scheme at a spread of heights, each at the widest footprint that height allows. Once per scheme per month, after paint. */
-function useSweep(game: GameState, parcels: ParcelTable, bbl: string, d: DeskScheme) {
-  const base: Draft = { use: d.use, spec: d.spec, ltcWant: d.ltcWant, design: d.design, product: undefined, split: d.draft.split, groundRetail: d.groundRetail, contract: d.contract, bank: d.bank };
-  const key = JSON.stringify([game.seed, game.month, bbl, game.holdings[bbl]?.costBasis, d.top, base, Math.round(d.have)]);
-  const [rows, setRows] = useState(() => SWEEP.get(key) ?? null);
-  useEffect(() => {
-    if (d.product) { setRows(null); return; }
-    const hit = SWEEP.get(key);
-    if (hit) { setRows(hit); return; }
-    setRows(null);
-    const id = window.setTimeout(() => {
-      const top = d.top;
-      const n = Math.min(top, 32);
-      const fl = [...new Set(Array.from({ length: n }, (_, i) => Math.max(1, Math.round(((i + 1) / n) * top))))];
-      const out = fl.map((f) => {
-        const x = deskScheme(game, parcels, bbl, { ...base, floors: f, cov: coverFor(d.rec, d.use, f) }, false);
-        return { floors: f, profit: x.plan ? x.profit : NaN, hurdle: x.plan ? x.plan.hurdleRatio : NaN, need: x.need.whole, short: x.short };
-      });
-      if (SWEEP.size > 30) SWEEP.clear();
-      SWEEP.set(key, out);
-      setRows(out);
-    }, 30);
-    return () => window.clearTimeout(id);
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return rows;
-}
-
 // ---------------------------------------------------------------- the stage: the lot in section
 
 const W = 640, H = 380, G = 340;            // the drawing, and the ground line
-const CX = 175, HALF = 150;                 // the lot: centre and half its width
-const PX0 = 380, PX1 = 620;                 // the profit chart's x range
+const CX = 320, HALF = 150;                 // the lot: centre and half its width
 
 /** Floor by floor, bottom up, the use of each storey (shops at grade, offices, then homes). */
 function floorUses(d: DeskScheme): string[] {
@@ -132,12 +99,10 @@ function floorUses(d: DeskScheme): string[] {
   return Array.from({ length: f }, (_, i) => ind ? "industrial" : i < Math.max(r, (mix.retail ?? 0) > 0.001 ? 1 : 0) ? "retail" : i >= f - m ? "multifamily" : (mix.office ?? 0) > 0.001 ? "office" : "multifamily");
 }
 
-export function BuildStage({ game, parcels, bbl }: { game: GameState; parcels: ParcelTable; bbl: string }) {
+export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: string }) {
   const st = useStudioCtx();
   const svg = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<"roof" | "side" | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
-  const sweep = useSweep(game, parcels, bbl, st!.d);
   if (!st) return null;
   const { d } = st;
   const { rec, use } = d;
@@ -196,18 +161,6 @@ export function BuildStage({ game, parcels, bbl }: { game: GameState; parcels: P
     st.set(drag === "roof" ? roofTo(p.y) : sideTo(p.x));
   };
 
-  // the profit chart, on the building's floor scale
-  const ok = (sweep ?? []).filter((r) => Number.isFinite(r.profit));
-  const maxAbs = Math.max(1, ...ok.map((r) => Math.abs(r.profit)));
-  const zero = ok.some((r) => r.profit < 0) ? PX0 + (PX1 - PX0) * (Math.max(0, -Math.min(...ok.map((r) => r.profit))) / (maxAbs * (ok.some((r) => r.profit > 0) ? 2 : 1))) : PX0;
-  const span = (ok.some((r) => r.profit > 0) && ok.some((r) => r.profit < 0)) ? (PX1 - PX0) / 2 : PX1 - PX0;
-  const px = (v: number) => zero + (v / maxAbs) * span;
-  const best = ok.reduce<{ floors: number; profit: number } | null>((a, r) => (!a || r.profit > a.profit ? r : a), null);
-  const hv = hover !== null ? ok.find((r) => r.floors === hover) : null;
-  const barH = Math.max(2, Math.min(per * 0.8, per * (d.top / Math.max(1, ok.length)) * 0.8));
-  // HOW HIGH YOUR MONEY REACHES: the tallest priced height whose whole cheque you can write today
-  const reach = ok.filter((r) => r.short <= 0).reduce((a, r) => Math.max(a, r.floors), 0);
-  const anyShort = ok.some((r) => r.short > 0);
   return (
     <div className="pf-studio">
       <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="img"
@@ -242,139 +195,21 @@ export function BuildStage({ game, parcels, bbl }: { game: GameState; parcels: P
         )}
         {prod && <text x={CX} y={G - 60} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
 
-        {/* profit at every height, on the same floors */}
-        {!prod && (
-          <g className="pf-st-chart">
-            <text x={(PX0 + PX1) / 2} y={16} textAnchor="middle" className="pf-st-cap">Profit at each height</text>
-            <line x1={zero} x2={zero} y1={24} y2={G} className="pf-st-zero" />
-            {!sweep && <text x={(PX0 + PX1) / 2} y={G / 2} textAnchor="middle" className="pf-st-note">pricing every height…</text>}
-            {ok.map((r) => {
-              const on = r.floors === d.floors, x0 = Math.min(zero, px(r.profit)), w = Math.max(1, Math.abs(px(r.profit) - zero));
-              return (
-                <g key={r.floors} className={"pf-st-bar" + (on ? " on" : "") + (hover === r.floors ? " hot" : "")}
-                  onPointerEnter={() => { if (!drag) setHover(r.floors); }}
-                  onPointerLeave={() => { if (!drag) setHover(null); }}
-                  onClick={() => { setHover(null); st.set({ floors: r.floors, cov: coverFor(rec, use, r.floors) }); }}>
-                  <rect x={PX0 - 4} y={y(r.floors) - per / 2 - 1} width={PX1 - PX0 + 8} height={Math.max(per, 6)} className="pf-st-hit" />
-                  <rect x={x0} y={y(r.floors) - barH / 2} width={w} height={barH} rx={Math.min(2, barH / 2)} className={(r.profit >= 0 ? "pf-st-pos" : "pf-st-neg") + (r.short > 0 ? " pf-st-short" : "")} />
-                </g>
-              );
-            })}
-            {best && best.profit > 0 && <text x={px(best.profit) + 4} y={y(best.floors) + 4} className="pf-st-note">most at {best.floors}</text>}
-            {ok.length > 0 && <text x={zero} y={G + 14} textAnchor="middle" className="pf-st-note">$0</text>}
-            {ok.some((r) => r.profit > 0) && <text x={PX1} y={G + 14} textAnchor="end" className="pf-st-note">{usd(maxAbs)}</text>}
-            {ok.some((r) => r.profit < 0) && <text x={PX0} y={G + 14} textAnchor="start" className="pf-st-note">−{usd(maxAbs)}</text>}
-            {/* the money line: above it, you cannot write the cheque today */}
-            {anyShort && reach > 0 && (
-              <g className="pf-st-reach">
-                <line x1={CX - HALF - 6} x2={PX1} y1={y(reach) - per / 2} y2={y(reach) - per / 2} />
-                <text x={PX0} y={y(reach) - per / 2 - 4} textAnchor="start">your money reaches {reach} {reach === 1 ? "floor" : "floors"}</text>
-              </g>
-            )}
-            {anyShort && reach === 0 && ok.length > 0 && <text x={(PX0 + PX1) / 2} y={36} textAnchor="middle" className="pf-st-note pf-st-reach-t">no height here is within your money today</text>}
-            {/* the guide line from the roof across to its bar */}
-            <line x1={CX + bw} x2={PX1} y1={y(d.floors)} y2={y(d.floors)} className="pf-st-guide" />
-          </g>
-        )}
       </svg>
       <div className="pf-studio-read">
-        {hv ? <>At <b>{hv.floors} floors</b>: profit <b className={hv.profit < 0 ? "pf-bad" : "pf-good"}>{hv.profit < 0 ? "−" : ""}{usd(Math.abs(hv.profit))}</b> · {hv.hurdle.toFixed(2)}× the hurdle · your cheque <b>{usd(hv.need)}</b>{hv.short > 0 ? <> · <b className="pf-bad">short {usd(hv.short)}</b></> : " · you can pay it"} · click to take it</>
-          : prod ? <>A product on its own site plan. Pick a street building to shape it.</>
-          : <>Drag the roof or the side, or click a bar to take that height.{st.trying ? " (trying)" : ""}</>}
+        {prod ? <>A product on its own site plan. Pick a street building to shape it.</>
+          : d.plan ? <>As drawn{st.trying ? " (trying)" : ""}: profit <b className={d.profit < 0 ? "pf-bad" : "pf-good"}>{d.profit < 0 ? "−" : ""}{usd(Math.abs(d.profit))}</b> · yield on cost <b>{pct2(d.plan.yieldOnCost)}</b> · your cheque <b>{usd(d.need.whole)}</b>{d.short > 0 ? <> · <b className="pf-bad">short {usd(d.short)}</b></> : null}. Drag the roof or the side to redraw it.</>
+          : <>Drag the roof or the side to draw a scheme.</>}
       </div>
       <div className="pf-legend">
         {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
         {!prod && <span><i className="pf-lg-env" />zoning allows</span>}
-        {!prod && anyShort && <span><i className="pf-lg-short" />profit you cannot fund today</span>}
       </div>
-      {!prod && <AffordGrid game={game} parcels={parcels} bbl={bbl} st={st} reach={sweep && anyShort ? reach : 0} />}
     </div>
   );
-}
-
-// ---------------------------------------------------------------- what your money builds: height against quality
-
-type Cell = { floors: number; spec: number; need: number; short: number; profit: number; priced: boolean };
-const GRID = new Map<string, Cell[]>();
-
-/**
- * THE SAME SCHEME AT A SPREAD OF HEIGHTS AND AT EACH OF THE FOUR QUALITIES,
- * each read through deskScheme (the desk's own cheque: equity, points, the
- * hedge, the change-order margin and any land loan repaid) against the money
- * you can put in today (groundbreakPurseForDesk). On your current use, lender
- * and loan size. Priced once per scheme per month, after paint.
- */
-function useAfford(game: GameState, parcels: ParcelTable, bbl: string, d: DeskScheme, reach: number) {
-  const base: Draft = { use: d.use, ltcWant: d.ltcWant, design: d.design, product: undefined, split: d.draft.split, groundRetail: d.groundRetail, contract: d.contract, bank: d.bank, takeout: d.takeout };
-  const top = d.top;
-  const n = Math.min(top, 8);
-  const heights = [...new Set([...Array.from({ length: n }, (_, i) => Math.max(1, Math.round(((i + 1) / n) * top))), d.floors, ...(reach > 0 ? [reach] : [])])].sort((a, b) => a - b);
-  const key = JSON.stringify([game.seed, game.month, bbl, game.holdings[bbl]?.costBasis, heights, base, Math.round(d.have)]);
-  const [cells, setCells] = useState(() => GRID.get(key) ?? null);
-  useEffect(() => {
-    if (d.product) { setCells(null); return; }
-    const hit = GRID.get(key);
-    if (hit) { setCells(hit); return; }
-    setCells(null);
-    const id = window.setTimeout(() => {
-      const out: Cell[] = [];
-      for (const t of BUILD_TIERS) for (const f of heights) {
-        const x = deskScheme(game, parcels, bbl, { ...base, floors: f, cov: coverFor(d.rec, d.use, f), spec: t.spec }, false);
-        out.push({ floors: f, spec: t.spec, need: x.need.whole, short: x.short, profit: x.profit, priced: !!x.plan });
-      }
-      if (GRID.size > 30) GRID.clear();
-      GRID.set(key, out);
-      setCells(out);
-    }, 60);
-    return () => window.clearTimeout(id);
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { cells, heights };
 }
 
 const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : `$${Math.round(v / 1000)}K`;
-
-function AffordGrid({ game, parcels, bbl, st, reach }: { game: GameState; parcels: ParcelTable; bbl: string; st: Studio; reach: number }) {
-  const { d } = st;
-  const { cells, heights } = useAfford(game, parcels, bbl, d, reach);
-  const tier = buildTier(d.spec);
-  return (
-    <div className="pf-afford">
-      <div className="pf-afford-h">
-        <span className="pf-stage-t">What your money builds</span>
-        <span className="pf-dim">you can put in <b className="pf-mono">{usd(d.have)}</b>{d.purse.fund ? " (the fund's)" : ""} · with {d.plan && d.plan.commitment > 0 ? `${d.plan.lender}'s loan at ${Math.round(d.plan.ltc * 100)}% of cost` : "no loan"}</span>
-      </div>
-      {!cells ? <div className="pf-dim pf-afford-wait">pricing every height at every quality…</div> : (
-        <div className="pf-afford-grid" style={{ gridTemplateColumns: `76px repeat(${heights.length}, minmax(0, 1fr))` }} role="grid" aria-label="Height against quality: the cheque each needs">
-          <span />
-          {heights.map((f) => <span key={f} className={"pf-afford-col" + (f === d.floors ? " on" : "")}>{f} fl</span>)}
-          {[...BUILD_TIERS].reverse().map((t) => (
-            <div key={t.key} className="pf-afford-row" role="row">
-              <span className={"pf-afford-tier" + (t.key === tier.key ? " on" : "")}>{t.label}</span>
-              {heights.map((f) => {
-                const c = cells.find((x) => x.floors === f && x.spec === t.spec);
-                if (!c || !c.priced) return <span key={f} className="pf-afford-cell none">—</span>;
-                const cls = c.short > 0 ? "short" : c.profit > 0 ? "ok" : "loss";
-                const on = f === d.floors && t.key === tier.key;
-                return (
-                  <button key={f} type="button" className={`pf-afford-cell ${cls}` + (on ? " on" : "")}
-                    title={`${t.label}, ${f} floors · your cheque ${usd(c.need)}${c.short > 0 ? ` · short ${usd(c.short)}` : " · you can pay it"} · ${c.profit < 0 ? "loses" : "makes"} ${usd(Math.abs(c.profit))}`}
-                    onClick={() => st.set({ floors: f, cov: coverFor(d.rec, d.use, f), spec: t.spec })}>
-                    {c.short > 0 ? <>−{compact(c.short)}</> : compact(c.need)}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="pf-legend">
-        <span><i className="pf-lg-aok" />you can pay, it makes money (the cheque)</span>
-        <span><i className="pf-lg-aloss" />you can pay, it loses money</span>
-        <span><i className="pf-lg-ashort" />you are short (by this much)</span>
-      </div>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- the card: the verdict and the levers
 
@@ -490,18 +325,17 @@ function QualityLever({ st }: { st: Studio }) {
     const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
     return { key: t.key, need: x.need.whole, short: x.short };
   }), [game, parcels, d]);
-  const best = rows?.reduce((a, r) => (Number.isFinite(r.profit) && (!a || r.profit > a.profit) ? r : a), null as (NonNullable<typeof rows>[number] | null));
   return (
     <div className="pf-choices">
       {BUILD_TIERS.map((t) => {
         const r = rows?.find((x) => x.key === t.key);
         const blurb = r && Number.isFinite(r.profit)
-          ? `${t.blurb} · costs ${usd(r.cost)}, earns ${usd(r.noi)} a year (${r.yoc.toFixed(2)}% on cost), makes ${usd(r.profit)}`
+          ? `${t.blurb} · costs ${usd(r.cost)}, earns ${usd(r.noi)} a year (${r.yoc.toFixed(2)}% on cost)${tier.key === t.key ? `, ${r.profit < 0 ? "loses" : "makes"} ${usd(Math.abs(r.profit))}` : ""}`
           : t.blurb;
         const m = needs.find((x) => x.key === t.key);
         const money = m ? (m.short > 0 ? `short ${usd(m.short)}` : `cheque ${usd(m.need)}`) : undefined;
         return <Choice key={t.key} on={tier.key === t.key} now={false} label={t.label} blurb={blurb}
-          right={<>{best && best.key === t.key ? <span>{best.profit < 0 ? "loses least" : "most profit"} · </span> : null}<span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec })} />;
+          right={<><span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec })} />;
       })}
     </div>
   );
@@ -636,14 +470,6 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
   const { bbl, rec } = f;
   const dev = game.developments[bbl];
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
-  // the best schemes on the lot, once a month (a hundred pro formas)
-  const [starts, setStarts] = useState<ReturnType<typeof bestStarts> | null>(null);
-  useEffect(() => {
-    if (!st) return;
-    const id = window.setTimeout(() => setStarts(bestStarts(game, parcels, bbl)), 60);
-    return () => window.clearTimeout(id);
-  }, [game.month, bbl, !!st]); // eslint-disable-line react-hooks/exhaustive-deps
-
   if (dev) {
     const pre = dev.signed?.reduce((a, x) => a + x.sf, 0) ?? 0;
     return (
@@ -676,20 +502,6 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
     <div className="pf-bench pf-build">
       <Verdict d={d} />
       {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
-      {starts && starts.length > 0 && (
-        <div className="pf-ins">
-          <span>Best here</span>
-          {starts.map((s) => {
-            const on = s.use === d.use && (s.product ? s.product === d.product?.key : !d.product && s.floors === d.floors);
-            return (
-              <button key={s.use + s.floors + (s.product ?? "")} type="button" className={"pf-amt-mark" + (on ? " on" : "")} title={`${s.hurdle.toFixed(2)}× the hurdle`}
-                onClick={() => st.set(s.product ? { use: s.use, product: s.product } : { use: s.use, product: undefined, floors: s.floors, cov: coverFor(rec, s.use, s.floors) })}>
-                {s.product ? productName(s.product) : `${devUseLabel(s.use)} ${s.floors} fl`}
-              </button>
-            );
-          })}
-        </div>
-      )}
       {L("use", "Use", d.product ? d.product.short : devUseLabel(d.use), <UseLever st={st} />)}
       {L("tier", "Quality", tier.label, <QualityLever st={st} />)}
       {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <LoanLever st={st} />)}

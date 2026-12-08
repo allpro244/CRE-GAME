@@ -52,6 +52,11 @@ export interface FamilySpec {
    * they stand out, in metres. The painted pier is the front face.
    */
   pier?: [number, number];
+  /**
+   * A sunshade over every storey's windows, the run's whole length, on this
+   * share of the family's buildings: [share, how far it stands out (m)].
+   */
+  brow?: [number, number];
 }
 
 /**
@@ -164,7 +169,9 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "modern", bayW: 3.2, floorH: 3.5, masonry: false, glass: false,
       win: { x0: 0.08, x1: 0.92, y0: 0.32, y1: 0.84 }, wall: panelWall("#c9c0b0"),
       glassCol: "#55707e", frameCol: "#555b60", wallRough: 0.7, glassRough: 0.08, glassMetal: 0.4,
-      mullions: [3, 1], reveal: 2.0 },
+      // some 1950s-60s offices shade their windows with a concrete or
+      // aluminium sunshade (brise-soleil) the length of each floor
+      mullions: [3, 1], reveal: 2.0, brow: [0.35, 0.55] },
     { key: "industrial", bayW: 4.2, floorH: 5.0, masonry: true, glass: false,
       win: { x0: 0.16, x1: 0.84, y0: 0.20, y1: 0.86 }, wall: brickWall([150, 82, 60]),
       glassCol: "#54646a", frameCol: "#2b2e30", wallRough: 0.9, glassRough: 0.2, glassMetal: 0.2,
@@ -192,7 +199,8 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "grid", bayW: 2.2, floorH: 3.6, masonry: false, glass: false,
       win: { x0: 0.2, x1: 0.8, y0: 0.2, y1: 0.8 }, wall: panelWall("#b8b4ab"),
       glassCol: "#2f3d47", frameCol: "#6b6a65", wallRough: 0.85, glassRough: 0.1, glassMetal: 0.3,
-      mullions: [1, 1], reveal: 4.4 },
+      // the egg-crate: concrete columns ~15 cm proud of the infill
+      mullions: [1, 1], reveal: 4.4, pier: [0.18, 0.15] },
     // 1970s-80s bronze-tinted curtain wall with dark mullions
     { key: "bronze", bayW: 1.5, floorH: 3.8, masonry: false, glass: true,
       // the band is deep, a third of the storey: the unitised 1970s wall read
@@ -1003,7 +1011,9 @@ export const NEW_FAMILY_SPECS: FamilySpec[] = [
     glassCol: "#55666e", frameCol: "#2e3a32", wallRough: 0.9, glassRough: 0.2, glassMetal: 0.2, mullions: [6, 5], reveal: 2.6, pier: [0.07, 0.22] },
   { key: "moderne", bayW: 2.4, floorH: 3.2, masonry: false, glass: false,
     win: { x0: 0.06, x1: 0.94, y0: 0.3, y1: 0.7 }, wall: moderneWall([234, 226, 206]),
-    glassCol: "#3a4a56", frameCol: "#3c4044", wallRough: 0.85, glassRough: 0.08, glassMetal: 0.2, mullions: [3, 1], reveal: 2.0 },
+    glassCol: "#3a4a56", frameCol: "#3c4044", wallRough: 0.85, glassRough: 0.08, glassMetal: 0.2, mullions: [3, 1], reveal: 2.0,
+    // the streamline eyebrow: a thin concrete ledge over each band of windows
+    brow: [0.6, 0.35] },
   { key: "timber", bayW: 3.0, floorH: 3.5, masonry: false, glass: false,
     win: { x0: 0.12, x1: 0.88, y0: 0.08, y1: 0.92 }, wall: woodSlat([168, 120, 78]),
     glassCol: "#43606e", frameCol: "#2a2a2a", wallRough: 0.8, glassRough: 0.05, glassMetal: 0.45, mullions: [1, 1], reveal: 2.0, winJitter: 0.1 },

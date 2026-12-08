@@ -141,6 +141,8 @@ interface Family {
   pier?: [number, number];
   /** the floor line's stone band or corbelled course, as a share of the storey from its foot (facadeDetail), and how far it stands out (m) */
   belt?: [number, number, number];
+  /** a sunshade over each storey's windows (FamilySpec.brow) */
+  brow?: [number, number];
 }
 
 /** Props too small to read from far off; Low and Medium drop the garden-scale ones too. */
@@ -1083,8 +1085,10 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
   };
   mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ-trace";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
-    win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle, pier: spec.pier,
-    belt: ((d) => d?.belt === "band" ? [1 / 128, 7 / 128, 0.09] as [number, number, number] : d?.belt === "dentil" ? [1 / 128, 9 / 128, 0.06] as [number, number, number] : undefined)(detailOf(spec)),
+    win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle, pier: spec.pier, brow: spec.brow,
+    belt: ((d) => d?.belt === "band" ? [1 / 128, 7 / 128, 0.09] as [number, number, number] : d?.belt === "dentil" ? [1 / 128, 9 / 128, 0.06] as [number, number, number]
+      // a concrete frame's floor slab, its edge ~10 cm past the infill
+      : d?.belt === "slab" ? [0, 11 / 128, 0.1] as [number, number, number] : undefined)(detailOf(spec)),
     // a window in a wall, not a wall of glass: what can carry a sill
     punched: !spec.glass && !spec.noWin && !spec.winJitter && spec.win.y1 - spec.win.y0 < 0.8 && spec.win.x1 - spec.win.x0 < 0.86 };
 }
@@ -4745,6 +4749,18 @@ export class RealCityLayer {
             W.quad(P(tL, 0, za), P(tL, out, za), P(tL, out, zb), P(tL, 0, zb), [-ux, -uy, 0], [[uL, v0], [uL + dU, v0], [uL + dU, v1], [uL, v1]], tE);
             W.quad(P(tR, out, za), P(tR, 0, za), P(tR, 0, zb), P(tR, out, zb), [ux, uy, 0], [[uR - dU, v0], [uR, v0], [uR, v1], [uR - dU, v1]], tE);
             W.quad(P(tL, out, zb), P(tR, out, zb), P(tR, 0, zb), P(tL, 0, zb), [0, 0, 1], [[uL, v1 - dV], [uR, v1 - dV], [uR, v1], [uL, v1]], tE);
+          }
+        }
+        // THE SUNSHADE. A streamline eyebrow or a 1950s brise-soleil: a thin
+        // ledge just over each storey's windows, the run's whole length,
+        // throwing a band of shade down the glass under it. Drawn with the
+        // sills (front and top), so it takes the trim's paint.
+        if (f.brow && zw <= 60 && L >= 1.5 && hash01(seedK ^ 0xb40e, 3) < f.brow[0]) {
+          const u: P2 = [dx / L, dy / L];
+          for (let m = Math.floor(v0); m < v1; m++) {
+            const zt = vOff + (m + 1 - f.win.y0) * f.floorH + 0.04;
+            if (zt < za + 0.5 || zt + 0.12 > zb - 0.05) continue;
+            relief.push({ a, u, n: [n[0], n[1]], t0: 0, t1: L, z: zt, h: 0.12, out: f.brow[1] });
           }
         }
         // the sills and lintels of this run, a storey at a time, only for

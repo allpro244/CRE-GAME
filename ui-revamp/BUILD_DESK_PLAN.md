@@ -160,8 +160,7 @@ with `tools/` or `test/`.
 | 3.1 | "Sales nearby" beside Exit cap: closed sales of this use from `game.comps`, nearest and newest first, with price, cap rate, size, date, distance. Same raw sheet as lease comps. | `saleComps` in `file/comps.ts` with a test; the sheet opens under the cap box |
 | 3.2 | "New buildings nearby" beside Months to let: buildings of this use delivered in the last five years, with the month opened and the share let today. If the engine cannot say when a building opened or how full it is for an owner who is not you, that row is left out. | sheet opens under the months box; no computed "typical" figure anywhere |
 | 3.3 | The bank's view beside yours. The lender already says which test sized its loan (`plan.ltcSizedBy`): its appraisal of the finished building, or the share it expects let at takeout. Print it next to "Worth when let". | "Bank appraises $X · you say $Y" when the value test binds; the takeout line when that binds |
-| 3.4 | "If you are wrong": profit on your own figures with rent 10% lower, cap half a point higher, six months slower, each alone. Arithmetic on the player's numbers through `yourProForma`. | three lines under the returns |
-| 3.5 | Lease comps open by default for the first use. | the first sheet is open on a fresh study |
+| 3.4 | Lease comps open by default for the first use. | the first sheet is open on a fresh study |
 
 ### Phase 4: the job is a screen
 
@@ -210,14 +209,26 @@ studio`, and a screenshot at 1440×900 and 1366×768 in the PR.
 - Nothing in the shelved shell (`?ui=next`), except the shared pieces Classic
   already imports from `ui/next/`.
 
-## 7. Decisions for the owner
+## 7. Decided (owner, 2026-12-08)
 
-1. **Side by side or a toggle** for section and 3D (2.4). Recommended: side by
-   side.
-2. **"If you are wrong"** (3.4). It is the player's own arithmetic, but it is
-   one more number the studio prints. Recommended: yes.
-3. **No default use** on a fresh lot (1.4). Recommended: the player picks.
-4. **Arrow keys on the handles** (2.5) alongside "height only on a drag".
-   Recommended: yes, it is the same handle.
-5. **Keeping the study on the job** (5.1) is new saved state. Recommended: yes;
-   without it Phase 5 cannot exist.
+1. Section and 3D model **side by side** (2.4).
+2. **No "if you are wrong" lines**: "no hand holding". The studio prints the
+   returns on the player's figures once and nothing more. (Was 3.4; removed.)
+3. A fresh lot opens with **no use picked** (1.4).
+4. **Arrow keys** move a focused handle (2.5).
+5. **The study is kept with the job** (5.1).
+
+Go-ahead given the same day for every phase, in order, starting with Phase 0.
+
+## 8. Progress
+
+Tick a row here when its PR merges. Rows that touch the same lines may land in
+one PR; the PR says which rows it covers.
+
+- [ ] Phase 0 · 0.1 · 0.2 · 0.3 · 0.4 · 0.5 · 0.6
+- [ ] Phase 1 · 1.1 · 1.2 · 1.3 · 1.4
+- [ ] Phase 2 · 2.1 · 2.2 · 2.3 · 2.4 · 2.5
+- [ ] Phase 3 · 3.1 · 3.2 · 3.3 · 3.4
+- [ ] Phase 4 · 4.1 · 4.2 · 4.3 · 4.4 · 4.5
+- [ ] Phase 5 · 5.1 · 5.2 · 5.3
+- [ ] Phase 6 · 6.1 · 6.2

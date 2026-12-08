@@ -129,6 +129,15 @@ you cannot compare two buildings without opening each one.
   on every row (a probe checks this).
 - Filtering 137 rows takes under 16 ms.
 
+  *Measured 2026-12-08 (production build, 1440×900, click → commit + forced
+  layout, city settled):* median 11 ms, p90 15–19 ms, against 14.6 / 28 ms
+  before. Three causes were removed: an inline ref read `clientHeight` in
+  every commit, the mini map recomputed styles and redrew every parcel on
+  each click, and rows ran `landRead`/`inBuyBox` as they came into view. The
+  tail left is the 3D city's GC and WebGL uploads behind the page (software
+  GL in the probe). The tape also fits its box now: the address column takes
+  what the figures leave, 12 px type below 1366 px.
+
 ## 2. The map docket: an inbox you can act from
 
 **Today.**
@@ -198,6 +207,9 @@ cannot be laid side by side.
   the file header.
 - At 1440 px a card is no more than 220 px tall.
 
+  *Measured 2026-12-08:* 215 px (was 230, and 248 for a renewal). The
+  renewal's change rides on its chip; the tenant line no longer wraps.
+
 ## 4. Red means act
 
 **Today.** Red marks routine readings:
@@ -250,6 +262,10 @@ action is spread across pages.
 **Done when**
 - Every chip in Needs you matches a docket item.
 - The table still fits 7 buildings in 250 px.
+
+  *Measured 2026-12-08:* rows are 35 px, 7 in 245 px. The book also fits
+  its card at 1440 and 1280 px (it had clipped Demand and Score): the address
+  takes what the figures leave, one Needs-you chip shows with "+n".
 
 ## 6. Property file follow-ups
 

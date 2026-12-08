@@ -143,6 +143,8 @@ interface Family {
   belt?: [number, number, number];
   /** a sunshade over each storey's windows (FamilySpec.brow) */
   brow?: [number, number];
+  /** pop-out window frames (FamilySpec.pop), the stagger the windows are painted with, and the frame's colour */
+  pop?: [number, number]; jit: number; frameCol: string;
 }
 
 /** Props too small to read from far off; Low and Medium drop the garden-scale ones too. */
@@ -1085,7 +1087,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
   };
   mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ-trace";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
-    win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle, pier: spec.pier, brow: spec.brow,
+    win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle, pier: spec.pier, brow: spec.brow, pop: spec.pop, jit: spec.winJitter ?? 0, frameCol: spec.frameCol,
     belt: ((d) => d?.belt === "band" ? [1 / 128, 7 / 128, 0.09] as [number, number, number] : d?.belt === "dentil" ? [1 / 128, 9 / 128, 0.06] as [number, number, number]
       // a concrete frame's floor slab, its edge ~10 cm past the infill
       : d?.belt === "slab" ? [0, 11 / 128, 0.1] as [number, number, number] : undefined)(detailOf(spec)),
@@ -4632,7 +4634,7 @@ export class RealCityLayer {
     // hood over it, standing proud of the wall where the texture paints the
     // opening, so each storey throws a row of little shadows. Collected while
     // the walls are laid and drawn with the trim once its paint is chosen.
-    const relief: { a: P2; u: P2; n: P2; t0: number; t1: number; z: number; h: number; out: number }[] = [];
+    const relief: { a: P2; u: P2; n: P2; t0: number; t1: number; z: number; h: number; out: number; v?: boolean; col?: number[] }[] = [];
         const walls = (fk0: string, za: number, zb: number, vOff: number, tn: number[], rr: P2[] = ring) => {
       const fk = fk0.includes("#") || fk0.includes("@") ? fk0 : fk0 === famKey && ov?.variant ? ov.variant : this.variantOf(fk0, seedK);
       const f = this.families[fk];
@@ -4761,6 +4763,33 @@ export class RealCityLayer {
             const zt = vOff + (m + 1 - f.win.y0) * f.floorH + 0.04;
             if (zt < za + 0.5 || zt + 0.12 > zb - 0.05) continue;
             relief.push({ a, u, n: [n[0], n[1]], t0: 0, t1: L, z: zt, h: 0.12, out: f.brow[1] });
+          }
+        }
+        // THE POP-OUT FRAME. A 2010s panel front hangs a box frame round some
+        // of its windows, a foot or more proud: head, sill and two cheeks,
+        // following the stagger the texture paints the windows with. One
+        // colour a building: the frame's dark metal, white, or weathering
+        // steel.
+        if (f.pop && zw <= 60 && L >= 1.5) {
+          const [share, out] = f.pop, bw = L / bays, u: P2 = [dx / L, dy / L];
+          const pc = hash01(seedK ^ 0x90b, 5);
+          const lin = pc < 0.55 ? new THREE.Color(f.frameCol) : pc < 0.8 ? new THREE.Color(0.86, 0.86, 0.84) : new THREE.Color(0.34, 0.15, 0.07);
+          const col = [lin.r / TRIM_LIN[0], lin.g / TRIM_LIN[1], lin.b / TRIM_LIN[2]];
+          const th = 0.09;
+          for (let m = Math.floor(v0); m < v1; m++) {
+            const zs = vOff + (m + 1 - f.win.y1) * f.floorH, zt = vOff + (m + 1 - f.win.y0) * f.floorH;
+            if (zs < za + 0.3 || zt + th > zb - 0.05) continue;
+            const by = ((m % 2) + 2) % 2;
+            for (let k = 0; k < bays; k++) {
+              if (hash01((seedK ^ 0x90c) + (u0 + k) * 131 + m * 7919, 3) >= share) continue;
+              const bx = ((u0 + k) % 2 + 2) % 2;
+              const j = Math.max(-f.win.x0 + 0.03, Math.min(1 - f.win.x1 - 0.03, [-1, 0.6, 0.3, -0.8][bx + 2 * by] * f.jit));
+              const tA = (k + f.win.x0 + j) * bw - th, tB = (k + f.win.x1 + j) * bw + th;
+              relief.push({ a, u, n: [n[0], n[1]], t0: tA, t1: tB, z: zt, h: th, out, col });
+              relief.push({ a, u, n: [n[0], n[1]], t0: tA, t1: tB, z: zs - th, h: th, out, col });
+              relief.push({ a, u, n: [n[0], n[1]], t0: tA, t1: tA + th, z: zs, h: zt - zs, out, col, v: true });
+              relief.push({ a, u, n: [n[0], n[1]], t0: tB - th, t1: tB, z: zs, h: zt - zs, out, col, v: true });
+            }
           }
         }
         // the sills and lintels of this run, a storey at a time, only for
@@ -5006,8 +5035,13 @@ export class RealCityLayer {
       for (const r of relief) {
         const P = (t: number, o: number, z: number) => [r.a[0] + r.u[0] * t + r.n[0] * o, r.a[1] + r.u[1] * t + r.n[1] * o, z];
         const z0r = r.z, z1r = r.z + r.h, o = r.out;
-        RB.quad(P(r.t0, o, z0r), P(r.t1, o, z0r), P(r.t1, o, z1r), P(r.t0, o, z1r), [r.n[0], r.n[1], 0], q, col);
-        RB.quad(P(r.t0, o, z1r), P(r.t1, o, z1r), P(r.t1, 0, z1r), P(r.t0, 0, z1r), [0, 0, 1], q, col);
+        const c = r.col ?? col;
+        RB.quad(P(r.t0, o, z0r), P(r.t1, o, z0r), P(r.t1, o, z1r), P(r.t0, o, z1r), [r.n[0], r.n[1], 0], q, c);
+        if (r.v) {
+          // an upright (a pop-out frame's cheek): its two sides instead of a top
+          RB.quad(P(r.t0, 0, z0r), P(r.t0, o, z0r), P(r.t0, o, z1r), P(r.t0, 0, z1r), [-r.u[0], -r.u[1], 0], q, c);
+          RB.quad(P(r.t1, o, z0r), P(r.t1, 0, z0r), P(r.t1, 0, z1r), P(r.t1, o, z1r), [r.u[0], r.u[1], 0], q, c);
+        } else RB.quad(P(r.t0, o, z1r), P(r.t1, o, z1r), P(r.t1, 0, z1r), P(r.t0, 0, z1r), [0, 0, 1], q, c);
       }
       this.note(bbl, "relief", r0);
     }

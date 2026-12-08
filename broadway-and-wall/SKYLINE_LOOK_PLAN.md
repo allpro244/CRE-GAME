@@ -40,8 +40,10 @@ judged by screenshot. This file is the queue and the rules.
 
 ## Not in scope
 
-Weathering and ageing (declined by the owner). Night or dusk visuals (the game
-has no night mode). Engine changes of any kind.
+Weathering and ageing (declined by the owner). "For lease" boards or banners
+on buildings (declined by the owner, 2026-12-08; empty floors show as dark,
+unblinded windows and that is all). Night or dusk visuals (the game has no
+night mode). Engine changes of any kind.
 
 ## Progress
 
@@ -371,7 +373,16 @@ settings draw exactly as before. On Ultra:
   horizon (`extendFar`).
 - **Detail held further out**: fronts keep their relief, rooms and mirror
   glass to twice the distance (`gFar`), since Ultra draws at twice the pixels.
+- **Mirrors of what is on screen** (`reflect.ts`). The frame keeps a
+  half-size copy of itself (light values, and each pixel's distance). Glass,
+  the harbour, the canals, the ponds and wet streets follow their reflected
+  ray across the last frame and show what it meets; where it leaves the
+  screen or passes behind something the reflection probe stands, as before.
+  A view that has just come to rest is drawn once more so its mirrors show
+  that view. The probe capture never reads the kept frame (`bwHistOn` is 1
+  only while the main frame is drawn).
 
 Review flags: `?nohdr` (Ultra without its frame), `?nonear` (without the near
-shadow), `?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
+shadow), `?nomirror` (the probe alone; live: `__three.mirrors = false`),
+`?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
 frame rate on a real card is not measured here.

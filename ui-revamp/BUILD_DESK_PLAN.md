@@ -95,8 +95,9 @@ months run. Screens seen, not read from source.
 20. In the headless browser a roof drag took 1.9 s a move at first and 5.3 s
     later in the session, against a 0.8 s idle frame. That browser renders in
     software, so the absolute figures mean nothing; the threefold rise does.
-    Its cause is not found. Each pointer move re-reads the whole scheme with no
-    frame throttle (`Build.tsx:155`).
+    Each pointer move re-reads the whole scheme with no frame throttle
+    (`Build.tsx:155`). Cause found 2026-12-08 (row 0.6 in Progress): the rise
+    was the map behind the file, which never stopped redrawing.
 21. No bot plays the Classic studio. `tools/playtest.mjs` loads `?ui=next` and
     its picker flow drives the shelved shell's desk.
 
@@ -225,7 +226,16 @@ Go-ahead given the same day for every phase, in order, starting with Phase 0.
 Tick a row here when its PR merges. Rows that touch the same lines may land in
 one PR; the PR says which rows it covers.
 
-- [ ] Phase 0 · 0.6
+- [x] Phase 0
+  - [x] 0.6 the drag. What the profile found, and it was not the pricing:
+    (a) the map behind the file never came to rest at High graphics, so the
+    whole city was redrawn every 130 ms under any open desk (`map/real/post.ts`:
+    the occlusion pass waited on a target only it could make); (b) every
+    pointer move re-read the scheme whether or not the building changed, and
+    with Quality open re-priced three more. Script per move with Quality open
+    94 ms -> 47 ms; the bot now fails a drag over 50 ms of script a move.
+    Frame times in the headless browser are its software renderer: printed,
+    not tested.
   - [x] 0.1 the studio flow (`node tools/playtest.mjs --only studio`; add
     `--trace-drag` or `--profile-drag` to see where a drag's time goes)
   - [x] 0.2 a running job reads true (header, Debt tile, debt card, loan row).

@@ -71,6 +71,8 @@ export interface Comp {
 }
 
 const MAX_COMPS = 240;
+/** The sales tape's window: this year's twelve months and last year's, for a year-on-year read. [D: two years is what a Y/Y change needs] */
+const SALES_TAPE_M = 24;
 
 /**
  * Record a closed sale. Called from every path where a deed moves — the
@@ -153,6 +155,17 @@ export function recordComp(
   }
   s.compsTotal = (s.compsTotal ?? 0) + 1;
   s.compsVolume = (s.compsVolume ?? 0) + px;
+  // THE SALES YEAR (Markets › Today, 2026-12-08): every building that closed
+  // in the last two years, kept by AGE, never by count, so a twelve-month
+  // read of the market (salesYear) cannot report the comps sheet's cap.
+  if (built) {
+    const t = (s.salesTape ??= []);
+    t.push({ m: s.month, k: rec.class, price: px, sf: rec.bldgArea, ...(distress ? { d: 1 as const } : {}) });
+    const cut = s.month - SALES_TAPE_M;
+    let i = 0;
+    while (i < t.length && t[i].m <= cut) i++;
+    if (i > 0) t.splice(0, i);
+  }
   if (s.comps.length > MAX_COMPS) s.comps.splice(0, s.comps.length - MAX_COMPS);
 }
 
@@ -180,6 +193,32 @@ export function compStats(s: GameState, cls: string, months = 36) {
     medPsf: mid(psfs),
     volume: rows.reduce((a, c) => a + c.price, 0),
     distressShare: rows.filter((c) => c.distress).length / rows.length,
+  };
+}
+
+/**
+ * THE BUILDING SALES MARKET OVER TWELVE MONTHS: trades, dollar volume, the
+ * median price per foot and its change on the twelve months before, and the
+ * share sold by a receiver. Read from `salesTape`, which is kept by age, so
+ * the count is the market's and never the comps sheet's 240-print cap.
+ * `since` is the first month the tape covers (a save older than the tape
+ * starts it the month it loaded); a window that starts after month−12 is
+ * reported as partial by the caller.
+ */
+export function salesYear(s: GameState, k?: string): { n: number; vol: number; medPsf: number; medPsfPrev: number | null; distShare: number; since: number } {
+  const t = (s.salesTape ?? []).filter((c) => !k || c.k === k);
+  const now = t.filter((c) => c.m > s.month - 12), prev = t.filter((c) => c.m <= s.month - 12);
+  const med = (xs: typeof t) => {
+    const a = xs.filter((c) => c.sf > 0).map((c) => c.price / c.sf).sort((x, y) => x - y);
+    return a.length ? (a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : 0;
+  };
+  return {
+    n: now.length,
+    vol: now.reduce((a, c) => a + c.price, 0),
+    medPsf: med(now),
+    medPsfPrev: prev.length >= 3 ? med(prev) : null,
+    distShare: now.length ? now.filter((c) => c.d).length / now.length : 0,
+    since: s.salesTapeFrom ?? 0,
   };
 }
 

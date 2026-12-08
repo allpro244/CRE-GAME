@@ -569,7 +569,7 @@
 .pf-comps-tab th { text-align: left; font-weight: 600; color: var(--ink-dim); padding: 2px 4px; border-bottom: 1px solid var(--pf-line); }
 .pf-comps-tab td { padding: 2px 3px; border-bottom: 1px dotted var(--pf-line); white-space: nowrap; }
 .pf-comps-tab td:first-child { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
-.pf-comps-tab em { font-style: normal; color: var(--ink-dim); }
+.pf-comps-tab em { display: block; font-style: normal; font-size: 9.5px; color: var(--ink-dim); }
 .pf-yours-out { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border-top: 1px dashed var(--pf-line); padding-top: 6px; }
 .pf-yours-out div { display: flex; flex-direction: column; }
 .pf-yours-out span { font-size: 11px; color: var(--ink-dim); }

@@ -1,5 +1,5 @@
 // Ground-up development and adaptive reuse desks.
-// The Build desk itself is ui/next/BuildDesk.tsx (five choices and a verdict);
+// The Build desk itself is ui/next/BuildDesk.tsx (shelved, ?ui=next);
 // this file routes a lot to it (or to the land desk, or to adaptive reuse) and
 // gives the map card its one-line answer. Every scheme is read by
 // ui/next/scheme.ts deskScheme, so the card, the desk and the footer agree.
@@ -15,7 +15,7 @@ import { adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNe
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BuildDesk, schemeName } from "@/ui/next/BuildDesk";
-import { deskScheme, verdictNote } from "@/ui/next/scheme";
+import { deskScheme } from "@/ui/next/scheme";
 
 export function ReuseSection({ bbl }: { bbl: string }) {
   const game = useHeldGame(bbl);
@@ -68,11 +68,9 @@ export function ReuseSection({ bbl }: { bbl: string }) {
             <Row k="Opportunity cost in basis" v={usd(plan.landBasis)} />
             <Row k="Equity required" v={usd(equity)} strong bad={short > 0} title={plan ? `Plus a ${usd(devFundingNeed(plan).margin)} overrun cushion (6% of cost) you must be able to fund` : undefined} />
             <Row k="Delivery" v={`${plan.months} months`} />
-            <Row k="Yield / hurdle" v={`${plan.yieldOnCost.toFixed(2)}% / ${plan.requiredYield.toFixed(2)}%`}
-              strong bad={plan.hurdleRatio < 1} />
           </div>
-          {/* The merchant's line only: whether to convert below it is the owner's call, as on a new building. */}
-          <div className="hint">{verdictNote(plan, null)}</div>
+          {/* No verdict: what the homes let for is your market study, written in the property file's Build tab. */}
+          <div className="hint">What it earns is your market study: open the property file's Build tab to write it.</div>
           <LocSplitHint need={equity} game={game} parcels={parcels} />
           <button className="btn btn-buy"
             disabled={short > 0}

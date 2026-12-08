@@ -642,20 +642,38 @@ export function roofTone(fam: string, cls: string, pitched: boolean, seedK: numb
     return J(r < 0.36 ? [0.48, 0.47, 0.5] : r < 0.6 ? [0.72, 0.5, 0.4] : r < 0.74 ? [0.38, 0.37, 0.38] : r < 0.84 ? [0.46, 0.52, 0.44]
       : r < 0.92 ? [0.62, 0.3, 0.26] : [0.5, 0.72, 0.62]);
   }
-  if (fam === "industrial" || fam === "daylight") return J(r < 0.5 ? [0.98, 1.0, 1.03] : [0.55, 0.53, 0.52]);
-  if (GLASSY.has(fam)) return J(r < 0.75 ? [1.32, 1.33, 1.34] : [0.9, 0.9, 0.92]);
-  // the new century: white membrane, a planted roof in one of seven
+  // FLAT ROOFS BY ERA (owner 2026-12-08, "a variety of roof colors"). What
+  // each period actually laid, by share, read off aerial photographs of
+  // Manhattan, Brooklyn, Chicago and Boston (shares by eye; looks only):
+  const BLACK = [0.24, 0.24, 0.25];          // EPDM rubber, fresh black
+  const TAR = [0.32, 0.31, 0.29];            // built-up tar
+  const OLDTAR = [0.52, 0.5, 0.47];          // weathered tar, grey
+  const GRAVEL = [0.72, 0.66, 0.58];         // ballast or tar-and-gravel, warm grey
+  const CAP = [0.9, 0.78, 0.62];             // granulated cap sheet, tan
+  const BUFF = [0.84, 0.74, 0.7];            // granulated cap sheet, rose-buff
+  const SILVER = [1.08, 1.12, 1.18];         // aluminium roof coating
+  const WHITE = [1.38, 1.38, 1.36];          // white TPO or elastomeric
+  const OFF = [1.12, 1.1, 1.04];             // a white membrane gone dull
+  const PVC = [0.98, 0.99, 1.0];             // light grey PVC
+  const GREEN = [0.72, 0.95, 0.58];          // a planted roof
+  const by = (opts: [number[], number][]) => {
+    let acc = 0;
+    for (const [c, w] of opts) { acc += w; if (r < acc) return J(c); }
+    return J(opts[opts.length - 1][0]);
+  };
+  if (fam === "industrial" || fam === "daylight") return by([[WHITE, 0.25], [OLDTAR, 0.2], [TAR, 0.15], [GRAVEL, 0.15], [SILVER, 0.15], [PVC, 0.1]]);
+  if (GLASSY.has(fam)) return by([[WHITE, 0.35], [PVC, 0.25], [GRAVEL, 0.2], [BLACK, 0.2]]);
+  // the new century: white membrane, grey PVC, a planted roof
   if (fam === "fibercement" || fam === "metalpanel" || fam === "rainscreen" || fam === "stackbrick" || fam === "timber") {
-    if (r < 0.15) return J([0.72, 0.95, 0.58]);
-    return J(r < 0.7 ? [1.3, 1.3, 1.3] : [0.95, 0.94, 0.92]);
+    return by([[GREEN, 0.15], [WHITE, 0.4], [PVC, 0.2], [OFF, 0.1], [BLACK, 0.1], [GRAVEL, 0.05]]);
   }
   if (fam === "modern" || fam === "plain" || fam === "ribbon" || fam === "grid" || fam === "midcentury" || fam === "brutalist" || fam === "whitebrick" || fam === "moderne" || cls === "retail") {
-    if (r < 0.06 && fam === "modern") return J([0.72, 0.95, 0.58]);  // a planted roof
-    return J(r < 0.4 ? [1.3, 1.3, 1.29] : r < 0.75 ? [1.0, 0.97, 0.92] : [0.6, 0.59, 0.57]);
+    if (r < 0.06 && fam === "modern") return J(GREEN);
+    return by([[WHITE, 0.26], [BLACK, 0.18], [GRAVEL, 0.18], [OLDTAR, 0.12], [CAP, 0.1], [PVC, 0.1], [OFF, 0.06]]);
   }
-  // masonry: fresh black tar, weathered tar, gravel, or a silver or white
-  // coat — a block of old roofs is a patchwork from near-black to white
-  return J(r < 0.22 ? [0.3, 0.29, 0.28] : r < 0.45 ? [0.5, 0.48, 0.45] : r < 0.75 ? [0.86, 0.79, 0.68] : r < 0.9 ? [1.2, 1.2, 1.22] : [1.42, 1.41, 1.38]);
+  // pre-war masonry: fresh or weathered tar, gravel, a granulated cap sheet,
+  // a silver or white coat — a block of old roofs is a patchwork
+  return by([[TAR, 0.17], [OLDTAR, 0.17], [GRAVEL, 0.14], [CAP, 0.12], [BUFF, 0.08], [SILVER, 0.16], [WHITE, 0.1], [OFF, 0.06]]);
 }
 
 

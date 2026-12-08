@@ -413,6 +413,13 @@ fixed in #231; the sweep is clean since.
   window heads and the next storey's sills (squeezed where the parapet is
   taller). The inside face is the roofing turned up it, and only the coping on
   top keeps the trim. Curtain walls keep their dark cap. No extra triangles.
+- **Roof colours by era (December 2026, owner: "a variety of roof colors")** —
+  flat roofs drew mostly white or cream, and post-war families had no dark
+  membrane at all. `roofTone` now picks from the roofings each period actually
+  laid, by share. Pre-war: fresh or weathered tar, gravel, tan or rose-buff
+  cap sheet, aluminium silver, white coat. Post-war: white TPO, black EPDM,
+  stone ballast, weathered tar, cap sheet, grey PVC. 2000s: white, grey PVC,
+  black, planted. Industrial and glass towers get their own mixes.
 
 ## Where it stands, and what is left
 

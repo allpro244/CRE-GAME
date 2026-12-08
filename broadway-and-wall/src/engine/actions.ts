@@ -20,7 +20,7 @@ import { OWNER_ROOM, VALUATION_SD } from "./beliefs";
 import { buildEquityOf, firmLimit, ownReadOf } from "./plans";
 import { mindOf, deedHeldM, deedEndM } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
-import { buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
+import { bidAt, buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
 import { chaseEnds, classHazard, firmW, forgoneOf, limitToday, reviewTape, standingTop, walkToday } from "./firmDeals";
 import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
@@ -3031,7 +3031,7 @@ function walkAwayToday(
  * back at $725,541 on the player's counter, and the player who accepted was
  * told it could not fund the close.
  */
-function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: string, b0: number, t0: number, a: number): BuyerMove | null {
+function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: string, b0: number, t0: number, a: number, cur = 0): BuyerMove | null {
   const h = s.holdings[bbl];
   const r = (s.rivals ?? []).find((x) => x.id === firmId);
   const rec = h ? resolveRec(parcels, s, bbl) : null;
@@ -3044,11 +3044,23 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   // at its walk-away (Restatement (Second) of Contracts §42).
   // an assembler's number is what completing its block is worth to it (offer.asm, tickSales)
   const asmW = h.sale?.offer?.firmId === firmId ? h.sale.offer.asm ?? 0 : 0;
-  const W = Math.max(today.walk, asmW), open = Math.min(b0, W);
+  const W = Math.max(today.walk, asmW);
+  // IT CONCEDES FROM WHERE IT STANDS (2026-12-08). The number on your desk
+  // (`cur`) is often over its own line already: the room pushed it there (a
+  // cover's bid, quietOffer) or its book moved. Its line was still counted
+  // from its first opening, so its next step sat under its own standing offer
+  // and every counter met "stands" (seed 11 probe: an offer of $288K whose
+  // line read $253K). Over its line, it re-anchors on its standing number this
+  // month and concedes from there to its limit by its horizon.
+  const Tb = chaseEnds(s, r, t0);
+  const lineNow = bidAt({ W, b0: Math.min(b0, W), t0, Tb, top: W }, s.month);
+  const anchor = cur > lineNow;
+  const open = Math.min(anchor ? cur : b0, W);
+  if (anchor) t0 = s.month;
   // its own read of what the market pays (plans.ts ownReadOf), never your book's mark
   const rhoF = ownReadOf(s, r, rec, bbl, a, h.condition, h.condIdx);
-  // its final offer (negotiation.ts BuyerBook.top): the posted-price optimum
-  // against its read of your floor — your number, or its read of value if lower
+  // its final offer (negotiation.ts BuyerBook.top): its limit W, reached on its
+  // line by its horizon (firmDeals.ts finalOffer, owner 2026-12-08)
   // THE ROOM, YOUR WORD AND ITS PIPELINE (2026-12-05): the other firms that
   // bid on your listing with it (the offer's `rivals`, the count the broker
   // gives); its read of your floor, your number less the concessions on your
@@ -3058,15 +3070,22 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   const o = h.sale?.offer;
   const cr = concessionRead(s, "player");
   const bk: BuyerBook = {
-    W, rhoF, b0: open, t0, Tb: chaseEnds(s, r, t0), h: classHazard(s, parcels, rec.class),
-    top: postedOpening(W, Math.min(a, rhoF)),
+    W, rhoF, b0: open, t0, Tb, h: classHazard(s, parcels, rec.class),
+    top: W,
     ...(o?.rivals ? { rivals: o.rivals } : {}),
     seller: { Rhat: Math.min(a * Math.exp(-(cr.c ?? 0)), rhoF), sigma: VALUATION_SD * Math.sqrt(Math.max(0, 1 - cr.Z)) },
     ...(forgoneOf(s, r) !== undefined ? { alt: forgoneOf(s, r) } : {}),
   };
   const mv = buyerAnswer(bk, s.month, a);
   if (mv.kind === "walk") return mv;
-  const px = mv.kind === "accept" ? a : Math.max(open, mv.price);
+  // AT ITS LIMIT IT SAYS SO: where it stands is already all the building is
+  // worth to it today (or all it can fund), and it tells you that is its best.
+  if (mv.kind === "counter" && cur > 0 && cur + PRICE_TICK > W) return { kind: "counter", price: cur, final: true };
+  // A COUNTER IS ANSWERED BY A MOVE while there is room under its limit and
+  // your number: at least one price tick over where it stands, so its line's
+  // first step never rounds away (tickDown) into a "stands".
+  const step = mv.kind === "counter" && !mv.final && cur > 0 && mv.price <= cur && cur + PRICE_TICK <= Math.min(W, a) ? cur + PRICE_TICK : 0;
+  const px = mv.kind === "accept" ? a : Math.max(open, mv.price, step);
   const canClose = (p: number) => p === a ? today.canClose : rivalCanClose(s, parcels, r, rec, p);
   if (canClose(px)) return mv.kind === "accept" ? mv : { kind: "counter", price: px, ...(mv.final ? { final: true } : {}) };
   return px !== open && canClose(open) ? { kind: "counter", price: open } : null;
@@ -3106,8 +3125,9 @@ function quietOffer(
   const answers = room.map((b) => {
     const t0 = sale.firmT0?.[b.r.id] ?? t;
     const rhoF = ownOf(b.r), seller = sellerOf(rhoF);
-    const top = postedOpening(b.walk, Math.min(ask, rhoF));
-    const bk: BuyerBook = { W: b.walk, rhoF, b0: Math.min(ask, top), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top, ...(rivals ? { rivals } : {}), seller };
+    // it opens at the posted-price optimum and concedes to its limit by its horizon (firmDeals.ts finalOffer)
+    const top = b.walk;
+    const bk: BuyerBook = { W: b.walk, rhoF, b0: Math.min(ask, postedOpening(b.walk, Math.min(ask, rhoF))), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top, ...(rivals ? { rivals } : {}), seller };
     const mv = buyerAnswer(bk, t, ask);
     return { b, bk, px: mv.kind === "accept" ? ask : mv.kind === "counter" ? mv.price : 0, takes: mv.kind === "accept" };
   }).filter((x) => x.px > 0)
@@ -3776,7 +3796,7 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
     if (dealRoom(s, buyer, bbl) <= 0) {
       return { s, err: `${buyer.name}'s acquisitions team has taken on as many deals as it can work right now; it cannot close yours.` };
     }
-    if (!rivalCanClose(s, parcels, buyer, rec, offer.price)) {
+    if (!rivalCanClose(s, parcels, buyer, rec, offer.price, false, !!offer.contract)) {
       return { s, err: `${buyer.name} cannot fund the close at ${money(offer.price)} any more.` };
     }
   }
@@ -4437,10 +4457,13 @@ export function counterSale(
   offer.open ??= offer.price;
   offer.atM ??= sale.listedM;
   offer.counterM = next.month;
-  const mv = offer.firmId && !offer.retrade ? firmAnswer(next, parcels, bbl, offer.firmId, offer.open, offer.atM, px) : null;
+  const mv = offer.firmId && !offer.retrade ? firmAnswer(next, parcels, bbl, offer.firmId, offer.open, offer.atM, px, offer.price) : null;
   if (!mv || (mv.kind === "counter" && mv.price <= offer.price)) {
-    next.news.unshift({ q: next.month, kind: "info", text: `${who} stands at ${money(offer.price)} · ${rec.address}.` });
-    return { s: next, msg: `They stand at ${money(offer.price)}.` };
+    const best = mv?.kind === "counter" && mv.final;
+    next.news.unshift({ q: next.month, kind: "info", text: best
+      ? `${who} says ${money(offer.price)} is its best · ${rec.address}.`
+      : `${who} stands at ${money(offer.price)} this month · ${rec.address}. Buyers come up slowly, a little each month they wait.` });
+    return { s: next, msg: best ? `They say ${money(offer.price)} is their best.` : `They stand at ${money(offer.price)} this month. Try again next month.` };
   }
   if (mv.kind === "accept") {
     const was = offer.price;
@@ -4974,11 +4997,14 @@ export function counterBid(
   bid.counterM = next.month;
   bid.open ??= b0.price;
   bid.atM ??= nsale.callM ?? nsale.listedM;
-  const mv = bid.firmId ? firmAnswer(next, parcels, bbl, bid.firmId, bid.open, bid.atM, px) : null;
+  const mv = bid.firmId ? firmAnswer(next, parcels, bbl, bid.firmId, bid.open, bid.atM, px, bid.price) : null;
   if (!mv || (mv.kind === "counter" && mv.price <= b0.price)) {
-    bid.note = "Stands at its number.";
-    next.news.unshift({ q: next.month, kind: "info", text: `${b0.name} stands at ${money(b0.price)} · ${rec.address}.` });
-    return { s: next, msg: `${b0.name} stands at ${money(b0.price)}.` };
+    const best = mv?.kind === "counter" && mv.final;
+    bid.note = best ? "Says this is its best." : "Stands at its number.";
+    next.news.unshift({ q: next.month, kind: "info", text: best
+      ? `${b0.name} says ${money(b0.price)} is its best · ${rec.address}.`
+      : `${b0.name} stands at ${money(b0.price)} this month · ${rec.address}. Buyers come up slowly, a little each month they wait.` });
+    return { s: next, msg: best ? `${b0.name} says ${money(b0.price)} is its best.` : `${b0.name} stands at ${money(b0.price)} this month. Try again next month.` };
   }
   if (mv.kind === "accept") {
     bid.price = px;

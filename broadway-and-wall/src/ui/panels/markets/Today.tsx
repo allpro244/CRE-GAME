@@ -23,6 +23,7 @@
  *   Spread ............... landlord's net (value.ts netEquivalentRent) ×
  *                          occupancy × the reference shell's rentable share
  *                          (rentableFromSpec) ÷ (Land + Build), less Cap
+ *   Pipeline ............. econ.pipeline ÷ econ.stock; hover: space.ts deliverySchedule
  *   You .................. the player's holdings of the class (occupancyRead)
  *   Sales ................ comps.ts salesYear (kept by age, not count)
  *
@@ -42,9 +43,8 @@ import { START_YEAR } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { LEASE_BASIS, netEquivalentRent, resolveRec, landRead, rentableFromSpec, flatsRollPsf, useRentableSf } from "@/engine/value";
 import { classBuildCostPsf } from "@/engine/dev";
-import { availability, marketBalance } from "@/engine/space";
-import { SECTOR_LABEL } from "@/engine/market";
-import { shortIndexOf } from "@/engine/market";
+import { availability, marketBalance, deliverySchedule } from "@/engine/space";
+import { SECTOR_LABEL, CITY_STOCK, shortIndexOf } from "@/engine/market";
 import { capReadLine } from "@/engine/propmarket";
 import { salesYear } from "@/engine/comps";
 import { PRODUCTS, statedLtv, productSpread, onIncome } from "@/engine/debt";
@@ -52,6 +52,7 @@ import { bankRatePct } from "@/engine/pricing";
 import { stayingPower } from "@/engine/lenders";
 import { occupancyRead } from "@/engine/leasing";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
+import { MarketClock } from "./Clock";
 import "./today.css";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
@@ -214,6 +215,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
   const lend = lendingNow(game);
   const sales = salesYear(game);
   const q = hist.map((h) => h.q);
+  const sched = deliverySchedule(e, game.month, 1);
 
   const jobs = e.jobs ?? 0;
   const jobsAgo = ago?.jobs;
@@ -254,6 +256,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th className="num" title="What land costs per sf of the building that class would put on it: the median vacant lot.">Land</th>
             <th className="num" title="Hard and soft cost with contingency, per gross sf, for a new low-rise building of the class today. Excludes land.">Build</th>
             <th className="num" title="Development spread: yield on cost (land included) less the cap rate, in points.">Spread</th>
+            <th className="num" title="Under construction, % of the standing stock of the class.">Pipeline</th>
             <th className="mt-you-h" title="Where you own the class.">You</th>
           </tr>
         </thead>
@@ -290,6 +293,11 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                 + ` against a cost of $${(sp.build + sp.land!).toFixed(0)} (land $${sp.land!.toFixed(0)} + build $${sp.build.toFixed(0)}).`
                 + `\nYield on cost ${pct2(sp.yoc!)} less cap ${pct2(cap)}.`
                 + startsAt(game, k);
+            const stockSf = e.stock?.[k] ?? CITY_STOCK[k];
+            const pipeSf = e.pipeline?.[k] ?? 0;
+            const pipe = stockSf > 0 ? pipeSf / stockSf : 0;
+            const pipeTitle = `${Math.round(pipeSf).toLocaleString()} sf under construction on ${Math.round(stockSf).toLocaleString()} sf standing.`
+              + `\n${Math.round(sched[k][0]).toLocaleString()} sf delivers in the next 12 months.`;
             const youTitle = y
               ? `You own ${y.n} ${SECTOR_LABEL[k].toLowerCase()} building${y.n === 1 ? "" : "s"}, ${Math.round(y.sf).toLocaleString()} sf.`
                 + `\nYour availability ${((1 - y.occ) * 100).toFixed(1)}% against the market's ${(v * 100).toFixed(1)}%.`
@@ -321,6 +329,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                 <td className={"num" + (sp.spread !== null && sp.spread > 0 ? " mt-good" : "")} title={spreadTitle}>
                   {sp.spread === null ? "—" : `${sp.spread >= 0 ? "+" : "−"}${Math.abs(sp.spread).toFixed(2)}`}
                 </td>
+                <td className="num" title={pipeTitle}>{(pipe * 100).toFixed(1)}%</td>
                 <td className="mt-you" title={youTitle}>
                   {y ? <span className="mt-dot" style={{ background: `var(--cls-${k})` }} aria-label={youTitle} /> : null}
                 </td>
@@ -330,8 +339,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         </tbody>
       </table>
       <div className="mt-key">
-        Avail.: vacant plus sublet, % of stock · asking and net effective $/sf/yr, asking on each class's lease basis ({CLASSES.map((k) => `${SECTOR_LABEL[k].toLowerCase()} ${LEASE_BASIS[k].short}`).join(", ")}), Y/Y real effective rent
-        {" "}· land $ per sf of the building it would carry · build $/gross sf · spread: yield on cost with land, less cap, in points
+        $/sf/yr; asking on its lease basis ({CLASSES.map((k) => LEASE_BASIS[k].short).join(" · ")}); Y/Y real · land $ per sf of the building it carries · build $/gross sf · spread: yield on cost with land, less cap, pts · pipeline % of stock
       </div>
 
       <div className="mt-sales" title="Every building that closed, from the deeds: the trades, the money, the median price per sf of building, and the share sold by a receiver or under compulsion.">
@@ -342,6 +350,10 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
           <span>median <b>${sales.medPsf.toFixed(0)}/sf</b>{sales.medPsfPrev ? <span className="mt-ch"> {pctCh(sales.medPsf / sales.medPsfPrev - 1)} Y/Y</span> : null}</span>
           <span><b>{(sales.distShare * 100).toFixed(0)}%</b> distressed</span>
         </>}
+      </div>
+
+      <div className="mt-row">
+        <MarketClock game={game} openClass={openClass} />
       </div>
     </div>
   );

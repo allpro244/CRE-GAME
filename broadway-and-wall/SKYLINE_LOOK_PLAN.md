@@ -327,6 +327,29 @@ fixed in #231; the sweep is clean since.
   only from the island view. Dropped: a flat sprite cannot be a volumetric
   cloud, and a lone hard-edged one read as an object, not weather. Branch
   `claude/skyline-r17` kept for reference.
+- **Window reveals, traced (December 2026; owner: "I wish the buildings had
+  more 3d depth on their facade")** — step 4's reveal used to be a darkened
+  band at the jamb and a flat grey sill. Now `REVEAL_FRAG` follows the eye's
+  ray into each punched opening and finds what it meets first: a jamb, the
+  sill, the head or the glass.
+  - The face it meets shows the wall folded round the opening's edge
+    (`recessWall` samples the albedo, mask and pane maps there with explicit
+    gradients, and paints it as `PAINT_FRAG` would).
+  - That face is lit by its own normal (`recN`/`recK` at the normal stage),
+    so the sill catches the sky and a jamb turns from the sun.
+  - It is shaded where the head or a jamb stands between it and the sun
+    (`directionalLights[0]`, up to 42% darker).
+  - All of this is per pixel, every punched window at every height, and
+    fades out with the rest of the relief (`farK`).
+  - The view vector had been the wrong way round since step 4: three's
+    `vViewPosition` already points from the surface to the eye, so
+    `normalize(-vViewPosition)` showed the head instead of the sill, the
+    near jamb instead of the far one, and the room's ceiling looking down.
+    Found by tinting each face a debug colour; fixed.
+  - Real geometry was tried first: a face with the openings cut out, the glass
+    set back, and four reveal quads per window, up to 60 m. It looked right,
+    but it took the city from 1.05 M to 1.78 M triangles, about 200 MB more
+    vertex data. It was dropped for this.
 
 ## Where it stands, and what is left
 
@@ -382,7 +405,32 @@ settings draw exactly as before. On Ultra:
   that view. The probe capture never reads the kept frame (`bwHistOn` is 1
   only while the main frame is drawn).
 
+- **A view at rest keeps improving** (`frame.ts`, `jitterProj`). While the
+  camera has not moved, each frame is drawn a fraction of a pixel aside, with
+  its shadow, occlusion, mirror and bounce samples turned to a new angle, and
+  averaged with the frames before it (48 frames, then the picture stands).
+  The average is held to what the current frame shows round each pixel, so
+  traffic, people and water are not smeared. The first frame after any move
+  is drawn alone, as before.
+- **A shadow's edge is as wide as its caster is far** (`nearShadow.ts`,
+  `bwSoftShadow`). The near map is read as the shadow of a disc (0.45 degrees
+  of radius): sharp at a kerb, soft under a cornice sixty metres up. The few
+  taps it takes are what the averaging above smooths.
+- **How much sky a place sees** (`skylight.ts`). The city is drawn once from
+  straight above (heights), and from that the open share of the sky is worked
+  out for every point at 1.5, 9, 28 and 75 m over the street. Every lit
+  material reads it (in `addHaze`, a few metres out along its normal) and
+  takes that share of the sky's light; the map's ground takes it in the
+  frame. Worked out again only when the city's shape changes (`skyDue`).
+- **Light thrown back** (`frame.ts`, `BOUNCE_FRAG`). Each pixel gathers the
+  light of sunlit surfaces within a few tens of metres that face it, from
+  the frame itself, and returns its own colour's share.
+- Texture reads inside shader loops are explicit-level (`textureLod`): the
+  Windows drivers refuse the implicit kind there, and the software renderer
+  used for review does not.
+
 Review flags: `?nohdr` (Ultra without its frame), `?nonear` (without the near
 shadow), `?nomirror` (the probe alone; live: `__three.mirrors = false`),
-`?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
+`?norefine` (`__three.refine`), `?noskylight` (`__three.skyK`), `?nobounce`
+(`__three.bounceK`), `?skyres=512`, `?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
 frame rate on a real card is not measured here.

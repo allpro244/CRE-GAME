@@ -93,7 +93,7 @@ export function MarketsLand() {
           <span className="mq-sub">land index {(e.landIdx * 100).toFixed(0)} <WhyButton id={landWhy(game)} /></span>
         </div>
         <div className="mq-fig" title="Every lot that closed in the last twelve months, marketed, off-market and forced.">
-          <span className="mt-k">Land trades (TTM)</span>
+          <span className="mt-k">Land trades, last 12 mo</span>
           <span className="mq-v">{sales.n.toLocaleString()}</span>
           <span className="mq-sub">{sales.n ? money(sales.vol) : "none"}{partial ? " · partial year" : ""}</span>
         </div>

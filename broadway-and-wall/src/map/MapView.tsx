@@ -1,3 +1,4 @@
+import { dressedContext } from "./parkWalks";
 import { jobTrouble } from "@/engine/jobTrouble";
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
@@ -378,7 +379,7 @@ export default function MapView() {
     (async () => {
       const m = city.manifest as unknown as CityFrame;
       const frame = Array.isArray(m?.bbox) && Array.isArray(m?.core) ? m : FALLBACK;
-      const base = await resolveBaseStyle(city.context);
+      const base = await resolveBaseStyle(dressedContext(city.context));
       if (disposed || !el.current) return;
       // BOTH DIMENSIONS OF THE WINDOW, because the island has to fit in both.
       // Only the width was ever read, and the height was assumed to be the
@@ -442,7 +443,7 @@ export default function MapView() {
         // the beautiful-buildings renderer: meshes with procedural facades
         // the 3D city, planted once here and again, in place, when the city grows
         const plant = (cityNow: NonNullable<typeof city>) => {
-            const volumes = cityNow.buildings3d as BuildingVolume[], ctx = cityNow.context as GeoJSON.FeatureCollection | null;
+            const volumes = cityNow.buildings3d as BuildingVolume[], ctx = dressedContext(cityNow.context) as GeoJSON.FeatureCollection | null;
             if (disposed || !volumes?.length) return;
             // the layer being replaced stays on screen until its successor is built
             //
@@ -766,7 +767,7 @@ export default function MapView() {
     replantAt.current = performance.now();
     builtCityRef.current = city;
     const empty = { type: "FeatureCollection", features: [] } as GeoJSON.FeatureCollection;
-    (map.getSource("bw-context") as maplibregl.GeoJSONSource | undefined)?.setData((city.context ?? empty) as GeoJSON.FeatureCollection);
+    (map.getSource("bw-context") as maplibregl.GeoJSONSource | undefined)?.setData((dressedContext(city.context) ?? empty) as GeoJSON.FeatureCollection);
     (map.getSource("bw-buildings") as maplibregl.GeoJSONSource | undefined)?.setData((city.buildingFeatures ?? empty) as GeoJSON.FeatureCollection);
     const fc = city.parcelFeatures as GeoJSON.FeatureCollection | undefined;
     if (fc) (map.getSource("bw-parcels") as maplibregl.GeoJSONSource | undefined)?.setData({

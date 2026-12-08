@@ -183,6 +183,53 @@ export class Traffic {
     for (const s of this.segs) for (const dr of [0, 1] as const) if (s.s1[dr] - s.s0[dr] < 6) s.lanes[dr] = [];
   }
 
+  /**
+   * THE KERB A CAR PARKS AT. A parked car faces the way the traffic beside
+   * it runs: on a two-way street the kerb is on its right, so it points with
+   * the lane nearest that kerb; on a one-way street both kerbs point the one
+   * way. It must also stand clear of every running lane, or it is not parked,
+   * it is stalled in the road. Returns the heading to park at, or null where
+   * a car at (x, y) would stand in a running lane (or no street is near).
+   */
+  kerbPark(x: number, y: number, halfW = 0.95): number | null {
+    if (!this.segGrid) {
+      this.segGrid = new Map();
+      this.segs.forEach((s, si) => {
+        const n = Math.max(1, Math.ceil(s.L / 20));
+        for (let k = 0; k <= n; k++) {
+          const px = s.a[0] + s.u[0] * (s.L * k / n), py = s.a[1] + s.u[1] * (s.L * k / n);
+          const key = `${Math.floor(px / 40)},${Math.floor(py / 40)}`;
+          const l = this.segGrid!.get(key);
+          if (!l) this.segGrid!.set(key, [si]); else if (!l.includes(si)) l.push(si);
+        }
+      });
+    }
+    const gx = Math.floor(x / 40), gy = Math.floor(y / 40);
+    let best = -1, bestD = Infinity, side = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const si of this.segGrid.get(`${gx + i},${gy + j}`) ?? []) {
+        const s = this.segs[si];
+        const t = (x - s.a[0]) * s.u[0] + (y - s.a[1]) * s.u[1];
+        if (t < -2 || t > s.L + 2) continue;
+        const sd = (x - s.a[0]) * s.nr[0] + (y - s.a[1]) * s.nr[1];
+        if (Math.abs(sd) > s.half + 1.5) continue;
+        if (Math.abs(sd) < bestD) { bestD = Math.abs(sd); best = si; side = sd; }
+      }
+    }
+    if (best < 0) return null;
+    const s = this.segs[best];
+    // clear of the running lanes: a moving car is ~1.9 m wide about its lane centre
+    for (const dr of [0, 1] as const) for (const off of s.lanes[dr]) {
+      const lat = dr === 0 ? off : -off;
+      if (Math.abs(side - lat) < 0.95 + halfW + 0.15) return null;
+    }
+    // the kerb on the car's right: the right of direction 0 is +nr
+    let dir: 0 | 1 = side > 0 ? 0 : 1;
+    if (!s.lanes[dir].length && s.lanes[1 - dir].length) dir = (1 - dir) as 0 | 1;
+    return this.heading(best, dir);
+  }
+  private segGrid: Map<string, number[]> | null = null;
+
   /** The lane's point at distance d along travel, offset right by off. */
   private lanePt(si: number, dir: 0 | 1, d: number, off: number): P2 {
     const s = this.segs[si];

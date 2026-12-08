@@ -527,3 +527,11 @@ shadow), `?nomirror` (the probe alone; live: `__three.mirrors = false`),
 `?norefine` (`__three.refine`), `?noskylight` (`__three.skyK`), `?nobounce`
 (`__three.bounceK`), `?skyres=512`, `?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
 frame rate on a real card is not measured here.
+
+**Depth on the street's own buildings (2026-12-08).** `streetDepth()` in RealCity gives
+infill built from 2005 a depth look by family, class and a per-building hash (seedK):
+homes in metal panel / fibre cement / rainscreen / timber get balconies 30%, ledges 22%,
+frames 14%; new brick and stone homes get balconies or a deep grid; brick homes mostly
+balconies; offices in stone get the grid, panel offices ledges. Older stock stays flat.
+A player design's own `depth` always wins; a player-designed building with no choice
+stays as it was. Shares are by eye from 2005–2020 New York infill: looks only, no money.

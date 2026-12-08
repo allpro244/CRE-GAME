@@ -212,6 +212,12 @@ expansion, oversupply, recession.
 
 ### Ahead: the next three years
 
+*Superseded (owner, 2026-12-08): "just the pipeline as a % of what is being
+built is fine enough." The chart is not built. Today's table carries a
+Pipeline column instead: space under construction as a % of the class's
+standing stock, with the feet and the next 12 months' deliveries on hover.
+The original sketch is kept below for the record.*
+
 One small chart:
 - **Bars:** new space due by year and class (the pipeline by delivery year,
   as each market's page already draws it).
@@ -259,7 +265,7 @@ risks to watch, and the docket already carries what is due.
 | Section | Figures |
 |---|---|
 | Money | 3 |
-| Markets table (4 classes × Avail., Asking, Cap, Land, Build, Spread) | 24 |
+| Markets table (4 classes × Avail., Asking, Net eff., Cap, Land, Build, Spread, Pipeline) | 32 |
 | Sales | 4 |
 | Since you last looked | ≤5 |
 | Act on this | ≤4 |
@@ -460,8 +466,8 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    Avail., Asking, Cap, Land, Build, Spread and You (land in the cost); the
    money strip; the sales line. Build cost is shown once, per class. The Today sub-tab is added beside the old views until
    M5.
-2. **M2 · Today: the clock and Ahead.** The clock with trails on click; the
-   three-year supply against your expiries.
+2. **M2 · Today: the clock and the pipeline.** The clock with trails on click;
+   pipeline as % of stock in the table (Ahead chart dropped, owner 2026-12-08).
 3. **M3 · Today: Since you last looked, and Act on this.**
 4. **M4 · A market's tab.** Supply, Demand, Leasing, Sales, Debt, You; one
    vacancy word; the cap-rate stack; the cuts.

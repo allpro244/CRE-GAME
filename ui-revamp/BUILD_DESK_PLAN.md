@@ -335,5 +335,31 @@ one PR; the PR says which rows it covers.
     and nothing else (`value.ts siteAtWork`, `lotStatementYr(rec, econ, site)`),
     one rule for both; the file's NOI tile and money card say so.
     `pnpm conserve` balanced.
-- [ ] Phase 5 · 5.1 · 5.2 · 5.3
+- [x] Phase 5 (`pnpm said-did`, `pnpm build-studio`)
+  - [x] 5.1 the study is kept with the job, then with the building. When
+    ground breaks the engine stamps the job with what you said
+    (`types.ts JobSaid` on `Development.said`: the plan's budget and
+    programme, a copy of the study for the uses the scheme has, and your own
+    pro forma on it). The day the building opens it files a record that
+    outlives the deed (`GameState.builtRecords`: what was said, what the job
+    cost with the unspent contingency handed back, the month it opened, the
+    as-complete appraisal of that day). A record only. `pnpm said-did` walks
+    one real job to its opening twice on one seed, with a study and without:
+    the stamp is the plan's own, a later edit to the draft does not rewrite
+    it, a save round-trips it, and both runs end on the same cash, loan and
+    month to the dollar. The job bench shows the study under "What you said".
+  - [x] 5.2 "You said, it did" on the file of a building you built
+    (`file/said.ts saidDid`, `file/SaidDid.tsx`): cost against budget, months
+    against programme, your rent against the leases signed (by feet, each use
+    its own pair), 95% let against your months (off the deed's own quarterly
+    record), your worth against the appraiser's figure today and on the day
+    it opened. Every "did" is a figure the engine already holds; a pair with
+    no answer yet says so ("nothing let yet", "0% after 6 months, 12 months
+    of your time left"), and a job with no study shows cost and time alone.
+    It reads live for as long as you hold the building; sold, the worth pair
+    is the price it fetched.
+  - [x] 5.3 your record as a builder on City → Record ("What you built"):
+    every building, said against did, and from the second one the sums (all
+    costs against all budgets, jobs late and months lost, rent by the feet
+    let, lease-ups made on time, worth).
 - [ ] Phase 6 · 6.1 · 6.2

@@ -898,9 +898,9 @@ await flow("studio", async () => {
       drawn: money(row("Loan drawn")?.querySelector("b")?.textContent), title: __pt.norm(document.querySelector(".pf-bench-h")?.textContent ?? ""),
       drawer: [...document.querySelectorAll(".pf-job button, .pf-next-bench .btn")].some((x) => /job in full/i.test(x.textContent)),
       setbacks: __pt.norm(row("Setbacks")?.querySelector("b")?.textContent ?? ""), logged: b.querySelectorAll(".pf-job-log li").length };`);
-  const rec = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { cost: d.costTotal, owed: d.loanBalance, commitment: d.commitment, start: d.startM, deliver: d.deliverM, events: d.events, log: d.setbackLog ? d.setbackLog.length : null } : null; })()`);
+  const rec = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { cost: d.costTotal, owed: d.loanBalance, commitment: d.commitment, start: d.startM, deliver: d.deliverM, events: d.events, log: d.setbackLog ? d.setbackLog.length : null, said: d.said ?? null } : null; })()`);
   if (check(!!bench && !!rec, "a running job has its own bench", bench ? "" : "no .pf-job")) {
-    check(bench.heads.join() === "Money,Time,People,Space", "the job bench states the money, the time, the people and the space", bench.heads.join());
+    check(bench.heads.filter((h) => h !== "What you said").join() === "Money,Time,People,Space", "the job bench states the money, the time, the people and the space", bench.heads.join());
     check(bench.title === "The job" && !bench.drawer, "the bench is the job, with no drawer behind it", bench.title);
     const near = (a, b) => a !== null && Math.abs(a - b) <= Math.max(6000, Math.abs(b) * 0.006);
     check(near(bench.budget, rec.cost), "the bench's budget is the job's", `${bench.budget} shown, ${rec.cost} on the record`);
@@ -909,6 +909,15 @@ await flow("studio", async () => {
     check(rec.log === rec.events, "the job's record dates every setback", `${rec.log} dated, ${rec.events} counted`);
     check(bench.logged === rec.events && (rec.events > 0 ? bench.setbacks === `${rec.events} so far` : bench.setbacks === "none so far"),
       "the bench lists each setback the record holds", `${bench.logged} listed, "${bench.setbacks}", ${rec.events} on the record`);
+  }
+  // WHAT YOU SAID IS KEPT WITH THE JOB (Phase 5.1): the budget and the programme of the groundbreak, and the study if one was written
+  if (check(!!rec?.said && rec.said.startM === rec.start && rec.said.cost > 0 && rec.said.months > 0, "the job keeps the budget and the programme it broke ground on", JSON.stringify(rec?.said ?? null).slice(0, 120))) {
+    const group = await js(`const h = [...document.querySelectorAll(".pf-job-h")].find((x) => /What you said/.test(x.textContent)); return h ? __pt.norm(h.parentElement.textContent) : null;`);
+    if (rec.said.study) {
+      check(!!group && /95% let in/.test(group) === (rec.said.study.leaseUpM !== undefined) && /Exit cap/.test(group) === (rec.said.study.cap !== undefined),
+        "the bench shows the study that was kept", (group ?? "no group").slice(0, 140));
+      note(`study kept: ${JSON.stringify(rec.said.study)}${rec.said.yours ? ` · worth ${Math.round(rec.said.yours.value / 1e4) / 100}M` : ""}`);
+    } else check(group === null, "no study written, none shown", (group ?? "").slice(0, 80));
   }
   // A BUILDING SITE IS NOT A CAR PARK: the file's NOI and its money card drop the takings once ground breaks
   const site = await js(`const tile = [...document.querySelectorAll(".pf-vital, .pf-vitals > *")].find((v) => /^NOI/.test(__pt.norm(v.textContent)));

@@ -1243,6 +1243,48 @@ export interface Development {
    * job begun before 2026-12-08, which has the count alone.
    */
   setbackLog?: DevSetback[];
+  /** What you said when the ground broke: the budget, the programme and your study (JobSaid). Absent on a job begun before 2026-12-08. */
+  said?: JobSaid;
+}
+
+/**
+ * WHAT YOU SAID WHEN THE GROUND BROKE (BUILD_DESK_PLAN 5.1): the budget and
+ * the programme the plan priced, the market study you wrote for the scheme
+ * (yourStudy.ts) and what your own pro forma made of it that day. Kept on the
+ * job and then with the building (BuiltRecord), so that what it did can be set
+ * beside what you said. A record only: it moves no money, draws nothing, and
+ * no firm, lender or buyer reads it.
+ */
+export interface JobSaid {
+  startM: number;
+  /** The budget the plan priced, all in, contingency included, $. */
+  cost: number;
+  /** The programme, months from the groundbreak to the opening. */
+  months: number;
+  /** Your four market figures as they stood that day; absent if you wrote none. */
+  study?: import("./yourStudy").YourStudy;
+  /** Your pro forma on that study (yourStudy.ts yourProForma); absent while the study was unfinished. */
+  yours?: { noi: number; value: number; yoc: number; profit: number };
+}
+
+/**
+ * A BUILDING YOU BUILT, KEPT. Written the day it opens and never changed:
+ * what you said (JobSaid) and what the job came to. It stays on the state
+ * after the deed is sold, so your record as a builder outlives the building's
+ * time on your books. A record only.
+ */
+export interface BuiltRecord {
+  bbl: string;
+  use: DevUse;
+  sf: number;
+  floors: number;
+  said: JobSaid;
+  openedM: number;
+  /** What the job cost, all in, with the unspent contingency handed back, $. */
+  cost: number;
+  setbacks: number;
+  /** The as-complete appraisal struck the day it opened (value.ts restrikeAppraisal), $. */
+  appraised?: number;
 }
 
 /** One thing that went wrong on a job: the contract let (or re-let) above the estimate, a change order, a delay, a subcontractor that failed, or the general contractor itself failing. */
@@ -5039,6 +5081,8 @@ export interface GameState {
   milestones: Record<string, number>;        // milestone id -> month achieved
   /** Permanent per-deed events, capped per BBL by engine/history.ts. */
   propertyLog?: Record<string, PropertyEvent[]>;
+  /** Every building the player has built, as it opened, oldest first (BuiltRecord). Read by the player's own pages only. */
+  builtRecords?: BuiltRecord[];
   // Every deed that has moved in this city, with the price. See comps.ts —
   // an appraisal is an opinion and a closed sale is a fact.
   comps?: Comp[];

@@ -8,7 +8,8 @@
 import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
-import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, UseMix } from "./types";
+import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
+import { yourProForma, usesOf, type YourStudy } from "./yourStudy";
 import { hash01 } from "./hash";
 import { creditOfSize } from "./tenantMarket";
 import { BUILT_CLASSES, cloneState, raiseAlert, coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual, autoLeaseOnClose } from "./types";
@@ -1450,7 +1451,7 @@ function startAdaptiveReuseUncapped(
     leaseUpReserve: plan.leaseUp, equityBudget: plan.equity,
     equitySpent: plan.equityAtClose, equityPrefunded: plan.equityAtClose,
     ratePct: plan.ratePct, startM: next.month, taxAbate: abatementAtStart(next.econ), deliverM: next.month + plan.months,
-    baseMonths: plan.months, piped: true, signed: [], events: 0, setbackLog: [],
+    baseMonths: plan.months, piped: true, signed: [], events: 0, setbackLog: [], said: saidAt(next.month, plan),
     mode: "reuse", reuseFrom: oldMix,
     reuseOldSf: rentableSf(rec),
   };
@@ -2314,6 +2315,33 @@ export function groundbreakPurse(s: GameState, parcels: ParcelTable, bbl: string
 export function startDevelopment(...a: Parameters<typeof startDevelopmentUncapped>): ReturnType<typeof startDevelopmentUncapped> {
   return withinAdvanceCap(a[0], startDevelopmentUncapped(...a));
 }
+/**
+ * WHAT THE PLAYER SAID, STAMPED AS THE GROUND BREAKS (types.ts JobSaid): the
+ * plan's budget and programme, the study on the lot's draft, and the player's
+ * own pro forma on it. Copied, so a later edit to the draft cannot rewrite it.
+ */
+function saidAt(m: number, plan: { costTotal: number; months: number }, study?: YourStudy): JobSaid {
+  const out: JobSaid = { startM: m, cost: Math.round(plan.costTotal), months: plan.months };
+  if (study) {
+    // only the uses this scheme has: the draft can still hold a rent written for an earlier scheme on the lot
+    const mine = "useLines" in plan ? usesOf(plan as DevPlan) : [];
+    const only = (by?: Partial<Record<BuiltClass, number>>) => {
+      const o: Partial<Record<BuiltClass, number>> = {};
+      for (const u of mine) if (by?.[u] !== undefined) o[u] = by[u];
+      return o;
+    };
+    out.study = {
+      ...(study.rent ? { rent: only(study.rent) } : {}),
+      ...(study.vac ? { vac: only(study.vac) } : {}),
+      ...(study.leaseUpM !== undefined ? { leaseUpM: study.leaseUpM } : {}),
+      ...(study.cap !== undefined ? { cap: study.cap } : {}),
+    };
+    const y = "useLines" in plan ? yourProForma(plan as DevPlan, study) : null;
+    if (y) out.yours = { noi: Math.round(y.noi), value: Math.round(y.value), yoc: +y.yoc.toFixed(3), profit: Math.round(y.profit) };
+  }
+  return out;
+}
+
 function startDevelopmentUncapped(
   s: GameState, parcels: ParcelTable, bbl: string, use: DevUse,
   floors: number, coverage = 0.6,
@@ -2579,6 +2607,7 @@ function startDevelopmentUncapped(
       ...(plan.product.draw !== undefined ? { draw: plan.product.draw } : {}),
     } : {}),
     events: 0, setbackLog: [],
+    said: saidAt(next.month, plan, s.holdings[bbl].devDraft?.study),
     // the look is the player's; nothing priced reads it
     ...(custom?.design ? { design: { ...custom.design } } : {}),
   } satisfies Development;
@@ -2682,6 +2711,7 @@ export function takeoverDevelopment(
     piped: true,
     signed: [],
     events: 0, setbackLog: [],
+    said: saidAt(s.month, { costTotal: remaining, months }),
   } satisfies Development;
   rescheduleSupplyProject(s, bbl, s.month + months);
   s.cityJobs = (s.cityJobs ?? []).filter((j) => j.bbl !== bbl);
@@ -3570,6 +3600,14 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
   // the deed. Struck after the job leaves the books, so the deed is valued as
   // the building, not as a job in the ground carried at cost.
   restrikeAppraisal(s, parcels, d.bbl);
+  // WHAT YOU SAID AND WHAT IT CAME TO, KEPT (types.ts BuiltRecord): no money, no draw, read by no firm.
+  if (d.said) {
+    (s.builtRecords ??= []).push({
+      bbl: d.bbl, use: d.use, sf: d.sf, floors: d.floors, said: d.said, openedM: s.month,
+      cost: Math.round(d.costTotal - saved), setbacks: d.events,
+      ...(h.yrApprV !== undefined ? { appraised: h.yrApprV } : {}),
+    });
+  }
   // (no flat bump on the land: what a building does to its block's ground
   // arrives through the block's demand — value.ts resolveBase, liveDemand)
 

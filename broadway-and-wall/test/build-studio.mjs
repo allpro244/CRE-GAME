@@ -57,10 +57,12 @@ import { BuildStage, StudioCtx, setbackLine } from "@/ui/panels/file/Build";
 import { JobStage } from "@/ui/panels/file/JobStage";
 import { jobRead } from "@/ui/panels/file/job";
 import { jobMarks } from "@/ui/panels/file/JobCalendar";
+import { builderRecord, builtRecordOf, saidDid, saidLines } from "@/ui/panels/file/said";
+import { firmShort } from "@/engine/firm";
 import { deskScheme, legalUses, topFloors } from "@/ui/next/scheme";
 import { newGame, firstListings } from "@/engine/sim";
 import { normalizeParcels } from "@/engine/mix";
-import { resolveRec, lotStatementYr, ownedHoldingNoiYrFromRec, siteAtWork } from "@/engine/value";
+import { resolveRec, lotStatementYr, ownedHoldingNoiYrFromRec, siteAtWork, useRentableSf } from "@/engine/value";
 import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
 import { applyStack, floorSpans, formMetrics, formTiers, formsFor, schemeFootprint, CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { zoningEnvelope } from "@/engine/proforma";
@@ -353,6 +355,72 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
     eq("a firm's job not yet started does not", siteAtWork(firms(25), lot.r.bbl), false);
   }
   console.log((fails === before2 ? "PASS  " : "FAIL  ") + "the job's setbacks are the engine's dated list, and a lot with ground broken takes nothing as a car park");
+
+  // YOU SAID / IT DID (Phase 5): a building written out by hand, so every pair is known. Budget $10M on
+  // 20 months, opened four months late at $10.6M; rent said $38, let at $40 on half and $30 on a quarter;
+  // 95% let said in 9 months, the deed's record shows it by month 42 (opened 34); worth said $12M.
+  const before3 = fails;
+  const built = Object.values(parcels).find((r) => r.class === "office" && r.bldgArea > 20000 && useRentableSf(r, "office") > 0 && useRentableSf(r, "retail") === 0 && useRentableSf(r, "multifamily") === 0);
+  if (!built) bad("an office building to stand for one the player built", "none");
+  else {
+    const osf = useRentableSf(built, "office");
+    const record = {
+      bbl: built.bbl, use: "office", sf: built.bldgArea, floors: built.floors, openedM: 34, cost: 10.6e6, setbacks: 2, appraised: 8e6,
+      said: { startM: 10, cost: 10e6, months: 20, study: { rent: { office: 38 }, leaseUpM: 9, cap: 6 }, yours: { noi: 7e5, value: 12e6, yoc: 7, profit: 2e6 } },
+    };
+    const lease = (sfT: number, rentPsf: number) => ({ name: "T", use: "office", sector: "tech", credit: "regional", sf: sfT, rentPsf, net: false, startM: 34, endM: 154 });
+    const hold = {
+      bbl: built.bbl, tenants: [lease(osf * 0.5, 40), lease(osf * 0.25, 30)], condition: "good", costBasis: 10.6e6, boughtM: 5, deliveredM: 34,
+      loan: null, mezz: null, hist: [[36, 400, 3000, 1e5], [39, 700, 3500, 3e5], [42, 960, 3667, 6e5], [45, 750, 3667, 6e5]],
+    };
+    const world = { ...g, month: 46, holdings: { [built.bbl]: hold }, developments: {}, builtRecords: [record] } as never;
+    eq("the record of the building on a lot", builtRecordOf(world, built.bbl), record);
+    eq("no record, no strip", builtRecordOf(g, built.bbl), null);
+    const x = saidDid(world, parcels, record as never);
+    const name = (m: number) => "m" + m;
+    const L = saidLines(x, name);
+    const line = (k: string) => { const l = L.find((y) => y.k === k); return l ? [l.said, l.did, l.note ?? "", l.tone ?? ""].join(" | ") : "missing"; };
+    eq("the pairs", L.map((l) => l.k).join(", "), "Cost, Time to build, Rent, office, 95% let, Worth");
+    eq("cost", line("Cost"), "$10.00M | $10.60M | $600K (6%) over | bad");
+    eq("time", line("Time to build"), "20 months | 24 months | 4 months late | bad");
+    eq("rent on the leases signed, by feet", line("Rent, office"), "$38.00 | $36.67 | 4% below, on 75% of the space | bad");
+    eq("the lease-up, off the deed's own record", line("95% let"), "in 9 months | within 8 months | by m42 | good");
+    eq("worth said", x.worth?.said, 12e6); eq("appraised the day it opened", x.worth?.opened, 8e6);
+    if (!(x.worth?.today! > 0)) bad("the appraisal the deed carries today", String(x.worth?.today));
+    // nothing let, and past the date
+    const empty = saidDid({ ...(world as object), holdings: { [built.bbl]: { ...hold, tenants: [], hist: [] } } } as never, parcels, record as never);
+    const E2 = saidLines(empty, name);
+    eq("nothing let", E2.find((y) => y.k === "Rent, office")?.did, "nothing let yet");
+    eq("empty and past the date", [E2.find((y) => y.k === "95% let")?.did, E2.find((y) => y.k === "95% let")?.note, E2.find((y) => y.k === "95% let")?.tone].join(" | "), "0% after 12 months | 3 months past your date | bad");
+    // sold: the cost and the time stand, the worth is the price it fetched
+    const soldW = { ...(world as object), month: 52, holdings: {}, propertyLog: { [built.bbl]: [{ m: 50, kind: "trade", party: "A buyer", otherParty: firmShort(g), amount: 11e6 }] } } as never;
+    const S = saidLines(saidDid(soldW, parcels, record as never), name);
+    eq("sold: the pairs", S.map((l) => l.k).join(", "), "Cost, Time to build, Worth");
+    eq("sold: the worth is the price", [S[2].said, S[2].did, S[2].note, S[2].tone].join(" | "), "$12.00M | sold for $11.00M | m50 | bad");
+    // no study: only what the job itself can answer
+    const bare = { ...record, said: { startM: 10, cost: 10e6, months: 20 } };
+    eq("no study: cost and time alone", saidLines(saidDid({ ...(world as object), builtRecords: [bare] } as never, parcels, bare as never), name).map((l) => l.k).join(", "), "Cost, Time to build");
+    // THE RECORD ACROSS JOBS (5.3): the building above, still held, and a second one built on budget, early, and sold
+    const other = Object.values(parcels).find((r) => r.bbl !== built.bbl && r.class === "office" && r.bldgArea > 20000);
+    if (!other) bad("a second building for the record", "none");
+    else {
+      const second = { bbl: other.bbl, use: "office", sf: other.bldgArea, floors: other.floors, openedM: 40, cost: 5e6, setbacks: 0, appraised: 6e6,
+        said: { startM: 20, cost: 5e6, months: 22, study: { rent: { office: 30 }, leaseUpM: 6, cap: 6 }, yours: { noi: 4e5, value: 6e6, yoc: 8, profit: 1e6 } } };
+      const both = { ...(world as object), builtRecords: [record, second], propertyLog: { [other.bbl]: [{ m: 44, kind: "trade", party: "A buyer", otherParty: firmShort(g), amount: 7.2e6 }] } } as never;
+      const R = builderRecord(both, parcels, name);
+      eq("the record lists every building, newest first", R.rows.map((r) => r.x.r.bbl).join(), [other.bbl, built.bbl].join());
+      eq("the second is off the books", R.rows[0].x.owned, false);
+      eq("cost across the jobs", R.sum.cost.toFixed(4), ((10.6e6 + 5e6) / (10e6 + 5e6) - 1).toFixed(4));
+      eq("late jobs and the months lost", R.sum.late + " late, " + R.sum.lateMonths + " months", "1 late, 4 months");
+      eq("rent, by the feet let", R.sum.rent ? R.sum.rent.pct.toFixed(4) + " in " + R.sum.rent.n : "none", (36.6667 / 38 - 1).toFixed(4) + " in 1");
+      eq("lease-ups judged", R.sum.letUp ? R.sum.letUp.made + " of " + R.sum.letUp.n : "none", "1 of 1");
+      eq("worth across both: the appraiser for the one held, the price for the one sold", R.sum.worth?.n, 2);
+      const held = R.rows[1].x.worth!.today!;
+      eq("worth sum", R.sum.worth!.pct.toFixed(4), ((held + 7.2e6) / (12e6 + 6e6) - 1).toFixed(4));
+      eq("no buildings, no record", builderRecord(g, parcels, name).rows.length, 0);
+    }
+  }
+  console.log((fails === before3 ? "PASS  " : "FAIL  ") + "you said / it did: cost, time, rent on the leases signed, the lease-up off the deed's record, worth against the appraiser or the sale; and the sums across jobs");
 }
 
 if (schemes < 500) { console.log("FAIL  too few schemes to mean anything (" + schemes + ")"); fails++; }

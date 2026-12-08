@@ -27,10 +27,10 @@
  */
 import { TILE, shade, type FamilySpec } from "./facades";
 
-type Sill = "stone" | "metal" | "wood" | "none";
+type Sill = "stone" | "metal" | "wood" | "tile" | "none";
 type Head = "soldier" | "steel" | "none";
 type Belt = "band" | "dentil" | "joint" | "slab" | "none";
-export interface WallDetail { sill: Sill; head: Head; belt: Belt; casing?: boolean; flute?: boolean; rustic?: boolean }
+export interface WallDetail { sill: Sill; head: Head; belt: Belt; casing?: boolean; flute?: boolean; rustic?: boolean; vent?: boolean }
 
 export const DETAIL: Record<string, WallDetail> = {
   brick: { sill: "stone", head: "soldier", belt: "dentil" },
@@ -53,7 +53,7 @@ export const DETAIL: Record<string, WallDetail> = {
   daylight: { sill: "none", head: "none", belt: "slab" },
   georgian: { sill: "stone", head: "none", belt: "band" },
   tudor: { sill: "wood", head: "none", belt: "none", casing: true },
-  stucco: { sill: "stone", head: "none", belt: "none" },
+  stucco: { sill: "tile", head: "none", belt: "none", vent: true },
   moderne: { sill: "metal", head: "none", belt: "none" },
   whitebrick: { sill: "metal", head: "steel", belt: "slab" },
   midcentury: { sill: "metal", head: "none", belt: "joint" },
@@ -168,13 +168,7 @@ export function paintDetail(spec: FamilySpec, d: WallDetail, alb: Ctx, msk: Ctx,
     const x0 = ox + win.x0 * T, x1 = ox + win.x1 * T;
     const head = oy + (1 - win.y1) * T, sill = oy + (1 - win.y0) * T;
     const ww = x1 - x0;
-    // the head's own shadow inside every deep opening: the glass under the lintel is in shade
-    const dep = revealDepth(spec);
-    if (dep > 0.08) {
-      const g = alb.createLinearGradient(0, head, 0, head + 4 + dep * 30);
-      g.addColorStop(0, `rgba(0,0,0,${Math.min(0.45, dep * 1.4)})`); g.addColorStop(1, "rgba(0,0,0,0)");
-      alb.fillStyle = g; alb.fillRect(x0, head, ww, 4 + dep * 30);
-    }
+    // (the head's shadow inside the opening is RealCity's now, for every family, in the opening's own shape)
     if (d.casing) {
       // a board casing round the opening, in the trim's paint
       const c = trim ?? "#f2efe6";
@@ -193,8 +187,18 @@ export function paintDetail(spec: FamilySpec, d: WallDetail, alb: Ctx, msk: Ctx,
     } else if (d.head === "steel") {
       alb.fillStyle = "rgba(30,30,32,0.75)"; alb.fillRect(x0 - 4, head - 4, ww + 8, 4);
     }
-    // the sill (where the family's own trim has not drawn one already)
-    if (d.sill !== "none" && !spec.trim) {
+    if (d.sill === "tile") {
+      // half-round clay tiles laid on edge, the Spanish sill
+      const sx0 = x0 - 6, sx1 = x1 + 6;
+      alb.fillStyle = "#964e34"; alb.fillRect(sx0, sill, sx1 - sx0, 4);
+      for (let x = sx0; x < sx1 - 1; x += 4) {
+        alb.fillStyle = "#ba6846"; alb.beginPath(); alb.arc(x + 2, sill + 4, 2, 0, Math.PI); alb.fill();
+        alb.fillStyle = "rgba(255,230,200,0.3)"; alb.fillRect(x + 0.6, sill, 1.2, 4);
+      }
+      msk.fillStyle = "rgb(0,0,0)"; msk.fillRect(sx0, sill, sx1 - sx0, 6);
+      hgt.fillStyle = "#ffffff"; hgt.fillRect(sx0, sill, sx1 - sx0, 6);
+    } else if (d.sill !== "none" && !spec.trim) {
+      // the sill (where the family's own trim has not drawn one already)
       // a pale stone slab, the window frame's metal, or white-painted wood
       const col = d.sill === "stone" ? "#d8cfbd" : d.sill === "metal" ? hex(spec.frameCol) : "#efece4";
       const h = d.sill === "metal" ? 3 : 5;
@@ -208,6 +212,15 @@ export function paintDetail(spec: FamilySpec, d: WallDetail, alb: Ctx, msk: Ctx,
       const g = alb.createLinearGradient(0, sill + 4, 0, sill + 14);
       g.addColorStop(0, "rgba(0,0,0,0.22)"); g.addColorStop(1, "rgba(0,0,0,0)");
       alb.fillStyle = g; alb.fillRect(x0 - 2, sill + 4, ww + 4, 10);
+    }
+    if (d.vent && bx === 1 && by === 0) {
+      // three clay-pipe vents set in a triangle high on the pier, airing the attic or the stair
+      const cx = T, cy = head + 6;
+      for (const [dx, dy] of [[-4.5, 0], [4.5, 0], [0, -7]]) {
+        alb.fillStyle = "#b06240"; alb.beginPath(); alb.arc(cx + dx, cy + dy, 3.6, 0, 6.283); alb.fill();
+        alb.fillStyle = "#281e18"; alb.beginPath(); alb.arc(cx + dx, cy + dy + 0.4, 2.3, 0, 6.283); alb.fill();
+        hgt.fillStyle = "#404040"; hgt.beginPath(); hgt.arc(cx + dx, cy + dy, 2.3, 0, 6.283); hgt.fill();
+      }
     }
   }
 }

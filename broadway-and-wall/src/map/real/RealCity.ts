@@ -800,6 +800,8 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     msk.g.fillStyle = mk; draw(msk.g);
   };
   const style = spec.winStyle ?? "rect";
+  const reveal = spec.glass ? 0 : revealDepth(spec);
+
   // A masonry wall's windows are joinery, not holes: a family that names no
   // glazing bars gets the sash of its walls' own era — a one-over-one
   // double-hung with its meeting rail; under a round head, a transom where
@@ -898,6 +900,22 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     for (const [a, b] of ops) {
       alb.g.globalAlpha = 1; alb.g.fillStyle = grad; shape(alb.g, a, b); alb.g.fill();
       alb.g.fillStyle = `rgba(255,255,255,${(k - 0.85) * 0.25})`; alb.g.fill();
+      // THE REVEAL'S SHADOW. Glass set back in a wall is in its own shade
+      // under the head and down one jamb, as deep as the wall is thick —
+      // clipped to the opening, so an arch or a Gothic point is shaded in
+      // its own shape (formerly a rectangle for the original families only)
+      if (reveal > 0.08) {
+        alb.g.save(); shape(alb.g, a, b); alb.g.clip();
+        const hh = 4 + reveal * 30, top = y0 + rise(a, b) * 0.5;
+        const hg = alb.g.createLinearGradient(0, y0, 0, top + hh);
+        hg.addColorStop(0, `rgba(0,0,0,${Math.min(0.45, reveal * 1.4)})`); hg.addColorStop(1, "rgba(0,0,0,0)");
+        alb.g.fillStyle = hg; alb.g.fillRect(a, y0, b - a, top + hh - y0);
+        const jw = 2 + reveal * 14;
+        const jg = alb.g.createLinearGradient(b - jw, 0, b, 0);
+        jg.addColorStop(0, "rgba(0,0,0,0)"); jg.addColorStop(1, `rgba(0,0,0,${Math.min(0.3, reveal * 0.9)})`);
+        alb.g.fillStyle = jg; alb.g.fillRect(b - jw, y0, jw, y1 - y0);
+        alb.g.restore();
+      }
       msk.g.fillStyle = "#000000"; shape(msk.g, a, b); msk.g.fill();
       // frame and glazing bars, in the accent
       for (const g of [alb.g, msk.g]) {

@@ -378,6 +378,21 @@ const missionWall = (c: RGB, wn: Win, quatre: boolean, tile?: RGB): Painter => (
       g.fillStyle = rgb(c, v); g.beginPath(); g.moveTo(b.x0 - k, b.y1 + 2); g.lineTo(b.x0 - k, b.y0 + half); g.arc(cx, b.y0 + half, half + k, Math.PI, 0); g.lineTo(b.x1 + k, b.y1 + 2); g.fill();
     }
     if (pc) { pc.hg.fillStyle = "#b0b0b0"; pc.hg.beginPath(); pc.hg.moveTo(b.x0 - 7, b.y1 + 2); pc.hg.lineTo(b.x0 - 7, b.y0 + half); pc.hg.arc(cx, b.y0 + half, half + 7, Math.PI, 0); pc.hg.lineTo(b.x1 + 7, b.y1 + 2); pc.hg.fill(); }
+    // a plastered sill slab, rounded at the nose, its shadow on the wall below
+    g.fillStyle = rgb(c, 1.05); g.fillRect(b.x0 - 9, b.y1 + 2, b.x1 - b.x0 + 18, 4);
+    g.fillStyle = rgb(c, 0.9); g.fillRect(b.x0 - 9, b.y1 + 5, b.x1 - b.x0 + 18, 1);
+    const ss = g.createLinearGradient(0, b.y1 + 6, 0, b.y1 + 13); ss.addColorStop(0, "rgba(0,0,0,0.28)"); ss.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = ss; g.fillRect(b.x0 - 8, b.y1 + 6, b.x1 - b.x0 + 18, 7);
+    relief(pc, "#ffffff", b.x0 - 9, b.y1 + 2, b.x1 - b.x0 + 18, 4);
+  }
+  // no quatrefoil: three clay-pipe vents set in a triangle high on the pier
+  if (!quatre) for (const by of [0, 1]) {
+    const cx = T, cy = winBox(wn, 0, by).y0 + 4;
+    for (const [dx, dy] of [[-4.5, 0], [4.5, 0], [0, -7]]) {
+      g.fillStyle = "rgb(176,98,64)"; g.beginPath(); g.arc(cx + dx, cy + dy, 3.6, 0, 6.283); g.fill();
+      g.fillStyle = "rgb(40,30,24)"; g.beginPath(); g.arc(cx + dx, cy + dy + 0.4, 2.3, 0, 6.283); g.fill();
+      if (pc) { pc.hg.fillStyle = "#404040"; pc.hg.beginPath(); pc.hg.arc(cx + dx, cy + dy, 2.3, 0, 6.283); pc.hg.fill(); }
+    }
   }
   if (quatre) {
     const cx = T, cy = winBox(wn, 0, 0).y0 + 8, r = 5.5;
@@ -397,7 +412,7 @@ const missionWall = (c: RGB, wn: Win, quatre: boolean, tile?: RGB): Painter => (
 };
 
 /** ADOBE: earth plaster laid on by hand — mottled, straw-flecked, soft; vigas through the wall at the roof line. */
-const adobeWall = (c: RGB, vigas: RGB | null, rough: number, coping?: RGB): Painter => (g, w, h, rnd, pc) => {
+const adobeWall = (c: RGB, vigas: RGB | null, rough: number, coping?: RGB, wn?: Win): Painter => (g, w, h, rnd, pc) => {
   g.fillStyle = rgb(c); g.fillRect(0, 0, w, h);
   relief(pc, "#d8d8d8", 0, 0, w, h);
   for (let i = 0; i < 260 * rough; i++) {
@@ -422,6 +437,20 @@ const adobeWall = (c: RGB, vigas: RGB | null, rough: number, coping?: RGB): Pain
       g.strokeStyle = rgb(vigas, 0.7); g.lineWidth = 0.8; g.beginPath(); g.arc(x, 9, 3.5, 0, 6.283); g.moveTo(x + 1.5, 9); g.arc(x, 9, 1.5, 0, 6.283); g.stroke();
       if (pc) { pc.hg.fillStyle = "#ffffff"; pc.hg.beginPath(); pc.hg.arc(x, 9, 6, 0, 6.283); pc.hg.fill(); }
     }
+  }
+  if (wn) for (const [bx, by] of BAYS) {
+    // Pueblo: a peeled-log lintel over each small opening, a sloped mud sill under it
+    const b = winBox(wn, bx, by), lx0 = b.x0 - 11, lx1 = b.x1 + 11, ly = b.y0 - 9;
+    g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(lx0 + 1, ly + 7, lx1 - lx0, 3);
+    g.fillStyle = "rgb(122,92,62)"; g.beginPath(); g.roundRect(lx0, ly, lx1 - lx0, 7, 3.5); g.fill();
+    g.fillStyle = "rgba(255,236,206,0.22)"; g.fillRect(lx0 + 2, ly + 1, lx1 - lx0 - 4, 1.4);
+    g.fillStyle = "rgba(50,34,20,0.4)"; g.fillRect(lx0 + 4, ly + 4.2, lx1 - lx0 - 12, 0.8);
+    for (const x of [lx0 + 1.5, lx1 - 1.5]) { g.strokeStyle = "rgba(60,40,24,0.6)"; g.lineWidth = 0.8; g.beginPath(); g.ellipse(x, ly + 3.5, 1.2, 3, 0, 0, 6.283); g.stroke(); }
+    if (pc) { pc.hg.fillStyle = "#ffffff"; pc.hg.beginPath(); pc.hg.roundRect(lx0, ly, lx1 - lx0, 7, 3.5); pc.hg.fill(); }
+    const sy = b.y1 + 1;
+    g.fillStyle = rgb(c, 1.08); g.beginPath(); g.moveTo(b.x0 - 6, sy); g.lineTo(b.x1 + 6, sy); g.lineTo(b.x1 + 8, sy + 5); g.lineTo(b.x0 - 8, sy + 5); g.closePath(); g.fill();
+    g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(b.x0 - 7, sy + 5, b.x1 - b.x0 + 15, 3);
+    relief(pc, "#f0f0f0", b.x0 - 8, sy, b.x1 - b.x0 + 16, 5);
   }
   if (coping) {
     // Territorial: a brick coping of three courses, the middle one dentilled
@@ -521,7 +550,7 @@ const dutchWall = (upper: RGB, lower: RGB, kind: "clap" | "stone" | "brick", tri
 };
 
 /** SANTA BARBARA WHITEWASH: thick, hand-troweled lime over deep-set openings — the reveal is a shadow round every window. */
-const whitewashWall = (c: RGB, wn: Win, jitter: number): Painter => (g, w, h, rnd, pc) => {
+const whitewashWall = (c: RGB, wn: Win, jitter: number, lintel = true): Painter => (g, w, h, rnd, pc) => {
   g.fillStyle = rgb(c); g.fillRect(0, 0, w, h);
   for (let i = 0; i < 90; i++) {
     g.fillStyle = rgb(c, 0.95 + rnd() * 0.07); g.globalAlpha = 0.5;
@@ -534,6 +563,21 @@ const whitewashWall = (c: RGB, wn: Win, jitter: number): Painter => (g, w, h, rn
     g.fillStyle = rgb(c, 0.74); g.fillRect(b.x0 - 6, b.y0 - 6, b.x1 - b.x0 + 9, 6); g.fillRect(b.x0 - 6, b.y0 - 6, 6, b.y1 - b.y0 + 8);
     g.fillStyle = rgb(c, 0.88); g.fillRect(b.x1, b.y0 - 3, 4, b.y1 - b.y0 + 5); g.fillRect(b.x0 - 6, b.y1, b.x1 - b.x0 + 10, 4);
     relief(pc, "#7a7a7a", b.x0 - 6, b.y0 - 6, b.x1 - b.x0 + 10, b.y1 - b.y0 + 10);
+    // a sill of half-round clay tiles laid on edge, shedding the rain off the lime
+    const sx0 = b.x0 - 8, sx1 = b.x1 + 6, sy = b.y1 + 4;
+    g.fillStyle = "rgb(150,78,52)"; g.fillRect(sx0, sy, sx1 - sx0, 4);
+    for (let x = sx0; x < sx1 - 1; x += 4) { g.fillStyle = "rgb(186,104,70)"; g.beginPath(); g.arc(x + 2, sy + 4, 2, 0, Math.PI); g.fill(); g.fillStyle = "rgba(255,230,200,0.3)"; g.fillRect(x + 0.6, sy, 1.2, 4); }
+    g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(sx0 + 1, sy + 6, sx1 - sx0, 3);
+    relief(pc, "#ffffff", sx0, sy, sx1 - sx0, 6);
+    if (lintel) {
+      // the timber lintel over the opening, adzed, its ends run into the wall past the jambs
+      const lx0 = b.x0 - 12, lx1 = b.x1 + 10, ly = b.y0 - 12;
+      g.fillStyle = "rgb(96,66,44)"; g.fillRect(lx0, ly, lx1 - lx0, 6);
+      for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(40,26,16,${0.35 - k * 0.08})`; g.fillRect(lx0 + 2 + k * 7, ly + 1.5 + k * 1.3, lx1 - lx0 - 8 - k * 9, 0.8); }
+      g.fillStyle = "rgba(255,240,220,0.2)"; g.fillRect(lx0, ly, lx1 - lx0, 1);
+      g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(lx0 + 1, ly + 6, lx1 - lx0, 2);
+      relief(pc, "#e8e8e8", lx0, ly, lx1 - lx0, 6);
+    }
   }
 };
 /** Wrought-iron rejas in front of the glass: bars with collars, a rail top and bottom, scrolls on the crest. */
@@ -606,6 +650,8 @@ const W_PRAIRIE: Win = { x0: 0.0, x1: 1.0, y0: 0.36, y1: 0.76 };
 const W_PRAIRIE2: Win = { x0: 0.08, x1: 0.92, y0: 0.36, y1: 0.76 };
 const W_MISSION: Win = { x0: 0.31, x1: 0.69, y0: 0.18, y1: 0.8 };
 const W_MISSION2: Win = { x0: 0.2, x1: 0.8, y0: 0.18, y1: 0.78 };
+const W_PUEBLO: Win = { x0: 0.36, x1: 0.64, y0: 0.32, y1: 0.7 };
+const W_PUEBLO2: Win = { x0: 0.3, x1: 0.7, y0: 0.32, y1: 0.7 };
 const W_MED: Win = { x0: 0.3, x1: 0.7, y0: 0.32, y1: 0.86 };
 const W_BEACH: Win = { x0: 0.2, x1: 0.8, y0: 0.3, y1: 0.72 };
 const W_SC: Win = { x0: 0.33, x1: 0.67, y0: 0.3, y1: 0.74 };
@@ -850,12 +896,12 @@ export const BOOK_STREET: BookEntry[] = [
   // it), small deep openings, the vigas run out through the wall.
   {
     key: "pueblo", like: "stucco", flatRoof: true,
-    spec: { bayW: 2.8, floorH: 3.0, masonry: true, glass: false, win: { x0: 0.36, x1: 0.64, y0: 0.32, y1: 0.7 }, wall: adobeWall([178, 128, 88], [96, 70, 48], 1),
-      glassCol: "#2a3238", frameCol: TAOS_BLUE, wallRough: 0.96, glassRough: 0.12, glassMetal: 0.0, trim: "#5e4028", lintel: "flat", mullions: [2, 2], reveal: 6.0 },
+    spec: { bayW: 2.8, floorH: 3.0, masonry: true, glass: false, win: W_PUEBLO, wall: adobeWall([178, 128, 88], [96, 70, 48], 1, undefined, W_PUEBLO),
+      glassCol: "#2a3238", frameCol: TAOS_BLUE, wallRough: 0.96, glassRough: 0.12, glassMetal: 0.0, trim: "#5e4028", mullions: [2, 2], reveal: 6.0 },
     variants: [
-      { wall: adobeWall([206, 172, 132], [110, 82, 56], 0.8), frameCol: "#5a3a26", trim: "#6a4a30" },
-      { wall: adobeWall([164, 98, 70], [86, 60, 42], 1), frameCol: TURQ, trim: "#5a3c26", win: { x0: 0.3, x1: 0.7, y0: 0.32, y1: 0.7 }, mullions: [3, 2] },
-      { wall: adobeWall([140, 104, 76], [70, 52, 36], 1.2), frameCol: "#2c5a8a", trim: "#4a3220" },
+      { wall: adobeWall([206, 172, 132], [110, 82, 56], 0.8, undefined, W_PUEBLO), frameCol: "#5a3a26", trim: "#6a4a30" },
+      { wall: adobeWall([164, 98, 70], [86, 60, 42], 1, undefined, W_PUEBLO2), frameCol: TURQ, trim: "#5a3c26", win: W_PUEBLO2, mullions: [3, 2] },
+      { wall: adobeWall([140, 104, 76], [70, 52, 36], 1.2, undefined, W_PUEBLO), frameCol: "#2c5a8a", trim: "#4a3220" },
     ],
     tints: [[1, 1, 1], [1.04, 1.0, 0.94], [0.94, 0.92, 0.9]],
     palette: P(0.5, ["#b8865a", "#c89c70", "#a8704e", "#d0aa80", "#9a6a48", "#c4a07a"], 0, [], 0.8, [TAOS_BLUE, TURQ, "#5a3a26", "#2c5a8a", "#3a6a5a", "#8a3a2a"]),
@@ -948,7 +994,7 @@ export const BOOK_STREET: BookEntry[] = [
     spec: { bayW: 3.0, floorH: 3.3, masonry: false, glass: false, win: W_SC, wall: whitewashWall([246, 244, 238], W_SC, 0.12), over: rejaOver([30, 28, 26], W_SC, 0.12, [0, 3]),
       glassCol: "#2a3640", frameCol: "#3a2a20", wallRough: 0.94, glassRough: 0.12, glassMetal: 0.0, mullions: [2, 3], reveal: 6.4, winJitter: 0.12 },
     variants: [
-      { wall: whitewashWall([244, 240, 230], W_SC2, 0.1), win: W_SC2, winJitter: 0.1, winStyle: "arch", over: rejaOver([26, 26, 26], W_SC2, 0.1, [1]), frameCol: "#2f4a3a" },
+      { wall: whitewashWall([244, 240, 230], W_SC2, 0.1, false), win: W_SC2, winJitter: 0.1, winStyle: "arch", over: rejaOver([26, 26, 26], W_SC2, 0.1, [1]), frameCol: "#2f4a3a" },
       { wall: whitewashWall([238, 228, 206], W_SC, 0.14), winJitter: 0.14, over: rejaOver([34, 30, 28], W_SC, 0.14, [0, 1, 2, 3]), frameCol: "#2a3a5a" },
       { wall: whitewashWall([246, 244, 238], W_SC2, 0), win: W_SC2, winJitter: 0, over: balconyOver([80, 52, 34], W_SC2), frameCol: "#4a3020", shutter: "#4a3020" },
     ],

@@ -6,15 +6,19 @@
  * lets this use stand: tall and slim, or wide and low (maxFloorsFor at every
  * footprint the use may cover). Inside it stands the scheme, floor by floor in
  * its uses' map colours. Drag its roof to go taller, its side to go wider; it
- * stays inside the outline. Under it, one line reads the scheme as drawn: its
- * profit, its yield on cost and your cheque, live while you drag. The studio
- * does not price the heights you have not drawn (owner, 2026-12-08: a
- * developer has one market study for the scheme it is drawing and finds the
- * best height itself). The height changes only on a drag (owner, 2026-12-07).
+ * stays inside the outline. The studio does not price the heights you have
+ * not drawn (owner, 2026-12-08: a developer has one market study for the
+ * scheme it is drawing and finds the best height itself). The height changes
+ * only on a drag (owner, 2026-12-07). A lot nothing is drawn on shows every
+ * use the district hosts, each in its own outline, and picks none (owner,
+ * 2026-12-08).
  *
- * The card beside the stage holds the rest of the scheme as levers (use,
- * quality, loan, look, tenants and partners, the pro forma) under your market study,
- * and the one button that breaks ground.
+ * The card beside the stage holds the rest of the scheme as levers in the
+ * order the work goes (use, quality, your market study, contract and loan,
+ * tenant and partners, look, the pro forma). Under them, pinned, the result:
+ * total cost, yield on cost and profit on your figures, your cheque and the
+ * one button that breaks ground, with a receipt for each change
+ * (ui-revamp/BUILD_DESK_PLAN.md Phase 1).
  *
  * Every figure is the engine's own, read through deskScheme (scheme.ts), the
  * same reading the old desk, the map card and the footer use. Every write is
@@ -55,6 +59,8 @@ export interface Studio {
   /** try a scheme without keeping it (a drag, a pointed-at bar) */
   tryOut: (patch: Draft | null) => void;
   trying: boolean;
+  /** nothing drawn yet: no use is picked, and the studio picks none for you (owner, 2026-12-08) */
+  fresh: boolean;
 }
 export const StudioCtx = createContext<Studio | null>(null);
 export const useStudioCtx = () => useContext(StudioCtx);
@@ -85,6 +91,7 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
     set: (patch) => { setLive(null); useStore.getState().setDevDraft(bbl, pin(patch)); },
     tryOut: (patch) => setLive(patch ? pin(patch) : null),
     trying: !!live,
+    fresh: !draft,
   };
 }
 
@@ -102,6 +109,61 @@ function floorUses(d: DeskScheme): string[] {
   return Array.from({ length: f }, (_, i) => ind ? "industrial" : i < Math.max(r, (mix.retail ?? 0) > 0.001 ? 1 : 0) ? "retail" : i >= f - m ? "multifamily" : (mix.office ?? 0) > 0.001 ? "office" : "multifamily");
 }
 
+/**
+ * The zoning outline of a use: the union of every building the zoning allows,
+ * all centred on the lot. At a given half-width it is as tall as the tallest
+ * allowed scheme at least that wide. `env` is widest first (zoningEnvelope).
+ */
+function outlineOf(env: { c: number; f: number }[], cx: number, half: (c: number) => number, y: (f: number) => number, ground: number): { d: string; top: number } {
+  const tall = env.map((e) => e.f);
+  for (let i = 1; i < tall.length; i++) tall[i] = Math.max(tall[i], tall[i - 1]);
+  const left: [number, number][] = [[cx - half(env[0].c), ground], [cx - half(env[0].c), y(tall[0])]];
+  for (let i = 1; i < env.length; i++) { left.push([cx - half(env[i].c), y(tall[i - 1])]); left.push([cx - half(env[i].c), y(tall[i])]); }
+  const right = left.map(([x, yy]) => [2 * cx - x, yy] as [number, number]).reverse();
+  return { d: [...left, ...right].map(([x, yy], i) => `${i ? "L" : "M"}${x.toFixed(1)},${yy.toFixed(1)}`).join(" "), top: tall[tall.length - 1] };
+}
+
+/** The scheme a use starts from once it is picked: six tenths of its tallest, on the widest plate that carries it. */
+function startOf(rec: DeskScheme["rec"], use: DevUse): Draft {
+  const top = Math.max(1, ...zoningEnvelope(rec, use).map((e) => e.f));
+  const floors = Math.max(1, Math.round(top * 0.6));
+  return { use, product: undefined, floors, cov: coverFor(rec, use, floors) };
+}
+
+/**
+ * NOTHING IS DRAWN YET. The lot, and for every use the district hosts the
+ * outline the zoning lets it fill, to one scale. The studio does not pick one
+ * (owner, 2026-12-08: no use picked, no hand-holding): the first move is yours.
+ */
+function UsePicker({ st }: { st: Studio }) {
+  const { rec, legal } = st.d;
+  const envs = legal.map((u) => ({ u, env: zoningEnvelope(rec, u) }));
+  const tallest = Math.max(4, ...envs.flatMap((x) => x.env.map((e) => e.f)));
+  const w = 150, h = 190, g = 168, per = (g - 14) / tallest;
+  return (
+    <div className="pf-studio pf-usepick">
+      <div className="pf-usepick-h">What will stand here?</div>
+      <div className="pf-usepick-row">
+        {envs.map(({ u, env }) => {
+          const o = outlineOf(env, w / 2, (c) => 52 * c, (f) => g - f * per, g);
+          const wide = Math.round(env[0].c * 100);
+          return (
+            <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(startOf(rec, u))}>
+              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: up to ${o.top} floors`}>
+                <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
+                <path d={o.d} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
+              </svg>
+              <b>{devUseLabel(u)}</b>
+              <span>up to {o.top} floor{o.top === 1 ? "" : "s"}<br />on {wide}% of the lot at most</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="pf-studio-read">{sf(rec.lotArea)} lot · {rec.zoneDist}. Each outline is what the zoning lets that use be here. Pick one to start drawing.</div>
+    </div>
+  );
+}
+
 export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: string }) {
   const st = useStudioCtx();
   const svg = useRef<SVGSVGElement | null>(null);
@@ -111,14 +173,12 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
   stRef.current = st;
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
   if (!st) return null;
+  if (st.fresh) return <UsePicker st={st} />;
   const { d } = st;
   const { rec, use } = d;
   const cap = maxCoverageFor(use);
   // the envelope: the tallest this use stands at each footprint it may cover
   const env = zoningEnvelope(rec, use);
-  // the outline is the union of every building the zoning allows, all centred on the lot:
-  // at a given half-width, as tall as the tallest allowed scheme at least that wide
-  for (let i = 1; i < env.length; i++) env[i].f = Math.max(env[i].f, env[i - 1].f);
   const topF = Math.max(d.top, d.floors, ...env.map((e) => e.f), 4);
   // headroom over the tallest scheme for its size label and the roof handle,
   // so neither is cut off at the top of the drawing (BUILD_DESK_PLAN 0.3)
@@ -126,13 +186,9 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
   const y = (f: number) => G - f * per;
   const xw = (c: number) => HALF * c;      // half-width at a coverage
   const xs = (c: number) => (c <= 0 ? 0 : xw(c));
-  // the dashed outline: a stepped ziggurat, the left side then its mirror
-  const left: [number, number][] = [[CX - xs(env[0].c), G]];
-  let prev = env[0].f;
-  left.push([CX - xs(env[0].c), y(prev)]);
-  for (const e of env.slice(1)) { left.push([CX - xs(e.c), y(prev)]); left.push([CX - xs(e.c), y(e.f)]); prev = e.f; }
-  const right = left.map(([x, yy]) => [2 * CX - x, yy] as [number, number]).reverse();
-  const outline = [...left, ...right].map(([x, yy], i) => `${i ? "L" : "M"}${x.toFixed(1)},${yy.toFixed(1)}`).join(" ");
+  // the dashed outline (outlineOf): a stepped ziggurat
+  const zone = outlineOf(env, CX, xs, y, G);
+  const outline = zone.d;
 
   const fl = floorUses(d);
   const cov = d.plan?.coverage ?? d.cov;
@@ -188,7 +244,7 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
         {/* the zoning outline */}
         {!prod && <path d={outline} className="pf-st-env" />}
         {/* beside the outline's shoulder, clear of the roof handle and the size label */}
-        {!prod && <text x={CX - xs(env[0].c) - 10} y={y(env[env.length - 1].f) + 11} textAnchor="end" className="pf-st-note">zoning allows up to {env[env.length - 1].f} floors</text>}
+        {!prod && <text x={CX - xs(env[0].c) - 10} y={y(zone.top) + 11} textAnchor="end" className="pf-st-note">zoning allows up to {zone.top} floors</text>}
         {/* the scheme, storey by storey */}
         {fl.map((u, i) => (
           <rect key={i} x={CX - bw} y={y(i + 1)} width={2 * bw} height={Math.max(0.6, per - (per > 5 ? 1 : 0))}
@@ -216,8 +272,7 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
       </svg>
       <div className="pf-studio-read">
         {prod ? <>A product on its own site plan. Pick a street building to shape it.</>
-          : d.plan ? <>As drawn{st.trying ? " (trying)" : ""}: total cost <b>{usd(d.plan.basisTotal)}</b>{(() => { const y = yourProForma(d.plan, d.draft.study); return y ? <> · yield on cost <b>{pct2(y.yoc)}</b> on your figures</> : null; })()} · your cheque <b>{usd(d.need.whole)}</b>{d.short > 0 ? <> · <b className="pf-bad">short {usd(d.short)}</b></> : null}. Drag the roof or the side to redraw it.</>
-          : <>Drag the roof or the side to draw a scheme.</>}
+          : <>Drag the roof to go taller, the side to go wider. It stays inside what the zoning allows.</>}
       </div>
       <div className="pf-legend">
         {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
@@ -239,21 +294,11 @@ const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1
  * (engine/yourStudy.ts) and on nothing else; the studio passes no judgement.
  * The loan is the bank's own reading and does not move with yours.
  */
-function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; game: GameState; parcels: ParcelTable; bbl: string }) {
+function YourStudy({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; game: GameState; parcels: ParcelTable; bbl: string }) {
   const p = d.plan;
-  if (!p) return <div className="pf-bv"><div className="pf-bv-big">—</div><div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div></div>;
+  if (!p) return <div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div>;
   const g: YourStudy = d.draft.study ?? {};
-  return (
-    <div className="pf-bv pf-yours">
-      <div className="pf-bv-top">
-        <div><span>Total cost</span><b>{usd(p.basisTotal)}</b></div>
-        <div><span>Equity</span><b>{usd(p.equity + p.pointsCost + d.siteDebt)}</b></div>
-        <div><span>Build</span><b>{p.months} mo</b></div>
-      </div>
-      <StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} />
-      <Cheque d={d} />
-    </div>
-  );
+  return <div className="pf-yours"><StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} strip /></div>;
 }
 
 /**
@@ -261,13 +306,15 @@ function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studi
  * signed nearby), the months to let and the exit cap; and, once every figure
  * is in, the returns on them. Shared by a new building and a conversion.
  */
-function StudyForm({ p, g, put, game, parcels, bbl }: { p: DevPlan; g: YourStudy; put: (patch: YourStudy) => void; game: GameState; parcels: ParcelTable; bbl: string }) {
+function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: YourStudy; put: (patch: YourStudy) => void; game: GameState; parcels: ParcelTable; bbl: string;
+  /** the yield and the profit stand on the studio's pinned strip: the form shows the two figures the strip does not */
+  strip?: boolean }) {
   const uses = usesOf(p);
   const y = yourProForma(p, g);
   const missing = studyMissing(p, g);
   return (
     <>
-      <div className="pf-yours-h">Your market study
+      <div className={"pf-yours-h" + (strip ? " pf-yours-h-lever" : "")}>{strip ? "The game writes in the costs. The market is yours to write." : "Your market study"}
         <button type="button" className="btn btn-sm pf-yours-street" title="Write today's asking rent for each use, in a new building of this quality here, into the rent boxes. Change any of them after."
           onClick={() => put({ rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100]).filter(([, v]) => (v as number) > 0)) } })}>
           Use today's street rents</button>
@@ -290,9 +337,9 @@ function StudyForm({ p, g, put, game, parcels, bbl }: { p: DevPlan; g: YourStudy
       {y ? (
         <div className="pf-yours-out">
           <div><span>Income a year</span><b>{usd(y.noi)}</b></div>
-          <div><span>Yield on cost</span><b>{pct2(y.yoc)}</b></div>
+          {!strip && <div><span>Yield on cost</span><b>{pct2(y.yoc)}</b></div>}
           <div><span>Worth when let</span><b>{usd(y.value)}</b></div>
-          <div><span>Profit</span><b className={y.profit < 0 ? "pf-bad" : ""}>{signed(y.profit)}</b></div>
+          {!strip && <div><span>Profit</span><b className={y.profit < 0 ? "pf-bad" : ""}>{signed(y.profit)}</b></div>}
         </div>
       ) : <div className="pf-fx-note">Fill in {missing.length > 3 ? "your market study" : missing.map((m) => uses.length > 1 ? m.replace(/\((\w+)\)/, (_, u: string) => `(${devUseLabel(u).toLowerCase()})`) : m.replace(/ \(\w+\)/, "")).join(", ")} to see your returns.</div>}
     </>
@@ -390,6 +437,114 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
         {row("Worth when let", y ? y.value : null, { sub: y ? `at ${pct2(y.exitYield)}: your cap plus the owner's tax` : undefined })}
         {row("Profit", y ? y.profit : null, { total: true, neg: !!y && y.profit < 0 })}
       </tbody></table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the strip: the result, always on screen
+
+/** What a scheme comes to, for the strip and its receipts. */
+interface Figures { cost: number; yoc: number | null; profit: number | null; cheque: number; short: number; what: Record<string, string> }
+function figuresOf(d: DeskScheme): Figures | null {
+  const p = d.plan;
+  if (!p) return null;
+  const y = yourProForma(p, d.draft.study);
+  return {
+    cost: p.basisTotal, yoc: y ? y.yoc : null, profit: y ? y.profit : null, cheque: d.need.whole, short: d.short,
+    // what the player chose, one string a choice: a receipt names the one that changed
+    what: {
+      use: d.product ? d.product.short : devUseLabel(d.use),
+      floors: `${d.floors} floor${d.floors === 1 ? "" : "s"}`,
+      cov: `${Math.round(d.cov * 100)}% of the lot`,
+      quality: buildTier(d.spec).label,
+      lender: p.commitment > 0 ? p.lender : "no loan",
+      // (the share of the lender's limit you asked for: the loan it comes to moves with everything else)
+      loan: d.ltcWant >= 0.999 ? "the lender's full loan" : d.ltcWant <= 0.001 ? "no loan" : `${Math.round(d.ltcWant * 100)}% of the lender's limit`,
+      contract: d.contract === "gmp" ? "fixed price" : "cost-plus",
+      rate: d.takeout === "float" ? "floating" : d.takeout === "cap" ? "rate cap" : "fixed lock",
+      ground: d.groundRetail,
+      mix: JSON.stringify(d.draft.split ?? null),
+      look: JSON.stringify(d.design),
+      study: JSON.stringify(d.draft.study ?? null),
+      tenant: d.prospect?.name ?? "on spec",
+    },
+  };
+}
+const WHAT: Record<string, string> = { use: "Use", floors: "Height", cov: "Footprint", quality: "Quality", lender: "Lender", loan: "Loan", contract: "Contract", rate: "Rate", ground: "Ground floor", mix: "Mix", look: "Look", study: "Your market study", tenant: "Tenant" };
+/** The choices whose before and after read as words (the rest are named, not spelled out). */
+const SPELT = new Set(["use", "floors", "cov", "quality", "lender", "loan", "contract", "rate", "tenant"]);
+
+/**
+ * A RECEIPT: what one change did to the four figures. Null when the player
+ * changed nothing (a month passing moves prices; that is not a receipt).
+ */
+function receiptOf(was: Figures | null, now: Figures | null): { head: string; rows: { k: string; v: string; tone?: "good" | "bad" }[] } | null {
+  if (!was || !now) return null;
+  const ks = Object.keys(now.what).filter((k) => now.what[k] !== was.what[k]);
+  if (!ks.length) return null;
+  // height and footprint move together on a drag: one line
+  const shape = ks.includes("floors") || ks.includes("cov");
+  const named = ks.filter((k) => k !== "floors" && k !== "cov");
+  const head = [
+    ...(shape ? [`${now.what.floors} on ${now.what.cov} (was ${was.what.floors} on ${was.what.cov.replace(" of the lot", "")})`] : []),
+    ...named.map((k) => (SPELT.has(k) ? `${WHAT[k]}: ${was.what[k]} → ${now.what[k]}` : WHAT[k])),
+  ].join(" · ");
+  const rows: { k: string; v: string; tone?: "good" | "bad" }[] = [];
+  const money = (k: string, a: number, b: number, tone?: (up: boolean) => "good" | "bad") => { if (Math.abs(b - a) >= 500) rows.push({ k, v: `${b > a ? "+" : "−"}${usd(Math.abs(b - a))}`, tone: tone?.(b > a) }); };
+  money("cost", was.cost, now.cost);
+  if (was.yoc !== null && now.yoc !== null && Math.abs(now.yoc - was.yoc) >= 0.005) rows.push({ k: "yield", v: `${pct2(was.yoc)} → ${pct2(now.yoc)}`, tone: now.yoc > was.yoc ? "good" : "bad" });
+  // the study's last figure going in: the returns appear, they do not change
+  else if (was.yoc === null && now.yoc !== null) rows.push({ k: "yield", v: pct2(now.yoc) });
+  if (was.profit !== null && now.profit !== null) money("profit", was.profit, now.profit, (up) => (up ? "good" : "bad"));
+  else if (was.profit === null && now.profit !== null) rows.push({ k: "profit", v: signed(now.profit), tone: now.profit < 0 ? "bad" : "good" });
+  money("cheque", was.cheque, now.cheque);
+  // a study half written moves nothing yet: no receipt for it
+  if (!rows.length && ks.every((k) => k === "study")) return null;
+  return { head, rows };
+}
+
+/**
+ * THE RESULT, PINNED. Total cost, yield on cost and profit on your figures,
+ * your cheque, and the one button, under the levers and never scrolled away
+ * (BUILD_DESK_PLAN 1.1). Under them a receipt: what the last change did to the
+ * four, for four seconds, and live while a drag is in hand (1.2). The figures
+ * are the scheme's own (deskScheme, yourStudy); the receipt is two of them
+ * subtracted.
+ */
+function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: () => void }) {
+  const { d } = st;
+  const p = d.plan;
+  const now = useMemo(() => figuresOf(d), [d]);
+  const kept = useRef<Figures | null>(now);
+  const [last, setLast] = useState<ReturnType<typeof receiptOf>>(null);
+  useEffect(() => {
+    if (st.trying) return;
+    const r = receiptOf(kept.current, now);
+    kept.current = now;
+    if (!r) return;
+    setLast(r);
+    const t = window.setTimeout(() => setLast(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [now, st.trying]);
+  const rcpt = st.trying ? receiptOf(kept.current, now) : last;
+  const fig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean) => <div className="pf-strip-fig"><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={bad ? "pf-bad" : ""}>{sub}</em>}</div>;
+  const ask = <button type="button" className="pf-link" onClick={onStudy}>your study</button>;
+  return (
+    <div className="pf-strip" data-trying={st.trying || undefined}>
+      {p ? (
+        <div className="pf-strip-figs">
+          {fig("Total cost", usd(p.basisTotal), `${p.months} mo to build`)}
+          {fig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "—", now?.yoc != null ? "on your figures" : ask)}
+          {fig("Profit", now?.profit != null ? signed(now.profit) : "—", now?.profit != null ? "on your figures" : ask, (now?.profit ?? 0) < 0)}
+          {fig("Your cheque", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${usd(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0)}
+        </div>
+      ) : <div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div>}
+      <div className={"pf-rcpt" + (rcpt ? " on" : "")} aria-live="polite">
+        {rcpt && <><b>{st.trying ? "Trying: " : ""}{rcpt.head}</b>{rcpt.rows.length ? rcpt.rows.map((r) => <span key={r.k} className={r.tone ? `pf-${r.tone}` : ""}>{r.k} {r.v}</span>) : <span>no change to the figures</span>}</>}
+      </div>
+      <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
+        {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : `Break ground · ${usd(p ? p.equity + p.pointsCost + d.siteDebt : 0)}`}
+      </button>
     </div>
   );
 }
@@ -669,28 +824,41 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
   const { d } = st;
   const plan = d.plan;
   const tier = buildTier(d.spec);
-  const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode) => <Lever key={k} label={label} value={v} open={lever === k} onToggle={() => toggle(k)}>{body}</Lever>;
+  const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode, tone?: "warn") => <Lever key={k} label={label} value={st.fresh && k !== "use" ? "—" : v} tone={st.fresh ? undefined : tone} off={st.fresh && k !== "use"} open={st.fresh ? k === "use" : lever === k} onToggle={() => toggle(k)}>{body}</Lever>;
+  const missing = plan ? studyMissing(plan, d.draft.study ?? {}) : [];
+  // THE LEVERS, IN THE ORDER THE WORK GOES: what it is, how good, what the
+  // market will pay, who lends, who it is for, how it looks, and the whole sum.
   return (
-    <div className="pf-bench pf-build">
-      <YourStudyCard d={d} st={st} game={game} parcels={parcels} bbl={bbl} />
-      {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
-      {L("use", "Use", d.product ? d.product.short : devUseLabel(d.use), <UseLever st={st} />)}
-      {L("tier", "Quality", tier.label, <QualityLever st={st} />)}
-      {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <LoanLever st={st} />)}
-      {L("look", "Look", FACADE_STYLES.find((x) => x.key === d.design.facade?.split("#")[0])?.name ?? "fits the street", <LookLever st={st} bbl={f.bbl} month={game.month} />)}
-      {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <PartnersLever st={st} bbl={bbl} game={game} />)}
-      {plan && L("proforma", "Pro forma", (() => { const y = yourProForma(plan, d.draft.study); return y ? `${usd(y.noi)} a year, your figures` : "costs; income to fill in"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
-      {plan && <BuildSplit bbl={bbl} equity={plan.equity} />}
-      <Acts>
-        <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
-          {d.why ?? `Break ground · ${usd(plan ? plan.equity + plan.pointsCost + d.siteDebt : 0)}`}
-        </button>
-      </Acts>
+    <div className="pf-build-shell">
+      <div className="pf-bench pf-build">
+        {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
+        {L("use", "Use", st.fresh ? "pick one" : d.product ? d.product.short : devUseLabel(d.use), st.fresh ? <FirstUse st={st} /> : <UseLever st={st} />)}
+        {L("tier", "Quality", tier.label, <QualityLever st={st} />)}
+        {L("study", "Market study", !plan ? "—" : missing.length ? `${missing.length} to fill in` : "yours, complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
+        {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <><Cheque d={d} /><LoanLever st={st} /></>)}
+        {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
+        {L("look", "Look", FACADE_STYLES.find((x) => x.key === d.design.facade?.split("#")[0])?.name ?? "fits the street", <LookLever st={st} bbl={f.bbl} month={game.month} />)}
+        {plan && L("proforma", "Pro forma", (() => { const y = yourProForma(plan, d.draft.study); return y ? `${usd(y.noi)} a year, your figures` : "costs; income to fill in"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
+      </div>
+      {st.fresh
+        ? <div className="pf-strip"><button type="button" className="btn btn-buy pf-ground" disabled>Pick a use to start drawing</button></div>
+        : <ResultStrip key={bbl} st={st} bbl={bbl} onStudy={() => setLever("study")} />}
     </div>
   );
 }
 
-// ---------------------------------------------------------------- a standing building: convert it
+/** The first choice on a lot nothing is drawn on: the uses the district hosts here, none picked. */
+function FirstUse({ st }: { st: Studio }) {
+  const { rec, legal } = st.d;
+  return (
+    <>
+      <div className="pf-lever-text">Nothing is drawn yet. The district hosts {legal.length === 1 ? "one use" : `${legal.length} uses`} on this lot; the drawing shows what the zoning lets each one be.</div>
+      <div className="pf-amt-marks">
+        {legal.map((u) => <button key={u} type="button" className="pf-amt-mark" onClick={() => st.set(startOf(rec, u))}>{devUseLabel(u)}</button>)}
+      </div>
+    </>
+  );
+}
 
 function ConvertLever({ f, game, parcels }: P) {
   const { bbl, rec } = f;

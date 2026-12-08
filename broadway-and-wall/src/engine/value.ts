@@ -4909,13 +4909,22 @@ export function rawMarketAppraisal(s: GameState, rec: ParcelRecord, bbl: string,
  * stabilised income, a shed with negative income, each appraised on the
  * stabilised figure). An appraiser reconciles its income approach to the
  * sales: a market-conditions adjustment from what buyers actually paid. Each
- * month every class's rounds record what the market paid against the raw
- * appraisal — a trade's price, or a failed round's best buyer's walk-away (the
- * most anyone in the room would pay) — and the appraisal is the raw figure
- * times the median of the last year of them, with at least three to go on
- * (Fannie Mae Selling Guide B4-1.3-08: three closed comparables) [D: the
- * market's own record; no constant]. It moves with the market both ways: over
- * 1 when buyers pay over the appraisal. Land is read off its own tape.
+ * month every marketed, voluntary sale records what was paid against the raw
+ * appraisal, and the appraisal is the raw figure times the median of the last
+ * year of them, with at least three to go on (Fannie Mae Selling Guide
+ * B4-1.3-08: three closed comparables) [D: the market's own record; no
+ * constant]. It moves with the market both ways: over 1 when buyers pay over
+ * the appraisal. Land is read off its own tape.
+ *
+ * CLOSED SALES ONLY (2026-12-08). It also read each failed round's best
+ * buyer's walk-away, which is a bound on value, not a price (propmarket.ts
+ * noteRoundFailed): measured, seed 12007, ten years, the walk-aways were 96%
+ * of the evidence, one unsold listing counted once a month it stood, and the
+ * flats' factor sat at 0.78-0.89 while the flats' marketed trades paid a
+ * median 0.92 of the raw figure and flats under three years old 1.00 — the
+ * as-complete value the build desk prices (planDevelopment). Distress,
+ * never-exposed and compelled sales are not market value (USPAP) and are not
+ * read either.
  */
 export function marketAdj(s: Pick<GameState, "apprCheck" | "month" | "apprLag">, rec: Pick<ParcelRecord, "class" | "bldgArea">): number {
   if (rec.class === "land" || !(rec.bldgArea > 0)) return 1;

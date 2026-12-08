@@ -135,10 +135,14 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const openDesk = useCallback((t: DeskTab) => setDesk(t), []);
   // THE BUILD STUDIO: one scheme, read once, for the stage and the card
   const studio = useStudio(game, parcels, bbl, bench === "build");
-  const [model, setModel] = useState(false);
   const histSel = useHistSel();
   const siteSel = useSiteSel();
-  const preview = studio && model ? previewOf(studio.d, bbl, game.month) : null;
+  // THE 3D MODEL STANDS BESIDE THE SECTION and is the KEPT scheme: it follows a
+  // drag when the hand lets go, not on every move (BUILD_DESK_PLAN 2.4)
+  const keptPreview = useRef<ReturnType<typeof previewOf>>(null);
+  if (!studio || studio.fresh) keptPreview.current = null;
+  else if (!studio.trying) keptPreview.current = previewOf(studio.d, bbl, game.month);
+  const preview = keptPreview.current;
   const previewKey = JSON.stringify(preview);
   useEffect(() => {
     useStore.getState().setDesignPreview(preview);
@@ -286,7 +290,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <WorkoutDesk bbl={bbl} />
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
-      <div className="pf-main">
+      <div className={"pf-main" + (studio && bench === "build" && !studio.fresh ? " pf-main-studio" : "")}>
         <div className={"pf-stage" + (staged ? " pf-stage-benched" : "")} onClick={onClick}>
           {/* A STAGED BENCH DRAWS IN THE SLOT, and the building stays mounted
               under it, hidden: coming back to it shows the last frame at once
@@ -305,14 +309,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
             </>
           ) : studio && bench === "build" ? (
             <>
-              <div className="pf-stage-bar">
-                <span className="pf-stage-t">The scheme</span>
-                <div className="pf-seg-ctl pf-show" role="tablist" aria-label="Show the scheme as">
-                  <button type="button" role="tab" aria-selected={!model} className={"pf-seg-btn" + (!model ? " on" : "")} onClick={(e) => { e.stopPropagation(); setModel(false); }}>Section</button>
-                  <button type="button" role="tab" aria-selected={model} className={"pf-seg-btn" + (model ? " on" : "")} onClick={(e) => { e.stopPropagation(); setModel(true); }}>3D model</button>
-                </div>
-              </div>
-              {model ? <SchemeViewer height={420} /> : <BuildStage game={game} parcels={parcels} bbl={bbl} />}
+              <div className="pf-stage-bar"><span className="pf-stage-t">The scheme</span></div>
+              <BuildStage game={game} parcels={parcels} bbl={bbl} model={can3d ? <SchemeViewer height="100%" hold={studio.trying} /> : undefined} />
             </>
           ) : f.built ? (
             <div className={"pf-stage-keep" + (staged ? " pf-stage-hid" : "")} aria-hidden={staged || undefined}>

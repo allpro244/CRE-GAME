@@ -157,7 +157,10 @@ for (const rec of lots) {
         .map((m) => ({ name: m[1], r: [...m[2].matchAll(/<rect(?![^>]*pf-st-hit)[^>]*>/g)][0]?.[0] })).filter((h) => h.r) as { name: string; r: string }[];
       if (handles.length < 2) bad("the roof and the footprint each have a handle", at + ": " + handles.length);
       for (const h of handles) boxes.push({ x: num(h.r, "x"), y: num(h.r, "y"), w: num(h.r, "width"), h: num(h.r, "height"), what: "the handle '" + h.name + "'" });
-      for (const b of boxes) if (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H) bad(b.what + " is inside the drawing", at + ": " + JSON.stringify(b));
+      // (the drawing is the lot and its handles, from x = 150 to 570: Build.tsx VX, VW)
+      const vb = (svg.match(/viewBox="([^"]+)"/)?.[1] ?? "").split(" ").map(Number);
+      if (vb.length !== 4 || vb.some((v) => !isFinite(v))) { bad("the drawing has a view box", at); continue; }
+      for (const b of [...boxes, ...floors]) if (b.x < vb[0] || b.y < vb[1] || b.x + b.w > vb[0] + vb[2] || b.y + b.h > vb[1] + vb[3]) bad(b.what + " is inside the drawing", at + ": " + JSON.stringify(b));
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (hit(boxes[i], boxes[j])) bad(boxes[i].what + " is clear of " + boxes[j].what, at);
       for (const b of boxes) if (floors.some((fl) => hit(b, fl))) bad(b.what + " is clear of the building", at + ": " + JSON.stringify(b));
     }

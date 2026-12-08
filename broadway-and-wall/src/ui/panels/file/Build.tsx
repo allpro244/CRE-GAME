@@ -129,8 +129,12 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
 
 // ---------------------------------------------------------------- the stage: the lot in section
 
-const W = 640, H = 380, G = 340;            // the drawing, and the ground line
+const H = 380, G = 340;                     // the drawing's height, and the ground line
 const CX = 320, HALF = 150;                 // the lot: centre and half its width
+// The drawing is the lot and the room its handles need to the right of it, and
+// no wider: it stands beside the 3D model (BUILD_DESK_PLAN 2.4), so every pixel
+// of width it does not use is taken from the building.
+const VX = 150, VW = 420;                   // the drawing: from x = 150, 420 wide
 
 /** Floor by floor, bottom up, the use of each storey (shops at grade, offices, then homes). */
 function floorUses(d: DeskScheme): string[] {
@@ -226,11 +230,13 @@ function siteOf(d: DeskScheme, bbl: string, month: number): StackSite | null {
   return pv && !d.product ? { bbl, floors: d.floors, cov: pv.cov, year: pv.year, cls: pv.cls } : null;
 }
 
-export function BuildStage({ game, bbl }: { game: GameState; parcels: ParcelTable; bbl: string }) {
+export function BuildStage({ game, bbl, model }: { game: GameState; parcels: ParcelTable; bbl: string;
+  /** the 3D model of the kept scheme, stood beside the section (under it on a narrow window) */
+  model?: ReactNode }) {
   const st = useStudioCtx();
   if (!st) return null;
   if (st.fresh) return <UsePicker st={st} />;
-  return <Section st={st} bbl={bbl} month={game.month} />;
+  return <Section st={st} bbl={bbl} month={game.month} model={model} />;
 }
 
 /** What a hand is on: the roof, the footprint's side, the step line over tier i, or tier i's side. */
@@ -244,7 +250,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
  * the roof, the footprint, every step line and every tier's side drag, and
  * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
  */
-function Section({ st, bbl, month }: { st: Studio; bbl: string; month: number }) {
+function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: number; model?: ReactNode }) {
   const svg = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<Grab | null>(null);
   // the tier picked (-1: the top one), and how many steps a pyramid is asked for
@@ -326,7 +332,7 @@ function Section({ st, bbl, month }: { st: Studio; bbl: string; month: number })
   const pt = (e: RPointerEvent) => {
     const s = svg.current; if (!s) return { x: 0, y: 0 };
     const r = s.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+    return { x: VX + ((e.clientX - r.left) / r.width) * VW, y: ((e.clientY - r.top) / r.height) * H };
   };
   const roofAt = (floors: number): Draft | null => {
     const f = clamp(floors, 1, d.top);
@@ -426,17 +432,16 @@ function Section({ st, bbl, month }: { st: Studio; bbl: string; month: number })
 
   return (
     <div className="pf-studio">
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
+      <div className={"pf-studio-pair" + (model ? "" : " solo")}>
+      <svg ref={svg} viewBox={`${VX} 0 ${VW} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
         aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot${stepped ? `, in ${stack.length} tiers` : ""}`}
         onPointerMove={move} onPointerUp={up} onPointerCancel={() => { setDrag(null); st.tryOut(null); }}>
         {/* the lot */}
         <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
-        <line x1={6} x2={W - 6} y1={G} y2={G} className="pf-st-ground" />
+        <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
         <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
-        {/* the zoning outline */}
+        {/* the zoning outline (how tall it lets the use stand is in the legend under the drawing) */}
         {!prod && <path d={zone.d} className="pf-st-env" />}
-        {/* beside the outline's shoulder, clear of the roof handle and the size label */}
-        {!prod && <text x={CX - xs(env[0].c) - 10} y={y(zone.top) + 11} textAnchor="end" className="pf-st-note">zoning allows up to {zone.top} floors</text>}
         {/* the scheme, storey by storey, each as wide as the building is there */}
         {fl.map((u, i) => {
           const s = spans[i];
@@ -498,6 +503,8 @@ function Section({ st, bbl, month }: { st: Studio; bbl: string; month: number })
         {/* under the size label, over the roof (a product has no roof handle) */}
         {prod && <text x={CX} y={y(d.floors) - 9} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
       </svg>
+      {model && <div className="pf-studio-model">{model}</div>}
+      </div>
       <div className="pf-studio-foot">
         <div className="pf-studio-read">
           {prod ? <>A product on its own site plan. Pick a street building to shape it.</>
@@ -505,7 +512,7 @@ function Section({ st, bbl, month }: { st: Studio; bbl: string; month: number })
         </div>
         <div className="pf-legend">
           {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
-          {!prod && <span><i className="pf-lg-env" />zoning allows</span>}
+          {!prod && <span><i className="pf-lg-env" />zoning allows up to {zone.top} floors</span>}
         </div>
       </div>
       {!prod && site && d.floors >= 2 && (
@@ -836,7 +843,8 @@ function figuresOf(d: DeskScheme): Figures | null {
       // (the share of the lender's limit you asked for: the loan it comes to moves with everything else)
       loan: d.ltcWant >= 0.999 ? "the lender's full loan" : d.ltcWant <= 0.001 ? "no loan" : `${Math.round(d.ltcWant * 100)}% of the lender's limit`,
       contract: d.contract === "gmp" ? "fixed price" : "cost-plus",
-      rate: d.takeout === "float" ? "floating" : d.takeout === "cap" ? "rate cap" : "fixed lock",
+      // (the rate asked for: a lender that starts or stops requiring a hedge as the scheme changes is its doing)
+      rate: !d.draft.takeout ? "the lender's usual" : d.draft.takeout === "float" ? "floating" : d.draft.takeout === "cap" ? "rate cap" : "fixed lock",
       ground: d.groundRetail,
       mix: JSON.stringify(d.draft.split ?? null),
       // the form in words; the steps and the look named when they change (the

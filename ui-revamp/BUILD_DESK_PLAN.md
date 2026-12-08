@@ -255,7 +255,7 @@ one PR; the PR says which rows it covers.
   no use and no draft on a lot nothing is drawn on. A receipt names what the
   player changed, not what moved with it (the loan re-sizes with every change;
   the receipt says "Loan" only when the share asked for changed).
-- [ ] Phase 2
+- [x] Phase 2
   - [x] 2.1 · 2.2 · 2.3 · 2.5 the Shape PR. The section draws every storey
     from the city's own measure (`RealCity.stackOn`), so a pyramid is a
     pyramid; step lines and tier sides drag on it; the forms are a row of
@@ -272,7 +272,14 @@ one PR; the PR says which rows it covers.
     (d) forms that fill the lot were labelled "+32% floor area", which the
     engine never prices (`proforma.ts formKept` stops at the block's): the row
     says "same area". `pnpm build-studio` now draws 900 stepped schemes too.
-  - [ ] 2.4 section and 3D model side by side
+  - [x] 2.4 the section and the 3D model stand side by side where the file is
+    1,000 px wide or more (a 1,280 px window) and one under the other below
+    that; the Section / 3D model toggle is gone. The model is the kept scheme:
+    it holds while a handle is dragged and follows on release, stops its
+    turntable while a drag is in hand, says "Raising the building…" until its
+    first model stands, and lights the picked tier. To give the building the
+    width, the drawing is now only the lot and its handles (420 wide, was 640);
+    "zoning allows up to N floors" moved from the drawing to the legend.
 - [ ] Phase 3 · 3.1 · 3.2 · 3.3 · 3.4
 - [ ] Phase 4 · 4.1 · 4.2 · 4.3 · 4.4 · 4.5
 - [ ] Phase 5 · 5.1 · 5.2 · 5.3

@@ -516,14 +516,49 @@ const REVEAL_FRAG = `
   float vu = dot(rV, rT) / rn, vv = dot(rV, rUp) / rn;
   // reveal depth over the opening's own width and height, in metres
   float ww = max((uWin.y - uWin.x) * uBay.x, 0.3), wh = max((uWin.w - uWin.z) * uBay.y, 0.3);
+  // THE REVEAL, TRACED (graphics pass, Dec 2026: "I wish the buildings had
+  // more 3d depth on their facade"). The eye's ray enters the opening and
+  // runs back to the glass; where it meets a jamb, the sill or the head on
+  // the way, the pixel shows that face — the wall's own texture folded round
+  // the edge of the opening (brick on a brick jamb, the stone sill's stone),
+  // lit by that face's own normal (recN, read at the normal stage), so the
+  // sill catches the sky and the jamb turns from the sun; and wherever the
+  // head or a jamb stands between the point and the sun, it is in shadow.
+  // No geometry: per pixel, from the family's real bay, storey and reveal.
   float dep = uReveal;
-  float jamb = vu > 0.0 ? step(xW, dep * vu / ww) : step(1.0 - xW, dep * -vu / ww);
-  float sill = vv > 0.0 ? step(tW, dep * vv / wh) : 0.0;
-  float head = vv < 0.0 ? step(1.0 - tW, dep * -vv / wh) : 0.0;
   float rk = winM * step(0.001, uReveal) * (1.0 - farK);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3(0.05), jamb * rk);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.56), sill * rk * (1.0 - jamb));
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5, head * rk);
+  float px = xW * ww, py = tW * wh;
+  float dL = vu > 0.001 ? px / vu : 1e3, dR = vu < -0.001 ? (px - ww) / vu : 1e3;
+  float dS = vv > 0.001 ? py / vv : 1e3, dH = vv < -0.001 ? (py - wh) / vv : 1e3;
+  float dJ = min(dL, dR), dSH = min(dS, dH), dHit = min(dJ, dSH);
+  float jamb = step(dHit, dep) * step(0.001, rk);
+  float onJ = step(dJ, dSH);
+  // where the ray stops: on a face at depth dHit, or on the glass at the full depth
+  float dd = min(dHit, dep);
+  float hx = clamp(px - vu * dd, 0.0, ww), hy = clamp(py - vv * dd, 0.0, wh);
+  vec2 fold = onJ > 0.5
+    ? vec2(vu > 0.0 ? uWin.x - dd / uBay.x : uWin.y + dd / uBay.x, 1.0 - uWin.w + hy / uBay.y)
+    : vec2(uWin.x + hx / uBay.x, vv > 0.0 ? 1.0 - uWin.w - dd / uBay.y : 1.0 - uWin.z + dd / uBay.y);
+  vec3 faceCol = recessWall((cellC + fold) * 0.5, recGx, recGy);
+  recN = onJ > 0.5 ? (vu > 0.0 ? rT : -rT) : (vv > 0.0 ? rUp : -rUp);
+  recK = jamb * rk;
+  diffuseColor.rgb = mix(diffuseColor.rgb, faceCol, recK);
+  #if NUM_DIR_LIGHTS > 0
+  {
+    // the sun's shadow in the opening: from the point the eye reached, back
+    // out toward the sun; if it leaves the wall's plane outside the opening,
+    // the head or a jamb is in the way
+    vec3 sL = normalize(directionalLights[0].direction);
+    float sn = dot(sL, rN);
+    float su = dot(sL, rT) / max(sn, 0.05), sv = dot(sL, rUp) / max(sn, 0.05);
+    float ex = hx + su * dd, ey = hy + sv * dd;
+    float lit = step(0.0, ex) * step(ex, ww) * step(0.0, ey) * step(ey, wh) * step(0.0, sn);
+    // a face only takes the sun if it faces it
+    float faceSun = step(0.0, dot(sL, recN));
+    float shadeK = (1.0 - lit * mix(1.0, faceSun, jamb)) * rk * step(0.02, dd);
+    diffuseColor.rgb *= 1.0 - 0.42 * shadeK;
+  }
+  #endif
   // A ROOM BEHIND THE GLASS (SKYLINE_LOOK_PLAN round 24). The opening
   // used to stop at the pane: a flat dark rectangle with a painted jamb.
   // Each pixel of an unshaded pane now follows the eye's ray into a room the
@@ -559,6 +594,30 @@ const REVEAL_FRAG = `
   // blinds and curtains stay as drawn
   float sky = winM * step(0.001, uReveal) * (1.0 - winShade) * (1.0 - jamb) * (0.16 + 0.12 * clamp(vv, 0.0, 1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.62, 0.72), sky);
+}
+`;
+
+/**
+ * The wall at a point of the texture other than the pixel's own, as the
+ * pixel would have drawn it there: the albedo times the vertex tint, then the
+ * owner's paint by the same mask (PAINT_FRAG). For the faces of a window's
+ * reveal (REVEAL_FRAG), which show the wall folded round the opening's edge.
+ * Explicit gradients: the folded point jumps, the mip level must not.
+ */
+const RECESS_PARS = `
+vec3 recessWall(vec2 uv, vec2 gx, vec2 gy) {
+  vec3 c = textureGrad(map, uv, gx, gy).rgb * diffuse;
+  #if defined( USE_COLOR )
+  c *= vColor.rgb;
+  #endif
+  vec4 m = textureGrad(emissiveMap, uv, gx, gy);
+  float pp = textureGrad(roughnessMap, uv, gx, gy).r;
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(c, vPaint.rgb * clamp(lum / uWallLum, 0.55, 1.5), (1.0 - pp) * (1.0 - m.g) * (1.0 - m.b) * vPaint.a);
+  c = mix(c, vTrimC * clamp(0.75 + 0.5 * lum / max(uTrimLum, 0.02), 0.85, 1.15), m.g * (1.0 - pp) * step(0.0, vTrimC.r));
+  c = mix(c, vAccC * clamp(0.75 + 0.5 * lum / max(uAccLum, 0.02), 0.8, 1.2), m.b * step(0.0, vAccC.r));
+  // the reveal is the wall, not the glass: where the fold still lands on a pane, take the wall's mean
+  return mix(c, vec3(uWallLum) * 1.6, pp);
 }
 `;
 
@@ -992,15 +1051,16 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
       // most of the way up the lower floors in a canyon of towers (vAoH).
       // The first metre is darkest, where wall meets pavement.
       .replace("#include <color_fragment>", PAINT_FRAG + "#include <color_fragment>\ndiffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.0, max(vAoH, 1.0), vGz)) * mix(0.82, 1.0, smoothstep(0.0, 1.2, vGz));")
+      .replace("void main() {", RECESS_PARS + "void main() {")
       .replace("#include <emissivemap_fragment>", "")
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n" + GLASS_FRAG)
       // FAR AWAY, CALM DOWN. Past a few hundred metres a window is a pixel,
       // and its relief and mirror-glass reflection alias into shimmering
       // stripes. Fade the normal map out and rough the glass up with
       // distance — what a camera sees of a far tower anyway.
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0 * gFar, 1300.0 * gFar, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\n" + WINDOW_VARIATION + REVEAL_FRAG)
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - farK * 0.6;\nmetalnessFactor *= 1.0 - winShade * winM;")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, farK));\n" +
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0 * gFar, 1300.0 * gFar, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\nvec3 recN = vec3(0.0); float recK = 0.0; vec2 recGx = dFdx(vMapUv), recGy = dFdy(vMapUv);\n" + WINDOW_VARIATION + REVEAL_FRAG + "\nroughnessFactor = mix(roughnessFactor, 0.85, recK);")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - farK * 0.6;\nmetalnessFactor *= 1.0 - winShade * winM;\nmetalnessFactor *= 1.0 - recK;")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, farK));\nnormal = normalize(mix(normal, recN, recK));\n" +
         // OIL-CANNING. No curtain wall is one flat mirror: every pane is set
         // a fraction of a degree off true, so the city it reflects breaks
         // into a faint grid of slightly different images, pane by pane.
@@ -1008,7 +1068,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
         // past ~320 m (where it would shimmer). ~2.5 degrees at most.
         "normal = normalize(normal + vec3(wh1 - 0.5, wh2 - 0.5, fract(wh1 * 7.31) - 0.5) * (uGlassP.x > 0.0 ? uGlassP.y : 0.09) * uGlassy * winM * (1.0 - farK));");
   };
-  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ";
+  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ-trace";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
     win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle,
     // a window in a wall, not a wall of glass: what can carry a sill

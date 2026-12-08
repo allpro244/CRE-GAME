@@ -635,6 +635,35 @@
 .pf-mixed { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .pf-mixed label { display: flex; flex-direction: column; gap: 4px; }
 .pf-ground { width: 100%; }
+/* THE JOB'S CALENDAR (BUILD_DESK_PLAN 4.4): the line is the job and its loan; the part behind today is filled */
+.pf-jobcal-axis { cursor: default; }
+.pf-jobcal-done { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--warning) 30%, transparent); border-radius: 0 0 0 4px; }
+.pf-jobcal-now { position: absolute; top: -5px; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--ink); border-radius: 1px; }
+.pf-pin-late i { background: transparent; border: 1.5px solid var(--warning); }
+/* THE JOB'S STAGE (BUILD_DESK_PLAN 4.3): the designed building, filled as far as the schedule has run */
+.pf-job-ghost { fill: color-mix(in srgb, var(--pf-card) 55%, transparent); stroke: var(--ink-dim); stroke-width: 0.8; stroke-dasharray: 3 2.5; }
+.pf-job-cut { stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 5 3; }
+.pf-lg-ghost { background: transparent; border: 1px dashed var(--ink-dim) !important; }
+/* beside a bench as tall as the job's, the drawing and the model take the height the stage has */
+@container pf (min-width: 1000px) {
+  .pf-jobstage { flex: 1; min-height: 0; }
+  .pf-jobstage .pf-studio-pair { flex: 1; max-height: 620px; }
+  .pf-jobstage .pf-studio-svg { height: 100%; min-height: 300px; }
+}
+/* THE JOB BENCH (BUILD_DESK_PLAN 4.2): a statement of the job, four groups */
+.pf-job { gap: 10px; max-height: none; }
+.pf-job-top { display: flex; flex-direction: column; gap: 1px; }
+.pf-job-top b { font-size: 13.5px; }
+.pf-job-top span { font-size: 11.5px; color: var(--ink-dim); }
+.pf-job-g { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--pf-line); padding-top: 7px; }
+.pf-job-h { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); }
+.pf-job-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; align-items: baseline; font-size: 12px; }
+.pf-job-row > span { color: var(--ink-dim); }
+.pf-job-row > b { font-family: var(--mono); font-size: 12.5px; font-weight: 600; text-align: right; }
+.pf-job-row > b em { font-style: normal; font-weight: 400; color: var(--ink-dim); }
+.pf-job-row > .pf-meter, .pf-job-row > small { grid-column: 1 / -1; }
+.pf-job-row > .pf-meter { height: 4px; }
+.pf-job-row > small { font-size: 11px; color: var(--ink-dim); line-height: 1.35; }
 /* THE BUILD STUDIO'S BENCH: the levers scroll, the result under them does not (BUILD_DESK_PLAN 1.1) */
 .pf-build-shell { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 /* 480px is the stage beside it at 1600 (the section, the forms and the steps): room for a sheet of evidence under the boxes it informs */

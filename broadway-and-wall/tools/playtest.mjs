@@ -606,8 +606,10 @@ await flow("studio", async () => {
   townUp = false;
   await newGame(TOWN, SEED, 25, "");
   const file = `document.querySelector(".pf")`;
-  const lots = await st(`Object.values(s.parcels).filter((r) => r.class === "land" && !g.holdings[r.bbl] && r.lotArea >= 12000 && r.lotArea <= 60000 && !/^(R1|AG|A)/.test(r.zoneDist ?? ""))
+  const lots = await st(`Object.values(s.parcels).filter((r) => r.class === "land" && !g.holdings[r.bbl] && r.lotArea >= 12000 && r.lotArea <= 24000 && !/^(R1|AG|A)/.test(r.zoneDist ?? ""))
     .map((r) => ({ b: r.bbl, d: r.demandScore ?? 0 })).sort((a, b) => b.d - a.d).slice(0, 40).map((x) => x.b)`);
+  // (a lot of half an acre at most: $25M then carries a building tall enough to step. On a 60,000 sf
+  // lot it carried three floors, and every check on steps was skipped without a word: 2026-12-08)
   let bbl = null;
   for (const b of lots) {
     await js(`window.__store.getState().approach(${S(b)}); return true;`);
@@ -770,7 +772,7 @@ await flow("studio", async () => {
     check(before !== null && mid === before && drawn !== before, "the model holds the kept scheme while the roof is dragged", `model ${before} → ${mid} floors, drawing at ${drawn}`);
     check(after === kept && kept === drawn, "and follows when the hand lets go", `model ${after}, kept ${kept}`);
   }
-  if (await floorsNow() >= 4 && check(await js(`return !!document.querySelector(".pf-shape-chip");`), "the Shape row is under the drawing")) {
+  if (check(await floorsNow() >= 4, "the scheme the purse carries is tall enough to step", `${await floorsNow()} floors`) && check(await js(`return !!document.querySelector(".pf-shape-chip");`), "the Shape row is under the drawing")) {
     await chip("Add a step"); await chip("Add a step");
     // (read at once: a receipt stands four seconds)
     const rcpt = await js(`return __pt.norm(document.querySelector(".pf-rcpt.on")?.innerText ?? "");`);
@@ -887,6 +889,32 @@ await flow("studio", async () => {
   check(!/Free and clear/.test(text), "a running job is not called free and clear");
   if (job.commitment > 0) check(!/\$0 at \d/.test(text) && /drawn of/.test(text), "the construction loan reads what is drawn of what is committed", (text.match(/Construction loan.{0,80}/) ?? [""])[0]);
   check(/Under construction/.test(text), "the file says the lot is under construction");
+  // THE JOB IS A SCREEN (BUILD_DESK_PLAN Phase 4): the bench states the job in four groups, from the
+  // record; the calendar marks the groundbreak, today, the delivery and the day the loan falls due
+  const bench = await js(`const b = document.querySelector(".pf-job"); if (!b) return null;
+    const money = (t) => { const m = /\\$([\\d.,]+)([KM]?)/.exec(t ?? ""); return m ? +m[1].replace(/,/g, "") * (m[2] === "M" ? 1e6 : m[2] === "K" ? 1e3 : 1) : null; };
+    const row = (k) => [...b.querySelectorAll(".pf-job-row")].find((r) => __pt.norm(r.querySelector("span")?.textContent ?? "") === k);
+    return { heads: [...b.querySelectorAll(".pf-job-h")].map((h) => __pt.norm(h.textContent)), budget: money(row("Budget")?.querySelector("b")?.textContent),
+      drawn: money(row("Loan drawn")?.querySelector("b")?.textContent), title: __pt.norm(document.querySelector(".pf-bench-h")?.textContent ?? ""),
+      drawer: [...document.querySelectorAll(".pf-job button, .pf-next-bench .btn")].some((x) => /job in full/i.test(x.textContent)) };`);
+  const rec = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { cost: d.costTotal, owed: d.loanBalance, commitment: d.commitment, start: d.startM, deliver: d.deliverM } : null; })()`);
+  if (check(!!bench && !!rec, "a running job has its own bench", bench ? "" : "no .pf-job")) {
+    check(bench.heads.join() === "Money,Time,People,Space", "the job bench states the money, the time, the people and the space", bench.heads.join());
+    check(bench.title === "The job" && !bench.drawer, "the bench is the job, with no drawer behind it", bench.title);
+    const near = (a, b) => a !== null && Math.abs(a - b) <= Math.max(6000, Math.abs(b) * 0.006);
+    check(near(bench.budget, rec.cost), "the bench's budget is the job's", `${bench.budget} shown, ${rec.cost} on the record`);
+    if (rec.commitment > 0) check(near(bench.drawn, rec.owed), "the bench's loan is what the job owes", `${bench.drawn} shown, ${rec.owed} on the record`);
+  }
+  const cal = await js(`const c = document.querySelector(".pf-jobcal"); if (!c) return null;
+    const x = (el) => { const q = el.getBoundingClientRect(), a = c.querySelector(".pf-jobcal-axis").getBoundingClientRect(); return (q.left - a.left) / a.width; };
+    return { pins: [...c.querySelectorAll(".pf-pin")].map((p) => ({ t: __pt.norm(p.textContent), x: x(p) })), now: c.querySelector(".pf-jobcal-now") ? x(c.querySelector(".pf-jobcal-now")) : null };`);
+  if (check(!!cal, "a running job has its calendar")) {
+    const names = cal.pins.map((p) => p.t.split(" · ")[0]);
+    check(names.includes("Ground broke") && names.includes("Delivers") && cal.now !== null && (rec.commitment > 0 ? names.includes("Loan due") : true),
+      "the calendar marks the groundbreak, today, the delivery and the day the loan falls due", names.join(", "));
+    const dl = cal.pins.find((p) => p.t.startsWith("Delivers"));
+    check(!!dl && cal.now > 0 && cal.now < dl.x, "today stands between the groundbreak and the delivery", `today ${cal.now?.toFixed(3)}, delivery ${dl?.x.toFixed(3)}`);
+  }
 });
 
 if (has("eval")) {

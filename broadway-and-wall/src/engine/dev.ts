@@ -2165,6 +2165,15 @@ export type TakeoutKind = "float" | "cap" | "fixed";
  *  lending momentum release); a mini-perm on a fresh building prices a little
  *  over [S~]. */
 export const MINI_PERM_SPREAD = 2.1;
+/**
+ * THE TAKEOUT'S CLOCK (deliver, below): the construction loan rolls into a
+ * mini-perm that is interest-only for two years and falls due in five, the
+ * three-plus-two or five-year construction takeout of the term sheets [S~:
+ * construction and mini-perm term sheets, as TAKEOUT_LEASE_M in proforma.ts].
+ * Named so the job's calendar reads the same months the delivery writes.
+ */
+export const MINI_PERM_IO_M = 24;
+export const MINI_PERM_TERM_M = 60;
 export function takeoutHedgeCost(plan: { commitment: number; months: number }, kind: TakeoutKind): number {
   if (!(plan.commitment > 0) || kind === "float") return 0;
   if (kind === "fixed") return Math.round(plan.commitment * TAKEOUT_LOCK_FEE);
@@ -3516,9 +3525,9 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
     // pace takes longer than that, so every job arrived at its balloon still
     // half empty and un-refinanceable. A construction takeout is a three-plus
     // -two or a five-year in practice, and interest-only while it fills.
-    ioUntilM: s.month + 24,
+    ioUntilM: s.month + MINI_PERM_IO_M,
     amortYears: 30,
-    maturityM: s.month + 60,
+    maturityM: s.month + MINI_PERM_TERM_M,
     monthlyPmt: Math.round(((d.loanBalance + carried) * takeRate) / 100 / 12),
     minDSCR: 1.05,
     maxLTV: 0.9,
@@ -3569,7 +3578,7 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
     title: `${rec.address} has delivered`,
     body: `${(d.sf / 1000).toFixed(0)}k sf of ${d.use}, ${d.events === 0 ? "on programme" : `after ${d.events} problem${d.events > 1 ? "s" : ""}`}, $${(d.costTotal / 1e6).toFixed(1)}M all in`
       + (saved > 0 ? `, with ${money(saved)} of contingency returned` : "")
-      + `. The mini-perm matures ${monthLabel(s.month + 60)} — stabilise it before then.`,
+      + `. The mini-perm matures ${monthLabel(s.month + MINI_PERM_TERM_M)} — stabilise it before then.`,
   });
 }
 

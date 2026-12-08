@@ -181,3 +181,5 @@
 .dm-tight { background: var(--teal); }
 .dm-level { background: var(--ink-dim); opacity: .5; }
 .dm-loose { background: var(--gold); }
+.mq-chart-next { margin-top: 10px; }
+.mq-inline-chart { flex: 1 1 100%; min-width: 0; max-width: 520px; }

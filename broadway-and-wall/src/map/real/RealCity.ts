@@ -4952,7 +4952,8 @@ export class RealCityLayer {
         // the bay's lines: a divider each side (angled, its line follows the car)
         const backR = row.r - row.face * (D / 2), aisleR = row.r + row.face * (D / 2);
         const sk = angled ? lean * D * cosA / sinA / 2 : 0;
-        stripe(tt - pitch / 2 - sk, aisleR, tt - pitch / 2 + sk, backR);
+        // back to aisle, leaning +lean·u: the line the car's axis follows (h below)
+        stripe(tt - pitch / 2 - sk, backR, tt - pitch / 2 + sk, aisleR);
         // fill: thicker toward the front of the lot (the way in), thinner at the back
         const front = 1.35 - 0.7 * Math.min(1, row.r / Math.max(12, depth));
         if (rnd() < fill * front) {
@@ -4971,7 +4972,7 @@ export class RealCityLayer {
       {
         const sk = angled ? lean * D * cosA / sinA / 2 : 0;
         const backR = row.r - row.face * (D / 2), aisleR = row.r + row.face * (D / 2);
-        stripe(last + pitch / 2 - sk, aisleR, last + pitch / 2 + sk, backR);
+        stripe(last + pitch / 2 - sk, backR, last + pitch / 2 + sk, aisleR);
         // the head line along the back of the bays: the front row's against the
         // street, then one where two rows meet back to back (drawn once, by the
         // second of the pair), and the last row's if it has no partner behind it

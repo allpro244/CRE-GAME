@@ -17,7 +17,7 @@
 //             of a building's hard cost, RSMeans' closure share, so more wall
 //             costs in proportion)
 import { massingStack } from "./massing.mjs";
-import { polygonArea } from "./geom.mjs";
+import { polygonArea, insetConvex, insetRingPerp, isConvex, longestEdgeAngle, extentAlong } from "./geom.mjs";
 
 export const PLAYER_FORMS = [
   { key: "base", family: "base", name: "Tower on a base", blurb: "a full-lot base with a slimmer tower set back above it", minFloors: 10 },
@@ -74,11 +74,15 @@ function hashU(bbl, k) {
  * not fit. `footprint` is the building's ground footprint (the lot scaled by
  * coverage), `lotRing` the deed, `hM` the height.
  */
-export function formTiers({ bbl, footprint, lotRing, hM, year, klass, form }) {
+export function formTiers({ bbl, footprint, lotRing, hM, year, klass, form, stack }) {
+  if (!footprint || footprint.length < 3) return null;
+  if (form === CUSTOM_FORM) return stack ? stackTiers({ footprint, hM, stack }) : null;
   const f = PLAYER_FORMS.find((x) => x.key === form);
-  if (!f || !footprint || footprint.length < 3) return null;
+  if (!f) return null;
   const r = massingStack({ ring: footprint, lotRing, hM, year, klass, u: (k) => hashU(bbl, k), families: [f.family] });
-  return r && r.tiers.length >= 2 ? r.tiers : null;
+  if (!(r && r.tiers.length >= 2)) return null;
+  // the player's own steps on the form's own tiers (applyStack)
+  return stack && stack.length > 1 ? applyStack(r.tiers, hM, stack)?.tiers ?? null : r.tiers;
 }
 
 const perimeter = (ring) => ring.reduce((s, p, i) => s + Math.hypot(ring[(i + 1) % ring.length][0] - p[0], ring[(i + 1) % ring.length][1] - p[1]), 0);
@@ -106,5 +110,153 @@ export function formsFor({ bbl, footprint, lotRing, hM, year, klass, floors }) {
     if (!tiers) continue;
     out.push({ ...f, tiers, ...formMetrics(footprint, tiers, hM) });
   }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// THE PLAYER'S OWN STEPS (owner, 2026-12-08: "a system in the build desk that
+// shows the shape of the building and you can edit ... the floors it steps
+// back, how much they step back"; then "make sure this works with the
+// applicable signature buildings and all normal applicable building shapes").
+// A stack is a list of tiers from the ground up, each so many floors and
+// stepped back so many feet on every side from the tier below it. It is not a
+// form of its own: it steps whatever the building is. On the plain block
+// (form "custom") the block is stepped; on a form (a tower on a base, a
+// court...) every one of the form's tiers is stepped in by the setback of the
+// floors it spans; on a landmark (RealCity.signatureTower) every volume. It is
+// drawn and priced on one geometry: the tiers here are what the map draws and
+// what formMetrics measures for the pro forma.
+
+/** The form key of the plain block stepped (BuildingDesign.form). */
+export const CUSTOM_FORM = "custom";
+const FT = 0.3048;
+/**
+ * The smallest floor a step may leave: two fire stairs, a lift and a lobby to
+ * reach them is a core of roughly 600-900 sf (IBC 1006/1007 two exits above
+ * the second storey; a single passenger lift and its lobby), and a floor that
+ * is mostly core lets nothing. 1,500 sf, the usual point-tower minimum. [K]
+ * A plate that was already smaller (a landmark's spire) is not held to it.
+ */
+export const STACK_MIN_SF = 1500;
+
+/** A ring moved in by `m` metres on every side (exact on a convex plan; a bevel at a sharp corner). */
+export function stepIn(ring, m) {
+  if (m <= 0.01) return ring;
+  return isConvex(ring) ? insetConvex(ring, m) : insetRingPerp(ring, m);
+}
+
+/**
+ * A ring moved in by `m` metres keeping its point count (a loft's sections
+ * must match): each corner along its bisector by the miter, capped at 2.5 m.
+ * Null where the ring turns inside out.
+ */
+export function miterIn(ring, m) {
+  if (m <= 0.01) return ring;
+  const n = ring.length, a0 = polygonArea([ring]);
+  const ccw = a0 > 0;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = ring[(i - 1 + n) % n], p1 = ring[i], p2 = ring[(i + 1) % n];
+    const e1 = [p1[0] - p0[0], p1[1] - p0[1]], e2 = [p2[0] - p1[0], p2[1] - p1[1]];
+    const l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1;
+    // inward normals of the two edges
+    const n1 = ccw ? [-e1[1] / l1, e1[0] / l1] : [e1[1] / l1, -e1[0] / l1];
+    const n2 = ccw ? [-e2[1] / l2, e2[0] / l2] : [e2[1] / l2, -e2[0] / l2];
+    let bx = n1[0] + n2[0], by = n1[1] + n2[1];
+    const bl = Math.hypot(bx, by);
+    if (bl < 1e-6) { out.push([p1[0] + n1[0] * m, p1[1] + n1[1] * m]); continue; }
+    bx /= bl; by /= bl;
+    const cos = bx * n1[0] + by * n1[1];
+    const k = Math.min(2.5, 1 / Math.max(0.2, cos));
+    out.push([p1[0] + bx * m * k, p1[1] + by * m * k]);
+  }
+  const a1 = polygonArea([out]);
+  return Math.sign(a1) === Math.sign(a0) && Math.abs(a1) > 1e-3 ? out : null;
+}
+
+/**
+ * The stack's bands: each tier's heights (metres, floors split evenly over
+ * hM) and the setback from the ground plan (metres, summed up the stack).
+ */
+export function stackBands(hM, stack) {
+  const total = stack.reduce((s, t) => s + t.floors, 0);
+  const out = [];
+  let done = 0, d = 0;
+  for (const t of stack) {
+    if (!(t.floors > 0)) continue;
+    d += Math.max(0, t.insetFt || 0) * FT;
+    out.push({ z0: (hM * done) / total, z1: (hM * (done + t.floors)) / total, d });
+    done += t.floors;
+  }
+  return out;
+}
+
+const sfOf = (r) => Math.abs(polygonArea([r])) / (FT * FT);
+
+/**
+ * A form's tiers stepped by a stack: every tier cut where a step falls, each
+ * piece moved in by the setback of its band. `bad` is the first stack tier
+ * that leaves a floor too small (STACK_MIN_SF; a plate already smaller is let
+ * be) or swallows one, -1 where none does; `tiers` is null unless bad is -1.
+ */
+export function applyStack(tiers, hM, stack) {
+  const bands = stackBands(hM, stack);
+  const out = [];
+  let bad = -1;
+  bands.forEach((b, bi) => {
+    for (const t of tiers) {
+      const z0 = Math.max(t.base, b.z0), z1 = Math.min(t.top, b.z1);
+      if (z1 - z0 < 0.05) continue;
+      const ring = stepIn(t.ring, b.d);
+      if (!ring || (sfOf(ring) < STACK_MIN_SF && sfOf(t.ring) >= STACK_MIN_SF) || sfOf(ring) < sfOf(t.ring) * 0.02) { if (bad < 0) bad = bi; continue; }
+      out.push({ ring, base: z0, top: z1 });
+    }
+  });
+  return { tiers: bad < 0 && out.length ? out : null, bad };
+}
+
+/** The plain block stepped (form "custom"), or null where a step leaves no floor. */
+export function stackTiers({ footprint, hM, stack }) {
+  if (!footprint || footprint.length < 3) return null;
+  return applyStack([{ ring: footprint, base: 0, top: hM }], hM, stack).tiers;
+}
+
+/**
+ * What the desk draws, floor by floor up `floors` storeys of `tiers` (any
+ * massing: a form's, a stack's, a landmark's slabs): each floor's width and
+ * depth (ft) across the footprint's long way, and its plate (sf). A floor
+ * with two towers is as wide as the pair.
+ */
+export function floorSpans(footprint, tiersOrAt, hM, floors) {
+  const ang = longestEdgeAngle(footprint);
+  const ringsAt = typeof tiersOrAt === "function" ? tiersOrAt : (z) => tiersOrAt.filter((t) => t.base <= z && z < t.top).map((t) => t.ring);
+  const out = [];
+  for (let f = 0; f < floors; f++) {
+    const rs = ringsAt(((f + 0.5) * hM) / floors);
+    if (!rs.length) { out.push({ wFt: 0, dFt: 0, sf: 0, lo: 0 }); continue; }
+    const pts = rs.flat();
+    const u = extentAlong(pts, ang), v = extentAlong(pts, ang + Math.PI / 2);
+    const c = extentAlong(footprint, ang);
+    out.push({ wFt: u.span / FT, dFt: v.span / FT, sf: rs.reduce((s, r) => s + sfOf(r), 0), lo: (u.lo - (c.lo + c.hi) / 2) / FT });
+  }
+  return out;
+}
+
+/**
+ * A stack held to `floors` in all: floors added or taken go on or off the
+ * top tier, and a tier taken to nothing goes.
+ */
+export function fitStack(stack, floors) {
+  const out = stack.map((t) => ({ floors: Math.max(1, Math.round(t.floors)), insetFt: Math.max(0, Math.round(t.insetFt || 0)) }));
+  if (!out.length) return [{ floors, insetFt: 0 }];
+  out[0].insetFt = 0;
+  let total = out.reduce((s, t) => s + t.floors, 0);
+  while (total > floors && out.length) {
+    const top = out[out.length - 1], cut = Math.min(top.floors - (out.length > 1 ? 0 : 1), total - floors);
+    top.floors -= cut; total -= cut;
+    if (top.floors <= 0) out.pop();
+    if (cut <= 0) break;
+  }
+  if (total < floors) out[out.length - 1].floors += floors - total;
   return out;
 }

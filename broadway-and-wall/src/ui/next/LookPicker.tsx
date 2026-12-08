@@ -18,6 +18,8 @@ import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES,
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import type { BuildingDesign } from "@/engine/types";
+import { CUSTOM_FORM } from "@/citygen/forms.mjs";
+import { StackEditor, presetStack, settleStack, withStack, measureStack, restack } from "./StackEditor";
 import "./desks.css";
 
 /** The ground storey (BuildingDesign.base). A trading ground floor keeps its shops: arcade only. */
@@ -67,26 +69,51 @@ export function useLotForms(bbl: string, floors: number, cov: number, cls: strin
   useEffect(() => {
     // a form the lot no longer takes goes; one it still takes is re-measured
     if (!active || !design.form) return;
+    // the player's own steps are re-fitted to the floors and the lot, never dropped
+    if (design.form === CUSTOM_FORM) { const nd = product ? null : restack(bbl, floors, cov, design); if (nd) setDesign(nd); return; }
     if (!formNow) setDesign({ ...design, form: undefined, formRetained: undefined, formSkin: undefined });
     else if (Math.abs((design.formRetained ?? 1) - formNow.retained) > 0.005 || Math.abs((design.formSkin ?? 1) - formNow.skin) > 0.005)
       setDesign({ ...design, formRetained: formNow.retained, formSkin: formNow.skin });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [forms, design.form, active]);
+  }, [forms, design.form, active, design.form === CUSTOM_FORM ? floors : 0, design.form === CUSTOM_FORM ? cov : 0]);
   return forms;
 }
 
-/** The setback forms as chips. */
-export function FormChips({ design, forms, floors, setDesign }: { design: BuildingDesign; forms: LotForm[]; floors: number; setDesign: (d: BuildingDesign) => void }) {
+/** The design with no form: the plain block. */
+const plain = (design: BuildingDesign): BuildingDesign => {
+  const { form: _f, formRetained: _r, formSkin: _s, stack: _st, ...rest } = design;
+  return rest;
+};
+
+/** The setback forms as chips, and the player's own steps (StackEditor) beneath them when chosen. */
+export function FormChips({ design, forms, floors, setDesign, bbl, cov }: { design: BuildingDesign; forms: LotForm[]; floors: number; setDesign: (d: BuildingDesign) => void; bbl: string; cov: number }) {
+  const custom = design.form === CUSTOM_FORM;
+  const startSteps = () => {
+    // a stack chosen before comes back as it was; a first one opens as the zoning setback
+    const m0 = measureStack(bbl, floors, cov, [{ floors, insetFt: 0 }]);
+    const r = settleStack(bbl, floors, cov, design.stack ?? presetStack(floors >= 6 ? "cake" : "straight", floors, m0));
+    if (r.m) setDesign(withStack(design, r.stack, r.m));
+  };
   return <>
-    <Chip on={!design.form} onClick={() => setDesign({ ...design, form: undefined, formRetained: undefined, formSkin: undefined })}>Plain block</Chip>
+    <Chip on={!design.form} onClick={() => setDesign(plain(design))}>Plain block</Chip>
+    {floors >= 2 && (
+      <Chip on={custom} title="Draw the steps yourself: how many floors each tier is and how far it steps back" onClick={startSteps}>
+        Your own steps{custom && design.formRetained !== undefined && <span className="bd-sub"> {design.formRetained >= 1 ? "+" : ""}{Math.round((design.formRetained - 1) * 100)}% floor area</span>}
+      </Chip>
+    )}
     {forms.map((f) => (
       <Chip key={f.key} on={design.form === f.key} title={f.blurb}
-        onClick={() => setDesign({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin })}>
+        onClick={() => setDesign({ ...plain(design), form: f.key, formRetained: f.retained, formSkin: f.skin, ...(design.stack ? { stack: design.stack } : {}) })}>
         {f.name}<span className="bd-sub"> {f.retained >= 1 ? "+" : ""}{Math.round((f.retained - 1) * 100)}% floor area</span>
       </Chip>
     ))}
-    {forms.length === 0 && <span className="bd-terms bd-inline">Only this form: {floors} floors</span>}
+    {forms.length === 0 && floors < 2 && <span className="bd-terms bd-inline">Only this form: {floors} floors</span>}
   </>;
+}
+
+/** The step editor, where the player's own steps are the form. */
+export function FormSteps({ design, floors, setDesign, bbl, cov }: { design: BuildingDesign; floors: number; setDesign: (d: BuildingDesign) => void; bbl: string; cov: number }) {
+  return design.form === CUSTOM_FORM && floors >= 2 ? <StackEditor bbl={bbl} floors={floors} cov={cov} design={design} setDesign={setDesign} /> : null;
 }
 
 export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product, onDesign, withForm = false }: {
@@ -140,7 +167,8 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
     <div className="build-desk bd-look">
       {withForm && !product && (
         <Sec title="Form" note={design.form ? "changes the floor area, so the price" : "the setback the lot takes"}>
-          <div className="bd-opts"><FormChips design={design} forms={forms} floors={floors} setDesign={onDesign} /></div>
+          <div className="bd-opts"><FormChips design={design} forms={forms} floors={floors} setDesign={onDesign} bbl={bbl} cov={cov} /></div>
+          <FormSteps design={design} floors={floors} setDesign={onDesign} bbl={bbl} cov={cov} />
         </Sec>
       )}
       <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Chosen by the period and the block"}>

@@ -21,6 +21,7 @@ import {
   planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, maxRetailShare, zoneUseBar, devMix,
   devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes,
   townBuilderRead, tierProfit, type DevPlan,
+  designShaped,
 } from "@/engine/dev";
 import { landRead, resolveRec, DEV_MARGIN, BUILD_TIERS } from "@/engine/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
@@ -132,7 +133,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const groundRetail = draft.groundRetail ?? "auto";
   const prospect = game.btsProspects?.[bbl];
   const bts = prospect?.use === use && !product ? prospect : undefined;
-  const form = design.form ? { retained: design.formRetained ?? 1, skin: design.formSkin ?? 1 } : undefined;
+  const form = designShaped(design) ? { retained: design.formRetained ?? 1, skin: design.formSkin ?? 1 } : undefined;
   // the contract and the mixed stack are the player's (More, on the desk)
   const contract: Contract = draft.contract ?? "gmp";
   const custom = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(product ? { product: product.key as ProductKey } : {}) };

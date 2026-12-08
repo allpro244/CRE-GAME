@@ -26,7 +26,7 @@ import { committedTotal } from "@/engine/investors";
 import { BUILD_TIERS, buildTier, COMMERCIAL_EFFECTIVE, RECOVERY_RATE } from "@/engine/value";
 import { START_YEAR, type DevDraft, type DevUse } from "@/engine/types";
 import { FACADE_STYLES } from "@/map/real/RealCity";
-import { Chip, FormChips, LookPicker, useLotForms } from "./LookPicker";
+import { Chip, FormChips, FormSteps, LookPicker, useLotForms } from "./LookPicker";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
 import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "./scheme";
@@ -65,7 +65,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   const setSize = (f: number) => set({ floors: f, cov: coverFor(rec, use, f) });
   const setUse = (u: DevUse) => {
     const fl = Math.max(1, floors);
-    const { form: _f, formRetained: _r, formSkin: _s, ...look } = design;
+    const { form: _f, formRetained: _r, formSkin: _s, stack: _st, ...look } = design;
     set({ use: u, product: undefined, floors: fl, cov: coverFor(rec, u, fl), design: look });
   };
 
@@ -184,8 +184,9 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                 }}>Seek more FAR</button>
               </div>}
               <Row k="Form">
-                <FormChips design={design} forms={forms} floors={floors} setDesign={(nd) => set({ design: nd })} />
+                <FormChips design={design} forms={forms} floors={floors} setDesign={(nd) => set({ design: nd })} bbl={bbl} cov={cov} />
               </Row>
+              <FormSteps design={design} floors={floors} setDesign={(nd) => set({ design: nd })} bbl={bbl} cov={cov} />
             </Step>
           )}
 

@@ -24,9 +24,9 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, START_YEAR, type BuiltClass, type DevDraft, type DevUse, type GameState } from "@/engine/types";
+import { monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type DevUse, type GameState } from "@/engine/types";
 import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/engine/yourStudy";
 import { leaseComps } from "./comps";
 import type { ParcelTable } from "@/data/types";
@@ -36,7 +36,10 @@ import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_T
 import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
-import { LookPicker } from "@/ui/next/LookPicker";
+import { LookPicker, plainForm } from "@/ui/next/LookPicker";
+import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
+import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
+  type StackSite, type StackMeasure, type LotForm } from "@/ui/next/StackEditor";
 import { AssembleHint } from "./Site";
 import { FACADE_STYLES } from "@/map/real/RealCity";
 import { deskScheme, coverFor, type DeskScheme } from "@/ui/next/scheme";
@@ -58,6 +61,13 @@ export interface Studio {
   set: (patch: Draft) => void;
   /** try a scheme without keeping it (a drag, a pointed-at bar) */
   tryOut: (patch: Draft | null) => void;
+  /**
+   * try a scheme that is only pointed at (a form under the cursor). Unlike a
+   * drag it is never kept by the next change: `set` goes back to the kept
+   * scheme first, so pointing at a form and then pressing a key keeps the key.
+   */
+  peek: (patch: Draft | null) => void;
+  peeking: boolean;
   trying: boolean;
   /** nothing drawn yet: no use is picked, and the studio picks none for you (owner, 2026-12-08) */
   fresh: boolean;
@@ -78,18 +88,40 @@ export function studioFits(game: GameState, parcels: ParcelTable, bbl: string): 
 export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on: boolean): Studio | null {
   const draft = useStore((s) => s.game?.holdings[bbl]?.devDraft);
   const [live, setLive] = useState<Draft | null>(null);
-  useEffect(() => { if (!on) setLive(null); }, [on]);
+  const peeked = useRef<Draft | null>(null);
+  const cityUp = useCityUp();
+  useEffect(() => { if (!on) { peeked.current = null; setLive(null); } }, [on]);
   const d = useMemo(() => {
     if (!on || !studioFits(game, parcels, bbl)) return null;
     // a try-out skips asking the town (townBuilderRead); the kept scheme asks it
-    return deskScheme(game, parcels, bbl, live ? { ...(draft ?? {}), ...live } : draft ?? undefined, !live);
-  }, [on, game, parcels, bbl, draft, live]);
+    const eff = live ? { ...(draft ?? {}), ...live } : draft ?? undefined;
+    const d = deskScheme(game, parcels, bbl, eff, !live);
+    // THE DESIGN IS HELD TO THE BUILDING IT IS ON. A form or the player's own
+    // steps are measured on the floors and footprint as they now are (a roof
+    // drag, another use), so the floor area priced is the shape drawn; a form
+    // the lot no longer takes goes. One more read, only where the shape moved.
+    const site = siteOf(d, bbl, game.month);
+    const nd = site ? refit(site, d.design) : null;
+    return nd ? deskScheme(game, parcels, bbl, { ...(eff ?? {}), design: nd }, !live) : d;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, game, parcels, bbl, draft, live, cityUp]);
+  // a kept scheme whose design was re-fitted is saved as fitted
+  const fitted = d && !live && draft?.design && d.design !== draft.design ? d.design : null;
+  useEffect(() => { if (fitted) useStore.getState().setDevDraft(bbl, { design: fitted }); }, [fitted, bbl]);
   if (!d) return null;
   const pin = (patch: Draft): Draft => ({ use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
+  // what a peek changed, as it was kept (a peek touches the design only)
+  const back = peeked.current ?? {};
   return {
     d,
-    set: (patch) => { setLive(null); useStore.getState().setDevDraft(bbl, pin(patch)); },
-    tryOut: (patch) => setLive(patch ? pin(patch) : null),
+    set: (patch) => { peeked.current = null; setLive(null); useStore.getState().setDevDraft(bbl, pin({ ...back, ...patch })); },
+    tryOut: (patch) => setLive(patch ? pin({ ...back, ...patch }) : null),
+    peek: (patch) => {
+      if (!patch) { if (peeked.current) { peeked.current = null; setLive(null); } return; }
+      peeked.current ??= { design: d.design };
+      setLive(pin(patch));
+    },
+    peeking: !!live && !!peeked.current,
     trying: !!live,
     fresh: !draft,
   };
@@ -164,18 +196,89 @@ function UsePicker({ st }: { st: Studio }) {
   );
 }
 
-export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: string }) {
+/** Is the 3D city up to measure a building? It comes up a moment after a game starts: watch for it. */
+function useCityUp(): boolean {
+  const [up, setUp] = useState(canMeasure);
+  useEffect(() => {
+    if (up) return;
+    const id = window.setInterval(() => { if (canMeasure()) setUp(true); }, 700);
+    return () => window.clearInterval(id);
+  }, [up]);
+  return up;
+}
+
+/**
+ * AN ACTION RUNS ON THE KEPT SCHEME. While a form is only pointed at, the
+ * scheme in hand is the try-on; a key or a button pressed then (the mouse
+ * parked over the forms, the hand on the keyboard) puts the try-on back first
+ * and runs on the next render, on the building that is really kept.
+ */
+function useOnKept<A>(st: Studio, run: (a: A) => void): (a: A) => void {
+  const pending = useRef<A | null>(null), fn = useRef(run);
+  fn.current = run;
+  useEffect(() => { if (!st.peeking && pending.current !== null) { const a = pending.current; pending.current = null; fn.current(a); } });
+  return (a) => { if (st.peeking) { pending.current = a; st.peek(null); } else run(a); };
+}
+
+/** The lot and the building on it as the 3D city measures them (its use, the year it completes); none for a product. */
+function siteOf(d: DeskScheme, bbl: string, month: number): StackSite | null {
+  const pv = previewOf(d, bbl, month);
+  return pv && !d.product ? { bbl, floors: d.floors, cov: pv.cov, year: pv.year, cls: pv.cls } : null;
+}
+
+export function BuildStage({ game, bbl }: { game: GameState; parcels: ParcelTable; bbl: string }) {
   const st = useStudioCtx();
+  if (!st) return null;
+  if (st.fresh) return <UsePicker st={st} />;
+  return <Section st={st} bbl={bbl} month={game.month} />;
+}
+
+/** What a hand is on: the roof, the footprint's side, the step line over tier i, or tier i's side. */
+type Grab = { k: "roof" } | { k: "side" } | { k: "step"; i: number } | { k: "tier"; i: number };
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * THE SECTION: the building as the map will draw it, floor by floor (the 3D
+ * city's own measure of the form, the landmark and the player's steps), inside
+ * the outline the zoning allows. Everything about its shape is changed here:
+ * the roof, the footprint, every step line and every tier's side drag, and
+ * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
+ */
+function Section({ st, bbl, month }: { st: Studio; bbl: string; month: number }) {
   const svg = useRef<SVGSVGElement | null>(null);
-  const [drag, setDrag] = useState<"roof" | "side" | null>(null);
+  const [drag, setDrag] = useState<Grab | null>(null);
+  // the tier picked (-1: the top one), and how many steps a pyramid is asked for
+  const [sel, setSel] = useState(-1);
+  const [steps, setSteps] = useState(5);
+  const [why, setWhy] = useState<string | null>(null);
   // the scheme a drag wants next, and the frame that will try it (see `move`)
   const want = useRef<Draft | null>(null), frame = useRef(0), stRef = useRef(st);
   stRef.current = st;
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
-  if (!st) return null;
-  if (st.fresh) return <UsePicker st={st} />;
+  const cityUp = useCityUp();
   const { d } = st;
-  const { rec, use } = d;
+  const { rec, use, design } = d;
+  const prod = !!d.product;
+  const cov = d.plan?.coverage ?? d.cov;
+  const pv = siteOf(d, bbl, month);
+  const siteKey = pv ? `${pv.bbl}|${pv.floors}|${pv.cov}|${pv.year}|${pv.cls}` : "";
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const site = useMemo(() => pv, [siteKey]);
+  const stack = useMemo(() => fitStack(design.stack ?? [{ floors: d.floors, insetFt: 0 }], d.floors), [design.stack, d.floors]);
+  const stepped = stack.length > 1 && !prod;
+  const shaped = stepped || !!design.form || !!design.signature;
+  const m = useMemo(() => (site && cityUp && shaped ? measureStack(site, design, stack) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [site, cityUp, shaped, design.form, design.signature, stack]);
+  const cur = stepped ? clamp(sel < 0 ? stack.length - 1 : sel, 0, stack.length - 1) : 0;
+  // the picked tier lights up in the 3D model
+  const setTierLit = useStore((s) => s.setDesignTier);
+  const below = stack.slice(0, cur).reduce((a, t) => a + t.floors, 0);
+  const f0 = below / Math.max(1, d.floors), f1 = (below + (stack[cur]?.floors ?? 0)) / Math.max(1, d.floors);
+  useEffect(() => { setTierLit(stepped ? { f0, f1 } : null); }, [f0, f1, stepped, setTierLit]);
+  useEffect(() => () => setTierLit(null), [setTierLit]);
+  const maxCache = useRef(new Map<string, number>());
+
   const cap = maxCoverageFor(use);
   // the envelope: the tallest this use stands at each footprint it may cover
   const env = zoningEnvelope(rec, use);
@@ -184,100 +287,372 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
   // so neither is cut off at the top of the drawing (BUILD_DESK_PLAN 0.3)
   const per = (G - 52) / topF;              // pixels a storey
   const y = (f: number) => G - f * per;
-  const xw = (c: number) => HALF * c;      // half-width at a coverage
-  const xs = (c: number) => (c <= 0 ? 0 : xw(c));
+  const xs = (c: number) => (c <= 0 ? 0 : HALF * c);   // half-width at a coverage
   // the dashed outline (outlineOf): a stepped ziggurat
   const zone = outlineOf(env, CX, xs, y, G);
-  const outline = zone.d;
 
   const fl = floorUses(d);
-  const cov = d.plan?.coverage ?? d.cov;
   const bw = xs(cov);
-  const prod = !!d.product;
+  // EVERY STOREY'S OWN EDGES. The footprint is drawn bw either side of the
+  // centre; a storey the form or a step makes narrower (or a full-lot base
+  // wider) is drawn in proportion, from the city's measure in feet.
+  const ftPx = m && m.wFt > 0 ? (2 * bw) / m.wFt : 0;
+  const spans = fl.map((_, i): [number, number] | null => {
+    const q = m?.floors[i];
+    if (!q || !ftPx) return [CX - bw, CX + bw];
+    return q.wFt > 0 ? [CX + q.lo * ftPx, CX + (q.lo + q.wFt) * ftPx] : null;
+  });
+  const whole: [number, number] = [CX - bw, CX + bw];
+  let done = 0;
+  const boxes = stack.map((t, i) => {
+    const from = done;
+    done += t.floors;
+    let x0 = Infinity, x1 = -Infinity;
+    for (let f = from; f < done; f++) { const s = spans[f]; if (s) { x0 = Math.min(x0, s[0]); x1 = Math.max(x1, s[1]); } }
+    if (!isFinite(x0)) [x0, x1] = whole;
+    return { i, t, from, to: done, x0, x1, y0: y(done), y1: y(from), sf: m?.floors[from]?.sf ?? 0 };
+  });
+  const roof = spans[d.floors - 1] ?? whole, foot = spans[0] ?? whole;
+  // the footprint's side runs up as far as the building keeps its ground-floor edge
+  let footTo = 1;
+  while (footTo < (stepped ? stack[0].floors : d.floors) && Math.abs((spans[footTo]?.[1] ?? -1) - foot[1]) < 0.5) footTo++;
+  /** the building's right edge anywhere between two heights of the drawing */
+  const rightIn = (ya: number, yb: number) => spans.reduce((r, s, i) => (s && y(i + 1) < yb && y(i) > ya ? Math.max(r, s[1]) : r), CX);
 
   // DRAGGING. The roof sets the storeys (narrowing the plate when the outline
   // demands it), the side sets the footprint (no wider than the outline allows
-  // at this height). Live while dragging, kept on release.
+  // at this height), a step line moves a step a floor at a time and a tier's
+  // side steps it back or brings it out. Live while dragging, kept on release.
   const pt = (e: RPointerEvent) => {
     const s = svg.current; if (!s) return { x: 0, y: 0 };
     const r = s.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
   };
-  const roofTo = (yy: number): Draft => {
-    const f = Math.max(1, Math.min(d.top, Math.round((G - yy) / per)));
-    return { floors: f, cov: maxFloorsFor(rec, cov, use) >= f ? cov : coverFor(rec, use, f) };
+  const roofAt = (floors: number): Draft | null => {
+    const f = clamp(floors, 1, d.top);
+    return f === d.floors ? null : { floors: f, cov: maxFloorsFor(rec, cov, use) >= f ? cov : coverFor(rec, use, f) };
   };
-  const sideTo = (xx: number): Draft => {
-    const widest = coverFor(rec, use, d.floors);
-    const c = Math.max(MIN_COVERAGE, Math.min(widest, cap, (xx - CX) / HALF));
-    return { cov: +c.toFixed(2) };
+  const sideAt = (c: number): Draft | null => {
+    const v = +clamp(c, MIN_COVERAGE, Math.min(coverFor(rec, use, d.floors), cap)).toFixed(2);
+    return v === d.cov ? null : { cov: v };
   };
-  const down = (k: "roof" | "side") => (e: RPointerEvent<SVGElement>) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture?.(e.pointerId); setDrag(k); };
+  /** these tiers on the building, held to what stands; null where nothing changes */
+  const settle = (next: StackTier[] | null): Draft | null => {
+    if (!next || !site) return null;
+    if (next.length < 2) return stepped ? { design: withStack(design, next, null) } : null;
+    const r = settleStack(site, design, next);
+    return r && !sameStack(design.stack, r.stack) ? { design: withStack(design, r.stack, r.m) } : null;
+  };
+  const maxAt = (i: number) => {
+    if (!site) return 0;
+    const k = JSON.stringify([site, design.form, design.signature, stack, i]);
+    let v = maxCache.current.get(k);
+    if (v === undefined) { v = deepest(site, design, stack, i); maxCache.current.set(k, v); }
+    return v;
+  };
+  const stepAt = (i: number, floorsBelow: number): Draft | null => {
+    if (i + 1 >= stack.length) return null;
+    return settle(stepMoved(stack, i, clamp(floorsBelow, 1, stack[i].floors + stack[i + 1].floors - 1) - stack[i].floors));
+  };
+  const tierAt = (i: number, insetFt: number): Draft | null => {
+    const v = clamp(Math.round(insetFt), 0, maxAt(i));
+    return v === stack[i]?.insetFt ? null : settle(stack.map((t, j) => (j === i ? { ...t, insetFt: v } : t)));
+  };
+  const to = (g: Grab, p: { x: number; y: number }): Draft | null => {
+    if (g.k === "roof") return roofAt(Math.round((G - p.y) / per));
+    if (g.k === "side") return sideAt((p.x - CX) / HALF);
+    const b = boxes[g.i];
+    if (!b) return null;
+    if (g.k === "step") return stepAt(g.i, Math.round((G - p.y) / per) - b.from);
+    // the side to the pointer: the setback grows by what the half-width lost, in whole feet
+    if (!ftPx) return null;
+    const halfNow = Math.max(Math.abs(b.x0 - CX), Math.abs(b.x1 - CX)) / ftPx;
+    return tierAt(g.i, stack[g.i].insetFt + halfNow - Math.abs(p.x - CX) / ftPx);
+  };
+  const down = (g: Grab) => (e: RPointerEvent<SVGElement>) => {
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    if (g.k === "step") setSel(g.i + 1); else if (g.k === "tier") setSel(g.i);
+    setWhy(null);
+    setDrag(g);
+  };
   // A DRAG RE-PRICES ONLY WHEN THE BUILDING CHANGES, and once a frame at most.
   // A mouse reports far more often than a storey passes under it; every move
   // used to re-read the whole scheme whether or not the drawing had changed.
   const move = (e: RPointerEvent<SVGSVGElement>) => {
     if (!drag) return;
-    const p = pt(e);
-    const next = drag === "roof" ? roofTo(p.y) : sideTo(p.x);
-    if ((next.floors ?? d.floors) === d.floors && (next.cov ?? d.cov) === d.cov) { want.current = null; return; }
+    const next = to(drag, pt(e));
     want.current = next;
-    if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; if (want.current) stRef.current?.tryOut(want.current); want.current = null; });
+    if (next && !frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; if (want.current) stRef.current?.tryOut(want.current); want.current = null; });
   };
   const up = (e: RPointerEvent<SVGSVGElement>) => {
     if (!drag) return;
-    const p = pt(e);
+    const next = to(drag, pt(e));
     setDrag(null);
     if (frame.current) cancelAnimationFrame(frame.current);
     frame.current = 0; want.current = null;
-    st.set(drag === "roof" ? roofTo(p.y) : sideTo(p.x));
+    // keep where the hand let go; a drag that came back to where it began keeps what was tried
+    if (next) keep(next); else if (st.trying) keep({ design });
   };
+  /** Kept: a step dragged out to nothing is gone, not left as a line across the block. */
+  const keep = (next: Draft) => st.set(next.design && site ? { ...next, design: tidied(site, next.design) } : next);
+  // THE KEYBOARD: a handle with the focus moves a floor, a percent or a foot an
+  // arrow (five with Shift), and each press is kept.
+  const nudge = useOnKept(st, ({ g, n }: { g: Grab; n: number }) => {
+    const next = g.k === "roof" ? roofAt(d.floors + n) : g.k === "side" ? sideAt(d.cov + n / 100)
+      : !stack[g.i] ? null : g.k === "step" ? stepAt(g.i, stack[g.i].floors + n)
+      // its right side: right brings it out, left steps it back
+      : tierAt(g.i, stack[g.i].insetFt - n);
+    if (next) keep(next);
+  });
+  const key = (g: Grab) => (e: RKeyboardEvent<SVGElement>) => {
+    const vert = e.key === "ArrowUp" || e.key === "ArrowDown";
+    if (!vert && e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    // the roof and a step line go up and down, the sides go left and right
+    if (vert !== (g.k === "roof" || g.k === "step")) return;
+    e.preventDefault();
+    nudge({ g, n: (e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 5 : 1) });
+  };
+  const on = (g: Grab) => !!drag && drag.k === g.k && (!("i" in drag) || !("i" in g) || drag.i === g.i);
+
+  // where the handles sit: each clear of the building beside it and of each other
+  const sideY = Math.min(G - 22, (y(footTo) + G) / 2 - 8);
+  const sideX = rightIn(sideY, sideY + 16) + 4;
+  const tb = stepped && cur > 0 ? boxes[cur] : null;
+  const tierY = tb ? Math.min((tb.y0 + tb.y1) / 2 - 8, sideY - 19) : 0;
+  const tierShown = !!tb && tierY >= y(d.floors) + 2;
+  const tierX = tb ? rightIn(tierY, tierY + 16) + 4 : 0;
+  const tierLab = tb ? `⇔ back ${tb.t.insetFt} ft` : "";
 
   return (
     <div className="pf-studio">
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="img"
-        aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot`} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { setDrag(null); st.tryOut(null); }}>
+      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
+        aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot${stepped ? `, in ${stack.length} tiers` : ""}`}
+        onPointerMove={move} onPointerUp={up} onPointerCancel={() => { setDrag(null); st.tryOut(null); }}>
         {/* the lot */}
         <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
         <line x1={6} x2={W - 6} y1={G} y2={G} className="pf-st-ground" />
         <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
         {/* the zoning outline */}
-        {!prod && <path d={outline} className="pf-st-env" />}
+        {!prod && <path d={zone.d} className="pf-st-env" />}
         {/* beside the outline's shoulder, clear of the roof handle and the size label */}
         {!prod && <text x={CX - xs(env[0].c) - 10} y={y(zone.top) + 11} textAnchor="end" className="pf-st-note">zoning allows up to {zone.top} floors</text>}
-        {/* the scheme, storey by storey */}
-        {fl.map((u, i) => (
-          <rect key={i} x={CX - bw} y={y(i + 1)} width={2 * bw} height={Math.max(0.6, per - (per > 5 ? 1 : 0))}
-            fill={CLASS_COLOR[u as keyof typeof CLASS_COLOR] ?? "#999"} className="pf-st-floor" />
+        {/* the scheme, storey by storey, each as wide as the building is there */}
+        {fl.map((u, i) => {
+          const s = spans[i];
+          return s && (
+            <rect key={i} x={s[0]} y={y(i + 1)} width={Math.max(0.6, s[1] - s[0])} height={Math.max(0.6, per - (per > 5 ? 1 : 0))}
+              fill={CLASS_COLOR[u as keyof typeof CLASS_COLOR] ?? "#999"} className="pf-st-floor" />
+          );
+        })}
+        {/* the tiers: pick one, drag the line over it, drag its sides */}
+        {stepped && boxes.map((b) => (
+          <g key={b.i} className={"pf-st-tier" + (b.i === cur ? " on" : "")}>
+            <rect x={b.x0} y={b.y0} width={Math.max(1, b.x1 - b.x0)} height={b.y1 - b.y0} className="pf-st-box" onPointerDown={() => setSel(b.i)} />
+            {b.i > 0 && b.i !== cur && <>
+              <rect x={b.x0 - 5} y={b.y0} width={10} height={b.y1 - b.y0} className="pf-st-grip v" onPointerDown={down({ k: "tier", i: b.i })} />
+              <rect x={b.x1 - 5} y={b.y0} width={10} height={b.y1 - b.y0} className="pf-st-grip v" onPointerDown={down({ k: "tier", i: b.i })} />
+            </>}
+          </g>
         ))}
+        {stepped && boxes.slice(0, -1).map((b) => {
+          const a = boxes[b.i + 1], x0 = Math.min(b.x0, a.x0), x1 = Math.max(b.x1, a.x1);
+          return (
+            <g key={"s" + b.i} className={"pf-st-step" + (on({ k: "step", i: b.i }) ? " on" : "")} tabIndex={0} role="slider" aria-orientation="vertical"
+              aria-label={`Step ${b.i + 1}: the floor it sits on`} aria-valuemin={b.from + 1} aria-valuemax={a.to - 1} aria-valuenow={b.to}
+              onPointerDown={down({ k: "step", i: b.i })} onKeyDown={key({ k: "step", i: b.i })} onFocus={() => setSel(b.i + 1)}>
+              <line x1={x0} x2={x1} y1={b.y0} y2={b.y0} />
+              <rect x={x0} y={b.y0 - 4} width={Math.max(1, x1 - x0)} height={8} className="pf-st-grip h" />
+            </g>
+          );
+        })}
         {/* height and size */}
         <text x={CX} y={y(d.floors) - 26} textAnchor="middle" className="pf-st-big">{d.floors} {d.floors === 1 ? "floor" : "floors"} · {sf(d.plan?.sf ?? 0)}</text>
         {!prod && (
           <>
-            <g className={"pf-st-h" + (drag === "roof" ? " on" : "")} onPointerDown={down("roof")}>
+            <g className={"pf-st-h" + (on({ k: "roof" }) ? " on" : "")} tabIndex={0} role="slider" aria-orientation="vertical" aria-label="Height in floors"
+              aria-valuemin={1} aria-valuemax={d.top} aria-valuenow={d.floors} onPointerDown={down({ k: "roof" })} onKeyDown={key({ k: "roof" })}>
               <rect x={CX - 34} y={y(d.floors) - 19} width={68} height={16} rx={8} />
               <text x={CX} y={y(d.floors) - 7.5} textAnchor="middle">⇕ taller</text>
-              <rect x={CX - bw} y={y(d.floors) - 4} width={2 * bw} height={8} className="pf-st-hit" />
+              <rect x={roof[0]} y={y(d.floors) - 4} width={Math.max(1, roof[1] - roof[0])} height={8} className="pf-st-hit" />
             </g>
-            <g className={"pf-st-h" + (drag === "side" ? " on" : "")} onPointerDown={down("side")}>
-              <rect x={CX + bw - 4} y={y(d.floors)} width={8} height={G - y(d.floors)} className="pf-st-hit" />
-              <rect x={CX + bw + 4} y={Math.min(G - 22, (y(d.floors) + G) / 2 - 8)} width={58} height={16} rx={8} />
-              <text x={CX + bw + 33} y={Math.min(G - 22, (y(d.floors) + G) / 2 - 8) + 11.5} textAnchor="middle">⇔ {Math.round(cov * 100)}%</text>
+            <g className={"pf-st-h" + (on({ k: "side" }) ? " on" : "")} tabIndex={0} role="slider" aria-label="Footprint, percent of the lot"
+              aria-valuemin={Math.round(MIN_COVERAGE * 100)} aria-valuemax={Math.round(cap * 100)} aria-valuenow={Math.round(cov * 100)} onPointerDown={down({ k: "side" })} onKeyDown={key({ k: "side" })}>
+              <rect x={foot[1] - 4} y={y(footTo)} width={8} height={G - y(footTo)} className="pf-st-hit" />
+              <rect x={sideX} y={sideY} width={58} height={16} rx={8} />
+              <text x={sideX + 29} y={sideY + 11.5} textAnchor="middle">⇔ {Math.round(cov * 100)}%</text>
             </g>
+            {tb && (
+              <g className={"pf-st-h pf-st-h-tier" + (on({ k: "tier", i: cur }) ? " on" : "")} tabIndex={0} role="slider" aria-label={`Tier ${cur + 1}: feet stepped back`}
+                aria-valuemin={0} aria-valuenow={tb.t.insetFt} onPointerDown={down({ k: "tier", i: cur })} onKeyDown={key({ k: "tier", i: cur })}>
+                <rect x={tb.x0 - 5} y={tb.y0} width={10} height={tb.y1 - tb.y0} className="pf-st-hit" />
+                <rect x={tb.x1 - 5} y={tb.y0} width={10} height={tb.y1 - tb.y0} className="pf-st-hit" />
+                {tierShown && <>
+                  <rect x={tierX} y={tierY} width={tierLab.length * 6.2 + 12} height={16} rx={8} />
+                  <text x={tierX + (tierLab.length * 6.2 + 12) / 2} y={tierY + 11.5} textAnchor="middle">{tierLab}</text>
+                </>}
+              </g>
+            )}
           </>
         )}
         {/* under the size label, over the roof (a product has no roof handle) */}
         {prod && <text x={CX} y={y(d.floors) - 9} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
-
       </svg>
-      <div className="pf-studio-read">
-        {prod ? <>A product on its own site plan. Pick a street building to shape it.</>
-          : <>Drag the roof to go taller, the side to go wider. It stays inside what the zoning allows.</>}
+      <div className="pf-studio-foot">
+        <div className="pf-studio-read">
+          {prod ? <>A product on its own site plan. Pick a street building to shape it.</>
+            : <>Drag the roof, a side or a step line. Tab to a handle and the arrow keys move it.</>}
+        </div>
+        <div className="pf-legend">
+          {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
+          {!prod && <span><i className="pf-lg-env" />zoning allows</span>}
+        </div>
       </div>
-      <div className="pf-legend">
-        {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
-        {!prod && <span><i className="pf-lg-env" />zoning allows</span>}
+      {!prod && site && d.floors >= 2 && (
+        <Shape st={st} site={site} cityUp={cityUp} stack={stack} m={m} cur={cur} setSel={setSel} steps={steps} setSteps={setSteps}
+          why={why} setWhy={setWhy} sfAt={boxes[cur]?.sf ?? 0} maxHere={stepped && cur > 0 ? maxAt(cur) : 0} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The floor area a form keeps, as it is priced: never more than the block's (a
+ * base that fills the lot past the footprint is not floor area the coverage
+ * limit gives it; proforma.ts formKept).
+ */
+const areaOf = (retained: number) => { const cut = Math.round((1 - Math.min(1, retained)) * 100); return cut > 0 ? `−${cut}% area` : "same area"; };
+/** One step to start from: the upper third of the building stepped back 10 ft. */
+const oneStep = (floors: number): StackTier[] => { const up = Math.max(1, Math.round(floors / 3)); return [{ floors: floors - up, insetFt: 0 }, { floors: up, insetFt: 10 }]; };
+const sfShort = (x: number) => x >= 10000 ? `${Math.round(x / 1000)}k sf` : `${(Math.round(x / 100) * 100).toLocaleString()} sf`;
+
+/** A building's outline from the city's floor-by-floor measure, fitted to a small box (the Shape row's pictures). */
+function Silhouette({ m, floors }: { m: StackMeasure | null; floors: number }) {
+  const w = 40, h = 40;
+  const fs = m?.floors.length ? m.floors : Array.from({ length: Math.max(1, floors) }, () => ({ wFt: 1, lo: -0.5 }));
+  const lo = Math.min(...fs.filter((q) => q.wFt > 0).map((q) => q.lo), 0), hi = Math.max(...fs.filter((q) => q.wFt > 0).map((q) => q.lo + q.wFt), 0);
+  const sx = (w - 4) / Math.max(1e-6, hi - lo), per = (h - 2) / fs.length;
+  // one rectangle a run of like storeys
+  const runs: { x: number; wd: number; from: number; to: number }[] = [];
+  fs.forEach((q, i) => {
+    if (!(q.wFt > 0)) return;
+    const x = 2 + (q.lo - lo) * sx, wd = q.wFt * sx, last = runs[runs.length - 1];
+    if (last && last.to === i && Math.abs(last.x - x) < 0.3 && Math.abs(last.wd - wd) < 0.3) last.to = i + 1; else runs.push({ x, wd, from: i, to: i + 1 });
+  });
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="pf-shape-sil" aria-hidden>
+      {runs.map((r, i) => <rect key={i} x={r.x} y={h - r.to * per} width={Math.max(1, r.wd)} height={(r.to - r.from) * per + 0.3} />)}
+    </svg>
+  );
+}
+
+/**
+ * THE SHAPE ROW, under the drawing. The forms the lot takes at this height,
+ * each a small picture of its own geometry with the floor area it keeps (point
+ * at one and the drawing tries it on); then the steps: the presets, a step
+ * added or taken away, and the picked tier set exactly. Steps and forms are
+ * priced: the floor area they give up and the facade they add.
+ */
+function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, setWhy, sfAt, maxHere }: {
+  st: Studio; site: StackSite; cityUp: boolean; stack: StackTier[]; m: StackMeasure | null; cur: number; setSel: (i: number) => void;
+  steps: number; setSteps: (f: (n: number) => number) => void; why: string | null; setWhy: (s: string | null) => void; sfAt: number; maxHere: number;
+}) {
+  const { design } = st.d;
+  const stepped = stack.length > 1;
+  const block = !design.form || design.form === CUSTOM_FORM;
+  // the forms and their pictures stand at the last kept scheme while one is tried on
+  const forms = useKept(() => {
+    if (!cityUp || design.signature) return [];
+    const { stack: _s, signature: _g, ...bare } = design;
+    const one = [{ floors: site.floors, insetFt: 0 }];
+    return lotForms(site).map((f) => ({ f, m: measureStack(site, { ...bare, form: f.key }, one) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [site, cityUp, design.signature], st.trying);
+  // (the one that is on is the kept one, not the one pointed at)
+  const onKey = useKept(() => (block ? "" : design.form ?? ""), [design.form], st.trying);
+  const formed = (f: LotForm): BuildingDesign => ({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin });
+  const noRoom = design.signature ? "This landmark cannot step back on this lot." : "This building has no room to step back.";
+  const put = (nd: BuildingDesign | null) => { if (nd) { setWhy(null); st.set({ design: nd }); } else setWhy(noRoom); };
+  const settle = (next: StackTier[] | null) => {
+    if (!next) return;
+    if (next.length < 2) { st.set({ design: withStack(design, next, null) }); return; }
+    const r = settleStack(site, design, next);
+    if (r && !sameStack(design.stack, r.stack)) st.set({ design: tidied(site, withStack(design, r.stack, r.m)) });
+  };
+  type Act = ["preset", "pyramid" | "cake" | "tower"] | ["straight"] | ["first"] | ["add"] | ["remove"] | ["floors", number] | ["inset", number] | ["form", LotForm | null];
+  const act = useOnKept(st, (a: Act) => {
+    const at = stack[cur];
+    if (a[0] === "form") st.set({ design: a[1] ? formed(a[1]) : plainForm(design) });
+    else if (a[0] === "preset") { put(presetOn(site, design, a[1], steps)); setSel(-1); }
+    else if (a[0] === "straight") { setWhy(null); st.set({ design: withStack(design, [], null) }); }
+    else if (a[0] === "first") {
+      // one step to start from; a lot that brings it out to nothing has no room for one
+      const r = settleStack(site, design, oneStep(site.floors));
+      put(r && r.stack.length > 1 && r.stack[1].insetFt > 0 ? withStack(design, r.stack, r.m) : null);
+      setSel(-1);
+    }
+    else if (a[0] === "add") { settle(stepAdded(stack, cur)); setSel(cur + 1); }
+    else if (a[0] === "remove") { settle(stepRemoved(stack, cur)); setSel(Math.max(0, cur - 1)); }
+    else if (a[0] === "floors") settle(stepMoved(stack, cur, a[1]));
+    else if (at) settle(stack.map((q, j) => (j === cur ? { ...q, insetFt: clamp(q.insetFt + a[1], 0, maxHere) } : q)));
+  });
+  const t = stack[cur];
+  const keptPct = stepped && m?.metrics ? Math.round(Math.min(1, m.metrics.retained) * 100) : null;
+  const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
+  const what = design.signature ? "the landmark without steps" : "the plain block";
+  return (
+    <div className="pf-shape">
+      {!design.signature && (forms.length > 0 || !block) && (
+        <div className={"pf-shape-forms"} role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
+          <button type="button" role="radio" aria-checked={!onKey} className={"pf-shape-form" + (!onKey ? " on" : "")}
+            onPointerEnter={() => st.peek(onKey ? { design: plainForm(design) } : null)} onClick={() => act(["form", null])}>
+            <Silhouette m={null} floors={site.floors} /><b>Plain block</b><span>whole plate</span>
+          </button>
+          {forms.map(({ f, m: fm }) => (
+            <button key={f.key} type="button" role="radio" aria-checked={onKey === f.key} title={f.blurb} className={"pf-shape-form" + (onKey === f.key ? " on" : "")}
+              onPointerEnter={() => st.peek(onKey !== f.key ? { design: formed(f) } : null)} onClick={() => act(["form", f])}>
+              <Silhouette m={fm} floors={site.floors} /><b>{f.name}</b><span>{areaOf(f.retained)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="pf-shape-steps">
+        <span className="pf-shape-k">Steps</span>
+        {stepped && <button type="button" className="pf-shape-chip" onClick={() => act(["straight"])}>Straight up</button>}
+        <button type="button" className="pf-shape-chip" title="Equal steps to a top about a third of the base" onClick={() => act(["preset", "pyramid"])}>Pyramid</button>
+        <span className="pf-shape-n">
+          <button type="button" onClick={() => setSteps((n) => Math.max(2, n - 1))} aria-label="Fewer steps">−</button>
+          {steps} steps
+          <button type="button" onClick={() => setSteps((n) => Math.min(Math.max(2, site.floors), n + 1))} aria-label="More steps">+</button>
+        </span>
+        <button type="button" className="pf-shape-chip" title="A street wall, then 15-20 ft terraces: the zoning setback" onClick={() => act(["preset", "cake"])}>Wedding cake</button>
+        <button type="button" className="pf-shape-chip" title="A podium to the lot line, a tower set back above it" onClick={() => act(["preset", "tower"])}>Tower on base</button>
+        {stepped
+          ? <button type="button" className="pf-shape-chip" disabled={t.floors < 2} title="Split the picked tier: the upper half steps back 10 ft" onClick={() => act(["add"])}>Add a step</button>
+          : <button type="button" className="pf-shape-chip" title="Two tiers to start from; drag the line and the sides on the drawing" onClick={() => act(["first"])}>Add a step</button>}
+        {why && <span className="pf-shape-why">{why}</span>}
       </div>
+      {stepped && t && (
+        <div className="pf-shape-steps">
+          <span className="pf-shape-k">{cur === 0 ? "Base" : cur === stack.length - 1 ? "Top" : `Tier ${cur + 1}`}</span>
+          <span className="pf-shape-n">
+            <button type="button" disabled={cur + 1 >= stack.length || t.floors <= 1} onClick={() => act(["floors", -1])} aria-label="Step one floor lower">−</button>
+            {t.floors} fl
+            <button type="button" disabled={cur + 1 >= stack.length || stack[cur + 1].floors <= 1} onClick={() => act(["floors", 1])} aria-label="Step one floor higher">+</button>
+          </span>
+          {cur > 0 && <span className="pf-shape-n">
+            <button type="button" disabled={t.insetFt <= 0} onClick={() => act(["inset", -5])} aria-label="Bring it out 5 ft">−</button>
+            back {t.insetFt} ft
+            <button type="button" disabled={t.insetFt >= maxHere} onClick={() => act(["inset", 5])} aria-label="Step back 5 ft">+</button>
+          </span>}
+          {sfAt > 0 && <span className="pf-shape-fact">{sfShort(sfAt)} a floor</span>}
+          <button type="button" className="pf-shape-chip" title="Its floors join the tier below" onClick={() => act(["remove"])}>Remove</button>
+          <span className="pf-shape-fact">
+            {keptPct !== null && <>keeps {keptPct}% of {what}'s floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf · </>}
+            every floor keeps {STACK_MIN_SF.toLocaleString()} sf
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -464,15 +839,19 @@ function figuresOf(d: DeskScheme): Figures | null {
       rate: d.takeout === "float" ? "floating" : d.takeout === "cap" ? "rate cap" : "fixed lock",
       ground: d.groundRetail,
       mix: JSON.stringify(d.draft.split ?? null),
-      look: JSON.stringify(d.design),
+      // the form in words; the steps and the look named when they change (the
+      // floor area a form keeps is re-measured on every height: not a choice)
+      shape: d.design.signature ? "a landmark" : !d.design.form || d.design.form === CUSTOM_FORM ? "plain block" : PLAYER_FORMS.find((f) => f.key === d.design.form)?.name ?? d.design.form,
+      steps: JSON.stringify((d.design.stack?.length ?? 0) > 1 ? d.design.stack : null),
+      look: JSON.stringify({ ...d.design, form: undefined, stack: undefined, formRetained: undefined, formSkin: undefined }),
       study: JSON.stringify(d.draft.study ?? null),
       tenant: d.prospect?.name ?? "on spec",
     },
   };
 }
-const WHAT: Record<string, string> = { use: "Use", floors: "Height", cov: "Footprint", quality: "Quality", lender: "Lender", loan: "Loan", contract: "Contract", rate: "Rate", ground: "Ground floor", mix: "Mix", look: "Look", study: "Your market study", tenant: "Tenant" };
+const WHAT: Record<string, string> = { use: "Use", floors: "Height", cov: "Footprint", quality: "Quality", lender: "Lender", loan: "Loan", contract: "Contract", rate: "Rate", ground: "Ground floor", mix: "Mix", shape: "Form", steps: "Steps", look: "Look", study: "Your market study", tenant: "Tenant" };
 /** The choices whose before and after read as words (the rest are named, not spelled out). */
-const SPELT = new Set(["use", "floors", "cov", "quality", "lender", "loan", "contract", "rate", "tenant"]);
+const SPELT = new Set(["use", "floors", "cov", "quality", "lender", "loan", "contract", "rate", "tenant", "shape"]);
 
 /**
  * A RECEIPT: what one change did to the four figures. Null when the player
@@ -484,7 +863,8 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
   if (!ks.length) return null;
   // height and footprint move together on a drag: one line
   const shape = ks.includes("floors") || ks.includes("cov");
-  const named = ks.filter((k) => k !== "floors" && k !== "cov");
+  // (steps re-fitted to a new height or a new form are that change's doing, not a second one)
+  const named = ks.filter((k) => k !== "floors" && k !== "cov" && !(k === "steps" && (shape || ks.includes("shape"))));
   const head = [
     ...(shape ? [`${now.what.floors} on ${now.what.cov} (was ${was.what.floors} on ${was.what.cov.replace(" of the lot", "")})`] : []),
     ...named.map((k) => (SPELT.has(k) ? `${WHAT[k]}: ${was.what[k]} → ${now.what[k]}` : WHAT[k])),
@@ -745,8 +1125,8 @@ function LookLever({ st, bbl, month }: { st: Studio; bbl: string; month: number 
   return (
     <>
       <LookPicker bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
-        year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={!!d.product} onDesign={(design) => st.set({ design })} withForm />
-      <div className="pf-fx-note">Only the form changes the price (it changes the floor area). The rest is looks: switch the stage to 3D model to see it.</div>
+        year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={!!d.product} onDesign={(design) => st.set({ design })} />
+      <div className="pf-fx-note">Looks only: nothing here changes the price. The form and the steps are set on the drawing; switch the stage to 3D model to see the look.</div>
     </>
   );
 }

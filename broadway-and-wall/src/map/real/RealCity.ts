@@ -4087,8 +4087,11 @@ export class RealCityLayer {
     const edges = this.streetEdges(ring, 12);
     if (!edges.length) return;
     const e = edges.reduce((x, y) => (y.L > x.L ? y : x));
-    const alt = pick(h(0x9092), fam === "metalpanel" ? [["fibercement#3", 0.4], ["timber", 0.3], ["metalpanel#2", 0.3]]
-      : fam === "timber" ? [["metalpanel#1", 0.6], ["metalpanel", 0.4]] : [["metalpanel#1", 0.35], ["metalpanel#3", 0.25], ["timber", 0.2], ["metalpanel#2", 0.2]]);
+    // a second material that reads as part of the same building: dark or
+    // pale metal, or fibre-cement (the orange timber box read as a crate
+    // stuck to the front, owner 2026-12-08)
+    const alt = pick(h(0x9092), fam === "metalpanel" ? [["fibercement#3", 0.4], ["metalpanel", 0.3], ["metalpanel#2", 0.3]]
+      : fam === "timber" ? [["metalpanel#1", 0.6], ["metalpanel", 0.4]] : [["metalpanel#1", 0.35], ["metalpanel#3", 0.25], ["metalpanel", 0.2], ["metalpanel#2", 0.2]]);
     const f = this.families[alt]; if (!f) return;
     const fh = this.families[fam]?.floorH ?? 3.3;
     const W = this.buf("w:" + alt), R = this.buf("roof"), T = this.buf("trim");
@@ -4104,12 +4107,16 @@ export class RealCityLayer {
       if (zb - za < fh * 1.5 || tc - wd / 2 < 0.5 || tc + wd / 2 > e.L - 0.5) continue;
       const P = (t: number, o: number): P2 => [e.a[0] + e.ux * t + nx * o, e.a[1] + e.uy * t + ny * o];
       const A = P(tc - wd / 2, 0), B = P(tc - wd / 2, D), C = P(tc + wd / 2, D), Dd = P(tc + wd / 2, 0);
-      const faces: [P2, P2, number][] = [[A, B, D], [B, C, wd], [C, Dd, D]];
-      let u = 0;
-      for (const [a, c, L] of faces) {
+      // The front carries whole windows, one storey of the cladding's
+      // texture to each of the building's storeys, so its windows stand level
+      // with the floors behind it. The cheeks are cut from the solid strip on
+      // a bay line, not from a window.
+      const bays = Math.max(1, Math.round(wd / f.bayW)), va = za / fh, vb = zb / fh;
+      const sx = Math.max(0.02, Math.min(f.win.x0, 1 - f.win.x1) - 0.01);
+      const faces: [P2, P2, number, number, number][] = [[A, B, D, 1 - sx, 1 + sx], [B, C, wd, 0, bays], [C, Dd, D, 1 - sx, 1 + sx]];
+      for (const [a, c, L, u0, u1] of faces) {
         const nn = [(c[1] - a[1]) / L, -(c[0] - a[0]) / L, 0];
-        W.quad([a[0], a[1], za], [c[0], c[1], za], [c[0], c[1], zb], [a[0], a[1], zb], nn, [[u, za / f.floorH], [u + L / f.bayW, za / f.floorH], [u + L / f.bayW, zb / f.floorH], [u, zb / f.floorH]], [1, 1, 1]);
-        u += L / f.bayW;
+        W.quad([a[0], a[1], za], [c[0], c[1], za], [c[0], c[1], zb], [a[0], a[1], zb], nn, [[u0, va], [u1, va], [u1, vb], [u0, vb]], [1, 1, 1]);
       }
       R.face([[A[0], A[1], zb], [B[0], B[1], zb], [C[0], C[1], zb], [Dd[0], Dd[1], zb]], [0, 0, 1], [0.9, 0.9, 0.9]);
       T.quad([A[0], A[1], za], [Dd[0], Dd[1], za], [C[0], C[1], za], [B[0], B[1], za], [0, 0, -1], q, [0.6, 0.6, 0.6]);

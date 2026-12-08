@@ -713,6 +713,8 @@
 .pf-bpl-close { fill: color-mix(in srgb, var(--gold) 28%, transparent); stroke: var(--gold); stroke-width: 1; }
 .pf-bpl-basis { stroke: var(--danger); stroke-width: 2; stroke-dasharray: 3 2; }
 .pf-bpl-ask { stroke: var(--ink); stroke-width: 2; }
+.pf-bpl-settle { stroke: var(--gold); stroke-width: 2; stroke-dasharray: 2 2; }
+.pf-bpl-lbl-settle { fill: var(--gold); font-weight: 600; }
 .pf-bpl-lbl { font-size: 11px; fill: var(--ink-dim); }
 .pf-bpl-lbl-ask { fill: var(--ink); font-weight: 650; }
 .pf-bpl-lbl-them { fill: var(--danger); font-weight: 650; }

@@ -271,6 +271,9 @@ interface AppState {
   /** The gold mark on the buildings you own (roof gilt, parapet and pin): on unless switched off on the map's bar. */
   ownedMark: boolean;
   setOwnedMark: (v: boolean) => void;
+  /** The names on the map (neighbourhoods, parks, stations, civic buildings): on unless switched off on the map's bar. */
+  placeNames: boolean;
+  setPlaceNames: (v: boolean) => void;
   /** The city's look (Settings -> Display): a toy diorama or the classic grade. Looks only. */
   diorama: boolean;
   setDiorama: (v: boolean) => void;
@@ -1079,6 +1082,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
   ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
+  placeNames: (() => { try { return localStorage.getItem("bw:place-names") !== "off"; } catch { return true; } })(),
   diorama: (() => { try { return localStorage.getItem("bw:look") !== "classic"; } catch { return true; } })(),
   alertsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:alerts") === "off",
   mutedAlerts: (() => { try { const v = JSON.parse(localStorage.getItem("bw:alerts-muted") ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "swan" && x !== "fed") : []; } catch { return []; } })(),
@@ -1461,6 +1465,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setOwnedMark: (v) => {
     try { localStorage.setItem("bw:owned-mark", v ? "on" : "off"); } catch { /* private mode */ }
     set({ ownedMark: v });
+  },
+  setPlaceNames: (v) => {
+    try { localStorage.setItem("bw:place-names", v ? "on" : "off"); } catch { /* private mode */ }
+    set({ placeNames: v });
   },
   setDiorama: (v) => {
     try { localStorage.setItem("bw:look", v ? "diorama" : "classic"); } catch { /* private mode */ }

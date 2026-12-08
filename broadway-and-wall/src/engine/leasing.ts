@@ -7,7 +7,7 @@ import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, GameState, Holding, Listing, LOI, Sector } from "./types";
-import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
+import { raiseAlert, logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
 
@@ -58,7 +58,7 @@ import { drawLoc, locRate, locAvailable, spendable, fundableNow, fundAndBook, dr
 import { drawLeaseUpReserve, leaseUpRoom } from "./debt";
 import { partnerFunds } from "./jv";
 import { recordPropertyEvent, noteTenantMove } from "./history";
-import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds } from "./streetRolls";
+import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds, staffMonth, catchShareOf } from "./streetRolls";
 
 import { supportableOcc, currentAskPsfYr, currentPackage } from "./absorption";
 import { assignTenantFloors, blocksOf, blockIdForSf, placeOnStack, matchBlock, typicalSuiteSf, stackForUse, remnantSf, DEMISE_PSF, BLOCK_PREM_GUARD, BLOCK_DISC_GUARD } from "./plates";
@@ -1856,15 +1856,32 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       h.wentDark = { q, name: t.name, sf: t.sf, share: t.sf / Math.max(1, rentableSf(rec)) };
       const yrsIn = Math.floor((q - t.startM) / 12);
       const tenure = yrsIn >= 8 ? `, ${yrsIn} years in the building,` : "";
-      s.news.unshift({
-        q, kind: "warn",
-        text: `${t.name}${tenure} filed and went dark at ${rec.address} — ${(t.sf / 1000).toFixed(1)}k sf vacant with ${(t.endM - q) / 12 > 1 ? `${((t.endM - q) / 12).toFixed(1)} years` : `${t.endM - q} months`} left on the lease. Deposit retained: $${(kept / 1000).toFixed(0)}K.`,
-        why: why(s, {
-          k: "tenant.dark", a: "tenant", name: t.name, bbl: rec.bbl,
-          n: { sf: t.sf, rentYr: Math.round(t.rentPsf * t.sf), monthsLeft: t.endM - q },
-          t: `${t.name} went dark · ${(t.sf / 1000).toFixed(1)}k sf · rent roll −$${Math.round(t.rentPsf * t.sf / 1000)}k/yr`,
-        }, [whyBooks]),
-      });
+      const darkText = `${t.name}${tenure} filed and went dark at ${rec.address} — ${(t.sf / 1000).toFixed(1)}k sf vacant with ${(t.endM - q) / 12 > 1 ? `${((t.endM - q) / 12).toFixed(1)} years` : `${t.endM - q} months`} left on the lease. Deposit retained: $${(kept / 1000).toFixed(0)}K.`;
+      const rentYr = t.rentPsf * t.sf;
+      const darkWhy = why(s, {
+        k: "tenant.dark", a: "tenant", name: t.name, bbl: rec.bbl,
+        n: { sf: t.sf, rentYr: Math.round(rentYr), monthsLeft: t.endM - q },
+        t: `${t.name} went dark · ${(t.sf / 1000).toFixed(1)}k sf · rent roll −$${Math.round(rentYr / 1000)}k/yr`,
+      }, [whyBooks]);
+      // A LARGE TENANT GOING DARK TAKES THE SCREEN (playtest 2026-12-07).
+      // A thirty-tenant book cannot have a card for every shop, but losing a
+      // major tenant is the event a landlord hears about the same day. Major
+      // means what a lender's rent-roll review flags: a fifth of the building,
+      // or a tenth of the whole rent roll (a display threshold, not economics).
+      let bookRent = rentYr;
+      for (const o of Object.values(s.holdings)) for (const x of o.tenants ?? []) bookRent += x.rentPsf * x.sf;
+      const major = t.sf >= 0.2 * Math.max(1, rentableSf(rec)) || rentYr >= 0.1 * bookRent;
+      if (major) {
+        raiseAlert(s, {
+          kind: "tenant", tone: "bad", bbl: rec.bbl, why: darkWhy,
+          title: `${t.name} went dark at ${rec.address}`,
+          body: darkText,
+          detail: `$${Math.round(rentYr / 1000)}K a year of rent gone · ${Math.round((t.sf / Math.max(1, rentableSf(rec))) * 100)}% of the building · ${Math.round((rentYr / Math.max(1, bookRent)) * 100)}% of your rent roll.`,
+          stops: true,
+        });
+      } else {
+        s.news.unshift({ q, kind: "warn", text: darkText, why: darkWhy });
+      }
     }
 
     // --- the tenant who asks --------------------------------------------------
@@ -2015,9 +2032,11 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         const sized = sizeGrade(t.use ?? dominantUse(rec), t.sf * (t.staff ?? 1) / Math.max(0.2, t.staffSign ?? 1));
         t.credit = Math.min(sized ?? t.credit, finGrade(f)) as Credit;
       }
-      // HEADCOUNT. Measured, a p95 boom compounds this to 1.65x over two years
-      // and a bust runs it back down. Everything else in this block reads it.
-      t.staff = clampL((t.staff ?? 1) * (1 + (s.econ.industryMom?.[t.sector] ?? 0) * 1.6 + rrange(s, -0.004, 0.004, "leasing")), 0.40, 2.6);
+      // HEADCOUNT, BY THE STREET'S RULE (streetRolls.ts staffMonth): its
+      // industry's employment, its own fortunes against its trade's, a shop's
+      // catchment. Everything else in this block reads it.
+      const use = (t.use ?? dominantUse(rec)) as BuiltClass;
+      staffMonth(s, t, use, use === "retail" ? catchShareOf(s, parcels, h.bbl) : undefined);
     }
 
     // --- the roll grows -----------------------------------------------------

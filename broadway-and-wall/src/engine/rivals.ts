@@ -408,7 +408,7 @@ export function streetHasOwnMoney(s: GameState): boolean {
  * tickRivalAssembly, which runs AFTER tickRivals: so the first month of every
  * game, and the first month after every Continue, read no graph at all, while
  * the same month played straight through read last month's — a reloaded save
- * diverged from the saved game in its first month (test/region-reload.mjs).
+ * diverged from the saved game in its first month (measured on the since-removed region map).
  */
 let ADJ: Record<string, string[]> | null = null;
 export function setRivalAdjacency(adjacency: Record<string, string[]> | null): void { ADJ = adjacency; }
@@ -1898,7 +1898,7 @@ type OpeningSize = { pop: number; cbp: number; builders0: number; fields: Record
  * middle place, half the share [M]. The rivals' money moves only the powder:
  * how many firms there are and who owns what are the data's.
  *
- * A size the table does not name (a written-down city, the region) reads the
+ * A size the table does not name (a written-down city) reads the
  * measured size nearest it in area (cityscale sizeAreaScale, compared in logs).
  */
 export function competitorOpeningRange(citySize: string, field?: FieldChoice, capital?: RivalCapital): {

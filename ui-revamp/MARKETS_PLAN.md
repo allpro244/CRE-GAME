@@ -69,7 +69,7 @@ everything given equal weight. Instead:
 
 **Space:**
 
-- **Today holds at most 32 figures, counted in the PR.** To add a figure to
+- **Today holds at most 40 figures, counted in the PR.** To add a figure to
   Today, move one off it.
 - **Every figure is shown in exactly one place.** Anywhere else it appears as
   a link to that place.
@@ -131,14 +131,15 @@ a rate or a place opens its tab on click.
 A sketch. The figures are from the probe save or illustrative.
 
 ```
-┌ MONEY ────────────────────────────────────────────────────────────────────────┐
-│ Base rate 4.63% −40 bp Y/Y │ Lending 65–80% LTV · +2.4 pts │ Build cost +12% Y/Y │ Jobs 38.5k +1.5% Y/Y │
-├ THE MARKETS ──────────────────────────────────────────────┬ THE CLOCK ─────────┤
-│            Avail.        Asking     Cap         Build   You │   rents rising     │
-│ Office     9.4% ▕──•─▏   $21 +3%    8.16% ▕─•▏  +1.2    ●   │  ●Apt     ●Ret     │
-│ Retail    10.9% ▕─•──▏   $14 +7%    8.06%       −0.1        │ ──────┼────── avail │
-│ Apartments 5.5% ▕•───▏   $11 +6%    7.68%       −2.8    ●   │       │ ●Off       │
-│ Industrial 17.0% ▕───•▏   $4 −1%    8.44%       −3.2        │ falling   ●Ind     │
+┌ MONEY ──────────────────────────────────────────────────────────────────────────────┐
+│ Base rate 4.63% −40 bp Y/Y │ Lending 65–80% LTV · +2.4 pts │ Jobs 38.5k +1.5% Y/Y        │
+├ THE MARKETS ────────────────────────────────────────────────────┬ THE CLOCK ─────────┤
+│            Avail.         Asking    Cap          Land   Build  Spread You │ rents rising │
+│ Office     9.4% ▕──•─▏    $21 +3%   8.16% ▕─•▏   $38    $150   +0.4   ●   │ ●Apt  ●Ret   │
+│ Retail    10.9% ▕─•──▏    $14 +7%   8.06%        $31    $145   −0.9       │ ────┼── avail│
+│ Apartments 5.5% ▕•───▏    $11 +6%   7.68%        $22    $121   −3.1   ●   │     │ ●Off   │
+│ Industrial 17.0% ▕───•▏    $4 −1%   8.44%         $9     $59   −3.4       │ falling ●Ind │
+│ (rents $/sf/yr on each class's lease basis · land $/buildable sf · build $/sf)      │
 │ Sales 12 mo: 41 trades · $186M · median $97/sf +4% · 7% distressed            │
 ├ AHEAD: 3 YEARS ─────────────────────────────┬ SINCE YOU LAST LOOKED (Mar 2001) ┤
 │ new supply by year and class (bars)         │ Office cap +40 bp                 │
@@ -151,18 +152,22 @@ A sketch. The figures are from the probe save or illustrative.
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Money: four figures
+### Money: three figures
 
-Base rate, lending terms, build cost and jobs. Each is a figure with its
-12-month change, and a click opens its tab (Money or Town) at that chart.
-Land moves to the Land tab, and wages to Town.
+Base rate, lending terms and jobs. Each is a figure with its 12-month change,
+and a click opens its tab (Money or Town) at that chart. Wages move to Town.
+
+Build cost and land are **not** in the strip. They sit in the markets table,
+per class, on the same row as that class's rent (owner, 2026-12-08: *"land
+prices need to be on the same page as rents for each class, along with
+construction prices"*). A town-wide build-cost index means nothing next to a
+$21 office rent. Office land at $38 per buildable square foot and a $150/sf
+office build cost do.
 
 - **Lending terms** are what the lenders quote today: the range of loan to
   value on offer and the typical spread over base, from the lenders' own
   quotes (`lenders.ts`, the quotes `buyQuote` reads). This is the figure the
   old "Credit window" index stood for, in units a borrower reads.
-- **Build cost** is the 12-month change. The $/sf by class is on hover, and
-  in each market's Build column.
 
 ### The markets table: levels, and you
 
@@ -173,7 +178,9 @@ One row per class; Land has its own tab.
 | **Avail.** | availability rate (`availability`), with a range bar: the town's own lowest-to-highest since founding (`hist.avail`), a tick at today. Hover: "lowest since 2019", and direct vacancy. |
 | **Asking** | asking rent on its lease basis (`rentIdx`, `LEASE_BASIS`) and its real change Y/Y (`realRentYoy`). Hover: effective rent, the landlord's net, rent by grade. |
 | **Cap** | cap rate (`cap`) with its range bar (`hist.cap`). Hover: `capReadLine` (trades, buyers' debt, bid-ask). |
-| **Build** | yield on cost minus cap rate, in points, both already engine figures (the card's yield on cost, `cap`). Positive reads in teal: a new building is worth more than it costs. Negative is a plain figure, never red. Hover: build cost $/sf. |
+| **Land** | what land costs, $ per buildable sf, where this class can be built: the median over the town's vacant lots that admit the class of each lot's reconciled land price (`value.ts` `landPsfNow`: comparable land sales by district, reconciled with the builders' residual), on the lot's zoned envelope. Its Y/Y change and the number of lots it is read on show on hover. Not the builder's residual alone: that is rent minus cost by definition, so a spread read on it would always come out at the builder's margin. |
+| **Build** | hard plus soft construction cost, $/sf of building, for this class today (the build cost by class the cards show now, from the engine's construction quotes), with its Y/Y change on hover. This replaces the town-wide build-cost index. |
+| **Spread** | the development spread, in points: yield on cost minus cap rate, with **land in the cost**. Yield on cost = the class's landlord's net × occupancy ÷ (build $/sf + land $/buildable sf). The cards today leave land out ("excluding land"), which overstates every spread; this column fixes it. Positive reads in teal: a new building is worth more than it costs. Negative is a plain figure, never red. Hover shows the stack: value $/sf (net × occupancy ÷ cap) against cost $/sf (land + build), and what the buildings under construction actually started at. |
 | **You** | a dot in the class colour where the player owns that class. Hover: your sf, your vacancy against the market, your in-place rent against the market (the Portfolio's own `inPlace` and market-rent reads). |
 
 Under the table, one line on **sales over 12 months**:
@@ -239,7 +246,7 @@ a natural zero, not a tuned threshold.
 
 | When | Says | Opens |
 |---|---|---|
-| Build > 0 in a class | "Office: building pays +1.2 pts · 7 lots pencil" (lot count from `landPencils`) | Land, filtered to lots that pencil |
+| Spread > 0 in a class | "Office: building pays +0.4 pts · 7 lots pencil" (lot count from `landPencils`) | Land, filtered to lots that pencil |
 | Cap > the buyers' loan rate | "Debt adds to returns in Office" (positive leverage: cap against the rate on `buyQuote`) | Market › For sale, "With a loan" |
 | New space delivers in a year a player's lease ends, same class | "2004: 180k sf of office delivers as 3 of your leases end" | Leasing, renewals for those buildings |
 | A player's in-place rent is under market by more than the cost of the vacancy a turn would take (`inPlace`, market rent, the class's months to let) | "Your office: rents 8% under market at 4 renewals" | Leasing, renewals |
@@ -251,12 +258,15 @@ risks to watch, and the docket already carries what is due.
 
 | Section | Figures |
 |---|---|
-| Money | 4 |
-| Markets table (4 classes × Avail., Asking, Cap, Build) | 16 |
+| Money | 3 |
+| Markets table (4 classes × Avail., Asking, Cap, Land, Build, Spread) | 24 |
 | Sales | 4 |
 | Since you last looked | ≤5 |
-| Act on this | ≤3 |
-| **Total** | **≤32** |
+| Act on this | ≤4 |
+| **Total** | **≤40** |
+
+The budget rose from 32 to 40 for land and build cost by class. Build cost
+left the money strip to make room.
 
 The clock and the three-year look-ahead are charts, not figures. The You
 dots carry their figures on hover.
@@ -268,6 +278,7 @@ most one chart.
 
 | Head | Figures | Chart |
 |---|---|---|
+| **Development** | land $/buildable sf: what it trades at (district comps) and what builders can pay (residual) · build $/sf · value $/sf at today's rent and cap · spread with land in the cost · what schemes under way started at | none: the stack, drawn as two bars (value against land + build) |
 | **Supply** | stock · under construction · starts 12m · deliveries 12m · months of supply | pipeline by delivery year, with the 3-year availability projection |
 | **Demand** | net absorption 12m · occupied · tenants searching for space (`econ.seekers`) · the trades that fill it (link to Industries) | net absorption against deliveries, by year (the cumulative chart is cut) |
 | **Leasing** | asking · effective · concessions: free rent and TI (`marketTiPsfYr`) · rent by grade | asking and effective rent, the gap shaded as concessions (the separate concessions chart is cut) |
@@ -377,7 +388,8 @@ the page and recorded here as missing realism; they are never faked.
 | Lending terms quoted today | modelled (`lenders.ts`, `buyQuote`) | Today · Money |
 | Town-wide loan maturities | modelled: every named loan (`loanbook.ts`) | Money · market tab, Debt |
 | Delinquency, bank-owned sales | modelled (`streetLoans.ts`, `loanbook.ts`, receiver sales on the tape) | Money |
-| Yield on cost, build cost $/sf | modelled (the card's yield on cost, build cost by class) | Today, Build column |
+| Yield on cost, build cost $/sf | modelled (build cost by class). The cards' yield on cost leaves land out. | Today, Build and Spread |
+| Land price per buildable sf, by class | modelled per lot (`landPsfNow`: district comps reconciled with the residual); summarised per class over vacant lots that admit it. Check the units (envelope sf) and the cost of the read before building. | Today, Land · market tab, Development |
 | Jobs by trade, office-using jobs | modelled (`industries.ts`, `tenantBooks.ts`) | Industries tab, linked from Demand |
 | Property tax rate, assessment roll | modelled (`citygov.ts`, `hist.assessRoll`) | Town |
 | Operating cost $/sf by class | modelled (`classExpensePsf`) | market tab, Leasing (hover) |
@@ -396,12 +408,15 @@ the page and recorded here as missing realism; they are never faked.
 | Nine lender cards | one table with the same figures |
 | Cash and treasury on Banks | the player's own money, on Capital |
 | 17-row "City today" | 6 rows |
-| Build cost as raw index and as rebased index | one figure, one chart, % change |
+| Build cost as raw index and as rebased index | build $/sf per class on the markets table; one chart of its change on Money |
 | Submarket table | the districts map |
 | Five of the nine figures on each market card | on hover and on the market's tab |
 
 ## Fixes found on the way
 
+- **Yield on cost without land.** The cards' "yield on cost · typical"
+  divides by build cost only. Every spread read off it is too high. The
+  Spread column puts land in the cost.
 - **Land index opening spike.** Drop the series' first stamp.
 - **Two vacancies called "Vacancy".** Availability, and direct vacancy, by
   name.
@@ -418,8 +433,8 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
 1280 px, with the figure count and the deletion test in its description.
 
 1. **M1 · Today: the markets table, Money and sales.** The table with
-   Avail., Asking, Cap, Build and You; the money strip; the sales line. Build
-   cost is shown once. The Today sub-tab is added beside the old views until
+   Avail., Asking, Cap, Land, Build, Spread and You (land in the cost); the
+   money strip; the sales line. Build cost is shown once, per class. The Today sub-tab is added beside the old views until
    M5.
 2. **M2 · Today: the clock and Ahead.** The clock with trails on click; the
    three-year supply against your expiries.
@@ -437,7 +452,10 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
 
 ## Done when
 
-- **Today fits one screen** at 1440×900, holds at most 32 figures (counted in
+- **Rent, land and build on one row.** Every class shows rent, land
+  ($/buildable sf) and build cost ($/sf) on the same row of Today, and the
+  spread is computed from exactly those figures.
+- **Today fits one screen** at 1440×900, holds at most 40 figures (counted in
   the PR), and has no sideways scroll at 1280.
 - **A market's tab is at most 2 screens** (today 3.4–3.7). Money is at most
   2 (today 3.2).

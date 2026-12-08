@@ -173,7 +173,7 @@ export function LineChart({
       {series.map((s) => (
         <polyline
           key={s.label}
-          points={s.pts.map((v, i) => `${px(i, s.pts.length)},${py(v)}`).join(" ")}
+          points={s.pts.flatMap((v, i) => (Number.isFinite(v) ? [`${px(i, s.pts.length)},${py(v)}`] : [])).join(" ")}
           fill="none"
           stroke={s.color}
           strokeWidth={2.1}
@@ -188,8 +188,11 @@ export function LineChart({
           drawn exactly like the six hundred points behind it. A ringed dot
           costs two elements and makes the current value findable at a glance. */}
       {series.map((s) => {
-        if (s.pts.length < 2) return null;
-        const cx = px(s.pts.length - 1, s.pts.length), cy = py(s.pts[s.pts.length - 1]);
+        // a series may stop short of the others (NaN past its end): ring its last real point
+        let last = s.pts.length - 1;
+        while (last >= 0 && !Number.isFinite(s.pts[last])) last--;
+        if (last < 1) return null;
+        const cx = px(last, s.pts.length), cy = py(s.pts[last]);
         return (
           <g key={"e" + s.label}>
             <circle cx={cx} cy={cy} r={4.2} fill="#f7f2e4" stroke="none" />

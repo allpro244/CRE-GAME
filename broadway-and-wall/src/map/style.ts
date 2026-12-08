@@ -863,7 +863,10 @@ export function fallbackBaseStyle(context?: unknown): StyleSpecification {
         minzoom: 13,
         paint: {
           "line-color": "#e3dbbe",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 13.5, 1, 16.5, 4.5] as never,
+          // a walk 2.4 m wide at every scale: in pixels it stayed 4.5 px wide
+          // however close the camera came, and from street height the
+          // esplanade's walk read as a painted stripe beside the road
+          "line-width": metres(2.4, 1) as never,
         },
         layout: { "line-join": "round", "line-cap": "round" },
       },

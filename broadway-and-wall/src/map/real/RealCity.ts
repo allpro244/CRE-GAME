@@ -6534,14 +6534,6 @@ export class RealCityLayer {
       if (mouth(o[0] + u[0] * t0, o[1] + u[1] * t0) || mouth(o[0] + u[0] * t1, o[1] + u[1] * t1)) return;
       paint.quad(p(t0, off - wd / 2), p(t1, off - wd / 2), p(t1, off + wd / 2), p(t0, off + wd / 2), up, [[0, 0], [1, 0], [1, 1], [0, 1]], cl);
     };
-    const dashed = (o: P2, u: P2, n: P2, t0: number, t1: number, off: number, dash: number, gap: number, cl: number[], wd = 0.28) => {
-      // centre the pattern on the run so both ends look alike
-      const span = t1 - t0, per = dash + gap;
-      const k = Math.floor((span + gap) / per);
-      if (k < 1) return;
-      let t = t0 + (span - (k * per - gap)) / 2;
-      for (let i = 0; i < k; i++, t += per) strip(o, u, n, t, t + dash, off, wd, cl);
-    };
     /** the carriageway either side of the line, measured on the ground polygons (m) */
     const reach = (o: P2, n: P2) => {
       let d = 0;
@@ -6585,28 +6577,109 @@ export class RealCityLayer {
     }
     const jgrid = new Map<string, number[]>();
     junc.forEach((jn, i) => { const k = zk(jn.P[0], jn.P[1]); const l = jgrid.get(k); if (l) l.push(i); else jgrid.set(k, [i]); });
+    // ONE STREET, ONE LINE OF PAINT. The generator gives a street once for
+    // each block along it, in pieces that start and stop at different
+    // corners, a few metres apart sideways (1090 overlapping parallel pairs
+    // among 854 lines on seed 424242). Painted piece by piece, each centring
+    // its own dashes, a street carried two and three rows of dashes out of
+    // step. So the pieces are gathered into STREETS first — same direction
+    // (within 2°), measured middles within 2.5 m of each other, runs that
+    // touch — and each street gets one line, one width, and one dash
+    // pattern counted from a fixed origin along it: two pieces of one street
+    // lay the very same dashes, and a dash is painted only once.
+    const clOf = new Int32Array(segs.length).fill(-1);
+    type Street = { u: P2; n: P2; rho: number; cw: number; ph: number };
+    const streets: Street[] = [];
+    {
+      const items: { i: number; u: P2; n: P2; ang: number; rho: number; t0: number; t1: number; L: number }[] = [];
+      for (let i = 0; i < segs.length; i++) {
+        const g = geo[i];
+        if (!g) continue;
+        // a canonical direction: pointing into the right half-plane
+        let u: P2 = [g.u[0], g.u[1]];
+        if (u[0] < -1e-9 || (Math.abs(u[0]) <= 1e-9 && u[1] < 0)) u = [-u[0], -u[1]];
+        const n: P2 = [-u[1], u[0]];
+        const ta = segs[i].a[0] * u[0] + segs[i].a[1] * u[1], tb = segs[i].b[0] * u[0] + segs[i].b[1] * u[1];
+        items.push({ i, u, n, ang: Math.atan2(u[1], u[0]), rho: g.mid[0] * n[0] + g.mid[1] * n[1], t0: Math.min(ta, tb), t1: Math.max(ta, tb), L: g.L });
+      }
+      const par = items.map((_, k) => k);
+      const find = (k: number): number => { while (par[k] !== k) { par[k] = par[par[k]]; k = par[k]; } return k; };
+      // candidates by a coarse grid on (angle, rho): neighbours only
+      const cell = new Map<string, number[]>();
+      const ck = (a: number, r: number) => `${Math.round(a / 0.035)},${Math.round(r / 2.5)}`;
+      items.forEach((it, k) => { const key2 = ck(it.ang, it.rho); const l = cell.get(key2); if (l) l.push(k); else cell.set(key2, [k]); });
+      items.forEach((A, k) => {
+        const ai = Math.round(A.ang / 0.035), ri = Math.round(A.rho / 2.5);
+        for (let da = -1; da <= 1; da++) for (let dr = -1; dr <= 1; dr++) for (const j of cell.get(`${ai + da},${ri + dr}`) ?? []) {
+          if (j <= k) continue;
+          const B = items[j];
+          if (Math.abs(A.ang - B.ang) > 0.035) continue;
+          // B's line read in A's frame (the directions are within 2°)
+          const rB = B.rho, tB0 = B.t0, tB1 = B.t1;
+          if (Math.abs(rB - A.rho) > 2.5) continue;
+          if (tB0 > A.t1 + 2 || A.t0 > tB1 + 2) continue;
+          par[find(j)] = find(k);
+        }
+      });
+      const groups = new Map<number, number[]>();
+      items.forEach((_, k) => { const r = find(k); const l = groups.get(r); if (l) l.push(k); else groups.set(r, [k]); });
+      for (const ks of groups.values()) {
+        // the street's line: length-weighted, its width the median measured
+        let ux = 0, uy = 0, rs = 0, wsum = 0;
+        for (const k of ks) { const it = items[k]; ux += it.u[0] * it.L; uy += it.u[1] * it.L; rs += it.rho * it.L; wsum += it.L; }
+        const ul = Math.hypot(ux, uy) || 1;
+        const u: P2 = [ux / ul, uy / ul], n: P2 = [-u[1], u[0]];
+        const cws = ks.map((k) => geo[items[k].i]!.cw);
+        const id = streets.length;
+        streets.push({ u, n, rho: rs / wsum, cw: med(cws), ph: hash01(Math.round(rs / wsum * 3) ^ Math.round(Math.atan2(u[1], u[0]) * 400), this.seed + 3) });
+        for (const k of ks) clOf[items[k].i] = id;
+      }
+    }
+    const laid = new Set<string>();
     let cur = -1, curU: P2 = [1, 0];
     const dirOf = (j: number): P2 => { const g = segs[j]; const l = Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) || 1; return [(g.b[0] - g.a[0]) / l, (g.b[1] - g.a[1]) / l]; };
     inBox = (x: number, y: number) => {
       const gx = Math.floor(x / 40), gy = Math.floor(y / 40);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const ji of jgrid.get(`${gx + i},${gy + j}`) ?? []) {
         const jn = junc[ji];
-        // only the streets that cross this one: its own pieces either side
-        // of the junction, and an edge drawn twice, run parallel to it
+        // only the streets that cross this one: not its own pieces, and not
+        // anything running parallel to it
         let r = 0;
-        for (const s2 of jn.segs) if (s2 !== cur && Math.abs(dirOf(s2)[0] * curU[0] + dirOf(s2)[1] * curU[1]) < 0.9) r = Math.max(r, halfOf(s2));
+        for (const s2 of jn.segs) if (s2 !== cur && (clOf[s2] < 0 || clOf[s2] !== clOf[cur]) && Math.abs(dirOf(s2)[0] * curU[0] + dirOf(s2)[1] * curU[1]) < 0.9) r = Math.max(r, halfOf(s2));
         if (r === 0) continue;
         r = Math.min(r, 14) + 1;
         if ((x - jn.P[0]) ** 2 + (y - jn.P[1]) ** 2 < r * r) return true;
       }
       return false;
     };
+    /** a line along street `st` from T0 to T1 (its own coordinate), dashes
+     *  counted from the street's origin so every piece of it agrees */
+    const along = (sid: number, st: Street, T0: number, T1: number, off: number, dash: number, gap: number, cl: number[], wd = 0.28) => {
+      const per = dash + gap, o: P2 = [st.n[0] * st.rho, st.n[1] * st.rho];
+      const ph = st.ph * per;
+      for (let k = Math.ceil((T0 - ph) / per); ph + k * per + dash <= T1; k++) {
+        const t = ph + k * per;
+        const key2 = `${sid}|${off}|${per}|${k}`;
+        if (laid.has(key2)) continue;
+        const before = paint.count;
+        strip(o, st.u, st.n, t, t + dash, off, wd, cl);
+        if (paint.count > before) laid.add(key2);
+      }
+    };
     for (let si = 0; si < segs.length; si++) {
-      const sg = segs[si], gg = geo[si];
-      if (!gg || gg.cw < 8 || gg.cw > 40) continue;
+      const sg = segs[si], gg = geo[si], sid = clOf[si];
+      if (!gg || sid < 0) continue;
+      const st = streets[sid];
+      if (st.cw < 8 || st.cw > 40) continue;
       cur = si;
-      const { L, u, nr, mid, cw } = gg;
-      const half = cw / 2;
+      const { L } = gg;
+      const cw = st.cw, half = cw / 2;
+      // the piece's own direction, snapped to its street's line
+      const sgn = gg.u[0] * st.u[0] + gg.u[1] * st.u[1] >= 0 ? 1 : -1;
+      const u: P2 = [st.u[0] * sgn, st.u[1] * sgn];
+      const nr: P2 = [u[1], -u[0]];
+      const ta = sg.a[0] * st.u[0] + sg.a[1] * st.u[1];
+      const mid: P2 = [st.u[0] * ta + st.n[0] * st.rho, st.u[1] * ta + st.n[1] * st.rho];
       curN = nr; curHalf = half; curU = u;
       // how far back from each end the paint stops: behind the crossing
       const ends: number[] = [];
@@ -6620,33 +6693,39 @@ export class RealCityLayer {
           const z = zeb[i];
           if (Math.abs(z.d[0] * u[0] + z.d[1] * u[1]) > 0.45) continue;      // runs along, not across
           const dx = z.m[0] - P[0], dy = z.m[1] - P[1];
-          const along = (dx * u[0] + dy * u[1]) * dir, lat = Math.abs(dx * nr[0] + dy * nr[1]);
-          if (along < 0 || along > 30 || lat > half + 3) continue;
-          zAt = Math.max(zAt, along);
+          const al = (dx * u[0] + dy * u[1]) * dir, lat = Math.abs(dx * nr[0] + dy * nr[1]);
+          if (al < 0 || al > 30 || lat > half + 3) continue;
+          zAt = Math.max(zAt, al);
         }
+        // the widest street crossing here (not this street's own pieces)
         let cross = 0;
-        for (const j of nodes.get(key(P)) ?? []) if (segs[j] !== sg) cross = Math.max(cross, segs[j].w / 2);
+        for (const j of nodes.get(key(P)) ?? []) if (j !== si && clOf[j] !== sid) cross = Math.max(cross, segs[j].w / 2);
         const stop = zAt >= 0 ? zAt + 1.5 + 1.0 : (cross || 6) + 1.5;
         ends.push(stop + 0.6);
         stops.push(stop);
       }
       const t0 = ends[0], t1 = L - ends[1];
       if (t1 - t0 < 6) continue;
+      // the run in the street's own coordinate
+      const T0 = Math.min(ta + sgn * t0, ta + sgn * t1), T1 = Math.max(ta + sgn * t0, ta + sgn * t1);
       if (cw >= 15) {
         // solid lines in two-metre pieces, each checked on the ground
-        dashed(mid, u, nr, t0, t1, 0.2, 2, 0, YELLOW, 0.2);
-        dashed(mid, u, nr, t0, t1, -0.2, 2, 0, YELLOW, 0.2);
+        along(sid, st, T0, T1, 0.2, 2, 0, YELLOW, 0.2);
+        along(sid, st, T0, T1, -0.2, 2, 0, YELLOW, 0.2);
         const lanes = Math.floor((half - 2.4) / 3.3);
-        for (let k = 1; k < lanes; k++) for (const sd of [1, -1]) dashed(mid, u, nr, t0, t1, sd * 3.3 * k, 3, 9, WHITE);
+        for (let k = 1; k < lanes; k++) for (const sd of [1, -1]) along(sid, st, T0, T1, sd * 3.3 * k, 3, 9, WHITE);
       } else {
-        dashed(mid, u, nr, t0, t1, 0, 3, 6, YELLOW);
+        along(sid, st, T0, T1, 0, 3, 6, YELLOW);
       }
       // the stop bars, across the lanes coming in to each junction
-      stops.forEach((st, e) => {
-        if (st === null || st + 0.5 >= L / 2) return;
-        const t = e === 0 ? st : L - st;
+      stops.forEach((stp, e) => {
+        if (stp === null || stp + 0.5 >= L / 2) return;
+        const t = e === 0 ? stp : L - stp;
         // coming in to a, traffic runs toward a: its right is the left of u
         const sd = e === 0 ? -1 : 1;
+        // one bar per approach, however many pieces of the street end here
+        const bk = `bar|${sid}|${Math.round((ta + sgn * t) / 3)}|${sd * sgn}`;
+        if (laid.has(bk)) return;
         const lo = cw >= 15 ? 0.4 : 0.25, hi = Math.min(half - 0.3, 11);
         if (hi - lo < 2) return;
         const p = (tt: number, l: number) => [mid[0] + u[0] * tt + nr[0] * l * sd, mid[1] + u[1] * tt + nr[1] * l * sd, Z];
@@ -6655,6 +6734,7 @@ export class RealCityLayer {
         // the bar stands on plain street, the mouth just ahead of it
         const back = e === 0 ? t + 3 : t - 3;
         if (mouth(mid[0] + u[0] * t, mid[1] + u[1] * t) || mouth(mid[0] + u[0] * back, mid[1] + u[1] * back)) return;
+        laid.add(bk);
         paint.quad(p(t - 0.25, lo), p(t + 0.25, lo), p(t + 0.25, hi), p(t - 0.25, hi), up, [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE);
         // LANE ARROWS on an avenue's approach, 7 m behind the bar: straight
         // on in every lane, the inside lane turning left as well

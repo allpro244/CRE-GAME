@@ -987,7 +987,11 @@ function readTape(game: GameState, parcels: ParcelTable, mine: Mine[]) {
     };
     // who holds it costs ~2 ms a parcel, so it is read here, once a month, not per draw
     const held = yours ? null : ownerAt(game, parcels, li.bbl);
-    return { li, rec, built, ip, noi, goingIn, cap, psf, rr, dmd, sp, yours, held, hood: districtLabel(rec), v };
+    // the lot's residual and the buy box are read here too, once a month: in
+    // the row they re-ran every time a filter brought the row into view
+    const land = !built && !yours && rec.lotArea > 0 ? { lr: landRead(rec, game.econ), ...landPencils(rec, game.econ, li.ask) } : null;
+    const boxed = !yours && buyBoxSet(game.buyBox) && inBuyBox(game, parcels, li.bbl, li.ask);
+    return { li, rec, built, ip, noi, goingIn, cap, psf, rr, dmd, sp, yours, held, land, boxed, hood: districtLabel(rec), v };
   }).filter((x): x is NonNullable<typeof x> => !!x);
 }
 
@@ -1011,6 +1015,15 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
   const [cmp, setCmp] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewH, setViewH] = useState(700);
+  // The scroll box is measured by a ResizeObserver, not in a ref callback: an
+  // inline ref re-ran on every render and read clientHeight in the middle of
+  // the commit, which forced a full page layout on every filter click.
+  useEffect(() => {
+    const el = scrollRef.current; if (!el) return;
+    const ro = new ResizeObserver(() => { if (el.clientHeight) setViewH(el.clientHeight); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // WHAT YOU CAN CLOSE WITH: the lenders' own quotes (ui/afford.ts), read only while the filter is on
   const reach = useMemo(() => {
     if (F.reach === "any") return null;
@@ -1047,8 +1060,8 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
     // going-in yield at the top, then the dirt by price per foot.
     return a.built === b.built ? (a.built ? b.cap - a.cap : a.psf - b.psf) : (a.built ? -1 : 1);
   });
-  const from = Math.max(0, Math.floor(top / ROW_H) - 8);
-  const to = Math.min(shown.length, from + Math.ceil(viewH / ROW_H) + 16);
+  const from = Math.max(0, Math.floor(top / ROW_H) - 4);
+  const to = Math.min(shown.length, from + Math.ceil(viewH / ROW_H) + 8);
   const pad = from * ROW_H, padEnd = (shown.length - to) * ROW_H;
   const watchedOn = rows.filter((r) => !r.yours && game.watch?.includes(r.li.bbl));
   // CLICK A DOT, FIND ITS ROW: scroll the tape to it and light it
@@ -1117,7 +1130,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
       <MiniMap parcels={parcels} shown={shown} hover={hover} onHover={setHover} onPick={pick} />
       </div>
       {cmp && watchedOn.length >= 2 && <Compare game={game} parcels={parcels} rows={watchedOn.slice(0, 3)} go={go} close={() => setCmp(false)} />}
-      <div className="mkt-scroll" ref={(el) => { scrollRef.current = el; if (el && el.clientHeight && el.clientHeight !== viewH) setViewH(el.clientHeight); }}
+      <div className="mkt-scroll" ref={scrollRef}
         onScroll={(e) => setTop((e.target as HTMLElement).scrollTop)}>
         <table className="tbl mkt-tape">
           <thead>
@@ -1135,7 +1148,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
           </thead>
           <tbody>
             {pad > 0 && <tr className="mkt-pad" aria-hidden style={{ height: pad }} />}
-            {shown.slice(from, to).map((r) => <TapeRow key={r.li.bbl} r={r} game={game} parcels={parcels} go={go} onHover={setHover} lit={hover === r.li.bbl} />)}
+            {shown.slice(from, to).map((r) => <TapeRow key={r.li.bbl} r={r} game={game} go={go} onHover={setHover} lit={hover === r.li.bbl} />)}
             {padEnd > 0 && <tr className="mkt-pad" aria-hidden style={{ height: padEnd }} />}
             {shown.length === 0 && <tr><td colSpan={MARKET_COLS.length} className="dim mkt-none">None match{filtered ? " · " : ""}{filtered && <button type="button" className="pf-link" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>clear the filters</button>}</td></tr>}
           </tbody>
@@ -1149,7 +1162,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
 type TapeRead = ReturnType<typeof readTape>[number];
 /** One line of the tape. Memoised on its read and the month, so a filter that
  *  keeps a row on screen does not draw it again. */
-const TapeRow = memo(function TapeRow({ r, game, parcels, go, onHover, lit }: { r: TapeRead; game: GameState; parcels: ParcelTable; go: (bbl: string) => void; onHover: (bbl: string | null) => void; lit: boolean }) {
+const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRead; game: GameState; go: (bbl: string) => void; onHover: (bbl: string | null) => void; lit: boolean }) {
         const { li, rec, built, ip, noi, goingIn, yours } = r;
         const h = yours ? game.holdings[li.bbl] : null;
         const held = r.held;
@@ -1204,7 +1217,7 @@ const TapeRow = memo(function TapeRow({ r, game, parcels, go, onHover, lit }: { 
                 )}
                 {yours && <span className="chip" style={{ marginRight: 6 }}>YOURS</span>}
                 
-                {!yours && buyBoxSet(game.buyBox) && inBuyBox(game, parcels, li.bbl, li.ask) && (
+                {r.boxed && (
                   <span className="chip chip-pencils" style={{ marginRight: 6 }} title="Matches your buy box">IN YOUR BOX</span>
                 )}
                 {notToYou && (
@@ -1216,8 +1229,8 @@ const TapeRow = memo(function TapeRow({ r, game, parcels, go, onHover, lit }: { 
                     builder can pay for this lot after cost and margin at today's rents),
                     set against the ask. Most lots have no builder bid at all, and
                     saying so here saves opening forty lots to find the two that work. */}
-                {!built && !yours && rec.lotArea > 0 && (() => {
-                  const lr = landRead(rec, game.econ);
+                {r.land && (() => {
+                  const { lr } = r.land;
                   // ...AND SAY SO WHEN THERE IS NONE. On three small lots
                   // in four the ask is the street's comparable-sales floor
                   // or a holder's option, not anything a building can pay
@@ -1233,7 +1246,7 @@ const TapeRow = memo(function TapeRow({ r, game, parcels, go, onHover, lit }: { 
                   }
                   // The buyer pays the ask plus 2% closing, which lands in
                   // the basis; the same test the buy box applies.
-                  const { pencils: works, askPsf } = landPencils(rec, game.econ, li.ask);
+                  const { pencils: works, askPsf } = r.land;
                   return (
                     <span className={"chip" + (works ? " chip-pencils" : "")} style={{ marginRight: 6 }}
                       title={`Residual land value $${lr.builder.toFixed(0)}/sf (${lr.scheme ? `${lr.scheme.floors} fl ${lr.scheme.use}` : "best scheme"}) · ask $${askPsf.toFixed(0)}/sf, $${(askPsf * 1.02).toFixed(0)} with closing`}>
@@ -1350,28 +1363,47 @@ function MiniMap({ parcels, shown, hover, onHover, onPick }: {
     const at = (c: [number, number]): [number, number] => [ox + (c[0] - x0) * k, MAP_H - (oy + (c[1] - y0) * k)];
     return { at, pts: all.map((r) => at(r.centroid)) };
   }, [parcels]);
+  // the colours are read once per theme (getComputedStyle forced a style
+  // recalc on every filter click), and the faint ground of every parcel is
+  // drawn once per theme into its own canvas and stamped, not redrawn
+  const theme = document.documentElement.getAttribute("data-theme") ?? "";
+  const ground = useRef<{ key: unknown; theme: string; dpr: number; c: HTMLCanvasElement; ink: { teal: string; gold: string; ring: string } } | null>(null);
   const dots = useMemo(() => shown.map((r) => ({ bbl: r.li.bbl, p: base.at(r.rec.centroid) })), [shown, base]);
   useEffect(() => {
     const c = ref.current; if (!c) return;
     const dpr = window.devicePixelRatio || 1;
-    c.width = MAP_W * dpr; c.height = MAP_H * dpr;
+    let gr = ground.current;
+    if (!gr || gr.key !== base || gr.theme !== theme || gr.dpr !== dpr) {
+      const css = getComputedStyle(c);
+      const bg = document.createElement("canvas");
+      bg.width = MAP_W * dpr; bg.height = MAP_H * dpr;
+      const b = bg.getContext("2d");
+      if (b) {
+        b.setTransform(dpr, 0, 0, dpr, 0, 0);
+        b.globalAlpha = 0.22; b.fillStyle = css.getPropertyValue("--ink-dim").trim() || "#888";
+        for (const [x, y] of base.pts) b.fillRect(x - 0.5, y - 0.5, 1, 1);
+      }
+      gr = ground.current = {
+        key: base, theme, dpr, c: bg,
+        ink: { teal: css.getPropertyValue("--teal").trim() || "#2f7a72", gold: css.getPropertyValue("--gold").trim() || "#b8892c", ring: css.getPropertyValue("--surface-1").trim() || "#fff" },
+      };
+    }
+    if (c.width !== MAP_W * dpr) { c.width = MAP_W * dpr; c.height = MAP_H * dpr; }
     const g = c.getContext("2d"); if (!g) return;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(gr.c, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(c);
-    const ink = css.getPropertyValue("--ink-dim").trim() || "#888";
-    const teal = css.getPropertyValue("--teal").trim() || "#2f7a72";
-    const gold = css.getPropertyValue("--gold").trim() || "#b8892c";
-    g.clearRect(0, 0, MAP_W, MAP_H);
-    g.globalAlpha = 0.22; g.fillStyle = ink;
-    for (const [x, y] of base.pts) g.fillRect(x - 0.5, y - 0.5, 1, 1);
+    const { teal, gold } = gr.ink;
     g.globalAlpha = 0.9; g.fillStyle = teal;
     for (const d of dots) { g.beginPath(); g.arc(d.p[0], d.p[1], 2, 0, Math.PI * 2); g.fill(); }
     const h = hover ? dots.find((d) => d.bbl === hover) : null;
     if (h) {
-      g.globalAlpha = 1; g.fillStyle = gold; g.strokeStyle = css.getPropertyValue("--surface-1").trim() || "#fff"; g.lineWidth = 2;
+      g.globalAlpha = 1; g.fillStyle = gold; g.strokeStyle = gr.ink.ring; g.lineWidth = 2;
       g.beginPath(); g.arc(h.p[0], h.p[1], 5, 0, Math.PI * 2); g.fill(); g.stroke();
     }
-  }, [base, dots, hover]);
+  }, [base, dots, hover, theme]);
   const near = (e: React.MouseEvent) => {
     const b = (e.target as HTMLElement).getBoundingClientRect();
     const x = e.clientX - b.left, y = e.clientY - b.top;

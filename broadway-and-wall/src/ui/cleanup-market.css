@@ -35,12 +35,16 @@
 .mkt-fcount { margin-left: auto; font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
 .mkt-fcount b { color: var(--ink); }
 .mkt-clear { margin-left: 8px; }
-.mkt-scroll { max-height: calc(100vh - 230px); min-height: 240px; overflow: auto; border-top: 1px solid rgba(146,110,40,0.2); }
+.mkt-scroll { max-height: calc(100vh - 230px); min-height: 240px; overflow: auto; border-top: 1px solid rgba(146,110,40,0.2); contain: content; }
 .app .tbl.mkt-tape thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
 .app .tbl.mkt-tape td { white-space: nowrap; height: 30px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; line-height: 29px; overflow: hidden; }
 .mkt-tape td .chip { line-height: 1.4; vertical-align: middle; }
 .app .tbl.mkt-tape tr.mkt-pad td, .app .tbl.mkt-tape tr.mkt-pad { padding: 0; border: 0; background: none; cursor: default; }
-.app .tbl.mkt-tape td:first-child { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+/* The property column takes what the figures leave (max-width 0 lets it shrink
+   below its text) and ends in an ellipsis, the address whole on hover: at
+   1440 px it was 300 px wide and pushed Score 55 px past the box. */
+.app .tbl.mkt-tape td:first-child { width: 100%; min-width: 180px; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app .tbl.mkt-tape td.mkt-none { max-width: none; white-space: normal; }
 .mkt-none { text-align: center; padding: 18px 0 !important; cursor: default; }
 .app .page .tbl.mkt-tape, .app .tbl.mkt-tape { overflow: visible; }
 
@@ -66,3 +70,10 @@
 .mkt-cmp-go { padding-top: 8px; }
 @media (max-width: 1100px) { .mkt-map { display: none; } }
 .app .tbl.mkt-tape .row-open { display: none; }
+/* Below 1366 px the tape is set in 12 px and the address may narrow to 140 px,
+   so every figure fits without a sideways scroll (as the Portfolio book). */
+@media (max-width: 1366px) {
+  .app .tbl.mkt-tape { font-size: 12px; }
+  .app .tbl.mkt-tape td:first-child { min-width: 140px; }
+  .app .tbl.mkt-tape th:not(:last-child), .app .tbl.mkt-tape td:not(:last-child) { padding-right: 8px; }
+}

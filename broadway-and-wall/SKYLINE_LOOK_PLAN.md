@@ -371,6 +371,14 @@ fixed in #231; the sweep is clean since.
   `dentil`, and runs a little past each end of a wall run so two walls meet
   round a corner. It adds about 1.6% to the city's triangles (1.080 M to
   1.098 M on the test city).
+- **Mullion caps and fins (December 2026, same request)** — the pier
+  mechanism now also stands the curtain wall's caps off the glass, on the
+  bay lines where `paintCurtain` paints them: stick-system pressure caps on
+  `glass` (~10 cm), Seagram's bronze I-beams on `blackglass` (~16 cm), and
+  the 45 cm aluminium blades on `fins`. The flush 1990s skins (blue, green,
+  silver: structural silicone and mirror) and the horizontal bronze bands
+  stay flat, as they are in life. About 0.6% more triangles (1.098 M to
+  1.104 M on the test city).
 
 ## Where it stands, and what is left
 

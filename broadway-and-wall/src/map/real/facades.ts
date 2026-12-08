@@ -159,7 +159,8 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "glass", bayW: 1.6, floorH: 3.9, masonry: false, glass: true,
       win: { x0: 0.04, x1: 0.96, y0: 0.20, y1: 0.98 }, wall: glassWall,
       glassCol: "#86a6b8", frameCol: "#5a646b", wallRough: 0.35, glassRough: 0.06, glassMetal: 0.85,
-      reveal: 1.2 },
+      // the stick system's pressure caps stand ~10 cm proud of the glass
+      reveal: 1.2, pier: [0.025, 0.1] },
     { key: "modern", bayW: 3.2, floorH: 3.5, masonry: false, glass: false,
       win: { x0: 0.08, x1: 0.92, y0: 0.32, y1: 0.84 }, wall: panelWall("#c9c0b0"),
       glassCol: "#55707e", frameCol: "#555b60", wallRough: 0.7, glassRough: 0.08, glassMetal: 0.4,
@@ -223,7 +224,9 @@ export const FAMILY_SPECS: FamilySpec[] = [
     // postmodern granite tower with its banded windows.
     { key: "blackglass", bayW: 1.45, floorH: 3.8, masonry: false, glass: true,
       win: { x0: 0.07, x1: 0.93, y0: 0.16, y1: 0.98 }, wall: tintedGlassWall("#17191c"),
-      glassCol: "#3a3f44", frameCol: "#4a3a2a", wallRough: 0.35, glassRough: 0.05, glassMetal: 0.85, reveal: 1.6 },
+      glassCol: "#3a3f44", frameCol: "#4a3a2a", wallRough: 0.35, glassRough: 0.05, glassMetal: 0.85, reveal: 1.6,
+      // Seagram's bronze I-beams: ~15 cm flanges standing off every mullion
+      pier: [0.03, 0.16] },
     { key: "greenglass", bayW: 1.5, floorH: 3.9, masonry: false, glass: true,
       win: { x0: 0.04, x1: 0.96, y0: 0.14, y1: 0.99 }, wall: tintedGlassWall("#1d3a33"),
       glassCol: "#5f9e8c", frameCol: "#8aa69c", wallRough: 0.3, glassRough: 0.05, glassMetal: 0.9, reveal: 1.0 },
@@ -233,7 +236,9 @@ export const FAMILY_SPECS: FamilySpec[] = [
       glassCol: "#c3ccd3", frameCol: "#d4d8dc", wallRough: 0.3, glassRough: 0.04, glassMetal: 0.95, reveal: 0.9 },
     { key: "fins", bayW: 1.25, floorH: 4.0, masonry: false, glass: true,
       win: { x0: 0.14, x1: 0.86, y0: 0.06, y1: 0.99 }, wall: panelWall("#cdd1d4"),
-      glassCol: "#4f6e7e", frameCol: "#c9cdd0", wallRough: 0.45, glassRough: 0.05, glassMetal: 0.8, reveal: 2.4 },
+      glassCol: "#4f6e7e", frameCol: "#c9cdd0", wallRough: 0.45, glassRough: 0.05, glassMetal: 0.8, reveal: 2.4,
+      // the 2000s blade: a thin aluminium fin ~45 cm deep on every mullion
+      pier: [0.022, 0.45] },
     { key: "precast", bayW: 2.0, floorH: 3.7, masonry: false, glass: false,
       win: { x0: 0.18, x1: 0.82, y0: 0.28, y1: 0.80 }, wall: panelWall("#e6e2da"),
       glassCol: "#3b4c58", frameCol: "#9aa0a4", wallRough: 0.7, glassRough: 0.08, glassMetal: 0.35, mullions: [1, 1], reveal: 3.6 },

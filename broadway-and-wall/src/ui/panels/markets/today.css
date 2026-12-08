@@ -1,0 +1,121 @@
+/* Markets › Today (ui-revamp/MARKETS_PLAN.md M1). Dense, exact, quiet: one
+   ruled table, figures in mono, colour only where it is data. */
+:root {
+  --cls-office: #3d6f9e;
+  --cls-retail: #a8562e;
+  --cls-multifamily: #4a7d5a;
+  --cls-industrial: #7a6a45;
+  --cls-land: #8a7a2e;
+}
+:root[data-theme="dark"] {
+  --cls-office: #6f9fcc;
+  --cls-retail: #d08458;
+  --cls-multifamily: #78ad88;
+  --cls-industrial: #b3a073;
+  --cls-land: #c2b060;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cls-office: #6f9fcc;
+    --cls-retail: #d08458;
+    --cls-multifamily: #78ad88;
+    --cls-industrial: #b3a073;
+    --cls-land: #c2b060;
+  }
+}
+
+.mt-today { margin-top: 8px; font-variant-numeric: tabular-nums; }
+
+.mt-k {
+  font-size: var(--fs-2xs, 10.5px);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps, 0.08em);
+  color: var(--ink-dim);
+}
+.mt-ch { color: var(--ink-dim); font-size: 0.92em; }
+.mt-good { color: var(--teal); }
+
+/* the money strip: three figures, ruled, each a link */
+.mt-money {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--rule, var(--card-line));
+  border-bottom: 1px solid var(--rule, var(--card-line));
+  margin-bottom: 14px;
+}
+.mt-money-cell {
+  all: unset;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border-left: 1px solid var(--card-line);
+}
+.mt-money-cell:first-child { border-left: 0; padding-left: 0; }
+.mt-money-cell:hover .mt-v { color: var(--gold); }
+.mt-money-cell:focus-visible { outline: 2px solid var(--focus, var(--gold)); outline-offset: -2px; }
+.mt-money-cell .mt-k { grid-row: 1 / 3; align-self: center; }
+.mt-money-cell .mt-v { font-family: var(--mono); font-size: var(--fs-md, 15px); font-weight: 600; color: var(--ink); }
+.mt-money-cell .mt-sub { font-family: var(--mono); font-size: var(--fs-xs, 11.5px); color: var(--ink-dim); }
+
+/* the markets table */
+.mt-table { width: 100%; border-collapse: collapse; font-size: var(--fs-base, 13.5px); }
+.mt-table th, .mt-table td { padding: 7px 8px; border-bottom: 1px solid var(--card-line); white-space: nowrap; }
+.mt-table thead th {
+  font-size: var(--fs-2xs, 10.5px);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps, 0.08em);
+  color: var(--ink-dim);
+  border-bottom: 1px solid var(--rule, var(--card-line));
+  text-align: left;
+}
+.mt-table .num { text-align: right; font-family: var(--mono); }
+.mt-table thead th.num { font-family: inherit; }
+.mt-table tbody tr { cursor: pointer; }
+.mt-table tbody tr:hover td, .mt-table tbody tr:hover th { background: var(--gold-soft); }
+.mt-cls { font-weight: 600; color: var(--ink); text-align: left; }
+.mt-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: 8px; vertical-align: 1px; }
+.mt-bar-td { width: 52px; padding-left: 0 !important; }
+.mt-range { display: block; }
+.mt-range line { stroke: var(--ink-dim); stroke-width: 1; opacity: 0.55; }
+.mt-range line.mt-range-now { stroke: var(--ink); stroke-width: 2; opacity: 1; }
+.mt-you, .mt-you-h { width: 36px; text-align: center !important; }
+.mt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+
+.mt-key { font-size: var(--fs-xs, 11.5px); color: var(--ink-dim); margin: 6px 0 10px; line-height: 1.45; }
+
+/* the sales line */
+.mt-sales {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule, var(--card-line));
+  border-bottom: 1px solid var(--rule, var(--card-line));
+  font-family: var(--mono);
+  font-size: var(--fs-sm, 12.5px);
+  color: var(--ink);
+}
+.mt-sales .mt-k { font-family: var(--font-ui, inherit); margin-right: 4px; }
+.mt-sales b { font-weight: 600; }
+
+/* M2: the clock, under the sales line (M3 puts Since you last looked beside it) */
+.mt-row { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 24px; margin-top: 10px; }
+.mt-clock { min-width: 0; }
+.mt-clock svg { display: block; margin-top: 6px; overflow: visible; }
+.mt-empty { color: var(--ink-dim); font-size: var(--fs-sm, 12.5px); margin-top: 8px; }
+.mt-axis { stroke: var(--ink-dim); stroke-width: 1; opacity: 0.5; }
+.mt-ax-t { fill: var(--ink-dim); font-size: 9.5px; font-family: var(--mono); }
+.mt-trail { fill: none; stroke-width: 1.6; opacity: 0.75; stroke-linejoin: round; }
+.mt-trail-start { opacity: 0.75; }
+.mt-swan-b { fill: var(--ink); stroke: var(--ink); stroke-width: 1.1; }
+.mt-swan-w { fill: var(--card); stroke: var(--ink); stroke-width: 1.1; }
+.mt-seized { fill: var(--card); stroke: var(--danger); stroke-width: 1.2; }
+.mt-clock-dot.on circle:last-child { stroke: var(--ink); stroke-width: 1.5; }
+.mt-clock-dot:hover circle:last-child { stroke: var(--ink); stroke-width: 1; }
+.mt-clock-cap { font-size: var(--fs-xs, 11.5px); white-space: nowrap; margin-top: 2px; }

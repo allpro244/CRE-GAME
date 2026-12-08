@@ -51,7 +51,7 @@ import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
 import { overallScore, scoreVacOf, swingOf, locBandOf, N_BANDS } from "./value";
 import { leaseUpMonthsOf } from "./proforma";
-import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths } from "./tenantMarket";
+import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths, noteLetting } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
 import { drawLoc, locRate, locAvailable, spendable, fundableNow, fundAndBook, drawLineInPlace } from "./credit";
@@ -1452,7 +1452,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       if (!rec || !h) return true;
       const use = l.use ?? leasableUses(rec)[0] ?? "office";
       const floor = minLettableSf(rec, use);
-      if (useVacantSf(rec, h, use, q) >= floor) return true;
+      if (Math.round(useVacantSf(rec, h, use, q)) >= floor) return true;
       gone.push(l);
       return false;
     });
@@ -4061,6 +4061,35 @@ export function depositsHeld(s: GameState): number {
   return n;
 }
 
+/**
+ * THE PLAYER'S BOOK LEARNS FROM ITS OWN LETTINGS (2026-12-08), as a street
+ * landlord's does (streetRolls.ts: `noteLetting` on every street letting, and
+ * on a full building's renewal at its post). A shop or shed book is cut when
+ * its space sits past the landlord's patience (tenantMarket.ts
+ * reviewAskByPatience) and is raised only when space lets fast
+ * (`noteLetting`); the player's book took the cuts and never the raises, so it
+ * could only ratchet down. Measured (3 cities, five years, a player signing
+ * every letter): its shops' posted effective rent went 1.06x the market in
+ * year 1 to 0.51x in year 5, while the firms touring would have paid 0.94-1.04x
+ * — so the letters came in 30-55% under the market. `tom` is the months the
+ * space was on the market (Holding.askVac), `share` what the letting took of
+ * what the building had of the kind to let.
+ */
+function playerBookLet(s: GameState, rec: ParcelRecord, h: Holding, use: BuiltClass, tookSf: number, renewalAtPost = false): void {
+  if (use === "multifamily") return;
+  const L = h.ask?.[use];
+  if (!L || !(L.a > 0)) return;
+  const left = Math.max(0, useVacantSf(rec, h, use, s.month));
+  const full = left < minLettableSf(rec, use);
+  if (renewalAtPost) {
+    // a sitting tenant that took the post, with nothing else of the kind to let
+    if (full) noteLetting(L, use as Comm, 0, 1, 0);
+    return;
+  }
+  const since = h.askVac?.[use];
+  noteLetting(L, use as Comm, since === undefined ? 0 : Math.max(0, s.month - since), full ? 1 : tookSf / Math.max(1, tookSf + left), 0);
+}
+
 export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, feeRate?: number) {
   // THE SIGNING IS PAID FOR WHAT SIGNS, AND ONLY IF IT SIGNS. The fit-out,
   // commission and demising were charged before the space was checked, so a
@@ -4214,6 +4243,12 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
     const wanted = depositFor(s, t.rentPsf, t.sf, t.credit);
     moveDeposit(s, h, wanted - (t.deposit ?? 0));
     t.deposit = wanted;
+    {
+      // ...and a renewal at the post, in a building with nothing else of the kind to let, teaches the book what a street renewal does
+      const use = (t.use ?? dominantUse(rec)) as BuiltClass;
+      const postEff = currentAskPsfYr(rec, s.econ, h, use) * (1 - currentPackage(s.econ, h, use));
+      if (l.rentPsf * paidShare(l.termM, l.freeM ?? 0) >= postEff * 0.995) playerBookLet(s, rec, h, use, t.sf, true);
+    }
   } else {
     // An LOI was sized against the vacancy on the day it was written. Two of
     // them can be live at once, so the second one signs against whatever is
@@ -4230,7 +4265,13 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
     // the deal died when the other one signed; that is what "you cannot lease
     // the same floor twice" costs.
     const floorSf = minLettableSf(rec, use);
-    if (sf < floorSf) {
+    // ...TO THE WHOLE FOOT (2026-12-08), as the tour book counts it
+    // (streetRolls.ts playerCands: Math.round). A tenant's feet carry
+    // fractions, so a 2,000 ft suite could read 1,999.95 vacant: firms were
+    // shown it and toured it every month, and every letter was refused here as
+    // "below minimum size" — measured, one shop dark 52 months with 1-6 letters
+    // a month, its ask cut by its book's patience to 0.46x the market.
+    if (Math.round(sf) < floorSf) {
       // AND IT IS SAID OUT LOUD. A news line scrolls past; what the player
       // needs is the thing they just clicked telling them why it did nothing.
       // signLoi cannot return an error, so it raises a flag the caller turns
@@ -4286,6 +4327,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
     useUpShell(h, use, sf);
     blocksOf(rec, h);
     noteTenantSfChange(s, use, -sf);
+    playerBookLet(s, rec, h, use, sf);
   }
   // THE VACANCY CLOCK RESTARTS ON A SIGNATURE. tickLeasing's own comment
   // says so — "a signature of any kind resets it, because a building that

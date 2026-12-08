@@ -36,7 +36,6 @@ export function PortfolioPage() {
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const adjacency = useStore((s) => s.adjacency);
-  const select = useStore((s) => s.select);
   const setPage = useStore((s) => s.setPage);
   // Child deeds of an assemblage keep a $0 holding for title — they are not
   // separate assets. Show the site once, under the parent.
@@ -44,10 +43,12 @@ export function PortfolioPage() {
   const snooze = useStore((s) => s.docketSnooze);
   const docket = useMemo(() => buildDocket(game, parcels, snooze, true), [game, parcels, snooze]);
   const { delistSale, focus } = useStore.getState();
-  // Opening the record and finding the building are the same action now: the
-  // panel changes AND the camera moves, so the thing you are reading about is
-  // behind the page you are reading. A book of addresses was not a place.
-  const go = (bbl: string) => { select(bbl); focus(bbl); setPage("property"); };
+  // A ROW IS A PLACE: clicking one puts the camera on the building and shows
+  // it, as a click on the map does (playtest 2026-12-07: the row opened the
+  // property file over the whole map, so the flight happened behind it and
+  // the player never saw where the building was). The docked card opens the
+  // file; the row's chips still open it straight to the answer they need.
+  const go = (bbl: string) => { focus(bbl, true); };
   // Which row has its refinancing panel open. Repricing a loan is a portfolio
   // decision — you do it while looking at the maturity wall, not after opening
   // one building's record and scrolling past its rent roll.

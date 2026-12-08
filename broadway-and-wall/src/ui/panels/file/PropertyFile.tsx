@@ -58,6 +58,8 @@ import { readFile, samePick, outlookLine, outlookWhy, type FileRead, type Lens, 
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
+import { SaidDidStrip } from "./SaidDid";
+import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
@@ -280,6 +282,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     else if (a.kind === "loi") { st.setLoiFocus(a.id); st.setPage("deals"); }
   };
   const dev = game.developments[bbl];
+  const builtRec = builtRecordOf(game, bbl);
   const gl = game.groundLeases?.[bbl];
   const lesseeBuilt = f.leasedFee && gl ? (game.built?.[bbl]?.bldgArea ?? gl.sf ?? 0) : 0;
   const uses = f.built ? usesOf(rec) : [];
@@ -371,6 +374,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
 
       {dev && !f.built ? <JobCalendar j={jobRead(game, parcels, dev)} month={game.month} />
         : (f.built || f.pins.length > 0) && <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={ghosts} />}
+
+      {f.built && builtRec && <SaidDidStrip game={game} parcels={parcels} r={builtRec} />}
 
       <div className="pf-ledgers" onClick={onClick}>
         <IncomeCardM f={f} game={game} parcels={parcels} />

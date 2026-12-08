@@ -26,12 +26,12 @@
  */
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
+import { BUILT_CLASSES, monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
 import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/engine/yourStudy";
 import { leaseComps, saleComps, newBuildings } from "./comps";
 import { jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
-import { CLASS_COLOR } from "@/data/types";
+import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
 import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
 import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
@@ -1354,6 +1354,20 @@ function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTabl
           </ul>
         )}
       </div>
+      {d.said?.study && (
+        <div className="pf-job-g">
+          <div className="pf-job-h">What you said</div>
+          {BUILT_CLASSES.filter((u) => d.said!.study!.rent?.[u]! > 0).map((u) => (
+            <JobRow key={u} k={`Rent, ${CLASS_LABEL[u].toLowerCase()}`} v={`$${d.said!.study!.rent![u]!.toFixed(2)} a foot`} />
+          ))}
+          {d.said.study.leaseUpM !== undefined && <JobRow k="95% let in" v={months(d.said.study.leaseUpM)} sub="from the day it opens" />}
+          {d.said.study.cap !== undefined && <JobRow k="Exit cap" v={`${d.said.study.cap.toFixed(2)}%`} />}
+          {d.said.yours && <JobRow k="Worth when let" v={usd(d.said.yours.value)} />}
+          {d.said.yours && <JobRow k="Profit" v={usd(d.said.yours.profit)} bad={d.said.yours.profit < 0}
+            title="On your figures and the budget as it stood when the ground broke." />}
+          <small className="pf-job-note">Your study as it stood when the ground broke in {monthLabel(d.said.startM)}. It is kept with the building, and set against what the building does once it opens.</small>
+        </div>
+      )}
       <div className="pf-job-g">
         <div className="pf-job-h">People</div>
         <JobRow k="Contractor" v={j.gc ?? "out to tender"} sub={j.gc && j.gcBid !== null ? `bid ${(Math.abs(j.gcBid) * 100).toFixed(1)}% ${j.gcBid < 0 ? "under" : "over"} direct cost` : undefined}

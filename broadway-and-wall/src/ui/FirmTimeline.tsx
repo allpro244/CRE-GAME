@@ -23,6 +23,7 @@ import { PROPERTY_HISTORY_CAP } from "@/engine/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import Spark from "@/ui/vitals/Spark";
+import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
 import "./timeline.css";
 
 // The engine trims the exit record to its last two hundred entries at every
@@ -591,6 +592,8 @@ export default function FirmTimeline() {
         <div className="page-section-head">Net worth since founding</div>
         <NetWorthLine game={game} />
       </div>
+
+      {parcels && <BuilderRecordSection game={game} parcels={parcels} />}
 
       <div className="page-section">
         <div className="page-section-head" title="Rows marked ✈ are about a deed — click one and the camera goes there. Dimmed rows are the city's weather, not the firm's record.">

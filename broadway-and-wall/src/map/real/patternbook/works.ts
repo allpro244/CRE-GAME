@@ -29,6 +29,23 @@ function relief(pc: PaintCtx | undefined, v: number, x: number, y: number, w: nu
 function grime(g: CanvasRenderingContext2D, w: number, h: number, rnd: () => number, n: number, a: number, sz = 2) {
   for (let i = 0; i < n; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * a})`; g.fillRect(rnd() * w, rnd() * h, sz, sz); }
 }
+/** A rainwater downspout run down the wall at x: a round pipe with its highlight, a strap every so often. */
+function downspout(g: CanvasRenderingContext2D, pc: PaintCtx | undefined, col: RGB, x: number, y0: number, y1: number) {
+  g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(x + 5, y0, 2.5, y1 - y0);
+  g.fillStyle = rgb(col); g.fillRect(x, y0, 5, y1 - y0);
+  g.fillStyle = rgb(col, 1.18); g.fillRect(x + 1, y0, 1.2, y1 - y0);
+  g.fillStyle = rgb(col, 0.72); g.fillRect(x + 4, y0, 1, y1 - y0);
+  for (let y = y0 + 20; y < y1; y += 42) { g.fillStyle = rgb(col, 0.62); g.fillRect(x - 1.5, y, 8, 1.6); }
+  relief(pc, 255, x, y0, 5, y1 - y0);
+}
+/** A wall-pack light: a dark cast housing over a pale lens, shading the wall beneath it. */
+function wallPack(g: CanvasRenderingContext2D, pc: PaintCtx | undefined, x: number, y: number) {
+  g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(x + 1, y + 8, 10, 3);
+  g.fillStyle = "#2c2e30"; g.fillRect(x, y, 10, 6);
+  g.fillStyle = "#3e4244"; g.fillRect(x, y, 10, 1.2);
+  g.fillStyle = "#dcdad0"; g.fillRect(x + 1.5, y + 6, 7, 2);
+  relief(pc, 255, x, y, 10, 8);
+}
 /** A window's opening on the canvas, from its spec fractions (the tile is upright: canvas top is the head of the storey). */
 const winPx = (win: Win, ox: number, oy: number) => ({ x0: ox + win.x0 * T, x1: ox + win.x1 * T, y0: oy + (1 - win.y1) * T, y1: oy + (1 - win.y0) * T });
 
@@ -176,8 +193,15 @@ const tiltWall = (c: RGB, band: RGB, dock: boolean): Painter => (g, w, h, rnd, p
       // the man door beside it
       fillBoth(g, pc, "#cfd2d2", MK_TRIM, ox + 86, oy + 80, 18, T - 80);
       g.fillStyle = "#3a3c3e"; g.fillRect(ox + 100, oy + 104, 2, 3);
+      wallPack(g, pc, ox + 90, oy + 66);
     }
+    if (dock && ox === T && oy === T) wallPack(g, pc, ox + 59, oy + 20);
   }
+  // a downspout from the parapet scupper, down beside a panel joint
+  const sc = [c[0] * 0.86, c[1] * 0.86, c[2] * 0.86] as RGB;
+  fillBoth(g, pc, rgb(sc, 0.95), null, T - 14, 47, 11, 9); g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(T - 13, 56, 10, 2); relief(pc, 255, T - 14, 47, 11, 9);
+  downspout(g, pc, sc, T - 11, 56, T);
+  downspout(g, pc, sc, T - 11, T, h);
 };
 
 /** The 1980s office park: split-face block under a smooth fascia, a ground-face cap course at the sill. */
@@ -314,6 +338,13 @@ const dcWall = (c: RGB, louvre: RGB, mode: "band" | "screen" | "precast"): Paint
   // a steel door to the plant
   fillBoth(g, pc, rgb(c, 0.9), MK_TRIM, 92, T + 74, 20, T - 74);
   g.fillStyle = "rgba(0,0,0,0.4)"; g.fillRect(92, T + 74, 20, 1.5); g.fillRect(92, T + 74, 1.5, T - 74); g.fillRect(107, T + 104, 2, 3);
+  // a hood over the door, a light and a camera on the wall above it
+  fillBoth(g, pc, rgb(louvre, 0.7), MK_TRIM, 88, T + 68, 28, 3); g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(88, T + 71, 28, 3);
+  wallPack(g, pc, 97, T + 54);
+  g.fillStyle = "#2a2c2e"; g.fillRect(124, T + 50, 2, 6); g.fillStyle = "#e4e4e0"; g.fillRect(119, T + 55, 9, 4); g.fillStyle = "#202224"; g.fillRect(118, T + 56, 1.5, 2);
+  // the roof drains, run down the panel joints
+  const ds = mode === "precast" ? [c[0] * 0.88, c[1] * 0.88, c[2] * 0.88] as RGB : [louvre[0] * 0.9, louvre[1] * 0.9, louvre[2] * 0.9] as RGB;
+  downspout(g, pc, ds, mode === "screen" ? 3 : 2 * T - 9, mode === "screen" ? 0 : 76, h);
 };
 
 /** Self storage, 1975-today: ribbed metal panel and the operator's colour — a band, the frames, or the roll-up doors themselves (accent). */

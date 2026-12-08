@@ -105,6 +105,8 @@ export interface TenantFin {
   zN?: number;
   /** the part of the firm's headcount its own fortunes hired or shed (streetRolls.ts staffMonth): its sales already carry it */
   staffZ?: number;
+  /** the security deposit it has posted with its landlord: out of its cash at signing, back at a lease that ends in good standing */
+  dep?: number;
   /** its bank line: the limit struck at the last annual review, the month struck, and the earnings run-rate it was struck on */
   line?: number; lineM?: number; ebRef?: number;
 }
@@ -256,7 +258,7 @@ export function tenantFin(e: Econ, t: Tenant): TenantFin {
     cash: g.cashM * rev0 / 12,
     debt: lev * Math.max(0, margin) * rev0,
     fixed: long + P.spread + g.spread, spread: P.spread + g.spread, float: P.float, lev,
-    cover: 99, liqM: g.cashM, margin, zN: 0,
+    cover: 99, liqM: g.cashM, margin, zN: 0, dep: 0,
   };
   void n;
   t.fin = fin;
@@ -320,6 +322,17 @@ export function tickTenantFin(e: Econ, t: Tenant, rentDueYr: number, creditOpen:
   const interest = f.debt * rate;
   const tax = 0.21 * Math.max(0, ebitda - interest);
   f.cash += (ebitda - interest - tax) / 12;
+  // THE DEPOSIT COMES OUT OF ITS OWN CASH (2026-12-08). Every lease takes one
+  // to two months' rent as security (leasing.ts depositFor) and the landlord
+  // books it, but the tenant's books never paid it: a firm signed and kept
+  // its whole cash. Whatever the lease holds now against what the firm has
+  // posted moves its cash — paid at signing, trued up at a renewal, handed
+  // back when it leaves in good standing (a firm going looking carries a
+  // deposit of nought: streetRolls.ts toSeekers). Books opened before this
+  // count what their lease holds as already paid.
+  f.dep ??= t.deposit ?? 0;
+  const depNow = t.deposit ?? 0;
+  if (depNow !== f.dep) { f.cash -= depNow - f.dep; f.dep = depNow; }
   void infl;
   const costsM = (other + rentDueYr + interest) / 12;
   // Draw on the bank when cash is short and leverage allows. Repay when

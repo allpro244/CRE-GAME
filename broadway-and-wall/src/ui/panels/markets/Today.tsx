@@ -11,7 +11,8 @@
  *                          lenders.ts stayingPower), the BanksDesk cards' read
  *   Jobs ................. econ.jobs, its change on history[-13]
  *   Avail. ............... space.ts availability; range: history[].avail
- *   Asking ............... econ.rentIdx on LEASE_BASIS; Y/Y: realRentYoy
+ *   Asking ............... econ.rentIdx on LEASE_BASIS
+ *   Net eff. ............. value.ts netEquivalentRent(effRentIdx); Y/Y: realRentYoy
  *   Cap .................. econ.capRate; range: history[].cap
  *   Land ................. value.ts landRead: each vacant lot's price
  *                          (landPsfNow, $/sf of LOT) over the floor-area ratio
@@ -247,7 +248,8 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
           <tr>
             <th />
             <th className="num" colSpan={2} title="Availability: vacant plus sublet space on offer, % of stock. The bar is the town's own range since founding.">Avail.</th>
-            <th className="num" title="Asking rent, $/sf/yr on each class's lease basis, and the real change in effective rent over 12 months.">Asking · Y/Y</th>
+            <th className="num" title="Asking rent, $/sf/yr on each class's lease basis.">Asking</th>
+            <th className="num" title="Net effective rent, $/sf/yr: asking less free rent and fit-out, less the operating cost and tax the landlord pays on a gross or full-service lease. Y/Y is the real change in effective rent over 12 months.">Net eff. · Y/Y</th>
             <th className="num" colSpan={2} title="Cap rate on the trades, and its change over 12 months. The bar is the town's own range since founding.">Cap · Y/Y</th>
             <th className="num" title="What land costs per sf of the building that class would put on it: the median vacant lot.">Land</th>
             <th className="num" title="Hard and soft cost with contingency, per gross sf, for a new low-rise building of the class today. Excludes land.">Build</th>
@@ -271,9 +273,12 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
               + `\n${bal.state}`;
             const eff = e.effRentIdx?.[k] ?? rent;
             const rentTitle = `Asking $${rent.toFixed(2)}/sf/yr, ${LEASE_BASIS[k].long}.`
-              + `\nEffective $${eff.toFixed(2)} after free rent and fit-out; landlord's net $${sp.net.toFixed(2)}.`
-              + `\nY/Y is the real change in effective rent.`
               + (e.rentWhy?.[k] ? `\n${e.rentWhy[k]}` : "");
+            const paid = eff - sp.net;
+            const netTitle = `Net effective $${sp.net.toFixed(2)}/sf/yr: asking $${rent.toFixed(2)} less free rent and fit-out = effective $${eff.toFixed(2)}`
+              + (paid > 0.005 ? `, less $${paid.toFixed(2)} of operating cost and tax the landlord pays (${LEASE_BASIS[k].short}).` : `; the tenant pays operating cost and tax on top (${LEASE_BASIS[k].short}).`)
+              + ` Before the management fee and reserves.`
+              + (ago ? `\nEffective rent ${pctCh(ry)} over 12 months, after inflation.` : "");
             const landTitle = l
               ? `Median of ${l.n} vacant lot${l.n === 1 ? "" : "s"} where the class pencils: each lot's price over the floor area its best ${SECTOR_LABEL[k].toLowerCase()} scheme reaches. Middle half $${l.lo.toFixed(0)}–$${l.hi.toFixed(0)}.`
                 + (hist.length > 12 && ago ? `\nTown land index ${pctCh(e.landIdx / ago.landIdx - 1)} over 12 months.` : "")
@@ -301,8 +306,9 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                 <td className="mt-bar-td">
                   <RangeBar series={hist.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? NaN) * 100)} now={v * 100} q={q} fmt={(x) => `${x.toFixed(1)}%`} />
                 </td>
-                <td className="num" title={rentTitle}>
-                  ${rent.toFixed(0)} <span className="mt-ch">{ago ? pctCh(ry) : ""}</span>
+                <td className="num" title={rentTitle}>${rent.toFixed(0)}</td>
+                <td className="num" title={netTitle}>
+                  ${sp.net.toFixed(0)} <span className="mt-ch">{ago ? pctCh(ry) : ""}</span>
                 </td>
                 <td className="num" title={capReadLine(e, k) ?? undefined}>
                   {pct2(cap)} <span className="mt-ch">{capAgo !== undefined ? bp(cap - capAgo) : ""}</span>
@@ -324,7 +330,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         </tbody>
       </table>
       <div className="mt-key">
-        Avail.: vacant plus sublet, % of stock · asking $/sf/yr on each class's lease basis ({CLASSES.map((k) => `${SECTOR_LABEL[k].toLowerCase()} ${LEASE_BASIS[k].short}`).join(", ")}), Y/Y real effective
+        Avail.: vacant plus sublet, % of stock · asking and net effective $/sf/yr, asking on each class's lease basis ({CLASSES.map((k) => `${SECTOR_LABEL[k].toLowerCase()} ${LEASE_BASIS[k].short}`).join(", ")}), Y/Y real effective rent
         {" "}· land $ per sf of the building it would carry · build $/gross sf · spread: yield on cost with land, less cap, in points
       </div>
 

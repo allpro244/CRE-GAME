@@ -105,7 +105,7 @@
 .mt-sales b { font-weight: 600; }
 
 /* M2: the clock, under the sales line (M3 puts Since you last looked beside it) */
-.mt-row { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 24px; margin-top: 10px; }
+.mt-row { display: grid; grid-template-columns: 272px minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; margin-top: 10px; }
 .mt-clock { min-width: 0; }
 .mt-clock svg { display: block; margin-top: 6px; overflow: visible; }
 .mt-empty { color: var(--ink-dim); font-size: var(--fs-sm, 12.5px); margin-top: 8px; }
@@ -119,3 +119,37 @@
 .mt-clock-dot.on circle:last-child { stroke: var(--ink); stroke-width: 1.5; }
 .mt-clock-dot:hover circle:last-child { stroke: var(--ink); stroke-width: 1; }
 .mt-clock-cap { font-size: var(--fs-xs, 11.5px); white-space: nowrap; margin-top: 2px; }
+
+/* M3: since you last looked, and act on this */
+.mt-since, .mt-act { min-width: 0; }
+.mt-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.mt-list li { border-bottom: 1px solid var(--card-line); }
+.mt-link { all: unset; cursor: pointer; display: block; padding: 6px 0; font-size: var(--fs-sm, 12.5px); color: var(--ink); line-height: 1.35; }
+.mt-link:hover { color: var(--gold); }
+.mt-link:focus-visible { outline: 2px solid var(--focus, var(--gold)); outline-offset: 1px; }
+.mt-link b { font-weight: 600; }
+
+/* ---- one market's page (M4) ---------------------------------------------- */
+.mq-tab { margin-top: 6px; }
+.mq-title { font-family: var(--font-display, inherit); font-size: var(--fs-lg, 17px); color: var(--ink); margin: 4px 0 6px; }
+.mq-head { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--rule, rgba(128,120,100,.25)); }
+.mq-head-chart { grid-template-columns: 112px minmax(0, 1fr) minmax(0, 330px); }
+@media (max-width: 1360px) { .mq-head-chart { grid-template-columns: 112px minmax(0, 1fr) minmax(0, 280px); } }
+.mq-h { margin: 0; font-size: var(--fs-xs, 11.5px); font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-dim); padding-top: 2px; }
+.mq-figs { display: flex; flex-wrap: wrap; gap: 10px 22px; align-content: flex-start; }
+.mq-fig { display: flex; flex-direction: column; flex: none; }
+.mq-fig .mt-k { white-space: nowrap; }
+.mq-v { font-family: var(--mono); font-size: var(--fs-md, 14px); color: var(--ink); white-space: nowrap; }
+.mq-sub { font-size: var(--fs-xs, 11.5px); color: var(--ink-dim); white-space: nowrap; }
+.mq-chart { min-width: 0; }
+.mq-note { font-size: var(--fs-xs, 11.5px); line-height: 1.35; margin-top: 2px; }
+.mq-inline { padding: 0; font-family: var(--mono); font-size: var(--fs-md, 14px); }
+.mq-val { fill: var(--teal); }
+.mq-land { fill: var(--gold); opacity: .8; }
+.mq-build { fill: var(--ink-dim); opacity: .55; }
+.mq-base { fill: var(--ink-dim); opacity: .55; }
+.mq-spread { fill: var(--gold); opacity: .8; }
+.mq-debt { stroke: var(--ink); stroke-width: 2; }
+.mq-fold { margin-top: 14px; border-top: 1px solid var(--rule, rgba(128,120,100,.25)); padding-top: 8px; }
+.mq-fold > summary { cursor: pointer; font-size: var(--fs-sm, 12.5px); color: var(--ink-dim); padding: 4px 0; }
+.mq-fold > summary:hover { color: var(--gold); }

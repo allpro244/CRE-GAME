@@ -1,7 +1,7 @@
 // THE HOUSEHOLD REGISTER AGAINST THE TOWN IT SHADOWS.
 //
 //   pnpm households                       3 seeds x 30 years, the island
-//   SEEDS=550991 YEARS=10 REGION=1 pnpm households
+//   SEEDS=550991 YEARS=10 pnpm households
 //
 // Stage 1 of the household micro-simulation (src/engine/households.ts) is a
 // shadow: nothing reads it, so the only question worth asking of it is whether
@@ -19,11 +19,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await import(pathToFileURL(join(HERE, "..", "test", ".engine.mjs")).href);
-const { makeCity, REGION } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
+const { makeCity } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
 
 const SEEDS = (process.env.SEEDS ?? "550991,12007,73303").split(",").map(Number);
 const YEARS = Number(process.env.YEARS ?? 30);
-const REG = process.env.REGION === "1";
 const f = (x, d = 0) => Number.isFinite(x) ? x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }) : "—";
 const pc = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + "%" : "—";
 const dev = (a, b) => b ? `${a >= b ? "+" : ""}${(100 * (a / b - 1)).toFixed(1)}%` : "—";
@@ -31,11 +30,11 @@ const dev = (a, b) => b ? `${a >= b ? "+" : ""}${(100 * (a / b - 1)).toFixed(1)}
 let worstCpu = 0;
 const allMs = [], allCpu = [];
 for (const seed of SEEDS) {
-  const city = REG ? makeCity(REGION, 1) : makeCity("somewhere", 1);
+  const city = makeCity("somewhere", 1);
   E.normalizeParcels(city.parcels);
   const bbls = Object.keys(city.parcels);
-  let g = E.firstListings(E.newGame(seed, city.parcels, undefined, undefined, REG ? { citySize: "region" } : undefined), city.parcels, bbls);
-  console.log(`\nseed ${seed}${REG ? " (region)" : ""} — ${YEARS} years`);
+  let g = E.firstListings(E.newGame(seed, city.parcels), city.parcels, bbls);
+  console.log(`\nseed ${seed} — ${YEARS} years`);
   console.log("  yr  agents  w_isl  w_reg | households (eng)        | persons (eng pop)       | island renters (eng)  | unemp reg/eng  | burden p50 (eng)  >30% | arrears  evict/yr | sav p10/p50/p90 (mo p50)     | debt p50/p90  share");
   let tick = 0, copy = 0, cpu = 0, months = 0, adv = 0, evictY = 0;
   for (let m = 1; m <= YEARS * 12; m++) {

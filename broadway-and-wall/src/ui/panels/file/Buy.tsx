@@ -44,7 +44,8 @@ import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
 import { gradeOf, ownerOf } from "@/engine/rivals";
 import { FirmLink } from "@/ui/FirmLink";
-import { sellerOf, sellerText, lastMonthOf, approachLive, DEPOSIT_PCT, CLOSE_WINDOW_M } from "@/engine/acquire";
+import { sellerOf, sellerText, lastMonthOf, approachLive, DEPOSIT_PCT, CLOSE_WINDOW_M, settleRead } from "@/engine/acquire";
+type SettleRead = ReturnType<typeof settleRead>;
 import { negId } from "@/engine/negotiation";
 import { streetView } from "@/engine/firmDeals";
 import { situationCard } from "@/engine/holderFloor";
@@ -75,7 +76,7 @@ import { PropertyMemo } from "@/ui/panels/PropertyOverview";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { AssetHistory } from "@/ui/panels/PropertyDesks";
 import { Vital } from "./PropertyFile";
-import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl, siteFits } from "./Site";
+import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl } from "./Site";
 import "./file.css";
 
 const pc = (x: number, d = 2) => `${(x * 100).toFixed(d)}%`;
@@ -223,12 +224,17 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   // scatter and the offer button all read it. It follows the conversation:
   // each time a round lands it starts from what you last said.
   const talks = phase.k === "talks" ? phase.t : null;
+  const settle = useMemo(() => (listing && phase.k !== "contract" ? settleRead(game, parcels, bbl) : null), [game, parcels, bbl, listing, phase.k]);
   const blindMode = phase.k === "blind";
   const namedMode = phase.k === "named";
   const start = talks ? Math.round(talks.yourPrice)
     : blindMode ? Math.round(ap.mid / 1000) * 1000
-    : namedMode ? Math.round(anchor * 0.88)
-    : listing ? Math.round(listing.ask * (listing.distress ? 0.88 : 0.94))
+    // AT THE ASK (playtest 2026-12-07: it opened at the ask less 6%, or 12% for
+    // a distressed seller — numbers no model chose — while every seller in town
+    // countered at full ask). Where the seller is read to settle is the tick on
+    // the line (acquire.ts settleRead); the price is yours to move.
+    : namedMode ? Math.round(anchor)
+    : listing ? Math.round(listing.ask)
     : Math.round(anchor);
   const [bid, setBid] = useState(start);
   const syncKey = `${phase.k}:${talks ? `${talks.round}:${talks.yourPrice}` : ""}`;
@@ -265,7 +271,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
             lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "cold" || phase.k === "refused" || phase.k === "blindCold"}
             ap={ap}
             ask={listing ? listing.ask : namedMode ? anchor : null}
-            their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis}
+            their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
             blind={blindMode} lastBid={blindMode ? phase.a.lastBid : undefined}
           />
           <Readout game={game} parcels={parcels} rec={rec} built={built} px={px} ip={ip} mktCap={mktCap} />
@@ -273,7 +279,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
           {built && br && <Waterfall br={br} px={px} />}
           {built && <Scatter game={game} parcels={parcels} rec={rec} px={px} noi={ip.noi} />}
-          {!built && siteFits(rec) && (
+          {!built && (
             <div className="pf-buy-site">
               <div className="pf-stage-bar"><span className="pf-stage-t">The block</span><SiteLensCtl /></div>
               <SiteStage bbl={bbl} game={game} parcels={parcels} mine={false} />
@@ -380,15 +386,16 @@ function LandTiles({ rec, anchor, phase, listingAsk, ap, seller }: {
 
 const W = 640, H = 128, PADX = 22, AXIS_Y = 70;
 
-function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trail, loanBasis, blind, lastBid }: {
+function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trail, loanBasis, blind, lastBid, settle }: {
   lo: number; hi: number; step: number; value: number; onChange: (v: number) => void; locked: boolean;
-  ap: Ap; ask: number | null; their: number | null;
+  ap: Ap; ask: number | null; their: number | null; settle?: SettleRead | null;
   trail: { by: string; price: number }[]; loanBasis?: number; blind: boolean; lastBid?: number;
 }) {
   const svg = useRef<SVGSVGElement | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   // the scale shows everything on the table, not only the handle's reach
-  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : [])]
+  const sG = settle && ask !== null && settle.G > 0 && settle.G < ask - 0.5 ? settle.G : null;
+  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(sG ? [sG] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : [])]
     .filter((x) => Number.isFinite(x) && x > 0);
   const dLo = Math.min(...marks) * 0.97, dHi = Math.max(...marks) * 1.02;
   const xOf = (v: number) => PADX + ((v - dLo) / Math.max(1, dHi - dLo)) * (W - 2 * PADX);
@@ -439,6 +446,16 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trai
         {/* ask and their last number */}
         {ask !== null && <g><line x1={xOf(ask)} x2={xOf(ask)} y1={AXIS_Y - 10} y2={AXIS_Y + 8} className="pf-bpl-ask" />
           <text x={xOf(ask)} y={AXIS_Y - 46} className="pf-bpl-lbl pf-bpl-lbl-ask" textAnchor="middle">ask {usd(ask)}</text></g>}
+        {/* WHERE THE SELLER IS READ TO SETTLE (acquire.ts settleRead): its line
+            from the ask to its target by its last month, as a firm on the
+            street reads it. At the ask when nothing on record says otherwise. */}
+        {sG !== null && settle && (
+          <g><line x1={xOf(sG)} x2={xOf(sG)} y1={AXIS_Y - 8} y2={AXIS_Y + 8} className="pf-bpl-settle" />
+            <text x={xOf(sG)} y={AXIS_Y + 34} className="pf-bpl-lbl pf-bpl-lbl-settle" textAnchor="middle">settles ~{usd(sG)}</text>
+            <title>{settle.fromWord
+              ? `Read from the seller's last counter: its asks run down to about ${usd(sG)} by its last month.`
+              : `The street's record: sellers like this one have come off their asks about ${((1 - Math.exp(-(settle.c ?? 0))) * 100).toFixed(1)}% (credibility ${(settle.Z * 100).toFixed(0)}% on this seller's own record). Its line reaches about ${usd(sG)} by its last month — if nobody else takes it first.`}</title></g>
+        )}
         {/* the talks so far: you below the line, them above it */}
         {trail.map((t, i) => (
           <circle key={i} cx={xOf(t.price)} cy={AXIS_Y} r={4} opacity={0.35 + (0.65 * (i + 1)) / trail.length}
@@ -752,7 +769,12 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
     const shop = listing.quietFrom ?? (listing.via ? game.brokerRel?.[listing.via]?.name : undefined);
     out.push(<><b>First look.</b> From {shop ?? "broker"} · exclusive {earlyLeft} mo.{listing.quietFrom ? " Seller distressed; public listing after window." : " Lapsing hurts broker relationship."}</>);
   }
-  if (listing?.distress && phase.k !== "contract") out.push(<>Distressed seller{listing.loanBasis ? `: the ask is anchored to ${usd(listing.loanBasis)} of debt, not the appraisal` : ""}. It answers at once; one offer a month.</>);
+  // A LENDER ASKS ITS MARK OF THE BUILDING (lenders.ts reoAsk); the debt it is
+  // owed sets only its floor (holderFloor.ts lenderReserve: what the courts
+  // would recover). "Anchored to $111K of debt" printed on a $382K ask.
+  if (listing?.distress && phase.k !== "contract") out.push(<>Distressed seller{listing.receiverFor
+    ? `: ${listing.receiverFor} took this building back from a borrower and asks its own mark of it; the debt it is owed sets only how low it will go`
+    : ""}. It answers at once; one offer a month.</>);
   if (listing?.halfBuilt) {
     const hb = listing.halfBuilt;
     const need = takeoverEquityNeed(game, parcels, bbl, hb);

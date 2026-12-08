@@ -903,8 +903,9 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   const parcels = useStore((s) => s.parcels)!;
   const mid = apMid(bbl, price);
   const bounds = widePriceBounds(price, mid);
-  const defaultOffer = distress ? 0.88 : 0.94;
-  const [offerPrice, setOfferPrice] = useState(Math.round(price * defaultOffer));
+  // At the ask (playtest 2026-12-07: ask less 6%, or 12% distressed, were
+  // numbers no model chose; the seller's read settle is on the buy file).
+  const [offerPrice, setOfferPrice] = useState(Math.round(price));
   // BEST AND FINAL is an instrument, not a bluff. Certainty of a done deal is
   // worth about three and a half per cent to a seller who has been retraded
   // before — and every seller has been — so a credible final closes under

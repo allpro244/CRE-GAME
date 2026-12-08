@@ -35,7 +35,7 @@ pages in `src/ui/panels/`; a deed you own opens the property file in
 `src/ui/panels/file/Buy.tsx`, and only houses keep `PropertyPage`); the new shell in `src/ui/next/` is shelved (owner,
 2026-10-23) and opens only with `?ui=next` — its tables are reused inside Classic.
 UI rules and the clean-up record: `ui-revamp/CLEANUP_PLAN.md`. The engine (`src/engine/`), the city
-generator (`src/citygen/`, including the region map) and the UI are all
+generator (`src/citygen/`; the region map was removed 2026-12-08) and the UI are all
 actively developed. Land work as small PRs to main. The CI gate is a ~35 s smoke test
 (.github/workflows/check.yml: tsc, fresh bundle, rng discipline, playable,
 rng audit); the full suite (`pnpm check`, 1-2 h) runs nightly as a report

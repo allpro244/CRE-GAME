@@ -19,8 +19,8 @@
  *
  * The card beside it: the land value, the lots sold nearby, then the levers —
  * Assemble, Zoning (a variance, asked for on a FAR ruler marked with the
- * block's densest lot), Ground lease, Neighbourhood. Facts, the position and
- * the farm and plat desks stay in the full land desk, one click away.
+ * block's densest lot), Ground lease, Neighbourhood. Facts and the position
+ * stay in the full land desk, one click away.
  *
  * Every figure is the engine's own: landRead, varianceQuote / varianceUse /
  * varianceFindings, groundLeaseQuote, leasedFeeValue, mergeCost,
@@ -63,10 +63,6 @@ export function useSiteSel() {
   return useMemo(() => ({ pick, setPick, joins, setJoins, lens, setLens }), [pick, joins, lens]);
 }
 
-/** Farm tracts and plat lots keep their own desks (the land developer's and the lots desk) in the drawer. */
-export function siteFits(rec: ParcelRecord): boolean {
-  return !(rec.ag || rec.zoneDist === "AG" || rec.homeLot || rec.tract);
-}
 
 // ---------------------------------------------------------------- geometry
 

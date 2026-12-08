@@ -107,7 +107,7 @@ function record(E, g, city, shocks, sample, capRead) {
   }
   row.cpi = e.cpi ?? 1; row.policy = e.nat?.policy; row.tenY = e.indexRate;
   row.jobs = e.jobs; row.pop = e.population; row.u = e.unemployment;
-  row.land = e.landMkt; row.landIdx = e.landIdx; row.costIdx = e.costIdx; row.homePsf = e.homes?.psf;
+  row.land = e.landMkt; row.landIdx = e.landIdx; row.costIdx = e.costIdx;
   row.chargeOffs = sumLenders(g, (l) => l.chargeOffsTotal);
   row.bankFailed = (g.lenders ?? []).filter((l) => l.failedM !== undefined).length;
   row.listings = g.listings?.length ?? 0;

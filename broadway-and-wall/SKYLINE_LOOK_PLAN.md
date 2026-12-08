@@ -364,6 +364,13 @@ fixed in #231; the sweep is clean since.
     iron, loft/warehouse, daylight factory, Brutalist fins.
   - Families whose columns stop at each floor (Beaux-Arts, Egyptian,
     Armory) are left painted.
+- **Floor lines as ledges (December 2026, same request)** — the stone band
+  or corbelled dentil course `facadeDetail` paints at the foot of every
+  storey is now a real ledge. The painted band is its front and it has a lit
+  top. It applies to the original families whose detail belt is `band` or
+  `dentil`, and runs a little past each end of a wall run so two walls meet
+  round a corner. It adds about 1.6% to the city's triangles (1.080 M to
+  1.098 M on the test city).
 
 ## Where it stands, and what is left
 

@@ -1450,7 +1450,7 @@ function startAdaptiveReuseUncapped(
     leaseUpReserve: plan.leaseUp, equityBudget: plan.equity,
     equitySpent: plan.equityAtClose, equityPrefunded: plan.equityAtClose,
     ratePct: plan.ratePct, startM: next.month, taxAbate: abatementAtStart(next.econ), deliverM: next.month + plan.months,
-    baseMonths: plan.months, piped: true, signed: [], events: 0,
+    baseMonths: plan.months, piped: true, signed: [], events: 0, setbackLog: [],
     mode: "reuse", reuseFrom: oldMix,
     reuseOldSf: rentableSf(rec),
   };
@@ -2578,7 +2578,7 @@ function startDevelopmentUncapped(
       anchors: nameAnchors(bbl, next.month, plan.product.key, plan.product.anchors),
       ...(plan.product.draw !== undefined ? { draw: plan.product.draw } : {}),
     } : {}),
-    events: 0,
+    events: 0, setbackLog: [],
     // the look is the player's; nothing priced reads it
     ...(custom?.design ? { design: { ...custom.design } } : {}),
   } satisfies Development;
@@ -2681,7 +2681,7 @@ export function takeoverDevelopment(
     // deliveryQueue; reschedule to the takeover finish date.
     piped: true,
     signed: [],
-    events: 0,
+    events: 0, setbackLog: [],
   } satisfies Development;
   rescheduleSupplyProject(s, bbl, s.month + months);
   s.cityJobs = (s.cityJobs ?? []).filter((j) => j.bbl !== bbl);
@@ -3073,6 +3073,7 @@ export function tickDevelopments(s: GameState, parcels: ParcelTable) {
         d.hardCost += overrun;
         d.equityBudget += overrun;
         d.events++;
+        d.setbackLog?.push({ m: s.month, kind: "change", cost: extra, overrun });
         s.news.unshift({
           q: s.month, kind: overrun > 0 ? "warn" : "info",
           text: overrun > 0
@@ -3080,9 +3081,11 @@ export function tickDevelopments(s: GameState, parcels: ParcelTable) {
             : `Change orders at ${rec.address}: ${money(extra)}, absorbed by the contingency.`,
         });
       } else if (roll < 0.055) {
-        d.deliverM += 1 + Math.round(rng(s, "dev"));
+        const lateM = 1 + Math.round(rng(s, "dev"));
+        d.deliverM += lateM;
         syncDevCohorts(s, d);
         d.events++;
+        d.setbackLog?.push({ m: s.month, kind: "delay", months: lateM });
         s.news.unshift({ q: s.month, kind: "warn", text: `Delay · ${rec.address} · weather and inspections · delivery now ${monthLabel(d.deliverM)}.` });
       } else if (roll < 0.062) {
         // a sub goes under: time AND money, and the GMP does not help much.
@@ -3093,9 +3096,11 @@ export function tickDevelopments(s: GameState, parcels: ParcelTable) {
         d.contingencyUsed += fromContingency;
         const overrun = extra - fromContingency;
         d.costTotal += overrun; d.hardCost += overrun; d.equityBudget += overrun;
-        d.deliverM += 2 + Math.round(rng(s, "dev") * 3);
+        const lateM = 2 + Math.round(rng(s, "dev") * 3);
+        d.deliverM += lateM;
         syncDevCohorts(s, d);
         d.events++;
+        d.setbackLog?.push({ m: s.month, kind: "sub", cost: extra, overrun, months: lateM });
         s.news.unshift({
           q: s.month, kind: "warn",
           text: `Subcontractor default · ${rec.address} · ${money(extra)} to re-tender · delivery now ${monthLabel(d.deliverM)}.`,

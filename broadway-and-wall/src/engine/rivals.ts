@@ -48,7 +48,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
-import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc } from "./value";
+import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
@@ -2377,7 +2377,7 @@ function bookAppraisal(s: GameState, rec: ParcelRecord, cond: Condition): number
  * every hit out again and throws on any difference.
  */
 type MarkOut = { v: number; noi: number; occ?: number; cash?: number };
-type MarkHit = { rec: ParcelRecord; cond: Condition; ci: number; held: number; mo: number; oc: number; sup: SupplyStamp; out: MarkOut };
+type MarkHit = { rec: ParcelRecord; cond: Condition; ci: number; held: number; mo: number; oc: number; site: boolean; sup: SupplyStamp; out: MarkOut };
 let FIRM_WINDOW: { s: GameState; mark: Map<Rival, Map<string, MarkHit>>; pos: Map<Rival, PosHit> } | null = null;
 /** Run the firms' window of the month (sim.ts tickMonth) with its marks remembered (FIRM_WINDOW). */
 export function withFirmWindow<T>(s: GameState, fn: () => T): T {
@@ -2400,11 +2400,12 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   const hm = r.marks?.[rec.bbl];
   const held = !fresh && hm && hm.k === markKey(rec, cond) ? hm.v : NaN;
   const mo = r.mktOcc ?? NaN, oc = r.occ ?? NaN;
+  const site = ci === -1 && siteAtWork(s, rec.bbl);
   let by = w.mark.get(r);
   if (!by) w.mark.set(r, (by = new Map()));
   const key = fresh ? "f" + rec.bbl : rec.bbl;
   const hit = by.get(key);
-  if (hit && hit.cond === cond && Object.is(hit.ci, ci) && Object.is(hit.held, held) && Object.is(hit.mo, mo) && Object.is(hit.oc, oc) && sameSupply(hit.sup, s.econ) && sameData(hit.rec, rec)) {
+  if (hit && hit.cond === cond && Object.is(hit.ci, ci) && Object.is(hit.held, held) && Object.is(hit.mo, mo) && Object.is(hit.oc, oc) && hit.site === site && sameSupply(hit.sup, s.econ) && sameData(hit.rec, rec)) {
     memoCheck.hits++;
     if (memoCheck.on) {
       const again = markAssetNow(s, r, rec, fresh);
@@ -2414,7 +2415,7 @@ export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = fal
   }
   memoCheck.misses++;
   const out = markAssetNow(s, r, rec, fresh);
-  by.set(key, { rec: { ...rec }, cond, ci, held, mo, oc, sup: supplyStamp(s.econ), out: copyMark(out) });
+  by.set(key, { rec: { ...rec }, cond, ci, held, mo, oc, site, sup: supplyStamp(s.econ), out: copyMark(out) });
   return out;
 }
 function markAssetNow(s: GameState, r: Rival, rec: ParcelRecord, fresh: boolean): MarkOut {
@@ -2423,7 +2424,8 @@ function markAssetNow(s: GameState, r: Rival, rec: ParcelRecord, fresh: boolean)
   // market; a deal orders a new one (`fresh`), as a lender does.
   const held = r.marks?.[rec.bbl];
   const v = !fresh && held && held.k === markKey(rec, cond) ? held.v : bookAppraisal(s, rec, cond);
-  if (rec.class === "land" || !rec.bldgArea) return { v, noi: noiAfterTaxYr(rec, s.econ, cond, v) };
+  // A lot the firm is building on takes nothing as a car park (value.ts siteAtWork), as the player's does not.
+  if (rec.class === "land" || !rec.bldgArea) return { v, noi: siteAtWork(s, rec.bbl) ? lotStatementYr(rec, s.econ, true).noi : noiAfterTaxYr(rec, s.econ, cond, v) };
   // THE TAX BILL IS ON THE ASSESSOR'S VALUE (2026-12-05), not on the firm's book: the county's mass
   // appraisal of the building at the condition on its record (the work permitted on it: the grade the
   // firm keeps it at), trailing the sales (value.ts assessedValue), as the player's is. It was the firm's

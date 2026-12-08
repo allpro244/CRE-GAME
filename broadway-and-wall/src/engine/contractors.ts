@@ -49,7 +49,7 @@
 // their own, like a rival's.
 //
 // [S] a fact with a source, [D] derived, [K] a shape parameter (CLAUDE.md).
-import type { BuiltClass, Econ, GameState } from "./types";
+import type { BuiltClass, DevSetback, Econ, GameState } from "./types";
 import { BUILT_CLASSES, mleg } from "./types";
 import { HARD_COST_PSF, SOFT_COST, CONTINGENCY } from "./value";
 import { pushNewsPublic } from "./market";
@@ -290,7 +290,7 @@ export function tickContractors(s: GameState): number {
   return B.idx;
 }
 
-type PlayerJob = { bbl: string; hardCost: number; costTotal: number; contingency: number; contingencyUsed: number; equityBudget: number; deliverM: number; startM: number; events?: number; gc?: number; gcBid?: number };
+type PlayerJob = { bbl: string; hardCost: number; costTotal: number; contingency: number; contingencyUsed: number; equityBudget: number; deliverM: number; startM: number; events?: number; setbackLog?: DevSetback[]; gc?: number; gcBid?: number };
 
 /**
  * YOUR JOB'S PRICE IS ITS OWN BID. The plan was priced at the index — the
@@ -312,6 +312,9 @@ function awardPlayer(s: GameState, d: PlayerJob, f: Contractor, bm: number, reTe
     d.contingencyUsed += fromC;
     const over = delta - fromC;
     d.costTotal += over; d.hardCost += over; d.equityBudget += over;
+    // on the job's own record, dated, with the other things that cost it (types.ts DevSetback)
+    d.events = (d.events ?? 0) + 1;
+    d.setbackLog?.push({ m: s.month, kind: reTender ? "retender" : "bid", cost: delta, overrun: over });
   } else if (delta < 0) {
     d.contingency += -delta;
   }
@@ -382,8 +385,10 @@ function fail(s: GameState, B: ContractorBook, f: Contractor) {
       // completion contractor takes months: two to five here [S: surety
       // industry, takeover after default 60-150 days].
       const d = job as unknown as PlayerJob & { deliverM: number };
-      d.deliverM += 2 + Math.round(3 * hash01(`${s.seed}|gcfail|${f.id}|${job.bbl}`));
+      const lateM = 2 + Math.round(3 * hash01(`${s.seed}|gcfail|${f.id}|${job.bbl}`));
+      d.deliverM += lateM;
       d.events = (d.events ?? 0) + 1;
+      d.setbackLog?.push({ m: s.month, kind: "gc", months: lateM });
       mine.push(job.bbl);
     }
   }

@@ -26,7 +26,7 @@
  */
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevUse, type GameState } from "@/engine/types";
+import { monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
 import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/engine/yourStudy";
 import { leaseComps, saleComps, newBuildings } from "./comps";
 import { jobRead } from "./job";
@@ -1290,10 +1290,27 @@ function JobRow({ k, v, of, sub, part, bad, title }: { k: string; v: ReactNode; 
  * `Development` record read once (file/job.ts jobRead, the read Deals' table
  * makes too). It replaced five lines and a drawer.
  */
+const months = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
+const SETBACK_WORD: Record<DevSetback["kind"], string> = {
+  bid: "The contract came in over the estimate", retender: "Re-let above the first contract",
+  change: "Change order", delay: "Weather and inspections", sub: "A subcontractor failed", gc: "The contractor failed",
+};
+/** What one setback did, in the engine's own figures: the cost, who paid it, and the months it added. */
+export function setbackLine(x: DevSetback): string {
+  const parts: string[] = [];
+  if (x.cost !== undefined) {
+    const over = x.overrun ?? 0;
+    parts.push(over <= 0 ? `${usd(x.cost)}, paid from the contingency`
+      : over >= x.cost ? `${usd(x.cost)}, added to the budget`
+      : `${usd(x.cost)}: ${usd(over)} of it added to the budget`);
+  }
+  if (x.months) parts.push(`${months(x.months)} later`);
+  return parts.join(" · ");
+}
+
 function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTable; dev: Development }) {
   const j = jobRead(game, parcels, dev);
   const d = j.d;
-  const months = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
   const tk = d.takeout;
   return (
     <div className="pf-bench pf-job">
@@ -1324,7 +1341,18 @@ function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTabl
         <JobRow k="Ground broke" v={monthLabel(j.startM)} />
         <JobRow k="Delivers" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
           sub={j.slipM > 0 ? `first promised ${monthLabel(j.promisedM)}: ${months(j.slipM)} late` : "on the programme set at the groundbreak"} />
-        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="Change orders, delays and subcontractors that failed." />
+        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="A contract let above the estimate, change orders, delays and contractors that failed." />
+        {j.setbackList && j.setbackList.length > 0 && (
+          <ul className="pf-job-log">
+            {j.setbackList.map((x, i) => (
+              <li key={i}>
+                <span>{monthLabel(x.m)}</span>
+                <b>{SETBACK_WORD[x.kind]}</b>
+                <em>{setbackLine(x)}</em>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">People</div>

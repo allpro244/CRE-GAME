@@ -293,7 +293,7 @@ one PR; the PR says which rows it covers.
   opening). The lease sheet of the scheme's largest use opens with the form.
   Distance moved under each address and the tables give way in the address
   column, so no sheet scrolls sideways in the 316 px card at 1366.
-- [ ] Phase 4
+- [x] Phase 4
   - [x] 4.1 · 4.2 · 4.3 · 4.4 the job screen. A building site's file opens on
     its job. One read of a job (`file/job.ts jobRead`) feeds Deals' table and
     the file's job bench: money (budget, paid to the builder, equity in, loan
@@ -314,7 +314,26 @@ one PR; the PR says which rows it covers.
     three floors on a large lot: it now buys a smaller lot and fails if the
     scheme cannot step. `pnpm build-studio` checks the read, the marks and the
     stage on a job written out by hand.
-  - [ ] 4.5 a dated list of setbacks (engine state)
-  - [ ] the car park's income stops when ground breaks (engine, `pnpm conserve`)
+  - [x] 4.5 a dated list of setbacks. The job keeps each one as it happens
+    (`Development.setbackLog`: the month, the kind, what it cost, the part the
+    contingency did not cover, the months it added), written at the four
+    places a setback already happened (three in `dev.ts`, the contractor's
+    failure in `contractors.ts`). A record only: no money, no draw, no firm
+    reads it; `pnpm mechanism --check` unchanged. The bench lists them newest
+    first under Time. A job begun before this has the count alone. A contract
+    let above the estimate is on the list too (`contractors.ts awardPlayer`),
+    and that showed a fault for the owner to rule on: the studio prices a job
+    at the town's average contractor markup, the contract is then let at the
+    job's own bid, and on a large job the gap is large (a 16-floor office
+    priced near $23.5M was let $6.24M over the estimate, $5.19M of it onto the
+    player's equity, in the first month). A developer has the contractor's
+    price before the loan closes; the plan should quote the bid the job will
+    win. Not changed here: it is an engine change to the budget and the loan.
+  - [x] a building site is not a car park. A lot kept its full car park income
+    through the whole build, for the player and for a rival firm alike. Now a
+    lot with ground broken on it books the tax and the insurance on the land
+    and nothing else (`value.ts siteAtWork`, `lotStatementYr(rec, econ, site)`),
+    one rule for both; the file's NOI tile and money card say so.
+    `pnpm conserve` balanced.
 - [ ] Phase 5 · 5.1 · 5.2 · 5.3
 - [ ] Phase 6 · 6.1 · 6.2

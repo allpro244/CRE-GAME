@@ -662,6 +662,12 @@
 .pf-job-row > b { font-family: var(--mono); font-size: 12.5px; font-weight: 600; text-align: right; }
 .pf-job-row > b em { font-style: normal; font-weight: 400; color: var(--ink-dim); }
 .pf-job-row > .pf-meter, .pf-job-row > small { grid-column: 1 / -1; }
+/* each setback, dated: when, what, and what it did to the money and the date */
+.pf-job-log { list-style: none; margin: 2px 0 0; padding: 0 0 0 9px; border-left: 2px solid var(--line); display: grid; gap: 5px; }
+.pf-job-log li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; font-size: 11.5px; line-height: 1.35; }
+.pf-job-log li > span { font-family: var(--mono); font-size: 11px; color: var(--ink-dim); white-space: nowrap; }
+.pf-job-log li > b { font-weight: 600; }
+.pf-job-log li > em { grid-column: 2; font-style: normal; color: var(--ink-dim); }
 .pf-job-row > .pf-meter { height: 4px; }
 .pf-job-row > small { font-size: 11px; color: var(--ink-dim); line-height: 1.35; }
 /* THE BUILD STUDIO'S BENCH: the levers scroll, the result under them does not (BUILD_DESK_PLAN 1.1) */

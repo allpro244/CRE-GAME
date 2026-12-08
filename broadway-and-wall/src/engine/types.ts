@@ -1236,6 +1236,25 @@ export interface Development {
   reuseFrom?: UseMix;
   reuseOldSf?: number;
   events: number;         // how many things have gone wrong
+  /**
+   * Each of those, dated, as it happened: what it cost, how much of that the
+   * contingency did not cover, and the months it added. A record only: the
+   * money and the date moved where the setback happened (dev.ts). Absent on a
+   * job begun before 2026-12-08, which has the count alone.
+   */
+  setbackLog?: DevSetback[];
+}
+
+/** One thing that went wrong on a job: the contract let (or re-let) above the estimate, a change order, a delay, a subcontractor that failed, or the general contractor itself failing. */
+export interface DevSetback {
+  m: number;
+  kind: "bid" | "retender" | "change" | "delay" | "sub" | "gc";
+  /** What it cost, $ (a delay costs time only). */
+  cost?: number;
+  /** The part of the cost the contingency did not cover, $, funded by the sponsor. */
+  overrun?: number;
+  /** Months added to the delivery date. */
+  months?: number;
 }
 
 // A delivered development overrides the static parcel record.

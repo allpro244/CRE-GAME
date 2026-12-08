@@ -896,15 +896,28 @@ await flow("studio", async () => {
     const row = (k) => [...b.querySelectorAll(".pf-job-row")].find((r) => __pt.norm(r.querySelector("span")?.textContent ?? "") === k);
     return { heads: [...b.querySelectorAll(".pf-job-h")].map((h) => __pt.norm(h.textContent)), budget: money(row("Budget")?.querySelector("b")?.textContent),
       drawn: money(row("Loan drawn")?.querySelector("b")?.textContent), title: __pt.norm(document.querySelector(".pf-bench-h")?.textContent ?? ""),
-      drawer: [...document.querySelectorAll(".pf-job button, .pf-next-bench .btn")].some((x) => /job in full/i.test(x.textContent)) };`);
-  const rec = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { cost: d.costTotal, owed: d.loanBalance, commitment: d.commitment, start: d.startM, deliver: d.deliverM } : null; })()`);
+      drawer: [...document.querySelectorAll(".pf-job button, .pf-next-bench .btn")].some((x) => /job in full/i.test(x.textContent)),
+      setbacks: __pt.norm(row("Setbacks")?.querySelector("b")?.textContent ?? ""), logged: b.querySelectorAll(".pf-job-log li").length };`);
+  const rec = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { cost: d.costTotal, owed: d.loanBalance, commitment: d.commitment, start: d.startM, deliver: d.deliverM, events: d.events, log: d.setbackLog ? d.setbackLog.length : null } : null; })()`);
   if (check(!!bench && !!rec, "a running job has its own bench", bench ? "" : "no .pf-job")) {
     check(bench.heads.join() === "Money,Time,People,Space", "the job bench states the money, the time, the people and the space", bench.heads.join());
     check(bench.title === "The job" && !bench.drawer, "the bench is the job, with no drawer behind it", bench.title);
     const near = (a, b) => a !== null && Math.abs(a - b) <= Math.max(6000, Math.abs(b) * 0.006);
     check(near(bench.budget, rec.cost), "the bench's budget is the job's", `${bench.budget} shown, ${rec.cost} on the record`);
     if (rec.commitment > 0) check(near(bench.drawn, rec.owed), "the bench's loan is what the job owes", `${bench.drawn} shown, ${rec.owed} on the record`);
+    // row 4.5: every setback is on the record with its date, and the bench lists each one
+    check(rec.log === rec.events, "the job's record dates every setback", `${rec.log} dated, ${rec.events} counted`);
+    check(bench.logged === rec.events && (rec.events > 0 ? bench.setbacks === `${rec.events} so far` : bench.setbacks === "none so far"),
+      "the bench lists each setback the record holds", `${bench.logged} listed, "${bench.setbacks}", ${rec.events} on the record`);
   }
+  // A BUILDING SITE IS NOT A CAR PARK: the file's NOI and its money card drop the takings once ground breaks
+  const site = await js(`const tile = [...document.querySelectorAll(".pf-vital, .pf-vitals > *")].find((v) => /^NOI/.test(__pt.norm(v.textContent)));
+    const card = [...document.querySelectorAll(".pf-card")].find((c) => /^The money/.test(__pt.norm(c.querySelector(".pf-h")?.textContent ?? "")));
+    return { tile: __pt.norm(tile?.textContent ?? ""), card: __pt.norm(card?.textContent ?? "") };`);
+  const books = await st(`(() => { const h = g.holdings[${S(bbl)}]; return h ? (h.noi12 ?? []).slice(-1)[0] ?? null : null; })()`);
+  check(/building site/.test(site.tile) && !/car park/.test(site.tile), "the NOI tile reads the lot as a building site", site.tile.slice(0, 80));
+  check(!/Car park takings/.test(site.card) && /Tax and insurance/.test(site.card), "the money card carries the tax and no car park takings", site.card.slice(0, 120));
+  check(books !== null && books <= 0, "the ledger booked no car park income on the site this month", String(books));
   const cal = await js(`const c = document.querySelector(".pf-jobcal"); if (!c) return null;
     const x = (el) => { const q = el.getBoundingClientRect(), a = c.querySelector(".pf-jobcal-axis").getBoundingClientRect(); return (q.left - a.left) / a.width; };
     return { pins: [...c.querySelectorAll(".pf-pin")].map((p) => ({ t: __pt.norm(p.textContent), x: x(p) })), now: c.querySelector(".pf-jobcal-now") ? x(c.querySelector(".pf-jobcal-now")) : null };`);

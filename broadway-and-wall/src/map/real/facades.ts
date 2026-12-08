@@ -57,6 +57,11 @@ export interface FamilySpec {
    * share of the family's buildings: [share, how far it stands out (m)].
    */
   brow?: [number, number];
+  /**
+   * The 2010s pop-out: a box frame round a window standing proud of the
+   * panel, on this share of the windows: [share, how far it stands out (m)].
+   */
+  pop?: [number, number];
 }
 
 /**
@@ -993,10 +998,13 @@ export const NEW_FAMILY_SPECS: FamilySpec[] = [
     glassCol: "#3a5462", frameCol: "#b8bcbe", wallRough: 0.4, glassRough: 0.06, glassMetal: 0.5, mullions: [1, 2], reveal: 1.2 },
   { key: "fibercement", bayW: 3.2, floorH: 3.1, masonry: false, glass: false,
     win: { x0: 0.22, x1: 0.78, y0: 0.18, y1: 0.86 }, wall: fiberCement([226, 224, 218], [70, 72, 74]),
-    glassCol: "#3a4c58", frameCol: "#2a2c2e", wallRough: 0.75, glassRough: 0.06, glassMetal: 0.3, mullions: [1, 1], reveal: 2.2, winJitter: 0.14 },
+    glassCol: "#3a4c58", frameCol: "#2a2c2e", wallRough: 0.75, glassRough: 0.06, glassMetal: 0.3, mullions: [1, 1], reveal: 2.2, winJitter: 0.14,
+    pop: [0.3, 0.3] },
   { key: "metalpanel", bayW: 3.4, floorH: 3.6, masonry: false, glass: false,
     win: { x0: 0.18, x1: 0.82, y0: 0.14, y1: 0.9 }, wall: metalSeam([150, 154, 156]),
-    glassCol: "#46606e", frameCol: "#2e3236", wallRough: 0.4, glassRough: 0.05, glassMetal: 0.55, mullions: [1, 1], reveal: 2.0, winJitter: 0.18 },
+    glassCol: "#46606e", frameCol: "#2e3236", wallRough: 0.4, glassRough: 0.05, glassMetal: 0.55, mullions: [1, 1], reveal: 2.0, winJitter: 0.18,
+    // the box frames the 2010s hung round some of a panel front's windows
+    pop: [0.4, 0.35] },
   { key: "rainscreen", bayW: 3.2, floorH: 3.6, masonry: false, glass: false,
     win: { x0: 0.14, x1: 0.86, y0: 0.1, y1: 0.9 }, wall: baguette([182, 98, 70]),
     glassCol: "#3e5664", frameCol: "#2a2a2a", wallRough: 0.8, glassRough: 0.05, glassMetal: 0.45, mullions: [2, 1], reveal: 2.4 },

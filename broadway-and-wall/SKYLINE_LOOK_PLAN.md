@@ -392,6 +392,14 @@ fixed in #231; the sweep is clean since.
     (60%, 35 cm) and the 1950s office's brise-soleil (35%, 55 cm). They're drawn
     with the sills, so they take the trim's paint and drop out on Low.
   Together about 1.1% more triangles (1.104 M to 1.116 M).
+- **Pop-out window frames (December 2026)** — the 2010s metal-panel and
+  fibre-cement fronts hang a box frame round some of their windows (40% and
+  30%, 35 and 30 cm proud). Each frame has a head, a sill and two cheeks, and
+  follows the stagger (`winJitter`) the texture paints the windows with: the
+  same four-cell offset, by bay and storey parity. Each building has one colour:
+  its frame's dark metal, white, or weathering steel. It is drawn with the sills
+  (Low leaves it out). About 3.5% more triangles (1.116 M to 1.156 M), the
+  most of any depth step, because every frame is eight quads.
 
 ## Where it stands, and what is left
 

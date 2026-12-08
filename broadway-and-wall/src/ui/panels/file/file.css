@@ -535,6 +535,45 @@
 .pf-studio-read { font-size: 12px; color: var(--ink-dim); min-height: 18px; }
 .pf-studio-read b { color: var(--ink); font-family: var(--mono); }
 .pf-lg-env { border: 1.4px dashed var(--teal); background: transparent !important; }
+/* the tiers on the section: pick one, drag the line over it, drag its sides (BUILD_DESK_PLAN Phase 2) */
+.pf-st-box { fill: transparent; stroke: none; cursor: pointer; }
+.pf-st-tier.on .pf-st-box { stroke: var(--gold); stroke-width: 1.6; }
+.pf-st-grip { fill: transparent; }
+.pf-st-grip.v, .pf-st-h-tier .pf-st-hit { cursor: ew-resize; }
+.pf-st-grip.h { cursor: ns-resize; }
+.pf-st-grip:hover { fill: color-mix(in srgb, var(--gold) 35%, transparent); }
+.pf-st-step line { stroke: var(--pf-inv); stroke-width: 1.6; pointer-events: none; }
+.pf-st-step:hover line, .pf-st-step.on line { stroke: var(--gold); stroke-width: 2.4; }
+.pf-st-h:focus, .pf-st-step:focus { outline: none; }
+.pf-st-h:focus-visible rect:not(.pf-st-hit) { fill: var(--gold); stroke: var(--ink); stroke-width: 1.5; }
+.pf-st-h:focus-visible .pf-st-hit { fill: color-mix(in srgb, var(--gold) 35%, transparent); }
+.pf-st-step:focus-visible line { stroke: var(--gold); stroke-width: 3; }
+.pf-st-step:focus-visible .pf-st-grip { fill: color-mix(in srgb, var(--gold) 35%, transparent); }
+.pf-studio-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 14px; }
+.pf-studio-foot .pf-legend { padding: 0; }
+/* the Shape row under the drawing: the forms as pictures, then the steps */
+.pf-shape { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--pf-line); }
+.pf-shape-forms { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.pf-shape-form { flex: 0 0 auto; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 4px 4px; border: 1px solid var(--pf-line); border-radius: var(--r-md);
+  background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; }
+.pf-shape-form:hover { border-color: var(--ink-dim); }
+.pf-shape-form.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.pf-shape-form b { font-size: 10.5px; font-weight: 600; line-height: 1.15; min-height: 24px; display: flex; align-items: center; }
+.pf-shape-form span { font-size: 10px; font-family: var(--mono); color: var(--ink-dim); white-space: nowrap; }
+.pf-shape-sil { width: 40px; height: 40px; display: block; }
+.pf-shape-sil rect { fill: var(--ink-dim); }
+.pf-shape-form.on .pf-shape-sil rect { fill: var(--ink); }
+.pf-shape-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; font-size: 12px; }
+.pf-shape-k { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-dim); min-width: 40px; }
+.pf-shape-chip { height: 24px; padding: 0 9px; border: 1px solid var(--pf-line); border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.pf-shape-chip:hover:not(:disabled) { border-color: var(--ink); }
+.pf-shape-chip:disabled { opacity: 0.4; cursor: default; }
+.pf-shape-n { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.pf-shape-n button { width: 20px; height: 20px; border: 1px solid var(--pf-line); border-radius: 10px; background: none; color: inherit; cursor: pointer; line-height: 1; padding: 0; }
+.pf-shape-n button:hover:not(:disabled) { border-color: var(--ink); }
+.pf-shape-n button:disabled { opacity: 0.35; cursor: default; }
+.pf-shape-fact { font-size: 11.5px; color: var(--ink-dim); }
+.pf-shape-why { font-size: 11.5px; color: var(--danger); }
 
 /* the verdict */
 .pf-bv { border-radius: var(--r-md); padding: 8px 10px; background: var(--pf-soft); display: flex; flex-direction: column; gap: 5px; border-left: 4px solid var(--ink-dim); }

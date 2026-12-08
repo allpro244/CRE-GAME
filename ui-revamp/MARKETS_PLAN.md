@@ -50,7 +50,7 @@ everything given equal weight. Instead:
   BSF, RSF, YOC, residual land value, risk premium, watch list,
   delinquent, lease expirations, in-place rent) and say only the
   definition: no "what builders can pay", "the town", "desks", "pencils",
-  "a borrowed dollar earns more than it costs" (owner, 2026-12-08). Twelve-month totals read "last 12 mo", not TTM (owner, 2026-12-08).
+  "a borrowed dollar earns more than it costs" (owner, 2026-12-08). Twelve-month totals read "last 12 mo", not TTM; "under construction" is spelled out, never UC, which a broker reads as under contract (owner, 2026-12-08).
 - **Every figure carries its unit and period.** "8.16% · +40 bp Y/Y", never
   "8.16% ▲". Rates are given in basis points of change; square feet as
   1.2M sf; money as $1.4M.

@@ -260,7 +260,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th className="num" title="Land cost per buildable sf, median feasible site.">Land</th>
             <th className="num" title="Hard and soft costs incl. contingency, $/GSF, ex. land.">Build</th>
             <th className="num" title="Development spread: yield on cost (incl. land) less market cap rate, bp.">Spread</th>
-            <th className="num" title="Under construction, % of inventory.">UC</th>
+            <th className="num" title="Under construction, % of inventory.">Under construction</th>
             <th className="mt-you-h" title="Your holdings in this property type.">Own</th>
           </tr>
         </thead>
@@ -343,7 +343,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         </tbody>
       </table>
       <div className="mt-key">
-        Rents $/sf/yr ({CLASSES.map((k) => LEASE_BASIS[k].short).join(" · ")}); Y/Y real · Land $/BSF · Build $/GSF ex. land · Spread: YOC less cap rate, bp · UC: under construction, % of inventory
+        Rents $/sf/yr ({CLASSES.map((k) => LEASE_BASIS[k].short).join(" · ")}); Y/Y real · Land $/BSF · Build $/GSF ex. land · Spread: YOC less cap rate, bp · Under construction: % of inventory
       </div>
 
       <div className="mt-sales" title="Closed building sales: count, volume, median $/sf, distressed share (receiver or forced sales).">

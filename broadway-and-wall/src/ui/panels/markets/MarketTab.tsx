@@ -234,7 +234,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Deliveries, last 12 mo" v={`${sf(e.completions12?.[k] ?? 0)} sf`} />
         <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
         <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(" · ")} sub={sched3} />
-        <Fig k="Months of supply" v={mos === null ? "—" : mos.toFixed(0)} sub={mos === null ? "negative absorption" : "(available + UC) ÷ monthly absorption"} />
+        <Fig k="Months of supply" v={mos === null ? "—" : mos.toFixed(0)} sub={mos === null ? "negative absorption" : "(available + under construction) ÷ monthly absorption"} />
         {k !== "multifamily" && <Fig k="Tenants in market" v={seekers.length.toLocaleString()} sub={`${sf(seekSf)} sf of requirements`}
           title="Active tenant requirements: new, expanding and relocating firms." />}
         <Fig k="Demand by industry" v={<button type="button" className="mt-link mq-inline" onClick={openIndustries}>Industries →</button>} />

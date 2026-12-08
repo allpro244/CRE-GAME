@@ -40,8 +40,10 @@ judged by screenshot. This file is the queue and the rules.
 
 ## Not in scope
 
-Weathering and ageing (declined by the owner). Night or dusk visuals (the game
-has no night mode). Engine changes of any kind.
+Weathering and ageing (declined by the owner). "For lease" boards or banners
+on buildings (declined by the owner, 2026-12-08; empty floors show as dark,
+unblinded windows and that is all). Night or dusk visuals (the game has no
+night mode). Engine changes of any kind.
 
 ## Progress
 

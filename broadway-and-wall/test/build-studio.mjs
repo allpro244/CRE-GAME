@@ -53,14 +53,14 @@ const OUT = join(HERE, ".build-studio.mjs");
 writeFileSync(ENTRY, String.raw`
 import React from "react";
 import { renderToString } from "react-dom/server";
-import { BuildStage, StudioCtx } from "@/ui/panels/file/Build";
+import { BuildStage, StudioCtx, setbackLine } from "@/ui/panels/file/Build";
 import { JobStage } from "@/ui/panels/file/JobStage";
 import { jobRead } from "@/ui/panels/file/job";
 import { jobMarks } from "@/ui/panels/file/JobCalendar";
 import { deskScheme, legalUses, topFloors } from "@/ui/next/scheme";
 import { newGame, firstListings } from "@/engine/sim";
 import { normalizeParcels } from "@/engine/mix";
-import { resolveRec } from "@/engine/value";
+import { resolveRec, lotStatementYr, ownedHoldingNoiYrFromRec, siteAtWork } from "@/engine/value";
 import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
 import { applyStack, floorSpans, formMetrics, formTiers, formsFor, schemeFootprint, CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { zoningEnvelope } from "@/engine/proforma";
@@ -317,6 +317,41 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
   const tall = ghosts.length ? Math.max(...ghosts.map((x) => x.y)) + (ghosts[0].y - (ghosts[1]?.y ?? ghosts[0].y)) - Math.min(...ghosts.map((x) => x.y)) : 0;
   if (!clip || Math.abs(num(clip, "height") / tall - j.done) > 0.02) bad("the filled part is the share of the schedule", "filled " + num(clip, "height").toFixed(1) + " of " + tall.toFixed(1) + " px at " + j.done);
   console.log((fails === before ? "PASS  " : "FAIL  ") + "the job: one read (budget, loan, dates, pre-lets), four marks on its calendar, a pyramid rising as a pyramid, filled to the schedule");
+
+  // THE SETBACKS, DATED (row 4.5): the engine's own list, newest first; a job from before the list has the count alone
+  const before2 = fails;
+  const log = [
+    { m: 14, kind: "change", cost: 300000, overrun: 0 },
+    { m: 17, kind: "delay", months: 2 },
+    { m: 19, kind: "sub", cost: 500000, overrun: 200000, months: 2 },
+    { m: 21, kind: "change", cost: 250000, overrun: 250000 },
+  ];
+  eq("an old job has no list", j.setbackList, null);
+  const jl = jobRead(at, parcels, { ...(dev as object), events: 4, setbackLog: log } as never);
+  eq("the list, newest first", jl.setbackList?.map((x) => x.m).join(","), "21,19,17,14");
+  eq("a change order the contingency covered", setbackLine(log[0] as never), "$300K, paid from the contingency");
+  eq("a delay", setbackLine(log[1] as never), "2 months later");
+  eq("a failed subcontractor", setbackLine(log[2] as never), "$500K: $200K of it added to the budget · 2 months later");
+  eq("a change order past the contingency", setbackLine(log[3] as never), "$250K, added to the budget");
+
+  // A BUILDING SITE IS NOT A CAR PARK: the lot's statement drops the takings once ground breaks, for whoever owns it
+  const lot = lots.map((r) => ({ r, st: lotStatementYr(r, g.econ) })).find((x) => x.st.park > 0);
+  if (!lot) bad("a lot that pays as a car park exists", "none of " + lots.length);
+  else {
+    const h = { bbl: lot.r.bbl, tenants: [], condition: "B" } as never;
+    const idle = ownedHoldingNoiYrFromRec(g, lot.r, h);
+    const working = { ...g, developments: { ...g.developments, [lot.r.bbl]: dev } };
+    const onSite = ownedHoldingNoiYrFromRec(working, lot.r, h);
+    eq("the waiting lot books its car park less the carry", Math.round(idle), Math.round(lot.st.park - lot.st.carry));
+    eq("the site books the carry alone", Math.round(onSite), Math.round(-lot.st.carry));
+    eq("the site's statement has no takings", lotStatementYr(lot.r, g.econ, true).park, 0);
+    eq("no job, no site", siteAtWork(g, lot.r.bbl), false);
+    eq("the player's job makes a site", siteAtWork(working, lot.r.bbl), true);
+    const firms = (startM: number) => ({ developments: {}, month: 22, cityJobs: [{ bbl: lot.r.bbl, startM }] }) as never;
+    eq("a firm's job makes a site once ground breaks", siteAtWork(firms(20), lot.r.bbl), true);
+    eq("a firm's job not yet started does not", siteAtWork(firms(25), lot.r.bbl), false);
+  }
+  console.log((fails === before2 ? "PASS  " : "FAIL  ") + "the job's setbacks are the engine's dated list, and a lot with ground broken takes nothing as a car park");
 }
 
 if (schemes < 500) { console.log("FAIL  too few schemes to mean anything (" + schemes + ")"); fails++; }

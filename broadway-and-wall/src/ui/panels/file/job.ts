@@ -7,7 +7,7 @@
  * or a difference of two of them; nothing is estimated and nothing looks
  * ahead. A read of the game; it changes nothing.
  */
-import type { Development, GameState } from "@/engine/types";
+import type { Development, DevSetback, GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";
 import { MINI_PERM_IO_M, MINI_PERM_TERM_M } from "@/engine/dev";
@@ -38,6 +38,8 @@ export interface JobRead {
   slipM: number;
   /** how many things have gone wrong on site */
   setbacks: number;
+  /** Each setback, dated, newest first. Null on a job begun before the engine kept the list: the count is all there is. */
+  setbackList: DevSetback[] | null;
   /** share of the schedule behind it, 0-1 */
   done: number;
   /** the general contractor's name, and its bid's markup over direct cost (a share) */
@@ -67,6 +69,7 @@ export function jobRead(game: GameState, parcels: ParcelTable, d: Development): 
     contingencyUsed: d.contingencyUsed, contingencyOf: d.contingency,
     startM: d.startM, deliverM: d.deliverM, promisedM, slipM: Math.max(0, d.deliverM - promisedM),
     setbacks: d.events,
+    setbackList: d.setbackLog ? [...d.setbackLog].reverse() : null,
     done: Math.max(0, Math.min(1, (game.month - d.startM) / Math.max(1, d.deliverM - d.startM))),
     gc: d.gc === undefined ? null : game.econ.gcs?.firms.find((f) => f.id === d.gc)?.name ?? null,
     gcBid: d.gcBid ?? null,

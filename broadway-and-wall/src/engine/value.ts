@@ -4280,11 +4280,40 @@ export function interimUsePsfYr(rec: ParcelRecord, econ: Econ): number {
  * the lot's value (idleLandCarryRate). `noi` is what holdingNOIYr books every
  * month for a lot the player owns and what noiYr reads for anybody's, so the
  * property file shows the same statement the ledger is paid on.
+ *
+ * `site`: the lot is a building site (siteAtWork). The car park closed when
+ * the ground broke, so it takes nothing; the tax and the liability policy on
+ * the land are still the owner's (the job's soft costs do not carry them:
+ * SOFT_COST above).
  */
-export function lotStatementYr(rec: ParcelRecord, econ: Econ): { park: number; carry: number; noi: number } {
-  const park = interimUsePsfYr(rec, econ) * rec.lotArea;
+export function lotStatementYr(rec: ParcelRecord, econ: Econ, site = false): { park: number; carry: number; noi: number } {
+  const park = site ? 0 : interimUsePsfYr(rec, econ) * rec.lotArea;
   const carry = landValue(rec, econ) * idleLandCarryRate(econ);
   return { park, carry, noi: park - carry };
+}
+
+/**
+ * IS THIS LOT A BUILDING SITE THIS MONTH (2026-12-08)? Ground has broken on
+ * it: the player's job (`developments`), or a firm's or a private builder's
+ * (`cityJobs`, once its start month has come; a stalled frame is still a
+ * site). A lot that is being dug cannot park cars, so its owner's statement
+ * drops the car park's takings (lotStatementYr `site`). Before this a lot kept
+ * its full car park income through the whole build, for the player and for a
+ * firm alike. One rule for every owner.
+ */
+const SITE_STARTS = new WeakMap<object, { n: number; at: Map<string, number> }>();
+export function siteAtWork(s: Pick<GameState, "developments" | "cityJobs" | "month">, bbl: string): boolean {
+  if (s.developments?.[bbl]) return true;
+  const jobs = s.cityJobs;
+  if (!jobs || jobs.length === 0) return false;
+  let hit = SITE_STARTS.get(jobs);
+  if (!hit || hit.n !== jobs.length) {
+    const at = new Map<string, number>();
+    for (const j of jobs) at.set(j.bbl, Math.min(at.get(j.bbl) ?? Infinity, j.startM));
+    SITE_STARTS.set(jobs, (hit = { n: jobs.length, at }));
+  }
+  const m = hit.at.get(bbl);
+  return m !== undefined && m <= s.month;
 }
 
 /**
@@ -6228,6 +6257,10 @@ export function ownedHoldingNoiYrFromRec(
   if (h.groundLeased) {
     const gl = s.groundLeases?.[h.bbl];
     return gl ? Math.max(0, gl.rentYr) : 0;
+  }
+  // a lot with ground broken on it: the tax and the insurance, no car park (siteAtWork)
+  if ((rec.class === "land" || !rec.bldgArea) && !(h.renovatingUntilM !== undefined && s.month < h.renovatingUntilM) && siteAtWork(s, h.bbl)) {
+    return lotStatementYr(rec, s.econ, true).noi;
   }
   return holdingNOIYr(rec, s.econ, h, s.month);
 }

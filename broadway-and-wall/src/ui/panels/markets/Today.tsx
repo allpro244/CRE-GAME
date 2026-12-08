@@ -53,13 +53,17 @@ import { stayingPower } from "@/engine/lenders";
 import { occupancyRead } from "@/engine/leasing";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
 import { MarketClock } from "./Clock";
+import { SinceLooked, ActOn } from "./SinceAndAct";
+import { openViewOn } from "@/ui/deskView";
 import "./today.css";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
 const pct2 = (v: number) => `${v.toFixed(2)}%`;
-const bp = (d: number) => `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d * 100))} bp`;
-const pctCh = (r: number) => `${r >= 0 ? "+" : "−"}${Math.abs(r * 100).toFixed(0)}%`;
+/** A signed change at the precision shown: a figure that rounds to zero carries no sign. */
+const signed = (v: number, dp: number) => { const r = Number(v.toFixed(dp)); return r === 0 ? (0).toFixed(dp) : `${r > 0 ? "+" : "−"}${Math.abs(r).toFixed(dp)}`; };
+const bp = (d: number) => `${signed(d * 100, 0)} bp`;
+const pctCh = (r: number) => `${signed(r * 100, 0)}%`;
 const money = (v: number) => {
   const a = Math.abs(v);
   return a >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : a >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : a >= 1e3 ? `$${Math.round(v / 1e3)}K` : `$${Math.round(v)}`;
@@ -236,12 +240,12 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
           `The rate loans price off.${ago ? ` A year ago ${pct2(ago.indexRate)}.` : ""} Opens the rates.`, openRates)}
         {cell("Lending",
           lend ? `${Math.round(lend.lo * 100)}–${Math.round(lend.hi * 100)}% LTV` : "no desk quoting",
-          lend ? `base ${lend.over >= 0 ? "+" : "−"}${Math.abs(lend.over).toFixed(2)} pts, median` : "—",
+          lend ? `base ${signed(lend.over, 2)} pts, median` : "—",
           lend ? "What the open desks quote today on an income loan, before your relationship:\n"
-            + lend.quotes.map((x) => `${x.name}: ${Math.round(x.ltv * 100)}% LTV · base ${x.over >= 0 ? "+" : "−"}${Math.abs(x.over).toFixed(2)} pts`).join("\n")
+            + lend.quotes.map((x) => `${x.name}: ${Math.round(x.ltv * 100)}% LTV · base ${signed(x.over, 2)} pts`).join("\n")
             + "\nOpens the banks." : "Every desk is closed or failed. Opens the banks.",
           openBanks)}
-        {cell("Jobs", `${(jobs / 1000).toFixed(1)}k`, jobsAgo ? `${jobs >= jobsAgo ? "+" : "−"}${Math.abs((jobs / jobsAgo - 1) * 100).toFixed(1)}% Y/Y` : "—",
+        {cell("Jobs", `${(jobs / 1000).toFixed(1)}k`, jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}% Y/Y` : "—",
           `Filled positions in town.${jobsAgo ? ` A year ago ${(jobsAgo / 1000).toFixed(1)}k.` : ""} Opens the city.`, openCity)}
       </div>
 
@@ -326,8 +330,8 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                 </td>
                 <td className="num" title={landTitle}>{l ? `$${l.psf.toFixed(0)}` : "—"}</td>
                 <td className="num" title={buildTitle}>${sp.build.toFixed(0)}</td>
-                <td className={"num" + (sp.spread !== null && sp.spread > 0 ? " mt-good" : "")} title={spreadTitle}>
-                  {sp.spread === null ? "—" : `${sp.spread >= 0 ? "+" : "−"}${Math.abs(sp.spread).toFixed(2)}`}
+                <td className={"num" + (sp.spread !== null && Number(sp.spread.toFixed(2)) > 0 ? " mt-good" : "")} title={spreadTitle}>
+                  {sp.spread === null ? "—" : signed(sp.spread, 2)}
                 </td>
                 <td className="num" title={pipeTitle}>{(pipe * 100).toFixed(1)}%</td>
                 <td className="mt-you" title={youTitle}>
@@ -354,9 +358,30 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
 
       <div className="mt-row">
         <MarketClock game={game} openClass={openClass} />
+        <SinceLooked game={game} openClass={openClass} openRates={openRates} openCity={openCity} />
+        <ActOn game={game} parcels={parcels}
+          spreads={Object.fromEntries(CLASSES.map((k) => [k, spreadOf(e, k, land[k]?.psf ?? null).spread]))}
+          quotedRate={lend ? e.indexRate + lend.over : null}
+          openMarket={openMarketFiltered}
+          openLand={() => useStore.getState().setPage("land")}
+          openLeasing={() => { openViewOn("leasing", "expiring"); useStore.getState().setPage("leasing"); }} />
       </div>
     </div>
   );
+}
+
+/**
+ * Market › For sale with one class and "with a loan" set. The tape's filters
+ * live in this browser (MarketPage `bw.market.filters`); the link sets the
+ * class and the reach and clears the watched-only switch, leaving the rest.
+ */
+function openMarketFiltered(k: BuiltClass, loan: boolean) {
+  try {
+    const KEY = "bw.market.filters";
+    const f = JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {};
+    localStorage.setItem(KEY, JSON.stringify({ ...f, only: k, reach: loan ? "loan" : "any", watched: false }));
+  } catch { /* storage blocked: the page opens unfiltered */ }
+  useStore.getState().setPage("market");
 }
 
 /** What the schemes under construction actually started at, for the spread's hover (dev.ts breakCityGround `yoc`). */

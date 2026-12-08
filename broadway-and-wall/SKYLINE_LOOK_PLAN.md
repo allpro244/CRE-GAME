@@ -428,6 +428,21 @@ fixed in #231; the sweep is clean since.
   The flat deck goes to `roof:<kind>`, a buffer whose material shares the
   membrane's colour (snow, season, the owner's gold) and differs only in its
   map. Everything that asked `=== "roof"` now asks `isRoof`.
+- **Depth as a design choice (December 2026, owner: "a whole new dimension to
+  design properties", with photos of 2010s mid-rises)** — `BuildingDesign.depth`
+  is a "Depth" row on the Design tab (LookPicker), with these options:
+  - Flat: strip the period's relief;
+  - Floor bands: white slab edges at every floor;
+  - Window frames: a box frame round every window;
+  - Balconies: every bay of every upper floor, glass, steel rail or slab;
+  - Deep grid: piers and spandrels cut from the wall's own solid strips, as an
+    egg-crate;
+  - Pop-out bays: boxes at a rhythm up the street front.
+
+  `withDepth` swaps a family's relief for the chosen one on the building's own
+  walls only. It is looks only today, but in life balconies, bays and deep
+  surfaces cost money: pricing them is an engine change for later, with the
+  owner's say.
 
 ## Where it stands, and what is left
 

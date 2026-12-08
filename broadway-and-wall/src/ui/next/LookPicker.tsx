@@ -31,6 +31,16 @@ export const BASES: { key: NonNullable<BuildingDesign["base"]>; name: string; bl
   { key: "plain", name: "Same as facade", blurb: "Facade runs to the pavement", minFloors: 1, shops: false },
 ];
 
+/** What stands out of the front (BuildingDesign.depth). */
+export const DEPTHS: { key: NonNullable<BuildingDesign["depth"]>; name: string; blurb: string; minFloors: number }[] = [
+  { key: "flat", name: "Flat", blurb: "A plain front, nothing standing out of it", minFloors: 1 },
+  { key: "bands", name: "Floor bands", blurb: "The slab edge runs out as a white ledge at every floor", minFloors: 2 },
+  { key: "frames", name: "Window frames", blurb: "A box frame standing out round every window", minFloors: 1 },
+  { key: "balconies", name: "Balconies", blurb: "A balcony on every bay of every upper floor", minFloors: 2 },
+  { key: "grid", name: "Deep grid", blurb: "Piers and spandrels stand out of the wall as an egg-crate", minFloors: 2 },
+  { key: "bays", name: "Pop-out bays", blurb: "Glass and metal boxes stand out of the street front, a floor up to a floor short of the top", minFloors: 4 },
+];
+
 /** A form the lot takes at this height (RealCity formsOn). */
 export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number };
 
@@ -239,6 +249,12 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
           <div className="bd-opts">
             <Chip on={!design.base} onClick={() => setDesign({ base: undefined })}>{shops ? "Shopfronts" : "Auto"}</Chip>
             {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
+          </div>
+        </Sec>
+        <Sec title="Depth" note={design.depth ? DEPTHS.find((d) => d.key === design.depth)?.blurb : "What the facade's period stands out of the wall"}>
+          <div className="bd-opts">
+            <Chip on={!design.depth} onClick={() => setDesign({ depth: undefined })}>Auto</Chip>
+            {DEPTHS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={design.depth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
           </div>
         </Sec>
         <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>

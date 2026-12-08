@@ -49,11 +49,9 @@ export const LOC_DEFAULT_MARGIN = 0.05;
 /**
  * THE OPERATING RESERVE — one figure for the treasury. Six months of debt
  * service (mortgages, facility, the line itself), never under the float
- * above. The leasing agent refuses to sign below it and the attention list
- * alarms below it; the sweep used to pay the line down to $250K regardless,
- * so any levered firm with a drawn line sat permanently under its own
- * reserve and every letter was referred to the principal (28–74 stops a run).
- * Now the sweep keeps what the agent needs.
+ * above. The attention list alarms below it; the sweep used to pay the line
+ * down to $250K regardless, so any levered firm with a drawn line sat
+ * permanently under its own reserve. Now the sweep keeps it.
  */
 export function operatingReserve(s: GameState): number {
   return Math.max(LOC_CASH_RESERVE, Math.round(6 * monthlyDebtService(s)));

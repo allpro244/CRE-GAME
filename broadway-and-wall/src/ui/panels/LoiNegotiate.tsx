@@ -427,9 +427,8 @@ export function LoiTermsGrid({
             k="Exclusive broker fee"
             v={`6% of ${usd(annual * (loi.termM / 12))} base rent · ${usd(Math.round(annual * (loi.termM / 12) * 0.06))} (included above)`}
             /* An exclusive right to lease is paid on every lease signed while it
-               holds the file. Taking the pen back on one letter — because it is
-               over your desk's signing authority, or because you sign the whole
-               book yourself — moves who decides, not who is paid. */
+               holds the file. Signing it yourself moves who decides, not who is
+               paid. */
             title="Owed regardless of signer · replaces in-house 4%/2%"
           />
         )}

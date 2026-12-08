@@ -19,7 +19,7 @@ import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
-import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, applyReliefRule, sheetReview, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, agentCashReserve, lineDeskMayDraw, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -27,7 +27,7 @@ import { splitMonthCf } from "./jv";
 import { tickTalks, reconcileContracts } from "./acquire";
 import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom, BALLOON_NOTICE_M, COVENANT_TRAIL_M } from "./debt";
 import { markSponsor } from "./sponsor";
-import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService } from "./credit";
+import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService, operatingReserve } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf, registerMix } from "./owners";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
@@ -197,7 +197,6 @@ export function newGame(
     builtAtStart: parcels ? Object.values(parcels).filter((p) => p.class !== "land").length : 0,
     exchange: null,
     taxesPaid: 0,
-    agent: false,
     loc: { balance: 0, drawnTotal: 0, interestPaid: 0 },
     books: [],
     nwHistory: [cash0],
@@ -1153,7 +1152,6 @@ function tickMonth(
   }
   tickPrograms(s, parcels);
   tickLeasing(s, parcels);
-  applyReliefRule(s, parcels);
   tickGroundLeases(s, parcels);
   tickLeaseholds(s, parcels);
   tickBuildToSuit(s, parcels);
@@ -2286,9 +2284,8 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
         + `The receiver expects to return ${m(r.amount)} by ${monthLabel(r.payM)}; ${m(r.lost ?? 0)} is lost`,
     });
   }
-  // Only letters the principal still owns — firm agent, exclusive or renewal
-  // management already worked the rest. Counting every LOI here is
-  // why Year/Skip kept stopping for paper somebody else was hired to handle.
+  // Only letters the owner still answers — auto-lease works the rest of its
+  // buildings' letters and refers only a major lease.
   for (const l of s.lois) {
     if (!loiNeedsPrincipal(s, l)) continue;
     // "Answer by" is the last month the letter is still on the desk: the
@@ -2885,7 +2882,7 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
       });
     }
   }
-  // Open LOI signing costs vs the treasury reserve the agent itself respects.
+  // Open LOI signing costs vs the firm's operating reserve.
   // A fund deed's letters are the vehicle's cheque, tested against the
   // vehicle's reserve — not the GP's account.
   {
@@ -2901,34 +2898,21 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
         label: `Open lease signing costs ${money(vehicle)} on the fund's buildings would breach the fund's reserve`,
       });
     }
-    if (committed > 0 && s.cash + (parcels ? lineDeskMayDraw(s, parcels) : 0) - committed < agentCashReserve(s)) {
+    // The firm's own cash swept onto the line counts: redrawing it borrows nothing.
+    const parkedCash = parcels ? Math.min(parkedOnLine(s), locAvailable(s, parcels)) : 0;
+    if (committed > 0 && s.cash + parkedCash - committed < operatingReserve(s)) {
       const n = committed >= 1_000_000
         ? `$${(committed / 1_000_000).toFixed(2)}M`
         : `$${Math.round(committed / 1000)}K`;
       // A SUMMARY OF LETTERS ALREADY ON THE DESK IS NOT A SECOND DECISION.
-      // Every letter it counts either needs the principal (and stopped the
-      // clock on its own) or is a desk's, which refers anything that would
-      // breach this same reserve. It stays on the docket as a warning; it
+      // Every letter it counts either needs the owner (and stopped the
+      // clock on its own) or is auto-lease's, which passes anything the cash
+      // and the line cannot fund. It stays on the docket as a warning; it
       // stopped the clock 23 times in a fifty-year replay for nothing new.
       out.push({
         soft: true,
         key: "ti-book",
         label: `Open lease signing costs ${n} would breach the cash reserve`,
-      });
-    }
-  }
-  // THE QUARTER'S LEASING REVIEW, once a quarter, when the sheet and the street
-  // have come apart — the one leasing decision a large book should still stop
-  // the clock for (leasing.ts sheetReview).
-  if (parcels && s.leasingPlan && s.month > 0 && s.month % 3 === 0) {
-    const rev = sheetReview(s, parcels);
-    if (rev.length) {
-      const d = s.deskDigestPrev;
-      out.push({
-        key: `sheet-review:${s.month}`,
-        lastM: s.month + 2,
-        label: `Leasing review: ${rev.map((r) => `${r.use} at ${(r.target * 100).toFixed(0)}% vs market ${(r.street * 100).toFixed(0)}%`).join(", ")}`
-          + (d ? ` — last quarter ${d.signed} signed, ${d.vacMonths} vacant-months` : ""),
       });
     }
   }

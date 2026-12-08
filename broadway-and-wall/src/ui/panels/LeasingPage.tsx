@@ -9,19 +9,17 @@ import { monthLabel, CREDIT_LABEL, autoLeaseOnClose, serviceSpec, planSpec } fro
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/engine/value";
 import {
   isCommercial, walt, notReadySf, vacantSf, exclusiveFeeRate, loiSigningCash,
-  deskHoldsPen, deskMonthNow, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule,
+  loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule,
   autoLeaseYear,
 } from "@/engine/leasing";
 import { FreeCapStepper, TiCapStepper } from "./AutoCapStepper";
-import { PlanEditor, PlanDigest } from "@/ui/panels/PlanSheet";
 import { useSf } from "@/engine/mix";
 import { portfolioIndustries } from "@/engine/comps";
 import { INDUSTRY_LABEL } from "@/engine/market";
 import { usd, sf } from "@/ui/format";
 import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
-import { LoiGrid, TrayClear } from "@/ui/panels/DealsPage";
+import { LoiGrid } from "@/ui/panels/DealsPage";
 import { useLabel, occRead, occLabel, occTitle, Big, ViewSwitch, useDeskView } from "@/ui/panels/shared";
-import Fold from "@/ui/Fold";
 import { Rollover } from "@/ui/rollups/Rollover";
 import { WhyButton } from "@/ui/WhyChain";
 import { whyGet } from "@/engine/why";
@@ -140,7 +138,7 @@ export function LeasingPage() {
           { id: "expiring", label: "Expiring", n: rolling12, title: "Leases rolling in the next three years; the count is the next twelve months" },
           { id: "vacant", label: "Vacant", n: vacantN, title: "Each building's occupancy, empty space and rent against market" },
           { id: "letters", label: "Letters", n: desk.length, title: "Letters of intent and renewals waiting for you" },
-          { id: "policy", label: "Policy", title: "House policy, auto-lease, who signs, and per-building overrides" },
+          { id: "policy", label: "Policy", title: "House policy, auto-lease and per-building overrides" },
         ]}
       />
       {view === "roll" && (
@@ -320,32 +318,7 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
 
 /** The letters themselves: the same cards, same predicate, same order as Deals. */
 function Letters({ desk, go }: { desk: LOI[]; go: (bbl: string) => void }) {
-  const game = useStore((s) => s.game)!;
-  const tally = deskHoldsPen(game) ? deskMonthNow(game) : null;
-  return (
-    <>
-      {/* QUIET ACCOUNTABILITY: when somebody else holds the pen, the tally is
-          the proof the desk is working. */}
-      {tally && (
-        <div className="stat-strip">
-          <Big label="Signed" value={String(tally.signed)} title="Signed within mandate this month" />
-          <Big label="Passed" value={String(tally.passed)}
-            title={tally.signed === 0 && tally.passed > 0 && tally.referred === 0
-              ? "Below mandate; declined. Passes only: mandate may be above market."
-              : "Below mandate; declined"} />
-          <Big label="Referred" value={String(tally.referred)} title="Expansions, capital calls, ties, failed counters" />
-          <Big label="Walked" value={String(tally.walked)} title="Left after counter" />
-          <Big label="Countered" value={String(tally.countered)} title="Countered to mandate" />
-        </div>
-      )}
-      {!desk.length ? <div className="dim lz-none">None</div> : (
-        <>
-          <TrayClear />
-          <LoiGrid lois={desk} go={go} />
-        </>
-      )}
-    </>
-  );
+  return !desk.length ? <div className="dim lz-none">None</div> : <LoiGrid lois={desk} go={go} />;
 }
 
 /** A switch row: label (explained on hover), then the choice. */
@@ -360,7 +333,6 @@ function Opt({ label, title, children }: { label: string; title?: string; childr
 
 function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
   const game = useStore((s) => s.game)!;
-  const { setAgent, setRenewalMgmt } = useStore.getState();
   const book = rows.filter((r) => r.commercial);
   const on = book.filter((r) => r.h.autoLease).length;
   const allOn = book.length > 0 && on === book.length;
@@ -369,7 +341,6 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
   const yr = autoLeaseYear(game);
   const settled = yr.signed + yr.passed + yr.walked + yr.referred;
   const pctOf = (x: number) => `${Math.round(x * 100)}%`;
-  const referred = (game.lois ?? []).filter((l) => loiNeedsPrincipal(game, l)).length;
   const newOn = autoLeaseOnClose(game);
   return (
     <>
@@ -399,8 +370,8 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
             <TiCapStepper caps={caps} set={setCaps} />
           </Opt>
           <Opt label="New buildings" title={newOn
-            ? "Acquisitions start on auto-lease at house setting. Click to disable."
-            : "Start acquisitions on auto-lease."}>
+            ? "Buildings you buy or build start on auto-lease. Click to disable."
+            : "Start buildings you buy or build on auto-lease."}>
             <button type="button" className={"btn btn-sm" + (newOn ? " btn-on" : "")} aria-pressed={newOn}
               onClick={() => useStore.getState().autoLeaseNew(!newOn)}>{newOn ? "Join" : "Off"}</button>
           </Opt>
@@ -414,40 +385,12 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
           </Opt>
         </div>
       )}
-      {/* WHO HOLDS THE PEN. The agent takes the whole book at 6%; management
-          takes only the renewals at +2% (leaseCosts prices a renewal at 2%
-          against a new lease's 4%). Hidden while the agent has the book. */}
+      {/* WHO SIGNS: the building's auto-lease, or you. A listing broker
+          markets the space and does not sign. */}
       <div className="page-section">
-        <div className="page-section-head">Who signs</div>
-        <Opt label="Leasing" title={game.agent
-          ? `Outside agent: 6% fee. Signs to plan, counters, declines weak LOIs, refers exceptions${referred ? ` · ${referred} LOI${referred === 1 ? "" : "s"} referred` : ""}.`
-          : "In-house: all LOIs come to you. Listing brokers source but do not sign. Options: renewals to management or outside agent at 6%."}>
-          <span className="seg" role="group" aria-label="Who signs leases">
-            <button type="button" className={"btn btn-sm" + (!game.agent ? " btn-on" : "")} aria-pressed={!game.agent}
-              onClick={() => game.agent && setAgent(false)}>In-house</button>
-            <button type="button" className={"btn btn-sm" + (game.agent ? " btn-on" : "")} aria-pressed={!!game.agent}
-              onClick={() => !game.agent && setAgent(true)}>Agent · 6%</button>
-          </span>
-        </Opt>
-        {!game.agent && (
-          <Opt label="Renewals" title={game.renewalMgmt
-            ? "Signed within mandate. +2% of lease value (4% total). Weak renewals referred; junk passed. New leases stay with you."
-            : "Renewal LOIs arrive 6 mo before expiry; 2% commission. Management: +2%, new leases stay with you."}>
-            <span className="seg" role="group" aria-label="Who signs renewals">
-              <button type="button" className={"btn btn-sm" + (!game.renewalMgmt ? " btn-on" : "")} aria-pressed={!game.renewalMgmt}
-                onClick={() => game.renewalMgmt && setRenewalMgmt(false)}>In-house</button>
-              <button type="button" className={"btn btn-sm" + (game.renewalMgmt ? " btn-on" : "")} aria-pressed={!!game.renewalMgmt}
-                onClick={() => !game.renewalMgmt && setRenewalMgmt(true)}>Management · 2%</button>
-            </span>
-          </Opt>
-        )}
         <MinLeaseAll />
       </div>
       <Overrides rows={rows} go={go} />
-      <Fold id="leasing:mandate" title="Leasing plan">
-        <PlanEditor />
-        <PlanDigest />
-      </Fold>
     </>
   );
 }
@@ -455,7 +398,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
 /**
  * PER-BUILDING OVERRIDES, ONLY WHERE THEY EXIST. A building is listed when it
  * runs something other than the house policy (asking rents, service, capital
- * plan, auto-lease, or you sign there). Any other building can be set apart
+ * plan, or auto-lease). Any other building can be set apart
  * from the "Override…" menu.
  */
 function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
@@ -466,7 +409,6 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
   const differs = (r: BookRow) => (r.h.stance ?? 0) !== (house.stance ?? 0)
     || (r.h.service ?? 0) !== house.service
     || (r.h.plan ?? 1) !== house.plan
-    || !!r.h.principalSigns
     || (r.commercial && !!r.h.autoLease !== newOn);
   const shown = rows.filter((r) => differs(r) || extra.includes(r.h.bbl));
   const rest = rows.filter((r) => !shown.includes(r));
@@ -474,7 +416,6 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     const st = useStore.getState();
     st.stance(r.h.bbl, house.stance ?? 0);
     st.ops(r.h.bbl, { service: house.service, plan: house.plan });
-    if (r.h.principalSigns) st.setPrincipalSigns(r.h.bbl, false);
     if (r.commercial && !!r.h.autoLease !== newOn) st.autoLease(r.h.bbl, newOn);
     setExtra((x) => x.filter((b) => b !== r.h.bbl));
   };
@@ -503,7 +444,6 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
                 (r.h.service ?? 0) !== house.service ? `service ${serviceSpec(r.h.service).label.toLowerCase()}` : "",
                 (r.h.plan ?? 1) !== house.plan ? `capex ${planSpec(r.h.plan).label.toLowerCase()}` : "",
                 r.commercial && !!r.h.autoLease !== newOn ? `auto ${r.h.autoLease ? "on" : "off"}` : "",
-                r.h.principalSigns ? "you sign" : "",
               ].filter(Boolean).join(" · ") || "as house"}{own?.free !== undefined ? ` · free ≤ ${own.free.toFixed(1)} mo/yr` : ""}{own?.ti !== undefined ? ` · fit-out ≤ ${own.ti.toFixed(1)} mo rent/yr` : ""}</span>
               {differs(r) && (
                 <button type="button" className="btn btn-mini" title="Back to the house policy" onClick={() => reset(r)}>House</button>
@@ -515,13 +455,6 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
               <button type="button" className={"btn btn-sm" + (r.h.autoLease ? " btn-on" : "")} aria-pressed={!!r.h.autoLease}
                 title={r.h.autoLease ? `${autoLeaseRule(game, r.h, r.rec)} Click to disable.` : "Answer letters automatically at the asking rent and the caps."}
                 onClick={() => useStore.getState().autoLease(r.h.bbl, !r.h.autoLease)}>Auto</button>
-              {r.commercial && (
-                <button type="button" className={"btn btn-sm" + (r.h.principalSigns ? " btn-on" : "")} aria-pressed={!!r.h.principalSigns}
-                  title={r.h.principalSigns
-                    ? "All LOIs here come to you. Click to return to agent."
-                    : "Route this building's LOIs to you regardless of agent."}
-                  onClick={() => useStore.getState().setPrincipalSigns(r.h.bbl, !r.h.principalSigns)}>I sign</button>
-              )}
             </div>
             <OpsChoices bbl={r.h.bbl} h={r.h} compact />
           </div>

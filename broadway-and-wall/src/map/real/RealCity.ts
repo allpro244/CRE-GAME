@@ -34,7 +34,7 @@ import { person, personMat, lookOf, PERSON_GAIT } from "./people";
 import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
-import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
+import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
 export type { CityCtx, PlayerItem };
 
 type Ctx = CityCtx;
@@ -1189,6 +1189,56 @@ function roofTex(): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * THE OTHER ROOFINGS (owner 2026-12-08, "give the roofs their own textures").
+ * Same 16 m repeat and about the same mean as roofTex, so the vertex colour
+ * still sets the tone: only the surface changes.
+ *  - gravel: river-stone ballast or tar-and-gravel, a dense speckle of stones
+ *    of every shade, thinner in drifts where the wind has scoured it;
+ *  - tar: a built-up roof's flood coat, mottled, with the felt plies' faint
+ *    laps every metre and the odd crack;
+ *  - cap: a granulated cap sheet in metre-wide rolls, each a shade off the
+ *    next, a dark lap line at each roll's edge.
+ */
+function roofTexOf(kind: RoofKind): THREE.CanvasTexture {
+  if (kind === "membrane") return roofTex();
+  const { c, g } = makeCanvas(256, 256);
+  let s = kind === "gravel" ? 91 : kind === "tar" ? 173 : 239;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  if (kind === "gravel") {
+    g.fillStyle = "#dcdcdc"; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 26000; i++) {
+      const v = 150 + rnd() * 105 | 0, w = rnd() < 0.5 ? 1 : 2, warm = (rnd() - 0.5) * 18 | 0;
+      g.fillStyle = `rgb(${Math.min(255, v + warm)},${v},${Math.max(0, v - warm)})`; g.fillRect(rnd() * 256, rnd() * 256, w, w);
+    }
+    for (let i = 0; i < 9; i++) { g.fillStyle = "rgba(90,88,84,0.16)"; g.beginPath(); g.ellipse(rnd() * 256, rnd() * 256, 8 + rnd() * 22, 4 + rnd() * 10, rnd() * 3, 0, 7); g.fill(); }
+  } else if (kind === "tar") {
+    g.fillStyle = "#e4e4e4"; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 70; i++) {
+      const v = rnd() < 0.5 ? 0 : 255;
+      g.fillStyle = `rgba(${v},${v},${v},${0.05 + rnd() * 0.08})`;
+      g.beginPath(); g.ellipse(rnd() * 256, rnd() * 256, 6 + rnd() * 30, 4 + rnd() * 18, rnd() * 3, 0, 7); g.fill();
+    }
+    for (let y = 0; y < 256; y += 16) { g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(0, y, 256, 1); }
+    g.strokeStyle = "rgba(0,0,0,0.18)"; g.lineWidth = 0.8;
+    for (let i = 0; i < 14; i++) { let x = rnd() * 256, y = rnd() * 256; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 18; y += (rnd() - 0.5) * 18; g.lineTo(x, y); } g.stroke(); }
+    for (let i = 0; i < 3000; i++) { const v = 190 + rnd() * 60 | 0; g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.fillRect(rnd() * 256, rnd() * 256, 1, 1); }
+  } else {
+    for (let x = 0; x < 256; x += 16) {
+      const v = 226 + (rnd() - 0.5) * 22 | 0;
+      g.fillStyle = `rgb(${v},${v},${v - 2})`; g.fillRect(x, 0, 16, 256);
+      g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(x, 0, 1, 256);
+      g.fillStyle = "rgba(255,255,255,0.25)"; g.fillRect(x + 1, 0, 1, 256);
+    }
+    for (let i = 0; i < 12000; i++) { const v = 170 + rnd() * 85 | 0; g.fillStyle = `rgba(${v},${v},${v},0.4)`; g.fillRect(rnd() * 256, rnd() * 256, 1, 1); }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  t.repeat.set(0.25, 0.25);
+  return t;
+}
+/** A roof buffer: the membrane's "roof", or one of the other roofings' "roof:<kind>". */
+const isRoof = (name: string) => name === "roof" || name.startsWith("roof:");
+
 // AERIAL PERSPECTIVE. Air between the eye and a far building scatters sky
 // light into the view, so distance reads as a fade toward the haze colour —
 // the same #bdd1e6 the MapLibre sky fogs its ground to (style.ts skySpec), so
@@ -1833,6 +1883,17 @@ export class RealCityLayer {
   private trimMat = new THREE.MeshStandardMaterial({ color: 0xd8d0be, roughness: 0.75, vertexColors: true, envMapIntensity: 0.3 });
   private darkMat = new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.5, metalness: 0.4, vertexColors: true });
   private roofMat = new THREE.MeshStandardMaterial({ color: 0x6b6862, roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTex() });
+  private roofMats = new Map<string, THREE.MeshStandardMaterial>();
+  /** The material of a roof buffer: the other roofings share the membrane's colour (snow, season) and differ only in texture. */
+  private roofMatOf(name: string): THREE.MeshStandardMaterial {
+    if (name === "roof") return this.roofMat;
+    let m = this.roofMats.get(name);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color: this.roofMat.color.clone(), roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTexOf(name.slice(5) as RoofKind) });
+      this.roofMats.set(name, m);
+    }
+    return m;
+  }
   private leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true, envMapIntensity: 0.2 });
   private barkMat = new THREE.MeshStandardMaterial({ color: 0x4a3b2e, roughness: 1 });
   private pineMat = new THREE.MeshStandardMaterial({ color: 0x2e4a32, roughness: 1, flatShading: true, envMapIntensity: 0.08 });
@@ -5013,10 +5074,14 @@ export class RealCityLayer {
     } else {
       let tris: number[][] = [];
       try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { tris = []; }
+      // the deck in its own roofing's texture (the membrane's is "roof")
+      const kind = roofKind(famKey, cls, false, seedK), dn = kind === "membrane" ? "roof" : "roof:" + kind;
+      const RD = this.buf(dn), d0 = RD.count;
       for (const t of tris) {
         const p = t.map((i) => [ring[i][0], ring[i][1], z1]);
-        R.tri(p[0], p[1], p[2], [0, 0, 1], rc);
+        RD.tri(p[0], p[1], p[2], [0, 0, 1], rc);
       }
+      if (dn !== "roof") this.note(bbl, dn, d0);
     }
     this.note(bbl, "roof", r0);
 
@@ -6165,7 +6230,7 @@ export class RealCityLayer {
       if (!b.count) continue;
       await this.breathe();
       const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-        : name === "roof" ? this.roofMat : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
       const old = this.meshes.get(name);
       if (old) { this.scene.remove(old); old.geometry.dispose(); }
       const geo = await paceSteps(b.geometrySteps(), () => this.breathe());
@@ -8874,11 +8939,11 @@ export class RealCityLayer {
     const tint = this.tints.get(bbl);
     for (const r of d.ranges) {
       if (!r.mesh || !r.base || r.buf === "contact") continue;
-      if (roofsOnly && r.buf !== "roof") continue;
+      if (roofsOnly && !isRoof(r.buf)) continue;
       const col = r.mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
       const arr = col.array as Float32Array;
       const base = r.base;
-      const roof = r.buf === "roof";
+      const roof = isRoof(r.buf);
       if (this.lens && roof) {
         // the lens lives on the roofs, in the same ramp as the ground
         const c = lv === undefined ? new THREE.Color(0.8, 0.79, 0.76) : this.rampAt(lv);
@@ -9124,7 +9189,7 @@ export class RealCityLayer {
       for (const [name, b] of this.bufs) {
         if (!b.count) continue;
         const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-          : name === "roof" ? this.roofMat : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+          : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
         const mesh = new THREE.Mesh(b.geometry(), mat);
         mesh.castShadow = mesh.receiveShadow = name !== "contact";
         if (name === "contact") mesh.renderOrder = 2;
@@ -9288,7 +9353,7 @@ export class RealCityLayer {
   private wearOf(bbl: string, buf: string): number[] {
     const tint = this.tints.get(bbl);
     let k = tint ? [tint[0], tint[1], tint[2]] : [1, 1, 1];
-    if (buf === "roof" || buf === "contact") return k;
+    if (isRoof(buf) || buf === "contact") return k;
     const cn = this.cond.get(bbl);
     if (cn !== undefined) {
       const worn = 1 - smooth(0.28, 0.62, cn), fresh = smooth(0.74, 0.94, cn);
@@ -9645,7 +9710,7 @@ export class RealCityLayer {
     for (const [name, b] of this.bufs) {
       if (!b.count) continue;
       const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-        : name === "roof" ? this.roofMat : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
       const mesh = new THREE.Mesh(b.geometry(), mat);
       mesh.castShadow = mesh.receiveShadow = name !== "contact";
       if (name === "contact") mesh.renderOrder = 2;
@@ -10075,6 +10140,7 @@ export class RealCityLayer {
     // snow lies on the flat roofs: tar and gravel is dark (albedo ~0.2) and
     // settled snow ~0.75, a touch blue; a thin cover lets the roof show through
     this.roofMat.color.setRGB(0.21 + this.snow * 0.5, 0.205 + this.snow * 0.53, 0.20 + this.snow * 0.58);
+    for (const m of this.roofMats.values()) m.color.copy(this.roofMat.color);
     for (const b of [...this.owned, ...this.selected]) this.refreshDeed(b);
     if (this.renderer) this.renderer.toneMappingExposure = this.toy ? 0.9 : 0.82;
     // the haze: sky blue, greyer under overcast (the diorama's is a paler pastel)

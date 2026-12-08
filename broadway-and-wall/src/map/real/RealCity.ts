@@ -145,6 +145,8 @@ interface Family {
   brow?: [number, number];
   /** pop-out window frames (FamilySpec.pop), the stagger the windows are painted with, and the frame's colour */
   pop?: [number, number]; jit: number; frameCol: string;
+  /** a white slab-edge band at every floor line (BuildingDesign.depth "bands") */
+  bands?: boolean;
 }
 
 /** Ground storeys that bring their own foot: shopfronts (their stallrisers), lobbies, arcades, a rusticated base. */
@@ -182,7 +184,7 @@ const PHARMACY = T([0.90, 0.90, 0.87], [0.10, 0.52, 0.34]), DINER = T([0.42, 0.1
 const HARDWARE = T([0.78, 0.44, 0.12], [0.16, 0.16, 0.16]), BAKERY = T([0.86, 0.76, 0.48], [0.38, 0.22, 0.12]);
 const SHOP_TRADES_UPTOWN = [BANK, BANK, APPAREL, APPAREL, CAFE, PHARMACY, DINER];
 const SHOP_TRADES_STREET = [CAFE, GROCER, GROCER, PHARMACY, DINER, HARDWARE, BAKERY, APPAREL];
-const FAR_PROPS_LOW = [...FAR_PROPS, "hedge", "fence", "railing", "bench", "parkhedge", "awning", "shopsign", "boards", "stoop", "dock", "hydrant", "bin", "shelter", "sigpost", "door", "marquee", "entcanopy", "dish", "solar", "pile", "bulk", "hvac", "tank", "skyl", "lift", "plantroom", "hatch", "exfan", "vent", "chimney", "split", "bush", "shoppier", "shopcorn", "juliet", "balcrail", "grate", "planter", "patio", "shed", "dumpster", "trailer", "pallets", "plpost", "plhead", "bedsoil", "stall", "stallstripe", "playset", "kiosk", "cannon", "obelisk", "tennis", "gatepier", "parkrail", "parterre"];
+const FAR_PROPS_LOW = [...FAR_PROPS, "hedge", "fence", "railing", "bench", "parkhedge", "awning", "shopsign", "boards", "stoop", "dock", "hydrant", "bin", "shelter", "sigpost", "door", "marquee", "entcanopy", "dish", "solar", "pile", "bulk", "hvac", "tank", "skyl", "lift", "plantroom", "hatch", "exfan", "vent", "chimney", "split", "bush", "shoppier", "shopcorn", "juliet", "balcrail", "balcsteel", "grate", "planter", "patio", "shed", "dumpster", "trailer", "pallets", "plpost", "plhead", "bedsoil", "stall", "stallstripe", "playset", "kiosk", "cannon", "obelisk", "tennis", "gatepier", "parkrail", "parterre"];
 
 function makeCanvas(w: number, h: number) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -1422,7 +1424,24 @@ export const crownFits = (crown: string | undefined, floors: number) => {
   return !!c && floors >= c.minFloors;
 };
 
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"] };
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"] };
+
+/**
+ * A family as the player's chosen depth draws it (BuildingDesign.depth): the
+ * same wall and windows, its relief replaced. The grid's piers and bands are
+ * cut from the wall's own solid strips, so they are brick on brick and stone
+ * on stone.
+ */
+function withDepth(f: Family, depth: NonNullable<BuildingDesign["depth"]>): Family {
+  const bare: Family = { ...f, pier: undefined, belt: undefined, brow: undefined, pop: undefined, bands: false };
+  if (depth === "bands") return { ...bare, bands: true };
+  if (depth === "frames") return f.glass ? bare : { ...bare, pop: [1, 0.3] };
+  if (depth === "grid") {
+    const hw = Math.max(0.04, Math.min(f.win.x0, 1 - f.win.x1) - 0.01);
+    return { ...bare, pier: [hw, 0.35], belt: [-f.win.y0 + 0.02, 1 - f.win.y1 - 0.02, 0.35] };
+  }
+  return depth === "flat" ? bare : f;
+}
 
 const swatchCache: Record<string, string> = {};
 let swatchFams: Record<string, Family> | null = null;
@@ -3981,7 +4000,7 @@ export class RealCityLayer {
    *    principal floors on some.
    * The walk-ups keep their fire escapes.
    */
-  private balconies(ring: P2[], famKey: string, style: ArchStyle, year: number, lo: number, vOff: number, zw: number, seedK: number, bbl: string) {
+  private balconies(ring: P2[], famKey: string, style: ArchStyle, year: number, lo: number, vOff: number, zw: number, seedK: number, bbl: string, force = false) {
     const f = this.families[famKey];
     if (!f) return;
     const fh = f.floorH, wc = (f.win.x0 + f.win.x1) / 2;
@@ -4004,6 +4023,14 @@ export class RealCityLayer {
       }
     };
     const base = baseOf(famKey);
+    if (force) {
+      // the player's: on a brick or stone front, black steel balconies on
+      // every other bay (the 2010s infill block); on a panel or glass front,
+      // glass on every bay
+      if (f.masonry) lay("balcsteel", (k) => k % 2 === 1, levels);
+      else lay("balcglass", () => true, levels);
+      return;
+    }
     if (GLASSY.has(famKey)) {
       if (year >= 1990 && zw >= 30 && roll < 0.55) lay("balcglass", (k) => k % 3 === 1, levels);
       return;
@@ -4142,9 +4169,9 @@ export class RealCityLayer {
    * wall, a storey up, two or three floors tall, 0.9 m proud, clad in a
    * second material — the move every 2010s apartment block makes.
    */
-  private popOuts(ring: P2[], fam: string, k: number, zTop: number, bbl: string) {
+  private popOuts(ring: P2[], fam: string, k: number, zTop: number, bbl: string, force = false) {
     const h = (n: number) => hash01(k ^ n, this.seed);
-    if (h(0x9091) > 0.65) return;
+    if (!force && h(0x9091) > 0.65) return;
     const edges = this.streetEdges(ring, 12);
     if (!edges.length) return;
     const e = edges.reduce((x, y) => (y.L > x.L ? y : x));
@@ -4158,13 +4185,14 @@ export class RealCityLayer {
     const W = this.buf("w:" + alt), R = this.buf("roof"), T = this.buf("trim");
     const w0 = W.count, r0 = R.count, t0 = T.count;
     const nx = e.uy, ny = -e.ux, D = 0.9, q = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    const nBox = e.L > 30 && h(0x9093) < 0.6 ? 2 : 1;
+    // the player's bays run the front at a rhythm, a storey up to a storey short of the top
+    const nBox = force ? Math.max(1, Math.min(5, Math.floor(e.L / 11))) : e.L > 30 && h(0x9093) < 0.6 ? 2 : 1;
     const g = this.groundIndex();
     for (let b = 0; b < nBox; b++) {
       const wd = Math.min(7, Math.max(3.5, e.L * 0.18));
-      const tc = e.L * (nBox === 1 ? 0.3 + 0.4 * h(0x9094) : b === 0 ? 0.25 : 0.72);
-      const floors = 2 + Math.floor(h(0x9095 + b) * 2);
-      const za = fh * (1 + Math.floor(h(0x9097 + b) * 2)), zb = Math.min(zTop - 0.3, za + floors * fh);
+      const tc = force ? e.L * (b + 0.5) / nBox : e.L * (nBox === 1 ? 0.3 + 0.4 * h(0x9094) : b === 0 ? 0.25 : 0.72);
+      const floors = force ? Math.max(2, Math.floor(zTop / fh) - 2) : 2 + Math.floor(h(0x9095 + b) * 2);
+      const za = force ? fh : fh * (1 + Math.floor(h(0x9097 + b) * 2)), zb = Math.min(zTop - (force ? fh * 0.6 : 0.3), za + floors * fh);
       if (zb - za < fh * 1.5 || tc - wd / 2 < 0.5 || tc + wd / 2 > e.L - 0.5) continue;
       const P = (t: number, o: number): P2 => [e.a[0] + e.ux * t + nx * o, e.a[1] + e.uy * t + ny * o];
       const A = P(tc - wd / 2, 0), B = P(tc - wd / 2, D), C = P(tc + wd / 2, D), Dd = P(tc + wd / 2, 0);
@@ -4718,11 +4746,13 @@ export class RealCityLayer {
     })();
         const walls = (fk0: string, za: number, zb: number, vOff: number, tn: number[], rr: P2[] = ring) => {
       const fk = fk0.includes("#") || fk0.includes("@") ? fk0 : fk0 === famKey && ov?.variant ? ov.variant : this.variantOf(fk0, seedK);
-      const f = this.families[fk];
+      const own = fk0 === famKey || fk0.split("#")[0].split("@")[0] === famKey;
+      // the player's chosen depth replaces the period's relief on the building's own walls
+      const f = own && ov?.depth ? withDepth(this.families[fk], ov.depth) : this.families[fk];
       const wallName = "w:" + fk;
       const W = this.buf(wallName);
       // the derived top wears the building's own paint
-      W.painted(fk0 === famKey || fk0.split("#")[0].split("@")[0] === famKey ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr));
+      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr));
     };
     // THE BODY AND ITS TOP (topSpec). From lo to the wall head, ending in an
     // attic storey on a masonry front of four floors or more, or a louvred
@@ -4840,6 +4870,17 @@ export class RealCityLayer {
           const sill = vOff + (Math.floor(v0) + 1 - f.win.y1) * f.floorH - za - 0.06;
           const h = Math.min(f.masonry ? 0.8 : 0.45, sill);
           if (h > 0.2) relief.push({ a, u, n: [n[0], n[1]], t0: -out, t1: L + out, z: za, h, out, col: baseCol });
+        }
+        // FLOOR BANDS (BuildingDesign.depth): the slab edge run out past the
+        // wall as a white ledge at every floor, the 2010s apartment block's
+        // stripes. Drawn with the sills, in the trim.
+        if (f.bands && L >= 1.5) {
+          const u: P2 = [dx / L, dy / L];
+          for (let m = Math.ceil(v0); vOff + m * f.floorH < zb - 0.5; m++) {
+            const z = vOff + m * f.floorH - 0.18;
+            if (z < za + 0.5) continue;
+            relief.push({ a, u, n: [n[0], n[1]], t0: -0.22, t1: L + 0.22, z, h: 0.36, out: 0.22 });
+          }
         }
         // THE SUNSHADE. A streamline eyebrow or a 1950s brise-soleil: a thin
         // ledge just over each storey's windows, the run's whole length,
@@ -5137,7 +5178,10 @@ export class RealCityLayer {
       }
       this.note(bbl, "relief", r0);
     }
-    if (cls === "multifamily" && z0 < 0.5 && plant && bbl && !(WALKUP.has(famKey) && z1 < 34)) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl);
+    // the player's depth takes the place of the period's balconies: theirs on every bay, or none
+    if (ov?.depth) { if (ov.depth === "balconies" && z0 < 0.5 && plant && bbl) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl, true); }
+    else if (cls === "multifamily" && z0 < 0.5 && plant && bbl && !(WALKUP.has(famKey) && z1 < 34)) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl);
+    if (ov?.depth === "bays" && z0 < 0.5 && plant && bbl && zw > 7) this.popOuts(ring, famKey, seedK, zw, bbl, true);
     if (fam.masonry) {
       if (crown && zw - z0 > 4 && !pitched) {
         if (corn === 1 || mans) {
@@ -6677,11 +6721,28 @@ export class RealCityLayer {
         parts.push([box(2.5, 0.01, 0.85, 0, -1.37, 0.14), [0.2, 0.2, 0.21]]);
         return { g: mergeColored(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.2, vertexColors: true }) };
       }
+      case "balcsteel": {
+        // a black steel balcony hung on a brick or stone front (the 2010s
+        // infill block): a thin plate deck on brackets, a flat-bar rail and
+        // close pickets, all one dark finish
+        const D = [0.05, 0.05, 0.055];
+        const parts: [THREE.BufferGeometry, number[]][] = [[box(2.4, 1.2, 0.1, 0, -0.6, -0.1), D], [box(2.4, 0.04, 0.16, 0, -1.2, -0.16), D],
+          [box(2.4, 0.06, 0.04, 0, -1.18, 1.0), D], [box(0.06, 1.18, 0.04, -1.18, -0.6, 1.0), D], [box(0.06, 1.18, 0.04, 1.18, -0.6, 1.0), D],
+          [box(0.08, 0.5, 0.08, -1.0, -0.25, -0.3), D], [box(0.08, 0.5, 0.08, 1.0, -0.25, -0.3), D]];
+        // real pickets, front and cheeks, so the wall shows between them (a
+        // solid screen read as a grey tub)
+        for (let x = -1.0; x <= 1.01; x += 0.2) parts.push([box(0.025, 0.025, 1.0, x, -1.18, 0), D]);
+        for (const y of [-0.3, -0.6, -0.9]) parts.push([box(0.025, 0.025, 1.0, -1.18, y, 0), D], [box(0.025, 0.025, 1.0, 1.18, y, 0), D]);
+        return { g: mergeColored(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.15, vertexColors: true, envMapIntensity: 0.4 }) };
+      }
       case "balcglass": {
-        const C = [0.6, 0.6, 0.6], G = [0.3, 0.4, 0.44], M = [0.5, 0.52, 0.54];
+        // a white slab edge and pale laminated glass: the opaque blue-grey
+        // pane read from above as a blue tray stuck to the wall (owner,
+        // 2026-12-08, "those balconies look terrible")
+        const C = [0.8, 0.79, 0.76], G = [0.74, 0.8, 0.82], M = [0.62, 0.64, 0.66];
         return { g: mergeColored([[box(2.6, 1.4, 0.18, 0, -0.7, -0.18), C], [box(2.6, 0.03, 1.0, 0, -1.37, 0), G],
           [box(0.03, 1.36, 1.0, -1.28, -0.68, 0), G], [box(0.03, 1.36, 1.0, 1.28, -0.68, 0), G], [box(2.62, 0.06, 0.05, 0, -1.37, 1.0), M]]),
-          mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.35, vertexColors: true, envMapIntensity: 1.0 }) };
+          mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.1, vertexColors: true, envMapIntensity: 0.8 }) };
       }
       case "balcstone": {
         // a stone balcony: a moulded slab, a plinth, turned balusters, a rail
@@ -9525,7 +9586,7 @@ export class RealCityLayer {
     // a design counts as the player's only where they chose something: an
     // untouched design is the street's choice, paint scheme and style shape
     // included, exactly as an undesigned building
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base) ? { variant, trim: d.trim, roof: d.roof, base: d.base } : undefined;
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];

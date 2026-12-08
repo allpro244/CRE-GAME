@@ -991,11 +991,11 @@ export interface BuildingDesign {
   /**
    * THE FRONT'S DEPTH: what stands out of the wall. Floor bands (slab edges
    * run out as white ledges), window frames (a box round every window),
-   * stacked balconies, a deep grid (piers and spandrels as an egg-crate), or
+   * stacked balconies, loggias (balconies set into the wall), a deep grid (piers and spandrels as an egg-crate), or
    * pop-out bays (glass and metal boxes up the street front); "flat" strips
    * the period's own relief. Absent = what the facade's period does.
    */
-  depth?: "flat" | "bands" | "frames" | "balconies" | "grid" | "bays";
+  depth?: "flat" | "bands" | "frames" | "balconies" | "grid" | "bays" | "loggias";
   /**
    * A SECOND MATERIAL on the front: whole bays clad in another facade (a
    * family key, e.g. "glass", "stackbrick"), standing a little proud of the

@@ -38,6 +38,7 @@ export const DEPTHS: { key: NonNullable<BuildingDesign["depth"]>; name: string; 
   { key: "bands", name: "Floor bands", blurb: "The slab edge runs out as a white ledge at every floor", minFloors: 2 },
   { key: "frames", name: "Window frames", blurb: "A box frame standing out round every window", minFloors: 1 },
   { key: "balconies", name: "Balconies", blurb: "A balcony on every bay of every upper floor", minFloors: 2 },
+  { key: "loggias", name: "Loggias", blurb: "Balconies set into the wall: open-air rooms behind a parapet, on alternate bays", minFloors: 3 },
   { key: "grid", name: "Deep grid", blurb: "Piers and spandrels stand out of the wall as an egg-crate", minFloors: 2 },
   { key: "bays", name: "Pop-out bays", blurb: "Glass and metal boxes stand out of the street front, a floor up to a floor short of the top", minFloors: 4 },
 ];

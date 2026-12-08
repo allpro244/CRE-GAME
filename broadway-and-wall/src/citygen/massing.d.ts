@@ -22,6 +22,7 @@ declare module "@/citygen/massing.mjs" {
     /** An explicit shortlist, tried in hash order, instead of the era-and-lot pool. */
     families?: string[] | null;
   }
+  export function tierStands(t: MassingTier, klass: string): boolean;
   export function massingStack(o: MassingIn): { name: string; tiers: MassingTier[] } | null;
   /** The families whose recipes cut the plan up rather than stepping one plate. */
   export const PLAN: Set<string>;

@@ -8,10 +8,13 @@ the code. Lot sizes are in square feet as NYC states them; 1,000 sf ≈ 93 m².
 
 Rules that hold for every form:
 - A form refuses a lot it does not fit, and the desk offers only the forms that fit the lot.
+- Every storey of a form stands on the scheme's footprint (the coverage the pro forma prices), so no form keeps more floor area than the plain block.
+  The coverage limit holds at grade too. The city's own retail base and podium run out toward the lot line; a player's stand on the footprint with the floors above set back (`forms.mjs` `onFootprint`).
+  A plate that slides or turns off the footprint is slid back or drawn smaller (`heldIn`). `pnpm build-studio` checks every form on 50 lots.
 - No tier above six storeys may be thinner than 1:8, or narrower than a lettable plate (15 m office, 12 m other).
   This is already enforced in `massing.mjs` `done()`, and it is what stopped the pencil towers.
 - A form changes the economics, through measured, sourced effects only:
-  - floor area retained (measured on real footprints at 60 m: quarter 0.46, cruciform 0.61, tower on a base 0.64, courtyard 0.69, light court 0.68, wedding cake 0.76, dumbbell 0.77, end towers 0.81, step 0.91, terrace 0.95, podium 1.02);
+  - floor area retained (measured on real footprints at 60 m: quarter 0.46, cruciform 0.61, tower on a base 0.64, courtyard 0.69, light court 0.68, wedding cake 0.76, dumbbell 0.77, end towers 0.81, step 0.91, terrace 0.95; the podium measured 1.02 while its base was drawn to the lot line, and keeps about 0.8 to 0.95 on the footprint);
   - net/gross efficiency (core and court losses);
   - skin cost (more façade per sf);
   - rent (light, views, prestige of a top floor);
@@ -62,7 +65,7 @@ Rules that hold for every form:
 | Mat building | 20,000 sf+ | 1–4 | a market hall, a campus |
 
 ### Cut (they looked silly or cannot work here)
-- **Twist:** pokes past the lot line on every plate measured.
+- **Twist:** pokes past the lot line on every plate measured. (It is offered again since 2026-12-08, with each turned plate drawn small enough to stand on the footprint, and refused where that plate is too small to build.)
 - **Chamfered/pencil supertall:** needs 40,000 sf and 50+ floors. Landmark-only, if ever.
 - **Shifted stack:** needs 25 m+ plates.
 

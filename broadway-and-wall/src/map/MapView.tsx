@@ -1566,12 +1566,22 @@ export default function MapView() {
     // ...and the condition index every price reader in the engine uses: the
     // holding's own where it is yours, the age-derived reading elsewhere.
     const cond = new Map<string, number>();
+    // ...and the floors above them: the let share of the building's own use,
+    // so an emptying building shows bare floors behind its glass
+    const occ = new Map<string, number>();
     for (const bbl of layer.rangesByBBL.keys()) {
       const h = game.holdings[bbl];
       const rec = resolveRec(parcels, game, bbl);
       if (!rec || rec.class === "land" || !rec.bldgArea) continue;
       cond.set(bbl, condIdxOf(rec, game.month, h?.condition, h));
       const retailSf = useSf(rec, "retail");
+      {
+        const upperSf = rec.bldgArea - retailSf;
+        if (upperSf > 300 && rec.class !== "retail") {
+          if (h) occ.set(bbl, Math.max(0, Math.min(1, h.tenants.reduce((n, t) => n + ((t.use ?? rec.class) === "retail" ? 0 : t.sf), 0) / upperSf)));
+          else occ.set(bbl, useOccupancy(rec, game.econ, rec.class as Parameters<typeof useOccupancy>[2]));
+        }
+      }
       if (retailSf > 300) {
         if (h) {
           const let_ = h.tenants.reduce((n, t) => n + ((t.use ?? rec.class) === "retail" ? t.sf : 0), 0);
@@ -1603,6 +1613,7 @@ export default function MapView() {
       }
     }
     layer.setRetail(ret);
+    layer.setOccupancy(occ);
     layer.setCondition(cond);
     // the courthouse on the door: auction lots, noticed foreclosures, and
     // owned balloons inside eighteen months — cycle risk on the skyline.

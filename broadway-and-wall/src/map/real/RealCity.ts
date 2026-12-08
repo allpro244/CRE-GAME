@@ -543,6 +543,8 @@ const REVEAL_FRAG = `
     // seen from the street by day a room is much darker than the wall
     // round it: the light inside is a fraction of the sky's
     room *= mix(0.62, 0.32, clamp(dm / RD, 0.0, 1.0)) * (0.8 + 0.4 * wh2);
+    // an empty floor: bare concrete, nothing on and nobody in
+    room = mix(room, vec3(0.2, 0.2, 0.21) * mix(0.5, 0.2, clamp(dm / RD, 0.0, 1.0)), emptyK);
     float inK = winM * step(0.001, uReveal) * (1.0 - winShade) * (1.0 - jamb) * (1.0 - farK) * 0.8;
     diffuseColor.rgb = mix(diffuseColor.rgb, room, inK);
   }
@@ -565,6 +567,16 @@ float tW = clamp((fC.y - (1.0 - uWin.w)) / max(uWin.w - uWin.z, 0.01), 0.0, 1.0)
 float xW = clamp((fC.x - uWin.x) / max(uWin.y - uWin.x, 0.01), 0.0, 1.0);
 float blindK = step(wh1, 0.3) * step(1.0 - tW, 0.2 + 0.7 * wh2);
 float curtK = step(0.3, wh1) * step(wh1, 0.46) * (step(xW, 0.24 + 0.12 * wh2) + step(0.76 - 0.12 * wh2, xW));
+// AN EMPTY FLOOR LOOKS EMPTY. The building's own vacant share (setOccupancy,
+// read from the game and never written) empties whole floors above the
+// shops, in an order fixed per building, so as space lets or empties the
+// same floors fill or clear: no blinds, no curtains, a bare unlit slab
+// behind the glass. Which floors is a drawing rule; how many is the game's.
+float occCode = floor(vOcc + 0.5);
+float vacShare = mod(occCode, 16.0) / 15.0;
+float floorOrder = fract(sin((cellC.y + floor(occCode / 16.0) * 7.13) * 91.3458) * 47453.5453);
+float emptyK = step(floorOrder, vacShare - 0.001) * step(0.5, cellC.y);
+blindK *= 1.0 - emptyK; curtK *= 1.0 - emptyK;
 // a curtain wall is one tinted, mirrored sheet: in daylight the blinds and
 // rooms behind it do not show, so its panes do not vary (uGlassy)
 blindK *= 1.0 - uGlassy; curtK *= 1.0 - uGlassy;
@@ -574,6 +586,7 @@ vec3 curtCol = mix(vec3(0.62, 0.5, 0.42), vec3(0.5, 0.52, 0.5), wh2);
 vec3 paneCol = diffuseColor.rgb * (1.0 + (wh2 - 0.5) * mix(0.36, 0.03, uGlassy));
 paneCol = mix(paneCol, blindCol * 0.42, blindK);
 paneCol = mix(paneCol, curtCol * 0.4, curtK * (1.0 - blindK));
+paneCol = mix(paneCol, paneCol * 0.42, emptyK * (1.0 - uGlassy));
 diffuseColor.rgb = mix(diffuseColor.rgb, paneCol, winM * (1.0 - farK * 0.7));
 roughnessFactor = mix(roughnessFactor, mix(clamp(roughnessFactor + (wh2 - 0.5) * max(mix(0.14, 0.01, uGlassy), uGlassP.z * 2.0), 0.02, 1.0), 0.85, winShade), winM);
 `;
@@ -911,10 +924,10 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     sh.uniforms.uReveal = { value: revealDepth(spec) };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float aoh;\nattribute vec4 paint;\nattribute vec3 trimc;\nattribute vec3 accent;\nvarying float vLit;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = aoh;\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
-      .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;");
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = mod(aoh, 1000.0);\nvOcc = floor(aoh / 1000.0);\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
+      .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;\nvarying float vOcc;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS)
+      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vOcc;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS)
       // the street darkens the foot of every wall: bounce light from the sky
       // is blocked by the pavement and the buildings across the way. How far
       // up it climbs is the street's own: a few metres on an open avenue,
@@ -937,7 +950,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
         // past ~320 m (where it would shimmer). ~2.5 degrees at most.
         "normal = normalize(normal + vec3(wh1 - 0.5, wh2 - 0.5, fract(wh1 * 7.31) - 0.5) * (uGlassP.x > 0.0 ? uGlassP.y : 0.09) * uGlassy * winM * (1.0 - farK));");
   };
-  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2";
+  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
     win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle,
     // a window in a wall, not a wall of glass: what can carry a sill
@@ -5606,7 +5619,9 @@ export class RealCityLayer {
       // THE GPU KEEPS ITS OWN COPY. Position and colour are rewritten
       // after the build (a demolition flattens, a tint repaints); nothing reads the rest again, so their arrays are let
       // go once uploaded instead of sitting in the heap for the whole session.
+      // (the walls keep `aoh` too: it carries each building's vacancy, which moves; paintOcc)
       for (const k of ["normal", "uv", "aoh", "paint", "trimc", "accent"]) {
+        if (k === "aoh" && name.startsWith("w:")) continue;
         (geo.getAttribute(k) as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) {
           this.array = new Float32Array(0);
         });
@@ -8103,6 +8118,7 @@ export class RealCityLayer {
 
   /** roofsOnly: a lens change, which colours the roofs and nothing else, leaves the walls' buffers alone. */
   private paintDeed(bbl: string, d: Deed, roofsOnly = false) {
+    if (!roofsOnly) this.paintOcc(bbl, d);
     const own = this.owned.has(bbl), sel = this.selected.has(bbl), hov = this.hover === bbl;
     const lv = this.lens?.get(bbl);
     const tint = this.tints.get(bbl);
@@ -9292,6 +9308,36 @@ export class RealCityLayer {
     return touched;
   }
   private cond = new Map<string, number>();
+  /**
+   * Let share of each building's space above the shops (read only). The
+   * walls carry it as a code beside their street-shade height (the `aoh`
+   * attribute: height + 1000 x code), where code is the vacant share in
+   * fifteenths plus 16 x a number of the building's own, so two buildings
+   * equally empty do not clear the same floors. The facade shader empties
+   * that share of the floors (WINDOW_VARIATION).
+   */
+  setOccupancy(o: Map<string, number>) {
+    if (this.defer("setOccupancy", () => this.setOccupancy(o))) return;
+    const tier = (v: number) => Math.round((1 - Math.max(0, Math.min(1, v))) * 15);
+    const touched = RealCityLayer.settle(this.occ, o, (a, b) => tier(a) !== tier(b));
+    this.repaint(touched);
+    if (touched.length) this.map?.triggerRepaint();
+  }
+  private occ = new Map<string, number>();
+  private paintOcc(bbl: string, d: Deed) {
+    const v = this.occ.get(bbl);
+    const code = (v === undefined ? 0 : Math.round((1 - Math.max(0, Math.min(1, v))) * 15)) + 16 * (keyOf(bbl) % 16);
+    for (const r of d.ranges) {
+      if (!r.mesh || !r.buf.startsWith("w:") || !r.count) continue;
+      const at = r.mesh.geometry.getAttribute("aoh") as THREE.BufferAttribute | undefined;
+      if (!at) continue;
+      const arr = at.array as Float32Array;
+      // a mesh whose arrays were let go after upload cannot be rewritten
+      if (arr.length < r.start + r.count || Math.floor(arr[r.start] / 1000) === code) continue;
+      for (let i = r.start; i < r.start + r.count; i++) arr[i] = (arr[i] % 1000) + 1000 * code;
+      at.addUpdateRange(r.start, r.count); at.needsUpdate = true;
+    }
+  }
   /** Let share of each building's shopfronts (read only): a dead frontage is papered over and dark. */
   setRetail(r: Map<string, number>) {
     if (this.defer("setRetail", () => this.setRetail(r))) return;

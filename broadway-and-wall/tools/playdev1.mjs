@@ -238,15 +238,6 @@ function build() {
 
 // ---------------------------------------------------------------- leasing
 function lease() {
-  if (!g.leasingPlan) {
-    g = structuredClone(g);
-    for (const u of ["office", "retail", "industrial"]) E.patchPlanRow(g, u, { targetNePct: 0.95, patienceM: 12 });
-    J("POSTED leasing sheet: 95% NE, 12 months' patience");
-  }
-  if (g.lois.some((l) => E.loiNeedsPrincipal(g, l))) {
-    const r = E.clearTrayAgainstPlan(g, parcels);
-    g = r.s; bump("decisions"); bump("trayPasses"); bump("lettersSigned", r.signed); bump("lettersCountered", r.countered);
-  }
   let guard = 0;
   while (guard++ < 60) {
     const mine = g.lois.filter((l) => E.loiNeedsPrincipal(g, l) && !l._seen);

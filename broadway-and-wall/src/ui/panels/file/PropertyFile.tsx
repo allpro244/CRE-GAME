@@ -53,7 +53,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, type PropTab } from "@/ui/panels/shared";
-import { readFile, samePick, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
+import { readFile, samePick, outlookLine, outlookWhy, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
@@ -751,6 +751,8 @@ function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][n
         ["Rent it would add", `${usd(Math.max(0, v.vacant - v.dead) * v.ask)} a year at the ask`, { title: "The empty feet a tenant can take × the asking rent. Before free rent and fit-out." }],
         ["Tours, last 12 months", `${f.tours12}`, { warn: f.tours12 === 0, title: "Tours of this building, all uses." }],
         ["Firms looking in town", `${v.looking.firms} · ${sf(Math.round(v.looking.sf))} between them`, { warn: v.looking.firms === 0 }],
+        v.outlook && ["Who could take it", outlookLine(v.outlook, v.use).split(" · ").slice(1).join(" · "), { warn: v.outlook.would < 1, title: "Firms whose need this space can hold, and how many would rather sign here, at the least your book takes, than sign nothing." }],
+        v.outlook && v.outlook.would < 1 && outlookWhy(v.outlook) && ["Why so few tour", outlookWhy(v.outlook), { warn: true }],
         f.h.leasingHold && ["Leasing", "on hold", { warn: true }],
       ]} />
       {v.blocks.length > 0 && (

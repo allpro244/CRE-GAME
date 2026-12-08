@@ -535,3 +535,14 @@ frames 14%; new brick and stone homes get balconies or a deep grid; brick homes 
 balconies; offices in stone get the grid, panel offices ledges. Older stock stays flat.
 A player design's own `depth` always wins; a player-designed building with no choice
 stays as it was. Shares are by eye from 2005–2020 New York infill: looks only, no money.
+
+**Two-material fronts (2026-12-08).** `BuildingDesign.second = { facade, at }`: whole bays
+clad in another facade family, drawn into that family's wall buffer with the main front's
+bay and floor grid, so the windows keep one rhythm. `corners` (end bays of every run; a
+run of one or two bays turns whole), `middle` (a centre third on fronts of 5+ bays),
+`stripes` (alternate inner bays) stand 0.22 m proud with cheeks, a cap and a soffit, and
+meet round a corner where both fronts turn; `top` clads the top storey or two flush.
+Belts, piers, frames and sills keep to the main bays; floor bands step out over a proud
+section. The street gives 30% of its 2005+ homes, hotels and offices in the new-century
+families a second material (`streetSecond`, SECOND_OF by family; looks only). Design
+row "Second material" in LookPicker: where, then in what.

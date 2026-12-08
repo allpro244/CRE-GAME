@@ -80,7 +80,9 @@ real browser start.
   delegate into `broadway-and-wall/`.
 - Cloud Agent bootstrap from repo root: `pnpm install` then `pnpm engine`
   (rebuilds `broadway-and-wall/test/.engine.mjs`). Dev server:
-  `pnpm dev --host 0.0.0.0 --port 5173`. Smoke: `pnpm check`.
+  `pnpm dev --host 0.0.0.0 --port 5173`. `pnpm check` is the full 1-2 h
+  suite (nightly), not a smoke test; after a money change run `pnpm conserve`
+  (~7 min; `pnpm conserve:full` is the 50-year run).
 
 If your checkout does not contain `broadway-and-wall/`, you are on the wrong
 ref. Stop and check out `main` before making changes.

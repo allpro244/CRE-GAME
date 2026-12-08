@@ -27,7 +27,7 @@ import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/eng
 import { leaseComps } from "./comps";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf } from "@/engine/proforma";
+import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
 import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
 import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
@@ -111,13 +111,14 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
   const { rec, use } = d;
   const cap = maxCoverageFor(use);
   // the envelope: the tallest this use stands at each footprint it may cover
-  const env: { c: number; f: number }[] = [];
-  for (let c = cap; c >= MIN_COVERAGE - 1e-9; c -= 0.01) env.push({ c: +c.toFixed(2), f: maxFloorsFor(rec, Math.max(MIN_COVERAGE, c), use) });
+  const env = zoningEnvelope(rec, use);
   // the outline is the union of every building the zoning allows, all centred on the lot:
   // at a given half-width, as tall as the tallest allowed scheme at least that wide
   for (let i = 1; i < env.length; i++) env[i].f = Math.max(env[i].f, env[i - 1].f);
   const topF = Math.max(d.top, d.floors, ...env.map((e) => e.f), 4);
-  const per = (G - 30) / topF;              // pixels a storey
+  // headroom over the tallest scheme for its size label and the roof handle,
+  // so neither is cut off at the top of the drawing (BUILD_DESK_PLAN 0.3)
+  const per = (G - 52) / topF;              // pixels a storey
   const y = (f: number) => G - f * per;
   const xw = (c: number) => HALF * c;      // half-width at a coverage
   const xs = (c: number) => (c <= 0 ? 0 : xw(c));
@@ -174,7 +175,8 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
         <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
         {/* the zoning outline */}
         {!prod && <path d={outline} className="pf-st-env" />}
-        {!prod && <text x={CX} y={y(env[env.length - 1].f) - 6} textAnchor="middle" className="pf-st-note">zoning allows up to {env[env.length - 1].f} floors</text>}
+        {/* beside the outline's shoulder, clear of the roof handle and the size label */}
+        {!prod && <text x={CX - xs(env[0].c) - 10} y={y(env[env.length - 1].f) + 11} textAnchor="end" className="pf-st-note">zoning allows up to {env[env.length - 1].f} floors</text>}
         {/* the scheme, storey by storey */}
         {fl.map((u, i) => (
           <rect key={i} x={CX - bw} y={y(i + 1)} width={2 * bw} height={Math.max(0.6, per - (per > 5 ? 1 : 0))}
@@ -196,7 +198,8 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
             </g>
           </>
         )}
-        {prod && <text x={CX} y={G - 60} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
+        {/* under the size label, over the roof (a product has no roof handle) */}
+        {prod && <text x={CX} y={y(d.floors) - 9} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
 
       </svg>
       <div className="pf-studio-read">
@@ -619,7 +622,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
         <Effect rows={[
           { k: "Building", a: "", b: `${sf(dev.sf)} ${dev.use} · ${dev.floors} floors` },
           { k: "Budget", a: "", b: usd(dev.costTotal) },
-          { k: "Construction loan", a: "", b: `${usd(dev.loanBalance)} at ${dev.ratePct.toFixed(2)}%` },
+          { k: "Construction loan", a: "", b: dev.commitment > 0 ? `${usd(dev.loanBalance)} drawn of ${usd(dev.commitment)} at ${dev.ratePct.toFixed(2)}%` : "none: built with your equity" },
           { k: "Delivers", a: "", b: monthLabel(dev.deliverM) },
           { k: "Pre-let", a: "", b: pre > 0 ? `${sf(pre)} spoken for` : "none yet" },
         ]} note={`${Math.round(Math.max(0, Math.min(1, (game.month - dev.startM) / Math.max(1, dev.deliverM - dev.startM))) * 100)}% of the way through the build.`} />

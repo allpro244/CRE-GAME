@@ -225,7 +225,21 @@ Go-ahead given the same day for every phase, in order, starting with Phase 0.
 Tick a row here when its PR merges. Rows that touch the same lines may land in
 one PR; the PR says which rows it covers.
 
-- [ ] Phase 0 · 0.1 · 0.2 · 0.3 · 0.4 · 0.5 · 0.6
+- [ ] Phase 0 · 0.6
+  - [x] 0.1 the studio flow (`node tools/playtest.mjs --only studio`; add
+    `--trace-drag` or `--profile-drag` to see where a drag's time goes)
+  - [x] 0.2 a running job reads true (header, Debt tile, debt card, loan row).
+    The NOI tile still says "as a car park" because the engine still books the
+    car park while the lot is a building site; that is an engine fault, to be
+    fixed with the job screen (Phase 4), not papered over here.
+  - [x] 0.3 the drawing is the building priced (`pnpm build-studio`, 1,916
+    schemes on 50 lots). Cause: the footprint for a height was found by adding
+    0.01 in floating point, so it could pass at 0.6500000001 and be kept as
+    0.65, where a storey fewer fits: the desk drew 9 floors, the engine priced
+    8 (135 of 16,387 schemes on 400 lots). One envelope now
+    (`proforma.ts zoningEnvelope`), in whole percents.
+  - [x] 0.4 Zoning tile: "at 13 floors · up to 15 if slimmer"
+  - [x] 0.5 step editor labels fit
 - [ ] Phase 1 · 1.1 · 1.2 · 1.3 · 1.4
 - [ ] Phase 2 · 2.1 · 2.2 · 2.3 · 2.4 · 2.5
 - [ ] Phase 3 · 3.1 · 3.2 · 3.3 · 3.4

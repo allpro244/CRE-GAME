@@ -18,7 +18,7 @@
 import type { BuildingDesign, Contract, DevDraft, DevUse, GameState, UseMix } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import {
-  planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, maxRetailShare, zoneUseBar, devMix,
+  planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, zoningEnvelope, maxRetailShare, zoneUseBar, devMix,
   devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes,
   townBuilderRead, tierProfit, type DevPlan,
   designShaped,
@@ -50,19 +50,14 @@ export function legalUses(rec: Parameters<typeof zoneUseBar>[0], econ: GameState
   return DESK_USES.filter((u) => !zoneUseBar(rec, u, econ, u === "mixed" ? devMix("mixed", mixFor("mixed", floors)) : undefined, floors));
 }
 
-/** The tallest the use stands on this lot at any footprint it may cover. */
+/** The tallest the use stands on this lot at any footprint it may cover (proforma.ts zoningEnvelope). */
 export function topFloors(rec: Parameters<typeof maxFloorsFor>[0], use: DevUse): number {
-  const cap = maxCoverageFor(use);
-  let top = 1;
-  for (let c = MIN_COVERAGE; c <= cap + 1e-9; c += 0.05) top = Math.max(top, maxFloorsFor(rec, Math.min(c, cap), use));
-  return Math.max(top, maxFloorsFor(rec, cap, use));
+  return Math.max(1, ...zoningEnvelope(rec, use).map((e) => e.f));
 }
 
 /** The widest footprint (to the use's cap) that still carries `floors` storeys. */
 export function coverFor(rec: Parameters<typeof maxFloorsFor>[0], use: DevUse, floors: number): number {
-  const cap = maxCoverageFor(use);
-  for (let c = cap; c >= MIN_COVERAGE - 1e-9; c -= 0.01) if (maxFloorsFor(rec, c, use) >= floors) return +Math.max(MIN_COVERAGE, c).toFixed(2);
-  return MIN_COVERAGE;
+  return zoningEnvelope(rec, use).find((e) => e.f >= floors)?.c ?? MIN_COVERAGE;
 }
 
 /** The products (pad, centre, flex, box…) this lot's site plan can carry for a use. */

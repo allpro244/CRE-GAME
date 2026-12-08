@@ -152,6 +152,7 @@ const sfFmt = (x: number) => x >= 10000 ? `${Math.round(x / 1000)}k sf` : `${(Ma
 
 /** The elevation and its controls. Every write goes through settleStack. */
 export function StackEditor({ site, design, setDesign }: { site: StackSite; design: BuildingDesign; setDesign: (d: BuildingDesign) => void }) {
+  (window as unknown as { __stackRenders?: number }).__stackRenders = ((window as unknown as { __stackRenders?: number }).__stackRenders ?? 0) + 1; // TEMP
   const { floors } = site;
   const stack = useMemo(() => fitStack(design.stack ?? [{ floors, insetFt: 0 }], floors), [design.stack, floors]);
   const m = useMemo(() => measureStack(site, design, stack),

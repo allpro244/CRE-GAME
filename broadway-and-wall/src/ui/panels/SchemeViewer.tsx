@@ -239,13 +239,14 @@ function tierBand(m: SchemeModel, f0: number, f1: number): THREE.Group {
   // half and three quarters up the tier, cut from the triangles themselves (a
   // box per mesh would give an upper tier the base's width, and a plain block
   // has no vertex inside the band at all)
-  const box = new THREE.Box3();
+  const pts: [number, number][] = [];
   const planes = [0.25, 0.5, 0.75].map((t) => z0 + (z1 - z0) * t);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Vector3();
   const cut = (p: THREE.Vector3, r: THREE.Vector3) => {
     for (const z of planes) {
       if ((p.z - z) * (r.z - z) > 0 || p.z === r.z) continue;
-      box.expandByPoint(q.copy(p).lerp(r, (z - p.z) / (r.z - p.z)));
+      q.copy(p).lerp(r, (z - p.z) / (r.z - p.z));
+      pts.push([q.x, q.y]);
     }
   };
   m.group.updateMatrixWorld(true);
@@ -263,16 +264,31 @@ function tierBand(m: SchemeModel, f0: number, f1: number): THREE.Group {
       cut(a, b); cut(b, c); cut(c, a);
     }
   });
-  if (box.isEmpty()) return g;
-  const pad = 0.8, w = box.max.x - box.min.x + pad * 2, d = box.max.y - box.min.y + pad * 2, h = Math.max(0.5, z1 - z0);
-  const cx = (box.min.x + box.max.x) / 2, cy = (box.min.y + box.max.y) / 2;
+  if (pts.length < 3) return g;
+  // the tightest box round the cut, turned to the building's own walls
+  let best = { area: Infinity, ang: 0, x0: 0, x1: 0, y0: 0, y1: 0 };
+  for (let k = 0; k < 90; k += 2) {
+    const ang = (k * Math.PI) / 180, c = Math.cos(ang), s = Math.sin(ang);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) {
+      const u = x * c + y * s, w = -x * s + y * c;
+      if (u < x0) x0 = u; if (u > x1) x1 = u; if (w < y0) y0 = w; if (w > y1) y1 = w;
+    }
+    const area = (x1 - x0) * (y1 - y0);
+    if (area < best.area) best = { area, ang, x0, x1, y0, y1 };
+  }
+  const pad = 0.8, w = best.x1 - best.x0 + pad * 2, d = best.y1 - best.y0 + pad * 2, h = Math.max(0.5, z1 - z0);
+  const mu = (best.x0 + best.x1) / 2, mw = (best.y0 + best.y1) / 2;
+  const cx = mu * Math.cos(best.ang) - mw * Math.sin(best.ang), cy = mu * Math.sin(best.ang) + mw * Math.cos(best.ang);
   const glass = new THREE.Mesh(new THREE.BoxGeometry(w, d, h),
     new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.16, depthWrite: false }));
   glass.position.set(cx, cy, z0 + h / 2);
+  glass.rotation.z = best.ang;
   glass.renderOrder = 10;
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(glass.geometry),
     new THREE.LineBasicMaterial({ color: 0xff9a1f, transparent: true, opacity: 0.95, depthTest: false }));
   edges.position.copy(glass.position);
+  edges.rotation.z = best.ang;
   edges.renderOrder = 11;
   g.add(glass, edges);
   return g;

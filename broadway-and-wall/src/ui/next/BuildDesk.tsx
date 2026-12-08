@@ -344,7 +344,7 @@ export function ProForma({ plan }: { plan: DevPlan }) {
       <table className="pf-table pf-returns"><tbody>
         {row("Total cost (with land)", plan.basisTotal)}
         {row("Your equity", plan.equity)}
-        <tr><td>Yield on cost</td><td className="mono">{pct(plan.yieldOnCost)}</td></tr>
+        <tr><td>Yield on cost</td><td className="mono">{pct(plan.yieldOnCost / 100)}</td></tr>
         <tr><td>Cash-on-cash</td><td className="mono">{plan.equity > 0 ? pct(cf / plan.equity) : "—"}</td></tr>
         {row("Value on completion", value, { sub: `at ${pct2(plan.exitYield)} exit yield` })}
         {row("Development profit", profit, { total: true, neg: profit < 0 })}

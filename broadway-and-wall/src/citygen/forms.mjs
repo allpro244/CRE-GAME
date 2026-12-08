@@ -59,6 +59,8 @@ export const PLAYER_FORMS = [
   { key: "slabtower", family: "slabtower", name: "Slab and tower", blurb: "a long low slab with one tower carried up at an end", minFloors: 15 },
   { key: "obelisk", family: "obelisk", name: "Tapering tower", blurb: "the plate narrows a little at every stage, leaning in on all four sides", minFloors: 20 },
   { key: "hourglass", family: "hourglass", name: "Hourglass", blurb: "the plate pinches in at the middle and swells back out at the top", minFloors: 20 },
+  { key: "yplan", family: "yplan", name: "Y-plan tower", blurb: "three wings off a core, 120 degrees apart, each a little lower than the last: every flat on a window, short corridors", minFloors: 15 },
+  { key: "turned", family: "turned", name: "Turned tower", blurb: "a square shaft turned 45 degrees on a street-wall podium: a prow at every corner, sun on four faces", minFloors: 15 },
 ];
 
 /** A stable [0,1) draw for a lot (the form's proportions), so the desk and the city solve the same building. */

@@ -30,7 +30,7 @@ export const PLAN = new Set([
   "twins", "cruciform", "shifted", "notch",
   "chamfertaper", "twist",
   // player-only forms (forms.mjs), owner 2026-12-08: "add more styles of building shapes"
-  "lplan", "tplan", "hplan", "stepterrace", "skislope", "jenga", "obelisk", "hourglass", "pedestal", "slabtower",
+  "lplan", "tplan", "hplan", "stepterrace", "skislope", "jenga", "obelisk", "hourglass", "pedestal", "slabtower", "yplan", "turned",
 ]);
 
 // ---- THE 1916 ENVELOPE, AND THE MODULE IT STEPS ON -------------------------
@@ -542,6 +542,78 @@ export function massingStack({ ring, lotRing = null, hM, year, klass, u, familie
       // ---- PLAYER-ONLY FORMS (owner, 2026-12-08: "add more styles of
       // building shapes"). Reached only through `families` (forms.mjs), so
       // the generated city is unchanged. Salts 170+.
+      case "yplan": {
+        // THE Y-PLAN: three equal wings 120 degrees apart off a core. The
+        // answer to a tall residential plate that must keep every flat on a
+        // window and the corridor short — the Co-op City and Lefrak City
+        // towers, and, stretched, the plan of every supertall since the
+        // Burj. Each wing is a square-ended bar, all three the same length:
+        // the longest that fits the plate, with the core slid about the lot
+        // and the Y turned a quarter at a time to where it fits best. The
+        // wings step down a little one after another, which is how the type
+        // is nearly always built and what makes it read as a pinwheel.
+        // Salts 210+.
+        const baseTop = hM * (0.06 + 0.08 * u(210));
+        const sh = shrink(ringXY, side, 0.86) ?? ringXY;
+        const F = plateFrame(sh);
+        const w = Math.max(12, Math.min(22, Math.min(F.du, F.dv) * 0.4));
+        const back = w * 0.29;   // a wing's root, past the core's centre
+        const inRing = (x, y) => {
+          let c = false;
+          for (let i = 0, j = sh.length - 1; i < sh.length; j = i++) {
+            const [xi, yi] = sh[i], [xj, yj] = sh[j];
+            if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+          }
+          return c;
+        };
+        const wingRing = (cx, cy, phi, L) => {
+          const dx = F.ux * Math.cos(phi) + F.vx * Math.sin(phi), dy = F.uy * Math.cos(phi) + F.vy * Math.sin(phi);
+          const nx = -dy * (w / 2), ny = dx * (w / 2);
+          const ax = cx - dx * back, ay = cy - dy * back, bx = cx + dx * L, by = cy + dy * L;
+          return [[ax - nx, ay - ny], [bx - nx, by - ny], [bx + nx, by + ny], [ax + nx, ay + ny]];
+        };
+        const fitsAll = (cx, cy, turn, L) => [0, 1, 2].every((k) => wingRing(cx, cy, turn + (k * 2 * Math.PI) / 3, L).every(([x, y]) => inRing(x, y)));
+        let best = null;
+        for (const turn of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) for (let j = -4; j <= 4; j++) for (let i = -2; i <= 2; i++) {
+          const cu = (F.u0 + F.u1) / 2 + (j * F.du) / 20, cv = (F.v0 + F.v1) / 2 + (i * F.dv) / 16;
+          const cx = F.ux * cu + F.vx * cv, cy = F.uy * cu + F.vy * cv;
+          if (!fitsAll(cx, cy, turn, w * 0.6)) continue;
+          let lo = w * 0.6, hi = Math.max(F.du, F.dv);
+          for (let it = 0; it < 18; it++) { const m = (lo + hi) / 2; if (fitsAll(cx, cy, turn, m)) lo = m; else hi = m; }
+          if (!best || lo > best.L) best = { cx, cy, turn, L: lo };
+        }
+        // a wing, not a stub: each must reach out past its own width
+        if (!best || best.L < w * 1.1) return null;
+        const pref = u(211) < 0.5 ? 0 : 1;   // which wing stands tallest
+        const tops = [hM, hM * (0.9 + 0.06 * u(212)), hM * (0.8 + 0.08 * u(213))];
+        push(ringXY, 0, baseTop);
+        for (let k = 0; k < 3; k++) push(wingRing(best.cx, best.cy, best.turn + (k * 2 * Math.PI) / 3, best.L), baseTop, tops[(k + pref * 2) % 3]);
+        return done("Y-plan tower");
+      }
+      case "turned": {
+        // A TOWER TURNED ON ITS BASE: a square shaft set at 45 degrees to the
+        // street grid over a podium that keeps the street wall — every
+        // corner office a prow, and the tower catches the sun on four faces
+        // instead of two. Where the lot is too tight for the full square
+        // its points are cut off by the plate, which is how the prow ends
+        // up chamfered on a real one. Salts 215+.
+        const baseTop = hM * (0.1 + 0.12 * u(215));
+        const sh = shrink(ringXY, side, 0.9) ?? ringXY;
+        const F = plateFrame(sh);
+        const D = Math.min(F.du, F.dv) * (1.02 + 0.1 * u(216));
+        const cu = (F.u0 + F.u1) / 2, cv = (F.v0 + F.v1) / 2;
+        const cx = F.ux * cu + F.vx * cv, cy = F.uy * cu + F.vy * cv;
+        const s2 = Math.SQRT1_2;
+        const ax = (F.ux + F.vx) * s2, ay = (F.uy + F.vy) * s2;
+        const bx = (F.ux - F.vx) * s2, by = (F.uy - F.vy) * s2;
+        const half = D / (2 * Math.SQRT2);
+        const ca = cx * ax + cy * ay, cb = cx * bx + cy * by;
+        const t = clipBand(clipBand(sh, ax, ay, ca - half, ca + half), bx, by, cb - half, cb + half);
+        if (!t || baseTop < 4) return null;
+        push(ringXY, 0, baseTop);
+        push(t, baseTop, hM);
+        return done("turned tower");
+      }
       case "lplan": {
         // AN L: a wing down the long side and one across an end, the open
         // corner a yard — the corner block that gives every flat two aspects.

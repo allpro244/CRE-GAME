@@ -555,7 +555,8 @@
 .pf-bv-scale b { font-family: var(--mono); color: var(--ink); }
 /* your market study: the form, the comp sheet, the returns on your figures */
 .pf-yours { gap: 7px; }
-.pf-yours-h { font-family: var(--serif); font-size: 13.5px; font-weight: 650; border-top: 1px dashed var(--pf-line); padding-top: 6px; }
+.pf-yours-h { font-family: var(--serif); font-size: 13.5px; font-weight: 650; border-top: 1px dashed var(--pf-line); padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pf-yours-street { font-family: var(--sans, inherit); font-size: 11px; font-weight: 500; padding: 2px 8px; }
 .pf-yours-use { display: flex; flex-direction: column; gap: 3px; }
 .pf-yours-row { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; align-items: center; font-size: 12px; }
 .pf-yours-row > span { color: var(--ink-dim); }

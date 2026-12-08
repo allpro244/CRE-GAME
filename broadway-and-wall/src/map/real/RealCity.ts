@@ -800,33 +800,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
   };
   const style = spec.winStyle ?? "rect";
   const reveal = spec.glass ? 0 : revealDepth(spec);
-  // RAIN STREAKS. Every sill sheds the water that lands on it off its two
-  // ends, and the water carries the soot down the wall: two dark streaks
-  // under every window, the longer where the sill is longer, the darker the
-  // paler the wall (dirt on limestone and white brick shows; on dark brick it
-  // hardly does; precast and board-formed concrete streak worst of all). Not
-  // on a curtain wall, and not on a blank wall. Lengths from a hash
-  // of the family, not the painter's draws, so the rest of the texture is as
-  // it was; wrapped round the tile's foot so the floor below carries them on.
-  const streaky = !spec.glass && !spec.noWin;
-  let keyH = 2166136261;
-  for (const ch of spec.key) keyH = Math.imul(keyH ^ ch.charCodeAt(0), 16777619);
-  const hu = (i: number) => { let h = Math.imul(keyH ^ (i * 0x9e3779b1), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
-  const streaks = (a: number, b: number, sillY: number, cell: number) => {
-    const g = alb.g, dark = 0.09 + 0.22 * wallLum;
-    const ends = [a + 2 + hu(cell * 7) * 3, b - 2 - hu(cell * 7 + 1) * 3];
-    if (b - a > 40) ends.push(a + (b - a) * (0.35 + 0.3 * hu(cell * 7 + 2)));
-    ends.forEach((x, i) => {
-      const L = 14 + hu(cell * 7 + 3 + i) * (18 + (b - a) * 0.3), w = 1.6 + hu(cell * 7 + 5 + i) * 2.2, y = sillY + 5;
-      for (const yy of [y, y - 2 * TILE]) {
-        const gr = g.createLinearGradient(0, yy, 0, yy + L);
-        gr.addColorStop(0, `rgba(30,26,22,${dark})`); gr.addColorStop(1, "rgba(30,26,22,0)");
-        // a wash: full width under the sill, thinning to a thread
-        g.fillStyle = gr; g.beginPath();
-        g.moveTo(x - w / 2, yy); g.lineTo(x + w / 2, yy); g.lineTo(x + w * 0.15, yy + L); g.lineTo(x - w * 0.15, yy + L); g.closePath(); g.fill();
-      }
-    });
-  };
+
   // A masonry wall's windows are joinery, not holes: a family that names no
   // glazing bars gets the sash of its walls' own era — a one-over-one
   // double-hung with its meeting rail; under a round head, a transom where
@@ -958,7 +932,6 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
       shape(orm.g, a, b, 2); orm.g.fill();
       // the reveal: glass sits back in the wall
       hgt.g.fillStyle = "#3a3a3a"; shape(hgt.g, a, b); hgt.g.fill();
-      if (streaky) streaks(a, b, y1, bx + 2 * by);
     }
   }
   // the joinery round each opening: sill, head, casing

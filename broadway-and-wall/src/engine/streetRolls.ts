@@ -648,6 +648,25 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     }
     return (goingMemo[k] = w > 0 ? Math.exp(v / w) : 1);
   };
+  // WHAT THE STREET IS ASKING, by class: the posted effective rent of the
+  // street's books with space to let over their addresses' market rents,
+  // feet-weighted in logs (as `going`, over the listings a broker would show).
+  // A player's space coming back to market is listed here (below).
+  const askingMemo: Partial<Record<Comm, number>> = {};
+  const asking = (k: Comm): number | undefined => {
+    if (k in askingMemo) return askingMemo[k];
+    let w = 0, v = 0;
+    for (const [bbl, roll] of rollList) {
+      const L = roll.ask?.[k];
+      if (!L || !(L.a > 0) || roll.vac?.[k] === undefined) continue;
+      const b = blds.get(bbl) ?? bld(bbl);
+      const mkt = b?.mkt[k] ?? 0, cap = b?.cap[k] ?? 0;
+      const post = L.a * (1 - L.c);
+      if (!(mkt > 0) || !(cap > 0) || !(post > 0)) continue;
+      w += cap; v += cap * Math.log(post / mkt);
+    }
+    return (askingMemo[k] = w > 0 ? Math.exp(v / w) : undefined);
+  };
   // each trade's payroll, this month against last: the term a firm signs reads it (see THE TERM IS CHOSEN TOO)
   const gTradeOf = (sec: string) => {
     const bk = e.firmBooks?.[sec as Tenant["sector"]], prevE = e.tradeEmpPrev?.[sec];
@@ -906,7 +925,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     out.sort((a, b) => b.joint - a.joint);
     return out;
   };
-  return { R, m, owners, blds, bld, letOf, notReady, availOf, catchOf, foot, ctx, recOf, footRel, vacShare, bookOf, monthsToLet, going, loadOf, typLoad, expOf, gTradeOf, termOf, value, shop, availIn, noteRoll, rollList, streetOf, candBld, candFloor, availC };
+  return { R, m, owners, blds, bld, letOf, notReady, availOf, catchOf, foot, ctx, recOf, footRel, vacShare, bookOf, monthsToLet, going, asking, loadOf, typLoad, expOf, gTradeOf, termOf, value, shop, availIn, noteRoll, rollList, streetOf, candBld, candFloor, availC };
 }
 /** The street as the player's leasing desk's prospects see it this month (one view a month). */
 const DESK_VIEW = new WeakMap<GameState, { m: number; v: ReturnType<typeof marketView> }>();
@@ -1989,7 +2008,32 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
         const a = Math.max(0, Math.round(useVacantSf(rec, h, k, m)));
         const vacNow = a >= minLettableSf(rec, k);
         h.askVac ??= {}; h.askVsf ??= {};
-        if (vacNow && h.askVac[k] === undefined) { h.askVac[k] = m; h.askVsf[k] = a; }
+        if (vacNow && h.askVac[k] === undefined) {
+          h.askVac[k] = m; h.askVsf[k] = a;
+          // SPACE BACK ON THE MARKET IS LISTED AT WHAT THE STREET IS ASKING
+          // (2026-12-08). A full building's book learns nothing from the
+          // market (no vacancy to review, `reviewAskByPatience`), so the
+          // player's book sat where its last letting left it and went back to
+          // market years stale. Measured (3 cities, five years, a player
+          // signing every letter): its shops' posted effective rent went
+          // 1.07x the address's market in year 1 to 0.70x in year 4 — one
+          // book moved $22.09 to $23.84 in four years while its market rose
+          // a quarter — and the letters, which open near the post, came in at
+          // a median -33% against the market the letter card shows. The
+          // street's own books posted 1.15-1.26x through the same years.
+          // The listing opens at the street's asking (`asking`: what its
+          // landlords post for space to let, over their market), the package
+          // the street's going one; the player's ask sits on it (askPremium)
+          // and the book's own evidence moves it from there. Not the comps:
+          // a deal signs at or under its post, so a listing at the comps
+          // would ratchet every relisting down.
+          const ratio = s.month > 0 && !opening ? V.asking(k) : undefined;
+          if (ratio !== undefined && Number.isFinite(ratio)) {
+            const c = compsPackage(e, k);
+            L.c = c;
+            L.a = +Math.max(0.01, ratio * mkt / Math.max(0.05, 1 - c)).toFixed(2);
+          }
+        }
         else if (!vacNow) { delete h.askVac[k]; delete h.askVsf[k]; }
         else {
           const prev = h.askVsf[k] ?? a;

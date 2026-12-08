@@ -551,6 +551,29 @@
 .pf-bv-meter b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
 .pf-bv-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-dim); }
 .pf-bv-scale b { font-family: var(--mono); color: var(--ink); }
+/* your market study: the form, the comp sheet, the returns on your figures */
+.pf-yours { gap: 7px; }
+.pf-yours-h { font-family: var(--serif); font-size: 13.5px; font-weight: 650; border-top: 1px dashed var(--pf-line); padding-top: 6px; }
+.pf-yours-use { display: flex; flex-direction: column; gap: 3px; }
+.pf-yours-row { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; align-items: center; font-size: 12px; }
+.pf-yours-row > span { color: var(--ink-dim); }
+.pf-num { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.pf-num input { width: 64px; font: inherit; font-family: var(--mono); font-size: 13px; padding: 3px 6px; border: 1px solid var(--pf-line); border-radius: 5px; background: var(--pf-bg, var(--paper)); color: var(--ink); text-align: right; }
+.pf-num input:focus { outline: none; border-color: var(--gold); }
+.pf-num input:placeholder-shown { border-style: dashed; }
+.pf-num em { font-style: normal; font-size: 11px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-comps-t { background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px; color: var(--ink-dim); cursor: pointer; text-align: left; }
+.pf-comps-t:hover { color: var(--ink); }
+.pf-comps-wrap { overflow-x: auto; }
+.pf-comps-tab { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.pf-comps-tab th { text-align: left; font-weight: 600; color: var(--ink-dim); padding: 2px 4px; border-bottom: 1px solid var(--pf-line); }
+.pf-comps-tab td { padding: 2px 3px; border-bottom: 1px dotted var(--pf-line); white-space: nowrap; }
+.pf-comps-tab td:first-child { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.pf-comps-tab em { display: block; font-style: normal; font-size: 9.5px; color: var(--ink-dim); }
+.pf-yours-out { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border-top: 1px dashed var(--pf-line); padding-top: 6px; }
+.pf-yours-out div { display: flex; flex-direction: column; }
+.pf-yours-out span { font-size: 11px; color: var(--ink-dim); }
+.pf-yours-out b { font-family: var(--mono); font-size: 14px; }
 .pf-mixed { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .pf-mixed label { display: flex; flex-direction: column; gap: 4px; }
 .pf-ground { width: 100%; }

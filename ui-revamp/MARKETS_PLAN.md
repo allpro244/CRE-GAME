@@ -69,7 +69,7 @@ everything given equal weight. Instead:
 
 **Space:**
 
-- **Today holds at most 40 figures, counted in the PR.** To add a figure to
+- **Today holds at most 48 figures, counted in the PR** (raised from 40 by the owner, 2026-12-08, for net effective rent and the pipeline column). To add a figure to
   Today, move one off it.
 - **Every figure is shown in exactly one place.** Anywhere else it appears as
   a link to that place.
@@ -212,6 +212,12 @@ expansion, oversupply, recession.
 
 ### Ahead: the next three years
 
+*Superseded (owner, 2026-12-08): "just the pipeline as a % of what is being
+built is fine enough." The chart is not built. Today's table carries a
+Pipeline column instead: space under construction as a % of the class's
+standing stock, with the feet and the next 12 months' deliveries on hover.
+The original sketch is kept below for the record.*
+
 One small chart:
 - **Bars:** new space due by year and class (the pipeline by delivery year,
   as each market's page already draws it).
@@ -259,13 +265,13 @@ risks to watch, and the docket already carries what is due.
 | Section | Figures |
 |---|---|
 | Money | 3 |
-| Markets table (4 classes × Avail., Asking, Cap, Land, Build, Spread) | 24 |
+| Markets table (4 classes × Avail., Asking, Net eff., Cap, Land, Build, Spread, Pipeline) | 32 |
 | Sales | 4 |
 | Since you last looked | ≤5 |
 | Act on this | ≤4 |
-| **Total** | **≤40** |
+| **Total** | **≤48** |
 
-The budget rose from 32 to 40 for land and build cost by class. Build cost
+The budget rose from 32 to 40 for land and build cost by class, and to 48 (owner, 2026-12-08) for net effective rent beside asking and the pipeline column that replaced the Ahead chart. Build cost
 left the money strip to make room.
 
 The clock and the three-year look-ahead are charts, not figures. The You
@@ -426,6 +432,30 @@ the page and recorded here as missing realism; they are never faked.
   desk's Record tab. It goes with the views switch, and City Hall's record
   moves under Town.
 
+## The two checks before M1 (2026-12-08)
+
+Measured on seed 7777 (`test/city.mjs` city 0) at months 37 and 241.
+
+- **Land is per sf of lot, not per buildable sf.** `landPsfNow` and
+  `landRead().psf` are $ per sf of LOT. On the zoned envelope
+  (`farMaxFor × envelopeRealisation`) land reads $2.50–5.70 per buildable
+  sf, because the schemes that win build far below the envelope (median
+  usable FAR 0.7–0.9 against envelopes of 2 and more). A spread struck on
+  that would leave land almost out of the cost again. So Today divides
+  each lot's price by the floor area **that class's own best scheme** reaches
+  on it (`ResidualScheme.all[].scheme.usable`) and takes the median over the
+  lots where the class has a scheme. Year 3: retail $37 (19 lots),
+  apartments $19 (180), office $18 (8), industrial $21 (28). Year 20:
+  apartments $37 (271), industrial $35 (196), office $96 (1), retail $61 (2).
+  The lot count is on hover; where no lot carries a scheme the cell reads "—".
+- **Reading every vacant lot is fast enough.** 402 lots: 44 ms cold the
+  first time in a month, 3 ms warm (landRead's memo). Year 20, 343 lots:
+  22 ms cold. A month's tick is 1.1–2.2 s. Cached per game state.
+- **The sales tape.** About 80 building and land prints a year on this
+  city, so 12 months fit in the 240 prints today, but a bigger town would
+  not. The engine now keeps `salesTape`: every building that closed in the
+  last 24 months, by age, never by count (`comps.ts salesYear`).
+
 ## PRs, in order
 
 Today comes first, because the decisions are worth more than the navigation.
@@ -436,9 +466,16 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    Avail., Asking, Cap, Land, Build, Spread and You (land in the cost); the
    money strip; the sales line. Build cost is shown once, per class. The Today sub-tab is added beside the old views until
    M5.
-2. **M2 · Today: the clock and Ahead.** The clock with trails on click; the
-   three-year supply against your expiries.
-3. **M3 · Today: Since you last looked, and Act on this.**
+2. **M2 · Today: the clock and the pipeline.** The clock with trails on click;
+   pipeline as % of stock in the table (Ahead chart dropped, owner 2026-12-08).
+3. **M3 · Today: Since you last looked, and Act on this.** As built
+   (2026-12-08): a move is listed when it is at least one standard deviation
+   of that figure's own moves over windows of the same length (the natural
+   unit of "unusual"; the box says when nothing is). "New developers
+   entering a class" is not a candidate yet. The positive-leverage line is one
+   line naming every class where cap > the median quoted rate. The
+   lots-pencil line opens the Land desk; the Market tape has no pencils-only
+   filter outside the player's buy box, which a link should not change.
 4. **M4 · A market's tab.** Supply, Demand, Leasing, Sales, Debt, You; one
    vacancy word; the cap-rate stack; the cuts.
 5. **M5 · The sub-tabs.** Today · markets · Land · Money · Town replace the
@@ -455,7 +492,7 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
 - **Rent, land and build on one row.** Every class shows rent, land
   ($/buildable sf) and build cost ($/sf) on the same row of Today, and the
   spread is computed from exactly those figures.
-- **Today fits one screen** at 1440×900, holds at most 40 figures (counted in
+- **Today fits one screen** at 1440×900, holds at most 48 figures (counted in
   the PR), and has no sideways scroll at 1280.
 - **A market's tab is at most 2 screens** (today 3.4–3.7). Money is at most
   2 (today 3.2).

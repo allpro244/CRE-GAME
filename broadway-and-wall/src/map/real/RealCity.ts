@@ -23,6 +23,9 @@ import type { BuildingDesign } from "@/engine/types";
 import type { CityCtx, PlayerItem } from "./ctx";
 import { siteOutline, ringCentroid } from "./siteRing";
 import { PostFX } from "./post";
+import { HdrFrame, displayToScene, extendFar } from "./frame";
+import type { SkyState } from "./sky";
+import { NearShadow, installNearShadowChunk } from "./nearShadow";
 import { FlatBuf, GRASS_U, TURF_U, bloomTex, grassMaterial, inRing as inRingPk, longGrassTex, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
@@ -543,6 +546,8 @@ const REVEAL_FRAG = `
     // seen from the street by day a room is much darker than the wall
     // round it: the light inside is a fraction of the sky's
     room *= mix(0.62, 0.32, clamp(dm / RD, 0.0, 1.0)) * (0.8 + 0.4 * wh2);
+    // an empty floor: bare concrete, nothing on and nobody in
+    room = mix(room, vec3(0.2, 0.2, 0.21) * mix(0.5, 0.2, clamp(dm / RD, 0.0, 1.0)), emptyK);
     float inK = winM * step(0.001, uReveal) * (1.0 - winShade) * (1.0 - jamb) * (1.0 - farK) * 0.8;
     diffuseColor.rgb = mix(diffuseColor.rgb, room, inK);
   }
@@ -565,6 +570,16 @@ float tW = clamp((fC.y - (1.0 - uWin.w)) / max(uWin.w - uWin.z, 0.01), 0.0, 1.0)
 float xW = clamp((fC.x - uWin.x) / max(uWin.y - uWin.x, 0.01), 0.0, 1.0);
 float blindK = step(wh1, 0.3) * step(1.0 - tW, 0.2 + 0.7 * wh2);
 float curtK = step(0.3, wh1) * step(wh1, 0.46) * (step(xW, 0.24 + 0.12 * wh2) + step(0.76 - 0.12 * wh2, xW));
+// AN EMPTY FLOOR LOOKS EMPTY. The building's own vacant share (setOccupancy,
+// read from the game and never written) empties whole floors above the
+// shops, in an order fixed per building, so as space lets or empties the
+// same floors fill or clear: no blinds, no curtains, a bare unlit slab
+// behind the glass. Which floors is a drawing rule; how many is the game's.
+float occCode = floor(vOcc + 0.5);
+float vacShare = mod(occCode, 16.0) / 15.0;
+float floorOrder = fract(sin((cellC.y + floor(occCode / 16.0) * 7.13) * 91.3458) * 47453.5453);
+float emptyK = step(floorOrder, vacShare - 0.001) * step(0.5, cellC.y);
+blindK *= 1.0 - emptyK; curtK *= 1.0 - emptyK;
 // a curtain wall is one tinted, mirrored sheet: in daylight the blinds and
 // rooms behind it do not show, so its panes do not vary (uGlassy)
 blindK *= 1.0 - uGlassy; curtK *= 1.0 - uGlassy;
@@ -574,6 +589,7 @@ vec3 curtCol = mix(vec3(0.62, 0.5, 0.42), vec3(0.5, 0.52, 0.5), wh2);
 vec3 paneCol = diffuseColor.rgb * (1.0 + (wh2 - 0.5) * mix(0.36, 0.03, uGlassy));
 paneCol = mix(paneCol, blindCol * 0.42, blindK);
 paneCol = mix(paneCol, curtCol * 0.4, curtK * (1.0 - blindK));
+paneCol = mix(paneCol, paneCol * 0.42, emptyK * (1.0 - uGlassy));
 diffuseColor.rgb = mix(diffuseColor.rgb, paneCol, winM * (1.0 - farK * 0.7));
 roughnessFactor = mix(roughnessFactor, mix(clamp(roughnessFactor + (wh2 - 0.5) * max(mix(0.14, 0.01, uGlassy), uGlassP.z * 2.0), 0.02, 1.0), 0.85, winShade), winM);
 `;
@@ -605,10 +621,12 @@ roughnessFactor = mix(roughnessFactor, mix(clamp(roughnessFactor + (wh2 - 0.5) *
  */
 const GLASS_U = {
   gProbe: { value: 0 },
+  // how far out a front keeps its relief, rooms and mirror (1: fades from 320 m; Ultra, drawn at 2x the pixels, holds it twice as far)
+  gFar: { value: 1 },
   gEye: CLOUD.cloudEye, gOff: CLOUD.cloudOff, gCover: CLOUD.cloudCover, gCloudK: CLOUD.cloudK, gSun: CLOUD.cloudSun,
 };
 const GLASS_PARS = `
-uniform float gProbe, gCover, gCloudK;
+uniform float gProbe, gCover, gCloudK, gFar;
 uniform vec3 gEye, gSun;
 uniform vec2 gOff;
 float gHash(vec2 p) { p = 50.0 * fract(p * 0.3183099 + vec2(0.71, 0.113)); return fract(p.x * p.y * (p.x + p.y)); }
@@ -909,10 +927,10 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     sh.uniforms.uReveal = { value: revealDepth(spec) };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float aoh;\nattribute vec4 paint;\nattribute vec3 trimc;\nattribute vec3 accent;\nvarying float vLit;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = aoh;\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
-      .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;");
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = mod(aoh, 1000.0);\nvOcc = floor(aoh / 1000.0);\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
+      .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;\nvarying float vOcc;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS)
+      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vOcc;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS)
       // the street darkens the foot of every wall: bounce light from the sky
       // is blocked by the pavement and the buildings across the way. How far
       // up it climbs is the street's own: a few metres on an open avenue,
@@ -925,7 +943,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
       // and its relief and mirror-glass reflection alias into shimmering
       // stripes. Fade the normal map out and rough the glass up with
       // distance — what a camera sees of a far tower anyway.
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0, 1300.0, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\n" + WINDOW_VARIATION + REVEAL_FRAG)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0 * gFar, 1300.0 * gFar, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\n" + WINDOW_VARIATION + REVEAL_FRAG)
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - farK * 0.6;\nmetalnessFactor *= 1.0 - winShade * winM;")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, farK));\n" +
         // OIL-CANNING. No curtain wall is one flat mirror: every pane is set
@@ -935,7 +953,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
         // past ~320 m (where it would shimmer). ~2.5 degrees at most.
         "normal = normalize(normal + vec3(wh1 - 0.5, wh2 - 0.5, fract(wh1 * 7.31) - 0.5) * (uGlassP.x > 0.0 ? uGlassP.y : 0.09) * uGlassy * winM * (1.0 - farK));");
   };
-  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2";
+  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
     win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle,
     // a window in a wall, not a wall of glass: what can carry a sill
@@ -1082,6 +1100,10 @@ function addSway(mat: THREE.Material) {
 //   ?notraffic  cars and people still  (?post=off already drops the finishing pass)
 const PROBE = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const NO_CLOUDS = PROBE.has("noclouds"), NO_SHADOWS = PROBE.has("noshadows"), NO_TRAFFIC = PROBE.has("notraffic");
+// ?nohdr: Ultra without its own frame (before/after review shots)
+const HDR_OFF = PROBE.has("nohdr");
+// every lit material learns the near shadow map before the first one is compiled (nearShadow.ts)
+const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
 const hazed = new WeakSet<THREE.Material>();
 function addHaze(mat: THREE.Material) {
   if (hazed.has(mat)) return;
@@ -1728,6 +1750,8 @@ export class RealCityLayer {
   private maxQ = false;
   /** Extreme: Max, plus 2x supersampling (MapView), 16x texture filtering, a 1024 reflection probe and a longer draw distance. */
   private extremeQ = false;
+  /** Ultra: Extreme, drawn into the city's own frame (frame.ts). */
+  private ultraQ = false;
   private catcher: THREE.Mesh | null = null;
   private lotRingLL: Record<string, P2[]>;
   private visibleOn = true;
@@ -1910,6 +1934,9 @@ export class RealCityLayer {
       .makeTranslation(this.origin.x, this.origin.y, this.origin.z)
       .scale(new THREE.Vector3(this.origin.s, -this.origin.s, this.origin.s));
     const proj = m.multiply(l).multiply(new THREE.Matrix4().makeTranslation(eye.x, eye.y, eye.z));
+    // Ultra: the city is drawn into its own frame (frame.ts), out to the horizon
+    const hdr = this.ultraQ && !HDR_OFF && this.frame.ok(this.renderer);
+    if (hdr) extendFar(proj, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), distM, 45000);
     this.camera.projectionMatrix.copy(proj);
     this.camera.projectionMatrixInverse.copy(proj).invert();
     this.camera.matrix.makeTranslation(eye.x, eye.y, eye.z);
@@ -1978,7 +2005,34 @@ export class RealCityLayer {
       const gl = this.renderer.getContext(), pr = this.renderer.getPixelRatio();
       this.renderer.setViewport(0, 0, gl.drawingBufferWidth / pr, gl.drawingBufferHeight / pr);
     }
+    // Ultra: the near shadow map follows the view; only it is redrawn for a
+    // move (the island's map stands until the sun or the city changes)
+    let nearOnly = false;
+    if (this.near.on) {
+      const due = this.near.fit(this.sunDir, fx, fy, distM, [Math.sin(bearing), Math.cos(bearing)]);
+      if (this.renderer.shadowMap.needsUpdate) this.near.light.shadow.needsUpdate = true;
+      else if (due) { nearOnly = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = false; this.renderer.shadowMap.needsUpdate = true; }
+    }
+    if (hdr) {
+      // the haze colour is a display colour; in this frame the tone curve comes last
+      const hz = HAZE.hazeCol.value, shown = this.hazeShown.copy(hz), exp = this.renderer.toneMappingExposure;
+      displayToScene(shown, exp, hz);
+      this.frame.toy = this.toy ? 1 : 0;
+      const sk = this.skyState;
+      sk.sunDir.copy(this.sunDir); sk.haze.set(shown.r, shown.g, shown.b); sk.seed = (this.seed || 1) % 1000;
+      sk.season = this.month >= 4 && this.month <= 8 ? 0 : this.month === 3 || this.month === 9 ? 0.5 : 1;
+      sk.snow = this.snowGround; sk.time = performance.now() / 1000; sk.overcast = this.overcast;
+      sk.shore = this.seed ? 1 : 0.3;
+      this.frame.sky = sk;
+      this.frame.begin(this.renderer);
+      this.renderer.render(this.scene, this.camera);
+      if (nearOnly) this.sun.shadow.autoUpdate = true;
+      this.frame.end(this.renderer, this.camera, pitch, distM, eye.z, exp);
+      hz.copy(shown);
+      return;
+    }
     this.renderer.render(this.scene, this.camera);
+    if (nearOnly) this.sun.shadow.autoUpdate = true;
     // the finishing pass over the whole frame: grade, bloom, tilt-shift (post.ts)
     this.post.apply(this.renderer, pitch, distM, this.scene, this.camera, [this.hazeSheet, this.precip]);
   }
@@ -1990,6 +2044,12 @@ export class RealCityLayer {
   private hazeSheet: THREE.Mesh | null = null;
   private skyEnv: THREE.Texture | null = null;
   private post = new PostFX();
+  /** Ultra: the city's own frame, finished from light values and depth (frame.ts). */
+  private frame = new HdrFrame();
+  /** Ultra: a second, close map of the sun's shadow over what the camera is looking at (nearShadow.ts). */
+  private near = new NearShadow();
+  private hazeShown = new THREE.Color();
+  private skyState: SkyState = { sunDir: new THREE.Vector3(), haze: new THREE.Vector3(), seed: 1, season: 0, snow: 0, time: 0, overcast: 0, shore: 1 };
   /**
    * WHAT THE GLASS TOWERS SEE (SKYLINE_LOOK_PLAN step 5). The curtain walls
    * reflected a painted sky and nothing else. Once the city is built, a
@@ -2092,7 +2152,18 @@ export class RealCityLayer {
     this.sun.shadow.normalBias = 0.6;
     this.sun.shadow.radius = 3.6;
     this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.placeNear();
     this.applyMonth();
+  }
+  /**
+   * The near shadow's light joins the scene AFTER the sun, always: the
+   * shaders take the first directional light to be the sun and the second to
+   * be its near map (nearShadow.ts), and three.js numbers them in scene order.
+   */
+  private placeNear() {
+    const l = this.near.light;
+    this.scene.remove(l, l.target);
+    if (this.near.on && this.sun.parent === this.scene) { this.scene.add(l, l.target); this.near.stale(); }
   }
 
   /** The shadow box follows the view, sized to what the camera can see. */
@@ -5675,7 +5746,9 @@ export class RealCityLayer {
       // THE GPU KEEPS ITS OWN COPY. Position and colour are rewritten
       // after the build (a demolition flattens, a tint repaints); nothing reads the rest again, so their arrays are let
       // go once uploaded instead of sitting in the heap for the whole session.
+      // (the walls keep `aoh` too: it carries each building's vacancy, which moves; paintOcc)
       for (const k of ["normal", "uv", "aoh", "paint", "trimc", "accent"]) {
+        if (k === "aoh" && name.startsWith("w:")) continue;
         (geo.getAttribute(k) as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) {
           this.array = new Float32Array(0);
         });
@@ -8179,6 +8252,7 @@ export class RealCityLayer {
 
   /** roofsOnly: a lens change, which colours the roofs and nothing else, leaves the walls' buffers alone. */
   private paintDeed(bbl: string, d: Deed, roofsOnly = false) {
+    if (!roofsOnly) this.paintOcc(bbl, d);
     const own = this.owned.has(bbl), sel = this.selected.has(bbl), hov = this.hover === bbl;
     const lv = this.lens?.get(bbl);
     const tint = this.tints.get(bbl);
@@ -9368,6 +9442,36 @@ export class RealCityLayer {
     return touched;
   }
   private cond = new Map<string, number>();
+  /**
+   * Let share of each building's space above the shops (read only). The
+   * walls carry it as a code beside their street-shade height (the `aoh`
+   * attribute: height + 1000 x code), where code is the vacant share in
+   * fifteenths plus 16 x a number of the building's own, so two buildings
+   * equally empty do not clear the same floors. The facade shader empties
+   * that share of the floors (WINDOW_VARIATION).
+   */
+  setOccupancy(o: Map<string, number>) {
+    if (this.defer("setOccupancy", () => this.setOccupancy(o))) return;
+    const tier = (v: number) => Math.round((1 - Math.max(0, Math.min(1, v))) * 15);
+    const touched = RealCityLayer.settle(this.occ, o, (a, b) => tier(a) !== tier(b));
+    this.repaint(touched);
+    if (touched.length) this.map?.triggerRepaint();
+  }
+  private occ = new Map<string, number>();
+  private paintOcc(bbl: string, d: Deed) {
+    const v = this.occ.get(bbl);
+    const code = (v === undefined ? 0 : Math.round((1 - Math.max(0, Math.min(1, v))) * 15)) + 16 * (keyOf(bbl) % 16);
+    for (const r of d.ranges) {
+      if (!r.mesh || !r.buf.startsWith("w:") || !r.count) continue;
+      const at = r.mesh.geometry.getAttribute("aoh") as THREE.BufferAttribute | undefined;
+      if (!at) continue;
+      const arr = at.array as Float32Array;
+      // a mesh whose arrays were let go after upload cannot be rewritten
+      if (arr.length < r.start + r.count || Math.floor(arr[r.start] / 1000) === code) continue;
+      for (let i = r.start; i < r.start + r.count; i++) arr[i] = (arr[i] % 1000) + 1000 * code;
+      at.addUpdateRange(r.start, r.count); at.needsUpdate = true;
+    }
+  }
   /** Let share of each building's shopfronts (read only): a dead frontage is papered over and dark. */
   setRetail(r: Map<string, number>) {
     if (this.defer("setRetail", () => this.setRetail(r))) return;
@@ -9452,18 +9556,24 @@ export class RealCityLayer {
    * shadows and the falling rain and snow. Looks only — nothing here reads the
    * game state, and the city underneath is the same city.
    */
-  setQuality(q0: "low" | "medium" | "high" | "max" | "extreme") {
+  setQuality(q0: "low" | "medium" | "high" | "max" | "extreme" | "ultra") {
     if (this.defer("setQuality", () => this.setQuality(q0))) return;
-    const q = q0 === "max" || q0 === "extreme" ? "high" : q0;
+    const q = q0 === "max" || q0 === "extreme" || q0 === "ultra" ? "high" : q0;
     const wasMax = this.maxQ, wasExtreme = this.extremeQ;
-    this.maxQ = q0 === "max" || q0 === "extreme";
-    this.extremeQ = q0 === "extreme";
+    this.maxQ = q0 === "max" || q0 === "extreme" || q0 === "ultra";
+    this.extremeQ = q0 === "extreme" || q0 === "ultra";
+    this.ultraQ = q0 === "ultra";
+    GLASS_U.gFar.value = this.ultraQ ? 2 : 1;
     if (wasExtreme !== this.extremeQ) this.applyAnisotropy();
     this.quality = q;
     this.setPreferFps(q !== "high");
     this.crowdK = q === "high" ? 1 : q === "medium" ? 0.6 : 0.3;
     this.cullM = this.extremeQ ? 6000 : this.maxQ ? 4200 : q === "high" ? 2600 : q === "medium" ? 1800 : 1100;
     this.sun.castShadow = q !== "low" && !NO_SHADOWS;
+    {
+      const want = this.ultraQ && NEAR_SHADOW_OK && this.sun.castShadow;
+      if (want !== this.near.on) { this.near.on = want; this.placeNear(); }
+    }
     // the finishing pass: all of it on High, the grade alone on Medium, none on Low
     this.post.level = q === "high" ? "full" : q === "medium" ? "grade" : "off";
     this.post.liveAO = this.maxQ;

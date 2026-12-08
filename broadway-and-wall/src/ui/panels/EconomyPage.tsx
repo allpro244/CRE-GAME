@@ -1,29 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
-import { Spark } from "@/ui/next/Figure";
+import { useMemo, useState } from "react";
 import "@/ui/cleanup-city.css";
 import { useMasonry } from "@/ui/useMasonry";
 import type { Econ } from "@/engine/types";
 import { useStore } from "@/state/store";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import { monthLabel } from "@/engine/types";
 import { mindOf } from "@/engine/firmMind";
-import { LEASE_BASIS, netEquivalentRent, classExpensePsf, grossRent, resolveRec, scoreParts, buildingGrade, marketRentPsfYr, initialCondition } from "@/engine/value";
-import { derive } from "@/ui/derive";
-import { classBuildCostPsfRentable } from "@/engine/dev";
 import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
-import { capitalRatio, targetCapital } from "@/engine/lenders";
-import { SECTOR_LABEL, CITY_STOCK, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
-import { submarkets, legVacancy, legRent, legDemand, marketBalance, availability } from "@/engine/space";
+import { SECTOR_LABEL, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
+import { submarkets, legVacancy, legRent, legDemand, availability } from "@/engine/space";
 import { LineChart } from "@/ui/Chart";
 import { pctSigned } from "@/ui/format";
 import { TheBanks } from "@/ui/panels/BanksDesk";
 import { LandValueChart } from "@/ui/panels/MarketPage";
-import { creditWord, real, workStage, Row, useDeskView, ViewSwitch } from "@/ui/panels/shared";
-import { Employers, Districts, boardClimate, pendingHearings } from "@/ui/panels/CityStances";
-import { Industries } from "@/ui/panels/IndustriesView";
+import { real, workStage, Row, useDeskView, ViewSwitch } from "@/ui/panels/shared";
+import { Employers, Districts } from "@/ui/panels/CityStances";
 import { LargestTenants } from "@/ui/panels/LargestTenants";
 import { mainlandStats, payInDollars } from "@/engine/households";
-import { economyByIndustry } from "@/engine/economy";
-import { capReadLine } from "@/engine/propmarket";
 import { CityHallBox, CityHallRecord } from "@/ui/panels/CityHall";
 import { WhyButton } from "@/ui/WhyChain";
 import { MarketsToday } from "@/ui/panels/markets/Today";
@@ -398,88 +390,11 @@ export function CentralBankBox() {
  * Millside is at 21%" is.
  */
 
-const STOCK_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
-const STOCK_COLOR: Record<BuiltClass, string> = {
-  office: "#3d6f9e", retail: "#a8562e", multifamily: "#4a7d5a", industrial: "#7a6a45",
-};
-
-function sfShort(v: number) {
-  const a = Math.abs(v);
-  return a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}k` : a >= 1 ? `${Math.round(v / 100) / 10}k` : "0";
-}
-
-/**
- * Standing inventory vs space leased, walked from the live month-end back
- * through the tape. Points stamped after this field existed use the recorded
- * stocks; older points reconstruct occupied from vacancy and walk stock back
- * by that month's completions (demolitions are not on the tape, so a teardown
- * will overstate earlier inventory — new games carry the real stocks).
- */
-function standingVsLeased(
-  tail: EconHistoryPoint[],
-  k: BuiltClass,
-  liveStock: number,
-): { stock: number[]; leased: number[] } {
-  const stock: number[] = new Array(tail.length);
-  const leased: number[] = new Array(tail.length);
-  let stk = liveStock;
-  for (let i = tail.length - 1; i >= 0; i--) {
-    const h = tail[i];
-    if (h.stock?.[k] != null) stk = h.stock[k]!;
-    stock[i] = stk;
-    leased[i] = h.occupied?.[k] != null
-      ? h.occupied[k]!
-      : Math.max(0, Math.round(stk * (1 - (h.vac?.[k] ?? 0))));
-    stk = Math.max(0, stk - (h.comp?.[k] ?? 0));
-  }
-  return { stock, leased };
-}
-
-function StockVsLeased({ tail, live, xFrom, xTo, spanYrs }: {
-  tail: EconHistoryPoint[];
-  live: { stock?: Partial<Record<BuiltClass, number>>; occupied?: Partial<Record<BuiltClass, number>> };
-  xFrom: string;
-  xTo: string;
-  spanYrs: number;
-}) {
-  if (tail.length < 2) return null;
-  const xl: [string, string] = [xFrom, xTo];
-  return (
-    <>
-      <div className="page-section" title="Solid: total stock · dashed: leased · gap: vacancy">Stock vs leased · {spanYrs} yr{spanYrs === 1 ? "" : "s"}</div>
-      <div className="chart-grid">
-        {STOCK_CLASSES.map((k) => {
-          const liveStk = live.stock?.[k] ?? tail[tail.length - 1]?.stock?.[k] ?? 0;
-          const { stock, leased } = standingVsLeased(tail, k, liveStk);
-          return (
-            <div className="chart-cell" key={k}>
-              <div className="chart-title">{SECTOR_LABEL[k]} · stock vs leased</div>
-              <LineChart
-                height={108}
-                series={[
-                  { label: "stock", color: STOCK_COLOR[k], pts: stock },
-                  { label: "leased", color: "#7d8a96", pts: leased, dashed: true },
-                ]}
-                yFmt={sfShort}
-                zeroBase
-                xLabels={xl}
-                xAt={(i) => monthLabel(tail[i]?.q ?? 0)}
-              />
-              <div className="chart-note">
-                {sfShort(stock[stock.length - 1] ?? 0)} standing · {sfShort(leased[leased.length - 1] ?? 0)} leased
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
 const CLASSES_ALL = ["office", "retail", "multifamily", "industrial"] as const;
-type Stance = BuiltClass | "general" | "land" | "banks" | "employers" | "industries" | "districts";
-const STANCES: readonly Stance[] = ["general", ...CLASSES_ALL, "land", "banks", "employers", "industries", "districts"];
-type Group = "today" | "sectors" | "rates" | "city" | "record";
+
+/** The Markets sub-tabs (ui-revamp/MARKETS_PLAN.md, M5). */
+type Stance = BuiltClass | "today" | "land" | "money" | "town";
+const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "town"];
 
 /**
  * THE REST OF THE STAT STRIP, WITH ITS HISTORY. The credit window, employment,
@@ -540,47 +455,10 @@ export function EconomyPage() {
   const parcels = useStore((s) => s.parcels)!;
   const bbls = useStore((s) => s.bbls);
   const e = game.econ;
-  // market rent by grade, every standing building, once a month
-  const gradeRents = derive(game.econ, "gradeRents", () => {
-    const acc: Record<string, Record<string, { sf: number; r: number }>> = {};
-    for (const bbl of Object.keys(parcels)) {
-      const rec = resolveRec(parcels, game, bbl);
-      if (!rec || !(rec.bldgArea > 0) || !["office", "retail", "multifamily", "industrial"].includes(rec.class)) continue;
-      const gr = buildingGrade(scoreParts(rec, game.econ).score);
-      const a = ((acc[rec.class] ??= {})[gr] ??= { sf: 0, r: 0 });
-      a.sf += rec.bldgArea; a.r += marketRentPsfYr(rec, game.econ, initialCondition(rec)) * rec.bldgArea;
-    }
-    const out: Record<string, Partial<Record<"C" | "B" | "A" | "Trophy", number>>> = {};
-    for (const [k, gs] of Object.entries(acc)) { out[k] = {}; for (const [gr, a] of Object.entries(gs)) if (a.sf > 0) out[k][gr as "C"] = a.r / a.sf; }
-    return out;
-  }, [game.month, parcels]);
   const hist = e.history ?? [];
-  // A fifth stance joins the four classes: "general" swaps the class detail
-  // for the city itself — the six series every rent in the game is downstream
-  // of. It lands first because the class cards only make sense against it.
-  //
-  // LAND AND THE BANKS ARE THE SIXTH AND SEVENTH, and they arrived here from
-  // Research by request. They were never research: research is the view you
-  // form before you shop, and these two are the market picture itself. Land is
-  // the input to every appraisal and every development budget on this page —
-  // reading the rent cycle on one screen and the land cycle on another is how
-  // you come to believe a site pencils. The banks are the other half of a cap
-  // rate: what a building is worth is what somebody can borrow against it, and
-  // the credit-window stat at the top of this page is a single number derived
-  // from those five balance sheets. Both are stances of the same page now, one
-  // on screen at a time, exactly like the four classes.
-  //
-  // EMPLOYERS AND DISTRICTS ARE THE EIGHTH AND NINTH, from the old Research
-  // page's Trades and Districts tabs: the industries that fill the space and
-  // the envelope the board lets out or pulls in. Same reasoning — read beside
-  // the rent and vacancy they move, not a desk away. The stance can be asked
-  // for from outside (Pulse's rows, its Employers and Board cards).
-  const [sel, setSel, linked] = useDeskView<Stance>("economy", "general", STANCES);
-  // FOUR TABS (CLEANUP_PLAN §3): the sector cards and their detail, the
-  // rates, the city's own books, and the record. A stance asked for from
-  // outside (Pulse, an industry link) lands on the sector cards.
-  const [grp, setGrp] = useState<Group>("today");
-  useEffect(() => { if (linked > 0) setGrp("sectors"); }, [linked]);
+  // ONE ROW OF SUB-TABS (MARKETS_PLAN M5): Today, the four markets, Land,
+  // Money, Town. They replace the old views switch and the nine cards.
+  const [sel, setSel] = useDeskView<Stance>("economy", "today", STANCES);
   // The class charts are of very different heights (a chart plus three
   // paragraphs beside a chart and a line), and a plain two-column grid left a
   // screen of blank beside the tall ones. Masonry drops each into whichever
@@ -654,8 +532,6 @@ export function EconomyPage() {
   // Every x-axis on the page was computed as `game.month - <some length>`,
   // which was right only while the window was exactly 240 long. The first
   // point carries its own month; use it, and the labels follow the switch.
-  const xFrom = `${START_YEAR + Math.floor((tail[0]?.q ?? game.month) / 12)}`;
-  const xTo = `${START_YEAR + Math.floor(game.month / 12)}`;
   const spanYrs = Math.max(1, Math.round(((tail[tail.length - 1]?.q ?? game.month) - (tail[0]?.q ?? game.month)) / 12));
   // THE WINDOW SWITCH, and it only exists when it can do something.
   // Below month 240 the whole record IS the last twenty years, and a
@@ -725,28 +601,29 @@ export function EconomyPage() {
       {/* The headline strip — cycle, base rate, credit, costs, land — moved to
           City → Pulse, which is the one-screen read. This page is the depth
           behind it: pick a market, read it. */}
-      <ViewSwitch<Group>
+      <ViewSwitch<Stance>
         label="Markets"
-        on={grp}
-        set={setGrp}
+        on={sel}
+        set={setSel}
         views={[
-          { id: "today", label: "Today", title: "The markets on one screen: rent, land and build cost by class, the money strip, the sales" },
-          { id: "sectors", label: "Sectors", title: "Space market by sector, stock against leased" },
-          { id: "rates", label: "Rates", title: "Base rate, credit window, employment, build costs, land" },
-          { id: "city", label: "City", title: "City economy, the city today, budget, debt and policy" },
-          { id: "record", label: "Record", title: "City Hall's record and the model" },
+          { id: "today", label: "Today", title: "All markets: rents, land, build cost, spread" },
+          ...CLASSES.map((k) => ({ id: k as Stance, label: SECTOR_LABEL[k] })),
+          { id: "land", label: "Land", title: "Land prices and land sales" },
+          { id: "money", label: "Money", title: "Base rate, lenders, cap rates" },
+          { id: "town", label: "Town", title: "Employment, pay, population, City Hall" },
         ]}
       />
-      {grp === "today" && (
+      {sel === "today" && (
         <MarketsToday
-          openClass={(k) => { setSel(k); setGrp("sectors"); }}
-          openBanks={() => { setSel("banks"); setGrp("sectors"); }}
-          openRates={() => setGrp("rates")}
-          openCity={() => setGrp("city")}
+          openClass={(k) => setSel(k)}
+          openBanks={() => setSel("money")}
+          openRates={() => setSel("money")}
+          openCity={() => setSel("town")}
         />
       )}
-      {grp === "rates" && (hist.length > 8 ? rateChart : <div className="dim">None</div>)}
-      {grp === "city" && <>
+      {sel === "money" && (hist.length > 8 ? rateChart : null)}
+      {sel === "money" && <TheBanks />}
+      {sel === "town" && <>
         {spanSwitch("Range")}
         {/* WHAT MOVED THE CITY'S PRICES, each with its chain (whyReads.ts). */}
         <div className="grid" style={{ marginTop: 6 }}>
@@ -756,331 +633,40 @@ export function EconomyPage() {
           {e.gov && <Row k="City taxes" v={`property ${(e.gov.policy.propRate * 100).toFixed(2)}% · payroll ${(e.gov.policy.wageRate * 100).toFixed(2)}%`} why={<WhyButton id={taxWhy(game)} />} />}
         </div>
         <CityEconCharts tail={tail} spanYrs={spanYrs} />
-      </>}
-      {grp === "record" && <>
-        <CityHallRecord />
-        <div className="page-section">Model</div>
-        <div className="hint">
-          Employment → space demand (lagged) · offices, shops and sheds: rents are the leases signed, landlords price their own space · starts follow rent vs build cost · your deliveries count as supply
+        <div className="hint" style={{ marginTop: 8 }}>
+          <a className="lnk" onClick={() => useStore.getState().setPage("industries")}>Industries →</a>
         </div>
+        <details className="mq-fold">
+          <summary>Employers</summary>
+          <Employers />
+        </details>
+        <details className="mq-fold">
+          <summary>Districts and civic works</summary>
+          <Districts />
+          <TownWorks />
+        </details>
+        <details className="mq-fold">
+          <summary>City Hall record and model</summary>
+          <CityHallRecord />
+          <div className="page-section">Model</div>
+          <div className="hint">
+            Employment → space demand (lagged) · offices, shops and sheds: rents are the leases signed, landlords price their own space · starts follow rent vs build cost · your deliveries count as supply
+          </div>
+        </details>
       </>}
-      {grp === "sectors" && <>
-      {/* ---- the four markets, at a glance ---- */}
-      <div className="mkt-cards">
-        {/* The pseudo-card. No gauge, because the city has no availability
-            to track — its numbers are the level everything else is read
-            off. Clicking it swaps the class detail below for six city charts. */}
-        <button
-          className={"mkt-card" + (sel === "general" ? " mkt-card-on" : "")}
-          onClick={() => setSel("general")}
-        >
-          <div className="mkt-card-head">
-            <span className="mkt-card-name">City</span>
-            <span className="mono">{((e.population ?? 0) / 1000).toFixed(0)}k</span>
-          </div>
-          <div className="mkt-card-state">population</div>
-          <div className="mkt-card-sub mono">
-            {((e.jobs ?? 0) / 1000).toFixed(0)}k jobs · {((e.unemployment ?? 0) * 100).toFixed(1)}% unemployment
-          </div>
-        </button>
-        {CLASSES.map((k) => {
-          const b = marketBalance(e, k);
-          const v = availability(e, k);
-          const rentYoy = realRentYoy(e, k);
-          const rentWord = rentYoy > 0.025 ? "rising"
-            : rentYoy < -0.025 ? "falling"
-              : "flat";
-          // The stock has always been the denominator under the pipeline
-          // percentage on this card and the card never printed it, which made
-          // the four classes unreadable against each other: a 6% pipeline on
-          // 40M sf of office and the same 6% on 4M sf of industrial are not
-          // the same fact about the city.
-          const stockSf = e.stock?.[k] ?? CITY_STOCK[k];
-          const pipe = (e.pipeline?.[k] ?? 0) / stockSf;
-          // Each class runs its own cycle, and which part of it you are
-          // standing in changes what the same vacancy means.
-          const phase = e.sectorPhase?.[k] && e.sectorPhase[k] !== "steady"
-            ? `tenants ${e.sectorPhase[k] === "boom" ? "expanding" : "contracting"}` : null;
-          // THE SENTENCES, ON HOVER (CLEANUP_PLAN §3): the tile carries the
-          // four figures; the generated reads — the month's rent move and the
-          // cap rate's closed deals (propmarket.ts) — are its tooltip.
-          const why = [
-            `${SECTOR_LABEL[k]} · ${b.state} · availability ${(v * 100).toFixed(1)}% (a year ago ${((v - b.availCh) * 100).toFixed(1)}%)`,
-            `effective rents ${rentWord} · ${pctSigned(rentYoy)} real / 12m`,
-            phase,
-            `${sfFmt(stockSf)} sf stock · pipeline ${(pipe * 100).toFixed(1)}%`,
-            e.rentWhy?.[k],
-            capReadLine(e, k),
-          ].filter(Boolean).join("\n");
-          const at = (get: (h: EconHistoryPoint) => number | undefined) => tail.map((h) => get(h) ?? NaN);
-          return (
-            <button
-              key={k}
-              className={"mkt-card" + (sel === k ? " mkt-card-on" : "")}
-              onClick={() => setSel(k)}
-              title={why}
-            >
-              <div className="mkt-card-head">
-                <span className="mkt-card-name">{SECTOR_LABEL[k]}</span>
-              </div>
-              <div className={"mkt-card-state" + (phase && e.sectorPhase?.[k] === "bust" ? " neg" : "")}>{b.state}</div>
-              <div className="cl-figs">
-                <div className="cl-fig">
-                  <span className="cl-fig-k">Vacancy</span>
-                  <span className={"cl-fig-v mono" + (b.soft ? " neg" : "")}>{(v * 100).toFixed(1)}%</span>
-                  <Spark pts={at((h) => h.avail?.[k] ?? h.vac?.[k])} w={56} h={14} />
-                </div>
-                {(() => {
-                  // WHAT THE MARKET PAYS, ON ITS BASIS AND GROSS (owner, 2026-11-18):
-                  // a triple-net rent shows the average bill on top and the gross
-                  // the tenant pays; a full-service or gross rent is the gross.
-                  const rent = e.rentIdx[k], nnn = LEASE_BASIS[k].short === "NNN";
-                  const bill = classExpensePsf(e, k, rent), gross = grossRent(e, k, rent);
-                  const tip = `Asking rent, $/sf/yr: ${LEASE_BASIS[k].long}.`
-                    + (nnn ? ` Tenants also pay about $${bill.total.toFixed(2)}/sf/yr of operating cost and tax (about $${gross.toFixed(2)} gross).`
-                      : ` It covers about $${bill.total.toFixed(2)}/sf/yr of operating cost and tax the landlord pays.`);
-                  return (
-                    <div className="cl-fig" title={tip}>
-                      <span className="cl-fig-k">Rent $/sf/yr · {LEASE_BASIS[k].short}</span>
-                      <span className={"cl-fig-v mono" + (rentYoy < -0.025 ? " neg" : "")}>${rent.toFixed(0)}</span>
-                      <Spark pts={at((h) => h.rent?.[k])} w={56} h={14} />
-                    </div>
-                  );
-                })()}
-                {/* TWO RENTS, NOT FOUR (owner, 2026-11-30): beside the market's
-                    rent on its own basis, what the landlord keeps: the effective
-                    rent (asking less free rent and fit-out) net of the operating
-                    cost and tax the landlord pays, on the expense model the engine
-                    prices with (classExpensePsf, netEquivalentRent). */}
-                {(() => {
-                  const eff = e.effRentIdx?.[k] ?? e.rentIdx[k];
-                  const net = netEquivalentRent(e, k, eff);
-                  const paid = LEASE_BASIS[k].short === "NNN" ? 0 : classExpensePsf(e, k, eff).total;
-                  const tip = `Effective rent, landlord's net, $/sf/yr: asking $${e.rentIdx[k].toFixed(2)} less free rent and fit-out = $${eff.toFixed(2)}`
-                    + (paid > 0
-                      ? `, less about $${paid.toFixed(2)} of operating cost and tax the landlord pays (${LEASE_BASIS[k].short} lease).`
-                      : `; the tenant pays operating cost and tax on top (${LEASE_BASIS[k].short} lease).`)
-                    + " Before the management fee and capital reserves.";
-                  return (
-                    <div className="cl-fig" title={tip}>
-                      <span className="cl-fig-k">Effective (landlord's net)</span>
-                      <span className={"cl-fig-v mono" + (eff < 0.85 * e.rentIdx[k] ? " neg" : "")}>${net.toFixed(0)}</span>
-                      <Spark pts={at((h) => h.effRent?.[k] ?? h.rent?.[k])} w={56} h={14} />
-                    </div>
-                  );
-                })()}
-                <div className="cl-fig">
-                  <span className="cl-fig-k">Cap</span>
-                  <span className="cl-fig-v mono">{e.capRate[k].toFixed(2)}%</span>
-                  <Spark pts={at((h) => h.cap?.[k])} w={56} h={14} />
-                </div>
-                {/* WHAT BUILDING COSTS, AND WHETHER IT PAYS (owner, 2026-11-30):
-                    the city's own build cost per rentable foot, ex land
-                    (dev.ts classBuildCostPsfRentable, the cost the town's
-                    value-to-replacement brake reads), and the landlord's net
-                    at today's occupancy over it: yield on cost. Above the cap
-                    beside it, a new building is worth more than it costs. */}
-                {(() => {
-                  const cost = classBuildCostPsfRentable(e, k as any);
-                  const eff = e.effRentIdx?.[k] ?? e.rentIdx[k];
-                  const net = netEquivalentRent(e, k, eff);
-                  const yoc = cost > 0 ? net * (1 - v) / cost : 0;
-                  const cap = e.capRate[k] / 100;
-                  return (<>
-                    <div className="cl-fig" title="Cost to build a new low-rise building of this class today, per rentable square foot: hard cost, soft cost and contingency. Excludes land.">
-                      <span className="cl-fig-k">Build cost $/sf</span>
-                      <span className="cl-fig-v mono">${cost.toFixed(0)}</span>
-                    </div>
-                    <div className="cl-fig" title={`Yield on cost for a TYPICAL new building: the class's average landlord's net $${net.toFixed(2)} × ${((1 - v) * 100).toFixed(1)}% occupied ÷ build cost $${cost.toFixed(2)}, excluding land and the management fee. The average rent is the whole standing stock's, old and new; a new building on a good lot lets at more (Rent by grade, below), so builders still start schemes where this reads under the ${e.capRate[k].toFixed(2)}% cap. "Starts at" is what the ones under construction actually showed.`}>
-                      <span className="cl-fig-k">Yield on cost · typical</span>
-                      <span className={"cl-fig-v mono" + (yoc < cap ? " neg" : "")}>{(yoc * 100).toFixed(2)}%</span>
-                    </div>
-                    {(() => {
-                      // WHAT THE BUILDINGS GOING UP ACTUALLY PENCILLED AT (2026-12-03): each
-                      // job's own pro forma the day it broke ground (dev.ts breakCityGround,
-                      // `yoc`), by its feet of this class. Beside the typical read, so a
-                      // pipeline over a red yield is explained, not a contradiction.
-                      let w = 0, x = 0;
-                      for (const j of game.cityJobs ?? []) {
-                        if (j.yoc === undefined) continue;
-                        const sf = j.sf * (j.mix ? (j.mix[k] ?? 0) : j.use === k ? 1 : 0);
-                        if (sf > 0) { w += sf; x += sf * j.yoc; }
-                      }
-                      if (!(w > 0)) return null;
-                      return (
-                        <div className="cl-fig" title="The yield on cost the buildings now under construction showed in their own pro formas the day they broke ground (land included), weighted by their feet of this class.">
-                          <span className="cl-fig-k">Starts at</span>
-                          <span className="cl-fig-v mono">{(x / w).toFixed(2)}%</span>
-                        </div>
-                      );
-                    })()}
-                  </>);
-                })()}
-                <div className="cl-fig">
-                  <span className="cl-fig-k">Pipeline</span>
-                  <span className={"cl-fig-v mono" + (pipe > 0.05 ? " neg" : "")}>{(pipe * 100).toFixed(1)}%</span>
-                </div>
-                {/* RENT BY BUILDING GRADE (owner, 2026-12-01): one number per
-                    class hides a two-tier market. Each grade's market rent
-                    ($/sf/yr) is the space-weighted mean over every standing
-                    building of the class (value.ts marketRentPsfYr at its
-                    score's grade, buildingGrade: C under 50, B 50-71, A 72-89,
-                    Trophy 90+). The band swings alone (econ.bands) are what is
-                    left after the address is priced, not a rent. */}
-                {(() => {
-                  const byGrade = gradeRents[k];
-                  if (!byGrade) return null;
-                  const parts = (["C", "B", "A", "Trophy"] as const).map((gr) => byGrade[gr] ? `${gr} $${byGrade[gr]!.toFixed(0)}` : null).filter(Boolean);
-                  if (!parts.length) return null;
-                  return (
-                    <div className="cl-fig" style={{ gridColumn: "1 / -1" }} title="Market rent by building grade, $/sf/yr: every standing building of the class, weighted by its space. Grade is the score a tenant shops on: location plus the building.">
-                      <span className="cl-fig-k">Rent by grade</span>
-                      <span className="cl-fig-v mono" style={{ fontSize: 12 }}>{parts.join(" · ")}</span>
-                    </div>
-                  );
-                })()}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-      <div className="mkt-cards mkt-cards-aux">
-        {/* THE TWO MARKETS THAT ARE NOT SPACE MARKETS, on the same rail as the
-            four that are — because they are read the same way and at the same
-            moment. Land has no vacancy to gauge;
-            the twelve-month move is its state. The banks have no rent; the
-            credit window IS their state, and it is the multiplier on the next
-            advance rate anybody in this town gets quoted. */}
-        {(() => {
-          const h = e.history ?? [];
-          const yoy = h.length > 12 ? e.landIdx / h[h.length - 13].landIdx - 1 : 0;
-          // DESKS THAT STILL QUOTE. A lender in receivership carries a capital
-          // ratio that has already gone through the floor — measured, one sat
-          // at −47% of book — and it is not a warning about anything, because
-          // nothing new is ever written there again. The number worth putting
-          // on a card is how close the WEAKEST LIVE desk is to the same fate.
-          const banks = (game.lenders ?? []).filter((l) => l.failedM === undefined);
-          const failed = (game.lenders ?? []).length - banks.length;
-          const worst = banks.length
-            ? banks.reduce((a, l) => Math.min(a, capitalRatio(l) / targetCapital(l.name)), Infinity) : 0;
-          return (
-            <>
-              <button className={"mkt-card" + (sel === "land" ? " mkt-card-on" : "")} onClick={() => setSel("land")}>
-                <div className="mkt-card-head">
-                  <span className="mkt-card-name">Land</span>
-                  <span className="mono">{(e.landIdx * 100).toFixed(0)}</span>
-                </div>
-                <div className={"mkt-card-state" + (yoy < -0.02 ? " neg" : "")}>
-                  {yoy > 0.06 ? "rising fast" : yoy > 0.015 ? "rising" : yoy < -0.06 ? "falling fast"
-                    : yoy < -0.015 ? "easing" : "flat"}
-                </div>
-                <div className="mkt-card-sub mono">
-                  {pctSigned(yoy)} / 12m
-                </div>
-              </button>
-              {/* The card exists while there is a lending market to read at
-                  all — including a street where every desk has been seized,
-                  which is the single most important thing the page could be
-                  telling you. Only the "weakest" figure skips the dead ones. */}
-              {(game.lenders ?? []).length > 0 && (
-                <button className={"mkt-card" + (sel === "banks" ? " mkt-card-on" : "")} onClick={() => setSel("banks")}>
-                  <div className="mkt-card-head">
-                    <span className="mkt-card-name">Banks</span>
-                    <span className="mono">{Math.round(e.creditIdx * 100)}%</span>
-                  </div>
-                  <div className={"mkt-card-state" + (e.creditIdx < 0.72 ? " neg" : "")}>
-                    credit {creditWord(e.creditIdx ?? 1)}
-                  </div>
-                  <div className="mkt-card-sub mono">
-                    {banks.length} lender{banks.length === 1 ? "" : "s"} active
-                    {failed ? ` · ${failed} failed` : ""}
-                    {banks.length ? ` · weakest ${worst.toFixed(2)}× capital target` : " · none lending"}
-                  </div>
-                </button>
-              )}
-              {/* THE TRADES and THE BOARD — what fills the space, and how much
-                  of it the city will let anyone build. */}
-              {(() => {
-                const ph = game.econ.industryPhase ?? {};
-                const booms = Object.values(ph).filter((p) => p === "boom").length;
-                const busts = Object.values(ph).filter((p) => p === "bust").length;
-                return (
-                  <button className={"mkt-card" + (sel === "employers" ? " mkt-card-on" : "")} onClick={() => setSel("employers")}>
-                    <div className="mkt-card-head">
-                      <span className="mkt-card-name">Employers</span>
-                      <span className="mono">{booms}↑ {busts}↓</span>
-                    </div>
-                    <div className={"mkt-card-state" + (busts > booms ? " neg" : "")}>
-                      {busts > booms ? "contracting" : booms > busts ? "hiring" : "steady"}
-                    </div>
-                    <div className="mkt-card-sub mono">{booms} hiring · {busts} contracting</div>
-                  </button>
-                );
-              })()}
-              {/* THE FIRM BOOKS (economy.ts): every industry's jobs, sales and
-                  margin, and who buys from whom. */}
-              {(() => {
-                const rows = economyByIndustry(game);
-                if (!rows) return null;
-                const out = rows.reduce((a, r) => a + r.output, 0);
-                const ex = rows.reduce((a, r) => a + r.exports, 0);
-                const firms = rows.reduce((a, r) => a + r.firms, 0);
-                return (
-                  <button className={"mkt-card" + (sel === "industries" ? " mkt-card-on" : "")} onClick={() => useStore.getState().setPage("industries")}>
-                    <div className="mkt-card-head">
-                      <span className="mkt-card-name">Industries</span>
-                      <span className="mono">{rows.length}</span>
-                    </div>
-                    <div className="mkt-card-state">{(ex / (out || 1) * 100).toFixed(0)}% sold out of town</div>
-                    <div className="mkt-card-sub mono">{firms.toLocaleString()} firms · ${((out * 12) / 1e9).toFixed(1)}B sales</div>
-                  </button>
-                );
-              })()}
-              {(() => {
-                const { up, down } = boardClimate(game);
-                const filed = pendingHearings(game).length;
-                return (
-                  <button className={"mkt-card" + (sel === "districts" ? " mkt-card-on" : "")} onClick={() => setSel("districts")}>
-                    <div className="mkt-card-head">
-                      <span className="mkt-card-name">Districts</span>
-                      <span className="mono">{up}↑ {down}↓</span>
-                    </div>
-                    <div className={"mkt-card-state" + (down > up ? " neg" : "")}>
-                      {up + down === 0 ? "no rezonings" : up > down ? "net upzoning" : up < down ? "net downzoning" : "mixed"}
-                    </div>
-                    <div className="mkt-card-sub mono">rezonings · 5 yrs{filed ? ` · ${filed} of yours pending` : ""}</div>
-                  </button>
-                );
-              })()}
-            </>
-          );
-        })()}
-      </div>
+      {isClass && spanSwitch("Range")}
 
-      {(sel === "general" || isClass) && spanSwitch("Range")}
-
-      {/* ---- the general view: the city's six series, or one class in depth ---- */}
-      {/* The four stock-vs-leased charts are the city's view: all four
-          markets side by side belong under The city, not repeated under each
-          class's own card (the owner's call, 2026-10-15). */}
-      {sel === "general" && (
-        <StockVsLeased tail={tail} live={e} xFrom={xFrom} xTo={xTo} spanYrs={spanYrs} />
-      )}
       {sel === "land" && (
         <div className="grid" style={{ marginTop: 6 }}>
           <Row k="Land index" v={(e.landIdx * 100).toFixed(0)} why={<WhyButton id={landWhy(game)} />} />
         </div>
       )}
       {sel === "land" && <LandValueChart />}
-      {sel === "banks" && <TheBanks />}
-      {sel === "employers" && <Employers />}
-      {sel === "industries" && <Industries />}
-      {sel === "districts" && <Districts />}
       {isClass && <>
       <MarketTab k={focus} all={span === "all"}
         openIndustries={() => useStore.getState().setPage("industries")}
         openPortfolio={() => useStore.getState().setPage("portfolio")}
-        openBanks={() => setSel("banks")} />
+        openBanks={() => setSel("money")} />
       {/* The lists behind the figures: who is building what, the permits
           filed, the developers, the submarkets and the tenants. Folded so the
           page itself stays two screens (MARKETS_PLAN M4). */}
@@ -1255,9 +841,14 @@ export function EconomyPage() {
       </details>
       </>}
 
-      {/* Block-level drift and the civic works are geography, so they ride
-          with the Districts stance rather than under every market. */}
-      {sel === "districts" && (() => {
+    </div>
+  );
+}
+
+/** Block-level demand drift and the civic works, under Town › Districts. */
+function TownWorks() {
+  const game = useStore((s) => s.game)!;
+  return (() => {
         const emergent = Object.values(game.blockE ?? {});
         if (!emergent.length) return null;
         const abs = emergent.map((d) => Math.abs(d));
@@ -1316,11 +907,7 @@ export function EconomyPage() {
             
           </>
         );
-      })()}
-
-      </>}
-    </div>
-  );
+  })();
 }
 
 /**

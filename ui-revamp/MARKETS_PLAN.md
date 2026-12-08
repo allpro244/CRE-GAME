@@ -485,7 +485,9 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    vacancy word; the cap-rate stack; the cuts.
 5. **M5 · The sub-tabs.** Today · markets · Land · Money · Town replace the
    views switch and the nine cards; Banks becomes Money; cash moves to
-   Capital.
+   Capital. As built (2026-12-08): the cash box is on Capital › Debt;
+   Employers, Districts and City Hall's record sit under folds on Town until
+   M7/M8; the four stock-vs-leased charts are cut.
 6. **M6 · Money.** The lending table, the maturity wall, distress, caps
    against base.
 7. **M7 · Places.** The districts map.

@@ -38,8 +38,8 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
   if (h.length <= 12) {
     return (
       <div className="mt-clock">
-        <div className="mt-k">The clock</div>
-        <div className="mt-empty">Needs a year of record (from {monthLabel(12)}).</div>
+        <div className="mt-k">Market cycle</div>
+        <div className="mt-empty">Requires 12 months of history (from {monthLabel(12)}).</div>
       </div>
     );
   }
@@ -63,16 +63,16 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
 
   return (
     <div className="mt-clock">
-      <div className="mt-k" title="Each market's 12-month change in availability (across) against its 12-month real change in effective rent (up). Click a dot for its last three years; click again to open it.">
-        The clock · 12-month change
+      <div className="mt-k" title="Y/Y change in availability (x) vs. Y/Y real effective rent growth (y). Click for 36-month path; click again to open the market.">
+        Market cycle · Y/Y
       </div>
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Each market's change in availability against its change in real rent, over 12 months">
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Y/Y change in availability vs. Y/Y real effective rent growth">
         <line className="mt-axis" x1={PAD} x2={W - PAD} y1={H / 2} y2={H / 2} />
         <line className="mt-axis" x1={W / 2} x2={W / 2} y1={PAD} y2={H - PAD} />
-        <text className="mt-ax-t" x={W / 2 + 4} y={PAD + 2}>rents rising</text>
-        <text className="mt-ax-t" x={W / 2 + 4} y={H - PAD + 9}>rents falling</text>
+        <text className="mt-ax-t" x={W / 2 + 4} y={PAD + 2}>rent growth</text>
+        <text className="mt-ax-t" x={W / 2 + 4} y={H - PAD + 9}>rent decline</text>
         <text className="mt-ax-t" x={PAD} y={H / 2 - 4}>tightening</text>
-        <text className="mt-ax-t" x={W - PAD} y={H / 2 - 4} textAnchor="end">loosening</text>
+        <text className="mt-ax-t" x={W - PAD} y={H / 2 - 4} textAnchor="end">softening</text>
         {sel && trail.length > 1 && (
           <>
             <polyline className="mt-trail" points={trail.map((t) => `${px(t.c.x)},${py(t.c.y)}`).join(" ")} style={{ stroke: `var(--cls-${sel})` }} />
@@ -85,16 +85,16 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
               </circle>) : null; })}
             {seized.map((m, i) => { const c = at(m); return c ? (
               <rect key={`z${i}`} x={px(c.x) - 3.2} y={py(c.y) - 3.2} width={6.4} height={6.4} className="mt-seized">
-                <title>{`${monthLabel(m)}: a lending desk seized`}</title>
+                <title>{`${monthLabel(m)}: lender failure`}</title>
               </rect>) : null; })}
           </>
         )}
         {now.map((d) => {
           const b = marketBalance(e, d.k);
           const phase = e.sectorPhase?.[d.k];
-          const title = `${SECTOR_LABEL[d.k]}: availability ${d.x >= 0 ? "+" : "−"}${Math.abs(d.x).toFixed(1)} pts, real effective rent ${d.y >= 0 ? "+" : "−"}${Math.abs(d.y).toFixed(1)}% over 12 months · ${b.state}`
+          const title = `${SECTOR_LABEL[d.k]}: availability ${d.x >= 0 ? "+" : "−"}${Math.abs(Math.round(d.x * 100))} bp Y/Y, real effective rent ${d.y >= 0 ? "+" : "−"}${Math.abs(d.y).toFixed(1)}% Y/Y · ${b.state}`
             + (phase && phase !== "steady" ? ` · tenants ${phase === "boom" ? "expanding" : "contracting"}` : "")
-            + (sel === d.k ? "\nClick again to open." : "\nClick for its last three years.");
+            + (sel === d.k ? "\nClick to open." : "\nClick for 36-month path.");
           return (
             <g key={d.k} className={"mt-clock-dot" + (sel === d.k ? " on" : "")} style={{ cursor: "pointer" }}
               onClick={() => (sel === d.k ? openClass(d.k) : setSel(d.k))}>
@@ -106,7 +106,7 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
         })}
       </svg>
       <div className="mt-ch mt-clock-cap">
-        {sel ? `${SECTOR_LABEL[sel]} from ${monthLabel(from)} · ● ○ swan · □ desk seized` : "Click a dot for its last three years"}
+        {sel ? `${SECTOR_LABEL[sel]} from ${monthLabel(from)} · ● ○ shock · □ lender failure` : "Click a market for its 36-month path"}
       </div>
     </div>
   );

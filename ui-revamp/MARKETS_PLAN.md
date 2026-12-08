@@ -45,7 +45,12 @@ everything given equal weight. Instead:
 - **The industry's words.** Net absorption, availability rate, direct
   vacancy, under construction, deliveries, starts, asking and effective
   rent, cap rate, spread, maturities. No invented names: the decision links
-  are called "Act on this".
+  are called "Act on this". Labels and hover text use the formal terms
+  and abbreviations a broker's report uses (inventory, TTM, NER, TI, GSF,
+  BSF, RSF, YOC, residual land value, risk premium, watch list,
+  delinquent, lease expirations, in-place rent) and say only the
+  definition: no "what builders can pay", "the town", "desks", "pencils",
+  "a borrowed dollar earns more than it costs" (owner, 2026-12-08).
 - **Every figure carries its unit and period.** "8.16% · +40 bp Y/Y", never
   "8.16% ▲". Rates are given in basis points of change; square feet as
   1.2M sf; money as $1.4M.

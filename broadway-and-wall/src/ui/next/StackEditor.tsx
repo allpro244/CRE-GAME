@@ -208,7 +208,8 @@ export function StackEditor({ site, design, setDesign }: { site: StackSite; desi
   };
 
   // the drawing, one scale both ways so the shape is the building's own
-  const W = 400, padL = 56, padR = 116, padT = 12, padB = 14, Hmax = 300;
+  // room on the right for the longest tier label ("Fl 10–13 · back 15 ft") at the label's size
+  const W = 440, padL = 56, padR = 156, padT = 12, padB = 14, Hmax = 300;
   const wFt = Math.max(1, m?.wFt ?? 100), hFt = m?.hFt ?? floors * 11.6;
   const s = Math.min((W - padL - padR) / wFt, (Hmax - padT - padB) / Math.max(hFt, 1));
   // as tall as the building, so a low one is not drawn in an empty box

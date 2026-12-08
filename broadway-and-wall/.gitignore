@@ -32,3 +32,4 @@ pipeline/manhattan/raw/
 dist-prof/
 dist-fix/
 tools/out/
+test/.build-studio.*

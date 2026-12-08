@@ -27,7 +27,7 @@ import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/eng
 import { leaseComps } from "./comps";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf } from "@/engine/proforma";
+import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
 import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
 import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
@@ -106,18 +106,23 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
   const st = useStudioCtx();
   const svg = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<"roof" | "side" | null>(null);
+  // the scheme a drag wants next, and the frame that will try it (see `move`)
+  const want = useRef<Draft | null>(null), frame = useRef(0), stRef = useRef(st);
+  stRef.current = st;
+  useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
   if (!st) return null;
   const { d } = st;
   const { rec, use } = d;
   const cap = maxCoverageFor(use);
   // the envelope: the tallest this use stands at each footprint it may cover
-  const env: { c: number; f: number }[] = [];
-  for (let c = cap; c >= MIN_COVERAGE - 1e-9; c -= 0.01) env.push({ c: +c.toFixed(2), f: maxFloorsFor(rec, Math.max(MIN_COVERAGE, c), use) });
+  const env = zoningEnvelope(rec, use);
   // the outline is the union of every building the zoning allows, all centred on the lot:
   // at a given half-width, as tall as the tallest allowed scheme at least that wide
   for (let i = 1; i < env.length; i++) env[i].f = Math.max(env[i].f, env[i - 1].f);
   const topF = Math.max(d.top, d.floors, ...env.map((e) => e.f), 4);
-  const per = (G - 30) / topF;              // pixels a storey
+  // headroom over the tallest scheme for its size label and the roof handle,
+  // so neither is cut off at the top of the drawing (BUILD_DESK_PLAN 0.3)
+  const per = (G - 52) / topF;              // pixels a storey
   const y = (f: number) => G - f * per;
   const xw = (c: number) => HALF * c;      // half-width at a coverage
   const xs = (c: number) => (c <= 0 ? 0 : xw(c));
@@ -152,15 +157,23 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
     return { cov: +c.toFixed(2) };
   };
   const down = (k: "roof" | "side") => (e: RPointerEvent<SVGElement>) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture?.(e.pointerId); setDrag(k); };
+  // A DRAG RE-PRICES ONLY WHEN THE BUILDING CHANGES, and once a frame at most.
+  // A mouse reports far more often than a storey passes under it; every move
+  // used to re-read the whole scheme whether or not the drawing had changed.
   const move = (e: RPointerEvent<SVGSVGElement>) => {
     if (!drag) return;
     const p = pt(e);
-    st.tryOut(drag === "roof" ? roofTo(p.y) : sideTo(p.x));
+    const next = drag === "roof" ? roofTo(p.y) : sideTo(p.x);
+    if ((next.floors ?? d.floors) === d.floors && (next.cov ?? d.cov) === d.cov) { want.current = null; return; }
+    want.current = next;
+    if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; if (want.current) stRef.current?.tryOut(want.current); want.current = null; });
   };
   const up = (e: RPointerEvent<SVGSVGElement>) => {
     if (!drag) return;
     const p = pt(e);
     setDrag(null);
+    if (frame.current) cancelAnimationFrame(frame.current);
+    frame.current = 0; want.current = null;
     st.set(drag === "roof" ? roofTo(p.y) : sideTo(p.x));
   };
 
@@ -174,7 +187,8 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
         <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
         {/* the zoning outline */}
         {!prod && <path d={outline} className="pf-st-env" />}
-        {!prod && <text x={CX} y={y(env[env.length - 1].f) - 6} textAnchor="middle" className="pf-st-note">zoning allows up to {env[env.length - 1].f} floors</text>}
+        {/* beside the outline's shoulder, clear of the roof handle and the size label */}
+        {!prod && <text x={CX - xs(env[0].c) - 10} y={y(env[env.length - 1].f) + 11} textAnchor="end" className="pf-st-note">zoning allows up to {env[env.length - 1].f} floors</text>}
         {/* the scheme, storey by storey */}
         {fl.map((u, i) => (
           <rect key={i} x={CX - bw} y={y(i + 1)} width={2 * bw} height={Math.max(0.6, per - (per > 5 ? 1 : 0))}
@@ -196,7 +210,8 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
             </g>
           </>
         )}
-        {prod && <text x={CX} y={G - 60} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
+        {/* under the size label, over the roof (a product has no roof handle) */}
+        {prod && <text x={CX} y={y(d.floors) - 9} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
 
       </svg>
       <div className="pf-studio-read">
@@ -455,20 +470,34 @@ function UseLever({ st }: { st: Studio }) {
   );
 }
 
+/**
+ * A SIDE READING WAITS FOR THE HAND. The other qualities and the other lenders
+ * are each a whole scheme re-priced; while the roof is being dragged the last
+ * kept reading stands (dimmed, `.pf-waits`) and the new one is worked out on
+ * release. Measured 2026-12-08: with the Quality lever open every pointer move
+ * re-priced three more schemes.
+ */
+function useKept<T>(make: () => T, deps: unknown[], trying: boolean): T {
+  const kept = useRef<{ v: T } | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => { if (!trying || !kept.current) kept.current = { v: make() }; return kept.current.v; }, [...deps, trying]);
+}
+
 function QualityLever({ st }: { st: Studio }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const tier = buildTier(st.d.spec);
-  const rows = st.d.tiers;
   const { d } = st;
+  // what each quality costs (the kept scheme's: a try-out does not ask)
+  const rows = useKept(() => d.tiers, [d], st.trying || !d.tiers);
   // the cheque at each quality, on this height, use and loan (deskScheme, the desk's own)
-  const needs = useMemo(() => BUILD_TIERS.map((t) => {
+  const needs = useKept(() => BUILD_TIERS.map((t) => {
     if (t.spec === d.spec) return { key: t.key, need: d.need.whole, short: d.short };
     const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
     return { key: t.key, need: x.need.whole, short: x.short };
-  }), [game, parcels, d]);
+  }), [game, parcels, d], st.trying);
   return (
-    <div className="pf-choices">
+    <div className={"pf-choices" + (st.trying ? " pf-waits" : "")}>
       {BUILD_TIERS.map((t) => {
         const r = rows?.find((x) => x.key === t.key);
         const blurb = r && r.cost > 0
@@ -527,17 +556,18 @@ function LenderLadder({ st }: { st: Studio }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { d } = st;
-  const rows = useMemo(() => d.quotes.map((q) => {
+  // (every other desk's terms are a scheme re-priced: on release, not on each move of a drag — useKept)
+  const rows = useKept(() => d.quotes.map((q) => {
     const open = q.open && q.ltcMax > 0.02;
     if (!open) return { q, open, ltc: 0, loan: 0, need: 0, short: 0, sized: undefined as string | undefined };
     const x = d.bank === q.lender && d.ltcWant >= 0.999 ? d : deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ltcWant: 1, bank: q.lender, contract: d.contract, product: d.product?.key }, false);
     const p = x.plan;
     return { q, open: !!p && p.ltcMax > 0, ltc: p?.ltcMax ?? 0, loan: p?.commitment ?? 0, need: x.need.whole, short: x.short, sized: p?.ltcSizedBy?.test };
-  }).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || b.ltc - a.ltc), [game, parcels, d]);
+  }).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || b.ltc - a.ltc), [game, parcels, d], st.trying);
   const picked = d.plan?.lender ?? d.bank;
   const SIZED: Record<string, string> = { takeout: "held by the rent it expects", value: "held by its appraisal", lease: "held by the signed lease" };
   return (
-    <div className="pf-lend">
+    <div className={"pf-lend" + (st.trying ? " pf-waits" : "")}>
       <div className="pf-lend-h"><span>Lender</span><span>lends, as a share of cost</span><span>your cheque</span></div>
       {rows.map((r) => (
         <button key={r.q.lender} type="button" className={"pf-lend-row" + (r.q.lender === picked ? " on" : "") + (r.open ? "" : " off")} disabled={!r.open}
@@ -619,7 +649,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
         <Effect rows={[
           { k: "Building", a: "", b: `${sf(dev.sf)} ${dev.use} · ${dev.floors} floors` },
           { k: "Budget", a: "", b: usd(dev.costTotal) },
-          { k: "Construction loan", a: "", b: `${usd(dev.loanBalance)} at ${dev.ratePct.toFixed(2)}%` },
+          { k: "Construction loan", a: "", b: dev.commitment > 0 ? `${usd(dev.loanBalance)} drawn of ${usd(dev.commitment)} at ${dev.ratePct.toFixed(2)}%` : "none: built with your equity" },
           { k: "Delivers", a: "", b: monthLabel(dev.deliverM) },
           { k: "Pre-let", a: "", b: pre > 0 ? `${sf(pre)} spoken for` : "none yet" },
         ]} note={`${Math.round(Math.max(0, Math.min(1, (game.month - dev.startM) / Math.max(1, dev.deliverM - dev.startM))) * 100)}% of the way through the build.`} />

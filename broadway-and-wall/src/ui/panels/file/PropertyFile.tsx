@@ -32,7 +32,7 @@ import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass } from "@/engine/types";
-import { CREDIT_LABEL, START_YEAR, monthLabel } from "@/engine/types";
+import { CREDIT_LABEL, START_YEAR, monthLabel, BUILT_CLASSES } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
@@ -40,6 +40,7 @@ import {
   ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable } from "@/engine/dev";
+import { maxFloorsFor, MIN_COVERAGE } from "@/engine/proforma";
 import { loanLender } from "@/engine/debt";
 import { blockReport } from "@/engine/demand";
 import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/engine/leasing";
@@ -411,7 +412,8 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
     facts.push(isMixedUse(rec) ? mixName(rec) : useLabel(rec));
     facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${sf(rec.bldgArea)} gross`, year > rec.yearBuilt ? `built ${rec.yearBuilt} (${year - rec.yearBuilt} yrs)` : `built ${rec.yearBuilt}`);
   } else {
-    facts.push(f.leasedFee ? "Leased fee" : "Vacant land", `${sf(rec.lotArea)} lot`);
+    // a lot with a job on it is a building site, not vacant land (BUILD_DESK_PLAN 0.2)
+    facts.push(f.leasedFee ? "Leased fee" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);
   }
   facts.push(`${districtLabel(rec)} · ${rec.zoneDist}`, `held since ${monthLabel(h.boughtM)}`);
   return (
@@ -505,6 +507,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const r = m?.roll ? occRead(rec, m.roll) : null;
   const mtm = m && m.inPlaceRent !== null && m.marketOnLet ? m.inPlaceRent / m.marketOnLet - 1 : null;
   const gain = h.costBasis > 0 ? value / h.costBasis - 1 : null;
+  const job = game.developments[bbl];
   return (
     <div className="pf-vitals">
       <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
@@ -524,8 +527,13 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
         </Vital>
       ) : (
         <Vital q="Zoning" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")} k={`FAR ${farMaxFor(rec).toFixed(1)} · ${rec.zoneDist}`} v={sf(maxBuildable(rec).gsf)}
-          title="The largest building the zoning and the lot allow (the build desk's own arithmetic)."
-          sub={`up to ${maxBuildable(rec).floors} floors on ${sf(rec.lotArea)}`} />
+          title="The largest building the zoning and the lot allow, and the floors it has. A building on a smaller footprint can stand taller within the same floor area."
+          sub={(() => {
+            // the biggest building is not the tallest: a slimmer plate stands higher on the same FAR
+            const big = maxBuildable(rec).floors;
+            const tall = Math.max(big, ...BUILT_CLASSES.map((u) => maxFloorsFor(rec, MIN_COVERAGE, u)));
+            return `at ${big} floor${big === 1 ? "" : "s"}${tall > big ? ` · up to ${tall} if slimmer` : ""}`;
+          })()} />
       )}
       {m ? (
         <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `in place · market ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, nothing let"}
@@ -543,20 +551,30 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
         <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
           sub={`$${Math.round(landValue(rec, game.econ) / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}
-      <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
-        k={h.loan ? `${h.loan.ratePct.toFixed(2)}% ${(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}${debt.dscr !== null ? ` · ${debt.dscr.toFixed(2)}× cover` : ""}` : "owned free and clear"}
-        v={h.loan ? usd(debtAll) : "No debt"}
-        bad={debt.sweep || (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr)}
-        title={h.loan ? "Everything borrowed against this deed. Cover is the last 12 months' NOI over a year of debt service; the mark on the bar is the lender's covenant." : "Nothing is borrowed against this deed."}
-        sub={h.loan ? <>
-          {debt.dscr !== null && debt.minDscr !== null && <>needs {debt.minDscr.toFixed(2)}× · </>}
-          {debt.ltv !== null && <>{pc0(debt.ltv)} LTV · </>}
-          <span className={debt.monthsToMaturity !== null && debt.monthsToMaturity <= 12 ? "pf-warn" : ""}>due in {yrs(debt.monthsToMaturity ?? 0)}</span>
-        </> : "lenders will quote on it"}>
-        {h.loan && debt.dscr !== null && debt.minDscr !== null && (
-          <div className="pf-vital-meter"><Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={debt.dscr < debt.minDscr} /></div>
-        )}
-      </Vital>
+      {job && !h.loan ? (
+        // THE JOB'S LOAN IS THE DEED'S DEBT while it builds: what the lender has funded of what it promised
+        <Vital q="Debt" k={job.commitment > 0 ? `${job.ratePct.toFixed(2)}% construction loan` : "built with your equity"}
+          v={job.commitment > 0 ? usd(job.loanBalance) : "No loan"}
+          title={job.commitment > 0 ? "The construction loan: equity goes in first, then the lender funds draws against work in place. Interest on what is drawn comes out of a reserve inside the loan." : "No construction loan on this job: you pay the builder."}
+          sub={job.commitment > 0 ? <>drawn of {usd(job.commitment)}{job.lender ? ` · ${job.lender}` : ""}</> : "nothing borrowed on the job"}>
+          {job.commitment > 0 && <div className="pf-vital-meter"><Meter v={job.loanBalance} max={Math.max(1, job.commitment)} /></div>}
+        </Vital>
+      ) : (
+        <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
+          k={h.loan ? `${h.loan.ratePct.toFixed(2)}% ${(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}${debt.dscr !== null ? ` · ${debt.dscr.toFixed(2)}× cover` : ""}` : "owned free and clear"}
+          v={h.loan ? usd(debtAll) : "No debt"}
+          bad={debt.sweep || (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr)}
+          title={h.loan ? "Everything borrowed against this deed. Cover is the last 12 months' NOI over a year of debt service; the mark on the bar is the lender's covenant." : "Nothing is borrowed against this deed."}
+          sub={h.loan ? <>
+            {debt.dscr !== null && debt.minDscr !== null && <>needs {debt.minDscr.toFixed(2)}× · </>}
+            {debt.ltv !== null && <>{pc0(debt.ltv)} LTV · </>}
+            <span className={debt.monthsToMaturity !== null && debt.monthsToMaturity <= 12 ? "pf-warn" : ""}>due in {yrs(debt.monthsToMaturity ?? 0)}</span>
+          </> : "lenders will quote on it"}>
+          {h.loan && debt.dscr !== null && debt.minDscr !== null && (
+            <div className="pf-vital-meter"><Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={debt.dscr < debt.minDscr} /></div>
+          )}
+        </Vital>
+      )}
       <Vital q="Building" door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined} k={b ? `Class ${b.grade} · ${h.condition}` : "location score"} v={`${sp.score}`}
         title={`Tenant score ${sp.score}/100: location ${sp.location}${b ? `, building ${b.score}` : ""}. Demand at this address ${Math.round(f.memo?.demand ?? rec.demandScore ?? 0)}/100.`}
         sub={Math.abs(drift) >= 0.5
@@ -894,13 +912,24 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
   // one walk of the book's ledgers, when this deed changes
   const ret = useMemo(() => returnsToDate(game, parcels).find((x) => x.bbl === bbl), [game, parcels, bbl]);
   const jv = h.jv?.share ?? 0;
+  const job = game.developments[bbl];
   const equity = (value - debt.balance - debt.mezz) * (1 - jv);
   const life = loan ? Math.max(1, loan.maturityM - loan.originM) : 1;
   const done = loan ? Math.max(0, Math.min(1, (game.month - loan.originM) / life)) : 0;
   return (
     <div className="pf-card">
-      <div className="pf-h">The debt<span className="pf-h-note">{loan ? loanLender(loan) : "none"}</span></div>
-      {loan ? (
+      <div className="pf-h">The debt<span className="pf-h-note">{loan ? loanLender(loan) : job && job.commitment > 0 ? job.lender ?? "construction loan" : "none"}</span></div>
+      {!loan && job ? (
+        <>
+          <div className="pf-free">{job.commitment > 0 ? "Construction loan" : "No loan on the job"}</div>
+          <KV rows={[
+            job.commitment > 0 && ["Drawn", `${usd(job.loanBalance)} of ${usd(job.commitment)} · ${job.ratePct.toFixed(2)}%`, { strong: true, title: "Equity goes in first; the lender then funds draws against work in place." }],
+            job.commitment > 0 && ["Interest reserve", `${usd(Math.max(0, job.interestReserve - job.reserveUsed))} left of ${usd(job.interestReserve)}`, { warn: job.interestReserve > 0 && job.reserveUsed >= job.interestReserve, title: "Interest on what is drawn is paid from this reserve inside the loan until it runs out." }],
+            ["Your equity in", `${usd(job.equitySpent)} of ${usd(job.equityBudget)}`, { strong: true }],
+            ["Land", usd(job.landBasis ?? h.costBasis)],
+          ]} />
+        </>
+      ) : loan ? (
         <>
           <div className="pf-gauges">
             {debt.dscr !== null && debt.minDscr !== null && (

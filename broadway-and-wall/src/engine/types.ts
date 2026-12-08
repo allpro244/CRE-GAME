@@ -1003,6 +1003,12 @@ export interface BuildingDesign {
    * front, alternate pairs of bays as stripes, or the top floors.
    */
   second?: { facade: string; at: "corners" | "middle" | "stripes" | "top" };
+  /**
+   * THE CORNERS: cut on the diagonal, rounded, or a corner tower (a square
+   * volume standing proud of both fronts at the best right-angled corner,
+   * rising a storey or so over the roof). Absent = square corners.
+   */
+  corner?: "chamfer" | "round" | "tower";
   /** a landmark form for a tower (a key of src/map/real/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
   signature?: string;
   /**

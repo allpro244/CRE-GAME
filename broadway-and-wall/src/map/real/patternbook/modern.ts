@@ -263,6 +263,152 @@ const diOver = (a: RGB, b: RGB, c: RGB, strength: number, fins: RGB | null): Pai
   }
 };
 
+
+// ---------------------------------------------------------------------------
+// THE SECOND BATCH (owner, 2026-12-08: "how many more quality styles can you add")
+// ---------------------------------------------------------------------------
+
+/** Pleated metal: vertical folds in the cladding, each fold one lit face and one shaded. */
+const pleatWall = (c: RGB, pleat: number, light = 1.18, dark = 0.7): Painter => (g, w, h, rnd, pc) => {
+  for (let x = 0; x < w; x += pleat) {
+    fillBoth(g, pc, rgb(c, light), MK_ACC, x, 0, pleat / 2, h);
+    fillBoth(g, pc, rgb(c, dark), MK_ACC, x + pleat / 2, 0, pleat / 2, h);
+    g.fillStyle = rgba([255, 255, 255], 0.35); g.fillRect(x, 0, 1, h);
+    if (pc) { const gr = pc.hg.createLinearGradient(x, 0, x + pleat, 0); gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.5, "#9a9a9a"); gr.addColorStop(1, "#ffffff"); pc.hg.fillStyle = gr; pc.hg.fillRect(x, 0, pleat, h); }
+  }
+  for (let i = 0; i < 200; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.03})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+  // the panel joints at each floor
+  for (let by = 0; by < 2; by++) { g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(0, by * T + T - 1.5, w, 1.5); }
+};
+
+/** Undulating fins: one blade at every quarter bay, its depth (so its shadow and lit edge) swelling and shrinking across the face. */
+const waveFinOver = (col: RGB, n: number, phase: number): Painter => (g, w, h, _r, pc) => {
+  const step = w / n;
+  for (let i = 0; i <= n; i++) {
+    const x = i * step, d = 0.5 + 0.5 * Math.sin((i / n) * TAU + phase);
+    const sw = 6 + 26 * d;
+    const sg = g.createLinearGradient(x, 0, x + sw, 0); sg.addColorStop(0, `rgba(0,0,0,${0.18 + 0.25 * d})`); sg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = sg; g.fillRect(x, 0, sw, h);
+    const fw = 3 + 4 * d;
+    fillBoth(g, pc, rgb(col, 0.9 + 0.2 * d), MK_ACC, x - fw / 2, 0, fw, h);
+    g.fillStyle = rgba([255, 255, 255], 0.4); g.fillRect(x - fw / 2, 0, 1.2, h);
+    proud(pc, x - fw / 2, 0, fw, h);
+  }
+};
+
+/**
+ * A mashrabiya: the lattice screen of the Gulf and the Maghreb, laser-cut in
+ * metal or GRC on the 2010s tower — eight-pointed stars in a square grid,
+ * the glass behind showing through the cut-outs.
+ */
+const mashOver = (col: RGB, cell: number, a: number): Painter => (g, w, h, _r, pc) => {
+  const star = (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) => {
+    ctx.moveTo(cx + r, cy);
+    for (let k = 1; k < 16; k++) { const rr = k % 2 ? r * 0.62 : r; const an = (k / 16) * TAU; ctx.lineTo(cx + rr * Math.cos(an), cy + rr * Math.sin(an)); }
+    ctx.closePath();
+  };
+  const screen = (ctx: CanvasRenderingContext2D, col: string) => {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h);
+    for (let y = cell / 2; y < h; y += cell) for (let x = cell / 2; x < w; x += cell) {
+      star(ctx, x, y, cell * 0.42);
+      // the small square between four stars
+      ctx.moveTo(x + cell / 2, y + cell / 2 - cell * 0.1); ctx.lineTo(x + cell / 2 + cell * 0.1, y + cell / 2); ctx.lineTo(x + cell / 2, y + cell / 2 + cell * 0.1); ctx.lineTo(x + cell / 2 - cell * 0.1, y + cell / 2); ctx.closePath();
+    }
+    ctx.fillStyle = col; ctx.fill("evenodd"); ctx.restore();
+  };
+  g.save(); g.translate(2, 2); screen(g, "rgba(0,0,0,0.3)"); g.restore();
+  screen(g, rgba(col, a));
+  if (pc) { screen(pc.m, MK_ACC); screen(pc.hg, "#ffffff"); }
+};
+
+/**
+ * The angled bay: every window pushed out as a shallow prism, one glazed face
+ * turned to the view, so the face reads as a field of light and dark
+ * triangles — the 2010s residential block's way to win a corner view.
+ */
+const W_ANG: Win = { x0: 0.18, x1: 0.82, y0: 0.18, y1: 0.86 };
+const angOver = (frame: RGB, flip: boolean): Painter => (g, _w, _h, _r, pc) => {
+  for (let by = 0; by < 2; by++) for (let bx = 0; bx < 2; bx++) {
+    const x0 = bx * T + W_ANG.x0 * T, x1 = bx * T + W_ANG.x1 * T, y0 = by * T + (1 - W_ANG.y1) * T, y1 = by * T + (1 - W_ANG.y0) * T;
+    const left = flip ? (bx + by) % 2 === 1 : (bx + by) % 2 === 0;
+    const mid = left ? x0 + (x1 - x0) * 0.35 : x0 + (x1 - x0) * 0.65;
+    // the face turned from the light: darker; the cheek of the bay in shadow on the wall
+    g.fillStyle = "rgba(0,0,0,0.28)"; g.fillRect(left ? mid : x0, y0, left ? x1 - mid : mid - x0, y1 - y0);
+    g.fillStyle = "rgba(255,255,255,0.08)"; g.fillRect(left ? x0 : mid, y0, left ? mid - x0 : x1 - mid, y1 - y0);
+    // the frame of the prism: head, sill and the fold
+    fillBoth(g, pc, rgb(frame), MK_TRIM, x0 - 3, y0 - 5, x1 - x0 + 6, 5);
+    fillBoth(g, pc, rgb(frame, 0.85), MK_TRIM, x0 - 3, y1, x1 - x0 + 6, 6);
+    fillBoth(g, pc, rgb(frame), MK_TRIM, mid - 1.5, y0, 3, y1 - y0);
+    proud(pc, x0 - 3, y0 - 5, x1 - x0 + 6, 5); proud(pc, x0 - 3, y1, x1 - x0 + 6, 6);
+    const sg = g.createLinearGradient(0, y1 + 6, 0, y1 + 22); sg.addColorStop(0, "rgba(0,0,0,0.3)"); sg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = sg; g.fillRect(x0 - 3, y1 + 6, x1 - x0 + 6, 16);
+  }
+};
+
+/** Rammed earth (or the striated concrete that copies it): horizontal strata of the mix's earths, each lift a different depth and shade. */
+const earthWall = (cols: RGB[]): Painter => (g, w, h, rnd) => {
+  let y = 0, i = 0;
+  while (y < h) {
+    const d = 4 + Math.floor(rnd() * 9);
+    const c = cols[(i * 7 + Math.floor(rnd() * cols.length)) % cols.length];
+    g.fillStyle = rgb(c, 0.94 + rnd() * 0.1); g.fillRect(0, y, w, d);
+    // a wavering contact between lifts
+    g.fillStyle = rgba(c, 0.6, 0.85);
+    for (let x = 0; x < w; x += 3) g.fillRect(x, y + d - 1 + Math.sin(x * 0.07 + i) * 0.8, 3, 1.2);
+    y += d; i++;
+  }
+  for (let k = 0; k < 500; k++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.08})`; g.fillRect(rnd() * w, rnd() * h, 1.5, 1.5); }
+  // the form-tie holes every half bay at each lift of the formwork
+  g.fillStyle = "rgba(0,0,0,0.25)";
+  for (let by = 0; by < 2; by++) for (let x = T / 4; x < w; x += T / 2) { g.beginPath(); g.arc(x, by * T + T * 0.08, 1.6, 0, TAU); g.fill(); }
+};
+
+/** Timber battens over glass: slim boards on edge in front of the window wall, horizontal or vertical, the glass behind glimpsed between. */
+const battenOver = (wood: RGB, gap: number, vertical: boolean, clearEye: boolean): Painter => (g, w, _h, rnd, pc) => {
+  const bw = gap * 0.55;
+  for (let by = 0; by < 2; by++) {
+    const y0 = by * T, eye0 = y0 + T * 0.34, eye1 = y0 + T * 0.72;
+    if (vertical) {
+      for (let x = 0; x < w; x += gap) {
+        const v = 0.86 + rnd() * 0.22;
+        const segs: [number, number][] = clearEye ? [[y0, eye0], [eye1, y0 + T]] : [[y0, y0 + T]];
+        for (const [a, b] of segs) {
+          g.fillStyle = "rgba(0,0,0,0.28)"; g.fillRect(x + bw, a, 2.5, b - a);
+          fillBoth(g, pc, rgb(wood, v), MK_ACC, x, a, bw, b - a);
+          g.fillStyle = rgba(wood, 0.5, 1.25); g.fillRect(x, a, 1, b - a);
+          proud(pc, x, a, bw, b - a);
+        }
+      }
+    } else {
+      for (let y = y0; y < y0 + T; y += gap) {
+        if (clearEye && y > eye0 && y < eye1) continue;
+        const v = 0.86 + rnd() * 0.22;
+        g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(0, y + bw, w, 2.5);
+        fillBoth(g, pc, rgb(wood, v), MK_ACC, 0, y, w, bw);
+        g.fillStyle = rgba(wood, 0.5, 1.25); g.fillRect(0, y, w, 1);
+        proud(pc, 0, y, w, bw);
+      }
+    }
+    // the slab edge the battens hang from
+    fillBoth(g, pc, rgb([60, 62, 64]), null, 0, y0 + T - 4, w, 4);
+  }
+};
+
+/** Large-format porcelain or stone slabs: big panels with fine open joints, a faint vein. */
+const slabWall = (c: RGB, vein: RGB | null): Painter => (g, w, h, rnd) => {
+  g.fillStyle = rgb(c); g.fillRect(0, 0, w, h);
+  if (vein) for (let k = 0; k < 14; k++) {
+    g.strokeStyle = rgba(vein, 0.18 + rnd() * 0.2); g.lineWidth = 0.6 + rnd();
+    g.beginPath(); let x = rnd() * w, y = rnd() * h; g.moveTo(x, y);
+    for (let s2 = 0; s2 < 8; s2++) { x += (rnd() - 0.3) * 24; y += (rnd() - 0.5) * 18; g.lineTo(x, y); }
+    g.stroke();
+  }
+  for (let k = 0; k < 300; k++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.025})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+  g.fillStyle = "rgba(0,0,0,0.32)";
+  for (let y = 0; y < h; y += T / 2) g.fillRect(0, y, w, 1.2);
+  for (let x = 0; x < w; x += T * 0.66) g.fillRect(x, 0, 1.2, h);
+};
+
 export const BOOK_MODERN: BookEntry[] = [
   // CONDO BALCONIES, 2003-today: the residential glass tower — window-wall
   // glass behind a projecting slab at every floor, a glass rail on each, the
@@ -390,5 +536,127 @@ export const BOOK_MODERN: BookEntry[] = [
     style: "futurist",
     picker: { group: "glass", name: "Dichroic glass", era: "2012-today", maxFloors: 99, variants: ["Magenta to cyan", "Gold to violet", "Green to blue", "Dichroic fins"] },
     city: [{ parent: "glass", share: 0.03, from: 2012, minH: 30, cls: ["office"] }],
+  },
+  // PLEATED METAL, 2008-today: cladding folded into vertical pleats, so the
+  // face is a column of lit and shaded stripes that turns as you walk past.
+  {
+    key: "pleatedmetal", like: "metalpanel",
+    spec: { bayW: 2.4, floorH: 3.5, masonry: false, glass: false, win: { x0: 0.24, x1: 0.76, y0: 0.2, y1: 0.84 }, wall: pleatWall([176, 180, 184], 16),
+      glassCol: "#46606e", frameCol: "#3a3e42", wallRough: 0.45, glassRough: 0.05, glassMetal: 0.5, mullions: [1, 1], reveal: 3.0 },
+    variants: [
+      { wall: pleatWall([54, 56, 60], 16), frameCol: "#1e2022" },
+      { wall: pleatWall([196, 168, 112], 12), frameCol: "#5a4a30" },
+      { wall: pleatWall([232, 232, 228], 22, 1.06, 0.78), frameCol: "#8a9298", win: { x0: 0.1, x1: 0.9, y0: 0.3, y1: 0.82 }, mullions: [2, 1] },
+    ],
+    tints: [[1, 1, 1], [0.97, 0.98, 1.0]],
+    palette: null,
+    style: "contemporary",
+    picker: { group: "new", name: "Pleated metal", era: "2008-today", maxFloors: 30, variants: ["Aluminium", "Black zinc", "Champagne", "White, wide pleats"] },
+    city: [{ parent: "metalpanel", share: 0.06, from: 2008, maxH: 110 }],
+  },
+  // UNDULATING FINS, 2010-today: a blade on every quarter bay whose depth
+  // rises and falls across the face, so the tower wears a slow wave.
+  {
+    key: "wavefins", like: "fins",
+    spec: { bayW: 1.6, floorH: 4.0, masonry: false, glass: true, win: { x0: 0.02, x1: 0.98, y0: 0.1, y1: 0.99 }, wall: flat([40, 48, 54]), over: waveFinOver([214, 216, 214], 8, 0),
+      glassCol: "#5e7c8c", frameCol: "#9aa2a8", wallRough: 0.35, glassRough: 0.05, glassMetal: 0.8, reveal: 2.0 },
+    variants: [
+      { over: waveFinOver([40, 42, 44], 8, 1.2), glassCol: "#6e8c9c" },
+      { over: waveFinOver([186, 138, 88], 10, 2.1), glassCol: "#58707e" },
+      { over: waveFinOver([238, 238, 234], 12, 3.6), glassCol: "#7c9cae" },
+    ],
+    tints: [[1, 1, 1], [0.96, 0.98, 1.02]],
+    palette: P(0, [], 0, [], 0.45, ["#c4c8cc", "#3a3c3e", "#b08a5a", "#f1ede4"]),
+    style: "futurist",
+    picker: { group: "glass", name: "Undulating fins", era: "2010-today", maxFloors: 99, variants: ["Silver", "Black", "Bronze", "White"] },
+    city: [{ parent: "fins", share: 0.08, from: 2010, minH: 30 }],
+  },
+  // THE MASHRABIYA SCREEN, 2010-today: the lattice of the Gulf and the
+  // Maghreb laser-cut in aluminium or GRC and hung before a glass tower.
+  {
+    key: "mashrabiya", like: "fins",
+    spec: { bayW: 1.8, floorH: 4.0, masonry: false, glass: true, win: { x0: 0.02, x1: 0.98, y0: 0.06, y1: 0.99 }, wall: flat([36, 42, 48]), over: mashOver([214, 196, 160], 44, 0.95),
+      glassCol: "#58707e", frameCol: "#5a5046", wallRough: 0.45, glassRough: 0.05, glassMetal: 0.7, reveal: 2.8 },
+    variants: [
+      { over: mashOver([236, 234, 228], 44, 0.95) },
+      { over: mashOver([46, 46, 48], 36, 0.95), glassCol: "#6a8494" },
+      { over: mashOver([190, 150, 70], 64, 0.92), glassCol: "#4e6470" },
+    ],
+    tints: [[1, 1, 1], [1.02, 1.0, 0.96]],
+    palette: null,
+    style: "contemporary",
+    picker: { group: "new", name: "Mashrabiya screen", era: "2010-today", maxFloors: 60, variants: ["Sand", "White", "Black", "Gold, large star"] },
+    city: [{ parent: "fins", share: 0.04, from: 2010, minH: 20 }],
+  },
+  // ANGLED BAY WINDOWS, 2012-today: every window a shallow glazed prism
+  // turned to the view — the face a field of light and dark triangles.
+  {
+    key: "angledbay", like: "precast",
+    spec: { bayW: 2.6, floorH: 3.3, masonry: false, glass: false, win: W_ANG, wall: slabWall([214, 210, 202], null), over: angOver([236, 236, 232], false),
+      glassCol: "#4e6676", frameCol: "#2e3236", wallRough: 0.7, glassRough: 0.05, glassMetal: 0.5, reveal: 3.4 },
+    variants: [
+      { wall: slabWall([62, 64, 66], null), over: angOver([30, 32, 34], true), glassCol: "#6a8494" },
+      { wall: pleatWall([150, 90, 64], 6, 1.05, 0.9), over: angOver([46, 40, 36], false) },
+      { wall: slabWall([232, 228, 220], [170, 166, 160]), over: angOver([186, 160, 120], true) },
+    ],
+    tints: [[1, 1, 1], [0.97, 0.96, 0.94]],
+    palette: P(0.15, ["#e8e4dc", "#3a3c3e", "#9a9c98"], 0.35, ["#f1ede4", "#222324", "#b08a5a"], 0, []),
+    style: "contemporary",
+    picker: { group: "new", name: "Angled bay windows", era: "2012-today", maxFloors: 40, variants: ["White, light frames", "Charcoal", "Red brick, black frames", "Marble, bronze frames"] },
+    city: [{ parent: "precast", share: 0.08, from: 2012, maxH: 140, cls: ["multifamily"] }],
+  },
+  // RAMMED EARTH, 2010-today: walls of compacted earth in lifts, or the
+  // striated concrete that copies them — the winery, the visitor centre,
+  // the low desert house; each lift its own earth.
+  {
+    key: "rammedearth", like: "stucco",
+    spec: { bayW: 3.4, floorH: 3.6, masonry: true, glass: false, win: { x0: 0.3, x1: 0.7, y0: 0.18, y1: 0.86 }, wall: earthWall([[176, 128, 92], [196, 150, 108], [150, 104, 76], [210, 172, 130]]),
+      glassCol: "#3e4e58", frameCol: "#2a2622", wallRough: 0.95, glassRough: 0.05, glassMetal: 0.4, mullions: [1, 1], reveal: 3.6 },
+    variants: [
+      { wall: earthWall([[200, 180, 150], [216, 200, 172], [178, 158, 130], [226, 214, 190]]) },
+      { wall: earthWall([[150, 82, 60], [176, 104, 72], [128, 70, 52], [196, 130, 92]]) },
+      { wall: earthWall([[150, 150, 144], [170, 168, 160], [128, 128, 124], [188, 186, 176]]), frameCol: "#1e1e1e", win: { x0: 0.12, x1: 0.88, y0: 0.2, y1: 0.86 }, mullions: [2, 1] },
+    ],
+    tints: [[1, 1, 1], [0.96, 0.94, 0.92]],
+    palette: null,
+    flatRoof: true,
+    style: "contemporary",
+    picker: { group: "new", name: "Rammed earth", era: "2010-today", maxFloors: 4, variants: ["Ochre", "Pale sand", "Red earth", "Striated concrete"] },
+    city: [{ parent: "stucco", share: 0.05, from: 2010, maxH: 15 }],
+  },
+  // TIMBER BATTENS OVER GLASS, 2010-today: slim boards on edge a hand's
+  // breadth before the window wall, the eye-level band left clear on some.
+  {
+    key: "battens", like: "timber",
+    spec: { bayW: 2.8, floorH: 3.4, masonry: false, glass: true, win: { x0: 0.02, x1: 0.98, y0: 0.06, y1: 0.97 }, wall: flat([40, 40, 38]), over: battenOver([182, 132, 86], 9, true, true),
+      glassCol: "#4e6676", frameCol: "#2a2622", wallRough: 0.85, glassRough: 0.05, glassMetal: 0.5, reveal: 2.8 },
+    variants: [
+      { over: battenOver([202, 164, 116], 8, false, true) },
+      { over: battenOver([120, 84, 56], 10, true, false) },
+      { over: battenOver([160, 156, 146], 9, false, false), glassCol: "#5a7282" },
+    ],
+    tints: [[1, 1, 1], [0.95, 0.92, 0.88], [1.04, 1.0, 0.94]],
+    palette: null,
+    style: "contemporary",
+    picker: { group: "new", name: "Timber battens", era: "2010-today", maxFloors: 18, variants: ["Cedar, vertical", "Light oak, horizontal", "Dark, full screen", "Silvered, horizontal"] },
+    city: [{ parent: "timber", share: 0.15, from: 2012, maxH: 65 }, { parent: "metalpanel", share: 0.03, from: 2012, maxH: 65, cls: ["multifamily", "office"] }],
+  },
+  // LARGE-FORMAT SLABS AND SLOT WINDOWS, 2010-today: porcelain or stone in
+  // panels a metre and more, open-jointed, the windows tall slots that do not
+  // line up floor to floor — the luxury mid-rise and the gallery.
+  {
+    key: "slotporcelain", like: "newstone",
+    spec: { bayW: 2.2, floorH: 3.4, masonry: true, glass: false, win: { x0: 0.38, x1: 0.62, y0: 0.08, y1: 0.94 }, wall: slabWall([226, 222, 214], [170, 164, 154]), winJitter: 0.22,
+      glassCol: "#3a4e5c", frameCol: "#1e2022", wallRough: 0.45, glassRough: 0.05, glassMetal: 0.5, reveal: 3.8 },
+    variants: [
+      { wall: slabWall([60, 60, 62], [110, 110, 112]), frameCol: "#101010" },
+      { wall: slabWall([206, 190, 166], null), frameCol: "#5a4630" },
+      { wall: slabWall([236, 234, 230], [196, 196, 196]), win: { x0: 0.3, x1: 0.7, y0: 0.08, y1: 0.94 }, mullions: [2, 1] },
+    ],
+    tints: [[1, 1, 1], [0.98, 0.97, 0.95]],
+    palette: null,
+    style: "contemporary",
+    picker: { group: "new", name: "Porcelain, slot windows", era: "2010-today", maxFloors: 30, variants: ["Marble white", "Basalt", "Travertine", "White, paired slots"] },
+    city: [{ parent: "newstone", share: 0.08, from: 2010, maxH: 110 }],
   },
 ];

@@ -11,6 +11,8 @@
 //   - a storey is drawn outside the dashed zoning outline;
 //   - the size label, the zoning note or a drag handle leaves the drawing or
 //     sits on top of another;
+//   - (Phase 4) the read of a running job (file/job.ts), its stage and its
+//     calendar's marks disagree with a job written out by hand;
 //   - (Phase 2, row 2.1) a stepped building is not drawn as it is measured: a
 //     pyramid whose storeys do not narrow as they rise, a storey outside the
 //     outline, a handle on top of the building;
@@ -52,6 +54,9 @@ writeFileSync(ENTRY, String.raw`
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { BuildStage, StudioCtx } from "@/ui/panels/file/Build";
+import { JobStage } from "@/ui/panels/file/JobStage";
+import { jobRead } from "@/ui/panels/file/job";
+import { jobMarks } from "@/ui/panels/file/JobCalendar";
 import { deskScheme, legalUses, topFloors } from "@/ui/next/scheme";
 import { newGame, firstListings } from "@/engine/sim";
 import { normalizeParcels } from "@/engine/mix";
@@ -270,6 +275,50 @@ for (const rec of lots) {
   }
 }
 console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes drawn on " + lots.length + " lots: each inside its outline, priced as drawn, its labels clear" + (fails ? " — " + fails + " faults" : ""));
+// ---------------------------------------------------------------- THE JOB (plan Phase 4)
+// One read of a running job (file/job.ts), the stage that draws it and the
+// marks on its calendar, on a job written out by hand so every answer is known:
+// six floors in a pyramid, ground broken in month 10 on a 20-month programme,
+// delivery slipped four months to month 34, read at month 22.
+{
+  const before = fails;
+  const rec = lots.find((r) => legalUses(r, g.econ).some((u) => topFloors(r, u) >= 6))!;
+  const use = legalUses(rec, g.econ).find((u) => topFloors(rec, u) >= 6)!;
+  const d0 = deskScheme(g, parcels, rec.bbl, { use, floors: 6, product: undefined }, false);
+  const site = { bbl: rec.bbl, floors: 6, cov: d0.plan!.coverage ?? d0.cov, year: 2002, cls: "office" };
+  const design = presetOn(site, d0.design, "pyramid", 4) ?? d0.design;
+  const dev = {
+    bbl: rec.bbl, use, mix: d0.plan!.mix, sf: d0.plan!.sf, floors: 6, coverage: site.cov, design,
+    costTotal: 10e6, hardCost: 8e6, contract: "gmp", contingency: 5e5, contingencyUsed: 2e5,
+    lender: "A bank", commitment: 6e6, drawn: 1e6, loanBalance: 1.05e6, interestReserve: 4e5, reserveUsed: 5e4,
+    equityBudget: 4e6, equitySpent: 4e6, ratePct: 7, startM: 10, deliverM: 34, baseMonths: 20, events: 2,
+    signed: [{ sf: 1000, use: "office", discount: 0.9, name: "" }], lastCapitalCall: 3e5, lastCapitalCallM: 20,
+  } as never;
+  const at = { ...g, month: 22 };
+  const j = jobRead(at, parcels, dev);
+  const eq = (name: string, got: unknown, want: unknown) => { if (got !== want) bad("the job read: " + name, "got " + got + ", want " + want); };
+  eq("budget", j.budget, 10e6); eq("paid to the builder", j.spent, 5e6);
+  eq("equity in", j.equityIn, 4e6); eq("loan owed", j.loan?.owed, 1.05e6); eq("loan promised", j.loan?.of, 6e6);
+  eq("first promised", j.promisedM, 30); eq("months late", j.slipM, 4); eq("share of the schedule", j.done, 0.5);
+  eq("setbacks", j.setbacks, 2); eq("pre-let feet", j.preletSf, 1000); eq("last capital call", j.lastCall?.amount, 3e5);
+  eq("the takeout falls due five years after delivery", j.dueM, 34 + 60); eq("interest-only for two", j.ioEndsM, 34 + 24);
+  eq("no loan, no due date", jobRead(at, parcels, { ...(dev as object), commitment: 0 } as never).dueM, null);
+  eq("the calendar's marks", jobMarks(j).map((x) => x.label + " " + x.m).join(", "), "Ground broke 10, First promised 30, Delivers 34, Loan due 94");
+  eq("on programme and unborrowed: two marks", jobMarks(jobRead(at, parcels, { ...(dev as object), commitment: 0, deliverM: 30 } as never)).length, 2);
+  // the stage: the designed building in outline, filled to the share of the schedule
+  const html = renderToString(<JobStage dev={dev} rec={rec} done={j.done} />);
+  const ghosts = [...html.matchAll(/<rect[^>]*class="pf-job-ghost"[^>]*>/g)].map((x) => ({ w: num(x[0], "width"), y: num(x[0], "y") })).sort((a, b) => b.y - a.y);
+  const up = [...html.matchAll(/<rect[^>]*class="pf-st-floor"[^>]*>/g)].length;
+  if (ghosts.length !== 6 || up !== 6) bad("the job's stage draws every storey of the design", ghosts.length + " in outline, " + up + " in colour");
+  if (ghosts.some((x, i) => i > 0 && x.w > ghosts[i - 1].w + 0.5) || !(ghosts[ghosts.length - 1]?.w < ghosts[0]?.w - 1)) {
+    bad("a stepped building rises stepped", ghosts.map((x) => x.w.toFixed(0)).join(" "));
+  }
+  const clip = html.match(/<clipPath id="pf-job-up"><rect[^>]*>/)?.[0] ?? "";
+  const tall = ghosts.length ? Math.max(...ghosts.map((x) => x.y)) + (ghosts[0].y - (ghosts[1]?.y ?? ghosts[0].y)) - Math.min(...ghosts.map((x) => x.y)) : 0;
+  if (!clip || Math.abs(num(clip, "height") / tall - j.done) > 0.02) bad("the filled part is the share of the schedule", "filled " + num(clip, "height").toFixed(1) + " of " + tall.toFixed(1) + " px at " + j.done);
+  console.log((fails === before ? "PASS  " : "FAIL  ") + "the job: one read (budget, loan, dates, pre-lets), four marks on its calendar, a pyramid rising as a pyramid, filled to the schedule");
+}
+
 if (schemes < 500) { console.log("FAIL  too few schemes to mean anything (" + schemes + ")"); fails++; }
 const formsOk = forms >= 2000 && formKeys.size >= 25 && formsDrawn >= 300 && ["retail base", "podium", "base", "shifted", "jenga"].every((k) => formKeys.has(k));
 console.log((formsOk ? "PASS  " : "FAIL  ") + forms + " forms checked on those lots' own outlines (" + formKeys.size + " kinds) and " + formsDrawn + " on the drawn section: storey by storey against the outline, and against the block's floor area");

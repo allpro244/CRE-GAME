@@ -26,9 +26,10 @@
  */
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type DevUse, type GameState } from "@/engine/types";
+import { monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevUse, type GameState } from "@/engine/types";
 import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/engine/yourStudy";
 import { leaseComps, saleComps, newBuildings } from "./comps";
+import { jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
@@ -138,8 +139,10 @@ const VX = 150, VW = 420;                   // the drawing: from x = 150, 420 wi
 
 /** Floor by floor, bottom up, the use of each storey (shops at grade, offices, then homes). */
 function floorUses(d: DeskScheme): string[] {
-  const f = d.floors;
-  const mix = d.plan?.mix ?? (d.use === "mixed" ? { retail: 0.15, office: 0.45, multifamily: 0.4 } : { [d.use]: 1 });
+  return floorUsesOf(d.plan?.mix ?? (d.use === "mixed" ? { retail: 0.15, office: 0.45, multifamily: 0.4 } : { [d.use]: 1 }), d.floors);
+}
+/** The use of each storey of a building of this mix, ground up: shops at grade, flats at the top (the studio's section and the job's). */
+export function floorUsesOf(mix: Partial<Record<BuiltClass, number>>, f: number): string[] {
   const r = Math.round((mix.retail ?? 0) * f), m = Math.round((mix.multifamily ?? 0) * f);
   const ind = (mix.industrial ?? 0) > 0.5;
   return Array.from({ length: f }, (_, i) => ind ? "industrial" : i < Math.max(r, (mix.retail ?? 0) > 0.001 ? 1 : 0) ? "retail" : i >= f - m ? "multifamily" : (mix.office ?? 0) > 0.001 ? "office" : "multifamily");
@@ -201,7 +204,7 @@ function UsePicker({ st }: { st: Studio }) {
 }
 
 /** Is the 3D city up to measure a building? It comes up a moment after a game starts: watch for it. */
-function useCityUp(): boolean {
+export function useCityUp(): boolean {
   const [up, setUp] = useState(canMeasure);
   useEffect(() => {
     if (up) return;
@@ -1266,26 +1269,93 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
   );
 }
 
+// ---------------------------------------------------------------- the job, once ground breaks
+
+/** One line of the job bench: what it is, the figure, and where there is one the whole it is part of. */
+function JobRow({ k, v, of, sub, part, bad, title }: { k: string; v: ReactNode; of?: string; sub?: ReactNode; part?: [number, number]; bad?: boolean; title?: string }) {
+  return (
+    <div className="pf-job-row" title={title}>
+      <span>{k}</span>
+      <b className={bad ? "pf-bad" : ""}>{v}{of !== undefined && <em> of {of}</em>}</b>
+      {part && <div className="pf-meter"><div className={"pf-meter-fill" + (bad ? " pf-meter-bad" : "")} style={{ width: `${(Math.max(0, Math.min(1, part[1] > 0 ? part[0] / part[1] : 0)) * 100).toFixed(1)}%` }} /></div>}
+      {sub && <small>{sub}</small>}
+    </div>
+  );
+}
+
+/**
+ * THE JOB BENCH (ui-revamp/BUILD_DESK_PLAN.md row 4.2). Once ground breaks
+ * the engine takes no orders on the job, so this is a statement, not a desk:
+ * the money, the time, the people and the space, every line a field of the
+ * `Development` record read once (file/job.ts jobRead, the read Deals' table
+ * makes too). It replaced five lines and a drawer.
+ */
+function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTable; dev: Development }) {
+  const j = jobRead(game, parcels, dev);
+  const d = j.d;
+  const months = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
+  const tk = d.takeout;
+  return (
+    <div className="pf-bench pf-job">
+      <div className="pf-job-top">
+        <b>{d.floors} floor{d.floors === 1 ? "" : "s"} of {devUseLabel(d.use).toLowerCase()} · {sf(d.sf)}</b>
+        <span>{Math.round(j.done * 100)}% of the schedule is behind it</span>
+      </div>
+      <div className="pf-job-g">
+        <div className="pf-job-h">Money</div>
+        <JobRow k="Budget" v={usd(j.budget)} title="The budget as it stands today: what was priced at the groundbreak, plus any overrun the contingency did not cover." />
+        <JobRow k="Paid to the builder" v={usd(j.spent)} of={usd(j.budget)} part={[j.spent, j.budget]} />
+        <JobRow k="Your equity in" v={usd(j.equityIn)} of={usd(j.equityOf)} part={[j.equityIn, j.equityOf]} title="Equity goes in first; the lender funds what is left." />
+        {j.loan ? (
+          <>
+            <JobRow k="Loan drawn" v={usd(j.loan.owed)} of={usd(j.loan.of)} part={[j.loan.owed, j.loan.of]} bad={j.stalled}
+              sub={j.stalled ? `The lender was closed and has stopped funding${j.replaceM !== null ? `; another bank could close in its place by ${monthLabel(j.replaceM)}` : ""}. Until then the job draws on you.`
+                : `at ${j.loan.ratePct.toFixed(2)}%${j.loan.lender ? ` · ${j.loan.lender}` : ""}`} />
+            <JobRow k="Interest reserve left" v={usd(Math.max(0, j.reserveOf - j.reserveUsed))} of={usd(j.reserveOf)} bad={j.reserveOf > 0 && j.reserveUsed >= j.reserveOf}
+              title="The loan pays its own interest out of a reserve while the building earns nothing. When the reserve runs out, the interest is yours." />
+          </>
+        ) : <JobRow k="Loan" v="none" sub="built with your equity" />}
+        <JobRow k="Contingency left" v={usd(Math.max(0, j.contingencyOf - j.contingencyUsed))} of={usd(j.contingencyOf)} bad={j.contingencyOf > 0 && j.contingencyUsed >= j.contingencyOf}
+          title="Held back against change orders. What is not spent comes back to you at delivery; what it cannot cover is added to the budget and paid by you." />
+        {j.lastCall && <JobRow k="Last capital call" v={usd(j.lastCall.amount)} bad sub={`${monthLabel(j.lastCall.m)}: the job needed more than the equity and the loan planned for it`} />}
+      </div>
+      <div className="pf-job-g">
+        <div className="pf-job-h">Time</div>
+        <JobRow k="Ground broke" v={monthLabel(j.startM)} />
+        <JobRow k="Delivers" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
+          sub={j.slipM > 0 ? `first promised ${monthLabel(j.promisedM)}: ${months(j.slipM)} late` : "on the programme set at the groundbreak"} />
+        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="Change orders, delays and subcontractors that failed." />
+      </div>
+      <div className="pf-job-g">
+        <div className="pf-job-h">People</div>
+        <JobRow k="Contractor" v={j.gc ?? "out to tender"} sub={j.gc && j.gcBid !== null ? `bid ${(Math.abs(j.gcBid) * 100).toFixed(1)}% ${j.gcBid < 0 ? "under" : "over"} direct cost` : undefined}
+          title="The markup in the winning bid: a contractor short of work bids thin, and under its own cost when it must." />
+        <JobRow k="Contract" v={d.contract === "gmp" ? "Guaranteed maximum price" : "Cost-plus"}
+          sub={d.contract === "gmp" ? "The contractor carries rising costs and most change orders. A failed subcontractor is still yours." : "Rising costs and every change order are yours."} />
+        {j.loan && <JobRow k="Lender" v={j.loan.lender ?? "construction lender"} bad={j.stalled} sub={j.stalled ? `closed by the regulator ${monthLabel(d.repudiatedM!)}` : undefined} />}
+        {j.loan && <JobRow k="Rate hedge" v={!tk ? "none" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `capped at ${tk.strike.toFixed(2)}%`}
+          sub={!tk ? "The loan that takes this one out at delivery floats with the market." : tk.kind === "fixed" ? "The loan that takes this one out at delivery is fixed at that rate." : `The cap runs to ${monthLabel(tk.expiresM)}.`} />}
+      </div>
+      <div className="pf-job-g">
+        <div className="pf-job-h">Space</div>
+        {d.bts && <JobRow k="Built to suit" v={d.bts.name} sub={`${sf(d.bts.sf)} at $${d.bts.rentPsf.toFixed(2)}/sf for ${Math.round(d.bts.termM / 12)} years, signed ${monthLabel(d.bts.signedM)}`} />}
+        {(d.anchors ?? []).map((a) => <JobRow key={a.name} k="Anchor" v={a.name} sub={`${sf(a.sf)} at $${a.rentPsf.toFixed(2)}/sf for ${Math.round(a.termM / 12)} years`} />)}
+        <JobRow k="Let before it opens" v={j.preletSf > 0 ? sf(j.preletSf) : "none yet"} of={j.preletSf > 0 ? sf(d.sf) : undefined} part={j.preletSf > 0 ? [j.preletSf, d.sf] : undefined}
+          title="Tenants sign once there is a floor to walk, at a discount for the risk the building is late." />
+        {j.prelets.map((x, i) => (
+          <JobRow key={i} k={x.name || `Deal ${i + 1}`} v={sf(x.sf)} sub={`${devUseLabel(x.use as DevUse).toLowerCase()} · ${Math.round((1 - x.discount) * 100)}% under market`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void; onSite?: () => void }) {
   const st = useStudioCtx();
   const { bbl } = f;
   const dev = game.developments[bbl];
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
-  if (dev) {
-    const pre = dev.signed?.reduce((a, x) => a + x.sf, 0) ?? 0;
-    return (
-      <div className="pf-bench">
-        <Effect rows={[
-          { k: "Building", a: "", b: `${sf(dev.sf)} ${dev.use} · ${dev.floors} floors` },
-          { k: "Budget", a: "", b: usd(dev.costTotal) },
-          { k: "Construction loan", a: "", b: dev.commitment > 0 ? `${usd(dev.loanBalance)} drawn of ${usd(dev.commitment)} at ${dev.ratePct.toFixed(2)}%` : "none: built with your equity" },
-          { k: "Delivers", a: "", b: monthLabel(dev.deliverM) },
-          { k: "Pre-let", a: "", b: pre > 0 ? `${sf(pre)} spoken for` : "none yet" },
-        ]} note={`${Math.round(Math.max(0, Math.min(1, (game.month - dev.startM) / Math.max(1, dev.deliverM - dev.startM))) * 100)}% of the way through the build.`} />
-        <Acts><button type="button" className="btn btn-sm" onClick={onDesk}>The job in full</button></Acts>
-      </div>
-    );
-  }
+  if (dev) return <JobBench game={game} parcels={parcels} dev={dev} />;
   if (f.built) return <div className="pf-bench"><ConvertLever f={f} game={game} parcels={parcels} /></div>;
   if (!st) {
     return (

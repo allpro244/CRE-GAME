@@ -17,13 +17,16 @@ const FLOOR_M = 3.55;   // the storey the map draws player stock at (MapView)
 
 interface View { az: number; el: number; dist: number; spin: boolean }
 
-export default function SchemeViewer({ height = 300, hold = false }: {
+export default function SchemeViewer({ height = 300, hold = false, scheme }: {
   /** pixels, or "100%" to fill the box it is put in */
   height?: number | string;
   /** stand still (no turntable) while something else has the hand: a drag in the drawing beside it */
   hold?: boolean;
+  /** the building to show instead of the studio's scheme: a job's, read from its record (file/JobStage.tsx) */
+  scheme?: DesignPreview;
 }) {
-  const p = useStore((s) => s.designPreview);
+  const kept = useStore((s) => s.designPreview);
+  const p = scheme ?? kept;
   const month = useStore((s) => s.game?.month ?? 0);
   const tier = useStore((s) => s.designTier);
   const box = useRef<HTMLDivElement | null>(null);
@@ -182,7 +185,8 @@ export default function SchemeViewer({ height = 300, hold = false }: {
       sc.updateProjectionMatrix();
       r.hemi.color.copy(m.sky.sky); r.hemi.groundColor.copy(m.sky.ground); r.hemi.intensity = m.sky.intensity;
       r.target.set(0, 0, m.height * 0.42);
-      if (first) r.view.dist = Math.max(55, m.height * 2.1 + span * 0.6);
+      // (a box taller than it is wide sees less to either side: stand further back in proportion)
+      if (first) r.view.dist = Math.max(55, m.height * 2.1 + span * 0.6) * Math.max(1, 0.85 / (r.camera.aspect || 1));
       setBuilt({ h: m.height });
       r.dirty = true;
     };

@@ -17,6 +17,7 @@ import { LoiCounterDraft, LoiHero, loiMarketPsf, openingNe } from "@/ui/panels/L
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
+import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { leasingDeskName, loiRead, saleOfferRead } from "@/ui/advisor";
 
 /** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
@@ -699,10 +700,9 @@ export function DealsPage() {
 function DevJobs({ go }: { go: (bbl: string) => void }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const jobs = Object.values(game.developments).sort((a, b) => a.deliverM - b.deliverM);
+  // one read of a job, shared with the property file's job bench (file/job.ts): the two cannot disagree
+  const jobs = Object.values(game.developments).sort((a, b) => a.deliverM - b.deliverM).map((d) => jobRead(game, parcels, d));
   if (!jobs.length) return <div className="dim">None</div>;
-  const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : "—");
-  const gcName = (id?: number) => (id === undefined ? "—" : game.econ.gcs?.firms.find((f) => f.id === id)?.name ?? "—");
   return (
     <>
       <div className="page-section">Building · {jobs.length}</div>
@@ -721,31 +721,29 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
           </tr>
         </thead>
         <tbody>
-          {jobs.map((d) => {
-            const spent = d.buildSpent ?? d.equitySpent + d.drawn;
-            const signed = (d.signed ?? []).reduce((a, x) => a + x.sf, 0);
-            const stalled = d.repudiatedM !== undefined;
+          {jobs.map((j) => {
+            const d = j.d;
             return (
-              <tr key={d.bbl} onClick={() => go(d.bbl)} style={{ cursor: "pointer" }}
-                title={`${d.floors} fl · ${sf(d.sf)}${d.events > 0 ? ` · ${d.events} setback${d.events === 1 ? "" : "s"}` : ""}`}>
+              <tr key={j.bbl} onClick={() => go(j.bbl)} style={{ cursor: "pointer" }}
+                title={`${d.floors} fl · ${sf(d.sf)}${j.setbacks > 0 ? ` · ${j.setbacks} setback${j.setbacks === 1 ? "" : "s"}` : ""}`}>
                 <td>
-                  {resolveRec(parcels, game, d.bbl)?.address ?? parcels[d.bbl]?.address ?? d.bbl}
-                  {stalled && <span className="neg" title={d.replaceM !== undefined ? `Lender seized · replacement loan ${monthLabel(d.replaceM)}` : "Lender seized"}> · stalled</span>}
+                  {j.address}
+                  {j.stalled && <span className="neg" title={j.replaceM !== null ? `Lender seized · replacement loan ${monthLabel(j.replaceM)}` : "Lender seized"}> · stalled</span>}
                 </td>
                 <td>{devUseLabel(d.use)}</td>
-                <td className="num">{usd(d.costTotal)}</td>
-                <td className="num" title={usd(spent)}>{pct(spent, d.costTotal)}</td>
-                <td className={"num" + (d.contingency > 0 && d.contingencyUsed >= d.contingency ? " neg" : "")}
-                  title={`${usd(d.contingencyUsed)} of ${usd(d.contingency)}`}>
-                  {pct(d.contingencyUsed, d.contingency)}
+                <td className="num">{usd(j.budget)}</td>
+                <td className="num" title={usd(j.spent)}>{shareOf(j.spent, j.budget)}</td>
+                <td className={"num" + (j.contingencyOf > 0 && j.contingencyUsed >= j.contingencyOf ? " neg" : "")}
+                  title={`${usd(j.contingencyUsed)} of ${usd(j.contingencyOf)}`}>
+                  {shareOf(j.contingencyUsed, j.contingencyOf)}
                 </td>
-                <td className={"num" + (d.interestReserve > 0 && d.reserveUsed >= d.interestReserve ? " neg" : "")}
-                  title={`${usd(d.reserveUsed)} of ${usd(d.interestReserve)}`}>
-                  {pct(d.reserveUsed, d.interestReserve)}
+                <td className={"num" + (j.reserveOf > 0 && j.reserveUsed >= j.reserveOf ? " neg" : "")}
+                  title={`${usd(j.reserveUsed)} of ${usd(j.reserveOf)}`}>
+                  {shareOf(j.reserveUsed, j.reserveOf)}
                 </td>
-                <td className="num">{monthLabel(d.deliverM)}</td>
-                <td className="num" title={signed > 0 ? `${sf(signed)} of ${sf(d.sf)}` : undefined}>{pct(signed, d.sf)}</td>
-                <td>{gcName(d.gc)}</td>
+                <td className="num">{monthLabel(j.deliverM)}</td>
+                <td className="num" title={j.preletSf > 0 ? `${sf(j.preletSf)} of ${sf(d.sf)}` : undefined}>{shareOf(j.preletSf, d.sf)}</td>
+                <td>{j.gc ?? "—"}</td>
               </tr>
             );
           })}

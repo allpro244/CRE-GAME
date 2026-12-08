@@ -293,6 +293,28 @@ one PR; the PR says which rows it covers.
   opening). The lease sheet of the scheme's largest use opens with the form.
   Distance moved under each address and the tables give way in the address
   column, so no sheet scrolls sideways in the 316 px card at 1366.
-- [ ] Phase 4 · 4.1 · 4.2 · 4.3 · 4.4 · 4.5
+- [ ] Phase 4
+  - [x] 4.1 · 4.2 · 4.3 · 4.4 the job screen. A building site's file opens on
+    its job. One read of a job (`file/job.ts jobRead`) feeds Deals' table and
+    the file's job bench: money (budget, paid to the builder, equity in, loan
+    drawn, interest reserve and contingency left, the last capital call), time
+    (ground broke, delivers, the date first promised if it slipped, setbacks),
+    people (contractor and its bid, the contract and who carries what, lender,
+    rate hedge), space (build-to-suit, anchors, each pre-let). "The job in
+    full" and its drawer tab are gone. The stage draws the building that was
+    designed, in the studio's own section, filled to the share of the schedule
+    behind it with the rest in outline, and the finished building in 3D beside
+    it (`file/JobStage.tsx`): a pyramid rises as a pyramid. The calendar
+    (`file/JobCalendar.tsx`) runs from the groundbreak to the day the takeout
+    falls due, with today on it; the takeout's months are now named in the
+    engine (`dev.ts MINI_PERM_IO_M`, `MINI_PERM_TERM_M`), no number moved.
+    Found on the way: a contractor's bid can be under its direct cost, so the
+    bench says "under" rather than a negative markup; and the studio bot had
+    been skipping every check on steps without a word when $25M carried only
+    three floors on a large lot: it now buys a smaller lot and fails if the
+    scheme cannot step. `pnpm build-studio` checks the read, the marks and the
+    stage on a job written out by hand.
+  - [ ] 4.5 a dated list of setbacks (engine state)
+  - [ ] the car park's income stops when ground breaks (engine, `pnpm conserve`)
 - [ ] Phase 5 · 5.1 · 5.2 · 5.3
 - [ ] Phase 6 · 6.1 · 6.2

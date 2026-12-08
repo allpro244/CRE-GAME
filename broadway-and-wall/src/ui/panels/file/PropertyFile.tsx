@@ -63,6 +63,9 @@ import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
 import { Calendar } from "./Calendar";
+import { JobCalendar } from "./JobCalendar";
+import { JobStage, jobScheme } from "./JobStage";
+import { jobRead } from "./job";
 import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
@@ -163,7 +166,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const can3d = cityUp && canShowBuilding() && no3d !== bbl;
   const hotSink = useRef<((k: string | null) => void) | null>(null);
   // a different building is a different file
-  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); setBench("todo"); setLever(null); siteSel.setPick(null); siteSel.setJoins([]); }, [bbl]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (a building site opens on its job: the job is what there is to read there, and To do is one step back)
+  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); setBench(siteJob(useStore.getState().game, bbl) ? "build" : "todo"); setLever(null); siteSel.setPick(null); siteSel.setJoins([]); }, [bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   // a desk asked for by name from elsewhere ("Open the Build desk" on the map card): leasing and
   // operations are this file's benches, the rest open as its drawer
   const asked = useStore((s) => s.propertyTab);
@@ -290,7 +294,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <WorkoutDesk bbl={bbl} />
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
-      <div className={"pf-main" + (studio && bench === "build" && !studio.fresh ? " pf-main-studio" : "")}>
+      <div className={"pf-main" + ((studio && bench === "build" && !studio.fresh) || (dev && !f.built && !staged) ? " pf-main-studio" : "")}>
         <div className={"pf-stage" + (staged ? " pf-stage-benched" : "")} onClick={onClick}>
           {/* A STAGED BENCH DRAWS IN THE SLOT, and the building stays mounted
               under it, hidden: coming back to it shows the last frame at once
@@ -343,10 +347,14 @@ export function PropertyFile({ bbl }: { bbl: string }) {
                 {asOf !== null && <span><i className="pf-lg-gone" />lease ended by then</span>}
               </div>
             </div>
+          ) : dev ? (
+            <>
+              <div className="pf-stage-bar"><span className="pf-stage-t">The building</span></div>
+              <JobStage dev={dev} rec={rec} done={jobRead(game, parcels, dev).done}
+                model={can3d ? <SchemeViewer height="100%" scheme={jobScheme(dev, rec)} /> : undefined} />
+            </>
           ) : (
-            <LotView f={f}
-              dev={dev ? { floors: dev.floors, sf: dev.sf, use: dev.use, progress: (game.month - dev.startM) / Math.max(1, dev.deliverM - dev.startM) } : null}
-              lessee={lesseeBuilt > 0 && gl ? { floors: gl.floors ?? game.built?.[bbl]?.floors ?? 1, sf: lesseeBuilt } : null} />
+            <LotView f={f} lessee={lesseeBuilt > 0 && gl ? { floors: gl.floors ?? game.built?.[bbl]?.floors ?? 1, sf: lesseeBuilt } : null} />
           )}
         </div>
         <div className="pf-side-col">
@@ -361,7 +369,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         </div>
       </div>
 
-      {(f.built || f.pins.length > 0) && <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={ghosts} />}
+      {dev && !f.built ? <JobCalendar j={jobRead(game, parcels, dev)} month={game.month} />
+        : (f.built || f.pins.length > 0) && <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={ghosts} />}
 
       <div className="pf-ledgers" onClick={onClick}>
         <IncomeCardM f={f} game={game} parcels={parcels} />
@@ -623,6 +632,9 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
   );
 });
 
+/** A lot with a job running on it: a building site (a conversion's job stands in a building, which keeps its own file). */
+const siteJob = (game: GameState | null, bbl: string) => !!game?.developments[bbl] && !(game.built?.[bbl]?.bldgArea ?? 0);
+
 const BENCH_Q: Record<BenchMode, string> = {
   todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build", history: "History", site: "Site & assembly",
 };
@@ -639,6 +651,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
   }
   if (pick?.kind === "flats" && f.flats) return <FlatsCard f={f} game={game} back={back} onBench={onBench} />;
   const urgent = f.moves.filter((m) => m.tone === "urgent").length;
+  const onJob = !!game.developments[f.bbl];
   // AN ANSWER IS OPEN: the levers that move it, in place of the list
   if (bench !== "todo") {
     return (
@@ -647,7 +660,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
           title={f.moves.length ? `${f.moves.length} thing${f.moves.length === 1 ? "" : "s"} to do here${urgent ? `, ${urgent} this month` : ""}` : "Nothing here needs you this month"}>
           ‹ To do{f.moves.length > 0 && <span className={"pf-count" + (urgent > 0 ? "" : " pf-count-calm")}>{f.moves.length}</span>}
         </button>
-        <div className="pf-h pf-bench-h">{BENCH_Q[bench]}{bench !== "history" && bench !== "site" && <span className="pf-h-note">levers</span>}</div>
+        <div className="pf-h pf-bench-h">{bench === "build" && onJob ? "The job" : BENCH_Q[bench]}{bench !== "history" && bench !== "site" && !(bench === "build" && onJob) && <span className="pf-h-note">levers</span>}</div>
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
           : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"
@@ -1065,7 +1078,8 @@ function DeskDrawer({ bbl, tab, game, onClose, onTab, f }: {
 }) {
   // the debt is on the page now (the Debt tile); a ground-leased fee keeps its statement in the drawer
   const tabs: DeskTab[] = (f.built ? ["money", "deal", "build", "summary", "history"] as DeskTab[] : ["summary", "build", "money", "deal", "history"] as DeskTab[])
-    .filter((t) => (t !== "money" || f.leasedFee || tab === "money") && (t !== "deal" || tab === "deal"));
+    // (a running job is read on the file's job bench, not in a drawer: BUILD_DESK_PLAN 4.2)
+    .filter((t) => (t !== "money" || f.leasedFee || tab === "money") && (t !== "deal" || tab === "deal") && (t !== "build" || !game.developments[bbl] || tab === "build"));
   const timeline = tab === "history" ? propertyTimeline(game, bbl) : [];
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

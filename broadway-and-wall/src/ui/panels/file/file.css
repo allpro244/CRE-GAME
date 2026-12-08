@@ -517,7 +517,17 @@
 .pf-stage-t { font-family: var(--serif); font-size: 14px; font-weight: 650; }
 .pf-studio { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
 .pf-studio-svg { width: 100%; height: auto; display: block; touch-action: none; user-select: none; }
-.pf-studio-svg.dragging { cursor: grabbing; }
+/* the section and the 3D model: one under the other, and side by side where the file is wide enough
+   for both (BUILD_DESK_PLAN 2.4: the file is about 1,000 px wide in a 1,280 px window) */
+.pf-studio-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.pf-studio-pair .pf-studio-svg { max-width: 520px; margin: 0 auto; }
+.pf-studio-model { position: relative; height: 300px; }
+@container pf (min-width: 1000px) {
+  .pf-main.pf-main-studio { grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr); }
+  .pf-studio-pair:not(.solo) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .pf-studio-pair:not(.solo) .pf-studio-svg { max-width: none; }
+  .pf-studio-pair:not(.solo) .pf-studio-model { height: auto; min-height: 280px; }
+}
 /* a side reading (the other qualities, the other lenders) standing at the last kept scheme while a drag is in hand */
 .pf-waits { opacity: 0.5; transition: opacity 0.12s; }
 .pf-st-ground { stroke: var(--pf-lot-line); stroke-width: 1.5; }

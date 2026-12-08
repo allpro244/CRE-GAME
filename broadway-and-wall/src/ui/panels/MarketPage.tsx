@@ -270,7 +270,8 @@ export const MARKET_COLS: { key: string; label: string; num?: boolean; desc?: bo
   { key: "ask", label: "Ask", num: true, desc: true },
   { key: "psf", label: "$/sf", num: true },
   { key: "noi", label: "NOI / yr", num: true, desc: true },
-  { key: "cap", label: "Cap rate", num: true, desc: true },
+  // the in-place NOI over the ASK, not over any offer (playtest 2026-12-07)
+  { key: "cap", label: "Cap at ask", num: true, desc: true },
   { key: "occ", label: "Occupancy", num: true, desc: true },
   // What the tenants in place pay, and how long their leases have to run:
   // the two lines of a rent roll a buyer reads first (owner, 2026-11-13).
@@ -546,16 +547,16 @@ export function MarketPage() {
                       type="number"
                       min={0}
                       step={10000}
-                      value={bookOffers[p.id] ?? Math.round(p.ask * 0.94)}
+                      value={bookOffers[p.id] ?? Math.round(p.ask)}
                       onChange={(e) => setBookOffers((m) => ({ ...m, [p.id]: Number(e.target.value) }))}
                       style={{ width: 140 }}
                     />
                   </label>
                   <button
                     className="btn"
-                    onClick={() => offerStreetBook(p.id, bookOffers[p.id] ?? Math.round(p.ask * 0.94))}
+                    onClick={() => offerStreetBook(p.id, bookOffers[p.id] ?? Math.round(p.ask))}
                   >
-                    Offer {usd(bookOffers[p.id] ?? Math.round(p.ask * 0.94))}
+                    Offer {usd(bookOffers[p.id] ?? Math.round(p.ask))}
                   </button>
                   {p.talks && (
                     <button

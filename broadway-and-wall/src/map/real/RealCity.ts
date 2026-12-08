@@ -147,6 +147,8 @@ interface Family {
   pop?: [number, number]; jit: number; frameCol: string;
   /** a white slab-edge band at every floor line (BuildingDesign.depth "bands") */
   bands?: boolean;
+  /** loggias: alternate inner bays open as balconies set into the wall (BuildingDesign.depth) */
+  loggia?: boolean;
 }
 
 /** Ground storeys that bring their own foot: shopfronts (their stallrisers), lobbies, arcades, a rusticated base. */
@@ -1445,9 +1447,9 @@ function streetDepth(famKey: string, cls: string, year: number, seedK: number): 
     return undefined;
   };
   if (home) {
-    if (fam === "metalpanel" || fam === "fibercement" || fam === "rainscreen" || fam === "timber") return pickD([["balconies", 0.3], ["bands", 0.22], ["frames", 0.14]]);
-    if (fam === "stackbrick" || fam === "newstone") return pickD([["balconies", 0.25], ["grid", 0.25], ["bands", 0.15]]);
-    if (fam === "brick") return pickD([["balconies", 0.35], ["bands", 0.15]]);
+    if (fam === "metalpanel" || fam === "fibercement" || fam === "rainscreen" || fam === "timber") return pickD([["balconies", 0.3], ["bands", 0.22], ["frames", 0.14], ["loggias", 0.12]]);
+    if (fam === "stackbrick" || fam === "newstone") return pickD([["balconies", 0.25], ["grid", 0.25], ["bands", 0.15], ["loggias", 0.15]]);
+    if (fam === "brick") return pickD([["balconies", 0.35], ["bands", 0.15], ["loggias", 0.12]]);
     return undefined;
   }
   if (cls === "office") {
@@ -1488,6 +1490,7 @@ function streetSecond(famKey: string, cls: string, year: number, seedK: number, 
 function withDepth(f: Family, depth: NonNullable<BuildingDesign["depth"]>): Family {
   const bare: Family = { ...f, pier: undefined, belt: undefined, brow: undefined, pop: undefined, bands: false };
   if (depth === "bands") return { ...bare, bands: true };
+  if (depth === "loggias") return f.glass ? bare : { ...bare, loggia: true };
   if (depth === "frames") return f.glass ? bare : { ...bare, pop: [1, 0.3] };
   if (depth === "grid") {
     const hw = Math.max(0.04, Math.min(f.win.x0, 1 - f.win.x1) - 0.01);
@@ -4910,7 +4913,17 @@ export class RealCityLayer {
         const isAlt = (k: number) => altBay(bays, k);
         // the main wall stops where a top section starts
         const zm = Math.min(zb, zS), vm = (zm - vOff) / f.floorH;
-        if (!sec || tops) {
+        // LOGGIAS: alternate inner bays open, from the first upper floor to a
+        // storey below the top, as rooms of open air set into the wall
+        const fh0 = f.floorH;
+        const mA = Math.max(za < 0.5 ? 1 : 0, Math.ceil((za - vOff) / fh0 - 1e-6)), mB = Math.floor((zm - vOff) / fh0 + 1e-6) - 2;
+        // a loggia is a room wide: on a front of narrow bays it takes two or three
+        const G = bwR >= 2.4 ? 1 : bwR >= 1.2 ? 2 : 3;
+        const logRun = !!f.loggia && zw <= 80 && bays >= 3 * G && mB >= mA;
+        // solid and open spans of G bays in turn, solid at both ends
+        const logAt = (k: number) => { const j = Math.floor(k / G); return logRun && j % 2 === 1 && (j + 2) * G <= bays ? j * G : -1; };
+        const isLog = (k: number) => { const s0 = logAt(k); if (s0 < 0) return false; for (let q = s0; q < s0 + G; q++) if (isAlt(q)) return false; return true; };
+        if ((!sec || tops) && !logRun) {
           if (zm > za + 0.01) W.quad([a[0], a[1], za], [b[0], b[1], za], [b[0], b[1], zm], [a[0], a[1], zm], n,
             [[u0, v0], [u1, v0], [u1, vm], [u0, vm]], tE);
         }
@@ -4929,7 +4942,7 @@ export class RealCityLayer {
             let k1 = k0 + 1; while (k1 < bays && isAlt(k1) === alt) k1++;
             const tA = k0 * bwR, tB = k1 * bwR, ua = u0 + k0, ub = u0 + k1;
             if (!alt) {
-              W.quad(P(tA, 0, za), P(tB, 0, za), P(tB, 0, zb), P(tA, 0, zb), n, [[ua, v0], [ub, v0], [ub, v1], [ua, v1]], tE);
+              if (!logRun) W.quad(P(tA, 0, za), P(tB, 0, za), P(tB, 0, zb), P(tA, 0, zb), n, [[ua, v0], [ub, v0], [ub, v1], [ua, v1]], tE);
             } else {
               const o = SEC_OUT, dU = o / bwR;
               // at a corner where the next front's section turns too, run
@@ -4945,6 +4958,64 @@ export class RealCityLayer {
               if (za > 0.3) W2.quad(P(sA, 0, za), P(sB, 0, za), P(sB, o, za), P(sA, o, za), [0, 0, -1], [[va, v0], [vb, v0], [vb, v0 + dV], [va, v0 + dV]], altT);
             }
             k0 = k1;
+          }
+        }
+        if (logRun) {
+          const P = (t: number, o: number, z: number) => [a[0] + ux0 * t + n[0] * o, a[1] + uy0 * t + n[1] * o, z];
+          const V = (z: number) => (z - vOff) / fh0;
+          const zL0 = vOff + mA * fh0, zL1 = vOff + (mB + 1) * fh0;
+          const D = Math.min(1.6, 0.45 * bwR), RAIL = 1.05, BEAM = 0.3;
+          const pw = Math.max(0.06, Math.min(0.12, f.win.x0 * 0.8));
+          const sh = (k: number) => [tE[0] * k, tE[1] * k, tE[2] * k];
+          const tBack = sh(0.46), tCheek = sh(0.56), tFloor = sh(0.72), tCeil = sh(0.4);
+          // the plain wall between one storey's windows and the next's (the
+          // texture's spandrel band), for the parts of a loggia that have no window
+          const band = (m: number): [number, number] => [m - f.win.y0 + 0.02, m + 1 - f.win.y1 - 0.02];
+          const plain = (tA: number, tB: number, zA: number, zB: number, m: number, uA: number, uB: number) => {
+            const [b0, b1] = band(m), s0 = zA - (vOff + m * fh0 - BEAM), s1 = zB - (vOff + m * fh0 - BEAM), span = RAIL + BEAM;
+            const vA = b0 + (b1 - b0) * s0 / span, vB = b0 + (b1 - b0) * s1 / span;
+            W.quad(P(tA, 0, zA), P(tB, 0, zA), P(tB, 0, zB), P(tA, 0, zB), n, [[uA, vA], [uB, vA], [uB, vB], [uA, vB]], tE);
+          };
+          for (let k0 = 0; k0 < bays;) {
+            if (isAlt(k0)) { k0++; continue; }
+            if (!isLog(k0)) {
+              let k1 = k0 + 1; while (k1 < bays && !isAlt(k1) && !isLog(k1)) k1++;
+              const tA = k0 * bwR, tB = k1 * bwR;
+              W.quad(P(tA, 0, za), P(tB, 0, za), P(tB, 0, zm), P(tA, 0, zm), n, [[u0 + k0, v0], [u0 + k1, v0], [u0 + k1, vm], [u0 + k0, vm]], tE);
+              k0 = k1; continue;
+            }
+            const k = k0, uk = u0 + k, tA = k * bwR, tB = (k + G) * bwR, tI = (k + pw) * bwR, tJ = (k + G - pw) * bwR;
+            const quadAt = (z0: number, z1: number, ta: number, tb: number, ua: number, ub: number) =>
+              W.quad(P(ta, 0, z0), P(tb, 0, z0), P(tb, 0, z1), P(ta, 0, z1), n, [[ua, V(z0)], [ub, V(z0)], [ub, V(z1)], [ua, V(z1)]], tE);
+            // the wall under and over the open storeys, and the slim piers each side
+            if (zL0 > za + 0.01) quadAt(za, zL0, tA, tB, uk, uk + G);
+            if (zm > zL1 + 0.01) quadAt(zL1, zm, tA, tB, uk, uk + G);
+            quadAt(zL0, zL1, tA, tI, uk, uk + pw);
+            quadAt(zL0, zL1, tJ, tB, uk + G - pw, uk + G);
+            // the room's own surfaces: a sliver of plain wall under the
+            // window's sill and over the storey's band course, nearly one colour
+            const pA = uk + 0.3, pB = uk + 0.7, plainLo = 1 - f.win.y1 - 0.12 > 0.04;
+            for (let m = mA; m <= mB + 1; m++) {
+              const zf = vOff + m * fh0;
+              // the parapet under the opening and the beam over the one below
+              const zA = Math.max(zL0, zf - BEAM), zB = Math.min(zL1, zf + RAIL);
+              if (zB > zA + 0.01) plain(tI, tJ, zA, zB, m, uk + pw, uk + G - pw);
+              if (m > mB) break;
+              const zo = zf + RAIL, zc = zf + fh0 - BEAM;
+              const p0 = plainLo ? m + 0.08 : m + 1 - f.win.y0 + 0.02, p1 = plainLo ? m + 1 - f.win.y1 - 0.04 : m + 1 - f.win.y0 + 0.05;
+              // the room's back wall, with its window, in the shade of the loggia
+              W.quad(P(tI, -D, zf), P(tJ, -D, zf), P(tJ, -D, zc), P(tI, -D, zc), n, [[uk + pw, V(zf)], [uk + G - pw, V(zf)], [uk + G - pw, V(zc)], [uk + pw, V(zc)]], tBack);
+              // its sides
+              W.quad(P(tI, 0, zf), P(tI, -D, zf), P(tI, -D, zc), P(tI, 0, zc), [ux0, uy0, 0], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tCheek);
+              W.quad(P(tJ, -D, zf), P(tJ, 0, zf), P(tJ, 0, zc), P(tJ, -D, zc), [-ux0, -uy0, 0], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tCheek);
+              // the floor behind the parapet, the parapet's coping, the ceiling
+              W.quad(P(tI, -0.15, zf + 0.02), P(tJ, -0.15, zf + 0.02), P(tJ, -D, zf + 0.02), P(tI, -D, zf + 0.02), [0, 0, 1], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tFloor);
+              W.quad(P(tI, 0, zo), P(tJ, 0, zo), P(tJ, -0.15, zo), P(tI, -0.15, zo), [0, 0, 1], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tE);
+              W.quad(P(tI, -D, zc), P(tJ, -D, zc), P(tJ, 0, zc), P(tI, 0, zc), [0, 0, -1], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tCeil);
+              // the parapet's inner face, seen from above
+              W.quad(P(tJ, -0.15, zf), P(tI, -0.15, zf), P(tI, -0.15, zo), P(tJ, -0.15, zo), [-n[0], -n[1], 0], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tCheek);
+            }
+            k0 += G;
           }
         }
         // PIERS THAT STAND OUT (graphics pass, Dec 2026: "more 3d depth on
@@ -5045,7 +5116,7 @@ export class RealCityLayer {
             if (zs < za + 0.3 || zt + th > zb - 0.05 || zt > zS) continue;
             const by = ((m % 2) + 2) % 2;
             for (let k = 0; k < bays; k++) {
-              if (isAlt(k)) continue;
+              if (isAlt(k) || isLog(k)) continue;
               if (hash01((seedK ^ 0x90c) + (u0 + k) * 131 + m * 7919, 3) >= share) continue;
               const bx = ((u0 + k) % 2 + 2) % 2;
               const j = Math.max(-f.win.x0 + 0.03, Math.min(1 - f.win.x1 - 0.03, [-1, 0.6, 0.3, -0.8][bx + 2 * by] * f.jit));
@@ -5070,7 +5141,7 @@ export class RealCityLayer {
             const zs = vOff + (m + 1 - f.win.y1) * f.floorH, zt = vOff + (m + 1 - f.win.y0) * f.floorH;
             if (zs < za + 0.2 || zt > zb - 0.1 || zt > zS) continue;
             for (let k = 0; k < bays; k++) {
-              if (isAlt(k)) continue;
+              if (isAlt(k) || isLog(k)) continue;
               const tc = (k + (f.win.x0 + f.win.x1) / 2) * bw;
               relief.push({ a, u, n: [n[0], n[1]], t0: tc - ww / 2 - 0.12, t1: tc + ww / 2 + 0.12, z: zs - 0.09, h: 0.09, out: f.masonry ? 0.11 : 0.07 });
               if (lin) relief.push({ a, u, n: [n[0], n[1]], t0: tc - ww / 2 - (hood ? 0.2 : 0.1), t1: tc + ww / 2 + (hood ? 0.2 : 0.1), z: zt, h: hood ? 0.24 : 0.18, out: hood ? 0.15 : 0.07 });

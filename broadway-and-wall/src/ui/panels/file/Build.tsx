@@ -28,7 +28,7 @@ import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useSta
 import { useStore } from "@/state/store";
 import { monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type DevUse, type GameState } from "@/engine/types";
 import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/engine/yourStudy";
-import { leaseComps } from "./comps";
+import { leaseComps, saleComps, newBuildings } from "./comps";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
@@ -693,6 +693,8 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
   /** the yield and the profit stand on the studio's pinned strip: the form shows the two figures the strip does not */
   strip?: boolean }) {
   const uses = usesOf(p);
+  // the use with the most floor area: its leases are the sheet that opens with the form
+  const main = uses.reduce<BuiltClass | undefined>((a, u) => (a === undefined || (p.useLines?.[u]?.sf ?? 0) > (p.useLines?.[a]?.sf ?? 0) ? u : a), undefined);
   const y = yourProForma(p, g);
   const missing = studyMissing(p, g);
   return (
@@ -709,13 +711,17 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
             <NumIn label={`Rent, ${devUseLabel(u)}`} unit="$/sf a year" ok={(x) => x > 0} v={g.rent?.[u]} onSet={(v) => put({ rent: { ...(g.rent ?? {}), [u]: v } })} />
             <NumIn label={`Leased, ${devUseLabel(u)}`} unit="% leased" ok={(x) => x <= 100} v={100 - vacOf(g, u)} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v === undefined ? undefined : 100 - v } })} />
           </div>
-          <Comps game={game} parcels={parcels} bbl={bbl} use={u} />
+          <Comps game={game} parcels={parcels} bbl={bbl} use={u} start={u === main} />
         </div>
       ))}
-      <div className="pf-yours-row">
-        <span>To let</span>
-        <NumIn label="Months to let" unit="months to 95% let" v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
-        <NumIn label="Exit cap" unit="% exit cap" ok={(x) => x > 0 && x < 100} v={g.cap} onSet={(v) => put({ cap: v })} />
+      <div className="pf-yours-use">
+        <div className="pf-yours-row">
+          <span title="The months from opening until about 95% of it is let">95% let in</span>
+          <NumIn label="Months to let" unit="months" v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
+          <NumIn label="Exit cap" unit="% cap" ok={(x) => x > 0 && x < 100} v={g.cap} onSet={(v) => put({ cap: v })} />
+        </div>
+        <Opened game={game} parcels={parcels} bbl={bbl} uses={uses} />
+        <Sold game={game} parcels={parcels} bbl={bbl} uses={uses} />
       </div>
       {y ? (
         <div className="pf-yours-out">
@@ -724,7 +730,9 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
           <div><span>Worth when let</span><b>{usd(y.value)}</b></div>
           {!strip && <div><span>Profit</span><b className={y.profit < 0 ? "pf-bad" : ""}>{signed(y.profit)}</b></div>}
         </div>
-      ) : <div className="pf-fx-note">Fill in {missing.length > 3 ? "your market study" : missing.map((m) => uses.length > 1 ? m.replace(/\((\w+)\)/, (_, u: string) => `(${devUseLabel(u).toLowerCase()})`) : m.replace(/ \(\w+\)/, "")).join(", ")} to see your returns.</div>}
+      ) : null}
+      <BankView p={p} />
+      {y ? null : <div className="pf-fx-note">Fill in {missing.length > 3 ? "your market study" : missing.map((m) => uses.length > 1 ? m.replace(/\((\w+)\)/, (_, u: string) => `(${devUseLabel(u).toLowerCase()})`) : m.replace(/ \(\w+\)/, "")).join(", ")} to see your returns.</div>}
     </>
   );
 }
@@ -746,29 +754,106 @@ function NumIn({ label, unit, v, onSet, ok }: { label: string; unit: string; v: 
   );
 }
 
-/** Leases signed nearby: the broker's comp sheet, raw (comps.ts). */
-function Comps({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
-  const [open, setOpen] = useState(false);
-  const rows = useMemo(() => (open ? leaseComps(game, parcels, bbl, use) : null), [open, game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
+/** A sheet of evidence under a box of the study: closed until asked for, and read from the game only once open. */
+function Fold({ title, start = false, children }: { title: string; start?: boolean; children: () => ReactNode }) {
+  const [open, setOpen] = useState(start);
   return (
     <div className="pf-comps">
-      <button type="button" className="pf-comps-t" onClick={() => setOpen(!open)}>{open ? "▾" : "▸"} {devUseLabel(use)} leases signed nearby</button>
-      {open && rows && (rows.length === 0 ? <div className="pf-fx-note">No {devUseLabel(use).toLowerCase()} leases signed near here in the last two years.</div> : (
-        <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Building</th><th>Rent</th><th>Size</th><th>Signed</th><th>Quality</th><th>Demand</th><th>Away</th></tr></thead>
-          <tbody>{rows.map((c, i) => (
-            <tr key={c.bbl + c.signedM + i}>
-              <td>{c.address}</td>
-              <td className="mono">${c.rentPsf.toFixed(2)}{c.freeM > 0 ? <em>+{c.freeM} mo free</em> : null}</td>
-              <td className="mono">{sf(Math.round(c.sf))}</td>
-              <td>{monthLabel(c.signedM)}</td>
-              <td>{c.grade} · {c.quality}</td>
-              <td className="mono">{c.demand}/100</td>
-              <td className="mono">{c.km < 1 ? `${Math.round(c.km * 1000)} m` : `${c.km.toFixed(1)} km`}</td>
-            </tr>
-          ))}</tbody></table></div>
-      ))}
+      <button type="button" className="pf-comps-t" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"} {title}</button>
+      {open && children()}
     </div>
   );
+}
+const away = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
+const usesWord = (uses: BuiltClass[]) => uses.map((u) => devUseLabel(u).toLowerCase()).join(" or ");
+
+/** Leases signed nearby: the broker's comp sheet, raw (comps.ts). Open for the first use, so the evidence is on the page before the first guess. */
+function Comps({ game, parcels, bbl, use, start }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass; start?: boolean }) {
+  return <Fold title={`${devUseLabel(use)} leases signed nearby`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
+}
+function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
+  const rows = useMemo(() => leaseComps(game, parcels, bbl, use), [game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (rows.length === 0) return <div className="pf-fx-note">No {devUseLabel(use).toLowerCase()} leases signed near here in the last two years.</div>;
+  return (
+    <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Building</th><th>Rent</th><th>Sq ft</th><th>Signed</th><th>Quality</th><th title="The location's demand, out of 100">Demand</th></tr></thead>
+      <tbody>{rows.map((c, i) => (
+        <tr key={c.bbl + c.signedM + i}>
+          <td title={c.address}>{c.address}<em>{away(c.km)} away</em></td>
+          <td className="mono">${c.rentPsf.toFixed(2)}{c.freeM > 0 ? <em>+{c.freeM} mo free</em> : null}</td>
+          <td className="mono">{Math.round(c.sf).toLocaleString("en-US")}</td>
+          <td>{monthLabel(c.signedM)}</td>
+          <td>{c.grade} · {c.quality}</td>
+          <td className="mono">{c.demand}</td>
+        </tr>
+      ))}</tbody></table></div>
+  );
+}
+
+/**
+ * NEW BUILDINGS NEARBY, under the months to let (plan row 3.2): each building
+ * of the scheme's uses that opened in the last five years, the month it
+ * opened and how much of it is let today (comps.ts newBuildings). The
+ * lease-ups that happened, not a forecast of this one.
+ */
+function Opened({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
+  return <Fold title="New buildings nearby, and how much of each is let">{() => <OpenedRows game={game} parcels={parcels} bbl={bbl} uses={uses} />}</Fold>;
+}
+function OpenedRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
+  const rows = useMemo(() => newBuildings(game, parcels, bbl, uses), [game.month, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building has opened in this city in the last five years.</div>;
+  return (
+    <div className="pf-comps-wrap"><table className="pf-comps-tab pf-opened-tab"><thead><tr><th>Building</th><th>Sq ft</th><th>Opened</th><th>Open for</th><th>Let today</th></tr></thead>
+      <tbody>{rows.map((c) => (
+        <tr key={c.bbl}>
+          <td title={c.address}>{c.address}<em>{uses.length > 1 ? `${devUseLabel(c.use)} · ` : ""}{away(c.km)} away</em></td>
+          <td className="mono">{Math.round(c.sf).toLocaleString("en-US")}</td>
+          <td>{monthLabel(c.openedM)}</td>
+          <td className="mono">{game.month - c.openedM} mo</td>
+          <td className="mono">{Math.round(c.let * 100)}%</td>
+        </tr>
+      ))}</tbody></table></div>
+  );
+}
+
+/**
+ * BUILDINGS SOLD NEARBY, under the exit cap (plan row 3.1): the deeds on the
+ * city's comps sheet for the scheme's uses, with the price a foot and the cap
+ * the buyer went in at (comps.ts saleComps).
+ */
+function Sold({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
+  return <Fold title="Buildings sold nearby, and the cap each sold at">{() => <SoldRows game={game} parcels={parcels} bbl={bbl} uses={uses} />}</Fold>;
+}
+function SoldRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
+  const rows = useMemo(() => saleComps(game, parcels, bbl, uses), [game.month, game.comps?.length, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building is on the city's sheet of recent sales.</div>;
+  return (
+    <div className="pf-comps-wrap"><table className="pf-comps-tab pf-sold-tab"><thead><tr><th>Building</th><th title="The buyer's first-year income after tax, on the roll it bought, over the price it paid">Cap</th><th>Price</th><th>A foot</th><th>Sold</th></tr></thead>
+      <tbody>{rows.map((c) => (
+        <tr key={c.bbl}>
+          <td title={c.address}>{c.address}<em>{uses.length > 1 ? `${devUseLabel(c.use)} · ` : ""}{away(c.km)} away</em></td>
+          <td className="mono">{c.capRate > 0 ? `${c.capRate.toFixed(2)}%` : "none"}{c.capRate > 0 ? null : <em>ran at a loss</em>}</td>
+          <td className="mono">{compact(c.price)}</td>
+          <td className="mono">${Math.round(c.psf)}</td>
+          <td>{monthLabel(c.soldM)}{c.forced ? <em>receiver's sale</em> : c.offMarket ? <em>never marketed</em> : null}</td>
+        </tr>
+      ))}</tbody></table></div>
+  );
+}
+
+/**
+ * THE BANK'S OWN VIEW, beside yours (plan row 3.3). The construction desk
+ * sizes its loan on its own reading whatever the study says, and when that
+ * reading is what held the loan down the plan carries it (proforma.ts
+ * ltcSizedBy): its appraisal of the finished building at today's rents, or
+ * the share it expects let when the construction loan must be taken out.
+ * Stated as the bank's, with no comment on yours.
+ */
+function BankView({ p }: { p: DevPlan }) {
+  const z = p.ltcSizedBy;
+  if (!z || !(p.ltcMax > 0)) return null;
+  if (z.test === "value") return <div className="pf-yours-bank"><span>The bank's appraisal, let at today's rents</span><b>{usd(z.value)}</b><em>It sizes the loan on this, whatever the study says.</em></div>;
+  if (z.test === "takeout") return <div className="pf-yours-bank"><span>The bank expects, {z.afterM} months after it opens</span><b>{Math.round(z.letShare * 100)}% let</b><em>It sizes the loan on that income covering the payment {z.dscr}x.</em></div>;
+  return null;
 }
 
 /**

@@ -622,8 +622,12 @@
 .pf-comps-tab { width: 100%; border-collapse: collapse; font-size: 10.5px; }
 .pf-comps-tab th { white-space: nowrap; text-align: left; font-weight: 600; color: var(--ink-dim); padding: 2px 4px; border-bottom: 1px solid var(--pf-line); }
 .pf-comps-tab td { padding: 2px 3px; border-bottom: 1px dotted var(--pf-line); white-space: nowrap; }
-.pf-comps-tab td:first-child { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+/* the address takes what the figures leave and is cut short before the table is: the card is 316px wide at 1366 */
+.pf-comps-tab td:first-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pf-comps-tab em { display: block; font-style: normal; font-size: 9.5px; color: var(--ink-dim); }
+.pf-yours-bank { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: baseline; border-top: 1px dashed var(--pf-line); padding-top: 6px; font-size: 11px; color: var(--ink-dim); }
+.pf-yours-bank b { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+.pf-yours-bank em { grid-column: 1 / -1; font-style: normal; font-size: 10.5px; }
 .pf-yours-out { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border-top: 1px dashed var(--pf-line); padding-top: 6px; }
 .pf-yours-out div { display: flex; flex-direction: column; }
 .pf-yours-out span { font-size: 11px; color: var(--ink-dim); }
@@ -633,7 +637,8 @@
 .pf-ground { width: 100%; }
 /* THE BUILD STUDIO'S BENCH: the levers scroll, the result under them does not (BUILD_DESK_PLAN 1.1) */
 .pf-build-shell { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.pf-build-shell > .pf-bench { max-height: min(400px, calc(100vh - 420px)); min-height: 150px; }
+/* 480px is the stage beside it at 1600 (the section, the forms and the steps): room for a sheet of evidence under the boxes it informs */
+.pf-build-shell > .pf-bench { max-height: min(480px, calc(100vh - 420px)); min-height: 150px; }
 .pf-strip { border-top: 2px solid var(--ink); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .pf-strip-figs { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1.15fr; gap: 8px; }
 .pf-strip-fig { display: flex; flex-direction: column; min-width: 0; }

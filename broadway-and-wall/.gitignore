@@ -33,3 +33,4 @@ dist-prof/
 dist-fix/
 tools/out/
 test/.build-studio.*
+test/.study-evidence.*

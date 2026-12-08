@@ -27,7 +27,7 @@ import { HdrFrame, displayToScene, extendFar } from "./frame";
 import type { SkyState } from "./sky";
 import { MIRROR_PARS, MIRROR_U, addMirror, mirrorShader } from "./reflect";
 import { NearShadow, installNearShadowChunk } from "./nearShadow";
-import { FlatBuf, GRASS_U, TURF_U, bloomTex, grassMaterial, inRing as inRingPk, longGrassTex, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
+import { FlatBuf, GRASS_U, TURF_U, grassMaterial, inRing as inRingPk, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
 import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
@@ -52,6 +52,12 @@ function keyOf(s: string): number {
   return h >>> 0;
 }
 /** A counter-clockwise ring pulled in by d metres (mitred, capped); null if it collapses. */
+/** distance from a point to the nearest edge of a ring */
+function ringDist(x: number, y: number, r: P2[]): number {
+  let d = Infinity;
+  for (let i = 0; i < r.length; i++) d = Math.min(d, segDist(x, y, r[i], r[(i + 1) % r.length]));
+  return d;
+}
 function insetRing(r: P2[], d: number): P2[] | null {
   const n = r.length;
   const out: P2[] = [];
@@ -1759,8 +1765,6 @@ export class RealCityLayer {
   private parkVcMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true });
   /** the unmown corners of a big common, and the wildflowers in them (May to September) */
   private meadowParkMat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.1, vertexColors: true });
-  private bloomMat = new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, alphaTest: 0.4, depthWrite: false });
-  private bloomMesh: THREE.Mesh | null = null;
   /** the park ponds' water, which freezes over in a hard winter */
   private pondMat: THREE.MeshStandardMaterial | null = null;
   private sprayMat = new THREE.MeshStandardMaterial({ color: 0xeaf4f8, roughness: 0.15, transparent: true, opacity: 0.55, depthWrite: false, envMapIntensity: 1.2 });
@@ -6176,6 +6180,31 @@ export class RealCityLayer {
         parts.push([box(1.2, 0.04, 0.9, -1.4, -1.115, 0.38), [0.5, 0.52, 0.52]]);
         return { g: mergeColored(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.3, vertexColors: true }) };
       }
+      // THE OAK'S FRAME: a short, thick bole that splits at 3.6 m into five
+      // scaffold limbs leaning out into the crown, a leader up the middle,
+      // and a pair of lesser branches off each limb. Out of leaf this is the
+      // tree: a bare crown reads as its branches, not as a stick.
+      case "oaktrunk": {
+        const limb = (a: number[], b: number[], r0: number, r1: number) => {
+          const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length();
+          const g = new THREE.CylinderGeometry(r1, r0, L, 6, 1);
+          g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+          return g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+        };
+        const parts: THREE.BufferGeometry[] = [limb([0, 0, 0], [0, 0, 3.8], 0.5, 0.4), limb([0, 0, 3.6], [0.2, -0.1, 9.6], 0.28, 0.08)];
+        for (let k = 0; k < 5; k++) {
+          const a = k * 1.2566 + 0.3, rr = 3.3 + (k % 2) * 0.6, top = 6.6 + (k % 3) * 0.5;
+          const end = [Math.cos(a) * rr, Math.sin(a) * rr, top];
+          parts.push(limb([0, 0, 3.4], end, 0.27, 0.1));
+          // two lesser branches off the limb, out and up toward the rim
+          for (const [f, da, dz] of [[0.55, 0.5, 1.6], [0.7, -0.45, 1.2]]) {
+            const o = [end[0] * f, end[1] * f, 3.4 + (top - 3.4) * f];
+            const a2 = a + da, r2 = rr * 0.55;
+            parts.push(limb(o, [o[0] + Math.cos(a2) * r2, o[1] + Math.sin(a2) * r2, o[2] + dz], 0.09, 0.035));
+          }
+        }
+        return { g: merge(parts), mat: this.barkMat };
+      }
       // the trunk forks below the crown: two limbs leaning out
       case "trunk": return { g: merge([cyl(0.22, 3.4, 0, 6),
         new THREE.CylinderGeometry(0.07, 0.12, 1.8, 5).rotateX(Math.PI / 2).rotateY(0.55).translate(0.45, 0.1, 3.7),
@@ -6201,6 +6230,7 @@ export class RealCityLayer {
       case "planter": return { g: mergeColored([[box(2.2, 1.1, 0.55), [0.58, 0.56, 0.52]], [box(1.95, 0.85, 0.5, 0, 0, 0.5), [0.24, 0.36, 0.18]]]),
         mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true }) };
       case "bush":
+      case "oakcrown":
       case "crown": {
         // two lumps at one subdivision: 160 triangles a tree, which is the
         // budget a city of twenty thousand of them can afford
@@ -6215,7 +6245,15 @@ export class RealCityLayer {
         // green where the sun comes through. ~260 triangles.
         let dap = 0;
         // a bush: the same foliage in three low clusters sitting on the ground
+        // A MATURE PARK TREE (an oak, a plane, an elm): a broad dome wider
+        // than it is tall, 10.6 m across and 4-11.5 m up at scale 1, from
+        // four big masses and seven smaller clusters round the rim and top
+        // (~460 triangles). Scaled 0.95-1.5 in the parks: 10-16 m crowns.
+        const OAK = [[3.0, 1, 0, 0, 7.6], [2.4, 1, 2.6, 0.8, 7.0], [2.4, 1, -2.5, -0.9, 6.9], [2.2, 1, 0.6, 2.6, 7.2],
+          [2.2, 0, -0.8, -2.7, 7.3], [1.9, 0, 1.6, -2.2, 8.6], [1.9, 0, -1.9, 1.8, 8.4], [1.8, 0, 3.6, -1.4, 6.2],
+          [1.7, 0, -3.7, 1.2, 6.3], [1.6, 0, 0.3, 0.2, 9.8], [1.5, 0, -0.9, 3.6, 6.4]];
         const CL = kind === "bush" ? [[0.85, 1, 0, 0, 0.55], [0.65, 0, 0.6, 0.35, 0.75], [0.6, 0, -0.55, -0.3, 0.6]]
+          : kind === "oakcrown" ? OAK
           : [[2.2, 1, 0, 0, 4.6], [1.7, 1, 0.7, 0.5, 5.9], [1.15, 0, -1.5, -0.4, 4.9], [1.05, 0, 1.6, -0.7, 4.5], [1.0, 0, -0.6, 1.5, 5.0], [0.95, 0, 0.3, -1.6, 5.6], [0.9, 0, -0.9, -0.9, 6.3]];
         for (const [r, det, cx, cy, cz] of CL as number[][]) {
           const g = new THREE.IcosahedronGeometry(r, det);   // already one vertex per corner
@@ -7012,7 +7050,6 @@ export class RealCityLayer {
     this.lotLawnMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     this.turfMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     this.meadowParkMat.color.lerp(new THREE.Color(1.1, 1.12, 1.15), snowG * 0.75);
-    if (this.bloomMesh && snowG > 0) this.bloomMesh.visible = false;
     for (const m of [this.walkMat, this.parkPlazaMat, this.settsMat]) { m.color.lerp(new THREE.Color(1.25, 1.27, 1.32), snowG * 0.7); m.roughness = 0.9 - this.wet * 0.5; }
     this.cropMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     // the lots round the buildings: a gravel lot or a yard lies under the
@@ -7769,11 +7806,100 @@ export class RealCityLayer {
     TURF_U.uWetBox.value.set(x0, y0, x1 - x0, y1 - y0);
   }
 
+  /**
+   * A PARK PLANTED BY DESIGN. The trees were a sprinkle: a clump every
+   * 700 m² wherever the dice fell, of small round trees the size of a street
+   * tree, so a park read as a field of lollipops (and in January, when every
+   * game opens, of sticks). A town park is laid out by a gardener in the
+   * English landscape manner (Olmsted, Repton): a belt of big trees just
+   * inside the railings, a few groves massed toward the edges, the odd great
+   * specimen standing alone, and the middle kept open as lawn.
+   *  - the BELT: mature oaks and planes about every 13 m down the inside of the promenade;
+   *  - the GROVES: one per 3500 m², set toward the edge, 12-20 m across, most
+   *    broadleaf with an understorey, one in four a stand of conifers;
+   *  - SPECIMENS: one per 4500 m², a broad old tree on its own on the lawn.
+   * Sizes are real: a mature oak or London plane 10-16 m across the crown and
+   * 11-17 m tall; a park conifer 8-14 m. Crowns keep a gap between them (no
+   * two trees in one spot), trunks keep off the walks, ponds and streams.
+   */
+  private plantPark(p: ParkInfo, rnd: () => number) {
+    const placed: { x: number; y: number; r: number }[] = [];
+    const R = Math.sqrt(p.area);
+    const onWalk = (x: number, y: number, d: number) => p.walks.some(([a, b]) => segDist(x, y, a, b) < d);
+    const wet = (x: number, y: number, d: number) => p.ponds.some((pd) => inRingPk(x, y, pd) || ringDist(x, y, pd) < d) || (p.wet.length > 0 && this.nearWet(p, x, y, d));
+    const ok = (x: number, y: number, r: number, gap: number) => {
+      if (!inRingPk(x, y, p.inner) || ringDist(x, y, p.inner) < Math.min(3, r * 0.35)) return false;
+      if (onWalk(x, y, 2.6) || wet(x, y, 3) || this.parkReserved(x, y, r * 0.55)) return false;
+      if (this.groundAt(x, y) === "road" || !this.clearOfBuildings(x, y, r * 0.8)) return false;
+      for (const t of placed) if (Math.hypot(t.x - x, t.y - y) < (t.r + r) * gap) return false;
+      return true;
+    };
+    const oak = (x: number, y: number, sc: number) => {
+      this.putInst("oaktrunk", x, y, 0, sc, rnd() * 6.28);
+      this.putInst("oakcrown", x, y, 0, sc, rnd() * 6.28, "", [0.3, 0.46, 0.2]);
+      placed.push({ x, y, r: 5.3 * sc });
+    };
+    const round = (x: number, y: number, sc: number) => {
+      this.putInst("trunk", x, y, 0, sc, rnd() * 6.28);
+      this.putInst("crown", x, y, 0, sc, rnd() * 6.28, "", [0.3, 0.46, 0.2]);
+      placed.push({ x, y, r: 2.7 * sc });
+    };
+    const conifer = (x: number, y: number, sc: number) => {
+      this.putInst("pine", x, y, 0, sc, rnd() * 6.28, "", undefined, 1.15 + rnd() * 0.35);
+      placed.push({ x, y, r: 2.3 * sc });
+    };
+    // THE BELT: an avenue down the inside of the promenade (which runs
+    // about 6 m in from the railings), so the walk round the park is shaded
+    const belt = insetRing(p.inner, 8.5);
+    if (belt && p.area > 2500) {
+      for (let i = 0; i < belt.length; i++) {
+        const a = belt[i], b = belt[(i + 1) % belt.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let t = 4 + rnd() * 5; t < L - 3; t += 12 + rnd() * 3) {
+          const x = a[0] + (b[0] - a[0]) * t / L, y = a[1] + (b[1] - a[1]) * t / L;
+          const sc = 0.95 + rnd() * 0.3;
+          if (ok(x, y, 5.3 * sc, 0.62)) oak(x, y, sc);
+        }
+      }
+    }
+    // THE GROVES, toward the edges, leaving the middle open
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of p.inner) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const groves: P2[] = [];
+    const ng = Math.max(1, Math.round(p.area / 3500));
+    for (let g = 0, tries = 0; g < ng && tries < 80 * ng; tries++) {
+      const cx = x0 + rnd() * (x1 - x0), cy = y0 + rnd() * (y1 - y0);
+      if (!inRingPk(cx, cy, p.inner) || wet(cx, cy, 6) || onWalk(cx, cy, 5)) continue;
+      if (p.area > 6000 && Math.hypot(cx - p.cx, cy - p.cy) < 0.3 * R) continue;
+      if (groves.some((q) => Math.hypot(q[0] - cx, q[1] - cy) < 30)) continue;
+      groves.push([cx, cy]); g++;
+      const gr = 12 + rnd() * 8, pines = rnd() < 0.25;
+      for (let k = 0; k < 70; k++) {
+        const a = rnd() * 6.28, d = Math.sqrt(rnd()) * gr, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        const pick = rnd();
+        if (pines) { const sc = 1.3 + rnd() * 0.8; if (ok(x, y, 2.3 * sc, 0.8)) conifer(x, y, sc); }
+        else if (pick < 0.6) { const sc = 0.95 + rnd() * 0.45; if (ok(x, y, 5.3 * sc, 0.6)) oak(x, y, sc); }
+        else if (pick < 0.85) { const sc = 1.3 + rnd() * 0.6; if (ok(x, y, 2.7 * sc, 0.75)) round(x, y, sc); }
+        else { const sc = 1.3 + rnd() * 0.6; if (ok(x, y, 2.3 * sc, 0.8)) conifer(x, y, sc); }
+      }
+      // an understorey of shrubs round the grove's skirt
+      if (!pines) for (let k = 0; k < 10; k++) {
+        const a = rnd() * 6.28, d = gr * (0.75 + rnd() * 0.4), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        if (inRingPk(x, y, p.inner) && !onWalk(x, y, 2.4) && !wet(x, y, 2) && !this.parkReserved(x, y, 1.5) && !placed.some((t) => Math.hypot(t.x - x, t.y - y) < 1.6))
+          this.putInst("bush", x, y, 0.05, 1.1 + rnd() * 0.7, rnd() * 6.28, "", [0.27, 0.42, 0.18], 0.9 + rnd() * 0.4);
+      }
+    }
+    // SPECIMENS on the open lawn, each with room round it
+    const ns = Math.floor(p.area / 4500);
+    for (let k = 0, tries = 0; k < ns && tries < 60 * Math.max(1, ns); tries++) {
+      const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0), sc = 1.25 + rnd() * 0.25;
+      if (ok(x, y, 5.3 * sc, 1.15)) { oak(x, y, sc); k++; }
+    }
+  }
+
   /** Before the trees go in: where each park's bandstand, playground and kiosk will stand, so no tree is planted through them. */
   private async planParks(rnd: () => number) {
     this.parkReserves = [];
     const biggest = this.parkInfo().filter((q) => q.flavour === "park").reduce<ParkInfo | null>((b, q) => (!b || q.area > b.area ? q : b), null);
-    const meadows: P2[][] = [];
     for (const p of this.parkInfo()) {
       await this.breathe();
       if (p.plazaR) this.parkReserves.push({ x: p.cx, y: p.cy, r: p.plazaR + 1 });
@@ -7800,7 +7926,12 @@ export class RealCityLayer {
             const qx = a[0] + vx * s - x, qy = a[1] + vy * s - y, d = Math.hypot(qx, qy);
             if (d < best) { best = d; fx = qx / d; fy = qy / d; }
           }
-          let rot = Math.atan2(fx, -fy);
+          // squared to the park: a court, a playground or a kiosk set at
+          // whatever angle the nearest curve of walk happened to run read as
+          // dropped, not laid out — it faces the walk to the nearest quarter
+          // turn of the park's own long axis
+          const a0 = Math.atan2(p.uy, p.ux), face = Math.atan2(fx, -fy);
+          let rot = a0 + Math.round((face - a0) / (Math.PI / 2)) * (Math.PI / 2);
           if (hw) {
             // a court lies along the walk beside it; every point of its fence must be clear
             rot += Math.PI / 2;
@@ -7823,45 +7954,19 @@ export class RealCityLayer {
       else if (p.area > 14000) place("bandstand", 7.5);
       if (p.area > 6000) place("playset", 9);
       if (p.area > 9000) place("kiosk", 3.5);
-      if (p.area > 8000) place("parterre", 13.5);
-      // a statue or two on the lawn by a walk, a memorial to somebody the town once thought mattered
-      for (let k = 0; k < Math.min(3, Math.floor(p.area / 9000)); k++) place("statue", 2.6);
-      // UNMOWN CORNERS: a big common leaves a drift or two of long grass and
-      // wildflowers for the bees, with a mown edge round it
-      if (p.area > 12000) {
-        for (let k = 0; k < Math.min(4, Math.floor(p.area / 12000)); k++) {
-          const r = 9 + rnd() * 8;
-          for (let t = 0; t < 60; t++) {
-            const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0);
-            if (Math.hypot(x - p.cx, y - p.cy) < p.plazaR + r + 6) continue;
-            const blob: P2[] = [];
-            const ph = rnd() * 6.28, ph2 = rnd() * 6.28;
-            for (let j = 0; j < 20; j++) { const a = (j / 20) * Math.PI * 2, rr = r * (1 + 0.22 * Math.sin(a * 2 + ph) + 0.12 * Math.sin(a * 5 + ph2)); blob.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
-            if (blob.some(([bx, by]) => !inRingPk(bx, by, insetRing(p.inner, 4) ?? p.inner) || p.ponds.some((pd) => inRingPk(bx, by, pd)) || (p.wet.length > 0 && this.nearWet(p, bx, by, 2)) || p.walks.some(([a, b]) => segDist(bx, by, a, b) < 3)) || p.walks.some(([a, b]) => segDist(x, y, a, b) < r + 2)) continue;
-            if (this.parkReserves.some((q) => blob.some(([bx, by]) => Math.hypot(bx - q.x, by - q.y) < q.r + 1))) continue;
-            meadows.push(blob);
-            break;
-          }
-        }
-      }
-    }
-    if (meadows.length) {
-      const grass = new FlatBuf(), bloom = new FlatBuf();
-      for (const m of meadows) {
-        grass.poly(m, [], 0.058, [1, 1, 1], (v) => [v[0] / 6, v[1] / 6]);
-        bloom.poly(m.map(([x, y]) => { let cx = 0, cy = 0; for (const q of m) { cx += q[0]; cy += q[1]; } cx /= m.length; cy /= m.length; return [cx + (x - cx) * 0.9, cy + (y - cy) * 0.9] as P2; }), [], 0.066, [1, 1, 1], (v) => [v[0] / 5, v[1] / 5]);
-      }
-      this.meadowParkMat.map = longGrassTex(); this.bloomMat.map = bloomTex();
-      const gm = new THREE.Mesh(grass.geometry(), this.meadowParkMat); gm.receiveShadow = true; this.scene.add(gm);
-      this.bloomMesh = new THREE.Mesh(bloom.geometry(), this.bloomMat); this.bloomMesh.receiveShadow = true; this.scene.add(this.bloomMesh);
-      this.applyMonth();
+      // (no parterre: a formal knot garden dropped on an open lawn, away from
+      // any walk or building, was the most out-of-place thing in the park)
+      // one statue on the lawn by a walk, a memorial to somebody the town once thought mattered
+      if (p.area > 9000) place("statue", 2.6);
+      // (no unmown drifts: a blob of long grass on the open lawn read as a
+      // stain, beige all winter; the groves carry the park's wilder planting)
     }
   }
 
   /** The furniture and the life of the parks, after the trees. */
   private async dressParks(rnd: () => number, COAT: number[][], BED: number[][]) {
     // the trees already planted, so a headstone or a shrub is not set inside a trunk
-    const trees: P2[] = [...(this.instItems.get("trunk") ?? []), ...(this.instItems.get("pine") ?? [])].map((t) => [t.x, t.y]);
+    const trees: P2[] = [...(this.instItems.get("trunk") ?? []), ...(this.instItems.get("oaktrunk") ?? []), ...(this.instItems.get("pine") ?? [])].map((t) => [t.x, t.y]);
     const tg = new Map<string, P2[]>();
     for (const t of trees) { const k = `${Math.floor(t[0] / 10)},${Math.floor(t[1] / 10)}`; (tg.get(k) ?? tg.set(k, []).get(k)!).push(t); }
     const nearTree = (x: number, y: number, d: number) => {
@@ -8256,6 +8361,8 @@ export class RealCityLayer {
       const [x, y] = this.project(p);
       if (this.parkReserved(x, y, 1.5)) continue;
       const pk = parksP.find((q) => inRingP(x, y, q.ring));
+      // an ordinary park is planted by design below (plantPark)
+      if (pk?.flavour === "park") continue;
       const pineP = pk?.flavour === "cemetery" ? 0.5 : pk ? 0.2 : 0.08;
       const sz = 0.8 + rnd() * 1.0;
       // a tree stands on a lawn, a yard or a footway — never in the
@@ -8271,7 +8378,9 @@ export class RealCityLayer {
     // A PARK IS A WOOD WITH LAWNS IN IT. The generator's trees were a sprinkle;
     // every park gets canopy to about a tree per 140 m², in clumps (a seed
     // tree, three or four round it), kept off its walks.
+    for (const p of this.parkInfo()) if (p.flavour === "park") { await this.breathe(); this.plantPark(p, rnd); }
     for (const pk of parksP) {
+      if (pk.flavour === "park") continue;
       if (pk.flavour === "cemetery" && rnd() < 0.5) continue;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const [x, y] of pk.ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -9409,7 +9518,7 @@ export class RealCityLayer {
     return { volumes, floating, deeds };
   }
   /** For the harness: where each placed prop actually stands, by kind. */
-  auditGround(kinds = ["trunk", "pine", "car", "suv", "van", "taxi", "lotcar", "lotsuv", "lamp", "hydrant", "bin", "shelter", "signal", "sigpost", "door", "stoop", "dock", "awning", "bench", "railing", "hedge", "fence", "parkhedge", "flowerbed", "pile"]) {
+  auditGround(kinds = ["trunk", "oaktrunk", "pine", "car", "suv", "van", "taxi", "lotcar", "lotsuv", "lamp", "hydrant", "bin", "shelter", "signal", "sigpost", "door", "stoop", "dock", "awning", "bench", "railing", "hedge", "fence", "parkhedge", "flowerbed", "pile"]) {
     const out: Record<string, Record<string, number>> = {};
     const e = new THREE.Matrix4();
     for (const k of kinds) {
@@ -9580,9 +9689,8 @@ export class RealCityLayer {
     }
     for (const k of ["rowboat", "rower", "duck", "lily"]) { const m = this.inst.get(k); if (m) m.visible = !frozen; }
     { const m = this.inst.get("skater"); if (m) m.visible = frozen; }
-    if (this.bloomMesh) this.bloomMesh.visible = this.month >= 4 && this.month <= 8;
     // the canopy: green in summer, turning in autumn, bare grey in winter
-    for (const leaf of [this.inst.get("crown"), this.inst.get("bush"), this.inst.get("willow")]) {
+    for (const leaf of [this.inst.get("crown"), this.inst.get("oakcrown"), this.inst.get("bush"), this.inst.get("willow")]) {
     if (leaf) {
       const turn = [0, 0, 0, 0, 0, 0, 0, 0.05, 0.3, 0.85, 0.9, 0.2][this.month];
       const bare = [1, 1, 0.85, 0.4, 0.02, 0, 0, 0, 0, 0.1, 0.6, 0.95][this.month];
@@ -9600,11 +9708,13 @@ export class RealCityLayer {
         // bark and twigs: a dark grey-brown, a little different tree to tree
         if (bare > 0) c = c.lerp(new THREE.Color(0.15 + h * 0.05, 0.12 + h * 0.04, 0.1 + h * 0.03), bare * 0.95);
         // snow caught along the twigs: a bare crown under cover reads frosted
-        if (bare > 0.5 && this.snow > 0) c = c.lerp(new THREE.Color(0.86, 0.88, 0.92), this.snow * 0.55);
+        // (lightly: bare branches stand dark against snow, and a crown frosted
+        // to the snow's own white vanished into it from above)
+        if (bare > 0.5 && this.snow > 0) c = c.lerp(new THREE.Color(0.86, 0.88, 0.92), this.snow * 0.22);
         // SPRING BLOSSOM: about one tree in eleven is an ornamental cherry,
         // crab apple or magnolia, in flower before it is in leaf
         const hb = hash01(i, 13);
-        if (blossom > 0 && hb < 0.09) c = c.lerp(hb < 0.05 ? new THREE.Color(1.0, 0.68, 0.78) : new THREE.Color(0.98, 0.95, 0.92), blossom);
+        if (blossom > 0 && hb < 0.09 && leaf !== this.inst.get("oakcrown")) c = c.lerp(hb < 0.05 ? new THREE.Color(1.0, 0.68, 0.78) : new THREE.Color(0.98, 0.95, 0.92), blossom);
         // the shrubberies flower in May and June: rhododendron, azalea, a white viburnum
         if (shrubs && bloomS > 0) { const hs = hash01(i, 29); if (hs < 0.3) c = c.lerp(hs < 0.12 ? new THREE.Color(0.85, 0.22, 0.52) : hs < 0.22 ? new THREE.Color(0.62, 0.36, 0.78) : new THREE.Color(0.96, 0.95, 0.9), bloomS * 0.85); }
         leaf.setColorAt(i, c);

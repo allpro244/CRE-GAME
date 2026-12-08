@@ -536,29 +536,3 @@ export function parkGeom(kind: string): { g: THREE.BufferGeometry; mat: "vc" | "
   return null;
 }
 
-/** Long meadow grass, a few metres a tile: tussocks and seed heads, white-based so the season tints it. */
-export function longGrassTex(): THREE.CanvasTexture {
-  const N = 256;
-  const { c, g } = makeCanvas(N, N);
-  let s = 5113; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = "#e6ead2"; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 5000; i++) {
-    const x = rnd() * N, y = rnd() * N, l = 3 + rnd() * 6, d = rnd() < 0.55;
-    g.strokeStyle = d ? `rgba(${70 + rnd() * 30 | 0},${90 + rnd() * 30 | 0},${40},0.4)` : `rgba(255,250,215,0.35)`;
-    g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - l); g.stroke();
-  }
-  return finish(c);
-}
-/** Wildflowers on a transparent ground: buttercup, ox-eye daisy, cornflower, clover, poppy. */
-export function bloomTex(): THREE.CanvasTexture {
-  const N = 256;
-  const { c, g } = makeCanvas(N, N);
-  let s = 6007; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const COLS = ["#f4d23a", "#f7f5ec", "#5c78d6", "#c56aa6", "#d8362c"];
-  for (let i = 0; i < 2400; i++) {
-    const x = rnd() * N, y = rnd() * N, r = 1.2 + rnd() * 2;
-    g.fillStyle = COLS[(rnd() * rnd() * COLS.length) | 0];
-    g.beginPath(); g.arc(x, y, r, 0, 6.28); g.fill();
-  }
-  return finish(c);
-}

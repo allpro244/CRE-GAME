@@ -16,18 +16,24 @@
 //             court or a setback adds wall; the exterior closure is about 15%
 //             of a building's hard cost, RSMeans' closure share, so more wall
 //             costs in proportion)
-import { massingStack } from "./massing.mjs";
-import { polygonArea, insetConvex, insetRingPerp, isConvex, longestEdgeAngle, extentAlong } from "./geom.mjs";
+//
+// EVERY FORM STANDS ON THE SCHEME'S FOOTPRINT, so `retained` is never above 1.
+// The footprint is the coverage the scheme is zoned, priced and built on, and
+// that limit holds at grade as on every floor above it (proforma.ts
+// MAX_COVERAGE: one plate carried the full height, the limit the land
+// residual reads too). See onFootprint for the two families that broke it.
+import { massingStack, tierStands } from "./massing.mjs";
+import { polygonArea, centroid, insetConvex, insetRingPerp, isConvex, longestEdgeAngle, extentAlong } from "./geom.mjs";
 
 export const PLAYER_FORMS = [
-  { key: "base", family: "base", name: "Tower on a base", blurb: "a full-lot base with a slimmer tower set back above it", minFloors: 10 },
+  { key: "base", family: "base", name: "Tower on a base", blurb: "a base on the whole footprint with a slimmer tower set back above it", minFloors: 10 },
   { key: "step", family: "step", name: "Contextual setback", blurb: "a street wall to the cornice line, the upper floors set back behind it", minFloors: 7 },
   { key: "cake", family: "cake", name: "Setbacks (wedding cake)", blurb: "steps back as it rises under the sky exposure plane; terraces on every step", minFloors: 10 },
   { key: "terrace", family: "terrace", name: "Penthouse terraces", blurb: "the top floors pulled in for terraced penthouses", minFloors: 7 },
   { key: "courtyard", family: "courtyard", name: "Courtyard", blurb: "wings round a garden court: light for every flat, less floor area", minFloors: 3 },
   { key: "lightcourt", family: "lightcourt", name: "U-plan (light court)", blurb: "a court open to the rear: every room on a window", minFloors: 4 },
-  { key: "podium", family: "podium", name: "Podium and tower", blurb: "a retail podium to the lot line, a tower above it", minFloors: 15 },
-  { key: "retail base", family: "retail base", name: "Retail base", blurb: "shops fill the lot at grade; the building above keeps its yard", minFloors: 4 },
+  { key: "podium", family: "podium", name: "Podium and tower", blurb: "a podium on the whole footprint, the tower set back above it", minFloors: 15 },
+  { key: "retail base", family: "retail base", name: "Retail base", blurb: "a shop base on the whole footprint; the floors above set back from it", minFloors: 4 },
   { key: "endtowers", family: "endtowers", name: "End towers", blurb: "a lower middle between two towers at the ends", minFloors: 8 },
   { key: "twins", family: "twins", name: "Twin towers", blurb: "two towers on a common base: the Central Park West type", minFloors: 20 },
   { key: "notch", family: "notch", name: "Notched slab", blurb: "a slab with its corners notched for more corner rooms", minFloors: 10 },
@@ -72,6 +78,135 @@ function hashU(bbl, k) {
 }
 
 /**
+ * THE SCHEME'S FOOTPRINT ON ITS LOT: the deed's outline drawn in about
+ * `centre` (the average corner where none is given) until it covers `cov` of
+ * the lot, which is the coverage the pro forma prices; area goes as the
+ * square. One construction for the building on the map (RealCity buildItem),
+ * the desk's measure of it (formsOn, stackOn) and the test that holds the two
+ * to the zoning outline (test/build-studio.mjs). Never quite the whole lot,
+ * and 0.82 across where no coverage is given.
+ */
+export function schemeFootprint(lot, cov, centre) {
+  let cx = 0, cy = 0;
+  if (centre) [cx, cy] = centre;
+  else { for (const [x, y] of lot) { cx += x; cy += y; } cx /= lot.length; cy /= lot.length; }
+  const B = cov > 0 ? Math.min(0.97, Math.sqrt(cov)) : 0.82;
+  return lot.map(([x, y]) => [cx + (x - cx) * B, cy + (y - cy) * B]);
+}
+
+const areaOf = (r) => Math.abs(polygonArea([r]));
+
+/**
+ * THE TWO FAMILIES THAT OVERSAIL THE FOOTPRINT. In the generated city a
+ * retail base or a podium runs out toward the lot line under a building that
+ * stands on the footprint (massing.mjs). A player's scheme cannot: its
+ * footprint is the coverage it bought, and the coverage limit holds at grade
+ * (see the head of this file). Drawn the city's way, the base was floor area
+ * on the map that the pro forma did not build, let or charge for, and it
+ * measured `retained` above 1, which the engine clamped back to the block.
+ * Measured 2026-12-08 on the reference town's 381 vacant lots, every use and
+ * height the desk allows: all 10,527 offers of these two forms, of 62,666
+ * form offers in all, up to 1.75 (the base counted twice where the building
+ * passes through it).
+ *
+ * So a player's base stands on the footprint, and the floors above it keep
+ * the share of it that the city's own building of the family keeps of its
+ * base on this lot (footprint to base, by area): the same composition, drawn
+ * at the size the coverage allows. The base is as high as the city draws it.
+ * The floors above are the footprint moved in on every side (stepIn) until
+ * they keep that share. Null where the city's base is no wider than its
+ * building, where the setback would be under a foot (a ledge, not a form),
+ * or where the floors above are not a floor anybody builds (STACK_MIN_SF,
+ * massing.mjs tierStands).
+ */
+const OVERSAIL = new Set(["retail base", "podium"]);
+function onFootprint(city, footprint, hM, klass) {
+  const base = city.tiers[0];
+  const a = areaOf(footprint), keep = a * (a / areaOf(base.ring));
+  if (!(keep < a) || hM - base.top < 0.6) return null;
+  // the deepest setback that still keeps the share (area falls as the ring moves in)
+  let lo = 0, hi = Math.sqrt(a) / 2, upper = null;
+  for (let i = 0; i < 16; i++) {
+    const m = (lo + hi) / 2, r = stepIn(footprint, m);
+    if (r && areaOf(r) >= keep) { lo = m; upper = r; } else hi = m;
+  }
+  if (!upper || lo < FT || sfOf(upper) < STACK_MIN_SF) return null;
+  const tiers = [{ ring: footprint, base: 0, top: base.top }, { ring: upper, base: base.top, top: hM }];
+  return tiers.every((t) => tierStands(t, klass)) ? tiers : null;
+}
+
+/**
+ * EVERY STOREY STANDS ON THE FOOTPRINT. A few of the city's families move a
+ * plate off the one below it (the shifted stack and the jenga stack slide
+ * theirs, the twisting tower turns its), and an inset of a lot with a
+ * re-entrant corner can bevel a hand's width outward. In the city that is a
+ * building leaning over its own yard. On a player's scheme the plate left the
+ * coverage it was sold, and often the lot: measured 2026-12-08 on the
+ * reference town's 381 vacant lots, 6,071 of 56,740 form offers had a storey
+ * outside the footprint and 1,781 one past the lot line (the twisting tower
+ * by up to 10.9 m, over the neighbour).
+ *
+ * A tier that leaves the footprint is slid back onto it, which is as far as
+ * the footprint lets a plate slide; one too big to stand on it however it is
+ * placed (a plate turned across an oblong lot) is drawn smaller about its own
+ * middle until it does, which is the plate that can turn there. The form is
+ * refused where that leaves a floor nobody builds (STACK_MIN_SF, massing.mjs
+ * tierStands). Corners are tested, which is the whole answer on a convex
+ * footprint; 5 cm of slack is the arithmetic's.
+ */
+const ON_M = 0.05;
+const stands = (footprint, ring) => ring.every((p) => inside(footprint, p) || edgeDist(footprint, p) <= ON_M);
+/** The nearest point of ring's outline to p. */
+function nearestOn(ring, p) {
+  let best = null, bd = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+    const t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+    const q = [a[0] + t * dx, a[1] + t * dy], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (d < bd) { bd = d; best = q; }
+  }
+  return best;
+}
+/** ring slid the least way that puts every corner on the footprint, or null where no slide does. */
+function slidOn(footprint, ring) {
+  let r = ring;
+  for (let i = 0; i < 24; i++) {
+    let worst = null, wd = ON_M * 0.5;
+    for (const p of r) {
+      if (inside(footprint, p)) continue;
+      const q = nearestOn(footprint, p), d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (d > wd) { wd = d; worst = [q[0] - p[0], q[1] - p[1]]; }
+    }
+    if (!worst) return r;
+    r = r.map(([x, y]) => [x + worst[0], y + worst[1]]);
+  }
+  return stands(footprint, r) ? r : null;
+}
+function heldIn(tiers, footprint, klass) {
+  if (tiers.every((t) => t.ring === footprint || stands(footprint, t.ring))) return tiers;
+  const out = [];
+  for (const t of tiers) {
+    if (t.ring === footprint || stands(footprint, t.ring)) { out.push(t); continue; }
+    let ring = slidOn(footprint, t.ring);
+    if (!ring) {
+      // too big to stand here: smaller about its own middle (put on the footprint first), the largest that does
+      const [mx, my] = centroid(t.ring);
+      const c = inside(footprint, [mx, my]) ? [mx, my] : centroid(footprint);
+      const at = (k) => t.ring.map(([x, y]) => [c[0] + (x - mx) * k, c[1] + (y - my) * k]);
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 14; i++) { const k = (lo + hi) / 2; if (slidOn(footprint, at(k))) lo = k; else hi = k; }
+      ring = lo > 0 ? slidOn(footprint, at(lo)) : null;
+    }
+    if (!ring || (sfOf(ring) < STACK_MIN_SF && sfOf(t.ring) >= STACK_MIN_SF)) return null;
+    const held = { ...t, ring };
+    if (!tierStands(held, klass)) return null;
+    out.push(held);
+  }
+  return out;
+}
+
+/**
  * The tiers of `form` on a lot (rings in metres, open), or null where it does
  * not fit. `footprint` is the building's ground footprint (the lot scaled by
  * coverage), `lotRing` the deed, `hM` the height.
@@ -83,8 +218,10 @@ export function formTiers({ bbl, footprint, lotRing, hM, year, klass, form, stac
   if (!f) return null;
   const r = massingStack({ ring: footprint, lotRing, hM, year, klass, u: (k) => hashU(bbl, k), families: [f.family] });
   if (!(r && r.tiers.length >= 2)) return null;
+  const tiers = OVERSAIL.has(f.family) ? onFootprint(r, footprint, hM, klass) : heldIn(r.tiers, footprint, klass);
+  if (!tiers) return null;
   // the player's own steps on the form's own tiers (applyStack)
-  return stack && stack.length > 1 ? applyStack(r.tiers, hM, stack)?.tiers ?? null : r.tiers;
+  return stack && stack.length > 1 ? applyStack(tiers, hM, stack)?.tiers ?? null : tiers;
 }
 
 const perimeter = (ring) => ring.reduce((s, p, i) => s + Math.hypot(ring[(i + 1) % ring.length][0] - p[0], ring[(i + 1) % ring.length][1] - p[1]), 0);

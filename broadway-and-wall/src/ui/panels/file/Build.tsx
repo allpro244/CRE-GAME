@@ -300,8 +300,9 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   const fl = floorUses(d);
   const bw = xs(cov);
   // EVERY STOREY'S OWN EDGES. The footprint is drawn bw either side of the
-  // centre; a storey the form or a step makes narrower (or a full-lot base
-  // wider) is drawn in proportion, from the city's measure in feet.
+  // centre; a storey the form or a step makes narrower is drawn in proportion,
+  // from the city's measure in feet. None is wider: every form stands on the
+  // footprint (citygen/forms.mjs; test/build-studio.mjs).
   const ftPx = m && m.wFt > 0 ? (2 * bw) / m.wFt : 0;
   const spans = fl.map((_, i): [number, number] | null => {
     const q = m?.floors[i];

@@ -4,6 +4,7 @@ declare module "@/citygen/forms.mjs" {
   export interface PlayerForm { key: string; family: string; name: string; blurb: string; minFloors: number }
   export const PLAYER_FORMS: PlayerForm[];
   export interface FormIn { bbl: string; footprint: Ring; lotRing: Ring | null; hM: number; year: number; klass: string }
+  export function schemeFootprint(lot: Ring, cov: number, centre?: [number, number]): Ring;
   export function formTiers(o: FormIn & { form: string; stack?: StackTier[] }): MassingTier[] | null;
   export interface StackTier { floors: number; insetFt: number }
   export const CUSTOM_FORM: "custom";

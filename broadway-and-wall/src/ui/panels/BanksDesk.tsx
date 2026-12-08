@@ -37,7 +37,6 @@ export function TheBanks() {
   };
   return (
     <>
-      <LenderCards />
       <div className="page-section">Lenders</div>
       <div className="hint">
         <b><a className="lnk" onClick={() => useStore.getState().setPage("banks")}>Full lender financials →</a></b>

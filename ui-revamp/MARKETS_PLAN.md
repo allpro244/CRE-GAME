@@ -489,10 +489,32 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    Employers, Districts and City Hall's record sit under folds on Town until
    M7/M8; the four stock-vs-leased charts are cut.
 6. **M6 · Money.** The lending table, the maturity wall, distress, caps
-   against base.
-7. **M7 · Places.** The districts map.
+   against base. As built (2026-12-08): BookLoan carries `maturityM`; one chart
+   holds base rate, long-run rate and the four caps, and a click on a legend
+   entry hides that line (owner, 2026-12-08); the lender cards are replaced
+   by the table; lender financials, the credit window and construction cost
+   sit under a fold.
+7. **M7 · Places.** The districts map. As built (2026-12-08): on each
+   market's tab, in the fold, in place of the submarket table. With four
+   districts and one of them holding most of the town, a district map was one
+   tone, so it shades each block (space.ts `submarkets(…, "block")`) by direct
+   vacancy against the town's (summed from the same legs: like for like; the
+   old table set district vacancy against town availability). Hover or click
+   a block for inventory, direct vacancy, average rent, demand score, vacant
+   lots.
 8. **M8 · Town and Land.** Six rows, real units, the chart fixes, the
-   housing tables to Apartments.
+   housing tables to Apartments. As built (2026-12-08): Town shows six
+   figures (jobs, unemployment, region population, average pay $/yr with real
+   Y/Y, cost of living vs. national, property tax rate with the assessment
+   roll's Y/Y: City Hall's yearly record now keeps the roll's total,
+   `gov.hist[].roll`), the jobs and unemployment charts, and folds for real
+   wage, real output, price level and population; employers; districts and
+   civic works; central bank and City Hall. The 17-row "City today" is gone.
+   Land shows land price 12 mo, land trades (TTM) and median $/sf of lot (the
+   sales tape now records lots, k "land"; salesYear with no class still reads
+   buildings only), rezonings (5 yr), vacant lots, a lots-that-pencil table
+   per class linked to the land listings, and one chart (nominal and real)
+   from month 1. The mainland housing tables are a fold on Apartments.
 
 ## Done when
 

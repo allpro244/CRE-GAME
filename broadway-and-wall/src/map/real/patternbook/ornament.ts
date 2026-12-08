@@ -378,6 +378,17 @@ const greekRevival = (c: RGB, pil: RGB, win: Win = W_GR, brick?: RGB): Painter =
   box(g, pc, p, 0, 6.5, 2 * T, 8, MK_TRIM, 235);
   box(g, pc, rgb(pil, 1.04), 0, 14.5, 2 * T, 4, MK_TRIM, 250);
   box(g, pc, rgb(pil, 0.72), 0, 18.5, 2 * T, 1.2, null, 130);
+  // a row of guttae-like dentils under the cornice's drip
+  for (let x = 1; x < 2 * T; x += 5) { box(g, pc, rgb(pil, 1.05), x, 6.5, 3, 3, MK_TRIM, 250); box(g, pc, rgb(pil, 0.66), x, 9.5, 3, 0.8, null, 140); }
+  for (const b of bays(win)) {
+    // a projecting sill on brackets, a sunk panel in the apron below it
+    box(g, pc, rgb(pil, 1.06), b.x0 - 7, b.y1, b.w + 14, 3.5, MK_TRIM, 255);
+    box(g, pc, rgb(pil, 0.66), b.x0 - 7, b.y1 + 3.5, b.w + 14, 1.4, null, 130);
+    for (const x of [b.x0 - 4, b.x1 + 1]) box(g, pc, rgb(pil, 0.94), x, b.y1 + 4.9, 3, 4, MK_TRIM, 235);
+    const ay0 = b.y1 + 8, ay1 = Math.min(b.y1 + 22, b.oy + T - 3);
+    box(g, pc, p, b.x0, ay0, b.w, ay1 - ay0, MK_TRIM, 240);
+    line(g, pc, rgb(pil, 0.72), 1, (q) => q.rect(b.x0 + 3, ay0 + 2.5, b.w - 6, ay1 - ay0 - 5), null, 150);
+  }
   // the antae: broad, flat, with a plain cap and base
   for (const lx of LINES) {
     box(g, pc, p, lx - 13, 20, 26, 2 * T - 20, MK_TRIM, 255);
@@ -496,6 +507,15 @@ const stripped = (c: RGB, win: Win = W_STR): Painter => (g, _w, _h, rnd, pc) => 
     box(g, pc, rgb(c, 1.12), b.x1, b.y0 - 5, 2, b.h + 5, null, 255);
     // the sunk spandrel panel
     line(g, pc, rgb(c, 0.62), 1.6, (q) => q.rect(b.x0 + 3, b.y1 + 8, b.w - 6, b.oy + T - b.y1 - 14), null, 120);
+    // in it, a low-relief medallion between two runs of reeding
+    const py0 = b.y1 + 10, py1 = b.oy + T - 8, cy = (py0 + py1) / 2, r = Math.min(5.5, (py1 - py0) / 2 - 0.5);
+    form(g, pc, rgb(c, 1.1), (q) => { q.moveTo(b.cx + r, cy); q.arc(b.cx, cy, r, 0, 6.283); }, null, 245);
+    line(g, pc, rgb(c, 0.7), 1, (q) => { q.moveTo(b.cx + r * 0.55, cy); q.arc(b.cx, cy, r * 0.55, 0, 6.283); }, null, 170);
+    for (const sgn of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const x = b.cx + sgn * (r + 4 + k * 3.2);
+      box(g, pc, rgb(c, 1.1), x - 0.8, py0 + 1, 1.6, py1 - py0 - 2, null, 235);
+      box(g, pc, rgb(c, 0.72), x + 0.8, py0 + 1, 0.8, py1 - py0 - 2, null, 160);
+    }
   }
   // the piers: plain, proud, square-headed under a flat block
   for (const lx of LINES) {
@@ -504,6 +524,12 @@ const stripped = (c: RGB, win: Win = W_STR): Painter => (g, _w, _h, rnd, pc) => 
     for (let by = 0; by < 2; by++) {
       box(g, pc, rgb(c, 1.12), lx - 22, by * T, 44, 9, null, 255);
       g.fillStyle = rgb(c, 0.55); g.fillRect(lx - 22, by * T + 9, 44, 1.5);
+      // three shallow flutes cut in the pier face, stopped short of the block above and below
+      for (const dx of [-9, 0, 9]) {
+        box(g, pc, rgb(c, 0.8), lx + dx - 1.5, by * T + 16, 3, T - 26, null, 200);
+        box(g, pc, rgb(c, 0.62), lx + dx - 1.5, by * T + 16, 1, T - 26, null, 170);
+        box(g, pc, rgb(c, 1.16), lx + dx + 1.5, by * T + 16, 0.8, T - 26, null, 255);
+      }
     }
   }
   speckle(g, rnd, 500, rgb(c, 0.78), rgb(c, 1.12));

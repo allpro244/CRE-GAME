@@ -1166,21 +1166,33 @@ export const FACADE_STYLES: FacadeStyle[] = [
   { key: "pixel", group: "glass", name: "Fritted glass", era: "2010-today", maxFloors: 99, variants: ["White frit", "Grey", "Pale blue"] },
   ...BOOK_PICKER,
 ];
+// THE HEIGHTS A TOP IS OFFERED AT (owner, 2026-12-08: "a lot of these don't
+// work really any time"). They used to be gable and hip to 4 floors, mansard to
+// 12 and every crown from 15, which left a 5-14 storey building with Auto, Flat
+// and Mansard. Built practice is wider: pitched roofs on 6-8 storey walk-ups
+// and mansion blocks, mansards on 18-20 storey Beaux-Arts hotels (the Plaza,
+// 1907, 19 storeys), and a penthouse setback, a mast or a spire on a mid-rise
+// deco or office block. Looks only: nothing priced reads a roof or a crown.
 export const ROOF_CHOICES: { key: NonNullable<BuildingDesign["roof"]>; name: string; maxFloors: number }[] = [
   { key: "flat", name: "Flat", maxFloors: 999 },
-  { key: "gable", name: "Gable", maxFloors: 4 },
-  { key: "hip", name: "Hipped", maxFloors: 4 },
-  { key: "mansard", name: "Mansard", maxFloors: 12 },
+  { key: "gable", name: "Gable", maxFloors: 8 },
+  { key: "hip", name: "Hipped", maxFloors: 8 },
+  { key: "mansard", name: "Mansard", maxFloors: 20 },
 ];
-export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: string }[] = [
-  { key: "none", name: "Flat top" },
-  { key: "setback", name: "Setback" },
-  { key: "mast", name: "Crown and mast" },
-  { key: "spire", name: "Spire" },
-  { key: "cake", name: "Wedding cake" },
+export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: string; minFloors: number }[] = [
+  { key: "none", name: "Flat top", minFloors: 6 },
+  { key: "setback", name: "Setback", minFloors: 6 },
+  { key: "mast", name: "Crown and mast", minFloors: 6 },
+  { key: "spire", name: "Spire", minFloors: 8 },
+  { key: "cake", name: "Wedding cake", minFloors: 10 },
 ];
-/** Crowns are offered from this many floors. */
-export const CROWN_MIN_FLOORS = 15;
+/** The fewest floors any crown is offered from. */
+export const CROWN_MIN_FLOORS = Math.min(...CROWN_CHOICES.map((c) => c.minFloors));
+/** Whether a building of `floors` takes the named crown. */
+export const crownFits = (crown: string | undefined, floors: number) => {
+  const c = CROWN_CHOICES.find((x) => x.key === crown);
+  return !!c && floors >= c.minFloors;
+};
 
 type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"] };
 
@@ -8412,7 +8424,9 @@ export class RealCityLayer {
       const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true)).map((f) => f.key);
       // ...and whether it can carry a pitched roof: the gable and hip are cut
       // on a four-cornered footprint and anything else is drawn flat.
-      if (ring.length === 4) fitsNow.push("roof:gable", "roof:hip");
+      // On a form, that is its top tier's outline.
+      const topNow = d?.form ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
+      if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
       this.onPreviewFits(fitsNow);
     }
     const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
@@ -8429,10 +8443,13 @@ export class RealCityLayer {
     if (tiers) {
       tiers.forEach((tr, i) => {
         const last = i === tiers.length - 1;
-        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, false, tr.base < 0.5 || last ? it.cls : "", 0, ov);
+        // a pitched roof the player chose goes on the top tier (it was
+        // dropped on every form, so a gable or a hip drew flat)
+        const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
+        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, ov);
       });
       topRing = tiers[tiers.length - 1].ring;
-    } else if (d?.crown === "cake" && it.floors >= CROWN_MIN_FLOORS) {
+    } else if (d?.crown === "cake" && crownFits("cake", it.floors)) {
       // the wedding cake: a full-lot base, a terrace, a slim shaft
       const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
       const h1 = h * 0.55, h2 = h * 0.82;
@@ -8451,8 +8468,11 @@ export class RealCityLayer {
       else this.addVolume(ring, 0, h, fam, tint, it.bbl, true, true, k, shop, pitched, it.cls, yr, ov);
     }
     if (!it.construction) {
-      // a crown the player named (towers only); otherwise the period's own
-      const kind = d?.crown && d.crown !== "cake" && it.floors >= CROWN_MIN_FLOORS ? d.crown : "auto";
+      // a crown the player named; otherwise the period's own. A roof the
+      // player named IS the top: the period's crown is not drawn over it
+      // (it was, so "Flat" on a tower still grew a stepped crown, and a
+      // gable or a mansard was laid on each step of it).
+      const kind = d?.roof ? "none" : d?.crown && d.crown !== "cake" && crownFits(d.crown, it.floors) ? d.crown : "auto";
       this.towerTop(topRing, h, h, fam, tint, it.bbl, k, kind as "auto" | "none" | "setback" | "spire" | "mast", ov);
     }
     // every deed of the site carries the building's height, so a pointer on

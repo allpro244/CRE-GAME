@@ -6,7 +6,7 @@
  *   Form           the setback forms the lot takes at this height (priced: they change the floor area)
  *   Facade         "fits the street", or the whole pattern book by family, with colourways
  *   Ground floor   lobby, stone base, columns, arcade, or the facade to the pavement
- *   Roof and crown a roof up to its height, a crown on a tower
+ *   Roof and crown a roof up to its height, or a crown (from 6 floors)
  *   Landmark       a signature form from its year, on a tall tower
  *   Trim           a paint over the facade's own
  *
@@ -14,7 +14,8 @@
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState } from "react";
-import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, CROWN_MIN_FLOORS, type FacadeGroup } from "@/map/real/RealCity";
+import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, type FacadeGroup } from "@/map/real/RealCity";
+import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import type { BuildingDesign } from "@/engine/types";
 import "./desks.css";
@@ -119,11 +120,17 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   const [picking, setPicking] = useState(() => !!design.facade);
   const showCatalogue = picking || !!design.facade;
   const baseWhy = (b: (typeof BASES)[number]) => floors < b.minFloors ? `Needs ${b.minFloors}+ floors` : shops && !b.shops ? "Shops at grade keep their shopfronts: only the arcade goes over them" : undefined;
+  // WHAT THE LOT AS DRAWN CAN TAKE (RealCity onPreviewFits): the landmarks
+  // that fit its footprint, and whether its top is four-sided enough for a
+  // pitched roof. Null while no preview is drawn; then nothing is greyed on it.
+  const fits = useStore((s) => s.designSigFits);
   const tops = [
     ...ROOF_CHOICES.map((r) => ({ id: `roof:${r.key}`, name: r.name, patch: { roof: r.key, crown: undefined, signature: undefined } as Partial<BuildingDesign>,
-      why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors` : r.key === "flat" && floors >= CROWN_MIN_FLOORS ? "A tower's flat top is the crown “Flat top”" : undefined })),
+      why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors`
+        : (r.key === "gable" || r.key === "hip") && fits && !fits.includes(`roof:${r.key}`) ? "A pitched roof needs a four-sided top, and this one isn't" : undefined })),
     ...CROWN_CHOICES.map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: undefined, signature: undefined } as Partial<BuildingDesign>,
-      why: floors < CROWN_MIN_FLOORS ? `Towers of ${CROWN_MIN_FLOORS}+ floors` : undefined })),
+      why: floors < c.minFloors ? `From ${c.minFloors} floors`
+        : c.key === "cake" && design.form ? "The form already sets the setbacks: choose Plain block for this one" : undefined })),
   ];
   const topNow = design.signature ? "signature" : design.crown ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
@@ -197,7 +204,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
             </div>
           </div>
           <div className="bd-pair">
-            <span className="bd-pair-k">Tower crown</span>
+            <span className="bd-pair-k">Crown</span>
             <div className="bd-opts">
               {tops.filter((o) => o.id.startsWith("crown:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
             </div>
@@ -207,9 +214,10 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
           {floors >= SIGNATURE_MIN_FLOORS ? (
             <div className="bd-opts">
               <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
-              {landmarks.map((f) => <Chip key={f.key} on={design.signature === f.key} disabled={floors < f.minFloors}
-                title={floors < f.minFloors ? `${f.blurb} · needs ${f.minFloors}+ floors` : f.blurb}
-                onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>)}
+              {landmarks.map((f) => { const why = floors < f.minFloors ? `needs ${f.minFloors}+ floors` : fits && !fits.includes(f.key) ? "doesn't fit this lot's footprint" : undefined;
+                return <Chip key={f.key} on={design.signature === f.key} disabled={!!why}
+                title={why ? `${f.blurb} · ${why}` : f.blurb}
+                onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>; })}
             </div>
           ) : <div className="bd-empty">{`Needs ${SIGNATURE_MIN_FLOORS}+ floors`}</div>}
         </Sec>

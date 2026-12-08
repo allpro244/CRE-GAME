@@ -20,6 +20,7 @@ import { CityHallBox, CityHallRecord } from "@/ui/panels/CityHall";
 import { WhyButton } from "@/ui/WhyChain";
 import { MarketsToday } from "@/ui/panels/markets/Today";
 import { MarketTab } from "@/ui/panels/markets/MarketTab";
+import { MarketsMoney } from "@/ui/panels/markets/Money";
 import { landWhy, wageWhy, rateWhy, taxWhy, costWhy } from "@/ui/whyLinks";
 
 /** The cycle in a sentence. Read by City → Pulse, which leads with it. */
@@ -440,12 +441,8 @@ function MacroCharts({ hist }: { hist: EconHistoryPoint[] }) {
       {cell("Credit window", "#5a4f8a", (p) => p.creditIdx,
         "Lender appetite · below 70%: fewer quotes, lower proceeds, wider spreads",
         (v) => `${v.toFixed(0)}%`, [{ at: 70, label: "tight" }])}
-      {cell("Employment", "#2f6f7a", (p) => p.employIdx,
-        "Labor demand, start = 100 · drives leasing with a lag")}
-      {cell("Build costs", "#8a5620", (p) => p.costIdx,
-        "Construction and operating cost index")}
-      {cell("Land index", "#7a5c1e", (p) => p.landIdx,
-        "Land value index")}
+      {cell("Construction cost", "#8a5620", (p) => p.costIdx,
+        "Construction and operating cost index, start = 100")}
     </div>
   );
 }
@@ -561,41 +558,6 @@ export function EconomyPage() {
     return a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}k` : a >= 1 ? `${Math.round(v / 100) / 10}k` : "0";
   };
 
-  const rateChart = (
-    <>
-      {/* THE RATE, WITH ITS HISTORY. Asked for twice. The series was already
-          being written — every EconHistoryPoint carries indexRate, and
-          recordHistory has been stamping one a month since month zero — and
-          nothing had ever drawn it. A single number tells you what money costs
-          today; the line tells you whether you are early or late, which is the
-          whole fix-or-float decision and most of the refinancing one.
-          The long-run rate is drawn alongside because the gap between them is
-          the thing to read: the cycle moves the index a point or two, the era
-          decides whether it is orbiting 3% or 13%. */}
-      {hist.length > 8 && (
-        <div className="page-section" style={{ marginTop: 12 }}>
-          <div className="page-section-head" title="Solid: base rate (loans price off it) · dashed: long-run rate">Rates</div>
-          {spanSwitch("Range")}
-          <LineChart
-            height={132}
-            series={[
-              { label: "Base rate %", color: "#8a4b2a", pts: tail.map((p) => p.indexRate) },
-              ...(tail.some((p) => p.rateRegime !== undefined)
-                ? [{ label: "Long-run rate %", color: "#8b8370", dashed: true,
-                     pts: tail.map((p) => p.rateRegime ?? p.indexRate) }]
-                : []),
-            ]}
-            yFmt={(v) => v.toFixed(1) + "%"}
-            xLabels={[monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)]}
-            xAt={(i) => monthLabel(tail[i]?.q ?? 0)}
-          />
-          <MacroCharts hist={tail} />
-        </div>
-      )}
-
-    </>
-  );
-
   return (
     <div>
       {/* The headline strip — cycle, base rate, credit, costs, land — moved to
@@ -621,8 +583,15 @@ export function EconomyPage() {
           openCity={() => setSel("town")}
         />
       )}
-      {sel === "money" && (hist.length > 8 ? rateChart : null)}
-      {sel === "money" && <TheBanks />}
+      {sel === "money" && <>
+        {spanSwitch("Range")}
+        <MarketsMoney all={span === "all"} openCapital={() => useStore.getState().setPage("debt")} />
+        <details className="mq-fold">
+          <summary>Lender financials, credit window, build cost</summary>
+          <MacroCharts hist={tail} />
+          <TheBanks />
+        </details>
+      </>}
       {sel === "town" && <>
         {spanSwitch("Range")}
         {/* WHAT MOVED THE CITY'S PRICES, each with its chain (whyReads.ts). */}

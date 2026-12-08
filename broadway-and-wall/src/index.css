@@ -1073,6 +1073,9 @@ body {
   font-size: 11px; color: var(--ink-dim); letter-spacing: 0.2px;
 }
 .chart-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.chart-legend-toggle { cursor: pointer; user-select: none; }
+.chart-legend-toggle:hover { color: var(--gold); }
+.chart-legend-toggle.off { opacity: .4; text-decoration: line-through; }
 .chart-legend-swatch { width: 15px; height: 3px; border-radius: 1px; display: inline-block; flex: none; }
 
 /* Horizontal scroll is forbidden on every panel. Tables compact; the page

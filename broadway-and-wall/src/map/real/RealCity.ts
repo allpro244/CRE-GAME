@@ -184,7 +184,7 @@ const PHARMACY = T([0.90, 0.90, 0.87], [0.10, 0.52, 0.34]), DINER = T([0.42, 0.1
 const HARDWARE = T([0.78, 0.44, 0.12], [0.16, 0.16, 0.16]), BAKERY = T([0.86, 0.76, 0.48], [0.38, 0.22, 0.12]);
 const SHOP_TRADES_UPTOWN = [BANK, BANK, APPAREL, APPAREL, CAFE, PHARMACY, DINER];
 const SHOP_TRADES_STREET = [CAFE, GROCER, GROCER, PHARMACY, DINER, HARDWARE, BAKERY, APPAREL];
-const FAR_PROPS_LOW = [...FAR_PROPS, "hedge", "fence", "railing", "bench", "parkhedge", "awning", "shopsign", "boards", "stoop", "dock", "hydrant", "bin", "shelter", "sigpost", "door", "marquee", "entcanopy", "dish", "solar", "pile", "bulk", "hvac", "tank", "skyl", "lift", "plantroom", "hatch", "exfan", "vent", "chimney", "split", "bush", "shoppier", "shopcorn", "juliet", "balcrail", "grate", "planter", "patio", "shed", "dumpster", "trailer", "pallets", "plpost", "plhead", "bedsoil", "stall", "stallstripe", "playset", "kiosk", "cannon", "obelisk", "tennis", "gatepier", "parkrail", "parterre"];
+const FAR_PROPS_LOW = [...FAR_PROPS, "hedge", "fence", "railing", "bench", "parkhedge", "awning", "shopsign", "boards", "stoop", "dock", "hydrant", "bin", "shelter", "sigpost", "door", "marquee", "entcanopy", "dish", "solar", "pile", "bulk", "hvac", "tank", "skyl", "lift", "plantroom", "hatch", "exfan", "vent", "chimney", "split", "bush", "shoppier", "shopcorn", "juliet", "balcrail", "balcsteel", "grate", "planter", "patio", "shed", "dumpster", "trailer", "pallets", "plpost", "plhead", "bedsoil", "stall", "stallstripe", "playset", "kiosk", "cannon", "obelisk", "tennis", "gatepier", "parkrail", "parterre"];
 
 function makeCanvas(w: number, h: number) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -4024,9 +4024,11 @@ export class RealCityLayer {
     };
     const base = baseOf(famKey);
     if (force) {
-      // the player's: a balcony on every bay of every storey, glass, steel rail or a slab
-      const r3 = hash01(seedK ^ 0xba1e, 7);
-      lay(r3 < 0.45 ? "balcglass" : r3 < 0.8 ? "balcrail" : "balcslab", () => true, levels);
+      // the player's: on a brick or stone front, black steel balconies on
+      // every other bay (the 2010s infill block); on a panel or glass front,
+      // glass on every bay
+      if (f.masonry) lay("balcsteel", (k) => k % 2 === 1, levels);
+      else lay("balcglass", () => true, levels);
       return;
     }
     if (GLASSY.has(famKey)) {
@@ -6719,11 +6721,28 @@ export class RealCityLayer {
         parts.push([box(2.5, 0.01, 0.85, 0, -1.37, 0.14), [0.2, 0.2, 0.21]]);
         return { g: mergeColored(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.2, vertexColors: true }) };
       }
+      case "balcsteel": {
+        // a black steel balcony hung on a brick or stone front (the 2010s
+        // infill block): a thin plate deck on brackets, a flat-bar rail and
+        // close pickets, all one dark finish
+        const D = [0.05, 0.05, 0.055];
+        const parts: [THREE.BufferGeometry, number[]][] = [[box(2.4, 1.2, 0.1, 0, -0.6, -0.1), D], [box(2.4, 0.04, 0.16, 0, -1.2, -0.16), D],
+          [box(2.4, 0.06, 0.04, 0, -1.18, 1.0), D], [box(0.06, 1.18, 0.04, -1.18, -0.6, 1.0), D], [box(0.06, 1.18, 0.04, 1.18, -0.6, 1.0), D],
+          [box(0.08, 0.5, 0.08, -1.0, -0.25, -0.3), D], [box(0.08, 0.5, 0.08, 1.0, -0.25, -0.3), D]];
+        // real pickets, front and cheeks, so the wall shows between them (a
+        // solid screen read as a grey tub)
+        for (let x = -1.0; x <= 1.01; x += 0.2) parts.push([box(0.025, 0.025, 1.0, x, -1.18, 0), D]);
+        for (const y of [-0.3, -0.6, -0.9]) parts.push([box(0.025, 0.025, 1.0, -1.18, y, 0), D], [box(0.025, 0.025, 1.0, 1.18, y, 0), D]);
+        return { g: mergeColored(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.15, vertexColors: true, envMapIntensity: 0.4 }) };
+      }
       case "balcglass": {
-        const C = [0.6, 0.6, 0.6], G = [0.3, 0.4, 0.44], M = [0.5, 0.52, 0.54];
+        // a white slab edge and pale laminated glass: the opaque blue-grey
+        // pane read from above as a blue tray stuck to the wall (owner,
+        // 2026-12-08, "those balconies look terrible")
+        const C = [0.8, 0.79, 0.76], G = [0.74, 0.8, 0.82], M = [0.62, 0.64, 0.66];
         return { g: mergeColored([[box(2.6, 1.4, 0.18, 0, -0.7, -0.18), C], [box(2.6, 0.03, 1.0, 0, -1.37, 0), G],
           [box(0.03, 1.36, 1.0, -1.28, -0.68, 0), G], [box(0.03, 1.36, 1.0, 1.28, -0.68, 0), G], [box(2.62, 0.06, 0.05, 0, -1.37, 1.0), M]]),
-          mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.35, vertexColors: true, envMapIntensity: 1.0 }) };
+          mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.1, vertexColors: true, envMapIntensity: 0.8 }) };
       }
       case "balcstone": {
         // a stone balcony: a moulded slab, a plinth, turned balusters, a rail

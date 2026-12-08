@@ -1,9 +1,35 @@
-# City → Markets: one read of the town (plan, 2026-12-08)
+# City → Markets: the read of the town (plan, 2026-12-08)
 
-The owner's brief: *"digest the information in a wonderfully creative yet
-intuitive and practical way"*, and *"merge stuff, like the build costs, and
-maybe others should be on the main page."* The house rules from
-`UI_IMPROVEMENTS_PLAN.md` all hold:
+## The brief
+
+The owner, across one conversation (2026-12-08):
+
+- *"Digest the information in a wonderfully creative yet intuitive and
+  practical way."*
+- *"Merge stuff, like the build costs, and maybe others should be on the
+  main page."*
+- *"Easy to digest important information the player can use to make
+  decisions and/or find interesting as their simulation progresses."*
+- *"How do you make sure this doesn't look like AI slop? Is everything there
+  an experienced CRE professional would want to know?"*
+- *"Is there anything on there that doesn't need to be, or takes up space it
+  doesn't warrant?"*
+
+The page therefore has to do four things:
+
+1. **Lead to decisions.** Each figure is there because it changes something
+   the player does.
+2. **Be about the player.** The town's market is read against the player's
+   own buildings and loans.
+3. **Get richer with time.** Year 30 should be a better read than year 3,
+   because the town now has a history.
+4. **Read like the professional documents.** These are the quarterly broker
+   market reports (CBRE and Cushman's MarketBeat, JLL research), CoStar's
+   market pages and Green Street's price index: dense, exact, quiet.
+
+## Rules
+
+**The house rules** (`UI_IMPROVEMENTS_PLAN.md`), unchanged:
 - Classic UI.
 - Engine figures only, no fake numbers.
 - Numbers first, prose on hover.
@@ -11,236 +37,423 @@ maybe others should be on the main page."* The house rules from
 - Red means act now; gold means watch.
 - No sideways scroll at 1280 px.
 
-## What a player meets today
+**Not AI slop.** The look to avoid is a grid of rounded cards, each with a
+big number, a sparkline and a coloured arrow; labels like "Insights" or
+"Signals"; generated sentences restating the numbers; colour as decoration;
+everything given equal weight. Instead:
+
+- **The industry's words.** Net absorption, availability rate, direct
+  vacancy, under construction, deliveries, starts, asking and effective
+  rent, cap rate, spread, maturities. No invented names: the decision links
+  are called "Act on this".
+- **Every figure carries its unit and period.** "8.16% · +40 bp Y/Y", never
+  "8.16% ▲". Rates are given in basis points of change; square feet as
+  1.2M sf; money as $1.4M.
+- **One precision per kind of figure**, the same everywhere: rates to two
+  decimals, vacancy to one, rents to whole dollars on Today and cents on a
+  market's page.
+- **No generated prose on the page.** The engine's own reasons (`rentWhy`,
+  `capReadLine`, `whyReads`) stay as hover text.
+- **Colour is data:**
+  - one fixed colour per class (Office, Retail, Apartments, Industrial,
+    Land), the same on every chart
+  - teal for good, gold for watch, red for act now
+  - no gradients, glows or emoji
+- **Few charts, each making one point.** No sparkline on every figure;
+  sparklines only where the direction is the point.
+- **Footnotes, not tooltips, for definitions.** A one-line key under a table
+  says what "availability" counts. Hover is for the why, not the what.
+- **The deletion test** before each PR: every element on a screenshot must
+  answer "what decision does this change, or what does it explain that
+  nothing else does?" Anything that cannot answer comes out.
+
+**Space:**
+
+- **Today holds at most 32 figures, counted in the PR.** To add a figure to
+  Today, move one off it.
+- **Every figure is shown in exactly one place.** Anywhere else it appears as
+  a link to that place.
+- **A chart earns its space by showing what a number cannot:** a direction, a
+  shape, or a comparison. A chart whose lines sit on top of each other is cut.
+
+## What the page is today
 
 Measured at 1440×900, game year 4:
 
-- **Four sub-views** (Sectors · Rates · City · Record) plus nine cards that
-  switch what is drawn below them. Some cards are markets (Office, Retail,
-  Apartments, Industrial, Land). Some are institutions (Banks). Some are
-  people (Employers, Districts). One leaves the page (Industries).
-- **The front (Sectors / City card) is 1.5 screens.** Most of it is four
-  full-width "stock vs leased" charts whose two lines sit on top of each
-  other: 1.2M standing against 1.18M leased is a flat band, so the chart
-  says nothing the vacancy figure doesn't.
-- **Each market card carries nine figures:**
-  - vacancy
-  - asking rent
-  - effective rent
-  - cap rate
-  - build cost
-  - yield on cost
-  - pipeline
-  - rent by grade
-  - phase
-
-  The one comparison a developer needs, yield on cost against the cap rate
-  ("does building pay?"), is printed as two numbers a column apart and
-  never compared.
-- **A class's detail is 3.4–3.7 screens:**
-  - a 14-row stat grid
-  - six charts
-  - the developers
-  - submarkets
-  - the 15 largest tenants
-- **Build cost appears three ways in three places:**
+- **The parts.** Four views (Sectors · Rates · City · Record) and nine cards
+  that switch what is drawn below them:
+  - markets: Office, Retail, Apartments, Industrial, Land
+  - an institution: Banks
+  - people: Employers, Districts
+  - a jump away: Industries
+- **The front is 1.5 screens.** Most of it is four "stock vs leased" charts
+  whose two lines overlap (1.2M standing, 1.18M leased).
+- **A market card carries nine figures.** Yield on cost and cap rate sit a
+  column apart, never compared.
+- **A market's detail is 3.4–3.7 screens:** a 14-row grid, six charts, the
+  developers, submarkets and the 15 largest tenants.
+- **The Banks view is 3.2 screens:**
+  - the player's own cash and treasury bills
+  - nine lender cards
+  - an appetite chart
+  - a lender table
+- **Build cost is shown three ways:**
   - $/sf on each card
-  - "Build costs" on Rates, a raw index around 35–45
-  - "Construction costs · index 43" on City, rebased to 100
+  - a raw index (about 35–45) on Rates
+  - "index 43" rebased to 100 on City, and "Construction cost: index 0.43"
+    above it
 
-  City also says "Construction cost: index 0.43" and "Pay in town: index
-  0.37". An index with no unit and no base tells the player nothing.
-- **Two different vacancies are both called "Vacancy".** For office, the
-  card shows 9.4% (availability: vacant plus sublet), the detail shows
-  "Direct vacancy 5.4%", and City → Record → The street shows 5.3%.
-- **The Land index chart opens with a spike to 200** that falls to 100 in its
-  first month. This is the first history point, not a market move.
-- **Red is used for "soft market"** (industrial vacancy 17%, a yield on cost
-  under 6%). Neither is something to act on now; they are things to watch.
-- **The rates live a click away** from the cap rates they drive. Cap rate,
-  base rate and the spread between them are the one chain every price on this
-  page hangs off, and they sit on two different views.
+  "Pay in town: index 0.37" has no base either.
+- **"Vacancy" means two measures.** For office: 9.4% on the card
+  (availability: vacant plus sublet), 5.4% "direct vacancy" in the detail,
+  5.3% on City → Record → The street.
+- **The Land index chart opens with a spike to 200**, the history's first
+  stamp, not a market move.
+- **Red marks a soft market or a thin yield on cost.** Neither is act-now.
+- **Missing on Markets entirely:**
+  - the sales market (trades are only on the Tape)
+  - the town's loan maturities
+  - tenants searching for space
+  - the player's own position against each market
 
-## The idea: a weather report, then the depth
-
-The page answers three questions in this order, each one a click deeper:
-
-1. **What is the weather?** Money, demand and the four markets, on one
-   screen. You can read it in ten seconds.
-2. **Where is each market in its cycle, and does building pay?** The market
-   clock and the build spread, which are the two creative pieces.
-3. **Why?** Each market's supply, demand and price, then its places and
-   people. This is the depth that is already here, reorganised and halved.
-
-### 1. The front page, "Today", fits one screen at 1440×900
-
-A sketch. The figures are from the probe save or illustrative, not targets.
-
-```
-┌ MONEY ──────────────────────────────────────────────────────────────────┐
-│ Base rate 4.63% ▾0.4 · Credit window 104% open · Build cost +12%/yr ▲   │
-│ Land +14.9%/yr · Jobs 38.5k +1.5% · Wages +3.5% real                   │
-│ (each a figure + 3-yr spark; click opens its chart below, in place)     │
-├ THE MARKET CLOCK ───────────────┬ THE FOUR MARKETS ────────────────────┤
-│                                 │        Vac   Rent    Cap   Build     │
-│   rising rents                  │ Office 9.4%  $21 ▲  8.16%  pays +1.2 │
-│      ● Apts   ● Retail          │ Retail 10.9% $14 ▲  8.06%  −0.1      │
-│  ─────────────┼───────────── vac│ Apts   5.5%  $11 ▲  7.68%  −2.8      │
-│               │   ● Office      │ Indus 17.0%  $4  ▼  8.44%  −3.2      │
-│   falling     │       ● Indus   │ (row click opens the market)         │
-└─────────────────────────────────┴──────────────────────────────────────┘
-```
-
-- **The money strip merges the scattered pieces onto the front**, as the
-  owner asked:
-  - base rate (from Rates)
-  - credit window (from Rates)
-  - build cost (from Rates, City and the cards)
-  - land (from its card)
-  - jobs and wages (from the City card and City view)
-
-  Each is one figure in real units, with its 12-month change and a
-  sparkline. An index is never shown bare:
-  - Build cost reads as a % change, with the $/sf by class on hover.
-  - Wages read as a % change in real terms.
-
-  Clicking a figure opens its full chart under the strip, and clicking again
-  closes it. That is how Rates stops being a separate view.
-- **The market clock** is the creative piece. It is the industry's own
-  picture of the property cycle (recovery → expansion → hypersupply →
-  recession), drawn from engine figures only:
-  - x is the change in availability over 12 months (`marketBalance().availCh`).
-  - y is the real rent change over 12 months (`realRentYoy`).
-  - Each class is a dot in its own colour, with a faint trail of its last 12
-    months (`hist.avail`, `hist.rent`), so you can see which way it is
-    turning.
-  - The quadrants carry the engine's own words (`marketBalance().state`,
-    `sectorPhase`), not invented ones.
-  - Clicking a dot opens that market, and hover only shows its figures. The
-    whole town's cycle fits in one glance.
-- **The four markets shrink to a table of four columns.** Vacancy, rent with
-  its direction, cap rate, and **Build**:
-  - Build is yield on cost minus cap rate, in points.
-  - Positive means a new building is worth more than it costs, and the cell
-    reads "pays +1.2" in teal.
-  - Negative is a plain figure, never red: nothing to act on.
-  - It is the single most practical number on the page for a developer, and
-    both its halves are already engine figures (the card's yield-on-cost
-    figure, and the cap rate).
-  - The other five card figures (effective rent, build cost $/sf, pipeline,
-    rent by grade, phase) move onto the row's hover and into the market's
-    own page.
-- **The four flat "stock vs leased" charts leave the front.** The vacancy
-  chart inside each market carries the same fact in a readable form.
-
-### 2. One market's page: supply, demand, price, at most 2 screens
-
-The class detail is reorganised under three heads, each a figure row and one
-chart. The grid, the six charts and the tables are kept but placed where they
-answer something:
-
-| Head | Figures (all already on the page) | One chart |
-|---|---|---|
-| **Supply** | stock · under construction · completions 12m · months of supply | pipeline by delivery year, with completions |
-| **Demand** | net absorption 12m · occupied · the trades that fill it (link to Industries) | absorption vs completions |
-| **Price** | asking · effective · concessions · cap · cap − base rate · build spread | rent and cap together (two panels, one x-axis; never two y-scales on one chart) |
-
-- **Vacancy is named once, both ways.** "Available" (vacant plus sublet) is
-  the headline. "Direct vacancy" is the dashed line on the same chart, as
-  now. City → Record → The street says "Direct vacancy" in its header. One
-  word, one meaning, everywhere.
-- **The cap-rate chain is drawn as a stack** on the Price row: base rate +
-  spread = cap rate, from `capReadLine`. "Cap vs base rate" is now a sentence
-  in the grid; it becomes a bar of two segments with the buyers' loan rate
-  marked.
-- **The places and the people** (submarkets, the developers, the 15 largest
-  tenants) sit under a fold. Each table shows 5 rows with "all n →". The
-  developers are linked to Players; tenants and submarkets stay as they
-  are.
-
-### 3. The town: a map you can read
-
-- **Districts become a map, not a table.** The Market tab's mini-map canvas
-  is reused, scaled up. Each neighbourhood is shaded by its vacancy against
-  the town for the chosen class, a diverging scale from tighter (teal)
-  through grey to looser (gold). Hover shows the figures and click opens the
-  submarket row. The numbers are the submarket table's own (vacancy, vs
-  city, demand, rent).
-- **"City" (the economy view) becomes "Town"**, with demand drivers first:
-  - jobs, population and wages, in real units with their changes
-  - then the six economy charts (unchanged, with the build-cost chart
-    removed because it now sits in the money strip)
-  - then the City today / Mainland / Households tables, under a fold
-  - then the central bank and City Hall, as now
-
-  Bare indices go: "Pay in town: index 0.37" reads as average pay
-  ($/yr), "Construction cost: index 0.43" as the build-cost change.
-- **Banks become a section of Money**, not a market card. The lender
-  comparison and the lender book are already there; they move under the
-  money strip's "Credit window" figure, which is the question they answer.
-- **The cards row disappears:**
-  - The four markets and Land are rows of the markets table (Land's row:
-    land index change, lots, the builders' residual).
-  - Banks, Employers and Districts become sections.
-  - Industries is already its own City tab, so its card (which only jumped
-    there) goes.
-
-### The new shape of the page
+## The shape of the page
 
 ```
 Markets:  Today · Office · Retail · Apartments · Industrial · Land · Money · Town
 ```
 
-The sub-tab strip replaces both the old views switch and the nine cards. A
-market row, a clock dot, or a figure in the money strip opens the matching
-sub-tab. `useDeskView` remembers the last one, as it does now.
+One row of sub-tabs replaces the views switch and the nine cards.
+`useDeskView` remembers the last one. Anything on Today that names a market,
+a rate or a place opens its tab on click.
 
-## Fixes found on the way (each a line in a PR above)
+## Today: one screen at 1440×900
 
-- The Land index chart's first point (a spike to 200) is the history's
-  opening stamp, not a market move. Start the series at the first month
-  after it, and say so in the chart note.
-- The Rates "Build costs" chart (raw index) and City's "Construction costs"
-  (rebased to 100) become one chart: % change since the start of the
-  window, build costs against the price level.
-- "Vacancy" means two things (above).
-- Red on a soft market or a thin yield on cost becomes plain. Gold is used
-  only where the player holds that class and the trend runs against them.
-- Clicking "Record" in the views switch could land on the desk's Record tab
-  (the probe did). With the views switch gone, the City Hall record moves
-  under Town and the clash ends.
+A sketch. The figures are from the probe save or illustrative.
 
-## PRs, in order (each small, each checked in a real browser, light and dark)
+```
+┌ MONEY ────────────────────────────────────────────────────────────────────────┐
+│ Base rate 4.63% −40 bp Y/Y │ Lending 65–80% LTV · +2.4 pts │ Build cost +12% Y/Y │ Jobs 38.5k +1.5% Y/Y │
+├ THE MARKETS ──────────────────────────────────────────────┬ THE CLOCK ─────────┤
+│            Avail.        Asking     Cap         Build   You │   rents rising     │
+│ Office     9.4% ▕──•─▏   $21 +3%    8.16% ▕─•▏  +1.2    ●   │  ●Apt     ●Ret     │
+│ Retail    10.9% ▕─•──▏   $14 +7%    8.06%       −0.1        │ ──────┼────── avail │
+│ Apartments 5.5% ▕•───▏   $11 +6%    7.68%       −2.8    ●   │       │ ●Off       │
+│ Industrial 17.0% ▕───•▏   $4 −1%    8.44%       −3.2        │ falling   ●Ind     │
+│ Sales 12 mo: 41 trades · $186M · median $97/sf +4% · 7% distressed            │
+├ AHEAD: 3 YEARS ─────────────────────────────┬ SINCE YOU LAST LOOKED (Mar 2001) ┤
+│ new supply by year and class (bars)         │ Office cap +40 bp                 │
+│ your leases ending, same years (ticks)      │ Industrial avail. +3.1 pts        │
+│                                             │ Retail asking +7%                 │
+├ ACT ON THIS ────────────────────────────────┴───────────────────────────────────┤
+│ Office: building pays +1.2 pts → 7 lots pencil (Land)                          │
+│ Debt adds to returns in Office, Retail → buy with a loan (Market)              │
+│ 2004: 180k sf of office delivers as 3 of your leases end → renewals (Leasing)  │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
 
-1. **M1 · Money strip.** Base rate, credit window, build cost, land, jobs and
-   wages on the front, each figure opening its chart in place. Rates folds
-   in. Build cost is shown once.
-2. **M2 · Four markets table + build spread.** The cards become a table of
-   four figures plus Build (yield on cost − cap). The other figures go to
-   the row's hover. The stock-vs-leased charts leave the front.
-3. **M3 · The market clock.** An SVG drawn from `availCh` and `realRentYoy`,
-   with 12-month trails, the engine's own state words, click to open.
-4. **M4 · One market's page.** Supply / Demand / Price, the cap-rate stack,
-   one name per vacancy, the places-and-people fold.
-5. **M5 · Sub-tabs.** Today · markets · Land · Money · Town replace the views
-   switch and the nine cards. Banks move under Money. The Industries card
-   goes.
-6. **M6 · Districts map.** The mini-map, shaded by vacancy against the town.
-7. **M7 · Town.** Demand drivers first, real units instead of indices, the
-   build-cost and land-index chart fixes, tables under a fold.
+### Money: four figures
+
+Base rate, lending terms, build cost and jobs. Each is a figure with its
+12-month change, and a click opens its tab (Money or Town) at that chart.
+Land moves to the Land tab, and wages to Town.
+
+- **Lending terms** are what the lenders quote today: the range of loan to
+  value on offer and the typical spread over base, from the lenders' own
+  quotes (`lenders.ts`, the quotes `buyQuote` reads). This is the figure the
+  old "Credit window" index stood for, in units a borrower reads.
+- **Build cost** is the 12-month change. The $/sf by class is on hover, and
+  in each market's Build column.
+
+### The markets table: levels, and you
+
+One row per class; Land has its own tab.
+
+| Column | What it is (engine) |
+|---|---|
+| **Avail.** | availability rate (`availability`), with a range bar: the town's own lowest-to-highest since founding (`hist.avail`), a tick at today. Hover: "lowest since 2019", and direct vacancy. |
+| **Asking** | asking rent on its lease basis (`rentIdx`, `LEASE_BASIS`) and its real change Y/Y (`realRentYoy`). Hover: effective rent, the landlord's net, rent by grade. |
+| **Cap** | cap rate (`cap`) with its range bar (`hist.cap`). Hover: `capReadLine` (trades, buyers' debt, bid-ask). |
+| **Build** | yield on cost minus cap rate, in points, both already engine figures (the card's yield on cost, `cap`). Positive reads in teal: a new building is worth more than it costs. Negative is a plain figure, never red. Hover: build cost $/sf. |
+| **You** | a dot in the class colour where the player owns that class. Hover: your sf, your vacancy against the market, your in-place rent against the market (the Portfolio's own `inPlace` and market-rent reads). |
+
+Under the table, one line on **sales over 12 months**:
+- trades and dollar volume
+- median $/sf and its change
+- share distressed
+
+All of it comes from the comps tape (`comps.ts`). Caution: the tape keeps at
+most 240 prints (`MAX_COMPS`). The line counts from the tape only if 12
+months fit inside it; otherwise it needs a monthly running total. Check this
+before building, so the figure can never be the cap.
+
+### The clock: direction, not levels
+
+The property clock the industry publishes (JLL's Property Clock): recovery,
+expansion, oversupply, recession.
+
+- **Axes.** x is the 12-month change in availability
+  (`marketBalance().availCh`); y is the 12-month real change in asking rent
+  (`realRentYoy`). Both are 12-month changes, so the dots do not jitter month
+  to month.
+- **Dots.** One per class, in the class colour. The quadrants carry the
+  engine's own state words (`marketBalance().state`, `sectorPhase`).
+- **Click a dot.** That market's trail is drawn: its last 36 months, with the
+  black swans and rate turns of those months marked (the same marks as the
+  net-worth chart). A second click opens the market's tab. With no click,
+  there are no trails. Hover only shows the figures.
+- **Size.** About 260×200 px. It is a glance, not a centrepiece.
+
+### Ahead: the next three years
+
+One small chart:
+- **Bars:** new space due by year and class (the pipeline by delivery year,
+  as each market's page already draws it).
+- **Ticks:** the player's own lease expiries in the same years and classes
+  (the holdings' rent rolls).
+
+This is the lease-up risk on the buildings the player owns, and nothing else
+on the page shows it. The detailed three-year availability projection stays
+on each market's page.
+
+### Since you last looked: at most 5 lines
+
+The largest moves since the player last opened Markets. That month is a
+per-save convenience kept in browser storage; without it, the window is 12
+months.
+
+- **Ranked by size against each figure's own history**, so a 40 bp cap move
+  and a 3-point vacancy move compete fairly. The ranking is a standardised
+  change, not a threshold.
+- **Candidate figures:**
+  - each class's availability, asking rent and cap rate
+  - the base rate
+  - jobs
+  - new developers entering a class
+- **Each line is a link.** When nothing moved much, the box says so in one
+  line.
+
+### Act on this: links from the market to the page where you act
+
+Each line appears only when its condition holds. Each condition switches at
+a natural zero, not a tuned threshold.
+
+| When | Says | Opens |
+|---|---|---|
+| Build > 0 in a class | "Office: building pays +1.2 pts · 7 lots pencil" (lot count from `landPencils`) | Land, filtered to lots that pencil |
+| Cap > the buyers' loan rate | "Debt adds to returns in Office" (positive leverage: cap against the rate on `buyQuote`) | Market › For sale, "With a loan" |
+| New space delivers in a year a player's lease ends, same class | "2004: 180k sf of office delivers as 3 of your leases end" | Leasing, renewals for those buildings |
+| A player's in-place rent is under market by more than the cost of the vacancy a turn would take (`inPlace`, market rent, the class's months to let) | "Your office: rents 8% under market at 4 renewals" | Leasing, renewals |
+
+At most 4 lines, largest first. Never red: these are opportunities and
+risks to watch, and the docket already carries what is due.
+
+### The figure count
+
+| Section | Figures |
+|---|---|
+| Money | 4 |
+| Markets table (4 classes × Avail., Asking, Cap, Build) | 16 |
+| Sales | 4 |
+| Since you last looked | ≤5 |
+| Act on this | ≤3 |
+| **Total** | **≤32** |
+
+The clock and the three-year look-ahead are charts, not figures. The You
+dots carry their figures on hover.
+
+## A market's tab: at most 2 screens
+
+The same order a broker's report uses. Each head is a figure row and at
+most one chart.
+
+| Head | Figures | Chart |
+|---|---|---|
+| **Supply** | stock · under construction · starts 12m · deliveries 12m · months of supply | pipeline by delivery year, with the 3-year availability projection |
+| **Demand** | net absorption 12m · occupied · tenants searching for space (`econ.seekers`) · the trades that fill it (link to Industries) | net absorption against deliveries, by year (the cumulative chart is cut) |
+| **Leasing** | asking · effective · concessions: free rent and TI (`marketTiPsfYr`) · rent by grade | asking and effective rent, the gap shaded as concessions (the separate concessions chart is cut) |
+| **Sales** | trades · volume · median $/sf · cap rate · spread to base · buyers and sellers by kind (comps) | cap rate against the base rate, two lines on one % axis |
+| **Debt** | the lenders' terms for this class (their LTV adjustment by class) · this class's loans maturing by year · delinquency on them (`loanbook.ts`) | none: one row of figures |
+| **You** | your sf · your availability · your rent against market · your leases ending by year | none: the figures link to Portfolio |
+
+- **Vacancy, named once.** "Availability" (vacant plus sublet) is the
+  headline everywhere. "Direct vacancy" is the dashed line on the Supply
+  chart and a column where a table needs it. City → Record → The street
+  changes its header to "Direct vacancy". One word, one meaning.
+- **The cap rate as a stack.** Base rate + spread = cap rate, with the
+  buyers' loan rate marked: two segments and a tick, from `capReadLine`, in
+  place of the sentence "8.16% = base 4.63% + 3.53 pts".
+- **Places and people, under a fold:**
+  - **Districts:** a map of the town, each neighbourhood shaded by its
+    availability against the town (teal tighter, grey level, gold looser),
+    drawn by the Market tab's mini-map canvas, scaled up. Hover shows the
+    figures; click shows the district's row. The map replaces the
+    submarket table.
+  - **The 5 largest tenants**, with "all n →".
+  - **The developers**, linked to Players.
+- **Cut:**
+  - the "by building score" table
+  - the cumulative absorption chart
+  - the separate concessions chart
+
+## Land
+
+- **Figures:**
+  - land price change, 12 months, from the land index
+  - land trades over 12 months and their median $/sf (`tickLandComps`)
+  - lots that pencil, per class (`landPencils`), each linked to Market › Land
+    filtered
+  - rezonings over 5 years
+- **One chart:** land price since founding. Its first stamp is dropped, and
+  the chart note says the series starts at month 1.
+
+## Money
+
+- **Base rate**, with the long-run rate dashed (the Rates chart, as it is).
+- **Cap rates against the base rate:** the four classes' caps and the base
+  rate on one % axis, so the spread is visible.
+- **Lending now:** one table, one row per lender, with each lender's latest
+  quote:
+  - kind
+  - term
+  - loan to value
+  - rate
+  - stability
+  - your relationship
+
+  This replaces the nine lender cards; the cards' figures are the same.
+- **The maturity wall:** the town's loans maturing by year, by kind of
+  borrower (yours, firms, private owners), from `loanbook.ts`. This is where
+  the next refinancing crunch shows before it happens.
+- **Distress:** delinquency and bank-owned sales over 12 months.
+- **The lender book** (the current table and appetite chart) under a fold,
+  linked to Capital for the full financials.
+- **Moved to Capital:** the player's own cash, treasury bills and operating
+  account. They are not market facts.
+
+## Town
+
+The demand behind every market, and the city government:
+
+- **Six rows:**
+  - jobs, Y/Y
+  - unemployment
+  - region population
+  - average pay $/yr, real Y/Y
+  - cost of living against national
+  - City Hall's property tax rate, and assessment roll change
+
+  The 17-row "City today" and its repeats (nominal and real wage, three pay
+  comparisons, mean and median income) shrink to these.
+- **Charts:** jobs, and unemployment. Real output, price level and region
+  population go under a fold.
+- **Moved to the Apartments tab:** the mainland housing and household tables
+  (rental homes, going rent, rent share of pay). They are apartment demand.
+- **Unchanged, under a fold:** the central bank and City Hall (budget, debt,
+  policy, the record). The "Model" footnote moves here too.
+- **Bare indices go:**
+  - "Pay in town: index 0.37" becomes average pay $/yr.
+  - "Construction cost: index 0.43" becomes the build cost change, which
+    lives once, in Money's build-cost figure and chart.
+
+## What a professional expects: the engine audit
+
+Checked against the engine on 2026-12-08. "Not modelled" items are left off
+the page and recorded here as missing realism; they are never faked.
+
+| Item | Engine | Where it goes |
+|---|---|---|
+| Inventory, availability, direct vacancy | modelled (`econ.stock`, `availability`, `hist.vac`) | market tab · Today |
+| Net absorption, deliveries, under construction | modelled (`hist.abs`, `hist.comp`, `econ.pipeline`) | market tab |
+| Construction starts | modelled: summed monthly (`supply.ts`, `market.ts`). A history series needs checking. | market tab |
+| Asking, effective rent, concessions | modelled (`rentIdx`, `effRentIdx`) | Today · market tab |
+| TI allowances | modelled (`marketTiPsfYr`) | market tab, Leasing |
+| Rent by grade | modelled | market tab, Leasing |
+| Tenants searching for space | modelled (`econ.seekers`) | market tab, Demand |
+| Renewals against new lettings, average term | new lettings recorded (`letRecord.ts`); renewals and terms are on the rent rolls. Check before building. | market tab, Leasing |
+| Cap rate, spread to base, bid-ask | modelled (`cap`, `capReadLine`) | Today · market tab · Money |
+| Cap rate by grade | **not modelled**: one cap per class | left off |
+| Sales trades, volume, $/sf, distressed, off-market | modelled (`comps.ts`). Caution: 240-print cap. | Today · market tab, Sales |
+| Buyers and sellers by kind | named on each comp; kind via the owner register. Check. | market tab, Sales |
+| Lending terms quoted today | modelled (`lenders.ts`, `buyQuote`) | Today · Money |
+| Town-wide loan maturities | modelled: every named loan (`loanbook.ts`) | Money · market tab, Debt |
+| Delinquency, bank-owned sales | modelled (`streetLoans.ts`, `loanbook.ts`, receiver sales on the tape) | Money |
+| Yield on cost, build cost $/sf | modelled (the card's yield on cost, build cost by class) | Today, Build column |
+| Jobs by trade, office-using jobs | modelled (`industries.ts`, `tenantBooks.ts`) | Industries tab, linked from Demand |
+| Property tax rate, assessment roll | modelled (`citygov.ts`, `hist.assessRoll`) | Town |
+| Operating cost $/sf by class | modelled (`classExpensePsf`) | market tab, Leasing (hover) |
+
+## Cut list
+
+| Cut | Why |
+|---|---|
+| Four "stock vs leased" charts | lines overlap; availability says it |
+| The "City" pseudo-card | a tall box holding three numbers |
+| Employers, Districts, Industries cards | one or two low-value figures; Industries is its own tab |
+| Cumulative absorption chart | repeats the yearly bars |
+| Concessions chart | the gap on the rent chart |
+| "By building score" table | niche; the grade rents carry it |
+| 15 largest tenants | 5, with "all n →" |
+| Nine lender cards | one table with the same figures |
+| Cash and treasury on Banks | the player's own money, on Capital |
+| 17-row "City today" | 6 rows |
+| Build cost as raw index and as rebased index | one figure, one chart, % change |
+| Submarket table | the districts map |
+| Five of the nine figures on each market card | on hover and on the market's tab |
+
+## Fixes found on the way
+
+- **Land index opening spike.** Drop the series' first stamp.
+- **Two vacancies called "Vacancy".** Availability, and direct vacancy, by
+  name.
+- **Red where nothing needs acting on.** Plain, or gold where the player owns
+  that class and the trend runs against them.
+- **"Record" clash.** The views switch's "Record" could be confused with the
+  desk's Record tab. It goes with the views switch, and City Hall's record
+  moves under Town.
+
+## PRs, in order
+
+Today comes first, because the decisions are worth more than the navigation.
+Each PR is small and checked in a real browser in light and dark at 1440 and
+1280 px, with the figure count and the deletion test in its description.
+
+1. **M1 · Today: the markets table, Money and sales.** The table with
+   Avail., Asking, Cap, Build and You; the money strip; the sales line. Build
+   cost is shown once. The Today sub-tab is added beside the old views until
+   M5.
+2. **M2 · Today: the clock and Ahead.** The clock with trails on click; the
+   three-year supply against your expiries.
+3. **M3 · Today: Since you last looked, and Act on this.**
+4. **M4 · A market's tab.** Supply, Demand, Leasing, Sales, Debt, You; one
+   vacancy word; the cap-rate stack; the cuts.
+5. **M5 · The sub-tabs.** Today · markets · Land · Money · Town replace the
+   views switch and the nine cards; Banks becomes Money; cash moves to
+   Capital.
+6. **M6 · Money.** The lending table, the maturity wall, distress, caps
+   against base.
+7. **M7 · Places.** The districts map.
+8. **M8 · Town and Land.** Six rows, real units, the chart fixes, the
+   housing tables to Apartments.
 
 ## Done when
 
-- **Today fits one screen** at 1440×900, with no sideways scroll at 1280.
-- **A market's page is at most 2 screens** (today 3.4–3.7).
-- **Units, not indices.** No figure on the page is an index without a unit
-  and a base.
-- **One place each.** Build cost has one chart and one figure on the page.
-- **One vacancy word.** "Vacancy" has one meaning on every page that shows
-  it.
-- **Traceable figures.** Every figure on Today traces to an engine function,
-  named in the file header.
-- **Click, never hover.** The clock's dots, the table's rows and the strip's
-  figures open things on click; hover only highlights.
-- **Fast enough to open.** `tools/start-probe.mjs` is no slower, and
-  switching sub-tabs draws in under 16 ms of script (production build).
+- **Today fits one screen** at 1440×900, holds at most 32 figures (counted in
+  the PR), and has no sideways scroll at 1280.
+- **A market's tab is at most 2 screens** (today 3.4–3.7). Money is at most
+  2 (today 3.2).
+- **One place per figure.** Every figure appears in one place; elsewhere it
+  is a link.
+- **Units and periods.** No index without a unit and a base, and every
+  change says its period.
+- **One vacancy word.** "Vacancy" on its own appears nowhere.
+- **Traceable to the engine.** Every figure on Today names its engine
+  function in the file header; every Act-on-this line switches at a natural
+  zero.
+- **The sales line cannot read the tape's cap.** It is checked against a run
+  with more than 240 trades a year.
+- **Click, never hover.** Clicks open; hover only highlights.
+- **Speed.** Switching sub-tabs runs in under 16 ms of script (production
+  build), and `tools/start-probe.mjs` is no slower.
+- **The interest test.** The same save is screenshotted at year 3 and year
+  30. The year-30 Today must show more context (range bars, clock marks,
+  since-you-looked), not the same page with bigger numbers.

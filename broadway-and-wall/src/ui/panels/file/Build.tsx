@@ -207,6 +207,19 @@ function useCityUp(): boolean {
   return up;
 }
 
+/**
+ * AN ACTION RUNS ON THE KEPT SCHEME. While a form is only pointed at, the
+ * scheme in hand is the try-on; a key or a button pressed then (the mouse
+ * parked over the forms, the hand on the keyboard) puts the try-on back first
+ * and runs on the next render, on the building that is really kept.
+ */
+function useOnKept<A>(st: Studio, run: (a: A) => void): (a: A) => void {
+  const pending = useRef<A | null>(null), fn = useRef(run);
+  fn.current = run;
+  useEffect(() => { if (!st.peeking && pending.current !== null) { const a = pending.current; pending.current = null; fn.current(a); } });
+  return (a) => { if (st.peeking) { pending.current = a; st.peek(null); } else run(a); };
+}
+
 /** The lot and the building on it as the 3D city measures them (its use, the year it completes); none for a product. */
 function siteOf(d: DeskScheme, bbl: string, month: number): StackSite | null {
   const pv = previewOf(d, bbl, month);
@@ -385,21 +398,20 @@ function Section({ st, bbl, month }: { st: Studio; bbl: string; month: number })
   const keep = (next: Draft) => st.set(next.design && site ? { ...next, design: tidied(site, next.design) } : next);
   // THE KEYBOARD: a handle with the focus moves a floor, a percent or a foot an
   // arrow (five with Shift), and each press is kept.
+  const nudge = useOnKept(st, ({ g, n }: { g: Grab; n: number }) => {
+    const next = g.k === "roof" ? roofAt(d.floors + n) : g.k === "side" ? sideAt(d.cov + n / 100)
+      : !stack[g.i] ? null : g.k === "step" ? stepAt(g.i, stack[g.i].floors + n)
+      // its right side: right brings it out, left steps it back
+      : tierAt(g.i, stack[g.i].insetFt - n);
+    if (next) keep(next);
+  });
   const key = (g: Grab) => (e: RKeyboardEvent<SVGElement>) => {
     const vert = e.key === "ArrowUp" || e.key === "ArrowDown";
     if (!vert && e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    // (a form only pointed at is not the building the keys move)
-    if (st.peeking) { e.preventDefault(); st.peek(null); return; }
-    const n = (e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 5 : 1);
-    let next: Draft | null = null;
-    if (g.k === "roof" && vert) next = roofAt(d.floors + n);
-    else if (g.k === "side" && !vert) next = sideAt(d.cov + n / 100);
-    else if (g.k === "step" && vert) next = stepAt(g.i, stack[g.i].floors + n);
-    // its right side: right brings it out, left steps it back
-    else if (g.k === "tier" && !vert) next = tierAt(g.i, stack[g.i].insetFt - n);
-    else return;
+    // the roof and a step line go up and down, the sides go left and right
+    if (vert !== (g.k === "roof" || g.k === "step")) return;
     e.preventDefault();
-    if (next) keep(next);
+    nudge({ g, n: (e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 5 : 1) });
   };
   const on = (g: Grab) => !!drag && drag.k === g.k && (!("i" in drag) || !("i" in g) || drag.i === g.i);
 
@@ -559,15 +571,31 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   // (the one that is on is the kept one, not the one pointed at)
   const onKey = useKept(() => (block ? "" : design.form ?? ""), [design.form], st.trying);
   const formed = (f: LotForm): BuildingDesign => ({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin });
-  const put = (nd: BuildingDesign | null, no: string) => { if (nd) { setWhy(null); st.set({ design: nd }); } else setWhy(no); };
   const noRoom = design.signature ? "This landmark cannot step back on this lot." : "This building has no room to step back.";
-  const preset = (kind: "pyramid" | "cake" | "tower") => { put(presetOn(site, design, kind, steps), noRoom); setSel(-1); };
+  const put = (nd: BuildingDesign | null) => { if (nd) { setWhy(null); st.set({ design: nd }); } else setWhy(noRoom); };
   const settle = (next: StackTier[] | null) => {
     if (!next) return;
     if (next.length < 2) { st.set({ design: withStack(design, next, null) }); return; }
     const r = settleStack(site, design, next);
     if (r && !sameStack(design.stack, r.stack)) st.set({ design: tidied(site, withStack(design, r.stack, r.m)) });
   };
+  type Act = ["preset", "pyramid" | "cake" | "tower"] | ["straight"] | ["first"] | ["add"] | ["remove"] | ["floors", number] | ["inset", number] | ["form", LotForm | null];
+  const act = useOnKept(st, (a: Act) => {
+    const at = stack[cur];
+    if (a[0] === "form") st.set({ design: a[1] ? formed(a[1]) : plainForm(design) });
+    else if (a[0] === "preset") { put(presetOn(site, design, a[1], steps)); setSel(-1); }
+    else if (a[0] === "straight") { setWhy(null); st.set({ design: withStack(design, [], null) }); }
+    else if (a[0] === "first") {
+      // one step to start from; a lot that brings it out to nothing has no room for one
+      const r = settleStack(site, design, oneStep(site.floors));
+      put(r && r.stack.length > 1 && r.stack[1].insetFt > 0 ? withStack(design, r.stack, r.m) : null);
+      setSel(-1);
+    }
+    else if (a[0] === "add") { settle(stepAdded(stack, cur)); setSel(cur + 1); }
+    else if (a[0] === "remove") { settle(stepRemoved(stack, cur)); setSel(Math.max(0, cur - 1)); }
+    else if (a[0] === "floors") settle(stepMoved(stack, cur, a[1]));
+    else if (at) settle(stack.map((q, j) => (j === cur ? { ...q, insetFt: clamp(q.insetFt + a[1], 0, maxHere) } : q)));
+  });
   const t = stack[cur];
   const keptPct = stepped && m?.metrics ? Math.round(Math.min(1, m.metrics.retained) * 100) : null;
   const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
@@ -577,12 +605,12 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
       {!design.signature && (forms.length > 0 || !block) && (
         <div className={"pf-shape-forms"} role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
           <button type="button" role="radio" aria-checked={!onKey} className={"pf-shape-form" + (!onKey ? " on" : "")}
-            onPointerEnter={() => st.peek(onKey ? { design: plainForm(design) } : null)} onClick={() => st.set({ design: plainForm(design) })}>
+            onPointerEnter={() => st.peek(onKey ? { design: plainForm(design) } : null)} onClick={() => act(["form", null])}>
             <Silhouette m={null} floors={site.floors} /><b>Plain block</b><span>whole plate</span>
           </button>
           {forms.map(({ f, m: fm }) => (
             <button key={f.key} type="button" role="radio" aria-checked={onKey === f.key} title={f.blurb} className={"pf-shape-form" + (onKey === f.key ? " on" : "")}
-              onPointerEnter={() => st.peek(onKey !== f.key ? { design: formed(f) } : null)} onClick={() => st.set({ design: formed(f) })}>
+              onPointerEnter={() => st.peek(onKey !== f.key ? { design: formed(f) } : null)} onClick={() => act(["form", f])}>
               <Silhouette m={fm} floors={site.floors} /><b>{f.name}</b><span>{areaOf(f.retained)}</span>
             </button>
           ))}
@@ -590,35 +618,35 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
       )}
       <div className="pf-shape-steps">
         <span className="pf-shape-k">Steps</span>
-        {stepped && <button type="button" className="pf-shape-chip" onClick={() => { setWhy(null); st.set({ design: withStack(design, [], null) }); }}>Straight up</button>}
-        <button type="button" className="pf-shape-chip" title="Equal steps to a top about a third of the base" onClick={() => preset("pyramid")}>Pyramid</button>
+        {stepped && <button type="button" className="pf-shape-chip" onClick={() => act(["straight"])}>Straight up</button>}
+        <button type="button" className="pf-shape-chip" title="Equal steps to a top about a third of the base" onClick={() => act(["preset", "pyramid"])}>Pyramid</button>
         <span className="pf-shape-n">
           <button type="button" onClick={() => setSteps((n) => Math.max(2, n - 1))} aria-label="Fewer steps">−</button>
           {steps} steps
           <button type="button" onClick={() => setSteps((n) => Math.min(Math.max(2, site.floors), n + 1))} aria-label="More steps">+</button>
         </span>
-        <button type="button" className="pf-shape-chip" title="A street wall, then 15-20 ft terraces: the zoning setback" onClick={() => preset("cake")}>Wedding cake</button>
-        <button type="button" className="pf-shape-chip" title="A podium to the lot line, a tower set back above it" onClick={() => preset("tower")}>Tower on base</button>
+        <button type="button" className="pf-shape-chip" title="A street wall, then 15-20 ft terraces: the zoning setback" onClick={() => act(["preset", "cake"])}>Wedding cake</button>
+        <button type="button" className="pf-shape-chip" title="A podium to the lot line, a tower set back above it" onClick={() => act(["preset", "tower"])}>Tower on base</button>
         {stepped
-          ? <button type="button" className="pf-shape-chip" disabled={t.floors < 2} title="Split the picked tier: the upper half steps back 10 ft" onClick={() => { settle(stepAdded(stack, cur)); setSel(cur + 1); }}>Add a step</button>
-          : <button type="button" className="pf-shape-chip" title="Two tiers to start from; drag the line and the sides on the drawing" onClick={() => { const r = settleStack(site, design, oneStep(site.floors)); put(r ? tidied(site, withStack(design, r.stack, r.m)) : null, noRoom); const ok = !!r && r.stack.length > 1 && r.stack[1].insetFt > 0; if (!ok) setWhy(noRoom); setSel(-1); }}>Add a step</button>}
+          ? <button type="button" className="pf-shape-chip" disabled={t.floors < 2} title="Split the picked tier: the upper half steps back 10 ft" onClick={() => act(["add"])}>Add a step</button>
+          : <button type="button" className="pf-shape-chip" title="Two tiers to start from; drag the line and the sides on the drawing" onClick={() => act(["first"])}>Add a step</button>}
         {why && <span className="pf-shape-why">{why}</span>}
       </div>
       {stepped && t && (
         <div className="pf-shape-steps">
           <span className="pf-shape-k">{cur === 0 ? "Base" : cur === stack.length - 1 ? "Top" : `Tier ${cur + 1}`}</span>
           <span className="pf-shape-n">
-            <button type="button" disabled={cur + 1 >= stack.length || t.floors <= 1} onClick={() => settle(stepMoved(stack, cur, -1))} aria-label="Step one floor lower">−</button>
+            <button type="button" disabled={cur + 1 >= stack.length || t.floors <= 1} onClick={() => act(["floors", -1])} aria-label="Step one floor lower">−</button>
             {t.floors} fl
-            <button type="button" disabled={cur + 1 >= stack.length || stack[cur + 1].floors <= 1} onClick={() => settle(stepMoved(stack, cur, 1))} aria-label="Step one floor higher">+</button>
+            <button type="button" disabled={cur + 1 >= stack.length || stack[cur + 1].floors <= 1} onClick={() => act(["floors", 1])} aria-label="Step one floor higher">+</button>
           </span>
           {cur > 0 && <span className="pf-shape-n">
-            <button type="button" disabled={t.insetFt <= 0} onClick={() => settle(stack.map((q, j) => (j === cur ? { ...q, insetFt: Math.max(0, q.insetFt - 5) } : q)))} aria-label="Bring it out 5 ft">−</button>
+            <button type="button" disabled={t.insetFt <= 0} onClick={() => act(["inset", -5])} aria-label="Bring it out 5 ft">−</button>
             back {t.insetFt} ft
-            <button type="button" disabled={t.insetFt >= maxHere} onClick={() => settle(stack.map((q, j) => (j === cur ? { ...q, insetFt: Math.min(maxHere, q.insetFt + 5) } : q)))} aria-label="Step back 5 ft">+</button>
+            <button type="button" disabled={t.insetFt >= maxHere} onClick={() => act(["inset", 5])} aria-label="Step back 5 ft">+</button>
           </span>}
           {sfAt > 0 && <span className="pf-shape-fact">{sfShort(sfAt)} a floor</span>}
-          <button type="button" className="pf-shape-chip" title="Its floors join the tier below" onClick={() => { settle(stepRemoved(stack, cur)); setSel(Math.max(0, cur - 1)); }}>Remove</button>
+          <button type="button" className="pf-shape-chip" title="Its floors join the tier below" onClick={() => act(["remove"])}>Remove</button>
           <span className="pf-shape-fact">
             {keptPct !== null && <>keeps {keptPct}% of {what}'s floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf · </>}
             every floor keeps {STACK_MIN_SF.toLocaleString()} sf

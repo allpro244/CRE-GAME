@@ -62,6 +62,8 @@ export const MODULES = [
   "streetLoans",
   // streetRolls: the street's firms and their search; leaseOutlook reads who could take one of the player's empty legs.
   "streetRolls",
+  // tenantBooks: every tenant's own accounts (sales, costs, rent, debt, cash) — what decides whether it pays.
+  "tenantBooks",
   // absorption carries staleDiscount and leasingOdds — how an owner's ask falls
   // on space that will not let, which the harness bots have to read rather than
   // guess at. space carries the submarket roll-up.

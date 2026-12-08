@@ -103,6 +103,10 @@ export interface TenantFin {
   z?: number; zM?: number;
   /** months of fortunes drawn since the books opened (absent on an old save: a firm long in business) */
   zN?: number;
+  /** the part of the firm's headcount its own fortunes hired or shed (streetRolls.ts staffMonth): its sales already carry it */
+  staffZ?: number;
+  /** its bank line: the limit struck at the last annual review, the month struck, and the earnings run-rate it was struck on */
+  line?: number; lineM?: number; ebRef?: number;
 }
 
 /**
@@ -296,7 +300,16 @@ export function tickTenantFin(e: Econ, t: Tenant, rentDueYr: number, creditOpen:
   const sig = Z_SIG * Z_GRADE[t.credit];
   const zn = f.zN ?? Infinity;
   const own = Math.exp((f.z ?? 0) - 0.5 * sig * sig * (1 - Math.pow(Z_RHO, 2 * zn)) / (1 - Z_RHO * Z_RHO));
-  const rev = f.rev0 * (t.staff ?? 1) * (tradeProd(e, t) / Math.max(1e-6, f.prod0)) * priceLevel * own;
+  // ONE FORTUNE, COUNTED ONCE (2026-12-08). `own` is the firm's sales
+  // against its trade's, sized to the spread of small firms' sales growth
+  // (Z_SIG). Its headcount also follows that fortune (streetRolls.ts
+  // staffMonth, 0.7 of each month's change), and sales were staff x sales a
+  // head x own, so the fortune reached sales twice: 1.7 times the spread
+  // Z_SIG was sized to, ~42% a year for a small firm against the 20-35% the
+  // Census measures. Sales are its people times its trade's sales a head,
+  // times its own fortune — and the people its fortune hired or shed are
+  // already in that fortune, so they are taken back out (`staffZ`).
+  const rev = f.rev0 * (t.staff ?? 1) / Math.max(1e-6, f.staffZ ?? 1) * (tradeProd(e, t) / Math.max(1e-6, f.prod0)) * priceLevel * own;
   // Costs are sticky — 40% were set for last year's revenue — so a revenue
   // drop goes straight to the bottom line before the business can adjust.
   f.revRef = (f.revRef ?? rev) + (rev - (f.revRef ?? rev)) / 12;
@@ -317,7 +330,21 @@ export function tickTenantFin(e: Econ, t: Tenant, rentDueYr: number, creditOpen:
   // lenders' appetite (market.ts lenderDebtCap), so a tenant with headroom
   // under its own earnings can still draw in a crunch.
   const app = appetiteOfWindow(creditOpen);
-  const cap = lenderDebtCap(f.lev * 1.5, rate / 1.5, ebitda, app);
+  // THE LINE IS STRUCK AT A REVIEW, NOT EVERY MONTH (2026-12-08). Its limit
+  // was re-sized each month on that month's earnings, so one bad month (a
+  // dip the sticky costs had not caught up with) shut a firm's whole line and
+  // it went dark on the cash it had. A business line of credit is committed
+  // for a term and reviewed on renewal — typically annually (SBA 7(a) CAPLines
+  // and bank working-capital lines: 12-month commitments, renewed on the
+  // year's financials; Fed SBCS 2023) [S~]. The limit is struck each year on
+  // the trailing year's earnings (a twelve-month run-rate) and the lenders'
+  // appetite that day; between reviews the firm can draw to it.
+  f.ebRef = (f.ebRef ?? ebitda) + (ebitda - (f.ebRef ?? ebitda)) / 12;
+  if (f.line === undefined || f.lineM === undefined || mth - f.lineM >= 12 || mth < f.lineM) {
+    f.line = lenderDebtCap(f.lev * 1.5, rate / 1.5, f.ebRef, app);
+    f.lineM = mth;
+  }
+  const cap = f.line;
   if (f.cash < costsM && f.debt < cap) {
     const draw = Math.min(cap - f.debt, costsM * 1.5);
     f.debt += draw; f.cash += draw;

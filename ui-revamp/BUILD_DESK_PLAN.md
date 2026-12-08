@@ -255,7 +255,24 @@ one PR; the PR says which rows it covers.
   no use and no draft on a lot nothing is drawn on. A receipt names what the
   player changed, not what moved with it (the loan re-sizes with every change;
   the receipt says "Loan" only when the share asked for changed).
-- [ ] Phase 2 · 2.1 · 2.2 · 2.3 · 2.4 · 2.5
+- [ ] Phase 2
+  - [x] 2.1 · 2.2 · 2.3 · 2.5 the Shape PR. The section draws every storey
+    from the city's own measure (`RealCity.stackOn`), so a pyramid is a
+    pyramid; step lines and tier sides drag on it; the forms are a row of
+    pictures under it that try themselves on when pointed at; the presets, "Add
+    a step" and the exact controls sit beside them; every handle takes the
+    arrow keys. Found on the way: (a) a form or steps were only re-measured
+    while the Look lever was open, so a roof drag with it shut priced the old
+    shape: the studio now re-fits the design on every read
+    (`StackEditor.tsx refit`, `Build.tsx useStudio`); (b) a preset pressed
+    twice sized itself on the already-stepped building and shrank to "back 0
+    ft": presets measure the building without steps, and a step of no depth is
+    dropped (`presetOn`, `tidied`); (c) a form only pointed at could be kept by
+    the next unrelated change: pointing is a `peek`, which `set` never pins;
+    (d) forms that fill the lot were labelled "+32% floor area", which the
+    engine never prices (`proforma.ts formKept` stops at the block's): the row
+    says "same area". `pnpm build-studio` now draws 900 stepped schemes too.
+  - [ ] 2.4 section and 3D model side by side
 - [ ] Phase 3 · 3.1 · 3.2 · 3.3 · 3.4
 - [ ] Phase 4 · 4.1 · 4.2 · 4.3 · 4.4 · 4.5
 - [ ] Phase 5 · 5.1 · 5.2 · 5.3

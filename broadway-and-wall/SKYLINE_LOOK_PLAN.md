@@ -556,3 +556,14 @@ the room has a back wall in the facade's own window texture (a glazed wall) at u
 sliver of plain wall from the texture and shaded (back 0.46, cheeks 0.56, ceiling 0.4).
 Sills and frames skip the open bays. The street's 2005+ homes in the panel, new brick
 and stone, and brick families draw it 12-15% of the time (streetDepth).
+
+**Corners (2026-12-08).** `BuildingDesign.corner`: `chamfer` and `round` cut or round every
+convex corner of the footprint (chamferRing, before the volume is drawn, so walls, roof
+and parapet follow); `tower` stands a square volume at the best right-angled corner
+(convex, both fronts 8 m+, the longest pair of fronts wins), 0.3 m proud of both, a
+storey or so over the roof: period masonry ends it in a slate pyramid (the hip roof on a
+square), anything else in a parapet; with a second material set it wears that. Over a
+shop storey it starts above the shopfront. The street: 1880-1915 masonry walk-ups 12%
+towers, 1890-1935 masonry offices and lofts 10% cut corners, deco 1925-1950 15% rounded,
+new-century infill 5% towers and 4% cut (streetCorner; looks only). A glass corner is
+Second material, Corners, Glass. Design row "Corners" in LookPicker.

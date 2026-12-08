@@ -19,7 +19,8 @@ import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import type { BuildingDesign } from "@/engine/types";
 import { CUSTOM_FORM } from "@/citygen/forms.mjs";
-import { StackEditor, withStack, firstSteps, restack, type StackSite } from "./StackEditor";
+import { StackEditor, withStack, firstSteps, restack, lotForms, type StackSite, type LotForm } from "./StackEditor";
+export type { LotForm };
 import "./desks.css";
 
 /** The ground storey (BuildingDesign.base). A trading ground floor keeps its shops: arcade only. */
@@ -55,8 +56,12 @@ export const SECOND_MATS: { key: string; name: string }[] = [
   { key: "stackbrick", name: "Brick" }, { key: "newstone", name: "Stone" }, { key: "timber", name: "Timber" }, { key: "fibercement", name: "Cement board" },
 ];
 
-/** A form the lot takes at this height (RealCity formsOn). */
-export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number };
+/** How the building turns its corners (BuildingDesign.corner). */
+export const CORNERS: { key: NonNullable<BuildingDesign["corner"]>; name: string; blurb: string; minFloors: number }[] = [
+  { key: "chamfer", name: "Cut", blurb: "Corners cut on the diagonal", minFloors: 1 },
+  { key: "round", name: "Rounded", blurb: "Corners rounded in a curve", minFloors: 1 },
+  { key: "tower", name: "Corner tower", blurb: "A tower at the main corner, proud of both fronts and a storey over the roof (in the second material, if there is one)", minFloors: 3 },
+];
 
 export function Chip({ on, onClick, children, title, disabled, tab }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string; disabled?: boolean; tab?: boolean }) {
   return (
@@ -87,7 +92,7 @@ const paintCss = (rgb: number[]) => `rgb(${[214, 206, 190].map((b, i) => Math.ro
 export function useLotForms(bbl: string, floors: number, cov: number, cls: string, year: number, product: boolean,
   design: BuildingDesign, setDesign: (d: BuildingDesign) => void, active = true) {
   const forms = useMemo((): LotForm[] => (product || !active ? []
-    : (() => { try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => LotForm[] } }).__three?.formsOn?.(bbl, floors, cov, cls, year) ?? []; } catch { return []; } })()),
+    : lotForms({ bbl, floors, cov, cls, year })),
     [bbl, floors, cov, cls, year, product, active]);
   const formNow = design.form ? forms.find((f) => f.key === design.form) : undefined;
   const stepped = !product && (design.stack?.length ?? 0) > 1;
@@ -110,7 +115,7 @@ export function useLotForms(bbl: string, floors: number, cov: number, cls: strin
 }
 
 /** The design with no form (its steps, if any, stay: on the block they are the form). */
-const plain = (design: BuildingDesign): BuildingDesign => {
+export const plainForm = (design: BuildingDesign): BuildingDesign => {
   const { form: _f, formRetained: _r, formSkin: _s, ...rest } = design;
   return rest.stack && rest.stack.length > 1 ? { ...rest, form: CUSTOM_FORM } : rest;
 };
@@ -119,7 +124,7 @@ const plain = (design: BuildingDesign): BuildingDesign => {
 export function FormChips({ design, forms, floors, setDesign }: { design: BuildingDesign; forms: LotForm[]; floors: number; setDesign: (d: BuildingDesign) => void }) {
   const block = !design.form || design.form === CUSTOM_FORM;
   return <>
-    <Chip on={block} onClick={() => setDesign(plain(design))}>Plain block</Chip>
+    <Chip on={block} onClick={() => setDesign(plainForm(design))}>Plain block</Chip>
     {forms.map((f) => (
       <Chip key={f.key} on={design.form === f.key} title={f.blurb}
         onClick={() => setDesign({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin })}>
@@ -289,6 +294,12 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
               {SECOND_MATS.filter((m) => m.key !== design.facade?.split("#")[0]).map((m) => <Chip key={m.key} on={design.second!.facade === m.key} onClick={() => setDesign({ second: { ...design.second!, facade: m.key } })}>{m.name}</Chip>)}
             </div>
           </div>}
+        </Sec>
+        <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "Square corners. For a glass corner: Second material, Corners, Glass"}>
+          <div className="bd-opts">
+            <Chip on={!design.corner} onClick={() => setDesign({ corner: undefined })}>Square</Chip>
+            {CORNERS.map((c) => { const why = floors < c.minFloors ? `Needs ${c.minFloors}+ floors` : undefined; return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}</Chip>; })}
+          </div>
         </Sec>
         <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>
           <div className="bd-pair">

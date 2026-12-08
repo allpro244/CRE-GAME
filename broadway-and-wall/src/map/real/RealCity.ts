@@ -1426,7 +1426,7 @@ export const crownFits = (crown: string | undefined, floors: number) => {
   return !!c && floors >= c.minFloors;
 };
 
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"] };
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"] };
 
 /**
  * WHAT THE NEW CENTURY STANDS OUT OF ITS WALLS. From about 2005 a mid-rise
@@ -1632,6 +1632,47 @@ function vehicle(kind: "sedan" | "suv" | "van" | "taxi" | "bus" | "truck" | "pic
   for (let i = 0; i < lamp.length; i++) lamp[i] = col[i * 3] > 0.4 && col[i * 3 + 1] < 0.1 && col[i * 3 + 2] < 0.1 ? 1 : 0;
   g.setAttribute("lamp", new THREE.Float32BufferAttribute(lamp, 1));
   return g;
+}
+/**
+ * THE CORNER TOWER's footprint: a square at the ring's best corner (convex,
+ * near a right angle, both fronts 8 m or more; the longest pair of fronts
+ * wins, the street corner far more often than not), 0.3 m proud of both.
+ */
+function turretRing(ring: P2[]): P2[] | null {
+  const n = ring.length;
+  let best = -1, at: { c: P2; e1: P2; e2: P2; s: number } | null = null;
+  for (let i = 0; i < n; i++) {
+    const p = ring[(i + n - 1) % n], c = ring[i], q = ring[(i + 1) % n];
+    const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(q[0] - c[0], q[1] - c[1]);
+    if (l1 < 8 || l2 < 8) continue;
+    const e1: P2 = [(p[0] - c[0]) / l1, (p[1] - c[1]) / l1], e2: P2 = [(q[0] - c[0]) / l2, (q[1] - c[1]) / l2];
+    const cross = (c[0] - p[0]) * (q[1] - c[1]) - (c[1] - p[1]) * (q[0] - c[0]);
+    if (cross <= 0 || Math.abs(e1[0] * e2[0] + e1[1] * e2[1]) > 0.2) continue;
+    if (l1 + l2 > best) { best = l1 + l2; at = { c, e1, e2, s: Math.max(3.6, Math.min(6.5, Math.min(l1, l2) * 0.3)) }; }
+  }
+  if (!at) return null;
+  const { c, e1, e2, s } = at, o = 0.3;
+  const sq = ([[-o, -o], [s, -o], [s, s], [-o, s]] as P2[]).map(([a, b]) => [c[0] + a * e1[0] + b * e2[0], c[1] + a * e1[1] + b * e2[1]] as P2);
+  return ringArea(sq) < 0 ? sq.reverse() : sq;
+}
+/** The period masonry whose corner tower ends in a pyramid. */
+const TURRET_HIP = new Set(["brick", "brownstone", "buff", "romanesque", "terracotta", "stone", "castiron", "georgian", "tudor", "whitebrick", "decobrick", "gothic"]);
+/**
+ * THE STREET'S CORNERS. A Victorian or Romanesque walk-up on a corner often
+ * turned it with a tower; a turn-of-the-century office or loft cut its corner
+ * on the diagonal for the entrance; a deco block rounded it; new infill now
+ * and then marks the corner with a taller box. A share by period and family,
+ * drawn from the building's seed (looks only; shares by eye from Manhattan
+ * and Brooklyn corners).
+ */
+function streetCorner(fam: string, cls: string, year: number, z1: number, seedK: number): BuildingDesign["corner"] {
+  const f = baseOf(fam), r = hash01(seedK ^ 0xc0e7, 9);
+  if (z1 < 9 || z1 > 60 || cls === "industrial") return undefined;
+  if (year >= 1880 && year < 1915 && TURRET_HIP.has(f) && (cls === "multifamily" || cls === "mixed" || cls === "hotel") && z1 <= 40) return r < 0.12 ? "tower" : undefined;
+  if (year >= 1890 && year < 1935 && TURRET_HIP.has(f) && (cls === "office" || cls === "retail" || cls === "mixed")) return r < 0.1 ? "chamfer" : undefined;
+  if (year >= 1925 && year < 1950 && (f === "deco" || f === "decobrick")) return r < 0.15 ? "round" : undefined;
+  if (year >= 2005 && SECOND_OF[f]) return r < 0.05 ? "tower" : r < 0.09 ? "chamfer" : undefined;
+  return undefined;
 }
 /** Cut (or round) each convex corner of a counter-clockwise ring by frac of its shorter edge, at most maxM metres. */
 function chamferRing(r: P2[], frac: number, maxM: number, round: boolean): P2[] {
@@ -4215,7 +4256,26 @@ export class RealCityLayer {
       }
       if (style === "moderne" && h(0x30d1) < 0.75) { ring = chamferRing(ring, 0.24, 5.5, true); this.feat("rounded", bbl); }
     }
+    // THE CORNERS (BuildingDesign.corner): the player's, or the street's own
+    // (streetCorner); a Moderne front that already rounded keeps its curve
+    const corner = ov ? ov.corner : z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined;
+    if (corner === "chamfer" || corner === "round") {
+      const r = chamferRing(ring, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round");
+      if (ringArea(r) > 0.6 * ringArea(ring)) { ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
+    }
+    const turret = corner === "tower" && z1 - z0 >= 3 * fh ? turretRing(ring) : null;
     this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, false, cls, year, ov);
+    if (turret) {
+      // in the second material where the front has one; a period masonry
+      // tower wears a pyramid, anything else a parapet
+      const sec = ov?.second && this.families[ov.second.facade] ? ov.second.facade : null;
+      const tf = sec ? baseOf(sec) : fam;
+      const hipT = !sec && TURRET_HIP.has(baseOf(fam));
+      const zA = z0 + (shop ? Math.min(4.6, fh * 1.3) : 0), zT = z1 + fh * (hipT ? 1.25 : 1 + 0.4 * h(0x70e1));
+      const tov: VolumeOv | undefined = ov ? { ...ov, variant: sec ?? ov.variant, second: undefined, roof: undefined } : undefined;
+      this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
+      this.feat("turret", bbl);
+    }
     if (style === "contemporary" && !ov && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
     return ring;
   }
@@ -4763,7 +4823,7 @@ export class RealCityLayer {
   }
 
   /** One volume: walls in its family, a roof, and its trim. */
-  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv) {
+  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv, hip = false) {
     const fam = this.families[famKey];
     if (bbl && !this.sandbox) { let l = this.volLog.get(bbl); if (!l) this.volLog.set(bbl, (l = [])); l.push({ r: ring, z0, z1 }); }
     if (ringArea(ring) < 0) ring = ring.slice().reverse();     // counter-clockwise: outward normals
@@ -5286,7 +5346,7 @@ export class RealCityLayer {
       let tris: number[][] = [];
       try { tris = THREE.ShapeUtils.triangulateShape(inner.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { tris = []; }
       for (const t of tris) R.tri([inner[t[0]][0], inner[t[0]][1], z1], [inner[t[1]][0], inner[t[1]][1], z1], [inner[t[2]][0], inner[t[2]][1], z1], [0, 0, 1], rc);
-    } else if (pitched && ring.length === 4 && (ov?.roof ? ov.roof === "hip"
+    } else if (pitched && ring.length === 4 && (hip || ov?.roof ? hip || ov!.roof === "hip"
       : famKey === "clapboard" ? hash01(seedK ^ 0x41b, 5) < 0.5 : hash01(seedK ^ 0x41b, 5) < 0.3)) {
       // A HIP: the same ridge, pulled in from both ends, every side a slope
       const { A, B, C, D, ll } = longSide();
@@ -9797,7 +9857,7 @@ export class RealCityLayer {
     // a design counts as the player's only where they chose something: an
     // untouched design is the street's choice, paint scheme and style shape
     // included, exactly as an undesigned building
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second } : undefined;
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];
@@ -9863,7 +9923,7 @@ export class RealCityLayer {
       // a tower nobody designed takes its period's massing, as the
       // generator's towers do; a designed one keeps the player's shape
       if (!ov && !d?.crown && h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr);
-      else if (!pitched && !(d?.roof)) topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
+      else if (!pitched && (!(d?.roof) || d?.corner)) topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
       else this.addVolume(ring, 0, h, fam, tint, it.bbl, true, true, k, shop, pitched, it.cls, yr, ov);
     }
     if (!it.construction) {

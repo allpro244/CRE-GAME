@@ -168,13 +168,7 @@ export function paintDetail(spec: FamilySpec, d: WallDetail, alb: Ctx, msk: Ctx,
     const x0 = ox + win.x0 * T, x1 = ox + win.x1 * T;
     const head = oy + (1 - win.y1) * T, sill = oy + (1 - win.y0) * T;
     const ww = x1 - x0;
-    // the head's own shadow inside every deep opening: the glass under the lintel is in shade
-    const dep = revealDepth(spec);
-    if (dep > 0.08) {
-      const g = alb.createLinearGradient(0, head, 0, head + 4 + dep * 30);
-      g.addColorStop(0, `rgba(0,0,0,${Math.min(0.45, dep * 1.4)})`); g.addColorStop(1, "rgba(0,0,0,0)");
-      alb.fillStyle = g; alb.fillRect(x0, head, ww, 4 + dep * 30);
-    }
+    // (the head's shadow inside the opening is RealCity's now, for every family, in the opening's own shape)
     if (d.casing) {
       // a board casing round the opening, in the trim's paint
       const c = trim ?? "#f2efe6";

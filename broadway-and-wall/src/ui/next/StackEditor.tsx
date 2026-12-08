@@ -19,7 +19,8 @@
  * (STACK_MIN_SF), or that a landmark cannot take, is never written: a drag
  * stops at the deepest setback that stands.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "@/state/store";
 import { CUSTOM_FORM, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import type { BuildingDesign } from "@/engine/types";
 import { Chip } from "./LookPicker";
@@ -161,6 +162,12 @@ export function StackEditor({ site, design, setDesign }: { site: StackSite; desi
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ kind: "top" | "side"; i: number } | null>(null);
   const cur = Math.max(0, Math.min(sel, stack.length - 1));
+  // the picked tier lights up in the 3D model beside the drawing
+  const setTierLit = useStore((s) => s.setDesignTier);
+  const below = stack.slice(0, cur).reduce((a, t) => a + t.floors, 0);
+  const f0 = below / floors, f1 = (below + (stack[cur]?.floors ?? 0)) / floors;
+  useEffect(() => { setTierLit(stack.length > 1 ? { f0, f1 } : null); }, [f0, f1, stack.length, setTierLit]);
+  useEffect(() => () => setTierLit(null), [setTierLit]);
   const maxCache = useRef(new Map<string, number>());
   const maxAt = (i: number) => {
     const k = JSON.stringify([site, design.form, design.signature, stack, i]);

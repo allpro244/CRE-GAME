@@ -688,6 +688,88 @@ const egyptian = (c: RGB, paint: RGB, win: Win = W_EGY): Painter => (g, _w, _h, 
   }
 };
 
+/** GOTHIC REVIVAL SKYSCRAPER, 1905-1932: Cass Gilbert's Woolworth Building and the cathedrals of commerce after it — glazed white terra cotta, the piers running unbroken to the crown with a colonette up each arris, the windows paired between them, and every spandrel a blind arcade of pointed arches with a quatrefoil over each, picked out in a second glaze. */
+const W_GSKY: Win = { x0: 0.18, x1: 0.82, y0: 0.27, y1: 0.86 };
+const gothicSky = (tc: RGB, sp: RGB, win: Win = W_GSKY): Painter => (g, _w, _h, rnd, pc) => {
+  g.fillStyle = rgb(tc); g.fillRect(0, 0, 2 * T, 2 * T);
+  relief(pc, 170);
+  // the glaze: big blocks with fine joints, each a shade off its neighbour
+  for (let y = 0; y < 2 * T; y += 12) for (let x = (y / 12) % 2 ? -10 : 0; x < 2 * T; x += 20) {
+    g.fillStyle = rgb(tc, 0.97 + rnd() * 0.06); g.fillRect(x + 0.6, y + 0.6, 18.8, 10.8);
+  }
+  for (const b of bays(win)) {
+    // the spandrel under the sill and over the next head: a sunk panel with
+    // a blind arcade of pointed arches and a quatrefoil over each
+    for (const [y0, y1] of [[b.oy, b.y0 - 2], [b.y1 + 2, b.oy + T]]) {
+      if (y1 - y0 < 6) continue;
+      const x0 = b.ox + 14, x1 = b.ox + T - 14, n = 5, aw = (x1 - x0) / n;
+      box(g, pc, rgb(sp, 0.78), x0, y0, x1 - x0, y1 - y0, MK_ACC, 150);
+      for (let k = 0; k < n; k++) {
+        const ax = x0 + k * aw, top = y0 + Math.min(4, (y1 - y0) * 0.2), foot = y1 - 1.5;
+        line(g, pc, rgb(tc, 1.06), 1.5, (q) => {
+          q.moveTo(ax + 1.5, foot); q.lineTo(ax + 1.5, top + (foot - top) * 0.45);
+          q.quadraticCurveTo(ax + 1.5, top + 1, ax + aw / 2, top);
+          q.quadraticCurveTo(ax + aw - 1.5, top + 1, ax + aw - 1.5, top + (foot - top) * 0.45);
+          q.lineTo(ax + aw - 1.5, foot);
+        }, MK_TRIM, 240);
+        if (y1 - y0 > 14) {
+          const cx = ax + aw / 2, cy = top + (foot - top) * 0.5, r = Math.min(2.2, aw * 0.1);
+          g.fillStyle = rgb(tc, 1.08);
+          for (const [dx, dy] of [[-r, 0], [r, 0], [0, -r], [0, r]]) { g.beginPath(); g.arc(cx + dx, cy + dy, r * 1.05, 0, 6.283); g.fill(); }
+        }
+      }
+      box(g, pc, rgb(tc, 1.08), x0, y0, x1 - x0, 1.4, MK_TRIM, 255);
+    }
+    // the mullion between the pair: a slim colonette
+    box(g, pc, rgb(tc, 1.04), b.cx - 2.5, b.y0, 5, b.h, MK_TRIM, 235);
+  }
+  // the piers: carried through every floor, a colonette up each arris
+  for (const lx of LINES) {
+    const gr = g.createLinearGradient(lx - 14, 0, lx + 14, 0);
+    gr.addColorStop(0, rgb(tc, 0.74)); gr.addColorStop(0.18, rgb(tc, 1.06)); gr.addColorStop(0.5, rgb(tc, 1.0)); gr.addColorStop(0.82, rgb(tc, 0.94)); gr.addColorStop(1, rgb(tc, 0.66));
+    g.fillStyle = gr; g.fillRect(lx - 14, 0, 28, 2 * T);
+    if (pc) { pc.hg.fillStyle = "#ffffff"; pc.hg.fillRect(lx - 14, 0, 28, 2 * T); }
+    for (const dx of [-11, 11]) { g.fillStyle = rgb(tc, 1.12); g.fillRect(lx + dx - 1.2, 0, 2.4, 2 * T); g.fillStyle = rgb(tc, 0.7); g.fillRect(lx + dx + 1.2, 0, 0.8, 2 * T); }
+  }
+};
+
+/** MOORISH REVIVAL, 1865-1930: the synagogue, the Shriners' temple, the music hall and the apartment house that wanted to be the Alhambra — walls striped in two colours, horseshoe arches whose voussoirs alternate red and white as at Cordoba, each arch framed in a rectangular alfiz, and a band of tile at every floor. */
+const W_MOOR: Win = { x0: 0.33, x1: 0.67, y0: 0.2, y1: 0.74 };
+const moorish = (wall: RGB, band: RGB, red: RGB, tile: RGB, win: Win = W_MOOR): Painter => (g, _w, _h, rnd, pc) => {
+  g.fillStyle = rgb(wall); g.fillRect(0, 0, 2 * T, 2 * T);
+  relief(pc, 200);
+  for (let i = 0; i < 140; i++) { g.globalAlpha = 0.35; g.fillStyle = rgb(wall, 0.94 + rnd() * 0.1); g.fillRect(rnd() * 2 * T, rnd() * 2 * T, 8 + rnd() * 22, 2 + rnd() * 5); }
+  g.globalAlpha = 1;
+  // the stripes: a course of the second colour every so often
+  for (let y = 4; y < 2 * T; y += 16) box(g, pc, rgb(band, 0.98 + rnd() * 0.04), 0, y, 2 * T, 5, null, 215);
+  for (const b of bays(win)) {
+    // a band of tile across the floor under the sill: lozenges in two glazes
+    const ty = b.y1 + 8, th = 9;
+    box(g, pc, rgb(tile, 0.8), b.ox, ty, T, th, MK_ACC, 190);
+    for (let x = b.ox; x < b.ox + T; x += 9) {
+      g.fillStyle = rgb(tile, 1.15); g.beginPath(); g.moveTo(x + 4.5, ty + 1); g.lineTo(x + 8, ty + th / 2); g.lineTo(x + 4.5, ty + th - 1); g.lineTo(x + 1, ty + th / 2); g.closePath(); g.fill();
+      g.fillStyle = rgb(band, 1.05); g.fillRect(x + 3.6, ty + th / 2 - 0.9, 1.8, 1.8);
+    }
+    // the alfiz: a rectangular frame round the arch, in the trim
+    const r = b.w / 2, cy = b.y0 + r, ax0 = b.x0 - 9, ax1 = b.x1 + 9;
+    line(g, pc, rgb(band, 1.06), 2.2, (q) => { q.rect(ax0 - 3, b.y0 - 12, ax1 - ax0 + 6, b.y1 - b.y0 + 12); }, MK_TRIM, 240);
+    // the horseshoe: voussoirs red and white by turns, the ring carried past
+    // the half circle so it closes in a little toward the springing
+    const R0 = r + 1, R1 = r + 9, a0 = Math.PI - 0.38, a1 = 2 * Math.PI + 0.38, n = 13;
+    for (let k = 0; k < n; k++) {
+      const t0 = a0 + ((a1 - a0) * k) / n, t1 = a0 + ((a1 - a0) * (k + 1)) / n;
+      form(g, pc, k % 2 ? rgb(red) : rgb(band, 1.08), (q) => {
+        q.moveTo(b.cx + Math.cos(t0) * R0, cy + Math.sin(t0) * R0);
+        q.arc(b.cx, cy, R1, t0, t1); q.arc(b.cx, cy, R0, t1, t0, true); q.closePath();
+      }, k % 2 ? MK_ACC : MK_TRIM, 245);
+    }
+    // the jambs below the springing, and the sill
+    box(g, pc, rgb(band, 1.02), b.x0 - 4, cy + 3, 4, b.y1 - cy - 3, MK_TRIM, 235);
+    box(g, pc, rgb(band, 1.02), b.x1, cy + 3, 4, b.y1 - cy - 3, MK_TRIM, 235);
+    box(g, pc, rgb(band, 1.06), b.x0 - 7, b.y1, b.w + 14, 3.5, MK_TRIM, 255);
+  }
+};
+
 // ---- the paints ---------------------------------------------------------------
 const WHITE = "#f1ede4", CREAM = "#e8dcc2", IVORY = "#efe6d0", STONE = "#d6ccb6", GREY = "#9a9c98", BLACK = "#222324",
   CHARCOAL = "#3a3c3e", FOREST = "#2f4a3a", HUNTER = "#3d5a40", OXBLOOD = "#5c2622", NAVY = "#25324a", BRONZE = "#5a4630",
@@ -1000,5 +1082,33 @@ export const BOOK_ORNAMENT: BookEntry[] = [
       { share: 0.05, from: 1830, to: 1935, minH: 14, maxH: 29, cls: ["office"] },
       { parent: "brownstone", share: 0.02, from: 1840, to: 1860, maxH: 22 },
     ],
+  },
+  {
+    key: "gothicsky", like: "terracotta",
+    spec: { bayW: 3.6, floorH: 3.9, masonry: true, glass: false, win: W_GSKY, wall: gothicSky([232, 226, 210], [196, 186, 160]), winStyle: "pair",
+      glassCol: "#2f4250", frameCol: "#3a3a36", wallRough: 0.38, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 3.4 },
+    variants: [
+      { wall: gothicSky([238, 234, 222], [96, 132, 140]), frameCol: "#2e3436" },
+      { wall: gothicSky([196, 196, 190], [150, 150, 146]), frameCol: "#2a2a2a" },
+      { wall: gothicSky([222, 200, 160], [168, 120, 78]), frameCol: "#3a2e26" },
+    ],
+    tints: [[1, 1, 1], [0.97, 0.96, 0.93], [1.02, 1.0, 0.97]],
+    palette: P(0, [], 0.2, [WHITE, IVORY, STONE], 0.6, [BLACK, BRONZE, VERDIGRIS, CHARCOAL, GOLD]),
+    picker: { group: "ornament", name: "Gothic skyscraper", era: "1905-1932", maxFloors: 99, variants: ["Cream terra cotta", "White, blue-green spandrels", "Grey granite glaze", "Buff and amber"] },
+    city: [{ share: 0.12, from: 1905, to: 1932, minH: 40 }],
+  },
+  {
+    key: "moorish", like: "romanesque",
+    spec: { bayW: 3.0, floorH: 4.0, masonry: true, glass: false, win: W_MOOR, wall: moorish([214, 196, 160], [236, 226, 204], [168, 70, 52], [52, 110, 120]), winStyle: "arch",
+      glassCol: "#2e3c46", frameCol: "#2a2622", wallRough: 0.82, glassRough: 0.1, glassMetal: 0.0, reveal: 3.6 },
+    variants: [
+      { wall: moorish([176, 92, 70], [226, 206, 170], [120, 50, 40], [40, 96, 140]), frameCol: "#e6dccb" },
+      { wall: moorish([232, 224, 208], [196, 150, 110], [150, 60, 46], [60, 120, 90]) },
+      { wall: moorish([190, 170, 140], [140, 110, 80], [196, 176, 140], [150, 110, 50]), frameCol: "#2e2a26" },
+    ],
+    tints: [[1, 1, 1], [0.95, 0.92, 0.9], [1.03, 1.0, 0.95]],
+    palette: P(0, [], 0.2, [CREAM, STONE, IVORY], 0.5, [TEAL, OXBLOOD, NAVY, GOLD, FOREST]),
+    picker: { group: "regional", name: "Moorish Revival", era: "1865-1930", maxFloors: 8, variants: ["Buff, red and white arches", "Red, blue tile", "White, terracotta stripes", "Sand and gold"] },
+    city: [{ share: 0.05, from: 1865, to: 1930, maxH: 30 }],
   },
 ];

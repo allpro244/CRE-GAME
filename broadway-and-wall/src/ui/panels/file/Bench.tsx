@@ -42,7 +42,7 @@ import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
 import { usd, sf } from "@/ui/format";
-import type { FileRead, BenchMode, LeverKey, Lens } from "./read";
+import { outlookLine, outlookWhy, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
 import { IncomeStage } from "./Income";
@@ -234,7 +234,10 @@ function AskLever({ f, game, parcels }: P) {
       <Effect rows={fx} />
       <div className="pf-lever-facts">
         <span title="Tours of this building in the last 12 months, all uses.">{f.tours12} tour{f.tours12 === 1 ? "" : "s"} in 12 months</span>
-        {looking.map((v) => <span key={v.use} title="Firms in town looking for this kind of space now.">{v.looking.firms} firm{v.looking.firms === 1 ? "" : "s"} looking for {v.use}</span>)}
+        {looking.map((v) => v.outlook
+          ? <span key={v.use} title="Firms in town looking for this kind of space now; those whose need this space can hold; and how many of those would rather sign here, at the least your book takes, than sign nothing.">{outlookLine(v.outlook, v.use)}</span>
+          : <span key={v.use} title="Firms in town looking for this kind of space now.">{v.looking.firms} firm{v.looking.firms === 1 ? "" : "s"} looking for {v.use}</span>)}
+        {looking.map((v) => { const w = v.outlook && v.outlook.would < 1 ? outlookWhy(v.outlook) : null; return w ? <span key={`why-${v.use}`} className="pf-warn">{w}</span> : null; })}
         {f.vac.filter((v) => (v.onMarketM ?? 0) > 0).map((v) => <span key={`m-${v.use}`}>{v.use} empty {v.onMarketM} mo</span>)}
       </div>
       <Acts>

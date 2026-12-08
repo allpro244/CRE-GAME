@@ -8068,9 +8068,8 @@ export class RealCityLayer {
         }
       };
       if (p.area > 11000) place("tennis", 19, 8.9, 17.9);
-      // the generator already stands a bandstand 15 m east of the biggest park's middle
-      if (p === biggest) this.parkReserves.push({ x: p.cx + 15, y: p.cy, r: 7.5 });
-      else if (p.area > 14000) place("bandstand", 7.5);
+      // an open bandstand on the principal green and on any big common
+      if (p === biggest || p.area > 14000) place("bandstand", 7.5);
       if (p.area > 6000) place("playset", 9);
       if (p.area > 9000) place("kiosk", 3.5);
       // (no parterre: a formal knot garden dropped on an open lawn, away from
@@ -8402,8 +8401,10 @@ export class RealCityLayer {
       }
       for (const c of tr.crossers) { const l = c as unknown as Lively; l.col = COAT[(rnd() * COAT.length) | 0]; l.draw = rnd(); }
     }
-    // what the park walks converge on: a column in the big parks, a fountain
-    // in the squares
+    // what the park walks converge on: a fountain — a broad one on a big
+    // green's plaza, a smaller one in the squares. (It was an 18 m column,
+    // which stood over the pond and the lawns like a smokestack.)
+    const decoRings = this.volumes.filter((v) => v.d === 1 && v.dk && v.z0 < 1).map((v) => v.r.map((q) => this.project(q)));
     for (const pk of (this.ctx as { parks?: { ring: P2[]; flavour?: string }[] }).parks ?? []) {
       await this.breathe();
       if (!pk.ring || pk.ring.length < 3) continue;
@@ -8414,8 +8415,12 @@ export class RealCityLayer {
       if (Math.abs(a2) < 1e-6) continue;
       const area = Math.abs(a2) / 2;
       cx /= 3 * a2; cy /= 3 * a2;
-      if (area > 9000) this.putInst("column", cx, cy, 0.07, 1, 0);
-      else if (area > 1800) { this.putInst("fountain", cx, cy, 0.07, 1, 0); this.putInst("basin", cx, cy, 0.07, 1, 0); this.putInst("spray", cx, cy, 0.07, 1, 0); }
+      // never through a building the generator stood on the green
+      if (decoRings.some((dr) => ringDist(cx, cy, dr) < 6 || inRingPk(cx, cy, dr))) continue;
+      if (area > 1800) {
+        const fs = area > 9000 ? 1.25 : 1;
+        this.putInst("fountain", cx, cy, 0.07, fs, 0); this.putInst("basin", cx, cy, 0.07, fs, 0); this.putInst("spray", cx, cy, 0.07, fs, 0);
+      }
     }
     // launches tied up along canal and slip walls, every ~14 m with gaps
     const HULL = [[0.92, 0.92, 0.9], [0.86, 0.85, 0.8], [0.16, 0.22, 0.34], [0.2, 0.32, 0.26], [0.52, 0.2, 0.17], [0.3, 0.3, 0.31]];

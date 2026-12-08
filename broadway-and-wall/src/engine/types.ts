@@ -798,13 +798,11 @@ export interface Holding {
    */
   autoLease?: boolean;
   /**
-   * AUTO-LEASE FIT-OUT CAP, $/sf per year of term, in OPENING-YEAR dollars
-   * (read × econ.costIdx, so it tracks construction cost the way the asks do).
-   * Undefined: no cap beyond the firm's concession limit (GameState.
-   * autoConcessions), which applies on top of it. A per-building override
-   * from before the firm-wide limit existed; the panel shows it only when set.
+   * THIS BUILDING'S AUTO-LEASE CONCESSION CAPS (leasing.ts AutoCaps): free
+   * rent and fit-out, each in months of rent per year of term. Each one set
+   * here overrides the firm's (GameState.autoCaps); unset falls back to it.
    */
-  autoTiCapPsfYr?: number;
+  autoCaps?: { free?: number; ti?: number };
   /**
    * HOW LONG THIS SPACE HAS BEEN SITTING, in months, reset by any signature.
    *
@@ -4113,7 +4111,6 @@ export interface PlanRow {
   holdBlocks?: { floorLo: number; floorHi: number; untilM?: number }[];
 }
 
-export type AutoConcessions = "lean" | "market" | "generous";
 
 /** One letter auto-lease settled. See GameState.autoLeaseLog. */
 export interface AutoLeaseEntry {
@@ -4122,8 +4119,10 @@ export interface AutoLeaseEntry {
   v: "signed" | "passed" | "walked" | "referred";
   /** Signed: the owner's net effective over the face market (loiMandateScore). */
   ne?: number;
-  /** Signed: net effective over the street's own deal for the space (1.0 = a market deal). */
+  /** Signed: net effective over the owner's ask with the street's package (1.0 = the ask). */
   deal?: number;
+  /** Signed: the rule's accept line that month, over the same ask (leasing.ts autoAccept). */
+  floor?: number;
   sf?: number;
 }
 
@@ -5237,23 +5236,12 @@ export interface GameState {
     countered: number;
   };
   /**
-   * HOW MUCH THE TEAM MAY GIVE AWAY ON AUTO-LEASE — the firm's one standing
-   * instruction on concessions, for every building on auto. Measured against
-   * the street's package for the letter in hand (`streetPackage`): "lean"
-   * gives at most the typical fit-out and free rent, "market" anything inside
-   * the range the market asks, "generous" whatever the tenant asks (priced
-   * through net effective, the old behaviour). Absent reads as "market".
+   * THE FIRM'S AUTO-LEASE CONCESSION CAPS (leasing.ts AutoCaps): at most
+   * `free` months of free rent and `ti` months of rent in fit-out, each per
+   * year of term. Unset: net effective alone decides. A building's own caps
+   * (Holding.autoCaps) override these.
    */
-  autoConcessions?: AutoConcessions;
-  /**
-   * NEVER BELOW MARKET RENT on auto-lease: no lease, renewal or rent relief
-   * the team signs carries a face rent under the space's market rent
-   * (`autoMarketRentPsf`). Lowballs are countered up to it; a tenant who will
-   * not pay it is passed. The owner's instruction, not a market rule — what it
-   * costs is the tenants who walk. Absent reads as off; the app deals a new
-   * campaign with it on (state/townWorker.ts).
-   */
-  autoRentFloor?: boolean;
+  autoCaps?: { free?: number; ti?: number };
   /**
    * NEW BUILDINGS JOIN AUTO-LEASE: a building you buy (off the tape, off
    * market, at auction or by taking a note's collateral) closes on auto-lease.

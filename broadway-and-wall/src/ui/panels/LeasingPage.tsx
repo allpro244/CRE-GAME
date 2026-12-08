@@ -9,9 +9,10 @@ import { monthLabel, CREDIT_LABEL, autoLeaseOnClose, serviceSpec, planSpec } fro
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/engine/value";
 import {
   isCommercial, walt, notReadySf, vacantSf, exclusiveFeeRate, loiSigningCash,
-  deskHoldsPen, deskMonthNow, loiNeedsPrincipal, portfolioOccupancy, autoTiCapToday, autoLeaseRule,
-  AUTO_CONCESSIONS, autoConcessionsOf, autoLeaseYear,
+  deskHoldsPen, deskMonthNow, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule,
+  autoLeaseYear,
 } from "@/engine/leasing";
+import { FreeCapStepper, TiCapStepper } from "./AutoCapStepper";
 import { PlanEditor, PlanDigest } from "@/ui/panels/PlanSheet";
 import { useSf } from "@/engine/mix";
 import { portfolioIndustries } from "@/engine/comps";
@@ -363,7 +364,8 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
   const book = rows.filter((r) => r.commercial);
   const on = book.filter((r) => r.h.autoLease).length;
   const allOn = book.length > 0 && on === book.length;
-  const conc = autoConcessionsOf(game);
+  const caps = game.autoCaps ?? {};
+  const setCaps = useStore.getState().autoCaps;
   const yr = autoLeaseYear(game);
   const settled = yr.signed + yr.passed + yr.walked + yr.referred;
   const pctOf = (x: number) => `${Math.round(x * 100)}%`;
@@ -377,12 +379,12 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
       {book.length > 0 && (
         <div className="page-section">
           <div className="page-section-head"
-            title={`TI and free rent: ${AUTO_CONCESSIONS.find((o) => o.key === conc)!.blurb}, vs market package per space. Rent setting per building. Leases ≥ 25% of building (10,000 sf+) referred to you.`}>
+            title="Each building signs at its own ask, or a little under it as its space sits empty — whichever is worth more than waiting for the next letter. One counter at the ask. Leases ≥ 25% of a building (10,000 sf+) come to you.">
             Auto-lease · {on} of {book.length}
           </div>
           <Opt label="All buildings" title={allOn
             ? "All buildings on auto-lease. Click to disable."
-            : "Auto-lease all buildings at their Fill / Market / Push setting and the concession limit."}>
+            : "Auto-lease all buildings at their asking rents and the caps below."}>
             <button type="button" className={"btn btn-sm" + (allOn ? " btn-on" : "")} aria-pressed={allOn}
               onClick={() => {
                 // the whole book on (or off) is the instruction for the next deed too
@@ -390,20 +392,11 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
                 useStore.getState().autoLeaseNew(!allOn);
               }}>{allOn ? "On" : "Off"}</button>
           </Opt>
-          <Opt label="Concessions" title="The most TI and free rent the team may give, against the market package for each space.">
-            <span className="seg" role="group" aria-label="Max TI and free rent">
-              {AUTO_CONCESSIONS.map((o) => (
-                <button key={o.key} type="button" className={"btn btn-sm" + (conc === o.key ? " btn-on" : "")}
-                  aria-pressed={conc === o.key} title={`${o.label}: ${o.blurb}.`}
-                  onClick={() => useStore.getState().autoConcessions(o.key)}>{o.label}</button>
-              ))}
-            </span>
+          <Opt label="Free rent" title="Most free rent per year of term, every building on auto (a building's own cap overrides it).">
+            <FreeCapStepper caps={caps} set={setCaps} />
           </Opt>
-          <Opt label="Rent floor" title={game.autoRentFloor
-            ? "No leases, renewals or relief below each building's asking rent at the market stance — letters under it are countered up or passed, so empty space can sit. Click to disable."
-            : "Floor face rent at each building's asking rent at the market stance: counter up or pass. Slower lease-up."}>
-            <button type="button" className={"btn btn-sm" + (game.autoRentFloor ? " btn-on" : "")} aria-pressed={!!game.autoRentFloor}
-              onClick={() => useStore.getState().autoRentFloor(!game.autoRentFloor)}>{game.autoRentFloor ? "Market" : "Off"}</button>
+          <Opt label="Fit-out" title="Most fit-out, in months of the tenant's rent per year of term, every building on auto (a building's own cap overrides it).">
+            <TiCapStepper caps={caps} set={setCaps} />
           </Opt>
           <Opt label="New buildings" title={newOn
             ? "Acquisitions start on auto-lease at house setting. Click to disable."
@@ -411,10 +404,10 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
             <button type="button" className={"btn btn-sm" + (newOn ? " btn-on" : "")} aria-pressed={newOn}
               onClick={() => useStore.getState().autoLeaseNew(!newOn)}>{newOn ? "Join" : "Off"}</button>
           </Opt>
-          <Opt label="Last 12 mo" title="What the team settled in the last twelve months; deal and net effective against market.">
+          <Opt label="Last 12 mo" title="What the team settled in the last twelve months; net effective as a share of your ask (with the street package), and of market.">
             <span className="ops-choice-read mono">
               {!settled ? "none" : <>
-                {yr.signed} signed{yr.signed > 0 && <> · {pctOf(yr.deal)} deal · {pctOf(yr.ne)} NE{yr.under ? ` · ${yr.under} <90%` : ""}</>}
+                {yr.signed} signed{yr.signed > 0 && <> · {pctOf(yr.deal)} of ask · {pctOf(yr.ne)} NE{yr.under ? ` · ${yr.under} <90%` : ""}</>}
                 {" · "}{yr.passed} passed · {yr.walked} walked · {yr.referred} referred
               </>}
             </span>
@@ -500,7 +493,7 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
       </div>
       {!shown.length && <div className="dim lz-none">None</div>}
       {shown.map((r) => {
-        const cap = r.h.autoLease ? autoTiCapToday(game, r.h) : undefined;
+        const own = r.h.autoLease ? r.h.autoCaps : undefined;
         return (
           <div key={r.h.bbl} className="lz-ovr">
             <div className="lz-ovr-head">
@@ -511,7 +504,7 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
                 (r.h.plan ?? 1) !== house.plan ? `capex ${planSpec(r.h.plan).label.toLowerCase()}` : "",
                 r.commercial && !!r.h.autoLease !== newOn ? `auto ${r.h.autoLease ? "on" : "off"}` : "",
                 r.h.principalSigns ? "you sign" : "",
-              ].filter(Boolean).join(" · ") || "as house"}{cap !== undefined ? ` · TI ≤ $${cap.toFixed(2)}/yr` : ""}</span>
+              ].filter(Boolean).join(" · ") || "as house"}{own?.free !== undefined ? ` · free ≤ ${own.free.toFixed(1)} mo/yr` : ""}{own?.ti !== undefined ? ` · fit-out ≤ ${own.ti.toFixed(1)} mo rent/yr` : ""}</span>
               {differs(r) && (
                 <button type="button" className="btn btn-mini" title="Back to the house policy" onClick={() => reset(r)}>House</button>
               )}
@@ -520,7 +513,7 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
               <span className="ops-choice-k">Asking</span>
               <AskNudge small label={`Asking rents at ${r.rec.address}`} stance={r.h.stance ?? 0} set={(v) => useStore.getState().stance(r.h.bbl, v)} />
               <button type="button" className={"btn btn-sm" + (r.h.autoLease ? " btn-on" : "")} aria-pressed={!!r.h.autoLease}
-                title={r.h.autoLease ? `${autoLeaseRule(game, r.h)} Click to disable.` : "Auto-respond to LOIs at rent setting and concession limit."}
+                title={r.h.autoLease ? `${autoLeaseRule(game, r.h, r.rec)} Click to disable.` : "Answer letters automatically at the asking rent and the caps."}
                 onClick={() => useStore.getState().autoLease(r.h.bbl, !r.h.autoLease)}>Auto</button>
               {r.commercial && (
                 <button type="button" className={"btn btn-sm" + (r.h.principalSigns ? " btn-on" : "")} aria-pressed={!!r.h.principalSigns}

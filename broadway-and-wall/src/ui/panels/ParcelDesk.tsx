@@ -22,7 +22,7 @@ import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsMarkP
 import { PROGRAMS, programCost, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/engine/actions";
 import { currentAskPsfYr } from "@/engine/absorption";
-import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, planIsLive, autoLeaseRule, autoTiCapToday } from "@/engine/leasing";
+import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, planIsLive, autoLeaseRule } from "@/engine/leasing";
 import { StackingList } from "@/ui/panels/StackingList";
 import { assignTenantFloors, stacksOf } from "@/engine/plates";
 import { supportableOcc } from "@/engine/absorption";
@@ -1592,9 +1592,8 @@ function ParcelPanelInner({
           ))}
           {holding.autoLease && (
             <>
-              <LegacyTiCapRow bbl={selectedBBL} />
               <div className="hint" style={{ fontSize: 11 }}>
-                {autoLeaseRule(game, holding)} Concession limit: Leasing page.
+                {autoLeaseRule(game, holding, resolveRec(parcels, game, selectedBBL))} Caps: Leasing page.
               </div>
             </>
           )}
@@ -2028,22 +2027,3 @@ function StakeSection({ bbl }: { bbl: string }) {
   );
 }
 
-/**
- * A PER-BUILDING FIT-OUT CAP FROM BEFORE THE FIRM-WIDE LIMIT. Saves that set
- * one keep it — it still binds, on top of the team's concession limit — and
- * the row says so and offers to clear it. New buildings never show it: the
- * firm's limit reads the market for each space, which a $/sf-per-lease-year
- * figure typed into each deed could not.
- */
-function LegacyTiCapRow({ bbl }: { bbl: string }) {
-  const game = useStore((s) => s.game)!;
-  const h = game.holdings[bbl];
-  const cap = h ? autoTiCapToday(game, h) : undefined;
-  if (cap === undefined) return null;
-  return (
-    <div className="btn-row" style={{ alignItems: "center" }}>
-      <span className="hint">Building TI cap ${cap.toFixed(2)}/sf/lease yr (plus firm limit)</span>
-      <button className="btn btn-mini" onClick={() => useStore.getState().autoTiCap(bbl, undefined)}>Clear</button>
-    </div>
-  );
-}

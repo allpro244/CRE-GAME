@@ -29,10 +29,12 @@ import {
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr } from "@/engine/absorption";
 import {
-  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, planIsLive, autoLeaseRule, autoTiCapToday, walt,
+  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, planIsLive, autoLeaseRule, walt,
 } from "@/engine/leasing";
 import { PROGRAMS, programCost, demolitionCost } from "@/engine/dev";
 import { spendable } from "@/engine/credit";
+import type { AutoCaps } from "@/engine/leasing";
+import { FreeCapStepper, TiCapStepper } from "../AutoCapStepper";
 import { dscr } from "@/engine/debt";
 import { uses as usesOf, useSf, USE_WORD } from "@/engine/mix";
 import { rentExposure, shortInd } from "@/ui/econView";
@@ -217,19 +219,27 @@ function AskLever({ f, game, parcels }: P) {
 
 function LettersLever({ f, game }: P) {
   const { h, bbl } = f;
-  const cap = autoTiCapToday(game, h);
+  const own = h.autoCaps ?? {};
+  const firm = game.autoCaps ?? {};
+  const setOwn = (c: AutoCaps) => useStore.getState().buildingAutoCaps(bbl, c);
   return (
     <>
       <div className="pf-lever-text">
         {h.autoLease
-          ? <>{autoLeaseRule(game, h)} <span className="pf-dim">Concession limit: Leasing page.</span></>
+          ? autoLeaseRule(game, h, f.rec)
           : "Each letter waits on your desk for an answer. Auto-answer replies at the asking setting, for the same commissions."}
       </div>
-      {h.autoLease && cap !== undefined && (
-        <div className="pf-lever-line">
-          <span>Building fit-out cap {psf2(cap)}/sf per lease year, on top of the firm limit</span>
-          <button type="button" className="btn btn-sm" onClick={() => useStore.getState().autoTiCap(bbl, undefined)}>Clear</button>
-        </div>
+      {h.autoLease && (
+        <>
+          <div className="pf-lever-line">
+            <span>Free rent here{own.free === undefined ? <span className="pf-dim"> (firm: {firm.free === undefined ? "no cap" : `${firm.free.toFixed(1)} mo/yr`})</span> : null}</span>
+            <FreeCapStepper caps={own} set={setOwn} />
+          </div>
+          <div className="pf-lever-line">
+            <span>Fit-out here{own.ti === undefined ? <span className="pf-dim"> (firm: {firm.ti === undefined ? "no cap" : `${firm.ti.toFixed(1)} mo rent/yr`})</span> : null}</span>
+            <TiCapStepper caps={own} set={setOwn} />
+          </div>
+        </>
       )}
       <Acts>
         <button type="button" className={"btn btn-sm" + (h.autoLease ? "" : " btn-buy")} onClick={() => useStore.getState().autoLease(bbl, !h.autoLease)}>

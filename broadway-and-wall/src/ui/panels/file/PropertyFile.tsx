@@ -101,7 +101,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
   const held = g.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks?.map((x) => `${x.floorLo}-${x.floorHi}`).join(",") ?? "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, h.autoTiCapPsfYr ?? "", by, held, sp].join("|");
+  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, held, sp].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {

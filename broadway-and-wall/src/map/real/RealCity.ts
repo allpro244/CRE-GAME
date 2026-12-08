@@ -137,6 +137,8 @@ interface Family {
   glass: boolean;    // gets a dark lobby base and a parapet cap
   /** the painted window within one bay and storey, and how it is dressed (real sills and lintels, round 21) */
   win: FamilySpec["win"]; lintel?: FamilySpec["lintel"]; winStyle?: FamilySpec["winStyle"]; punched: boolean;
+  /** piers proud of the wall on every bay line (FamilySpec.pier) */
+  pier?: [number, number];
 }
 
 /** Props too small to read from far off; Low and Medium drop the garden-scale ones too. */
@@ -1079,7 +1081,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
   };
   mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ-trace";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
-    win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle,
+    win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle, pier: spec.pier,
     // a window in a wall, not a wall of glass: what can carry a sill
     punched: !spec.glass && !spec.noWin && !spec.winJitter && spec.win.y1 - spec.win.y0 < 0.8 && spec.win.x1 - spec.win.x0 < 0.86 };
 }
@@ -4704,6 +4706,27 @@ export class RealCityLayer {
         const v0 = (za - vOff) / f.floorH, v1 = (zb - vOff) / f.floorH;
         W.quad([a[0], a[1], za], [b[0], b[1], za], [b[0], b[1], zb], [a[0], a[1], zb], n,
           [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], tE);
+        // PIERS THAT STAND OUT (graphics pass, Dec 2026: "more 3d depth on
+        // their facade"). A deco tower, a stripped-classical courthouse, a
+        // Sullivan front: the pier between the bays is a real thing a foot
+        // proud of the spandrels, so the wall shades in vertical stripes as
+        // the sun comes round and its edge breaks the silhouette. Laid on the
+        // inner bay lines of the run (a corner keeps its own edge) for the run's
+        // whole height: the painted pier as the front face, two sides and a
+        // cap, four quads a bay whatever the height — cheap where the windows
+        // would not be.
+        if (f.pier && bays >= 2 && zb - za > 1) {
+          const [hw, out] = f.pier, bw = L / bays, ux = dx / L, uy = dy / L;
+          const P = (t: number, o: number, z: number) => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o, z];
+          const dU = Math.min(hw, out / bw) * 0.5, dV = out / f.floorH;
+          for (let k = 1; k < bays; k++) {
+            const tL = (k - hw) * bw, tR = (k + hw) * bw, uL = u0 + k - hw, uR = u0 + k + hw;
+            W.quad(P(tL, out, za), P(tR, out, za), P(tR, out, zb), P(tL, out, zb), n, [[uL, v0], [uR, v0], [uR, v1], [uL, v1]], tE);
+            W.quad(P(tL, 0, za), P(tL, out, za), P(tL, out, zb), P(tL, 0, zb), [-ux, -uy, 0], [[uL, v0], [uL + dU, v0], [uL + dU, v1], [uL, v1]], tE);
+            W.quad(P(tR, out, za), P(tR, 0, za), P(tR, 0, zb), P(tR, out, zb), [ux, uy, 0], [[uR - dU, v0], [uR, v0], [uR, v1], [uR - dU, v1]], tE);
+            W.quad(P(tL, out, zb), P(tR, out, zb), P(tR, 0, zb), P(tL, 0, zb), [0, 0, 1], [[uL, v1 - dV], [uR, v1 - dV], [uR, v1], [uL, v1]], tE);
+          }
+        }
         // the sills and lintels of this run, a storey at a time, only for
         // whole windows inside it; up to 60 m, past which they are too small
         // to see from any camera the game uses

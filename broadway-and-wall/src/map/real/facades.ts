@@ -46,6 +46,12 @@ export interface FamilySpec {
   shutter?: string;  // painted shutters either side
   /** windows that do not line up: each bay and floor shifted by up to this share of the bay (the 2010s staggered elevation) */
   winJitter?: number;
+  /**
+   * Piers that stand proud on every bay line, as real geometry: half their
+   * width as a share of the bay (where the texture paints them) and how far
+   * they stand out, in metres. The painted pier is the front face.
+   */
+  pier?: [number, number];
 }
 
 /**
@@ -161,7 +167,7 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "industrial", bayW: 4.2, floorH: 5.0, masonry: true, glass: false,
       win: { x0: 0.16, x1: 0.84, y0: 0.20, y1: 0.86 }, wall: brickWall([150, 82, 60]),
       glassCol: "#54646a", frameCol: "#2b2e30", wallRough: 0.9, glassRough: 0.2, glassMetal: 0.2,
-      trim: "#9a8e7c", mullions: [6, 4], reveal: 2.6 },
+      trim: "#9a8e7c", mullions: [6, 4], reveal: 2.6, pier: [0.11, 0.14] },
     { key: "buff", bayW: 2.6, floorH: 3.2, masonry: true, glass: false,
       win: { x0: 0.28, x1: 0.72, y0: 0.24, y1: 0.80 }, wall: brickWall([206, 172, 120]),
       glassCol: "#3c5160", frameCol: "#3a2e24", wallRough: 0.88, glassRough: 0.12, glassMetal: 0.0,
@@ -173,7 +179,7 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "deco", bayW: 1.8, floorH: 3.7, masonry: true, glass: false,
       win: { x0: 0.30, x1: 0.70, y0: 0.10, y1: 0.92 }, wall: decoWall,
       glassCol: "#30404c", frameCol: "#1f2326", wallRough: 0.75, glassRough: 0.08, glassMetal: 0.2,
-      mullions: [1, 3], reveal: 3.4 },
+      mullions: [1, 3], reveal: 3.4, pier: [0.1, 0.2] },
     // THE TOWERS OF THE SECOND HALF OF THE CENTURY were not one glass box.
     // 1960s International Style: ribbon windows between white aluminium
     // spandrel bands, the floors reading as horizontal stripes.
@@ -203,7 +209,7 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "decobrick", bayW: 1.9, floorH: 3.6, masonry: true, glass: false,
       win: { x0: 0.3, x1: 0.7, y0: 0.1, y1: 0.93 }, wall: brickWall([190, 156, 116]),
       glassCol: "#2c3a44", frameCol: "#3a3029", wallRough: 0.85, glassRough: 0.1, glassMetal: 0.1,
-      trim: "#6a5a48", mullions: [1, 2], reveal: 3.0 },
+      trim: "#6a5a48", mullions: [1, 2], reveal: 3.0, pier: [0.14, 0.16] },
     // THE TIMBER TOWN. Before brick, the first streets of a young town were
     // wood: one- and two-storey clapboard houses and shops, painted, with
     // white-trimmed sash windows and a gable.
@@ -944,16 +950,16 @@ export const pixelOver = (panel: RGB, seed: number): Painter => (g, _w, _h, rnd,
 export const NEW_FAMILY_SPECS: FamilySpec[] = [
   { key: "castiron", bayW: 3.1, floorH: 4.4, masonry: true, glass: false,
     win: { x0: 0.15, x1: 0.85, y0: 0.08, y1: 0.86 }, wall: castIronWall([214, 208, 194]), winStyle: "segment",
-    glassCol: "#3a4a54", frameCol: "#2a2a28", wallRough: 0.55, glassRough: 0.08, glassMetal: 0.1, mullions: [2, 2], reveal: 3.4 },
+    glassCol: "#3a4a54", frameCol: "#2a2a28", wallRough: 0.55, glassRough: 0.08, glassMetal: 0.1, mullions: [2, 2], reveal: 3.4, pier: [0.1, 0.12] },
   { key: "romanesque", bayW: 3.4, floorH: 4.0, masonry: true, glass: false,
     win: { x0: 0.24, x1: 0.76, y0: 0.18, y1: 0.84 }, wall: rockFaced([150, 84, 66]), winStyle: "arch",
     glassCol: "#34444e", frameCol: "#2a2622", wallRough: 0.92, glassRough: 0.1, glassMetal: 0.0, trim: "#7a4a3a", mullions: [2, 3], reveal: 4.2 },
   { key: "terracotta", bayW: 4.4, floorH: 3.9, masonry: true, glass: false,
     win: { x0: 0.1, x1: 0.9, y0: 0.2, y1: 0.86 }, wall: terracottaWall([236, 230, 214], [214, 200, 172]), winStyle: "chicago",
-    glassCol: "#344854", frameCol: "#3a3a36", wallRough: 0.42, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 2.8 },
+    glassCol: "#344854", frameCol: "#3a3a36", wallRough: 0.42, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 2.8, pier: [9 / 128, 0.1] },
   { key: "gothic", bayW: 2.6, floorH: 3.7, masonry: true, glass: false,
     win: { x0: 0.3, x1: 0.7, y0: 0.2, y1: 0.86 }, wall: polyBrick([160, 74, 54], [52, 40, 36], [222, 204, 168]), winStyle: "pointed",
-    glassCol: "#33434c", frameCol: "#e6dccb", wallRough: 0.88, glassRough: 0.12, glassMetal: 0.0, trim: "#dccdb0", mullions: [1, 2], reveal: 3.4 },
+    glassCol: "#33434c", frameCol: "#e6dccb", wallRough: 0.88, glassRough: 0.12, glassMetal: 0.0, trim: "#dccdb0", mullions: [1, 2], reveal: 3.4, pier: [0.14, 0.12] },
   { key: "stucco", bayW: 3.0, floorH: 3.3, masonry: false, glass: false,
     win: { x0: 0.3, x1: 0.7, y0: 0.26, y1: 0.8 }, wall: stuccoWall([238, 226, 200]),
     glassCol: "#34444e", frameCol: "#3a2e26", wallRough: 0.9, glassRough: 0.12, glassMetal: 0.0, mullions: [2, 3], reveal: 4.0 },
@@ -968,7 +974,7 @@ export const NEW_FAMILY_SPECS: FamilySpec[] = [
     glassCol: "#3c4c56", frameCol: "#5a5e60", wallRough: 0.5, glassRough: 0.08, glassMetal: 0.2, mullions: [3, 2], reveal: 1.8 },
   { key: "brutalist", bayW: 3.0, floorH: 3.8, masonry: false, glass: false,
     win: { x0: 0.14, x1: 0.86, y0: 0.18, y1: 0.86 }, wall: boardFormed([176, 172, 164]),
-    glassCol: "#2c3a44", frameCol: "#3a3c3e", wallRough: 0.92, glassRough: 0.08, glassMetal: 0.3, mullions: [1, 1], reveal: 5.0 },
+    glassCol: "#2c3a44", frameCol: "#3a3c3e", wallRough: 0.92, glassRough: 0.08, glassMetal: 0.3, mullions: [1, 1], reveal: 5.0, pier: [0.1, 0.3] },
   { key: "midcentury", bayW: 1.8, floorH: 3.7, masonry: false, glass: false,
     win: { x0: 0.05, x1: 0.95, y0: 0.32, y1: 0.97 }, wall: enamelPanel([196, 200, 202], [70, 150, 150]),
     glassCol: "#3a5462", frameCol: "#b8bcbe", wallRough: 0.4, glassRough: 0.06, glassMetal: 0.5, mullions: [1, 2], reveal: 1.2 },
@@ -989,7 +995,7 @@ export const NEW_FAMILY_SPECS: FamilySpec[] = [
     glassCol: "#3e5260", frameCol: "#1e1e1e", wallRough: 0.85, glassRough: 0.05, glassMetal: 0.35, mullions: [2, 2], reveal: 2.8 },
   { key: "daylight", bayW: 4.6, floorH: 4.4, masonry: false, glass: false,
     win: { x0: 0.09, x1: 0.91, y0: 0.15, y1: 0.98 }, wall: concreteFrame([196, 190, 178]),
-    glassCol: "#55666e", frameCol: "#2e3a32", wallRough: 0.9, glassRough: 0.2, glassMetal: 0.2, mullions: [6, 5], reveal: 2.6 },
+    glassCol: "#55666e", frameCol: "#2e3a32", wallRough: 0.9, glassRough: 0.2, glassMetal: 0.2, mullions: [6, 5], reveal: 2.6, pier: [0.07, 0.22] },
   { key: "moderne", bayW: 2.4, floorH: 3.2, masonry: false, glass: false,
     win: { x0: 0.06, x1: 0.94, y0: 0.3, y1: 0.7 }, wall: moderneWall([234, 226, 206]),
     glassCol: "#3a4a56", frameCol: "#3c4044", wallRough: 0.85, glassRough: 0.08, glassMetal: 0.2, mullions: [3, 1], reveal: 2.0 },

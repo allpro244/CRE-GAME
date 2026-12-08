@@ -5627,10 +5627,20 @@ export class RealCityLayer {
         let li = 0, ll = -1;
         for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
         const ux = (ring[(li + 1) % ring.length][0] - ring[li][0]) / ll, uy = (ring[(li + 1) % ring.length][1] - ring[li][1]) / ll;
-        const zp = z1 + 0.12, p0 = R.count;
+        const p0 = R.count;
+        // Two patches at one height where they overlap is z-fighting: the
+        // GPU flips between them pixel by pixel, a jagged stair-step edge on
+        // the roof. So a patch never overlaps another (all lie square to the
+        // long wall, so the test is in its own axes), and each lies a
+        // centimetre over the last for any edge they share.
+        const laid: number[][] = [];
         const patch = (q: P2, a: number, b: number, col: number[]) => {
+          const pu = (q[0] - cx) * ux + (q[1] - cy) * uy, pv = -(q[0] - cx) * uy + (q[1] - cy) * ux;
+          if (laid.some(([u, v, A, B]) => Math.abs(u - pu) < A + a + 0.3 && Math.abs(v - pv) < B + b + 0.3)) return false;
+          const zp = z1 + 0.12 + 0.01 * laid.length;
           const c = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => [q[0] + ux * u - uy * v, q[1] + uy * u + ux * v, zp]);
           if (!c.every(([x, y]) => inside(x, y))) return false;
+          laid.push([pu, pv, a, b]);
           R.quad(c[0], c[1], c[2], c[3], [0, 0, 1], c.map((p) => [p[0] * 0.25, p[1] * 0.25]), col);
           return true;
         };
@@ -5638,17 +5648,17 @@ export class RealCityLayer {
         if (green) {
           // most of the deck planted, in two or three beds with paths between
           const beds = 2 + (rnd() < 0.5 ? 1 : 0);
-          for (let i = 0; i < beds; i++) { const q = spot(0.05, 0.45); if (q) patch(q, 3 + rnd() * Math.min(10, ll * 0.22), 2.5 + rnd() * 5, [0.5 + rnd() * 0.12, 0.72 + rnd() * 0.12, 0.38]); }
+          for (let i = 0; i < beds; i++) for (let t = 0; t < 3; t++) { const q = spot(0.05, 0.45); if (q && patch(q, 3 + rnd() * Math.min(10, ll * 0.22), 2.5 + rnd() * 5, [0.5 + rnd() * 0.12, 0.72 + rnd() * 0.12, 0.38])) break; }
           this.feat("greenroof", bbl);
         }
         // re-covered sections, dark tar or pale new membrane, big enough to
         // read from the street-view camera; walkway pads in pale strips
         const n = Math.min(6, 2 + Math.floor(area / 450));
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < n; i++) for (let t = 0; t < 3; t++) {
           const q = spot(0.05, 0.7), j = rnd() < 0.5 ? 0.62 + rnd() * 0.14 : 1.18 + rnd() * 0.16;
-          if (q) patch(q, 3 + rnd() * Math.min(14, ll * 0.32), 2.5 + rnd() * 7, [rc[0] * j, rc[1] * j, rc[2] * j]);
+          if (q && patch(q, 3 + rnd() * Math.min(14, ll * 0.32), 2.5 + rnd() * 7, [rc[0] * j, rc[1] * j, rc[2] * j])) break;
         }
-        for (let i = 0; i < 2; i++) { const q = spot(0.1, 0.55); if (q) patch(q, Math.min(ll * 0.35, 12), 0.5, [rc[0] * 1.35, rc[1] * 1.35, rc[2] * 1.32]); }
+        for (let i = 0; i < 2; i++) for (let t = 0; t < 3; t++) { const q = spot(0.1, 0.55); if (q && patch(q, Math.min(ll * 0.35, 12), 0.5, [rc[0] * 1.35, rc[1] * 1.35, rc[2] * 1.32])) break; }
         this.note(bbl, "roof", p0);
       }
       // the stair bulkhead is built of what the building is: a soft brick on

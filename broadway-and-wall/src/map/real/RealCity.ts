@@ -139,6 +139,8 @@ interface Family {
   win: FamilySpec["win"]; lintel?: FamilySpec["lintel"]; winStyle?: FamilySpec["winStyle"]; punched: boolean;
   /** piers proud of the wall on every bay line (FamilySpec.pier) */
   pier?: [number, number];
+  /** the floor line's stone band or corbelled course, as a share of the storey from its foot (facadeDetail), and how far it stands out (m) */
+  belt?: [number, number, number];
 }
 
 /** Props too small to read from far off; Low and Medium drop the garden-scale ones too. */
@@ -1082,6 +1084,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
   mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ-trace";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
     win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle, pier: spec.pier,
+    belt: ((d) => d?.belt === "band" ? [1 / 128, 7 / 128, 0.09] as [number, number, number] : d?.belt === "dentil" ? [1 / 128, 9 / 128, 0.06] as [number, number, number] : undefined)(detailOf(spec)),
     // a window in a wall, not a wall of glass: what can carry a sill
     punched: !spec.glass && !spec.noWin && !spec.winJitter && spec.win.y1 - spec.win.y0 < 0.8 && spec.win.x1 - spec.win.x0 < 0.86 };
 }
@@ -4715,6 +4718,23 @@ export class RealCityLayer {
         // whole height: the painted pier as the front face, two sides and a
         // cap, four quads a bay whatever the height — cheap where the windows
         // would not be.
+        // THE FLOOR LINE AS A LEDGE. The stone band or corbelled brick
+        // course facadeDetail paints at the foot of every storey stands out
+        // as a real ledge, the painted band its front, with a lit top: a
+        // horizontal shadow line every floor as the sun climbs. Run a little
+        // past each end, so two walls' ledges meet round a corner.
+        if (f.belt) {
+          const [b0, b1, out] = f.belt, ux = dx / L, uy = dy / L;
+          const P = (t: number, o: number, z: number) => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o, z];
+          const t0 = -out, t1 = L + out, ua = u0 - out / (L / bays), ub = u1 + out / (L / bays);
+          for (let m = Math.ceil(v0 - b0); m + b1 <= v1; m++) {
+            const z0 = vOff + (m + b0) * f.floorH, z1 = vOff + (m + b1) * f.floorH;
+            if (z0 < za + 0.3) continue;
+            const va = m + b0, vb = m + b1;
+            W.quad(P(t0, out, z0), P(t1, out, z0), P(t1, out, z1), P(t0, out, z1), n, [[ua, va], [ub, va], [ub, vb], [ua, vb]], tE);
+            W.quad(P(t0, out, z1), P(t1, out, z1), P(t1, 0, z1), P(t0, 0, z1), [0, 0, 1], [[ua, vb - 0.01], [ub, vb - 0.01], [ub, vb], [ua, vb]], tE);
+          }
+        }
         if (f.pier && bays >= 2 && zb - za > 1) {
           const [hw, out] = f.pier, bw = L / bays, ux = dx / L, uy = dy / L;
           const P = (t: number, o: number, z: number) => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o, z];

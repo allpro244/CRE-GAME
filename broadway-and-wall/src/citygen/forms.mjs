@@ -48,6 +48,17 @@ export const PLAYER_FORMS = [
   { key: "chamfertaper", family: "chamfertaper", name: "Chamfered taper", blurb: "the corners cut back deeper at each stage, an octagon by the top", minFloors: 20 },
   { key: "twist", family: "twist", name: "Twisting tower", blurb: "every few floors turn on the ones below, so the corners spiral up", minFloors: 20 },
   { key: "quarter", family: "quarter", name: "Tower on a quarter", blurb: "the 1916 tower exemption: a slim shaft on a quarter of the plate, over a stepped base", minFloors: 25 },
+  // plan shapes drawn for the player only (massing.mjs, owner 2026-12-08)
+  { key: "lplan", family: "lplan", name: "L-plan", blurb: "a wing down the long side and one across an end, the open corner a yard", minFloors: 3 },
+  { key: "tplan", family: "tplan", name: "T-plan", blurb: "a bar along the street and a stem running back from its middle", minFloors: 4 },
+  { key: "hplan", family: "hplan", name: "H-plan", blurb: "two full-depth end wings joined by a narrower middle, a light court each side", minFloors: 4 },
+  { key: "stepterrace", family: "stepterrace", name: "Terraced front", blurb: "a sheer back wall, the front stepping back every few floors with a garden on each step", minFloors: 5 },
+  { key: "skislope", family: "skislope", name: "Ski slope", blurb: "the roof steps down the long way, tall at one end and low at the other", minFloors: 8 },
+  { key: "pedestal", family: "pedestal", name: "On a pedestal", blurb: "the lobby storeys pulled in under the full plate, so the building hovers", minFloors: 8 },
+  { key: "jenga", family: "jenga", name: "Jenga stack", blurb: "blocks of three or four floors, each slid off the one below: all cantilevers and corner balconies", minFloors: 12 },
+  { key: "slabtower", family: "slabtower", name: "Slab and tower", blurb: "a long low slab with one tower carried up at an end", minFloors: 15 },
+  { key: "obelisk", family: "obelisk", name: "Tapering tower", blurb: "the plate narrows a little at every stage, leaning in on all four sides", minFloors: 20 },
+  { key: "hourglass", family: "hourglass", name: "Hourglass", blurb: "the plate pinches in at the middle and swells back out at the top", minFloors: 20 },
 ];
 
 /** A stable [0,1) draw for a lot (the form's proportions), so the desk and the city solve the same building. */

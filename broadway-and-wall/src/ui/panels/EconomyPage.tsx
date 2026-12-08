@@ -7,7 +7,7 @@ import { monthLabel } from "@/engine/types";
 import { mindOf } from "@/engine/firmMind";
 import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
 import { SECTOR_LABEL, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
-import { submarkets, legVacancy, legRent, legDemand, availability } from "@/engine/space";
+import { submarkets } from "@/engine/space";
 import { LineChart } from "@/ui/Chart";
 import { pctSigned } from "@/ui/format";
 import { TheBanks } from "@/ui/panels/BanksDesk";
@@ -21,6 +21,8 @@ import { WhyButton } from "@/ui/WhyChain";
 import { MarketsToday } from "@/ui/panels/markets/Today";
 import { MarketTab } from "@/ui/panels/markets/MarketTab";
 import { MarketsMoney } from "@/ui/panels/markets/Money";
+import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
+import { derive } from "@/ui/derive";
 import { landWhy, wageWhy, rateWhy, taxWhy, costWhy } from "@/ui/whyLinks";
 
 /** The cycle in a sentence. Read by City → Pulse, which leads with it. */
@@ -469,7 +471,7 @@ export function EconomyPage() {
   const focus: BuiltClass = isClass ? (sel as BuiltClass) : "office";
   const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
-    const subs = submarkets(game, parcels, bbls);
+  const subs = derive(game, "mq-blocks", () => submarkets(game, parcels, bbls, "block"), [parcels, bbls]);
   // The map's fly-to action, under a name that does not collide with the
   // class this page is focused on.
   const flyTo = useStore((s) => s.focus);
@@ -640,7 +642,7 @@ export function EconomyPage() {
           filed, the developers, the submarkets and the tenants. Folded so the
           page itself stays two screens (MARKETS_PLAN M4). */}
       <details className="mq-fold">
-        <summary>Construction pipeline, permits, developers, submarkets, largest tenants</summary>
+        <summary>Construction pipeline, permits, developers, districts, largest tenants</summary>
       <div className="chart-grid chart-masonry" ref={masonry}>
         <div className="chart-cell">
           {/* THE CRANES BEHIND THE BARS. "400k sf is coming" is a different
@@ -771,41 +773,9 @@ export function EconomyPage() {
         </div>
       </div>
 
-      {/* ---- submarkets ---- */}
-      <div className="page-section">Submarkets · {SECTOR_LABEL[focus]}</div>
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th>Neighbourhood</th><th className="num">Inventory</th><th className="num">Vacancy</th>
-            <th className="num">vs city</th><th className="num">Avg rent</th><th className="num">Demand</th>
-            <th className="num">Vacant lots</th><th>Read</th>
-          </tr>
-        </thead>
-        <tbody>
-          {subs.map((m) => {
-            const leg = m.legs[focus];
-            if (leg.sf < 20000) return null;
-            const v = legVacancy(leg);
-            const d = v - availability(e, focus);
-            return (
-              <tr key={m.district} style={{ cursor: "default" }}>
-                <td>{m.name}</td>
-                <td className="num">{(leg.sf / 1e6).toFixed(2)}M sf</td>
-                <td className={"num" + (d > 0.03 ? " neg" : "")}>{(v * 100).toFixed(1)}%</td>
-                <td className="num dim">{d >= 0 ? "+" : ""}{(d * 100).toFixed(1)} pts</td>
-                <td className="num">${legRent(leg).toFixed(2)}</td>
-                <td className="num">{legDemand(leg).toFixed(0)}</td>
-                <td className="num">{m.vacantLots}</td>
-                <td className="dim">
-                  {d < -0.02 ? "tighter than town"
-                    : d > 0.04 ? "softer than town"
-                    : "with the town"}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {/* ---- districts (MARKETS_PLAN M7): the map replaces the submarket table ---- */}
+      <div className="page-section">Districts · {SECTOR_LABEL[focus]}</div>
+      <DistrictMap k={focus} parcels={parcels} subs={subs} />
       {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} n={5} />}
       </details>
       </>}

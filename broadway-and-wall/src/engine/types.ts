@@ -1011,6 +1011,13 @@ export interface BuildingDesign {
   form?: string;
   formRetained?: number;
   formSkin?: number;
+  /**
+   * THE PLAYER'S OWN STEPS, where form is "custom" (citygen/forms.mjs
+   * stackTiers): tiers from the ground up, each so many floors and stepped
+   * back so many feet on every side from the one below. Measured into
+   * formRetained and formSkin like any form.
+   */
+  stack?: { floors: number; insetFt: number }[];
 }
 
 export interface DevDraft {

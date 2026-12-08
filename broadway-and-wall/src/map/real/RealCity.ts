@@ -11,7 +11,7 @@
  * and every panel are MapView's. Nothing here is read by the engine; nothing
  * here writes state.
  */
-import { formsFor, formTiers } from "@/citygen/forms.mjs";
+import { formsFor, formTiers, formMetrics, applyStack, floorSpans, stackBands, miterIn, STACK_MIN_SF, CUSTOM_FORM, type StackTier } from "@/citygen/forms.mjs";
 import * as THREE from "three";
 import { CLOUD, CLOUD_GLSL, CLOUD_BASE } from "./clouds";
 import { curtainOf, glassReflOf, paintCurtain } from "./curtain";
@@ -23,6 +23,9 @@ import type { BuildingDesign } from "@/engine/types";
 import type { CityCtx, PlayerItem } from "./ctx";
 import { siteOutline, ringCentroid } from "./siteRing";
 import { PostFX } from "./post";
+import { HdrFrame, displayToScene, extendFar } from "./frame";
+import type { SkyState } from "./sky";
+import { NearShadow, installNearShadowChunk } from "./nearShadow";
 import { FlatBuf, GRASS_U, TURF_U, bloomTex, grassMaterial, inRing as inRingPk, longGrassTex, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
@@ -543,6 +546,8 @@ const REVEAL_FRAG = `
     // seen from the street by day a room is much darker than the wall
     // round it: the light inside is a fraction of the sky's
     room *= mix(0.62, 0.32, clamp(dm / RD, 0.0, 1.0)) * (0.8 + 0.4 * wh2);
+    // an empty floor: bare concrete, nothing on and nobody in
+    room = mix(room, vec3(0.2, 0.2, 0.21) * mix(0.5, 0.2, clamp(dm / RD, 0.0, 1.0)), emptyK);
     float inK = winM * step(0.001, uReveal) * (1.0 - winShade) * (1.0 - jamb) * (1.0 - farK) * 0.8;
     diffuseColor.rgb = mix(diffuseColor.rgb, room, inK);
   }
@@ -565,6 +570,16 @@ float tW = clamp((fC.y - (1.0 - uWin.w)) / max(uWin.w - uWin.z, 0.01), 0.0, 1.0)
 float xW = clamp((fC.x - uWin.x) / max(uWin.y - uWin.x, 0.01), 0.0, 1.0);
 float blindK = step(wh1, 0.3) * step(1.0 - tW, 0.2 + 0.7 * wh2);
 float curtK = step(0.3, wh1) * step(wh1, 0.46) * (step(xW, 0.24 + 0.12 * wh2) + step(0.76 - 0.12 * wh2, xW));
+// AN EMPTY FLOOR LOOKS EMPTY. The building's own vacant share (setOccupancy,
+// read from the game and never written) empties whole floors above the
+// shops, in an order fixed per building, so as space lets or empties the
+// same floors fill or clear: no blinds, no curtains, a bare unlit slab
+// behind the glass. Which floors is a drawing rule; how many is the game's.
+float occCode = floor(vOcc + 0.5);
+float vacShare = mod(occCode, 16.0) / 15.0;
+float floorOrder = fract(sin((cellC.y + floor(occCode / 16.0) * 7.13) * 91.3458) * 47453.5453);
+float emptyK = step(floorOrder, vacShare - 0.001) * step(0.5, cellC.y);
+blindK *= 1.0 - emptyK; curtK *= 1.0 - emptyK;
 // a curtain wall is one tinted, mirrored sheet: in daylight the blinds and
 // rooms behind it do not show, so its panes do not vary (uGlassy)
 blindK *= 1.0 - uGlassy; curtK *= 1.0 - uGlassy;
@@ -574,6 +589,7 @@ vec3 curtCol = mix(vec3(0.62, 0.5, 0.42), vec3(0.5, 0.52, 0.5), wh2);
 vec3 paneCol = diffuseColor.rgb * (1.0 + (wh2 - 0.5) * mix(0.36, 0.03, uGlassy));
 paneCol = mix(paneCol, blindCol * 0.42, blindK);
 paneCol = mix(paneCol, curtCol * 0.4, curtK * (1.0 - blindK));
+paneCol = mix(paneCol, paneCol * 0.42, emptyK * (1.0 - uGlassy));
 diffuseColor.rgb = mix(diffuseColor.rgb, paneCol, winM * (1.0 - farK * 0.7));
 roughnessFactor = mix(roughnessFactor, mix(clamp(roughnessFactor + (wh2 - 0.5) * max(mix(0.14, 0.01, uGlassy), uGlassP.z * 2.0), 0.02, 1.0), 0.85, winShade), winM);
 `;
@@ -605,10 +621,12 @@ roughnessFactor = mix(roughnessFactor, mix(clamp(roughnessFactor + (wh2 - 0.5) *
  */
 const GLASS_U = {
   gProbe: { value: 0 },
+  // how far out a front keeps its relief, rooms and mirror (1: fades from 320 m; Ultra, drawn at 2x the pixels, holds it twice as far)
+  gFar: { value: 1 },
   gEye: CLOUD.cloudEye, gOff: CLOUD.cloudOff, gCover: CLOUD.cloudCover, gCloudK: CLOUD.cloudK, gSun: CLOUD.cloudSun,
 };
 const GLASS_PARS = `
-uniform float gProbe, gCover, gCloudK;
+uniform float gProbe, gCover, gCloudK, gFar;
 uniform vec3 gEye, gSun;
 uniform vec2 gOff;
 float gHash(vec2 p) { p = 50.0 * fract(p * 0.3183099 + vec2(0.71, 0.113)); return fract(p.x * p.y * (p.x + p.y)); }
@@ -909,10 +927,10 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     sh.uniforms.uReveal = { value: revealDepth(spec) };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float aoh;\nattribute vec4 paint;\nattribute vec3 trimc;\nattribute vec3 accent;\nvarying float vLit;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = aoh;\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
-      .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;");
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = mod(aoh, 1000.0);\nvOcc = floor(aoh / 1000.0);\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
+      .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;\nvarying float vOcc;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS)
+      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vOcc;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS)
       // the street darkens the foot of every wall: bounce light from the sky
       // is blocked by the pavement and the buildings across the way. How far
       // up it climbs is the street's own: a few metres on an open avenue,
@@ -925,7 +943,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
       // and its relief and mirror-glass reflection alias into shimmering
       // stripes. Fade the normal map out and rough the glass up with
       // distance — what a camera sees of a far tower anyway.
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0, 1300.0, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\n" + WINDOW_VARIATION + REVEAL_FRAG)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0 * gFar, 1300.0 * gFar, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\n" + WINDOW_VARIATION + REVEAL_FRAG)
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - farK * 0.6;\nmetalnessFactor *= 1.0 - winShade * winM;")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, farK));\n" +
         // OIL-CANNING. No curtain wall is one flat mirror: every pane is set
@@ -935,7 +953,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
         // past ~320 m (where it would shimmer). ~2.5 degrees at most.
         "normal = normalize(normal + vec3(wh1 - 0.5, wh2 - 0.5, fract(wh1 * 7.31) - 0.5) * (uGlassP.x > 0.0 ? uGlassP.y : 0.09) * uGlassy * winM * (1.0 - farK));");
   };
-  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2";
+  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
     win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle,
     // a window in a wall, not a wall of glass: what can carry a sill
@@ -1082,6 +1100,10 @@ function addSway(mat: THREE.Material) {
 //   ?notraffic  cars and people still  (?post=off already drops the finishing pass)
 const PROBE = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const NO_CLOUDS = PROBE.has("noclouds"), NO_SHADOWS = PROBE.has("noshadows"), NO_TRAFFIC = PROBE.has("notraffic");
+// ?nohdr: Ultra without its own frame (before/after review shots)
+const HDR_OFF = PROBE.has("nohdr");
+// every lit material learns the near shadow map before the first one is compiled (nearShadow.ts)
+const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
 const hazed = new WeakSet<THREE.Material>();
 function addHaze(mat: THREE.Material) {
   if (hazed.has(mat)) return;
@@ -1639,6 +1661,9 @@ function yieldThread(): Promise<void> {
   return new Promise((r) => setTimeout(r, 0));
 }
 
+/** A landmark as the desk measures it (signatureTower capture): its footprint and its plan at any height, in the lot's frame. */
+type SigCapture = { local: P2[]; ringsAt: (z: number) => P2[][] };
+
 export class RealCityLayer {
   id = "bw-three-buildings";
   type = "custom" as const;
@@ -1728,6 +1753,8 @@ export class RealCityLayer {
   private maxQ = false;
   /** Extreme: Max, plus 2x supersampling (MapView), 16x texture filtering, a 1024 reflection probe and a longer draw distance. */
   private extremeQ = false;
+  /** Ultra: Extreme, drawn into the city's own frame (frame.ts). */
+  private ultraQ = false;
   private catcher: THREE.Mesh | null = null;
   private lotRingLL: Record<string, P2[]>;
   private visibleOn = true;
@@ -1910,6 +1937,9 @@ export class RealCityLayer {
       .makeTranslation(this.origin.x, this.origin.y, this.origin.z)
       .scale(new THREE.Vector3(this.origin.s, -this.origin.s, this.origin.s));
     const proj = m.multiply(l).multiply(new THREE.Matrix4().makeTranslation(eye.x, eye.y, eye.z));
+    // Ultra: the city is drawn into its own frame (frame.ts), out to the horizon
+    const hdr = this.ultraQ && !HDR_OFF && this.frame.ok(this.renderer);
+    if (hdr) extendFar(proj, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), distM, 45000);
     this.camera.projectionMatrix.copy(proj);
     this.camera.projectionMatrixInverse.copy(proj).invert();
     this.camera.matrix.makeTranslation(eye.x, eye.y, eye.z);
@@ -1978,7 +2008,34 @@ export class RealCityLayer {
       const gl = this.renderer.getContext(), pr = this.renderer.getPixelRatio();
       this.renderer.setViewport(0, 0, gl.drawingBufferWidth / pr, gl.drawingBufferHeight / pr);
     }
+    // Ultra: the near shadow map follows the view; only it is redrawn for a
+    // move (the island's map stands until the sun or the city changes)
+    let nearOnly = false;
+    if (this.near.on) {
+      const due = this.near.fit(this.sunDir, fx, fy, distM, [Math.sin(bearing), Math.cos(bearing)]);
+      if (this.renderer.shadowMap.needsUpdate) this.near.light.shadow.needsUpdate = true;
+      else if (due) { nearOnly = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = false; this.renderer.shadowMap.needsUpdate = true; }
+    }
+    if (hdr) {
+      // the haze colour is a display colour; in this frame the tone curve comes last
+      const hz = HAZE.hazeCol.value, shown = this.hazeShown.copy(hz), exp = this.renderer.toneMappingExposure;
+      displayToScene(shown, exp, hz);
+      this.frame.toy = this.toy ? 1 : 0;
+      const sk = this.skyState;
+      sk.sunDir.copy(this.sunDir); sk.haze.set(shown.r, shown.g, shown.b); sk.seed = (this.seed || 1) % 1000;
+      sk.season = this.month >= 4 && this.month <= 8 ? 0 : this.month === 3 || this.month === 9 ? 0.5 : 1;
+      sk.snow = this.snowGround; sk.time = performance.now() / 1000; sk.overcast = this.overcast;
+      sk.shore = this.seed ? 1 : 0.3;
+      this.frame.sky = sk;
+      this.frame.begin(this.renderer);
+      this.renderer.render(this.scene, this.camera);
+      if (nearOnly) this.sun.shadow.autoUpdate = true;
+      this.frame.end(this.renderer, this.camera, pitch, distM, eye.z, exp);
+      hz.copy(shown);
+      return;
+    }
     this.renderer.render(this.scene, this.camera);
+    if (nearOnly) this.sun.shadow.autoUpdate = true;
     // the finishing pass over the whole frame: grade, bloom, tilt-shift (post.ts)
     this.post.apply(this.renderer, pitch, distM, this.scene, this.camera, [this.hazeSheet, this.precip]);
   }
@@ -1990,6 +2047,12 @@ export class RealCityLayer {
   private hazeSheet: THREE.Mesh | null = null;
   private skyEnv: THREE.Texture | null = null;
   private post = new PostFX();
+  /** Ultra: the city's own frame, finished from light values and depth (frame.ts). */
+  private frame = new HdrFrame();
+  /** Ultra: a second, close map of the sun's shadow over what the camera is looking at (nearShadow.ts). */
+  private near = new NearShadow();
+  private hazeShown = new THREE.Color();
+  private skyState: SkyState = { sunDir: new THREE.Vector3(), haze: new THREE.Vector3(), seed: 1, season: 0, snow: 0, time: 0, overcast: 0, shore: 1 };
   /**
    * WHAT THE GLASS TOWERS SEE (SKYLINE_LOOK_PLAN step 5). The curtain walls
    * reflected a painted sky and nothing else. Once the city is built, a
@@ -2092,7 +2155,18 @@ export class RealCityLayer {
     this.sun.shadow.normalBias = 0.6;
     this.sun.shadow.radius = 3.6;
     this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.placeNear();
     this.applyMonth();
+  }
+  /**
+   * The near shadow's light joins the scene AFTER the sun, always: the
+   * shaders take the first directional light to be the sun and the second to
+   * be its near map (nearShadow.ts), and three.js numbers them in scene order.
+   */
+  private placeNear() {
+    const l = this.near.light;
+    this.scene.remove(l, l.target);
+    if (this.near.on && this.sun.parent === this.scene) { this.scene.add(l, l.target); this.near.stale(); }
   }
 
   /** The shadow box follows the view, sized to what the camera can see. */
@@ -2674,7 +2748,7 @@ export class RealCityLayer {
    * is the form's: it takes no period crown on top. Looks only.
    */
   private signatureTower(ring0: P2[], H: number, fam0: string, t: number[], bbl: string, k: number, shop: boolean, cls: string,
-    key: SignatureKey, ov?: VolumeOv, dry = false): boolean {
+    key: SignatureKey, ov?: VolumeOv, dry = false, stack?: StackTier[], capture?: (c: SigCapture) => void): boolean {
     const form = SIGNATURE_BY_KEY.get(key);
     if (!form || ring0.length < 3 || H < 20) return false;
     if (ringArea(ring0) < 0) ring0 = ring0.slice().reverse();
@@ -3220,6 +3294,78 @@ export class RealCityLayer {
       // exception and not a shape a lot this size takes. Refused, so the
       // desk greys it and the city picks another form.
       if (H / (2 * Math.min(mu, mv)) > 9) return false;
+      // THE PLAYER'S OWN STEPS ON A LANDMARK (BuildingDesign.stack; owner,
+      // 2026-12-08: "make sure this works with the applicable signature
+      // buildings"). Every volume is cut where a step falls and each piece
+      // moved in by the setback of its band; a taper gets two sections at
+      // each step line, so the step is a ledge in its skin; a pinnacle or a
+      // mast comes in with its floor. A step that would leave a usable floor
+      // smaller than a core (STACK_MIN_SF) is refused, and so is the form
+      // with it: the desk greys the landmark for these steps.
+      if (stack && stack.length > 1) {
+        const bands = stackBands(H, stack);
+        const bandAt = (z: number) => bands.find((b) => z < b.z1 - 1e-6) ?? bands[bands.length - 1];
+        const sfm = (r: P2[]) => Math.abs(ringArea(r)) / 0.092903;
+        // a plate keeps its point count; a small or decorative ring shrinks toward its centre instead
+        const shrink = (r: P2[], d: number) => {
+          let qx = 0, qy = 0;
+          for (const [x, y] of r) { qx += x / r.length; qy += y / r.length; }
+          return r.map(([x, y]) => { const l = Math.hypot(x - qx, y - qy); const kk = l > 1e-6 ? Math.max(0.1, 1 - d / l) : 1; return [qx + (x - qx) * kk, qy + (y - qy) * kk] as P2; });
+        };
+        const pull = (r: P2[], d: number, plate: boolean): P2[] | null => {
+          if (d <= 0.01) return r;
+          if (!plate) return shrink(r, d);
+          const q = miterIn(r, d);
+          const big = sfm(r) >= STACK_MIN_SF;
+          if (q && (!big || sfm(q) >= STACK_MIN_SF)) return q;
+          return big ? null : shrink(r, d);
+        };
+        const lerpR = (a: P2[], b: P2[], f: number) => a.map((p, i) => [p[0] + (b[i][0] - p[0]) * f, p[1] + (b[i][1] - p[1]) * f] as P2);
+        const out: Op[] = [];
+        let ok = true;
+        for (const o of ops) {
+          if (!ok) break;
+          if (o.t === "vol") {
+            for (const b of bands) {
+              const z0 = Math.max(o.z0, b.z0), z1 = Math.min(o.z1, b.z1);
+              if (z1 - z0 < 0.05) continue;
+              const r = pull(o.r, b.d, true);
+              if (!r) { ok = false; break; }
+              const last = z1 >= o.z1 - 1e-6;
+              out.push({ ...o, r, z0: o.z0 >= z0 - 1e-6 ? o.z0 : z0, z1, crown: o.crown && last, plant: o.plant && last });
+            }
+          } else if (o.t === "loft") {
+            const plate = o.log && !o.col;
+            const secs: Sec[] = [];
+            const n = o.secs.length;
+            for (let i = 0; i < n; i++) {
+              const A = o.secs[i];
+              const bA = bandAt(i === n - 1 ? A.z - 1e-3 : A.z + 1e-3);
+              const rA = pull(A.r, bA.d, plate);
+              if (!rA) { ok = false; break; }
+              secs.push({ r: rA, z: A.z });
+              if (i === n - 1) break;
+              const B = o.secs[i + 1];
+              for (const b of bands) {
+                if (b.z1 <= A.z + 1e-3 || b.z1 >= B.z - 1e-3) continue;
+                // the step line inside this span: the lower band's ring, then the upper's
+                const mid = lerpR(A.r, B.r, (b.z1 - A.z) / (B.z - A.z));
+                const up = bandAt(b.z1 + 1e-3);
+                const lo = pull(mid, b.d, plate), hi = pull(mid, up.d, plate);
+                if (!lo || !hi) { ok = false; break; }
+                secs.push({ r: lo, z: b.z1 }, { r: hi, z: b.z1 });
+              }
+              if (!ok) break;
+            }
+            if (ok) out.push({ ...o, secs });
+          } else {
+            const d = bandAt(o.z).d, l = Math.hypot(o.u, o.v), kk = l > 1e-6 ? Math.max(0.1, 1 - d / l) : 1;
+            out.push({ ...o, u: o.u * kk, v: o.v * kk });
+          }
+        }
+        if (!ok) return false;
+        ops.length = 0; ops.push(...out);
+      }
       if (outside(ops)) continue;
       if (dry) return true;
       // A LANDMARK STANDS ON ITS LOT, NOT IN THE MIDDLE OF IT (owner,
@@ -3241,8 +3387,26 @@ export class RealCityLayer {
         if (foot < 0.8 * Math.abs(ringArea(ring0))) {
           const zPod = Math.min(H * 0.15, Math.max(zL, fh * 3));
           ops.unshift({ t: "vol", r: local, z0: 0, z1: zPod, fam, crown: true, plant: false });
-          this.feat("sig-base", bbl);
+          if (!capture) this.feat("sig-base", bbl);
         }
+      }
+      if (capture) {
+        // the desk's measure (stackOn): the plan at any height, in the lot's own frame
+        const ringsAt = (z: number): P2[][] => {
+          const rs: P2[][] = [];
+          for (const o of ops) {
+            if (o.t === "vol") { if ((o.z0 < 0.5 ? 0 : o.z0) <= z && z < o.z1) rs.push(o.r); }
+            else if (o.t === "loft" && o.log && !o.col) {
+              for (let i = 0; i + 1 < o.secs.length; i++) {
+                const A = o.secs[i], B = o.secs[i + 1];
+                if (A.z <= z && z < B.z && B.z - A.z > 1e-6) { const f = (z - A.z) / (B.z - A.z); rs.push(A.r.map((p, j) => [p[0] + (B.r[j][0] - p[0]) * f, p[1] + (B.r[j][1] - p[1]) * f] as P2)); break; }
+              }
+            }
+          }
+          return rs;
+        };
+        capture({ local: ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2), ringsAt });
+        return true;
       }
       let top = H;
       for (const o of ops) {
@@ -5675,7 +5839,9 @@ export class RealCityLayer {
       // THE GPU KEEPS ITS OWN COPY. Position and colour are rewritten
       // after the build (a demolition flattens, a tint repaints); nothing reads the rest again, so their arrays are let
       // go once uploaded instead of sitting in the heap for the whole session.
+      // (the walls keep `aoh` too: it carries each building's vacancy, which moves; paintOcc)
       for (const k of ["normal", "uv", "aoh", "paint", "trimc", "accent"]) {
+        if (k === "aoh" && name.startsWith("w:")) continue;
         (geo.getAttribute(k) as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) {
           this.array = new Float32Array(0);
         });
@@ -8259,6 +8425,7 @@ export class RealCityLayer {
 
   /** roofsOnly: a lens change, which colours the roofs and nothing else, leaves the walls' buffers alone. */
   private paintDeed(bbl: string, d: Deed, roofsOnly = false) {
+    if (!roofsOnly) this.paintOcc(bbl, d);
     const own = this.owned.has(bbl), sel = this.selected.has(bbl), hov = this.hover === bbl;
     const lv = this.lens?.get(bbl);
     const tint = this.tints.get(bbl);
@@ -8746,6 +8913,68 @@ export class RealCityLayer {
       .map((f: { key: string; name: string; blurb: string; retained: number; skin: number }) => ({ key: f.key, name: f.name, blurb: f.blurb, retained: f.retained, skin: f.skin }));
   }
 
+  /**
+   * THE BUILDING AS THE BUILD DESK DRAWS IT (StackEditor.tsx), with the
+   * player's own steps on whatever it is: the plain block, a form, or a
+   * landmark. Floor by floor its width, depth and plate; the first step that
+   * leaves no floor (bad, -1 for none); and where it stands, the floor area
+   * kept and the facade per sf for the pro forma — measured on the same
+   * footprint and tiers the map draws (buildItem). A form's and the block's
+   * are against the plain block; a landmark's against the same landmark
+   * without steps, since a landmark is priced as the block (BuildingDesign).
+   */
+  stackOn(bbl: string, floors: number, cov: number, stack: StackTier[], o: { form?: string; signature?: string; year?: number; cls?: string } = {}) {
+    const lot = this.siteRing(bbl, this.deeds);
+    if (!lot) return null;
+    let cx = 0, cy = 0;
+    for (const [x, y] of lot) { cx += x; cy += y; }
+    cx /= lot.length; cy /= lot.length;
+    if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
+    const B = cov > 0 ? Math.min(0.97, Math.sqrt(cov)) : 0.82;
+    const footprint = lot.map(([x, y]) => [cx + (x - cx) * B, cy + (y - cy) * B] as P2);
+    const hM = Math.max(3, floors * 3.55);
+    const per = (r: P2[]) => r.reduce((t, p, i) => t + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0);
+    const head = (fp: P2[], spans: ReturnType<typeof floorSpans>) => {
+      const base = floorSpans(fp, [{ ring: fp, base: 0, top: hM }], hM, 1)[0];
+      return { wFt: base.wFt, dFt: base.dFt, sf: base.sf, hFt: hM / 0.3048, floors: spans };
+    };
+    const sig = o.signature ? SIGNATURE_BY_KEY.get(o.signature as SignatureKey) : undefined;
+    if (sig) {
+      // the landmark drawn dry twice, with the steps and without, and read floor by floor
+      const fam = sig.fams[0];
+      const take = (st?: StackTier[]) => {
+        let got: SigCapture | null = null;
+        const ok = this.signatureTower(footprint, hM, fam, [1, 1, 1], "", keyOf(bbl), false, "", sig.key, undefined, false, st, (c) => { got = c; });
+        return ok ? got as SigCapture | null : null;
+      };
+      const plain = take(), steps = stack.length > 1 ? take(stack) : plain;
+      const c = steps ?? plain;
+      if (!c) return null;
+      const spans = floorSpans(c.local, c.ringsAt, hM, floors);
+      let metrics: { retained: number; skin: number } | null = null;
+      if (steps && plain) {
+        let a0 = 0, p0 = 0, a1 = 0, p1 = 0;
+        for (let f = 0; f < floors; f++) {
+          const z = ((f + 0.5) * hM) / floors;
+          for (const r of plain.ringsAt(z)) { a0 += Math.abs(ringArea(r)); p0 += per(r); }
+          for (const r of steps.ringsAt(z)) { a1 += Math.abs(ringArea(r)); p1 += per(r); }
+        }
+        metrics = a0 > 0 && a1 > 0 ? { retained: a1 / a0, skin: (p1 / a1) / (p0 / a0) } : null;
+      }
+      return { ...head(c.local, spans), bad: steps ? -1 : 0, metrics };
+    }
+    let base: { ring: P2[]; base: number; top: number }[] = [{ ring: footprint, base: 0, top: hM }];
+    if (o.form && o.form !== CUSTOM_FORM) {
+      const t = formTiers({ bbl, footprint, lotRing: lot, hM, year: o.year ?? 2000, klass: o.cls ?? "office", form: o.form }) as typeof base | null;
+      if (!t) return null;
+      base = t;
+    }
+    const r = stack.length > 1 ? applyStack(base, hM, stack) : { tiers: base, bad: -1 };
+    const spans = floorSpans(footprint, r.tiers ?? base, hM, floors);
+    const metrics = r.tiers ? formMetrics(footprint, r.tiers, hM) : null;
+    return { ...head(footprint, spans), bad: r.bad, metrics };
+  }
+
   setPreview(item: PlayerItem | null) {
     if (this.defer("setPreview", () => this.setPreview(item))) return;
     const sig = item ? JSON.stringify(item) : "";
@@ -8809,11 +9038,11 @@ export class RealCityLayer {
     // still showed the form as chosen. The preview now runs every form dry on
     // the lot as drawn and tells the desk which fit, so it can say so.
     if (this.preview && it.bbl === this.preview.bbl && this.onPreviewFits) {
-      const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true)).map((f) => f.key);
+      const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true, d?.stack)).map((f) => f.key);
       // ...and whether it can carry a pitched roof: the gable and hip are cut
       // on a four-cornered footprint and anything else is drawn flat.
       // On a form, that is its top tier's outline.
-      const topNow = d?.form ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
+      const topNow = d?.form ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form, stack: d.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
       if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
       this.onPreviewFits(fitsNow);
     }
@@ -8821,13 +9050,13 @@ export class RealCityLayer {
     const sigKey = named && formFits(named, h) ? named.key
       : !ov && !d?.crown && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
         ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
-    if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov)) {
+    if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
       this.dynHeight.set(it.bbl, h);
       return;
     }
     // THE PLAYER'S FORM (citygen/forms.mjs): a setback, a court, a tower on a
     // base — the same tiers the desk measured for the pro forma.
-    const tiers = d?.form && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form }) as { ring: P2[]; base: number; top: number }[] | null : null;
+    const tiers = d?.form && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form, stack: d.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
     if (tiers) {
       tiers.forEach((tr, i) => {
         const last = i === tiers.length - 1;
@@ -9448,6 +9677,36 @@ export class RealCityLayer {
     return touched;
   }
   private cond = new Map<string, number>();
+  /**
+   * Let share of each building's space above the shops (read only). The
+   * walls carry it as a code beside their street-shade height (the `aoh`
+   * attribute: height + 1000 x code), where code is the vacant share in
+   * fifteenths plus 16 x a number of the building's own, so two buildings
+   * equally empty do not clear the same floors. The facade shader empties
+   * that share of the floors (WINDOW_VARIATION).
+   */
+  setOccupancy(o: Map<string, number>) {
+    if (this.defer("setOccupancy", () => this.setOccupancy(o))) return;
+    const tier = (v: number) => Math.round((1 - Math.max(0, Math.min(1, v))) * 15);
+    const touched = RealCityLayer.settle(this.occ, o, (a, b) => tier(a) !== tier(b));
+    this.repaint(touched);
+    if (touched.length) this.map?.triggerRepaint();
+  }
+  private occ = new Map<string, number>();
+  private paintOcc(bbl: string, d: Deed) {
+    const v = this.occ.get(bbl);
+    const code = (v === undefined ? 0 : Math.round((1 - Math.max(0, Math.min(1, v))) * 15)) + 16 * (keyOf(bbl) % 16);
+    for (const r of d.ranges) {
+      if (!r.mesh || !r.buf.startsWith("w:") || !r.count) continue;
+      const at = r.mesh.geometry.getAttribute("aoh") as THREE.BufferAttribute | undefined;
+      if (!at) continue;
+      const arr = at.array as Float32Array;
+      // a mesh whose arrays were let go after upload cannot be rewritten
+      if (arr.length < r.start + r.count || Math.floor(arr[r.start] / 1000) === code) continue;
+      for (let i = r.start; i < r.start + r.count; i++) arr[i] = (arr[i] % 1000) + 1000 * code;
+      at.addUpdateRange(r.start, r.count); at.needsUpdate = true;
+    }
+  }
   /** Let share of each building's shopfronts (read only): a dead frontage is papered over and dark. */
   setRetail(r: Map<string, number>) {
     if (this.defer("setRetail", () => this.setRetail(r))) return;
@@ -9532,18 +9791,24 @@ export class RealCityLayer {
    * shadows and the falling rain and snow. Looks only — nothing here reads the
    * game state, and the city underneath is the same city.
    */
-  setQuality(q0: "low" | "medium" | "high" | "max" | "extreme") {
+  setQuality(q0: "low" | "medium" | "high" | "max" | "extreme" | "ultra") {
     if (this.defer("setQuality", () => this.setQuality(q0))) return;
-    const q = q0 === "max" || q0 === "extreme" ? "high" : q0;
+    const q = q0 === "max" || q0 === "extreme" || q0 === "ultra" ? "high" : q0;
     const wasMax = this.maxQ, wasExtreme = this.extremeQ;
-    this.maxQ = q0 === "max" || q0 === "extreme";
-    this.extremeQ = q0 === "extreme";
+    this.maxQ = q0 === "max" || q0 === "extreme" || q0 === "ultra";
+    this.extremeQ = q0 === "extreme" || q0 === "ultra";
+    this.ultraQ = q0 === "ultra";
+    GLASS_U.gFar.value = this.ultraQ ? 2 : 1;
     if (wasExtreme !== this.extremeQ) this.applyAnisotropy();
     this.quality = q;
     this.setPreferFps(q !== "high");
     this.crowdK = q === "high" ? 1 : q === "medium" ? 0.6 : 0.3;
     this.cullM = this.extremeQ ? 6000 : this.maxQ ? 4200 : q === "high" ? 2600 : q === "medium" ? 1800 : 1100;
     this.sun.castShadow = q !== "low" && !NO_SHADOWS;
+    {
+      const want = this.ultraQ && NEAR_SHADOW_OK && this.sun.castShadow;
+      if (want !== this.near.on) { this.near.on = want; this.placeNear(); }
+    }
     // the finishing pass: all of it on High, the grade alone on Medium, none on Low
     this.post.level = q === "high" ? "full" : q === "medium" ? "grade" : "off";
     this.post.liveAO = this.maxQ;

@@ -20,11 +20,12 @@ interface View { az: number; el: number; dist: number; spin: boolean }
 export default function SchemeViewer({ height = 300 }: { height?: number }) {
   const p = useStore((s) => s.designPreview);
   const month = useStore((s) => s.game?.month ?? 0);
+  const tier = useStore((s) => s.designTier);
   const box = useRef<HTMLDivElement | null>(null);
   const rig = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera;
     sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; skyEnv: THREE.Texture;
-    world: THREE.Group; model: SchemeModel | null; mats: Map<THREE.Material, THREE.Material>;
+    world: THREE.Group; lit: THREE.Group; model: SchemeModel | null; mats: Map<THREE.Material, THREE.Material>;
     view: View; target: THREE.Vector3; dirty: boolean; raf: number;
   } | null>(null);
   const [status, setStatus] = useState<"ok" | "nomap" | "nolot" | "nogl">("ok");
@@ -65,9 +66,10 @@ export default function SchemeViewer({ height = 300 }: { height?: number }) {
     const hemi = new THREE.HemisphereLight(0xdfe8f2, 0x8a8170, 1);
     scene.add(sun, sun.target, hemi);
     const world = new THREE.Group();
-    scene.add(world);
+    const lit = new THREE.Group();
+    scene.add(world, lit);
     const r: NonNullable<typeof rig.current> = {
-      renderer, scene, camera, sun, hemi, skyEnv, world, model: null, mats: new Map(),
+      renderer, scene, camera, sun, hemi, skyEnv, world, lit, model: null, mats: new Map(),
       view: { az: -0.9, el: 0.42, dist: 120, spin: true }, target: new THREE.Vector3(), dirty: true, raf: 0,
     };
     rig.current = r;
@@ -115,7 +117,7 @@ export default function SchemeViewer({ height = 300 }: { height?: number }) {
       el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
       el.removeEventListener("wheel", wheel);
-      clearWorld(r.world);
+      clearWorld(r.world); clearWorld(r.lit);
       for (const m of r.mats.values()) m.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -181,6 +183,16 @@ export default function SchemeViewer({ height = 300 }: { height?: number }) {
     return () => window.clearTimeout(id);
   }, [sig]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the tier picked in the step editor: a lit band round the building at its floors
+  const tierKey = tier && built ? `${tier.f0}:${tier.f1}:${built.h}` : "";
+  useEffect(() => {
+    const r = rig.current;
+    if (!r) return;
+    clearWorld(r.lit);
+    if (tier && r.model) r.lit.add(tierBand(r.model, tier.f0, tier.f1));
+    r.dirty = true;
+  }, [tierKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   const go = (v: Partial<View>) => {
     const r = rig.current; if (!r) return;
     Object.assign(r.view, v); r.dirty = true;
@@ -217,6 +229,71 @@ function itemOf(p: DesignPreview, month: number) {
   };
 }
 
+/** A tier of the building, lit: a glass sleeve a little proud of its walls,
+ *  with bright edges top and bottom, from its first floor to its last. */
+function tierBand(m: SchemeModel, f0: number, f1: number): THREE.Group {
+  const g = new THREE.Group();
+  g.userData.ownsMaterials = true;
+  const z0 = m.height * f0, z1 = m.height * f1;
+  // the building's own walls at this height: its cross-sections a quarter,
+  // half and three quarters up the tier, cut from the triangles themselves (a
+  // box per mesh would give an upper tier the base's width, and a plain block
+  // has no vertex inside the band at all)
+  const pts: [number, number][] = [];
+  const planes = [0.25, 0.5, 0.75].map((t) => z0 + (z1 - z0) * t);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Vector3();
+  const cut = (p: THREE.Vector3, r: THREE.Vector3) => {
+    for (const z of planes) {
+      if ((p.z - z) * (r.z - z) > 0 || p.z === r.z) continue;
+      q.copy(p).lerp(r, (z - p.z) / (r.z - p.z));
+      pts.push([q.x, q.y]);
+    }
+  };
+  m.group.updateMatrixWorld(true);
+  m.group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || (mesh as unknown as THREE.InstancedMesh).isInstancedMesh) return;
+    const pos = mesh.geometry.getAttribute("position"), idx = mesh.geometry.getIndex();
+    if (!pos) return;
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const [i0, i1, i2] = idx ? [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)] : [i, i + 1, i + 2];
+      a.fromBufferAttribute(pos, i0).applyMatrix4(mesh.matrixWorld);
+      b.fromBufferAttribute(pos, i1).applyMatrix4(mesh.matrixWorld);
+      c.fromBufferAttribute(pos, i2).applyMatrix4(mesh.matrixWorld);
+      cut(a, b); cut(b, c); cut(c, a);
+    }
+  });
+  if (pts.length < 3) return g;
+  // the tightest box round the cut, turned to the building's own walls
+  let best = { area: Infinity, ang: 0, x0: 0, x1: 0, y0: 0, y1: 0 };
+  for (let k = 0; k < 90; k += 2) {
+    const ang = (k * Math.PI) / 180, c = Math.cos(ang), s = Math.sin(ang);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) {
+      const u = x * c + y * s, w = -x * s + y * c;
+      if (u < x0) x0 = u; if (u > x1) x1 = u; if (w < y0) y0 = w; if (w > y1) y1 = w;
+    }
+    const area = (x1 - x0) * (y1 - y0);
+    if (area < best.area) best = { area, ang, x0, x1, y0, y1 };
+  }
+  const pad = 0.8, w = best.x1 - best.x0 + pad * 2, d = best.y1 - best.y0 + pad * 2, h = Math.max(0.5, z1 - z0);
+  const mu = (best.x0 + best.x1) / 2, mw = (best.y0 + best.y1) / 2;
+  const cx = mu * Math.cos(best.ang) - mw * Math.sin(best.ang), cy = mu * Math.sin(best.ang) + mw * Math.cos(best.ang);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(w, d, h),
+    new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.16, depthWrite: false }));
+  glass.position.set(cx, cy, z0 + h / 2);
+  glass.rotation.z = best.ang;
+  glass.renderOrder = 10;
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(glass.geometry),
+    new THREE.LineBasicMaterial({ color: 0xff9a1f, transparent: true, opacity: 0.95, depthTest: false }));
+  edges.position.copy(glass.position);
+  edges.rotation.z = best.ang;
+  edges.renderOrder = 11;
+  g.add(glass, edges);
+  return g;
+}
+
 /** The lot in paving on a field of asphalt, and the neighbours as white massing, as an architect's model shows a site. */
 function ground(m: SchemeModel): THREE.Group {
   const g = new THREE.Group();
@@ -248,7 +325,7 @@ export function clearWorld(world: THREE.Group) {
     const own = c.userData.ownsMaterials === true;
     c.traverse((o) => {
       const mesh = o as THREE.Mesh & { isInstancedMesh?: boolean };
-      if (!mesh.isMesh) return;
+      if (!mesh.isMesh && !(o as THREE.LineSegments).isLineSegments) return;
       if (mesh.isInstancedMesh) (mesh as unknown as THREE.InstancedMesh).dispose();
       else mesh.geometry.dispose();
       if (own) (mesh.material as THREE.Material).dispose();

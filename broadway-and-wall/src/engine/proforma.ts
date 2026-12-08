@@ -1155,7 +1155,10 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // (never above 1: a podium that fills the lot past the scheme's coverage
   // is not floor area the coverage limit lets it have)
   // (a product's form is its site plan: no form, no facade multiplier)
-  const formKept = custom?.form && !site ? clampP(custom.form.retained, 0.3, 1) : 1;
+  // The low bound is a guard against a bad number, not a floor on the form:
+  // a steep pyramid of the player's own steps keeps a fifth of the block or
+  // less, and a 0.3 rail there priced floors the drawing does not have.
+  const formKept = custom?.form && !site ? clampP(custom.form.retained, 0.05, 1) : 1;
   const formSkin = custom?.form && !site ? clampP(custom.form.skin, 0.8, 3) : 1;
   const plate = rec.lotArea * cov * formKept;
   // GROSS is what we store and what zoning/cost read. Rentable is what you

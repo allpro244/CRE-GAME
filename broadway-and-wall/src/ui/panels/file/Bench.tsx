@@ -29,7 +29,7 @@ import {
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr } from "@/engine/absorption";
 import {
-  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, planIsLive, autoLeaseRule, walt,
+  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt,
 } from "@/engine/leasing";
 import { PROGRAMS, programCost, demolitionCost } from "@/engine/dev";
 import { spendable } from "@/engine/credit";
@@ -343,33 +343,22 @@ function SpecLever({ f, game }: P) {
   );
 }
 
-function FloorsLever({ f, game }: P) {
-  const { h, bbl } = f;
-  const canHold = planIsLive(game);
-  const held = game.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks ?? [];
+function FloorsLever({ f }: P) {
+  const { h } = f;
   const blocks = f.vac.flatMap((v) => v.blocks).sort((a, b) => a.floorLo - b.floorLo || a.floorHi - b.floorHi);
   const dark = h.darkMs ?? 0;
-  const toggle = (lo: number, hi: number) => {
-    const already = held.some((x) => x.floorLo === lo && x.floorHi === hi);
-    const holdBlocks = already ? held.filter((x) => !(x.floorLo === lo && x.floorHi === hi)) : [...held, { floorLo: lo, floorHi: hi }];
-    useStore.getState().setPlanRow({ bbl }, { holdBlocks });
-  };
   return (
     <>
       <div className="pf-rows">
         {blocks.map((b) => {
-          const pinned = held.some((x) => b.floorLo <= x.floorHi && b.floorHi >= x.floorLo && (x.untilM == null || game.month < x.untilM));
-          const exact = held.some((x) => x.floorLo === b.floorLo && x.floorHi === b.floorHi);
           return (
             <div className="pf-row" key={b.id} data-k={`v:${b.use}`}>
               <span className="pf-row-k">{b.floorLo === b.floorHi ? `Floor ${b.floorLo}` : `Floors ${b.floorLo}–${b.floorHi}`}</span>
-              <span className="pf-row-v">{sf(Math.round(b.sf))} · {b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "remnant" : "part floor"}{dark ? ` · ${dark} mo dark` : ""}{pinned ? " · held" : ""}</span>
-              {canHold && <button type="button" className="btn btn-sm" title="Keep these floors whole for a block user" onClick={() => toggle(b.floorLo, b.floorHi)}>{exact ? "Release" : "Hold"}</button>}
+              <span className="pf-row-v">{sf(Math.round(b.sf))} · {b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "remnant" : "part floor"}{dark ? ` · ${dark} mo dark` : ""}</span>
             </div>
           );
         })}
       </div>
-      <div className="pf-lever-text pf-dim">{canHold ? "A held block is kept whole for one large tenant." : "Holding a block whole for one large tenant opens with the leasing plan."}</div>
     </>
   );
 }
@@ -665,10 +654,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     }
     const blocks = commercial ? f.vac.flatMap((v) => v.blocks) : [];
     if (blocks.length) {
-      const held = game.leasingPlan?.sheet.byBbl?.[bbl]?.holdBlocks ?? [];
-      rows.push(L("floors", "Empty floors", `${blocks.length} block${blocks.length === 1 ? "" : "s"} · ${sf(Math.round(blocks.reduce((a, b) => a + b.sf, 0)))}`, <FloorsLever {...p} />, {
-        sub: held.length ? `${held.length} held for a block user` : undefined,
-      }));
+      rows.push(L("floors", "Empty floors", `${blocks.length} block${blocks.length === 1 ? "" : "s"} · ${sf(Math.round(blocks.reduce((a, b) => a + b.sf, 0)))}`, <FloorsLever {...p} />));
     }
     if (!renovating) {
       const occ = physicalOcc(rec, h);

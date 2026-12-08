@@ -5,24 +5,20 @@ import { BizLink } from "@/ui/BizSheet";
 import type { ParcelRecord } from "@/data/types";
 import { assignTenantFloors, blocksOf, stacksOf } from "@/engine/plates";
 import { sf } from "@/ui/format";
-import { useStore } from "@/state/store";
 
 export function StackingList({
-  rec, holding, game, canHold, vacantOnly,
+  rec, holding, vacantOnly,
 }: {
   /** Only the empty floors: the rent roll below carries each tenant's floors. */
   vacantOnly?: boolean;
   rec: ParcelRecord;
   holding: Holding;
   game: GameState;
-  /** Vacant floor ranges can be pinned as a contiguity hold. */
-  canHold?: boolean;
 }) {
   assignTenantFloors(rec, holding.tenants);
   const stacks = stacksOf(rec);
   const blocks = holding.blocks ?? blocksOf(rec, holding);
   if (!stacks.length) return null;
-  const held = game.leasingPlan?.sheet.byBbl?.[holding.bbl]?.holdBlocks ?? [];
   const rows: {
     key: string;
     floors: string;
@@ -48,12 +44,10 @@ export function StackingList({
   }
   for (const b of blocks) {
     const dark = holding.darkMs ?? 0;
-    const pinned = held.some((h) => b.floorLo <= h.floorHi && b.floorHi >= h.floorLo
-      && (h.untilM == null || game.month < h.untilM));
     rows.push({
       key: `v:${b.id}`,
       floors: b.floorLo === b.floorHi ? `Fl ${b.floorLo}` : `Fl ${b.floorLo}–${b.floorHi}`,
-      who: pinned ? `Vacant · ${b.kind} · HELD` : `Vacant · ${b.kind}`,
+      who: `Vacant · ${b.kind}`,
       meta: `${sf(b.sf)}${dark ? ` · ${dark} mo dark` : ""}`,
       vacant: true,
       floorLo: b.floorLo,
@@ -69,7 +63,6 @@ export function StackingList({
         <thead>
           <tr>
             <th>Floors</th><th>Occupant</th><th className="num">Space</th>
-            {canHold && <th />}
           </tr>
         </thead>
         <tbody>
@@ -78,31 +71,10 @@ export function StackingList({
               <td className="mono">{r.floors}</td>
               <td>{r.t ? <BizLink t={r.t} /> : r.who}</td>
               <td className="num">{r.meta}</td>
-              {canHold && (
-                <td>
-                  {r.vacant && (
-                    <button
-                      className="btn btn-mini"
-                      title="Keep these floors whole for a block user"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const existing = game.leasingPlan?.sheet.byBbl?.[holding.bbl]?.holdBlocks ?? [];
-                        const already = existing.some((h) => h.floorLo === r.floorLo && h.floorHi === r.floorHi);
-                        const holdBlocks = already
-                          ? existing.filter((h) => !(h.floorLo === r.floorLo && h.floorHi === r.floorHi))
-                          : [...existing, { floorLo: r.floorLo, floorHi: r.floorHi }];
-                        useStore.getState().setPlanRow({ bbl: holding.bbl }, { holdBlocks });
-                      }}
-                    >
-                      {held.some((h) => h.floorLo === r.floorLo && h.floorHi === r.floorHi) ? "Release" : "Hold"}
-                    </button>
-                  )}
-                </td>
-              )}
             </tr>
           ))}
           {!rows.length && (
-            <tr><td colSpan={canHold ? 4 : 3} className="dim">No commercial plates on this deed.</td></tr>
+            <tr><td colSpan={3} className="dim">No commercial plates on this deed.</td></tr>
           )}
         </tbody>
       </table>

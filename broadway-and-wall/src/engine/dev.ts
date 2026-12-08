@@ -11,7 +11,7 @@ import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, UseMix } from "./types";
 import { hash01 } from "./hash";
 import { creditOfSize } from "./tenantMarket";
-import { BUILT_CLASSES, cloneState, raiseAlert, coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual } from "./types";
+import { BUILT_CLASSES, cloneState, raiseAlert, coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual, autoLeaseOnClose } from "./types";
 import { abatementAtStart } from "./citygov";
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
 import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12, BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M } from "./market";
@@ -3531,9 +3531,9 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
     ...(heldReserve > 0 ? { leaseUpRoom: heldReserve } : {}),
   };
   bumpLenderRel(s, d.lender ?? CONSTRUCTION_LENDER, 2);   // a job delivered is the best line in the file
-  // A NEW BUILDING OPENS ON AUTO-LEASE, at its rent posture with no fit-out
-  // cap — the leasing guidelines every lease-up runs on — unless you took it
-  // off. Major leases still come to you (leasing.ts isMajorLease).
+  // A NEW BUILDING JOINS AUTO-LEASE BY THE FIRM'S DEFAULT for new deeds, the
+  // same rule a purchase closes on (types.ts autoLeaseOnClose), unless you
+  // already set it. Major leases still come to you (leasing.ts isMajorLease).
   // A NEW BUILDING LETS. "Stop letting" (leasingHold) is how the old one was
   // emptied for this — buying out the leases sets it — and nothing cleared
   // it through the demolition and the build, so the delivery opened with
@@ -3541,7 +3541,7 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
   delete h.leasingHold;
   if (h.autoLease === undefined && !h.groundLeased) {
     const built = resolveRec(parcels, s, d.bbl);
-    if (built && leasableUses(built).length) h.autoLease = true;
+    if (built && leasableUses(built).length && autoLeaseOnClose(s)) h.autoLease = true;
   }
   delete s.developments[d.bbl];
   // THE C OF O BRINGS AN AS-COMPLETE APPRAISAL (value.ts restrikeAppraisal):

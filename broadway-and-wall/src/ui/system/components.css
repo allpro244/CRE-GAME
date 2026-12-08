@@ -321,13 +321,7 @@
   border-radius: var(--radius-md);
   color: var(--text);
 }
-.app .agent-bar {
-  background: var(--teal-soft);
-  border: 1px solid color-mix(in srgb, var(--teal) 30%, transparent);
-  border-radius: var(--radius-md);
-}
-.app .agent-title, .app .starter-addr { font-family: var(--font-display); font-weight: 600; }
-.app .agent-sub { color: var(--text-2); }
+.app .starter-addr { font-family: var(--font-display); font-weight: 600; }
 .app .starter-row { border-bottom-color: var(--accent-line); color: var(--text); }
 .app .starter-row:hover { background: color-mix(in srgb, var(--accent-bright) 10%, transparent); }
 

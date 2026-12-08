@@ -1,9 +1,8 @@
 // IndexedDB saves: named snapshots plus one debounced `auto` crash-protection
 // slot. A save is just GameState — parcels/adjacency are deterministic city data.
 import { migrateFirmMinds, legacySource } from "./mindMigrate";
-import type { Credit, GameState, PlanRow } from "./types";
+import type { GameState } from "./types";
 import { moveFundCash, START_YEAR } from "./types";
-import { ensureLeasingPlan, starterPlan } from "./leasing";
 import { describeSetup } from "./setup";
 import { shortIndexOf, ensureStreams } from "./market";
 import { ensureHolderLives } from "./holderLife";
@@ -221,51 +220,6 @@ const GROUND_MOVED_AT: Record<string, number> = {
 const KNOWN_ISLANDS = new Set([PROCEDURAL_ISLAND, "manhattan", "region"]);
 
 /**
- * Phase 5 of the leasing overhaul. Old saves stored four mandate dials on
- * GameState (`agentFloor`, `agentPassBelow`, `agentMinCredit`,
- * `agentMaxTiMonths`, `agentMaxSigningMonths`). Those fields are gone.
- * If a desk is live and no plan is posted, seed a starter sheet from the
- * leftover numbers (quote = the old sign line; package from the TI-months
- * cap), then drop the fields so they cannot come back.
- */
-/**
- * THE SEVEN-SLIDER SHEET BECOMES TWO DIALS. Rows written before the sheet was
- * rewritten (PLAYTHROUGH_2026-10-06.md) carried quotePct / floorPct / holdM /
- * stepPct / minNePct / maxTiPsf / maxFreeM / term band / minCredit. The least
- * the old row would sign — minNePct, else floorPct — is the target; its hold
- * is the patience; a credit floor survives as the guardrail. The package caps
- * and the term band are dropped on purpose: they were filters, and the desk
- * now restructures rather than refuses.
- */
-function migratePlanRows(state: GameState): void {
-  const plan = state.leasingPlan as (LeasingPlanAny | undefined);
-  if (!plan?.sheet) return;
-  const fix = (r: Record<string, unknown> | undefined): PlanRow | undefined => {
-    if (!r) return undefined;
-    if (typeof r.targetNePct === "number") return r as unknown as PlanRow;
-    const num = (k: string) => (typeof r[k] === "number" && Number.isFinite(r[k] as number) ? r[k] as number : undefined);
-    const row: PlanRow = {
-      targetNePct: num("minNePct") ?? num("floorPct") ?? num("quotePct") ?? STARTER_ROW_FALLBACK.targetNePct,
-      patienceM: Math.max(0, num("holdM") ?? STARTER_ROW_FALLBACK.patienceM),
-    };
-    const mc = num("minCredit");
-    if (mc === 1 || mc === 2) row.minCredit = mc as Credit;
-    if (r.bandAdj) row.bandAdj = r.bandAdj as PlanRow["bandAdj"];
-    if (r.holdBlocks) row.holdBlocks = r.holdBlocks as PlanRow["holdBlocks"];
-    return row;
-  };
-  for (const k of Object.keys(plan.sheet)) {
-    if (k === "byBbl") continue;
-    plan.sheet[k] = fix(plan.sheet[k] as Record<string, unknown>);
-  }
-  if (plan.sheet.byBbl) {
-    for (const b of Object.keys(plan.sheet.byBbl)) plan.sheet.byBbl[b] = fix(plan.sheet.byBbl[b] as Record<string, unknown>)!;
-  }
-}
-type LeasingPlanAny = { sheet: Record<string, unknown> & { byBbl?: Record<string, unknown> } };
-const STARTER_ROW_FALLBACK = { targetNePct: 0.92, patienceM: 12 };
-
-/**
  * FLOATING PAPER MOVES TO THE SHORT INDEX (Oct 2026). A loan written before
  * the short index existed reset on the loan index. The contract is what it
  * was: re-base its spread and its cap strike by today's gap between the two
@@ -285,34 +239,35 @@ function migrateFloatingBench(state: GameState): void {
   if (e.shortIndex === undefined) e.shortIndex = shortIndexOf(e);
 }
 
-function migrateLegacyMandateDials(state: GameState): void {
-  const raw = state as GameState & {
-    agentFloor?: number;
-    agentPassBelow?: number;
-    agentMinCredit?: Credit;
-    agentMaxTiMonths?: number;
-    agentMaxSigningMonths?: number;
-  };
-  if ((state.agent || state.renewalMgmt) && !state.leasingPlan) {
-    const floor = raw.agentFloor === undefined || !Number.isFinite(raw.agentFloor)
-      ? 0.90
-      : Math.min(1.00, Math.max(0.70, raw.agentFloor));
-    const tiMonths = raw.agentMaxTiMonths === undefined || !Number.isFinite(raw.agentMaxTiMonths)
-      ? 9
-      : Math.min(18, Math.max(0, raw.agentMaxTiMonths));
-    const credit: Credit = raw.agentMinCredit === 1 || raw.agentMinCredit === 2 ? raw.agentMinCredit : 0;
-    // The old dial's floor was the promise "never sign under this". It is the
-    // target now; the old desk stepped down from the first dark month, which
-    // is patience zero.
-    const row: PlanRow = { targetNePct: floor, patienceM: 0, ...(credit ? { minCredit: credit } : {}) };
-    void tiMonths;
-    state.leasingPlan = starterPlan(row);
+/**
+ * ONE PAIR OF HANDS ON A LETTER (2026-12-08; owner: "I wanted what exists to
+ * be completely removed and you can add a newer simpler system"). The firm
+ * leasing agent, renewal management, the team's leasing plan and its tray,
+ * the standing rent-relief rule and the signing-authority limits are gone:
+ * a letter is answered by the building's auto-lease or by the owner. An old
+ * save's fields for them are dropped here. None of them held money: the
+ * agent and the managers were paid only inside a signing (commissions already
+ * booked, or owed in `leasingPayables`, which stay and are paid as before),
+ * so nothing keeps charging and nothing owed is lost. A letter a desk had
+ * referred stays `referred` and so still needs the owner; every other open
+ * letter now needs the owner too unless its building is on auto-lease
+ * (leasing.ts loiNeedsPrincipal). Field strip on every load; SAVE_VERSION
+ * does not move, the same as migrateFirmsOnly.
+ */
+function migrateOneSigner(state: GameState): void {
+  const legacy = state as GameState & Record<string, unknown>;
+  for (const k of [
+    "agent", "renewalMgmt", "leasingPlan", "deskMaxSf", "signOwnAll",
+    "deskDigest", "deskDigestPrev", "deskMonth", "principalSigned",
+    // the mandate dials before the leasing plan (its own migration is gone with it)
+    "agentFloor", "agentPassBelow", "agentMinCredit", "agentMaxTiMonths", "agentMaxSigningMonths",
+  ]) delete legacy[k];
+  for (const h of Object.values(state.holdings ?? {})) {
+    delete (h as unknown as Record<string, unknown>).principalSigns;
   }
-  delete raw.agentFloor;
-  delete raw.agentPassBelow;
-  delete raw.agentMinCredit;
-  delete raw.agentMaxTiMonths;
-  delete raw.agentMaxSigningMonths;
+  for (const l of state.lois ?? []) {
+    delete (l as unknown as Record<string, unknown>).docketReason;
+  }
 }
 
 /**
@@ -454,9 +409,7 @@ export function migrateSaveState(state: GameState): GameState {
   // and Holding.blocks are optional. Old saves stamp lazily on first
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by
   // index, no RNG. Do not bump SAVE_VERSION for this.
-  // Phase 5: leftover mandate dials seed a starter sheet once, then drop.
-  migrateLegacyMandateDials(state);
-  migratePlanRows(state);
+  migrateOneSigner(state);
   migrateFloatingBench(state);
   // the sales tape (comps.ts salesYear) starts the month a save from before it loads
   if (!state.salesTape && state.salesTapeFrom === undefined && state.month > 0) state.salesTapeFrom = state.month;
@@ -466,9 +419,6 @@ export function migrateSaveState(state: GameState): GameState {
   migrateFundPay(state);
   migrateFundDeployment(state);   // before the overdraft move, which reads `flows` as the save left it
   migrateVehicleOverdraft(state);
-  if ((state.agent || state.renewalMgmt) && !state.leasingPlan) {
-    ensureLeasingPlan(state);
-  }
   // Older campaigns bump forward once shape migrations have run — EXCEPT
   // across a break the migration cannot repair. This is the "future hard
   // break" the note above anticipated: no rearrangement of the save's fields

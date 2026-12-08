@@ -379,9 +379,8 @@ export interface LOI {
    */
   tourId?: number;
   /**
-   * THE DESK SENT THIS BACK. Agent / renewal management left it on your desk
-   * because it missed the auto-sign mandate but cleared the pass line. The
-   * interrupt modal shows these even while the agent holds the book.
+   * AUTO-LEASE SENT THIS UP: a major lease (leasing.ts isMajorLease) on a
+   * building on auto-lease, left for the owner to answer.
    */
   referred?: boolean;
   /** Vacant block this letter is written on. Absent on old letters. */
@@ -401,12 +400,6 @@ export interface LOI {
   openTermM?: number;
   /** The term the landlord last asked for, for the final-conversation grid. */
   askedTermM?: number;
-  /**
-   * Why the plan desk left this letter for the principal (Phase 3).
-   * Phase 4 renders these on the docket. Absent on letters the desk signed,
-   * declined, or never saw.
-   */
-  docketReason?: string;
 }
 
 /**
@@ -790,11 +783,9 @@ export interface Holding {
   /**
    * AUTO-LEASE: every letter at this building — new tenants, renewals,
    * expansions, and tenants' relief or give-back requests — is answered for
-   * you by the stance above and the firm's concession limit, and none of it reaches
-   * your desk. Fill signs what comes; Market signs near your ask and counters
-   * the rest to it; Push holds out over your ask. Same terms, same commission
-   * and the same tenant reactions as clicking the buttons yourself (see
-   * autoLeaseDesk).
+   * you by one rule (leasing.ts autoAccept) inside the concession caps, and
+   * only a major lease reaches your desk. Same terms, same commission and the
+   * same tenant reactions as clicking the buttons yourself (see autoLeaseDesk).
    */
   autoLease?: boolean;
   /**
@@ -836,13 +827,6 @@ export interface Holding {
   askVac?: Partial<Record<"office" | "retail" | "industrial", number>>;
   /** Feet of each kind on offer last month, for the age bookkeeping. */
   askVsf?: Partial<Record<"office" | "retail" | "industrial", number>>;
-  /**
-   * "I SIGN HERE." Letters on this building come to the principal whoever
-   * holds the pen on the rest of the book — the trophy tower, the building
-   * in lease-up. The firm-wide pen is all or nothing; this is how a
-   * principal keeps the leases that matter and hands over the forty shops.
-   */
-  principalSigns?: boolean;
   /**
    * STOP LETTING IT.
    *
@@ -4055,65 +4039,6 @@ export interface Beat {
 /** Who is on the other side of the table, and therefore what they want. */
 export type SellerKind = "estate" | "institution" | "partnership" | "developer" | "local" | "lender";
 
-/**
- * POSTED LEASING PLAN — LEASING_OVERHAUL_PLAN.md Phase 3.
- *
- * One sheet the desk and the principal clear against. `quotePct` is an ask
- * versus model market and is NOT capped at par; the cost of a high sheet is
- * time-on-market, priced by the same indifference model as a counter.
- */
-/**
- * ONE ROW OF THE LEASING SHEET — two dials and some optional guardrails.
- *
- * The sheet used to be seven sliders per asset type (ask, floor, TI cap,
- * free-rent cap, hold, step, lowest ask) plus a term band and a credit
- * floor, and most of them were FILTERS: a tenant who wanted $60 of fit-out
- * against a $40 cap was docketed or chopped, a five-year term against a
- * three-to-fifteen band came back to the principal, whatever it was worth.
- * The owner's read: "it feels like you're cutting out potential prospects".
- * It was. The tenant decides on net effective (`tenantCounterOutcome`), not
- * on the shape of the package, so a mandate written in package caps turned
- * away deals the market would have done.
- *
- * A mandate in life is written in economics: the least you will take, and
- * how long you will wait for it. The desk restructures any letter to get
- * there — more fit-out is paid for in rent, not refused (`planCounterTerms`).
- * Nobody is turned away for the shape of their ask, only for price.
- */
-export interface PlanRow {
-  /**
-   * THE ONE NUMBER: the least net effective the desk signs, as a share of
-   * the letter's market (face after free rent, less the allowance amortised
-   * over the term, plus what the bump is worth — `loiMandateScore`). The
-   * desk asks what the street is signing or this, whichever is higher.
-   */
-  targetNePct: number;
-  /**
-   * Months a space may sit dark (`Holding.darkMs`) at the target before the
-   * desk meets the market — asks and signs at what the street is signing
-   * this month (`marketClearingPct`, the effective/face index), if that is
-   * under the target. Zero meets the market as soon as space is dark.
-   */
-  patienceM: number;
-  /**
-   * GUARDRAILS, off when absent or zero. Treasury, not pricing: the most
-   * cash one signing may take (fit-out + commission + demising) — over it,
-   * the desk converts allowance into rent ("they build it") rather than
-   * refusing the tenant.
-   */
-  maxCashPerDeal?: number;
-  /** Decline covenants weaker than this… */
-  minCredit?: Credit;
-  /** …only on deals at least this big (0 or absent: every size). */
-  minCreditSf?: number;
-  /** Extra on the target by block shape. The market already prices shape via
-   *  `blockShapeMult`; this is the player's further hold. */
-  bandAdj?: { fullFloor?: number; remnant?: number };
-  /** Floors kept whole for a block user. A letter that breaks one dockets. */
-  holdBlocks?: { floorLo: number; floorHi: number; untilM?: number }[];
-}
-
-
 /** One letter auto-lease settled. See GameState.autoLeaseLog. */
 export interface AutoLeaseEntry {
   m: number;
@@ -4126,68 +4051,6 @@ export interface AutoLeaseEntry {
   /** Signed: the rule's accept line that month, over the same ask (leasing.ts autoAccept). */
   floor?: number;
   sf?: number;
-}
-
-/** Last-closed or in-progress quarter of desk activity. See GameState.deskDigest. */
-export interface DeskDigest {
-  startM: number;
-  signed: number;
-  signedNeSum: number;
-  walked: number;
-  declined: number;
-  referred: number;
-  vacMonths: number;
-  capitalOut: number;
-  sheetQuoteSum: number;
-  sheetQuoteN: number;
-}
-
-export interface LeasingPlan {
-  /** Class rows; `byBbl` wins when present. */
-  sheet: Partial<Record<BuiltClass, PlanRow>> & { byBbl?: Record<string, PlanRow> };
-  /** Total lease value ($) the desk may sign without the principal. */
-  authority: number;
-  /**
-   * HOW MUCH OF THE REVOLVER THE DESK MAY DRAW to fund a signing, $. Absent
-   * or zero: cash only, the treasury control `agentCanFund` describes. A
-   * desk does not get to lever the firm on its own say-so — but a principal
-   * can write that authority into the mandate once, and then a good lease is
-   * not referred back for want of a $16K cheque while the line sits undrawn.
-   * Measured: 35% of all referrals in the $1M fifty-year playthrough.
-   */
-  lineForFitOut?: number;
-  /**
-   * WHEN TWO TENANTS WANT THE SAME SPACE. "best" (default): the desk signs
-   * whichever nets more over the sheet, and refers only a genuine dead heat
-   * — within two points and on different covenants, which is judgement, not
-   * arithmetic. "mine": every competing tour comes to the principal.
-   * Measured: 46% of all referrals were competing tours.
-   */
-  tourRule?: "best" | "mine";
-  /**
-   * WHERE THE STARTING SHEET CAME FROM, for the one-line note on the
-   * Leasing page: the principal's own signings, or the default brief.
-   */
-  seededFrom?: { m: number; deals: number } | "default";
-  /**
-   * A STANDING ANSWER TO RENT-RELIEF LETTERS. In the fifty-year playthrough
-   * the same rule answered 122 of them by hand: grant when the tenant's own
-   * market is soft (re-letting would cost more than the cut), decline when it
-   * is tight. An asset manager writes that down once. Applies to relief
-   * letters only — a surrender (giveback) is a programming decision and stays
-   * with the principal, as does anything the rule does not cover when
-   * `otherwise` is "mine".
-   */
-  reliefRule?: {
-    /** Grant when city vacancy for the tenant's use is at or over this share. */
-    grantIfVacOver: number;
-    /** …and the tenant's covenant is at least this. */
-    minCredit: Credit;
-    /** …and the cut is no deeper than this share of the rent they pay. */
-    maxCutPct: number;
-    /** What the rule does with a letter it will not grant. */
-    otherwise: "decline" | "mine";
-  };
 }
 
 /**
@@ -4272,13 +4135,6 @@ export interface SynRecord {
 }
 
 export interface GameState {
-  /**
-   * The principal's own recent signings — month, use, net effective as a
-   * share of market. Read once, when a desk first takes the pen, to write the
-   * desk's sheet from what the principal has actually been signing
-   * (`seedPlanFromRecord`). Two years, at most sixty rows.
-   */
-  principalSigned?: { m: number; use: BuiltClass; ne: number }[];
   /** Which desk the firm banks with. See bankOf in lenders.ts. */
   bankId?: string;
   /**
@@ -5217,26 +5073,6 @@ export interface GameState {
   depositInterestYr?: number;
   /** Promote received from the live fund this calendar year — taxed in January with the sponsor's income (fund.ts applyDistribute). */
   promoteIncomeYr?: number;
-  // Leasing agent on retainer: signs every LOI for you at a 6% commission
-  // instead of the 4%/2% you'd pay doing it yourself.
-  agent: boolean;
-  /**
-   * WHAT THE DESK DID THIS MONTH while you were quiet.
-   *
-   * When the firm agent, your team, or renewal management holds the pen,
-   * letters stop interrupting you — only referrals do. A listing exclusive
-   * does not hold the pen. Without a scorecard a quiet month looks identical
-   * to a desk that is turning everyone away. Counts roll with `m`; readers
-   * treat a stale month as empty.
-   */
-  deskMonth?: {
-    m: number;
-    signed: number;
-    passed: number;
-    referred: number;
-    walked: number;
-    countered: number;
-  };
   /**
    * THE FIRM'S AUTO-LEASE CONCESSION CAPS (leasing.ts AutoCaps): at most
    * `free` months of free rent and `ti` months of rent in fit-out, each per
@@ -5248,7 +5084,7 @@ export interface GameState {
    * NEW BUILDINGS JOIN AUTO-LEASE: a building you buy (off the tape, off
    * market, at auction or by taking a note's collateral) closes on auto-lease.
    * Absent reads from the book: on when any building you own is on auto
-   * (`autoLeaseOnClose`). Built buildings already open on auto at delivery.
+   * (`autoLeaseOnClose`). A building you build follows the same rule at delivery.
    */
   autoLeaseNew?: boolean;
   /** NO UNSOLICITED OFFERS: rivals do not ring to buy your buildings (Deals page). */
@@ -5267,59 +5103,6 @@ export interface GameState {
    * Leasing page. One row per letter it settled; trimmed as it is written.
    */
   autoLeaseLog?: AutoLeaseEntry[];
-  /**
-   * QUARTERLY DESK DIGEST — Phase 4. Accumulates while a plan is live;
-   * rolled into `deskDigestPrev` every three months so Leasing can show
-   * the last closed quarter. Absent on older saves.
-   */
-  deskDigest?: DeskDigest;
-  deskDigestPrev?: DeskDigest;
-  /**
-   * PROPERTY MANAGEMENT HAS THE RENEWALS, at the 2% the roll already pays.
-   *
-   * Narrower than `agent` above and deliberately so. The agent takes the whole
-   * book at 6% and signs everything, including the new leases — which is the
-   * interesting half, where you trade term for allowance and decide whether a
-   * covenant is worth a discount. This hands over only the RENEWALS: the sitting
-   * tenant, the paper that rolls whether you are paying attention or not.
-   *
-   * The 2% is not a new number. `leaseCosts` has always priced a renewal at 2%
-   * against a new lease's 4%, because a renewal is genuinely less work — no
-   * fit-out to negotiate, no tour, no covenant to underwrite. Engaging the desk
-   * does not change the commission; it changes who does the signing.
-   *
-   * The trade is a real one: a manager signs AT the market and never above it,
-   * so an owner who works their own renewals still beats one who does not — they
-   * just have to be there when the letter arrives.
-   */
-  renewalMgmt?: boolean;
-  /**
-   * THE POSTED LEASING PLAN — see LEASING_OVERHAUL_PLAN.md Phase 3.
-   *
-   * Asking sheet + hold-out + dollar authority. When this is present and a
-   * desk holds the pen, `clearAgainstPlan` is the one clearing engine for
-   * desk and (via the same tenant reaction) the principal. A save that loads
-   * with `agent` / `renewalMgmt` and no plan gets a starter
-   * sheet (`quotePct` 0.90, the old default sign line).
-   */
-  leasingPlan?: LeasingPlan;
-  /**
-   * SIGNING AUTHORITY, IN SQUARE FEET. A leasing manager's mandate in life is
-   * bounded by the size of the deal, not only by its price: under the limit
-   * the desk signs, over it the letter goes to the principal whatever the
-   * sheet says. Applies to EVERY delegation — the firm agent, a building's
-   * covering exclusive, renewal management — because it is an authority limit
-   * on the firm, not a setting on one channel. Undefined = no size limit,
-   * which is how every save before it behaved.
-   */
-  deskMaxSf?: number;
-  /**
-   * NOBODY SIGNS BUT YOU. One switch that overrides every delegation, for a
-   * principal who wants the whole rent roll in their own hand. The desks still
-   * tour space and still charge their fee for the ones they bring in; what
-   * they lose is the pen.
-   */
-  signOwnAll?: boolean;
   /** The player told the brokers to stop ringing. Nothing else changes. */
   brokersOff?: boolean;
   /**

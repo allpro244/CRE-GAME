@@ -72,7 +72,7 @@ for (const rec of lots) {
       if (d.floors !== f) bad("the desk keeps the height asked for", at + ": desk says " + d.floors);
       if (d.plan && d.plan.floors !== d.floors) bad("the plan builds the floors that are drawn", at + ": the engine prices " + d.plan.floors);
       if (d.plan && Math.abs(d.plan.coverage - d.cov) > 1e-9) bad("the plan stands on the footprint that is drawn", at + ": the engine prices " + d.plan.coverage);
-      const html = renderToString(<StudioCtx.Provider value={{ d, set: () => {}, tryOut: () => {}, trying: false }}><BuildStage game={g} parcels={parcels} bbl={rec.bbl} /></StudioCtx.Provider>);
+      const html = renderToString(<StudioCtx.Provider value={{ d, set: () => {}, tryOut: () => {}, trying: false, fresh: false }}><BuildStage game={g} parcels={parcels} bbl={rec.bbl} /></StudioCtx.Provider>);
       const svg = html.match(/<svg[\s\S]*?<\/svg>/)?.[0] ?? "";
       const floors: Box[] = [...svg.matchAll(/<rect[^>]*class="pf-st-floor"[^>]*>/g)].map((m) => ({ x: num(m[0], "x"), y: num(m[0], "y"), w: num(m[0], "width"), h: num(m[0], "height"), what: "floor" }));
       if (floors.length !== f) { bad("the section draws every storey", at + ": " + floors.length + " drawn"); continue; }

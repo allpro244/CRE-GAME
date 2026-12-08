@@ -158,7 +158,7 @@ export type LeverKey =
   | "service" | "tax" | "plan" | "works" | "gut"
   | "loan" | "paydown" | "refi" | "cap" | "second"
   | "stake" | "land"
-  | "use" | "tier" | "look" | "partners" | "proforma"
+  | "use" | "tier" | "study" | "look" | "partners" | "proforma"
   | "assemble" | "variance" | "ground" | "hood";
 
 export interface FileRead {

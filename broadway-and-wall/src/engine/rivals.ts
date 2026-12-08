@@ -7840,6 +7840,8 @@ export function fundCheque(s: GameState, parcels: ParcelTable, r: Rival, need: n
  */
 export function rivalCanClose(
   s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, price: number, _distress = false,
+  /** a signed contract: the buyer is bound (its deposit is down), so only the cheque is re-checked at the table, not its plan's value */
+  bound = false,
 ): boolean {
   if (r.failedM !== undefined || r.stressMs) return false;
   if (ownerOf(s, rec.bbl) === r) return false;
@@ -7850,8 +7852,11 @@ export function rivalCanClose(
   const fin = closingFinance(s, parcels, r, price, debt, held, held > 0 ? closingFee(s, r, rec, price, debt) : 0);
   if (r.cash - held + fin.call + fin.draw < fin.need) return false;
   // ITS MANDATE HAS A PLAN WORTH THE PRICE (step 6.15): the gate its bid
-  // passed (plans.ts firmLimit), not the trait sheet's fit
-  return hasPlanAt(s, parcels, r, rec, price);
+  // passed (plans.ts firmLimit), not the trait sheet's fit. A buyer under a
+  // signed contract is past that gate: it closes unless the cheque fails, as
+  // a buyer with its deposit down does (2026-12-08: a buyer that conceded to
+  // its limit walked from the table when its read moved a dollar).
+  return bound || hasPlanAt(s, parcels, r, rec, price);
 }
 
 /**

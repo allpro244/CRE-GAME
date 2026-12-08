@@ -391,21 +391,19 @@ function readOpening(W: number, Rhat: number, Z: number): number {
 }
 
 /**
- * THE FIRM'S FINAL OFFER ON A LISTING (BuyerBook.top; 2026-12-05): the offer
- * it makes at its horizon, the posted-price optimum against its read R̂ of
- * the seller's walk-away to it (readOpening), never over W. R̂ is the
- * seller's word to it today — the ask it stands on, its best public evidence
- * of where it will sell. It no longer reads the other buyers' standing
- * offers: the broker tells it how many there are, not what they are (NAR SoP
- * 1-15; the room's count goes into its take-now test instead, roomStill). A
- * seller that holds a better offer says so in its own word (its counter over
- * the ask, sellerWalkAway), and the firm answers that (firmMove, outbid). The
- * spread of the read narrows with what the street knows of this seller
- * (concessionRead's credibility Z). Its acceptance still reaches W. Read only.
+ * THE FIRM'S FINAL OFFER IS ITS LIMIT (BuyerBook.top; owner, 2026-12-08: "make
+ * them work for it"). It opens at the posted-price optimum against its read of
+ * the seller's floor (readOpening) and concedes on its line from there to its
+ * walk-away W by its horizon (negotiation.ts bidAt): slowly, a month at a time,
+ * so a seller who holds out is paid for the months it holds. Until 2026-12-08
+ * the final offer was a second posted-price optimum on the same read, which
+ * sat within a few percent of the opening: the line was flat, and a counter
+ * met "stands" month after month (seed 550991 probe: 103 of 131 counters at
+ * +5% stood, none came back). Its acceptance still reaches W; it never bids
+ * past it. Read only.
  */
-function finalOffer(s: GameState, seller: PartyRef, W: number, a: number): number {
-  const Rhat = Number.isFinite(a) ? a : 0;
-  return Rhat > 0 ? Math.min(W, readOpening(W, Rhat, concessionRead(s, partyKey(seller)).Z)) : W;
+function finalOffer(W: number): number {
+  return W;
 }
 
 /**
@@ -1318,7 +1316,7 @@ function firmOnListing(s: GameState, rm: TapeRoom, b: Bid, rhoF: number, h: numb
   const sw = standing(n, "seller");
   const cr = concessionRead(s, partyKey(n.seller));
   const line = readLine(n.A0, n.t0, n.T, sw && !outbid ? sw.price : null, sw?.m ?? t, cr.c !== undefined ? n.A0 * Math.exp(-cr.c) : Math.min(a, li.ask));
-  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h, top: finalOffer(s, n.seller, W, Math.min(a, li.ask)), rivals, final: !!sw?.final, line });
+  const bk = firmBook({ W, rhoF, b0, t0: n.openedM, Tb, T: n.T, h, top: finalOffer(W), rivals, final: !!sw?.final, line });
   const mv = firmMove(bk, t, a, standing(n, "buyer")?.price ?? null, n.T, outbid ? { sealed: Math.min(b.bid, W), W } : undefined);
   if (mv.kind === "walk") { endTalk(s, n, "walked", mv.why); return; }
   postStanding(n, { m: t, by: "buyer", price: mv.price }, s);
@@ -1495,8 +1493,8 @@ export function openQuiet(
   if (!(W > 0) || !(rho > 0)) return { kind: "fell" };
   // its read of the seller's floor: the ask less the seller's own concessions on record (step 9.09)
   const cr = concessionRead(s, partyKey(firmParty(seller)));
-  const top = readOpening(W, Math.min(a.A0 * Math.exp(-(cr.c ?? 0)), rho), cr.Z);
-  const b0 = Math.min(a.A0, top);
+  const b0 = Math.min(a.A0, readOpening(W, Math.min(a.A0 * Math.exp(-(cr.c ?? 0)), rho), cr.Z));
+  const top = finalOffer(W);
   const Tb = Math.min(chaseEnds(s, r, t), a.T);
   const mv = firmMove(firmBook({ W, rhoF: rho, b0, t0: t, Tb, T: a.T, h: 0, top }), t, a.A0, null, a.T);
   if (mv.kind === "walk" || !(mv.price > 0)) return { kind: "fell" };
@@ -1553,9 +1551,8 @@ function serviceQuiet(s: GameState, parcels: ParcelTable, n: Negotiation): Accep
   const sb = standing(n, "buyer")?.price ?? null;
   // HONEST LIMITS: its number and cheque re-read every month (serviceApproach)
   p.W = walkToday(s, parcels, r, rec, bbl, limitToday(s, parcels, r, rec), a);
-  // its final offer against its read of the seller's floor, as it opened (openQuiet), off the seller's word today
-  const cr = concessionRead(s, partyKey(n.seller));
-  const top = p.W > 0 ? readOpening(p.W, Math.min(a * Math.exp(-(cr.c ?? 0)), p.rho ?? a), cr.Z) : p.W;
+  // its final offer: its limit today, reached on its line by its horizon (finalOffer)
+  const top = finalOffer(p.W);
   const mv = firmMove(firmBook({ W: p.W, rhoF: p.rho ?? 0, b0, t0: n.t0, Tb: p.Tb ?? t, T: n.T, h: 0, top }), t, a, sb, n.T);
   if (!(p.W > 0) || (mv.kind === "offer" && !(mv.price > 0))) { endTalk(s, n, "walked", "past-limit"); quietFallsThrough(s, parcels, n); return null; }
   if (mv.kind === "walk") { endTalk(s, n, "walked", mv.why); quietFallsThrough(s, parcels, n); return null; }

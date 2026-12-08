@@ -215,7 +215,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
               { label: "asking rent", color: `var(--cls-${k})`, pts: rebase(tail1.map((h) => h.rent?.[k] ?? NaN)) },
               { label: "construction cost", color: "#b07f1e", dashed: true, pts: rebase(tail1.map((h) => h.costIdx ?? NaN)) },
             ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(tail1[0]?.q ?? 0), xl[1]]} xAt={(i) => monthLabel(tail1[i]?.q ?? 0)} />
-          <div className="mt-ch mq-note">Asking rent vs. construction cost, indexed: 100 = first month shown. Rent outrunning cost widens the development spread.</div>
+          <div className="mt-ch mq-note">Indexed: 100 = first month shown. Rent outrunning cost widens the development spread.</div>
         </div>
       </Head>
 

@@ -632,7 +632,12 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     listed.add(bbl);
     maybeEarlyLook(s, listing, rec.address);
     if (newsChance(s, "motivated:" + bbl, 0.6)) {
-      s.news.unshift({ q: s.month, kind: "event", text: `Motivated seller: ${rec.address} listed at ${money(ask)}, well under appraisal.` });
+      // THE DISCOUNT AS IT IS (playtest 2026-12-07: "well under appraisal" was
+      // printed on a lot listed 2.4% under, and on asks lifted to the seller's
+      // reserve above it). The ask against the appraisal it was struck from.
+      const gap = value > 0 ? (ask - value) / value : 0;
+      const vs = Math.abs(gap) < 0.005 ? "at appraisal" : `${Math.round(Math.abs(gap) * 100)}% ${gap < 0 ? "under" : "over"} appraisal (${money(value)})`;
+      s.news.unshift({ q: s.month, kind: "event", text: `Motivated seller: ${rec.address} listed at ${money(ask)}, ${vs}.` });
     }
   };
   const blocked = (bbl: string) =>

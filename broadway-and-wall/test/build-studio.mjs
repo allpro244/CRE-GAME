@@ -10,11 +10,25 @@
 //   - the plan the engine prices has fewer floors than the drawing shows;
 //   - a storey is drawn outside the dashed zoning outline;
 //   - the size label, the zoning note or a drag handle leaves the drawing or
-//     sits on top of another.
+//     sits on top of another;
+//   - a form the lot takes (citygen/forms.mjs, the tiers the map draws and
+//     the pro forma's `retained` is measured on) has a storey outside the
+//     outline: wider or deeper than the block or off to one side of it, a
+//     plate over more of the lot than the zoning allows at that height, or a
+//     corner off the footprint;
+//   - a form keeps more floor area than the block (`retained` above 1), which
+//     is floor area drawn that the engine does not build: proforma.ts holds
+//     it to 1, and that rail must not bind.
 //
 // Measured before the fix (2026-12-08): the footprint for a height was found
 // by adding 0.01 in floating point, so 135 of 16,387 schemes on 400 lots drew
 // one floor more than the engine would build, above the outline.
+//
+// Measured before forms stood on the footprint (2026-12-08, the reference
+// town's 381 vacant lots, 14,988 schemes): 10,527 of 62,666 form offers kept
+// more than the block (every Retail base and every Podium and tower, their
+// base drawn to the lot line), and 6,071 more had a storey off the footprint
+// (the shifted, jenga and twisting stacks), 1,781 of them past the lot line.
 //
 // Like test/leasing-page.mjs this renders React, so it builds its own bundle.
 import { spawnSync } from "node:child_process";
@@ -36,6 +50,8 @@ import { newGame, firstListings } from "@/engine/sim";
 import { normalizeParcels } from "@/engine/mix";
 import { resolveRec } from "@/engine/value";
 import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
+import { formsFor, floorSpans, schemeFootprint } from "@/citygen/forms.mjs";
+import { zoningEnvelope } from "@/engine/proforma";
 
 const built = makeCity(PROCEDURAL, REFERENCE_SEED, {});
 normalizeParcels(built.parcels);
@@ -61,7 +77,73 @@ const textBox = (tag: string, body: string, px: number, per: number, what: strin
   return { x: anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x, y: y - px, w, h: px + 3, what };
 };
 
-let schemes = 0, drawn = 0;
+// every deed's outline in metres, as the map projects it (RealCity.project)
+type P2 = [number, number];
+const deeds: Record<string, P2[]> = {};
+{
+  const feats = (built.parcelFeatures as { features: { properties: { bbl: string }; geometry: { type: string; coordinates: P2[][] } }[] }).features;
+  const [lon0, lat0] = feats[0].geometry.coordinates[0][0];
+  const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+  for (const ft of feats) if (ft.geometry.type === "Polygon") deeds[ft.properties.bbl] = ft.geometry.coordinates[0].slice(0, -1).map(([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * 111320]);
+}
+const M2_SF = 1 / (0.3048 * 0.3048);
+const areaM2 = (r: P2[]) => Math.abs(r.reduce((t, p, i) => t + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0)) / 2;
+/** How far p stands outside ring, in metres (0 inside). */
+const outside = (ring: P2[], p: P2) => {
+  let inRing = false, best = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inRing = !inRing;
+    const dx = xj - xi, dy = yj - yi, L2 = dx * dx + dy * dy;
+    const t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - xi) * dx + (p[1] - yi) * dy) / L2)) : 0;
+    best = Math.min(best, Math.hypot(p[0] - (xi + t * dx), p[1] - (yi + t * dy)));
+  }
+  return inRing ? 0 : best;
+};
+
+/**
+ * EVERY FORM THE LOT TAKES at this scheme, as the desk solves them
+ * (RealCity.formsOn: the footprint from schemeFootprint, the tiers from
+ * formsFor). Returns how many forms the lot took.
+ */
+const formKeys = new Set<string>();
+function checkForms(rec: { bbl: string; lotArea: number }, use: string, f: number, cov: number, at: string): number {
+  const lot = deeds[rec.bbl];
+  if (!lot) { bad("the lot has an outline", at); return 0; }
+  const fp = schemeFootprint(lot, cov) as P2[];
+  const hM = Math.max(3, f * 3.55);
+  const block = floorSpans(fp, [{ ring: fp, base: 0, top: hM }], hM, 1)[0];
+  const env = zoningEnvelope(rec as never, use as never);
+  const lotSf = areaM2(lot) * M2_SF;
+  const forms = formsFor({ bbl: rec.bbl, footprint: fp, lotRing: lot, hM, year: 2000, klass: use === "mixed" ? "office" : use, floors: f });
+  for (const fm of forms) {
+    formKeys.add(fm.key);
+    const who = fm.name + " on " + at;
+    if (!(fm.retained <= 1 + 1e-9)) bad("a form keeps no more floor area than the block", who + ": retained " + fm.retained.toFixed(3));
+    // in plan: every corner of every tier on the footprint the scheme covers
+    let off = 0;
+    for (const t of fm.tiers) for (const p of t.ring as P2[]) off = Math.max(off, outside(fp, p));
+    if (off > 0.06) bad("every tier of a form stands on the footprint", who + ": " + off.toFixed(2) + " m outside");
+    // in section, storey by storey
+    const spans = floorSpans(fp, fm.tiers, hM, f);
+    for (let i = 0; i < spans.length; i++) {
+      const s = spans[i], fl = "storey " + (i + 1) + " of " + who;
+      if (!(s.sf > 0)) { bad("every storey of a form has a floor", fl); break; }
+      // as the section draws it: no wider or deeper than the block, and not off to a side of it
+      // (the block itself is held inside the outline by the checks on the drawing)
+      if (s.wFt > block.wFt + 0.5 || s.dFt > block.dFt + 0.5 || s.lo < block.lo - 0.5 || s.lo + s.wFt > block.lo + block.wFt + 0.5) {
+        bad("every storey of a form stands inside the zoning outline", fl + ": " + s.wFt.toFixed(1) + " x " + s.dFt.toFixed(1) + " ft from " + s.lo.toFixed(1) + ", the block " + block.wFt.toFixed(1) + " x " + block.dFt.toFixed(1) + " from " + block.lo.toFixed(1));
+        break;
+      }
+      // as the zoning counts it: the plate covers no more of the lot than the outline is wide at this storey
+      const allowed = env.find((e) => e.f >= i + 1)?.c ?? 0;
+      if (s.sf > lotSf * allowed * 1.001) { bad("every storey of a form covers no more of the lot than the zoning allows", fl + ": " + Math.round(s.sf) + " sf on a " + Math.round(lotSf) + " sf lot allowed " + Math.round(allowed * 100) + "%"); break; }
+    }
+  }
+  return forms.length;
+}
+
+let schemes = 0, drawn = 0, forms = 0;
 for (const rec of lots) {
   for (const use of legalUses(rec, g.econ)) {
     const top = topFloors(rec, use);
@@ -72,6 +154,7 @@ for (const rec of lots) {
       if (d.floors !== f) bad("the desk keeps the height asked for", at + ": desk says " + d.floors);
       if (d.plan && d.plan.floors !== d.floors) bad("the plan builds the floors that are drawn", at + ": the engine prices " + d.plan.floors);
       if (d.plan && Math.abs(d.plan.coverage - d.cov) > 1e-9) bad("the plan stands on the footprint that is drawn", at + ": the engine prices " + d.plan.coverage);
+      forms += checkForms(rec, use, f, d.cov, at);
       const html = renderToString(<StudioCtx.Provider value={{ d, set: () => {}, tryOut: () => {}, trying: false, fresh: false }}><BuildStage game={g} parcels={parcels} bbl={rec.bbl} /></StudioCtx.Provider>);
       const svg = html.match(/<svg[\s\S]*?<\/svg>/)?.[0] ?? "";
       const floors: Box[] = [...svg.matchAll(/<rect[^>]*class="pf-st-floor"[^>]*>/g)].map((m) => ({ x: num(m[0], "x"), y: num(m[0], "y"), w: num(m[0], "width"), h: num(m[0], "height"), what: "floor" }));
@@ -101,7 +184,10 @@ for (const rec of lots) {
   }
 }
 console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes drawn on " + lots.length + " lots: each inside its outline, priced as drawn, its labels clear" + (fails ? " — " + fails + " faults" : ""));
+console.log("      " + forms + " forms taken by those schemes (" + formKeys.size + " kinds), each held storey by storey to the outline and to the block's floor area");
 if (schemes < 500) { console.log("FAIL  too few schemes to mean anything (" + schemes + ")"); fails++; }
+if (forms < 2000 || formKeys.size < 25) { console.log("FAIL  too few forms to mean anything (" + forms + " of " + formKeys.size + " kinds)"); fails++; }
+for (const k of ["retail base", "podium", "base", "shifted", "jenga"]) if (!formKeys.has(k)) { console.log("FAIL  no lot took the form \"" + k + "\", so it was not checked"); fails++; }
 process.exit(fails ? 1 : 0);
 `);
 

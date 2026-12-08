@@ -260,6 +260,19 @@ const spin = (r, cx, cy, a) => {
 };
 
 /**
+ * Whether a tier is a floor somebody builds (the NO PENCILS rule in
+ * massingStack, which every family there is held to): above walk-up height a
+ * lettable plate, and no thinner than 1:8. Exported so a tier drawn outside
+ * this file (forms.mjs, the player's base and the floors over it) is held to
+ * the same rule.
+ */
+export function tierStands(t, klass) {
+  if (t.top <= 22) return true;
+  const w = narrowestSpan(t.ring);
+  return w >= (klass === "office" ? 12 : 11) && t.top / w <= 8;
+}
+
+/**
  * The stack of volumes a building actually stands as, base first.
  *
  * `ring` is the FOOTPRINT in metres, open (no repeated last vertex). `lotRing`
@@ -300,12 +313,7 @@ export function massingStack({ ring, lotRing = null, hM, year, klass, u, familie
   // across for offices, 11 m otherwise (citygen.mjs PLATE_MIN_M). A form that
   // breaks either falls through to the plain building, whose height the
   // plate rule already bounds.
-  const minPlate = klass === "office" ? 12 : 11;
-  const fits = (t) => {
-    if (t.top <= 22) return true;
-    const w = narrowestSpan(t.ring);
-    return w >= minPlate && t.top / w <= 8;
-  };
+  const fits = (t) => tierStands(t, klass);
   const done = (name) => { if (out.length < 2 || !out.every(fits)) return null; return { name, tiers: out }; };
 
   // ---- the plan families, which any era can reach --------------------------

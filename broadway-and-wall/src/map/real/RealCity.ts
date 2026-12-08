@@ -11,7 +11,7 @@
  * and every panel are MapView's. Nothing here is read by the engine; nothing
  * here writes state.
  */
-import { formsFor, formTiers, formMetrics, applyStack, floorSpans, stackBands, miterIn, STACK_MIN_SF, CUSTOM_FORM, type StackTier } from "@/citygen/forms.mjs";
+import { formsFor, formTiers, formMetrics, applyStack, floorSpans, stackBands, miterIn, schemeFootprint, STACK_MIN_SF, CUSTOM_FORM, type StackTier } from "@/citygen/forms.mjs";
 import * as THREE from "three";
 import { CLOUD, CLOUD_GLSL, CLOUD_BASE } from "./clouds";
 import { curtainOf, glassReflOf, paintCurtain } from "./curtain";
@@ -9687,8 +9687,7 @@ export class RealCityLayer {
     for (const [x, y] of lot) { cx += x; cy += y; }
     cx /= lot.length; cy /= lot.length;
     if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
-    const B = cov > 0 ? Math.min(0.97, Math.sqrt(cov)) : 0.82;
-    const footprint = lot.map(([x, y]) => [cx + (x - cx) * B, cy + (y - cy) * B] as P2);
+    const footprint = schemeFootprint(lot, cov, [cx, cy]) as P2[];
     return formsFor({ bbl, footprint, lotRing: lot, hM: Math.max(3, floors * 3.55), year, klass: cls, floors })
       .map((f: { key: string; name: string; blurb: string; retained: number; skin: number }) => ({ key: f.key, name: f.name, blurb: f.blurb, retained: f.retained, skin: f.skin }));
   }
@@ -9710,8 +9709,7 @@ export class RealCityLayer {
     for (const [x, y] of lot) { cx += x; cy += y; }
     cx /= lot.length; cy /= lot.length;
     if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
-    const B = cov > 0 ? Math.min(0.97, Math.sqrt(cov)) : 0.82;
-    const footprint = lot.map(([x, y]) => [cx + (x - cx) * B, cy + (y - cy) * B] as P2);
+    const footprint = schemeFootprint(lot, cov, [cx, cy]) as P2[];
     const hM = Math.max(3, floors * 3.55);
     const per = (r: P2[]) => r.reduce((t, p, i) => t + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0);
     const head = (fp: P2[], spans: ReturnType<typeof floorSpans>) => {
@@ -9780,13 +9778,17 @@ export class RealCityLayer {
     // a site's outline has more corners down one side than the other; inset
     // it toward its true centre, not the average corner
     if (this.siteKids.has(it.bbl)) [cx, cy] = ringCentroid(lot);
-    const B = it.cov && it.cov > 0 ? Math.min(0.97, Math.sqrt(it.cov)) : 0.82;
-    const ring = lot.map(([x, y]) => [cx + (x - cx) * B, cy + (y - cy) * B] as P2);
+    const ring = schemeFootprint(lot, it.cov ?? 0, [cx, cy]) as P2[];
     const h = Math.max(3, it.heightM);
     let fam = it.construction ? "frame" : familyFor(it.cls, it.year && it.year > 1800 ? it.year : 2000, h, hash01(keyOf(it.bbl) ^ 0x3c1f, this.seed));
     const k = keyOf(it.bbl);
     // the developer's own design, where there is one (BuildingDesign)
     const d = it.construction ? undefined : it.design;
+    // A design measured before every form stood on the footprint (2026-12-08)
+    // can carry a base drawn to the lot line: floor area kept above 1, which
+    // the pro forma priced as the plain block (proforma.ts). It stands as the
+    // block it was priced as.
+    const formKey = d?.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;
     let variant: string | undefined;
     if (d?.facade) {
       const base = d.facade.split("#")[0];
@@ -9822,7 +9824,7 @@ export class RealCityLayer {
       // ...and whether it can carry a pitched roof: the gable and hip are cut
       // on a four-cornered footprint and anything else is drawn flat.
       // On a form, that is its top tier's outline.
-      const topNow = d?.form ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form, stack: d.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
+      const topNow = formKey ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
       if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
       this.onPreviewFits(fitsNow);
     }
@@ -9836,7 +9838,7 @@ export class RealCityLayer {
     }
     // THE PLAYER'S FORM (citygen/forms.mjs): a setback, a court, a tower on a
     // base — the same tiers the desk measured for the pro forma.
-    const tiers = d?.form && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form, stack: d.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
+    const tiers = formKey && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
     if (tiers) {
       tiers.forEach((tr, i) => {
         const last = i === tiers.length - 1;

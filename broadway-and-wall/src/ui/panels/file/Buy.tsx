@@ -785,7 +785,12 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
     const shop = listing.quietFrom ?? (listing.via ? game.brokerRel?.[listing.via]?.name : undefined);
     out.push(<><b>First look.</b> From {shop ?? "broker"} · exclusive {earlyLeft} mo.{listing.quietFrom ? " Seller distressed; public listing after window." : " Lapsing hurts broker relationship."}</>);
   }
-  if (listing?.distress && phase.k !== "contract") out.push(<>Distressed seller{listing.loanBasis ? `: the ask is anchored to ${usd(listing.loanBasis)} of debt, not the appraisal` : ""}. It answers at once; one offer a month.</>);
+  // A LENDER ASKS ITS MARK OF THE BUILDING (lenders.ts reoAsk); the debt it is
+  // owed sets only its floor (holderFloor.ts lenderReserve: what the courts
+  // would recover). "Anchored to $111K of debt" printed on a $382K ask.
+  if (listing?.distress && phase.k !== "contract") out.push(<>Distressed seller{listing.receiverFor
+    ? `: ${listing.receiverFor} took this building back from a borrower and asks its own mark of it; the debt it is owed sets only how low it will go`
+    : ""}. It answers at once; one offer a month.</>);
   if (listing?.halfBuilt) {
     const hb = listing.halfBuilt;
     const need = takeoverEquityNeed(game, parcels, bbl, hb);

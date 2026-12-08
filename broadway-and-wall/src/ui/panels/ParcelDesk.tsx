@@ -1312,7 +1312,7 @@ function ParcelPanelInner({
                       return ip && ip.noi > 0 ? `${usd(listing.ask)} · ${((ip.noi / Math.max(1, listing.ask)) * 100).toFixed(2)}% cap` : usd(listing.ask);
                     })()} strong />}
                     {listing.loanBasis !== undefined && listing.loanBasis > 0 && (
-                      <Row k="Loan basis" v={usd(listing.loanBasis)} title="Outstanding debt; ask anchored to it, not appraisal." />
+                      <Row k="Loan basis" v={usd(listing.loanBasis)} title="What the selling lender is owed. It asks its own mark of the building; the debt sets its floor, not its ask." />
                     )}
                   </>}
               {contract && <Row k="Must fund by" v={monthLabel((contract.closeByM ?? game.month + 3) - 1)} bad />}

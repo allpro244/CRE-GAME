@@ -1,8 +1,16 @@
 // CONSERVATION — every dollar came from somewhere.
 //
-//   pnpm conserve                 seven seeds, fifty years each
+//   pnpm conserve                 three seeds, twenty years each, in parallel (~5 min)
+//   pnpm conserve:full            seven seeds, fifty years each (nightly, pnpm check)
 //   SEEDS=11,22 pnpm conserve     a subset
-//   HZ=120 pnpm conserve          a quick pass
+//   HZ=120 pnpm conserve          a quicker pass
+//
+// SHORT BY DEFAULT (2026-12-08). Seven seeds x fifty years one after another
+// took about 80 minutes, so the check CLAUDE.md asks for after every money
+// change was either skipped or waited on for an hour. Twenty years still runs
+// mortgages to their balloons, refinancing and a downturn; the full run keeps
+// the long tail (second cycles, long holds) and runs nightly. Each seed runs
+// in its own process, as many at once as the machine has cores.
 //
 // The engine records a P&L through `logBooks` and it enforces nothing. There
 // are eighty places that write `s.cash` against fifty-nine that write to the
@@ -42,8 +50,11 @@ const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);   // a fi
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
-const SEEDS = (process.env.SEEDS ?? "550991,12007,73303,11,22,33,4242").split(",").map(Number);
-const HZ = Number(process.env.HZ ?? 600);
+const FULL = !!process.env.CONSERVE_FULL;
+const SEEDS = (process.env.SEEDS ?? (FULL ? "550991,12007,73303,11,22,33,4242" : "550991,12007,22")).split(",").map(Number);
+const HZ = Number(process.env.HZ ?? (FULL ? 600 : 240));
+// a child runs one seed and hands its result back to the parent as JSON
+const CHILD = !!process.env.CONSERVE_CHILD;
 // A dollar is a dollar. The tolerance exists only for the rounding the engine
 // does at the edges of a cent, not to give a real leak somewhere to hide.
 const TOL = 1000;
@@ -85,11 +96,9 @@ let totalBreaks = 0, months = 0, funded = 0;
 const coverage = {};
 for (const k of [...IN, ...OUT]) coverage[k] = 0;
 
-for (const seed of SEEDS) {
+async function runSeed(seed) {
   const parcels = JSON.parse(JSON.stringify(P0));
-  // the region map (BW_CITY=region) is a region game: its growth, homes and land developers run on it
-  const where = process.env.BW_CITY === "region" ? { citySize: "region", cityLots: bbls.length } : undefined;
-  let g = E.firstListings(E.newGame(seed, parcels, undefined, SETUP, where), parcels, bbls);
+  let g = E.firstListings(E.newGame(seed, parcels, undefined, SETUP), parcels, bbls);
   const START = g.cash;
   const bot = makeConserveBot(E, { seed, START });
   let prev = { cash: liquidity(g), books: bookTotals(g), loc: g.loc?.balance ?? 0, dep: depositsHeld(g) };
@@ -139,6 +148,35 @@ for (const seed of SEEDS) {
     console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(JSON.stringify(g)).digest("hex").slice(0, 16)}`);
   }
   rows.push({ seed, breaks, worst, cum });
+}
+
+if (CHILD || SEEDS.length === 1) {
+  for (const seed of SEEDS) await runSeed(seed);
+  if (CHILD) { console.log("CONSERVE_RESULT " + JSON.stringify({ rows, totalBreaks, months, funded, coverage })); process.exit(0); }
+} else {
+  // one process a seed, up to the machine's cores at once
+  const { spawn } = await import("node:child_process");
+  const { availableParallelism } = await import("node:os");
+  const run = (seed) => new Promise((res, rej) => {
+    const ch = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, SEEDS: String(seed), HZ: String(HZ), CONSERVE_CHILD: "1" }, stdio: ["ignore", "pipe", "inherit"] });
+    let out = "";
+    ch.stdout.on("data", (d) => { out += d; });
+    ch.on("close", (code) => {
+      const line = out.split("\n").find((l) => l.startsWith("CONSERVE_RESULT "));
+      if (!line) { process.stdout.write(out); rej(new Error(`seed ${seed} exited ${code} with no result`)); return; }
+      for (const l of out.split("\n")) if (l.startsWith("HASH ")) console.log(l);
+      res(JSON.parse(line.slice(16)));
+    });
+  });
+  const queue = [...SEEDS], got = new Map();
+  await Promise.all(Array.from({ length: Math.min(SEEDS.length, availableParallelism()) }, async () => {
+    while (queue.length) { const seed = queue.shift(); got.set(seed, await run(seed)); }
+  }));
+  for (const seed of SEEDS) {
+    const r = got.get(seed);
+    rows.push(...r.rows); totalBreaks += r.totalBreaks; months += r.months; funded += r.funded;
+    for (const k of Object.keys(coverage)) coverage[k] += r.coverage[k] ?? 0;
+  }
 }
 
 console.log(`\nCONSERVATION — does every dollar come from somewhere?`);

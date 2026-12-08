@@ -59,13 +59,13 @@ export interface Studio {
 export const StudioCtx = createContext<Studio | null>(null);
 export const useStudioCtx = () => useContext(StudioCtx);
 
-/** Can this lot take the studio: a lot you hold, not farmland, nothing building, not ground-leased out. */
+/** Can this lot take the studio: a lot you hold, nothing building, not ground-leased out. */
 export function studioFits(game: GameState, parcels: ParcelTable, bbl: string): boolean {
   const h = game.holdings[bbl];
   // the game's record, not the map's: a building you knocked down is land now (game.built)
   const rec = resolveRec(parcels, game, bbl);
   if (!h || !rec || game.developments[bbl]) return false;
-  if (rec.class !== "land" || rec.ag || rec.zoneDist === "AG") return false;
+  if (rec.class !== "land") return false;
   return !h.groundLeased && !game.groundLeases?.[bbl];
 }
 
@@ -605,7 +605,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
 
 export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void; onSite?: () => void }) {
   const st = useStudioCtx();
-  const { bbl, rec } = f;
+  const { bbl } = f;
   const dev = game.developments[bbl];
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
   if (dev) {
@@ -627,7 +627,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
   if (!st) {
     return (
       <div className="pf-bench">
-        <div className="pf-lever-text">{rec.ag || rec.zoneDist === "AG" ? "Farmland has no building envelope: rezone and plat it on the land desk." : "This lot cannot take a building today."}</div>
+        <div className="pf-lever-text">This lot cannot take a building today.</div>
         <Acts><button type="button" className="btn btn-sm" onClick={onDesk}>Open the land desk</button></Acts>
       </div>
     );

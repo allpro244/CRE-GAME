@@ -158,7 +158,8 @@ constantly; the expensive ones exist for the faults the cheap one cannot see.
 
 | | cost | catches |
 |---|---|---|
-| `pnpm check` | ~20s | a moved standing number, a broken ledger, a stale bundle |
+| `pnpm conserve` | ~7 min | a dollar that moved with no ledger entry |
+| `pnpm check` | 1-2 h (nightly) | a moved standing number, a broken ledger, a stale bundle |
 | `pnpm gate` | minutes | a violated identity, a broken city invariant |
 | `pnpm report` · `pnpm stress` · `pnpm audit` | 10-30 min | a breached band, a dominant strategy, a backwards wire |
 | `pnpm test` | ~22 min | a state the engine should never be able to reach |
@@ -232,10 +233,11 @@ adversarial:
 - `pnpm stress` asks whether the world exists without the player, whether the
   player exists to the world, whether there is a dominant strategy, whether
   there is a money pump, and whether it survives its own bounds.
-- `pnpm conserve` reconciles cash against the ledger every month for fifty
-  years and fails on a single unexplained dollar. Run it after ANY change that
-  moves money — it is the cheapest test in the repo and the only one that can
-  see a payment nobody booked.
+- `pnpm conserve` reconciles cash against the ledger every month (three seeds,
+  twenty years, in parallel, ~7 min; `pnpm conserve:full` is seven seeds x
+  fifty years and runs nightly in `pnpm check`) and fails on a single
+  unexplained dollar. Run it after ANY change that moves money — it is the only
+  test that can see a payment nobody booked.
 - `pnpm money-audit` does the same for everybody else — the firms' cash,
   commitments, lines and loans, the banks' capital, the private owners, the
   builders, the contractors, City Hall, the fund vehicle — and nets every

@@ -189,8 +189,8 @@ check(fillOk, `the register's earners in each industry never exceed its heads, a
   d.streams = { ...a.streams };
   // Each loaded game in a session of its own — its own parcel table, as a
   // save opened in a fresh game is. Three games ticking on ONE table part
-  // ways for a reason that is not the save: the engine writes plats into the
-  // table (landdev.ts restoreCuts) and keys caches on it (demand.ts
+  // ways for a reason that is not the save: the engine writes split lots into the
+  // table (sim.ts restoreCuts) and keys caches on it (demand.ts
   // demandModel), so the first game's month moves the table under the next
   // one's. Measured 2026-10-29 on this branch: identical on separate tables,
   // parted in the rival and sales streams within a month on a shared one.

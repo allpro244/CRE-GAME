@@ -1,9 +1,9 @@
 // PRODUCT TYPES (engine/products.ts), CHECKED AGAINST THE WORLD.
 //
-//   pnpm -s exec node test/products.mjs            seed 1, region map
+//   pnpm -s exec node test/products.mjs            seed 1, a generated island
 //   BW_SEED=3 pnpm -s exec node test/products.mjs
 //
-// For a sample lot of each type — a vacant town lot on the region map, given
+// For a sample lot of each type — a vacant town lot on the island, given
 // the acreage the type is built on — it plans the product through the desk's
 // own planDevelopment and asserts the shape against published figures:
 //
@@ -27,18 +27,18 @@
 // Then the mechanisms: an anchor raises inline rent and occupancy where its
 // trade area is a better address than the lot (co-tenancy), and loses it
 // when the anchor goes; a delivered centre carries its anchors as tenants and
-// the money moves through the ledger; an industrial park is bought, rezoned,
-// platted into 2-20 acre lots and built on.
+// the money moves through the ledger. (The industrial park — a farm bought,
+// rezoned and platted — went with the region map, removed 2026-12-08.)
 import { assertFreshBundle } from "./fresh.mjs";
 assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
-const { makeCity, REGION, platTractLots } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
+const { makeCity, PROCEDURAL } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
 
 const seed = Number(process.env.BW_SEED ?? 1);
-const city = makeCity(REGION, seed);
+const city = makeCity(PROCEDURAL, seed);
 const parcels = city.parcels, bbls = Object.keys(parcels);
 E.normalizeParcels(parcels);
 let fails = 0;
@@ -46,7 +46,7 @@ const fail = (m) => { fails++; console.log("  FAIL " + m); };
 const ok = (c, m) => { if (!c) fail(m); };
 const M = (n) => `$${(n / 1e6).toFixed(2)}M`;
 
-// the ledger, as test/landdev.mjs and test/conserve.mjs reconcile it
+// the ledger, as test/conserve.mjs reconciles it
 const IN = ["noi", "sold", "interest", "borrowed", "lpCalled"], OUT = ["debtSvc", "leasing", "capex", "dev", "taxes", "bought", "ga", "lpDistributed"];
 const books = (g) => { let t = 0; for (const y of g.books ?? []) { for (const k of IN) t += y[k] ?? 0; for (const k of OUT) t -= y[k] ?? 0; } return t; };
 const deposits = (g) => Object.values(g.holdings ?? {}).reduce((a, h) => a + (h.tenants ?? []).reduce((b, t) => b + (t.deposit ?? 0), 0), 0);
@@ -62,13 +62,13 @@ const check = (g, what) => {
   prev = now;
 };
 
-let g = E.firstListings(E.newGame(seed, parcels, 60e6, undefined, { citySize: "region", cityLots: bbls.length }), parcels, bbls);
+let g = E.firstListings(E.newGame(seed, parcels, 60e6), parcels, bbls);
 const PL = g.econ.costIdx;           // construction cost index: 2024 $ = engine $ / PL
 const RL = g.econ.priceLevel ?? 1;   // the town's price level, for rents and land
 console.log(`seed ${seed} — ${city.name}: construction index ${PL.toFixed(3)}, price level ${RL.toFixed(3)} (2024 dollars = engine dollars / these)`);
 
-// the sample site: a vacant town lot at the region's median demand, given each type's acreage
-const vacant = bbls.filter((b) => parcels[b].class === "land" && !parcels[b].ag && parcels[b].centroid).sort((a, b) => parcels[a].demandScore - parcels[b].demandScore);
+// the sample site: a vacant town lot at the town's median demand, given each type's acreage
+const vacant = bbls.filter((b) => parcels[b].class === "land" && parcels[b].centroid).sort((a, b) => parcels[a].demandScore - parcels[b].demandScore);
 // ...on the town's commercial ground (a C district: where the generator put the
 // arterials and the shops), at its upper-quartile demand — where a developer
 // puts a centre: the arterial, not the back street. A strip on a dead field with
@@ -90,7 +90,7 @@ for (const k of E.PRODUCT_KEYS) {
   const P = E.PRODUCT_TYPES[k];
   setLot(ACRES[k]);
   const p = E.planDevelopment(g, parcels, site, P.use, 1, 1, "gmp", undefined, { product: k }, undefined, 0.5, 0);
-  // the grocer's own store is priced on its sales, which only the region knows (towngrowth.ts grocerSales)
+  // the grocer's own store was priced on its sales, which only the removed region map knew
   if (k === "grocery") { ok(!p, "grocery: a grocer's store with no trade-area sales is not a scheme"); continue; }
   if (!p?.product) { fail(`${k}: no plan on a ${ACRES[k]} acre lot`); continue; }
   const st = p.product.site, lot = parcels[site].lotArea;
@@ -207,54 +207,6 @@ parcels[site] = orig;
       const gone = E.resolveRec(parcels, dark, site);
       ok(gone.retailDraw === undefined, "the draw outlived the anchor");
       console.log(`  grocer gone: the shops read demand ${E.retailDemandOf(gone).toFixed(1)} instead of ${E.retailDemandOf(live).toFixed(1)}`);
-    }
-  }
-}
-
-// ---------------------------------------------------------------- an industrial park
-{
-  const farms = bbls.filter((b) => parcels[b].ag && parcels[b].tract).sort((a, b) => parcels[a].tract.edgeM - parcels[b].tract.edgeM);
-  const lotSf = 217_800;   // five acres
-  let tract = null;
-  for (const b of farms) {
-    const planned = platTractLots(parcels[b].tract, lotSf).lots.length;
-    if (planned < 3) continue;
-    const price = Math.round(E.landValue(E.resolveRec(parcels, g, b), g.econ));
-    const r = E.executePurchase(g, parcels, b, price, "cash", false);
-    if (r.err) continue;
-    g = r.s; check(g, "farm purchase");
-    const q = E.entitleQuote(g, parcels, b, lotSf, planned);
-    ok(q?.zone === "I-1" && q.kind === "industrial", `an industrial park files for ${q?.zone}`);
-    const f = E.fileEntitlement(g, parcels, b, lotSf, planned);
-    if (f.err) { fail(`file: ${f.err}`); break; }
-    g = f.s; check(g, "file");
-    while (g.entitlementApps?.[b]) { g = E.advanceMonth(g, parcels, bbls, city.adjacency); if (g.gameOver) g = { ...g, gameOver: null }; check(g, "month"); }
-    console.log(`\nindustrial park: ${parcels[b].address}, ${Math.round(parcels[b].lotArea / 43560)} acres bought for ${M(price)}; ${planned} five-acre lots filed; ${g.rezoned?.[b] ? "rezoned I-1" : "refused"} in month ${g.month}`);
-    if (g.rezoned?.[b]) { tract = b; break; }
-  }
-  if (!tract) fail("no industrial rezoning granted");
-  else {
-    const lots = platTractLots(parcels[tract].tract, lotSf).lots.map(({ a, f, d }) => ({ a, f, d }));
-    const pq = E.platQuote(g, lots, lotSf);
-    const sp = E.startPlat(g, parcels, tract, lots);
-    if (sp.err) fail(`plat: ${sp.err}`);
-    else {
-      g = sp.s; check(g, "plat");
-      ok(g.plats[tract].template === "industrial", "the park was platted as house lots");
-      while (!g.plats[tract].done) { g = E.advanceMonth(g, parcels, bbls, city.adjacency); if (g.gameOver) g = { ...g, gameOver: null }; check(g, "month"); }
-      const mine = Object.keys(g.holdings).filter((b) => parcels[b]?.block === tract);
-      const lot = E.resolveRec(parcels, g, mine[0]);
-      console.log(`  spine road in: ${mine.length} lots (median ${Math.round(lots.map((l) => l.a).sort((a, b) => a - b)[lots.length >> 1] / 43560 * 10) / 10} ac), ${M(pq.cost)} of road and pipe ($${Math.round(pq.cost / Math.max(1, lots.reduce((t, l) => t + l.f, 0)) / PL).toLocaleString()} a front foot, 2024); lot 1 zoned ${lot.zoneDist} FAR ${lot.farMaxComm}`);
-      ok(mine.length === lots.length && lot.zoneDist === "I-1", "the park's lots did not materialise as I-1 deeds");
-      const plans = ["flex", "bulk", "manufacturing"].map((k) => [k, E.planDevelopment(g, parcels, mine[0], "industrial", 1, 1, "gmp", undefined, { product: k })]);
-      for (const [k, p] of plans) console.log(`  ${k.padEnd(13)} on lot 1: ${p ? `${p.sf.toLocaleString()} sf, cov ${p.coverage.toFixed(2)}, ${M(p.costTotal / PL)} (2024), YoC ${p.yieldOnCost.toFixed(2)}% on a ${M(p.landBasis / PL)} lot basis, hurdle ${p.hurdleRatio.toFixed(2)}` : "does not fit"}`);
-      ok(plans.some(([, p]) => p), "no industrial product fits a five-acre park lot");
-      const rs = E.residualScheme(lot, g.econ);
-      console.log(`  the tape's read of lot 1: ${rs ? `${rs.product ?? rs.use} at $${(rs.psf / RL).toFixed(2)}/sf (2024)` : "no scheme pencils"}; bids ${JSON.stringify((rs?.all ?? []).map((x) => [x.use, +(x.psf / RL).toFixed(2)]))}`);
-      const d = E.startDevelopment(g, parcels, mine[0], "industrial", 1, 1, "gmp", undefined, { product: "bulk" });
-      if (d.err) console.log(`  bulk on lot 1: ${d.err}`);
-      else { g = d.s; check(g, "park groundbreak"); console.log(`  broke ground on a ${g.developments[mine[0]].sf.toLocaleString()} sf box`); }
-      for (let m = 0; m < 6; m++) { g = E.advanceMonth(g, parcels, bbls, city.adjacency); if (g.gameOver) g = { ...g, gameOver: null }; check(g, "month"); }
     }
   }
 }

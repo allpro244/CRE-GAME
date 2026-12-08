@@ -14,13 +14,9 @@ import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BAS
 import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
-import { tickLandDev, materializePlats, materializePlat } from "./landdev";
 import { tickSplits, materializeSplits, materializeSplit } from "./lotsplit";
-import { tickHomes } from "./homes";
-import { tickGrowth } from "./growth";
 import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
-import { materializeNeighbourhoods, materializeNeighbourhood } from "./unpack";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
 import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
@@ -631,7 +627,12 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     listed.add(bbl);
     maybeEarlyLook(s, listing, rec.address);
     if (newsChance(s, "motivated:" + bbl, 0.6)) {
-      s.news.unshift({ q: s.month, kind: "event", text: `Motivated seller: ${rec.address} listed at ${money(ask)}, well under appraisal.` });
+      // THE DISCOUNT AS IT IS (playtest 2026-12-07: "well under appraisal" was
+      // printed on a lot listed 2.4% under, and on asks lifted to the seller's
+      // reserve above it). The ask against the appraisal it was struck from.
+      const gap = value > 0 ? (ask - value) / value : 0;
+      const vs = Math.abs(gap) < 0.005 ? "at appraisal" : `${Math.round(Math.abs(gap) * 100)}% ${gap < 0 ? "under" : "over"} appraisal (${money(value)})`;
+      s.news.unshift({ q: s.month, kind: "event", text: `Motivated seller: ${rec.address} listed at ${money(ask)}, ${vs}.` });
     }
   };
   const blocked = (bbl: string) =>
@@ -981,18 +982,17 @@ function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: S
 }
 
 /**
- * PUT THE CUT LOTS BACK: every finished plat, recorded split and unpacked
- * neighbourhood into the parcel table and the BBL list, in place, IN THE ORDER
+ * PUT THE CUT LOTS BACK: every recorded split into the parcel table and the BBL list, in place, IN THE ORDER
  * THEY WERE CUT (s.cutOrder). Idempotent and a pure function of the state.
  *
  * The order is the point. The BBL list is the order every loop in the engine
  * walks the town, and for a BBL past 2^32 (all cut lots) the parcel table's
  * own key order is its insertion order too. A live game appends each plat's
  * lots the month its streets finish; the per-kind materializers walk their
- * records in the order they were FILED. Measured on the 100-year region runs
- * (test/region-longrun.mjs): seeds 1-3 at year 25 rebuilt the same parcels in a
- * different order, and twelve months on the reloaded game had diverged from
- * the one that was saved. Saves from before the log replay by kind, as before.
+ * records in the order they were FILED. (Measured on the 100-year runs of the
+ * removed region map: a reload that rebuilt the same parcels in a different
+ * order diverged within twelve months.) Saves from before the log replay by
+ * kind, as before.
  */
 export function restoreCuts(s: GameState, parcels: ParcelTable, bbls?: string[]): string[] {
   const added: string[] = [];
@@ -1000,14 +1000,10 @@ export function restoreCuts(s: GameState, parcels: ParcelTable, bbls?: string[])
     const splits = new Map((s.splits ?? []).map((sp) => [String(sp.id), sp]));
     for (const c of s.cutOrder) {
       const k = c.slice(2);
-      if (c[0] === "p") materializePlat(s, parcels, bbls, s.plats?.[k], added);
-      else if (c[0] === "s") materializeSplit(parcels, bbls, splits.get(k), added);
-      else if (c[0] === "u") materializeNeighbourhood(s, parcels, bbls, Number(k), added);
+      if (c[0] === "s") materializeSplit(parcels, bbls, splits.get(k), added);
     }
   }
-  if (s.plats) added.push(...materializePlats(s, parcels, bbls));
   if (s.splits) added.push(...materializeSplits(s, parcels, bbls));
-  if (s.growth?.unpacked) added.push(...materializeNeighbourhoods(s, parcels, bbls));
   return added;
 }
 
@@ -1022,7 +1018,7 @@ function tickMonth(
 ): void {
   if (s.gameOver) return;
   freshMonthViews(s);
-  // a save's finished plats are lots before anything reads the table (landdev.ts)
+  // a save's recorded splits are lots before anything reads the table (lotsplit.ts)
   restoreCuts(s, parcels, bbls);
   setRivalAdjacency(adjacency);
   // a save from before the 68 industries reopens its books on them (economy.ts)
@@ -1120,13 +1116,8 @@ function tickMonth(
   maybeSellYourLoan(s, parcels);
   tickFirmHeldLoans(s);
   tickPlanning(s, parcels, bbls);
-  tickLandDev(s, parcels, bbls);
   // lot splits already filed in an older save finish here (lotsplit.ts); new ones are no longer filed
   tickSplits(s, parcels, bbls);
-  // the plats' houses: draws, buyers, closings, the builders (homes.ts)
-  tickHomes(s, parcels);
-  // the region growing: land developers, the roads, the town (growth.ts; region only)
-  tickGrowth(s, parcels, bbls, adjacency);
   // The rare thing that dates a city (blackswans.ts) — before the builders
   // look, so a district that burned this month is dirt they can see.
   tickBlackSwans(s, parcels, bbls, adjacency);

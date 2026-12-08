@@ -9,7 +9,7 @@ import {
 } from "@/engine/setup";
 import { generateFirmName } from "@/engine/firm";
 import { setupCity, currentSize, currentDev, currentCash0 } from "@/state/city";
-import { cityList, cityName, sizeList, developmentList, extentList, randomSeed, PARK_AMOUNTS, REGION } from "@/citygen/index.mjs";
+import { cityList, cityName, sizeList, developmentList, extentList, randomSeed, PARK_AMOUNTS } from "@/citygen/index.mjs";
 import { drawPlatOffThread } from "@/state/platClient";
 import type { PlatReply } from "@/state/platWorker";
 import { BUILD_STAMP } from "@/buildStamp";
@@ -74,8 +74,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const setPopupsOff = useStore((s) => s.setPopupsOff);
   const loadError = useStore((s) => s.loadError);
 
-  // the region map is not playable (state/city.ts)
-  const cities = cityList().filter((c) => c.id !== REGION);
+  const cities = cityList();
   const sizes = sizeList();
   const devs = developmentList();
 
@@ -90,10 +89,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const [d, setD] = useState<Draft>(fresh);
   const up = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const isWritten = !!cities.find((c) => c.id === d.island)?.extents;
-  // a fixed-window map (citygen fixedSize — only the region, filtered out above) has no size to choose and no park amount
-  const isFixed = !!cities.find((c) => c.id === d.island)?.fixedSize;
-  const fixedOf = (id: string) => !!cities.find((c) => c.id === id)?.fixedSize;
-  const pickIsland = (id: string) => up({ island: id, size: fixedOf(id) ? id : currentSize(id), dev: currentDev(id) });
+  const pickIsland = (id: string) => up({ island: id, size: currentSize(id), dev: currentDev(id) });
   const [adv, setAdv] = useState(false);
 
   const [cashText, setCashText] = useState("");
@@ -109,7 +105,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
     if (isWritten) return;
     let gone = false;
     const t = setTimeout(() => {
-      void drawPlatOffThread({ island: d.island, seed: d.seed, size: isFixed ? d.island : d.size, dev: d.dev, parks: d.parks === "medium" ? undefined : d.parks, streets: d.streets === "natural" && !isFixed ? d.streets : undefined },
+      void drawPlatOffThread({ island: d.island, seed: d.seed, size: d.size, dev: d.dev, parks: d.parks === "medium" ? undefined : d.parks, streets: d.streets === "natural" ? d.streets : undefined },
         (prices) => { if (!gone) setPlat((x) => x?.key === platKey ? { ...x, prices } : x); })
         .then((r) => { if (!gone) setPlat((x) => ({ key: platKey, svg: r.svg, lots: r.lots, err: r.err, prices: x?.key === platKey ? x.prices : undefined })); });
     }, 250);
@@ -123,7 +119,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
     setD({
       ...d,
-      size: isFixed ? d.island : isWritten ? pick(extentList()).id : pick(sizes).id,
+      size: isWritten ? pick(extentList()).id : pick(sizes).id,
       dev: pick(devs).id,
       cash0: pick(START_CASH_CHOICES),
       field: pick(FIELDS).id,
@@ -139,7 +135,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
 
   const islandWord = cityName(d.island, d.seed) || cities.find((c) => c.id === d.island)?.name || "the island";
   const firmPlaceholder = generateFirmName(d.seed).name;
-  const sizeName = isFixed ? "6 km region" : isWritten ? extentList().find((e) => e.id === d.size)?.name : sizes.find((s) => s.id === d.size)?.name;
+  const sizeName = isWritten ? extentList().find((e) => e.id === d.size)?.name : sizes.find((s) => s.id === d.size)?.name;
   const devName = devs.find((x) => x.id === d.dev)?.name;
   const opening = d.sandbox ? SANDBOX_CASH : d.cash0;
   const cr = competitorOpeningRange(d.size, d.field, d.rivalCapital);
@@ -150,9 +146,9 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
     d.inherit ? `${d.inherit} family buildings` : null,
     d.rivalCapital !== "medium" ? `rivals' money ${RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.label.toLowerCase()}` : null,
     d.goal ? GOALS.find((g) => g.id === d.goal)?.label : null,
-    d.parks !== "medium" && !isWritten && !isFixed ? `${PARK_AMOUNTS.find((x) => x.id === d.parks)?.name.toLowerCase()} parks` : null,
-    d.streets === "natural" && !isWritten && !isFixed ? "natural streets (beta)" : null,
-  ].filter(Boolean).join(" · "), [d.field, d.inherit, d.rivalCapital, d.goal, d.parks, d.streets, isWritten, isFixed]);
+    d.parks !== "medium" && !isWritten ? `${PARK_AMOUNTS.find((x) => x.id === d.parks)?.name.toLowerCase()} parks` : null,
+    d.streets === "natural" && !isWritten ? "natural streets (beta)" : null,
+  ].filter(Boolean).join(" · "), [d.field, d.inherit, d.rivalCapital, d.goal, d.parks, d.streets, isWritten]);
 
   const breakGround = () => {
     pendingGoal.id = d.sandbox ? null : d.goal;
@@ -160,16 +156,16 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
       field: d.field, inherit: d.inherit, home: d.home,
       rivalCapital: d.rivalCapital === "medium" ? undefined : d.rivalCapital,
       // a written-down city's parks are real: the choice only applies to a generated island
-      parks: d.parks === "medium" || isWritten || isFixed ? undefined : d.parks,
+      parks: d.parks === "medium" || isWritten ? undefined : d.parks,
       // the street generator likewise: a generated island only
-      streets: d.streets === "natural" && !isWritten && !isFixed ? "natural" : undefined,
+      streets: d.streets === "natural" && !isWritten ? "natural" : undefined,
       firmName: d.firmName.trim() || undefined, sandbox: d.sandbox, clock: d.clock,
       brokerStops: d.brokerStops ? undefined : "never",
       poolEntry: d.poolEntry ? undefined : false,
       rivalReputation: d.rivalReputation ? undefined : false,
       rivalDealTerms: d.rivalDealTerms ? undefined : false,
     };
-    void startRun(d.island, isFixed ? d.island : d.size, d.dev, d.cash0, setup, d.seed);
+    void startRun(d.island, d.size, d.dev, d.cash0, setup, d.seed);
   };
 
   /** A row of choices: one segmented control, the chosen one's note beneath. */
@@ -223,7 +219,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
               </div>
             </div>
           )}
-          {!isWritten && !isFixed && (
+          {!isWritten && (
             <div className="hs-row">
               <div className="hs-label">Size</div>
               <div>
@@ -335,7 +331,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <button type="button" className="hs-adv-toggle" aria-expanded={adv} onClick={() => setAdv(!adv)}>{adv ? "▾" : "▸"} Advanced</button>
           {adv && (
             <div className="hs-adv">
-              {!isWritten && !isFixed && (
+              {!isWritten && (
                 <div className="hs-row">
                   <div className="hs-label">Parks</div>
                   <div>
@@ -412,7 +408,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
         <div className="start-foot-sum">
           <span className="start-foot-town">
             {d.sandbox && <span className="setup-badge">SANDBOX</span>}
-            {isFixed ? cities.find((c) => c.id === d.island)?.name : `${cities.find((c) => c.id === d.island)?.name} · ${sizeName}`} · {devName} · {usd(opening)}
+            {`${cities.find((c) => c.id === d.island)?.name} · ${sizeName}`} · {devName} · {usd(opening)}
           </span>
           <span className="start-foot-note">
             {summary ? summary + " · " : ""}seed <span className="mono">{d.seed}</span>{" · "}build {BUILD_STAMP.commit}

@@ -371,7 +371,6 @@ while (g.month < YEARS * 12 && !g.gameOver) {
     stopsByHead[hd] = (stopsByHead[hd] ?? 0) + 1;
     (stopEx[hd] ??= []).length < 3 && stopEx[hd].push(`m${g.month}: ${stopped.label}`);
     for (const it2 of E.attentionItems(g, parcels)) { const h2 = it2.key.split(":")[0]; DK[h2] = (DK[h2] ?? 0) + 1; }
-    if (hd === "sheet-review") { for (const r of E.sheetReview(g, parcels)) E.patchPlanRow(g, r.use, { targetNePct: r.suggest }); bump("decisions"); }
   }
 }
 

@@ -1,12 +1,8 @@
 /**
- * HOLDINGS › BUILDINGS AND LAND, AS TABLES (PLAN §5 step 5, §3.3).
+ * HOLDINGS › BUILDINGS, AS A TABLE (PLAN §5 step 5, §3.3).
  *
  * Buildings: one row per deed, every figure the building file prints for it
  * (`ownedHoldingNoiYr`, `ownedHoldingValue`, `dscr`, `occupancyRead`, `walt`).
- * Land: the region's tracts by stage — farm, at the board, entitled, streets
- * going in, lots — with the board's date and odds, the plat's finish, the
- * builder's offer and the contract, all read off the engine's records
- * (landdev.ts, homes.ts).
  */
 import { useMemo } from "react";
 import { useStore } from "@/state/store";
@@ -16,9 +12,7 @@ import { monthLabel } from "@/engine/types";
 import { ownedHoldingNoiYr, ownedHoldingValue, resolveRec } from "@/engine/value";
 import { occupancyRead, portfolioOccupancy, walt } from "@/engine/leasing";
 import { dscr } from "@/engine/debt";
-import { platLots } from "@/engine/homes";
 import { derive } from "@/ui/derive";
-import { usd } from "@/ui/format";
 import { DataTable, Stat, StatStrip, type Col } from "./DataTable";
 import { Figure } from "./Figure";
 import { debtBook, firmCfMonthly } from "./derive";
@@ -98,109 +92,3 @@ export function HoldingsBuildings() {
   );
 }
 
-// ---------------------------------------------------------------- land
-export type LandStage = "farm" | "board" | "entitled" | "streets" | "lots";
-export interface LandRow {
-  /** acres: the tract's gross land, every stage; lotAcres: what its lots cover, once platted (net of streets, pond, open space) */
-  key: string; bbl: string; addr: string; stage: LandStage; acres: number; lotAcres: number | null; lots: number | null;
-  when: number | null; odds: number | null; cost: number | null;
-  owned: number | null; listed: number | null; sold: number | null; proceeds: number | null;
-  offer: string | null; contract: string | null;
-}
-
-/** The player's land-development book, tract by tract. Exported for the Inbox and Pipeline. */
-export function landRows(g: GameState, p: ParcelTable): LandRow[] {
-  return derive(g, "next.landRows", () => {
-    const out: LandRow[] = [];
-    const seen = new Set<string>();
-    const acres = (sf: number) => sf / 43_560;
-    for (const h of Object.values(g.holdings)) {
-      const rec = p[h.bbl];
-      if (!rec?.tract) continue;
-      seen.add(h.bbl);
-      const app = g.entitlementApps?.[h.bbl];
-      const rz = g.rezoned?.[h.bbl];
-      const plat = g.plats?.[h.bbl];
-      const stage: LandStage = plat ? "streets" : app ? "board" : rz ? "entitled" : "farm";
-      out.push({
-        key: h.bbl, bbl: h.bbl, addr: rec.address || h.bbl, stage, acres: acres(rec.lotArea),
-        lotAcres: plat ? acres(plat.lots.reduce((a, l) => a + l.a, 0)) : null,
-        lots: plat ? plat.lots.length : app ? app.lots : null,
-        when: plat ? plat.doneM : app ? app.decideM : rz ? rz.m : null,
-        odds: app ? app.odds : null, cost: plat ? plat.cost : app ? app.cost : null,
-        owned: null, listed: null, sold: null, proceeds: null, offer: null, contract: null,
-      });
-    }
-    // finished plats: the tract is gone, its lots are deeds
-    for (const plat of Object.values(g.plats ?? {})) {
-      if (!plat.done || seen.has(plat.parent)) continue;
-      const lots = platLots(g, p, plat.parent);
-      const mine = lots.filter((b) => g.holdings[b]);
-      const offer = g.homes?.offers?.[plat.parent];
-      const con = g.homes?.contracts?.[plat.parent];
-      const pl = g.homes?.pl?.[plat.parent];
-      if (!mine.length && !con && !offer) continue;
-      out.push({
-        key: plat.parent, bbl: mine[0] ?? plat.parent, addr: p[plat.parent]?.address ?? plat.parent, stage: "lots",
-        // the tract's gross acres, as at every other stage; the lots' own area is lotAcres
-        acres: acres(p[plat.parent]?.lotArea ?? plat.lots.reduce((a, l) => a + l.a, 0)),
-        lotAcres: acres(plat.lots.reduce((a, l) => a + l.a, 0)), lots: plat.lots.length, when: plat.doneM, odds: null, cost: plat.cost,
-        owned: mine.length, listed: mine.filter((b) => g.holdings[b]?.sale).length,
-        sold: pl?.lotsSold ?? 0, proceeds: pl?.lotProceeds ?? 0,
-        offer: offer ? `${offer.lots} @ $${offer.psf.toFixed(0)}/sf` : null,
-        contract: con ? `${con.taken}/${con.taken + con.left} @ $${con.psf.toFixed(0)}` : null,
-      });
-    }
-    return out;
-  }, [p]);
-}
-
-const STAGE_LABEL: Record<LandStage, string> = { farm: "Farm", board: "Board", entitled: "Entitled", streets: "Streets", lots: "Lots" };
-const lcols: Col<LandRow>[] = [
-  { id: "addr", label: "Tract", get: (r) => r.addr, cell: (r) => <span className="nx-strong-cell">{r.addr}</span> },
-  { id: "stage", label: "Stage", get: (r) => ["farm", "board", "entitled", "streets", "lots"].indexOf(r.stage), cell: (r) => <span className={"nx-stage nx-stage-" + r.stage}>{STAGE_LABEL[r.stage]}</span> },
-  { id: "acres", label: "Acres", get: (r) => r.acres, fmt: "n", cell: (r) => <span>{r.acres.toFixed(1)}</span> },
-  { id: "lotac", label: "Lot ac", get: (r) => r.lotAcres, fmt: "n", cell: (r) => <span>{r.lotAcres !== null ? r.lotAcres.toFixed(1) : "—"}</span>, hidden: true },
-  { id: "lots", label: "Lots", get: (r) => r.lots, fmt: "n" },
-  { id: "when", label: "Date", get: (r) => r.when, cell: (r) => <span className="mono">{r.when !== null ? monthLabel(r.when) : "—"}</span> },
-  { id: "odds", label: "Odds", get: (r) => r.odds, fmt: "pct" },
-  { id: "cost", label: "Spent", get: (r) => r.cost, fmt: "usd" },
-  { id: "owned", label: "Held", get: (r) => r.owned, fmt: "n" },
-  { id: "listed", label: "Listed", get: (r) => r.listed, fmt: "n" },
-  { id: "sold", label: "Sold", get: (r) => r.sold, fmt: "n" },
-  { id: "proceeds", label: "Proceeds", get: (r) => r.proceeds, fmt: "usd" },
-  { id: "offer", label: "Offer", get: (r) => r.offer, tone: (r) => (r.offer ? "pos" : undefined) },
-  { id: "contract", label: "Contract", get: (r) => r.contract },
-];
-
-export function HoldingsLand() {
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels)!;
-  const rows = useMemo(() => landRows(game, parcels), [game, parcels]);
-  const n = (st: LandStage) => rows.filter((r) => r.stage === st).length;
-  const lotsHeld = rows.reduce((a, r) => a + (r.owned ?? 0), 0);
-  const proceeds = rows.reduce((a, r) => a + (r.proceeds ?? 0), 0);
-  return (
-    <div className="nx-place">
-      <StatStrip>
-        <Stat label="Farms"><Figure value={n("farm")} fmt="n" /></Stat>
-        <Stat label="At board"><Figure value={n("board")} fmt="n" /></Stat>
-        <Stat label="Entitled"><Figure value={n("entitled")} fmt="n" /></Stat>
-        <Stat label="Streets"><Figure value={n("streets")} fmt="n" /></Stat>
-        <Stat label="Lots held"><Figure value={lotsHeld} fmt="n" /></Stat>
-        <Stat label="Lot sales"><Figure value={proceeds} fmt="usd" text={usd(proceeds)} /></Stat>
-      </StatStrip>
-      <DataTable id="holdings-land" cols={lcols} rows={rows} rowKey={(r) => r.key} initialSort={{ col: "stage", dir: 1 }} empty="No land"
-        onRow={(r) => useStore.getState().select(r.bbl)}
-        actions={(r) => {
-          const offer = r.stage === "lots" ? game.homes?.offers?.[r.key] : undefined;
-          return offer ? (
-            <span className="nx-row-verbs">
-              <button type="button" className="nx-btn nx-sm nx-primary" onClick={() => useStore.getState().takeLotOffer(r.key)}>Take</button>
-              <button type="button" className="nx-btn nx-sm" onClick={() => useStore.getState().refuseLotOffer(r.key)}>Refuse</button>
-            </span>
-          ) : null;
-        }} />
-    </div>
-  );
-}

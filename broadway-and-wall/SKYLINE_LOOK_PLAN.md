@@ -405,7 +405,32 @@ settings draw exactly as before. On Ultra:
   that view. The probe capture never reads the kept frame (`bwHistOn` is 1
   only while the main frame is drawn).
 
+- **A view at rest keeps improving** (`frame.ts`, `jitterProj`). While the
+  camera has not moved, each frame is drawn a fraction of a pixel aside, with
+  its shadow, occlusion, mirror and bounce samples turned to a new angle, and
+  averaged with the frames before it (48 frames, then the picture stands).
+  The average is held to what the current frame shows round each pixel, so
+  traffic, people and water are not smeared. The first frame after any move
+  is drawn alone, as before.
+- **A shadow's edge is as wide as its caster is far** (`nearShadow.ts`,
+  `bwSoftShadow`). The near map is read as the shadow of a disc (0.45 degrees
+  of radius): sharp at a kerb, soft under a cornice sixty metres up. The few
+  taps it takes are what the averaging above smooths.
+- **How much sky a place sees** (`skylight.ts`). The city is drawn once from
+  straight above (heights), and from that the open share of the sky is worked
+  out for every point at 1.5, 9, 28 and 75 m over the street. Every lit
+  material reads it (in `addHaze`, a few metres out along its normal) and
+  takes that share of the sky's light; the map's ground takes it in the
+  frame. Worked out again only when the city's shape changes (`skyDue`).
+- **Light thrown back** (`frame.ts`, `BOUNCE_FRAG`). Each pixel gathers the
+  light of sunlit surfaces within a few tens of metres that face it, from
+  the frame itself, and returns its own colour's share.
+- Texture reads inside shader loops are explicit-level (`textureLod`): the
+  Windows drivers refuse the implicit kind there, and the software renderer
+  used for review does not.
+
 Review flags: `?nohdr` (Ultra without its frame), `?nonear` (without the near
 shadow), `?nomirror` (the probe alone; live: `__three.mirrors = false`),
-`?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
+`?norefine` (`__three.refine`), `?noskylight` (`__three.skyK`), `?nobounce`
+(`__three.bounceK`), `?skyres=512`, `?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
 frame rate on a real card is not measured here.

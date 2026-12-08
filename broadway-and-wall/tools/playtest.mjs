@@ -831,6 +831,21 @@ await flow("studio", async () => {
     i.dispatchEvent(new Event("input", { bubbles: true })); i.blur(); return true;`);
   // (the study is a lever from Phase 1 on; before it, the form is always open)
   if (!(await js(`return !!document.querySelector('input[aria-label="Months to let"]');`))) await lever("Market study");
+  // THE EVIDENCE BESIDE THE BOXES (BUILD_DESK_PLAN Phase 3): the leases of the main use open
+  // with the form; the new buildings and the sales open under the months and the cap
+  const folds = await js(`return [...document.querySelectorAll(".pf-yours .pf-comps-t")].map((b) => ({ t: __pt.norm(b.textContent), open: b.getAttribute("aria-expanded") === "true" }));`);
+  check(folds.filter((f) => /leases signed nearby/.test(f.t) && f.open).length === 1, "one lease sheet is open before a rent is typed", folds.map((f) => f.t).join(" | "));
+  for (const name of ["New buildings nearby", "Buildings sold nearby"]) {
+    const got = await js(`const b = [...document.querySelectorAll(".pf-yours .pf-comps-t")].find((x) => __pt.norm(x.textContent).includes(${S(name)}));
+      if (!b) return null; b.scrollIntoView({ block: "center" }); if (b.getAttribute("aria-expanded") !== "true") b.click();
+      await new Promise((r) => setTimeout(r, 400));
+      const box = b.closest(".pf-comps"), wrap = box.querySelector(".pf-comps-wrap");
+      return { rows: box.querySelectorAll("tbody tr").length, none: __pt.norm(box.querySelector(".pf-fx-note")?.textContent ?? ""), over: wrap ? wrap.scrollWidth - wrap.clientWidth : 0 };`);
+    check(!!got && (got.rows > 0 || !!got.none), `"${name}" opens to the record, or says there is none`, got ? `${got.rows} rows ${got.none}` : "no such sheet");
+    if (got) { check(got.over <= 1, `"${name}" fits its card`, `${got.over}px over`); note(`${name}: ${got.rows ? got.rows + " rows" : got.none}`); }
+  }
+  const bank = await js(`return __pt.norm(document.querySelector(".pf-yours-bank")?.innerText ?? "");`);
+  if (bank) { check(/^The bank/.test(bank) && /\$[\d.,]+|\d+% let/.test(bank), "the bank's own view is a figure, beside yours", bank); note(`bank: ${bank}`); }
   check(!!(await tap(`/^Use today's street rents/`, file)), "the study offers today's street rents"); await sleep(400);
   check(await typeIn("Months to let", 12) && await typeIn("Exit cap", 6), "the study takes months to let and an exit cap"); await sleep(500);
   const strip = () => js(`return __pt.norm(document.querySelector(".pf-strip-figs")?.innerText ?? "");`);

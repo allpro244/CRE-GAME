@@ -7,7 +7,7 @@
  */
 import type { BuiltClass, GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
-import { buildingScore, resolveRec, type BuildingGrade } from "@/engine/value";
+import { buildingScore, resolveRec, streetLetShare, useRentableSf, type BuildingGrade } from "@/engine/value";
 import { farMaxFor } from "@/engine/proforma";
 
 export interface LeaseComp {
@@ -117,4 +117,104 @@ export function landSaleComps(s: GameState, parcels: ParcelTable, bbl: string, n
     });
   }
   return out.sort((a, b) => a.km - b.km || b.soldM - a.soldM).slice(0, n);
+}
+
+export interface SaleComp {
+  bbl: string;
+  address: string;
+  use: BuiltClass;
+  price: number;
+  sf: number;
+  /** $ a foot of building */
+  psf: number;
+  /** the buyer's first-year income after tax over the price paid, %. Zero or less when the building ran at a loss on the roll it sold with: there is no cap to read off such a deed. */
+  capRate: number;
+  soldM: number;
+  km: number;
+  /** sold by a receiver: a real price, under compulsion */
+  forced: boolean;
+  /** never marketed: the price was not tested by a second bidder */
+  offMarket: boolean;
+}
+
+/**
+ * BUILDINGS SOLD NEARBY: the evidence for an exit cap. Every building of one
+ * of `uses` on the street's comps sheet (engine/comps.ts recordComp), nearest
+ * first, with the price a foot and the cap rate the buyer went in at: its
+ * income after tax, on the roll it bought, over the price it paid. That is
+ * the figure the study's cap box asks for (engine/yourStudy.ts adds the
+ * owner's tax on top). Raw: no average, no suggested cap. The sheet is the
+ * city's last 240 deeds, so how far back it reaches depends on how busy the
+ * street has been; each row says its month.
+ */
+export function saleComps(s: GameState, parcels: ParcelTable, bbl: string, uses: BuiltClass[], n = 6): SaleComp[] {
+  const here = resolveRec(parcels, s, bbl) ?? parcels[bbl];
+  if (!here) return [];
+  const out: SaleComp[] = [];
+  const seen = new Set<string>();
+  // newest first, so a building sold twice shows its latest price
+  for (let i = (s.comps ?? []).length - 1; i >= 0; i--) {
+    const c = s.comps![i];
+    if (c.bbl === bbl || !(c.sf > 0) || !(c.price > 0) || !uses.includes(c.cls as BuiltClass) || seen.has(c.bbl)) continue;
+    const rec = resolveRec(parcels, s, c.bbl) ?? parcels[c.bbl];
+    if (!rec) continue;
+    seen.add(c.bbl);
+    out.push({
+      bbl: c.bbl, address: c.address, use: c.cls as BuiltClass, price: c.price, sf: c.sf, psf: c.psf, capRate: c.capRate,
+      soldM: c.m, km: kmBetween(here.centroid, rec.centroid), forced: !!c.distress, offMarket: !!c.offMarket,
+    });
+  }
+  return out.sort((a, b) => a.km - b.km || b.soldM - a.soldM).slice(0, n);
+}
+
+export interface NewBuilding {
+  bbl: string;
+  address: string;
+  use: BuiltClass;
+  sf: number;
+  floors: number;
+  /** the month it opened */
+  openedM: number;
+  /** share of this use's rentable feet let today, 0-1, from the building's own roll */
+  let: number;
+  km: number;
+}
+
+/** A building counts as new for five years: long enough to see a lease-up finish, or fail to. */
+export const NEW_BUILDING_WINDOW_M = 60;
+
+/**
+ * NEW BUILDINGS NEARBY: the evidence for the months to let. Every building of
+ * one of `uses` that opened in the last five years (the deed's own history,
+ * engine/history.ts "delivered"), nearest first, with the month it opened and
+ * how much of it is let today on its own roll: the street's rolls
+ * (streetRolls, flatRolls) or, for a building of yours, its tenants. A
+ * building whose opening month or roll the game does not hold is left out,
+ * never estimated. Raw: no average, no typical lease-up.
+ */
+export function newBuildings(s: GameState, parcels: ParcelTable, bbl: string, uses: BuiltClass[], n = 6): NewBuilding[] {
+  const here = resolveRec(parcels, s, bbl) ?? parcels[bbl];
+  if (!here) return [];
+  const from = s.month - NEW_BUILDING_WINDOW_M;
+  const out: NewBuilding[] = [];
+  for (const [b, log] of Object.entries(s.propertyLog ?? {})) {
+    if (b === bbl) continue;
+    let ev: (typeof log)[number] | undefined;
+    for (let i = log.length - 1; i >= 0 && !ev; i--) if (log[i].kind === "delivered") ev = log[i];
+    if (!ev || ev.m < from || ev.m > s.month) continue;
+    const rec = resolveRec(parcels, s, b);
+    // the building that opened is still the one standing: same use, not since cleared
+    if (!rec || !(rec.bldgArea > 0) || rec.class !== ev.use || !uses.includes(rec.class as BuiltClass)) continue;
+    const use = rec.class as BuiltClass;
+    const h = s.holdings[b];
+    let share: number | undefined;
+    if (h) {
+      const cap = useRentableSf(rec, use);
+      if (use === "multifamily") share = h.occ;
+      else if (cap > 0) share = Math.min(1, (h.tenants ?? []).reduce((a, t) => a + ((t.use ?? rec.class) === use ? t.sf : 0), 0) / cap);
+    } else share = streetLetShare(rec, s.econ, use);
+    if (share === undefined || !Number.isFinite(share)) continue;
+    out.push({ bbl: b, address: rec.address, use, sf: rec.bldgArea, floors: rec.floors, openedM: ev.m, let: Math.max(0, Math.min(1, share)), km: kmBetween(here.centroid, rec.centroid) });
+  }
+  return out.sort((a, b) => a.km - b.km || b.openedM - a.openedM).slice(0, n);
 }

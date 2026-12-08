@@ -280,7 +280,19 @@ one PR; the PR says which rows it covers.
     first model stands, and lights the picked tier. To give the building the
     width, the drawing is now only the lot and its handles (420 wide, was 640);
     "zoning allows up to N floors" moved from the drawing to the legend.
-- [ ] Phase 3 · 3.1 · 3.2 · 3.3 · 3.4
+- [x] Phase 3 · 3.1 · 3.2 · 3.3 · 3.4 (`pnpm study-evidence`). Under the months
+  to let: every building of the scheme's uses that opened in the last five
+  years, the month it opened and the share of it let today on its own roll
+  (`comps.ts newBuildings`; one whose opening or roll the game does not hold is
+  left out). Under the exit cap: the buildings on the city's sheet of sales,
+  with the cap each buyer went in at (`saleComps`). Measured on the way: 34 of
+  227 building deeds in a 30-month run were bought at a loss-making income, so
+  the deed has no cap to read; those rows say "none · ran at a loss" and keep
+  the price. The bank's own view stands beside "Worth when let" when it is what
+  sized the loan (its appraisal, or the share it expects let 24 months after
+  opening). The lease sheet of the scheme's largest use opens with the form.
+  Distance moved under each address and the tables give way in the address
+  column, so no sheet scrolls sideways in the 316 px card at 1366.
 - [ ] Phase 4 · 4.1 · 4.2 · 4.3 · 4.4 · 4.5
 - [ ] Phase 5 · 5.1 · 5.2 · 5.3
 - [ ] Phase 6 · 6.1 · 6.2

@@ -2238,7 +2238,7 @@ export function bankerHoldValue(s: GameState, r: Rival, rec: ParcelRecord, waitO
 
 /** `waitOnly`: the lot's worth to a holder who does NOT sell this year — what a builder's bid has to beat for a banker to let it go. */
 export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, waitOnly = false): number {
-  if (!(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) return 0;
+  if (!(rec.lotArea > 0)) return 0;
   const e = s.econ;
   if (bankMemo.e !== e || bankMemo.m !== s.month) bankMemo = { e, m: s.month, scheme: new Map(), val: new Map(), vol: new Map() };
   // the record is in the key: a firm's moves inside the month (a loan closed, a default; steps 9.08a-b)
@@ -2385,11 +2385,9 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   return { bids, n };
 }
 
-/**
- * Which lots a price is evidence about the land level on: every urban lot,
- * whoever buys it and whatever priced it (2026-11-21). A farm, a plat lot or a
- * subdivision tract trades to its own buyer (the farmer, the homebuilder, the
- * land developer), and the urban texture says nothing about it.
+/*
+ * Which lots a price is evidence about the land level on: every lot, whoever
+ * buys it and whatever priced it (2026-11-21).
  *
  * It used to be only the lots the texture FLOOR priced, because a builder's
  * purchase of a lot its residual priced sat above the floor by construction
@@ -2401,9 +2399,6 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
  * the comps desk (comps.ts) read every sale. One tape now: the same prints,
  * at the same weights (comps.ts landEvidenceWeight).
  */
-function urbanLot(rec: ParcelRecord): boolean {
-  return !(rec.ag || rec.homeLot || rec.tract);
-}
 
 /** A lot's columns: location against mid-town, lot size against the standard lot (plottage), and what kind of evidence it is. */
 function landX(rec: ParcelRecord): [number, number] {
@@ -2517,10 +2512,10 @@ function pushLandPrint(s: GameState, p: { m: number; L: number; w: number; kind:
  * appraiser adjusts a comparable; what is left is what dirt in this town
  * sells for. Each print is a level in its own right — the floor is
  * proportional to the level, so the print does not depend on the level it was
- * struck at. (Which lots count, and why not the builder-priced ones: urbanLot.)
+ * struck at. (Which lots count: every lot, see above.)
  */
 function impliedLandLevel(s: GameState, rec: ParcelRecord, price: number): number | null {
-  if (!(price > 0) || !(rec.lotArea > 0) || !urbanLot(rec)) return null;
+  if (!(price > 0) || !(rec.lotArea > 0)) return null;
   const mark = landRead(rec, s.econ).texture * rec.lotArea;
   if (!(mark > 0)) return null;
   const L = s.econ.landIdx * price / mark;
@@ -2566,7 +2561,7 @@ export function noteLandRoundFailed(s: GameState, rec: ParcelRecord, li: Listing
 export function tickLandRead(s: GameState): void {
   const e = s.econ;
   // WHAT EVERY ARM'S-LENGTH BUYER PAID for texture-priced dirt, builders and
-  // land bankers alike (urbanLot). The level is the land index (landIndex):
+  // land bankers alike. The level is the land index (landIndex):
   // closed sales at full weight (USPAP: the sales comparison), a round that
   // did not close and a broker's indication at half, each restated through
   // the grid's own measure of how such evidence sits against a sale. The
@@ -2739,7 +2734,7 @@ function landSurveyPrints(s: GameState, parcels: ParcelTable, slice?: number): {
   const recs: ParcelRecord[] = [];
   for (const bbl of Object.keys(parcels)) {
     const rec = resolveRec(parcels, s, bbl);
-    if (rec && (rec.class === "land" || !(rec.bldgArea > 0)) && rec.lotArea > 0 && !rec.ag && !rec.homeLot && !rec.tract) recs.push(rec);
+    if (rec && (rec.class === "land" || !(rec.bldgArea > 0)) && rec.lotArea > 0) recs.push(rec);
   }
   if (!recs.length) return null;
   recs.sort((a, b) => a.demandScore - b.demandScore || (a.bbl < b.bbl ? -1 : 1));

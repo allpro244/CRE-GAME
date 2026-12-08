@@ -26,7 +26,6 @@ export type SupplySource =
   | "rival"
   | "player"
   | "ground-lease"
-  | "homes"
   | "legacy";
 
 /** One physical project in the city's authoritative delivery queue. */
@@ -575,8 +574,6 @@ export interface Loan {
    * the building covers its debt.
    */
   leaseUpRoom?: number;
-  /** An acquisition-and-development note (platdesign.ts): split across a plat's lots, each lot sale pays off its share. */
-  ad?: boolean;
   /**
    * WHO IS ACTUALLY HOLDING IT.
    *
@@ -1258,7 +1255,7 @@ export interface BuiltOverride {
   draw?: number;
   /** The anchors' names: the draw holds while one of them is in occupation. */
   anchors?: string[];
-  /** A detached house (homes.ts): drawn as a house, not a block. */
+  /** A detached house: drawn as a house, not a block. */
   house?: boolean;
 }
 
@@ -1479,78 +1476,6 @@ export interface GroundLease {
   builtM?: number;
 }
 
-/** A tract's rezoning from agriculture to a residential district (landdev.ts). */
-export interface EntitlementApplication {
-  bbl: string;
-  filedM: number;
-  decideM: number;
-  cost: number;
-  odds: number;
-  lotSf: number;
-  /** the lots the preliminary plat shows, as filed */
-  lots: number;
-  /** the plat drawn on the design desk, filed with the application (platdesign.ts) */
-  design?: PlatDesign;
-}
-
-/** What the design desk's palette sets down on a plat (platdesign.ts AMENITIES). */
-export type AmenityKind = "pocket" | "park" | "greenway" | "playground" | "pool" | "entry" | "fields";
-/**
- * A PLAT AS THE PLAYER DREW IT (the subdivision design desk; geometry
- * citygen/region/platdesign.mjs, economics engine/platdesign.ts). Positions
- * are the region's canonical metres. Lot edits name the BASE plat's lots —
- * the lots the street pattern, mix, turn and shift produce before any claim —
- * so they hold while amenities move.
- */
-export interface PlatDesign {
-  layout: "grid" | "loops" | "culdesac";
-  /** share of 5,000 / 7,500 / 10,000 / 15,000 sf lots */
-  mix: Partial<Record<5000 | 7500 | 10000 | 15000, number>>;
-  /** degrees the street pattern is turned from the tract's long side, and metres it is slid */
-  rot: number;
-  shift: [number, number];
-  /** where the detention pond sits (absent: the dry ground nearest the water) */
-  pond?: [number, number];
-  amen: { k: AmenityKind; at: [number, number] | null }[];
-  open: number[];
-  merge: number[];
-  split: number[];
-}
-
-/**
- * A SUBDIVISION, AS A RECIPE (landdev.ts). The lots are regenerated from this
- * record on every load — the parent tract, the lot size and each lot's area
- * and frontage — so a three-hundred-lot plat costs one record in a save.
- */
-export interface PlatRecord {
-  parent: string;
-  /** "grid": the land card's plain grid (citygen platTractLots); "design": drawn on the design desk; "industrial": a park's spine road and 2-20 acre lots (products.ts) */
-  template: "grid" | "design" | "industrial";
-  lotSf: number;
-  startM: number;
-  doneM: number;
-  /** horizontal development: streets, water, sewer, power, and the impact fees (and a design's amenities) */
-  cost: number;
-  /**
-   * each lot: area (sf), frontage and depth (ft) — the geometry is redrawn from the tract by citygen —
-   * and `p`, the premium on the price of a house there from the plat's amenities (platdesign.ts lotPremium)
-   */
-  lots: { a: number; f: number; d: number; p?: number }[];
-  /** the design that redraws it (template "design") */
-  design?: PlatDesign;
-  /** the amenities built, each a deed of the homeowners' association: land (sf) and what it cost */
-  amen?: { k: AmenityKind; sf: number; cost: number }[];
-  /** the association's other common land: the detention pond's, and lots given to open space (sf) */
-  common?: { pond: number; open: number };
-  done?: boolean;
-}
-
-/**
- * ONE HOUSE ON ONE LOT (homes.ts), a homebuilder's (`by`). Built: `spent`
- * reaches `budget` and the month reaches `doneM`. Sold: a buyer signs
- * (`soldM`, `price`) and closes the month the house is finished (`closedM`);
- * the lot then leaves the market as a family's home.
- */
 /**
  * ONE LOT SPLIT (lotsplit.ts). The parent keeps its BBL on the lot that keeps its
  * building (on vacant land, the largest lot): the remainder parcel, as most
@@ -1586,89 +1511,6 @@ export interface SplitRecord {
   done?: boolean;
   /** refused by the board (major) or lapsed (the deed changed under it): why */
   lapsed?: string;
-}
-
-export interface HomeUnit {
-  bbl: string;
-  parent: string;
-  by: string;
-  sf: number;
-  startM: number;
-  doneM: number;
-  /** vertical construction plus the builder's overhead */
-  budget: number;
-  spent: number;
-  /** what the lot cost the builder */
-  lotCost: number;
-  /** the builder's loan against this house and lot, released at the closing */
-  loan?: number;
-  price?: number;
-  soldM?: number;
-  closedM?: number;
-  /** the month the house stood finished (value.ts resolveRec reads it as a house on the lot) */
-  builtM?: number;
-  /** who bought it: a household to live in ("owner"), or a single-family-rental investor ("sfr") */
-  tenure?: "owner" | "sfr";
-}
-/**
- * A homebuilder's offer for your finished lots on one plat. "takedown": it
- * buys `lots` of them a few a month as it starts houses, at a fixed price a
- * square foot of lot. "bulk": it buys them all now, at its residual
- * discounted for the months it will carry them.
- */
-export interface LotOffer {
-  parent: string;
-  builder: string;
-  kind: "takedown" | "bulk";
-  lots: number;
-  psf: number;
-  madeM: number;
-  expiresM: number;
-}
-/** An accepted takedown: the builder buys `left` more of your lots on the plat at `psf`, as it starts houses. */
-export interface LotContract extends LotOffer {
-  left: number;
-  taken: number;
-}
-/** Your plat listed to the homebuilders: the asking price a square foot of lot, and whether you want it sold whole. */
-export interface LotListing {
-  parent: string;
-  askPsf: number;
-  bulk: boolean;
-  listedM: number;
-}
-/** Your lot sales on one plat, to date. */
-export interface PlatPL {
-  lotsSold: number;
-  /** gross price, net after closing costs, and the basis of the lots sold */
-  lotRevenue: number; lotProceeds: number; lotBasis: number;
-}
-/**
- * A HOMEBUILDER'S BOOKS (homes.ts). Its own money (`cash`, from `capital` at
- * founding), its acquisition, development and construction loan at a real
- * desk (`debt` at `lender`, on that desk's book through loanbook.ts), and the
- * months it has been unable to pay its way (`stressMs`); three of those and
- * it fails, its lender takes the houses and lots and charges the shortfall.
- */
-export interface HomeBuilder {
-  name: string; sinceM: number;
-  capital: number; cash: number; debt: number; lender?: string;
-  interestPaid: number; stressMs?: number; failedM?: number;
-  lots: number; lotSpend: number; started: number; closed: number; revenue: number; cost: number;
-}
-export interface HomesState {
-  units: Record<string, HomeUnit>;
-  /** lots a builder owns and has not yet started a house on, by BBL: who, what it paid, and what it borrowed on it */
-  held?: Record<string, { by: string; cost: number; loan?: number }>;
-  builders: Record<string, HomeBuilder>;
-  offers?: Record<string, LotOffer>;
-  contracts?: Record<string, LotContract>;
-  listings?: Record<string, LotListing>;
-  pl?: Record<string, PlatPL>;
-  /** the town's population, the last thirteen months */
-  popHist?: number[];
-  /** single-family-rental investors' share of closings owed and not yet taken, in houses (homes.ts sfrShare) */
-  sfrAcc?: number;
 }
 
 export interface VarianceApplication {
@@ -2974,26 +2816,6 @@ export interface Econ {
   costIdx: number; // construction & operating cost inflation
   /** This town's dollars against the reference table, drawn per seed at the opening (market.ts). */
   priceLevel?: number;
-  /** THE FOR-SALE HOUSING MARKET (region map, homes.ts / homeprice.ts): the going new-house $/sf and each plat's sell-out. */
-  homes?: import("./homeprice").HomeMarket;
-  /** New houses closed on the plats (homes.ts), and the town's occupied flats when the first one closed: each house is a household no longer renting a flat. */
-  newHomes?: number;
-  newHomesRef?: number;
-  /** Population growth over the last twelve months (homes.ts), the household growth the new-house demand reads. */
-  homesG12?: number;
-  /** Bumped whenever `homes` is rewritten, so the land memo (value.ts LAND_SCALARS) never serves a stale lot price. */
-  homesStamp?: number;
-  /**
-   * THE LAND DEVELOPER'S BID FOR A FARM TRACT, $/sf (growth.ts): what a
-   * subdivision on it is worth today net of the board, the streets and the
-   * sell-out, at the market's median developer. The land read prices a tract
-   * at the larger of this and its farm-use value. Rewritten each quarter.
-   */
-  tractBid?: Record<string, number>;
-  /** The same bids as appraised: re-marked each January, or at a tract's first bid (growth.ts). What a farm is marked and asked at. */
-  tractMark?: Record<string, number>;
-  /** Bumped whenever `tractBid` is rewritten (value.ts LAND_SCALARS). */
-  growthStamp?: number;
   /** Real construction cost at the opening — the mainland's real rent anchor (`locEff`). */
   costAnchorReal?: number;
   /** Island-vs-mainland location choice per class, smoothed at lease rollover (market.ts). */
@@ -4855,37 +4677,21 @@ export interface GameState {
   varianceLog?: Record<string, { m: number; granted: boolean; far: number; cost: number; asked?: number; why?: import("./zoning").VarianceWhy }>;
   /** Pending hearings keyed by property; separate sites may run concurrently. */
   varianceApps?: Record<string, VarianceApplication>;
-  // ---- LAND DEVELOPMENT (landdev.ts; the region map, Phase 2) ----
-  /** Rezoning applications in front of the board, keyed by tract. */
-  entitlementApps?: Record<string, EntitlementApplication>;
-  /** Tracts the board rezoned: their new district and envelope (resolveRec applies it). */
-  rezoned?: Record<string, { zone: string; far: number; lotSf: number; m: number; lots?: number; design?: PlatDesign }>;
-  /** When the board last refused a rezoning on each tract: a substantially similar application waits a year (landdev.ts REFILE_BAR_M). */
-  rezoneRefusedM?: Record<string, number>;
-  /** Subdivisions, keyed by the parent tract: the recipe that regenerates the lots, and when they finish. */
-  plats?: Record<string, PlatRecord>;
-  /** Parent tracts retired into their lots (a deed with no land left; resolveRec). */
-  platted?: Record<string, number>;
   // ---- LOT SPLITS (lotsplit.ts): any deed cut by straight lines ----
   /** Every split filed, in the order filed: the recipe (the cuts and each lot's numbers) that regenerates the lots on load. */
   splits?: SplitRecord[];
   /** The last split lot number handed out (lot BBLs are 8e9 + this). */
   splitSeq?: number;
   /**
-   * THE ORDER THE TABLE WAS CUT IN (sim.ts restoreCuts): one entry per finished
-   * plat ("p:<tract>"), recorded split ("s:<id>") and unpacked neighbourhood
-   * ("u:<id>"), in the order each put its deeds into the parcel table. The BBL
-   * list's order is the order every loop in the engine walks the town, so a
-   * save rebuilt in any other order is a different game. Region only in
-   * practice; one short string per cut.
+   * THE ORDER THE TABLE WAS CUT IN (sim.ts restoreCuts): one entry per
+   * recorded split ("s:<id>"), in the order each put its deeds into the parcel
+   * table. The BBL list's order is the order every loop in the engine walks
+   * the town, so a save rebuilt in any other order is a different game. One
+   * short string per cut.
    */
   cutOrder?: string[];
-  /** When the board last refused a major subdivision on each deed (the twelve-month resubmittal bar, landdev.ts REFILE_BAR_M). */
+  /** When the board last refused a major subdivision on each deed (the twelve-month resubmittal bar). */
   splitRefusedM?: Record<string, number>;
-  /** ---- HOMEBUILDING (homes.ts; the region map, Phase 3) ---- the houses going up and sold on the plats, yours and the builders'. */
-  homes?: HomesState;
-  /** ---- THE REGION GROWING (growth.ts, roads.ts; the region map, Phase 4) ---- */
-  growth?: import("./growth").GrowthState;
   /** @deprecated legacy single-application save; migrated on the next filing/tick. */
   varianceApp?: VarianceApplication;
   landmarks?: Record<string, number>;        // bbl -> month designated
@@ -4902,8 +4708,6 @@ export interface GameState {
   blockFoot?: Record<string, number>;
   /** a block's employment advantage in demand points — its trades against the city's */
   blockJ?: Record<string, number>;
-  /** a block's drive-time access to the households added since the first count, in demand points (towngrowth.ts tickRooftops; region only) */
-  blockR?: Record<string, number>;
   /**
    * Civic works. A station, a park, a bridge — rumoured first, argued over,
    * funded, opened; the ground reprices at each step, and buying on the rumour
@@ -5953,7 +5757,7 @@ export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
  * the other in the same amount.
  *
  *   a    the account's owner: "rival:<id>", "bank:<name>", "holder:<id>",
- *        "landdev:<name>", "homebuilder:<name>", "builder:<id>", "gc:<id>",
+ *        "builder:<id>", "gc:<id>",
  *        "city", "fund", "player"
  *   f    which balance: "cash", "uncalled", "line", "capital", "debt"
  *   d    signed: what the balance moved by

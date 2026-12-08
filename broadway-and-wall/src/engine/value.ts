@@ -12,8 +12,6 @@ import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, 
 import { gpInterestInFund } from "./fund";
 import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope } from "./proforma";
 import { productOf, PRODUCT_TYPES, PRODUCT_KEYS, layoutProduct, type ProductKey } from "./products";
-import { homeLotBidPsf } from "./homeprice";
-import { GROCER_SALES } from "./grocerHook";
 import { flatRollStep } from "./citygov";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -31,17 +29,9 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export function zonePermits(
   zone: string | undefined, use: BuiltClass, demand = 100, econ?: Econ,
 ): boolean {
-  void use; void demand; void econ;
-  // ...EXCEPT WHERE A BOARD HAS ZONED IT. The region's rezonings (landdev.ts)
-  // are real use districts: R-2 grants houses and two-flats on a plat and
-  // nothing else, so no commercial class — flats, shops, offices, sheds — is
-  // a permitted use there. What a lot in it is worth is what a homebuilder
-  // pays for it (homeprice.ts), not a scheme the board never approved.
-  if (zone !== undefined && HOMES_ONLY_ZONES.has(zone)) return false;
+  void zone; void use; void demand; void econ;
   return true;
 }
-/** Districts whose only permitted use is detached and two-family houses, built and sold through homes.ts. */
-export const HOMES_ONLY_ZONES: ReadonlySet<string> = new Set(["R-2", "R-1"]);
 
 /**
  * THE SAME RULE, ASKED BY THE DEVELOP DESK — and why not, in words.
@@ -67,12 +57,8 @@ export function zoneUseBar(
   rec: { zoneDist?: string; demandScore?: number }, use: BuiltClass | "mixed",
   econ?: Econ, mix?: UseMix, floors = 1,
 ): string | null {
-  // No zoning: no programme is barred — except in a district a board has
-  // zoned for houses (zonePermits).
-  void use; void econ; void mix; void floors;
-  if (rec.zoneDist !== undefined && HOMES_ONLY_ZONES.has(rec.zoneDist)) {
-    return `Zoned ${rec.zoneDist}: single- and two-family houses only. Build them from the homes desk, or sell the lot to a homebuilder.`;
-  }
+  // No zoning: no programme is barred (zonePermits).
+  void rec; void use; void econ; void mix; void floors;
   return null;
 }
 
@@ -1159,8 +1145,8 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
   if (rec.lotArea >= PRODUCT_LOT_MIN_SF) {
     for (const key of PRODUCT_KEYS) {
       const p = PRODUCT_TYPES[key];
-      // the grocer's own store is priced where its sales are known (the region)
-      if (key === "grocery" && rec.grocerSales === undefined) continue;
+      // the grocer's own store is underwritten on its sales, which no lot here knows
+      if (key === "grocery") continue;
       if (!zonePermits(rec.zoneDist, p.use, rec.demandScore, econ)) continue;
       if (!layoutProduct(p, rec.lotArea)) continue;
       const draw = p.tradeRadiusM && p.anchors.length ? rec.tradeDraw?.[p.tradeRadiusM] : undefined;
@@ -1523,39 +1509,11 @@ export type LandRead = {
    * opening seed, the generator's stamp read at the opening survey's level),
    * and the scheme behind the builder's.
    */
-  winner: "builder" | "holder" | "sales" | "texture" | "farm" | "homes" | "subdivider";
+  winner: "builder" | "holder" | "sales" | "texture";
   scheme: ResidualScheme | null;
   /** The development option the price was struck on (see LandOption); null where nothing can be built. */
   option?: LandOption | null;
-  /** A homebuilder's bid for a finished lot on a plat, $/sf (homeprice.ts homeLotBidPsf); 0 elsewhere. */
-  homes?: number;
 };
-
-/**
- * WHAT AN ACRE IS WORTH AS A FARM, $/sf of land (a farm or woodlot tract, `rec.ag`; 0 for
- * anything else). The income approach a farmland appraiser uses: the cash
- * rent a tenant farmer pays, capitalised at the rent-to-value ratio farmland
- * actually trades at.
- *
- *   Cropland cash rent, Illinois, 2024: $261/acre (USDA NASS, Cash Rents
- *   Survey, Aug 2024). Pasture and woodland, Illinois, 2024: about $40/acre
- *   (same survey, pasture).
- *   Rent-to-value: Illinois cropland averaged $9,600/acre in 2024 (USDA NASS
- *   Land Values Summary, Aug 2024): 261 / 9,600 = 2.7%.
- *
- * Both are calibrated facts, carried in today's dollars by the price level.
- * The cap does not move with the policy rate here — farmland's ratio has been
- * among the stickiest in real estate — which is a simplification, stated.
- */
-const FARM_RENT_PER_ACRE = { crop: 261, wood: 40 };
-const FARM_CAP = 261 / 9600;
-export function farmUsePsf(rec: ParcelRecord, econ: Econ): number {
-  // a farm keeps its farm bid when rezoned: a rezoning permits building, it does not stop the corn
-  if (!rec.ag || !(rec.lotArea > 0)) return 0;
-  const rent = rec.ag === "wood" ? FARM_RENT_PER_ACRE.wood : FARM_RENT_PER_ACRE.crop;
-  // in this town's money: its price level (market.ts EVERY TOWN HAS ITS OWN DOLLARS) and the years since
-  return (rent / FARM_CAP / 43560) * (econ.priceLevel ?? 1) * (econ.cpi ?? 1);
-}
 
 /**
  * DOES BUILDING PAY, CITY-WIDE, CLASS BY CLASS — one pro forma, read by
@@ -1948,11 +1906,7 @@ const LAND_SCALARS = [
   // a fresh object each quarter), and the car park's downtown pivot (interimUsePsfYr)
   "landComps", "landSeedW", "locIdxDevP90",
   "creditIdx", "phase", "constructionAppetite", "vintageMean",
-  // the homes market (homeprice.ts homeLotBidPsf) reads econ.homes, wageIdx and
-  // population; homes.ts bumps `homesStamp` whenever econ.homes is rewritten
-  "homesStamp", "wageIdx", "population", "homesG12", "priceLevel",
-  // the land developers' bids for farm tracts (growth.ts tractBid); growth.ts bumps it on every rewrite
-  "growthStamp",
+  "wageIdx", "population", "priceLevel",
   // the property-tax rate the council set (citygov.ts), and its policy stamp
   // (abatements reach the residual through the pro forma)
   "taxMult", "govStamp",
@@ -2029,60 +1983,57 @@ function landMarketSame(econ: Econ, s: unknown[]): boolean {
     && is(s[10], e.phase)
     && is(s[11], e.constructionAppetite)
     && is(s[12], e.vintageMean)
-    && is(s[13], e.homesStamp)
-    && is(s[14], e.wageIdx)
-    && is(s[15], e.population)
-    && is(s[16], e.homesG12)
-    && is(s[17], e.priceLevel)
-    && is(s[18], e.growthStamp)
-    && is(s[19], e.taxMult)
-    && is(s[20], e.govStamp)
-    && is(s[21], e.filedStamp))) return false;
+    && is(s[13], e.wageIdx)
+    && is(s[14], e.population)
+    && is(s[15], e.priceLevel)
+    && is(s[16], e.taxMult)
+    && is(s[17], e.govStamp)
+    && is(s[18], e.filedStamp))) return false;
   let d: Record<string, unknown> | undefined | null;
   d = e.locIdxMeanBy;
-  if (s[22] !== (d ? 1 : 0) || !(is(s[23], d?.office) && is(s[24], d?.retail) && is(s[25], d?.multifamily) && is(s[26], d?.industrial))) return false;
+  if (s[19] !== (d ? 1 : 0) || !(is(s[20], d?.office) && is(s[21], d?.retail) && is(s[22], d?.multifamily) && is(s[23], d?.industrial))) return false;
   d = e.cityVac;
-  if (s[27] !== (d ? 1 : 0) || !(is(s[28], d?.office) && is(s[29], d?.retail) && is(s[30], d?.multifamily) && is(s[31], d?.industrial))) return false;
+  if (s[24] !== (d ? 1 : 0) || !(is(s[25], d?.office) && is(s[26], d?.retail) && is(s[27], d?.multifamily) && is(s[28], d?.industrial))) return false;
   d = e.structTight;
-  if (s[32] !== (d ? 1 : 0) || !(is(s[33], d?.office) && is(s[34], d?.retail) && is(s[35], d?.multifamily) && is(s[36], d?.industrial))) return false;
+  if (s[29] !== (d ? 1 : 0) || !(is(s[30], d?.office) && is(s[31], d?.retail) && is(s[32], d?.multifamily) && is(s[33], d?.industrial))) return false;
   d = e.sublet;
-  if (s[37] !== (d ? 1 : 0) || !(is(s[38], d?.office) && is(s[39], d?.retail) && is(s[40], d?.multifamily) && is(s[41], d?.industrial))) return false;
+  if (s[34] !== (d ? 1 : 0) || !(is(s[35], d?.office) && is(s[36], d?.retail) && is(s[37], d?.multifamily) && is(s[38], d?.industrial))) return false;
   d = e.stock;
-  if (s[42] !== (d ? 1 : 0) || !(is(s[43], d?.office) && is(s[44], d?.retail) && is(s[45], d?.multifamily) && is(s[46], d?.industrial))) return false;
+  if (s[39] !== (d ? 1 : 0) || !(is(s[40], d?.office) && is(s[41], d?.retail) && is(s[42], d?.multifamily) && is(s[43], d?.industrial))) return false;
   d = e.pipeline;
-  if (s[47] !== (d ? 1 : 0) || !(is(s[48], d?.office) && is(s[49], d?.retail) && is(s[50], d?.multifamily) && is(s[51], d?.industrial))) return false;
+  if (s[44] !== (d ? 1 : 0) || !(is(s[45], d?.office) && is(s[46], d?.retail) && is(s[47], d?.multifamily) && is(s[48], d?.industrial))) return false;
   d = e.classDrvTrend;
-  if (s[52] !== (d ? 1 : 0) || !(is(s[53], d?.office) && is(s[54], d?.retail) && is(s[55], d?.multifamily) && is(s[56], d?.industrial))) return false;
+  if (s[49] !== (d ? 1 : 0) || !(is(s[50], d?.office) && is(s[51], d?.retail) && is(s[52], d?.multifamily) && is(s[53], d?.industrial))) return false;
   d = e.landQueue;
-  if (s[57] !== (d ? 1 : 0) || !(is(s[58], d?.office) && is(s[59], d?.retail) && is(s[60], d?.multifamily) && is(s[61], d?.industrial))) return false;
+  if (s[54] !== (d ? 1 : 0) || !(is(s[55], d?.office) && is(s[56], d?.retail) && is(s[57], d?.multifamily) && is(s[58], d?.industrial))) return false;
   d = e.rentIdx;
-  if (s[62] !== (d ? 1 : 0) || !(is(s[63], d?.office) && is(s[64], d?.retail) && is(s[65], d?.multifamily) && is(s[66], d?.industrial))) return false;
+  if (s[59] !== (d ? 1 : 0) || !(is(s[60], d?.office) && is(s[61], d?.retail) && is(s[62], d?.multifamily) && is(s[63], d?.industrial))) return false;
   d = e.effRentIdx;
-  if (s[67] !== (d ? 1 : 0) || !(is(s[68], d?.office) && is(s[69], d?.retail) && is(s[70], d?.multifamily) && is(s[71], d?.industrial))) return false;
+  if (s[64] !== (d ? 1 : 0) || !(is(s[65], d?.office) && is(s[66], d?.retail) && is(s[67], d?.multifamily) && is(s[68], d?.industrial))) return false;
   d = e.rentExp;
-  if (s[72] !== (d ? 1 : 0) || !(is(s[73], d?.office) && is(s[74], d?.retail) && is(s[75], d?.multifamily) && is(s[76], d?.industrial))) return false;
+  if (s[69] !== (d ? 1 : 0) || !(is(s[70], d?.office) && is(s[71], d?.retail) && is(s[72], d?.multifamily) && is(s[73], d?.industrial))) return false;
   d = e.capRate;
-  if (s[77] !== (d ? 1 : 0) || !(is(s[78], d?.office) && is(s[79], d?.retail) && is(s[80], d?.multifamily) && is(s[81], d?.industrial))) return false;
+  if (s[74] !== (d ? 1 : 0) || !(is(s[75], d?.office) && is(s[76], d?.retail) && is(s[77], d?.multifamily) && is(s[78], d?.industrial))) return false;
   d = e.capFit;
-  if (s[82] !== (d ? 1 : 0) || !(is(s[83], d?.office) && is(s[84], d?.retail) && is(s[85], d?.multifamily) && is(s[86], d?.industrial))) return false;
+  if (s[79] !== (d ? 1 : 0) || !(is(s[80], d?.office) && is(s[81], d?.retail) && is(s[82], d?.multifamily) && is(s[83], d?.industrial))) return false;
   d = e.locRisk;
-  if (s[87] !== (d ? 1 : 0) || !(is(s[88], d?.office) && is(s[89], d?.retail) && is(s[90], d?.multifamily) && is(s[91], d?.industrial))) return false;
+  if (s[84] !== (d ? 1 : 0) || !(is(s[85], d?.office) && is(s[86], d?.retail) && is(s[87], d?.multifamily) && is(s[88], d?.industrial))) return false;
   d = e.occupied;
-  if (s[92] !== (d ? 1 : 0) || !(is(s[93], d?.office) && is(s[94], d?.retail) && is(s[95], d?.multifamily) && is(s[96], d?.industrial))) return false;
+  if (s[89] !== (d ? 1 : 0) || !(is(s[90], d?.office) && is(s[91], d?.retail) && is(s[92], d?.multifamily) && is(s[93], d?.industrial))) return false;
   d = e.absorb12;
-  if (s[97] !== (d ? 1 : 0) || !(is(s[98], d?.office) && is(s[99], d?.retail) && is(s[100], d?.multifamily) && is(s[101], d?.industrial))) return false;
+  if (s[94] !== (d ? 1 : 0) || !(is(s[95], d?.office) && is(s[96], d?.retail) && is(s[97], d?.multifamily) && is(s[98], d?.industrial))) return false;
   d = e.turnMeas;
-  if (s[102] !== (d ? 1 : 0) || !(is(s[103], d?.office) && is(s[104], d?.retail) && is(s[105], d?.multifamily) && is(s[106], d?.industrial))) return false;
+  if (s[99] !== (d ? 1 : 0) || !(is(s[100], d?.office) && is(s[101], d?.retail) && is(s[102], d?.multifamily) && is(s[103], d?.industrial))) return false;
   d = e.pool;
-  if (s[107] !== (d ? 1 : 0) || !(is(s[108], d?.office) && is(s[109], d?.retail) && is(s[110], d?.multifamily) && is(s[111], d?.industrial))) return false;
+  if (s[104] !== (d ? 1 : 0) || !(is(s[105], d?.office) && is(s[106], d?.retail) && is(s[107], d?.multifamily) && is(s[108], d?.industrial))) return false;
   d = e.darkSf;
-  if (s[112] !== (d ? 1 : 0) || !(is(s[113], d?.office) && is(s[114], d?.retail) && is(s[115], d?.multifamily) && is(s[116], d?.industrial))) return false;
+  if (s[109] !== (d ? 1 : 0) || !(is(s[110], d?.office) && is(s[111], d?.retail) && is(s[112], d?.multifamily) && is(s[113], d?.industrial))) return false;
   d = e.landSigma;
-  if (s[117] !== (d ? 1 : 0) || !(is(s[118], d?.office) && is(s[119], d?.retail) && is(s[120], d?.multifamily) && is(s[121], d?.industrial))) return false;
+  if (s[114] !== (d ? 1 : 0) || !(is(s[115], d?.office) && is(s[116], d?.retail) && is(s[117], d?.multifamily) && is(s[118], d?.industrial))) return false;
   d = e.filed;
-  if (s[122] !== (d ? 1 : 0) || !(is(s[123], d?.office) && is(s[124], d?.retail) && is(s[125], d?.multifamily) && is(s[126], d?.industrial))) return false;
+  if (s[119] !== (d ? 1 : 0) || !(is(s[120], d?.office) && is(s[121], d?.retail) && is(s[122], d?.multifamily) && is(s[123], d?.industrial))) return false;
   d = e.planRho;
-  if (s[127] !== (d ? 1 : 0) || !(is(s[128], d?.office) && is(s[129], d?.retail) && is(s[130], d?.multifamily) && is(s[131], d?.industrial))) return false;
+  if (s[124] !== (d ? 1 : 0) || !(is(s[125], d?.office) && is(s[126], d?.retail) && is(s[127], d?.multifamily) && is(s[128], d?.industrial))) return false;
   return true;
 }
 const LAND_FAST: boolean = (() => {
@@ -2289,32 +2240,6 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
     let top = -Infinity;
     for (const [k, v] of parts) if (v > top) { top = v; winner = k; }
   }
-  // FARMLAND HAS AN INCOME OF ITS OWN (the region map). A tract zoned for
-  // agriculture carries no building envelope, so every bid above is near zero;
-  // what it does carry is a crop, and the farmer next door is a real buyer at
-  // the land's farm-use value. That bid stands under the others.
-  // For a farm the comparable sales ARE farm sales: the town's urban texture
-  // floor is not evidence about an acre of corn, so a farm prices at the best
-  // of its farm bid and what a builder or a holder would pay.
-  const farm = farmUsePsf(rec, econ);
-  if (rec.ag) {
-    base = farm; winner = "farm";
-    if (builder > base) { base = builder; winner = "builder"; }
-    if (holder > base) { base = holder; winner = "holder"; }
-    // ...AND, WHERE THE TOWN HAS GROWN TO IT, THE LAND DEVELOPER (Phase 4): the
-    // residual of a subdivision on the whole tract — finished lots at the
-    // homebuilders' bid, less the board, the streets and the mains, the wait
-    // and the odds of refusal (growth.ts tractBid). That is the development
-    // option a fringe farm trades on, discovered, not stamped.
-    const sub = rec.tract ? econ.tractMark?.[rec.bbl] ?? econ.tractBid?.[rec.bbl] ?? 0 : 0;
-    if (sub > base) { base = sub; winner = "subdivider"; }
-  } else if (farm > base) { base = farm; winner = "farm"; }
-  // A FINISHED LOT ON A PLAT HAS A BUYER OF ITS OWN: the homebuilder, who
-  // pays the residual on the house it carries, discounted for its place in
-  // the plat's sell-out (homeprice.ts). Where no homes market reaches it the
-  // bid is 0 and the lot keeps the farm's texture, as it did in Phase 2.
-  const homes = rec.homeLot ? homeLotBidPsf(rec, econ) : 0;
-  if (homes > base) { base = homes; winner = "homes"; }
   return {
     psf: base,
     builder, holder, texture: seed,
@@ -2322,7 +2247,6 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
     winner,
     scheme,
     option,
-    homes,
   };
 }
 
@@ -3332,21 +3256,6 @@ export function resolveRecBare(parcels: Record<string, ParcelRecord>, s: GameSta
 function resolveRecOnly(parcels: Record<string, ParcelRecord>, s: GameState, bbl: string): ParcelRecord | null {
   let rec = parcels[bbl];
   if (!rec) return null;
-  // LAND DEVELOPMENT (landdev.ts). A tract the board rezoned carries its new
-  // district and envelope; a tract cut into lots has passed its land to them —
-  // a deed with no buildable area left, exactly as a lot folded into a site.
-  const rz = s.rezoned?.[bbl];
-  if (rz) rec = { ...rec, zoneDist: rz.zone, farMaxComm: rz.far, farMaxRes: rz.far };
-  // A HOMEBUILDER'S FINISHED HOUSE (homes.ts) stands on its lot as a house:
-  // its own class, one dwelling, no commercial floor area to let.
-  const hu = s.homes?.units[bbl];
-  if (hu?.builtM !== undefined) {
-    return { ...rec, class: "house", bldgClass: "A1", bldgArea: hu.sf, floors: hu.sf > 1_800 ? 2 : 1,
-      yearBuilt: START_YEAR + Math.floor(hu.builtM / 12), unitsRes: 1, mix: undefined };
-  }
-  // ...and so is a family's house in an unpacked neighbourhood (unpack.ts): owner-occupied, its own facts
-  if (hu?.by === "family") return { ...rec, class: "house", bldgClass: "A1", unitsRes: 1, mix: undefined };
-  if (s.platted?.[bbl]) return { ...(resolveBase(s, rec) ?? rec), lotArea: 0, farMaxComm: 0, farMaxRes: 0 };
   // ASSEMBLED SITES. A merged lot's land has moved into its parent: the parent
   // is as big as the sum of the deeds, and the child is a deed with no
   // buildable area left in it. Everything downstream — the envelope, the land
@@ -3639,12 +3548,10 @@ export function tradeAreaDemand(s: GameState, parcels: Record<string, ParcelReco
 const ANCHORED_LOT_MIN_SF = 100_000;
 const ANCHOR_RADII = [...new Set(PRODUCT_KEYS.map((k) => PRODUCT_TYPES[k]).filter((p) => p.tradeRadiusM && p.anchors.length).map((p) => p.tradeRadiusM!))];
 function stampTradeDraw(s: GameState, parcels: Record<string, ParcelRecord>, r: ParcelRecord): ParcelRecord {
-  if (r.class !== "land" || !(r.lotArea >= ANCHORED_LOT_MIN_SF) || r.zoneDist === "AG" || r.bldgArea > 0) return r;
+  if (r.class !== "land" || !(r.lotArea >= ANCHORED_LOT_MIN_SF) || r.bldgArea > 0) return r;
   const draw: Record<number, number> = {};
   for (const m of ANCHOR_RADII) draw[m] = tradeAreaDemand(s, parcels, r.bbl, m);
-  // and on the region, the sales a grocer here would make (towngrowth.ts grocerSales)
-  const sales = s.citySize === "region" ? GROCER_SALES.read?.(s, parcels, r.bbl) : undefined;
-  return sales !== undefined ? { ...r, tradeDraw: draw, grocerSales: sales } : { ...r, tradeDraw: draw };
+  return { ...r, tradeDraw: draw };
 }
 
 /**
@@ -4344,17 +4251,14 @@ export const idleLandCarryRate = (econ?: { taxMult?: number }) => taxRate(econ) 
  *   construction cost (costIdx). Property tax and the liability policy are
  *   the carry already charged (idleLandCarryRate).
  *
- * Zero where it does not pay, on farm and plat land (they have their own
- * income and buyers), and in a houses-only district (a pay lot is a
- * commercial use).
+ * Zero where it does not pay.
  */
 const PARK_SF_PER_SPACE = 43_560 / 85;
 const PARK_RATE_MO = 166.26 * (313.7 / 229.6);
 const PARK_COST_YR = (436 + 400) * (313.7 / 292.7);
 export function interimUsePsfYr(rec: ParcelRecord, econ: Econ): number {
-  if (!(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) return 0;
+  if (!(rec.lotArea > 0)) return 0;
   if (rec.class !== "land" && rec.bldgArea > 0) return 0;
-  if (rec.zoneDist === "AG" || rec.zoneDist === "OS" || (rec.zoneDist !== undefined && HOMES_ONLY_ZONES.has(rec.zoneDist))) return 0;
   const office = econ.effRentIdx?.office ?? econ.rentIdx?.office ?? 0;
   if (!(office > 0)) return 0;
   const pivot = econ.locIdxMeanBy?.office ?? econ.locIdxMean ?? 0.62;
@@ -6455,17 +6359,6 @@ export function ownedValueParts(
   // before `landMark` existed, keep the cost carry.
   const dev = s.developments?.[h.bbl];
   if (dev && (rec.class === "land" || !rec.bldgArea) && h.costBasis > 0) return only(dev.landMark ?? h.costBasis);
-  // STREETS GOING IN ARE CONSTRUCTION IN PROGRESS TOO (2026-10-22). The whole
-  // horizontal — streets, pipes, impact fees, amenities — is paid the day the
-  // plat starts (landdev.ts startPlat, platdesign.ts startDesignedPlat), and the
-  // tract's mark ignored it: net worth fell by the full street budget for the
-  // months the works took and came back in one step when the lots became deeds.
-  // Measured by tools/playtest.mjs on a 157-lot plat: −$2.7M at the start,
-  // +$2.82M the month it finished, no cash either time. Carried at money sunk,
-  // as a building job is (portfolioMark); the lots' own marks take over at
-  // completion, so the step there is the plat's real gain or loss.
-  const plat = s.plats?.[h.bbl];
-  if (plat && !plat.done) return only(holdingValue(rec, s.econ, h, s.month) + plat.cost);
   const parts = holdingValueParts(rec, s.econ, h, s.month);
   let v = parts.value;
   const v0 = v;

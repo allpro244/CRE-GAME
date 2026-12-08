@@ -215,7 +215,7 @@ export async function runWorld({ seed, strat, months, town = false, probe = fals
     const set = new Set();
     for (const b of bbls) {
       const rec = E.resolveRec(parcels, g, b);
-      if (!rec || rec.class !== "land" || rec.bldgArea > 0 || rec.lotArea < 1500 || rec.homeLot || g.holdings[b]) continue;
+      if (!rec || rec.class !== "land" || rec.bldgArea > 0 || rec.lotArea < 1500 || g.holdings[b]) continue;
       lots++; set.add(b);
       let best = null;
       for (const use of ["office", "multifamily", "retail", "industrial"]) {

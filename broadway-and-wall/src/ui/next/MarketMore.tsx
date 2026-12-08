@@ -37,7 +37,7 @@ function siteRows(g: GameState, p: ParcelTable): { rows: SiteRow[]; vacant: numb
     for (const bbl of Object.keys(p)) {
       if (g.holdings[bbl]) continue;
       const rec = resolveRec(p, g, bbl);
-      if (!rec || rec.class !== "land" || !rec.lotArea || rec.tract) continue;
+      if (!rec || rec.class !== "land" || !rec.lotArea) continue;
       vacant++;
       const read = landRead(rec, g.econ);
       const pay = Math.max(0, read.builder) * rec.lotArea;

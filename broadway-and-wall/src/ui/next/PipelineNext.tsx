@@ -1,8 +1,7 @@
 /**
  * THE PIPELINE (PLAN §3.1, §5 step 6): every deal in motion, by lane and
  * stage. Buying (doors knocked, brokers' calls, talks, contracts), Building
- * (raises, jobs in the ground, lease-up), Selling (listed, bids, offers) and,
- * in the region, Land (farm › board › entitled › streets › lots).
+ * (raises, jobs in the ground, lease-up) and Selling (listed, bids, offers).
  *
  * Board: each lane as stage columns of compact cards. Each lane's tab: the
  * same rows as a dense table. Rows open the building file, where the verbs
@@ -21,7 +20,6 @@ import { derive } from "@/ui/derive";
 import { usd } from "@/ui/format";
 import { DataTable, Stat, StatStrip, type Col } from "./DataTable";
 import { Figure, fmtFig } from "./Figure";
-import { landRows, type LandRow, type LandStage } from "./HoldingsNext";
 
 // ---------------------------------------------------------------- rows
 export type BuyStage = "knocked" | "inbound" | "talking" | "agreed";
@@ -150,9 +148,6 @@ const BUILD: { id: BuildStage; label: string }[] = [
 const SELL: { id: SellStage; label: string }[] = [
   { id: "listed", label: "Listed" }, { id: "bids", label: "Bids" }, { id: "offer", label: "Offer" }, { id: "contract", label: "Contract" }, { id: "book", label: "Book" },
 ];
-const LAND: { id: LandStage; label: string }[] = [
-  { id: "farm", label: "Farm" }, { id: "board", label: "Board" }, { id: "entitled", label: "Entitled" }, { id: "streets", label: "Streets" }, { id: "lots", label: "Lots" },
-];
 const label = <T extends string>(set: { id: T; label: string }[], id: T) => set.find((s) => s.id === id)?.label ?? id;
 const stageCell = <T extends string>(set: { id: T; label: string }[], id: T) => <span className={"nx-stage nx-stage-" + id}>{label(set, id)}</span>;
 
@@ -161,7 +156,7 @@ function usePipe() {
   const parcels = useStore((s) => s.parcels)!;
   return useMemo(() => ({
     game, parcels,
-    buy: buyRows(game, parcels), build: buildRows(game, parcels), sell: sellRows(game, parcels), land: landRows(game, parcels),
+    buy: buyRows(game, parcels), build: buildRows(game, parcels), sell: sellRows(game, parcels),
   }), [game, parcels]);
 }
 
@@ -202,11 +197,10 @@ function group<R, T extends string>(rows: R[], stage: (r: R) => T, card: (r: R) 
 }
 
 export function PipelineBoard() {
-  const { game, buy, build, sell, land } = usePipe();
+  const { game, buy, build, sell } = usePipe();
   const live = Object.keys(game.talks ?? {}).length;
   const agreed = buy.filter((r) => r.stage === "agreed");
   const jobs = build.filter((r) => r.stage !== "raising" && r.stage !== "leaseup");
-  const hasLand = land.length > 0;
   return (
     <div className="nx-place">
       <StatStrip>
@@ -243,16 +237,6 @@ export function PipelineBoard() {
           go: () => open(r.bbl, "deal"),
         }))}
         foot={(id) => usd(sum(sell.filter((r) => r.stage === id).map((r) => r.offer ?? r.best ?? r.ask)))} />
-      {hasLand && (
-        <Lane name="Land" stages={LAND}
-          cards={group(land, (r) => r.stage, (r: LandRow) => ({
-            key: r.key, title: r.addr.replace(/ \(\d+ ac\)$/, ""),
-            a: r.stage === "lots" ? `${r.owned ?? 0} held · ${r.sold ?? 0} sold` : `${r.acres.toFixed(1)} ac${r.lots ? ` · ${r.lots} lots` : ""}`,
-            b: r.stage === "board" ? `${monthLabel(r.when!)} · ${fmtFig(r.odds, "pct")}` : r.when !== null ? monthLabel(r.when) : undefined,
-            tone: r.offer ? "pos" : undefined,
-            go: () => open(r.bbl),
-          }))} />
-      )}
     </div>
   );
 }

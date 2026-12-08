@@ -343,8 +343,6 @@ function executePurchaseUncapped(
     return { s, err: "That land is under a ground lease. Not for sale as freehold." };
   }
   if (isCivicLand(s, bbl)) {
-    const dev = s.growth?.held?.[bbl];
-    if (dev) return { s, err: `${dev} owns that farm and is seeking approvals. Not for sale.` };
     return { s, err: "The city took that lot for a public project. Not for sale." };
   }
   const rec = resolveRec(parcels, s, bbl);
@@ -2805,7 +2803,6 @@ export function listForSale(
   if (h.renovatingUntilM !== undefined && s.month < h.renovatingUntilM) {
     return { s, err: "Cannot list during a renovation. Finish the work first." };
   }
-  if (s.homes?.units[bbl]) return { s, err: "A house is under construction. Sell it with the house on the Homes desk." };
   if (s.developments[bbl]) return { s, err: "Cannot sell during construction. Deliver the building first." };
   // It cannot be in two processes at once. A building shown to the market both
   // on its own and inside a bundle is a building whose seller does not know

@@ -98,9 +98,7 @@ for (const k of [...IN, ...OUT]) coverage[k] = 0;
 
 async function runSeed(seed) {
   const parcels = JSON.parse(JSON.stringify(P0));
-  // the region map (BW_CITY=region) is a region game: its growth, homes and land developers run on it
-  const where = process.env.BW_CITY === "region" ? { citySize: "region", cityLots: bbls.length } : undefined;
-  let g = E.firstListings(E.newGame(seed, parcels, undefined, SETUP, where), parcels, bbls);
+  let g = E.firstListings(E.newGame(seed, parcels, undefined, SETUP), parcels, bbls);
   const START = g.cash;
   const bot = makeConserveBot(E, { seed, START });
   let prev = { cash: liquidity(g), books: bookTotals(g), loc: g.loc?.balance ?? 0, dep: depositsHeld(g) };

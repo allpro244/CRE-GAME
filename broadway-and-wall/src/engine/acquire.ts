@@ -644,8 +644,8 @@ export const CLOSE_WINDOW_M = 3;
  * 2026-12-01: "if you don't execute that deal within 3 months it should go
  * away, currently it's like you tie it up for 2 years"). The owner's number
  * stood six months from the first call, and the conversation itself never
- * ended: any approach, however old, kept the land off the developers' list
- * (growth.ts) and the building out of the inbound pitches. A number named or
+ * ended: any approach, however old, kept the building out of the inbound
+ * pitches. A number named or
  * agreed is good for the contract's own window (CLOSE_WINDOW_M) from the month
  * it was named; after that the building is anybody's again. A refusal keeps
  * its own memory (coldUntilM), which only stops you calling again.

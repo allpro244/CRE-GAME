@@ -216,9 +216,15 @@ const GROUND_MOVED_AT: Record<string, number> = {
  * from citygen for the same reason PROCEDURAL_ISLAND is: the engine does not
  * depend on the generator.
  */
-// "region": the region map (citygen/region), born at the save version current when it arrived — no region
-// save can predate its own ground, so it needs no GROUND_MOVED_AT row until its plat moves.
-const KNOWN_ISLANDS = new Set([PROCEDURAL_ISLAND, "manhattan", "region"]);
+const KNOWN_ISLANDS = new Set([PROCEDURAL_ISLAND, "manhattan"]);
+
+/**
+ * THE REGION MAP IS GONE (owner, 2026-12-08: "REGION GENERATOR NEEDS TO BE
+ * TAKEN OUT OF THE GAME"). A campaign saved on it names island "region"; it is
+ * refused, in these words, before anything else reads it — its farms, plats
+ * and houses are state no part of this build knows how to run.
+ */
+export const REGION_SAVE_REFUSAL = "This save is on the region map, which has been removed from the game.";
 
 /**
  * Phase 5 of the leasing overhaul. Old saves stored four mandate dials on
@@ -495,17 +501,13 @@ export function migrateSaveState(state: GameState): GameState {
  */
 export function prepareSaveForResume(state: GameState):
   { ok: true; state: GameState } | { ok: false; reason: string } {
+  if (state?.cityIsland === "region") return { ok: false, reason: REGION_SAVE_REFUSAL };
   const migrated = migrateSaveState(structuredClone(state));
   if (migrated.cityIsland && LEGACY_DRAWN_ISLANDS.has(migrated.cityIsland)) {
     return {
       ok: false,
       reason: "this campaign was on a hand-drawn island that is no longer in the game — start a new run on a generated town",
     };
-  }
-  // THE REGION MAP IS NOT PLAYABLE (owner, 2026-11-27: "You should never be
-  // able to play on the region map"). Its saves do not open.
-  if (migrated.cityIsland === "region") {
-    return { ok: false, reason: "this campaign was on the region map, which is no longer playable — start a new run on the island" };
   }
   if (migrated.v !== SAVE_VERSION) {
     // Say WHICH kind of stale it is. "Older build" sends somebody looking for

@@ -42,15 +42,10 @@ import { periodRecap, firmTier, yearReview } from "@/engine/standing";
 import { generateFirmName } from "@/engine/firm";
 import { newGoal, goalVerdict, type GoalId } from "@/engine/goals";
 import type { GameSetup } from "@/engine/setup";
-import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, prepareSaveForResume, type SaveMeta } from "@/engine/save";
+import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, prepareSaveForResume, REGION_SAVE_REFUSAL, type SaveMeta } from "@/engine/save";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
-import { cityList, CITY_PLAN, REGION, platTractLots, platTractDesign, platDesignLL, designSummary, type GeneratedCity } from "@/citygen/index.mjs";
-import { designRecipe, designAt, tractYield, fileDesignedRezoning as fileDesignedRezoningE, startDesignedPlat } from "@/engine/platdesign";
-import type { PlatDesign } from "@/engine/types";
-import { lotBbl, fileEntitlement, startPlat, isIndustrialLot } from "@/engine/landdev";
-import { roadFeatures } from "@/engine/roads";
+import { cityList, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/engine/lotsplitGeom";
-import { acceptLotOffer, declineLotOffer, listLotsToBuilders, delistLots as delistPlatLots } from "@/engine/homes";
 import { cutTownOffThread } from "@/state/townClient";
 import type { TownRequest } from "@/state/townWorker";
 import { monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
@@ -270,12 +265,6 @@ interface AppState {
   /** The gold mark on the buildings you own (roof gilt, parapet and pin): on unless switched off on the map's bar. */
   ownedMark: boolean;
   setOwnedMark: (v: boolean) => void;
-  /**
-   * The region map's edge (Settings -> Display). Off (the default) the map is the window it always was, the
-   * sea at its edge. On, the country round it is drawn: farms, quarries, the airport, the yards. Looks only.
-   */
-  regionCountry: boolean;
-  setRegionCountry: (v: boolean) => void;
   /** The city's look (Settings -> Display): a toy diorama or the classic grade. Looks only. */
   diorama: boolean;
   setDiorama: (v: boolean) => void;
@@ -425,19 +414,6 @@ interface AppState {
   /** `name`: the bidder the screen showed — taken even if the list re-ranked under the click. */
   takeBid: (bbl: string, index: number, name?: string) => void;
   applyVariance: (bbl: string, targetFar?: number) => void;
-  /** Region map: ask the board to rezone a farm tract you own for lots of `lotSf` (engine/landdev.ts). */
-  fileRezoning: (bbl: string, lotSf: number) => void;
-  /** Region map: build the streets on a rezoned tract and cut it into lots. */
-  buildPlat: (bbl: string) => void;
-  /** Region map, the design desk (engine/platdesign.ts): file the rezoning with a drawn plat; build its streets, with `lev` of the A&D loan the desk offers. */
-  fileDesignedRezoning: (bbl: string, design: PlatDesign) => void;
-  buildDesignedPlat: (bbl: string, design: PlatDesign, lev: number) => void;
-  /** Region map, Phase 3 (engine/homes.ts): list your lots on the plat `parent` to the homebuilders at `askPsf`, as a takedown or whole. */
-  listLots: (parent: string, askPsf: number, bulk: boolean) => void;
-  delistLots: (parent: string) => void;
-  /** Take, or turn down, a homebuilder's offer for your lots on a plat. */
-  takeLotOffer: (parent: string) => void;
-  refuseLotOffer: (parent: string) => void;
   appealTax: (bbl: string) => void;
   prebuild: (bbl: string, use: string, sf: number) => void;
   extendLease: (bbl: string, idx: number) => void;
@@ -1035,7 +1011,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
   ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
-  regionCountry: (() => { try { return localStorage.getItem("bw:region-country") === "on"; } catch { return false; } })(),
   diorama: (() => { try { return localStorage.getItem("bw:look") !== "classic"; } catch { return true; } })(),
   alertsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:alerts") === "off",
   mutedAlerts: (() => { try { const v = JSON.parse(localStorage.getItem("bw:alerts-muted") ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "swan" && x !== "fed") : []; } catch { return []; } })(),
@@ -1429,10 +1404,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setOwnedMark: (v) => {
     try { localStorage.setItem("bw:owned-mark", v ? "on" : "off"); } catch { /* private mode */ }
     set({ ownedMark: v });
-  },
-  setRegionCountry: (v) => {
-    try { localStorage.setItem("bw:region-country", v ? "on" : "off"); } catch { /* private mode */ }
-    set({ regionCountry: v });
   },
   setDiorama: (v) => {
     try { localStorage.setItem("bw:look", v ? "diorama" : "classic"); } catch { /* private mode */ }
@@ -2224,93 +2195,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
 
-  // THE CLASSIC STEPS FILE THE DESK'S DEFAULT PLAT (engine/platdesign.ts tractYield): one plat
-  // and one lot count, whichever button the player pressed.
-  // (an industrial park, acre lots and up, keeps citygen's spine-road plat: the house desk does not cut one)
-  fileRezoning: (bbl, lotSf) => {
-    if (!isIndustrialLot(lotSf)) { get().fileDesignedRezoning(bbl, designAt(lotSf)); return; }
-    const { game, parcels } = get();
-    const rec = parcels?.[bbl];
-    if (!game || !parcels || !rec?.tract) return;
-    const r = fileEntitlement(game, parcels, bbl, lotSf, tractYield(rec, lotSf).n);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Filed.");
-    void persist(r.s);
-  },
-
-  buildPlat: (bbl) => {
-    const { game, parcels } = get();
-    const rec = parcels?.[bbl], rz = game?.rezoned?.[bbl];
-    if (!game || !parcels || !rec?.tract || !rz) return;
-    if (!isIndustrialLot(rz.lotSf)) { get().buildDesignedPlat(bbl, rz.design ?? designAt(rz.lotSf), 0); return; }
-    const r = startPlat(game, parcels, bbl, tractYield(rec, rz.lotSf).lots);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Under way.");
-    void persist(r.s);
-  },
-
-  fileDesignedRezoning: (bbl, design) => {
-    const { game, parcels } = get();
-    const rec = parcels?.[bbl];
-    if (!game || !parcels || !rec?.tract) return;
-    const geo = designSummary(platTractDesign(rec.tract, designRecipe(design, rec.buildableSf ?? rec.lotArea)));
-    const r = fileDesignedRezoningE(game, parcels, bbl, design, geo);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Filed.");
-    void persist(r.s);
-  },
-
-  buildDesignedPlat: (bbl, design, lev) => {
-    const { game, parcels } = get();
-    const rec = parcels?.[bbl];
-    if (!game || !parcels || !rec?.tract) return;
-    const geo = designSummary(platTractDesign(rec.tract, designRecipe(design, rec.buildableSf ?? rec.lotArea)));
-    const r = startDesignedPlat(game, parcels, bbl, design, geo, lev);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Under way.");
-    void persist(r.s);
-  },
-
-  listLots: (parent, askPsf, bulk) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = listLotsToBuilders(game, parcels, parent, askPsf, bulk);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Listed.");
-    void persist(r.s);
-  },
-
-  delistLots: (parent) => {
-    const { game } = get();
-    if (!game) return;
-    const next = delistPlatLots(game, parent);
-    set({ game: next });
-    void persist(next);
-  },
-
-  takeLotOffer: (parent) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = acceptLotOffer(game, parcels, parent);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Signed.");
-    void persist(r.s);
-  },
-
-  refuseLotOffer: (parent) => {
-    const { game } = get();
-    if (!game) return;
-    const next = declineLotOffer(game, parent);
-    set({ game: next });
-    void persist(next);
-  },
-
   applyVariance: (bbl, targetFar) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
@@ -2706,14 +2590,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   loadFrom: async (slot) => {
     const hasCuts = (g: GameState | null | undefined) => !!g && (!!g.cutOrder?.length
-      || Object.values(g.plats ?? {}).some((p) => p.done) || (g.splits ?? []).some((sp) => sp.done)
-      || Object.keys(g.growth?.unpacked ?? {}).length > 0);
+      || (g.splits ?? []).some((sp) => sp.done));
     const { parcels } = get();
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
     const raw = await loadGame(slot);
     if (!raw || !parcels) { toast("That save wouldn't open.", "err"); return; }
     const prepared = prepareSaveForResume(raw);
-    if (!prepared.ok) { toast(`That save can't be opened — ${prepared.reason}.`, "err"); return; }
+    if (!prepared.ok) {
+      toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save can't be opened — ${prepared.reason}.`, "err");
+      return;
+    }
     const saved = prepared.state;
 
     // A SAVE CARRIES ITS OWN TOWN.
@@ -2733,8 +2619,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       || (saved.cityParks ?? "medium") !== (get().game?.cityParks ?? "medium")
       // and the same seed under the other street generator
       || (saved.cityStreets ?? "classic") !== (get().game?.cityStreets ?? "classic")
-      // and the live table holds this game's cut lots (plats, splits, unpacked houses):
-      // loaded over it, a save from earlier in the run would walk lots its plats have not
+      // and the live table holds this game's cut lots (splits):
+      // loaded over it, a save from earlier in the run would walk lots its splits have not
       // cut yet, and in another order. A rebuilt town has exactly the save's.
       || hasCuts(saved) || hasCuts(get().game)
     ) {
@@ -2750,7 +2636,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // across seeds, so this is a weak check and only a fallback — a foreign
     // save with two holdings can pass it.
     if (savedSeed === undefined) {
-      // a land developer's finished plats are deeds: put their lots in the table before asking (engine/landdev.ts)
+      // recorded splits are deeds: put their lots in the table before asking (engine/lotsplit.ts)
       restoreCuts(saved, parcels);
       const fits = Object.keys(saved.holdings).every((b) => parcels[b])
         && saved.listings.every((l) => parcels[l.bbl]);
@@ -2828,8 +2714,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
    * one leaves the pair (island, seed) pointing at a town nobody asked for.
    */
   startRun: async (island, size, dev, cash0, setupIn, seedIn) => {
-    // the region map is not playable (state/city.ts)
-    if (island === REGION) { toast("The region map is not playable.", "err"); return; }
     // EVERY NEW GAME STARTS WITH THE CARDS ON (owner, Oct 2026): a switch
     // turned off in a past campaign, or a kind muted there, does not follow
     // the player into the next town.
@@ -2927,7 +2811,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       const prepared = raw ? prepareSaveForResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null, resume: null });
-        toast("That campaign is from an older build and can't be opened.", "err");
+        toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That campaign is from an older build and can't be opened.", "err");
         return;
       }
       const saved = prepared.state;
@@ -2937,10 +2821,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       setDev(r.dev);
       // an old save is a plan-1 town: rebuild the streets it was played on
       const { built, parcels } = await buildTown(r.island, r.seed, r.size, r.dev, saved.cityPlan ?? 1, undefined, saved.cityParks, saved.cityStreets);
-      // THE CUT LOTS FIRST (engine/sim.ts restoreCuts): a region save holds plat lots, split
-      // lots and unpacked houses that the generator does not cut, and its listings and deeds
-      // name them. Asked before they were put back, the gate below refused every region
-      // campaign with a lot on the tape (test/region-longrun.mjs: seeds 1 and 2 at year 25).
+      // THE CUT LOTS FIRST (engine/sim.ts restoreCuts): a save holds split lots that the
+      // generator does not cut, and its listings and deeds name them. Asked before they were
+      // put back, the gate below would refuse a campaign with a split lot on the tape.
       // In the order they were cut, because that order is the order the engine walks the town.
       restoreCuts(saved, parcels);
       // A save only fits if every deed in it exists in THIS town. It should,
@@ -3111,76 +2994,6 @@ useStore.subscribe((st, prev) => {
   }, 300);
 });
 
-// LOTS CUT MID-GAME (engine/landdev.ts). When a plat finishes, the engine puts its lots in the
-// worker's parcel table; this puts them in the page's, draws them and their streets on the map, and
-// hands the map the new city. Per plat, once: a reload, whose
-// table already holds the lots, still gets them drawn. The city remembers which plats it has drawn.
-useStore.subscribe((st) => {
-  const g = st.game, parcels = st.parcels, city = st.city as (GeneratedCity & { platsDrawn?: string[] }) | null;
-  if (!g?.plats || !parcels || !city) return;
-  const added = restoreCuts(g, parcels, st.bbls);
-  const drawn = new Set(city.platsDrawn ?? []);
-  const todo = Object.values(g.plats).filter((pl) => pl.done && !drawn.has(pl.parent) && parcels[pl.parent]?.tract);
-  if (!todo.length) { if (added.length) useStore.setState({ bbls: [...st.bbls] }); return; }
-  const fc = city.parcelFeatures as GeoJSON.FeatureCollection, ctx = city.context as GeoJSON.FeatureCollection;
-  const retired = new Set(Object.keys(g.platted ?? {}));
-  const feats = fc.features.filter((f) => !retired.has(String(f.properties?.bbl)));
-  const roads: GeoJSON.Feature[] = [];
-  const vols: unknown[] = [];
-  for (const plat of todo) {
-    const parent: import("@/data/types").ParcelRecord = parcels[plat.parent];
-    // A DESIGNED PLAT is redrawn from its design (engine/platdesign.ts, citygen platDesignLL): the same
-    // lots, and what its amenities put on the ground — the association's parks as park ground with trees,
-    // the pond, the trail, the clubhouse as a small volume — for the map
-    const designed = plat.template === "design" && plat.design
-      ? platDesignLL(parent.tract!, designRecipe(plat.design, parent.buildableSf ?? parent.lotArea)) : null;
-    const geo = designed ?? platTractLots(parent.tract!, plat.lotSf);
-    if (designed) {
-      const ring = (r: [number, number][]) => [[...r, r[0]]];
-      const byAmen = new Map<number, [number, number][][]>();
-      for (const pk of designed.parks) {
-        roads.push({ type: "Feature", geometry: { type: "Polygon", coordinates: ring(pk.ring) }, properties: { kind: "park" } });
-        const k = pk.amen < 0 ? 0 : pk.amen + 1;
-        (byAmen.get(k) ?? byAmen.set(k, []).get(k)!).push(pk.ring);
-      }
-      for (const [k, rings] of byAmen) {
-        const bbl = String(6e9 + (parent.tract!.id % 1e5) * 1e4 + 9000 + k), rec = parcels[bbl];
-        if (rec) feats.push({ type: "Feature", id: Number(bbl), geometry: { type: "MultiPolygon", coordinates: rings.map(ring) }, properties: { bbl, address: rec.address, class: rec.class, zone: rec.zoneDist, landpsf: 0 } });
-      }
-      if (designed.pond.length) roads.push({ type: "Feature", geometry: { type: "Polygon", coordinates: ring(designed.pond) }, properties: { kind: "pond" } });
-      for (const b of designed.bulbs) roads.push({ type: "Feature", geometry: { type: "Polygon", coordinates: ring(b) }, properties: { kind: "pavement" } });
-      for (const t of designed.trails) roads.push({ type: "Feature", geometry: { type: "LineString", coordinates: t }, properties: { kind: "parkpath" } });
-      for (const t of designed.trees) roads.push({ type: "Feature", geometry: { type: "Point", coordinates: t }, properties: { kind: "tree" } });
-      const yr = START_YEAR + Math.floor(g.month / 12);
-      designed.volumes.forEach((v) => vols.push({ b: String(6e9 + (parent.tract!.id % 1e5) * 1e4 + 9000 + v.amen + 1), c: "retail", y: yr, z0: 0, z1: v.h, r: v.ring, t: 1 }));
-    }
-    geo.lots.forEach((l, i) => {
-      const bbl = lotBbl(parent, i + 1), rec = parcels[bbl];
-      if (!rec) return;
-      feats.push({ type: "Feature", id: Number(bbl), geometry: { type: "Polygon", coordinates: [[...l.ring, l.ring[0]]] }, properties: { bbl, address: rec.address, class: rec.class, demand: rec.demandScore, landpsf: rec.landPsf, zone: rec.zoneDist } });
-    });
-    // the local streets: a 9 m carriageway (the region's local street) and its centreline
-    for (const line of geo.streets) {
-      roads.push({ type: "Feature", geometry: { type: "LineString", coordinates: line }, properties: { kind: "centerline", w: 9, mk: 0, cls: "local" } });
-      for (let k = 0; k + 1 < line.length; k++) {
-        const a = line[k], b = line[k + 1];
-        const kx = 111320 * Math.cos((a[1] * Math.PI) / 180), ky = 111320;
-        const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, L = Math.hypot(dx, dy) || 1;
-        const ox = ((-dy / L) * 4.5) / kx, oy = ((dx / L) * 4.5) / ky;
-        const ring: [number, number][] = [[a[0] + ox, a[1] + oy], [b[0] + ox, b[1] + oy], [b[0] - ox, b[1] - oy], [a[0] - ox, a[1] - oy]];
-        roads.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] }, properties: { kind: "pavement" } });
-      }
-    }
-  }
-  useStore.setState({
-    city: {
-      ...city, platsDrawn: [...drawn, ...todo.map((pl) => pl.parent)], parcelFeatures: { ...fc, features: feats }, context: { ...ctx, features: [...ctx.features, ...roads] },
-      ...(vols.length ? { buildings3d: [...((city as unknown as { buildings3d: unknown[] }).buildings3d ?? []), ...vols] } : {}),
-    } as GeneratedCity,
-    bbls: [...st.bbls],
-  });
-});
-
 // LOTS SPLIT MID-GAME (engine/lotsplit.ts). A recorded split's lots go into the page's parcel table and
 // BBL list (the worker's own table did this at the top of the month), its rings replace the parent's
 // on the map — cut from the parent's ring by the recipe's lines, in the order recorded — and the map is
@@ -3205,29 +3018,3 @@ useStore.subscribe((st) => {
   });
 });
 
-// ROADS BUILT MID-GAME (engine/roads.ts, the region's growth): a widened arterial or a freeway segment
-// the state opened is drawn as a carriageway and its centreline, once, and the new city goes to the map,
-// the same way a plat's streets do. The city remembers what it drew.
-useStore.subscribe((st) => {
-  const g = st.game, city = st.city as (GeneratedCity & { roadsDrawn?: string[] }) | null;
-  if (!g?.growth?.roads?.opened.length || !city) return;
-  const drawn = new Set(city.roadsDrawn ?? []);
-  const todo = roadFeatures(g).filter((r) => !drawn.has(`${r.kind}:${r.id}`));
-  if (!todo.length) return;
-  const ctx = city.context as GeoJSON.FeatureCollection;
-  const add: GeoJSON.Feature[] = [];
-  for (const r of todo) {
-    add.push({ type: "Feature", geometry: { type: "LineString", coordinates: r.pts }, properties: { kind: "centerline", w: r.w, mk: 0, cls: r.cls, built: r.m } });
-    for (let k = 0; k + 1 < r.pts.length; k++) {
-      const a = r.pts[k], b = r.pts[k + 1];
-      const kx = 111320 * Math.cos((a[1] * Math.PI) / 180), ky = 111320;
-      const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, L = Math.hypot(dx, dy) || 1;
-      const ox = ((-dy / L) * r.w / 2) / kx, oy = ((dx / L) * r.w / 2) / ky;
-      const ring: [number, number][] = [[a[0] + ox, a[1] + oy], [b[0] + ox, b[1] + oy], [b[0] - ox, b[1] - oy], [a[0] - ox, a[1] - oy]];
-      add.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] }, properties: { kind: "pavement" } });
-    }
-  }
-  useStore.setState({
-    city: { ...city, roadsDrawn: [...drawn, ...todo.map((r) => `${r.kind}:${r.id}`)], context: { ...ctx, features: [...ctx.features, ...add] } } as GeneratedCity,
-  });
-});

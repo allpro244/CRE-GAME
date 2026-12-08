@@ -76,7 +76,7 @@ import { PropertyMemo } from "@/ui/panels/PropertyOverview";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { AssetHistory } from "@/ui/panels/PropertyDesks";
 import { Vital } from "./PropertyFile";
-import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl, siteFits } from "./Site";
+import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl } from "./Site";
 import "./file.css";
 
 const pc = (x: number, d = 2) => `${(x * 100).toFixed(d)}%`;
@@ -279,7 +279,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
           {built && br && <Waterfall br={br} px={px} />}
           {built && <Scatter game={game} parcels={parcels} rec={rec} px={px} noi={ip.noi} />}
-          {!built && siteFits(rec) && (
+          {!built && (
             <div className="pf-buy-site">
               <div className="pf-stage-bar"><span className="pf-stage-t">The block</span><SiteLensCtl /></div>
               <SiteStage bbl={bbl} game={game} parcels={parcels} mine={false} />

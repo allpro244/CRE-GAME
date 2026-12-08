@@ -379,6 +379,19 @@ fixed in #231; the sweep is clean since.
   silver: structural silicone and mirror) and the horizontal bronze bands
   stay flat, as they are in life. About 0.6% more triangles (1.098 M to
   1.104 M on the test city).
+- **Slab edges, egg-crate, eyebrows (December 2026, "go deeper")** — a
+  census of the test city (2,848 storeys) showed where the flat walls were:
+  brick 17%, precast 14%, loft/industrial 14%, buff 12%, 1950s modern 8%,
+  metal panel 6%, daylight factory 5%. So:
+  - the floor slab `facadeDetail` paints on a concrete frame (`slab`: loft,
+    daylight factory, grid, white brick, Brutalist) is a real ledge ~10 cm
+    proud;
+  - the 1960s concrete `grid` gets columns as well, so it reads as an egg-crate;
+  - `FamilySpec.brow` lays a sunshade the length of each storey just over the
+    windows, on a share of a family's buildings: streamline moderne's eyebrows
+    (60%, 35 cm) and the 1950s office's brise-soleil (35%, 55 cm). They're drawn
+    with the sills, so they take the trim's paint and drop out on Low.
+  Together about 1.1% more triangles (1.104 M to 1.116 M).
 
 ## Where it stands, and what is left
 

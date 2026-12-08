@@ -560,6 +560,14 @@
 .app .deal .page-section { margin-top: 14px; }
 .app .topbar-vital.tstat-tight .tstat-delta,
 .app .topbar-vital.tstat-tight .tstat-of { display: none; }
+/* A failed autosave is a warning, not a nicety: it stays when the bar is tight. */
+.app .topbar-vital.tstat-tight .tstat-delta:has(.tstat-save.neg),
+.app .topbar-vital.tstat-tight .tstat-save.neg { display: inline-flex; }
+.app .tstat-save { white-space: nowrap; }
+/* At phone width the words would push Net worth off the bar (measured at
+   390 px): a red dot holds the place, the tooltip and the toast say why. */
+.app .topbar-vital.tstat-tight .tstat-save.neg { font-size: 0; }
+.app .topbar-vital.tstat-tight .tstat-save.neg::before { content: "●"; font-size: 10px; }
 .app .hint.short-by { color: var(--text-2); align-self: center; }
 /* Four answers on a letter card wrapped "Pass" onto a line of its own at
    1440px ("Counter to my terms" is now "My terms", its tooltip says the rest). */

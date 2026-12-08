@@ -43,6 +43,7 @@ import { generateFirmName } from "@/engine/firm";
 import { newGoal, goalVerdict, type GoalId } from "@/engine/goals";
 import type { GameSetup } from "@/engine/setup";
 import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, prepareSaveForResume, REGION_SAVE_REFUSAL, type SaveMeta } from "@/engine/save";
+import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
 import { cityList, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/engine/lotsplitGeom";
@@ -224,6 +225,13 @@ interface AppState {
   /** Continuous play: 0 off, 1 about a month a second, 2 fast. Pauses itself on anything Yr would stop on. */
   autoplay: 0 | 1 | 2;
   setAutoplay: (v: 0 | 1 | 2) => void;
+  /**
+   * THE LAST AUTOSAVE, as the top bar reports it: the game month of the last
+   * write to `auto` that completed, and the error of the last one that did
+   * not (null once a later write lands). A failed write used to vanish into a
+   * `catch {}` and the player found out on reload (playtest 2026-12-07).
+   */
+  autosave: { month: number | null; err: string | null };
   /** Standing acquisition criteria: what a broker's first look must match to stop the clock. */
   setBuyBox: (b: import("@/engine/buybox").BuyBox | undefined) => void;
   /** Take on a new goal mid-run; a decided one moves to the record. */
@@ -838,49 +846,114 @@ async function writeRewind(game: GameState) {
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 /**
  * WHEN THE CAMPAIGN IS WRITTEN (owner, 2026-12-02: autosaving every 1.5 s is
- * ridiculous). The whole campaign is copied into IndexedDB on each write — 10
- * MB at the start, 24 MB by year twenty — and under Play it was written every
- * second and a half, on the page's own thread, for as long as the clock ran.
+ * ridiculous). The whole campaign is copied into IndexedDB on each write.
  *
- * Now, while the clock is running (Play, or a month or year out in the
- * worker), the campaign is written once per game year: the first state that
- * lands in a year it has not been written for. When the clock is still, a
- * change is written SAVE_QUIET_MS after the first one, the same max-wait as
- * before (a later change only replaces what will be written), so a decision
- * is on disk a few seconds after it is taken. Closing the tab still writes
- * whatever is pending (pagehide below), and the rewind points still take the
- * first save of each calendar year.
+ * When the clock is still, a change is written SAVE_QUIET_MS after the first
+ * one (a later change only replaces what will be written), so a decision is
+ * on disk a few seconds after it is taken.
+ *
+ * While the clock runs (Play, or a month or year out in the worker) the
+ * campaign is written every `autosaveEvery()` game months — no longer once a
+ * game year. Once a year lost up to 11 months to a closed tab, and a write
+ * that never settled lost everything after it (playtest 2026-12-07: played to
+ * Jul 2009, reopened at May 2007). The interval is DERIVED, not chosen: the
+ * page pays a write's synchronous part (packing and the structured clone
+ * IndexedDB's put takes) on its own thread, and that share of the player's
+ * time is held to AUTOSAVE_SHARE (state/autosave.ts). With the write's measured cost W and the
+ * measured wall time of one month under the running clock M, the interval is
+ * ceil(W / (AUTOSAVE_SHARE · M)) months, never more than a year (the old
+ * cadence, the worst case) and never less than one. Both W and M are measured
+ * in the player's own browser, on their own campaign, every write.
+ *
+ * Writes never queue up behind each other: one is on disk at a time, and a
+ * newer state that arrives meanwhile replaces whatever was waiting, so a slow
+ * disk costs freshness, never a backlog. Hiding or closing the tab writes
+ * whatever is pending (visibilitychange / pagehide below), and the rewind
+ * points still take the first save of each calendar year.
  */
 const SAVE_QUIET_MS = 5000;
-let savedYear = -1;
+/** The last write's synchronous cost on the page, ms (saveGame's SaveCost.syncMs); unknown until one lands. */
+let lastWriteMs: number | null = null;
+/** The game month and the wall clock of the last state handed to the writer. */
+let savedMonth = -1;
+let savedWall = 0;
 const clockRunning = () => simBusy() || !!useStore.getState().autoplay || !!useStore.getState().advancing;
 function persist(game: GameState) {
   pendingGame = game;
-  const year = Math.floor(game.month / 12);
   if (clockRunning()) {
-    // a new game year under a running clock: write it now, once
-    if (year !== savedYear) flushPersist();
+    if (savedMonth < 0 || game.month < savedMonth) { flushPersist(); return; }
+    const months = game.month - savedMonth;
+    if (months <= 0) return;
+    const msPerMonth = (performance.now() - savedWall) / months;
+    if (months >= autosaveEvery(lastWriteMs, msPerMonth)) flushPersist();
     return;
   }
   if (persistTimer !== null) return;
   persistTimer = setTimeout(flushPersist, SAVE_QUIET_MS);
 }
 let pendingGame: GameState | null = null;
-// Writes run one after another, newest last: an older write can never land
-// on 'auto' after a newer one (a slow rewind listing used to let it).
+/** The newest state waiting for the writer; a newer one replaces it. */
+let queuedGame: GameState | null = null;
+// The writer: one write at a time, newest last, so an older write can never
+// land on 'auto' after a newer one. Settles when nothing is left to write.
 let writeChain: Promise<void> = Promise.resolve();
+let writing = false;
+/**
+ * Order and ownership. Every hand-off to the writer takes a sequence number,
+ * and one that arrives after a newer one (an idle callback that fired after
+ * the tab-hide flush) is dropped; a campaign closed or reloaded (cancelPersist)
+ * bumps the generation, and nothing queued under the old one is written or
+ * reported.
+ */
+let flushSeq = 0;
+let queuedSeq = 0;
+let generation = 0;
+function queueWrite(g: GameState, seq: number, gen: number) {
+  if (gen !== generation || seq < queuedSeq) return;
+  queuedSeq = seq;
+  queuedGame = g;
+  runWriter();
+}
+function noteAutosave(month: number | null, err: string | null) {
+  const was = useStore.getState().autosave;
+  useStore.setState({ autosave: { month: month ?? was.month, err } });
+  // Say it once when it starts failing, not on every month it goes on failing.
+  if (err && !was.err) toast(`Autosave failed: ${err}. Play since ${was.month !== null ? monthLabel(was.month) : "the start"} is not on disk — save to a named slot or free browser storage.`, "err");
+}
+const saveErrText = (e: unknown): string => {
+  const name = (e as { name?: string } | null)?.name;
+  if (name === "QuotaExceededError") return "the browser is out of storage for this site";
+  if (typeof indexedDB === "undefined") return "this browser keeps no saves here (private mode?)";
+  return String((e as { message?: string } | null)?.message ?? e ?? "unknown error");
+};
+function runWriter() {
+  if (writing) return;
+  writing = true;
+  writeChain = (async () => {
+    while (queuedGame) {
+      const g = queuedGame, gen = generation;
+      queuedGame = null;
+      try {
+        const cost = await saveGame(AUTO_SLOT, g);
+        lastWriteMs = cost.syncMs;
+        if (gen === generation) noteAutosave(g.month, null);
+      } catch (e) {
+        if (gen === generation) noteAutosave(null, saveErrText(e));
+      }
+      try { await writeRewind(g); } catch { /* a missing rewind point is not worth an error: 'auto' above reports a failing disk */ }
+    }
+    writing = false;
+  })();
+}
 function flushPersist() {
   if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
   const g = pendingGame;
   pendingGame = null;
   if (!g) return;
-  savedYear = Math.floor(g.month / 12);
-  const write = () => {
-    writeChain = writeChain.then(async () => {
-      try { await saveGame(AUTO_SLOT, g); } catch { /* private mode / quota: named save UI reports failures */ }
-      try { await writeRewind(g); } catch { /* a missing rewind point is not worth an error */ }
-    });
-  };
+  savedMonth = g.month;
+  savedWall = performance.now();
+  const seq = ++flushSeq, gen = generation;
+  const write = () => queueWrite(g, seq, gen);
   if (typeof requestIdleCallback === "function") requestIdleCallback(write, { timeout: 3000 });
   else setTimeout(write, 0);
 }
@@ -889,18 +962,28 @@ function persistWhenStill() {
   if (pendingGame && persistTimer === null && !clockRunning()) persistTimer = setTimeout(flushPersist, SAVE_QUIET_MS);
 }
 function cancelPersist() {
+  generation++;
   pendingGame = null;
+  queuedGame = null;
+  savedMonth = -1;
+  useStore.setState({ autosave: { month: null, err: null } });
   if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
 }
+/** Leaving the page: write what is pending now, not after an idle callback that may never come. */
+function flushNow() {
+  const g = pendingGame;
+  if (!g) return;
+  pendingGame = null;
+  if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
+  savedMonth = g.month;
+  savedWall = performance.now();
+  queueWrite(g, ++flushSeq, generation);
+}
 if (typeof window !== "undefined") {
-  // Closing the tab mid-Play flushes what is pending rather than dropping it.
-  window.addEventListener("pagehide", () => {
-    if (!pendingGame) return;
-    const g = pendingGame;
-    pendingGame = null;
-    if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
-    void saveGame(AUTO_SLOT, g).catch(() => {});
-  });
+  // Hiding the tab comes before closing it and, on a phone, is often the last
+  // event a page gets; pagehide alone could not finish a multi-second write.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNow(); });
+  window.addEventListener("pagehide", flushNow);
 }
 
 // ---- THE DESK WAITS FOR THE MONTH ------------------------------------------
@@ -1177,6 +1260,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   autoplay: 0,
   setAutoplay: (autoplay) => set({ autoplay }),
+  autosave: { month: null, err: null },
   setGoal: (id) => {
     const { game } = get();
     if (!game) return;

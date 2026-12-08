@@ -341,6 +341,11 @@ fixed in #231; the sweep is clean since.
     (`directionalLights[0]`, up to 42% darker).
   - All of this is per pixel, every punched window at every height, and
     fades out with the rest of the relief (`farK`).
+  - The view vector had been the wrong way round since step 4: three's
+    `vViewPosition` already points from the surface to the eye, so
+    `normalize(-vViewPosition)` showed the head instead of the sill, the
+    near jamb instead of the far one, and the room's ceiling looking down.
+    Found by tinting each face a debug colour; fixed.
   - Real geometry was tried first: a face with the openings cut out, the glass
     set back, and four reveal quads per window, up to 60 m. It looked right,
     but it took the city from 1.05 M to 1.78 M triangles, about 200 MB more

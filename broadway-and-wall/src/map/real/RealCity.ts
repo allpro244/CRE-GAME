@@ -511,7 +511,9 @@ const REVEAL_FRAG = `
   vec3 rN = normalize(vNormal);
   vec3 rUp = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
   vec3 rT = normalize(cross(rUp, rN));
-  vec3 rV = normalize(-vViewPosition);
+  // toward the eye (three's vViewPosition already points from the surface to the eye;
+  // the sign was the wrong way round until Dec 2026, which turned every jamb, sill and room over)
+  vec3 rV = normalize(vViewPosition);
   float rn = max(dot(rV, rN), 0.15);
   float vu = dot(rV, rT) / rn, vv = dot(rV, rUp) / rn;
   // reveal depth over the opening's own width and height, in metres

@@ -9909,15 +9909,22 @@ export class RealCityLayer {
     // THE PLAYER'S FORM (citygen/forms.mjs): a setback, a court, a tower on a
     // base — the same tiers the desk measured for the pro forma.
     const tiers = formKey && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
+    let topZ = h;
     if (tiers) {
+      // THE TOP is the tallest tier, not the last one listed: an L-plan's end
+      // wing or a Y-plan's third wing is drawn last and stands lower, and a
+      // crown laid at the building's height on its footprint hung in the air
+      let ti = tiers.length - 1;
+      tiers.forEach((tr, i) => { if (tr.top > tiers[ti].top + 0.01) ti = i; });
       tiers.forEach((tr, i) => {
-        const last = i === tiers.length - 1;
+        const last = i === ti;
         // a pitched roof the player chose goes on the top tier (it was
         // dropped on every form, so a gable or a hip drew flat)
         const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
         this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, ov);
       });
-      topRing = tiers[tiers.length - 1].ring;
+      topRing = tiers[ti].ring;
+      topZ = tiers[ti].top;
     } else if (d?.crown === "cake" && crownFits("cake", it.floors)) {
       // the wedding cake: a full-lot base, a terrace, a slim shaft
       const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
@@ -9942,7 +9949,7 @@ export class RealCityLayer {
       // (it was, so "Flat" on a tower still grew a stepped crown, and a
       // gable or a mansard was laid on each step of it).
       const kind = d?.roof ? "none" : d?.crown && d.crown !== "cake" && crownFits(d.crown, it.floors) ? d.crown : "auto";
-      this.towerTop(topRing, h, h, fam, tint, it.bbl, k, kind as "auto" | "none" | "setback" | "spire" | "mast", ov);
+      this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, kind as "auto" | "none" | "setback" | "spire" | "mast", ov);
     }
     // every deed of the site carries the building's height, so a pointer on
     // any part of it picks the building (pickAt) and nothing is drawn as an

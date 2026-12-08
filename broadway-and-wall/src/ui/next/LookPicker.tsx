@@ -41,6 +41,19 @@ export const DEPTHS: { key: NonNullable<BuildingDesign["depth"]>; name: string; 
   { key: "bays", name: "Pop-out bays", blurb: "Glass and metal boxes stand out of the street front, a floor up to a floor short of the top", minFloors: 4 },
 ];
 
+/** Where a second cladding goes (BuildingDesign.second.at). */
+export const SECOND_ATS: { key: NonNullable<BuildingDesign["second"]>["at"]; name: string; blurb: string; minFloors: number }[] = [
+  { key: "corners", name: "Corners", blurb: "The bays at every corner in a second material, standing a little proud", minFloors: 2 },
+  { key: "middle", name: "Centre", blurb: "A centre section on each front in a second material", minFloors: 2 },
+  { key: "stripes", name: "Stripes", blurb: "Alternate bays in a second material, as vertical stripes", minFloors: 2 },
+  { key: "top", name: "Top floors", blurb: "The top storey or two clad in a second material", minFloors: 4 },
+];
+/** The second cladding (a facade family key). */
+export const SECOND_MATS: { key: string; name: string }[] = [
+  { key: "glass", name: "Glass" }, { key: "blackglass", name: "Dark glass" }, { key: "metalpanel", name: "Metal panel" },
+  { key: "stackbrick", name: "Brick" }, { key: "newstone", name: "Stone" }, { key: "timber", name: "Timber" }, { key: "fibercement", name: "Cement board" },
+];
+
 /** A form the lot takes at this height (RealCity formsOn). */
 export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number };
 
@@ -256,6 +269,25 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
             <Chip on={!design.depth} onClick={() => setDesign({ depth: undefined })}>Auto</Chip>
             {DEPTHS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={design.depth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
           </div>
+        </Sec>
+        <Sec title="Second material" note={design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
+          <div className="bd-pair">
+            <span className="bd-pair-k">Where</span>
+            <div className="bd-opts">
+              <Chip on={!design.second} onClick={() => setDesign({ second: undefined })}>None</Chip>
+              {SECOND_ATS.map((a) => {
+                const why = floors < a.minFloors ? `Needs ${a.minFloors}+ floors` : undefined;
+                const mat = design.second?.facade ?? (design.facade?.split("#")[0] === "glass" ? "stackbrick" : "glass");
+                return <Chip key={a.key} on={design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: mat, at: a.key } })}>{a.name}</Chip>;
+              })}
+            </div>
+          </div>
+          {design.second && <div className="bd-pair">
+            <span className="bd-pair-k">In</span>
+            <div className="bd-opts">
+              {SECOND_MATS.filter((m) => m.key !== design.facade?.split("#")[0]).map((m) => <Chip key={m.key} on={design.second!.facade === m.key} onClick={() => setDesign({ second: { ...design.second!, facade: m.key } })}>{m.name}</Chip>)}
+            </div>
+          </div>}
         </Sec>
         <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>
           <div className="bd-pair">

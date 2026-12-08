@@ -1424,7 +1424,7 @@ export const crownFits = (crown: string | undefined, floors: number) => {
   return !!c && floors >= c.minFloors;
 };
 
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"] };
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"] };
 
 /**
  * WHAT THE NEW CENTURY STANDS OUT OF ITS WALLS. From about 2005 a mid-rise
@@ -1455,6 +1455,28 @@ function streetDepth(famKey: string, cls: string, year: number, seedK: number): 
     if (fam === "metalpanel" || fam === "rainscreen") return pickD([["bands", 0.25]]);
   }
   return undefined;
+}
+
+/**
+ * WHAT THE NEW CENTURY CLADS IN TWO. From about 2005 an infill block is often
+ * two materials: a brick or a panel body with a glass corner, a centre
+ * section in a darker skin, alternate bays in another cladding, or the top
+ * storeys in metal. A share of the street's buildings of that era, by family,
+ * drawn from the building's seed. The shares are by eye from 2005-2020 New
+ * York infill (looks only).
+ */
+const SECOND_OF: Record<string, string[]> = {
+  metalpanel: ["stackbrick", "glass", "fibercement"], fibercement: ["metalpanel", "timber", "stackbrick"],
+  rainscreen: ["glass", "stackbrick"], stackbrick: ["metalpanel", "glass", "newstone"], newstone: ["glass", "metalpanel"],
+  timber: ["metalpanel", "fibercement"], modern: ["glass", "stackbrick"], daylight: ["metalpanel", "stackbrick"],
+};
+const SECOND_AT = ["corners", "middle", "stripes", "top"] as const;
+function streetSecond(famKey: string, cls: string, year: number, seedK: number, depth: BuildingDesign["depth"]): BuildingDesign["second"] {
+  if (year < 2005 || (depth && depth !== "bands")) return undefined;
+  if (cls !== "multifamily" && cls !== "mixed" && cls !== "hotel" && cls !== "office") return undefined;
+  const mats = SECOND_OF[baseOf(famKey)];
+  if (!mats || hash01(seedK ^ 0x5ec0, 7) > 0.3) return undefined;
+  return { facade: mats[Math.floor(hash01(seedK ^ 0x5ec1, 7) * mats.length)], at: SECOND_AT[Math.floor(hash01(seedK ^ 0x5ec2, 7) * SECOND_AT.length)] };
 }
 
 /**
@@ -4757,6 +4779,11 @@ export class RealCityLayer {
     // THE FRONT'S DEPTH: the player's choice, or what a building of the new
     // century on this street does (streetDepth); undefined keeps the period's
     const depth = ov?.depth ?? (ov ? undefined : streetDepth(famKey, cls, year, seedK));
+    // THE SECOND MATERIAL (BuildingDesign.second): the player's, or what a
+    // building of the new century on this street does (streetSecond)
+    const second0 = ov?.second ?? (ov ? undefined : streetSecond(famKey, cls, year, seedK, depth));
+    const second = second0 && this.families[second0.facade] && !fam.glass && baseOf(second0.facade) !== baseOf(famKey)
+      && (second0.at !== "top" || (zw - z0) / fam.floorH >= 4) ? second0 : undefined;
     // the owner's paint: a scheme per deed, only on the building's own
     // elevation (a shop storey and a lobby keep theirs), and never over a
     // design the player chose from a swatch
@@ -4786,7 +4813,7 @@ export class RealCityLayer {
       const wallName = "w:" + fk;
       const W = this.buf(wallName);
       // the derived top wears the building's own paint
-      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr));
+      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr, own && fk0 === famKey ? second : undefined));
     };
     // THE BODY AND ITS TOP (topSpec). From lo to the wall head, ending in an
     // attic storey on a masonry front of four floors or more, or a louvred
@@ -4838,10 +4865,31 @@ export class RealCityLayer {
       walls(`${main}@${top}`, zt, zw, vOff, tint, rr);
       this.feat(top, bbl);
     };
-    const wallsOf = (wallName: string, f: Family, W: Buf, za: number, zb: number, vOff: number, tn: number[], rr: P2[]) => {
+    const wallsOf = (wallName: string, f: Family, W: Buf, za: number, zb: number, vOff: number, tn: number[], rr: P2[], sec?: BuildingDesign["second"]) => {
       const w0 = W.count;
       let uRun = 0;
       const canyon = this.canyonAt(ringC[0], ringC[1]);
+      // THE SECOND MATERIAL: which bays of which run wear it. Whole bays, so
+      // its windows keep the main front's rhythm; a vertical section stands
+      // SEC_OUT proud of the wall with its own cheeks, a top section is flush
+      // from a floor line up.
+      const SEC_OUT = 0.22;
+      const W2 = sec ? this.buf("w:" + sec.facade) : null, w2 = W2 ? W2.count : 0;
+      const tops = sec?.at === "top";
+      const nFl = Math.round((zw - vOff) / f.floorH);
+      const zS = tops ? vOff + (nFl - (nFl >= 8 ? 2 : 1)) * f.floorH : Infinity;
+      const tAlt = (() => { const t = TINTS[baseOf(sec?.facade ?? "")] ?? [[1, 1, 1]]; return t[Math.floor(hash01(seedK ^ 0x5ec3, 3) * t.length)]; })();
+      const baysOf = (i: number) => { const a = rr[i], b = rr[(i + 1) % rr.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW)); };
+      const altBay = (bays: number, k: number): boolean => {
+        if (!sec || tops || k < 0 || k >= bays) return false;
+        // a run of one or two bays at a corner turns whole
+        if (sec.at === "corners") return bays < 3 || k === 0 || k === bays - 1;
+        if (sec.at === "stripes") return bays >= 3 && k % 2 === 1 && k < bays - 1;
+        if (bays < 5) return false;
+        let c = Math.max(1, Math.round(bays / 3)); if ((bays - c) % 2) c++;
+        const k0 = (bays - c) / 2;
+        return k >= k0 && k < k0 + c;
+      };
       for (let i = 0; i < rr.length; i++) {
         const a = rr[i], b = rr[(i + 1) % rr.length];
         const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -4858,8 +4906,47 @@ export class RealCityLayer {
         const u0 = uRun, u1 = uRun + bays;
         uRun = u1;
         const v0 = (za - vOff) / f.floorH, v1 = (zb - vOff) / f.floorH;
-        W.quad([a[0], a[1], za], [b[0], b[1], za], [b[0], b[1], zb], [a[0], a[1], zb], n,
-          [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], tE);
+        const bwR = L / bays, ux0 = dx / L, uy0 = dy / L;
+        const isAlt = (k: number) => altBay(bays, k);
+        // the main wall stops where a top section starts
+        const zm = Math.min(zb, zS), vm = (zm - vOff) / f.floorH;
+        if (!sec || tops) {
+          if (zm > za + 0.01) W.quad([a[0], a[1], za], [b[0], b[1], za], [b[0], b[1], zm], [a[0], a[1], zm], n,
+            [[u0, v0], [u1, v0], [u1, vm], [u0, vm]], tE);
+        }
+        const altT = W2 ? [tAlt[0] * (tE[0] / (tn[0] || 1)), tAlt[1] * (tE[1] / (tn[1] || 1)), tAlt[2] * (tE[2] / (tn[2] || 1))] : tE;
+        if (W2) W2.aoH = W.aoH;
+        if (W2 && tops && zb > zS + 0.01) {
+          const zc = Math.max(za, zS), vc = (zc - vOff) / f.floorH;
+          W2.quad([a[0], a[1], zc], [b[0], b[1], zc], [b[0], b[1], zb], [a[0], a[1], zb], n, [[u0, vc], [u1, vc], [u1, v1], [u0, v1]], altT);
+        }
+        if (W2 && !tops) {
+          const P = (t: number, o: number, z: number) => [a[0] + ux0 * t + n[0] * o, a[1] + uy0 * t + n[1] * o, z];
+          const prevAlt = altBay(baysOf((i - 1 + rr.length) % rr.length), baysOf((i - 1 + rr.length) % rr.length) - 1);
+          const nextAlt = altBay(baysOf((i + 1) % rr.length), 0);
+          for (let k0 = 0; k0 < bays;) {
+            const alt = isAlt(k0);
+            let k1 = k0 + 1; while (k1 < bays && isAlt(k1) === alt) k1++;
+            const tA = k0 * bwR, tB = k1 * bwR, ua = u0 + k0, ub = u0 + k1;
+            if (!alt) {
+              W.quad(P(tA, 0, za), P(tB, 0, za), P(tB, 0, zb), P(tA, 0, zb), n, [[ua, v0], [ub, v0], [ub, v1], [ua, v1]], tE);
+            } else {
+              const o = SEC_OUT, dU = o / bwR;
+              // at a corner where the next front's section turns too, run
+              // out to meet it; anywhere else close the side with a cheek
+              const meetA = k0 === 0 && prevAlt, meetB = k1 === bays && nextAlt;
+              const sA = meetA ? tA - o : tA, sB = meetB ? tB + o : tB;
+              const va = meetA ? ua - dU : ua, vb = meetB ? ub + dU : ub;
+              W2.quad(P(sA, o, za), P(sB, o, za), P(sB, o, zb), P(sA, o, zb), n, [[va, v0], [vb, v0], [vb, v1], [va, v1]], altT);
+              if (!meetA) W2.quad(P(tA, 0, za), P(tA, o, za), P(tA, o, zb), P(tA, 0, zb), [-ux0, -uy0, 0], [[ua - dU, v0], [ua, v0], [ua, v1], [ua - dU, v1]], altT);
+              if (!meetB) W2.quad(P(tB, o, za), P(tB, 0, za), P(tB, 0, zb), P(tB, o, zb), [ux0, uy0, 0], [[ub, v0], [ub + dU, v0], [ub + dU, v1], [ub, v1]], altT);
+              const dV = o / f.floorH;
+              W2.quad(P(sA, o, zb), P(sB, o, zb), P(sB, 0, zb), P(sA, 0, zb), [0, 0, 1], [[va, v1 - dV], [vb, v1 - dV], [vb, v1], [va, v1]], altT);
+              if (za > 0.3) W2.quad(P(sA, 0, za), P(sB, 0, za), P(sB, o, za), P(sA, o, za), [0, 0, -1], [[va, v0], [vb, v0], [vb, v0 + dV], [va, v0 + dV]], altT);
+            }
+            k0 = k1;
+          }
+        }
         // PIERS THAT STAND OUT (graphics pass, Dec 2026: "more 3d depth on
         // their facade"). A deco tower, a stripped-classical courthouse, a
         // Sullivan front: the pier between the bays is a real thing a foot
@@ -4877,20 +4964,27 @@ export class RealCityLayer {
         if (f.belt) {
           const [b0, b1, out] = f.belt, ux = dx / L, uy = dy / L;
           const P = (t: number, o: number, z: number) => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o, z];
-          const t0 = -out, t1 = L + out, ua = u0 - out / (L / bays), ub = u1 + out / (L / bays);
-          for (let m = Math.ceil(v0 - b0); m + b1 <= v1; m++) {
-            const z0 = vOff + (m + b0) * f.floorH, z1 = vOff + (m + b1) * f.floorH;
-            if (z0 < za + 0.3) continue;
-            const va = m + b0, vb = m + b1;
-            W.quad(P(t0, out, z0), P(t1, out, z0), P(t1, out, z1), P(t0, out, z1), n, [[ua, va], [ub, va], [ub, vb], [ua, vb]], tE);
-            W.quad(P(t0, out, z1), P(t1, out, z1), P(t1, 0, z1), P(t0, 0, z1), [0, 0, 1], [[ua, vb - 0.01], [ub, vb - 0.01], [ub, vb], [ua, vb]], tE);
+          for (let k0 = 0; k0 < bays;) {
+            if (isAlt(k0)) { k0++; continue; }
+            let k1 = k0 + 1; while (k1 < bays && !isAlt(k1)) k1++;
+            const t0 = k0 === 0 ? -out : k0 * bwR, t1 = k1 === bays ? L + out : k1 * bwR, ua = u0 + t0 / bwR, ub = u0 + t1 / bwR;
+            for (let m = Math.ceil(v0 - b0); m + b1 <= v1; m++) {
+              const z0 = vOff + (m + b0) * f.floorH, z1 = vOff + (m + b1) * f.floorH;
+              if (z0 < za + 0.3 || z1 > zS) continue;
+              const va = m + b0, vb = m + b1;
+              W.quad(P(t0, out, z0), P(t1, out, z0), P(t1, out, z1), P(t0, out, z1), n, [[ua, va], [ub, va], [ub, vb], [ua, vb]], tE);
+              W.quad(P(t0, out, z1), P(t1, out, z1), P(t1, 0, z1), P(t0, 0, z1), [0, 0, 1], [[ua, vb - 0.01], [ub, vb - 0.01], [ub, vb], [ua, vb]], tE);
+            }
+            k0 = k1;
           }
         }
-        if (f.pier && bays >= 2 && zb - za > 1) {
+        if (f.pier && bays >= 2 && Math.min(zb, zS) - za > 1) {
           const [hw, out] = f.pier, bw = L / bays, ux = dx / L, uy = dy / L;
           const P = (t: number, o: number, z: number) => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o, z];
           const dU = Math.min(hw, out / bw) * 0.5, dV = out / f.floorH;
+          const zb = Math.min(zm, zS), v1 = (zb - vOff) / f.floorH;
           for (let k = 1; k < bays; k++) {
+            if (isAlt(k - 1) || isAlt(k)) continue;
             const tL = (k - hw) * bw, tR = (k + hw) * bw, uL = u0 + k - hw, uR = u0 + k + hw;
             W.quad(P(tL, out, za), P(tR, out, za), P(tR, out, zb), P(tL, out, zb), n, [[uL, v0], [uR, v0], [uR, v1], [uL, v1]], tE);
             W.quad(P(tL, 0, za), P(tL, out, za), P(tL, out, zb), P(tL, 0, zb), [-ux, -uy, 0], [[uL, v0], [uL + dU, v0], [uL + dU, v1], [uL, v1]], tE);
@@ -4913,7 +5007,14 @@ export class RealCityLayer {
           for (let m = Math.ceil(v0); vOff + m * f.floorH < zb - 0.5; m++) {
             const z = vOff + m * f.floorH - 0.18;
             if (z < za + 0.5) continue;
-            relief.push({ a, u, n: [n[0], n[1]], t0: -0.22, t1: L + 0.22, z, h: 0.36, out: 0.22 });
+            // over a proud second-material section the ledge steps out with it
+            for (let k0 = 0; k0 < bays;) {
+              const alt = isAlt(k0);
+              let k1 = k0 + 1; while (k1 < bays && isAlt(k1) === alt) k1++;
+              const out = alt ? 0.22 + SEC_OUT : 0.22;
+              relief.push({ a, u, n: [n[0], n[1]], t0: k0 === 0 ? -out : k0 * bwR, t1: k1 === bays ? L + out : k1 * bwR, z, h: 0.36, out });
+              k0 = k1;
+            }
           }
         }
         // THE SUNSHADE. A streamline eyebrow or a 1950s brise-soleil: a thin
@@ -4941,9 +5042,10 @@ export class RealCityLayer {
           const th = 0.09;
           for (let m = Math.floor(v0); m < v1; m++) {
             const zs = vOff + (m + 1 - f.win.y1) * f.floorH, zt = vOff + (m + 1 - f.win.y0) * f.floorH;
-            if (zs < za + 0.3 || zt + th > zb - 0.05) continue;
+            if (zs < za + 0.3 || zt + th > zb - 0.05 || zt > zS) continue;
             const by = ((m % 2) + 2) % 2;
             for (let k = 0; k < bays; k++) {
+              if (isAlt(k)) continue;
               if (hash01((seedK ^ 0x90c) + (u0 + k) * 131 + m * 7919, 3) >= share) continue;
               const bx = ((u0 + k) % 2 + 2) % 2;
               const j = Math.max(-f.win.x0 + 0.03, Math.min(1 - f.win.x1 - 0.03, [-1, 0.6, 0.3, -0.8][bx + 2 * by] * f.jit));
@@ -4966,8 +5068,9 @@ export class RealCityLayer {
           const hood = f.lintel === "hood" || f.lintel === "pediment";
           for (let m = Math.floor(v0); m < v1; m++) {
             const zs = vOff + (m + 1 - f.win.y1) * f.floorH, zt = vOff + (m + 1 - f.win.y0) * f.floorH;
-            if (zs < za + 0.2 || zt > zb - 0.1) continue;
+            if (zs < za + 0.2 || zt > zb - 0.1 || zt > zS) continue;
             for (let k = 0; k < bays; k++) {
+              if (isAlt(k)) continue;
               const tc = (k + (f.win.x0 + f.win.x1) / 2) * bw;
               relief.push({ a, u, n: [n[0], n[1]], t0: tc - ww / 2 - 0.12, t1: tc + ww / 2 + 0.12, z: zs - 0.09, h: 0.09, out: f.masonry ? 0.11 : 0.07 });
               if (lin) relief.push({ a, u, n: [n[0], n[1]], t0: tc - ww / 2 - (hood ? 0.2 : 0.1), t1: tc + ww / 2 + (hood ? 0.2 : 0.1), z: zt, h: hood ? 0.24 : 0.18, out: hood ? 0.15 : 0.07 });
@@ -4977,6 +5080,7 @@ export class RealCityLayer {
       }
       W.aoH = 3.5;
       this.note(bbl, wallName, w0);
+      if (W2) { W2.aoH = 3.5; this.note(bbl, "w:" + sec!.facade, w2); }
     };
     // ---- what hangs on the street front ------------------------------------
     // Fire escapes zig-zag down the old brick walk-ups, on the longest wall,
@@ -9620,7 +9724,7 @@ export class RealCityLayer {
     // a design counts as the player's only where they chose something: an
     // untouched design is the street's choice, paint scheme and style shape
     // included, exactly as an undesigned building
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth } : undefined;
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];

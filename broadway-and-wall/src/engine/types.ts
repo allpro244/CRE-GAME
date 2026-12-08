@@ -996,6 +996,13 @@ export interface BuildingDesign {
    * the period's own relief. Absent = what the facade's period does.
    */
   depth?: "flat" | "bands" | "frames" | "balconies" | "grid" | "bays";
+  /**
+   * A SECOND MATERIAL on the front: whole bays clad in another facade (a
+   * family key, e.g. "glass", "stackbrick"), standing a little proud of the
+   * main wall. `at`: the bays at every corner, a centre section on each
+   * front, alternate pairs of bays as stripes, or the top floors.
+   */
+  second?: { facade: string; at: "corners" | "middle" | "stripes" | "top" };
   /** a landmark form for a tower (a key of src/map/real/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
   signature?: string;
   /**

@@ -306,7 +306,7 @@ function Programme({ d, set }: { d: DeskScheme; set: (p: Partial<DevDraft>) => v
  * noiLines, the plan's tax, loan and exit yield), so the table and the
  * verdict agree.
  */
-export function ProForma({ plan, range }: { plan: DevPlan; range?: import("@/engine/projection").ProjectionRange | null }) {
+export function ProForma({ plan }: { plan: DevPlan }) {
   const L = plan.noiLines;
   const tax = plan.taxYr1 ?? 0;
   const debt = plan.commitment > 0 ? plan.commitment * plan.ratePct / 100 : 0;
@@ -348,17 +348,6 @@ export function ProForma({ plan, range }: { plan: DevPlan; range?: import("@/eng
         {row("Value on completion", value, { sub: `at ${pct2(plan.exitYield)} exit yield` })}
         {row("Development profit", profit, { total: true, neg: profit < 0 })}
       </tbody></table>
-      {range && (
-        <table className="pf-table pf-returns pf-range-t"><tbody>
-          <tr><td className="pf-sub">Market study</td><td className="mono pf-sub">low · study · high</td></tr>
-          <tr><td>Rent</td><td className="mono">${range.rent.lo.toFixed(2)} · ${range.rent.mid.toFixed(2)} · ${range.rent.hi.toFixed(2)}/sf</td></tr>
-          <tr><td>Lease-up</td><td className="mono">{Math.round(range.leaseUp.lo)} · {Math.round(range.leaseUp.mid)} · {Math.round(range.leaseUp.hi)} mo</td></tr>
-          <tr><td>Exit cap</td><td className="mono">{range.cap.lo.toFixed(2)} · {range.cap.mid.toFixed(2)} · {range.cap.hi.toFixed(2)}%</td></tr>
-          <tr><td>Net operating income</td><td className="mono">{usd(range.lo.noi)} · {usd(range.mid.noi)} · {usd(range.hi.noi)}</td></tr>
-          <tr><td>Yield on cost</td><td className="mono">{range.lo.yoc.toFixed(2)} · {range.mid.yoc.toFixed(2)} · {range.hi.yoc.toFixed(2)}%</td></tr>
-          <tr><td>Value on completion</td><td className="mono">{usd(range.lo.value)} · {usd(range.mid.value)} · {usd(range.hi.value)}</td></tr>
-        </tbody></table>
-      )}
     </div>
   );
 }

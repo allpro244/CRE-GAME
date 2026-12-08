@@ -29,7 +29,6 @@ import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf } from "@/engine
 import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/engine/dev";
 import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
-import { projectionRange, type ProjectionRange } from "@/engine/projection";
 import { heldByRaises } from "@/engine/raise";
 import { LookPicker } from "@/ui/next/LookPicker";
 import { AssembleHint } from "./Site";
@@ -42,8 +41,6 @@ import type { LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type P } from "./Bench";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
-const pct1 = (x: number) => `${x.toFixed(1)}%`;
-const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 type Draft = Partial<DevDraft>;
 
 // ---------------------------------------------------------------- the scheme, shared by the stage and the card
@@ -55,8 +52,6 @@ export interface Studio {
   /** try a scheme without keeping it (a drag, a pointed-at bar) */
   tryOut: (patch: Draft | null) => void;
   trying: boolean;
-  /** the drawn scheme across the market study's range (engine/projection.ts) */
-  range: ProjectionRange | null;
 }
 export const StudioCtx = createContext<Studio | null>(null);
 export const useStudioCtx = () => useContext(StudioCtx);
@@ -80,7 +75,6 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
     // a try-out skips asking the town (townBuilderRead); the kept scheme asks it
     return deskScheme(game, parcels, bbl, live ? { ...(draft ?? {}), ...live } : draft ?? undefined, !live);
   }, [on, game, parcels, bbl, draft, live]);
-  const range = useMemo(() => d?.plan ? projectionRange(game, parcels, bbl, d.plan, d.use, d.floors, d.cov, d.contract, d.ltc, d.custom, d.bank, d.spec) : null, [d, game, parcels, bbl]);
   if (!d) return null;
   const pin = (patch: Draft): Draft => ({ use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
   return {
@@ -88,7 +82,6 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
     set: (patch) => { setLive(null); useStore.getState().setDevDraft(bbl, pin(patch)); },
     tryOut: (patch) => setLive(patch ? pin(patch) : null),
     trying: !!live,
-    range,
   };
 }
 
@@ -205,7 +198,7 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
       </svg>
       <div className="pf-studio-read">
         {prod ? <>A product on its own site plan. Pick a street building to shape it.</>
-          : d.plan ? <>As drawn{st.trying ? " (trying)" : ""}: profit <b className={d.profit < 0 ? "pf-bad" : "pf-good"}>{signed(d.profit)}</b>{st.range ? <> (<b>{signed(st.range.lo.profit)}</b> to <b>{signed(st.range.hi.profit)}</b>)</> : null} · yield on cost <b>{pct2(d.plan.yieldOnCost)}</b> · your cheque <b>{usd(d.need.whole)}</b>{d.short > 0 ? <> · <b className="pf-bad">short {usd(d.short)}</b></> : null}. Drag the roof or the side to redraw it.</>
+          : d.plan ? <>As drawn{st.trying ? " (trying)" : ""}: profit <b className={d.profit < 0 ? "pf-bad" : "pf-good"}>{d.profit < 0 ? "−" : ""}{usd(Math.abs(d.profit))}</b> · yield on cost <b>{pct2(d.plan.yieldOnCost)}</b> · your cheque <b>{usd(d.need.whole)}</b>{d.short > 0 ? <> · <b className="pf-bad">short {usd(d.short)}</b></> : null}. Drag the roof or the side to redraw it.</>
           : <>Drag the roof or the side to draw a scheme.</>}
       </div>
       <div className="pf-legend">
@@ -220,49 +213,26 @@ const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1
 
 // ---------------------------------------------------------------- the card: the verdict and the levers
 
-function Verdict({ d, range }: { d: DeskScheme; range: ProjectionRange | null }) {
+function Verdict({ d }: { d: DeskScheme }) {
   const p = d.plan;
   if (!p) return <div className="pf-bv pf-bv-bad"><div className="pf-bv-big">—</div><div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div></div>;
   const tone = verdictTone(p.hurdleRatio, d.street);
   const all = p.equity + p.pointsCost + d.siteDebt;
   // the meter: the yield against the yield a merchant needs, the need at three-quarters across
-  const at = (y: number) => Math.max(0, Math.min(1, (y / Math.max(0.01, p.requiredYield)) * 0.75));
-  const fill = at(p.yieldOnCost);
-  const lo = range ? at(range.lo.yoc) : fill, hi = range ? at(range.hi.yoc) : fill;
+  const fill = Math.max(0, Math.min(1, (p.yieldOnCost / Math.max(0.01, p.requiredYield)) * 0.75));
   return (
     <div className={`pf-bv pf-bv-${tone}`}>
       <div className="pf-bv-top">
-        <div><span>Profit</span><b className={d.profit < 0 ? "pf-bad" : ""}>{signed(d.profit)}</b>
-          {range && <em className="pf-bv-range">{signed(range.lo.profit)} to {signed(range.hi.profit)}</em>}</div>
+        <div><span>Profit</span><b className={d.profit < 0 ? "pf-bad" : ""}>{d.profit < 0 ? "−" : ""}{usd(Math.abs(d.profit))}</b></div>
         <div><span>Equity</span><b>{usd(all)}</b></div>
         <div><span>Build</span><b>{p.months} mo</b></div>
       </div>
       <div className="pf-bv-meter" title={`Yield on cost ${pct2(p.yieldOnCost)} against the ${pct2(p.requiredYield)} a merchant builder needs`}>
-        <i style={{ width: `${(fill * 100).toFixed(1)}%` }} />
-        {range && <s style={{ left: `${(lo * 100).toFixed(1)}%`, width: `${(Math.max(0.004, hi - lo) * 100).toFixed(1)}%` }} />}
-        <b style={{ left: "75%" }} />
+        <i style={{ width: `${(fill * 100).toFixed(1)}%` }} /><b style={{ left: "75%" }} />
       </div>
-      <div className="pf-bv-scale"><span>yield on cost <b>{range ? `${pct2(range.lo.yoc)}–${pct2(range.hi.yoc)}` : pct2(p.yieldOnCost)}</b>{range ? <> · study {pct2(p.yieldOnCost)}</> : null}</span><span>needs {pct2(p.requiredYield)}</span></div>
-      {range && <Study range={range} />}
+      <div className="pf-bv-scale"><span>yield on cost <b>{pct2(p.yieldOnCost)}</b></span><span>needs {pct2(p.requiredYield)}</span></div>
       {d.verdictNote && <div className="pf-fx-note">{d.verdictNote}</div>}
       <Cheque d={d} />
-    </div>
-  );
-}
-
-/**
- * YOUR MARKET STUDY: the rent, the time to let and the exit cap the scheme is
- * priced on, each as the range comparable schemes in this town have missed by
- * (engine/projection.ts, measured by tools/projection-error.mjs).
- */
-function Study({ range }: { range: ProjectionRange }) {
-  const r = range.rent, l = range.leaseUp, c = range.cap;
-  return (
-    <div className="pf-study">
-      <div className="pf-study-row"><span>Rent</span><b>${r.lo.toFixed(2)}–${r.hi.toFixed(2)}/sf</b><em>study ${r.mid.toFixed(2)}</em></div>
-      <div className="pf-study-row"><span>Lease-up</span><b>{Math.round(l.lo)}–{Math.round(l.hi)} mo</b><em>study {Math.round(l.mid)}</em></div>
-      <div className="pf-study-row"><span>Exit cap</span><b>{pct1(c.lo)}–{pct1(c.hi)}</b><em>study {pct2(c.mid)}</em></div>
-      <div className="pf-fx-note">Your market study. Rents, take-up and the exit cap at delivery are estimates; the range is how far comparable schemes in this town have missed. The loan and your cheque are quoted terms.</div>
     </div>
   );
 }
@@ -530,14 +500,14 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
   const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode) => <Lever key={k} label={label} value={v} open={lever === k} onToggle={() => toggle(k)}>{body}</Lever>;
   return (
     <div className="pf-bench pf-build">
-      <Verdict d={d} range={st.range} />
+      <Verdict d={d} />
       {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
       {L("use", "Use", d.product ? d.product.short : devUseLabel(d.use), <UseLever st={st} />)}
       {L("tier", "Quality", tier.label, <QualityLever st={st} />)}
       {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <LoanLever st={st} />)}
       {L("look", "Look", FACADE_STYLES.find((x) => x.key === d.design.facade?.split("#")[0])?.name ?? "fits the street", <LookLever st={st} bbl={f.bbl} month={game.month} />)}
       {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <PartnersLever st={st} bbl={bbl} game={game} />)}
-      {plan && L("proforma", "Pro forma", `${usd(plan.stabNoi)} NOI`, <div className="pf-proforma"><ProForma plan={plan} range={st.range} /></div>)}
+      {plan && L("proforma", "Pro forma", `${usd(plan.stabNoi)} NOI`, <div className="pf-proforma"><ProForma plan={plan} /></div>)}
       {plan && <BuildSplit bbl={bbl} equity={plan.equity} />}
       <Acts>
         <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>

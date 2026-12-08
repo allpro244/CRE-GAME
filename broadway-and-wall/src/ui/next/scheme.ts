@@ -179,8 +179,6 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
     rec, draft, use, legal, prods, product, floors, top, cov, spec, ltcWant, design, plan, planMax, bar, prospect: bts,
     siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
     street, verdictNote: note,
-    /** what `plan` was priced with, for a re-read of the same scheme (engine/projection.ts) */
-    custom, ltc,
   };
 }
 export type DeskScheme = ReturnType<typeof deskScheme>;

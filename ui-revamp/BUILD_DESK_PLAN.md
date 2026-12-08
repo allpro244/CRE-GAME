@@ -1,0 +1,223 @@
+# Build desk plan: the showpiece
+
+2026-12-08. The concept note `DESKS_CONCEPT.md` asks for before any build-desk
+code ("fascinating and outright cool, and still intuitive and practical",
+owner, 2026-12-03). It covers the Build studio on a lot you own
+(`broadway-and-wall/src/ui/panels/file/Build.tsx`), the step editor
+(`src/ui/next/StackEditor.tsx`) and the job after ground breaks.
+
+## 1. Where it should end up
+
+One job, five moments, one screen each time you look at it:
+
+| Moment | The player | The screen |
+|---|---|---|
+| Draw | shapes the building by hand | one drawing you drag: roof, sides and step lines, with the 3D model beside it |
+| Underwrite | writes their own market study | every blank has the evidence beside it; the bank's view sits next to theirs |
+| Fund | picks contract, lender, loan, hedge | the cheque and Break ground never leave the screen |
+| Build | watches the job and its money | budget, draws, contingency, schedule, pre-lets, and the building rising |
+| Open | sees how good their study was | "you said / it did" at delivery and once let |
+
+Done means:
+
+- A new player breaks ground without scrolling to find the button.
+- Height, width and steps are all drawn on the same picture.
+- Each of the four market figures has real prints next to it.
+- A running job never reads "Vacant land" or "Free and clear", and shows
+  everything the Deals row shows and more.
+- At delivery the file shows the study against the outcome.
+- A drag follows the pointer (budget: 50 ms a move on a machine with a GPU).
+
+## 2. What was measured
+
+Played 2026-12-08 in the committed playable (main `e4386f9`), Classic, 1440×900,
+headless Chromium: lot bought, scheme drawn, study filled, ground broken, four
+months run. Screens seen, not read from source.
+
+**The studio**
+
+1. The right-hand card is a 560 px scroller holding 767 px with every lever
+   shut. Break ground is at the bottom, off screen when the studio opens.
+2. Open Quality or the loan and the cost, equity and returns scroll away. The
+   line under the stage keeps cost, yield and cheque, but not profit.
+3. The market study is first, before a use is chosen. A fresh lot opens on the
+   first legal use at 60% of its height (`scheme.ts:119`): an R8 lot whose
+   Zoning tile says 103,600 sf opened as a two-floor industrial shed.
+4. Rent has "leases signed nearby" (`file/comps.ts leaseComps`). Months to let
+   and exit cap have nothing beside them. Closed sales with cap rates exist
+   (`game.comps`, `CompsSheet.tsx`) but only on the Market desk, city-wide.
+5. The thing you drag is a flat section. The 3D model is behind a toggle and
+   takes no input. Below the section half the stage panel is empty.
+6. The Zoning tile says "up to 9 floors" (`maxBuildable`, the floors of the
+   biggest building) while the stage let me draw 10 (the tallest slim one).
+   Both are true; the tile reads as a height limit.
+7. The drawn scheme stood above the dashed zoning outline at 10 floors. The
+   size label is cut off at the top of the drawing, and the "zoning allows up
+   to N floors" note sits under the "taller" handle.
+
+**Your own steps** (merged 2026-12-08, works)
+
+8. It is three levels down: Look, past 14 form chips, Steps, "Your own steps".
+9. Pyramid, Wedding cake and Tower on base presets work; dragging a tier's
+   side took the top from 3 ft to 15 ft back; a 5-step pyramid on a 13-floor
+   office kept 79% of the block's floor area and added 12% facade per sf.
+10. The main section still draws a plain block after steps are applied. Only
+    the small editor shows them.
+11. Steps are priced, and by a lot: a plain 23-floor office at $37.20M total
+    cost read $21.75M with the first steps on and $28.08M as a five-step
+    pyramid (71% of the floor area kept). The only notice is the small
+    "Keeps N% of the plain block's floor area" line inside the editor.
+12. Tier labels on the editor's right edge are cut off ("back 3 f").
+
+**The job**
+
+13. The bench shows five rows and "17% of the way through the build". "The job
+    in full" opens a drawer with the same five rows.
+14. "Construction loan $0 at 8.84%" on a job with $4.23M committed (it prints
+    the drawn balance). The debt card says "Free and clear". The header says
+    "Vacant land". The NOI tile says "$22K a year, as a car park".
+15. The Deals page's job row (`DealsPage.tsx DevJobs`) already shows budget,
+    spent, contingency, interest reserve, completion, pre-let and contractor.
+    The file shows less than the list it is opened from.
+16. The engine keeps much more on `Development` (`types.ts:1074`): commitment
+    and drawn, equity budget and spent, reserve used, contingency used, the
+    schedule at groundbreak (`baseMonths`) against `deliverM`, setbacks
+    (`events`), the last capital call, the contractor and its bid, the hedge,
+    pre-lets by name, a lender that failed mid-job.
+17. The stage shows a wireframe box, not the building that was designed.
+18. Nothing records the study once ground breaks, so nothing can compare it
+    with what happened.
+
+**Speed and tests**
+
+19. `planDevelopment` costs 0.03 ms a call in node (580 real plans). Pricing is
+    not the cost of a drag.
+20. In the headless browser a roof drag took 1.9 s a move at first and 5.3 s
+    later in the session, against a 0.8 s idle frame. That browser renders in
+    software, so the absolute figures mean nothing; the threefold rise does.
+    Its cause is not found. Each pointer move re-reads the whole scheme with no
+    frame throttle (`Build.tsx:155`).
+21. No bot plays the Classic studio. `tools/playtest.mjs` loads `?ui=next` and
+    its picker flow drives the shelved shell's desk.
+
+## 3. Rules this plan keeps
+
+- The studio does not say what a scheme makes. The player writes the market;
+  the game writes the costs (owner, 2026-12-08). No verdict, no "best schemes".
+- Height changes only on a drag (owner, 2026-12-07).
+- The player draws the steps: which floors step back and how far (owner,
+  2026-12-08), on every form and landmark that can take them.
+- Every option the engine has is reachable (owner, Nov 2026), and the page is
+  simple (owner, Oct 2026): options live in levers, one open at a time.
+- No fake numbers (`broadway-and-wall/CLAUDE.md`). Every figure is the
+  engine's own. If the engine does not keep a figure, the row is dropped or the
+  figure is recorded at its source in its own PR. Nothing is estimated in UI.
+- Evidence is prints: what was signed, sold or delivered. Never a forecast.
+- Concept A (`DESKS_CONCEPT.md`): the building stays on screen, a lever shows
+  what it changes before you commit, seven levers or fewer.
+- Red means act (`UI_IMPROVEMENTS_PLAN.md`).
+- Classic only. Small PRs to main, each with a targeted test.
+
+## 4. The work, in order
+
+One PR per line. Paths are under `broadway-and-wall/src/` unless they start
+with `tools/` or `test/`.
+
+### Phase 0: make today's screen true (do first)
+
+| PR | What | Where | Done when |
+|---|---|---|---|
+| 0.1 | A studio flow for the playtest bot in Classic: buy a lot, open Build, drag the roof, fill the study, break ground, run 3 months, read the tiles. It records ms per drag move. | `tools/playtest.mjs` | `--only studio` passes on main and prints the drag timings |
+| 0.2 | A running job tells the truth: header "Under construction", NOI tile and debt card read the job, loan reads "$X drawn of $Y at Z%". | `ui/panels/file/PropertyFile.tsx`, `file/read.ts`, `file/Build.tsx` | the bot asserts none of "Vacant land", "Free and clear", "$0 at" on a job with a loan |
+| 0.3 | The scheme never draws outside the zoning outline; the size label and the outline note are not clipped or covered. | `file/Build.tsx BuildStage` | a unit test over 50 lots × 5 uses: outline height at the scheme's width ≥ its floors |
+| 0.4 | Zoning tile reads "biggest 78,400 sf at 9 floors · taller if slimmer". | `file/PropertyFile.tsx:528` | text check |
+| 0.5 | Step editor labels fit. | `ui/next/StackEditor.tsx`, `desks.css` | screenshot at 1366 px |
+| 0.6 | Profile the drag on a GPU machine (`--profile-steps`), then fix what it shows. Candidates: coalesce pointer moves to one a frame; do not re-read the other tiers and lenders while trying; rebuild the 3D preview on release only. | `file/Build.tsx`, `ui/next/scheme.ts` | 0.1's drag timing under 50 ms a move, each lever open |
+
+### Phase 1: the result never leaves the screen
+
+| PR | What | Done when |
+|---|---|---|
+| 1.1 | A strip pinned under the bench, outside its scroller: total cost, yield on cost and profit (your figures, "—" until the study is in), your cheque (red when short), Break ground. The "As drawn" sentence under the stage goes. | Break ground is visible at 1366×768 with any lever open |
+| 1.2 | A receipt on every change, for four seconds: "Premium: cost +$1.2M · cheque +$480K · yield −0.3 pt". It is the old scheme against the new, nothing else. | changing quality, loan, use or shape each shows one |
+| 1.3 | Levers in a developer's order: Use, Quality, Market study, Contract and loan, Tenant and partners, Look, Pro forma. Market study is a lever like the rest, marked until it is filled. | order check; the mark clears when the last figure is in |
+| 1.4 | A fresh lot opens on Use, with each legal use drawn as its zoning outline (floors, feet, footprint). No use is picked for the player. Zoning facts only, no prices. | a lot with no draft shows the choice, not a scheme |
+
+### Phase 2: one drawing you shape
+
+| PR | What | Done when |
+|---|---|---|
+| 2.1 | The section draws the building as the map will: floor by floor from `measureStack`, so steps, forms and landmarks show. | a pyramid looks like a pyramid on the main stage |
+| 2.2 | Step lines and tier sides drag on the main section. The presets (Pyramid, Wedding cake, Tower on base), "Add a step" and the exact floor and feet controls sit in one "Shape" row under the drawing. Steps leave the Look lever. | the bot draws a three-tier building without opening a lever |
+| 2.3 | Forms move to the same Shape row as small silhouettes drawn from their own geometry, each with its floor area kept. Pointing at one tries it on the drawing. | 14 chips become one row |
+| 2.4 | Section and 3D model side by side (stacked under 1280 px). The model loads when the studio opens, shows a "Raising the building" card until it is ready, and lights the tier being dragged. | no toggle at 1440 px; the model follows a drag on release |
+| 2.5 | Handles take the keyboard: focus one, arrows move it a floor or a foot. | every drag has a key path |
+
+### Phase 3: a market study with evidence
+
+| PR | What | Done when |
+|---|---|---|
+| 3.1 | "Sales nearby" beside Exit cap: closed sales of this use from `game.comps`, nearest and newest first, with price, cap rate, size, date, distance. Same raw sheet as lease comps. | `saleComps` in `file/comps.ts` with a test; the sheet opens under the cap box |
+| 3.2 | "New buildings nearby" beside Months to let: buildings of this use delivered in the last five years, with the month opened and the share let today. If the engine cannot say when a building opened or how full it is for an owner who is not you, that row is left out. | sheet opens under the months box; no computed "typical" figure anywhere |
+| 3.3 | The bank's view beside yours. The lender already says which test sized its loan (`plan.ltcSizedBy`): its appraisal of the finished building, or the share it expects let at takeout. Print it next to "Worth when let". | "Bank appraises $X · you say $Y" when the value test binds; the takeout line when that binds |
+| 3.4 | "If you are wrong": profit on your own figures with rent 10% lower, cap half a point higher, six months slower, each alone. Arithmetic on the player's numbers through `yourProForma`. | three lines under the returns |
+| 3.5 | Lease comps open by default for the first use. | the first sheet is open on a fresh study |
+
+### Phase 4: the job is a screen
+
+| PR | What | Done when |
+|---|---|---|
+| 4.1 | One read of a job, `jobRead(dev)`, used by the file and by Deals so they cannot disagree. | Deals' table renders from it, unchanged |
+| 4.2 | The job bench. Money: budget, spent, your equity in of its budget, loan drawn of commitment, interest reserve left, contingency left. Time: started, delivers, the date first promised if it slipped, setbacks so far. People: contractor and its bid, contract and who carries overruns, lender, hedge. Space: pre-lets by tenant, feet and discount. Last capital call if one came. | every `Development` field in §2 item 16 is on the bench; "The job in full" drawer is deleted |
+| 4.3 | The stage shows the designed building (form, steps, facade) built to the share of the schedule done, with the rest in outline. | a stepped building rises stepped |
+| 4.4 | The calendar strip shows groundbreak, today, delivery and the loan's takeout date. | four marks on a new job |
+| 4.5 | A dated list of what went wrong on the job (today the engine keeps only a count). Engine state, no money, no draws. | separate small engine PR; `pnpm mechanism --check` unchanged |
+
+The engine takes no orders on a running job today. Decisions mid-job (a change
+of contractor, a pause, a change order) would be engine work and are not here.
+
+### Phase 5: close the loop
+
+| PR | What | Done when |
+|---|---|---|
+| 5.1 | Keep the study with the job: at groundbreak copy the study and the plan's cost, months and your returns onto the job, and onto the deed at delivery. Read by no firm, moves no money, rolls no dice. | save round-trips; `pnpm conserve` and `pnpm mechanism --check` unchanged |
+| 5.2 | "You said / it did" on the delivery card and in History: cost against budget, months against schedule, your rent against the leases signed, share let against your months, the appraiser's mark against your worth. Updated each month until the building is let. | a delivered job shows five pairs |
+| 5.3 | Your record as a forecaster across jobs, on City → Record. | after two deliveries |
+
+### Phase 6: the same studio for the other two cases
+
+| PR | What |
+|---|---|
+| 6.1 | Converting a standing building uses the same strip, study evidence and receipts. |
+| 6.2 | A product (strip centre, warehouse) draws its site plan from above (stalls, doors, building) instead of the sentence "one storey on its own site plan". |
+
+## 5. Order and size
+
+Phase 0 (six small PRs) then Phase 1 (four) change the feel most for the least
+work and touch no engine code. Phase 2 is the showpiece and the largest UI
+piece. Phase 3 is independent of 2 and can run beside it. Phase 4 needs only
+0.2. Phase 5 needs 4.2 and has the plan's two engine changes (4.5, 5.1).
+
+Each PR: `tsc`, the unit test named in its row, `node tools/playtest.mjs --only
+studio`, and a screenshot at 1440×900 and 1366×768 in the PR.
+
+## 6. Not doing
+
+- No verdict, hurdle, "pencils" colour or best-scheme chips.
+- No slider or number box for height.
+- No estimate where the engine has no figure.
+- No change to how anything is priced. This plan is screens and two records.
+- Nothing in the shelved shell (`?ui=next`), except the shared pieces Classic
+  already imports from `ui/next/`.
+
+## 7. Decisions for the owner
+
+1. **Side by side or a toggle** for section and 3D (2.4). Recommended: side by
+   side.
+2. **"If you are wrong"** (3.4). It is the player's own arithmetic, but it is
+   one more number the studio prints. Recommended: yes.
+3. **No default use** on a fresh lot (1.4). Recommended: the player picks.
+4. **Arrow keys on the handles** (2.5) alongside "height only on a drag".
+   Recommended: yes, it is the same handle.
+5. **Keeping the study on the job** (5.1) is new saved state. Recommended: yes;
+   without it Phase 5 cannot exist.

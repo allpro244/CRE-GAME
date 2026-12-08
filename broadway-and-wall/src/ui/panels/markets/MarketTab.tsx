@@ -15,8 +15,8 @@
  *                against history.costIdx, both rebased to 100
  *   Supply and   econ.stock, econ.occupied, econ.absorb12, econ.pipeline,
  *   demand       econ.completions12, space.ts monthsOfSupply and
- *                deliverySchedule, econ.seekers; charts: history.avail and
- *                history.vac with space.ts projectVacancy; history.abs
+ *                deliverySchedule, econ.seekers; charts: history.stock against
+ *                history.occupied; history.abs
  *                against history.comp
  *   Capital mkts comps.ts salesYear(k), econ.capRate, econ.indexRate,
  *                econ.capRead.debt; chart: history.cap against history.indexRate
@@ -30,8 +30,8 @@ import { useStore } from "@/state/store";
 import type { BuiltClass, GameState } from "@/engine/types";
 import { monthLabel, START_YEAR } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
-import { SECTOR_LABEL, CITY_STOCK, openingVac } from "@/engine/market";
-import { availability, deliverySchedule, monthsOfSupply, projectVacancy, marketBalance } from "@/engine/space";
+import { SECTOR_LABEL, CITY_STOCK } from "@/engine/market";
+import { availability, deliverySchedule, monthsOfSupply, marketBalance } from "@/engine/space";
 import { LEASE_BASIS, resolveRec, marketRentPsfYr, initialCondition, scoreParts, buildingGrade } from "@/engine/value";
 import { marketTiPsfYr } from "@/engine/leasing";
 import { salesYear } from "@/engine/comps";
@@ -122,9 +122,6 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   const bal = marketBalance(e, k);
   const mos = monthsOfSupply(e, k);
   const sched = deliverySchedule(e, game.month, 3)[k];
-  const proj = projectVacancy(e, k, game.month, 36);
-  const availS = tail.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? openingVac(k)) * 100);
-  const directS = tail.map((h) => (h.vac?.[k] ?? openingVac(k)) * 100);
 
   // ---- demand
   const abs12 = e.absorb12?.[k] ?? 0;
@@ -221,11 +218,11 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
 
       <Head name="Supply and demand"
         charts={[
-          { chart: <LineChart height={96} series={[
-              { label: "availability", color: `var(--cls-${k})`, pts: [...availS, ...proj.map((v) => v * 100)] },
-              { label: "direct vacancy", color: "#8b8370", dashed: true, pts: [...directS, ...proj.map(() => NaN)] },
-            ]} yFmt={(v) => `${v.toFixed(1)}%`} split={availS.length} xLabels={[xl[0], `${START_YEAR + Math.floor((game.month + 36) / 12)}`]} />,
-            note: "Availability rate; dashed: direct vacancy. Forecast: scheduled deliveries at TTM absorption, no new starts." },
+          { chart: <LineChart height={96} toggle series={[
+              { label: "inventory", color: "#8b8370", pts: tail.map((h) => h.stock?.[k] ?? NaN) },
+              { label: "occupied", color: `var(--cls-${k})`, pts: tail.map((h) => h.occupied?.[k] ?? NaN) },
+            ]} yFmt={(v) => sf(v)} xLabels={xl} xAt={xAt} />,
+            note: "Inventory vs. occupied inventory, sf. The gap is vacant space." },
           { chart: <BarChart groups={flows} yFmt={(v) => sf(v)} height={90} />,
             note: "Annual net absorption (+) vs. deliveries (−), sf" },
         ]}>

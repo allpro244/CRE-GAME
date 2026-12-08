@@ -294,7 +294,7 @@ tab (they are on Markets › Land; land still enters the spread).
 | Head | Figures | Chart |
 |---|---|---|
 | **Leasing and development** | asking · effective · net effective · TI (`marketTiPsfYr`) · rent by grade · development cost $/GSF · stabilized value $/GSF · development spread (land in the cost) · pipeline YOC | asking and effective rent; under the figures, asking rent against construction cost, both indexed to 100 |
-| **Supply and demand** | inventory · occupied · availability · net absorption 12m · deliveries 12m · under construction · scheduled deliveries · months of supply · tenants in market · Industries link | availability with the 3-year projection; net absorption against deliveries, by year |
+| **Supply and demand** | inventory · occupied · availability · net absorption 12m · deliveries 12m · under construction · scheduled deliveries · months of supply · tenants in market · Industries link | inventory against occupied inventory, sf (owner, 2026-12-08, in place of the availability line); net absorption against deliveries, by year |
 | **Sales** | trades · volume · median $/sf · cap rate · spread to base · buyers and sellers by kind (comps) | cap rate against the base rate, two lines on one % axis |
 | **Debt** | the lenders' terms for this class (their LTV adjustment by class) · this class's loans maturing by year · delinquency on them (`loanbook.ts`) | none: one row of figures |
 | **You** | your sf · your availability · your rent against market · your leases ending by year | none: the figures link to Portfolio |

@@ -58,7 +58,7 @@ import { drawLoc, locRate, locAvailable, spendable, fundableNow, fundAndBook, dr
 import { drawLeaseUpReserve, leaseUpRoom } from "./debt";
 import { partnerFunds } from "./jv";
 import { recordPropertyEvent, noteTenantMove } from "./history";
-import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds } from "./streetRolls";
+import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds, staffMonth, catchShareOf } from "./streetRolls";
 
 import { supportableOcc, currentAskPsfYr, currentPackage } from "./absorption";
 import { assignTenantFloors, blocksOf, blockIdForSf, placeOnStack, matchBlock, typicalSuiteSf, stackForUse, remnantSf, DEMISE_PSF, BLOCK_PREM_GUARD, BLOCK_DISC_GUARD } from "./plates";
@@ -2032,9 +2032,11 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         const sized = sizeGrade(t.use ?? dominantUse(rec), t.sf * (t.staff ?? 1) / Math.max(0.2, t.staffSign ?? 1));
         t.credit = Math.min(sized ?? t.credit, finGrade(f)) as Credit;
       }
-      // HEADCOUNT. Measured, a p95 boom compounds this to 1.65x over two years
-      // and a bust runs it back down. Everything else in this block reads it.
-      t.staff = clampL((t.staff ?? 1) * (1 + (s.econ.industryMom?.[t.sector] ?? 0) * 1.6 + rrange(s, -0.004, 0.004, "leasing")), 0.40, 2.6);
+      // HEADCOUNT, BY THE STREET'S RULE (streetRolls.ts staffMonth): its
+      // industry's employment, its own fortunes against its trade's, a shop's
+      // catchment. Everything else in this block reads it.
+      const use = (t.use ?? dominantUse(rec)) as BuiltClass;
+      staffMonth(s, t, use, use === "retail" ? catchShareOf(s, parcels, h.bbl) : undefined);
     }
 
     // --- the roll grows -----------------------------------------------------

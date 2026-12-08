@@ -36,8 +36,8 @@ import { CREDIT_LABEL, START_YEAR, monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
-  resolveRec, marketAppraisal, operatingStatement, scoreParts, buildingScore, recoveryOf, useRentPsfYr, propertyTaxYr,
-  ownedHoldingNoiYr, landValue, rentableRatio, plateOf,
+  resolveRec, marketAppraisal, operatingStatement, scoreParts, buildingScore, recoveryOf, useRentPsfYr,
+  ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable } from "@/engine/dev";
 import { loanLender } from "@/engine/debt";
@@ -53,7 +53,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, type PropTab } from "@/ui/panels/shared";
-import { readFile, samePick, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
+import { readFile, samePick, outlookLine, outlookWhy, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
@@ -497,7 +497,8 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage })) : null;
   const hist = h.hist ?? [];
-  const noi = m ? m.noi : f.leasedFee ? ownedHoldingNoiYr(game, parcels, h) : -propertyTaxYr(rec, h, game.econ);
+  // a lot's NOI is the one the ledger books every month (holdingNOIYr): the car park's takings less the tax and insurance
+  const noi = m ? m.noi : ownedHoldingNoiYr(game, parcels, h);
   const cf = noi - debt.dsYr;
   const debtAll = debt.balance + debt.mezz;
   const equity = (value - debtAll) * (1 - (h.jv?.share ?? 0));
@@ -509,9 +510,9 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
         v={usd(value)} title={`Appraisal, the number every lender and desk prices. Opinion range ${band(bbl, value)}.`}
         sub={gain !== null ? <>{signed(gain)} on {usd(h.costBasis)} cost · equity {usd(equity)}</> : <>equity {usd(equity)}</>} />
-      <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : "a year to carry"}
+      <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : "a year, as a car park"}
         v={usd(noi)} bad={noi < 0}
-        title={m ? "In-place NOI: contract rent, after operating costs and property tax." : f.leasedFee ? "The ground lease coupon. The lessee pays the tax and runs the building." : "Property tax on the lot. Dirt earns nothing until it is built on or leased."}
+        title={m ? "In-place NOI: contract rent, after operating costs and property tax." : f.leasedFee ? "The ground lease coupon. The lessee pays the tax and runs the building." : "The lot runs as a surface car park while it waits: its takings, less the property tax and insurance on the lot."}
         sub={debt.dsYr > 0 ? <><span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span> after {usd(debt.dsYr)} of debt service</> : m ? "no debt service: all of it is yours" : undefined}>
         {m && <Spark pts={hist.slice(-20).map((x) => x[3])} />}
       </Vital>
@@ -749,6 +750,8 @@ function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][n
         ["Rent it would add", `${usd(Math.max(0, v.vacant - v.dead) * v.ask)} a year at the ask`, { title: "The empty feet a tenant can take × the asking rent. Before free rent and fit-out." }],
         ["Tours, last 12 months", `${f.tours12}`, { warn: f.tours12 === 0, title: "Tours of this building, all uses." }],
         ["Firms looking in town", `${v.looking.firms} · ${sf(Math.round(v.looking.sf))} between them`, { warn: v.looking.firms === 0 }],
+        v.outlook && ["Who could take it", outlookLine(v.outlook, v.use).split(" · ").slice(1).join(" · "), { warn: v.outlook.would < 1, title: "Firms whose need this space can hold, and how many would rather sign here, at the least your book takes, than sign nothing." }],
+        v.outlook && v.outlook.would < 1 && outlookWhy(v.outlook) && ["Why so few tour", outlookWhy(v.outlook), { warn: true }],
         f.h.leasingHold && ["Leasing", "on hold", { warn: true }],
       ]} />
       {v.blocks.length > 0 && (
@@ -811,20 +814,22 @@ function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; b
 function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
   const { rec, h, memo: m, debt } = f;
   if (!m) {
-    const tax = propertyTaxYr(rec, h, game.econ);
     const gl = game.groundLeases?.[f.bbl];
-    const noi = f.leasedFee ? ownedHoldingNoiYr(game, parcels, h) : -tax;
+    const noi = ownedHoldingNoiYr(game, parcels, h);
+    // the same statement holdingNOIYr books for the lot every month
+    const lot = f.leasedFee ? null : lotStatementYr(rec, game.econ);
     return (
       <div className="pf-card">
         <div className="pf-h">The money<span className="pf-h-note">a year</span></div>
         <KV rows={[
           f.leasedFee && gl && ["Ground rent", usd(gl.rentYr), { strong: true }],
           f.leasedFee && gl && ["Lessee", `${gl.tenant} · to ${monthLabel(gl.endM)}`],
-          !f.leasedFee && ["Property tax", usd(-tax)],
+          lot && ["Car park takings", usd(lot.park), { title: "Net of running the lot: paving and upkeep." }],
+          lot && ["Tax and insurance", usd(-lot.carry)],
           debt.dsYr > 0 && ["Debt service", usd(-debt.dsYr)],
           ["Cash flow", usd(noi - debt.dsYr), { strong: true, bad: noi - debt.dsYr < 0 }],
         ]} />
-        {!f.leasedFee && <div className="pf-dim pf-tipline">A lot earns nothing until it is built on or ground-leased.</div>}
+        {lot && <div className="pf-dim pf-tipline">{lot.park > 0 ? "The lot runs as a pay car park until it is built on or ground-leased." : "Nobody would pay to park here: the lot only carries its tax until it is built on or ground-leased."}</div>}
       </div>
     );
   }

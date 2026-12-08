@@ -3056,7 +3056,40 @@ export class RealCityLayer {
       // nothing may stand outside its own footprint
       const lot = ring0.map(([x, y]) => [cx + (x - cx) * 1.03, cy + (y - cy) * 1.03] as P2);
       const inside = (r: P2[]) => W(r).every(([x, y]) => PolyGrid.inRing(lot, x, y));
-      if (ops.some((o) => o.t === "vol" ? !inside(o.r) : o.t === "loft" && o.log && !o.secs.every((s) => inside(s.r)))) continue;
+      const outside = (list: Op[]) => list.some((o) => o.t === "vol" ? !inside(o.r) : o.t === "loft" && o.log && !o.secs.every((s) => inside(s.r)));
+      // A LANDMARK TAKES THE SHAPE OF ITS LOT (owner, 2026-12-08: "a lot of
+      // the signature buildings look weird on a lot of parcels, they get
+      // skinny and odd looking"). Most forms are drawn on a square of the
+      // lot's narrow reach or the circle it holds, so on a long lot the
+      // tower was a thin square in the middle of a podium. The form is now
+      // stretched along each axis toward the lot's own reach, up to twice
+      // (past that a round drum or a pyramid stops reading as itself), taking
+      // the most stretch that still stands inside the lot.
+      let mu = 0, mv = 0;
+      for (const o of ops) {
+        const rs = o.t === "vol" ? [o.r] : o.t === "loft" && o.log ? o.secs.map((x) => x.r) : [];
+        for (const r of rs) for (const [u, v] of r) { mu = Math.max(mu, Math.abs(u)); mv = Math.max(mv, Math.abs(v)); }
+      }
+      if (mu > 0.5 && mv > 0.5) {
+        const su0 = Math.max(1, Math.min(2, (A * 0.97) / mu)), sv0 = Math.max(1, Math.min(2, (B * 0.97) / mv));
+        // the most stretch that stands inside: a square form's corners leave a
+        // cut-cornered lot before its sides reach the lot's reach
+        for (const f of [1, 0.75, 0.5, 0.25]) {
+          const su = 1 + (su0 - 1) * f, sv = 1 + (sv0 - 1) * f;
+          if (su < 1.02 && sv < 1.02) break;
+          const st = (r: P2[]) => r.map(([u, v]) => [u * su, v * sv] as P2);
+          const wide: Op[] = ops.map((o) => o.t === "vol" ? { ...o, r: st(o.r) }
+            : o.t === "loft" ? { ...o, secs: o.secs.map((x) => ({ r: st(x.r), z: x.z })) }
+            : { ...o, u: o.u * su, v: o.v * sv });
+          if (!outside(wide)) { ops.length = 0; ops.push(...wide); mu *= su; mv *= sv; break; }
+        }
+      }
+      // NO PENCILS: a landmark more than nine times as tall as it is wide is
+      // the super-slender class (CTBUH: 1:10 and over), an engineering
+      // exception and not a shape a lot this size takes. Refused, so the
+      // desk greys it and the city picks another form.
+      if (H / (2 * Math.min(mu, mv)) > 9) return false;
+      if (outside(ops)) continue;
       if (dry) return true;
       // A LANDMARK STANDS ON ITS LOT, NOT IN THE MIDDLE OF IT (owner,
       // 2026-12-04: "almost all signature towers take up a tiny portion of the

@@ -10,7 +10,7 @@ import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, concessionR
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { streetCondIdx, liveHoldingValue, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { streetCondIdx, liveHoldingValue, restrikeAppraisal, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./hash";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, forgetDeed, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
@@ -1591,6 +1591,9 @@ export function defaultGroundLease(
         : "No completed building. Vacant land.",
     });
   }
+  // The fee is a different property once the leasehold is gone: appraised on
+  // the day (value.ts restrikeAppraisal), not at January's leased-fee figure.
+  restrikeAppraisal(s, parcels, bbl);
   return true;
 }
 
@@ -1797,6 +1800,8 @@ export function tickGroundLeases(s: GameState, parcels: ParcelTable) {
           text: `Ground lease expired · ${rec?.address ?? bbl}. Land reverts; no building was completed.`,
         });
       }
+      // The fee comes back a different property: appraised on the day.
+      restrikeAppraisal(s, parcels, bbl);
       continue;
     }
 

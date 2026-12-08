@@ -6324,6 +6324,29 @@ export function ownedHoldingValueFromRec(
   if (h.yrApprY === undefined && (h.costBasis ?? 0) > 0) return h.costBasis;
   return liveHoldingValue(s, rec, h, parcels);
 }
+/**
+ * A NEW BUILDING IS APPRAISED THE DAY IT CHANGES (playtest 2026-12-07). The
+ * year's appraisal is struck in January and held (above); a deed whose
+ * improvement changes mid-year -- a certificate of occupancy, a demolition, a
+ * lessee's building reverting -- is a different property, and is appraised as
+ * one on the day, the way a replat is (actions.ts). The as-complete appraisal
+ * at a C of O is the one the takeout lender orders [S: Appraisal Institute,
+ * The Appraisal of Real Estate 15th ed., ch. 7: "as complete" and "as
+ * stabilized" values are struck at completion]. Without it a job delivered in
+ * any month but January netted its whole takeout loan against the January
+ * land-only figure, and net worth fell by the job's sunk equity until the next
+ * January (measured: $904K -> -$399K).
+ */
+export function restrikeAppraisal(
+  s: GameState, parcels: Record<string, ParcelRecord>, bbl: string,
+): void {
+  const h = s.holdings?.[bbl];
+  if (!h) return;
+  const rec = resolveRec(parcels, s, bbl);
+  if (!rec) return;
+  h.yrApprV = Math.round(liveHoldingValue(s, rec, h, parcels));
+  h.yrApprY = Math.floor(s.month / 12);
+}
 /** The deed's value on today's market (what January's appraisal strikes). */
 export function liveHoldingValue(
   s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,

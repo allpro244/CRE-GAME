@@ -535,6 +535,18 @@
 .pf-st-floor { stroke: var(--pf-stage); stroke-width: 0; }
 .pf-st-cap { font-size: 12px; fill: var(--ink-dim); font-family: var(--mono); }
 .pf-st-note { font-size: 11px; fill: var(--ink-dim); }
+/* a product's site plan from above (SitePlan.tsx): bands of the lot, each its own area */
+.pf-plan-lot { fill: none; stroke: var(--pf-lot-line); stroke-width: 1.5; }
+.pf-plan-building { stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 0.75; }
+.pf-plan-parking, .pf-plan-court { fill: color-mix(in srgb, var(--ink) 13%, var(--paper, #f7f3ea)); }
+.pf-plan-court { fill: color-mix(in srgb, var(--ink) 20%, var(--paper, #f7f3ea)); }
+.pf-plan-open { fill: color-mix(in srgb, var(--success, var(--teal)) 26%, var(--paper, #f7f3ea)); }
+.pf-plan-excess { fill: color-mix(in srgb, var(--pf-lot-line) 22%, transparent); }
+.pf-plan-stall { stroke: color-mix(in srgb, var(--ink) 42%, var(--paper, #f7f3ea)); stroke-width: 0.7; }
+.pf-plan-door { fill: var(--ink); }
+.pf-plan-lead { stroke: var(--ink-dim); stroke-width: 0.6; }
+.pf-plan-lab { font-size: 10.5px; fill: var(--ink-dim); }
+.pf-plan-lab.strong { fill: var(--ink); font-weight: 600; }
 .pf-st-big { font-size: 13px; font-weight: 650; fill: var(--ink); font-family: var(--mono); }
 .pf-st-h { cursor: grab; }
 .pf-st-h rect:not(.pf-st-hit) { fill: var(--ink); }

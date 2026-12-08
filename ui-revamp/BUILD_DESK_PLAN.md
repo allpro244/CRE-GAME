@@ -362,4 +362,29 @@ one PR; the PR says which rows it covers.
     every building, said against did, and from the second one the sums (all
     costs against all budgets, jobs late and months lost, rent by the feet
     let, lease-ups made on time, worth).
-- [ ] Phase 6 · 6.1 · 6.2
+- [x] Phase 6 (`pnpm said-did`, `pnpm build-studio`)
+  - [x] 6.1 converting a standing building is on the same studio
+    (`file/Build.tsx ConvertBench`): the choice (apartments or mixed), what it
+    does to the building, the same market study with its evidence, and the
+    same strip pinned under it (total cost and months to convert, yield on
+    cost and profit on your own figures, your cheque against what you have),
+    with the same receipt after each change ("Use: Apartments → Mixed · cost
+    +$30K · cheque +$13K"). The button is the strip's. The conversion job is
+    stamped with the study like any other (`dev.ts`, a record only), so "What
+    you said" and "You said, it did" cover conversions. `pnpm said-did` starts
+    a real conversion and checks the stamp.
+  - [x] 6.2 a product draws its site plan from above (`file/SitePlan.tsx`)
+    in place of the sentence. It is the engine's own layout
+    (`products.ts layoutProduct`, carried on the priced plan): the building,
+    the car park, the truck court, the open ground and any land left over,
+    each at its own area on a lot of the lot's area, every stall and every
+    dock door counted out, each named with its figure. The areas and counts
+    are to scale; the arrangement (bands across a lot drawn three wide to two
+    deep) is a diagram, and the drawing says so. `pnpm build-studio` checks
+    525 layouts (all ten products across the lot sizes each takes): bands add
+    up to the lot, each is the layout's area, stalls and doors match, and the
+    studio draws the plan the engine priced.
+
+All six phases are landed. Still open, and not part of this plan's rows: the
+contract price against the studio's estimate (the finding under 4.5), which is
+an engine change to how a plan is budgeted and wants its own PR.

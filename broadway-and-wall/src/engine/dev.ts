@@ -1451,7 +1451,7 @@ function startAdaptiveReuseUncapped(
     leaseUpReserve: plan.leaseUp, equityBudget: plan.equity,
     equitySpent: plan.equityAtClose, equityPrefunded: plan.equityAtClose,
     ratePct: plan.ratePct, startM: next.month, taxAbate: abatementAtStart(next.econ), deliverM: next.month + plan.months,
-    baseMonths: plan.months, piped: true, signed: [], events: 0, setbackLog: [], said: saidAt(next.month, plan),
+    baseMonths: plan.months, piped: true, signed: [], events: 0, setbackLog: [], said: saidAt(next.month, plan, s.holdings[bbl]?.devDraft?.study),
     mode: "reuse", reuseFrom: oldMix,
     reuseOldSf: rentableSf(rec),
   };

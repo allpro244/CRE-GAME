@@ -420,6 +420,14 @@ fixed in #231; the sweep is clean since.
   cap sheet, aluminium silver, white coat. Post-war: white TPO, black EPDM,
   stone ballast, weathered tar, cap sheet, grey PVC. 2000s: white, grey PVC,
   black, planted. Industrial and glass towers get their own mixes.
+- **Roof textures by roofing (December 2026, owner: "give the roofs their
+  own textures")** — `roofKind` says which surface `roofTone`'s choice is:
+  membrane (the old `roofTex`), gravel ballast (a dense speckle of stones,
+  thinner in drifts), built-up tar (mottled flood coat, metre laps, cracks)
+  or granulated cap sheet (metre-wide rolls, each a shade off, lap lines).
+  The flat deck goes to `roof:<kind>`, a buffer whose material shares the
+  membrane's colour (snow, season, the owner's gold) and differs only in its
+  map. Everything that asked `=== "roof"` now asks `isRoof`.
 
 ## Where it stands, and what is left
 

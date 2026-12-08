@@ -628,8 +628,18 @@ export const TINTS: Record<string, [number, number, number][]> = {
 // Each building draws its own shade within its kind, so a block of roofs
 // reads as a patchwork rather than one grey sheet. (Vertex colours: the roof
 // material's own colour — snow, season — multiplies them.)
+/** What a flat roof is surfaced with, for its texture: a sheet membrane, ballast gravel, built-up tar, or a granulated cap sheet. */
+export type RoofKind = "membrane" | "gravel" | "tar" | "cap";
+/** The roofing a building's flat roof is laid in (roofTone's choice), for the texture it wears. */
+export function roofKind(fam: string, cls: string, pitched: boolean, seedK: number): RoofKind {
+  lastKind = "membrane";
+  roofTone(fam, cls, pitched, seedK);
+  return lastKind;
+}
+let lastKind: RoofKind = "membrane";
 export function roofTone(fam: string, cls: string, pitched: boolean, seedK: number): number[] {
   fam = baseOf(fam);
+  lastKind = "membrane";
   const r = ((seedK * 2654435761) >>> 0) / 4294967296;
   const j = 0.92 + ((seedK >>> 5) % 17) / 100;            // ±8% per building
   const J = (c: number[]) => [c[0] * j, c[1] * j, c[2] * j];
@@ -656,10 +666,12 @@ export function roofTone(fam: string, cls: string, pitched: boolean, seedK: numb
   const OFF = [1.12, 1.1, 1.04];             // a white membrane gone dull
   const PVC = [0.98, 0.99, 1.0];             // light grey PVC
   const GREEN = [0.72, 0.95, 0.58];          // a planted roof
+  const KIND = new Map<number[], RoofKind>([[TAR, "tar"], [OLDTAR, "tar"], [GRAVEL, "gravel"], [CAP, "cap"], [BUFF, "cap"]]);
   const by = (opts: [number[], number][]) => {
-    let acc = 0;
-    for (const [c, w] of opts) { acc += w; if (r < acc) return J(c); }
-    return J(opts[opts.length - 1][0]);
+    let acc = 0, pickC = opts[opts.length - 1][0];
+    for (const [c, w] of opts) { acc += w; if (r < acc) { pickC = c; break; } }
+    lastKind = KIND.get(pickC) ?? "membrane";
+    return J(pickC);
   };
   if (fam === "industrial" || fam === "daylight") return by([[WHITE, 0.25], [OLDTAR, 0.2], [TAR, 0.15], [GRAVEL, 0.15], [SILVER, 0.15], [PVC, 0.1]]);
   if (GLASSY.has(fam)) return by([[WHITE, 0.35], [PVC, 0.25], [GRAVEL, 0.2], [BLACK, 0.2]]);

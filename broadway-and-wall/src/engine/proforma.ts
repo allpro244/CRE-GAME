@@ -1015,7 +1015,17 @@ export interface ProFormaInput {
   rentMult?: number;
   /** underwritingEcon(econ, rentMult), when the caller prices many schemes on one lot. */
   uw?: Econ;
+  /**
+   * ONE CASE OF THE MARKET STUDY'S RANGE (projection.ts): the rent, the
+   * stabilised occupancy, the lease-up clock and the exit cap each taken at a
+   * multiple of what the study expects. Absent everywhere but the build
+   * studio's range; no decision in the engine reads a case.
+   */
+  study?: StudyCase;
 }
+
+/** Multiples of the market study's own read (1 = the study as it stands). */
+export interface StudyCase { rent: number; occ: number; leaseUp: number; cap: number }
 
 export interface ProForma {
   asBuilt: ParcelRecord;
@@ -1044,6 +1054,8 @@ export interface ProForma {
   pointsCost: number;
   /** Income not earned while the building lets, beyond what `leaseUp` already carries: in the denominator of the yield and the land's residual, not in the budget. */
   leaseUpForgone: number;
+  /** The lease-up clock (months): the e-folding time of the empty feet, from delivery (leaseUpMonths). */
+  leaseUpM: number;
   /** Everything in the basis except the dirt: build, reserves, points. */
   nonLandBasis: number;
   stabNoi: number;
@@ -1190,7 +1202,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   const contingency = Math.round((hardCost + softCost) * CONTINGENCY);
 
   // What the finished building will be underwritten on — see underwritingEcon.
-  const uw = o.uw ?? underwritingEconOf(econ, o.rentMult ?? 1);
+  const uw = o.study ? underwritingEconOf(econ, (o.rentMult ?? 1) * o.study.rent) : o.uw ?? underwritingEconOf(econ, o.rentMult ?? 1);
   const asBuilt0 = asBuiltRec(rec, o.use, gsf, fl, spec, mix);
   // The product travels on the record, as it will on the delivered building
   // (value.ts reads it for the shop depth and the cap), and so does the
@@ -1321,7 +1333,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
     const now = econ.cityVac?.[u] ?? openingVac(u);
     return Math.max(0, Math.min(1, 1 - (1 - tier) * (1 - fwd) / Math.max(1e-6, 1 - now)));
   };
-  const leaseUpClock = leaseUpMonths(econ, mix, rentable, preLet, fwdOf);
+  const leaseUpClock = o.study ? leaseUpMonths(econ, mix, rentable, preLet, fwdOf) * o.study.leaseUp : leaseUpMonths(econ, mix, rentable, preLet, fwdOf);
   // ONE SHAPE FOR ONE LEASE-UP (2026-11-22). The clock above is the market's
   // own: a building wins lettings in proportion to its share of the space on
   // offer, so its empty feet decay as e^(-t/tau) with tau = the clock
@@ -1348,7 +1360,9 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // same pure read of the same econ, asked four or five times per use by the
   // NOI stacks below.)
   const stabMemo: Partial<Record<BuiltClass, number>> = {};
-  const stabOccOf = (u: BuiltClass) => (stabMemo[u] ??= 1 - stabilisedVacancy(econ, u, fwdOf(u)));
+  const stabOccOf = o.study
+    ? (u: BuiltClass) => (stabMemo[u] ??= Math.min(1, (1 - stabilisedVacancy(econ, u, fwdOf(u))) * o.study!.occ))
+    : (u: BuiltClass) => (stabMemo[u] ??= 1 - stabilisedVacancy(econ, u, fwdOf(u)));
   const stabOcc0 = overMix(mix, stabOccOf);
   // Debt service during lease-up is interest-only on the takeout, which is
   // sized off construction cost — a circular reference resolved the honest
@@ -1455,7 +1469,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // (propmarket.ts dealView `prod`), so the scheme exits at the cap it would
   // trade at once built — one quantity, one answer.
   const prodSpread = productCapSpread(asBuilt.product);
-  const exitCap = capRateFor(asBuilt, uw, "good") + prodSpread;
+  const exitCap = o.study ? (capRateFor(asBuilt, uw, "good") + prodSpread) * o.study.cap : capRateFor(asBuilt, uw, "good") + prodSpread;
   // (`uw` overrides only the rent indices and capRateFor reads none of them, so
   // the live econ's cap is this one; read once)
   const capToday = exitCap;
@@ -1701,7 +1715,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
     asBuilt, mix, floors: fl, coverage: cov, gsf, rentable,
     hardCost, softCost, demo, contingency, leaseUp, anchorCost, costTotal, months,
     ltc, ltcMax, ltcSizedBy, ratePct, lender: cq.lender, points: cq.points, commitment, interestReserve, pointsCost,
-    leaseUpForgone,
+    leaseUpForgone, leaseUpM: leaseUpClock,
     nonLandBasis: costTotal + interestReserve + pointsCost,
     stabNoi, noiLines: stabLines, exitCap, capToday, exitYieldPct, taxYr1, abate,
     landCarryRate: landCarryFactor(months, econ),

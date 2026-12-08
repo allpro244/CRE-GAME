@@ -672,6 +672,8 @@ export interface DevPlan {
   basisTotal: number;   // construction plus land: the money that goes in
   /** Income not earned while it lets (proforma.ts leaseUpForgone): with `basisTotal`, the denominator of yield on cost. */
   leaseUpForgone?: number;
+  /** The market study's lease-up clock, months from delivery (proforma.ts leaseUpM). */
+  leaseUpM?: number;
   leaseUp: number;    // fit-out, commissions and carry until it is full
   costTotal: number;
   ltc: number;
@@ -1065,6 +1067,8 @@ export function planDevelopment(
     product?: ProductKey;
     /** Months from the decision to the start on site: the study reads to delivery (proforma.ts `leadM`). */
     leadM?: number;
+    /** One case of the market study's range (proforma.ts StudyCase; projection.ts). Only the build studio's range sets this. */
+    study?: import("./proforma").StudyCase;
   },
   lender?: string,
   spec = 0.5,
@@ -1116,7 +1120,7 @@ export function planDevelopment(
     : undefined;
   const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use), product: productIn };
   const pf = developmentProForma(rec, s.econ, {
-    use, floors, coverage, contract, spec, custom: customC, ltcWanted, leadM: custom?.leadM,
+    use, floors, coverage, contract, spec, custom: customC, ltcWanted, leadM: custom?.leadM, study: custom?.study,
     quote: (mix, preReserve) => {
       // a firm pricing a scheme for itself borrows on the market's terms, not on the player's standing with the desks
       if (lender === MARKET_QUOTE) return marketConstructionQuote(s.econ, mix, preReserve);
@@ -1191,7 +1195,7 @@ export function planDevelopment(
   const plan: DevPlan = {
     use, mix, floors: pf.floors, coverage: pf.coverage, contract, sf: pf.gsf,
     far: +(pf.gsf / rec.lotArea).toFixed(1), farMax,
-    hardCost, softCost, contingency, demo, leaseUp, leaseUpForgone, costTotal, landBasis, landCarry, basisTotal,
+    hardCost, softCost, contingency, demo, leaseUp, leaseUpForgone, leaseUpM: pf.leaseUpM, costTotal, landBasis, landCarry, basisTotal,
     stabNoi, noiLines: pf.noiLines, exitYield: exitYieldPct, taxYr1: pf.taxYr1, taxAbate: pf.abate,
     marketCap: exitCap, capToday: pf.capToday, taxLoadPct: exitYieldPct - exitCap,
     ltc, ltcMax, ltcSizedBy: pf.ltcSizedBy, commitment, interestReserve, ratePct,

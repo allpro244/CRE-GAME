@@ -551,6 +551,14 @@
 .pf-bv-meter b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
 .pf-bv-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-dim); }
 .pf-bv-scale b { font-family: var(--mono); color: var(--ink); }
+/* the market study's range: a band on the meter, the profit's spread, the study's rows */
+.pf-bv-meter s { position: absolute; top: -2px; bottom: -2px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 16%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent); text-decoration: none; transition: left 140ms ease, width 140ms ease; }
+.pf-bv-range { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--ink-dim); }
+.pf-study { display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed var(--pf-line); padding-top: 5px; }
+.pf-study-row { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: baseline; font-size: 12px; }
+.pf-study-row span { color: var(--ink-dim); }
+.pf-study-row b { font-family: var(--mono); font-weight: 600; }
+.pf-study-row em { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--ink-dim); }
 .pf-mixed { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .pf-mixed label { display: flex; flex-direction: column; gap: 4px; }
 .pf-ground { width: 100%; }

@@ -106,6 +106,10 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
   const st = useStudioCtx();
   const svg = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<"roof" | "side" | null>(null);
+  // the scheme a drag wants next, and the frame that will try it (see `move`)
+  const want = useRef<Draft | null>(null), frame = useRef(0), stRef = useRef(st);
+  stRef.current = st;
+  useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
   if (!st) return null;
   const { d } = st;
   const { rec, use } = d;
@@ -153,15 +157,23 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
     return { cov: +c.toFixed(2) };
   };
   const down = (k: "roof" | "side") => (e: RPointerEvent<SVGElement>) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture?.(e.pointerId); setDrag(k); };
+  // A DRAG RE-PRICES ONLY WHEN THE BUILDING CHANGES, and once a frame at most.
+  // A mouse reports far more often than a storey passes under it; every move
+  // used to re-read the whole scheme whether or not the drawing had changed.
   const move = (e: RPointerEvent<SVGSVGElement>) => {
     if (!drag) return;
     const p = pt(e);
-    st.tryOut(drag === "roof" ? roofTo(p.y) : sideTo(p.x));
+    const next = drag === "roof" ? roofTo(p.y) : sideTo(p.x);
+    if ((next.floors ?? d.floors) === d.floors && (next.cov ?? d.cov) === d.cov) { want.current = null; return; }
+    want.current = next;
+    if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; if (want.current) stRef.current?.tryOut(want.current); want.current = null; });
   };
   const up = (e: RPointerEvent<SVGSVGElement>) => {
     if (!drag) return;
     const p = pt(e);
     setDrag(null);
+    if (frame.current) cancelAnimationFrame(frame.current);
+    frame.current = 0; want.current = null;
     st.set(drag === "roof" ? roofTo(p.y) : sideTo(p.x));
   };
 
@@ -458,20 +470,34 @@ function UseLever({ st }: { st: Studio }) {
   );
 }
 
+/**
+ * A SIDE READING WAITS FOR THE HAND. The other qualities and the other lenders
+ * are each a whole scheme re-priced; while the roof is being dragged the last
+ * kept reading stands (dimmed, `.pf-waits`) and the new one is worked out on
+ * release. Measured 2026-12-08: with the Quality lever open every pointer move
+ * re-priced three more schemes.
+ */
+function useKept<T>(make: () => T, deps: unknown[], trying: boolean): T {
+  const kept = useRef<{ v: T } | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => { if (!trying || !kept.current) kept.current = { v: make() }; return kept.current.v; }, [...deps, trying]);
+}
+
 function QualityLever({ st }: { st: Studio }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const tier = buildTier(st.d.spec);
-  const rows = st.d.tiers;
   const { d } = st;
+  // what each quality costs (the kept scheme's: a try-out does not ask)
+  const rows = useKept(() => d.tiers, [d], st.trying || !d.tiers);
   // the cheque at each quality, on this height, use and loan (deskScheme, the desk's own)
-  const needs = useMemo(() => BUILD_TIERS.map((t) => {
+  const needs = useKept(() => BUILD_TIERS.map((t) => {
     if (t.spec === d.spec) return { key: t.key, need: d.need.whole, short: d.short };
     const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
     return { key: t.key, need: x.need.whole, short: x.short };
-  }), [game, parcels, d]);
+  }), [game, parcels, d], st.trying);
   return (
-    <div className="pf-choices">
+    <div className={"pf-choices" + (st.trying ? " pf-waits" : "")}>
       {BUILD_TIERS.map((t) => {
         const r = rows?.find((x) => x.key === t.key);
         const blurb = r && r.cost > 0
@@ -530,17 +556,18 @@ function LenderLadder({ st }: { st: Studio }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { d } = st;
-  const rows = useMemo(() => d.quotes.map((q) => {
+  // (every other desk's terms are a scheme re-priced: on release, not on each move of a drag — useKept)
+  const rows = useKept(() => d.quotes.map((q) => {
     const open = q.open && q.ltcMax > 0.02;
     if (!open) return { q, open, ltc: 0, loan: 0, need: 0, short: 0, sized: undefined as string | undefined };
     const x = d.bank === q.lender && d.ltcWant >= 0.999 ? d : deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ltcWant: 1, bank: q.lender, contract: d.contract, product: d.product?.key }, false);
     const p = x.plan;
     return { q, open: !!p && p.ltcMax > 0, ltc: p?.ltcMax ?? 0, loan: p?.commitment ?? 0, need: x.need.whole, short: x.short, sized: p?.ltcSizedBy?.test };
-  }).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || b.ltc - a.ltc), [game, parcels, d]);
+  }).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || b.ltc - a.ltc), [game, parcels, d], st.trying);
   const picked = d.plan?.lender ?? d.bank;
   const SIZED: Record<string, string> = { takeout: "held by the rent it expects", value: "held by its appraisal", lease: "held by the signed lease" };
   return (
-    <div className="pf-lend">
+    <div className={"pf-lend" + (st.trying ? " pf-waits" : "")}>
       <div className="pf-lend-h"><span>Lender</span><span>lends, as a share of cost</span><span>your cheque</span></div>
       {rows.map((r) => (
         <button key={r.q.lender} type="button" className={"pf-lend-row" + (r.q.lender === picked ? " on" : "") + (r.open ? "" : " off")} disabled={!r.open}

@@ -673,6 +673,10 @@ await flow("studio", async () => {
       for (const k in window.__gl) delete window.__gl[k]; return true;`);
     await js(`window.__lt = []; window.__lto?.disconnect(); window.__lto = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration); }); window.__lto.observe({ entryTypes: ["longtask"] }); return true;`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: h.x, y: h.y, button: "none", buttons: 0 }, 90000);
+    // THE PAGE'S OWN SCRIPT, sampled: what a move costs whatever draws the pixels. Frame
+    // times and long tasks in a headless browser are mostly its software renderer.
+    const own = !has("profile-drag") && !has("trace-drag");
+    if (own) { await send("Profiler.enable"); await send("Profiler.setSamplingInterval", { interval: 250 }); await send("Profiler.start"); }
     await mouse("mousePressed", h.x, h.y);
     const ms = [];
     for (let i = 1; i <= steps; i++) {
@@ -681,13 +685,21 @@ await flow("studio", async () => {
       await js(`await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return true;`, 90000);
       ms.push(Date.now() - t);
     }
+    let script = null;
+    if (own) {
+      const { profile } = await send("Profiler.stop", {}, 120000);
+      const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+      let us = 0;
+      profile.samples.forEach((id, i) => { const f = byId.get(id)?.callFrame; if (f && (f.url || f.functionName === "(garbage collector)")) us += profile.timeDeltas[i] ?? 0; });
+      script = us / 1000 / steps;
+    }
     await mouse("mouseReleased", h.x, h.y + dy);
     await sleep(600);
     const busy = await js(`window.__lto?.disconnect(); return window.__lt.reduce((a, b) => a + b, 0);`);
     const med = [...ms].sort((a, b) => a - b)[ms.length >> 1];
     const gl = await js(`return Object.entries(window.__gl).map(([k, n]) => k + " " + n).join(", ");`);
-    note(`drag (${label}): ${med} ms a move to the next frame · ${Math.round(busy / steps)} ms a move of long tasks · GL draw calls: ${gl || "none"}`);
-    return { med, busy: busy / steps, gl };
+    note(`drag (${label}): ${script === null ? "" : `${script.toFixed(0)} ms of script a move · `}${med} ms to the next frame · ${Math.round(busy / steps)} ms of long tasks · GL draw calls: ${gl || "none"}`);
+    return { med, busy: busy / steps, gl, script };
   };
   // --profile-drag prints where each drag's time goes (use with --no-minify to read the names)
   const dragRoof = (dy, steps, label) => (has("profile-drag") ? profiled(`drag, ${label}`, () => dragRoof0(dy, steps, label)) : has("trace-drag") ? traced(`drag, ${label}`, () => dragRoof0(dy, steps, label)) : dragRoof0(dy, steps, label));
@@ -699,9 +711,10 @@ await flow("studio", async () => {
   await screen("studio-dragged", ".pf");
   await lever("Quality"); const d1 = await dragRoof(30, 6, "Quality open"); await lever("Quality");
   await lever("Contract and loan"); const d2 = await dragRoof(-30, 6, "loan open"); await lever("Contract and loan");
-  // a drag must follow the hand: no move may hold the page for 50 ms of long tasks (software GL frames are not counted)
-  const worst = Math.max(d0.busy, d1.busy, d2.busy);
-  if (has("drag-budget")) check(worst <= Number(flag("drag-budget", 50)), "a roof drag holds the page under the budget each move", `${Math.round(worst)} ms`);
+  // A DRAG FOLLOWS THE HAND: the page's own script for one move stays under the budget
+  // (BUILD_DESK_PLAN: 50 ms), with the levers shut and with the heavy ones open.
+  const worst = Math.max(d0.script ?? 0, d1.script ?? 0, d2.script ?? 0);
+  if (d0.script !== null) check(worst <= Number(flag("drag-budget", 50)), "a roof drag costs under the budget of script each move", `${Math.round(worst)} ms (levers shut ${Math.round(d0.script)}, Quality open ${Math.round(d1.script)}, loan open ${Math.round(d2.script)})`);
 
   // a scheme the purse can carry: bring the roof down until the cheque is covered
   const shortNow = () => js(`const b = document.querySelector(".pf-ground"); return !!b?.disabled && /short/i.test(b.textContent);`);

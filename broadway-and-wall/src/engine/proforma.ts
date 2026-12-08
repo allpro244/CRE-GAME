@@ -1171,9 +1171,15 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // plate gives up a tenth of itself and a narrow one gives up a third.
   // A FORM keeps less floor than the block it is cut from (a court, a
   // setback's terraces) and wraps it in more wall: both measured on the
-  // form's own tiers (citygen/forms.mjs formMetrics), 1 for the plain block
-  // (never above 1: a podium that fills the lot past the scheme's coverage
-  // is not floor area the coverage limit lets it have)
+  // form's own tiers (citygen/forms.mjs formMetrics), 1 for the plain block.
+  // NEVER ABOVE 1, and the bound is a definition, not a rail: every form is
+  // cut from the block on the scheme's footprint (forms.mjs onFootprint,
+  // heldIn), because the coverage limit is the ground floor's too. It was a
+  // rail until 2026-12-08: the retail base and the podium were drawn to the
+  // lot line and measured up to 1.75, on all 10,527 of their offers across
+  // the reference town's vacant lots (0 since; test/build-studio.mjs fails
+  // on the first). A design saved before that still carries its old measure
+  // and is priced, and drawn (RealCity buildItem), as the block.
   // (a product's form is its site plan: no form, no facade multiplier)
   // The low bound is a guard against a bad number, not a floor on the form:
   // a steep pyramid of the player's own steps keeps a fifth of the block or

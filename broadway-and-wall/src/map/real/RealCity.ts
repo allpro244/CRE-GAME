@@ -3052,13 +3052,13 @@ export class RealCityLayer {
       // building"). Most forms are drawn on a square of the lot's narrow
       // reach or the circle it holds, so on a long or odd lot the tower was a
       // thin square in the middle of a podium. The plan is now warped out
-      // from the centre toward the lot's own edge in every direction: at each
-      // bearing every ring is scaled by the lot's reach over the form's
-      // ground reach, so the ground floor follows the deed's real outline
-      // and every tier above keeps its proportion to the one below. A round
+      // from the centre toward the lot's own edge in every direction: along
+      // each bearing the plan's widest reach goes to the lot's, so the ground
+      // floor follows the deed's real outline and every tier above keeps its
+      // proportion to the one below. A round
       // plan takes less of the warp so a drum still reads as a drum. Where
-      // the form's foot does not hold the centre (twin towers, a gate), the
-      // plan is stretched along the lot's two axes instead.
+      // the warp will not stand inside the lot, the plan is stretched along
+      // the lot's two axes instead.
       let mu = 0, mv = 0;
       const extent = () => {
         mu = 0; mv = 0;
@@ -3087,18 +3087,74 @@ export class RealCityLayer {
         if (o.t === "vol" && o.z0 < 0.5) grounds.push(o.r);
         else if (o.t === "loft" && o.log && o.secs[0].z < 0.5) grounds.push(o.secs[0].r);
       }
+      // the reach is read off the hull of the whole plan at every height, so
+      // a cluster (twin towers, a ring of drums, a crescent) spreads out over
+      // the lot as one group, and a plan that swells above its foot (a
+      // bullet, a twist) swells only to the lot line
+      const hull = (() => {
+        const pts = ops.flatMap((o) => o.t === "vol" ? o.r : o.t === "loft" && o.log ? o.secs.flatMap((x) => x.r) : []).slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        if (pts.length < 3) return [] as P2[];
+        const cr = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        const lo: P2[] = [], up: P2[] = [];
+        for (const q of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+        for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+        return lo.slice(0, -1).concat(up.slice(0, -1));
+      })();
       let warped = false;
-      if (mu > 0.5 && mv > 0.5 && grounds.some((g) => PolyGrid.inRing(g, 0, 0))) {
+      if (mu > 0.5 && mv > 0.5 && hull.length >= 3 && PolyGrid.inRing(hull, 0, 0)) {
         const nv = Math.max(...grounds.map((g) => g.length));
         const round = nv >= 14;
-        // the cuts: where a ray from the centre through a corner of the lot
-        // crosses an edge, the edge gets a point, so the warped wall can turn
-        // that corner with the lot
+        // THE WARP IS LINEAR IN EACH SECTOR, so every wall stays straight and
+        // nothing hung on a wall (a balcony, a planter, a pinnacle) ends up
+        // inside it. The sectors are bounded by rays from the centre through
+        // the lot's corners, the feet of its edges, the plan's own corners,
+        // and fill-ins so none is wider than 45 degrees; along each ray the
+        // plan's reach goes to the lot's, and between two rays the map is
+        // the one linear map that does both. Every edge is cut where it
+        // crosses a ray, so it can bend there with the lot.
+        const TAU = Math.PI * 2;
+        const angs: number[] = [];
+        const ang = (u: number, v: number) => { const t = Math.atan2(v, u); return t < 0 ? t + TAU : t; };
+        for (let i = 0; i < local.length; i++) {
+          const a = local[i], b = local[(i + 1) % local.length];
+          angs.push(ang(a[0], a[1]));
+          const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey;
+          if (L2 > 1) { const t = -(a[0] * ex + a[1] * ey) / L2; if (t > 0.05 && t < 0.95) angs.push(ang(a[0] + t * ex, a[1] + t * ey)); }
+        }
+        for (let i = 0; i < hull.length; i++) {
+          const p0 = hull[(i + hull.length - 1) % hull.length], p1 = hull[i], p2 = hull[(i + 1) % hull.length];
+          const t1 = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), t2 = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+          let dt = Math.abs(t2 - t1); if (dt > Math.PI) dt = TAU - dt;
+          if (dt > 0.2) angs.push(ang(p1[0], p1[1]));
+        }
+        angs.sort((x, y) => x - y);
+        const rays: number[] = [];
+        for (const t of angs) if (!rays.length || t - rays[rays.length - 1] > 0.035) rays.push(t);
+        if (rays.length && rays[0] + TAU - rays[rays.length - 1] < 0.035) rays.pop();
+        if (!rays.length) rays.push(0);
+        for (let i = 0; i < rays.length; i++) {
+          const t0 = rays[i], t1 = i + 1 < rays.length ? rays[i + 1] : rays[0] + TAU;
+          const n = Math.ceil((t1 - t0) / (Math.PI / 4));
+          for (let j = 1; j < n; j++) rays.push((t0 + ((t1 - t0) * j) / n) % TAU);
+        }
+        rays.sort((x, y) => x - y);
+        const dirs = rays.map((t) => [Math.cos(t), Math.sin(t)] as P2);
+        const ratio = dirs.map(([dx, dy]) => {
+          const fr = hit(hull, dx, dy, true), lr = hit(local, dx, dy, false);
+          return fr > 0.5 && isFinite(lr) ? Math.max(0.6, Math.min(2.5, (0.97 * lr) / fr)) : 1;
+        });
+        const sector = (u: number, v: number) => {
+          const t = ang(u, v);
+          let i = rays.length - 1;
+          for (let j = 0; j < rays.length; j++) if (rays[j] <= t) i = j;
+          return i;
+        };
+        /** the cuts: where the rays cross an edge */
         const cuts = (a: P2, b: P2) => {
           const out: number[] = [];
           const ex = b[0] - a[0], ey = b[1] - a[1];
           if (Math.hypot(ex, ey) < 1.5) return out;
-          for (const [wx, wy] of local) {
+          for (const [wx, wy] of dirs) {
             const den = wx * ey - wy * ex;
             if (Math.abs(den) < 1e-9) continue;
             const tt = (a[0] * ey - a[1] * ex) / den, s = (a[0] * wy - a[1] * wx) / den;
@@ -3121,30 +3177,25 @@ export class RealCityLayer {
             return { r: out, z: x.z };
           });
         };
-        const gain = new Map<string, number>();
-        const scale = (u: number, v: number, al: number) => {
-          const d = Math.hypot(u, v);
-          if (d < 1e-6) return 1;
-          const key = Math.round(Math.atan2(v, u) * 2000).toString();
-          let g = gain.get(key);
-          if (g === undefined) {
-            const dx = u / d, dy = v / d;
-            let fr = -Infinity;
-            for (const gr of grounds) fr = Math.max(fr, hit(gr, dx, dy, true));
-            const lr = hit(local, dx, dy, false);
-            g = fr > 0.5 && isFinite(lr) ? Math.max(0.6, Math.min(2.5, (0.97 * lr) / fr)) : 1;
-            gain.set(key, g);
-          }
-          return 1 + (g - 1) * al;
+        /** p in its sector as a*d0 + b*d1, each ray scaled by its ratio (blended by al) */
+        const map = (u: number, v: number, al: number): P2 => {
+          if (Math.hypot(u, v) < 1e-6) return [u, v];
+          const i = sector(u, v), j = (i + 1) % rays.length;
+          const d0 = dirs[i], d1 = dirs[j];
+          const det = d0[0] * d1[1] - d0[1] * d1[0];
+          if (Math.abs(det) < 1e-9) { const g = 1 + (ratio[i] - 1) * al; return [u * g, v * g]; }
+          const a = (u * d1[1] - v * d1[0]) / det, b = (d0[0] * v - d0[1] * u) / det;
+          const g0 = 1 + (ratio[i] - 1) * al, g1 = 1 + (ratio[j] - 1) * al;
+          return [a * g0 * d0[0] + b * g1 * d1[0], a * g0 * d0[1] + b * g1 * d1[1]];
         };
         const base: Op[] = ops.map((o) => o.t === "vol" ? { ...o, r: dense(o.r) } : o.t === "loft" ? { ...o, secs: denseSecs(o.secs) } : o);
-        for (const al of round ? [0.85, 0.6, 0.35] : [0.92, 0.6, 0.3]) {
-          const wp = (r: P2[]) => r.map(([u, v]) => { const g = scale(u, v, al); return [u * g, v * g] as P2; });
+        for (const al of round ? [0.85, 0.7, 0.55, 0.4, 0.25] : [1, 0.85, 0.7, 0.55, 0.4, 0.25]) {
+          const wp = (r: P2[]) => r.map(([u, v]) => map(u, v, al));
           const wide: Op[] = base.map((o) => {
             if (o.t === "vol") return { ...o, r: wp(o.r) };
             if (o.t === "loft") return { ...o, secs: o.secs.map((x) => ({ r: wp(x.r), z: x.z })) };
-            const g = scale(o.u, o.v, al);
-            return { ...o, u: o.u * g, v: o.v * g };
+            const [u, v] = map(o.u, o.v, al);
+            return { ...o, u, v };
           });
           if (!outside(wide)) { ops.length = 0; ops.push(...wide); warped = true; break; }
         }

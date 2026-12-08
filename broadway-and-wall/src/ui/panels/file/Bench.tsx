@@ -105,12 +105,14 @@ function engineRows(game: GameState, parcels: ParcelTable, f: FileRead, h2: Hold
 
 // ---------------------------------------------------------------- one lever
 
-export function Lever({ label, value, sub, tone, open, onToggle, children }: {
-  label: string; value: ReactNode; sub?: ReactNode; tone?: "bad" | "warn"; open: boolean; onToggle: () => void; children: ReactNode;
+export function Lever({ label, value, sub, tone, open, onToggle, off, children }: {
+  label: string; value: ReactNode; sub?: ReactNode; tone?: "bad" | "warn"; open: boolean; onToggle: () => void;
+  /** not yet: the lever is listed so the order of the work shows, and cannot be opened */
+  off?: boolean; children: ReactNode;
 }) {
   return (
-    <div className={"pf-lever" + (open ? " on" : "") + (tone ? ` pf-lever-${tone}` : "")}>
-      <button type="button" className="pf-lever-head" aria-expanded={open} onClick={onToggle}>
+    <div className={"pf-lever" + (open ? " on" : "") + (tone ? ` pf-lever-${tone}` : "") + (off ? " pf-lever-off" : "")}>
+      <button type="button" className="pf-lever-head" aria-expanded={open} disabled={off} onClick={onToggle}>
         <span className="pf-lever-k">{label}</span>
         <span className="pf-lever-v">{value}</span>
         <span className="pf-lever-chev" aria-hidden>{open ? "−" : "+"}</span>

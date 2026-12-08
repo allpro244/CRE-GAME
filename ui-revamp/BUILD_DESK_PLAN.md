@@ -250,7 +250,11 @@ one PR; the PR says which rows it covers.
     (`proforma.ts zoningEnvelope`), in whole percents.
   - [x] 0.4 Zoning tile: "at 13 floors · up to 15 if slimmer"
   - [x] 0.5 step editor labels fit
-- [ ] Phase 1 · 1.1 · 1.2 · 1.3 · 1.4
+- [x] Phase 1 · 1.1 · 1.2 · 1.3 · 1.4. The bot checks each: the strip and
+  Break ground on screen with the studio open, a receipt for a quality change,
+  no use and no draft on a lot nothing is drawn on. A receipt names what the
+  player changed, not what moved with it (the loan re-sizes with every change;
+  the receipt says "Loan" only when the share asked for changed).
 - [ ] Phase 2 · 2.1 · 2.2 · 2.3 · 2.4 · 2.5
 - [ ] Phase 3 · 3.1 · 3.2 · 3.3 · 3.4
 - [ ] Phase 4 · 4.1 · 4.2 · 4.3 · 4.4 · 4.5

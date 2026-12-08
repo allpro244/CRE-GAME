@@ -101,11 +101,20 @@ export function verdictTone(hurdleRatio: number, street: { h: number } | null): 
 }
 
 /**
+ * How many times the desk has read a scheme. The playtest bot counts these
+ * across a drag (tools/playtest.mjs, studio): one a move, however many levers
+ * are open. A count is the same on every machine; a timing is not.
+ */
+export const deskReads = { n: 0 };
+if (typeof window !== "undefined") (window as unknown as { __deskReads?: typeof deskReads }).__deskReads = deskReads;
+
+/**
  * `withStreet` asks the town whether it would build the scheme
  * (townBuilderRead). Only the scheme on screen asks; the sweep of starting
  * points (bestStarts) does not.
  */
 export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, over?: Draft, withStreet = true) {
+  deskReads.n++;
   const rec = resolveRec(parcels, game, bbl) ?? parcels[bbl];
   const draft: Draft = { ...(game.holdings[bbl]?.devDraft ?? {}), ...(over ?? {}) };
   const fresh = !game.holdings[bbl]?.devDraft && !over;

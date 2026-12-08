@@ -582,6 +582,36 @@
 .pf-mixed { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .pf-mixed label { display: flex; flex-direction: column; gap: 4px; }
 .pf-ground { width: 100%; }
+/* THE BUILD STUDIO'S BENCH: the levers scroll, the result under them does not (BUILD_DESK_PLAN 1.1) */
+.pf-build-shell { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.pf-build-shell > .pf-bench { max-height: min(400px, calc(100vh - 420px)); min-height: 150px; }
+.pf-strip { border-top: 2px solid var(--ink); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pf-strip-figs { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1.15fr; gap: 8px; }
+.pf-strip-fig { display: flex; flex-direction: column; min-width: 0; }
+.pf-strip-fig span { font-size: 11px; color: var(--ink-dim); }
+.pf-strip-fig b { font-family: var(--mono); font-size: 17px; line-height: 1.2; white-space: nowrap; }
+.pf-strip-fig em { font-style: normal; font-size: 10.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-strip-fig em.pf-bad, .pf-strip-fig b.pf-bad { color: var(--danger); }
+.pf-strip-fig .pf-link { font-size: 10.5px; }
+/* the receipt: what the last change did, four seconds; its room is kept so nothing under it jumps */
+.pf-rcpt { min-height: 36px; font-size: 11.5px; line-height: 1.35; display: flex; flex-wrap: wrap; gap: 1px 10px; align-content: center; border-radius: var(--r-md); padding: 3px 8px; transition: background 0.25s; }
+.pf-rcpt.on { background: color-mix(in srgb, var(--gold) 16%, transparent); }
+.pf-rcpt b { flex-basis: 100%; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-rcpt span { font-family: var(--mono); font-size: 11px; }
+.pf-lever-off { opacity: 0.45; }
+.pf-lever-off .pf-lever-head { cursor: default; }
+.pf-lever-off .pf-lever-head:hover .pf-lever-k { text-decoration: none; }
+.pf-yours-h-lever { font-family: inherit; font-size: 12px; font-weight: 400; color: var(--ink-dim); border-top: 0; padding-top: 0; }
+/* nothing drawn yet: each legal use's zoning outline, to one scale */
+.pf-usepick { align-items: stretch; }
+.pf-usepick-h { font-family: var(--serif); font-size: 18px; text-align: center; padding: 14px 0 4px; }
+.pf-usepick-row { display: flex; justify-content: center; gap: 8px; padding: 4px 0 8px; }
+.pf-usepick-card { flex: 1 1 0; min-width: 0; max-width: 150px; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 1px solid var(--pf-line); border-radius: var(--r-md); background: var(--pf-card); padding: 6px 6px 9px; cursor: pointer; font: inherit; color: inherit; transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s; }
+.pf-usepick-card:hover, .pf-usepick-card:focus-visible { border-color: var(--ink); box-shadow: var(--lift-1, 0 1px 3px rgba(0, 0, 0, 0.08)); transform: translateY(-2px); }
+.pf-usepick-card svg { width: 100%; height: auto; display: block; }
+.pf-usepick-card b { font-size: 13px; }
+.pf-usepick-card span { font-size: 10.5px; color: var(--ink-dim); text-align: center; line-height: 1.3; }
+.pf-usepick .pf-studio-read { text-align: center; }
 .pf-bench-sub { font-size: 13px; }
 .pf-proforma { overflow-x: auto; font-size: 12px; }
 .pf-proforma .pf-table { width: 100%; border-collapse: collapse; }

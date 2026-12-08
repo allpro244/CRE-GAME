@@ -59,7 +59,7 @@ for (const x of lotsNow()) {
         const r = E.startDevelopment(gs, parcels, x.l.bbl, use, fl, 0.6, "gmp");
         if (r.err) continue;
         const d = r.s.developments[x.l.bbl];
-        if (d && d.deliverM % 12 !== 0 && d.deliverM % 12 !== 11) { start = { g: r.s, use, fl }; }
+        if (d && d.deliverM % 12 !== 0 && d.deliverM % 12 !== 11) { start = { g: r.s, use, fl, pre: gs }; }
         break;
       }
     }
@@ -118,6 +118,23 @@ check(drop <= allowed, `net worth at delivery falls no more than the job's carri
 check(Math.abs(struck - asComplete) <= 0.02 * asComplete, `the deed is carried at its as-complete appraisal the month it delivers (${K(struck)} vs ${K(asComplete)} live)`);
 check(h.yrApprY === Math.floor(g.month / 12) && struck > 2 * delivered.before.appr, `...not at January's land figure (${K(delivered.before.appr)})`);
 check(!(minNw < 0 && minNwCash > 0), `net worth never goes negative while there is cash (low ${K(minNw)})`);
+// ONE AS-COMPLETE VALUE (2026-12-08). The build desk's figure for this
+// scheme on the delivery month's market — stabilised income over the exit
+// yield, less its lease-up (TI/LC, carry, unpaid coupon) and the income the
+// wait forgoes — and the appraisal's raw as-complete mark (before the sales
+// check, marketAdj, which no firm reads as its own value) are one quantity.
+// The mark also charged an unsourced "may not let" 8% of the stabilised value
+// on the empty share: measured on this seed's first job, -9.8% against the
+// desk. What is left between them is the filled roll's term and reversion and
+// the fill cheque's per-foot rates, a few per cent.
+{
+  const pre = { ...start.pre, econ: g.econ, month: g.month };
+  const q = E.planDevelopment(pre, parcels, lot, start.use, start.fl, 0.6, "gmp");
+  const desk = q ? q.stabNoi / (q.exitYield / 100) - q.leaseUp - (q.leaseUpForgone ?? 0) : NaN;
+  const raw = E.ownedValueParts(g, rec, h, parcels).value;
+  console.log(`  ..    as-complete: desk ${K(desk)} · appraisal ${K(raw)} raw, x ${E.marketAdj(g, rec).toFixed(3)} sales check`);
+  check(Math.abs(raw / desk - 1) <= 0.05, `the appraisal's as-complete mark is the desk's, within 5% (${((raw / desk - 1) * 100).toFixed(1)}%)`);
+}
 // THE LINE COUNTS THE BUILDING AT ITS AS-COMPLETE APPRAISAL. It was sized off
 // the same January land figure and went to zero with net worth. Whether it
 // then has room is the leverage covenant's business on the honest mark (an

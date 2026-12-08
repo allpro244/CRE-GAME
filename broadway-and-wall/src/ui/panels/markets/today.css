@@ -171,3 +171,13 @@
 .mn-sw.mn-w-you { background: var(--gold); }
 .mn-sw.mn-w-firms { background: var(--cls-office); }
 .mn-sw.mn-w-private { background: var(--ink-dim); opacity: .55; }
+
+/* ---- districts map (M7) --------------------------------------------------- */
+.dm { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 20px; align-items: start; margin: 6px 0 12px; }
+@media (max-width: 1360px) { .dm { grid-template-columns: minmax(0, 1fr); } }
+.dm-map { display: block; cursor: pointer; border: 1px solid var(--rule, rgba(128,120,100,.25)); border-radius: 4px; }
+.dm-figs { margin-top: 8px; }
+.dm-sw { display: inline-block; width: 9px; height: 9px; margin: 0 4px 0 2px; vertical-align: -1px; }
+.dm-tight { background: var(--teal); }
+.dm-level { background: var(--ink-dim); opacity: .5; }
+.dm-loose { background: var(--gold); }

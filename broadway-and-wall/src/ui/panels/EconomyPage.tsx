@@ -6,12 +6,11 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import { mindOf } from "@/engine/firmMind";
 import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
-import { SECTOR_LABEL, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
-import { submarkets, legVacancy, legRent, legDemand, availability } from "@/engine/space";
+import { SECTOR_LABEL, chairStance } from "@/engine/market";
+import { submarkets } from "@/engine/space";
 import { LineChart } from "@/ui/Chart";
 import { pctSigned } from "@/ui/format";
 import { TheBanks } from "@/ui/panels/BanksDesk";
-import { LandValueChart } from "@/ui/panels/MarketPage";
 import { real, workStage, Row, useDeskView, ViewSwitch } from "@/ui/panels/shared";
 import { Employers, Districts } from "@/ui/panels/CityStances";
 import { LargestTenants } from "@/ui/panels/LargestTenants";
@@ -21,7 +20,10 @@ import { WhyButton } from "@/ui/WhyChain";
 import { MarketsToday } from "@/ui/panels/markets/Today";
 import { MarketTab } from "@/ui/panels/markets/MarketTab";
 import { MarketsMoney } from "@/ui/panels/markets/Money";
-import { landWhy, wageWhy, rateWhy, taxWhy, costWhy } from "@/ui/whyLinks";
+import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
+import { MarketsLand } from "@/ui/panels/markets/Land";
+import { derive } from "@/ui/derive";
+import { wageWhy, taxWhy } from "@/ui/whyLinks";
 
 /** The cycle in a sentence. Read by City → Pulse, which leads with it. */
 export const PHASE_BLURB: Record<string, string> = {
@@ -46,234 +48,122 @@ export function realRentYoy(e: Econ, k: BuiltClass): number {
 }
 
 /**
- * THE CITY, SIX CHARTS WIDE — the "general" card's detail view.
+ * MARKETS › TOWN (ui-revamp/MARKETS_PLAN.md, M8): the demand behind every
+ * market, in six figures and two charts; the rest under folds.
  *
- * The stat strips print today's numbers; these are the six city series with
- * their history attached, one per cell, because the level of a demand series
- * is nearly meaningless without the path it took to get there.
- * Wages and output are REAL — already deflated by the price level in the
- * sixth chart — so a flat real wage across a decade of inflation is a city
- * treading water, not one getting richer.
+ * EVERY FIGURE, AND WHERE IT COMES FROM:
+ *   Jobs               econ.jobs; Y/Y on history[-13].jobs
+ *   Unemployment       econ.unemployment; flagged over 8.5% (initEcon opens
+ *                      the town at 5.2%: about three points of slack)
+ *   Region population  econ.population (island and mainland); Y/Y on history
+ *   Average pay        households.ts payInDollars (every worker, a full year,
+ *                      today's dollars); real Y/Y is wageIdx over cpi against
+ *                      twelve months back
+ *   Cost of living     econ.col0 × cpi ÷ natCpi: the town's basket against the
+ *                      nation's (absent on a save from before col0)
+ *   Property tax       City Hall's adopted rate (gov.policy.propRate); the
+ *                      assessment roll's change on the year before
+ *                      (gov.hist[].roll, value.ts annualAppraisals)
  *
- * `spanYrs` is how much of the record the page's window switch has selected.
- * The heading used to say "the last twenty years" in fixed text, which stopped
- * being true the moment that switch existed.
+ * Real wage, real output, price level and population charts sit under a fold;
+ * build cost is on Money. The mainland housing tables are on Apartments.
  */
-/**
- * DEFLATE. THE ENGINE KEEPS NOMINAL SERIES AND THIS PAGE WAS PLOTTING THEM RAW.
- *
- * `wageIdx` is nominal — `market.ts` says so in capitals ("WAGES ARE NOMINAL AND
- * THEY TRACK PRICES") and builds it out of `inflExp/12 + productivity/12`.
- * `outputIdx` is `jobs x wageIdx`, so it is nominal city product. Both were
- * drawn here under titles that said "real" and notes that said "inflation is
- * already taken out", and the division was simply never done.
- *
- * That is the third kind of fake number — one quantity with two answers — and
- * it is also the whole of the complaint that the wage chart "looks like a
- * straight line up that never comes down". A NOMINAL wage index cannot come
- * down: downward nominal rigidity is modelled on purpose (market.ts, the
- * wageDebt block), and measured over six seeds x 50 years it fell in 0.00% of
- * twelve-month windows, worst -0.01%. The real wage, the same runs, fell in
- * 15.87% of them, worst -3.64% — about one year in six, against US real average
- * hourly earnings falling roughly one year in five and -2.8% in 2022 alone.
- * Trend real growth is 0.87%/yr (range 0.50-1.09 across seeds), which is the
- * 1.1% productivity centre less labour hoarding and the wage debt worked off
- * after freezes.
- *
- * So the series the player was told they were looking at existed all along.
- */
-
-export function CityEconCharts({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs: number }) {
-  // The wage and output indices open at the town's own dollars (`wage0` —
-  // density premium x price level, 0.26 on one measured town), not at 1, so
-  // "1.00 = year 2000" needs them divided by where they started (2026-10-13).
-  const w0 = useStore((s) => s.game?.econ.wage0) ?? 1;
-  if (tail.length < 2) return <div className="dim">None</div>;
-  const x: [string, string] = [monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)];
-  const kFmt = (v: number) => `${v.toFixed(0)}k`;
-  const idxFmt = (v: number) => v.toFixed(2);
-  return (
-    <>
-      <div className="page-section">City economy · {spanYrs} yr{spanYrs === 1 ? "" : "s"}</div>
-      <div className="chart-grid">
-        <div className="chart-cell">
-          <div className="chart-title">Region population</div>
-          <LineChart height={108} series={[{ label: "population", color: "#7a5c1e", pts: tail.map((h) => (h.population ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Region incl. mainland · lags jobs ~1 yr</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Jobs</div>
-          <LineChart height={108} series={[{ label: "jobs", color: "#2f6f7a", pts: tail.map((h) => (h.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Filled positions</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Unemployment</div>
-          <LineChart height={108} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((h) => (h.unemployment ?? 0) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Share of labor force · lagging indicator</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Real wage · index, 2000 = 1.00</div>
-          {/* THE REAL WAGE GETS THIS AXIS TO ITSELF. Drawing the nominal index
-              beside it was the obvious way to show the contrast and it does not
-              work: nominal reaches 4.5x over a campaign against real's 1.35x, so
-              the shared scale flattens the series that matters into a rule along
-              the bottom — which is the very "straight line" complaint this chart
-              exists to answer. The nominal figure is a Row instead, where a
-              number does the job a squashed line cannot: see `CityFigures`
-              directly below this grid. That sentence was written when the Row
-              did not exist anywhere in the game — the line was dropped for a
-              good reason and the number that was meant to replace it was never
-              written — and it is true now. */}
-          <LineChart height={108} series={[{ label: "real wage", color: "#3a7d46", pts: tail.map((h) => real((h.wageIdx ?? w0) / w0, h.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Inflation-adjusted · drives retail and multifamily rents</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Real output · index, 2000 = 1.00</div>
-          <LineChart height={108} series={[{ label: "real output", color: "#3d6f9e", pts: tail.map((h) => real((h.outputIdx ?? w0) / w0, h.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Jobs × productivity, real</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Price level · index, 2000 = 1.00</div>
-          <LineChart height={108} series={[{ label: "price level", color: "#8a5620", pts: tail.map((h) => h.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Cumulative inflation · deflator for real series</div>
-        </div>
-        {/* THE CONSTRUCTION COST INDEX (owner, Oct 2026: "needs to be in the markets page") */}
-        <div className="chart-cell">
-          <div className="chart-title">Construction costs · index {((tail[tail.length - 1]?.costIdx ?? 1) * 100).toFixed(0)}</div>
-          <LineChart height={108} series={[
-            { label: "build costs", color: "#b07f1e", pts: rebase100(tail.map((h) => h.costIdx ?? NaN)) },
-            { label: "price level", color: "#8a5620", pts: rebase100(tail.map((h) => h.cpi ?? NaN)), dashed: true },
-          ]} yFmt={(v) => v.toFixed(0)} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">100 = first month shown. Dashed: price level.</div>
-        </div>
-      </div>
-      <CityFigures />
-      <CentralBankBox />
-      <CityHallBox record={false} />
-    </>
-  );
-}
-
-/**
- * THE CITY'S NUMBERS, WHICH A CHART CANNOT GIVE YOU.
- *
- * These eight rows used to be printed under the land chart on Research. When
- * Land moved onto the Economy page the two population/jobs charts above it came
- * with it — they are the six cells in `CityEconCharts` — and the eight ROWS were
- * deleted with the section rather than moved. Nothing asked for that, and it
- * took real information out of the game: a chart says which way and how fast,
- * and it cannot say how many people are in the town or what the price level has
- * done since the year 2000 — and those are the figures a person quotes.
- *
- * The nominal wage is the sharpest case, because the comment on the real-wage
- * chart above ASSERTS that it is "a Row on the Economy page instead, where a
- * number does the job a squashed line cannot." It was not. It was nowhere in
- * the game at all — the chart dropped the line for a good reason, and the Row
- * that was supposed to catch it never got written. That prose is now true.
- *
- * Levels, not deltas, except where a level says nothing: "jobs added this year"
- * is the one figure on this list that only exists as a change, and it is the
- * first thing anybody underwriting a market looks up.
- */
-export function CityFigures() {
+export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs: number }) {
   const game = useStore((s) => s.game)!;
   const e = game.econ;
   const h = e.history ?? [];
   const n = h.length;
-  // Twelve months back, on the same series the chart above draws — not a
-  // separate estimate of the same growth rate.
-  const jobsYr = n > 12 && h[n - 13].jobs ? (h[n - 1].jobs! / h[n - 13].jobs! - 1) * 100 : 0;
-  // THE WAGE AGAINST ITS OWN YEAR AND AGAINST THE COUNTRY (2026-10-13).
-  // Same series as the chart: the year-on-year change in what pay buys; then
-  // pay against the national pay path — what employers compare when they
-  // decide where to hire (`wageDemand`) — as a LEVEL, because the town opened
-  // at its density premium (`wage0`) over the national reference and the
-  // national path is carried in the town's own units from there; and real pay
-  // against real national pay — what movers compare (`realPremEma`) — as a
-  // change since the opening only, because the engine does not record the
-  // town's opening cost of living against the nation (cpi and natCpi both
-  // open at 1), so a level would be a guess.
-  // Every wage figure below is read against the opening (`wage0`), which is in
-  // the town's own dollars; the rows used to compare against 1.0 and printed
-  // "-74% against the year 2000" on a town whose real pay had grown.
+  const ago = n > 12 ? h[n - 13] : undefined;
   const w0 = e.wage0 ?? 1;
-  const realYr = n > 12 && h[n - 13].wageIdx && h[n - 13].cpi
-    ? (real(h[n - 1].wageIdx, h[n - 1].cpi) / real(h[n - 13].wageIdx, h[n - 13].cpi) - 1) * 100 : 0;
-  const natW = e.natWageIdx ?? e.wageIdx ?? 1;
-  // The opening premium over national pay is wage0 net of the town's price
-  // level (density and dearness — what a dense, dear town pays above the
-  // reference); the national path then carries it forward in this town's units.
-  const payVsNation = (w0 / Math.max(1e-6, e.priceLevel ?? 1) * (e.wageIdx ?? w0) / Math.max(1e-6, natW) - 1) * 100;
-  const realVsNationChg = (real(e.wageIdx, e.cpi) / Math.max(1e-6, real(natW, e.natCpi)) - 1) * 100;
-  // ...and as a LEVEL where the save carries the opening cost of living
-  // against the nation (`col0`, struck at the opening with the CPI's own
-  // weights): cost of living today = col0 x local prices / national prices,
-  // and real pay against the nation = pay against the nation / that.
+  const jobsYr = ago?.jobs ? (e.jobs ?? 0) / ago.jobs - 1 : null;
+  const popYr = ago?.population ? (e.population ?? 0) / ago.population - 1 : null;
+  const realYr = ago?.wageIdx && ago.cpi ? real(e.wageIdx, e.cpi) / real(ago.wageIdx, ago.cpi) - 1 : null;
   const col = e.col0 !== undefined ? e.col0 * (e.cpi ?? 1) / Math.max(1e-6, e.natCpi ?? e.cpi ?? 1) : undefined;
-  const realVsNation = col !== undefined ? ((1 + payVsNation / 100) / col - 1) * 100 : undefined;
-  // pay in dollars, off the register: once a month, not every render
-  const dollars = useMemo(() => payInDollars(game), [game.month, game.households]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dollars = derive(game, "town-pay", () => payInDollars(game));
+  const gh = e.gov?.hist ?? [];
+  const r1 = gh[gh.length - 1]?.roll, r0 = gh[gh.length - 2]?.roll;
+  const rollYr = r1 && r0 ? r1 / r0 - 1 : null;
+  const unemp = e.unemployment ?? 0;
+  const x: [string, string] = tail.length ? [monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)] : ["", ""];
+  const at = (i: number) => monthLabel(tail[i]?.q ?? 0);
+  const kFmt = (v: number) => `${v.toFixed(0)}k`;
+  const idxFmt = (v: number) => v.toFixed(2);
   return (
     <>
-      <div className="stat-cols">
-      <div className="stat-col">
-      <div className="page-section" style={{ marginTop: 14 }}>City today</div>
-      <div className="grid">
-        <Row k="Region population" v={(e.population ?? 0).toLocaleString()} strong
-          title="Island and mainland" />
-        {(() => { const isl = islandResidents(e); return (<>
-          <Row k="Island residents" v={`${isl.residents.toLocaleString()} (${((isl.residents / Math.max(1, e.population ?? 1)) * 100).toFixed(0)}%)`}
-            title={`~${isl.homes.toLocaleString()} occupied homes × ${PEOPLE_PER_HOME}`} />
-          <Row k="Commuters" v={isl.commuters.toLocaleString()} title="Island jobs held by mainland residents" />
-        </>); })()}
-        <Row k="Jobs" v={(e.jobs ?? 0).toLocaleString()} />
-        <Row k="Job growth, 12 mo" v={`${jobsYr >= 0 ? "+" : ""}${jobsYr.toFixed(1)}%`} bad={jobsYr < 0} strong />
-        {/* The 8.5% flag is the one these rows carried before they were
-            deleted, kept rather than re-picked: `initEcon` opens the city at
-            5.2% and `tickEcon` falls back to 5.5% wherever the field is
-            missing, so eight and a half is about three points of slack above
-            where this town sits when nothing is wrong. */}
-        <Row k="Unemployment" v={`${((e.unemployment ?? 0) * 100).toFixed(1)}%`} bad={(e.unemployment ?? 0) > 0.085} />
-        {dollars && dollars.avgSalary > 0 && (<>
-          <Row k="Average pay, full-time job" v={`$${Math.round(dollars.avgSalary).toLocaleString()}/yr`} strong
-            title={`Cash pay of every worker in the region, a full year's job, in today's dollars · ${Math.round(dollars.earners).toLocaleString()} in work · US 2000: about $45,000 for full-time, year-round workers`} />
-          <Row k="Median household income" v={`$${Math.round(dollars.medianHhIncome).toLocaleString()}/yr`}
-            title="Wages, pensions and unemployment pay, the household in the middle: one-earner, two-earner and retired households alike · US 2000: $42,148 (Census)" />
-          <Row k="Mean household income" v={`$${Math.round(dollars.meanHhIncome).toLocaleString()}/yr`}
-            title="All households' income over the number of households · US 2000: about $57,000 (Census), about 1.35x the median" />
-        </>)}
-        <Row k="Real wage" v={`${((real((e.wageIdx ?? w0) / w0, e.cpi) - 1) * 100).toFixed(0)}% vs 2000`} />
-        {/* THE ROW THE CHART ABOVE PROMISED. Its own note records why the line
-            was dropped — nominal measured at 4.5x over a campaign against
-            real's 1.35x, so a shared axis flattens the series that matters —
-            and that is exactly why the figure has to be said SOMEWHERE, or the
-            player has no way to see the gap between what they are paid and
-            what it buys. */}
-        <Row k="Nominal wage" v={`${(((e.wageIdx ?? w0) / w0 - 1) * 100).toFixed(0)}% vs 2000`} />
-        <Row k="Real wage, 12 mo" v={pctSigned(realYr / 100, 1)} bad={realYr < 0}
-          title="Year-on-year, inflation-adjusted" />
-        <Row k="Pay vs national" v={`${payVsNation >= 0 ? "+" : ""}${payVsNation.toFixed(0)}%`}
-          title="Local pay vs national average · higher pay reduces hiring" />
-        {col !== undefined && (
-          <Row k="Cost of living vs national" v={`${col >= 1 ? "+" : ""}${((col - 1) * 100).toFixed(0)}%`}
-            title="Local CPI basket vs national" />
-        )}
-        {realVsNation !== undefined ? (
-          <Row k="Real pay vs national" v={`${realVsNation >= 0 ? "+" : ""}${realVsNation.toFixed(0)}% (${realVsNationChg >= 0 ? "+" : ""}${realVsNationChg.toFixed(0)} pts since 2000)`}
-            bad={realVsNation < 0}
-            title="Pay after cost of living vs national · drives migration" />
-        ) : (
-          <Row k="Real pay vs national" v={`${realVsNationChg >= 0 ? "+" : ""}${realVsNationChg.toFixed(0)}% since 2000`}
-            title="Change since 2000 only (older save)" />
-        )}
-        <Row k="Real output" v={`${((real((e.outputIdx ?? w0) / w0, e.cpi) - 1) * 100).toFixed(0)}% vs 2000`} />
-        <Row k="Price level" v={`+${(((e.cpi ?? 1) - 1) * 100).toFixed(0)}% since 2000`} />
+      <div className="mq-figs mn-figs">
+        <TownFig k="Jobs" v={(e.jobs ?? 0).toLocaleString()} sub={jobsYr !== null ? `${pctSigned(jobsYr, 1)} Y/Y` : undefined} bad={jobsYr !== null && jobsYr < 0} />
+        <TownFig k="Unemployment" v={`${(unemp * 100).toFixed(1)}%`} bad={unemp > 0.085} title="Share of the labor force · a lagging indicator" />
+        <TownFig k="Region population" v={(e.population ?? 0).toLocaleString()} sub={popYr !== null ? `${pctSigned(popYr, 1)} Y/Y` : undefined} title="Island and mainland · lags jobs about a year" />
+        <TownFig k="Average pay" v={dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : "—"}
+          sub={<>$/yr{realYr !== null ? ` · ${pctSigned(realYr, 1)} real Y/Y` : ""} <WhyButton id={wageWhy(game)} /></>} bad={realYr !== null && realYr < 0}
+          title="Cash pay of every worker in the region, a full year's job, today's dollars · US 2000: about $45,000 full-time, year-round" />
+        <TownFig k="Cost of living" v={col !== undefined ? `${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%` : "—"} sub="vs. national" title="The town's CPI basket against the nation's" />
+        {e.gov && <TownFig k="Property tax rate" v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`}
+          sub={<>{rollYr !== null ? `assessment roll ${pctSigned(rollYr, 1)} Y/Y` : "of assessed value"} <WhyButton id={taxWhy(game)} /></>} />}
       </div>
+
+      {tail.length >= 2 && (
+        <div className="chart-grid">
+          <div className="chart-cell">
+            <div className="chart-title">Jobs · {spanYrs} yr{spanYrs === 1 ? "" : "s"}</div>
+            <LineChart height={120} series={[{ label: "jobs", color: "#2f6f7a", pts: tail.map((p) => (p.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
+            <div className="chart-note">Filled positions</div>
+          </div>
+          <div className="chart-cell">
+            <div className="chart-title">Unemployment</div>
+            <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={x} xAt={at} />
+            <div className="chart-note">Share of the labor force</div>
+          </div>
+        </div>
+      )}
+      <div className="hint" style={{ marginTop: 8 }}>
+        <a className="lnk" onClick={() => useStore.getState().setPage("industries")}>Jobs by industry →</a>
       </div>
-      <MainlandFigures />
-      </div>
+
+      {tail.length >= 2 && (
+        <details className="mq-fold">
+          <summary>Real wage, real output, price level, population</summary>
+          <div className="chart-grid">
+            <div className="chart-cell">
+              <div className="chart-title">Real wage · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "real wage", color: "#3a7d46", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">Inflation-adjusted · drives retail and apartment rents</div>
+            </div>
+            <div className="chart-cell">
+              <div className="chart-title">Real output · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "real output", color: "#3d6f9e", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">Jobs × productivity, real</div>
+            </div>
+            <div className="chart-cell">
+              <div className="chart-title">Price level · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "price level", color: "#8a5620", pts: tail.map((p) => p.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">CPI · {pctSigned((e.cpi ?? 1) - 1, 0)} since 2000</div>
+            </div>
+            <div className="chart-cell">
+              <div className="chart-title">Region population</div>
+              <LineChart height={108} series={[{ label: "population", color: "#7a5c1e", pts: tail.map((p) => (p.population ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">Island and mainland</div>
+            </div>
+          </div>
+        </details>
+      )}
     </>
   );
+}
+
+function TownFig({ k, v, sub, title, bad }: { k: string; v: string; sub?: React.ReactNode; title?: string; bad?: boolean }) {
+  return (
+    <div className="mq-fig" title={title}>
+      <span className="mt-k">{k}</span>
+      <span className={"mq-v" + (bad ? " mn-watch" : "")}>{v}</span>
+      {sub !== undefined && <span className="mq-sub">{sub}</span>}
+    </div>
+  );
+}
+
+/** The mainland's rental market and where the region's households live: apartment demand, on the Apartments tab. */
+export function MainlandHousing() {
+  return <div className="stat-cols"><MainlandFigures /></div>;
 }
 
 /**
@@ -469,7 +359,7 @@ export function EconomyPage() {
   const focus: BuiltClass = isClass ? (sel as BuiltClass) : "office";
   const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
-    const subs = submarkets(game, parcels, bbls);
+  const subs = derive(game, "mq-blocks", () => submarkets(game, parcels, bbls, "block"), [parcels, bbls]);
   // The map's fly-to action, under a name that does not collide with the
   // class this page is focused on.
   const flyTo = useStore((s) => s.focus);
@@ -594,17 +484,7 @@ export function EconomyPage() {
       </>}
       {sel === "town" && <>
         {spanSwitch("Range")}
-        {/* WHAT MOVED THE CITY'S PRICES, each with its chain (whyReads.ts). */}
-        <div className="grid" style={{ marginTop: 6 }}>
-          <Row k="Base rate" v={`${e.indexRate.toFixed(2)}%`} why={<WhyButton id={rateWhy(game)} />} />
-          <Row k="Pay in town" v={`index ${(e.wageIdx ?? 1).toFixed(2)} · ${((e.unemployment ?? 0) * 100).toFixed(1)}% jobless`} why={<WhyButton id={wageWhy(game)} />} />
-          <Row k="Construction cost" v={`index ${(e.costIdx ?? 1).toFixed(2)}`} why={<WhyButton id={costWhy(game)} />} />
-          {e.gov && <Row k="City taxes" v={`property ${(e.gov.policy.propRate * 100).toFixed(2)}% · payroll ${(e.gov.policy.wageRate * 100).toFixed(2)}%`} why={<WhyButton id={taxWhy(game)} />} />}
-        </div>
-        <CityEconCharts tail={tail} spanYrs={spanYrs} />
-        <div className="hint" style={{ marginTop: 8 }}>
-          <a className="lnk" onClick={() => useStore.getState().setPage("industries")}>Industries →</a>
-        </div>
+        <TownView tail={tail} spanYrs={spanYrs} />
         <details className="mq-fold">
           <summary>Employers</summary>
           <Employers />
@@ -615,7 +495,9 @@ export function EconomyPage() {
           <TownWorks />
         </details>
         <details className="mq-fold">
-          <summary>City Hall record and model</summary>
+          <summary>Central bank and City Hall</summary>
+          <CentralBankBox />
+          <CityHallBox record={false} />
           <CityHallRecord />
           <div className="page-section">Model</div>
           <div className="hint">
@@ -625,22 +507,23 @@ export function EconomyPage() {
       </>}
       {isClass && spanSwitch("Range")}
 
-      {sel === "land" && (
-        <div className="grid" style={{ marginTop: 6 }}>
-          <Row k="Land index" v={(e.landIdx * 100).toFixed(0)} why={<WhyButton id={landWhy(game)} />} />
-        </div>
-      )}
-      {sel === "land" && <LandValueChart />}
+      {sel === "land" && <MarketsLand />}
       {isClass && <>
       <MarketTab k={focus} all={span === "all"}
         openIndustries={() => useStore.getState().setPage("industries")}
         openPortfolio={() => useStore.getState().setPage("portfolio")}
         openBanks={() => setSel("money")} />
+      {focus === "multifamily" && (
+        <details className="mq-fold">
+          <summary>Mainland rental housing and households</summary>
+          <MainlandHousing />
+        </details>
+      )}
       {/* The lists behind the figures: who is building what, the permits
           filed, the developers, the submarkets and the tenants. Folded so the
           page itself stays two screens (MARKETS_PLAN M4). */}
       <details className="mq-fold">
-        <summary>Construction pipeline, permits, developers, submarkets, largest tenants</summary>
+        <summary>Construction pipeline, permits, developers, districts, largest tenants</summary>
       <div className="chart-grid chart-masonry" ref={masonry}>
         <div className="chart-cell">
           {/* THE CRANES BEHIND THE BARS. "400k sf is coming" is a different
@@ -771,41 +654,9 @@ export function EconomyPage() {
         </div>
       </div>
 
-      {/* ---- submarkets ---- */}
-      <div className="page-section">Submarkets · {SECTOR_LABEL[focus]}</div>
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th>Neighbourhood</th><th className="num">Inventory</th><th className="num">Vacancy</th>
-            <th className="num">vs city</th><th className="num">Avg rent</th><th className="num">Demand</th>
-            <th className="num">Vacant lots</th><th>Read</th>
-          </tr>
-        </thead>
-        <tbody>
-          {subs.map((m) => {
-            const leg = m.legs[focus];
-            if (leg.sf < 20000) return null;
-            const v = legVacancy(leg);
-            const d = v - availability(e, focus);
-            return (
-              <tr key={m.district} style={{ cursor: "default" }}>
-                <td>{m.name}</td>
-                <td className="num">{(leg.sf / 1e6).toFixed(2)}M sf</td>
-                <td className={"num" + (d > 0.03 ? " neg" : "")}>{(v * 100).toFixed(1)}%</td>
-                <td className="num dim">{d >= 0 ? "+" : ""}{(d * 100).toFixed(1)} pts</td>
-                <td className="num">${legRent(leg).toFixed(2)}</td>
-                <td className="num">{legDemand(leg).toFixed(0)}</td>
-                <td className="num">{m.vacantLots}</td>
-                <td className="dim">
-                  {d < -0.02 ? "tighter than town"
-                    : d > 0.04 ? "softer than town"
-                    : "with the town"}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {/* ---- districts (MARKETS_PLAN M7): the map replaces the submarket table ---- */}
+      <div className="page-section">Districts · {SECTOR_LABEL[focus]}</div>
+      <DistrictMap k={focus} parcels={parcels} subs={subs} />
       {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} n={5} />}
       </details>
       </>}
@@ -910,8 +761,3 @@ function TownWorks() {
  * this table cannot disagree with a deal card.
  */
 
-/** A series at 100 on its first finite point, so two indices read against each other. */
-function rebase100(v: number[]): number[] {
-  const b0 = v.find((x) => Number.isFinite(x) && x > 0) ?? 1;
-  return v.map((x) => (x / b0) * 100);
-}

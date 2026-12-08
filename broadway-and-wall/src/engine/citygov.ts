@@ -319,7 +319,7 @@ export interface CityGov {
   rentBurden0: number;
   /** The city's own record: elections, crises, the board — kept past the news wire's 120 lines. */
   log: { m: number; kind: "election" | "crisis" | "board" | "policy"; text: string }[];
-  hist: { yr: number; rev: number; spend: number; deficit: number; debt: number; spread: number; propRate: number; wageRate: number; service: number; platform: Platform; control: boolean }[];
+  hist: { yr: number; rev: number; spend: number; deficit: number; debt: number; spread: number; propRate: number; wageRate: number; service: number; platform: Platform; control: boolean; /** the assessment roll's total, $, the year it was levied on (value.ts annualAppraisals) */ roll?: number }[];
 }
 
 const zeroLines = (): BudgetLines => ({
@@ -732,6 +732,14 @@ function publish(e: Econ, g: CityGov) {
   e.taxMult = g.policy.propRate / TAX_RATE;
 }
 
+/** The assessment roll's total: the value the year's property tax was levied on. */
+function rollTotal(e: Econ): number | undefined {
+  if (!e.assessRoll) return undefined;
+  let t = 0;
+  for (const v of Object.values(e.assessRoll)) t += v;
+  return Math.round(t);
+}
+
 // ---------------------------------------------------------------- the budget
 function fiscalYear(s: GameState, g: CityGov) {
   const e = s.econ, m = s.month, P = g.policy;
@@ -740,7 +748,7 @@ function fiscalYear(s: GameState, g: CityGov) {
     g.lastFy = { ...JSON.parse(JSON.stringify(g.fy)), yr };
     const rev = revTotal(g.fy), op = opSpend(g.fy);
     g.hist.push({ yr, rev, spend: op + g.fy.spend.capital, deficit: rev - op - (g.fy.principal - g.fy.notesRepaid),
-      debt: cityDebt(g), spread: +g.spread.toFixed(2), propRate: P.propRate, wageRate: P.wageRate, service: +P.service.toFixed(3), platform: g.mayor.platform, control: !!g.control });
+      debt: cityDebt(g), spread: +g.spread.toFixed(2), propRate: P.propRate, wageRate: P.wageRate, service: +P.service.toFixed(3), platform: g.mayor.platform, control: !!g.control, roll: rollTotal(e) });
     if (g.hist.length > 150) g.hist.shift();
   }
   g.fy = zeroLines();

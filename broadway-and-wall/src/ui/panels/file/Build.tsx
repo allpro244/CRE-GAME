@@ -244,8 +244,8 @@ function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studi
         <div key={u} className="pf-yours-use">
           <div className="pf-yours-row">
             <span>{uses.length > 1 ? devUseLabel(u) : "Rent"}</span>
-            <NumIn label={`Rent, ${devUseLabel(u)}`} unit="$/sf a year" v={g.rent?.[u]} onSet={(v) => put({ rent: { ...(g.rent ?? {}), [u]: v } })} />
-            <NumIn label={`Vacancy, ${devUseLabel(u)}`} unit="% vacant" v={g.vac?.[u]} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v } })} />
+            <NumIn label={`Rent, ${devUseLabel(u)}`} unit="$/sf a year" ok={(x) => x > 0} v={g.rent?.[u]} onSet={(v) => put({ rent: { ...(g.rent ?? {}), [u]: v } })} />
+            <NumIn label={`Vacancy, ${devUseLabel(u)}`} unit="% vacant" ok={(x) => x <= 100} v={g.vac?.[u]} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v } })} />
           </div>
           <Comps game={game} parcels={parcels} bbl={bbl} use={u} />
         </div>
@@ -253,7 +253,7 @@ function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studi
       <div className="pf-yours-row">
         <span>To let</span>
         <NumIn label="Months to let" unit="months to 95% let" v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
-        <NumIn label="Exit cap" unit="% exit cap" v={g.cap} onSet={(v) => put({ cap: v })} />
+        <NumIn label="Exit cap" unit="% exit cap" ok={(x) => x > 0 && x < 100} v={g.cap} onSet={(v) => put({ cap: v })} />
       </div>
       {y ? (
         <div className="pf-yours-out">
@@ -262,19 +262,19 @@ function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studi
           <div><span>Worth when let</span><b>{usd(y.value)}</b></div>
           <div><span>Profit</span><b className={y.profit < 0 ? "pf-bad" : ""}>{signed(y.profit)}</b></div>
         </div>
-      ) : <div className="pf-fx-note">Fill in {missing.length > 3 ? "your market study" : missing.join(", ")} to see your returns.</div>}
+      ) : <div className="pf-fx-note">Fill in {missing.length > 3 ? "your market study" : missing.map((m) => uses.length > 1 ? m.replace(/\((\w+)\)/, (_, u: string) => `(${devUseLabel(u).toLowerCase()})`) : m.replace(/ \(\w+\)/, "")).join(", ")} to see your returns.</div>}
       <Cheque d={d} />
     </div>
   );
 }
 
 /** A figure you type: kept as you type, taken when you leave the box or press Enter. */
-function NumIn({ label, unit, v, onSet }: { label: string; unit: string; v: number | undefined; onSet: (v: number | undefined) => void }) {
+function NumIn({ label, unit, v, onSet, ok }: { label: string; unit: string; v: number | undefined; onSet: (v: number | undefined) => void; ok?: (x: number) => boolean }) {
   const [txt, setTxt] = useState(v === undefined ? "" : String(v));
   useEffect(() => { setTxt(v === undefined ? "" : String(v)); }, [v]);
   const take = () => {
     const x = txt.trim() === "" ? undefined : Number(txt.replace(/[$,%\s]/g, ""));
-    if (x === undefined || (Number.isFinite(x) && x >= 0)) { if (x !== v) onSet(x); } else setTxt(v === undefined ? "" : String(v));
+    if (x === undefined || (Number.isFinite(x) && x >= 0 && (!ok || ok(x)))) { if (x !== v) onSet(x); } else setTxt(v === undefined ? "" : String(v));
   };
   return (
     <label className="pf-num">
@@ -297,7 +297,7 @@ function Comps({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTa
           <tbody>{rows.map((c, i) => (
             <tr key={c.bbl + c.signedM + i}>
               <td>{c.address}</td>
-              <td className="mono">${c.rentPsf.toFixed(2)}{c.freeM > 0 ? <em> +{c.freeM} mo free</em> : null}</td>
+              <td className="mono">${c.rentPsf.toFixed(2)}{c.freeM > 0 ? <em>+{c.freeM} mo free</em> : null}</td>
               <td className="mono">{sf(Math.round(c.sf))}</td>
               <td>{monthLabel(c.signedM)}</td>
               <td>{c.grade} · {c.quality}</td>

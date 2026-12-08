@@ -17,7 +17,12 @@ const FLOOR_M = 3.55;   // the storey the map draws player stock at (MapView)
 
 interface View { az: number; el: number; dist: number; spin: boolean }
 
-export default function SchemeViewer({ height = 300 }: { height?: number }) {
+export default function SchemeViewer({ height = 300, hold = false }: {
+  /** pixels, or "100%" to fill the box it is put in */
+  height?: number | string;
+  /** stand still (no turntable) while something else has the hand: a drag in the drawing beside it */
+  hold?: boolean;
+}) {
   const p = useStore((s) => s.designPreview);
   const month = useStore((s) => s.game?.month ?? 0);
   const tier = useStore((s) => s.designTier);
@@ -31,6 +36,8 @@ export default function SchemeViewer({ height = 300 }: { height?: number }) {
   const [status, setStatus] = useState<"ok" | "nomap" | "nolot" | "nogl">("ok");
   const [spin, setSpin] = useState(true);
   const [built, setBuilt] = useState<{ h: number } | null>(null);
+  const held = useRef(hold);
+  held.current = hold;
 
   // the renderer, once
   useEffect(() => {
@@ -77,7 +84,7 @@ export default function SchemeViewer({ height = 300 }: { height?: number }) {
     const frame = (t: number) => {
       r.raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, (t - last) / 1000); last = t;
-      if (r.view.spin) { r.view.az += dt * 0.25; r.dirty = true; }
+      if (r.view.spin && !held.current) { r.view.az += dt * 0.25; r.dirty = true; }
       if (!r.dirty) return;
       r.dirty = false;
       const w = el.clientWidth, h = el.clientHeight;
@@ -199,10 +206,15 @@ export default function SchemeViewer({ height = 300 }: { height?: number }) {
     if (v.spin !== undefined) setSpin(v.spin);
   };
   const H = built?.h ?? 0;
+  const fill = typeof height === "string";
   const year = p?.year ?? START_YEAR + Math.floor(month / 12);
   return (
-    <div className="scheme-viewer" style={{ position: "relative", marginBottom: 8 }}>
-      <div ref={box} className="scheme-viewer-canvas" style={{ width: "100%", height, borderRadius: 8, background: "#c9d6e2" }} />
+    <div className="scheme-viewer" style={{ position: "relative", marginBottom: fill ? 0 : 8, height: fill ? height : undefined }}>
+      <div ref={box} className="scheme-viewer-canvas" style={{ width: "100%", height: fill ? "100%" : height, borderRadius: 8, background: "#c9d6e2" }} />
+      {/* the first model of a studio takes a moment to stand up: say so, on the sky it will stand in */}
+      {status === "ok" && p && !built && (
+        <div className="hint" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#1e2a33", pointerEvents: "none" }}>Raising the building…</div>
+      )}
       {status !== "ok" && (
         <div className="hint" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 16 }}>
           {status === "nomap" ? "The 3D model needs the city map to be showing." : status === "nolot" ? "No lot outline to stand the model on." : "3D is not available in this browser."}

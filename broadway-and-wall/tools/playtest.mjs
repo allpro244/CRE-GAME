@@ -753,6 +753,23 @@ await flow("studio", async () => {
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[k] });
     await sleep(600); return true;
   };
+  // THE 3D MODEL STANDS BESIDE THE SECTION (row 2.4): no toggle, and it is the kept
+  // scheme, so it holds while the roof is dragged and follows when the hand lets go
+  {
+    const pair = await js(`const a = document.querySelector(".pf-studio-svg")?.getBoundingClientRect(), b = document.querySelector(".pf-studio-model canvas")?.getBoundingClientRect();
+      return { both: !!a && !!b && a.width > 0 && b.width > 0, beside: !!a && !!b && b.left >= a.right - 1, toggle: [...document.querySelectorAll(".pf-stage [role=tab]")].some((t) => /3D model/.test(t.textContent)), wide: innerWidth };`);
+    check(pair.both && !pair.toggle, "the section and the 3D model are both on the stage, with no toggle", JSON.stringify(pair));
+    if (pair.wide >= 1280) check(pair.beside, "side by side on a wide window", JSON.stringify(pair));
+    const modelF = () => js(`return window.__store.getState().designPreview?.floors ?? null;`);
+    const before = await modelF(), h = await handle(), dy = (await floorsNow()) > 3 ? 40 : -40;
+    await mouse("mousePressed", h.x, h.y);
+    for (let i = 1; i <= 4; i++) { await mouse("mouseMoved", h.x, h.y + (dy * i) / 4); await sleep(120); }
+    const mid = await modelF(), drawn = (await stage())?.floors ?? 0;
+    await mouse("mouseReleased", h.x, h.y + dy); await sleep(800);
+    const after = await modelF(), kept = await floorsNow();
+    check(before !== null && mid === before && drawn !== before, "the model holds the kept scheme while the roof is dragged", `model ${before} → ${mid} floors, drawing at ${drawn}`);
+    check(after === kept && kept === drawn, "and follows when the hand lets go", `model ${after}, kept ${kept}`);
+  }
   if (await floorsNow() >= 4 && check(await js(`return !!document.querySelector(".pf-shape-chip");`), "the Shape row is under the drawing")) {
     await chip("Add a step"); await chip("Add a step");
     // (read at once: a receipt stands four seconds)
@@ -805,6 +822,8 @@ await flow("studio", async () => {
     }
     await screen("studio-stepped", ".pf");
   }
+  // (steps give up floor area, and the bank sizes its loan on the building it is shown: the cheque can go up)
+  for (let i = 0; i < 10 && await shortNow(); i++) await dragRoof0(45, 3, "down again, stepped");
 
   // YOUR MARKET STUDY: the street's rents, then your months and your cap
   const typeIn = (label, v) => js(`const i = document.querySelector('input[aria-label="${label}"]'); if (!i) return false; i.scrollIntoView({ block: "center" }); i.focus();

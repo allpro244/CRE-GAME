@@ -188,7 +188,9 @@ export const FAMILY_SPECS: FamilySpec[] = [
       mullions: [1, 1], reveal: 4.4 },
     // 1970s-80s bronze-tinted curtain wall with dark mullions
     { key: "bronze", bayW: 1.5, floorH: 3.8, masonry: false, glass: true,
-      win: { x0: 0.06, x1: 0.94, y0: 0.18, y1: 0.98 }, wall: tintedGlassWall("#3e3229"),
+      // the band is deep, a third of the storey: the unitised 1970s wall read
+      // as stripes, not the grid of the plain curtain wall (owner 2026-12-08)
+      win: { x0: 0.06, x1: 0.94, y0: 0.34, y1: 0.96 }, wall: tintedGlassWall("#3e3229"),
       glassCol: "#8a6c52", frameCol: "#4a3828", wallRough: 0.35, glassRough: 0.05, glassMetal: 0.85,
       reveal: 1.4 },
     // 1990s-2000s blue-green reflective glass, light silver frames
@@ -220,7 +222,8 @@ export const FAMILY_SPECS: FamilySpec[] = [
       win: { x0: 0.04, x1: 0.96, y0: 0.14, y1: 0.99 }, wall: tintedGlassWall("#1d3a33"),
       glassCol: "#5f9e8c", frameCol: "#8aa69c", wallRough: 0.3, glassRough: 0.05, glassMetal: 0.9, reveal: 1.0 },
     { key: "silverglass", bayW: 1.5, floorH: 4.0, masonry: false, glass: true,
-      win: { x0: 0.03, x1: 0.97, y0: 0.12, y1: 0.99 }, wall: tintedGlassWall("#5a6168"),
+      // storey-high mirror: no spandrel band at all, only the joints
+      win: { x0: 0.01, x1: 0.99, y0: 0.01, y1: 0.995 }, wall: tintedGlassWall("#5a6168"),
       glassCol: "#c3ccd3", frameCol: "#d4d8dc", wallRough: 0.3, glassRough: 0.04, glassMetal: 0.95, reveal: 0.9 },
     { key: "fins", bayW: 1.25, floorH: 4.0, masonry: false, glass: true,
       win: { x0: 0.14, x1: 0.86, y0: 0.06, y1: 0.99 }, wall: panelWall("#cdd1d4"),

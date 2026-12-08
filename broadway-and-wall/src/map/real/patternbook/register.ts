@@ -10,8 +10,9 @@ import { BOOK_STREET } from "./street";
 import { BOOK_ORNAMENT } from "./ornament";
 import { BOOK_WORKS } from "./works";
 import { BOOK_GLASS } from "./glass";
+import { BOOK_MODERN } from "./modern";
 
-export const BOOK: BookEntry[] = [...BOOK_STREET, ...BOOK_ORNAMENT, ...BOOK_WORKS, ...BOOK_GLASS];
+export const BOOK: BookEntry[] = [...BOOK_STREET, ...BOOK_ORNAMENT, ...BOOK_WORKS, ...BOOK_GLASS, ...BOOK_MODERN];
 
 /** What the Build desk lists for each book entry (RealCity appends these to FACADE_STYLES). */
 export const BOOK_PICKER: { key: string; group: FacadeGroup; name: string; era: string; maxFloors: number; variants: string[] }[] = [];

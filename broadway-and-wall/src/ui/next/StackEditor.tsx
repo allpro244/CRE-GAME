@@ -1,18 +1,23 @@
 /**
  * YOUR OWN STEPS (owner, 2026-12-08: "a system in the build desk that shows the
  * shape of the building and you can edit ... the floors it steps back, how much
- * they step back ... a new dimension of control when designing a building").
+ * they step back ... a new dimension of control when designing a building";
+ * then "make sure this works with the applicable signature buildings and all
+ * normal applicable building shapes as well").
  *
- * The building drawn in elevation, to scale, on its own lot: a stack of tiers
- * from the ground up, each so many floors and stepped back so many feet on
- * every side from the one below (BuildingDesign.stack, citygen/forms.mjs
- * stackTiers). Drag a tier's top edge to move the step up or down, drag its
- * side to step it back further or bring it out; or pick a tier and set it
- * exactly. The 3D model and the pro forma read the same tiers: the floor
- * area a step gives up and the facade it adds are priced, not decorative.
+ * The building drawn in elevation, to scale, floor by floor as the map will
+ * draw it: the plain block, a form (a tower on a base, a court, twin towers…)
+ * or a landmark, with the player's steps on it. A stack is tiers from the
+ * ground up, each so many floors and stepped back so many feet on every side
+ * from the one below (BuildingDesign.stack; citygen/forms.mjs applyStack,
+ * RealCity.signatureTower). Drag a step line to move the step a floor at a
+ * time, drag a tier's side to step it back further or bring it out, or pick a
+ * tier and set it exactly. The 3D model and the pro forma read the same
+ * geometry: the floor area a step gives up and the facade it adds are priced.
  *
- * A step that would leave a floor smaller than a core and a lettable ring
- * (STACK_MIN_SF) is never written: the drag stops at the last good setback.
+ * A step that leaves a floor smaller than a core and a lettable ring
+ * (STACK_MIN_SF), or that a landmark cannot take, is never written: a drag
+ * stops at the deepest setback that stands.
  */
 import { useMemo, useRef, useState } from "react";
 import { CUSTOM_FORM, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
@@ -20,81 +25,101 @@ import type { BuildingDesign } from "@/engine/types";
 import { Chip } from "./LookPicker";
 
 export type StackMeasure = {
+  /** the footprint across its long way and its short (ft), its plate (sf), the building's height (ft) */
   wFt: number; dFt: number; sf: number; hFt: number;
-  tiers: { floors: number; sf: number; ok: boolean; wFt: number; dFt: number }[];
+  /** floor by floor: width and depth (ft), plate (sf), and where it starts from the footprint's centre line (ft) */
+  floors: { wFt: number; dFt: number; sf: number; lo: number }[];
+  /** the first tier whose step leaves no floor, -1 for none (a landmark: 0 when it does not stand) */
+  bad: number;
   metrics: { retained: number; skin: number } | null;
 };
+/** Where the building is: the lot, its size, and what it is (a form, a landmark) */
+export type StackSite = { bbl: string; floors: number; cov: number; year: number; cls: string };
 
-/** The stack on this lot as the 3D city solves it (RealCity.stackOn); null with no map. */
-export function measureStack(bbl: string, floors: number, cov: number, stack: StackTier[]): StackMeasure | null {
+/** The building with this stack on this lot as the 3D city solves it (RealCity.stackOn); null with no map or no fit. */
+export function measureStack(site: StackSite, design: BuildingDesign, stack: StackTier[]): StackMeasure | null {
   try {
-    return (window as unknown as { __three?: { stackOn?: (b: string, f: number, c: number, s: StackTier[]) => StackMeasure | null } }).__three?.stackOn?.(bbl, floors, cov, stack) ?? null;
+    const three = (window as unknown as { __three?: { stackOn?: (b: string, f: number, c: number, s: StackTier[], o: object) => StackMeasure | null } }).__three;
+    return three?.stackOn?.(site.bbl, site.floors, site.cov, stack, {
+      form: design.form && design.form !== CUSTOM_FORM ? design.form : undefined,
+      signature: design.signature, year: site.year, cls: site.cls,
+    }) ?? null;
   } catch { return null; }
 }
 
-/** The deepest whole-foot setback tier i can take with the tiers below as they are (binary search on the lot). */
-function deepest(bbl: string, floors: number, cov: number, stack: StackTier[], i: number, hi = 400): number {
-  let lo = 0;
-  const ok = (ft: number) => {
-    const s = stack.slice(0, i + 1).map((t, j) => (j === i ? { ...t, insetFt: ft } : t));
-    const m = measureStack(bbl, floors, cov, s);
-    return !!m && m.tiers.every((t) => t.ok);
-  };
+const stands = (m: StackMeasure | null, i = Infinity) => !!m && (m.bad === -1 || m.bad > i);
+
+/** The deepest whole-foot setback tier i takes with the rest of the stack as it is (binary search on the lot). */
+function deepest(site: StackSite, design: BuildingDesign, stack: StackTier[], i: number, hi = 300): number {
+  if (i <= 0) return 0;
+  const ok = (ft: number) => stands(measureStack(site, design, stack.map((t, j) => (j === i ? { ...t, insetFt: ft } : t))), i);
   if (!ok(0)) return 0;
   if (ok(hi)) return hi;
+  let lo = 0;
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ok(mid)) lo = mid; else hi = mid; }
   return lo;
 }
 
 /**
- * A stack held to `floors` and to this lot: the floor count fitted (fitStack)
- * and every setback brought out, from the bottom up, until each tier keeps a
- * floor. Returns the stack with its measure.
+ * A stack held to the floors and to this building: the floor count fitted
+ * (fitStack) and every setback brought out, from the bottom up, until the
+ * whole stands. Null where even no setback stands (a landmark the lot will
+ * not hold at all).
  */
-export function settleStack(bbl: string, floors: number, cov: number, stack: StackTier[]): { stack: StackTier[]; m: StackMeasure | null } {
-  let s = fitStack(stack, floors);
-  let m = measureStack(bbl, floors, cov, s);
-  if (m && !m.metrics) {
-    for (let i = 1; i < s.length; i++) {
-      if (!m || m.tiers[i]?.ok) continue;
-      const ft = deepest(bbl, floors, cov, s, i, s[i].insetFt);
-      s = s.map((t, j) => (j === i ? { ...t, insetFt: ft } : t));
-      m = measureStack(bbl, floors, cov, s);
-      if (m?.metrics) break;
-    }
+export function settleStack(site: StackSite, design: BuildingDesign, stack: StackTier[]): { stack: StackTier[]; m: StackMeasure } | null {
+  let s = fitStack(stack, site.floors);
+  let m = measureStack(site, design, s);
+  for (let i = 1; i < s.length && !stands(m); i++) {
+    if (m && m.bad > i) continue;
+    s = s.map((t, j) => (j === i ? { ...t, insetFt: deepest(site, design, s, i, t.insetFt) } : t));
+    m = measureStack(site, design, s);
   }
-  return { stack: s, m };
+  return m && stands(m) ? { stack: s, m } : null;
 }
 
 const same = (a: StackTier[] | undefined, b: StackTier[]) => !!a && a.length === b.length && a.every((t, i) => t.floors === b[i].floors && t.insetFt === b[i].insetFt);
 
-/** The design with this stack as its form, measured. */
+/**
+ * The design with this stack, measured. On the plain block the stack is the
+ * form ("custom"); on a form or a landmark it rides on it. One tier with no
+ * step is no stack at all.
+ */
 export function withStack(design: BuildingDesign, stack: StackTier[], m: StackMeasure | null): BuildingDesign {
-  return { ...design, form: CUSTOM_FORM, stack, formRetained: m?.metrics?.retained ?? design.formRetained ?? 1, formSkin: m?.metrics?.skin ?? design.formSkin ?? 1 };
+  const { stack: _s, formRetained: _r, formSkin: _k, ...rest } = design;
+  if (stack.length < 2) {
+    if (rest.form === CUSTOM_FORM) delete rest.form;
+    // a form keeps its own numbers (useLotForms re-measures it)
+    return rest.form ? { ...rest, formRetained: design.formRetained, formSkin: design.formSkin } : rest;
+  }
+  const form = rest.signature ? rest.form : rest.form ?? CUSTOM_FORM;
+  return { ...rest, ...(form ? { form } : {}), stack, formRetained: m?.metrics?.retained ?? design.formRetained ?? 1, formSkin: m?.metrics?.skin ?? design.formSkin ?? 1 };
 }
 
-/** Whether the design needs re-settling on this lot (a floor count or coverage changed under it). */
-export function restack(bbl: string, floors: number, cov: number, design: BuildingDesign): BuildingDesign | null {
-  if (design.form !== CUSTOM_FORM) return null;
-  const { stack, m } = settleStack(bbl, floors, cov, design.stack ?? [{ floors, insetFt: 0 }]);
-  if (!m) return null;
-  const nd = withStack(design, stack, m);
-  const moved = !same(design.stack, stack) || Math.abs((design.formRetained ?? 1) - (nd.formRetained ?? 1)) > 0.003 || Math.abs((design.formSkin ?? 1) - (nd.formSkin ?? 1)) > 0.003;
+/** The design re-settled on this lot (floors, coverage, form or landmark changed under it), or null where it holds. */
+export function restack(site: StackSite, design: BuildingDesign): BuildingDesign | null {
+  if (!design.stack || design.stack.length < 2) return null;
+  const r = settleStack(site, design, design.stack);
+  // steps this building cannot take at all go, rather than price a shape the map cannot draw
+  const nd = r ? withStack(design, r.stack, r.m) : withStack(design, [{ floors: site.floors, insetFt: 0 }], null);
+  const moved = !same(design.stack, nd.stack ?? []) || design.form !== nd.form
+    || Math.abs((design.formRetained ?? 1) - (nd.formRetained ?? 1)) > 0.003 || Math.abs((design.formSkin ?? 1) - (nd.formSkin ?? 1)) > 0.003;
   return moved ? nd : null;
 }
 
 /**
- * THE PRESETS: a start, not a limit. Each is sized on this lot, so a
- * pyramid's steps are as deep as the plate allows and no deeper.
+ * THE PRESETS: a start, not a limit; each is settled on the building as it
+ * stands, so a pyramid's steps are as deep as the plate allows and no deeper.
  *   Pyramid       equal steps, equal setbacks, to a top about a third the base
  *   Wedding cake  the 1916/1961 zoning setback: a street wall, then 15-20 ft
  *                 terraces as the sky exposure plane bites (NYC ZR 23-641)
  *   Tower on base a podium to the lot line, a tower set well back above it
- *   Straight      one tier: the plain block
  */
-export function presetStack(kind: "pyramid" | "cake" | "tower" | "straight", floors: number, m0: { wFt: number; dFt: number } | null, steps = 6): StackTier[] {
-  const narrow = Math.max(20, Math.min(m0?.wFt ?? 100, m0?.dFt ?? 100));
-  if (kind === "straight" || floors < 2) return [{ floors, insetFt: 0 }];
+export function presetStack(kind: "pyramid" | "cake" | "tower", floors: number, m0: StackMeasure | null, steps = 5): StackTier[] {
+  // sized on the building's narrowest plate (a form's tower, a landmark's
+  // shaft), not the footprint, so the steps fit what they step
+  const plates = (m0?.floors ?? []).filter((q) => q.wFt > 0 && q.dFt > 0);
+  const narrow = Math.max(20, plates.length ? Math.min(...plates.map((q) => Math.min(q.wFt, q.dFt))) : Math.min(m0?.wFt ?? 100, m0?.dFt ?? 100));
+  if (floors < 2) return [{ floors, insetFt: 0 }];
   if (kind === "pyramid") {
     const n = Math.max(2, Math.min(steps, floors));
     const each = Math.floor(floors / n), extra = floors - each * n;
@@ -112,24 +137,42 @@ export function presetStack(kind: "pyramid" | "cake" | "tower" | "straight", flo
   return [{ floors: base, insetFt: 0 }, { floors: floors - base, insetFt: Math.round(narrow * 0.2) }];
 }
 
+/** Steps to start from on this building: what it had, else two tiers, the upper third stepped back 10 ft. */
+export function firstSteps(site: StackSite, design: BuildingDesign): BuildingDesign | null {
+  const f = site.floors;
+  const start = design.stack && design.stack.length > 1 ? design.stack
+    : design.form || design.signature ? [{ floors: f - Math.max(1, Math.round(f / 3)), insetFt: 0 }, { floors: Math.max(1, Math.round(f / 3)), insetFt: 10 }]
+    : presetStack(f >= 6 ? "cake" : "tower", f, measureStack(site, design, [{ floors: f, insetFt: 0 }]));
+  const r = settleStack(site, design, start);
+  return r ? withStack(design, r.stack, r.m) : null;
+}
+
 const sfFmt = (x: number) => x >= 10000 ? `${Math.round(x / 1000)}k sf` : `${(Math.round(x / 100) * 100).toLocaleString()} sf`;
 
-/** The elevation and its controls. `design` carries the stack; every write goes through settleStack. */
-export function StackEditor({ bbl, floors, cov, design, setDesign }: {
-  bbl: string; floors: number; cov: number; design: BuildingDesign; setDesign: (d: BuildingDesign) => void;
-}) {
+/** The elevation and its controls. Every write goes through settleStack. */
+export function StackEditor({ site, design, setDesign }: { site: StackSite; design: BuildingDesign; setDesign: (d: BuildingDesign) => void }) {
+  const { floors } = site;
   const stack = useMemo(() => fitStack(design.stack ?? [{ floors, insetFt: 0 }], floors), [design.stack, floors]);
-  const m = useMemo(() => measureStack(bbl, floors, cov, stack), [bbl, floors, cov, stack]);
+  const m = useMemo(() => measureStack(site, design, stack),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [site.bbl, floors, site.cov, site.year, site.cls, design.form, design.signature, stack]);
   const [sel, setSel] = useState(() => Math.max(0, stack.length - 1));
-  const [steps, setSteps] = useState(6);
+  const [steps, setSteps] = useState(5);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ kind: "top" | "side"; i: number } | null>(null);
-  const cur = Math.min(sel, stack.length - 1);
+  const cur = Math.max(0, Math.min(sel, stack.length - 1));
+  const maxCache = useRef(new Map<string, number>());
+  const maxAt = (i: number) => {
+    const k = JSON.stringify([site, design.form, design.signature, stack, i]);
+    let v = maxCache.current.get(k);
+    if (v === undefined) { v = deepest(site, design, stack, i); maxCache.current.set(k, v); }
+    return v;
+  };
 
   const write = (next: StackTier[]) => {
-    const r = settleStack(bbl, floors, cov, next);
-    if (!r.m) return;
-    if (!same(design.stack, r.stack) || design.form !== CUSTOM_FORM) setDesign(withStack(design, r.stack, r.m));
+    const r = settleStack(site, design, next);
+    if (!r) return;
+    if (!same(design.stack, r.stack)) setDesign(withStack(design, r.stack, r.m));
   };
   const setTier = (i: number, patch: Partial<StackTier>) => write(stack.map((t, j) => (j === i ? { ...t, ...patch } : t)));
   /** move the step between tier i and i+1 by d floors (each keeps one) */
@@ -140,35 +183,42 @@ export function StackEditor({ bbl, floors, cov, design, setDesign }: {
     write(stack.map((t, j) => (j === i ? { ...t, floors: a } : j === i + 1 ? { ...t, floors: b } : t)));
   };
   const addStep = () => {
-    // the selected tier splits in two; the upper half steps back 10 ft
+    // the picked tier splits in two; the upper half steps back 10 ft
     const t = stack[cur];
     if (t.floors < 2) return;
     const lo = Math.ceil(t.floors / 2);
-    const next = [...stack.slice(0, cur), { ...t, floors: lo }, { floors: t.floors - lo, insetFt: 10 }, ...stack.slice(cur + 1)];
-    write(next);
+    write([...stack.slice(0, cur), { ...t, floors: lo }, { floors: t.floors - lo, insetFt: 10 }, ...stack.slice(cur + 1)]);
     setSel(cur + 1);
   };
   const removeStep = () => {
     if (stack.length < 2) return;
-    // its floors go to the tier below (or above, for the base)
+    // its floors join the tier below (the base's join the tier above)
     const into = cur === 0 ? 1 : cur - 1;
     const next = stack.map((t, j) => (j === into ? { ...t, floors: t.floors + stack[cur].floors } : t)).filter((_, j) => j !== cur);
+    if (next.length < 2) { setDesign(withStack(design, next, null)); return; }
     write(next);
-    setSel(Math.max(0, into > cur ? into - 1 : into));
+    setSel(Math.max(0, cur === 0 ? 0 : cur - 1));
   };
 
-  // the drawing, to one scale both ways so the shape is the building's own
-  const W = 360, H = 250, padL = 10, padR = 118, padT = 10, padB = 18;
-  const wFt = m?.wFt ?? 100, hFt = m?.hFt ?? floors * 11.6;
-  const s = Math.min((W - padL - padR) / Math.max(wFt, 1), (H - padT - padB) / Math.max(hFt, 1));
+  // the drawing, one scale both ways so the shape is the building's own
+  const W = 400, padL = 56, padR = 116, padT = 12, padB = 14, Hmax = 300;
+  const wFt = Math.max(1, m?.wFt ?? 100), hFt = m?.hFt ?? floors * 11.6;
+  const s = Math.min((W - padL - padR) / wFt, (Hmax - padT - padB) / Math.max(hFt, 1));
+  // as tall as the building, so a low one is not drawn in an empty box
+  const H = Math.max(120, Math.ceil(hFt * s + padT + padB));
   const cx = padL + (W - padL - padR) / 2, ground = H - padB;
   const flPx = (hFt / floors) * s;
+  const fl = m?.floors ?? [];
   let done = 0;
   const boxes = stack.map((t, i) => {
-    const tw = (m?.tiers[i]?.wFt ?? wFt) * s, y1 = ground - done * flPx, y0 = ground - (done + t.floors) * flPx;
-    const b = { i, x0: cx - tw / 2, x1: cx + tw / 2, y0, y1, t, from: done + 1, to: done + t.floors, sf: m?.tiers[i]?.sf ?? 0, ok: m?.tiers[i]?.ok ?? true };
+    const from = done;
     done += t.floors;
-    return b;
+    // the tier's width at its own foot (the floor a side drag measures from)
+    const foot = fl[from] ?? { wFt, lo: -wFt / 2 };
+    let x0 = Infinity, x1 = -Infinity;
+    for (let f = from; f < done; f++) { const q = fl[f]; if (q && q.wFt > 0) { x0 = Math.min(x0, q.lo); x1 = Math.max(x1, q.lo + q.wFt); } }
+    if (!isFinite(x0)) { x0 = foot.lo; x1 = foot.lo + foot.wFt; }
+    return { i, t, from, to: done, x0: cx + x0 * s, x1: cx + x1 * s, y0: ground - done * flPx, y1: ground - from * flPx, half: foot.wFt / 2, sf: fl[from]?.sf ?? 0 };
   });
 
   const at = (e: React.PointerEvent) => {
@@ -183,31 +233,30 @@ export function StackEditor({ bbl, floors, cov, design, setDesign }: {
     if (!g || !q) return;
     if (g.kind === "top") {
       // the step goes to the nearest floor line, each tier keeping a floor
-      const below = boxes.slice(0, g.i).reduce((a, b) => a + b.t.floors, 0);
-      const want = Math.round((ground - q.y) / flPx) - below;
+      const want = Math.round((ground - q.y) / flPx) - boxes[g.i].from;
       const d = Math.max(1, Math.min(stack[g.i].floors + stack[g.i + 1].floors - 1, want)) - stack[g.i].floors;
       if (d) moveStep(g.i, d);
     } else {
-      // half the width lost from the tier below is the setback, in whole feet
-      const prevW = g.i === 0 ? wFt : (m?.tiers[g.i - 1]?.wFt ?? wFt);
-      const halfW = Math.abs(q.x - cx) / s;
-      const ft = Math.max(0, Math.round(prevW / 2 - halfW));
-      const cap = deepest(bbl, floors, cov, stack, g.i);
-      const v = Math.min(ft, cap);
+      // the side to the pointer: the setback grows by what the half-width lost, in whole feet
+      const b = boxes[g.i];
+      const halfNow = (Math.max(Math.abs(b.x0 - cx), Math.abs(b.x1 - cx))) / s;
+      const want = Math.round(stack[g.i].insetFt + halfNow - Math.abs(q.x - cx) / s);
+      const v = Math.max(0, Math.min(want, maxAt(g.i)));
       if (v !== stack[g.i].insetFt) setTier(g.i, { insetFt: v });
     }
   };
   const grab = (kind: "top" | "side", i: number) => (e: React.PointerEvent) => {
     e.stopPropagation();
     drag.current = { kind, i };
-    setSel(i);
+    setSel(kind === "top" ? i + 1 : i);
     (e.target as Element).setPointerCapture?.(e.pointerId);
   };
 
   const keptPct = m?.metrics ? Math.round(m.metrics.retained * 100) : null;
   const skinPct = m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
   const t = stack[cur];
-  const maxHere = cur > 0 ? deepest(bbl, floors, cov, stack, cur) : 0;
+  const maxHere = cur > 0 ? maxAt(cur) : 0;
+  const what = design.signature ? "the landmark without steps" : "the plain block";
 
   return (
     <div className="bd-stack">
@@ -220,53 +269,55 @@ export function StackEditor({ bbl, floors, cov, design, setDesign }: {
         </span>
         <Chip on={false} onClick={() => write(presetStack("cake", floors, m))} title="A street wall, then 15-20 ft terraces: the zoning setback">Wedding cake</Chip>
         <Chip on={false} onClick={() => write(presetStack("tower", floors, m))} title="A podium to the lot line, a tower set back above it">Tower on base</Chip>
-        <Chip on={false} onClick={() => write(presetStack("straight", floors, m))} title="One tier: the plain block">Straight</Chip>
       </div>
       <svg ref={svg} className="bd-stack-svg" viewBox={`0 0 ${W} ${H}`} onPointerMove={onMove}
         onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { drag.current = null; }} role="img" aria-label="The building in elevation">
-        {/* the lot, and the plate the floors would fill as a plain block */}
-        <line x1={padL} x2={W - padR + 6} y1={ground} y2={ground} className="bd-stack-ground" />
+        <line x1={6} x2={W - padR + 6} y1={ground} y2={ground} className="bd-stack-ground" />
         <rect x={cx - (wFt * s) / 2} y={ground - floors * flPx} width={wFt * s} height={floors * flPx} className="bd-stack-ghost" />
+        {/* the building as the map draws it, floor by floor */}
+        {fl.map((q, f) => q.wFt > 0 && (
+          <rect key={f} x={cx + q.lo * s} y={ground - (f + 1) * flPx} width={q.wFt * s} height={flPx + 0.2} className={"bd-stack-fl" + (f >= boxes[cur]?.from && f < boxes[cur]?.to ? " on" : "")} />
+        ))}
+        {flPx >= 3.2 && fl.map((q, f) => f > 0 && q.wFt > 0 && (
+          <line key={"l" + f} x1={cx + q.lo * s} x2={cx + (q.lo + q.wFt) * s} y1={ground - f * flPx} y2={ground - f * flPx} className="bd-stack-floor" />
+        ))}
         {boxes.map((b) => (
-          <g key={b.i} className={"bd-stack-tier" + (b.i === cur ? " on" : "") + (b.ok ? "" : " bad")} onPointerDown={() => setSel(b.i)}>
-            <rect x={b.x0} y={b.y0} width={b.x1 - b.x0} height={b.y1 - b.y0} />
-            {flPx >= 3.2 && Array.from({ length: b.t.floors - 1 }, (_, j) => (
-              <line key={j} x1={b.x0} x2={b.x1} y1={b.y1 - (j + 1) * flPx} y2={b.y1 - (j + 1) * flPx} className="bd-stack-floor" />
-            ))}
-            {/* the side: drag in to step back, out to bring it forward */}
+          <g key={b.i} className={"bd-stack-tier" + (b.i === cur ? " on" : "")}>
+            <rect x={b.x0} y={b.y0} width={Math.max(1, b.x1 - b.x0)} height={b.y1 - b.y0} className="bd-stack-box" onPointerDown={() => setSel(b.i)} />
+            {/* a side: drag in to step back, out to bring it forward */}
             {b.i > 0 && <>
               <rect x={b.x0 - 5} y={b.y0} width={10} height={b.y1 - b.y0} className="bd-stack-grip v" onPointerDown={grab("side", b.i)} />
               <rect x={b.x1 - 5} y={b.y0} width={10} height={b.y1 - b.y0} className="bd-stack-grip v" onPointerDown={grab("side", b.i)} />
             </>}
-            {/* the top: drag up or down to move the step a floor at a time */}
-            {b.i < stack.length - 1 && <rect x={b.x0} y={b.y0 - 4} width={b.x1 - b.x0} height={8} className="bd-stack-grip h" onPointerDown={grab("top", b.i)} />}
+            {/* a step line: drag up or down a floor at a time */}
+            {b.i < stack.length - 1 && <rect x={Math.min(b.x0, boxes[b.i + 1].x0)} y={b.y0 - 4} width={Math.max(b.x1, boxes[b.i + 1].x1) - Math.min(b.x0, boxes[b.i + 1].x0)} height={8} className="bd-stack-grip h" onPointerDown={grab("top", b.i)} />}
             <text x={W - padR + 10} y={(b.y0 + b.y1) / 2 + 3.5} className="bd-stack-lab">
-              {b.from === b.to ? `Fl ${b.from}` : `Fl ${b.from}–${b.to}`} · {sfFmt(b.sf)}{b.i > 0 ? ` · −${b.t.insetFt} ft` : ""}
+              {b.from + 1 === b.to ? `Fl ${b.to}` : `Fl ${b.from + 1}–${b.to}`}{b.i > 0 ? ` · back ${b.t.insetFt} ft` : ""}
             </text>
+            <text x={padL - 4} y={(b.y0 + b.y1) / 2 + 3.5} textAnchor="end" className="bd-stack-lab">{sfFmt(b.sf)}</text>
           </g>
         ))}
       </svg>
       <div className="bd-stack-row">
         <span className="bd-k">{cur === 0 ? "Base" : cur === stack.length - 1 ? "Top" : `Tier ${cur + 1}`}</span>
         <span className="bd-stack-n">
-          <button type="button" disabled={cur + 1 >= stack.length || t.floors + 1 >= t.floors + stack[cur + 1].floors} onClick={() => moveStep(cur, 1)} aria-label="One floor more">+</button>
-          <button type="button" disabled={cur + 1 >= stack.length || t.floors <= 1} onClick={() => moveStep(cur, -1)} aria-label="One floor less">−</button>
+          <button type="button" disabled={cur + 1 >= stack.length || t.floors <= 1} onClick={() => moveStep(cur, -1)} aria-label="Step one floor lower">−</button>
           {t.floors} fl
+          <button type="button" disabled={cur + 1 >= stack.length || stack[cur + 1].floors <= 1} onClick={() => moveStep(cur, 1)} aria-label="Step one floor higher">+</button>
         </span>
         {cur > 0 && <span className="bd-stack-n">
           <button type="button" disabled={t.insetFt <= 0} onClick={() => setTier(cur, { insetFt: Math.max(0, t.insetFt - 5) })} aria-label="Bring it out 5 ft">−</button>
-          stepped back {t.insetFt} ft
+          back {t.insetFt} ft
           <button type="button" disabled={t.insetFt >= maxHere} onClick={() => setTier(cur, { insetFt: Math.min(maxHere, t.insetFt + 5) })} aria-label="Step back 5 ft">+</button>
         </span>}
         <Chip on={false} disabled={t.floors < 2} onClick={addStep} title="Split this tier: the upper half steps back 10 ft">Add a step</Chip>
-        {stack.length > 1 && <Chip on={false} onClick={removeStep} title="Its floors go to the tier below">Remove</Chip>}
+        {stack.length > 1 && <Chip on={false} onClick={removeStep} title="Its floors join the tier below">Remove</Chip>}
       </div>
       <div className="bd-terms">
-        {keptPct !== null ? <>Keeps {keptPct}% of the plain block's floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf</> : "Drawing…"}
-        {" · "}each floor at least {STACK_MIN_SF.toLocaleString()} sf (two stairs, a lift)
-        {cur > 0 && ` · this tier can step back up to ${maxHere} ft`}
+        {keptPct !== null ? <>Keeps {keptPct}% of {what}'s floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf</> : "Measuring…"}
+        {cur > 0 && ` · this tier steps back up to ${maxHere} ft`}
+        {" · "}every floor keeps {STACK_MIN_SF.toLocaleString()} sf (two stairs, a lift)
       </div>
     </div>
   );
 }
-

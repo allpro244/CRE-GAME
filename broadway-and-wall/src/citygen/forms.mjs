@@ -139,10 +139,39 @@ const FT = 0.3048;
  */
 export const STACK_MIN_SF = 1500;
 
+/** The distance from p to the nearest edge of ring. */
+function edgeDist(ring, p) {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+    const t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+    best = Math.min(best, Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)));
+  }
+  return best;
+}
+/** Whether p is inside ring (even-odd). */
+function inside(ring, p) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+/**
+ * An inset that went past the middle of the plate comes back looking whole (a
+ * rectangle moved in past half its width on both sides is a rectangle again,
+ * turned through itself twice); a true inset keeps every corner inside the old
+ * ring and at least most of `m` from its walls.
+ */
+const trueInset = (ring, out, m) => !!out && out.every((p) => inside(ring, p) && edgeDist(ring, p) >= m * 0.6);
+
 /** A ring moved in by `m` metres on every side (exact on a convex plan; a bevel at a sharp corner). */
 export function stepIn(ring, m) {
   if (m <= 0.01) return ring;
-  return isConvex(ring) ? insetConvex(ring, m) : insetRingPerp(ring, m);
+  const out = isConvex(ring) ? insetConvex(ring, m) : insetRingPerp(ring, m);
+  return trueInset(ring, out, m) ? out : null;
 }
 
 /**
@@ -171,7 +200,7 @@ export function miterIn(ring, m) {
     out.push([p1[0] + bx * m * k, p1[1] + by * m * k]);
   }
   const a1 = polygonArea([out]);
-  return Math.sign(a1) === Math.sign(a0) && Math.abs(a1) > 1e-3 ? out : null;
+  return Math.sign(a1) === Math.sign(a0) && Math.abs(a1) > 1e-3 && trueInset(ring, out, m) ? out : null;
 }
 
 /**

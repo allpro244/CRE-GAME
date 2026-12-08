@@ -26,7 +26,7 @@ import { committedTotal } from "@/engine/investors";
 import { BUILD_TIERS, buildTier, COMMERCIAL_EFFECTIVE, RECOVERY_RATE } from "@/engine/value";
 import { START_YEAR, type DevDraft, type DevUse } from "@/engine/types";
 import { FACADE_STYLES } from "@/map/real/RealCity";
-import { Chip, FormChips, FormSteps, LookPicker, useLotForms } from "./LookPicker";
+import { Chip, FormChips, StepsRow, LookPicker, useLotForms } from "./LookPicker";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
 import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "./scheme";
@@ -184,9 +184,9 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                 }}>Seek more FAR</button>
               </div>}
               <Row k="Form">
-                <FormChips design={design} forms={forms} floors={floors} setDesign={(nd) => set({ design: nd })} bbl={bbl} cov={cov} />
+                <FormChips design={design} forms={forms} floors={floors} setDesign={(nd) => set({ design: nd })} />
               </Row>
-              <FormSteps design={design} floors={floors} setDesign={(nd) => set({ design: nd })} bbl={bbl} cov={cov} />
+              <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={(nd) => set({ design: nd })} product={!!d.product} />
             </Step>
           )}
 

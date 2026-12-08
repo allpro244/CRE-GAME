@@ -142,13 +142,15 @@
 .bd-stack-svg { width: 100%; max-width: 460px; height: auto; background: var(--bd-card, #fbf8f0); border: 1px solid var(--bd-line); border-radius: 8px; touch-action: none; user-select: none; }
 .bd-stack-ground { stroke: var(--bd-dim); stroke-width: 1.2; }
 .bd-stack-ghost { fill: none; stroke: var(--bd-dim); stroke-dasharray: 3 3; opacity: 0.45; }
-.bd-stack-tier rect:first-child { fill: color-mix(in srgb, var(--bd-ink) 14%, transparent); stroke: var(--bd-ink); stroke-width: 1; cursor: pointer; }
-.bd-stack-tier.on rect:first-child { fill: color-mix(in srgb, var(--bd-warn) 30%, transparent); stroke-width: 1.6; }
-.bd-stack-tier.bad rect:first-child { fill: color-mix(in srgb, var(--bd-bad) 30%, transparent); stroke: var(--bd-bad); }
 .bd-stack-floor { stroke: var(--bd-ink); stroke-width: 0.4; opacity: 0.25; pointer-events: none; }
 .bd-stack-grip { fill: transparent; }
 .bd-stack-grip.h { cursor: ns-resize; }
 .bd-stack-grip.v { cursor: ew-resize; }
 .bd-stack-grip:hover { fill: color-mix(in srgb, var(--bd-warn) 45%, transparent); }
 .bd-stack-lab { font-size: 9.5px; font-family: var(--mono, ui-monospace, monospace); fill: var(--bd-dim); }
+.bd-stack-fl { fill: color-mix(in srgb, var(--bd-ink) 20%, transparent); }
+.bd-stack-fl.on { fill: color-mix(in srgb, var(--bd-warn) 42%, transparent); }
+.bd-stack-box { fill: transparent; stroke: none; cursor: pointer; }
+.bd-stack-tier.on .bd-stack-box { stroke: var(--bd-warn); stroke-width: 1.2; stroke-dasharray: 4 2; }
 .bd-stack-tier.on .bd-stack-lab { fill: var(--bd-ink); font-weight: 700; }
+.bd-steps-row { display: flex; flex-direction: column; gap: 6px; }

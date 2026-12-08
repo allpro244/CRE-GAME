@@ -5942,7 +5942,7 @@ export function leaseUpMarkAt(
   // marked below its own dirt.
   const vacantSf = gap * rentableSf(rec);
 
-  // THE THREE DEDUCTIONS.
+  // THE TWO DEDUCTIONS.
   // 1. The cheque to fill it: fit-out and the commissions on the space still
   //    to let. Same money planDevelopment reserves, on the part still empty.
   const cls = (rec.class as BuiltClass) ?? "office";
@@ -5953,14 +5953,23 @@ export function leaseUpMarkAt(
   //    window rather than all at the end, so on average half of what is empty
   //    today is empty for the time that is left.
   const forgone = forgoneIn ?? stab * (capNoRoll + taxLoad) * gapFrac * left * 0.5;
-  // 3. And the part nobody underwrites away: it may not let. A wholly empty
-  //    building is a project, and it is priced like one.
-  const risk = stab * 0.08 * gapFrac;
+  // NO THIRD, "IT MAY NOT LET" (2026-12-08). This charged `stab x 0.08 x
+  // gapFrac` on top, its 0.08 unsourced: $448K on a 26k sf block of flats
+  // delivered empty (seed 12007, lot 1000100008), against $171K of fill and
+  // forgone income, so the delivery-day mark sat $0.45M under both the build
+  // desk's as-complete figure (proforma.ts: TI/LC and the income lost on the
+  // same clock, nothing else) and the street's bid for an empty building
+  // (propmarket.ts valueTo: the vacancy's income for the market's time to
+  // let, nothing else). That the space may let slower than expected is
+  // already priced twice over without it: the time to let is the market's
+  // own clock for this tier, the expectation of how long it sits; and the
+  // cap the stabilised value is struck at is the market's required return on
+  // the class, risk included. One quantity, one answer (CLAUDE.md fake #3).
   // A COMPLETED BUILDING IS NOT WORTH LESS THAN THE LOT. The residual already
   // prices the dirt as what a builder would pay to put this tower up; the
   // tower, empty, is that lot plus a shell. The deductions can eat the
   // improvement. They cannot eat the land.
-  return Math.max(landValue(rec, econ), (filled ?? stab) - fill - forgone - risk);
+  return Math.max(landValue(rec, econ), (filled ?? stab) - fill - forgone);
 }
 
 /**
@@ -6323,6 +6332,29 @@ export function ownedHoldingValueFromRec(
   if (h.yrApprY === y && h.yrApprV !== undefined) return h.yrApprV;
   if (h.yrApprY === undefined && (h.costBasis ?? 0) > 0) return h.costBasis;
   return liveHoldingValue(s, rec, h, parcels);
+}
+/**
+ * A NEW BUILDING IS APPRAISED THE DAY IT CHANGES (playtest 2026-12-07). The
+ * year's appraisal is struck in January and held (above); a deed whose
+ * improvement changes mid-year -- a certificate of occupancy, a demolition, a
+ * lessee's building reverting -- is a different property, and is appraised as
+ * one on the day, the way a replat is (actions.ts). The as-complete appraisal
+ * at a C of O is the one the takeout lender orders [S: Appraisal Institute,
+ * The Appraisal of Real Estate 15th ed., ch. 7: "as complete" and "as
+ * stabilized" values are struck at completion]. Without it a job delivered in
+ * any month but January netted its whole takeout loan against the January
+ * land-only figure, and net worth fell by the job's sunk equity until the next
+ * January (measured: $904K -> -$399K).
+ */
+export function restrikeAppraisal(
+  s: GameState, parcels: Record<string, ParcelRecord>, bbl: string,
+): void {
+  const h = s.holdings?.[bbl];
+  if (!h) return;
+  const rec = resolveRec(parcels, s, bbl);
+  if (!rec) return;
+  h.yrApprV = Math.round(liveHoldingValue(s, rec, h, parcels));
+  h.yrApprY = Math.floor(s.month / 12);
 }
 /** The deed's value on today's market (what January's appraisal strikes). */
 export function liveHoldingValue(

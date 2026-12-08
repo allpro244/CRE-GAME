@@ -112,6 +112,7 @@
     "visible-buyers": "node test/visible-buyers.mjs",
     "deepplay": "node tools/deepplay.mjs",
     "leasing-page": "node test/leasing-page.mjs",
+    "build-studio": "node test/build-studio.mjs",
     "opening-screen": "node test/opening-screen.mjs",
     "deed-goes": "node test/deed-goes.mjs",
     "suite-occ": "node test/suite-occ.mjs",

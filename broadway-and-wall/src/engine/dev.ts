@@ -95,7 +95,7 @@ export { HARD_COST_PSF, SOFT_COST, CONTINGENCY } from "./value";
 export {
   MIXED_STACK, normalizeMix, devMix, dominantOf, CONTRACT_PREMIUM, reserveFor, specCostMult,
   farMaxFor, maxRetailShare, withStreetRetail, capRetail, maxFloorsFor,
-  MAX_COVERAGE, MIN_COVERAGE, maxCoverageFor, wreckCost,
+  MAX_COVERAGE, MIN_COVERAGE, maxCoverageFor, zoningEnvelope, wreckCost,
 } from "./proforma";
 export type { ConstructionQuote } from "./proforma";
 import {

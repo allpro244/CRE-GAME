@@ -32,7 +32,7 @@ import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass } from "@/engine/types";
-import { CREDIT_LABEL, START_YEAR, monthLabel } from "@/engine/types";
+import { CREDIT_LABEL, START_YEAR, monthLabel, BUILT_CLASSES } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
@@ -40,6 +40,7 @@ import {
   ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable } from "@/engine/dev";
+import { maxFloorsFor, MIN_COVERAGE } from "@/engine/proforma";
 import { loanLender } from "@/engine/debt";
 import { blockReport } from "@/engine/demand";
 import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/engine/leasing";
@@ -526,8 +527,13 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
         </Vital>
       ) : (
         <Vital q="Zoning" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")} k={`FAR ${farMaxFor(rec).toFixed(1)} · ${rec.zoneDist}`} v={sf(maxBuildable(rec).gsf)}
-          title="The largest building the zoning and the lot allow (the build desk's own arithmetic)."
-          sub={`up to ${maxBuildable(rec).floors} floors on ${sf(rec.lotArea)}`} />
+          title="The largest building the zoning and the lot allow, and the floors it has. A building on a smaller footprint can stand taller within the same floor area."
+          sub={(() => {
+            // the biggest building is not the tallest: a slimmer plate stands higher on the same FAR
+            const big = maxBuildable(rec).floors;
+            const tall = Math.max(big, ...BUILT_CLASSES.map((u) => maxFloorsFor(rec, MIN_COVERAGE, u)));
+            return `at ${big} floor${big === 1 ? "" : "s"}${tall > big ? ` · up to ${tall} if slimmer` : ""}`;
+          })()} />
       )}
       {m ? (
         <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `in place · market ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, nothing let"}

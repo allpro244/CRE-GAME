@@ -354,6 +354,23 @@ async function profiled(label, fn) {
   }
 }
 const stepProfile = (label, fn) => (has("profile-steps") ? profiled(label, fn) : fn());
+// WHERE THE PAGE'S OWN TIME GOES, script or not: a DevTools trace of the page's
+// main thread, summed by kind of work (script, style, layout, paint, GPU
+// waits). The CPU profile above calls everything that is not script "(program)".
+async function traced(label, fn) {
+  const ev = []; let done;
+  const fin = new Promise((r) => (done = r));
+  const on = (m) => { const msg = JSON.parse(m.data); if (msg.method === "Tracing.dataCollected") ev.push(...msg.params.value); else if (msg.method === "Tracing.tracingComplete") done(); };
+  ws.addEventListener("message", on);
+  await send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "gpu", "blink", "v8"] } });
+  try { return await fn(); } finally {
+    await send("Tracing.end", {}, 120000); await fin; ws.removeEventListener("message", on);
+    const main = new Set(ev.filter((e) => e.ph === "M" && e.name === "thread_name" && e.args?.name === "CrRendererMain").map((e) => `${e.pid}:${e.tid}`));
+    const by = new Map();
+    for (const e of ev) if (e.ph === "X" && main.has(`${e.pid}:${e.tid}`)) { const k = by.get(e.name) ?? { ms: 0, n: 0, max: 0 }; k.ms += e.dur / 1000; k.n++; k.max = Math.max(k.max, e.dur / 1000); by.set(e.name, k); }
+    console.log(`traced ${label} (main thread, inclusive)\n` + [...by].sort((a, b) => b[1].ms - a[1].ms).slice(0, 22).map(([k, v]) => `${v.ms.toFixed(0).padStart(7)} ms  ${String(v.n).padStart(5)}×  worst ${v.max.toFixed(0).padStart(5)} ms  ${k}`).join("\n"));
+  }
+}
 
 // ---------------------------------------------------------------- flows
 const TOWN = "Somewhere else";
@@ -604,16 +621,27 @@ await flow("studio", async () => {
   for (let i = 0; i < 40; i++) { if (await js(`return !!document.querySelector(".pf-studio-svg");`)) break; await sleep(250); }
   await screen("studio-open", ".pf");
   if (!check(await js(`return !!document.querySelector(".pf-studio-svg");`), "the Build studio opens on a lot you own")) return;
-  const lever = async (name) => { const hit = await tap(`/^${name}/`, `${file}?.querySelector(".pf-bench")`); await sleep(500); return hit; };
+  // a lever is its head, not any button that starts with the same word ("Use today's street rents")
+  const lever = async (name) => {
+    const hit = await js(`const h = [...document.querySelectorAll(".pf-bench .pf-lever-head")].find((b) => __pt.norm(b.textContent).startsWith(${S(name)}));
+      if (!h) return false; h.scrollIntoView({ block: "center" }); h.click(); return true;`);
+    await sleep(500); return hit;
+  };
+  const mark = async (re) => {
+    const hit = await js(`const b = [...document.querySelectorAll(".pf-bench .pf-amt-mark")].find((x) => !x.disabled && ${re}.test(__pt.norm(x.textContent)));
+      if (!b) return null; b.scrollIntoView({ block: "center" }); b.click(); return __pt.norm(b.textContent);`);
+    await sleep(700); return hit;
+  };
   const inView = (sel) => js(`const e = document.querySelector(${S(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight;`);
   check(await js(`return !!document.querySelector(".pf-ground");`), "the studio has a Break ground button");
   note(`Break ground on screen when the studio opens: ${await inView(".pf-ground") ? "yes" : "no"}`);
 
   // an office or a block of flats, whichever the district hosts
-  await lever("Use");
-  const use = await tap(`/^(Office|Multifamily)$/`, `${file}?.querySelector(".pf-bench")`); await sleep(700);
+  check(await lever("Use"), "the Use lever opens");
+  const use = (await mark("/^Office$/")) ?? (await mark("/^Multifamily$/")) ?? (await mark("/^Street building$/"));
   await lever("Use");
   note(`use: ${use ?? "the lot's first legal use"}`);
+  if (!check(await js(`return !!document.querySelector(".pf-st-h rect");`), "a street building has a roof to drag")) return;
 
   // THE DRAWING STAYS INSIDE THE ZONING OUTLINE, and its labels inside the drawing
   const stage = () => js(`const svg = document.querySelector(".pf-studio-svg"), env = svg?.querySelector(".pf-st-env"), big = svg?.querySelector(".pf-st-big");
@@ -635,8 +663,14 @@ await flow("studio", async () => {
   const handle = () => js(`document.querySelector(".pf-studio-svg").scrollIntoView({ block: "center" });
     const r = document.querySelector(".pf-st-h rect").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
   const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }, 90000);
-  const dragRoof = async (dy, steps, label) => {
+  const dragRoof0 = async (dy, steps, label) => {
     const h = await handle();
+    // which canvases draw while the roof moves (a drag in the section should wake none of them)
+    await js(`if (!window.__gl) { window.__gl = {}; for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
+        const o = C?.prototype[k]; if (!o) continue;
+        C.prototype[k] = function (...a) { const c = this.canvas, n = (c.className || c.parentElement?.className || "canvas").toString().split(" ")[0]; window.__gl[n] = (window.__gl[n] ?? 0) + 1; return o.apply(this, a); };
+      } }
+      for (const k in window.__gl) delete window.__gl[k]; return true;`);
     await js(`window.__lt = []; window.__lto?.disconnect(); window.__lto = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration); }); window.__lto.observe({ entryTypes: ["longtask"] }); return true;`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: h.x, y: h.y, button: "none", buttons: 0 }, 90000);
     await mouse("mousePressed", h.x, h.y);
@@ -651,9 +685,12 @@ await flow("studio", async () => {
     await sleep(600);
     const busy = await js(`window.__lto?.disconnect(); return window.__lt.reduce((a, b) => a + b, 0);`);
     const med = [...ms].sort((a, b) => a - b)[ms.length >> 1];
-    note(`drag (${label}): ${med} ms a move to the next frame · ${Math.round(busy / steps)} ms a move of long tasks`);
-    return { med, busy: busy / steps };
+    const gl = await js(`return Object.entries(window.__gl).map(([k, n]) => k + " " + n).join(", ");`);
+    note(`drag (${label}): ${med} ms a move to the next frame · ${Math.round(busy / steps)} ms a move of long tasks · GL draw calls: ${gl || "none"}`);
+    return { med, busy: busy / steps, gl };
   };
+  // --profile-drag prints where each drag's time goes (use with --no-minify to read the names)
+  const dragRoof = (dy, steps, label) => (has("profile-drag") ? profiled(`drag, ${label}`, () => dragRoof0(dy, steps, label)) : has("trace-drag") ? traced(`drag, ${label}`, () => dragRoof0(dy, steps, label)) : dragRoof0(dy, steps, label));
   const f0 = (await stage())?.floors ?? 0;
   const d0 = await dragRoof(-90, 8, "levers shut");
   const f1 = (await stage())?.floors ?? 0;
@@ -665,6 +702,10 @@ await flow("studio", async () => {
   // a drag must follow the hand: no move may hold the page for 50 ms of long tasks (software GL frames are not counted)
   const worst = Math.max(d0.busy, d1.busy, d2.busy);
   if (has("drag-budget")) check(worst <= Number(flag("drag-budget", 50)), "a roof drag holds the page under the budget each move", `${Math.round(worst)} ms`);
+
+  // a scheme the purse can carry: bring the roof down until the cheque is covered
+  const shortNow = () => js(`const b = document.querySelector(".pf-ground"); return !!b?.disabled && /short/i.test(b.textContent);`);
+  for (let i = 0; i < 10 && await shortNow(); i++) await dragRoof0(45, 3, "down to what $25M carries");
 
   // YOUR MARKET STUDY: the street's rents, then your months and your cap
   const typeIn = (label, v) => js(`const i = document.querySelector('input[aria-label="${label}"]'); if (!i) return false; i.scrollIntoView({ block: "center" }); i.focus();

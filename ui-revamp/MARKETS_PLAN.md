@@ -69,7 +69,7 @@ everything given equal weight. Instead:
 
 **Space:**
 
-- **Today holds at most 40 figures, counted in the PR.** To add a figure to
+- **Today holds at most 48 figures, counted in the PR** (raised from 40 by the owner, 2026-12-08, for net effective rent and the pipeline column). To add a figure to
   Today, move one off it.
 - **Every figure is shown in exactly one place.** Anywhere else it appears as
   a link to that place.
@@ -269,9 +269,9 @@ risks to watch, and the docket already carries what is due.
 | Sales | 4 |
 | Since you last looked | ≤5 |
 | Act on this | ≤4 |
-| **Total** | **≤40** |
+| **Total** | **≤48** |
 
-The budget rose from 32 to 40 for land and build cost by class. Build cost
+The budget rose from 32 to 40 for land and build cost by class, and to 48 (owner, 2026-12-08) for net effective rent beside asking and the pipeline column that replaced the Ahead chart. Build cost
 left the money strip to make room.
 
 The clock and the three-year look-ahead are charts, not figures. The You
@@ -492,7 +492,7 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
 - **Rent, land and build on one row.** Every class shows rent, land
   ($/buildable sf) and build cost ($/sf) on the same row of Today, and the
   spread is computed from exactly those figures.
-- **Today fits one screen** at 1440×900, holds at most 40 figures (counted in
+- **Today fits one screen** at 1440×900, holds at most 48 figures (counted in
   the PR), and has no sideways scroll at 1280.
 - **A market's tab is at most 2 screens** (today 3.4–3.7). Money is at most
   2 (today 3.2).

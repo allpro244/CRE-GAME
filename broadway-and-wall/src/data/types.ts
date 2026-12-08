@@ -49,6 +49,14 @@ export interface ParcelRecord {
    * Absent on a record nobody resolved.
    */
   siteAt?: { m: number; seed: number };
+  /**
+   * Stamped by `resolveRec`, never stored: a building is going up on the lot
+   * as of the state the record was resolved against (value.ts `jobOnLot`: the
+   * player's development or anybody's job, from the month ground breaks until
+   * it is delivered). A reader handed only (rec, econ) knows from it that the
+   * lot is a building site and not a car park (value.ts `lotStatementYr`).
+   */
+  jobOn?: boolean;
   floors: number;
   yearBuilt: number;
   unitsRes: number;

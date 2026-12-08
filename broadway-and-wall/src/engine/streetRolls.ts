@@ -685,7 +685,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     const mkt = b.mkt[k] ?? 0;
     const L = bookOf(b, roll, k);
     const post = postedEff(L, e, k, mkt, stay);
-    const res = reservation(L, k, post, termM, stay, b.stressed, monthsToLet(k));
+    const res = reservation(L, k, post, termM, stay, b.stressed, monthsToLet(k), e);
     const pc = placeCost(firm.fid !== undefined ? ctx.pts.get(firm.fid) : undefined, b.pos, hourCost(firm));
     const worth = worthOf(firm, k, mkt, b.sc[k] ?? 50, take, pc.cost, k === "retail" ? footRel(b.bbl) : undefined, rentCapacity(s.econ, firm, k));
     const move = !stay && moving ? moveCostPsfYr(e, k, termM, firm) : 0;
@@ -893,7 +893,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
         // The player's book is the street's book (absorption.ts
         // currentAskPsfYr), so it has the same reservation; a building whose
         // book has not opened yet keeps its post.
-        const res = p.book && p.book.a > 0 ? reservation(p.book, k, p.post, termM, false, false, monthsToLet(k)) : p.post;
+        const res = p.book && p.book.a > 0 ? reservation(p.book, k, p.post, termM, false, false, monthsToLet(k), e) : p.post;
         if (joint + p.post - res < 0) continue;   // no lease at a loss, the street's test (below)
         out.push({ bbl: p.bbl, take, mkt: p.mkt, ff: footFactor(k, k === "retail" ? footRel(p.bbl) : undefined), ask: p.post, post: p.post, res, worth, move, joint, u, dLink: pc.dLink, dWork: pc.dWork, player: true });
         continue;
@@ -1007,7 +1007,7 @@ export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant,
   // the post. The player's tenants open there by the same rule. A firm whose
   // most is under what the landlord would go to offers its most.
   const L = hh?.ask?.[k];
-  const resL = reservation({ a: L?.a ?? postEff, c: L?.c ?? 0, t: L?.t ?? searchMonths(k), m: L?.m ?? s.month } as LandlordAsk, k, postEff, termM, sitting, false, V.monthsToLet(k));
+  const resL = reservation({ a: L?.a ?? postEff, c: L?.c ?? 0, t: L?.t ?? searchMonths(k), m: L?.m ?? s.month } as LandlordAsk, k, postEff, termM, sitting, false, V.monthsToLet(k), s.econ);
   const settle = rMax >= resL ? Math.max(resL, Math.min(postEff, (resL + rMax) / 2)) : rMax;
   // ...AND A FIRM WITH TIME OPENS UNDER IT (2026-12-01). The letter opened at
   // the settle point itself, so it left nothing to negotiate: half of new
@@ -2234,7 +2234,7 @@ export function leaseOutlook(s: GameState, parcels: ParcelTable, bbl: string, us
     const pc = placeCost(firm.fid !== undefined ? V.ctx.pts.get(firm.fid) : undefined, pos, hourCost(firm));
     const worth = worthOf(firm, k, mkt, sc, take, pc.cost, ff, cap);
     const move = sk.from || sk.fromPlayer ? moveCostPsfYr(e, k, termM, firm) : 0;
-    const res = book && book.a > 0 ? reservation(book, k, post, termM, false, false, V.monthsToLet(k)) : post;
+    const res = book && book.a > 0 ? reservation(book, k, post, termM, false, false, V.monthsToLet(k), s.econ) : post;
     const bills = V.expOf(k, load, termM) - V.expOf(k, V.typLoad(k), termM);
     const surplus = worth - bills - move - res;
     would += scale > 0 ? 1 - Math.exp(-Math.exp(surplus / scale)) : surplus >= 0 ? 1 : 0;

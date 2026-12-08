@@ -516,16 +516,37 @@ export function noteLetting(L: LandlordAsk, k: Comm, tom: number, share: number,
 }
 
 /**
- * WHAT THE LANDLORD WILL GO TO for a tenant with somewhere else to go: its
- * posted effective rent less what it expects to lose by waiting for the next
- * tenant instead — the months to let (the market's clock for office, its own
+ * WHAT THE LANDLORD WILL GO TO for a tenant with somewhere else to go: the
+ * rent r now that is worth as much to it as waiting W months for a tenant at
+ * its post p — W the months to let (the market's clock for office, its own
  * learned patience for shops and sheds; plus the make-ready when the tenant
- * would leave a suite it is sitting in), spread over the term — and less
- * again when it needs the cash.
+ * would leave a suite it is sitting in) — and less again when it needs the
+ * cash.
+ *
+ * THE SUITE RE-LETS EITHER WAY (2026-12-08). Signing now moves the whole
+ * cycle of lettings forward by W months; it does not save the next vacancy,
+ * which comes when this lease ends whoever signs it. So with V the worth of
+ * the suite empty at the post, V = δ^W (p·A_N + δ^N V), and signing r now
+ * is worth r·A_N + δ^N V; equal at
+ *     r = p · δ^W (1 - δ^N) / (1 - δ^(N+W)),
+ * N the term, A_N its annuity, δ the month's discount at the class's cap
+ * rate (a level rent discounted at the cap rate is a growing one at the cap
+ * rate plus growth, the appraisal's own identity: value.ts termAndReversion,
+ * r = yAll + growth). Undiscounted it is p·N/(N+W), the share of the cycle a
+ * suite earns that the pricing rule above already reads. It was
+ * p·(1 - W/N) floored at 0.4: the vacancy charged against this lease alone,
+ * as if the suite stood empty for good after it. That is close on a long
+ * lease and far too low on a short one — a 3-year lease with 18 months to
+ * let came to 0.50 of the post against 0.66 here, and the floor bound at
+ * W >= 0.6 N. [D: a definition; the cap rate is the engine's own.]
  */
-export function reservation(L: LandlordAsk, k: Comm, post: number, termM: number, sitting: boolean, stressed: boolean, monthsToLet: number): number {
-  const wait = (k === "office" ? monthsToLet : L.t) + (sitting ? MAKE_READY_M[k] : 0);
-  return post * Math.max(0.4, 1 - wait / Math.max(12, termM)) * (stressed ? STRESS_RES : 1);
+export function reservation(L: LandlordAsk, k: Comm, post: number, termM: number, sitting: boolean, stressed: boolean, monthsToLet: number, e: Pick<Econ, "capRate">): number {
+  const W = Math.max(0, (k === "office" ? monthsToLet : L.t) + (sitting ? MAKE_READY_M[k] : 0));
+  const N = Math.max(1, termM);
+  const cap = (e.capRate?.[k] ?? 6) / 100;
+  const d = Math.pow(1 + Math.max(1e-4, cap), -1 / 12);
+  const share = Math.pow(d, W) * (1 - Math.pow(d, N)) / (1 - Math.pow(d, N + W));
+  return post * share * (stressed ? STRESS_RES : 1);
 }
 
 /**

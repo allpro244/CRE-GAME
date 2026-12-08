@@ -1,3 +1,4 @@
+import { dressedContext } from "./parkWalks";
 import { jobTrouble } from "@/engine/jobTrouble";
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
@@ -120,8 +121,8 @@ function mapPaintSig(g: GameState | null | undefined): string {
 /** Canvas pixel density per graphics setting: Extreme supersamples at 2x native
  *  (to 4x), Max at 1.5x (to 3x), High is native, Medium caps a retina screen at
  *  1.25x, Low draws at 1x. */
-const ratioFor = (q: "low" | "medium" | "high" | "max" | "extreme", dpr: number) =>
-  q === "low" ? 1 : q === "medium" ? Math.min(dpr, 1.25) : q === "extreme" ? Math.min(4, dpr * 2) : q === "max" ? Math.min(3, dpr * 1.5) : dpr;
+const ratioFor = (q: "low" | "medium" | "high" | "max" | "extreme" | "ultra", dpr: number) =>
+  q === "low" ? 1 : q === "medium" ? Math.min(dpr, 1.25) : q === "extreme" || q === "ultra" ? Math.min(4, dpr * 2) : q === "max" ? Math.min(3, dpr * 1.5) : dpr;
 
 const CITY_CENTER: [number, number] = [-70.9, 41.1];
 
@@ -378,7 +379,7 @@ export default function MapView() {
     (async () => {
       const m = city.manifest as unknown as CityFrame;
       const frame = Array.isArray(m?.bbox) && Array.isArray(m?.core) ? m : FALLBACK;
-      const base = await resolveBaseStyle(city.context);
+      const base = await resolveBaseStyle(dressedContext(city.context));
       if (disposed || !el.current) return;
       // BOTH DIMENSIONS OF THE WINDOW, because the island has to fit in both.
       // Only the width was ever read, and the height was assumed to be the
@@ -393,7 +394,8 @@ export default function MapView() {
         style: composeStyle(base, city),
         ...shot.wide,
         minZoom: shot.wide.zoom - 0.9, // whole city stays in frame; tiles never vanish
-        maxPitch: 70,
+        // Ultra draws the sky and the far shore (real/sky.ts), so its camera may tip up to them
+        maxPitch: graphics === "ultra" ? 82 : 70,
         attributionControl: { compact: true },
         canvasContextAttributes: { antialias: true },
         pixelRatio: ratioFor(graphics, dpr),
@@ -441,7 +443,7 @@ export default function MapView() {
         // the beautiful-buildings renderer: meshes with procedural facades
         // the 3D city, planted once here and again, in place, when the city grows
         const plant = (cityNow: NonNullable<typeof city>) => {
-            const volumes = cityNow.buildings3d as BuildingVolume[], ctx = cityNow.context as GeoJSON.FeatureCollection | null;
+            const volumes = cityNow.buildings3d as BuildingVolume[], ctx = dressedContext(cityNow.context) as GeoJSON.FeatureCollection | null;
             if (disposed || !volumes?.length) return;
             // the layer being replaced stays on screen until its successor is built
             //
@@ -765,7 +767,7 @@ export default function MapView() {
     replantAt.current = performance.now();
     builtCityRef.current = city;
     const empty = { type: "FeatureCollection", features: [] } as GeoJSON.FeatureCollection;
-    (map.getSource("bw-context") as maplibregl.GeoJSONSource | undefined)?.setData((city.context ?? empty) as GeoJSON.FeatureCollection);
+    (map.getSource("bw-context") as maplibregl.GeoJSONSource | undefined)?.setData((dressedContext(city.context) ?? empty) as GeoJSON.FeatureCollection);
     (map.getSource("bw-buildings") as maplibregl.GeoJSONSource | undefined)?.setData((city.buildingFeatures ?? empty) as GeoJSON.FeatureCollection);
     const fc = city.parcelFeatures as GeoJSON.FeatureCollection | undefined;
     if (fc) (map.getSource("bw-parcels") as maplibregl.GeoJSONSource | undefined)?.setData({
@@ -1565,12 +1567,22 @@ export default function MapView() {
     // ...and the condition index every price reader in the engine uses: the
     // holding's own where it is yours, the age-derived reading elsewhere.
     const cond = new Map<string, number>();
+    // ...and the floors above them: the let share of the building's own use,
+    // so an emptying building shows bare floors behind its glass
+    const occ = new Map<string, number>();
     for (const bbl of layer.rangesByBBL.keys()) {
       const h = game.holdings[bbl];
       const rec = resolveRec(parcels, game, bbl);
       if (!rec || rec.class === "land" || !rec.bldgArea) continue;
       cond.set(bbl, condIdxOf(rec, game.month, h?.condition, h));
       const retailSf = useSf(rec, "retail");
+      {
+        const upperSf = rec.bldgArea - retailSf;
+        if (upperSf > 300 && rec.class !== "retail") {
+          if (h) occ.set(bbl, Math.max(0, Math.min(1, h.tenants.reduce((n, t) => n + ((t.use ?? rec.class) === "retail" ? 0 : t.sf), 0) / upperSf)));
+          else occ.set(bbl, useOccupancy(rec, game.econ, rec.class as Parameters<typeof useOccupancy>[2]));
+        }
+      }
       if (retailSf > 300) {
         if (h) {
           const let_ = h.tenants.reduce((n, t) => n + ((t.use ?? rec.class) === "retail" ? t.sf : 0), 0);
@@ -1602,6 +1614,7 @@ export default function MapView() {
       }
     }
     layer.setRetail(ret);
+    layer.setOccupancy(occ);
     layer.setCondition(cond);
     // the courthouse on the door: auction lots, noticed foreclosures, and
     // owned balloons inside eighteen months — cycle risk on the skyline.
@@ -1926,6 +1939,8 @@ export default function MapView() {
       const dpr = window.devicePixelRatio || 1;
       const want = ratioFor(graphics, dpr);
       if (map && map.getPixelRatio() !== want) map.setPixelRatio(want);
+      const tip = graphics === "ultra" ? 82 : 70;
+      if (map && map.getMaxPitch() !== tip) map.setMaxPitch(tip);
       mq?.removeEventListener("change", apply);
       mq = window.matchMedia(`(resolution: ${dpr}dppx)`);
       mq.addEventListener("change", apply);

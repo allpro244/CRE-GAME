@@ -1863,7 +1863,7 @@ export interface MerchantBook {
 export interface Alert {
   id: number;
   q: number;                 // the month it fired
-  kind: "swan" | "bank" | "portfolio" | "ground" | "sale" | "fed" | "delivered";
+  kind: "swan" | "bank" | "portfolio" | "ground" | "sale" | "fed" | "delivered" | "tenant";
   tone: "bad" | "good";      // a black swan or a white one
   title: string;
   body: string;

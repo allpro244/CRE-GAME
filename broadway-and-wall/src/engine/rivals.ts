@@ -4655,7 +4655,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   for (const bbl of Object.keys(parcels)) {
     if (listed.has(bbl) || jobs.has(bbl) || s.holdings[bbl] || ownerOf(s, bbl) || s.cityGroundLeases?.[bbl] || isCivicLand(s, bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.class !== "land" || !(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) continue;
+    if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
     const reservation = Math.max(landValue(rec, s.econ), ownerAskPsf(rec, s.econ) * rec.lotArea);
     if (!(reservation > 0)) continue;
     if (holdValueFor(s, bv, rec) >= reservation * (1 + BUY_CLOSING)) { pipeline += reservation; lots++; }

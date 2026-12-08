@@ -843,17 +843,6 @@ function exportHeads(s: GameState, E: EconomyState, j: number): number {
 }
 
 // ---------------------------------------------------------------- construction's buyers
-/** The homebuilders' draws this month: every house going up on the plats (homes.ts), its budget spread over its build. */
-function homeBuilding(s: GameState): number {
-  const units = s.homes?.units;
-  if (!units) return 0;
-  let out = 0;
-  for (const u of Object.values(units)) {
-    if (!(u.startM <= s.month && s.month < u.doneM)) continue;
-    out += u.budget / Math.max(1, u.doneM - u.startM);
-  }
-  return out;
-}
 /**
  * PUBLIC WORKS: the city's own building — streets, schools, the water main.
  * Zero until the city's budget exists (citygov.ts, ONE_ECONOMY_PLAN.md step
@@ -865,10 +854,10 @@ function publicWorks(s: GameState): number {
   return 0;
 }
 export interface ConstructionDemand {
-  /** New commercial building (the pipeline), houses on the plats, repairs to let commercial floors, to let flats, to owner-occupied homes, public works — a month. */
-  pipeline: number; homes: number; repairCommercial: number; repairFlats: number; repairOwners: number; publicWorks: number;
+  /** New commercial building (the pipeline), repairs to let commercial floors, to let flats, to owner-occupied homes, public works — a month. */
+  pipeline: number; repairCommercial: number; repairFlats: number; repairOwners: number; publicWorks: number;
 }
-const conTotal = (c: ConstructionDemand) => c.pipeline + c.homes + c.repairCommercial + c.repairFlats + c.repairOwners + c.publicWorks;
+const conTotal = (c: ConstructionDemand) => c.pipeline + c.repairCommercial + c.repairFlats + c.repairOwners + c.publicWorks;
 /**
  * WHAT THE TOWN BUYS FROM THE TRADES THIS MONTH, beyond what firms buy
  * through the IO table: the commercial pipeline at the cost of building it,
@@ -878,7 +867,7 @@ const conTotal = (c: ConstructionDemand) => c.pipeline + c.homes + c.repairComme
  */
 function constructionBought(s: GameState, hm: { rent: number; ownerValue: number }, firmRent: number): ConstructionDemand {
   return {
-    pipeline: buildingSpend(s), homes: homeBuilding(s),
+    pipeline: buildingSpend(s),
     repairCommercial: REPAIR_PER_COMMERCIAL_RENT * firmRent,
     repairFlats: REPAIR_PER_FLAT_RENT * hm.rent,
     repairOwners: REPAIR_OWNER_PER_VALUE_YR / 12 * hm.ownerValue,
@@ -1452,7 +1441,7 @@ export function tickEconomy(s: GameState): void {
   const rCon = rpc[IND_CON];
   let cLocal = 0, gLocal = 0, xTot = 0;
   for (let j = 0; j < N_IND; j++) { cLocal += rpc[j] * fH[j]; gLocal += buy[j][2]; xTot += X[j]; }
-  const landBuild = con.pipeline + con.homes + con.repairCommercial + con.repairFlats;
+  const landBuild = con.pipeline + con.repairCommercial + con.repairFlats;
   transfer(L, ACCOUNTS.households, M, cLocal, "spend", "hh>mkt:spend");
   transfer(L, ACCOUNTS.households, ACCOUNTS.rest, C - cLocal, "imports", "hh>row:imports");
   transfer(L, ACCOUNTS.households, M, rCon * con.repairOwners, "building", "hh>mkt:home repairs");

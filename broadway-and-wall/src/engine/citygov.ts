@@ -53,7 +53,7 @@
 // No other stream moves when City Hall does.
 import type { Econ, GameState } from "./types";
 import { BUILT_CLASSES, START_YEAR, raiseAlert, mleg } from "./types";
-import { rng, pushNewsPublic, islandResidents, SF_PER_HOME, PEOPLE_PER_HOME, openingVac } from "./market";
+import { rng, pushNewsPublic, islandResidents, SF_PER_HOME, openingVac } from "./market";
 import { TAX_RATE, classValuePsf, isRevaluation } from "./value";
 import { why as whyEv, whyAt, whyMark, whyNation } from "./why";
 import { whyTown } from "./economy";
@@ -380,19 +380,16 @@ export function renewalAsk(e: Econ, yearBuilt: number | undefined, ask: number, 
  * most of it across the water (since ONE_ECONOMY step 2, twice the old
  * engine's count, because the jobs off the commercial floors joined the
  * town's). City Hall taxes and serves the city: the people in the island's
- * flats (the register's island renters, economy.ts `economyToEngine`) and the
- * households in its plats' houses (homes.ts, each at PEOPLE_PER_HOME, with the
- * register's children per household); its payroll tax falls on the jobs on
- * its map (the named firms' heads). Before the books open, the island's
+ * flats (the register's island renters, economy.ts `economyToEngine`); its
+ * payroll tax falls on the jobs on its map (the named firms' heads). Before the books open, the island's
  * occupied flats (market.ts `islandResidents`) and the town's jobs stand in.
  */
 function cityPeople(e: Econ): { persons: number; kids: number; households: number } {
   const isl = e.eco?.island;
-  const plat = Math.max(0, e.newHomes ?? 0);
   const kidsPerHh = (e.ages?.kids ?? 0) / Math.max(1, e.eco?.households ?? ((e.population ?? 0) / HH_SIZE));
-  if (isl && isl.persons > 0) return { persons: isl.persons + plat * PEOPLE_PER_HOME, kids: isl.kids + plat * kidsPerHh, households: isl.households + plat };
+  if (isl && isl.persons > 0) return { persons: isl.persons, kids: isl.kids, households: isl.households };
   const r = islandResidents(e);
-  return { persons: r.residents + plat * PEOPLE_PER_HOME, kids: (r.homes + plat) * kidsPerHh, households: r.homes + plat };
+  return { persons: r.residents, kids: r.homes * kidsPerHh, households: r.homes };
 }
 
 // ---------------------------------------------------------------- the roll and the lines
@@ -408,7 +405,7 @@ export function marketRoll(e: Econ): { commercial: number; homes: number } {
   const households = cityPeople(e).households;
   const off = Math.max(0, households - islandResidents(e).homes);
   const owners = Math.min(off, households * OWN_RATE);
-  const homePrice = (e.homes?.psf ?? fundamentalHomePsf(e)) * HOME_SF;
+  const homePrice = fundamentalHomePsf(e) * HOME_SF;
   const flat = Math.max(0, classValuePsf(e, "multifamily")) * SF_PER_HOME;
   return { commercial, homes: owners * homePrice + (off - owners) * flat };
 }

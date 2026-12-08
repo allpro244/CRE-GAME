@@ -455,23 +455,11 @@ export const clamp01 = (x: number) => Math.max(0, Math.min(1, x ?? 0.5));
 
 // The buildable envelope, and nothing else. Ashport has no use districts —
 // any class on any lot — so the only limit is how much floor area the FAR
-// allows, and how much of the lot you choose to cover with it.
-// ...WITH ONE EXCEPTION: land zoned for agriculture (the region map's farms)
-// carries no building envelope at all until the board rezones it
-// (landdev.ts) — the town-wide FAR-2 floor is for town lots, not for a field.
+// allows, and how much of the lot you choose to cover with it. Every town lot
+// carries at least FAR 2 (a walk-up).
 export function farMaxFor(rec: { farMaxComm: number; farMaxRes: number; zoneDist?: string }): number {
-  // farmland, and a plat's common land (OS: its parks and pond, landdev.ts hoaRecords), carry no envelope
-  if (rec.zoneDist === "AG" || rec.zoneDist === "OS") return 0;
-  // A SUBURBAN DISTRICT MEANS WHAT IT SAYS. The town-wide FAR-2 floor is the
-  // island's (every downtown lot carries at least a walk-up); a rezoning to
-  // R-2 at FAR 0.6 is the board granting houses and two-flats, and flooring it
-  // at 2 handed every plat lot a three-storey apartment envelope nobody
-  // approved (landdev.ts REZONE).
-  if (LOW_DENSITY_ZONES.has(rec.zoneDist ?? "")) return Math.max(rec.farMaxComm, rec.farMaxRes);
   return Math.max(rec.farMaxComm, rec.farMaxRes, 2);
 }
-/** Districts whose stated envelope is the envelope: the region's suburban residential zones (landdev.ts; an unpacked neighbourhood's R-1, unpack.ts; a farm rezoned for a neighbourhood centre, C-N, towngrowth.ts). */
-export const LOW_DENSITY_ZONES: ReadonlySet<string> = new Set(["R-2", "R-1", "C-N"]);
 
 /**
  * THE SAME CAP, STATED AS A SHARE, so the dial and the planner cannot hold
@@ -722,9 +710,7 @@ export function marketConstructionQuote(econ: Econ, mix: UseMix, costTotal = 0):
  * pitch, published on econ.deskPx), the same law the player's quotes are
  * priced on (`deskQuote`). A named desk, or the regional volume desk. Every
  * construction coupon in the engine is this: rival takeovers of a stalled job
- * (rivals.ts), home builders' lines (homes.ts) and the builder's residual
- * (homeprice.ts) and land developers' A&D loans (growth.ts, on the desk's
- * land-loan loss class) each carried a private flat spread (2.4, or 2.6 + 0.6).
+ * (rivals.ts) once carried a private flat spread (2.4, or 2.6 + 0.6).
  */
 export function constructionRatePct(e: Pick<Econ, "indexRate"> & Partial<Pick<Econ, "deskPx">>, lender?: string, rel = 0, cls: "construction" | "land" = "construction"): number {
   const desks = constructionDesks();
@@ -1118,8 +1104,8 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // rules below (the 60% street-wall base, the plate ladder) are about a
   // building on a street, and a centre or a distribution box is not one.
   const prod = custom?.product && !custom.shell ? productOf(custom.product.key) : undefined;
-  // the grocer's own store is underwritten on its sales; where they are not known (the islands) there is no such scheme
-  if (prod?.key === "grocery" && rec.grocerSales === undefined) return null;
+  // the grocer's own store is underwritten on its sales, which no lot here knows: there is no such scheme
+  if (prod?.key === "grocery") return null;
   if (custom?.product && (!prod || prod.use !== o.use)) return null;
   const site = prod ? layoutProduct(prod, rec.lotArea, o.coverage) : null;
   if (prod && !site) return null;
@@ -1152,7 +1138,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // which is why every new building's income used to be struck on cores.
   const envelope = rec.lotArea * (o.envelopeFar ?? farMaxFor(rec));
   // A product inside its envelope draws its site plan; one the envelope cannot
-  // hold (a farm, FAR 0) is not offered — shrinking it would be another building.
+  // hold is not offered — shrinking it would be another building.
   if (site && site.gsf > envelope + 1) return null;
   const gsf = site ? site.gsf : Math.round(Math.min(rec.lotArea * cov * fl * formKept, envelope) / 100) * 100;
   const rentable = Math.round((gsf * rentableRatio(plate, fl)) / 100) * 100;
@@ -1398,20 +1384,8 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
     for (const a of prod.anchors) {
       const each = Math.floor((rentable * a.share) / a.n);
       if (each <= 0) continue;
-      // A GROCER PAYS OUT OF ITS SALES (region: rec.grocerSales, towngrowth.ts).
-      // Where the trade area's food spending is known, the grocer's rent is
-      // what its sales carry: a food retailer's whole occupancy cost — base
-      // rent plus the NNN charges — runs a median 3.16% of sales (Karabus
-      // food-retail occupancy survey: 2.43-4.88%, median 3.16%; appraisal
-      // practice caps grocers' total occupancy near 4%) [S]. The NNN part is
-      // what this building recovers from it (the same opex and recovery the
-      // NOI stack below charges), so the base rent is the rest. Elsewhere
-      // (the islands) it is the inline rent times the product's ratio, as before.
-      let rentRaw = rentPsf0 * a.rentRatio;
-      if (a.label === "grocer" && rec.grocerSales !== undefined) {
-        const nnn = overMix(mix, (u) => opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u)) * overMix(mix, (u) => RECOVERY_RATE[u]);
-        rentRaw = Math.max(0, (GROCER_OCCUPANCY * rec.grocerSales) / (each * a.n) - nnn);
-      }
+      // an anchor's rent is the inline rent times the product's ratio
+      const rentRaw = rentPsf0 * a.rentRatio;
       for (let i = 0; i < a.n; i++) {
         anchors.push({
           name: "", sector: prod.use === "industrial" ? "logistics" : a.label === "big box" ? "apparel" : "food",

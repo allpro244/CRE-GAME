@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, UseMix } from "./types";
@@ -17,7 +17,6 @@ import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand"
 import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12, BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M } from "./market";
 import { closeRecord, openRecord } from "./firmRecord";
 import { firmShort } from "./firm";
-import { isHoaBbl } from "./landdev";
 import { productOf, ANCHOR_NAMES, type ProductKey, type ProductSite } from "./products";
 export { zoneUseBar };
 export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from "./value";
@@ -26,10 +25,10 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
 import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, boxBuilds, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd, conveyedCondIdx, takeConveyedCond } from "./rivals";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, boxBuilds, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd, conveyedCondIdx, takeConveyedCond } from "./rivals";
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
-import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
+import { sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
 import { deskWithRoom } from "./rivalDebt";
 import { ownerSells } from "./streetLoans";
 import { devScheme } from "./plans";
@@ -454,7 +453,7 @@ function publicOpenings(s: GameState, parcels: ParcelTable): void {
     if (w.m < s.month - 1) continue;
     if ((s.cityJobs ?? []).some((j) => j.bbl === w.bbl) || (s.cityPlans ?? []).some((p) => p.bbl === w.bbl)) continue;
     const rec = resolveRec(parcels, s, w.bbl);
-    if (!rec || rec.homeLot || !(rec.lotArea > 0) || s.holdings[w.bbl] || s.developments[w.bbl] || isCivicLand(s, w.bbl)) continue;
+    if (!rec || !(rec.lotArea > 0) || s.holdings[w.bbl] || s.developments[w.bbl] || isCivicLand(s, w.bbl)) continue;
     const standing = rec.class !== "land" && rec.bldgArea > 0;
     if (standing && !worthClearing(s, rec)) continue;
     const probe = founderProbe(s, "merchant_builder", w.bbl);
@@ -2319,7 +2318,6 @@ function startDevelopmentUncapped(
   if (!s.holdings[bbl]) return { s, err: "Buy the land first." };
   if (rec.class !== "land") return { s, err: "Demolish the existing building first." };
   if (s.developments[bbl]) return { s, err: "Construction is already underway." };
-  if (s.homes?.units[bbl]) return { s, err: "A house is already going up on it." };
   // You cannot break ground on a site you are trying to sell. Somebody is
   // marketing this lot to buyers right now.
   if (s.holdings[bbl].sale) return { s, err: "It is listed for sale. Withdraw the listing first." };
@@ -4341,19 +4339,7 @@ function demolishFor(s: GameState, parcels: ParcelTable, bbl: string, rec: NonNu
   s.news.unshift({ q: s.month, kind: yours ? "event" : "info", bbl, text: `Teardown · ${rec.address} (built ${rec.yearBuilt || "earlier"}): ${firm.name} bought it under contract and is clearing it for ${use}.` });
 }
 
-/**
- * WHERE A REDEVELOPER LOOKS: the town's deeds. On the region map the parcel
- * table also holds the farms, every lot of every plat and the houses on them,
- * the plats' common ground and the unpacked neighbourhoods' family homes —
- * none of which a teardown buyer scouts (a field has nothing to tear down; a
- * plat's lots are held to houses by their covenants and its homes-only
- * district, value.ts HOMES_ONLY_ZONES). Drawing the month's sample from all of
- * them meant the looks at the town thinned as the county was platted: on seed 1
- * the table grew 2,026 -> 4,589 deeds in thirty years, so the inner ring was
- * looked at less than half as often by the end, just as its land rose 5x.
- * An island has none of them, so its scope is its whole table, the same list,
- * drawn the same way.
- */
+/** WHERE A REDEVELOPER LOOKS: the town's deeds, the whole table. */
 let SCOPE: { n: number; first: string | undefined; list: string[]; set?: Set<string> } | null = null;
 /** teardownScope as a set, for a canvass asking one lot at a time. */
 function teardownSet(parcels: ParcelTable, bbls: string[]): Set<string> {
@@ -4362,14 +4348,8 @@ function teardownSet(parcels: ParcelTable, bbls: string[]): Set<string> {
 }
 function teardownScope(parcels: ParcelTable, bbls: string[]): string[] {
   if (SCOPE && SCOPE.n === bbls.length && SCOPE.first === bbls[0]) return SCOPE.list;
-  const list: string[] = [];
-  let all = true;
-  for (const b of bbls) {
-    const p = parcels[b];
-    if (p && (p.tract || p.ag || p.homeLot || isHoaBbl(b) || HOMES_ONLY_ZONES.has(p.zoneDist ?? ""))) { all = false; continue; }
-    list.push(b);
-  }
-  SCOPE = { n: bbls.length, first: bbls[0], list: all ? bbls : list };
+  void parcels;
+  SCOPE = { n: bbls.length, first: bbls[0], list: bbls };
   return SCOPE.list;
 }
 
@@ -5075,13 +5055,13 @@ function firmDevReview(
     if (seen.has(bbl)) return false;
     seen.add(bbl);
     if (s.holdings[bbl] || s.developments[bbl]) return false;
-    if (parcels[bbl]?.homeLot || jobAt.has(bbl) || s.merged?.[bbl]) return false;
+    if (jobAt.has(bbl) || s.merged?.[bbl]) return false;
     const filed = planAt.get(bbl);
     // a rival's proposal this month is still open to a higher limit (7.12); any other is under contract
     if (filed && !(filed.firmId && filed.firmId !== r.id && filed.decidedM === s.month && filed.contract)) return false;
     if (isCivicLand(s, bbl) || ownerOf(s, bbl)) return false;
     const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.homeLot) return false;
+    if (!rec) return false;
     if (rec.class === "land" || !(rec.bldgArea > 0)) return rec.lotArea >= 1500;
     // A STANDING BUILDING (step 7 PR 7.14): in the teardown scope, its holder
     // on record to sign with, not ground-leased or landmarked, and worth more
@@ -5771,54 +5751,6 @@ function breakCityGround(
 }
 
 /**
- * A BUILDING THE TRADE AREA CALLS FOR (the region map's growth, towngrowth.ts):
- * a grocery-anchored centre where enough households live without one. The
- * site, the size and the anchor are the trade area's; the building is a
- * firm's (step 7 PR 7.20). The grocer's lease is the product's signed anchor
- * paper (products.ts), so the pro forma lets it before the slab and the
- * construction desk sizes its advance on it (proforma.ts: the anchors' credit
- * advance). The scheme goes to the firm that would make the most of it: among
- * firms with a free place in their development team (devTeam.ts hasFreeSlot)
- * whose box holds retail and who can fund it their own way, the one whose
- * limit for the land beats today's price by most, B - price = basis x
- * (h / bar - 1) [D, as in developerLook] -- a scheme none of them clears is
- * not built. If that firm's balance sheet cannot carry it, the next one's
- * is asked; there is no contest and no anonymous builder. (The board's
- * rezoning coin, towngrowth.ts C_ODDS, is the board's and stays.)
- */
-export function startTradeAreaBuilding(
-  s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null,
-  bbl: string, use: DevUse, floors: number, plate: number, product?: ProductKey,
-): boolean {
-  const rec = resolveRec(parcels, s, bbl);
-  if (!rec) return false;
-  const u = underwriteDevelopment(s, parcels, bbl, use, floors, plate, undefined, 0.5, undefined, product);
-  if (!u) return false;
-  const lead = dominantOf(devMix(use));
-  // the month's equity-stretch memory, written at the first start test as before (firmHurdle reads it)
-  equityStretch(s);
-  const bids: { r: Rival; surplus: number }[] = [];
-  for (const r of livingRivals(s)) {
-    if (!hasFreeSlot(s, r)) continue;
-    const box = mindOf(s, r).box.classes;
-    if (box && !box.includes(lead)) continue;
-    // funded its own way: on the desk's advance, or on its own money
-    if (!u.financeable && !buildsWithoutBank(s, r)) continue;
-    // every firm on its own mind (firmHurdle); a builder firm's habits are no longer read (7.22)
-    if (!boxBuilds(s, r, use)) continue;
-    const h = firmHurdle(s, r, u.plan, use);
-    if (!Number.isFinite(h)) continue;
-    const surplus = u.plan.basisTotal * (h - 1);
-    if (surplus >= 0) bids.push({ r, surplus });
-  }
-  bids.sort((a, b) => b.surplus - a.surplus || (a.r.id < b.r.id ? -1 : 1));
-  for (const { r } of bids) {
-    if (breakCityGround(s, parcels, adjacency, bbl, rec, use, floors, plate, { decided: true, product, firmId: r.id })) return true;
-  }
-  return false;
-}
-
-/**
  * THE CRANES THAT WERE ALREADY UP.
  *
  * Every city opened with nothing under construction — the Economy page read
@@ -5934,11 +5866,11 @@ function openingProject(
   const jobAt = new Set((s.cityJobs ?? []).map((j) => j.bbl));
   while (walk.at < walk.lots.length) {
     const bbl = walk.lots[walk.at++];
-    if (s.holdings[bbl] || s.developments[bbl] || s.merged?.[bbl] || jobAt.has(bbl) || parcels[bbl]?.homeLot) continue;
+    if (s.holdings[bbl] || s.developments[bbl] || s.merged?.[bbl] || jobAt.has(bbl)) continue;
     if ((s.cityPlans ?? []).some((p) => p.bbl === bbl || p.assemble?.includes(bbl))) continue;
     if (isCivicLand(s, bbl) || ownerOf(s, bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.homeLot || rec.class !== "land" || rec.lotArea < 1500) continue;
+    if (!rec || rec.class !== "land" || rec.lotArea < 1500) continue;
     const ds0 = devScheme(s, r, rec);
     if (!ds0) continue;
     const use: DevUse = ds0.use === "retail" && retailWantsMixed(rec) ? "mixed" : ds0.use;

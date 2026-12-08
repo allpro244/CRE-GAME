@@ -8,8 +8,8 @@
 //               and it is approved if it meets the code and refused if it does
 //               not — there is no hearing to win or lose.
 //   MAJOR       five lots or more: a subdivision. Preliminary and final plat in
-//               front of the board, the plat process the farm tracts go through
-//               (landdev.ts: its fees, its months, its odds).
+//               front of the board, a subdivision plat (its fees, its months,
+//               its odds).
 //
 // The code a split is checked against (SPLIT_RULES, by district):
 //

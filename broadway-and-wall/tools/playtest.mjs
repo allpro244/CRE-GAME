@@ -13,7 +13,10 @@
 //
 // Flows: start (a town starts in < 10 s), picker (the Build desk's product
 // picker on a commercial lot), pages (every place and building-file tab),
-// island (Pay ask on a building, take a counter if one comes, run a year).
+// island (Pay ask on a building, take a counter if one comes, run a year),
+// studio (Classic, the interface players get: a lot bought, the Build studio
+// opened, the roof dragged and timed, the market study filled, ground broken,
+// three months of the job read off the file; ui-revamp/BUILD_DESK_PLAN.md).
 // (The land flow — a farm bought, platted and sold as lots — went with the
 // region map, removed from the game 2026-12-08.)
 //
@@ -44,7 +47,7 @@ const OUT = join(APP, "shots", "playtest");
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; };
 const has = (n) => argv.includes("--" + n);
-const ALL = ["start", "picker", "pages", "island"];
+const ALL = ["start", "picker", "pages", "island", "studio"];
 const ONLY = (flag("only", "") || ALL.join(",")).split(",").filter(Boolean);
 const SEED = Number(flag("seed", 7));
 // the picker buys a large lot, so the town opens with $10M (the setup page's Custom cash) rather than $2.5M
@@ -276,8 +279,8 @@ async function load(q = "?ui=next") {
   await js(HELPERS);
 }
 /** The start menu to a playing game, through the setup page, as a player would. */
-async function newGame(cityName, seed, cashM) {
-  await load();
+async function newGame(cityName, seed, cashM, q) {
+  await load(q);
   // the menu opens the setup page (a first-time player lands on it directly)
   // (the button is disabled while the page boots: keep trying until the setup page is up)
   for (let i = 0; i < 80; i++) {
@@ -575,6 +578,127 @@ await flow("island", async () => {
   await screen("year-later");
   check(await st(`!!g.holdings[${S(bbl)}]`), "still owns the building a year on");
   note(`12 months at ${(ctx.advMs / ctx.months / 1000).toFixed(2)} s · NW ${(ctx.last.nw / 1e6).toFixed(2)}M`);
+});
+
+// THE BUILD STUDIO IN CLASSIC (ui-revamp/BUILD_DESK_PLAN.md). The other flows
+// drive the shelved shell; this is the screen a player gets. A lot is bought
+// by the store (the buying file has its own flow), everything after is the
+// studio's own controls: its levers, a real mouse on the roof handle, its
+// boxes, its button.
+await flow("studio", async () => {
+  townUp = false;
+  await newGame(TOWN, SEED, 25, "");
+  const file = `document.querySelector(".pf")`;
+  const lots = await st(`Object.values(s.parcels).filter((r) => r.class === "land" && !g.holdings[r.bbl] && r.lotArea >= 12000 && r.lotArea <= 60000 && !/^(R1|AG|A)/.test(r.zoneDist ?? ""))
+    .map((r) => ({ b: r.bbl, d: r.demandScore ?? 0 })).sort((a, b) => b.d - a.d).slice(0, 40).map((x) => x.b)`);
+  let bbl = null;
+  for (const b of lots) {
+    await js(`window.__store.getState().approach(${S(b)}); return true;`);
+    const ap = await st(`g.approaches[${S(b)}] ?? null`);
+    if (!ap || ap.refused || ap.ask === undefined) continue;
+    await js(`window.__store.getState().buyOff(${S(b)}, "cash", undefined, ${ap.ask}); return true;`);
+    if (await st(`!!g.holdings[${S(b)}]`)) { bbl = b; break; }
+  }
+  if (!check(!!bbl, "bought a vacant lot for cash")) return;
+  await js(`window.__store.getState().openProperty(${S(bbl)}, "build"); return true;`);
+  for (let i = 0; i < 40; i++) { if (await js(`return !!document.querySelector(".pf-studio-svg");`)) break; await sleep(250); }
+  await screen("studio-open", ".pf");
+  if (!check(await js(`return !!document.querySelector(".pf-studio-svg");`), "the Build studio opens on a lot you own")) return;
+  const lever = async (name) => { const hit = await tap(`/^${name}/`, `${file}?.querySelector(".pf-bench")`); await sleep(500); return hit; };
+  const inView = (sel) => js(`const e = document.querySelector(${S(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight;`);
+  check(await js(`return !!document.querySelector(".pf-ground");`), "the studio has a Break ground button");
+  note(`Break ground on screen when the studio opens: ${await inView(".pf-ground") ? "yes" : "no"}`);
+
+  // an office or a block of flats, whichever the district hosts
+  await lever("Use");
+  const use = await tap(`/^(Office|Multifamily)$/`, `${file}?.querySelector(".pf-bench")`); await sleep(700);
+  await lever("Use");
+  note(`use: ${use ?? "the lot's first legal use"}`);
+
+  // THE DRAWING STAYS INSIDE THE ZONING OUTLINE, and its labels inside the drawing
+  const stage = () => js(`const svg = document.querySelector(".pf-studio-svg"), env = svg?.querySelector(".pf-st-env"), big = svg?.querySelector(".pf-st-big");
+    const fl = [...(svg?.querySelectorAll(".pf-st-floor") ?? [])].map((r) => r.getBBox());
+    if (!svg || !fl.length) return null;
+    const vb = svg.viewBox.baseVal, bb = big?.getBBox(), eb = env?.getBBox();
+    return { floors: fl.length, top: Math.min(...fl.map((b) => b.y)), envTop: eb ? eb.y : null,
+      left: Math.min(...fl.map((b) => b.x)), envLeft: eb ? eb.x : null,
+      bigIn: bb ? bb.y >= vb.y && bb.x >= vb.x && bb.x + bb.width <= vb.x + vb.width : null };`);
+  const inside = async (when) => {
+    const g = await stage();
+    if (!check(!!g, `${when}: the section draws the scheme`)) return;
+    if (g.envTop !== null) check(g.top >= g.envTop - 1 && g.left >= g.envLeft - 1, `${when}: the scheme stands inside the zoning outline`, JSON.stringify(g));
+    check(g.bigIn !== false, `${when}: the size label is inside the drawing`, JSON.stringify(g));
+  };
+  await inside("as opened");
+
+  // THE ROOF, DRAGGED WITH A REAL MOUSE, and how long each move holds the page
+  const handle = () => js(`document.querySelector(".pf-studio-svg").scrollIntoView({ block: "center" });
+    const r = document.querySelector(".pf-st-h rect").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+  const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }, 90000);
+  const dragRoof = async (dy, steps, label) => {
+    const h = await handle();
+    await js(`window.__lt = []; window.__lto?.disconnect(); window.__lto = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration); }); window.__lto.observe({ entryTypes: ["longtask"] }); return true;`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: h.x, y: h.y, button: "none", buttons: 0 }, 90000);
+    await mouse("mousePressed", h.x, h.y);
+    const ms = [];
+    for (let i = 1; i <= steps; i++) {
+      const t = Date.now();
+      await mouse("mouseMoved", h.x, h.y + (dy * i) / steps);
+      await js(`await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return true;`, 90000);
+      ms.push(Date.now() - t);
+    }
+    await mouse("mouseReleased", h.x, h.y + dy);
+    await sleep(600);
+    const busy = await js(`window.__lto?.disconnect(); return window.__lt.reduce((a, b) => a + b, 0);`);
+    const med = [...ms].sort((a, b) => a - b)[ms.length >> 1];
+    note(`drag (${label}): ${med} ms a move to the next frame · ${Math.round(busy / steps)} ms a move of long tasks`);
+    return { med, busy: busy / steps };
+  };
+  const f0 = (await stage())?.floors ?? 0;
+  const d0 = await dragRoof(-90, 8, "levers shut");
+  const f1 = (await stage())?.floors ?? 0;
+  check(f1 > f0, "dragging the roof up adds floors", `${f0} → ${f1}`);
+  await inside("after the drag");
+  await screen("studio-dragged", ".pf");
+  await lever("Quality"); const d1 = await dragRoof(30, 6, "Quality open"); await lever("Quality");
+  await lever("Contract and loan"); const d2 = await dragRoof(-30, 6, "loan open"); await lever("Contract and loan");
+  // a drag must follow the hand: no move may hold the page for 50 ms of long tasks (software GL frames are not counted)
+  const worst = Math.max(d0.busy, d1.busy, d2.busy);
+  if (has("drag-budget")) check(worst <= Number(flag("drag-budget", 50)), "a roof drag holds the page under the budget each move", `${Math.round(worst)} ms`);
+
+  // YOUR MARKET STUDY: the street's rents, then your months and your cap
+  const typeIn = (label, v) => js(`const i = document.querySelector('input[aria-label="${label}"]'); if (!i) return false; i.scrollIntoView({ block: "center" }); i.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${S(String(v))});
+    i.dispatchEvent(new Event("input", { bubbles: true })); i.blur(); return true;`);
+  // (the study is a lever from Phase 1 on; before it, the form is always open)
+  if (!(await js(`return !!document.querySelector('input[aria-label="Months to let"]');`))) await lever("Market study");
+  check(!!(await tap(`/^Use today's street rents/`, file)), "the study offers today's street rents"); await sleep(400);
+  check(await typeIn("Months to let", 12) && await typeIn("Exit cap", 6), "the study takes months to let and an exit cap"); await sleep(500);
+  const study = await js(`return __pt.norm(document.querySelector(".pf-yours-out")?.innerText ?? "");`);
+  check(/Yield on cost/.test(study) && /Profit/.test(study), "the returns show once the study is in", study);
+  await screen("studio-study", ".pf");
+
+  // BREAK GROUND, with whatever loan the desk quotes
+  const plan = await st(`(() => { const d = g.holdings[${S(bbl)}]?.devDraft; return d ? { floors: d.floors, use: d.use } : null; })()`);
+  const why = await js(`const b = document.querySelector(".pf-ground"); return b?.disabled ? __pt.norm(b.textContent) : null;`);
+  if (!check(!why, "the scheme can break ground with $25M", why ?? "")) return;
+  await js(`const b = document.querySelector(".pf-ground"); b.scrollIntoView({ block: "center" }); b.click(); return true;`); await sleep(1200);
+  const job = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { commitment: d.commitment, floors: d.floors, use: d.use } : null; })()`);
+  if (!check(!!job, "ground breaks", await st(`s.toast?.text ?? ""`))) return;
+  note(`building ${job.floors} floors of ${job.use} (drawn: ${plan?.floors} of ${plan?.use}) · loan ${(job.commitment / 1e6).toFixed(2)}M`);
+  check(!plan || job.floors === plan.floors, "the job is the scheme that was drawn", `${plan?.floors} drawn, ${job.floors} building`);
+
+  // THREE MONTHS OF THE JOB, the money checked, then the file read
+  const ctx = { tape: [], nwShare: 0.03 };
+  ctx.last = await snap(false);
+  for (let i = 0; i < 3; i++) await monthChecked(ctx);
+  await js(`window.__store.getState().openProperty(${S(bbl)}, "build"); return true;`); await sleep(1500);
+  await screen("studio-job", ".pf");
+  const text = await js(`return __pt.norm(${file}?.innerText ?? "");`);
+  check(!/Vacant land/.test(text), "a running job is not called vacant land", text.slice(0, 200));
+  check(!/Free and clear/.test(text), "a running job is not called free and clear");
+  if (job.commitment > 0) check(!/\$0 at \d/.test(text) && /drawn of/.test(text), "the construction loan reads what is drawn of what is committed", (text.match(/Construction loan.{0,80}/) ?? [""])[0]);
+  check(/Under construction/.test(text), "the file says the lot is under construction");
 });
 
 if (has("eval")) {

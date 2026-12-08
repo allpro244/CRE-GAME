@@ -619,7 +619,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
         <Effect rows={[
           { k: "Building", a: "", b: `${sf(dev.sf)} ${dev.use} · ${dev.floors} floors` },
           { k: "Budget", a: "", b: usd(dev.costTotal) },
-          { k: "Construction loan", a: "", b: `${usd(dev.loanBalance)} at ${dev.ratePct.toFixed(2)}%` },
+          { k: "Construction loan", a: "", b: dev.commitment > 0 ? `${usd(dev.loanBalance)} drawn of ${usd(dev.commitment)} at ${dev.ratePct.toFixed(2)}%` : "none: built with your equity" },
           { k: "Delivers", a: "", b: monthLabel(dev.deliverM) },
           { k: "Pre-let", a: "", b: pre > 0 ? `${sf(pre)} spoken for` : "none yet" },
         ]} note={`${Math.round(Math.max(0, Math.min(1, (game.month - dev.startM) / Math.max(1, dev.deliverM - dev.startM))) * 100)}% of the way through the build.`} />

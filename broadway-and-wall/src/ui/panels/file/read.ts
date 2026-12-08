@@ -19,7 +19,7 @@ import { useRentPsfYr, useRentableSf, flatsRollPsf, flatsMarkPsf, plateOf, remai
 import { stacksOf, assignTenantFloors, blocksOf, type CommercialUse, type SpaceBlock } from "@/engine/plates";
 import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/engine/leasing";
 import { currentAskPsfYr } from "@/engine/absorption";
-import { lookingFor } from "@/engine/streetRolls";
+import { lookingFor, leaseOutlook, type LeaseOutlook } from "@/engine/streetRolls";
 import { uses as usesOf, dominantUse } from "@/engine/mix";
 import { dscr, ltv, ltvTested } from "@/engine/debt";
 import { taxAppealQuote } from "@/engine/tax";
@@ -86,7 +86,27 @@ export interface VacRead {
   onMarketM: number | null;
   blocks: SpaceBlock[];
   looking: { firms: number; sf: number };
+  /** of the firms looking, who could take this space and why the rest do not (streetRolls.ts leaseOutlook) */
+  outlook: LeaseOutlook | null;
   lois: LOI[];
+}
+
+/**
+ * THE LEASING LEVER TELLS THE TRUTH (playtest 2026-12-07): "134 firms looking
+ * for retail" over a shop no firm toured in 26 months. How many of the firms
+ * looking this space could hold, how many would sign here at the least the
+ * book takes, and, when the typical one would not, what stands between them.
+ */
+export function outlookLine(o: LeaseOutlook, use: string): string {
+  const would = o.would >= 0.95 ? `~${Math.round(o.would)}` : o.would >= 0.05 ? "under 1" : "none";
+  return `${o.looking} firm${o.looking === 1 ? "" : "s"} looking for ${use} · ${o.fit} fit this space · ${would} would sign here`;
+}
+export function outlookWhy(o: LeaseOutlook): string | null {
+  if (!(o.fit > 0)) return o.looking > 0 ? "Every firm looking needs more room than this space has." : null;
+  const gap = o.res + o.bills + o.move - o.worth;
+  if (!(gap > 0)) return null;
+  const extra = [o.bills > 0.05 ? `$${o.bills.toFixed(2)} in bills over the town's` : "", o.move > 0.05 ? `$${o.move.toFixed(2)} to move` : ""].filter(Boolean).join(" and ");
+  return `The typical firm that fits values this space at $${o.worth.toFixed(2)}/sf a year (its trade can pay ${Math.round(o.capacity * 100)}% of the $${o.mkt.toFixed(2)} market rent here); the least you take is $${o.res.toFixed(2)}${extra ? `, plus ${extra}` : ""}: $${gap.toFixed(2)} more than the space is worth to it.`;
 }
 
 export interface FlatsRead {
@@ -337,6 +357,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
       onMarketM: since !== undefined && vacant >= minLettableSf(rec, p.use) ? Math.max(0, Math.round(month - since)) : null,
       blocks: blocks.filter((b) => b.use === p.use),
       looking: lookingFor(game, p.use),
+      outlook: leaseOutlook(game, parcels, bbl, p.use),
       lois: game.lois.filter((l) => l.bbl === bbl && (l.use ?? dominantUse(rec)) === p.use && l.kind !== "renewal"),
     });
   }
@@ -458,7 +479,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       key: `vac:${v.use}`, tone: v.avail > v.rentable * 0.25 ? "watch" : "open",
       verb: h.leasingHold ? "Leasing is on hold" : "Lease up",
       line: `${sf(Math.round(v.avail))} of ${v.use} empty${v.onMarketM !== null && v.onMarketM > 0 ? ` · ${v.onMarketM} mo on the market` : ""}`,
-      why: `Asking $${v.ask.toFixed(2)} against $${v.mkt.toFixed(2)} market${Math.abs(over) >= 0.03 ? ` (${over > 0 ? "+" : "−"}${Math.abs(over * 100).toFixed(0)}%)` : ""} · ${v.looking.firms} firm${v.looking.firms === 1 ? "" : "s"} looking in town`,
+      why: `Asking $${v.ask.toFixed(2)} against $${v.mkt.toFixed(2)} market${Math.abs(over) >= 0.03 ? ` (${over > 0 ? "+" : "−"}${Math.abs(over * 100).toFixed(0)}%)` : ""} · ${v.outlook ? outlookLine(v.outlook, v.use) : `${v.looking.firms} firm${v.looking.firms === 1 ? "" : "s"} looking in town`}`,
       act: { kind: "pick", pick: { kind: "vacant", use: v.use }, label: "See the space" },
     });
   }

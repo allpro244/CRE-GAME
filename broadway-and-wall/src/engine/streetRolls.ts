@@ -2127,6 +2127,80 @@ export function lookingFor(s: GameState, use: BuiltClass): { firms: number; sf: 
   return { firms, sf };
 }
 
+/** Who of the firms looking could take one of the player's empty legs, and why the rest do not (`leaseOutlook`). */
+export interface LeaseOutlook {
+  /** every firm in town looking for this kind of space (`lookingFor`) */
+  looking: number;
+  /** of them, the ones whose need this space can hold: what the broker shows them (`shop`, REQ_FIT) */
+  fit: number;
+  /** of those, how many would sign here rather than nothing at the least this landlord takes: the sum of each firm's chance over its taste */
+  would: number;
+  /** medians over the firms that fit, $/sf/yr: what the space is worth to them, the least you take, their move, the bills over the town's typical */
+  worth: number; res: number; move: number; bills: number;
+  /** median of what the firm's trade can pay against the market rent (tenantBooks.ts rentCapacity), and the market rent here */
+  capacity: number; mkt: number;
+}
+
+/**
+ * WHY NOBODY TOURS (playtest 2026-12-07). The lever read "134 firms looking
+ * for retail" over a new shop that drew no tour in 26 months: the count was
+ * every firm in town looking, whatever its size and whatever the space was
+ * worth to it. A firm tours the player's space only when its broker shows it
+ * (its need fits: `shop`'s REQ_FIT) and it would rather sign there, at the
+ * least this landlord's book takes (its reservation), than sign nothing — the
+ * participation test `shop` applies to the player's space and the street's
+ * alike. This reads that test for every firm looking, with the same numbers
+ * `shop` uses (worthOf, the move, the bills against the town's, the book's
+ * reservation), so the screen says how many could take the space and what
+ * stands between them and it. The firm's own taste is not known until it
+ * tours, so each firm counts its chance over the logit taste `shop` draws
+ * (standard Gumbel, TASTE): P(u >= -surplus / (TASTE * rent)) = 1 - exp(-exp(surplus / (TASTE * rent))) [D: the
+ * Gumbel tail, no new number]. Reads only; draws nothing.
+ */
+export function leaseOutlook(s: GameState, parcels: ParcelTable, bbl: string, use: BuiltClass): LeaseOutlook | null {
+  if (!COMM.includes(use as Comm)) return null;
+  const k = use as Comm;
+  const h = s.holdings[bbl], rec = resolveRec(parcels, s, bbl);
+  if (!h || !rec) return null;
+  const e = s.econ, m = s.month;
+  const avail = Math.max(0, Math.round(useVacantSf(rec, h, k, m)));
+  const condIdx = h.condIdx ?? initialCondIdx(rec, m);
+  const mkt = useRentPsfYr(rec, e, h.condition, k, condIdx);
+  const post = currentAskPsfYr(rec, e, h, k) * (1 - currentPackage(e, h, k));
+  if (!(avail > 0) || !(mkt > 0) || !(post > 0)) return null;
+  const V = deskView(s, parcels);
+  const sc = overallScore(rec, e, k, condIdx), load = expenseLoadPsf(rec, e, h.condition, k, h.assessed), pos = posOf(rec), book = h.ask?.[k];
+  const ff = k === "retail" ? V.footRel(bbl) : undefined;
+  const scale = TASTE[k] * goingRent(k, mkt, V.going(k));
+  let looking = 0, fit = 0, would = 0;
+  const W: number[] = [], Rs: number[] = [], Mv: number[] = [], B: number[] = [], C: number[] = [];
+  for (const sk of e.seekers ?? []) {
+    if (sk.use !== k) continue;
+    looking++;
+    if (sk.from === bbl || avail < sk.want * REQ_FIT[k]) continue;
+    const firm = firmOf(s, sk);
+    if (!firm) continue;
+    fit++;
+    const termM = V.termOf(firm);
+    const take = Math.min(sk.want, avail);
+    const cap = rentCapacity(e, firm, k);
+    const pc = placeCost(firm.fid !== undefined ? V.ctx.pts.get(firm.fid) : undefined, pos, hourCost(firm));
+    const worth = worthOf(firm, k, mkt, sc, take, pc.cost, ff, cap);
+    const move = sk.from || sk.fromPlayer ? moveCostPsfYr(e, k, termM, firm) : 0;
+    const res = book && book.a > 0 ? reservation(book, k, post, termM, false, false, V.monthsToLet(k)) : post;
+    const bills = V.expOf(k, load, termM) - V.expOf(k, V.typLoad(k), termM);
+    const surplus = worth - bills - move - res;
+    would += scale > 0 ? 1 - Math.exp(-Math.exp(surplus / scale)) : surplus >= 0 ? 1 : 0;
+    W.push(worth); Rs.push(res); Mv.push(move); B.push(bills); C.push(cap);
+  }
+  const med = (a: number[]) => {
+    if (!a.length) return 0;
+    const b = [...a].sort((x, y) => x - y), i = b.length >> 1;
+    return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2;
+  };
+  return { looking, fit, would, worth: med(W), res: med(Rs), move: med(Mv), bills: med(B), capacity: med(C), mkt };
+}
+
 /** The firm a player's-desk tour is for (it chose the building: shop → e.playerTours): in talks there from now. */
 export function seekerFirm(s: GameState, fid: number, want: number): { firm: Tenant; want: number } | null {
   const k = s.econ.seekers?.find((x) => x.fid === fid);

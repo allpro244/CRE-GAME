@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, UseMix } from "./types";
@@ -2744,6 +2744,9 @@ function demolishUncapped(s: GameState, parcels: ParcelTable, bbl: string): { s:
   nh.condition = "standard";
   nh.lastCapM = s.month;
   next.lois = next.lois.filter((l) => l.bbl !== bbl);
+  // A cleared site is appraised as one the day it is cleared (value.ts
+  // restrikeAppraisal), not carried at the January building figure.
+  restrikeAppraisal(next, parcels, bbl);
   next.news.unshift({
     q: next.month, kind: "warn",
     text: `Demolished · ${rec.address} · ${money(cost)}. Vacant site.`,
@@ -3541,6 +3544,11 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
     if (built && leasableUses(built).length) h.autoLease = true;
   }
   delete s.developments[d.bbl];
+  // THE C OF O BRINGS AN AS-COMPLETE APPRAISAL (value.ts restrikeAppraisal):
+  // the one the takeout lender orders, struck the day the takeout loan sits on
+  // the deed. Struck after the job leaves the books, so the deed is valued as
+  // the building, not as a job in the ground carried at cost.
+  restrikeAppraisal(s, parcels, d.bbl);
   // (no flat bump on the land: what a building does to its block's ground
   // arrives through the block's demand — value.ts resolveBase, liveDemand)
 

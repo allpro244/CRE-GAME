@@ -13,7 +13,7 @@
  * best height itself). The height changes only on a drag (owner, 2026-12-07).
  *
  * The card beside the stage holds the rest of the scheme as levers (use,
- * quality, loan, look, tenants and partners, the pro forma) under the verdict,
+ * quality, loan, look, tenants and partners, the pro forma) under your market study,
  * and the one button that breaks ground.
  *
  * Every figure is the engine's own, read through deskScheme (scheme.ts), the
@@ -28,7 +28,7 @@ import { leaseComps } from "./comps";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf } from "@/engine/proforma";
-import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/engine/dev";
+import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
 import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
@@ -214,7 +214,7 @@ export function BuildStage(_: { game: GameState; parcels: ParcelTable; bbl: stri
 
 const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : `$${Math.round(v / 1000)}K`;
 
-// ---------------------------------------------------------------- the card: the verdict and the levers
+// ---------------------------------------------------------------- the card: your market study and the levers
 
 /**
  * YOUR PRO FORMA, THE FORM. The game writes in what it knows — the builder's
@@ -228,10 +228,6 @@ function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studi
   const p = d.plan;
   if (!p) return <div className="pf-bv"><div className="pf-bv-big">—</div><div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div></div>;
   const g: YourStudy = d.draft.study ?? {};
-  const put = (patch: YourStudy) => st.set({ study: { ...g, ...patch } });
-  const uses = usesOf(p);
-  const y = yourProForma(p, g);
-  const missing = studyMissing(p, g);
   return (
     <div className="pf-bv pf-yours">
       <div className="pf-bv-top">
@@ -239,6 +235,23 @@ function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studi
         <div><span>Equity</span><b>{usd(p.equity + p.pointsCost + d.siteDebt)}</b></div>
         <div><span>Build</span><b>{p.months} mo</b></div>
       </div>
+      <StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} />
+      <Cheque d={d} />
+    </div>
+  );
+}
+
+/**
+ * YOUR MARKET STUDY, THE FORM: rent and vacancy for each use (with the leases
+ * signed nearby), the months to let and the exit cap; and, once every figure
+ * is in, the returns on them. Shared by a new building and a conversion.
+ */
+function StudyForm({ p, g, put, game, parcels, bbl }: { p: DevPlan; g: YourStudy; put: (patch: YourStudy) => void; game: GameState; parcels: ParcelTable; bbl: string }) {
+  const uses = usesOf(p);
+  const y = yourProForma(p, g);
+  const missing = studyMissing(p, g);
+  return (
+    <>
       <div className="pf-yours-h">Your market study</div>
       {uses.map((u) => (
         <div key={u} className="pf-yours-use">
@@ -263,8 +276,7 @@ function YourStudyCard({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studi
           <div><span>Profit</span><b className={y.profit < 0 ? "pf-bad" : ""}>{signed(y.profit)}</b></div>
         </div>
       ) : <div className="pf-fx-note">Fill in {missing.length > 3 ? "your market study" : missing.map((m) => uses.length > 1 ? m.replace(/\((\w+)\)/, (_, u: string) => `(${devUseLabel(u).toLowerCase()})`) : m.replace(/ \(\w+\)/, "")).join(", ")} to see your returns.</div>}
-      <Cheque d={d} />
-    </div>
+    </>
   );
 }
 
@@ -659,6 +671,7 @@ function ConvertLever({ f, game, parcels }: P) {
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const short = plan ? Math.max(0, devFundingNeed(plan).whole - have) : 0;
   const pick = (t: "multifamily" | "mixed") => { setTarget(t); useStore.getState().setDevDraft(bbl, { reuseTarget: t }); };
+  const study: YourStudy = game.holdings[bbl]?.devDraft?.study ?? {};
   return (
     <>
       <div className="pf-h pf-bench-sub">Convert it</div>
@@ -674,9 +687,11 @@ function ConvertLever({ f, game, parcels }: P) {
               { k: "Building", a: `${sf(rec.bldgArea)} today`, b: `${sf(plan.sf)} ${target === "mixed" ? "mixed" : "apartments"}` },
               { k: "Conversion budget", a: "", b: usd(plan.costTotal) },
               { k: "Income given up, in the basis", a: "", b: usd(plan.landBasis) },
-              { k: "Yield on cost", a: `needs ${pct2(plan.requiredYield)}`, b: pct2(plan.yieldOnCost), tone: plan.hurdleRatio < 1 ? "bad" : "good" },
               { k: "Takes", a: "", b: `${plan.months} months` },
             ]} note="The building leaves its market when work starts; the homes arrive at delivery." />
+            <div className="pf-bv pf-yours">
+              <StudyForm p={plan} g={study} put={(patch) => useStore.getState().setDevDraft(bbl, { study: { ...study, ...patch } })} game={game} parcels={parcels} bbl={bbl} />
+            </div>
             {short > 0 && <div className="pf-lever-text pf-bad">Short {usd(short)} (equity, points and a 6% overrun cushion).</div>}
             <Acts><button type="button" className="btn btn-sm btn-buy" disabled={short > 0} onClick={() => useStore.getState().convertUse(bbl, target, mixed)}>Convert · {usd(equity)}</button></Acts>
           </>

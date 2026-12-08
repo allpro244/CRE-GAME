@@ -22,7 +22,7 @@ import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsMarkP
 import { PROGRAMS, programCost, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/engine/actions";
 import { currentAskPsfYr } from "@/engine/absorption";
-import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, fitOf } from "@/engine/leasing";
+import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, suiteFit } from "@/engine/leasing";
 import { StackingList } from "@/ui/panels/StackingList";
 import { assignTenantFloors, stacksOf } from "@/engine/plates";
 import { supportableOcc } from "@/engine/absorption";
@@ -718,7 +718,7 @@ function ParcelPanelInner({
                   // room clears the smallest lettable suite. The first cut
                   // asked a different question (full shortfall vacant) and
                   // called moves the engine was still going to letter.
-                  const staff = fitOf(t);
+                  const staff = suiteFit(t);
                   const outgrown = staff > 1.30;
                   const shrinking = staff < 0.78;
                   const expRoom = Math.max(0,

@@ -1336,7 +1336,7 @@ export function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Te
     useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), market * (1 - compsPackage(s.econ, use as "office")), 60);
   const stress = industryStress(s.econ, t.sector);
   const boom = Math.max(0, s.econ.industryMom?.[t.sector] ?? 0);
-  const need = t.sf * fitOf(t);
+  const need = t.sf * suiteFit(t);
   const free = useVacantSf(rec, h, use, s.month);
   const fSvc = 0.74 + 0.48 * svc;
   const fCond = 0.84 + 0.30 * cond;
@@ -1914,7 +1914,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         if (left < 12 || left > 60) continue;
         if (t.reliefAskedM !== undefined && q - t.reliefAskedM < 48) continue;
         if ((s.asks ?? []).some((a) => a.bbl === h.bbl && a.name === t.name && a.tenantStartM === t.startM)) continue;
-        const needG = t.sf * fitOf(t);
+        const needG = t.sf * suiteFit(t);
         if (needG >= t.sf * 0.62) continue;                 // not shrunk enough to give a floor back
         const use = t.use ?? (rec.class as BuiltClass);
         const newSf = Math.max(minLettableSf(rec, use), fitWantSf(rec, needG, t.sf, use) || t.sf);
@@ -1951,7 +1951,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // A tenant shrunk far enough to hand a floor back offers the floor (the
         // giveback above), not a rent cut — and asking for the cut first would
         // set the 48-month clock and block the giveback it should have made.
-        if (fitOf(t) < 0.62) continue;
+        if (suiteFit(t) < 0.62) continue;
         if (t.reliefAskedM !== undefined && q - t.reliefAskedM < 48) continue;
         if ((s.asks ?? []).some((a) => a.bbl === h.bbl && a.name === t.name && a.tenantStartM === t.startM)) continue;
         const use = t.use ?? (rec.class as BuiltClass);
@@ -2029,7 +2029,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // This was a coin: a step up on 15% a year past 5x cover and six
         // months of cash, a step down on 35% under 1.5x or a month of cash.
         const f = tenantFin(s.econ, t);
-        const sized = sizeGrade(t.use ?? dominantUse(rec), t.sf * fitOf(t));
+        const sized = sizeGrade(t.use ?? dominantUse(rec), t.sf * suiteFit(t));
         t.credit = Math.min(sized ?? t.credit, finGrade(f)) as Credit;
       }
       // HEADCOUNT, BY THE STREET'S RULE (streetRolls.ts staffMonth): its
@@ -2051,7 +2051,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
     // sloppiness.
     for (let i = 0; i < h.tenants.length && !h.leasingHold && !renovating; i++) {
       const t = h.tenants[i];
-      const need = t.sf * fitOf(t);
+      const need = t.sf * suiteFit(t);
       if (need < t.sf * 1.30) continue;
       if (t.endM - q < 12) continue;              // inside a year it is a renewal question
       if (t.askedM !== undefined && q - t.askedM < 24) continue;
@@ -2270,7 +2270,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // time, and the giveback lands in make-ready like any other vacancy.
         sf: (() => {
           const use = t.use ?? "office";
-          const need = t.sf * fitOf(t);
+          const need = t.sf * suiteFit(t);
           // ...AND A TENANT WHO HAS GROWN TAKES THE DEAD REMNANT WITH THEM.
           // The renewal is the other moment a must-take gets written (see the
           // expansion loop above for the whole argument): space under the
@@ -3315,7 +3315,7 @@ export function answerAsk(
       blockId: blockIdForSf(rec, h, use, freed),
     }];
     // they now fit what they hold — the same headcount over less space
-    setFit(t, Math.min(1.05, fitOf(t) * oldSf / t.sf));
+    setSuiteFit(t, Math.min(1.05, suiteFit(t) * oldSf / t.sf));
     delete t.strainedM;
     // and the deposit trues down to the smaller tenancy — cash out, liability down
     const dep = depositFor(next, t.rentPsf, t.sf, t.credit);
@@ -3503,10 +3503,10 @@ export function termBandM(credit: Credit): { loM: number; hiM: number } {
  * expanded was set to 1.05 — a quarter of its sales gone on the day it took
  * on more rent — and one that gave space back sold more.
  */
-export function fitOf(t: Tenant): number {
+export function suiteFit(t: Tenant): number {
   return (t.staff ?? 1) / Math.max(0.05, t.staffSign ?? 1);
 }
-function setFit(t: Tenant, fit: number): void {
+function setSuiteFit(t: Tenant, fit: number): void {
   t.staffSign = (t.staff ?? 1) / Math.max(0.05, fit);
 }
 
@@ -4181,7 +4181,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
     t.rentPsf = +(((t.rentPsf * t.sf) + (l.rentPsf * add)) / (t.sf + add)).toFixed(2);
     t.sf += add;
     useUpShell(h, use, add);
-    setFit(t, Math.min(fitOf(t), 1.05));
+    setSuiteFit(t, Math.min(suiteFit(t), 1.05));
     // Expansion keeps one escalator on the blended lease — the letter's rate.
     t.bumpPct = bumpOf(l);
     noteTenantSfChange(s, use, -add);
@@ -4210,7 +4210,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       const freed = t.sf - l.sf;
       noteTenantSfChange(s, (t.use ?? dominantUse(rec)) as BuiltClass, freed);
       t.sf = l.sf;
-      setFit(t, Math.min(fitOf(t), 1));
+      setSuiteFit(t, Math.min(suiteFit(t), 1));
       h.makeReady = [...(h.makeReady ?? []), {
         sf: freed, readyM: s.month + 3, use: t.use,
         blockId: blockIdForSf(rec, h, (t.use ?? dominantUse(rec)) as BuiltClass, freed),
@@ -4225,7 +4225,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       const add = Math.min(l.sf - t.sf, Math.max(0, useVacantSf(rec, h, use, s.month)));
       if (add > 0) {
         t.sf += add;
-        setFit(t, Math.min(fitOf(t), 1.05));
+        setSuiteFit(t, Math.min(suiteFit(t), 1.05));
         noteTenantSfChange(s, use, -add);
       }
     }

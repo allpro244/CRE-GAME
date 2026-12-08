@@ -42,7 +42,7 @@ import {
 import { farMaxFor, maxBuildable } from "@/engine/dev";
 import { loanLender } from "@/engine/debt";
 import { blockReport } from "@/engine/demand";
-import { renewalIntent, bumpOf, useVacantSf, minLettableSf, fitOf } from "@/engine/leasing";
+import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/engine/leasing";
 import { supportableOcc } from "@/engine/absorption";
 import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline, describePropertyEvent } from "@/engine/history";
@@ -673,7 +673,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
   // the engine's own read on whether they stay, asked only inside two years of the end, as the rent roll does
   const ri = x.monthsLeft <= 24 ? renewalIntent(game, f.rec, f.h, t, parcels) : null;
   const rc = recoveryOf(t);
-  const staff = fitOf(t);
+  const staff = suiteFit(t);
   // outgrown and nowhere to grow: the engine's own test for an expansion letter (leasing.ts tickLeasing)
   const noRoom = staff > 1.3
     && Math.max(0, useVacantSf(f.rec, f.h, x.use, month) - (1 - supportableOcc(game.econ, f.rec, x.use)) * useSf(f.rec, x.use)) < minLettableSf(f.rec, x.use);

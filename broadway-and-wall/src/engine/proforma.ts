@@ -65,7 +65,7 @@ import { packageOf } from "./space";
 import { AGENT_FEE } from "./leasing";
 import {
   HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
-  rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor,
+  rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor, useRentableSf,
   taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, locationRentMult, DEV_MARGIN, idleLandCarryRate,
   legMemoOpen, legMemoClose, legMemoNow,
 } from "./value";
@@ -1032,6 +1032,17 @@ export interface ProForma {
   leaseUpForgone: number;
   /** Everything in the basis except the dirt: build, reserves, points. */
   nonLandBasis: number;
+  /**
+   * THE FACTS UNDER THE INCOME, BY USE, for a pro forma the player fills in
+   * with its own market view (engine/yourStudy.ts): each use's rentable
+   * feet, its operating cost a year and the share of it tenants pay back.
+   * The same stack `noiLines` reads. Absent on a lean pricing.
+   */
+  useLines?: Partial<Record<BuiltClass, { sf: number; opex: number; recovery: number }>>;
+  /** The share of the building whose income is the market's (the rest is a signed build-to-suit or anchor lease). */
+  marketShare: number;
+  /** The empty floors' running cost and the unpaid coupon, already in the lease-up budget (`leaseUp`): not counted again in the income forgone. */
+  leaseUpCovered: number;
   stabNoi: number;
   /** The market share's income stack, line by line (value.ts noiLines): adds up to the market part of `stabNoi`; a build-to-suit share is the difference. */
   noiLines: ReturnType<typeof noiLines>;
@@ -1088,6 +1099,16 @@ export type LtcSizedBy =
 const TAKEOUT_LEASE_M = 24;
 /** The coverage a mini-perm converts on, on income in place (1.20-1.30x on construction and mini-perm term sheets) [S~]. */
 const DSCR_TAKEOUT = 1.25;
+function useLinesOf(asBuilt: ParcelRecord, econ: Econ, mix: UseMix): NonNullable<ProForma["useLines"]> {
+  const out: NonNullable<ProForma["useLines"]> = {};
+  for (const k in mix) {
+    const u = k as BuiltClass;
+    if (!((mix[u] ?? 0) > 0)) continue;
+    const sf = useRentableSf(asBuilt, u);
+    out[u] = { sf, opex: sf * opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u), recovery: RECOVERY_RATE[u] };
+  }
+  return out;
+}
 export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaInput): ProForma | null {
   // (the rent legs of this pro forma's own building are read once: value.ts legMemoOpen)
   const outer = legMemoNow();
@@ -1365,7 +1386,9 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   const marketStabNoi = noi3 ? noi3.uw : noiYr(asBuilt, uw, "good", true, undefined, stabOccOf);
   const stabLines = (o.lean ? undefined : noi3 ? noi3.lines : noiLines(asBuilt, uw, "good", true, undefined, stabOccOf)) as ReturnType<typeof noiLines>;
   let stabNoi = marketStabNoi;
+  let marketShare = 1;
   if (btsShare > 0 && bts) {
+    marketShare = 1 - btsShare;
     const opex = overMix(mix, (u) => opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u));
     const recovery = overMix(mix, (u) => RECOVERY_RATE[u]);
     const egiPsf = bts.rentPsf + opex * recovery;
@@ -1408,6 +1431,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
     }
     const inlineShare = Math.max(0, 1 - anchorSf / Math.max(1, rentable));
     stabNoi = marketStabNoi * inlineShare + aNoi;
+    marketShare = inlineShare;
   }
   // THE EXIT YIELD IS THE MARKET'S CAP PLUS THE PROPERTY TAX, and nothing is
   // counted twice. `stabNoi` is NOI BEFORE property tax (value.ts noiYr: the
@@ -1677,6 +1701,8 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
     ltc, ltcMax, ltcSizedBy, ratePct, lender: cq.lender, points: cq.points, commitment, interestReserve, pointsCost,
     leaseUpForgone,
     nonLandBasis: costTotal + interestReserve + pointsCost,
+    marketShare, leaseUpCovered: Math.round((carry + deficit) * (1 - btsShare)),
+    ...(o.lean ? {} : { useLines: useLinesOf(asBuilt, econ, mix) }),
     stabNoi, noiLines: stabLines, exitCap, capToday, exitYieldPct, taxYr1, abate,
     landCarryRate: landCarryFactor(months, econ),
     bts, btsShare,

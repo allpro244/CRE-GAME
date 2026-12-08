@@ -426,6 +426,30 @@ the page and recorded here as missing realism; they are never faked.
   desk's Record tab. It goes with the views switch, and City Hall's record
   moves under Town.
 
+## The two checks before M1 (2026-12-08)
+
+Measured on seed 7777 (`test/city.mjs` city 0) at months 37 and 241.
+
+- **Land is per sf of lot, not per buildable sf.** `landPsfNow` and
+  `landRead().psf` are $ per sf of LOT. On the zoned envelope
+  (`farMaxFor × envelopeRealisation`) land reads $2.50–5.70 per buildable
+  sf, because the schemes that win build far below the envelope (median
+  usable FAR 0.7–0.9 against envelopes of 2 and more). A spread struck on
+  that would leave land almost out of the cost again. So Today divides
+  each lot's price by the floor area **that class's own best scheme** reaches
+  on it (`ResidualScheme.all[].scheme.usable`) and takes the median over the
+  lots where the class has a scheme. Year 3: retail $37 (19 lots),
+  apartments $19 (180), office $18 (8), industrial $21 (28). Year 20:
+  apartments $37 (271), industrial $35 (196), office $96 (1), retail $61 (2).
+  The lot count is on hover; where no lot carries a scheme the cell reads "—".
+- **Reading every vacant lot is fast enough.** 402 lots: 44 ms cold the
+  first time in a month, 3 ms warm (landRead's memo). Year 20, 343 lots:
+  22 ms cold. A month's tick is 1.1–2.2 s. Cached per game state.
+- **The sales tape.** About 80 building and land prints a year on this
+  city, so 12 months fit in the 240 prints today, but a bigger town would
+  not. The engine now keeps `salesTape`: every building that closed in the
+  last 24 months, by age, never by count (`comps.ts salesYear`).
+
 ## PRs, in order
 
 Today comes first, because the decisions are worth more than the navigation.

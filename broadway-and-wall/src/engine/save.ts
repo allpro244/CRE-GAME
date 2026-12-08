@@ -464,6 +464,8 @@ export function migrateSaveState(state: GameState): GameState {
   migrateLegacyMandateDials(state);
   migratePlanRows(state);
   migrateFloatingBench(state);
+  // the sales tape (comps.ts salesYear) starts the month a save from before it loads
+  if (!state.salesTape && state.salesTapeFrom === undefined && state.month > 0) state.salesTapeFrom = state.month;
   migrateDropJev(state);
   migrateListingReserves(state);
   migrateDropVacancyNorm(state);

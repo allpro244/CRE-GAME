@@ -18,6 +18,8 @@
  *    what is blurred is what is really nearer or farther.
  *  - THE SKY AND THE FAR SHORE behind everything (sky.ts), by the direction
  *    each pixel looks in.
+ *  - THE FRAME IS KEPT for the next one's mirrors (reflect.ts): its light
+ *    values and how far away each pixel stands, at half size.
  *
  * MapLibre still paints whatever ground the city does not (its picture is
  * already on the canvas): the city is laid over it by coverage, so this works
@@ -271,6 +273,36 @@ void main() {
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
+// the frame kept for the next one's mirrors: the city's light over the map's
+// ground (turned back from a displayed colour into light), and in alpha how
+// far down the view axis the pixel stands (1 at the camera's focus)
+const HIST_FRAG = `
+varying vec2 vUv;
+uniform sampler2D tScene;
+uniform sampler2D tGround;
+uniform mat4 uProj;
+uniform float uWK;
+uniform float uExposure;
+${POS_GLSL}
+// the tone curve of COMP_FRAG run backwards (displayToScene below, per pixel)
+vec3 toScene(vec3 c) {
+  c = mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, vec3(lessThanEqual(c, vec3(0.04045))));
+  c = clamp(c, 0.0, 0.985);
+  const mat3 OUT_I = mat3(vec3(0.643038, 0.0592687, 0.0059619), vec3(0.311187, 0.931436, 0.063929), vec3(0.0457755, 0.00929492, 0.930118));
+  const mat3 IN_I = mat3(vec3(1.76474, -0.147028, -0.0363368), vec3(-0.675778, 1.16025, -0.162436), vec3(-0.0889633, -0.0132237, 1.19877));
+  vec3 y = OUT_I * c;
+  vec3 a = 1.0 - 0.983729 * y, b = 0.0245786 - 0.432951 * y, k = -(0.000090537 + 0.238081 * y);
+  vec3 x = (-b + sqrt(max(b * b - 4.0 * a * k, vec3(0.0)))) / (2.0 * a);
+  return max(IN_I * x, vec3(0.0)) * 0.6 / uExposure;
+}
+void main() {
+  vec4 s = texture2D(tScene, vUv);
+  float a = clamp(s.a, 0.0, 1.0);
+  vec3 c = s.rgb + toScene(texture2D(tGround, vUv).rgb) * (1.0 - a);
+  float w = (uProj * vec4(posAt(vUv), 1.0)).w * uWK;
+  gl_FragColor = vec4(min(c, vec3(48.0)), clamp(w, 0.0, 30000.0));
+}`;
+
 const BLOOM_LEVELS = 5;
 
 /**
@@ -331,12 +363,20 @@ export class HdrFrame {
   private ground: THREE.FramebufferTexture | null = null;
   private aoRT: THREE.WebGLRenderTarget | null = null;
   private compRT: THREE.WebGLRenderTarget | null = null;
+  /** The last frame, kept for the mirrors (reflect.ts), and the camera it was drawn from. */
+  private histRT: THREE.WebGLRenderTarget | null = null;
+  private histOk = false;
+  private readonly histProj = new THREE.Matrix4();
+  private readonly histCam = new THREE.Matrix4();
+  private readonly histEye = new THREE.Vector3();
+  /** Whether the next frame's mirrors want this one kept. */
+  keep = true;
   private bloom: THREE.WebGLRenderTarget[] = [];
   private bloomUp: THREE.WebGLRenderTarget[] = [];
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly quad: THREE.Mesh;
-  private readonly mats: Record<"ao" | "bright" | "down" | "up" | "comp" | "final", THREE.ShaderMaterial>;
+  private readonly mats: Record<"ao" | "bright" | "down" | "up" | "comp" | "final" | "hist", THREE.ShaderMaterial>;
   private supported: boolean | null = null;
   private w = 0; private h = 0;
   private prevClear = new THREE.Color(); private prevAlpha = 1;
@@ -368,6 +408,7 @@ export class HdrFrame {
         ...pos(), tFrame: { value: null }, uTexel: { value: new THREE.Vector2() }, uBlur: { value: 0 }, uFocus: { value: 500 },
         uGrade: { value: 1 }, uToy: { value: 1 }, uClarity: { value: 0 },
       }),
+      hist: mk(HIST_FRAG, { ...pos(), tScene: { value: null }, tGround: { value: null }, uProj: { value: new THREE.Matrix4() }, uWK: { value: 1 }, uExposure: { value: 1 } }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mats.comp);
     this.quad.frustumCulled = false;
@@ -403,6 +444,10 @@ export class HdrFrame {
     });
     this.aoRT = plain(w, h, THREE.UnsignedByteType);
     this.compRT = plain(w, h, THREE.UnsignedByteType);
+    this.histRT = plain(Math.max(2, w >> 1), Math.max(2, h >> 1), THREE.HalfFloatType);
+    // a distance is not something to average across an edge
+    this.histRT.texture.minFilter = this.histRT.texture.magFilter = THREE.NearestFilter;
+    this.histOk = false;
     let bw = w, bh = h;
     for (let i = 0; i < BLOOM_LEVELS; i++) {
       bw = Math.max(2, bw >> 1); bh = Math.max(2, bh >> 1);
@@ -433,6 +478,17 @@ export class HdrFrame {
     renderer.clear(true, true, true);
   }
 
+  /**
+   * The last frame for this one's mirrors, or null if there is none. Call
+   * after begin(). eye is this frame's eye in local metres; out receives the
+   * last frame's projection for points measured from it.
+   */
+  mirror(eye: THREE.Vector3, out: THREE.Matrix4): THREE.Texture | null {
+    if (!this.histOk || !this.histRT) return null;
+    out.copy(this.histProj).multiply(new THREE.Matrix4().makeTranslation(eye.x - this.histEye.x, eye.y - this.histEye.y, eye.z - this.histEye.z));
+    return this.histRT.texture;
+  }
+
   private pass(renderer: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {
     this.quad.material = mat;
     renderer.setRenderTarget(target);
@@ -441,15 +497,18 @@ export class HdrFrame {
 
   /**
    * After the city is drawn: finish the picture onto the canvas.
-   * pitch in radians, distM the camera's distance to its focus, eyeZ its
-   * height over the street, exposure the renderer's tone-mapping exposure.
+   * pitch in radians, distM the camera's distance to its focus, eye where it
+   * stands in local metres (z its height over the street), focus the map's
+   * focus measured from it, exposure the renderer's tone-mapping exposure.
+   * Returns true if this frame's mirrors were drawn from a picture taken
+   * somewhere else (or from none): one more frame from here sets them right.
    */
-  end(renderer: THREE.WebGLRenderer, camera: THREE.Camera, pitch: number, distM: number, eyeZ: number, exposure: number) {
-    const m = this.mats, w = this.w, h = this.h, rt = this.rt!;
+  end(renderer: THREE.WebGLRenderer, camera: THREE.Camera, pitch: number, distM: number, eye: THREE.Vector3, focus: THREE.Vector3, exposure: number): boolean {
+    const m = this.mats, w = this.w, h = this.h, rt = this.rt!, eyeZ = eye.z;
     const auto = renderer.autoClear;
     renderer.autoClear = false;
     const depth = rt.depthTexture;
-    for (const k of ["ao", "comp", "final"] as const) {
+    for (const k of ["ao", "comp", "final", "hist"] as const) {
       m[k].uniforms.tDepth.value = depth;
       m[k].uniforms.uInvProj.value.copy(camera.projectionMatrixInverse);
       m[k].uniforms.uEyeZ.value = eyeZ;
@@ -507,12 +566,32 @@ export class HdrFrame {
     f.uClarity.value = this.aoView ? 0 : 0.55 - 0.2 * toy;
     f.uGrade.value = this.aoView ? 0 : 1;
     this.pass(renderer, m.final, null);
+    // keep this frame for the next one's mirrors
+    let stale = false;
+    if (this.keep && this.histRT) {
+      const pe = camera.projectionMatrix.elements;
+      const w0 = pe[3] * focus.x + pe[7] * focus.y + pe[11] * focus.z + pe[15];
+      if (w0 > 0) {
+        stale = !this.histOk || !this.histCam.equals(camera.projectionMatrix) || !this.histEye.equals(eye);
+        const u = m.hist.uniforms;
+        u.tScene.value = rt.texture; u.tGround.value = this.ground;
+        u.uProj.value.copy(camera.projectionMatrix); u.uWK.value = 1 / w0; u.uExposure.value = exposure;
+        this.pass(renderer, m.hist, this.histRT);
+        renderer.setRenderTarget(null);
+        this.histCam.copy(camera.projectionMatrix);
+        this.histProj.copy(camera.projectionMatrix).multiplyScalar(1 / w0);
+        this.histEye.copy(eye);
+        this.histOk = true;
+      } else this.histOk = false;
+    } else this.histOk = false;
     renderer.autoClear = auto;
     renderer.setClearColor(this.prevClear, this.prevAlpha);
+    return stale;
   }
 
   private disposeTargets() {
-    this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.ground?.dispose(); this.aoRT?.dispose(); this.compRT?.dispose();
+    this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.ground?.dispose(); this.aoRT?.dispose(); this.compRT?.dispose(); this.histRT?.dispose();
+    this.histRT = null; this.histOk = false;
     for (const t of this.bloom) t.dispose();
     for (const t of this.bloomUp) t.dispose();
     this.bloom = []; this.bloomUp = [];

@@ -371,7 +371,16 @@ settings draw exactly as before. On Ultra:
   horizon (`extendFar`).
 - **Detail held further out**: fronts keep their relief, rooms and mirror
   glass to twice the distance (`gFar`), since Ultra draws at twice the pixels.
+- **Mirrors of what is on screen** (`reflect.ts`). The frame keeps a
+  half-size copy of itself (light values, and each pixel's distance). Glass,
+  the harbour, the canals, the ponds and wet streets follow their reflected
+  ray across the last frame and show what it meets; where it leaves the
+  screen or passes behind something the reflection probe stands, as before.
+  A view that has just come to rest is drawn once more so its mirrors show
+  that view. The probe capture never reads the kept frame (`bwHistOn` is 1
+  only while the main frame is drawn).
 
 Review flags: `?nohdr` (Ultra without its frame), `?nonear` (without the near
-shadow), `?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
+shadow), `?nomirror` (the probe alone; live: `__three.mirrors = false`),
+`?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
 frame rate on a real card is not measured here.

@@ -25,6 +25,7 @@ import { siteOutline, ringCentroid } from "./siteRing";
 import { PostFX } from "./post";
 import { HdrFrame, displayToScene, extendFar } from "./frame";
 import type { SkyState } from "./sky";
+import { MIRROR_PARS, MIRROR_U, addMirror, mirrorShader } from "./reflect";
 import { NearShadow, installNearShadowChunk } from "./nearShadow";
 import { FlatBuf, GRASS_U, TURF_U, bloomTex, grassMaterial, inRing as inRingPk, longGrassTex, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
@@ -456,6 +457,8 @@ float sFbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += 
   // the light's space is the world's, eye-centred and unrotated
   normal = normalize(vec3(g * 0.5, 1.0));
 }`);
+    // Ultra: the harbour shows the quay and the towers standing on it (reflect.ts)
+    mirrorShader(sh, true);
   };
   mat.customProgramCacheKey = () => "bw-sea";
   return mat;
@@ -672,6 +675,11 @@ const GLASS_FRAG = `
       float lit = 0.5 + 0.5 * dot(normalize(gR.xy + 1e-4), normalize(gSun.xy + 1e-4));
       vec3 cc = mix(vec3(1.25, 1.3, 1.38), vec3(2.0, 1.96, 1.88), lit);
       L = mix(L, cc, c * clamp(1.0 - rr * 2.0, 0.0, 1.0));
+    }
+    // Ultra: what really stands across the street, where the last frame drew it (reflect.ts)
+    if (rr < 0.4) {
+      vec4 bwH = bwMirror(-vViewPosition, gR, 700.0);
+      L = mix(L, bwH.rgb, bwH.a * (1.0 - smoothstep(0.2, 0.4, rr)));
     }
     vec3 dc = diffuseColor.rgb;
     vec3 tn = dc / max(max(dc.r, max(dc.g, dc.b)), 0.02);
@@ -922,7 +930,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     sh.uniforms.uGlassy = { value: glassy ? 1 : 0 };
     sh.uniforms.uBay = { value: new THREE.Vector2(spec.bayW, spec.floorH) };
     sh.uniforms.uGlassP = { value: glassPU };
-    Object.assign(sh.uniforms, GLASS_U);
+    Object.assign(sh.uniforms, GLASS_U, MIRROR_U);
     // a masonry wall is deep, a panel or a timber frame shallow
     sh.uniforms.uReveal = { value: revealDepth(spec) };
     sh.vertexShader = sh.vertexShader
@@ -930,7 +938,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = mod(aoh, 1000.0);\nvOcc = floor(aoh / 1000.0);\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
       .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;\nvarying float vOcc;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vOcc;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS)
+      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vOcc;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS + MIRROR_PARS)
       // the street darkens the foot of every wall: bounce light from the sky
       // is blocked by the pavement and the buildings across the way. How far
       // up it climbs is the street's own: a few metres on an open avenue,
@@ -1102,6 +1110,8 @@ const PROBE = typeof location !== "undefined" ? new URLSearchParams(location.sea
 const NO_CLOUDS = PROBE.has("noclouds"), NO_SHADOWS = PROBE.has("noshadows"), NO_TRAFFIC = PROBE.has("notraffic");
 // ?nohdr: Ultra without its own frame (before/after review shots)
 const HDR_OFF = PROBE.has("nohdr");
+// ?nomirror: Ultra with the reflection probe only (reflect.ts)
+const MIRROR_OFF = PROBE.has("nomirror");
 // every lit material learns the near shadow map before the first one is compiled (nearShadow.ts)
 const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
 const hazed = new WeakSet<THREE.Material>();
@@ -2028,10 +2038,17 @@ export class RealCityLayer {
       sk.shore = this.seed ? 1 : 0.3;
       this.frame.sky = sk;
       this.frame.begin(this.renderer);
+      // glass and water mirror the last frame where their ray lands on it (reflect.ts)
+      this.frame.keep = this.mirrors;
+      const hist = this.mirrors ? this.frame.mirror(eye, MIRROR_U.bwHistProj.value) : null;
+      MIRROR_U.bwHist.value = hist; MIRROR_U.bwHistOn.value = hist ? 1 : 0;
       this.renderer.render(this.scene, this.camera);
+      MIRROR_U.bwHistOn.value = 0;
       if (nearOnly) this.sun.shadow.autoUpdate = true;
-      this.frame.end(this.renderer, this.camera, pitch, distM, eye.z, exp);
+      const stale = this.frame.end(this.renderer, this.camera, pitch, distM, eye, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), exp);
       hz.copy(shown);
+      // a view that has just come to rest is drawn once more, so its mirrors show this view
+      if (stale && this.mirrors) requestAnimationFrame(() => this.map?.triggerRepaint());
       return;
     }
     this.renderer.render(this.scene, this.camera);
@@ -2052,6 +2069,8 @@ export class RealCityLayer {
   /** Ultra: a second, close map of the sun's shadow over what the camera is looking at (nearShadow.ts). */
   private near = new NearShadow();
   private hazeShown = new THREE.Color();
+  /** Ultra: glass and water mirror what is on screen (reflect.ts). Off: the reflection probe alone. */
+  mirrors = !MIRROR_OFF;
   private skyState: SkyState = { sunDir: new THREE.Vector3(), haze: new THREE.Vector3(), seed: 1, season: 0, snow: 0, time: 0, overcast: 0, shore: 1 };
   /**
    * WHAT THE GLASS TOWERS SEE (SKYLINE_LOOK_PLAN step 5). The curtain walls
@@ -5817,10 +5836,10 @@ export class RealCityLayer {
         if (r.length >= 3) shapes.push(new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y))));
       }
       if (shapes.length) {
-        const pm = new THREE.Mesh(new THREE.ShapeGeometry(shapes), new THREE.MeshStandardMaterial({
+        const pm = new THREE.Mesh(new THREE.ShapeGeometry(shapes), addMirror(new THREE.MeshStandardMaterial({
           color: 0x14425e, roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.4, envMapIntensity: 1.5, depthWrite: false,
           normalMap: this.waveTex(1), normalScale: new THREE.Vector2(0.7, 0.7), envMap: this.skyEnv,
-        }));
+        }), true));
         pm.position.z = 0.025; pm.receiveShadow = true; pm.renderOrder = -3;
         this.scene.add(pm);
       }
@@ -6807,7 +6826,7 @@ export class RealCityLayer {
     return out;
   }
   private catcherMat = new THREE.ShadowMaterial({ opacity: 0.42, color: 0x1c2433, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-  private wetMat = new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.12, metalness: 0, transparent: true, opacity: 0, depthWrite: false });
+  private wetMat = addMirror(new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.12, metalness: 0, transparent: true, opacity: 0, depthWrite: false }), true);
   private wetSheet: THREE.Mesh | null = null;
   private precip: THREE.LineSegments | null = null;
   private precipKind: "" | "rain" | "snow" = "";
@@ -7040,7 +7059,7 @@ export class RealCityLayer {
         B.quad([b[0], b[1], BED], [a[0], a[1], BED], [a[0], a[1], TOP], [b[0], b[1], TOP], [nx, ny, 0], [[L, 0], [0, 0], [0, 1.7], [L, 1.7]], one);
       }
     }
-    const wm = new THREE.Mesh(water.geometry(), new THREE.MeshStandardMaterial({ color: CANAL_WATER, roughness: 0.16, metalness: 0.05, envMapIntensity: 0.75, normalMap: this.waveTex(0.25), normalScale: new THREE.Vector2(0.3, 0.3), envMap: this.skyEnv }));
+    const wm = new THREE.Mesh(water.geometry(), addMirror(new THREE.MeshStandardMaterial({ color: CANAL_WATER, roughness: 0.16, metalness: 0.05, envMapIntensity: 0.75, normalMap: this.waveTex(0.25), normalScale: new THREE.Vector2(0.3, 0.3), envMap: this.skyEnv }), true));
     wm.receiveShadow = true; wm.renderOrder = -4;
     this.scene.add(wm);
     for (const [buf, col, rough] of [[stone, 0xa69d8b, 0.75], [rubble, 0x7d776c, 0.95]] as [Buf, number, number][]) {
@@ -7098,7 +7117,7 @@ export class RealCityLayer {
         }
       }
     }
-    const wm = new THREE.Mesh(water.geometry(), new THREE.MeshStandardMaterial({ color: CANAL_WATER, roughness: 0.16, metalness: 0.05, vertexColors: true, envMapIntensity: 0.75, normalMap: this.waveTex(0.25), normalScale: new THREE.Vector2(0.3, 0.3), envMap: this.skyEnv }));
+    const wm = new THREE.Mesh(water.geometry(), addMirror(new THREE.MeshStandardMaterial({ color: CANAL_WATER, roughness: 0.16, metalness: 0.05, vertexColors: true, envMapIntensity: 0.75, normalMap: this.waveTex(0.25), normalScale: new THREE.Vector2(0.3, 0.3), envMap: this.skyEnv }), true));
     wm.receiveShadow = true; wm.renderOrder = -4;
     const sm = new THREE.Mesh(stone.geometry(), new THREE.MeshStandardMaterial({ color: 0xb5ab98, roughness: 0.8, vertexColors: true, envMapIntensity: 0.3 }));
     sm.castShadow = sm.receiveShadow = true;
@@ -7586,9 +7605,9 @@ export class RealCityLayer {
     // it, rather than the pale map fill showing through the turf's hole
     const over = this.parkInfo().flatMap((p) => p.ponds);
     if (over.length) {
-      const pm = new THREE.Mesh(new THREE.ShapeGeometry(over.map((r) => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y))))), this.pondMat = new THREE.MeshStandardMaterial({
+      const pm = new THREE.Mesh(new THREE.ShapeGeometry(over.map((r) => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y))))), this.pondMat = addMirror(new THREE.MeshStandardMaterial({
         color: 0x30524d, roughness: 0.22, envMapIntensity: 0.6, normalMap: this.waveTex(1), normalScale: new THREE.Vector2(0.18, 0.18), envMap: this.skyEnv,
-      }));
+      }), true));
       pm.position.z = 0.055; pm.receiveShadow = true;
       this.scene.add(pm);
     }

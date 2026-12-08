@@ -287,12 +287,14 @@ dots carry their figures on hover.
 The same order a broker's report uses. Each head is a figure row and at
 most one chart.
 
+**Owner, 2026-12-08:** leasing first, then development, in one head; supply
+and demand in one head; no land price or residual land value on a market's
+tab (they are on Markets › Land; land still enters the spread).
+
 | Head | Figures | Chart |
 |---|---|---|
-| **Development** | land $/buildable sf: what it trades at (district comps) and what builders can pay (residual) · build $/sf · value $/sf at today's rent and cap · spread with land in the cost · what schemes under way started at | none: the stack, drawn as two bars (value against land + build) |
-| **Supply** | stock · under construction · starts 12m · deliveries 12m · months of supply | pipeline by delivery year, with the 3-year availability projection |
-| **Demand** | net absorption 12m · occupied · tenants searching for space (`econ.seekers`) · the trades that fill it (link to Industries) | net absorption against deliveries, by year (the cumulative chart is cut) |
-| **Leasing** | asking · effective · concessions: free rent and TI (`marketTiPsfYr`) · rent by grade | asking and effective rent, the gap shaded as concessions (the separate concessions chart is cut) |
+| **Leasing and development** | asking · effective · net effective · TI (`marketTiPsfYr`) · rent by grade · development cost $/GSF · stabilized value $/GSF · development spread (land in the cost) · pipeline YOC | asking and effective rent; under the figures, asking rent against construction cost, both indexed to 100 |
+| **Supply and demand** | inventory · occupied · availability · net absorption 12m · deliveries 12m · under construction · scheduled deliveries · months of supply · tenants in market · Industries link | availability with the 3-year projection; net absorption against deliveries, by year |
 | **Sales** | trades · volume · median $/sf · cap rate · spread to base · buyers and sellers by kind (comps) | cap rate against the base rate, two lines on one % axis |
 | **Debt** | the lenders' terms for this class (their LTV adjustment by class) · this class's loans maturing by year · delinquency on them (`loanbook.ts`) | none: one row of figures |
 | **You** | your sf · your availability · your rent against market · your leases ending by year | none: the figures link to Portfolio |

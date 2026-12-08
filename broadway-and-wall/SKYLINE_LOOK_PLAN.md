@@ -351,6 +351,20 @@ fixed in #231; the sweep is clean since.
     but it took the city from 1.05 M to 1.78 M triangles, about 200 MB more
     vertex data. It was dropped for this.
 
+- **Piers that stand out (December 2026, same request)** — `FamilySpec.pier`
+  (half-width as a share of the bay, how far proud in metres) lays a real
+  pier on every inner bay line of a wall run, its whole height: the painted
+  pier as the front, two sides and a cap. That is four quads a bay whatever
+  the height, so it costs about 3% of the city's triangles (1.048 M to
+  1.080 M on the test city). The pier casts a sun shadow and breaks the
+  silhouette.
+  - Pattern book: Sullivan, Greek Revival antae, PWA, Stripped Classical,
+    Gothic skyscraper.
+  - Originals: deco and deco brick, terracotta, polychrome Gothic, cast
+    iron, loft/warehouse, daylight factory, Brutalist fins.
+  - Families whose columns stop at each floor (Beaux-Arts, Egyptian,
+    Armory) are left painted.
+
 ## Where it stands, and what is left
 
 Rounds 1–16 are on `main`, less the four night rounds. Against the session's starting point (same town,

@@ -853,7 +853,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "sullivanesque", like: "terracotta",
     spec: { bayW: 4.2, floorH: 3.8, masonry: true, glass: false, win: W_SULL, wall: sullivan([150, 82, 60], [168, 86, 62], [176, 102, 74]),
-      glassCol: "#304452", frameCol: "#2e2a26", wallRough: 0.6, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 3.4 },
+      glassCol: "#304452", frameCol: "#2e2a26", wallRough: 0.6, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 3.4, pier: [16 / 128, 0.18] },
     variants: [
       { wall: sullivan([196, 168, 128], [222, 198, 160], [214, 186, 146]), frameCol: "#2a2a28" },
       { wall: sullivan([218, 210, 192], [236, 230, 216], [210, 198, 170]), winStyle: "arch", frameCol: "#3a3a36" },
@@ -926,7 +926,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "greekrevival", like: "stone",
     spec: { bayW: 2.8, floorH: 3.6, masonry: true, glass: false, win: W_GR, wall: greekRevival([230, 226, 216], [242, 238, 230]), lintel: "flat",
-      glassCol: "#34444e", frameCol: "#f2efe6", wallRough: 0.8, glassRough: 0.1, glassMetal: 0.0, trim: "#f4f1ea", mullions: [3, 4], reveal: 3.0 },
+      glassCol: "#34444e", frameCol: "#f2efe6", wallRough: 0.8, glassRough: 0.1, glassMetal: 0.0, trim: "#f4f1ea", mullions: [3, 4], reveal: 3.0, pier: [13 / 128, 0.08] },
     variants: [
       { wall: greekRevival([178, 176, 170], [196, 194, 188]), shutter: "#2f4a3a", trim: "#d8d6d0" },
       { wall: greekRevival([234, 222, 194], [244, 236, 218]), trim: "#f4ecdc", frameCol: "#2a2a28" },
@@ -977,7 +977,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "pwa", like: "deco",
     spec: { bayW: 2.4, floorH: 4.0, masonry: true, glass: false, win: W_PWA, wall: pwa([214, 206, 188]),
-      glassCol: "#2e3c46", frameCol: "#4a3a28", wallRough: 0.76, glassRough: 0.08, glassMetal: 0.25, mullions: [2, 4], reveal: 3.6 },
+      glassCol: "#2e3c46", frameCol: "#4a3a28", wallRough: 0.76, glassRough: 0.08, glassMetal: 0.25, mullions: [2, 4], reveal: 3.6, pier: [19 / 128, 0.22] },
     variants: [
       { wall: pwa([212, 192, 152]), frameCol: "#9a9ea0" },
       { wall: pwa([170, 170, 166]), frameCol: "#2a2c2e" },
@@ -994,7 +994,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "stripped", like: "stone",
     spec: { bayW: 2.8, floorH: 4.0, masonry: true, glass: false, win: W_STR, wall: stripped([168, 168, 166]),
-      glassCol: "#2c3a44", frameCol: "#2a2a2a", wallRough: 0.5, glassRough: 0.08, glassMetal: 0.2, mullions: [2, 3], reveal: 4.6 },
+      glassCol: "#2c3a44", frameCol: "#2a2a2a", wallRough: 0.5, glassRough: 0.08, glassMetal: 0.2, mullions: [2, 3], reveal: 4.6, pier: [18 / 128, 0.25] },
     variants: [
       { wall: stripped([214, 206, 188]), frameCol: "#3a3026" },
       { wall: stripped([198, 160, 148]), frameCol: "#2a2622" },
@@ -1112,7 +1112,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "gothicsky", like: "terracotta",
     spec: { bayW: 3.6, floorH: 3.9, masonry: true, glass: false, win: W_GSKY, wall: gothicSky([232, 226, 210], [196, 186, 160]), winStyle: "pair",
-      glassCol: "#2f4250", frameCol: "#3a3a36", wallRough: 0.38, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 3.4 },
+      glassCol: "#2f4250", frameCol: "#3a3a36", wallRough: 0.38, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 3.4, pier: [14 / 128, 0.2] },
     variants: [
       { wall: gothicSky([238, 234, 222], [96, 132, 140]), frameCol: "#2e3436" },
       { wall: gothicSky([196, 196, 190], [150, 150, 146]), frameCol: "#2a2a2a" },

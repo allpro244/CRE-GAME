@@ -546,3 +546,13 @@ Belts, piers, frames and sills keep to the main bays; floor bands step out over 
 section. The street gives 30% of its 2005+ homes, hotels and offices in the new-century
 families a second material (`streetSecond`, SECOND_OF by family; looks only). Design
 row "Second material" in LookPicker: where, then in what.
+
+**Loggias (2026-12-08).** Depth option `loggias`: balconies set into the wall. On each run
+of 3+ loggia widths, alternate spans of G bays (one bay of 2.4 m or more, else two or
+three, so a loggia is a room wide) open from the first upper floor to a storey below the
+top. Each storey's opening is cut between a 1.05 m parapet and a 0.3 m beam; behind it
+the room has a back wall in the facade's own window texture (a glazed wall) at up to
+1.6 m deep, two cheeks, a floor, a ceiling, the parapet's coping and inner face, all in a
+sliver of plain wall from the texture and shaded (back 0.46, cheeks 0.56, ceiling 0.4).
+Sills and frames skip the open bays. The street's 2005+ homes in the panel, new brick
+and stone, and brick families draw it 12-15% of the time (streetDepth).

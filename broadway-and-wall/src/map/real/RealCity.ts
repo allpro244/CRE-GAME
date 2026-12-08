@@ -23,10 +23,11 @@ import type { BuildingDesign } from "@/engine/types";
 import type { CityCtx, PlayerItem } from "./ctx";
 import { siteOutline, ringCentroid } from "./siteRing";
 import { PostFX } from "./post";
-import { HdrFrame, displayToScene, extendFar } from "./frame";
+import { HdrFrame, displayToScene, extendFar, jitterProj } from "./frame";
 import type { SkyState } from "./sky";
 import { MIRROR_PARS, MIRROR_U, addMirror, mirrorShader } from "./reflect";
-import { NearShadow, installNearShadowChunk } from "./nearShadow";
+import { SKYLIGHT_GLSL, SKYLIGHT_U, SkyLight } from "./skylight";
+import { NearShadow, SHADOW_FRAME, installNearShadowChunk } from "./nearShadow";
 import { FlatBuf, GRASS_U, TURF_U, bloomTex, grassMaterial, inRing as inRingPk, longGrassTex, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
@@ -1118,6 +1119,8 @@ const HAZE = {
   hazeNear: { value: 300 },
   hazeFar: { value: 4000 },
   hazeCap: { value: 0.5 },
+  // not the haze's: the frame counter the near shadow turns its taps by (nearShadow.ts), which every lit material carries
+  bwFrame: SHADOW_FRAME,
 };
 // THE WIND IN THE TREES. A breeze moves a street tree's crown a hand's
 // breadth at the top and not at all at the trunk: each crown leans downwind
@@ -1159,6 +1162,13 @@ const NO_CLOUDS = PROBE.has("noclouds"), NO_SHADOWS = PROBE.has("noshadows"), NO
 const HDR_OFF = PROBE.has("nohdr");
 // ?nomirror: Ultra with the reflection probe only (reflect.ts)
 const MIRROR_OFF = PROBE.has("nomirror");
+// ?norefine: Ultra without the averaging of a resting view's frames (frame.ts)
+const REFINE_OFF = PROBE.has("norefine");
+// ?noskylight: Ultra with the sky lighting every place alike; ?nobounce: without the light thrown back by sunlit walls
+const SKYLIGHT_OFF = PROBE.has("noskylight"), BOUNCE_OFF = PROBE.has("nobounce");
+const SKY_RES = Number(PROBE.get("skyres") ?? 0) || 0;
+/** How many frames a view that has come to rest goes on being redrawn for, so its average fills in. */
+const REFINE_FRAMES = 48;
 // every lit material learns the near shadow map before the first one is compiled (nearShadow.ts)
 const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
 const hazed = new WeakSet<THREE.Material>();
@@ -1175,19 +1185,23 @@ function addHaze(mat: THREE.Material) {
   const ck = k0 === "bw-sea" ? "0.3" : "1.0";
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    Object.assign(sh.uniforms, HAZE, CLOUD);
+    Object.assign(sh.uniforms, HAZE, CLOUD, SKYLIGHT_U);
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvHazeP = mvPosition.xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap;" + CLOUD_GLSL)
+      .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap;" + CLOUD_GLSL + SKYLIGHT_GLSL)
+      // Ultra: the sky's light, by how much of the sky this place sees
+      // (skylight.ts), read a few metres out from the surface, in the air it faces
+      .replace("#include <lights_fragment_begin>", "#include <lights_fragment_begin>\nfloat bwSo = 1.0;\n#if defined( RE_IndirectDiffuse )\nif (bwSkyOn > 0.0) { bwSo = bwSkyOpen(vHazeP + cloudEye + geometryNormal * 3.0 + vec3(0.0, 0.0, 0.5)); irradiance *= bwSo; }\n#endif")
+      .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\niblIrradiance *= bwSo;\n#endif")
       // the view space is the world's, eye-centred and unrotated: the world
       // point is the eye plus the view offset (cloudEye, not cameraPosition)
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n{ float cs = cloudSunlight(vHazeP + cloudEye, " + ck + "); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }")
       .replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", "gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() * cloudSunlight(vHazeP + cloudEye, 1.0) ) );")
       .replace("#include <fog_fragment>", `{ float hz = smoothstep(hazeNear, hazeFar, length(vHazeP)) * hazeCap; ${mix} }\n#include <fog_fragment>`);
   };
-  mat.customProgramCacheKey = () => k0 + "+haze+cloud" + (m.isShadowMaterial ? "s" : "");
+  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky" + (m.isShadowMaterial ? "s" : "");
   mat.needsUpdate = true;
 }
 
@@ -1929,6 +1943,7 @@ export class RealCityLayer {
     this.stage = null;
     this.live = true;
     this.renderer.shadowMap.needsUpdate = true;
+    this.skyDue = true;
     this.probeDue = true;
     this.onReady?.();
   }
@@ -1997,6 +2012,13 @@ export class RealCityLayer {
     // Ultra: the city is drawn into its own frame (frame.ts), out to the horizon
     const hdr = this.ultraQ && !HDR_OFF && this.frame.ok(this.renderer);
     if (hdr) extendFar(proj, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), distM, 45000);
+    // a view at rest: each frame is drawn a fraction of a pixel aside and
+    // averaged with the ones before it (frame.ts)
+    const rest = hdr && this.refine && this.viewProj.equals(proj) && this.viewEye.equals(eye);
+    this.stillN = rest ? this.stillN + 1 : 0;
+    this.viewProj.copy(proj); this.viewEye.copy(eye);
+    if (this.stillN > 0) { const g = this.renderer.getContext(); jitterProj(proj, this.stillN, g.drawingBufferWidth, g.drawingBufferHeight); }
+    SHADOW_FRAME.value = MIRROR_U.bwJit.value = this.stillN % 64;
     this.camera.projectionMatrix.copy(proj);
     this.camera.projectionMatrixInverse.copy(proj).invert();
     this.camera.matrix.makeTranslation(eye.x, eye.y, eye.z);
@@ -2084,6 +2106,17 @@ export class RealCityLayer {
       sk.snow = this.snowGround; sk.time = performance.now() / 1000; sk.overcast = this.overcast;
       sk.shore = this.seed ? 1 : 0.3;
       this.frame.sky = sk;
+      // how much sky each place sees: worked out again when the city's shape has changed
+      if (this.skyK > 0 && this.live) {
+        const now = performance.now();
+        if (this.skyDue && now - this.skyAt > 1500) {
+          this.skyDue = false; this.skyAt = now;
+          const fleet = new Set<THREE.Object3D>(this.fleets.map((f) => f.mesh));
+          this.skyLight.build(this.renderer, this.scene, this.islandBox(), (o) => fleet.has(o) || o === this.hazeSheet || o === this.precip, SKY_RES);
+        }
+        SKYLIGHT_U.bwSkyOn.value = this.skyLight.ready ? this.skyK : 0;
+      }
+      this.frame.bounce = this.bounceK;
       this.frame.begin(this.renderer);
       // glass and water mirror the last frame where their ray lands on it (reflect.ts)
       this.frame.keep = this.mirrors;
@@ -2092,10 +2125,12 @@ export class RealCityLayer {
       this.renderer.render(this.scene, this.camera);
       MIRROR_U.bwHistOn.value = 0;
       if (nearOnly) this.sun.shadow.autoUpdate = true;
-      const stale = this.frame.end(this.renderer, this.camera, pitch, distM, eye, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), exp);
+      const stale = this.frame.end(this.renderer, this.camera, pitch, distM, eye, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), exp, this.stillN);
       hz.copy(shown);
-      // a view that has just come to rest is drawn once more, so its mirrors show this view
-      if (stale && this.mirrors) requestAnimationFrame(() => this.map?.triggerRepaint());
+      SKYLIGHT_U.bwSkyOn.value = 0;
+      // a view that has just come to rest goes on being drawn while its
+      // average fills in (and at least once more, so its mirrors show this view)
+      if (this.refine ? this.stillN < REFINE_FRAMES : stale && this.mirrors) requestAnimationFrame(() => this.map?.triggerRepaint());
       return;
     }
     this.renderer.render(this.scene, this.camera);
@@ -2118,6 +2153,18 @@ export class RealCityLayer {
   private hazeShown = new THREE.Color();
   /** Ultra: glass and water mirror what is on screen (reflect.ts). Off: the reflection probe alone. */
   mirrors = !MIRROR_OFF;
+  /** Ultra: the frames of a view at rest are averaged (frame.ts). Off: every frame stands alone. */
+  refine = !REFINE_OFF;
+  private stillN = 0;
+  /** Ultra: how much of the sky's closing-in between buildings is applied (skylight.ts), 0 off. */
+  skyK = SKYLIGHT_OFF ? 0 : 0.7;
+  /** Ultra: how strongly sunlit surfaces light their neighbours (frame.ts), 0 off. */
+  bounceK = BOUNCE_OFF ? 0 : 2.0;
+  private skyLight = new SkyLight();
+  private skyDue = true;
+  private skyAt = -1e9;
+  private viewProj = new THREE.Matrix4();
+  private viewEye = new THREE.Vector3();
   private skyState: SkyState = { sunDir: new THREE.Vector3(), haze: new THREE.Vector3(), seed: 1, season: 0, snow: 0, time: 0, overcast: 0, shore: 1 };
   /**
    * WHAT THE GLASS TOWERS SEE (SKYLINE_LOOK_PLAN step 5). The curtain walls
@@ -2267,6 +2314,16 @@ export class RealCityLayer {
   // touches it. The price is texel size, ~1 m on a 4096 map over a 4 km
   // island, which the soft-filtered edge carries.
   private shadowBox = { cx: 1e9, cy: 0, span: 0 };
+  /** The island's extent on the ground, local metres (the land ring, or the buildings if there is none). */
+  private islandBox() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const take = (x: number, y: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
+    const landLL = (this.ctx as { land?: P2[] }).land;
+    if (landLL && landLL.length >= 3) for (const q of landLL) { const [x, y] = this.project(q); take(x, y); }
+    else for (const v of this.volumes) for (const q of v.r) { const [x, y] = this.project(q); take(x, y); }
+    if (!Number.isFinite(x0)) return { x0: -1500, y0: -1500, x1: 1500, y1: 1500 };
+    return { x0: x0 - 60, y0: y0 - 60, x1: x1 + 60, y1: y1 + 60 };
+  }
   private fitShadow(fx: number, fy: number, _distM: number, _eye: THREE.Vector3) {
     if (this.shadowSpan !== 0 && this.shadowBox.span !== 0) return;
     const sunEye = new THREE.Vector3().copy(this.sunDir).multiplyScalar(2500);
@@ -8683,6 +8740,7 @@ export class RealCityLayer {
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.renderer && (this.renderer.shadowMap.needsUpdate = true);
+    this.skyDue = true;
   }
 
   /** Put a flattened street building back exactly as it was. */
@@ -8700,6 +8758,7 @@ export class RealCityLayer {
     this.applyBays(bbl);
     this.refreshDeed(bbl);
     this.renderer && (this.renderer.shadowMap.needsUpdate = true);
+    this.skyDue = true;
   }
 
   /** Building into a sandbox (schemeModel): no audit logs, no props pushed off the footprint, no variety counts. */
@@ -9236,6 +9295,7 @@ export class RealCityLayer {
     this.pickGrid = null;
     this.repaint(rebuilt.flatMap((l) => [...l.deeds.keys()]));
     if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
+    this.skyDue = true;
     this.map?.triggerRepaint();
   }
 

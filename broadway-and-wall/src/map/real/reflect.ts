@@ -30,12 +30,15 @@ export const MIRROR_U = {
   bwHistProj: { value: new THREE.Matrix4() },
   /** 1 while the city is being drawn into the Ultra frame and a last frame exists. */
   bwHistOn: { value: 0 },
+  /** Which frame of a resting view this is (0 on the move): shifts where each ray's steps fall, so the averaged frames fill in. */
+  bwJit: { value: 0 },
 };
 
 export const MIRROR_PARS = `
 uniform sampler2D bwHist;
 uniform mat4 bwHistProj;
 uniform float bwHistOn;
+uniform float bwJit;
 // P the surface and R its mirrored ray, in the eye-centred space; reach in
 // metres. rgb the light found, a how much of the reflection it answers for.
 vec4 bwMirror(vec3 P, vec3 R, float reach) {
@@ -53,7 +56,7 @@ vec4 bwMirror(vec3 P, vec3 R, float reach) {
   vec2 tx = mix((step(0.0, dv) - s0.xy) / (abs(dv) + 1e-7) * sign(dv), vec2(1.0), step(abs(dv), vec2(1e-7)));
   float tEnd = clamp(min(tx.x, tx.y), 0.0, 1.0);
   if (s0.x < 0.0 || s0.x > 1.0 || s0.y < 0.0 || s0.y > 1.0 || tEnd <= 0.0) return vec4(0.0);
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * bwJit, vec2(0.06711056, 0.00583715))));
   const int N = 40;
   float tPrev = 0.0;
   bool front = false;

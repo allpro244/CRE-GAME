@@ -20,9 +20,21 @@
  * skip it: the patched chunk below) and exists to carry its shadow map and
  * matrix into every shader.
  *
+ * A SHADOW'S EDGE IS AS WIDE AS ITS CASTER IS FAR. The sun is a disc, not a
+ * point: the shadow of a kerb is sharp, the shadow of a cornice sixty metres
+ * up is soft by most of a metre. The near map is read that way (bwSoftShadow
+ * below): a few taps round the point find how far off whatever stands
+ * between it and the sun is, and the edge is spread to match. The taps are
+ * turned by a different angle on each frame of a resting view (bwFrame), and
+ * frame.ts averages those frames, so the grain of a few taps melts into a
+ * smooth edge within a second.
+ *
  * Looks only; nothing here is read by the engine.
  */
 import * as THREE from "three";
+
+/** Which frame of a resting view this is (0 on the move): turns the shadow taps. Shared by every lit material. */
+export const SHADOW_FRAME = { value: 0 };
 
 // the sun's own lines in three's lights_fragment_begin (blank lines and
 // indentation differ between three's source and its built module)
@@ -49,7 +61,7 @@ const PATCHED = `		#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHTS == 2 ) && ( 
 			float bwK = smoothstep( 0.0, 0.07, bwIn ) * step( 0.0, bwP.z ) * step( bwP.z, 1.0 );
 			if ( bwK > 0.0 ) {
 				directionalLightShadow = directionalLightShadows[ 1 ];
-				bwShadow = mix( bwShadow, getShadow( directionalShadowMap[ 1 ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 1 ] ), bwK );
+				bwShadow = mix( bwShadow, bwSoftShadow( directionalShadowMap[ 1 ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 1 ] ), bwK );
 			}
 			directLight.color *= bwShadow;
 		}
@@ -59,20 +71,61 @@ const PATCHED = `		#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHTS == 2 ) && ( 
 ${ORIGINAL}		#endif
 `;
 
+const SIZE = 4096;
+/** How far from the box the light's eye stands, and how much depth the map keeps either side of the street. */
+const EYE = 2600, DEPTH = 2200;
+// a metre, in the near map's depth
+const DZ = (1 / (2 * DEPTH)).toExponential(6);
+
+// The near map read as the shadow of a disc. shadowRadius carries the metres
+// one texel of the map covers (NearShadow.fit). The sun's disc is taken at
+// 0.45 degrees of radius: nearer a hazy sun than a hard one (0.27).
+const SOFT = `
+#if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
+	uniform float bwFrame;
+	float bwSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float mPerTexel, vec4 shadowCoord ) {
+		shadowCoord.xyz /= shadowCoord.w;
+		shadowCoord.z += shadowBias;
+		vec2 texel = vec2( 1.0 ) / shadowMapSize;
+		float phi = interleavedGradientNoise( gl_FragCoord.xy + 5.588238 * bwFrame ) * PI2;
+		// what stands between this point and the sun within two metres of its
+		// line, and how far off: is there something more than 6, 24, 90 m up it?
+		float rs = 2.0 / mPerTexel;
+		float blocked = 0.0, dist = 0.0;
+		for ( int i = 0; i < 4; i ++ ) {
+			vec2 uv = shadowCoord.xy + vogelDiskSample( i, 4, phi ) * rs * texel;
+			float s0 = 1.0 - textureLod( shadowMap, vec3( uv, shadowCoord.z ), 0.0 );
+			if ( s0 > 0.0 ) {
+				blocked += s0;
+				dist += s0 * 3.0
+					+ ( 1.0 - textureLod( shadowMap, vec3( uv, shadowCoord.z - 6.0 * ${DZ} ), 0.0 ) ) * 14.0
+					+ ( 1.0 - textureLod( shadowMap, vec3( uv, shadowCoord.z - 24.0 * ${DZ} ), 0.0 ) ) * 50.0
+					+ ( 1.0 - textureLod( shadowMap, vec3( uv, shadowCoord.z - 90.0 * ${DZ} ), 0.0 ) ) * 110.0;
+			}
+		}
+		if ( blocked <= 0.0 ) return 1.0;
+		// the edge spreads by the tangent of the disc's radius for every metre of that distance
+		float r = clamp( min( dist / blocked * 0.0079, 2.5 ) / mPerTexel, 1.2, 16.0 );
+		float shadow = 0.0;
+		for ( int i = 0; i < 6; i ++ ) shadow += textureLod( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 6, phi + 2.4 ) * r * texel, shadowCoord.z ), 0.0 );
+		return mix( 1.0, shadow / 6.0, shadowIntensity );
+	}
+#endif
+`;
+
 let patched: boolean | null = null;
 /** Teach every lit material the near map. False if this three.js does not have the chunk as expected (then there is no near shadow). */
 export function installNearShadowChunk(): boolean {
   if (patched !== null) return patched;
   const src = THREE.ShaderChunk.lights_fragment_begin;
   patched = FIND.test(src);
-  if (patched) THREE.ShaderChunk.lights_fragment_begin = src.replace(FIND, () => PATCHED);
+  if (patched) {
+    THREE.ShaderChunk.lights_fragment_begin = src.replace(FIND, () => PATCHED);
+    THREE.ShaderChunk.shadowmap_pars_fragment += SOFT;
+  }
   else console.warn("near shadow: three.js light chunk not as expected; Ultra keeps the island shadow map only");
   return patched;
 }
-
-const SIZE = 4096;
-/** How far from the box the light's eye stands, and how much depth the map keeps either side of the street. */
-const EYE = 2600, DEPTH = 2200;
 
 export class NearShadow {
   readonly light = new THREE.DirectionalLight(0xffffff, 0);
@@ -85,7 +138,6 @@ export class NearShadow {
     const l = this.light;
     l.castShadow = true;
     l.shadow.mapSize.set(SIZE, SIZE);
-    l.shadow.radius = 1.7;
     l.shadow.autoUpdate = false;
   }
 
@@ -125,6 +177,8 @@ export class NearShadow {
     // offsets sized to this map's own texel (fitShadow does the same for the island's)
     this.light.shadow.normalBias = Math.max(0.05, texel * 1.5);
     this.light.shadow.bias = -0.00008;
+    // read by bwSoftShadow as the metres a texel covers
+    this.light.shadow.radius = texel;
     this.light.target.position.copy(f);
     this.light.position.copy(f).add(sunEye);
     this.light.target.updateMatrixWorld();

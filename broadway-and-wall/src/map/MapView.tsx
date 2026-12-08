@@ -611,7 +611,9 @@ export default function MapView() {
               shownRef.current = layer;
               map.setLayoutProperty("bw-bldg-3d", "visibility", "none");
               // the 3D city paints its own lane markings (RealCity.buildMarkings)
-              for (const id of ["lane-divider", "lane-double-a", "lane-double-b"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+              // and zebras (buildCrossings): the flat map's copies, drawn a
+              // little off the 3D ones, were a second set of stripes under them
+              for (const id of ["lane-divider", "lane-double-a", "lane-double-b", "zebra", "street-dash"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
               setThreeReady(true);
             };
             map.addLayer(layer, old && map.getLayer(old.id) ? old.id : undefined);

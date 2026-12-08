@@ -4933,7 +4933,7 @@ export class RealCityLayer {
     const rows: { r: number; face: 1 | -1 }[] = [];
     const rowAisles: number[] = [];
     for (let r = 1.0; r + D <= depth - 0.6; ) {
-      rows.push({ r: r + D / 2, face: 1 });            // nose toward the back of its bay, which is toward the front
+      rows.push({ r: r + D / 2, face: 1 });            // face: the way from the row's centre to its aisle (+n here)
       if (r + D + AISLE + D > depth - 0.6) break;
       rowAisles.push(r + D + AISLE / 2);
       rows.push({ r: r + D + AISLE + D / 2, face: -1 });
@@ -4950,16 +4950,19 @@ export class RealCityLayer {
         if (!okBox(tt, row.r, pitch / 2 + 0.1, D / 2)) continue;
         first = Math.min(first, tt); last = Math.max(last, tt);
         // the bay's lines: a divider each side (angled, its line follows the car)
-        const edgeR = row.r + row.face * (D / 2), aisleR = row.r - row.face * (D / 2);
+        const backR = row.r - row.face * (D / 2), aisleR = row.r + row.face * (D / 2);
         const sk = angled ? lean * D * cosA / sinA / 2 : 0;
-        stripe(tt - pitch / 2 - sk, aisleR, tt - pitch / 2 + sk, edgeR);
+        stripe(tt - pitch / 2 - sk, aisleR, tt - pitch / 2 + sk, backR);
         // fill: thicker toward the front of the lot (the way in), thinner at the back
         const front = 1.35 - 0.7 * Math.min(1, row.r / Math.max(12, depth));
         if (rnd() < fill * front) {
           const [x, y] = P(tt + (rnd() - 0.5) * 0.25, row.r + (rnd() - 0.5) * 0.3);
-          // nose in, mostly; one in eight backed in
-          let h = Math.atan2(ny * row.face, nx * row.face);
-          if (angled) h += lean * row.face * (Math.PI / 2 - Math.PI / 3);
+          // nose in (toward the back of the bay, away from the aisle), mostly; one in eight backed in
+          let h = Math.atan2(-ny * row.face, -nx * row.face);
+          // the bay's divider runs along face·n + lean·cot60·u; turning face·n
+          // toward +lean·u is a clockwise turn when lean·face > 0 (n is u turned
+          // a quarter CCW), so the car turns the same way as its lines
+          if (angled) h -= lean * row.face * (Math.PI / 2 - Math.PI / 3);
           if (rnd() < 0.12) h += Math.PI;
           this.putInst(kindOf(), x, y, 0.04, 1, h + (rnd() - 0.5) * 0.06, "", dull(colour()));
         }
@@ -4967,10 +4970,12 @@ export class RealCityLayer {
       if (first === Infinity) continue;
       {
         const sk = angled ? lean * D * cosA / sinA / 2 : 0;
-        const edgeR = row.r + row.face * (D / 2), aisleR = row.r - row.face * (D / 2);
-        stripe(last + pitch / 2 - sk, aisleR, last + pitch / 2 + sk, edgeR);
-        // the head line along the back of the bays where two rows meet
-        if (!angled || row.face === 1) stripe(first - pitch / 2, edgeR, last + pitch / 2, edgeR, 0.1);
+        const backR = row.r - row.face * (D / 2), aisleR = row.r + row.face * (D / 2);
+        stripe(last + pitch / 2 - sk, aisleR, last + pitch / 2 + sk, backR);
+        // the head line along the back of the bays: the front row's against the
+        // street, then one where two rows meet back to back (drawn once, by the
+        // second of the pair), and the last row's if it has no partner behind it
+        if (row.face === 1 || ri === rows.length - 1) stripe(first - pitch / 2, backR, last + pitch / 2, backR, 0.1);
       }
       // A PLANTED ISLAND at each end of a row: a kerbed bed and a tree in it
       if (islands) for (const te of [first - pitch / 2 - 1.4, last + pitch / 2 + 1.4]) {
@@ -4990,7 +4995,9 @@ export class RealCityLayer {
         this.putInst("lamp", x, y, 0.04, 1.25, Math.atan2(uy, ux));
       }
       if (angled) {
-        const dir = ai % 2 ? -1 : 1, t = (t0 + t1) / 2;
+        // traffic runs the way the bays open: a car drives on and turns less
+        // than a right angle into its bay, nose first
+        const dir = ai % 2 ? 1 : -1, t = (t0 + t1) / 2;
         if (okBox(t, r, 2, 1)) { stripe(t - 1.6 * dir, r, t + 0.6 * dir, r, 0.18); stripe(t + 0.6 * dir, r, t - 0.1 * dir, r + 0.6, 0.16); stripe(t + 0.6 * dir, r, t - 0.1 * dir, r - 0.6, 0.16); }
       }
     }

@@ -14,7 +14,7 @@ import { openViewOn } from "@/ui/deskView";
 import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/engine/acquire";
 import {
-  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoTiCap, setAutoConcessions, setAutoRentFloor, workLeasingDesk,
+  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps, workLeasingDesk,
   patchPlanRow, setPlanAuthority as writePlanAuthority, patchPlanOptions, setPrincipalSigns as writePrincipalSigns, clearTrayAgainstPlan, type LOIAction,
 } from "@/engine/leasing";
 import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/engine/workout";
@@ -472,11 +472,10 @@ interface AppState {
   holdLeasing: (bbl: string, on: boolean) => void;
   /** Auto-lease: the deed answers its own letters by its rent stance. A list sets many at once. */
   autoLease: (bbl: string | string[], on: boolean) => void;
-  /** Auto-lease fit-out cap, today's $/sf per lease year; undefined lifts it. */
-  autoTiCap: (bbl: string, psfYr: number | undefined) => void;
-  autoConcessions: (c: import("@/engine/types").AutoConcessions) => void;
-  /** Auto-lease never signs under market rent, firm-wide. */
-  autoRentFloor: (on: boolean) => void;
+  /** Auto-lease concession caps, firm-wide (months of rent per year of term; undefined lifts one). */
+  autoCaps: (caps: import("@/engine/leasing").AutoCaps) => void;
+  /** One building's auto-lease caps; undefined falls back to the firm's. */
+  buildingAutoCaps: (bbl: string, caps: import("@/engine/leasing").AutoCaps) => void;
   /** Buildings you buy from here close on auto-lease (on) or off it. */
   autoLeaseNew: (on: boolean) => void;
   setNoUnsolicited: (on: boolean) => void;
@@ -2177,31 +2176,19 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  autoRentFloor: (on) => {
+  autoCaps: (caps) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const next = setAutoRentFloor(game, parcels, on);
-    if (next === game) return;
-    set({ game: next });
-    toast(on
-      ? "Auto-lease will not sign under market rent. Lowballs are countered up to it; tenants who won't pay it are passed."
-      : "Market-rent floor off. Each building's Fill / Market / Push decides the rent again.");
-    void persist(next);
-  },
-
-  autoConcessions: (c) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const next = setAutoConcessions(game, parcels, c);
+    const next = setAutoCaps(game, parcels, caps);
     if (next === game) return;
     set({ game: next });
     void persist(next);
   },
 
-  autoTiCap: (bbl, psfYr) => {
+  buildingAutoCaps: (bbl, caps) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const next = setAutoTiCap(game, parcels, bbl, psfYr);
+    const next = setBuildingAutoCaps(game, parcels, bbl, caps);
     if (next === game) return;
     set({ game: next });
     void persist(next);

@@ -2,12 +2,11 @@
 // counters, TI/LC signing costs, renewals where the incumbent weighs the
 // market against moving costs, and rollover risk that clusters.
 // Multifamily skips all of this and runs aggregate occupancy.
-import { stanceOf } from "./value";
 import { TRADE_TO_INDUSTRY, INDUSTRY_INDEX, type Floor } from "./industries";
 import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { Approach, AutoConcessions, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
+import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, DeskDigest, GameState, Holding, LeasingPlan, Listing, LOI, PlanRow, Sector } from "./types";
 import { logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, CREDIT_LABEL, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
@@ -50,11 +49,12 @@ import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locO
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
-import { overallScore, swingOf, locBandOf, N_BANDS, askPctOfStance } from "./value";
+import { overallScore, scoreVacOf, swingOf, locBandOf, N_BANDS } from "./value";
+import { leaseUpMonthsOf } from "./proforma";
 import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
-import { drawLoc, locAvailable, spendable, fundableNow, fundAndBook, operatingReserve, drawLineInPlace, parkedOnLine } from "./credit";
+import { drawLoc, locRate, locAvailable, spendable, fundableNow, fundAndBook, operatingReserve, drawLineInPlace, parkedOnLine } from "./credit";
 import { drawLeaseUpReserve, leaseUpRoom } from "./debt";
 import { fundReserve } from "./fund";
 import { partnerFunds } from "./jv";
@@ -2620,119 +2620,202 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
 }
 
 /**
- * AUTO-LEASE — the building answers its own letters by a two-line policy.
+ * AUTO-LEASE — ONE RULE (rewritten 2026-12-08; owner: "the auto leasing
+ * system probably needs a total revamp, keep it simple").
  *
- * A big building drew a letter a month, and every one was a pop-up asking the
- * same question. On auto the building answers by the two instructions an owner
- * actually gives a leasing team:
+ * The desk it replaces had five dials that disagreed with each other: a rent
+ * posture with its own floors and targets, a firm-wide concession limit, a
+ * per-building fit-out cap, a switch that held every letter to the MARKET
+ * rent whatever the owner asked, and a score against "a market deal". In the
+ * 2026-12-07 playtest an owner cut the ask 15% on an empty shop in default and
+ * the desk still judged its only tenant against market, and passed.
  *
- *   1. How hard to hold on rent: the building's stance. Fill / Market / Push
- *      sets the floor a letter must clear on net effective (after free rent,
- *      fit-out and bumps) against the street's own deal for the space, and
- *      the asking rent already sits 8% under the market on Fill and 8% over
- *      on Push.
- *          Fill    no floor: sign what comes. Speed over price.
- *          Market  95% of a market deal; counters go to a market deal.
- *          Push    a market deal or better; counters go to 5% over it.
- *   2. How much the team may give away: ONE firm-wide concession limit
- *      (GameState.autoConcessions), against the street's package for the
- *      letter in hand (`streetPackage` — the allowance and free months a
- *      tenant of this kind, on this term, in this space, in this market asks):
- *          Lean      the typical package or less (the middle of the band)
- *          Market    anything inside the range the market asks (the top)
- *          Generous  whatever the tenant asks, priced through net effective
- *      An owner of two hundred buildings does not set a fit-out number per
- *      building; they tell the team "market packages, nothing silly", and
- *      the team reads the market for each space. The old per-building cap
- *      ($/sf per lease year) still binds where a save set one.
+ * Now there is one question, asked of every letter in net-effective dollars
+ * (face after free rent, fit-out amortised over the term, the bump premium —
+ * `loiMandateScore`, the same arithmetic the tenant's own offer is built on):
  *
- * MEASURED AGAINST THE MARKET'S OWN DEAL, NOT THE FACE RENT. "95% of a
- * market deal" means 95% of what an ordinary market deal for THIS space nets
- * — the ask, the allowance the space draws (first-generation on a shell), and
- * the free rent the concession market is giving for that term — built by the
- * same rules that roll the tenants' letters (`marketDealShare`). Scored
- * against face it was a different instruction from the one on the button: on
- * a newly delivered office floor a letter at 97% of the ask with a standard
- * shell allowance netted 0.69 of face (tools/mdga/office-vs-mf.mjs), so
- * Market refused the market and new office never leased on auto.
+ *   IS THIS LEASE WORTH MORE THAN WAITING FOR THE NEXT ONE?
  *
- * Every letter then goes through the same three steps:
- *   - inside the policy        → sign it.
- *   - outside it, first time   → counter ONCE: the allowance and free months
- *                                trimmed to the limit, the rent raised (never
- *                                lowered) until net effective reaches the
- *                                target. The tenant answers as they answer
- *                                the Counter button (`tenantCounterOutcome`).
- *   - their answer             → took: sign. Walked: gone. Countered back:
- *                                sign if it is inside the policy, else pass.
+ *   take it   the letter's net effective, for its term.
+ *   wait      the OWNER'S ASK — the rent the building is posted at, with the
+ *             street's package for the space (`marketDealShare` x the ask) —
+ *             arriving `T` months from now, discounted at the owner's cost of
+ *             money, less what the empty space costs to carry meanwhile.
  *
- * THE COUNTER ALWAYS ASKS FOR THE WHOLE TARGET. It used to stop at 35% over
- * the tenant's rent and sign whatever the tenant took, unchecked — so a
- * lowball at 40% of the market was countered to 55%, accepted, and signed
- * under a Push building's 100% floor (tools/mdga/auto-lease-audit.mjs found
- * leases at 36-43% of market on Market and Push). A counter far over the
- * tenant's bid is answered by the tenant's own logistic, which walks it; the
- * cap was a second, wrong answer to the same question.
+ * so the lowest net effective it signs is
  *
- * Nothing here is a new economic rule. The commission is the one you pay
- * signing yourself (in-house 4% / 2%, or the exclusive's 6%), and the cheque
- * comes from cash and then the line, as yours does. Competing tours go to the
- * letter that nets most. A letter you cannot fund is passed rather than parked
- * on your desk. Relief and give-back requests: Fill grants them, Market grants
- * a give-back and grants relief only at 95% of your ask or better, Push holds
- * every tenant to their lease.
+ *   accept = askNE x (1 + i)^-T  -  carry x A(T) / A(term)
+ *
+ * with A(n) the n-month annuity factor at i. No schedule and no tuned
+ * constant: as the space sits empty with no letters, T grows and the rent it
+ * takes falls on its own; an owner in distress discounts harder. A letter at
+ * the owner's own ask always clears (T >= 0, carry >= 0). Every input:
+ *
+ *   T      months to the next letter for this space: the market's clock for
+ *          space of this quality (proforma.ts leaseUpMonthsOf on the
+ *          building's own score-adjusted vacancy — the clock the appraisal
+ *          reads) as the prior, updated by the building's own record of months
+ *          dark and letters seen (`autoWaitMonths`).
+ *   i      the line's coupon (credit.ts locRate): the money an owner draws to
+ *          carry an empty floor. In distress — cash below zero, the line over
+ *          its limit, or this deed in a workout — two points more, the
+ *          default-interest meter the loans run (debt.ts: rate + 2 points).
+ *   carry  the building's bills on the empty feet a tenant would otherwise
+ *          pay (tenantExpensePsfYr on the use's lease basis — the whole load
+ *          on triple net, the growth over the stop on base-year, none on
+ *          gross). Debt service is NOT in it: it is owed whether or not this
+ *          suite lets, so leasing it does not save a dollar of it.
+ *
+ * What it does with a letter:
+ *   at or over `accept`  → sign it as written.
+ *   under, first time    → counter ONCE at the owner's ask, the tenant's own
+ *                          package kept (the rent that brings net effective to
+ *                          askNE). The tenant answers as they answer the
+ *                          Counter button (`tenantCounterOutcome`).
+ *   their answer         → took: sign. Walked: gone. Countered back: sign if
+ *                          it clears `accept`, else pass — and the pass says
+ *                          what rent it would have taken today.
+ *
+ * Kept from before, because they are not pricing: a lease of a quarter of the
+ * building and 10,000 sf or more goes to the owner; competing letters on one
+ * tour go to the one that nets most; a letter the firm cannot fund (cash and
+ * line) is passed. Relief asks are granted when the rent they leave is at or
+ * over today's accept rent, and give-backs always.
  */
 const AUTO_WHO = "Auto-lease";
-type AutoPolicy = { floor: number; target: number; tiCapPsfYr?: number; conc: AutoConcessions };
-function autoPolicy(s: GameState, h: Holding, use?: BuiltClass): AutoPolicy {
-  // the letter's own use on a building priced by use (value.ts stanceOf)
-  const st = stanceOf(h, use);
-  // Fill's target is 0: it counters only to bring the package inside the
-  // limit, and never asks for more rent while it does.
-  // ANY ASK (2026-11-13): the stance is now any number, so the three rows
-  // above are points on a line. Over the market the floor and the counter
-  // rise with the ask at the slope Market-to-Push set (five points of a
-  // market deal per 8% of ask); under it the floor falls away to nothing at
-  // the old Fill and the team never counters for rent.
-  const base = st < 0 ? { floor: Math.max(0, 0.95 * (1 + st)), target: 0 } : { floor: 0.95 + 0.05 * st, target: 1 + 0.05 * st };
-  const cap = h.autoTiCapPsfYr;
-  const conc = autoConcessionsOf(s);
-  return cap === undefined ? { ...base, conc } : { ...base, conc, tiCapPsfYr: cap * (s.econ.costIdx ?? 1) };
+/** The default-interest meter (debt.ts tickLoan, serviceMezz: rate + 2 points) — what money costs an owner in distress. */
+const DISTRESS_ADD_PCT = 2;
+
+/** A standard letter for the space, for reading the rule without one in hand. */
+function autoProbeLoi(s: GameState, rec: ParcelRecord, h: Holding, use: BuiltClass): LOI {
+  const ask = currentAskPsfYr(rec, s.econ, h, use);
+  return {
+    id: -1, bbl: h.bbl, name: "", kind: "new", use, sf: Math.max(1, minLettableSf(rec, use)),
+    rentPsf: ask, termM: use === "multifamily" ? 12 : 60, tiPsf: 0, freeM: 0, m: s.month,
+  } as unknown as LOI;
 }
 
 /**
- * THE MARKET RENT THE FLOOR READS, $/sf/yr face: what this space lets for in
- * its own market — condition, location and a landmark's premium included —
- * before the owner's Fill / Push posture and before any markdown for space
- * that has sat empty. "Market" means the market, not the ask.
+ * Months this space can expect to wait for its next letter. The market's
+ * clock for space of this quality is the prior — one letter per `market`
+ * months — and the building's own record is added to it: the months it has
+ * sat dark and the letters that came in them (the desk's log keeps a year, so
+ * a longer spell's count is read at the year's rate). The estimate is the
+ * gamma-Poisson posterior mean of the wait, (market + dark) / (1 + seen) [S:
+ * the conjugate Poisson-rate update, e.g. Gelman et al., Bayesian Data
+ * Analysis 3rd ed., s. 2.6]: fresh, it is the market's clock; dark with no
+ * letters, it grows month by month; busy, it shrinks.
  */
-export function autoMarketRentPsf(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI): number {
-  const use = loi.use ?? leasableUses(rec)[0] ?? "office";
-  // The building's book at a neutral posture: what the market lets this space for now.
-  return currentAskPsfYr(rec, s.econ, { ...h, stance: 0 }, use);
+export function autoWaitMonths(s: GameState, rec: ParcelRecord, h: Holding, use: BuiltClass): number {
+  const market = leaseUpMonthsOf(s.econ, use, 0, 0, scoreVacOf(s.econ, use, overallScore(rec, s.econ, use, h.condIdx)), false);
+  const dark = Math.max(0, h.darkMs ?? 0);
+  if (!(dark > 0)) return market;
+  const window = Math.min(12, dark);
+  const inWindow = (s.autoLeaseLog ?? []).filter((x) => x.bbl === h.bbl && s.month - x.m < window).length;
+  const seen = inWindow * (dark / window);
+  return (market + dark) / (1 + seen);
 }
 
-/** Switch the firm's market-rent floor for auto-lease; waiting letters are answered at once. */
-export function setAutoRentFloor(s: GameState, parcels: ParcelTable, on: boolean): GameState {
-  if (!!s.autoRentFloor === on) return s;
+/** The owner's cost of money for carrying an empty floor, % a year. */
+function autoRatePct(s: GameState, h: Holding): number {
+  const distressed = s.cash < 0 || (s.locOverMs ?? 0) > 0 || !!s.workouts?.[h.bbl];
+  return locRate(s) + (distressed ? DISTRESS_ADD_PCT : 0);
+}
+
+export interface AutoAccept {
+  /** the owner's ask, face $/sf/yr, and its net effective with the street's package */
+  askPsf: number; askNE: number;
+  /** the lowest net effective the desk signs today, and the face rent that is at the street's package */
+  acceptNE: number; acceptPsf: number;
+  waitM: number; ratePct: number; carryPsf: number;
+}
+
+/** THE RULE, for a letter (or a standard letter for the space): what the desk takes today and why. */
+export function autoAccept(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI): AutoAccept {
+  const use = (loi.use ?? leasableUses(rec)[0] ?? "office") as BuiltClass;
+  const market = loiMarket(s, rec, h, loi);
+  const askPsf = currentAskPsfYr(rec, s.econ, h, use);
+  const askNE = marketDealShare(s, rec, h, loi) * market;
+  const waitM = autoWaitMonths(s, rec, h, use);
+  const ratePct = autoRatePct(s, h);
+  const im = Math.max(1e-6, ratePct / 100 / 12);
+  const annuity = (n: number) => (1 - Math.pow(1 + im, -n)) / im;
+  const load = expenseLoadPsf(rec, s.econ, h.condition ?? "standard", use, s.econ.assessRoll?.[rec.bbl]);
+  const carryPsf = tenantExpensePsfYr(rollRecovery(s, use), load, loi.termM, s.econ);
+  const acceptNE = askNE * Math.pow(1 + im, -waitM) - carryPsf * annuity(waitM) / annuity(Math.max(1, loi.termM));
+  return { askPsf, askNE, acceptNE, acceptPsf: askNE > 0 ? Math.max(0, askPsf * acceptNE / askNE) : 0, waitM, ratePct, carryPsf };
+}
+
+/** What auto-lease takes on this building's first leasable use today, for the panels. */
+export function autoAcceptToday(s: GameState, rec: ParcelRecord, h: Holding, use?: BuiltClass): AutoAccept | null {
+  const u = (use ?? leasableUses(rec)[0]) as BuiltClass | undefined;
+  if (!u) return null;
+  return autoAccept(s, rec, h, autoProbeLoi(s, rec, h, u));
+}
+
+/**
+ * THE TWO CONCESSION CAPS (owner, 2026-12-08), both in MONTHS OF RENT PER
+ * YEAR OF TERM — the unit brokers quote free rent in ("a month a year"), and
+ * one that scales a fit-out allowance with the rent and the term together, so
+ * a three-year shop gets less than a ten-year office without a table per use.
+ *
+ *   free rent  at most `free` months per year of term     (0-2, 0.1 steps)
+ *   fit-out    at most `ti` months of the letter's face rent per year of term
+ *              ($50/sf rent, ten years, 0.5 -> $50/12 x 0.5 x 10 = $20.83/sf)
+ *
+ * Why caps on top of net effective, which already prices both: fit-out is
+ * cash out of the door on day one, sunk if the tenant fails, and free rent is
+ * income never collected — owners cap both in their leasing guidelines
+ * whatever the net effective says. Off (undefined) means net effective alone
+ * decides. Firm-wide, with a per-building override.
+ */
+export interface AutoCaps { free?: number; ti?: number }
+export const AUTO_CAP_MAX = 2;
+const capOk = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+/** The caps that bind on this building: its own where set, else the firm's. */
+export function autoCapsOf(s: GameState, h: Holding): AutoCaps {
+  const free = capOk(h.autoCaps?.free) ? h.autoCaps!.free : capOk(s.autoCaps?.free) ? s.autoCaps!.free : undefined;
+  const ti = capOk(h.autoCaps?.ti) ? h.autoCaps!.ti : capOk(s.autoCaps?.ti) ? s.autoCaps!.ti : undefined;
+  return { free, ti };
+}
+/** The most free rent (months) and fit-out ($/sf) the caps allow on this letter, at its face rent. */
+export function autoCapLimits(caps: AutoCaps, loi: LOI): { freeM: number; tiPsf: number } {
+  const years = Math.max(1, loi.termM) / 12;
+  return {
+    freeM: caps.free === undefined ? Infinity : Math.floor(caps.free * years + 1e-9),
+    tiPsf: caps.ti === undefined ? Infinity : Math.floor((loi.rentPsf / 12) * caps.ti * years * 100) / 100,
+  };
+}
+/** Why the letter is over a cap, in words; null when it is inside both. */
+function autoOverCap(caps: AutoCaps, loi: LOI): string | null {
+  const lim = autoCapLimits(caps, loi);
+  if ((loi.freeM ?? 0) > lim.freeM) return `they want ${loi.freeM} months free; your cap is ${caps.free!.toFixed(1)} a year of term (${lim.freeM} on ${Math.round(loi.termM / 12)} years)`;
+  if ((loi.tiPsf ?? 0) > lim.tiPsf + 0.005) return `they want $${Math.round(loi.tiPsf)}/sf of fit-out; your cap is ${caps.ti!.toFixed(1)} months of rent a year of term ($${lim.tiPsf.toFixed(2)}/sf here)`;
+  return null;
+}
+const round1 = (v: number) => Math.round(Math.min(AUTO_CAP_MAX, Math.max(0, v)) * 10) / 10;
+/** Set the firm's caps (undefined lifts one); waiting letters are answered at once. */
+export function setAutoCaps(s: GameState, parcels: ParcelTable, caps: AutoCaps): GameState {
   const next: GameState = cloneState(s);
-  next.autoRentFloor = on;
+  const c: AutoCaps = {};
+  if (capOk(caps.free)) c.free = round1(caps.free);
+  if (capOk(caps.ti)) c.ti = round1(caps.ti);
+  next.autoCaps = c;
   autoLeaseDesk(next, parcels);
   return next;
 }
-
-/** The firm's concession limit for auto-lease; absent reads as "market". */
-export function autoConcessionsOf(s: GameState): AutoConcessions {
-  const c = s.autoConcessions;
-  return c === "lean" || c === "generous" ? c : "market";
+/** Set one building's caps (undefined falls back to the firm's); waiting letters are answered at once. */
+export function setBuildingAutoCaps(s: GameState, parcels: ParcelTable, bbl: string, caps: AutoCaps): GameState {
+  if (!s.holdings[bbl]) return s;
+  const next: GameState = cloneState(s);
+  const c: AutoCaps = {};
+  if (capOk(caps.free)) c.free = round1(caps.free);
+  if (capOk(caps.ti)) c.ti = round1(caps.ti);
+  if (c.free === undefined && c.ti === undefined) delete next.holdings[bbl].autoCaps;
+  else next.holdings[bbl].autoCaps = c;
+  if (next.holdings[bbl].autoLease) autoLeaseDesk(next, parcels);
+  return next;
 }
-
-/** The three limits in the player's words — one table, read by the panels and the rule line. */
-export const AUTO_CONCESSIONS: { key: AutoConcessions; label: string; blurb: string }[] = [
-  { key: "lean", label: "Lean", blurb: "the typical fit-out and free rent for the space or less — tenants who want more are countered, and some walk" },
-  { key: "market", label: "Market", blurb: "anything inside the range the market is giving for the space — only outsized asks are countered" },
-  { key: "generous", label: "Generous", blurb: "whatever the tenant asks, as long as the rent makes up for it — fastest lease-up, most cash out the door" },
-];
 
 /**
  * WHAT A LETTER IS WRITTEN AGAINST: the face the landlord posts for the
@@ -2803,32 +2886,6 @@ export function marketDealShare(s: GameState, rec: ParcelRecord, h: Holding, loi
   // quarter of face is not a reference, it is a market with no price
   return Math.max(0.25, ref);
 }
-/** The letter's net effective as a share of the market deal's — 1.0 is the market. */
-function autoScore(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI): number {
-  return loiMandateScore(loi, loiMarket(s, rec, h, loi)) / marketDealShare(s, rec, h, loi);
-}
-/** The most fit-out ($/sf) and free rent (months) the team may give on this letter. */
-function autoLimits(s: GameState, rec: ParcelRecord, h: Holding, p: AutoPolicy, loi: LOI): { ti: number; free: number } {
-  let ti = Infinity, free = Infinity;
-  if (p.conc !== "generous") {
-    const pkg = streetPackage(s, rec, h, loi);
-    // whole dollars and whole months, as the letters are written — rounded
-    // up, so a letter at the edge of the band is inside it
-    ti = Math.ceil(p.conc === "lean" ? pkg.tiMid : pkg.tiTop);
-    free = Math.ceil((p.conc === "lean" ? pkg.freeMid : pkg.freeTop) - 1e-9);
-  }
-  if (p.tiCapPsfYr !== undefined) ti = Math.min(ti, Math.round(p.tiCapPsfYr * Math.max(1, loi.termM / 12)));
-  return { ti, free };
-}
-/** Why this letter is outside the policy, in words for the news; null when it may be signed. */
-function autoMiss(p: AutoPolicy, lim: { ti: number; free: number }, loi: LOI, score: number, rentFloor = 0): string | null {
-  const pkg = p.conc === "lean" ? "a lean package" : "the market's range";
-  if (rentFloor > 0 && loi.rentPsf + 0.005 < rentFloor) return `they offer $${loi.rentPsf.toFixed(2)}/sf, under the $${rentFloor.toFixed(2)}/sf market rent`;
-  if ((loi.tiPsf ?? 0) > lim.ti) return `they want $${Math.round(loi.tiPsf)}/sf of fit-out, over the $${lim.ti}/sf ${p.tiCapPsfYr !== undefined && lim.ti < Infinity ? "this building's cap" : pkg} allows`;
-  if ((loi.freeM ?? 0) > lim.free) return `they want ${loi.freeM} months free, over the ${lim.free} ${pkg} allows`;
-  if (p.floor > 0 && score + 0.005 < p.floor) return `they net ${(score * 100).toFixed(0)}% of a market deal`;
-  return null;
-}
 /**
  * The rent that brings this letter's net effective to `target` at the given
  * package. Net effective is linear in face rent (free rent and the bump
@@ -2850,7 +2907,7 @@ function logAuto(s: GameState, e: AutoLeaseEntry) {
   keep.push(e);
   s.autoLeaseLog = keep.slice(-600);
 }
-function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Holding, loi: LOI): boolean {
+function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Holding, loi: LOI, rule: AutoAccept): boolean {
   const fee = principalFee(h, loi);
   const cost = loiSigningCash(loi, fee);
   if (vehicleSigns(s, h)) {
@@ -2863,8 +2920,9 @@ function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Hold
     if (short > 0) drawLineInPlace(s, parcels, short);
   }
   // scored before signing: the signing uses up the shell the yardstick reads
-  const ne = loiMandateScore(loi, loiMarket(s, rec, h, loi));
-  const deal = autoScore(s, rec, h, loi);
+  const market = loiMarket(s, rec, h, loi);
+  const ne = loiMandateScore(loi, market);
+  const deal = rule.askNE > 0 ? (ne * market) / rule.askNE : 1;
   const before = h.tenants.length;
   delete (s as GameState & { _signFailed?: string })._signFailed;
   signLoi(s, rec, h, loi, fee);
@@ -2874,7 +2932,7 @@ function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Hold
   if (failed) return false;
   s.lois = s.lois.filter((l) => l.id !== loi.id);
   digestOf(s).signed += 1;
-  logAuto(s, { m: s.month, bbl: h.bbl, v: "signed", ne, deal, sf: loi.sf });
+  logAuto(s, { m: s.month, bbl: h.bbl, v: "signed", ne, deal, floor: rule.askNE > 0 ? rule.acceptNE / rule.askNE : undefined, sf: loi.sf });
   s.news.unshift({
     q: s.month, kind: "deal", bbl: h.bbl,
     lease: { name: loi.name, address: rec.address, sf: Math.round(loi.sf), rentPsf: loi.rentPsf, termM: loi.termM, freeM: loi.freeM ?? 0, tiPsf: loi.tiPsf ?? 0, kind: loi.kind },
@@ -2882,7 +2940,7 @@ function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Hold
       + `${(loi.tiPsf ?? 0) > 0 ? `, $${Math.round(loi.tiPsf)}/sf fit-out` : ""}`
       + `${(loi.freeM ?? 0) > 0 ? `, ${loi.freeM} mo free` : ""}`
       + `${loi.kind === "renewal" ? " (renewal)" : loi.kind === "expansion" ? " (expansion)" : ""}`
-      + ` — nets ${Math.round(deal * 100)}% of a market deal.`,
+      + ` — nets ${Math.round(deal * 100)}% of your ask.`,
   });
   return true;
 }
@@ -2891,6 +2949,11 @@ function autoPass(s: GameState, loi: LOI, rec: ParcelRecord, why: string) {
   logAuto(s, { m: s.month, bbl: loi.bbl, v: "passed", sf: loi.sf });
   s.lois = s.lois.filter((l) => l.id !== loi.id);
   s.news.unshift({ q: s.month, kind: "info", text: `${AUTO_WHO} passed on ${loi.name} at ${rec.address} — ${why}.` });
+}
+/** Why a letter under the rule is passed, in the player's words: what it nets and what the desk takes today. */
+function autoWhy(ne: number, r: AutoAccept): string {
+  return `it nets $${ne.toFixed(2)}/sf after free rent and fit-out; auto-lease takes $${r.acceptNE.toFixed(2)}/sf or better today`
+    + ` (your ask nets $${r.askNE.toFixed(2)}; about ${Math.round(r.waitM)} months to the next letter, money at ${r.ratePct.toFixed(1)}%)`;
 }
 /** A quarter of the building's commercial space and at least 10,000 sf — referred to the owner on auto-lease. */
 export function isMajorLease(rec: ParcelRecord, loi: LOI): boolean {
@@ -2918,10 +2981,8 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
         s.lois = s.lois.filter((l) => !lost.has(l.id));
       }
     }
-    // A MAJOR LEASE IS THE OWNER'S CALL. Leasing guidelines delegate the
-    // ordinary suite; a tenant big enough to move the building's value — a
-    // quarter of its space and at least 10,000 sf — comes to the owner for
-    // approval, which is the one leasing decision owners keep in practice.
+    // A MAJOR LEASE IS THE OWNER'S CALL: a quarter of the building and at
+    // least 10,000 sf, the one leasing decision owners keep in practice.
     if (mine.referred) continue;
     if (isMajorLease(rec, mine)) {
       mine.referred = true;
@@ -2932,30 +2993,26 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
       });
       continue;
     }
-    const pol = autoPolicy(s, h, mine.use);
-    const lim = autoLimits(s, rec, h, pol, mine);
-    const rentFloor = s.autoRentFloor ? autoMarketRentPsf(s, rec, h, mine) : 0;
-    const miss = () => autoMiss(pol, lim, mine, autoScore(s, rec, h, mine), rentFloor);
-    const cantFund = "cash and line cannot cover TI and commission";
-    // sign inside the policy, pass outside it — the end of every path below
+    const rule = autoAccept(s, rec, h, mine);
+    const caps = autoCapsOf(s, h);
+    const neOf = () => loiMandateScore(mine, loiMarket(s, rec, h, mine)) * Math.max(1, loiMarket(s, rec, h, mine));
+    const clears = () => !autoOverCap(caps, mine) && neOf() + 0.005 >= rule.acceptNE;
     const settle = (prefix: string) => {
-      const why = miss();
-      if (why) autoPass(s, mine, rec, prefix + why);
-      else if (!autoSign(s, parcels, rec, h, mine)) autoPass(s, mine, rec, cantFund);
+      const over = autoOverCap(caps, mine);
+      if (over) autoPass(s, mine, rec, prefix + over);
+      else if (!clears()) autoPass(s, mine, rec, prefix + autoWhy(neOf(), rule));
+      else if (!autoSign(s, parcels, rec, h, mine, rule)) autoPass(s, mine, rec, "cash and line cannot cover the fit-out and commission");
     };
-    // a letter inside the policy, or their final word: settle it now
-    if (!miss() || mine.stage === "countered") { settle(mine.stage === "countered" ? "on their final, " : ""); continue; }
+    // over the line, or their final word: settle it now
+    if (clears() || mine.stage === "countered") { settle(mine.stage === "countered" ? "on their final, " : ""); continue; }
     if (mine.countered) continue;   // countered by hand before auto went on; they are deciding
-    // ONE counter: the package down to the limit, the rent up to the target
-    const tiPsf = Math.min(mine.tiPsf ?? 0, lim.ti);
-    const freeM = Math.min(mine.freeM ?? 0, lim.free);
+    // ONE counter, at the owner's ask: their package trimmed to the caps, and
+    // the rent that brings it to the ask's net effective (never under theirs)
     const market = loiMarket(s, rec, h, mine);
-    // ...and never under the market rent when the floor is on
-    const rentPsf = Math.max(
-      autoCounterRent(mine, market, tiPsf, freeM, pol.target * marketDealShare(s, rec, h, mine)),
-      Math.ceil(rentFloor * 100) / 100,
-    );
-    if (!Number.isFinite(rentPsf)) { autoPass(s, mine, rec, miss() ?? "no rent reaches the policy"); continue; }
+    const lim = autoCapLimits(caps, mine);
+    const tiPsf = Math.min(mine.tiPsf ?? 0, lim.tiPsf), freeM = Math.min(mine.freeM ?? 0, lim.freeM);
+    const rentPsf = autoCounterRent(mine, market, tiPsf, freeM, rule.askNE / Math.max(1, market));
+    if (!Number.isFinite(rentPsf)) { autoPass(s, mine, rec, autoOverCap(caps, mine) ?? autoWhy(neOf(), rule)); continue; }
     const outcome = tenantCounterOutcome(s, rec, h, mine, {
       rentPsf, tiPsf, freeM, bumpPct: bumpOf(mine),
     });
@@ -2965,40 +3022,34 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
       s.lois = s.lois.filter((l) => l.id !== mine.id);
       s.news.unshift({
         q: s.month, kind: "info",
-        text: `${AUTO_WHO} countered ${mine.name} at ${rec.address} at $${rentPsf.toFixed(2)}/sf with $${tiPsf}/sf fit-out`
-          + `${freeM > 0 ? ` and ${freeM} mo free` : ""}, and they walked.`,
+        text: `${AUTO_WHO} countered ${mine.name} at ${rec.address} at your ask, $${rentPsf.toFixed(2)}/sf`
+          + `${tiPsf < (mine.tiPsf ?? 0) ? ` with $${Math.round(tiPsf)}/sf fit-out` : ""}${freeM < (mine.freeM ?? 0) ? ` and ${freeM} mo free` : ""}, and they walked.`,
       });
       continue;
     }
-    // took: the counter is inside the policy by construction, and settle
-    // checks it anyway. Countered back: they split the difference; signed
-    // only if it still fits.
+    // took: at the ask and inside the caps, which always clears. Countered
+    // back: signed if it clears.
     settle(outcome === "took" ? "" : "on their counter-back, ");
   }
-  // relief and give-back requests from sitting tenants
+  // relief and give-back requests from sitting tenants: a give-back is
+  // granted; relief is granted when the rent it leaves is at or over what the
+  // desk would take for the space today (the same rule, so a desk that would
+  // re-let the suite for less does not lose the tenant over the difference)
   for (const a of [...(s.asks ?? [])]) {
     if (!auto(a.bbl)) continue;
     const h = s.holdings[a.bbl];
     const rec = resolveRec(parcels, s, a.bbl);
     if (!h || !rec) continue;
-    const st = stanceOf(h, leasableUses(rec)[0]);
-    const ask = currentAskPsfYr(rec, s.econ, h, leasableUses(rec)[0]);
-    // the floor holds a sitting tenant's rent at the market too: relief that
-    // would cut them under it is declined
-    const floorOk = !s.autoRentFloor || a.kind === "giveback"
-      || a.askPsf + 0.005 >= managedRentPsfYr(rec, s.econ, { ...h, stance: 0 }, leasableUses(rec)[0]);
-    const grant = floorOk && (st < 0 || (st === 0 && (a.kind === "giveback" || a.askPsf >= ask * 0.95)));
-    const r = answerAsk(s, parcels, a.id, grant ? "grant" : "decline");
-    if (r.err) continue;
-    // answerAsk DELETES `asks` when the last one is answered, and Object.assign
-    // copies keys, it does not remove them: the answered request stayed on the
-    // desk, was "declined" again every month (a news line each time), still
-    // offered Grant / Decline on the Deals page after the tenant had gone, and
-    // a request the desk GRANTED was then logged "lapsed unanswered" with the
-    // tenant marked strained. Same hand-over applyReliefRule uses.
-    for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in r.s)) delete (s as Partial<GameState>)[k];
-    Object.assign(s, r.s);
-    madopt(s, r.s);
+    const r = autoAcceptToday(s, rec, h);
+    const grant = a.kind === "giveback" || (r !== null && a.askPsf + 0.005 >= r.acceptPsf);
+    const res = answerAsk(s, parcels, a.id, grant ? "grant" : "decline");
+    if (res.err) continue;
+    // answerAsk drops `asks` when the last one is answered, and Object.assign
+    // copies keys without dropping any — hand the state over key by key
+    // (the same hand-over applyReliefRule uses).
+    for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in res.s)) delete (s as Partial<GameState>)[k];
+    Object.assign(s, res.s);
+    madopt(s, res.s);
   }
 }
 
@@ -3011,35 +3062,6 @@ export function setAutoLease(s: GameState, parcels: ParcelTable, bbl: string, on
   next.holdings[bbl].autoLease = on;
   if (on) autoLeaseDesk(next, parcels);
   return next;
-}
-
-/** Set the firm's concession limit for every building on auto; waiting letters are answered at once. */
-export function setAutoConcessions(s: GameState, parcels: ParcelTable, c: AutoConcessions): GameState {
-  if (autoConcessionsOf(s) === c && s.autoConcessions !== undefined) return s;
-  const next: GameState = cloneState(s);
-  next.autoConcessions = c;
-  autoLeaseDesk(next, parcels);
-  return next;
-}
-
-/**
- * Set the auto-lease fit-out cap, in TODAY'S $/sf per year of term; undefined
- * lifts it. Stored deflated by costIdx (see autoLeaseDesk), so the cap you set
- * keeps buying the same fit-out as construction costs move.
- */
-export function setAutoTiCap(s: GameState, parcels: ParcelTable, bbl: string, psfYr: number | undefined): GameState {
-  const h = s.holdings[bbl];
-  if (!h || h.groundLeased) return s;
-  const next: GameState = cloneState(s);
-  const v = psfYr === undefined || !Number.isFinite(psfYr) ? undefined : Math.max(0, psfYr);
-  next.holdings[bbl].autoTiCapPsfYr = v === undefined ? undefined : v / Math.max(0.01, next.econ.costIdx ?? 1);
-  if (next.holdings[bbl].autoLease) autoLeaseDesk(next, parcels);
-  return next;
-}
-
-/** The auto-lease fit-out cap in today's $/sf per year of term, or undefined when uncapped. */
-export function autoTiCapToday(s: GameState, h: Holding): number | undefined {
-  return h.autoTiCapPsfYr === undefined ? undefined : h.autoTiCapPsfYr * (s.econ.costIdx ?? 1);
 }
 
 /**
@@ -3056,23 +3078,22 @@ export function marketTiPsfYr(s: GameState, use: string, rec?: ParcelRecord, h?:
   return [lo * m, hi * m];
 }
 
-/** The building's auto-lease policy in one line, for the panels. */
-export function autoLeaseRule(s: GameState, h: Holding): string {
-  const st = h.stance ?? 0;
-  const pc = (x: number) => `${Math.round(x * 100)}%`;
-  const ask = askPctOfStance(st);
-  const rent = st <= -1 ? `Asking ${-ask}% under market: signs whatever rent comes`
-    : st < 0 ? `Asking ${-ask}% under market: signs at ${pc(0.95 * (1 + st))} of a market deal or better, never counters for rent`
-    : st > 0 ? `Asking ${ask}% over market: signs at ${pc(0.95 + 0.05 * st)} of a market deal or better, counters to ${pc(1 + 0.05 * st)} of it`
-    : "Market: signs at 95% of a market deal, counters to a market deal";
-  const c = autoConcessionsOf(s);
-  const conc = c === "lean" ? "typical fit-out and free rent or less"
-    : c === "market" ? "fit-out and free rent inside the market's range"
-    : "whatever fit-out and free rent the rent pays for";
-  const cap = autoTiCapToday(s, h);
-  const own = cap === undefined ? "" : `, and no more than $${cap.toFixed(2)}/sf of fit-out per lease year here`;
-  const floor = s.autoRentFloor ? "; never under market rent" : "";
-  return `${rent}; ${conc}${own}${floor}. One counter, then sign or pass.`;
+/** The building's auto-lease rule in one line, for the panels. */
+export function autoLeaseRule(s: GameState, h: Holding, rec?: ParcelRecord | null): string {
+  const r = rec ? autoAcceptToday(s, rec, h) : null;
+  if (!r) return "Signs any letter worth more than waiting for the next one at your ask; one counter at your ask, then sign or pass.";
+  const fell = r.acceptPsf < r.askPsf - 0.005;
+  return `Signs at your ask ($${r.askPsf.toFixed(2)}/sf)`
+    + (fell ? `, or down to $${r.acceptPsf.toFixed(2)}/sf (falls as the space sits empty; about ${Math.round(r.waitM)} months to the next letter)` : "")
+    + capsLine(autoCapsOf(s, h))
+    + `. Counters once at your ask, then signs or passes.`;
+}
+function capsLine(c: AutoCaps): string {
+  const parts = [
+    c.free !== undefined ? `free rent up to ${c.free.toFixed(1)} mo a year of term` : "",
+    c.ti !== undefined ? `fit-out up to ${c.ti.toFixed(1)} months' rent a year of term` : "",
+  ].filter(Boolean);
+  return parts.length ? `; ${parts.join(", ")}` : "";
 }
 
 /**

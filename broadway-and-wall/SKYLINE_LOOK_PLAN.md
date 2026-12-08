@@ -327,6 +327,24 @@ fixed in #231; the sweep is clean since.
   only from the island view. Dropped: a flat sprite cannot be a volumetric
   cloud, and a lone hard-edged one read as an object, not weather. Branch
   `claude/skyline-r17` kept for reference.
+- **Window reveals, traced (December 2026; owner: "I wish the buildings had
+  more 3d depth on their facade")** — step 4's reveal used to be a darkened
+  band at the jamb and a flat grey sill. Now `REVEAL_FRAG` follows the eye's
+  ray into each punched opening and finds what it meets first: a jamb, the
+  sill, the head or the glass.
+  - The face it meets shows the wall folded round the opening's edge
+    (`recessWall` samples the albedo, mask and pane maps there with explicit
+    gradients, and paints it as `PAINT_FRAG` would).
+  - That face is lit by its own normal (`recN`/`recK` at the normal stage),
+    so the sill catches the sky and a jamb turns from the sun.
+  - It is shaded where the head or a jamb stands between it and the sun
+    (`directionalLights[0]`, up to 42% darker).
+  - All of this is per pixel, every punched window at every height, and
+    fades out with the rest of the relief (`farK`).
+  - Real geometry was tried first: a face with the openings cut out, the glass
+    set back, and four reveal quads per window, up to 60 m. It looked right,
+    but it took the city from 1.05 M to 1.78 M triangles, about 200 MB more
+    vertex data. It was dropped for this.
 
 ## Where it stands, and what is left
 

@@ -31,7 +31,7 @@ import { Drawer } from "./Drawer";
 import { InboxDrawer, inboxBadge, useInbox } from "./Inbox";
 import { BuildingFile } from "./BuildingFile";
 import { openPlace, openTab, useNextKeys } from "./keys";
-import { HoldingsBuildings, HoldingsLand } from "./HoldingsNext";
+import { HoldingsBuildings } from "./HoldingsNext";
 import { MarketForSale } from "./MarketNext";
 import { MarketBooks, MarketDistressed, MarketSites } from "./MarketMore";
 import { CapitalLoans, CapitalOverview } from "./CapitalNext";
@@ -215,7 +215,6 @@ const KEEP = 3;
 /** The new tables that replace a hosted classic page (PLAN §5 step 5), by PlaceTab.view. */
 const NEXT_VIEW: Record<string, ReactElement> = {
   "v:holdings": <HoldingsBuildings />,
-  "v:land": <HoldingsLand />,
   "v:pipe-board": <PipelineBoard />,
   "v:pipe-buy": <PipelineBuying />,
   "v:pipe-build": <PipelineBuilding />,

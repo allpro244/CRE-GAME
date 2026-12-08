@@ -495,16 +495,6 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   const USE_LABEL: Record<string, string> = {
     office: "office", multifamily: "flats", retail: "shops", industrial: "industrial",
   };
-  if (rec.homeLot) {
-    // A PLAT LOT (zoned for houses): the homebuilder's residual is the market — see the homes desk.
-    return (
-      <div className="grid">
-        <Row k="Zoned" v={`${rec.zoneDist} · houses only`} strong />
-        <Row k="Homebuilder bid" v={`${usd(Math.round((read.homes ?? 0) * lot))} · $${(read.homes ?? 0).toFixed(2)}/sf after sell-out`} />
-        <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))} · $${read.psf.toFixed(2)}/sf · ${read.winner === "homes" ? "set by homebuilder" : "set by farm value"}`} />
-      </div>
-    );
-  }
   if (read.winner === "builder" && s) {
     return (
       <div className="grid">
@@ -715,11 +705,6 @@ export function canAssembleFromBook(
 }
 
 export function LandDesk({ bbl }: { bbl: string }) {
-  // (a farm's rezoning is the Land development card's: R-2 and a plat, not a FAR request)
-  const game = useHeldGame(bbl);
-  const parcels = useStore((s) => s.parcels)!;
-  const rec = resolveRec(parcels, game, bbl) ?? parcels[bbl];
-  if (rec && (rec.ag || rec.zoneDist === "AG")) return null;
   return <LandDeskLive bbl={bbl} />;
 }
 

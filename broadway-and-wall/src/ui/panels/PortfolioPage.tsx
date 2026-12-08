@@ -23,7 +23,6 @@ import { taxAppealQuote } from "@/engine/tax";
 import type { PortfolioQuote, PortfolioSettlement } from "@/engine/portfolio";
 import { FACILITY_MIN_ASSETS } from "@/engine/facility";
 import { usd, sf, usdSigned, pctSigned } from "@/ui/format";
-import { platHomesView } from "@/engine/homes";
 import { ListSection, GroundLeaseSection, describeInstructions } from "@/ui/panels/AcquireDesk";
 import { RefiSection } from "@/ui/panels/RefiDesk";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
@@ -191,13 +190,6 @@ export function PortfolioPage() {
     return ((av as number) - (bv as number)) * dir;
   };
   rows.sort(cmp);
-  // A SUBDIVISION IS ONE LINE (owner: platted lots were a holding each): every lot of a
-  // plat folds into one neighbourhood row — its lots, how many are still yours, and the
-  // sums — and the lot rows themselves leave the book. A click opens the first lot,
-  // whose card is the plat's Lots desk.
-  const hoods = new Map<string, PRow[]>();
-  for (const r of rows) if (r.rec?.homeLot && r.rec.block) hoods.set(r.rec.block, [...(hoods.get(r.rec.block) ?? []), r]);
-  const shown = rows.filter((r) => !(r.rec?.homeLot && r.rec.block));
   const totCF = portfolioPropertyMonthlyCF(game, parcels);
   const ranked = sort.key === "noi" && sort.dir === -1;
   // Property … menu. Extra lead cells when ranking or bundling.
@@ -522,7 +514,7 @@ export function PortfolioPage() {
           the tooltip of the cell it explained. How the building is run lives
           on its own page's Operations tab and on Leasing. */}
       {/* the book scrolls sideways inside its card on a narrow window, rather than running off it */}
-      <ExposureBar rows={shown} />
+      <ExposureBar rows={rows} />
       <div className="book-wrap">
       <table className="tbl tbl-book tbl-book-one">
         <thead>
@@ -546,33 +538,7 @@ export function PortfolioPage() {
           </tr>
         </thead>
         <tbody>
-          {[...hoods].map(([block, lots]) => {
-            const sum = (f: (r: PRow) => number) => lots.reduce((a, r) => a + f(r), 0);
-            const v = platHomesView(game, parcels, block);
-            const name = parcels[block]?.address ?? "Subdivision";
-            return (
-              <tr key={"hood:" + block} onClick={() => go(lots[0].h.bbl)} className="book-hood">
-                {bundling && <td></td>}
-                {ranked && <td></td>}
-                <td className="book-addr"
-                  title={`${lots.length} lots yours${v ? ` of ${v.lots} · ${v.lots - v.left} sold · ${v.pace.toFixed(1)}/mo` : ""}`}>
-                  {name} <span className="dim">· {lots.length} lots</span>
-                </td>
-                <td className="book-type">Home lots</td>
-                <td className="num mono">{sf(sum((r) => r.rec?.lotArea ?? 0))}</td>
-                <td className="num mono">—</td>
-                <td className="num mono">—</td>
-                <td className="num mono">{usd(sum((r) => r.noi))}</td>
-                <td className="num mono">{usd(sum((r) => r.v))}</td>
-                <td className="num mono">{usd(sum((r) => r.debt))}</td>
-                <td className="num mono">—</td>
-                <td className="num mono">{usd(sum((r) => r.cf))}</td>
-                <td className="num mono">—</td>
-                <td></td>
-              </tr>
-            );
-          })}
-          {shown.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl, dmd, score }, i) => {
+          {rows.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl, dmd, score }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -838,9 +804,9 @@ export function PortfolioPage() {
             </tr>
           ))}
         </tbody>
-        {shown.length > 1 && (() => {
+        {rows.length > 1 && (() => {
           // THE BOOK IN ONE LINE (§5): sums, and occupancy weighted by the feet it is measured on
-          const T = (f: (r: PRow) => number) => shown.reduce((a, r) => a + f(r), 0);
+          const T = (f: (r: PRow) => number) => rows.reduce((a, r) => a + f(r), 0);
           const sfT = T((r) => (r.or && r.rec ? r.rec.bldgArea : 0));
           const occT = sfT > 0 ? T((r) => (r.or && r.rec ? r.occ * r.rec.bldgArea : 0)) / sfT : null;
           return (
@@ -848,7 +814,7 @@ export function PortfolioPage() {
               <tr className="book-total">
                 {bundling && <td></td>}
                 {ranked && <td></td>}
-                <td>Total · {shown.length}</td>
+                <td>Total · {rows.length}</td>
                 <td></td>
                 <td className="num">{Math.round(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea))).toLocaleString()}</td>
                 <td className="num">{occT === null ? "—" : `${Math.round(occT * 100)}%`}</td>

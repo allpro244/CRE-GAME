@@ -50,8 +50,18 @@ export function measureStack(site: StackSite, design: BuildingDesign, stack: Sta
 
 const stands = (m: StackMeasure | null, i = Infinity) => !!m && (m.bad === -1 || m.bad > i);
 
+/** Is the 3D city up to measure a building (RealCity.stackOn)? Without it nothing here re-fits a design. */
+export const canMeasure = () => { try { return typeof (window as unknown as { __three?: { stackOn?: unknown } }).__three?.stackOn === "function"; } catch { return false; } };
+
+/** A form the lot takes at this height (RealCity formsOn). */
+export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number };
+/** The forms this lot takes at this height, each measured against the plain block; none with no map. */
+export function lotForms(site: StackSite): LotForm[] {
+  try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => LotForm[] } }).__three?.formsOn?.(site.bbl, site.floors, site.cov, site.cls, site.year) ?? []; } catch { return []; }
+}
+
 /** The deepest whole-foot setback tier i takes with the rest of the stack as it is (binary search on the lot). */
-function deepest(site: StackSite, design: BuildingDesign, stack: StackTier[], i: number, hi = 300): number {
+export function deepest(site: StackSite, design: BuildingDesign, stack: StackTier[], i: number, hi = 300): number {
   if (i <= 0) return 0;
   const ok = (ft: number) => stands(measureStack(site, design, stack.map((t, j) => (j === i ? { ...t, insetFt: ft } : t))), i);
   if (!ok(0)) return 0;
@@ -78,7 +88,7 @@ export function settleStack(site: StackSite, design: BuildingDesign, stack: Stac
   return m && stands(m) ? { stack: s, m } : null;
 }
 
-const same = (a: StackTier[] | undefined, b: StackTier[]) => !!a && a.length === b.length && a.every((t, i) => t.floors === b[i].floors && t.insetFt === b[i].insetFt);
+export const sameStack = (a: StackTier[] | undefined, b: StackTier[]) => !!a && a.length === b.length && a.every((t, i) => t.floors === b[i].floors && t.insetFt === b[i].insetFt);
 
 /**
  * The design with this stack, measured. On the plain block the stack is the
@@ -102,9 +112,48 @@ export function restack(site: StackSite, design: BuildingDesign): BuildingDesign
   const r = settleStack(site, design, design.stack);
   // steps this building cannot take at all go, rather than price a shape the map cannot draw
   const nd = r ? withStack(design, r.stack, r.m) : withStack(design, [{ floors: site.floors, insetFt: 0 }], null);
-  const moved = !same(design.stack, nd.stack ?? []) || design.form !== nd.form
+  const moved = !sameStack(design.stack, nd.stack ?? []) || design.form !== nd.form
     || Math.abs((design.formRetained ?? 1) - (nd.formRetained ?? 1)) > 0.003 || Math.abs((design.formSkin ?? 1) - (nd.formSkin ?? 1)) > 0.003;
   return moved ? nd : null;
+}
+
+/**
+ * THE DESIGN HELD TO THE BUILDING AS IT NOW IS (its floors, footprint, use or
+ * year changed under it), or null where it already holds: the player's steps
+ * re-fitted and re-measured; a form the lot no longer takes dropped, one it
+ * still takes re-measured. Null too while the 3D city is not up to measure.
+ */
+export function refit(site: StackSite, design: BuildingDesign): BuildingDesign | null {
+  if (!canMeasure()) return null;
+  if ((design.stack?.length ?? 0) > 1) return restack(site, design);
+  if (!design.form) return null;
+  // the block with its steps taken away is the block
+  if (design.form === CUSTOM_FORM) return withStack(design, [], null);
+  const now = lotForms(site).find((f) => f.key === design.form);
+  if (!now) { const { form: _f, formRetained: _r, formSkin: _k, ...rest } = design; return rest; }
+  return Math.abs((design.formRetained ?? 1) - now.retained) > 0.005 || Math.abs((design.formSkin ?? 1) - now.skin) > 0.005
+    ? { ...design, formRetained: now.retained, formSkin: now.skin } : null;
+}
+
+/** The step between tier i and i+1 moved d floors (each keeps one); null where it cannot go. */
+export function stepMoved(stack: StackTier[], i: number, d: number): StackTier[] | null {
+  if (i + 1 >= stack.length) return null;
+  const a = stack[i].floors + d, b = stack[i + 1].floors - d;
+  if (a < 1 || b < 1) return null;
+  return stack.map((t, j) => (j === i ? { ...t, floors: a } : j === i + 1 ? { ...t, floors: b } : t));
+}
+/** Tier i split in two, the upper half stepped back 10 ft; null where it has one floor. */
+export function stepAdded(stack: StackTier[], i: number): StackTier[] | null {
+  const t = stack[i];
+  if (!t || t.floors < 2) return null;
+  const lo = Math.ceil(t.floors / 2);
+  return [...stack.slice(0, i), { ...t, floors: lo }, { floors: t.floors - lo, insetFt: 10 }, ...stack.slice(i + 1)];
+}
+/** Tier i gone: its floors join the tier below (the base's join the tier above). */
+export function stepRemoved(stack: StackTier[], i: number): StackTier[] | null {
+  if (stack.length < 2) return null;
+  const into = i === 0 ? 1 : i - 1;
+  return stack.map((t, j) => (j === into ? { ...t, floors: t.floors + stack[i].floors } : t)).filter((_, j) => j !== i);
 }
 
 /**
@@ -136,6 +185,37 @@ export function presetStack(kind: "pyramid" | "cake" | "tower", floors: number, 
   }
   const base = Math.max(1, Math.min(8, Math.round(floors * 0.2)));
   return [{ floors: base, insetFt: 0 }, { floors: floors - base, insetFt: Math.round(narrow * 0.2) }];
+}
+
+/**
+ * A preset on this building, settled and measured; null where the lot gives it
+ * no room. Sized on the building WITHOUT steps (a preset pressed twice is the
+ * same preset, not a slimmer one), and a step the lot brought out to nothing
+ * is no step: its floors join the tier below.
+ */
+export function presetOn(site: StackSite, design: BuildingDesign, kind: "pyramid" | "cake" | "tower", steps = 5): BuildingDesign | null {
+  const m0 = measureStack(site, design, [{ floors: site.floors, insetFt: 0 }]);
+  const r = settleStack(site, design, presetStack(kind, site.floors, m0, steps));
+  if (!r) return null;
+  const tidy = tidyStack(r.stack);
+  if (tidy.length < 2) return null;
+  return withStack(design, tidy, tidy.length === r.stack.length ? r.m : measureStack(site, design, tidy));
+}
+
+/** A stack without its steps of no depth: a tier stepped back nothing joins the tier below. */
+export function tidyStack(stack: StackTier[]): StackTier[] {
+  return stack.reduce<StackTier[]>((a, t) => {
+    if (a.length && t.insetFt <= 0) a[a.length - 1] = { ...a[a.length - 1], floors: a[a.length - 1].floors + t.floors }; else a.push({ ...t });
+    return a;
+  }, []);
+}
+/** The design as it is kept: steps of no depth gone (the same building, drawn and priced the same, with fewer lines on it). */
+export function tidied(site: StackSite, design: BuildingDesign): BuildingDesign {
+  const st = design.stack;
+  if (!st || st.length < 2) return design;
+  const t = tidyStack(st);
+  if (t.length === st.length) return design;
+  return withStack(design, t, t.length > 1 ? measureStack(site, design, t) : null);
 }
 
 /** Steps to start from on this building: what it had, else two tiers, the upper third stepped back 10 ft. */
@@ -179,29 +259,22 @@ export function StackEditor({ site, design, setDesign }: { site: StackSite; desi
   const write = (next: StackTier[]) => {
     const r = settleStack(site, design, next);
     if (!r) return;
-    if (!same(design.stack, r.stack)) setDesign(withStack(design, r.stack, r.m));
+    if (!sameStack(design.stack, r.stack)) setDesign(withStack(design, r.stack, r.m));
   };
+  const preset = (kind: "pyramid" | "cake" | "tower") => { const nd = presetOn(site, design, kind, steps); if (nd) setDesign(nd); };
   const setTier = (i: number, patch: Partial<StackTier>) => write(stack.map((t, j) => (j === i ? { ...t, ...patch } : t)));
   /** move the step between tier i and i+1 by d floors (each keeps one) */
-  const moveStep = (i: number, d: number) => {
-    if (i + 1 >= stack.length) return;
-    const a = stack[i].floors + d, b = stack[i + 1].floors - d;
-    if (a < 1 || b < 1) return;
-    write(stack.map((t, j) => (j === i ? { ...t, floors: a } : j === i + 1 ? { ...t, floors: b } : t)));
-  };
+  const moveStep = (i: number, d: number) => { const next = stepMoved(stack, i, d); if (next) write(next); };
   const addStep = () => {
     // the picked tier splits in two; the upper half steps back 10 ft
-    const t = stack[cur];
-    if (t.floors < 2) return;
-    const lo = Math.ceil(t.floors / 2);
-    write([...stack.slice(0, cur), { ...t, floors: lo }, { floors: t.floors - lo, insetFt: 10 }, ...stack.slice(cur + 1)]);
+    const next = stepAdded(stack, cur);
+    if (!next) return;
+    write(next);
     setSel(cur + 1);
   };
   const removeStep = () => {
-    if (stack.length < 2) return;
-    // its floors join the tier below (the base's join the tier above)
-    const into = cur === 0 ? 1 : cur - 1;
-    const next = stack.map((t, j) => (j === into ? { ...t, floors: t.floors + stack[cur].floors } : t)).filter((_, j) => j !== cur);
+    const next = stepRemoved(stack, cur);
+    if (!next) return;
     if (next.length < 2) { setDesign(withStack(design, next, null)); return; }
     write(next);
     setSel(Math.max(0, cur === 0 ? 0 : cur - 1));
@@ -269,14 +342,14 @@ export function StackEditor({ site, design, setDesign }: { site: StackSite; desi
   return (
     <div className="bd-stack">
       <div className="bd-stack-presets">
-        <Chip on={false} onClick={() => write(presetStack("pyramid", floors, m, steps))} title="Equal steps to a top about a third of the base">Pyramid</Chip>
+        <Chip on={false} onClick={() => preset("pyramid")} title="Equal steps to a top about a third of the base">Pyramid</Chip>
         <span className="bd-stack-n">
           <button type="button" onClick={() => setSteps((n) => Math.max(2, n - 1))} aria-label="Fewer steps">−</button>
           {steps} steps
           <button type="button" onClick={() => setSteps((n) => Math.min(Math.max(2, floors), n + 1))} aria-label="More steps">+</button>
         </span>
-        <Chip on={false} onClick={() => write(presetStack("cake", floors, m))} title="A street wall, then 15-20 ft terraces: the zoning setback">Wedding cake</Chip>
-        <Chip on={false} onClick={() => write(presetStack("tower", floors, m))} title="A podium to the lot line, a tower set back above it">Tower on base</Chip>
+        <Chip on={false} onClick={() => preset("cake")} title="A street wall, then 15-20 ft terraces: the zoning setback">Wedding cake</Chip>
+        <Chip on={false} onClick={() => preset("tower")} title="A podium to the lot line, a tower set back above it">Tower on base</Chip>
       </div>
       <svg ref={svg} className="bd-stack-svg" viewBox={`0 0 ${W} ${H}`} onPointerMove={onMove}
         onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { drag.current = null; }} role="img" aria-label="The building in elevation">

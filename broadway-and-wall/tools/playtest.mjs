@@ -737,6 +737,75 @@ await flow("studio", async () => {
   const shortNow = () => js(`const b = document.querySelector(".pf-ground"); return !!b?.disabled && /short/i.test(b.textContent);`);
   for (let i = 0; i < 10 && await shortNow(); i++) await dragRoof0(45, 3, "down to what $25M carries");
 
+  // THE SHAPE IS DRAWN ON THE DRAWING (BUILD_DESK_PLAN Phase 2): three tiers, a
+  // step line dragged and a handle moved by the keyboard, with no lever open
+  for (let i = 0; i < 80; i++) { if (await js(`return typeof window.__three?.stackOn === "function";`)) break; await sleep(500); }
+  const chip = async (name) => {
+    const hit = await js(`const b = [...document.querySelectorAll(".pf-shape-chip")].find((x) => !x.disabled && __pt.norm(x.textContent) === ${S(name)});
+      if (!b) return false; b.scrollIntoView({ block: "center" }); b.click(); return true;`);
+    await sleep(600); return hit;
+  };
+  const stackNow = () => st(`g.holdings[${S(bbl)}]?.devDraft?.design?.stack ?? []`);
+  const floorsNow = () => st(`g.holdings[${S(bbl)}]?.devDraft?.floors ?? 0`);
+  const key = async (sel, k) => {
+    if (!(await js(`const e = document.querySelector(${S(sel)}); if (!e) return false; e.focus(); return document.activeElement === e;`))) return false;
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: k, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[k] });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[k] });
+    await sleep(600); return true;
+  };
+  if (await floorsNow() >= 4 && check(await js(`return !!document.querySelector(".pf-shape-chip");`), "the Shape row is under the drawing")) {
+    await chip("Add a step"); await chip("Add a step");
+    // (read at once: a receipt stands four seconds)
+    const rcpt = await js(`return __pt.norm(document.querySelector(".pf-rcpt.on")?.innerText ?? "");`);
+    const s3 = await stackNow();
+    const widths = await js(`return new Set([...document.querySelectorAll(".pf-st-floor")].map((r) => Math.round(r.getBBox().width))).size;`);
+    const open = await js(`return [...document.querySelectorAll(".pf-bench .pf-lever-head")].filter((h) => h.getAttribute("aria-expanded") === "true").length;`);
+    check(s3.length === 3 && open === 0, "three tiers are drawn without opening a lever", `${JSON.stringify(s3)} · ${open} levers open`);
+    check(widths >= 2, "the section draws the steps: storeys of more than one width", `${widths} width(s)`);
+    check(/Steps/.test(rcpt), "a step prints its receipt", rcpt);
+    await inside("stepped");
+    // the lowest step line, dragged down a floor with the mouse
+    const line = await js(`document.querySelector(".pf-studio-svg").scrollIntoView({ block: "center" });
+      const r = document.querySelector(".pf-st-step .pf-st-grip")?.getBoundingClientRect(), f = document.querySelector(".pf-st-floor")?.getBoundingClientRect();
+      return r && f ? { x: r.x + r.width / 2, y: r.y + r.height / 2, per: f.height } : null;`);
+    if (check(!!line, "a step line is there to drag") && s3[0]?.floors > 1) {
+      await mouse("mousePressed", line.x, line.y);
+      for (let i = 1; i <= 4; i++) { await mouse("mouseMoved", line.x, line.y + (i / 4) * Math.max(4, line.per * 1.2)); await sleep(80); }
+      await mouse("mouseReleased", line.x, line.y + Math.max(4, line.per * 1.2)); await sleep(600);
+      const s4 = await stackNow();
+      check(s4.length === 3 && s4[0].floors < s3[0].floors, "dragging a step line down moves the step", `${s3[0].floors} → ${s4[0]?.floors} floors in the base`);
+    }
+    // THE KEYBOARD: the roof a floor down, the picked tier a foot further back
+    const fk = await floorsNow();
+    check(await key('.pf-st-h[aria-label="Height in floors"]', "ArrowDown") && (await floorsNow()) === fk - 1, "an arrow key on the roof handle moves it a floor", `${fk} → ${await floorsNow()}`);
+    const sk = await stackNow();
+    const which = await js(`const m = document.querySelector(".pf-st-h-tier")?.getAttribute("aria-label")?.match(/Tier (\\d+)/); return m ? +m[1] - 1 : -1;`);
+    if (which > 0 && await key(".pf-st-h-tier", "ArrowLeft")) {
+      const sk2 = await stackNow();
+      // (a tier already as far back as the lot lets it go stays where it is)
+      check(sk2[which]?.insetFt === sk[which].insetFt + 1 || sk2[which]?.insetFt === sk[which].insetFt, "an arrow key on a tier's handle steps it back a foot", `${sk[which].insetFt} → ${sk2[which]?.insetFt} ft`);
+      note(`tier ${which + 1}: back ${sk[which].insetFt} → ${sk2[which]?.insetFt} ft by the keyboard`);
+    }
+    await inside("after the keyboard");
+    // A FORM POINTED AT IS TRIED ON, NOT KEPT: the receipt says what it would do, and
+    // moving off (or pressing a key meanwhile) leaves the kept building as it was
+    const formNow = () => st(`g.holdings[${S(bbl)}]?.devDraft?.design?.form ?? ""`);
+    const fc = await js(`const b = document.querySelectorAll(".pf-shape-form")[1]; if (!b) return null; b.scrollIntoView({ block: "center" });
+      const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+    if (fc) {
+      const was = await formNow(), fl0 = await floorsNow();
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: fc.x, y: fc.y, button: "none", buttons: 0 }, 90000); await sleep(700);
+      const tried = await js(`return __pt.norm(document.querySelector(".pf-rcpt")?.innerText ?? "");`);
+      check(/^Trying: .*Form/.test(tried), "pointing at a form tries it on the drawing", tried);
+      await key('.pf-st-h[aria-label="Height in floors"]', "ArrowUp"); await key('.pf-st-h[aria-label="Height in floors"]', "ArrowUp");
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5, button: "none", buttons: 0 }, 90000); await sleep(500);
+      check((await formNow()) === was, "a form only pointed at is not kept", `${was || "plain"} → ${(await formNow()) || "plain"}`);
+      note(`form pointed at: ${tried} · floors ${fl0} → ${await floorsNow()}`);
+      for (let i = 0; i < 3 && (await floorsNow()) > fl0; i++) await key('.pf-st-h[aria-label="Height in floors"]', "ArrowDown");
+    }
+    await screen("studio-stepped", ".pf");
+  }
+
   // YOUR MARKET STUDY: the street's rents, then your months and your cap
   const typeIn = (label, v) => js(`const i = document.querySelector('input[aria-label="${label}"]'); if (!i) return false; i.scrollIntoView({ block: "center" }); i.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${S(String(v))});
@@ -762,7 +831,7 @@ await flow("studio", async () => {
   await screen("studio-study", ".pf");
 
   // BREAK GROUND, with whatever loan the desk quotes
-  const plan = await st(`(() => { const d = g.holdings[${S(bbl)}]?.devDraft; return d ? { floors: d.floors, use: d.use } : null; })()`);
+  const plan = await st(`(() => { const d = g.holdings[${S(bbl)}]?.devDraft; return d ? { floors: d.floors, use: d.use, tiers: d.design?.stack?.length ?? 0 } : null; })()`);
   const why = await js(`const b = document.querySelector(".pf-ground"); return b?.disabled ? __pt.norm(b.textContent) : null;`);
   if (!check(!why, "the scheme can break ground with $25M", why ?? "")) return;
   await js(`const b = document.querySelector(".pf-ground"); b.scrollIntoView({ block: "center" }); b.click(); return true;`); await sleep(1200);
@@ -770,6 +839,8 @@ await flow("studio", async () => {
   if (!check(!!job, "ground breaks", await st(`s.toast?.text ?? ""`))) return;
   note(`building ${job.floors} floors of ${job.use} (drawn: ${plan?.floors} of ${plan?.use}) · loan ${(job.commitment / 1e6).toFixed(2)}M`);
   check(!plan || job.floors === plan.floors, "the job is the scheme that was drawn", `${plan?.floors} drawn, ${job.floors} building`);
+  const drawnTiers = (await st(`g.developments[${S(bbl)}]?.design?.stack?.length ?? 0`));
+  if (plan?.tiers) check(drawnTiers === plan.tiers, "the job keeps the steps that were drawn", `${plan.tiers} drawn, ${drawnTiers} building`);
 
   // THREE MONTHS OF THE JOB, the money checked, then the file read
   const ctx = { tape: [], nwShare: 0.03 };

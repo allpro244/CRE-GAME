@@ -1058,6 +1058,8 @@ export interface DevDraft {
   takeout?: "float" | "cap" | "fixed";
   /** A product type (products.ts) for a retail or industrial scheme; absent = a street building. */
   product?: string;
+  /** Your own market study for the scheme (yourStudy.ts): rent, vacancy, months to let, exit cap. Read by the studio's pro forma only. */
+  study?: import("./yourStudy").YourStudy;
 }
 
 export interface BtsCommitment {

@@ -76,6 +76,9 @@ months run. Screens seen, not read from source.
 14. "Construction loan $0 at 8.84%" on a job with $4.23M committed (it prints
     the drawn balance). The debt card says "Free and clear". The header says
     "Vacant land". The NOI tile says "$22K a year, as a car park".
+    (The car park is fixed, 2026-12-08: the engine no longer books parking on
+    a lot with a job on it, `value.ts lotStatementYr`, and the tile reads the
+    carry "a year, as a building site". The other three lines stand.)
 15. The Deals page's job row (`DealsPage.tsx DevJobs`) already shows budget,
     spent, contingency, interest reserve, completion, pre-let and contractor.
     The file shows less than the list it is opened from.

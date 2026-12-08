@@ -145,3 +145,8 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Where a lease sits along a floor is its share of the floor (the engine's stacking plan has no suite walls), and every storey is drawn the same height (wall height / floors).
 - [ ] The six desks (rent roll, money, sell, build, site, history) still open the classic panels in a drawer. Owner wants them redesigned to belong to the new file.
 - [ ] Not checked: an assemblage of several deeds in 3D.
+
+## Standing numbers (2026-12-08, found while fixing car park income on building sites)
+- [ ] Main is far off `BASELINE.json` and nobody has said why. The file was written at `19657cfb`; main `bbe3f03`, same six seeds x 300 months, is off on 27 of 52 metrics: land.p10 28.41 -> 2.92, land.med 56.11 -> 27.40, dev.affordableLotShare 0.0892 -> 0.0125, city.demolished 32 -> 5, vac.retail 0.0291 -> 0.0137, vac.industrial 0.0239 -> 0.0079, rentIdx.office 39.66 -> 46.74. Find the merge that moved land before regenerating the file.
+- [ ] `pnpm baseline:check` does not take 17 seconds (`CLAUDE.md`): six seeds x 300 months one after another ran past ten minutes without finishing, and one seed takes about seven minutes with four running at once. Fix the figure, or run the seeds in parallel in the tool.
+- [ ] Car park off building sites, paired on six seeds (PR 1066): bank.chargeOffPct 0.019 -> 0.042 (5 of 6 seeds up), dev.affordableLotShare 0.0125 -> 0.0085 (5 down), land.p10 2.92 -> 3.84 (5 up), vac.industrial 0.0079 -> 0.0069 (6 down). Only the charge-offs have a mechanism (builders now carry the site out of pocket); the other three are not explained. Re-run on more seeds.

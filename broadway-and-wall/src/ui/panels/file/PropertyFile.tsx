@@ -499,6 +499,8 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const hist = h.hist ?? [];
   // a lot's NOI is the one the ledger books every month (holdingNOIYr): the car park's takings less the tax and insurance
   const noi = m ? m.noi : ownedHoldingNoiYr(game, parcels, h);
+  // ...and the lot's own statement says when a building is going up on it: a site takes nothing, it only carries
+  const site = !m && !f.leasedFee && lotStatementYr(rec, game.econ).works;
   const cf = noi - debt.dsYr;
   const debtAll = debt.balance + debt.mezz;
   const equity = (value - debtAll) * (1 - (h.jv?.share ?? 0));
@@ -510,9 +512,9 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
         v={usd(value)} title={`Appraisal, the number every lender and desk prices. Opinion range ${band(bbl, value)}.`}
         sub={gain !== null ? <>{signed(gain)} on {usd(h.costBasis)} cost · equity {usd(equity)}</> : <>equity {usd(equity)}</>} />
-      <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : "a year, as a car park"}
+      <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : site ? "a year, as a building site" : "a year, as a car park"}
         v={usd(noi)} bad={noi < 0}
-        title={m ? "In-place NOI: contract rent, after operating costs and property tax." : f.leasedFee ? "The ground lease coupon. The lessee pays the tax and runs the building." : "The lot runs as a surface car park while it waits: its takings, less the property tax and insurance on the lot."}
+        title={m ? "In-place NOI: contract rent, after operating costs and property tax." : f.leasedFee ? "The ground lease coupon. The lessee pays the tax and runs the building." : site ? "A building is going up on the lot, so it takes nothing: this is the property tax and insurance on the lot until the building opens." : "The lot runs as a surface car park while it waits: its takings, less the property tax and insurance on the lot."}
         sub={debt.dsYr > 0 ? <><span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span> after {usd(debt.dsYr)} of debt service</> : m ? "no debt service: all of it is yours" : undefined}>
         {m && <Spark pts={hist.slice(-20).map((x) => x[3])} />}
       </Vital>
@@ -824,12 +826,12 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
         <KV rows={[
           f.leasedFee && gl && ["Ground rent", usd(gl.rentYr), { strong: true }],
           f.leasedFee && gl && ["Lessee", `${gl.tenant} · to ${monthLabel(gl.endM)}`],
-          lot && ["Car park takings", usd(lot.park), { title: "Net of running the lot: paving and upkeep." }],
+          lot && !lot.works && ["Car park takings", usd(lot.park), { title: "Net of running the lot: paving and upkeep." }],
           lot && ["Tax and insurance", usd(-lot.carry)],
           debt.dsYr > 0 && ["Debt service", usd(-debt.dsYr)],
           ["Cash flow", usd(noi - debt.dsYr), { strong: true, bad: noi - debt.dsYr < 0 }],
         ]} />
-        {lot && <div className="pf-dim pf-tipline">{lot.park > 0 ? "The lot runs as a pay car park until it is built on or ground-leased." : "Nobody would pay to park here: the lot only carries its tax until it is built on or ground-leased."}</div>}
+        {lot && <div className="pf-dim pf-tipline">{lot.works ? "A building is going up on the lot: nobody parks on a site, and the lot carries its tax and insurance until the building opens." : lot.park > 0 ? "The lot runs as a pay car park until it is built on or ground-leased." : "Nobody would pay to park here: the lot only carries its tax until it is built on or ground-leased."}</div>}
       </div>
     );
   }

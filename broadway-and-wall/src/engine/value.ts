@@ -3,7 +3,7 @@
 // the parcel record and the market state — no hidden multipliers.
 import type { ParcelRecord } from "@/data/types";
 import type { Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
-import { sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
+import { sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn, memoCheck } from "./types";
 export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
@@ -3257,7 +3257,50 @@ export function resolveRecBare(parcels: Record<string, ParcelRecord>, s: GameSta
   return resolveRecOnly(parcels, s, bbl);
 }
 
+/**
+ * IS A BUILDING GOING UP ON THIS LOT (2026-12-08): the player's development
+ * (`s.developments`, recorded the month ground breaks and removed at delivery)
+ * or anybody else's job (`s.cityJobs`: a firm's, a builder's, the street's, a
+ * ground lessee's, a frame that has stalled) once its start month has come.
+ * A job only planned (`s.cityPlans`) has not broken ground and does not count.
+ *
+ * `resolveRec` asks this of every lot it resolves, so the job list is indexed
+ * by lot once per list: the list is only ever pushed to or replaced whole
+ * (dev.ts, rivals.ts, actions.ts, sim.ts), so the same array at the same
+ * length is the same list. MEMO_CHECK reads it again without the index.
+ */
+let JOB_IX: { jobs: NonNullable<GameState["cityJobs"]>; n: number; startAt: Map<string, number> } | null = null;
+export function jobOnLot(s: GameState, bbl: string): boolean {
+  if (s.developments?.[bbl]) return true;
+  const jobs = s.cityJobs;
+  if (!jobs || !jobs.length) return false;
+  let ix = JOB_IX;
+  if (!ix || ix.jobs !== jobs || ix.n !== jobs.length) {
+    const startAt = new Map<string, number>();
+    for (const j of jobs) {
+      const at = startAt.get(j.bbl);
+      if (at === undefined || j.startM < at) startAt.set(j.bbl, j.startM);
+    }
+    ix = JOB_IX = { jobs, n: jobs.length, startAt };
+  }
+  const at = ix.startAt.get(bbl);
+  const on = at !== undefined && at <= s.month;
+  if (memoCheck.on && on !== jobs.some((j) => j.bbl === bbl && j.startM <= s.month)) {
+    throw new Error(`MEMO_CHECK jobOnLot ${bbl} month ${s.month}: the index says ${on}, the job list says otherwise`);
+  }
+  return on;
+}
+
 function resolveRecOnly(parcels: Record<string, ParcelRecord>, s: GameState, bbl: string): ParcelRecord | null {
+  const r = resolveRecStanding(parcels, s, bbl);
+  if (!r || !jobOnLot(s, bbl)) return r;
+  // never a write to the parcel table's own record
+  if (r === parcels[bbl]) return { ...r, jobOn: true };
+  r.jobOn = true;
+  return r;
+}
+
+function resolveRecStanding(parcels: Record<string, ParcelRecord>, s: GameState, bbl: string): ParcelRecord | null {
   let rec = parcels[bbl];
   if (!rec) return null;
   // ASSEMBLED SITES. A merged lot's land has moved into its parent: the parent
@@ -4279,12 +4322,30 @@ export function interimUsePsfYr(rec: ParcelRecord, econ: Econ): number {
  * (interimUsePsfYr) and the carry — property tax and the liability policy on
  * the lot's value (idleLandCarryRate). `noi` is what holdingNOIYr books every
  * month for a lot the player owns and what noiYr reads for anybody's, so the
- * property file shows the same statement the ledger is paid on.
+ * property file shows the same statement the ledger is paid on. `works` says
+ * a building is going up on it: no car park, the carry alone.
  */
-export function lotStatementYr(rec: ParcelRecord, econ: Econ): { park: number; carry: number; noi: number } {
-  const park = interimUsePsfYr(rec, econ) * rec.lotArea;
+export function lotStatementYr(rec: ParcelRecord, econ: Econ): { park: number; carry: number; noi: number; works: boolean } {
+  // A LOT WITH A BUILDING GOING UP ON IT IS NOT A CAR PARK (2026-12-08). From
+  // the month ground breaks to the day the building opens the lot is fenced
+  // and excavated: nobody parks on it, so it takes nothing, for the player
+  // (holdingNOIYr), a firm's site (rivals.ts markAsset) or a private holder's
+  // (ownership.ts, streetLoans.ts) alike — each reads this statement off the
+  // record `resolveRec` stamped (`jobOn`). The tax and the liability policy
+  // do not stop: the lot is still assessed, at its value as land (the
+  // assessor and an appraiser both value a site as though vacant [S: Appraisal
+  // Institute, The Appraisal of Real Estate, 15th ed., land and site
+  // valuation: "land is valued as though vacant and available for its
+  // highest and best use"]), so `landValue` and
+  // what a vacant lot would take (`interimUsePsfYr`) are left as they are.
+  // The option model already charges a builder the car park it gives up
+  // (residualCore: K carries `interimPsf`); the ledger went on paying it.
+  // Measured on main e4386f9: the player's lot booked $26K a year of takings
+  // four months into a 10-floor apartment job.
+  const works = !!rec.jobOn;
+  const park = works ? 0 : interimUsePsfYr(rec, econ) * rec.lotArea;
   const carry = landValue(rec, econ) * idleLandCarryRate(econ);
-  return { park, carry, noi: park - carry };
+  return { park, carry, noi: park - carry, works };
 }
 
 /**

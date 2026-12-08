@@ -15,6 +15,7 @@ import { RefiSection } from "@/ui/panels/RefiDesk";
 import { Big, Row } from "@/ui/panels/shared";
 import { CreditLine } from "@/ui/panels/CreditLineDesk";
 import { MaturityWall } from "@/ui/rollups/MaturityWall";
+import { YourCash } from "@/ui/panels/BanksDesk";
 import { tabCounts } from "@/ui/desks";
 import "@/ui/cleanup-capital.css";
 
@@ -258,6 +259,8 @@ export function DebtPage() {
         <Big label="Debt yield" title="NOI / loan balance. Lenders want ≥ 8%." value={agg.dy !== null ? (agg.dy * 100).toFixed(1) + "%" : "—"} bad={agg.dy !== null && agg.dy < 0.08} />
         <Big label="WAM" title="Weighted average maturity (years, by balance)." value={agg.wam > 0 ? agg.wam.toFixed(1) + " yrs" : "—"} warn={agg.wam > 0 && agg.wam < 3} />
       </div>
+      {/* The player's cash and Treasury bills, moved here from Markets (MARKETS_PLAN M5): not a market fact. */}
+      <YourCash />
 
       {/* ---- every loan, one row each ---------------------------------- */}
       {/* FIRST, because it is the page: each loan against its own covenants

@@ -29,6 +29,7 @@ import { economyByIndustry } from "@/engine/economy";
 import { capReadLine } from "@/engine/propmarket";
 import { CityHallBox, CityHallRecord } from "@/ui/panels/CityHall";
 import { WhyButton } from "@/ui/WhyChain";
+import { MarketsToday } from "@/ui/panels/markets/Today";
 import { capWhy, rentWhy, vacWhy, landWhy, wageWhy, rateWhy, taxWhy, costWhy } from "@/ui/whyLinks";
 
 /** The cycle in a sentence. Read by City → Pulse, which leads with it. */
@@ -480,7 +481,7 @@ function StockVsLeased({ tail, live, xFrom, xTo, spanYrs }: {
 const CLASSES_ALL = ["office", "retail", "multifamily", "industrial"] as const;
 type Stance = BuiltClass | "general" | "land" | "banks" | "employers" | "industries" | "districts";
 const STANCES: readonly Stance[] = ["general", ...CLASSES_ALL, "land", "banks", "employers", "industries", "districts"];
-type Group = "sectors" | "rates" | "city" | "record";
+type Group = "today" | "sectors" | "rates" | "city" | "record";
 
 /**
  * THE REST OF THE STAT STRIP, WITH ITS HISTORY. The credit window, employment,
@@ -580,7 +581,7 @@ export function EconomyPage() {
   // FOUR TABS (CLEANUP_PLAN §3): the sector cards and their detail, the
   // rates, the city's own books, and the record. A stance asked for from
   // outside (Pulse, an industry link) lands on the sector cards.
-  const [grp, setGrp] = useState<Group>("sectors");
+  const [grp, setGrp] = useState<Group>("today");
   useEffect(() => { if (linked > 0) setGrp("sectors"); }, [linked]);
   // The class charts are of very different heights (a chart plus three
   // paragraphs beside a chart and a line), and a plain two-column grid left a
@@ -780,12 +781,21 @@ export function EconomyPage() {
         on={grp}
         set={setGrp}
         views={[
+          { id: "today", label: "Today", title: "The markets on one screen: rent, land and build cost by class, the money strip, the sales" },
           { id: "sectors", label: "Sectors", title: "Space market by sector, stock against leased" },
           { id: "rates", label: "Rates", title: "Base rate, credit window, employment, build costs, land" },
           { id: "city", label: "City", title: "City economy, the city today, budget, debt and policy" },
           { id: "record", label: "Record", title: "City Hall's record and the model" },
         ]}
       />
+      {grp === "today" && (
+        <MarketsToday
+          openClass={(k) => { setSel(k); setGrp("sectors"); }}
+          openBanks={() => { setSel("banks"); setGrp("sectors"); }}
+          openRates={() => setGrp("rates")}
+          openCity={() => setGrp("city")}
+        />
+      )}
       {grp === "rates" && (hist.length > 8 ? rateChart : <div className="dim">None</div>)}
       {grp === "city" && <>
         {spanSwitch("Range")}

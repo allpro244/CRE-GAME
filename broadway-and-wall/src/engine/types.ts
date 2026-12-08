@@ -2287,12 +2287,14 @@ export interface Econ {
   districtHeat?: Record<string, number>;
   /**
    * THE COMPARABLE LAND SALES, by district (comps.ts tickLandComps, quarterly):
-   * the recency-weighted median price per square foot of zoned envelope of the
-   * district's arm's-length land prints, in dollars of the quarter it was read
-   * (`cpi` then), and the evidence behind it in prints (full weight fresh,
-   * halving a year). value.ts readLand reconciles it with the residual.
+   * the recency-weighted median of the district's arm's-length land prints,
+   * each as its price over the lot's own income approach on the day it closed
+   * (`r`), and the evidence behind it in prints (full weight fresh, halving a
+   * year). value.ts readLand carries it to a lot through that lot's own
+   * income approach and reconciles it with the residual. (An old save's
+   * per-envelope `ppb` is not read; the next quarter rewrites the table.)
    */
-  landComps?: Record<string, { ppb: number; w: number; n: number; cpi: number }>;
+  landComps?: Record<string, { r: number; w: number; n: number }>;
   /** The opening seed's remaining weight, in prints (the stamp read at the opening survey's level, ageing like a print), and the month it was dated. */
   landSeedW?: number;
   landSeedM?: number;

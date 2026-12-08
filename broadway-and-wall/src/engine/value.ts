@@ -1513,6 +1513,8 @@ export type LandRead = {
   /** The income approach's bids, $/sf of land, and the opening seed (`texture`: also the land index's unit, propmarket.ts). */
   builder: number;
   holder: number;
+  /** What the income approach says, $/sf of land: the builder's residual where it would build now, else the holder's. The comps desk reads a print against this (comps.ts). */
+  income: number;
   texture: number;
   /** The comparable sales' read for this lot (comps.ts landComps), $/sf of land, and the evidence behind it and behind the opening seed, in prints. */
   sales?: number;
@@ -2246,11 +2248,14 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
   // A lot's price is discovered, not stamped: the residual (income approach)
   // reconciled with what lots in the same district have recently sold for
   // (sales comparison). The comps desk (comps.ts tickLandComps) reads every
-  // arm's-length land print in the district, per square foot of the envelope
-  // the zoning lets it carry — the unit urban land is compared in, so a
-  // 2-FAR lot is not priced off a 12-FAR one — weighted by how recent it is
-  // and restated to today's dollars. Here that is applied to this lot's own
-  // envelope. Its weight is how much evidence there is (`w`, recent prints
+  // arm's-length land print in the district as its price over that lot's own
+  // income approach the day it closed — the comparable adjusted for its
+  // highest and best use, so a lot a builder could use is not carried at its
+  // price to the lot beside it that nobody can build on (2026-12-08; it was
+  // price per foot of zoned envelope, which carried the few ripe lots that
+  // sold to every lot in the district: see comps.ts) — weighted by how
+  // recent it is. Here that ratio is applied to this lot's own income
+  // approach. Its weight is how much evidence there is (`w`, recent prints
   // counted at full weight and fading over a year's half-life); the income
   // approach carries LAND_CREDIBILITY prints' worth (comps.ts). So a district
   // that trades often prices off its trades, one nobody has bought in for
@@ -2276,8 +2281,7 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
   const seed = texture * 0.30;
   const wSeed = econ.landSeedW ?? LAND_CREDIBILITY;
   const lc = econ.landComps?.[rec.district ?? "—"];
-  const buildFar = farMaxFor(rec) * envelopeRealisation(rec);
-  const sales = lc && buildFar > 0 && lc.ppb > 0 ? lc.ppb * ((econ.cpi ?? 1) / Math.max(1e-9, lc.cpi)) * buildFar : 0;
+  const sales = lc && lc.r > 0 && income > 0 ? lc.r * income : 0;
   const wSales = sales > 0 ? lc!.w : 0;
   const wS = seed > 0 ? wSeed : 0;
   const wTot = wSales + wS + LAND_CREDIBILITY;
@@ -2317,7 +2321,7 @@ function readLand(rec: ParcelRecord, econ: Econ, whole: boolean, ctx: LandCtx | 
   if (homes > base) { base = homes; winner = "homes"; }
   return {
     psf: base,
-    builder, holder, texture: seed,
+    builder, holder, income, texture: seed,
     sales, salesW: wSales, seedW: wS,
     winner,
     scheme,
@@ -4367,6 +4371,19 @@ export function interimUsePsfYr(rec: ParcelRecord, econ: Econ): number {
 }
 
 /**
+ * A VACANT LOT'S YEAR, LINE BY LINE ($/yr): the car park's net takings
+ * (interimUsePsfYr) and the carry — property tax and the liability policy on
+ * the lot's value (idleLandCarryRate). `noi` is what holdingNOIYr books every
+ * month for a lot the player owns and what noiYr reads for anybody's, so the
+ * property file shows the same statement the ledger is paid on.
+ */
+export function lotStatementYr(rec: ParcelRecord, econ: Econ): { park: number; carry: number; noi: number } {
+  const park = interimUsePsfYr(rec, econ) * rec.lotArea;
+  const carry = landValue(rec, econ) * idleLandCarryRate(econ);
+  return { park, carry, noi: park - carry };
+}
+
+/**
  * WHAT THE CAR PARK IS WORTH, $/sf of land: its net income capitalised the
  * way this engine capitalises any income — at the market's cap rate, with the
  * property tax the owner pays on the value solved in (V = NOI / (cap + t),
@@ -4703,7 +4720,7 @@ export function noiYr(
   if (rec.class === "land" || !rec.bldgArea) {
     // carry: taxes and insurance bleed on idle land (idleLandCarryRate),
     // against what the lot earns as a car park while it waits (interimUsePsfYr)
-    return interimUsePsfYr(rec, econ) * rec.lotArea - landValue(rec, econ) * idleLandCarryRate(econ);
+    return lotStatementYr(rec, econ).noi;
   }
   // ONE OPERATING-COST MODEL.
   //
@@ -5228,7 +5245,7 @@ export function holdingNOIYr(rec: ParcelRecord, econ: Econ, h: Holding, currentQ
   // insurance, operating cost and vacancy despite the ground lease explicitly
   // putting every one of them on the lessee.
   if (h.groundLeased) return 0;
-  if (rec.class === "land" || !rec.bldgArea) return interimUsePsfYr(rec, econ) * rec.lotArea - landValue(rec, econ) * idleLandCarryRate(econ);
+  if (rec.class === "land" || !rec.bldgArea) return lotStatementYr(rec, econ).noi;
   return operatingStatement(rec, econ, h, currentQ).noi;
 }
 

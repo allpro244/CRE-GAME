@@ -60,6 +60,8 @@ export const MODULES = [
   "firmDeals",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).
   "streetLoans",
+  // streetRolls: the street's firms and their search; leaseOutlook reads who could take one of the player's empty legs.
+  "streetRolls",
   // absorption carries staleDiscount and leasingOdds — how an owner's ask falls
   // on space that will not let, which the harness bots have to read rather than
   // guess at. space carries the submarket roll-up.

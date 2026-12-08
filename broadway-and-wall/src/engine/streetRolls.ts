@@ -355,6 +355,70 @@ function industryMap(s: GameState): Map<number, number> {
   return out;
 }
 
+/**
+ * ONE MONTH OF A FIRM'S HEADCOUNT — THE SAME RULE IN EVERY BUILDING
+ * (2026-12-08). The street's firms (tickFirms below) and the player's tenants
+ * (leasing.ts) staff by this one rule. The player's tenants had their own:
+ * staff x (1 + 1.6 x the trade's momentum + a draw of +-0.4%) a month, held
+ * in [0.4, 2.6]. Momentum is a growth-against-trend clock in units of its
+ * own, up to 5% a month, so a firm in the player's building swung three to
+ * four times its industry's employment: measured, seed 11, logistics tenants
+ * -42% with the industry -14% over eight years, apparel -37% against -10% at
+ * year four, law +36% against +9%. Sales follow staff (tenantBooks.ts), so a
+ * trade that softened a little failed the player's tenants while the same
+ * firms across the street hardly noticed. `c` is the building's walking
+ * catchment's share of the town (shops only); returns the firm's change in
+ * its own fortune this month, which the street's month averages by trade.
+ */
+export function staffMonth(s: GameState, t: Tenant, k: BuiltClass, c?: number, indOf?: Map<number, number>): number {
+  const e = s.econ, eco = e.eco;
+  indOf ??= indNow(s) ?? industryMap(s);
+  const ind = t.ind ?? (t.fid !== undefined ? indOf.get(t.fid) : undefined);
+  const iEmp = ind !== undefined ? eco?.emp?.[ind] : undefined;
+  const known = iEmp !== undefined && iEmp > 0;
+  const emp = known ? iEmp : 1;
+  const prev = known ? (t.empInd ?? emp) : 1;
+  if (known) t.empInd = emp;
+  // a shop: and its walking catchment's share of the town's people
+  let catchR = 1;
+  if (k === "retail" && c !== undefined && c > 0) { if (t.catch !== undefined && t.catch > 0) catchR = Math.pow(c / t.catch, CATCHMENT); t.catch = c; }
+  const zNow = t.fin?.z ?? 0;
+  const dz = zNow - ((t as Tenant & { zSeen?: number }).zSeen ?? zNow);
+  (t as Tenant & { zSeen?: number }).zSeen = zNow;
+  // ...AND WHERE THE ISLAND HOLDS MORE OF ITS INDUSTRY THAN THE
+  // INDUSTRY'S WORK SUPPORTS (step 2: its share of the industry's
+  // employment at the opening, `islandFill` last month), its firms shed
+  // the excess at the pace new firms fill a shortfall (FORM_M). Half of a
+  // swing is the sitting firms', half new firms' or closures', in both
+  // directions; without this a shrinking industry's sitting firms kept
+  // staff its sales no longer paid for, since no entrant was there to
+  // take the other half. (A first cut took the whole fall on the sitting
+  // firms and a square root of the rise, which ratcheted every firm down
+  // in an industry whose employment merely wobbled: measured, a tech
+  // tenant's sales -58% since signing with its industry -1% on its year.)
+  const r = emp / Math.max(1e-6, prev);
+  const over = ind !== undefined ? Math.max(1, e.islandFill?.[ind] ?? 1) : 1;
+  const shed = over > 1 && COMM.includes(k as Comm) ? Math.pow(over, -1 / FORM_M[k as Comm]) : 1;
+  t.staff = Math.max(0.05, Math.min(60, (t.staff ?? 1) * Math.sqrt(r) * shed * catchR * Math.exp(0.7 * (dz - (e.dzBar?.[t.sector] ?? 0)))));
+  return dz;
+}
+
+/**
+ * A building's walking catchment's share of the town's people this month
+ * (demand.ts `blockFoot`), as the street's month reads it (marketView
+ * `catchOf`): for the player's shops, which staff by the same rule.
+ */
+const FOOT_TOT = new WeakMap<object, number>();
+export function catchShareOf(s: GameState, parcels: ParcelTable, bbl: string): number | undefined {
+  const foot = s.blockFoot;
+  if (!foot) return undefined;
+  let tot = FOOT_TOT.get(foot);
+  if (tot === undefined) { tot = 0; for (const v of Object.values(foot)) tot += v; FOOT_TOT.set(foot, tot); }
+  const id = demandModel(parcels).ofBbl.get(bbl);
+  const v = id !== undefined ? foot[id] : undefined;
+  return v !== undefined && tot > 0 ? v / tot : undefined;
+}
+
 /** Headcount in reference feet — what the firm counts for against the town's demand. */
 function firmHc(t: Tenant): number {
   return (t.hcRef ?? t.sf) * (t.staff ?? 1) / Math.max(0.2, t.staffSign ?? 1);
@@ -1232,38 +1296,9 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       // the employment the city's books say its industry staffs to (economy.ts
       // `staff`), month on month; a firm the books have not met yet keeps its
       // staff for the month.
-      const ind = t.ind ?? indOf.get(t.fid!);
-      const iEmp = ind !== undefined ? eco?.emp?.[ind] : undefined;
-      const known = iEmp !== undefined && iEmp > 0;
-      const emp = known ? iEmp : 1;
-      const prev = known ? (t.empInd ?? emp) : 1;
-      if (known) t.empInd = emp;
-      // a shop: and its walking catchment's share of the town's people
-      let catchR = 1;
-      if (k === "retail") {
-        const c = catchOf(bbl);
-        if (c !== undefined && c > 0) { if (t.catch !== undefined && t.catch > 0) catchR = Math.pow(c / t.catch, CATCHMENT); t.catch = c; }
-      }
-      const zNow = t.fin?.z ?? 0;
-      const dz = zNow - ((t as Tenant & { zSeen?: number }).zSeen ?? zNow);
-      (t as Tenant & { zSeen?: number }).zSeen = zNow;
       const za = (dzAcc[t.sector] ??= [0, 0]), hw = firmHc(t);
+      const dz = staffMonth(s, t, k, k === "retail" ? catchOf(bbl) : undefined, indOf);
       za[0] += hw * dz; za[1] += hw;
-      // ...AND WHERE THE ISLAND HOLDS MORE OF ITS INDUSTRY THAN THE
-      // INDUSTRY'S WORK SUPPORTS (step 2: its share of the industry's
-      // employment at the opening, `islandFill` last month), its firms shed
-      // the excess at the pace new firms fill a shortfall (FORM_M). Half of a
-      // swing is the sitting firms', half new firms' or closures', in both
-      // directions; without this a shrinking industry's sitting firms kept
-      // staff its sales no longer paid for, since no entrant was there to
-      // take the other half. (A first cut took the whole fall on the sitting
-      // firms and a square root of the rise, which ratcheted every firm down
-      // in an industry whose employment merely wobbled: measured, a tech
-      // tenant's sales -58% since signing with its industry -1% on its year.)
-      const r = emp / Math.max(1e-6, prev);
-      const over = ind !== undefined ? Math.max(1, e.islandFill?.[ind] ?? 1) : 1;
-      const shed = over > 1 && COMM.includes(k) ? Math.pow(over, -1 / FORM_M[k as Comm]) : 1;
-      t.staff = Math.max(0.05, Math.min(60, (t.staff ?? 1) * Math.sqrt(r) * shed * catchR * Math.exp(0.7 * (dz - (e.dzBar?.[t.sector] ?? 0)))));
       // The contractual bump on each anniversary — NOT IN THE PRE-HISTORY
       // (2026-12-01). The opening's years run at today's prices: nothing in
       // them inflates, so the market a firm signs at in year -12 is today's.
@@ -2090,6 +2125,80 @@ export function lookingFor(s: GameState, use: BuiltClass): { firms: number; sf: 
   let firms = 0, sf = 0;
   for (const k of s.econ.seekers ?? []) if (k.use === use) { firms++; sf += k.want; }
   return { firms, sf };
+}
+
+/** Who of the firms looking could take one of the player's empty legs, and why the rest do not (`leaseOutlook`). */
+export interface LeaseOutlook {
+  /** every firm in town looking for this kind of space (`lookingFor`) */
+  looking: number;
+  /** of them, the ones whose need this space can hold: what the broker shows them (`shop`, REQ_FIT) */
+  fit: number;
+  /** of those, how many would sign here rather than nothing at the least this landlord takes: the sum of each firm's chance over its taste */
+  would: number;
+  /** medians over the firms that fit, $/sf/yr: what the space is worth to them, the least you take, their move, the bills over the town's typical */
+  worth: number; res: number; move: number; bills: number;
+  /** median of what the firm's trade can pay against the market rent (tenantBooks.ts rentCapacity), and the market rent here */
+  capacity: number; mkt: number;
+}
+
+/**
+ * WHY NOBODY TOURS (playtest 2026-12-07). The lever read "134 firms looking
+ * for retail" over a new shop that drew no tour in 26 months: the count was
+ * every firm in town looking, whatever its size and whatever the space was
+ * worth to it. A firm tours the player's space only when its broker shows it
+ * (its need fits: `shop`'s REQ_FIT) and it would rather sign there, at the
+ * least this landlord's book takes (its reservation), than sign nothing — the
+ * participation test `shop` applies to the player's space and the street's
+ * alike. This reads that test for every firm looking, with the same numbers
+ * `shop` uses (worthOf, the move, the bills against the town's, the book's
+ * reservation), so the screen says how many could take the space and what
+ * stands between them and it. The firm's own taste is not known until it
+ * tours, so each firm counts its chance over the logit taste `shop` draws
+ * (standard Gumbel, TASTE): P(u >= -surplus / (TASTE * rent)) = 1 - exp(-exp(surplus / (TASTE * rent))) [D: the
+ * Gumbel tail, no new number]. Reads only; draws nothing.
+ */
+export function leaseOutlook(s: GameState, parcels: ParcelTable, bbl: string, use: BuiltClass): LeaseOutlook | null {
+  if (!COMM.includes(use as Comm)) return null;
+  const k = use as Comm;
+  const h = s.holdings[bbl], rec = resolveRec(parcels, s, bbl);
+  if (!h || !rec) return null;
+  const e = s.econ, m = s.month;
+  const avail = Math.max(0, Math.round(useVacantSf(rec, h, k, m)));
+  const condIdx = h.condIdx ?? initialCondIdx(rec, m);
+  const mkt = useRentPsfYr(rec, e, h.condition, k, condIdx);
+  const post = currentAskPsfYr(rec, e, h, k) * (1 - currentPackage(e, h, k));
+  if (!(avail > 0) || !(mkt > 0) || !(post > 0)) return null;
+  const V = deskView(s, parcels);
+  const sc = overallScore(rec, e, k, condIdx), load = expenseLoadPsf(rec, e, h.condition, k, h.assessed), pos = posOf(rec), book = h.ask?.[k];
+  const ff = k === "retail" ? V.footRel(bbl) : undefined;
+  const scale = TASTE[k] * goingRent(k, mkt, V.going(k));
+  let looking = 0, fit = 0, would = 0;
+  const W: number[] = [], Rs: number[] = [], Mv: number[] = [], B: number[] = [], C: number[] = [];
+  for (const sk of e.seekers ?? []) {
+    if (sk.use !== k) continue;
+    looking++;
+    if (sk.from === bbl || avail < sk.want * REQ_FIT[k]) continue;
+    const firm = firmOf(s, sk);
+    if (!firm) continue;
+    fit++;
+    const termM = V.termOf(firm);
+    const take = Math.min(sk.want, avail);
+    const cap = rentCapacity(e, firm, k);
+    const pc = placeCost(firm.fid !== undefined ? V.ctx.pts.get(firm.fid) : undefined, pos, hourCost(firm));
+    const worth = worthOf(firm, k, mkt, sc, take, pc.cost, ff, cap);
+    const move = sk.from || sk.fromPlayer ? moveCostPsfYr(e, k, termM, firm) : 0;
+    const res = book && book.a > 0 ? reservation(book, k, post, termM, false, false, V.monthsToLet(k)) : post;
+    const bills = V.expOf(k, load, termM) - V.expOf(k, V.typLoad(k), termM);
+    const surplus = worth - bills - move - res;
+    would += scale > 0 ? 1 - Math.exp(-Math.exp(surplus / scale)) : surplus >= 0 ? 1 : 0;
+    W.push(worth); Rs.push(res); Mv.push(move); B.push(bills); C.push(cap);
+  }
+  const med = (a: number[]) => {
+    if (!a.length) return 0;
+    const b = [...a].sort((x, y) => x - y), i = b.length >> 1;
+    return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2;
+  };
+  return { looking, fit, would, worth: med(W), res: med(Rs), move: med(Mv), bills: med(B), capacity: med(C), mkt };
 }
 
 /** The firm a player's-desk tour is for (it chose the building: shop → e.playerTours): in talks there from now. */

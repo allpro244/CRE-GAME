@@ -1284,13 +1284,15 @@ export default function MapView() {
   // unreadable or shouting. Applied to an inner span, because MapLibre owns
   // the marker element's transform.
   const photoFrame = useStore((s) => s.photoFrame);
+  const placeNames = useStore((s) => s.placeNames);
   const labelsRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   useEffect(() => {
     const map = liveMap(mapRef.current);
     if (!map || !mapReady) return;
     const live = labelsRef.current;
     const want = new Map<string, { name: string; cls: string; ll: [number, number] }>();
-    if (!photoFrame) {
+    // the bar's Names switch takes every name off, as a photo frame does
+    if (!photoFrame && placeNames) {
       const fc = city?.context as { features: { geometry: { type: string; coordinates: [number, number] }; properties: Record<string, string> }[] } | null;
       for (const f of fc?.features ?? []) {
         if (f.properties.kind !== "label") continue;
@@ -1419,7 +1421,7 @@ export default function MapView() {
       map.off("zoom", fade);
       map.off("moveend", fade);
     };
-  }, [mapReady, city, paintSig, photoFrame, lens]);
+  }, [mapReady, city, paintSig, photoFrame, lens, placeNames]);
   // the markers themselves go only with the map
   useEffect(() => () => {
     for (const m of labelsRef.current.values()) m.remove();

@@ -347,7 +347,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
       </div>
 
       <div className="mt-sales" title="Closed building sales: count, volume, median $/sf, distressed share (receiver or forced sales).">
-        <span className="mt-k">Sales, TTM{partial ? ` (since ${yearOf(sales.since)})` : ""}</span>
+        <span className="mt-k">Sales, last 12 mo{partial ? ` (since ${yearOf(sales.since)})` : ""}</span>
         {sales.n === 0 ? <span>no sales</span> : <>
           <span><b>{sales.n}</b> sale{sales.n === 1 ? "" : "s"}</span>
           <span><b>{money(sales.vol)}</b></span>

@@ -46,11 +46,11 @@ everything given equal weight. Instead:
   vacancy, under construction, deliveries, starts, asking and effective
   rent, cap rate, spread, maturities. No invented names: the decision links
   are called "Act on this". Labels and hover text use the formal terms
-  and abbreviations a broker's report uses (inventory, TTM, NER, TI, GSF,
+  and abbreviations a broker's report uses (inventory, NER, TI, GSF,
   BSF, RSF, YOC, residual land value, risk premium, watch list,
   delinquent, lease expirations, in-place rent) and say only the
   definition: no "what builders can pay", "the town", "desks", "pencils",
-  "a borrowed dollar earns more than it costs" (owner, 2026-12-08).
+  "a borrowed dollar earns more than it costs" (owner, 2026-12-08). Twelve-month totals read "last 12 mo", not TTM (owner, 2026-12-08).
 - **Every figure carries its unit and period.** "8.16% · +40 bp Y/Y", never
   "8.16% ▲". Rates are given in basis points of change; square feet as
   1.2M sf; money as $1.4M.
@@ -512,7 +512,7 @@ Each PR is small and checked in a real browser in light and dark at 1440 and
    `gov.hist[].roll`), the jobs and unemployment charts, and folds for real
    wage, real output, price level and population; employers; districts and
    civic works; central bank and City Hall. The 17-row "City today" is gone.
-   Land shows land price 12 mo, land trades (TTM) and median $/sf of lot (the
+   Land shows land price 12 mo, land trades (last 12 mo) and median $/sf of lot (the
    sales tape now records lots, k "land"; salesYear with no class still reads
    buildings only), rezonings (5 yr), vacant lots, a lots-that-pencil table
    per class linked to the land listings, and one chart (nominal and real)

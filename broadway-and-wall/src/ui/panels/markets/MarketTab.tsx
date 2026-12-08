@@ -230,8 +230,8 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Occupied inventory" v={`${sf(occ)} sf`} />
         <Fig k="Availability" v={`${(avail * 100).toFixed(1)}%`} sub={`${bp(bal.availCh * 100)} Y/Y`}
           title={`Direct vacant plus sublease space. Direct vacancy ${((e.cityVac?.[k] ?? 0) * 100).toFixed(1)}%.`} />
-        <Fig k="Net absorption (TTM)" v={`${signed(abs12 / 1e3, 0)}k sf`} />
-        <Fig k="Deliveries (TTM)" v={`${sf(e.completions12?.[k] ?? 0)} sf`} />
+        <Fig k="Net absorption, last 12 mo" v={`${signed(abs12 / 1e3, 0)}k sf`} />
+        <Fig k="Deliveries, last 12 mo" v={`${sf(e.completions12?.[k] ?? 0)} sf`} />
         <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
         <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(" · ")} sub={sched3} />
         <Fig k="Months of supply" v={mos === null ? "—" : mos.toFixed(0)} sub={mos === null ? "negative absorption" : "(available + UC) ÷ monthly absorption"} />
@@ -246,7 +246,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
           { label: "base rate", color: "#8a4b2a", dashed: true, pts: tail.map((h) => h.indexRate) },
         ]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={xl} xAt={xAt} />}
         note="Cap rate vs. base rate">
-        <Fig k="Sales (TTM)" v={sales.n} sub={sales.n ? money(sales.vol) : undefined} />
+        <Fig k="Sales, last 12 mo" v={sales.n} sub={sales.n ? money(sales.vol) : undefined} />
         <Fig k="Median price" v={sales.n ? `$${sales.medPsf.toFixed(0)}/sf` : "—"} sub={sales.medPsfPrev ? `${signed((sales.medPsf / sales.medPsfPrev - 1) * 100, 0)}% Y/Y` : undefined} />
         <Fig k="Distressed sales" v={`${(sales.distShare * 100).toFixed(0)}%`} sub="of count" />
         <Fig k="Cap rate" v={`${cap.toFixed(2)}%`} title={capReadLine(e, k) ?? undefined} />

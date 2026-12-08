@@ -94,7 +94,7 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
         <Fig k="Watch list" v={`${(book.bal > 0 ? book.watch / book.bal * 100 : 0).toFixed(1)}%`} sub="of balance" title="Performing loans on the watch list: covenant breach, cash sweep." />
         <Fig k="Delinquent" v={`${(book.bal > 0 ? book.dflt / book.bal * 100 : 0).toFixed(1)}%`} sub="of balance" bad={book.bal > 0 && book.dflt / book.bal > 0.03}
           title="Non-performing, or matured without refinancing." />
-        <Fig k="Distressed sales (TTM)" v={dist.length.toLocaleString()} sub={dist.length ? money(distVol) : undefined} title="Sales by a receiver or lender, or forced by default." />
+        <Fig k="Distressed sales, last 12 mo" v={dist.length.toLocaleString()} sub={dist.length ? money(distVol) : undefined} title="Sales by a receiver or lender, or forced by default." />
       </div>
 
       {tail.length > 8 && (

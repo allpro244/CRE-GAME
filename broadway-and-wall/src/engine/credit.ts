@@ -17,7 +17,7 @@ import { appetiteAdvance, bankRatePct, liveSpread } from "./pricing";
 import { shortIndexOf } from "./market";
 import type { Lender } from "./lenders";
 import { deskPxOf } from "./lenders";
-import { productById } from "./debt";
+import { productById, covenantNoiYr } from "./debt";
 import { purseOf } from "./vehicles";
 
 /**
@@ -241,7 +241,15 @@ function lineBase(s: GameState, parcels: ParcelTable): { gav: number; debt: numb
     const rec = resolveRec(parcels, s, h.bbl);
     if (rec && (rec.class === "land" || !rec.bldgArea) && !h.groundLeased) { land += v; continue; }
     const ds = (h.loan?.monthlyPmt ?? 0) * 12 + (h.mezz?.monthlyPmt ?? 0) * 12;
-    free += ownedHoldingNoiYr(s, parcels, h) - ds;
+    // THE COVERAGE TEST READS A YEAR (playtest 2026-12-07: "line of credits
+    // appearing and disappearing"). It read this month's rent roll
+    // annualised, so a tenant's free-rent month, a lease starting or one
+    // ending moved the limit by half or more with nothing else changed
+    // (measured, conserve bot seed 3: 19 swings over 30% in 15 years, 7 with
+    // no deed, debt or review behind them). The mortgages' own coverage
+    // covenant reads the deed's trailing twelve months as booked
+    // (debt.ts covenantNoiYr, sourced there); the line reads the same.
+    free += (rec ? covenantNoiYr(s, rec, h) : ownedHoldingNoiYr(s, parcels, h)) - ds;
     if (!s.facility?.bbls.includes(h.bbl)) equity += Math.max(0, v - owed);
   }
   for (const d of Object.values(s.developments ?? {})) {

@@ -5,7 +5,7 @@
 // A pure read of the rent rolls (holdings and econ.streetRolls), the same rolls
 // the leasing and vacancy figures are read off; nothing is computed for the
 // table alone.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import type { BuiltClass, GameState, Tenant } from "@/engine/types";
 import type { ParcelRecord } from "@/data/types";
@@ -40,11 +40,13 @@ export function largestTenants(g: GameState, parcels: Record<string, ParcelRecor
   return { rows: [...by.values()].sort((a, b) => b.sf - a.sf), total };
 }
 
-export function LargestTenants({ use, label, n = 15 }: { use: BuiltClass; label: string; n?: number }) {
+export function LargestTenants({ use, label, n: n0 = 15 }: { use: BuiltClass; label: string; n?: number }) {
+  const [all, setAll] = useState(false);
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { rows, total } = useMemo(() => largestTenants(game, parcels, use), [game, parcels, use]);
   if (!rows.length) return null;
+  const n = all ? rows.length : n0;
   return (
     <div>
       <div className="page-section" title={`Every ${label.toLowerCase()} lease in town, yours and the street's, summed by the firm that signed it.`}>Largest {label.toLowerCase()} tenants</div>
@@ -71,7 +73,8 @@ export function LargestTenants({ use, label, n = 15 }: { use: BuiltClass; label:
           })}
         </tbody>
       </table>
-      <div className="hint">{rows.length.toLocaleString()} {label.toLowerCase()} tenants hold {(total / 1e6).toFixed(2)}M sf; the top {Math.min(n, rows.length)} hold {((rows.slice(0, n).reduce((a, r) => a + r.sf, 0) / Math.max(1, total)) * 100).toFixed(0)}%.</div>
+      <div className="hint">{rows.length.toLocaleString()} {label.toLowerCase()} tenants hold {(total / 1e6).toFixed(2)}M sf; the top {Math.min(n, rows.length)} hold {((rows.slice(0, n).reduce((a, r) => a + r.sf, 0) / Math.max(1, total)) * 100).toFixed(0)}%.
+        {rows.length > n0 && <> <button type="button" className="mt-link" onClick={() => setAll(!all)}>{all ? `top ${n0}` : `all ${rows.length.toLocaleString()} →`}</button></>}</div>
     </div>
   );
 }

@@ -297,6 +297,30 @@ export function reviveEconomy(E: EconomyState): void {
   E.f = out;
 }
 
+/**
+ * THE FIRM COLUMNS AS A SAVE CARRIES THEM: only the rows in use. The columns
+ * run at the slot ledger's capacity, which doubles as firms open (sfc.ts
+ * ensureSlots), so up to half of every column is rows no firm has — measured
+ * on a year-1 Great City (tools/save-size.mjs): 4,049 firms in 8,192 rows,
+ * 1.0 of the save's 12 MB. A row past L.slot.n is never read: addFirm writes
+ * every column of the row it opens, and growCols itself keeps only the first
+ * n. `regrowEconomy` puts the capacity back on load. Pure: the live state is
+ * not touched.
+ */
+export function packEconomyForSave(E: EconomyState): EconomyState {
+  const n = E.L.slot.n;
+  const cols = COLS(E.f);
+  if (!cols.every((a) => ArrayBuffer.isView(a)) || E.f.id.length <= n) return E;
+  const f = {} as Record<string, Float64Array | Uint8Array>;
+  for (const [k, a] of Object.entries(E.f)) f[k] = (a as Float64Array | Uint8Array).slice(0, n);
+  return { ...E, f: f as unknown as FirmColumns };
+}
+/** A loaded economy's firm columns back at the slot ledger's capacity (the inverse of packEconomyForSave). */
+export function regrowEconomy(E: EconomyState): void {
+  reviveEconomy(E);
+  growCols(E);
+}
+
 // ---------------------------------------------------------------- the stream
 function streamSeed(seed: number): number {
   let h = (2166136261 ^ (seed >>> 0)) >>> 0;

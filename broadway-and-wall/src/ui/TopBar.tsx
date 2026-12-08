@@ -123,6 +123,7 @@ export default function TopBar() {
   const fps = useStore((s) => (s.fpsOn ? s.fps : 0));
   const manifest = useStore((s) => s.manifest);
   const game = useStore((s) => s.game);
+  const autosave = useStore((s) => s.autosave);
   // Cash/date stay on the live game; portfolio walks (NW/CF/line) lag one
   // paint so a counter click is not blocked on walking the whole book.
   const deferredGame = useDeferredValue(game);
@@ -373,6 +374,10 @@ export default function TopBar() {
               Line into overflow:hidden and show "$5.." for a multi-million limit. */}
           <div className="topbar-summary">
           <div className="topbar-vital">
+            {/* THE LAST AUTOSAVE rides in the date tile's label row: what month
+                the campaign would reopen at. Quiet grey, and it goes with the
+                other small labels when the bar is tight; a FAILED write is red
+                and stays at any width (hud.css), with the reason on hover. */}
             <Stat
               label={monthLabel(game.month)}
               value={`Yr ${Math.floor(game.month / 12) + 1}`}
@@ -380,6 +385,16 @@ export default function TopBar() {
               wide
               w={92}
               keep
+              delta={autosave.err
+                ? <span className="tstat-of tstat-save neg">not saved</span>
+                : autosave.month !== null
+                  ? <span className="tstat-of tstat-save">Saved · {monthLabel(autosave.month)}</span>
+                  : null}
+              title={autosave.err
+                ? `The last autosave failed: ${autosave.err}. The campaign would reopen at ${autosave.month !== null ? monthLabel(autosave.month) : "its start"}. Save to a named slot (Saves) or free browser storage.`
+                : autosave.month !== null
+                  ? `Autosaved at ${monthLabel(autosave.month)}: Continue reopens the campaign there.`
+                  : undefined}
             />
             {/* CASH, THEN WHAT IS LEFT ON THE LINE. The line rode on the Cash
                 tile as a small "+$1.3M line" / "line $829K drawn" label, and

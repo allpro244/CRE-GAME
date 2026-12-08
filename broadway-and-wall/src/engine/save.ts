@@ -10,34 +10,98 @@ import { ensureHolderLives } from "./holderLife";
 import { migrateNegs } from "./acquire";
 import { packHouseholdsForSave, unpackHouseholds } from "./households";
 import { refreshHorizon } from "./firmMind";
+import { packEconomyForSave, regrowEconomy } from "./economy";
 
 const DB = "broadway-and-wall";
 const STORE = "saves";
+/**
+ * THE SAVES LIST WITHOUT OPENING THE SAVES. Each save's month, cash and world
+ * sit in a small record of their own, written in the same transaction as the
+ * campaign. The list used to walk a cursor over every save and read each
+ * whole campaign back to show its month: measured in headless Chrome on a
+ * year-1 Great City (12 MB a save; tools/save-write-probe.mjs), one write
+ * held the page ~150 ms and listing seven saves (the autosave, five yearly
+ * rewind points, one named save) held it 2.2 s — and a named save, the
+ * yearly rewind point and the Saves page all listed after writing. That is
+ * the multi-second "saveTo" of the 2026-12-07 playtest. A save from before
+ * this store is read whole once, and its record written then.
+ */
+const META = "meta";
+const DB_VERSION = 2;
 
 export interface SaveMeta { slot: string; month: number; cash: number; savedAt: number; /** The world it was dealt — setup.ts describeSetup. */ setup?: string; sandbox?: boolean }
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    const req = indexedDB.open(DB, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+/**
+ * One transaction over the named stores. It settles when the transaction
+ * COMMITS, not when a request succeeds — and a full disk (QuotaExceededError)
+ * arrives as an ABORT of the transaction, which no request handler sees.
+ * Listening only to the request left a quota failure as a promise that never
+ * settled: the autosave waited on it forever and every later write queued
+ * behind it (playtest 2026-12-07: the campaign reopened 26 months back).
+ */
+async function txn<T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T> {
   const db = await openDb();
   return new Promise<T>((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const req = fn(t.objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    t.oncomplete = () => db.close();
+    let t: IDBTransaction;
+    try { t = db.transaction(stores, mode); } catch (e) { db.close(); reject(e); return; }
+    let result: T;
+    let req: IDBRequest<T> | void;
+    try { req = fn(t); } catch (e) { try { t.abort(); } catch { /* already done */ } db.close(); reject(e); return; }
+    if (req) { const r = req; r.onsuccess = () => { result = r.result; }; }
+    t.oncomplete = () => { db.close(); resolve(result); };
+    t.onabort = () => { db.close(); reject(t.error ?? (req ? req.error : null) ?? new Error("the save was not written")); };
+    t.onerror = () => { /* followed by onabort, which settles */ };
   });
 }
+const tx = <T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>) => txn<T>([STORE], mode, (t) => fn(t.objectStore(STORE)));
 
-export async function saveGame(slot: string, state: GameState): Promise<void> {
-  await tx("readwrite", (s) => s.put({ state: packHouseholdsForSave(state), savedAt: Date.now() }, slot));
+const metaOf = (slot: string, state: GameState, savedAt: number): SaveMeta => ({
+  slot, month: state.month, cash: state.cash, savedAt,
+  setup: describeSetup(state.setup) || undefined, sandbox: !!state.setup?.sandbox,
+});
+
+/** A campaign and its list record, in one transaction. `state` is already packed. */
+function putSave(t: IDBTransaction, slot: string, state: GameState, savedAt: number): void {
+  t.objectStore(STORE).put({ state, savedAt }, slot);
+  t.objectStore(META).put(metaOf(slot, state, savedAt), slot);
+}
+
+/** What one write cost: `syncMs` held the page (pack + the structured clone `put` takes), `totalMs` until it was on disk. */
+export interface SaveCost { syncMs: number; totalMs: number; }
+
+export async function saveGame(slot: string, state: GameState): Promise<SaveCost> {
+  const t0 = Date.now();
+  let syncMs = 0;
+  await txn([STORE, META], "readwrite", (t) => {
+    const t1 = Date.now();
+    putSave(t, slot, packSaveState(state), Date.now());
+    syncMs = Date.now() - t1;
+  });
+  return { syncMs, totalMs: Date.now() - t0 };
+}
+
+/**
+ * THE STATE AS A SAVE STORES IT — the one function a named save, the autosave
+ * and an exported file all pack through, and the one `test/save-resume.mjs`
+ * proves round-trips. `migrateSaveState` is its inverse.
+ */
+export function packSaveState(state: GameState): GameState {
+  const p = packHouseholdsForSave(state);
+  // the firm columns, only the rows in use (economy.ts packEconomyForSave)
+  return p.economy ? { ...p, economy: packEconomyForSave(p.economy) } : p;
 }
 
 /**
@@ -421,6 +485,8 @@ function groundMovedUnder(state: { v?: unknown; cityIsland?: string }): boolean 
 export function migrateSaveState(state: GameState): GameState {
   // the household register travels as base64 columns (households.ts)
   if (state.households) unpackHouseholds(state.households);
+  // the firm columns travel at their rows in use; back to the ledger's capacity
+  if (state.economy?.f && state.economy.L) regrowEconomy(state.economy);
   migrateExtendedPaper(state);
   if (state.varianceApp) {
     state.varianceApps = {
@@ -547,28 +613,37 @@ export async function loadGame(slot: string): Promise<GameState | null> {
 
 export async function listSaves(): Promise<SaveMeta[]> {
   try {
-    const db = await openDb();
-    return await new Promise((resolve, reject) => {
-      const t = db.transaction(STORE, "readonly");
-      const store = t.objectStore(STORE);
-      const metas: SaveMeta[] = [];
-      const req = store.openCursor();
-      req.onsuccess = () => {
-        const cur = req.result;
-        if (!cur) { resolve(metas); db.close(); return; }
-        const v = cur.value as { state: GameState; savedAt: number };
-        metas.push({ slot: String(cur.key), month: v.state.month, cash: v.state.cash, savedAt: v.savedAt, setup: describeSetup(v.state.setup) || undefined, sandbox: !!v.state.setup?.sandbox });
-        cur.continue();
-      };
-      req.onerror = () => reject(req.error);
+    let keys: IDBValidKey[] = [];
+    let metas: SaveMeta[] = [];
+    await txn([STORE, META], "readonly", (t) => {
+      const a = t.objectStore(STORE).getAllKeys();
+      a.onsuccess = () => { keys = a.result; };
+      const b = t.objectStore(META).getAll();
+      b.onsuccess = () => { metas = b.result as SaveMeta[]; };
     });
+    const bySlot = new Map(metas.map((m) => [m.slot, m]));
+    const out: SaveMeta[] = [];
+    for (const k of keys) {
+      const slot = String(k);
+      let m = bySlot.get(slot);
+      if (!m) {
+        // a save from before the list records: read it whole this once, and write its record
+        const rec = await tx<{ state: GameState; savedAt: number } | undefined>("readonly", (s) => s.get(k) as IDBRequest<{ state: GameState; savedAt: number } | undefined>);
+        if (!rec?.state) continue;
+        m = metaOf(slot, rec.state, rec.savedAt);
+        const meta = m;
+        await txn([META], "readwrite", (t) => { t.objectStore(META).put(meta, slot); }).catch(() => {});
+      }
+      out.push(m);
+    }
+    return out;
   } catch {
     return [];
   }
 }
 
 export async function deleteSave(slot: string): Promise<void> {
-  await tx("readwrite", (s) => s.delete(slot));
+  await txn([STORE, META], "readwrite", (t) => { t.objectStore(STORE).delete(slot); t.objectStore(META).delete(slot); });
 }
 
 /** Drop the whole save database — used when a new playable build lands so
@@ -600,7 +675,7 @@ function b64Of(u8: Uint8Array): string {
   return btoa(s);
 }
 export function exportSaveText(state: GameState): string {
-  return JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: Date.now(), state: packHouseholdsForSave(state) }, (_k, val) => {
+  return JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: Date.now(), state: packSaveState(state) }, (_k, val) => {
     if (ArrayBuffer.isView(val) && !(val instanceof DataView)) {
       const v = val as unknown as { constructor: { name: string }; buffer: ArrayBuffer; byteOffset: number; byteLength: number };
       return { __ta: v.constructor.name, b64: b64Of(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
@@ -622,6 +697,6 @@ export async function importSaveText(text: string, slot: string): Promise<{ slot
     });
   } catch { return { err: "That file is not a save (it would not read)." }; }
   if (doc?.kind !== "broadway-and-wall-save" || !doc.state) return { err: "That file is not a Broadway & Wall save." };
-  await tx("readwrite", (s) => s.put({ state: doc.state!, savedAt: Date.now() }, slot));
+  await txn([STORE, META], "readwrite", (t) => putSave(t, slot, doc.state!, Date.now()));
   return { slot };
 }

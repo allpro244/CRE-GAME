@@ -1427,6 +1427,37 @@ export const crownFits = (crown: string | undefined, floors: number) => {
 type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"] };
 
 /**
+ * WHAT THE NEW CENTURY STANDS OUT OF ITS WALLS. From about 2005 a mid-rise
+ * apartment block is rarely a flat front: balconies stacked up every other
+ * bay (steel on brick, glass on panel), white slab bands floor by floor, box
+ * frames round the windows, or on a stone or stacked-brick front a deep
+ * grid. Shares by eye from 2005-2020 infill in Brooklyn, Chicago, Seattle and
+ * Denver (looks only); the rest keep their family's own relief. The same
+ * building always draws the same answer (seedK).
+ */
+function streetDepth(famKey: string, cls: string, year: number, seedK: number): BuildingDesign["depth"] {
+  if (year < 2005) return undefined;
+  const fam = baseOf(famKey), r = hash01(seedK ^ 0xde97, 5);
+  const home = cls === "multifamily" || cls === "mixed" || cls === "hotel";
+  const pickD = (opts: [NonNullable<BuildingDesign["depth"]>, number][]) => {
+    let acc = 0;
+    for (const [d, w] of opts) { acc += w; if (r < acc) return d; }
+    return undefined;
+  };
+  if (home) {
+    if (fam === "metalpanel" || fam === "fibercement" || fam === "rainscreen" || fam === "timber") return pickD([["balconies", 0.3], ["bands", 0.22], ["frames", 0.14]]);
+    if (fam === "stackbrick" || fam === "newstone") return pickD([["balconies", 0.25], ["grid", 0.25], ["bands", 0.15]]);
+    if (fam === "brick") return pickD([["balconies", 0.35], ["bands", 0.15]]);
+    return undefined;
+  }
+  if (cls === "office") {
+    if (fam === "stackbrick" || fam === "newstone") return pickD([["grid", 0.3]]);
+    if (fam === "metalpanel" || fam === "rainscreen") return pickD([["bands", 0.25]]);
+  }
+  return undefined;
+}
+
+/**
  * A family as the player's chosen depth draws it (BuildingDesign.depth): the
  * same wall and windows, its relief replaced. The grid's piers and bands are
  * cut from the wall's own solid strips, so they are brick on brick and stone
@@ -4723,6 +4754,9 @@ export class RealCityLayer {
       && z1 - z0 > 9 && z1 < 34 && hash01(seedK ^ 0x3a5, 7) < 0.4;
     const zw = mans ? z1 - fam.floorH * 0.95 : z1;            // where the walls stop
     const style: ArchStyle = styleOf(famKey, year, z1);
+    // THE FRONT'S DEPTH: the player's choice, or what a building of the new
+    // century on this street does (streetDepth); undefined keeps the period's
+    const depth = ov?.depth ?? (ov ? undefined : streetDepth(famKey, cls, year, seedK));
     // the owner's paint: a scheme per deed, only on the building's own
     // elevation (a shop storey and a lobby keep theirs), and never over a
     // design the player chose from a swatch
@@ -4748,7 +4782,7 @@ export class RealCityLayer {
       const fk = fk0.includes("#") || fk0.includes("@") ? fk0 : fk0 === famKey && ov?.variant ? ov.variant : this.variantOf(fk0, seedK);
       const own = fk0 === famKey || fk0.split("#")[0].split("@")[0] === famKey;
       // the player's chosen depth replaces the period's relief on the building's own walls
-      const f = own && ov?.depth ? withDepth(this.families[fk], ov.depth) : this.families[fk];
+      const f = own && depth ? withDepth(this.families[fk], depth) : this.families[fk];
       const wallName = "w:" + fk;
       const W = this.buf(wallName);
       // the derived top wears the building's own paint
@@ -5179,9 +5213,9 @@ export class RealCityLayer {
       this.note(bbl, "relief", r0);
     }
     // the player's depth takes the place of the period's balconies: theirs on every bay, or none
-    if (ov?.depth) { if (ov.depth === "balconies" && z0 < 0.5 && plant && bbl) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl, true); }
+    if (depth) { if (depth === "balconies" && z0 < 0.5 && plant && bbl) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl, true); }
     else if (cls === "multifamily" && z0 < 0.5 && plant && bbl && !(WALKUP.has(famKey) && z1 < 34)) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl);
-    if (ov?.depth === "bays" && z0 < 0.5 && plant && bbl && zw > 7) this.popOuts(ring, famKey, seedK, zw, bbl, true);
+    if (depth === "bays" && z0 < 0.5 && plant && bbl && zw > 7) this.popOuts(ring, famKey, seedK, zw, bbl, true);
     if (fam.masonry) {
       if (crown && zw - z0 > 4 && !pitched) {
         if (corn === 1 || mans) {

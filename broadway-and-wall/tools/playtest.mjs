@@ -712,7 +712,7 @@ await flow("studio", async () => {
     const med = [...ms].sort((a, b) => a - b)[ms.length >> 1];
     const gl = await js(`return Object.entries(window.__gl).map(([k, n]) => k + " " + n).join(", ");`);
     note(`drag (${label}): ${reads} scheme${reads === 1 ? "" : "s"} read in ${steps} moves · ${script === null ? "" : `${script.toFixed(0)} ms of script a move · `}${med} ms to the next frame · GL draw calls: ${gl || "none"}`);
-    return { med, busy: busy / steps, gl, script, reads, steps };
+    return { med, busy: busy / steps, gl, script, schemes: reads, steps };
   };
   // --profile-drag prints where each drag's time goes (use with --no-minify to read the names)
   const dragRoof = (dy, steps, label) => (has("profile-drag") ? profiled(`drag, ${label}`, () => dragRoof0(dy, steps, label)) : has("trace-drag") ? traced(`drag, ${label}`, () => dragRoof0(dy, steps, label)) : dragRoof0(dy, steps, label));
@@ -729,8 +729,8 @@ await flow("studio", async () => {
   // A DRAG FOLLOWS THE HAND: it reads one scheme a move at most, however many levers are open
   // (it used to read four with Quality open). A count is the same on every machine. The script
   // time is printed, and tested only when asked (--drag-budget 50): on a headless box it is noisy.
-  for (const [k, x] of [["levers shut", d0], ["Quality open", d1], ["loan open", d2]]) check(x.reads <= x.steps, `a roof drag reads one scheme a move at most (${k})`, `${x.reads} in ${x.steps} moves`);
-  check(d0.reads >= 2, "and the drag does re-price as the building changes", `${d0.reads} in ${d0.steps} moves`);
+  for (const [k, x] of [["levers shut", d0], ["Quality open", d1], ["loan open", d2]]) check(x.schemes <= x.steps, `a roof drag reads one scheme a move at most (${k})`, `${x.schemes} in ${x.steps} moves`);
+  check(d0.schemes >= 2, "and the drag does re-price as the building changes", `${d0.schemes} in ${d0.steps} moves`);
   if (has("drag-budget") && d0.script !== null) { const worst = Math.max(d0.script, d1.script, d2.script); check(worst <= Number(flag("drag-budget", 50)), "a roof drag costs under the budget of script each move", `${Math.round(worst)} ms`); }
 
   // a scheme the purse can carry: bring the roof down until the cheque is covered

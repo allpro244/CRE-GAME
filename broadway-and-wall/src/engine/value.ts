@@ -4971,7 +4971,7 @@ export function tickApprLag(s: GameState): void {
     (s.apprLag ??= {})[k] = { z: +z.toFixed(5), i: +i.toPrecision(8) };
   }
 }
-/** Record one round's evidence: what the market paid (or the best buyer would) over the raw appraisal. */
+/** Record one closed sale's evidence: what was paid over the raw appraisal (marketed, voluntary sales only: propmarket.ts printTrade). */
 export function noteApprCheck(s: GameState, rec: ParcelRecord, paid: number, raw: number): void {
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(paid > 0) || !(raw > 0)) return;
   const k = rec.class as BuiltClass;

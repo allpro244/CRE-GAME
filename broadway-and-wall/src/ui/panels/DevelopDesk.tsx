@@ -15,7 +15,7 @@ import { adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNe
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BuildDesk, schemeName } from "@/ui/next/BuildDesk";
-import { deskScheme, verdictNote, verdictTone } from "@/ui/next/scheme";
+import { deskScheme, verdictNote } from "@/ui/next/scheme";
 
 export function ReuseSection({ bbl }: { bbl: string }) {
   const game = useHeldGame(bbl);
@@ -120,7 +120,7 @@ export function heldScheme(game: GameState, parcels: ParcelTable, bbl: string) {
   return deskScheme(game, parcels, bbl);
 }
 
-/** THE BUILD DESK, FROM THE MAP CARD: the answer and a door. */
+/** THE BUILD DESK, FROM THE MAP CARD: the scheme's cost and a door (its returns are the player's own study, owner 2026-12-08). */
 export function DevelopGlance({ bbl }: { bbl: string }) {
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
@@ -136,12 +136,10 @@ export function DevelopGlance({ bbl }: { bbl: string }) {
       </div>
       {plan ? (
         <Verdict
-          label={`Yield on cost · ${schemeName(d)} · ${sf(plan.sf)}`}
-          value={`${plan.yieldOnCost.toFixed(2)}%`}
-          tone={verdictTone(plan.hurdleRatio, d.street)}
-          note={`${d.verdictNote ?? ""} ${plan.hurdleRatio >= 1
-            ? `${usd(closeCheque)} at groundbreak, ${usd(plan.equity + plan.pointsCost + d.siteDebt)} all in, ${plan.months} months.`
-            : `${plan.requiredYield.toFixed(2)}% is required on cost for a merchant's margin.`}`}
+          label={`Total cost · ${schemeName(d)} · ${sf(plan.sf)}`}
+          value={usd(plan.basisTotal)}
+          tone="flat"
+          note={`${usd(closeCheque)} at groundbreak, ${usd(plan.equity + plan.pointsCost + d.siteDebt)} all in, ${plan.months} months. What it earns is your market study: open the build studio to write it.`}
         />
       ) : (
         <div className="hint">{d.bar ?? `No scheme prices on this lot — ${sf(d.rec.lotArea)} of land.`}</div>

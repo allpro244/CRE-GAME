@@ -5443,6 +5443,10 @@ export interface GameState {
   compsTotal?: number;
   /** Lifetime closed consideration (nominal $). Same reason as `compsTotal`. */
   compsVolume?: number;
+  /** Every building that closed in the last 24 months, kept by age (comps.ts recordComp, salesYear): the twelve-month sales read Markets shows. */
+  salesTape?: { m: number; k: string; price: number; sf: number; d?: 1 }[];
+  /** The month `salesTape` began (a save from before it starts it at load); undefined is month 0. */
+  salesTapeFrom?: number;
   news: NewsItem[];
   /** THE CAUSE LEDGER (why.ts): what happened and why, for the player's "Why?" chains. Records only; nothing reads it to decide. */
   why?: import("./why").WhyLedger;

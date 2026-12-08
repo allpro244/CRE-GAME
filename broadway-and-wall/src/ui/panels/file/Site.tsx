@@ -17,7 +17,7 @@
  * says what joining them would add (AssembleHint); a lot for sale that touches
  * one of yours says so on its buying file.
  *
- * The card beside it: the land value and who sets it, then the levers —
+ * The card beside it: the land value, the lots sold nearby, then the levers —
  * Assemble, Zoning (a variance, asked for on a FAR ruler marked with the
  * block's densest lot), Ground lease, Neighbourhood. Facts, the position and
  * the farm and plat desks stay in the full land desk, one click away.
@@ -38,6 +38,7 @@ import {
 import { varianceQuote, varianceUse, varianceFindings, findingsLine } from "@/engine/zoning";
 import { ownerOf } from "@/engine/rivals";
 import { holderOf } from "@/engine/owners";
+import { LandComps } from "./LandComps";
 import { isCivicLand } from "@/engine/demand";
 import { blockReport } from "@/engine/demand";
 import { usd, sf } from "@/ui/format";
@@ -380,12 +381,6 @@ export function SiteLensCtl() {
 
 // ---------------------------------------------------------------- the card
 
-const USE_WORD: Record<string, string> = { office: "office", multifamily: "flats", retail: "shops", industrial: "industrial" };
-const SET_BY: Record<string, string> = {
-  builder: "set by what a builder would pay", holder: "set by what a holder would pay", sales: "set by recent land sales",
-  texture: "set by the opening survey", farm: "set by farm value", homes: "set by a homebuilder", subdivider: "set by a subdivider",
-};
-
 export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
   f: FileRead; game: GameState; parcels: ParcelTable; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void;
 }) {
@@ -410,7 +405,6 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
   const lot = Math.max(1, rec.lotArea);
   const gl = game.groundLeases?.[bbl];
   const vacant = rec.class === "land" && rec.bldgArea === 0;
-  const s = read.scheme;
   return (
     <div className="pf-bench">
       {ctx.pick && <NextDoor b={ctx.pick} game={game} parcels={parcels} siteBbl={bbl} />}
@@ -420,25 +414,9 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
           <div><span>a foot of lot</span><b>${Math.round(read.psf).toLocaleString()}</b></div>
           <div><span>Lot</span><b>{sf(rec.lotArea)}</b></div>
         </div>
-        <div className="pf-fx-note">
-          {SET_BY[read.winner] ?? ""}.
-          {s && read.winner === "builder" ? ` Best use: ${USE_WORD[s.use] ?? s.use}, ${s.floors} floors, worth $${s.valuePsf.toFixed(0)}/sf against $${s.costPsf.toFixed(0)}/sf to build.`
-            : s ? ` Nothing pencils: the best scheme (${USE_WORD[s.use] ?? s.use}) leaves ${read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "nothing"} for the land.`
-            : vacant ? " No use covers construction cost." : ""}
-        </div>
-        <div className="pf-site-bids" aria-label="What each buyer of the land would pay a foot">
-          {([["Builder", read.builder], ["Holder", read.holder], ["Sales", read.sales ?? 0]] as [string, number][]).filter(([, v]) => v > 0).map(([k, v]) => {
-            const top = Math.max(1, read.builder, read.holder, read.sales ?? 0, read.psf);
-            return (
-              <div key={k} className="pf-site-bid">
-                <span>{k}</span>
-                <i><em style={{ width: `${(Math.max(0, v) / top) * 100}%` }} /><b style={{ left: `${(read.psf / top) * 100}%` }} title="the price" /></i>
-                <span className="pf-mono">${Math.max(0, Math.round(v)).toLocaleString()}</span>
-              </div>
-            );
-          })}
-        </div>
+        <div className="pf-fx-note">The street's mark on the land, as your books carry it. What the lot can carry is your own study, in Build.</div>
       </div>
+      <LandComps game={game} parcels={parcels} bbl={bbl} />
 
       {gl ? <LeasedFee f={f} game={game} parcels={parcels} />
         : (

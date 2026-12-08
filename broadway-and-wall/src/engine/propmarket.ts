@@ -49,7 +49,6 @@ import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare, ownerDisclosure } from "./leasing";
 import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, withTicketMemo, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj, deedCondIdx } from "./rivals";
-import { tickDown } from "./negotiation";
 import { firmLimit, buildEquityOf, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, ownRead, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, capitalRow, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
@@ -1306,8 +1305,10 @@ export function printTrade(
   const condIdx = li?.condIdx ?? s.holdings?.[rec.bbl]?.condIdx;
   const c = impliedCap(s, rec, rec.bbl, price, cond, condIdx, parcels);
   if (c === null) return;
-  // the market check on the appraisal (value.ts marketAdj): what was paid against the raw appraisal
-  noteApprCheck(s, rec, price, rawMarketAppraisal(s, rec, rec.bbl, cond, parcels));
+  // the market check on the appraisal (value.ts marketAdj): what was paid against the raw appraisal,
+  // on a sale that is evidence of market value — marketed, and no seller under compulsion (USPAP: no
+  // undue stimulus), the same sales the cap grid's columns set apart from the survey's level (zCap)
+  if (!distress && !offMarket && !(li?.reason && li.reason !== "voluntary")) noteApprCheck(s, rec, price, rawMarketAppraisal(s, rec, rec.bbl, cond, parcels));
   const k = rec.class as BuiltClass;
   const id = why(s, {
     k: "market.trade", a: "rival", name: buyer, bbl: rec.bbl,
@@ -1358,8 +1359,13 @@ export function noteRoundFailed(s: GameState, parcels: ParcelTable, rec: ParcelR
   // site is not a floor under what the building is worth let
   const top = round.bids.find(incomeBid);
   if (!top) return;
-  // the market check on the appraisal: the most anyone in the room would pay, against the raw appraisal
-  noteApprCheck(s, rec, tickDown(Math.min(top.max, top.afford ?? top.max)), rawMarketAppraisal(s, rec, li.bbl, v.cond, parcels));
+  // NOT THE APPRAISAL'S MARKET CHECK (2026-12-08). A refused bid only bounds
+  // market value (zCap), and it was read there as a price: measured, seed
+  // 12007 over ten years, walk-aways were 96% of the check's evidence, one
+  // unsold listing entered once a month it stood (12-22 rounds a building),
+  // and its median (0.86-0.88 of the raw appraisal) sat under the marketed
+  // trades' (0.92-0.97) because a round fails when the room is low. The
+  // check reads closed sales only (value.ts marketAdj).
   const cb = impliedCap(s, rec, li.bbl, top.bid, v.cond, v.condIdx, parcels);
   const ca = impliedCap(s, rec, li.bbl, li.ask, v.cond, v.condIdx, parcels);
   if (cb === null || ca === null) return;

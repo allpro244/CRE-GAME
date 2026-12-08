@@ -25,6 +25,7 @@ import { siteOutline, ringCentroid } from "./siteRing";
 import { PostFX } from "./post";
 import { FlatBuf, GRASS_U, TURF_U, bloomTex, grassMaterial, inRing as inRingPk, longGrassTex, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
+import { person, personMat, lookOf, PERSON_GAIT } from "./people";
 import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
@@ -148,6 +149,8 @@ const CROWD_COAT = [[0.30, 0.32, 0.38], [0.62, 0.58, 0.52], [0.20, 0.24, 0.30], 
   [0.93, 0.92, 0.88], [0.30, 0.42, 0.62], [0.78, 0.18, 0.16], [0.92, 0.70, 0.18], [0.16, 0.52, 0.56], [0.86, 0.46, 0.56], [0.95, 0.52, 0.18], [0.36, 0.56, 0.30]];
 /** People are drawn a touch over life size, so a figure still reads from the play camera. */
 const PERSON_S = 1.3;
+/** One full walk cycle (two steps), metres on the ground: a ~0.51 m step at life size (people.ts: hip ±0.31 rad on a 0.83 m leg), times PERSON_S. */
+const STRIDE = 1.02 * PERSON_S;
 /** Shop trades: canopy and fascia colours. Looks only. */
 interface Trade { awn: number[]; sign: number[] }
 const T = (awn: number[], sign: number[]): Trade => ({ awn, sign });
@@ -1330,20 +1333,6 @@ function vehicle(kind: "sedan" | "suv" | "van" | "taxi" | "bus" | "truck" | "pic
   g.setAttribute("lamp", new THREE.Float32BufferAttribute(lamp, 1));
   return g;
 }
-function person(): THREE.BufferGeometry {
-  const SKIN = [0.62, 0.48, 0.4], HAIR = [0.22, 0.2, 0.2], LEG = [0.32, 0.33, 0.36], SHOE = [0.12, 0.12, 0.12];
-  const b = (w: number, d: number, h: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, d, h).translate(x, y, z + h / 2);
-  return mergeColored([
-    [b(0.13, 0.15, 0.82, 0, -0.09, 0.06), LEG], [b(0.13, 0.15, 0.82, 0, 0.09, 0.06), LEG],
-    [b(0.24, 0.13, 0.07, 0.04, -0.09, 0), SHOE], [b(0.24, 0.13, 0.07, 0.04, 0.09, 0), SHOE],
-    [b(0.24, 0.42, 0.62, 0, 0, 0.86), PAINT],
-    [b(0.11, 0.1, 0.6, 0, -0.27, 0.86), PAINT], [b(0.11, 0.1, 0.6, 0, 0.27, 0.86), PAINT],
-    [b(0.08, 0.12, 0.1, 0, 0, 1.48), SKIN],
-    [new THREE.SphereGeometry(0.11, 10, 8).translate(0, 0, 1.64), SKIN],
-    [new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 0, 1.65), HAIR],
-  ]);
-}
-
 /** Cut (or round) each convex corner of a counter-clockwise ring by frac of its shorter edge, at most maxM metres. */
 function chamferRing(r: P2[], frac: number, maxM: number, round: boolean): P2[] {
   const n = r.length, out: P2[] = [];
@@ -4929,6 +4918,144 @@ export class RealCityLayer {
    * and a self-seeded tree or two. Hung on the deed, so it clears on building.
    */
   /**
+   * A SURFACE CAR PARK, LAID OUT AS ONE IS. The lots were a flat grey sheet
+   * with a stripe tiled on a five-metre world grid and cars set down in a
+   * band along one side: every vacant lot downtown the same lot. A real one
+   * is designed: 2.6 m bays 5 m deep either side of a 6.6 m aisle (90°), or
+   * herringbone bays off one-way aisles (60°), squared to the street it is
+   * entered from; planted islands at the row ends and lamp standards down
+   * the aisles on the better-kept ones; and it fills from the entrance back,
+   * more fully where the street is busier. Each lot rolls its own layout,
+   * paint and fill from its deed, so the same lot looks the same every load.
+   *  - "asphalt" / "concrete": painted white bays, islands and lamps on some;
+   *  - "gravel": a temporary lot on crushed stone, no paint, parked by eye;
+   *  - "old": the paint all but gone, and only a car or two left in it.
+   */
+  private designLot(ring: P2[], k: number, ds: number, kind: "asphalt" | "concrete" | "gravel" | "old", paint: Buf) {
+    let rs = (Math.imul(k ^ 0x2c1b3c6d, 2246822519) >>> 0) % 2147483646 + 1;
+    const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+    const inP = (x: number, y: number) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-15) + xi) ins = !ins; } return ins; };
+    // squared to the longest side (the street front, near enough)
+    let li = 0, ll = -1;
+    for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
+    if (ll < 12) return;
+    const O = ring[li], b0 = ring[(li + 1) % ring.length];
+    const ux = (b0[0] - O[0]) / ll, uy = (b0[1] - O[1]) / ll, nx = -uy, ny = ux;   // n points into a CCW ring
+    let t0 = Infinity, t1 = -Infinity, r1 = 0;
+    for (const [x, y] of ring) { const t = (x - O[0]) * ux + (y - O[1]) * uy, r = (x - O[0]) * nx + (y - O[1]) * ny; t0 = Math.min(t0, t); t1 = Math.max(t1, t); r1 = Math.max(r1, r); }
+    const P = (t: number, r: number): P2 => [O[0] + ux * t + nx * r, O[1] + uy * t + ny * r];
+    const okBox = (t: number, r: number, hw: number, hd: number) => {
+      for (const [dt, dr] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd], [0, 0]]) { const [x, y] = P(t + dt, r + dr); if (!inP(x, y)) return false; }
+      const [x, y] = P(t, r);
+      return this.clearOfBuildings(x, y, Math.max(hw, hd) + 0.4);
+    };
+    // the paint: white on asphalt, yellow on some, a ghost of either on an old lot
+    const old = kind === "old";
+    const yellow = !old && rnd() < 0.25;
+    const pc = old ? [0.66, 0.65, 0.6] : yellow ? [0.86, 0.72, 0.22] : kind === "concrete" ? [0.98, 0.98, 0.96] : [0.9, 0.9, 0.88];
+    const stripe = (ta: number, ra: number, tb: number, rb: number, w = 0.11) => {
+      if (kind === "gravel") return;
+      // an old lot's paint survives in pieces
+      if (old && rnd() < 0.45) return;
+      const dx = tb - ta, dr = rb - ra, L = Math.hypot(dx, dr) || 1;
+      const px = (-dr / L) * w / 2, pr = (dx / L) * w / 2;
+      const q = [P(ta + px, ra + pr), P(tb + px, rb + pr), P(tb - px, rb - pr), P(ta - px, ra - pr)];
+      const z = 0.034;
+      for (const i of [0, 1, 2, 0, 2, 3]) { paint.pos.push(q[i][0], q[i][1], z); paint.nrm.push(0, 0, 1); paint.uv.push(0, 0); paint.col.push(pc[0], pc[1], pc[2]); }
+    };
+    // THE LAYOUT. Herringbone on about a third of them; perimeter-only on a
+    // lot too shallow for a double row
+    const angled = !old && kind !== "gravel" && rnd() < 0.33;
+    const W = 2.6, D = angled ? 5.4 : 5.0, AISLE = angled ? 4.4 : 6.6;
+    const sinA = Math.sin(Math.PI / 3), cosA = Math.cos(Math.PI / 3);
+    const pitch = angled ? W / sinA : W;
+    // how full: busier streets fill it, and a fifth of lots are near empty whatever the street
+    const base = old ? (rnd() < 0.5 ? 0 : rnd() * 0.05) : Math.max(0.12, Math.min(0.95, 0.3 + (ds - 55) / 45 * 0.5 + (rnd() - 0.5) * 0.35));
+    const fill = !old && rnd() < 0.18 ? base * 0.3 : base;
+    const depth = Math.max(10, r1);
+    // car colours as they run on a real street: white, black, grey and silver most of all
+    const COLS: [number, number[]][] = [[0.24, [0.92, 0.92, 0.91]], [0.2, [0.07, 0.075, 0.08]], [0.17, [0.42, 0.43, 0.45]], [0.14, [0.7, 0.71, 0.73]], [0.09, [0.12, 0.2, 0.42]], [0.08, [0.55, 0.08, 0.07]], [0.04, [0.3, 0.33, 0.27]], [0.04, [0.52, 0.45, 0.36]]];
+    const colour = () => { let r = rnd(); for (const [p, c] of COLS) { r -= p; if (r <= 0) return c; } return COLS[0][1]; };
+    const dull = (c: number[]) => old ? c.map((v) => v * 0.7 + 0.12) : c;
+    const kindOf = () => { const r = rnd(); return r < 0.52 ? "lotcar" : r < 0.86 ? "lotsuv" : r < 0.94 ? "lotpickup" : "van"; };
+    const islands = !old && kind !== "gravel" && rnd() < 0.55;
+    const lamps = !old && kind !== "gravel" && rnd() < 0.7;
+    // rows: [bay][aisle][bay], repeated back from the front, a metre in from the line
+    const rows: { r: number; face: 1 | -1 }[] = [];
+    const rowAisles: number[] = [];
+    for (let r = 1.0; r + D <= depth - 0.6; ) {
+      rows.push({ r: r + D / 2, face: 1 });            // face: the way from the row's centre to its aisle (+n here)
+      if (r + D + AISLE + D > depth - 0.6) break;
+      rowAisles.push(r + D + AISLE / 2);
+      rows.push({ r: r + D + AISLE + D / 2, face: -1 });
+      r += 2 * D + AISLE + (kind === "gravel" ? 0.4 : 0);
+    }
+    if (!rows.length) return;
+    for (let ri = 0; ri < rows.length; ri++) {
+      const row = rows[ri];
+      // herringbone: both rows of an aisle lean the way the aisle runs; the next aisle runs back
+      const lean = angled ? ((Math.floor(ri / 2) % 2) ? -1 : 1) : 0;
+      let first = Infinity, last = -Infinity;
+      for (let t = t0 + 1.2 + pitch / 2; t + pitch / 2 < t1 - 1.2; t += pitch) {
+        const tt = kind === "gravel" ? t + (rnd() - 0.5) * 0.6 : t;
+        if (!okBox(tt, row.r, pitch / 2 + 0.1, D / 2)) continue;
+        first = Math.min(first, tt); last = Math.max(last, tt);
+        // the bay's lines: a divider each side (angled, its line follows the car)
+        const backR = row.r - row.face * (D / 2), aisleR = row.r + row.face * (D / 2);
+        const sk = angled ? lean * D * cosA / sinA / 2 : 0;
+        // back to aisle, leaning +lean·u: the line the car's axis follows (h below)
+        stripe(tt - pitch / 2 - sk, backR, tt - pitch / 2 + sk, aisleR);
+        // fill: thicker toward the front of the lot (the way in), thinner at the back
+        const front = 1.35 - 0.7 * Math.min(1, row.r / Math.max(12, depth));
+        if (rnd() < fill * front) {
+          const [x, y] = P(tt + (rnd() - 0.5) * 0.25, row.r + (rnd() - 0.5) * 0.3);
+          // nose in (toward the back of the bay, away from the aisle), mostly; one in eight backed in
+          let h = Math.atan2(-ny * row.face, -nx * row.face);
+          // the bay's divider runs along face·n + lean·cot60·u; turning face·n
+          // toward +lean·u is a clockwise turn when lean·face > 0 (n is u turned
+          // a quarter CCW), so the car turns the same way as its lines
+          if (angled) h -= lean * row.face * (Math.PI / 2 - Math.PI / 3);
+          if (rnd() < 0.12) h += Math.PI;
+          this.putInst(kindOf(), x, y, 0.04, 1, h + (rnd() - 0.5) * 0.06, "", dull(colour()));
+        }
+      }
+      if (first === Infinity) continue;
+      {
+        const sk = angled ? lean * D * cosA / sinA / 2 : 0;
+        const backR = row.r - row.face * (D / 2), aisleR = row.r + row.face * (D / 2);
+        stripe(last + pitch / 2 - sk, backR, last + pitch / 2 + sk, aisleR);
+        // the head line along the back of the bays: the front row's against the
+        // street, then one where two rows meet back to back (drawn once, by the
+        // second of the pair), and the last row's if it has no partner behind it
+        if (row.face === 1 || ri === rows.length - 1) stripe(first - pitch / 2, backR, last + pitch / 2, backR, 0.1);
+      }
+      // A PLANTED ISLAND at each end of a row: a kerbed bed and a tree in it
+      if (islands) for (const te of [first - pitch / 2 - 1.4, last + pitch / 2 + 1.4]) {
+        if (!okBox(te, row.r, 1.1, D / 2 - 0.4)) continue;
+        const [x, y] = P(te, row.r);
+        this.putInst("bush", x, y, 0.04, 0.7 + rnd() * 0.4, rnd() * 6.28, "", [0.27, 0.42, 0.18], 0.7);
+        if (rnd() < 0.7 && this.clearOfBuildings(x, y, 3)) { const sz = 0.6 + rnd() * 0.3; this.putInst("trunk", x, y, 0.04, sz, rnd() * 6.28); this.putInst("crown", x, y, 0.04, sz, rnd() * 6.28, "", [0.25 + rnd() * 0.06, 0.42 + rnd() * 0.08, 0.14]); }
+      }
+    }
+    // the aisles: lamp standards down the middle on the kept lots, and an
+    // arrow painted on a one-way aisle
+    for (let ai = 0; ai < rowAisles.length; ai++) {
+      const r = rowAisles[ai];
+      if (lamps) for (let t = t0 + 14; t < t1 - 8; t += 26 + rnd() * 6) {
+        if (!okBox(t, r, 0.4, 0.4)) continue;
+        const [x, y] = P(t, r);
+        this.putInst("lamp", x, y, 0.04, 1.25, Math.atan2(uy, ux));
+      }
+      if (angled) {
+        // traffic runs the way the bays open: a car drives on and turns less
+        // than a right angle into its bay, nose first
+        const dir = ai % 2 ? 1 : -1, t = (t0 + t1) / 2;
+        if (okBox(t, r, 2, 1)) { stripe(t - 1.6 * dir, r, t + 0.6 * dir, r, 0.18); stripe(t + 0.6 * dir, r, t - 0.1 * dir, r + 0.6, 0.16); stripe(t + 0.6 * dir, r, t - 0.1 * dir, r - 0.6, 0.16); }
+      }
+    }
+  }
+
+  /**
    * THE EDGE OF TOWN, DRESSED (round 29). An overgrown field: scrub clumps
    * all through it, thicker toward the boundary, young self-seeded trees, a
    * broken fence along part of the street side. An old parking lot: weeds
@@ -5273,10 +5400,7 @@ export class RealCityLayer {
     const sigOf = this.planSignatures(topZ);
     // VACANT LOTS. Downtown a hole in the street wall is a surface car park;
     // elsewhere it is a gravel yard. Residential lots stay as MapLibre's lawn.
-    const lotPark = new Buf(), lotGravel = new Buf(), lotMeadow = new Buf(), lotCrop = new Buf(), lotOld = new Buf();
-    let ls = (this.seed * 4421) % 2147483646 + 1;
-    const lrnd = () => (ls = (ls * 16807) % 2147483647) / 2147483647;
-    const CARC = [[0.9, 0.9, 0.89], [0.62, 0.64, 0.67], [0.16, 0.18, 0.21], [0.16, 0.26, 0.45], [0.58, 0.16, 0.14], [0.36, 0.40, 0.34]];
+    const lotPark = new Buf(), lotGravel = new Buf(), lotMeadow = new Buf(), lotCrop = new Buf(), lotOld = new Buf(), lotPaint = new Buf();
     for (const v of this.volumes) {
       await this.breathe();
       // a residential lot in town stays MapLibre's lawn; out on the fringe it is country like the rest
@@ -5308,7 +5432,13 @@ export class RealCityLayer {
       const farmKind = "" as string;   // (the farms went with round 29; dressFarm is kept for the fringe it may come back to)
       // how far gone it is: tidy at demand 60, rough below 30, derelict below 22
       const scruff = Math.max(0, Math.min(1, (60 - ds) / 45));
-      const B = downtown ? lotPark : edge === "old" ? lotOld : edge === "field" ? lotMeadow : lotGravel;
+      // A DOWNTOWN LOT IS NOT ONE LOT. Most are asphalt, sealed black or worn
+      // to grey; a few are poured concrete; and a cheap temporary lot on a
+      // site waiting for its building is crushed stone with no paint at all
+      const surf = hash01(kk ^ 0x51ab, this.seed);
+      const gravelLot = downtown && surf < 0.14;
+      const lotTint = !downtown ? null : surf < 0.14 ? [1, 1, 1] : surf < 0.42 ? [0.78, 0.78, 0.8] : surf < 0.82 ? [1.18, 1.17, 1.15] : [2.05, 2.0, 1.92];
+      const B = gravelLot ? lotGravel : downtown ? lotPark : edge === "old" ? lotOld : edge === "field" ? lotMeadow : lotGravel;
       let tris: number[][] = [];
       try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { continue; }
       // crops run in rows along the lot's long side
@@ -5320,30 +5450,27 @@ export class RealCityLayer {
       for (const t of tris) {
         for (const i of t) {
           const [x, y] = ring[i];
-          const uv = farmKind === "crop" ? [(x * ld[0] + y * ld[1]) / 16, (-x * ld[1] + y * ld[0]) / 3.2] : [x / 5, y / 5];
-          const fc = edge === "field" ? [1 + 0.16 * scruff, 1 + 0.04 * scruff, 1 - 0.2 * scruff] : [1, 1, 1];
+          // asphalt tiles every 11 m (the old 5 m tile read as a grid of squares from above)
+          const uv = farmKind === "crop" ? [(x * ld[0] + y * ld[1]) / 16, (-x * ld[1] + y * ld[0]) / 3.2] : B === lotPark || B === lotOld ? [x / 11, y / 11] : [x / 5, y / 5];
+          const fc = edge === "field" ? [1 + 0.16 * scruff, 1 + 0.04 * scruff, 1 - 0.2 * scruff] : lotTint && B === lotPark ? lotTint : [1, 1, 1];
           B.pos.push(x, y, 0.03); B.nrm.push(0, 0, 1); B.uv.push(uv[0] + (kk % 97) * 0.13, uv[1] + (kk % 89) * 0.17); B.col.push(fc[0], fc[1], fc[2]);
         }
       }
       if (farmKind) this.dressFarm(ring, farmKind, kk, v.b || "", lotGravel);
       if (edge) this.dressEdge(ring, edge, kk, v.b || "", scruff);
-      if (downtown) {
-        // rows of parked cars squared to the longest side
-        let li = 0, ll = -1;
-        for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
-        const a = ring[li], b = ring[(li + 1) % ring.length];
-        const ux = (b[0] - a[0]) / ll, uy = (b[1] - a[1]) / ll, nx = -uy, ny = ux;
-        const inP = (x: number, y: number) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-15) + xi) ins = !ins; } return ins; };
-        for (let row = 3.5; row < 60; row += 6.2) for (let t = 2; t < ll - 2; t += 2.6) {
-          const x = a[0] + ux * t + nx * row, y = a[1] + uy * t + ny * row;
-          if (!inP(x, y) || !inP(x + nx * 2.4, y + ny * 2.4) || !inP(x - nx * 2.4, y - ny * 2.4) || lrnd() < 0.3) continue;
-          if (!this.clearOfBuildings(x, y, 2.6)) continue;
-          this.putInst(lrnd() < 0.62 ? "lotcar" : "lotsuv", x, y, 0.04, 1, Math.atan2(uy, ux) + Math.PI / 2, "", CARC[(lrnd() * CARC.length) | 0]);
-        }
-      }
+      // THE CAR PARK, LAID OUT: bays and aisles, painted, filled as the
+      // demand round it fills them (designLot). An old lot keeps its faded
+      // lines and a car or two; a gravel lot is parked by eye.
+      if (downtown) this.designLot(ring, kk, v.ds ?? 50, gravelLot ? "gravel" : surf > 0.82 ? "concrete" : "asphalt", lotPaint);
+      else if (edge === "old") this.designLot(ring, kk, v.ds ?? 50, "old", lotPaint);
     }
     if (lotPark.count) {
-      const m = new THREE.Mesh(lotPark.geometry(), new THREE.MeshStandardMaterial({ map: this.parkingTex(), roughness: 0.9, envMapIntensity: 0.2 }));
+      const m = new THREE.Mesh(lotPark.geometry(), new THREE.MeshStandardMaterial({ map: this.parkingTex(), roughness: 0.9, envMapIntensity: 0.2, vertexColors: true }));
+      m.receiveShadow = true; this.scene.add(m);
+    }
+    if (lotPaint.count) {
+      // road paint lies on the asphalt: pulled toward the eye so it never fights the surface under it
+      const m = new THREE.Mesh(lotPaint.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, envMapIntensity: 0.2, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.receiveShadow = true; this.scene.add(m);
     }
     if (lotOld.count) {
@@ -5918,7 +6045,7 @@ export class RealCityLayer {
       }
       // A PERSON: legs, coat, arms, head with hair — coat in the instance
       // colour, trousers and hair darker. 1.75 m.
-      case "person": return { g: person(), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true }), colored: true };
+      case "person": return { g: person(), mat: personMat(false), colored: true };
       case "fountain": return { g: merge([cyl(5.2, 0.55, 0, 24), cyl(1.1, 1.6, 0.55, 12), cyl(2.4, 0.3, 2.1, 16), cyl(0.5, 1.1, 2.4, 10)]), mat: new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.7 }) };
       case "basin": return { g: merge([cyl(4.6, 0.08, 0.5, 24), cyl(2.1, 0.06, 2.38, 16)]), mat: new THREE.MeshStandardMaterial({ color: 0x3b6f82, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.3 }) };
       case "column": return { g: merge([box(7, 7, 1.2), box(4.4, 4.4, 2.4, 0, 0, 1.2), cyl(0.95, 14, 3.6, 16), box(2.4, 2.4, 0.8, 0, 0, 17.6), cyl(0.5, 2.2, 18.4, 10)]), mat: new THREE.MeshStandardMaterial({ color: 0xbdb5a5, roughness: 0.65 }) };
@@ -6397,7 +6524,9 @@ export class RealCityLayer {
     let s = 17; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     g.fillStyle = "#45474b"; g.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 1500; i++) { const v = 55 + rnd() * 35 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},0.5)`; g.fillRect(rnd() * 128, rnd() * 128, 2, 2); }
-    g.fillStyle = "rgba(230,228,220,0.75)"; g.fillRect(0, 0, 3, 64);
+    // oil drips down the middle of the bays and tyre-darkened patches (the bays themselves are painted by designLot)
+    for (let i = 0; i < 30; i++) { const x = rnd() * 128, y = rnd() * 128, r = 3 + rnd() * 7; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(20,20,22,0.28)"); gr.addColorStop(1, "rgba(20,20,22,0)"); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(${40 + rnd() * 30 | 0},${40 + rnd() * 30 | 0},${44 + rnd() * 30 | 0},0.35)`; g.fillRect(rnd() * 128, rnd() * 128, 14 + rnd() * 30, 10 + rnd() * 24); }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     return t;
   }
@@ -6631,9 +6760,7 @@ export class RealCityLayer {
     g.fillStyle = "#6e6c68"; g.fillRect(0, 0, N, N);
     for (let i = 0; i < 18; i++) { const v = 90 + rnd() * 40 | 0; g.fillStyle = `rgba(${v},${v - 2},${v - 6},0.5)`; g.fillRect(rnd() * N, rnd() * N, 20 + rnd() * 60, 15 + rnd() * 40); }
     for (let i = 0; i < 4000; i++) { const v = 70 + rnd() * 80 | 0; g.fillStyle = `rgba(${v},${v},${v - 4},0.35)`; g.fillRect(rnd() * N, rnd() * N, 1.5, 1.5); }
-    // ghost bay lines, broken
-    g.strokeStyle = "rgba(205,200,180,0.28)"; g.lineWidth = 2;
-    for (let x = 12; x < N; x += 26) { g.beginPath(); g.moveTo(x, 8 + rnd() * 10); g.lineTo(x, 110 - rnd() * 30); g.stroke(); g.beginPath(); g.moveTo(x, 140 + rnd() * 20); g.lineTo(x, 248 - rnd() * 20); g.stroke(); }
+    // (the ghost bay lines are painted on the lot itself, squared to it: designLot)
     // cracks, and weeds along them
     for (let i = 0; i < 22; i++) {
       let x = rnd() * N, y = rnd() * N; g.strokeStyle = "rgba(35,33,30,0.7)"; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y);
@@ -6978,9 +7105,15 @@ export class RealCityLayer {
           if (rnd() >= 0.62 * Math.min(1, 0.15 + 1.1 * this.demandAt(x, y))) continue;
           const [lx, ly] = at(t, -5.2);
           if (!this.footprintOn(x, y, rot, 2.2, 5.2, ["road"]) || this.groundAt(lx, ly) !== "road" || this.waterAt(x, y)) continue;
+          // facing the way the traffic beside it runs, and clear of every
+          // running lane: a car that is not is stalled in the road, not parked
+          const hd = this.kerbNet ? this.kerbNet.kerbPark(x, y) : rot + Math.PI;
+          if (hd === null) continue;
           const vk = rnd(), dt = this.demandAt(x, y);
           const kind = vk < 0.5 ? "car" : vk < 0.78 ? "suv" : vk < 0.87 ? "van" : vk < 0.93 ? "pickup" : dt > 0.55 ? "taxi" : "car";
-          this.putInst(kind, x, y, 0.05, 1, rot + (rnd() < 0.5 ? 0 : Math.PI), "", kind === "taxi" ? TAXI : CAR[(rnd() * CAR.length) | 0]);
+          // nobody parks dead square: a few centimetres off the kerb and a degree or two askew
+          const [jx, jy] = at(t + (rnd() - 0.5) * 0.8, -1.2 - rnd() * 0.25);
+          this.putInst(kind, jx, jy, 0.05, 1, hd + (rnd() - 0.5) * 0.05, "", kind === "taxi" ? TAXI : CAR[(rnd() * CAR.length) | 0]);
           // a meter to pay at, where parking is worth charging for
           if (dt > 0.5) { const [px, py] = at(t + 2.2, 0.35); if (this.groundAt(px, py) === "walk") this.putInst("meter", px, py, 0.15, 1, rot); }
         }
@@ -7699,11 +7832,15 @@ export class RealCityLayer {
     // a street tree is a deeper, cleaner green than the grey-olive it was
     const leafCol = () => [0.24 + rnd() * 0.08, 0.42 + rnd() * 0.1, 0.13 + rnd() * 0.05];
     const COAT = CROWD_COAT;
-    await this.dressFootways(rnd, leafCol, CAR, COAT);
     // THE MOVING TRAFFIC drives the measured street network (traffic.ts):
-    // about one car every 30 m of lane, a bus now and then on the long runs
-    if (this.netRaw) {
-      const tr = new Traffic(this.netRaw, (x, y) => this.groundAt(x, y) === "road" && !this.waterAt(x, y), rnd);
+    // about one car every 30 m of lane, a bus now and then on the long runs.
+    // The network is measured first, so the cars parked at the kerb can face
+    // the way the street runs and keep out of its running lanes.
+    const tr0 = this.netRaw ? new Traffic(this.netRaw, (x, y) => this.groundAt(x, y) === "road" && !this.waterAt(x, y), rnd) : null;
+    this.kerbNet = tr0;
+    await this.dressFootways(rnd, leafCol, CAR, COAT);
+    if (tr0) {
+      const tr = tr0;
       tr.populate(40, rnd, (c) => {
         const vk = rnd(), long = tr.segs[c.seg].L > 160;
         const kind = long && vk < 0.04 ? "bus" : vk < 0.45 ? "car" : vk < 0.7 ? "suv" : vk < 0.76 ? "van" : vk < 0.8 ? "pickup" : vk < 0.85 ? "truck" : vk < 0.95 ? "taxi" : "bike";
@@ -7898,7 +8035,13 @@ export class RealCityLayer {
     this.flushInst();
     const fleet = (kind: string, list: Lively[], z: number, car = false) => {
       if (!list.length) return;
-      const { g, mat } = this.geomFor(kind);
+      const { g, mat: mat0 } = this.geomFor(kind);
+      // the people on the move walk (personMat), and each is dressed by their own number (aLook)
+      const mat = kind === "person" ? personMat(true) : mat0;
+      if (kind === "person") {
+        g.setAttribute("aLook", new THREE.InstancedBufferAttribute(new Float32Array(list.map((m) => 0.001 + 0.998 * lookOf(m))), 1));
+        g.setAttribute("aGait", new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
+      }
       const mesh = new THREE.InstancedMesh(g, mat, list.length);
       list.forEach((m, i) => mesh.setColorAt(i, new THREE.Color(m.col[0], m.col[1], m.col[2])));
       mesh.receiveShadow = true; mesh.frustumCulled = false;
@@ -7908,29 +8051,6 @@ export class RealCityLayer {
     for (const kind of ["car", "suv", "van", "pickup", "truck", "taxi", "bus", "bike"]) fleet(kind, this.carList.filter((m) => (m.kind ?? "car") === kind), 0.05, true);
     fleet("person", this.walkers, 0.15);
     fleet("dog", this.dogs, 0.08);
-    // A WALKING GAIT for the people on the footways: legs swing from the hip
-    // and arms from the shoulder, opposite, two steps a second, each person
-    // on their own phase (from where the instance stands). Done in the
-    // vertex shader, so it costs nothing per frame but one uniform.
-    const wf = this.fleets.find((f) => f.list === this.walkers);
-    if (wf) {
-      const mat = wf.mesh.material as THREE.MeshStandardMaterial;
-      mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uGait = this.gait;
-        sh.vertexShader = sh.vertexShader
-          .replace("#include <common>", "#include <common>\nuniform float uGait;")
-          .replace("#include <begin_vertex>", `#include <begin_vertex>
-#ifdef USE_INSTANCING
-{
-  float ph = uGait * 6.2 + fract(sin(dot(instanceMatrix[3].xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
-  float sw = sin(ph), side = sign(position.y);
-  if (abs(position.y) < 0.2 && position.z < 0.9) transformed.x += (0.9 - position.z) * sw * side * 0.42;
-  else if (abs(position.y) > 0.2 && position.z > 0.8 && position.z < 1.5) transformed.x -= (1.46 - position.z) * sw * side * 0.45;
-}
-#endif`);
-      };
-      mat.customProgramCacheKey = () => "bw-gait";
-    }
     if (this.traffic) fleet("person", this.traffic.crossers as unknown as Lively[], 0.05, true);
     fleet("ferry", this.boats, 0.05);
     this.applyCrowd();
@@ -7942,6 +8062,7 @@ export class RealCityLayer {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const big = new THREE.Vector3(PERSON_S, PERSON_S, PERSON_S);
     this.gait.value = t % 3600;
+    PERSON_GAIT.value = this.gait.value;
     // the cars drive on simulated time: a frame's step, capped so a tab left
     // in the background does not throw them a minute down the road
     if (this.traffic) {
@@ -7954,9 +8075,16 @@ export class RealCityLayer {
         const peds = f.list === (this.traffic?.crossers as unknown);
         const brk = f.mesh.geometry.getAttribute("aBrake") as THREE.InstancedBufferAttribute | undefined;
         const sc = peds ? big : one;
+        const gaitA = f.mesh.geometry.getAttribute("aGait") as THREE.InstancedBufferAttribute | undefined;
         f.list.forEach((m, i) => {
           if (i >= f.mesh.count) return;
           const c = m as LiveCar;
+          if (gaitA) {
+            // the stride from the ground covered on this crossing; standing still on the kerb, none
+            const cr = m as unknown as Crosser;
+            gaitA.array[i * 2] = ((cr.to === 1 ? cr.s : 1 - cr.s) * cr.len / STRIDE) * Math.PI * 2;
+            gaitA.array[i * 2 + 1] = cr.walking ? 1 : 0;
+          }
           // a pedestrian waits up on the kerb and crosses down on the road
           p.set(c.x, c.y, peds && !(m as unknown as Crosser).walking ? 0.15 : f.z);
           q.setFromEuler(e.set(0, 0, c.h));
@@ -7964,10 +8092,14 @@ export class RealCityLayer {
           if (brk) brk.array[i] = c.brake ?? 0;
         });
         if (brk) brk.needsUpdate = true;
+        if (gaitA) gaitA.needsUpdate = true;
         f.mesh.instanceMatrix.needsUpdate = true;
         continue;
       }
+      const gait = f.mesh.geometry.getAttribute("aGait") as THREE.InstancedBufferAttribute | undefined;
+      // the stride is the ground covered (spd may run backward round the ring: the walker turns, the stride does not)
       (f.list as Mover[]).forEach((m, i) => {
+        if (gait) { gait.array[i * 2] = (Math.abs(m.ph + t * m.spd) / STRIDE) * Math.PI * 2; gait.array[i * 2 + 1] = 1; }
         if (i >= f.mesh.count) return;
         if (m.path) {
           // round the block: find the leg by the distance walked
@@ -7979,9 +8111,8 @@ export class RealCityLayer {
           const j = (lo + 1) % (cum.length - 1);
           const seg = cum[lo + 1] - cum[lo] || 1, u = (d - cum[lo]) / seg;
           const dx = pts[j * 2] - pts[lo * 2], dy = pts[j * 2 + 1] - pts[lo * 2 + 1];
-          // a step's bob, a couple of centimetres, two steps a second
-          const bob = 0.025 * Math.abs(Math.sin(t * 6.2 + m.ph));
-          p.set(pts[lo * 2] + dx * u, pts[lo * 2 + 1] + dy * u, f.z + bob);
+          // (the step's rise and fall is in the walk cycle itself: personMat)
+          p.set(pts[lo * 2] + dx * u, pts[lo * 2 + 1] + dy * u, f.z);
           q.setFromEuler(e.set(0, 0, Math.atan2(dy, dx) + (m.spd < 0 ? Math.PI : 0)));
           f.mesh.setMatrixAt(i, m4.compose(p, q, big));
           return;
@@ -7992,6 +8123,7 @@ export class RealCityLayer {
         // the park's strollers are drawn at the street's person scale
         f.mesh.setMatrixAt(i, m4.compose(p, q, f.list === this.walkers ? big : one));
       });
+      if (gait) gait.needsUpdate = true;
       f.mesh.instanceMatrix.needsUpdate = true;
     }
     // a crane driver works a load: sweep, hesitate, reverse
@@ -8014,6 +8146,8 @@ export class RealCityLayer {
   /** seconds, for the walkers' gait (see buildStreetLife) */
   private gait = { value: 0 };
   private traffic: Traffic | null = null;
+  /** the measured street network, for laying the parked cars (buildStreetLife) */
+  private kerbNet: Traffic | null = null;
   private carList: LiveCar[] = [];
   private lastStep = 0;
   private paused = false;
@@ -9294,6 +9428,8 @@ export class RealCityLayer {
       f.list.sort((p, q) => Number(q.on) - Number(p.on));
       f.list.forEach((m, i) => f.mesh.setColorAt(i, new THREE.Color(m.col[0], m.col[1], m.col[2])));
       if (f.mesh.instanceColor) f.mesh.instanceColor.needsUpdate = true;
+      const look = f.mesh.geometry.getAttribute("aLook") as THREE.InstancedBufferAttribute | undefined;
+      if (look) { f.list.forEach((m, i) => { look.array[i] = 0.001 + 0.998 * lookOf(m); }); look.needsUpdate = true; }
       f.mesh.count = f.list.filter(on).length;
     }
     this.stepTraffic(performance.now() / 1000);

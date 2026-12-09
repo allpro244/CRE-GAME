@@ -115,6 +115,7 @@
     "build-studio": "node test/build-studio.mjs",
     "study-evidence": "node test/study-evidence.mjs",
     "said-did": "node test/said-did.mjs",
+    "contract-price": "node test/contract-price.mjs",
     "opening-screen": "node test/opening-screen.mjs",
     "deed-goes": "node test/deed-goes.mjs",
     "suite-occ": "node test/suite-occ.mjs",

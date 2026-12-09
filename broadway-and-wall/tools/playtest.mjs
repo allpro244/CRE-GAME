@@ -898,7 +898,8 @@ await flow("studio", async () => {
       drawn: money(row("Loan drawn")?.querySelector("b")?.textContent), title: __pt.norm(document.querySelector(".pf-bench-h")?.textContent ?? ""),
       drawer: [...document.querySelectorAll(".pf-job button, .pf-next-bench .btn")].some((x) => /job in full/i.test(x.textContent)),
       setbacks: __pt.norm(row("Setbacks")?.querySelector("b")?.textContent ?? ""), logged: b.querySelectorAll(".pf-job-log li").length };`);
-  const rec = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { cost: d.costTotal, owed: d.loanBalance, commitment: d.commitment, start: d.startM, deliver: d.deliverM, events: d.events, log: d.setbackLog ? d.setbackLog.length : null, said: d.said ?? null } : null; })()`);
+  const rec = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { cost: d.costTotal, owed: d.loanBalance, commitment: d.commitment, start: d.startM, deliver: d.deliverM, events: d.events, log: d.setbackLog ? d.setbackLog.length : null, said: d.said ?? null,
+    gc: d.gc ?? null, gcBid: d.gcBid ?? null, kinds: (d.setbackLog ?? []).map((x) => x.kind), over: (d.setbackLog ?? []).reduce((a, x) => a + (x.overrun ?? 0), 0) } : null; })()`);
   if (check(!!bench && !!rec, "a running job has its own bench", bench ? "" : "no .pf-job")) {
     check(bench.heads.filter((h) => h !== "What you said").join() === "Money,Time,People,Space", "the job bench states the money, the time, the people and the space", bench.heads.join());
     check(bench.title === "The job" && !bench.drawer, "the bench is the job, with no drawer behind it", bench.title);
@@ -909,6 +910,10 @@ await flow("studio", async () => {
     check(rec.log === rec.events, "the job's record dates every setback", `${rec.log} dated, ${rec.events} counted`);
     check(bench.logged === rec.events && (rec.events > 0 ? bench.setbacks === `${rec.events} so far` : bench.setbacks === "none so far"),
       "the bench lists each setback the record holds", `${bench.logged} listed, "${bench.setbacks}", ${rec.events} on the record`);
+    // THE PLAN'S PRICE IS THE CONTRACT'S (contractors.ts tenderQuote, signContract): the job has its builder from
+    // day one, the contract itself is no setback, and the budget is the plan's plus only the dated overruns
+    check(rec.gc !== null && rec.gcBid !== null && !rec.kinds.includes("bid"), "the contract was signed at the groundbreak, at the plan's bid", `builder ${rec.gc}, bid ${rec.gcBid}, setbacks ${rec.kinds.join() || "none"}`);
+    if (rec.said) check(Math.abs(rec.cost - (rec.said.cost + rec.over)) <= 1, "the job's budget is the plan's, plus only its dated overruns", `${rec.cost} against ${rec.said.cost} + ${rec.over}`);
   }
   // WHAT YOU SAID IS KEPT WITH THE JOB (Phase 5.1): the budget and the programme of the groundbreak, and the study if one was written
   if (check(!!rec?.said && rec.said.startM === rec.start && rec.said.cost > 0 && rec.said.months > 0, "the job keeps the budget and the programme it broke ground on", JSON.stringify(rec?.said ?? null).slice(0, 120))) {

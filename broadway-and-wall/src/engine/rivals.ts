@@ -71,6 +71,7 @@ import { developmentProForma, marketConstructionQuote, underwritingEcon, constru
 import { shortSaleFloor, dealView, type DealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { hasFreeSlot, teamFor, devRoom, sizeDevTeam, notePencil, devTeamCostMonthly } from "./devTeam";
 import { why } from "./why";
+import { signContract } from "./contractors";
 import { beliefOf, PREMARKET_M } from "./beliefs";
 import { hash01 } from "./hash";
 import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } from "./tax";
@@ -5248,6 +5249,8 @@ export function breakGround(
     lender: plan.lender,
     ...(plan.product ? { product: plan.product.key, ...(plan.product.draw !== undefined ? { draw: plan.product.draw } : {}) } : {}),
   });
+  // the firm's contract is signed today too, at the bid its plan was priced on (one rule, contractors.ts)
+  signContract(s, s.cityJobs[s.cityJobs.length - 1], plan.bid, "firm");
   noteRecordPlan(s, parcels, bbl, lead, sf, floors, r.name);
   // Into the one delivery queue the day the hole is dug, exactly like the city.
   const rivalProgramme = programmeSf(rentableFromSpec(sf, floors), prog);

@@ -884,7 +884,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
     <div className="bd-proforma">
       <div className="pf-head">Costs, as quoted</div>
       <table className="pf-table"><tbody>
-        {row("Construction", p.hardCost)}
+        {row("Construction", p.hardCost, p.bid ? { sub: `${p.bid.name}'s bid` } : {})}
         {row("Design, fees and permits", p.softCost)}
         {p.demo > 0 && row("Demolition", p.demo)}
         {row("Contingency", p.contingency)}
@@ -1168,7 +1168,12 @@ function QualityLever({ st }: { st: Studio }) {
   );
 }
 
-function LoanLever({ st }: { st: Studio }) {
+/** How a bid reads against direct cost: "14.2% over direct cost". */
+const bidWord = (m: number) => `${(Math.abs(m) * 100).toFixed(1)}% ${m < 0 ? "under" : "over"} direct cost`;
+
+function LoanLever({ st, index }: { st: Studio;
+  /** the town's average winning bid (the cost index's markup), for the builder's bid to be read against */
+  index?: number }) {
   const { d } = st;
   const plan = d.plan;
   return (
@@ -1177,6 +1182,16 @@ function LoanLever({ st }: { st: Studio }) {
         <Choice on={d.contract === "gmp"} now={false} label="Fixed price (GMP)" blurb="The builder carries overruns" onPick={() => st.set({ contract: "gmp" })} />
         <Choice on={d.contract === "costplus"} now={false} label="Cost-plus" blurb="Cheaper; overruns are yours" onPick={() => st.set({ contract: "costplus" })} />
       </div>
+      {/* THE BUILDER AND ITS BID (contractors.ts tenderQuote): the job is priced on the lowest bid it draws today, and signs at it */}
+      {plan?.bid && (
+        <div className="pf-builder">
+          <div className="pf-ask-top"><span>Builder</span><b>{plan.bid.name}</b></div>
+          <div className="pf-fx-note">
+            The lowest bid on this job today: {bidWord(plan.bid.markup)}{index !== undefined && Number.isFinite(index) ? `. The town's jobs are going at ${bidWord(index)} on average` : ""}.
+            {" "}A builder bids higher the more of its crews a job ties up, so size moves this. The contract is signed at this bid when ground breaks.
+          </div>
+        </div>
+      )}
       {d.quotes.length > 0 && <LenderLadder st={st} />}
       {plan && plan.ltcMax > 0 && (
         <>
@@ -1365,7 +1380,7 @@ function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTabl
         <JobRow k="Ground broke" v={monthLabel(j.startM)} />
         <JobRow k="Delivers" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
           sub={j.slipM > 0 ? `first promised ${monthLabel(j.promisedM)}: ${months(j.slipM)} late` : "on the programme set at the groundbreak"} />
-        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="A contract let above the estimate, change orders, delays and contractors that failed." />
+        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="Change orders, delays, and a contractor that failed and had to be replaced." />
         {j.setbackList && j.setbackList.length > 0 && (
           <ul className="pf-job-log">
             {j.setbackList.map((x, i) => (
@@ -1445,7 +1460,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
         {L("use", "Use", st.fresh ? "pick one" : d.product ? d.product.short : devUseLabel(d.use), st.fresh ? <FirstUse st={st} /> : <UseLever st={st} />)}
         {L("tier", "Quality", tier.label, <QualityLever st={st} />)}
         {L("study", "Market study", !plan ? "—" : missing.length ? `${missing.length} to fill in` : "yours, complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
-        {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <><Cheque d={d} /><LoanLever st={st} /></>)}
+        {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
         {L("look", "Look", FACADE_STYLES.find((x) => x.key === d.design.facade?.split("#")[0])?.name ?? "fits the street", <LookLever st={st} bbl={f.bbl} month={game.month} />)}
         {plan && L("proforma", "Pro forma", (() => { const y = yourProForma(plan, d.draft.study); return y ? `${usd(y.noi)} a year, your figures` : "costs; income to fill in"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}

@@ -1,0 +1,142 @@
+// THE PLAN'S PRICE IS THE CONTRACT'S PRICE.
+//
+//   pnpm engine && node test/contract-price.mjs        (pnpm contract-price)
+//
+// A plan used to be priced at the town's cost index (the average winning
+// bid), and the contract was let a month after ground broke at the job's own
+// bid; the difference arrived as a change order. On a 16-floor office that
+// was $6.24M over a $23.5M plan, $5.19M of it onto the player's equity.
+//
+// Now the plan runs the tender for its own job (contractors.ts tenderQuote)
+// and the job signs at that bid the day it breaks ground (signContract).
+// This checks, on real jobs:
+//   - every plan carries the tender it was priced on, and it is today's;
+//   - a larger job on the same lot is never bid lower (a contractor's markup
+//     rises with how far the job overbooks its crews), and the plan's hard
+//     cost carries that;
+//   - the job that breaks ground holds the plan's contractor at the plan's
+//     markup, on the plan's budget;
+//   - the month's tender then passes it by: no award, no "bid" setback, and
+//     the budget the day after is the budget of the plan;
+//   - the index still counts the bid (the signed list is struck into it);
+//   - the firms' jobs are signed the same way (one rulebook).
+import { permittedUse } from "./permitted-use.mjs";
+import { assertFreshBundle } from "./fresh.mjs";
+assertFreshBundle();
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const HERE = dirname(fileURLToPath(import.meta.url));
+const E = await import(join(HERE, ".engine.mjs"));
+const { loadCity } = await import(join(HERE, "city.mjs"));
+const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+
+let bad = 0;
+const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
+const M = (n) => `$${(n / 1e6).toFixed(2)}M`;
+const P = (x) => `${(x * 100).toFixed(1)}%`;
+
+console.log("\nCONTRACT PRICE — the plan is priced on the bid the job will sign\n");
+
+const CASH = 40_000_000;
+let g = E.firstListings(E.newGame(12007, parcels, CASH), parcels, bbls);
+const lotsNow = (s) => s.listings.map((l) => ({ l, rec: E.resolveRec(parcels, s, l.bbl) }))
+  .filter((x) => x.rec?.class === "land" && !(x.rec.bldgArea > 0) && x.rec.lotArea > 4000)
+  .sort((a, b) => b.rec.lotArea - a.rec.lotArea);
+for (let m = 0; m < 6 || (m < 48 && lotsNow(g).length === 0); m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+check(!!g.econ.gcs?.funded, "the town's contractors have their books");
+
+// ---- every plan carries today's tender, and size raises the bid
+let plans = 0, withBid = 0, same = 0, mono = 0, monoOf = 0, costUp = 0, costOf = 0;
+let start = null;
+for (const x of lotsNow(g)) {
+  if (x.l.ask > CASH * 0.3) continue;
+  const pr = E.executePurchase(g, parcels, x.l.bbl, x.l.ask, "cash", false, 1);
+  if (pr.err || !pr.s.holdings[x.l.bbl]) continue;
+  const s = pr.s, rec = E.resolveRec(parcels, s, x.l.bbl);
+  const use = permittedUse(E, rec, s.econ, ["office", "multifamily", "retail"]);
+  if (!use) continue;
+  const top = E.maxFloorsFor(rec, 0.6, use);
+  let prev = null;
+  for (let fl = 1; fl <= top; fl++) {
+    const p = E.planDevelopment(s, parcels, x.l.bbl, use, fl, 0.6, "gmp");
+    if (!p) continue;
+    plans++;
+    if (p.bid) withBid++;
+    const q = E.tenderQuote(s, x.l.bbl, p.sf);
+    if (q && p.bid && q.gc === p.bid.gc && q.markup === p.bid.markup) same++;
+    if (prev && p.sf > prev.sf && p.bid && prev.bid) {
+      monoOf++; if (p.bid.markup >= prev.bid.markup - 1e-12) mono++;
+      // hard cost per foot, with the height premium taken out by comparing against the bid alone
+      costOf++; if (p.hardCost / p.sf >= prev.hardCost / prev.sf * (1 + p.bid.markup) / (1 + prev.bid.markup) * 0.98) costUp++;
+    }
+    prev = p;
+    // the largest job the purse carries on this lot is the one to break ground on
+    if (!E.startDevelopment(s, parcels, x.l.bbl, use, fl, 0.6, "gmp").err) start = { bbl: x.l.bbl, use, fl, s, plan: p };
+  }
+  if (start && plans >= 20) break;
+}
+check(plans >= 20, `${plans} plans priced on real lots`);
+check(withBid === plans, `every plan carries the tender it was priced on (${withBid} of ${plans})`);
+check(same === plans, `and it is today's tender for that job, to the last digit (${same} of ${plans})`);
+check(monoOf > 10 && mono === monoOf, `a larger job on the same lot is never bid lower (${mono} of ${monoOf})`);
+check(costOf > 10 && costUp === costOf, `and the plan's hard cost a foot carries its bid (${costUp} of ${costOf})`);
+
+// ---- the bid is a price, not a label: the hard cost moves with it one for one
+if (start) {
+  const { s, bbl, use, fl, plan } = start;
+  const e2 = structuredClone(s);
+  // every contractor twice as booked: each bid rises by the same law
+  for (const j of e2.cityJobs ?? []) j.sf *= 2;
+  const p2 = E.planDevelopment(e2, parcels, bbl, use, fl, 0.6, "gmp");
+  const want = plan.hardCost * (1 + (p2?.bid?.markup ?? NaN)) / (1 + plan.bid.markup);
+  check(!!p2?.bid && Math.abs(p2.hardCost - want) <= 2, `a busier town reprices the same drawings by the change in the bid alone (${P(plan.bid.markup)} to ${P(p2?.bid?.markup ?? NaN)}: ${M(plan.hardCost)} to ${M(p2?.hardCost ?? NaN)})`);
+}
+
+// ---- the job signs at the plan's bid and the month's tender passes it by
+check(!!start, "a job the purse carries broke ground");
+if (start) {
+  const { s, bbl, use, fl, plan } = start;
+  const st = E.startDevelopment(s, parcels, bbl, use, fl, 0.6, "gmp");
+  const d = st.s.developments[bbl];
+  const name = st.s.econ.gcs.firms.find((f) => f.id === d.gc)?.name;
+  check(d.gc === plan.bid.gc && d.gcBid === plan.bid.markup, `the job holds the plan's contractor at the plan's markup (${name}, ${P(d.gcBid ?? NaN)} over direct cost)`);
+  check(d.costTotal === plan.costTotal && d.hardCost === plan.hardCost, `on the plan's budget (${M(d.costTotal)}, ${Math.round(plan.sf).toLocaleString()} sf, ${fl} floors)`);
+  check((st.s.econ.gcs.signed ?? []).some((b) => b.who === "player" && b.markup === plan.bid.markup), "the signed contract is waiting to be struck into the index");
+  check(st.s.news.some((n) => /^Contract signed/.test(n.text)), "the news says who is building it, at the price in the plan");
+  let w = st.s, award = false, bidSetback = false;
+  const budget0 = d.costTotal, cont0 = d.contingency, used0 = d.contingencyUsed;
+  w = E.advanceMonth(w, parcels, bbls, adjacency);
+  const d1 = w.developments[bbl];
+  award = w.news.some((n) => /^Contract awarded/.test(n.text));
+  bidSetback = (d1?.setbackLog ?? []).some((x) => x.kind === "bid");
+  check(!!d1 && d1.gc === plan.bid.gc && d1.gcBid === plan.bid.markup, "a month on, the same contractor at the same bid");
+  check(!award && !bidSetback, "the month's tender passed it by: no award, no setback for the contract");
+  const others = (d1?.setbackLog ?? []).reduce((a, x) => a + (x.overrun ?? 0), 0);
+  check(!!d1 && d1.costTotal === budget0 + others && d1.contingency === cont0 && d1.contingencyUsed - used0 === (d1.setbackLog ?? []).reduce((a, x) => a + ((x.cost ?? 0) - (x.overrun ?? 0)), 0),
+    `the budget is the plan's (${M(d1?.costTotal ?? NaN)}; anything else on it is a dated setback of its own)`);
+  check(w.econ.gcs.signed === undefined && (w.econ.gcs.last?.bids ?? []).some((b) => b.who === "player" && b.markup === plan.bid.markup), "the index counted the signed bid with the month's awards");
+}
+
+// ---- the firms: every job a firm starts is signed the day it starts
+{
+  let w = E.firstListings(E.newGame(73303, parcels, 5_000_000), parcels, bbls);
+  let firmJobs = 0, signed = 0, awards = 0;
+  const seen = new Set();
+  for (let m = 0; m < 60; m++) {
+    const before = new Set((w.cityJobs ?? []).map((j) => j.bbl + "|" + j.startM));
+    w = E.advanceMonth(w, parcels, bbls, adjacency);
+    for (const j of w.cityJobs ?? []) {
+      const k = j.bbl + "|" + j.startM;
+      if (!j.firmId || before.has(k) || seen.has(k) || m < 2) continue;
+      seen.add(k); firmJobs++;
+      if (j.gc !== undefined && j.gcBid !== undefined) signed++;
+    }
+    awards += (w.econ.gcs?.last?.bids ?? []).filter((b) => b.who === "firm").length;
+  }
+  check(firmJobs > 0, `firms broke ground on ${firmJobs} jobs in five years`);
+  check(signed === firmJobs, `each holds a contractor and a bid from its first day (${signed} of ${firmJobs})`);
+  check(awards >= firmJobs, `and each was counted in the index (${awards} firm bids struck)`);
+}
+
+console.log(bad ? `\n${bad} FAILED\n` : "\nPASS — the plan is priced on the bid the job signs\n");
+process.exit(bad ? 1 : 0);

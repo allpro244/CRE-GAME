@@ -4339,6 +4339,13 @@ function jobLoad(s: GameState): number {
   // (a job whose groundbreak is still ahead holds no crew yet: casualty.ts)
   // (...and one the out-of-town builder holds is built by crews it brought: contractors.ts OUT_OF_TOWN)
   for (const j of s.cityJobs ?? []) if (!j.orphaned && j.startM <= s.month && j.gc !== OUT_OF_TOWN) load += Math.max(0, j.sf ?? 0) / TYPICAL_SF;
+  // THE PLAYER'S JOBS TAKE CREWS TOO (2026-12-09). This read the firms' and
+  // the street's jobs alone, so a tower the player put up filled a
+  // contractor's order book (contractors.ts liveJobs counts it) and moved
+  // its bids, but the town's trades never saw it: utilisation, the workforce
+  // that grows toward the work, and the land market's count of builders all
+  // read a town that was not building it. One order book.
+  for (const d of Object.values(s.developments ?? {})) if (d.startM <= s.month && d.gc !== OUT_OF_TOWN) load += Math.max(0, d.sf ?? 0) / TYPICAL_SF;
   return load;
 }
 

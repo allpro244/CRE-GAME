@@ -121,13 +121,29 @@ const BOND_MULT = 25;
  * other firms), and it does not fail on this town's cycle. It is not in
  * `firms`; a job it holds carries OUT_OF_TOWN as its contractor.
  */
-const TRAVEL = 0.45 * 178 / (8 * 50.92);
+/** A day away, in days of a site worker's loaded pay: the $178 per diem over 8 h at $50.92 (above) [S]. */
+const PER_DIEM_DAY = 178 / (8 * 50.92);
+const TRAVEL = 0.45 * PER_DIEM_DAY;
+/**
+ * ...AND ITS SITE TEAM (2026-12-09). The crews are in proportion to the work;
+ * the people who run a site are not. A superintendent, a project manager and
+ * the site office are a job's general conditions, which run 5-15% of cost
+ * (RSMeans, as OVERHEAD above) [S]: on a typical job, the midpoint. Brought
+ * from out of town they live away at the same per diem (their pay taken as a
+ * site worker's, which understates nothing the per diem does not) [D]. That
+ * is a sum per job, not per foot, so as a markup it is this over the job's
+ * load in typical jobs: 4.4% on a typical job, 17% on a 6,500 sf one. The
+ * out-of-town builder was taking small jobs whenever the town was booked, at
+ * the price of a large one; a national builder does not mobilise a site team
+ * for a corner shop, and this is why.
+ */
+const SITE_TEAM_TRAVEL = 0.10 * PER_DIEM_DAY;
 /** The out-of-town builder's id on a job (`gc`), and its name. The town's own contractors are numbered from 1. */
 export const OUT_OF_TOWN = -1;
 export const OUT_OF_TOWN_NAME = "Continental Builders (out of town)";
 const OUTSIDER: Contractor = Object.freeze({ id: OUT_OF_TOWN, name: OUT_OF_TOWN_NAME, share: 0, cash: 0, foundedM: 0, won: 0 });
-/** The out-of-town builder's bid on a tender: overhead and profit, the travel, and its own estimate's error. */
-function outsideBid(key: string): number { return OHP + TRAVEL + estimateError(key); }
+/** The out-of-town builder's bid on a job of `load` typical jobs: overhead and profit, its crews' travel, its site team's travel spread over the job, and its own estimate's error. */
+function outsideBid(key: string, load: number): number { return OHP + TRAVEL + SITE_TEAM_TRAVEL / Math.max(1e-6, load) + estimateError(key); }
 /** Who holds a job, by the id on it: one of the town's contractors, or the out-of-town builder. Null for a contractor since gone (the job is out to tender). */
 export function contractorName(e: Econ, gc: number | undefined): string | null {
   if (gc === undefined) return null;
@@ -272,7 +288,7 @@ function lowestBid(s: GameState, B: ContractorBook, live: Contractor[], booked: 
     if (m < bm) { bm = m; best = f; }
   }
   // ...and the out-of-town builder, whose price is not this town's order book
-  const out = outsideBid(bidKey(s, bbl, "out"));
+  const out = outsideBid(bidKey(s, bbl, "out"), load);
   if (out < bm) { bm = out; best = OUTSIDER; }
   return best ? { f: best, m: bm } : null;
 }
@@ -392,11 +408,20 @@ export function tickContractors(s: GameState): number {
   // ---- the reference tender: one standard job, quoted, not built
   let ref = Infinity;
   for (const f of live) ref = Math.min(ref, markup(f, booked.get(f.id) ?? 0, 1, cap, `${s.seed}|ref|${s.month}|${f.id}`));
-  ref = Math.min(ref, outsideBid(`${s.seed}|ref|${s.month}|out`));
+  ref = Math.min(ref, outsideBid(`${s.seed}|ref|${s.month}|out`, 1));
   if (!Number.isFinite(ref)) ref = OHP;
   const wSum = bids.reduce((a, b) => a + b.w, 0) + 1;
   const monthMarkup = (bids.reduce((a, b) => a + b.w * b.markup, 0) + ref) / wSum;
-  B.idx = Number.isFinite(B.idx) ? B.idx + INDEX_RHO * (monthMarkup - B.idx) : monthMarkup;
+  // THE INDEX OPENS AT THE DAY'S PRICE (2026-12-09). The first month tenders
+  // every frame standing at the opening at once, each into books emptier than
+  // the last (the order it was let in years ago), so their average was the
+  // bid of a town with nothing on: about ten points under what a job is quoted
+  // once they are all booked (seed 12007: -4% against +6% for a typical job).
+  // The index opened there and took the best part of a year to climb out of
+  // it, and with the cost index struck to hold the day's cost, that climb was
+  // a 10% rise in every building cost in the first year, from nothing. It
+  // opens now at the reference tender quoted against the books as they stand.
+  B.idx = Number.isFinite(B.idx) ? B.idx + INDEX_RHO * (monthMarkup - B.idx) : ref;
   B.last = { m: s.month, bids: bids.map(({ w, ...b }) => { void w; return b; }) };
 
   // ---- the contractors' books: capital struck the first month the workforce is known

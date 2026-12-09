@@ -126,6 +126,7 @@ import type { ConstructionQuote, LtcSizedBy } from "./proforma";
 import { money } from "./money";
 import { beliefOf, whyBelief } from "./beliefs";
 import { why } from "./why";
+import { tenderQuote, signContract } from "./contractors";
 import { consentFor, purseOf } from "./vehicles";
 import { formSyndication, maxOutside, settleSyndications, syndicateBar, chargeDevFee } from "./syndicate";
 import { heldByRaises, PITCH_MULT, drawRivalRaise, poolLeft } from "./investors";
@@ -672,6 +673,14 @@ export interface DevPlan {
   far: number;
   farMax: number;
   hardCost: number;
+  /**
+   * THE TENDER THE HARD COST IS STRUCK ON (contractors.ts tenderQuote): the
+   * contractor that would win this job today and its markup over direct
+   * cost. The job that breaks ground on this plan signs with that contractor
+   * at that markup (signContract), so the budget and the contract are one
+   * number. Absent only before the town's contractors have a book.
+   */
+  bid?: { gc: number; name: string; markup: number };
   softCost: number;
   contingency: number;
   demo: number;
@@ -1127,7 +1136,13 @@ export function planDevelopment(
   const productIn = prodT
     ? { key: prodT.key, ...(prodT.tradeRadiusM && prodT.anchors.length ? { draw: rec.tradeDraw?.[prodT.tradeRadiusM] ?? tradeAreaDemand(s, parcels, bbl, prodT.tradeRadiusM) } : {}) }
     : undefined;
-  const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use), product: productIn };
+  // ...AND ITS OWN TENDER (2026-12-09). The site's draw above is the ground
+  // and the builder; what a contractor charges to take the job on is a bid,
+  // and it depends on the job's size against that contractor's crews. Priced
+  // at the index, the plan and the contract were two numbers (see
+  // contractors.ts tenderQuote for the measurement). One rule for whoever is
+  // planning: the player's desk, a firm, the street.
+  const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use), product: productIn, bidOf: (gsf: number) => tenderQuote(s, bbl, gsf) };
   const pf = developmentProForma(rec, s.econ, {
     use, floors, coverage, contract, spec, custom: customC, ltcWanted, leadM: custom?.leadM,
     quote: (mix, preReserve) => {
@@ -1204,7 +1219,7 @@ export function planDevelopment(
   const plan: DevPlan = {
     use, mix, floors: pf.floors, coverage: pf.coverage, contract, sf: pf.gsf,
     far: +(pf.gsf / rec.lotArea).toFixed(1), farMax,
-    hardCost, softCost, contingency, demo, leaseUp, leaseUpForgone, useLines: pf.useLines, marketShare: pf.marketShare, leaseUpCovered: pf.leaseUpCovered, costTotal, landBasis, landCarry, basisTotal,
+    hardCost, ...(pf.bid ? { bid: pf.bid } : {}), softCost, contingency, demo, leaseUp, leaseUpForgone, useLines: pf.useLines, marketShare: pf.marketShare, leaseUpCovered: pf.leaseUpCovered, costTotal, landBasis, landCarry, basisTotal,
     stabNoi, noiLines: pf.noiLines, exitYield: exitYieldPct, taxYr1: pf.taxYr1, taxAbate: pf.abate,
     marketCap: exitCap, capToday: pf.capToday, taxLoadPct: exitYieldPct - exitCap,
     ltc, ltcMax, ltcSizedBy: pf.ltcSizedBy, commitment, interestReserve, ratePct,
@@ -1455,6 +1470,8 @@ function startAdaptiveReuseUncapped(
     mode: "reuse", reuseFrom: oldMix,
     reuseOldSf: rentableSf(rec),
   };
+  // the contract is signed today, at the bid the plan was priced on
+  signContract(next, next.developments[bbl], plan.bid, "player");
   recordPropertyEvent(next, bbl, {
     kind: "build-start", use: target, sf: plan.sf, floors: plan.floors,
     party: firmShort(next), outcome: `Adaptive reuse from ${rec.class}`,
@@ -2611,6 +2628,8 @@ function startDevelopmentUncapped(
     // the look is the player's; nothing priced reads it
     ...(custom?.design ? { design: { ...custom.design } } : {}),
   } satisfies Development;
+  // the contract is signed today, at the bid the plan was priced on
+  signContract(next, next.developments[bbl], plan.bid, "player");
   dropBtsProspect(next, bbl);
   if (next.holdings[bbl]?.btsOffer) delete next.holdings[bbl].btsOffer;
   recordPropertyEvent(next, bbl, {
@@ -5806,6 +5825,8 @@ function breakCityGround(
       logFirm(s, firm, "build", `Building at ${rec.address} when the game opened: ${floors} floors of ${use}`, bbl, plan.costTotal);
     }
   }
+  // the contract is signed the day the job starts, at the bid its plan was priced on (contractors.ts; one rule with the player's)
+  { const j = (s.cityJobs ?? []).find((x) => x.bbl === bbl && x.startM === startM); if (j) signContract(s, j, plan.bid, "firm"); }
   recordPropertyEvent(s, bbl, {
     kind: "build-start",
     use,

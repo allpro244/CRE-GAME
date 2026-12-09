@@ -985,6 +985,14 @@ export interface ProFormaInput {
     shell?: boolean;
     /** This project's hard cost against the market index — see `projectCostMult` (dev.ts). */
     costMult?: number;
+    /**
+     * This job's own tender, for the gross feet the scheme comes to
+     * (contractors.ts tenderQuote, bound to the state by dev.ts
+     * planDevelopment): the bid it would be let at today against the index
+     * `econ.costIdx` carries. Absent, the job is priced at the index (the land
+     * market's residual, which prices a typical job and not this one).
+     */
+    bidOf?: (gsf: number) => { gc: number; name: string; markup: number; ratio: number } | null;
     /** A chosen building form (BuildingDesign.form): floor area kept and facade per sf, against the plain block. */
     form?: { retained: number; skin: number };
     /**
@@ -1031,6 +1039,8 @@ export interface ProForma {
   gsf: number;
   rentable: number;
   hardCost: number;
+  /** The tender the hard cost was struck on (custom.bidOf): the contractor and its markup over direct cost. */
+  bid?: { gc: number; name: string; markup: number };
   softCost: number;
   demo: number;
   contingency: number;
@@ -1222,9 +1232,14 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // A product is priced as its own job — shell, power, the paved acres and the
   // landscaped ones (products.ts) — and then exactly as every other building:
   // the cost index, the contract, the spec, this site's own bid.
+  // ...and at THIS JOB'S OWN BID, not the town's average one: the tender is
+  // run for the feet the scheme came to, and the hard cost is direct cost
+  // times one plus the bid that won it (contractors.ts tenderQuote).
+  const bid = custom?.bidOf?.(gsf) ?? null;
+  const bidK = bid ? bid.ratio : 1;
   const hardCost = site && prod
-    ? Math.round(productHardCostBase(prod, site) * econ.costIdx * (1 + CONTRACT_PREMIUM[contract]) * specK * (custom?.costMult ?? 1))
-    : Math.round(gsf * overMix(mix, (u) => HARD_COST_PSF[u] * constructionTypeMult(u, fl)) * econ.costIdx * heightPremium(fl) * (1 + CONTRACT_PREMIUM[contract]) * specK * (custom?.costMult ?? 1) * (1 + EXTERIOR_CLOSURE_SHARE * (formSkin - 1)));
+    ? Math.round(productHardCostBase(prod, site) * econ.costIdx * bidK * (1 + CONTRACT_PREMIUM[contract]) * specK * (custom?.costMult ?? 1))
+    : Math.round(gsf * overMix(mix, (u) => HARD_COST_PSF[u] * constructionTypeMult(u, fl)) * econ.costIdx * bidK * heightPremium(fl) * (1 + CONTRACT_PREMIUM[contract]) * specK * (custom?.costMult ?? 1) * (1 + EXTERIOR_CLOSURE_SHARE * (formSkin - 1)));
   const softCost = Math.round(hardCost * SOFT_COST);
   const demo = !o.asIfVacant ? wreckCost(rec.bldgArea, econ.costIdx) : 0;
   const contingency = Math.round((hardCost + softCost) * CONTINGENCY);
@@ -1731,6 +1746,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   return {
     asBuilt, mix, floors: fl, coverage: cov, gsf, rentable,
     hardCost, softCost, demo, contingency, leaseUp, anchorCost, costTotal, months,
+    ...(bid ? { bid: { gc: bid.gc, name: bid.name, markup: bid.markup } } : {}),
     ltc, ltcMax, ltcSizedBy, ratePct, lender: cq.lender, points: cq.points, commitment, interestReserve, pointsCost,
     leaseUpForgone,
     nonLandBasis: costTotal + interestReserve + pointsCost,

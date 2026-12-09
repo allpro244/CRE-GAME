@@ -328,7 +328,13 @@ one PR; the PR says which rows it covers.
     priced near $23.5M was let $6.24M over the estimate, $5.19M of it onto the
     player's equity, in the first month). A developer has the contractor's
     price before the loan closes; the plan should quote the bid the job will
-    win. Not changed here: it is an engine change to the budget and the loan.
+    win. **Fixed 2026-12-09** (`pnpm contract-price`): every plan runs the
+    tender for its own job (`contractors.ts tenderQuote`) and is priced on the
+    bid that wins it, the loan is sized on that budget, and the job signs with
+    that builder at that bid the day ground breaks (`signContract`), for the
+    player and for a rival firm alike. The studio names the builder and its
+    bid under Contract and loan. A contractor that fails mid-job is still
+    re-let, and that is still a setback.
   - [x] a building site is not a car park. A lot kept its full car park income
     through the whole build, for the player and for a rival firm alike. Now a
     lot with ground broken on it books the tax and the insurance on the land
@@ -385,6 +391,5 @@ one PR; the PR says which rows it covers.
     up to the lot, each is the layout's area, stalls and doors match, and the
     studio draws the plan the engine priced.
 
-All six phases are landed. Still open, and not part of this plan's rows: the
-contract price against the studio's estimate (the finding under 4.5), which is
-an engine change to how a plan is budgeted and wants its own PR.
+All six phases are landed, and the contract price against the studio's
+estimate (the finding under 4.5) is fixed.

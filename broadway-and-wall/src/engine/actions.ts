@@ -2808,7 +2808,13 @@ export function listForSale(
   // on its own and inside a bundle is a building whose seller does not know
   // what he is selling, and every buyer works that out in an afternoon.
   if (s.portfolioSale?.bbls.includes(bbl)) {
-    return { s, err: "It is part of a portfolio you have listed. Remove it from the portfolio first." };
+    // Say whose process it is: an approach is a buyer's idea, not a listing.
+    return {
+      s,
+      err: s.portfolioSale.unsolicited
+        ? `${s.portfolioSale.bids?.[0]?.name ?? "A buyer"} has a bid in for it as part of ${s.portfolioSale.bbls.length} of your buildings. Answer or decline that approach first.`
+        : "It is part of a portfolio you have listed. Remove it from the portfolio first.",
+    };
   }
   const rec = resolveRec(parcels, s, bbl);
   if (!rec) return { s, err: "Unknown parcel." };

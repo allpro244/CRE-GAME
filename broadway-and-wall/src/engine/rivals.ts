@@ -1849,7 +1849,7 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
       // ITS FLOOR IS THE DIRT (step 5 P1) [D]: the site it can always sell as a
       // lot, under which it relists rather than sells (the ask's own floor above)
       reserve: Math.min(ask, Math.round(dirt / 1000) * 1000),
-      halfBuilt: { use: j.use, sf: j.sf, floors: j.floors, progress, costToComplete: Math.max(0, (j.cost ?? 0) - sunk) },
+      halfBuilt: { use: j.use, sf: j.sf, floors: j.floors, progress, costToComplete: Math.max(0, (j.cost ?? 0) - sunk), ...(j.gcBid !== undefined ? { gcBid: j.gcBid } : {}) },
     });
     s.news.unshift({
       q: s.month, kind: "event",

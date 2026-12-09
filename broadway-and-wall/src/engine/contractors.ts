@@ -55,7 +55,7 @@
 // [S] a fact with a source, [D] derived, [K] a shape parameter (CLAUDE.md).
 import type { BuiltClass, DevSetback, Econ, GameState } from "./types";
 import { BUILT_CLASSES, mleg } from "./types";
-import { HARD_COST_PSF, SOFT_COST, CONTINGENCY } from "./value";
+import { HARD_COST_PSF, SOFT_COST, CONTINGENCY, siteSeason } from "./value";
 import { pushNewsPublic } from "./market";
 import { why, whyNation, whyOnce } from "./why";
 
@@ -241,6 +241,19 @@ function backlogs(s: GameState, B: ContractorBook): Map<number, number> {
 
 /** One bidder's estimate against another's on the same drawings (BID_SD): one error per bidder per tender, whoever the bidder is. */
 function estimateError(key: string): number { return BID_SD * hashNormal(key); }
+/**
+ * WHOSE ESTIMATE, OF WHAT (2026-12-09). A bidder's error is its reading of
+ * the drawings and the site: the takeoff it measured, the subs it called, the
+ * ground it priced. Asked again about the same site it gives the same reading.
+ * This was keyed on the month, so the same drawings came back with a fresh
+ * error every month: a 260,000 sf job's lowest bid swung from 16% to 41% over
+ * direct cost on that draw alone, and a player could wait for a lucky month.
+ * Keyed now on the site and its season (value.ts siteSeason, the same five-
+ * year control period the site's cost draw turns over with) and the bidder.
+ * What a bid still moves with month to month is real: the bidder's order book
+ * (`markup`) and the inputs (the cost index).
+ */
+const bidKey = (s: GameState, bbl: string, who: number | "out") => `${s.seed}|bid|${bbl}|${siteSeason(bbl, s.month)}|${who}`;
 
 /** One contractor's markup on a job of `load`, given its book. */
 function markup(f: Contractor, booked: number, load: number, cap: number, key: string): number {
@@ -249,17 +262,17 @@ function markup(f: Contractor, booked: number, load: number, cap: number, key: s
 }
 
 /** The lowest bid on a job of `load` today, each contractor bidding from its own book; a contractor whose bonding the job would pass does not bid. */
-function lowestBid(s: GameState, B: ContractorBook, live: Contractor[], booked: Map<number, number>, cap: number, unit: number, bbl: string, startM: number, load: number): { f: Contractor; m: number } | null {
+function lowestBid(s: GameState, B: ContractorBook, live: Contractor[], booked: Map<number, number>, cap: number, unit: number, bbl: string, load: number): { f: Contractor; m: number } | null {
   let best: Contractor | undefined, bm = Infinity;
   const bondable = B.funded ? live.filter((f) => ((booked.get(f.id) ?? 0) + load) * unit * JOB_MONTHS <= BOND_MULT * Math.max(0, f.cash)) : live;
   // (A job no local contractor could bond used to be bid by all of them
   // anyway, so that it had a bidder at all. It has one now.)
   for (const f of bondable) {
-    const m = markup(f, booked.get(f.id) ?? 0, load, cap, `${s.seed}|bid|${bbl}|${startM}|${f.id}|${s.month}`);
+    const m = markup(f, booked.get(f.id) ?? 0, load, cap, bidKey(s, bbl, f.id));
     if (m < bm) { bm = m; best = f; }
   }
   // ...and the out-of-town builder, whose price is not this town's order book
-  const out = outsideBid(`${s.seed}|bid|${bbl}|${startM}|out|${s.month}`);
+  const out = outsideBid(bidKey(s, bbl, "out"));
   if (out < bm) { bm = out; best = OUTSIDER; }
   return best ? { f: best, m: bm } : null;
 }
@@ -291,12 +304,33 @@ export function tenderQuote(s: GameState, bbl: string, sf: number): TenderQuote 
   const e = s.econ, B = e.gcs;
   if (!B || !(sf > 0)) return null;
   const live = B.firms.filter((f) => f.failedM === undefined);
-  const win = lowestBid(s, B, live, backlogs(s, B), workforce(e), crewMonthValue(e), bbl, s.month, sf / GC_JOB_SF);
+  const win = lowestBid(s, B, live, backlogs(s, B), workforce(e), crewMonthValue(e), bbl, sf / GC_JOB_SF);
   if (!win || !Number.isFinite(win.m)) return null;
   // the index a plan's costIdx carries: costIdx = costInputIdx x (1 + index) (market.ts)
   const atIndex = e.costInputIdx !== undefined && e.costInputIdx > 0 ? e.costIdx / e.costInputIdx : 1 + B.idx;
   if (!(atIndex > 0) || !Number.isFinite(atIndex)) return null;
   return { gc: win.f.id, name: win.f.name, markup: win.m, ratio: (1 + win.m) / atIndex };
+}
+
+/**
+ * A STALLED FRAME, RE-LET (2026-12-09). Whoever takes over a job a sponsor
+ * could not finish re-lets what is left to build: the dead sponsor's cost to
+ * complete was priced at its own contractor's bid (`wasBid`), and the work
+ * left goes out to tender again today, at this job's own bid. The hard share
+ * of the cost to complete is repriced by the ratio of the two; the takeover's
+ * budget and loan are struck on that, and the job signs at the new bid. It
+ * used to start at the dead sponsor's number and be let a month later, the
+ * difference landing as a change order. A frame whose contractor is not on
+ * record (a save from before this) is repriced against the index, which is
+ * what the award did.
+ */
+export function takeoverPrice(s: GameState, bbl: string, sf: number, costToComplete: number, wasBid: number | undefined): { cost: number; bid?: { gc: number; name: string; markup: number } } {
+  const q = tenderQuote(s, bbl, sf);
+  const was = wasBid ?? s.econ.gcs?.idx;
+  if (!q || was === undefined || !Number.isFinite(was)) return { cost: Math.max(0, Math.round(costToComplete)) };
+  const hardLeft = Math.max(0, costToComplete) * hardShare();
+  const cost = Math.max(0, Math.round(costToComplete + hardLeft * ((1 + q.markup) / (1 + was) - 1)));
+  return { cost, bid: { gc: q.gc, name: q.name, markup: q.markup } };
 }
 
 /**
@@ -343,7 +377,7 @@ export function tickContractors(s: GameState): number {
   for (const { job, who } of liveJobs(s)) {
     if (job.gc === OUT_OF_TOWN || (job.gc !== undefined && live.some((f) => f.id === job.gc))) continue;
     const load = loadOf(job);
-    const win = lowestBid(s, B, live, booked, cap, unit, job.bbl, job.startM, load);
+    const win = lowestBid(s, B, live, booked, cap, unit, job.bbl, load);
     if (!win) break;
     const best = win.f, bm = win.m;
     const reTender = job.gc !== undefined;

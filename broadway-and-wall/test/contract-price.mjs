@@ -89,11 +89,11 @@ check(costOf > 10 && costUp === costOf, `and the plan's hard cost a foot carries
 if (start) {
   const { s, bbl, use, fl, plan } = start;
   const e2 = structuredClone(s);
-  // every contractor twice as booked: each bid rises by the same law
-  for (const j of e2.cityJobs ?? []) j.sf *= 2;
+  // every contractor busier: the town's repair and fit-out load half as large again, which every book carries its share of
+  e2.econ.crewSteady = (e2.econ.crewSteady ?? 0) * 1.5;
   const p2 = E.planDevelopment(e2, parcels, bbl, use, fl, 0.6, "gmp");
   const want = plan.hardCost * (1 + (p2?.bid?.markup ?? NaN)) / (1 + plan.bid.markup);
-  check(!!p2?.bid && Math.abs(p2.hardCost - want) <= 2, `a busier town reprices the same drawings by the change in the bid alone (${P(plan.bid.markup)} to ${P(p2?.bid?.markup ?? NaN)}: ${M(plan.hardCost)} to ${M(p2?.hardCost ?? NaN)})`);
+  check(!!p2?.bid && p2.bid.markup > plan.bid.markup && Math.abs(p2.hardCost - want) <= 2, `a busier town reprices the same drawings by the change in the bid alone (${P(plan.bid.markup)} to ${P(p2?.bid?.markup ?? NaN)}: ${M(plan.hardCost)} to ${M(p2?.hardCost ?? NaN)})`);
 }
 
 // ---- the job signs at the plan's bid and the month's tender passes it by
@@ -140,6 +140,50 @@ if (start) {
   check(firmJobs > 0, `firms broke ground on ${firmJobs} jobs in five years`);
   check(signed === firmJobs, `each holds a contractor and a bid from its first day (${signed} of ${firmJobs})`);
   check(awards >= firmJobs, `and each was counted in the index (${awards} firm bids struck)`);
+}
+
+// ---- the same drawings get the same estimate: a month on, with the same books, the bid is the same
+{
+  let same = 0, n = 0, turned = 0;
+  const lots = Object.keys(parcels).filter((b) => parcels[b].class === "land").slice(0, 200);
+  for (const bbl of lots) {
+    const a = E.tenderQuote(g, bbl, 40_000);
+    const later = { ...g, month: g.month + 1 };
+    const b = E.tenderQuote(later, bbl, 40_000);
+    if (!a || !b) continue;
+    n++;
+    if (E.siteSeason(bbl, g.month) !== E.siteSeason(bbl, g.month + 1)) { turned++; continue; }
+    if (a.gc === b.gc && a.markup === b.markup) same++;
+  }
+  check(n > 100 && same === n - turned, `a month on, with the same books, the same drawings draw the same bid (${same} of ${n - turned} sites; ${turned} turned over their five-year season)`);
+  // ...and the estimate is the site's: two sites' bids still differ
+  const marks = new Set(lots.slice(0, 60).map((b) => E.tenderQuote(g, b, 40_000)?.markup.toFixed(6)));
+  check(marks.size > 30, `different sites draw different estimates (${marks.size} distinct bids on 60 sites)`);
+}
+
+// ---- a stalled frame, taken over: priced at today's bid for the work left, and signed at it
+if (start) {
+  const { s, bbl, use, fl, plan } = start;
+  const half = { use, sf: plan.sf, floors: fl, progress: 0.4, costToComplete: Math.round(plan.costTotal * 0.6), gcBid: -0.05 };
+  const q = E.tenderQuote(s, bbl, plan.sf);
+  const want = E.takeoverPrice(s, bbl, plan.sf, half.costToComplete, half.gcBid);
+  check(!!q && want.bid?.markup === q.markup, `the work left is priced at today's bid on the frame (${q?.name}, ${P(q?.markup ?? NaN)})`);
+  check(want.cost > half.costToComplete, `re-let above the dead sponsor's ${P(half.gcBid)}, the work left costs more (${M(half.costToComplete)} to ${M(want.cost)})`);
+  const cheap = E.takeoverPrice(s, bbl, plan.sf, half.costToComplete, 0.9);
+  check(cheap.cost < half.costToComplete, `re-let below a dear old contract, it costs less (${M(cheap.cost)})`);
+  const w0 = structuredClone(s);
+  E.takeoverDevelopment(w0, parcels, bbl, half);
+  const d = w0.developments[bbl];
+  check(!!d && d.gc === q.gc && d.gcBid === q.markup, "the takeover signs at that bid the day it starts");
+  check(!!d && d.costTotal === want.cost + d.leaseUpReserve, `on that budget (${M(d?.costTotal ?? NaN)}, the lease-up money on top)`);
+  if (d) {
+    const c0 = d.costTotal;
+    const w1 = E.advanceMonth(w0, parcels, bbls, adjacency);
+    const d1 = w1.developments[bbl];
+    const others = (d1?.setbackLog ?? []).reduce((a, x) => a + (x.overrun ?? 0), 0);
+    check(!!d1 && !(d1.setbackLog ?? []).some((x) => x.kind === "bid") && !w1.news.some((n) => /^Contract awarded/.test(n.text)), "a month on, no award and no setback for the contract");
+    check(!!d1 && d1.costTotal === c0 + others, "and the budget is the one it started on");
+  }
 }
 
 // ---- the out-of-town builder: the price a job too big for the town is let at

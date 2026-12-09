@@ -1190,7 +1190,7 @@ function LoanLever({ st, index }: { st: Studio;
           <div className="pf-fx-note">
             The lowest bid on this job today: {bidWord(plan.bid.markup)}{index !== undefined && Number.isFinite(index) ? `. The town's jobs are going at ${bidWord(index)} on average` : ""}.
             {" "}{plan.bid.gc === OUT_OF_TOWN
-              ? "The town's own builders are too booked for a job this size, so the lowest bid is from out of town: it brings its crews and pays them to live away, and its price does not move with how busy the town is."
+              ? "The town's own builders do not have the crews free for a job this size, so the lowest bid is from out of town: it brings its crews and pays them to live away, and its price does not move with how busy the town is."
               : "A builder bids higher the more of its crews a job ties up, so size moves this."} The contract is signed at this bid when ground breaks.
           </div>
         </div>

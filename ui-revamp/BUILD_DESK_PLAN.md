@@ -335,6 +335,13 @@ one PR; the PR says which rows it covers.
     player and for a rival firm alike. The studio names the builder and its
     bid under Contract and loan. A contractor that fails mid-job is still
     re-let, and that is still a setback.
+    With the bid on the plan the size premium showed, and it had no limit:
+    only the town's five builders bid, so a 260,000 sf job (half the town's
+    construction workforce) drew 34-62% over direct cost. An out-of-town
+    builder now bids every tender at overhead and profit plus the cost of
+    crews living away (`contractors.ts OUT_OF_TOWN`, about 32% over direct
+    cost, from the federal per diem and BLS construction pay); a job the
+    locals are too booked for goes to it, and its crews are not the town's.
   - [x] a building site is not a car park. A lot kept its full car park income
     through the whole build, for the player and for a rival firm alike. Now a
     lot with ground broken on it books the tax and the insurance on the land

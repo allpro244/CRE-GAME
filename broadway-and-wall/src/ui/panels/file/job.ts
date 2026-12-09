@@ -11,6 +11,7 @@ import type { Development, DevSetback, GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";
 import { MINI_PERM_IO_M, MINI_PERM_TERM_M } from "@/engine/dev";
+import { contractorName } from "@/engine/contractors";
 
 export interface JobRead {
   d: Development;
@@ -71,7 +72,7 @@ export function jobRead(game: GameState, parcels: ParcelTable, d: Development): 
     setbacks: d.events,
     setbackList: d.setbackLog ? [...d.setbackLog].reverse() : null,
     done: Math.max(0, Math.min(1, (game.month - d.startM) / Math.max(1, d.deliverM - d.startM))),
-    gc: d.gc === undefined ? null : game.econ.gcs?.firms.find((f) => f.id === d.gc)?.name ?? null,
+    gc: contractorName(game.econ, d.gc),
     gcBid: d.gcBid ?? null,
     preletSf: signed.reduce((a, x) => a + x.sf, 0), prelets: signed,
     lastCall: (d.lastCapitalCall ?? 0) > 0 && d.lastCapitalCallM !== undefined ? { amount: d.lastCapitalCall!, m: d.lastCapitalCallM } : null,

@@ -1,0 +1,220 @@
+# Playtest findings — 2026-12-09
+
+Six play styles, headless and in the browser, against `origin/main` at
+`3f590f0` (merge of #1089). Ranked by severity. Fixed findings name their PR;
+open ones are proposals, not built.
+
+## How it was played
+
+- **Headless**: `tools/playstyles.mjs` (new, in this commit). Six bots —
+  `landlord` (buy stabilised, hold, lease), `flipper` (buy, renovate, sell),
+  `developer` (buy land, build, lease up), `leverage` (max debt, refinance),
+  `passive` (start the game and do nothing), `adversarial` (absurd inputs,
+  walk-aways, churn). Each ran 20 game years on seeds 7919 and 550991 (some
+  also 12007), $2.5M start. Every player action is wrapped in `act()`, which
+  reconciles cash against the books across that one action and reads net worth
+  either side of it; the month tick is reconciled separately; the engine's own
+  `checkInvariants` runs every quarter; cash, rent indices, cap rates, vacancy,
+  listings, loans and occupancy are scanned every month; each game year is timed.
+  Run: `pnpm engine && STYLE=landlord SEED=7919 YRS=20 node tools/playstyles.mjs`.
+  Note: `CITY=` does **not** vary the city (only `CITY_SEEDS=1`/`BW_SEED` do),
+  so every headless run here is the same 1,473-parcel city.
+- **Also used**: `tools/mdga/plan-vs-delivered.mjs`, `tools/deepplay.mjs`,
+  `pnpm conserve` (after every money change), small probes for land
+  clearing prices and firm populations.
+- **Browser**: Playwright against `pnpm dev`, swiftshader WebGL. Started new
+  games, toured all 18 rail pages at year 0, year 2 and after buying, bought a
+  building (negotiate → Commit tab), bought land, opened the build studio,
+  advanced months, timed start and month speed, three city screenshots.
+  Not attempted in the browser: refinancing and selling through the UI (done
+  headless only).
+
+## Outcomes, for context (20 years, same city)
+
+| style | seed 7919 NW× | seed 550991 NW× | notes |
+|---|---|---|---|
+| passive | 1.77 | 1.15 | cash only; deposit rate |
+| landlord | 3.98 | 3.27 | best style |
+| developer | 1.96 | 2.08 | see finding 1 — part of it is valuation |
+| flipper | 1.32 | 0.97 | renovation mostly refused: "Too much of the building is leased" |
+| leverage | 0.34 | 0.11 | 1 and 3 game overs; ~40 walk-aways forfeiting $3.4M / $4.6M in deposits (bot's recklessness, deposits forfeit by design) |
+| adversarial | 1.19 | 1.01 | absurd inputs all refused or harmless |
+
+**No action in any style leaked a dollar or raised net worth by more than its
+cost** (per-action reconciliation, ~tens of thousands of actions). Browser:
+**no console errors and no NaN/undefined text** on any of the 18 pages, at any
+point visited.
+
+---
+
+## FIXED (PRs open, smoke CI green on each)
+
+### F1. Month-0 history point is stale — land index and office cap read wrong for 10 years · **HIGH** · PR #1090
+- **What**: `econ.history[0]` is recorded by `newGame` *before*
+  `settleOpeningRates` runs, so the opening point holds pre-survey values.
+- **Evidence**: landIdx at history[0] 2.29 / 2.33 / 2.28 vs 0.91 / 0.44 / 0.46
+  at month 1 (seeds 7919 / 550991 / 12007); capOffice 8.5 vs 7.11 / 10.13. The
+  City → Land page said "−80% nominal since Jan 2000" at month 1.
+  `landRiskRead` (debt.ts ~1040–1060) reads `h[0]` for its look-back, so lender
+  land-risk was wrong from month 36 to ~131.
+- **Cause**: `sim.ts` newGame records history then settles rates.
+- **Fix**: `restampOpeningHistory(s.econ)` (market.ts) re-records the single
+  month-0 point after `settleOpeningRates`. tsc, fresh, rng-discipline,
+  playable-fresh/-loads, rng-audit, mechanism `--check`, old-readers pass;
+  `pnpm conserve` 720 months, none out of balance.
+
+### F2. Engine `loi` invariant fires in normal play — dead lease letters · **HIGH** · PR #1093
+- **What**: when a space signs away (to another letter, a renewal, an
+  expansion), other letters of intent for that space stayed live until the
+  month tick; signing one of them was refused "lost the space". The tick's
+  own withdrawal also used the full minimum-lettable floor for *expansions*,
+  so small expansion letters outlived their space.
+- **Repro**: `STYLE=landlord SEED=550991` invariant `loi` at m187;
+  seed 7919 m172 and m220; `STYLE=flipper SEED=550991` m19.
+- **Cause**: leasing.ts — withdrawal only in the tick; floor ignored `l.kind`.
+- **Fix**: `withdrawDeadLetters(s, parcels, q, onlyBbl?)`, called by the tick
+  and immediately after a letter is accepted or a counter is taken; floor is
+  `min(l.sf, minLettableSf)` for expansions. New `test/dead-letters.mjs`
+  (fails 2/2 on main, passes with the fix). Conserve green.
+
+### F3. Unsolicited portfolio approach locks the portfolio desk and single-building sales · **MEDIUM-HIGH** · PR #1094
+- **What**: an unsolicited approach whose bid lapsed kept `s.portfolioSale`
+  for the whole `RUN_M` (9 months) marketing window it never had, kept
+  inviting further indications, and `listForSale` refused every building in it
+  with "you have listed it as part of a portfolio" — which the player had not.
+- **Repro**: `STYLE=flipper SEED=550991 YRS=20` — 401 refusals in 20 years;
+  approach cleared at +10 months vs bid lapse at +4.
+- **Cause**: portfolio.ts `tickPortfolio` treated unsolicited approaches like
+  listed campaigns; actions.ts refusal text.
+- **Fix**: lapse ends the approach (news line "…lapsed. Portfolio desk free.");
+  refusal names the bidder and says to answer or decline the approach. New
+  `test/unsolicited-portfolio.mjs` (fails 2/2 on main, passes). Conserve green.
+  Note: the change in draw count re-rolls worlds after the first approach.
+
+### F4. Property card shows two different $/sf for the same value · **LOW-MEDIUM (UI)** · PR #1091
+- **What**: header "/sf value" divided by rentable area; the card's own
+  Value/sf tile divides by gross. $119/sf vs $96/sf on the same building
+  (ratio 1.23).
+- **Cause**: `src/ui/panels/ParcelDesk.tsx` ~201.
+- **Fix**: header uses gross area; tooltip gives both. Verified in browser
+  ($38 = $38).
+
+### F5. "Coupon 0.00%" on an all-cash close · **LOW (UI)** · PR #1092
+- **Cause**: `src/ui/panels/AcquireDesk.tsx` ~1518 rendered the row
+  regardless of principal. **Fix**: only when `principal > 0`. Verified in browser.
+
+---
+
+## OPEN — proposals (not built)
+
+### O1. Newly delivered offices are valued as if leased · **HIGH** (fake number #3)
+- **What**: a building the player develops is marked well above cost and
+  often above its own plan value while almost empty.
+- **Evidence** (`node tools/mdga/plan-vs-delivered.mjs`, seed 7919):
+  office 12 fl delivered m24 at 13% occupancy valued $40.72M vs plan value
+  $33.03M; office 8 fl m264 2.25× basis at 14% occupancy; across offices
+  delivered value 1.13–2.25× basis at 0–15% occupancy. 36 months later NOI is
+  0.04–0.45× plan while value is still 1.1–1.3× plan at 19–62% occupancy
+  (auto-lease on). Multifamily the other way: 0.59–0.80× plan value at 95%
+  occupancy. `MDGA_PLAN.md` F6 recorded MF 0.84–1.87× and offices leased
+  82–99% — this is a regression since. Developer bot, same seed: 5 fl office
+  cost $1.18M → $2.47M at delivery, never reached 85% leased; mixed 7 fl
+  $3.22M → $4.88M, net worth +$2.5M in one year with no income behind it.
+- **Likely cause**: `holdingValue` (value.ts:6620) / `conveyedValue`
+  (leasing.ts:687) value a new, empty building on stabilised income without
+  deducting lease-up (free rent, TI, commissions, carry to stabilisation), so
+  the developer style is partly paid in marks. Plan and holding disagree —
+  the definition of fake #3.
+- **Proposal**: value an unstabilised building as stabilised value minus the
+  present cost of reaching stabilisation at the market's measured absorption;
+  run plan-vs-delivered before/after. Then find why MF plans overstate.
+
+### O2. Private land listed at ~40% of appraisal — a buy-and-remark pump · **HIGH**, root cause not pinned
+- **What**: the engine's own `listing` invariant fires on land: "asking 0.09M
+  against 0.22M appraisal — 57% under" (`STYLE=leverage SEED=7919`, m28,
+  lot 1002470004, 20 South State St, a car park, 5,414 sf; also m61 "0.47M vs
+  0.81M — 42% under").
+- **Pump, reproduced**: buying it at ask with injected cash (agreed at once,
+  closes cash) is marked $93.8K until m35, then $230.0K at m37 — +$136K on
+  $94K, plus a ~21% cash yield from the car park meanwhile.
+- **Clue**: the lot's `landValue` jumped +65% in one month (131,264 → 216,360)
+  while the land index moved +1.7% (1.401 → 1.425); the listing's ask/reserve
+  ($92K) matches the *previous* value's neighbourhood, i.e. the listing was
+  priced from a stale or different land value. Ruled out: the main landSales
+  put path (would price ~$236K), `holderAsk` and the tape-review reserve
+  rewrite (buildings only). In passive worlds 87 new private land listings
+  were all ≥1.00× conveyed value, so it needs the player/rival activity of a
+  busy world to appear. The refresh floor (`ASK_FLOOR` 0.70, sim.ts:484–535)
+  only lifts listings that already exist.
+- **Proposal**: find which writer creates a land listing without the
+  `ASK_FLOOR`/value read (log the call stack when a listing appears with
+  ask < 0.7× appraisal); price it from the same `landValue` the appraisal uses.
+
+### O3. Land clearing prices scatter 87%–376% of appraisal · **MEDIUM**
+- **Evidence**: seed 7919, warm 4 years, each parcel marketed properly at
+  appraisal: land bids 0.87–3.76× appraisal (a $783K lot drew $2.94M; a lot
+  paid $873K appraised $2.52M a year later). Buildings, same probe: 0.79–1.38×,
+  mostly 0.88–1.12×.
+- **Reading**: the land appraisal is not learning from what land clears at
+  (fake #2, "a label not a price") — consistent with O2. Proposal: let the
+  land appraisal read residual and comparable land trades the way building
+  appraisals read the tape.
+
+### O4. Later years run slower; state never sheds dead firms · **MEDIUM (speed)**
+- **Evidence**: headless ~13.5 s per game year early (two runs in parallel);
+  years 15–20 of leverage/adversarial on 7919 took 45–60 s per year vs ~23 s
+  early with less contention; passive 7919 14–20 s/yr. Saved state JSON
+  10.3 MB at year 1 → 19.4 MB at year 20; `rivals` grows 40 → 196 and is
+  never pruned (failed firms stay, flagged by `failedM`). Browser,
+  uncontended: start to playable ~6 s (11.5 s with 4 background jobs);
+  1.06–1.41 s per month advanced (≈13–17 s per game year).
+- **Proposal**: archive failed firms out of `s.rivals` (keep a summary for the
+  Players page/history); profile which per-month loops scale with
+  `rivals.length` or with history/tape length. See `OPTIMIZATION_HANDOFF.md`.
+
+### O5. Evergreen firms that bid forever and never buy never wind up · **LOW-MEDIUM**
+- **Evidence** (seed 7919, year 10): Brannock Property Co. $25.8M cash,
+  empty 95 months, 0 deals; Underhill $14.5M empty 100 months; Pemberly $11.4M
+  empty 75 months.
+- **Cause**: `vehicleOver` (rivals.ts:3310–3320) resets the evergreen wind-up
+  clock on any bid in the last `SITE_REVIEW_M`, so a firm whose bids never win
+  is immortal. Real LPs redeem from a manager who does not deploy for years.
+- **Proposal**: the clock reads deals (or capital deployed), not bids; or LP
+  redemption pressure grows with undeployed months.
+
+### O6. Pension funds and insurers miss tiny payments at month 4 · **LOW**
+- **Evidence**: seed 7919 m4, 8 of 37 rivals had negative cash: Garrison Mutual
+  Life −$385, Alden Pension −$641, Ovington −$1,277, Kingsbridge −$4,321,
+  Marlowe −$706, Tallow Lane −$12,558, Beckwith −$12,700, Garrity −$43,732.
+  A missed payment starts the arrears clock by design (rivals.ts ~7425) and is
+  shown on the Players page — the mechanism is fine; the question is why an
+  insurer has no cash buffer or line room for a $385 payment. Proposal: give
+  institutional balance sheets a liquidity reserve sized from their mandate.
+
+### O7. UI: you can agree a price you cannot close · **LOW (UI)**
+- Negotiate checks only the deposit; the Commit tab then shows close disabled
+  when equity exceeds cash, and walking away forfeits the deposit. Correct by
+  design but a trap: proposal — show "you would need $X more to close" on the
+  negotiate step before agreeing.
+
+### O8. UI: land file shows two values without saying which counts · **LOW (UI)**
+- Land file shows "Value $2.03M" and "Land value $1.16M" (car-park income
+  capitalised vs residual land). Proposal: label which one net worth uses.
+
+### O9. Looks: max zoom puts the camera inside building geometry · **LOW**
+- Zooming in 11 wheel steps from the default view ends with the camera
+  through a block, showing a flat clipped face. Mid zoom looks clean: no
+  z-fighting, floating geometry or clipping seen; parks, streets and
+  labels draw correctly. Buildings at mid zoom are plain grey boxes, which
+  reads as repetitive. Proposal: clamp zoom/pitch so the near plane cannot
+  cross a roof, or collide the camera with building height.
+
+### Not bugs (checked)
+- "Land sells at 20–30% of appraisal" was a bot accepting early-round bids;
+  a full marketed campaign clears buildings at 88–112% of appraisal.
+- Rival "proliferation" to 196 is the array including failed firms; at
+  year 10, 70 live firms, 22 of them empty (15 builders).
+- Negotiating at $1 is treated as a normal low opening offer and refused.
+- Deposit forfeiture on walk-away is by design (acquire.ts ~920–940).
+- Flipper refusals "Too much of the building is leased" are a real
+  constraint (you cannot gut occupied floors).

@@ -58,8 +58,10 @@ import { JobStage } from "@/ui/panels/file/JobStage";
 import { jobRead } from "@/ui/panels/file/job";
 import { jobMarks } from "@/ui/panels/file/JobCalendar";
 import { builderRecord, builtRecordOf, saidDid, saidLines } from "@/ui/panels/file/said";
+import { SitePlan, sitePlanOf, stallMarks } from "@/ui/panels/file/SitePlan";
+import { layoutProduct, productsForUse } from "@/engine/products";
 import { firmShort } from "@/engine/firm";
-import { deskScheme, legalUses, topFloors } from "@/ui/next/scheme";
+import { deskScheme, legalUses, productsHere, topFloors } from "@/ui/next/scheme";
 import { newGame, firstListings } from "@/engine/sim";
 import { normalizeParcels } from "@/engine/mix";
 import { resolveRec, lotStatementYr, ownedHoldingNoiYrFromRec, siteAtWork, useRentableSf } from "@/engine/value";
@@ -421,6 +423,71 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
     }
   }
   console.log((fails === before3 ? "PASS  " : "FAIL  ") + "you said / it did: cost, time, rent on the leases signed, the lease-up off the deed's record, worth against the appraiser or the sale; and the sums across jobs");
+}
+
+// A PRODUCT'S SITE PLAN (6.2). A strip centre or a warehouse is drawn from
+// above, off the engine's own layout: the bands' areas are the layout's and
+// add up to the lot, every stall and every door is on the drawing, and the
+// studio draws that plan (not a section) for the product the plan prices.
+{
+  const before4 = fails;
+  let plans = 0, staged = 0;
+  const kinds = new Set<string>();
+  // every product on every lot size it takes (a sweep, 7% apart), then the town's own lots
+  const sweep: { bbl: string; lotArea: number }[] = [];
+  for (let a = 4000; a < 4e6; a *= 1.07) sweep.push({ bbl: "", lotArea: Math.round(a) });
+  for (const rec of [...sweep, ...all]) {
+    for (const use of ["retail", "industrial"] as const) for (const pt of rec.bbl ? productsHere(use, rec.lotArea) : productsForUse(use)) {
+      const site = layoutProduct(pt, rec.lotArea);
+      if (!site) continue;
+      const at = pt.short + " on " + (rec.bbl || "a lot") + " (" + Math.round(rec.lotArea) + " sf)";
+      const P = sitePlanOf(site, rec.lotArea);
+      plans++; kinds.add(pt.key);
+      const want: Record<string, number> = { building: site.gsf, parking: site.parkingSf, court: site.courtSf, open: site.openSf, excess: site.excessSf };
+      for (const b of P.bands) if (b.sf !== want[b.k]) bad("a band's area is the layout's", at + ": " + b.k + " " + b.sf + " against " + want[b.k]);
+      for (const k of Object.keys(want)) if (want[k] > 0 && !P.bands.some((b) => b.k === k)) bad("every part of the layout is on the plan", at + ": no " + k);
+      const sum = P.bands.reduce((a, b) => a + b.sf, 0);
+      if (Math.abs(sum - rec.lotArea) > 2) bad("the bands add up to the lot", at + ": " + sum + " against " + rec.lotArea);
+      if (Math.abs(P.wFt * P.dFt - rec.lotArea) > 1e-6 * rec.lotArea) bad("the lot is drawn at its own area", at + ": " + P.wFt * P.dFt);
+      let y = 0;
+      for (const b of P.bands) {
+        if (Math.abs(b.y - y) > 1e-6 || Math.abs(b.d * P.wFt - b.sf) > 1e-6 * Math.max(1, b.sf)) { bad("each band is a strip of its own area, one after the next", at + ": " + b.k); break; }
+        y += b.d;
+      }
+      const park = P.bands.find((b) => b.k === "parking");
+      const marks = stallMarks(site.stalls, park?.d ?? 0);
+      if (marks.length !== site.stalls) bad("every stall is counted out", at + ": " + marks.length + " marks for " + site.stalls + " stalls");
+      if (marks.some((m) => !(m.x > 0 && m.x < 1 && m.y0 >= 0 && m.y1 <= 1 && m.y1 > m.y0))) bad("every stall is inside the car park", at);
+      if (new Set(marks.map((m) => m.x.toFixed(6) + "," + m.y0.toFixed(6))).size !== marks.length) bad("no two stalls on one mark", at);
+      // the drawing itself
+      const svg = renderToString(<SitePlan site={site} lotSf={rec.lotArea} short={pt.short} color="#888" caption="" viewBox="0 0 640 380" />);
+      const n = (cls: string) => (svg.match(new RegExp('class="' + cls + '"', "g")) ?? []).length;
+      if (n("pf-plan-stall") !== site.stalls) bad("the drawing has every stall", at + ": " + n("pf-plan-stall") + " of " + site.stalls);
+      if (n("pf-plan-door") !== (site.courtSf > 0 ? site.doors : 0)) bad("the drawing has every door", at + ": " + n("pf-plan-door") + " of " + site.doors);
+      if (!svg.includes(site.stalls.toLocaleString() + " stall")) bad("the stalls are named in figures", at);
+      for (const m of svg.matchAll(/<rect[^>]*class="pf-plan-(building|parking|court|open|excess)"[^>]*>/g)) {
+        const lot = svg.match(/<rect[^>]*class="pf-plan-lot"[^>]*>/)![0];
+        const share = (num(m[0], "width") * num(m[0], "height")) / (num(lot, "width") * num(lot, "height"));
+        if (Math.abs(share - want[m[1]] / rec.lotArea) > 0.004) bad("a band is drawn at its share of the lot", at + ": " + m[1] + " drawn " + share.toFixed(3) + ", is " + (want[m[1]] / rec.lotArea).toFixed(3));
+      }
+      // THE STUDIO draws the plan of the product the engine prices, on the town's own lots
+      if (rec.bbl) {
+        const d = deskScheme(g, parcels, rec.bbl, { use, product: pt.key }, false);
+        if (!d.plan?.product?.site) continue;
+        staged++;
+        const html = renderToString(<StudioCtx.Provider value={{ d, set: () => {}, tryOut: () => {}, peek: () => {}, peeking: false, trying: false, fresh: false }}><BuildStage game={g} parcels={parcels} bbl={rec.bbl} /></StudioCtx.Provider>);
+        const stage = html.match(/<svg[^>]*pf-plan[\s\S]*?<\/svg>/)?.[0] ?? "";
+        if (!stage) { bad("the studio draws a product from above", at); continue; }
+        const ps = d.plan.product.site;
+        if ((stage.match(/class="pf-plan-stall"/g) ?? []).length !== ps.stalls) bad("the studio's plan has the priced plan's stalls", at + ": " + ps.stalls);
+        if (!stage.includes(ps.gsf.toLocaleString() + " sf")) bad("the studio's plan names the priced building's feet", at + ": " + ps.gsf);
+        if (html.includes("pf-st-floor")) bad("a product has no section", at);
+      }
+    }
+  }
+  const plansOk = fails === before4 && plans >= 100 && kinds.size >= 4 && staged >= 3;
+  if (!plansOk && fails === before4) { fails++; console.log("FAIL  too few site plans to mean anything (" + plans + " plans, " + kinds.size + " products, " + staged + " in the studio)"); }
+  console.log((plansOk ? "PASS  " : "FAIL  ") + plans + " product site plans (" + kinds.size + " products): each band the layout's own area, adding up to the lot, every stall and door counted out; " + staged + " drawn in the studio from the priced plan");
 }
 
 if (schemes < 500) { console.log("FAIL  too few schemes to mean anything (" + schemes + ")"); fails++; }

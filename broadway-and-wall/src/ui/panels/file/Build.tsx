@@ -48,6 +48,7 @@ import { breakGround, BuildSplit } from "@/ui/next/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
 import type { LeverKey } from "./read";
+import { SitePlan } from "./SitePlan";
 import { Effect, Lever, Acts, Choice, type P } from "./Bench";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
@@ -268,6 +269,8 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   const { d } = st;
   const { rec, use, design } = d;
   const prod = !!d.product;
+  // a product's own site plan, as the engine laid it out (proforma.ts: plan.product.site)
+  const prodSite = prod ? d.plan?.product?.site ?? null : null;
   const cov = d.plan?.coverage ?? d.cov;
   const pv = siteOf(d, bbl, month);
   const siteKey = pv ? `${pv.bbl}|${pv.floors}|${pv.cov}|${pv.year}|${pv.cls}` : "";
@@ -437,6 +440,10 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   return (
     <div className="pf-studio">
       <div className={"pf-studio-pair" + (model ? "" : " solo")}>
+      {prodSite ? (
+        <SitePlan site={prodSite} lotSf={rec.lotArea} short={d.product!.short} color={CLASS_COLOR[d.product!.use]} viewBox={`${VX} 0 ${VW} ${H}`}
+          caption={`${sf(rec.lotArea)} lot · ${rec.zoneDist} · FAR ${d.plan ? d.plan.farMax.toFixed(1) : "—"}`} />
+      ) : (
       <svg ref={svg} viewBox={`${VX} 0 ${VW} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
         aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot${stepped ? `, in ${stack.length} tiers` : ""}`}
         onPointerMove={move} onPointerUp={up} onPointerCancel={() => { setDrag(null); st.tryOut(null); }}>
@@ -507,11 +514,13 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         {/* under the size label, over the roof (a product has no roof handle) */}
         {prod && <text x={CX} y={y(d.floors) - 9} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
       </svg>
+      )}
       {model && <div className="pf-studio-model">{model}</div>}
       </div>
       <div className="pf-studio-foot">
         <div className="pf-studio-read">
-          {prod ? <>A product on its own site plan. Pick a street building to shape it.</>
+          {prodSite ? <>The site plan from above. Each band's area and every stall and door are the plan's own; the arrangement is a diagram. Pick a street building to shape it.</>
+            : prod ? <>A product on its own site plan. Pick a street building to shape it.</>
             : <>Drag the roof, a side or a step line. Tab to a handle and the arrow keys move it.</>}
         </div>
         <div className="pf-legend">
@@ -988,23 +997,40 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
  * are the scheme's own (deskScheme, yourStudy); the receipt is two of them
  * subtracted.
  */
-function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: () => void }) {
-  const { d } = st;
-  const p = d.plan;
-  const now = useMemo(() => figuresOf(d), [d]);
+type Receipt = ReturnType<typeof receiptOf>;
+/** The last change's receipt: live while a drag is in hand (`trying`), otherwise shown for four seconds after the change. */
+function useReceipt(now: Figures | null, trying: boolean): Receipt {
   const kept = useRef<Figures | null>(now);
-  const [last, setLast] = useState<ReturnType<typeof receiptOf>>(null);
+  const [last, setLast] = useState<Receipt>(null);
+  // (keyed on what the figures say, not on the object: a caller may rebuild equal figures every render)
+  const key = now ? JSON.stringify(now) : "";
   useEffect(() => {
-    if (st.trying) return;
+    if (trying) return;
     const r = receiptOf(kept.current, now);
     kept.current = now;
     if (!r) return;
     setLast(r);
     const t = window.setTimeout(() => setLast(null), 4000);
     return () => window.clearTimeout(t);
-  }, [now, st.trying]);
-  const rcpt = st.trying ? receiptOf(kept.current, now) : last;
-  const fig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean) => <div className="pf-strip-fig"><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={bad ? "pf-bad" : ""}>{sub}</em>}</div>;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, trying]);
+  return trying ? receiptOf(kept.current, now) : last;
+}
+const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean) => <div className="pf-strip-fig"><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={bad ? "pf-bad" : ""}>{sub}</em>}</div>;
+function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
+  return (
+    <div className={"pf-rcpt" + (rcpt ? " on" : "")} aria-live="polite">
+      {rcpt && <><b>{trying ? "Trying: " : ""}{rcpt.head}</b>{rcpt.rows.length ? rcpt.rows.map((r) => <span key={r.k} className={r.tone ? `pf-${r.tone}` : ""}>{r.k} {r.v}</span>) : <span>no change to the figures</span>}</>}
+    </div>
+  );
+}
+
+function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: () => void }) {
+  const { d } = st;
+  const p = d.plan;
+  const now = useMemo(() => figuresOf(d), [d]);
+  const rcpt = useReceipt(now, st.trying);
+  const fig = stripFig;
   const ask = <button type="button" className="pf-link" onClick={onStudy}>your study</button>;
   return (
     <div className="pf-strip" data-trying={st.trying || undefined}>
@@ -1016,9 +1042,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
           {fig("Your cheque", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${usd(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0)}
         </div>
       ) : <div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div>}
-      <div className={"pf-rcpt" + (rcpt ? " on" : "")} aria-live="polite">
-        {rcpt && <><b>{st.trying ? "Trying: " : ""}{rcpt.head}</b>{rcpt.rows.length ? rcpt.rows.map((r) => <span key={r.k} className={r.tone ? `pf-${r.tone}` : ""}>{r.k} {r.v}</span>) : <span>no change to the figures</span>}</>}
-      </div>
+      <ReceiptLine rcpt={rcpt} trying={st.trying} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
         {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : `Break ground · ${usd(p ? p.equity + p.pointsCost + d.siteDebt : 0)}`}
       </button>
@@ -1398,7 +1422,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
   const dev = game.developments[bbl];
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
   if (dev) return <JobBench game={game} parcels={parcels} dev={dev} />;
-  if (f.built) return <div className="pf-bench"><ConvertLever f={f} game={game} parcels={parcels} /></div>;
+  if (f.built) return <ConvertBench f={f} game={game} parcels={parcels} />;
   if (!st) {
     return (
       <div className="pf-bench">
@@ -1446,7 +1470,16 @@ function FirstUse({ st }: { st: Studio }) {
   );
 }
 
-function ConvertLever({ f, game, parcels }: P) {
+/**
+ * CONVERTING A STANDING BUILDING, ON THE SAME STUDIO (BUILD_DESK_PLAN 6.1):
+ * the choice and your market study above, with the same evidence under it
+ * (the leases, the buildings opened and sold nearby, the bank's view), and
+ * the same result pinned below: total cost, yield and profit on your
+ * figures, your cheque, the one button, and a receipt when you change the
+ * programme or the study. The figures are the conversion plan's own
+ * (dev.ts planAdaptiveReuse) and yourStudy's on it.
+ */
+function ConvertBench({ f, game, parcels }: P) {
   const { bbl, rec } = f;
   const saved = game.holdings[bbl]?.devDraft?.reuseTarget;
   const [target, setTarget] = useState<"multifamily" | "mixed">(saved ?? "multifamily");
@@ -1457,35 +1490,60 @@ function ConvertLever({ f, game, parcels }: P) {
   const equity = (plan?.equity ?? 0) + (plan?.pointsCost ?? 0);
   const purse = groundbreakPurse(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
-  const short = plan ? Math.max(0, devFundingNeed(plan).whole - have) : 0;
+  const need = plan ? devFundingNeed(plan).whole : 0;
+  const short = plan ? Math.max(0, need - have) : 0;
   const pick = (t: "multifamily" | "mixed") => { setTarget(t); useStore.getState().setDevDraft(bbl, { reuseTarget: t }); };
   const study: YourStudy = game.holdings[bbl]?.devDraft?.study ?? {};
+  const y = plan ? yourProForma(plan, study) : null;
+  const now: Figures | null = plan ? {
+    cost: plan.basisTotal, yoc: y ? y.yoc : null, profit: y ? y.profit : null, cheque: need, short,
+    what: { use: target === "mixed" ? "Mixed" : "Apartments", study: JSON.stringify(study) },
+  } : null;
+  const rcpt = useReceipt(now, false);
+  const studyAt = useRef<HTMLDivElement>(null);
+  const ask = <button type="button" className="pf-link" onClick={() => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>your study</button>;
   return (
-    <>
-      <div className="pf-h pf-bench-sub">Convert it</div>
-      <div className="pf-choices pf-two">
-        <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, rebuild the inside as homes" onPick={() => pick("multifamily")} />
-        <Choice on={target === "mixed"} now={false} label="Mixed" blurb="70% homes, 20% offices, 10% shops" onPick={() => pick("mixed")} />
+    <div className="pf-build-shell">
+      <div className="pf-bench pf-build">
+        <div className="pf-h pf-bench-sub">Convert it</div>
+        <div className="pf-choices pf-two">
+          <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, rebuild the inside as homes" onPick={() => pick("multifamily")} />
+          <Choice on={target === "mixed"} now={false} label="Mixed" blurb="70% homes, 20% offices, 10% shops" onPick={() => pick("mixed")} />
+        </div>
+        {!el.ok ? <div className="pf-lever-text pf-bad">{el.why}</div>
+          : bar ? <div className="pf-lever-text pf-bad">{bar} A conversion is a change of use, and the district has to host it.</div>
+          : plan ? (
+            <>
+              <Effect rows={[
+                { k: "Building", a: `${sf(rec.bldgArea)} today`, b: `${sf(plan.sf)} ${target === "mixed" ? "mixed" : "apartments"}` },
+                { k: "Conversion budget", a: "", b: usd(plan.costTotal) },
+                { k: "Income given up, in the basis", a: "", b: usd(plan.landBasis) },
+                { k: "Takes", a: "", b: `${plan.months} months` },
+              ]} note="The building leaves its market when work starts; the homes arrive at delivery." />
+              <div className="pf-bv pf-yours" ref={studyAt}>
+                <StudyForm p={plan} g={study} put={(patch) => useStore.getState().setDevDraft(bbl, { study: { ...study, ...patch } })} game={game} parcels={parcels} bbl={bbl} />
+              </div>
+            </>
+          ) : <div className="pf-lever-text pf-dim">This shell cannot carry that programme.</div>}
+        <div className="pf-fx-note">To build new here, empty the building and take it down first (Building → Empty the building).</div>
       </div>
-      {!el.ok ? <div className="pf-lever-text pf-bad">{el.why}</div>
-        : bar ? <div className="pf-lever-text pf-bad">{bar} A conversion is a change of use, and the district has to host it.</div>
-        : plan ? (
-          <>
-            <Effect rows={[
-              { k: "Building", a: `${sf(rec.bldgArea)} today`, b: `${sf(plan.sf)} ${target === "mixed" ? "mixed" : "apartments"}` },
-              { k: "Conversion budget", a: "", b: usd(plan.costTotal) },
-              { k: "Income given up, in the basis", a: "", b: usd(plan.landBasis) },
-              { k: "Takes", a: "", b: `${plan.months} months` },
-            ]} note="The building leaves its market when work starts; the homes arrive at delivery." />
-            <div className="pf-bv pf-yours">
-              <StudyForm p={plan} g={study} put={(patch) => useStore.getState().setDevDraft(bbl, { study: { ...study, ...patch } })} game={game} parcels={parcels} bbl={bbl} />
-            </div>
-            {short > 0 && <div className="pf-lever-text pf-bad">Short {usd(short)} (equity, points and a 6% overrun cushion).</div>}
-            <Acts><button type="button" className="btn btn-sm btn-buy" disabled={short > 0} onClick={() => useStore.getState().convertUse(bbl, target, mixed)}>Convert · {usd(equity)}</button></Acts>
-          </>
-        ) : <div className="pf-lever-text pf-dim">This shell cannot carry that programme.</div>}
-      <div className="pf-fx-note">To build new here, empty the building and take it down first (Building → Empty the building).</div>
-    </>
+      {plan && now && (
+        <div className="pf-strip pf-strip-convert">
+          <div className="pf-strip-figs">
+            {stripFig("Total cost", usd(plan.basisTotal), `${plan.months} mo to convert`)}
+            {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "—", now.yoc != null ? "on your figures" : ask)}
+            {stripFig("Profit", now.profit != null ? signed(now.profit) : "—", now.profit != null ? "on your figures" : ask, (now.profit ?? 0) < 0)}
+            {stripFig("Your cheque", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${usd(have - need)} to spare`, !!purse.closed || short > 0)}
+          </div>
+          <ReceiptLine rcpt={rcpt} />
+          <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed}
+            title={short > 0 ? `Short ${usd(short)}: equity, the lender's fee and a 6% overrun cushion.` : undefined}
+            onClick={() => useStore.getState().convertUse(bbl, target, mixed)}>
+            {short > 0 ? `Short ${usd(short)}` : `Convert · ${usd(equity)}`}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

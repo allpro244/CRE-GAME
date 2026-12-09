@@ -116,6 +116,44 @@ for (const [name, R] of [["with a study", A], ["with none", B]]) {
   check(JSON.stringify(round.builtRecords) === JSON.stringify(R.g.builtRecords), `${name}: a save round-trips the record`);
 }
 
+// A CONVERSION KEEPS ITS STUDY TOO (BUILD_DESK_PLAN 6.1). The conversion bench
+// asks the same market study as a new building, so the job it starts is
+// stamped the same way: the plan's budget and programme, and the study on the
+// deed's draft, cut down to the uses the conversion builds.
+{
+  let c0 = E.firstListings(E.newGame(12007, parcels, 80_000_000), parcels, bbls);
+  for (let m = 0; m < 3; m++) c0 = E.advanceMonth(c0, parcels, bbls, adjacency);
+  let conv = null;
+  for (const l of [...c0.listings].sort((a, b) => a.ask - b.ask)) {
+    const rec = E.resolveRec(parcels, c0, l.bbl);
+    if (rec?.class !== "office" || !(rec.bldgArea > 15000) || l.ask > 30_000_000) continue;
+    const pr = E.executePurchase(c0, parcels, l.bbl, l.ask, "cash", false, 1);
+    if (pr.err || !pr.s.holdings[l.bbl]) continue;
+    // vacant possession, by hand: the test is the stamp, not the emptying
+    const own = structuredClone(pr.s);
+    own.holdings[l.bbl].tenants = []; own.holdings[l.bbl].occ = 0;
+    const plan = E.planAdaptiveReuse(own, parcels, l.bbl, "multifamily");
+    if (!plan) continue;
+    own.holdings[l.bbl].devDraft = { ...(own.holdings[l.bbl].devDraft ?? {}), reuseTarget: "multifamily", study: { rent: { multifamily: 41, retail: 33, industrial: 9 }, leaseUpM: 11, cap: 5.5 } };
+    const st = E.startAdaptiveReuse(own, parcels, l.bbl, "multifamily");
+    if (st.err) continue;
+    conv = { bbl: l.bbl, plan, own, d: st.s.developments[l.bbl] };
+    break;
+  }
+  check(!!conv, "a conversion was started on an office building bought for the purpose");
+  if (conv) {
+    const sd = conv.d?.said;
+    check(!!sd && sd.startM === conv.own.month, "the conversion job is stamped the month it starts");
+    check(sd?.months === conv.plan.months && sd?.cost > 0, `the stamp is the conversion plan's own budget and programme (${M(sd?.cost ?? 0)}, ${sd?.months} months)`);
+    check(sd?.study?.rent?.multifamily === 41 && sd?.study?.rent?.retail === 33 && sd?.study?.leaseUpM === 11 && sd?.study?.cap === 5.5, "the study on the deed's draft is kept with the conversion");
+    check(sd?.study?.rent?.industrial === undefined, "a rent for a use the conversion does not build is left out");
+    const y = E.yourProForma(conv.plan, { rent: { multifamily: 41, retail: 33 }, leaseUpM: 11, cap: 5.5 });
+    check(!!sd?.yours && !!y && Math.round(sd.yours.profit) === Math.round(y.profit), `the pro forma kept is the player's own on the conversion plan (profit ${M(sd?.yours?.profit ?? 0)})`);
+    conv.own.holdings[conv.bbl].devDraft.study.rent.multifamily = 99;
+    check(sd?.study?.rent?.multifamily === 41, "it is a copy: editing the draft afterwards does not rewrite it");
+  }
+}
+
 // IT MOVES NOTHING: same seed, same job, with and without a study
 const same = A.g.month === B.g.month && Math.round(A.g.cash) === Math.round(B.g.cash)
   && JSON.stringify(A.g.holdings[pick.bbl]?.loan) === JSON.stringify(B.g.holdings[pick.bbl]?.loan)

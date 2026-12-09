@@ -33,6 +33,7 @@ import { jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
+import { OUT_OF_TOWN } from "@/engine/contractors";
 import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
 import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
@@ -1188,7 +1189,9 @@ function LoanLever({ st, index }: { st: Studio;
           <div className="pf-ask-top"><span>Builder</span><b>{plan.bid.name}</b></div>
           <div className="pf-fx-note">
             The lowest bid on this job today: {bidWord(plan.bid.markup)}{index !== undefined && Number.isFinite(index) ? `. The town's jobs are going at ${bidWord(index)} on average` : ""}.
-            {" "}A builder bids higher the more of its crews a job ties up, so size moves this. The contract is signed at this bid when ground breaks.
+            {" "}{plan.bid.gc === OUT_OF_TOWN
+              ? "The town's own builders do not have the crews free for a job this size, so the lowest bid is from out of town: it brings its crews and pays them to live away, and its price does not move with how busy the town is."
+              : "A builder bids higher the more of its crews a job ties up, so size moves this."} The contract is signed at this bid when ground breaks.
           </div>
         </div>
       )}

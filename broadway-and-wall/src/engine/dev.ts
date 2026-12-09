@@ -126,7 +126,7 @@ import type { ConstructionQuote, LtcSizedBy } from "./proforma";
 import { money } from "./money";
 import { beliefOf, whyBelief } from "./beliefs";
 import { why } from "./why";
-import { tenderQuote, signContract } from "./contractors";
+import { tenderQuote, signContract, OUT_OF_TOWN } from "./contractors";
 import { consentFor, purseOf } from "./vehicles";
 import { formSyndication, maxOutside, settleSyndications, syndicateBar, chargeDevFee } from "./syndicate";
 import { heldByRaises, PITCH_MULT, drawRivalRaise, poolLeft } from "./investors";
@@ -4332,7 +4332,8 @@ const TYPICAL_SF = 26_000;
 function jobLoad(s: GameState): number {
   let load = 0;
   // (a job whose groundbreak is still ahead holds no crew yet: casualty.ts)
-  for (const j of s.cityJobs ?? []) if (!j.orphaned && j.startM <= s.month) load += Math.max(0, j.sf ?? 0) / TYPICAL_SF;
+  // (...and one the out-of-town builder holds is built by crews it brought: contractors.ts OUT_OF_TOWN)
+  for (const j of s.cityJobs ?? []) if (!j.orphaned && j.startM <= s.month && j.gc !== OUT_OF_TOWN) load += Math.max(0, j.sf ?? 0) / TYPICAL_SF;
   return load;
 }
 

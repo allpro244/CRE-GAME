@@ -19,7 +19,11 @@
 //   - the month's tender then passes it by: no award, no "bid" setback, and
 //     the budget the day after is the budget of the plan;
 //   - the index still counts the bid (the signed list is struck into it);
-//   - the firms' jobs are signed the same way (one rulebook).
+//   - the firms' jobs are signed the same way (one rulebook);
+//   - THE OUT-OF-TOWN BUILDER bids every tender: no job, however large, is
+//     bid above its price; a job too big for the town's crews goes to it; a
+//     job it holds keeps it (it is never re-tendered) and takes none of the
+//     town's crews.
 import { permittedUse } from "./permitted-use.mjs";
 import { assertFreshBundle } from "./fresh.mjs";
 assertFreshBundle();
@@ -136,6 +140,55 @@ if (start) {
   check(firmJobs > 0, `firms broke ground on ${firmJobs} jobs in five years`);
   check(signed === firmJobs, `each holds a contractor and a bid from its first day (${signed} of ${firmJobs})`);
   check(awards >= firmJobs, `and each was counted in the index (${awards} firm bids struck)`);
+}
+
+// ---- the out-of-town builder: the price a job too big for the town is let at
+{
+  const OUT = E.OUT_OF_TOWN;
+  check(OUT === -1 && typeof E.contractorName === "function", "the out-of-town builder has an id of its own, apart from the town's contractors");
+  const huge = E.tenderQuote(g, "probe-lot", 3_000_000);
+  check(!!huge && huge.gc === OUT && huge.name === E.OUT_OF_TOWN_NAME, `a job of three million feet goes out of town (${huge?.name}, ${P(huge?.markup ?? NaN)} over direct cost)`);
+  // overhead and profit 12%, travel 19.7%, and an estimate's error of 6% either way: inside four of them
+  check(!!huge && huge.markup > 0.317 - 0.24 && huge.markup < 0.317 + 0.24, "its bid is overhead and profit plus the cost of crews living away, give or take its estimate");
+  let over = 0, n = 0, local = 0, last = -Infinity, down = 0;
+  for (let sf = 4000; sf < 3e6; sf *= 1.25) {
+    const q = E.tenderQuote(g, "probe-lot", sf);
+    if (!q) continue;
+    n++; if (q.markup > huge.markup + 1e-12) over++; if (q.gc !== OUT) local++; if (q.markup < last - 1e-12) down++; last = q.markup;
+  }
+  check(n > 20 && over === 0, `no job of any size is bid above the out-of-town price (${n} sizes on one lot)`);
+  check(down === 0, "and the bid still never falls as the job grows");
+  check(local > 0, `the town's own builders still win what they have the crews for (${local} of ${n} sizes)`);
+  // across lots and months the out-of-town builder's estimate differs, the law does not
+  let seen = 0, inBand = 0;
+  for (let i = 0; i < 400; i++) { const q = E.tenderQuote(g, "lot-" + i, 3_000_000); if (q?.gc === OUT) { seen++; if (Math.abs(q.markup - 0.317) < 0.24) inBand++; } }
+  check(seen === 400 && inBand === 400, "on 400 lots its bid is that price every time, each with its own estimate");
+
+  // a job it holds keeps it, and takes none of the town's crews
+  if (start) {
+    const { s, bbl, use, fl } = start;
+    const st = E.startDevelopment(s, parcels, bbl, use, fl, 0.6, "gmp");
+    const w0 = structuredClone(st.s);
+    w0.developments[bbl].gc = OUT; w0.developments[bbl].gcBid = huge.markup;
+    let w = w0;
+    for (let m = 0; m < 3; m++) w = E.advanceMonth(w, parcels, bbls, adjacency);
+    const d = w.developments[bbl];
+    check(!!d && d.gc === OUT && d.gcBid === huge.markup, "three months on the job is still the out-of-town builder's, at its bid");
+    check(!!d && !(d.setbackLog ?? []).some((x) => x.kind === "retender" || x.kind === "bid" || x.kind === "gc"), "it was never put back out to tender");
+    check(E.contractorName(w.econ, d?.gc) === E.OUT_OF_TOWN_NAME, "the job's file names it");
+  }
+  // the crews: the same town with its largest running job handed to the out-of-town builder has idler local trades
+  let c = E.firstListings(E.newGame(73303, parcels, 5_000_000), parcels, bbls);
+  for (let m = 0; m < 8; m++) c = E.advanceMonth(c, parcels, bbls, adjacency);
+  const running = (c.cityJobs ?? []).filter((j) => !j.orphaned && j.startM <= c.month && j.gc !== undefined && j.gc !== OUT);
+  check(running.length > 0, `${running.length} jobs are running with the town's builders`);
+  if (running.length) {
+    const a = structuredClone(c), b = structuredClone(c);
+    for (const j of b.cityJobs) if (!j.orphaned && j.startM <= c.month && j.gc !== undefined) j.gc = OUT;
+    const a1 = E.advanceMonth(a, parcels, bbls, adjacency), b1 = E.advanceMonth(b, parcels, bbls, adjacency);
+    const sf = running.reduce((t, j) => t + j.sf, 0);
+    check(b1.econ.crewUtil < a1.econ.crewUtil - 1e-4, `built by crews from out of town, those jobs leave the town's trades less booked (${(a1.econ.crewUtil * 100).toFixed(2)}% to ${(b1.econ.crewUtil * 100).toFixed(2)}%, ${Math.round(sf).toLocaleString()} sf of work)`);
+  }
 }
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nPASS — the plan is priced on the bid the job signs\n");

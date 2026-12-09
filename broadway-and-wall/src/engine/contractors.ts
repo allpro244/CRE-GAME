@@ -7,7 +7,11 @@
 // overhead. Every job that breaks ground — yours, a rival's, the street's —
 // goes out to tender, each contractor bids it from its OWN order book and
 // the input costs of the day, the lowest bid wins, and the city's cost index
-// is the average of the winning bids. A contractor that won too much in a
+// is the average of the winning bids. A plan is priced on the tender of its
+// own job, and the job signs at that bid the day it breaks ground
+// (tenderQuote, signContract). One more builder bids every tender from
+// outside the town, at a price that does not depend on the town's order
+// book (OUT_OF_TOWN): it is what a job too big for the locals is let at. A contractor that won too much in a
 // boom carries a crew it cannot feed when the work dries up, bids under cost
 // to keep it, loses money and fails; its jobs are re-tendered and its men
 // leave the trade.
@@ -78,6 +82,59 @@ const N_GC = 5, ENTRANT_SHARE = 0.08;
  * what a loss-making year costs it beyond the loss.
  */
 const BOND_MULT = 25;
+/**
+ * THE OUT-OF-TOWN BUILDER (2026-12-09). The town's own contractors were the
+ * only bidders, so a job they were too booked for had no other price: each
+ * bid climbs BID_SLOPE for every unit its book runs past its crews, without
+ * limit. Measured on the reference town (seed 12007, eight years): a 26,000
+ * sf job bid about at the index, 130,000 sf 23-41% over direct cost, 260,000
+ * sf (half the town's whole construction workforce) 34-62%; a 38,600 sf
+ * office in a browser game's second month drew a lowest bid of 44%. BID_SLOPE
+ * was calibrated on bids 10-15% under cost in a lull and 15-30% over in a
+ * boom; 44-62% is the line run past everything it was fitted to.
+ *
+ * What bounds it in life is that the trade is not closed. A regional or
+ * national builder will take a job the locals cannot staff: it brings its
+ * crews and pays them to live away from home. Its price does not depend on
+ * how booked this town is; it is the same direct cost, the same overhead and
+ * profit, plus the travel:
+ *
+ *   TRAVEL = labour's share of hard cost x per diem / a day's loaded pay
+ *          = 0.45 x $178 / (8 h x $50.92) = 0.197
+ *
+ *   0.45    on-site labour's share of hard cost: the cost index's own
+ *           LABOUR_SHARE (market.ts; RSMeans / BLS construction cost shares) [S]
+ *   $178    the federal standard per diem for a day away, lodging $110 and
+ *           meals $68 (GSA, FY2025 and FY2026 standard CONUS rate); private
+ *           contractors pay travelling craft $125-180 a day [S]
+ *   $50.92  an hour of construction labour to its employer, wages $35.47 and
+ *           benefits $15.45 (BLS Employer Costs for Employee Compensation,
+ *           construction, December 2025) [S]
+ *
+ * A ratio of two prices of the same year, so it holds in any year's dollars.
+ * The builder bids every tender, the reference one included, with the same
+ * estimating error as anybody (BID_SD), and wins when the lowest local bid is
+ * above its own: about 32% over direct cost, just past the top of what the
+ * local bids were calibrated on. Its crews are not the town's, so a job it
+ * builds loads no local contractor's book and no local crew (dev.ts jobLoad),
+ * its margin is earned outside the town (no book here, like the nation's
+ * other firms), and it does not fail on this town's cycle. It is not in
+ * `firms`; a job it holds carries OUT_OF_TOWN as its contractor.
+ */
+const TRAVEL = 0.45 * 178 / (8 * 50.92);
+/** The out-of-town builder's id on a job (`gc`), and its name. The town's own contractors are numbered from 1. */
+export const OUT_OF_TOWN = -1;
+export const OUT_OF_TOWN_NAME = "Continental Builders (out of town)";
+const OUTSIDER: Contractor = Object.freeze({ id: OUT_OF_TOWN, name: OUT_OF_TOWN_NAME, share: 0, cash: 0, foundedM: 0, won: 0 });
+/** The out-of-town builder's bid on a tender: overhead and profit, the travel, and its own estimate's error. */
+function outsideBid(key: string): number { return OHP + TRAVEL + estimateError(key); }
+/** Who holds a job, by the id on it: one of the town's contractors, or the out-of-town builder. Null for a contractor since gone (the job is out to tender). */
+export function contractorName(e: Econ, gc: number | undefined): string | null {
+  if (gc === undefined) return null;
+  if (gc === OUT_OF_TOWN) return OUT_OF_TOWN_NAME;
+  return e.gcs?.firms.find((f) => f.id === gc && f.failedM === undefined)?.name ?? null;
+}
+
 /** The floor area of a typical job (dev.ts TYPICAL_SF): one crew-load. */
 export const GC_JOB_SF = 26_000;
 /** A typical job's months in the ground (BUILD_MONTHS, stock-weighted). */
@@ -182,20 +239,28 @@ function backlogs(s: GameState, B: ContractorBook): Map<number, number> {
   return m;
 }
 
+/** One bidder's estimate against another's on the same drawings (BID_SD): one error per bidder per tender, whoever the bidder is. */
+function estimateError(key: string): number { return BID_SD * hashNormal(key); }
+
 /** One contractor's markup on a job of `load`, given its book. */
 function markup(f: Contractor, booked: number, load: number, cap: number, key: string): number {
   const u = (booked + load) / Math.max(1e-6, f.share * cap);
-  return OHP + BID_SLOPE * (u - 1) + BID_SD * hashNormal(key);
+  return OHP + BID_SLOPE * (u - 1) + estimateError(key);
 }
 
 /** The lowest bid on a job of `load` today, each contractor bidding from its own book; a contractor whose bonding the job would pass does not bid. */
 function lowestBid(s: GameState, B: ContractorBook, live: Contractor[], booked: Map<number, number>, cap: number, unit: number, bbl: string, startM: number, load: number): { f: Contractor; m: number } | null {
   let best: Contractor | undefined, bm = Infinity;
   const bondable = B.funded ? live.filter((f) => ((booked.get(f.id) ?? 0) + load) * unit * JOB_MONTHS <= BOND_MULT * Math.max(0, f.cash)) : live;
-  for (const f of bondable.length ? bondable : live) {
+  // (A job no local contractor could bond used to be bid by all of them
+  // anyway, so that it had a bidder at all. It has one now.)
+  for (const f of bondable) {
     const m = markup(f, booked.get(f.id) ?? 0, load, cap, `${s.seed}|bid|${bbl}|${startM}|${f.id}|${s.month}`);
     if (m < bm) { bm = m; best = f; }
   }
+  // ...and the out-of-town builder, whose price is not this town's order book
+  const out = outsideBid(`${s.seed}|bid|${bbl}|${startM}|out|${s.month}`);
+  if (out < bm) { bm = out; best = OUTSIDER; }
   return best ? { f: best, m: bm } : null;
 }
 
@@ -244,10 +309,10 @@ export function tenderQuote(s: GameState, bbl: string, sf: number): TenderQuote 
  */
 export function signContract(s: GameState, job: { bbl: string; sf: number; gc?: number; gcBid?: number }, bid: { gc: number; markup: number } | undefined, who: "player" | "firm"): void {
   const B = s.econ.gcs;
-  const f = bid && B?.firms.find((x) => x.id === bid.gc && x.failedM === undefined);
+  const f = bid && (bid.gc === OUT_OF_TOWN ? OUTSIDER : B?.firms.find((x) => x.id === bid.gc && x.failedM === undefined));
   if (!B || !bid || !f) return;
   job.gc = f.id; job.gcBid = bid.markup;
-  f.won++;
+  if (f !== OUTSIDER) f.won++;
   (B.signed ??= []).push({ who, gc: f.name, markup: bid.markup, sf: job.sf, w: loadOf(job as Job) });
   if (who !== "player") return;
   const id = why(s, {
@@ -276,7 +341,7 @@ export function tickContractors(s: GameState): number {
 
   // ---- the tenders: every job that broke ground and has no contractor
   for (const { job, who } of liveJobs(s)) {
-    if (job.gc !== undefined && live.some((f) => f.id === job.gc)) continue;
+    if (job.gc === OUT_OF_TOWN || (job.gc !== undefined && live.some((f) => f.id === job.gc))) continue;
     const load = loadOf(job);
     const win = lowestBid(s, B, live, booked, cap, unit, job.bbl, job.startM, load);
     if (!win) break;
@@ -284,8 +349,8 @@ export function tickContractors(s: GameState): number {
     const reTender = job.gc !== undefined;
     const prevBid = job.gcBid;
     job.gc = best.id; job.gcBid = bm;
-    best.won++;
-    booked.set(best.id, (booked.get(best.id) ?? 0) + load);
+    // (the out-of-town builder's crews are its own: no book here to add the job to)
+    if (best !== OUTSIDER) { best.won++; booked.set(best.id, (booked.get(best.id) ?? 0) + load); }
     bids.push({ who, gc: best.name, markup: bm, sf: job.sf, w: load });
     if (who === "player") awardPlayer(s, job as unknown as PlayerJob, best, bm, reTender, prevBid);
     else if (who === "firm") awardFirm(job as Job & { cost?: number; spent?: number }, bm, B.idx, reTender, prevBid);
@@ -293,6 +358,7 @@ export function tickContractors(s: GameState): number {
   // ---- the reference tender: one standard job, quoted, not built
   let ref = Infinity;
   for (const f of live) ref = Math.min(ref, markup(f, booked.get(f.id) ?? 0, 1, cap, `${s.seed}|ref|${s.month}|${f.id}`));
+  ref = Math.min(ref, outsideBid(`${s.seed}|ref|${s.month}|out`));
   if (!Number.isFinite(ref)) ref = OHP;
   const wSum = bids.reduce((a, b) => a + b.w, 0) + 1;
   const monthMarkup = (bids.reduce((a, b) => a + b.w * b.markup, 0) + ref) / wSum;

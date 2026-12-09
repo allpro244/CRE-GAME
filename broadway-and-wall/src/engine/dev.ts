@@ -126,7 +126,7 @@ import type { ConstructionQuote, LtcSizedBy } from "./proforma";
 import { money } from "./money";
 import { beliefOf, whyBelief } from "./beliefs";
 import { why } from "./why";
-import { tenderQuote, signContract, OUT_OF_TOWN } from "./contractors";
+import { tenderQuote, signContract, takeoverPrice, OUT_OF_TOWN } from "./contractors";
 import { consentFor, purseOf } from "./vehicles";
 import { formSyndication, maxOutside, settleSyndications, syndicateBar, chargeDevFee } from "./syndicate";
 import { heldByRaises, PITCH_MULT, drawRivalRaise, poolLeft } from "./investors";
@@ -2680,7 +2680,7 @@ function startDevelopmentUncapped(
  */
 export function takeoverEquityNeed(
   s: GameState, parcels: ParcelTable, bbl: string,
-  half: { use: string; sf: number; floors: number; progress: number; costToComplete: number },
+  half: { use: string; sf: number; floors: number; progress: number; costToComplete: number; gcBid?: number },
 ): number {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec || !rec.lotArea) return 0;
@@ -2688,14 +2688,15 @@ export function takeoverEquityNeed(
   const coverage = Math.max(0.08, Math.min(0.9, half.sf / Math.max(1, rec.lotArea * floors)));
   const plan = planDevelopment(s, parcels, bbl, half.use as DevUse, floors, coverage, "gmp", undefined, { vested: true, shell: true });
   if (!plan) return 0;
-  const remaining = Math.max(0, Math.round(half.costToComplete)) + plan.leaseUp;
+  // the work left, re-let at today's bid (the same number takeoverDevelopment starts on)
+  const remaining = takeoverPrice(s, bbl, half.sf, half.costToComplete, half.gcBid).cost + plan.leaseUp;
   const commitment = Math.round(remaining * Math.max(0.35, plan.ltc - 0.12));
   return Math.max(0, remaining - commitment) + Math.round(remaining * 0.06);
 }
 
 export function takeoverDevelopment(
   s: GameState, parcels: ParcelTable, bbl: string,
-  half: { use: string; sf: number; floors: number; progress: number; costToComplete: number },
+  half: { use: string; sf: number; floors: number; progress: number; costToComplete: number; gcBid?: number },
 ) {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec || !rec.lotArea || s.developments[bbl]) return;
@@ -2705,9 +2706,11 @@ export function takeoverDevelopment(
   const plan = planDevelopment(s, parcels, bbl, use, floors, coverage, "gmp", undefined, { vested: true, shell: true });
   if (!plan) return;
   const done = Math.max(0, Math.min(0.95, half.progress));
-  // What is left to build, plus the lease-up money — which the dead sponsor's
-  // budget no longer contains, because they spent it staying alive.
-  const remaining = Math.max(0, Math.round(half.costToComplete)) + plan.leaseUp;
+  // What is left to build, re-let at this job's bid today (contractors.ts
+  // takeoverPrice), plus the lease-up money — which the dead sponsor's budget
+  // no longer contains, because they spent it staying alive.
+  const relet = takeoverPrice(s, bbl, half.sf, half.costToComplete, half.gcBid);
+  const remaining = relet.cost + plan.leaseUp;
   const months = Math.max(3, Math.round(plan.months * (1 - done)) + 2);   // a stalled job restarts slowly
   // A takeover is financed, but not on construction-loan terms: the lender is
   // pricing a job somebody already failed at, so less of it and dearer.
@@ -2732,6 +2735,8 @@ export function takeoverDevelopment(
     events: 0, setbackLog: [],
     said: saidAt(s.month, { costTotal: remaining, months }),
   } satisfies Development;
+  // the work left is let today, at the bid it was priced on
+  signContract(s, s.developments[bbl], relet.bid, "player");
   rescheduleSupplyProject(s, bbl, s.month + months);
   s.cityJobs = (s.cityJobs ?? []).filter((j) => j.bbl !== bbl);
   s.news.unshift({

@@ -1429,11 +1429,15 @@ function ownerErr(bbl: string): number {
  */
 export const SITE_COST_SIGMA = 0.15;
 const SITE_COST_TERM_M = 60;
-export function siteCostMult(bbl: string, use: string, month: number, seed: number): number {
+/** The site's season: which control period of SITE_COST_TERM_M months, staggered by lot, `month` falls in. The site's cost draw and its bidders' estimates (contractors.ts) turn over with it. */
+export function siteSeason(bbl: string, month: number): number {
   let h = 2166136261;
   for (let i = 0; i < bbl.length; i++) { h ^= bbl.charCodeAt(i); h = Math.imul(h, 16777619); }
   const phase = (h >>> 0) % SITE_COST_TERM_M;
-  const epoch = Math.floor((month + phase) / SITE_COST_TERM_M);
+  return Math.floor((month + phase) / SITE_COST_TERM_M);
+}
+export function siteCostMult(bbl: string, use: string, month: number, seed: number): number {
+  const epoch = siteSeason(bbl, month);
   // ONE DRAW PER SITE, NOT PER USE (2026-12-02). The draw is the site's and
   // its controller's — ground, assemblage, crews, the season's book — so it
   // is the same whatever goes on the lot. Keyed by use too, one lot priced

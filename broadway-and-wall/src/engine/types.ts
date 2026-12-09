@@ -1365,7 +1365,8 @@ export interface Listing {
   // clearing it, and whoever buys inherits the steel that is already up and
   // the bill for the rest. Buying one starts a development at that progress
   // rather than at a hole in the ground.
-  halfBuilt?: { use: string; sf: number; floors: number; progress: number; costToComplete: number };
+  /** `gcBid`: the markup the dead sponsor's contractor held the job at (contractors.ts takeoverPrice), when it had one. */
+  halfBuilt?: { use: string; sf: number; floors: number; progress: number; costToComplete: number; gcBid?: number };
   /** The month the player last put a number to this seller (actions.ts buyListing): one offer a month, as the round. */
   offeredM?: number;
   /**

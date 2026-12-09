@@ -2,6 +2,14 @@
 
 Updated 2026-10-23. Classic is the only interface; the new shell is shelved (`?ui=next`).
 
+## Standing numbers moved while nobody was running the report (2026-12-09)
+`pnpm baseline:check` had not been run to the end for ~111 PRs (it took 50+ min; now ~17 min in parallel). Against the old record (19657cfb, 6 seeds x 300 months), main at 2110ba8 moved these; BASELINE.json was then regenerated so the next move shows. Each is unexplained until someone measures it:
+- [ ] Two rails now bind: industrial vacancy at its floor 8.3% of months (was 1%), industrial occupancy at its cap 11.7% (was 1.3%). A rail that binds in normal play is fake number five: find the mechanism it stands in for.
+- [ ] Land: p10 $28.4 -> $4.2 a foot (-85%), median $56.1 -> $33.7 (-40%), p90 +22%; lot affordability share 8.9% -> 0.7%.
+- [ ] Bank charge-offs 0.75% -> 1.83% of the book; senior spread 2.18 -> 1.76.
+- [ ] Vacancy: retail 2.9% -> 1.5%, industrial 2.4% -> 0.9%, flats 4.9% -> 5.7%; office rent index +27%.
+- [ ] Demolitions over the run 32 -> 5; job growth 1.064 -> 1.012.
+
 ## Doing now: lot development in Classic
 - [x] Test: sell lots to homebuilders end to end. Engine test `test/homebuild.mjs` passes on seeds 2, 3, 5: builders sign takedowns, build and sell the houses, and the ledger reconciles.
 - [ ] Pro forma before you start: cost and time for each stage (permits/rezoning, streets, lot sales) plus the total.

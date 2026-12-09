@@ -178,8 +178,11 @@ repo green. Nothing was out of balance. No band moved. The city was just quietly
 wrong, everywhere, and no harness in the repo was shaped to notice.
 
 So `BASELINE.json` is a committed record of ~31 standing numbers at a known
-commit, and `pnpm baseline:check` diffs the working tree against it. Seventeen
-seconds. It is a REPORT, not a gate: movement is not failure, because a fix that
+commit, and `pnpm baseline:check` diffs the working tree against it. It took
+seventeen seconds when it was written; the engine is slower now, and it takes
+about 17 minutes on four cores, one seed a process (2026-12-09; it ran 50+
+minutes one seed after another, and runs that long were stopped unread). Start
+it in the background before a long change, not after. It is a REPORT, not a gate: movement is not failure, because a fix that
 improves the world moves numbers. What it is for is making sure nobody moves one
 WITHOUT NOTICING. Regenerate with `pnpm baseline` when you have decided a move
 is correct — and say in the commit message why.

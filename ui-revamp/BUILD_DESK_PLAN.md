@@ -392,8 +392,8 @@ one PR; the PR says which rows it covers.
     the car park, the truck court, the open ground and any land left over,
     each at its own area on a lot of the lot's area, every stall and every
     dock door counted out, each named with its figure. The areas and counts
-    are to scale; the arrangement (bands across a lot drawn three wide to two
-    deep) is a diagram, and the drawing says so. `pnpm build-studio` checks
+    are to scale; the arrangement (bands across a lot drawn a little deeper
+    than wide) is a diagram, and the drawing says so. `pnpm build-studio` checks
     525 layouts (all ten products across the lot sizes each takes): bands add
     up to the lot, each is the layout's area, stalls and doors match, and the
     studio draws the plan the engine priced.

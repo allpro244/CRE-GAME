@@ -49,6 +49,15 @@ const lotsNow = (s) => s.listings.map((l) => ({ l, rec: E.resolveRec(parcels, s,
 for (let m = 0; m < 6 || (m < 48 && lotsNow(g).length === 0); m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 check(!!g.econ.gcs?.funded, "the town's contractors have their books");
 
+// ---- the index opens at what a job is quoted, not at a town with nothing on
+{
+  const qs = [];
+  for (let i = 0; i < 60; i++) { const q = E.tenderQuote(g, "open-" + i, 26_000); if (q) qs.push(q.markup); }
+  qs.sort((a, b) => a - b);
+  const med = qs[qs.length >> 1], idx = g.econ.gcs.idx;
+  check(qs.length === 60 && Math.abs(idx - med) < 0.06, `the opening index ${P(idx)} sits within an estimate's error of a typical job's quote (${P(med)}, median of 60 lots)`);
+}
+
 // ---- every plan carries today's tender, and size raises the bid
 let plans = 0, withBid = 0, same = 0, mono = 0, monoOf = 0, costUp = 0, costOf = 0;
 let start = null;
@@ -69,7 +78,8 @@ for (const x of lotsNow(g)) {
     const q = E.tenderQuote(s, x.l.bbl, p.sf);
     if (q && p.bid && q.gc === p.bid.gc && q.markup === p.bid.markup) same++;
     if (prev && p.sf > prev.sf && p.bid && prev.bid) {
-      monoOf++; if (p.bid.markup >= prev.bid.markup - 1e-12) mono++;
+      // (between the town's own builders: the out-of-town builder's site team is a sum per job, so its bid falls with size)
+      if (p.bid.gc !== E.OUT_OF_TOWN && prev.bid.gc !== E.OUT_OF_TOWN) { monoOf++; if (p.bid.markup >= prev.bid.markup - 1e-12) mono++; }
       // hard cost per foot, with the height premium taken out by comparing against the bid alone
       costOf++; if (p.hardCost / p.sf >= prev.hardCost / prev.sf * (1 + p.bid.markup) / (1 + prev.bid.markup) * 0.98) costUp++;
     }
@@ -82,7 +92,7 @@ for (const x of lotsNow(g)) {
 check(plans >= 20, `${plans} plans priced on real lots`);
 check(withBid === plans, `every plan carries the tender it was priced on (${withBid} of ${plans})`);
 check(same === plans, `and it is today's tender for that job, to the last digit (${same} of ${plans})`);
-check(monoOf > 10 && mono === monoOf, `a larger job on the same lot is never bid lower (${mono} of ${monoOf})`);
+check(monoOf > 10 && mono === monoOf, `a larger job on the same lot is never bid lower by the town's builders (${mono} of ${monoOf})`);
 check(costOf > 10 && costUp === costOf, `and the plan's hard cost a foot carries its bid (${costUp} of ${costOf})`);
 
 // ---- the bid is a price, not a label: the hard cost moves with it one for one
@@ -194,15 +204,27 @@ if (start) {
   check(!!huge && huge.gc === OUT && huge.name === E.OUT_OF_TOWN_NAME, `a job of three million feet goes out of town (${huge?.name}, ${P(huge?.markup ?? NaN)} over direct cost)`);
   // overhead and profit 12%, travel 19.7%, and an estimate's error of 6% either way: inside four of them
   check(!!huge && huge.markup > 0.317 - 0.24 && huge.markup < 0.317 + 0.24, "its bid is overhead and profit plus the cost of crews living away, give or take its estimate");
-  let over = 0, n = 0, local = 0, last = -Infinity, down = 0;
+  let n = 0, local = 0, lastLocal = -Infinity, down = 0, lastOut = Infinity, outN = 0, outUp = 0;
   for (let sf = 4000; sf < 3e6; sf *= 1.25) {
     const q = E.tenderQuote(g, "probe-lot", sf);
     if (!q) continue;
-    n++; if (q.markup > huge.markup + 1e-12) over++; if (q.gc !== OUT) local++; if (q.markup < last - 1e-12) down++; last = q.markup;
+    n++;
+    if (q.gc !== OUT) { local++; if (q.markup < lastLocal - 1e-12) down++; lastLocal = q.markup; }
+    else { outN++; if (q.markup > lastOut + 1e-12) outUp++; lastOut = q.markup; }
   }
-  check(n > 20 && over === 0, `no job of any size is bid above the out-of-town price (${n} sizes on one lot)`);
-  check(down === 0, "and the bid still never falls as the job grows");
-  check(local > 0, `the town's own builders still win what they have the crews for (${local} of ${n} sizes)`);
+  check(n > 20 && outN > 0 && local > 0, `${n} sizes on one lot: ${local} to the town's builders, ${outN} out of town`);
+  check(down === 0, "the town's builders' bid never falls as the job grows");
+  check(outUp === 0, "the out-of-town builder's never rises: its site team is one sum, spread over more work");
+  // a job is not mobilised for: a corner shop is never let out of town, however booked the town is
+  {
+    const e2 = structuredClone(g);
+    e2.econ.crewSteady *= 0.25;
+    let small = 0, smallOut = 0;
+    for (let i = 0; i < 200; i++) { const q = E.tenderQuote(e2, "lot-" + i, 6_500); if (q) { small++; if (q.gc === OUT) smallOut++; } }
+    const big = E.tenderQuote(e2, "probe-lot", 3_000_000);
+    check(small === 200 && smallOut === 0, `on 200 lots in a town with a quarter of its crews, a 6,500 sf job is never let out of town (${smallOut} of ${small})`);
+    check(big?.gc === OUT, "while a three-million-foot job there still is");
+  }
   // across lots and months the out-of-town builder's estimate differs, the law does not
   let seen = 0, inBand = 0;
   for (let i = 0; i < 400; i++) { const q = E.tenderQuote(g, "lot-" + i, 3_000_000); if (q?.gc === OUT) { seen++; if (Math.abs(q.markup - 0.317) < 0.24) inBand++; } }
@@ -220,6 +242,18 @@ if (start) {
     check(!!d && d.gc === OUT && d.gcBid === huge.markup, "three months on the job is still the out-of-town builder's, at its bid");
     check(!!d && !(d.setbackLog ?? []).some((x) => x.kind === "retender" || x.kind === "bid" || x.kind === "gc"), "it was never put back out to tender");
     check(E.contractorName(w.econ, d?.gc) === E.OUT_OF_TOWN_NAME, "the job's file names it");
+  }
+  // the player's own job books the town's crews like anyone's
+  if (start) {
+    const { s, bbl, use, fl } = start;
+    const st = E.startDevelopment(s, parcels, bbl, use, fl, 0.6, "gmp");
+    const d = st.s.developments[bbl];
+    if (d && d.gc !== OUT) {
+      const a = structuredClone(st.s), b = structuredClone(st.s);
+      b.developments[bbl].gc = OUT;
+      const a1 = E.advanceMonth(a, parcels, bbls, adjacency), b1 = E.advanceMonth(b, parcels, bbls, adjacency);
+      check(a1.econ.crewUtil > b1.econ.crewUtil + 1e-5, `the player's job takes the town's crews too (${(b1.econ.crewUtil * 100).toFixed(2)}% without it, ${(a1.econ.crewUtil * 100).toFixed(2)}% with it, ${Math.round(d.sf).toLocaleString()} sf)`);
+    } else check(false, "the player's job went to a town builder, to test its crews");
   }
   // the crews: the same town with its largest running job handed to the out-of-town builder has idler local trades
   let c = E.firstListings(E.newGame(73303, parcels, 5_000_000), parcels, bbls);

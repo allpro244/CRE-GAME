@@ -10,8 +10,9 @@
  * WHAT IS TO SCALE AND WHAT IS NOT. Every band's AREA is the engine's, drawn
  * to scale on a lot of the lot's own area, and the stalls and doors are
  * counted out one by one. The ARRANGEMENT is a diagram: bands across a lot
- * drawn three wide to two deep, the truck court behind the building, the car
- * park in front, the open ground on the street. The engine prices areas and
+ * drawn a little deeper than it is wide (the drawing's box is about square
+ * and the labels take a column of it), the truck court behind the building,
+ * the car park in front, the open ground on the street. The engine prices areas and
  * counts, not a drawing, so nothing here claims the lot's real outline.
  */
 import type { ProductSite } from "@/engine/products";
@@ -22,8 +23,8 @@ export type PlanKind = "excess" | "court" | "building" | "parking" | "open";
 export interface PlanBand { k: PlanKind; sf: number; y: number; d: number }
 export interface SitePlanRead { wFt: number; dFt: number; bands: PlanBand[] }
 
-/** The lot drawn three wide to two deep. */
-const ASPECT = 1.5;
+/** The lot drawn five wide to six deep: what fills the drawing's box beside a column of labels. */
+const ASPECT = 5 / 6;
 /** Rear to street. */
 const ORDER: PlanKind[] = ["excess", "court", "building", "parking", "open"];
 
@@ -58,7 +59,8 @@ export function stallMarks(stalls: number, bandDepthFt: number): { x: number; y0
   return out;
 }
 
-const LX = 166, LW = 232, LT = 74;          // the lot on the drawing: left edge, width, top
+/** About how wide a label of `n` characters is at the label size (10.5 px, the UI sans). */
+const labelW = (n: number) => n * 5.6;
 const LABEL: Record<PlanKind, (s: ProductSite, short: string) => string> = {
   building: (s, short) => `${short} · ${sf(s.gsf)}`,
   parking: (s) => `${s.stalls.toLocaleString()} stall${s.stalls === 1 ? "" : "s"} · ${sf(s.parkingSf)}`,
@@ -78,6 +80,14 @@ export function SitePlan({ site, lotSf, short, color, caption, viewBox }: {
   viewBox: string;
 }) {
   const plan = sitePlanOf(site, lotSf);
+  // THE LOT AS LARGE AS THE BOX TAKES IT: the box is the section's (so the two
+  // stages stand the same height beside the model), the title above, the
+  // street and the caption below, and a column of labels to the right
+  const [vx, , vw, vh] = viewBox.split(/\s+/).map(Number);
+  const longest = Math.max(...plan.bands.map((b) => LABEL[b.k](site, short).length));
+  const LT = 74, foot = 50, margin = 16;
+  const LW = Math.max(80, Math.min(vw - 2 * margin - 11 - labelW(longest), (vh - LT - foot) * ASPECT));
+  const LX = vx + margin + Math.max(0, (vw - 2 * margin - 11 - labelW(longest) - LW) / 2);
   const k = LW / plan.wFt, LH = plan.dFt * k;
   const park = plan.bands.find((b) => b.k === "parking");
   const bld = plan.bands.find((b) => b.k === "building");

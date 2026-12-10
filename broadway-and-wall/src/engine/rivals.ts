@@ -3304,8 +3304,19 @@ function deedOwnerKey(s: GameState, bbl: string): string {
  * closed-end vehicle: its investment period has ended (investEndM, a
  * fundEndM its LPs or a key-person event set, or a run-off), no successor
  * fund is on the road, and no scheme of its own is under way. An evergreen
- * one: a whole review cycle (SITE_REVIEW_M [S~], reused) empty, with no bid
- * made and no deal taken in it. The caller has checked the book is empty.
+ * one: a whole review cycle (SITE_REVIEW_M [S~], reused) empty, with no deal
+ * taken in it and no scheme under way. The caller has checked the book is empty.
+ *
+ * DEPLOYMENT, NOT BIDDING (2026-12-10, playtest O5). The evergreen clock used
+ * to be held open by any bid in the cycle (r.lastBidM), so a vehicle whose
+ * bids never won was immortal: seed 7919 had Brannock Property Co. sitting
+ * on $25.8M for 95 empty months with no deal, and two others like it. The
+ * investors of an open-ended vehicle judge the manager on capital put to
+ * work: an offer a seller did not take deploys nothing, and a manager that
+ * has not invested in a review cycle meets redemption requests [S~: INREV
+ * Guidelines / NCREIF ODCE fund terms: quarterly redemption at NAV, the
+ * manager's annual plan reviewed against deployment]. A deed it wins arrives
+ * the month it is taken (transferDeed), so a deal under way already reads here.
  */
 export function vehicleOver(s: GameState, r: Rival): boolean {
   if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return false;
@@ -3315,7 +3326,6 @@ export function vehicleOver(s: GameState, r: Rival): boolean {
   if (h.kind === "closed_end" || periodOver) return periodOver && !r.fundRaise;
   if ((r.emptyMs ?? 0) < SITE_REVIEW_M) return false;
   const since = s.month - SITE_REVIEW_M;
-  if ((r.lastBidM ?? -Infinity) > since) return false;
   return !dealLog(r).some((d) => d.m > since);
 }
 
@@ -7506,8 +7516,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     //  - AN EVERGREEN VEHICLE (open-end core, a REIT, a pension account, a
     //    family, an operator) has no term: it ends when a whole review cycle
     //    (SITE_REVIEW_M, the annual business plan of step 6.10 [S~], reused)
-    //    has passed with the book empty, no bid made, no deal taken and no
-    //    scheme under way — the board's annual review finding nothing to do
+    //    has passed with the book empty, no deal taken and no scheme under
+    //    way (a bid that no seller took is not capital put to work) — the board's annual review finding nothing to do
     //    with the money.
     // A BUILDER BETWEEN SCHEMES IS NOT A HUSK: a merchant sells what it built
     // and waits for the next site. Its exit is its own team's record (step 7

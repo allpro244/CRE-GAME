@@ -330,6 +330,77 @@ function hoodBoundaries(
 const liveMap = (m: maplibregl.Map | null): maplibregl.Map | null =>
   m && (m as unknown as { style?: unknown }).style ? m : null;
 
+/**
+ * KEEP THE EYE ABOVE THE ROOFS. MapLibre lets the camera zoom to 22, where at
+ * the default 55° pitch the eye is ~10 m up; the city stands far taller, so a
+ * wheel zoom over downtown ended with the camera inside a building and the
+ * screen filled with a clipped wall (playtest O9). Every camera update — wheel,
+ * drag, pitch, fly — passes through here: if the eye would sit lower than the
+ * tallest roof near the spot under it plus ROOF_CLEAR, the zoom backs off
+ * (same centre, pitch and bearing) until it clears. Backing off moves the eye
+ * back over other lots, so it checks again, a few times.
+ *
+ * The roofs are the city's own building volumes (the ones both the flat
+ * extrusions and the 3D city are drawn from), so the clamp holds while the 3D
+ * city is still building; once it is up, its own lot heights (a scheme risen
+ * since the city was cut) count too.
+ */
+const ROOF_CLEAR = 15;   // [D] metres of air between the eye and the roof: rooftop bulkheads, masts and crowns stand above a volume's top, and the near plane needs room
+const ROOF_REACH = 30;   // [D] metres round the eye searched for roofs: a wall closer than this fills the view
+const ROOF_CELL = 20;    // [D] metres per cell of the roof grid below; a volume marks every cell its box touches, so the grid errs high
+const M_PER_DEG = 111320;   // metres per degree of latitude (and of longitude at the equator)
+type RoofGrid = { kx: number; cells: Map<number, number> };
+const roofGrids = new WeakMap<object, RoofGrid>();
+function roofGrid(vols: BuildingVolume[]): RoofGrid {
+  let g = roofGrids.get(vols);
+  if (g) return g;
+  const lat0 = vols.find((v) => v.r?.length)?.r[0][1] ?? 0;
+  g = { kx: M_PER_DEG * Math.cos((lat0 * Math.PI) / 180), cells: new Map() };
+  for (const v of vols) {
+    if (!v.r?.length || !(v.z1 > 0)) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [lon, lat] of v.r) { const x = lon * g.kx, y = lat * M_PER_DEG; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    for (let cx = Math.floor(x0 / ROOF_CELL); cx <= Math.floor(x1 / ROOF_CELL); cx++)
+      for (let cy = Math.floor(y0 / ROOF_CELL); cy <= Math.floor(y1 / ROOF_CELL); cy++) {
+        const k = cx * 1000003 + cy;
+        if ((g.cells.get(k) ?? 0) < v.z1) g.cells.set(k, v.z1);
+      }
+  }
+  roofGrids.set(vols, g);
+  return g;
+}
+function roofNear(lon: number, lat: number, r: number, layer: RealCityLayer | null): number {
+  const vols = useStore.getState().city?.buildings3d as BuildingVolume[] | undefined;
+  let top = layer?.roofNear(lon, lat, r) ?? 0;
+  if (vols?.length) {
+    const g = roofGrid(vols), x = lon * g.kx, y = lat * M_PER_DEG;
+    for (let cx = Math.floor((x - r) / ROOF_CELL); cx <= Math.floor((x + r) / ROOF_CELL); cx++)
+      for (let cy = Math.floor((y - r) / ROOF_CELL); cy <= Math.floor((y + r) / ROOF_CELL); cy++)
+        top = Math.max(top, g.cells.get(cx * 1000003 + cy) ?? 0);
+  }
+  return top;
+}
+function aboveRoofs(next: { zoom: number }, layer: RealCityLayer | null): { zoom?: number } {
+  // the "next" MapLibre hands over is a whole transform clone, camera queries included
+  const t = next as unknown as { zoom: number; setZoom?(z: number): void; getCameraLngLat?(): maplibregl.LngLat; getCameraAltitude?(): number };
+  if (!t.setZoom || !t.getCameraLngLat || !t.getCameraAltitude) return {};
+  const asked = t.zoom;
+  let zoom = asked;
+  for (let i = 0; i < 4; i++) {
+    // a map not laid out yet (no size) has no eye: its camera position is NaN and throws
+    const alt = t.getCameraAltitude();
+    if (!Number.isFinite(alt)) break;
+    const at = t.getCameraLngLat();
+    const need = roofNear(at.lng, at.lat, ROOF_REACH, layer) + ROOF_CLEAR;
+    if (!(alt < need)) break;
+    // the eye's height over the centre halves with every zoom level
+    zoom -= Math.log2(need / Math.max(alt, 1)) + 1e-3;
+    t.setZoom(zoom);
+  }
+  return zoom === asked ? {} : { zoom };
+}
+if (typeof window !== "undefined") (window as unknown as { __roofNear?: typeof roofNear }).__roofNear = roofNear;   // for playtests
+
 export default function MapView() {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -396,6 +467,9 @@ export default function MapView() {
         minZoom: shot.wide.zoom - 0.9, // whole city stays in frame; tiles never vanish
         // Ultra draws the sky and the far shore (real/sky.ts), so its camera may tip up to them
         maxPitch: graphics === "ultra" ? 82 : 70,
+        // the eye never goes below the roofs round it (playtest O9: eleven
+        // wheel steps put it inside a tower) — see aboveRoofs
+        transformCameraUpdate: (next) => aboveRoofs(next, shownRef.current),
         attributionControl: { compact: true },
         canvasContextAttributes: { antialias: true },
         pixelRatio: ratioFor(graphics, dpr),

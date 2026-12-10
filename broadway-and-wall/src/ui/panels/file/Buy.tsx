@@ -55,7 +55,7 @@ import { assemblagePressure, buyQuote } from "@/engine/actions";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
 import { spendable, locDrawFor } from "@/engine/credit";
-import { cashToClose } from "@/ui/afford";
+import { cashToClose, closeShort, closeShortLine } from "@/ui/afford";
 import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
 import { useVacantSf } from "@/engine/leasing";
@@ -808,7 +808,7 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
   return <div className="pf-buy-notes">{out.map((x, i) => <div key={i} className="pf-buy-note">{x}</div>)}</div>;
 }
 
-function Act({ bbl, game, phase, px, anchor, listing, seller, adjacency, ap }: {
+function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency, ap }: {
   bbl: string; game: GameState; parcels: ParcelTable; phase: Phase; px: number; anchor: number;
   listing: GameState["listings"][number] | undefined; seller: Seller;
   adjacency: ReturnType<typeof useStore.getState>["adjacency"]; ap: Ap;
@@ -819,6 +819,21 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, adjacency, ap }: {
   const lbl = `${prof.label[0].toUpperCase()}${prof.label.slice(1)}`;
   const typical = `${lbl} takes what clears its own floor; it never walks because an offer is low.${listing ? ` On the market to ${monthLabel(lastMonthOf(game, listing))}.` : ""}`;
   const p = Math.round(px);
+  // CAN YOU CLOSE IT, said before a price is agreed (playtest O7): the engine
+  // takes an offer once the deposit can be paid, so every price a button here
+  // would agree (your offer, the ask, their number) is checked against the
+  // close the Commit tab will ask for.
+  const t0 = phase.k === "talks" ? phase.t : null;
+  const agreeAt = phase.k === "blind" ? [Math.max(1000, Math.round(p / 1000) * 1000)]
+    : phase.k === "listed" || phase.k === "talks" ? [p, ...(t0 ? [Math.round(t0.theirPrice)] : listing ? [Math.round(listing.ask)] : [])]
+    : [];
+  const shortKey = [...new Set(agreeAt)].join(",");
+  const shorts = useMemo(() => (shortKey ? shortKey.split(",").map(Number) : [])
+    .map((x) => ({ x, c: closeShort(game, parcels, bbl, x) })).filter((r) => r.c.short > 0),
+  [game, parcels, bbl, shortKey]);
+  const shortNote = shorts.length > 0 && (
+    <div className="pf-buy-small pf-bad" role="alert">{shorts.map((r) => <div key={r.x}><b>Cash short.</b> {closeShortLine(r.c, r.x)}</div>)}</div>
+  );
   switch (phase.k) {
     case "cold":
       return <div className="pf-buy-say pf-bad"><b>Not to you.</b> {phase.msg}<div className="pf-dim">Ask {usd(anchor)}. Not available to you.</div></div>;
@@ -860,6 +875,7 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, adjacency, ap }: {
               onClick={() => st().acceptCounter(bbl)}>Take {usd(t.theirPrice)}</button>}
             {t && <button type="button" className="btn" onClick={() => st().walkAway(bbl)}>Walk away</button>}
           </div>
+          {shortNote}
           <div className="pf-dim pf-buy-small">A price agreed puts it under contract: {usd(Math.round(p * DEPOSIT_PCT))} deposit goes hard, then 3 months to finance and close or forfeit it.</div>
         </>
       );
@@ -915,6 +931,7 @@ function Act({ bbl, game, phase, px, anchor, listing, seller, adjacency, ap }: {
           </div>
           <div className="pf-dim pf-buy-small">Above their reserve: a deal at your bid. Just below: they may name an ask. Well below: declined. Far below: talks end.{probes >= 2 ? ` ${probes} bids so far; their patience is limited.` : ""}</div>
           <div className="pf-lever-acts"><button type="button" className="btn btn-buy" onClick={() => st().bidBlind(bbl, bid)}>Bid {usd(bid)}</button></div>
+          {shortNote}
           <div className="pf-dim pf-buy-small">Price only. If accepted: {usd(Math.round(bid * DEPOSIT_PCT))} deposit goes hard; 3 mo to finance and close.</div>
         </>
       );

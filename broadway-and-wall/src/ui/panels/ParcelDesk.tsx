@@ -194,11 +194,14 @@ function ParcelPanelInner({
               const rent = m.inPlaceRent ?? m.marketRent;
               return (
                 <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", marginRight: 4 }}
-                  title={`Average rent ${m.inPlaceRent !== null ? "in place" : "(market estimate)"} $${rent.toFixed(2)}/sf/yr · value $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()}/sf of rentable area`}>
+                  title={`Average rent ${m.inPlaceRent !== null ? "in place" : "(market estimate)"} $${rent.toFixed(2)}/sf/yr · value $${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf gross, $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()}/sf of rentable area`}>
                   {/* ...and its size, first (owner, 2026-12-02: "the sqftage of any building should be right here") */}
                   <div><b>{Math.round(rec.bldgArea).toLocaleString()}</b> sf</div>
                   <div><b>${rent.toFixed(2)}</b>/sf avg rent</div>
-                  <div className="dim">${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()}/sf value</div>
+                  {/* PER GROSS SF, the area printed two lines up and the basis of the card's own
+                      "Value / sf" (GlanceCard). It divided by rentable here, so one card showed
+                      $119/sf and $96/sf for the same value (playtest 2026-12-09). Rentable is in the title. */}
+                  <div className="dim">${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf value</div>
                 </div>
               );
             })()}

@@ -64,7 +64,7 @@ import type { BuiltClass, Exit, GameState, Holding } from "./types";
 import { logBooks, logPrincipal, monthLabel, cloneState, poolDeedLedger, moveDeposit, closeDeedLedger } from "./types";
 import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { transferGroundLeaseOffBook } from "./actions";
-import { ownedHoldingNoiYr, ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "./value";
+import { leaveDeedCond, ownedHoldingNoiYr, ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "./value";
 import { PRODUCTS, productById, bumpLenderRel, noteLoanClosed, windowOpen, quote, statedLtv, stackPayoff } from "./debt";
 import { shortIndexOf } from "./market";
 import { sponsorStanding, markSponsor } from "./sponsor";
@@ -1235,6 +1235,7 @@ function accelerate(s: GameState, parcels: ParcelTable): number {
     moveDeposit(s, h, -depositsOn(h));   // the deposits go with the deed
     (s.lastTradeM ??= {})[bbl] = q;
     s.lois = s.lois.filter((l) => l.bbl !== bbl);
+    leaveDeedCond(s, bbl);
     delete s.holdings[bbl];
     if (s.workouts?.[bbl]) delete s.workouts[bbl];
     markSponsor(s, "seized", rec.address);

@@ -49,6 +49,7 @@
     "extleak": "node test/extleak.mjs",
     "swanfork": "node test/swanfork.mjs",
     "unsolicited-portfolio": "node test/unsolicited-portfolio.mjs",
+    "dead-letters": "node test/dead-letters.mjs",
     "conserve": "node test/conserve.mjs",
     "conserve:full": "CONSERVE_FULL=1 node test/conserve.mjs",
     "money-audit": "node test/money-audit.mjs",

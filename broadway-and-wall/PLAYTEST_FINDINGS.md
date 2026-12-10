@@ -189,17 +189,20 @@ point visited.
   land appraisal read residual and comparable land trades the way building
   appraisals read the tape.
 
-### O4. Later years run slower; state never sheds dead firms · **MEDIUM (speed)**
-- **Evidence**: headless ~13.5 s per game year early (two runs in parallel);
-  years 15–20 of leverage/adversarial on 7919 took 45–60 s per year vs ~23 s
-  early with less contention; passive 7919 14–20 s/yr. Saved state JSON
-  10.3 MB at year 1 → 19.4 MB at year 20; `rivals` grows 40 → 196 and is
-  never pruned (failed firms stay, flagged by `failedM`). Browser,
-  uncontended: start to playable ~6 s (11.5 s with 4 background jobs);
-  1.06–1.41 s per month advanced (≈13–17 s per game year).
-- **Proposal**: archive failed firms out of `s.rivals` (keep a summary for the
-  Players page/history); profile which per-month loops scale with
-  `rivals.length` or with history/tape length. See `OPTIMIZATION_HANDOFF.md`.
+### O4. Later years run slower · **LOW** (re-measured: mostly my machine load, not the game)
+- **First reading** (playtest, 2–6 jobs sharing 4 cores): 13.5 s per game year
+  early, 45–60 s in years 15–20.
+- **Re-measured on an idle machine** (2026-12-10, `node tools/perf-engine.mjs
+  --years 20`, seed 550991): the engine runs 970 ms a month in year 1 and
+  1,100–1,430 ms in years 15–20, about +35% over twenty years while the firm
+  list grows from 37 to 108 entries (55 live). That matches
+  `OPTIMIZATION_HANDOFF.md`, which also measured that pruning failed firms and
+  the state copy cost almost nothing. The large slowdown I first saw was CPU
+  contention between my own runs. Browser: start to playable ~6 s; 1.06–1.41 s
+  per month advanced (≈13–17 s a game year) at year 1–2.
+- **No fix built.** What is left is the modest engine growth and the
+  browser-side growth the handoff tracks; the owner's own machine is the open
+  measurement there.
 
 ### O5. Evergreen firms that bid forever and never buy never wind up · **LOW-MEDIUM** · FIXED, PR #1100
 - **Evidence** (seed 7919, year 10): Brannock Property Co. $25.8M cash,

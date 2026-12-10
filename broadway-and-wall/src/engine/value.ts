@@ -2788,6 +2788,18 @@ export function condIdxOf(rec: ParcelRecord, month: number, condition?: Conditio
  * same fall initialCondIdx reads between those two months — under the
  * plant's ceiling [D]. Null where nothing has been done to it on the record.
  */
+/**
+ * THE PLAYER'S DEED LEAVES IN THE CONDITION IT WAS KEPT IN (2026-12-10), on
+ * the street's record (s.deedCond), as a firm's does (rivals.ts forgetDeed).
+ * A sale, a seizure, a deed in lieu or an auction deleted the holding and with
+ * it the index the player's capital plan had kept, so the next reader of the
+ * street's record (streetCondIdx) read the deed's age estimate instead, as if
+ * no owner had ever spent a dollar on it.
+ */
+export function leaveDeedCond(s: GameState, bbl: string): void {
+  const q = s.holdings[bbl]?.condIdx;
+  if (q !== undefined && Number.isFinite(q)) (s.deedCond ??= {})[bbl] = { q, m: s.month };
+}
 export function streetCondIdx(s: { month: number; deedCond?: Record<string, { q: number; m: number }> }, rec: ParcelRecord): number | null {
   const d = s.deedCond?.[rec.bbl];
   if (!d) return null;

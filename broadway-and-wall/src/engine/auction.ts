@@ -32,7 +32,7 @@ import { logBooks, moveDeposit, monthLabel, nextJulyAfter, cloneState, closeDeed
 import { rng, rrange } from "./market";
 import { bidRound } from "./propmarket";
 import { openReoPortfolio } from "./portfoliosale";
-import { collateralAsIs, ownedHoldingValue, resolveRec } from "./value";
+import { leaveDeedCond, collateralAsIs, ownedHoldingValue, resolveRec } from "./value";
 import { lenderPressure, lenderByName, chargeLenderLoss, lenderConstitution } from "./lenders";
 import { markSponsor } from "./sponsor";
 import { recordComp } from "./comps";
@@ -604,6 +604,7 @@ function resolveAuction(s: GameState, parcels: ParcelTable) {
       moveDeposit(s, h, -depositsOn(h));
       s.lastTradeM = s.lastTradeM ?? {};
       s.lastTradeM[lot.bbl] = s.month;
+      leaveDeedCond(s, lot.bbl);
       delete s.holdings[lot.bbl];
       delete s.workouts![lot.bbl];
       s.lois = s.lois.filter((l) => l.bbl !== lot.bbl);

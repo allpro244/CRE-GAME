@@ -29,7 +29,7 @@ import { logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert
 import { firmShort } from "./firm";
 import { rrange } from "./market";
 import { sweepLocIdleCash } from "./credit";
-import { ownedHoldingValue, ownedHoldingNoiYr, resolveRec, holdingNOIYr, asIfOwned, rentableSf, useRentableSf, inPlace } from "./value";
+import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, resolveRec, holdingNOIYr, asIfOwned, rentableSf, useRentableSf, inPlace } from "./value";
 import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { recordComp } from "./comps";
 import { EXCHANGE_WINDOW_M, transferGroundLeaseOffBook, saleProceedsToSeller } from "./actions";
@@ -726,6 +726,7 @@ export function acceptPortfolioBid(
     }
     next.lastTradeM = next.lastTradeM ?? {};
     next.lastTradeM[bbl] = next.month;
+    leaveDeedCond(next, bbl);
     delete next.holdings[bbl];
     if (next.workouts?.[bbl]) delete next.workouts[bbl];
     next.lois = next.lois.filter((l) => l.bbl !== bbl);

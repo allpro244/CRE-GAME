@@ -11,7 +11,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE, restampOpeningHistory } from "./market";
-import { ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor } from "./value";
+import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
 import { tickSplits, materializeSplits, materializeSplit } from "./lotsplit";
@@ -45,7 +45,7 @@ import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews, repositionWork, sellerReadOf } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, LISTING_TERM_M, CONTRACT_CLOSE_M, withFirmWindow } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, reoTerm, LISTING_TERM_M, CONTRACT_CLOSE_M, withFirmWindow } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
 import { tickStreetLoans, retireFoldedLoans, maturityReviews } from "./streetLoans";
@@ -546,6 +546,16 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // own clock; this one stops while it runs. Letting it lapse while a counter
   // was on the table let the buyer accept that counter the next morning and
   // go under contract on a building that was no longer for sale.
+  // A DESK'S REPOSSESSION THAT RAN OUT UNSOLD IS STILL THE DESK'S (2026-12-10).
+  // The REO is held on nothing but its listing (rivals.ts, dev.ts: receiverFor),
+  // so a lapse deleted the bank's title with it: the deed became an off-market
+  // lead with no owner, and the next buyer paid nobody ("x:owner", money-audit
+  // seed 22 m90 — Cordage Debt Partners' REO listed m78, lapsed m89, bought m90).
+  // A bank keeps unsold REO on its books and puts it back with a broker, so
+  // the listing is renewed for the desk's own term at the ask it had reached.
+  for (const l of s.listings) {
+    if (l.receiverFor && l.expiresM <= s.month && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl)) l.expiresM = s.month + reoTerm(s, l.receiverFor);
+  }
   s.listings = s.listings.filter((l) => {
     const keep = (l.expiresM > s.month || s.talks?.[l.bbl]) && !s.holdings[l.bbl] && !isCivicLand(s, l.bbl);
     // a listing that ran out unsold is an off-market lead for a year (offmarket.ts, step 6.14)
@@ -1814,6 +1824,7 @@ function tickMonth(
         moveDeposit(s, s.holdings[pick.bbl], -depositsOn(s.holdings[pick.bbl]));   // the deposits go with the deed
         s.lastTradeM = s.lastTradeM ?? {};
         s.lastTradeM[pick.bbl] = s.month;
+        leaveDeedCond(s, pick.bbl);
         delete s.holdings[pick.bbl];
         if (s.workouts?.[pick.bbl]) delete s.workouts[pick.bbl];
         // THE FIRE-SALE BUYER IS A FIRM ON THE STREET. "A distressed buyer"
@@ -2973,6 +2984,7 @@ function receiverTakesJob(s: GameState, parcels: ParcelTable, d: GameState["deve
   }
   moveDeposit(s, h, -depositsOn(h));
   delete s.developments[d.bbl];
+  leaveDeedCond(s, d.bbl);
   delete s.holdings[d.bbl];
   if (s.workouts?.[d.bbl]) delete s.workouts[d.bbl];
   return { address: rec.address, sunk, gross, surplus, shortfall };
@@ -3100,6 +3112,7 @@ export function windDownFund(s: GameState, parcels: ParcelTable) {
     moveDeposit(s, h, -depositsOn(h));   // the deposits go with the deed, out of the vehicle that held them
     s.lastTradeM = s.lastTradeM ?? {};
     s.lastTradeM[h.bbl] = s.month;
+    leaveDeedCond(s, h.bbl);
     delete s.holdings[h.bbl];
     if (s.workouts?.[h.bbl]) delete s.workouts[h.bbl];
     s.lois = s.lois.filter((l) => l.bbl !== h.bbl);

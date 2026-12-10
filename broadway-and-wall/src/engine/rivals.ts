@@ -6117,7 +6117,7 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
  *  the examiners in one: LISTING_TERM_M x (2 - pressure) [D: the listing term,
  *  scaled by the desk's own pressure read; 12 months at none, 6 at full]. It
  *  was a random 6-12 months plus up to 6. */
-function reoTerm(s: GameState, lender: string): number {
+export function reoTerm(s: GameState, lender: string): number {
   return Math.round(LISTING_TERM_M * (2 - lenderPressure(lenderByName(s, lender))));
 }
 

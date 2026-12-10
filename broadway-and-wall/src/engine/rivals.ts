@@ -2140,6 +2140,54 @@ export function settleOpeningRates(s: GameState) {
   }
 }
 
+/**
+ * THE OPENING BOOKS, STRUCK ON THE SETTLED TOWN (2026-12-10). initRivals
+ * writes each firm's opening mortgages before the street has been surveyed:
+ * the cap rates are still the appraiser's provisional guess (CAP_BASE), and
+ * the land level and the demand map have not been reconciled. The surveys
+ * then move every building's value, and the firm's book is marked on the
+ * settled one (bookAppraisal), so the loan and the book were two answers for
+ * the same building. Measured at newGame, seeds 77003 / 12007 / 550991: the
+ * value the loans were sized on was 0.83 / 1.15 / 1.32 of the book's mark,
+ * and opening leverage read 39.1% / 46.3% / 51.9% of the book against
+ * targets of 47.4% / 48.3% / 47.6%: a firm's leverage was whatever the
+ * provisional cap rate happened to miss by.
+ *
+ * Here, once the surveys have settled (sim.ts newGame), every opening loan is
+ * resized on the appraisal the firm's book carries, at the grade it keeps the
+ * building (assetGrade), by the same desk's test (openingLoan); its basis and
+ * its dry powder follow. The desk, the coupon and the vintage stay as
+ * written. The surveys themselves read the provisional books (a firm's ticket
+ * reads its position): the survey prices what the street would pay, and the
+ * books are struck on what it found.
+ */
+export function restrikeOpeningBooks(s: GameState, parcels: ParcelTable) {
+  const mult = rivalCapitalMult(s.setup?.rivalCapital);
+  for (const r of s.rivals ?? []) {
+    if (!r.bbls.length) continue;
+    let equity = 0, basis = 0;
+    for (const bbl of r.bbls) {
+      const rec = parcels[bbl];
+      if (!rec) continue;
+      const v = bookAppraisal(s, rec, assetGrade(r, rec));
+      const { debt, noi } = openingLoan(s, rec, v, r.targetLtv);
+      const row = s.cityLoans?.[bbl];
+      if (row && row.obligorId === r.id) {
+        if (debt > 0) { row.balance = debt; row.origValue = Math.round(Math.max(v, 1)); }
+        else delete s.cityLoans![bbl];
+        loanBookTouched();
+      } else if (debt > 0) {
+        originateRow(s, r, bbl, debt, v, noi, { klass: rec.class, condition: initialCondition(rec), opening: true, backdate: true });
+      }
+      basis += v;
+      equity += v - debt;
+    }
+    syncDebt(s, r);
+    r.basis = Math.round(basis);
+    r.cash = Math.round(equity * founding(s, r.id, "dry") * SUCCESSOR_DRY_SHARE * mult);
+  }
+}
+
 /** The district a firm's book is thickest in — its home turf. */
 function homeDistrict(parcels: ParcelTable, r: Rival): string | undefined {
   const c = new Map<string, number>();

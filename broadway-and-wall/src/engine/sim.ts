@@ -45,7 +45,7 @@ import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
 import { forgetPlanViews, repositionWork, sellerReadOf } from "./plans";
-import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, openingFirmReviews, reoTerm, LISTING_TERM_M, CONTRACT_CLOSE_M, withFirmWindow } from "./rivals";
+import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, restrikeOpeningBooks, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, openingFirmReviews, reoTerm, LISTING_TERM_M, CONTRACT_CLOSE_M, withFirmWindow } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
 import { tickStreetLoans, retireFoldedLoans, maturityReviews } from "./streetLoans";
@@ -244,6 +244,8 @@ export function newGame(
   // gravity score did not know that. See reconcileDemand.
   if (parcels) reconcileDemand(s, parcels);
   if (parcels) settleOpeningRates(s);
+  // ...and the firms' opening mortgages are struck on the values the surveys settled (rivals.ts restrikeOpeningBooks).
+  if (parcels) restrikeOpeningBooks(s, parcels);
   // Month 0 on the record is the opening as settled, not the provisional levels the surveys replaced.
   restampOpeningHistory(s.econ);
   // The family's buildings, if any, after the rivals have taken theirs.

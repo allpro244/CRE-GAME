@@ -3114,7 +3114,7 @@ export interface Econ {
    * (dev.ts syncFiledPlans: the town's `cityPlans` plus an open offering of
    * the player's). `filedAt` the same by lot, so a study can leave its own
    * scheme out; `planRho` the share of resolved plans that started over the
-   * trailing lead window (1 before any resolved); `planOutcomes` that window.
+   * trailing lead window, with the prior "a permit counts in full" kept as one observation ((started + 1) / (resolved + 1)); `planOutcomes` that window.
    */
   filed?: Record<BuiltClass, number>;
   filedAt?: Record<string, Partial<Record<BuiltClass, number>>>;

@@ -32,7 +32,7 @@ import { bandReadOut, filteredBandReadOut } from "./tenantMarket";
 import { GROSS_TURNOVER } from "./turnover";
 import {
   N_BANDS, bandCenter, overallScore, locationRentMult, plateRentMult,
-  condMultAt, specRentMult, initialCondIdx, scoreRentMult,
+  condMultAt, specRentMult, streetCondIdxAt, scoreRentMult,
 } from "./value";
 
 const zeros = () => new Array(N_BANDS).fill(0) as number[];
@@ -58,7 +58,7 @@ export function stampBands(s: GameState, parcels: ParcelTable) {
     if (!r || r.class === "land" || !r.bldgArea) continue;
     const k = r.class as BuiltClass;
     if (!sf[k]) continue;
-    const idx = initialCondIdx(r, s.month);
+    const idx = streetCondIdxAt(s, r);
     const sc = overallScore(r, e, k, idx);
     const b = Math.min(N_BANDS - 1, Math.floor(sc / 10));
     const prem = locationRentMult(r, e, k) * plateRentMult(r, k) * condMultAt(idx) * specRentMult(r.buildSpec, k);

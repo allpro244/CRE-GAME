@@ -37,7 +37,7 @@ import type { GameState, Holding } from "./types";
 import { SVC_START } from "./types";
 import { ownerOf, gradeOf } from "./rivals";
 import { isCivicLand } from "./demand";
-import { assetValue, initialCondIdx, inPlace, marketAppraisal } from "./value";
+import { assetValue, condIdxForGrade, inPlace, marketAppraisal } from "./value";
 import { genRentRoll } from "./leasing";
 import { syncStreetRolls } from "./streetRolls";
 import { originate, quote, productById, stabViewFor } from "./debt";
@@ -273,11 +273,11 @@ export function inheritPortfolio(s: GameState, parcels: ParcelTable): string[] {
     if (took.length >= n) break;
     const rec = parcels[bbl];
     const grade = gradeOf(s, rec);
-    const v0 = assetValue(rec, s.econ, grade, initialCondIdx(rec, s.month, grade));
+    const v0 = assetValue(rec, s.econ, grade, condIdxForGrade(s, rec, grade));
     if (!(v0 >= FAMILY_BAND[0] && v0 <= FAMILY_BAND[1])) continue;
     const h: Holding = {
       bbl, boughtM: s.month, costBasis: v0, assessed: v0, loan: null,
-      condition: grade, condIdx: initialCondIdx(rec, s.month, grade),
+      condition: grade, condIdx: condIdxForGrade(s, rec, grade),
       service: s.opsPolicy?.service ?? 0, stance: s.opsPolicy?.stance ?? 0, plan: s.opsPolicy?.plan ?? 1,
       svcIdx: SVC_START, tenants: [], cfHistory: [],
     };

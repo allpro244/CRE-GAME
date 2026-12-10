@@ -57,7 +57,7 @@ import { ownerFirm } from "./firms";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Condition, GameState, Rival } from "./types";
 import { rng } from "./market";
-import { assetValue, initialCondIdx, initialCondition, noiYr, resolveRec } from "./value";
+import { assetValue, condIdxForGrade, initialCondition, noiYr, resolveRec } from "./value";
 import { isCivicLand } from "./demand";
 import { holderOf, type Holder } from "./owners";
 import { livingRivals, dealRoom, dealLtvCap, ticketOf, positionOf, staffOf, exiting, REFI_LEAD_M } from "./rivals";
@@ -220,7 +220,7 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
       let nap = 1;
       if (!d.land) {
         if (letUp) {
-          const cu = catchUpCapex(d.rec, initialCondIdx(d.rec, t, d.grade), s.econ.costIdx ?? 1, s.econ.m ?? t);
+          const cu = catchUpCapex(d.rec, condIdxForGrade({ month: t, deedCond: s.deedCond }, d.rec, d.grade), s.econ.costIdx ?? 1, s.econ.m ?? t);
           nap = noiYr(d.rec, s.econ, d.grade, true) / (d.ask + cu) - rate;
         } else nap = noiYr(d.rec, s.econ, d.grade) / d.ask - rate;
       }

@@ -47,7 +47,8 @@ check(g.streams.owners === owners0, "owners has no consumer left");
 // not a 6-12 month roll (rivals.ts LISTING_TERM_M)
 const held = g.listings.filter((l) => l.holder && !l.sellerId);
 check(held.length > 0, `holders have listings on the tape (${held.length})`);
-check(held.every((l) => l.expiresM - l.listedM === E.LISTING_TERM_M), `each runs LISTING_TERM_M = ${E.LISTING_TERM_M} months`);
+// (a sale ahead of a balloon runs until the contract must be signed to close by it, not a term: sim.ts, reason "maturity")
+check(held.filter((l) => l.reason !== "maturity").every((l) => l.expiresM - l.listedM === E.LISTING_TERM_M), `each runs LISTING_TERM_M = ${E.LISTING_TERM_M} months`);
 
 if (bad) { console.log(`\n${bad} failed`); process.exit(1); }
 console.log("\nholders-stream: pass");

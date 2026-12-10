@@ -10,7 +10,7 @@ import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, concessionR
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { leaveDeedCond, streetCondIdx, liveHoldingValue, restrikeAppraisal, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { leaveDeedCond, streetCondIdxAt, condIdxForGrade, liveHoldingValue, restrikeAppraisal, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./hash";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, forgetDeed, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
@@ -107,7 +107,7 @@ export function conveyedGrade(s: GameState, rec: ParcelRecord, bbl: string): Con
   if (paper?.cond) return paper.cond;
   const g = gradeOf(s, rec);
   if (listing?.distress && rec.class !== "land" && rec.bldgArea > 0) {
-    return condGrade(Math.max(0.30, initialCondIdx(rec, s.month, g) - 0.10));
+    return condGrade(Math.max(0.30, (ownerOf(s, rec.bbl) ? initialCondIdx(rec, s.month, g) : condIdxForGrade(s, rec, g)) - 0.10));
   }
   return g;
 }
@@ -501,7 +501,7 @@ function executePurchaseUncapped(
     // The bricks, as a number, from the day the deed moves — the age of the
     // building plus what the last owner did about it. From here it is on you.
     // (a street deed some work left in its grade carries that work's index: step 8 8.20)
-    condIdx: (() => { const q = ownerOf(s, bbl) ? null : streetCondIdx(s, rec); return q !== null && condGrade(q) === gradeOf(s, rec) ? q : initialCondIdx(rec, next.month, gradeOf(s, rec)); })(),
+    condIdx: ownerOf(s, bbl) ? initialCondIdx(rec, next.month, gradeOf(s, rec)) : streetCondIdxAt(s, rec),
     // IT CLOSES ON THE HOUSE POLICY. A principal decides how they run buildings
     // once; a building that needs different treatment gets it on the panel.
     service: s.opsPolicy?.service ?? 0,

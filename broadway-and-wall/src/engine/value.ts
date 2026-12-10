@@ -1355,7 +1355,7 @@ export function refreshLandQueue(s: GameState, parcels: Record<string, ParcelRec
     if (!sch || !(sch.psf > 0)) continue;
     let sf = sch.usable * rec.lotArea;
     if (rec.class !== "land" && rec.bldgArea > 0) {
-      const asIs = incomeValueAsIs(rec, bare, initialCondition(rec), initialCondIdx(rec, s.month));
+      const asIs = incomeValueAsIs(rec, bare, streetCondition(s, rec), streetCondIdxAt(s, rec));
       if (sch.psf * rec.lotArea <= asIs) continue;
       if (rec.class === sch.use) sf -= rec.bldgArea;
     }
@@ -2445,11 +2445,11 @@ export interface BuildingScore { score: number; structure: number; condition: nu
 export function buildingScore(
   rec: { yearBuilt: number; buildSpec?: number; class?: string },
   h: { condIdx?: number } | null | undefined,
-  s: { month: number; stockVintage?: Partial<Record<BuiltClass, number>> },
+  s: { month: number; stockVintage?: Partial<Record<BuiltClass, number>>; deedCond?: Record<string, { q: number; m: number }> },
 ): BuildingScore {
   const spec = rec.buildSpec ?? 0.5;
   const structure = 40 * Math.max(0, Math.min(1, spec));
-  const idx = h?.condIdx ?? initialCondIdx(rec as ParcelRecord, s.month);
+  const idx = h?.condIdx ?? streetCondIdxAt(s, rec as ParcelRecord);
   const condition = 35 * Math.max(0, Math.min(1, (idx - 0.20) / 0.77));
   const year = START_YEAR + Math.floor(s.month / 12);
   const age = year - (rec.yearBuilt || year);
@@ -2805,15 +2805,68 @@ export function streetCondIdx(s: { month: number; deedCond?: Record<string, { q:
   if (!d) return null;
   return clamp(d.q + initialCondIdx(rec, s.month) - initialCondIdx(rec, d.m), 0.2, condCeiling(rec, s.month));
 }
+/**
+ * A STREET BUILDING NO WORK IS ON RECORD FOR AGES TOO (2026-12-10). Its grade
+ * was its vintage's for ever (2000 on good, 1965-99 standard, older worn), read
+ * from the year it went up and never from the clock: a building put up in the
+ * town's first year was "good" at its hundredth, a 1960 block "worn" in every
+ * year it stood, and every reader that prices at the grade (condIdxOf: the
+ * grade's centre) priced it frozen. And the same building had two grades: the
+ * street's by vintage, and the age curve's (initialCondIdx) the day the player
+ * or a firm bought it. Measured, seed 12007, month 120: 423 of 539 street
+ * buildings eligible for redevelopment read "standard" at a mean age of ~55.
+ *
+ * So the grade is now the reading (condGrade) of an index that ages: it opens
+ * at the centre of the vintage's grade, the label the opening was calibrated
+ * on, and from then on falls as the age curve falls (initialCondIdx without a
+ * notch), the way a deed's recorded work does (streetCondIdx). A building put
+ * up after the opening starts at the curve under its vintage's notch the month
+ * it goes up. One number, and the word for it; every reader of a street
+ * building (the appraiser, the seller's paper, the street's rolls, a purchase)
+ * reads it through condIdxForGrade.
+ *
+ * The other way (the index as the curve under the vintage's notch, and the
+ * grade its reading from the opening) was tried and measured: it relabels 654
+ * of 805 street buildings on day one, mostly upward, and the repricing starts
+ * a building rush in the first month (the town's crews booked at the opening;
+ * test/contract-price.mjs failed 5 checks).
+ */
+export function unrecordedCondIdx(rec: ParcelRecord, month: number): number {
+  const m0 = Math.max(0, (rec.yearBuilt - START_YEAR) * 12);
+  const q0 = m0 > 0 ? initialCondIdx(rec, m0, vintageCondition(rec)) : COND_CENTRE[vintageCondition(rec)];
+  if (month <= m0) return q0;
+  return clamp(q0 + initialCondIdx(rec, month) - initialCondIdx(rec, m0), 0.2, condCeiling(rec, month));
+}
+/**
+ * THE INDEX A STREET BUILDING IS PRICED AT, given the grade a caller holds:
+ * the street's own (streetCondIdxAt) where the grade is the street's, else the
+ * curve under that grade's notch (a disclosed or a firm's grade). A street
+ * grade is now a reading of the index, so its notch must not be added again.
+ */
+export function condIdxForGrade(s: { month: number; deedCond?: Record<string, { q: number; m: number }> }, rec: ParcelRecord, grade?: Condition): number {
+  return grade === undefined || grade === streetCondition(s, rec) ? streetCondIdxAt(s, rec) : initialCondIdx(rec, s.month, grade);
+}
+/** A street deed's index: its work's (streetCondIdx), else its age's from the opening (unrecordedCondIdx). */
+export function streetCondIdxAt(s: { month: number; deedCond?: Record<string, { q: number; m: number }> }, rec: ParcelRecord): number {
+  return streetCondIdx(s, rec) ?? unrecordedCondIdx(rec, s.month);
+}
 /** The grade a street deed is in: its work's (streetCondIdx), else its age's. */
 export function streetCondition(s: { month: number; deedCond?: Record<string, { q: number; m: number }> }, rec: ParcelRecord): Condition {
-  const q = streetCondIdx(s, rec);
-  return q === null ? initialCondition(rec) : condGrade(q);
+  return condGrade(streetCondIdxAt(s, rec));
 }
-export function initialCondition(rec: ParcelRecord): Condition {
+/** The opening survey's grade, by vintage alone: the town as it stood the month it opened. */
+function vintageCondition(rec: ParcelRecord): Condition {
   if (rec.yearBuilt >= 2000) return "good";
   if (rec.yearBuilt >= 1965) return "standard";
   return "worn";
+}
+/**
+ * The grade of a building no work is on record for: the reading of its index
+ * (unrecordedCondIdx) the month the record was read in — resolveRec stamps it
+ * (`siteAt.m`); a raw record reads the opening's.
+ */
+export function initialCondition(rec: ParcelRecord): Condition {
+  return condGrade(unrecordedCondIdx(rec, rec.siteAt?.m ?? 0));
 }
 
 // Location multiplier on citywide class rent: demand is the location. Reads
@@ -4859,7 +4912,7 @@ export function rawMarketAppraisal(s: GameState, rec: ParcelRecord, bbl: string,
   if (own) return ownedValueParts(s, rec, own, parcels).value;
   const d = rec.class !== "land" && rec.bldgArea > 0 ? disclosureFor(s, bbl) : null;
   const cond = d?.cond ?? grade ?? initialCondition(rec);
-  const idx = d?.condIdx ?? initialCondIdx(rec, s.month, grade);
+  const idx = d?.condIdx ?? condIdxForGrade(s, rec, d?.cond ?? grade);
   if (!d) return assetValue(rec, s.econ, cond, idx);
   const vessel = { ...asIfOwned(s, bbl, 0, d, rec), costBasis: 0, assessed: assetValue(rec, s.econ, cond, idx) } as Holding;
   return holdingValue(rec, s.econ, vessel, s.month);
@@ -4959,7 +5012,7 @@ export function cityLoanScale(s: GameState, parcels: Record<string, ParcelRecord
     if (i++ % 3 !== 0) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-    const v = assetValue(rec, s.econ, initialCondition(rec), initialCondIdx(rec, s.month));
+    const v = assetValue(rec, s.econ, streetCondition(s, rec), streetCondIdxAt(s, rec));
     if (v > 0) vals.push(v);
   }
   if (vals.length < 20) return 1;
@@ -5003,7 +5056,7 @@ export function asIfOwned(s: GameState, bbl: string, price: number, d: Disclosur
     assessed: price,
     loan: null,
     condition: d.cond ?? (rec ? initialCondition(rec) : "standard"),
-    condIdx: d.condIdx ?? (rec ? initialCondIdx(rec, s.month, d.cond) : undefined),
+    condIdx: d.condIdx ?? (rec ? condIdxForGrade(s, rec, d.cond) : undefined),
     tenants: (d.roll ?? []) as Tenant[],
     cfHistory: [],
     // IT CLOSES ON THE HOUSE POLICY — the same two lines executePurchase
@@ -6616,7 +6669,7 @@ export function marketValueBridge(s: GameState, rec: ParcelRecord, bbl: string, 
   if (!d) return null;
   // the same vessel marketAppraisal marks, grade fallback included
   const cond = d.cond ?? grade ?? initialCondition(rec);
-  const idx = d.condIdx ?? initialCondIdx(rec, s.month, grade);
+  const idx = d.condIdx ?? condIdxForGrade(s, rec, d.cond ?? grade);
   const vessel = { ...asIfOwned(s, bbl, 0, d, rec), costBasis: 0, assessed: assetValue(rec, s.econ, cond, idx) } as Holding;
   const p = holdingValueParts(rec, s.econ, vessel, s.month);
   return buildBridge(rec, s.econ, vessel, s.month, bbl, p, 0, 0, p.value);

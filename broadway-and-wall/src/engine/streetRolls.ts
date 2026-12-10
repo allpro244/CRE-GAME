@@ -47,7 +47,7 @@ import { renewalAsk } from "./citygov";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, Tenant } from "./types";
 import { START_YEAR } from "./types";
-import { resolveRec, useRentableSf, overallScore, initialCondIdx, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult } from "./value";
+import { resolveRec, useRentableSf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult } from "./value";
 import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
@@ -531,7 +531,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) return null;
     const cond = gradeOf(s, rec);
-    const condIdx = initialCondIdx(rec, m, cond);
+    const condIdx = owners.has(bbl) ? initialCondIdx(rec, m, cond) : condIdxForGrade({ month: m, deedCond: s.deedCond }, rec, cond);
     const owner = owners.get(bbl);
     const care = owner ? owner.leaseW ?? 1 : 1;
     // AN OWNER UNDER PRESSURE: a firm under water, or a private holder whose

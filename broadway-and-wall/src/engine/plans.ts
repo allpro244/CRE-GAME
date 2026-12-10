@@ -54,7 +54,7 @@ import {
   locRiskPremium,
   landValue,
   streetCondition,
-  initialCondIdx,
+  initialCondIdx, condIdxForGrade,
   taxRate,
   taxBorneShare,
   disclosureFor,
@@ -1261,7 +1261,7 @@ export function ownReadOf(s: GameState, r: Rival, rec: ParcelRecord, bbl: string
   let ref = pRef;
   if (!(ref > 0)) {
     const c = cond ?? streetCondition(s, rec);
-    const q = condIdx ?? initialCondIdx(rec, s.month, c);
+    const q = condIdx ?? (ownerOf(s, rec.bbl) ? initialCondIdx(rec, s.month, c) : condIdxForGrade(s, rec, c));
     ref = noiYr(rec, s.econ, c, true, q) / Math.max(0.01, ownCapRead(s, r, rec, rec.class as BuiltClass, q) + taxRate(s.econ) * taxBorneShare(rec));
   }
   // the view is read for its income only (ownRead): no desk is asked (dealView noLoan)

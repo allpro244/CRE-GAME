@@ -48,7 +48,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
-import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork } from "./value";
+import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, condIdxForGrade, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
@@ -2233,7 +2233,7 @@ export function conveyedCondIdx(s: GameState, rec: ParcelRecord): number {
   if (r && r.failedM === undefined) return deedCondIdx(s, r, rec);
   const h = s.holdings?.[rec.bbl];
   if (h?.condIdx !== undefined) return h.condIdx;
-  return initialCondIdx(rec, s.month, d?.cond ?? streetCondition(s, rec));
+  return condIdxForGrade(s, rec, d?.cond);
 }
 
 /**
@@ -6647,6 +6647,71 @@ export function sellerEvent(s: GameState, parcels: ParcelTable, r: Rival, m: Fir
 export function voluntaryTerms(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, bov: number): { reserve: number; ask: number } {
   const t = sellerTerms(s, parcels, r, rec, bbl, bov, "voluntary", assetGrade(r, rec));
   return { reserve: t.reserve, ask: Math.round(Math.max(t.reserve, t.read > 0 ? t.read : bov) / 1000) * 1000 };
+}
+
+/**
+ * AT THE OPENING THE FIRMS' REVIEWS HAVE A PAST (2026-12-10), as the private
+ * owners' do (sim.ts refreshListings). A firm puts ceil(n/12) of its book
+ * before its committee a month, oldest first (tickRivals, the own-book
+ * review), and a deed whose turn fell in the LISTING_TERM_M − 1 months before
+ * the opening was reviewed then: if the firm's own read of what the market
+ * pays beat what keeping is worth to it, it listed, and it is on the tape on
+ * its listing agreement, dated the month it listed. Its review is stamped
+ * that month, so the monthly cycle carries on where it left off. Before this
+ * the cycle began in month 1, and the opening tape carried no firm's sale:
+ * seed 12007, 128 of the firms' 215 buildings pass the sale test on day one,
+ * and 38-66 were listed from month 3 on.
+ *
+ * Read at the opening's state (the record has no earlier market). A
+ * quiet-capital firm takes the review's own route (QUIET_CAPITAL): a buyer in
+ * the room whose number clears its reserve took the deed into private talks,
+ * which are not on the tape; with none it listed. No RNG.
+ */
+export function openingFirmReviews(s: GameState, parcels: ParcelTable): number {
+  let listed = 0;
+  const onTape = new Set(s.listings.map((l) => l.bbl));
+  const jobs = new Set((s.cityJobs ?? []).map((j) => j.bbl));
+  for (const r of s.rivals ?? []) {
+    if (r.failedM !== undefined || r.stressMs || !r.bbls?.length) continue;
+    const book: { b: string; last: number; rec: ParcelRecord }[] = [];
+    for (const b of r.bbls) {
+      if (s.holdings[b] || onTape.has(b) || s.developments?.[b] || jobs.has(b) || r.works?.[b]) continue;
+      const rec = resolveRec(parcels, s, b);
+      if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+      book.push({ b, last: reviewSince(s, r, b), rec });
+    }
+    if (!book.length) continue;
+    // the order the monthly review takes them in: oldest first, ties by deed
+    book.sort((x, y) => x.last - y.last || (x.b < y.b ? -1 : x.b > y.b ? 1 : 0));
+    const per = Math.ceil(book.length / OWN_REVIEW_M);
+    const quiet = QUIET_CAPITAL.has(mindOf(s, r).capital);
+    book.forEach(({ b, rec }, k) => {
+      const age = LISTING_TERM_M - 1 - Math.floor(k / per);   // the first turn fell LISTING_TERM_M − 1 months back
+      if (age < 1) return;                                    // its turn is this month or later: the tick's
+      (r.lastReviewM ??= {})[b] = s.month - age;
+      const v = conveyedValue(s, rec, b, false, assetGrade(r, rec));
+      if (!(v > 0)) return;
+      const keep = sellerTerms(s, parcels, r, rec, b, v, "voluntary", assetGrade(r, rec));
+      if (!(keep.read > 0 && keep.reserve <= keep.read)) return;
+      const terms = voluntaryTerms(s, parcels, r, rec, b, v);
+      if (quiet) {
+        // the quiet route's own test (tickRivals): a buyer in the room whose number clears the reserve took it
+        // into private talks, off the tape; with none, the firm listed
+        const round = bidRound(s, parcels, rec, { bbl: b, ask: Math.max(1, v), reserve: terms.reserve });
+        const [top, second] = [...round.bids].sort((x, y) => y.max - x.max || (x.r.id < y.r.id ? -1 : 1));
+        const F = Math.max(terms.reserve, second?.max ?? 0);
+        const split = top && top.max >= terms.reserve ? Math.round((terms.reserve + top.max) / 2 / 1000) * 1000 : 0;
+        if (top && split > 0 && split >= F) return;
+      }
+      listVoluntary(s, r, b, terms);
+      const li = s.listings[s.listings.length - 1];
+      li.listedM -= age;
+      if (!li.clock) li.expiresM -= age;   // a deadline on the seller's own clock is a date, not a term
+      onTape.add(b);
+      listed++;
+    });
+  }
+  return listed;
 }
 
 /** A willing seller's listing: its terms, its name, one listing term (LISTING_TERM_M, step 6.09) on its seller's line. Mutates `s`. */

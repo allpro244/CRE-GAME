@@ -45,7 +45,7 @@ function vacancyTight(s: GameState, use?: BuiltClass): number {
 }
 const TIGHT_AT_NO_PACKAGE = 0.35, TIGHT_AT_FULL_PACKAGE = -0.3;
 import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locOpexMult, taxRate, recoveryOf,
-  condGrade, initialCondIdx, condCeiling, condWear, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
+  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
@@ -690,7 +690,9 @@ export function conveyedValue(
 ): number {
   const w = CONVEYED;
   if (!w || w.s !== s) return conveyedDeed(s, rec, bbl, distress, grade).value;
-  const key = `${bbl}|${distress ? 1 : 0}|${grade ?? ""}`;
+  // (and on its condition on the street's record, which a deed leaving a book writes mid-pass: value.ts leaveDeedCond, rivals.ts forgetDeed)
+  const dc = s.deedCond?.[bbl];
+  const key = `${bbl}|${distress ? 1 : 0}|${grade ?? ""}|${dc ? `${dc.q}@${dc.m}` : ""}`;
   const hit = w.by.get(key);
   if (hit && sameData(hit.rec, rec) && sameSupply(hit.sup, s.econ)) {
     if (memoCheck.on) {
@@ -734,8 +736,9 @@ export function conveyedDeed(
   grade?: Condition,
 ): { value: number; vessel: Holding } {
   // holdingValue already answers land and unbuilt lots with landValue.
-  const base = grade ?? condGrade(initialCondIdx(rec, s.month));
-  const idx = Math.max(0.30, initialCondIdx(rec, s.month, grade) - (distress ? 0.10 : 0));
+  // (a street deed, no grade passed, conveys the street's index: value.ts streetCondIdxAt)
+  const base = grade ?? streetCondition(s, rec);
+  const idx = Math.max(0.30, (grade !== undefined ? initialCondIdx(rec, s.month, grade) : streetCondIdxAt(s, rec)) - (distress ? 0.10 : 0));
   const cond = distress ? condGrade(idx) : base;
   // THE SELLER PAYS PROPERTY TAX TOO. This vessel had no basis, so
   // `grossTaxYr` read zero and the value the ask was struck on carried no
@@ -813,7 +816,7 @@ export function stampListing(
   const distress = !!li.distress;
   // The grade the deed will convey: today's grade, less the notch a distressed
   // building takes at the closing. See executePurchase.
-  const idx = Math.max(0.30, initialCondIdx(rec, s.month, grade) - (distress ? 0.10 : 0));
+  const idx = Math.max(0.30, (grade !== undefined ? initialCondIdx(rec, s.month, grade) : streetCondIdxAt(s, rec)) - (distress ? 0.10 : 0));
   const cond = grade && !distress ? grade : condGrade(idx);
   const vessel = { bbl: li.bbl, boughtM: s.month, costBasis: li.ask, assessed: assetValue(rec, s.econ, cond), loan: null,
     condition: cond, condIdx: idx, tenants: [], cfHistory: [] } as unknown as Holding;
@@ -854,7 +857,7 @@ export function stampApproach(s: GameState, rec: ParcelRecord, a: Approach): App
   // Nobody is in receivership on an off-market call — that building would be
   // on the tape with a distress flag. This is an ordinary owner and an
   // ordinary roll, which is why the `distressed` reading is not used here.
-  const idx = initialCondIdx(rec, s.month);
+  const idx = streetCondIdxAt(s, rec);
   const cond = condGrade(idx);
   const vessel = { bbl: rec.bbl, boughtM: s.month, costBasis: a.ask ?? 0, assessed: assetValue(rec, s.econ, cond), loan: null,
     condition: cond, condIdx: idx, tenants: [], cfHistory: [] } as unknown as Holding;

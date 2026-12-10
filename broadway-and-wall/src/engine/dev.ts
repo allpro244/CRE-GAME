@@ -5394,10 +5394,16 @@ export { PLAN_LEAD_M };
  *   filed_k   = the town's `cityPlans` by lead class, plus the player's open
  *               offerings (an offering is a filing: parity)
  *   filedAt   = the same by lot, so a study leaves its own scheme out
- *   planRho_k = started / (started + walked) over the plans of class k
- *               resolved in the trailing lead window [D]; 1 before any has
- *               resolved (a permit counts in full until the town has its own
- *               conversion rate)
+ *   planRho_k = (started + 1) / (started + walked + 1) over the plans of
+ *               class k resolved in the trailing lead window [D]: the prior
+ *               that a permit counts in full (1 before any has resolved) kept
+ *               as ONE observation beside the town's own record, not thrown
+ *               away at the first [K: one pseudo-count, the least weight a
+ *               prior can carry]. As a bare ratio it flipped from 1 to 0 on a
+ *               single walk-away: seed 7919 month 21, five industrial plans
+ *               walked at once and 314k sf still on file stopped counting,
+ *               the class's forward vacancy fell 14.3% -> 5.7% in a month and
+ *               every shed residual's NOI rose 11-12% with it.
  * A snapshot once a month, like `econ.pipeline` (supply.ts syncSupplyViews):
  * a plan decided this month reaches the others' studies next month, so no
  * look depends on the order the month's looks ran in.
@@ -5421,7 +5427,7 @@ export function syncFiledPlans(s: GameState): void {
   for (const k of BUILT_CLASSES) {
     let n = 0, st = 0;
     for (const o of out) if (o.k === k && o.m > s.month - PLAN_LEAD_M[k]) { n++; if (o.started) st++; }
-    if (n > 0) rho[k] = st / n;
+    rho[k] = (st + 1) / (n + 1);
   }
   const same = (a?: Record<string, number>, b?: Record<string, number>) => !!a && !!b && BUILT_CLASSES.every((k) => a[k] === b[k]);
   if (!same(e.filed, filed)) e.filed = filed;

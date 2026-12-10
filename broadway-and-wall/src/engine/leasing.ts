@@ -2686,9 +2686,10 @@ function autoProbeLoi(s: GameState, rec: ParcelRecord, h: Holding, use: BuiltCla
 
 /**
  * Months this space can expect to wait for its next letter. The market's
- * clock for space of this quality is the prior — one letter per `market`
- * months — and the building's own record is added to it: the months it has
- * sat dark and the letters that came in them (the desk's log keeps a year, so
+ * clock for space of this quality is the prior — the empty feet let once per
+ * `market` months — and the building's own record is added to it: the months it has
+ * sat dark and the letters that came in them, each as the share of the empty
+ * feet it would take (the desk's log keeps a year, so
  * a longer spell's count is read at the year's rate). The estimate is the
  * gamma-Poisson posterior mean of the wait, (market + dark) / (1 + seen) [S:
  * the conjugate Poisson-rate update, e.g. Gelman et al., Bayesian Data
@@ -2700,8 +2701,19 @@ export function autoWaitMonths(s: GameState, rec: ParcelRecord, h: Holding, use:
   const dark = Math.max(0, h.darkMs ?? 0);
   if (!(dark > 0)) return market;
   const window = Math.min(12, dark);
-  const inWindow = (s.autoLeaseLog ?? []).filter((x) => x.bbl === h.bbl && s.month - x.m < window).length;
-  const seen = inWindow * (dark / window);
+  // A LETTER IS A SHARE OF THE SPACE, NOT ALL OF IT (2026-12-10, playtest O1).
+  // The prior's event is the space letting (`market` is the months the empty
+  // feet's decay takes at the market's lettings), so a letter counts as the
+  // share of the empty feet it would take. It counted as a whole event, so a
+  // new 48K sf office drawing 2,000-12,000 sf letters read its wait as 4-9
+  // months, struck its accept line within 5% of an ask 1.2x the market, and
+  // passed letters netting $95-103/sf on a $87 market while 83% of it sat
+  // empty for two years (seed 7919, delivered m46). With one suite empty this
+  // is the rule as it was.
+  const vac = Math.max(useVacantSf(rec, h, use, s.month), minLettableSf(rec, use), 1);
+  const feet = (s.autoLeaseLog ?? []).filter((x) => x.bbl === h.bbl && s.month - x.m < window)
+    .reduce((n, x) => n + Math.min(vac, Math.max(0, x.sf ?? 0)), 0);
+  const seen = (feet / vac) * (dark / window);
   return (market + dark) / (1 + seen);
 }
 

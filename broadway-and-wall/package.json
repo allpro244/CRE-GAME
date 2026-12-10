@@ -51,6 +51,7 @@
     "dark-ask": "node test/dark-ask.mjs",
     "unsolicited-portfolio": "node test/unsolicited-portfolio.mjs",
     "dead-letters": "node test/dead-letters.mjs",
+    "auto-wait": "node test/auto-wait.mjs",
     "conserve": "node test/conserve.mjs",
     "conserve:full": "CONSERVE_FULL=1 node test/conserve.mjs",
     "money-audit": "node test/money-audit.mjs",

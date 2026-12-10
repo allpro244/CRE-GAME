@@ -79,6 +79,43 @@ export function cpiAt(y: number): number {
 const cpiStart = () => cpiAt(START_YEAR);
 
 /**
+ * WHAT THE MARKET WAS WHEN A HOLDER OF RECORD BOUGHT. The town has no history
+ * before the opening, so the price level a pre-record purchase was struck at
+ * is the nation's, an exogenous input like CPI-U: the US commercial real
+ * estate price index, nominal, annual average [S: Federal Reserve Financial
+ * Accounts Z.1, FL075035503, FRED BOGZ1FL075035503Q, read 2026-12-10].
+ */
+const CRE_PRICE: [number, number][] = [
+  [1946, 12965], [1947, 15710], [1948, 17481], [1949, 17421], [1950, 17632], [1951, 19679], [1952, 20191],
+  [1953, 20586], [1954, 20333], [1955, 20741], [1956, 22518], [1957, 23486], [1958, 23245], [1959, 23375],
+  [1960, 23350], [1961, 23207], [1962, 23403], [1963, 23615], [1964, 23957], [1965, 24649], [1966, 25538],
+  [1967, 26341], [1968, 27660], [1969, 29478], [1970, 31404], [1971, 33826], [1972, 36274], [1973, 39088],
+  [1974, 44467], [1975, 49757], [1976, 52182], [1977, 56682], [1978, 62162], [1979, 69404], [1980, 75861],
+  [1981, 86401], [1982, 93294], [1983, 90840], [1984, 91596], [1985, 93200], [1986, 96479], [1987, 102555],
+  [1988, 106006], [1989, 108637], [1990, 107365], [1991, 102199], [1992, 91895], [1993, 86671], [1994, 88855],
+  [1995, 91116], [1996, 93766], [1997, 109616], [1998, 124953], [1999, 127244], [2000, 136642],
+];
+/**
+ * The REAL commercial property price level of a (fractional) year against
+ * START_YEAR's: the index over CPI-U, each geometric between its years. 1.16
+ * in 1980, 1.10 at the 1989 peak, 0.76 in the 1993 trough, 1.00 in 2000.
+ * Flat outside the table, as cpiAt is: the index begins in 1946, and a
+ * purchase before it is read at 1946's level [K: no series reaches further].
+ */
+export function realCreLevel(y: number): number {
+  const nominal = (t: number): number => {
+    if (t <= CRE_PRICE[0][0]) return CRE_PRICE[0][1];
+    for (let i = 1; i < CRE_PRICE.length; i++) {
+      const [y1, c1] = CRE_PRICE[i];
+      if (t <= y1) { const [y0, c0] = CRE_PRICE[i - 1]; return c0 * Math.pow(c1 / c0, (t - y0) / (y1 - y0)); }
+    }
+    return CRE_PRICE[CRE_PRICE.length - 1][1];
+  };
+  const at = Math.max(CRE_PRICE[0][0], Math.min(y, START_YEAR));
+  return (nominal(at) / cpiAt(at)) / (nominal(START_YEAR) / cpiStart());
+}
+
+/**
  * A STATUTORY DOLLAR AMOUNT IN THIS TOWN'S MONEY. The law sets it in the
  * year's dollars; this town's prices have their own path from START_YEAR
  * (market.ts dollarLevel). The amount is carried in real terms: its real
@@ -400,18 +437,30 @@ export function revealPremium(s: GameState, h: Holder, bbl: string, view: DealVi
  * record begins (the opening, or the month an older save is first loaded)
  * bought it at the market at some point, and that purchase revealed what
  * every purchase does (revealPremium): its keep covers the price and its
- * closing. The record does not carry that price, so the deed's value today
- * stands in for it [K: the market price is the best estimate of what a
- * holder of record paid, in today's money]. Its floor then sits a round trip
- * over the broker's value, F ≥ V(1 + c_buy)/(1 − c), as a buyer's does the
- * day after it buys; the review lists it when the market runs past that.
+ * closing. The price is the deed's value at the market of its in-service
+ * year (realCreLevel, the US index [S]), not today's: its floor sits a round
+ * trip over what it paid, F ≥ P(1 + c_buy)/(1 − c), and P differs from
+ * today's value by how far the market has moved since it bought.
  * Without it the register's founded premiums put most of the opening's
  * holders a fifth under the market (their keep against the broker's value)
  * and the first year's reviews listed three deeds in four. No RNG.
  */
 export function revealHolding(s: GameState, h: Holder, bbl: string, view: DealView, value: number): RevealedPremium | null {
   if (revealedPremium(s, h.id, bbl) !== undefined || !(value > 0)) return null;
-  const r = revealPremium(s, h, bbl, view, value);
+  // WHAT IT PAID, IN TODAY'S MONEY (2026-12-10): a deed with no sale on the
+  // record was bought in its in-service year at that year's market
+  // (holderBasis), so its price in today's real terms is today's value at
+  // that year's real price level (realCreLevel). The deed's own history (its
+  // condition, its tenants) enters its keep and its price alike and cancels
+  // in the premium; the market's level does not. A holder that bought in a
+  // trough required more than today's market pays and lists when its review
+  // falls; one that bought at a peak overpaid, holds at what it paid (kx),
+  // and waits. It was today's value for every holder, which put every floor
+  // a round trip over the market at once: no private owner listed until the
+  // market moved off the opening (from about month 12).
+  const bas = holderBasis(s, view.rec, bbl, h, value);
+  const px = bas.boughtM === null && bas.inServiceY < START_YEAR ? value * realCreLevel(bas.inServiceY) : value;
+  const r = revealPremium(s, h, bbl, view, px);
   if (r) r.held = true;
   return r;
 }
@@ -436,10 +485,12 @@ export function lastSale(s: GameState, bbl: string): { price: number; m: number 
  * WHAT THE HOLDER PAID AND HAS WRITTEN OFF. A deed sold since the record
  * began has its price and date on the record. One that has not was bought
  * when the holder came into town, or when the building went up if that was
- * later; its price then is today's value in real terms, carried back by
- * CPI-U [D: commercial property holds its real value over long runs — the
- * Herengracht index, Eichholtz 1997; NCREIF and MIT/RCA real price indices
- * end their long runs near where they began]. Depreciation is straight
+ * later; its price then is today's value at that year's real price level
+ * (realCreLevel: the Federal Reserve's commercial property index over CPI-U
+ * [S]), carried back by CPI-U. It was today's value in real terms, on the
+ * long-run finding that commercial property holds its real value (Eichholtz
+ * 1997) — true of the long run, and not of the year a holder bought in: the
+ * real level ran 0.76 to 1.16 of 2000's over 1946-2000. Depreciation is straight
  * line over the class's life [S: §168(c), 27.5 and 39 years] on the
  * building's share of the basis (tax.ts depreciableBasis). Capital spent
  * since is not on any record a holder files publicly and is left out.
@@ -475,7 +526,8 @@ export function holderBasis(
     inServiceY = yearOfMonth(sale.m);
   } else {
     inServiceY = Math.min(y, Math.max(h.since || 0, rec.yearBuilt || 0));
-    B = inServiceY >= START_YEAR ? value : value / townInflation(s) * cpiAt(inServiceY) / cpiStart();
+    // bought at that year's market (realCreLevel), in that year's dollars (CPI-U)
+    B = inServiceY >= START_YEAR ? value : value / townInflation(s) * realCreLevel(inServiceY) * cpiAt(inServiceY) / cpiStart();
   }
   const yearsHeld = Math.max(0, y - inServiceY);
   const dep = rec.class === "land" || !(rec.bldgArea > 0) ? 0 : depreciableBasis(rec, s.econ, B, value);

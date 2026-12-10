@@ -10324,6 +10324,29 @@ export class RealCityLayer {
     return { radius, height };
   }
 
+  /**
+   * THE TALLEST ROOF NEAR A POINT, in metres: the highest building on any lot
+   * whose bounding box comes within r metres of (lon, lat). The camera clamp
+   * in MapView asks this for the spot under the eye, so a wheel zoom stops
+   * above the roofs instead of flying into a tower (playtest O9). Lot boxes
+   * are wider than the buildings on them, so it errs high, never low.
+   */
+  roofNear(lon: number, lat: number, r: number): number {
+    if (this.queue) return 0;   // still building: nothing on screen to fly into yet
+    const [x, y] = this.project([lon, lat]);
+    const grid = this.pickIndex(), C = RealCityLayer.PICK_CELL;
+    let top = 0;
+    for (let cx = Math.floor((x - r) / C); cx <= Math.floor((x + r) / C); cx++)
+      for (let cy = Math.floor((y - r) / C); cy <= Math.floor((y + r) / C); cy++) {
+        for (const e of grid.get(cx * 100003 + cy) ?? []) {
+          if (x + r < e.x0 || x - r > e.x1 || y + r < e.y0 || y - r > e.y1) continue;
+          const ht = this.dynHeight.get(e.bbl) ?? (this.flattened.has(e.bbl) ? 0 : this.deeds.get(e.bbl)?.height ?? 0);
+          if (ht > top) top = ht;
+        }
+      }
+    return top;
+  }
+
   // ---- sun, season, hour, weather -----------------------------------------
   setMonth(m: number) {
     if (this.defer("setMonth", () => this.setMonth(m))) return;

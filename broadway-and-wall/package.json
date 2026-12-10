@@ -48,6 +48,7 @@
     "readiness": "pnpm engine && node test/readiness.mjs",
     "extleak": "node test/extleak.mjs",
     "swanfork": "node test/swanfork.mjs",
+    "dark-ask": "node test/dark-ask.mjs",
     "unsolicited-portfolio": "node test/unsolicited-portfolio.mjs",
     "dead-letters": "node test/dead-letters.mjs",
     "auto-wait": "node test/auto-wait.mjs",

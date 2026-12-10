@@ -63,10 +63,10 @@
 .hs-seg-btn { padding: 5px 11px; font: 600 12.5px system-ui, sans-serif; color: #2b251a; background: #fff; border: 1px solid rgba(146, 110, 40, 0.45); margin-left: -1px; cursor: pointer; white-space: nowrap; }
 .hs-seg-btn:first-child { border-radius: 3px 0 0 3px; margin-left: 0; }
 .hs-seg-btn:last-child { border-radius: 0 3px 3px 0; }
-.hs-seg-btn:hover:not(:disabled) { background: #fbf2de; }
+.hs-seg-btn:hover:not(:disabled):not(.on) { background: #fbf2de; }
 .hs-seg-btn.on { background: #b07f1e; border-color: #8a5f14; color: #fff; position: relative; z-index: 1; }
 .hs-seg-btn:disabled { opacity: 0.45; cursor: default; }
-.hs-maps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hs-maps { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 8px; }
 .hs-map { position: relative; display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 4px; border: 1px solid rgba(146, 110, 40, 0.4); background: #fff; cursor: pointer; font: inherit; color: #2b251a; }
 .hs-map:hover { border-color: #b07f1e; }
 .hs-map.on { border-color: #8a5f14; box-shadow: 0 0 0 2px #b07f1e inset; background: #fbf2de; }
@@ -82,8 +82,11 @@
 .hs-check .hs-note { margin: 0; }
 .hs-checks { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
 .hs-sandbox { margin-left: 12px; }
-.hs-adv-toggle { margin: 6px 14px; padding: 4px 0; background: none; border: 0; font: 700 11px system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #8a6420; cursor: pointer; }
-.hs-adv { border-top: 1px solid rgba(146, 110, 40, 0.3); background: rgba(239, 232, 214, 0.5); }
+.hs-sec { padding: 14px 14px 4px; font: 600 16px Georgia, serif; color: #5a4214; border-bottom: 1px solid rgba(146, 110, 40, 0.3); }
+.hs-sec:first-child { padding-top: 8px; }
+.hs-slider { display: flex; align-items: center; gap: 12px; max-width: 520px; }
+.hs-slider input[type="range"] { flex: 1; accent-color: #b07f1e; cursor: pointer; }
+.hs-slider-val { min-width: 110px; font: 600 13px system-ui, sans-serif; color: #2b251a; }
 .hs-town { display: flex; flex-direction: column; gap: 8px; align-self: start; position: sticky; top: 0; }
 .hs-plat { width: 100%; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; background: #a9c8dd; border: 1px solid rgba(0, 0, 0, 0.2); display: flex; transition: opacity 0.2s; }
 .hs-town-cap { display: flex; align-items: center; gap: 10px; color: #f4ead2; }
@@ -98,3 +101,4 @@
   .hs-town { position: static; }
   .hs-plat { max-width: 420px; }
 }
+.hs-in { margin: 0; }

@@ -1,3 +1,4 @@
+import { isIronman } from "@/engine/setup";
 import { FirmLink } from "@/ui/FirmLink";
 import { Fragment, useEffect, useState } from "react";
 import { consentFor, exchangeMinPrice, partnerShare } from "@/engine/vehicles";
@@ -1195,16 +1196,18 @@ export function GameOverPage() {
             unclickable, so it looked like the game had simply eaten your
             saves. */}
         <PostMortem />
-        <RewindRow seed={game.seed} month={game.month} />
+        {!isIronman(game) && <RewindRow seed={game.seed} month={game.month} />}
         <div className="btn-row" style={{ marginTop: 16, justifyContent: "center" }}>
-          <button className="btn" onClick={() => useStore.getState().setPage("saves")}
-            title="Load an earlier save of this city">
-            ⛁ Load an earlier save
-          </button>
+          {!isIronman(game) && (
+            <button className="btn" onClick={() => useStore.getState().setPage("saves")}
+              title="Load an earlier save of this city">
+              ⛁ Load an earlier save
+            </button>
+          )}
           <button className="btn btn-buy" onClick={() => useStore.getState().newRun()}>Start a new run</button>
         </div>
         <div className="hint" style={{ textAlign: "center", marginTop: 10 }}>
-          New run = new city. Earlier saves restore this city.
+          {isIronman(game) ? "Ironman: this run is over." : "New run = new city. Earlier saves restore this city."}
         </div>
       </div>
     </div>

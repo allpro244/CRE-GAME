@@ -122,8 +122,11 @@ for (const [name, R] of [["with a study", A], ["with none", B]]) {
 // deed's draft, cut down to the uses the conversion builds.
 {
   let c0 = E.firstListings(E.newGame(12007, parcels, 80_000_000), parcels, bbls);
-  for (let m = 0; m < 3; m++) c0 = E.advanceMonth(c0, parcels, bbls, adjacency);
+  // (the first office on the tape that can be converted, in the town's first year: the stamp is the subject, not the month)
   let conv = null;
+  for (let m = 0; m < 12 && !conv; m++) {
+  c0 = E.advanceMonth(c0, parcels, bbls, adjacency);
+  if (m < 2) continue;
   for (const l of [...c0.listings].sort((a, b) => a.ask - b.ask)) {
     const rec = E.resolveRec(parcels, c0, l.bbl);
     if (rec?.class !== "office" || !(rec.bldgArea > 15000) || l.ask > 30_000_000) continue;
@@ -140,7 +143,8 @@ for (const [name, R] of [["with a study", A], ["with none", B]]) {
     conv = { bbl: l.bbl, plan, own, d: st.s.developments[l.bbl] };
     break;
   }
-  check(!!conv, "a conversion was started on an office building bought for the purpose");
+  }
+  check(!!conv, `a conversion was started on an office building bought for the purpose${conv ? ` (month ${c0.month})` : ""}`);
   if (conv) {
     const sd = conv.d?.said;
     check(!!sd && sd.startM === conv.own.month, "the conversion job is stamped the month it starts");

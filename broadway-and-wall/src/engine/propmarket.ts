@@ -37,7 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
-import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdx, type Disclosure } from "./value";
+import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival } from "./types";
 import { CAP_PLAN_RATE, START_YEAR } from "./types";
@@ -275,8 +275,8 @@ export function dealView(
   const c = li?.cond ?? cond ?? streetCondition(s, rec);
   // the building as it stands — the same reading the appraiser takes (marketAppraisal);
   // a street deed some work left in this grade, on that work's index (step 8 8.20)
-  const qStreet = streetCondIdx(s, rec);
-  const qSeen = li?.condIdx ?? condIdx ?? s.holdings?.[bbl]?.condIdx ?? (qStreet !== null && condGrade(qStreet) === c ? qStreet : initialCondIdx(rec, s.month, c));
+  const qStreet = streetCondIdxAt(s, rec);
+  const qSeen = li?.condIdx ?? condIdx ?? s.holdings?.[bbl]?.condIdx ?? (condGrade(qStreet) === c ? qStreet : condIdxForGrade(s, rec, c));
   // ON THE COURTHOUSE STEPS THE BUYER SEES ONLY THE OUTSIDE (2026-11-11). A
   // foreclosure sells as-is: no access to inspect, no estoppels, no rent roll,
   // cash at the hammer. So a bidder there underwrites the worst the building
@@ -1217,10 +1217,15 @@ const TAPE_MAX = 600;
 /** The reference building a class's cap is quoted for: mid location, standard condition, market spec. */
 export const CAP_REF_X: [number, number, number] = [0.5, 0.6, 0.5];
 
+/** A deed's index at a grade: a firm's reads the age curve under its grade (rivals.ts assetIdx), a street deed the street's (condIdxForGrade). */
+function deedIdx(s: GameState, rec: ParcelRecord, cond: Condition): number {
+  return ownerOf(s, rec.bbl) ? initialCondIdx(rec, s.month, cond) : condIdxForGrade(s, rec, cond);
+}
+
 function features(s: GameState, rec: ParcelRecord, cond: Condition, condIdx?: number): [number, number, number] {
   return [
     clamp(demandLinear(rec.demandScore) / 100, 0, 1),
-    clamp(condIdx ?? initialCondIdx(rec, s.month, cond), 0, 1),
+    clamp(condIdx ?? deedIdx(s, rec, cond), 0, 1),
     clamp(rec.buildSpec ?? 0.5, 0, 1),
   ];
 }
@@ -1249,7 +1254,7 @@ export function impliedCap(s: GameState, rec: ParcelRecord, bbl: string, price: 
   if (!(price > 0) || rec.class === "land" || !(rec.bldgArea > 0)) return null;
   const e = s.econ;
   // the condition the appraisal reads (marketAppraisal) when the deal did not say
-  condIdx ??= s.holdings?.[bbl]?.condIdx ?? initialCondIdx(rec, s.month, cond);
+  condIdx ??= s.holdings?.[bbl]?.condIdx ?? deedIdx(s, rec, cond);
   const income = incomeValueAsIs(rec, e, cond, condIdx);
   if (!(income > landValue(rec, e) * 1.02)) return null;
   const mv = rawMarketAppraisal(s, rec, bbl, cond, parcels);
@@ -1316,7 +1321,7 @@ export function printTrade(
     t: `${buyer} paid ${money(price)} for ${rec.address} · cap ${c.toFixed(2)}%${distress ? " · distress sale" : offMarket ? " · never listed" : ""} · from ${seller}`,
   }, [li?.whyId]);
   // the location risk premium the price carried, on the condition the appraisal read (impliedCap)
-  const lp = locRiskPremium(s.econ, rec, k, condIdx ?? initialCondIdx(rec, s.month, cond)).prem;
+  const lp = locRiskPremium(s.econ, rec, k, condIdx ?? deedIdx(s, rec, cond)).prem;
   pushPrint(s, {
     m: s.month, k, bbl: rec.bbl, kind: "t", c, x: features(s, rec, cond, condIdx),
     w: distress || offMarket ? 0.5 : 1, why: id,

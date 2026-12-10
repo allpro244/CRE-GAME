@@ -7788,8 +7788,9 @@ function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: strin
  * Ridge Group put $725K on the player's quiet listing ($369,750 of its cash
  * held for it), then bought a building on the tape the same month with $12
  * to spare and paid $2,668 of points, and could no longer close the $725K it
- * had offered. With nothing held the fee comes out of the working reserve,
- * as before.
+ * had offered. The closing itself (rivalBuys) counts it too, with nothing
+ * held: the working reserve is zero for a firm whose income covers its year
+ * (billsOf), so it cannot be what pays the fee.
  */
 function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number, held = 0, fee = 0) {
   const closing = Math.round(price * BUY_CLOSING);
@@ -8653,10 +8654,11 @@ export function rivalBuys(
   const ci = closingCi(s);
   const loan = acquisitionLoan(s, rec, price);
   const closing = Math.round(price * BUY_CLOSING);
-  // a test with money held for other deals counts the loan's fee (closingFinance)
-  const drawFor = (r: Rival, held = 0) => {
+  // a test with money held for other deals counts the loan's fee (closingFinance),
+  // and so do the named buyer's purse test and the closing itself (`withFee`)
+  const drawFor = (r: Rival, held = 0, withFee = held > 0) => {
     const debt = loan(r, ci);
-    return closingFinance(s, parcels, r, price, debt, held, held > 0 ? closingFee(s, r, rec, price, debt) : 0);
+    return closingFinance(s, parcels, r, price, debt, held, withFee ? closingFee(s, r, rec, price, debt) : 0);
   };
   // A firm that bid closes on its own cheque: the yield hurdle and the
   // committee's appetite were passed when it bid. What it cannot skip is the
@@ -8698,7 +8700,7 @@ export function rivalBuys(
     // on the account (closingFinance): the room this test keeps is what the
     // held deal draws when it closes.
     const held = contractedEquity(s, parcels, prefer, rec.bbl);
-    const fin0 = drawFor(prefer, held);
+    const fin0 = drawFor(prefer, held, true);
     if (prefer.cash - held + fin0.call + fin0.draw < fin0.need) return null;
   }
   const candidates = prefer ? [prefer] : livingRivals(s).filter((r) => {
@@ -8797,10 +8799,17 @@ export function rivalBuys(
     // by exactly the amount that made the decision and the settlement disagree.
     firmSells(s, seller, rec.bbl, price, rk(best), rec);
   }
-  const fin = drawFor(best);
+  const fin = drawFor(best, 0, true);
   // The corporate line funds any equity the operating account cannot cover —
   // same instrument they already draw at a balloon. Closing costs sit in
-  // `closing` above.
+  // `closing` above, and the acquisition loan's points and cap (paid below,
+  // streetLoanCost) are in `need`: a firm whose income covers its year keeps
+  // no reserve (billsOf), so a fee left out of the draw was paid out of an
+  // empty account. Measured (seed 7919, month 4): 8 of 37 firms ended the
+  // month overdrawn by exactly their last closing's fee (Garrison Mutual Life
+  // -$385, Alden Municipal Pension -$641, Garrity Investors -$43,732), and a
+  // firm still overdrawn at its next month's arrears check started the clock
+  // over money its line had room for.
   if (fin.call > 0) callCapital(s, best, fin.call);
   if (fin.draw > 0) drawLine(s, best, fin.draw);
   best.cash -= fin.equity + closing;
@@ -8823,6 +8832,12 @@ export function rivalBuys(
     mleg(s, rk(best), "cash", fin.debt, "draw", `bank:${row?.lender ?? "NONE"}`);
     // ...and pays for it at the table, as the player does (points, a cap).
     if (row) { const cost = streetLoanCost(row, fin.debt); best.cash -= cost; mleg(s, rk(best), "cash", -cost, "loanFee", `bank:${row.lender}`); tagRivalDeed(s, best, "bought", cost, rec.bbl); }
+    // ...and when the desk that wrote it is not the one `need` was priced at
+    // (the line draw above took room at the bank the estimate read, so the
+    // paper went to a dearer desk: seed 550991, month 7, Ashcombe Estate Co.
+    // was priced $486 of points and paid $2,631), the line covers the
+    // difference as it covered the rest of the cheque, up to its room.
+    if (best.cash < 0) { const top = lineDrawFor(s, parcels, best, 0); if (top > 0) drawLine(s, best, top); }
   }
   // ITS BASIS IN THE BUILDING IS WHAT IT PAID FOR IT, borrowed money and
   // all (cost basis, IRC s.1012; a mortgage is part of cost — Crane v.
@@ -8911,8 +8926,8 @@ export function firmSells(
   const jv = takeJv(seller, bbl);
   forgetDeed(seller, bbl, s);
   const desk = moneyProbe.on ? s.cityLoans?.[bbl]?.lender ?? seller.lineBank : undefined;
-  const relief = settleSale(s, seller, bbl, price);
   const costs = streetSaleCost(price, s);
+  const relief = settleSale(s, seller, bbl, price, tax + costs);
   const net = price - relief - tax - costs;
   const partnersOut = jvLpTake(jv, net, s.month);
   seller.cash += net - partnersOut;
@@ -9049,7 +9064,8 @@ export function streetSaleCost(price: number, s?: GameState): number {
 }
 
 export function disposalNet(s: GameState, r: Rival, bbl: string, rec: ParcelRecord | null | undefined, px: number): number {
-  const gross = px - saleRelief(s, r, bbl, px) - gainsTaxOn(s, r, bbl, rec, px) - streetSaleCost(px, s);
+  const tax = gainsTaxOn(s, r, bbl, rec, px), costs = streetSaleCost(px, s);
+  const gross = px - saleRelief(s, r, bbl, px, tax + costs) - tax - costs;
   return gross - jvLpTake(r.jvs?.[bbl], gross, s.month);
 }
 

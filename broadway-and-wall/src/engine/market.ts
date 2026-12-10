@@ -5772,6 +5772,24 @@ export function measurePropertyVol(e: Econ, mean = false): Record<BuiltClass, nu
   return out;
 }
 
+/**
+ * THE OPENING PRINT IS TAKEN AFTER THE OPENING SURVEYS (playtest 2026-12-09).
+ * initEcon records month 0 before newGame runs the street's cap and land
+ * surveys (propmarket.ts openingCapSurvey, openingLandSurvey), which move the
+ * land index and the office cap. The month-0 row kept the provisional formula
+ * level: measured on three seeds, landIdx 2.29 / 2.33 / 2.28 at month 0 against
+ * 0.91 / 0.44 / 0.46 a month later, capOffice 8.5 against 7.1 / 10.1. Every
+ * "since the start" land figure read -60% to -80% from the first month, and
+ * the land desks' volatility read (debt.ts landRiskRead) counted that phantom
+ * fall as a real year from month 36 to month ~131. newGame calls this once
+ * the opening is settled, so month 0 records the town that actually opened.
+ */
+export function restampOpeningHistory(e: Econ): void {
+  if (e.history.length !== 1 || e.history[0].q !== 0) return;
+  e.history.pop();
+  recordHistory(e, 0);
+}
+
 function recordHistory(e: Econ, q: number, abs?: Record<string, number>, comp?: Record<string, number>) {
   e.history.push({
     q,

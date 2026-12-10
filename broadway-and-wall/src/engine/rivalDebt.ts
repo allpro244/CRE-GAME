@@ -754,9 +754,15 @@ export function dropDeed(s: GameState, r: Rival | undefined, bbl: string, why?: 
  * building, and the line out of whatever is left. Read by the disposal
  * decision and by every settlement, so the two cannot disagree.
  */
-export function saleRelief(s: GameState, r: Rival, bbl: string, price: number): number {
+export function saleRelief(s: GameState, r: Rival, bbl: string, price: number, keep = 0): number {
   const row = rowOn(s, r, bbl)?.balance ?? 0;
-  const afterRow = Math.max(0, price - row);
+  // `keep`: what the seller itself pays at the table out of the price (its
+  // selling costs and the gains tax). The line is paid down with what is left
+  // after them, not before: swept first, the costs came out of an empty
+  // account (seed 7919, month 6: Garrison Mutual Life sold at $1.506M, paid
+  // all of it to its line and ended the month $49,698 overdrawn by the
+  // closing's own costs).
+  const afterRow = Math.max(0, price - row - Math.max(0, keep));
   return Math.min(price, row) + Math.min(afterRow, r.lineBal ?? 0);
 }
 
@@ -767,8 +773,8 @@ export function saleRelief(s: GameState, r: Rival, bbl: string, price: number): 
  * Returns the debt retired out of the proceeds — the seller's cash is
  * `price − relief`.
  */
-export function settleSale(s: GameState, r: Rival, bbl: string, price: number): number {
-  const relief = saleRelief(s, r, bbl, price);
+export function settleSale(s: GameState, r: Rival, bbl: string, price: number, keep = 0): number {
+  const relief = saleRelief(s, r, bbl, price, keep);
   const row = rowOn(s, r, bbl);
   if (row) {
     delete s.cityLoans![bbl];

@@ -522,10 +522,19 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const mtm = m && m.inPlaceRent !== null && m.marketOnLet ? m.inPlaceRent / m.marketOnLet - 1 : null;
   const gain = h.costBasis > 0 ? value / h.costBasis - 1 : null;
   const job = game.developments[bbl];
+  // WHICH NUMBER NET WORTH CARRIES (playtest O8, 2026-12-10: a lot read "Value
+  // $2.03M" beside "Land value $1.16M" with nothing saying which counts). Value
+  // is the appraisal of record (value.ts ownedHoldingValueFromRec): struck each
+  // January and held all year, a deed bought since carried at what it cost
+  // until its first January. Land value is today's live read of the dirt
+  // (landValue), the number January's appraisal will strike on a plain lot.
+  const atCost = h.yrApprY === undefined && h.costBasis > 0;
+  const basis = atCost ? "at cost" : "January";
+  const landNow = landValue(rec, game.econ);
   return (
     <div className="pf-vitals">
-      <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `$${Math.round(value / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`}
-        v={usd(value)} title={`Appraisal, the number every lender and desk prices. Opinion range ${band(bbl, value)}.`}
+      <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `in net worth · ${basis}`}
+        v={usd(value)} title={`The appraisal of record: what net worth, every lender and the sale desk read. ${atCost ? "Bought this year, so carried at what it cost, closing included, until January's appraisal" : "Struck in January and held all year"}. Opinion range ${band(bbl, value)}.`}
         sub={gain !== null ? <>{signed(gain)} on {usd(h.costBasis)} cost · equity {usd(equity)}</> : <>equity {usd(equity)}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : onSite ? "a year, as a building site" : "a year, as a car park"}
         v={usd(noi)} bad={noi < 0}
@@ -562,8 +571,9 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       ) : (
-        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k="land value at today's prices" v={usd(landValue(rec, game.econ))}
-          sub={`$${Math.round(landValue(rec, game.econ) / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
+        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k="today · not in net worth" v={usd(landNow)}
+          title={`The lot at today's prices: what it earns as a car park while it waits and the right to build on it, reconciled with what lots nearby sold for. Net worth carries Value, not this: ${job || f.leasedFee ? "this site is carried on a basis of its own" : "January's appraisal strikes this number"}.`}
+          sub={`$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}
       {job && !h.loan ? (
         // THE JOB'S LOAN IS THE DEED'S DEBT while it builds: what the lender has funded of what it promised

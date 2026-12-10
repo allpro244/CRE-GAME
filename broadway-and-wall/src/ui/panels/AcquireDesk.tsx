@@ -39,6 +39,7 @@ import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/engine/streetRolls";
 import { useVacantSf } from "@/engine/leasing";
 import { usd, sf, termLeft, pctSigned } from "@/ui/format";
+import { closeShort, closeShortLine } from "@/ui/afford";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 import { useLabel, physicalOcc, band, apMid, annualPayment, ltvCeilingWord, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
@@ -874,6 +875,10 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
           Bid {usd(bid)}
         </button>
       </div>
+      {(() => {
+        const c = closeShort(game, useStore.getState().parcels!, bbl, bid);
+        return c.short > 0 ? <div className="hint neg" role="alert"><strong>Cash short.</strong> {closeShortLine(c, bid)}</div> : null;
+      })()}
       <div className="hint dim">
         Price only. If accepted: {usd(Math.round(bid * DEPOSIT_PCT))} deposit goes hard; 3 mo to finance and close.
       </div>
@@ -1043,12 +1048,11 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           })()}
           {/* CAN YOU CLOSE IT. Earnest money goes hard when the price is
               agreed; a newcomer could agree a price they could not fund. */}
+          {/* The lenders' own quotes at this price (ui/afford.ts), not a flat 37%. */}
           {(() => {
-            const purse = spendable(game, parcels).total;
-            const outright = Math.round(offerPriceRounded * 1.02);
-            const levered = Math.round(offerPriceRounded * 0.37);
+            const c = closeShort(game, parcels, bbl, offerPriceRounded);
             return (
-              <Row k="Cash to close" v={`${usd(outright)} all-cash · ~${usd(levered)} at 65% LTV · available ${usd(purse)}`} bad={purse < levered} />
+              <Row k="Cash to close" v={`${usd(c.cash)} all-cash · ${c.loan !== null ? `${usd(c.loan)} with ${c.lender}` : "no lender quotes"} · available ${usd(c.purse)}`} bad={c.short > 0} />
             );
           })()}
           {/* WHETHER TENANTS WILL COME — the leasing desk's own pace, read on
@@ -1185,6 +1189,11 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           </>
         )}
       </div>
+      {/* CAN YOU CLOSE IT, before a price is agreed (playtest O7): your
+          offer, the ask, or their number, whichever these buttons would agree. */}
+      {[...new Set([offerPriceRounded, Math.round(talks ? talks.theirPrice : price)])]
+        .map((x) => ({ x, c: closeShort(game, parcels, bbl, x) })).filter((r) => r.c.short > 0)
+        .map((r) => <div key={r.x} className="hint neg" role="alert"><strong>Cash short.</strong> {closeShortLine(r.c, r.x)}</div>)}
       {talks?.final && (
         <div className="hint">Seller final: {usd(talks.theirPrice)}.</div>
       )}
@@ -1515,8 +1524,9 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             {rec && rec.class !== "land" && rec.bldgArea > 0 && (
               <>
                 <Row k="Going-in cap" v={`${goingInPct.toFixed(2)}%`} bad={negLev} />
-                <Row k="Coupon" v={`${max.ratePct.toFixed(2)}%${max.sheetPct !== undefined && max.sheetPct > max.ratePct + 0.005 ? ` — matched; its sheet said ${max.sheetPct.toFixed(2)}%` : ""}${negLev ? " — negative leverage" : ""}`} bad={negLev}
-                  why={prodDef && max.principal > 0 ? <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, max.ratePct)} /> : undefined} />
+                {/* no loan, no coupon: an all-cash close read "Coupon 0.00%" (playtest 2026-12-09) */}
+                {principal > 0 && <Row k="Coupon" v={`${max.ratePct.toFixed(2)}%${max.sheetPct !== undefined && max.sheetPct > max.ratePct + 0.005 ? ` — matched; its sheet said ${max.sheetPct.toFixed(2)}%` : ""}${negLev ? " — negative leverage" : ""}`} bad={negLev}
+                  why={prodDef && max.principal > 0 ? <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, max.ratePct)} /> : undefined} />}
                 {principal > 0 && <Row k={<Gloss term="debt yield">Debt yield</Gloss>} v={`${dy.toFixed(1)}%`} bad={dy < 8} />}
                 {principal > 0 && <Row k="Annual debt service" v={`−${usd(annualDs)}${prodDef && prodDef.ioM > 0 ? " (interest-only)" : ` (${prodDef?.amortYears ?? 30}-yr am)`}`} />}
                 {prodDef && (

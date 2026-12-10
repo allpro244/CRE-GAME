@@ -589,7 +589,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
             prev.bbls = prev.bbls.filter((x) => x !== b); forgetDeed(prev, b, s);
             if (prev.failedM === undefined) {
               const share = shareOf(b);
-              const relief = settleSale(s, prev, b, share), cost = streetSaleCost(share, s);
+              const cost = streetSaleCost(share, s), relief = settleSale(s, prev, b, share, cost);
               prev.cash += share - relief - cost;
               mleg(s, rk(prev), "cash", share, "sale", rk(winner));
               mleg(s, rk(prev), "cash", -relief, "repay", "bank:*");

@@ -332,10 +332,46 @@ export function goingRent(k: Comm, mkt: number, going = 1): number {
 export function bestMonthsToLet(eps: number, termM = NEXT_TERM_M): number {
   return termM / Math.max(1e-6, eps - 1);
 }
-/** The log step that would bring a post's months to let to the best: ln(Mbest / M) / ε. */
-export function darkCostStep(k: Comm, post: number, ref: number, monthsToLet: number): number {
+/**
+ * THIS POST'S MONTHS TO LET, from the market's. The market's clock
+ * (`monthsToLet`: the town's vacant feet over its lettings) is the clock of a
+ * building posting what the town posts (`ref`, the going rent). A post above
+ * it is shortlisted less (KEEN_POW) and, once toured, chosen less by the
+ * firm's logit (TASTE, SHORTLIST), so its months to let are the market's times
+ * exp of the same choice `askElasticity` differentiates: d ln M / d ln post
+ * is ε exactly. No new constant: the shape is the tenant's choice rule.
+ */
+export function postMonthsToLet(k: Comm, post: number, ref: number, monthsToLet: number): number {
+  const r = Math.max(1e-9, ref), p = Math.max(1e-9, post);
+  return monthsToLet * Math.exp(KEEN_POW[k] * Math.log(p / r) + ((p - r) / (TASTE[k] * r)) * (SHORTLIST / (SHORTLIST + 1)));
+}
+/**
+ * The log step that would bring a post's months to let to the best:
+ * ln(Mbest / M) / ε, with M THIS POST's months to let (postMonthsToLet).
+ *
+ * IT READ THE MARKET'S CLOCK AS THE POST'S (fixed 2026-12-10, playtest O1).
+ * The step then did not depend on where the post sat against the town's (only
+ * ε moved, and that never turns it round), so whenever the town let faster
+ * than the best months every book with space kept raising, however far over
+ * the going rent it already was: a ratchet with no level. Street books let in
+ * a couple of months and were reset by their lettings; a new 12-floor office
+ * (seed 7919, delivered m46, 48K sf) is dark for years, and its post went
+ * 1.00x to 1.37x its market in eight months while the street's books with
+ * space sat at 1.08-1.19x, it drew no tour for six months, and it was 45% let
+ * after three years while its appraisal (fair share at the market's clock)
+ * marked it near full. Read at its own post, a book over the going rent lets
+ * slower than the market and the step turns down, so each book heads for the
+ * level at which its own months to let are the best (about 8% over the going
+ * rent at a 16-month market), and the town's level still moves with the
+ * market's clock as before.
+ */
+export function darkCostStep(k: Comm, post: number, ref: number, monthsToLet: number, darkM?: number): number {
   const eps = askElasticity(k, post, ref);
-  return Math.log(bestMonthsToLet(eps) / Math.max(1e-6, monthsToLet)) / eps;
+  // ITS OWN TIME ON THE MARKET IS EVIDENCE TOO: space dark `darkM` months is
+  // letting at least that slowly at this post, whatever the clock predicts,
+  // so a book whose space sits past the best months cuts.
+  const own = Math.max(postMonthsToLet(k, post, ref, monthsToLet), darkM ?? 0);
+  return Math.log(bestMonthsToLet(eps) / Math.max(1e-6, own)) / eps;
 }
 
 // ---------------------------------------------------------------- the landlord's book
@@ -413,7 +449,7 @@ export function reviewAsk(L: LandlordAsk, e: Econ, k: Comm, mkt: number, opts: {
   const toComps = comps > 0 ? (Math.log(comps) - Math.log(L.a)) * pull : 0;
   let d = (opts.infl12 / 12) * months;
   // THE MONTH-DARK TRADE: the share of the year's step a month's review makes.
-  let step = mkt > 0 ? darkCostStep(k, L.a * (1 - L.c), goingRent(k, mkt, opts.going), opts.monthsToLet) * pull : 0;
+  let step = mkt > 0 ? darkCostStep(k, L.a * (1 - L.c), goingRent(k, mkt, opts.going), opts.monthsToLet, opts.darkM) * pull : 0;
   if (step < 0 && opts.stressed) step *= STRESS_MOVE;
   if (opts.darkM !== undefined) {
     // SPACE TO LET. Its own evidence: space that has sat longer than the

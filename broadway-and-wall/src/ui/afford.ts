@@ -14,6 +14,8 @@ import type { ParcelTable } from "@/data/types";
 import { buyQuote } from "@/engine/actions";
 import { PRODUCTS, onIncome } from "@/engine/debt";
 import { resolveRec } from "@/engine/value";
+import { spendable } from "@/engine/credit";
+import { usd } from "@/ui/format";
 
 export interface CashToClose {
   /** price + closing − deposits, no loan */
@@ -37,4 +39,33 @@ export function cashToClose(game: GameState, parcels: ParcelTable, bbl: string, 
     if (best.loan === null || q.equity < best.loan) best = { cash, loan: q.equity, lender: p.lender, label: p.label };
   }
   return best;
+}
+
+export interface CloseShort extends CashToClose {
+  /** the least cash the close needs: the best loan's equity, or all cash when no lender quotes */
+  need: number;
+  /** cash plus undrawn line today (credit.ts spendable) */
+  purse: number;
+  /** how far the purse falls short of `need`; 0 when it can close */
+  short: number;
+}
+
+/**
+ * CAN YOU CLOSE AT THIS PRICE, asked before the price is agreed (playtest O7).
+ * The engine takes an offer once the deposit can be paid (acquire.ts), so a
+ * player could agree a price the Commit tab then cannot close, and walking
+ * away forfeits the deposit. Same quotes as the buy file's cash-to-close bar
+ * (cashToClose) against the same purse the desks read (spendable).
+ */
+export function closeShort(game: GameState, parcels: ParcelTable, bbl: string, price: number): CloseShort {
+  const c = cashToClose(game, parcels, bbl, price);
+  const need = Math.max(0, Math.min(c.cash, c.loan ?? c.cash));
+  const purse = spendable(game, parcels).total;
+  return { ...c, need, purse, short: Math.max(0, need - purse) };
+}
+
+/** The one sentence both buy desks print when `closeShort` finds a shortfall. */
+export function closeShortLine(c: CloseShort, price: number): string {
+  const how = c.loan !== null ? `${usd(c.need)} equity with ${c.label ?? c.lender}` : `${usd(c.need)} all cash; no lender quotes`;
+  return `To close at ${usd(price)} you would need ${usd(c.short)} more cash than you have (${how}; you have ${usd(c.purse)} in cash and line). The deposit is forfeit if you walk away.`;
 }

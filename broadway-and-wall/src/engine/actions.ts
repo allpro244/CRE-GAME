@@ -10,7 +10,7 @@ import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, concessionR
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
 import { dollarLevel, rng, rrange, newsChance, BUILD_MONTHS, cycleHot, cycleDown, labourSlack, type RngChannel } from "./market";
-import { leaveDeedCond, streetCondIdxAt, condIdxForGrade, liveHoldingValue, restrikeAppraisal, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
+import { asOutsider, leaveDeedCond, streetCondIdxAt, condIdxForGrade, liveHoldingValue, restrikeAppraisal, mergedTouched, ownedHoldingNoiYr, assetValue, marketAppraisal, netWorth, condGrade, initialCondition, initialCondIdx, ownedHoldingValue, landValue, renovationCost, RENO_MONTHS, resolveRec, inPlace, demandLinear, landPsfNow, landRead, ownerAskPsf, worthTheCall, bareLandRec, rentableFromSpec, cpiGroundStep, groundRentRate, groundLeaseTerms, neutralGroundRent, GROUND_FMV_RESET_M } from "./value";
 import { locAvailable, sweepLocIdleCash, spendable, fundableNow, fundCashNeed, fundAndBook } from "./credit";
 import { hash01 } from "./hash";
 import { clearRivalClaims, marketAppetite, ownerOf, rivalAsk, rivalBuys, livingRivals, rivalCanClose, rivalsWhoCanClose, gradeOf, tie, firmSells, forgetDeed, firmMaxPrice, dealRoom, dealLtvCap, CONTRACT_CLOSE_M } from "./rivals";
@@ -2992,6 +2992,12 @@ function roomForYourSale(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
 function walkAwayToday(
   s: GameState, parcels: ParcelTable, bbl: string, firmId: string | undefined, price: number,
 ): { walk: number; canClose: boolean; purse: boolean } | null {
+  // a firm's number for your deed, read from the street until you have disclosed it (value.ts asOutsider)
+  return asOutsider(() => walkAwayAsOutsider(s, parcels, bbl, firmId, price));
+}
+function walkAwayAsOutsider(
+  s: GameState, parcels: ParcelTable, bbl: string, firmId: string | undefined, price: number,
+): { walk: number; canClose: boolean; purse: boolean } | null {
   const h = s.holdings[bbl];
   const rec = h && firmId && !h.groundLeased ? resolveRec(parcels, s, bbl) : null;
   if (!h || !rec) return null;
@@ -3005,7 +3011,8 @@ function walkAwayToday(
     const walk = walkToday(s, parcels, r, rec, bbl, lim, h.sale?.ask ?? price);
     return { walk, canClose, purse: walk < firmW({ max: lim.max }) };
   }
-  const view = dealView(s, rec, bbl, h.sale?.ask ?? price, h.condition, h.condIdx);
+  // the condition you know is on your paper: a firm sees it once you are selling (h.sale), the street's grade before
+  const view = dealView(s, rec, bbl, h.sale?.ask ?? price, h.sale ? h.condition : undefined, h.sale ? h.condIdx : undefined);
   if (!view) return null;
   // its best plan's value, re-run on today's market (plans.ts firmLimit) — the number its bid came from
   const lim = firmLimit(s, parcels, r, rec, view);
@@ -3610,7 +3617,7 @@ function unsolicitedBidder(
   // rival desks do when they ring an owner (rivals.ts firmMaxPrice): a firm
   // that would pay the appraisal or more makes the call; one that would not
   // leaves it to the opportunist below.
-  if (collector && firmMaxPrice(s, collector.r, rec, parcels) >= value) {
+  if (collector && asOutsider(() => firmMaxPrice(s, collector.r, rec, parcels)) >= value) {
     return { firm: collector.r, name: collector.r.name, why: `They own ${collector.n} similar buildings.` };
   }
   // The opportunist. Reads the rent roll, notices the vacancy, and prices it.

@@ -5148,12 +5148,38 @@ export function worthTheCall(
   return mine >= tape[Math.floor(0.75 * (tape.length - 1))];
 }
 
+/**
+ * A FIRM LOOKING AT YOUR DEED FROM THE STREET (COMPETITOR_AUDIT.md Q4,
+ * 2026-12-10). `inPlace` and `dealView` answer "you own it, the roll is the
+ * roll" for any deed in `s.holdings`, whoever asks, so a firm pricing an
+ * unsolicited call on your building read your true rent roll and your true
+ * condition before you had sent it any paper. A holder's or a firm's deed is
+ * read from the street until it discloses (disclosureFor). Yours now is too:
+ * inside `asOutsider`, a deed of yours that is not in a sale (no `h.sale`:
+ * no listing, no campaign, no offer you are answering) reads like any
+ * undisclosed building — the class's income at the grade the street sees.
+ * Once you are selling, the paper has gone over and the roll is the roll.
+ * The scope is a counter, set and cleared around a firm's read (as
+ * rivalDebt.ts withLoanIndex); it writes nothing on `s`.
+ */
+let OUTSIDE = 0;
+export function asOutsider<T>(fn: () => T): T {
+  OUTSIDE++;
+  try { return fn(); } finally { OUTSIDE--; }
+}
+/** Your deed, read by a firm, before you have disclosed it. */
+export function hiddenFromStreet(s: Pick<GameState, "holdings">, bbl: string): boolean {
+  if (OUTSIDE <= 0) return false;
+  const h = s.holdings?.[bbl];
+  return !!h && !h.sale;
+}
+
 export function inPlace(
   rec: ParcelRecord, s: GameState, bbl: string, price: number,
   /** the roll its owner holds (leasing.ts ownerDisclosure): an owner reads its own paper, listed or not */
   ownPaper?: Disclosure | null,
 ): { noi: number; occ: number; disclosed: boolean; h: Holding | null } {
-  const own = s.holdings?.[bbl];
+  const own = hiddenFromStreet(s, bbl) ? undefined : s.holdings?.[bbl];
   if (own) {
     // You own it. The roll IS the roll; nothing is disclosed to you because
     // nothing is hidden from you.

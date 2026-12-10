@@ -47,9 +47,9 @@ point visited.
 
 ---
 
-## FIXED (PRs open, smoke CI green on each)
+## FIXED (all merged to main 2026-12-10)
 
-### F1. Month-0 history point is stale — land index and office cap read wrong for 10 years · **HIGH** · PR #1090
+### F1. Month-0 history point is stale — land index and office cap read wrong for 10 years · **HIGH** · PR #1090 (merged)
 - **What**: `econ.history[0]` is recorded by `newGame` *before*
   `settleOpeningRates` runs, so the opening point holds pre-survey values.
 - **Evidence**: landIdx at history[0] 2.29 / 2.33 / 2.28 vs 0.91 / 0.44 / 0.46
@@ -63,7 +63,7 @@ point visited.
   playable-fresh/-loads, rng-audit, mechanism `--check`, old-readers pass;
   `pnpm conserve` 720 months, none out of balance.
 
-### F2. Engine `loi` invariant fires in normal play — dead lease letters · **HIGH** · PR #1093
+### F2. Engine `loi` invariant fires in normal play — dead lease letters · **HIGH** · PR #1093 (merged)
 - **What**: when a space signs away (to another letter, a renewal, an
   expansion), other letters of intent for that space stayed live until the
   month tick; signing one of them was refused "lost the space". The tick's
@@ -77,7 +77,7 @@ point visited.
   `min(l.sf, minLettableSf)` for expansions. New `test/dead-letters.mjs`
   (fails 2/2 on main, passes with the fix). Conserve green.
 
-### F3. Unsolicited portfolio approach locks the portfolio desk and single-building sales · **MEDIUM-HIGH** · PR #1094
+### F3. Unsolicited portfolio approach locks the portfolio desk and single-building sales · **MEDIUM-HIGH** · PR #1094 (merged)
 - **What**: an unsolicited approach whose bid lapsed kept `s.portfolioSale`
   for the whole `RUN_M` (9 months) marketing window it never had, kept
   inviting further indications, and `listForSale` refused every building in it
@@ -91,7 +91,7 @@ point visited.
   `test/unsolicited-portfolio.mjs` (fails 2/2 on main, passes). Conserve green.
   Note: the change in draw count re-rolls worlds after the first approach.
 
-### F4. Property card shows two different $/sf for the same value · **LOW-MEDIUM (UI)** · PR #1091
+### F4. Property card shows two different $/sf for the same value · **LOW-MEDIUM (UI)** · PR #1091 (merged)
 - **What**: header "/sf value" divided by rentable area; the card's own
   Value/sf tile divides by gross. $119/sf vs $96/sf on the same building
   (ratio 1.23).
@@ -99,15 +99,15 @@ point visited.
 - **Fix**: header uses gross area; tooltip gives both. Verified in browser
   ($38 = $38).
 
-### F5. "Coupon 0.00%" on an all-cash close · **LOW (UI)** · PR #1092
+### F5. "Coupon 0.00%" on an all-cash close · **LOW (UI)** · PR #1092 (merged)
 - **Cause**: `src/ui/panels/AcquireDesk.tsx` ~1518 rendered the row
   regardless of principal. **Fix**: only when `principal > 0`. Verified in browser.
 
 ---
 
-## OPEN — proposals (not built)
+## FOUND LATER, FIXED AND MERGED (O1, O5–O9) — AND STILL OPEN (O2–O4)
 
-### O1. Newly delivered offices stay empty while marked near full: their ask runs away from the market · **HIGH** (diagnosed, fix needs owner approval)
+### O1. Newly delivered offices stay empty while marked near full: their ask runs away from the market · **HIGH** · FIXED, PRs #1102 (asking rent) and #1103 (auto-lease wait)
 - **What**: a building the player develops is marked well above cost and
   often above its own plan value while almost empty.
 - **Evidence** (`node tools/mdga/plan-vs-delivered.mjs`, seed 7919):
@@ -148,15 +148,24 @@ point visited.
      raises its ask every month (~+2%/month here) on the market's evidence and
      ignores its own. Street books rarely show this because their space is dark
      for ~2 months; a whole new building is dark for 15+.
-- **Proposal (a pricing-rule change, for the owner to approve):** the up-step
-  from the trade should need evidence that the book itself is letting at the
-  market's pace, e.g. its own lettings since it went dark against its fair
-  share of the town's gross lettings (`grossLettingsMo` × its vacant ÷ the
-  town's vacant); a book that has drawn no tours in that time gets no
-  up-step. Then re-run `tools/mdga/plan-vs-delivered.mjs`. This changes every
-  landlord's ask in the town and moves BASELINE numbers, which is why it was
-  not built in this pass. Multifamily (0.59–0.80× plan value at 95% let) is a
-  separate question: the plans overstate flats.
+- **Fixed (owner approved 2026-12-10), two PRs, both merged:**
+  - **#1102** `darkCostStep` now reads the book's own months to let at its
+    own post (`postMonthsToLet`, through the tenant's choice rule, so
+    d ln M / d ln post = ε) floored by its own months dark. A book over the
+    going rent, or dark past the best months, cuts. Paired 15-year runs on
+    four seeds: posted p90 ÷ market 1.32–1.48 → 1.18–1.31, office vacancy
+    lower in 9 of 12 five-year windows, office rent index −14% to +5% by seed,
+    other classes within ±6%. `test/dark-ask.mjs`.
+  - **#1103** the auto-lease desk's wait (`autoWaitMonths`) counted each
+    letter as the whole empty space letting, so a 48K sf building drawing
+    2K sf letters read a 4–9 month wait and passed letters above the market.
+    A letter now counts as its share of the empty feet. No effect without a
+    player (paired runs identical). `test/auto-wait.mjs`.
+  - The building above: 17% → **59% let at two years** with both.
+  - **Still open:** on seed 12007 some new offices are 14–30% let at two years
+    while marked ~1.45× basis. Re-run `tools/mdga/plan-vs-delivered.mjs` on
+    main to see what remains. Multifamily (0.59–0.80× plan value at 95% let)
+    is a separate question: the plans overstate flats.
 
 ### O2. Private land listed at ~40% of appraisal — a buy-and-remark pump · **HIGH**, root cause not pinned
 - **What**: the engine's own `listing` invariant fires on land: "asking 0.09M

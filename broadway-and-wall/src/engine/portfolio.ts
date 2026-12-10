@@ -824,17 +824,27 @@ export function tickPortfolio(s: GameState, parcels: ParcelTable) {
   if (live) {
     live.bids = (live.bids ?? []).filter((b) => s.month <= b.expiresM);
     const age = s.month - live.listedM;
-    if (age > RUN_M && !live.bids.length) {
+    // AN APPROACH IS ONE BID, NOT A PROCESS (playtest 2026-12-09). It sat in
+    // this slot until the nine-month marketing clock ran out, long after its
+    // four-month bid had lapsed, and the branch below went on calling desks
+    // for indications on a book the player never put on the market. Every
+    // deed in it stayed locked out of listForSale the whole time: the flipper
+    // bot (seed 550991) was refused 401 times in 20 years. The approach ends
+    // the month its bid does.
+    if (live.unsolicited && !live.bids.length) {
+      delete s.portfolioSale;
+      s.news.unshift({
+        q: s.month, kind: "info",
+        text: `Unsolicited portfolio approach on ${live.bbls.length} buildings lapsed. Portfolio desk free.`,
+      });
+    } else if (live.unsolicited) {
+      // their number stands until it lapses; nobody else was invited to bid
+    } else if (age > RUN_M && !live.bids.length) {
       delete s.portfolioSale;
       s.news.unshift({
         q: s.month, kind: "warn",
-        // A book you never listed cannot go stale — the caller simply stopped
-        // calling, and the desk is yours again.
-        text: live.unsolicited
-          ? `Unsolicited portfolio approach on ${live.bbls.length} buildings lapsed. `
-            + `Portfolio desk free.`
-          : `Portfolio process expired · ask ${money(live.ask)} · `
-            + `no indication in nine months.`,
+        text: `Portfolio process expired · ask ${money(live.ask)} · `
+          + `no indication in nine months.`,
       });
     } else {
       const q = portfolioQuote(s, parcels, live.bbls);

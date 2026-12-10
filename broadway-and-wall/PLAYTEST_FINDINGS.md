@@ -198,6 +198,47 @@ point visited.
   land appraisal read residual and comparable land trades the way building
   appraisals read the tape.
 
+### O2/O3 follow-up: why land jumps (2026-12-10, measured on main da6e26b)
+- **Size.** Seed 7919, months 4–36, no player: 11.6% of lot-months moved more
+  than 25% beyond the land index. The monthly move was p50 ×1.045, p90 ×1.25
+  and p99 ×2.50. Other seeds: 22 6.5%, 550991 4.5%, 12007 0.85%.
+- **The cheap listing (O2) no longer reproduces.** New land listings on four
+  seeds have ask/value p10 1.00 and median 1.00–1.13. The minimum, 0.70, is
+  the `ASK_FLOOR` distress sale, which is by design. The remaining fault is
+  the value moving, not the listing reading a stale one.
+- **Fixed, PR #1109: `planRho` flipped from 1 to 0 on one walk-away.** The
+  share of filed plans a study expects to start was `started / resolved`. At
+  month 21 five industrial plans walked, so 314k sf still on file stopped
+  counting. The industrial forward vacancy went 14.3% → 5.7%, shed NOI rose
+  11–12%, and land rose with it. The fix keeps the prior as one observation.
+  - On the same world, the largest monthly move in forward vacancy falls from
+    8.5 to 3.8 points; otherwise the change is neutral.
+  - Paired runs on diverging worlds: large moves 11.6 → 6.6% (seed 7919),
+    6.5 → 5.1% (22), 4.5 → 3.7% (550991) and 0.85 → 2.2% (12007).
+- **What is left is leverage on noisy monthly inputs, so these are
+  proposals.** Where land is a thin slice of finished value, a 1% move in an
+  input moves land 10–15%. Lot 1000980003: v 1914, k 1786, so land is 7% of
+  value. The inputs that move it:
+  1. **The cap index** (propmarket.ts `tickCapRead`, a filtered index re-fit
+     monthly with process noise `gridQ/12`) moves 20–55 bp in a month: office
+     +33 bp at m10, retail +55 bp at m30, flats ±20–30 bp. Real cap surveys
+     move about 10–25 bp a quarter. Check whether `CAP_Q0` and the monthly
+     re-fit of the grid slopes (`fits[k] = gridBeta`) are sized from evidence.
+  2. **Build quotes**: the 8-floor office cost moved 214 → 249 $/sf over five
+     months, at up to +6% in a month.
+  3. **Concessions**: the office effective/face ratio went 0.942 → 0.974 in a
+     month, and the residual reads it directly.
+  4. **The forward-vacancy demand trend** (`classDrvTrend` × 30 months ×
+     occupied): flats swung from +0.78‰ to −1.29‰ a month within a year, which
+     is ±3–4 points of forward vacancy.
+  5. **The comps term is `landComps.r × income`.** It inherits the residual's
+     swings instead of anchoring them; a real comparable is a trade $/sf.
+     This was a deliberate 2026-12-08 change (comps.ts), so it is the owner's
+     call.
+- **Not a fault: switching between schemes.** Near-tied 4- and 8-floor
+  schemes swap, but the max over them is continuous; the jump is in the
+  inputs above.
+
 ### O4. Later years run slower · **LOW** (re-measured: mostly my machine load, not the game)
 - **First reading** (playtest, 2–6 jobs sharing 4 cores): 13.5 s per game year
   early, 45–60 s in years 15–20.

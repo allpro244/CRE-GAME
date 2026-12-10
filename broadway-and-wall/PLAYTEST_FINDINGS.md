@@ -239,6 +239,32 @@ point visited.
   schemes swap, but the max over them is continuous; the jump is in the
   inputs above.
 
+### O2/O3 follow-up 2: should land comparables be $/sf adjusted for slow lot features? (measured: no)
+- **Question.** Should comparables be price per foot adjusted for slow lot
+  features, instead of the current sale price ÷ income estimate?
+- **Measured.** Four seeds, 10 years, 131–224 non-distress land sales each.
+  Within-year regression of log sale $/sf of land on:
+  - location demand + lot size: R² 0.43–0.57;
+  - plus buildable floor area and permitted uses: R² 0.43–0.58;
+  - the lot's income approach at closing, alone: R² 0.77–0.88, elasticity
+    0.98–1.01;
+  - all of them together: R² 0.80–0.89 (the features add ≤0.03).
+- **The prices are not an echo of the appraisal.** On seeds 7919 and 22, most
+  sales are marketed rounds with bidders pricing their own residuals. Price ÷
+  income at closing: p10 0.60–0.64, median 0.96–0.98, p90 1.23–1.33.
+- **Conclusion.** In this town, what land sells for moves one for one with
+  the residual, because the bidders price it that way. A features-only
+  comparable would miss each lot's sale price by ×1.5–1.8 (residual sd
+  0.40–0.59) against ×1.2–1.45 now. Its steadiness would come from ignoring
+  what buyers pay, which is fake #3 (two answers for one price). The current
+  ratio × income design is what the evidence supports. Demand for a lot
+  already reaches its price through the residual (rents, vacancy, the
+  absorption queue).
+- **Where the fix is.** The residual's inputs, which bidders and appraisers
+  both read: the cap index's 20–55 bp monthly moves, build-quote and
+  concession noise, and the demand-trend term (list above). Steadying those
+  steadies the prices and the appraisals together.
+
 ### O4. Later years run slower · **LOW** (re-measured: mostly my machine load, not the game)
 - **First reading** (playtest, 2–6 jobs sharing 4 cores): 13.5 s per game year
   early, 45–60 s in years 15–20.

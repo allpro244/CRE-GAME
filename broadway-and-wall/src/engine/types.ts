@@ -3747,12 +3747,6 @@ export interface Rival {
    * clock retires them once they have had a fair window to redeploy.
    */
   emptyMs?: number;
-  /**
-   * The month the firm last put an offer to a seller as a buyer (firmDeals.ts
-   * postStanding on a firm's side): an evergreen vehicle with an empty book
-   * that has made none across a review cycle winds up (rivals.ts, step 9.03).
-   */
-  lastBidM?: number;
   // Cost basis of the book, in aggregate. Not per building — that is the one
   // thing about a rival's accounts nobody needs to see — but enough to tax a
   // gain honestly when they sell, which is a cost the player has always paid

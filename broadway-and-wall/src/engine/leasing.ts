@@ -1443,28 +1443,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
   // The fix is at the source. A prospect whose space got let while they were
   // deciding does not wait around — they go and look at somebody else's
   // building, and they say so on the way out.
-  {
-    const gone: LOI[] = [];
-    s.lois = s.lois.filter((l) => {
-      if (l.kind !== "new" && l.kind !== "expansion") return true;
-      const rec = resolveRec(parcels, s, l.bbl);
-      const h = s.holdings[l.bbl];
-      if (!rec || !h) return true;
-      const use = l.use ?? leasableUses(rec)[0] ?? "office";
-      const floor = minLettableSf(rec, use);
-      if (Math.round(useVacantSf(rec, h, use, q)) >= floor) return true;
-      gone.push(l);
-      return false;
-    });
-    for (const l of gone) {
-      const rec = resolveRec(parcels, s, l.bbl);
-      s.news.unshift({
-        q, kind: "info",
-        text: `LOI withdrawn · ${l.name} · ${rec?.address ?? "your building"}. `
-          + `Their space leased to another tenant; the remainder is below minimum size.`,
-      });
-    }
-  }
+  withdrawDeadLetters(s, parcels, q);
 
   // one relief ask citywide per month — each is a letter, not a queue
   let askIssued = false;
@@ -2707,9 +2686,10 @@ function autoProbeLoi(s: GameState, rec: ParcelRecord, h: Holding, use: BuiltCla
 
 /**
  * Months this space can expect to wait for its next letter. The market's
- * clock for space of this quality is the prior — one letter per `market`
- * months — and the building's own record is added to it: the months it has
- * sat dark and the letters that came in them (the desk's log keeps a year, so
+ * clock for space of this quality is the prior — the empty feet let once per
+ * `market` months — and the building's own record is added to it: the months it has
+ * sat dark and the letters that came in them, each as the share of the empty
+ * feet it would take (the desk's log keeps a year, so
  * a longer spell's count is read at the year's rate). The estimate is the
  * gamma-Poisson posterior mean of the wait, (market + dark) / (1 + seen) [S:
  * the conjugate Poisson-rate update, e.g. Gelman et al., Bayesian Data
@@ -2721,8 +2701,19 @@ export function autoWaitMonths(s: GameState, rec: ParcelRecord, h: Holding, use:
   const dark = Math.max(0, h.darkMs ?? 0);
   if (!(dark > 0)) return market;
   const window = Math.min(12, dark);
-  const inWindow = (s.autoLeaseLog ?? []).filter((x) => x.bbl === h.bbl && s.month - x.m < window).length;
-  const seen = inWindow * (dark / window);
+  // A LETTER IS A SHARE OF THE SPACE, NOT ALL OF IT (2026-12-10, playtest O1).
+  // The prior's event is the space letting (`market` is the months the empty
+  // feet's decay takes at the market's lettings), so a letter counts as the
+  // share of the empty feet it would take. It counted as a whole event, so a
+  // new 48K sf office drawing 2,000-12,000 sf letters read its wait as 4-9
+  // months, struck its accept line within 5% of an ask 1.2x the market, and
+  // passed letters netting $95-103/sf on a $87 market while 83% of it sat
+  // empty for two years (seed 7919, delivered m46). With one suite empty this
+  // is the rule as it was.
+  const vac = Math.max(useVacantSf(rec, h, use, s.month), minLettableSf(rec, use), 1);
+  const feet = (s.autoLeaseLog ?? []).filter((x) => x.bbl === h.bbl && s.month - x.m < window)
+    .reduce((n, x) => n + Math.min(vac, Math.max(0, x.sf ?? 0)), 0);
+  const seen = (feet / vac) * (dark / window);
   return (market + dark) / (1 + seen);
 }
 
@@ -4414,6 +4405,45 @@ export type LOIAction = "accept" | "counter" | "decline";
  * cheque, the letter is refused exactly as before, and `drawNote` still tells
  * the player in as many words that they just borrowed to sign it.
  */
+/**
+ * A LETTER FOR SPACE THAT IS GONE IS WITHDRAWN (see tickLeasing). One test,
+ * the one signLoi and checkInvariants apply: a new letter needs a demisable
+ * suite; an expansion needs what it was written for, up to a suite, which is
+ * how a must-take remnant letter (written for less than a suite) can exist.
+ *
+ * Run by the month AND by respondLOI the moment a letter signs (playtest
+ * 2026-12-09): the tick alone left a second letter from a different tour live
+ * for the rest of the month after the first took its space. Accepting it
+ * returned "lost the space" and left it on the desk, and the engine's own
+ * `loi` invariant fired in normal play — landlord bot, seed 550991 month 187
+ * and seed 7919 month 172, every flagged letter one the player had just been
+ * refused. The tick's copy also tested an expansion against the full demise
+ * floor, so it withdrew a must-take letter signLoi would have signed.
+ */
+export function withdrawDeadLetters(s: GameState, parcels: ParcelTable, q: number, onlyBbl?: string): void {
+  const gone: LOI[] = [];
+  s.lois = s.lois.filter((l) => {
+    if (l.kind !== "new" && l.kind !== "expansion") return true;
+    if (onlyBbl !== undefined && l.bbl !== onlyBbl) return true;
+    const rec = resolveRec(parcels, s, l.bbl);
+    const h = s.holdings[l.bbl];
+    if (!rec || !h) return true;
+    const use = l.use ?? leasableUses(rec)[0] ?? "office";
+    const floor = l.kind === "expansion" ? Math.min(l.sf, minLettableSf(rec, use)) : minLettableSf(rec, use);
+    if (Math.round(useVacantSf(rec, h, use, q)) >= floor) return true;
+    gone.push(l);
+    return false;
+  });
+  for (const l of gone) {
+    const rec = resolveRec(parcels, s, l.bbl);
+    s.news.unshift({
+      q, kind: "info",
+      text: `LOI withdrawn · ${l.name} · ${rec?.address ?? "your building"}. `
+        + `Their space leased to another tenant; the remainder is below minimum size.`,
+    });
+  }
+}
+
 export function respondLOI(
   s: GameState, parcels: ParcelTable, id: number, action: LOIAction, _fund = false,
   counter?: {
@@ -4513,6 +4543,7 @@ export function respondLOI(
     if (err) return { s, msg: "", err };
     sweepTour(loi);
     next.lois = next.lois.filter((l) => l.id !== id);
+    withdrawDeadLetters(next, parcels, next.month, loi.bbl);
     const roll = next.holdings[loi.bbl] ?? h;
     // leased over lettable, flats included: the number the header and Leasing
     // print (portfolioOccupancy, occupancyRead) — see signLoi
@@ -4690,6 +4721,7 @@ export function respondLOI(
       }
       next.lois = next.lois.filter((l) => l.id !== id);
       sweepTour(loi);
+      withdrawDeadLetters(next, parcels, next.month, loi.bbl);
       reply("took", askRent, askTi, askFree, askBump);
       const bits: string[] = [];
       if (askRent !== openedAt) bits.push(`${money((askRent - openedAt) * loi.sf)} a year ${askRent > openedAt ? "more" : "less"} face rent`);

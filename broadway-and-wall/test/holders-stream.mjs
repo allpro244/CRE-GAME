@@ -1,9 +1,9 @@
 // THE HOLDERS' STREAM (step 8 PR 8.01, market.ts RNG_CHANNELS). A new game
 // seeds "holders" and "calls" from the campaign seed like every channel; an
 // old save without them gets the same seeds at load (never a fork of econ's
-// state), and loading twice changes nothing. In play the register holders'
-// exits and listing terms draw on "holders" and firms' cold calls on
-// "calls": "owners" is left with nothing to draw for. Their listings run a
+// state), and loading twice changes nothing. In play firms' cold calls draw
+// on "calls"; "owners" has nothing left to draw for, and since 8.12 (the
+// holders' exit dice removed, market.ts RNG_CHANNELS) neither has "holders". Their listings run a
 // fixed term (8.02).
 //
 //   pnpm engine && node test/holders-stream.mjs
@@ -40,7 +40,7 @@ check(JSON.stringify(twice.streams) === JSON.stringify(back.streams), "loading t
 // in play
 const owners0 = g.streams.owners, holders0 = g.streams.holders;
 for (let m = 0; m < 6; m++) g = E.advanceMonth(g, P, c.bbls, {});
-check(g.streams.holders !== holders0, "the holders' exits and terms draw on holders");
+check(g.streams.holders === holders0, "nothing draws on holders (the exit dice went in 8.12; the channel stays so a save's streams keep one shape)");
 check(g.streams.owners === owners0, "owners has no consumer left");
 
 // step 8 8.02: a register holder's listing runs the listing agreement's term,

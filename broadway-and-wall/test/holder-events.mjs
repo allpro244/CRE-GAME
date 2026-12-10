@@ -26,8 +26,23 @@ let g = E.firstListings(E.newGame(7919, P), P, loaded.bbls);
 const reasons = {};
 const seenListing = new Set();
 let t0 = performance.now();
+// every exit a family or estate makes must be a life event's: the month its
+// holderExit stamp appears, its holderLife record changed too (8.12: the
+// dice are gone, and holderExit now carries the books a death or a buyout
+// sends to market whole, holderEvents.ts listAll / fundBuyout)
+const exitsBy = { event: 0, dice: [] };
 for (let m = 0; m < MONTHS; m++) {
+  const exit0 = { ...(g.holderExit ?? {}) };
+  const life0 = JSON.stringify(g.holderLife ?? {});
+  const lifeOf0 = JSON.parse(life0);
   g = E.advanceMonth(g, P, loaded.bbls);
+  for (const [id, em] of Object.entries(g.holderExit ?? {})) {
+    if (exit0[id] === em) continue;
+    const h = E.register(g, P).find((x) => x.id === id);
+    if (!h || (h.kind !== "local" && h.kind !== "estate")) continue;
+    if (JSON.stringify(g.holderLife?.[id] ?? null) !== JSON.stringify(lifeOf0[id] ?? null)) exitsBy.event++;
+    else exitsBy.dice.push(id + "@" + em);
+  }
   for (const l of g.listings) {
     if (seenListing.has(l.bbl + ":" + l.listedM)) continue;
     seenListing.add(l.bbl + ":" + l.listedM);
@@ -82,9 +97,8 @@ check(clockBad === 0, "estates run letters +3, the §6075 return +9, distributio
   }
   check(tried === 0 || ok === tried, `holderBasis reads the stepped basis (${ok}/${tried})`);
 }
-// the dice no longer exit families and estates
-check(!Object.keys(g.holderExit ?? {}).some((id) => { const h = E.register(g, P).find((x) => x.id === id); return h && (h.kind === "local" || h.kind === "estate") && g.holderExit[id] > 0; }),
-  "no family or estate exits by the dice");
+// the dice no longer exit families and estates: every exit came with a life event
+check(exitsBy.dice.length === 0, `no family or estate exits by the dice (${exitsBy.event} whole-book exits, each on a life event${exitsBy.dice.length ? "; without one: " + exitsBy.dice.join(", ") : ""})`);
 // ------------------------------------------------------------- each law, at its month (the opening's town, jumped)
 {
   const g0 = E.firstListings(E.newGame(7919, P), P, loaded.bbls);

@@ -107,7 +107,7 @@ point visited.
 
 ## OPEN — proposals (not built)
 
-### O1. Newly delivered offices are valued as if leased · **HIGH** (fake number #3)
+### O1. Newly delivered offices stay empty while marked near full: their ask runs away from the market · **HIGH** (diagnosed, fix needs owner approval)
 - **What**: a building the player develops is marked well above cost and
   often above its own plan value while almost empty.
 - **Evidence** (`node tools/mdga/plan-vs-delivered.mjs`, seed 7919):
@@ -120,14 +120,43 @@ point visited.
   82–99% — this is a regression since. Developer bot, same seed: 5 fl office
   cost $1.18M → $2.47M at delivery, never reached 85% leased; mixed 7 fl
   $3.22M → $4.88M, net worth +$2.5M in one year with no income behind it.
-- **Likely cause**: `holdingValue` (value.ts:6620) / `conveyedValue`
-  (leasing.ts:687) value a new, empty building on stabilised income without
-  deducting lease-up (free rent, TI, commissions, carry to stabilisation), so
-  the developer style is partly paid in marks. Plan and holding disagree —
-  the definition of fake #3.
-- **Proposal**: value an unstabilised building as stabilised value minus the
-  present cost of reaching stabilisation at the market's measured absorption;
-  run plan-vs-delivered before/after. Then find why MF plans overstate.
+- **Root cause, measured 2026-12-10** (seed 7919, 12-floor office started m24,
+  delivered m46, 47,784 sf rentable, auto-lease on; probe in the session
+  scratchpad, `o1.mjs` / `o1d.mjs`): the valuation is not the broken part. The
+  appraisal (`leaseUpMark` → `leaseUpMarkAt`, value.ts ~5728/5852) deducts the
+  income lost at the market's fair-share clock (`leaseUpMonthsOf`, 15–21 months
+  here) and the street's `assetValue` gives the same number ($41.2M vs $40.7M),
+  so value has one answer. **The building does not get fair share because its
+  own asking rent runs away from the market while it sits empty:**
+
+  | months after delivery | 0 | 1 | 2 | 4 | 6 | 8 |
+  |---|---|---|---|---|---|---|
+  | its posted effective ÷ its market rent | 1.00 | 1.20 | 1.25 | 1.33 | 1.36 | 1.37 |
+  | the street's books with space to let (median) | 1.08 | 1.10 | 1.13 | 1.12 | 1.19 | 1.14 |
+  | tours it drew (cumulative) | 0 | 0 | 0 | 0 | 0 | 2 |
+
+  Fair share of the town's lettings (~6,500 sf/month, its ~42K of ~160K vacant
+  feet) is ~1,700–2,300 sf a month; it let 8,848 sf in its first year and was
+  45% let after three. Two rules stack (`streetRolls.ts` ~2030–2060,
+  `tenantMarket.ts reviewAsk` 406–476):
+  1. Space coming back to market is listed at the street's asking ratio
+     (2026-12-08 change), here +20% in the first month.
+  2. While a book's own space has been dark for less than the market's months to
+     let, `reviewAsk` applies the month-dark trade (`darkCostStep`:
+     ln(best months ÷ market months) ÷ ε), which is positive whenever the town
+     lets faster than the 24-month optimum, so an empty building with no tours
+     raises its ask every month (~+2%/month here) on the market's evidence and
+     ignores its own. Street books rarely show this because their space is dark
+     for ~2 months; a whole new building is dark for 15+.
+- **Proposal (a pricing-rule change, for the owner to approve):** the up-step
+  from the trade should need evidence that the book itself is letting at the
+  market's pace, e.g. its own lettings since it went dark against its fair
+  share of the town's gross lettings (`grossLettingsMo` × its vacant ÷ the
+  town's vacant); a book that has drawn no tours in that time gets no
+  up-step. Then re-run `tools/mdga/plan-vs-delivered.mjs`. This changes every
+  landlord's ask in the town and moves BASELINE numbers, which is why it was
+  not built in this pass. Multifamily (0.59–0.80× plan value at 95% let) is a
+  separate question: the plans overstate flats.
 
 ### O2. Private land listed at ~40% of appraisal — a buy-and-remark pump · **HIGH**, root cause not pinned
 - **What**: the engine's own `listing` invariant fires on land: "asking 0.09M
@@ -172,7 +201,7 @@ point visited.
   Players page/history); profile which per-month loops scale with
   `rivals.length` or with history/tape length. See `OPTIMIZATION_HANDOFF.md`.
 
-### O5. Evergreen firms that bid forever and never buy never wind up · **LOW-MEDIUM**
+### O5. Evergreen firms that bid forever and never buy never wind up · **LOW-MEDIUM** · FIXED, PR #1100
 - **Evidence** (seed 7919, year 10): Brannock Property Co. $25.8M cash,
   empty 95 months, 0 deals; Underhill $14.5M empty 100 months; Pemberly $11.4M
   empty 75 months.
@@ -182,7 +211,7 @@ point visited.
 - **Proposal**: the clock reads deals (or capital deployed), not bids; or LP
   redemption pressure grows with undeployed months.
 
-### O6. Pension funds and insurers miss tiny payments at month 4 · **LOW**
+### O6. Pension funds and insurers miss tiny payments at month 4 · **LOW** · FIXED, PR #1101 (loan fee and sale costs paid from an emptied account; 133 → 7 firm-months below zero)
 - **Evidence**: seed 7919 m4, 8 of 37 rivals had negative cash: Garrison Mutual
   Life −$385, Alden Pension −$641, Ovington −$1,277, Kingsbridge −$4,321,
   Marlowe −$706, Tallow Lane −$12,558, Beckwith −$12,700, Garrity −$43,732.
@@ -191,17 +220,17 @@ point visited.
   insurer has no cash buffer or line room for a $385 payment. Proposal: give
   institutional balance sheets a liquidity reserve sized from their mandate.
 
-### O7. UI: you can agree a price you cannot close · **LOW (UI)**
+### O7. UI: you can agree a price you cannot close · **LOW (UI)** · FIXED, PR #1097
 - Negotiate checks only the deposit; the Commit tab then shows close disabled
   when equity exceeds cash, and walking away forfeits the deposit. Correct by
   design but a trap: proposal — show "you would need $X more to close" on the
   negotiate step before agreeing.
 
-### O8. UI: land file shows two values without saying which counts · **LOW (UI)**
+### O8. UI: land file shows two values without saying which counts · **LOW (UI)** · FIXED, PR #1098 (two measures, now labelled; Value is the one in net worth)
 - Land file shows "Value $2.03M" and "Land value $1.16M" (car-park income
   capitalised vs residual land). Proposal: label which one net worth uses.
 
-### O9. Looks: max zoom puts the camera inside building geometry · **LOW**
+### O9. Looks: max zoom puts the camera inside building geometry · **LOW** · FIXED, PR #1099
 - Zooming in 11 wheel steps from the default view ends with the camera
   through a block, showing a flat clipped face. Mid zoom looks clean: no
   z-fighting, floating geometry or clipping seen; parks, streets and

@@ -1004,7 +1004,9 @@ export interface BuildingDesign {
    */
   base?: "lobby" | "stone" | "columns" | "arcade" | "plain";
   /** how a tall building finishes */
-  crown?: "none" | "setback" | "spire" | "mast" | "cake";
+  // (a save from before 2026-12-11 can carry "cake", the old wedding-cake
+  // crown; it is drawn as the street's top: the Setbacks form is that shape)
+  crown?: "none" | "setback" | "spire" | "mast";
   /**
    * THE FRONT'S DEPTH: what stands out of the wall. Floor bands (slab edges
    * run out as white ledges), window frames (a box round every window),

@@ -1416,7 +1416,6 @@ export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: s
   { key: "setback", name: "Setback", minFloors: 6 },
   { key: "mast", name: "Crown and mast", minFloors: 6 },
   { key: "spire", name: "Spire", minFloors: 8 },
-  { key: "cake", name: "Wedding cake", minFloors: 10 },
 ];
 /** The fewest floors any crown is offered from. */
 export const CROWN_MIN_FLOORS = Math.min(...CROWN_CHOICES.map((c) => c.minFloors));
@@ -10039,7 +10038,7 @@ export class RealCityLayer {
     // extra windowed storeys (a spire was three) that no floor count held;
     // now its tiers are the top floors themselves, set back. A mast's plant
     // box is not a storey: it is louvred, not windowed, on the roof.
-    const crownKind: "auto" | "none" | "setback" | "spire" | "mast" = d?.roof ? "none" : d?.crown && d.crown !== "cake" && crownFits(d.crown, it.floors) ? d.crown as "none" | "setback" | "spire" | "mast" : "auto";
+    const crownKind: "auto" | "none" | "setback" | "spire" | "mast" = d?.roof ? "none" : d?.crown && crownFits(d.crown, it.floors) ? d.crown as "none" | "setback" | "spire" | "mast" : "auto";
     const storey = h / Math.max(1, it.floors);
     const crownFl = crownKind === "setback" ? (it.floors >= 20 ? 2 : 1) : crownKind === "spire" ? (it.floors >= 30 ? 5 : 3) : 0;
     let take = crownFl * storey;
@@ -10064,14 +10063,6 @@ export class RealCityLayer {
       });
       topRing = tiers[ti].ring;
       topZ = tiers[ti].top + take;
-    } else if (d?.crown === "cake" && crownFits("cake", it.floors)) {
-      // the wedding cake: a full-lot base, a terrace, a slim shaft
-      const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
-      const h1 = h * 0.55, h2 = h * 0.82;
-      this.addVolume(ring, 0, h1, fam, tint, it.bbl, true, false, k, shop, false, it.cls, 0, ov);
-      this.addVolume(at(0.84), h1, h2, fam, tint, it.bbl, true, false, k, false, false, "", 0, ov);
-      topRing = at(0.68);
-      this.addVolume(topRing, h2, h, fam, tint, it.bbl, true, true, k, false, false, it.cls, 0, ov);
     } else if (this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade)) {
       // a low building on a wide lot: a row of houses or a block round a
       // court has no one top to crown (the desk says so)

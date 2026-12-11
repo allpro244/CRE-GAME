@@ -203,9 +203,12 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
       why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors`
         : (r.key === "gable" || r.key === "hip") && fits && !fits.includes(`roof:${r.key}`) ? "A pitched roof needs a four-sided top, and this one isn't" : undefined })),
     ...CROWN_CHOICES.map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: undefined, signature: undefined } as Partial<BuildingDesign>,
-      why: floors < c.minFloors ? `From ${c.minFloors} floors`
-        : c.key === "cake" && design.form ? "The form already sets the setbacks: choose Plain block for this one" : undefined })),
+      why: floors < c.minFloors ? `From ${c.minFloors} floors` : undefined })),
   ];
+  // a crown the desk no longer offers (the wedding cake, now the Setbacks
+  // form) reads as the street's top, as the map draws it
+  const crownOk = !design.crown || CROWN_CHOICES.some((c) => c.key === design.crown);
+  useEffect(() => { if (!crownOk) setDesign({ crown: undefined }); });
   // THE FRONT THE MAP DRAWS (RealCity onPreviewFits "fam:"), "Fits the street"
   // included, so the second materials offered are the ones it pairs with and
   // the map will draw: none on a curtain wall
@@ -215,7 +218,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   const secondMat = design.second && secondMats.includes(design.second.facade) ? design.second.facade : secondMats[0];
   const secondShown = design.second && !secondMats.includes(design.second.facade) ? [...secondMats, design.second.facade] : secondMats;
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
-  const topNow = design.signature ? "signature" : design.crown ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
+  const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
   const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
 

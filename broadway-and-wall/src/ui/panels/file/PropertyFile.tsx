@@ -905,6 +905,9 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   // per foot of the building: the same rentable feet the value per foot above is struck on
   const feet = Math.max(1, m.rentable);
   const perFt = (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(v / feet).toFixed(2)}`;
+  const costs = os.opex + os.tax + os.mgmt + (os.reserve ?? 0);
+  // what the tenants do not bill back: the same share the statement calls leakage, in dollars
+  const unrecovered = Math.max(0, os.opex + os.tax - rec_);
   return (
     <div className="pf-card">
       <div className="pf-h">The money<span className="pf-h-note">a year · contract rents</span></div>
@@ -924,12 +927,22 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
           );
         })}
       </div>
-      <KV rows={[
-        ["Costs take", pc0(os.egi > 0 ? (os.opex + os.tax + os.mgmt + (os.reserve ?? 0)) / os.egi : 0) + " of income", { title: "Operating costs, tax, management and reserves as a share of effective gross income." }],
-        ["Not recovered", pc0(os.leakage), { warn: os.leakage > 0.45, title: "Operating costs and tax the tenants do not pay back." }],
-        cash.freeRent > 0 && ["Free rent this year", usd(-cash.freeRent), { title: `Cash NOI while it runs: ${usd(cash.noi)} a year.` }],
-        f.abatement > 0 && ["Free rent still owed", usd(-f.abatement), { title: "Granted and not yet used up. A buyer takes it off the price." }],
-      ]} />
+      {/* the same columns as the statement above: what it is, the dollars, and per rentable foot */}
+      <div className="pf-fall pf-fall-notes">
+        {([
+          { k: "Costs take", note: pc0(os.egi > 0 ? costs / os.egi : 0) + " of income", v: -costs, title: "Operating costs, tax, management and reserves, and their share of effective gross income." },
+          { k: "Not recovered", note: pc0(os.leakage) + " of costs", v: -unrecovered, warn: os.leakage > 0.45, title: "Operating costs and tax the tenants do not pay back." },
+          cash.freeRent > 0 && { k: "Free rent this year", v: -cash.freeRent, title: `Cash NOI while it runs: ${usd(cash.noi)} a year.` },
+          f.abatement > 0 && { k: "Free rent still owed", note: "in all", v: -f.abatement, title: "Granted and not yet used up, over the leases' remaining free months. A buyer takes it off the price." },
+        ] as ({ k: string; note?: string; v: number; warn?: boolean; title: string } | false)[]).filter((r): r is { k: string; note?: string; v: number; warn?: boolean; title: string } => !!r).map((r) => (
+          <div key={r.k} className="pf-fall-row" title={r.title}>
+            <span className="pf-fall-k">{r.k}</span>
+            <span className={"pf-fall-note" + (r.warn ? " pf-warn" : "")}>{r.note ?? ""}</span>
+            <span className={"pf-fall-v" + (r.warn ? " pf-warn" : "")}>{usd(r.v)}</span>
+            <span className={"pf-fall-v pf-fall-psf" + (r.warn ? " pf-warn" : "")}>{perFt(r.v)}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

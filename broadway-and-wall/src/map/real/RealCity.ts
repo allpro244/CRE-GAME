@@ -2314,7 +2314,15 @@ export class RealCityLayer {
       await this.buildStreetLife();
     } catch (e) {
       if (e === ABANDONED) return;
-      throw e;
+      // A BUILD THAT THROWS USED TO VANISH. The error went to an unhandled
+      // promise, the flat stand-in stayed up for good, and the player saw a
+      // city of grey boxes with nothing to say why (2026-12-11, a Great City
+      // at Metropolis build-out). It is kept now, logged, and handed to the
+      // map (onFailed), which tries once more and says so in the Performance panel.
+      this.failure = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+      console.error("3D city build failed:", e);
+      this.onFailed?.(this.failure);
+      return;
     }
     const q = this.queue;
     this.queue = null;
@@ -2362,6 +2370,17 @@ export class RealCityLayer {
   private queue: Map<string, () => void> | null = null;
   /** Called once, when the whole city is built and drawn. */
   onReady: (() => void) | null = null;
+  /** Called if the build throws, with what it threw; the city is not drawn. */
+  onFailed: ((why: string) => void) | null = null;
+  /** What the build threw, if it did. */
+  failure: string | null = null;
+  /** Where the build has got to, for the Performance panel. */
+  get buildState(): { phase: "building" | "handing over" | "drawn" | "failed"; left?: number; why?: string } {
+    if (this.failure) return { phase: "failed", why: this.failure };
+    if (this.live) return { phase: "drawn" };
+    if (this.stage) return { phase: "handing over", left: this.stage.length };
+    return { phase: "building" };
+  }
   /** Whether the city is built and all of it on screen (false before onAdd, while it builds, and while it is handed over). */
   get ready(): boolean { return this.live; }
 

@@ -518,6 +518,43 @@ to 0 and removes the 0.92 and 0.88 points; PR5 removes the 0.965 bar, the
 insult line and the stall coin, and the buyer table must stay monotone with
 no mass point; PR9 removes the seller side's step (the 5% and 6% bands).
 
+## Selling: the marketed call opens on each firm's line (2026-12-11)
+
+Owner: *"you can barely negotiate with any buyers when you are selling a
+building ... the most they negotiate is like 1-2%."* Measured on main
+(0454e5f) with `tools/sell-haggle-probe.mjs` (buy a building, list it marketed
+at its appraisal, read the bid list): each bidder's walk-away sat a median
+**0.6%** over its bid (18 bidders, 0.0-4.1%), because `runCallForOffers` put
+the round's sealed first-price shade (`bidRound`) on the list. That is the
+last word in a sealed auction with no second round, but the player's sale
+has two more (best and final, the private counter), so a counter's only room
+was the shade. Six months of 5% counters moved bidders 0-1.3%.
+
+Fix: each firm's bid on a marketed call is its opening on its own line, the
+rule the quiet listing (`quietOffer`) and the town's own talks
+(`firmDeals.ts readOpening`) already use (`openingOnListing`), and a bidder
+on the list knows how many others bid, so `buyerAnswer`'s competitive
+acceptance (`roomStill`) reads your counter. Price as a share of the ask,
+old -> new (`take` the top bid as it lands; `b&f` best and final; `counter`
+every bidder +5% a month for six months):
+
+| seed | take | b&f | counter +5% | counter +20% |
+|---|---|---|---|---|
+| 1717 | 101.8 -> 97.1 | 98.7 -> 100.7 | 101.8 -> 100.1 | - -> 98.3 |
+| 4242 | 121.1 -> 100.0 | 121.1 -> 114.3 | 121.7 -> 116.2 | - -> 120.0 |
+| 777 | 117.3 -> 100.0 | 117.3 -> 111.4 | 118.0 -> 116.0 | - -> 111.7 |
+| 9001 | 131.6 -> 100.0 | 109.3 -> 111.5 | 131.6 -> 122.0 | - -> 120.0 |
+
+A seller who takes the first number now gets the opening (at or under the
+ask); one who runs best and final gets about the second-best walk-away; one
+who counters well gets toward the top buyer's own number, and one who
+overshoots it waits on the buyer's line. Open: (1) a firm's walk-away can
+fall ~10% between bidding and the month's end (seed 9001, Tallow Lane: bid
+$1.409M, walk-away $1.434M, re-read $1.292M with its cash at 0 after the
+month), so it walks on the first counter or best and final; (2)
+`test/sale-offers-surface` fails "listing still live through the book-out"
+on main too (a pre-emptive call clears `callM`).
+
 ## Why a 1% counter fails
 
 Two paths, both a three-step rule on one hidden number:

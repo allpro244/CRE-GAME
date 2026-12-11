@@ -68,7 +68,7 @@ import { money } from "./money";
 import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
 import { logFirm, milestone } from "./firmLog";
 import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct, leaseUpMonthsOf } from "./proforma";
-import { shortSaleFloor, dealView, type DealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, BUY_CLOSING, schemeUpkeep } from "./propmarket";
+import { shortSaleFloor, dealView, type DealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, withRoomMemo, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { hasFreeSlot, teamFor, devRoom, sizeDevTeam, notePencil, devTeamCostMonthly } from "./devTeam";
 import { why } from "./why";
 import { signContract } from "./contractors";
@@ -5855,8 +5855,9 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
   // A WEIGHING THAT WRITES NO BOOKS (perf, 2026-12-11): each deed is priced
   // on a forced sale (forcedSalePrice: a bid round asking every firm's ticket)
   // and nothing changes between deeds, so each firm's ticket is read once for
-  // the loop (withTicketMemo; MEMO_CHECK works every hit out again).
-  withLoanIndexHeld(s, () => withTicketMemo(() => { for (const bbl of only ? [only] : r.bbls) {
+  // the loop, and its line room with it (withRoomMemo; MEMO_CHECK works every
+  // ticket hit out again; perf-identical holds the rest, 2026-12-11).
+  withLoanIndexHeld(s, () => withRoomMemo(() => { for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
@@ -5894,8 +5895,9 @@ export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival,
   // A WEIGHING THAT WRITES NO BOOKS (perf, 2026-12-11): each deed is priced
   // on a forced sale (forcedSalePrice: a bid round asking every firm's ticket)
   // and nothing changes between deeds, so each firm's ticket is read once for
-  // the loop (withTicketMemo; MEMO_CHECK works every hit out again).
-  withLoanIndexHeld(s, () => withTicketMemo(() => { for (const bbl of r.bbls) {
+  // the loop, and its line room with it (withRoomMemo; MEMO_CHECK works every
+  // ticket hit out again; perf-identical holds the rest, 2026-12-11).
+  withLoanIndexHeld(s, () => withRoomMemo(() => { for (const bbl of r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
@@ -6242,7 +6244,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   // lender a building it never asked for. `only` names it; a firm-wide
   // squeeze (no single loan at issue) still picks the weakest.
   // a weighing that writes no books: each firm's ticket read once for the loop (marketAssetToRaise)
-  withLoanIndexHeld(s, () => withTicketMemo(() => { for (const bbl of only ? [only] : r.bbls) {
+  withLoanIndexHeld(s, () => withRoomMemo(() => { for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl]) continue;
     // NOT A BUILDING ITS OWNER IS SELLING (2026-12-04). Its sale pays the loan
     // (the listing's reserve clears it: duressReserve, sellerTerms) or its

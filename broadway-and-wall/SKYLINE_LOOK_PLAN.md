@@ -492,11 +492,38 @@ fixed in #231; the sweep is clean since.
 
   Measured on a generated town (Town, Provincial, seed 4242): built lots'
   ground is 13% lawn, 41% concrete, 43% asphalt, 2% stone flags; before, all
-  of it but industry's was lawn. Not done: an empty lot at the edge of town
-  is still a plain field or lawn (`dressEdge`, `dressLawnLot`), which is most
-  of the grass left in a young town; a shop with its car park in front; and
-  whether a quarter of every downtown lot should be open at all (the
+  of it but industry's was lawn. Not done: a shop with its car park in front;
+  and whether a quarter of every downtown lot should be open at all (the
   generator's coverage, not the look).
+- **Empty lots outside downtown** (owner, 2026-12-11: *"Do the empty lots at
+  the edge of town next"*). In town an empty residential lot was MapLibre's
+  flat fill and nothing else, and past the fringe line a field was one card
+  of rough grass. On a Young town that flat fill was over half of all the
+  empty land (68 lots, 9.7 ha of 18.7), and an unbuilt quarter read as a golf
+  course. `emptyLot` now lays every empty lot that is not a car park as real
+  ground with what empty land shows:
+  - *What it is*, by how long it has waited (the lot's demand) and where:
+    long grass, tawnier than a lawn (most of them); gone to trees, more often
+    the thinner the demand; kept mown, among houses where land is wanted; a
+    neighbourhood garden (beds in rows, a shed) on a small house lot. Among
+    houses one lot in twelve is an old car park (it was none).
+  - *Its lines*: scrub and self-seeded trees along the side and back lines,
+    so a block of empty lots is a block of lots; a kept lot is fenced.
+  - *The street side*: in town the frontage is cut a mower's width back from
+    the footway; past the fringe the grass stands to the kerb.
+  - *Who crosses it*: a path worn to bare earth across a lot with two street
+    sides.
+  All of it hangs on the deed and clears when the lot is built on.
+- **The two flushes** (found doing the above). The city's props are turned
+  into meshes twice, once after the lots and buildings and once after the
+  streets and parks, and a kind placed in both kept only its second batch.
+  Every `trunk`, `crown`, `bush`, `flowerbed` and `lamp` placed on a lot
+  was thrown away when the streets placed their own, and each deed was left
+  holding instance numbers that belonged to something else. Lot trees
+  (rounds 20, 25, 29, the ground model) were never drawn in a town with
+  street trees. `flushInst` now adds to a kind instead of replacing it. On
+  Town / Young town / seed 4242 the drawn trees went from about 1,900 to
+  2,668 and the scrub from 79 clumps to 2,035.
 
 ## Where it stands, and what is left
 

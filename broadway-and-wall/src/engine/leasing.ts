@@ -2789,14 +2789,23 @@ export function autoAcceptToday(s: GameState, rec: ParcelRecord, h: Holding, use
  * whatever the net effective says. Off (undefined) means net effective alone
  * decides. Firm-wide, with a per-building override.
  */
-export interface AutoCaps { free?: number; ti?: number }
+/**
+ * THE AUTO-LEASE LIMITS. `free` and `ti` cap the package (months per year of
+ * term); `mkt` is a rent floor (owner, 2026-12-11): the team never signs a
+ * FACE rent under the space's market rent (value.ts managedRentPsfYr, the
+ * "market" the letter shows), whatever the letter nets after free rent and
+ * fit-out. A letter under it is countered once at market, and passed if the
+ * tenant will not come up.
+ */
+export interface AutoCaps { free?: number; ti?: number; mkt?: boolean }
 export const AUTO_CAP_MAX = 2;
 const capOk = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 /** The caps that bind on this building: its own where set, else the firm's. */
 export function autoCapsOf(s: GameState, h: Holding): AutoCaps {
   const free = capOk(h.autoCaps?.free) ? h.autoCaps!.free : capOk(s.autoCaps?.free) ? s.autoCaps!.free : undefined;
   const ti = capOk(h.autoCaps?.ti) ? h.autoCaps!.ti : capOk(s.autoCaps?.ti) ? s.autoCaps!.ti : undefined;
-  return { free, ti };
+  const mkt = h.autoCaps?.mkt ?? s.autoCaps?.mkt;
+  return { free, ti, ...(mkt ? { mkt } : {}) };
 }
 /** The most free rent (months) and fit-out ($/sf) the caps allow on this letter, at its face rent. */
 export function autoCapLimits(caps: AutoCaps, loi: LOI): { freeM: number; tiPsf: number } {
@@ -2806,8 +2815,13 @@ export function autoCapLimits(caps: AutoCaps, loi: LOI): { freeM: number; tiPsf:
     tiPsf: caps.ti === undefined ? Infinity : Math.floor((loi.rentPsf / 12) * caps.ti * years * 100) / 100,
   };
 }
-/** Why the letter is over a cap, in words; null when it is inside both. */
-function autoOverCap(caps: AutoCaps, loi: LOI): string | null {
+/** The market face rent a letter's space lets at: the floor `AutoCaps.mkt` holds the team to. */
+export function autoMarketFloor(rec: ParcelRecord, s: GameState, h: Holding, loi: LOI): number {
+  return managedRentPsfYr(rec, s.econ, h, (loi.use ?? leasableUses(rec)[0] ?? "office") as BuiltClass);
+}
+/** Why the letter is over a cap or under the rent floor, in words; null when it is inside them. */
+function autoOverCap(caps: AutoCaps, loi: LOI, mktFace?: number): string | null {
+  if (caps.mkt && mktFace !== undefined && loi.rentPsf + 0.005 < mktFace) return `they want $${loi.rentPsf.toFixed(2)}/sf; your floor is market rent, $${mktFace.toFixed(2)}/sf`;
   const lim = autoCapLimits(caps, loi);
   if ((loi.freeM ?? 0) > lim.freeM) return `they want ${loi.freeM} months free; your cap is ${caps.free!.toFixed(1)} a year of term (${lim.freeM} on ${Math.round(loi.termM / 12)} years)`;
   if ((loi.tiPsf ?? 0) > lim.tiPsf + 0.005) return `they want $${Math.round(loi.tiPsf)}/sf of fit-out; your cap is ${caps.ti!.toFixed(1)} months of rent a year of term ($${lim.tiPsf.toFixed(2)}/sf here)`;
@@ -2820,6 +2834,7 @@ export function setAutoCaps(s: GameState, parcels: ParcelTable, caps: AutoCaps):
   const c: AutoCaps = {};
   if (capOk(caps.free)) c.free = round1(caps.free);
   if (capOk(caps.ti)) c.ti = round1(caps.ti);
+  if (caps.mkt) c.mkt = true;
   next.autoCaps = c;
   autoLeaseDesk(next, parcels);
   return next;
@@ -2831,7 +2846,8 @@ export function setBuildingAutoCaps(s: GameState, parcels: ParcelTable, bbl: str
   const c: AutoCaps = {};
   if (capOk(caps.free)) c.free = round1(caps.free);
   if (capOk(caps.ti)) c.ti = round1(caps.ti);
-  if (c.free === undefined && c.ti === undefined) delete next.holdings[bbl].autoCaps;
+  if (caps.mkt !== undefined) c.mkt = caps.mkt;
+  if (c.free === undefined && c.ti === undefined && c.mkt === undefined) delete next.holdings[bbl].autoCaps;
   else next.holdings[bbl].autoCaps = c;
   if (next.holdings[bbl].autoLease) autoLeaseDesk(next, parcels);
   return next;
@@ -3032,10 +3048,11 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     }
     const rule = autoAccept(s, rec, h, mine);
     const caps = autoCapsOf(s, h);
+    const mktFace = caps.mkt ? autoMarketFloor(rec, s, h, mine) : undefined;
     const neOf = () => loiMandateScore(mine, loiMarket(s, rec, h, mine)) * Math.max(1, loiMarket(s, rec, h, mine));
-    const clears = () => !autoOverCap(caps, mine) && neOf() + 0.005 >= rule.acceptNE;
+    const clears = () => !autoOverCap(caps, mine, mktFace) && neOf() + 0.005 >= rule.acceptNE;
     const settle = (prefix: string) => {
-      const over = autoOverCap(caps, mine);
+      const over = autoOverCap(caps, mine, mktFace);
       if (over) autoPass(s, mine, rec, prefix + over);
       else if (!clears()) autoPass(s, mine, rec, prefix + autoWhy(neOf(), rule));
       else if (!autoSign(s, parcels, rec, h, mine, rule)) autoPass(s, mine, rec, "cash and line cannot cover the fit-out and commission");
@@ -3048,8 +3065,10 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     const market = loiMarket(s, rec, h, mine);
     const lim = autoCapLimits(caps, mine);
     const tiPsf = Math.min(mine.tiPsf ?? 0, lim.tiPsf), freeM = Math.min(mine.freeM ?? 0, lim.freeM);
-    const rentPsf = autoCounterRent(mine, market, tiPsf, freeM, rule.askNE / Math.max(1, market));
-    if (!Number.isFinite(rentPsf)) { autoPass(s, mine, rec, autoOverCap(caps, mine) ?? autoWhy(neOf(), rule)); continue; }
+    const neRent = autoCounterRent(mine, market, tiPsf, freeM, rule.askNE / Math.max(1, market));
+    if (!Number.isFinite(neRent)) { autoPass(s, mine, rec, autoOverCap(caps, mine, mktFace) ?? autoWhy(neOf(), rule)); continue; }
+    // ...and never under the rent floor (the market face, rounded up to the cent)
+    const rentPsf = mktFace !== undefined ? Math.max(neRent, Math.ceil(mktFace * 100) / 100) : neRent;
     const outcome = tenantCounterOutcome(s, rec, h, mine, {
       rentPsf, tiPsf, freeM, bumpPct: bumpOf(mine),
     });
@@ -3127,6 +3146,7 @@ function capsLine(c: AutoCaps): string {
   const parts = [
     c.free !== undefined ? `free rent up to ${c.free.toFixed(1)} mo a year of term` : "",
     c.ti !== undefined ? `fit-out up to ${c.ti.toFixed(1)} months' rent a year of term` : "",
+    c.mkt ? "never under market rent" : "",
   ].filter(Boolean);
   return parts.length ? `; ${parts.join(", ")}` : "";
 }

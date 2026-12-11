@@ -3220,6 +3220,21 @@ function blockGeo(parcels: Record<string, ParcelRecord>): BlockGeo {
   return geo;
 }
 
+/**
+ * THE LOTS WITHIN A FEW STREETS OF A BLOCK, each with its distance weight
+ * (1 on the block itself, falling to 0 at COMP_RADIUS_M): the same
+ * neighbourhood the cornice datum reads. The variance board reads a site's
+ * context from it (zoning.ts varianceFindings).
+ */
+export function nearbyLots(parcels: Record<string, ParcelRecord>, block: string): { bbl: string; w: number }[] {
+  const { byBlock, neigh } = blockGeo(parcels);
+  const out: { bbl: string; w: number }[] = [];
+  for (const { b, w } of neigh.get(block) ?? [{ b: block, w: 1 }]) {
+    for (const bbl of byBlock.get(b) ?? []) out.push({ bbl, w });
+  }
+  return out;
+}
+
 export function blockDatumFloors(
   s: GameState, parcels: Record<string, ParcelRecord>, block: string, memo?: Map<string, number>,
 ): number {

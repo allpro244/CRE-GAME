@@ -19,7 +19,7 @@
  *
  * The card beside it: the land value, the lots sold nearby, then the levers —
  * Assemble, Zoning (a variance, asked for on a FAR ruler marked with the
- * block's densest lot), Ground lease, Neighbourhood. Facts and the position
+ * densest lot nearby, built or zoned), Ground lease, Neighbourhood. Facts and the position
  * stay in the full land desk, one click away.
  *
  * Every figure is the engine's own: landRead, varianceQuote / varianceUse /
@@ -591,7 +591,7 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
           {vq.findings && (
             <div className="pf-site-tests">
               <span className={vq.findings.need ? "ok" : "no"}>Hardship</span>
-              <span className={vq.findings.character ? "ok" : "no"}>Fits the block</span>
+              <span className={vq.findings.character ? "ok" : "no"}>Fits the area</span>
               <span className={!vq.findings.priorUnused ? "ok" : "no"}>No unbuilt relief</span>
             </div>
           )}
@@ -608,14 +608,14 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
   );
 }
 
-/** The envelope on one ruler: what is built, what is allowed, the block's densest lot, and the ask, dragged. */
+/** The envelope on one ruler: what is built, what is allowed, the area's densest lot (built or zoned), and the ask, dragged. */
 function FarRuler({ vq, built, target, setTarget }: {
   vq: NonNullable<ReturnType<typeof varianceQuote>>; built: number; target: number; setTarget: (n: number) => void;
 }) {
   const ref = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState(false);
   const W = 320, X0 = 10, X1 = 310;
-  const top = Math.max(vq.maxFar, vq.findings?.blockFar ?? 0, built) * 1.04;
+  const top = Math.max(vq.maxFar, vq.findings?.areaFar ?? 0, built) * 1.04;
   const x = (v: number) => X0 + (v / top) * (X1 - X0);
   const t = Math.max(vq.minFar, Math.min(vq.maxFar, target));
   const at = (cx: number) => {
@@ -626,7 +626,7 @@ function FarRuler({ vq, built, target, setTarget }: {
   };
   const marks: { v: number; label: string; c: string }[] = [
     { v: vq.currentFar, label: "allowed", c: "pf-fr-now" },
-    ...(vq.findings && vq.findings.blockFar > 0 ? [{ v: vq.findings.blockFar, label: "densest on block", c: "pf-fr-block" }] : []),
+    ...(vq.findings && vq.findings.areaFar > 0 ? [{ v: vq.findings.areaFar, label: vq.findings.areaBuiltFar >= vq.findings.areaZonedFar ? "densest nearby" : "zoned nearby", c: "pf-fr-block" }] : []),
     ...(built > 0 ? [{ v: built, label: "built", c: "pf-fr-built" }] : []),
   ];
   return (

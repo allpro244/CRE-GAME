@@ -2814,9 +2814,11 @@ export function autoAcceptToday(s: GameState, rec: ParcelRecord, h: Holding, use
  * FACE rent under the space's market rent (value.ts managedRentPsfYr, the
  * "market" the letter shows), whatever the letter nets after free rent and
  * fit-out. A letter under it is countered once at market, and passed if the
- * tenant will not come up.
+ * tenant will not come up. `maxSf` is a size limit (owner, 2026-12-11): the
+ * team signs only letters for less than this many square feet; a letter for
+ * more is referred to you, as a major lease always is.
  */
-export interface AutoCaps { free?: number; ti?: number; mkt?: boolean }
+export interface AutoCaps { free?: number; ti?: number; mkt?: boolean; maxSf?: number }
 export const AUTO_CAP_MAX = 2;
 const capOk = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 /** The caps that bind on this building: its own where set, else the firm's. */
@@ -2824,7 +2826,8 @@ export function autoCapsOf(s: GameState, h: Holding): AutoCaps {
   const free = capOk(h.autoCaps?.free) ? h.autoCaps!.free : capOk(s.autoCaps?.free) ? s.autoCaps!.free : undefined;
   const ti = capOk(h.autoCaps?.ti) ? h.autoCaps!.ti : capOk(s.autoCaps?.ti) ? s.autoCaps!.ti : undefined;
   const mkt = h.autoCaps?.mkt ?? s.autoCaps?.mkt;
-  return { free, ti, ...(mkt ? { mkt } : {}) };
+  const maxSf = capOk(h.autoCaps?.maxSf) ? h.autoCaps!.maxSf : capOk(s.autoCaps?.maxSf) ? s.autoCaps!.maxSf : undefined;
+  return { free, ti, ...(mkt ? { mkt } : {}), ...(maxSf !== undefined ? { maxSf } : {}) };
 }
 /** The most free rent (months) and fit-out ($/sf) the caps allow on this letter, at its face rent. */
 export function autoCapLimits(caps: AutoCaps, loi: LOI): { freeM: number; tiPsf: number } {
@@ -2854,6 +2857,7 @@ export function setAutoCaps(s: GameState, parcels: ParcelTable, caps: AutoCaps):
   if (capOk(caps.free)) c.free = round1(caps.free);
   if (capOk(caps.ti)) c.ti = round1(caps.ti);
   if (caps.mkt) c.mkt = true;
+  if (capOk(caps.maxSf) && caps.maxSf > 0) c.maxSf = Math.round(caps.maxSf);
   next.autoCaps = c;
   autoLeaseDesk(next, parcels);
   return next;
@@ -2866,7 +2870,8 @@ export function setBuildingAutoCaps(s: GameState, parcels: ParcelTable, bbl: str
   if (capOk(caps.free)) c.free = round1(caps.free);
   if (capOk(caps.ti)) c.ti = round1(caps.ti);
   if (caps.mkt !== undefined) c.mkt = caps.mkt;
-  if (c.free === undefined && c.ti === undefined && c.mkt === undefined) delete next.holdings[bbl].autoCaps;
+  if (capOk(caps.maxSf) && caps.maxSf > 0) c.maxSf = Math.round(caps.maxSf);
+  if (c.free === undefined && c.ti === undefined && c.mkt === undefined && c.maxSf === undefined) delete next.holdings[bbl].autoCaps;
   else next.holdings[bbl].autoCaps = c;
   if (next.holdings[bbl].autoLease) autoLeaseDesk(next, parcels);
   return next;
@@ -3056,12 +3061,18 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     // A MAJOR LEASE IS THE OWNER'S CALL: a quarter of the building and at
     // least 10,000 sf, the one leasing decision owners keep in practice.
     if (mine.referred) continue;
-    if (isMajorLease(rec, mine)) {
+    // ...and so is any letter at or over the size limit the owner set (AutoCaps.maxSf)
+    const sizeCap = autoCapsOf(s, h).maxSf;
+    const overSize = sizeCap !== undefined && mine.sf >= sizeCap;
+    if (isMajorLease(rec, mine) || overSize) {
       mine.referred = true;
       logAuto(s, { m: s.month, bbl: h.bbl, v: "referred", sf: mine.sf });
       s.news.unshift({
         q: s.month, kind: "warn",
-        text: `${AUTO_WHO} referred ${mine.name} at ${rec.address} to you — ${Math.round(mine.sf).toLocaleString()} sf major lease needs owner approval.`,
+        text: `${AUTO_WHO} referred ${mine.name} at ${rec.address} to you — `
+          + (isMajorLease(rec, mine)
+            ? `${Math.round(mine.sf).toLocaleString()} sf major lease needs owner approval.`
+            : `${Math.round(mine.sf).toLocaleString()} sf is over your ${sizeCap!.toLocaleString()} sf auto-lease limit.`),
       });
       continue;
     }
@@ -3166,6 +3177,7 @@ function capsLine(c: AutoCaps): string {
     c.free !== undefined ? `free rent up to ${c.free.toFixed(1)} mo a year of term` : "",
     c.ti !== undefined ? `fit-out up to ${c.ti.toFixed(1)} months' rent a year of term` : "",
     c.mkt ? "never under market rent" : "",
+    c.maxSf !== undefined ? `only leases under ${c.maxSf.toLocaleString()} sf` : "",
   ].filter(Boolean);
   return parts.length ? `; ${parts.join(", ")}` : "";
 }
